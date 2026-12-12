@@ -492,6 +492,7 @@ fn marker_vault(section: &VaultSection) -> MarkerVault {
         reason: section.reason.clone(),
         store: section.store.clone(),
         source_fingerprint: section.source_fingerprint.clone().filter(|_| imported),
+        noticed_fingerprint: None,
         shared_with: section.shared_with.clone(),
         extra: serde_json::Map::new(),
     }

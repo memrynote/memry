@@ -3,7 +3,7 @@
   The preboot and startup-error windows (`src-tauri/src/windows/preboot.rs`). The shell fills the
   page with `eval` after load, which sets `data-view`, `lang`, `dir` and the text of the
   `[data-slot]` elements. `preboot.js` drives the migration view only; the window gate lets the
-  `preboot` window reach its three `migration_*` commands and the `startup-error` window none.
+  `preboot` window reach its four `migration_*` commands and the `startup-error` window none.
 -->
 <html>
   <head>
@@ -182,9 +182,14 @@
       .migration .actions {
         display: none;
       }
-      [data-state='failed'] .migration .panel,
-      [data-state='failed'] .migration .actions {
+      [data-state='failed'] .migration .panel {
         display: block;
+      }
+      /* Three buttons wrap in a long translation; the gap keeps the rows apart. */
+      [data-state='failed'] .migration .actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
       }
       [data-state='failed'] .migration .bar {
         display: none;
@@ -195,7 +200,6 @@
       .migration button {
         block-size: 36px;
         padding-inline: 16px;
-        margin-inline-end: 8px;
         border-radius: 8px;
         font: inherit;
         font-weight: 500;
@@ -218,7 +222,7 @@
         cursor: default;
       }
       .migration .missing {
-        margin-block-start: 8px;
+        flex-basis: 100%;
         font-size: 13px;
         opacity: 0.75;
       }
@@ -260,6 +264,13 @@
           type="button"
           data-slot="retry"
           aria-describedby="migration-body migration-check"
+        ></button>
+        <button
+          type="button"
+          class="secondary"
+          data-slot="sign-in-again"
+          aria-describedby="migration-body"
+          hidden
         ></button>
         <button type="button" class="secondary" data-slot="show-details"></button>
         <div class="missing" data-slot="report-missing" role="status" hidden></div>

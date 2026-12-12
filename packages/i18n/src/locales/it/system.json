@@ -113,6 +113,7 @@
       "sharedStore": "Alcuni vault condividono la stessa cronologia di sincronizzazione, quindi non possono essere trasferiti. Continua a usare la precedente app MemryNote per questi.",
       "vaultUnreachable": "Al momento non è possibile leggere un vault. Controlla che la sua unità sia collegata, poi riprova.",
       "secrets": "Non è stato possibile leggere alcuni dati di accesso salvati. Riprova. Se continua a succedere, controlla che il portachiavi sia sbloccato.",
+      "secretsSignInAgain": "Non è stato possibile leggere alcuni dati di accesso salvati. Riprova e controlla che il portachiavi sia sbloccato. Oppure scegli Accedi di nuovo: note e impostazioni vengono spostate ora, e accedi alla sincronizzazione quando MemryNote si apre. Inserisci di nuovo le chiavi dei provider che non è stato possibile leggere.",
       "verification": "Un controllo dei dati trasferiti non è stato superato, quindi MemryNote ha lasciato tutto com'era.",
       "io": "Non è stato possibile leggere o scrivere un file durante lo spostamento dei dati. Controlla che il disco abbia spazio libero e che le cartelle dei tuoi vault siano scrivibili, poi riprova.",
       "sourceChanged": "La precedente app MemryNote ha modificato i suoi dati durante lo spostamento. Chiudila, poi riprova.",
@@ -133,6 +134,7 @@
       "body": "Apertura di MemryNote…"
     },
     "retry": "Riprova",
+    "signInAgain": "Accedi di nuovo",
     "showDetails": "Mostra dettagli",
     "reportMissing": "Non c'è ancora un rapporto.",
     "completed": {

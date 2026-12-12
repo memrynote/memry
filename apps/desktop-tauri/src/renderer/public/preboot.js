@@ -17,6 +17,7 @@
 
   function setBusy(busy) {
     slot('retry').disabled = busy
+    slot('sign-in-again').disabled = busy
     slot('show-details').disabled = busy
   }
 
@@ -37,6 +38,7 @@
     bar.setAttribute('aria-valuenow', String(status.percent))
     bar.querySelector('.fill').style.inlineSize = `${status.percent}%`
     setBusy(status.state !== 'failed')
+    slot('sign-in-again').hidden = !(status.state === 'failed' && status.signInAgain)
     if (status.state !== 'failed') slot('report-missing').hidden = true
     if (status.state === 'failed' && previous !== 'failed') slot('retry').focus()
   }
@@ -47,10 +49,12 @@
     )
   }
 
-  function retry() {
+  // Try again (`migration_retry`) or Sign in again (`migration_sign_in_again`), which runs
+  // without the sync secrets after an unreadable one.
+  function rerun(command) {
     setBusy(true)
-    invoke('migration_retry').catch((error) => {
-      console.warn('[migration] not retried:', error)
+    invoke(command).catch((error) => {
+      console.warn('[migration] not run again:', error)
       setBusy(shownState !== 'failed')
     })
   }
@@ -62,7 +66,8 @@
     })
   }
 
-  slot('retry').addEventListener('click', retry)
+  slot('retry').addEventListener('click', () => rerun('migration_retry'))
+  slot('sign-in-again').addEventListener('click', () => rerun('migration_sign_in_again'))
   slot('show-details').addEventListener('click', openReport)
   window.memryMigration = { start, update }
 })()

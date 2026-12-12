@@ -8,6 +8,7 @@ use memry_desktop::electron_import::progress::{Phase, ProgressSink, ProgressUpda
 use memry_desktop::electron_import::report::{
     REPORT_FILE, VaultSection, VaultStatus, VerificationReport,
 };
+use memry_desktop::electron_import::secrets_import::SecretsMode;
 use memry_desktop::locale::LocaleService;
 use memry_desktop::registry::AppConfig;
 use memry_desktop::seams::transport::NativeTransport;
@@ -25,6 +26,7 @@ use super::{
 struct Script {
     outcomes: Mutex<Vec<Result<(), MigrationFailure>>>,
     runs: AtomicU32,
+    modes: Mutex<Vec<SecretsMode>>,
     gate: Mutex<Option<Receiver<()>>>,
 }
 
@@ -33,6 +35,7 @@ impl Script {
         Arc::new(Self {
             outcomes: Mutex::new(outcomes),
             runs: AtomicU32::new(0),
+            modes: Mutex::new(Vec::new()),
             gate: Mutex::new(None),
         })
     }
@@ -51,10 +54,12 @@ impl Backend for Script {
 
     fn run(
         &self,
+        mode: SecretsMode,
         progress: &dyn ProgressSink,
         telemetry: &dyn TelemetrySink,
     ) -> Result<(), MigrationFailure> {
         self.runs.fetch_add(1, Ordering::SeqCst);
+        self.modes.lock().unwrap().push(mode);
         if let Some(gate) = self.gate.lock().unwrap().take() {
             gate.recv().unwrap();
         }
@@ -87,8 +92,8 @@ impl Backend for Script {
         PathBuf::from("/backup")
     }
 
-    fn take_change_notice(&self) -> bool {
-        false
+    fn take_change_notice(&self) -> Option<PathBuf> {
+        None
     }
 }
 
@@ -204,6 +209,39 @@ fn a_failure_names_its_check_and_try_again_runs_the_import_again() {
     assert!(w.migration.start(), "Try again");
     wait_for(&w.migration, MigrationState::Done);
     assert_eq!(script.runs.load(Ordering::SeqCst), 2);
+    assert_eq!(w.finished.load(Ordering::SeqCst), 1);
+}
+
+/// Sign in again runs only after a failure that offers it, once, and in `SignInAgain` mode.
+#[test]
+fn sign_in_again_runs_only_after_a_failure_that_offers_it() {
+    let script = Script::new(vec![
+        Err(failure("disk-space")),
+        Err(failure("secrets:unreadable")),
+        Ok(()),
+    ]);
+    let w = world(script.clone());
+    assert!(!w.migration.sign_in_again(), "nothing failed yet");
+    assert!(w.migration.start());
+    assert!(!wait_for(&w.migration, MigrationState::Failed).sign_in_again);
+    assert!(!w.migration.sign_in_again(), "disk space is not a secret");
+
+    assert!(w.migration.start(), "Try again");
+    let failed = wait_for(&w.migration, MigrationState::Failed);
+    assert!(failed.sign_in_again && failed.seq > 1);
+    let open = script.arm();
+    assert!(w.migration.sign_in_again());
+    assert!(!w.migration.sign_in_again(), "one run at a time");
+    open.send(()).unwrap();
+    wait_for(&w.migration, MigrationState::Done);
+    assert_eq!(
+        *script.modes.lock().unwrap(),
+        [
+            SecretsMode::Full,
+            SecretsMode::Full,
+            SecretsMode::SignInAgain
+        ]
+    );
     assert_eq!(w.finished.load(Ordering::SeqCst), 1);
 }
 

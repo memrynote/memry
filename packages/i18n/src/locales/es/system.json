@@ -113,6 +113,7 @@
       "sharedStore": "Algunas bóvedas comparten un mismo historial de sincronización, así que no se pueden mover. Sigue usando la app anterior de MemryNote para ellas.",
       "vaultUnreachable": "Ahora no se puede leer una bóveda. Comprueba que su unidad esté conectada y vuelve a intentarlo.",
       "secrets": "No se pudieron leer algunos datos de inicio de sesión guardados. Vuelve a intentarlo. Si sigue pasando, comprueba que tu llavero esté desbloqueado.",
+      "secretsSignInAgain": "No se pudieron leer algunos datos de inicio de sesión guardados. Vuelve a intentarlo y comprueba que tu llavero esté desbloqueado. O elige Volver a iniciar sesión: tus notas y ajustes se mueven ahora, e inicias sesión para sincronizar cuando MemryNote se abra. Vuelve a introducir las claves de proveedor que no se pudieron leer.",
       "verification": "Una comprobación de tus datos movidos no se superó, así que MemryNote lo dejó todo como estaba.",
       "io": "No se pudo leer o escribir un archivo al mover tus datos. Comprueba que el disco tiene espacio libre y que se puede escribir en las carpetas de tus bóvedas, y vuelve a intentarlo.",
       "sourceChanged": "La app anterior de MemryNote cambió sus datos durante el traslado. Ciérrala y vuelve a intentarlo.",
@@ -133,6 +134,7 @@
       "body": "Abriendo MemryNote…"
     },
     "retry": "Reintentar",
+    "signInAgain": "Volver a iniciar sesión",
     "showDetails": "Mostrar detalles",
     "reportMissing": "Todavía no hay informe.",
     "completed": {

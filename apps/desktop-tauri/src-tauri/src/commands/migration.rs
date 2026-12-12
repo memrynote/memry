@@ -1,5 +1,6 @@
 //! The first-launch migration (`crate::migration`). The `preboot` window's migration view calls
-//! `migration_status`, `migration_retry` and `migration_open_report`, and no other window may
+//! `migration_status`, `migration_retry`, `migration_sign_in_again` and `migration_open_report`,
+//! and no other window may
 //! (`registry::window_allows`). The main window's init script calls
 //! `migration_localstorage_applied` once it has set the Electron app's localStorage keys.
 
@@ -38,6 +39,22 @@ pub fn migration_retry<R: Runtime>(app: AppHandle<R>) -> Result<(), CommandError
         ErrorKind::Invalid,
         "migration_not_failed",
         "only a failed migration can run again",
+    ))
+}
+
+/// Sign in again: runs the import again without the sync secrets, after a failure that offers
+/// it (an Electron secret could not be read). The user signs in once the app opens. Refused
+/// otherwise.
+#[tauri::command]
+#[specta::specta]
+pub fn migration_sign_in_again<R: Runtime>(app: AppHandle<R>) -> Result<(), CommandError> {
+    if migration(&app).is_some_and(|migration| migration.sign_in_again()) {
+        return Ok(());
+    }
+    Err(CommandError::new(
+        ErrorKind::Invalid,
+        "migration_sign_in_again_not_offered",
+        "only a failure on an unreadable secret can run again without the sign-in",
     ))
 }
 

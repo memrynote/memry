@@ -113,6 +113,7 @@
       "sharedStore": "Einige Tresore teilen sich einen Synchronisierungsverlauf und können daher nicht übertragen werden. Nutze für sie weiter die bisherige MemryNote-App.",
       "vaultUnreachable": "Ein Tresor kann gerade nicht gelesen werden. Prüfe, ob sein Laufwerk verbunden ist, und versuche es dann erneut.",
       "secrets": "Einige gespeicherte Anmeldedaten konnten nicht gelesen werden. Versuche es erneut. Wenn das weiter passiert, prüfe, ob dein Schlüsselbund entsperrt ist.",
+      "secretsSignInAgain": "Einige gespeicherte Anmeldedaten konnten nicht gelesen werden. Versuche es erneut und prüfe, ob dein Schlüsselbund entsperrt ist. Oder wähle „Erneut anmelden“: Deine Notizen und Einstellungen werden jetzt übernommen, und du meldest dich für die Synchronisierung an, sobald MemryNote geöffnet ist. Gib Anbieterschlüssel, die nicht gelesen werden konnten, erneut ein.",
       "verification": "Eine Prüfung deiner übertragenen Daten ist fehlgeschlagen, daher hat MemryNote alles so gelassen, wie es war.",
       "io": "Beim Umzug deiner Daten konnte eine Datei nicht gelesen oder geschrieben werden. Prüfe, ob auf dem Laufwerk Platz frei ist und deine Vault-Ordner beschreibbar sind, und versuche es dann erneut.",
       "sourceChanged": "Die bisherige MemryNote-App hat ihre Daten während des Umzugs geändert. Beende sie und versuche es dann erneut.",
@@ -133,6 +134,7 @@
       "body": "MemryNote wird geöffnet…"
     },
     "retry": "Erneut versuchen",
+    "signInAgain": "Erneut anmelden",
     "showDetails": "Details anzeigen",
     "reportMissing": "Es gibt noch keinen Bericht.",
     "completed": {

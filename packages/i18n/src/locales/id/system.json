@@ -113,6 +113,7 @@
       "sharedStore": "Beberapa brankas berbagi satu riwayat sinkronisasi sehingga tidak dapat dipindahkan. Tetap gunakan aplikasi MemryNote sebelumnya untuk brankas itu.",
       "vaultUnreachable": "Sebuah brankas tidak dapat dibaca saat ini. Pastikan drive-nya terhubung, lalu coba lagi.",
       "secrets": "Sebagian detail masuk yang tersimpan tidak dapat dibaca. Coba lagi. Jika terus terjadi, pastikan keychain Anda tidak terkunci.",
+      "secretsSignInAgain": "Sebagian detail masuk yang tersimpan tidak dapat dibaca. Coba lagi, dan pastikan keychain Anda tidak terkunci. Atau pilih Masuk lagi: catatan dan pengaturan Anda dipindahkan sekarang, dan Anda masuk untuk sinkronisasi setelah MemryNote terbuka. Masukkan ulang kunci penyedia yang tidak dapat dibaca.",
       "verification": "Pemeriksaan data yang dipindahkan tidak lolos, jadi MemryNote membiarkan semuanya seperti semula.",
       "io": "Sebuah file tidak dapat dibaca atau ditulis saat data Anda dipindahkan. Pastikan disk memiliki ruang kosong dan folder vault Anda dapat ditulisi, lalu coba lagi.",
       "sourceChanged": "Aplikasi MemryNote sebelumnya mengubah datanya selama pemindahan. Tutup aplikasinya, lalu coba lagi.",
@@ -133,6 +134,7 @@
       "body": "Membuka MemryNote…"
     },
     "retry": "Coba lagi",
+    "signInAgain": "Masuk lagi",
     "showDetails": "Tampilkan detail",
     "reportMissing": "Belum ada laporan.",
     "completed": {

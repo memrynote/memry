@@ -113,6 +113,7 @@
       "sharedStore": "Joillakin holveilla on yhteinen synkronointihistoria, joten niitä ei voi siirtää. Käytä niille edelleen aiempaa MemryNote-sovellusta.",
       "vaultUnreachable": "Holvia ei voi lukea juuri nyt. Tarkista, että sen asema on liitetty, ja yritä uudelleen.",
       "secrets": "Joitakin tallennettuja kirjautumistietoja ei voitu lukea. Yritä uudelleen. Jos tämä toistuu, tarkista, että avainnippusi on avattu.",
+      "secretsSignInAgain": "Joitakin tallennettuja kirjautumistietoja ei voitu lukea. Yritä uudelleen ja tarkista, että avainnippusi on avattu. Tai valitse Kirjaudu uudelleen: muistiinpanosi ja asetuksesi siirretään nyt, ja kirjaudut synkronointiin, kun MemryNote avautuu. Syötä uudelleen palveluntarjoajien avaimet, joita ei voitu lukea.",
       "verification": "Siirrettyjen tietojesi tarkistus ei mennyt läpi, joten MemryNote jätti kaiken ennalleen.",
       "io": "Tiedostoa ei voitu lukea tai kirjoittaa tietojen siirron aikana. Varmista, että levyllä on vapaata tilaa ja että holvikansioihin voi kirjoittaa, ja yritä uudelleen.",
       "sourceChanged": "Aiempi MemryNote-sovellus muutti tietojaan siirron aikana. Sulje se ja yritä uudelleen.",
@@ -133,6 +134,7 @@
       "body": "Avataan MemryNote…"
     },
     "retry": "Yritä uudelleen",
+    "signInAgain": "Kirjaudu uudelleen",
     "showDetails": "Näytä tiedot",
     "reportMissing": "Raporttia ei ole vielä.",
     "completed": {

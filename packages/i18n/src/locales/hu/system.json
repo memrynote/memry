@@ -113,6 +113,7 @@
       "sharedStore": "Néhány széf ugyanazon a szinkronizálási előzményen osztozik, ezért nem helyezhetők át. Ezekhez továbbra is az előző MemryNote-alkalmazást használd.",
       "vaultUnreachable": "Egy széf most nem olvasható. Ellenőrizd, hogy a meghajtója csatlakoztatva van-e, majd próbáld újra.",
       "secrets": "Néhány mentett bejelentkezési adatot nem sikerült beolvasni. Próbáld újra. Ha továbbra is előfordul, ellenőrizd, hogy a kulcskarika fel van-e oldva.",
+      "secretsSignInAgain": "Néhány mentett bejelentkezési adatot nem sikerült beolvasni. Próbáld újra, és ellenőrizd, hogy a kulcskarika fel van-e oldva. Vagy válaszd az Újbóli bejelentkezés lehetőséget: a jegyzeteid és beállításaid most átkerülnek, a szinkronizáláshoz pedig a MemryNote megnyitása után jelentkezel be. Add meg újra azokat a szolgáltatói kulcsokat, amelyeket nem sikerült beolvasni.",
       "verification": "Az áthelyezett adatok egyik ellenőrzése nem sikerült, ezért a MemryNote mindent úgy hagyott, ahogy volt.",
       "io": "Az adatok áthelyezése közben egy fájlt nem sikerült olvasni vagy írni. Ellenőrizd, hogy van-e szabad hely a lemezen, és írhatók-e a tárolóid mappái, majd próbáld újra.",
       "sourceChanged": "Az előző MemryNote-alkalmazás az áthelyezés közben módosította az adatait. Lépj ki belőle, majd próbáld újra.",
@@ -133,6 +134,7 @@
       "body": "A MemryNote megnyitása…"
     },
     "retry": "Újrapróbálás",
+    "signInAgain": "Újbóli bejelentkezés",
     "showDetails": "Részletek megjelenítése",
     "reportMissing": "Még nincs jelentés.",
     "completed": {

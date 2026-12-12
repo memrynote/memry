@@ -113,6 +113,7 @@
       "sharedStore": "Một số kho dùng chung một lịch sử đồng bộ nên không thể chuyển. Hãy tiếp tục dùng ứng dụng MemryNote trước cho các kho đó.",
       "vaultUnreachable": "Hiện không đọc được một kho. Hãy kiểm tra ổ đĩa của nó đã được kết nối rồi thử lại.",
       "secrets": "Không đọc được một số thông tin đăng nhập đã lưu. Hãy thử lại. Nếu vẫn xảy ra, hãy kiểm tra chuỗi khóa đã được mở khóa.",
+      "secretsSignInAgain": "Không đọc được một số thông tin đăng nhập đã lưu. Hãy thử lại và kiểm tra chuỗi khóa đã được mở khóa. Hoặc chọn Đăng nhập lại: ghi chú và cài đặt của bạn được chuyển ngay, và bạn đăng nhập để đồng bộ sau khi MemryNote mở. Nhập lại các khóa nhà cung cấp không đọc được.",
       "verification": "Một bước kiểm tra dữ liệu đã chuyển không đạt, nên MemryNote giữ mọi thứ như cũ.",
       "io": "Không thể đọc hoặc ghi một tệp trong khi chuyển dữ liệu của bạn. Hãy kiểm tra ổ đĩa còn dung lượng trống và có thể ghi vào các thư mục kho của bạn, rồi thử lại.",
       "sourceChanged": "Ứng dụng MemryNote trước đã thay đổi dữ liệu của nó trong lúc chuyển. Hãy thoát nó rồi thử lại.",
@@ -133,6 +134,7 @@
       "body": "Đang mở MemryNote…"
     },
     "retry": "Thử lại",
+    "signInAgain": "Đăng nhập lại",
     "showDetails": "Hiện chi tiết",
     "reportMissing": "Chưa có báo cáo.",
     "completed": {
