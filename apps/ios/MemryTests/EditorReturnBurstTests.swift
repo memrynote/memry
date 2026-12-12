@@ -933,7 +933,9 @@ extension KeyWindowSuites {
                 screen.keys("Alpha\n")
                 screen.backspace()
                 screen.keys("Beta")
-                try await screen.finish(blocks: 2)
+                // The Return is taken back, so the note ends with one block: a wait for two
+                // would run to its bound.
+                try await screen.finish(blocks: 1)
                 return screen.editor.shown
             }
             #expect(shown == ["AlphaBeta"], "\(shown)")
