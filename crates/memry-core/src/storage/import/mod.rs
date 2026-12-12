@@ -29,6 +29,7 @@ mod locks;
 mod nav;
 mod notes;
 mod outbox;
+mod readwise;
 mod records;
 mod sync_state;
 
@@ -50,6 +51,7 @@ pub use locks::{ImportFileMode, ImportLockBaseline};
 pub use nav::{ImportGraphLayout, ImportOpened, ImportSearchRecent};
 pub use notes::{ImportNoteFile, ImportNoteSnapshot};
 pub use outbox::{ImportDeleted, ImportQueued, ImportTombstoneClock};
+pub use readwise::{ImportReadwiseHighlight, ImportReadwiseLink, ImportReadwiseRunState};
 pub use records::ImportRecord;
 pub use sync_state::{
     ImportHistory, ImportQuarantined, ImportRecordCursor, ImportRefused, ImportSyncState,

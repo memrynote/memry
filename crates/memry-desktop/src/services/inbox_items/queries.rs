@@ -376,14 +376,17 @@ impl InboxItems {
     /// `setSetting` writes it. A failed write is logged and still answers `success`, as desktop's
     /// does.
     pub fn set_stale_threshold(&self, days: f64) -> InboxSuccess {
-        let clamped = days.clamp(1.0, 365.0);
-        if let Err(error) = self
-            .local
-            .set_local_text(STALE_THRESHOLD_KEY, &clamped.to_string())
-        {
+        if let Err(error) = self.save_stale_threshold(days) {
             tracing::warn!(scope = "Inbox", %error, "the stale threshold was not saved");
         }
         InboxSuccess { success: true }
+    }
+
+    /// [`Self::set_stale_threshold`]'s write, with its failure.
+    pub fn save_stale_threshold(&self, days: f64) -> Result<(), StorageError> {
+        self.local
+            .set_local_text(STALE_THRESHOLD_KEY, &days.clamp(1.0, 365.0).to_string())
+            .map(drop)
     }
 
     /// `handleGetStaleThreshold`.

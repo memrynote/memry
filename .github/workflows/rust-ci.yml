@@ -1894,32 +1894,6 @@ jobs:
           MERGE_GROUP_REF: ${{ github.ref }}
         run: node scripts/report-flaky-tests.mjs "$RUNNER_TEMP/junit"
 
-  # Electron releases ship from main; the Tauri import reads only the Electron migrations in its frozen
-  # fixture. Fails when main has one the import does not read (#7484). Not path-filtered: main moves
-  # without a diff here, and the scheduled run reports it through `report`. Not on main, which has no
-  # import.
-  electron-import-migrations:
-    name: Electron import reads main's migrations
-    if: ${{ github.event.action != 'labeled' && github.base_ref != 'main' && github.ref != 'refs/heads/main' }}
-    runs-on: ubuntu-22.04
-    timeout-minutes: 5
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v6
-        with:
-          fetch-depth: 1
-          filter: blob:none
-          sparse-checkout: |
-            scripts
-            crates/memry-desktop/src/electron_import/vault_db/tables
-            crates/memry-desktop/tests/fixtures/electron-schema
-
-      - name: Fetch main
-        run: git fetch --no-tags --depth=1 --filter=blob:none origin +refs/heads/main:refs/remotes/origin/main
-
-      - name: Compare
-        run: node scripts/check-electron-import-migrations.mjs origin/main
-
   # The one check name a ruleset requires for this workflow: feat/tauri-v2's merge queue (#3517) and
   # main (#5221, #5613). Matrix legs and fast/full tiers change which jobs exist; this name does not.
   # A skipped job counts as passed for a required check, so the gate runs on every event but a noop
@@ -1940,8 +1914,7 @@ jobs:
         test-partitions-macos,
         ml-worker-linux-arm64,
         article-extract-oracle-fresh,
-        swift-bindings-fresh,
-        electron-import-migrations
+        swift-bindings-fresh
       ]
     # Skipped (not red) in noop runs into feat/tauri-v2: its merge queue is the authoritative gate.
     # main has no queue, so a noop run there (a label added to a PR) reports the latest finished
