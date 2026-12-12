@@ -5,7 +5,7 @@
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use memry_desktop::calendar_providers::feeds::{FeedChange, FeedsError, IcsFeeds};
+use memry_desktop::calendar_providers::feeds::{FeedChange, FeedsError, IcsFeeds, still_open};
 use memry_desktop::calendar_providers::ics_fetch::{IcsFeedCode, IcsFetcher, TIMEOUT};
 use memry_desktop::calendar_providers::runner::{CalendarRunner, STOP_WAIT};
 use memry_desktop::registry::{AppConfig, VaultRegistry};
@@ -13,6 +13,7 @@ use memry_desktop::session::{OpenSource, OpenVault, Session};
 use memry_desktop::shell::shutdown::{
     ShutdownContext, ShutdownReason, ShutdownRegistry, run_shutdown_sequence,
 };
+use memry_desktop::vault::device::Device;
 use tokio::runtime::Handle;
 use tokio_util::sync::CancellationToken;
 
@@ -103,7 +104,7 @@ impl Rig {
         let sink = Arc::clone(&changes);
         let feeds = Arc::new(IcsFeeds::new(
             IcsFetcher::new(harness.builder(), TIMEOUT).unwrap(),
-            store,
+            Device::Store(store),
             Arc::new(move |change| sink.lock().unwrap().push(change)),
         ));
         Self {
@@ -192,7 +193,7 @@ async fn subscribe_mirrors_the_feed_and_a_second_subscribe_does_not_fetch() {
     let open = rig.open().await;
     let subscribed = rig
         .feeds
-        .subscribe(&rig.session, &open, URL, None)
+        .subscribe(&|| still_open(&rig.session, &open), &open, URL, None)
         .await
         .unwrap();
     assert!(subscribed.source_id.starts_with("ics-calendar:"));
@@ -207,7 +208,7 @@ async fn subscribe_mirrors_the_feed_and_a_second_subscribe_does_not_fetch() {
     let again = rig
         .feeds
         .subscribe(
-            &rig.session,
+            &|| still_open(&rig.session, &open),
             &open,
             "https://feeds.example/team.ics#frag",
             Some("Other"),
@@ -241,22 +242,33 @@ async fn a_link_that_is_not_a_calendar_saves_nothing() {
     let open = rig.open().await;
     rig.set(Mode::NotACalendar);
     assert!(matches!(
-        rig.feeds.subscribe(&rig.session, &open, URL, None).await,
+        rig.feeds
+            .subscribe(&|| still_open(&rig.session, &open), &open, URL, None)
+            .await,
         Err(FeedsError::Feed(IcsFeedCode::NotACalendar))
     ));
     rig.set(Mode::Missing);
     assert!(matches!(
-        rig.feeds.subscribe(&rig.session, &open, URL, None).await,
+        rig.feeds
+            .subscribe(&|| still_open(&rig.session, &open), &open, URL, None)
+            .await,
         Err(FeedsError::Feed(IcsFeedCode::NotFound))
     ));
     assert!(matches!(
         rig.feeds
-            .subscribe(&rig.session, &open, "ftp://feeds.example/team.ics", None)
+            .subscribe(
+                &|| still_open(&rig.session, &open),
+                &open,
+                "ftp://feeds.example/team.ics",
+                None
+            )
             .await,
         Err(FeedsError::Feed(IcsFeedCode::InvalidUrl))
     ));
     assert!(matches!(
-        rig.feeds.subscribe(&rig.session, &open, "  ", None).await,
+        rig.feeds
+            .subscribe(&|| still_open(&rig.session, &open), &open, "  ", None)
+            .await,
         Err(FeedsError::Invalid(_))
     ));
     assert_eq!(rig.feed_requests(), 2, "the ftp link was never requested");
@@ -270,13 +282,16 @@ async fn refresh_is_conditional_and_records_a_failure_on_the_source() {
     let open = rig.open().await;
     let id = rig
         .feeds
-        .subscribe(&rig.session, &open, URL, None)
+        .subscribe(&|| still_open(&rig.session, &open), &open, URL, None)
         .await
         .unwrap()
         .source_id;
 
     rig.set(Mode::NotModified);
-    rig.feeds.refresh(&rig.session, &open, &id).await.unwrap();
+    rig.feeds
+        .refresh(&|| still_open(&rig.session, &open), &open, &id)
+        .await
+        .unwrap();
     let seen = rig.harness.seen();
     assert_eq!(
         seen.last().unwrap().if_none_match.as_deref(),
@@ -286,7 +301,9 @@ async fn refresh_is_conditional_and_records_a_failure_on_the_source() {
 
     rig.set(Mode::Missing);
     assert!(matches!(
-        rig.feeds.refresh(&rig.session, &open, &id).await,
+        rig.feeds
+            .refresh(&|| still_open(&rig.session, &open), &open, &id)
+            .await,
         Err(FeedsError::Feed(IcsFeedCode::NotFound))
     ));
     let failed = state(&open, &id).unwrap();
@@ -296,7 +313,11 @@ async fn refresh_is_conditional_and_records_a_failure_on_the_source() {
 
     assert!(matches!(
         rig.feeds
-            .refresh(&rig.session, &open, "ics-calendar:nope")
+            .refresh(
+                &|| still_open(&rig.session, &open),
+                &open,
+                "ics-calendar:nope"
+            )
             .await,
         Err(FeedsError::NotFound(_))
     ));
@@ -308,7 +329,7 @@ async fn unsubscribe_drops_the_source_and_its_mirror() {
     let open = rig.open().await;
     let id = rig
         .feeds
-        .subscribe(&rig.session, &open, URL, None)
+        .subscribe(&|| still_open(&rig.session, &open), &open, URL, None)
         .await
         .unwrap()
         .source_id;
@@ -331,7 +352,7 @@ async fn update_renames_and_recolours_a_live_subscription_only() {
     let open = rig.open().await;
     let id = rig
         .feeds
-        .subscribe(&rig.session, &open, URL, None)
+        .subscribe(&|| still_open(&rig.session, &open), &open, URL, None)
         .await
         .unwrap()
         .source_id;
@@ -408,7 +429,7 @@ async fn due_feed(rig: &Rig) -> String {
     let open = rig.open().await;
     let id = rig
         .feeds
-        .subscribe(&rig.session, &open, URL, None)
+        .subscribe(&|| still_open(&rig.session, &open), &open, URL, None)
         .await
         .unwrap()
         .source_id;
@@ -438,7 +459,10 @@ async fn a_device_that_never_signed_in_subscribes_and_its_feed_refreshes() {
         rig.feed_requests() == 2
     })
     .await;
-    rig.feeds.refresh(&rig.session, &open, &id).await.unwrap();
+    rig.feeds
+        .refresh(&|| still_open(&rig.session, &open), &open, &id)
+        .await
+        .unwrap();
     assert_eq!(rig.feed_requests(), 3);
     drop(open);
     rig.close().await;
@@ -517,7 +541,7 @@ async fn each_change_is_reported_where_electron_emits_it() {
     let open = rig.open().await;
     let id = rig
         .feeds
-        .subscribe(&rig.session, &open, URL, None)
+        .subscribe(&|| still_open(&rig.session, &open), &open, URL, None)
         .await
         .unwrap()
         .source_id;
@@ -528,7 +552,7 @@ async fn each_change_is_reported_where_electron_emits_it() {
     assert_eq!(rig.take_changes(), [projection.clone(), source.clone()]);
 
     rig.feeds
-        .subscribe(&rig.session, &open, URL, None)
+        .subscribe(&|| still_open(&rig.session, &open), &open, URL, None)
         .await
         .unwrap();
     assert_eq!(
@@ -538,11 +562,17 @@ async fn each_change_is_reported_where_electron_emits_it() {
     );
 
     rig.set(Mode::NotModified);
-    rig.feeds.refresh(&rig.session, &open, &id).await.unwrap();
+    rig.feeds
+        .refresh(&|| still_open(&rig.session, &open), &open, &id)
+        .await
+        .unwrap();
     assert_eq!(rig.take_changes(), std::slice::from_ref(&source));
 
     rig.set(Mode::Feed);
-    rig.feeds.refresh(&rig.session, &open, &id).await.unwrap();
+    rig.feeds
+        .refresh(&|| still_open(&rig.session, &open), &open, &id)
+        .await
+        .unwrap();
     assert_eq!(
         rig.take_changes(),
         std::slice::from_ref(&source),
@@ -551,7 +581,7 @@ async fn each_change_is_reported_where_electron_emits_it() {
 
     rig.set(Mode::Missing);
     rig.feeds
-        .refresh(&rig.session, &open, &id)
+        .refresh(&|| still_open(&rig.session, &open), &open, &id)
         .await
         .unwrap_err();
     assert_eq!(
@@ -564,7 +594,7 @@ async fn each_change_is_reported_where_electron_emits_it() {
     assert_eq!(rig.take_changes(), [projection, source]);
 
     rig.feeds
-        .refresh(&rig.session, &open, &id)
+        .refresh(&|| still_open(&rig.session, &open), &open, &id)
         .await
         .unwrap_err();
     assert_eq!(rig.take_changes(), [], "nothing changed for a removed feed");
@@ -584,7 +614,7 @@ async fn an_http_feed_subscribes_as_on_electron() {
     let url = plain.url("/team.ics");
     let subscribed = rig
         .feeds
-        .subscribe(&rig.session, &open, &url, None)
+        .subscribe(&|| still_open(&rig.session, &open), &open, &url, None)
         .await
         .unwrap();
     assert_eq!(subscribed.summary.event_count, 1);
@@ -610,7 +640,7 @@ async fn a_feed_that_fails_to_record_does_not_hold_up_the_next() {
     let open = rig.open().await;
     for url in [URL, OTHER_URL] {
         rig.feeds
-            .subscribe(&rig.session, &open, url, None)
+            .subscribe(&|| still_open(&rig.session, &open), &open, url, None)
             .await
             .unwrap();
     }
@@ -651,7 +681,11 @@ async fn a_subscribe_that_outlives_its_vault_writes_nothing() {
     rig.set(Mode::Held);
     let subscribe = tokio::spawn({
         let (feeds, session, open) = (rig.feeds.clone(), rig.session.clone(), open.clone());
-        async move { feeds.subscribe(&session, &open, URL, None).await }
+        async move {
+            feeds
+                .subscribe(&|| still_open(&session, &open), &open, URL, None)
+                .await
+        }
     });
     eventually("the feed is requested", || rig.feed_requests() == 1).await;
     drop(open);

@@ -898,6 +898,168 @@
     {
       "argv": [
         "calendar",
+        "ics"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing calendar ics action\n"
+    },
+    {
+      "argv": [
+        "calendar",
+        "ics",
+        "nope"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Usage: memrynote [--vault <path>] calendar ics subscribe|unsubscribe|update|refresh\n"
+    },
+    {
+      "argv": [
+        "calendar",
+        "ics",
+        "subscribe"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing calendar feed URL\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "calendar",
+        "ics",
+        "subscribe",
+        "not a link"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "invalid_url\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "calendar",
+        "ics",
+        "subscribe",
+        "ftp://feeds.example/team.ics",
+        "--name",
+        "Team"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "invalid_url\n"
+    },
+    {
+      "argv": [
+        "calendar",
+        "ics",
+        "unsubscribe",
+        "ics-calendar:nope"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Pass --yes to unsubscribe from a calendar\n"
+    },
+    {
+      "argv": [
+        "calendar",
+        "ics",
+        "unsubscribe",
+        "--yes"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing calendar source id\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "calendar",
+        "ics",
+        "unsubscribe",
+        "ics-calendar:nope",
+        "--yes"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Subscribed calendar not found: ics-calendar:nope\n"
+    },
+    {
+      "argv": [
+        "calendar",
+        "ics",
+        "update",
+        "ics-calendar:nope"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Pass --name and/or --color\n"
+    },
+    {
+      "argv": [
+        "calendar",
+        "ics",
+        "update",
+        "--name",
+        "Team"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing calendar source id\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "calendar",
+        "ics",
+        "update",
+        "ics-calendar:nope",
+        "--name",
+        "Team"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Subscribed calendar not found: ics-calendar:nope\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "calendar",
+        "ics",
+        "update",
+        "ics-calendar:nope",
+        "--color",
+        "blue"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Subscribed calendar not found: ics-calendar:nope\n"
+    },
+    {
+      "argv": [
+        "calendar",
+        "ics",
+        "refresh"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing calendar source id\n"
+    },
+    {
+      "argv": [
+        "calendar",
+        "ics",
+        "refresh",
+        "ics-calendar:nope"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Subscribed calendar not found: ics-calendar:nope\n"
+    },
+    {
+      "argv": [
+        "calendar",
         "nope"
       ],
       "exit": 1,

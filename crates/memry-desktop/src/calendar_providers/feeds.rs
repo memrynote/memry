@@ -10,7 +10,6 @@ use memry_core::api::calendar::VaultCalendar;
 use memry_core::api::calendar_providers::{CalendarFeedDue, CalendarFeedState};
 use memry_core::api::errors::{AuthError, StorageError};
 use memry_core::domain::calendar_items::ics;
-use memry_core::seams::secure_store::SecureStore;
 use serde::Serialize;
 use tokio_util::sync::CancellationToken;
 
@@ -18,6 +17,7 @@ use super::ics_fetch::{Fetched, IcsFeedCode, IcsFetcher};
 use super::zones::feed_zones;
 use crate::error::{CoreError, FailureKind};
 use crate::session::{OpenVault, Session};
+use crate::vault::device::Device;
 
 /// `SubscribeIcsCalendarSchema`: `url` 1 to 4096, `title` at most 200 (UTF-16 units, trimmed).
 const MAX_URL: usize = 4096;
@@ -94,18 +94,23 @@ pub struct Subscribed {
     pub summary: FeedSummary,
 }
 
+/// Whether the vault an operation started on still takes its writes once a fetch returns: the
+/// app's [`still_open`]; a command-line process owns its open for the whole command.
+pub type Live<'a> = &'a (dyn Fn() -> bool + Sync);
+
 pub struct IcsFeeds {
     fetcher: IcsFetcher,
-    /// The device identity: the source row's clock entry is this device's.
-    store: Arc<dyn SecureStore>,
+    /// The source row's clock entry is this device's: the app's identity, or the public half
+    /// the command line read from `device-id.pub` ([`Device::Public`]).
+    device: Device,
     on_changed: OnChanged,
 }
 
 impl IcsFeeds {
-    pub fn new(fetcher: IcsFetcher, store: Arc<dyn SecureStore>, on_changed: OnChanged) -> Self {
+    pub fn new(fetcher: IcsFetcher, device: Device, on_changed: OnChanged) -> Self {
         Self {
             fetcher,
-            store,
+            device,
             on_changed,
         }
     }
@@ -118,7 +123,7 @@ impl IcsFeeds {
     }
 
     fn calendar(&self, open: &OpenVault) -> Result<Arc<VaultCalendar>, FeedsError> {
-        Ok(open.vault.calendar(self.store.clone())?)
+        Ok(self.device.calendar(&open.vault)?)
     }
 
     /// `subscribeIcsCalendar`: a link already subscribed returns that source without a fetch;
@@ -126,7 +131,7 @@ impl IcsFeeds {
     /// with a reason and leaves nothing behind.
     pub async fn subscribe(
         &self,
-        session: &Session,
+        live: Live<'_>,
         open: &OpenVault,
         url: &str,
         title: Option<&str>,
@@ -146,9 +151,12 @@ impl IcsFeeds {
         let normalized =
             ics::normalize_url(url).ok_or(FeedsError::Feed(IcsFeedCode::InvalidUrl))?;
         // Electron subscribes without an account (`accountId: null`): a device that never signed
-        // in mints its key here, as its first settings write does; sign-in reuses it.
-        let store = self.store.clone();
-        blocking(move || ensure_device_identity(store)).await??;
+        // in mints its key here, as its first settings write does; sign-in reuses it. A
+        // `Device::Public` process has the key already.
+        if let Device::Store(store) = &self.device {
+            let store = store.clone();
+            blocking(move || ensure_device_identity(store)).await??;
+        }
         let calendar = self.calendar(open)?;
         let id = ics::source_id(&normalized);
         if let Some(state) = state_of(&calendar, &id).await? {
@@ -163,7 +171,7 @@ impl IcsFeeds {
             Ok(Fetched::NotModified) => return Err(FeedsError::Feed(IcsFeedCode::HttpError)),
             Err(code) => return Err(FeedsError::Feed(code)),
         };
-        if !still_open(session, open) {
+        if !live() {
             return Err(FeedsError::Closed);
         }
         let title = title.map(str::to_owned);
@@ -255,7 +263,7 @@ impl IcsFeeds {
     /// source either way; a failure is then returned so the caller can say why.
     pub async fn refresh(
         &self,
-        session: &Session,
+        live: Live<'_>,
         open: &OpenVault,
         source_id: &str,
     ) -> Result<(), FeedsError> {
@@ -266,10 +274,8 @@ impl IcsFeeds {
             .into_iter()
             .find(|d| d.source_id == source_id)
             .ok_or_else(|| FeedsError::NotFound(source_id.to_owned()))?;
-        self.refresh_one(&calendar, due, &CancellationToken::new(), &|| {
-            still_open(session, open)
-        })
-        .await
+        self.refresh_one(&calendar, due, &CancellationToken::new(), live)
+            .await
     }
 
     /// `refreshDueIcsCalendars`: removed or hidden feeds lose their mirror (in `feeds_due`), the
@@ -307,7 +313,7 @@ impl IcsFeeds {
         calendar: &Arc<VaultCalendar>,
         due: CalendarFeedDue,
         cancel: &CancellationToken,
-        live: &(dyn Fn() -> bool + Sync),
+        live: Live<'_>,
     ) -> Result<(), FeedsError> {
         let fetched = tokio::select! {
             () = cancel.cancelled() => return Ok(()),
@@ -348,7 +354,7 @@ impl IcsFeeds {
 
 /// `ownsDatabase()`: the vault a command started on is still the open one. A fetch can outlast
 /// a close (up to [`super::ics_fetch::TIMEOUT`]), and the closed vault takes no write.
-fn still_open(session: &Session, open: &OpenVault) -> bool {
+pub fn still_open(session: &Session, open: &OpenVault) -> bool {
     session
         .current()
         .is_some_and(|current| Arc::ptr_eq(&current.vault, &open.vault))
