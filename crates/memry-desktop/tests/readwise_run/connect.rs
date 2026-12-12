@@ -10,6 +10,7 @@
 //! | options write leaves; a manual cadence has no next run              | `writeReadwiseOptions`, `nextRunAt` |
 //! | a category switched on: the next run reads the whole export, once    | `settings.ts:97-110,156`, `sync-service.ts:315-324` |
 //! | the error toast is claimed once per parked episode                  | `claimErrorToast`             |
+//! | concurrent asks claim the toast once                                | `claimErrorToast` (one thread) |
 
 use memry_desktop::readwise::claim::{Claim, write_claim};
 use memry_desktop::readwise::connection::{
@@ -201,4 +202,40 @@ fn the_error_toast_is_claimed_once_per_parked_episode() {
         runs.ack_error_toast().unwrap(),
         "a new episode toasts again"
     );
+}
+
+/// #7460: every status change asks for the toast from its own blocking thread. Concurrent asks
+/// of one parked episode still claim it once, so one toast shows.
+#[test]
+fn concurrent_asks_claim_the_error_toast_once() {
+    const ASKS: usize = 8;
+    let r = rig("dev-a", Box::new(|| false));
+    let runs = r.service();
+    let state = RunState::new(runs.library().store());
+    let park = |needs_attention| LastRun {
+        at: "2026-11-20T10:00:00.000Z".to_owned(),
+        needs_attention,
+        attention: None,
+        counts: None,
+    };
+    for episode in 0..50 {
+        state.set_last_run(&park(false)).unwrap();
+        state.set_last_run(&park(true)).unwrap();
+        let start = std::sync::Barrier::new(ASKS);
+        let claimed = std::thread::scope(|scope| {
+            let asks: Vec<_> = (0..ASKS)
+                .map(|_| {
+                    scope.spawn(|| {
+                        start.wait();
+                        runs.ack_error_toast().unwrap()
+                    })
+                })
+                .collect();
+            asks.into_iter()
+                .map(|ask| ask.join().unwrap())
+                .filter(|claimed| *claimed)
+                .count()
+        });
+        assert_eq!(claimed, 1, "episode {episode}");
+    }
 }
