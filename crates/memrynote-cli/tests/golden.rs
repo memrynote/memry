@@ -93,17 +93,22 @@ fn expand(value: &Value, dirs: &Dirs, aliases: &[(String, String)]) -> Value {
     }
 }
 
-/// A uuid, a Rust note id, or a whole run of nanoid characters (group 1) that is a Rust record id
-/// (21 of them) or a TypeScript note or inbox id ([`PREFIXED`]) (`normalize.mjs`).
+/// A uuid, a Rust note id, or a whole run of nanoid characters (group 1) that [`ID_RUN`] names an
+/// id (`normalize.mjs`).
 static UUID: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
         r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|(?-u:\b)[0-9a-f]{32}(?-u:\b)|([A-Za-z0-9_-]+)",
     )
     .expect("regex")
 });
-/// `createId`: the prefix and 12 nanoid characters, as a whole run.
-static PREFIXED: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"^(?:note|inbox)_[A-Za-z0-9_-]{12}$").expect("regex"));
+/// A Rust record id, a TypeScript note, inbox or saved-filter id, or a Rust reminder id, as a whole
+/// run.
+static ID_RUN: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(
+        r"^(?:[A-Za-z0-9_-]{21}|(?:note|inbox|filter)_[A-Za-z0-9_-]{12}|rem_[A-Za-z0-9_-]{21})$",
+    )
+    .expect("regex")
+});
 static ISO: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]+)?(?:Z|[+-][0-9]{2}:[0-9]{2})")
         .expect("regex")
@@ -137,7 +142,7 @@ fn normalize(text: &str, dirs: &Dirs, ids: &mut HashMap<String, String>) -> Stri
         .replace_all(&out, |caps: &regex::Captures<'_>| {
             if caps
                 .get(1)
-                .is_some_and(|run| run.len() != 21 && !PREFIXED.is_match(run.as_str()))
+                .is_some_and(|run| !ID_RUN.is_match(run.as_str()))
             {
                 return caps[0].to_owned();
             }

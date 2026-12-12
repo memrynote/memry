@@ -273,8 +273,8 @@ fn deleting_a_filed_capture_keeps_the_files_its_note_embeds() {
 }
 
 /// The app's filing lock is per process: while a filing journal names a capture (a filing the
-/// app runs, or one a crash left for its next open), archive and delete refuse and change
-/// nothing.
+/// app runs, or one a crash cut, which the app keeps for its retry), archive and delete refuse
+/// and change nothing.
 #[test]
 fn archive_and_delete_refuse_while_a_filing_journal_names_the_capture() {
     let (_tmp, app_data, vault) = setup();
@@ -283,7 +283,7 @@ fn archive_and_delete_refuse_while_a_filing_journal_names_the_capture() {
     std::fs::create_dir_all(journal.parent().unwrap()).unwrap();
     std::fs::write(&journal, r#"{"noteId":"n","folder":"Projects"}"#).unwrap();
 
-    let filing = "MemryNote is filing this inbox item, or a filing of it did not finish. Open MemryNote and let it finish, then run this command again.";
+    let filing = "MemryNote is filing this inbox item, or a filing of it did not finish. Open MemryNote and file, archive or delete it there.";
     assert_eq!(
         refused(&app_data, &vault, &["inbox", "archive", &id]),
         filing

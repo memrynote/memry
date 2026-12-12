@@ -57,7 +57,7 @@ const PORTED: [&str; 22] = [
 const ID: &str = "inbox item id";
 
 /// A filing journal names the capture ([`Opened::not_filing`]).
-const FILING: &str = "MemryNote is filing this inbox item, or a filing of it did not finish. Open MemryNote and let it finish, then run this command again.";
+const FILING: &str = "MemryNote is filing this inbox item, or a filing of it did not finish. Open MemryNote and file, archive or delete it there.";
 
 /// The [`PORTED`] subcommands run on the domain open, the rest on a read open, which fails them
 /// as the group's other unported or unknown commands fail.

@@ -91,6 +91,8 @@ pub struct BindingInputs {
     pub binding: Option<StoredBinding>,
     pub user_id: String,
     pub local_vault_uuid: String,
+    /// The vault names its server vault (`sync.server_vault_id`).
+    pub server_vault_bound: bool,
     pub has_local_content: bool,
     /// Written by a device other than this one (another account's session).
     pub has_foreign_history: bool,
@@ -108,18 +110,25 @@ pub enum Decision {
 /// nothing to leak, so it binds before any network check; the account knowing the uuid proves
 /// ownership; history from another device on a vault the account does not know means another
 /// account synced it.
+///
+/// Electron's server vault id is the vault's own uuid, so its sync binding never lacks one. Ours
+/// can (#7489: an Electron vault imported by a build before the import bound it), and sync refuses
+/// such a vault: it takes the rules of an unbound vault, which bind it or ask, minus the history
+/// check, as the binding already says whose it is.
 pub fn decide(input: &BindingInputs) -> Decision {
-    if let Some(binding) = &input.binding {
-        if binding.user_id == input.user_id {
-            return match binding.mode {
-                BindingMode::Sync => Decision::Start { bind: false },
-                BindingMode::Local => Decision::Hold(BindingState::LocalOnly),
-            };
-        }
-        if binding.mode == BindingMode::Sync {
+    let ours_unbound = match &input.binding {
+        Some(binding) if binding.user_id == input.user_id => match binding.mode {
+            BindingMode::Sync if input.server_vault_bound => {
+                return Decision::Start { bind: false };
+            }
+            BindingMode::Sync => true,
+            BindingMode::Local => return Decision::Hold(BindingState::LocalOnly),
+        },
+        Some(binding) if binding.mode == BindingMode::Sync => {
             return Decision::Hold(BindingState::Foreign);
         }
-    }
+        _ => false,
+    };
     if !input.has_local_content {
         return Decision::Start { bind: true };
     }
@@ -132,7 +141,7 @@ pub fn decide(input: &BindingInputs) -> Decision {
     {
         return Decision::Start { bind: true };
     }
-    if input.has_foreign_history {
+    if input.has_foreign_history && !ours_unbound {
         return Decision::Hold(BindingState::Foreign);
     }
     // Electron sorts by `itemCount` descending; the vault list carries no count, so every
@@ -268,8 +277,11 @@ impl AccountService {
             return Ok(Applied::Held(BindingState::Unknown));
         };
         let binding = read_binding(&open.vault)?;
-        let ours = binding.as_ref().is_some_and(|b| b.user_id == user_id);
-        let has_local_content = ours || {
+        let server_vault_bound = open.vault.server_vault_id().map_err(storage)?.is_some();
+        let settled = binding.as_ref().is_some_and(|b| {
+            b.user_id == user_id && (b.mode == BindingMode::Local || server_vault_bound)
+        });
+        let has_local_content = settled || {
             let vault = open.vault.clone();
             let path = open.path.clone();
             tokio::task::spawn_blocking(move || {
@@ -278,8 +290,10 @@ impl AccountService {
             .await
             .unwrap_or(true)
         };
-        let unbound = !ours && binding.as_ref().is_none_or(|b| b.mode != BindingMode::Sync);
-        let needs_server = unbound && has_local_content;
+        let foreign = binding
+            .as_ref()
+            .is_some_and(|b| b.user_id != user_id && b.mode == BindingMode::Sync);
+        let needs_server = !settled && !foreign && has_local_content;
         let has_foreign_history = needs_server && self.has_foreign_history(&open.vault)?;
         let account_vaults = if needs_server {
             self.account_vaults().await
@@ -290,6 +304,7 @@ impl AccountService {
             binding,
             user_id: user_id.clone(),
             local_vault_uuid: local_vault_uuid(&open.vault)?,
+            server_vault_bound,
             has_local_content,
             has_foreign_history,
             account_vaults,
