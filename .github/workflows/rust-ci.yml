@@ -1327,8 +1327,8 @@ jobs:
           # SCRATCH (flake repeat): Windows partitions 1 and 2 only, under CPU burners.
           if [ "$RUNNER_OS" != Windows ]; then echo "scratch: skipped"; exit 0; fi
           case "${PARTITION%%/*}" in
-            1) FILTER='package(memry-desktop) & binary(integration) & test(lock_outside_edits::a_tool_rewriting_a_locked_note)'; COUNT=60 ;;
-            2) FILTER='package(memry-desktop) & binary(integration) & (test(lock_outside_edits::) | test(lock_set::))'; COUNT=20 ;;
+            1) FILTER='package(memry-desktop) & binary(editor_flush_quit)'; COUNT=30 ;;
+            2) FILTER='package(memry-desktop) & binary(editor_flush_quit) & test(a_quit_right_after_typing)'; COUNT=25; export SCRATCH_SLOW_PASS_MS=150 ;;
             *) echo "scratch: skipped"; exit 0 ;;
           esac
           for _ in $(seq "${SCRATCH_BURNERS:-4}"); do (while :; do :; done) & done
