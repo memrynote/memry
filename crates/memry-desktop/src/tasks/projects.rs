@@ -16,7 +16,7 @@ use super::project_contract::{
     ProjectContentsView, ProjectCreateInput, ProjectLinkItemInput, ProjectLinkView,
     ProjectListForItemInput, ProjectListView, ProjectMutation, ProjectRefView, ProjectReorderInput,
     ProjectSetHomeNoteInput, ProjectSetLinkPinnedInput, ProjectStatusInput, ProjectUpdateInput,
-    ProjectWithStatusesView,
+    ProjectView, ProjectWithStatusesView,
 };
 use super::project_notes::{NoteWrite, ProjectWrite};
 use super::service::{TaskEvent, TaskWritten, TasksService, invalid};
@@ -66,6 +66,16 @@ impl TasksService {
     /// `resolveImportTarget` ([`memry_core::api::task_store::TaskStore::import_target`]).
     pub fn import_target(&self) -> Result<Option<String>, StorageError> {
         self.store.import_target()
+    }
+
+    /// Every project, archived ones included, in position order, with no task counts.
+    pub fn all_projects(&self) -> Result<Vec<ProjectView>, StorageError> {
+        Ok(self
+            .store
+            .all_projects()?
+            .into_iter()
+            .map(Into::into)
+            .collect())
     }
 
     /// `tasks:project-get`.
@@ -148,6 +158,12 @@ impl TasksService {
             Ok(()) => updated(id, None),
             Err(refusal) => TaskWritten::quiet(refused(refusal, INBOX_ARCHIVE)),
         })
+    }
+
+    /// `unarchiveProject` (`apps/desktop/src/main/database/queries/projects.ts:198`).
+    pub fn unarchive_project(&self, id: &str) -> Result<ProjectWritten, StorageError> {
+        let landed = self.store.unarchive_project(id)?;
+        Ok(acked(id, landed))
     }
 
     /// `tasks:project-reorder`: a `tasks:project-updated` for each live project, in the order

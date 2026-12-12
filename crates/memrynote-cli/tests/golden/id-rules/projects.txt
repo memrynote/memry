@@ -1,0 +1,4 @@
+# A TypeScript project or status id (`createId`: the prefix and 12).
+(?:project|status)_[A-Za-z0-9_-]{12}
+# A Rust default status id: a project id and `-todo`, `-in-progress` or `-done`.
+[A-Za-z0-9_-]{21}-(?:todo|in-progress|done)

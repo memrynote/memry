@@ -67,6 +67,7 @@ mod notes;
 mod notes_write;
 
 // projects
+mod projects;
 
 // properties
 mod properties;
@@ -176,7 +177,7 @@ fn group(command: &str) -> Option<Option<Opens>> {
 
         "notes" => Some(notes::opener),
 
-        "projects" => None,
+        "projects" => Some(projects::opener),
 
         "properties" => Some(properties::opener),
 
