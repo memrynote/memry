@@ -16,6 +16,7 @@ use memry_core::api::errors::StorageError;
 use memry_core::domain::projects::{ProjectEdit, StatusInput, StatusType};
 use memry_core::domain::tasks::{self, NewTask};
 use memry_core::domain::{inbox, projects};
+use memry_core::seams::secure_store::SecureStore;
 use memry_core::storage::import::DATA_FILE;
 use memry_desktop::electron_import::orchestrator::reimport::{
     offers_reimport, register_notice, reimport_vault,
@@ -24,7 +25,7 @@ use memry_desktop::electron_import::orchestrator::{
     DeferredImports, MigrationEvent, MigrationTelemetry, RunError,
 };
 use memry_desktop::electron_import::vault_db::{
-    CORE_DIR, VaultImportInput, crash, stage_vault_import,
+    CORE_DIR, VaultImportInput, VaultKeySource, crash, stage_vault_import,
 };
 use memry_desktop::electron_import::{HostOs, ProfileEnv, ProfileLock};
 use memry_desktop::notes::identity::NotesIdentity;
@@ -32,6 +33,7 @@ use memry_desktop::vault::notices::{VaultNotice, VaultNotices};
 use rusqlite::Connection;
 use rusqlite::types::Value;
 
+use super::electron_canvas_library as library;
 use super::vault_env::{Env, env, indexed};
 use super::{NOW_MS, electron_db, electron_hashes, electron_profile, staged};
 
@@ -90,9 +92,13 @@ impl Seeded {
 
     /// The click: the session closes the vault, re-imports it and opens it again.
     fn reimport(&mut self) -> Result<(), String> {
+        self.reimport_with(None)
+    }
+
+    fn reimport_with(&mut self, keychain: Option<&dyn SecureStore>) -> Result<(), String> {
         self.e.core = None;
         let opened = self.e.session.reimport(&self.e.vault, |folder| {
-            reimport_vault(None, folder, NOW_MS).map_err(|e| e.to_string())
+            reimport_vault(None, keychain, folder, NOW_MS).map_err(|e| e.to_string())
         });
         self.e.core = self.e.session.current().map(|open| open.vault);
         opened.map(drop).map_err(|e| e.to_string())
@@ -196,6 +202,24 @@ fn a_stranded_vault_is_offered_and_the_click_brings_its_notes_back_under_their_e
     reimported(&mut s);
 }
 
+#[test]
+fn the_reimport_opens_the_library_rows_with_the_app_keychain_and_waits_for_one_that_answers() {
+    let mut s = stranded();
+    library::seed_rows(&Connection::open(s.data()).unwrap());
+    s.reimport_with(Some(&library::Keychain::broken()))
+        .unwrap_err();
+    assert!(
+        s.offered(),
+        "a failed re-import leaves the vault as it was, offered again"
+    );
+    s.reimport_with(Some(&library::Keychain::master())).unwrap();
+    reimported(&mut s);
+    assert_eq!(
+        std::fs::read_to_string(s.e.vault.join("canvases").join("library.excalidrawlib")).unwrap(),
+        library::FRESH_FILE
+    );
+}
+
 /// `Work` gets no folder record while the vault waits for the click, which would make the empty
 /// core hold a user row and withdraw the offer; the open after the re-import records it.
 #[test]
@@ -220,7 +244,7 @@ fn a_vault_that_is_not_stranded_is_never_offered_and_never_reimported() {
     native.e.open();
     native.e.facts_until(indexed);
     assert!(!native.offered() && !offers_reimport(&native.e.vault));
-    let refused = reimport_vault(None, &native.e.vault, NOW_MS);
+    let refused = reimport_vault(None, None, &native.e.vault, NOW_MS);
     assert!(
         matches!(refused, Err(RunError::ReimportUnavailable)),
         "{refused:?}"
@@ -247,7 +271,7 @@ fn a_vault_that_is_not_stranded_is_never_offered_and_never_reimported() {
         electron_index_db: memry.join("index.db"),
         docs: Vec::new(),
         extra_owed_docs: Vec::new(),
-        vault_key: None,
+        vault_key: VaultKeySource::Unavailable,
         electron_device_id: None,
         now_ms: NOW_MS,
         progress: None,
@@ -420,7 +444,7 @@ fn a_reimport_cut_off_by_a_crash_is_finished_by_the_next_click_or_open() {
         s.e.close();
         crash::arm(point);
         let crashed = catch_unwind(AssertUnwindSafe(|| {
-            reimport_vault(None, &s.e.vault, NOW_MS)
+            reimport_vault(None, None, &s.e.vault, NOW_MS)
         }));
         assert!(crashed.is_err(), "{point} did not fire");
         assert!(
@@ -441,11 +465,12 @@ fn a_reimport_cut_off_by_a_crash_is_finished_by_the_next_click_or_open() {
                 tauri_data_dir: app,
                 telemetry: Arc::new(NoTelemetry),
                 crash_after: None,
+                keychain: None,
             };
             s.e.session.set_vault_migrator(imports.migrator());
             s.e.open();
         } else {
-            reimport_vault(None, &s.e.vault, NOW_MS).unwrap();
+            reimport_vault(None, None, &s.e.vault, NOW_MS).unwrap();
             s.e.open();
         }
         reimported(&mut s);
