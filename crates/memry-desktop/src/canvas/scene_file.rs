@@ -27,7 +27,7 @@ use memry_core::domain::canvas::folder_paths::{
 };
 use sha2::{Digest as _, Sha256};
 
-use crate::shell::file_open::OpenError;
+use crate::shell::file_open::{LinkPolicy, OpenError, open_under_root_with};
 use crate::vault::fs_atomic::{self, RETRY_DELAYS_MS};
 use crate::vault::layout::{CANVAS_DIR, CANVAS_FILE_EXT};
 use crate::vault::paths::{is_js_space, open_vault_file, safe_join, sanitize_filename};
@@ -215,6 +215,17 @@ fn is_reserved_name(base: &str) -> bool {
 /// its place). Read through the opened file, so a link out of the vault is
 /// [`ReadError::Outside`] and nothing is read from it.
 pub fn read_canvas_file(vault: &Path, relative: &str) -> Result<Option<CanvasDocument>, ReadError> {
+    read_canvas_file_with(vault, relative, LinkPolicy::RejectHardLinks)
+}
+
+/// [`read_canvas_file`] under `links`. [`LinkPolicy::Allow`] reads a document with more than one
+/// hard link, as Electron's read does (`lib/paths.ts:254-306`): only for a read that never writes
+/// the file back, such as the one-time Electron import.
+pub fn read_canvas_file_with(
+    vault: &Path,
+    relative: &str,
+    links: LinkPolicy,
+) -> Result<Option<CanvasDocument>, ReadError> {
     let Ok(path) = resolve_canvas_file(vault, relative) else {
         return Err(ReadError::Unreadable(OpenError::Outside));
     };
@@ -227,7 +238,11 @@ pub fn read_canvas_file(vault: &Path, relative: &str) -> Result<Option<CanvasDoc
     let mut bytes = Vec::new();
     let opened = fs_atomic::with_transient_retry(&delays, || {
         bytes.clear();
-        match open_vault_file(vault, relative) {
+        let file = match links {
+            LinkPolicy::RejectHardLinks => open_vault_file(vault, relative),
+            LinkPolicy::Allow => open_under_root_with(vault, relative, links),
+        };
+        match file {
             Ok(Some(file)) => read_capped(file, &mut bytes).map(|()| Ok(true)),
             Ok(None) => Ok(Ok(false)),
             Err(OpenError::Io(error)) => Err(error),

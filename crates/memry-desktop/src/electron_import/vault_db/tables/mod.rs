@@ -11,6 +11,7 @@ use super::TableCtx;
 mod agent;
 mod attachments;
 mod calendar;
+pub(super) mod canvas;
 pub mod canvas_library;
 mod derived;
 mod inbox;
@@ -177,12 +178,12 @@ pub const TABLE_MAP: &[TableMapping] = &[
     map!(Data Migration "calendar_events" [28, Convert => calendar::calendar_events]: "calendar_event records as Electron pushes them, field clocks kept"),
     map!(Data Migration "calendar_external_events" [28, Convert => calendar::calendar_external_events]: "by source provider: google and caldav as calendar_external_event records, ics and unknown providers into calendar_local_events, apple-eventkit dropped with its source"),
     map!(Data Migration "calendar_sources" [28, Convert => calendar::calendar_sources]: "calendar_source records as Electron pushes them; apple-eventkit sources never leave the Mac and the core has no EventKit provider, so they are dropped and counted, their calendar ids kept in calendar_device_calendars for write routing"),
-    map!(Data Migration "canvas_assets" [29, Convert, "36f"]: "Step 30 canvas asset rows with chunk hashes"),
+    map!(Data Migration "canvas_assets" [29, Copy => canvas::canvas_assets]: "core canvas_assets (data 0037), every column unchanged: this device's image dedup and GC index"),
     map!(Data Migration "canvas_entity_edges" [29, Rebuild]: "derived from the canvas scene by the Step 30 projector"),
     map!(Data Migration "canvas_entity_refs" [29, Rebuild]: "derived from the canvas scene by the Step 30 projector"),
     map!(Data Migration "canvas_folders" [16, Convert => records::canvas_folders]: "canvas_folder records as Electron pushes them; created_at and updated_at are not in the payload and are dropped"),
     map!(Data Migration "canvas_library_items" [29, Convert => canvas_library::canvas_library_items]: "live rows decrypted with the vault key and merged by item id into canvases/library.excalidrawlib at install, as Electron's reconcile migrates them; tombstones and rows that do not open dropped and counted"),
-    map!(Data Migration "canvases" [29, Convert, "36f"]: "Step 30 canvas rows; canvases/*.excalidraw files stay canonical"),
+    map!(Data Migration "canvases" [29, Convert => canvas::canvases]: "canvas records as Electron pushes them, the scene read from the document with current asset rows, in the core form; canvas_files and canvas_scene_marks record each document; a live canvas without a readable drawing dropped and counted; created_at and updated_at are not in the payload and are dropped"),
     map!(Data Migration "crdt_body_debts" [17, Convert => super::docs::crdt_body_debts]: "core body debt meta rows sync.body_owed:<docId> through Step 17"),
     map!(Data Migration "crdt_body_withheld" [17, Convert => super::docs::crdt_body_withheld]: "each row becomes a core body debt sync.body_owed:<docId>"),
     map!(Data Migration "crdt_owed_file_bodies" [12, Convert => super::docs::crdt_owed_file_bodies]: "Step 12 owed file body markers through owed_file_body::record, at the original record time"),
@@ -271,7 +272,6 @@ pub fn pending_area(stage: &str) -> Option<&'static str> {
         "36c3" => "sync progress",
         "36c4" => "note edit history",
         "36d1" => "inbox items, calendars or bookmarks",
-        "36f" => "whiteboards",
         // `settings.rs` `TAG_RENAME_JOB`: the previous app finishes it at its next start.
         "tagRename" => "tag rename that has not finished",
         _ => return None,
