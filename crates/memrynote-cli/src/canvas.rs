@@ -30,9 +30,12 @@ use crate::{CliError, CliIo, CliResult, Opener};
 
 const USAGE: &str = "Usage: memrynote canvas <list|get|create|duplicate|delete|export> [args]";
 
-/// The process cannot tell whether the app is open, and an open app learns of a canvas the
-/// command line made or deleted only when it reloads its canvas list, so each such write says so.
-const APP_NOTICE: &str = "If MemryNote is open, it shows this change after you reopen the canvas list; close the canvas there first if it is open.";
+/// The process cannot tell whether the app is open, and an open app loads its canvas list once
+/// and then only on its own canvas events, so it learns of a canvas the command line made or
+/// deleted only when it restarts (#7524). Each such write says so.
+const CREATED_NOTICE: &str =
+    "If MemryNote is open, this canvas shows up there after you restart MemryNote.";
+const DELETED_NOTICE: &str = "If MemryNote is open, it keeps showing this canvas until you restart MemryNote, and anything drawn on it there meanwhile is lost (https://github.com/memrynote/memry/issues/7524).";
 
 pub(crate) fn opener(_: &ParsedCli) -> Opener {
     Opener::Domain(run)
@@ -82,7 +85,7 @@ fn run(
                 owner_note_id: None,
             };
             let written = service.create(&input, now_ms()).map_err(canvas_error)?;
-            notice(written.too_large);
+            notice(written.too_large, CREATED_NOTICE);
             print(io, parsed.json, Some(&record(&written.canvas, true)));
         }
         Some("duplicate") => {
@@ -95,7 +98,7 @@ fn run(
                         "Canvas not found or its document is unreadable: {id}"
                     ))
                 })?;
-            notice(copy.too_large);
+            notice(copy.too_large, CREATED_NOTICE);
             print(io, parsed.json, Some(&record(&copy.canvas, true)));
         }
         Some("delete") => {
@@ -109,7 +112,7 @@ fn run(
             if !service.delete(id, now_ms()).map_err(canvas_error)? {
                 return Err(not_found(id));
             }
-            notice(None);
+            notice(None, DELETED_NOTICE);
             // The delete is the synced one: nothing is left for the app to send.
             let result = json!({ "deleted": true, "syncPending": false });
             print(io, parsed.json, Some(&result));
@@ -229,10 +232,10 @@ fn write_new(path: &Path, content: &str) -> Result<(), CliError> {
     Ok(())
 }
 
-/// [`APP_NOTICE`] after a write, and when the scene is over the sync cap, that the canvas stays
+/// `app` ([`CREATED_NOTICE`] or [`DELETED_NOTICE`]) after a write, and when the scene is over the sync cap, that the canvas stays
 /// on this device (the app's `canvas:too-large`). Straight to the process's stderr, as
 /// `warn_config` warns: stdout keeps the TypeScript's bytes.
-fn notice(too_large: Option<usize>) {
+fn notice(too_large: Option<usize>, app: &str) {
     let mut stderr = std::io::stderr().lock();
     if let Some(bytes) = too_large {
         let _ = writeln!(
@@ -240,7 +243,7 @@ fn notice(too_large: Option<usize>) {
             "This canvas is {bytes} bytes, too large to sync: it stays on this device."
         );
     }
-    let _ = writeln!(stderr, "{APP_NOTICE}");
+    let _ = writeln!(stderr, "{app}");
 }
 
 /// The text of `--scene-file`, as Node's `readFileSync(path, 'utf8')` gives it. Only a regular

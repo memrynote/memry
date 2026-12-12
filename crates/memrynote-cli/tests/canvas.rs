@@ -254,12 +254,13 @@ fn a_scene_file_that_is_not_a_regular_file_is_refused_unread() {
 }
 
 /// The process cannot tell an open app of a canvas it made or deleted, so each such write says
-/// on stderr when the app shows it; stdout keeps the TypeScript's bytes. A scene over the sync
+/// on stderr that the app shows it only after a restart (#7524); stdout keeps the TypeScript's bytes. A scene over the sync
 /// cap also says it stays on this device, as the app's `canvas:too-large` does.
 #[test]
 fn each_write_says_when_an_open_app_shows_it() {
     let rig = setup();
-    let notice = "If MemryNote is open, it shows this change after you reopen the canvas list; close the canvas there first if it is open.\n";
+    let created = "If MemryNote is open, this canvas shows up there after you restart MemryNote.\n";
+    let deleted = "If MemryNote is open, it keeps showing this canvas until you restart MemryNote, and anything drawn on it there meanwhile is lost (https://github.com/memrynote/memry/issues/7524).\n";
     let stderr = |args: &[&str]| {
         let out = run(&rig.app_data, &rig.vault, args);
         assert!(out.status.success(), "{args:?}");
@@ -269,13 +270,13 @@ fn each_write_says_when_an_open_app_shows_it() {
         )
     };
 
-    let (created, said) = stderr(&["canvas", "create"]);
-    assert_eq!(said, notice);
-    let id = created["id"].as_str().unwrap();
+    let (made, said) = stderr(&["canvas", "create"]);
+    assert_eq!(said, created);
+    let id = made["id"].as_str().unwrap();
     let (copy, said) = stderr(&["canvas", "duplicate", id]);
-    assert_eq!(said, notice);
+    assert_eq!(said, created);
     let (_, said) = stderr(&["canvas", "delete", id, "--yes"]);
-    assert_eq!(said, notice);
+    assert_eq!(said, deleted);
     assert_eq!(stderr(&["canvas", "list"]).1, "");
     assert_eq!(
         stderr(&["canvas", "get", copy["id"].as_str().unwrap()]).1,
@@ -292,7 +293,7 @@ fn each_write_says_when_an_open_app_shows_it() {
             && held.ends_with(" bytes, too large to sync: it stays on this device."),
         "{said}"
     );
-    assert_eq!(rest, notice);
+    assert_eq!(rest, created);
 }
 
 /// `export --out` never replaces what is at the path, a link included.
