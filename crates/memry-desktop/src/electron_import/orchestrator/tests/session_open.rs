@@ -38,6 +38,7 @@ fn session(w: &World, telemetry: &Arc<Shared>) -> (Session, Calls) {
         tauri_data_dir: w.data.clone(),
         telemetry: telemetry.clone(),
         crash_after: None,
+        keychain: None,
     }
     .migrator();
     let calls = Calls::default();

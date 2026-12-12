@@ -174,6 +174,16 @@ pub enum ImportError {
         rowid: i64,
         what: &'static str,
     },
+    /// The vault holds whiteboard shapes library rows (`canvas_library_items`) and the keychain
+    /// that holds the key to open them did not answer. Nothing was written; the next run reads
+    /// the keychain again, as Electron retries at its next start (`canvas/reconcile.ts:371-377`).
+    #[error(
+        "The whiteboard shapes library of this vault is locked with your encryption key, and \
+         MemryNote could not read that key from the system keychain ({cause}). Nothing was \
+         changed. Unlock the keychain or allow MemryNote to use it, then start MemryNote again: \
+         it moves this vault on its next start."
+    )]
+    LibraryKeyUnavailable { cause: String },
     #[error("stage check {check} failed: {detail}")]
     CheckFailed { check: u8, detail: String },
     /// A file under `<vault>/.memry/core/` the import must not replace.
