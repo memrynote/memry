@@ -6,6 +6,8 @@
 //! that is not ported yet exits 1 with [`not_ported`]; `tests/golden/pending.json` lists those,
 //! and it may only shrink.
 
+mod calendar;
+mod calendar_extras;
 pub mod console;
 mod context;
 mod folders;
@@ -66,7 +68,6 @@ const NOT_PORTED: &[&str] = &[
     "settings",
     "templates",
     "bookmarks",
-    "calendar",
     "sync",
     "agent",
     "graph",
@@ -107,6 +108,7 @@ const GROUPS: &[(&str, Opens)] = &[
     ("journal", journal::opener),
     ("reminders", reminders::opener),
     ("saved-filters", saved_filters::opener),
+    ("calendar", calendar::opener),
     ("readwise", readwise::opener),
 ];
 
@@ -350,6 +352,7 @@ mod tests {
             "reminders bulk-dismiss",
             "saved-filters reorder",
             "saved-filters delete",
+            "calendar events list",
         ] {
             assert!(matches!(opener_of(line), Some(Opener::Domain(_))), "{line}");
         }

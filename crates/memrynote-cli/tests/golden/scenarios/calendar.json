@@ -1,0 +1,355 @@
+{
+  "name": "calendar",
+  "registry": {
+    "vaults": [
+      {
+        "path": "{vault}",
+        "name": "Vault",
+        "noteCount": 0,
+        "taskCount": 0,
+        "lastOpened": "2026-01-02T03:04:05.678Z",
+        "isDefault": true
+      }
+    ]
+  },
+  "files": {
+    "appdata/device-id.pub": "11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo=\n"
+  },
+  "steps": [
+    {
+      "argv": ["calendar"]
+    },
+    {
+      "argv": ["calendar", "events"]
+    },
+    {
+      "argv": [
+        "--json",
+        "calendar",
+        "events",
+        "create",
+        "Standup",
+        "--start",
+        "2026-03-02T09:00:00.000Z",
+        "--end",
+        "2026-03-02T09:30:00.000Z",
+        "--location",
+        "Room 1",
+        "--description",
+        "Daily"
+      ],
+      "capture": {
+        "standup": "id"
+      }
+    },
+    {
+      "argv": [
+        "--json",
+        "calendar",
+        "events",
+        "create",
+        "  Lunch  ",
+        "--start",
+        "2026-03-03T12:00:00.000Z",
+        "--all-day",
+        "--timezone",
+        "Europe/Istanbul"
+      ],
+      "capture": {
+        "lunch": "id"
+      }
+    },
+    {
+      "argv": ["calendar", "events", "create", "   ", "--start", "2026-03-02T09:00:00.000Z"]
+    },
+    {
+      "argv": ["calendar", "events", "create", "NoStart"]
+    },
+    {
+      "argv": ["calendar", "events", "create"]
+    },
+    {
+      "argv": ["--json", "calendar", "events", "get", "{standup}"]
+    },
+    {
+      "argv": ["--json", "calendar", "events", "get", "missing-event"]
+    },
+    {
+      "argv": ["calendar", "events", "get", "missing-event"]
+    },
+    {
+      "argv": ["calendar", "events", "get"]
+    },
+    {
+      "argv": ["--json", "calendar", "events", "list"]
+    },
+    {
+      "argv": ["--json", "calendar", "events", "list", "--start", "2026-03-03T00:00:00.000Z"]
+    },
+    {
+      "argv": ["--json", "calendar", "events", "list", "--end", "2026-03-02T23:00:00.000Z"]
+    },
+    {
+      "argv": ["calendar", "events", "list"]
+    },
+    {
+      "argv": [
+        "--json",
+        "calendar",
+        "events",
+        "update",
+        "{standup}",
+        "--title",
+        "Sync",
+        "--description",
+        "",
+        "--location",
+        "Room 2",
+        "--all-day",
+        "false"
+      ]
+    },
+    {
+      "argv": ["--json", "calendar", "events", "update", "missing-event", "--title", "X"]
+    },
+    {
+      "argv": ["calendar", "events", "update"]
+    },
+    {
+      "argv": ["--json", "calendar", "events", "search", "sync"]
+    },
+    {
+      "argv": [
+        "--json",
+        "calendar",
+        "events",
+        "search",
+        "LUN",
+        "--limit",
+        "1",
+        "--include-external"
+      ]
+    },
+    {
+      "argv": ["--json", "calendar", "events", "search", "   "]
+    },
+    {
+      "argv": ["calendar", "events", "search"]
+    },
+    {
+      "argv": ["--json", "calendar", "linked-notes", "{standup}"]
+    },
+    {
+      "argv": ["--json", "calendar", "linked-notes", "ext-1", "--external"]
+    },
+    {
+      "argv": ["calendar", "linked-notes"]
+    },
+    {
+      "argv": ["calendar", "events", "delete", "{lunch}"]
+    },
+    {
+      "argv": ["--json", "calendar", "events", "delete", "{lunch}", "--yes"]
+    },
+    {
+      "argv": ["--json", "calendar", "events", "delete", "missing-event", "--yes"]
+    },
+    {
+      "argv": ["--json", "calendar", "events", "get", "{lunch}"]
+    },
+    {
+      "argv": ["--json", "calendar", "events", "list", "--archived"]
+    },
+    {
+      "argv": ["calendar", "events", "nope"]
+    },
+    {
+      "argv": ["--json", "calendar", "providers"]
+    },
+    {
+      "argv": ["calendar", "providers"]
+    },
+    {
+      "argv": ["--json", "calendar", "provider-calendars", "google"]
+    },
+    {
+      "argv": ["--json", "calendar", "provider-calendars", "--provider", "ics"]
+    },
+    {
+      "argv": ["calendar", "provider-calendars", "nope"]
+    },
+    {
+      "argv": ["calendar", "provider-calendars"]
+    },
+    {
+      "argv": ["calendar", "refresh", "google"]
+    },
+    {
+      "argv": ["calendar", "refresh", "nope"]
+    },
+    {
+      "argv": ["calendar", "refresh"]
+    },
+    {
+      "argv": ["--json", "calendar", "google-settings"]
+    },
+    {
+      "argv": ["--json", "calendar", "set-default-calendar", "cal-1", "--mark-onboarding", "false"]
+    },
+    {
+      "argv": ["--json", "calendar", "google-settings"]
+    },
+    {
+      "argv": ["--json", "calendar", "set-default-calendar", "--calendar", "null"]
+    },
+    {
+      "argv": ["--json", "calendar", "google-settings"]
+    },
+    {
+      "argv": ["calendar", "set-default-calendar", "cal-1", "--provider", "caldav"]
+    },
+    {
+      "argv": ["calendar", "set-default-calendar"]
+    },
+    {
+      "argv": ["--json", "calendar", "set-default-google-calendar", "primary-1"]
+    },
+    {
+      "argv": ["--json", "calendar", "google-settings"]
+    },
+    {
+      "argv": ["--json", "calendar", "set-default-google-calendar", "null"]
+    },
+    {
+      "argv": ["calendar", "set-default-google-calendar"]
+    },
+    {
+      "argv": ["calendar", "google-settings"]
+    },
+    {
+      "argv": ["--json", "calendar", "sources"]
+    },
+    {
+      "argv": [
+        "--json",
+        "calendar",
+        "sources",
+        "--provider",
+        "google",
+        "--kind",
+        "calendar",
+        "--selected"
+      ]
+    },
+    {
+      "argv": ["--json", "calendar", "select-source", "missing-source"]
+    },
+    {
+      "argv": ["--json", "calendar", "select-source", "missing-source", "--selected", "false"]
+    },
+    {
+      "argv": ["calendar", "select-source"]
+    },
+    {
+      "argv": ["--json", "calendar", "provider-status", "google"]
+    },
+    {
+      "argv": [
+        "--json",
+        "calendar",
+        "provider-status",
+        "--provider",
+        "caldav",
+        "--account",
+        "acc-1"
+      ]
+    },
+    {
+      "argv": ["calendar", "provider-status"]
+    },
+    {
+      "argv": ["--json", "calendar", "external", "list"]
+    },
+    {
+      "argv": [
+        "--json",
+        "calendar",
+        "external",
+        "list",
+        "--source",
+        "s1",
+        "--archived",
+        "--start",
+        "2026-01-01T00:00:00.000Z",
+        "--end",
+        "2027-01-01T00:00:00.000Z"
+      ]
+    },
+    {
+      "argv": ["--json", "calendar", "external", "get", "missing-external"]
+    },
+    {
+      "argv": ["calendar", "external", "promote", "missing-external"]
+    },
+    {
+      "argv": ["calendar", "external", "get"]
+    },
+    {
+      "argv": ["calendar", "external", "nope"]
+    },
+    {
+      "argv": ["calendar", "external"]
+    },
+    {
+      "argv": ["--json", "calendar", "bindings", "list"]
+    },
+    {
+      "argv": [
+        "--json",
+        "calendar",
+        "bindings",
+        "list",
+        "--source-type",
+        "event",
+        "--source",
+        "x",
+        "--provider",
+        "google",
+        "--archived"
+      ]
+    },
+    {
+      "argv": ["--json", "calendar", "bindings", "get", "missing-binding"]
+    },
+    {
+      "argv": ["calendar", "bindings", "get"]
+    },
+    {
+      "argv": ["calendar", "bindings", "nope"]
+    },
+    {
+      "argv": ["calendar", "bindings"]
+    },
+    {
+      "argv": ["calendar", "retry-sync", "missing-source"]
+    },
+    {
+      "argv": ["calendar", "retry-sync"]
+    },
+    {
+      "argv": ["calendar", "writer-compat", "google"]
+    },
+    {
+      "argv": ["calendar", "writer-compat", "--provider", "caldav"]
+    },
+    {
+      "argv": ["calendar", "writer-compat", "nope"]
+    },
+    {
+      "argv": ["calendar", "writer-compat"]
+    },
+    {
+      "argv": ["calendar", "nope"]
+    }
+  ]
+}
