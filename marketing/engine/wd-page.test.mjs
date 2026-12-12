@@ -163,7 +163,11 @@ test('keyboard.type outside a contenteditable stays key actions', async () => {
   const browser = fakeBrowser()
   const page = wrapPage(browser)
   await page.keyboard.type('ab')
-  assert.equal(browser.sent.actions.length, 1)
+  // pw-compat sends one key per action batch (#7301), so the batches are a's then b's.
+  const keys = browser.sent.actions.flatMap(([source]) =>
+    source.actions.map(({ type, value }) => `${type}:${value}`)
+  )
+  assert.deepEqual(keys, ['keyDown:a', 'keyUp:a', 'keyDown:b', 'keyUp:b'])
   assert.equal(
     evaluated(browser).some(({ script }) => script.includes("'keypress'")),
     false
