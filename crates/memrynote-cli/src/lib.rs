@@ -9,6 +9,7 @@
 pub mod console;
 mod context;
 mod folders;
+mod journal;
 mod locale;
 mod migrate_installer;
 mod note_record;
@@ -54,7 +55,6 @@ const NOT_PORTED: &[&str] = &[
     "folder-view",
     "projects",
     "inbox",
-    "journal",
     "settings",
     "reminders",
     "templates",
@@ -98,6 +98,7 @@ const GROUPS: &[(&str, Opens)] = &[
     ("folders", folders::opener),
     ("tags", tags::opener),
     ("tasks", tasks::opener),
+    ("journal", journal::opener),
 ];
 
 /// Where the output lines go. Each call is one line without its newline.

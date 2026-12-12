@@ -287,18 +287,25 @@ pub fn server_revision(conn: &Connection, doc_id: &str) -> Result<Option<String>
         .map_err(failed("read a snapshot revision"))
 }
 
-/// Whether the document has any update or snapshot row, in either namespace. A
-/// document with none holds no body. Reads no blobs.
+/// The update of an empty document (`encode_state_as_update_v1` of a new `Doc`): no
+/// structs, no deletes. A journal day's create logs one so its body reads as here
+/// (`domain::journal`); it carries no text.
+pub const EMPTY_UPDATE: [u8; 2] = [0, 0];
+
+/// Whether the document has an update that carries something, or a snapshot, in
+/// either namespace. A document with none holds no body: its only rows, if any,
+/// are [`EMPTY_UPDATE`]s.
 pub fn has_rows(conn: &Connection, doc_id: &str) -> Result<bool, StorageError> {
     conn.prepare_cached(
-        "SELECT EXISTS (SELECT 1 FROM yjs_updates WHERE doc_id IN (?1, ?2))
+        "SELECT EXISTS (SELECT 1 FROM yjs_updates WHERE doc_id IN (?1, ?2) AND update_blob != ?3)
              OR EXISTS (SELECT 1 FROM yjs_snapshots WHERE doc_id IN (?1, ?2))",
     )
     .and_then(|mut statement| {
         statement.query_row(
             params![
                 Namespace::Server.row_id(doc_id),
-                Namespace::Local.row_id(doc_id)
+                Namespace::Local.row_id(doc_id),
+                EMPTY_UPDATE.as_slice()
             ],
             |row| row.get(0),
         )
