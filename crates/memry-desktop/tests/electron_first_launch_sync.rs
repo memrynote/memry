@@ -164,8 +164,9 @@ enum Profile {
     /// `crdt-pending-notes.json` lists, the offline-edited one, owes the server its whole state
     /// (`importLegacyPendingCrdtNotes`, `note-body-outbox.ts:397-410`).
     Captured,
-    /// The same profile before the offline edit, every body owed the server: what Electron had
-    /// pushed by the time of its watermark. Its sync seeds the server.
+    /// The same profile before the offline edit, the task it created and the note delete it
+    /// queued, every body owed the server: what Electron had pushed by the time of its
+    /// watermark. Its sync seeds the server.
     BeforeTheOfflineEdit,
 }
 
@@ -191,6 +192,15 @@ fn migrate(
         Profile::Captured => serde_json::from_slice(&fs::read(&pending).unwrap()).unwrap(),
         Profile::BeforeTheOfflineEdit => {
             forget_the_offline_edit(&fixture);
+            // The task's create and the note's delete were queued after Electron's last push: the
+            // server never had the task, and only A owes both.
+            rusqlite::Connection::open(fixture.data_db())
+                .unwrap()
+                .execute_batch(
+                    "DELETE FROM sync_queue; DELETE FROM sync_pending_deletes;
+                     DELETE FROM tasks WHERE id = 'task-fixture-weekly';",
+                )
+                .unwrap();
             fixture
                 .expected
                 .notes
@@ -546,9 +556,17 @@ async fn the_migrated_vault_syncs_everything_it_owed_to_a_clean_second_instance(
     .await;
     b.settle().await;
 
-    // Every document as A holds it, the offline-edited one with its unsent edit.
+    // Every document as A holds it, the offline-edited one with its unsent edit. Each note with
+    // a body in the store has text (the legacy partition's note has none).
     for note in &expected.notes {
-        assert_eq!(b.texts(&note.id), a.texts(&note.id), "{}", note.path);
+        let text = a.texts(&note.id);
+        assert_eq!(
+            text.is_empty(),
+            note.id == expected.legacy_doc_id,
+            "{}: {text:?}",
+            note.path
+        );
+        assert_eq!(b.texts(&note.id), text, "{}", note.path);
     }
     assert_eq!(
         b.texts(&expected.offline_doc_id),
@@ -561,6 +579,18 @@ async fn the_migrated_vault_syncs_everything_it_owed_to_a_clean_second_instance(
     // The pending delete is a tombstone.
     let deleted = b.records("note").remove(&expected.deleted_doc_id);
     assert_eq!(deleted.map(|(_, gone)| gone), Some(true));
+
+    // The task only A owed: the server never had it before A's push.
+    let tasks = b.records("task");
+    let task = &tasks
+        .get("task-fixture-weekly")
+        .expect("B holds A's task")
+        .0;
+    assert_eq!(task["title"], "Weekly review");
+    assert!(
+        task["clock"].is_object() && task["fieldClocks"]["title"].is_object(),
+        "{task}"
+    );
 
     // Every record A holds, once, with its clocks and field clocks.
     for item_type in ["note", "journal", "task", "project", "inbox"] {
@@ -575,17 +605,24 @@ async fn the_migrated_vault_syncs_everything_it_owed_to_a_clean_second_instance(
             let (theirs, gone) = &on_b[id];
             assert_eq!(gone, deleted, "{item_type} {id}");
             if !deleted {
-                for key in ["clock", "fieldClocks"] {
-                    assert_eq!(theirs.get(key), payload.get(key), "{item_type} {id} {key}");
+                assert!(payload["clock"].is_object(), "{item_type} {id}: {payload}");
+                assert_eq!(
+                    theirs.get("clock"),
+                    payload.get("clock"),
+                    "{item_type} {id}"
+                );
+                if item_type == "task" || item_type == "project" {
+                    assert!(
+                        payload["fieldClocks"].is_object(),
+                        "{item_type} {id}: {payload}"
+                    );
                 }
+                assert_eq!(
+                    theirs.get("fieldClocks"),
+                    payload.get("fieldClocks"),
+                    "{item_type} {id}"
+                );
             }
         }
     }
-    let tasks = b.records("task");
-    let task = &tasks["task-fixture-weekly"].0;
-    assert_eq!(task["title"], "Weekly review");
-    assert!(
-        task["clock"].is_object() && task["fieldClocks"]["title"].is_object(),
-        "{task}"
-    );
 }
