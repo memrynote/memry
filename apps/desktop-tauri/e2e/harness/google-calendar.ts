@@ -1,5 +1,5 @@
 // A local fake Google for the calendar-google specs, reached through `MEMRY_TEST_GOOGLE_ORIGIN`
-// (HOOKS.md): the e2e build sends the OAuth consent, token exchange, identity, revoke and every
+// (HOOKS.md): the e2e build sends the OAuth consent, token exchange, identity and every
 // Calendar API v3 call to this one origin on Google's paths, so no real account is used. It
 // keeps one account with one primary calendar, its events and its push channels, in memory.
 import * as http from 'node:http'
@@ -153,10 +153,6 @@ export async function startFakeGoogle(): Promise<FakeGoogle> {
         } else {
           json(400, { error: 'invalid_grant' })
         }
-        return
-      }
-      if (request.method === 'POST' && url.pathname === '/revoke') {
-        json(200, {})
         return
       }
 

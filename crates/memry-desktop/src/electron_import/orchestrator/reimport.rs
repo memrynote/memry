@@ -28,6 +28,7 @@ use std::sync::{Arc, PoisonError};
 use memry_core::domain::notes::identity::{ELECTRON_IMPORT_META_KEY, VAULT_ORIGIN_META_KEY};
 use memry_core::domain::projects::{INBOX_ID, ITEM_TYPE as PROJECT_TYPE, inbox_is_seed};
 use memry_core::domain::settings::SETTINGS_ITEM_TYPE;
+use memry_core::seams::secure_store::SecureStore;
 use memry_core::storage::import::{DATA_FILE, INDEX_FILE};
 use memry_core::storage::recovery::marker_path;
 use rusqlite::{Connection, OpenFlags, OptionalExtension as _};
@@ -35,7 +36,7 @@ use rusqlite::{Connection, OpenFlags, OptionalExtension as _};
 use super::vault::create_core_dir;
 use super::{IMPORT_LOCK, RunError, electron_profile, probe};
 use crate::electron_import::vault_db::{
-    CORE_DIR, StageOutcome, VaultImportInput, stage_vault_import,
+    CORE_DIR, StageOutcome, VaultImportInput, VaultKeySource, stage_vault_import,
 };
 use crate::electron_import::vault_evidence::electron_vault_uuid;
 use crate::electron_import::{ImportError, ProfileEnv, ProfileLock, read_vault_evidence};
@@ -161,8 +162,15 @@ fn held_rows(conn: &Connection) -> Result<Vec<(String, u64)>, ImportError> {
 /// empty core holds rows the user made or queued ([`RunError::CoreHoldsData`]), changing
 /// nothing: the notice was raised at the open, and the core may have changed since.
 /// On a failure the empty core is put back. `env` is the launch's profile env: an Electron
-/// profile there is only probed, so a running Electron is not read under.
-pub fn reimport_vault(env: Option<&ProfileEnv>, vault: &Path, now_ms: i64) -> Result<(), RunError> {
+/// profile there is only probed, so a running Electron is not read under. `keychain`'s master
+/// key opens the vault's canvas library rows ([`VaultKeySource`]); without one a vault holding
+/// such rows is not re-imported.
+pub fn reimport_vault(
+    env: Option<&ProfileEnv>,
+    keychain: Option<&dyn SecureStore>,
+    vault: &Path,
+    now_ms: i64,
+) -> Result<(), RunError> {
     let _one = IMPORT_LOCK.lock().unwrap_or_else(PoisonError::into_inner);
     let memry = vault.join(".memry");
     let data = memry.join(CORE_DIR).join(DATA_FILE);
@@ -184,7 +192,7 @@ pub fn reimport_vault(env: Option<&ProfileEnv>, vault: &Path, now_ms: i64) -> Re
             retire(&memry)?
         }
     };
-    let imported = import(env, vault, now_ms);
+    let imported = import(env, keychain, vault, now_ms);
     if let Err(error) = &imported {
         tracing::error!(check = %error.check(), "the re-import failed; the empty core goes back");
         if let Err(restore) = put_back(&memry, &retired) {
@@ -200,13 +208,14 @@ pub fn reimport_vault(env: Option<&ProfileEnv>, vault: &Path, now_ms: i64) -> Re
 /// the re-import again); one that could not is the open's error.
 pub(super) fn resume_interrupted(
     env: &ProfileEnv,
+    keychain: Option<&dyn SecureStore>,
     vault: &Path,
     now_ms: i64,
 ) -> Result<(), RunError> {
     if interrupted(vault).is_none() {
         return Ok(());
     }
-    match reimport_vault(Some(env), vault, now_ms) {
+    match reimport_vault(Some(env), keychain, vault, now_ms) {
         Ok(()) => Ok(()),
         Err(_) if interrupted(vault).is_none() => Ok(()),
         Err(error) => Err(error),
@@ -298,7 +307,12 @@ fn retire(memry: &Path) -> Result<PathBuf, ImportError> {
 /// The folder's import, as Step 36 stages and installs any vault, under the vault's Electron
 /// uuid (else a minted one: nothing is committed before the install, so a rerun may mint
 /// another).
-fn import(env: Option<&ProfileEnv>, vault: &Path, now_ms: i64) -> Result<(), RunError> {
+fn import(
+    env: Option<&ProfileEnv>,
+    keychain: Option<&dyn SecureStore>,
+    vault: &Path,
+    now_ms: i64,
+) -> Result<(), RunError> {
     let fail = |source| RunError::Vault {
         vault: vault.to_string_lossy().into_owned(),
         source,
@@ -323,7 +337,7 @@ fn import(env: Option<&ProfileEnv>, vault: &Path, now_ms: i64) -> Result<(), Run
         electron_index_db: memry.join("index.db"),
         docs: Vec::new(),
         extra_owed_docs: Vec::new(),
-        vault_key: None,
+        vault_key: keychain.map_or(VaultKeySource::Unavailable, VaultKeySource::Keychain),
         // In `memry-config.json`, in the profile of the machine that ran Electron.
         electron_device_id: None,
         now_ms,

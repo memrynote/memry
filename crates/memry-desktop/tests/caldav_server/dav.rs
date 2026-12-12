@@ -3,8 +3,8 @@
 //! an in-memory keychain standing in for the OS one.
 
 use std::collections::HashMap;
-use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 
 use base64::Engine;
 use md5::{Digest, Md5};
@@ -223,12 +223,16 @@ impl Dav {
 /// What a [`Secrets`] runs once, after its next write.
 pub type AfterSet = Box<dyn FnOnce() + Send>;
 
-/// The OS keychain's stand-in: `(service, account)` to bytes, and a step to run after the next
-/// write.
+/// What a [`Secrets`] runs before each delete, with the entry's account; it may block.
+pub type BeforeDelete = Arc<dyn Fn(&str) + Send + Sync>;
+
+/// The OS keychain's stand-in: `(service, account)` to bytes, a step to run after the next
+/// write, and one to run before every delete.
 #[derive(Default)]
 pub struct Secrets(
     pub Mutex<HashMap<(String, String), Vec<u8>>>,
     pub Mutex<Option<AfterSet>>,
+    pub Mutex<Option<BeforeDelete>>,
 );
 
 impl Secrets {
@@ -271,6 +275,10 @@ impl GenericSecrets for Secrets {
     }
 
     fn delete_secret(&self, service: &str, account: &str) -> Result<(), SecureStoreError> {
+        let before = self.2.lock().unwrap().clone();
+        if let Some(before) = before {
+            before(account);
+        }
         self.0
             .lock()
             .unwrap()

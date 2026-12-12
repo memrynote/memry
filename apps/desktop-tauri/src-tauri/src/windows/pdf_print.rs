@@ -140,7 +140,7 @@ pub async fn print_to_pdf(
     paper: Paper,
 ) -> Result<Vec<u8>, PdfError> {
     let label = WindowKind::PdfPrint.label(NEXT_WINDOW.fetch_add(1, Ordering::Relaxed));
-    let page = Staged::new(html, label.clone());
+    let page = Staged::new(pdf::with_print_styles(&html), label.clone());
     let dir = print_dir(&app.state::<AppPaths>().data_dir)?;
     let output = TempFile(dir.join(format!("memry-export-{}.pdf", Uuid::new_v4())));
     let route = Arc::new(pdf::Route::new(page.url()));
