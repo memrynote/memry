@@ -7,6 +7,7 @@
 //! `toEvent`, `toExternalEvent` and `toBinding` (`packages/app-core/src/calendar.ts:38-131`) in
 //! their order.
 
+use std::io::Write;
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -29,6 +30,22 @@ use crate::values::require_first;
 use crate::{CliError, CliIo, CliResult, Opener, calendar_extras, not_ported};
 
 const USAGE: &str = "Usage: memrynote [--vault <path>] calendar events create|get|list|update|delete OR calendar sources|select-source|provider-status|google-settings|set-default-google-calendar|range|external|bindings|linked-notes|providers|provider-calendars|refresh|set-default-calendar|ics|retry-sync|writer-compat (events also: search)";
+
+/// The process cannot tell whether the app is open, and the app neither hears this write nor
+/// pushes it until its next calendar sync, so a write always says this.
+const APP_NOTICE: &str = "If MemryNote is open, its calendar shows this change once you reopen it, and changes to Google or Apple calendars go out at its next calendar sync (within 5 minutes).";
+
+/// The subcommands that write: events create|update|delete, external promote, select-source and
+/// the default Google calendar.
+fn writes(parsed: &ParsedCli) -> bool {
+    let action = parsed.positionals.first().map(String::as_str);
+    match parsed.subcommand.as_deref() {
+        Some("events") => matches!(action, Some("create" | "update" | "delete")),
+        Some("external") => action == Some("promote"),
+        Some("select-source" | "set-default-calendar" | "set-default-google-calendar") => true,
+        _ => false,
+    }
+}
 
 /// The open vault and the app's calendar owners on it.
 pub(crate) struct Calendar<'a> {
@@ -73,6 +90,11 @@ fn run(
             _ => return Err(USAGE.into()),
         },
     };
+    if writes(parsed) && value.get("success") != Some(&Value::Bool(false)) {
+        // Straight to the process's stderr, as `readwise set-options` does: stdout keeps the
+        // TypeScript's bytes.
+        let _ = writeln!(std::io::stderr().lock(), "{APP_NOTICE}");
+    }
     print(io, parsed.json, Some(&value));
     Ok(())
 }

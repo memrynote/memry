@@ -248,7 +248,7 @@ fn provider_calendars(parsed: &ParsedCli, calendar: &Calendar<'_>) -> Result<Val
         .filter(|s| s.provider == provider && s.kind == CalendarSourceKind::Calendar)
         .map(|s| {
             json!({
-                "id": s.remote_id,
+                "id": printed_remote_id(&s),
                 "title": s.title,
                 "timezone": s.timezone,
                 "color": s.color,
@@ -304,14 +304,40 @@ fn set_default_google(
     Ok(json!({ "success": set.success }))
 }
 
+/// An ICS source's `remoteId` is its feed link, and a private feed's link carries a token: print
+/// only the link's host, as the app's settings do (`feedHost`, `ics-calendar-subscriptions.tsx`).
+fn printed_remote_id(s: &CalendarSourceView) -> String {
+    if s.provider == "ics" {
+        feed_host(&s.remote_id)
+    } else {
+        s.remote_id.clone()
+    }
+}
+
+/// `new URL(link).hostname`, or `""` for a link without `://`: no user info, port, path or query.
+fn feed_host(link: &str) -> String {
+    let Some((_, rest)) = link.split_once("://") else {
+        return String::new();
+    };
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
+    let host = authority
+        .rsplit_once('@')
+        .map_or(authority, |(_, host)| host);
+    match host.strip_prefix('[') {
+        Some(v6) => format!("[{}]", v6.split(']').next().unwrap_or_default()),
+        None => host.split(':').next().unwrap_or_default().to_owned(),
+    }
+}
+
 /// `toSource` (`packages/app-core/src/calendar.ts:62-80`).
 fn source_json(s: CalendarSourceView) -> Value {
+    let remote_id = printed_remote_id(&s);
     json!({
         "id": s.id,
         "provider": s.provider,
         "kind": kind_name(s.kind),
         "accountId": s.account_id,
-        "remoteId": s.remote_id,
+        "remoteId": remote_id,
         "title": s.title,
         "timezone": s.timezone,
         "color": s.color,

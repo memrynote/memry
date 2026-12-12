@@ -10,6 +10,7 @@ use serde_json::{Value, json};
 /// The public half of the key `device-id.pub` names (the golden scenarios' device).
 const DEVICE_PUBLIC: &str = "11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo=\n";
 const NO_DEVICE: &str = "Open MemryNote once, then run this command again.\n";
+const APP_NOTICE: &str = "If MemryNote is open, its calendar shows this change once you reopen it, and changes to Google or Apple calendars go out at its next calendar sync (within 5 minutes).\n";
 
 struct Rig {
     _tmp: tempfile::TempDir,
@@ -174,6 +175,80 @@ fn a_deleted_event_leaves_a_tombstone() {
         )
         .expect("the row stays");
     assert!(tombstone.is_some());
+}
+
+/// The app cannot hear a write another process made: each calendar write says so on stderr,
+/// so stdout keeps the TypeScript's bytes. A read stays silent.
+#[test]
+fn a_calendar_write_says_when_an_open_app_shows_it() {
+    let rig = Rig::new(true);
+
+    let create = [
+        "calendar",
+        "events",
+        "create",
+        "Standup",
+        "--start",
+        "2026-03-02T09:00:00.000Z",
+    ];
+    let (code, out, err) = rig.run(&create);
+    assert_eq!((code, err.as_str()), (0, APP_NOTICE), "{out}");
+    let id = serde_json::from_str::<Value>(&out).expect("JSON")["id"].clone();
+    let id = id.as_str().expect("id");
+    let update = ["calendar", "events", "update", id, "--title", "Sync"];
+    assert_eq!(rig.run(&update).2, APP_NOTICE);
+    let mark = ["calendar", "set-default-google-calendar", "primary"];
+    assert_eq!(rig.run(&mark).2, APP_NOTICE);
+    assert_eq!(
+        rig.run(&["calendar", "events", "delete", id, "--yes"]).2,
+        APP_NOTICE
+    );
+
+    assert_eq!(rig.run(&["calendar", "events", "list"]).2, "");
+    assert_eq!(rig.run(&["calendar", "google-settings"]).2, "");
+}
+
+/// An ICS source's `remoteId` is the whole feed link, and a private feed's link carries its
+/// token. The app shows only the feed's host (`feedHost`), so the command line prints that.
+#[test]
+fn an_ics_feed_prints_its_host_never_its_link() {
+    let rig = Rig::new(true);
+    rig.json(&["calendar", "events", "list"]);
+    // A subscription as `ics::subscribe` leaves it: the synced record and its projection.
+    let link = "https://user:SECRET@p01-caldav.icloud.com:443/published/2/private-SECRET?t=SECRET";
+    let payload = json!({
+        "id": "ics-src", "provider": "ics", "kind": "calendar", "remoteId": link,
+        "title": "Family", "isSelected": false,
+    });
+    rig.data_db()
+        .execute(
+            "INSERT INTO calendar_sources (id, provider, kind, remote_id, title, is_selected)
+             VALUES ('ics-src', 'ics', 'calendar', ?1, 'Family', 0)",
+            [link],
+        )
+        .expect("seed the source");
+    rig.data_db()
+        .execute(
+            "INSERT INTO sync_items (item_type, item_id, payload, payload_state, updated_at)
+             VALUES ('calendar_source', 'ics-src', ?1, 'full', 0)",
+            [payload.to_string()],
+        )
+        .expect("seed the record");
+
+    let sources = rig.run(&["calendar", "sources"]).1;
+    let selected = rig.run(&["calendar", "select-source", "ics-src"]).1;
+    let listed = rig.run(&["calendar", "provider-calendars", "ics"]).1;
+
+    for out in [&sources, &selected, &listed] {
+        assert!(!out.contains("SECRET"), "{out}");
+    }
+    let host = "p01-caldav.icloud.com";
+    let sources: Value = serde_json::from_str(&sources).expect("JSON");
+    assert_eq!(sources["sources"][0]["remoteId"], host);
+    let selected: Value = serde_json::from_str(&selected).expect("JSON");
+    assert_eq!(selected["source"]["remoteId"], host);
+    let listed: Value = serde_json::from_str(&listed).expect("JSON");
+    assert_eq!(listed["calendars"][0]["id"], host);
 }
 
 fn seed_imported(db: &rusqlite::Connection) {
