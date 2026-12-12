@@ -164,14 +164,24 @@ fn the_local_provider_lives_in_the_apps_config_and_is_asked_without_a_key() {
     std::fs::write(&config, r#"{"windowBounds":{"width":800}}"#).unwrap();
     let (url, server) = model_server(2);
 
-    let set = rig.cli(&[
-        "agent",
-        "set-local-settings",
-        "--base-url",
-        &url,
-        "--model",
-        "qwen",
-    ]);
+    let out = rig.run(
+        &[
+            "agent",
+            "set-local-settings",
+            "--base-url",
+            &url,
+            "--model",
+            "qwen",
+        ],
+        None,
+    );
+    assert!(out.status.success());
+    // A running app reads its config once, so the write says so on stderr; stdout is unchanged.
+    assert_eq!(
+        String::from_utf8_lossy(&out.stderr),
+        "If MemryNote is open, it keeps its current local provider settings until it restarts or saves its settings again. Change them in the app to apply them now.\n"
+    );
+    let set: Value = serde_json::from_slice(&out.stdout).unwrap();
 
     assert_eq!(set["baseUrl"], url.as_str());
     assert_eq!(set["apiKeyConfigured"], false);

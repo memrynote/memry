@@ -13,6 +13,7 @@
 //! - The rest need the running app and exit 1 with the TypeScript's words.
 
 use std::future::Future;
+use std::io::Write;
 
 use memry_desktop::agent::backends::{
     AgentBackendStatus, AgentCliBackendId, cli_model_options, login_shell, probe_cli_status,
@@ -34,6 +35,10 @@ use crate::values::{parse_boolean_flag, require_first};
 use crate::{CliError, CliIo, CliResult};
 
 const USAGE: &str = "Usage: memrynote [--vault <path>] agent backends|models|local-settings|set-local-settings|conversations|conversation|preferences|set-preferences|local-models|test-local|mcp-status|mcp";
+
+/// The app reads `memry-config.json` once and the process cannot tell whether it is open, so a
+/// write always says this.
+const APP_NOTICE: &str = "If MemryNote is open, it keeps its current local provider settings until it restarts or saves its settings again. Change them in the app to apply them now.";
 
 pub fn run(parsed: &ParsedCli, io: &mut dyn CliIo, vault: &VaultContext) -> CliResult {
     let value = match parsed.subcommand.as_deref() {
@@ -178,6 +183,8 @@ fn set_local_settings(parsed: &ParsedCli, vault: &VaultContext) -> Result<Value,
         thinking: None,
     };
     local_provider::write_fields(&config, update).map_err(|error| CliError(error.to_string()))?;
+    // Straight to the process's stderr, as readwise `set-options` does: stdout keeps the TypeScript's.
+    let _ = writeln!(std::io::stderr().lock(), "{APP_NOTICE}");
     Ok(settings(&local_provider::read_stored(&config)))
 }
 

@@ -288,6 +288,8 @@ impl LocalProviderStore {
         &self,
         mut update: AgentLocalProviderSettingsUpdate,
     ) -> Result<AgentLocalProviderSettings, LocalProviderError> {
+        // `write_fields` checks again for its other callers; this one must run before the
+        // keychain write, so a refused URL leaves the key as it is.
         check_base_url(&update.base_url, update.allow_non_loopback)?;
         let _guard = self.write.lock().unwrap_or_else(PoisonError::into_inner);
         let key = if update.clear_api_key == Some(true) {
@@ -336,8 +338,6 @@ pub fn write_fields(
     if let Some(thinking) = update.thinking {
         patch.insert("thinking".into(), serde_json::json!(thinking));
     }
-    let mut stored = config.agent().local_provider.unwrap_or_default();
-    stored.extend(patch);
-    config.set_agent_field(CONFIG_KEY, Some(Value::Object(stored)))?;
+    config.merge_agent_object(CONFIG_KEY, patch)?;
     Ok(())
 }
