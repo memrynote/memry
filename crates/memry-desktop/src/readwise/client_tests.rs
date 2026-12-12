@@ -31,6 +31,29 @@ fn retry_after_takes_whole_seconds_rounded_up_capped_at_120_and_60_otherwise() {
     }
 }
 
+/// A stop that lands while the work finishes, after `cancellable` looked at the token, wins:
+/// what a download returned under a stop is never used.
+#[test]
+fn a_stop_that_lands_as_the_work_finishes_still_cancels_it() {
+    let stop = CancellationToken::new();
+    let work = {
+        let stop = stop.clone();
+        async move {
+            stop.cancel();
+            "downloaded"
+        }
+    };
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .build()
+        .unwrap();
+    let out = runtime.block_on(cancellable(&stop, work));
+    assert!(matches!(out, Err(ReadwiseError::Cancelled)), "{out:?}");
+
+    let idle = CancellationToken::new();
+    let out = runtime.block_on(cancellable(&idle, async { "downloaded" }));
+    assert_eq!(out.unwrap(), "downloaded");
+}
+
 #[test]
 fn only_a_detail_naming_the_subscription_is_an_expired_subscription() {
     let says = |body: Value| says_subscription_expired(body.to_string().as_bytes());
