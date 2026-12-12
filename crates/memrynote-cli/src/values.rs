@@ -42,15 +42,30 @@ pub fn parse_object_value(
     }
 }
 
-/// `parseBooleanFlag`: `None` without the flag; a bare flag is `true`; any value but `true` or
-/// `false` is an error.
+/// `parseCliValue`: `true`, `false` and `null` as themselves, a non-empty string `Number` reads
+/// as that number, else `JSON.parse`, else the string.
+pub fn parse_cli_value(value: &str) -> Value {
+    match value {
+        "true" => return Value::Bool(true),
+        "false" => return Value::Bool(false),
+        "null" => return Value::Null,
+        _ => {}
+    }
+    let number = js_number(value);
+    if !value.is_empty() && number.is_finite() {
+        return serde_json::Number::from_f64(number).map_or(Value::Null, Value::Number);
+    }
+    serde_json::from_str(value).unwrap_or_else(|_| Value::String(value.to_owned()))
+}
+
+/// `parseBooleanFlag`: `None` without the flag; a bare flag is `true`; a value that
+/// [`parse_cli_value`] does not read as a boolean is an error.
 pub fn parse_boolean_flag(flags: &Flags, key: &str) -> Result<Option<bool>, CliError> {
     if !flags.has(key) {
         return Ok(None);
     }
-    match flags.get(key).unwrap_or("true") {
-        "true" => Ok(Some(true)),
-        "false" => Ok(Some(false)),
+    match parse_cli_value(flags.get(key).unwrap_or("true")) {
+        Value::Bool(flag) => Ok(Some(flag)),
         _ => Err(format!("Invalid boolean: --{key}").into()),
     }
 }
@@ -144,6 +159,20 @@ mod tests {
                 parse_object_value(text, "vault config").unwrap_err().0,
                 "vault config must be a JSON object"
             );
+        }
+    }
+
+    #[test]
+    fn cli_values_follow_parse_cli_value() {
+        for (text, want) in [
+            ("true", serde_json::json!(true)),
+            ("null", Value::Null),
+            (" 12 ", serde_json::json!(12.0)),
+            (r#"{"filters":{}}"#, serde_json::json!({ "filters": {} })),
+            ("", Value::String(String::new())),
+            ("{oops", Value::String("{oops".to_owned())),
+        ] {
+            assert_eq!(parse_cli_value(text), want, "{text:?}");
         }
     }
 

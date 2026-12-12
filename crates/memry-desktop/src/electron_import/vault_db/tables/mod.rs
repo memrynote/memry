@@ -21,6 +21,7 @@ pub(super) mod note_file;
 mod notes;
 pub mod queue;
 pub mod records;
+mod reminders;
 pub mod replay;
 mod row_dumps;
 pub mod settings;
@@ -203,8 +204,8 @@ pub const TABLE_MAP: &[TableMapping] = &[
     map!(Data Migration "readwise_highlights" [32, Convert, "36f"]: "Step 33 Readwise highlight rows"),
     map!(Data Migration "readwise_links" [32, Convert, "36f"]: "Step 33 Readwise link rows"),
     map!(Data Migration "recently_opened" [29, Convert => nav::recently_opened]: "Step 30 recently_opened (device-local) through domain::recently_opened::record, oldest first: ISO time to ms, the newest 50 kept"),
-    map!(Data Migration "reminders" [21, Convert, "36d2"]: "core reminders; triggered becomes pending plus a reminder_fires row"),
-    map!(Data Migration "saved_filters" [21, Convert, "36d2"]: "core saved_filters (data 0003) and saved_filter_expressions (data 0015)"),
+    map!(Data Migration "reminders" [21, Convert => reminders::reminders]: "reminder records as toOutboundReminderPayload sends them (triggeredAt dropped, triggered sent as pending, no remindAt when anchored); a triggered row also writes its reminder_fires rows and an anchored row keeps its local fire time"),
+    map!(Data Migration "saved_filters" [21, Convert => reminders::saved_filters]: "filter records, the drizzle row Electron pushes; projected into core saved_filters (data 0003) and saved_filter_expressions (data 0015)"),
     map!(Data Migration "search_reasons" [29, Convert => nav::search_reasons]: "core search_recents and search_recent_icons (device-local) through domain::search::recents::record, oldest first: ISO time to ms, the newest 20 kept"),
     map!(Data Migration "settings" [9, Convert => settings::settings]: "per-key rules in tables/settings.rs: synced record, meta, local_settings, skipped config caches"),
     map!(Data Migration "statuses" [21, Convert => tasks::statuses]: "statuses of the project record's payload, projected into core project_statuses"),
@@ -269,7 +270,7 @@ pub fn pending_area(stage: &str) -> Option<&'static str> {
         "36c3" => "sync progress",
         "36c4" => "note edit history",
         "36d1" => "inbox items, calendars or bookmarks",
-        "36d2" => "reminders, saved filters or unsent task changes",
+        "36d2" => "unsent task changes",
         "36f" => "whiteboards or Readwise highlights",
         // `settings.rs` `TAG_RENAME_JOB`: the previous app finishes it at its next start.
         "tagRename" => "tag rename that has not finished",

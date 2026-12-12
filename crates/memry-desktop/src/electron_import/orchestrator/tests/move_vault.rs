@@ -99,7 +99,7 @@ fn a_failed_move_leaves_the_folder_refused_and_untouched() {
     let w = stray_world();
     let stray = PathBuf::from(w.vault("Stray"));
     let conn = Connection::open(stray.join(".memry/data.db")).unwrap();
-    electron_db::seed(&conn, "reminders", &[]);
+    seed_not_ready(&conn);
     drop(conn);
     let before = tree(&stray);
 
