@@ -24,6 +24,9 @@ use memry_desktop::import::task_writes::{ImportTaskWrites, ImportWriteEvent};
 use memry_desktop::import::{
     ImportError, ImportInput, ImportProgress, ImportSummary, ImporterMeta, Registry,
 };
+use memry_desktop::locale::LocaleService;
+use memry_desktop::readwise::importer::ReadwiseImporter;
+use memry_desktop::readwise::slot::ReadwiseSlot;
 use memry_desktop::seams::secure_store::DeviceIdentityStore;
 use memry_desktop::services::inbox_jobs::InboxJobs;
 use memry_desktop::tasks::reminder_service::ReminderService;
@@ -111,14 +114,31 @@ pub fn init(app: &AppHandle<Wry>) -> Result<(), CommandError> {
         }
     });
     let registry = match app.try_state::<RuntimeConfig>() {
-        Some(config) => Registry::builtin_for(&config, sign_in),
+        Some(config) => Registry::builtin_for(&config, sign_in, readwise_importer(app)),
         None => {
             tracing::warn!(scope = "import", "no runtime config; OneNote is not listed");
-            Registry::builtin()
+            Registry::with_readwise(readwise_importer(app))
         }
     };
     app.manage(Arc::new(ImportRunner::new(Arc::new(registry))));
     Ok(())
+}
+
+/// Readwise over the open vault's runs (`shell::readwise`, managed at a later stage, so looked
+/// up when a run starts): the dialog's import is the run Sync now and the scheduler take.
+pub fn readwise_importer<R: Runtime>(app: &AppHandle<R>) -> ReadwiseImporter {
+    let (runs, locale) = (app.clone(), app.clone());
+    ReadwiseImporter::new(
+        Arc::new(move || {
+            runs.try_state::<Arc<ReadwiseSlot>>()
+                .and_then(|slot| slot.current())
+        }),
+        Arc::new(move || {
+            locale
+                .try_state::<Arc<LocaleService>>()
+                .map_or("en", |locale| locale.get())
+        }),
+    )
 }
 
 fn runner<R: Runtime>(app: &AppHandle<R>) -> Result<Arc<ImportRunner>, CommandError> {

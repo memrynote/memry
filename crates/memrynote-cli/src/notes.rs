@@ -1,8 +1,9 @@
 //! `notes` (`runNotes`, `apps/cli/src/cli-commands-vault.ts:93-340`;
 //! `apps/cli/src/app-core/notes.ts`): `exists`, `local-only-count`, `get` and `list` read the
 //! vault; `export-html|export-pdf|export-markdown` write a file outside it ([`crate::export`]);
-//! the [`WRITES`] go through the headless writer ([`crate::notes_write`]). The note tools of
-//! `runNoteTools` are not ported yet; anything else prints `runNotes`' usage.
+//! the [`WRITES`] go through the headless writer ([`crate::notes_write`]); the note tools go
+//! to [`crate::note_tools`]. The rest of `runNoteTools` is not ported yet; anything else prints
+//! `runNotes`' usage.
 
 use memry_core::api::vault::Vault;
 use memry_core::domain::note_list::{ListedNote, NoteListQuery, NoteSort};
@@ -14,7 +15,7 @@ use crate::note_record::record;
 use crate::output::print;
 use crate::parse::ParsedCli;
 use crate::values::{parse_number, require_first};
-use crate::{CliError, CliIo, CliResult, Opener, export, not_ported, notes_write};
+use crate::{CliError, CliIo, CliResult, Opener, export, not_ported, note_tools, notes_write};
 
 /// The usage error of `runNotes` (`cli-commands-vault.ts:335-338`); it names every subcommand of it and of `runNoteTools`.
 const USAGE: &str = "Usage: memrynote [--vault <path>] notes create|list|get|exists|preview|resolve|links|update|rename|move|set-local-only|local-only-count|delete|attach|attachments|delete-attachment|import-files|export-html|export-pdf|export-markdown|snapshot|versions|version|restore-version|delete-version|aliases|apply-template|unlinked-mentions|link-mention|carried-tasks|similar|suggest-tags|positions|reorder|read-lines|grep|attachment-rename";
@@ -29,10 +30,14 @@ const WRITES: [&str; 6] = [
     "set-local-only",
 ];
 
-/// The [`WRITES`] run on the headless writer ([`notes_write::run`]), the rest on a read open.
+/// The [`WRITES`] run on the headless writer ([`notes_write::run`]), the note tools as
+/// [`note_tools::opener`] decides, the rest on a read open.
 pub(crate) fn opener(parsed: &ParsedCli) -> Opener {
-    if WRITES.contains(&parsed.subcommand.as_deref().unwrap_or_default()) {
+    let subcommand = parsed.subcommand.as_deref().unwrap_or_default();
+    if WRITES.contains(&subcommand) {
         Opener::Writer(notes_write::run)
+    } else if note_tools::TOOLS.contains(&subcommand) {
+        note_tools::opener(parsed)
     } else {
         Opener::Read(run)
     }

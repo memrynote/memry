@@ -206,7 +206,8 @@ impl NotesError {
 }
 
 /// Whether trying the edit again can succeed: the file or the document catches up on its own.
-pub(crate) fn kept_is_retryable(kept: &Kept) -> bool {
+/// The command line words these refusals as its own (`memrynote_cli::context::NOT_IN_STEP`).
+pub fn kept_is_retryable(kept: &Kept) -> bool {
     matches!(
         kept,
         Kept::FileChanged | Kept::NotRead | Kept::BodyAhead | Kept::FileAhead

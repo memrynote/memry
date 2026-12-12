@@ -4,6 +4,7 @@
 //! logged and read as absent, as desktop does.
 
 use std::collections::BTreeMap;
+use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use memry_core::api::errors::StorageError;
 use memry_core::api::readwise::ReadwiseStore;
@@ -86,6 +87,15 @@ pub(crate) fn parse_journal_pending(raw: Option<&str>) -> JournalPending {
 /// `setJournalPending`'s text: `None` deletes the key once nothing is owed.
 pub(crate) fn journal_pending_text(pending: &JournalPending) -> Option<String> {
     (!pending.is_empty()).then(|| serde_json::to_string(pending).unwrap_or_default())
+}
+
+/// Held across `claimErrorToast`'s read and write, and across a run's end of the episode:
+/// Electron's claim ran on one thread; here every status change asks from its own blocking
+/// thread, and two concurrent asks each read no flag and both showed the toast (#7460).
+static TOAST_EPISODE: Mutex<()> = Mutex::new(());
+
+fn toast_lock() -> MutexGuard<'static, ()> {
+    TOAST_EPISODE.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 /// The run state of the open vault.
@@ -209,6 +219,7 @@ impl RunState {
     /// `setLastRun`: a run that needs no attention ends the error episode, so the next one
     /// may show its toast again (D19).
     pub fn set_last_run(&self, run: &LastRun) -> Result<(), StorageError> {
+        let _episode = toast_lock();
         self.put_json(LAST_RUN, run)?;
         match run.needs_attention {
             true => Ok(()),
@@ -219,6 +230,7 @@ impl RunState {
     /// `claimErrorToast`: true for the first ask of a parked episode, false after it and while
     /// not parked.
     pub fn claim_error_toast(&self) -> Result<bool, StorageError> {
+        let _episode = toast_lock();
         let parked = self.last_run()?.is_some_and(|run| run.needs_attention);
         if !parked || self.get(ERROR_TOAST)?.is_some() {
             return Ok(false);
