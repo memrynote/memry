@@ -4659,12 +4659,14 @@ dependencies = [
  "memry-desktop",
  "regex",
  "rusqlite",
+ "serde",
  "serde_json",
  "sha2 0.11.0",
  "static_vcruntime",
  "tempfile",
  "tokio",
  "windows-sys 0.61.2",
+ "zeroize",
 ]
 
 [[package]]

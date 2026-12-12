@@ -165,6 +165,7 @@ fn import_code(error: &ImportError) -> String {
         ImportError::UnreadableJournalDay { .. } => "unreadable-journal-day".into(),
         ImportError::UndrainedJournalDay { .. } => "undrained-journal-day".into(),
         ImportError::LibraryKeyUnavailable { .. } => "library-key-unavailable".into(),
+        ImportError::UnreadableCanvas { .. } => "unreadable-canvas".into(),
         _ => "import".into(),
     }
 }
