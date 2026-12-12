@@ -5,11 +5,18 @@
 //! device's asset row names (`sceneWithCurrentAssetRows`, `canvas/assets/memry-assets.ts:101-113`),
 //! in the core form ([`canonical_scene`]).
 //!
-//! - A live canvas with no readable document (a legacy row never migrated to a file, a file moved
-//!   away, linked out of the vault or that does not read) is dropped and counted: Electron never
-//!   pushes it either (`canvas-handler.ts:421-433`), and nothing is deleted. A document that is
-//!   no drawing is dropped and counted too: the core refuses such a scene, and its reconcile
-//!   leaves the file.
+//! - A live canvas whose document is not at its path takes, path and folder included, the
+//!   document under `canvases/` that no row names and that carries its id, as Electron's
+//!   reconcile re-points the row (`canvas/reconcile.ts:522-541`). Left without one, the first
+//!   reconcile would adopt that document as a new create under the same id, with a fresh clock
+//!   and its icon and owner note cleared on every device.
+//! - A live canvas with no document anywhere, or one that never reads (a link out of the vault,
+//!   a file past V8's string limit or with more than one hard link), is dropped and counted:
+//!   Electron never pushes it either (`canvas-handler.ts:421-433`), the core's reconcile never
+//!   adopts it, and nothing is deleted. Any other read error fails the import
+//!   ([`ImportError::UnreadableCanvas`]), and the next start tries again. A document that is no
+//!   drawing is dropped and counted too: the core refuses such a scene, and its reconcile leaves
+//!   the file.
 //! - A deleted canvas keeps its tombstone without a scene, as the core's own delete stores it
 //!   (`domain/canvas/store.rs` `tombstone_in`).
 //! - A scene over the sync cap
@@ -26,9 +33,11 @@
 //! [`never_synced`]: super::replay::never_synced
 
 use std::collections::{HashMap, HashSet};
+use std::io;
 use std::path::Path;
 
-use memry_core::domain::canvas::file_format::strip_file_meta;
+use memry_core::domain::canvas::file_format::{read_file_meta, strip_file_meta};
+use memry_core::domain::canvas::folder_paths::canvas_path_key;
 use memry_core::domain::canvas::{ITEM_TYPE, SyncHold, canonical_scene, sync_hold};
 use memry_core::storage::import::{
     ImportCanvasAsset, ImportCanvasFile, ImportRecord, ImportWriter,
@@ -41,9 +50,12 @@ use super::attachments::get;
 use super::records::{parse_clock, text};
 use super::{SourceDb, TableStats, js_json};
 use crate::canvas::files::scene_sha256;
-use crate::canvas::scene_file::{CanvasDocument, read_canvas_file};
+use crate::canvas::scene_file::{
+    CanvasDocument, ReadError, folder_of_canvas_path, list_canvas_files, read_canvas_file,
+};
 use crate::electron_import::vault_db::source::source_error;
 use crate::electron_import::vault_db::{ImportError, TableCtx, read_source_id};
+use crate::shell::file_open::OpenError;
 
 const TABLE: &str = "canvases";
 const ASSETS: &str = "canvas_assets";
@@ -56,10 +68,12 @@ struct Canvas {
 }
 
 enum Document {
-    /// A live canvas: its scene in the core form, and the document it was read from.
+    /// A live canvas: the document its scene was read from, whether that document moved away
+    /// from the row's path, and whether the scene is over the sync cap.
     Read {
-        scene: String,
         file: ImportCanvasFile,
+        moved: bool,
+        held: bool,
     },
     /// A deleted canvas, and its document when one is still on disk.
     Deleted(Option<ImportCanvasFile>),
@@ -72,14 +86,19 @@ pub fn canvases(ctx: &mut TableCtx<'_>) -> Result<TableStats, ImportError> {
     let mut stats = TableStats::default();
     let mut dropped: HashMap<&'static str, u64> = HashMap::new();
     let (mut records, mut files, mut over_cap, mut owed) = (Vec::new(), Vec::new(), 0, false);
+    let mut moved = 0;
     for mut canvas in canvases {
         match canvas.document {
             Document::Dropped(reason) => {
                 *dropped.entry(reason).or_default() += 1;
                 continue;
             }
-            Document::Read { scene, file } => {
-                let held = sync_hold(&scene) != SyncHold::Queued;
+            Document::Read {
+                file,
+                moved: was_moved,
+                held,
+            } => {
+                moved += u64::from(was_moved);
                 over_cap += u64::from(held);
                 owed |= !held && !canvas.clocked;
                 files.push(file);
@@ -95,8 +114,13 @@ pub fn canvases(ctx: &mut TableCtx<'_>) -> Result<TableStats, ImportError> {
     stats.written = records.len() as u64;
     stats.dropped = dropped.into_iter().collect();
     stats.dropped.sort();
-    if over_cap > 0 {
-        stats.notices.push(("canvasesOverSyncCap", over_cap));
+    for (notice, count) in [
+        ("canvasesOverSyncCap", over_cap),
+        ("canvasDocumentsMoved", moved),
+    ] {
+        if count > 0 {
+            stats.notices.push((notice, count));
+        }
     }
     Ok(stats)
 }
@@ -113,18 +137,6 @@ fn refuse_unsynced(ctx: &TableCtx<'_>, owed: bool) -> Result<(), ImportError> {
         "electron import refused: rows the previous app has not synced yet"
     );
     Err(ImportError::UnsyncedChanges { table: TABLE })
-}
-
-/// The ids of the source canvases [`canvases`] does not stage, for stage check 2.
-pub(in crate::electron_import::vault_db) fn unstaged(
-    source: &Connection,
-    vault: &Path,
-) -> Result<HashSet<String>, ImportError> {
-    Ok(read(source, vault)?
-        .into_iter()
-        .filter(|canvas| matches!(canvas.document, Document::Dropped(_)))
-        .map(|canvas| canvas.record.item_id)
-        .collect())
 }
 
 /// Whether the staged record `(item_type, item_id)` is a canvas whose scene is over the sync cap,
@@ -151,6 +163,7 @@ pub(super) fn held_from_sync(
 
 fn read(source: &Connection, vault: &Path) -> Result<Vec<Canvas>, ImportError> {
     let assets = asset_rows(source)?;
+    let mut unnamed = None;
     let mut stmt = source
         .prepare(
             "SELECT rowid, id, vault_id, title, file_path, folder, icon, owner_note_id, deleted_at,
@@ -167,35 +180,50 @@ fn read(source: &Connection, vault: &Path) -> Result<Vec<Canvas>, ImportError> {
         let id = read_source_id(row, SourceDb::Data, TABLE, "id")?;
         let deleted_at: Option<i64> = get(row, TABLE, rowid, "deleted_at")?;
         let path = text(row, "file_path")?;
-        let document = match path.as_deref() {
-            Some(path) => document(vault, &id, path),
-            None => Err("canvasesWithoutDocument"),
+        let mut folder = text(row, "folder")?;
+        let at_path = match path.as_deref() {
+            Some(path) => read_document(vault, &id, path)?,
+            None => Ok(None),
         };
-        let file = |doc: &CanvasDocument, record_sha256| ImportCanvasFile {
-            canvas_id: id.clone(),
-            file_path: path.clone().unwrap_or_default(),
-            file_sha256: doc.sha256.clone(),
-            record_sha256,
-        };
-        let document = match (deleted_at, document) {
-            (Some(_), document) => Document::Deleted(document.ok().map(|doc| file(&doc, None))),
+        let mut scene = None;
+        let document = match (deleted_at, at_path) {
+            (Some(_), at_path) => Document::Deleted(
+                at_path
+                    .ok()
+                    .flatten()
+                    .map(|doc| canvas_file(&id, path.clone().unwrap_or_default(), &doc, None)),
+            ),
             (None, Err(reason)) => Document::Dropped(reason),
-            (None, Ok(doc)) => match scene(&doc.text, assets.get(&id)) {
-                Some(scene) => Document::Read {
-                    file: file(&doc, Some(scene_sha256(&scene))),
-                    scene,
-                },
-                None => Document::Dropped("canvasesNotADrawing"),
-            },
+            (None, Ok(found)) => {
+                let found = match (found, path.clone()) {
+                    (Some(doc), Some(path)) => Some((path, doc, false)),
+                    _ => moved_document(source, vault, &mut unnamed, &id)?,
+                };
+                match found {
+                    None => Document::Dropped("canvasesWithoutDocument"),
+                    Some((path, doc, moved)) => match self::scene(&doc.text, assets.get(&id)) {
+                        None => Document::Dropped("canvasesNotADrawing"),
+                        Some(read) => {
+                            if moved {
+                                folder = folder_of_canvas_path(&path);
+                            }
+                            let file = canvas_file(&id, path, &doc, Some(scene_sha256(&read)));
+                            let held = sync_hold(&read) != SyncHold::Queued;
+                            scene = Some(read);
+                            Document::Read { file, moved, held }
+                        }
+                    },
+                }
+            }
         };
         let mut payload = Map::new();
         payload.insert("id".into(), Value::from(id.clone()));
         payload.insert("vaultId".into(), Value::from(text(row, "vault_id")?));
         payload.insert("title".into(), Value::from(text(row, "title")?));
-        if let Document::Read { scene, .. } = &document {
-            payload.insert("scene".into(), Value::from(scene.as_str()));
+        if let Some(scene) = scene {
+            payload.insert("scene".into(), Value::from(scene));
         }
-        payload.insert("folder".into(), Value::from(text(row, "folder")?));
+        payload.insert("folder".into(), Value::from(folder));
         payload.insert("icon".into(), Value::from(text(row, "icon")?));
         payload.insert(
             "ownerNoteId".into(),
@@ -219,20 +247,104 @@ fn read(source: &Connection, vault: &Path) -> Result<Vec<Canvas>, ImportError> {
     Ok(canvases)
 }
 
-/// The document at `path`, or why the canvas is dropped: no file there (`readCanvasScene`
-/// returns `null`), or one that does not read (a link out of the vault, which Electron refuses
-/// too, a file past V8's string limit, an I/O error), on which Electron's push throws. One such
-/// canvas never fails the whole import; its file stays, and the first reconcile adopts it under
-/// its id once it reads.
-fn document(vault: &Path, id: &str, path: &str) -> Result<CanvasDocument, &'static str> {
+fn canvas_file(
+    id: &str,
+    file_path: String,
+    document: &CanvasDocument,
+    record_sha256: Option<String>,
+) -> ImportCanvasFile {
+    ImportCanvasFile {
+        canvas_id: id.to_owned(),
+        file_path,
+        file_sha256: document.sha256.clone(),
+        record_sha256,
+    }
+}
+
+/// The document at `path`, `None` where there is none, or the drop reason for one that will
+/// never read: a link out of the vault (refused by Electron too), a file past V8's string limit
+/// (on which Electron's read throws) or with more than one hard link. The core's reconcile skips
+/// such a document on every open, so it never comes back as a new canvas. Any other read error
+/// may pass, and dropping the canvas then would let that reconcile recreate it, so it fails the
+/// import instead.
+fn read_document(
+    vault: &Path,
+    id: &str,
+    path: &str,
+) -> Result<Result<Option<CanvasDocument>, &'static str>, ImportError> {
     match read_canvas_file(vault, path) {
-        Ok(Some(document)) => Ok(document),
-        Ok(None) => Err("canvasesWithoutDocument"),
-        Err(error) => {
-            tracing::warn!(id, %error, "a canvas document does not read; the canvas is not imported");
-            Err("canvasDocumentsUnreadable")
+        Ok(document) => Ok(Ok(document)),
+        Err(
+            error @ (ReadError::Outside
+            | ReadError::Unreadable(OpenError::Outside | OpenError::HardLinked)),
+        ) => Ok(Err(never_reads(id, &error))),
+        Err(ReadError::Unreadable(OpenError::Io(error)))
+            if error.kind() == io::ErrorKind::FileTooLarge =>
+        {
+            Ok(Err(never_reads(id, &error)))
+        }
+        Err(error) => Err(ImportError::UnreadableCanvas {
+            path: path.to_owned(),
+            cause: error.to_string(),
+        }),
+    }
+}
+
+fn never_reads(id: &str, error: &dyn std::fmt::Display) -> &'static str {
+    tracing::warn!(id, %error, "a canvas document never reads; the canvas is not imported");
+    "canvasDocumentsUnreadable"
+}
+
+/// The document of live canvas `id` moved away from its path (`canvas/reconcile.ts:522-541`):
+/// the first under `canvases/`, in listing order, that no row names and whose file meta carries
+/// `id`. The index of such documents is built once, at the first canvas that needs it.
+fn moved_document(
+    source: &Connection,
+    vault: &Path,
+    unnamed: &mut Option<HashMap<String, String>>,
+    id: &str,
+) -> Result<Option<(String, CanvasDocument, bool)>, ImportError> {
+    if unnamed.is_none() {
+        *unnamed = Some(unnamed_documents(source, vault)?);
+    }
+    let Some(path) = unnamed.as_ref().and_then(|unnamed| unnamed.get(id)) else {
+        return Ok(None);
+    };
+    Ok(match read_document(vault, id, path)? {
+        Ok(Some(document)) => Some((path.clone(), document, true)),
+        _ => None,
+    })
+}
+
+/// The documents under `canvases/` that no row names (tombstones included), by the canvas id in
+/// their file meta.
+fn unnamed_documents(
+    source: &Connection,
+    vault: &Path,
+) -> Result<HashMap<String, String>, ImportError> {
+    let mut stmt = source
+        .prepare("SELECT file_path FROM canvases WHERE file_path IS NOT NULL")
+        .map_err(|e| source_error(SourceDb::Data, e))?;
+    let named = stmt
+        .query_map([], |row| row.get::<_, String>(0))
+        .and_then(|rows| {
+            rows.map(|path| path.map(|path| canvas_path_key(&path)))
+                .collect::<Result<HashSet<_>, _>>()
+        })
+        .map_err(|e| source_error(SourceDb::Data, e))?;
+    let mut unnamed = HashMap::new();
+    for path in list_canvas_files(vault) {
+        if named.contains(&canvas_path_key(&path)) {
+            continue;
+        }
+        let Ok(Some(document)) = read_document(vault, "", &path)? else {
+            continue;
+        };
+        if let Some(meta) = read_file_meta(&document.text, 0) {
+            unnamed.entry(meta.id).or_insert(path);
         }
     }
+    Ok(unnamed)
 }
 
 /// The record scene of document `text`: `stripCanvasMeta`, then `sceneWithCurrentAssetRows`
@@ -279,7 +391,11 @@ fn asset_rows(source: &Connection) -> Result<HashMap<String, AssetRows>, ImportE
     let mut rows: HashMap<String, AssetRows> = HashMap::new();
     for asset in assets(source)? {
         let Ok(chunk_hashes) = serde_json::from_str(&asset.chunk_hashes) else {
-            tracing::warn!("a canvas asset row's chunk hashes are not JSON; its descriptor stays");
+            tracing::warn!(
+                canvas_id = %asset.canvas_id,
+                content_hash = %asset.content_hash,
+                "a canvas asset row's chunk hashes are not JSON; its descriptor stays"
+            );
             continue;
         };
         rows.entry(asset.canvas_id)

@@ -273,7 +273,6 @@ pub fn pending_area(stage: &str) -> Option<&'static str> {
         "36c4" => "note edit history",
         "36d1" => "inbox items, calendars or bookmarks",
         "36d2" => "unsent task changes",
-        "36f" => "whiteboards",
         // `settings.rs` `TAG_RENAME_JOB`: the previous app finishes it at its next start.
         "tagRename" => "tag rename that has not finished",
         _ => return None,

@@ -8,7 +8,6 @@
 //! Details name tables and counts, never ids or values.
 
 use std::collections::{BTreeMap, HashSet};
-use std::path::Path;
 
 use memry_core::storage::import::{ImportQueued, ImportWriter};
 use memry_core::sync::clock::VectorClock;
@@ -70,7 +69,6 @@ pub(super) fn run(
     report: &mut VaultStageReport,
     sources: &Sources,
     writer: &ImportWriter,
-    vault_dir: &Path,
     device_id: Option<&str>,
     folded: &[FoldedDoc],
     now_ms: i64,
@@ -94,8 +92,6 @@ pub(super) fn run(
         .filter(|item| item.tombstone.is_some())
         .map(|item| (item.item_type.as_str(), item.item_id.as_str()))
         .collect();
-    // The canvases dropped and counted for their document (`tables/canvas.rs`).
-    let unstaged_canvases = super::tables::canvas::unstaged(source, vault_dir)?;
     let mut clock_mismatches = Vec::new();
     let tables = RECORD_TABLES.iter().map(|table| (table, "clock")).chain(
         VECTOR_CLOCK_TABLES
@@ -105,9 +101,6 @@ pub(super) fn run(
     for ((table, id_column, item_type, rows), clock_column) in tables {
         let mut expected = source_clocks(source, table, id_column, clock_column, rows)?;
         expected.retain(|id, _| !tombstoned.contains(&(*item_type, id.as_str())));
-        if *item_type == "canvas" {
-            expected.retain(|id, _| !unstaged_canvases.contains(id));
-        }
         // A clock the replays minted replaces the source's (none, or a never-synced one).
         for (id, clock) in expected.iter_mut() {
             if let Some(minted) = runtime.minted.get(&((*item_type).to_owned(), id.clone())) {
@@ -116,6 +109,22 @@ pub(super) fn run(
         }
         let staged: BTreeMap<String, Option<String>> =
             writer.record_clocks(item_type)?.into_iter().collect();
+        if *item_type == "canvas" {
+            // `tables/canvas.rs` drops and counts the live canvases without a document: exactly
+            // that many may be missing.
+            let dropped = report
+                .tables
+                .get("data.db/canvases")
+                .map_or(0, |t| t.dropped);
+            let missing: Vec<String> = expected
+                .keys()
+                .filter(|id| !staged.contains_key(*id))
+                .cloned()
+                .collect();
+            if missing.len() as u64 == dropped {
+                expected.retain(|id, _| !missing.contains(id));
+            }
+        }
         if !expected.keys().eq(staged.keys()) {
             let missing = expected
                 .keys()

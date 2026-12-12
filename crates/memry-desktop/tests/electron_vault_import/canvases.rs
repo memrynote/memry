@@ -364,3 +364,113 @@ fn an_unclocked_canvas_of_a_signed_in_vault_is_refused_unless_it_never_pushes() 
     assert_eq!(report.dropped.get("canvasesWithoutDocument"), Some(&1));
     assert_eq!(outbox(&vault), Vec::<String>::new());
 }
+
+/// `canvas/reconcile.ts:522-541`: a document moved or renamed under `canvases/` while Electron
+/// was closed is still its row's. It imports from where it is now, under the row's id, clock,
+/// icon and owner note, and the first reconcile finds it settled instead of adopting it as a new
+/// canvas over the server's.
+#[test]
+fn a_canvas_whose_document_moved_imports_from_where_it_is_now() {
+    let vault = Vault::new();
+    let conn = vault.data_conn();
+    canvas(
+        &conn,
+        "c-moved",
+        &[
+            ("file_path", text("canvases/Old.excalidraw")),
+            ("icon", text("pen")),
+            ("owner_note_id", text("n-1")),
+        ],
+    );
+    seed(
+        &conn,
+        "canvas_folders",
+        &[
+            ("id", text("cvf_work")),
+            ("vault_id", text("vault-1")),
+            ("path", text("Work")),
+            ("clock", text(CLOCK)),
+            ("synced_at", int(SYNCED)),
+        ],
+    );
+    drop(conn);
+    let path = "canvases/Work/Renamed.excalidraw";
+    let file = document(&vault, path, "c-moved", DRAWN);
+
+    let report = import(&vault);
+    assert_eq!(report.checks_passed, vec![1, 2, 4, 5, 6]);
+    assert_eq!(report.notices.get("canvasDocumentsMoved"), Some(&1));
+    let scene = canonical_scene(DRAWN).unwrap();
+    let core = core(&vault);
+    assert_eq!(
+        strings(
+            &core,
+            "SELECT payload FROM sync_items WHERE item_type = 'canvas'"
+        ),
+        vec![
+            json!({"id": "c-moved", "vaultId": "vault-1", "title": "c-moved", "scene": scene,
+                   "folder": "Work", "icon": "pen", "ownerNoteId": "n-1",
+                   "clock": {"dev-A": 2}, "deletedAt": null})
+            .to_string()
+        ]
+    );
+    assert_eq!(
+        strings(
+            &core,
+            "SELECT f.file_path || '|' || f.scene_sha256 || '|' || m.record_sha256
+               FROM canvas_files f JOIN canvas_scene_marks m USING (canvas_id)"
+        ),
+        vec![format!("{path}|{}|{}", sha256(&file), sha256(&scene))]
+    );
+    drop(core);
+
+    let opened = CoreVault::open(
+        "vault-1".into(),
+        vault.core().to_string_lossy().into_owned(),
+    )
+    .unwrap();
+    let index = opened.search(None).unwrap().index_handle();
+    let canvases = opened.canvases(device_key::with_device_key()).unwrap();
+    let service = CanvasService::new(vault.root.clone(), canvases, index, |_| Err("no".into()));
+    let done = service.reconcile(NOW_MS, &|| false).unwrap();
+    assert_eq!(
+        (
+            done.adopted,
+            done.repointed,
+            done.conflict_copies,
+            done.missing_files
+        ),
+        (0, 0, 0, 0),
+        "{done:?}"
+    );
+    let live: Vec<String> = service.list().unwrap().into_iter().map(|c| c.id).collect();
+    assert_eq!(live, vec!["c-moved".to_owned()]);
+    assert_eq!(outbox(&vault), Vec::<String>::new(), "nothing to push");
+}
+
+/// A read error that may pass (here a file this user may not read) fails the import instead of
+/// dropping the canvas, which the first reconcile would recreate once the file reads; the next
+/// start imports it.
+#[cfg(unix)]
+#[test]
+fn a_canvas_document_that_does_not_read_now_fails_the_import_until_it_does() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let vault = Vault::new();
+    let conn = vault.data_conn();
+    canvas(&conn, "c-locked", &[]);
+    drop(conn);
+    let rel = "canvases/c-locked.excalidraw";
+    document(&vault, rel, "c-locked", DRAWN);
+    let file = vault.root.join(rel);
+    fs::set_permissions(&file, fs::Permissions::from_mode(0o000)).unwrap();
+    assert_refused(
+        &vault,
+        |e| matches!(e, ImportError::UnreadableCanvas { path, .. } if path == rel),
+    );
+
+    fs::set_permissions(&file, fs::Permissions::from_mode(0o644)).unwrap();
+    let report = import(&vault);
+    assert_eq!(report.checks_passed, vec![1, 2, 4, 5, 6]);
+    assert_eq!(report.tables["data.db/canvases"].target_count, 1);
+}
