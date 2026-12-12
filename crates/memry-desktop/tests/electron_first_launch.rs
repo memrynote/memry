@@ -100,14 +100,14 @@ fn upgrade(fixture: &ElectronProfileFixture) {
 }
 
 impl Launch {
-    /// The fixture as captured: its vault has a sync cursor, which Step 36 refuses until 36c3.
+    /// The fixture as captured: its vault holds an unsynced Inbox capture, which Step 36 refuses.
     fn new() -> Self {
         Self::with(ElectronProfileFixture::install())
     }
 
-    /// The fixture's vault as a never-synced vault of notes only: without the rows of the tables
-    /// Step 36 does not import yet (`TABLE_MAP` `Pending`: 36b, 36c2, 36c3, 36d1, 36d2), so it
-    /// stages. Its Yjs stores, journal and note tables are the captured ones.
+    /// The fixture's vault as a never-synced vault of notes only: without its sync cursor and
+    /// the rows of its other record tables, so it stages. Its Yjs stores, journal and note tables
+    /// are the captured ones.
     fn notes_only() -> Self {
         let fixture = ElectronProfileFixture::install();
         let conn = rusqlite::Connection::open(fixture.data_db()).unwrap();

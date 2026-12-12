@@ -1,7 +1,7 @@
 //! Stage 36d1, the Inbox: `inbox_items` as `inbox-handler.ts:161-169` pushes it (the drizzle
 //! row itself, `JSON.stringify(item)`), and the device-local rows of a capture: its tags, its
-//! pending file upload, its background jobs and the feedback on filing suggestions. Also the column map the record payloads of this
-//! stage share ([`payload`]).
+//! pending file upload, its background jobs and the feedback on filing suggestions. Also the
+//! column map the record payloads of this stage share ([`payload`]).
 
 use memry_core::storage::import::{
     ImportInboxJob, ImportInboxTag, ImportInboxUpload, ImportRecord, ImportSuggestionFeedback,

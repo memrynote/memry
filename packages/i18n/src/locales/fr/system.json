@@ -114,7 +114,6 @@
       "vaultUnreachable": "Un coffre ne peut pas être lu pour le moment. Vérifiez que son disque est connecté, puis réessayez.",
       "secrets": "Certaines informations de connexion enregistrées n'ont pas pu être lues. Réessayez. Si cela continue, vérifiez que votre trousseau est déverrouillé.",
       "verification": "Une vérification de vos données transférées a échoué, MemryNote a donc tout laissé tel quel.",
-      "notReady": "Cette version de MemryNote ne peut pas encore transférer les données de ce coffre. Vos données sont toujours dans l'ancienne app MemryNote. Continuez à l'utiliser et mettez MemryNote à jour pour réessayer.",
       "io": "Un fichier n'a pas pu être lu ou écrit pendant le transfert de vos données. Vérifiez que le disque a de l'espace libre et que les dossiers de vos coffres sont accessibles en écriture, puis réessayez.",
       "sourceChanged": "L'ancienne app MemryNote a modifié ses données pendant le transfert. Quittez-la, puis réessayez.",
       "coreFileExists": "Un coffre contient déjà des données de cette version de MemryNote, il n'a donc pas été remplacé. Continuez à utiliser l'ancienne app et envoyez au support le rapport accessible via Afficher les détails.",

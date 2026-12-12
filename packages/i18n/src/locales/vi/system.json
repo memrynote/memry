@@ -114,7 +114,6 @@
       "vaultUnreachable": "Hiện không đọc được một kho. Hãy kiểm tra ổ đĩa của nó đã được kết nối rồi thử lại.",
       "secrets": "Không đọc được một số thông tin đăng nhập đã lưu. Hãy thử lại. Nếu vẫn xảy ra, hãy kiểm tra chuỗi khóa đã được mở khóa.",
       "verification": "Một bước kiểm tra dữ liệu đã chuyển không đạt, nên MemryNote giữ mọi thứ như cũ.",
-      "notReady": "Phiên bản MemryNote này chưa thể chuyển dữ liệu của kho này. Dữ liệu của bạn vẫn nằm trong ứng dụng MemryNote trước. Hãy tiếp tục dùng ứng dụng đó, và cập nhật MemryNote để thử lại.",
       "io": "Không thể đọc hoặc ghi một tệp trong khi chuyển dữ liệu của bạn. Hãy kiểm tra ổ đĩa còn dung lượng trống và có thể ghi vào các thư mục kho của bạn, rồi thử lại.",
       "sourceChanged": "Ứng dụng MemryNote trước đã thay đổi dữ liệu của nó trong lúc chuyển. Hãy thoát nó rồi thử lại.",
       "coreFileExists": "Một kho đã có dữ liệu từ phiên bản MemryNote này nên không bị thay thế. Hãy tiếp tục dùng ứng dụng trước và gửi báo cáo trong Hiện chi tiết cho bộ phận hỗ trợ.",

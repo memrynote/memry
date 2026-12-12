@@ -99,13 +99,13 @@ fn a_failed_move_leaves_the_folder_refused_and_untouched() {
     let w = stray_world();
     let stray = PathBuf::from(w.vault("Stray"));
     let conn = Connection::open(stray.join(".memry/data.db")).unwrap();
-    seed_not_ready(&conn);
+    seed_refusal(&conn);
     drop(conn);
     let before = tree(&stray);
 
     let error = move_vault(&w.ctx(None), &stray).unwrap_err();
 
-    assert_eq!(error.check(), "not-ready", "{error}");
+    assert_eq!(error.check(), "unfinished-tag-rename", "{error}");
     assert_eq!(tree(&stray), before, "the folder is as it was");
     assert!(
         migrate_vault(&w.ctx(None), &stray).is_err(),

@@ -176,11 +176,10 @@ fn failure_body(check: &str) -> &'static str {
     match check {
         "electron-running" => "system:migration.failed.electronRunning",
         "disk-space" => "system:migration.failed.diskSpace",
-        "electron-schema" => "system:migration.failed.electronSchema",
+        // Both are finished by opening the vault in the previous app once.
+        "electron-schema" | "unfinished-tag-rename" => "system:migration.failed.electronSchema",
         "shared-store" => "system:migration.failed.sharedStore",
         "vault-unreachable" => "system:migration.failed.vaultUnreachable",
-        // Data a later build imports: keep using the previous app, update, then Try again.
-        "not-ready" => "system:migration.failed.notReady",
         "io" => "system:migration.failed.io",
         "source-changed" => "system:migration.failed.sourceChanged",
         "core-file-exists" => "system:migration.failed.coreFileExists",
@@ -293,7 +292,7 @@ mod tests {
             "shared-store",
             "vault-unreachable",
             "secrets:read",
-            "not-ready",
+            "unfinished-tag-rename",
             "io",
             "source-changed",
             "core-file-exists",
@@ -410,20 +409,20 @@ mod tests {
         assert_eq!(failure_body("secrets:unreadable"), general[1]);
     }
 
-    /// #5140: data a later build imports keeps the user on the previous app, with Try again
-    /// and no way to continue without the import.
+    /// An unfinished tag rename sends the user to the previous app to open the vault once, with
+    /// Try again and no way to continue without the import.
     #[test]
-    fn not_ready_tells_the_user_to_keep_the_previous_app_and_update() {
+    fn an_unfinished_tag_rename_tells_the_user_to_open_the_vault_in_the_previous_app() {
         let failure = MigrationFailure {
-            check: "not-ready".to_owned(),
-            details: "cannot move this vault's tasks yet".to_owned(),
+            check: "unfinished-tag-rename".to_owned(),
+            details: "A tag rename in this vault has not finished.".to_owned(),
             day_files: Vec::new(),
         };
         let status = failed("en", &failure);
         assert_eq!(
             status.body,
-            "This version of MemryNote can't move this vault's data yet. Your data is still in \
-             the previous MemryNote app. Keep using it, and update MemryNote to try again."
+            "The previous MemryNote app hasn't finished updating a vault. Update that app, open \
+             the vault in it once, quit it, then try again."
         );
         assert_eq!(status.state, MigrationState::Failed);
         assert_eq!(page_slots("en")[0], ("retry", "Try again".to_owned()));

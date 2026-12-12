@@ -63,7 +63,7 @@ fn a_failed_move_shows_the_imports_error_and_opens_nothing() {
     let w = stray_world();
     let stray = PathBuf::from(w.vault("Stray"));
     let conn = Connection::open(stray.join(".memry/data.db")).unwrap();
-    seed_not_ready(&conn);
+    seed_refusal(&conn);
     drop(conn);
     let before = tree(&stray);
     let imports = imports(&w);
@@ -77,7 +77,7 @@ fn a_failed_move_shows_the_imports_error_and_opens_nothing() {
     };
 
     let import = move_vault(&w.ctx(None), &stray).unwrap_err();
-    assert_eq!(import.check(), "not-ready");
+    assert_eq!(import.check(), "unfinished-tag-rename");
     assert_eq!(message, import.to_string());
     let status = session.status();
     assert!(!status.is_open);

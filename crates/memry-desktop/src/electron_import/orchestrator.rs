@@ -15,9 +15,9 @@
 //!
 //! **Failures.** Any error stops the run: the report names the failing check, the marker stays
 //! unwritten and the shell keeps the previous app's data as it is. Every vault is staged and
-//! checked before the first one installs, so a failed run leaves no vault imported. A Step 36
-//! `NotReady` stops the whole run too (Kaan, #3554 Q3). A vault whose store another vault shares is never
-//! imported (Q4), and opening it fails with every path of its group.
+//! checked before the first one installs, so a failed run leaves no vault imported. A vault
+//! Step 36 refuses stops the whole run too (Kaan, #3554 Q3). A vault whose store another vault
+//! shares is never imported (Q4), and opening it fails with every path of its group.
 //!
 //! **One import at a time.** [`ProfileLock`] only probes for a running Electron; the imports of
 //! this process serialize on one lock, and the app runs as a single instance.

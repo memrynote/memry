@@ -26,12 +26,12 @@ fn core_tags(w: &World, name: &str) -> i64 {
         .unwrap()
 }
 
-/// Home holds a row Step 36 cannot import yet: the run stops at `NotReady` on it.
+/// Home holds a tag rename Electron has not finished: the run stops at it.
 fn block(w: &World, name: &str, blocked: bool) {
     let conn = Connection::open(electron_db(w, name)).unwrap();
-    seed_not_ready(&conn);
+    seed_refusal(&conn);
     if !blocked {
-        conn.execute("DELETE FROM settings WHERE key = ?1", [NOT_READY_KEY])
+        conn.execute("DELETE FROM settings WHERE key = ?1", [REFUSED_KEY])
             .unwrap();
     }
 }
@@ -45,7 +45,7 @@ fn a_failed_run_installs_no_vault_and_the_rerun_reads_what_electron_wrote_since(
 
     let error = w.run().unwrap_err();
 
-    assert_eq!(error.check(), "not-ready", "{error}");
+    assert_eq!(error.check(), "unfinished-tag-rename", "{error}");
     assert!(!w.core_data("Work").exists(), "Work is not installed");
     assert!(!w.core_data("Home").exists());
     assert!(w.marker().is_none());

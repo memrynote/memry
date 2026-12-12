@@ -284,7 +284,7 @@ fn readwise_run_state_rows_land_in_readwise_run_state_with_their_text() {
 /// Electron's tag rename cut off mid-run: the core's job needs a plan this import cannot derive,
 /// so the vault is refused until Electron has finished it.
 #[test]
-fn an_unfinished_tag_rename_is_not_ready_before_anything_is_written() {
+fn an_unfinished_tag_rename_is_refused_before_anything_is_written() {
     let vault = Vault::new();
     seed(
         &vault.data_conn(),
@@ -295,13 +295,7 @@ fn an_unfinished_tag_rename_is_not_ready_before_anything_is_written() {
         panic!("the import was not refused");
     };
     assert!(
-        matches!(
-            &error,
-            ImportError::NotReady {
-                area: "tag rename that has not finished",
-                detail,
-            } if detail.contains("tags.renameJob")
-        ),
+        matches!(error, ImportError::UnfinishedTagRename),
         "{error:?}"
     );
     assert!(!vault.staging().exists());

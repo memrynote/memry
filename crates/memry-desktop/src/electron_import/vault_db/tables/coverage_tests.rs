@@ -76,13 +76,6 @@ fn every_drizzle_table_has_a_mapping_or_a_skip_reason() {
         if matches!(m.class, Class::Skip) {
             assert!(m.reason.len() >= 40, "{}: skip reason too short", m.table);
         }
-        if let Some(Importer::Pending(stage)) = m.class.importer() {
-            assert!(
-                super::pending_area(stage).is_some(),
-                "{}: pending names no stage ({stage})",
-                m.table
-            );
-        }
     }
 }
 

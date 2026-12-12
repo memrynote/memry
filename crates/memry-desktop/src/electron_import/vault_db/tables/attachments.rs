@@ -1,5 +1,5 @@
 //! Electron's attachment sync state (stage 36f1) into the Step 18 tables of core data migration
-//! 0034, which keep Electron's shapes: every column lands unchanged but the upload path, so a
+//! 0036, which keep Electron's shapes: every column lands unchanged but the upload path, so a
 //! finished upload stays
 //! known (`attachment-files.ts`), a queued one keeps its place, attempts and retry window
 //! (`attachment-outbox.ts`), a download failure keeps its probe count and next attempt, which
