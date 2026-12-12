@@ -21,14 +21,17 @@ mod values;
 mod agent;
 
 // bookmarks
+mod bookmarks;
 
 // calendar
 mod calendar;
 mod calendar_extras;
 
 // canvas
+mod canvas;
 
 // folder-view
+mod folder_view;
 
 // folders
 mod folders;
@@ -36,10 +39,13 @@ mod folders;
 // graph
 
 // home-pages
+mod home_pages;
 
 // icons
+mod icons;
 
 // import
+mod import;
 
 // inbox
 mod inbox;
@@ -52,6 +58,8 @@ mod journal;
 mod locale;
 
 // notes
+mod export;
+mod export_pdf;
 mod note_attachments;
 mod note_import;
 mod note_lines;
@@ -63,6 +71,7 @@ mod notes;
 mod notes_write;
 
 // projects
+mod projects;
 
 // properties
 mod properties;
@@ -78,13 +87,17 @@ mod reminders;
 mod saved_filters;
 
 // search
+mod search;
 
 // settings
+mod settings;
 
 // sync
+mod sync;
 
 // tags
 mod tag_categories;
+mod tag_fields;
 mod tag_schema;
 mod tags;
 
@@ -92,6 +105,7 @@ mod tags;
 mod tasks;
 
 // templates
+mod templates;
 
 // vault
 mod registry;
@@ -141,33 +155,33 @@ fn group(command: &str) -> Option<Option<Opens>> {
     Some(match command {
         "agent" => Some(|_| Opener::Read(agent::run)),
 
-        "bookmarks" => None,
+        "bookmarks" => Some(bookmarks::opener),
 
         "calendar" => Some(calendar::opener),
 
-        "canvas" => None,
+        "canvas" => Some(canvas::opener),
 
-        "folder-view" => None,
+        "folder-view" => Some(|_| Opener::Read(folder_view::run)),
 
         "folders" => Some(folders::opener),
 
-        "graph" => None,
+        "graph" => Some(|_| Opener::Read(search::graph)),
 
-        "home-pages" => None,
+        "home-pages" => Some(home_pages::opener),
 
-        "icons" => None,
+        "icons" => Some(icons::opener),
 
-        "import" => None,
+        "import" => Some(import::opener),
 
         "inbox" => Some(inbox::opener),
 
         "journal" => Some(journal::opener),
 
-        "locale" => Some(|_| Opener::Read(|parsed, io, _| locale::run(parsed, io))),
+        "locale" => Some(|_| Opener::Read(locale::run)),
 
         "notes" => Some(notes::opener),
 
-        "projects" => None,
+        "projects" => Some(projects::opener),
 
         "properties" => Some(properties::opener),
 
@@ -177,17 +191,17 @@ fn group(command: &str) -> Option<Option<Opens>> {
 
         "saved-filters" => Some(saved_filters::opener),
 
-        "search" => None,
+        "search" => Some(search::opener),
 
-        "settings" => None,
+        "settings" => Some(|_| Opener::Read(settings::run)),
 
-        "sync" => None,
+        "sync" => Some(sync::opener),
 
         "tags" => Some(tags::opener),
 
         "tasks" => Some(tasks::opener),
 
-        "templates" => None,
+        "templates" => Some(templates::opener),
 
         "vault" => Some(|_| Opener::Read(vault::run)),
 
@@ -432,6 +446,9 @@ mod tests {
             "reminders bulk-dismiss",
             "saved-filters reorder",
             "saved-filters delete",
+            "canvas list",
+            "canvas get",
+            "canvas delete",
             "calendar events list",
         ] {
             assert!(matches!(opener_of(line), Some(Opener::Domain(_))), "{line}");

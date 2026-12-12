@@ -1,0 +1,307 @@
+{
+  "name": "templates",
+  "steps": [
+    {
+      "argv": [
+        "templates"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Usage: memrynote [--vault <path>] templates list|get|create|update|duplicate|delete\n"
+    },
+    {
+      "argv": [
+        "templates",
+        "frob"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Usage: memrynote [--vault <path>] templates list|get|create|update|duplicate|delete\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "templates",
+        "list"
+      ],
+      "exit": 0,
+      "stdout": "[]\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "templates",
+        "create",
+        "  Meeting  ",
+        "--description",
+        "Weekly sync",
+        "--icon",
+        "📅",
+        "--content",
+        "# Meeting\n\n- notes",
+        "--tag",
+        "work",
+        "--tag",
+        "Team"
+      ],
+      "exit": 0,
+      "stdout": "{\"id\":\"<id1>\",\"name\":\"Meeting\",\"description\":\"Weekly sync\",\"icon\":\"📅\",\"isBuiltIn\":false,\"tags\":[\"work\",\"Team\"],\"properties\":[],\"content\":\"# Meeting\\n\\n- notes\",\"path\":\"\",\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\"}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "templates",
+        "create",
+        "Daily"
+      ],
+      "exit": 0,
+      "stdout": "{\"id\":\"<id2>\",\"name\":\"Daily\",\"icon\":null,\"isBuiltIn\":false,\"tags\":[],\"properties\":[],\"content\":\"\",\"path\":\"\",\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\"}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "templates",
+        "create",
+        "   "
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Template name is required\n"
+    },
+    {
+      "argv": [
+        "templates",
+        "create"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing template name\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "templates",
+        "list"
+      ],
+      "exit": 0,
+      "stdout": "[{\"id\":\"<id2>\",\"name\":\"Daily\",\"icon\":null,\"isBuiltIn\":false,\"tags\":[],\"properties\":[],\"content\":\"\",\"path\":\"\",\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\"},{\"id\":\"<id1>\",\"name\":\"Meeting\",\"description\":\"Weekly sync\",\"icon\":\"📅\",\"isBuiltIn\":false,\"tags\":[\"work\",\"Team\"],\"properties\":[],\"content\":\"# Meeting\\n\\n- notes\",\"path\":\"\",\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\"}]\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "templates",
+        "get",
+        "{m}"
+      ],
+      "exit": 0,
+      "stdout": "{\n  \"id\": \"<id1>\",\n  \"name\": \"Meeting\",\n  \"description\": \"Weekly sync\",\n  \"icon\": \"📅\",\n  \"isBuiltIn\": false,\n  \"tags\": [\n    \"work\",\n    \"Team\"\n  ],\n  \"properties\": [],\n  \"content\": \"# Meeting\\n\\n- notes\",\n  \"path\": \"\",\n  \"createdAt\": \"<iso>\",\n  \"modifiedAt\": \"<iso>\"\n}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "templates",
+        "get",
+        "missing"
+      ],
+      "exit": 0,
+      "stdout": "null\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "templates",
+        "get",
+        "blank"
+      ],
+      "exit": 0,
+      "stdout": "null\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "templates",
+        "get"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing template id\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "templates",
+        "update",
+        "{m}",
+        "--name",
+        "Standup",
+        "--content",
+        "# Standup",
+        "--tag",
+        "daily",
+        "--description",
+        "Each morning"
+      ],
+      "exit": 0,
+      "stdout": "{\"id\":\"<id1>\",\"name\":\"Standup\",\"description\":\"Each morning\",\"icon\":\"📅\",\"isBuiltIn\":false,\"tags\":[\"daily\"],\"properties\":[],\"content\":\"# Standup\",\"path\":\"\",\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\"}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "templates",
+        "update",
+        "{d}",
+        "--icon",
+        "🌅"
+      ],
+      "exit": 0,
+      "stdout": "{\"id\":\"<id2>\",\"name\":\"Daily\",\"icon\":\"🌅\",\"isBuiltIn\":false,\"tags\":[],\"properties\":[],\"content\":\"\",\"path\":\"\",\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\"}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "templates",
+        "update",
+        "missing",
+        "--name",
+        "X"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Template not found: missing\n"
+    },
+    {
+      "argv": [
+        "templates",
+        "update",
+        "blank",
+        "--name",
+        "X"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Template not found: blank\n"
+    },
+    {
+      "argv": [
+        "templates",
+        "update"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing template id\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "templates",
+        "duplicate",
+        "{d}",
+        "Daily copy"
+      ],
+      "exit": 0,
+      "stdout": "{\"id\":\"<id3>\",\"name\":\"Daily copy\",\"icon\":\"🌅\",\"isBuiltIn\":false,\"tags\":[],\"properties\":[],\"content\":\"\",\"path\":\"\",\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\"}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "templates",
+        "duplicate",
+        "{d}"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Template name is required\n"
+    },
+    {
+      "argv": [
+        "templates",
+        "duplicate",
+        "missing",
+        "Copy"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Template not found: missing\n"
+    },
+    {
+      "argv": [
+        "templates",
+        "duplicate"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing template id\n"
+    },
+    {
+      "argv": [
+        "templates",
+        "delete",
+        "{d}"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Pass --yes to delete a template\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "templates",
+        "delete",
+        "{d}",
+        "--yes"
+      ],
+      "exit": 0,
+      "stdout": "{\"success\":true}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "templates",
+        "delete",
+        "{d}",
+        "--yes"
+      ],
+      "exit": 0,
+      "stdout": "{\"success\":false}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "templates",
+        "delete",
+        "blank",
+        "--yes"
+      ],
+      "exit": 0,
+      "stdout": "{\"success\":false}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "templates",
+        "delete",
+        "--yes"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing template id\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "templates",
+        "list"
+      ],
+      "exit": 0,
+      "stdout": "[{\"id\":\"<id3>\",\"name\":\"Daily copy\",\"icon\":\"🌅\",\"isBuiltIn\":false,\"tags\":[],\"properties\":[],\"content\":\"\",\"path\":\"\",\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\"},{\"id\":\"<id1>\",\"name\":\"Standup\",\"description\":\"Each morning\",\"icon\":\"📅\",\"isBuiltIn\":false,\"tags\":[\"daily\"],\"properties\":[],\"content\":\"# Standup\",\"path\":\"\",\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\"}]\n",
+      "stderr": ""
+    }
+  ]
+}

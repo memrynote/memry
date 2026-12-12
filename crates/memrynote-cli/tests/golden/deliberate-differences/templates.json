@@ -1,0 +1,9 @@
+[
+  {
+    "case": "`templates create|update|duplicate|delete`: names another template has, the list order, and a data folder without `device-id.pub`",
+    "typescript": "Wrote the Electron `templates` table directly (apps/cli/src/app-core/templates.ts:182-245): two templates could share a name, `duplicate` used the name as given, `list` sorted by byte order (`ORDER BY name`), `delete` removed the row, and every write ran without a device.",
+    "rust": "Writes through the app's owner (memry_desktop::templates::Templates on the domain open, the Electron app's `assertNameFree` and `availableTemplateName`, apps/desktop/src/main/vault/templates.ts:165-180): `create` and a rename onto a name another template has (case and white space folded) exit 1 with ``a template named `<name>` already exists``, `duplicate` takes the next free name (`<name> 2`), `list` sorts by `localeCompare` as the app lists them, `delete` tombstones the synced record and removes its pre-sync file, a body's task block suffixes are dropped as the app drops them, and each write ticks the record's clock under the device `device-id.pub` names; without that file every write exits 1 with `Open MemryNote once, then run this command again.` before the vault is created, and `list` and `get` still run. Built-ins stay out of every command, as in the TypeScript.",
+    "approval": "One owner per responsibility (root AGENTS.md): templates are synced records whose rules memry_desktop::templates and core template_store own; the device rule is #3552 design comment 7262880155 section 3. OWNER-35-VIEWS, #3552 Step 35 audit comment 7632370563.",
+    "test": "crates/memrynote-cli/tests/views.rs templates_keep_names_unique_and_write_under_the_public_device, without_device_id_pub_template_writes_are_refused_and_reads_run"
+  }
+]

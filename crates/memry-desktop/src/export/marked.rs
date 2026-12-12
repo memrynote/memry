@@ -4,6 +4,7 @@
 //! and a table body opened on the tag's line, `'` escaped in text and code,
 //! and hrefs passed through `encodeURI` and written unescaped.
 
+use std::borrow::Cow;
 use std::cell::Cell;
 use std::fmt::{self, Write};
 use std::sync::LazyLock;
@@ -24,8 +25,15 @@ static OPTIONS: LazyLock<Options<'static>> = LazyLock::new(|| {
     options
 });
 
-/// The note's markdown as HTML.
-pub(super) fn render_markdown(markdown: &str) -> String {
+/// The note's markdown as HTML. `marked`'s lexer first turns every `\r\n` and lone `\r` into
+/// `\n`; comrak ends lines at them too but keeps a `\r` inside a code block's text.
+pub fn render_markdown(markdown: &str) -> String {
+    let markdown = if markdown.contains('\r') {
+        Cow::Owned(markdown.replace("\r\n", "\n").replace('\r', "\n"))
+    } else {
+        Cow::Borrowed(markdown)
+    };
+    let markdown = markdown.as_ref();
     let arena = comrak::Arena::new();
     let root = comrak::parse_document(&arena, markdown, &OPTIONS);
     let layout = Layout {
@@ -368,7 +376,17 @@ const LEGACY_NAMES: &[&[u8]] = &[
 
 #[cfg(test)]
 mod tests {
-    use super::encode_uri;
+    use super::{encode_uri, render_markdown};
+
+    /// `marked` reads `\r\n` and a lone `\r` as `\n` before it parses, so no `\r` reaches a
+    /// code block's text. The expected value is `marked` 17's output.
+    #[test]
+    fn a_carriage_return_ends_a_line_and_never_reaches_a_code_block() {
+        assert_eq!(
+            render_markdown("```\r\ncode\r\n```\r\n    two\r    lines\r"),
+            "<pre><code>code\n</code></pre>\n<pre><code>two\nlines\n</code></pre>\n"
+        );
+    }
 
     /// The legacy-entity-name departure: comrak hands over `&not` for both
     /// `&amp;not` and a raw `&not`, so the port writes the link comrak read,

@@ -10,6 +10,7 @@ interface Step {
   argv: string[]
   sleepMs?: number
   capture?: Record<string, string>
+  outputs?: string[]
 }
 
 const input = process.argv[2]
@@ -27,7 +28,12 @@ for (const step of scenario.steps as Step[]) {
     },
     { vaultRegistry: createDesktopCliVaultRegistry() }
   )
-  results.push({ exit, stdout, stderr })
+  // The files the step was to write, as text (`null` when absent); generate.mjs digests them.
+  const outputs = (step.outputs ?? []).map((file) => {
+    const target = expandTokens(file, dirs, aliases)
+    return fs.existsSync(target) ? fs.readFileSync(target, 'utf8') : null
+  })
+  results.push({ exit, stdout, stderr, outputs })
   for (const [alias, where] of Object.entries(step.capture ?? {})) {
     let value: unknown = JSON.parse(stdout)
     for (const key of where.split('.')) value = (value as Record<string, unknown>)[key]

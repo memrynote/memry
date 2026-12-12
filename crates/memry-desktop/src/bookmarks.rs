@@ -278,6 +278,12 @@ impl BookmarkWrites {
         })
     }
 
+    /// Writes through `writer`, as the command line's writer under the device of
+    /// `device-id.pub` (`Vault::notes_writer_for`).
+    pub fn new(writer: Arc<NotesWriter>) -> Self {
+        Self { writer }
+    }
+
     /// `bookmarks:create`: the new row, or `None` when a live bookmark already names the item.
     pub fn create(&self, item: BookmarkItemInput) -> Result<Option<BookmarkView>, StorageError> {
         Ok(

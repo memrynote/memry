@@ -1,0 +1,11 @@
+[
+  {
+    "input": "{\"id\":\"project_V1St-GXR8_Z5\",\"statusId\":\"status_V1St-GXR8_Z6\"} V1StGXR8_Z5jdHi6B-myT-todo V1StGXR8_Z5jdHi6B-myT-in-progress V1StGXR8_Z5jdHi6B-myT-done V1StGXR8_Z5jdHi6B-myT-later project_kickoff_meeting status_V1St-GXR8_Z6x",
+    "dirs": {
+      "tmp": "/tmp/x",
+      "vault": "/tmp/x/vault",
+      "home": "/tmp/x/home"
+    },
+    "output": "{\"id\":\"<id1>\",\"statusId\":\"<id2>\"} <id3> <id4> <id5> V1StGXR8_Z5jdHi6B-myT-later project_kickoff_meeting status_V1St-GXR8_Z6x"
+  }
+]

@@ -1,0 +1,9 @@
+[
+  {
+    "case": "`icons add|rename|delete`: the icon a write leaves and what `add` takes",
+    "typescript": "Stored an SVG, or a PNG of at most 128 px, under an `icon_<12 characters>` id with no clock, and refused a larger PNG and every other format (apps/cli/src/app-core/custom-icons.ts:51-82, 136-160). `delete` answered `syncPending: false` for an icon that had never synced (:182).",
+    "rust": "The app's icon library (memry_desktop::notes::icons::Library, under the device of `device-id.pub`): the core mints the id and every write ticks the record's clock. A PNG, JPG, GIF or WEBP is re-encoded to a PNG at most 128 px on its longest edge; another extension exits 1 with `The CLI adds png, jpg, jpeg, gif, webp and svg icons. Convert .<ext> to PNG first.`, and a raster file that does not decode with `The file is not a valid <EXT> image`. `delete` answers `syncPending: true`: the tombstone is always queued for the vault's sync.",
+    "approval": "Accepted in REVIEW-7493 (#7493 comment 7642075109, OWNER-35-LIBRARY, #3552); decision logged for Kaan.",
+    "test": "crates/memrynote-cli/tests/library.rs icons_add_rename_and_delete_through_the_apps_library, icons_take_the_apps_raster_formats"
+  }
+]

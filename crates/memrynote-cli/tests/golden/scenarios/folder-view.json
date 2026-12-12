@@ -1,0 +1,211 @@
+{
+  "name": "folder-view",
+  "registry": {
+    "vaults": [
+      {
+        "path": "{vault}",
+        "name": "Vault",
+        "noteCount": 0,
+        "taskCount": 0,
+        "lastOpened": "2026-01-02T03:04:05.678Z",
+        "isDefault": true
+      }
+    ]
+  },
+  "files": {
+    "appdata/device-id.pub": "11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo=\n"
+  },
+  "steps": [
+    {
+      "argv": [
+        "--json",
+        "notes",
+        "create",
+        "One",
+        "--folder",
+        "projects",
+        "--properties",
+        "{\"status\":\"draft\",\"n\":2,\"due\":\"2026-03-04\"}"
+      ],
+      "capture": {
+        "one": "id"
+      },
+      "sleepMs": 20
+    },
+    {
+      "argv": [
+        "--json",
+        "notes",
+        "create",
+        "Two",
+        "--folder",
+        "projects/sub",
+        "--content",
+        "two words",
+        "--properties",
+        "{\"status\":\"done\",\"tags2\":[\"a\"]}"
+      ],
+      "sleepMs": 20
+    },
+    {
+      "argv": [
+        "--json",
+        "notes",
+        "create",
+        "Three",
+        "--folder",
+        "other",
+        "--properties",
+        "{\"flag\":true}"
+      ],
+      "sleepMs": 20
+    },
+    {
+      "argv": ["folder-view"]
+    },
+    {
+      "argv": ["folder-view", "frob"]
+    },
+    {
+      "argv": ["folder-view", "config"]
+    },
+    {
+      "argv": ["--json", "folder-view", "config", "projects"]
+    },
+    {
+      "argv": ["folder-view", "views", "projects"]
+    },
+    {
+      "argv": ["folder-view", "set-view", "projects", "{\"name\":\"Board\",\"type\":\"kanban\"}"]
+    },
+    {
+      "argv": [
+        "--json",
+        "folder-view",
+        "set-view",
+        "projects",
+        "{\"name\":\"Table\",\"type\":\"table\",\"default\":true,\"columns\":[{\"id\":\"title\",\"width\":200}]}"
+      ]
+    },
+    {
+      "argv": ["--json", "folder-view", "views", "projects"]
+    },
+    {
+      "argv": [
+        "--json",
+        "folder-view",
+        "set-view",
+        "projects",
+        "{\"name\":\"Board\",\"type\":\"list\",\"default\":true}"
+      ]
+    },
+    {
+      "argv": ["folder-view", "config", "projects"]
+    },
+    {
+      "argv": ["folder-view", "set-view", "projects", "{\"name\":\"   \"}"]
+    },
+    {
+      "argv": ["folder-view", "set-view", "projects", "nope"]
+    },
+    {
+      "argv": ["folder-view", "set-view", "projects"]
+    },
+    {
+      "argv": [
+        "--json",
+        "folder-view",
+        "set-config",
+        "projects",
+        "{\"template\":\"tpl-1\",\"inherit\":false,\"formulas\":{\"double\":\"n * 2\"},\"summaries\":{\"n\":\"sum\"}}"
+      ]
+    },
+    {
+      "argv": ["--json", "folder-view", "config", "projects"]
+    },
+    {
+      "argv": ["folder-view", "set-config", "projects", "[1]"]
+    },
+    {
+      "argv": [
+        "--json",
+        "folder-view",
+        "set-config",
+        "projects",
+        "{\"inherit\":true,\"template\":null}"
+      ]
+    },
+    {
+      "argv": ["--json", "folder-view", "config", "projects"]
+    },
+    {
+      "argv": ["--json", "folder-view", "delete-view", "projects", "Board"]
+    },
+    {
+      "argv": ["--json", "folder-view", "views", "projects"]
+    },
+    {
+      "argv": ["--json", "folder-view", "delete-view", "projects", "Missing"]
+    },
+    {
+      "argv": ["--json", "folder-view", "views", "projects"]
+    },
+    {
+      "argv": ["folder-view", "set-config", "../out", "{}"]
+    },
+    {
+      "argv": ["folder-view", "views", "../out"]
+    },
+    {
+      "argv": ["--json", "folder-view", "config", "/"]
+    },
+    {
+      "argv": ["--json", "folder-view", "list", "projects"]
+    },
+    {
+      "argv": ["--json", "folder-view", "list", "projects", "--limit", "1", "--offset", "1"]
+    },
+    {
+      "argv": ["--json", "folder-view", "list", "projects", "--limit", "0"]
+    },
+    {
+      "argv": ["folder-view", "list", "projects", "--limit", "abc"]
+    },
+    {
+      "argv": ["folder-view", "list"]
+    },
+    {
+      "argv": ["--json", "folder-view", "list", "other"]
+    },
+    {
+      "argv": ["--json", "folder-view", "properties", "projects"]
+    },
+    {
+      "argv": ["folder-view", "properties", "other"]
+    },
+    {
+      "argv": ["folder-view", "properties", "../out"]
+    },
+    {
+      "argv": ["--json", "folder-view", "suggestions", "{one}"]
+    },
+    {
+      "argv": ["--json", "folder-view", "suggestions", "nope"]
+    },
+    {
+      "argv": ["folder-view", "suggestions"]
+    },
+    {
+      "argv": ["--json", "folder-view", "exists", "projects"]
+    },
+    {
+      "argv": ["--json", "folder-view", "exists", "/projects/sub/"]
+    },
+    {
+      "argv": ["--json", "folder-view", "exists", "nope"]
+    },
+    {
+      "argv": ["folder-view", "exists"]
+    }
+  ]
+}

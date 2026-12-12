@@ -1,0 +1,9 @@
+[
+  {
+    "case": "`graph data` and `graph local <id> [--depth n]`",
+    "typescript": "Built its own graph from the notes list, the projects and the tasks: wiki links read from each note's text at the time of the command, note nodes last modified first, then projects, tasks and ghosts, only `wikilink` and `project-task` edges; a fresh vault showed the `inbox` project the CLI itself seeded (apps/cli/src/app-core/memry-app.ts:338, packages/app-core/src/graph.ts:62-212).",
+    "rust": "Prints the app's graph (core Search::graph_data and local_graph, Electron's getGraphData and getLocalGraph): the order and edges of the app's index, `relation`, `portal`, `task-note` and `canvas` edges too, word counts from the index, and a note the command line wrote joins the graph with its links once the app has indexed its body. A vault the app never opened has no Inbox project. `--depth` walks whole hops (1.5 walks two; 0 or less keeps the note alone), as the TypeScript's walk did.",
+    "approval": "Kaan, 19 Nov (#3552 OPS-STEP35-AUDIT, OWNER-35-SEARCH): the graph reader is Step 30's (`memry_desktop::graph`).",
+    "test": "crates/memrynote-cli/tests/search_graph.rs the_graph_is_the_apps_graph_and_a_local_graph_walks_whole_hops"
+  }
+]

@@ -1,0 +1,2 @@
+# A TypeScript canvas id (`createId('canvas')`: the prefix and 12).
+canvas_[A-Za-z0-9_-]{12}

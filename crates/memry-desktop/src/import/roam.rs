@@ -34,7 +34,7 @@ pub const MAX_TOTAL_SOURCE_BYTES: usize = 128 * 1024 * 1024;
 const NOT_ROAM: &str = "Not a Roam JSON export (expected an array of pages)";
 /// Node's `JSON.parse` message names the token; this one does not.
 const INVALID_JSON: &str = "Invalid JSON";
-const UNSAFE_FOLDER: &str = "The page title names a folder outside the Roam folder";
+pub const UNSAFE_FOLDER: &str = "The page title names a folder outside the Roam folder";
 
 /// `isRoamPageArray`.
 fn is_page(value: &JsValue) -> bool {
@@ -43,7 +43,7 @@ fn is_page(value: &JsValue) -> bool {
 
 /// A `.` or `..` folder segment, split on either separator, would place the note outside
 /// `Roam`. Electron joined it into the path as written.
-fn climbs_out(folder: &str) -> bool {
+pub fn climbs_out(folder: &str) -> bool {
     folder
         .split(['/', '\\'])
         .any(|segment| segment == "." || segment == "..")

@@ -233,4 +233,15 @@ impl Hub {
             .collect();
         Ok(self.hub.arrange(&assignments, &order)?)
     }
+
+    /// The command line's `tags reorder` (#3552): each of `tags` at its index, in `category`
+    /// (`Some(None)` is uncategorised) or, with `None`, the category it has; the category each
+    /// ended in.
+    pub fn place(
+        &self,
+        tags: &[String],
+        category: Option<Option<&str>>,
+    ) -> Result<Vec<Option<String>>, TagsError> {
+        Ok(self.hub.place(tags, category)?)
+    }
 }

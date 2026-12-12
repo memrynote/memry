@@ -52,6 +52,9 @@ pub fn record(root: &Path, row: &ListedNote) -> Result<Value, CliError> {
     }))
 }
 
+/// Why a note file linked out of the vault is not read, and what the user can do.
+pub const OUTSIDE_VAULT: &str = "note file resolves outside the vault, which MemryNote does not open; move the file into the vault to use it";
+
 /// The text of the note file at `rel`, read as the app reads one ([`read_note_lossy`]): inside the
 /// vault only, each invalid UTF-8 sequence one U+FFFD as Node decodes it, and a file over
 /// `MAX_NOTE_BYTES` refused before it is read. A missing file keeps Node's `ENOENT` message; a
@@ -71,7 +74,7 @@ pub fn read_raw(root: &Path, rel: &str) -> Result<String, CliError> {
                     "note file is larger than {MAX_NOTE_BYTES} bytes, which MemryNote does not open; split it into smaller notes to use it"
                 ),
                 NoteFileError::HardLinked => "note file has another hard link, which MemryNote does not open; copy it to a new file to use it".to_owned(),
-                NoteFileError::Open(OpenError::Outside) => "note file resolves outside the vault, which MemryNote does not open; move the file into the vault to use it".to_owned(),
+                NoteFileError::Open(OpenError::Outside) => OUTSIDE_VAULT.to_owned(),
                 error => error.to_string(),
             };
             Err(CliError(format!("{reason}, open '{}'", file.display())))
@@ -117,7 +120,7 @@ fn word_count(content: &str) -> usize {
 /// JavaScript's `\s`, which Rust's differs from (U+FEFF in, U+0085 out).
 const WS: &str = r"[\t\n\x0B\x0C\r \u{a0}\u{1680}\u{2000}-\u{200a}\u{2028}\u{2029}\u{202f}\u{205f}\u{3000}\u{feff}]";
 
-fn regex(pattern: &str) -> Regex {
+pub(crate) fn regex(pattern: &str) -> Regex {
     Regex::new(&pattern.replace(r"\s", WS)).expect("valid regex")
 }
 
@@ -182,7 +185,7 @@ fn strip_markup(markdown: &str) -> String {
 
 /// `wikiLinkLabel` (`packages/shared/src/wiki-target.ts:114-122`): the alias when it has text,
 /// else the note half, else the heading half.
-fn wiki_link_label(target: &str, alias: Option<&str>) -> String {
+pub(crate) fn wiki_link_label(target: &str, alias: Option<&str>) -> String {
     let chosen = alias.map(js_trim).unwrap_or("");
     if !chosen.is_empty() {
         return chosen.to_owned();

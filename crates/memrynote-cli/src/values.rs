@@ -1,5 +1,6 @@
-//! The argument helpers of `apps/cli/src/cli-support.ts:153-193`: `requireFirst`, `parseNumber`
-//! and `parseObjectValue`, with JavaScript's `Number(string)` and `JSON.parse` rules.
+//! The argument helpers of `apps/cli/src/cli-support.ts:153-244`: `requireFirst`, `parseNumber`,
+//! `parseObjectValue`, `parseCliValue`, `parseBooleanFlag` and `parsePositionFlags`, with
+//! JavaScript's `Number(string)` and `JSON.parse` rules.
 
 use serde_json::{Map, Value};
 
@@ -68,6 +69,15 @@ pub fn parse_boolean_flag(flags: &Flags, key: &str) -> Result<Option<bool>, CliE
         Value::Bool(flag) => Ok(Some(flag)),
         _ => Err(format!("Invalid boolean: --{key}").into()),
     }
+}
+
+/// `parsePositionFlags`: every `--position` value through `parseNumber`.
+pub fn parse_position_flags(flags: &Flags) -> Result<Vec<f64>, CliError> {
+    flags
+        .list("position")
+        .iter()
+        .map(|value| parse_number(Some(value), 0.0))
+        .collect()
 }
 
 /// `Number(string)`: surrounding white space is ignored, an empty string is 0, `0x`, `0o` and
@@ -174,6 +184,21 @@ mod tests {
         ] {
             assert_eq!(parse_cli_value(text), want, "{text:?}");
         }
+    }
+
+    #[test]
+    fn a_boolean_flag_is_a_json_boolean() {
+        let parsed = crate::parse::parse_cli(
+            &["x", "y", "--a", "--b", "false", "--c", " true ", "--d", "1"].map(str::to_owned),
+        );
+        assert_eq!(parse_boolean_flag(&parsed.flags, "a"), Ok(Some(true)));
+        assert_eq!(parse_boolean_flag(&parsed.flags, "b"), Ok(Some(false)));
+        assert_eq!(parse_boolean_flag(&parsed.flags, "c"), Ok(Some(true)));
+        assert_eq!(parse_boolean_flag(&parsed.flags, "none"), Ok(None));
+        assert_eq!(
+            parse_boolean_flag(&parsed.flags, "d").unwrap_err().0,
+            "Invalid boolean: --d"
+        );
     }
 
     #[test]

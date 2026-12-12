@@ -11,6 +11,7 @@
 // better-sqlite3 must be built for Node: `pnpm --filter @memry/desktop rebuild:node`.
 
 import { spawnSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -188,12 +189,29 @@ function runScenario(scenario) {
         argv: scenario.steps[index].argv,
         exit: step.exit,
         stdout: normalize(step.stdout, dirs, ids),
-        stderr: normalize(step.stderr, dirs, ids)
+        stderr: normalize(step.stderr, dirs, ids),
+        ...(scenario.steps[index].outputs && {
+          outputs: Object.fromEntries(
+            scenario.steps[index].outputs.map((file, at) => [
+              file,
+              outputDigest(step.outputs[at], dirs)
+            ])
+          )
+        })
       }))
     }
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true })
   }
+}
+
+/** A written file as the expected step holds it: the SHA-256 of its normalized text with each
+ *  `YYYY-MM-DD` date `<date>` (an export prints the day the note was made), `null` when the step
+ *  left no file. `tests/golden.rs` digests the Rust run's file the same way. */
+function outputDigest(text, dirs) {
+  if (text === null) return null
+  const stable = normalize(text, dirs).replace(/\d{4}-\d{2}-\d{2}/g, '<date>')
+  return createHash('sha256').update(stable).digest('hex')
 }
 
 // --- pending ----------------------------------------------------------------------------------

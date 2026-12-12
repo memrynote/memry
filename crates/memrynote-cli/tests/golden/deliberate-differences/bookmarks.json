@@ -1,0 +1,9 @@
+[
+  {
+    "case": "`bookmarks add|toggle|remove|delete|reorder|bulk-create|bulk-delete`: what a write leaves in the vault",
+    "typescript": "Wrote Electron's bookmarks table with no clock and no sync record: `delete`, `remove` and `toggle` removed the row (packages/app-core/src/bookmarks.ts:104-126), and `bulk-create` added the items one at a time, so an item that failed `add`'s checks left the items before it bookmarked (:134-138).",
+    "rust": "The app's bookmark writes (memry_desktop::bookmarks::BookmarkWrites, under the device of `device-id.pub`): each write is one transaction that ticks the record's clock and queues its push, and a removed bookmark stays as a tombstone for the sync. `bulk-create` checks every item before it writes and creates them in one transaction, so a bad item writes nothing. The printed output is the TypeScript CLI's.",
+    "approval": "Accepted in REVIEW-7493 (#7493 comment 7642075109, OWNER-35-LIBRARY, #3552); decision logged for Kaan.",
+    "test": "crates/memrynote-cli/tests/library.rs bookmark_writes_tick_under_the_public_device_and_leave_tombstones, a_bulk_create_with_a_bad_item_writes_nothing"
+  }
+]

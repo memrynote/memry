@@ -13,7 +13,9 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use memry_core::api::auth::ensure_device_identity;
 use memry_core::api::errors::{AuthError, StorageError};
-use memry_core::domain::app_settings::{AppSettings, SettingsChange, group_defaults, group_names};
+use memry_core::domain::app_settings::{
+    AppSettings, GroupPeek, SettingsChange, SettingsReader, group_defaults, group_names,
+};
 use memry_core::seams::secure_store::SecureStore;
 use serde_json::{Map, Value};
 
@@ -158,6 +160,22 @@ fn coerce_legacy_editor(editor: &mut Map<String, Value>) {
         };
         editor.insert(field.to_owned(), Value::from(value));
     }
+}
+
+/// A group as [`SettingsService::read_group`] shows it, through a reader that needs no device key
+/// and never writes (the command line, #3552): a corrupt blob reads as the defaults and stays,
+/// and `unreadable` says so.
+pub fn peek_group(reader: &SettingsReader, group: &str) -> Result<GroupPeek, SettingsError> {
+    open_group(group)?;
+    let peek = reader.group(group)?;
+    let mut value = object(peek.value);
+    if group == "editor" {
+        coerce_legacy_editor(&mut value);
+    }
+    Ok(GroupPeek {
+        value: Value::Object(value),
+        unreadable: peek.unreadable,
+    })
 }
 
 impl SettingsService {

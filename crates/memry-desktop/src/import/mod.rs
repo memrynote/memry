@@ -263,7 +263,7 @@ pub(crate) fn open_regular(path: &Path) -> io::Result<(File, u64)> {
 /// Reads a source file as text the way Node's `readFile(path, 'utf8')` does (malformed UTF-8
 /// becomes U+FFFD), refusing one over [`MAX_SOURCE_BYTES`] before it is read, and one that is
 /// not a regular file ([`open_regular`]).
-pub(crate) fn read_source_text(path: &Path) -> io::Result<String> {
+pub fn read_source_text(path: &Path) -> io::Result<String> {
     read_text_capped(path, MAX_SOURCE_BYTES)
 }
 

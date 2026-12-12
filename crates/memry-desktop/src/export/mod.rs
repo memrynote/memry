@@ -21,6 +21,8 @@ pub use inline_images::{ImageSource, MAX_DATA_URI_LEN, inline_export_images};
 pub use inline_images::{image_reads, inline_export_images_between};
 #[cfg(feature = "test-hooks")]
 pub use markdown::steps;
+/// The command line's `notes export-html` renders through it (`crates/memrynote-cli/src/export.rs`).
+pub use marked::render_markdown;
 
 /// The note fields an export prints.
 #[derive(Debug, Clone)]

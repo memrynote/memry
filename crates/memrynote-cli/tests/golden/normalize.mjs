@@ -54,8 +54,11 @@ export function normalize(text, dirs, ids = new Map()) {
     out = out.split(dir).join(token)
   }
   out = out.replace(BELOW_TOKEN, (run) => run.replace(/\\\\|\\/g, '/'))
-  out = out.replace(UUID, (id, run) => {
-    if (run !== undefined && !ID_RUN.test(run)) return run
+  out = out.replace(UUID, (id, run, offset, whole) => {
+    // A bare 21-character JSON key (`restoreSessionOnStart`) is a name, not an id; a prefixed id
+    // (`note_...`) stays an id as a key too.
+    const key = run?.length === 21 && whole.startsWith('":', offset + id.length)
+    if (run !== undefined && (!ID_RUN.test(run) || key)) return run
     if (!ids.has(id)) ids.set(id, `<id${ids.size + 1}>`)
     return ids.get(id)
   })
