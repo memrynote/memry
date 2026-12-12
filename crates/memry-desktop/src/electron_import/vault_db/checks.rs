@@ -48,6 +48,8 @@ pub const RECORD_TABLES: &[(&str, &str, &str, &str)] = &[
     ("projects", "id", "project", "1"),
     ("tasks", "id", "task", "1"),
     ("task_activity", "id", "task_activity", "1"),
+    ("reminders", "id", "reminder", "1"),
+    ("saved_filters", "id", "filter", "1"),
     (
         "calendar_external_events",
         "id",
