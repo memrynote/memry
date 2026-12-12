@@ -54,6 +54,8 @@ pub struct VaultContext {
     pub vault: Arc<Vault>,
     /// The folder a relative path on the command line resolves against ([`CliDeps::cwd`]).
     pub cwd: PathBuf,
+    /// The app data folder ([`CliDeps::data_dir`]), for what the app keeps beside the registry.
+    pub data_dir: Option<PathBuf>,
 }
 
 /// The app-level guard. A profile search that fails blocks: the data it could not look at may
@@ -84,6 +86,7 @@ pub fn open(vault: &str, deps: &CliDeps) -> Result<VaultContext, CliError> {
             root,
             vault: Arc::new(opened),
             cwd: deps.cwd.clone(),
+            data_dir: deps.data_dir.clone(),
         }),
         refused => Err(refusal(refused)),
     }
@@ -107,6 +110,7 @@ pub fn open_writer(
                 root,
                 vault: writer.open.vault.clone(),
                 cwd: deps.cwd.clone(),
+                data_dir: deps.data_dir.clone(),
             },
             writer,
         )),
@@ -134,6 +138,7 @@ pub fn open_domain(
                 root,
                 vault: domain.open.vault.clone(),
                 cwd: deps.cwd.clone(),
+                data_dir: deps.data_dir.clone(),
             },
             domain,
         )),

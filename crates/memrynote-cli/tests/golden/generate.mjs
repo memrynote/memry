@@ -6,7 +6,7 @@
 //   node crates/memrynote-cli/tests/golden/generate.mjs --manifest   case labels -> manifest.json
 //   ... --check                                                      writes nothing, fails on a stale file
 //   node crates/memrynote-cli/tests/golden/generate.mjs --pending-base <git ref>
-//                       fails when pending.json lists an entry the ref had ported (CI, pull requests)
+//                       fails when pending/ lists an entry the ref had ported (CI, pull requests)
 //
 // better-sqlite3 must be built for Node: `pnpm --filter @memry/desktop rebuild:node`.
 
@@ -17,7 +17,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
-import { expandTokens, normalize, NORMALIZE_CASES } from './normalize.mjs'
+import { expandTokens, normalize } from './normalize.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const repo = path.resolve(here, '../../../..')
@@ -216,22 +216,54 @@ function outputDigest(text, dirs) {
 
 // --- pending ----------------------------------------------------------------------------------
 
-/** The file at `ref`, `null` when the ref has none. */
-function showAt(ref, name) {
-  const result = spawnSync(
-    'git',
-    ['show', `${ref}:${path.relative(repo, path.join(here, name)).split(path.sep).join('/')}`],
-    { cwd: repo, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }
-  )
-  if (result.status === 0) return JSON.parse(result.stdout)
-  if (/does not exist|exists on disk, but not in/.test(result.stderr)) return null
-  throw new Error(`git show ${ref} ${name} failed:\n${result.stderr}`)
+/** `git` in the repo, its stdout; `null` when `missing` matches its stderr. */
+function git(gitArgs, missing) {
+  const result = spawnSync('git', gitArgs, {
+    cwd: repo,
+    encoding: 'utf8',
+    maxBuffer: 64 * 1024 * 1024
+  })
+  if (result.status === 0) return result.stdout
+  if (missing.test(result.stderr)) return null
+  throw new Error(`git ${gitArgs.join(' ')} failed:\n${result.stderr}`)
 }
 
-/** pending.json may only shrink: an entry the base ported stays ported. An entry new to the
- *  manifest (a command the TypeScript CLI gained) may join it. */
+const golden = path.relative(repo, here).split(path.sep).join('/')
+
+/** The file at `ref`, `null` when the ref has none. */
+function showAt(ref, name) {
+  const text = git(
+    ['show', `${ref}:${golden}/${name}`],
+    /does not exist|exists on disk, but not in/
+  )
+  return text === null ? null : JSON.parse(text)
+}
+
+/** Every entry of `pending/<group>.json` at `ref`; `null` when the ref has no pending list. A ref
+ *  from before the split has the single `pending.json` (remove the fallback once no open pull
+ *  request's base predates `pending/`). */
+function pendingAt(ref) {
+  const names = git(['ls-tree', '--name-only', `${ref}:${golden}/pending`], /Not a valid object/)
+  if (names === null) return showAt(ref, 'pending.json')
+  return names
+    .split('\n')
+    .filter((name) => name.endsWith('.json'))
+    .flatMap((name) => showAt(ref, `pending/${name}`))
+}
+
+/** Every entry of the working tree's `pending/<group>.json`. */
+function pendingHere() {
+  const dir = path.join(here, 'pending')
+  return fs
+    .readdirSync(dir)
+    .filter((name) => name.endsWith('.json'))
+    .flatMap((name) => JSON.parse(fs.readFileSync(path.join(dir, name), 'utf8')))
+}
+
+/** pending/ may only shrink: an entry the base ported stays ported. An entry new to the manifest
+ *  (a command the TypeScript CLI gained) may join it. */
 function checkPendingShrinks(ref) {
-  const basePending = showAt(ref, 'pending.json')
+  const basePending = pendingAt(ref)
   const baseManifest = showAt(ref, 'manifest.json')
   if (basePending === null || baseManifest === null) {
     console.log(`${ref} has no golden files; nothing to compare`)
@@ -239,13 +271,13 @@ function checkPendingShrinks(ref) {
   }
   const known = new Set(baseManifest.map((entry) => entry.key))
   const before = new Set(basePending)
-  const pending = JSON.parse(fs.readFileSync(path.join(here, 'pending.json'), 'utf8'))
+  const pending = pendingHere()
   const regressed = pending.filter((key) => known.has(key) && !before.has(key))
   if (regressed.length > 0) {
-    console.error(`pending.json gained entries ${ref} had ported: ${regressed.join(', ')}`)
+    console.error(`pending/ gained entries ${ref} had ported: ${regressed.join(', ')}`)
     process.exit(1)
   }
-  console.log(`pending.json: ${pending.length} entries, ${basePending.length} on ${ref}`)
+  console.log(`pending/: ${pending.length} entries, ${basePending.length} on ${ref}`)
 }
 
 if (args.has('--pending-base')) {
@@ -265,10 +297,19 @@ if (args.has('--pending-base')) {
     const scenario = JSON.parse(fs.readFileSync(path.join(scenarios, name), 'utf8'))
     emit(path.join(here, 'expected', name), runScenario(scenario))
   }
+  // Each `normalize-cases/<group>.json` names its inputs; this run writes their outputs.
   const dirs = { tmp: '/tmp/x', vault: '/tmp/x/vault', home: '/tmp/x/home' }
-  emit(
-    path.join(here, 'normalize-cases.json'),
-    NORMALIZE_CASES.map((input) => ({ input, dirs, output: normalize(input, dirs) }))
-  )
+  const cases = path.join(here, 'normalize-cases')
+  for (const name of fs
+    .readdirSync(cases)
+    .filter((n) => n.endsWith('.json'))
+    .toSorted()) {
+    const file = path.join(cases, name)
+    const inputs = JSON.parse(fs.readFileSync(file, 'utf8')).map((item) => item.input)
+    emit(
+      file,
+      inputs.map((input) => ({ input, dirs, output: normalize(input, dirs) }))
+    )
+  }
 }
 if (stale > 0) process.exit(1)

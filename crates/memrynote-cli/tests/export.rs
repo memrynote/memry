@@ -1,6 +1,6 @@
 //! `notes export-html|export-pdf|export-markdown` beyond the golden scenarios: untrusted note
 //! markdown at any nesting on a 2 MiB stack, the reader's size cap, and the two places the
-//! output differs from the TypeScript CLI on purpose (`tests/golden/deliberate-differences.json`).
+//! output differs from the TypeScript CLI on purpose (`tests/golden/deliberate-differences/`).
 
 use std::path::{Path, PathBuf};
 

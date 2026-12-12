@@ -26,7 +26,7 @@ pub(super) struct Script {
     /// What the next passes come to; `Unchanged` when none is left.
     pub(super) outcomes: VecDeque<Outcome>,
     /// Passes wait while it is shut, `WAIT` at most.
-    shut: bool,
+    pub(super) shut: bool,
     took: Duration,
     /// The notes whose edit a pass wrote ([`Runner::edited`]), in order.
     edited: Vec<String>,

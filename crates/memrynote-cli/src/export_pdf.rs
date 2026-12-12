@@ -21,7 +21,7 @@ pub struct PageSize {
 impl PageSize {
     /// `A4` without the flag. The TypeScript crashed on any other name with `Cannot read
     /// properties of undefined (reading 'height')`; the name is refused here in words
-    /// (`tests/golden/deliberate-differences.json`).
+    /// (`tests/golden/deliberate-differences/`).
     pub fn parse(name: Option<&str>) -> Result<Self, CliError> {
         let (width, height) = match name.unwrap_or("A4") {
             "A4" => (595, 842),
