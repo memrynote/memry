@@ -18,7 +18,9 @@
 //! - a new day: the caller's, which seeds the empty body;
 //! - a deleted day opened again: the caller's, which seeds the new body the revive starts
 //!   (`journal::revive_in`, #5351), so file and body agree; the delete kept the old body as a
-//!   version. A body that does not take it fails the create, which deletes the day again. A
+//!   version. A body that does not take it fails the create, which deletes the day again. The
+//!   command line's writer feeds no body: the new body stays empty and the app fills it from
+//!   the file, as a new day's. A
 //!   crash after the revive and before the feed leaves a live day with an empty body and no
 //!   file, whose next create writes the caller's text;
 //! - a live day with no file (one another device made): its own body, which the document
@@ -129,7 +131,7 @@ impl NotesService {
             tier: &self.tier,
         };
         finish_journal_change(at, &JournalFollow::hold());
-        let writer = open.vault.notes_writer(self.store.clone())?;
+        let writer = self.tier.device().notes_writer(&open.vault)?;
         follow_interrupted(root, &writer);
         if let Follow::HeldWaits { .. } =
             follow_moved_journal(root, &writer, self.tier.identity().notices().as_deref())
@@ -141,8 +143,8 @@ impl NotesService {
         let _format = day_names();
         let rows = self.tier.rows();
         let session = rows.session_for(&open.vault)?;
-        let journal = open.vault.journal(self.store.clone())?;
-        let feed = open.vault.external_feed(self.store.clone())?;
+        let journal = self.tier.device().journal(&open.vault)?;
+        let feed = self.tier.device().external_feed(&open.vault)?;
         let mut lane = rows.lane_of(session)?;
         let existing = |lane| {
             drop(lane);
@@ -235,6 +237,9 @@ impl NotesService {
             };
             match text {
                 Text::Given => seed.run(self, &feed),
+                // The command line's writer feeds no body: the revive's body is new and empty,
+                // and the app fills it from this file as it fills a new day's.
+                Text::OverDeleted if self.writes_files_only() => seed.run(self, &feed),
                 // No file was read: the deleted body is not the text the user saw. A body that
                 // keeps the deleted text (the file's text too large, refused, or owed) takes the
                 // day back.
@@ -274,9 +279,10 @@ impl NotesService {
         let large = large_file_class(&output).is_some();
         record_large_file(lane.files(), &opened.id, large);
         // The tags the new file says: what an outside edit of it is read against (#3825).
-        let seen = open
-            .vault
-            .notes_writer(self.store.clone())
+        let seen = self
+            .tier
+            .device()
+            .notes_writer(&open.vault)
             .map_err(|error| error.to_string())
             .and_then(|writer| {
                 (writer.file_tags_seen(&opened.id, &opened.tags)).map_err(|error| error.to_string())
@@ -459,7 +465,7 @@ fn text_of(
     if opened.opened {
         return Ok(Text::Given);
     }
-    let settings = open.vault.app_settings(service.store.clone()).ok();
+    let settings = service.tier.device().app_settings(&open.vault).ok();
     let embeds = Resolved::of_markdown(&open.path, &open.vault.note_files(), "", rel);
     let read = open.vault.write_back().body(
         &converter_for(settings.as_ref()),

@@ -12,6 +12,7 @@ mod context;
 mod folders;
 mod home_pages;
 mod icons;
+mod journal;
 mod locale;
 mod migrate_installer;
 mod note_record;
@@ -57,7 +58,6 @@ const NOT_PORTED: &[&str] = &[
     "tasks",
     "projects",
     "inbox",
-    "journal",
     "settings",
     "reminders",
     "templates",
@@ -100,6 +100,7 @@ const GROUPS: &[(&str, Opens)] = &[
     ("bookmarks", bookmarks::opener),
     ("home-pages", home_pages::opener),
     ("icons", icons::opener),
+    ("journal", journal::opener),
 ];
 
 /// Where the output lines go. Each call is one line without its newline.
