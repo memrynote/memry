@@ -144,6 +144,25 @@ impl AppConfig {
         })
     }
 
+    /// Merges `patch` into the object at one top-level key of the agent preferences, reading it
+    /// from the file under the config lock, so a field another process wrote since this copy
+    /// loaded is kept.
+    pub fn merge_agent_object(
+        &self,
+        key: &str,
+        patch: Map<String, Value>,
+    ) -> Result<(), ConfigError> {
+        self.update(|map| {
+            let mut stored = object(map, "agent")
+                .and_then(|agent| object(agent, key))
+                .cloned()
+                .unwrap_or_default();
+            stored.extend(patch);
+            set_in(map, "agent", key, Some(Value::Object(stored)));
+            Ok(())
+        })
+    }
+
     /// Edits one vault's standing approvals in one read-modify-write, so two edits never lose
     /// each other's change, and returns the list as written. Every other vault's is left alone.
     pub fn edit_always_allowed_tools(

@@ -32,7 +32,7 @@ pub use models::{
     AgentBackendModelList, AgentBackendModelOption, AgentCliBackendId, cli_model_options,
 };
 pub use process::{KILL_ESCALATION, KILL_REAP};
-pub use status::{AgentBackendStatus, BackendStatuses};
+pub use status::{AgentBackendStatus, BackendStatuses, probe_cli_status};
 
 use self::agy::AgyBackend;
 use self::claude::{
