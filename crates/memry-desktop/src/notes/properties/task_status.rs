@@ -31,6 +31,12 @@
 //! header status ([`NotesService::follow_task_status_in_file`]). The edit goes to the file alone
 //! (`BodySink::File`), so the app takes it as an outside edit, as Electron's command line wrote
 //! the status through its notes service (`apps/cli/src/app-core/memry-app.ts:270`).
+//!
+//! The app feeds such a file by replacing the note's document with it, and follows the checkbox
+//! lines that changed back to their tasks (`ExternalFeed::follow_task_checkboxes`). A file the
+//! command line left with a change the app has not taken would so undo the task write, so the
+//! command line asks [`NotesService::task_file_held`] of every note a write can reach before it
+//! writes, and refuses when one is not held.
 
 use std::collections::BTreeSet;
 use std::sync::{Arc, Mutex, PoisonError, Weak};
@@ -224,14 +230,15 @@ impl NotesService {
 
     /// The command line's follow of a landed task write: the note's file takes the checkbox
     /// lines core wrote into its document, as a write-back pass writes them ([`output_over`]),
-    /// and the header status its record holds, in one edit. Only a file the document holds (its
-    /// row names it) is written: an outside edit not fed yet is [`Kept::FileChanged`], left for
-    /// the app, which brings the file and the document together. The edit goes to the file
-    /// alone, so the app takes it as an outside edit.
+    /// and the header status its record holds, in one edit. Only a file its row names, or the
+    /// one `vouched` names (the hash [`Self::task_file_held`] found held before the write), is
+    /// written; any other is [`Kept::FileChanged`] and left. The edit goes to the file alone, so
+    /// the app takes it as an outside edit.
     pub fn follow_task_status_in_file(
         &self,
         open: &OpenVault,
         note_id: &str,
+        vouched: Option<&str>,
     ) -> Result<(), NotesError> {
         let status = self.record_header_status(open, note_id)?;
         let settings = self.tier.device().app_settings(&open.vault).ok();
@@ -240,12 +247,40 @@ impl NotesService {
         let save = Precondition::Save(&own, None);
         let written = self.order.run(note_id, |turn| {
             seam.run(turn, save, ChangeSource::AppEdit, |_| {
-                task_status_text(open, settings.as_ref(), note_id, &status)
+                task_status_text(open, settings.as_ref(), note_id, &status, vouched)
             })
         })?;
         match written {
             Edited::Kept(kept) => Err(NotesError::EditKept(kept)),
             Edited::Wrote { .. } | Edited::Unchanged { .. } => Ok(()),
+        }
+    }
+
+    /// Before a command-line task write that can reach `note_id`: the hash of the note's file
+    /// when the app's next feed of it keeps the note's document as it is, so the write's
+    /// checkbox flip survives it. That file is held when its row names it, or when it is the
+    /// text the document writes out over it (an earlier command-line write the app has not fed
+    /// yet). Any other file holds a change the app has not taken: [`Kept::FileChanged`]. `None`
+    /// for a note with no row or no file, which the write leaves.
+    pub fn task_file_held(
+        &self,
+        open: &OpenVault,
+        note_id: &str,
+    ) -> Result<Option<String>, NotesError> {
+        let Some(row) = open.vault.note_files().by_id(note_id)? else {
+            return Ok(None);
+        };
+        let Some(file) = read_note(&open.path, &row.path)? else {
+            return Ok(None);
+        };
+        if row.content_hash.as_deref() == Some(file.hash.as_str()) {
+            return Ok(Some(file.hash));
+        }
+        let settings = self.tier.device().app_settings(&open.vault).ok();
+        let made = (&*open.vault, settings.as_ref(), open.path.as_path());
+        match output_over(made, note_id, &row.path, &file, Over::OnDisk, None) {
+            Ok(text) if text == file.raw => Ok(Some(file.hash)),
+            _ => Err(NotesError::kept(note_id, Kept::FileChanged)),
         }
     }
 
@@ -279,6 +314,7 @@ fn task_status_text(
     settings: Option<&AppSettings>,
     note_id: &str,
     status: &PropertyEdit,
+    vouched: Option<&str>,
 ) -> Result<Option<String>, NotesError> {
     let Some(row) = open.vault.note_files().by_id(note_id)? else {
         return Ok(None);
@@ -286,7 +322,8 @@ fn task_status_text(
     let Some(file) = read_note(&open.path, &row.path)? else {
         return Ok(None);
     };
-    if row.content_hash.as_deref() != Some(file.hash.as_str()) {
+    let hash = Some(file.hash.as_str());
+    if row.content_hash.as_deref() != hash && vouched != hash {
         return Err(NotesError::EditKept(Kept::FileChanged));
     }
     let made = (&*open.vault, settings, open.path.as_path());

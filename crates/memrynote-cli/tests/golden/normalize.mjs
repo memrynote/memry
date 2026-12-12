@@ -73,7 +73,7 @@ export const NORMALIZE_CASES = [
   '{"id":"filter_2Mngat32UAXx"} "rem_V1StGXR8_Z5jdHi6B-myT" rem_short',
   'filter_kickoff_notes_x filter_2Mngat32UAX- filter_2Mngat32UAXx-',
   'rem_V1StGXR8_Z5jdHi6B-myTx rem_V1StGXR8_Z5jdHi6B-my- xrem_V1StGXR8_Z5jdHi6B-myT',
-  '{"id":"task_UQ03Lo2wgbqH","parentId":"task_V1St-GXR8_Z5"} xtask_UQ03Lo2wgbqH task_UQ03Lo2wgbq',
+  '{"id":"task_UQ03Lo2wgbqH","parentId":"task_V1St-GXR8_Z5"} xtask_UQ03Lo2wgbqH task_UQ03Lo2wgbq task_UQ03Lo2wgbqHx task_UQ03Lo2wgbqH-',
   '{"durationMs":12} {\n  "durationMs": 3,\n  "notes": 0\n}',
   String.raw`mkdir '/tmp/x\appdata\f\.memry' "/tmp/x/vault\\a\\b" "/tmp/x/home\""`
 ]

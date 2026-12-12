@@ -4,8 +4,11 @@
 //! owner (`memry_desktop::tasks::TasksService` on the core task store) under the device
 //! `device-id.pub` names. Reads open the domain ([`crate::context::open_domain`]); the
 //! [`WRITES`] open the headless writer, whose notes service carries what a write did to a note
-//! into its file ([`follow`]). The other subcommands of `runTasks` are not ported yet.
+//! into its file ([`follow`]), once every note it can reach was found [`held`]. The other
+//! subcommands of `runTasks` are not ported yet.
 
+use std::collections::HashMap;
+use std::io::Write;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use memry_core::domain::task_filter::locale_compare;
@@ -17,7 +20,7 @@ use memry_desktop::tasks::write_contract::{
 };
 use serde_json::{Map, Value, json};
 
-use crate::context::{VaultContext, storage_error};
+use crate::context::{VaultContext, notes_error, storage_error};
 use crate::notes::usage_names;
 use crate::output::print;
 use crate::parse::{Flags, ParsedCli};
@@ -42,6 +45,10 @@ const WRITES: [&str; 9] = [
     "duplicate",
     "delete",
 ];
+
+/// The process cannot tell whether the app is open, so a write always says this.
+const APP_NOTICE: &str =
+    "If MemryNote is open, its Tasks page shows this change once you open the page again.";
 
 /// The ported subcommands open the vault; the rest of `runTasks` is `not_ported` or the usage
 /// error before any open asks for the device.
@@ -109,12 +116,18 @@ fn write(
     if subcommand == "delete" && !parsed.flags.has("yes") {
         return Err("Pass --yes to delete a task".into());
     }
+    // `TaskUpdateInput` has no source note: the TypeScript sent `sourceNoteId`
+    // (`cli-commands-work.ts:99`), which the app never changes after a create.
+    if subcommand == "update" && parsed.flags.has("source-note") {
+        return Err("--source-note cannot be changed after a task is created".into());
+    }
     let id = match subcommand {
         "create" => require_first(&parsed.positionals, "task title")?,
         _ => require_first(&parsed.positionals, "task id")?,
     };
-    let reached = follow(&writer.open);
     let tasks = TasksService::open_for(&writer.open, &writer.local_device);
+    let vouched = held(writer, &tasks, subcommand, id, parsed)?;
+    let reached = follow(&writer.open);
     let value = match subcommand {
         "create" => create(writer, &tasks, id, &parsed.flags)?,
         "update" => update(&tasks, id, &parsed.flags)?,
@@ -160,9 +173,75 @@ fn write(
             json!({ "success": true })
         }
     };
-    carry(writer, &reached, io);
+    carry(writer, &reached, &vouched, io);
+    // Straight to the process's stderr, as `warn_config` warns: stdout keeps the TypeScript's.
+    let _ = writeln!(std::io::stderr().lock(), "{APP_NOTICE}");
     print(io, parsed.json, Some(&value));
     Ok(())
+}
+
+/// The notes the write can reach (the source and linked notes of the task, of the subtasks a
+/// delete takes, and those a create or update names), each with the hash of its file
+/// [`NotesService::task_file_held`] found held. A note whose file holds a change the app has not
+/// taken refuses the whole write before anything is written: the app's feed of that file would
+/// undo the task write in the note.
+///
+/// [`NotesService::task_file_held`]: memry_desktop::notes::service::NotesService::task_file_held
+fn held(
+    writer: &HeadlessWriter,
+    tasks: &TasksService,
+    subcommand: &str,
+    id: &str,
+    parsed: &ParsedCli,
+) -> Result<HashMap<String, String>, CliError> {
+    let flags = &parsed.flags;
+    let mut notes: Vec<String> = flags.list("link-note").to_vec();
+    if subcommand == "create" {
+        notes.extend(nullable(flags, "source-note").flatten());
+    } else {
+        let mut tasks_of = match tasks.get(id).map_err(storage_error)? {
+            Some(item) => vec![item.task],
+            None => Vec::new(),
+        };
+        if subcommand == "convert-to-subtask"
+            && let Some(parent) = parsed.positionals.get(1)
+            && let Some(item) = tasks.get(parent).map_err(storage_error)?
+        {
+            tasks_of.push(item.task);
+        }
+        let mut at = 0;
+        while at < tasks_of.len() {
+            let task = &tasks_of[at];
+            notes.extend(task.source_note_id.iter().cloned());
+            notes.extend(task.linked_note_ids.iter().cloned());
+            if subcommand == "delete" && !flags.has("keep-subtasks") {
+                let subtasks = tasks.subtasks(&task.id).map_err(storage_error)?;
+                for sub in subtasks {
+                    if !tasks_of.iter().any(|known| known.id == sub.task.id) {
+                        tasks_of.push(sub.task);
+                    }
+                }
+            }
+            at += 1;
+        }
+    }
+    let mut vouched = HashMap::new();
+    for note in notes {
+        if vouched.contains_key(&note) {
+            continue;
+        }
+        match writer.notes.task_file_held(&writer.open, &note) {
+            Ok(Some(hash)) => {
+                vouched.insert(note, hash);
+            }
+            Ok(None) => {}
+            Err(error) => {
+                let CliError(message) = notes_error(error);
+                return Err(format!("Note {note}: {message}").into());
+            }
+        }
+    }
+    Ok(vouched)
 }
 
 /// The notes a task write reached, from the vault's follower
@@ -187,12 +266,22 @@ fn follow(open: &OpenVault) -> Reached {
 
 /// Each reached note's file takes the checkbox lines and the header status the write gave its
 /// note (`NotesService::follow_task_status_in_file`), as `withHeaderStatusSync` wrote the
-/// status. The task write stands when a file does not: the app brings that file and its note
-/// together, and stderr says which.
-fn carry(writer: &HeadlessWriter, reached: &Reached, io: &mut dyn CliIo) {
+/// status, over the file [`held`] vouched for. The task write stands when a file does not take
+/// it (a lock, a busy vault, a file edited between [`held`] and the write), and stderr says
+/// which.
+fn carry(
+    writer: &HeadlessWriter,
+    reached: &Reached,
+    vouched: &HashMap<String, String>,
+    io: &mut dyn CliIo,
+) {
     let notes = std::mem::take(&mut *reached.lock().unwrap_or_else(PoisonError::into_inner));
     for note in notes {
-        if let Err(error) = writer.notes.follow_task_status_in_file(&writer.open, &note) {
+        let hash = vouched.get(&note).map(String::as_str);
+        if let Err(error) = writer
+            .notes
+            .follow_task_status_in_file(&writer.open, &note, hash)
+        {
             io.err(&format!(
                 "Warning: note {note} keeps its file until MemryNote updates it: {error}"
             ));

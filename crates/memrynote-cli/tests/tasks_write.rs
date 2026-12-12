@@ -73,10 +73,26 @@ fn until(what: &str, done: impl Fn() -> bool) {
     }
 }
 
+/// `context::NOT_IN_STEP`.
+const NOT_IN_STEP: &str = "MemryNote and this note's file are not in step yet. Open MemryNote, let it load the note, then run this command again.";
+
+/// `tasks::APP_NOTICE`, on stderr after every write.
+const APP_NOTICE: &str =
+    "If MemryNote is open, its Tasks page shows this change once you open the page again.";
+
 /// A vault whose note `Plan.md` holds the line of an open Inbox task, with a `Status` header
 /// status, taken by the app, which is closed; the app data folder with `device-id.pub`. Answers
 /// the note's id, the task's id and the app data folder.
 fn planned(e: &mut vault_env::Env) -> (String, String, std::path::PathBuf) {
+    let (note, tasks, app_data) = planned_tasks(e, &["Buy milk"]);
+    (note, tasks[0].clone(), app_data)
+}
+
+/// [`planned`] with one open task per title, their lines in that order.
+fn planned_tasks(
+    e: &mut vault_env::Env,
+    titles: &[&str],
+) -> (String, Vec<String>, std::path::PathBuf) {
     e.write("Plan.md", "The plan.\n");
     e.open();
     e.after_reconcile();
@@ -89,29 +105,34 @@ fn planned(e: &mut vault_env::Env) -> (String, String, std::path::PathBuf) {
         .unwrap();
     let tasks = e.core().tasks(store).unwrap();
     tasks.ensure_inbox().unwrap();
-    let input = NewTaskInput {
-        title: "Buy milk".to_owned(),
-        project_id: "inbox".to_owned(),
-        status_id: None,
-        parent_id: None,
-        priority: 0,
-        description: None,
-        due_date: None,
-        due_time: None,
-        start_date: None,
-        repeat: None,
-        repeat_from: None,
-        tags: Vec::new(),
-        linked_note_ids: Vec::new(),
-        linked_canvas_ids: Vec::new(),
-        source_note_id: Some(note.clone()),
-        position: None,
-    };
-    let task = tasks.create(input).unwrap().created[0].clone();
-    let held = format!("---\nStatus: To Do\n---\n- [ ] Buy milk {{task:{task}}}\n");
+    let mut ids = Vec::new();
+    let mut held = "---\nStatus: To Do\n---\n".to_owned();
+    for title in titles {
+        let input = NewTaskInput {
+            title: (*title).to_owned(),
+            project_id: "inbox".to_owned(),
+            status_id: None,
+            parent_id: None,
+            priority: 0,
+            description: None,
+            due_date: None,
+            due_time: None,
+            start_date: None,
+            repeat: None,
+            repeat_from: None,
+            tags: Vec::new(),
+            linked_note_ids: Vec::new(),
+            linked_canvas_ids: Vec::new(),
+            source_note_id: Some(note.clone()),
+            position: None,
+        };
+        let task = tasks.create(input).unwrap().created[0].clone();
+        held.push_str(&format!("- [ ] {title} {{task:{task}}}\n"));
+        ids.push(task);
+    }
     e.write("Plan.md", &held);
     let core = e.core();
-    until("the note took its task line", || {
+    until("the note took its task lines", || {
         core.note_files()
             .by_id(&note)
             .unwrap()
@@ -123,7 +144,14 @@ fn planned(e: &mut vault_env::Env) -> (String, String, std::path::PathBuf) {
     e.close();
     let app_data = e.vault.with_extension("appdata");
     publish_device(&app_data);
-    (note, task, app_data)
+    (note, ids, app_data)
+}
+
+/// Whether the app holds `task` as done.
+fn is_done(e: &vault_env::Env, task: &str) -> bool {
+    let store = device_key::with_device_key();
+    let held = e.core().task_store(&store).unwrap().get(task).unwrap();
+    held.unwrap().task.completed_at.is_some()
 }
 
 /// `tasks complete` with the app closed: core ticks the task's line in its note's document, and
@@ -137,7 +165,7 @@ fn completing_a_task_ticks_its_line_and_status_in_the_note_file() {
 
     let (done, stderr) = cli(&app_data, &e.vault, &["tasks", "complete", &task]);
 
-    assert_eq!(stderr, "");
+    assert_eq!(stderr, format!("{APP_NOTICE}\n"));
     assert!(done["completedAt"].is_string(), "{done}");
     let ticked = format!("---\nStatus: Done\n---\n- [x] Buy milk {{task:{task}}}\n");
     assert_eq!(e.read("Plan.md"), ticked);
@@ -145,34 +173,86 @@ fn completing_a_task_ticks_its_line_and_status_in_the_note_file() {
     e.open();
     e.after_reconcile();
     assert_eq!(e.read("Plan.md"), ticked, "the app keeps the file it took");
-    let store = device_key::with_device_key();
-    let after = e.core().task_store(&store).unwrap().get(&task).unwrap();
-    assert!(
-        after.unwrap().task.completed_at.is_some(),
-        "the task stays done"
-    );
+    assert!(is_done(&e, &task), "the task stays done");
     let record = e.core().note_files().listed_by_id(&note).unwrap().unwrap();
     assert_eq!(record.properties["Status"], "Done");
 }
 
-/// A note file edited outside the app since the app last took it holds text the note's document
-/// lacks: the command line leaves that file to the app, says so, and the task write stands.
+/// Two writes on tasks of one note with the app closed (`tasks complete A && tasks complete B`):
+/// the second finds the file the first wrote, which the note's document writes out, so it
+/// writes over it, and the app's next open feeds a file that holds both: neither task is undone.
 #[test]
-fn a_file_edited_outside_the_app_is_left_to_the_app() {
+fn two_writes_on_one_note_both_survive_the_apps_next_open() {
     let mut e = vault_env::env(identity);
-    let (_, task, app_data) = planned(&mut e);
+    let (_, tasks, app_data) = planned_tasks(&mut e, &["Buy milk", "Call mum"]);
+    let (first, second) = (&tasks[0], &tasks[1]);
+
+    for task in &tasks {
+        let (_, stderr) = cli(&app_data, &e.vault, &["tasks", "complete", task]);
+        assert_eq!(stderr, format!("{APP_NOTICE}\n"));
+    }
+
+    let file = e.read("Plan.md");
+    assert!(file.starts_with("---\nStatus: Done\n---\n"), "{file}");
+    for line in [
+        format!("- [x] Buy milk {{task:{first}}}"),
+        format!("- [x] Call mum {{task:{second}}}"),
+    ] {
+        assert!(file.contains(&line), "{file}");
+    }
+    e.open();
+    e.after_reconcile();
+    assert_eq!(e.read("Plan.md"), file, "the app keeps the file it took");
+    assert!(is_done(&e, first) && is_done(&e, second), "both stay done");
+}
+
+/// A note file edited outside the app since the app last took it holds text the note's document
+/// lacks, and the app's feed of it would undo a checkbox written now: the write is refused before
+/// anything changes, naming the note. The app's next open takes the outside edit, and the task
+/// stays open.
+#[test]
+fn a_file_edited_outside_the_app_refuses_the_write() {
+    let mut e = vault_env::env(identity);
+    let (note, task, app_data) = planned(&mut e);
     let outside =
         format!("---\nStatus: To Do\n---\n- [ ] Buy milk {{task:{task}}}\nTyped in vim.\n");
     e.write("Plan.md", &outside);
 
-    let (done, stderr) = cli(&app_data, &e.vault, &["tasks", "complete", &task]);
+    let out = run(&app_data, &e.vault, &["tasks", "complete", &task]);
 
-    assert!(done["completedAt"].is_string(), "{done}");
-    assert_eq!(e.read("Plan.md"), outside, "the outside edit stays");
-    assert!(
-        stderr.starts_with("Warning: note ") && stderr.contains("keeps its file"),
-        "{stderr}"
+    assert_eq!(out.status.code(), Some(1));
+    assert!(out.stdout.is_empty());
+    assert_eq!(
+        String::from_utf8_lossy(&out.stderr),
+        format!("Note {note}: {NOT_IN_STEP}\n")
     );
+    assert_eq!(e.read("Plan.md"), outside, "the outside edit stays");
+    e.open();
+    e.after_reconcile();
+    assert_eq!(e.read("Plan.md"), outside);
+    assert!(!is_done(&e, &task), "nothing was written");
+}
+
+/// `delete` removes the task's line from its note, in the file too, as deleting it in the app
+/// does (`deliberate-differences.json`); the TypeScript deleted the row only.
+#[test]
+fn deleting_a_task_removes_its_line_from_the_note_file() {
+    let mut e = vault_env::env(identity);
+    let (_, tasks, app_data) = planned_tasks(&mut e, &["Buy milk", "Call mum"]);
+
+    cli(
+        &app_data,
+        &e.vault,
+        &["tasks", "delete", &tasks[0], "--yes"],
+    );
+
+    let left = e.read("Plan.md");
+    assert!(!left.contains("Buy milk"), "{left}");
+    let line = format!("- [ ] Call mum {{task:{}}}", tasks[1]);
+    assert!(left.contains(&line), "{left}");
+    e.open();
+    e.after_reconcile();
+    assert_eq!(e.read("Plan.md"), left, "the app keeps the file it took");
 }
 
 /// The app's task rules, where the TypeScript wrote the row as asked
@@ -208,6 +288,39 @@ fn task_writes_follow_the_apps_rules() {
         String::from_utf8_lossy(&refused.stderr),
         "Project not found\n"
     );
+}
+
+/// The app never moves a task to another source note, so `update --source-note` is refused
+/// rather than dropped: the TypeScript wrote `sourceNoteId` (`deliberate-differences.json`).
+#[test]
+fn update_refuses_a_source_note() {
+    let dir = tempfile::tempdir().unwrap();
+    let (vault, app_data) = (dir.path().join("vault"), dir.path().join("appdata"));
+    publish_device(&app_data);
+    let task = cli(&app_data, &vault, &["tasks", "create", "Task"]).0;
+    let id = task["id"].as_str().unwrap();
+
+    let out = run(
+        &app_data,
+        &vault,
+        &[
+            "tasks",
+            "update",
+            id,
+            "--source-note",
+            "note",
+            "--title",
+            "New",
+        ],
+    );
+
+    assert_eq!(out.status.code(), Some(1));
+    assert_eq!(
+        String::from_utf8_lossy(&out.stderr),
+        "--source-note cannot be changed after a task is created\n"
+    );
+    let after = cli(&app_data, &vault, &["tasks", "get", id]).0;
+    assert_eq!(after["title"], "Task", "nothing was written");
 }
 
 /// Every task command, reads included, runs under the device `device-id.pub` names: without
