@@ -1,7 +1,7 @@
 //! `reminders` and `saved-filters` of `memrynote-cli` through the app's own owners (#3552): the
 //! real binary, with the app closed, writes under the device `device-id.pub` names, reads need
 //! no device, and the values take the app's rules where the TypeScript CLI wrote anything
-//! (`deliberate-differences.json`, the `reminders` and `saved-filters` entries).
+//! (`deliberate-differences/`, the `reminders` and `saved-filters` entries).
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};

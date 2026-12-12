@@ -2,7 +2,7 @@
 //! binary edits a folder's `.folder.md` through `memry_desktop::vault::folder_file` and writes
 //! templates through `memry_desktop::templates` under the device `device-id.pub` names. These
 //! are the places where it answers differently from the TypeScript CLI
-//! (`deliberate-differences.json`, the `folder-view` and `templates` entries).
+//! (`deliberate-differences/`, the `folder-view` and `templates` entries).
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};

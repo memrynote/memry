@@ -281,4 +281,21 @@ mod tests {
             ]
         );
     }
+
+    /// Template reads need no device; writes open the domain owners.
+    #[test]
+    fn templates_read_or_open_the_domain() {
+        for line in ["templates list", "templates frob"] {
+            assert!(
+                matches!(crate::opener_of(line), Some(crate::Opener::Read(_))),
+                "{line}"
+            );
+        }
+        for line in ["templates create", "templates delete"] {
+            assert!(
+                matches!(crate::opener_of(line), Some(crate::Opener::Domain(_))),
+                "{line}"
+            );
+        }
+    }
 }

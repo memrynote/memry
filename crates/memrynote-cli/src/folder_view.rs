@@ -439,4 +439,13 @@ mod tests {
         assert_eq!(property_type(&json!(false)), "checkbox");
         assert!(!truthy(&json!(0)) && truthy(&json!("x")) && !truthy(&json!("")));
     }
+
+    /// `folder-view` needs no device.
+    #[test]
+    fn folder_view_opens_to_read() {
+        assert!(matches!(
+            crate::opener_of("folder-view set-view"),
+            Some(crate::Opener::Read(_))
+        ));
+    }
 }

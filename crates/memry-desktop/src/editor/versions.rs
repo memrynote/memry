@@ -32,7 +32,7 @@ use crate::notes::view::NoteView;
 use crate::session::{OpenVault, Session};
 use crate::shell::shutdown::{StepFn, close_versions_timeout};
 use crate::vault::app_edit::{Edited, Precondition};
-use crate::vault::consumer::ChangeSource;
+use crate::vault::consumer::{ChangeSource, VaultTier};
 use crate::vault::file_types::FileType;
 use crate::vault::note_file::read_note;
 
@@ -176,14 +176,31 @@ pub fn restore_body(content: &str) -> &str {
 /// failed step ends the sequence before the steps behind it (the sync runtime's stop and final
 /// push), and the timeout leaves them the rest. The versions a timeout cuts short go on being
 /// kept beside them.
-pub fn close_step(session: Session) -> StepFn {
+///
+/// A note whose write-back is still scheduled or running (the flush ran out of time) has not
+/// written its last edit to its file, so a version of the file now would hold the text before
+/// it, and would keep the version of the last edit from ever being kept: a version of a text the
+/// note holds already is not kept twice. Its version is kept once the write-back has no pass
+/// left, which the vault close waits for.
+pub fn close_step(session: Session, tier: Arc<VaultTier>) -> StepFn {
     Arc::new(move |_, deadline| {
-        let session = session.clone();
+        let (session, tier) = (session.clone(), tier.clone());
         Box::pin(async move {
             let keep = tokio::task::spawn_blocking(move || {
-                session
-                    .current()
-                    .map_or(0, |open| keep_close_versions(&open))
+                let Some(open) = session.current() else {
+                    return 0;
+                };
+                let pending = tier.pending_writebacks();
+                let (later, now): (Vec<_>, Vec<_>) = open_note_ids(&open)
+                    .into_iter()
+                    .partition(|note_id| pending.contains(note_id));
+                let kept = keep_close_notes(&open, &now);
+                if !later.is_empty() {
+                    tier.after_writebacks(move || {
+                        keep_close_notes(&open, &later);
+                    });
+                }
+                kept
             });
             let timeout = close_versions_timeout(deadline.remaining());
             match tokio::time::timeout(timeout, keep).await {
@@ -203,12 +220,20 @@ pub fn close_step(session: Session) -> StepFn {
 /// refuses): with none built, no note is open. A note that fails is logged by id and the
 /// rest still run.
 pub fn keep_close_versions(open: &OpenVault) -> usize {
-    let Some(editor) = open.vault.built_editor() else {
-        return 0;
-    };
+    keep_close_notes(open, &open_note_ids(open))
+}
+
+/// The notes an editor holds, none while no editor is built.
+fn open_note_ids(open: &OpenVault) -> Vec<String> {
+    open.vault
+        .built_editor()
+        .map_or_else(Vec::new, |editor| editor.open_note_ids())
+}
+
+fn keep_close_notes(open: &OpenVault, note_ids: &[String]) -> usize {
     let mut kept = 0;
-    for note_id in editor.open_note_ids() {
-        match keep_close(open, &note_id) {
+    for note_id in note_ids {
+        match keep_close(open, note_id) {
             Ok(true) => kept += 1,
             Ok(false) => {}
             Err(error) => {

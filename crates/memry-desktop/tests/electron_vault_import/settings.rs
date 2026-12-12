@@ -225,24 +225,60 @@ fn unreadable_synced_settings_read_as_empty_as_electron_reads_them() {
     assert_eq!(payload, r#"{"settings":{},"fieldClocks":{}}"#);
 }
 
+/// The nine `readwise.*` rows of `sync-state.ts` become `readwise_run_state` rows under the key
+/// without its prefix, text unchanged, and never `local_settings` rows; the `readwise` options
+/// row stays local.
 #[test]
-fn readwise_run_state_is_not_ready_before_anything_is_written() {
+fn readwise_run_state_rows_land_in_readwise_run_state_with_their_text() {
     let vault = Vault::new();
-    seed(&vault.data_conn(), "readwise.cursor", "\"c\"");
-    let Err(error) = stage_vault_import(vault.input()) else {
-        panic!("the import was not refused");
-    };
-    assert!(
-        matches!(
-            error,
-            ImportError::NotReady {
-                area: "whiteboards or Readwise highlights",
-                ..
-            }
+    let conn = vault.data_conn();
+    let run_state = [
+        ("cursor", "2026-01-02T03:04:04.000Z"),
+        ("errorToastShown", "true"),
+        ("fullPass", "true"),
+        ("highlightIndex", "ready"),
+        ("journalPending", r#"{"2026-01-02":{"7":2}}"#),
+        ("lastFullRead", "2026-01-01T00:00:00.000Z"),
+        (
+            "lastRun",
+            r#"{"at":"2026-01-02T03:04:05.000Z","needsAttention":false}"#,
         ),
-        "{error:?}"
-    );
-    assert!(!vault.staging().exists());
+        ("readerCursor", "2026-01-02T01:00:00.000Z"),
+        (
+            "retryList",
+            r#"[{"readwiseBookId":9,"reason":"http 500","attempts":1}]"#,
+        ),
+    ];
+    for (key, value) in run_state {
+        seed(&conn, &format!("readwise.{key}"), value);
+    }
+    seed(&conn, "readwise", r#"{"enabled":true}"#);
+    drop(conn);
+
+    let report = import(&vault);
+    assert!(report.dropped.is_empty(), "{:?}", report.dropped);
+    assert_eq!(report.tables["data.db/settings"].target_count, 10);
+    let core = installed(&vault);
+    let rows: Vec<(String, String, i64)> = core
+        .prepare("SELECT key, value, modified_at FROM readwise_run_state ORDER BY key")
+        .unwrap()
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))
+        .unwrap()
+        .collect::<Result<_, _>>()
+        .unwrap();
+    let expected: Vec<(String, String, i64)> = run_state
+        .iter()
+        .map(|(key, value)| ((*key).into(), (*value).into(), MODIFIED_MS))
+        .collect();
+    assert_eq!(rows, expected);
+    let local: Vec<String> = core
+        .prepare("SELECT key FROM local_settings WHERE key LIKE 'readwise%'")
+        .unwrap()
+        .query_map([], |row| row.get(0))
+        .unwrap()
+        .collect::<Result<_, _>>()
+        .unwrap();
+    assert_eq!(local, ["readwise"]);
 }
 
 /// Electron's tag rename cut off mid-run: the core's job needs a plan this import cannot derive,
