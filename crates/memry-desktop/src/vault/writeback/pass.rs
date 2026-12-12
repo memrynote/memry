@@ -329,6 +329,12 @@ impl Pass {
                 );
             }
         };
+        if let Some(ms) = std::env::var("SCRATCH_SLOW_PASS_MS")
+            .ok()
+            .and_then(|ms| ms.parse::<u64>().ok())
+        {
+            std::thread::sleep(std::time::Duration::from_millis(ms));
+        }
         // Until the pass ends: the row names the old bytes until it is stamped below.
         let _writing = self.own_files.writing(note_id, &hash);
         // A locked note's document takes only another device's edits (the core refuses local

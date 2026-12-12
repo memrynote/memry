@@ -1326,26 +1326,11 @@ jobs:
         run: |
           # SCRATCH (flake repeat): Windows partition 1 only, the editor test repeated under CPU and fsync burners.
           if [ "$RUNNER_OS" != Windows ] || [ "${PARTITION%%/*}" != 1 ]; then echo "scratch: skipped"; exit 0; fi
-          # Extract once, then run copies of the test binary side by side.
-          cargo nextest run --archive-file "$RUNNER_TEMP/nextest-archive/nextest-archive.tar.zst" --workspace-remap . --extract-to . --extract-overwrite --no-tests=pass -E 'none()'
-          EXE=$(find . -name 'editor_flush_quit-*.exe' -not -name '*.pdb' | head -1)
-          echo "exe: $EXE"
-          OUT="$RUNNER_TEMP/runs"; mkdir -p "$OUT"
-          for _ in $(seq "${SCRATCH_BURNERS:-2}"); do (while :; do :; done) & done
-          pids=
-          for w in $(seq "${SCRATCH_WORKERS:-8}"); do
-            (
-              for i in $(seq "${SCRATCH_COUNT:-12}"); do
-                if "$EXE" --exact a_quit_right_after_typing_writes_every_last_edit_and_keeps_a_close_version --nocapture > "$OUT/w$w-$i.log" 2>&1; then rm -f "$OUT/w$w-$i.log"; echo "PASSED w$w-$i"; else echo "FAILED w$w-$i"; fi
-              done
-            ) &
-            pids="$pids $!"
+          cargo nextest run --archive-file "$RUNNER_TEMP/nextest-archive/nextest-archive.tar.zst" --workspace-remap . --extract-to . --extract-overwrite --no-fail-fast --no-tests=pass --success-output immediate -E 'package(memry-desktop) & binary(editor_flush_quit)' && echo "baseline ok" || echo "baseline failed"
+          for ms in 60 150 300; do
+            echo "=== SCRATCH_SLOW_PASS_MS=$ms"
+            SCRATCH_SLOW_PASS_MS=$ms cargo nextest run --archive-file "$RUNNER_TEMP/nextest-archive/nextest-archive.tar.zst" --workspace-remap . --extract-to . --extract-overwrite --no-fail-fast --no-tests=pass --success-output immediate -E 'package(memry-desktop) & binary(editor_flush_quit)' || true
           done
-          wait $pids
-          echo "failed logs:"; ls "$OUT" || true
-          for f in "$OUT"/*.log; do [ -e "$f" ] || continue; echo "=== $f"; sed -e 's/\r$//' "$f" | head -400; done
-          kill $(jobs -p) 2>/dev/null || true
-          if ls "$OUT"/*.log >/dev/null 2>&1; then exit 1; fi
           exit 0
 
       - name: Upload the JUnit report (merge queue)
