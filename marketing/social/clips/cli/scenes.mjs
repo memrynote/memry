@@ -3,8 +3,8 @@
 // `memrynote` (Settings → Command Line) would.
 import { execFileSync } from 'node:child_process'
 import * as fs from 'node:fs'
-import { createRequire } from 'node:module'
 import * as path from 'node:path'
+import { cliBinary, cliEnv } from '../../../engine/memrynote-cli.mjs'
 import { day } from '../../vault/cli.mjs'
 
 const SCRATCH = '/tmp/memry-social/cli-clip/Maya'
@@ -13,7 +13,7 @@ function shell(cmdline) {
   return execFileSync('/bin/zsh', ['-c', `${fn}\n${cmdline}`], {
     encoding: 'utf8',
     cwd: SCRATCH,
-    env: { ...process.env, LC_ALL: 'C' }
+    env: { ...cliEnv(), LC_ALL: 'C' }
   })
 }
 const run = (page, command, output, opts = {}) =>
@@ -26,12 +26,10 @@ const zoomLines = async ({ page, zoom }, n, z) => {
 let pending
 
 export async function setup({ page }) {
-  const app = process.env.MEMRY_SOCIAL_APP
-  const electron = createRequire(path.join(app, 'apps/desktop/package.json'))('electron')
-  const entry = path.join(app, 'apps/cli/src/index.ts')
+  const cli = cliBinary(process.env.MEMRY_SOCIAL_APP)
   fs.rmSync(path.dirname(SCRATCH), { recursive: true, force: true })
   fs.cpSync(process.env.MEMRY_SOCIAL_VAULT, SCRATCH, { recursive: true })
-  fn = `memrynote() { ELECTRON_RUN_AS_NODE=1 "${electron}" --no-warnings --experimental-strip-types --experimental-transform-types "${entry}" --vault "${SCRATCH}" "$@" }`
+  fn = `memrynote() { "${cli}" --vault "${SCRATCH}" "$@" }`
   await page.addStyleTag({ content: '#__tut_cursor { display: none }' })
   await page.evaluate(() => term.setTitle('maya — zsh'))
   await page.evaluate(() => (document.getElementById('screen').style.paddingRight = '300px'))
