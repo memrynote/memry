@@ -1,0 +1,137 @@
+{
+  "name": "agent",
+  "registry": {
+    "vaults": [
+      {
+        "path": "{vault}",
+        "name": "Vault",
+        "noteCount": 0,
+        "taskCount": 0,
+        "lastOpened": "2026-01-02T03:04:05.678Z",
+        "isDefault": true
+      }
+    ]
+  },
+  "steps": [
+    {
+      "argv": ["--json", "agent", "models"]
+    },
+    {
+      "argv": ["--json", "agent", "models", "claude_cli"]
+    },
+    {
+      "argv": ["agent", "models", "--backend", "codex_cli"]
+    },
+    {
+      "argv": ["--json", "agent", "models", "--backend", "antigravity_cli"]
+    },
+    {
+      "argv": ["--json", "agent", "models", "bogus"]
+    },
+    {
+      "argv": ["--json", "agent", "local-settings"]
+    },
+    {
+      "argv": ["agent", "local-settings"]
+    },
+    {
+      "argv": ["--json", "agent", "set-local-settings", "--preset", "bogus"]
+    },
+    {
+      "argv": ["--json", "agent", "set-local-settings", "--base-url", "http://example.com/v1"]
+    },
+    {
+      "argv": ["--json", "agent", "set-local-settings", "--allow-non-loopback", "maybe"]
+    },
+    {
+      "argv": ["--json", "agent", "set-local-settings", "--preset", "lm_studio"]
+    },
+    {
+      "argv": ["--json", "agent", "set-local-settings", "--preset", "lm_studio", "--model", "qwen"]
+    },
+    {
+      "argv": ["--json", "agent", "set-local-settings", "--preset", "custom"]
+    },
+    {
+      "argv": [
+        "--json",
+        "agent",
+        "set-local-settings",
+        "--base-url",
+        "http://example.com/v1",
+        "--allow-non-loopback"
+      ]
+    },
+    {
+      "argv": ["--json", "agent", "set-local-settings", "--allow-non-loopback", "false"]
+    },
+    {
+      "argv": [
+        "--json",
+        "agent",
+        "set-local-settings",
+        "--base-url",
+        "http://127.0.0.1:9/v1",
+        "--model",
+        "qwen"
+      ]
+    },
+    {
+      "argv": ["--json", "agent", "local-settings"]
+    },
+    {
+      "argv": ["--json", "agent", "local-models"]
+    },
+    {
+      "argv": ["--vault", "{tmp}/appdata/memry-config.json", "agent", "test-local"]
+    },
+    {
+      "argv": ["--vault", "{tmp}/appdata/memry-config.json", "agent", "backends"]
+    },
+    {
+      "argv": ["--json", "agent", "conversations"]
+    },
+    {
+      "argv": ["agent", "conversations"]
+    },
+    {
+      "argv": ["agent", "conversation"]
+    },
+    {
+      "argv": ["--json", "agent", "conversation", "missing"]
+    },
+    {
+      "argv": ["agent", "preferences"]
+    },
+    {
+      "argv": ["agent", "set-preferences"]
+    },
+    {
+      "argv": ["agent", "local-models", "--json"]
+    },
+    {
+      "argv": ["agent", "mcp-status"]
+    },
+    {
+      "argv": ["agent", "mcp"]
+    },
+    {
+      "argv": ["agent", "mcp", "status"]
+    },
+    {
+      "argv": ["agent", "mcp", "rotate-token"]
+    },
+    {
+      "argv": ["agent", "mcp", "rotate-token", "--yes"]
+    },
+    {
+      "argv": ["agent", "mcp", "bogus"]
+    },
+    {
+      "argv": ["agent"]
+    },
+    {
+      "argv": ["agent", "bogus"]
+    }
+  ]
+}

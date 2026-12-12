@@ -17,7 +17,7 @@ use memry_desktop::ai::local_provider::probe::{
 };
 use memry_desktop::ai::local_provider::{
     AgentLocalProviderPreset, AgentLocalProviderSettingsUpdate, AgentLocalThinking, LocalProvider,
-    LocalProviderError, LocalProviderStore, SERVICE,
+    LocalProviderError, LocalProviderStore, SERVICE, write_fields,
 };
 use memry_desktop::registry::AppConfig;
 use memry_desktop::seams::secure_store::{
@@ -193,6 +193,25 @@ fn the_key_goes_to_the_keychain_and_never_into_the_config() {
     let provider = fixture.provider();
     assert_eq!(provider.key(), Some(KEY));
     assert!(!format!("{provider:?}").contains(KEY));
+}
+
+/// A field another process wrote after this copy loaded survives a write that leaves it out:
+/// the merge reads the file under the config lock, not the cache.
+#[test]
+fn a_write_keeps_a_field_another_process_wrote_since_the_load() {
+    let fixture = Fixture::new(json!({"agent": {"localProvider": {"thinking": "default"}}}));
+    let path = fixture.dir.path().join("memry-config.json");
+    let stale = AppConfig::load_strict(path.clone()).unwrap();
+    fixture
+        .store
+        .write(lm_studio(json!({"thinking": "off"})))
+        .expect("write");
+
+    write_fields(&stale, lm_studio(json!({"model": "llama"}))).expect("write");
+
+    let local = fixture.local();
+    assert_eq!(local["model"], "llama");
+    assert_eq!(local["thinking"], "off");
 }
 
 #[test]

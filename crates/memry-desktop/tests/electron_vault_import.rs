@@ -26,6 +26,8 @@ mod attachments;
 mod calendar_push;
 #[path = "electron_vault_import/canvas_library.rs"]
 mod canvas_library;
+#[path = "electron_vault_import/canvases.rs"]
+mod canvases;
 #[path = "electron_vault_import/derived.rs"]
 mod derived;
 #[path = "electron_vault_import/desktop_records.rs"]
@@ -235,7 +237,11 @@ fn an_empty_electron_pair_installs_a_core_pair_that_opens() {
         serde_json::from_str(&installed_marker(&vault).unwrap()).unwrap();
     assert_eq!(marker["version"], 1);
     assert_eq!(marker["importedAt"], NOW_MS);
-    assert!(!marker["pending"].as_array().unwrap().is_empty());
+    assert_eq!(
+        marker["pending"],
+        serde_json::json!([]),
+        "every table has an importer"
+    );
 
     for name in [DATA_FILE, INDEX_FILE] {
         let conn = Connection::open(vault.core().join(name)).unwrap();

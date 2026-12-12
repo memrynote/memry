@@ -142,4 +142,18 @@ impl Vault {
             self.task_status.clone(),
         )
     }
+
+    /// The live agent conversations without their sealed titles, or only `id`
+    /// ([`crate::domain::agent_conversation::summaries`]); a read that needs no key.
+    #[doc(hidden)]
+    pub fn agent_conversation_summaries(
+        &self,
+        id: Option<&str>,
+    ) -> Result<Vec<crate::domain::agent_conversation::Summary>, crate::api::errors::StorageError>
+    {
+        let id = id.map(str::to_owned);
+        self.db.read_blocking(move |conn| {
+            crate::domain::agent_conversation::summaries(conn, id.as_deref())
+        })
+    }
 }
