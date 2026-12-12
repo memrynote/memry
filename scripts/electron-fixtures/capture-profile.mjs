@@ -10,8 +10,8 @@
 //   under its vitest config (as capture-vault.mjs does), its `data.db` and `index.db` gzipped;
 // - `crdt-stores/<vault uuid>` and the legacy `crdt-store/`: y-leveldb with bodies seeded by the
 //   app's own `markdownToYFragment`, one note edited after its snapshot watermark (never pushed);
-// - `secure-secrets.json`, `Local State`, `Local Storage/` and `Custom Dictionary.txt`: Electron
-//   43.1.1 itself (electron-main.cjs), under `--use-mock-keychain`, so no keychain item is read
+// - `secure-secrets.json`, `Local State`, `Local Storage/` and `Custom Dictionary.txt`: the
+//   desktop app's own Electron (electron-main.cjs; `expected.json` records its version), under `--use-mock-keychain`, so no keychain item is read
 //   or written and the decryption password is Chromium's fixed mock password;
 // - `memry-config.json`, `telemetry.json`, `app-identity.json`, models, OCR languages, the
 //   Sandbox vault, updater markers and the bulk-apply journal in the shapes their writers use.
@@ -334,7 +334,7 @@ function captureVault(stage) {
   return JSON.parse(fs.readFileSync(path.join(stage, 'capture.json'), 'utf-8'))
 }
 
-/** Electron 43.1.1 writes its own formats into a scratch userData; the profile takes them. */
+/** The desktop app's Electron writes its own formats into a scratch userData; the profile takes them. */
 function captureElectronFormats(profile, plaintexts) {
   const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'memry-profile-electron-'))
   try {
@@ -488,13 +488,16 @@ const stage = fs.mkdtempSync(path.join(os.tmpdir(), 'memry-profile-capture-'))
 try {
   const cap = captureVault(stage)
   const profile = path.join(stage, 'profile')
+  // `token-manager.ts` `storeToken` hands `storeKey` the token's UTF-8 bytes, and `keychain.ts`
+  // `storeKey` stores every `com.memry.sync` item as base64 of its bytes.
+  const token = (text) => Buffer.from(text, 'utf-8').toString('base64')
   const plaintexts = {
     'com.memry.sync': {
       'master-key': cap.masterKey,
       'device-signing-key': cap.deviceSigningKey,
-      'access-token': 'fixture.access.token',
-      'refresh-token': 'fixture-refresh-token-0123456789abcdef',
-      'setup-token': 'fixture-setup-token'
+      'access-token': token('fixture.access.token'),
+      'refresh-token': token('fixture-refresh-token-0123456789abcdef'),
+      'setup-token': token('fixture-setup-token')
     },
     'com.memry.calendar.google': { refresh: 'fixture-google-refresh' },
     'com.memry.readwise': { token: 'fixture-readwise-token' }
@@ -525,7 +528,7 @@ try {
   fs.writeFileSync(path.join(out, '.gitattributes'), '* -text -whitespace\n')
   const { masterKey: _m, deviceSigningKey: _d, ...ids } = cap
   writeJson(path.join(out, 'expected.json'), {
-    electron: '43.1.1',
+    electron: require('electron/package.json').version,
     platform: 'macos',
     macosPassword: MACOS_MOCK_PASSWORD,
     profilePlaceholder: PROFILE_PLACEHOLDER,

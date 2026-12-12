@@ -38,7 +38,7 @@ The app name matters because Chromium derives its key location from it on macOS 
 
 `{version: 1, entries: {<service>: {<account>: <base64 of safeStorage.encryptString(value)>}}}` (`apps/desktop/src/main/secrets/secret-storage.ts`). Every secret of the app lives there: the five `com.memry.sync` keys, calendar providers, Readwise, OneNote, voice transcription, the local AI provider and capture pairing. A missing file reads as no secrets. An unparseable file is an error, and the reader never renames it aside, unlike the app.
 
-The ciphertext is Chromium's synchronous `OSCrypt`, which Electron 43 restores with `patches/chromium/revert_oscrypt_remove_sync_backend.patch` in the Electron source tree. The committed fixtures were captured with Electron 43.1.1; `apps/desktop/package.json` now depends on `^43.8.1`.
+The ciphertext is Chromium's synchronous `OSCrypt`, which Electron 43 restores with `patches/chromium/revert_oscrypt_remove_sync_backend.patch` in the Electron source tree. The per-OS fixtures (`tests/fixtures/electron/`) were captured with Electron 43.1.1. The first-launch profile fixture (`tests/fixtures/electron-profile/`) records its Electron version in `expected.json`. `apps/desktop/package.json` now depends on `^43.8.1`.
 
 | Host    | Prefix | Key                                                                                                                            | Cipher                                          |
 | ------- | ------ | ------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------- |
