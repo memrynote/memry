@@ -16,6 +16,16 @@ export const invoke = (page, name, args = {}) =>
   page.evaluate((call) => window.__TAURI__.core.invoke(call.name, call.args), { name, args })
 
 /**
+ * Off camera: app settings through the app's own settings API, as its Settings pane writes them.
+ * The memrynote CLI refuses settings writes, so a clip's vault.mjs cannot seed them. `setter` is a
+ * `window.api.settings` function (apps/desktop-tauri/src/renderer/src/services/settings-service.ts).
+ */
+export async function setSettings(page, setter, updates) {
+  const r = await page.evaluate(([s, u]) => window.api.settings[s](u), [setter, updates])
+  if (r?.success === false) throw new Error(`${setter}: ${r.error}`)
+}
+
+/**
  * Off camera: the app's next native dialog of `kind` (`OpenFile`, `OpenFolder`, `SaveFile`,
  * `Confirm`, `Choose`) answers `answer` instead of opening: paths, or a `Choose` button's index.
  * A native dialog can't be filmed or driven; the test-mode build queues the answer

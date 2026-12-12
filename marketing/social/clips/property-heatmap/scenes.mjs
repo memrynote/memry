@@ -1,12 +1,14 @@
 // A year of journal days as one picture: /chart in a note, the journal's `sleep` property, then
 // the last 365 days as a calendar heatmap and as a line. The year is vault.mjs's: short nights in
 // deadline weeks, long ones over the holidays, and August, when she stopped writing.
-import { closeOtherTabs, open, settle } from '../../engine/kit.mjs'
+import { closeOtherTabs, open, setSettings, settle } from '../../engine/kit.mjs'
 
 const NOTE = '2026 in numbers'
 const INTRO = 'How the year went, straight from the journal.'
 
 export async function setup({ page }) {
+  // Full-width editor, so a year of squares has room.
+  await setSettings(page, 'setEditorSettings', { width: 'full' })
   await open(page, NOTE)
   await closeOtherTabs(page, NOTE)
   // The day panel has nothing to do with this clip; the chart gets the window's full width.
