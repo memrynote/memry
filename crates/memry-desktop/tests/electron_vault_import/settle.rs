@@ -8,7 +8,9 @@ use std::path::PathBuf;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use memry_desktop::electron_import::ProfileLock;
-use memry_desktop::electron_import::vault_db::{VaultImportInput, stage_vault_import};
+use memry_desktop::electron_import::vault_db::{
+    VaultImportInput, VaultKeySource, stage_vault_import,
+};
 use memry_desktop::vault::hash::content_hash;
 use rusqlite::Connection;
 use rusqlite::types::Value;
@@ -190,7 +192,7 @@ fn import_and_open(fixture: &Fixture) -> Settled {
         electron_index_db: pair.index.clone(),
         docs: vec![doc],
         extra_owed_docs: Vec::new(),
-        vault_key: None,
+        vault_key: VaultKeySource::Unavailable,
         electron_device_id: Some(ELECTRON_DEVICE.into()),
         now_ms,
         progress: None,

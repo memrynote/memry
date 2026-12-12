@@ -399,7 +399,10 @@ impl ReadwiseRuns {
     /// Sync now: runs at once and returns when the run completes. Joins the scheduler's own
     /// run; a run started elsewhere cannot be joined, so it is refused.
     pub fn sync_now(&self) -> Result<RunResult, SyncNowError> {
-        if let Some(slot) = lock(&self.schedule).current.clone() {
+        // Its own statement: a guard in the `if let` would be held through the wait, and the run
+        // takes the schedule lock to end.
+        let current = lock(&self.schedule).current.clone();
+        if let Some(slot) = current {
             return slot.wait().map_err(SyncNowError::Run);
         }
         if self.is_running() {

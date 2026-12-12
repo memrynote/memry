@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 
 use memry_core::storage::import::{DATA_FILE, INDEX_FILE, read_marker};
 use memry_desktop::electron_import::vault_db::{
-    CORE_DIR, STAGING_DIR, StageOutcome, VaultImportInput, VaultStageReport, crash,
+    CORE_DIR, STAGING_DIR, StageOutcome, VaultImportInput, VaultKeySource, VaultStageReport, crash,
     stage_vault_import,
 };
 use memry_desktop::electron_import::{
@@ -24,6 +24,8 @@ use sha2::{Digest, Sha256};
 mod attachments;
 #[path = "electron_vault_import/calendar_push.rs"]
 mod calendar_push;
+#[path = "electron_vault_import/canvas_library.rs"]
+mod canvas_library;
 #[path = "electron_vault_import/derived.rs"]
 mod derived;
 #[path = "electron_vault_import/desktop_records.rs"]
@@ -32,12 +34,22 @@ mod desktop_records;
 mod device_key;
 #[path = "electron_vault_import/docs.rs"]
 mod docs;
+#[path = "support/electron_canvas_library.rs"]
+mod electron_canvas_library;
 #[path = "support/electron_db.rs"]
 mod electron_db;
+#[path = "support/electron_full.rs"]
+mod electron_full;
+#[path = "support/electron_rows.rs"]
+mod electron_rows;
+#[path = "electron_vault_import/embeddings.rs"]
+mod embeddings;
 #[path = "electron_vault_import/feedback.rs"]
 mod feedback;
 #[path = "electron_vault_import/first_open.rs"]
 mod first_open;
+#[path = "electron_vault_import/fixture.rs"]
+mod fixture;
 #[path = "electron_vault_import/inbox_calendar.rs"]
 mod inbox_calendar;
 #[path = "electron_vault_import/journal_templates.rs"]
@@ -139,7 +151,7 @@ impl Vault {
             electron_index_db: self.pair.index.clone(),
             docs: Vec::new(),
             extra_owed_docs: Vec::new(),
-            vault_key: None,
+            vault_key: VaultKeySource::Unavailable,
             electron_device_id: self.device_id.map(str::to_owned),
             now_ms: NOW_MS,
             progress: None,
