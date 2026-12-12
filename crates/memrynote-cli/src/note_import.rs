@@ -63,7 +63,7 @@ pub fn run(
 
 /// The grant of one typed path, as the app's import dialog grants what it returned; the reason
 /// when the path names no file.
-fn admitted(path: &str) -> Result<ImportGrants, String> {
+pub(crate) fn admitted(path: &str) -> Result<ImportGrants, String> {
     let picked = PathBuf::from(path);
     picked.canonicalize().map_err(|error| error.to_string())?;
     let grants = ImportGrants::default();
@@ -73,21 +73,25 @@ fn admitted(path: &str) -> Result<ImportGrants, String> {
 
 /// A drop staging folder that never exists, so no typed path is taken for a dropped file: the
 /// command line copies only what it was given.
-fn no_staging(vault: &Path) -> PathBuf {
+pub(crate) fn no_staging(vault: &Path) -> PathBuf {
     vault.join(".memry").join("cli-no-drop-staging")
+}
+
+/// The file name of a typed path, the path itself when it has none.
+pub(crate) fn base(path: &str) -> String {
+    Path::new(path).file_name().map_or_else(
+        || path.to_owned(),
+        |name| name.to_string_lossy().into_owned(),
+    )
 }
 
 /// `Failed to import <name>: <message>`, the result of a path that could not be read.
 fn failed(path: &str, message: &str) -> ImportFilesResult {
-    let name = Path::new(path).file_name().map_or_else(
-        || path.to_owned(),
-        |name| name.to_string_lossy().into_owned(),
-    );
     ImportFilesResult {
         success: false,
         imported: 0,
         failed: 1,
-        errors: vec![format!("Failed to import {name}: {message}")],
+        errors: vec![format!("Failed to import {}: {message}", base(path))],
         imported_files: Vec::new(),
     }
 }

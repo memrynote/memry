@@ -1,8 +1,8 @@
 [
   {
-    "case": "every `inbox` command that is ported (its reads too) when the app's data folder holds no `device-id.pub`",
+    "case": "every `inbox` command (its reads too) when the app's data folder holds no `device-id.pub`",
     "typescript": "Read and wrote the Electron inbox tables with no device; a write ticked no clock.",
-    "rust": "Every ported `inbox` command opens the vault through the domain open, because the app's inbox owner (services::inbox_items::InboxItems) is built under the device whose clock its writes tick; without `device-id.pub` it exits 1 with `Open MemryNote once, then run this command again.` and creates nothing. The unported `inbox` commands still exit 1 as not available in this build.",
+    "rust": "Every `inbox` command opens the vault through the domain open, because the app's inbox owner (services::inbox_items::InboxItems) is built under the device whose clock its writes tick; without `device-id.pub` it exits 1 with `Open MemryNote once, then run this command again.` and creates nothing.",
     "approval": "#3552 design comment 7262880155 section 3 (\"No key yet\"); Accepted in REVIEW-7500 (#7500 comment 7641283819), decision logged for Kaan.",
     "test": "crates/memrynote-cli/tests/inbox.rs inbox_commands_need_device_id_pub"
   },

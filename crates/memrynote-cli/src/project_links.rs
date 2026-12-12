@@ -10,10 +10,9 @@
 //! the domain open.
 
 use std::io::Write;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::time::Instant;
 
-use memry_desktop::import::source_paths::ImportGrants;
 use memry_desktop::notes::create::NewNoteFile;
 use memry_desktop::notes::import_files::import_folder;
 use memry_desktop::services::web_fetch::WebFetch;
@@ -31,6 +30,7 @@ use serde_json::{Value, json};
 
 use crate::agent::block_on;
 use crate::context::{VaultContext, notes_error, storage_error};
+use crate::note_import::{admitted, base, no_staging};
 use crate::output::print;
 use crate::parse::ParsedCli;
 use crate::projects::{read_back, service, succeeded};
@@ -239,9 +239,12 @@ fn import_files(
         let folder = import_folder(open, parsed.flags.get("folder")).map_err(notes_error)?;
         let mut copied = Vec::new();
         for path in paths {
-            let grants = ImportGrants::default();
-            grants.grant(&[PathBuf::from(path)]);
-            let imported = match grants.admit(&no_staging(&open.path), std::slice::from_ref(path)) {
+            let sources = admitted(path).and_then(|grants| {
+                grants
+                    .admit(&no_staging(&open.path), std::slice::from_ref(path))
+                    .map_err(|error| error.to_string())
+            });
+            let imported = match sources {
                 Ok(sources) => writer.notes.import_files(open, &folder, sources, false),
                 Err(error) => {
                     failed.push(failure(
@@ -463,19 +466,6 @@ fn indexed_id(open: &OpenVault, dest: &str, deadline: Instant) -> Result<Option<
 
 fn failure(path: &str, error: &str) -> Value {
     json!({ "path": path, "error": error })
-}
-
-fn base(path: &str) -> String {
-    Path::new(path).file_name().map_or_else(
-        || path.to_owned(),
-        |name| name.to_string_lossy().into_owned(),
-    )
-}
-
-/// A drop staging folder that never exists, so no typed path is taken for a dropped file: the
-/// command line copies only what it was given.
-fn no_staging(vault: &Path) -> PathBuf {
-    vault.join(".memry").join("cli-no-drop-staging")
 }
 
 /// Straight to the process's stderr, as `tasks` says its notice: stdout keeps the TypeScript's.
