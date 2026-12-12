@@ -17,6 +17,8 @@ mod notes_write;
 pub mod output;
 pub mod parse;
 mod registry;
+mod reminders;
+mod saved_filters;
 pub mod shim;
 mod tag_categories;
 mod tag_schema;
@@ -56,10 +58,8 @@ const NOT_PORTED: &[&str] = &[
     "inbox",
     "journal",
     "settings",
-    "reminders",
     "templates",
     "bookmarks",
-    "saved-filters",
     "calendar",
     "sync",
     "agent",
@@ -80,10 +80,6 @@ enum Opener {
     /// [`context::open_writer`]: the app's note, folder and tag operations.
     Writer(fn(&ParsedCli, &mut dyn CliIo, &VaultContext, &HeadlessWriter) -> CliResult),
     /// [`context::open_domain`]: the app's domain owners (tasks, inbox, calendar, ...).
-    #[expect(
-        dead_code,
-        reason = "the first group a domain owner serves opens with it (#3552 Wave 1)"
-    )]
     Domain(fn(&ParsedCli, &mut dyn CliIo, &VaultContext, &HeadlessDomain) -> CliResult),
 }
 
@@ -101,6 +97,8 @@ const GROUPS: &[(&str, Opens)] = &[
     ("notes", notes::opener),
     ("folders", folders::opener),
     ("tags", tags::opener),
+    ("reminders", reminders::opener),
+    ("saved-filters", saved_filters::opener),
 ];
 
 /// Where the output lines go. Each call is one line without its newline.
@@ -333,6 +331,17 @@ mod tests {
             "tags categories reorder a b",
         ] {
             assert!(matches!(opener_of(line), Some(Opener::Writer(_))), "{line}");
+        }
+        for line in [
+            "reminders create",
+            "reminders bulk-dismiss",
+            "saved-filters reorder",
+            "saved-filters delete",
+        ] {
+            assert!(matches!(opener_of(line), Some(Opener::Domain(_))), "{line}");
+        }
+        for line in ["reminders due", "saved-filters list"] {
+            assert!(matches!(opener_of(line), Some(Opener::Read(_))), "{line}");
         }
         assert!(opener_of("tasks list").is_none());
     }
