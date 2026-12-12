@@ -267,8 +267,9 @@ impl IcsFeeds {
         }
     }
 
-    /// `refreshIcsCalendarSource`: re-reads one visible feed now. The outcome is recorded on the
-    /// source either way; a failure is then returned so the caller can say why.
+    /// `refreshIcsCalendarSource`: re-reads one live feed now, a hidden one included, as
+    /// Electron's does (`requireIcsSource`). A removed feed is not found. The outcome is recorded
+    /// on the source either way; a failure is then returned so the caller can say why.
     pub async fn refresh(
         &self,
         live: Live<'_>,
@@ -276,12 +277,30 @@ impl IcsFeeds {
         source_id: &str,
     ) -> Result<(), FeedsError> {
         let calendar = self.calendar(open)?;
-        let reader = calendar.clone();
-        let due = blocking(move || reader.feeds_due(true))
-            .await??
-            .into_iter()
-            .find(|d| d.source_id == source_id)
-            .ok_or_else(|| FeedsError::NotFound(source_id.to_owned()))?;
+        let (reader, id) = (calendar.clone(), source_id.to_owned());
+        let due = blocking(move || -> Result<Option<CalendarFeedDue>, StorageError> {
+            if let Some(due) = reader
+                .feeds_due(true)?
+                .into_iter()
+                .find(|d| d.source_id == id)
+            {
+                return Ok(Some(due));
+            }
+            // A hidden feed: `feeds_due` skips it and drops its mirror and fetch state, so it is
+            // fetched without validators. The runner's next pass drops what it mirrors.
+            Ok(reader
+                .sources()?
+                .into_iter()
+                .find(|s| s.id == id && s.provider == ics::PROVIDER)
+                .map(|s| CalendarFeedDue {
+                    source_id: s.id,
+                    url: s.remote_id,
+                    etag: None,
+                    last_modified: None,
+                }))
+        })
+        .await??
+        .ok_or_else(|| FeedsError::NotFound(source_id.to_owned()))?;
         self.refresh_one(&calendar, due, &CancellationToken::new(), live)
             .await
     }
