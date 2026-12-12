@@ -33,9 +33,10 @@ use memry_core::domain::template_admin::is_built_in;
 use memry_core::domain::template_legacy::{self, Parsed};
 use memry_core::seams::secure_store::SecureStore;
 use memry_core::storage::repositories::instants::to_iso8601;
-use rusqlite::{Connection, OpenFlags, OptionalExtension as _};
+use rusqlite::OptionalExtension as _;
 
 use super::{LEGACY_DIR, Templates};
+use crate::electron_import::electron_db::open_electron_db;
 use crate::session::{OpenStage, Session};
 use crate::vault::activity::{ActivityInput, ActivityKind, ActivityLog, ActivitySource};
 use crate::vault::layout::MEMRY_DIR;
@@ -79,20 +80,21 @@ fn rel(name: &str) -> String {
     format!("{MEMRY_DIR}/{LEGACY_DIR}/{name}")
 }
 
-/// Electron's flag in its `data.db`, read without writing to it.
-fn electron_flag(vault: &Path) -> rusqlite::Result<bool> {
+/// Electron's flag in its `data.db`, read from a copy in the system temp folder: the vault's
+/// `.memry/` gains nothing, and Electron may be running.
+fn electron_flag(vault: &Path) -> io::Result<bool> {
     let db = vault.join(MEMRY_DIR).join("data.db");
-    let conn = Connection::open_with_flags(
-        db,
-        OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
-    )?;
+    let Some(conn) = open_electron_db(&db, &std::env::temp_dir()).map_err(io::Error::other)? else {
+        return Ok(false);
+    };
     let has_settings = conn
         .query_row(
             "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'settings'",
             [],
             |_| Ok(()),
         )
-        .optional()?
+        .optional()
+        .map_err(io::Error::other)?
         .is_some();
     if !has_settings {
         return Ok(false);
@@ -103,7 +105,8 @@ fn electron_flag(vault: &Path) -> rusqlite::Result<bool> {
             [ELECTRON_FLAG],
             |row| row.get(0),
         )
-        .optional()?;
+        .optional()
+        .map_err(io::Error::other)?;
     Ok(value.as_deref() == Some("1"))
 }
 
@@ -136,7 +139,7 @@ impl Templates {
         if self.vault.join(MEMRY_DIR).join("data.db").is_file() {
             let beside = self.store.beside_electron().map_err(storage)?;
             if beside.imported {
-                if electron_flag(&self.vault).map_err(io::Error::other)? {
+                if electron_flag(&self.vault)? {
                     self.store.mark_legacy_imported().map_err(storage)?;
                     return Ok(run);
                 }

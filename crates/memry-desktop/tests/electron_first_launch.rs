@@ -18,7 +18,7 @@ use memry_core::markdown::convert::api::Converter;
 use memry_core::markdown::schema::callout_types::CalloutTypes;
 use memry_core::seams::secure_store::{SecureStore as _, SecureStoreKey};
 use memry_core::sync::store::RECORD_CURSOR_SCOPE;
-use memry_desktop::electron_import::orchestrator::marker::Marker;
+use memry_desktop::electron_import::orchestrator::marker::{Marker, take_change_notice};
 use memry_desktop::electron_import::orchestrator::preflight::Volume;
 use memry_desktop::electron_import::orchestrator::{
     FirstLaunch, FirstLaunchInput, ImportContext, MigrationEvent, MigrationTelemetry, RunError,
@@ -29,10 +29,13 @@ use memry_desktop::electron_import::report::{REPORT_FILE, VaultStatus, Verificat
 use memry_desktop::electron_import::secrets::NoKeytar;
 use memry_desktop::electron_import::secrets_import::SecretsMode;
 use memry_desktop::electron_import::vault_db::crash;
-use memry_desktop::registry::AppConfig;
+use memry_desktop::registry::{AppConfig, VaultRegistry};
 use memry_desktop::seams::secure_store::{
     DEADLINE, DeviceIdentityStore, KeyringStore, Store, StoreFactory,
 };
+use memry_desktop::session::{OpenSource, Session};
+use memry_desktop::templates::legacy;
+use memry_desktop::vault::activity::ActivityLog;
 use serde_json::json;
 use tempfile::TempDir;
 
@@ -276,6 +279,44 @@ fn the_fixture_profile_migrates_with_every_check_green() {
         saved,
         "second run no-op"
     );
+}
+
+/// #7558: the first launch over a vault Electron left in WAL mode, as it leaves every vault, then
+/// the vault's first open, whose template import reads Electron's settings flag, leave
+/// Electron's `.memry/` as found and raise no change notice. Red with any open of Electron's
+/// database in place, read-only included: SQLite adds `data.db-wal` and `data.db-shm` beside it,
+/// and the WAL changes the downgrade fingerprint (#7546).
+#[test]
+fn a_first_launch_and_open_leave_electrons_memry_folder_as_found_with_no_change_notice() {
+    let launch = Launch::notes_only();
+    for db in [launch.fixture.data_db(), launch.fixture.index_db()] {
+        let conn = rusqlite::Connection::open(db).unwrap();
+        let mode: String = conn
+            .query_row("PRAGMA journal_mode = WAL", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(mode, "wal");
+    }
+    let memry = launch.fixture.vault.join(".memry");
+    let electron_files = || {
+        let mut files = electron_profile::tree_hash(&memry);
+        files.retain(|path, _| !path.starts_with("core/"));
+        files
+    };
+    let before = electron_files();
+    assert!(!before.contains_key("data.db-wal"), "Electron quit cleanly");
+
+    assert!(matches!(launch.run(), Ok(FirstLaunch::Migrated(_))));
+    let config = Arc::new(AppConfig::load(launch.data().join("session-config.json")));
+    let session = Session::new(VaultRegistry::new(config));
+    let store = DeviceIdentityStore::with_probe(&launch.keyring, &launch.data(), || false);
+    legacy::register(&session, Arc::new(store), ActivityLog::new());
+    session
+        .open(&launch.fixture.vault, OpenSource::Select)
+        .unwrap();
+    session.close();
+
+    assert_eq!(electron_files(), before, "Electron's .memry/ untouched");
+    assert_eq!(take_change_notice(&launch.data()).unwrap(), None);
 }
 
 /// The captured vault holds an Inbox capture edited since its last push, which Step 36 refuses

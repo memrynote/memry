@@ -9,6 +9,7 @@
 pub mod app_state;
 pub mod config;
 pub mod dictionary;
+pub mod electron_db;
 pub mod journal_replay;
 mod leveldb_log;
 mod leveldb_manifest;
