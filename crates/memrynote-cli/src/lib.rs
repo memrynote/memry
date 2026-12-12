@@ -22,6 +22,9 @@ mod notes;
 mod notes_write;
 pub mod output;
 pub mod parse;
+mod properties;
+mod property_options;
+mod readwise;
 mod registry;
 mod reminders;
 mod saved_filters;
@@ -58,7 +61,6 @@ const USAGE: &str = "Usage: memrynote [--vault <path>] <vault|notes|folders|prop
 /// The command groups of `route` that have no Rust port yet. Each stage of #3552 removes the
 /// groups it ports and adds them to [`GROUPS`].
 const NOT_PORTED: &[&str] = &[
-    "properties",
     "folder-view",
     "projects",
     "settings",
@@ -73,7 +75,6 @@ const NOT_PORTED: &[&str] = &[
     "home-pages",
     "icons",
     "import",
-    "readwise",
 ];
 
 /// How one command opens the vault, with the runner that takes what that open gives, so a
@@ -101,11 +102,13 @@ const GROUPS: &[(&str, Opens)] = &[
     ("notes", notes::opener),
     ("folders", folders::opener),
     ("tags", tags::opener),
+    ("properties", properties::opener),
     ("tasks", tasks::opener),
     ("inbox", inbox::opener),
     ("journal", journal::opener),
     ("reminders", reminders::opener),
     ("saved-filters", saved_filters::opener),
+    ("readwise", readwise::opener),
 ];
 
 /// Where the output lines go. Each call is one line without its newline.
