@@ -194,6 +194,7 @@ fn seed_notes(data: &Connection, index: &Connection, vault: &Path) {
         path: t(NOTE_PATH),
         title: t("Full note"),
         content_hash: t(&memry_core::domain::content_hash::content_hash(NOTE_FILE)),
+        frontmatter_hash: t("electron-frontmatter-hash"),
         ..Default::default()
     }
     .seed(index);
