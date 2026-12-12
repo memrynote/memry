@@ -94,7 +94,8 @@ impl VaultSync {
         &self,
         reachable: Reachable,
     ) -> Result<InboxAttachmentSyncSummary, SyncError> {
-        self.sync_inbox_attachments_while(reachable, &|| true).await
+        self.sync_inbox_attachments_while(reachable, &|| true, &mut Vec::new(), &mut Vec::new())
+            .await
     }
 
     /// Attaches a capture's file to a note it is being filed into.
@@ -169,17 +170,28 @@ impl VaultSync {
     /// [`Self::sync_inbox_attachments`], asking `may_upload` right before each
     /// upload starts: a shell whose sync paused while the pass waited or ran
     /// starts no upload, and every capture not sent stays owed.
+    ///
+    /// Each capture is pushed as it settles, so the lists hold what the pass
+    /// did even when it ends in an error: `uploaded` gets those that now name
+    /// the upload this pass made, `downloaded` those whose file it landed.
+    /// They come from inside the pass gate: desktop diffed its own read from
+    /// before the gate and missed a capture pulled while the pass waited
+    /// (#3967).
     pub async fn sync_inbox_attachments_while(
         &self,
         reachable: Reachable,
         may_upload: &(dyn Fn() -> bool + Send + Sync),
+        uploaded: &mut Vec<String>,
+        downloaded: &mut Vec<String>,
     ) -> Result<InboxAttachmentSyncSummary, SyncError> {
         let _pass = pass_gate(&self.vault_id).lock_owned().await;
         let mut summary = InboxAttachmentSyncSummary::default();
         if reachable != Reachable::Offline {
-            self.upload_pending(may_upload, &mut summary).await?;
+            self.upload_pending(may_upload, &mut summary, uploaded)
+                .await?;
         }
-        self.download_missing(reachable, &mut summary).await?;
+        self.download_missing(reachable, &mut summary, downloaded)
+            .await?;
         if reachable != Reachable::Offline {
             self.release_due(&mut summary).await?;
         }
@@ -233,6 +245,7 @@ impl VaultSync {
         &self,
         may_upload: &(dyn Fn() -> bool + Send + Sync),
         summary: &mut InboxAttachmentSyncSummary,
+        uploaded: &mut Vec<String>,
     ) -> Result<(), SyncError> {
         let device_id = self.session.device_id()?;
         let pending = self.db.call(|conn| inbox_files::pending_ids(conn)).await?;
@@ -242,7 +255,10 @@ impl VaultSync {
                 break;
             }
             match self.upload_pending_one(&device_id, &item_id).await {
-                Ok(true) => summary.uploaded += 1,
+                Ok(true) => {
+                    summary.uploaded += 1;
+                    uploaded.push(item_id);
+                }
                 Ok(false) => {}
                 Err(SyncError::Locked) => return Err(SyncError::Locked),
                 Err(_) => summary.failed += 1,
@@ -326,6 +342,7 @@ impl VaultSync {
         &self,
         reachable: Reachable,
         summary: &mut InboxAttachmentSyncSummary,
+        downloaded: &mut Vec<String>,
     ) -> Result<(), SyncError> {
         let candidates = self
             .db
@@ -339,7 +356,10 @@ impl VaultSync {
                 continue;
             }
             match self.download_one(attachment_id, path, reachable).await {
-                Ok(true) => summary.downloaded += 1,
+                Ok(true) => {
+                    summary.downloaded += 1;
+                    downloaded.push(capture.id.clone());
+                }
                 Ok(false) => summary.deferred += 1,
                 Err(SyncError::Locked) => return Err(SyncError::Locked),
                 Err(_) => summary.failed += 1,
