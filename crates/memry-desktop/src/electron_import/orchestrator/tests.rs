@@ -22,22 +22,28 @@ use crate::registry::VaultRegistry;
 use crate::seams::secure_store::tests::fake::{Rig, rig};
 use crate::session::{OpenSource, Session, SessionError};
 
-/// Seeds a row in a data.db table with no foreign key whose importer is still pending, so the
-/// import stops at `NotReady`; returns the table.
-fn seed_not_ready(conn: &Connection) -> &'static str {
-    use vault_db::tables::{Importer, SourceDb, TABLE_MAP};
-    let sql = "SELECT count(*) = 0 FROM pragma_foreign_key_list(?1)";
-    let table = TABLE_MAP
-        .iter()
-        .filter(|m| m.db == SourceDb::Data)
-        .filter(|m| matches!(m.class.importer(), Some(Importer::Pending(_))))
-        .find(|m| conn.query_row(sql, [m.table], |row| row.get(0)).unwrap())
-        .unwrap_or_else(|| {
-            panic!("no data.db table without a foreign key has a pending importer left; with NotReady gone, delete the NotReady tests that call seed_not_ready")
-        })
-        .table;
-    electron_db::seed(conn, table, &[]);
-    table
+/// A `settings` key whose importer is still pending (`settings.rs` `rule`): the import stops at
+/// `NotReady` on it. Every data.db table has an importer now.
+const NOT_READY_KEY: &str = "syncPaused";
+
+/// Seeds the [`NOT_READY_KEY`] setting (once, however often it is called), so the import stops
+/// at `NotReady`.
+fn seed_not_ready(conn: &Connection) {
+    use vault_db::tables::settings::{SettingRule, rule};
+    assert!(
+        matches!(rule(NOT_READY_KEY), SettingRule::Pending(_)),
+        "with NotReady gone, delete the NotReady tests that call seed_not_ready"
+    );
+    conn.execute("DELETE FROM settings WHERE key = ?1", [NOT_READY_KEY])
+        .unwrap();
+    electron_db::seed(
+        conn,
+        "settings",
+        &[(
+            "key",
+            rusqlite::types::Value::Text(NOT_READY_KEY.to_owned()),
+        )],
+    );
 }
 
 #[derive(Default)]

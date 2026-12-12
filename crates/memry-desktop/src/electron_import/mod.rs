@@ -184,6 +184,16 @@ pub enum ImportError {
          it moves this vault on its next start."
     )]
     LibraryKeyUnavailable { cause: String },
+    /// A live whiteboard's document did not read for a reason that may pass (an I/O error, a
+    /// cloud file not downloaded, a file that kept changing). Dropping the canvas would let the
+    /// first reconcile recreate it under its id with its icon and owner note cleared, so nothing
+    /// was written; the next start reads it again. `path` is vault-relative.
+    #[error(
+        "The whiteboard file {path} in this vault could not be read ({cause}). Nothing was \
+         changed. Make sure the file is downloaded and readable, then start MemryNote again: it \
+         moves this vault on its next start."
+    )]
+    UnreadableCanvas { path: String, cause: String },
     #[error("stage check {check} failed: {detail}")]
     CheckFailed { check: u8, detail: String },
     /// A file under `<vault>/.memry/core/` the import must not replace.

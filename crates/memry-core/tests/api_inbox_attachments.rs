@@ -833,7 +833,7 @@ async fn filing_an_unsynced_capture_uploads_it_into_the_note() {
 }
 
 /// Desktop's sync over its vault folder (#4188): the capture's file is read from there and no
-/// copy is kept under `images/`.
+/// copy is kept under `images/`. The pass names the capture it uploaded (#3967).
 #[tokio::test]
 async fn a_desktop_vault_root_uploads_from_it_and_keeps_no_core_copy() {
     let env = env(upload_script());
@@ -844,12 +844,14 @@ async fn a_desktop_vault_root_uploads_from_it_and_keeps_no_core_copy() {
     std::fs::rename(env.dir.join(&rel), root.path().join(&rel)).expect("move to the root");
     let sync = env.sync.with_vault_root(root.path().to_path_buf());
 
+    let (mut uploaded, mut downloaded) = (Vec::new(), Vec::new());
     let summary = sync
-        .sync_inbox_attachments(Reachable::Wifi)
+        .sync_inbox_attachments_while(Reachable::Wifi, &|| true, &mut uploaded, &mut downloaded)
         .await
         .expect("pass");
 
     assert_eq!((summary.uploaded, summary.failed), (1, 0));
+    assert_eq!((uploaded, downloaded), (vec![id.clone()], Vec::new()));
     let attachment_id = env.attachment_id(&id).expect("the id is recorded");
     assert!(!env.dir.join("images").join(attachment_id).exists());
     assert_eq!(
@@ -859,6 +861,7 @@ async fn a_desktop_vault_root_uploads_from_it_and_keeps_no_core_copy() {
 }
 
 /// Desktop lands a peer's capture file under its vault folder and keeps no copy under `images/`.
+/// The pass names the capture whose file it landed (#3967).
 #[tokio::test]
 async fn a_desktop_vault_root_lands_a_peers_file_there_and_keeps_no_core_copy() {
     let fx = fixture();
@@ -867,12 +870,17 @@ async fn a_desktop_vault_root_lands_a_peers_file_there_and_keeps_no_core_copy() 
     env.peer_capture("attachments/inbox/inbox-1/a.png", ATTACHMENT, 1);
     let sync = env.sync.with_vault_root(root.path().to_path_buf());
 
+    let (mut uploaded, mut downloaded) = (Vec::new(), Vec::new());
     let summary = sync
-        .sync_inbox_attachments(Reachable::Wifi)
+        .sync_inbox_attachments_while(Reachable::Wifi, &|| true, &mut uploaded, &mut downloaded)
         .await
         .expect("pass");
 
     assert_eq!((summary.downloaded, summary.failed), (1, 0));
+    assert_eq!(
+        (uploaded, downloaded),
+        (Vec::<String>::new(), vec!["inbox-1".to_owned()])
+    );
     assert_eq!(
         std::fs::read(root.path().join("attachments/inbox/inbox-1/a.png")).expect("the file"),
         fx.plaintext

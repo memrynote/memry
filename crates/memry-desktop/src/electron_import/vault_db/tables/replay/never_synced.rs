@@ -1,11 +1,12 @@
-//! The rows of the Inbox, the calendar, bookmarks, reminders and saved filters that Electron
-//! pushes at its next signed-in start: its dirty sweeps (`recoverDirtyInbox`,
+//! The rows of the Inbox, the calendar, bookmarks, reminders, saved filters and canvases that
+//! Electron pushes at its next signed-in start: its dirty sweeps (`recoverDirtyInbox`,
 //! `dirty-recovery.ts:224-248`; `recoverDirtyBookmarks`, `:377-387`) and each handler's
 //! `seedUnclocked` (`inbox-handler.ts:176-193`, `calendar-event-handler.ts:247-266`, and
 //! `calendar-source-handler.ts`, `calendar-binding-handler.ts`,
 //! `calendar-external-event-handler.ts`, `bookmark-handler.ts`, `reminder-handler.ts` and
-//! `filter-handler.ts` under `packages/sync-client/src/item-handlers/`). The clocked reminders and
-//! filters still owed go through the dirty sweep ([`super::sweep::KINDS`]).
+//! `filter-handler.ts` under `packages/sync-client/src/item-handlers/`, and
+//! `canvas-handler.ts:457-480`). The clocked reminders and filters still owed go through the
+//! dirty sweep ([`super::sweep::KINDS`]).
 //!
 //! With a sync device the import cannot replay them: Electron seeds after a pull, which a version
 //! another device pushed first wins, so such a vault is refused ([`refuse_if_owed`]). Without one
@@ -28,6 +29,7 @@ use memry_core::sync::outbox::RecordOp;
 use rusqlite::Connection;
 
 use super::super::calendar::{device_mirrors, eventkit};
+use super::super::canvas::held_from_sync;
 use super::super::queue::vector_clock;
 use super::super::records::{parse_clock, text};
 use super::super::{SourceDb, TableCtx};
@@ -42,6 +44,8 @@ pub(in crate::electron_import::vault_db::tables) struct Owed {
     table: &'static str,
     /// Electron's predicate, as SQL over `table`.
     rows: &'static str,
+    /// Whether a clocked row never reached the server, as SQL over `table`.
+    never: &'static str,
     /// The syncable fields whose clocks a create seeds (`initAllFieldClocks`).
     fields: &'static [&'static str],
 }
@@ -50,6 +54,7 @@ pub(in crate::electron_import::vault_db::tables) const INBOX: Owed = Owed {
     item_type: "inbox",
     table: "inbox_items",
     rows: "local_only IS NOT 1 AND (clock IS NULL OR synced_at IS NULL OR modified_at > synced_at)",
+    never: "synced_at IS NULL",
     fields: &[],
 };
 
@@ -57,6 +62,7 @@ pub(in crate::electron_import::vault_db::tables) const CALENDAR_SOURCES: Owed = 
     item_type: "calendar_source",
     table: "calendar_sources",
     rows: concat!("clock IS NULL AND provider IS NOT ", eventkit!()),
+    never: "synced_at IS NULL",
     fields: &[],
 };
 
@@ -64,6 +70,7 @@ pub(in crate::electron_import::vault_db::tables) const CALENDAR_EVENTS: Owed = O
     item_type: "calendar_event",
     table: "calendar_events",
     rows: "clock IS NULL",
+    never: "synced_at IS NULL",
     fields: &EVENT_SYNCABLE_FIELDS,
 };
 
@@ -71,6 +78,7 @@ pub(in crate::electron_import::vault_db::tables) const CALENDAR_BINDINGS: Owed =
     item_type: "calendar_binding",
     table: "calendar_bindings",
     rows: "clock IS NULL",
+    never: "synced_at IS NULL",
     fields: &[],
 };
 
@@ -84,6 +92,7 @@ pub(in crate::electron_import::vault_db::tables) const CALENDAR_EXTERNAL_EVENTS:
         device_mirrors!(),
         ")"
     ),
+    never: "synced_at IS NULL",
     fields: &[],
 };
 
@@ -92,6 +101,7 @@ pub(in crate::electron_import::vault_db::tables) const BOOKMARKS: Owed = Owed {
     item_type: "bookmark",
     table: "bookmarks",
     rows: "clock IS NULL OR synced_at IS NULL",
+    never: "synced_at IS NULL",
     fields: &[],
 };
 
@@ -102,6 +112,7 @@ pub(in crate::electron_import::vault_db::tables) const REMINDERS: Owed = Owed {
     table: "reminders",
     rows: "clock IS NULL AND (target_type IS NOT 'note_date' OR anchor_id IS NULL \
            OR status NOT IN ('pending', 'triggered'))",
+    never: "synced_at IS NULL",
     fields: &[],
 };
 
@@ -110,10 +121,21 @@ pub(in crate::electron_import::vault_db::tables) const SAVED_FILTERS: Owed = Owe
     item_type: "filter",
     table: "saved_filters",
     rows: "clock IS NULL",
+    never: "synced_at IS NULL",
     fields: &[],
 };
 
-const OWED: [&Owed; 8] = [
+/// `canvas-handler.ts:457-480`: a live unclocked canvas. Its document is read at the push, so
+/// [`super::super::canvas`] refuses only the canvases Electron could push.
+const CANVASES: Owed = Owed {
+    item_type: "canvas",
+    table: "canvases",
+    rows: "clock IS NULL AND deleted_at IS NULL",
+    never: "1",
+    fields: &[],
+};
+
+const OWED: [&Owed; 9] = [
     &INBOX,
     &CALENDAR_SOURCES,
     &CALENDAR_EVENTS,
@@ -122,6 +144,7 @@ const OWED: [&Owed; 8] = [
     &BOOKMARKS,
     &REMINDERS,
     &SAVED_FILTERS,
+    &CANVASES,
 ];
 
 /// Refuses a vault with a sync device that holds a row of `owed` Electron still owes the
@@ -161,14 +184,16 @@ pub(super) fn plan(
 ) -> Result<(), ImportError> {
     for owed in OWED {
         let sql = format!(
-            "SELECT rowid, id, clock, synced_at IS NULL AS never FROM {table} WHERE {rows} \
-             ORDER BY rowid",
+            "SELECT rowid, id, clock, {never} AS never FROM {table} WHERE {rows} ORDER BY rowid",
             table = owed.table,
             rows = owed.rows,
+            never = owed.never,
         );
         for_each_row(source, &sql, |row, rowid| {
             let id = read_source_id(row, SourceDb::Data, owed.table, "id")?;
-            if writer.live_record_type(&id, &[owed.item_type])?.is_none() {
+            if writer.live_record_type(&id, &[owed.item_type])?.is_none()
+                || held_from_sync(writer, owed.item_type, &id)?
+            {
                 return Ok(());
             }
             let never: bool = row
