@@ -6,7 +6,7 @@
 pub mod asset_sync;
 pub mod assets;
 pub mod dirs;
-mod files;
+pub(crate) mod files;
 pub mod folders;
 pub mod library;
 pub mod live;

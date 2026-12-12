@@ -3,12 +3,13 @@
 //! when it is found on the spawn PATH and new enough; the local provider when its server lists
 //! the configured model.
 
+use std::ffi::OsString;
 use std::future::Future;
 
 use serde::{Deserialize, Serialize};
 
 use super::models::AgentCliBackendId;
-use super::{BinaryStatus, CliBackends};
+use super::{AGY, BinaryStatus, CLAUDE, CODEX, CliBackends, probe};
 use crate::agent::chat::AgentBackendId;
 use crate::ai::local_provider::probe::AgentLocalProviderProbeResult;
 
@@ -94,6 +95,20 @@ impl BackendStatuses {
             history_persisted: true,
         }
     }
+}
+
+/// One CLI found and checked on `path_var` with no cache: the status a process that runs no turn
+/// reports (the command line's `agent backends`).
+pub async fn probe_cli_status(
+    backend: AgentCliBackendId,
+    path_var: OsString,
+) -> AgentBackendStatus {
+    let (id, cli) = match backend {
+        AgentCliBackendId::ClaudeCli => (AgentBackendId::ClaudeCli, CLAUDE),
+        AgentCliBackendId::CodexCli => (AgentBackendId::CodexCli, CODEX),
+        AgentCliBackendId::AntigravityCli => (AgentBackendId::AntigravityCli, AGY),
+    };
+    AgentBackendStatus::of_cli(id, probe(cli, path_var).await)
 }
 
 impl CliBackends {

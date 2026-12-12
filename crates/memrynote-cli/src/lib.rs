@@ -18,6 +18,7 @@ mod values;
 // adds its modules to its own block and no other port's lines.
 
 // agent
+mod agent;
 
 // bookmarks
 
@@ -136,7 +137,7 @@ type Opens = fn(&ParsedCli) -> Opener;
 /// a blank line between arms, so a port changes only its own arm (`AGENTS.md`).
 fn group(command: &str) -> Option<Option<Opens>> {
     Some(match command {
-        "agent" => None,
+        "agent" => Some(|_| Opener::Read(agent::run)),
 
         "bookmarks" => None,
 

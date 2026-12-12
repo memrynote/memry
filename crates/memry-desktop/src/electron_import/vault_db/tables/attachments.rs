@@ -234,7 +234,7 @@ fn read<T>(
 
 /// A column read as the type Electron writes; any other type or non-UTF-8 text is a malformed
 /// row.
-fn get<T: FromSql>(
+pub(super) fn get<T: FromSql>(
     row: &Row<'_>,
     table: &'static str,
     rowid: i64,
