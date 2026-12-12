@@ -54,7 +54,7 @@ use super::edit::{PropertyEdit, edited};
 use crate::notes::error::{NotesError, SCOPE, kept_is_retryable};
 use crate::notes::service::NotesService;
 use crate::session::{OpenStage, OpenVault, Session};
-use crate::vault::app_edit::{AppEdit, Edited, Kept, Precondition};
+use crate::vault::app_edit::{AppEdit, Edited, Kept, Precondition, file_is_whole_note};
 use crate::vault::consumer::ChangeSource;
 use crate::vault::note_file::read_note;
 use crate::vault::writeback::{DEBOUNCE, Keep, MAX_COOLDOWN, Outcome, Over, output_over};
@@ -232,8 +232,9 @@ impl NotesService {
     /// lines core wrote into its document, as a write-back pass writes them ([`output_over`]),
     /// and the header status its record holds, in one edit. Only a file its row names, or the
     /// one `vouched` names (the hash [`Self::task_file_held`] found held before the write), is
-    /// written; any other is [`Kept::FileChanged`] and left. The edit goes to the file alone, so
-    /// the app takes it as an outside edit.
+    /// written; any other is [`Kept::FileChanged`] and left. A file that is the whole note
+    /// ([`file_is_whole_note`]) takes the status in its own text, as the command line's other
+    /// edits of it do. The edit goes to the file alone, so the app takes it as an outside edit.
     pub fn follow_task_status_in_file(
         &self,
         open: &OpenVault,
@@ -242,12 +243,13 @@ impl NotesService {
     ) -> Result<(), NotesError> {
         let status = self.record_header_status(open, note_id)?;
         let settings = self.tier.device().app_settings(&open.vault).ok();
+        let to_file = self.writes_files_only();
         let own = self.tier.own_files();
         let seam = AppEdit::new(&self.tier, open)?;
         let save = Precondition::Save(&own, None);
         let written = self.order.run(note_id, |turn| {
             seam.run(turn, save, ChangeSource::AppEdit, |_| {
-                task_status_text(open, settings.as_ref(), note_id, &status, vouched)
+                task_status_text(open, settings.as_ref(), note_id, &status, vouched, to_file)
             })
         })?;
         match written {
@@ -260,8 +262,10 @@ impl NotesService {
     /// when the app's next feed of it keeps the note's document as it is, so the write's
     /// checkbox flip survives it. That file is held when its row names it, or when it is the
     /// text the document writes out over it (an earlier command-line write the app has not fed
-    /// yet). Any other file holds a change the app has not taken: [`Kept::FileChanged`]. `None`
-    /// for a note with no row or no file, which the write leaves.
+    /// yet), or when it is the whole note ([`file_is_whole_note`]: the command line made or
+    /// edited it and the app has not fed it into the empty document, which a task write leaves
+    /// empty). Any other file holds a change the app has not taken: [`Kept::FileChanged`].
+    /// `None` for a note with no row or no file, which the write leaves.
     pub fn task_file_held(
         &self,
         open: &OpenVault,
@@ -273,7 +277,10 @@ impl NotesService {
         let Some(file) = read_note(&open.path, &row.path)? else {
             return Ok(None);
         };
-        if row.content_hash.as_deref() == Some(file.hash.as_str()) {
+        if row.content_hash.as_deref() == Some(file.hash.as_str())
+            || (self.writes_files_only()
+                && file_is_whole_note(&open.vault, note_id, row.content_hash.as_deref())?)
+        {
             return Ok(Some(file.hash));
         }
         let settings = self.tier.device().app_settings(&open.vault).ok();
@@ -308,13 +315,15 @@ impl NotesService {
 }
 
 /// The note's file with its document's body and `status` (the header status edit), read under
-/// the rows' lane; `None` leaves the file.
+/// the rows' lane; `None` leaves the file. The command line's writer (`to_file`) edits a file
+/// that is the whole note ([`file_is_whole_note`]) in its own text.
 fn task_status_text(
     open: &OpenVault,
     settings: Option<&AppSettings>,
     note_id: &str,
     status: &PropertyEdit,
     vouched: Option<&str>,
+    to_file: bool,
 ) -> Result<Option<String>, NotesError> {
     let Some(row) = open.vault.note_files().by_id(note_id)? else {
         return Ok(None);
@@ -323,20 +332,22 @@ fn task_status_text(
         return Ok(None);
     };
     let hash = Some(file.hash.as_str());
-    if row.content_hash.as_deref() != hash && vouched != hash {
+    let whole = to_file && file_is_whole_note(&open.vault, note_id, row.content_hash.as_deref())?;
+    if !whole && row.content_hash.as_deref() != hash && vouched != hash {
         return Err(NotesError::EditKept(Kept::FileChanged));
     }
     let made = (&*open.vault, settings, open.path.as_path());
-    let text =
-        output_over(made, note_id, &row.path, &file, Over::OnDisk, None).map_err(|outcome| {
-            match outcome {
-                Outcome::FrontmatterUnreadable(_) => NotesError::FrontmatterUnreadable,
-                Outcome::Kept(Keep::FileAhead) => NotesError::EditKept(Kept::FileAhead),
-                Outcome::Kept(Keep::BodyNotPulled) => NotesError::EditKept(Kept::BodyNotPulled),
-                Outcome::Kept(Keep::NoNote) => NotesError::EditKept(Kept::NoBody),
-                _ => NotesError::EditKept(Kept::NotRepresentable),
-            }
-        })?;
+    let text = match whole {
+        true => Ok(file.raw.clone()),
+        false => output_over(made, note_id, &row.path, &file, Over::OnDisk, None),
+    };
+    let text = text.map_err(|outcome| match outcome {
+        Outcome::FrontmatterUnreadable(_) => NotesError::FrontmatterUnreadable,
+        Outcome::Kept(Keep::FileAhead) => NotesError::EditKept(Kept::FileAhead),
+        Outcome::Kept(Keep::BodyNotPulled) => NotesError::EditKept(Kept::BodyNotPulled),
+        Outcome::Kept(Keep::NoNote) => NotesError::EditKept(Kept::NoBody),
+        _ => NotesError::EditKept(Kept::NotRepresentable),
+    })?;
     let text = text.strip_prefix('\u{feff}').unwrap_or(&text);
     let parsed = parse_markdown_note(text).map_err(|_| NotesError::FrontmatterUnreadable)?;
     let read = match &parsed.frontmatter {
