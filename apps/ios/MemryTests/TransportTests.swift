@@ -158,14 +158,16 @@ private func kind(of work: () async throws -> HttpResponse) async -> TransportEr
 }
 
 /// The stub answers at once, so a request that is meant to succeed never waits for this
-/// ceiling. It only has to outlast a loaded runner, where the stubbed answer took 6 to 9
-/// seconds to arrive and a 5 s ceiling ended the request as `Timeout` (#3967). The tests of the
+/// ceiling. It has to outlast anything a loaded runner does: the stubbed answer took 6 to 9
+/// seconds to arrive under a 5 s ceiling (#3967), and with a 30 s ceiling a shard-wide stall
+/// still put this suite's requests at 29.3 s. 120 s is past the suite's one-minute time limit,
+/// so a request that really hangs fails that limit, never this ceiling. The tests of the
 /// ceiling itself pass their own short `timeoutMs`.
 private func request(
     _ method: String = "GET",
     path: String = "/sync/pull",
     headers: [String: String] = [:],
-    timeoutMs: UInt64 = 30_000
+    timeoutMs: UInt64 = 120_000
 ) -> HttpRequest {
     HttpRequest(
         method: method,
