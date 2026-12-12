@@ -176,6 +176,11 @@ impl VaultCalendar {
         self.db.read_blocking(rows::bindings)
     }
 
+    /// One source by id, a removed one included ([`reads::source`]).
+    pub fn source(&self, id: String) -> Result<Option<CalendarSourceRecord>, StorageError> {
+        self.db.read_blocking(move |conn| reads::source(conn, &id))
+    }
+
     /// The device-local sources of `provider` ([`device_sources`]): macOS Calendar's rows,
     /// never synced.
     pub fn device_sources(&self, provider: String) -> Result<Vec<DeviceSource>, StorageError> {

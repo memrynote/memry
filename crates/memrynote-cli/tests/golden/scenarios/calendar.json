@@ -349,6 +349,56 @@
       "argv": ["calendar", "writer-compat"]
     },
     {
+      "argv": ["calendar", "ics"]
+    },
+    {
+      "argv": ["calendar", "ics", "nope"]
+    },
+    {
+      "argv": ["calendar", "ics", "subscribe"]
+    },
+    {
+      "argv": ["--json", "calendar", "ics", "subscribe", "not a link"]
+    },
+    {
+      "argv": [
+        "--json",
+        "calendar",
+        "ics",
+        "subscribe",
+        "ftp://feeds.example/team.ics",
+        "--name",
+        "Team"
+      ]
+    },
+    {
+      "argv": ["calendar", "ics", "unsubscribe", "ics-calendar:nope"]
+    },
+    {
+      "argv": ["calendar", "ics", "unsubscribe", "--yes"]
+    },
+    {
+      "argv": ["--json", "calendar", "ics", "unsubscribe", "ics-calendar:nope", "--yes"]
+    },
+    {
+      "argv": ["calendar", "ics", "update", "ics-calendar:nope"]
+    },
+    {
+      "argv": ["calendar", "ics", "update", "--name", "Team"]
+    },
+    {
+      "argv": ["--json", "calendar", "ics", "update", "ics-calendar:nope", "--name", "Team"]
+    },
+    {
+      "argv": ["--json", "calendar", "ics", "update", "ics-calendar:nope", "--color", "blue"]
+    },
+    {
+      "argv": ["calendar", "ics", "refresh"]
+    },
+    {
+      "argv": ["calendar", "ics", "refresh", "ics-calendar:nope"]
+    },
+    {
       "argv": ["calendar", "nope"]
     }
   ]

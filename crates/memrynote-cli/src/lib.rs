@@ -26,6 +26,7 @@ mod bookmarks;
 // calendar
 mod calendar;
 mod calendar_extras;
+mod calendar_ics;
 
 // canvas
 mod canvas;

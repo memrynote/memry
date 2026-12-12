@@ -189,7 +189,7 @@ fn set_local_settings(parsed: &ParsedCli, vault: &VaultContext) -> Result<Value,
 }
 
 /// Runs `future` to its end on a runtime of its own.
-fn block_on<F: Future>(future: F) -> Result<F::Output, CliError> {
+pub(crate) fn block_on<F: Future>(future: F) -> Result<F::Output, CliError> {
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()

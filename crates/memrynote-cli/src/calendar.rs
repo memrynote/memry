@@ -1,7 +1,7 @@
 //! `calendar` (`runCalendar`, `apps/cli/src/cli-commands-misc.ts:23-224`) on the app's calendar
 //! service (`memry_desktop::calendar::service`) over the domain open: events, imported events,
 //! bindings and the range. The subcommands `runCalendarExtras` adds are in
-//! [`crate::calendar_extras`]; `calendar ics` has no port yet.
+//! [`crate::calendar_extras`], and `calendar ics` in [`crate::calendar_ics`].
 //!
 //! The TypeScript printed Electron's table rows, so each printer below writes the keys of
 //! `toEvent`, `toExternalEvent` and `toBinding` (`packages/app-core/src/calendar.ts:38-131`) in
@@ -27,7 +27,7 @@ use crate::context::{VaultContext, storage_error};
 use crate::output::print;
 use crate::parse::ParsedCli;
 use crate::values::require_first;
-use crate::{CliError, CliIo, CliResult, Opener, calendar_extras, not_ported};
+use crate::{CliError, CliIo, CliResult, Opener, calendar_extras, calendar_ics};
 
 const USAGE: &str = "Usage: memrynote [--vault <path>] calendar events create|get|list|update|delete OR calendar sources|select-source|provider-status|google-settings|set-default-google-calendar|range|external|bindings|linked-notes|providers|provider-calendars|refresh|set-default-calendar|ics|retry-sync|writer-compat (events also: search)";
 
@@ -54,14 +54,10 @@ pub(crate) struct Calendar<'a> {
     pub settings: SettingsService,
 }
 
-/// `calendar ics` keeps `not_ported` until its port; every other subcommand runs on the domain
-/// open, whose device the service's writes tick their clocks under.
-pub(crate) fn opener(parsed: &ParsedCli) -> Opener {
-    if parsed.subcommand.as_deref() == Some("ics") {
-        Opener::Read(|parsed, _, _| Err(not_ported(parsed)))
-    } else {
-        Opener::Domain(run)
-    }
+/// Every subcommand runs on the domain open, whose device the service's writes tick their clocks
+/// under.
+pub(crate) fn opener(_: &ParsedCli) -> Opener {
+    Opener::Domain(run)
 }
 
 fn run(
@@ -87,6 +83,7 @@ fn run(
             Some("external") => external(parsed, &calendar)?,
             Some("bindings") => bindings(parsed, &calendar)?,
             Some("events") => events(parsed, &calendar)?,
+            Some("ics") => calendar_ics::run(parsed, &calendar, domain)?,
             _ => return Err(USAGE.into()),
         },
     };
@@ -395,4 +392,22 @@ fn binding_json(b: BindingRow) -> Value {
         "createdAt": b.created_at_raw.or_else(|| iso(b.created_at)),
         "modifiedAt": iso(b.modified_at),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::{Opener, opener_of};
+
+    #[test]
+    fn calendar_ics_runs_on_the_domain_open() {
+        for line in [
+            "calendar ics subscribe x",
+            "calendar ics unsubscribe x --yes",
+            "calendar ics update x --name y",
+            "calendar ics refresh x",
+            "calendar ics",
+        ] {
+            assert!(matches!(opener_of(line), Some(Opener::Domain(_))), "{line}");
+        }
+    }
 }

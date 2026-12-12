@@ -7,11 +7,14 @@
 
 use std::sync::Arc;
 
-use memry_desktop::calendar_providers::feeds::{FeedSummary, FeedsError, IcsFeeds, OnChanged};
+use memry_desktop::calendar_providers::feeds::{
+    FeedSummary, FeedsError, IcsFeeds, OnChanged, still_open,
+};
 use memry_desktop::calendar_providers::ics_fetch::{self, IcsFeedCode, IcsFetcher};
 use memry_desktop::calendar_providers::runner::{self, CalendarRunner};
 use memry_desktop::seams::secure_store::DeviceIdentityStore;
 use memry_desktop::session::Session;
+use memry_desktop::vault::device::Device;
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager, Wry};
 
@@ -113,7 +116,11 @@ pub fn register(app: &AppHandle<Wry>, session: &Session) {
     let on_changed: OnChanged = Arc::new(|change| {
         tracing::debug!(scope = SCOPE, ?change, "calendar feed changed");
     });
-    let feeds = Arc::new(IcsFeeds::new(fetcher, identity.inner().clone(), on_changed));
+    let feeds = Arc::new(IcsFeeds::new(
+        fetcher,
+        Device::Store(identity.inner().clone()),
+        on_changed,
+    ));
     let runner = CalendarRunner::new(
         feeds.clone(),
         tauri::async_runtime::handle().inner().clone(),
@@ -159,9 +166,10 @@ pub async fn calendar_subscribe_ics(
     input: IcsSubscribeInput,
 ) -> Result<IcsMutationView, CommandError> {
     let open = open_vault(&app)?;
+    let session = app.state::<Session>();
     match feeds(&app)?
         .subscribe(
-            &app.state::<Session>(),
+            &|| still_open(&session, &open),
             &open,
             &input.url,
             input.title.as_deref(),
@@ -228,8 +236,9 @@ pub async fn calendar_refresh_ics(
     input: IcsSourceInput,
 ) -> Result<IcsMutationView, CommandError> {
     let open = open_vault(&app)?;
+    let session = app.state::<Session>();
     match feeds(&app)?
-        .refresh(&app.state::<Session>(), &open, &input.source_id)
+        .refresh(&|| still_open(&session, &open), &open, &input.source_id)
         .await
     {
         Ok(()) => Ok(IcsMutationView::done(input.source_id)),
