@@ -20,11 +20,11 @@ export function expandTokens(value, dirs, aliases) {
   return value
 }
 
-// A uuid, a TypeScript note id (`createId`: the prefix and 12 nanoid characters), a Rust note id
+// A uuid, a TypeScript note or inbox id (`createId`: the prefix and 12 nanoid characters), a Rust note id
 // (`NotesWriter::new_note_id`: 32 lowercase hex digits), or a Rust record id (`new_task_id`: a
 // nanoid, 21 characters of `A-Za-z0-9_-`), which is a whole run of those characters (group 1).
 const UUID =
-  /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|\bnote_[A-Za-z0-9_-]{12}|\b[0-9a-f]{32}\b|([A-Za-z0-9_-]+)/g
+  /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|\b(?:note|inbox)_[A-Za-z0-9_-]{12}|\b[0-9a-f]{32}\b|([A-Za-z0-9_-]+)/g
 const ISO = /\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})/g
 const MS = /\b\d{13}\b/g
 // A measured run time (`vault reindex`): it differs between any two runs.
@@ -62,6 +62,7 @@ export const NORMALIZE_CASES = [
   '{"path":"/tmp/x/vault/a","home":"/tmp/x/home/b","other":"/tmp/x/c","near":"/tmp/xy"}',
   '0f8fad5b-d9cb-469f-a165-70867728950e 7c9e6679-7425-40de-944b-e07fc1f90ae7 0f8fad5b-d9cb-469f-a165-70867728950e',
   '{"id":"note_V1St-GXR8_Z5"} "0123456789abcdef0123456789abcdef" note_V1St-GXR8_Z5 x0123456789abcdef0123456789abcdef',
+  '{"id":"inbox_V1St-GXR8_Z5"} inbox_V1St-GXR8_Z5 xinbox_V1St-GXR8_Z5',
   '2026-01-02T03:04:05.678Z 2026-01-02T03:04:05Z 2026-01-02T03:04:05.678+03:00 2026-01-02',
   '1767225600000 12345678901234 123456789012 a1767225600000',
   'undefined\n\n',
