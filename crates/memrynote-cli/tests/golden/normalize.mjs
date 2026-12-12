@@ -20,15 +20,14 @@ export function expandTokens(value, dirs, aliases) {
   return value
 }
 
-// A uuid, a TypeScript note id (`createId`: the prefix and 12 nanoid characters), a Rust note id
-// (`NotesWriter::new_note_id`: 32 lowercase hex digits), or a whole run of `A-Za-z0-9_-` (group 1)
-// that `ID_RUN` names an id.
+// A uuid, a Rust note id (`NotesWriter::new_note_id`: 32 lowercase hex digits), or a whole run of
+// `A-Za-z0-9_-` (group 1) that `ID_RUN` names an id.
 const UUID =
-  /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|\bnote_[A-Za-z0-9_-]{12}|\b[0-9a-f]{32}\b|([A-Za-z0-9_-]+)/g
-// A Rust record id (`new_task_id`: 21 nanoid characters), a TypeScript saved-filter or canvas id
-// (`createId('filter')`, `createId('canvas')`: the prefix and 12) or a Rust reminder id (`rem_`
-// and 21), as a whole run.
-const ID_RUN = /^(?:[A-Za-z0-9_-]{21}|(?:filter|canvas)_[A-Za-z0-9_-]{12}|rem_[A-Za-z0-9_-]{21})$/
+  /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|\b[0-9a-f]{32}\b|([A-Za-z0-9_-]+)/g
+// A Rust record id (`new_task_id`: 21 nanoid characters), a TypeScript note, inbox, saved-filter or
+// canvas id (`createId`: the prefix and 12) or a Rust reminder id (`rem_` and 21), as a whole run.
+const ID_RUN =
+  /^(?:[A-Za-z0-9_-]{21}|(?:note|inbox|filter|canvas)_[A-Za-z0-9_-]{12}|rem_[A-Za-z0-9_-]{21})$/
 const ISO = /\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})/g
 const MS = /\b\d{13}\b/g
 // A measured run time (`vault reindex`): it differs between any two runs.
@@ -66,6 +65,7 @@ export const NORMALIZE_CASES = [
   '{"path":"/tmp/x/vault/a","home":"/tmp/x/home/b","other":"/tmp/x/c","near":"/tmp/xy"}',
   '0f8fad5b-d9cb-469f-a165-70867728950e 7c9e6679-7425-40de-944b-e07fc1f90ae7 0f8fad5b-d9cb-469f-a165-70867728950e',
   '{"id":"note_V1St-GXR8_Z5"} "0123456789abcdef0123456789abcdef" note_V1St-GXR8_Z5 x0123456789abcdef0123456789abcdef',
+  '{"id":"inbox_V1St-GXR8_Z5"} inbox_V1St-GXR8_Z5 xinbox_V1St-GXR8_Z5 inbox_kickoff_notes note_V1St-GXR8_Z5x',
   '{"id":"canvas_V1St-GXR8_Z5"} canvas_V1St-GXR8_Z5 xcanvas_V1St-GXR8_Z5 canvas_short',
   '2026-01-02T03:04:05.678Z 2026-01-02T03:04:05Z 2026-01-02T03:04:05.678+03:00 2026-01-02',
   '1767225600000 12345678901234 123456789012 a1767225600000',
