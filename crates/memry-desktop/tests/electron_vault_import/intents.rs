@@ -1,8 +1,9 @@
-//! `sync_intents`: the task and project changes Electron committed with no push yet, replayed
-//! as its runtime start drains them (`drainSyncIntents`, `sync-intents.ts:133-196`) before its
+//! `sync_intents`: the changes Electron and its CLI committed with no push yet, replayed as its
+//! runtime start drains them (`drainSyncIntents`, `sync-intents.ts:133-196`) before its
 //! dirty sweep and pending delete replay (`recoverDirtyItems`, `dirty-recovery.ts:645-690`).
 
 use memry_core::storage::import::DATA_FILE;
+use memry_core::storage::repositories::instants;
 use memry_desktop::electron_import::ImportError;
 use rusqlite::Connection;
 use rusqlite::types::Value;
@@ -324,8 +325,9 @@ fn an_unreadable_intent_is_counted_and_its_item_still_swept() {
     );
 }
 
-/// The refusals: an intent of a type no tasks-domain write records, an args value over 8 MiB, a
-/// `changedFields` list longer than any record has, and a change to mint with no device.
+/// The refusals: an intent of a type no shipped writer records, an args value over 8 MiB, a
+/// `changedFields` list longer than any record has, and a definition delete with no snapshot of
+/// a row that is still there.
 #[test]
 fn intents_the_import_cannot_replay_refuse_it() {
     let malformed = |e: &ImportError| {
@@ -337,26 +339,263 @@ fn intents_the_import_cannot_replay_refuse_it() {
             }
         )
     };
-    let refused = |item_type: &str,
-                   args: &str,
-                   device: Option<&'static str>,
-                   check: &dyn Fn(&ImportError) -> bool| {
-        let mut vault = Vault::new();
-        vault.device_id = device;
+    let refused = |item_type: &str, op: &str, args: &str| {
+        let vault = Vault::new();
         let conn = vault.data_conn();
         seed_project(&conn, "p-1", Some(r#"{"dev-A":1}"#));
         seed_task(&conn, "t-1", Some(r#"{"dev-A":1}"#), None, Some(S));
-        seed_intent(&conn, item_type, "t-1", "update", args);
+        seed_tag(&conn, "t-1", Some(r#"{"dev-A":1}"#));
+        seed_intent(&conn, item_type, "t-1", op, args);
         drop(conn);
-        assert_refused(&vault, check);
+        assert_refused(&vault, malformed);
     };
-    refused("note", "[]", Some("device-electron"), &malformed);
+    refused("note", "update", "[]");
     let huge = serde_json::json!([["x".repeat(8 * 1024 * 1024)]]).to_string();
-    refused("task", &huge, Some("device-electron"), &malformed);
+    refused("task", "update", &huge);
     let long: Vec<String> = (0..257).map(|n| format!("f{n}")).collect();
     let long = serde_json::json!([long]).to_string();
-    refused("task", &long, Some("device-electron"), &malformed);
-    refused("task", r#"[["title"]]"#, None, &|e| {
-        matches!(e, ImportError::ClockWithoutDevice)
-    });
+    refused("task", "update", &long);
+    refused("tag_definition", "delete", "[]");
+}
+
+fn seed_tag(conn: &Connection, name: &str, clock: Option<&str>) {
+    electron_db::seed(
+        conn,
+        "tag_definitions",
+        &[
+            ("name", text(name)),
+            ("color", text("#ff0000")),
+            ("clock", clock.map_or(Value::Null, text)),
+            ("created_at", text(C)),
+        ],
+    );
+}
+
+fn seed_category(conn: &Connection, id: &str, clock: Option<&str>, deleted_at: Option<&str>) {
+    electron_db::seed(
+        conn,
+        "tag_categories",
+        &[
+            ("id", text(id)),
+            ("name", text("Old")),
+            ("sort_order", Value::Integer(3)),
+            ("clock", clock.map_or(Value::Null, text)),
+            ("deleted_at", deleted_at.map_or(Value::Null, text)),
+            ("created_at", text(C)),
+            ("updated_at", text(M)),
+        ],
+    );
+}
+
+fn seed_property(conn: &Connection, name: &str, clock: Option<&str>) {
+    electron_db::seed(
+        conn,
+        "property_definitions",
+        &[
+            ("name", text(name)),
+            ("type", text("select")),
+            ("clock", clock.map_or(Value::Null, text)),
+            ("created_at", text(C)),
+        ],
+    );
+}
+
+fn payload(core: &Connection, item_type: &str, id: &str) -> serde_json::Value {
+    let payload: String = core
+        .query_row(
+            "SELECT payload FROM sync_items WHERE item_type = ?1 AND item_id = ?2",
+            [item_type, id],
+            |r| r.get(0),
+        )
+        .unwrap();
+    serde_json::from_str(&payload).unwrap()
+}
+
+/// The TS CLI shipped in Electron records an intent with `args '[]'` for every tag schema write
+/// (`apps/cli/src/app-core/tag-schema.ts:122-128`), and tag definitions are exempt from the dirty
+/// sweep, so the intent is the edit's only way out. Each replays through its adapter: a create
+/// or update ticks the record clock once under the device after moving `_offline` ticks onto it
+/// (`nextLocalClock` past the delete clock for a re-created definition), and a category delete
+/// with no snapshot is built from the soft-deleted row (`deleteFromLocalRow`).
+#[test]
+fn cli_tag_schema_intents_replay_through_their_adapters() {
+    let vault = Vault::new();
+    let conn = vault.data_conn();
+    seed_tag(&conn, "work", Some(r#"{"dev-A":2}"#));
+    seed_tag(&conn, "home", Some(r#"{"dev-A":1,"_offline":2}"#));
+    seed_category(&conn, "cat-new", None, None);
+    seed_category(&conn, "cat-del", Some(r#"{"dev-A":4}"#), Some(M));
+    seed_category(&conn, "cat-raw", None, Some(M));
+    seed_property(&conn, "Due", None);
+    electron_db::seed(
+        &conn,
+        "sync_tombstone_clocks",
+        &[
+            ("type", text("property_definition")),
+            ("item_id", text("Due")),
+            ("clock", text(r#"{"dev-B":3}"#)),
+            ("updated_at", Value::Integer(50)),
+        ],
+    );
+    seed_intent(&conn, "tag_definition", "work", "update", "[]");
+    seed_intent(&conn, "tag_definition", "home", "update", "[]");
+    seed_intent(&conn, "tag_definition", "gone", "update", "[]");
+    seed_intent(&conn, "tag_category", "cat-new", "create", "[]");
+    seed_intent(&conn, "tag_category", "cat-new", "update", "[]");
+    seed_intent(&conn, "tag_category", "cat-del", "delete", "[]");
+    seed_intent(&conn, "tag_category", "cat-raw", "delete", "[]");
+    seed_intent(&conn, "property_definition", "Due", "create", "[]");
+    drop(conn);
+
+    let report = import(&vault);
+    assert_eq!(report.checks_passed, vec![1, 2, 4, 5, 6]);
+    assert_eq!(intents_table(&report), (8, 6, 2));
+    assert_eq!(report.dropped.get("syncIntentsWithoutRecord"), Some(&2));
+    let core = core(&vault);
+    assert_eq!(
+        outbox(&core),
+        owned(&[
+            ("property_definition", "Due", "create"),
+            ("tag_category", "cat-del", "delete"),
+            ("tag_category", "cat-new", "create"),
+            ("tag_definition", "home", "upsert"),
+            ("tag_definition", "work", "upsert"),
+        ])
+    );
+    let clock = |id: &str| record(&core, id).0;
+    assert_eq!(
+        clock("work").as_deref(),
+        Some(r#"{"dev-A":2,"device-electron":1}"#)
+    );
+    assert_eq!(
+        clock("home").as_deref(),
+        Some(r#"{"dev-A":1,"device-electron":3}"#)
+    );
+    assert_eq!(
+        clock("cat-new").as_deref(),
+        Some(r#"{"device-electron":2}"#)
+    );
+    assert_eq!(
+        clock("Due").as_deref(),
+        Some(r#"{"dev-B":3,"device-electron":1}"#)
+    );
+    assert_eq!(
+        payload(&core, "tag_definition", "work")["clock"],
+        serde_json::json!({"dev-A":2,"device-electron":1})
+    );
+    let (clock, _, deleted_at) = record(&core, "cat-del");
+    assert_eq!(clock.as_deref(), Some(r#"{"dev-A":4,"device-electron":1}"#));
+    assert_eq!(deleted_at, Some(NOW_MS));
+    assert_eq!(
+        payload(&core, "tag_category", "cat-del"),
+        serde_json::json!({
+            "name": "Old",
+            "sortOrder": 3,
+            "deletedAt": instants::to_iso8601(NOW_MS).unwrap(),
+            "clock": {"dev-A":4,"device-electron":1}
+        })
+    );
+    // An unclocked category's delete is pushed by nobody (`deleteFromLocalRow` returns null).
+    assert_eq!(record(&core, "cat-raw").2, None);
+}
+
+/// With no sync device a create or update ticks `_offline` as `handleMissingDevice` does
+/// (`incrementTaskClocksOffline`, `incrementProjectClocksOffline`): the record clock, and the
+/// syncable fields of `changedFields` (every field for a project create or an update without it,
+/// none for a task create), nothing rebound. The core push moves the ticks onto the device it
+/// signs under, as the sweep's `_offline` rows (`sweep.rs`). A delete ticks `_offline` too
+/// (`record-sync.ts:55-60`).
+#[test]
+fn without_a_device_intents_tick_offline_for_the_push_to_rebind() {
+    let mut vault = Vault::new();
+    vault.device_id = None;
+    let conn = vault.data_conn();
+    seed_project(&conn, "p-1", Some(r#"{"dev-A":2}"#));
+    seed_project(&conn, "p-new", None);
+    seed_task(
+        &conn,
+        "t-1",
+        Some(r#"{"dev-A":5,"_offline":1}"#),
+        Some(r#"{"title":{"dev-A":5}}"#),
+        Some(S),
+    );
+    seed_task(&conn, "t-new", Some(r#"{"_offline":1}"#), None, None);
+    seed_tag(&conn, "work", Some(r#"{"dev-A":2}"#));
+    seed_intent(&conn, "task", "t-1", "update", r#"[["title","tags"]]"#);
+    seed_intent(&conn, "task", "t-new", "create", "[]");
+    seed_intent(&conn, "project", "p-1", "update", r#"[["name"]]"#);
+    seed_intent(&conn, "project", "p-new", "create", "[]");
+    seed_intent(&conn, "tag_definition", "work", "update", "[]");
+    seed_intent(
+        &conn,
+        "task",
+        "t-orphan",
+        "delete",
+        &serde_json::json!([r#"{"id":"t-orphan","clock":{"dev-A":2}}"#]).to_string(),
+    );
+    drop(conn);
+
+    let report = import(&vault);
+    assert_eq!(report.checks_passed, vec![1, 2, 4, 5, 6]);
+    assert_eq!(intents_table(&report), (6, 6, 0));
+    let core = core(&vault);
+    assert_eq!(
+        outbox(&core),
+        owned(&[
+            ("project", "p-1", "upsert"),
+            ("project", "p-new", "create"),
+            ("tag_definition", "work", "upsert"),
+            ("task", "t-1", "upsert"),
+            ("task", "t-new", "create"),
+            ("task", "t-orphan", "delete"),
+        ])
+    );
+    assert_eq!(
+        record(&core, "t-1"),
+        (
+            Some(r#"{"_offline":2,"dev-A":5}"#.into()),
+            Some(r#"{"title":{"_offline":1,"dev-A":5}}"#.into()),
+            None
+        )
+    );
+    let fields = |id: &str| -> serde_json::Map<String, serde_json::Value> {
+        serde_json::from_str(&record(&core, id).1.unwrap()).unwrap()
+    };
+    let (clock, _, _) = record(&core, "t-new");
+    assert_eq!(clock.as_deref(), Some(r#"{"_offline":2}"#));
+    let t_new = fields("t-new");
+    assert_eq!(t_new.len(), 16);
+    assert!(
+        t_new
+            .values()
+            .all(|c| *c == serde_json::json!({"_offline":1}))
+    );
+    assert_eq!(
+        record(&core, "p-1").0.as_deref(),
+        Some(r#"{"_offline":1,"dev-A":2}"#)
+    );
+    let p_1 = fields("p-1");
+    assert_eq!(p_1["name"], serde_json::json!({"_offline":1,"dev-A":2}));
+    assert_eq!(p_1["color"], serde_json::json!({"dev-A":2}));
+    assert_eq!(
+        record(&core, "p-new").0.as_deref(),
+        Some(r#"{"_offline":1}"#)
+    );
+    assert!(
+        fields("p-new")
+            .values()
+            .all(|c| *c == serde_json::json!({"_offline":1}))
+    );
+    assert_eq!(
+        record(&core, "work").0.as_deref(),
+        Some(r#"{"_offline":1,"dev-A":2}"#)
+    );
+    assert_eq!(
+        record(&core, "t-orphan"),
+        (
+            Some(r#"{"_offline":1,"dev-A":2}"#.into()),
+            None,
+            Some(NOW_MS)
+        )
+    );
 }

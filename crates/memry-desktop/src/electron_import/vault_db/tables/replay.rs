@@ -1,7 +1,7 @@
 //! What Electron would queue at its next sync runtime start (`recoverDirtyItems`,
 //! `apps/desktop/src/main/sync/dirty-recovery.ts`):
 //!
-//! - the task and project changes committed with no push yet (`sync_intents`, [`intents`]);
+//! - the changes committed with no push yet (`sync_intents`, [`intents`]);
 //! - the deletes it still owes the server (`sync_pending_deletes`, `flushPendingLocalDeletes` in
 //!   `sync/local-mutations.ts`), and the re-create of a note whose delete that replay retires;
 //! - the clocked rows edited since their last push (the dirty sweeps), `_offline`-clocked ones
@@ -381,7 +381,7 @@ pub fn sync_pending_deletes(ctx: &mut TableCtx<'_>) -> Result<TableStats, Import
     Ok(stats)
 }
 
-/// The task and project intents, the dirty sweeps, then the re-creates of the retired note
+/// The intents, the dirty sweeps, then the re-creates of the retired note
 /// deletes, in Electron's order.
 #[derive(Default)]
 pub struct RuntimeStart {
@@ -394,7 +394,7 @@ pub struct RuntimeStart {
     pub never_synced: u64,
 }
 
-/// What Electron's runtime start (`recoverDirtyItems`) queues: the task and project intents
+/// What Electron's runtime start (`recoverDirtyItems`) queues: the intents
 /// first ([`intents`]), then the dirty sweeps, which skip every item that had one. Without a device Electron's
 /// runtime starts at sign-in (`device-registration.ts` restarts it), and its sweep then pushes
 /// the rows edited without a session, `_offline`-clocked; the core has no such sweep, so the
@@ -410,7 +410,7 @@ pub fn plan_runtime_start(
         return Err(ImportError::ClockWithoutDevice);
     }
     let mut plan = RuntimeStart::default();
-    let (intent_owned, _) = intents::plan(&mut plan, source, writer, device_id, now_ms)?;
+    let intent_owned = intents::plan(&mut plan, source, writer, device_id, now_ms)?.owned;
     for dirty in KINDS {
         plan_dirty(
             &mut plan,

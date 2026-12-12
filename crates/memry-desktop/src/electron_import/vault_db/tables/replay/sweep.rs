@@ -338,10 +338,12 @@ fn check_4(item_type: &str, what: impl std::fmt::Display) -> ImportError {
 /// none (`initAllFieldClocks`), each field of `fields` ticked when `tick`. A `{_offline: 0}`
 /// entry, which a rebind leaves (`offline-clock.ts:51-59`), is removed as the core push removes
 /// it from the record clock (`seal.rs` `wire_clock`). Ticks minted under `_offline`
-/// ([`super::never_synced`]) stay for the core push to rebind.
+/// ([`super::never_synced`], [`super::intents`]) stay for the core push to rebind: rebinding
+/// `_offline` onto itself would double them.
 fn field_clocks(mint: &Mint, device_id: &str) -> BTreeMap<String, VectorClock> {
     let mut clocks: BTreeMap<String, VectorClock> = match &mint.field_clocks {
         None => init_all_field_clocks(&mint.base, mint.fields),
+        Some(stored) if device_id == OFFLINE_CLOCK_DEVICE_ID => stored.clone(),
         Some(stored) => stored
             .iter()
             .map(|(field, clock)| (field.clone(), clock::rebind_clock_device(clock, device_id)))
