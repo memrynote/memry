@@ -1735,5 +1735,13 @@
     "entryJoin": "Gabung beta",
     "entrySent": "Undangan dikirim ke {email}",
     "sendAgain": "Kirim lagi"
+  },
+  "externalLink": {
+    "title": "Tidak dapat membuka browser Anda.",
+    "body": "Salin tautan dan buka di browser pada komputer ini. Biarkan memrynote tetap terbuka sampai Anda selesai.",
+    "label": "Tautan",
+    "copy": "Salin tautan",
+    "copied": "Tautan disalin.",
+    "copyFailed": "Tidak dapat menyalin tautan. Pilih dan salin dari kolom di atas."
   }
 }

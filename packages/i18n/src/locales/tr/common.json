@@ -1735,5 +1735,13 @@
     "entryJoin": "Beta'ya katılın",
     "entrySent": "Davet {email} adresine gönderildi",
     "sendAgain": "Tekrar gönder"
+  },
+  "externalLink": {
+    "title": "Tarayıcınız açılamadı.",
+    "body": "Bağlantıyı kopyalayın ve bu bilgisayardaki bir tarayıcıda açın. İşiniz bitene kadar memrynote açık kalsın.",
+    "label": "Bağlantı",
+    "copy": "Bağlantıyı kopyala",
+    "copied": "Bağlantı kopyalandı.",
+    "copyFailed": "Bağlantı kopyalanamadı. Yukarıdaki alandan seçip kopyalayın."
   }
 }

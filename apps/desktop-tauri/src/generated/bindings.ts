@@ -1716,6 +1716,7 @@ export const events = {
 	crdtProviderResetEvent: makeEvent<CrdtProviderResetEvent, CrdtProviderResetEvent>("crdt-provider-reset-event"),
 	crdtWriteBackFailedEvent: makeEvent<CrdtWriteBackFailedEvent, CrdtWriteBackFailedEvent>("crdt-write-back-failed-event"),
 	customIconsUpdatedEvent: makeEvent<CustomIconsUpdatedEvent, CustomIconsUpdatedEvent>("custom-icons-updated-event"),
+	externalLinkOfferedEvent: makeEvent<ExternalLinkOfferedEvent, ExternalLinkOfferedEvent>("external-link-offered-event"),
 	flushRequestedEvent: makeEvent<FlushRequestedEvent, FlushRequestedEvent>("flush-requested-event"),
 	folderConfigUpdatedEvent: makeEvent<FolderConfigUpdatedEvent, FolderConfigUpdatedEvent>("folder-config-updated-event"),
 	homePageCreatedEvent: makeEvent<HomePageCreatedEvent, HomePageCreatedEvent>("home-page-created-event"),
@@ -3734,6 +3735,15 @@ export type ExportResult = {
 	code?: ExportFailure | null,
 	/**  Localized, for the failure toast. */
 	error?: string | null,
+};
+
+/**
+ *  No browser opened for a page the user waits on (a sign-in, the checkout, the billing portal):
+ *  the main window shows `url` to copy and open by hand (`shell::external::open_url_or_offer`).
+ *  The sign-in loopback keeps waiting meanwhile.
+ */
+export type ExternalLinkOfferedEvent = {
+	url: string,
 };
 
 export type FailedItem = {

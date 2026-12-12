@@ -45,6 +45,7 @@
           "e2e_open_sticky",
           "e2e_os_drag",
           "e2e_os_opens",
+          "e2e_pdf_inspect",
           "e2e_post_power_event",
           "e2e_pull_sync",
           "e2e_quit_on_page_start",

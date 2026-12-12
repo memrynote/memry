@@ -34,6 +34,8 @@ mod device_key;
 mod docs;
 #[path = "support/electron_db.rs"]
 mod electron_db;
+#[path = "electron_vault_import/feedback.rs"]
+mod feedback;
 #[path = "electron_vault_import/first_open.rs"]
 mod first_open;
 #[path = "electron_vault_import/inbox_calendar.rs"]
@@ -42,6 +44,8 @@ mod inbox_calendar;
 mod journal_templates;
 #[path = "electron_vault_import/ledger_ends.rs"]
 mod ledger_ends;
+#[path = "electron_vault_import/nav.rs"]
+mod nav;
 #[path = "electron_vault_import/notes.rs"]
 mod notes;
 #[path = "electron_vault_import/owed_work.rs"]
@@ -58,6 +62,8 @@ mod records;
 mod reimport;
 #[path = "electron_vault_import/replay.rs"]
 mod replay;
+#[path = "electron_vault_import/replay_types.rs"]
+mod replay_types;
 #[path = "electron_vault_import/seed_after_pull.rs"]
 mod seed_after_pull;
 #[path = "electron_vault_import/settings.rs"]

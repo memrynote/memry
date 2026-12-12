@@ -179,6 +179,8 @@ memry-core = { path = "../../../crates/memry-core" }
 rusqlite = { workspace = true }
 tauri = { version = "2.12", features = ["specta", "test"] }
 tempfile = "3"
+# `tests/readwise_books.rs` hands the Readwise writer its stop.
+tokio-util = "0.7.19"
 # A test reads what a command logged.
 tracing-subscriber = { version = "0.3.23", default-features = false, features = ["std", "fmt"] }
 yrs = { workspace = true }
@@ -205,3 +207,7 @@ path = "tests/calendar.rs"
 [[test]]
 name = "ml_link"
 path = "tests/ml_link.rs"
+
+[[test]]
+name = "external_open"
+path = "tests/external_open.rs"

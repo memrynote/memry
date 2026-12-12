@@ -1,8 +1,9 @@
 //! `tags` (`runTags`, `apps/cli/src/cli-commands-work.ts:669-730`; the service is
 //! `createTagsService` of `packages/app-core/src/tags.ts`): `list` and `notes` read the vault,
 //! the [`WRITES`] go through the app's own tag operations on the headless writer
-//! ([`crate::context::open_writer`]). The tag fields of `runTagFields` (`schema`, `impact`, ...)
-//! are not ported yet.
+//! ([`crate::context::open_writer`]). Of the tag fields of `runTagFields`, `schema` is
+//! [`crate::tag_schema`]'s and `categories` [`crate::tag_categories`]'s; the rest (`impact`,
+//! `objects`, ...) are not ported yet.
 
 use std::collections::HashMap;
 
@@ -18,14 +19,14 @@ use crate::note_record::record;
 use crate::notes::{find, usage_names};
 use crate::output::print;
 use crate::parse::ParsedCli;
-use crate::{CliError, CliIo, CliResult, not_ported};
+use crate::{CliError, CliIo, CliResult, Opener, not_ported};
 
 /// The usage error of `runTags` (`cli-commands-work.ts:726-728`); it names every subcommand of
 /// it and of `runTagFields`.
 const USAGE: &str = "Usage: memrynote [--vault <path>] tags list|notes|color|rename|remove-from-note|merge|delete|schema|impact|objects|linked-here|categories|set-icon|pin|unpin|reorder|fill-status|fill-fields";
 
-/// The subcommands that write, so the vault opens through the headless writer for them.
-pub const WRITES: [&str; 6] = [
+/// The subcommands that write, which open the vault through the headless writer.
+const WRITES: [&str; 6] = [
     "color",
     "set-color",
     "rename",
@@ -39,41 +40,22 @@ const DEFAULT_COLOR: &str = "#6b7280";
 
 const NAMES_REQUIRED: &str = "Both source and target tag names are required";
 
-pub fn run(parsed: &ParsedCli, io: &mut dyn CliIo, vault: &VaultContext) -> CliResult {
-    let positional = |index: usize| parsed.positionals.get(index).map_or("", String::as_str);
+/// The [`WRITES`] and every `schema` verb run on the headless writer (`schema`'s reads type the
+/// tags through the app's schema owner, which the writer holds); `categories` picks by its
+/// action ([`crate::tag_categories::opener`]); the rest run on a read open.
+pub(crate) fn opener(parsed: &ParsedCli) -> Opener {
+    match parsed.subcommand.as_deref().unwrap_or_default() {
+        "schema" => Opener::Writer(crate::tag_schema::run),
+        "categories" => crate::tag_categories::opener(parsed),
+        subcommand if WRITES.contains(&subcommand) => Opener::Writer(write),
+        _ => Opener::Read(run),
+    }
+}
+
+fn run(parsed: &ParsedCli, io: &mut dyn CliIo, vault: &VaultContext) -> CliResult {
     let value = match parsed.subcommand.as_deref() {
         Some("list") => Value::Array(list(vault)?.into_iter().map(TagRecord::json).collect()),
         Some("notes") => notes(vault, require_first(parsed, "tag name")?)?,
-        Some("color" | "set-color") => {
-            let name = require_first(parsed, "tag name")?;
-            let color = parsed.flags.get("color").unwrap_or(positional(1));
-            set_color(vault, writer(vault), name, color)?
-        }
-        Some("rename") => {
-            let from = require_first(parsed, "old tag name")?;
-            rename(vault, writer(vault), from, positional(1))?
-        }
-        Some("remove-from-note") => {
-            let id = require_first(parsed, "note id")?;
-            remove_from_note(vault, writer(vault), id, positional(1))?
-        }
-        Some("merge") => {
-            let source = require_first(parsed, "source tag")?;
-            merge(vault, writer(vault), source, positional(1))?
-        }
-        Some("delete") => {
-            if !parsed.flags.has("yes") {
-                return Err("Pass --yes to delete a tag".into());
-            }
-            let name = normalized(require_first(parsed, "tag name")?)?;
-            let writer = writer(vault);
-            let deleted = writer
-                .notes
-                .delete_tag(&writer.open, name)
-                .map_err(notes_error)?;
-            kept(name, deleted.failed.iter().map(|note| note.title.as_str()))?;
-            json!({ "success": true })
-        }
         Some(subcommand) if usage_names(USAGE, subcommand) => return Err(not_ported(parsed)),
         _ => return Err(USAGE.into()),
     };
@@ -81,11 +63,47 @@ pub fn run(parsed: &ParsedCli, io: &mut dyn CliIo, vault: &VaultContext) -> CliR
     Ok(())
 }
 
-fn writer(vault: &VaultContext) -> &HeadlessWriter {
-    vault
-        .writer
-        .as_ref()
-        .expect("a write command opens the vault through the headless writer")
+fn write(
+    parsed: &ParsedCli,
+    io: &mut dyn CliIo,
+    vault: &VaultContext,
+    writer: &HeadlessWriter,
+) -> CliResult {
+    let positional = |index: usize| parsed.positionals.get(index).map_or("", String::as_str);
+    let value = match parsed.subcommand.as_deref() {
+        Some("color" | "set-color") => {
+            let name = require_first(parsed, "tag name")?;
+            let color = parsed.flags.get("color").unwrap_or(positional(1));
+            set_color(vault, writer, name, color)?
+        }
+        Some("rename") => {
+            let from = require_first(parsed, "old tag name")?;
+            rename(vault, writer, from, positional(1))?
+        }
+        Some("remove-from-note") => {
+            let id = require_first(parsed, "note id")?;
+            remove_from_note(vault, writer, id, positional(1))?
+        }
+        Some("merge") => {
+            let source = require_first(parsed, "source tag")?;
+            merge(vault, writer, source, positional(1))?
+        }
+        Some("delete") => {
+            if !parsed.flags.has("yes") {
+                return Err("Pass --yes to delete a tag".into());
+            }
+            let name = normalized(require_first(parsed, "tag name")?)?;
+            let deleted = writer
+                .notes
+                .delete_tag(&writer.open, name)
+                .map_err(notes_error)?;
+            kept(name, deleted.failed.iter().map(|note| note.title.as_str()))?;
+            json!({ "success": true })
+        }
+        _ => unreachable!("tags::opener routes only the WRITES here"),
+    };
+    print(io, parsed.json, Some(&value));
+    Ok(())
 }
 
 fn require_first<'a>(parsed: &'a ParsedCli, label: &str) -> Result<&'a str, CliError> {

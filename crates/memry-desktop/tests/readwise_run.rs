@@ -10,6 +10,7 @@
 //! | a server update defers a user-started write for 2 s               | `note-writer.ts:223-245` (dep. 12) |
 //! | the cursor stays put on an empty window and never moves back      | `sync-service.test.ts:809`       |
 //! | a cancelled run writes nothing and keeps the cursor               | `sync-service.test.ts:284`       |
+//! | a run cancelled in its last image download saves no image         | - (Electron cannot cancel it)    |
 //! | a book deleted in Readwise keeps its note and stops syncing       | `sync-service.test.ts:401`       |
 //! | a missing note becomes `note-deleted`, not while indexing         | `sync-service.test.ts:424`, D9   |
 //! | a note naming the book by `readwise_url` is adopted               | `rebuild-links.ts`, D11          |
@@ -150,6 +151,9 @@ fn serve(books: &Books, docs: &Books, image: &ImageHook, fail: &Fail, seen: &See
         path if path.starts_with("/img/") => {
             if let Some(hook) = image.lock().unwrap().as_ref() {
                 hook();
+            }
+            if path.starts_with("/img/slow") {
+                return Reply::Drip("image/png");
             }
             Reply::Answer {
                 status: 200,
@@ -351,6 +355,17 @@ impl Vault {
         readwise
             .filter(|entry| entry.importer.as_deref() == Some("readwise"))
             .count()
+    }
+
+    /// Every file in the note's attachments folder, a write's `.<hex>.tmp` included.
+    fn attachment_files(&self, note_id: &str) -> Vec<String> {
+        let Ok(entries) = fs::read_dir(self.e.vault.join("attachments").join(note_id)) else {
+            return Vec::new();
+        };
+        let names = entries.map(|entry| entry.unwrap().file_name());
+        names
+            .map(|name| name.to_string_lossy().into_owned())
+            .collect()
     }
 
     fn markdown_files(&self) -> usize {
@@ -573,6 +588,7 @@ fn a_server_update_defers_a_user_started_write_for_two_seconds() {
         library: &v.library,
         state: &state,
         base: &base,
+        cancel: &CancellationToken::new(),
     };
     let reset = UpsertOptions {
         reset: true,
@@ -663,6 +679,38 @@ fn a_cancelled_run_writes_nothing_and_keeps_the_cursor() {
 
     // The next run covers the same window.
     assert_eq!(v.run().counts.added, 1);
+}
+
+/// A stop during the last book's image download ends the download at once: no image is saved
+/// and the cursor stays, so the next run reads the book again and writes the image in.
+#[test]
+fn a_run_cancelled_in_its_last_image_download_saves_no_image_and_keeps_the_cursor() {
+    let v = vault(&[], Vec::new());
+    let image = format!("![]({}/img/a.png)", v.server_url);
+    let highlights = vec![highlight(11, &image, "2026-10-22T18:05:00.000Z")];
+    *v.books.lock().unwrap() = vec![book(1, highlights)];
+    let state = v.state();
+    let cursor = "2026-10-01T00:00:00.000Z";
+    state.set_cursor(cursor).unwrap();
+    let cancel = CancellationToken::new();
+    let stop = cancel.clone();
+    // The stop lands while the image is on its way; the fake answers it right after.
+    *v.image.lock().unwrap() = Some(Box::new(move || stop.cancel()));
+
+    let run = v.run_with(&Unobserved, &cancel);
+    assert!(run.cancelled, "{run:?}");
+    assert_eq!(state.cursor().unwrap().as_deref(), Some(cursor));
+    let (note_id, _) = v.link(1).expect("the note is created before its images");
+    assert_eq!(v.attachment_files(&note_id), Vec::<String>::new());
+
+    *v.image.lock().unwrap() = None;
+    v.run();
+    assert_eq!(
+        v.attachment_files(&note_id).len(),
+        1,
+        "the next run saves it"
+    );
+    assert!(v.note(1).content.contains("rw-"), "and writes it in");
 }
 
 #[test]
@@ -784,6 +832,7 @@ fn a_reimport_over_stray_markers_leaves_one_readable_section() {
         library: &v.library,
         state: &state,
         base: &base,
+        cancel: &CancellationToken::new(),
     };
     let reset = UpsertOptions {
         reset: true,

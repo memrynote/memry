@@ -24,8 +24,8 @@ use base64::engine::general_purpose::STANDARD;
 use rusqlite::{Connection, params};
 use serde_json::{Value, json};
 
+use crate::api::auth::LocalDevice;
 use crate::api::errors::{AuthError, StorageError};
-use crate::api::tasks::Tasks;
 use crate::seams::secure_store::SecureStore;
 use crate::storage::Db;
 use crate::storage::repositories::Change;
@@ -240,11 +240,18 @@ pub struct CustomIconStore {
 
 impl CustomIconStore {
     pub(crate) fn over(db: Db, store: &Arc<dyn SecureStore>) -> Result<Self, AuthError> {
-        let tasks = Tasks::over(db, store)?;
-        Ok(Self {
-            db: tasks.db,
-            device_id: tasks.device_id,
-        })
+        Ok(Self::for_device(
+            db,
+            &LocalDevice::from_store(store.as_ref())?,
+        ))
+    }
+
+    /// [`Self::over`] under `device`, the public half of a device key (#3552).
+    pub(crate) fn for_device(db: Db, device: &LocalDevice) -> Self {
+        Self {
+            db,
+            device_id: device.device_id().to_owned(),
+        }
     }
 
     pub fn list(&self) -> Result<CustomIcons, StorageError> {

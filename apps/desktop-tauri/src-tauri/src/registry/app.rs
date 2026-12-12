@@ -1,4 +1,4 @@
-//! The app info command and the navigation event.
+//! The app info command, the navigation event and the offered-link event.
 
 macro_rules! app {
     (commands $($chain:tt)*) => {
@@ -9,6 +9,7 @@ macro_rules! app {
     (events $($chain:tt)*) => {
         chain!(events [
             crate::events::AppNavigationRequestedEvent,
+            crate::events::ExternalLinkOfferedEvent,
         ] $($chain)*)
     };
 }

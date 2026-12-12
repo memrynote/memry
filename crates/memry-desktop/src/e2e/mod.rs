@@ -11,6 +11,8 @@ pub mod crdt_body;
 pub mod debug;
 pub mod dialog_queue;
 mod gate;
+#[cfg(any(test, feature = "e2e"))]
+pub mod pdf_inspect;
 pub mod sync_pull;
 #[cfg(feature = "e2e")]
 pub mod vault;

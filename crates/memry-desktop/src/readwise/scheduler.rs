@@ -154,6 +154,19 @@ pub struct ReadwiseRuns {
     closing: CancellationToken,
     tick: Duration,
     ticker: Mutex<Option<JoinHandle<()>>>,
+    /// The book commands in flight (`book_commands`), which the vault close waits for too.
+    commands: Mutex<usize>,
+    commands_done: Condvar,
+}
+
+/// A book command in flight: counted until it drops, a panic too.
+pub(super) struct Command<'a>(&'a ReadwiseRuns);
+
+impl Drop for Command<'_> {
+    fn drop(&mut self) {
+        *lock(&self.0.commands) -= 1;
+        self.0.commands_done.notify_all();
+    }
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -170,6 +183,8 @@ impl ReadwiseRuns {
             closing: CancellationToken::new(),
             tick: TICK,
             ticker: Mutex::new(None),
+            commands: Mutex::new(0),
+            commands_done: Condvar::new(),
         };
         runs.flag_switched_on_logged();
         runs
@@ -230,14 +245,15 @@ impl ReadwiseRuns {
         }
     }
 
-    /// The quit: tells the tick and the run in flight to stop at their next check, and refuses
-    /// a new run, without waiting (Electron's `stop()`, `runtime-effects.ts:94-97`). The vault
+    /// The quit: tells the tick, the run and the book commands in flight to stop at their next
+    /// check, and refuses a new run or command, without waiting (Electron's `stop()`, `runtime-effects.ts:94-97`). The vault
     /// close's [`Self::stop`] waits for them.
     pub fn begin_stop(&self) {
         self.closing.cancel();
     }
 
-    /// The vault is closing: stops the tick and the run in flight, and waits for both.
+    /// The vault is closing: stops the tick, the run and the book commands in flight, and waits
+    /// for them all.
     pub fn stop(&self) {
         self.closing.cancel();
         let ticker = lock(&self.ticker).take();
@@ -250,6 +266,30 @@ impl ReadwiseRuns {
         if let Some(slot) = current {
             let _ = slot.wait();
         }
+        let commands = lock(&self.commands);
+        drop(
+            self.commands_done
+                .wait_while(commands, |n| *n > 0)
+                .unwrap_or_else(|e| e.into_inner()),
+        );
+    }
+
+    /// Cancelled once the vault is closing: a book command's Readwise reads and its write stop
+    /// on it.
+    pub(super) fn closing(&self) -> &CancellationToken {
+        &self.closing
+    }
+
+    /// Counts a book command in the stop's wait, or `None` once the vault is closing. Checked
+    /// under the count's lock, so a command either counts before [`Self::stop`] waits or
+    /// never starts.
+    pub(super) fn enter_command(&self) -> Option<Command<'_>> {
+        let mut commands = lock(&self.commands);
+        if self.closing.is_cancelled() {
+            return None;
+        }
+        *commands += 1;
+        Some(Command(self))
     }
 
     /// `canPull`: a run may start now.

@@ -54,11 +54,11 @@ impl ReadwiseSlot {
         stop(old);
     }
 
-    /// The quit's `stop-schedulers` step (Electron `index.ts:2243-2244`): cancels what it holds
-    /// without waiting, and stops every build that reaches it later (the launch build, an open
-    /// in the quit) instead of starting it. A book write is not cancellable (an image download
-    /// takes up to 90 s), so the wait stays in the vault close, behind sync's final push. The
-    /// cursor stays where the last completed run left it.
+    /// The quit's `stop-schedulers` step (Electron `index.ts:2243-2244`): cancels what it holds,
+    /// the run and the book commands, without waiting, and stops every build that reaches it
+    /// later (the launch build, an open in the quit) instead of starting it. The wait for them
+    /// stays in the vault close, behind sync's final push. The cursor stays where the last
+    /// completed run left it.
     pub fn quit_step(self: &Arc<Self>) -> StepFn {
         let slot = Arc::clone(self);
         Arc::new(move |_, _| {

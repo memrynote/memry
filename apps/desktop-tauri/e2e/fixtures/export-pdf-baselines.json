@@ -1,0 +1,1006 @@
+{
+  "source": {
+    "electronCommit": "e07953dd50af737ffc5fb861c456b032305fc778",
+    "electron": "43.1.1",
+    "chromium": "150.0.7871.114",
+    "machine": "darwin-arm64 27.0.0",
+    "measuredWith": "e2e_pdf_inspect (72 DPI renders, pdfium)",
+    "regenerate": "node apps/desktop-tauri/e2e/scripts/export-pdf-baselines.mjs --electron <main checkout> --tauri <e2e build>"
+  },
+  "export": {
+    "handler": "notes:export-pdf",
+    "includeMetadata": true,
+    "marginsIn": 0.5,
+    "printBackground": true
+  },
+  "notes": {
+    "headings": {
+      "A4": {
+        "pageCount": 2,
+        "pageSize": {
+          "widthPt": 595.92,
+          "heightPt": 842.88
+        },
+        "blankPages": [],
+        "firstLine": {
+          "text": "headings",
+          "topPt": 41
+        },
+        "lastLine": {
+          "text": "The headings fixture ends here.",
+          "bottomPt": 245
+        },
+        "pages": [
+          {
+            "widthPt": 595.92,
+            "heightPt": 842.88,
+            "ink": {
+              "left": 36,
+              "top": 41,
+              "right": 35,
+              "bottom": 88
+            },
+            "tintedRatio": 0.0207,
+            "saturatedRatio": 0
+          },
+          {
+            "widthPt": 595.92,
+            "heightPt": 842.88,
+            "ink": {
+              "left": 36,
+              "top": 38,
+              "right": 35,
+              "bottom": 245
+            },
+            "tintedRatio": 0.0173,
+            "saturatedRatio": 0
+          }
+        ]
+      },
+      "Letter": {
+        "pageCount": 2,
+        "pageSize": {
+          "widthPt": 612,
+          "heightPt": 792
+        },
+        "blankPages": [],
+        "firstLine": {
+          "text": "headings",
+          "topPt": 41
+        },
+        "lastLine": {
+          "text": "The headings fixture ends here.",
+          "bottomPt": 129
+        },
+        "pages": [
+          {
+            "widthPt": 612,
+            "heightPt": 792,
+            "ink": {
+              "left": 36,
+              "top": 41,
+              "right": 36,
+              "bottom": 78
+            },
+            "tintedRatio": 0.0194,
+            "saturatedRatio": 0
+          },
+          {
+            "widthPt": 612,
+            "heightPt": 792,
+            "ink": {
+              "left": 36,
+              "top": 41,
+              "right": 36,
+              "bottom": 129
+            },
+            "tintedRatio": 0.0189,
+            "saturatedRatio": 0
+          }
+        ]
+      },
+      "Legal": {
+        "pageCount": 2,
+        "pageSize": {
+          "widthPt": 612,
+          "heightPt": 1008
+        },
+        "blankPages": [],
+        "firstLine": {
+          "text": "headings",
+          "topPt": 41
+        },
+        "lastLine": {
+          "text": "The headings fixture ends here.",
+          "bottomPt": 563
+        },
+        "pages": [
+          {
+            "widthPt": 612,
+            "heightPt": 1008,
+            "ink": {
+              "left": 36,
+              "top": 41,
+              "right": 36,
+              "bottom": 99
+            },
+            "tintedRatio": 0.0196,
+            "saturatedRatio": 0
+          },
+          {
+            "widthPt": 612,
+            "heightPt": 1008,
+            "ink": {
+              "left": 36,
+              "top": 38,
+              "right": 36,
+              "bottom": 563
+            },
+            "tintedRatio": 0.01,
+            "saturatedRatio": 0
+          }
+        ]
+      }
+    },
+    "code": {
+      "A4": {
+        "pageCount": 2,
+        "pageSize": {
+          "widthPt": 595.92,
+          "heightPt": 842.88
+        },
+        "blankPages": [],
+        "firstLine": {
+          "text": "code",
+          "topPt": 42
+        },
+        "lastLine": {
+          "text": "The code fixture ends here.",
+          "bottomPt": 703.9
+        },
+        "pages": [
+          {
+            "widthPt": 595.92,
+            "heightPt": 842.88,
+            "ink": {
+              "left": 36,
+              "top": 42,
+              "right": 35,
+              "bottom": 82
+            },
+            "tintedRatio": 0.2063,
+            "saturatedRatio": 0
+          },
+          {
+            "widthPt": 595.92,
+            "heightPt": 842.88,
+            "ink": {
+              "left": 36,
+              "top": 36,
+              "right": 35,
+              "bottom": 703.9
+            },
+            "tintedRatio": 0.044,
+            "saturatedRatio": 0
+          }
+        ]
+      },
+      "Letter": {
+        "pageCount": 2,
+        "pageSize": {
+          "widthPt": 612,
+          "heightPt": 792
+        },
+        "blankPages": [],
+        "firstLine": {
+          "text": "code",
+          "topPt": 42
+        },
+        "lastLine": {
+          "text": "The code fixture ends here.",
+          "bottomPt": 653
+        },
+        "pages": [
+          {
+            "widthPt": 612,
+            "heightPt": 792,
+            "ink": {
+              "left": 36,
+              "top": 42,
+              "right": 36,
+              "bottom": 42
+            },
+            "tintedRatio": 0.2117,
+            "saturatedRatio": 0
+          },
+          {
+            "widthPt": 612,
+            "heightPt": 792,
+            "ink": {
+              "left": 36,
+              "top": 36,
+              "right": 36,
+              "bottom": 653
+            },
+            "tintedRatio": 0.047,
+            "saturatedRatio": 0
+          }
+        ]
+      },
+      "Legal": {
+        "pageCount": 1,
+        "pageSize": {
+          "widthPt": 612,
+          "heightPt": 1008
+        },
+        "blankPages": [],
+        "firstLine": {
+          "text": "code",
+          "topPt": 42
+        },
+        "lastLine": {
+          "text": "The code fixture ends here.",
+          "bottomPt": 139
+        },
+        "pages": [
+          {
+            "widthPt": 612,
+            "heightPt": 1008,
+            "ink": {
+              "left": 36,
+              "top": 42,
+              "right": 36,
+              "bottom": 139
+            },
+            "tintedRatio": 0.2033,
+            "saturatedRatio": 0
+          }
+        ]
+      }
+    },
+    "table": {
+      "A4": {
+        "pageCount": 1,
+        "pageSize": {
+          "widthPt": 595.92,
+          "heightPt": 842.88
+        },
+        "blankPages": [],
+        "firstLine": {
+          "text": "table",
+          "topPt": 40
+        },
+        "lastLine": {
+          "text": "The table fixture ends here.",
+          "bottomPt": 157
+        },
+        "pages": [
+          {
+            "widthPt": 595.92,
+            "heightPt": 842.88,
+            "ink": {
+              "left": 67,
+              "top": 40,
+              "right": 35,
+              "bottom": 157
+            },
+            "tintedRatio": 0.2478,
+            "saturatedRatio": 0
+          }
+        ]
+      },
+      "Letter": {
+        "pageCount": 1,
+        "pageSize": {
+          "widthPt": 612,
+          "heightPt": 792
+        },
+        "blankPages": [],
+        "firstLine": {
+          "text": "table",
+          "topPt": 41
+        },
+        "lastLine": {
+          "text": "The table fixture ends here.",
+          "bottomPt": 87
+        },
+        "pages": [
+          {
+            "widthPt": 612,
+            "heightPt": 792,
+            "ink": {
+              "left": 68,
+              "top": 41,
+              "right": 36,
+              "bottom": 87
+            },
+            "tintedRatio": 0.2741,
+            "saturatedRatio": 0
+          }
+        ]
+      },
+      "Legal": {
+        "pageCount": 1,
+        "pageSize": {
+          "widthPt": 612,
+          "heightPt": 1008
+        },
+        "blankPages": [],
+        "firstLine": {
+          "text": "table",
+          "topPt": 41
+        },
+        "lastLine": {
+          "text": "The table fixture ends here.",
+          "bottomPt": 303
+        },
+        "pages": [
+          {
+            "widthPt": 612,
+            "heightPt": 1008,
+            "ink": {
+              "left": 68,
+              "top": 41,
+              "right": 36,
+              "bottom": 303
+            },
+            "tintedRatio": 0.2153,
+            "saturatedRatio": 0
+          }
+        ]
+      }
+    },
+    "image": {
+      "A4": {
+        "pageCount": 1,
+        "pageSize": {
+          "widthPt": 595.92,
+          "heightPt": 842.88
+        },
+        "blankPages": [],
+        "firstLine": {
+          "text": "image",
+          "topPt": 41
+        },
+        "lastLine": {
+          "text": "The image fixture ends here.",
+          "bottomPt": 319
+        },
+        "pages": [
+          {
+            "widthPt": 595.92,
+            "heightPt": 842.88,
+            "ink": {
+              "left": 36,
+              "top": 41,
+              "right": 35,
+              "bottom": 319
+            },
+            "tintedRatio": 0.0056,
+            "saturatedRatio": 0.1449
+          }
+        ]
+      },
+      "Letter": {
+        "pageCount": 1,
+        "pageSize": {
+          "widthPt": 612,
+          "heightPt": 792
+        },
+        "blankPages": [],
+        "firstLine": {
+          "text": "image",
+          "topPt": 41
+        },
+        "lastLine": {
+          "text": "The image fixture ends here.",
+          "bottomPt": 268
+        },
+        "pages": [
+          {
+            "widthPt": 612,
+            "heightPt": 792,
+            "ink": {
+              "left": 36,
+              "top": 41,
+              "right": 36,
+              "bottom": 268
+            },
+            "tintedRatio": 0.0052,
+            "saturatedRatio": 0.15
+          }
+        ]
+      },
+      "Legal": {
+        "pageCount": 1,
+        "pageSize": {
+          "widthPt": 612,
+          "heightPt": 1008
+        },
+        "blankPages": [],
+        "firstLine": {
+          "text": "image",
+          "topPt": 41
+        },
+        "lastLine": {
+          "text": "The image fixture ends here.",
+          "bottomPt": 484
+        },
+        "pages": [
+          {
+            "widthPt": 612,
+            "heightPt": 1008,
+            "ink": {
+              "left": 36,
+              "top": 41,
+              "right": 36,
+              "bottom": 484
+            },
+            "tintedRatio": 0.0041,
+            "saturatedRatio": 0.1178
+          }
+        ]
+      }
+    },
+    "long": {
+      "A4": {
+        "pageCount": 14,
+        "pageSize": {
+          "widthPt": 595.92,
+          "heightPt": 842.88
+        },
+        "blankPages": [],
+        "firstLine": {
+          "text": "long",
+          "topPt": 42
+        },
+        "lastLine": {
+          "text": "The last paragraph of the long fixture.",
+          "bottomPt": 304
+        },
+        "pages": [
+          {
+            "widthPt": 595.92,
+            "heightPt": 842.88,
+            "ink": {
+              "left": 36,
+              "top": 42,
+              "right": 35,
+              "bottom": 46
+            },
+            "tintedRatio": 0.0284,
+            "saturatedRatio": 0
+          },
+          {
+            "widthPt": 595.92,
+            "heightPt": 842.88,
+            "ink": {
+              "left": 36,
+              "top": 41,
+              "right": 35,
+              "bottom": 46
+            },
+            "tintedRatio": 0.031,
+            "saturatedRatio": 0
+          },
+          {
+            "widthPt": 595.92,
+            "heightPt": 842.88,
+            "ink": {
+              "left": 36,
+              "top": 40,
+              "right": 35,
+              "bottom": 44
+            },
+            "tintedRatio": 0.0308,
+            "saturatedRatio": 0
+          },
+          {
+            "widthPt": 595.92,
+            "heightPt": 842.88,
+            "ink": {
+              "left": 36,
+              "top": 41,
+              "right": 35,
+              "bottom": 41
+            },
+            "tintedRatio": 0.0289,
+            "saturatedRatio": 0
+          },
+          {
+            "widthPt": 595.92,
+            "heightPt": 842.88,
+            "ink": {
+              "left": 36,
+              "top": 41,
+              "right": 35,
+              "bottom": 46
+            },
+            "tintedRatio": 0.0304,
+            "saturatedRatio": 0
+          },
+          {
+            "widthPt": 595.92,
+            "heightPt": 842.88,
+            "ink": {
+              "left": 36,
+              "top": 40,
+              "right": 35,
+              "bottom": 44
+            },
+            "tintedRatio": 0.0305,
+            "saturatedRatio": 0
+          },
+          {
+            "widthPt": 595.92,
+            "heightPt": 842.88,
+            "ink": {
+              "left": 36,
+              "top": 41,
+              "right": 35,
+              "bottom": 41
+            },
+            "tintedRatio": 0.0293,
+            "saturatedRatio": 0
+          },
+          {
+            "widthPt": 595.92,
+            "heightPt": 842.88,
+            "ink": {
+              "left": 36,
+              "top": 41,
+              "right": 35,
+              "bottom": 46
+            },
+            "tintedRatio": 0.0306,
+            "saturatedRatio": 0
+          },
+          {
+            "widthPt": 595.92,
+            "heightPt": 842.88,
+            "ink": {
+              "left": 36,
+              "top": 40,
+              "right": 35,
+              "bottom": 44
+            },
+            "tintedRatio": 0.0304,
+            "saturatedRatio": 0
+          },
+          {
+            "widthPt": 595.92,
+            "heightPt": 842.88,
+            "ink": {
+              "left": 36,
+              "top": 41,
+              "right": 35,
+              "bottom": 41
+            },
+            "tintedRatio": 0.0289,
+            "saturatedRatio": 0
+          },
+          {
+            "widthPt": 595.92,
+            "heightPt": 842.88,
+            "ink": {
+              "left": 36,
+              "top": 41,
+              "right": 35,
+              "bottom": 46
+            },
+            "tintedRatio": 0.0309,
+            "saturatedRatio": 0
+          },
+          {
+            "widthPt": 595.92,
+            "heightPt": 842.88,
+            "ink": {
+              "left": 36,
+              "top": 40,
+              "right": 35,
+              "bottom": 44
+            },
+            "tintedRatio": 0.0305,
+            "saturatedRatio": 0
+          },
+          {
+            "widthPt": 595.92,
+            "heightPt": 842.88,
+            "ink": {
+              "left": 36,
+              "top": 41,
+              "right": 35,
+              "bottom": 41
+            },
+            "tintedRatio": 0.0292,
+            "saturatedRatio": 0
+          },
+          {
+            "widthPt": 595.92,
+            "heightPt": 842.88,
+            "ink": {
+              "left": 36,
+              "top": 41,
+              "right": 35,
+              "bottom": 304
+            },
+            "tintedRatio": 0.0194,
+            "saturatedRatio": 0
+          }
+        ]
+      },
+      "Letter": {
+        "pageCount": 16,
+        "pageSize": {
+          "widthPt": 612,
+          "heightPt": 792
+        },
+        "blankPages": [],
+        "firstLine": {
+          "text": "long",
+          "topPt": 42
+        },
+        "lastLine": {
+          "text": "The last paragraph of the long fixture.",
+          "bottomPt": 543
+        },
+        "pages": [
+          {
+            "widthPt": 612,
+            "heightPt": 792,
+            "ink": {
+              "left": 36,
+              "top": 42,
+              "right": 36,
+              "bottom": 102
+            },
+            "tintedRatio": 0.0259,
+            "saturatedRatio": 0
+          },
+          {
+            "widthPt": 612,
+            "heightPt": 792,
+            "ink": {
+              "left": 36,
+              "top": 40,
+              "right": 36,
+              "bottom": 55
+            },
+            "tintedRatio": 0.0284,
+            "saturatedRatio": 0
+          },
+          {
+            "widthPt": 612,
+            "heightPt": 792,
+            "ink": {
+              "left": 36,
+              "top": 41,
+              "right": 36,
+              "bottom": 77
+            },
+            "tintedRatio": 0.0284,
+            "saturatedRatio": 0
+          },
+          {
+            "widthPt": 612,
+            "heightPt": 792,
+            "ink": {
+              "left": 36,
+              "top": 41,
+              "right": 36,
+              "bottom": 140
+            },
+            "tintedRatio": 0.0243,
+            "saturatedRatio": 0
+          },
+          {
+            "widthPt": 612,
+            "heightPt": 792,
+            "ink": {
+              "left": 36,
+              "top": 40,
+              "right": 36,
+              "bottom": 55
+            },
+            "tintedRatio": 0.0281,
+            "saturatedRatio": 0
+          },
+          {
+            "widthPt": 612,
+            "heightPt": 792,
+            "ink": {
+              "left": 36,
+              "top": 41,
+              "right": 36,
+              "bottom": 77
+            },
+            "tintedRatio": 0.0277,
+            "saturatedRatio": 0
+          },
+          {
+            "widthPt": 612,
+            "heightPt": 792,
+            "ink": {
+              "left": 36,
+              "top": 41,
+              "right": 36,
+              "bottom": 138
+            },
+            "tintedRatio": 0.0249,
+            "saturatedRatio": 0
+          },
+          {
+            "widthPt": 612,
+            "heightPt": 792,
+            "ink": {
+              "left": 36,
+              "top": 40,
+              "right": 36,
+              "bottom": 55
+            },
+            "tintedRatio": 0.0283,
+            "saturatedRatio": 0
+          },
+          {
+            "widthPt": 612,
+            "heightPt": 792,
+            "ink": {
+              "left": 36,
+              "top": 41,
+              "right": 36,
+              "bottom": 77
+            },
+            "tintedRatio": 0.0276,
+            "saturatedRatio": 0
+          },
+          {
+            "widthPt": 612,
+            "heightPt": 792,
+            "ink": {
+              "left": 36,
+              "top": 41,
+              "right": 36,
+              "bottom": 138
+            },
+            "tintedRatio": 0.024,
+            "saturatedRatio": 0
+          },
+          {
+            "widthPt": 612,
+            "heightPt": 792,
+            "ink": {
+              "left": 36,
+              "top": 40,
+              "right": 36,
+              "bottom": 55
+            },
+            "tintedRatio": 0.0297,
+            "saturatedRatio": 0
+          },
+          {
+            "widthPt": 612,
+            "heightPt": 792,
+            "ink": {
+              "left": 36,
+              "top": 41,
+              "right": 36,
+              "bottom": 57
+            },
+            "tintedRatio": 0.0285,
+            "saturatedRatio": 0
+          },
+          {
+            "widthPt": 612,
+            "heightPt": 792,
+            "ink": {
+              "left": 36,
+              "top": 40,
+              "right": 36,
+              "bottom": 55
+            },
+            "tintedRatio": 0.0284,
+            "saturatedRatio": 0
+          },
+          {
+            "widthPt": 612,
+            "heightPt": 792,
+            "ink": {
+              "left": 36,
+              "top": 41,
+              "right": 36,
+              "bottom": 77
+            },
+            "tintedRatio": 0.0279,
+            "saturatedRatio": 0
+          },
+          {
+            "widthPt": 612,
+            "heightPt": 792,
+            "ink": {
+              "left": 36,
+              "top": 41,
+              "right": 36,
+              "bottom": 51
+            },
+            "tintedRatio": 0.0268,
+            "saturatedRatio": 0
+          },
+          {
+            "widthPt": 612,
+            "heightPt": 792,
+            "ink": {
+              "left": 36,
+              "top": 41,
+              "right": 41,
+              "bottom": 543
+            },
+            "tintedRatio": 0.0085,
+            "saturatedRatio": 0
+          }
+        ]
+      },
+      "Legal": {
+        "pageCount": 12,
+        "pageSize": {
+          "widthPt": 612,
+          "heightPt": 1008
+        },
+        "blankPages": [],
+        "firstLine": {
+          "text": "long",
+          "topPt": 42
+        },
+        "lastLine": {
+          "text": "The last paragraph of the long fixture.",
+          "bottomPt": 321
+        },
+        "pages": [
+          {
+            "widthPt": 612,
+            "heightPt": 1008,
+            "ink": {
+              "left": 36,
+              "top": 42,
+              "right": 36,
+              "bottom": 69
+            },
+            "tintedRatio": 0.0287,
+            "saturatedRatio": 0
+          },
+          {
+            "widthPt": 612,
+            "heightPt": 1008,
+            "ink": {
+              "left": 36,
+              "top": 41,
+              "right": 36,
+              "bottom": 63
+            },
+            "tintedRatio": 0.0283,
+            "saturatedRatio": 0
+          },
+          {
+            "widthPt": 612,
+            "heightPt": 1008,
+            "ink": {
+              "left": 36,
+              "top": 40,
+              "right": 36,
+              "bottom": 130
+            },
+            "tintedRatio": 0.027,
+            "saturatedRatio": 0
+          },
+          {
+            "widthPt": 612,
+            "heightPt": 1008,
+            "ink": {
+              "left": 36,
+              "top": 40,
+              "right": 36,
+              "bottom": 130
+            },
+            "tintedRatio": 0.0268,
+            "saturatedRatio": 0
+          },
+          {
+            "widthPt": 612,
+            "heightPt": 1008,
+            "ink": {
+              "left": 36,
+              "top": 40,
+              "right": 36,
+              "bottom": 130
+            },
+            "tintedRatio": 0.0271,
+            "saturatedRatio": 0
+          },
+          {
+            "widthPt": 612,
+            "heightPt": 1008,
+            "ink": {
+              "left": 36,
+              "top": 40,
+              "right": 36,
+              "bottom": 130
+            },
+            "tintedRatio": 0.0274,
+            "saturatedRatio": 0
+          },
+          {
+            "widthPt": 612,
+            "heightPt": 1008,
+            "ink": {
+              "left": 36,
+              "top": 40,
+              "right": 36,
+              "bottom": 128
+            },
+            "tintedRatio": 0.027,
+            "saturatedRatio": 0
+          },
+          {
+            "widthPt": 612,
+            "heightPt": 1008,
+            "ink": {
+              "left": 36,
+              "top": 40,
+              "right": 36,
+              "bottom": 128
+            },
+            "tintedRatio": 0.0272,
+            "saturatedRatio": 0
+          },
+          {
+            "widthPt": 612,
+            "heightPt": 1008,
+            "ink": {
+              "left": 36,
+              "top": 40,
+              "right": 36,
+              "bottom": 42
+            },
+            "tintedRatio": 0.0296,
+            "saturatedRatio": 0
+          },
+          {
+            "widthPt": 612,
+            "heightPt": 1008,
+            "ink": {
+              "left": 36,
+              "top": 41,
+              "right": 36,
+              "bottom": 43
+            },
+            "tintedRatio": 0.0296,
+            "saturatedRatio": 0
+          },
+          {
+            "widthPt": 612,
+            "heightPt": 1008,
+            "ink": {
+              "left": 36,
+              "top": 41,
+              "right": 36,
+              "bottom": 43
+            },
+            "tintedRatio": 0.029,
+            "saturatedRatio": 0
+          },
+          {
+            "widthPt": 612,
+            "heightPt": 1008,
+            "ink": {
+              "left": 36,
+              "top": 41,
+              "right": 36,
+              "bottom": 321
+            },
+            "tintedRatio": 0.0198,
+            "saturatedRatio": 0
+          }
+        ]
+      }
+    }
+  }
+}
