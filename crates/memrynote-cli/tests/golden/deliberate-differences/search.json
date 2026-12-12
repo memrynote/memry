@@ -42,10 +42,10 @@
     "test": "crates/memrynote-cli/tests/search_graph.rs search_text_is_the_apps_search_as_a_flat_list; golden scenario search-text"
   },
   {
-    "case": "`search <text>`: limits, dates, a failed read and the device",
-    "typescript": "Every match, then `--offset`/`--limit`; any text length; `--from`/`--to` compared as strings with `modifiedAt`; a failed read exited 1; no device needed.",
-    "rust": "Each kind gives at most its 100 best before `--offset`/`--limit` apply; a text over 500 characters exits 1 (`Search text must be 500 characters or fewer`); `--from`/`--to` must be a date (`YYYY-MM-DD`, `--to` taking the whole day as before) or an ISO time, else exit 1 (`--from and --to take a date (YYYY-MM-DD) or an ISO time`); a failed index read is logged and answers `[]`, as the app's palette does; and it needs `device-id.pub` (`Open MemryNote once, then run this command again.`), since the searcher reads the AI settings under the device. `search` with no words still answers `[]` without it.",
+    "case": "`search <text>`: limits and dates",
+    "typescript": "Every match, then `--offset`/`--limit`; any text length; `--from`/`--to` compared as strings with `modifiedAt`.",
+    "rust": "Each kind gives at most its 100 best before `--offset`/`--limit` apply; a text over 500 characters exits 1 (`Search text must be 500 characters or fewer`); `--from`/`--to` must be a date (`YYYY-MM-DD`, `--to` taking the whole day as before) or an ISO time, else exit 1 (`--from and --to take a date (YYYY-MM-DD) or an ISO time`). As the TypeScript, it needs no device, and an index it cannot read exits 1 (`The search index cannot be read here (<reason>). Open MemryNote, which repairs it, then run this command again.`, as `search stats`).",
     "approval": "Kaan's decision of 12 Dec (OWNER-35-SEARCH, #3552): `search <text>` runs the app's searcher, keeps the TypeScript's flat list, and records each kind or order the app does not share; no kinds are added to the app.",
-    "test": "crates/memrynote-cli/tests/search_graph.rs search_text_is_the_apps_search_as_a_flat_list; golden scenario search-text"
+    "test": "crates/memrynote-cli/tests/search_graph.rs search_text_is_the_apps_search_as_a_flat_list, search_text_fails_on_an_index_it_cannot_read; golden scenario search-text"
   }
 ]

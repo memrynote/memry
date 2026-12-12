@@ -5,21 +5,17 @@
 //! app searches notes, journal days, tasks and captures; the kinds only the TypeScript searched
 //! (reminders, templates, calendar events) find nothing (`deliberate-differences/search.json`).
 
-use std::path::PathBuf;
-use std::sync::Arc;
-
-use memry_desktop::registry::AppConfig;
 use memry_desktop::search::view::{ContentType, SearchResultItem, SearchResultMetadata};
-use memry_desktop::search::{DateRange, Invalid, SearchQueryInput, Searcher};
-use memry_desktop::session::HeadlessDomain;
-use memry_desktop::settings::SettingsService;
+use memry_desktop::search::{DateRange, Invalid, QueryError, SearchQueryInput, Searcher};
+use memry_desktop::session::OpenVault;
+use memry_desktop::sync::first_sync_running::FirstSyncRunning;
 use serde_json::{Map, Value};
 
 use crate::context::VaultContext;
 use crate::output::print;
 use crate::parse::ParsedCli;
 use crate::values::parse_number;
-use crate::{CliError, CliIo, CliResult};
+use crate::{CliError, CliIo, CliResult, search};
 
 /// `searchKinds` (`apps/cli/src/commands/search.ts:4-12`), in the order the TypeScript listed
 /// its results; the app's kinds first.
@@ -112,26 +108,28 @@ pub(crate) fn empty(parsed: &ParsedCli, io: &mut dyn CliIo, _: &VaultContext) ->
 }
 
 /// `search <text>` on the app's search over the vault's index, with no semantic leg: the
-/// command line loads no model (`Searcher::semantic_hits` answers the index alone).
-pub(crate) fn run(
-    parsed: &ParsedCli,
-    io: &mut dyn CliIo,
-    _: &VaultContext,
-    domain: &HeadlessDomain,
-) -> CliResult {
+/// command line loads no model, so it reads no settings and needs no device. An index that
+/// cannot be read fails the command, as `search stats` does, rather than answer no matches.
+pub(crate) fn run(parsed: &ParsedCli, io: &mut dyn CliIo, vault: &VaultContext) -> CliResult {
     let options = options(parsed)?;
     let found = match options.types {
         None => Vec::new(),
         Some(types) => {
-            // The search reads only local AI settings, so the service's config is never used.
-            let settings = SettingsService::on_device(
-                domain.device(),
-                Arc::new(AppConfig::load(PathBuf::new())),
-            );
+            let open = OpenVault {
+                path: vault.root.clone(),
+                vault_id: vault.vault.id(),
+                name: vault
+                    .root
+                    .file_name()
+                    .map(|name| name.to_string_lossy().into_owned())
+                    .unwrap_or_default(),
+                vault: vault.vault.clone(),
+                search: search::search(vault)?,
+                first_sync: FirstSyncRunning::default(),
+            };
             let searcher = Searcher {
-                vault: &domain.open,
-                settings: &settings,
-                model: None,
+                vault: &open,
+                semantic: None,
                 telemetry: None,
             };
             let input = SearchQueryInput {
@@ -145,7 +143,10 @@ pub(crate) fn run(
                 offset: 0,
                 note_file_types: None,
             };
-            let response = searcher.query(input).map_err(invalid)?;
+            let response = searcher.try_query(input).map_err(|error| match error {
+                QueryError::Invalid(field) => invalid(field),
+                QueryError::Storage(error) => search::index_unreadable(error),
+            })?;
             response
                 .groups
                 .into_iter()

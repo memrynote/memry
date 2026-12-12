@@ -7,7 +7,7 @@
 use std::path::Path;
 
 use memry_desktop::notes::error::NotesError;
-use memry_desktop::notes::folders::{self, FolderConfigInput};
+use memry_desktop::notes::folders;
 use memry_desktop::session::HeadlessWriter;
 use memry_desktop::vault::config::{self, ConfigRead};
 use memry_desktop::vault::layout::{ATTACHMENTS_DIR, CANVAS_DIR};
@@ -21,17 +21,21 @@ use crate::{CliError, CliIo, CliResult, Opener, templates, vault};
 
 /// The subcommands that write, which open the vault through the headless writer.
 const WRITES: [&str; 3] = ["create", "rename", "delete"];
-/// `template` reads and sets a folder's template on the app's folder owners, under the device.
+/// `template` sets a folder's template on the app's folder owners, under the device, and reads
+/// it from the folder files with no device.
 const TEMPLATE: &str = "template";
 
 /// The usage error of `runFolders` (`cli-commands-vault.ts:371-374`).
 const USAGE: &str = "Usage: memrynote [--vault <path>] folders list|create|rename|delete|template";
 
-/// The [`WRITES`] run on the headless writer ([`write`]), the rest on a read open.
+/// The [`WRITES`] and a template set or clear run on the headless writer, the rest on a read
+/// open.
 pub(crate) fn opener(parsed: &ParsedCli) -> Opener {
     let subcommand = parsed.subcommand.as_deref().unwrap_or_default();
-    if subcommand == TEMPLATE {
-        Opener::Writer(template)
+    if subcommand == TEMPLATE && template_id(parsed).is_none() && !parsed.flags.has("clear") {
+        Opener::Read(template_of)
+    } else if subcommand == TEMPLATE {
+        Opener::Writer(set_template)
     } else if WRITES.contains(&subcommand) {
         Opener::Writer(write)
     } else {
@@ -53,55 +57,64 @@ fn run(parsed: &ParsedCli, io: &mut dyn CliIo, vault: &VaultContext) -> CliResul
     }
 }
 
-/// `folders template <folder> [<template id>] [--clear]` (`getFolderTemplate` and
-/// `setFolderTemplate`, `apps/cli/src/app-core/note-tools.ts:434-471`): the template a new note
-/// in the folder takes, from the nearest folder that names one (`notes:get-folder-template`), or
-/// the folder's own template set or cleared in its `.folder.md` (`notes:set-folder-config`), its
-/// icon and `inherit` kept. `.` is the vault root.
-fn template(
+/// `folders template <folder>` (`getFolderTemplate`, `apps/cli/src/app-core/note-tools.ts:434-447`):
+/// the template a new note in the folder takes, from the nearest folder that names one
+/// (`notes:get-folder-template`). `.` is the vault root.
+fn template_of(parsed: &ParsedCli, io: &mut dyn CliIo, vault: &VaultContext) -> CliResult {
+    let folder = template_folder(parsed)?;
+    let template = folders::template(&vault.root, &folder).map_err(notes_error)?;
+    print_template(parsed, io, folder, template);
+    Ok(())
+}
+
+/// `folders template <folder> <template id>|--clear` (`setFolderTemplate`, `note-tools.ts:449-471`):
+/// the folder's own template set or cleared in its `.folder.md`, its icon and `inherit` kept
+/// (`NotesService::set_folder_template`).
+fn set_template(
     parsed: &ParsedCli,
     io: &mut dyn CliIo,
     vault: &VaultContext,
     writer: &HeadlessWriter,
 ) -> CliResult {
+    let folder = template_folder(parsed)?;
+    let template = template_id(parsed).filter(|_| !parsed.flags.has("clear"));
+    if let Some(id) = template {
+        templates::require_custom(vault, id)?;
+    }
+    writer
+        .notes
+        .set_folder_template(&writer.open, &folder, template.cloned())
+        .map_err(notes_error)?;
+    print_template(parsed, io, folder, template.cloned());
+    Ok(())
+}
+
+fn template_folder(parsed: &ParsedCli) -> Result<String, CliError> {
     let given = require_first(
         &parsed.positionals,
         "folder path (use . for the vault root)",
     )?;
-    let folder = match normalize_path(given).as_str() {
+    Ok(match normalize_path(given).as_str() {
         "." => String::new(),
         folder => folder.to_owned(),
-    };
-    let open = &writer.open;
-    let clear = parsed.flags.has("clear");
-    let id = parsed.positionals.get(1).filter(|id| !id.is_empty());
-    let template = if clear || id.is_some() {
-        let template = id.filter(|_| !clear);
-        if let Some(id) = template {
-            templates::require_custom(vault, id)?;
-        }
-        let inherit = folders::config(open, &folder)
-            .map_err(notes_error)?
-            .is_none_or(|config| config.inherit);
-        let input = FolderConfigInput {
-            icon: None,
-            template: template.cloned(),
-            inherit: Some(inherit),
-        };
-        writer
-            .notes
-            .set_folder_config(open, &folder, &input)
-            .map_err(notes_error)?;
-        template.cloned()
-    } else {
-        folders::template(open, &folder).map_err(notes_error)?
-    };
+    })
+}
+
+fn template_id(parsed: &ParsedCli) -> Option<&String> {
+    parsed.positionals.get(1).filter(|id| !id.is_empty())
+}
+
+fn print_template(
+    parsed: &ParsedCli,
+    io: &mut dyn CliIo,
+    folder: String,
+    template: Option<String>,
+) {
     print(
         io,
         parsed.json,
         Some(&json!({ "folder": folder, "template": template })),
     );
-    Ok(())
 }
 
 /// `create`, `rename` and `delete` (`folders.ts:110-140`): each reads its folders through

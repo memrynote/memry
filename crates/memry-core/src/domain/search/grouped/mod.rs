@@ -142,6 +142,9 @@ pub struct GroupedResponse {
     /// journals, tasks, inbox).
     pub groups: Vec<Group>,
     pub total_count: usize,
+    /// The types whose read failed, each left out of `groups`: the caller logs them, or fails
+    /// when it must tell a broken index from no matches.
+    pub failed: Vec<(SearchType, StorageError)>,
 }
 
 /// `SearchStats` without `lastIndexedAt`, which desktop always reports as null.
@@ -175,6 +178,7 @@ pub fn search_all(
     }
     let active = active_types(&query.filter);
     let mut groups = Vec::new();
+    let mut failed = Vec::new();
     for kind in &active {
         match group(data, index, text, query, *kind) {
             Ok(results) if results.is_empty() => {}
@@ -182,7 +186,7 @@ pub fn search_all(
                 kind: *kind,
                 results,
             }),
-            Err(error) => eprintln!("memry search: the {kind:?} group failed: {error}"),
+            Err(error) => failed.push((*kind, error)),
         }
     }
     if !semantic.is_empty() {
@@ -199,6 +203,7 @@ pub fn search_all(
     GroupedResponse {
         groups,
         total_count,
+        failed,
     }
 }
 
@@ -262,7 +267,11 @@ pub fn quick_search(
         limit: QUICK_GROUP_LIMIT,
         ..GroupedQuery::default()
     };
-    let mut results: Vec<GroupedItem> = search_all(data, index, &query, semantic)
+    let response = search_all(data, index, &query, semantic);
+    for (kind, error) in &response.failed {
+        eprintln!("memry search: the {kind:?} group failed: {error}");
+    }
+    let mut results: Vec<GroupedItem> = response
         .groups
         .into_iter()
         .flat_map(|group| group.results)

@@ -9,7 +9,7 @@ use memry_desktop::embedding::service::EmbeddingService;
 use memry_desktop::search::view::{
     AddReasonInput, QuickSearchResponse, SearchReason, SearchResponse, SearchStats,
 };
-use memry_desktop::search::{self, AddError, Invalid, SearchQueryInput, Searcher};
+use memry_desktop::search::{self, AddError, Invalid, SearchQueryInput, Searcher, Semantic};
 use memry_desktop::session::{OpenVault, Session};
 use memry_desktop::settings::SettingsService;
 use memry_desktop::tags;
@@ -35,10 +35,12 @@ fn searching<R: Runtime, T: Default>(
     let settings = app.state::<SettingsService>().inner().clone();
     let searcher = Searcher {
         vault: &vault,
-        settings: &settings,
-        model: app
+        semantic: app
             .try_state::<Arc<EmbeddingService>>()
-            .map(|model| model.inner().clone()),
+            .map(|model| Semantic {
+                settings: &settings,
+                model: model.inner().clone(),
+            }),
         telemetry: telemetry(app),
     };
     search(&searcher).map_err(invalid)

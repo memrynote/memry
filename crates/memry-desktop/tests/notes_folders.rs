@@ -211,7 +211,7 @@ fn a_folders_template_is_inherited_until_inherit_false() {
     notes
         .set_folder_config(&open, "a/b/stop", &input(None, None, false))
         .unwrap();
-    let template = |folder: &str| folders::template(&open, folder).unwrap();
+    let template = |folder: &str| folders::template(&open.path, folder).unwrap();
     assert_eq!(template("a/b/c").as_deref(), Some("a-t"));
     assert_eq!(template("other").as_deref(), Some("root-t"));
     assert_eq!(template("a/b/stop/deeper"), None);

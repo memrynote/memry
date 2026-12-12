@@ -141,13 +141,29 @@ impl SearchQueryInput {
     }
 }
 
-/// What a search reads beside the vault: the AI switch and the text model, when the app has one;
-/// and where it reports `search_performed`.
+/// What a search reads beside the vault: the semantic leg's inputs, when the process has a text
+/// model; and where it reports `search_performed`.
 pub struct Searcher<'a> {
     pub vault: &'a OpenVault,
-    pub settings: &'a SettingsService,
-    pub model: Option<Arc<EmbeddingService>>,
+    /// `None` answers from the index alone and reads no settings, so a process with no device
+    /// (the command line) can search.
+    pub semantic: Option<Semantic<'a>>,
     pub telemetry: Option<Arc<Service>>,
+}
+
+/// The semantic leg's inputs: the AI switch and the text model.
+pub struct Semantic<'a> {
+    pub settings: &'a SettingsService,
+    pub model: Arc<EmbeddingService>,
+}
+
+/// Why [`Searcher::try_query`] answered nothing.
+#[derive(Debug, thiserror::Error)]
+pub enum QueryError {
+    #[error(transparent)]
+    Invalid(Invalid),
+    #[error(transparent)]
+    Storage(#[from] StorageError),
 }
 
 fn elapsed_ms(start: Instant) -> f64 {
@@ -155,19 +171,51 @@ fn elapsed_ms(start: Instant) -> f64 {
 }
 
 impl Searcher<'_> {
-    /// `search:query`: the four groups with the semantic hits fused in.
+    /// `search:query`: the four groups with the semantic hits fused in. A failed index read is
+    /// logged and leaves its group out, or answers empty when the whole read failed, as the
+    /// palette shows it.
     pub fn query(&self, input: SearchQueryInput) -> Result<SearchResponse, Invalid> {
+        let (response, failed) = self.grouped(input)?;
+        for (kind, error) in &failed {
+            tracing::error!(scope = "Search", "search failed ({kind}): {error}");
+        }
+        Ok(response)
+    }
+
+    /// [`Searcher::query`] with a failed index read, of any group, as the error: for a caller
+    /// that must tell a broken index from no matches (the command line).
+    pub fn try_query(&self, input: SearchQueryInput) -> Result<SearchResponse, QueryError> {
+        let (response, failed) = self.grouped(input).map_err(QueryError::Invalid)?;
+        match failed.into_iter().next() {
+            Some((_, error)) => Err(QueryError::Storage(error)),
+            None => Ok(response),
+        }
+    }
+
+    /// The response, and each read that failed: a group's, or the whole read's (`all`).
+    fn grouped(
+        &self,
+        input: SearchQueryInput,
+    ) -> Result<(SearchResponse, Vec<(String, StorageError)>), Invalid> {
         let query = input.grouped()?;
         let semantic = self.semantic_hits(&query.text);
         // Electron times `searchAll` after the query is embedded (`search.ts:553,680`).
         let start = Instant::now();
-        let response = logged(self.vault.search.grouped(&query, &semantic))
-            .map(|response| self.respond(response, start));
+        let (response, failed) = match self.vault.search.grouped(&query, &semantic) {
+            Ok(mut found) => {
+                let failed = std::mem::take(&mut found.failed)
+                    .into_iter()
+                    .map(|(kind, error)| (format!("{kind:?}"), error))
+                    .collect();
+                (Some(self.respond(found, start)), failed)
+            }
+            Err(error) => (None, vec![("all".to_owned(), error)]),
+        };
         self.track(
             "global",
             response.as_ref().map(|r| (r.query_time_ms, r.total_count)),
         );
-        Ok(response.unwrap_or_default())
+        Ok((response.unwrap_or_default(), failed))
     }
 
     /// `search:quick`: the best twenty across every group.
@@ -246,22 +294,22 @@ impl Searcher<'_> {
 
     /// `semanticNoteHits` (`semantic.ts:50-131`): the notes near the query, their images
     /// included when image embeddings are on, best first. Empty when the query is not worth
-    /// embedding, AI is off, the app has no text model, or the model is not loaded, in which case
-    /// the load starts and this search answers from the index alone. The same holds for a query
-    /// vector that is late ([`EmbeddingService::embed_query`]).
+    /// embedding, the process has no text model, AI is off, or the model is not loaded, in which
+    /// case the load starts and this search answers from the index alone. The same holds for a
+    /// query vector that is late ([`EmbeddingService::embed_query`]).
     pub fn semantic_hits(&self, text: &str) -> Vec<SemanticHit> {
         let query = text.trim();
         if !grouped::semantic::wants(query) {
             return Vec::new();
         }
-        let Some(images) = self.ai_settings() else {
-            return Vec::new();
-        };
-        let Some(model) = &self.model else {
+        let Some(Semantic { settings, model }) = &self.semantic else {
             tracing::debug!(
                 scope = "Search:Semantic",
                 "no text model, answering from the index"
             );
+            return Vec::new();
+        };
+        let Some(images) = self.ai_settings(settings) else {
             return Vec::new();
         };
         let status = model.status();
@@ -285,8 +333,8 @@ impl Searcher<'_> {
 
     /// `None` when AI is off or unreadable, else whether image embeddings are on
     /// (`isImageEmbeddingEnabled`).
-    fn ai_settings(&self) -> Option<bool> {
-        features::read(self.settings, Some(self.vault))
+    fn ai_settings(&self, settings: &SettingsService) -> Option<bool> {
+        features::read(settings, Some(self.vault))
             .inspect_err(|error| {
                 tracing::warn!(scope = "Search:Semantic", "AI setting unreadable: {error}")
             })

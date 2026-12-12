@@ -264,7 +264,7 @@ fn search_stats_and_tags_are_the_apps() {
 /// notes, then journal days, tasks and captures, each kind ranked by the app, a snippet only
 /// where the app marks a match, a path only for notes. A note this process wrote is found once
 /// an index pass ran (the app's, or `vault reindex`). The kinds only the TypeScript searched find
-/// nothing, and a text search runs under the device, as the app's settings read does.
+/// nothing. A text search reads no settings, so it runs before the app has left its device.
 #[test]
 fn search_text_is_the_apps_search_as_a_flat_list() {
     let (_tmp, app_data, vault) = setup();
@@ -348,18 +348,38 @@ fn search_text_is_the_apps_search_as_a_flat_list() {
 
     std::fs::remove_file(app_data.join("device-id.pub")).unwrap();
     assert_eq!(
-        refused(&app_data, &vault, &["search", "alpha"]),
-        (
-            Some(1),
-            "Open MemryNote once, then run this command again.\n".to_owned()
-        )
+        cli(&app_data, &vault, &["search", "alpha"]),
+        json!([note_hit, task_hit, capture_hit])
     );
     assert_eq!(cli(&app_data, &vault, &["search"]), json!([]));
 }
 
+/// An index the search cannot read fails a text search, as it fails `search stats`, so a broken
+/// index never reads as no matches.
+#[test]
+fn search_text_fails_on_an_index_it_cannot_read() {
+    let (_tmp, app_data, vault) = setup();
+    cli(&app_data, &vault, &["tasks", "create", "alpha task"]);
+    let index = vault.join(".memry/core/index.db");
+    rusqlite::Connection::open(&index)
+        .unwrap()
+        // A task table the open keeps (it has the name) and no search can read.
+        .execute_batch("DROP TABLE fts_tasks; CREATE TABLE fts_tasks(x);")
+        .unwrap();
+
+    let (code, stderr) = refused(&app_data, &vault, &["search", "alpha"]);
+    assert_eq!(code, Some(1), "{stderr}");
+    assert!(
+        stderr.starts_with("The search index cannot be read here (")
+            && stderr.ends_with("Open MemryNote, which repairs it, then run this command again.\n"),
+        "{stderr}"
+    );
+}
+
 /// `folders template` reads the template a new note in the folder takes, from the nearest folder
 /// that names one, and sets or clears the folder's own in its `.folder.md`, keeping the file's
-/// icon. An id that is not one of the vault's templates is refused.
+/// icon and `inherit: false`. An id that is not one of the vault's templates is refused. The read
+/// needs no device.
 #[test]
 fn folders_template_reads_and_sets_the_apps_folder_template() {
     let (_tmp, app_data, vault) = setup();
@@ -369,6 +389,11 @@ fn folders_template_reads_and_sets_the_apps_folder_template() {
         .to_owned();
     cli(&app_data, &vault, &["folders", "create", "Work/Deep"]);
     std::fs::write(vault.join("Work/.folder.md"), "---\nicon: star\n---\n").unwrap();
+    std::fs::write(
+        vault.join("Work/Deep/.folder.md"),
+        "---\ninherit: false\n---\n",
+    )
+    .unwrap();
 
     assert_eq!(
         cli(
@@ -380,10 +405,18 @@ fn folders_template_reads_and_sets_the_apps_folder_template() {
     );
     assert_eq!(
         cli(&app_data, &vault, &["folders", "template", "Work/Deep"]),
-        json!({ "folder": "Work/Deep", "template": template })
+        json!({ "folder": "Work/Deep", "template": null })
     );
     let file = std::fs::read_to_string(vault.join("Work/.folder.md")).unwrap();
     assert!(file.contains("icon: star"), "{file}");
+    for args in [
+        &["folders", "template", "Work/Deep", &template][..],
+        &["folders", "template", "Work/Deep", "--clear"],
+    ] {
+        cli(&app_data, &vault, args);
+        let deep = std::fs::read_to_string(vault.join("Work/Deep/.folder.md")).unwrap();
+        assert!(deep.contains("inherit: false"), "{args:?}: {deep}");
+    }
     assert_eq!(
         refused(&app_data, &vault, &["folders", "template", ".", "nope"]),
         (Some(1), "Template not found: nope\n".to_owned())
@@ -399,5 +432,17 @@ fn folders_template_reads_and_sets_the_apps_folder_template() {
     assert_eq!(
         cli(&app_data, &vault, &["folders", "template", "."]),
         json!({ "folder": "", "template": null })
+    );
+
+    cli(
+        &app_data,
+        &vault,
+        &["folders", "template", "Work", &template],
+    );
+    std::fs::remove_file(vault.join("Work/Deep/.folder.md")).unwrap();
+    std::fs::remove_file(app_data.join("device-id.pub")).unwrap();
+    assert_eq!(
+        cli(&app_data, &vault, &["folders", "template", "Work/Deep"]),
+        json!({ "folder": "Work/Deep", "template": template })
     );
 }
