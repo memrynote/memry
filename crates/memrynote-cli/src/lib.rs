@@ -10,6 +10,8 @@ pub mod console;
 mod context;
 mod folder_view;
 mod folders;
+mod inbox;
+mod inbox_reads;
 mod journal;
 mod locale;
 mod migrate_installer;
@@ -60,7 +62,6 @@ const NOT_PORTED: &[&str] = &[
     "properties",
     "tasks",
     "projects",
-    "inbox",
     "settings",
     "bookmarks",
     "calendar",
@@ -102,6 +103,7 @@ const GROUPS: &[(&str, Opens)] = &[
     ("folder-view", |_| Opener::Read(folder_view::run)),
     ("tags", tags::opener),
     ("templates", templates::opener),
+    ("inbox", inbox::opener),
     ("journal", journal::opener),
     ("reminders", reminders::opener),
     ("saved-filters", saved_filters::opener),
@@ -341,6 +343,10 @@ mod tests {
         ] {
             assert!(matches!(opener_of(line), Some(Opener::Writer(_))), "{line}");
         }
+        for line in ["inbox list", "inbox capture x", "inbox delete x --yes"] {
+            assert!(matches!(opener_of(line), Some(Opener::Domain(_))), "{line}");
+        }
+        assert!(matches!(opener_of("inbox file x"), Some(Opener::Read(_))));
         for line in [
             "reminders create",
             "reminders bulk-dismiss",
