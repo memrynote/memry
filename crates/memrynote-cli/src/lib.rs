@@ -22,6 +22,8 @@ pub mod output;
 pub mod parse;
 mod projects;
 mod registry;
+mod reminders;
+mod saved_filters;
 pub mod shim;
 mod tag_categories;
 mod tag_schema;
@@ -59,10 +61,8 @@ const NOT_PORTED: &[&str] = &[
     "tasks",
     "inbox",
     "settings",
-    "reminders",
     "templates",
     "bookmarks",
-    "saved-filters",
     "calendar",
     "sync",
     "agent",
@@ -101,6 +101,8 @@ const GROUPS: &[(&str, Opens)] = &[
     ("folders", folders::opener),
     ("tags", tags::opener),
     ("journal", journal::opener),
+    ("reminders", reminders::opener),
+    ("saved-filters", saved_filters::opener),
     ("projects", projects::opener),
 ];
 
@@ -339,6 +341,10 @@ mod tests {
             "projects list",
             "projects status-create p Done",
             "projects pin p i",
+            "reminders create",
+            "reminders bulk-dismiss",
+            "saved-filters reorder",
+            "saved-filters delete",
         ] {
             assert!(matches!(opener_of(line), Some(Opener::Domain(_))), "{line}");
         }
@@ -350,6 +356,9 @@ mod tests {
             opener_of("projects link p"),
             Some(Opener::Read(_))
         ));
+        for line in ["reminders due", "saved-filters list"] {
+            assert!(matches!(opener_of(line), Some(Opener::Read(_))), "{line}");
+        }
         assert!(opener_of("tasks list").is_none());
     }
 }
