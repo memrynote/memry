@@ -21,6 +21,8 @@ mod notes_write;
 pub mod output;
 pub mod parse;
 mod registry;
+mod reminders;
+mod saved_filters;
 mod search;
 pub mod shim;
 mod tag_categories;
@@ -60,10 +62,8 @@ const NOT_PORTED: &[&str] = &[
     "projects",
     "inbox",
     "settings",
-    "reminders",
     "templates",
     "bookmarks",
-    "saved-filters",
     "calendar",
     "sync",
     "agent",
@@ -100,6 +100,8 @@ const GROUPS: &[(&str, Opens)] = &[
     ("folders", folders::opener),
     ("tags", tags::opener),
     ("journal", journal::opener),
+    ("reminders", reminders::opener),
+    ("saved-filters", saved_filters::opener),
     ("search", search::opener),
     ("graph", |_| Opener::Read(search::graph)),
 ];
@@ -334,6 +336,17 @@ mod tests {
             "tags categories reorder a b",
         ] {
             assert!(matches!(opener_of(line), Some(Opener::Writer(_))), "{line}");
+        }
+        for line in [
+            "reminders create",
+            "reminders bulk-dismiss",
+            "saved-filters reorder",
+            "saved-filters delete",
+        ] {
+            assert!(matches!(opener_of(line), Some(Opener::Domain(_))), "{line}");
+        }
+        for line in ["reminders due", "saved-filters list"] {
+            assert!(matches!(opener_of(line), Some(Opener::Read(_))), "{line}");
         }
         for line in ["search add-reason a note", "search clear-reasons"] {
             assert!(matches!(opener_of(line), Some(Opener::Domain(_))), "{line}");

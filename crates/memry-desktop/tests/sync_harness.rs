@@ -19,6 +19,7 @@
 //! | `delete_keep`: a delete over a bad blob keeps the file  | `keep-unseen-text.ts:46-52`, #5343         |
 //! | `convergence`: every record type, §6.5.1 3c and 3d      | chapter 06 §6.5.2, #3534                   |
 //! | `note_body`: the feed, an owed body, one journal day    | chapter 07 §7.13.2, §7.17, #3534           |
+//! | `imported_vault`: an imported signed-in vault syncs     | `sync/sync-vault-id.ts`, #7489             |
 //!
 //! Within it: a definition another device pushed first wins over the learned type, a deleted one
 //! stays deleted, the record has the shape Electron's seed pushes, a retry pushes nothing twice,
@@ -38,8 +39,12 @@ mod convergence;
 mod delete_keep;
 #[path = "device_key/mod.rs"]
 mod device_key;
+#[path = "support/electron_db.rs"]
+mod electron_db;
 #[path = "harness_server/mod.rs"]
 mod harness_server;
+#[path = "sync_harness/imported_vault.rs"]
+mod imported_vault;
 #[path = "sync_harness/linking.rs"]
 mod linking;
 #[path = "sync_harness/note_body.rs"]
