@@ -229,7 +229,7 @@ fn icons_add_rename_and_delete_through_the_apps_library() {
     assert!(!id.starts_with("icon_"), "the core mints the id: {id}");
     assert_eq!(added["name"], "Leaf");
     assert_eq!(added["ext"], "svg");
-    let file = vault.join(".memry/icons").join(format!("{id}.svg"));
+    let file = vault.join(".memry").join("icons").join(format!("{id}.svg"));
     assert_eq!(added["path"], file.to_str().unwrap());
     let stored = std::fs::read_to_string(&file).unwrap();
     assert!(!stored.contains("script"), "sanitized: {stored}");
