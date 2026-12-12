@@ -21,10 +21,13 @@ export function expandTokens(value, dirs, aliases) {
 }
 
 // A uuid, a TypeScript note id (`createId`: the prefix and 12 nanoid characters), a Rust note id
-// (`NotesWriter::new_note_id`: 32 lowercase hex digits), or a Rust record id (`new_task_id`: a
-// nanoid, 21 characters of `A-Za-z0-9_-`), which is a whole run of those characters (group 1).
+// (`NotesWriter::new_note_id`: 32 lowercase hex digits), or a whole run of `A-Za-z0-9_-` (group 1)
+// that `ID_RUN` names an id.
 const UUID =
   /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|\bnote_[A-Za-z0-9_-]{12}|\b[0-9a-f]{32}\b|([A-Za-z0-9_-]+)/g
+// A Rust record id (`new_task_id`: 21 nanoid characters), a TypeScript saved-filter id
+// (`createId('filter')`: `filter_` and 12) or a Rust reminder id (`rem_` and 21), as a whole run.
+const ID_RUN = /^(?:[A-Za-z0-9_-]{21}|filter_[A-Za-z0-9_-]{12}|rem_[A-Za-z0-9_-]{21})$/
 const ISO = /\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})/g
 const MS = /\b\d{13}\b/g
 // A measured run time (`vault reindex`): it differs between any two runs.
@@ -48,8 +51,8 @@ export function normalize(text, dirs, ids = new Map()) {
   }
   out = out.replace(BELOW_TOKEN, (run) => run.replace(/\\\\|\\/g, '/'))
   out = out.replace(UUID, (id, run, offset, whole) => {
-    // A 21-character JSON key (`restoreSessionOnStart`) is a name, not an id.
-    if (run !== undefined && (run.length !== 21 || whole.startsWith('":', offset + id.length)))
+    // A JSON key (`restoreSessionOnStart`) is a name, not an id.
+    if (run !== undefined && (!ID_RUN.test(run) || whole.startsWith('":', offset + id.length)))
       return run
     if (!ids.has(id)) ids.set(id, `<id${ids.size + 1}>`)
     return ids.get(id)
@@ -69,6 +72,9 @@ export const NORMALIZE_CASES = [
   'undefined\n\n',
   '{"id":"V1StGXR8_Z5jdHi6B-myT"} -IBCDGZTMsdH8qraIPTOT,kGc49Erge1Pf3m17iBVfu-x V1StGXR8_Z5jdHi6B-myT_ short-run',
   '{"restoreSessionOnStart":true,"id":"V1StGXR8_Z5jdHi6B-myT"} {\n  "reviewReminderEnabled": false\n}',
+  '{"id":"filter_2Mngat32UAXx"} "rem_V1StGXR8_Z5jdHi6B-myT" rem_short',
+  'filter_kickoff_notes_x filter_2Mngat32UAX- filter_2Mngat32UAXx-',
+  'rem_V1StGXR8_Z5jdHi6B-myTx rem_V1StGXR8_Z5jdHi6B-my- xrem_V1StGXR8_Z5jdHi6B-myT',
   '{"durationMs":12} {\n  "durationMs": 3,\n  "notes": 0\n}',
   String.raw`mkdir '/tmp/x\appdata\f\.memry' "/tmp/x/vault\\a\\b" "/tmp/x/home\""`
 ]

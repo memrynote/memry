@@ -159,6 +159,31 @@ pub(super) const KINDS: &[Dirty] = &[
         fields: &[],
         retention: false,
     },
+    // `recoverDirtyFilters`, `:365-375`: no modification time, so only a never-synced row.
+    Dirty {
+        item_type: "filter",
+        table: "saved_filters",
+        id: "id",
+        rows: "1",
+        modified: "NULL",
+        create_never_synced: true,
+        unclocked: false,
+        fields: &[],
+        retention: false,
+    },
+    // `recoverDirtyReminders`, `:459-469`: a fire moves `modified_at` without a push, so a fired
+    // reminder is re-pushed once at its stored clock, as Electron does.
+    Dirty {
+        item_type: "reminder",
+        table: "reminders",
+        id: "id",
+        rows: "1",
+        modified: "modified_at",
+        create_never_synced: true,
+        unclocked: false,
+        fields: &[],
+        retention: false,
+    },
     // `recoverDirtyHomePages`, `:401-411`.
     Dirty {
         item_type: "home_page",
