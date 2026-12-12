@@ -1,0 +1,18 @@
+[
+  "properties calendar-names",
+  "properties calendar-visibility",
+  "properties define",
+  "properties definitions",
+  "properties delete-definition",
+  "properties ensure",
+  "properties get",
+  "properties merge",
+  "properties option-add",
+  "properties option-color",
+  "properties option-remove",
+  "properties option-rename",
+  "properties rename",
+  "properties resolve-refs",
+  "properties set",
+  "properties update-definition"
+]
