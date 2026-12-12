@@ -88,14 +88,13 @@ pub enum ImportError {
         found: Option<i64>,
         expected: &'static [i64],
     },
-    /// The source holds rows whose importer this build does not have yet. Nothing was written.
-    /// The source holds data whose importer a later build brings. The message is the user's:
-    /// `area` in their words, and what to do. `detail` names the table or key, for logs.
+    /// Electron's tag rename cut off mid-run (`tags.renameJob`): the core's job needs a plan the
+    /// import cannot derive, and Electron finishes it at its next start. Nothing was written.
     #[error(
-        "This version of MemryNote cannot move this vault's {area} yet. Your data is still in \
-         the previous MemryNote app. Keep using it, and update MemryNote to try again."
+        "A tag rename in this vault has not finished. Nothing was changed. Open the vault in the \
+         previous MemryNote app once so it finishes, quit it, then try again."
     )]
-    NotReady { area: &'static str, detail: String },
+    UnfinishedTagRename,
     /// A queued delete has no clock, and `memry-config.json` names no device to stamp one with
     /// as Electron's push does. Staging it would let the core push retire it unsent.
     #[error(

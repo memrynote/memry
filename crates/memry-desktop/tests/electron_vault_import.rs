@@ -17,7 +17,6 @@ use memry_desktop::electron_import::{
     AppNameCandidates, ElectronProfile, HostOs, ImportError, ProfileLock,
 };
 use rusqlite::Connection;
-use rusqlite::types::Value;
 use sha2::{Digest, Sha256};
 
 #[path = "electron_vault_import/attachments.rs"]
@@ -52,6 +51,8 @@ mod feedback;
 mod first_open;
 #[path = "electron_vault_import/fixture.rs"]
 mod fixture;
+#[path = "electron_vault_import/full.rs"]
+mod full;
 #[path = "electron_vault_import/inbox_calendar.rs"]
 mod inbox_calendar;
 #[path = "electron_vault_import/intents.rs"]
@@ -240,7 +241,7 @@ fn an_empty_electron_pair_installs_a_core_pair_that_opens() {
     assert_eq!(
         marker["pending"],
         serde_json::json!([]),
-        "every table has an importer"
+        "the key older builds wrote stays, empty"
     );
 
     for name in [DATA_FILE, INDEX_FILE] {
@@ -337,23 +338,6 @@ fn an_unmapped_table_aborts_before_any_write() {
     assert_refused(
         &vault,
         |e| matches!(e, ImportError::UnmappedTable { db: "data.db", table } if table == "from_a_newer_electron"),
-    );
-}
-
-#[test]
-fn rows_whose_importer_is_pending_abort_before_any_write() {
-    let vault = Vault::new();
-    electron_db::seed(
-        &vault.data_conn(),
-        "settings",
-        &[
-            ("key", Value::Text("syncPaused".into())),
-            ("value", Value::Text("true".into())),
-        ],
-    );
-    assert_refused(
-        &vault,
-        |e| matches!(e, ImportError::NotReady { detail, .. } if detail.contains("syncPaused")),
     );
 }
 

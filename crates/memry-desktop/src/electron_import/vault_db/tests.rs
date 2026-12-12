@@ -260,7 +260,7 @@ fn only_a_queued_create_carries_the_body() {
     let staged = dir.path().join("staged");
     std::fs::create_dir_all(&staged).unwrap();
     let mut writer = memry_core::storage::import::ImportWriter::create(&staged).unwrap();
-    let Some(tables::Importer::Ready(import)) = tables::TABLE_MAP
+    let Some(import) = tables::TABLE_MAP
         .iter()
         .find(|m| m.table == "note_metadata")
         .and_then(|m| m.class.importer())

@@ -93,7 +93,7 @@ fn an_open_imports_a_deferred_vault_once_before_its_core_exists() {
 fn a_failed_import_refuses_the_open_and_leaves_the_vault_untouched() {
     let w = deferred_world();
     let conn = w.electron_vault("Away", None);
-    seed_not_ready(&conn);
+    seed_refusal(&conn);
     drop(conn);
     let away = PathBuf::from(w.vault("Away"));
     let before = tree(&away);

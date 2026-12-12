@@ -56,24 +56,15 @@ pub enum Origin {
     Code,
 }
 
-/// How the rows of a class that carries data reach the core: an importer, or the stage (`36b`
-/// ... `36f`) that writes it. A source table with rows whose importer is still pending fails
-/// the import with [`ImportError::NotReady`]. Stage 36g deletes `Pending`.
-#[derive(Debug, Clone, Copy)]
-pub enum Importer {
-    Pending(&'static str),
-    Ready(ImportFn),
-}
-
 /// `copy`: same columns and values into a core table. `convert`: a value or shape change into
 /// a core table or record type. `reseed`: rows dropped, the owner recreates them. `rebuild`:
 /// derived data the owner's projector regenerates. `skip`: nothing carried, the reason says why.
-/// Only the two classes that carry rows hold an [`Importer`], so neither can be written without
+/// Only the two classes that carry rows hold an [`ImportFn`], so neither can be written without
 /// one.
 #[derive(Debug, Clone, Copy)]
 pub enum Class {
-    Copy(Importer),
-    Convert(Importer),
+    Copy(ImportFn),
+    Convert(ImportFn),
     Reseed,
     Rebuild,
     Skip,
@@ -92,7 +83,7 @@ impl Class {
 
     /// The importer of a class that carries rows to the core; `None` for a class whose rows are
     /// dropped.
-    pub fn importer(self) -> Option<Importer> {
+    pub fn importer(self) -> Option<ImportFn> {
         match self {
             Self::Copy(importer) | Self::Convert(importer) => Some(importer),
             Self::Reseed | Self::Rebuild | Self::Skip => None,
@@ -124,10 +115,7 @@ pub struct TableMapping {
 
 macro_rules! map {
     ($db:ident $origin:ident $table:literal [$owner:literal, $class:ident => $import:path]: $reason:literal) => {
-        map!(@ $db $origin $table $owner, Class::$class(Importer::Ready($import)), $reason)
-    };
-    ($db:ident $origin:ident $table:literal [$owner:literal, $class:ident, $pending:literal]: $reason:literal) => {
-        map!(@ $db $origin $table $owner, Class::$class(Importer::Pending($pending)), $reason)
+        map!(@ $db $origin $table $owner, Class::$class($import), $reason)
     };
     ($db:ident $origin:ident $table:literal [$owner:literal, $class:ident]: $reason:literal) => {
         map!(@ $db $origin $table $owner, Class::$class, $reason)
@@ -206,7 +194,7 @@ pub const TABLE_MAP: &[TableMapping] = &[
     map!(Data Migration "readwise_highlights" [32, Copy => readwise::readwise_highlights]: "Step 33 readwise_highlights (data 0039, device-local), rows as stored: the dates stay the ISO text the journal compares"),
     map!(Data Migration "readwise_links" [32, Convert => readwise::readwise_links]: "Step 33 readwise_links (data 0039, device-local), ids kept, updated_at ISO to ms; the readwise.* settings rows go to readwise_run_state (settings.rs)"),
     map!(Data Migration "recently_opened" [29, Convert => nav::recently_opened]: "Step 30 recently_opened (device-local) through domain::recently_opened::record, oldest first: ISO time to ms, the newest 50 kept"),
-    map!(Data Migration "reminders" [21, Convert => reminders::reminders]: "reminder records as toOutboundReminderPayload sends them (triggeredAt dropped, triggered sent as pending, no remindAt when anchored); a triggered row also writes its reminder_fires rows and an anchored row keeps its local fire time"),
+    map!(Data Migration "reminders" [21, Convert => reminders::reminders]: "reminder records as toOutboundReminderPayload sends them (triggeredAt dropped, triggered sent as pending, no remindAt when anchored); a row that fired (triggered, or dismissed or snoozed after firing) also writes its reminder_fires rows and an anchored row keeps its local fire time"),
     map!(Data Migration "saved_filters" [21, Convert => reminders::saved_filters]: "filter records, the drizzle row Electron pushes; projected into core saved_filters (data 0003) and saved_filter_expressions (data 0015)"),
     map!(Data Migration "search_reasons" [29, Convert => nav::search_reasons]: "core search_recents and search_recent_icons (device-local) through domain::search::recents::record, oldest first: ISO time to ms, the newest 20 kept"),
     map!(Data Migration "settings" [9, Convert => settings::settings]: "per-key rules in tables/settings.rs: synced record, meta, local_settings, skipped config caches"),
@@ -264,19 +252,6 @@ pub const TABLE_MAP: &[TableMapping] = &[
     // Last: it counts the merge into the records every table above wrote.
     map!(Data Migration "sync_unknown_fields" [16, Convert => unknown_fields::import]: "merged into the verbatim sync_items.payload of the same (type, item_id)"),
 ];
-
-/// What a refused user is told a pending stage carries, in their words. `None` for a name that
-/// is no stage (the coverage test holds every pending entry to a known one).
-pub fn pending_area(stage: &str) -> Option<&'static str> {
-    Some(match stage {
-        "36c3" => "sync progress",
-        "36c4" => "note edit history",
-        "36d1" => "inbox items, calendars or bookmarks",
-        // `settings.rs` `TAG_RENAME_JOB`: the previous app finishes it at its next start.
-        "tagRename" => "tag rename that has not finished",
-        _ => return None,
-    })
-}
 
 pub fn mapping(db: SourceDb, table: &str) -> Option<&'static TableMapping> {
     TABLE_MAP.iter().find(|m| m.db == db && m.table == table)

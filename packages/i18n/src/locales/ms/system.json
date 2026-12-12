@@ -114,7 +114,6 @@
       "vaultUnreachable": "Sebuah bilik kebal tidak dapat dibaca sekarang. Pastikan pemacunya disambungkan, kemudian cuba lagi.",
       "secrets": "Sesetengah butiran log masuk yang disimpan tidak dapat dibaca. Cuba lagi. Jika ia berterusan, pastikan rantai kunci anda tidak berkunci.",
       "verification": "Semakan data yang dipindahkan tidak lulus, jadi MemryNote membiarkan semuanya seperti asal.",
-      "notReady": "Versi MemryNote ini belum boleh memindahkan data bilik kebal ini. Data anda masih dalam apl MemryNote sebelumnya. Teruskan menggunakannya, dan kemas kini MemryNote untuk cuba lagi.",
       "io": "Fail tidak dapat dibaca atau ditulis semasa data anda dipindahkan. Pastikan cakera mempunyai ruang kosong dan folder vault anda boleh ditulis, kemudian cuba lagi.",
       "sourceChanged": "Apl MemryNote sebelumnya menukar datanya semasa pemindahan. Keluar daripadanya, kemudian cuba lagi.",
       "coreFileExists": "Sebuah vault sudah mempunyai data daripada versi MemryNote ini, jadi ia tidak diganti. Teruskan menggunakan apl sebelumnya, dan hantar laporan di Tunjukkan butiran kepada sokongan.",

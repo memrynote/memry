@@ -21,7 +21,7 @@
 //!   core reads them, valued as Electron's reader reads the rows;
 //! - the Readwise run state ([`READWISE_RUN_STATE`]) goes to `readwise_run_state` under its
 //!   key without the `readwise.` prefix, value text unchanged, and never into `local_settings`;
-//! - the sync state rows and a tag rename cut off mid-run wait for their stages;
+//! - a tag rename cut off mid-run refuses the import ([`TAG_RENAME_JOB`]);
 //! - every other row is device-local and lands in `local_settings` under its key, value
 //!   verbatim (`ai-inline` with its key: the desktop `InlineAiStore` moves it into the keychain
 //!   on its first read). A key outside [`KNOWN_LOCAL_KEYS`] is copied too and counted.
@@ -208,8 +208,8 @@ pub enum SettingRule {
     Meta,
     /// Dropped into the report under the reason.
     Skip(&'static str),
-    /// Carried once the named stage writes it; a source holding it fails with `NotReady`.
-    Pending(&'static str),
+    /// Refuses the import in the preflight, before anything is written.
+    Refused,
     /// A `readwise_run_state` row.
     ReadwiseRunState,
     /// A field of a core group's `local_settings` row.
@@ -227,10 +227,9 @@ pub fn rule(key: &str) -> SettingRule {
         SYNCED | SYNCED_CLOCKS => SettingRule::Synced,
         DEFAULT_TEMPLATE | WEEKDAY_TEMPLATES => SettingRule::JournalTemplate,
         key if META_KEYS.contains(&key) => SettingRule::Meta,
-        TAG_RENAME_JOB => SettingRule::Pending("tagRename"),
-        // The sync state table's rules (`sync_state.rs`): session status, then 36c3's keys.
+        TAG_RENAME_JOB => SettingRule::Refused,
+        // The sync state table's session status rule (`sync_state.rs`).
         "lastSyncAt" => SettingRule::Skip("settingsSessionStatus"),
-        "syncPaused" | "quarantinedItems" => SettingRule::Pending("36c3"),
         key if READWISE_RUN_STATE.contains(&key) => SettingRule::ReadwiseRunState,
         // A row under a `GROUP_FIELDS` group's own name (only a raw `set` writes one) is never
         // read by Electron's `readScalarGroup`; imported, the core's group read would take its
@@ -299,10 +298,10 @@ pub fn settings(ctx: &mut TableCtx<'_>) -> Result<TableStats, ImportError> {
             }
             SettingRule::Skip(reason) => count(&mut stats.dropped, reason),
             // The preflight refused the run before anything was written.
-            SettingRule::Pending(stage) => {
+            SettingRule::Refused => {
                 return Err(ImportError::CheckFailed {
                     check: 1,
-                    detail: format!("settings key of stage {stage} reached its importer"),
+                    detail: "a refused settings key reached its importer".into(),
                 });
             }
             SettingRule::ReadwiseRunState => run_state.push(ImportReadwiseRunState {

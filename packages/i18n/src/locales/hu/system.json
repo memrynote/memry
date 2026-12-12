@@ -114,7 +114,6 @@
       "vaultUnreachable": "Egy széf most nem olvasható. Ellenőrizd, hogy a meghajtója csatlakoztatva van-e, majd próbáld újra.",
       "secrets": "Néhány mentett bejelentkezési adatot nem sikerült beolvasni. Próbáld újra. Ha továbbra is előfordul, ellenőrizd, hogy a kulcskarika fel van-e oldva.",
       "verification": "Az áthelyezett adatok egyik ellenőrzése nem sikerült, ezért a MemryNote mindent úgy hagyott, ahogy volt.",
-      "notReady": "A MemryNote ezen verziója még nem tudja áthelyezni ennek a széfnek az adatait. Az adataid továbbra is az előző MemryNote-alkalmazásban vannak. Használd tovább azt, és frissítsd a MemryNote-ot, hogy újra próbálkozhass.",
       "io": "Az adatok áthelyezése közben egy fájlt nem sikerült olvasni vagy írni. Ellenőrizd, hogy van-e szabad hely a lemezen, és írhatók-e a tárolóid mappái, majd próbáld újra.",
       "sourceChanged": "Az előző MemryNote-alkalmazás az áthelyezés közben módosította az adatait. Lépj ki belőle, majd próbáld újra.",
       "coreFileExists": "Egy tárolóban már vannak adatok a MemryNote ezen verziójából, ezért nem lett felülírva. Használd tovább az előző alkalmazást, és küldd el a támogatásnak a Részletek megjelenítése alatti jelentést.",

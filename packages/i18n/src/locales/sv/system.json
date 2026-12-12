@@ -114,7 +114,6 @@
       "vaultUnreachable": "Ett valv kan inte läsas just nu. Kontrollera att dess enhet är ansluten och försök igen.",
       "secrets": "Vissa sparade inloggningsuppgifter kunde inte läsas. Försök igen. Om det fortsätter, kontrollera att nyckelringen är upplåst.",
       "verification": "En kontroll av dina flyttade data godkändes inte, så MemryNote lät allt vara som det var.",
-      "notReady": "Den här versionen av MemryNote kan ännu inte flytta det här valvets data. Dina data finns kvar i den tidigare MemryNote-appen. Fortsätt använda den och uppdatera MemryNote för att försöka igen.",
       "io": "En fil kunde inte läsas eller skrivas medan dina data flyttades. Kontrollera att disken har ledigt utrymme och att det går att skriva till dina valvmappar, och försök igen.",
       "sourceChanged": "Den tidigare MemryNote-appen ändrade sina data under flytten. Avsluta den och försök igen.",
       "coreFileExists": "Ett valv har redan data från den här versionen av MemryNote, så det ersattes inte. Fortsätt använda den tidigare appen och skicka rapporten under Visa detaljer till supporten.",

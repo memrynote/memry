@@ -114,7 +114,6 @@
       "vaultUnreachable": "Trezor teď nelze přečíst. Zkontrolujte, že je jeho disk připojený, a zkuste to znovu.",
       "secrets": "Některé uložené přihlašovací údaje nešlo přečíst. Zkuste to znovu. Pokud se to opakuje, zkontrolujte, že je klíčenka odemčená.",
       "verification": "Kontrola přesunutých dat neprošla, a proto MemryNote nechal vše tak, jak bylo.",
-      "notReady": "Tato verze MemryNote zatím nedokáže přesunout data tohoto trezoru. Vaše data jsou stále v předchozí aplikaci MemryNote. Dál ji používejte a aktualizujte MemryNote, abyste to mohli zkusit znovu.",
       "io": "Při přesunu dat se nepodařilo přečíst nebo zapsat soubor. Zkontrolujte, že je na disku volné místo a že do složek trezorů lze zapisovat, a zkuste to znovu.",
       "sourceChanged": "Předchozí aplikace MemryNote během přesunu změnila svá data. Ukončete ji a zkuste to znovu.",
       "coreFileExists": "Trezor už obsahuje data z této verze MemryNote, a proto nebyl nahrazen. Dál používejte předchozí aplikaci a pošlete podpoře zprávu z „Zobrazit podrobnosti“.",
