@@ -217,6 +217,20 @@
     "test": "crates/memrynote-cli/tests/inbox.rs deleting_a_filed_capture_keeps_the_files_its_note_embeds, archive_and_delete_refuse_while_a_filing_journal_names_the_capture"
   },
   {
+    "case": "`readwise set-options`: where the options go, a vault whose app data folder holds no `device-id.pub`, and the notice on stderr",
+    "typescript": "Rewrote the whole Electron `settings` row `readwise` as one JSON value with no clock (apps/cli/src/app-core/readwise.ts:224-283), so the change never synced to the user's other devices and a concurrent change on another device to a different option was lost; it ran with no device key.",
+    "rust": "Writes one synced leaf per given option (`readwise.cadence`, `readwise.categories.tweets`, ...) through the app's own writer (memry_desktop::readwise::options_write::OptionLeaves, the code behind the app's Readwise page), each ticking the field clock of the device `device-id.pub` names, and flags the next run as a full read when a category or Reader documents went from off to on, as the TypeScript did. Without `device-id.pub` it exits 1 with `Open MemryNote once, then run this command again.` before the vault is opened. After a write it prints `If MemryNote is open, its Readwise settings show these options once you open them again, and its next Readwise check uses them.` to stderr; stdout and the argument errors keep the TypeScript's bytes, zod's issue list included.",
+    "approval": "Step 35 audit lane OWNER-35-READWISE (#3552 comment 7632370563) ports set-options on the readwise owner; #3552 design comment 7262880155 section 3 (\"No key yet\") for the device key. Pending review on the Step 35 readwise PR.",
+    "test": "crates/memrynote-cli/tests/readwise.rs options_sync_under_this_device_and_a_switch_turned_on_flags_a_full_read"
+  },
+  {
+    "case": "`readwise status`: the run state it reads and which device is this one",
+    "typescript": "Read `readwise.lastRun` and `readwise.cursor` from Electron's `settings` table and printed `lastRun` as stored, any key included; `pullingDevice.isThisDevice` compared the claim with Electron's current `sync_devices` row (apps/cli/src/app-core/readwise.ts:144-201).",
+    "rust": "Reads the app's device-local run state (`readwise_run_state`, memry_desktop::readwise::run_state::RunState) and prints `lastRun` as the app's seven counts; a stored run the app cannot read (an attention kind this build does not know) reads as none, as on the app's Readwise page. `isThisDevice` compares the claim with the registered sync device id the app keeps in `memry-config.json` (`sync.deviceId`, memry_desktop::account::registered_device_id). On a vault no run touched the output is the TypeScript's (golden).",
+    "approval": "Step 35 audit lane OWNER-35-READWISE (#3552 comment 7632370563): the readwise owner and core `vault.readwise()` are the sources. Pending review on the Step 35 readwise PR.",
+    "test": "crates/memrynote-cli/tests/readwise.rs status_shows_the_last_run_and_the_pulling_device"
+  },
+  {
     "case": "`bookmarks add|toggle|remove|delete|reorder|bulk-create|bulk-delete`: what a write leaves in the vault",
     "typescript": "Wrote Electron's bookmarks table with no clock and no sync record: `delete`, `remove` and `toggle` removed the row (packages/app-core/src/bookmarks.ts:104-126), and `bulk-create` added the items one at a time, so an item that failed `add`'s checks left the items before it bookmarked (:134-138).",
     "rust": "The app's bookmark writes (memry_desktop::bookmarks::BookmarkWrites, under the device of `device-id.pub`): each write is one transaction that ticks the record's clock and queues its push, and a removed bookmark stays as a tombstone for the sync. `bulk-create` checks every item before it writes and creates them in one transaction, so a bad item writes nothing. The printed output is the TypeScript CLI's.",

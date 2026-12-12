@@ -50,7 +50,7 @@ pub mod journal_sync;
 pub mod library;
 pub mod limiter;
 pub mod options;
-mod options_write;
+pub mod options_write;
 pub mod plan_append;
 pub mod plan_note;
 pub mod preview;
