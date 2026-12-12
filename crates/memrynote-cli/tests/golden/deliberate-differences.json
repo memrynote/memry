@@ -112,6 +112,48 @@
     "test": "crates/memrynote-cli/tests/journal.rs without_device_id_pub_context_and_properties_are_refused"
   },
   {
+    "case": "`notes links`, `notes resolve`, `notes preview` and `notes unlinked-mentions`: which note a wiki link names",
+    "typescript": "`links` matched a link to a note by its exact title and listed a backlink only when the source spelled the exact title (apps/cli/src/app-core/notes.ts:497-518); `resolve <title>` and `preview` looked among notes only, never journal days (listNoteMetadata, notes.ts:244-278). `links` and `unlinked-mentions` read at most 10000 notes and 10000 days (note-tools.ts:143-146, notes.ts:500-503), and `unlinked-mentions` took the target's aliases from its file's frontmatter.",
+    "rust": "A link names the note or journal day the app resolves it to (core Search::resolve_link_titles and resolve_link_target over data.db: path, title or alias, case-insensitive), so `[[beta]]` reaches `Beta` in `links` (outgoing and backlinks) and in the backlink test of `unlinked-mentions`, and `resolve`/`preview` can name a journal day. The links and mentions are read from the files, as the TypeScript read them: the app's link index (memry_desktop::notes::links, notes::mentions) is filled by its note index, which the command line never runs, so it misses every link a command line write made. Every note and day is read, with no 10000 cap. `unlinked-mentions` takes the target's title and aliases from its record (Search::mention_names), the names `link-mention` counts by, so an ordinal it lists names the mention `link-mention` links; an alias typed into the file by hand counts once the app or `notes aliases` has taken it.",
+    "approval": "Accepted on REVIEW-7468 (#7468 comment 7635415396); the app's link resolution is the product's (worker-common: Electron's intended behaviour); the exact-title match was the TypeScript CLI's own.",
+    "test": "crates/memrynote-cli/tests/note_tools.rs links_resolve_names_as_the_app_does"
+  },
+  {
+    "case": "`notes positions`: the order of the keys",
+    "typescript": "Object.fromEntries of the note_positions rows in the order SQLite returned them, the order they were first written (apps/cli/src/app-core/note-tools.ts:392-402).",
+    "rust": "Every slot by path (core NotePositions::all, ORDER BY path); with `--folder`, that folder's by slot then path (NotePositions::in_folder). The values are the same.",
+    "approval": "Accepted on REVIEW-7468 (#7468 comment 7635415396); the core reader's order is stable; the TypeScript's followed row history.",
+    "test": "crates/memrynote-cli/tests/note_tools.rs positions_list_by_path_and_a_folder_by_slot"
+  },
+  {
+    "case": "`notes apply-template`: what the apply writes, and the built-in templates",
+    "typescript": "Its own notes.update with the template's body, tags joined by fold and `{...template, ...note}` properties; a built-in template id failed with `Template not found: <id>. Built-in templates are only available in the desktop app.` (apps/cli/src/app-core/note-tools.ts:257-283).",
+    "rust": "The app's own apply on the headless writer (NotesService::apply_template): the same body, tags and property rule, plus the template's icon on a note without one and the new body's `#tags` in the header; the built-in templates apply too; a note whose file the app has not finished writing, or a locked note, is refused as the app refuses it. A template that is neither stored nor built in fails with `Template not found: <id>`, without the TypeScript's sentence about built-in templates.",
+    "approval": "Accepted on REVIEW-7468 (#7468 comment 7635415396); one owner per operation (root AGENTS.md); built-in templates are the app's, and the command line now holds them.",
+    "test": "crates/memrynote-cli/tests/note_tools.rs apply_template_applies_a_built_in_template (the not-found message too)"
+  },
+  {
+    "case": "`notes read-lines` and `notes grep` on a link, a hard-linked file, or a line over 32 MiB",
+    "typescript": "vaultFile refused every link with `Refusing to <action>: \"<path>\" is a link, and a path through a link can lead outside the vault.` and read a file with several hard links (apps/cli/src/app-core/paths.ts:110-136). A line of any length was read whole.",
+    "rust": "The file is opened as the app opens a vault file (memry_desktop::vault::paths::open_vault_file): a link that stays in the vault is followed, a path that leads out of it fails with `Refusing to <action>: \"<path>\" is the vault itself or outside it.`, and a file with a second hard link fails with `Refusing to <action> \"<path>\": file has more than one hard link`. A line over 33554432 bytes fails with `Line <n> is longer than 33554432 bytes, which the command line does not read.` instead of filling memory.",
+    "approval": "Accepted on REVIEW-7468 (#7468 comment 7635415396); the app's opener owns which vault files a process may read (#5717).",
+    "test": "crates/memrynote-cli/tests/note_tools.rs a_link_out_of_the_vault_is_refused_and_one_inside_is_followed, a_line_over_the_byte_bound_fails_the_read"
+  },
+  {
+    "case": "`notes aliases` with --add, --remove, --set or --clear, `notes apply-template`, `notes link-mention` and `notes reorder` when the app's data folder holds no `device-id.pub`",
+    "typescript": "Wrote the file and the rows with no device.",
+    "rust": "Each is a write on the headless writer and exits 1 with `Open MemryNote once, then run this command again.` before the vault is opened; `notes aliases` without an edit is a read and runs.",
+    "approval": "#3552 design comment 7262880155 section 3 (\"No key yet\"), as for the other note writes.",
+    "test": "crates/memrynote-cli/tests/note_tools.rs an_alias_edit_is_a_write_and_a_read_is_not"
+  },
+  {
+    "case": "Every command line note write the app's edit seam refuses until the note's file and document agree (Kept::FileChanged, NotRead, BodyAhead, FileAhead: the file holds a change the app has not taken, such as an earlier command line write with the app closed or an outside edit, or the document holds one the file lacks): `notes aliases` with an edit, `notes link-mention`, `notes apply-template`, `notes update|rename|move|set-local-only`, `tags remove-from-note`, `folders rename|delete`, and any other write whose error reaches context::notes_error as EditKept (a tag rename, merge or delete retries such a note instead and lists it among the notes it could not change)",
+    "typescript": "Wrote the file over whatever it held (apps/cli/src/app-core/note-tools.ts:200-238,257-283,320-336; notes.ts:353-431); `link-mention` answered `{\"linked\":true}`.",
+    "rust": "Each write goes through the app's edit seam, which keeps such a file as it is: the command exits 1 with `MemryNote and this note's file are not in step yet. Open MemryNote, let it load the note, then run this command again.`, in place of the app's `the note changed while it was being edited; try again` (context::notes_error over memry_desktop's kept_is_retryable), and changes nothing. `link-mention` says so instead of `{\"linked\":false}` (NotesService::link_mention_checked). A write the app has taken is kept: beside the running app its consumer feeds the file at once, and with the app closed its next open does, the body an apply replaced kept as a version.",
+    "approval": "Accepted on REVIEW-7468 (#7468 comment 7635415396); F2/F3: a refused write is visible and no body is lost.",
+    "test": "crates/memrynote-cli/tests/note_tools_app.rs beside_the_running_app_the_app_keeps_each_note_tool_write, with_the_app_closed_its_next_open_keeps_each_write_and_a_second_write_is_refused"
+  },
+  {
     "case": "every `inbox` command that is ported (its reads too) when the app's data folder holds no `device-id.pub`",
     "typescript": "Read and wrote the Electron inbox tables with no device; a write ticked no clock.",
     "rust": "Every ported `inbox` command opens the vault through the domain open, because the app's inbox owner (services::inbox_items::InboxItems) is built under the device whose clock its writes tick; without `device-id.pub` it exits 1 with `Open MemryNote once, then run this command again.` and creates nothing. The unported `inbox` commands still exit 1 as not available in this build.",
