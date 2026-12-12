@@ -1,7 +1,7 @@
 //! `properties` of `memrynote-cli` (#3552) on the headless writer: the real binary writes
 //! property definitions through the app's own `PropertyDefinitions` under the device
 //! `device-id.pub` names, and the places where it answers differently from the TypeScript CLI
-//! (`deliberate-differences.json`, the `properties` entries).
+//! (`deliberate-differences/`, the `properties` entries).
 
 #[path = "../../memry-desktop/tests/device_key/mod.rs"]
 mod device_key;
