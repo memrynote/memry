@@ -289,6 +289,15 @@ impl Drop for SignOutTerm {
 /// so a profile it left restores as before.
 pub const SIGN_OUT_MARKER: &str = "memry-signed-out";
 
+/// The registered sync device id (`getCurrentDeviceId`): `sync.deviceId` of `memry-config.json`,
+/// the server's id, which registration caches there. `None` before this install registers.
+pub fn registered_device_id(config: &AppConfig) -> Option<String> {
+    config.read(|config| {
+        let sync = config.get("sync")?;
+        sync.get("deviceId")?.as_str().map(str::to_owned)
+    })
+}
+
 impl AccountService {
     /// Builds the app's one session over the keychain and the transport, and restores a session
     /// the keychain still holds.
@@ -509,7 +518,7 @@ impl AccountService {
 
     /// The registered sync device id (`getCurrentDeviceId`), from the config: no keychain read.
     pub fn device_id(&self) -> Option<String> {
-        self.sync_fields().1
+        registered_device_id(&self.config)
     }
 
     /// This device's name for the Readwise claim (`readCurrentDeviceName`, `readwise/claim.ts:62`):

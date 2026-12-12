@@ -20,6 +20,7 @@ mod notes;
 mod notes_write;
 pub mod output;
 pub mod parse;
+mod readwise;
 mod registry;
 pub mod shim;
 mod tag_categories;
@@ -72,7 +73,6 @@ const NOT_PORTED: &[&str] = &[
     "home-pages",
     "icons",
     "import",
-    "readwise",
 ];
 
 /// How one command opens the vault, with the runner that takes what that open gives, so a
@@ -101,6 +101,7 @@ const GROUPS: &[(&str, Opens)] = &[
     ("folders", folders::opener),
     ("tags", tags::opener),
     ("journal", journal::opener),
+    ("readwise", readwise::opener),
 ];
 
 /// Where the output lines go. Each call is one line without its newline.
