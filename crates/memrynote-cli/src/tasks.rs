@@ -4,8 +4,9 @@
 //! owner (`memry_desktop::tasks::TasksService` on the core task store) under the device
 //! `device-id.pub` names. Reads open the domain ([`crate::context::open_domain`]); the
 //! [`WRITES`] open the headless writer, whose notes service carries what a write did to a note
-//! into its file ([`follow`]), once every note it can reach was found [`held`]. The other
-//! subcommands of `runTasks` are not ported yet.
+//! into its file ([`follow`]), once every note it can reach was found [`held`]. The day views
+//! and the activity feed are [`crate::task_reads`], the archive, move, reorder and bulk writes
+//! [`crate::task_writes`].
 
 use std::collections::HashMap;
 use std::io::Write;
@@ -21,11 +22,10 @@ use memry_desktop::tasks::write_contract::{
 use serde_json::{Map, Value, json};
 
 use crate::context::{VaultContext, notes_error, storage_error};
-use crate::notes::usage_names;
 use crate::output::print;
 use crate::parse::{Flags, ParsedCli};
 use crate::values::{js_number, parse_number, require_first};
-use crate::{CliError, CliIo, CliResult, Opener, not_ported};
+use crate::{CliError, CliIo, CliResult, Opener, task_reads, task_writes};
 
 /// The usage error of `runTasks` (`cli-commands-work.ts:221-223`).
 const USAGE: &str = "Usage: memrynote [--vault <path>] tasks create|list|get|update|done|reopen|archive|unarchive|move|get-subtasks|get-linked-tasks|today|upcoming|overdue|stats|tags|convert-to-subtask|convert-to-task|duplicate|bulk-done|bulk-archive|bulk-move|bulk-delete|reorder|delete|activity";
@@ -46,26 +46,26 @@ const WRITES: [&str; 9] = [
     "delete",
 ];
 
-/// The process cannot tell whether the app is open, so a write always says this.
-const APP_NOTICE: &str =
-    "If MemryNote is open, its Tasks page shows this change once you open the page again.";
+/// The process cannot tell whether the app is open, so a write always says this. The app's task
+/// lists refetch on its own task events, a sync, or the window becoming visible again
+/// (`use-task-queries.ts`); a write from another process sends no event, so a restart is the
+/// reload the user can count on, and any task change made in the app reloads them too.
+pub(crate) const APP_NOTICE: &str = "If MemryNote is open, its task lists show this change after you restart MemryNote or change a task there.";
 
-/// The ported subcommands open the vault; the rest of `runTasks` is `not_ported` or the usage
-/// error before any open asks for the device.
+/// The ported subcommands open the vault; anything else is the usage error before any open asks
+/// for the device.
 pub(crate) fn opener(parsed: &ParsedCli) -> Opener {
     let subcommand = parsed.subcommand.as_deref().unwrap_or_default();
     if READS.contains(&subcommand) {
         Opener::Domain(read)
+    } else if task_reads::READS.contains(&subcommand) {
+        Opener::Domain(task_reads::read)
     } else if WRITES.contains(&subcommand) {
         Opener::Writer(write)
+    } else if task_writes::WRITES.contains(&subcommand) {
+        Opener::Writer(task_writes::write)
     } else {
-        // `bulk-complete` is the switch's other name for `bulk-done`, which the usage line omits.
-        Opener::Read(|parsed, _, _| match parsed.subcommand.as_deref() {
-            Some(subcommand) if usage_names(USAGE, subcommand) || subcommand == "bulk-complete" => {
-                Err(not_ported(parsed))
-            }
-            _ => Err(USAGE.into()),
-        })
+        Opener::Read(|_, _, _| Err(USAGE.into()))
     }
 }
 
@@ -126,7 +126,7 @@ fn write(
         _ => require_first(&parsed.positionals, "task id")?,
     };
     let tasks = TasksService::open_for(&writer.open, &writer.local_device);
-    let vouched = held(writer, &tasks, subcommand, id, parsed)?;
+    let vouched = held(writer, &tasks, subcommand, &[id.to_owned()], parsed)?;
     let reached = follow(&writer.open);
     let value = match subcommand {
         "create" => create(writer, &tasks, id, &parsed.flags)?,
@@ -180,18 +180,18 @@ fn write(
     Ok(())
 }
 
-/// The notes the write can reach (the source and linked notes of the task, of the subtasks a
-/// delete takes, and those a create or update names), each with the hash of its file
-/// [`NotesService::task_file_held`] found held. A note whose file holds a change the app has not
-/// taken refuses the whole write before anything is written: the app's feed of that file would
-/// undo the task write in the note.
+/// The notes the write can reach (the source and linked notes of the tasks, of the subtasks a
+/// delete or a bulk move takes, and those a create or update names), each with the hash of its
+/// file [`NotesService::task_file_held`] found held. A note whose file holds a change the app has
+/// not taken refuses the whole write before anything is written: the app's feed of that file
+/// would undo the task write in the note.
 ///
 /// [`NotesService::task_file_held`]: memry_desktop::notes::service::NotesService::task_file_held
-fn held(
+pub(crate) fn held(
     writer: &HeadlessWriter,
     tasks: &TasksService,
     subcommand: &str,
-    id: &str,
+    ids: &[String],
     parsed: &ParsedCli,
 ) -> Result<HashMap<String, String>, CliError> {
     let flags = &parsed.flags;
@@ -199,10 +199,14 @@ fn held(
     if subcommand == "create" {
         notes.extend(nullable(flags, "source-note").flatten());
     } else {
-        let mut tasks_of = match tasks.get(id).map_err(storage_error)? {
-            Some(item) => vec![item.task],
-            None => Vec::new(),
-        };
+        let mut tasks_of = Vec::new();
+        for id in ids {
+            if let Some(item) = tasks.get(id).map_err(storage_error)? {
+                tasks_of.push(item.task);
+            }
+        }
+        let subtasks_go = matches!(subcommand, "delete" | "bulk-delete" | "bulk-move")
+            && !flags.has("keep-subtasks");
         if subcommand == "convert-to-subtask"
             && let Some(parent) = parsed.positionals.get(1)
             && let Some(item) = tasks.get(parent).map_err(storage_error)?
@@ -214,7 +218,7 @@ fn held(
             let task = &tasks_of[at];
             notes.extend(task.source_note_id.iter().cloned());
             notes.extend(task.linked_note_ids.iter().cloned());
-            if subcommand == "delete" && !flags.has("keep-subtasks") {
+            if subtasks_go {
                 let subtasks = tasks.subtasks(&task.id).map_err(storage_error)?;
                 for sub in subtasks {
                     if !tasks_of.iter().any(|known| known.id == sub.task.id) {
@@ -250,7 +254,7 @@ type Reached = Arc<Mutex<Vec<String>>>;
 
 /// Installs the follower that collects the notes. It runs on the vault's writer inside the
 /// write, so it only records them; [`carry`] writes their files after the write returned.
-fn follow(open: &OpenVault) -> Reached {
+pub(crate) fn follow(open: &OpenVault) -> Reached {
     let reached = Reached::default();
     let into = reached.clone();
     open.vault.follow_task_status(Arc::new(move |notes| {
@@ -269,7 +273,7 @@ fn follow(open: &OpenVault) -> Reached {
 /// status, over the file [`held`] vouched for. The task write stands when a file does not take
 /// it (a lock, a busy vault, a file edited between [`held`] and the write), and stderr says
 /// which.
-fn carry(
+pub(crate) fn carry(
     writer: &HeadlessWriter,
     reached: &Reached,
     vouched: &HashMap<String, String>,
@@ -296,7 +300,11 @@ fn get(tasks: &TasksService, id: &str) -> Result<Value, CliError> {
 }
 
 /// A write's answer: the task, or the error `createTasksService` threw.
-fn landed(id: &str, task: Option<TaskView>, error: Option<String>) -> Result<Value, CliError> {
+pub(crate) fn landed(
+    id: &str,
+    task: Option<TaskView>,
+    error: Option<String>,
+) -> Result<Value, CliError> {
     match (task, error) {
         (Some(task), None) => Ok(record(&task)),
         (_, Some(error)) if error != "Task not found" => Err(refusal(&error)),
@@ -390,14 +398,17 @@ fn update(tasks: &TasksService, id: &str, flags: &Flags) -> Result<Value, CliErr
     landed(id, updated.task.map(|item| item.task), updated.error)
 }
 
-/// `list` (`createTasksService.list`): the app's pages of every task the `--completed` and
-/// `--archived` switches let through, then the TypeScript's filters, order and slice.
-fn list(tasks: &TasksService, flags: &Flags) -> Result<Vec<Value>, CliError> {
+/// The app's pages of every task, the completed and the archived ones only when asked.
+pub(crate) fn every(
+    tasks: &TasksService,
+    completed: bool,
+    archived: bool,
+) -> Result<Vec<TaskView>, CliError> {
     let mut found: Vec<TaskView> = Vec::new();
     loop {
         let input = TaskListInput {
-            include_completed: Some(flags.has("completed")),
-            include_archived: Some(flags.has("archived")),
+            include_completed: Some(completed),
+            include_archived: Some(archived),
             limit: Some(1000),
             offset: Some(found.len() as i64),
             ..TaskListInput::default()
@@ -405,9 +416,15 @@ fn list(tasks: &TasksService, flags: &Flags) -> Result<Vec<Value>, CliError> {
         let page = tasks.list(input).map_err(storage_error)?;
         found.extend(page.tasks.into_iter().map(|item| item.task));
         if !page.has_more {
-            break;
+            return Ok(found);
         }
     }
+}
+
+/// `list` (`createTasksService.list`): [`every`] task the `--completed` and `--archived`
+/// switches let through, then the TypeScript's filters, order and slice.
+fn list(tasks: &TasksService, flags: &Flags) -> Result<Vec<Value>, CliError> {
+    let mut found = every(tasks, flags.has("completed"), flags.has("archived"))?;
     let project = flags.get("project");
     let (status, parent) = (nullable(flags, "status"), nullable(flags, "parent"));
     let (before, after) = (flags.get("due-before"), flags.get("due-after"));
@@ -458,7 +475,7 @@ fn list(tasks: &TasksService, flags: &Flags) -> Result<Vec<Value>, CliError> {
 }
 
 /// The `TaskRecord` of `createTasksService`, in its key order.
-fn record(task: &TaskView) -> Value {
+pub(crate) fn record(task: &TaskView) -> Value {
     json!({
         "id": task.id,
         "projectId": task.project_id,
@@ -487,7 +504,7 @@ fn record(task: &TaskView) -> Value {
 }
 
 /// `parseNullableFlag`: absent, `null` for the word `null`, else the value.
-fn nullable(flags: &Flags, key: &str) -> Option<Option<String>> {
+pub(crate) fn nullable(flags: &Flags, key: &str) -> Option<Option<String>> {
     flags.has(key).then(|| {
         flags
             .get(key)
@@ -497,7 +514,7 @@ fn nullable(flags: &Flags, key: &str) -> Option<Option<String>> {
 }
 
 /// `parseNumber` for a field the app stores as a whole number.
-fn whole(value: Option<&str>, fallback: i64) -> Result<i64, CliError> {
+pub(crate) fn whole(value: Option<&str>, fallback: i64) -> Result<i64, CliError> {
     let number = parse_number(value, fallback as f64)?;
     match number.fract() == 0.0 {
         true => Ok(number as i64),

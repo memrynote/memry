@@ -99,6 +99,8 @@ mod tag_schema;
 mod tags;
 
 // tasks
+mod task_reads;
+mod task_writes;
 mod tasks;
 
 // templates
@@ -460,7 +462,7 @@ mod tests {
         ));
         assert!(matches!(
             opener_of("tasks archive x"),
-            Some(Opener::Read(_))
+            Some(Opener::Writer(_))
         ));
         assert!(opener_of("frob list").is_none());
     }
