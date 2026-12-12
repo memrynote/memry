@@ -30,6 +30,7 @@ mod calendar_extras;
 mod canvas;
 
 // folder-view
+mod folder_view;
 
 // folders
 mod folders;
@@ -95,6 +96,7 @@ mod tags;
 mod tasks;
 
 // templates
+mod templates;
 
 // vault
 mod registry;
@@ -150,7 +152,7 @@ fn group(command: &str) -> Option<Option<Opens>> {
 
         "canvas" => Some(canvas::opener),
 
-        "folder-view" => None,
+        "folder-view" => Some(|_| Opener::Read(folder_view::run)),
 
         "folders" => Some(folders::opener),
 
@@ -190,7 +192,7 @@ fn group(command: &str) -> Option<Option<Opens>> {
 
         "tasks" => Some(tasks::opener),
 
-        "templates" => None,
+        "templates" => Some(templates::opener),
 
         "vault" => Some(|_| Opener::Read(vault::run)),
 

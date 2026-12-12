@@ -131,6 +131,12 @@ impl FolderFile {
         self.data.get(INHERIT) != Some(&YamlValue::Bool(false))
     }
 
+    /// Whether the file names `inherit` at all, whatever its value (`parseFolderConfig` of the
+    /// TypeScript CLI shows the key only then).
+    pub fn names_inherit(&self) -> bool {
+        self.data.get(INHERIT).is_some()
+    }
+
     /// `data.views` when it is a list.
     fn views(&self) -> Option<&YamlValue> {
         self.data

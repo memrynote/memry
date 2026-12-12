@@ -1,8 +1,0 @@
-[
-  "templates create",
-  "templates delete",
-  "templates duplicate",
-  "templates get",
-  "templates list",
-  "templates update"
-]
