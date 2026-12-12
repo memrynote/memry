@@ -1,0 +1,189 @@
+{
+  "name": "tasks-days-bulk",
+  "registry": {
+    "vaults": [
+      {
+        "path": "{vault}",
+        "name": "Vault",
+        "noteCount": 0,
+        "taskCount": 0,
+        "lastOpened": "2026-01-02T03:04:05.678Z",
+        "isDefault": true
+      }
+    ]
+  },
+  "files": {
+    "appdata/device-id.pub": "11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo=\n"
+  },
+  "steps": [
+    {
+      "argv": ["--json", "tasks", "create", "Alpha", "--due", "2026-03-01"],
+      "capture": {
+        "a": "id"
+      },
+      "sleepMs": 20
+    },
+    {
+      "argv": ["--json", "tasks", "create", "Beta", "--due", "2026-03-05"],
+      "capture": {
+        "b": "id"
+      },
+      "sleepMs": 20
+    },
+    {
+      "argv": ["--json", "tasks", "create", "Gamma", "--due", "2026-02-01"],
+      "capture": {
+        "c": "id"
+      },
+      "sleepMs": 20
+    },
+    {
+      "argv": ["--json", "tasks", "create", "Delta"],
+      "capture": {
+        "d": "id"
+      },
+      "sleepMs": 20
+    },
+    {
+      "argv": ["--json", "tasks", "today", "--date", "2026-03-01"]
+    },
+    {
+      "argv": ["tasks", "today", "--date", "2026-03-01"]
+    },
+    {
+      "argv": ["--json", "tasks", "today", "--date", "2026-04-01"]
+    },
+    {
+      "argv": ["--json", "tasks", "upcoming", "--from", "2026-02-28"]
+    },
+    {
+      "argv": ["--json", "tasks", "upcoming", "--from", "2026-03-01", "--days", "3"]
+    },
+    {
+      "argv": ["--json", "tasks", "upcoming", "--from", "2026-02-27", "--days", "2.5"]
+    },
+    {
+      "argv": ["--json", "tasks", "upcoming", "--from", "soon"]
+    },
+    {
+      "argv": ["--json", "tasks", "upcoming", "--days", "x"]
+    },
+    {
+      "argv": ["--json", "tasks", "overdue", "--date", "2026-03-01"]
+    },
+    {
+      "argv": ["--json", "tasks", "stats", "--date", "2026-03-01"]
+    },
+    {
+      "argv": ["tasks", "stats", "--date", "2026-03-01"]
+    },
+    {
+      "argv": ["--json", "tasks", "archive"]
+    },
+    {
+      "argv": ["--json", "tasks", "archive", "missing"]
+    },
+    {
+      "argv": ["--json", "tasks", "archive", "{d}"],
+      "sleepMs": 20
+    },
+    {
+      "argv": ["--json", "tasks", "stats", "--date", "2026-03-01"]
+    },
+    {
+      "argv": ["--json", "tasks", "unarchive", "missing"]
+    },
+    {
+      "argv": ["--json", "tasks", "unarchive", "{d}"],
+      "sleepMs": 20
+    },
+    {
+      "argv": ["--json", "tasks", "move"]
+    },
+    {
+      "argv": ["--json", "tasks", "move", "missing"]
+    },
+    {
+      "argv": ["--json", "tasks", "move", "{d}", "--position", "x"]
+    },
+    {
+      "argv": ["--json", "tasks", "move", "{d}", "--position", "7"],
+      "sleepMs": 20
+    },
+    {
+      "argv": ["--json", "tasks", "move", "{c}"],
+      "sleepMs": 20
+    },
+    {
+      "argv": ["--json", "tasks", "reorder", "{a}", "{b}", "--position", "2"]
+    },
+    {
+      "argv": ["--json", "tasks", "reorder", "{a}", "--position", "x"]
+    },
+    {
+      "argv": ["--json", "tasks", "reorder", "{a}", "{b}", "--position", "11", "--position", "10"],
+      "sleepMs": 20
+    },
+    {
+      "argv": ["--json", "tasks", "reorder"]
+    },
+    {
+      "argv": ["--json", "tasks", "list"]
+    },
+    {
+      "argv": ["--json", "tasks", "bulk-complete"]
+    },
+    {
+      "argv": ["--json", "tasks", "bulk-complete", "{a}", "{a}", "missing"],
+      "sleepMs": 20
+    },
+    {
+      "argv": ["--json", "tasks", "bulk-done", "{b}"],
+      "sleepMs": 20
+    },
+    {
+      "argv": ["--json", "tasks", "stats", "--date", "2026-03-01"]
+    },
+    {
+      "argv": ["--json", "tasks", "bulk-archive", "{c}", "missing"],
+      "sleepMs": 20
+    },
+    {
+      "argv": ["tasks", "bulk-archive"]
+    },
+    {
+      "argv": ["--json", "tasks", "bulk-move", "{d}"]
+    },
+    {
+      "argv": ["--json", "tasks", "bulk-move", "missing", "--project", "inbox"]
+    },
+    {
+      "argv": ["--json", "tasks", "bulk-move", "{d}", "--project", "inbox"],
+      "sleepMs": 20
+    },
+    {
+      "argv": ["--json", "tasks", "bulk-delete", "{a}"]
+    },
+    {
+      "argv": ["--json", "tasks", "bulk-delete", "--yes"]
+    },
+    {
+      "argv": ["--json", "tasks", "bulk-delete", "{a}", "{b}", "missing", "--yes"]
+    },
+    {
+      "argv": ["--json", "tasks", "bulk-delete", "{d}", "--yes", "--keep-subtasks"]
+    },
+    {
+      "argv": ["--json", "tasks", "activity"]
+    },
+    {
+      "argv": ["--json", "tasks", "activity", "missing"]
+    },
+    {
+      "argv": ["tasks", "activity", "missing", "--limit", "5", "--action", "created"]
+    },
+    {
+      "argv": ["--json", "tasks", "stats", "--date", "2026-03-01"]
+    }
+  ]
+}

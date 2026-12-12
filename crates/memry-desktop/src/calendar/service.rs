@@ -482,6 +482,18 @@ impl CalendarService {
             .collect())
     }
 
+    /// One source by id, a removed one included (a subscription after its unsubscribe).
+    pub fn source(
+        &self,
+        open: &OpenVault,
+        id: &str,
+    ) -> Result<Option<CalendarSourceView>, CalendarError> {
+        Ok(self
+            .calendar(open)?
+            .source(id.to_owned())?
+            .and_then(CalendarSourceView::from_core))
+    }
+
     /// `UPDATE_SOURCE_SELECTION`: the source after the change.
     pub fn set_source_selected(
         &self,

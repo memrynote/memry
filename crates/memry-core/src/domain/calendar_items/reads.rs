@@ -21,6 +21,21 @@ use super::providers::bindings;
 /// Every live source (`includeArchived` false), synced and device-local, accounts first, then by
 /// title.
 pub fn sources(conn: &Connection) -> Result<Vec<CalendarSourceRecord>, StorageError> {
+    listed_sources(conn, false)
+}
+
+/// One source by id as [`sources`] reads it, a removed (archived) synced one included: what a
+/// subscription looks like once `unsubscribeIcsCalendar` tombstoned it.
+pub fn source(conn: &Connection, id: &str) -> Result<Option<CalendarSourceRecord>, StorageError> {
+    Ok(listed_sources(conn, true)?
+        .into_iter()
+        .find(|source| source.id == id))
+}
+
+fn listed_sources(
+    conn: &Connection,
+    include_archived: bool,
+) -> Result<Vec<CalendarSourceRecord>, StorageError> {
     let mut stmt = conn
         .prepare(
             "SELECT c.id, c.provider, c.kind, c.account_id, c.remote_id, c.title, c.timezone,
@@ -29,11 +44,11 @@ pub fn sources(conn: &Connection) -> Result<Vec<CalendarSourceRecord>, StorageEr
                     c.archived_at, c.sync_cursor
                FROM calendar_sources c
                LEFT JOIN sync_items s ON s.item_type = 'calendar_source' AND s.item_id = c.id
-              WHERE c.deleted_at IS NULL AND c.archived_at IS NULL",
+              WHERE c.deleted_at IS NULL AND (?1 OR c.archived_at IS NULL)",
         )
         .map_err(failed)?;
     let mut rows: Vec<CalendarSourceRecord> = stmt
-        .query_map([], |row| {
+        .query_map([include_archived], |row| {
             Ok(CalendarSourceRecord {
                 id: row.get(0)?,
                 provider: row.get(1)?,

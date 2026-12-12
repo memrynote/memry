@@ -40,5 +40,47 @@
     "rust": "Prints the colour the app's calendar shows (the core's `display_hex`, memry-core/src/domain/calendar_items/colors.rs:107, through reads.rs:66): a custom `#rrggbb` lower-cased, an old palette hex as the palette's current hex, and anything else (a named colour, text that is not a hex) as `null`. A source stored with a current hex prints the same.",
     "approval": "The command line prints what the app shows (one owner per read). REVIEW-7495 L2.",
     "test": "none: no golden step or command seeds a named-colour source; the view is the app's (memry_desktop::calendar::views)"
+  },
+  {
+    "case": "`calendar ics subscribe` of a link that answers a calendar",
+    "typescript": "Fetched the feed only to check it and read its name, then wrote a bare Electron row with no clock: no events mirrored, `syncStatus: \"idle\"`, `lastSyncedAt: null`, `timezone: null`; it printed `{\"success\":true,\"source\":...}` with the whole link as `remoteId` (apps/cli/src/app-core/calendar-extras.ts:426-470).",
+    "rust": "Runs the app's subscribe (memry_desktop::calendar_providers::feeds::IcsFeeds::subscribe): the synced source record with its clock ticked under the device of `device-id.pub`, and this device's mirror of the feed's events, as Electron's subscribeIcsCalendar (apps/desktop/src/main/calendar/ics/ics-subscriptions.ts:252-300) does. It prints the same keys with `syncStatus: \"ok\"`, the fetch time as `lastSyncedAt`, the feed's zone, and the link's host as `remoteId`. A title over 200 characters exits 1 (`the title is longer than 200 characters`), as SubscribeIcsCalendarSchema has it.",
+    "approval": "Brief OWNER-35-CALENDAR-ICS (#3552, split out of #7495): run the app's feed owner from the command line. Proposed in the OWNER-35-CALENDAR-ICS PR (#3552); pending Kaan's review, the app's owner meanwhile.",
+    "test": "crates/memrynote-cli/tests/calendar_ics.rs ics_subscriptions_run_the_apps_feed_owner"
+  },
+  {
+    "case": "`calendar ics subscribe|refresh` when the feed fails (HTTP 401, 403, 404, 410 or another error status, no connection)",
+    "typescript": "Exited 1 with the fetch's own message: `HTTP 404`, `HTTP 403`, `HTTP 500`, or Node's `fetch failed` (calendar-extras.ts:159-185); the other failures printed their code.",
+    "rust": "Exits 1 with the failure's code as the app's `errorCode` names it (`not_found`, `unauthorized`, `http_error`, `unreachable`, `timeout`, `too_large`, `not_a_calendar`, `too_many_redirects`, `unsupported_redirect`): the app's fetcher (calendar_providers/ics_fetch.rs) keeps the code, not the status. `invalid_url` is the same in both (golden).",
+    "approval": "Brief OWNER-35-CALENDAR-ICS (#3552, split out of #7495): run the app's feed owner from the command line. Proposed in the OWNER-35-CALENDAR-ICS PR (#3552); pending Kaan's review, the app's owner meanwhile.",
+    "test": "crates/memrynote-cli/tests/calendar_ics.rs a_failing_feed_refuses_with_its_code"
+  },
+  {
+    "case": "`calendar ics refresh <id>` of a subscription",
+    "typescript": "Exited 1 with `Refreshing a subscribed calendar needs the Memry desktop app: ...` (calendar-extras.ts:520-523).",
+    "rust": "Fetches the feed now through the app's refresh (IcsFeeds::refresh, Electron's refreshIcsCalendarSource, ics-subscriptions.ts:385) and prints `{\"success\":true,\"source\":...}`. A failed fetch is recorded on this device and exits 1 with its code. A hidden subscription (`select-source --selected false`) exits 1 with `Subscribed calendar not found: <id>`, as the app refreshes only visible feeds.",
+    "approval": "Brief OWNER-35-CALENDAR-ICS (#3552, split out of #7495): run the app's feed owner from the command line. Proposed in the OWNER-35-CALENDAR-ICS PR (#3552); pending Kaan's review, the app's owner meanwhile.",
+    "test": "crates/memrynote-cli/tests/calendar_ics.rs ics_subscriptions_run_the_apps_feed_owner, a_failing_feed_refuses_with_its_code"
+  },
+  {
+    "case": "`calendar ics unsubscribe|update` writes, and `unsubscribe` of a subscription already removed",
+    "typescript": "Set `archivedAt` (or the title and colour) on Electron's row with no clock and deleted the mirror; `unsubscribe` of a removed subscription printed it again with `success: true` (calendar-extras.ts:473-516).",
+    "rust": "The app's writes (IcsFeeds::unsubscribe, IcsFeeds::update): a synced record whose clock ticks under the device of `device-id.pub`; the printed source is the same shape, its link as its host. `unsubscribe` of a removed subscription exits 1 with `Subscribed calendar not found: <id>`, as the app's owner refuses it (crates/memry-desktop/tests/calendar_feeds.rs unsubscribe_drops_the_source_and_its_mirror).",
+    "approval": "Brief OWNER-35-CALENDAR-ICS (#3552, split out of #7495): run the app's feed owner from the command line. Proposed in the OWNER-35-CALENDAR-ICS PR (#3552); pending Kaan's review, the app's owner meanwhile.",
+    "test": "crates/memrynote-cli/tests/calendar_ics.rs ics_subscriptions_run_the_apps_feed_owner"
+  },
+  {
+    "case": "`calendar ics update --color <name>` with a name outside the palette, or `--name` over 200 characters",
+    "typescript": "`--color` threw Zod's issue list as the message (CalendarEventColorSchema.parse, calendar-extras.ts:503); any length of name was stored.",
+    "rust": "Exits 1 and changes nothing, in the app's words: `unknown colour <name>`, `the title must be 1 to 200 characters` (UpdateIcsCalendarSchema). A palette name stores the same hex.",
+    "approval": "Brief OWNER-35-CALENDAR-ICS (#3552, split out of #7495): run the app's feed owner from the command line. Proposed in the OWNER-35-CALENDAR-ICS PR (#3552); pending Kaan's review, the app's owner meanwhile.",
+    "test": "crates/memrynote-cli/tests/calendar_ics.rs ics_subscriptions_run_the_apps_feed_owner"
+  },
+  {
+    "case": "the stderr line after each `calendar ics subscribe|unsubscribe|update|refresh` that succeeds",
+    "typescript": "Printed nothing to stderr.",
+    "rust": "Prints `If MemryNote is open, restart it to be sure its calendar and Settings > Calendar show this change: the app is not told about changes made here.` to stderr; stdout keeps its bytes. The app runs in another process and hears no `calendar:changed` for this write: its feed list (`ics-calendar-subscriptions.tsx`, the `['calendar','ics','sources']` query) and its calendar ranges refetch on the app's own events, a synced page, or a remount after their 30 s staleTime (lib/query-client-options.ts), so a restart is the reload the user can rely on.",
+    "approval": "Brief OWNER-35-CALENDAR-ICS (#3552, split out of #7495): run the app's feed owner from the command line. Proposed in the OWNER-35-CALENDAR-ICS PR (#3552); pending Kaan's review, the app's owner meanwhile.",
+    "test": "crates/memrynote-cli/tests/calendar_ics.rs ics_subscriptions_run_the_apps_feed_owner"
   }
 ]

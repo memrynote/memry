@@ -31,6 +31,7 @@ use super::write_order::WriteOrder;
 use crate::session::OpenVault;
 use crate::vault::app_edit::{AppEdit, AppEditError, OwnFiles};
 use crate::vault::consumer::VaultTier;
+use crate::vault::consumer::rows::RowOwner;
 use crate::vault::trash::move_to_trash;
 
 /// Moves a file to the OS trash.
@@ -103,6 +104,17 @@ pub struct NotesService {
 impl NotesService {
     pub fn new(tier: Arc<VaultTier>, store: Arc<dyn SecureStore>) -> Arc<Self> {
         Self::with_trash(tier, store, move_to_trash)
+    }
+
+    /// The tier's note rows, which an attachment delete asks whether the walk gave every file a
+    /// row ([`crate::attachments::delete`]).
+    pub fn rows(&self) -> Arc<RowOwner> {
+        self.tier.rows()
+    }
+
+    /// Where this service's deletes move a file.
+    pub fn trash(&self) -> Trash {
+        self.trash
     }
 
     /// [`Self::new`] with another trash, for a test that cannot use the OS trash.

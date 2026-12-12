@@ -26,6 +26,7 @@ mod bookmarks;
 // calendar
 mod calendar;
 mod calendar_extras;
+mod calendar_ics;
 
 // canvas
 mod canvas;
@@ -49,6 +50,8 @@ mod import;
 
 // inbox
 mod inbox;
+mod inbox_capture;
+mod inbox_filing;
 mod inbox_reads;
 
 // journal
@@ -60,10 +63,13 @@ mod locale;
 // notes
 mod export;
 mod export_pdf;
+mod note_attachments;
+mod note_import;
 mod note_lines;
 mod note_links;
 mod note_record;
 mod note_tools;
+mod note_versions;
 mod notes;
 mod notes_write;
 
@@ -99,6 +105,8 @@ mod tag_schema;
 mod tags;
 
 // tasks
+mod task_reads;
+mod task_writes;
 mod tasks;
 
 // templates
@@ -437,7 +445,6 @@ mod tests {
         for line in ["inbox list", "inbox capture x", "inbox delete x --yes"] {
             assert!(matches!(opener_of(line), Some(Opener::Domain(_))), "{line}");
         }
-        assert!(matches!(opener_of("inbox file x"), Some(Opener::Read(_))));
         for line in [
             "reminders create",
             "reminders bulk-dismiss",
@@ -460,7 +467,7 @@ mod tests {
         ));
         assert!(matches!(
             opener_of("tasks archive x"),
-            Some(Opener::Read(_))
+            Some(Opener::Writer(_))
         ));
         assert!(opener_of("frob list").is_none());
     }

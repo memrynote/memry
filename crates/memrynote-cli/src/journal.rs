@@ -278,7 +278,7 @@ fn streak(dates: &BTreeSet<String>, today: &str) -> Value {
 }
 
 /// Today's UTC date, `YYYY-MM-DD` (`dateKey(new Date())`).
-fn today() -> String {
+pub(crate) fn today() -> String {
     let secs = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |elapsed| elapsed.as_secs());
@@ -286,7 +286,7 @@ fn today() -> String {
 }
 
 /// Days since 1970-01-01 of a `YYYY-MM-DD` date, `None` for any other text.
-fn day_number(date: &str) -> Option<i64> {
+pub(crate) fn day_number(date: &str) -> Option<i64> {
     let mut parts = date.splitn(3, '-');
     let mut next = |len: usize| {
         let part = parts.next().filter(|part| part.len() == len)?;
@@ -308,7 +308,7 @@ fn day_number(date: &str) -> Option<i64> {
 }
 
 /// `YYYY-MM-DD` of a day number (`civil_from_days`).
-fn date_of_number(days: i64) -> String {
+pub(crate) fn date_of_number(days: i64) -> String {
     let z = days + 719_468;
     let era = z.div_euclid(146_097);
     let doe = z - era * 146_097;

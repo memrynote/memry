@@ -1,4 +1,4 @@
-//! The task writes of `memrynote-cli` (#3552 TASKS-1) and the notes they reach: the real binary
+//! The task writes of `memrynote-cli` (#3552 TASKS-1, TASKS-2) and the notes they reach: the real binary
 //! completes a task with the app closed, the note holding its line gets the checkbox and the
 //! header status in its file, and the app's next open takes that file as the note's.
 
@@ -76,9 +76,9 @@ fn until(what: &str, done: impl Fn() -> bool) {
 /// `context::NOT_IN_STEP`.
 const NOT_IN_STEP: &str = "MemryNote and this note's file are not in step yet. Open MemryNote, let it load the note, then run this command again.";
 
-/// `tasks::APP_NOTICE`, on stderr after every write.
-const APP_NOTICE: &str =
-    "If MemryNote is open, its Tasks page shows this change once you open the page again.";
+/// `tasks::APP_NOTICE`, on stderr after every write: a write from another process sends the
+/// app no task event, so a restart (or a task change made in the app) is what reloads its lists.
+const APP_NOTICE: &str = "If MemryNote is open, its task lists show this change after you restart MemryNote or change a task there.";
 
 /// A vault whose note `Plan.md` holds the line of an open Inbox task, with a `Status` header
 /// status, taken by the app, which is closed; the app data folder with `device-id.pub`. Answers
@@ -340,4 +340,150 @@ fn without_device_id_pub_task_commands_are_refused() {
         );
     }
     assert!(!vault.exists());
+}
+
+/// The exit code and stderr of a refused command.
+fn refused(app_data: &Path, vault: &Path, args: &[&str]) -> String {
+    let out = run(app_data, vault, args);
+    assert_eq!(out.status.code(), Some(1), "{args:?}");
+    assert!(out.stdout.is_empty(), "{args:?}");
+    String::from_utf8_lossy(&out.stderr).into_owned()
+}
+
+/// `bulk-complete` and `bulk-delete` reach notes as the one-task writes do
+/// (`deliberate-differences/tasks.json`): the completed task's line is ticked and the deleted
+/// task's line leaves the note's file, with the header status, and the app's next open keeps
+/// that file. The TypeScript wrote the rows only.
+#[test]
+fn bulk_writes_carry_their_lines_into_the_note_file() {
+    let mut e = vault_env::env(identity);
+    let (_, tasks, app_data) = planned_tasks(&mut e, &["Buy milk", "Call mum"]);
+    let (first, second) = (&tasks[0], &tasks[1]);
+
+    let (done, stderr) = cli(
+        &app_data,
+        &e.vault,
+        &["tasks", "bulk-complete", first, first, "missing"],
+    );
+    assert_eq!(done["count"], 1, "distinct ids the vault holds");
+    assert_eq!(stderr, format!("{APP_NOTICE}\n"));
+    let (gone, _) = cli(
+        &app_data,
+        &e.vault,
+        &["tasks", "bulk-delete", second, "--yes"],
+    );
+    assert_eq!(gone["count"], 1);
+
+    let file = e.read("Plan.md");
+    assert_eq!(
+        file,
+        format!("---\nStatus: Done\n---\n- [x] Buy milk {{task:{first}}}\n")
+    );
+    e.open();
+    e.after_reconcile();
+    assert_eq!(e.read("Plan.md"), file, "the app keeps the file it took");
+    assert!(is_done(&e, first), "the task stays done");
+}
+
+/// `bulk-complete`, `bulk-move`, `move` and `reorder` are the app's writes, where the TypeScript
+/// set the fields it was given (`deliberate-differences/tasks.json`): a completion takes the done
+/// status, a moved task takes the new project's equivalent status and its subtasks follow, a done
+/// status completes a task, a project no vault holds is refused, and a position is whole.
+#[test]
+fn bulk_and_move_writes_follow_the_apps_rules() {
+    let dir = tempfile::tempdir().unwrap();
+    let (vault, app_data) = (dir.path().join("vault"), dir.path().join("appdata"));
+    publish_device(&app_data);
+    let cli = |args: &[&str]| cli(&app_data, &vault, args).0;
+    let id = |value: Value| value["id"].as_str().unwrap().to_owned();
+
+    let parent = id(cli(&["tasks", "create", "Parent"]));
+    let sub = id(cli(&["tasks", "create", "Sub", "--parent", &parent]));
+    let other = id(cli(&["tasks", "create", "Other"]));
+    let work = id(cli(&["projects", "create", "Work"]));
+
+    assert_eq!(cli(&["tasks", "bulk-complete", &other])["count"], 1);
+    assert_eq!(cli(&["tasks", "get", &other])["statusId"], "inbox-done");
+
+    assert_eq!(
+        cli(&["tasks", "bulk-move", &parent, "--project", &work])["count"],
+        1
+    );
+    let moved = cli(&["tasks", "get", &sub]);
+    assert_eq!(moved["projectId"], work.as_str(), "the subtask follows");
+    let statuses = cli(&["projects", "statuses", &work]);
+    assert_eq!(moved["statusId"], statuses[0]["id"], "{statuses}");
+    assert_eq!(
+        refused(
+            &app_data,
+            &vault,
+            &["tasks", "bulk-move", &parent, "--project", "nope"]
+        ),
+        "Project not found\n"
+    );
+
+    let done = cli(&[
+        "tasks",
+        "move",
+        &other,
+        "--status",
+        "inbox-done",
+        "--position",
+        "0",
+    ]);
+    assert!(done["completedAt"].is_string(), "{done}");
+    assert_eq!(
+        refused(
+            &app_data,
+            &vault,
+            &["tasks", "move", &other, "--project", "nope"]
+        ),
+        "Project not found\n"
+    );
+    assert_eq!(
+        refused(
+            &app_data,
+            &vault,
+            &["tasks", "reorder", &other, "--position", "1.5"]
+        ),
+        "Position must be a whole number: 1.5\n"
+    );
+}
+
+/// `tasks activity` is the app's feed (`deliberate-differences/tasks.json`): the command line's
+/// own writes fill it under the device `device-id.pub` names, and its bounds are the app's. The
+/// TypeScript read the table, which its writes never filled.
+#[test]
+fn activity_is_the_apps_feed_of_the_writes() {
+    let dir = tempfile::tempdir().unwrap();
+    let (vault, app_data) = (dir.path().join("vault"), dir.path().join("appdata"));
+    publish_device(&app_data);
+    let cli = |args: &[&str]| cli(&app_data, &vault, args).0;
+    let task = cli(&["tasks", "create", "Task"]);
+    let task = task["id"].as_str().unwrap();
+    cli(&["tasks", "update", task, "--title", "Renamed"]);
+
+    let feed = cli(&["tasks", "activity", task]);
+    let entries = feed["entries"].as_array().unwrap();
+    assert!(!entries.is_empty(), "{feed}");
+    assert_eq!(feed["total"], entries.len());
+    assert_eq!(feed["hasMore"], false);
+    assert!(
+        entries.iter().all(|entry| entry["isThisDevice"] == true),
+        "{feed}"
+    );
+    let renamed = entries.iter().find(|entry| entry["field"] == "title");
+    assert_eq!(renamed.unwrap()["newValue"], "\"Renamed\"", "{feed}");
+
+    let page = cli(&["tasks", "activity", task, "--limit", "1"]);
+    assert_eq!(page["entries"].as_array().unwrap().len(), 1);
+    assert_eq!(page["hasMore"], entries.len() > 1);
+    assert_eq!(
+        refused(
+            &app_data,
+            &vault,
+            &["tasks", "activity", task, "--limit", "500"]
+        ),
+        "refused: limit must be 1 to 200\n"
+    );
 }

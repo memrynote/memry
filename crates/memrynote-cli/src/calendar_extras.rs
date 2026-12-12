@@ -330,7 +330,7 @@ fn feed_host(link: &str) -> String {
 }
 
 /// `toSource` (`packages/app-core/src/calendar.ts:62-80`).
-fn source_json(s: CalendarSourceView) -> Value {
+pub(crate) fn source_json(s: CalendarSourceView) -> Value {
     let remote_id = printed_remote_id(&s);
     json!({
         "id": s.id,

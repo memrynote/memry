@@ -368,7 +368,10 @@ impl AppEdit {
         let next_body = split_frontmatter_block(next).body;
         let body_changed = next_body != read_body;
         let body_moved = own.is_none() || body_changed || restore;
-        let keeps = !to_file
+        // A restore keeps the file it replaces wherever it writes: the command line's restore
+        // (`BodySink::File`) can replace bytes no feed took, an earlier command line write among
+        // them, which the app's later feed of the restored file would never keep.
+        let keeps = (!to_file || restore)
             && match precondition {
                 Precondition::Held | Precondition::HeldAt(_) | Precondition::HeldOver(_) => false,
                 Precondition::Replace | Precondition::SaveOver(..) | Precondition::Restore(_) => {

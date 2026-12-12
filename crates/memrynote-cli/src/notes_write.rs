@@ -160,6 +160,36 @@ fn properties_flag(parsed: &ParsedCli) -> Result<Option<Map<String, Value>>, Cli
         .transpose()
 }
 
+/// `notes.update({ id, append })`: `line` added to the note's body as `--append` adds it; the
+/// note as it reads after.
+pub(crate) fn append(
+    vault: &VaultContext,
+    writer: &HeadlessWriter,
+    id: &str,
+    line: &str,
+) -> Result<Value, CliError> {
+    let edit = Edit {
+        append: Some(line),
+        ..Edit::default()
+    };
+    update(vault, writer, id, edit)
+}
+
+/// `notes.update({ id, content })`: the note's body replaced by `content`; the note as it reads
+/// after.
+pub(crate) fn replace_body(
+    vault: &VaultContext,
+    writer: &HeadlessWriter,
+    id: &str,
+    content: &str,
+) -> Result<Value, CliError> {
+    let edit = Edit {
+        content: Some(content),
+        ..Edit::default()
+    };
+    update(vault, writer, id, edit)
+}
+
 #[derive(Default)]
 pub struct Edit<'a> {
     pub title: Option<&'a str>,
