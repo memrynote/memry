@@ -16,6 +16,7 @@ mod notes;
 mod notes_write;
 pub mod output;
 pub mod parse;
+mod projects;
 mod registry;
 pub mod shim;
 mod tag_categories;
@@ -52,7 +53,6 @@ const NOT_PORTED: &[&str] = &[
     "properties",
     "folder-view",
     "tasks",
-    "projects",
     "inbox",
     "journal",
     "settings",
@@ -80,10 +80,6 @@ enum Opener {
     /// [`context::open_writer`]: the app's note, folder and tag operations.
     Writer(fn(&ParsedCli, &mut dyn CliIo, &VaultContext, &HeadlessWriter) -> CliResult),
     /// [`context::open_domain`]: the app's domain owners (tasks, inbox, calendar, ...).
-    #[expect(
-        dead_code,
-        reason = "the first group a domain owner serves opens with it (#3552 Wave 1)"
-    )]
     Domain(fn(&ParsedCli, &mut dyn CliIo, &VaultContext, &HeadlessDomain) -> CliResult),
 }
 
@@ -101,6 +97,7 @@ const GROUPS: &[(&str, Opens)] = &[
     ("notes", notes::opener),
     ("folders", folders::opener),
     ("tags", tags::opener),
+    ("projects", projects::opener),
 ];
 
 /// Where the output lines go. Each call is one line without its newline.
@@ -334,6 +331,21 @@ mod tests {
         ] {
             assert!(matches!(opener_of(line), Some(Opener::Writer(_))), "{line}");
         }
+        for line in [
+            "projects list",
+            "projects status-create p Done",
+            "projects pin p i",
+        ] {
+            assert!(matches!(opener_of(line), Some(Opener::Domain(_))), "{line}");
+        }
+        // A rename or a delete reaches the linked notes' files through the note writer.
+        for line in ["projects update p --name N", "projects delete p --yes"] {
+            assert!(matches!(opener_of(line), Some(Opener::Writer(_))), "{line}");
+        }
+        assert!(matches!(
+            opener_of("projects link p"),
+            Some(Opener::Read(_))
+        ));
         assert!(opener_of("tasks list").is_none());
     }
 }

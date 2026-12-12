@@ -83,6 +83,17 @@ impl TaskStore {
         })
     }
 
+    /// Every live project, archived ones included, in position order (`getProjects` with its
+    /// archived rows), with no task counts.
+    pub fn all_projects(&self) -> Result<Vec<StoredProject>, StorageError> {
+        self.db.read_blocking(|conn| {
+            projects::list(conn, true)?
+                .into_iter()
+                .map(|project| stored(conn, project))
+                .collect()
+        })
+    }
+
     /// `tasks:project-get` (`getProjectWithStatuses`), archived or not.
     pub fn project(&self, id: &str) -> Result<Option<(StoredProject, Vec<Status>)>, StorageError> {
         self.db.read_blocking(|conn| with_statuses(conn, id))
@@ -155,6 +166,14 @@ impl TaskStore {
                 return Ok(Err(ProjectRefusal::Inbox));
             }
             projects::set_archived(conn, id, true, device, now)?.map(|w| w.acknowledge());
+            Ok(Ok(()))
+        })
+    }
+
+    /// `unarchiveProject`. Unarchiving a project that is not archived writes nothing.
+    pub fn unarchive_project(&self, id: &str) -> Answer<()> {
+        self.live_write(id, move |conn, device, now| {
+            projects::set_archived(conn, id, false, device, now)?.map(|w| w.acknowledge());
             Ok(Ok(()))
         })
     }

@@ -46,6 +46,9 @@ pub const ROWS_WAIT: Duration = Duration::from_secs(30);
 pub struct HeadlessWriter {
     pub open: OpenVault,
     pub notes: Arc<NotesService>,
+    /// The device the writes tick clocks under, for the domain owners a command pairs with the
+    /// note writes (a project rename reaching its notes' files).
+    pub local_device: LocalDevice,
 }
 
 /// What [`open_headless_writer`] found.
@@ -85,8 +88,12 @@ pub fn open_headless_writer_with_trash(
         HeadlessDomainOpen::Refused(refused) => return Ok(HeadlessWriterOpen::Refused(refused)),
     };
     let tier = VaultTier::headless(device.clone());
-    tier.set_identity(NotesIdentity::public(device));
+    tier.set_identity(NotesIdentity::public(device.clone()));
     tier.open_headless(&open, ROWS_WAIT)?;
     let notes = NotesService::with_trash(tier.clone(), tier.store(), trash);
-    Ok(HeadlessWriterOpen::Opened(HeadlessWriter { open, notes }))
+    Ok(HeadlessWriterOpen::Opened(HeadlessWriter {
+        open,
+        notes,
+        local_device: device,
+    }))
 }

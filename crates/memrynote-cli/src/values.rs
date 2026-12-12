@@ -1,9 +1,11 @@
-//! The argument helpers of `apps/cli/src/cli-support.ts:153-193`: `requireFirst`, `parseNumber`
-//! and `parseObjectValue`, with JavaScript's `Number(string)` and `JSON.parse` rules.
+//! The argument helpers of `apps/cli/src/cli-support.ts:153-244`: `requireFirst`, `parseNumber`,
+//! `parseObjectValue`, `parseBooleanFlag` and `parsePositionFlags`, with JavaScript's
+//! `Number(string)` and `JSON.parse` rules.
 
 use serde_json::{Map, Value};
 
 use crate::CliError;
+use crate::parse::Flags;
 
 /// `requireFirst`: the first positional, which must not be empty.
 pub fn require_first<'a>(positionals: &'a [String], label: &str) -> Result<&'a str, CliError> {
@@ -39,6 +41,27 @@ pub fn parse_object_value(
         Ok(Value::Object(map)) if !scalar => Ok(map),
         _ => Err(format!("{label} must be a JSON object").into()),
     }
+}
+
+/// `parseBooleanFlag`: `None` without the flag, else its last value (`true` when bare) as
+/// `parseCliValue` reads it, which must be a boolean.
+pub fn parse_boolean_flag(flags: &Flags, key: &str) -> Result<Option<bool>, CliError> {
+    if !flags.has(key) {
+        return Ok(None);
+    }
+    match serde_json::from_str(flags.get(key).unwrap_or("true")) {
+        Ok(Value::Bool(flag)) => Ok(Some(flag)),
+        _ => Err(format!("Invalid boolean: --{key}").into()),
+    }
+}
+
+/// `parsePositionFlags`: every `--position` value through `parseNumber`.
+pub fn parse_position_flags(flags: &Flags) -> Result<Vec<f64>, CliError> {
+    flags
+        .list("position")
+        .iter()
+        .map(|value| parse_number(Some(value), 0.0))
+        .collect()
 }
 
 /// `Number(string)`: surrounding white space is ignored, an empty string is 0, `0x`, `0o` and
@@ -131,6 +154,21 @@ mod tests {
                 "vault config must be a JSON object"
             );
         }
+    }
+
+    #[test]
+    fn a_boolean_flag_is_a_json_boolean() {
+        let parsed = crate::parse::parse_cli(
+            &["x", "y", "--a", "--b", "false", "--c", " true ", "--d", "1"].map(str::to_owned),
+        );
+        assert_eq!(parse_boolean_flag(&parsed.flags, "a"), Ok(Some(true)));
+        assert_eq!(parse_boolean_flag(&parsed.flags, "b"), Ok(Some(false)));
+        assert_eq!(parse_boolean_flag(&parsed.flags, "c"), Ok(Some(true)));
+        assert_eq!(parse_boolean_flag(&parsed.flags, "none"), Ok(None));
+        assert_eq!(
+            parse_boolean_flag(&parsed.flags, "d").unwrap_err().0,
+            "Invalid boolean: --d"
+        );
     }
 
     #[test]

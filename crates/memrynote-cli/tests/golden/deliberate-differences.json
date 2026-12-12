@@ -96,5 +96,47 @@
     "rust": "Sets the template, as the app's tag settings do (templates::Templates::get answers the built-ins); an unknown id still exits 1 with `Template not found: <id>`.",
     "approval": "Electron bug fixed Tauri-side (Kaan, 9 Nov rule L123): the app offers built-in templates for a tag. Proposed in the OWNER-35-TAGS2A PR (#3552); pending Kaan's review, conservative default meanwhile.",
     "test": "crates/memrynote-cli/tests/tags_schema.rs a_built_in_template_can_be_a_tags_template"
+  },
+  {
+    "case": "the Inbox of a vault the app never opened (`projects list`, `get inbox`)",
+    "typescript": "Its own seed, with the icon `inbox` (apps/cli/src/app-core/database.ts:129).",
+    "rust": "The app's seed (core Tasks::ensure_inbox, as memry_desktop::tasks::defaults runs at every open), with the icon `📥` of Electron's ensureDefaultTaskProject (apps/desktop/src/main/database/defaults.ts:28); no clock and no outbox row. A vault the app opened already holds that Inbox. The golden scenario sets the icon to `inbox` first so the rest compares.",
+    "approval": "Electron CLI drift from the app, the app's seed kept (Kaan, 9 Nov rule L123). Proposed in the OWNER-35-PROJECTS-1 PR (#3552); pending Kaan's review, conservative default meanwhile.",
+    "test": "crates/memrynote-cli/tests/projects.rs a_vault_the_app_never_opened_gets_the_apps_inbox"
+  },
+  {
+    "case": "`projects archive inbox` and `projects delete inbox --yes`",
+    "typescript": "Archived or deleted the Inbox row (packages/app-core/src/tasks.ts:654-682); the next open seeded a new Inbox.",
+    "rust": "Exit 1 with the app's refusal, `Cannot archive the inbox project` or `Cannot delete the inbox project` (memry_desktop::tasks::projects INBOX_ARCHIVE, INBOX_DELETE); nothing is written.",
+    "approval": "Electron CLI bug, the app's rule kept (Kaan, 9 Nov rule L123). Proposed in the OWNER-35-PROJECTS-1 PR (#3552); pending Kaan's review, conservative default meanwhile.",
+    "test": "crates/memrynote-cli/tests/projects.rs the_inbox_is_neither_archived_nor_deleted"
+  },
+  {
+    "case": "`projects create|update --color` or `projects status-create|status-update --color` with a value that is not `#rrggbb`, a status with no name, or `projects status-create` on a project no vault holds",
+    "typescript": "Wrote the value as given (`red`, an empty name); a status for a missing project crashed with `FOREIGN KEY constraint failed` (packages/app-core/src/tasks.ts:586-603,720-736).",
+    "rust": "Exit 1 with core's refusal (`refused: `red` is not a #rrggbb colour`, the status-name bound), or `Project not found: <id>` for the missing project; nothing is written.",
+    "approval": "Electron CLI bug, the app's rule kept (Kaan, 9 Nov rule L123). Proposed in the OWNER-35-PROJECTS-1 PR (#3552); pending Kaan's review, conservative default meanwhile.",
+    "test": "crates/memrynote-cli/tests/projects.rs values_the_app_refuses_fail_the_command_and_write_nothing"
+  },
+  {
+    "case": "`projects status-update <id>` with no field flag",
+    "typescript": "Crashed with drizzle's `No values to set` (packages/app-core/src/tasks.ts:738-752).",
+    "rust": "Prints the status as it is and writes nothing (core update_status of an empty patch).",
+    "approval": "Electron CLI bug, the app's rule kept (Kaan, 9 Nov rule L123). Proposed in the OWNER-35-PROJECTS-1 PR (#3552); pending Kaan's review, conservative default meanwhile.",
+    "test": "crates/memrynote-cli/tests/projects.rs a_status_update_that_sets_nothing_prints_the_status"
+  },
+  {
+    "case": "`projects reorder|status-reorder --position` or `projects status-update --position` with a number that is not whole",
+    "typescript": "Stored the fraction (`1.5`) in the integer position column.",
+    "rust": "Exit 1 with `Position must be a whole number: <value>` before anything is written; the app's positions are whole numbers.",
+    "approval": "Electron CLI bug, the app's rule kept (Kaan, 9 Nov rule L123). Proposed in the OWNER-35-PROJECTS-1 PR (#3552); pending Kaan's review, conservative default meanwhile.",
+    "test": "crates/memrynote-cli/tests/projects.rs a_position_that_is_not_whole_fails_the_command"
+  },
+  {
+    "case": "`projects list|get|statuses` with no `device-id.pub` in the app data folder",
+    "typescript": "Read the Electron data.db with no device.",
+    "rust": "Exit 1 with `Open MemryNote once, then run this command again.` and nothing created: every projects command opens through the domain owner (context::open_domain), which reads the device first (#3552 design section 3).",
+    "approval": "#3552 design section 3 (the command line never makes a key); the same rule as the other domain and note-write commands. Proposed in the OWNER-35-PROJECTS-1 PR.",
+    "test": "crates/memrynote-cli/tests/projects.rs a_project_read_without_device_id_pub_creates_nothing"
   }
 ]
