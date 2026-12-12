@@ -74,6 +74,8 @@ mod readwise;
 mod records;
 #[path = "electron_vault_import/reimport.rs"]
 mod reimport;
+#[path = "electron_vault_import/reminders.rs"]
+mod reminders;
 #[path = "electron_vault_import/replay.rs"]
 mod replay;
 #[path = "electron_vault_import/replay_types.rs"]

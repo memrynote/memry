@@ -306,3 +306,47 @@ fn an_unfinished_tag_rename_is_not_ready_before_anything_is_written() {
     );
     assert!(!vault.staging().exists());
 }
+
+/// #7489: Electron syncs a vault under its `vault_metadata` uuid and keeps no other server vault
+/// id, so a sync binding imports with the core's server vault bound to that uuid. A local or
+/// unreadable binding, or a vault with no uuid, binds none: the first open decides it.
+#[test]
+fn a_sync_binding_binds_the_server_vault_electron_synced_with() {
+    const UUID: &str = "0f8fad5b-d9cb-469f-a165-70867728950e";
+    let cases = [
+        (r#"{"userId":"u-1","mode":"sync"}"#, true, Some(UUID)),
+        (r#"{"userId":"u-1","mode":"local"}"#, true, None),
+        (r#"{"userId":"","mode":"sync"}"#, true, None),
+        (r#"{"userId":"u-1","mode":"sync"}"#, false, None),
+    ];
+    for (binding, singleton, want) in cases {
+        let vault = Vault::new();
+        let conn = vault.data_conn();
+        seed(&conn, "sync.account-binding.v1", binding);
+        if singleton {
+            electron_db::seed(
+                &conn,
+                "vault_metadata",
+                &[
+                    ("id", Value::Text("singleton".into())),
+                    ("vault_uuid", Value::Text(UUID.into())),
+                ],
+            );
+        }
+        drop(conn);
+
+        let mut input = vault.input();
+        input.vault_id = UUID.into();
+        staged(stage_vault_import(input).unwrap())
+            .install()
+            .unwrap();
+        let bound: Option<String> = installed(&vault)
+            .query_row(
+                "SELECT value FROM meta WHERE key = 'sync.server_vault_id'",
+                [],
+                |row| row.get(0),
+            )
+            .ok();
+        assert_eq!(bound.as_deref(), want, "{binding}, singleton {singleton}");
+    }
+}

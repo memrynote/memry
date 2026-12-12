@@ -1,0 +1,281 @@
+{
+  "name": "saved-filters",
+  "steps": [
+    {
+      "argv": [
+        "--json",
+        "saved-filters",
+        "list"
+      ],
+      "exit": 0,
+      "stdout": "[]\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "saved-filters",
+        "create",
+        "  Work  ",
+        "--config",
+        "{\"filters\":{\"priority\":[\"high\"]},\"sort\":{\"field\":\"dueDate\",\"direction\":\"asc\"}}"
+      ],
+      "exit": 0,
+      "stdout": "{\"id\":\"<id1>\",\"name\":\"Work\",\"config\":{\"filters\":{\"priority\":[\"high\"]},\"sort\":{\"field\":\"dueDate\",\"direction\":\"asc\"}},\"position\":0,\"createdAt\":\"<iso>\"}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "saved-filters",
+        "create",
+        "Home",
+        "--config",
+        "{\"filters\":{}}"
+      ],
+      "exit": 0,
+      "stdout": "{\"id\":\"<id2>\",\"name\":\"Home\",\"config\":{\"filters\":{}},\"position\":1,\"createdAt\":\"<iso>\"}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "saved-filters",
+        "create",
+        "   ",
+        "--config",
+        "{\"filters\":{}}"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Saved filter name is required\n"
+    },
+    {
+      "argv": [
+        "saved-filters",
+        "create"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing saved filter name\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "saved-filters",
+        "get",
+        "{work}"
+      ],
+      "exit": 0,
+      "stdout": "{\"id\":\"<id1>\",\"name\":\"Work\",\"config\":{\"filters\":{\"priority\":[\"high\"]},\"sort\":{\"field\":\"dueDate\",\"direction\":\"asc\"}},\"position\":0,\"createdAt\":\"<iso>\"}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "saved-filters",
+        "get",
+        "{work}"
+      ],
+      "exit": 0,
+      "stdout": "{\n  \"id\": \"<id1>\",\n  \"name\": \"Work\",\n  \"config\": {\n    \"filters\": {\n      \"priority\": [\n        \"high\"\n      ]\n    },\n    \"sort\": {\n      \"field\": \"dueDate\",\n      \"direction\": \"asc\"\n    }\n  },\n  \"position\": 0,\n  \"createdAt\": \"<iso>\"\n}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "saved-filters",
+        "get",
+        "missing"
+      ],
+      "exit": 0,
+      "stdout": "null\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "saved-filters",
+        "get"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing saved filter id\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "saved-filters",
+        "list"
+      ],
+      "exit": 0,
+      "stdout": "[{\"id\":\"<id1>\",\"name\":\"Work\",\"config\":{\"filters\":{\"priority\":[\"high\"]},\"sort\":{\"field\":\"dueDate\",\"direction\":\"asc\"}},\"position\":0,\"createdAt\":\"<iso>\"},{\"id\":\"<id2>\",\"name\":\"Home\",\"config\":{\"filters\":{}},\"position\":1,\"createdAt\":\"<iso>\"}]\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "saved-filters",
+        "update",
+        "{work}",
+        "--name",
+        "Jobs"
+      ],
+      "exit": 0,
+      "stdout": "{\"id\":\"<id1>\",\"name\":\"Jobs\",\"config\":{\"filters\":{\"priority\":[\"high\"]},\"sort\":{\"field\":\"dueDate\",\"direction\":\"asc\"}},\"position\":0,\"createdAt\":\"<iso>\"}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "saved-filters",
+        "update",
+        "missing",
+        "--name",
+        "x"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Saved filter not found: missing\n"
+    },
+    {
+      "argv": [
+        "saved-filters",
+        "update"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing saved filter id\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "saved-filters",
+        "reorder",
+        "{house}",
+        "{work}"
+      ],
+      "exit": 0,
+      "stdout": "[{\"id\":\"<id2>\",\"name\":\"Home\",\"config\":{\"filters\":{}},\"position\":0,\"createdAt\":\"<iso>\"},{\"id\":\"<id1>\",\"name\":\"Jobs\",\"config\":{\"filters\":{\"priority\":[\"high\"]},\"sort\":{\"field\":\"dueDate\",\"direction\":\"asc\"}},\"position\":1,\"createdAt\":\"<iso>\"}]\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "saved-filters",
+        "reorder",
+        "{work}",
+        "{house}",
+        "--position",
+        "5",
+        "--position",
+        "7"
+      ],
+      "exit": 0,
+      "stdout": "[{\"id\":\"<id1>\",\"name\":\"Jobs\",\"config\":{\"filters\":{\"priority\":[\"high\"]},\"sort\":{\"field\":\"dueDate\",\"direction\":\"asc\"}},\"position\":5,\"createdAt\":\"<iso>\"},{\"id\":\"<id2>\",\"name\":\"Home\",\"config\":{\"filters\":{}},\"position\":7,\"createdAt\":\"<iso>\"}]\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "saved-filters",
+        "reorder",
+        "{house}",
+        "{work}",
+        "--position",
+        "9"
+      ],
+      "exit": 0,
+      "stdout": "[{\"id\":\"<id1>\",\"name\":\"Jobs\",\"config\":{\"filters\":{\"priority\":[\"high\"]},\"sort\":{\"field\":\"dueDate\",\"direction\":\"asc\"}},\"position\":1,\"createdAt\":\"<iso>\"},{\"id\":\"<id2>\",\"name\":\"Home\",\"config\":{\"filters\":{}},\"position\":9,\"createdAt\":\"<iso>\"}]\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "saved-filters",
+        "reorder",
+        "{house}",
+        "--position",
+        "x"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Invalid number: x\n"
+    },
+    {
+      "argv": [
+        "saved-filters",
+        "delete",
+        "{house}"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Pass --yes to delete a saved filter\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "saved-filters",
+        "delete",
+        "{house}",
+        "--yes"
+      ],
+      "exit": 0,
+      "stdout": "{\"success\":true}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "saved-filters",
+        "delete",
+        "missing",
+        "--yes"
+      ],
+      "exit": 0,
+      "stdout": "{\"success\":true}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "saved-filters",
+        "delete",
+        "--yes"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing saved filter id\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "saved-filters",
+        "list"
+      ],
+      "exit": 0,
+      "stdout": "[{\"id\":\"<id1>\",\"name\":\"Jobs\",\"config\":{\"filters\":{\"priority\":[\"high\"]},\"sort\":{\"field\":\"dueDate\",\"direction\":\"asc\"}},\"position\":1,\"createdAt\":\"<iso>\"}]\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "saved-filters",
+        "list"
+      ],
+      "exit": 0,
+      "stdout": "[\n  {\n    \"id\": \"<id1>\",\n    \"name\": \"Jobs\",\n    \"config\": {\n      \"filters\": {\n        \"priority\": [\n          \"high\"\n        ]\n      },\n      \"sort\": {\n        \"field\": \"dueDate\",\n        \"direction\": \"asc\"\n      }\n    },\n    \"position\": 1,\n    \"createdAt\": \"<iso>\"\n  }\n]\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "saved-filters"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Usage: memrynote [--vault <path>] saved-filters list|get|create|update|reorder|delete\n"
+    },
+    {
+      "argv": [
+        "saved-filters",
+        "bogus"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Usage: memrynote [--vault <path>] saved-filters list|get|create|update|reorder|delete\n"
+    }
+  ]
+}

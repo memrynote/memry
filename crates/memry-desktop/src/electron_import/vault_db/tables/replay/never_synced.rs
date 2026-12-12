@@ -1,9 +1,11 @@
-//! The rows of the Inbox, the calendar and bookmarks that Electron pushes at its next signed-in
-//! start: its dirty sweeps (`recoverDirtyInbox`, `dirty-recovery.ts:224-248`;
-//! `recoverDirtyBookmarks`, `:377-387`) and each handler's `seedUnclocked` (`inbox-handler.ts:176-193`,
-//! `calendar-event-handler.ts:247-266`, and `calendar-source-handler.ts`,
-//! `calendar-binding-handler.ts`, `calendar-external-event-handler.ts` and `bookmark-handler.ts`
-//! under `packages/sync-client/src/item-handlers/`).
+//! The rows of the Inbox, the calendar, bookmarks, reminders and saved filters that Electron
+//! pushes at its next signed-in start: its dirty sweeps (`recoverDirtyInbox`,
+//! `dirty-recovery.ts:224-248`; `recoverDirtyBookmarks`, `:377-387`) and each handler's
+//! `seedUnclocked` (`inbox-handler.ts:176-193`, `calendar-event-handler.ts:247-266`, and
+//! `calendar-source-handler.ts`, `calendar-binding-handler.ts`,
+//! `calendar-external-event-handler.ts`, `bookmark-handler.ts`, `reminder-handler.ts` and
+//! `filter-handler.ts` under `packages/sync-client/src/item-handlers/`). The clocked reminders and
+//! filters still owed go through the dirty sweep ([`super::sweep::KINDS`]).
 //!
 //! With a sync device the import cannot replay them: Electron seeds after a pull, which a version
 //! another device pushed first wins, so such a vault is refused ([`refuse_if_owed`]). Without one
@@ -93,13 +95,33 @@ pub(in crate::electron_import::vault_db::tables) const BOOKMARKS: Owed = Owed {
     fields: &[],
 };
 
-const OWED: [&Owed; 6] = [
+/// `reminder-handler.ts:224-251`: an anchored date-pill reminder still `pending` or `triggered`
+/// is derived on each device from the note, and stays unclocked.
+pub(in crate::electron_import::vault_db::tables) const REMINDERS: Owed = Owed {
+    item_type: "reminder",
+    table: "reminders",
+    rows: "clock IS NULL AND (target_type IS NOT 'note_date' OR anchor_id IS NULL \
+           OR status NOT IN ('pending', 'triggered'))",
+    fields: &[],
+};
+
+/// `filter-handler.ts:111-125`.
+pub(in crate::electron_import::vault_db::tables) const SAVED_FILTERS: Owed = Owed {
+    item_type: "filter",
+    table: "saved_filters",
+    rows: "clock IS NULL",
+    fields: &[],
+};
+
+const OWED: [&Owed; 8] = [
     &INBOX,
     &CALENDAR_SOURCES,
     &CALENDAR_EVENTS,
     &CALENDAR_BINDINGS,
     &CALENDAR_EXTERNAL_EVENTS,
     &BOOKMARKS,
+    &REMINDERS,
+    &SAVED_FILTERS,
 ];
 
 /// Refuses a vault with a sync device that holds a row of `owed` Electron still owes the

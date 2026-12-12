@@ -21,6 +21,7 @@ mod attachments;
 mod crdt;
 #[cfg(feature = "vec")]
 mod embeddings;
+mod fires;
 mod local;
 // Desktop's read-only locks (`domain::vault_locks`) build with `markdown` only.
 #[cfg(feature = "markdown")]
@@ -40,6 +41,7 @@ pub use crdt::{
 };
 #[cfg(feature = "vec")]
 pub use embeddings::{DerivedTable, ImportEmbeddedNote};
+pub use fires::{ImportLocalFireTime, ImportReminderFire};
 pub use local::{
     ImportInboxJob, ImportInboxTag, ImportInboxUpload, ImportLocalEvent, ImportLocalSetting,
     ImportSuggestionFeedback,
