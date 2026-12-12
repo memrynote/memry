@@ -33,5 +33,33 @@
     "rust": "The app never moves a task to another source note (its TaskUpdateInput has no such field), so the flag exits 1 with `--source-note cannot be changed after a task is created` and nothing is written, rather than being dropped while the command reports success.",
     "approval": "REVIEW-7492 M2 (#7492 comment 7646400111): refuse rather than ignore.",
     "test": "crates/memrynote-cli/tests/tasks_write.rs update_refuses_a_source_note"
+  },
+  {
+    "case": "`tasks bulk-done|bulk-complete|bulk-archive|bulk-move|bulk-delete|move`: what the write does to the tasks",
+    "typescript": "Set the fields as given (packages/app-core/src/tasks.ts:377-396, 513-556): `bulk-complete` stamped completedAt on every task, done or not; `bulk-move` set the project and its first status on the selected tasks only and wrote a project no vault holds unchecked (or failed with `FOREIGN KEY constraint failed`); `move` kept the status unless --status named one and never completed a task; `bulk-delete` ran in one transaction.",
+    "rust": "Each write is the app's own (TasksService::bulk_complete, bulk_archive, bulk_move, bulk_delete, move_task, delete): `bulk-complete` gives each open task its project's done status and leaves a done task as it is; `bulk-move` moves each task with its subtasks into the project, each with the equivalent status there, and a project no vault holds exits 1 with `Project not found`; `move` takes the app's move rules (a project change takes the equivalent status, a done status completes the task and rolls a repeating one, `Project not found` and the invalid-parent refusal); `bulk-delete --keep-subtasks` is the app's one-task delete with its subtasks kept, once per task. The count is still the distinct ids the vault held before the write, as the TypeScript counted them.",
+    "approval": "Brief OWNER-35-TASKS-2 (#3552 audit comment 7632370563): the owner is memry-desktop tasks/service.rs and tasks/writes.rs, never SQL against core tables; the app is product truth for task rules, as accepted for the other task writes on REVIEW-7492 (#7492 comment 7646400111).",
+    "test": "crates/memrynote-cli/tests/tasks_write.rs bulk_and_move_writes_follow_the_apps_rules"
+  },
+  {
+    "case": "`tasks bulk-done|bulk-complete|bulk-archive|bulk-move|bulk-delete|archive|unarchive|move|reorder`: the notes the write reaches",
+    "typescript": "`withHeaderStatusSync` (apps/cli/src/app-core/note-header-status.ts:62-121) refreshed the header status of the notes of the tasks a bulk-complete, bulk-move, bulk-delete or a status or project move changed; no checkbox line changed.",
+    "rust": "As for the other task writes: every note the write can reach is checked before it (NotesService::task_file_held, the subtasks a delete or bulk move takes included), a file the app has not taken refuses the whole write, and after it each note the vault's follower names gets the checkbox lines and header status of its document in its file (a completed task's line ticked, a deleted task's line removed).",
+    "approval": "Brief OWNER-35-TASKS-2 (#3552 audit comment 7632370563): the owner is memry-desktop tasks/service.rs and tasks/writes.rs, never SQL against core tables; the app is product truth for task rules, as accepted for the other task writes on REVIEW-7492 (#7492 comment 7646400111). Same contract as the `tasks` write entry above (orchestrator decision on #3552 for follow_task_status, option (a)).",
+    "test": "crates/memrynote-cli/tests/tasks_write.rs bulk_writes_carry_their_lines_into_the_note_file"
+  },
+  {
+    "case": "`tasks reorder|move --position`: a position that is not a whole number",
+    "typescript": "Stored the number as given, `1.5` included (packages/app-core/src/tasks.ts:557-567).",
+    "rust": "The app keeps whole positions: exit 1 with `Position must be a whole number: <value>` before anything is written, as `projects reorder` does.",
+    "approval": "Brief OWNER-35-TASKS-2 (#3552 audit comment 7632370563): the owner is memry-desktop tasks/service.rs and tasks/writes.rs, never SQL against core tables; the app is product truth for task rules, as accepted for the other task writes on REVIEW-7492 (#7492 comment 7646400111).",
+    "test": "crates/memrynote-cli/tests/tasks_write.rs bulk_and_move_writes_follow_the_apps_rules"
+  },
+  {
+    "case": "`tasks activity`: the feed it lists",
+    "typescript": "Read every `task_activity` row of the task (apps/cli/src/app-core/task-activity.ts:111-161), which none of its own writes filled, with any --limit and --offset, and marked the rows of the current `sync_devices` row (or the offline clock id) as this device's.",
+    "rust": "The app's feed (TasksService::activity): the rows the app and the command line's own writes record, inside the app's 90-day retention and without deleted rows, newest first; --limit 1 to 200 and --offset at least 0, else exit 1 with the app's refusal (`refused: limit must be 1 to 200`); a row is this device's when the device `device-id.pub` names wrote it.",
+    "approval": "Brief OWNER-35-TASKS-2 (#3552 audit comment 7632370563): the owner is memry-desktop tasks/service.rs and tasks/writes.rs, never SQL against core tables; the app is product truth for task rules, as accepted for the other task writes on REVIEW-7492 (#7492 comment 7646400111).",
+    "test": "crates/memrynote-cli/tests/tasks_write.rs activity_is_the_apps_feed_of_the_writes"
   }
 ]
