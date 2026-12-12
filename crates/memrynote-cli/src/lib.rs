@@ -27,6 +27,7 @@ mod calendar;
 mod calendar_extras;
 
 // canvas
+mod canvas;
 
 // folder-view
 
@@ -142,7 +143,7 @@ fn group(command: &str) -> Option<Option<Opens>> {
 
         "calendar" => Some(calendar::opener),
 
-        "canvas" => None,
+        "canvas" => Some(canvas::opener),
 
         "folder-view" => None,
 
@@ -429,6 +430,9 @@ mod tests {
             "reminders bulk-dismiss",
             "saved-filters reorder",
             "saved-filters delete",
+            "canvas list",
+            "canvas get",
+            "canvas delete",
             "calendar events list",
         ] {
             assert!(matches!(opener_of(line), Some(Opener::Domain(_))), "{line}");
