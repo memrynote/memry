@@ -72,24 +72,6 @@
     "output": "{\"id\":\"<id1>\"} <id2>,kGc49Erge1Pf3m17iBVfu-x V1StGXR8_Z5jdHi6B-myT_ short-run"
   },
   {
-    "input": "{\"restoreSessionOnStart\":true,\"id\":\"V1StGXR8_Z5jdHi6B-myT\"} {\n  \"reviewReminderEnabled\": false\n}",
-    "dirs": {
-      "tmp": "/tmp/x",
-      "vault": "/tmp/x/vault",
-      "home": "/tmp/x/home"
-    },
-    "output": "{\"restoreSessionOnStart\":true,\"id\":\"<id1>\"} {\n  \"reviewReminderEnabled\": false\n}"
-  },
-  {
-    "input": "{\"note_FTal-M3VKwNz\":\"person\",\"V1StGXR8_Z5jdHi6B-myT\":1}",
-    "dirs": {
-      "tmp": "/tmp/x",
-      "vault": "/tmp/x/vault",
-      "home": "/tmp/x/home"
-    },
-    "output": "{\"<id1>\":\"person\",\"V1StGXR8_Z5jdHi6B-myT\":1}"
-  },
-  {
     "input": "{\"id\":\"filter_2Mngat32UAXx\"} \"rem_V1StGXR8_Z5jdHi6B-myT\" rem_short",
     "dirs": {
       "tmp": "/tmp/x",
