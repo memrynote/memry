@@ -161,3 +161,21 @@ fn now_ms() -> i64 {
             i64::try_from(elapsed.as_millis()).unwrap_or(i64::MAX)
         })
 }
+
+#[cfg(test)]
+mod tests {
+    /// `icons` opens the app's domain owners; an unknown action needs no device.
+    #[test]
+    fn icons_open_the_domain_and_an_unknown_action_reads() {
+        for line in ["icons list", "icons delete x"] {
+            assert!(
+                matches!(crate::opener_of(line), Some(crate::Opener::Domain(_))),
+                "{line}"
+            );
+        }
+        assert!(matches!(
+            crate::opener_of("icons frob"),
+            Some(crate::Opener::Read(_))
+        ));
+    }
+}

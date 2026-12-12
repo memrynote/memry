@@ -1,6 +1,6 @@
 //! The `inbox` commands of `memrynote-cli` (#3552 OWNER-35-INBOX-1) beyond the golden scenario:
 //! the real binary on the domain open, under the device `device-id.pub` names. Each test pins one
-//! `inbox` entry of `deliberate-differences.json`, or a read the scenario cannot reach because
+//! `inbox` entry of `deliberate-differences/`, or a read the scenario cannot reach because
 //! filing a capture is not ported yet.
 
 use std::path::{Path, PathBuf};

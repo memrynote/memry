@@ -45,3 +45,15 @@ fn run(
     print(io, parsed.json, Some(&value));
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    /// `home-pages` reads through the app's domain owners.
+    #[test]
+    fn home_pages_open_the_domain() {
+        assert!(matches!(
+            crate::opener_of("home-pages list"),
+            Some(crate::Opener::Domain(_))
+        ));
+    }
+}

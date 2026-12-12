@@ -3,37 +3,97 @@
 //!
 //! `run.ts` and `cli-support.ts` are the source of truth until Step 43 freezes them. The golden
 //! scenarios in `tests/golden/` hold this crate to their output byte for byte. A command group
-//! that is not ported yet exits 1 with [`not_ported`]; `tests/golden/pending.json` lists those,
-//! and it may only shrink.
+//! that is not ported yet exits 1 with [`not_ported`]; `tests/golden/pending/<group>.json` lists
+//! those, and it may only shrink.
 
-mod bookmarks;
 pub mod console;
 mod context;
+mod migrate_installer;
+pub mod output;
+pub mod parse;
+pub mod shim;
+mod values;
+
+// The modules of each command group of `route`, one block per group in `group`'s order, so a port
+// adds its modules to its own block and no other port's lines.
+
+// agent
+
+// bookmarks
+mod bookmarks;
+
+// calendar
+mod calendar;
+mod calendar_extras;
+
+// canvas
+
+// folder-view
+
+// folders
 mod folders;
+
+// graph
+
+// home-pages
 mod home_pages;
+
+// icons
 mod icons;
+
+// import
+
+// inbox
 mod inbox;
 mod inbox_reads;
+
+// journal
 mod journal;
+
+// locale
 mod locale;
-mod migrate_installer;
+
+// notes
 mod note_lines;
 mod note_links;
 mod note_record;
 mod note_tools;
 mod notes;
 mod notes_write;
-pub mod output;
-pub mod parse;
+
+// projects
+
+// properties
+mod properties;
+mod property_options;
+
+// readwise
 mod readwise;
-mod registry;
+
+// reminders
 mod reminders;
+
+// saved-filters
 mod saved_filters;
-pub mod shim;
+
+// search
+
+// settings
+
+// sync
+
+// tags
 mod tag_categories;
 mod tag_schema;
 mod tags;
-mod values;
+
+// tasks
+mod tasks;
+
+// templates
+
+// vault
+mod registry;
 mod vault;
 mod vault_admin;
 
@@ -58,24 +118,6 @@ pub const BASE_IDENTIFIER: &str = env!("MEMRYNOTE_BASE_IDENTIFIER");
 /// The usage line of `route` in `apps/cli/src/run.ts`.
 const USAGE: &str = "Usage: memrynote [--vault <path>] <vault|notes|folders|properties|folder-view|tasks|projects|inbox|journal|tags|settings|locale|reminders|templates|bookmarks|saved-filters|calendar|sync|agent|graph|search|canvas|home-pages|icons|import|readwise>";
 
-/// The command groups of `route` that have no Rust port yet. Each stage of #3552 removes the
-/// groups it ports and adds them to [`GROUPS`].
-const NOT_PORTED: &[&str] = &[
-    "properties",
-    "folder-view",
-    "tasks",
-    "projects",
-    "settings",
-    "templates",
-    "calendar",
-    "sync",
-    "agent",
-    "graph",
-    "search",
-    "canvas",
-    "import",
-];
-
 /// How one command opens the vault, with the runner that takes what that open gives, so a
 /// runner never meets an open it did not ask for.
 enum Opener {
@@ -91,25 +133,66 @@ enum Opener {
 /// as `tags categories` takes.
 type Opens = fn(&ParsedCli) -> Opener;
 
-/// The ported command groups of `route`: each group's name and how a command line of it opens
-/// the vault.
-const GROUPS: &[(&str, Opens)] = &[
-    ("vault", |_| Opener::Read(vault::run)),
-    ("locale", |_| {
-        Opener::Read(|parsed, io, _| locale::run(parsed, io))
-    }),
-    ("notes", notes::opener),
-    ("folders", folders::opener),
-    ("tags", tags::opener),
-    ("bookmarks", bookmarks::opener),
-    ("home-pages", home_pages::opener),
-    ("icons", icons::opener),
-    ("inbox", inbox::opener),
-    ("journal", journal::opener),
-    ("reminders", reminders::opener),
-    ("saved-filters", saved_filters::opener),
-    ("readwise", readwise::opener),
-];
+/// Each command group of `route` and how a command line of it opens the vault, `None` while the
+/// group has no Rust port; `None` outside for a command `route` does not know. One arm per group,
+/// a blank line between arms, so a port changes only its own arm (`AGENTS.md`).
+fn group(command: &str) -> Option<Option<Opens>> {
+    Some(match command {
+        "agent" => None,
+
+        "bookmarks" => Some(bookmarks::opener),
+
+        "calendar" => Some(calendar::opener),
+
+        "canvas" => None,
+
+        "folder-view" => None,
+
+        "folders" => Some(folders::opener),
+
+        "graph" => None,
+
+        "home-pages" => Some(home_pages::opener),
+
+        "icons" => Some(icons::opener),
+
+        "import" => None,
+
+        "inbox" => Some(inbox::opener),
+
+        "journal" => Some(journal::opener),
+
+        "locale" => Some(|_| Opener::Read(|parsed, io, _| locale::run(parsed, io))),
+
+        "notes" => Some(notes::opener),
+
+        "projects" => None,
+
+        "properties" => Some(properties::opener),
+
+        "readwise" => Some(readwise::opener),
+
+        "reminders" => Some(reminders::opener),
+
+        "saved-filters" => Some(saved_filters::opener),
+
+        "search" => None,
+
+        "settings" => None,
+
+        "sync" => None,
+
+        "tags" => Some(tags::opener),
+
+        "tasks" => Some(tasks::opener),
+
+        "templates" => None,
+
+        "vault" => Some(|_| Opener::Read(vault::run)),
+
+        _ => return None,
+    })
+}
 
 /// Where the output lines go. Each call is one line without its newline.
 pub trait CliIo {
@@ -243,7 +326,7 @@ fn run(parsed: &ParsedCli, io: &mut dyn CliIo, deps: &CliDeps) -> CliResult {
     let command = parsed.command.as_deref().unwrap_or_default();
     let Some(opener) = opener(parsed) else {
         context::open(&vault, deps)?;
-        if NOT_PORTED.contains(&command) {
+        if group(command).is_some() {
             return Err(not_ported(parsed));
         }
         return Err(USAGE.into());
@@ -263,15 +346,21 @@ fn run(parsed: &ParsedCli, io: &mut dyn CliIo, deps: &CliDeps) -> CliResult {
 
 /// The [`Opener`] of a command line, `None` for a group with no port.
 fn opener(parsed: &ParsedCli) -> Option<Opener> {
-    let command = parsed.command.as_deref().unwrap_or_default();
-    GROUPS
-        .iter()
-        .find(|(name, _)| *name == command)
-        .map(|(_, opener)| opener(parsed))
+    group(parsed.command.as_deref().unwrap_or_default())
+        .flatten()
+        .map(|opens| opens(parsed))
+}
+
+/// The [`Opener`] of a command line given as space-separated words. A group's module tests its
+/// own command lines with it, so a port adds no lines to this file's tests.
+#[cfg(test)]
+fn opener_of(line: &str) -> Option<Opener> {
+    let args: Vec<String> = line.split(' ').map(str::to_owned).collect();
+    opener(&parse::parse_cli(&args))
 }
 
 /// The error of a command that has no Rust port yet. Only builds of feat/tauri-v2 reach it:
-/// Step 35 stage G deletes it with `tests/golden/pending.json`.
+/// Step 35 stage G deletes it with `tests/golden/pending/`.
 pub fn not_ported(parsed: &ParsedCli) -> CliError {
     let words = [parsed.command.as_deref(), parsed.subcommand.as_deref()]
         .into_iter()
@@ -300,23 +389,14 @@ impl CliIo for ProcessIo {
 mod tests {
     use super::*;
 
-    /// One row per group, and no group both ported and not: a second row, or a `NOT_PORTED`
-    /// entry, would never be reached.
+    /// `group` has an arm for every group of the usage line.
     #[test]
-    fn every_group_has_one_row_and_is_not_also_unported() {
-        let names: Vec<&str> = GROUPS.iter().map(|(name, _)| *name).collect();
-        let mut unique = names.clone();
-        unique.sort_unstable();
-        unique.dedup();
-        assert_eq!(unique.len(), names.len(), "{names:?}");
-        for name in names {
-            assert!(!NOT_PORTED.contains(&name), "{name} is in NOT_PORTED");
+    fn every_usage_group_has_an_arm() {
+        let (_, groups) = USAGE.rsplit_once('<').expect("usage groups");
+        for name in groups.trim_end_matches('>').split('|') {
+            assert!(group(name).is_some(), "{name} has no arm");
         }
-    }
-
-    fn opener_of(line: &str) -> Option<Opener> {
-        let args: Vec<String> = line.split(' ').map(str::to_owned).collect();
-        opener(&parse::parse_cli(&args))
+        assert!(group("frob").is_none());
     }
 
     /// A group picks its open per command line: reads need no device, writes get the writer,
@@ -342,15 +422,6 @@ mod tests {
         ] {
             assert!(matches!(opener_of(line), Some(Opener::Writer(_))), "{line}");
         }
-        for line in [
-            "bookmarks add note n1",
-            "bookmarks bulk-delete a",
-            "home-pages list",
-            "icons list",
-            "icons delete x",
-        ] {
-            assert!(matches!(opener_of(line), Some(Opener::Domain(_))), "{line}");
-        }
         for line in ["inbox list", "inbox capture x", "inbox delete x --yes"] {
             assert!(matches!(opener_of(line), Some(Opener::Domain(_))), "{line}");
         }
@@ -360,18 +431,22 @@ mod tests {
             "reminders bulk-dismiss",
             "saved-filters reorder",
             "saved-filters delete",
+            "calendar events list",
         ] {
             assert!(matches!(opener_of(line), Some(Opener::Domain(_))), "{line}");
         }
-        for line in [
-            "reminders due",
-            "saved-filters list",
-            "bookmarks list",
-            "bookmarks has note n1",
-            "icons frob",
-        ] {
+        for line in ["reminders due", "saved-filters list"] {
             assert!(matches!(opener_of(line), Some(Opener::Read(_))), "{line}");
         }
-        assert!(opener_of("tasks list").is_none());
+        assert!(matches!(opener_of("tasks list"), Some(Opener::Domain(_))));
+        assert!(matches!(
+            opener_of("tasks complete x"),
+            Some(Opener::Writer(_))
+        ));
+        assert!(matches!(
+            opener_of("tasks archive x"),
+            Some(Opener::Read(_))
+        ));
+        assert!(opener_of("frob list").is_none());
     }
 }

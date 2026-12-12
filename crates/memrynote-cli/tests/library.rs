@@ -2,7 +2,7 @@
 //! owners: the real binary, with the app closed, against a real vault. These pin what the golden
 //! scenarios cannot reach (records the TypeScript CLI could not seed, ids it minted at random)
 //! and the places where the command line answers differently from the TypeScript CLI
-//! (`deliberate-differences.json`, the `bookmarks`, `home-pages` and `icons` entries).
+//! (`deliberate-differences/`, the `bookmarks`, `home-pages` and `icons` entries).
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};

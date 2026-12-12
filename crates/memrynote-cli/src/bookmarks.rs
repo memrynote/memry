@@ -255,3 +255,23 @@ fn record(row: BookmarkView) -> Value {
         "createdAt": row.created_at,
     })
 }
+
+#[cfg(test)]
+mod tests {
+    /// Bookmark writes open the app's domain owners; reads need no device.
+    #[test]
+    fn bookmark_writes_open_the_domain_and_reads_open_to_read() {
+        for line in ["bookmarks add note n1", "bookmarks bulk-delete a"] {
+            assert!(
+                matches!(crate::opener_of(line), Some(crate::Opener::Domain(_))),
+                "{line}"
+            );
+        }
+        for line in ["bookmarks list", "bookmarks has note n1"] {
+            assert!(
+                matches!(crate::opener_of(line), Some(crate::Opener::Read(_))),
+                "{line}"
+            );
+        }
+    }
+}

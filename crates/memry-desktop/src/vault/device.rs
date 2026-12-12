@@ -10,6 +10,7 @@
 use std::sync::Arc;
 
 use memry_core::api::auth::LocalDevice;
+use memry_core::api::calendar::VaultCalendar;
 use memry_core::api::errors::{AuthError, SecureStoreError};
 use memry_core::api::external_feed::ExternalFeed;
 use memry_core::api::journal::Journal;
@@ -37,6 +38,13 @@ impl Device {
         match self {
             Self::Store(store) => vault.notes_writer(store.clone()),
             Self::Public(device) => Ok(vault.notes_writer_for(device)),
+        }
+    }
+
+    pub fn calendar(&self, vault: &Vault) -> Result<Arc<VaultCalendar>, AuthError> {
+        match self {
+            Self::Store(store) => vault.calendar(store.clone()),
+            Self::Public(device) => Ok(vault.calendar_for(device)),
         }
     }
 
