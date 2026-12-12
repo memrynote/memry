@@ -42,17 +42,12 @@ pub struct ExportOptions {
 }
 
 /// Runs one of the three export subcommands; `None` when `subcommand` is none of them.
-pub fn run(
-    parsed: &ParsedCli,
-    io: &mut dyn CliIo,
-    vault: &VaultContext,
-    cwd: &Path,
-) -> Option<CliResult> {
+pub fn run(parsed: &ParsedCli, io: &mut dyn CliIo, vault: &VaultContext) -> Option<CliResult> {
     let subcommand = parsed.subcommand.as_deref()?;
     if !matches!(subcommand, "export-html" | "export-pdf" | "export-markdown") {
         return None;
     }
-    Some(export(subcommand, parsed, io, vault, cwd))
+    Some(export(subcommand, parsed, io, vault))
 }
 
 fn export(
@@ -60,7 +55,6 @@ fn export(
     parsed: &ParsedCli,
     io: &mut dyn CliIo,
     vault: &VaultContext,
-    cwd: &Path,
 ) -> CliResult {
     let id = require_first(&parsed.positionals, "note id")?;
     let target = parsed.positionals.get(1).map_or("", String::as_str);
@@ -72,7 +66,7 @@ fn export(
         print(io, parsed.json, Some(&result));
         return Ok(());
     };
-    let file = cwd.join(target);
+    let file = vault.cwd.join(target);
     match options {
         Some(options) => {
             let note = note(vault, &row)?;

@@ -3,8 +3,8 @@
 
 use std::ops::Range;
 
-use super::step;
 use super::text::normalize_for_hash;
+use super::{step, steps};
 use crate::web::extract::utils::js::{is_js_whitespace, trim as js_trim};
 
 pub const SECTION_START: &str = "<!-- readwise:start -->";
@@ -262,4 +262,47 @@ pub fn read_marked_section<'a, M: MarkerHash>(
         marker,
         untouched,
     }
+}
+
+/// `STRAY_MARKERS` removed: every `<!--\s*readwise:(?:start|end)[^>]*-->`. One pass: the only
+/// `>` a match can end on is the first one after its keyword, found by a cursor that only moves
+/// forward. Each byte scanned is a planner step.
+pub fn strip_stray_markers(body: &str) -> String {
+    let mut out = String::with_capacity(body.len());
+    let mut copied = 0;
+    let mut at = 0;
+    let mut next_gt = 0;
+    while let Some(found) = body[at..].find("<!--") {
+        steps(found + 1);
+        let open = at + found;
+        let after = &body[open + 4..];
+        let space = after.len() - after.trim_start_matches(is_js_whitespace).len();
+        steps(space);
+        let keyword_at = open + 4 + space;
+        let rest = &body[keyword_at..];
+        let keyword = ["readwise:start", "readwise:end"]
+            .into_iter()
+            .find(|keyword| rest.starts_with(keyword));
+        let Some(keyword) = keyword else {
+            at = open + 1;
+            continue;
+        };
+        let from = keyword_at + keyword.len();
+        if next_gt < from {
+            next_gt = body[from..].find('>').map_or(body.len(), |gt| from + gt);
+            steps(next_gt - from);
+        }
+        if next_gt < body.len()
+            && next_gt >= from + 2
+            && body.as_bytes()[next_gt - 2..next_gt] == *b"--"
+        {
+            out.push_str(&body[copied..open]);
+            copied = next_gt + 1;
+            at = copied;
+        } else {
+            at = open + 1;
+        }
+    }
+    out.push_str(&body[copied..]);
+    out
 }

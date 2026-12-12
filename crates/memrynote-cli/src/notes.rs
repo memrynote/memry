@@ -1,9 +1,8 @@
 //! `notes` (`runNotes`, `apps/cli/src/cli-commands-vault.ts:93-340`;
 //! `apps/cli/src/app-core/notes.ts`): `exists`, `local-only-count`, `get` and `list` read the
-//! vault; `export-html|export-pdf|export-markdown` write a file outside it ([`crate::export`]); the [`WRITES`] go through the headless writer ([`crate::notes_write`]). The note tools
-//! of `runNoteTools` are not ported yet; anything else prints `runNotes`' usage.
-
-use std::path::Path;
+//! vault; `export-html|export-pdf|export-markdown` write a file outside it ([`crate::export`]);
+//! the [`WRITES`] go through the headless writer ([`crate::notes_write`]). The note tools of
+//! `runNoteTools` are not ported yet; anything else prints `runNotes`' usage.
 
 use memry_core::api::vault::Vault;
 use memry_core::domain::note_list::{ListedNote, NoteListQuery, NoteSort};
@@ -15,13 +14,13 @@ use crate::note_record::record;
 use crate::output::print;
 use crate::parse::ParsedCli;
 use crate::values::{parse_number, require_first};
-use crate::{CliError, CliIo, CliResult, export, not_ported, notes_write};
+use crate::{CliError, CliIo, CliResult, Opener, export, not_ported, notes_write};
 
 /// The usage error of `runNotes` (`cli-commands-vault.ts:335-338`); it names every subcommand of it and of `runNoteTools`.
 const USAGE: &str = "Usage: memrynote [--vault <path>] notes create|list|get|exists|preview|resolve|links|update|rename|move|set-local-only|local-only-count|delete|attach|attachments|delete-attachment|import-files|export-html|export-pdf|export-markdown|snapshot|versions|version|restore-version|delete-version|aliases|apply-template|unlinked-mentions|link-mention|carried-tasks|similar|suggest-tags|positions|reorder|read-lines|grep|attachment-rename";
 
-/// The subcommands that write, so the vault opens through the headless writer for them.
-pub const WRITES: [&str; 6] = [
+/// The subcommands that write, which open the vault through the headless writer.
+const WRITES: [&str; 6] = [
     "create",
     "update",
     "rename",
@@ -30,8 +29,17 @@ pub const WRITES: [&str; 6] = [
     "set-local-only",
 ];
 
-pub fn run(parsed: &ParsedCli, io: &mut dyn CliIo, vault: &VaultContext, cwd: &Path) -> CliResult {
-    if let Some(result) = export::run(parsed, io, vault, cwd) {
+/// The [`WRITES`] run on the headless writer ([`notes_write::run`]), the rest on a read open.
+pub(crate) fn opener(parsed: &ParsedCli) -> Opener {
+    if WRITES.contains(&parsed.subcommand.as_deref().unwrap_or_default()) {
+        Opener::Writer(notes_write::run)
+    } else {
+        Opener::Read(run)
+    }
+}
+
+fn run(parsed: &ParsedCli, io: &mut dyn CliIo, vault: &VaultContext) -> CliResult {
+    if let Some(result) = export::run(parsed, io, vault) {
         return result;
     }
     match parsed.subcommand.as_deref() {
@@ -65,7 +73,6 @@ pub fn run(parsed: &ParsedCli, io: &mut dyn CliIo, vault: &VaultContext, cwd: &P
             print(io, parsed.json, Some(&json!({ "count": count })));
             Ok(())
         }
-        Some(subcommand) if WRITES.contains(&subcommand) => notes_write::run(parsed, io, vault),
         Some(subcommand) if usage_names(USAGE, subcommand) => Err(not_ported(parsed)),
         _ => Err(USAGE.into()),
     }

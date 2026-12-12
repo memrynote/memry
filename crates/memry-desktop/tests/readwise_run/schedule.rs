@@ -9,6 +9,7 @@
 //! | a restart takes one launch run that writes nothing new       | `lastAttemptAt` null at launch    |
 //! | a vault close or a sign-out cancel stops the run and the tick | `stop()`, `cancel()`             |
 //! | a Sync now that loses the race with the close writes nothing  | `stop()`                         |
+//! | a Sync now that joins the scheduled run lets it end           | `syncNow` joins `inflight`       |
 //! | a category a pull switches on: the next run reads it all      | `settings.ts:165-181`            |
 
 use std::sync::atomic::AtomicI64;
@@ -285,6 +286,37 @@ fn a_sync_now_that_loses_the_race_with_the_close_writes_nothing() {
     assert_eq!(r.files(), 0);
 }
 
+/// #3967: a Sync now that joins the scheduled run in flight waits without holding the schedule,
+/// which the run takes to end. Here the quit's stop ends the run, and both return.
+#[test]
+fn a_sync_now_that_joins_the_scheduled_run_lets_it_end() {
+    let indexing = Arc::new(AtomicBool::new(true));
+    let held = Arc::clone(&indexing);
+    let r = rig("dev-a", Box::new(move || held.load(Ordering::SeqCst)));
+    r.v.state().set_cursor("2026-10-22T00:00:00.000Z").unwrap();
+    let runs = r.service();
+    let ticking = Arc::clone(&runs);
+    std::thread::spawn(move || ticking.tick());
+    wait_until(|| runs.is_running());
+
+    let (ended, joined) = std::sync::mpsc::channel();
+    let joining = Arc::clone(&runs);
+    std::thread::spawn(move || ended.send(joining.sync_now()));
+    // Time for Sync now to join. One that has not joined by the stop answers `Closing`, and
+    // the test fails: it proves nothing about the join.
+    std::thread::sleep(QUIET);
+    runs.begin_stop();
+    let joined = joined
+        .recv_timeout(Duration::from_secs(30))
+        .expect("Sync now never returned");
+    assert!(
+        matches!(&joined, Ok(run) if run.cancelled),
+        "Sync now did not join the run: {joined:?}"
+    );
+    assert_eq!(r.runs(), ["canceled"], "the one scheduled run, joined");
+    stop_within(&runs);
+}
+
 /// `stop()` from another thread, so a close that never returns fails here instead of hanging.
 fn stop_within(runs: &Arc<ReadwiseRuns>) {
     let (done, stopped) = std::sync::mpsc::channel();
@@ -309,7 +341,7 @@ impl FastTick for Arc<ReadwiseRuns> {
     }
 }
 
-fn wait_until(done: impl Fn() -> bool) {
+pub(super) fn wait_until(done: impl Fn() -> bool) {
     for _ in 0..15_000 {
         if done() {
             return;

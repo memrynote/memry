@@ -37,6 +37,9 @@ use memry_desktop::launch_env::LaunchEnv;
 use memry_desktop::paths::{AppPaths, default_data_dir, profile_identifier};
 use memry_desktop::registry::{AppConfig, CONFIG_FILE, VaultRegistry};
 
+use memry_desktop::session::{HeadlessDomain, HeadlessWriter};
+
+use crate::context::VaultContext;
 use crate::parse::ParsedCli;
 
 /// The `identifier` of `apps/desktop-tauri/src-tauri/tauri.conf.json` (`build.rs`).
@@ -46,9 +49,8 @@ pub const BASE_IDENTIFIER: &str = env!("MEMRYNOTE_BASE_IDENTIFIER");
 const USAGE: &str = "Usage: memrynote [--vault <path>] <vault|notes|folders|properties|folder-view|tasks|projects|inbox|journal|tags|settings|locale|reminders|templates|bookmarks|saved-filters|calendar|sync|agent|graph|search|canvas|home-pages|icons|import|readwise>";
 
 /// The command groups of `route` that have no Rust port yet. Each stage of #3552 removes the
-/// groups it ports; `vault`, `locale`, `notes`, `folders` and `tags` dispatch inside their
-/// modules.
-const NOT_PORTED: [&str; 21] = [
+/// groups it ports and adds them to [`GROUPS`].
+const NOT_PORTED: &[&str] = &[
     "properties",
     "folder-view",
     "tasks",
@@ -70,6 +72,37 @@ const NOT_PORTED: [&str; 21] = [
     "icons",
     "import",
     "readwise",
+];
+
+/// How one command opens the vault, with the runner that takes what that open gives, so a
+/// runner never meets an open it did not ask for.
+enum Opener {
+    /// [`context::open`]: no device, nothing but core reads and the open's own records.
+    Read(fn(&ParsedCli, &mut dyn CliIo, &VaultContext) -> CliResult),
+    /// [`context::open_writer`]: the app's note, folder and tag operations.
+    Writer(fn(&ParsedCli, &mut dyn CliIo, &VaultContext, &HeadlessWriter) -> CliResult),
+    /// [`context::open_domain`]: the app's domain owners (tasks, inbox, calendar, ...).
+    #[expect(
+        dead_code,
+        reason = "the first group a domain owner serves opens with it (#3552 Wave 1)"
+    )]
+    Domain(fn(&ParsedCli, &mut dyn CliIo, &VaultContext, &HeadlessDomain) -> CliResult),
+}
+
+/// A group's [`Opener`] for one command line: its subcommand, and the action a subcommand such
+/// as `tags categories` takes.
+type Opens = fn(&ParsedCli) -> Opener;
+
+/// The ported command groups of `route`: each group's name and how a command line of it opens
+/// the vault.
+const GROUPS: &[(&str, Opens)] = &[
+    ("vault", |_| Opener::Read(vault::run)),
+    ("locale", |_| {
+        Opener::Read(|parsed, io, _| locale::run(parsed, io))
+    }),
+    ("notes", notes::opener),
+    ("folders", folders::opener),
+    ("tags", tags::opener),
 ];
 
 /// Where the output lines go. Each call is one line without its newline.
@@ -201,40 +234,34 @@ fn run(parsed: &ParsedCli, io: &mut dyn CliIo, deps: &CliDeps) -> CliResult {
         None => registry::resolve_default_vault_path(&deps.registry()?)?,
     };
     vault::check_path(&vault, &deps.cwd)?;
-    let vault = if writes(parsed) {
-        context::open_writer(&vault, deps)?
-    } else {
-        context::open(&vault, deps)?
+    let command = parsed.command.as_deref().unwrap_or_default();
+    let Some(opener) = opener(parsed) else {
+        context::open(&vault, deps)?;
+        if NOT_PORTED.contains(&command) {
+            return Err(not_ported(parsed));
+        }
+        return Err(USAGE.into());
     };
-    route(parsed, io, &vault, deps)
-}
-
-/// The commands that write notes, folders or tags, which open the vault through the headless writer.
-fn writes(parsed: &ParsedCli) -> bool {
-    let subcommand = parsed.subcommand.as_deref().unwrap_or_default();
-    match parsed.command.as_deref() {
-        Some("notes") => notes::WRITES.contains(&subcommand),
-        Some("folders") => folders::WRITES.contains(&subcommand),
-        Some("tags") => tags::writes(parsed),
-        _ => false,
+    match opener {
+        Opener::Read(run) => run(parsed, io, &context::open(&vault, deps)?),
+        Opener::Writer(run) => {
+            let (vault, writer) = context::open_writer(&vault, deps)?;
+            run(parsed, io, &vault, &writer)
+        }
+        Opener::Domain(run) => {
+            let (vault, domain) = context::open_domain(&vault, deps)?;
+            run(parsed, io, &vault, &domain)
+        }
     }
 }
 
-fn route(
-    parsed: &ParsedCli,
-    io: &mut dyn CliIo,
-    vault: &context::VaultContext,
-    deps: &CliDeps,
-) -> CliResult {
-    match parsed.command.as_deref() {
-        Some("vault") => vault::run(parsed, io, vault),
-        Some("locale") => locale::run(parsed, io),
-        Some("notes") => notes::run(parsed, io, vault, &deps.cwd),
-        Some("folders") => folders::run(parsed, io, vault),
-        Some("tags") => tags::run(parsed, io, vault),
-        Some(command) if NOT_PORTED.contains(&command) => Err(not_ported(parsed)),
-        _ => Err(USAGE.into()),
-    }
+/// The [`Opener`] of a command line, `None` for a group with no port.
+fn opener(parsed: &ParsedCli) -> Option<Opener> {
+    let command = parsed.command.as_deref().unwrap_or_default();
+    GROUPS
+        .iter()
+        .find(|(name, _)| *name == command)
+        .map(|(_, opener)| opener(parsed))
 }
 
 /// The error of a command that has no Rust port yet. Only builds of feat/tauri-v2 reach it:
@@ -260,5 +287,55 @@ impl CliIo for ProcessIo {
 
     fn err(&mut self, line: &str) {
         let _ = writeln!(std::io::stderr().lock(), "{line}");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// One row per group, and no group both ported and not: a second row, or a `NOT_PORTED`
+    /// entry, would never be reached.
+    #[test]
+    fn every_group_has_one_row_and_is_not_also_unported() {
+        let names: Vec<&str> = GROUPS.iter().map(|(name, _)| *name).collect();
+        let mut unique = names.clone();
+        unique.sort_unstable();
+        unique.dedup();
+        assert_eq!(unique.len(), names.len(), "{names:?}");
+        for name in names {
+            assert!(!NOT_PORTED.contains(&name), "{name} is in NOT_PORTED");
+        }
+    }
+
+    fn opener_of(line: &str) -> Option<Opener> {
+        let args: Vec<String> = line.split(' ').map(str::to_owned).collect();
+        opener(&parse::parse_cli(&args))
+    }
+
+    /// A group picks its open per command line: reads need no device, writes get the writer,
+    /// and `tags categories` picks by its action.
+    #[test]
+    fn reads_open_to_read_and_writes_through_the_writer() {
+        for line in [
+            "notes list",
+            "folders list",
+            "tags list",
+            "tags categories",
+            "tags categories list",
+        ] {
+            assert!(matches!(opener_of(line), Some(Opener::Read(_))), "{line}");
+        }
+        for line in [
+            "notes create",
+            "folders rename",
+            "tags merge",
+            "tags schema",
+            "tags categories create Work",
+            "tags categories reorder a b",
+        ] {
+            assert!(matches!(opener_of(line), Some(Opener::Writer(_))), "{line}");
+        }
+        assert!(opener_of("tasks list").is_none());
     }
 }

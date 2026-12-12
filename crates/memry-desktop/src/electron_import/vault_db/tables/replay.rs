@@ -1,5 +1,5 @@
 //! What Electron would queue at its next sync runtime start (`recoverDirtyItems`,
-//! `apps/desktop/src/main/sync/dirty-recovery.ts`), for the record types imported so far:
+//! `apps/desktop/src/main/sync/dirty-recovery.ts`):
 //!
 //! - the deletes it still owes the server (`sync_pending_deletes`, `flushPendingLocalDeletes` in
 //!   `sync/local-mutations.ts`), and the re-create of a note whose delete that replay retires;
@@ -13,8 +13,7 @@
 //! `memry_core::domain::projects::seed_unclocked`). Tasks and task activity are the exception: the
 //! core seeds neither, so their unclocked rows get here the clock Electron's sweep or seed gives
 //! them. The Inbox, calendar and bookmark rows of a vault that never signed in are the other
-//! exception ([`never_synced`]). A later stage adds its types to [`delete_rule`] and
-//! [`sweep::KINDS`].
+//! exception ([`never_synced`]). A later stage adds its dirty sweeps to [`sweep::KINDS`].
 
 use std::collections::BTreeMap;
 
@@ -27,8 +26,9 @@ use memry_core::sync::outbox::RecordOp;
 use rusqlite::Connection;
 use serde_json::{Value, json};
 
+use super::calendar::{device_mirrors, eventkit};
 use super::queue::{MAX_DELETE_PAYLOAD_BYTES, NOTE_TYPES, delete_body, seconds_ms, vector_clock};
-use super::records::{malformed, text};
+use super::records::{malformed, parse_clock, text};
 use super::{SourceDb, TableStats, js_json};
 use crate::electron_import::vault_db::source::source_error;
 use crate::electron_import::vault_db::{ImportError, TableCtx, read_source_id};
@@ -47,10 +47,16 @@ pub enum DeleteRule {
     Captured,
     /// The row snapshot with its clock ticked once under the device: the registry's
     /// `enqueueDelete` through `RecordSyncController.enqueueDelete` and `withIncrementedClock`.
+    /// A snapshot or row that [`stays_on_device`] is not pushed.
     Snapshot,
-    /// A type a later stage imports, with its own guards (an inbox local-only snapshot, a
-    /// device-local calendar mirror).
-    Later(&'static str),
+    /// `canvas-sync.ts:71-84`: the tombstone is rebuilt from the `canvases` row, its clock ticked
+    /// once; with no row Electron pushes nothing ([`canvas_delete`]).
+    CanvasRow,
+    /// Electron's replay pushes nothing: `task_activity`, `vault_lock` and `settings` deletes are
+    /// no-ops (`local-mutations.ts:444-446,491-493,764-768`), and the agent types have no local
+    /// adapter
+    /// (`callLocalMutation`, `:883-905`).
+    NotPushed,
 }
 
 /// The rule of every `LocalSyncType`; `None` for a type Electron does not have.
@@ -65,49 +71,23 @@ pub fn delete_rule(item_type: &str) -> Option<DeleteRule> {
         | "custom_icon"
         | "task"
         | "project"
-        | "task_activity" => DeleteRule::Snapshot,
-        "settings" | "vault_lock" | "sticky_draft" | "agent_conversation" | "agent_message"
-        | "canvas_folder" | "home_page" => DeleteRule::Later("36b"),
-        "inbox"
+        | "sticky_draft"
+        | "canvas_folder"
+        | "home_page"
+        | "inbox"
         | "bookmark"
         | "calendar_event"
         | "calendar_source"
         | "calendar_binding"
-        | "calendar_external_event" => DeleteRule::Later("36d1"),
-        "filter" | "reminder" => DeleteRule::Later("36d2"),
-        "canvas" => DeleteRule::Later("36f"),
+        | "calendar_external_event"
+        | "filter"
+        | "reminder" => DeleteRule::Snapshot,
+        "canvas" => DeleteRule::CanvasRow,
+        "settings" | "vault_lock" | "task_activity" | "agent_conversation" | "agent_message" => {
+            DeleteRule::NotPushed
+        }
         _ => return None,
     })
-}
-
-/// The first pending delete whose type a later stage owns, as `(stage, type)`, for the preflight.
-/// A type Electron does not have fails naming the row.
-pub fn later_stage(source: &Connection) -> Result<Option<(&'static str, String)>, ImportError> {
-    for (rowid, item_type) in typed_rows(source)? {
-        match delete_rule(&item_type) {
-            None => return Err(malformed(PENDING, rowid, "type is not a sync item type")),
-            Some(DeleteRule::Later(stage)) => return Ok(Some((stage, item_type))),
-            Some(_) => {}
-        }
-    }
-    Ok(None)
-}
-
-fn typed_rows(source: &Connection) -> Result<Vec<(i64, String)>, ImportError> {
-    let mut stmt = source
-        .prepare("SELECT rowid, type FROM sync_pending_deletes ORDER BY rowid")
-        .map_err(|e| source_error(SourceDb::Data, e))?;
-    let mut rows = stmt
-        .query([])
-        .map_err(|e| source_error(SourceDb::Data, e))?;
-    let mut typed = Vec::new();
-    while let Some(row) = rows.next().map_err(|e| source_error(SourceDb::Data, e))? {
-        let rowid: i64 = row
-            .get("rowid")
-            .map_err(|e| source_error(SourceDb::Data, e))?;
-        typed.push((rowid, read_source_id(row, SourceDb::Data, PENDING, "type")?));
-    }
-    Ok(typed)
 }
 
 /// The pending deletes as Electron replays them.
@@ -117,6 +97,11 @@ pub struct DeletePlan {
     pub tombstone_clocks: Vec<ImportTombstoneClock>,
     /// #2423: the id of a re-creatable type is live again, and the row is what the user has.
     pub stale: u64,
+    /// Deletes of items that never leave the device ([`stays_on_device`]).
+    pub local_only: u64,
+    /// Deletes Electron's replay pushes nothing for ([`DeleteRule::NotPushed`], a canvas with no
+    /// row).
+    pub not_pushed: u64,
 }
 
 pub fn plan_deletes(
@@ -129,6 +114,8 @@ pub fn plan_deletes(
         queued: Vec::new(),
         tombstone_clocks: Vec::new(),
         stale: 0,
+        local_only: 0,
+        not_pushed: 0,
     };
     let mut stmt = source
         .prepare(
@@ -151,6 +138,10 @@ pub fn plan_deletes(
         if payload.len() > MAX_DELETE_PAYLOAD_BYTES {
             return Err(malformed(PENDING, rowid, "a delete payload is over 8 MiB"));
         }
+        // Electron has no adapter for it and drops it (`callLocalMutation`); the import refuses
+        // a row it cannot place.
+        let rule = delete_rule(&item_type)
+            .ok_or_else(|| malformed(PENDING, rowid, "type is not a sync item type"))?;
         let family: Vec<&str> = if NOTE_TYPES.contains(&item_type.as_str()) {
             NOTE_TYPES.to_vec()
         } else {
@@ -158,13 +149,29 @@ pub fn plan_deletes(
         };
         if RECREATABLE_AFTER_PURGE_ITEM_TYPES.contains(&item_type.as_str())
             && writer.live_record_type(&item_id, &family)?.is_some()
+            && !soft_deleted_folder(source, &item_type, &item_id)?
         {
             plan.stale += 1;
             continue;
         }
-        let body = match delete_rule(&item_type) {
-            Some(DeleteRule::Captured) => payload,
-            Some(DeleteRule::Snapshot) => {
+        let body = match rule {
+            DeleteRule::Captured => payload,
+            DeleteRule::NotPushed => {
+                plan.not_pushed += 1;
+                continue;
+            }
+            DeleteRule::CanvasRow => match canvas_delete(source, &item_id, device_id)? {
+                Some(body) => body,
+                None => {
+                    plan.not_pushed += 1;
+                    continue;
+                }
+            },
+            DeleteRule::Snapshot => {
+                if stays_on_device(source, &item_type, &item_id, &payload)? {
+                    plan.local_only += 1;
+                    continue;
+                }
                 let device_id = device_id.ok_or(ImportError::DeleteWithoutDevice)?;
                 let (body, ticked) = with_incremented_clock(&payload, device_id, rowid)?;
                 if let Some(ticked) = ticked
@@ -178,10 +185,6 @@ pub fn plan_deletes(
                     });
                 }
                 body
-            }
-            // The preflight refuses both before anything is written.
-            Some(DeleteRule::Later(_)) | None => {
-                return Err(malformed(PENDING, rowid, "type is not imported yet"));
             }
         };
         let (payload, clock) = delete_body(&item_id, &body, PENDING, rowid, device_id)?;
@@ -200,6 +203,126 @@ pub fn plan_deletes(
         });
     }
     Ok(plan)
+}
+
+/// The guards of the services whose items can stay on this device, for a delete whose row may
+/// be gone: `RecordSyncController.enqueueDelete` skips a row `shouldSkip` holds local
+/// (`record-sync.ts:76-77`), and each `buildDeletePayload` reads the snapshot the same way.
+/// - `inbox`: `localOnly` truthy in the snapshot (`inbox-sync.ts:26-38,91`). A local-only row
+///   still present refuses the whole import (`inbox.rs`), so only the snapshot is read.
+/// - `calendar_source`: an EventKit source (`calendar-source-sync.ts:16-21,96-101`).
+/// - `calendar_external_event`: an event of an ICS or EventKit source
+///   (`calendar-external-event-sync.ts:58-66,114-119`); a gone source is let through.
+fn stays_on_device(
+    source: &Connection,
+    item_type: &str,
+    item_id: &str,
+    payload: &str,
+) -> Result<bool, ImportError> {
+    let snapshot = match serde_json::from_str::<Value>(payload) {
+        Ok(Value::Object(snapshot)) => snapshot,
+        _ => serde_json::Map::new(),
+    };
+    let field = |key: &str| snapshot.get(key).cloned().unwrap_or(Value::Null);
+    let text_of = |key: &str| match field(key) {
+        Value::String(s) => Some(s),
+        _ => None,
+    };
+    // `?1` the id, `?2` what the snapshot names.
+    let (sql, named) = match item_type {
+        // `Boolean(localOnly)`: JavaScript truthiness of the JSON value.
+        "inbox" => {
+            let truthy = match field("localOnly") {
+                Value::Null | Value::Bool(false) => false,
+                Value::Number(n) => n.as_f64().is_some_and(|n| n != 0.0),
+                Value::String(s) => !s.is_empty(),
+                _ => true,
+            };
+            return Ok(truthy);
+        }
+        "calendar_source" => (
+            concat!(
+                "SELECT coalesce(?2 = ",
+                eventkit!(),
+                ", 0) OR EXISTS(SELECT 1 FROM calendar_sources WHERE id = ?1 AND provider = ",
+                eventkit!(),
+                ")"
+            ),
+            text_of("provider"),
+        ),
+        "calendar_external_event" => (
+            concat!(
+                "SELECT EXISTS(SELECT 1 FROM calendar_sources WHERE provider IN ",
+                device_mirrors!(),
+                " AND (id = ?2 OR id = (SELECT source_id FROM calendar_external_events \
+                 WHERE id = ?1)))"
+            ),
+            text_of("sourceId"),
+        ),
+        _ => return Ok(false),
+    };
+    source
+        .query_row(sql, rusqlite::params![item_id, named], |row| {
+            row.get::<_, bool>(0)
+        })
+        .map_err(|e| source_error(SourceDb::Data, e))
+}
+
+/// `LIVE_LOCAL_ROW.canvas_folder` (`pending-deletes.ts:243-249`): a folder delete keeps its row
+/// with `deleted_at` set, which the import stages as a live record (`records::canvas_folders`),
+/// so that row says nothing about a re-create.
+fn soft_deleted_folder(
+    source: &Connection,
+    item_type: &str,
+    item_id: &str,
+) -> Result<bool, ImportError> {
+    if item_type != "canvas_folder" {
+        return Ok(false);
+    }
+    source
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM canvas_folders WHERE id = ?1 AND deleted_at IS NOT NULL)",
+            [item_id],
+            |row| row.get(0),
+        )
+        .map_err(|e| source_error(SourceDb::Data, e))
+}
+
+/// `CanvasSyncService.buildDeletePayload` (`canvas-sync.ts:71-84`) over the `canvases` row:
+/// `{id, vaultId, clock, deletedAt}` with the row's clock ticked once. `None` without a row,
+/// device or not.
+fn canvas_delete(
+    source: &Connection,
+    item_id: &str,
+    device_id: Option<&str>,
+) -> Result<Option<String>, ImportError> {
+    const TABLE: &str = "canvases";
+    let mut stmt = source
+        .prepare("SELECT rowid, vault_id, clock, deleted_at FROM canvases WHERE id = ?1")
+        .map_err(|e| source_error(SourceDb::Data, e))?;
+    let mut rows = stmt
+        .query([item_id])
+        .map_err(|e| source_error(SourceDb::Data, e))?;
+    let Some(row) = rows.next().map_err(|e| source_error(SourceDb::Data, e))? else {
+        return Ok(None);
+    };
+    let device_id = device_id.ok_or(ImportError::DeleteWithoutDevice)?;
+    let rowid: i64 = row
+        .get("rowid")
+        .map_err(|e| source_error(SourceDb::Data, e))?;
+    let clock = parse_clock(text(row, "clock")?.as_deref(), TABLE, rowid)?
+        .map(|clock| vector_clock(clock, TABLE, rowid))
+        .transpose()?
+        .unwrap_or_default();
+    let deleted_at: Option<i64> = row
+        .get("deleted_at")
+        .map_err(|e| source_error(SourceDb::Data, e))?;
+    let mut body = serde_json::Map::new();
+    body.insert("id".into(), json!(item_id));
+    body.insert("vaultId".into(), json!(text(row, "vault_id")?));
+    body.insert("clock".into(), json!(clock::increment(&clock, device_id)));
+    body.insert("deletedAt".into(), json!(deleted_at));
+    Ok(Some(js_json::stringify(&Value::Object(body))))
 }
 
 /// Electron's `withIncrementedClock` (`packages/sync-core/src/record-sync.ts`): a body that is a
@@ -233,8 +356,18 @@ pub fn sync_pending_deletes(ctx: &mut TableCtx<'_>) -> Result<TableStats, Import
             stats.dropped.push(("localOnlyPendingDeletes", 1));
         }
     }
+    if plan.local_only > 0 {
+        stats
+            .dropped
+            .push(("localOnlyPendingDeletes", plan.local_only));
+    }
     if plan.stale > 0 {
         stats.dropped.push(("stalePendingDeletes", plan.stale));
+    }
+    if plan.not_pushed > 0 {
+        stats
+            .dropped
+            .push(("unpushedPendingDeletes", plan.not_pushed));
     }
     Ok(stats)
 }
