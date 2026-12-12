@@ -83,6 +83,7 @@ mod saved_filters;
 mod settings;
 
 // sync
+mod sync;
 
 // tags
 mod tag_categories;
@@ -183,7 +184,7 @@ fn group(command: &str) -> Option<Option<Opens>> {
 
         "settings" => Some(|_| Opener::Read(settings::run)),
 
-        "sync" => None,
+        "sync" => Some(sync::opener),
 
         "tags" => Some(tags::opener),
 
