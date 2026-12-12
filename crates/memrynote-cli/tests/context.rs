@@ -269,6 +269,28 @@ fn a_core_created_over_electron_refuses_with_its_own_message() {
     assert_eq!(err, OVER_ELECTRON);
 }
 
+/// A core that cannot record its origin does not open, or a rerun of the Electron import could
+/// replace what the command line wrote: the process exits 1 and prints nothing on stdout.
+#[test]
+fn an_origin_the_core_cannot_record_exits_1() {
+    let rig = Rig::new();
+    assert_eq!(rig.vault_status().0, 0);
+    let db = rusqlite::Connection::open(rig.path("vault/.memry/core/data.db")).expect("core");
+    db.execute_batch(
+        "DELETE FROM meta WHERE key = 'vault.origin.v1';
+         CREATE TRIGGER refuse_origin BEFORE INSERT ON meta
+         WHEN NEW.key = 'vault.origin.v1' BEGIN SELECT RAISE(ABORT, 'refused'); END;",
+    )
+    .expect("refuse the origin write");
+    drop(db);
+
+    let vault = rig.path("vault");
+    let args = ["--vault", vault.to_str().expect("utf-8"), "vault", "status"];
+    let (code, out, err) = rig.run_binary(&args);
+    assert_eq!((code, out.as_str()), (1, ""), "{err}");
+    assert!(err.contains("refused"), "{err}");
+}
+
 /// The app's recovery of a damaged `data.db` is under way: the command line neither runs it nor
 /// touches its files.
 #[test]

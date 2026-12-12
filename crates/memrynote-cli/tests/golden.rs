@@ -1,9 +1,6 @@
 //! The golden scenarios: this CLI against the output the TypeScript CLI recorded
-//! (`tests/golden/generate.mjs`), plus the coverage ratchet over its case labels.
-//!
-//! `pending/<group>.json` lists the manifest entries without a Rust port. It may only shrink: CI
-//! holds it to the base branch's (`generate.mjs --pending-base`). Every other entry needs a
-//! scenario step.
+//! (`tests/golden/generate.mjs`), plus the coverage check over its case labels: every manifest
+//! entry needs a scenario step.
 
 use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
@@ -12,7 +9,7 @@ use std::sync::LazyLock;
 use memry_desktop::electron_import::profile::{HostOs, ProfileEnv};
 use memrynote_cli::output::stringify;
 use memrynote_cli::parse::parse_cli;
-use memrynote_cli::{CliDeps, CliIo, not_ported, run_cli};
+use memrynote_cli::{CliDeps, CliIo, run_cli};
 use regex::Regex;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -31,14 +28,8 @@ fn read_json(path: &Path) -> Value {
 
 /// The files of a golden folder with extension `ext`, sorted by name.
 fn files(dir: &str, ext: &str) -> Vec<PathBuf> {
-    // `pending/` is gone once every group is ported: git drops the empty folder.
-    let entries = match std::fs::read_dir(golden(dir)) {
-        Err(e) if dir == "pending" && e.kind() == std::io::ErrorKind::NotFound => {
-            return Vec::new();
-        }
-        entries => entries.expect("golden dir"),
-    };
-    let mut files: Vec<_> = entries
+    let mut files: Vec<_> = std::fs::read_dir(golden(dir))
+        .expect("golden dir")
         .map(|entry| entry.expect("entry").path())
         .filter(|path| path.extension().is_some_and(|e| e == ext))
         .collect();
@@ -359,21 +350,6 @@ fn manifest_keys() -> BTreeSet<String> {
         .collect()
 }
 
-/// Every `pending/<group>.json`, by file name.
-fn pending_files() -> Vec<(String, Vec<String>)> {
-    json_files("pending")
-        .into_iter()
-        .map(|(file, value)| (file, strings(&value)))
-        .collect()
-}
-
-fn pending() -> Vec<String> {
-    pending_files()
-        .into_iter()
-        .flat_map(|(_, keys)| keys)
-        .collect()
-}
-
 /// The command words of a step: command, subcommand and positionals, without the global
 /// `--vault <path>` and `--json`.
 fn words(argv: &[String]) -> Vec<String> {
@@ -401,7 +377,6 @@ fn covers(key: &str, step: &[String], keys: &BTreeSet<String>) -> bool {
 
 #[test]
 fn every_manifest_entry_has_a_scenario_step() {
-    let pending: BTreeSet<String> = pending().into_iter().collect();
     let steps: Vec<Vec<String>> = json_files("scenarios")
         .iter()
         .flat_map(|(_, scenario)| {
@@ -416,7 +391,6 @@ fn every_manifest_entry_has_a_scenario_step() {
     let keys = manifest_keys();
     let uncovered: Vec<_> = keys
         .iter()
-        .filter(|key| !pending.contains(*key))
         .filter(|key| !steps.iter().any(|step| covers(key, step, &keys)))
         .collect();
     assert!(
@@ -425,50 +399,22 @@ fn every_manifest_entry_has_a_scenario_step() {
     );
 }
 
+/// Every command is ported: no source file answers a command as missing from the build, and the
+/// pending list of unported commands is gone.
 #[test]
-fn pending_is_sorted_by_group_and_in_the_manifest() {
-    for (file, keys) in pending_files() {
-        let mut sorted = keys.clone();
-        sorted.sort();
-        sorted.dedup();
-        assert_eq!(keys, sorted, "{file} is sorted and has no duplicates");
-        let group = file.trim_end_matches(".json");
-        let strays: Vec<_> = keys
-            .iter()
-            .filter(|key| key.split(' ').next() != Some(group))
-            .collect();
-        assert!(
-            strays.is_empty(),
-            "{file} holds other groups' entries: {strays:?}"
-        );
-    }
-    let pending = pending();
-    let keys = manifest_keys();
-    let unknown: Vec<_> = pending.iter().filter(|key| !keys.contains(*key)).collect();
-    assert!(
-        unknown.is_empty(),
-        "pending entries not in the manifest: {unknown:?}"
-    );
-}
-
-#[test]
-fn every_pending_entry_is_not_ported() {
-    let rig = rig(&Value::Null, &Value::Null);
-    let wrong: Vec<_> = pending()
-        .into_iter()
-        .filter_map(|key| {
-            let argv: Vec<String> = ["--vault", rig.dirs.vault.as_str()]
-                .into_iter()
-                .chain(key.split(' '))
-                .map(str::to_owned)
-                .collect();
-            let mut io = Captured::default();
-            let exit = run_cli(&argv, &mut io, &rig.deps);
-            let want = format!("{}\n", not_ported(&parse_cli(&argv)).0);
-            (exit != 1 || io.stderr != want || !io.stdout.is_empty()).then_some(key)
+fn no_command_is_left_unported() {
+    assert!(!golden("pending").exists(), "tests/golden/pending/ is back");
+    let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let unported: Vec<_> = std::fs::read_dir(&src)
+        .expect("src")
+        .map(|entry| entry.expect("entry").path())
+        .filter(|path| path.extension().is_some_and(|ext| ext == "rs"))
+        .filter(|path| {
+            let text = std::fs::read_to_string(path).expect("source");
+            text.contains("not_ported") || text.contains("not available in this build")
         })
         .collect();
-    assert!(wrong.is_empty(), "pending entries that run: {wrong:?}");
+    assert!(unported.is_empty(), "not-ported paths in {unported:?}");
 }
 
 /// Where the Rust CLI does not print what the TypeScript CLI printed, and why. Each entry names
