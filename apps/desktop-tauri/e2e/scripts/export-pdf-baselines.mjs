@@ -1,8 +1,10 @@
 #!/usr/bin/env node
-// Regenerates `e2e/fixtures/export-pdf-baselines.json` (Step 34, #3551): what Electron's PDF
-// export makes of the five `fixtures/export-pdf` notes at A4, Letter and Legal, measured with the
-// Tauri e2e build's `e2e_pdf_inspect`, so the Tauri fidelity spec compares against the app it
-// replaces. Only measurements are written, no PDFs.
+// Regenerates this OS's entry of `e2e/fixtures/export-pdf-baselines.json` (Step 34, #3551): what
+// Electron's PDF export makes of the five `fixtures/export-pdf` notes at A4, Letter and Legal,
+// measured with the Tauri e2e build's `e2e_pdf_inspect`, so the Tauri fidelity spec compares
+// against the app it replaces. Baselines are per OS (`platforms.<process.platform>`), because the
+// export's font stack resolves to each OS's own fonts; the other OSes' entries are kept. Only
+// measurements are written, no PDFs.
 //
 //   node e2e/scripts/export-pdf-baselines.mjs \
 //     --electron <checkout of main, `apps/desktop` built with `electron-vite build`> \
@@ -13,7 +15,16 @@
 // purged. Electron shows a window; claim the host UI first.
 import { spawn, spawnSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  writeFileSync
+} from 'node:fs'
 import { createRequire } from 'node:module'
 import { createServer } from 'node:net'
 import { arch, platform, release, tmpdir } from 'node:os'
@@ -289,7 +300,11 @@ try {
     },
     notes
   }
-  writeFileSync(OUTPUT, `${JSON.stringify(baselines, null, 2)}\n`)
+  const file = existsSync(OUTPUT)
+    ? JSON.parse(readFileSync(OUTPUT, 'utf8'))
+    : { default: platform(), platforms: {} }
+  file.platforms[platform()] = baselines
+  writeFileSync(OUTPUT, `${JSON.stringify(file, null, 2)}\n`)
   console.log(`wrote ${OUTPUT}`)
 } finally {
   rmSync(root, { recursive: true, force: true })

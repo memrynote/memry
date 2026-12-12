@@ -38,6 +38,7 @@ fn session(w: &World, telemetry: &Arc<Shared>) -> (Session, Calls) {
         tauri_data_dir: w.data.clone(),
         telemetry: telemetry.clone(),
         crash_after: None,
+        keychain: None,
     }
     .migrator();
     let calls = Calls::default();
@@ -92,7 +93,7 @@ fn an_open_imports_a_deferred_vault_once_before_its_core_exists() {
 fn a_failed_import_refuses_the_open_and_leaves_the_vault_untouched() {
     let w = deferred_world();
     let conn = w.electron_vault("Away", None);
-    electron_db::seed(&conn, "reminders", &[]);
+    seed_not_ready(&conn);
     drop(conn);
     let away = PathBuf::from(w.vault("Away"));
     let before = tree(&away);

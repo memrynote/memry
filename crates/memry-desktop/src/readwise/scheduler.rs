@@ -35,7 +35,7 @@ use super::options_write::SeenOptions;
 use super::pull_gate::{Authority, PullGate, SyncView, authority};
 use super::run_state::RunState;
 use super::run_status::RunStatus;
-use super::run_types::{RunError, RunResult, Unobserved};
+use super::run_types::{RunError, RunObserver, RunResult, Unobserved};
 use super::telemetry::{Origin, sync_completed};
 use super::token::ReadwiseToken;
 use crate::telemetry::events::TelemetryEvent;
@@ -392,13 +392,34 @@ impl ReadwiseRuns {
             }
         }
         if let Some(token) = self.due() {
-            let _ = self.begin(&token, Origin::Scheduled);
+            let _ = self.begin(&token, Some(Origin::Scheduled), &Unobserved, None);
         }
     }
 
     /// Sync now: runs at once and returns when the run completes. Joins the scheduler's own
     /// run; a run started elsewhere cannot be joined, so it is refused.
     pub fn sync_now(&self) -> Result<RunResult, SyncNowError> {
+        self.run_now(Some(Origin::Manual), &Unobserved, None)
+    }
+
+    /// The Import dialog's run (`readwiseImporter.run`): Sync now with the dialog's progress,
+    /// stopped by `cancel` too. A first import starts here. A run already in flight is joined,
+    /// as Sync now joins it: `observer` then hears nothing and `cancel` does not reach it. The
+    /// import runner tracks the run, so no `readwise_sync` event.
+    pub fn import(
+        &self,
+        observer: &dyn RunObserver,
+        cancel: &CancellationToken,
+    ) -> Result<RunResult, SyncNowError> {
+        self.run_now(None, observer, Some(cancel))
+    }
+
+    fn run_now(
+        &self,
+        origin: Option<Origin>,
+        observer: &dyn RunObserver,
+        cancel: Option<&CancellationToken>,
+    ) -> Result<RunResult, SyncNowError> {
         // Its own statement: a guard in the `if let` would be held through the wait, and the run
         // takes the schedule lock to end.
         let current = lock(&self.schedule).current.clone();
@@ -415,7 +436,7 @@ impl ReadwiseRuns {
         if !self.can_pull() {
             return Err(SyncNowError::OtherDevice);
         }
-        self.begin(&token, Origin::Manual)
+        self.begin(&token, origin, observer, cancel)
             .ok_or(SyncNowError::Closing)?
             .map_err(SyncNowError::Run)
     }
@@ -438,8 +459,15 @@ impl ReadwiseRuns {
 
     /// Takes the run slot, or joins the run that holds it. `None` once the vault is closing:
     /// checked under the slot's lock, so a run either holds the slot `stop()` waits on or never
-    /// starts.
-    fn begin(&self, token: &str, origin: Origin) -> Option<Outcome> {
+    /// starts. `origin` is the `readwise_sync` event's; `None` sends no event (the import runner
+    /// tracks the run). `cancel` stops the run as the vault close does.
+    fn begin(
+        &self,
+        token: &str,
+        origin: Option<Origin>,
+        observer: &dyn RunObserver,
+        cancel: Option<&CancellationToken>,
+    ) -> Option<Outcome> {
         let started = (self.parts.clock)();
         let slot = {
             let mut schedule = lock(&self.schedule);
@@ -457,17 +485,31 @@ impl ReadwiseRuns {
         };
         self.flag_switched_on_logged();
         let p = &self.parts;
+        let stop = self.closing.child_token();
+        if let Some(cancel) = cancel {
+            let (cancel, stop) = (cancel.clone(), stop.clone());
+            p.library.runtime.spawn(async move {
+                tokio::select! {
+                    () = cancel.cancelled() => stop.cancel(),
+                    () = stop.cancelled() => {}
+                }
+            });
+        }
         // A panic must still free the slot, or a joining Sync now and the close wait forever.
-        let run = || p.engine.run(&p.library, token, &Unobserved, &self.closing);
+        let run = || p.engine.run(&p.library, token, observer, &stop);
         let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(run))
             .unwrap_or_else(|_| Err(RunError::Failed("the Readwise run panicked".to_owned())))
             .map_err(Arc::new);
+        // Ends the link above.
+        stop.cancel();
         let duration = u64::try_from((p.clock)() - started).unwrap_or(0);
-        (p.track)(sync_completed(
-            origin,
-            duration,
-            outcome.as_ref().map_err(|e| &**e),
-        ));
+        if let Some(origin) = origin {
+            (p.track)(sync_completed(
+                origin,
+                duration,
+                outcome.as_ref().map_err(|e| &**e),
+            ));
+        }
         {
             let mut schedule = lock(&self.schedule);
             match &outcome {

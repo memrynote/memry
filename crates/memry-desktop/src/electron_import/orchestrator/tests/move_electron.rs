@@ -13,6 +13,7 @@ fn imports(w: &World) -> DeferredImports {
         tauri_data_dir: ctx.tauri_data_dir,
         telemetry: Arc::new(Quiet),
         crash_after: None,
+        keychain: None,
     }
 }
 
@@ -62,7 +63,7 @@ fn a_failed_move_shows_the_imports_error_and_opens_nothing() {
     let w = stray_world();
     let stray = PathBuf::from(w.vault("Stray"));
     let conn = Connection::open(stray.join(".memry/data.db")).unwrap();
-    electron_db::seed(&conn, "reminders", &[]);
+    seed_not_ready(&conn);
     drop(conn);
     let before = tree(&stray);
     let imports = imports(&w);

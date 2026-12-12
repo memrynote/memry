@@ -22,6 +22,24 @@ use crate::registry::VaultRegistry;
 use crate::seams::secure_store::tests::fake::{Rig, rig};
 use crate::session::{OpenSource, Session, SessionError};
 
+/// Seeds a row in a data.db table with no foreign key whose importer is still pending, so the
+/// import stops at `NotReady`; returns the table.
+fn seed_not_ready(conn: &Connection) -> &'static str {
+    use vault_db::tables::{Importer, SourceDb, TABLE_MAP};
+    let sql = "SELECT count(*) = 0 FROM pragma_foreign_key_list(?1)";
+    let table = TABLE_MAP
+        .iter()
+        .filter(|m| m.db == SourceDb::Data)
+        .filter(|m| matches!(m.class.importer(), Some(Importer::Pending(_))))
+        .find(|m| conn.query_row(sql, [m.table], |row| row.get(0)).unwrap())
+        .unwrap_or_else(|| {
+            panic!("no data.db table without a foreign key has a pending importer left; with NotReady gone, delete the NotReady tests that call seed_not_ready")
+        })
+        .table;
+    electron_db::seed(conn, table, &[]);
+    table
+}
+
 #[derive(Default)]
 struct Telemetry(Mutex<Vec<MigrationEvent>>);
 
@@ -159,6 +177,7 @@ impl World {
                     available: u64::MAX,
                 })
             },
+            keychain: None,
         }
     }
 
@@ -417,7 +436,7 @@ fn a_vault_at_another_electron_schema_stops_before_any_write() {
 fn not_ready_stops_the_whole_run() {
     let w = two_vault_world();
     let conn = Connection::open(Path::new(&w.vault("Home")).join(".memry/data.db")).unwrap();
-    electron_db::seed(&conn, "reminders", &[]);
+    seed_not_ready(&conn);
     drop(conn);
 
     let error = w.run().unwrap_err();
@@ -570,6 +589,7 @@ fn pending_notes_salvage_a_torn_write() {
     );
 }
 
+mod canvas_library;
 mod disk_space;
 mod guards;
 mod move_electron;
