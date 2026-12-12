@@ -658,6 +658,8 @@ mod vault_config;
 mod vault_config_unreadable;
 #[path = "vault_consumer.rs"]
 mod vault_consumer;
+#[path = "vault_env_close.rs"]
+mod vault_env_close;
 #[path = "vault_exclude.rs"]
 mod vault_exclude;
 #[path = "vault_exclude_read_only.rs"]
