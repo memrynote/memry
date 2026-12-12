@@ -21,6 +21,7 @@ mod values;
 mod agent;
 
 // bookmarks
+mod bookmarks;
 
 // calendar
 mod calendar;
@@ -38,8 +39,10 @@ mod folders;
 // graph
 
 // home-pages
+mod home_pages;
 
 // icons
+mod icons;
 
 // import
 
@@ -146,7 +149,7 @@ fn group(command: &str) -> Option<Option<Opens>> {
     Some(match command {
         "agent" => Some(|_| Opener::Read(agent::run)),
 
-        "bookmarks" => None,
+        "bookmarks" => Some(bookmarks::opener),
 
         "calendar" => Some(calendar::opener),
 
@@ -158,9 +161,9 @@ fn group(command: &str) -> Option<Option<Opens>> {
 
         "graph" => None,
 
-        "home-pages" => None,
+        "home-pages" => Some(home_pages::opener),
 
-        "icons" => None,
+        "icons" => Some(icons::opener),
 
         "import" => None,
 

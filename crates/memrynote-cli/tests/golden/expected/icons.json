@@ -1,0 +1,184 @@
+{
+  "name": "icons",
+  "steps": [
+    {
+      "argv": [
+        "--json",
+        "icons",
+        "list"
+      ],
+      "exit": 0,
+      "stdout": "[]\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "icons",
+        "list"
+      ],
+      "exit": 0,
+      "stdout": "[]\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "icons"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Usage: memrynote icons <list|add|rename|delete> [args]\n"
+    },
+    {
+      "argv": [
+        "icons",
+        "frob"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Usage: memrynote icons <list|add|rename|delete> [args]\n"
+    },
+    {
+      "argv": [
+        "icons",
+        "add"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing icon file path\n"
+    },
+    {
+      "argv": [
+        "icons",
+        "add",
+        "{tmp}/missing.svg"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "ENOENT: no such file or directory, open '<tmp>/missing.svg'\n"
+    },
+    {
+      "argv": [
+        "icons",
+        "add",
+        "{tmp}/icons/blank.png"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Icon must be between 1 byte and 2097152 bytes\n"
+    },
+    {
+      "argv": [
+        "icons",
+        "add",
+        "{tmp}/icons/bad.svg"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "The file is not a usable SVG image\n"
+    },
+    {
+      "argv": [
+        "icons",
+        "add",
+        "{tmp}/icons/fake.png"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "The file is not a valid PNG image\n"
+    },
+    {
+      "argv": [
+        "icons",
+        "add",
+        "{tmp}/icons/ok.svg",
+        "--name",
+        "   "
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Icon name cannot be empty\n"
+    },
+    {
+      "argv": [
+        "icons",
+        "add",
+        "{tmp}/icons/ok.svg",
+        "--name",
+        "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Icon name is longer than 60 characters\n"
+    },
+    {
+      "argv": [
+        "icons",
+        "rename"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing icon id\n"
+    },
+    {
+      "argv": [
+        "icons",
+        "rename",
+        "icon-1"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing new name\n"
+    },
+    {
+      "argv": [
+        "icons",
+        "rename",
+        "icon-1",
+        "New"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Custom icon icon-1 not found\n"
+    },
+    {
+      "argv": [
+        "icons",
+        "delete"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing icon id\n"
+    },
+    {
+      "argv": [
+        "icons",
+        "delete",
+        "icon-1"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Pass --yes to delete an icon\n"
+    },
+    {
+      "argv": [
+        "icons",
+        "delete",
+        "icon-1",
+        "--yes"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Custom icon icon-1 not found\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "icons",
+        "list"
+      ],
+      "exit": 0,
+      "stdout": "[]\n",
+      "stderr": ""
+    }
+  ]
+}
