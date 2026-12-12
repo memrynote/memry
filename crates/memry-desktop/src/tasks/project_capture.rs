@@ -1,11 +1,14 @@
 //! The shapes and the note text of `tasks:project-capture-url` (`tasks/capture-url.ts`) and
-//! `tasks:project-import-files` (`tasks/import-files-to-project.ts`); Step 21, #3538. The
-//! commands that run them live in the Tauri shell, which owns the web client, the import
-//! dialog's grants and the event fan-out.
+//! `tasks:project-import-files` (`tasks/import-files-to-project.ts`); Step 21, #3538, and the
+//! page title a captured link takes. The app's commands live in the Tauri shell, which owns the
+//! web client, the import dialog's grants and the event fan-out; the command line's
+//! `projects capture-url` reads the title here too.
 
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
+
+use crate::services::web_fetch::{WebFetch, is_reddit_url, metascrape};
 
 /// `ProjectCaptureUrlSchema`.
 #[derive(Debug, Clone, Deserialize, specta::Type)]
@@ -60,6 +63,35 @@ pub const INDEX_INTERVAL: Duration = Duration::from_millis(250);
 
 /// The error of a file that was copied in but never indexed in time.
 pub const NOT_INDEXED: &str = "File was imported but the indexer has not assigned an id yet";
+
+/// `fetchUrlMetadata(url).title` through `web`: Reddit's JSON first for a Reddit link, else the
+/// page scraped. A page that cannot be read leaves no title.
+pub async fn page_title(web: &WebFetch, url: &str) -> Option<String> {
+    if is_reddit_url(url)
+        && let Some(metadata) = web.reddit_metadata(url).await
+    {
+        return metadata.title;
+    }
+    let html = match web.metadata_page(url).await {
+        Ok(html) => html,
+        Err(error) => {
+            tracing::warn!(scope = "IPC:Tasks", %error, "a captured link's page was not read");
+            return None;
+        }
+    };
+    let page_url = url.to_owned();
+    match tokio::task::spawn_blocking(move || metascrape(&html, &page_url)).await {
+        Ok(Ok(metadata)) => metadata.title,
+        Ok(Err(error)) => {
+            tracing::warn!(scope = "IPC:Tasks", %error, "a captured link's page was not scraped");
+            None
+        }
+        Err(error) => {
+            tracing::error!(scope = "IPC:Tasks", %error, "the page scrape did not finish");
+            None
+        }
+    }
+}
 
 /// The title and body of the note a captured link becomes: the page's title, else the URL's
 /// host and path; the body is one markdown link to the URL.

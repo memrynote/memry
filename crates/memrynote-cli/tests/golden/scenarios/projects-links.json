@@ -1,0 +1,227 @@
+{
+  "name": "projects-links",
+  "registry": {
+    "vaults": [
+      {
+        "path": "{vault}",
+        "name": "Vault",
+        "noteCount": 0,
+        "taskCount": 0,
+        "lastOpened": "2026-01-02T03:04:05.678Z",
+        "isDefault": true
+      }
+    ]
+  },
+  "files": {
+    "appdata/device-id.pub": "11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo=\n",
+    "src/photo.png": "not really a png\n"
+  },
+  "steps": [
+    {
+      "argv": ["--json", "projects", "create", "Alpha", "--color", "#112233", "--icon", "star"],
+      "capture": {
+        "a": "id"
+      },
+      "sleepMs": 20
+    },
+    {
+      "argv": ["--json", "notes", "create", "Plan", "--content", "plan body"],
+      "capture": {
+        "n": "id"
+      },
+      "sleepMs": 20
+    },
+    {
+      "argv": ["--json", "notes", "create", "Spare", "--content", "spare body"],
+      "capture": {
+        "m": "id"
+      },
+      "sleepMs": 20
+    },
+    {
+      "argv": [
+        "--json",
+        "calendar",
+        "events",
+        "create",
+        "Standup",
+        "--start",
+        "2026-03-02T09:00:00.000Z",
+        "--end",
+        "2026-03-02T09:30:00.000Z"
+      ],
+      "capture": {
+        "e": "id"
+      },
+      "sleepMs": 20
+    },
+    {
+      "argv": ["--json", "projects", "link", "{a}", "--note", "{n}", "--pin"],
+      "sleepMs": 20
+    },
+    {
+      "argv": ["projects", "link", "{a}", "--event", "{e}"],
+      "sleepMs": 20
+    },
+    {
+      "argv": ["--json", "projects", "link", "{a}", "--file", "{m}"],
+      "sleepMs": 20
+    },
+    {
+      "argv": ["projects", "link", "{a}", "--note", "{n}"]
+    },
+    {
+      "argv": ["projects", "link", "{a}", "--note", "missing"]
+    },
+    {
+      "argv": ["projects", "link", "{a}", "--file", "missing"]
+    },
+    {
+      "argv": ["projects", "link", "{a}", "--event", "missing"]
+    },
+    {
+      "argv": ["projects", "link", "missing", "--note", "{n}"]
+    },
+    {
+      "argv": ["projects", "link", "{a}"]
+    },
+    {
+      "argv": ["projects", "link", "{a}", "--note"]
+    },
+    {
+      "argv": ["projects", "link", "{a}", "--note", "{n}", "--event", "{e}"]
+    },
+    {
+      "argv": ["projects", "link"]
+    },
+    {
+      "argv": ["--json", "projects", "links", "{a}"]
+    },
+    {
+      "argv": ["projects", "links", "{a}"]
+    },
+    {
+      "argv": ["--json", "projects", "links", "missing"]
+    },
+    {
+      "argv": ["projects", "links"]
+    },
+    {
+      "argv": ["--json", "projects", "for-item", "--note", "{n}"]
+    },
+    {
+      "argv": ["projects", "for-item", "--event", "{e}"]
+    },
+    {
+      "argv": ["--json", "projects", "for-item", "--file", "{m}"]
+    },
+    {
+      "argv": ["--json", "projects", "for-item", "--note", "missing"]
+    },
+    {
+      "argv": ["projects", "for-item"]
+    },
+    {
+      "argv": ["--json", "projects", "contents", "{a}"]
+    },
+    {
+      "argv": ["projects", "contents", "{a}"]
+    },
+    {
+      "argv": ["--json", "projects", "contents", "{a}", "--type", "note,event"]
+    },
+    {
+      "argv": ["--json", "projects", "contents", "{a}", "--type", "file", "--type", " event "]
+    },
+    {
+      "argv": ["projects", "contents", "{a}", "--type", "bogus"]
+    },
+    {
+      "argv": ["projects", "contents", "missing"]
+    },
+    {
+      "argv": ["projects", "contents"]
+    },
+    {
+      "argv": ["--json", "projects", "set-home-note", "{a}", "{n}"],
+      "sleepMs": 20
+    },
+    {
+      "argv": ["projects", "set-home-note", "{a}", "missing"]
+    },
+    {
+      "argv": ["--json", "projects", "set-home-note", "{a}", "null"],
+      "sleepMs": 20
+    },
+    {
+      "argv": ["projects", "set-home-note", "missing", "{n}"]
+    },
+    {
+      "argv": ["projects", "set-home-note", "{a}"]
+    },
+    {
+      "argv": ["projects", "set-home-note"]
+    },
+    {
+      "argv": ["--json", "projects", "capture-url", "{a}", "http://127.0.0.1:1/docs/page/"],
+      "capture": {
+        "c": "noteId"
+      },
+      "sleepMs": 20
+    },
+    {
+      "argv": ["--json", "notes", "get", "{c}"]
+    },
+    {
+      "argv": ["projects", "capture-url", "missing", "http://127.0.0.1:1/x"]
+    },
+    {
+      "argv": ["projects", "capture-url", "{a}"]
+    },
+    {
+      "argv": ["projects", "capture-url"]
+    },
+    {
+      "argv": ["--json", "projects", "import-files", "{a}", "{tmp}/src/photo.png"]
+    },
+    {
+      "argv": ["--json", "projects", "import-files", "missing", "{tmp}/src/photo.png"]
+    },
+    {
+      "argv": ["projects", "import-files", "{a}"]
+    },
+    {
+      "argv": ["projects", "import-files"]
+    },
+    {
+      "argv": ["--json", "projects", "contents", "{a}"]
+    },
+    {
+      "argv": ["--json", "projects", "unlink", "{a}", "--note", "{n}"],
+      "sleepMs": 20
+    },
+    {
+      "argv": ["--json", "projects", "unlink", "{a}", "--event", "{e}"],
+      "sleepMs": 20
+    },
+    {
+      "argv": ["--json", "projects", "unlink", "{a}", "--file", "{m}"],
+      "sleepMs": 20
+    },
+    {
+      "argv": ["--json", "projects", "links", "{a}"]
+    },
+    {
+      "argv": ["--json", "projects", "for-item", "--note", "{n}"]
+    },
+    {
+      "argv": ["projects", "unlink", "missing", "--note", "{n}"]
+    },
+    {
+      "argv": ["projects", "unlink", "{a}", "--note"]
+    },
+    {
+      "argv": ["projects", "unlink"]
+    }
+  ]
+}

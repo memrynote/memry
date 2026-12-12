@@ -18,11 +18,12 @@ use std::sync::Arc;
 use memry_desktop::notes::create::NewNoteFile;
 use memry_desktop::notes::import_files::import_folder;
 use memry_desktop::notes::service::NotesService;
-use memry_desktop::services::web_fetch::{WebFetch, is_reddit_url, metascrape};
+use memry_desktop::services::web_fetch::WebFetch;
 use memry_desktop::session::OpenVault;
 use memry_desktop::tasks::project_capture::{
     CaptureUrlResult, INDEX_ATTEMPTS, INDEX_INTERVAL, ImportFilesToProjectResult, NOT_INDEXED,
     ProjectCaptureUrlInput, ProjectImportFailure, ProjectImportFilesInput, capture_note,
+    page_title,
 };
 use memry_desktop::tasks::project_contract::ProjectLinkItemInput;
 use memry_desktop::tasks::service::TasksService;
@@ -66,7 +67,11 @@ pub async fn tasks_project_capture_url<R: Runtime>(
 ) -> Result<CaptureUrlResult, CommandError> {
     // `withDb` refuses before `fetchUrlMetadata` runs: no vault, no request.
     let open = open_vault(&app)?;
-    let page_title = page_title(&app, &input.url).await;
+    let web = app.try_state::<WebFetch>().map(|web| web.inner().clone());
+    let page_title = match web {
+        Some(web) => page_title(&web, &input.url).await,
+        None => None,
+    };
     blocking("tasks_project_capture_url", move || {
         let notes = service(&app)?;
         let tasks = tasks_service(&app)?;
@@ -159,35 +164,6 @@ pub async fn tasks_project_import_files<R: Runtime>(
         })
     })
     .await
-}
-
-/// `fetchUrlMetadata(url).title`, or none when the page cannot be read.
-async fn page_title<R: Runtime>(app: &AppHandle<R>, url: &str) -> Option<String> {
-    let web = app.try_state::<WebFetch>()?.inner().clone();
-    if is_reddit_url(url)
-        && let Some(metadata) = web.reddit_metadata(url).await
-    {
-        return metadata.title;
-    }
-    let html = match web.metadata_page(url).await {
-        Ok(html) => html,
-        Err(error) => {
-            tracing::warn!(scope = "IPC:Tasks", %error, "a captured link's page was not read");
-            return None;
-        }
-    };
-    let page_url = url.to_owned();
-    match tauri::async_runtime::spawn_blocking(move || metascrape(&html, &page_url)).await {
-        Ok(Ok(metadata)) => metadata.title,
-        Ok(Err(error)) => {
-            tracing::warn!(scope = "IPC:Tasks", %error, "a captured link's page was not scraped");
-            None
-        }
-        Err(error) => {
-            tracing::error!(scope = "IPC:Tasks", %error, "the page scrape did not finish");
-            None
-        }
-    }
 }
 
 /// `linkProjectItem`, its events sent once it landed; the message of why it did not.
