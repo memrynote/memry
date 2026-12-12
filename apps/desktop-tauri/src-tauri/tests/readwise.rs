@@ -2,7 +2,7 @@
 //! through the IPC a renderer calls, over a real vault, a local Readwise stand-in and a sync
 //! view whose claim reaches the server at once. The ordering and the data-loss cases live in
 //! memry-desktop's `readwise_run/takeover.rs`; this holds the command's contract. The fixture
-//! serves `readwise_preview.rs` and `readwise_books.rs` too.
+//! serves `readwise_preview.rs`, `readwise_books.rs` and `readwise_import.rs` too.
 
 use std::collections::HashMap;
 use std::io::{BufRead as _, BufReader, Write as _};
@@ -159,6 +159,7 @@ pub(crate) fn fixture_at(origin: url::Url) -> Fixture {
             .error_handling(tauri_specta::ErrorHandlingMode::Throw)
             .commands(collect_commands![
                 memry_tauri::commands::import::import_cancel::<MockRuntime>,
+                memry_tauri::commands::import::import_start::<MockRuntime>,
                 memry_tauri::commands::readwise::import_readwise_list_deleted::<MockRuntime>,
                 memry_tauri::commands::readwise::import_readwise_preview::<MockRuntime>,
                 memry_tauri::commands::readwise::import_readwise_refresh_book::<MockRuntime>,
@@ -168,9 +169,11 @@ pub(crate) fn fixture_at(origin: url::Url) -> Fixture {
                 memry_tauri::commands::readwise::import_readwise_take_over::<MockRuntime>,
             ]),
     );
+    let readwise = memry_tauri::commands::import::readwise_importer(mocked.webview.app_handle());
+    let registry = Registry::with_readwise(readwise);
     mocked
         .webview
-        .manage(Arc::new(ImportRunner::new(Arc::new(Registry::builtin()))));
+        .manage(Arc::new(ImportRunner::new(Arc::new(registry))));
     // The shell's editor host serves the open vault; a host that serves none counts every note
     // as busy. It starts serving at an open, so the vault opens again.
     let editor = EditorHost::new(mocked.store.clone(), |_| {});
@@ -361,7 +364,7 @@ fn only_an_e2e_build_under_an_open_gate_points_readwise_at_the_test_origin() {
 
 /// Readwise: the token check passes; every other request reaches `reached` and never answers,
 /// so the run that sent it stays in flight until it is cancelled.
-fn hanging_readwise(reached: std::sync::mpsc::Sender<()>) -> url::Url {
+pub(crate) fn hanging_readwise(reached: std::sync::mpsc::Sender<()>) -> url::Url {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let url = format!("http://{}", listener.local_addr().unwrap());
     std::thread::spawn(move || {
