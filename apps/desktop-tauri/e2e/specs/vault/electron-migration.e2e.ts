@@ -1,19 +1,23 @@
 // The first launch after the Electron app (Step 37, #3554) over the captured Electron profile
-// fixture: the import runs before any vault opens, the fixture's notes and journal day open in
-// the vault Electron had open, the profile stays untouched, and a relaunch does not migrate
-// again. The run decrypts the fixture's secrets with `MEMRY_TEST_ELECTRON_SAFE_STORAGE`
-// (HOOKS.md), never with the host's key stores.
-import { createHash } from 'node:crypto'
+// fixture: the import runs before any vault opens, the fixture's notes, journal day and task open
+// in the vault Electron had open, the account is signed in as the same device, the profile stays
+// untouched, and a relaunch does not migrate again. The run decrypts the fixture's secrets with
+// `MEMRY_TEST_ELECTRON_SAFE_STORAGE` (HOOKS.md), never with the host's key stores.
+import { createCipheriv, createHash, pbkdf2Sync, randomUUID } from 'node:crypto'
 import { cpSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join, relative } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { fileURLToPath } from 'node:url'
 import { gunzipSync } from 'node:zlib'
 
-import { test, expect } from '../../harness/test'
+import { browser } from '@wdio/globals'
+
+import { test as base, expect } from '../../harness/test'
 import { listedNotes } from '../../harness/notes'
-import { restart } from '../../harness/tauri-lifecycle'
+import { taskTitle } from '../../harness/tasks'
+import { type TauriApp, dispose, fresh, restart } from '../../harness/tauri-lifecycle'
 import { invoke, vaultStatus } from '../../harness/vault-commands'
 
 const FIXTURES = fileURLToPath(
@@ -26,24 +30,49 @@ interface Expected {
   macosPassword: string
   profilePlaceholder: string
   vaultPlaceholder: string
+  plaintexts: Record<string, Record<string, string>>
+  deviceId: string
   notes: { id: string; path: string; title: string }[]
   journalDocId: string
 }
 
 const expected = JSON.parse(readFileSync(join(FIXTURE, 'expected.json'), 'utf8')) as Expected
+const email = (
+  JSON.parse(readFileSync(join(FIXTURE, 'profile', 'memry-config.json'), 'utf8')) as {
+    sync: { email: string }
+  }
+).sync.email
 
 const root = mkdtempSync(join(tmpdir(), 'memry-e2e-electron-'))
 const profile = join(root, 'Application Support', 'memrynote')
 const vault = join(root, 'Documents', 'Fixture Vault ğ')
+/** The app's `MEMRY_DEVICE`, fixed before launch so the profile's sync accounts can carry it. */
+const device = `e2e-${randomUUID()}`
+/** Electron's sync service (`KEYCHAIN_ENTRIES`); the tokens are stored as base64 of the text. */
+const SYNC_SERVICE = 'com.memry.sync'
+const TOKENS = new Set(['access-token', 'refresh-token', 'setup-token'])
+
+/**
+ * Electron's macOS safeStorage ciphertext of `plain`, base64 as `secure-secrets.json` holds it:
+ * `v10` + AES-128-CBC under PBKDF2-SHA1(password, `saltysalt`, 1003) with an IV of 16 spaces.
+ */
+function sealed(plain: string): string {
+  const key = pbkdf2Sync(expected.macosPassword, 'saltysalt', 1003, 16, 'sha1')
+  const cipher = createCipheriv('aes-128-cbc', key, Buffer.alloc(16, ' '))
+  const body = Buffer.concat([cipher.update(plain, 'utf8'), cipher.final()])
+  return Buffer.concat([Buffer.from('v10'), body]).toString('base64')
+}
 
 /**
  * The profile and its vault laid out as an installed Electron app has them, as
- * `tests/electron_profile/mod.rs` `ElectronProfileFixture::install` does, then made the
- * never-synced vault of notes `tests/electron_first_launch.rs` `Launch::notes_only` migrates:
- * the frozen Electron migrations the capture predates applied, and the rows of the tables the
- * import does not take yet (tasks and projects wait for 36d2) removed.
+ * `tests/electron_profile/mod.rs` `ElectronProfileFixture::install` does, with the frozen
+ * Electron migrations the capture predates applied. The unsynced Inbox capture is removed: a
+ * vault with a sync device that still owes one is refused (`never_synced.rs` `refuse_if_owed`).
+ * The sync secrets are re-sealed under this run's `MEMRY_DEVICE` accounts, as an Electron
+ * started with that device names them, with the tokens base64 as `storeToken` writes them.
+ * Returns the fixture's task.
  */
-function installFixture(): void {
+function installFixture(): { id: string; title: string } {
   cpSync(join(FIXTURE, 'profile'), profile, { recursive: true })
   cpSync(join(FIXTURE, 'vault'), vault, { recursive: true })
   for (const db of ['data.db', 'index.db']) {
@@ -72,6 +101,18 @@ function installFixture(): void {
   }
   writeFileSync(journalFile, JSON.stringify(journal, null, 2))
 
+  const secretsFile = join(profile, 'secure-secrets.json')
+  const secrets = JSON.parse(readFileSync(secretsFile, 'utf8')) as {
+    entries: Record<string, Record<string, string>>
+  }
+  secrets.entries[SYNC_SERVICE] = Object.fromEntries(
+    Object.entries(expected.plaintexts[SYNC_SERVICE]).map(([account, plain]) => [
+      `${account}-${device}`,
+      sealed(TOKENS.has(account) ? Buffer.from(plain).toString('base64') : plain)
+    ])
+  )
+  writeFileSync(secretsFile, JSON.stringify(secrets, null, 2))
+
   for (const [db, dir] of [
     ['data.db', 'drizzle-data'],
     ['index.db', 'drizzle-index']
@@ -80,10 +121,11 @@ function installFixture(): void {
   }
   const data = new DatabaseSync(join(vault, '.memry', 'data.db'))
   data.exec(`DELETE FROM sync_state WHERE key = 'lastCursor';
-    DELETE FROM inbox_items; DELETE FROM projects; DELETE FROM tasks;
-    DELETE FROM settings; DELETE FROM sync_pending_deletes;
-    DELETE FROM sync_queue WHERE type IN ('task', 'project', 'inbox', 'settings');`)
+    DELETE FROM inbox_items; DELETE FROM settings; DELETE FROM sync_pending_deletes;
+    DELETE FROM sync_queue WHERE type IN ('inbox', 'settings');`)
+  const task = data.prepare('SELECT id, title FROM tasks').get() as { id: string; title: string }
   data.close()
+  return task
 }
 
 /** Applies the journal's migrations newer than the database's drizzle ledger. */
@@ -117,16 +159,40 @@ function snapshot(dir: string): Record<string, string> {
   return out
 }
 
-installFixture()
+/** A loopback port nothing listens on: the signed-in app reaches no sync server. */
+async function closedPort(): Promise<number> {
+  const server = createServer()
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+  const { port } = server.address() as { port: number }
+  await new Promise<void>((resolve) => server.close(() => resolve()))
+  return port
+}
+
+const task = installFixture()
 const before = snapshot(profile)
 
-test.use({
-  firstRun: true,
-  extraEnv: {
-    MEMRY_ELECTRON_PROFILE_DIR: profile,
-    MEMRY_TEST_ELECTRON_SAFE_STORAGE: expected.macosPassword
+/** The first-run app under `device`, which `test.use` cannot choose. */
+const test = base.extend<{ app: TauriApp }>({
+  app: async (_deps, use) => {
+    const app = await fresh(browser as never, {
+      deviceId: device,
+      testVaultPath: null,
+      syncServerUrl: `http://127.0.0.1:${await closedPort()}`,
+      extraEnv: {
+        MEMRY_ELECTRON_PROFILE_DIR: profile,
+        MEMRY_TEST_ELECTRON_SAFE_STORAGE: expected.macosPassword
+      }
+    })
+    await use(app)
+    await dispose(app)
   }
 })
+
+interface AccountInfo {
+  signedIn: boolean
+  email: string | null
+  deviceId: string | null
+}
 
 test.afterAll(() => {
   rmSync(root, { recursive: true, force: true })
@@ -151,8 +217,18 @@ test('the first launch imports the Electron profile once and leaves it untouched
     return wanted.filter((path) => listed.has(path))
   }
 
+  const signedIn = async () => {
+    expect(await invoke<AccountInfo>(page, 'account_get_info')).toMatchObject({
+      signedIn: true,
+      email,
+      deviceId: expected.deviceId
+    })
+  }
+
   await opened()
   await expect.poll(migrated, { timeout: 30_000 }).toEqual(wanted)
+  expect(await taskTitle(page, task.id)).toBe(task.title)
+  await signedIn()
   const day = await invoke<{ id: string } | null>(page, 'journal_get_entry', {
     date: '2025-01-01'
   })
@@ -161,15 +237,26 @@ test('the first launch imports the Electron profile once and leaves it untouched
   const saved = JSON.parse(readFileSync(report, 'utf8')) as Record<string, unknown>
   expect(saved.failure).toBeUndefined()
   expect(saved.vaults).toMatchObject([{ status: 'imported' }])
-  // Google Calendar's and Readwise's secrets, decrypted with the fixture's key on every OS. The
-  // fixture's sync accounts carry no `MEMRY_DEVICE` suffix, so this e2e device skips them.
-  expect(saved.secrets).toMatchObject({ mode: 'Full', written: 2 })
+  // Decrypted with the fixture's key on every OS: the master key and three tokens, Google
+  // Calendar's and Readwise's secrets, and the device key, checked against the account verifier
+  // and the device's registered public key.
+  expect(saved.secrets).toMatchObject({
+    mode: 'Full',
+    written: 7,
+    verified: 'AccountKeyVerifier',
+    deviceKey: 'Adopted',
+    deviceChecked: true,
+    signInRequired: false,
+    skipped: []
+  })
   expect(snapshot(profile)).toEqual(before)
 
   const savedText = readFileSync(report, 'utf8')
   await restart(app)
   await opened()
   await expect.poll(migrated, { timeout: 30_000 }).toEqual(wanted)
+  expect(await taskTitle(page, task.id)).toBe(task.title)
+  await signedIn()
   expect(readFileSync(report, 'utf8')).toBe(savedText)
   expect(snapshot(profile)).toEqual(before)
 })
