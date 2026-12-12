@@ -22,22 +22,6 @@ use memry_desktop::editor::{EditorHost, HostEvent, Subscriber};
 use memry_desktop::shell::shutdown::{
     SequenceStatus, ShutdownContext, ShutdownCore, ShutdownReason, StepFn, run_shutdown_sequence,
 };
-
-fn timed(name: &'static str, step: StepFn) -> StepFn {
-    Arc::new(move |ctx, deadline| {
-        let step = step.clone();
-        Box::pin(async move {
-            let started = std::time::Instant::now();
-            let remaining = deadline.remaining();
-            let result = step(ctx, deadline).await;
-            eprintln!(
-                "SCRATCH step {name}: {:?} of {remaining:?} -> {result:?}",
-                started.elapsed()
-            );
-            result
-        })
-    })
-}
 use vault_env::{creates, env, indexed};
 
 const NOTES: usize = 20;
@@ -57,10 +41,6 @@ fn last_edit(n: usize) -> String {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_quit_right_after_typing_writes_every_last_edit_and_keeps_a_close_version() {
-    let _ = tracing_subscriber::fmt()
-        .with_writer(std::io::stderr)
-        .with_max_level(tracing::Level::INFO)
-        .try_init();
     let store = Mutex::new(None);
     let mut e = env(|s| {
         *store.lock().unwrap() = Some(s.clone());
@@ -102,7 +82,7 @@ async fn a_quit_right_after_typing_writes_every_last_edit_and_keeps_a_close_vers
 
     let core = ShutdownCore::default();
     for (name, step) in e.tier.quit_steps(&e.session) {
-        core.registry.register(name, timed(name, step)).unwrap();
+        core.registry.register(name, step).unwrap();
     }
     // The shell's `close-vault` (`memry-tauri` `shutdown::steps`): the session closes.
     let session = e.session.clone();
@@ -114,9 +94,7 @@ async fn a_quit_right_after_typing_writes_every_last_edit_and_keeps_a_close_vers
                 .map_err(|error| error.to_string())
         })
     });
-    core.registry
-        .register("close-vault", timed("close-vault", close_vault))
-        .unwrap();
+    core.registry.register("close-vault", close_vault).unwrap();
     let ctx = ShutdownContext {
         installing_update: false,
         reason: ShutdownReason::Quit,
@@ -124,46 +102,25 @@ async fn a_quit_right_after_typing_writes_every_last_edit_and_keeps_a_close_vers
     let outcome = run_shutdown_sequence(&core.registry.steps(), ctx, BUDGET, &|_| {})
         .await
         .unwrap();
-    eprintln!("SCRATCH outcome {outcome:?}");
     assert_eq!(outcome.status, SequenceStatus::Complete, "{outcome:?}");
 
     // The quit closed the vault: the versions are read from a reopen, as the next launch does.
     e.core = None;
     e.open();
     let open = e.session.current().unwrap();
-    let mut bad = Vec::new();
     for (path, id) in &notes {
         let n: usize = path["note-".len()..][..2].parse().unwrap();
         let written = e.read(path);
-        let mut why = Vec::new();
-        if !written.contains(&format!("{}\n", last_edit(n))) {
-            why.push(format!("{path} lost its last edit: {written:?}"));
-        }
-        let all: Vec<_> = versions::list(&open, id).unwrap();
-        let close: Vec<String> = all
-            .iter()
+        assert!(
+            written.contains(&format!("{}\n", last_edit(n))),
+            "{path} lost its last edit: {written:?}"
+        );
+        let close: Vec<String> = versions::list(&open, id)
+            .unwrap()
+            .into_iter()
             .filter(|v| v.reason == "close")
             .map(|v| open.vault.versions().get(&v.id).unwrap().unwrap().content)
             .collect();
-        if close != [written.clone()] {
-            let dump: Vec<String> = all
-                .iter()
-                .map(|v| {
-                    format!(
-                        "{} {} outside={} at {} {:?}",
-                        v.id,
-                        v.reason,
-                        v.outside_write,
-                        v.created_at,
-                        open.vault.versions().get(&v.id).unwrap().unwrap().content
-                    )
-                })
-                .collect();
-            why.push(format!(
-                "{path}: the close versions {close:?}, file {written:?}, all versions {dump:#?}"
-            ));
-        }
-        bad.extend(why);
+        assert_eq!(close, [written], "{path}: the close versions");
     }
-    assert!(bad.is_empty(), "SCRATCH {} bad notes: {bad:#?}", bad.len());
 }
