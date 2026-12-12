@@ -36,7 +36,6 @@ on:
       - 'scripts/fetch-pdfium.mjs'
       - 'scripts/fetch-tesseract-sources.mjs'
       - 'scripts/check-uniffi-not-gated.mjs'
-      - 'scripts/check-electron-import-migrations.mjs'
       - '.github/workflows/rust-ci.yml'
       - '.github/actions/apt-install/**'
       - '.github/actions/ci-tier/**'
