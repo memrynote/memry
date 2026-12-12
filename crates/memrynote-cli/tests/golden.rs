@@ -93,19 +93,19 @@ fn expand(value: &Value, dirs: &Dirs, aliases: &[(String, String)]) -> Value {
     }
 }
 
-/// A uuid, a TypeScript note id, a Rust note id, or a whole run of nanoid characters (group 1)
-/// that [`ID_RUN`] names an id (`normalize.mjs`).
+/// A uuid, a Rust note id, or a whole run of nanoid characters (group 1) that [`ID_RUN`] names an
+/// id (`normalize.mjs`).
 static UUID: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
-        r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|(?-u:\b)note_[A-Za-z0-9_-]{12}|(?-u:\b)[0-9a-f]{32}(?-u:\b)|([A-Za-z0-9_-]+)",
+        r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|(?-u:\b)[0-9a-f]{32}(?-u:\b)|([A-Za-z0-9_-]+)",
     )
     .expect("regex")
 });
-/// A Rust record id, a TypeScript saved-filter id, a Rust reminder id, a Rust default status id or
-/// a TypeScript project or status id, as a whole run.
+/// A Rust record id, a TypeScript note, inbox, saved-filter, project or status id, a Rust reminder
+/// id, or a Rust default status id, as a whole run.
 static ID_RUN: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
-        r"^(?:[A-Za-z0-9_-]{21}|filter_[A-Za-z0-9_-]{12}|rem_[A-Za-z0-9_-]{21}|[A-Za-z0-9_-]{21}-(?:todo|in-progress|done)|(?:project|status)_[A-Za-z0-9_-]{12})$",
+        r"^(?:[A-Za-z0-9_-]{21}|(?:note|inbox|filter|project|status)_[A-Za-z0-9_-]{12}|rem_[A-Za-z0-9_-]{21}|[A-Za-z0-9_-]{21}-(?:todo|in-progress|done))$",
     )
     .expect("regex")
 });
