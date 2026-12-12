@@ -498,6 +498,13 @@ jobs:
           VITE_MEMRY_E2E: '1'
         run: pnpm --filter @memry/desktop-tauri exec tauri build --debug --no-bundle --features e2e --config src-tauri/tauri.e2e.conf.json --config "$RUNNER_TEMP/version.conf.json" --target ${{ matrix.triple }}
 
+      # The `memrynote` shim runs the `memrynote-cli` sidecar beside the app binary
+      # (`memrynote_cli::shim::Launcher::current`); a release bundles it through `externalBin`, and
+      # the e2e app gets it here, in the same target dir, for specs/settings/terminal-command.e2e.ts.
+      - name: Build the memrynote-cli sidecar (e2e)
+        if: matrix.variant == 'e2e'
+        run: (cd crates && cargo build -p memrynote-cli --bin memrynote-cli --target ${{ matrix.triple }})
+
       # File text (#3542 Step 25): every e2e leg also builds the `memry-ml-worker` sidecar, fetches
       # pdfium and ships both with the app. windows-arm64 and linux-arm64 build `pdf,ocr`, so the
       # Windows and Ubuntu VMs run PDF and OCR and the windows-arm64 specs read attachments
@@ -615,7 +622,7 @@ jobs:
         if: matrix.variant == 'debug' && runner.os == 'macOS'
         run: node --test apps/desktop-tauri/scripts/eventkit-helper.test.mjs
 
-      # The artifact stays flat: the app and the worker at the top, `resources/pdfium` and
+      # The artifact stays flat: the app, the worker and the CLI sidecar at the top, `resources/pdfium` and
       # `resources/tessdata` under it, where a debug build copied off the runner reads them
       # (`debug_resource_dir`, ml_worker.rs).
       - name: Stage the app with its file text files
@@ -629,6 +636,9 @@ jobs:
           worker=memry-ml-worker
           if [ "${{ runner.os }}" = Windows ]; then worker=memry-ml-worker.exe; fi
           cp "$(dirname "$bin")/$worker" "$dir/"
+          cli=memrynote-cli
+          if [ "${{ runner.os }}" = Windows ]; then cli=memrynote-cli.exe; fi
+          cp "$(dirname "$bin")/$cli" "$dir/"
           cp -R apps/desktop-tauri/src-tauri/resources/pdfium "$dir/resources/"
           if [ "${{ runner.os }}" != macOS ]; then cp -R apps/desktop-tauri/src-tauri/resources/tessdata "$dir/resources/"; fi
           ls -R "$dir" | head -30
@@ -820,7 +830,7 @@ jobs:
             *) name=memrynote ;;
           esac
           chmod +x "e2e-app/$name"
-          if [ "${{ runner.os }}" != Windows ]; then chmod +x e2e-app/memry-ml-worker; fi
+          if [ "${{ runner.os }}" != Windows ]; then chmod +x e2e-app/memry-ml-worker e2e-app/memrynote-cli; fi
           echo "path=e2e-app/$name" >> "$GITHUB_OUTPUT"
 
       - *harness-tests
