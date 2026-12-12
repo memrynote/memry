@@ -37,6 +37,7 @@ use memry_desktop::telemetry::logship::{self, LOG_QUEUE_FILE};
 use memry_desktop::telemetry::service::{Context, FLUSH_INTERVAL, FlushReason, Sender, Service};
 use memry_desktop::telemetry::sink::TelemetryFailureSink;
 use memry_desktop::vault::config as vault_config;
+use memry_desktop::vault::device::Device;
 use serde_json::Value;
 use tauri::{AppHandle, Manager, Runtime, Wry};
 
@@ -375,7 +376,7 @@ fn manage_settings(app: &AppHandle<Wry>) -> Result<(), CommandError> {
     )));
     app.manage(AiProxy::new(memry_desktop::http::builder()));
     app.manage(Arc::new(CalendarService::new(
-        identity.clone(),
+        Device::Store(identity.clone()),
         settings.clone(),
     )));
     app.manage(keychain);

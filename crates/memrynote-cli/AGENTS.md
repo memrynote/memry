@@ -6,7 +6,7 @@ This crate builds `memrynote`, the command line for a user's vault, as a port of
 
 ## Layout
 
-- `src/lib.rs` owns dispatch. `run` handles the four registry commands (`src/registry.rs`), then the migration guard, then opens the vault and runs the group. `GROUPS` holds one row per ported group: its name and its `opener`, which reads the whole command line (subcommand and action, as `tags categories list` and `tags categories create` differ) and returns an `Opener`. Each `Opener` variant carries a runner typed on the handle its open gives: `Read` on `VaultContext`, `Writer` also on the `HeadlessWriter`, `Domain` also on the `HeadlessDomain`, so a runner cannot meet an open it did not ask for. `NOT_PORTED` lists the command groups that have no port yet, and `not_ported` is their error.
+- `src/lib.rs` owns dispatch. `run` handles the four registry commands (`src/registry.rs`), then the migration guard, then opens the vault and runs the group. `group` has one match arm per command group of `route`: `None` while the group has no port, else its `opener`, which reads the whole command line (subcommand and action, as `tags categories list` and `tags categories create` differ) and returns an `Opener`. Each `Opener` variant carries a runner typed on the handle its open gives: `Read` on `VaultContext`, `Writer` also on the `HeadlessWriter`, `Domain` also on the `HeadlessDomain`, so a runner cannot meet an open it did not ask for. A group whose arm is `None` fails with `not_ported`.
 - `src/context.rs` opens the vault. `check_app` refuses every command but the registry ones while the Electron import has not run. `open` serves read commands; `open_writer` serves note, folder and tag writes; `open_domain` serves the domain owners that take an `OpenVault` (tasks, inbox, calendar and the like). Both return their handle beside the `VaultContext`, read the device from `device-id.pub` in the app data folder and never make a key.
 - `src/parse.rs` is `parseCli`, and `src/output.rs` is `print` and `formatHuman` with the rules of `JSON.stringify` and `Number.prototype.toString`.
 - `src/shim.rs` is the terminal command shim (`apps/desktop/src/main/cli/terminal-command.ts`) that the app installs through `memrynote_cli::shim`. `src/console.rs` attaches the parent console for a `--cli` launch of the GUI binary on Windows. `src/migrate_installer.rs` is `--cli migrate-installer`.
@@ -18,9 +18,21 @@ This crate builds `memrynote`, the command line for a user's vault, as a port of
 
 - `scenarios/<name>.json` holds a registry, seed files and steps of argv, with `{tmp}`, `{vault}` and `{home}` tokens. `node crates/memrynote-cli/tests/golden/generate.mjs` runs each scenario through the TypeScript CLI and writes `expected/<name>.json`. Regenerate `expected/`; never edit it by hand.
 - `manifest.json` lists every `case` label of the TypeScript command switches. Rerun it with `generate.mjs --manifest` when `apps/cli` gains a case. A switch with no entry in the script's `PREFIX` table fails the scan.
-- `pending.json` lists the manifest entries without a Rust port. It may only shrink: CI runs `generate.mjs --pending-base <base>` on pull requests. A command leaves `pending.json` in the same change that adds its scenario steps. `tests/golden.rs` fails when an entry outside `pending.json` has no scenario step, when a pending entry runs instead of returning `not_ported`, or when the file is unsorted. When a port finishes a group, remove the group from `NOT_PORTED` and add its `GROUPS` row in the same change.
-- `deliberate-differences.json` records each place where the Rust output differs from the TypeScript output on purpose. Every entry fills `case`, `typescript`, `rust`, `approval` and `test`, and the named test pins the Rust behaviour. `approval` names where the difference was approved, such as a #3552 design or review comment or #4278; a difference with no approval stays a defect.
-- `normalize.mjs` and the normalizer in `tests/golden.rs` must agree. `normalize-cases.json` holds them equal.
+- `pending/<group>.json` lists the manifest entries of one command group without a Rust port. Together they may only shrink: CI runs `generate.mjs --pending-base <base>` on pull requests. A command leaves its file in the same change that adds its scenario steps, and the file goes when its last entry does. `tests/golden.rs` fails when an entry outside `pending/` has no scenario step, when a pending entry runs instead of returning `not_ported`, when a file is unsorted, or when it holds another group's entry.
+- `deliberate-differences/<group>.json` records each place where the Rust output differs from the TypeScript output on purpose. Every entry fills `case`, `typescript`, `rust`, `approval` and `test`, and the named test pins the Rust behaviour. `approval` names where the difference was approved, such as a #3552 design or review comment or #4278; a difference with no approval stays a defect.
+- `id-rules/<group>.txt` holds the id shapes the normalizer turns into `<idN>`, one regex per line (`#` starts a comment). `normalize.mjs` and `tests/golden.rs` both read the folder, and a rule names an id only as a whole run of `A-Za-z0-9_-`, so it needs no `\b` or anchors.
+- `normalize.mjs` and the normalizer in `tests/golden.rs` must agree. `normalize-cases/<group>.json` holds them equal: each case's `input` is written by hand, and `generate.mjs` writes its `dirs` and `output`.
+
+### How to add a command
+
+Step 35 lanes port groups in parallel. Every shared list is split per group, so a port touches only its own files and lines and merges cleanly beside the others.
+
+1. `src/lib.rs`: declare the group's modules in its own `// <group>` block, and change its `group` arm from `None` to `Some(<module>::opener)`. Leave the other blocks, arms and the blank lines between them alone.
+2. Test the group's opener (which command lines `Read`, `Writer` or `Domain`) in the group's own module with `crate::opener_of`, not in `lib.rs`.
+3. `tests/golden/scenarios/<group>.json`: the scenario steps. Run `generate.mjs` to write `expected/<group>.json`.
+4. `tests/golden/pending/<group>.json`: remove the ported entries; delete the file when it is empty.
+5. `tests/golden/deliberate-differences/<group>.json`: the group's deliberate differences.
+6. A new id shape: add `tests/golden/id-rules/<group>.txt` and a case in `tests/golden/normalize-cases/<group>.json` (`[{ "input": "..." }]`), then run `generate.mjs` to fill in the output.
 
 Desktop CI (`.github/workflows/desktop-ci.yml`) fails on a stale `manifest.json` or `expected/` file (`generate.mjs --manifest --check` and `generate.mjs --check`), and Rust CI runs `tests/golden.rs`.
 

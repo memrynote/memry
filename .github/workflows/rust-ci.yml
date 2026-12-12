@@ -1838,6 +1838,8 @@ jobs:
           run_tests || status=$?
           if [ "$status" -ne 0 ] && grep -q "Unable to find a device matching" "$RUNNER_TEMP/ios-unit-hang/xcodebuild.log"; then
             echo "::warning::xcodebuild lost the simulator before the first test ran; restarting CoreSimulator and trying once more."
+            # The watchdog truncates its log at each start; the report uploaded on failure keeps the first attempt's.
+            cp "$RUNNER_TEMP/ios-unit-hang/xcodebuild.log" "$RUNNER_TEMP/ios-unit-hang/xcodebuild-attempt1.log"
             cat "$RUNNER_TEMP/simulator-boot.log" || true
             xcrun simctl list devices || true
             xcrun simctl shutdown all || true

@@ -291,7 +291,9 @@ pub(super) fn connect_event(
     event
 }
 
-fn options_view(group: &Value) -> ReadwiseOptionsView {
+/// `readReadwiseOptions`: the stored group over the defaults, as the Readwise page and the
+/// command line show it.
+pub fn options_view(group: &Value) -> ReadwiseOptionsView {
     let options = ReadwiseOptions::from_group(group);
     let on = |category| options.categories.get(category).unwrap_or(true);
     ReadwiseOptionsView {

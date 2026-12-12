@@ -23,6 +23,7 @@ use crate::registry::AppConfig;
 use crate::session::OpenVault;
 use crate::startup_values;
 use crate::vault::config;
+use crate::vault::device::Device;
 
 #[derive(Debug, thiserror::Error)]
 pub enum SettingsError {
@@ -70,7 +71,7 @@ pub struct Read {
 
 #[derive(Clone)]
 pub struct SettingsService {
-    store: Arc<dyn SecureStore>,
+    device: Device,
     config: Arc<AppConfig>,
 }
 
@@ -179,7 +180,13 @@ pub fn peek_group(reader: &SettingsReader, group: &str) -> Result<GroupPeek, Set
 
 impl SettingsService {
     pub fn new(store: Arc<dyn SecureStore>, config: Arc<AppConfig>) -> Self {
-        Self { store, config }
+        Self::on_device(Device::Store(store), config)
+    }
+
+    /// The service of a process that may hold only the device key's public half (the command
+    /// line): its synced writes tick that device's clock and never mint a key.
+    pub fn on_device(device: Device, config: Arc<AppConfig>) -> Self {
+        Self { device, config }
     }
 
     pub fn config(&self) -> &Arc<AppConfig> {
@@ -188,11 +195,10 @@ impl SettingsService {
 
     fn settings(&self, vault: &OpenVault) -> Result<AppSettings, SettingsError> {
         // Mints the device key on the first synced write of a profile; sign-in reuses it.
-        ensure_device_identity(self.store.clone()).map_err(auth_failed)?;
-        vault
-            .vault
-            .app_settings(self.store.clone())
-            .map_err(auth_failed)
+        if let Device::Store(store) = &self.device {
+            ensure_device_identity(store.clone()).map_err(auth_failed)?;
+        }
+        self.device.app_settings(&vault.vault).map_err(auth_failed)
     }
 
     /// A group of the open vault, or its defaults while none is open.

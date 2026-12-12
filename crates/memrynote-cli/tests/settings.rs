@@ -1,4 +1,4 @@
-//! `settings` and `locale` on a vault the app has written (`deliberate-differences.json`, the
+//! `settings` and `locale` on a vault the app has written (`deliberate-differences/`, the
 //! `settings` entry): the real binary reads the app's own settings with no device key and never
 //! writes, and every write is refused with nothing changed.
 

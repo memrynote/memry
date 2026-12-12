@@ -5,7 +5,7 @@
 
 use std::sync::Arc;
 
-use memry_core::api::auth::ensure_device_identity;
+use memry_core::api::auth::{LocalDevice, ensure_device_identity};
 use memry_core::api::errors::{AuthError, StorageError};
 use memry_core::api::task_store::TaskStore;
 use memry_core::domain::calendar::LocalDateTime;
@@ -84,6 +84,12 @@ impl TasksService {
     pub fn open(open: &OpenVault, store: Arc<dyn SecureStore>) -> Result<Self, AuthError> {
         ensure_device_identity(store.clone())?;
         Ok(Self::new(open.vault.task_store(&store)?))
+    }
+
+    /// [`Self::open`] for a process that holds only the public half of the device key (the
+    /// command line, #3552): the writes tick clocks under `device`.
+    pub fn open_for(open: &OpenVault, device: &LocalDevice) -> Self {
+        Self::new(open.vault.task_store_for(device))
     }
 
     pub fn new(store: TaskStore) -> Self {

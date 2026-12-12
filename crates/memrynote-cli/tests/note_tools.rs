@@ -1,5 +1,5 @@
 //! The note tools of `memrynote-cli` (#3552 OWNER-35-NOTES-A) where they differ from the
-//! TypeScript CLI on purpose (`tests/golden/deliberate-differences.json`), and the bounds of the
+//! TypeScript CLI on purpose (`tests/golden/deliberate-differences/`), and the bounds of the
 //! large-file reads, through the real binary.
 
 use std::path::PathBuf;

@@ -36,8 +36,8 @@ impl Vault {
 
     /// [`Vault::task_store`] under `device`. Its writes reach the vault's
     /// [`Vault::follow_task_status`] follower as the store-taking one's do, when this process
-    /// installed one: the command line's opens install none, so no note file takes a header
-    /// status or checkbox a write here changed until the app writes that note.
+    /// installed one: the command line's task writes install one that collects the notes, then
+    /// write each note's file after the write (`memrynote-cli`'s `tasks`).
     #[doc(hidden)]
     pub fn task_store_for(&self, device: &LocalDevice) -> TaskStore {
         TaskStore::for_device(self.db.clone(), device, self.task_status.clone())
