@@ -15,13 +15,12 @@ use memry_core::api::auth::LocalDevice;
 use memry_core::api::errors::StorageError;
 use memry_core::api::vault::Vault;
 use memry_desktop::electron_import::profile::locate_profile;
-use memry_desktop::notes::error::NotesError;
+use memry_desktop::notes::error::{NotesError, kept_is_retryable};
 use memry_desktop::seams::secure_store::{DevicePublicError, read_device_public};
 use memry_desktop::session::{
     HeadlessDomain, HeadlessDomainOpen, HeadlessOpen, HeadlessWriter, HeadlessWriterError,
     HeadlessWriterOpen, open_headless, open_headless_domain, open_headless_writer,
 };
-use memry_desktop::vault::app_edit::Kept;
 use memry_desktop::vault::config::{self, ConfigRead};
 
 use crate::registry::normalize;
@@ -36,10 +35,11 @@ pub const DAMAGED: &str = "This vault's database is damaged. Open MemryNote and 
 pub const NO_DEVICE: &str = "Open MemryNote once, then run this command again.";
 /// The app held the vault's rows past [`memry_desktop::session::ROWS_WAIT`] (design section 2).
 pub const BUSY: &str = "MemryNote is busy writing this vault. Try again in a moment.";
+/// A note write the app's edit seam refused until the note's file and document agree
+/// ([`kept_is_retryable`]): the file holds a change the app has not taken (an earlier write of
+/// this process with the app closed, an outside edit), or the document one the file lacks.
+pub const NOT_IN_STEP: &str = "MemryNote and this note's file are not in step yet. Open MemryNote, let it load the note, then run this command again.";
 /// The vault's volume has no file locks, so the app beside this process could not see a write.
-/// The note's file holds a change the app has not taken yet (an earlier write of this process
-/// with the app closed, or an outside edit), or its document holds one the file lacks.
-pub const NOT_TAKEN: &str = "MemryNote has not taken an earlier change to this note yet. Open MemryNote and let it load the note, then run this command again.";
 pub const UNLOCKABLE: &str = "This vault is on a drive that cannot lock files, so the command line cannot write its notes. Edit this vault's notes in MemryNote.";
 
 /// Written last by the app's Electron import (Step 37, #3554) into its data folder.
@@ -159,9 +159,7 @@ pub fn notes_error(error: NotesError) -> CliError {
     match error {
         NotesError::Busy => BUSY.into(),
         NotesError::Unlockable => UNLOCKABLE.into(),
-        NotesError::EditKept(
-            Kept::FileChanged | Kept::NotRead | Kept::BodyAhead | Kept::FileAhead,
-        ) => NOT_TAKEN.into(),
+        NotesError::EditKept(kept) if kept_is_retryable(&kept) => NOT_IN_STEP.into(),
         NotesError::Storage(error) => storage_error(error),
         error => CliError(error.to_string()),
     }

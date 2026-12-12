@@ -24,8 +24,8 @@ use memry_desktop::seams::secure_store::DEVICE_PUBLIC_FILE;
 use memry_desktop::vault::consumer::identity::NoteIdentity;
 use vault_env::{Env, WAIT};
 
-/// `context::NOT_TAKEN`.
-const NOT_TAKEN: &str = "MemryNote has not taken an earlier change to this note yet. Open MemryNote and let it load the note, then run this command again.";
+/// `context::NOT_IN_STEP`.
+const NOT_IN_STEP: &str = "MemryNote and this note's file are not in step yet. Open MemryNote, let it load the note, then run this command again.";
 
 /// The first line of the built-in `morning-pages` template's body.
 const TEMPLATE_LINE: &str = "Write freely for the next few minutes.";
@@ -191,7 +191,7 @@ fn with_the_app_closed_its_next_open_keeps_each_write_and_a_second_write_is_refu
     ] {
         let (code, stdout, stderr) = cli(&app_data, &e.vault, &second);
         assert_eq!((code, stdout.as_str()), (1, ""), "{second:?}: {stderr}");
-        assert_eq!(stderr.trim(), NOT_TAKEN, "{second:?}");
+        assert_eq!(stderr.trim(), NOT_IN_STEP, "{second:?}");
     }
     assert_eq!(["Named.md", "Source.md"].map(|rel| e.read(rel)), files);
 
