@@ -9,7 +9,7 @@
       "taskCount": 1,
       "lastOpened": "2025-01-05T10:00:00.000Z",
       "isDefault": true,
-      "vaultUuid": "ec702321-d1e4-4ea9-b780-502cefefedc5",
+      "vaultUuid": "3d0209ba-17bd-480a-98fe-7255027d1223",
       "accountBinding": {
         "userId": "user-fixture-0001",
         "mode": "sync"
@@ -24,7 +24,7 @@
       "fetchedAt": 1736071200000,
       "vaults": [
         {
-          "vaultUuid": "ec702321-d1e4-4ea9-b780-502cefefedc5",
+          "vaultUuid": "3d0209ba-17bd-480a-98fe-7255027d1223",
           "name": "Fixture Vault",
           "itemCount": 9,
           "createdAt": 1735725600000
@@ -57,7 +57,7 @@
     "isMaximized": false
   },
   "crdtStore": {
-    "legacyStoreClaimedBy": "ec702321-d1e4-4ea9-b780-502cefefedc5",
+    "legacyStoreClaimedBy": "3d0209ba-17bd-480a-98fe-7255027d1223",
     "legacyStoreClaimedAt": 1735725600000
   },
   "ocrLanguages": [

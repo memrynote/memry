@@ -13,6 +13,11 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
+use memry_core::domain::external_feed::{FeedInput, FeedOutcome, seed_body_if_empty};
+use memry_core::markdown::convert::api::Converter;
+use memry_core::markdown::schema::callout_types::CalloutTypes;
+use memry_core::seams::secure_store::{SecureStore as _, SecureStoreKey};
+use memry_core::sync::store::RECORD_CURSOR_SCOPE;
 use memry_desktop::electron_import::orchestrator::marker::Marker;
 use memry_desktop::electron_import::orchestrator::preflight::Volume;
 use memry_desktop::electron_import::orchestrator::{
@@ -28,6 +33,7 @@ use memry_desktop::registry::AppConfig;
 use memry_desktop::seams::secure_store::{
     DEADLINE, DeviceIdentityStore, KeyringStore, Store, StoreFactory,
 };
+use serde_json::json;
 use tempfile::TempDir;
 
 use crate::electron_profile::ElectronProfileFixture;
@@ -122,6 +128,22 @@ impl Launch {
         Self::with(fixture)
     }
 
+    /// The fixture's vault with its one owed row, the Inbox capture, pushed since its last edit
+    /// (`synced_at = modified_at`, a clock): every other row of the capture stays, its tasks,
+    /// projects, settings, pending delete, queue and cursor included.
+    fn inbox_synced() -> Self {
+        let fixture = ElectronProfileFixture::install();
+        let clock = json!({ &fixture.expected.device_id: 1 }).to_string();
+        rusqlite::Connection::open(fixture.data_db())
+            .unwrap()
+            .execute(
+                "UPDATE inbox_items SET clock = ?1, synced_at = modified_at",
+                [clock],
+            )
+            .unwrap();
+        Self::with(fixture)
+    }
+
     fn with(fixture: ElectronProfileFixture) -> Self {
         upgrade(&fixture);
         let data_root = tempfile::tempdir().unwrap();
@@ -173,10 +195,7 @@ impl Launch {
                 identity: &self.identity,
                 key_source: &self.fixture.key_source(),
                 keytar: &NoKeytar,
-                // The capture stores the sync tokens as plain strings, where Electron's
-                // `storeToken` writes base64 (`token-manager.ts`), so Full refuses them as
-                // malformed. Sign in again skips the sync secrets; the vault path is the same.
-                secrets_mode: SecretsMode::SignInAgain,
+                secrets_mode: SecretsMode::Full,
             },
         )
     }
@@ -226,6 +245,13 @@ fn the_fixture_profile_migrates_with_every_check_green() {
         2,
         "journal replayed"
     );
+    // The third entry's sha256 is not its content's: listed, and its file never written.
+    let torn = launch.fixture.vault.join("notes").join("Torn.md");
+    assert_eq!(
+        prep["replay"]["skipped"],
+        json!([{ "index": 2, "path": torn.to_string_lossy(), "reason": "shaMismatch" }])
+    );
+    assert!(!torn.exists());
     // C9/C11: what the fold and the replay left out, by count or entry.
     for key in [
         "skipped",
@@ -298,5 +324,208 @@ fn a_crash_at_any_point_reruns_to_the_report_of_an_uninterrupted_run() {
             "{point}: rerun"
         );
         assert_eq!(launch.report(), expected, "{point}: same report");
+    }
+}
+
+/// The captured vault once its Inbox capture is pushed: every row it holds imports, the secrets
+/// included. Electron stored each sync secret as base64 of its bytes, and this app's keychain
+/// holds the bytes.
+#[test]
+fn the_captured_vault_with_its_inbox_capture_synced_migrates_with_every_check_green() {
+    let launch = Launch::inbox_synced();
+    let before = launch.fixture.snapshot();
+
+    let report = match launch.run() {
+        Ok(FirstLaunch::Migrated(report)) => report,
+        other => panic!("not migrated: {other:?}"),
+    };
+
+    let vault = &report.vaults[0];
+    assert_eq!(vault.status, VaultStatus::Imported);
+    assert_eq!(vault.checks_passed, [1, 2, 3, 4, 5, 6, 7, 8]);
+    let tables = &vault.stage.as_ref().unwrap()["tables"];
+    for (table, rows) in [
+        ("tasks", 1),
+        ("projects", 2),
+        ("inbox_items", 1),
+        ("settings", 1),
+        ("sync_pending_deletes", 1),
+    ] {
+        let counts = &tables[format!("data.db/{table}")];
+        assert_eq!(
+            (
+                &counts["sourceCount"],
+                &counts["targetCount"],
+                &counts["dropped"]
+            ),
+            (&json!(rows), &json!(rows), &json!(0)),
+            "{table}"
+        );
+    }
+    let core = rusqlite::Connection::open(launch.core_data()).unwrap();
+    let cursor: String = core
+        .query_row(
+            "SELECT cursor FROM sync_cursors WHERE scope = ?1",
+            [RECORD_CURSOR_SCOPE],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(cursor, "41");
+    let secrets = report.secrets.as_ref().unwrap();
+    assert_eq!(secrets["mode"], "Full");
+    assert_eq!(secrets["signInRequired"], false);
+    for (key, token) in [
+        (SecureStoreKey::AccessToken, "fixture.access.token"),
+        (
+            SecureStoreKey::RefreshToken,
+            "fixture-refresh-token-0123456789abcdef",
+        ),
+        (SecureStoreKey::SetupToken, "fixture-setup-token"),
+    ] {
+        assert_eq!(
+            launch.keyring.get(key).unwrap().as_deref(),
+            Some(token.as_bytes()),
+            "{key:?}"
+        );
+    }
+    assert_eq!(launch.fixture.snapshot(), before, "Electron data untouched");
+    assert!(Marker::read(&launch.data()).unwrap().is_some());
+}
+
+/// Electron's sandbox vault, `<userData>/Sandbox`, listed in `vaults[]` as Electron lists it
+/// once opened: reported, never migrated, and nothing is written inside the profile.
+#[test]
+fn a_sandbox_vault_under_the_profile_is_left_out_and_the_profile_untouched() {
+    let launch = Launch::notes_only();
+    let sandbox = launch.fixture.profile.join("Sandbox");
+    let config_file = launch.fixture.profile.join("memry-config.json");
+    let mut config: serde_json::Value =
+        serde_json::from_slice(&fs::read(&config_file).unwrap()).unwrap();
+    config["vaults"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({ "path": sandbox.to_string_lossy(), "name": "Sandbox" }));
+    fs::write(&config_file, serde_json::to_vec_pretty(&config).unwrap()).unwrap();
+    let before = launch.fixture.snapshot();
+
+    let report = match launch.run() {
+        Ok(FirstLaunch::Migrated(report)) => report,
+        other => panic!("not migrated: {other:?}"),
+    };
+
+    let statuses: Vec<_> = report
+        .vaults
+        .iter()
+        .map(|v| (v.path.as_str(), v.status))
+        .collect();
+    let fixture_vault = launch.fixture.vault.to_string_lossy();
+    let sandbox_path = sandbox.to_string_lossy();
+    assert_eq!(
+        statuses,
+        [
+            (&*fixture_vault, VaultStatus::Imported),
+            (&*sandbox_path, VaultStatus::Sandbox)
+        ]
+    );
+    assert!(!sandbox.join(".memry").exists());
+    assert_eq!(launch.fixture.snapshot(), before, "profile tree untouched");
+}
+
+/// A note document whose updates `yrs` cannot read is skipped by name, the rest of the vault
+/// installs, and the note's body stays empty, so the first walk seeds it from the note's
+/// markdown file (Electron re-seeds it there too, `crdt-provider.ts` `seedFromMarkdown`).
+#[test]
+fn an_unreadable_document_is_listed_and_its_note_seeds_from_its_markdown() {
+    let launch = Launch::notes_only();
+    let note = launch
+        .fixture
+        .expected
+        .notes
+        .iter()
+        .find(|n| n.path == "notes/Tagged.md")
+        .unwrap();
+    let readable = launch
+        .fixture
+        .expected
+        .notes
+        .iter()
+        .find(|n| n.path == "notes/Getting Started.md")
+        .unwrap();
+    corrupt_doc(&launch.fixture, &note.id);
+    let before = launch.fixture.snapshot();
+
+    let report = match launch.run() {
+        Ok(FirstLaunch::Migrated(report)) => report,
+        other => panic!("not migrated: {other:?}"),
+    };
+
+    let vault = &report.vaults[0];
+    assert_eq!(vault.status, VaultStatus::Imported);
+    assert_eq!(vault.checks_passed, [1, 2, 3, 4, 5, 6, 7, 8]);
+    let fold = &vault.prep.as_ref().unwrap()["fold"];
+    assert_eq!(fold["docs"], 5);
+    assert_eq!(
+        fold["skipped"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|s| s["reason"] == "unreadable")
+            .map(|s| s["docId"].as_str().unwrap())
+            .collect::<Vec<_>>(),
+        [note.id.as_str()]
+    );
+    assert_eq!(launch.fixture.snapshot(), before, "Electron data untouched");
+
+    memry_core::storage::vec::register().unwrap();
+    let core = rusqlite::Connection::open(launch.core_data()).unwrap();
+    let converter = Converter::new(CalloutTypes::new([]));
+    let seed = |id: &str, path: &str| {
+        let markdown = fs::read_to_string(launch.fixture.vault.join(path)).unwrap();
+        let body = markdown
+            .split_once("\n---\n")
+            .map_or(&*markdown, |(_, b)| b);
+        let input = FeedInput {
+            note_id: id,
+            markdown: body,
+            note_path: Some(path),
+            writing: None,
+            frontmatter: None,
+            embeds: None,
+        };
+        seed_body_if_empty(&core, &converter, input, "device-test", 1_800_000_000_000).unwrap()
+    };
+    // A readable note's body already holds its file's text; the unreadable one's is empty.
+    assert_eq!(seed(&readable.id, &readable.path), FeedOutcome::Unchanged);
+    assert_eq!(seed(&note.id, &note.path), FeedOutcome::Fed);
+}
+
+/// Adds an update `yrs` cannot decode to `doc` in the fixture's per-vault store, as the next
+/// clock after the captured ones, the way a torn or foreign write leaves one.
+fn corrupt_doc(fixture: &ElectronProfileFixture, doc: &str) {
+    let store = fixture
+        .profile
+        .join("crdt-stores")
+        .join(&fixture.expected.vault_uuid);
+    // y-leveldb's `keyEncoding`: a string is 0x00, a varuint length and UTF-8; a number 0x01 and
+    // a big-endian u32.
+    let mut key = Vec::new();
+    for part in ["v1", doc, "update"] {
+        key.push(0);
+        key.push(u8::try_from(part.len()).unwrap());
+        key.extend_from_slice(part.as_bytes());
+    }
+    key.push(1);
+    key.extend_from_slice(&1000_u32.to_be_bytes());
+    let mut db = rusty_leveldb::DB::open(&store, rusty_leveldb::Options::default()).unwrap();
+    db.put(&key, &[0xff, 0xff, 0xff]).unwrap();
+    db.flush().unwrap();
+    db.close().unwrap();
+    drop(db);
+    // Process state a closed classic-level store does not leave behind either.
+    for name in ["LOCK", "LOG", "LOG.old"] {
+        let path = store.join(name);
+        if path.exists() {
+            fs::remove_file(path).unwrap();
+        }
     }
 }

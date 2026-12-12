@@ -1,6 +1,7 @@
 //! The Electron profile fixture of the first-launch migration (Step 37, #3554): one profile and
-//! its one vault, captured by `scripts/electron-fixtures/capture-profile.mjs` from Electron 43.1.1
-//! (secrets, localStorage, dictionary) and the desktop app's own code (databases, CRDT stores).
+//! its one vault, captured by `scripts/electron-fixtures/capture-profile.mjs` from the desktop
+//! app's Electron, its version in `expected.json` (secrets, localStorage, dictionary) and the
+//! desktop app's own code (databases, CRDT stores).
 //!
 //! [`ElectronProfileFixture::install`] lays a copy out the way an installed app has it:
 //! `<tmp>/Application Support/memrynote` and a vault elsewhere, with the absolute paths Electron
