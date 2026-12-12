@@ -23,6 +23,7 @@ mod notes;
 mod notes_write;
 pub mod output;
 pub mod parse;
+mod readwise;
 mod registry;
 mod reminders;
 mod saved_filters;
@@ -73,7 +74,6 @@ const NOT_PORTED: &[&str] = &[
     "home-pages",
     "icons",
     "import",
-    "readwise",
 ];
 
 /// How one command opens the vault, with the runner that takes what that open gives, so a
@@ -105,6 +105,7 @@ const GROUPS: &[(&str, Opens)] = &[
     ("journal", journal::opener),
     ("reminders", reminders::opener),
     ("saved-filters", saved_filters::opener),
+    ("readwise", readwise::opener),
     ("agent", |_| Opener::Read(agent::run)),
 ];
 

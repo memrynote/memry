@@ -52,8 +52,7 @@ pub struct VaultContext {
     pub path: String,
     pub root: PathBuf,
     pub vault: Arc<Vault>,
-    /// The app data folder ([`CliDeps::data_dir`]), for a command that reads the app's own
-    /// config (`agent local-settings`).
+    /// The app data folder ([`CliDeps::data_dir`]), for what the app keeps beside the registry.
     pub data_dir: Option<PathBuf>,
 }
 
