@@ -1,6 +1,6 @@
 //! `agent *` beyond the golden scenarios, through the real binary: the CLIs checked as the app
 //! checks them, the local provider in the app's own `memry-config.json` with requests that carry
-//! no key, and the conversations' metadata the app wrote (`deliberate-differences.json`, the
+//! no key, and the conversations' metadata the app wrote (`deliberate-differences/`, the
 //! `agent` entry).
 
 use std::io::{BufRead, BufReader, Write};
