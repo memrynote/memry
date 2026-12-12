@@ -1,0 +1,37 @@
+[
+  {
+    "case": "`tasks create|update|done|complete|reopen|convert-to-subtask|convert-to-task|duplicate|delete`: what the write does to the task",
+    "typescript": "Wrote the task row as asked (packages/app-core/src/tasks.ts:197-400): `complete` set only completedAt and `reopen` only cleared it, a new task's position was the project's largest plus one, `duplicate` copied the task alone, any --project or --parent went in unchecked, durationMinutes was kept without a due time, and no clock ticked.",
+    "rust": "Each write is the app's own (memry_desktop::tasks::TasksService::open_for over core's TaskStore, under the device `device-id.pub` names): `complete` also moves the task to its project's done status and rolls a repeating series, `reopen` moves a done task to the default open status, a subtask's position counts among its siblings and a copy takes the position the app gives it, `duplicate` copies the direct subtasks too, a project no vault holds exits 1 with `Project not found` and an invalid parent with the app's refusal, a duration without a due time is not kept, and the task's tags keep the order they were given (TS listed them as SQLite returned them).",
+    "approval": "Brief OWNER-35-TASKS-1 (#3552 audit comment 7632370563): the owner is memry-desktop tasks/service.rs (+open_for) and tasks/writes.rs, never SQL against core tables; the app is product truth for task rules. Accepted on review REVIEW-7492 (#7492 comment 7646400111).",
+    "test": "crates/memrynote-cli/tests/tasks_write.rs task_writes_follow_the_apps_rules"
+  },
+  {
+    "case": "a task write that reaches a note: its checkbox line and its header status in the note's file",
+    "typescript": "`withHeaderStatusSync` (apps/cli/src/app-core/note-header-status.ts:62-121, apps/cli/src/app-core/memry-app.ts:270) wrote the derived `status` property into the file through its notes service; a completion never ticked the task's line in the note body.",
+    "rust": "Core ticks or unticks the task's line in the note's document and refreshes the header status in its record; the command line collects the notes from the vault's follower (Vault::follow_task_status) and gives each file, in one edit after the write, the document's body as the write-back writes it and the record's header status (NotesService::follow_task_status_in_file), as an outside edit the app then takes. Before the write, every note it can reach (the source and linked notes of the task, of the subtasks a delete takes, and those `--source-note` or `--link-note` names) is checked (NotesService::task_file_held): a file is held when its row names it or when it is the text the note's document writes out over it, so the file of an earlier command-line write the app has not fed yet counts and `tasks complete A && tasks complete B` on one note keeps both. A file that holds a change the app has not taken (an edit outside the app) refuses the whole write before anything changes: exit 1 with `Note <id>: MemryNote and this note's file are not in step yet. Open MemryNote, let it load the note, then run this command again.` (context::notes_error over kept_is_retryable), since the app's feed of that file would undo the checkbox. A file the edit still does not take after the write (a lock, a busy vault, an edit that lands between the check and the write) is left with `Warning: note <id> keeps its file until MemryNote updates it: ...` on stderr; the task write stands.",
+    "approval": "Orchestrator decision on #3552 for follow_task_status, option (a), brief OWNER-35-TASKS-1; REVIEW-7467-R2 (room for option (a)). Accepted on review REVIEW-7492 (#7492 comment 7646400111). Accepted once M1 (the pre-write check) landed.",
+    "test": "crates/memrynote-cli/tests/tasks_write.rs completing_a_task_ticks_its_line_and_status_in_the_note_file, two_writes_on_one_note_both_survive_the_apps_next_open, a_file_edited_outside_the_app_refuses_the_write"
+  },
+  {
+    "case": "`tasks list|get|get-subtasks|get-linked-tasks|tags` when the app's data folder holds no `device-id.pub`",
+    "typescript": "Read the task tables with no device.",
+    "rust": "Every task command, the reads too, opens the vault under the device `device-id.pub` names (context::open_domain, as the domain owners need it) and exits 1 with `Open MemryNote once, then run this command again.` before the vault is opened or created.",
+    "approval": "#3552 audit comment 7632370563 (OWNER-35-OPEN: domain owners take an OpenVault under a LocalDevice) and design comment 7262880155 section 3. Accepted on review REVIEW-7492 (#7492 comment 7646400111).",
+    "test": "crates/memrynote-cli/tests/tasks_write.rs without_device_id_pub_task_commands_are_refused"
+  },
+  {
+    "case": "`tasks delete`: the task's line in its note",
+    "typescript": "Deleted the task rows only (packages/app-core/src/tasks.ts); the `- [ ] ... {task:<id>}` line stayed in the note's text.",
+    "rust": "The app's delete: core removes the task's line, and the lines of the subtasks the delete takes, from the note's document (note_tasks::remove_task_lines), and the command line writes that body into the note's file as for a completion, after the same pre-write check. Deleting a task in the app does the same.",
+    "approval": "Accepted on review REVIEW-7492 (#7492 comment 7646400111).",
+    "test": "crates/memrynote-cli/tests/tasks_write.rs deleting_a_task_removes_its_line_from_the_note_file"
+  },
+  {
+    "case": "`tasks update --source-note`",
+    "typescript": "Sent `sourceNoteId` with the update (apps/cli/src/cli-commands-work.ts:99, packages/app-core/src/tasks.ts:311), moving the task to another note's row while its line stayed in the old note.",
+    "rust": "The app never moves a task to another source note (its TaskUpdateInput has no such field), so the flag exits 1 with `--source-note cannot be changed after a task is created` and nothing is written, rather than being dropped while the command reports success.",
+    "approval": "REVIEW-7492 M2 (#7492 comment 7646400111): refuse rather than ignore.",
+    "test": "crates/memrynote-cli/tests/tasks_write.rs update_refuses_a_source_note"
+  }
+]

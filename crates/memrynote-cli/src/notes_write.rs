@@ -42,6 +42,7 @@ pub fn run(
                     append: parsed.flags.get("append"),
                     tags: parsed.flags.has("tag").then(|| parsed.flags.list("tag")),
                     properties,
+                    ..Edit::default()
                 },
             )?
         }
@@ -160,19 +161,22 @@ fn properties_flag(parsed: &ParsedCli) -> Result<Option<Map<String, Value>>, Cli
 }
 
 #[derive(Default)]
-struct Edit<'a> {
-    title: Option<&'a str>,
-    content: Option<&'a str>,
-    append: Option<&'a str>,
-    tags: Option<&'a [String]>,
-    properties: Option<Map<String, Value>>,
+pub struct Edit<'a> {
+    pub title: Option<&'a str>,
+    pub content: Option<&'a str>,
+    pub append: Option<&'a str>,
+    pub tags: Option<&'a [String]>,
+    pub properties: Option<Map<String, Value>>,
+    /// Only these user properties change: a value sets its key, `null` removes it. Every other
+    /// key is left to the note's write turn, which applies the patch to the file it reads.
+    pub patch: Option<Map<String, Value>>,
 }
 
 /// `update` (`notes.ts:354-431`): a new title renames the note (a journal day keeps its file),
 /// then the body, the `tags` list and the user properties are written as asked: `--content`
 /// replaces the body, `--append` adds a line to it, `--tag` replaces the tags and
 /// `--properties` the properties.
-fn update(
+pub fn update(
     vault: &VaultContext,
     writer: &HeadlessWriter,
     id: &str,
@@ -183,6 +187,7 @@ fn update(
         || edit.append.is_some()
         || edit.tags.is_some()
         || edit.properties.is_some()
+        || edit.patch.is_some()
     {
         refuse_day(&row, "update", id)?;
     }
@@ -220,6 +225,7 @@ fn update(
         frontmatter: edit
             .properties
             .map(|wanted| property_edit(&frontmatter, wanted))
+            .or_else(|| edit.patch.map(|patch| patch_edit(&frontmatter, patch)))
             .filter(|changes| !changes.is_empty()),
         ..NoteUpdateInput::default()
     };
@@ -271,6 +277,19 @@ fn property_edit(frontmatter: &YamlMap, wanted: Map<String, Value>) -> Map<Strin
             .filter(|(name, value)| !is_reserved_key(name, value)),
     );
     changes
+}
+
+/// The keys of `patch` that name user properties: a removal of a property the note holds, and a
+/// value that is not a key Memry keeps for itself (`frontmatterWithProperties`).
+fn patch_edit(frontmatter: &YamlMap, patch: Map<String, Value>) -> Map<String, Value> {
+    let held = user_properties(frontmatter);
+    patch
+        .into_iter()
+        .filter(|(name, value)| match value {
+            Value::Null => held.contains_key(name),
+            value => !is_reserved_key(name, value),
+        })
+        .collect()
 }
 
 /// The app's journal writers go through its editor and key, which the command line never

@@ -42,12 +42,12 @@ use crate::vault::trash::move_to_trash;
 /// How long a row write waits for the app's step before it is `NotesError::Busy`.
 pub const ROWS_WAIT: Duration = Duration::from_secs(30);
 
-/// An open vault and its note operations, for the command line.
+/// An open vault and its note operations, for the command line. `local_device` is the device
+/// the writes tick clocks under, for the domain owners a write beside the notes calls (a task
+/// store's `task_store_for`).
 pub struct HeadlessWriter {
     pub open: OpenVault,
     pub notes: Arc<NotesService>,
-    /// The device the writes tick clocks under, for the domain owners a command pairs with the
-    /// note writes (a project rename reaching its notes' files).
     pub local_device: LocalDevice,
 }
 

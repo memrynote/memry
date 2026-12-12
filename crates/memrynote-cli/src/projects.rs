@@ -362,3 +362,31 @@ fn status(view: StatusView) -> Value {
         "createdAt": view.created_at,
     })
 }
+
+#[cfg(test)]
+mod tests {
+    /// Projects open the domain owners; a rename or a delete reaches the linked notes' files through the note writer.
+    #[test]
+    fn projects_open_by_command_line() {
+        for line in [
+            "projects list",
+            "projects status-create p Done",
+            "projects pin p i",
+        ] {
+            assert!(
+                matches!(crate::opener_of(line), Some(crate::Opener::Domain(_))),
+                "{line}"
+            );
+        }
+        for line in ["projects update p --name N", "projects delete p --yes"] {
+            assert!(
+                matches!(crate::opener_of(line), Some(crate::Opener::Writer(_))),
+                "{line}"
+            );
+        }
+        assert!(matches!(
+            crate::opener_of("projects link p"),
+            Some(crate::Opener::Read(_))
+        ));
+    }
+}

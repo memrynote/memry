@@ -1,7 +1,7 @@
 //! The `projects` commands of `memrynote-cli` (#3552) on the app's project owner: the real
 //! binary, with the app closed, under the device `device-id.pub` names. A rename or a delete
 //! reaches the linked notes' files as the app's does, and the app's rules hold where the
-//! TypeScript CLI wrote what the app refuses (`deliberate-differences.json`, the `projects`
+//! TypeScript CLI wrote what the app refuses (`deliberate-differences/`, the `projects`
 //! entries).
 
 use std::path::{Path, PathBuf};
