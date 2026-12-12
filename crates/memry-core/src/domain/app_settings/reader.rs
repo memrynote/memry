@@ -18,6 +18,14 @@ pub struct LocalRow {
     pub updated_at: i64,
 }
 
+/// A group as [`SettingsReader::group`] reads it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct GroupPeek {
+    pub value: Value,
+    /// The stored blob would not parse, so the value is the defaults; the blob stays.
+    pub unreadable: bool,
+}
+
 #[derive(Clone)]
 pub struct SettingsReader {
     db: Db,
@@ -30,10 +38,13 @@ impl SettingsReader {
 
     /// A group as [`super::AppSettings::get_group`] reads it, without its write: a corrupt blob
     /// reads as the defaults and stays.
-    pub fn group(&self, group: &str) -> Result<Value, StorageError> {
+    pub fn group(&self, group: &str) -> Result<GroupPeek, StorageError> {
         let spec = group_of(group)?;
-        let (map, _) = self.db.read_blocking(|conn| read_group(conn, spec))?;
-        Ok(visible(spec, map))
+        let (map, corrupt) = self.db.read_blocking(|conn| read_group(conn, spec))?;
+        Ok(GroupPeek {
+            value: visible(spec, map),
+            unreadable: corrupt.is_some(),
+        })
     }
 
     /// Every `local_settings` row, by key.

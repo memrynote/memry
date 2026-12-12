@@ -54,6 +54,26 @@ pub const MASKED_KEY: &str = "\u{2022}\u{2022}\u{2022}\u{2022}\u{2022}\u{2022}\u
 
 const SCOPE: &str = "AIInline";
 
+/// The stored [`GROUP`] row as anyone but its owner may see it, `maskApiKey` of Electron
+/// (`ai-inline-handlers.ts:77-78`): a key that is set reads as [`MASKED_KEY`], an unset one as
+/// empty. A row that is not an object may hold a key in any shape, so it reads as
+/// [`MASKED_KEY`] whole.
+pub fn masked_row(row: Value) -> Value {
+    let Value::Object(mut row) = row else {
+        return Value::from(MASKED_KEY);
+    };
+    if let Some(key) = row.get_mut("apiKey") {
+        let set = match key {
+            Value::Null | Value::Bool(false) => false,
+            Value::String(text) => !text.is_empty(),
+            Value::Number(number) => number.as_f64().is_some_and(|n| n != 0.0 && !n.is_nan()),
+            _ => true,
+        };
+        *key = Value::from(if set { MASKED_KEY } else { "" });
+    }
+    Value::Object(row)
+}
+
 /// `AIInlineSettings` of `@memry/contracts/ai-inline-channels`. Outside Rust `api_key` is
 /// always [`MASKED_KEY`] or empty.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]

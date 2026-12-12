@@ -130,6 +130,26 @@ fn reads_show_the_apps_settings_and_write_nothing() {
             .clone()
     );
 
+    let warning = |group: &str| {
+        format!(
+            "Warning: the settings group `{group}` cannot be read; showing its defaults and leaving it unchanged.\n"
+        )
+    };
+    let read = run(&app_data, &vault, &["settings", "group", "tasks"]);
+    assert!(read.stderr.is_empty(), "a readable group warns of nothing");
+    let read = run(&app_data, &vault, &["settings", "group", "keyboard"]);
+    assert_eq!(String::from_utf8_lossy(&read.stderr), warning("keyboard"));
+    corrupt(&vault, "tagSearches");
+    let read = run(&app_data, &vault, &["settings", "group", "tagSearches"]);
+    assert_eq!(
+        String::from_utf8_lossy(&read.stderr),
+        warning("tagSearches")
+    );
+    assert_eq!(
+        serde_json::from_slice::<Value>(&read.stdout).unwrap(),
+        json!({ "searches": [] })
+    );
+
     let editor = cli(&app_data, &vault, &["settings", "group", "editor"]);
     assert_eq!(
         editor["width"], "normal",
@@ -236,12 +256,17 @@ fn data_db(vault: &Path) -> rusqlite::Connection {
 }
 
 fn corrupt(vault: &Path, key: &str) {
+    put(vault, key, "{not json");
+}
+
+/// A `local_settings` row as an Electron import or an older build leaves it.
+fn put(vault: &Path, key: &str, text: &str) {
     data_db(vault)
         .execute(
-            "INSERT OR REPLACE INTO local_settings (key, value, updated_at) VALUES (?1, '{not json', 1)",
-            [key],
+            "INSERT OR REPLACE INTO local_settings (key, value, updated_at) VALUES (?1, ?2, 1)",
+            [key, text],
         )
-        .expect("corrupt");
+        .expect("put");
 }
 
 fn stored(vault: &Path, key: &str) -> Option<String> {
@@ -252,4 +277,54 @@ fn stored(vault: &Path, key: &str) -> Option<String> {
             |row| row.get(0),
         )
         .ok()
+}
+
+/// The inline AI row may still hold an Electron plaintext API key (the app moves it to the
+/// keychain only when it reads it). `settings list` and `settings get` print it masked as the
+/// app shows it, and no output carries the key.
+#[test]
+fn the_inline_ai_key_never_reaches_the_output() {
+    let (_tmp, app_data, vault) = setup();
+    let masked = "\u{2022}".repeat(8);
+    let leaks = |args: &[&str]| {
+        let out = run(&app_data, &vault, args);
+        let text = format!(
+            "{}{}",
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        );
+        assert!(
+            !text.contains("sk-secret"),
+            "{args:?} printed the key: {text}"
+        );
+        out
+    };
+    let get = || {
+        let out = leaks(&["settings", "get", "ai-inline"]);
+        serde_json::from_slice::<Value>(&out.stdout).unwrap()["value"].clone()
+    };
+
+    put(
+        &vault,
+        "ai-inline",
+        r#"{"provider":"openai","apiKey":"sk-secret","model":"gpt-4o"}"#,
+    );
+    assert_eq!(
+        get(),
+        json!({ "provider": "openai", "apiKey": masked, "model": "gpt-4o" })
+    );
+    let list = leaks(&["settings", "list"]);
+    let list: Value = serde_json::from_slice(&list.stdout).unwrap();
+    assert_eq!(list[0]["key"], "ai-inline");
+    assert_eq!(list[0]["value"]["apiKey"], masked);
+    leaks(&["settings", "group", "ai-inline"]);
+    leaks(&["settings", "groups"]);
+
+    put(&vault, "ai-inline", r#"{"provider":"ollama","apiKey":""}"#);
+    assert_eq!(get(), json!({ "provider": "ollama", "apiKey": "" }));
+    for shape in ["sk-secret", r#""sk-secret""#, r#"["sk-secret"]"#] {
+        put(&vault, "ai-inline", shape);
+        assert_eq!(get(), json!(masked), "{shape}");
+        leaks(&["settings", "list"]);
+    }
 }

@@ -37,8 +37,7 @@ pub fn run(parsed: &ParsedCli, io: &mut dyn CliIo, vault: &VaultContext) -> CliR
 /// The stored language when it is a supported locale as spelled (`LocaleSchema`), else
 /// `FALLBACK_LOCALE`.
 fn get(vault: &VaultContext) -> Result<&'static str, CliError> {
-    let general = memry_desktop::settings::peek_group(&vault.vault.settings_reader(), "general")
-        .map_err(|error| CliError(error.to_string()))?;
+    let general = crate::settings::group(&vault.vault.settings_reader(), "general")?;
     let language = general.get("language").and_then(Value::as_str);
     Ok(SUPPORTED
         .into_iter()

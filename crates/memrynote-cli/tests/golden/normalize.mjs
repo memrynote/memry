@@ -47,8 +47,10 @@ export function normalize(text, dirs, ids = new Map()) {
     out = out.split(dir).join(token)
   }
   out = out.replace(BELOW_TOKEN, (run) => run.replace(/\\\\|\\/g, '/'))
-  out = out.replace(UUID, (id, run) => {
-    if (run !== undefined && run.length !== 21) return run
+  out = out.replace(UUID, (id, run, offset, whole) => {
+    // A 21-character JSON key (`restoreSessionOnStart`) is a name, not an id.
+    if (run !== undefined && (run.length !== 21 || whole.startsWith('":', offset + id.length)))
+      return run
     if (!ids.has(id)) ids.set(id, `<id${ids.size + 1}>`)
     return ids.get(id)
   })
@@ -66,6 +68,7 @@ export const NORMALIZE_CASES = [
   '1767225600000 12345678901234 123456789012 a1767225600000',
   'undefined\n\n',
   '{"id":"V1StGXR8_Z5jdHi6B-myT"} -IBCDGZTMsdH8qraIPTOT,kGc49Erge1Pf3m17iBVfu-x V1StGXR8_Z5jdHi6B-myT_ short-run',
+  '{"restoreSessionOnStart":true,"id":"V1StGXR8_Z5jdHi6B-myT"} {\n  "reviewReminderEnabled": false\n}',
   '{"durationMs":12} {\n  "durationMs": 3,\n  "notes": 0\n}',
   String.raw`mkdir '/tmp/x\appdata\f\.memry' "/tmp/x/vault\\a\\b" "/tmp/x/home\""`
 ]

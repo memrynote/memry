@@ -6,9 +6,12 @@
 //! [`SettingsReader`]), which needs no device key and never writes. Every write exits 1 with
 //! [`WRITE_REFUSED`] after the TypeScript's argument checks (#3552, Kaan's Q1 (b)).
 
+use std::io::Write;
+
 use memry_core::domain::app_settings::{LocalRow, SettingsReader};
 use memry_core::domain::similarity::AI_ENABLED_KEY;
 use memry_core::storage::repositories::instants::to_iso8601;
+use memry_desktop::ai::settings as ai_settings;
 use serde_json::{Value, json};
 
 use crate::context::VaultContext;
@@ -121,31 +124,52 @@ fn known(name: &str) -> Result<(), CliError> {
 }
 
 /// A group as the app shows it. `graphViews` and `tagSearches` are flat local keys in the app;
-/// the TypeScript's defaults lie under what they hold, as its `readJsonGroup` laid them.
-fn group(reader: &SettingsReader, name: &str) -> Result<Value, CliError> {
+/// the TypeScript's defaults lie under what they hold, as its `readJsonGroup` laid them. A stored
+/// value that cannot be read shows as the defaults, stays as it is, and is reported on stderr as
+/// the app logs `settings_group_corrupted_<group>`.
+pub fn group(reader: &SettingsReader, name: &str) -> Result<Value, CliError> {
     known(name)?;
     let defaults = match name {
         "graphViews" => json!({ "views": [], "lastState": null }),
         "tagSearches" => json!({ "searches": [] }),
         _ => {
-            return memry_desktop::settings::peek_group(reader, name)
-                .map(Value::Object)
-                .map_err(|error| CliError(error.to_string()));
+            let peek = memry_desktop::settings::peek_group(reader, name)
+                .map_err(|error| CliError(error.to_string()))?;
+            if peek.unreadable {
+                warn_unreadable(name);
+            }
+            return Ok(peek.value);
         }
     };
     let Value::Object(mut value) = defaults else {
         unreachable!("the defaults are objects")
     };
-    let stored = reader.local_row(name).map_err(failed)?;
-    if let Some(Ok(Value::Object(stored))) = stored.map(|row| serde_json::from_str(&row.text)) {
-        value.extend(stored);
+    if let Some(row) = reader.local_row(name).map_err(failed)? {
+        match serde_json::from_str(&row.text) {
+            Ok(Value::Object(stored)) => value.extend(stored),
+            _ => warn_unreadable(name),
+        }
     }
     Ok(Value::Object(value))
 }
 
-/// `toSetting`: the stored text as JSON when it parses, else as written.
+/// Straight to the process's stderr, as `context::warn_config` warns: stdout and the exit code
+/// stay the command's. A closed stderr is not an error.
+fn warn_unreadable(name: &str) {
+    let _ = writeln!(
+        std::io::stderr().lock(),
+        "Warning: the settings group `{name}` cannot be read; showing its defaults and leaving it unchanged."
+    );
+}
+
+/// `toSetting`: the stored text as JSON when it parses, else as written. The inline AI row may
+/// still hold a plaintext API key (an Electron row the app has not moved to the keychain yet), so
+/// it prints masked as the app shows it.
 fn record(row: LocalRow) -> Result<Value, CliError> {
-    let value = serde_json::from_str(&row.text).unwrap_or(Value::String(row.text));
+    let mut value = serde_json::from_str(&row.text).unwrap_or(Value::String(row.text));
+    if row.key == ai_settings::GROUP {
+        value = ai_settings::masked_row(value);
+    }
     // `toISOString` throws this for a time it cannot write.
     let modified = to_iso8601(row.updated_at).ok_or("Invalid time value")?;
     Ok(json!({ "key": row.key, "value": value, "modifiedAt": modified }))
