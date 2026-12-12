@@ -270,3 +270,64 @@ fn icons_take_the_apps_raster_formats() {
         "The CLI adds png, jpg, jpeg, gif, webp and svg icons. Convert .txt to PNG first."
     );
 }
+
+/// Runs the command with a watchdog: a read that never ends (`/dev/zero`) fails the test instead
+/// of hanging the run.
+#[cfg(unix)]
+fn run_watched(app_data: &Path, vault: &Path, args: &[&str]) -> Output {
+    let mut child = Command::new(env!("CARGO_BIN_EXE_memrynote-cli"))
+        .arg("--vault")
+        .arg(vault)
+        .args(args)
+        .env("MEMRY_APP_DATA_DIR", app_data)
+        .env(
+            "MEMRY_ELECTRON_PROFILE_DIR",
+            app_data.join("no-electron-profile"),
+        )
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .expect("run memrynote-cli");
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
+    while child.try_wait().expect("wait").is_none() {
+        if std::time::Instant::now() > deadline {
+            child.kill().expect("kill");
+            panic!("{args:?} did not return");
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    child.wait_with_output().expect("output")
+}
+
+/// An icon source is read up to one byte past the 2 MiB cap and only when it is a regular file:
+/// `/dev/zero` is refused at once, and a sparse file far larger than memory is refused as too
+/// large after reading 2 MiB. Reading the whole file first never returned on `/dev/zero`, and
+/// failed to allocate for the sparse file.
+#[cfg(unix)]
+#[test]
+fn an_icon_source_is_read_only_to_the_cap_and_only_from_a_file() {
+    let (tmp, app_data, vault) = setup();
+
+    let out = run_watched(&app_data, &vault, &["icons", "add", "/dev/zero"]);
+    assert_eq!(out.status.code(), Some(1));
+    assert_eq!(
+        String::from_utf8_lossy(&out.stderr).trim(),
+        "/dev/zero is not a file"
+    );
+
+    // As large as the file system takes: past what any allocation can hold.
+    let huge = tmp.path().join("huge.png");
+    let file = std::fs::File::create(&huge).unwrap();
+    let size = [1_u64 << 62, 1 << 43]
+        .into_iter()
+        .find(|size| file.set_len(*size).is_ok())
+        .expect("a sparse file");
+    drop(file);
+    assert!(size > 1 << 40);
+    let out = run_watched(&app_data, &vault, &["icons", "add", huge.to_str().unwrap()]);
+    assert_eq!(out.status.code(), Some(1));
+    assert_eq!(
+        String::from_utf8_lossy(&out.stderr).trim(),
+        "Icon must be between 1 byte and 2097152 bytes"
+    );
+}

@@ -1,6 +1,7 @@
 //! `home-pages` (`runHomePages`, `apps/cli/src/commands/home-pages.ts`; the service is
 //! `apps/cli/src/app-core/home-pages.ts`): the Home boards as the app reads them
-//! ([`HomeBoards`]), on the domain open because the app's board reader writes under a device.
+//! ([`HomeBoards`]), on the domain open because the app builds its board reader under a device;
+//! `list` and `get` only read.
 //! Widgets and covers are edited in the app.
 
 use memry_desktop::home::HomeBoards;
