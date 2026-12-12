@@ -12,6 +12,8 @@ use std::sync::{Mutex, MutexGuard};
 
 use memry_core::api::errors::StorageError;
 use memry_core::api::readwise::ReadwiseStore;
+use memry_core::api::settings::Settings;
+use memry_core::api::vault::Vault;
 use serde::Serialize;
 use serde_json::Value;
 
@@ -46,7 +48,7 @@ impl SeenOptions {
 }
 
 /// `ReadwiseRootFolderSchema`: trimmed, outer slashes dropped, no empty, `.` or `..` segment.
-fn root_folder(raw: &str) -> Result<String, OptionsError> {
+pub fn root_folder(raw: &str) -> Result<String, OptionsError> {
     let root = raw.trim().trim_matches('/');
     let valid = !root.is_empty() && root.split('/').all(|part| !matches!(part, "" | "." | ".."));
     valid
@@ -62,10 +64,13 @@ fn failed(error: impl std::fmt::Display) -> OptionsError {
     OptionsError::Failed(error.to_string())
 }
 
-impl ReadwiseRuns {
-    /// `writeReadwiseOptions`: one synced leaf per given option, so another device's change
-    /// to a different option merges (§13.4). A switch it turns on flags a full read.
-    pub fn set_options(&self, input: &ReadwiseOptionsInput) -> Result<(), OptionsError> {
+/// `writeReadwiseOptions`' writes: one synced leaf per given option, so another device's change
+/// to a different option merges (§13.4).
+pub struct OptionLeaves(Vec<(String, Value)>);
+
+impl OptionLeaves {
+    /// The leaves of `input`, the root folder checked.
+    pub fn of(input: &ReadwiseOptionsInput) -> Result<Self, OptionsError> {
         let mut leaves: Vec<(String, Value)> = Vec::new();
         if let Some(root) = &input.root_folder {
             leaves.push(("rootFolder".into(), Value::String(root_folder(root)?)));
@@ -100,17 +105,68 @@ impl ReadwiseRuns {
                 }
             }
         }
+        Ok(Self(leaves))
+    }
+
+    /// `group` as the store holds it once these leaves are written.
+    fn applied(&self, group: &Value) -> Value {
+        let mut next = group.clone();
+        let Value::Object(root) = &mut next else {
+            return next;
+        };
+        for (leaf, value) in &self.0 {
+            match leaf.split_once('.') {
+                None => {
+                    root.insert(leaf.clone(), value.clone());
+                }
+                Some((parent, name)) => {
+                    let parent = root.entry(parent).or_insert(Value::Null);
+                    if !parent.is_object() {
+                        *parent = Value::Object(serde_json::Map::new());
+                    }
+                    if let Some(parent) = parent.as_object_mut() {
+                        parent.insert(name.to_owned(), value.clone());
+                    }
+                }
+            }
+        }
+        next
+    }
+
+    fn write(&self, settings: &Settings) -> Result<(), StorageError> {
+        for (leaf, value) in &self.0 {
+            settings.set(format!("readwise.{leaf}"), value.to_string())?;
+        }
+        Ok(())
+    }
+
+    /// The write of a process that runs no scheduler (the command line). The full read is
+    /// flagged before the leaves are written when they would switch something on, so a write cut
+    /// short never leaves a switch on with no full read owed; a flag with no write costs one
+    /// full read. An app open on the vault flags the same at its next tick
+    /// ([`SeenOptions::check`]); the flag is one boolean, so both is one read.
+    pub fn write_flagging(&self, vault: &Vault, settings: &Settings) -> Result<(), StorageError> {
+        let group = vault.readwise().settings_group()?;
+        let next = self.applied(&group);
+        let before = ReadwiseOptions::from_group(&group);
+        if ReadwiseOptions::from_group(&next).switched_on_since(&before) {
+            RunState::new(vault.readwise()).set_full_pass_pending(true)?;
+        }
+        self.write(settings)
+    }
+}
+
+impl ReadwiseRuns {
+    /// `writeReadwiseOptions` ([`OptionLeaves`]). A switch it turns on flags a full read.
+    pub fn set_options(&self, input: &ReadwiseOptionsInput) -> Result<(), OptionsError> {
+        let leaves = OptionLeaves::of(input)?;
         let library = self.library();
         let settings = (library.open.vault)
             .settings(library.notes.store.clone())
             .map_err(failed)?;
         // Before and after the write, so this write is judged against the stored options.
         self.flag_switched_on().map_err(failed)?;
-        for (leaf, value) in leaves {
-            settings
-                .set(format!("readwise.{leaf}"), value.to_string())
-                .map_err(failed)?;
-        }
+        leaves.write(&settings).map_err(failed)?;
         self.flag_switched_on().map_err(failed)
     }
 }
