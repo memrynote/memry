@@ -179,3 +179,24 @@ fn a_purge_removes_both_namespaces_and_leaves_its_neighbour_alone() {
     })
     .expect("purge");
 }
+
+/// A document whose log holds only empty updates (a journal day's create logs one) has no
+/// body; any other update or a snapshot is one.
+#[test]
+fn only_an_update_that_carries_something_is_a_body() {
+    use yrs::{Doc, ReadTxn as _, StateVector, Transact as _};
+    let empty = Doc::new()
+        .transact()
+        .encode_state_as_update_v1(&StateVector::default());
+    assert_eq!(empty, EMPTY_UPDATE);
+    let (_dir, db) = db("update-log-has-rows");
+    db.call_blocking(|conn| {
+        assert!(!has_rows(conn, "abc123def456").unwrap());
+        append_local_update(conn, "abc123def456", &EMPTY_UPDATE, 1).unwrap();
+        assert!(!has_rows(conn, "abc123def456").unwrap(), "an empty update");
+        append_local_update(conn, "abc123def456", b"a", 2).unwrap();
+        assert!(has_rows(conn, "abc123def456").unwrap());
+        Ok(())
+    })
+    .expect("has rows");
+}
