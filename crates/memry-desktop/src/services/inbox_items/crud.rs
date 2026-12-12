@@ -13,7 +13,7 @@ use memry_core::api::inbox_records::InboxItemRecord;
 use serde::{Deserialize, Serialize};
 
 use super::filing::one_filing;
-use super::journal::drop_journal;
+use super::journal::{drop_journal, has_journal};
 use super::{CaptureResponse, InboxItems, iso, units};
 use crate::services::inbox_jobs::ItemChanges;
 
@@ -294,6 +294,13 @@ impl InboxItems {
         written
     }
 
+    /// Whether a filing of capture `id` may be under way: its filing journal is on disk. The
+    /// app's own edits wait for a filing through the process's filing lock; a process without
+    /// that lock (the command line, #3552) asks this before it archives or deletes.
+    pub fn filing_pending(&self, id: &str) -> bool {
+        has_journal(&self.vault, id)
+    }
+
     /// `handleAddTag`: device-local (tags never sync), no event, no push. A tag already on the
     /// capture, in any case, answers `success: true`.
     pub fn add_tag(&self, id: String, tag: String) -> InboxActionResponse {
@@ -320,13 +327,21 @@ impl InboxItems {
     /// `handleDeletePermanent`: the tombstone, tags and upload bookkeeping commit first, then
     /// `deleteInboxAttachments` removes `attachments/inbox/{id}/`. Desktop removed the files
     /// before the row; after the commit, a failed removal leaves files behind, never a live
-    /// capture without its files. It waits for a filing in progress, as [`Self::archive`].
+    /// capture without its files. A filed capture's files stay: they belong to the note filing
+    /// made, which embeds them (`filed_note.rs`), and a capture that cannot be read is taken for
+    /// filed. It waits for a filing in progress, as [`Self::archive`].
     pub fn delete_permanent(&self, id: String) -> Written<InboxActionResponse> {
         let _filing = one_filing();
+        let unfiled = matches!(
+            self.inbox.get(id.clone()),
+            Ok(Some(item)) if item.filed_at_ms.is_none()
+        );
         match self.inbox.delete_permanently(id.clone()) {
             Ok(()) => {
                 self.reindex(&id);
-                remove_files(&self.vault, &id);
+                if unfiled {
+                    remove_files(&self.vault, &id);
+                }
                 drop_journal(&self.vault, &id);
                 Written {
                     response: InboxActionResponse::ok(),
