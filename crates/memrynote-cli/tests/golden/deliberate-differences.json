@@ -113,10 +113,10 @@
   },
   {
     "case": "`properties set|rename|merge`: the order of the note's keys, and a journal day",
-    "typescript": "notes.update wrote every property again in the order given (frontmatterWithProperties, apps/cli/src/app-core/note-properties.ts:62-73), so a renamed key kept its place; a journal day's file was written.",
-    "rust": "Writes as `notes update --properties` does (NotesService::update): a key that stays keeps its line, a new or renamed key goes last. A journal day exits 1 with `Refusing to update \"<id>\": it is a journal day, which the command line cannot change. Change it in MemryNote.` before anything is written.",
+    "typescript": "notes.update wrote every property again in the order given (frontmatterWithProperties, apps/cli/src/app-core/note-properties.ts:62-73), so a renamed key kept its place; `merge` and `rename` wrote back every value they had read before the write (property-tools.ts:228-243, properties.ts:268-283), undoing an edit of another key that landed in between; a journal day's file was written.",
+    "rust": "Writes through notes update (NotesService::update): a key that stays keeps its line, a new or renamed key goes last. `set` replaces the whole map; `merge` and `rename` send only the keys they name, applied to the file the note's write turn reads, so every other key keeps the value it holds then. A journal day exits 1 with `Refusing to update \"<id>\": it is a journal day, which the command line cannot change. Change it in MemryNote.` before anything is written.",
     "approval": "Brief OWNER-35-PROPS (#3552 audit comment 7632370563): the owners are memry-desktop notes/property_definitions (through NotesService::property_definitions, under the writer's device) and notes.update for the values. Proposed in the OWNER-35-PROPS PR (#3552); pending Kaan's review, conservative default meanwhile.",
-    "test": "crates/memrynote-cli/tests/properties.rs value_writes_keep_the_files_order, a_journal_days_values_are_refused"
+    "test": "crates/memrynote-cli/tests/properties.rs value_writes_keep_the_files_order, merge_and_rename_keep_an_edit_that_landed_while_they_waited, a_journal_days_values_are_refused"
   },
   {
     "case": "`properties option-rename <name> <old> <new>`",

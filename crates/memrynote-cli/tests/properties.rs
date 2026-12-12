@@ -350,3 +350,94 @@ fn a_journal_days_values_are_refused() {
         "---\nmood: ok\n---\nA day\n"
     );
 }
+
+/// The rows lock the app holds for each step (`vault::consumer::rows::cross`).
+fn rows_lock(vault: &Path) -> std::fs::File {
+    std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open(vault.join(".memry/core/rows.lock"))
+        .unwrap()
+}
+
+/// Holds the rows lock in the gap after the command line's open took and let go of it, which is
+/// before it reads the note and before its write turn waits for the lock again. Ends holding
+/// the lock either way: a gap missed is a run where the command read after the edit.
+fn hold_after_the_open(lock: &std::fs::File, child: &mut std::process::Child) {
+    let mut seen_held = false;
+    loop {
+        match lock.try_lock() {
+            Err(std::fs::TryLockError::WouldBlock) => seen_held = true,
+            Err(error) => panic!("rows lock: {error}"),
+            Ok(()) if seen_held => return,
+            Ok(()) => {
+                if child.try_wait().unwrap().is_some() {
+                    return;
+                }
+                lock.unlock().unwrap();
+            }
+        }
+        std::thread::yield_now();
+    }
+}
+
+/// `merge` and `rename` change only the keys they name, in the note's write turn: a key the app
+/// or a sync pull changed after the command read the note, while it waited for the app's step,
+/// keeps the app's value. The TypeScript, and this port before, wrote back every value it had
+/// read, so the app's edit was undone and synced out as the newest.
+#[test]
+fn merge_and_rename_keep_an_edit_that_landed_while_they_waited() {
+    let (_tmp, app_data, vault) = setup();
+    let note = cli(
+        &app_data,
+        &vault,
+        &["notes", "create", "Ada", "--properties", r#"{"a":1,"b":2}"#],
+    );
+    let id = note["id"].as_str().unwrap().to_owned();
+    let file = vault.join("Ada.md");
+    for (args, edited) in [
+        (vec!["properties", "merge", &id, r#"{"c":3}"#], "b: 9"),
+        (vec!["properties", "rename", &id, "c", "d"], "b: 10"),
+    ] {
+        let lock = rows_lock(&vault);
+        lock.lock().unwrap();
+        let mut child = Command::new(env!("CARGO_BIN_EXE_memrynote-cli"))
+            .arg("--vault")
+            .arg(&vault)
+            .arg("--json")
+            .args(&args)
+            .env("MEMRY_APP_DATA_DIR", &app_data)
+            .env(
+                "MEMRY_ELECTRON_PROFILE_DIR",
+                app_data.join("no-electron-profile"),
+            )
+            .stdout(std::process::Stdio::piped())
+            .spawn()
+            .unwrap();
+        // The command waits for the lock in its open, takes it, lets it go, reads the note,
+        // then waits for it again in its write turn.
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        lock.unlock().unwrap();
+        hold_after_the_open(&lock, &mut child);
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        let text = std::fs::read_to_string(&file).unwrap();
+        let held = text
+            .lines()
+            .find(|line| line.starts_with("b: "))
+            .unwrap()
+            .to_owned();
+        std::fs::write(&file, text.replace(&held, edited)).unwrap();
+        lock.unlock().unwrap();
+        let out = child.wait_with_output().unwrap();
+        assert!(out.status.success(), "{args:?}");
+        let after = std::fs::read_to_string(&file).unwrap();
+        assert!(
+            after.contains(edited),
+            "{args:?} undid the app's edit:\n{after}"
+        );
+    }
+    assert_eq!(
+        cli(&app_data, &vault, &["properties", "get", &id]),
+        json!({"a": 1, "b": 10, "d": 3})
+    );
+}

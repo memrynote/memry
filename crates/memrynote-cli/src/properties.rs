@@ -3,8 +3,9 @@
 //! `apps/cli/src/app-core/properties.ts` and `property-tools.ts`).
 //!
 //! `get` reads the note's record ([`record`]). Every other verb opens the vault through the
-//! headless writer: a note's values are written as `notes update --properties` writes them
-//! ([`notes_write::update`], the TypeScript `notes.update`), and the definitions through the
+//! headless writer: a note's values are written through [`notes_write::update`] (the TypeScript
+//! `notes.update`), `set` as the whole map and `merge` and `rename` as a patch of the keys they
+//! name, applied in the note's write turn; the definitions through the
 //! app's own [`PropertyDefinitions`] under the device of `device-id.pub`, which keeps
 //! `.memry/properties.md` and the synced records equal. The definition options are in
 //! [`crate::property_options`].
@@ -251,41 +252,57 @@ impl Command<'_> {
     /// `notes.update({ id, properties })`: the note's user properties become `wanted`; the
     /// values the note holds after it.
     fn write_values(&self, id: &str, wanted: Map<String, Value>) -> Result<Value, CliError> {
-        let edit = Edit {
-            properties: Some(wanted),
-            ..Edit::default()
-        };
+        self.write(
+            id,
+            Edit {
+                properties: Some(wanted),
+                ..Edit::default()
+            },
+        )
+    }
+
+    /// Only the keys of `patch` change, in the note's write turn: a key the command was not
+    /// asked to change keeps whatever the file holds then, so an app or sync edit of it that
+    /// landed after this command read the note stays. The TypeScript wrote back every key it
+    /// had read (`property-tools.ts:228-243`, `properties.ts:268-283`).
+    fn write_patch(&self, id: &str, patch: Map<String, Value>) -> Result<Value, CliError> {
+        self.write(
+            id,
+            Edit {
+                patch: Some(patch),
+                ..Edit::default()
+            },
+        )
+    }
+
+    fn write(&self, id: &str, edit: Edit<'_>) -> Result<Value, CliError> {
         let note = notes_write::update(self.vault, self.writer, id, edit)?;
         Ok(Value::Object(note_properties(note)))
     }
 
-    /// `rename`: the note's property `from` takes the name `to` in its place.
+    /// `rename`: the note's property `from` takes the name `to`; it goes last, as the app's
+    /// writes put a new key.
     fn rename(&self, id: &str, from: &str, to: &str) -> Result<Value, CliError> {
         let held = properties_of(self.vault, id)?;
-        if !held.contains_key(from) {
+        let Some(value) = held.get(from) else {
             return Err(format!("Property not found: {from}").into());
-        }
+        };
         if held.contains_key(to) {
             return Err(format!("Property already exists: {to}").into());
         }
-        let renamed = held
-            .into_iter()
-            .map(|(name, value)| (if name == from { to.to_owned() } else { name }, value))
-            .collect();
-        self.write_values(id, renamed)
+        let mut patch = Map::new();
+        patch.insert(from.to_owned(), Value::Null);
+        patch.insert(to.to_owned(), value.clone());
+        self.write_patch(id, patch)
     }
 
     /// `merge`: the given keys set, a `null` one removed; the names it removed.
     fn merge(&self, id: &str, values: Map<String, Value>) -> Result<Value, CliError> {
-        let mut next = properties_of(self.vault, id)?;
-        for (name, value) in &values {
-            match value {
-                Value::Null => drop(next.shift_remove(name)),
-                value => drop(next.insert(name.clone(), value.clone())),
-            }
+        if find(&self.vault.vault, id)?.is_none() {
+            return Err(format!("Entity not found: {id}").into());
         }
-        let Value::Object(properties) = self.write_values(id, next)? else {
-            unreachable!("write_values gives an object");
+        let Value::Object(properties) = self.write_patch(id, values.clone())? else {
+            unreachable!("write gives an object");
         };
         let removed: Vec<&String> = values
             .iter()
