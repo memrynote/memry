@@ -42,9 +42,14 @@ function legacyShim(): string {
   return '#!/bin/sh\n# Memry terminal command shim\nexec "/old/MemryNote" --cli "$@"\n'
 }
 
-/** Runs the shim as a terminal does, with the app's data dir so the CLI reads its registry. */
+/**
+ * Runs the shim as a terminal does, with the app's data dir so the CLI reads its registry. The
+ * shim runs the e2e build, so `MEMRY_E2E` is left out: with it, the build reads a control file's
+ * data dir instead of `MEMRY_APP_DATA_DIR` (`launch_env` in `main.rs`).
+ */
 function runShim(shim: string, appDataDir: string, args: string[]) {
-  const env = { ...process.env, MEMRY_APP_DATA_DIR: appDataDir }
+  const { MEMRY_E2E: _gate, ...terminal } = process.env
+  const env = { ...terminal, MEMRY_APP_DATA_DIR: appDataDir }
   // Node refuses to spawn a `.cmd` without a shell; cmd.exe runs it as a terminal would.
   const [file, argv] = WINDOWS
     ? [process.env.ComSpec ?? 'cmd.exe', ['/d', '/c', shim, ...args]]
