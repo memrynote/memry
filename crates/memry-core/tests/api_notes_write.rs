@@ -7,6 +7,7 @@
 //! | Test                                              | Rule                                  |
 //! | ------------------------------------------------- | ------------------------------------- |
 //! | a created note is readable and queued             | data-model §C.4, durable before shown |
+//! | a note created with a project joins it            | desktop's note-project-links projector |
 //! | two creates never collide                         | the core mints the id                 |
 //! | the root is an explicit null, not an absent key   | chapter 13 §13.4                      |
 //! | a rename moves only the title                     | field-level merge, chapter 06 §6.1    |
@@ -158,6 +159,45 @@ fn a_created_note_is_readable_and_queued() {
         1,
         "the create must leave an outbox row behind"
     );
+}
+
+/// A note made with a `project` property joins that project, as a found file's does and as
+/// desktop's projector links it (`note-project-links-projector.ts`). The CLI's `notes create
+/// --properties` and the app's own creates go through `create_with`.
+#[cfg(feature = "markdown")]
+#[test]
+fn a_note_created_with_a_project_property_joins_the_project() {
+    use memry_core::domain::projects::{self, NewProject};
+    use serde_json::json;
+
+    let (dir, vault) = vault("create-project");
+    let writer = vault
+        .notes_writer(MemoryStore::registered())
+        .expect("writer");
+    let project = NewProject {
+        id: Some("p-work"),
+        name: "Work",
+        description: None,
+        color: None,
+        icon: None,
+        statuses: None,
+    };
+    behind(&dir)
+        .call_blocking(|conn: &mut Connection| {
+            projects::create(conn, &project, "device-a", 1).map(drop)
+        })
+        .expect("the project");
+    let values = json!({ "project": ["Work"] }).as_object().cloned().unwrap();
+
+    let id = writer
+        .create_with("Plan", None, &[], Some(&values), None)
+        .expect("create");
+
+    let links = behind(&dir)
+        .call_blocking(|conn: &mut Connection| projects::links(conn, "p-work"))
+        .expect("the links");
+    let linked: Vec<_> = links.iter().map(|link| link.item_id.as_str()).collect();
+    assert_eq!(linked, [id.as_str()]);
 }
 
 #[test]
