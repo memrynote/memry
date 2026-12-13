@@ -35,6 +35,81 @@ pub fn list_active(
     )
 }
 
+/// The column `handleList` sorts on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ListSort {
+    Created,
+    /// `modified_at`, or `created_at` when a capture has none.
+    Modified,
+    Title,
+}
+
+/// One page of `handleList`: its filters, order and window.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ListPage {
+    pub item_type: Option<String>,
+    pub include_snoozed: bool,
+    pub sort: ListSort,
+    pub ascending: bool,
+    pub limit: u32,
+    pub offset: u32,
+}
+
+/// `handleList` (`apps/desktop/src/main/inbox/queries.ts:61-117`): one page of [`list_active`]'s
+/// rows, of `page.item_type` when given, in `page.sort` order, and how many rows it pages over.
+///
+/// Equal sort values keep [`list_active`]'s order (`created_at` newest first, then `id`), as the
+/// in-memory stable sort this replaced did; Electron's `ORDER BY` has no tie-break.
+///
+/// The page's ids come from `inbox_items` alone, so SQLite reads only that page's rows through
+/// `inbox_view` and its payload. The unary `+` keeps the planner off the `filed_at` and
+/// `archived_at` indexes: without it, it reads every unarchived row through
+/// `inbox_items_archived` and sorts them all before the LIMIT, where the default sort instead
+/// walks `inbox_items_created` and stops after the page (#7586).
+pub fn list_page(
+    conn: &Connection,
+    page: &ListPage,
+) -> Result<(Vec<InboxItem>, i64), StorageError> {
+    let (rows, count) = list_page_sql(page);
+    let items = select_items(conn, &rows, &[&page.item_type, &page.limit, &page.offset])?;
+    let total = conn
+        .query_row(&count, [&page.item_type], |row| row.get(0))
+        .map_err(failed)?;
+    Ok((items, total))
+}
+
+/// [`list_page`]'s page select (`?1` type, `?2` limit, `?3` offset) and its count (`?1`).
+fn list_page_sql(page: &ListPage) -> (String, String) {
+    let snooze = if page.include_snoozed {
+        ""
+    } else {
+        "AND +snoozed_until IS NULL"
+    };
+    // `inbox_view`'s rows: a capture whose payload is not valid JSON is not listed.
+    let listed = format!(
+        "+deleted_at IS NULL AND +filed_at IS NULL AND +archived_at IS NULL {snooze}
+           AND (?1 IS NULL OR +type = ?1)
+           AND EXISTS (SELECT 1 FROM inbox_view v WHERE v.id = inbox_items.id)"
+    );
+    let direction = if page.ascending { "ASC" } else { "DESC" };
+    let order = match page.sort {
+        ListSort::Created => format!("created_at {direction}, id"),
+        ListSort::Modified => {
+            format!("COALESCE(modified_at, created_at, 0) {direction}, created_at DESC, id")
+        }
+        ListSort::Title => format!("title {direction}, created_at DESC, id"),
+    };
+    (
+        format!(
+            "SELECT {COLUMNS} FROM inbox_view
+              WHERE id IN (SELECT id FROM inbox_items WHERE {listed}
+                            ORDER BY {order} LIMIT ?2 OFFSET ?3)
+              ORDER BY {order}"
+        ),
+        format!("SELECT count(*) FROM inbox_items WHERE {listed}"),
+    )
+}
+
 /// Active captures per type (`handleGetStats().itemsByType`), every known
 /// type present, zero included, in the filter menu's order; a type a newer
 /// build wrote is appended.
@@ -342,4 +417,44 @@ pub fn filed_voice(conn: &Connection, path: &str) -> Result<Option<FiledVoice>, 
         })
         .map_err(failed)?;
     rows.next().transpose().map_err(failed)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::storage::open_data;
+
+    /// The default page walks `inbox_items_created` and stops after the page, instead of reading
+    /// every unarchived row through `inbox_items_archived` and sorting them all (#7586).
+    #[test]
+    fn the_default_page_walks_the_created_index() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = open_data(&dir.path().join("data.db")).unwrap();
+        let (rows, _) = list_page_sql(&ListPage {
+            item_type: None,
+            include_snoozed: false,
+            sort: ListSort::Created,
+            ascending: false,
+            limit: 100,
+            offset: 0,
+        });
+        let plan: Vec<String> = db
+            .read_blocking(|conn| {
+                let mut statement = conn
+                    .prepare(&format!("EXPLAIN QUERY PLAN {rows}"))
+                    .map_err(failed)?;
+                statement
+                    .query_map(params![None::<String>, 100, 0], |row| row.get(3))
+                    .map_err(failed)?
+                    .collect::<rusqlite::Result<_>>()
+                    .map_err(failed)
+            })
+            .unwrap();
+        assert!(
+            plan.iter().any(|step| step.contains("inbox_items_created"))
+                && !plan.iter().any(|step| step.contains("inbox_items_archived")
+                    || step.contains("inbox_items_filed")),
+            "{plan:?}"
+        );
+    }
 }

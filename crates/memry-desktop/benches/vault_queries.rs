@@ -19,7 +19,10 @@
 //! `tasks: list 100` and `inbox: list 100` are the queries Electron's benchmark times
 //! (`apps/desktop/scripts/sqlite-memory-benchmark.ts:445-453`) over the same corpus
 //! (`apps/docs/src/architecture/local-storage.md:759-769`), so `perf/budgets.json` compares their
-//! p50 with Electron's. `tasks: all view` and `inbox: list` load every record and have no Electron
+//! p50 with Electron's. `inbox: list 100` times the product's first inbox page,
+//! `InboxItems::list` with limit 100 (the `inbox_list` command, Electron's `handleList`): the
+//! page, its tags, its total and the rows shaped for the renderer, where Electron's row times its
+//! two-column select alone. `tasks: all view` and `inbox: list` load every record and have no Electron
 //! counterpart.
 //!
 //! `inbox: search` is the search's inbox group alone (`fts_inbox`, limit 20, the one-word query
@@ -36,8 +39,6 @@
 
 #[path = "../tests/device_key/mod.rs"]
 mod device_key;
-#[path = "../tests/inbox_page/mod.rs"]
-mod inbox_page;
 
 use std::hint::black_box;
 use std::path::Path;
@@ -58,6 +59,7 @@ use memry_core::storage::vec::{self, EMBEDDING_DIMENSION, VecTable};
 use memry_desktop::notes::identity::NotesIdentity;
 use memry_desktop::notes::index::NoteIndex;
 use memry_desktop::registry::{AppConfig, VaultRegistry};
+use memry_desktop::services::inbox_items::{InboxItems, InboxListInput};
 use memry_desktop::session::{OpenSource, OpenVault, Session};
 use memry_desktop::vault::consumer::{Applied, VaultTier};
 use tokio::sync::broadcast::error::TryRecvError;
@@ -140,6 +142,7 @@ struct Vault {
     tasks: Arc<memry_core::api::tasks::Tasks>,
     task_store: TaskStore,
     inbox: Arc<memry_core::api::inbox::Inbox>,
+    inbox_items: InboxItems,
     _session: Session,
     _dir: tempfile::TempDir,
 }
@@ -238,6 +241,7 @@ fn build() -> Vault {
             })
             .expect("task");
     }
+    let inbox_items = InboxItems::open(&open, store.clone()).expect("inbox items");
     let inbox = open.vault.inbox(store).expect("inbox");
     for i in 0..INBOX {
         let (topic, follows) = TOPICS[i % TOPICS.len()];
@@ -283,6 +287,7 @@ fn build() -> Vault {
         tasks,
         task_store,
         inbox,
+        inbox_items,
         _session: session,
         _dir: dir,
     }
@@ -331,21 +336,24 @@ fn main() {
     // Electron's `listTasks(dataDb, { limit: 100 })`: its defaults are `ListQuery::default()`
     // (`apps/desktop/src/main/database/queries/tasks.ts:97-111`).
     let task_page = ListQuery::default();
-    let data = vault.open.vault.db_handle();
     let read_inbox_page = || {
-        data.read_blocking(|conn| {
-            inbox_page::inbox_page(conn, inbox_page::INBOX_PAGE).map_err(|err| {
-                StorageError::Failed {
-                    what: err.to_string(),
-                }
+        vault
+            .inbox_items
+            .list(InboxListInput {
+                limit: Some(100),
+                ..InboxListInput::default()
             })
-        })
-        .expect("inbox page")
+            .expect("inbox page")
     };
     // Both rows time a full page, as Electron's do over its corpus.
     let full_task_page = vault.task_store.list(&task_page).expect("task page");
     assert_eq!(full_task_page.tasks.len(), 100, "a full task page");
-    assert_eq!(read_inbox_page().len(), 100, "a full inbox page");
+    let first_inbox_page = read_inbox_page();
+    assert_eq!(
+        (first_inbox_page.items.len(), first_inbox_page.total),
+        (100, INBOX as u32),
+        "a full inbox page"
+    );
     let index = vault.open.search.index_handle();
     let probe = seeded_vector(VECTORS);
     let nearest = || {

@@ -12,7 +12,6 @@ mod device_key;
 mod electron_profile;
 mod embedding_lane;
 mod import_support;
-mod inbox_page;
 mod index_support;
 mod move_tree;
 mod on_warning;
@@ -358,8 +357,8 @@ mod inbox_jobs_retry;
 mod inbox_jobs_voice;
 #[path = "inbox_link_editor.rs"]
 mod inbox_link_editor;
-#[path = "inbox_page_query.rs"]
-mod inbox_page_query;
+#[path = "inbox_list_page.rs"]
+mod inbox_list_page;
 #[path = "inbox_review.rs"]
 mod inbox_review;
 #[path = "index_note_date_reminders.rs"]
