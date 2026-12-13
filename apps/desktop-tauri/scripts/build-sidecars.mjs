@@ -80,8 +80,10 @@ export function sidecarBuild(crate, bin, triple, env = process.env) {
     // embeddings are CPU-bound, so the worker builds at 3. At "s" it was also larger: 45.0 MB
     // against 36.8 MB on Linux x64. At 3 it shares no compiled crate with the app or the CLI, so
     // it gets a target dir of its own and builds while the CLI does: cargo locks a target dir for
-    // the whole build, and each fat-LTO link runs on one core (#7573).
-    targetDir = join(targetDir, 'sidecar-worker')
+    // the whole build, and each fat-LTO link runs on one core (#7573). One letter: MSBuild fails
+    // on a path over 260 chars, and whisper.cpp's cmake checks already come within 14 of that on
+    // Windows CI.
+    targetDir = join(targetDir, 'w')
     args.push('--config', 'profile.release.opt-level=3', '--target-dir', targetDir)
   } else {
     // Resolves features as `tauri build` does for the app (`--features tauri/custom-protocol`), so
@@ -125,6 +127,9 @@ async function main(argv) {
   run(process.execPath, ['scripts/fetch-tesseract-sources.mjs'])
   const binaries = join(TAURI_DIR, 'binaries')
   mkdirSync(binaries, { recursive: true })
+  // rustup installs what `crates/rust-toolchain.toml` lists on the first cargo run there; two
+  // concurrent first runs race on its download dir and one fails.
+  run('cargo', ['--version'], join(ROOT, 'crates'))
   const builds = SIDECARS.map(({ crate, bin }) => ({ bin, ...sidecarBuild(crate, bin, triple) }))
   const results = await Promise.allSettled(builds.map(({ args, cwd }) => cargo(args, cwd)))
   const failed = results.filter((result) => result.status === 'rejected')

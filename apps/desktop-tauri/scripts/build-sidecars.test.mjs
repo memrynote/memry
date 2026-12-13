@@ -73,12 +73,12 @@ describe('build-sidecars', () => {
     const cli = (env) => sidecarBuild('memrynote-cli', 'memrynote-cli', 'aarch64-apple-darwin', env)
     assert.equal(
       worker({}).output,
-      join(crates, 'target/sidecar-worker/x86_64-pc-windows-msvc/release/memry-ml-worker.exe')
+      join(crates, 'target/w/x86_64-pc-windows-msvc/release/memry-ml-worker.exe')
     )
     assert.ok(
       worker({})
         .args.join(' ')
-        .endsWith(`--target-dir ${join(crates, 'target/sidecar-worker')}`)
+        .endsWith(`--target-dir ${join(crates, 'target/w')}`)
     )
     assert.equal(cli({}).output, join(crates, 'target/aarch64-apple-darwin/release/memrynote-cli'))
     assert.equal(
@@ -87,7 +87,7 @@ describe('build-sidecars', () => {
     )
     assert.equal(
       worker({ CARGO_TARGET_DIR: 'out' }).output,
-      join(crates, 'out/sidecar-worker/x86_64-pc-windows-msvc/release/memry-ml-worker.exe')
+      join(crates, 'out/w/x86_64-pc-windows-msvc/release/memry-ml-worker.exe')
     )
   })
 
