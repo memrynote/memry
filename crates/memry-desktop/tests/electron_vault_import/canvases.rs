@@ -335,22 +335,17 @@ fn a_scene_over_the_sync_cap_imports_and_queues_no_push() {
 }
 
 /// `canvas-handler.ts:457-480`: Electron seeds a live unclocked canvas after its next pull, which
-/// a version another device pushed first wins, so a vault with a device holding one is refused.
-/// One whose push Electron skips (no document) or the cap holds back does not refuse it.
+/// a version another device pushed first wins (#3554). A signed-in vault holding one imports it
+/// with no clock and no outbox row, and the core's pass seed queues its create; a deleted one, or
+/// one whose scene the cap holds, it holds back. One with no document is dropped, as Electron
+/// never pushes it.
 #[test]
-fn an_unclocked_canvas_of_a_signed_in_vault_is_refused_unless_it_never_pushes() {
+fn an_unclocked_canvas_of_a_signed_in_vault_is_left_to_the_seed() {
     let unclocked = [("clock", Value::Null), ("last_synced_at", Value::Null)];
     let vault = Vault::new();
     let conn = vault.data_conn();
     canvas(&conn, "c-new", &unclocked);
     document(&vault, "canvases/c-new.excalidraw", "c-new", DRAWN);
-    drop(conn);
-    assert_refused(&vault, |e| {
-        matches!(e, ImportError::UnsyncedChanges { table: "canvases" })
-    });
-
-    let vault = Vault::new();
-    let conn = vault.data_conn();
     canvas(&conn, "c-gone", &unclocked);
     canvas(
         &conn,
@@ -368,6 +363,10 @@ fn an_unclocked_canvas_of_a_signed_in_vault_is_refused_unless_it_never_pushes() 
     assert_eq!(report.checks_passed, vec![1, 2, 4, 5, 6]);
     assert_eq!(report.dropped.get("canvasesWithoutDocument"), Some(&1));
     assert_eq!(outbox(&vault), Vec::<String>::new());
+
+    let seeded = memry_core::domain::unclocked_seed::seed(&core(&vault), "device-core", NOW_MS);
+    assert_eq!(seeded.unwrap(), [("canvas".to_owned(), "c-new".to_owned())]);
+    assert_eq!(outbox(&vault), ["canvas:c-new:create"]);
 }
 
 /// `canvas/reconcile.ts:522-541`: a document moved or renamed under `canvases/` while Electron

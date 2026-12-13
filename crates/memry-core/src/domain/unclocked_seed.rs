@@ -11,21 +11,31 @@
 //! matches spellings without case.
 
 use rusqlite::Connection;
+use serde_json::Value;
 
+use super::calendar_items::merge::EVENT_SYNCABLE_FIELDS;
+use super::canvas::{SyncHold, sync_hold};
 use super::notes::{failed, next_clock};
 use super::recreate::recreate_clock;
 use crate::api::errors::StorageError;
 use crate::api::tasks_write::now_ms;
 use crate::domain::note_files::is_local_only;
+use crate::storage::import::enqueue_without_provider_push;
+use crate::storage::repositories::schema::Object;
 use crate::storage::repositories::{Change, StoredPayload, sync_items};
 use crate::storage::{Db, nested_tx};
+use crate::sync::clock::VectorClock;
 use crate::sync::engine::PassSeed;
+use crate::sync::field_merge::init_all_field_clocks;
 use crate::sync::hardening::purged::RECREATABLE_AFTER_PURGE_ITEM_TYPES;
 use crate::sync::{outbox, store};
 
-/// The types whose handlers seed unclocked rows, less `tag_definition` ([`super::tag_mint`]) and
-/// the types an import does not stage yet.
-pub const SEEDED_TYPES: [&str; 7] = [
+/// The types whose handlers seed unclocked rows, less `tag_definition` ([`super::tag_mint`]).
+/// From `inbox` on, the rows a signed-in Electron vault still owed the server (#3554): Electron's
+/// `seedUnclocked` in `inbox-handler.ts:176-193`, `calendar-event-handler.ts:247-266`, and the
+/// source, binding, external event, bookmark, reminder and filter handlers under
+/// `packages/sync-client/src/item-handlers/`, and `canvas-handler.ts:457-480`.
+pub const SEEDED_TYPES: [&str; 16] = [
     "folder_config",
     "property_definition",
     "tag_category",
@@ -33,6 +43,15 @@ pub const SEEDED_TYPES: [&str; 7] = [
     "custom_icon",
     "note",
     "journal",
+    "inbox",
+    "calendar_source",
+    "calendar_event",
+    "calendar_binding",
+    "calendar_external_event",
+    "bookmark",
+    "reminder",
+    "filter",
+    "canvas",
 ];
 
 /// Gives each live unclocked record of [`SEEDED_TYPES`] that no pull touched its first clock under
@@ -44,7 +63,13 @@ pub const SEEDED_TYPES: [&str; 7] = [
 /// - a `relation` property definition stays local (`isPersistableDefinitionType`);
 /// - a local-only note stays local;
 /// - a note or journal day with a delete clock is a leftover of the delete and is held back
-///   (`seedSkipsDeletedNote`).
+///   (`seedSkipsDeletedNote`);
+/// - an anchored date-pill reminder still `pending` or `triggered` stays local
+///   (`reminder-handler.ts:224-238`): each device derives its own;
+/// - a deleted canvas is held back, as a create would resurrect it, and so is one whose scene
+///   the sync cap holds ([`sync_hold`]), as the core holds its own saves;
+/// - a calendar event's field clocks are seeded from its first clock (`initAllFieldClocks`);
+/// - no calendar provider push is queued: Electron's seed queues the memrynote push only.
 ///
 /// Idempotent: a seeded record has a clock. Returns the seeded `(type, id)`s.
 pub fn seed(
@@ -74,6 +99,15 @@ pub fn seed(
                     || store::tombstone_clock(&tx, &item_type, &item_id)?.is_some()
             }
             "journal" => store::tombstone_clock(&tx, &item_type, &item_id)?.is_some(),
+            "reminder" => anchored_date_pill(stored.object()),
+            "canvas" => {
+                let object = stored.object();
+                !object.get("deletedAt").is_none_or(Value::is_null)
+                    || object
+                        .get("scene")
+                        .and_then(Value::as_str)
+                        .is_none_or(|scene| sync_hold(scene) != SyncHold::Queued)
+            }
             _ => false,
         };
         if held {
@@ -84,18 +118,38 @@ pub fn seed(
         } else {
             next_clock(stored.object(), device_id)?
         };
-        sync_items::apply_local_edit_in(
-            &tx,
-            &item_type,
-            &item_id,
-            &[("clock", Change::Set(clock))],
-            now_ms,
-        )?;
-        outbox::enqueue(&tx, &outbox::Change::create(&item_type, &item_id), now_ms)?;
+        let mut changes = Vec::with_capacity(2);
+        if item_type == "calendar_event" {
+            let first: VectorClock =
+                serde_json::from_value(clock.clone()).map_err(|error| StorageError::Failed {
+                    what: format!("a minted clock is no vector clock: {error}"),
+                })?;
+            let fields = init_all_field_clocks(&first, &EVENT_SYNCABLE_FIELDS);
+            let fields = serde_json::to_value(fields).map_err(|error| StorageError::Failed {
+                what: format!("field clocks will not serialise: {error}"),
+            })?;
+            changes.push(("fieldClocks", Change::Set(fields)));
+        }
+        changes.push(("clock", Change::Set(clock)));
+        sync_items::apply_local_edit_in(&tx, &item_type, &item_id, &changes, now_ms)?;
+        enqueue_without_provider_push(&tx, &outbox::Change::create(&item_type, &item_id), now_ms)?;
         seeded.push((item_type, item_id));
     }
     tx.commit().map_err(failed)?;
     Ok(seeded)
+}
+
+/// `reminder-handler.ts:224-238`: a `note_date` reminder with an anchor, still `pending` or
+/// `triggered`, is derived on each device from its note and never seeded.
+fn anchored_date_pill(reminder: &Object) -> bool {
+    reminder.get("targetType").and_then(Value::as_str) == Some("note_date")
+        && reminder
+            .get("anchorId")
+            .is_some_and(|anchor| !anchor.is_null())
+        && matches!(
+            reminder.get("status").and_then(Value::as_str),
+            Some("pending" | "triggered")
+        )
 }
 
 /// The live records of [`SEEDED_TYPES`] this device holds with no clock, which no pull touched.

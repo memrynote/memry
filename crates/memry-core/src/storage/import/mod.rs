@@ -52,6 +52,7 @@ pub use local::{
 pub use locks::{ImportFileMode, ImportLockBaseline};
 pub use nav::{ImportGraphLayout, ImportOpened, ImportSearchRecent};
 pub use notes::{ImportNoteFile, ImportNoteSnapshot};
+pub(crate) use outbox::enqueue_without_provider_push;
 pub use outbox::{ImportDeleted, ImportQueued, ImportTombstoneClock};
 pub use readwise::{ImportReadwiseHighlight, ImportReadwiseLink, ImportReadwiseRunState};
 pub use records::ImportRecord;

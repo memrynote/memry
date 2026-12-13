@@ -91,14 +91,11 @@ impl ImportWriter {
                 item_id: item.item_id.clone(),
                 op: item.op,
             };
-            let held = match item.provider_push {
-                true => None,
-                false => Some(provider_pushes(&tx, &item.item_id)?),
+            let id = match item.provider_push {
+                true => outbox::enqueue(&tx, &change, item.enqueued_at)?,
+                false => enqueue_without_provider_push(&tx, &change, item.enqueued_at)?,
             };
-            queued.push(outbox::enqueue(&tx, &change, item.enqueued_at)?.is_some());
-            if let Some(held) = held {
-                drop_provider_pushes(&tx, &item.item_id, &held)?;
-            }
+            queued.push(id.is_some());
         }
         tx.commit().map_err(failed)?;
         Ok(queued)
@@ -163,6 +160,20 @@ impl ImportWriter {
     pub fn is_local_only_note(&self, id: &str) -> Result<bool, StorageError> {
         crate::domain::note_files::is_local_only(&self.data, id)
     }
+}
+
+/// [`outbox::enqueue`] of a change that queues no calendar provider push of its own: Electron's
+/// `seedUnclocked` and its sweeps queue only the memrynote push, and write to a provider only on
+/// a local edit. A provider push already queued for the id stays.
+pub(crate) fn enqueue_without_provider_push(
+    tx: &Connection,
+    change: &Change,
+    now_ms: i64,
+) -> Result<Option<i64>, StorageError> {
+    let held = provider_pushes(tx, change.item_id())?;
+    let id = outbox::enqueue(tx, change, now_ms)?;
+    drop_provider_pushes(tx, change.item_id(), &held)?;
+    Ok(id)
 }
 
 /// The `source_type` of each provider push queued for `source_id`.

@@ -7,13 +7,12 @@ use memry_core::domain::reminders::{self, fire};
 use memry_core::domain::saved_filters;
 use memry_core::storage::import::DATA_FILE;
 use memry_core::storage::repositories::instants::to_epoch_ms;
-use memry_desktop::electron_import::ImportError;
 use rusqlite::Connection;
 use rusqlite::types::Value;
 
 use super::inbox_calendar::{int, seed};
 use super::queue::text;
-use super::{NOW_MS, Vault, assert_refused, import};
+use super::{NOW_MS, Vault, import};
 
 const C: &str = "2026-01-02T03:04:05.000Z";
 const M: &str = "2026-01-03T03:04:05.000Z";
@@ -308,26 +307,38 @@ fn a_clocked_filter_never_pushed_is_queued_as_a_create() {
     );
 }
 
-/// `seedUnclocked` runs after a pull this import cannot run, so a signed-in vault owing one is
-/// refused, as the Inbox and calendar are.
+/// #3554: `seedUnclocked` runs after the pull, so a signed-in vault's unclocked reminders and
+/// filters import with no clock and no outbox row, and the core's pass seed queues their creates.
+/// An anchored pending date-pill reminder stays unclocked, as Electron's seed skips it.
 #[test]
-fn unclocked_reminders_and_filters_of_a_signed_in_vault_are_refused() {
+fn unclocked_reminders_and_filters_of_a_signed_in_vault_are_left_to_the_seed() {
     let unclocked = [("clock", Value::Null), ("synced_at", Value::Null)];
     let vault = Vault::new();
-    reminder(&vault.data_conn(), "r", &unclocked);
-    assert_refused(&vault, |e| {
-        matches!(e, ImportError::UnsyncedChanges { table: "reminders" })
-    });
-    let vault = Vault::new();
-    filter(&vault.data_conn(), "f", &unclocked);
-    assert_refused(&vault, |e| {
-        matches!(
-            e,
-            ImportError::UnsyncedChanges {
-                table: "saved_filters"
-            }
-        )
-    });
+    let conn = vault.data_conn();
+    reminder(&conn, "r", &unclocked);
+    reminder(
+        &conn,
+        "r-pill",
+        &[
+            unclocked[0].clone(),
+            unclocked[1].clone(),
+            ("target_type", text("note_date")),
+            ("anchor_id", text("a-1")),
+        ],
+    );
+    filter(&conn, "f", &unclocked);
+    drop(conn);
+    import(&vault);
+    let core = core(&vault);
+    assert_eq!(outbox(&core), Vec::<String>::new());
+
+    memry_core::domain::unclocked_seed::seed(&core, "device-core", NOW_MS).unwrap();
+    assert_eq!(outbox(&core), ["filter:f:create", "reminder:r:create"]);
+    assert_eq!(
+        column(&core, "clock", "reminder", "r").as_deref(),
+        Some(r#"{"device-core":1}"#)
+    );
+    assert_eq!(column(&core, "clock", "reminder", "r-pill"), None);
 }
 
 /// #7249: without a device, the rows `seedUnclocked` would push are queued as creates under

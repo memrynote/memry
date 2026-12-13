@@ -30,7 +30,8 @@
 //!   filing a conflict copy (`canvas/settle.rs`).
 //!
 //! An unclocked canvas is Electron's to seed after a pull (`canvas-handler.ts:457-480`): with a
-//! sync device the import refuses it ([`refuse_unsynced`]); without one [`never_synced`] queues it.
+//! sync device the core's sync pass seeds it ([`memry_core::domain::unclocked_seed`]); without one
+//! [`never_synced`] queues it.
 //! Electron has no dirty sweep for canvases (`dirty-recovery.ts:575`).
 //!
 //! [`never_synced`]: super::replay::never_synced
@@ -66,7 +67,6 @@ const ASSETS: &str = "canvas_assets";
 /// One `canvases` row as the import stages it.
 struct Canvas {
     record: ImportRecord,
-    clocked: bool,
     document: Document,
 }
 
@@ -88,7 +88,7 @@ pub fn canvases(ctx: &mut TableCtx<'_>) -> Result<TableStats, ImportError> {
     let canvases = read(ctx.source, ctx.vault_dir)?;
     let mut stats = TableStats::default();
     let mut dropped: HashMap<&'static str, u64> = HashMap::new();
-    let (mut records, mut files, mut over_cap, mut owed) = (Vec::new(), Vec::new(), 0, false);
+    let (mut records, mut files, mut over_cap) = (Vec::new(), Vec::new(), 0);
     let mut moved = 0;
     for mut canvas in canvases {
         match canvas.document {
@@ -103,7 +103,6 @@ pub fn canvases(ctx: &mut TableCtx<'_>) -> Result<TableStats, ImportError> {
             } => {
                 moved += u64::from(was_moved);
                 over_cap += u64::from(held);
-                owed |= !held && !canvas.clocked;
                 files.push(file);
             }
             Document::Deleted(file) => files.extend(file),
@@ -111,7 +110,6 @@ pub fn canvases(ctx: &mut TableCtx<'_>) -> Result<TableStats, ImportError> {
         super::unknown_fields::merge_into(ctx.source, &mut canvas.record)?;
         records.push(canvas.record);
     }
-    refuse_unsynced(ctx, owed)?;
     ctx.writer.put_records(&records, ctx.now_ms)?;
     ctx.writer.put_canvas_files(&files, ctx.now_ms)?;
     stats.written = records.len() as u64;
@@ -126,20 +124,6 @@ pub fn canvases(ctx: &mut TableCtx<'_>) -> Result<TableStats, ImportError> {
         }
     }
     Ok(stats)
-}
-
-/// `never_synced.rs` `refuse_if_owed` for canvases: Electron's seed queues every live unclocked
-/// row, but pushes only one whose document reads and whose scene fits the cap, so only such a
-/// canvas refuses a vault with a sync device.
-fn refuse_unsynced(ctx: &TableCtx<'_>, owed: bool) -> Result<(), ImportError> {
-    if !owed || ctx.electron_device_id.is_none() {
-        return Ok(());
-    }
-    tracing::warn!(
-        table = TABLE,
-        "electron import refused: rows the previous app has not synced yet"
-    );
-    Err(ImportError::UnsyncedChanges { table: TABLE })
 }
 
 /// Whether the staged record `(item_type, item_id)` is a canvas whose scene is over the sync cap,
@@ -240,7 +224,6 @@ fn read(source: &Connection, vault: &Path) -> Result<Vec<Canvas>, ImportError> {
             Value::from(text(row, "owner_note_id")?),
         );
         let clock = parse_clock(text(row, "clock")?.as_deref(), TABLE, rowid)?;
-        let clocked = clock.is_some();
         payload.insert("clock".into(), clock.unwrap_or(Value::Null));
         payload.insert("deletedAt".into(), Value::from(deleted_at));
         canvases.push(Canvas {
@@ -250,7 +233,6 @@ fn read(source: &Connection, vault: &Path) -> Result<Vec<Canvas>, ImportError> {
                 payload: js_json::stringify(&Value::Object(payload)),
                 synced_at: get(row, TABLE, rowid, "last_synced_at")?,
             },
-            clocked,
             document,
         });
     }

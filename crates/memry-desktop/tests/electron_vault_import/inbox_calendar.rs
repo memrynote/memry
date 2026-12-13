@@ -544,21 +544,24 @@ fn a_local_only_inbox_item_is_refused() {
     });
 }
 
-/// A source table and a seed of one row in it.
-type Case = (&'static str, fn(&Connection));
+/// The outbox rows one seeded row leaves, and the seed of that row.
+type Case = (&'static [&'static str], fn(&Connection));
 
-/// Electron re-pushes these at its next start (dirty sweeps, `seedUnclocked`); the import has
-/// no replay for them yet, so it refuses rather than stage the vault without the push.
+/// #3554: Electron re-pushes these at its next signed-in start. Its dirty sweeps queue a clocked
+/// Inbox capture edited since its push as an update and a clocked bookmark never pushed as a
+/// create, each ticked under the device (`dirty-recovery.ts:224-248,377-387`); the import queues
+/// them the same. Its `seedUnclocked` runs after the pull, so an unclocked row is staged with no
+/// clock and no outbox row, for the core's pass seed.
 #[test]
-fn rows_electron_would_re_push_at_start_are_refused() {
+fn rows_electron_would_re_push_at_start_are_swept_or_left_to_the_seed() {
     let cases: [Case; 7] = [
-        ("inbox_items", |c| {
+        (&["inbox:i:upsert"], |c| {
             inbox_item(c, "i", &[("synced_at", Value::Null)])
         }),
-        ("inbox_items", |c| {
+        (&["inbox:i:upsert"], |c| {
             inbox_item(c, "i", &[("modified_at", text(S)), ("synced_at", text(M))])
         }),
-        ("bookmarks", |c| {
+        (&["bookmark:b:create"], |c| {
             seed(
                 c,
                 "bookmarks",
@@ -570,7 +573,7 @@ fn rows_electron_would_re_push_at_start_are_refused() {
                 ],
             )
         }),
-        ("calendar_events", |c| {
+        (&[], |c| {
             seed(
                 c,
                 "calendar_events",
@@ -581,14 +584,12 @@ fn rows_electron_would_re_push_at_start_are_refused() {
                 ],
             )
         }),
-        ("calendar_external_events", |c| {
+        (&[], |c| {
             source(c, "s", "google", text(r#"{"d":1}"#), &[]);
             external(c, "x", "s", &[("clock", Value::Null)]);
         }),
-        ("calendar_sources", |c| {
-            source(c, "s", "google", Value::Null, &[])
-        }),
-        ("calendar_bindings", |c| {
+        (&[], |c| source(c, "s", "google", Value::Null, &[])),
+        (&[], |c| {
             seed(
                 c,
                 "calendar_bindings",
@@ -605,14 +606,31 @@ fn rows_electron_would_re_push_at_start_are_refused() {
             )
         }),
     ];
-    for (table, seed_case) in cases {
+    for (queued, seed_case) in cases {
         let vault = Vault::new();
         seed_case(&vault.data_conn());
-        assert_refused(
-            &vault,
-            |e| matches!(e, ImportError::UnsyncedChanges { table: t } if *t == table),
-        );
+        import(&vault);
+        assert_eq!(outbox(&core(&vault)), queued);
     }
+}
+
+fn outbox(core: &Connection) -> Vec<String> {
+    let mut stmt = core
+        .prepare("SELECT item_type || ':' || item_id || ':' || op FROM outbox ORDER BY 1")
+        .unwrap();
+    stmt.query_map([], |row| row.get(0))
+        .unwrap()
+        .collect::<Result<_, _>>()
+        .unwrap()
+}
+
+fn clock(core: &Connection, item_type: &str, id: &str) -> Option<String> {
+    core.query_row(
+        "SELECT clock FROM sync_items WHERE item_type = ?1 AND item_id = ?2",
+        [item_type, id],
+        |row| row.get(0),
+    )
+    .unwrap()
 }
 
 /// A profile that never signed in: a captured page, an Inbox capture edited offline, a Google
@@ -749,24 +767,67 @@ fn rows_of_a_never_signed_in_vault_import_as_local_rows_owed_to_the_first_push()
     assert_eq!(report.queued.get("neverSyncedRecordsQueued"), Some(&7));
 }
 
-/// The same rows under a profile with a sync device are still refused: Electron sends them at
-/// its next signed-in start, after a pull this import cannot run.
+/// #3554: the same rows under a profile with a sync device. The Inbox capture edited offline is
+/// swept, its `_offline` tick rebound to the device and ticked once (`enqueueUpdate`); every
+/// unclocked row is staged as is, and the core's pass seed then gives each its first clock and
+/// queues its create, with the event's field clocks and no calendar provider push, as
+/// Electron's `seedUnclocked` does after its pull.
 #[test]
-fn unsynced_rows_of_a_signed_in_vault_are_still_refused() {
+fn unsynced_rows_of_a_signed_in_vault_are_swept_or_seeded_after_the_pull() {
     let vault = Vault::new();
-    inbox_item(
-        &vault.data_conn(),
-        "i",
-        &[("clock", Value::Null), ("synced_at", Value::Null)],
+    seed_never_signed_in(&vault.data_conn());
+    import(&vault);
+    let core = core(&vault);
+    assert_eq!(outbox(&core), ["inbox:edited:upsert"]);
+    assert_eq!(
+        clock(&core, "inbox", "edited").as_deref(),
+        Some(r#"{"device-electron":2}"#)
     );
-    assert_refused(&vault, |e| {
-        matches!(
-            e,
-            ImportError::UnsyncedChanges {
-                table: "inbox_items"
-            }
-        )
-    });
+    let unclocked = [
+        ("bookmark", "bm"),
+        ("calendar_binding", "bd"),
+        ("calendar_event", "ev"),
+        ("calendar_external_event", "x"),
+        ("calendar_source", "src"),
+        ("inbox", "page"),
+    ];
+    for (item_type, id) in unclocked {
+        assert_eq!(clock(&core, item_type, id), None, "{item_type}");
+    }
+    let pushes = |core: &Connection| one::<i64>(core, "SELECT count(*) FROM calendar_push_queue");
+    let provider_pushes = pushes(&core);
+
+    let mut seeded =
+        memry_core::domain::unclocked_seed::seed(&core, "device-core", NOW_MS).unwrap();
+    seeded.sort();
+    let want: Vec<(String, String)> = unclocked
+        .iter()
+        .map(|(t, id)| ((*t).to_owned(), (*id).to_owned()))
+        .collect();
+    assert_eq!(seeded, want);
+    assert_eq!(
+        outbox(&core),
+        [
+            "bookmark:bm:create",
+            "calendar_binding:bd:create",
+            "calendar_event:ev:create",
+            "calendar_external_event:x:create",
+            "calendar_source:src:create",
+            "inbox:edited:upsert",
+            "inbox:page:create",
+        ]
+    );
+    assert_eq!(
+        clock(&core, "inbox", "page").as_deref(),
+        Some(r#"{"device-core":1}"#)
+    );
+    let event: serde_json::Value =
+        serde_json::from_str(&payload(&core, "calendar_event", "ev")).unwrap();
+    assert_eq!(
+        event["fieldClocks"]["title"],
+        serde_json::json!({"device-core": 1})
+    );
+    assert_eq!(pushes(&core), provider_pushes, "no provider push");
 }
 
 #[test]

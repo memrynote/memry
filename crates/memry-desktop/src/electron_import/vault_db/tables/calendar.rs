@@ -15,10 +15,6 @@ use serde_json::Value;
 
 use super::inbox::{Columns, Kind, payload_records, push_dropped};
 use super::records::malformed;
-use super::replay::never_synced::{
-    BOOKMARKS, CALENDAR_BINDINGS, CALENDAR_EVENTS, CALENDAR_EXTERNAL_EVENTS, CALENDAR_SOURCES,
-    refuse_if_owed,
-};
 use super::row_dumps::column;
 use super::tags::drizzle_bool;
 use super::{SourceDb, TableStats};
@@ -154,7 +150,6 @@ fn count(ctx: &TableCtx<'_>, sql: &str) -> Result<u64, ImportError> {
 }
 
 pub fn calendar_sources(ctx: &mut TableCtx<'_>) -> Result<TableStats, ImportError> {
-    refuse_if_owed(ctx, &CALENDAR_SOURCES)?;
     let eventkit = count(
         ctx,
         &format!("SELECT count(*) FROM calendar_sources WHERE provider = {EVENTKIT}"),
@@ -189,12 +184,10 @@ fn eventkit_calendars(ctx: &TableCtx<'_>) -> Result<Vec<(String, String)>, Impor
 }
 
 pub fn calendar_events(ctx: &mut TableCtx<'_>) -> Result<TableStats, ImportError> {
-    refuse_if_owed(ctx, &CALENDAR_EVENTS)?;
     payload_records(ctx, "calendar_events", "calendar_event", EVENT_COLUMNS, "")
 }
 
 pub fn calendar_bindings(ctx: &mut TableCtx<'_>) -> Result<TableStats, ImportError> {
-    refuse_if_owed(ctx, &CALENDAR_BINDINGS)?;
     payload_records(
         ctx,
         "calendar_bindings",
@@ -205,7 +198,6 @@ pub fn calendar_bindings(ctx: &mut TableCtx<'_>) -> Result<TableStats, ImportErr
 }
 
 pub fn bookmarks(ctx: &mut TableCtx<'_>) -> Result<TableStats, ImportError> {
-    refuse_if_owed(ctx, &BOOKMARKS)?;
     payload_records(ctx, "bookmarks", "bookmark", BOOKMARK_COLUMNS, "")
 }
 
@@ -213,7 +205,6 @@ pub fn bookmarks(ctx: &mut TableCtx<'_>) -> Result<TableStats, ImportError> {
 /// archived ones are gone from the feed and dropped).
 pub fn calendar_external_events(ctx: &mut TableCtx<'_>) -> Result<TableStats, ImportError> {
     const TABLE: &str = "calendar_external_events";
-    refuse_if_owed(ctx, &CALENDAR_EXTERNAL_EVENTS)?;
     let of_provider = |condition: &str| {
         format!(
             "SELECT count(*) FROM calendar_external_events e

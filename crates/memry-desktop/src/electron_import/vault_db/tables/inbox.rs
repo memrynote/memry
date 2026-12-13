@@ -12,7 +12,6 @@ use serde_json::{Map, Value};
 
 use super::js_json;
 use super::records::{malformed, records};
-use super::replay::never_synced::{self, refuse_if_owed};
 use super::row_dumps::{column, json_column, synced_at};
 use super::tags::drizzle_bool;
 use super::{SourceDb, TableStats};
@@ -140,7 +139,6 @@ pub fn inbox_items(ctx: &mut TableCtx<'_>) -> Result<TableStats, ImportError> {
             "a local-only inbox item, which this build cannot keep off the sync server",
         ));
     }
-    refuse_if_owed(ctx, &never_synced::INBOX)?;
     payload_records(ctx, TABLE, "inbox", INBOX_COLUMNS, "")
 }
 
