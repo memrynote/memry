@@ -102,7 +102,22 @@ impl NoteIdentity for Creates {
     }
 }
 
+/// Closes the session when the test's [`Env`] drops, as the app closes its vault at quit. An open
+/// vault outlives its dropped session: the open's background tasks (the note index's) stop only
+/// at a close, and hold the vault, its databases and the tier's watcher. The leaked descriptors
+/// of hundreds of tests passed macOS's `OPEN_MAX` (10240) in one test process, where every later
+/// child spawn failed with EBADF (`posix_spawn_file_actions_adddup2` refuses one past it, #7554).
+struct ClosesOnDrop(Session);
+
+impl Drop for ClosesOnDrop {
+    fn drop(&mut self) {
+        self.0.close();
+    }
+}
+
 pub struct Env {
+    /// First, so the vault closes before its folder is deleted.
+    _closes: ClosesOnDrop,
     pub _dir: tempfile::TempDir,
     pub vault: PathBuf,
     pub session: Session,
@@ -145,6 +160,7 @@ fn env_in(
     }
     tier.register(&session);
     Env {
+        _closes: ClosesOnDrop(session.clone()),
         facts: tier.subscribe(),
         _dir: dir,
         vault,

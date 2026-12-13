@@ -341,6 +341,10 @@ name = "sync_harness"
 path = "tests/sync_harness.rs"
 
 [[test]]
+name = "electron_first_launch_sync"
+path = "tests/electron_first_launch_sync.rs"
+
+[[test]]
 name = "attachments_harness"
 path = "tests/attachments_harness.rs"
 
