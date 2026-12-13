@@ -754,7 +754,9 @@ test('a typed key that left no input in a contenteditable inserts its character 
 /**
  * A PwBrowser over a jsdom page whose key actions behave as tauri-plugin-wdio-webdriver 1.5.0's
  * (`executor.rs` `dispatch_key_event`): a character key carries the modifiers held in its
- * performActions, a named key (Enter, Escape, the arrows, the modifiers) carries none.
+ * performActions, a named key (Enter, Escape, the arrows, the modifiers) carries none. After its
+ * keydown, Control or Meta with `a` selects all, and a character with no Control, Meta or Alt is
+ * appended to the value of a focused input or textarea, wherever its selection is.
  */
 function pluginKeyBrowser(dom) {
   const win = dom.window
@@ -790,6 +792,7 @@ function pluginKeyBrowser(dom) {
               ...(named ? {} : held)
             })
           )
+          if (type === 'keyDown' && !named) typedByPlugin(target, value, held)
           if (type === 'keyUp' && FLAGS[value]) held[FLAGS[value]] = false
         }
       }
@@ -797,6 +800,58 @@ function pluginKeyBrowser(dom) {
     releaseActions: async () => {}
   }
 }
+
+function typedByPlugin(target, char, held) {
+  const field = target.tagName === 'INPUT' || target.tagName === 'TEXTAREA'
+  if ((held.metaKey || held.ctrlKey) && char.toLowerCase() === 'a') {
+    if (field) target.select()
+    return
+  }
+  if (!field || held.metaKey || held.ctrlKey || held.altKey) return
+  const win = target.ownerDocument.defaultView
+  const proto = target.tagName === 'INPUT' ? win.HTMLInputElement : win.HTMLTextAreaElement
+  Object.getOwnPropertyDescriptor(proto.prototype, 'value').set.call(target, target.value + char)
+  target.dispatchEvent(
+    new win.InputEvent('input', { bubbles: true, inputType: 'insertText', data: char })
+  )
+}
+
+// The tasks-projects film renamed the status "Review" to "ReviewClient review", and the
+// getting-started search read "lisbonterracotta": the plugin appended the typed text after a
+// select-all instead of replacing the selection.
+test('typing into an input replaces its selection, as a browser does', async () => {
+  const dom = new JSDOM(
+    '<!doctype html><body><input id="status" value="Review"><textarea id="notes">one two three</textarea></body>',
+    { runScripts: 'outside-only' }
+  )
+  const doc = dom.window.document
+  const status = doc.getElementById('status')
+  const notes = doc.getElementById('notes')
+  const values = []
+  status.addEventListener('input', () => values.push(status.value))
+  const tab = new Page(pluginKeyBrowser(dom))
+
+  status.focus()
+  status.setSelectionRange(status.value.length, status.value.length)
+  await tab.keyboard.press('Meta+a')
+  await tab.keyboard.type('Client')
+  assert.equal(status.value, 'Client')
+  // React reads each input event: the old text never shows up in one.
+  assert.deepEqual(values, ['C', 'Cl', 'Cli', 'Clie', 'Clien', 'Client'])
+
+  // With the caret at the end, a key appends.
+  await tab.keyboard.type(' review')
+  assert.equal(status.value, 'Client review')
+
+  // A selection in the middle keeps the text on both sides, and the caret follows the key.
+  notes.focus()
+  notes.setSelectionRange(4, 7)
+  await tab.keyboard.type('2')
+  assert.equal(notes.value, 'one 2 three')
+  assert.equal(notes.selectionStart, 5)
+  await tab.keyboard.type('!')
+  assert.equal(notes.value, 'one 2! three')
+})
 
 // The demo film's Meta+Enter never filed its inbox item: Enter reached the page with no metaKey (#7563).
 test('a chord reaches the page with its modifiers held, once per key', async () => {

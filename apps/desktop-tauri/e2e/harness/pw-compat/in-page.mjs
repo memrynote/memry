@@ -541,14 +541,22 @@ export function memryPwInstall(win) {
    * next key's keydown and input events, and `typeKeyEnd` inserts the character when the key left
    * none in a focused contenteditable. A driver that inserts the text itself fires `beforeinput`,
    * and a prevented key (a shortcut, a submit on Enter) inserts nothing.
+   *
+   * tauri-plugin-wdio-webdriver 1.5.0 types into an input or textarea by appending the character
+   * to its value (`executor.rs` `dispatch_regular_key`), ignoring the selection and the caret, so
+   * text typed over a select-all came out as "ReviewClient review". A browser replaces the
+   * selection. So the keydown cuts the field down to the text before the selection, where an
+   * append lands as an insert at the selection, and `typeKeyEnd` puts back the text after it.
    */
   let typing = null
 
   function typeKeyStart() {
     typeKeyEnd(null)
-    const state = { keydown: null, input: false }
+    const state = { keydown: null, input: false, field: null }
     const onKeydown = (event) => {
-      if (!state.keydown) state.keydown = event
+      if (state.keydown) return
+      state.keydown = event
+      if (!event.ctrlKey && !event.metaKey && !event.altKey) state.field = cutAtSelection()
     }
     const onInput = () => {
       state.input = true
@@ -569,11 +577,38 @@ export function memryPwInstall(win) {
     typing = null
     if (!state) return false
     state.stop()
+    if (state.field && char !== null) restoreAfterSelection(state.field, char)
     // No keydown at all reads as prevented.
     if (char === null || state.input || state.keydown?.defaultPrevented !== false) return false
     if (!doc.activeElement?.isContentEditable) return false
     doc.execCommand('insertText', false, char)
     return true
+  }
+
+  /**
+   * Cuts the focused input or textarea down to the text before its selection, with no event, and
+   * answers what was cut. Answers null when the caret sits at the end, where an append is right.
+   */
+  function cutAtSelection() {
+    const el = doc.activeElement
+    if (el?.tagName !== 'INPUT' && el?.tagName !== 'TEXTAREA') return null
+    // null for an input type without a selection (number, email).
+    const { selectionStart: start, selectionEnd: end, value } = el
+    if (start === null || end === null || (start === end && end === value.length)) return null
+    const head = value.slice(0, start)
+    nativeSetter(el).call(el, head)
+    el.setSelectionRange(start, start)
+    return { el, head, tail: value.slice(end) }
+  }
+
+  /** Appends the text after the selection once the key put `char` where the selection was. */
+  function restoreAfterSelection({ el, head, tail }, char) {
+    if (!tail || el.value !== head + char) return
+    nativeSetter(el).call(el, head + char + tail)
+    el.setSelectionRange(head.length + char.length, head.length + char.length)
+    el.dispatchEvent(
+      new win.InputEvent('input', { bubbles: true, inputType: 'insertText', data: char })
+    )
   }
 
   function scrollIntoView(spec) {
