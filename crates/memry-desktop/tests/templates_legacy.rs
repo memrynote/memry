@@ -355,6 +355,19 @@ fn beside_electrons_database_the_import_waits_or_defers_to_it() {
     assert_eq!(native.import().imported, 1);
 }
 
+/// An imported vault with no template folder never reads Electron's flag, so no open copies
+/// Electron's `data.db` (#7559). Red with the flag read first: the copy of this `data.db`, which
+/// is not a database, fails the run.
+#[test]
+fn an_imported_vault_without_a_template_folder_never_reads_electrons_database() {
+    let lib = Lib::new();
+    std::fs::write(lib.vault.join(".memry/data.db"), b"not a database").expect("electron db");
+    lib.core_meta("electron_import.v1", "{}");
+    for _ in 0..2 {
+        assert_eq!(lib.import().outcome, LegacyOutcome::NoFolder);
+    }
+}
+
 #[test]
 fn what_failed_and_what_never_imports_reach_the_activity_log() {
     let run = LegacyImport {

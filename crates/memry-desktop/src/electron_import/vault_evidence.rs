@@ -2,19 +2,16 @@
 //! uuid, the local vault key verifier, the current-device row's id and registered public key, and whether
 //! the inline AI row holds a key the user must enter again.
 //!
-//! The database is never opened in place: an open in WAL mode can create `-shm` and checkpoint
-//! into the file. It is copied with its `-wal` into a temporary directory under `scratch_dir`,
-//! which is removed when the read ends, and the copy is read.
+//! The database is read through [`open_electron_db`], a copy under `scratch_dir`.
 
-use std::fs;
-use std::io::ErrorKind;
 use std::path::Path;
 
 use rusqlite::types::ValueRef;
-use rusqlite::{Connection, OpenFlags, OptionalExtension, params};
+use rusqlite::{Connection, OptionalExtension, params};
 use serde_json::Value;
 
 use super::ImportError;
+use super::electron_db::open_electron_db;
 use super::vault_db::tables::LEDGER_TABLE;
 
 /// `vault.crypto.verifier.v1` (`crypto/vault-key-state.ts:17`).
@@ -46,36 +43,14 @@ fn sqlite(error: rusqlite::Error) -> ImportError {
     ImportError::Sqlite(format!("vault data.db: {error}"))
 }
 
-fn copy_if_present(from: &Path, to: &Path) -> Result<bool, ImportError> {
-    match fs::copy(from, to) {
-        Ok(_) => Ok(true),
-        Err(error) if error.kind() == ErrorKind::NotFound => Ok(false),
-        Err(error) => Err(ImportError::io(from, error)),
-    }
-}
-
 /// `Ok(None)` when the vault has no `.memry/data.db`.
 pub fn read_vault_evidence(
     vault_root: &Path,
     scratch_dir: &Path,
 ) -> Result<Option<VaultEvidence>, ImportError> {
-    let source = vault_root.join(".memry").join("data.db");
-    let copy_dir =
-        tempfile::tempdir_in(scratch_dir).map_err(|e| ImportError::io(scratch_dir, e))?;
-    let copy = copy_dir.path().join("data.db");
-    if !copy_if_present(&source, &copy)? {
-        return Ok(None);
-    }
-    copy_if_present(
-        &vault_root.join(".memry").join("data.db-wal"),
-        &copy_dir.path().join("data.db-wal"),
-    )?;
-    let db = Connection::open_with_flags(
-        &copy,
-        OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX,
-    )
-    .map_err(sqlite)?;
-    read(&db).map(Some)
+    open_electron_db(&vault_root.join(".memry").join("data.db"), scratch_dir)?
+        .map(|db| read(&db))
+        .transpose()
 }
 
 fn has_column(db: &Connection, table: &str, column: &str) -> Result<bool, ImportError> {
