@@ -3,6 +3,7 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 
 import { summarize } from '../launch-bench.mjs'
+import { appReport } from './run-ui-probe.mjs'
 
 export const FAST_RUN = {
   tier: 'packaged',
@@ -24,28 +25,14 @@ export const FAST_QUERIES = {
 /** `stats` of scripts/perf/run-ui-probe.mjs (#7581): nearest-rank percentiles in ms. */
 export const stats = (n, p50, p95, p99 = p95) => ({ n, p50, p95, p99, max: p99 })
 
-/** One app of a run-ui-probe report, as its `appReport` builds it (#7581, run-ui-probe.mjs:174). */
+/** One app of a run-ui-probe report, built by the producer's own `appReport` (#7581). */
 export function probeApp({
   typing = stats(300, 8, 12),
   switches = stats(50, 40, 60),
   echo = stats(3000, 0.4, 1.2, 2),
   commands = { notes_list: stats(20, 9, 11) }
 } = {}) {
-  const metrics = {
-    typing_p50_ms: typing.p50,
-    typing_p95_ms: typing.p95,
-    note_switch_p50_ms: switches.p50,
-    note_switch_p95_ms: switches.p95
-  }
-  if (echo) {
-    metrics.echo_p50_ms = echo.p50
-    metrics.echo_p99_ms = echo.p99
-  }
-  for (const [name, value] of Object.entries(commands)) {
-    metrics[`${name}_p50_ms`] = value.p50
-    metrics[`${name}_p95_ms`] = value.p95
-  }
-  return { metrics, typing, switches, echo, commands }
+  return appReport({ typing, switches, echo, commands })
 }
 
 /** Writes producer outputs under `dir` and returns their paths. */
@@ -80,7 +67,7 @@ export function fixtures(dir) {
         ].join('\n')
       )
     },
-    /** `cargo xtask measure-memory --out` (#7582, crates/xtask/src/measure_memory/mod.rs:188). */
+    /** `cargo xtask measure-memory --out` (#7582, crates/xtask/src/measure_memory/mod.rs:188-225). */
     memory(name, scenario, totalMiB, webviewMiB = totalMiB / 2, build = 'tauri') {
       const subtotals = { appMiB: 50, webviewMiB, gpuMiB: 10, helperMiB: 5, totalMiB }
       const run = {
@@ -98,6 +85,7 @@ export function fixtures(dir) {
           metric: 'ri_phys_footprint',
           build,
           scenario,
+          debugPortOpen: build === 'electron' && scenario === 'note',
           app: '/tmp/MemryNote.app',
           vault: '/tmp/MemryBenchVault',
           runs: 3,
@@ -107,7 +95,7 @@ export function fixtures(dir) {
         runs: [run, run, run]
       })
     },
-    /** `run-ui-probe.mjs --json` (#7581, run-ui-probe.mjs:437-444); `apps` maps app to probeApp. */
+    /** `run-ui-probe.mjs --json` (#7581, run-ui-probe.mjs:470-477); `apps` maps app to probeApp. */
     probe(name, apps) {
       return file(`${name}.json`, {
         startedAt: '2026-12-13T10:00:00.000Z',
