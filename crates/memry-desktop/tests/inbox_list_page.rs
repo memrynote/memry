@@ -1,13 +1,14 @@
 //! The inbox list command's page (`InboxItems::list`, Electron's `handleList`,
-//! `apps/desktop/src/main/inbox/queries.ts:61-117`), paged in SQL since #7586, returns the rows,
-//! order, total and `hasMore` the whole-list read it replaced returned, for every filter, sort and
-//! window the command takes, on a real vault.
+//! `apps/desktop/src/main/inbox/queries.ts:61-117`), paged in SQL since #7586, returns the rows
+//! and order the whole-list read it replaced returned, and Electron's `total` and `hasMore`, for
+//! every filter, sort and window the command takes, on a real vault.
 
 use std::sync::{Arc, Mutex};
 
 use memry_core::api::errors::StorageError;
 use memry_core::api::inbox::Inbox;
 use memry_core::seams::secure_store::SecureStore;
+use memry_core::storage::Db;
 use memry_desktop::services::inbox_items::{CaptureTextInput, InboxItems, InboxListInput};
 
 use crate::vault_env::env;
@@ -21,12 +22,9 @@ fn failed(err: rusqlite::Error) -> StorageError {
     }
 }
 
-/// What the command returned before #7586: every active row (`list_active`: `created_at`
+/// The page the command returned before #7586: every active row (`list_active`: `created_at`
 /// newest first, then `id`), filtered by type, stable-sorted on `handleList`'s column, paged.
-fn whole_list_page(
-    inbox: &Inbox,
-    input: &InboxListInput,
-) -> (Vec<(String, Vec<String>)>, u32, bool) {
+fn whole_list_page(inbox: &Inbox, input: &InboxListInput) -> Vec<(String, Vec<String>)> {
     let mut rows = inbox.list(input.include_snoozed.unwrap_or(false)).unwrap();
     if let Some(item_type) = &input.item_type {
         rows.retain(|row| &row.item_type == item_type);
@@ -44,16 +42,35 @@ fn whole_list_page(
         };
         if ascending { order } else { order.reverse() }
     });
-    let total = rows.len() as u32;
-    let offset = input.offset.unwrap_or(0);
-    let page: Vec<_> = rows
-        .into_iter()
-        .skip(offset as usize)
+    rows.into_iter()
+        .skip(input.offset.unwrap_or(0) as usize)
         .take(input.limit.unwrap_or(50) as usize)
         .map(|row| (row.id, row.tags))
-        .collect();
-    let has_more = offset + (page.len() as u32) < total;
-    (page, total, has_more)
+        .collect()
+}
+
+/// Electron's `handleList` count (`apps/desktop/src/main/inbox/queries.ts:65-77,98-103`) with
+/// this schema's tombstone filter: every matching `inbox_items` row, payload unchecked.
+fn electron_total(db: &Db, input: &InboxListInput) -> u32 {
+    let snooze = if input.include_snoozed.unwrap_or(false) {
+        ""
+    } else {
+        "AND snoozed_until IS NULL"
+    };
+    let item_type = input.item_type.clone();
+    db.read_blocking(move |conn| {
+        conn.query_row(
+            &format!(
+                "SELECT count(*) FROM inbox_items
+                  WHERE (?1 IS NULL OR type = ?1) AND filed_at IS NULL {snooze}
+                    AND archived_at IS NULL AND deleted_at IS NULL"
+            ),
+            [&item_type],
+            |row| row.get(0),
+        )
+        .map_err(failed)
+    })
+    .unwrap()
 }
 
 #[test]
@@ -114,7 +131,8 @@ fn the_sql_page_matches_the_whole_list_page_for_every_filter_sort_and_window() {
             tx.commit().map_err(failed)
         })
         .unwrap();
-    // An active capture whose payload is not valid JSON is not in `inbox_view`, so not listed.
+    // An active capture whose payload is not valid JSON is not in `inbox_view`, so not listed,
+    // but Electron's count, which reads `inbox_items` alone, counts it (Kaan, #7587).
     let hidden = &ids[6];
     open.vault
         .db_handle()
@@ -127,9 +145,9 @@ fn the_sql_page_matches_the_whole_list_page_for_every_filter_sort_and_window() {
         })
         .unwrap();
 
-    // Electron's `handleList` rows for its defaults but the limit: its filters with this schema's
-    // tombstone, less the capture `inbox_view` does not hold. Its `ORDER BY` has no tie-break, so
-    // the rows are compared as a set.
+    // Electron's `handleList` rows for its defaults but the limit, less the capture `inbox_view`
+    // does not hold, and its count, which holds it. Its `ORDER BY` has no tie-break, so the rows
+    // are compared as a set.
     let mut electron: Vec<String> = open
         .vault
         .db_handle()
@@ -149,7 +167,13 @@ fn the_sql_page_matches_the_whole_list_page_for_every_filter_sort_and_window() {
                 .map_err(failed)
         })
         .unwrap();
+    let electron_count = electron.len();
     electron.retain(|id| id != hidden);
+    assert_eq!(
+        electron.len(),
+        electron_count - 1,
+        "the hidden capture is active"
+    );
     electron.sort();
     let first = items
         .list(InboxListInput {
@@ -160,11 +184,9 @@ fn the_sql_page_matches_the_whole_list_page_for_every_filter_sort_and_window() {
     let mut listed: Vec<String> = first.items.into_iter().map(|item| item.id).collect();
     listed.sort();
     assert!(listed.len() > 50, "{}", listed.len());
-    assert_eq!(
-        (listed, first.total as usize),
-        (electron.clone(), electron.len())
-    );
+    assert_eq!((listed, first.total as usize), (electron, electron_count));
 
+    let db = open.vault.db_handle();
     let mut compared = 0;
     for item_type in [None, Some("note"), Some("reminder")] {
         for include_snoozed in [false, true] {
@@ -186,9 +208,11 @@ fn the_sql_page_matches_the_whole_list_page_for_every_filter_sort_and_window() {
                             .map(|item| (item.id, item.tags))
                             .collect();
                         assert!(got.iter().all(|(id, _)| id != hidden), "{input:?}");
+                        let total = electron_total(&db, &input);
+                        let has_more = input.offset.unwrap() + (got.len() as u32) < total;
                         assert_eq!(
                             (got, page.total, page.has_more),
-                            whole_list_page(&inbox, &input),
+                            (whole_list_page(&inbox, &input), total, has_more),
                             "{input:?}"
                         );
                         compared += 1;

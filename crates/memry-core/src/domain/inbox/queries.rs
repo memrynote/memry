@@ -85,12 +85,15 @@ fn list_page_sql(page: &ListPage) -> (String, String) {
     } else {
         "AND +snoozed_until IS NULL"
     };
-    // `inbox_view`'s rows: a capture whose payload is not valid JSON is not listed.
-    let listed = format!(
+    // Electron's `handleList` filters (`apps/desktop/src/main/inbox/queries.ts:65-77`) and this
+    // schema's tombstone.
+    let matching = format!(
         "+deleted_at IS NULL AND +filed_at IS NULL AND +archived_at IS NULL {snooze}
-           AND (?1 IS NULL OR +type = ?1)
-           AND EXISTS (SELECT 1 FROM inbox_view v WHERE v.id = inbox_items.id)"
+           AND (?1 IS NULL OR +type = ?1)"
     );
+    // `inbox_view`'s rows: a capture whose payload is not valid JSON is not listed.
+    let listed =
+        format!("{matching} AND EXISTS (SELECT 1 FROM inbox_view v WHERE v.id = inbox_items.id)");
     let direction = if page.ascending { "ASC" } else { "DESC" };
     let order = match page.sort {
         ListSort::Created => format!("created_at {direction}, id"),
@@ -106,7 +109,11 @@ fn list_page_sql(page: &ListPage) -> (String, String) {
                             ORDER BY {order} LIMIT ?2 OFFSET ?3)
               ORDER BY {order}"
         ),
-        format!("SELECT count(*) FROM inbox_items WHERE {listed}"),
+        // Electron's count (`apps/desktop/src/main/inbox/queries.ts:98-103`): the filtered
+        // `inbox_items` rows, without `inbox_view`'s payload check, whose `json_valid` over every
+        // active capture cost 6 ms of the page (#7586). A capture with an invalid payload is
+        // counted in `total` and `hasMore` but not listed, as Kaan accepted on #7587.
+        format!("SELECT count(*) FROM inbox_items WHERE {matching}"),
     )
 }
 
