@@ -365,6 +365,7 @@ fn body_debts_withheld_bodies_and_extra_owed_documents_are_owed() {
     let staged = staged(
         stage_vault_import(VaultImportInput {
             extra_owed_docs: vec!["Extra-doc001".into()],
+            pending_notes: Vec::new(),
             ..vault.input()
         })
         .unwrap(),

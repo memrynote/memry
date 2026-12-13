@@ -17,10 +17,13 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
+use memry_core::crdt::{DocumentRegistry, canonical_fragment};
 use memry_core::domain::external_feed::{FeedInput, FeedOutcome, seed_body_if_empty};
 use memry_core::markdown::convert::api::Converter;
 use memry_core::markdown::schema::callout_types::CalloutTypes;
 use memry_core::seams::secure_store::{SecureStore as _, SecureStoreKey};
+use memry_core::storage::import::document_state;
+use memry_core::sync::body_debt;
 use memry_core::sync::store::RECORD_CURSOR_SCOPE;
 use memry_desktop::electron_import::orchestrator::marker::{Marker, take_change_notice};
 use memry_desktop::electron_import::orchestrator::preflight::Volume;
@@ -283,6 +286,52 @@ fn the_fixture_profile_migrates_with_every_check_green() {
         saved,
         "second run no-op"
     );
+}
+
+/// #7561: `crdt-pending-notes.json` names the offline note, whose edit Electron never queued
+/// (`sync_queue` holds no `note_body` row). Electron's next start queues its full state
+/// (`importLegacyPendingCrdtNotes`, `note-body-outbox.ts:397-410`) and owes no pull, so the
+/// migrated outbox holds that push: without it the edit never leaves this device.
+#[test]
+fn a_pending_note_electron_never_queued_is_pushed_as_its_full_state() {
+    let launch = Launch::notes_only();
+    let offline = launch.fixture.expected.offline_doc_id.clone();
+    let pending =
+        fs::read_to_string(launch.fixture.profile.join("crdt-pending-notes.json")).unwrap();
+    assert!(pending.contains(&offline));
+    let queued: i64 = rusqlite::Connection::open(launch.fixture.data_db())
+        .unwrap()
+        .query_row(
+            "SELECT count(*) FROM sync_queue WHERE type = 'note_body'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(queued, 0, "Electron queued no body push");
+
+    assert!(matches!(launch.run(), Ok(FirstLaunch::Migrated(_))));
+
+    let core = rusqlite::Connection::open(launch.core_data()).unwrap();
+    let mut stmt = core
+        .prepare("SELECT payload FROM outbox WHERE item_id = ?1 AND op = 'crdt-update'")
+        .unwrap();
+    let payloads: Vec<Vec<u8>> = stmt
+        .query_map([&offline], |row| row.get(0))
+        .unwrap()
+        .collect::<Result<_, _>>()
+        .unwrap();
+    assert_eq!(payloads.len(), 1, "one full-state push");
+    let pushed = DocumentRegistry::new("pushed", Arc::new(|_: &str, _: &[u8]| {}))
+        .get_or_open(&offline)
+        .unwrap();
+    pushed.apply_durable_update(&payloads[0]).unwrap();
+    let stored = document_state(&launch.core_data(), &offline)
+        .unwrap()
+        .unwrap();
+    assert!(!stored.text.is_empty());
+    assert_eq!(pushed.state_vector().unwrap(), stored.state_vector);
+    assert_eq!(canonical_fragment(&pushed).unwrap(), stored.text);
+    assert!(!body_debt::owed(&core).unwrap().contains(&offline));
 }
 
 /// #7558: the first launch over a vault Electron left in WAL mode, as it leaves every vault, then

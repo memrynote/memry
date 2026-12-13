@@ -71,6 +71,7 @@ pub(super) fn run(
     writer: &ImportWriter,
     device_id: Option<&str>,
     folded: &[FoldedDoc],
+    pending_notes: &[String],
     now_ms: i64,
 ) -> Result<(), ImportError> {
     row_counts(report)?;
@@ -152,7 +153,7 @@ pub(super) fn run(
         }
     }
     report.checks_passed.push(2);
-    let bodies = docs::planned_body_pushes(source, folded)?;
+    let bodies = docs::planned_body_pushes(source, folded, pending_notes, now_ms)?;
     outbox(&planned, bodies, writer)?;
     report.checks_passed.push(4);
     if source_vault_id(source)? != writer.vault_id()? {

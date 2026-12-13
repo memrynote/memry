@@ -215,15 +215,48 @@ pub fn note_body_sync(ctx: &mut TableCtx<'_>) -> Result<TableStats, ImportError>
     Ok(stats)
 }
 
-/// Every body push the import queues, in the order it queues them: Electron's queued rows, then
-/// the in-flight full states. Check 4 holds the staged outbox to it.
+/// Every body push the import queues, in the order it queues them: Electron's queued rows, the
+/// in-flight full states, then the pending notes' full states. Check 4 holds the staged outbox
+/// to it.
 pub fn planned_body_pushes(
     source: &Connection,
     docs: &[FoldedDoc],
+    pending_notes: &[String],
+    now_ms: i64,
 ) -> Result<Vec<ImportBodyPush>, ImportError> {
     let mut pushes = queued_body_pushes(source, docs)?;
     pushes.extend(body_sync(source, docs)?.1);
+    pushes.extend(pending_note_pushes(source, docs, pending_notes, now_ms)?);
     Ok(pushes)
+}
+
+/// The `crdt-pending-notes.json` ids as Electron's next start queues them
+/// (`importLegacyPendingCrdtNotes`, `note-body-outbox.ts:397-410`): one full-state push each,
+/// skipped where `sync_queue` already holds the note's full-state row (`enqueueNoteBody`,
+/// `sync-client/queue.ts`). An id with no folded document has no state to push (a server note
+/// without a body is owed its pull, [`ImportWriter::put_unfolded_body_debts`]).
+fn pending_note_pushes(
+    source: &Connection,
+    docs: &[FoldedDoc],
+    pending_notes: &[String],
+    now_ms: i64,
+) -> Result<Vec<ImportBodyPush>, ImportError> {
+    let err = |e| source_error(SourceDb::Data, e);
+    let mut stmt = source
+        .prepare("SELECT item_id FROM sync_queue WHERE type = ?1 AND payload = ?2")
+        .map_err(err)?;
+    let rows = stmt.query_map([NOTE_BODY_TYPE, FULL_STATE_PAYLOAD], |row| row.get(0));
+    let queued: HashSet<String> = rows.map_err(err)?.collect::<Result<_, _>>().map_err(err)?;
+    Ok(pending_notes
+        .iter()
+        .filter(|id| !queued.contains(*id))
+        .filter_map(|id| docs.iter().find(|doc| doc.doc_id == *id))
+        .map(|doc| ImportBodyPush {
+            doc_id: doc.doc_id.clone(),
+            update: doc.state.clone(),
+            enqueued_at: now_ms,
+        })
+        .collect())
 }
 
 /// `crdt_body_debts` and `crdt_body_withheld`: each note owes a body pull ([`body_debt::owe`]).
@@ -295,10 +328,11 @@ fn note_ids(source: &Connection, table: &'static str) -> Result<Vec<String>, Imp
     Ok(ids)
 }
 
-/// Writes the documents, their cursors, the extra owed documents' debts and those of the server's
-/// notes the fold brought no body of ([`ImportWriter::put_unfolded_body_debts`]) and the hash of
-/// each document's file. Runs after every table, so the
-/// `note_files` rows, the owed markers, the outbox and the record cursor it reads are staged.
+/// Writes the documents, their cursors, the pending notes' full-state pushes, the extra owed
+/// documents' debts and those of the server's notes the fold brought no body of
+/// ([`ImportWriter::put_unfolded_body_debts`]) and the hash of each document's file. Runs after
+/// every table, so the `note_files` rows, the owed markers, the outbox and the record cursor it
+/// reads are staged.
 ///
 /// A document whose body is ahead of its file is stored at `now_ms`, after its row's stamp, so
 /// the first write-back writes it. Any other is stored at Electron's `last_confirmed_at`, the
@@ -337,6 +371,13 @@ pub(super) fn import_documents(
         hashes.extend(found);
     }
     writer.put_documents(&docs, input.now_ms)?;
+    let mut pending = Vec::new();
+    for push in pending_note_pushes(source, &input.docs, &input.pending_notes, input.now_ms)? {
+        if writer.body_owner(&push.doc_id)?.is_some() {
+            pending.push(push);
+        }
+    }
+    writer.put_body_pushes(&pending)?;
     writer.put_body_debts(&input.extra_owed_docs)?;
     writer.put_unfolded_body_debts()?;
     writer.put_file_hashes(&hashes, input.now_ms)?;
