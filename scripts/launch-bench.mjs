@@ -3,7 +3,8 @@
 // `launch timeline {` block and the renderer's `renderer launch marks {json}` line from
 // `main.log`, then quits it. No debugger attaches: every number is one the app logs itself.
 // With `MEMRY_E2E=1` (an `e2e` build) it also writes the e2e control file for `--profile` and opens
-// one note first (`launch-bench-e2e.mjs`), because that build ignores `MEMRY_APP_DATA_DIR`.
+// one note first (`launch-bench-e2e.mjs`), because that build ignores `MEMRY_APP_DATA_DIR`. On a
+// release build it primes the profile's tab state instead (`launch-bench-prime.mjs`).
 
 import {
   existsSync,
@@ -21,6 +22,7 @@ import { fileURLToPath } from 'node:url'
 
 import { CONFIG_FILE, seedVaultRegistry } from '../apps/desktop-tauri/e2e/harness/seed-registry.mjs'
 import { forceKill, launch, quit } from './launch-bench-app.mjs'
+import { primeTabState } from './launch-bench-prime.mjs'
 import {
   ControlFileError,
   openOneNote,
@@ -669,6 +671,11 @@ async function runBench(options) {
   const log = logPath(env, process.platform, homedir())
   if (e2e) {
     await primeProfile(executable, env)
+  } else {
+    const track = (app) => {
+      running = app
+    }
+    await primeTabState({ executable, env, profile: options.profile, vault: options.vault, track })
   }
 
   const appMtimeMs = statSync(executable).mtimeMs
