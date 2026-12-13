@@ -25,8 +25,11 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 
+import { uiProbe } from './perf/ui-probe.js'
 import { APPS, agent, assertNoRunningSandbox, block, noteId, summarize } from './typing-bench.mjs'
 
+// The page side is `perf/ui-probe.js`, the probe the perf gate sends into both apps.
+const PROBE = String(uiProbe)
 // Below the sidebar's virtualization threshold (100 items), so every row stays in the DOM.
 const NOTE_COUNT = 10
 const NOTE_BLOCKS = 200
@@ -111,7 +114,7 @@ export async function measureSwitches(page, notes, { switches, warmup, gap }) {
   const samples = []
   for (let at = 0; at < order.length; at += CHUNK) {
     const targets = order.slice(at, at + CHUNK)
-    const latencies = await page.evaluate(SWITCH_NOTES, { targets, gap })
+    const latencies = await page.evaluate(PROBE, { step: 'switch', targets, gap })
     if (!Array.isArray(latencies) || latencies.length !== targets.length) {
       throw new Error(
         `asked for ${targets.length} switches, the page answered ${latencies?.length}`
@@ -128,84 +131,6 @@ function makeVault() {
   return vault
 }
 
-// Page functions: plain source, run in the app's renderer.
-
-/** Opens the Collections section, waits for every note's row, and opens the first note. */
-const PREPARE = String(async ({ ids, first }) => {
-  // oxlint-disable-next-line unicorn/consistent-function-scoping -- the function body is serialized into the page, so every helper lives inside it
-  const sleep = (ms) => new Promise((done) => setTimeout(done, ms))
-  // oxlint-disable-next-line unicorn/consistent-function-scoping -- the function body is serialized into the page, so every helper lives inside it
-  const shows = (heading) =>
-    [...document.querySelectorAll('.ProseMirror')].some(
-      (editor) =>
-        editor.offsetParent !== null &&
-        [...editor.querySelectorAll('[data-content-type="heading"], h1, h2, h3, h4, h5, h6')].some(
-          (node) => node.textContent.trim() === heading
-        )
-    )
-  // oxlint-disable-next-line unicorn/consistent-function-scoping -- the function body is serialized into the page, so every helper lives inside it
-  const row = (id) => document.querySelector(`[data-tree-node-id="${CSS.escape(id)}"]`)
-  const deadline = performance.now() + 60_000
-  for (;;) {
-    const header = document.querySelector('#section-header-collections')
-    if (header && header.getAttribute('aria-expanded') !== 'true') header.click()
-    const missing = ids.filter((id) => !row(id))
-    if (missing.length === 0) break
-    if (performance.now() > deadline) throw new Error(`no sidebar row for ${missing.join(', ')}`)
-    await sleep(500)
-  }
-  row(first.id).click()
-  while (!shows(first.heading)) {
-    if (performance.now() > deadline) throw new Error(`note ${first.id} did not open`)
-    await sleep(100)
-  }
-  return true
-})
-
-/** Clicks each target's sidebar row `gap` ms apart; resolves each switch's time in ms. */
-const SWITCH_NOTES = String(async ({ targets, gap }) => {
-  // oxlint-disable-next-line unicorn/consistent-function-scoping -- the function body is serialized into the page, so every helper lives inside it
-  const sleep = (ms) => new Promise((done) => setTimeout(done, ms))
-  // oxlint-disable-next-line unicorn/consistent-function-scoping -- the function body is serialized into the page, so every helper lives inside it
-  const frame = () => new Promise((done) => requestAnimationFrame(() => done()))
-  // oxlint-disable-next-line unicorn/consistent-function-scoping -- the function body is serialized into the page, so every helper lives inside it
-  const task = () =>
-    new Promise((done) => {
-      const channel = new MessageChannel()
-      channel.port1.addEventListener('message', () => done())
-      channel.port1.start()
-      channel.port2.postMessage(0)
-    })
-  // oxlint-disable-next-line unicorn/consistent-function-scoping -- the function body is serialized into the page, so every helper lives inside it
-  const shows = (heading) =>
-    [...document.querySelectorAll('.ProseMirror')].some(
-      (editor) =>
-        editor.offsetParent !== null &&
-        [...editor.querySelectorAll('[data-content-type="heading"], h1, h2, h3, h4, h5, h6')].some(
-          (node) => node.textContent.trim() === heading
-        )
-    )
-  const latencies = []
-  for (const { id, heading } of targets) {
-    await sleep(gap)
-    const row = document.querySelector(`[data-tree-node-id="${CSS.escape(id)}"]`)
-    if (!row) throw new Error(`no sidebar row for note ${id}`)
-    if (shows(heading)) throw new Error(`"${heading}" already shows before its click`)
-    const start = performance.now()
-    row.click()
-    let shown
-    // About 10 s of frames at 60 Hz.
-    for (let f = 0; f < 600 && shown === undefined; f++) {
-      await frame()
-      await task()
-      if (shows(heading)) shown = performance.now()
-    }
-    if (shown === undefined) throw new Error(`the editor never showed "${heading}" of note ${id}`)
-    latencies.push(shown - start)
-  }
-  return latencies
-})
-
 async function benchApp(app, vault, options) {
   assertNoRunningSandbox(app, agent(app, ['status']))
   let page
@@ -214,7 +139,11 @@ async function benchApp(app, vault, options) {
     page = await APPS[app].connect()
     const notes = []
     for (const note of NOTES) notes.push({ ...note, id: await noteId(app, `${note.file}.md`) })
-    await page.evaluate(PREPARE, { ids: notes.map((note) => note.id), first: notes[0] })
+    await page.evaluate(PROBE, {
+      step: 'prepare-switch',
+      ids: notes.map((note) => note.id),
+      first: notes[0]
+    })
     // The first note keeps rendering and indexing after it shows; switching starts once it rests.
     await new Promise((done) => setTimeout(done, 2_000))
     return appReport(await measureSwitches(page, notes, options))
