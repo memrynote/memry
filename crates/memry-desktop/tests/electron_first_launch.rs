@@ -5,8 +5,12 @@
 
 #[path = "support/electron_db.rs"]
 mod electron_db;
+#[path = "support/electron_owed.rs"]
+mod electron_owed;
 #[path = "electron_profile/mod.rs"]
 mod electron_profile;
+#[path = "electron_first_launch/owed.rs"]
+mod owed;
 #[path = "support/peak_rss.rs"]
 mod peak_rss;
 #[path = "electron_first_launch/perf.rs"]
@@ -32,7 +36,7 @@ use memry_desktop::electron_import::orchestrator::{
     run_first_launch,
 };
 use memry_desktop::electron_import::progress::ProgressRecorder;
-use memry_desktop::electron_import::report::{REPORT_FILE, VaultStatus, VerificationReport};
+use memry_desktop::electron_import::report::{REPORT_FILE, VaultStatus};
 use memry_desktop::electron_import::secrets::NoKeytar;
 use memry_desktop::electron_import::secrets_import::SecretsMode;
 use memry_desktop::electron_import::vault_db::crash;
@@ -116,7 +120,7 @@ fn upgrade(fixture: &ElectronProfileFixture) {
 }
 
 impl Launch {
-    /// The fixture as captured: its vault holds an unsynced Inbox capture, which Step 36 refuses.
+    /// The fixture as captured: its vault holds an Inbox capture Electron never pushed.
     fn new() -> Self {
         Self::with(ElectronProfileFixture::install())
     }
@@ -370,27 +374,6 @@ fn a_first_launch_and_open_leave_electrons_memry_folder_as_found_with_no_change_
 
     assert_eq!(electron_files(), before, "Electron's .memry/ untouched");
     assert_eq!(take_change_notice(&launch.data()).unwrap(), None);
-}
-
-/// The captured vault holds an Inbox capture edited since its last push, which Step 36 refuses
-/// (`UnsyncedChanges`: the import cannot replay Electron's Inbox sweep): the whole run stops
-/// there (Kaan, #3554 Q3), after the replay and fold were reported, and no vault opens.
-#[test]
-fn the_captured_vault_stops_the_run_at_its_unsynced_inbox_capture() {
-    let launch = Launch::new();
-    let before = launch.fixture.snapshot();
-
-    let error = launch.run().unwrap_err();
-
-    assert_eq!(error.check(), "import", "{error}");
-    assert!(error.to_string().contains("have not synced yet"), "{error}");
-    assert!(Marker::read(&launch.data()).unwrap().is_none());
-    assert!(!launch.core_data().exists());
-    let report =
-        VerificationReport::parse(&fs::read(launch.data().join(REPORT_FILE)).unwrap()).unwrap();
-    assert_eq!(report.failure.unwrap().check, "import");
-    assert_eq!(report.vaults[0].status, VaultStatus::Prepared);
-    assert_eq!(launch.fixture.snapshot(), before, "Electron data untouched");
 }
 
 #[test]

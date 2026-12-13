@@ -274,6 +274,11 @@ path = "tests/electron_vault_import.rs"
 name = "electron_first_launch"
 path = "tests/electron_first_launch.rs"
 
+# The first sync of a signed-in vault the first launch imported, against the harness Worker.
+[[test]]
+name = "electron_first_launch_owed_sync"
+path = "tests/electron_first_launch_owed_sync.rs"
+
 [[test]]
 name = "obsidian_task_local_zone"
 path = "tests/obsidian_task_local_zone.rs"

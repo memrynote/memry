@@ -18,7 +18,6 @@ use serde_json::Value;
 
 use super::inbox::{Columns, Kind, payload, payload_records, select};
 use super::records::records;
-use super::replay::never_synced::{REMINDERS, SAVED_FILTERS, refuse_if_owed};
 use super::row_dumps::synced_at;
 use super::{SourceDb, TableStats, js_json};
 use crate::electron_import::vault_db::source::source_error;
@@ -62,7 +61,6 @@ const ANCHORED: &str = "target_type = 'note_date' AND anchor_id IS NOT NULL AND 
 
 pub fn reminders(ctx: &mut TableCtx<'_>) -> Result<TableStats, ImportError> {
     const TABLE: &str = "reminders";
-    refuse_if_owed(ctx, &REMINDERS)?;
     let mut stats = records(ctx, &select(TABLE, REMINDER_COLUMNS, ""), |row, rowid| {
         let mut payload = payload(row, REMINDER_COLUMNS, TABLE, rowid)?;
         if payload.get("status") == Some(&Value::from("triggered")) {
@@ -98,7 +96,6 @@ pub fn reminders(ctx: &mut TableCtx<'_>) -> Result<TableStats, ImportError> {
 }
 
 pub fn saved_filters(ctx: &mut TableCtx<'_>) -> Result<TableStats, ImportError> {
-    refuse_if_owed(ctx, &SAVED_FILTERS)?;
     payload_records(ctx, "saved_filters", "filter", FILTER_COLUMNS, "")
 }
 

@@ -11,7 +11,6 @@ use memry_core::domain::canvas::{CANVAS_SCENE_SYNC_CAP_BYTES, canonical_scene};
 use memry_core::storage::import::DATA_FILE;
 use memry_desktop::canvas::scene_file::MAX_CANVAS_FILE_BYTES;
 use memry_desktop::canvas::service::CanvasService;
-use memry_desktop::electron_import::ImportError;
 use rusqlite::Connection;
 use rusqlite::types::Value;
 use serde_json::json;
@@ -19,7 +18,7 @@ use sha2::{Digest, Sha256};
 
 use super::inbox_calendar::{int, seed};
 use super::queue::{queue, text};
-use super::{NOW_MS, Vault, assert_refused, device_key, import};
+use super::{NOW_MS, Vault, device_key, import};
 
 const SYNCED: i64 = 1_700_000_000_000;
 const CLOCK: &str = r#"{"dev-A":2}"#;
@@ -335,22 +334,17 @@ fn a_scene_over_the_sync_cap_imports_and_queues_no_push() {
 }
 
 /// `canvas-handler.ts:457-480`: Electron seeds a live unclocked canvas after its next pull, which
-/// a version another device pushed first wins, so a vault with a device holding one is refused.
-/// One whose push Electron skips (no document) or the cap holds back does not refuse it.
+/// a version another device pushed first wins (#3554). A signed-in vault holding one imports it
+/// with no clock and no outbox row, and the core's pass seed queues its create; a deleted one, or
+/// one whose scene the cap holds, it holds back. One with no document is dropped, as Electron
+/// never pushes it.
 #[test]
-fn an_unclocked_canvas_of_a_signed_in_vault_is_refused_unless_it_never_pushes() {
+fn an_unclocked_canvas_of_a_signed_in_vault_is_left_to_the_seed() {
     let unclocked = [("clock", Value::Null), ("last_synced_at", Value::Null)];
     let vault = Vault::new();
     let conn = vault.data_conn();
     canvas(&conn, "c-new", &unclocked);
     document(&vault, "canvases/c-new.excalidraw", "c-new", DRAWN);
-    drop(conn);
-    assert_refused(&vault, |e| {
-        matches!(e, ImportError::UnsyncedChanges { table: "canvases" })
-    });
-
-    let vault = Vault::new();
-    let conn = vault.data_conn();
     canvas(&conn, "c-gone", &unclocked);
     canvas(
         &conn,
@@ -368,6 +362,10 @@ fn an_unclocked_canvas_of_a_signed_in_vault_is_refused_unless_it_never_pushes() 
     assert_eq!(report.checks_passed, vec![1, 2, 4, 5, 6]);
     assert_eq!(report.dropped.get("canvasesWithoutDocument"), Some(&1));
     assert_eq!(outbox(&vault), Vec::<String>::new());
+
+    let seeded = memry_core::domain::unclocked_seed::seed(&core(&vault), "device-core", NOW_MS);
+    assert_eq!(seeded.unwrap(), [("canvas".to_owned(), "c-new".to_owned())]);
+    assert_eq!(outbox(&vault), ["canvas:c-new:create"]);
 }
 
 /// `canvas/reconcile.ts:522-541`: a document moved or renamed under `canvases/` while Electron
@@ -453,6 +451,10 @@ fn a_canvas_whose_document_moved_imports_from_where_it_is_now() {
 #[test]
 fn a_canvas_document_that_does_not_read_now_fails_the_import_until_it_does() {
     use std::os::unix::fs::PermissionsExt;
+
+    use memry_desktop::electron_import::ImportError;
+
+    use super::assert_refused;
 
     let vault = Vault::new();
     let conn = vault.data_conn();

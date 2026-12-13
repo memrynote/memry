@@ -113,13 +113,6 @@ pub enum ImportError {
          in and let it finish syncing, then quit it and try again."
     )]
     ClockWithoutDevice,
-    /// Rows Electron pushes at its next signed-in start (its dirty sweeps and `seedUnclocked`),
-    /// which this build cannot replay yet. Nothing was written. `table` is for logs.
-    #[error(
-        "Some changes in this vault have not synced yet. Nothing was changed. Open the previous \
-         MemryNote app, let it finish syncing, then quit it and try again."
-    )]
-    UnsyncedChanges { table: &'static str },
     /// Owed journal day merges whose fold still needs this device's state of the foreign day,
     /// which the core keeps only with a row Electron already removed. Nothing was written.
     /// `foreign_ids` is for logs; `day_files` are the vault-relative paths of those days, which

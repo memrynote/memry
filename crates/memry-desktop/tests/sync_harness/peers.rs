@@ -118,14 +118,26 @@ async fn driver_of(vault: &Vault, session: &Arc<AuthSession>) -> SyncDriver {
 impl Peer {
     /// A fresh vault for the server's device `boot`, bound to [`SERVER_VAULT`].
     pub(super) async fn new(server: &Server, boot: &Value, label: &str) -> Self {
+        let dir = tempfile::tempdir().unwrap();
+        let data = dir.path().join("vault/.memry/core");
+        std::fs::create_dir_all(&data).unwrap();
+        Self::over(server, boot, label, dir, data).await
+    }
+
+    /// The core vault already at `data` under `dir`, such as one the first launch imported, for
+    /// the server's device `boot`, bound to [`SERVER_VAULT`]. Nothing syncs until [`Self::sync`].
+    pub(super) async fn over(
+        server: &Server,
+        boot: &Value,
+        label: &str,
+        dir: tempfile::TempDir,
+        data: PathBuf,
+    ) -> Self {
         let (store, session) = session_of(server, boot);
         session
             .register_vault(SERVER_VAULT.into(), "Harness".into())
             .await
             .expect("the vault is on the account");
-        let dir = tempfile::tempdir().unwrap();
-        let data = dir.path().join("vault/.memry/core");
-        std::fs::create_dir_all(&data).unwrap();
         let vault = open_vault(label, &data);
         vault.bind_server_vault(SERVER_VAULT).unwrap();
         let driver = driver_of(&vault, &session).await;

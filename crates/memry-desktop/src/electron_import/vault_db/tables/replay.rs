@@ -13,8 +13,10 @@
 //! ([`memry_core::domain::unclocked_seed`], [`memry_core::domain::tag_mint`], and
 //! `memry_core::domain::projects::seed_unclocked`). Tasks and task activity are the exception: the
 //! core seeds neither, so their unclocked rows get here the clock Electron's sweep or seed gives
-//! them. The Inbox, calendar and bookmark rows of a vault that never signed in are the other
-//! exception ([`never_synced`]). A later stage adds its dirty sweeps to [`sweep::KINDS`].
+//! them. The Inbox, calendar, bookmark, reminder, filter and canvas rows are the other exception
+//! ([`never_synced`]): with a device their clocked rows are swept here and the unclocked ones
+//! left to the core's seed; without one each is queued under `_offline`. A later stage adds its
+//! dirty sweeps to [`sweep::KINDS`].
 
 use std::collections::BTreeMap;
 
@@ -423,7 +425,10 @@ pub fn plan_runtime_start(
         )?;
     }
     match device_id {
-        Some(device_id) => plan_recreates(&mut plan, source, writer, device_id, now_ms)?,
+        Some(device_id) => {
+            never_synced::plan_signed_in(&mut plan, source, writer, device_id, now_ms)?;
+            plan_recreates(&mut plan, source, writer, device_id, now_ms)?;
+        }
         None => never_synced::plan(&mut plan, source, writer, now_ms)?,
     }
     Ok(plan)

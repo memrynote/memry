@@ -71,8 +71,8 @@ function sealed(plain: string): string {
 /**
  * The profile and its vault laid out as an installed Electron app has them, as
  * `tests/electron_profile/mod.rs` `ElectronProfileFixture::install` does, with the frozen
- * Electron migrations the capture predates applied. The unsynced Inbox capture is removed: a
- * vault with a sync device that still owes one is refused (`never_synced.rs` `refuse_if_owed`).
+ * Electron migrations the capture predates applied. The unsynced Inbox capture is removed; the
+ * Rust first-launch tests cover a vault that still owes it (#3554, `electron_first_launch/owed.rs`).
  * The sync secrets are re-sealed under this run's `MEMRY_DEVICE` accounts, as an Electron
  * started with that device names them, each sealed as the fixture stored it.
  * Returns the fixture's task.
