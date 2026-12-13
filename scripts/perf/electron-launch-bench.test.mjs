@@ -224,12 +224,13 @@ describe('report', () => {
       producer: 'launch-bench',
       metric,
       unit: 'ms',
+      comparison: 'absolute',
       limit: 10_000,
-      machine: 'm'
+      machines: ['reference-mac']
     })
     const { table, failures } = check(
       [budget('renderer_note_readable_ms'), budget('app_ready_ms'), budget('click_to_shown_ms')],
-      'm',
+      'reference-mac',
       { 'launch-bench': file }
     )
     assert.deepEqual(failures, [])

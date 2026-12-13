@@ -6,7 +6,7 @@ import path from 'node:path'
 import { after, describe, it } from 'node:test'
 import { fileURLToPath } from 'node:url'
 
-import { FAST_QUERIES, FAST_RUN, PROBE_RUN, fixtures } from './fixtures.test-helper.mjs'
+import { FAST_QUERIES, FAST_RUN, fixtures, probeApp, stats } from './fixtures.test-helper.mjs'
 import { runProducer } from './run-gate.mjs'
 
 const RUN_GATE = fileURLToPath(new URL('./run-gate.mjs', import.meta.url))
@@ -18,29 +18,27 @@ const E2E_RUN = { ...FAST_RUN, tier: 'debug', renderer: { noteReadableMs: 1650 }
 const ELECTRON_RUN = { ...FAST_RUN, renderer: { noteReadableMs: 1600 } }
 
 /** A run directory as the producers leave it; `skip` drops outputs, `over` replaces fields. */
-function runDir(name, { skip = [], electronTyping = PROBE_RUN.typing } = {}) {
+function runDir(name, { skip = [], electronTyping = stats(300, 8, 12) } = {}) {
   const dir = path.join(root, name)
   const make = fixtures(dir)
   const outputs = {
     launch: () => make.launch('launch', [FAST_RUN, FAST_RUN, FAST_RUN]),
     'launch-e2e': () => make.launch('launch-e2e', [E2E_RUN, E2E_RUN, E2E_RUN]),
-    'memory-home': () => make.memory('memory-home', undefined, 400, 210),
+    'memory-home': () => make.memory('memory-home', 'home', 400, 210),
     'memory-home-e2e': () => make.memory('memory-home-e2e', 'home', 430, 230),
     'memory-note': () => make.memory('memory-note', 'note', 450),
-    'ui-probe': () => make.probe('ui-probe', [PROBE_RUN, PROBE_RUN, PROBE_RUN]),
+    // One run-ui-probe.mjs run measures both apps (#7581): the Electron side is `apps.electron`.
+    'ui-probe': () =>
+      make.probe('ui-probe', {
+        tauri: probeApp(),
+        electron: probeApp({ typing: electronTyping, switches: stats(50, 45, 70), echo: null })
+      }),
     queries: () => make.queries('queries', FAST_QUERIES),
     'sync-pass': () => make.sync('sync-pass', [4000, 4100, 4200]),
     'electron-launch-bench': () => make.launch('electron-launch-bench', [ELECTRON_RUN]),
-    'electron-memory-home': () => make.memory('electron-memory-home', 'home', 900),
-    'electron-memory-note': () => make.memory('electron-memory-note', 'note', 1000),
-    'electron-ui-probe': () =>
-      make.probe(
-        'electron-ui-probe',
-        [
-          { ...PROBE_RUN, typing: electronTyping, noteSwitch: { p50Ms: 45, p95Ms: 70 }, echo: null }
-        ],
-        'electron'
-      ),
+    'electron-memory-home': () => make.memory('electron-memory-home', 'home', 900, 450, 'electron'),
+    'electron-memory-note': () =>
+      make.memory('electron-memory-note', 'note', 1000, 500, 'electron'),
     'electron-sync-pass': () => make.sync('electron-sync-pass', [5000, 5200, 5100], 'electron')
   }
   for (const [output, write] of Object.entries(outputs)) {
@@ -102,7 +100,7 @@ describe('perf:gate', () => {
   })
 
   it('fails a ratio over the Electron run of the same machine', () => {
-    const result = gate(runDir('slow', { electronTyping: { p50Ms: 7, p95Ms: 12 } }))
+    const result = gate(runDir('slow', { electronTyping: stats(300, 7, 12) }))
     assert.equal(result.status, 1)
     assert.match(result.stderr, /typing_p50_ms \(ui-probe\) is 8 ms, 1\.143x Electron's 7 ms/)
   })
@@ -112,7 +110,6 @@ describe('perf:gate', () => {
       'electron-launch-bench',
       'electron-memory-home',
       'electron-memory-note',
-      'electron-ui-probe',
       'electron-sync-pass'
     ]
     const result = gate(runDir('no-electron', { skip: electron }))
@@ -150,7 +147,7 @@ describe('perf:gate', () => {
 
   it('fails the budgets of a producer that wrote a passing report and then exited 1', () => {
     const dir = runDir('producer-failed', { skip: ['ui-probe', 'launch'] })
-    const passing = JSON.stringify({ producer: 'ui-probe', app: 'tauri', runs: [PROBE_RUN] })
+    const passing = JSON.stringify({ apps: { tauri: probeApp() } })
     const fake = (name, body) => {
       const file = path.join(root, `${name}.mjs`)
       writeFileSync(file, body)

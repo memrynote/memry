@@ -21,11 +21,31 @@ export const FAST_QUERIES = {
   'graph: data': 40
 }
 
-export const PROBE_RUN = {
-  typing: { p50Ms: 8, p95Ms: 12, samples: 300 },
-  noteSwitch: { p50Ms: 40, p95Ms: 60, samples: 50 },
-  echo: { p50Ms: 0.4, p99Ms: 2, samples: 3000 },
-  commands: { notes_list: { p50Ms: 9, p95Ms: 11, samples: 20 } }
+/** `stats` of scripts/perf/run-ui-probe.mjs (#7581): nearest-rank percentiles in ms. */
+export const stats = (n, p50, p95, p99 = p95) => ({ n, p50, p95, p99, max: p99 })
+
+/** One app of a run-ui-probe report, as its `appReport` builds it (#7581, run-ui-probe.mjs:174). */
+export function probeApp({
+  typing = stats(300, 8, 12),
+  switches = stats(50, 40, 60),
+  echo = stats(3000, 0.4, 1.2, 2),
+  commands = { notes_list: stats(20, 9, 11) }
+} = {}) {
+  const metrics = {
+    typing_p50_ms: typing.p50,
+    typing_p95_ms: typing.p95,
+    note_switch_p50_ms: switches.p50,
+    note_switch_p95_ms: switches.p95
+  }
+  if (echo) {
+    metrics.echo_p50_ms = echo.p50
+    metrics.echo_p99_ms = echo.p99
+  }
+  for (const [name, value] of Object.entries(commands)) {
+    metrics[`${name}_p50_ms`] = value.p50
+    metrics[`${name}_p95_ms`] = value.p95
+  }
+  return { metrics, typing, switches, echo, commands }
 }
 
 /** Writes producer outputs under `dir` and returns their paths. */
@@ -60,17 +80,41 @@ export function fixtures(dir) {
         ].join('\n')
       )
     },
-    /** `cargo xtask measure-memory --out` (crates/xtask/src/measure_memory/mod.rs `report`). */
-    memory(name, scenario, totalMiB, webviewMiB = totalMiB / 2) {
+    /** `cargo xtask measure-memory --out` (#7582, crates/xtask/src/measure_memory/mod.rs:188). */
+    memory(name, scenario, totalMiB, webviewMiB = totalMiB / 2, build = 'tauri') {
       const subtotals = { appMiB: 50, webviewMiB, gpuMiB: 10, helperMiB: 5, totalMiB }
+      const run = {
+        readyMs: 812,
+        attribution: 'responsibility',
+        warnings: [],
+        subtotals,
+        processes: [{ pid: 4242, name: 'memry-tauri', kind: 'app', MiB: 50 }]
+      }
       return file(`${name}.json`, {
-        meta: { platform: 'macos', arch: 'aarch64', ...(scenario && { scenario }) },
+        meta: {
+          measuredAt: '2026-12-13T10:00:00+00:00',
+          platform: 'macos',
+          arch: 'aarch64',
+          metric: 'ri_phys_footprint',
+          build,
+          scenario,
+          app: '/tmp/MemryNote.app',
+          vault: '/tmp/MemryBenchVault',
+          runs: 3,
+          idleSeconds: 60
+        },
         median: subtotals,
-        runs: [{ subtotals, processes: [] }]
+        runs: [run, run, run]
       })
     },
-    probe(name, runs, app = 'tauri') {
-      return file(`${name}.json`, { producer: 'ui-probe', app, runs })
+    /** `run-ui-probe.mjs --json` (#7581, run-ui-probe.mjs:437-444); `apps` maps app to probeApp. */
+    probe(name, apps) {
+      return file(`${name}.json`, {
+        startedAt: '2026-12-13T10:00:00.000Z',
+        os: 'darwin',
+        arch: 'arm64',
+        apps
+      })
     },
     sync(name, passes, side = 'tauri', notes = passes.map(() => 1000)) {
       const runs = passes.map((passMs, index) => ({ passMs, notesPresent: notes[index] }))

@@ -12,8 +12,9 @@ import {
   ELECTRON_VALUES,
   FAST_QUERIES,
   FAST_RUN,
-  PROBE_RUN,
-  fixtures
+  fixtures,
+  probeApp,
+  stats
 } from './fixtures.test-helper.mjs'
 
 const COMPARE = fileURLToPath(new URL('./compare.mjs', import.meta.url))
@@ -30,9 +31,12 @@ function referenceArgs(name, over = {}) {
   const inputs = {
     '--launch': make.launch(`${name}-launch`, [FAST_RUN, FAST_RUN, FAST_RUN]),
     '--queries': make.queries(`${name}-queries`, FAST_QUERIES),
-    '--memory-home': make.memory(`${name}-home`, undefined, 400),
+    '--memory-home': make.memory(`${name}-home`, 'home', 400),
     '--memory-note': make.memory(`${name}-note`, 'note', 450),
-    '--ui-probe': make.probe(`${name}-probe`, [PROBE_RUN, PROBE_RUN, PROBE_RUN]),
+    '--ui-probe': make.probe(`${name}-probe`, {
+      tauri: probeApp(),
+      electron: probeApp({ echo: null })
+    }),
     '--sync': make.sync(`${name}-sync`, [4000, 4200, 4100]),
     '--electron': make.values(`${name}-electron`, ELECTRON_VALUES),
     ...over
@@ -100,11 +104,9 @@ describe('perf budget gate', () => {
 
   it('fails a metric that one run lacks, whatever the other runs measured', () => {
     const noMark = { ...FAST_RUN, renderer: { noteReadableMs: null } }
-    const noEcho = { ...PROBE_RUN, echo: null }
     const result = gate(
       ...referenceArgs('one-run', {
-        '--launch': make.launch('one-mark', [FAST_RUN, noMark, noMark, noMark, noMark]),
-        '--ui-probe': make.probe('one-echo', [PROBE_RUN, noEcho, PROBE_RUN])
+        '--launch': make.launch('one-mark', [FAST_RUN, noMark, noMark, noMark, noMark])
       })
     )
     assert.equal(result.status, 1, result.stdout)
@@ -112,7 +114,31 @@ describe('perf budget gate', () => {
       result.stderr,
       /renderer_note_readable_ms \(launch-bench\) is missing from 4 of 5 runs in .*one-mark\.json/
     )
-    assert.match(result.stderr, /echo_p99_ms \(ui-probe\) is missing from 1 of 3 runs in/)
+  })
+
+  it('reads the Tauri app of a ui-probe run, and fails its metrics when the run left it out', () => {
+    // run-ui-probe.mjs --app electron: a report with only the Electron app.
+    const electronOnly = make.probe('electron-only', { electron: probeApp({ echo: null }) })
+    const result = gate(...referenceArgs('electron-only', { '--ui-probe': electronOnly }))
+    assert.equal(result.status, 1)
+    assert.match(result.stderr, /typing_p50_ms \(ui-probe\) is absent from .*electron-only\.json/)
+    assert.match(result.stderr, /echo_p99_ms \(ui-probe\) is absent from .*electron-only\.json/)
+
+    const noApps = make.values('not-a-probe', {})
+    const refused = gate(...referenceArgs('not-a-probe', { '--ui-probe': noApps }))
+    assert.equal(refused.status, 1)
+    assert.match(refused.stderr, /not-a-probe\.json is not a run-ui-probe report \(no "apps"\)/)
+  })
+
+  it('refuses an Electron memory or sync report read as Tauri', () => {
+    const electronHome = make.memory('electron-home', 'home', 900, 450, 'electron')
+    const memory = gate(...referenceArgs('swapped-memory', { '--memory-home': electronHome }))
+    assert.equal(memory.status, 1)
+    assert.match(memory.stderr, /electron-home\.json measured the electron build, not tauri/)
+    const electronSync = make.sync('electron-side', [5000], 'electron')
+    const sync = gate(...referenceArgs('swapped-sync', { '--sync': electronSync }))
+    assert.equal(sync.status, 1)
+    assert.match(sync.stderr, /electron-side\.json measured the electron side, not tauri/)
   })
 
   it('counts a sync pass that ended short of the bench vault as missing', () => {
@@ -188,7 +214,7 @@ describe('perf budget gate', () => {
   })
 
   it('fails a ratio over Electron', () => {
-    const probe = make.probe('slow-typing', [{ ...PROBE_RUN, typing: { p50Ms: 8, p95Ms: 16 } }])
+    const probe = make.probe('slow-typing', { tauri: probeApp({ typing: stats(300, 8, 16) }) })
     const note = make.memory('fat-note', 'note', 520)
     const result = gate(...referenceArgs('ratio', { '--ui-probe': probe, '--memory-note': note }))
     assert.equal(result.status, 1)
@@ -218,7 +244,7 @@ describe('perf budget gate', () => {
   })
 
   it('holds the round trip strictly under its limit, 2 and 10 ms on a runner', () => {
-    const atLimit = make.probe('echo-at-limit', [{ ...PROBE_RUN, echo: { p50Ms: 1, p99Ms: 2 } }])
+    const atLimit = make.probe('echo-at-limit', { tauri: probeApp({ echo: stats(3000, 1, 2) }) })
     const result = gate(...referenceArgs('echo', { '--ui-probe': atLimit }))
     assert.equal(result.status, 1)
     assert.match(
@@ -226,7 +252,9 @@ describe('perf budget gate', () => {
       /echo_p50_ms \(ui-probe\) is 1 ms, not under its budget of < 1 ms \(echo-p50\)/
     )
 
-    const runner = make.probe('echo-runner', [{ ...PROBE_RUN, echo: { p50Ms: 1.9, p99Ms: 10 } }])
+    const runner = make.probe('echo-runner', {
+      tauri: probeApp({ echo: stats(3000, 1.9, 5, 10) })
+    })
     const ci = gate('--machine', 'ci-windows-11-arm', '--ui-probe', runner)
     assert.equal(ci.status, 1, ci.stdout)
     assert.match(ci.stderr, /echo_p99_ms \(ui-probe\) is 10 ms, not under its budget of < 10 ms/)
@@ -269,14 +297,26 @@ describe('perf budget gate', () => {
     const written = gate(
       '--values-out',
       electron,
+      '--side',
+      'electron',
       '--launch',
       make.launch('electron-launch', [{ ...FAST_RUN, renderer: { noteReadableMs: 1700 } }]),
+      '--memory-note',
+      make.memory('electron-note', 'note', 1000, 500, 'electron'),
+      '--ui-probe',
+      make.probe('both-apps', {
+        tauri: probeApp(),
+        electron: probeApp({ typing: stats(300, 9, 13), echo: null })
+      }),
       '--sync',
       make.sync('electron-sync', [5000, 5100, 4900], 'electron')
     )
     assert.equal(written.status, 0, written.stderr)
     const { values } = JSON.parse(readFileSync(electron, 'utf8'))
     assert.equal(values['launch-bench'].renderer_note_readable_ms, 1700)
+    assert.equal(values['memory-note'].total_mib, 1000)
+    assert.equal(values['ui-probe'].typing_p50_ms, 9)
+    assert.equal(values['ui-probe'].echo_p50_ms, undefined)
     assert.equal(values['sync-pass'].sync_pass_ms, 5000)
 
     const result = gate(...referenceArgs('from-values', { '--electron': electron }))

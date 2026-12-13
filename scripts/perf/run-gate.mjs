@@ -14,10 +14,12 @@
 // its budgets fail as not run. The run directory also gets `values.json` (the measured numbers, the
 // shape of `perf/ci-baselines/<runner>.json`) and, with `--electron-app`, `electron-values.json`.
 //
-// Producer arguments this script passes (the 41b lanes implement them): `run-ui-probe.mjs --app
-// <app> [--vault] [--electron] --out <file>`, `run-sync-pass.mjs --side tauri|electron [--vault]
-// --out <file>`, `electron-launch-bench.mjs --app [--vault] --runs 5` printing its report path as the
-// last stdout line like `launch-bench.mjs`, and `measure-memory [--scenario note] [--electron]`.
+// Producers: `run-ui-probe.mjs --app tauri|both --vault --tauri-binary <e2e app> [--electron-app]
+// --json <file>` (one run measures both apps: `electron-ui-probe.json` is not a run of its own,
+// the Electron side is `apps.electron` of `ui-probe.json`), `electron-launch-bench.mjs --app
+// [--vault] --runs 5` printing its report path as the last stdout line like `launch-bench.mjs`,
+// `measure-memory [--scenario note] [--electron]`, and `run-sync-pass.mjs --side tauri|electron
+// [--vault] --out <file>` (not on feat yet; SYNC_PASS_SHAPE in compare.mjs).
 //
 // Electron numbers, in order: `--electron`; the `electron-*` files of the run directory;
 // `<ci-baselines>/electron-<runner>.json` with `--ci`; else the one
@@ -54,7 +56,8 @@ const node = (script, args, rest) => ({ command: process.execPath, script, args,
 
 /**
  * The producers of one run: `side` tauri feeds the budgets, e2e the difference row, electron the
- * ratios. `output` says how the file appears: `out` (the producer writes `--out`), `printed` (a
+ * ratios. `output` says how the file appears: `out` (the producer writes the file named by its
+ * `outFlag`, default `--out`), `printed` (a
  * bench prints its report path as the last stdout line) or `stdout` (the stdout is the output).
  */
 function producerSpecs({ app, e2eApp, electronApp, vault }) {
@@ -77,15 +80,20 @@ function producerSpecs({ app, e2eApp, electronApp, vault }) {
     ].concat(scenario === 'note' ? ['--scenario', 'note'] : [], extra),
     output: 'out'
   })
-  const probe = (appPath, extra = []) =>
-    node('scripts/perf/run-ui-probe.mjs', ['--app', appPath, ...at, ...extra], { output: 'out' })
+  const probe = node(
+    'scripts/perf/run-ui-probe.mjs',
+    ['--app', electronApp === undefined ? 'tauri' : 'both', ...at, '--tauri-binary', e2eApp].concat(
+      electronApp === undefined ? [] : ['--electron-app', electronApp]
+    ),
+    { output: 'out', outFlag: '--json' }
+  )
   const sync = (side) =>
     node('scripts/perf/run-sync-pass.mjs', ['--side', side, ...at], { output: 'out' })
   const tauri = [
     { file: 'launch.json', producer: 'launch-bench', ...launch('scripts/launch-bench.mjs', app) },
     { file: 'memory-home.json', producer: 'memory-home', ...memory(app, 'home') },
     { file: 'memory-note.json', producer: 'memory-note', ...memory(app, 'note') },
-    { file: 'ui-probe.json', producer: 'ui-probe', ...probe(e2eApp) },
+    { file: 'ui-probe.json', producer: 'ui-probe', ...probe },
     {
       file: 'queries.txt',
       producer: 'vault_queries',
@@ -109,9 +117,10 @@ function producerSpecs({ app, e2eApp, electronApp, vault }) {
     { producer: 'launch-bench', ...launch('scripts/perf/electron-launch-bench.mjs', electronApp) },
     { producer: 'memory-home', ...memory(electronApp, 'home', ['--electron']) },
     { producer: 'memory-note', ...memory(electronApp, 'note', ['--electron']) },
-    { producer: 'ui-probe', ...probe(electronApp, ['--electron']) },
     { producer: 'sync-pass', ...sync('electron') }
   ].map((spec) => ({ ...spec, side: 'electron', file: `electron-${spec.producer}.json` }))
+  // The Tauri run of run-ui-probe.mjs measures Electron too; read for the electron side.
+  electron.push({ producer: 'ui-probe', side: 'electron', file: 'ui-probe.json', shared: true })
   return [...tauri, ...e2e, ...electron]
 }
 
@@ -128,7 +137,7 @@ export function runProducer(spec, dir) {
   const args = [
     ...(spec.script === undefined ? [] : [path.resolve(ROOT, spec.script)]),
     ...spec.args,
-    ...(spec.output === 'out' ? ['--out', file] : [])
+    ...(spec.output === 'out' ? [spec.outFlag ?? '--out', file] : [])
   ]
   // No producer inherits MEMRY_E2E: on an e2e build it moves the profile to the control file.
   const { MEMRY_E2E: _e2e, ...env } = process.env
@@ -166,10 +175,17 @@ const filesOf = (dir, side, specs, producers = Object.keys(READERS)) =>
 
 function electronValues(options, dir, specs, machine) {
   if (options.electron !== undefined) return options.electron
-  const outputs = filesOf(dir, 'electron', specs)
-  if (Object.keys(outputs).length > 0) {
+  // The shared ui-probe.json exists on Tauri-only runs too; only an Electron producer's own file
+  // says Electron ran here.
+  const ran = filesOf(
+    dir,
+    'electron',
+    specs.filter((spec) => !spec.shared)
+  )
+  if (Object.keys(ran).length > 0) {
+    const outputs = filesOf(dir, 'electron', specs)
     const file = path.join(dir, 'electron-values.json')
-    writeValues(readInputs(outputs), file, { side: 'electron', machine })
+    writeValues(readInputs(outputs, 'electron'), file, { side: 'electron', machine })
     return file
   }
   if (options.ci !== undefined) {
@@ -281,7 +297,9 @@ export function runGate(argv) {
     throw new Error(`${dir} is not empty; pass a new --out, or --from to gate it as it is`)
   }
   mkdirSync(dir, { recursive: true })
-  const toRun = specs.filter((spec) => spec.side !== 'electron' || options['electron-app'])
+  const toRun = specs.filter(
+    (spec) => !spec.shared && (spec.side !== 'electron' || options['electron-app'])
+  )
   const ran = fresh ? toRun.map((spec) => runProducer(spec, dir)) : [`gated ${dir} (--from)`]
 
   const electron = electronValues(options, dir, specs, machine)

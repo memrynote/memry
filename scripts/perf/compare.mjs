@@ -9,9 +9,9 @@
 //                         Electron bench's report of the same shape; median over `runs`, every run
 //                         tier 3 and carrying the metric.
 //   --queries <file>      the stdout of `pnpm bench:queries` (`vault_queries`); the p50.
-//   --memory-home <file>  `cargo xtask measure-memory --out` JSON, scenario home: `median.totalMiB`
-//   --memory-note <file>  and `median.webviewMiB`; scenario one open note.
-//   --ui-probe <file>     ui-probe JSON (UI_PROBE_SHAPE below); median over `runs`.
+//   --memory-home <file>  `cargo xtask measure-memory --out` JSON, `meta.scenario` home:
+//   --memory-note <file>  `median.totalMiB` and `median.webviewMiB`; scenario note.
+//   --ui-probe <file>     `run-ui-probe.mjs --json` report: `apps.<side>.metrics` (ms), one run.
 //   --sync <file>         sync-pass JSON (SYNC_PASS_SHAPE below); median of `passMs` over `runs`.
 // Reference values, each a values file (`writeValues`):
 //   --electron <file>     Electron's numbers on the same machine, for `ratio-to-electron` budgets.
@@ -21,11 +21,10 @@
 //                         reported, not gated: the baselines are committed after two green runs.
 // --machine is `reference-mac` or `ci-<runner>`; only budgets whose `machines` name it (or `ci`
 // for any runner) apply. --values-out <file> writes the measured numbers as a values file; with no
-// --machine it only does that (how an Electron run becomes `--electron` input).
+// --machine it only does that (how an Electron run becomes `--electron` input). --side
+// tauri|electron (default tauri) names the app the inputs are read for: the measure-memory
+// `meta.build` and sync-pass `side` must match it, and ui-probe reads `apps.<side>`.
 //
-// UI_PROBE_SHAPE: { producer: "ui-probe", app: "tauri"|"electron", runs: [{ typing: { p50Ms,
-//   p95Ms, samples }, noteSwitch: { p50Ms, p95Ms, samples }, echo: { p50Ms, p99Ms, samples } | null,
-//   commands: { <command>: { p50Ms, p95Ms, samples } } }] }
 // SYNC_PASS_SHAPE: { producer: "sync-pass", side: "tauri"|"electron", level: "service"|"app",
 //   expectedNotes: 1000, runs: [{ passMs, notesPresent }] }; a run short of notes has no value.
 
@@ -38,7 +37,7 @@ import { METRICS, median } from '../launch-bench.mjs'
 
 const BUDGETS_PATH = fileURLToPath(new URL('../../perf/budgets.json', import.meta.url))
 const USAGE =
-  'Usage: node scripts/perf/compare.mjs --machine reference-mac|ci-<runner> [--launch <file>] [--queries <file>] [--memory-home <file>] [--memory-note <file>] [--ui-probe <file>] [--sync <file>] [--electron <values>] [--ci-baseline <values>] [--values-out <file>]'
+  'Usage: node scripts/perf/compare.mjs --machine reference-mac|ci-<runner> [--launch <file>] [--queries <file>] [--memory-home <file>] [--memory-note <file>] [--ui-probe <file>] [--sync <file>] [--electron <values>] [--ci-baseline <values>] [--values-out <file>] [--side tauri|electron]'
 const MACHINE_PATTERN = /^(?:reference-mac|ci-[a-z0-9][a-z0-9.-]*)$/
 
 // A wall clock from a dev or debug build is not comparable (`TIERS` in scripts/launch-bench.mjs).
@@ -47,15 +46,6 @@ const PACKAGED_TIER = 'packaged'
 const BENCH_VAULT_NOTES = 1000
 const QUERY_TABLE_TITLE = 'vault_queries:'
 const QUERY_ROW_PATTERN = /^(.+?)\s+(\d+)\s+(\d+(?:\.\d+)?)\s+(\d+(?:\.\d+)?)$/
-
-export const UI_PROBE_METRICS = [
-  { key: 'typing_p50_ms', read: (run) => run.typing?.p50Ms },
-  { key: 'typing_p95_ms', read: (run) => run.typing?.p95Ms },
-  { key: 'note_switch_p50_ms', read: (run) => run.noteSwitch?.p50Ms },
-  { key: 'note_switch_p95_ms', read: (run) => run.noteSwitch?.p95Ms },
-  { key: 'echo_p50_ms', read: (run) => run.echo?.p50Ms },
-  { key: 'echo_p99_ms', read: (run) => run.echo?.p99Ms }
-]
 
 function readJson(file, producer) {
   const report = JSON.parse(readFileSync(file, 'utf8'))
@@ -111,12 +101,16 @@ function readQueries(file) {
   return values
 }
 
-function readMemory(file, scenario) {
+function readMemory(file, scenario, side) {
   const report = readJson(file, 'measure-memory')
-  // measure-memory names no scenario before `--scenario` exists; its one scenario is home.
+  // A report from before `--scenario` and `--electron` names neither: Tauri, scenario home.
   const named = report.meta?.scenario ?? 'home'
   if (named !== scenario) {
     throw new Error(`${file} measured scenario "${named}", not "${scenario}"`)
+  }
+  const build = report.meta?.build ?? 'tauri'
+  if (build !== side) {
+    throw new Error(`${file} measured the ${build} build, not ${side}`)
   }
   // #3558 Acceptance: the report shows the web view subtotal.
   if (!Number.isFinite(report.median?.webviewMiB)) {
@@ -128,20 +122,26 @@ function readMemory(file, scenario) {
   ])
 }
 
-function readUiProbe(file) {
-  const report = readJson(file, 'ui-probe')
-  if (report.producer !== 'ui-probe') {
-    throw new Error(`${file} is not a ui-probe report (producer "${report.producer}")`)
+// `scripts/perf/run-ui-probe.mjs` `--json`: `{ startedAt, os, arch, apps: { tauri|electron:
+// { metrics, typing, switches, echo, commands } } }`, one run per app. An app the run left out
+// has no metrics, so its budgets read as absent.
+function readUiProbe(file, side) {
+  const report = JSON.parse(readFileSync(file, 'utf8'))
+  if (report.apps === null || typeof report.apps !== 'object') {
+    throw new Error(`${file} is not a run-ui-probe report (no "apps")`)
   }
-  return medianOverRuns(report.runs, UI_PROBE_METRICS)
+  return new Map(Object.entries(report.apps[side]?.metrics ?? {}))
 }
 
-function readSyncPass(file) {
+function readSyncPass(file, side) {
   const report = readJson(file, 'sync-pass')
   if (report.producer !== 'sync-pass' || report.expectedNotes !== BENCH_VAULT_NOTES) {
     throw new Error(
       `${file} is not a sync-pass report over the ${BENCH_VAULT_NOTES}-note bench vault (producer, expectedNotes)`
     )
+  }
+  if (report.side !== side) {
+    throw new Error(`${file} measured the ${report.side} side, not ${side}`)
   }
   const pass = (run) => (run.notesPresent === report.expectedNotes ? run.passMs : null)
   return medianOverRuns(report.runs, [{ key: 'sync_pass_ms', read: pass }])
@@ -150,18 +150,18 @@ function readSyncPass(file) {
 export const PRODUCERS = {
   'launch-bench': { option: 'launch', read: readLaunch },
   vault_queries: { option: 'queries', read: readQueries },
-  'memory-home': { option: 'memory-home', read: (file) => readMemory(file, 'home') },
-  'memory-note': { option: 'memory-note', read: (file) => readMemory(file, 'note') },
+  'memory-home': { option: 'memory-home', read: (file, side) => readMemory(file, 'home', side) },
+  'memory-note': { option: 'memory-note', read: (file, side) => readMemory(file, 'note', side) },
   'ui-probe': { option: 'ui-probe', read: readUiProbe },
   'sync-pass': { option: 'sync', read: readSyncPass }
 }
 
 /** Producer outputs keyed by producer, each a Map of metric to value or to an absence reason. */
-export function readInputs(inputs) {
+export function readInputs(inputs, side = 'tauri') {
   const values = {}
   for (const [producer, file] of Object.entries(inputs)) {
     if (file !== undefined) {
-      values[producer] = PRODUCERS[producer].read(path.resolve(file))
+      values[producer] = PRODUCERS[producer].read(path.resolve(file), side)
     }
   }
   return values
@@ -342,10 +342,9 @@ function main(argv) {
   const { values } = parseArgs({
     args: argv,
     options: Object.fromEntries(
-      [...producerOptions, 'machine', 'electron', 'ci-baseline', 'values-out'].map((name) => [
-        name,
-        { type: 'string' }
-      ])
+      [...producerOptions, 'machine', 'electron', 'ci-baseline', 'values-out', 'side'].map(
+        (name) => [name, { type: 'string' }]
+      )
     )
   })
   const inputs = Object.fromEntries(
@@ -355,8 +354,12 @@ function main(argv) {
   if (noInput || (values.machine === undefined && values['values-out'] === undefined)) {
     throw new Error(USAGE)
   }
+  const side = values.side ?? 'tauri'
+  // The gate checks Tauri; Electron's numbers only become a values file.
+  const sides = values.machine === undefined ? ['tauri', 'electron'] : ['tauri']
+  if (!sides.includes(side)) throw new Error(USAGE)
   if (values.machine === undefined) {
-    writeValues(readInputs(inputs), values['values-out'])
+    writeValues(readInputs(inputs, side), values['values-out'], { side })
     return 0
   }
   const result = check(loadBudgets(), values.machine, inputs, {
