@@ -67,10 +67,11 @@ test('pointer and key input are W3C actions in viewport CSS px', async () => {
   const page = wrapPage(browser)
   await page.mouse.move(10.4, 20.6)
   await page.mouse.down()
+  await page.mouse.move(10.4, 20.6)
   await page.mouse.up()
   await page.mouse.wheel(0, 120)
   await page.keyboard.press('Shift+Enter')
-  const [move, down, up, wheel, key] = browser.sent.actions
+  const [move, down, , up, wheel, key] = browser.sent.actions
   assert.deepEqual(move, [
     {
       type: 'pointer',
@@ -196,6 +197,55 @@ test('a left click puts the caret at its point; other clicks leave it', async ()
     carets.map(({ arg }) => arg),
     [{ x: 40, y: 50 }]
   )
+})
+
+test('mouse.down then mouse.up in place is one click with its caret; a move between is a drag', async () => {
+  const browser = fakeBrowser()
+  const page = wrapPage(browser)
+  await page.mouse.move(40, 50)
+  await page.mouse.down()
+  await page.mouse.up()
+  // WebKit's driver makes no click of a press and a release sent apart, so both go in one action.
+  assert.deepEqual(
+    browser.sent.actions.slice(1).map(([source]) => source.actions.map(({ type }) => type)),
+    [['pointerMove', 'pointerDown', 'pointerUp']]
+  )
+  const carets = evaluated(browser).filter(({ script }) => script.includes('caretRangeFromPoint'))
+  assert.deepEqual(
+    carets.map(({ arg }) => arg),
+    [{ x: 40, y: 50 }]
+  )
+
+  const drag = fakeBrowser()
+  const dragged = wrapPage(drag)
+  await dragged.mouse.move(0, 0)
+  await dragged.mouse.down()
+  await dragged.mouse.move(30, 0)
+  await dragged.mouse.up()
+  assert.deepEqual(
+    drag.sent.actions.map(([source]) => source.actions.map(({ type }) => type).join('+')),
+    ['pointerMove', 'pointerDown', 'pointerMove', 'pointerUp']
+  )
+})
+
+test('a drag adds the pointer events the driver leaves out, at each point', async () => {
+  const browser = fakeBrowser()
+  const page = wrapPage(browser)
+  await page.mouse.move(0, 0)
+  await page.mouse.down()
+  await page.mouse.move(20, 10, { steps: 2 })
+  await page.mouse.up()
+  // A move after the release is a hover again.
+  await page.mouse.move(40, 10)
+  const pointer = evaluated(browser)
+    .filter(({ script }) => script.includes('new PointerEvent(type'))
+    .map(({ arg }) => arg)
+  assert.deepEqual(pointer, [
+    { type: 'pointerdown', x: 0, y: 0, button: 0 },
+    { type: 'pointermove', x: 10, y: 5, button: 0 },
+    { type: 'pointermove', x: 20, y: 10, button: 0 },
+    { type: 'pointerup', x: 20, y: 10, button: 0 }
+  ])
 })
 
 test('mouse.move with steps moves in even steps from the last position', async () => {

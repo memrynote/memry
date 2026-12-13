@@ -510,7 +510,10 @@ export const checks = [
   [
     'Inbox triaged into two notes',
     (q) => {
-      const rows = q(`SELECT title, filed_action FROM inbox_items`)
+      // The seed leaves one capture waiting for the Home widget (vault/seed.mjs); it stays put.
+      const rows = q(
+        `SELECT title, filed_action FROM inbox_items WHERE title IN ('${LINK_TITLE}', '${IDEA}')`
+      )
       if (rows.length !== 2 || rows.some((r) => r.filed_action !== 'folder'))
         return JSON.stringify(rows)
       if (!vaultText(`${LINK_TITLE}.md`) || !vaultText(`${IDEA}.md`)) return 'note files missing'
