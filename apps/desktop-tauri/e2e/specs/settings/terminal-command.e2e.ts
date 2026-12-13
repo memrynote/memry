@@ -1,12 +1,20 @@
 // The `memrynote` terminal command (Step 35, #3552): Settings installs the shim, the shim runs the
-// `memrynote-cli` sidecar beside the app against this app's registry, Settings removes it, and the
-// launch refresh rewrites a legacy Electron `--cli` shim to the sidecar. The shim directories come
+// app binary with `--cli` against this app's registry (#7590), Settings removes it, and the launch
+// refresh rewrites a legacy Electron `--cli` shim for another binary to this one. The shim directories come
 // from `e2e_terminal_command_dirs`, so the run never writes into the host's PATH directories.
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  writeFileSync
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
+import { binaryPath } from '../../harness/app-process'
 import { invokeTest } from '../../harness/invoke-test'
 import type { Page } from '../../harness/pw-compat/page'
 import { removeDir } from '../../harness/remove-dir'
@@ -15,7 +23,6 @@ import { invoke } from '../../harness/vault-commands'
 
 const WINDOWS = process.platform === 'win32'
 const SHIM_NAME = WINDOWS ? 'memrynote.cmd' : 'memrynote'
-const SIDECAR = WINDOWS ? 'memrynote-cli.exe' : 'memrynote-cli'
 
 /** `TerminalCommandStatus` (`commands/terminal_command.rs`), the fields read here. */
 interface TerminalStatus {
@@ -80,7 +87,7 @@ async function openCommandLineSettings(page: Page): Promise<void> {
 }
 
 testDirs(
-  'Settings installs the memrynote command, it runs the CLI sidecar, and Settings removes it',
+  'Settings installs the memrynote command, it runs the app binary as the CLI, and Settings removes it',
   async ({ app, page, binRoot }) => {
     const bin = join(binRoot, 'bin')
     await invokeTest(app, 'e2e_terminal_command_dirs', { binDirs: [bin] })
@@ -95,7 +102,7 @@ testDirs(
     const status = await terminalStatus(page)
     expect(status.installed).toBe(true)
     expect(status.shimPath).toBe(shim)
-    expect(status.targetPath.endsWith(SIDECAR)).toBe(true)
+    expect(realpathSync(status.targetPath)).toBe(realpathSync(binaryPath()))
     await expect(page.getByText(shim, { exact: true })).toBeVisible()
 
     const current = runShim(shim, app.dirs.appDataDir, ['--json', 'vault', 'current'])
@@ -112,7 +119,7 @@ testDirs(
 )
 
 testDirs(
-  'the refresh rewrites a legacy Electron shim to the sidecar and leaves a foreign file',
+  'the refresh rewrites a legacy Electron shim to this app binary and leaves a foreign file',
   async ({ app, page, binRoot }) => {
     const legacyDir = join(binRoot, 'legacy')
     const foreignDir = join(binRoot, 'foreign')
@@ -134,8 +141,9 @@ testDirs(
     expect(status.shimPath).toBe(legacy)
     const refreshed = readFileSync(legacy, 'utf8')
     expect(refreshed).toContain('Memry terminal command shim')
-    expect(refreshed).toContain(SIDECAR)
-    expect(refreshed).not.toContain('--cli')
+    expect(refreshed).toContain(status.targetPath)
+    expect(refreshed).toContain('--cli')
+    expect(refreshed).not.toContain(WINDOWS ? 'C:\\Old' : '/old/MemryNote')
     expect(readFileSync(foreign, 'utf8')).toBe(foreignText)
 
     const current = runShim(legacy, app.dirs.appDataDir, ['--json', 'vault', 'current'])

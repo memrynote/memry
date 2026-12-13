@@ -185,11 +185,10 @@ jobs:
     name: Build macOS ${{ matrix.arch }}
     needs: setup-release
     runs-on: ${{ matrix.os }}
-    # Cold, the job spends most of its time in two single-threaded fat-LTO links: the CLI sidecar's
-    # (25-35 min) and the app's (70-85 min). It took 135 min on arm64 and 151 min on x64, and a slow
-    # macos-15-intel runner hit the old 180 min limit (#7573). build-sidecars.mjs now lets the app
-    # build reuse the CLI's crates and builds the worker beside the CLI. The limit keeps a margin
-    # for a slow runner on top of that.
+    # Cold, the job spends most of its time in the app's single-threaded fat-LTO link (70-85 min).
+    # With a CLI sidecar's link (25-35 min) as well it took 135 min on arm64 and 151 min on x64, and
+    # a slow macos-15-intel runner hit the old 180 min limit (#7573). The CLI now ships inside the
+    # app binary (#7590). The limit keeps a margin for a slow runner on top of that.
     timeout-minutes: 240
     strategy:
       fail-fast: false
@@ -327,7 +326,7 @@ jobs:
           # Info.plist and the binary read the same config.version; x64 codegen drops the binary's literal, so no byte grep.
           [ "$(plutil -extract CFBundleShortVersionString raw "$plist")" = "$VERSION" ] || { echo "::error::Info.plist does not carry $VERSION"; exit 1; }
 
-      - name: The worker, the CLI and pdfium are signed with the hardened runtime, the app's Team ID and no entitlements
+      - name: The worker and pdfium are signed with the hardened runtime, the app's Team ID and no entitlements
         run: |
           set -euo pipefail
           contents=pack/MemryNote.app/Contents
@@ -335,7 +334,7 @@ jobs:
           [[ "$team" =~ ^[A-Z0-9]{10}$ ]] || { echo "::error::the main binary has no Team ID"; exit 1; }
           # The control: the main binary keeps the app's entitlements, so the check below can see keys.
           codesign -d --entitlements - --xml "$contents/MacOS/MemryNote" | grep -q '<key>' || { echo "::error::the main binary has no entitlements"; exit 1; }
-          for file in "$contents/MacOS/memry-ml-worker" "$contents/MacOS/memrynote-cli" "$contents/Resources/pdfium/libpdfium.dylib"; do
+          for file in "$contents/MacOS/memry-ml-worker" "$contents/Resources/pdfium/libpdfium.dylib"; do
             codesign -dv --verbose=2 "$file" 2>&1 | tee "$RUNNER_TEMP/codesign.txt"
             grep -qxF "TeamIdentifier=$team" "$RUNNER_TEMP/codesign.txt" || { echo "::error::$file is not signed by the app's team"; exit 1; }
             grep -qE '^CodeDirectory .*flags=.*runtime' "$RUNNER_TEMP/codesign.txt" || { echo "::error::$file lacks the hardened runtime"; exit 1; }
@@ -395,7 +394,7 @@ jobs:
           ditto -x -k out/MemryNote-${{ matrix.target }}-Portable.zip inspect
           app=inspect/MemryNote.app
           codesign -d --entitlements - "$app"
-          for sidecar in memry-ml-worker memrynote-cli; do
+          for sidecar in memry-ml-worker; do
             entitlements="$(codesign -d --entitlements - --xml "$app/Contents/MacOS/$sidecar")"
             if [[ "$entitlements" == *'<key>'* ]]; then echo "::error::the packed $sidecar has entitlements"; exit 1; fi
           done
@@ -531,7 +530,6 @@ jobs:
         run: |
           node scripts/release/pe-imports.mjs pack/Memrynote.exe
           node scripts/release/pe-imports.mjs pack/memry-ml-worker.exe
-          node scripts/release/pe-imports.mjs pack/memrynote-cli.exe
           node scripts/release/pe-imports.mjs pack/pdfium/pdfium.dll
 
       - name: Check the payload
