@@ -290,6 +290,19 @@ describe('InboxDetailPanel', () => {
     expect(props.onArchive).toHaveBeenCalledWith('inbox-1')
   })
 
+  // #7567: the vault root comes back as a folder suggestion with the path "".
+  it('binds a root folder suggestion to its number shortcut', async () => {
+    querySuggestions = [
+      { destination: { type: 'folder', path: '' }, confidence: 0.8, suggestedTags: [] }
+    ]
+    const props = renderPanel()
+
+    fireEvent.keyDown(document, { key: '1' })
+    fireEvent.keyDown(document, { key: 'Enter', ctrlKey: true })
+
+    await waitFor(() => expect(props.onFile).toHaveBeenCalledWith('inbox-1', '', [], [], undefined))
+  })
+
   it('saves note content after debounce and invalidates suggestions', async () => {
     vi.useFakeTimers()
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
