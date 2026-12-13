@@ -36,6 +36,8 @@
 
 #[path = "../tests/device_key/mod.rs"]
 mod device_key;
+#[path = "../tests/inbox_page/mod.rs"]
+mod inbox_page;
 
 use std::hint::black_box;
 use std::path::Path;
@@ -81,14 +83,6 @@ const TOPICS: [(&str, &str); 5] = [
     ("ops", "runbook"),
     ("writing", "workshop"),
 ];
-
-/// Electron's `listInbox` select (`apps/desktop/scripts/sqlite-memory-benchmark.ts:446-453`),
-/// plus `deleted_at IS NULL`: this schema keeps a deleted capture's row as a tombstone, Electron
-/// deletes the row (`apps/desktop/src/main/inbox/crud.ts:259`). Prepared on every call, as
-/// better-sqlite3's `prepare` there.
-const INBOX_PAGE: &str = "SELECT id, title FROM inbox_items
-     WHERE filed_at IS NULL AND archived_at IS NULL AND deleted_at IS NULL
-     ORDER BY created_at DESC LIMIT 100";
 
 /// About 1 KB of markdown with tags, properties, headings, a list and a wiki link.
 fn note_text(i: usize) -> String {
@@ -301,12 +295,6 @@ fn open_vault(session: &Session, root: &Path) -> OpenVault {
         .vault
 }
 
-fn inbox_page(conn: &rusqlite::Connection) -> rusqlite::Result<Vec<(String, String)>> {
-    conn.prepare(INBOX_PAGE)?
-        .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
-        .collect()
-}
-
 /// The p50 and p95 of `samples`, nearest rank.
 fn percentiles(mut samples: Vec<Duration>) -> (Duration, Duration) {
     samples.sort_unstable();
@@ -346,8 +334,10 @@ fn main() {
     let data = vault.open.vault.db_handle();
     let read_inbox_page = || {
         data.read_blocking(|conn| {
-            inbox_page(conn).map_err(|err| StorageError::Failed {
-                what: err.to_string(),
+            inbox_page::inbox_page(conn, inbox_page::INBOX_PAGE).map_err(|err| {
+                StorageError::Failed {
+                    what: err.to_string(),
+                }
             })
         })
         .expect("inbox page")
