@@ -230,7 +230,13 @@ export async function uiProbe(input) {
         if (!made?.success) throw new Error(`tasks_create ${i} failed: ${JSON.stringify(made)}`)
       }
       for (let i = inboxFrom; i < inboxFrom + inboxCount; i++) {
-        await call('inbox_capture_text', { content: `${prefix} capture ${i}`, force: true })
+        const captured = await call('inbox_capture_text', {
+          content: `${prefix} capture ${i}`,
+          force: true
+        })
+        if (!captured?.success) {
+          throw new Error(`inbox_capture_text ${i} failed: ${JSON.stringify(captured)}`)
+        }
       }
       return { projectId }
     }

@@ -1,16 +1,13 @@
 import assert from 'node:assert/strict'
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, writeFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 
-import { E2E_DEVICE_ID } from '../../apps/desktop-tauri/e2e/harness/keychain-cleanup.mjs'
 import { block } from '../../apps/desktop-tauri/scripts/typing-bench.mjs'
 import {
   appReport,
-  assertReleaseApp,
-  electronExecutable,
-  electronSandbox,
+  checkInputs,
   hotCommands,
   parseOptions,
   seed,
@@ -39,47 +36,62 @@ test('a run without its inputs is refused before any app starts', () => {
   assert.throws(() => parseOptions([...BASE, '--app', 'tauri', '--keys', '0']), /--keys/)
 })
 
-test('the installed app and a local build are refused as the Electron baseline', () => {
-  assert.throws(() => assertReleaseApp('/Applications/MemryNote.app', '/Users/k'), /installed app/)
-  assert.throws(
-    () => assertReleaseApp('/Users/k/Applications/MemryNote.app', '/Users/k'),
-    /installed app/
-  )
-  assert.throws(
-    () => assertReleaseApp('/repo/apps/desktop/out/main/index.js', '/Users/k'),
-    /local build/
-  )
-  assert.doesNotThrow(() => assertReleaseApp('/tmp/baseline/MemryNote.app', '/Users/k'))
-  assert.doesNotThrow(() => assertReleaseApp('/tmp/ApplicationsCopy/MemryNote.app', '/Users/k'))
-})
-
-test('a macOS bundle launches its binary; other releases launch the path given', () => {
-  assert.equal(
-    electronExecutable('/tmp/MemryNote.app'),
-    '/tmp/MemryNote.app/Contents/MacOS/MemryNote'
-  )
-  assert.equal(electronExecutable('/tmp/MemryNote.AppImage'), '/tmp/MemryNote.AppImage')
-})
-
-test('the Electron sandbox opens the vault copy as the last vault of a throwaway e2e device', (t) => {
+/** A temp home, a seeded-looking vault under it and a temp dir that holds neither. */
+function sandbox(t) {
   const root = mkdtempSync(join(tmpdir(), 'ui-probe-test-'))
   t.after(() => rmSync(root, { recursive: true, force: true }))
-  const vault = join(root, 'vault')
+  const home = join(root, 'home')
+  const vault = join(home, 'vaults', 'Personal')
+  mkdirSync(join(vault, '.memry'), { recursive: true })
+  return { home, vault, tmp: join(root, 'other-tmp') }
+}
 
-  const sandbox = electronSandbox(root, vault)
+const tauriOnly = (vault, extra = {}) => ({ apps: ['tauri'], vault, allowVault: false, ...extra })
 
-  assert.match(sandbox.device, E2E_DEVICE_ID, 'the keychain purge reclaims only e2e devices')
-  assert.equal(sandbox.profile, `${sandbox.userDataDir}-${sandbox.device}`)
-  assert.ok(sandbox.profile.startsWith(root) && sandbox.appDataDir.startsWith(root))
-  const config = JSON.parse(readFileSync(join(sandbox.profile, 'memry-config.json'), 'utf8'))
-  assert.equal(config.currentVault, vault)
-  assert.ok(existsSync(join(vault, '.memry')), 'autoOpenLastVault opens only an initialized vault')
+test('a vault the installed app lists is refused as --vault before any app starts', (t) => {
+  const { home, vault, tmp } = sandbox(t)
+  const profile = join(home, 'Library/Application Support/memrynote')
+  mkdirSync(profile, { recursive: true })
+  writeFileSync(join(profile, 'memry-config.json'), JSON.stringify({ currentVault: vault }))
+  const at = { env: {}, platform: 'darwin', home, tmp }
+
+  assert.throws(() => checkInputs(tauriOnly(vault), at), /vault of the installed app/)
+  assert.throws(
+    () => checkInputs(tauriOnly(vault, { allowVault: true }), at),
+    /vault of the installed app/,
+    '--allow-vault never admits a real vault'
+  )
+})
+
+test('a vault under ~/Documents/Memry, or not seeded and not temp, is refused', (t) => {
+  const { home, tmp } = sandbox(t)
+  const documents = join(home, 'Documents', 'Memry', 'Work')
+  mkdirSync(join(documents, '.memry'), { recursive: true })
+  const unseeded = join(home, 'copy')
+  mkdirSync(join(unseeded, '.memry'), { recursive: true })
+  const at = { env: {}, platform: 'darwin', home, tmp }
+
+  assert.throws(() => checkInputs(tauriOnly(documents), at), /Documents\/Memry/)
+  assert.throws(() => checkInputs(tauriOnly(unseeded), at), /neither a seeded bench vault/)
+  assert.doesNotThrow(() => checkInputs(tauriOnly(unseeded, { allowVault: true }), at))
+})
+
+test('the installed Electron app is refused in any case of /Applications', (t) => {
+  const { home, tmp } = sandbox(t)
+  const vault = join(tmp, 'bench')
+  mkdirSync(join(vault, '.memry'), { recursive: true })
+  const electron = (app) => ({ ...tauriOnly(vault), apps: ['electron'], electronApp: app })
+  const at = { env: {}, platform: 'darwin', home, tmp }
+
+  assert.throws(() => checkInputs(electron('/applications/MemryNote.app'), at), /installed app/)
+  assert.throws(() => checkInputs(electron(join(tmp, 'Nope.app')), at), /not an Electron build/)
 })
 
 test('stats are nearest-rank p50, p95 and p99', () => {
   const samples = Array.from({ length: 100 }, (_, i) => 100 - i)
   assert.deepEqual(stats(samples), { n: 100, p50: 51, p95: 96, p99: 100, max: 100 })
   assert.throws(() => stats([]), /no samples/)
+  assert.throws(() => stats([1, Infinity]), /1 of 2 samples never completed/)
 })
 
 test('the report holds every metric in the map shape a compare.mjs reader returns', () => {

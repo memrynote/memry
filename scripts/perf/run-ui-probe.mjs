@@ -10,11 +10,13 @@
 // The Tauri build is `tauri build --no-bundle --features e2e --config src-tauri/tauri.e2e.conf.json`
 // (`pnpm build:e2e` is a debug build), driven over WebDriver through the `agent-app.mjs` sandbox.
 // The Electron build is the release of the baseline tag (`MemryNote.app`, the installed
-// `Memrynote.exe` or the AppImage), never `out/main/index.js`: it starts with
-// `--remote-debugging-port`, a temp `--user-data-dir` and an `e2e-perf-<uuid>` device, and the
-// probe attaches over CDP. Neither app ever sees the real profile or vaults: both get a temp app
-// data dir, a temp Electron profile dir and copies of the vaults, and the device's keychain items
-// are purged at the end.
+// `Memrynote.exe` or the AppImage), never `out/main/index.js`. It launches through
+// `electron-launch-bench.mjs`'s `resolveElectronExecutable` and `electronLaunch` (installed app,
+// installed profile and signed-in devices refused; its own `launch-bench-ui-probe` device) on a
+// temp `--user-data-dir` and a free CDP port, and the probe attaches over CDP. `--vault` goes
+// through `checkBenchVault` before any launch, so a vault an installed app lists, one under
+// `~/Documents/Memry`, or one that is neither seeded nor temp (without `--allow-vault`) is
+// refused. Both apps open copies of the vaults.
 //
 // Each app runs twice. The UI run opens a small vault: a 5,000-word note to type into and the
 // note switch notes of `note-switch-bench.mjs`, below the sidebar's virtualization threshold. The
@@ -25,11 +27,11 @@ import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { cpSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
-import { join, resolve, sep } from 'node:path'
+import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 
-import { purgeKeychainForDevice } from '../../apps/desktop-tauri/e2e/harness/keychain-cleanup.mjs'
+import { seedVaultRegistry } from '../../apps/desktop-tauri/e2e/harness/seed-registry.mjs'
 import {
   NOTES as SWITCH_NOTES,
   measureSwitches,
@@ -43,10 +45,13 @@ import {
   block,
   percentile
 } from '../../apps/desktop-tauri/scripts/typing-bench.mjs'
+import { forceKill, quit } from '../launch-bench-app.mjs'
+import { checkBenchVault } from '../launch-bench-prime.mjs'
+import { electronLaunch, freePort, resolveElectronExecutable } from './electron-launch-bench.mjs'
 
 const PROBE = String(uiProbe)
-// `typing-bench.mjs` connects to CDP on this port.
-const CDP_PORT = 9222
+// The Electron device: `benchDevice` refuses any other name, so no signed-in profile is touched.
+const ELECTRON_DEVICE = 'launch-bench-ui-probe'
 const READY_TIMEOUT_MS = 120_000
 const TYPING_WORDS = 5000
 const TYPING_CHUNK = 50
@@ -76,6 +81,7 @@ export function parseOptions(argv) {
       tasks: { type: 'string', default: '5000' },
       inbox: { type: 'string', default: '2000' },
       runs: { type: 'string', default: '20' },
+      'allow-vault': { type: 'boolean', default: false },
       json: { type: 'string' }
     }
   })
@@ -87,7 +93,9 @@ export function parseOptions(argv) {
   if (apps.includes('tauri') && !values['tauri-binary']) {
     throw new Error('--tauri-binary <release-profile e2e build> is required for the Tauri app')
   }
-  if (apps.includes('electron')) assertReleaseApp(values['electron-app'])
+  if (apps.includes('electron') && !values['electron-app']) {
+    throw new Error('--electron-app <Electron release of the baseline tag> is required')
+  }
   const count = (name, min) => {
     const value = Number(values[name])
     if (!Number.isInteger(value) || value < min) {
@@ -108,54 +116,32 @@ export function parseOptions(argv) {
     tasks: count('tasks', 0),
     inbox: count('inbox', 0),
     runs: count('runs', 1),
+    allowVault: values['allow-vault'],
     json: values.json
   }
 }
 
 /**
- * Throws unless `app` names an Electron release outside the installed app folders: the probe
- * launches a copy from the baseline tag, never the user's own install (L190).
+ * Refuses a `--vault` the bench rules refuse (`checkBenchVault`) and resolves the Electron
+ * executable (`resolveElectronExecutable`), before any app starts.
  */
-export function assertReleaseApp(app, home = homedir()) {
-  if (!app) throw new Error('--electron-app <Electron release of the baseline tag> is required')
-  const path = resolve(app)
-  for (const installed of ['/Applications', join(home, 'Applications')]) {
-    if (path === installed || path.startsWith(installed + sep)) {
-      throw new Error(`${path} is an installed app; unpack the baseline release into a temp dir`)
-    }
+export function checkInputs(
+  options,
+  { env = process.env, platform = process.platform, home = homedir(), tmp = tmpdir() } = {}
+) {
+  checkBenchVault(options.vault, { allow: options.allowVault, env, platform, home, tmp })
+  return {
+    electronExecutable: options.apps.includes('electron')
+      ? resolveElectronExecutable(options.electronApp, platform)
+      : null
   }
-  if (/[\\/]out[\\/]main[\\/]index\.js$/.test(path)) {
-    throw new Error(`${path} is a local build; the baseline is the release binary`)
-  }
-}
-
-/** The executable of an Electron release: the binary inside a macOS bundle, else the path. */
-export function electronExecutable(app) {
-  return app.endsWith('.app') ? join(app, 'Contents', 'MacOS', 'MemryNote') : app
-}
-
-/**
- * The sandbox of one Electron launch under `root`: its `--user-data-dir`, its device, and the
- * profile Electron resolves from both (`<user-data-dir>-<device>`, `apps/desktop/src/main/index.ts`),
- * with `memry-config.json` opening `vault` the way a returning user's launch does
- * (`autoOpenLastVault`: `currentVault`, initialized by its `.memry` folder).
- */
-export function electronSandbox(root, vault) {
-  const device = `e2e-perf-${randomUUID()}`
-  const userDataDir = join(root, 'user-data')
-  const profile = `${userDataDir}-${device}`
-  mkdirSync(userDataDir, { recursive: true })
-  mkdirSync(profile, { recursive: true })
-  mkdirSync(join(vault, '.memry'), { recursive: true })
-  writeFileSync(join(profile, 'memry-config.json'), JSON.stringify({ currentVault: vault }))
-  const appDataDir = join(root, 'app-data')
-  mkdirSync(appDataDir, { recursive: true })
-  return { device, userDataDir, profile, appDataDir }
 }
 
 /** Nearest-rank p50, p95 and p99 of `samples` in ms. */
 export function stats(samples) {
   if (samples.length === 0) throw new Error('no samples')
+  const lost = samples.filter((ms) => !Number.isFinite(ms)).length
+  if (lost > 0) throw new Error(`${lost} of ${samples.length} samples never completed`)
   const sorted = samples.toSorted((a, b) => a - b)
   return {
     n: sorted.length,
@@ -270,39 +256,45 @@ async function launchElectron(options, vault, root) {
   mkdirSync(root, { recursive: true })
   const vaultCopy = join(root, 'electron-vault')
   cpSync(vault, vaultCopy, { recursive: true })
-  const sandbox = electronSandbox(join(root, 'electron'), vaultCopy)
-  const env = {
-    ...process.env,
-    MEMRY_DEVICE: sandbox.device,
-    MEMRY_APP_DATA_DIR: sandbox.appDataDir,
-    MEMRY_ELECTRON_PROFILE_DIR: sandbox.profile
-  }
+  const { userData, env, args } = electronLaunch({
+    processEnv: { ...process.env, MEMRY_DEVICE: ELECTRON_DEVICE },
+    profile: join(root, 'electron-profile'),
+    executable: options.electronExecutable,
+    platform: process.platform,
+    home: homedir()
+  })
+  // The vault opens the way a returning user's launch opens it (`autoOpenLastVault`).
+  seedVaultRegistry(userData, vaultCopy)
+  // L190: every app launch names temp app data and Electron profile dirs; Electron reads neither.
+  env.MEMRY_APP_DATA_DIR = join(root, 'electron-app-data')
+  env.MEMRY_ELECTRON_PROFILE_DIR = userData
   delete env.ELECTRON_RUN_AS_NODE
   delete env.NODE_ENV
-  const child = spawn(
-    electronExecutable(options.electronApp),
-    [`--remote-debugging-port=${CDP_PORT}`, `--user-data-dir=${sandbox.userDataDir}`],
-    { env, detached: process.platform !== 'win32', stdio: 'ignore' }
-  )
-  const { pid } = child
-  if (pid === undefined) throw new Error(`${options.electronApp} did not start`)
+  const port = await freePort()
+  const child = spawn(options.electronExecutable, args(port), { env, stdio: 'ignore' })
+  const exited = new Promise((done) => {
+    child.once('exit', done)
+    child.once('error', done)
+  })
+  const app = { child, exited }
+  // An interrupted run leaves no app behind.
+  const onSignal = () => {
+    forceKill(app)
+    process.exit(130)
+  }
+  process.once('SIGINT', onSignal)
   const stop = async () => {
-    try {
-      if (process.platform === 'win32') spawn('taskkill', ['/F', '/T', '/PID', String(pid)])
-      else process.kill(-pid, 'SIGKILL')
-    } catch {
-      // already gone
-    }
-    await sleep(1_000)
-    purgeKeychainForDevice(sandbox.device)
+    const warning = await quit(app)
+    if (warning) console.error(`electron: ${warning}`)
+    process.off('SIGINT', onSignal)
   }
   try {
     await poll('the Electron page on CDP', async () => {
-      const response = await fetch(`http://127.0.0.1:${CDP_PORT}/json/list`)
+      const response = await fetch(`http://127.0.0.1:${port}/json/list`)
       const targets = await response.json()
       return targets.some((t) => t.type === 'page' && !t.url.startsWith('devtools://'))
     })
-    return { page: await APPS.electron.connect(), stop }
+    return { page: await APPS.electron.connect(port), stop }
   } catch (error) {
     await stop()
     throw error
@@ -421,6 +413,7 @@ function table(results) {
 
 async function main() {
   const options = parseOptions(process.argv.slice(2))
+  Object.assign(options, checkInputs(options))
   const root = mkdtempSync(join(tmpdir(), 'memry-ui-probe-'))
   const results = {}
   try {

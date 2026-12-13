@@ -176,8 +176,8 @@ export function webDriverPage(client, session) {
   }
 }
 
-async function connectCdp() {
-  const list = await fetch(`http://127.0.0.1:${PORT}/json/list`)
+async function connectCdp(port = PORT) {
+  const list = await fetch(`http://127.0.0.1:${port}/json/list`)
   if (!list.ok) throw new Error(`CDP /json/list answered ${list.status}`)
   const targets = await list.json()
   const page = targets.find((t) => t.type === 'page' && !t.url.startsWith('devtools://'))

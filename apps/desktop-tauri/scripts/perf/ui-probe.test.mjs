@@ -118,7 +118,8 @@ test('Electron has no echo command: the echo step answers null and calls nothing
 test('seed creates the project once, then numbered tasks and captures', async () => {
   const calls = electronPage({
     'tasks.createProject': { success: true, project: { id: 'p1' } },
-    'tasks.create': { success: true }
+    'tasks.create': { success: true },
+    'inbox.captureText': { success: true }
   })
   const first = await uiProbe({
     step: 'seed',
@@ -166,6 +167,25 @@ test('a task the app refuses fails the seed', async () => {
       inboxCount: 0
     }),
     /tasks_create 0 failed/
+  )
+})
+
+test('a capture the app refuses fails the seed', async () => {
+  electronPage({
+    'tasks.createProject': { success: true, project: { id: 'p1' } },
+    'inbox.captureText': { success: false, error: 'nope' }
+  })
+  await assert.rejects(
+    uiProbe({
+      step: 'seed',
+      prefix: 'P',
+      projectId: null,
+      taskFrom: 0,
+      taskCount: 0,
+      inboxFrom: 0,
+      inboxCount: 1
+    }),
+    /inbox_capture_text 0 failed/
   )
 })
 
