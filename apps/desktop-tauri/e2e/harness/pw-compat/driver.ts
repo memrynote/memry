@@ -2,7 +2,7 @@ import { EXPECT_TIMEOUT_MS } from '../budgets'
 import { HarnessError } from '../errors'
 import { sleep } from '../wait'
 import { INSTALL_SCRIPT } from './in-page.mjs'
-import { type KeyAction, heldFlags, pressActions, typeActions } from './keys'
+import { type KeyAction, heldFlags, parseKeyCombo, pressActions, typeActions } from './keys'
 import { type LocatorSpec } from './selector-spec'
 
 /** The slice of a WebdriverIO browser the adapter drives. */
@@ -157,8 +157,17 @@ export class PageCore {
     await this.browser.performActions([{ type: 'key', id: 'keyboard', actions }])
   }
 
-  press(combo: string): Promise<void> {
-    return this.keys(pressActions(combo))
+  /** One key press with the chord's modifiers held, as the page sees them (`in-page.mjs` `hold`). */
+  async press(combo: string): Promise<void> {
+    const actions = pressActions(combo)
+    const modifiers = parseKeyCombo(combo).slice(0, -1)
+    if (modifiers.length === 0) return this.keys(actions)
+    await this.pw('hold', heldFlags(modifiers))
+    try {
+      await this.keys(actions)
+    } finally {
+      await this.pw('hold', null)
+    }
   }
 
   /**

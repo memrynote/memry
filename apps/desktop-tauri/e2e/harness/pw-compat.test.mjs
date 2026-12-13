@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
 import { JSDOM } from 'jsdom'
+import { tsImport } from 'tsx/esm/api'
 
 import { memryPwInstall, INSTALL_SCRIPT } from './pw-compat/in-page.mjs'
 import {
@@ -12,6 +13,9 @@ import {
   typeActions
 } from './pw-compat/keys.ts'
 import { describeSpec, rootSpec, specs } from './pw-compat/selector-spec.ts'
+
+// page.ts has extensionless imports, which Node's type stripping cannot load.
+const { Page } = await tsImport('./pw-compat/page.ts', import.meta.url)
 
 // ---- keys -------------------------------------------------------------------------------------
 
@@ -718,4 +722,76 @@ test('a typed key that left no input in a contenteditable inserts its character 
   assert.equal(pw.typeKeyEnd('q'), false)
 
   assert.deepEqual(inserted, ['insertText:r'])
+})
+
+/**
+ * A PwBrowser over a jsdom page whose key actions behave as tauri-plugin-wdio-webdriver 1.5.0's
+ * (`executor.rs` `dispatch_key_event`): a character key carries the modifiers held in its
+ * performActions, a named key (Enter, Escape, the arrows, the modifiers) carries none.
+ */
+function pluginKeyBrowser(dom) {
+  const win = dom.window
+  const run = (script, args) => new win.Function(script).apply(null, args)
+  const FLAGS = {
+    '\uE03D': 'metaKey',
+    '\uE009': 'ctrlKey',
+    '\uE008': 'shiftKey',
+    '\uE00A': 'altKey'
+  }
+  const NAMED = {
+    '\uE007': 'Enter',
+    '\uE03D': 'Meta',
+    '\uE009': 'Control',
+    '\uE008': 'Shift',
+    '\uE00A': 'Alt'
+  }
+  return {
+    execute: async (script, ...args) => run(script, args),
+    executeAsync: (script, ...args) => new Promise((done) => run(script, [...args, done])),
+    performActions: async (sources) => {
+      const held = { metaKey: false, ctrlKey: false, shiftKey: false, altKey: false }
+      for (const { actions } of sources) {
+        for (const { type, value } of actions) {
+          if (type === 'keyDown' && FLAGS[value]) held[FLAGS[value]] = true
+          const named = NAMED[value]
+          const target = win.document.activeElement ?? win.document.body
+          target.dispatchEvent(
+            new win.KeyboardEvent(type === 'keyDown' ? 'keydown' : 'keyup', {
+              key: named ?? value,
+              bubbles: true,
+              cancelable: true,
+              ...(named ? {} : held)
+            })
+          )
+          if (type === 'keyUp' && FLAGS[value]) held[FLAGS[value]] = false
+        }
+      }
+    },
+    releaseActions: async () => {}
+  }
+}
+
+// The demo film's Meta+Enter never filed its inbox item: Enter reached the page with no metaKey (#7563).
+test('a chord reaches the page with its modifiers held, once per key', async () => {
+  const dom = new JSDOM('<!doctype html><body><button id="b">Note</button></body>', {
+    runScripts: 'outside-only'
+  })
+  const button = dom.window.document.getElementById('b')
+  button.focus()
+  const seen = []
+  dom.window.document.addEventListener('keydown', (event) => {
+    if (!['Meta', 'Shift'].includes(event.key))
+      seen.push([event.key, event.metaKey, event.shiftKey])
+  })
+  const tab = new Page(pluginKeyBrowser(dom))
+
+  await tab.keyboard.press('Meta+Enter')
+  await tab.keyboard.press('Meta+Shift+k')
+  await tab.keyboard.press('Enter')
+
+  assert.deepEqual(seen, [
+    ['Enter', true, false],
+    ['k', true, true],
+    ['Enter', false, false]
+  ])
 })

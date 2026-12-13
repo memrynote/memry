@@ -755,11 +755,12 @@ export function memryPwInstall(win) {
   const redispatched = new WeakSet()
 
   /**
-   * The modifiers a click holds (`{ metaKey, ctrlKey, shiftKey, altKey }`, or null once it is
-   * done). tauri-plugin-wdio-webdriver 1.5.0 gives its key events the held modifiers but builds
-   * its synthetic mouse and pointer events without them, so a Cmd or Ctrl click reads as a plain
-   * one. While a click holds modifiers, each such event the driver sends is stopped and sent again
-   * with them.
+   * The modifiers a click or a key chord holds (`{ metaKey, ctrlKey, shiftKey, altKey }`, or null
+   * once it is done). tauri-plugin-wdio-webdriver 1.5.0 builds its synthetic mouse and pointer
+   * events without the held modifiers, and its named keys (Enter, Escape, Backspace, the arrows)
+   * too; only a character key gets them. So a Cmd click reads as a plain one and Cmd+Enter as
+   * Enter (#7563). While modifiers are held, each such event the driver sends is stopped and sent
+   * again with them. A modifier key's own events are left as the driver sent them.
    */
   function hold(modifiers) {
     held = modifiers
@@ -767,24 +768,46 @@ export function memryPwInstall(win) {
     holding = (event) => {
       if (!held || event.isTrusted || redispatched.has(event)) return
       if (Object.keys(held).every((flag) => event[flag] === held[flag])) return
+      const key = event.type.startsWith('key')
+      if (key && ['Meta', 'Control', 'Shift', 'Alt'].includes(event.key)) return
       event.stopImmediatePropagation()
       event.preventDefault()
-      const init = {
-        ...mouseInit(event.clientX, event.clientY, event.button, event.detail, event.buttons),
-        ...held
-      }
-      const copy = event.type.startsWith('pointer')
-        ? new win.PointerEvent(event.type, {
-            ...init,
-            pointerId: event.pointerId,
-            pointerType: event.pointerType,
-            isPrimary: event.isPrimary
+      const copy = key
+        ? new win.KeyboardEvent(event.type, {
+            bubbles: true,
+            cancelable: true,
+            composed: true,
+            view: win,
+            key: event.key,
+            code: event.code,
+            location: event.location,
+            repeat: event.repeat,
+            ...held
           })
-        : new win.MouseEvent(event.type, init)
+        : event.type.startsWith('pointer')
+          ? new win.PointerEvent(event.type, {
+              ...mouseInit(event.clientX, event.clientY, event.button, event.detail, event.buttons),
+              ...held,
+              pointerId: event.pointerId,
+              pointerType: event.pointerType,
+              isPrimary: event.isPrimary
+            })
+          : new win.MouseEvent(event.type, {
+              ...mouseInit(event.clientX, event.clientY, event.button, event.detail, event.buttons),
+              ...held
+            })
       redispatched.add(copy)
       event.target.dispatchEvent(copy)
     }
-    for (const type of ['pointerdown', 'pointerup', 'mousedown', 'mouseup', 'click']) {
+    for (const type of [
+      'pointerdown',
+      'pointerup',
+      'mousedown',
+      'mouseup',
+      'click',
+      'keydown',
+      'keyup'
+    ]) {
       win.addEventListener(type, holding, true)
     }
     return true
