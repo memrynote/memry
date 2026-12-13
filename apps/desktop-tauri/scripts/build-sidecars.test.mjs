@@ -10,7 +10,6 @@ import {
   OCR_DATA,
   pdfiumTarget,
   sidecarBuild,
-  sidecarOutput,
   sidecarFile,
   SIDECARS
 } from './build-sidecars.mjs'
@@ -55,23 +54,40 @@ describe('build-sidecars', () => {
 
   it("builds the worker at opt-level 3 and the CLI at the release profile's", () => {
     const level = (crate) => sidecarBuild(crate, crate, 'x86_64-unknown-linux-gnu').args.join(' ')
-    assert.match(level('memry-ml-worker'), /--release .* --config profile\.release\.opt-level=3$/)
+    assert.match(level('memry-ml-worker'), /--release .* --config profile\.release\.opt-level=3 /)
     assert.doesNotMatch(level('memrynote-cli'), /opt-level/)
   })
 
-  it('copies the sidecar from CARGO_TARGET_DIR when set, relative to the crates/ cargo runs in', () => {
+  it('resolves the CLI with the app package, so `tauri build` reuses its compiled crates', () => {
+    const { args } = sidecarBuild('memrynote-cli', 'memrynote-cli', 'aarch64-apple-darwin', {})
+    assert.match(
+      args.join(' '),
+      /-p memrynote-cli .* -p memry-tauri --features tauri\/custom-protocol/
+    )
+  })
+
+  it('builds the worker in a target dir of its own, under CARGO_TARGET_DIR relative to crates/', () => {
     const crates = fileURLToPath(new URL('../../../crates', import.meta.url))
+    const worker = (env) =>
+      sidecarBuild('memry-ml-worker', 'memry-ml-worker', 'x86_64-pc-windows-msvc', env)
+    const cli = (env) => sidecarBuild('memrynote-cli', 'memrynote-cli', 'aarch64-apple-darwin', env)
     assert.equal(
-      sidecarOutput('memry-ml-worker', 'x86_64-pc-windows-msvc', {}),
-      join(crates, 'target/x86_64-pc-windows-msvc/release/memry-ml-worker.exe')
+      worker({}).output,
+      join(crates, 'target/sidecar-worker/x86_64-pc-windows-msvc/release/memry-ml-worker.exe')
+    )
+    assert.ok(
+      worker({})
+        .args.join(' ')
+        .endsWith(`--target-dir ${join(crates, 'target/sidecar-worker')}`)
+    )
+    assert.equal(cli({}).output, join(crates, 'target/aarch64-apple-darwin/release/memrynote-cli'))
+    assert.equal(
+      cli({ CARGO_TARGET_DIR: '/tmp/t' }).output,
+      '/tmp/t/aarch64-apple-darwin/release/memrynote-cli'
     )
     assert.equal(
-      sidecarOutput('memry-ml-worker', 'aarch64-apple-darwin', { CARGO_TARGET_DIR: '/tmp/t' }),
-      '/tmp/t/aarch64-apple-darwin/release/memry-ml-worker'
-    )
-    assert.equal(
-      sidecarOutput('memry-ml-worker', 'aarch64-apple-darwin', { CARGO_TARGET_DIR: 'out' }),
-      join(crates, 'out/aarch64-apple-darwin/release/memry-ml-worker')
+      worker({ CARGO_TARGET_DIR: 'out' }).output,
+      join(crates, 'out/sidecar-worker/x86_64-pc-windows-msvc/release/memry-ml-worker.exe')
     )
   })
 

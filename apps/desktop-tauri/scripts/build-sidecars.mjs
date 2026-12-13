@@ -9,7 +9,7 @@
 // The worker links ONNX Runtime statically, so every target but macOS arm64 needs
 // `ORT_LIB_LOCATION` (crates/AGENTS.md, ONNX Runtime), and Tesseract, built with cmake from the
 // sources `scripts/fetch-tesseract-sources.mjs` pins.
-import { spawnSync } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -66,23 +66,43 @@ export function bundledPackSha256(ocrSource) {
  * its `[env]` turns off whisper.cpp's `-march=native`. The static VC runtime (`/MT`) comes from the
  * repo-root `.cargo/config.toml` (`+crt-static`), which cargo reads from here too; that file's
  * `[env]` entries keep whisper.cpp `/MT` even when a `RUSTFLAGS` variable replaces the flag.
+ * `output` is where cargo leaves the binary, under `CARGO_TARGET_DIR` (relative to `crates/`) or
+ * `crates/target`.
  */
-export function sidecarBuild(crate, bin, triple) {
-  const args = ['build', '-p', crate, '--bin', bin, '--release', '--target', triple]
-  // The release profile is `opt-level = "s"` for the app's size (#7414). OCR, transcription and
-  // embeddings are CPU-bound, so the worker builds at 3. At "s" it was also larger: 45.0 MB
-  // against 36.8 MB on Linux x64.
-  if (crate === 'memry-ml-worker') args.push('--config', 'profile.release.opt-level=3')
-  return { cwd: join(ROOT, 'crates'), args }
-}
-
-/** Where `sidecarBuild`'s cargo leaves the binary: `CARGO_TARGET_DIR` (relative to `crates/`) or `crates/target`. */
-export function sidecarOutput(bin, triple, env = process.env) {
+export function sidecarBuild(crate, bin, triple, env = process.env) {
   const crates = join(ROOT, 'crates')
-  const targetDir = env.CARGO_TARGET_DIR
+  let targetDir = env.CARGO_TARGET_DIR
     ? resolve(crates, env.CARGO_TARGET_DIR)
     : join(crates, 'target')
-  return join(targetDir, triple, 'release', `${bin}${exe(triple)}`)
+  const args = ['build', '-p', crate, '--bin', bin, '--release', '--target', triple]
+  if (crate === 'memry-ml-worker') {
+    // The release profile is `opt-level = "s"` for the app's size (#7414). OCR, transcription and
+    // embeddings are CPU-bound, so the worker builds at 3. At "s" it was also larger: 45.0 MB
+    // against 36.8 MB on Linux x64. At 3 it shares no compiled crate with the app or the CLI, so
+    // it gets a target dir of its own and builds while the CLI does: cargo locks a target dir for
+    // the whole build, and each fat-LTO link runs on one core (#7573).
+    targetDir = join(targetDir, 'sidecar-worker')
+    args.push('--config', 'profile.release.opt-level=3', '--target-dir', targetDir)
+  } else {
+    // Resolves features as `tauri build` does for the app (`--features tauri/custom-protocol`), so
+    // the app's build reuses every crate this one compiled. Resolved alone, the CLI enabled fewer
+    // features of shared crates (proc-macro2 without `span-locations`, among others), and
+    // `tauri build` compiled the whole graph again: 7 to 33 min of a macOS release job (#7573).
+    // The sidecar CLI then runs with the same features as the app binary's `--cli`.
+    args.push('-p', 'memry-tauri', '--features', 'tauri/custom-protocol')
+  }
+  return { cwd: crates, args, output: join(targetDir, triple, 'release', `${bin}${exe(triple)}`) }
+}
+
+function cargo(args, cwd) {
+  console.log(`$ cargo ${args.join(' ')}`)
+  return new Promise((done, fail) => {
+    spawn('cargo', args, { cwd, stdio: 'inherit' })
+      .on('error', fail)
+      .on('exit', (code, signal) =>
+        code === 0 ? done() : fail(new Error(`cargo ${args[2]} exited with ${code ?? signal}`))
+      )
+  })
 }
 
 function run(command, args, cwd = ROOT) {
@@ -92,7 +112,7 @@ function run(command, args, cwd = ROOT) {
     throw new Error(`${command} exited with ${result.status ?? result.signal}`)
 }
 
-function main(argv) {
+async function main(argv) {
   const index = argv.indexOf('--target')
   const triple = index === -1 ? undefined : argv[index + 1]
   if (!triple) throw new Error('usage: build-sidecars.mjs --target <triple>')
@@ -105,10 +125,12 @@ function main(argv) {
   run(process.execPath, ['scripts/fetch-tesseract-sources.mjs'])
   const binaries = join(TAURI_DIR, 'binaries')
   mkdirSync(binaries, { recursive: true })
-  for (const { crate, bin } of SIDECARS) {
-    const build = sidecarBuild(crate, bin, triple)
-    run('cargo', build.args, build.cwd)
-    copyFileSync(sidecarOutput(bin, triple), join(binaries, sidecarFile(bin, triple)))
+  const builds = SIDECARS.map(({ crate, bin }) => ({ bin, ...sidecarBuild(crate, bin, triple) }))
+  const results = await Promise.allSettled(builds.map(({ args, cwd }) => cargo(args, cwd)))
+  const failed = results.filter((result) => result.status === 'rejected')
+  if (failed.length > 0) throw new Error(failed.map((result) => result.reason.message).join('; '))
+  for (const { bin, output } of builds) {
+    copyFileSync(output, join(binaries, sidecarFile(bin, triple)))
   }
 
   // A fresh dir per build, so a library of another target or a fetch stamp never ships.
@@ -128,5 +150,5 @@ function main(argv) {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  main(process.argv.slice(2))
+  await main(process.argv.slice(2))
 }
