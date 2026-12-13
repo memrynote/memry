@@ -45,13 +45,13 @@ import {
   block,
   percentile
 } from '../../apps/desktop-tauri/scripts/typing-bench.mjs'
-import { forceKill, quit } from '../launch-bench-app.mjs'
+import { quit } from '../launch-bench-app.mjs'
 import { checkBenchVault } from '../launch-bench-prime.mjs'
 import { electronLaunch, freePort, resolveElectronExecutable } from './electron-launch-bench.mjs'
 
 const PROBE = String(uiProbe)
 // The Electron device: `benchDevice` refuses any other name, so no signed-in profile is touched.
-const ELECTRON_DEVICE = 'launch-bench-ui-probe'
+export const ELECTRON_DEVICE = 'launch-bench-uiprobe'
 const READY_TIMEOUT_MS = 120_000
 const TYPING_WORDS = 5000
 const TYPING_CHUNK = 50
@@ -231,6 +231,19 @@ async function poll(what, read) {
   }
 }
 
+/** The stop of every app that runs now; a signal stops them before the temp root goes. */
+const running = new Set()
+
+/** Registers `stop` in `running` until it has run once. */
+function tracked(stop) {
+  const once = async () => {
+    running.delete(once)
+    await stop()
+  }
+  running.add(once)
+  return once
+}
+
 /** Starts the Tauri e2e build on a copy of `vault`; resolves the page and its stop. */
 async function launchTauri(options, vault, root) {
   mkdirSync(root, { recursive: true })
@@ -242,52 +255,58 @@ async function launchTauri(options, vault, root) {
   }
   assertNoRunningSandbox('tauri', agent('tauri', ['status']))
   agent('tauri', ['start'], env)
+  const stop = tracked(async () => agent('tauri', ['stop']))
   try {
-    const page = await APPS.tauri.connect()
-    return { page, stop: async () => agent('tauri', ['stop']) }
+    return { page: await APPS.tauri.connect(), stop }
   } catch (error) {
-    agent('tauri', ['stop'])
+    await stop()
     throw error
   }
 }
 
-/** Starts the Electron release on a copy of `vault`; resolves the page and its stop. */
-async function launchElectron(options, vault, root) {
+/**
+ * What one Electron launch runs with, on a copy of `vault` under `root`: `electronLaunch`'s env
+ * and arguments for the probe's device, and the copy registered as the vault to open (as a
+ * returning user's launch opens it, `autoOpenLastVault`).
+ */
+export function electronCommand(
+  vault,
+  root,
+  { executable, processEnv = process.env, platform = process.platform, home = homedir() }
+) {
   mkdirSync(root, { recursive: true })
   const vaultCopy = join(root, 'electron-vault')
   cpSync(vault, vaultCopy, { recursive: true })
   const { userData, env, args } = electronLaunch({
-    processEnv: { ...process.env, MEMRY_DEVICE: ELECTRON_DEVICE },
+    processEnv: { ...processEnv, MEMRY_DEVICE: ELECTRON_DEVICE },
     profile: join(root, 'electron-profile'),
-    executable: options.electronExecutable,
-    platform: process.platform,
-    home: homedir()
+    executable,
+    platform,
+    home
   })
-  // The vault opens the way a returning user's launch opens it (`autoOpenLastVault`).
   seedVaultRegistry(userData, vaultCopy)
   // L190: every app launch names temp app data and Electron profile dirs; Electron reads neither.
   env.MEMRY_APP_DATA_DIR = join(root, 'electron-app-data')
   env.MEMRY_ELECTRON_PROFILE_DIR = userData
   delete env.ELECTRON_RUN_AS_NODE
   delete env.NODE_ENV
+  return { userData, vaultCopy, env, args }
+}
+
+/** Starts the Electron release on a copy of `vault`; resolves the page and its stop. */
+async function launchElectron(options, vault, root) {
+  const executable = options.electronExecutable
+  const { env, args } = electronCommand(vault, root, { executable })
   const port = await freePort()
-  const child = spawn(options.electronExecutable, args(port), { env, stdio: 'ignore' })
+  const child = spawn(executable, args(port), { env, stdio: 'ignore' })
   const exited = new Promise((done) => {
     child.once('exit', done)
     child.once('error', done)
   })
-  const app = { child, exited }
-  // An interrupted run leaves no app behind.
-  const onSignal = () => {
-    forceKill(app)
-    process.exit(130)
-  }
-  process.once('SIGINT', onSignal)
-  const stop = async () => {
-    const warning = await quit(app)
+  const stop = tracked(async () => {
+    const warning = await quit({ child, exited })
     if (warning) console.error(`electron: ${warning}`)
-    process.off('SIGINT', onSignal)
-  }
+  })
   try {
     await poll('the Electron page on CDP', async () => {
       const response = await fetch(`http://127.0.0.1:${port}/json/list`)
@@ -411,10 +430,29 @@ function table(results) {
   return lines.join('\n')
 }
 
+/** Runs the stop of every app that runs now; a stop that fails is logged and the rest still run. */
+export async function stopAll() {
+  for (const stop of running) {
+    await stop().catch((/** @type {unknown} */ error) => console.error('stop failed:', error))
+  }
+}
+
 async function main() {
   const options = parseOptions(process.argv.slice(2))
   Object.assign(options, checkInputs(options))
   const root = mkdtempSync(join(tmpdir(), 'memry-ui-probe-'))
+  const removeRoot = () =>
+    rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 })
+  // An interrupted run stops its apps and removes the temp root, as a finished run does.
+  const onSignal = (signal) => {
+    process.off('SIGINT', onSignal)
+    process.off('SIGTERM', onSignal)
+    void stopAll()
+      .then(removeRoot)
+      .finally(() => process.exit(signal === 'SIGINT' ? 130 : 143))
+  }
+  process.on('SIGINT', onSignal)
+  process.on('SIGTERM', onSignal)
   const results = {}
   try {
     for (const app of options.apps) {
@@ -424,7 +462,9 @@ async function main() {
       console.error(`${app}: ${JSON.stringify(results[app].metrics)}`)
     }
   } finally {
-    rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 })
+    removeRoot()
+    process.off('SIGINT', onSignal)
+    process.off('SIGTERM', onSignal)
   }
   console.log(table(results))
   if (options.json) {

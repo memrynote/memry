@@ -1,13 +1,15 @@
 import assert from 'node:assert/strict'
-import { mkdirSync, mkdtempSync, writeFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 
 import { block } from '../../apps/desktop-tauri/scripts/typing-bench.mjs'
 import {
+  ELECTRON_DEVICE,
   appReport,
   checkInputs,
+  electronCommand,
   hotCommands,
   parseOptions,
   seed,
@@ -150,4 +152,28 @@ test('the corpus is seeded in chunks that carry the project of the first', async
       ['p1', 500, 100, 500, 0]
     ]
   )
+})
+
+test('an Electron launch passes the bench guards with the probe device and opens the vault copy', (t) => {
+  const { home, tmp } = sandbox(t)
+  const vault = join(tmp, 'bench')
+  mkdirSync(join(vault, '.memry'), { recursive: true })
+  writeFileSync(join(vault, 'note.md'), '# Note\n')
+  const root = join(tmp, 'run')
+
+  const command = electronCommand(vault, root, {
+    executable: join(tmp, 'MemryNote.app/Contents/MacOS/MemryNote'),
+    processEnv: { MEMRY_DEVICE: 'dev', NODE_ENV: 'test', ELECTRON_RUN_AS_NODE: '1' },
+    platform: 'darwin',
+    home
+  })
+
+  assert.equal(command.env.MEMRY_DEVICE, ELECTRON_DEVICE, "never the caller's device")
+  assert.equal(command.userData, `${join(root, 'electron-profile')}-${ELECTRON_DEVICE}`)
+  assert.ok(!('NODE_ENV' in command.env) && !('ELECTRON_RUN_AS_NODE' in command.env))
+  assert.ok(command.args(4321).includes('--remote-debugging-port=4321'))
+  assert.ok(command.args(4321).includes(`--user-data-dir=${join(root, 'electron-profile')}`))
+  assert.ok(existsSync(join(command.vaultCopy, 'note.md')))
+  const config = JSON.parse(readFileSync(join(command.userData, 'memry-config.json'), 'utf8'))
+  assert.equal(config.currentVault, command.vaultCopy)
 })
