@@ -1,0 +1,185 @@
+import assert from 'node:assert/strict'
+import { afterEach, test } from 'node:test'
+
+import { uiProbe } from './ui-probe.js'
+
+afterEach(() => {
+  delete globalThis.window
+})
+
+/** A Tauri page: every invoke is recorded and answered by `answer(name, args)`. */
+function tauriPage(answer) {
+  const calls = []
+  globalThis.window = {
+    __TAURI__: {
+      core: {
+        invoke: async (name, args) => {
+          calls.push([name, args])
+          return answer(name, args)
+        }
+      }
+    }
+  }
+  return calls
+}
+
+/** An Electron page: `window.api.<domain>.<fn>` records its input. */
+function electronPage(answers = {}) {
+  const calls = []
+  const fn = (path) => async (arg) => {
+    calls.push([path, arg])
+    return answers[path]
+  }
+  globalThis.window = {
+    api: {
+      notes: { list: fn('notes.list') },
+      tasks: {
+        list: fn('tasks.list'),
+        create: fn('tasks.create'),
+        createProject: fn('tasks.createProject')
+      },
+      inbox: { list: fn('inbox.list'), captureText: fn('inbox.captureText') },
+      calendar: { getRange: fn('calendar.getRange') },
+      search: { query: fn('search.query') }
+    }
+  }
+  return calls
+}
+
+const HOT = [
+  { name: 'notes_list', arg: { limit: 100 } },
+  { name: 'tasks_list', arg: { limit: 100 } },
+  { name: 'inbox_list', arg: { limit: 100 } },
+  { name: 'calendar_get_range', arg: { startAt: 'a', endAt: 'b' } },
+  { name: 'search_query', arg: { text: 'paragraph' } }
+]
+
+test('Tauri: each hot command goes to its command under its argument key, timed runs after warm-up', async () => {
+  const calls = tauriPage(() => ({}))
+  const samples = await uiProbe({ step: 'commands', calls: HOT, warmup: 1, runs: 2 })
+
+  assert.deepEqual(
+    Object.keys(samples),
+    HOT.map((c) => c.name)
+  )
+  for (const times of Object.values(samples)) assert.equal(times.length, 2)
+  assert.equal(calls.length, HOT.length * 3)
+  assert.deepEqual(calls[0], ['notes_list', { options: { limit: 100 } }])
+  assert.deepEqual(calls[3], ['tasks_list', { input: { limit: 100 } }])
+  assert.deepEqual(calls[12], ['search_query', { input: { text: 'paragraph' } }])
+})
+
+test('Electron: the same text calls the preload functions with the same input', async () => {
+  const calls = electronPage()
+  await uiProbe({ step: 'commands', calls: HOT, warmup: 0, runs: 1 })
+
+  assert.deepEqual(calls, [
+    ['notes.list', { limit: 100 }],
+    ['tasks.list', { limit: 100 }],
+    ['inbox.list', { limit: 100 }],
+    ['calendar.getRange', { startAt: 'a', endAt: 'b' }],
+    ['search.query', { text: 'paragraph' }]
+  ])
+})
+
+test('a page with neither app API fails the step', async () => {
+  globalThis.window = {}
+  await assert.rejects(
+    uiProbe({ step: 'commands', calls: HOT, warmup: 0, runs: 1 }),
+    /neither window.__TAURI__ nor window.api/
+  )
+})
+
+test('echo times the asked calls after the warm-up, each with the 64-byte payload', async () => {
+  const payload = 'x'.repeat(64)
+  const calls = tauriPage((_name, args) => args.payload)
+  const samples = await uiProbe({ step: 'echo', warmup: 5, calls: 20, payload })
+
+  assert.equal(samples.length, 20)
+  assert.ok(samples.every((ms) => Number.isFinite(ms) && ms >= 0))
+  assert.equal(calls.length, 25)
+  assert.ok(calls.every(([name, args]) => name === 'e2e_perf_echo' && args.payload === payload))
+})
+
+test('an echo that answers something else fails the step', async () => {
+  tauriPage(() => 'other')
+  await assert.rejects(
+    uiProbe({ step: 'echo', warmup: 0, calls: 1, payload: 'p' }),
+    /answered other/
+  )
+})
+
+test('Electron has no echo command: the echo step answers null and calls nothing', async () => {
+  const calls = electronPage()
+  assert.equal(await uiProbe({ step: 'echo', warmup: 5, calls: 20, payload: 'p' }), null)
+  assert.equal(calls.length, 0)
+})
+
+test('seed creates the project once, then numbered tasks and captures', async () => {
+  const calls = electronPage({
+    'tasks.createProject': { success: true, project: { id: 'p1' } },
+    'tasks.create': { success: true }
+  })
+  const first = await uiProbe({
+    step: 'seed',
+    prefix: 'P',
+    projectId: null,
+    taskFrom: 0,
+    taskCount: 2,
+    inboxFrom: 0,
+    inboxCount: 1
+  })
+  const next = await uiProbe({
+    step: 'seed',
+    prefix: 'P',
+    projectId: first.projectId,
+    taskFrom: 2,
+    taskCount: 1,
+    inboxFrom: 1,
+    inboxCount: 0
+  })
+
+  assert.deepEqual(first, { projectId: 'p1' })
+  assert.deepEqual(next, { projectId: 'p1' })
+  assert.deepEqual(calls, [
+    ['tasks.createProject', { name: 'P project' }],
+    ['tasks.create', { projectId: 'p1', title: 'P task 0' }],
+    ['tasks.create', { projectId: 'p1', title: 'P task 1' }],
+    ['inbox.captureText', { content: 'P capture 0', force: true }],
+    ['tasks.create', { projectId: 'p1', title: 'P task 2' }]
+  ])
+})
+
+test('a task the app refuses fails the seed', async () => {
+  electronPage({
+    'tasks.createProject': { success: true, project: { id: 'p1' } },
+    'tasks.create': { success: false, error: 'nope' }
+  })
+  await assert.rejects(
+    uiProbe({
+      step: 'seed',
+      prefix: 'P',
+      projectId: null,
+      taskFrom: 0,
+      taskCount: 1,
+      inboxFrom: 0,
+      inboxCount: 0
+    }),
+    /tasks_create 0 failed/
+  )
+})
+
+test('note ids resolve by title, and stay null until every title is listed', async () => {
+  let notes = [{ id: 'a', title: 'A' }]
+  tauriPage(() => ({ notes, total: notes.length }))
+
+  assert.equal(await uiProbe({ step: 'note-ids', titles: ['A', 'B'] }), null)
+  notes = [...notes, { id: 'b', title: 'B' }]
+  assert.deepEqual(await uiProbe({ step: 'note-ids', titles: ['A', 'B'] }), { A: 'a', B: 'b' })
+  assert.equal(await uiProbe({ step: 'note-count' }), 2)
+})
+
+test('an unknown step fails', async () => {
+  tauriPage(() => null)
+  await assert.rejects(uiProbe({ step: 'nope' }), /unknown probe step nope/)
+})

@@ -27,7 +27,10 @@ import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 
 import { createClient } from './lib/webdriver-client.mjs'
+import { uiProbe } from './perf/ui-probe.js'
 
+// The page side is `perf/ui-probe.js`, the probe the perf gate sends into both apps.
+const PROBE = String(uiProbe)
 const REPO = resolve(fileURLToPath(new URL('../../..', import.meta.url)))
 const PORT = 9222
 const CHUNK = 50
@@ -161,7 +164,11 @@ export function webDriverPage(client, session) {
       (error) => done({ ok: false, error: String(error && error.message || error) }))`
   return {
     async evaluate(fn, arg) {
-      const reply = await client.executeAsync(session, script.replace('FN', fn), [arg])
+      const reply = await client.executeAsync(
+        session,
+        script.replace('FN', () => fn),
+        [arg]
+      )
       if (!reply?.ok) throw new Error(reply?.error ?? 'no reply')
       return reply.value
     },
@@ -233,87 +240,6 @@ async function connectCdp() {
   }
 }
 
-// Page functions: plain source, run in the app's renderer.
-
-/** Opens the note's tab and puts the caret at the end of its first paragraph. */
-const OPEN_NOTE = String(async ({ id, title, first }) => {
-  // oxlint-disable-next-line unicorn/consistent-function-scoping -- the function body is serialized into the page, so every helper lives inside it
-  const sleep = (ms) => new Promise((done) => setTimeout(done, ms))
-  const deadline = performance.now() + 60_000
-  for (;;) {
-    window.dispatchEvent(new CustomEvent('memry:test-open-note', { detail: { id, title } }))
-    await sleep(500)
-    const editors = [...document.querySelectorAll('.ProseMirror[contenteditable="true"]')]
-    const editor = editors.find((e) => e.offsetParent !== null && e.textContent.includes(first))
-    if (editor) {
-      const walker = document.createTreeWalker(editor, NodeFilter.SHOW_TEXT)
-      let node
-      while ((node = walker.nextNode()) && !node.data.includes(first));
-      if (!node) throw new Error('first paragraph not found')
-      editor.focus()
-      const range = document.createRange()
-      range.setStart(node, node.data.length)
-      range.collapse(true)
-      const selection = window.getSelection()
-      selection.removeAllRanges()
-      selection.addRange(range)
-      return { blocks: editor.querySelectorAll('[data-node-type="blockContainer"]').length }
-    }
-    if (performance.now() > deadline) throw new Error(`note ${id} did not open`)
-  }
-})
-
-/** Types `count` characters `gap` ms apart; resolves each one's latency in ms. */
-const TYPE_KEYS = String(async ({ count, gap, first }) => {
-  // oxlint-disable-next-line unicorn/consistent-function-scoping -- the function body is serialized into the page, so every helper lives inside it
-  const sleep = (ms) => new Promise((done) => setTimeout(done, ms))
-  // oxlint-disable-next-line unicorn/consistent-function-scoping -- the function body is serialized into the page, so every helper lives inside it
-  const frame = () => new Promise((done) => requestAnimationFrame(() => done()))
-  // oxlint-disable-next-line unicorn/consistent-function-scoping -- the function body is serialized into the page, so every helper lives inside it
-  const task = () =>
-    new Promise((done) => {
-      const channel = new MessageChannel()
-      channel.port1.addEventListener('message', () => done())
-      channel.port1.start()
-      channel.port2.postMessage(0)
-    })
-  const editor = document.activeElement?.closest('.ProseMirror')
-  if (!editor) throw new Error('the editor lost focus')
-  const line = () => {
-    const walker = document.createTreeWalker(editor, NodeFilter.SHOW_TEXT)
-    let node
-    while ((node = walker.nextNode()) && !node.data.startsWith(first.slice(0, 12)));
-    return node?.data.length ?? -1
-  }
-  const before = line()
-  const latencies = []
-  const handled = []
-  const letters = 'abcdefghijklmnopqrstuvwxyz '
-  for (let i = 0; i < count; i++) {
-    await sleep(gap)
-    let changed = false
-    const observer = new MutationObserver(() => (changed = true))
-    observer.observe(editor, { subtree: true, childList: true, characterData: true })
-    const start = performance.now()
-    // oxlint-disable-next-line typescript/no-deprecated -- the browser's own text insertion, as the e2e harness types (pw-compat/page.ts)
-    document.execCommand('insertText', false, letters[i % letters.length])
-    await task()
-    handled.push(performance.now() - start)
-    let painted = Infinity
-    for (let f = 0; f < 120; f++) {
-      await frame()
-      await task()
-      if (changed) {
-        painted = performance.now()
-        break
-      }
-    }
-    observer.disconnect()
-    latencies.push(painted - start)
-  }
-  return { latencies, handled, grew: line() - before }
-})
-
 async function benchApp(app, vault, keys, gap) {
   assertNoRunningSandbox(app, agent(app, ['status']))
   let page
@@ -324,14 +250,19 @@ async function benchApp(app, vault, keys, gap) {
     for (const note of NOTES) {
       const first = block(0)
       const id = await noteId(app, `notes/${note.file}.md`)
-      const opened = await page.evaluate(OPEN_NOTE, { id, title: note.title, first })
+      const opened = await page.evaluate(PROBE, {
+        step: 'open-note',
+        id,
+        title: note.title,
+        first
+      })
       // The long note keeps rendering and indexing after it shows; typing starts once it rests.
       await new Promise((done) => setTimeout(done, note.blocks > 100 ? 5_000 : 1_000))
       const latencies = []
       const handled = []
       for (let done = 0; done < keys; done += CHUNK) {
         const count = Math.min(CHUNK, keys - done)
-        const typed = await page.evaluate(TYPE_KEYS, { count, gap, first })
+        const typed = await page.evaluate(PROBE, { step: 'type', count, gap, first })
         if (typed.grew !== count) {
           throw new Error(`${app} ${note.file}: typed ${count} keys, the line grew ${typed.grew}`)
         }

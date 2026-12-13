@@ -286,6 +286,15 @@ that starts the quit (Windows, Linux) and the next shortcut.
 app's monotonic clock, `null` until stamped. `specs/shell/sticky-open-perf.e2e.ts` reports the
 difference as the open latency of perf/hot-paths.json `sticky-open-latency`.
 
+## Perf echo
+
+`e2e_perf_echo { payload }` (`src-tauri/src/e2e/perf.rs`) answers its argument and does nothing
+else, so a call's time in the page is the command round trip alone. `scripts/perf/ui-probe.js`
+sends a 64-byte string 500 times to warm up, then times 3,000 sequential calls with
+`performance.now()` and reports p50 and p99 (#3558 Design, "Command round trip");
+`scripts/perf/run-ui-probe.mjs` drives it. Electron had no such hook, so the echo has no
+Electron number: its limits are absolute and live in `scripts/perf/compare.mjs`.
+
 ## Clipboard
 
 `e2e_clipboard_read` and `e2e_clipboard_write` read and write the OS clipboard's text

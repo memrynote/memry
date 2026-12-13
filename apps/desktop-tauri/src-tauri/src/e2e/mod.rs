@@ -16,6 +16,7 @@ mod inbox;
 pub mod migration;
 mod os_drag;
 mod pdf_inspect;
+pub mod perf;
 mod reveal;
 mod shell;
 mod shell_integrations;

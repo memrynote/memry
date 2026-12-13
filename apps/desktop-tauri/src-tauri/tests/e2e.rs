@@ -120,6 +120,67 @@ fn the_controller_registers_every_command_it_names() {
     let _handler = commands::handler();
 }
 
+mod perf_echo {
+    use memry_tauri::e2e;
+    use tauri::ipc::{CallbackFn, InvokeBody, InvokeResponseBody};
+    use tauri::test::{INVOKE_KEY, get_ipc_response, mock_builder, mock_context, noop_assets};
+    use tauri::webview::InvokeRequest;
+    use tauri::{WebviewUrl, WebviewWindowBuilder};
+
+    use super::{LOCAL_ORIGIN, gate};
+
+    /// What `ui-probe.js` sends: 64 bytes.
+    const PAYLOAD: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+
+    fn echo(gate_value: &str) -> Result<InvokeResponseBody, serde_json::Value> {
+        let app = mock_builder()
+            .invoke_handler(e2e::dispatcher(
+                gate(gate_value),
+                tauri::generate_handler![memry_tauri::e2e::perf::e2e_perf_echo],
+                |_invoke| false,
+            ))
+            .build(mock_context(noop_assets()))
+            .expect("mock app");
+        let window = WebviewWindowBuilder::new(&app, "main", WebviewUrl::default())
+            .build()
+            .expect("window");
+        let response = get_ipc_response(
+            &window,
+            InvokeRequest {
+                cmd: "e2e_perf_echo".into(),
+                callback: CallbackFn(0),
+                error: CallbackFn(1),
+                url: LOCAL_ORIGIN.parse().expect("url"),
+                body: InvokeBody::Json(serde_json::json!({ "payload": PAYLOAD })),
+                headers: tauri::http::HeaderMap::new(),
+                invoke_key: INVOKE_KEY.to_string(),
+            },
+        );
+        std::mem::forget(app);
+        response
+    }
+
+    #[test]
+    fn the_echo_answers_its_64_byte_argument() {
+        assert_eq!(PAYLOAD.len(), 64);
+        let InvokeResponseBody::Json(json) = echo("1").expect("open gate") else {
+            panic!("expected a JSON response");
+        };
+        assert_eq!(json, format!("\"{PAYLOAD}\""));
+    }
+
+    #[test]
+    fn the_echo_is_refused_with_a_closed_gate() {
+        let error = echo("0").expect_err("closed gate");
+        assert_eq!(error["code"], "e2e_disabled");
+    }
+
+    #[test]
+    fn the_echo_is_a_registered_e2e_command() {
+        assert!(e2e::commands::NAMES.contains(&"e2e_perf_echo"));
+    }
+}
+
 mod sticky_open_times {
     use std::time::{Duration, Instant};
 
