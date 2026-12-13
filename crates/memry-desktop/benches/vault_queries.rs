@@ -32,6 +32,13 @@
 //! Electron's `vectorKnn` p50: that read k = 5 over 250 vectors
 //! (`apps/desktop/scripts/sqlite-memory-benchmark.ts:270-276,455-462`), a different workload.
 //!
+//! `graph: data` is the whole-vault graph read of the graph view (`Search::graph_data`, Step 30,
+//! #3547): every note and journal day, tag, task, project and wiki link of the corpus. Its budget
+//! in `perf/budgets.json` is Electron's `getGraphData` p50
+//! (`apps/desktop/scripts/sqlite-memory-benchmark.ts:444`,
+//! `apps/docs/src/architecture/local-storage.md:732`) times 1.25. Like Electron's row it times the
+//! query and not the JSON the `graph_data` command sends.
+//!
 //! `cargo bench -p memry-desktop --bench vault_queries` (root: `pnpm bench:queries`).
 
 #[path = "../tests/device_key/mod.rs"]
@@ -48,6 +55,7 @@ use memry_core::api::projects::ProjectDraft;
 use memry_core::api::task_store::TaskStore;
 use memry_core::api::tasks::TaskViewQuery;
 use memry_core::api::tasks_write::NewTaskInput;
+use memry_core::domain::graph::NodeKind;
 use memry_core::domain::search::grouped::GroupedQuery;
 use memry_core::domain::search::semantic::NEIGHBOURS;
 use memry_core::domain::search::{SearchFilter, SearchType};
@@ -379,6 +387,22 @@ fn main() {
             query.text
         );
     }
+    let graph = || vault.open.search.graph_data().expect("graph");
+    let whole = graph();
+    let count = |kind: NodeKind| whole.nodes.iter().filter(|node| node.kind == kind).count();
+    // At least one node per note file: the journal days count as a note and as a day.
+    assert!(
+        count(NodeKind::Note) + count(NodeKind::Journal) >= NOTES && count(NodeKind::Task) == TASKS,
+        "the graph holds every note, journal day and task"
+    );
+    assert!(!whole.edges.is_empty(), "the graph has the notes' links");
+    eprintln!(
+        "graph: {} notes, {} journal days, {} tasks, {} edges",
+        count(NodeKind::Note),
+        count(NodeKind::Journal),
+        count(NodeKind::Task),
+        whole.edges.len()
+    );
     let inbox_search = || {
         vault
             .open
@@ -396,7 +420,7 @@ fn main() {
         vec![(SearchType::Inbox, 20)],
         "the inbox search answers one full inbox group"
     );
-    let queries: [(&str, Query); 8] = [
+    let queries: [(&str, Query); 9] = [
         (
             "search: one word",
             Box::new(|| {
@@ -442,6 +466,7 @@ fn main() {
             Box::new(|| drop(black_box(read_inbox_page()))),
         ),
         ("vector: k=30", Box::new(|| drop(black_box(nearest())))),
+        ("graph: data", Box::new(|| drop(black_box(graph())))),
     ];
 
     let mut criterion = Criterion::default().configure_from_args();
