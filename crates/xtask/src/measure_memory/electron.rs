@@ -434,6 +434,7 @@ exec sleep 30"#,
 
     /// A DevTools endpoint with one main page that answers every call, sends the load event
     /// after the reload, and answers the note check with `shown`.
+    #[cfg(unix)]
     fn fake_devtools(shown: bool) -> (u16, std::thread::JoinHandle<()>) {
         let server = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("bind");
         let port = server.local_addr().expect("addr").port();
