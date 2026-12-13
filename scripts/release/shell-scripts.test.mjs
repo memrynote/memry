@@ -163,6 +163,9 @@ describe('make-dmg.sh', { skip: process.platform !== 'darwin' && 'needs hdiutil'
         `xcrun stapler staple ${dmg}`,
         `xcrun stapler validate ${dmg}`
       ])
+      // lzma: a zlib (UDZO) dmg of the release app is over the 100 MiB installer budget (#7572).
+      const info = spawnSync('hdiutil', ['imageinfo', dmg], { encoding: 'utf8' }).stdout
+      assert.match(info, /^Format: ULMO$/m)
       const mount = path.join(dir, 'mnt')
       const attach = ['attach', '-nobrowse', '-readonly', '-mountpoint', mount, dmg]
       assert.equal(spawnSync('hdiutil', attach).status, 0)

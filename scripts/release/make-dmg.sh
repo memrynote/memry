@@ -21,7 +21,9 @@ trap 'rm -rf "$stage"' EXIT
 ditto "$app" "$stage/$(basename "$app")"
 ln -s /Applications "$stage/Applications"
 
-hdiutil create -volname MemryNote -srcfolder "$stage" -fs HFS+ -format UDZO -ov "$dmg"
+# lzma (ULMO, macOS 10.15+; the app needs 13.0): the 13 Dec release app is 117.2 MB (arm64) and
+# 123.9 MB (x64) as zlib UDZO, over the 100 MiB installer budget, and 93.6 and 100.8 MB as ULMO (#7572).
+hdiutil create -volname MemryNote -srcfolder "$stage" -fs HFS+ -format ULMO -ov "$dmg"
 if [ -n "$keychain" ]; then
   codesign --force --timestamp --keychain "$keychain" --sign "$identity" "$dmg"
   xcrun notarytool submit "$dmg" --wait --keychain-profile memry-notary --keychain "$keychain"
