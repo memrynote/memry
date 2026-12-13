@@ -20,11 +20,13 @@ use crate::domain::notes::journal_day::{self, FileDay};
 use crate::domain::notes::large_file;
 use crate::domain::notes::new_files::{self, NewFileNote};
 use crate::domain::notes::{self, NewNote};
+use crate::domain::projects;
 use crate::domain::properties;
 use crate::domain::{folders, journal, note_status};
 use crate::markdown::convert::EmbedResolver;
 use crate::markdown::convert::api::Converter;
 use crate::storage::repositories::schema::Object;
+use crate::sync::outbox;
 
 impl NotesWriter {
     /// Creates a note the app is about to write a file for, with the file's frontmatter tags,
@@ -79,7 +81,19 @@ impl NotesWriter {
         let now = now_ms();
         self.db.call_blocking(|conn| {
             let dates = dates.unwrap_or((now, now));
-            let _payload = notes::create_dated(conn, &note, &device_id, now, dates)?.acknowledge();
+            let change = outbox::Change::upsert(notes::ITEM_TYPE, &id);
+            outbox::commit(conn, &change, now, |tx| {
+                notes::create_dated_in(tx, &note, Some(&[]), &device_id, now, dates)?;
+                // A `project` property is the note's membership, as a found file's is
+                // (`new_files::create_new`) and desktop's projector derives it on create.
+                let key = projects::PROJECT_PROPERTY_KEY;
+                let names = projects::project_names(properties.and_then(|values| values.get(key)));
+                if !names.is_empty() {
+                    projects::sync_links_from_property(tx, &id, &names, &device_id, now)?;
+                }
+                Ok(())
+            })?
+            .acknowledge();
             Ok(())
         })?;
         Ok(id)
