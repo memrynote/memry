@@ -143,21 +143,22 @@ pub fn write_pending(data_dir: &Path, entries: &Map<String, Value>) -> std::io::
     fs::write(data_dir.join(LOCAL_STORAGE_FILE), body.to_string())
 }
 
-/// The page marks the file applied once it set the keys; still pending means the run idled on
-/// the home tab, so it is not a `note` sample.
-pub fn ensure_applied(data_dir: &Path) -> Result<(), String> {
-    let path = data_dir.join(LOCAL_STORAGE_FILE);
-    let file: Value = fs::read(&path)
-        .ok()
-        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
-        .ok_or(format!("{} is gone or unreadable", path.display()))?;
-    match file.get("pending") {
-        Some(Value::Bool(false)) => Ok(()),
-        _ => Err(format!(
-            "the page never applied {}: the note tab was not restored",
-            path.display()
-        )),
-    }
+/// The line the Tauri renderer logs once per launch (`launch-marks.ts` `reportLaunchMarks`):
+/// when the restored note turned readable, or 8 s after `load` with `noteReadableMs: null`.
+pub const MARKS_LINE: &str = "renderer launch marks ";
+
+/// The verdict of a Tauri `main.log` on the `note` scenario: none before the marks line; an
+/// error when the launch restored no readable note, so the run is never labelled `note`.
+pub fn note_readable(log: &str) -> Option<Result<(), String>> {
+    let marks = log.lines().find_map(|line| line.split_once(MARKS_LINE))?.1;
+    let marks: Value = serde_json::from_str(marks.trim()).unwrap_or(Value::Null);
+    Some(if marks["noteReadableMs"].is_number() {
+        Ok(())
+    } else {
+        Err(format!(
+            "the note tab was not restored: renderer launch marks {marks} has no noteReadableMs"
+        ))
+    })
 }
 
 #[cfg(test)]
@@ -245,11 +246,27 @@ mod tests {
             (&active["type"], &active["entityId"], &active["path"]),
             (&json!("note"), &json!("n1"), &json!("/note/n1"))
         );
+    }
 
-        assert!(ensure_applied(data.path()).is_err(), "still pending");
-        let mut applied = file.clone();
-        applied["pending"] = json!(false);
-        fs::write(data.path().join(LOCAL_STORAGE_FILE), applied.to_string()).expect("applied");
-        assert_eq!(ensure_applied(data.path()), Ok(()));
+    #[test]
+    fn only_a_launch_whose_restored_note_turned_readable_passes() {
+        let line = |marks: &str| {
+            format!("2026-12-13 13:18:02.599 [info] [Startup] renderer launch marks {marks}\n")
+        };
+        assert_eq!(note_readable("launch mark vault_open_ready at 1\n"), None);
+        assert_eq!(
+            note_readable(&line(r#"{"fcpMs":439.0,"noteReadableMs":715.0}"#)),
+            Some(Ok(()))
+        );
+        for failed in [
+            r#"{"fcpMs":439.0,"noteReadableMs":null}"#,
+            r#"{"fcpMs":439.0}"#,
+            "{",
+        ] {
+            assert!(
+                note_readable(&line(failed)).is_some_and(|verdict| verdict.is_err()),
+                "{failed}"
+            );
+        }
     }
 }

@@ -29,7 +29,6 @@ use memry_desktop::telemetry::config::FILE_NAME as TELEMETRY_FILE;
 /// `logger.info('Vault open timing', ...)` of `apps/desktop/src/main/vault/index.ts`, logged once
 /// the vault status turns open.
 pub const READY_LINE: &str = "Vault open timing";
-const PAGE_DEADLINE: Duration = Duration::from_secs(60);
 const IO_TIMEOUT: Duration = Duration::from_secs(1);
 const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(10);
 const POLL: Duration = Duration::from_millis(250);
@@ -39,7 +38,12 @@ const POLL: Duration = Duration::from_millis(250);
 /// tool never runs (L190).
 pub fn resolve(app: &Path) -> Result<(PathBuf, Vec<OsString>), String> {
     let not_electron = || format!("{} is not an Electron build", app.display());
-    if app.starts_with("/Applications") {
+    // APFS is case-insensitive: `/applications/...` is the same folder.
+    if app
+        .to_string_lossy()
+        .to_ascii_lowercase()
+        .starts_with("/applications/")
+    {
         return Err(format!(
             "{} is an installed app; unpack the release into a temp folder",
             app.display()
@@ -154,11 +158,108 @@ pub fn prime_script(entries: &Map<String, Value>) -> String {
     )
 }
 
+/// The check that `title` is the active tab and its editor holds text.
+pub fn note_shown_script(title: &str) -> String {
+    let title = Value::String(title.to_owned()).to_string();
+    format!(
+        "(() => {{ const tab = document.querySelector('[role=\"tab\"][aria-selected=\"true\"]'); \
+         const editor = document.querySelector('[contenteditable=\"true\"]'); \
+         return !!tab && tab.textContent.includes({title}) && !!editor && editor.textContent.trim().length > 0 }})()"
+    )
+}
+
+/// A CDP connection to one page.
+struct Cdp {
+    socket: tungstenite::WebSocket<TcpStream>,
+    next_id: u64,
+    events: Vec<String>,
+}
+
+impl Cdp {
+    /// One message, `None` when none came within [`IO_TIMEOUT`]; fails past `until`, when the app
+    /// exits or the user interrupts.
+    fn read(&mut self, app: &mut Running, until: Instant) -> Result<Option<Value>, String> {
+        if Instant::now() > until {
+            return Err("CDP: no answer before the deadline".to_owned());
+        }
+        app.ensure_alive()?;
+        interrupt::check()?;
+        match self.socket.read() {
+            Ok(message) => Ok(Some(
+                message
+                    .into_text()
+                    .ok()
+                    .and_then(|text| serde_json::from_str(text.as_str()).ok())
+                    .unwrap_or(Value::Null),
+            )),
+            Err(tungstenite::Error::Io(error))
+                if matches!(
+                    error.kind(),
+                    std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut
+                ) =>
+            {
+                Ok(None)
+            }
+            Err(error) => Err(format!("CDP: {error}")),
+        }
+    }
+
+    /// Sends a call and returns its result; events read meanwhile are kept by name.
+    fn call(
+        &mut self,
+        method: &str,
+        params: Value,
+        app: &mut Running,
+        until: Instant,
+    ) -> Result<Value, String> {
+        self.next_id += 1;
+        let id = self.next_id;
+        let call = json!({"id": id, "method": method, "params": params});
+        self.socket
+            .send(call.to_string().into())
+            .map_err(|error| format!("CDP: {error}"))?;
+        loop {
+            let Some(message) = self.read(app, until)? else {
+                continue;
+            };
+            if message["id"] == id {
+                if let Some(error) = message.get("error") {
+                    return Err(format!("CDP {method}: {error}"));
+                }
+                return Ok(message["result"].clone());
+            }
+            if let Some(event) = message["method"].as_str() {
+                self.events.push(event.to_owned());
+            }
+        }
+    }
+
+    fn wait_event(&mut self, event: &str, app: &mut Running, until: Instant) -> Result<(), String> {
+        while !self.events.iter().any(|seen| seen == event) {
+            if let Some(name) = self
+                .read(app, until)?
+                .and_then(|m| m["method"].as_str().map(str::to_owned))
+            {
+                self.events.push(name);
+            }
+        }
+        Ok(())
+    }
+}
+
 /// Restores the note tab in the running Electron app: adds [`prime_script`] to the main page's
-/// new documents and reloads it, then waits for the load, after which the restored tab is the
-/// note. The script is the CDP session's and goes when the connection closes.
-pub fn prime(port: u16, entries: &Map<String, Value>, app: &mut Running) -> Result<(), String> {
-    let started = Instant::now();
+/// new documents, reloads it, then polls [`note_shown_script`] until the note `title` is the
+/// active tab with its text in the editor. Fails past `deadline`, so a restore that shows another
+/// tab never becomes a `note` sample. The script is the CDP session's and goes when the
+/// connection closes.
+pub fn prime(
+    port: u16,
+    entries: &Map<String, Value>,
+    title: &str,
+    app: &mut Running,
+    deadline: Duration,
+) -> Result<(), String> {
+    let until = Instant::now() + deadline;
     let socket = loop {
         let page = http_get(port, "/json/list")
             .ok()
@@ -169,62 +270,49 @@ pub fn prime(port: u16, entries: &Map<String, Value>, app: &mut Running) -> Resu
         }
         app.ensure_alive()?;
         interrupt::check()?;
-        if started.elapsed() > PAGE_DEADLINE {
+        if Instant::now() > until {
             return Err(format!("no main window page on debugging port {port}"));
         }
         std::thread::sleep(POLL);
     };
-    let cdp = |error: tungstenite::Error| format!("CDP: {error}");
     let stream = TcpStream::connect((Ipv4Addr::LOCALHOST, port)).map_err(|e| e.to_string())?;
     // A handshake that times out fails the run instead of hanging it.
     stream
         .set_read_timeout(Some(HANDSHAKE_TIMEOUT))
         .map_err(|e| e.to_string())?;
-    let (mut socket, _) =
-        tungstenite::client(socket.as_str(), stream).map_err(|e| e.to_string())?;
+    let (socket, _) = tungstenite::client(socket.as_str(), stream).map_err(|e| e.to_string())?;
     socket
-        .get_mut()
+        .get_ref()
         .set_read_timeout(Some(IO_TIMEOUT))
         .map_err(|e| e.to_string())?;
-    let calls = [
-        json!({"id": 1, "method": "Page.enable"}),
-        json!({"id": 2, "method": "Page.addScriptToEvaluateOnNewDocument", "params": {"source": prime_script(entries)}}),
-        json!({"id": 3, "method": "Page.reload"}),
-    ];
-    for call in calls {
-        socket.send(call.to_string().into()).map_err(cdp)?;
-    }
-    let mut answered = 0;
+    let mut cdp = Cdp {
+        socket,
+        next_id: 0,
+        events: Vec::new(),
+    };
+    cdp.call("Page.enable", json!({}), app, until)?;
+    cdp.call(
+        "Page.addScriptToEvaluateOnNewDocument",
+        json!({"source": prime_script(entries)}),
+        app,
+        until,
+    )?;
+    cdp.call("Page.reload", json!({}), app, until)?;
+    cdp.wait_event("Page.loadEventFired", app, until)?;
+    let check = json!({"expression": note_shown_script(title), "returnByValue": true});
     loop {
-        match socket.read() {
-            Ok(message) => {
-                let message: Value = message
-                    .into_text()
-                    .ok()
-                    .and_then(|text| serde_json::from_str(&text).ok())
-                    .unwrap_or(Value::Null);
-                if let Some(error) = message.get("error") {
-                    return Err(format!("CDP call {}: {error}", message["id"]));
-                }
-                answered += usize::from(message.get("id").is_some());
-                if answered == 3 && message["method"] == "Page.loadEventFired" {
-                    break;
-                }
-            }
-            Err(tungstenite::Error::Io(error))
-                if matches!(
-                    error.kind(),
-                    std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut
-                ) => {}
-            Err(error) => return Err(cdp(error)),
+        if Instant::now() > until {
+            return Err(format!(
+                "the note tab {title:?} never showed with its text in the editor"
+            ));
         }
-        app.ensure_alive()?;
-        interrupt::check()?;
-        if started.elapsed() > PAGE_DEADLINE {
-            return Err("the main window did not load after the reload".to_owned());
+        let shown = cdp.call("Runtime.evaluate", check.clone(), app, until);
+        if shown.is_ok_and(|result| result["result"]["value"] == true) {
+            break;
         }
+        std::thread::sleep(POLL);
     }
-    let _ = socket.close(None);
+    let _ = cdp.socket.close(None);
     Ok(())
 }
 
@@ -264,6 +352,7 @@ mod tests {
             Ok((appimage.clone(), vec!["--appimage-extract-and-run".into()]))
         );
         assert!(resolve(Path::new("/Applications/MemryNote.app")).is_err());
+        assert!(resolve(Path::new("/applications/MemryNote.app")).is_err());
     }
 
     #[test]
@@ -293,6 +382,153 @@ mod tests {
                 .iter()
                 .any(|a| a.to_string_lossy().starts_with("--remote-debugging"))
         );
+    }
+
+    /// The arguments `prepare` builds reach the started process, in order, and the userData
+    /// Electron derives from them (`<--user-data-dir>-<device>`, `index.ts` `if (deviceId)`) is
+    /// the one `prepare` filled.
+    #[cfg(unix)]
+    #[test]
+    fn the_prepared_arguments_reach_the_app() {
+        let dir = tempfile::tempdir().expect("dir");
+        let profile = launch::fresh_profile(Path::new("/tmp/bench")).expect("profile");
+        let args =
+            prepare(profile.path(), launch::DEVICE, &["lead".into()], Some(9)).expect("args");
+        let stub = launch::stub_app(
+            dir.path(),
+            r#"printf '%s\n' "$@" > "$MEMRY_TEST_LOG_DIR/argv"
+echo "launch mark vault_open_ready at 1" >> "$MEMRY_TEST_LOG_DIR/main.log"
+exec sleep 30"#,
+        );
+        let mut app = launch::launch(
+            &stub,
+            &args,
+            profile.path(),
+            launch::DEVICE,
+            launch::READY_LINE,
+        )
+        .expect("started");
+        let ready = app.wait_ready();
+        let argv = fs::read_to_string(profile.path().join("logs/argv")).unwrap_or_default();
+        let _ = app.quit();
+        ready.expect("ready");
+        let args: Vec<String> = args
+            .iter()
+            .map(|a| a.to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(argv.lines().collect::<Vec<_>>(), args);
+        assert_eq!(args[0], "lead");
+        assert_eq!(
+            args.contains(&"--use-mock-keychain".to_owned()),
+            cfg!(target_os = "macos")
+        );
+        let flag = args
+            .iter()
+            .find_map(|a| a.strip_prefix("--user-data-dir="))
+            .expect("--user-data-dir");
+        assert_eq!(
+            user_data(profile.path(), launch::DEVICE),
+            PathBuf::from(format!("{flag}-{}", launch::DEVICE))
+        );
+    }
+
+    /// A DevTools endpoint with one main page that answers every call, sends the load event
+    /// after the reload, and answers the note check with `shown`.
+    fn fake_devtools(shown: bool) -> (u16, std::thread::JoinHandle<()>) {
+        let server = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("bind");
+        let port = server.local_addr().expect("addr").port();
+        let serve = std::thread::spawn(move || {
+            let (mut http, _) = server.accept().expect("list");
+            let _ = http.read(&mut [0; 1024]).expect("request");
+            let body = json!([{
+                "type": "page",
+                "url": "file:///x/renderer/index.html",
+                "webSocketDebuggerUrl": format!("ws://127.0.0.1:{port}/devtools/page/1"),
+            }])
+            .to_string();
+            write!(
+                http,
+                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\n\r\n{body}",
+                body.len()
+            )
+            .expect("answer");
+            let (stream, _) = server.accept().expect("socket");
+            let mut socket = tungstenite::accept(stream).expect("handshake");
+            while let Ok(message) = socket.read() {
+                let Some(call) = message
+                    .into_text()
+                    .ok()
+                    .and_then(|text| serde_json::from_str::<Value>(text.as_str()).ok())
+                else {
+                    continue;
+                };
+                let result = if call["method"] == "Runtime.evaluate" {
+                    json!({"result": {"type": "boolean", "value": shown}})
+                } else {
+                    json!({})
+                };
+                let answer = json!({"id": call["id"], "result": result});
+                if socket.send(answer.to_string().into()).is_err() {
+                    break;
+                }
+                if call["method"] == "Page.reload" {
+                    let loaded = json!({"method": "Page.loadEventFired", "params": {}});
+                    let _ = socket.send(loaded.to_string().into());
+                }
+            }
+        });
+        (port, serve)
+    }
+
+    /// A restore that never shows the note fails the run; one that shows it passes.
+    #[cfg(unix)]
+    #[test]
+    fn a_note_tab_that_never_shows_fails_the_run() {
+        let dir = tempfile::tempdir().expect("dir");
+        let profile = launch::fresh_profile(Path::new("/tmp/bench")).expect("profile");
+        let stub = launch::stub_app(dir.path(), "exec sleep 30");
+        let mut app = launch::launch(
+            &stub,
+            &[],
+            profile.path(),
+            launch::DEVICE,
+            launch::READY_LINE,
+        )
+        .expect("started");
+        let mut entries = Map::new();
+        entries.insert("memry_tab_state:/v".into(), json!("{}"));
+        let mut outcomes = Vec::new();
+        for shown in [false, true] {
+            let (port, serve) = fake_devtools(shown);
+            outcomes.push(prime(
+                port,
+                &entries,
+                "One",
+                &mut app,
+                Duration::from_secs(3),
+            ));
+            serve.join().expect("server");
+        }
+        let _ = app.quit();
+        assert!(
+            outcomes[0]
+                .as_ref()
+                .is_err_and(|e| e.contains("never showed")),
+            "{:?}",
+            outcomes[0]
+        );
+        assert_eq!(outcomes[1], Ok(()));
+    }
+
+    #[test]
+    fn the_note_check_names_the_active_tab_and_the_editor() {
+        let script = note_shown_script(r#"A "quoted" title"#);
+        assert!(
+            script.contains(r#"includes("A \"quoted\" title")"#),
+            "{script}"
+        );
+        assert!(script.contains(r#"[aria-selected="true"]"#));
+        assert!(script.contains("contenteditable"));
     }
 
     #[test]

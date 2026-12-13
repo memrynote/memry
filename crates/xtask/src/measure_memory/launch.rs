@@ -247,19 +247,35 @@ impl Running {
     /// Waits for the ready line in `main.log`; fails when the app exits first or the deadline
     /// passes.
     pub fn wait_ready(&mut self) -> Result<Duration, String> {
+        let line = self.ready_line;
+        self.wait_log(&format!("{line:?}"), READY_DEADLINE, |log| {
+            log.contains(line).then_some(Ok(()))
+        })
+    }
+
+    /// Reads `main.log` until `check` answers: `None` is not yet, `Some(Err)` fails the run.
+    /// Fails too when the app exits, the user interrupts or `deadline` passes.
+    pub fn wait_log(
+        &mut self,
+        what: &str,
+        deadline: Duration,
+        check: impl Fn(&str) -> Option<Result<(), String>>,
+    ) -> Result<Duration, String> {
         let started = Instant::now();
         loop {
-            if fs::read_to_string(&self.log).is_ok_and(|log| log.contains(self.ready_line)) {
-                return Ok(started.elapsed());
+            if let Some(answer) = fs::read_to_string(&self.log)
+                .ok()
+                .and_then(|log| check(&log))
+            {
+                return answer.map(|()| started.elapsed());
             }
             self.ensure_alive()?;
             interrupt::check()?;
-            if started.elapsed() > READY_DEADLINE {
+            if started.elapsed() > deadline {
                 return Err(format!(
-                    "no {:?} in {} within {} s",
-                    self.ready_line,
+                    "no {what} in {} within {} s",
                     self.log.display(),
-                    READY_DEADLINE.as_secs()
+                    deadline.as_secs()
                 ));
             }
             std::thread::sleep(POLL);
@@ -445,6 +461,16 @@ mod disclaimed {
             let _ = self.wait(0);
         }
     }
+}
+
+/// A shell script standing in for the app: `body` runs with the app's argv and environment.
+#[cfg(all(test, unix))]
+pub(crate) fn stub_app(dir: &Path, body: &str) -> PathBuf {
+    use std::os::unix::fs::PermissionsExt;
+    let path = dir.join("stub-app");
+    fs::write(&path, format!("#!/bin/sh\n{body}\n")).expect("stub");
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).expect("chmod");
+    path
 }
 
 #[cfg(test)]
