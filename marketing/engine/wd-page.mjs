@@ -213,10 +213,35 @@ function caretAtPoint({ x, y }) {
 }
 
 /**
+ * One pointer event of a held press at (x, y), on the element there, bubbling to the document. The
+ * driver's own press, moves and release reach WKWebView as mouse events with `buttons` 0 on every
+ * move, so a pointer-driven drag (dnd-kit, Excalidraw) never starts. As e2e/harness/pointer-drag.ts.
+ */
+function pointerAt({ type, x, y, button }) {
+  const target = document.elementFromPoint(x, y) ?? document.body
+  target.dispatchEvent(
+    new PointerEvent(type, {
+      bubbles: true,
+      cancelable: true,
+      composed: true,
+      pointerId: 1,
+      pointerType: 'mouse',
+      isPrimary: true,
+      button: type === 'pointermove' ? -1 : button,
+      buttons: type === 'pointerup' ? 0 : 1 << button,
+      clientX: x,
+      clientY: y
+    })
+  )
+}
+
+const BUTTON_INDEX = { left: 0, middle: 1, right: 2 }
+
+/**
  * pw-compat's Page with the two calls it lacks, `goto` and `reload` by script (the client has no
  * navigate or refresh), `mouse.move`'s `steps`, the caret and the text of a click and
- * `keyboard.type` in a contenteditable, Enter on a focused button, and `mouse.down` then
- * `mouse.up` in place as one click.
+ * `keyboard.type` in a contenteditable, Enter on a focused button, `mouse.down` then `mouse.up`
+ * in place as one click, and the pointer events of a drag.
  */
 class FilmPage extends Page {
   constructor(browser) {
@@ -249,8 +274,17 @@ class FilmPage extends Page {
     }
     // A press waits for what follows it. WebKit's driver turns a press and a release sent as two
     // action calls into no click, no focus and no caret, so a release with no move after the
-    // press is one click. A move first sends the press: that is a drag.
+    // press is one click. A move first sends the press: that is a drag, and its press, moves and
+    // release each add the pointer event the driver leaves out.
     let pressed = null
+    let dragging = null
+    const at = (event, button) =>
+      this.core.evaluate(pointerAt, {
+        type: event,
+        x: this.core.mouseX,
+        y: this.core.mouseY,
+        button
+      })
     const down = this.mouse.down.bind(this.mouse)
     const up = this.mouse.up.bind(this.mouse)
     const sendPress = async () => {
@@ -258,19 +292,25 @@ class FilmPage extends Page {
       const options = pressed
       pressed = null
       await down(options)
+      dragging = BUTTON_INDEX[options.button ?? 'left']
+      await at('pointerdown', dragging)
     }
     this.mouse.down = async (options = {}) => {
       await sendPress()
       pressed = options
     }
     this.mouse.up = async (options = {}) => {
-      if (!pressed) {
-        await up(options)
+      if (pressed) {
+        const { button } = pressed
+        pressed = null
+        await this.mouse.click(this.core.mouseX, this.core.mouseY, { button })
         return
       }
-      const { button } = pressed
-      pressed = null
-      await this.mouse.click(this.core.mouseX, this.core.mouseY, { button })
+      await up(options)
+      if (dragging === null) return
+      const button = dragging
+      dragging = null
+      await at('pointerup', button)
     }
     const move = this.mouse.move.bind(this.mouse)
     this.mouse.move = async (x, y, { steps = 1 } = {}) => {
@@ -278,6 +318,7 @@ class FilmPage extends Page {
       const { mouseX, mouseY } = this.core
       for (let step = 1; step <= steps; step += 1) {
         await move(mouseX + ((x - mouseX) * step) / steps, mouseY + ((y - mouseY) * step) / steps)
+        if (dragging !== null) await at('pointermove', dragging)
       }
     }
   }

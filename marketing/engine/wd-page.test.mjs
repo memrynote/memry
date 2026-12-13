@@ -228,6 +228,26 @@ test('mouse.down then mouse.up in place is one click with its caret; a move betw
   )
 })
 
+test('a drag adds the pointer events the driver leaves out, at each point', async () => {
+  const browser = fakeBrowser()
+  const page = wrapPage(browser)
+  await page.mouse.move(0, 0)
+  await page.mouse.down()
+  await page.mouse.move(20, 10, { steps: 2 })
+  await page.mouse.up()
+  // A move after the release is a hover again.
+  await page.mouse.move(40, 10)
+  const pointer = evaluated(browser)
+    .filter(({ script }) => script.includes('new PointerEvent(type'))
+    .map(({ arg }) => arg)
+  assert.deepEqual(pointer, [
+    { type: 'pointerdown', x: 0, y: 0, button: 0 },
+    { type: 'pointermove', x: 10, y: 5, button: 0 },
+    { type: 'pointermove', x: 20, y: 10, button: 0 },
+    { type: 'pointerup', x: 20, y: 10, button: 0 }
+  ])
+})
+
 test('mouse.move with steps moves in even steps from the last position', async () => {
   const browser = fakeBrowser()
   const page = wrapPage(browser)
