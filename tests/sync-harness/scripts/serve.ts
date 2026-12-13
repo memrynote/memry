@@ -37,6 +37,13 @@
  * A `policy <writesEnabled 0|1> [minWriteVersion]` line upserts the `desktop` row of
  * `client_policies` (chapter 11 §11.8), which the Worker reads on every request. It answers
  * `{ harnessPolicy: true }`.
+ *
+ * An `adopt <deviceId> <publicKey>` line registers a device for the bootstrap user under the id
+ * and signing public key (base64) a client already holds, as the server an Electron install
+ * registered with knows it, and answers `{ harnessAdopted }` with its access token.
+ *
+ * A `cursor <n>` line moves the bootstrap user's change cursor to `<n>`, as a server that served
+ * `<n>` changes before. It answers `{ harnessCursor: true }`.
  */
 import { createHmac } from 'node:crypto'
 import { createInterface } from 'node:readline'
@@ -168,6 +175,27 @@ const policy = async (writesEnabled: string, minWriteVersion?: string): Promise<
     .run()
   process.stdout.write(`${JSON.stringify({ harnessPolicy: true })}\n`)
 }
+const adopt = async (deviceId: string, publicKey: string): Promise<void> => {
+  const db = await server.getD1()
+  const now = Math.floor(Date.now() / 1000)
+  await db
+    .prepare(
+      `INSERT INTO devices (id, user_id, name, platform, app_version, auth_public_key, created_at, updated_at)
+       VALUES (?, ?, 'harness-adopted', 'test', '0.1.0', ?, ?, ?)`
+    )
+    .bind(deviceId, userId, publicKey, now, now)
+    .run()
+  const accessToken = await server.createAccessToken(userId, deviceId)
+  process.stdout.write(`${JSON.stringify({ harnessAdopted: { deviceId, accessToken } })}\n`)
+}
+const cursor = async (to: string): Promise<void> => {
+  const db = await server.getD1()
+  const { meta } = await db
+    .prepare('UPDATE server_cursor_sequence SET current_cursor = ? WHERE user_id = ?')
+    .bind(Number(to), userId)
+    .run()
+  process.stdout.write(`${JSON.stringify({ harnessCursor: meta.changes > 0 })}\n`)
+}
 const commands = createInterface({ input: process.stdin })
 commands.on('line', (line) => {
   const [command, ...args] = line.trim().split(/\s+/)
@@ -178,6 +206,8 @@ commands.on('line', (line) => {
   if (command === 'rename-vault' && args.length === 2) void renameVault(args[0], args[1])
   if (command === 'lose' && args.length === 1) void lose(args[0])
   if (command === 'policy' && args.length >= 1) void policy(args[0], args[1])
+  if (command === 'adopt' && args.length === 2) void adopt(args[0], args[1])
+  if (command === 'cursor' && args.length === 1) void cursor(args[0])
   if (command === 'register') {
     void register(devices.length).then((device) => {
       devices.push(device)
