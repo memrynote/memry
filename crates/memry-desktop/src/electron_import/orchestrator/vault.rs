@@ -26,7 +26,7 @@ use crate::electron_import::vault_db::{
 use crate::electron_import::vault_prep::{
     DeferReason, Disposition, PlannedVault, PreparedVault, VaultId, VaultPlan, prepare_vault,
 };
-use crate::electron_import::ystore_import::ImportClaim;
+use crate::electron_import::ystore_import::{ImportClaim, SkipReason};
 use crate::electron_import::{
     ElectronConfig, ElectronProfile, ImportError, ProfileLock, Scratch, YStoreReader,
 };
@@ -188,6 +188,15 @@ pub(super) fn stage(
         electron_index_db: memry.join("index.db"),
         docs: std::mem::take(&mut prepared.fold.docs),
         extra_owed_docs: owed,
+        unread_docs: Some(
+            prepared
+                .fold
+                .skipped
+                .iter()
+                .filter(|doc| doc.reason == SkipReason::Unreadable)
+                .map(|doc| doc.doc_id.clone())
+                .collect(),
+        ),
         pending_notes: match vault.current {
             true => phase.pending_notes.to_vec(),
             false => Vec::new(),

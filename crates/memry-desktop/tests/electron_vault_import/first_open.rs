@@ -98,6 +98,7 @@ fn import_and_open(files: &[(&str, &str)], seed_data: impl FnOnce(&Connection, &
         electron_index_db: pair.index.clone(),
         docs: Vec::new(),
         extra_owed_docs: Vec::new(),
+        unread_docs: Some(Vec::new()),
         pending_notes: Vec::new(),
         vault_key: VaultKeySource::Unavailable,
         electron_device_id: Some(ELECTRON_DEVICE.into()),

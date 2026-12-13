@@ -29,6 +29,7 @@ use memry_core::seams::secure_store::{SecureStore as _, SecureStoreKey};
 use memry_core::storage::import::document_state;
 use memry_core::sync::body_debt;
 use memry_core::sync::store::RECORD_CURSOR_SCOPE;
+use memry_desktop::electron_import::ImportError;
 use memry_desktop::electron_import::orchestrator::marker::{Marker, take_change_notice};
 use memry_desktop::electron_import::orchestrator::preflight::Volume;
 use memry_desktop::electron_import::orchestrator::{
@@ -336,6 +337,99 @@ fn a_pending_note_electron_never_queued_is_pushed_as_its_full_state() {
     assert_eq!(pushed.state_vector().unwrap(), stored.state_vector);
     assert_eq!(canonical_fragment(&pushed).unwrap(), stored.text);
     assert!(!body_debt::owed(&core).unwrap().contains(&offline));
+}
+
+/// #3554 (the 13 Dec rehearsal's Sandbox vault): Electron queued a full-state body push for a
+/// note created offline whose Yjs document its store never held. Electron's next flush merges
+/// the server's state into the empty document, reads it unseeded and pushes nothing this device
+/// holds (`readMergedFullState`, `full-state-read.ts:17-44`), so the migration drops the row and
+/// counts it instead of refusing the vault. Red with the refusal: `OrphanBodyQueueRow`.
+#[test]
+fn a_full_state_body_push_of_a_note_the_store_never_held_is_dropped_not_refused() {
+    let launch = Launch::notes_only();
+    let id = "storeless001";
+    let conn = rusqlite::Connection::open(launch.fixture.data_db()).unwrap();
+    let text = |value: &str| rusqlite::types::Value::Text(value.into());
+    electron_db::seed(
+        &conn,
+        "note_metadata",
+        &[
+            ("id", text(id)),
+            ("path", text("notes/Storeless.md")),
+            ("title", text("Storeless")),
+            ("created_at", text("2026-12-06T20:39:01.987Z")),
+            ("modified_at", text("2026-12-06T20:39:01.987Z")),
+        ],
+    );
+    electron_db::seed(
+        &conn,
+        "sync_queue",
+        &[
+            ("type", text("note_body")),
+            ("item_id", text(id)),
+            ("operation", text("update")),
+            ("payload", text("")),
+            ("attempts", rusqlite::types::Value::Integer(0)),
+            ("created_at", rusqlite::types::Value::Integer(1_796_589_542)),
+        ],
+    );
+    drop(conn);
+    fs::write(launch.fixture.vault.join("notes/Storeless.md"), "\n\n").unwrap();
+
+    let report = match launch.run() {
+        Ok(FirstLaunch::Migrated(report)) => report,
+        other => panic!("not migrated: {other:?}"),
+    };
+
+    let vault = &report.vaults[0];
+    assert_eq!(vault.status, VaultStatus::Imported);
+    let stage = vault.stage.as_ref().unwrap();
+    assert_eq!(stage["dropped"]["storelessFullStateBodyRows"], 1);
+    assert_eq!(stage["tables"]["data.db/sync_queue"]["dropped"], 1);
+    let core = rusqlite::Connection::open(launch.core_data()).unwrap();
+    let bodies: i64 = core
+        .query_row(
+            "SELECT count(*) FROM outbox WHERE item_id = ?1 AND op = 'crdt-update'",
+            [id],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(bodies, 0, "no body push");
+    assert!(document_state(&launch.core_data(), id).unwrap().is_none());
+}
+
+/// The same full-state push of a note whose document the store holds and `yrs` cannot read is
+/// still refused: Electron's flush reads that document and pushes it, and the import has no
+/// state to send. Red when the orchestrator does not name the unreadable documents.
+#[test]
+fn a_full_state_body_push_of_an_unreadable_document_is_still_refused() {
+    let launch = Launch::notes_only();
+    let note = launch.fixture.expected.notes[1].id.clone();
+    corrupt_doc(&launch.fixture, &note);
+    let conn = rusqlite::Connection::open(launch.fixture.data_db()).unwrap();
+    let text = |value: &str| rusqlite::types::Value::Text(value.into());
+    electron_db::seed(
+        &conn,
+        "sync_queue",
+        &[
+            ("type", text("note_body")),
+            ("item_id", text(&note)),
+            ("operation", text("update")),
+            ("payload", text("")),
+            ("attempts", rusqlite::types::Value::Integer(0)),
+            ("created_at", rusqlite::types::Value::Integer(1_796_589_542)),
+        ],
+    );
+    drop(conn);
+
+    match launch.run() {
+        Err(RunError::Vault {
+            source: ImportError::OrphanBodyQueueRow { doc_ids },
+            ..
+        }) => assert_eq!(doc_ids, [note]),
+        other => panic!("not refused: {other:?}"),
+    }
+    assert!(!launch.core_data().exists());
 }
 
 /// #7558: the first launch over a vault Electron left in WAL mode, as it leaves every vault, then

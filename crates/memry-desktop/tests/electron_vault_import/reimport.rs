@@ -271,6 +271,7 @@ fn a_vault_that_is_not_stranded_is_never_offered_and_never_reimported() {
         electron_index_db: memry.join("index.db"),
         docs: Vec::new(),
         extra_owed_docs: Vec::new(),
+        unread_docs: Some(Vec::new()),
         pending_notes: Vec::new(),
         vault_key: VaultKeySource::Unavailable,
         electron_device_id: None,

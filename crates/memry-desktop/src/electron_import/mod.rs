@@ -139,8 +139,11 @@ pub enum ImportError {
         day_files.join(", ")
     )]
     UnreadableJournalDay { day_files: Vec<String> },
-    /// Queued note body pushes whose Yjs document the store copy does not hold. Staged
-    /// without one, the push of an empty payload would have no state to send.
+    /// Queued note body pushes whose Yjs document the import cannot hand over: an update row of
+    /// a document the store copy does not hold, or a full-state row of a document the store
+    /// holds and the fold could not read (or of any document when no store was read). A
+    /// full-state row of a document the store does not hold is dropped instead, as Electron's
+    /// flush drops it (`vault_db::docs::queued_body_pushes`).
     #[error(
         "Changes to {} notes in this vault have not synced yet, and their edit history is \
          missing from the previous app's data. Nothing was changed. Open the previous MemryNote \

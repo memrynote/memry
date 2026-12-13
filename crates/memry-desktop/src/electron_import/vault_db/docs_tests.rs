@@ -8,7 +8,8 @@ use proptest::prelude::*;
 use yrs::updates::encoder::Encode as _;
 use yrs::{ClientID, ID, IdSet, Snapshot, StateVector};
 
-use super::{MAX_BODY_PAYLOAD, decode_payload, takes_unstored_file};
+use super::unstored::takes_unstored_file;
+use super::{MAX_BODY_PAYLOAD, decode_payload};
 use crate::electron_import::ImportError;
 
 fn refused(result: Result<Option<Vec<u8>>, ImportError>) -> &'static str {

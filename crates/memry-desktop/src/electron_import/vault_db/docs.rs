@@ -13,9 +13,8 @@
 //! the feed keeps the body it replaces as a version ([`memry_core::domain::external_feed`]).
 //! The Electron files and the vault files are never written here.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{HashMap, HashSet};
 use std::io::Read;
-use std::ops::Range;
 use std::path::Path;
 use std::sync::Arc;
 
@@ -31,8 +30,7 @@ use memry_core::storage::import::{
     ImportBodyPush, ImportBodySync, ImportDocument, ImportFileHash, ImportWriter,
 };
 use rusqlite::{Connection, OptionalExtension};
-use yrs::updates::decoder::Decode as _;
-use yrs::{ClientID, ReadTxn as _, Snapshot};
+use yrs::ReadTxn as _;
 
 use super::source::source_error;
 use super::tables::note_file::MAX_FILE_BYTES;
@@ -42,6 +40,7 @@ use super::tables::{SourceDb, TableStats};
 use super::{FoldedDoc, ImportError, TableCtx, VaultImportInput, read_source_id};
 use crate::vault::hash::content_hash;
 use crate::vault::paths::open_vault_file;
+use unstored::{UNSTORED_FILE, takes_unstored_file};
 
 /// `NOTE_BODY_FULL_STATE_PAYLOAD` (`sync-client/queue.ts`): the document's whole state is owed.
 const FULL_STATE_PAYLOAD: &str = "";
@@ -52,22 +51,27 @@ const FULL_STATE_PAYLOAD: &str = "";
 /// the same in the core's (`sync/delete_keep.rs`).
 const NO_OWN_BODY_AT: i64 = 0;
 
-/// The prefix of Electron's unstored mark in `note_cache.pending_write_hash` (`UNSTORED_FILE`,
-/// `note-crud.ts:26`): a write-back wrote the file from a doc its store may not hold (#5698).
-const UNSTORED_FILE: &str = "unstored-file";
-
 /// The longest `note_body` payload read, in base64 characters. A body update past it is far
 /// beyond what the server takes in one push, so the row is refused rather than decoded.
 pub const MAX_BODY_PAYLOAD: usize = 64 << 20;
 
 /// The `sync_queue` `note_body` rows, oldest first, as the body pushes they owe: the decoded
-/// update, or for an empty payload the document's whole state. Never collapsed. A row whose
-/// document Step 37 did not hand over fails the import with
-/// [`ImportError::OrphanBodyQueueRow`].
+/// update, or for an empty payload the document's whole state. Never collapsed. Also answers
+/// how many full-state rows were dropped as storeless.
+///
+/// A full-state row of a document Electron's store does not hold is dropped: Electron's flush
+/// merges the server's state into the empty document, reads it unseeded, and pushes nothing
+/// this device holds (`readMergedFullState`, `full-state-read.ts:17-44`;
+/// `readSyncableState`, `crdt-provider.ts:2296-2305`). A note the server holds owes its pull
+/// ([`ImportWriter::put_unfolded_body_debts`]). Any other row whose document Step 37 did not
+/// hand over fails the import with [`ImportError::OrphanBodyQueueRow`]: an update row of a
+/// document whose history is gone, a full-state row of a document the store holds and the
+/// fold could not read (`unread_docs`), or any full-state row when no store was read (`None`).
 pub fn queued_body_pushes(
     source: &Connection,
     docs: &[FoldedDoc],
-) -> Result<Vec<ImportBodyPush>, ImportError> {
+    unread_docs: Option<&[String]>,
+) -> Result<(Vec<ImportBodyPush>, u64), ImportError> {
     let err = |e| source_error(SourceDb::Data, e);
     let mut stmt = source
         .prepare(
@@ -78,6 +82,7 @@ pub fn queued_body_pushes(
     let mut rows = stmt.query([NOTE_BODY_TYPE]).map_err(err)?;
     let mut pushes = Vec::new();
     let mut orphans = Vec::new();
+    let mut storeless = 0u64;
     while let Some(row) = rows.next().map_err(err)? {
         let rowid: i64 = row.get("rowid").map_err(err)?;
         let doc_id = read_source_id(row, SourceDb::Data, "sync_queue", "item_id")?;
@@ -86,12 +91,15 @@ pub fn queued_body_pushes(
             .map_err(|_| malformed("sync_queue", rowid, "a note_body payload is not text"))?;
         // Electron queues with `mode: 'timestamp'`: epoch seconds.
         let created_at = seconds_ms(row, "created_at", "sync_queue", rowid)?;
+        let update = decode_payload(payload.as_deref().unwrap_or(FULL_STATE_PAYLOAD), rowid)?;
         let Some(doc) = docs.iter().find(|doc| doc.doc_id == doc_id) else {
-            orphans.push(doc_id);
+            match (&update, unread_docs) {
+                (None, Some(unread)) if !unread.contains(&doc_id) => storeless += 1,
+                _ => orphans.push(doc_id),
+            }
             continue;
         };
-        let update = decode_payload(payload.as_deref().unwrap_or(FULL_STATE_PAYLOAD), rowid)?
-            .unwrap_or_else(|| doc.state.clone());
+        let update = update.unwrap_or_else(|| doc.state.clone());
         pushes.push(ImportBodyPush {
             doc_id,
             update,
@@ -103,7 +111,7 @@ pub fn queued_body_pushes(
         orphans.dedup();
         return Err(ImportError::OrphanBodyQueueRow { doc_ids: orphans });
     }
-    Ok(pushes)
+    Ok((pushes, storeless))
 }
 
 /// A `note_body` payload's update bytes, or `None` for the full-state payload. The length is
@@ -221,10 +229,11 @@ pub fn note_body_sync(ctx: &mut TableCtx<'_>) -> Result<TableStats, ImportError>
 pub fn planned_body_pushes(
     source: &Connection,
     docs: &[FoldedDoc],
+    unread_docs: Option<&[String]>,
     pending_notes: &[String],
     now_ms: i64,
 ) -> Result<Vec<ImportBodyPush>, ImportError> {
-    let mut pushes = queued_body_pushes(source, docs)?;
+    let (mut pushes, _) = queued_body_pushes(source, docs, unread_docs)?;
     pushes.extend(body_sync(source, docs)?.1);
     pushes.extend(pending_note_pushes(source, docs, pending_notes, now_ms)?);
     Ok(pushes)
@@ -483,83 +492,6 @@ fn file_hash(
     Ok(Some(row_of(named, Some(on_disk), false)))
 }
 
-/// Electron's `takesUnstoredFile` (`writeback-baseline.ts`): whether the file on disk, under the
-/// row's unstored `mark`, may hold text the store lacks. The mark records the snapshot of the
-/// doc state serialized into the marked write (`unstored-file:<hash>:<snapshot>:<snapshot of the
-/// bytes under content_hash>`). The file is the doc's own only when its hash has a recorded
-/// snapshot that `held`, the stored doc, covers; a mark this build cannot read (the bare mark
-/// of an earlier build of #5698) takes the file in.
-fn takes_unstored_file(mark: &str, cached: &str, on_disk: &str, held: &Snapshot) -> bool {
-    let Some((hash, snapshot, baseline)) = parse_unstored_mark(mark) else {
-        return true;
-    };
-    let written = match on_disk {
-        _ if on_disk == hash => Some(snapshot),
-        _ if on_disk == cached => baseline,
-        _ => None,
-    };
-    written.is_none_or(|written| !covers(held, &written))
-}
-
-/// Electron's `parseUnstoredMark`: the marked write's hash, its snapshot and the snapshot of the
-/// bytes under `content_hash` (none when the mark's last part is empty).
-fn parse_unstored_mark(mark: &str) -> Option<(&str, Snapshot, Option<Snapshot>)> {
-    let mut parts = mark.split(':');
-    let (Some(UNSTORED_FILE), Some(hash), Some(snapshot), Some(baseline), None) = (
-        parts.next(),
-        parts.next(),
-        parts.next(),
-        parts.next(),
-        parts.next(),
-    ) else {
-        return None;
-    };
-    if hash.is_empty() {
-        return None;
-    }
-    let baseline = match baseline {
-        "" => None,
-        part => Some(decode_snapshot(part)?),
-    };
-    Some((hash, decode_snapshot(snapshot)?, baseline))
-}
-
-/// A base64 Yjs snapshot (`Y.encodeSnapshot`: delete set, then state vector, v1).
-fn decode_snapshot(part: &str) -> Option<Snapshot> {
-    let base64 = |b: u8| b.is_ascii_alphanumeric() || matches!(b, b'+' | b'/' | b'=');
-    if part.len() < 4 || !part.bytes().all(base64) {
-        return None;
-    }
-    Snapshot::decode_v1(&STANDARD.decode(part).ok()?).ok()
-}
-
-/// Electron's `docCovers`: whether `held` holds every insert and delete of `marked`.
-fn covers(held: &Snapshot, marked: &Snapshot) -> bool {
-    let mut deleted: BTreeMap<ClientID, Vec<Range<u32>>> = BTreeMap::new();
-    for (client, ranges) in held.delete_set.iter() {
-        let mut sorted: Vec<Range<u32>> = ranges.iter().cloned().collect();
-        sorted.sort_by_key(|range| range.start);
-        let merged = deleted.entry(*client).or_default();
-        for range in sorted {
-            match merged.last_mut() {
-                Some(last) if range.start <= last.end => last.end = last.end.max(range.end),
-                _ => merged.push(range),
-            }
-        }
-    }
-    marked
-        .state_map
-        .iter()
-        .all(|(client, clock)| held.state_map.get(client) >= *clock)
-        && marked.delete_set.iter().all(|(client, ranges)| {
-            let held = deleted.get(client).map(Vec::as_slice).unwrap_or_default();
-            ranges.iter().all(|range| {
-                held.iter()
-                    .any(|d| d.start <= range.start && range.end <= d.end)
-            })
-        })
-}
-
 /// The file's text, read as Node reads it (UTF-8 with replacement); `None` for a file that is
 /// missing, refused or past [`MAX_FILE_BYTES`].
 fn read_file(vault: &Path, rel: &str) -> Option<String> {
@@ -596,3 +528,6 @@ fn serialized_body(document: &Document, path: &str) -> Option<String> {
 #[cfg(test)]
 #[path = "docs_tests.rs"]
 mod tests;
+
+#[path = "docs_unstored.rs"]
+mod unstored;

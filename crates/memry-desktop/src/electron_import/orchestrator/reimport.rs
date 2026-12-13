@@ -337,6 +337,8 @@ fn import(
         electron_index_db: memry.join("index.db"),
         docs: Vec::new(),
         extra_owed_docs: Vec::new(),
+        // The folder's Yjs store is in the profile of the machine that ran Electron.
+        unread_docs: None,
         pending_notes: Vec::new(),
         vault_key: keychain.map_or(VaultKeySource::Unavailable, VaultKeySource::Keychain),
         // In `memry-config.json`, in the profile of the machine that ran Electron.
