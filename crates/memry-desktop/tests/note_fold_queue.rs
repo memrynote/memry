@@ -106,7 +106,7 @@ async fn at_most_four_chunks_run_at_once() {
     w.until_status(&id, FoldStatus::Ready).await;
     assert_eq!(w.fake.runs(), 6);
     assert_eq!(w.fake.peak.load(std::sync::atomic::Ordering::SeqCst), 4);
-    assert_eq!(w.fold.last_run().status, LastRunStatus::Idle);
+    assert_eq!(w.settled_last_run().await.status, LastRunStatus::Idle);
 }
 
 /// fold-service.ts:152-156 and :133: a chunk two notes ask for runs once, and both hear of it.
@@ -178,7 +178,7 @@ async fn a_failed_chunk_waits_for_a_retry() {
     assert_eq!(w.get(&id).await.status, FoldStatus::Failed);
     assert_eq!(w.fake.runs(), 3, "a failed chunk ran again without a retry");
     assert_eq!(
-        w.fold.last_run(),
+        w.settled_last_run().await,
         FoldLastRun {
             status: LastRunStatus::Failed,
             note_id: Some(id.clone()),
@@ -189,7 +189,7 @@ async fn a_failed_chunk_waits_for_a_retry() {
     assert_eq!(retried.status, FoldStatus::Writing);
     w.until_status(&id, FoldStatus::Ready).await;
     assert_eq!(w.fake.runs(), 4);
-    assert_eq!(w.fold.last_run().status, LastRunStatus::Idle);
+    assert_eq!(w.settled_last_run().await.status, LastRunStatus::Idle);
 }
 
 /// fold-service.ts:96-99 and :109-121 (`chunkAiSchema`): a reply of the wrong shape fails the
