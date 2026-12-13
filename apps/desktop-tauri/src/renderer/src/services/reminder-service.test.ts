@@ -32,15 +32,34 @@ const events = vi.hoisted(() => {
       return Promise.resolve(() => handlers.delete(name))
     })
   })
+  // A fresh event object per read: each subscription gets its own listener here, as it did before
+  // subscribeToEvent shared one per event object (#7595). The tests drop main's listeners between
+  // tests, and a subscription an earlier test left would otherwise hold the shared one.
   return {
-    reminderCreatedEvent: event('created'),
-    reminderUpdatedEvent: event('updated'),
-    reminderDeletedEvent: event('deleted'),
-    reminderDismissedEvent: event('dismissed'),
-    reminderSnoozedEvent: event('snoozed'),
-    reminderDueEvent: event('due'),
-    reminderClickedEvent: event('clicked'),
-    syncItemSyncedEvent: event('synced')
+    get reminderCreatedEvent() {
+      return event('created')
+    },
+    get reminderUpdatedEvent() {
+      return event('updated')
+    },
+    get reminderDeletedEvent() {
+      return event('deleted')
+    },
+    get reminderDismissedEvent() {
+      return event('dismissed')
+    },
+    get reminderSnoozedEvent() {
+      return event('snoozed')
+    },
+    get reminderDueEvent() {
+      return event('due')
+    },
+    get reminderClickedEvent() {
+      return event('clicked')
+    },
+    get syncItemSyncedEvent() {
+      return event('synced')
+    }
   }
 })
 
