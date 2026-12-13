@@ -5,8 +5,10 @@
       "producer": "launch-bench",
       "metric": "renderer_note_readable_ms",
       "unit": "ms",
+      "comparison": "absolute",
       "limit": 1500,
-      "machine": "reference-mac",
+      "machines": ["reference-mac"],
+      "ciTolerance": 0.15,
       "source": "#3558 Design, cold start: at most 1500 ms on the reference Mac with the bench vault"
     },
     {
@@ -14,8 +16,10 @@
       "producer": "launch-bench",
       "metric": "app_ready_ms",
       "unit": "ms",
+      "comparison": "absolute",
       "limit": 150,
-      "machine": "reference-mac",
+      "machines": ["reference-mac"],
+      "ciTolerance": 0.15,
       "source": "#3558 Design, cold start: per-phase guard value appReadyMs"
     },
     {
@@ -23,8 +27,10 @@
       "producer": "launch-bench",
       "metric": "window_created_ms",
       "unit": "ms",
+      "comparison": "absolute",
       "limit": 300,
-      "machine": "reference-mac",
+      "machines": ["reference-mac"],
+      "ciTolerance": 0.15,
       "source": "#3558 Design, cold start: per-phase guard value windowCreatedMs"
     },
     {
@@ -32,8 +38,10 @@
       "producer": "launch-bench",
       "metric": "vault_open_ready_ms",
       "unit": "ms",
+      "comparison": "absolute",
       "limit": 500,
-      "machine": "reference-mac",
+      "machines": ["reference-mac"],
+      "ciTolerance": 0.15,
       "source": "#3558 Design, cold start: per-phase guard value vaultOpenReadyMs"
     },
     {
@@ -41,8 +49,10 @@
       "producer": "launch-bench",
       "metric": "renderer_loaded_ms",
       "unit": "ms",
+      "comparison": "absolute",
       "limit": 700,
-      "machine": "reference-mac",
+      "machines": ["reference-mac"],
+      "ciTolerance": 0.15,
       "source": "#3558 Design, cold start: per-phase guard value rendererLoadedMs"
     },
     {
@@ -50,9 +60,11 @@
       "producer": "vault_queries",
       "metric": "search: one word",
       "unit": "ms",
+      "comparison": "absolute",
       "baseline": 8.75,
       "factor": 1.25,
-      "machine": "reference-mac",
+      "machines": ["reference-mac"],
+      "ciTolerance": 0.25,
       "source": "Electron search p50, apps/docs/src/architecture/local-storage.md:769 (16 / 32 MiB row), times 1.25 (#3558 Design, CI)"
     },
     {
@@ -60,9 +72,11 @@
       "producer": "vault_queries",
       "metric": "search: two words",
       "unit": "ms",
+      "comparison": "absolute",
       "baseline": 8.75,
       "factor": 1.25,
-      "machine": "reference-mac",
+      "machines": ["reference-mac"],
+      "ciTolerance": 0.25,
       "source": "Electron search p50, apps/docs/src/architecture/local-storage.md:769 (16 / 32 MiB row), times 1.25 (#3558 Design, CI)"
     },
     {
@@ -70,9 +84,11 @@
       "producer": "vault_queries",
       "metric": "tasks: list 100",
       "unit": "ms",
+      "comparison": "absolute",
       "baseline": 0.74,
       "factor": 1.25,
-      "machine": "reference-mac",
+      "machines": ["reference-mac"],
+      "ciTolerance": 0.25,
       "source": "Electron listTasks({ limit: 100 }) p50 (apps/desktop/scripts/sqlite-memory-benchmark.ts:445), apps/docs/src/architecture/local-storage.md:769 (16 / 32 MiB row), times 1.25 (#3558 Design, CI)"
     },
     {
@@ -80,9 +96,11 @@
       "producer": "vault_queries",
       "metric": "inbox: list 100",
       "unit": "ms",
+      "comparison": "absolute",
       "baseline": 0.18,
       "factor": 1.25,
-      "machine": "reference-mac",
+      "machines": ["reference-mac"],
+      "ciTolerance": 0.25,
       "source": "Electron listInbox p50 (apps/desktop/scripts/sqlite-memory-benchmark.ts:446-453), apps/docs/src/architecture/local-storage.md:769 (16 / 32 MiB row), times 1.25 (#3558 Design, CI)"
     },
     {
@@ -90,9 +108,153 @@
       "producer": "vault_queries",
       "metric": "vector: k=30",
       "unit": "ms",
+      "comparison": "absolute",
       "limit": 10,
-      "machine": "reference-mac",
+      "machines": ["reference-mac"],
+      "ciTolerance": 0.25,
       "source": "#3540 Acceptance, Performance: k = 30 vector search under 10 ms (p50 of k = 30 over 10,000 256-wide vectors). Not Electron's vectorKnn x 1.25: that is k = 5 over 250 vectors, a different workload"
+    },
+    {
+      "id": "query-graph-data",
+      "producer": "vault_queries",
+      "metric": "graph: data",
+      "unit": "ms",
+      "comparison": "absolute",
+      "baseline": 34.45,
+      "factor": 1.25,
+      "machines": ["reference-mac"],
+      "ciTolerance": 0.25,
+      "source": "Electron graph p50, #3558 Context (apps/docs/src/architecture/local-storage.md, 16 / 32 MiB row), times 1.25 (#3558 Design, CI); row name of 41b-qbench"
+    },
+    {
+      "id": "cold-start-vs-electron",
+      "producer": "launch-bench",
+      "metric": "renderer_note_readable_ms",
+      "unit": "ms",
+      "comparison": "ratio-to-electron",
+      "limit": 1,
+      "machines": ["reference-mac", "ci-macos-15", "ci-windows-2022", "ci-ubuntu-22.04"],
+      "source": "#3558 Context: cold start never slower than Electron on any OS; Design: Tauri median not above the Electron median on the reference Mac and in the CI A/B jobs"
+    },
+    {
+      "id": "memory-home-vs-electron",
+      "producer": "memory-home",
+      "metric": "total_mib",
+      "unit": "MiB",
+      "comparison": "ratio-to-electron",
+      "limit": 0.5,
+      "machines": ["reference-mac", "ci-macos-15", "ci-windows-2022", "ci-ubuntu-22.04"],
+      "ciTolerance": 0.15,
+      "source": "#3558 Design, idle memory: Tauri total at most 0.5 times the Electron total, scenario home"
+    },
+    {
+      "id": "memory-note-vs-electron",
+      "producer": "memory-note",
+      "metric": "total_mib",
+      "unit": "MiB",
+      "comparison": "ratio-to-electron",
+      "limit": 0.5,
+      "machines": ["reference-mac", "ci-macos-15", "ci-windows-2022", "ci-ubuntu-22.04"],
+      "ciTolerance": 0.15,
+      "source": "#3558 Design, idle memory: Tauri total at most 0.5 times the Electron total, scenario one open note"
+    },
+    {
+      "id": "typing-p50-vs-electron",
+      "producer": "ui-probe",
+      "metric": "typing_p50_ms",
+      "unit": "ms",
+      "comparison": "ratio-to-electron",
+      "limit": 1,
+      "machines": ["reference-mac", "ci-macos-15", "ci-windows-2022", "ci-ubuntu-22.04"],
+      "ciTolerance": 0.25,
+      "source": "#3558 Design, typing latency: p50 not above Electron"
+    },
+    {
+      "id": "typing-p95-vs-electron",
+      "producer": "ui-probe",
+      "metric": "typing_p95_ms",
+      "unit": "ms",
+      "comparison": "ratio-to-electron",
+      "limit": 1,
+      "machines": ["reference-mac", "ci-macos-15", "ci-windows-2022", "ci-ubuntu-22.04"],
+      "ciTolerance": 0.25,
+      "source": "#3558 Design, typing latency: p95 not above Electron"
+    },
+    {
+      "id": "note-switch-p50-vs-electron",
+      "producer": "ui-probe",
+      "metric": "note_switch_p50_ms",
+      "unit": "ms",
+      "comparison": "ratio-to-electron",
+      "limit": 1,
+      "machines": ["reference-mac", "ci-macos-15", "ci-windows-2022", "ci-ubuntu-22.04"],
+      "ciTolerance": 0.25,
+      "source": "#3558 Design, note switch: p50 not above Electron"
+    },
+    {
+      "id": "note-switch-p95-vs-electron",
+      "producer": "ui-probe",
+      "metric": "note_switch_p95_ms",
+      "unit": "ms",
+      "comparison": "ratio-to-electron",
+      "limit": 1,
+      "machines": ["reference-mac", "ci-macos-15", "ci-windows-2022", "ci-ubuntu-22.04"],
+      "ciTolerance": 0.25,
+      "source": "#3558 Design, note switch: p95 not above Electron"
+    },
+    {
+      "id": "echo-p50",
+      "producer": "ui-probe",
+      "metric": "echo_p50_ms",
+      "unit": "ms",
+      "comparison": "absolute",
+      "limit": 1,
+      "exclusive": true,
+      "machines": ["reference-mac"],
+      "source": "#3558 Design, command round trip: p50 under 1 ms on the reference Mac"
+    },
+    {
+      "id": "echo-p99",
+      "producer": "ui-probe",
+      "metric": "echo_p99_ms",
+      "unit": "ms",
+      "comparison": "absolute",
+      "limit": 5,
+      "exclusive": true,
+      "machines": ["reference-mac"],
+      "source": "#3558 Design, command round trip: p99 under 5 ms on the reference Mac"
+    },
+    {
+      "id": "echo-p50-ci",
+      "producer": "ui-probe",
+      "metric": "echo_p50_ms",
+      "unit": "ms",
+      "comparison": "absolute",
+      "limit": 2,
+      "exclusive": true,
+      "machines": ["ci"],
+      "source": "#3558 Design, command round trip: on CI runners the limit is 2 ms (p50)"
+    },
+    {
+      "id": "echo-p99-ci",
+      "producer": "ui-probe",
+      "metric": "echo_p99_ms",
+      "unit": "ms",
+      "comparison": "absolute",
+      "limit": 10,
+      "exclusive": true,
+      "machines": ["ci"],
+      "source": "#3558 Design, command round trip: on CI runners the limit is 10 ms (p99)"
+    },
+    {
+      "id": "sync-pass-vs-electron",
+      "producer": "sync-pass",
+      "metric": "sync_pass_ms",
+      "unit": "ms",
+      "comparison": "ratio-to-electron",
+      "limit": 1,
+      "machines": ["reference-mac"],
+      "source": "#3558 Context: a full sync pass over the bench vault not slower than Electron, median of 3; Kaan 13 Dec (Q1): compared at service level"
     }
   ]
 }
