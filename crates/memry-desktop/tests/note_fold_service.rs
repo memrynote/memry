@@ -20,7 +20,7 @@ use memry_core::seams::secure_store::SecureStore;
 use memry_desktop::ai::features::SUMMARIZE_LONG_NOTES_KEY;
 use memry_desktop::fold::agent::FoldAgentChoice;
 use memry_desktop::fold::engine::prepare;
-use memry_desktop::fold::queue::{FoldBackend, FoldWriter};
+use memry_desktop::fold::queue::{FoldBackend, FoldLastRun, FoldWriter, LastRunStatus};
 use memry_desktop::fold::service::FoldService;
 use memry_desktop::fold::tokens::Zone;
 use memry_desktop::fold::{FoldLayers, FoldLevel, FoldStatus};
@@ -312,6 +312,21 @@ impl World {
             while self.next_update().await != id {}
         }
         panic!("{id} never read {status:?}");
+    }
+
+    /// The last run once no run is queued or in flight. A note reads `ready` or `failed` as soon
+    /// as the cache holds what it needs, which is before the job that wrote it leaves the queue,
+    /// so `last_run` can still read `writing` then. Each job tells its notes after it leaves,
+    /// so an update is the wake-up.
+    pub async fn settled_last_run(&mut self) -> FoldLastRun {
+        for _ in 0..50 {
+            let last = self.fold.last_run();
+            if last.status != LastRunStatus::Writing {
+                return last;
+            }
+            self.next_update().await;
+        }
+        panic!("the last run never settled");
     }
 }
 
