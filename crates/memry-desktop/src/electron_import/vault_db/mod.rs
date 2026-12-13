@@ -59,6 +59,11 @@ pub struct VaultImportInput<'a> {
     pub electron_index_db: PathBuf,
     pub docs: Vec<FoldedDoc>,
     pub extra_owed_docs: Vec<String>,
+    /// The documents Electron's store holds that `docs` lacks because the fold could not read
+    /// them, or `None` when no store was read (a folder re-import). A queued full-state body
+    /// push of a document in neither list is dropped as Electron's flush drops it; one of
+    /// these, or any when `None`, fails [`ImportError::OrphanBodyQueueRow`].
+    pub unread_docs: Option<Vec<String>>,
     /// The `crdt-pending-notes.json` ids owed to this vault, each queued as a full-state body
     /// push as Electron's next start would.
     pub pending_notes: Vec<String>,
@@ -156,6 +161,8 @@ pub struct TableCtx<'a> {
     pub electron_device_id: Option<&'a str>,
     /// [`VaultImportInput::docs`].
     pub docs: &'a [FoldedDoc],
+    /// [`VaultImportInput::unread_docs`].
+    pub unread_docs: Option<&'a [String]>,
     /// [`VaultImportInput::vault_key`].
     pub vault_key: &'a VaultKeySource<'a>,
     /// The library file install writes ([`tables::canvas_library`]).
@@ -293,6 +300,7 @@ fn stage(
                     now_ms: input.now_ms,
                     electron_device_id: input.electron_device_id.as_deref(),
                     docs: &input.docs,
+                    unread_docs: input.unread_docs.as_deref(),
                     vault_key: &input.vault_key,
                     library: &mut library,
                 };
@@ -322,6 +330,7 @@ fn stage(
         now_ms: input.now_ms,
         electron_device_id: input.electron_device_id.as_deref(),
         docs: &input.docs,
+        unread_docs: input.unread_docs.as_deref(),
         vault_key: &input.vault_key,
         library: &mut library,
     })?;
@@ -340,15 +349,7 @@ fn stage(
         sources.conn(tables::SourceDb::Index),
         &mut writer,
     )?;
-    checks::run(
-        &mut report,
-        &sources,
-        &writer,
-        input.electron_device_id.as_deref(),
-        &input.docs,
-        &input.pending_notes,
-        input.now_ms,
-    )?;
+    checks::run(&mut report, &sources, &writer, input)?;
     drop(sources);
     source::remove(&paths.staging)?;
     writer.finish(&marker(&report, input.now_ms))?;

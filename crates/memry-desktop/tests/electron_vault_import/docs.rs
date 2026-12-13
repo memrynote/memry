@@ -17,7 +17,7 @@ use rusqlite::Connection;
 use rusqlite::types::Value;
 
 use super::queue::{queue, seed_note, text};
-use super::{NOW_MS, Vault, assert_refused, electron_db, staged};
+use super::{NOW_MS, Vault, electron_db, staged};
 
 const NOTE: &str = "Doc-note0001";
 const PATH: &str = "Doc.md";
@@ -424,16 +424,50 @@ fn a_server_note_the_fold_brought_no_body_of_is_owed_its_pull() {
     }
 }
 
-/// A queued body push whose document the store copy does not hold has no state to send.
+/// A full-state push of a document Electron's store never held pushes nothing this device holds
+/// (`readMergedFullState`): the row is dropped and counted, and nothing is queued for it.
 #[test]
-fn a_body_push_without_its_document_is_refused() {
+fn a_full_state_push_of_a_document_the_store_never_held_is_dropped() {
     let vault = Vault::new();
     seed_note(&vault, NOTE, PATH, None, false);
     queue_bodies(&vault, &[body(NOTE, "", 10)]);
-    assert_refused(
-        &vault,
-        |e| matches!(e, ImportError::OrphanBodyQueueRow { doc_ids } if doc_ids == &[NOTE.to_owned()]),
+    let report = import_docs(&vault, Vec::new());
+    assert_eq!(report.dropped.get("storelessFullStateBodyRows"), Some(&1));
+    assert_eq!(report.tables["data.db/sync_queue"].dropped, 1);
+    assert!(
+        outbox(&installed(&vault))
+            .iter()
+            .all(|(_, id, op, _)| id != NOTE || op != "crdt-update")
     );
+}
+
+/// A full-state push the import cannot read the state of stays refused: the store holds the
+/// document and the fold could not read it, or no store was read (a folder re-import). An update
+/// push of a document the store does not hold is refused too: its history is gone.
+#[test]
+fn a_body_push_without_a_document_the_import_can_hand_over_is_refused() {
+    let update = STANDARD.encode(doc_state(NOTE, "Delta.\n"));
+    for (payload, unread_docs) in [
+        ("", Some(vec![NOTE.to_owned()])),
+        ("", None),
+        (update.as_str(), Some(Vec::new())),
+    ] {
+        let vault = Vault::new();
+        seed_note(&vault, NOTE, PATH, None, false);
+        queue_bodies(&vault, &[body(NOTE, payload, 10)]);
+        let error = stage_vault_import(VaultImportInput {
+            unread_docs: unread_docs.clone(),
+            ..vault.input()
+        })
+        .err()
+        .expect("refused");
+        assert!(
+            matches!(&error, ImportError::OrphanBodyQueueRow { doc_ids } if doc_ids == &[NOTE.to_owned()]),
+            "{payload:?} {unread_docs:?}: {error}"
+        );
+        assert!(!vault.staging().exists());
+        assert!(!vault.core().exists());
+    }
 }
 
 /// A push of a document no note, journal day or synced item owns would reach the wrong owner

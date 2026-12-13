@@ -171,6 +171,7 @@ fn a_record_written_without_its_unknown_fields_merge_fails_check_1() {
         now_ms: 7,
         electron_device_id: None,
         docs: &[],
+        unread_docs: Some(&[]),
         vault_key: &VaultKeySource::Unavailable,
         library: &mut None,
     };
@@ -276,6 +277,7 @@ fn only_a_queued_create_carries_the_body() {
         now_ms: 7,
         electron_device_id: None,
         docs: &[],
+        unread_docs: Some(&[]),
         vault_key: &VaultKeySource::Unavailable,
         library: &mut None,
     };

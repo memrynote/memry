@@ -94,6 +94,7 @@ fn import_signed_in_vault(dir: &Path, user_id: &str, device: &str, prefix: &str)
         electron_index_db: pair.index.clone(),
         docs: Vec::new(),
         extra_owed_docs: Vec::new(),
+        unread_docs: Some(Vec::new()),
         pending_notes: Vec::new(),
         vault_key: VaultKeySource::Unavailable,
         electron_device_id: Some(device.into()),

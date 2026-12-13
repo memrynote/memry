@@ -219,8 +219,8 @@ fn queued_pushes_become_one_outbox_row_each_and_deletes_keep_their_tombstone() {
     );
 }
 
-/// A `note_body` row whose document the store copy does not hold (36c4): the push has no state
-/// to send, so the run stops with a message the user can act on.
+/// A `note_body` update row whose document the store copy does not hold (36c4): the history the
+/// update builds on is gone, so the run stops with a message the user can act on.
 #[test]
 fn a_note_body_queue_row_without_its_document_is_refused_with_a_message_the_user_can_act_on() {
     let vault = Vault::new();
@@ -229,7 +229,7 @@ fn a_note_body_queue_row_without_its_document_is_refused_with_a_message_the_user
         "note_body",
         "-0QKFMSbJ-18",
         "update",
-        "",
+        "AAAA",
         100,
     );
     assert_refused(&vault, |e| {

@@ -162,6 +162,7 @@ impl Vault {
             electron_index_db: self.pair.index.clone(),
             docs: Vec::new(),
             extra_owed_docs: Vec::new(),
+            unread_docs: Some(Vec::new()),
             pending_notes: Vec::new(),
             vault_key: VaultKeySource::Unavailable,
             electron_device_id: self.device_id.map(str::to_owned),

@@ -18,7 +18,7 @@ use super::tables::SourceDb;
 use super::tables::queue::{self, Disposition};
 use super::tables::records::parse_clock;
 use super::tables::replay;
-use super::{FoldedDoc, ImportError, VaultStageReport, docs, read_source_id};
+use super::{ImportError, VaultImportInput, VaultStageReport, docs, read_source_id};
 
 /// `(source table, id column, core item type, rows of the type)` of every imported record table
 /// with a clock. `note_metadata` holds notes and journal days in one table.
@@ -69,11 +69,9 @@ pub(super) fn run(
     report: &mut VaultStageReport,
     sources: &Sources,
     writer: &ImportWriter,
-    device_id: Option<&str>,
-    folded: &[FoldedDoc],
-    pending_notes: &[String],
-    now_ms: i64,
+    input: &VaultImportInput<'_>,
 ) -> Result<(), ImportError> {
+    let (device_id, now_ms) = (input.electron_device_id.as_deref(), input.now_ms);
     row_counts(report)?;
     report.checks_passed.push(1);
     let source = sources.conn(SourceDb::Data);
@@ -153,7 +151,13 @@ pub(super) fn run(
         }
     }
     report.checks_passed.push(2);
-    let bodies = docs::planned_body_pushes(source, folded, pending_notes, now_ms)?;
+    let bodies = docs::planned_body_pushes(
+        source,
+        &input.docs,
+        input.unread_docs.as_deref(),
+        &input.pending_notes,
+        now_ms,
+    )?;
     outbox(&planned, bodies, writer)?;
     report.checks_passed.push(4);
     if source_vault_id(source)? != writer.vault_id()? {
