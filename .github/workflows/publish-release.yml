@@ -185,8 +185,12 @@ jobs:
     name: Build macOS ${{ matrix.arch }}
     needs: setup-release
     runs-on: ${{ matrix.os }}
-    # The bundle build alone takes about 60 min on macos-15, then two notarizations.
-    timeout-minutes: 180
+    # Cold, the job spends most of its time in two single-threaded fat-LTO links: the CLI sidecar's
+    # (25-35 min) and the app's (70-85 min). It took 135 min on arm64 and 151 min on x64, and a slow
+    # macos-15-intel runner hit the old 180 min limit (#7573). build-sidecars.mjs now lets the app
+    # build reuse the CLI's crates and builds the worker beside the CLI. The limit keeps a margin
+    # for a slow runner on top of that.
+    timeout-minutes: 240
     strategy:
       fail-fast: false
       matrix:
