@@ -32,6 +32,9 @@ concurrency:
 env:
   CI: true
   HUSKY: 0
+  # Not a production build: without this a release build requires the production sync and calendar
+  # values (`apps/desktop-tauri/src-tauri/build_env.rs`). No bench signs in or syncs.
+  MEMRY_ENV: staging
   # The Electron release the A/B steps measure: the last Electron release when the baselines were
   # captured (#3558 Context, `<baseline>`).
   ELECTRON_BASELINE: v2026-12-11.2
