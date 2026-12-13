@@ -888,27 +888,39 @@ export function memryPwInstall(win) {
   let hovered = null
 
   /**
-   * Adds the enter and over events a driver left out of a pointer move. Only an over on the target
-   * counts as the driver's: under Xvfb the parked X pointer gets trusted overs on whatever moves
-   * under it (#3967).
+   * Adds the over and out events a driver left out of a pointer move: out on what the last added
+   * over hovered, over on the new target, each naming the other as its related target, which is
+   * how React derives enter and leave. Without the out a hover never ends (a sonner toast stays
+   * expanded and never times out). Only an over on the target counts as the driver's: under Xvfb
+   * the parked X pointer gets trusted overs on whatever moves under it (#3967). A driver that
+   * sends its own over sends its own out.
    */
   function fixupHover(x, y) {
     seen.watching = false
     const el = doc.elementFromPoint(x, y)
-    if (!el || el === hovered || seen.overTarget === el) return false
-    hovered = el
-    const init = mouseInit(x, y, 0, 0, 0)
-    if (typeof win.PointerEvent === 'function') {
-      el.dispatchEvent(
-        new win.PointerEvent('pointerover', {
-          ...init,
-          pointerId: 1,
-          pointerType: 'mouse',
-          isPrimary: true
-        })
-      )
+    if (!el || el === hovered) return false
+    if (seen.overTarget === el) {
+      hovered = null
+      return false
     }
-    el.dispatchEvent(new win.MouseEvent('mouseover', init))
+    const from = hovered?.isConnected ? hovered : null
+    hovered = el
+    const send = (on, type, relatedTarget) => {
+      const init = { ...mouseInit(x, y, 0, 0, 0), relatedTarget }
+      if (typeof win.PointerEvent === 'function') {
+        on.dispatchEvent(
+          new win.PointerEvent(`pointer${type}`, {
+            ...init,
+            pointerId: 1,
+            pointerType: 'mouse',
+            isPrimary: true
+          })
+        )
+      }
+      on.dispatchEvent(new win.MouseEvent(`mouse${type}`, init))
+    }
+    if (from) send(from, 'out', el)
+    send(el, 'over', from)
     return true
   }
 

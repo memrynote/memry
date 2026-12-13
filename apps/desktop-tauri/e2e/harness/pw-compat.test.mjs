@@ -555,6 +555,33 @@ test('a hover reaches its target when the real pointer moved over another elemen
   assert.deepEqual(overs, ['parked', 'target'])
 })
 
+test('a hover that moves on ends the last one with an out, so the page sees it leave', () => {
+  const { dom, pw } = page('<div id="toast"></div><div id="row"></div>')
+  const doc = dom.window.document
+  let under = 'toast'
+  doc.elementFromPoint = () => doc.getElementById(under)
+  const seen = []
+  for (const type of ['mouseover', 'mouseout', 'pointerover', 'pointerout'])
+    doc.addEventListener(
+      type,
+      (event) => seen.push(`${type} ${event.target.id} ${event.relatedTarget?.id ?? '-'}`),
+      true
+    )
+
+  pw.fixupHover(10, 10)
+  under = 'row'
+  pw.fixupHover(10, 40)
+
+  assert.deepEqual(seen, [
+    'pointerover toast -',
+    'mouseover toast -',
+    'pointerout toast row',
+    'mouseout toast row',
+    'pointerover row toast',
+    'mouseover row toast'
+  ])
+})
+
 /** Blink moves the focus but fires no focus events while its window is in the background. */
 function holdFocusEvents(win) {
   const held = (event) => event.stopImmediatePropagation()
