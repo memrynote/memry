@@ -1,6 +1,6 @@
 // Tasks & Projects: what happens on screen in each scene of narration.json.
 // ctx: page, rec (glide/click/type/key/center/mark), L, at(phrase, offset), end(), zoom, zoomOn,
-// unzoom, caret, sleep. Coordinates are CSS px in the 1600x900 window.
+// unzoom, caret, sleep. Coordinates are CSS px in the 1440x810 window.
 
 /** Start state: Tasks, all projects, list view, day panel closed, sidebar projects open. */
 export async function setup({ page, L, sleep }) {
@@ -17,10 +17,11 @@ export async function setup({ page, L, sleep }) {
 /** A task row's status button: it opens To Do / In Progress / Done. */
 const statusOf = (page, title) =>
   page
-    .getByText(title, { exact: true })
+    .getByTestId('sortable-task-row')
+    .filter({ has: page.getByText(title, { exact: true }) })
     .first()
-    .locator('xpath=ancestor::*[.//button[starts-with(@aria-label, "Status:")]][1]')
     .getByRole('button', { name: /^Status:/ })
+    .first()
 
 export const scenes = {
   async intro({ rec }) {
@@ -117,7 +118,7 @@ export const scenes = {
     await zoomOn(header('Overdue'), 2.2, { dx: 230, dy: 60 })
   },
 
-  async drawer({ page, rec, at, zoom, sleep }) {
+  async drawer({ page, rec, at, zoom, zoomOn, sleep }) {
     const pointAt = async (locator, ms) => {
       const c = await rec.center(locator)
       await rec.glide(c.x, c.y, ms)
@@ -125,29 +126,34 @@ export const scenes = {
     await at('Click a task', -0.6)
     await rec.click(page.getByText('Finalize homepage hero', { exact: true }).first())
     await sleep(600)
-    // The properties run down the drawer at x 1379: status, priority, Starts (y 199), Due (y 229),
-    // repeat, reminder, project.
+    // The properties run down the drawer: status, priority, Starts, Due, repeat, reminder,
+    // project. The dates' zoom centers just right of the two rows.
     const starts = page.getByText(/^Starts /).last()
     const due = page.getByText(/^Due /).last()
-    zoom(1440, 214, 2.6)
+    const s = await rec.center(starts)
+    const d = await rec.center(due)
+    const dates = (z) => zoom(s.x + 60, (s.y + d.y) / 2, z)
+    dates(2.6)
     await at('start date')
     await pointAt(starts, 600)
     await at('due date')
     await pointAt(due, 400)
     await at('Break it', -0.4)
-    zoom(1460, 560, 2.2)
-    await rec.click(page.getByText('Add sub-issue', { exact: true }).first())
+    const addSub = page.getByText('Add sub-issue', { exact: true }).first()
+    await zoomOn(addSub, 2.2)
+    await rec.click(addSub)
     await sleep(200)
     await rec.type('Get sign-off from Jonas', { cps: 17 })
     // Enter leaves an empty "Add sub-issue…" row open for the next one. Escape there closes the
     // whole drawer, so the row stays open, and after.drawer's Escape closes both.
     await rec.key('Enter')
     await at('keep the notes')
-    zoom(1460, 690, 2.2)
-    await pointAt(page.getByText('Website Redesign Brief', { exact: true }).last())
+    const brief = page.getByText('Website Redesign Brief', { exact: true }).last()
+    await zoomOn(brief, 2.2)
+    await pointAt(brief)
     // Back to the dates for when to use which.
     await at('A start date is', -0.3)
-    zoom(1440, 229, 2.4)
+    dates(2.4)
     await pointAt(starts, 600)
     await at('A due date alone')
     await pointAt(due, 400)
@@ -198,12 +204,19 @@ export const scenes = {
     await sleep(250)
     await page.mouse.up()
     rec.mark('drag-end')
-    // The project's settings open from the gear on its sidebar row, at x 274.
+    // The project's settings open from the gear that shows on its hovered sidebar row.
     await at('Rename one', -1.4)
     const row = await rec.center(page.getByText('Website Redesign', { exact: true }).first())
     await rec.glide(row.x, row.y, 600)
     await sleep(250)
-    await rec.glide(274, row.y, 300)
+    const gear = await page.evaluate((y) => {
+      const r = [...document.querySelectorAll('button')]
+        .filter((b) => b.textContent.trim() === 'Edit project')
+        .map((b) => b.getBoundingClientRect())
+        .find((b) => b.width && Math.abs(b.y + b.height / 2 - y) < 10)
+      return { x: r.x + r.width / 2, y: r.y + r.height / 2 }
+    }, row.y)
+    await rec.glide(gear.x, gear.y, 300)
     rec.mark('click')
     await page.mouse.down()
     await page.mouse.up()
@@ -275,6 +288,17 @@ export const scenes = {
 
 /** Runs after a scene's narration has ended, before the next scene starts. */
 export const after = {
+  // The 810 px window scrolled the list down to the new row in capture; the group headers that
+  // views points at start at its top.
+  async repeat({ page, sleep }) {
+    await page.evaluate(() => {
+      const list = [...document.querySelectorAll('main *')].find(
+        (e) => e.scrollTop > 0 && /(auto|scroll)/.test(getComputedStyle(e).overflowY)
+      )
+      list?.scrollTo({ top: 0, behavior: 'smooth' })
+    })
+    await sleep(700)
+  },
   async views({ page, rec, unzoom, sleep }) {
     unzoom()
     const views = page.getByRole('combobox', { name: 'Task views' })
@@ -307,14 +331,13 @@ export const checks = [
   [
     'Quick capture parsed every marker',
     (q) => {
-      const [t] = q(`SELECT t.due_date, t.priority, p.name AS project,
-      (SELECT group_concat(tag) FROM task_tags WHERE task_id = t.id) AS tags
+      const [t] = q(`SELECT t.due_date, t.priority, p.name AS project, t.tags
       FROM tasks t JOIN projects p ON p.id = t.project_id WHERE t.title = 'Draft the homepage copy'`)
       if (!t) return 'task "Draft the homepage copy" missing (title kept a marker?)'
       if (
         t.project !== 'Website Redesign' ||
         t.priority !== 3 ||
-        t.tags !== 'client' ||
+        JSON.parse(t.tags ?? '[]').join() !== 'client' ||
         !t.due_date
       )
         return JSON.stringify(t)
@@ -363,7 +386,7 @@ export const checks = [
     'Card moved to Design',
     (q) => {
       const [t] = q(
-        `SELECT s.name FROM tasks t JOIN statuses s ON s.id = t.status_id WHERE t.title = 'Build style guide page'`
+        `SELECT s.name FROM tasks t JOIN project_statuses s ON s.id = t.status_id WHERE t.title = 'Build style guide page'`
       )
       if (t?.name !== 'Design') return JSON.stringify(t)
       return undefined
@@ -373,7 +396,8 @@ export const checks = [
     'Review column renamed',
     (q) => {
       const names = q(
-        `SELECT s.name FROM statuses s JOIN projects p ON p.id = s.project_id WHERE p.name = 'Website Redesign' ORDER BY s.position`
+        `SELECT s.name FROM project_statuses s JOIN projects p ON p.id = s.project_id
+        WHERE p.name = 'Website Redesign' AND s.deleted_at IS NULL ORDER BY s.position`
       ).map((s) => s.name)
       if (names.join() !== 'Backlog,Design,Client review,Done') return JSON.stringify(names)
       return undefined
