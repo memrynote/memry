@@ -1,0 +1,323 @@
+#!/usr/bin/env node
+// `pnpm perf:gate` (Step 41, #3558): runs the producers of every budget that applies to the
+// machine, applies `perf/budgets.json` through compare.mjs, and writes `perf/reports/<date>-<os>.md`
+// with the chip, the budget table and the startup and memory difference between the release
+// build and the release-profile `e2e` build. Exits 1 on any miss, as compare.mjs does.
+//
+//   pnpm perf:gate -- --app <release app> --e2e-app <release-profile e2e app> [--vault <dir>]
+//     [--electron <values.json> | --electron-app <Electron release>] [--ci <runner>]
+//     [--out <dir>] [--from <dir>] [--reports <dir>] [--baselines <dir>] [--ci-baselines <dir>]
+//
+// Every producer writes one file into the run directory (`--out`, default `.perf/gate-<time>/`)
+// under its name in `producerSpecs`; `--from <dir>` skips the producers and gates an earlier run
+// directory. A producer whose script is not on the branch yet, or that fails, leaves no file, so
+// its budgets fail as not run. The run directory also gets `values.json` (the measured numbers, the
+// shape of `perf/ci-baselines/<runner>.json`) and, with `--electron-app`, `electron-values.json`.
+//
+// Producer arguments this script passes (the 41b lanes implement them): `run-ui-probe.mjs --app
+// <app> [--vault] [--electron] --out <file>`, `run-sync-pass.mjs --side tauri|electron [--vault]
+// --out <file>`, `electron-launch-bench.mjs --app [--vault] --runs 5` printing its report path as the
+// last stdout line like `launch-bench.mjs`, and `measure-memory [--scenario note] [--electron]`.
+//
+// Electron numbers, in order: `--electron`; the `electron-*` files of the run directory;
+// `<ci-baselines>/electron-<runner>.json` with `--ci`; else the one
+// `<baselines>/electron-*.<platform>-<arch>.json` of this machine (default `perf/baselines`).
+
+import { execFileSync, spawnSync } from 'node:child_process'
+import { copyFileSync, existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { parseArgs } from 'node:util'
+
+import {
+  PRODUCERS as READERS,
+  appliesTo,
+  check,
+  loadBudgets,
+  readInputs,
+  writeValues
+} from './compare.mjs'
+
+const ROOT = fileURLToPath(new URL('../..', import.meta.url))
+const CRATES = path.join(ROOT, 'crates')
+const OS_NAMES = { darwin: 'macos', win32: 'windows', linux: 'linux' }
+// Its own profile: the release build's profile holds the tab state that build restores.
+const E2E_PROFILE = path.join(os.tmpdir(), 'memry-launch-bench', 'profile-e2e')
+// The longest producer, `cargo bench` with its build, takes minutes; a hung app never ends.
+const PRODUCER_DEADLINE_MS = 60 * 60_000
+const USAGE =
+  'usage: pnpm perf:gate -- --app <release app> --e2e-app <e2e app> [--vault <dir>] [--electron <values> | --electron-app <app>] [--ci <runner>] [--out <dir>] | --from <dir>'
+
+const node = (script, args, rest) => ({ command: process.execPath, script, args, ...rest })
+
+/**
+ * The producers of one run: `side` tauri feeds the budgets, e2e the difference row, electron the
+ * ratios. `output` says how the file appears: `out` (the producer writes `--out`), `printed` (a
+ * bench prints its report path as the last stdout line) or `stdout` (the stdout is the output).
+ */
+function producerSpecs({ app, e2eApp, electronApp, vault }) {
+  const at = vault === undefined ? [] : ['--vault', vault]
+  const launch = (script, appPath, extra = []) =>
+    node(script, ['--app', appPath, ...at, '--runs', '5', ...extra], { output: 'printed' })
+  const memory = (appPath, scenario, extra = []) => ({
+    command: 'cargo',
+    cwd: CRATES,
+    args: [
+      'xtask',
+      'measure-memory',
+      '--app',
+      appPath,
+      ...at,
+      '--runs',
+      '3',
+      '--idle',
+      '60'
+    ].concat(scenario === 'note' ? ['--scenario', 'note'] : [], extra),
+    output: 'out'
+  })
+  const probe = (appPath, extra = []) =>
+    node('scripts/perf/run-ui-probe.mjs', ['--app', appPath, ...at, ...extra], { output: 'out' })
+  const sync = (side) =>
+    node('scripts/perf/run-sync-pass.mjs', ['--side', side, ...at], { output: 'out' })
+  const tauri = [
+    { file: 'launch.json', producer: 'launch-bench', ...launch('scripts/launch-bench.mjs', app) },
+    { file: 'memory-home.json', producer: 'memory-home', ...memory(app, 'home') },
+    { file: 'memory-note.json', producer: 'memory-note', ...memory(app, 'note') },
+    { file: 'ui-probe.json', producer: 'ui-probe', ...probe(e2eApp) },
+    {
+      file: 'queries.txt',
+      producer: 'vault_queries',
+      command: 'cargo',
+      cwd: CRATES,
+      args: ['bench', '-p', 'memry-desktop', '--bench', 'vault_queries'],
+      output: 'stdout'
+    },
+    { file: 'sync-pass.json', producer: 'sync-pass', ...sync('tauri') }
+  ].map((spec) => ({ ...spec, side: 'tauri' }))
+  const e2e = [
+    {
+      file: 'launch-e2e.json',
+      producer: 'launch-bench',
+      env: { MEMRY_E2E: '1' },
+      ...launch('scripts/launch-bench.mjs', e2eApp, ['--profile', E2E_PROFILE])
+    },
+    { file: 'memory-home-e2e.json', producer: 'memory-home', ...memory(e2eApp, 'home') }
+  ].map((spec) => ({ ...spec, side: 'e2e' }))
+  const electron = [
+    { producer: 'launch-bench', ...launch('scripts/perf/electron-launch-bench.mjs', electronApp) },
+    { producer: 'memory-home', ...memory(electronApp, 'home', ['--electron']) },
+    { producer: 'memory-note', ...memory(electronApp, 'note', ['--electron']) },
+    { producer: 'ui-probe', ...probe(electronApp, ['--electron']) },
+    { producer: 'sync-pass', ...sync('electron') }
+  ].map((spec) => ({ ...spec, side: 'electron', file: `electron-${spec.producer}.json` }))
+  return [...tauri, ...e2e, ...electron]
+}
+
+/** Runs one producer into `dir`; returns a line for the report. */
+function runProducer(spec, dir) {
+  const file = path.join(dir, spec.file)
+  if (spec.script !== undefined && !existsSync(path.join(ROOT, spec.script))) {
+    return `${spec.file}: not run, ${spec.script} is not on this branch`
+  }
+  const args = [
+    ...(spec.script === undefined ? [] : [path.join(ROOT, spec.script)]),
+    ...spec.args,
+    ...(spec.output === 'out' ? ['--out', file] : [])
+  ]
+  // No producer inherits MEMRY_E2E: on an e2e build it moves the profile to the control file.
+  const { MEMRY_E2E: _e2e, ...env } = process.env
+  console.log(`perf gate: ${spec.file}: ${[spec.command, ...args].join(' ')}`)
+  const result = spawnSync(spec.command, args, {
+    cwd: spec.cwd ?? ROOT,
+    env: { ...env, ...spec.env },
+    encoding: 'utf8',
+    maxBuffer: 64 * 1024 * 1024,
+    timeout: PRODUCER_DEADLINE_MS,
+    stdio: ['ignore', spec.output === 'out' ? 'inherit' : 'pipe', 'inherit']
+  })
+  if (spec.output === 'stdout') writeFileSync(file, result.stdout ?? '')
+  if (spec.output === 'printed') {
+    const printed = (result.stdout ?? '').trim().split(/\r?\n/).at(-1) ?? ''
+    if (printed.endsWith('.json') && existsSync(printed)) copyFileSync(printed, file)
+  }
+  if (result.stdout) process.stdout.write(result.stdout)
+  const status = result.error?.message ?? `exit ${result.status}`
+  return `${spec.file}: ${status}${existsSync(file) ? '' : ', no output'}`
+}
+
+const filesOf = (dir, side, specs, producers = Object.keys(READERS)) =>
+  Object.fromEntries(
+    specs
+      .filter((spec) => spec.side === side && producers.includes(spec.producer))
+      .filter((spec) => existsSync(path.join(dir, spec.file)))
+      .map((spec) => [spec.producer, path.join(dir, spec.file)])
+  )
+
+function electronValues(options, dir, specs, machine) {
+  if (options.electron !== undefined) return options.electron
+  const outputs = filesOf(dir, 'electron', specs)
+  if (Object.keys(outputs).length > 0) {
+    const file = path.join(dir, 'electron-values.json')
+    writeValues(readInputs(outputs), file, { side: 'electron', machine })
+    return file
+  }
+  if (options.ci !== undefined) {
+    const file = path.join(options['ci-baselines'], `electron-${options.ci}.json`)
+    return existsSync(file) ? file : undefined
+  }
+  const baselines = options.baselines
+  const suffix = `.${process.platform}-${process.arch}.json`
+  const found = existsSync(baselines)
+    ? readdirSync(baselines).filter((name) => name.startsWith('electron-') && name.endsWith(suffix))
+    : []
+  if (found.length > 1) {
+    throw new Error(`${baselines} has ${found.join(', ')}; pass --electron <file>`)
+  }
+  return found.length === 1 ? path.join(baselines, found[0]) : undefined
+}
+
+function chip() {
+  try {
+    if (process.platform === 'darwin') {
+      return execFileSync('sysctl', ['-n', 'machdep.cpu.brand_string'], { encoding: 'utf8' }).trim()
+    }
+  } catch (error) {
+    console.error(`perf gate: sysctl: ${error.message}; the chip is the model Node reports`)
+  }
+  return os.cpus()[0]?.model ?? 'unknown'
+}
+
+/** The e2e build minus the release build, for startup and idle memory (#3558 Design). */
+function differenceTable(dir, specs) {
+  const read = (side) => {
+    try {
+      return readInputs(filesOf(dir, side, specs, ['launch-bench', 'memory-home']))
+    } catch (error) {
+      console.error(`perf gate: ${side} difference row: ${error.message}`)
+      return {}
+    }
+  }
+  const release = read('tauri')
+  const e2e = read('e2e')
+  const rows = [
+    ['launch-bench', 'renderer_note_readable_ms', 'ms'],
+    ['memory-home', 'total_mib', 'MiB'],
+    ['memory-home', 'webview_mib', 'MiB']
+  ].map(([producer, metric, unit]) => {
+    const [a, b] = [release, e2e].map((set) => set[producer]?.get(metric))
+    const cell = (value) => (Number.isFinite(value) ? `${Number(value.toFixed(3))} ${unit}` : '-')
+    const diff = Number.isFinite(a) && Number.isFinite(b) ? cell(b - a) : '-'
+    return `| ${producer} ${metric} | ${cell(a)} | ${cell(b)} | ${diff} |`
+  })
+  return [
+    '| metric | release | e2e | e2e - release |',
+    '| --- | ---: | ---: | ---: |',
+    ...rows
+  ].join('\n')
+}
+
+export function runGate(argv) {
+  const { values: options } = parseArgs({
+    args: argv,
+    options: Object.fromEntries(
+      ['app', 'e2e-app', 'vault', 'electron', 'electron-app', 'ci', 'out', 'from', 'reports']
+        .map((name) => [name, { type: 'string' }])
+        .concat([
+          ['baselines', { type: 'string', default: path.join(ROOT, 'perf/baselines') }],
+          ['ci-baselines', { type: 'string', default: path.join(ROOT, 'perf/ci-baselines') }]
+        ])
+    )
+  })
+  const fresh = options.from === undefined
+  if (fresh && (options.app === undefined || options['e2e-app'] === undefined)) {
+    throw new Error(USAGE)
+  }
+  const machine = options.ci === undefined ? 'reference-mac' : `ci-${options.ci}`
+  const budgets = loadBudgets()
+  const applies = budgets.filter((budget) => appliesTo(budget, machine))
+  // A runner also checks every `ciTolerance` budget against its baseline (compare.mjs).
+  const onRunner = options.ci === undefined ? [] : budgets.filter((b) => b.ciTolerance)
+  const needed = new Set([...applies, ...onRunner].map((b) => b.producer))
+  const ratios = new Set(
+    applies.filter((b) => b.comparison === 'ratio-to-electron').map((b) => b.producer)
+  )
+  const specs = producerSpecs({
+    app: options.app,
+    e2eApp: options['e2e-app'],
+    electronApp: options['electron-app'],
+    vault: options.vault
+  }).filter((spec) =>
+    spec.side === 'tauri'
+      ? needed.has(spec.producer)
+      : spec.side === 'e2e' || ratios.has(spec.producer)
+  )
+  const stamp = new Date().toISOString()
+  const dir = path.resolve(
+    options.from ?? options.out ?? path.join(ROOT, '.perf', `gate-${stamp.replaceAll(':', '-')}`)
+  )
+  // A stale output of an earlier run would stand in for a producer that fails this time.
+  if (fresh && existsSync(dir) && readdirSync(dir).length > 0) {
+    throw new Error(`${dir} is not empty; pass a new --out, or --from to gate it as it is`)
+  }
+  mkdirSync(dir, { recursive: true })
+  const toRun = specs.filter((spec) => spec.side !== 'electron' || options['electron-app'])
+  const ran = fresh ? toRun.map((spec) => runProducer(spec, dir)) : [`gated ${dir} (--from)`]
+
+  const electron = electronValues(options, dir, specs, machine)
+  const ciBaseline =
+    options.ci === undefined ? undefined : path.join(options['ci-baselines'], `${options.ci}.json`)
+  const result = check(budgets, machine, filesOf(dir, 'tauri', specs), {
+    electron,
+    ciBaseline: ciBaseline !== undefined && existsSync(ciBaseline) ? ciBaseline : undefined
+  })
+  writeValues(result.values, path.join(dir, 'values.json'), { machine, measuredAt: stamp })
+
+  const osName = OS_NAMES[process.platform] ?? process.platform
+  const report = [
+    `# Perf gate ${stamp.slice(0, 10)} ${osName}-${process.arch}`,
+    '',
+    `- machine: ${machine}`,
+    `- chip: ${chip()}`,
+    `- app: ${options.app ?? '-'}; e2e app: ${options['e2e-app'] ?? '-'}`,
+    `- electron: ${electron ?? 'none'}`,
+    `- run directory: ${dir}`,
+    '',
+    '## Budgets',
+    '',
+    result.table,
+    '',
+    ...result.notes.map((note) => `Note: ${note}`),
+    ...(result.failures.length === 0
+      ? ['All budgets pass.']
+      : ['## Misses', '', ...result.failures.map((failure) => `- ${failure}`)]),
+    '',
+    '## e2e build vs release build',
+    '',
+    differenceTable(dir, specs),
+    '',
+    '## Producers',
+    '',
+    ...ran.map((line) => `- ${line}`),
+    ''
+  ].join('\n')
+  const reports = path.resolve(options.reports ?? path.join(ROOT, 'perf/reports'))
+  mkdirSync(reports, { recursive: true })
+  const reportFile = path.join(reports, `${stamp.slice(0, 10)}-${osName}.md`)
+  writeFileSync(reportFile, report)
+
+  console.log(result.table)
+  for (const note of result.notes) console.log(`perf gate: ${note}`)
+  for (const failure of result.failures) console.error(`perf gate: ${failure}`)
+  console.log(`perf gate: report ${reportFile}`)
+  return result.failures.length === 0 ? 0 : 1
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  try {
+    process.exitCode = runGate(process.argv.slice(2))
+  } catch (error) {
+    console.error(`perf gate: ${error instanceof Error ? error.message : String(error)}`)
+    process.exitCode = 1
+  }
+}

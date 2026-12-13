@@ -167,6 +167,19 @@ describe('check-installer-size', () => {
     assert.match(missing.stderr, /missing: MemryNote-2026\.1101\.1-x86_64\.AppImage/)
   })
 
+  it('lists the names it checks without sizing anything', () => {
+    const result = spawnSync(
+      process.execPath,
+      [script, '--list', '--version', v, '--set', 'release'],
+      { encoding: 'utf8' }
+    )
+    assert.equal(result.status, 0, result.stderr)
+    assert.deepEqual(
+      result.stdout.trim().split('\n').toSorted(),
+      [...CI_INSTALLERS, ...WINDOWS_INSTALLERS, ...CI_FULLS, ...WINDOWS_FULLS].toSorted()
+    )
+  })
+
   it('rejects an unknown set', () => {
     const result = runCli(assetDir([]), '--set', 'nightly')
     assert.equal(result.status, 1)

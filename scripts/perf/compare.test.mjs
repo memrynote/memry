@@ -1,86 +1,68 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { after, describe, it } from 'node:test'
 import { fileURLToPath } from 'node:url'
 
-import { summarize } from '../launch-bench.mjs'
-import { check, limitOf } from './compare.mjs'
+import { INSTALLER_LIMIT_BYTES, LINUX_INSTALLER_LIMIT_BYTES } from './check-installer-size.mjs'
+import { check, limitOf, loadBudgets } from './compare.mjs'
+import {
+  ELECTRON_VALUES,
+  FAST_QUERIES,
+  FAST_RUN,
+  PROBE_RUN,
+  fixtures
+} from './fixtures.test-helper.mjs'
 
 const COMPARE = fileURLToPath(new URL('./compare.mjs', import.meta.url))
-const BUDGETS = fileURLToPath(new URL('../../perf/budgets.json', import.meta.url))
 const dir = mkdtempSync(path.join(tmpdir(), 'perf-compare-test-'))
 after(() => rmSync(dir, { recursive: true, force: true }))
-
-const FAST_RUN = {
-  tier: 'packaged',
-  timeline: { appReadyMs: 120, windowCreatedMs: 250, vaultOpenReadyMs: 480, rendererLoadedMs: 650 },
-  renderer: { noteReadableMs: 1500 }
-}
-
-/** A report as `scripts/launch-bench.mjs` writes it, summarized by the bench itself. */
-function launchReport(name, runs) {
-  const records = runs.map((run, index) => ({ run: index + 1, ...run }))
-  const file = path.join(dir, `${name}.json`)
-  writeFileSync(file, JSON.stringify({ runs: records, summary: summarize(records) }))
-  return file
-}
-
-/** The table `crates/memry-desktop/benches/vault_queries.rs` prints, after criterion's output. */
-function queriesOutput(name, p50ByQuery) {
-  const rows = Object.entries(p50ByQuery).map(
-    ([query, p50]) =>
-      `${query.padEnd(20)} ${'210'.padStart(8)} ${p50.toFixed(3).padStart(10)} ${(p50 * 1.1).toFixed(3).padStart(10)}`
-  )
-  const file = path.join(dir, `${name}.txt`)
-  writeFileSync(
-    file,
-    [
-      'search: one word        time:   [8.1 ms 8.2 ms 8.3 ms]',
-      '',
-      'vault_queries: 15000 notes, 5000 tasks, 2000 inbox items (p50 and p95 over every timed call)',
-      `${'query'.padEnd(20)} ${'calls'.padStart(8)} ${'p50 ms'.padStart(10)} ${'p95 ms'.padStart(10)}`,
-      ...rows,
-      ''
-    ].join('\n')
-  )
-  return file
-}
-
-const FAST_QUERIES = {
-  'search: one word': 8.2,
-  'search: two words': 9.1,
-  'tasks: all view': 0.6,
-  'inbox: list': 0.225,
-  'tasks: list 100': 0.925,
-  'inbox: list 100': 0.225,
-  'vector: k=30': 3.1
-}
+const make = fixtures(dir)
 
 function gate(...args) {
   return spawnSync(process.execPath, [COMPARE, ...args], { encoding: 'utf8' })
 }
 
+/** Every reference-Mac input, fast, with `over` replacing single inputs by flag. */
+function referenceArgs(name, over = {}) {
+  const inputs = {
+    '--launch': make.launch(`${name}-launch`, [FAST_RUN, FAST_RUN, FAST_RUN]),
+    '--queries': make.queries(`${name}-queries`, FAST_QUERIES),
+    '--memory-home': make.memory(`${name}-home`, undefined, 400),
+    '--memory-note': make.memory(`${name}-note`, 'note', 450),
+    '--ui-probe': make.probe(`${name}-probe`, [PROBE_RUN, PROBE_RUN, PROBE_RUN]),
+    '--sync': make.sync(`${name}-sync`, [4000, 4200, 4100]),
+    '--electron': make.values(`${name}-electron`, ELECTRON_VALUES),
+    ...over
+  }
+  return [
+    '--machine',
+    'reference-mac',
+    ...Object.entries(inputs).flatMap(([flag, file]) => (file ? [flag, file] : []))
+  ]
+}
+
+const REFERENCE_BUDGETS = loadBudgets().filter((b) => b.machines.includes('reference-mac'))
+
 describe('perf budget gate', () => {
   it('passes every reference-Mac budget at or under its limit', () => {
-    const launch = launchReport('fast', [FAST_RUN, FAST_RUN, FAST_RUN])
-    const queries = queriesOutput('fast', FAST_QUERIES)
-    const result = gate('--machine', 'reference-mac', '--launch', launch, '--queries', queries)
+    const result = gate(...referenceArgs('fast'))
     assert.equal(result.status, 0, result.stderr)
-    assert.equal(result.stdout.match(/\| pass \|$/gm)?.length, 10, result.stdout)
+    assert.equal(result.stdout.match(/\| pass \|$/gm)?.length, REFERENCE_BUDGETS.length)
+    assert.equal(REFERENCE_BUDGETS.length, 21)
   })
 
   it('fails naming the metric, its value and its budget', () => {
     const slow = { ...FAST_RUN, renderer: { noteReadableMs: 1600 } }
-    const launch = launchReport('slow', [slow, slow, FAST_RUN])
-    const queries = queriesOutput('slow', {
+    const queries = make.queries('slow', {
       ...FAST_QUERIES,
       'search: two words': 11,
       'vector: k=30': 10.001
     })
-    const result = gate('--machine', 'reference-mac', '--launch', launch, '--queries', queries)
+    const launch = make.launch('slow', [slow, slow, FAST_RUN])
+    const result = gate(...referenceArgs('slow', { '--launch': launch, '--queries': queries }))
     assert.equal(result.status, 1)
     assert.match(
       result.stderr,
@@ -98,10 +80,13 @@ describe('perf budget gate', () => {
 
   it('fails when a budgeted metric is absent from the output', () => {
     const noMark = { ...FAST_RUN, renderer: { noteReadableMs: null } }
-    const launch = launchReport('no-mark', [noMark, noMark])
     const { 'search: two words': _dropped, ...withoutTwoWords } = FAST_QUERIES
-    const queries = queriesOutput('no-two-words', withoutTwoWords)
-    const result = gate('--machine', 'reference-mac', '--launch', launch, '--queries', queries)
+    const result = gate(
+      ...referenceArgs('absent', {
+        '--launch': make.launch('no-mark', [noMark, noMark]),
+        '--queries': make.queries('no-two-words', withoutTwoWords)
+      })
+    )
     assert.equal(result.status, 1)
     assert.match(
       result.stderr,
@@ -113,23 +98,34 @@ describe('perf budget gate', () => {
     )
   })
 
-  it('fails a launch metric that one run lacks, whatever the other runs measured', () => {
+  it('fails a metric that one run lacks, whatever the other runs measured', () => {
     const noMark = { ...FAST_RUN, renderer: { noteReadableMs: null } }
-    const launch = launchReport('one-mark', [FAST_RUN, noMark, noMark, noMark, noMark])
-    const queries = queriesOutput('one-mark', FAST_QUERIES)
-    const result = gate('--machine', 'reference-mac', '--launch', launch, '--queries', queries)
+    const noEcho = { ...PROBE_RUN, echo: null }
+    const result = gate(
+      ...referenceArgs('one-run', {
+        '--launch': make.launch('one-mark', [FAST_RUN, noMark, noMark, noMark, noMark]),
+        '--ui-probe': make.probe('one-echo', [PROBE_RUN, noEcho, PROBE_RUN])
+      })
+    )
     assert.equal(result.status, 1, result.stdout)
     assert.match(
       result.stderr,
       /renderer_note_readable_ms \(launch-bench\) is missing from 4 of 5 runs in .*one-mark\.json/
     )
+    assert.match(result.stderr, /echo_p99_ms \(ui-probe\) is missing from 1 of 3 runs in/)
+  })
+
+  it('counts a sync pass that ended short of the bench vault as missing', () => {
+    const sync = make.sync('short', [4000, 3000, 4100], 'tauri', [1000, 998, 1000])
+    const result = gate(...referenceArgs('short', { '--sync': sync }))
+    assert.equal(result.status, 1)
+    assert.match(result.stderr, /sync_pass_ms \(sync-pass\) is missing from 1 of 3 runs in/)
   })
 
   it('fails every budget whose input was not passed', () => {
-    const queries = queriesOutput('queries-only', FAST_QUERIES)
-    const result = gate('--machine', 'reference-mac', '--queries', queries)
+    const result = gate(...referenceArgs('no-launch', { '--launch': undefined }))
     assert.equal(result.status, 1, result.stdout)
-    assert.equal(result.stderr.match(/was not checked: no --launch input was passed/g)?.length, 5)
+    assert.equal(result.stderr.match(/was not checked: no --launch input was passed/g)?.length, 6)
     assert.match(
       result.stderr,
       /renderer_note_readable_ms \(launch-bench\) was not checked: no --launch input was passed; its budget is 1500 ms \(cold-start-note-readable\)/
@@ -137,25 +133,22 @@ describe('perf budget gate', () => {
   })
 
   it('fails a budget whose producer the gate has no reader for', () => {
-    const { budgets } = JSON.parse(readFileSync(BUDGETS, 'utf8'))
-    const renamed = budgets.map((budget) =>
+    const renamed = loadBudgets().map((budget) =>
       budget.producer === 'vault_queries' ? { ...budget, producer: 'vault-queries' } : budget
     )
-    const launch = launchReport('renamed-producer', [FAST_RUN])
-    const queries = queriesOutput('renamed-producer', FAST_QUERIES)
     const { failures } = check(renamed, 'reference-mac', {
-      'launch-bench': launch,
-      vault_queries: queries
+      vault_queries: make.queries('renamed-producer', FAST_QUERIES)
     })
-    assert.equal(failures.length, 5, failures.join('\n'))
+    const noReader = failures.filter((failure) => failure.includes('has no reader'))
+    assert.equal(noReader.length, 6, failures.join('\n'))
     assert.match(
-      failures[0],
+      noReader[0],
       /^search: one word \(vault-queries\) cannot be checked: compare\.mjs has no reader for producer "vault-queries"/
     )
   })
 
   it('refuses a launch report with a run that is not a packaged build', () => {
-    const launch = launchReport('debug', [FAST_RUN, { ...FAST_RUN, tier: 'debug' }])
+    const launch = make.launch('debug', [FAST_RUN, { ...FAST_RUN, tier: 'debug' }])
     const result = gate('--machine', 'reference-mac', '--launch', launch)
     assert.equal(result.status, 1)
     assert.match(
@@ -164,27 +157,153 @@ describe('perf budget gate', () => {
     )
   })
 
+  it('refuses a memory report of the other scenario', () => {
+    const note = make.memory('note-as-home', 'note', 400)
+    const result = gate(...referenceArgs('scenario', { '--memory-home': note }))
+    assert.equal(result.status, 1)
+    assert.match(result.stderr, /note-as-home\.json measured scenario "note", not "home"/)
+  })
+
   it('fails for a machine that has no budget', () => {
-    const queries = queriesOutput('other-machine', FAST_QUERIES)
-    const result = gate('--machine', 'ubuntu-22.04', '--queries', queries)
+    const result = gate('--machine', 'ubuntu-22.04', '--queries', make.queries('m', FAST_QUERIES))
     assert.equal(result.status, 1)
     assert.match(result.stderr, /no budget for machine "ubuntu-22\.04"/)
   })
 
-  it('keeps the limits #3558 sets', () => {
-    const { budgets } = JSON.parse(readFileSync(BUDGETS, 'utf8'))
-    const limits = Object.fromEntries(budgets.map((budget) => [budget.id, limitOf(budget)]))
-    assert.deepEqual(limits, {
-      'cold-start-note-readable': 1500,
-      'launch-app-ready': 150,
-      'launch-window-created': 300,
-      'launch-vault-open-ready': 500,
-      'launch-renderer-loaded': 700,
-      'query-search-one-word': 10.9375,
-      'query-search-two-words': 10.9375,
-      'query-tasks-list-100': 0.925,
-      'query-inbox-list-100': 0.225,
-      'query-vector-k30': 10
+  it('fails a ratio over Electron', () => {
+    const probe = make.probe('slow-typing', [{ ...PROBE_RUN, typing: { p50Ms: 8, p95Ms: 16 } }])
+    const note = make.memory('fat-note', 'note', 520)
+    const result = gate(...referenceArgs('ratio', { '--ui-probe': probe, '--memory-note': note }))
+    assert.equal(result.status, 1)
+    assert.match(
+      result.stderr,
+      /typing_p95_ms \(ui-probe\) is 16 ms, 1\.143x Electron's 14 ms, over its budget of 1x electron \(typing-p95-vs-electron\)/
+    )
+    assert.match(
+      result.stderr,
+      /total_mib \(memory-note\) is 520 MiB, 0\.52x Electron's 1000 MiB, over its budget of 0\.5x electron/
+    )
+    assert.equal(result.stderr.trim().split('\n').length, 2, result.stderr)
+  })
+
+  it('fails every ratio budget that has no Electron number', () => {
+    const { 'sync-pass': _dropped, ...withoutSync } = ELECTRON_VALUES
+    const partial = make.values('electron-no-sync', withoutSync)
+    const result = gate(...referenceArgs('no-electron-sync', { '--electron': partial }))
+    assert.equal(result.status, 1)
+    assert.match(
+      result.stderr,
+      /sync_pass_ms \(sync-pass\) cannot be compared with Electron: it is absent from .*electron-no-sync\.json/
+    )
+    const none = gate(...referenceArgs('no-electron', { '--electron': undefined }))
+    assert.equal(none.status, 1)
+    assert.equal(none.stderr.match(/no --electron values were passed/g)?.length, 8)
+  })
+
+  it('holds the round trip strictly under its limit, 2 and 10 ms on a runner', () => {
+    const atLimit = make.probe('echo-at-limit', [{ ...PROBE_RUN, echo: { p50Ms: 1, p99Ms: 2 } }])
+    const result = gate(...referenceArgs('echo', { '--ui-probe': atLimit }))
+    assert.equal(result.status, 1)
+    assert.match(
+      result.stderr,
+      /echo_p50_ms \(ui-probe\) is 1 ms, not under its budget of < 1 ms \(echo-p50\)/
+    )
+
+    const runner = make.probe('echo-runner', [{ ...PROBE_RUN, echo: { p50Ms: 1.9, p99Ms: 10 } }])
+    const ci = gate('--machine', 'ci-windows-11-arm', '--ui-probe', runner)
+    assert.equal(ci.status, 1, ci.stdout)
+    assert.match(ci.stderr, /echo_p99_ms \(ui-probe\) is 10 ms, not under its budget of < 10 ms/)
+    assert.doesNotMatch(ci.stderr, /echo_p50_ms/)
+  })
+
+  it('checks a runner against its baseline with the CI tolerance once one is committed', () => {
+    const launch = make.launch('runner', [FAST_RUN])
+    const queries = make.queries('runner', FAST_QUERIES)
+    const args = ['--machine', 'ci-ubuntu-22.04', '--launch', launch, '--queries', queries]
+
+    const unbaselined = gate(...args)
+    assert.match(unbaselined.stdout, /launch-bench app_ready_ms .*\| report \|$/m)
+    assert.match(unbaselined.stdout, /no runner baseline \(--ci-baseline\): 11 rows reported/)
+    assert.doesNotMatch(unbaselined.stderr, /launch-app-ready@ci-baseline|has no runner baseline/)
+
+    const baseline = make.values('ci-ubuntu', {
+      'launch-bench': { app_ready_ms: 104, renderer_note_readable_ms: 1500 },
+      vault_queries: { 'search: one word': 6.5 }
     })
+    const result = gate(...args, '--ci-baseline', baseline)
+    assert.equal(result.status, 1)
+    assert.match(
+      result.stderr,
+      /app_ready_ms \(launch-bench\) is 120 ms, 1\.154x the runner baseline 104 ms, over its budget of \+15% baseline \(launch-app-ready@ci-baseline\)/
+    )
+    assert.match(
+      result.stderr,
+      /search: one word \(vault_queries\) is 8\.2 ms, 1\.262x the runner baseline 6\.5 ms, over its budget of \+25% baseline/
+    )
+    assert.match(
+      result.stderr,
+      /window_created_ms \(launch-bench\) has no runner baseline: it is absent from .*ci-ubuntu\.json/
+    )
+    assert.doesNotMatch(result.stderr, /renderer_note_readable_ms \(launch-bench\) is/)
+  })
+
+  it('writes the measured numbers as a values file the gate reads back as Electron', () => {
+    const electron = path.join(dir, 'electron-run.json')
+    const written = gate(
+      '--values-out',
+      electron,
+      '--launch',
+      make.launch('electron-launch', [{ ...FAST_RUN, renderer: { noteReadableMs: 1700 } }]),
+      '--sync',
+      make.sync('electron-sync', [5000, 5100, 4900], 'electron')
+    )
+    assert.equal(written.status, 0, written.stderr)
+    const { values } = JSON.parse(readFileSync(electron, 'utf8'))
+    assert.equal(values['launch-bench'].renderer_note_readable_ms, 1700)
+    assert.equal(values['sync-pass'].sync_pass_ms, 5000)
+
+    const result = gate(...referenceArgs('from-values', { '--electron': electron }))
+    assert.equal(result.status, 1)
+    assert.match(result.stdout, /\| cold-start-vs-electron .*1700 ms \(0\.882x\) .*\| pass \|$/m)
+    assert.match(result.stderr, /total_mib \(memory-home\) cannot be compared with Electron/)
+  })
+
+  it('keeps the limits #3558 sets', () => {
+    const limits = Object.fromEntries(
+      loadBudgets().map((b) => [
+        b.id,
+        [b.comparison, limitOf(b), b.exclusive === true, b.machines.join(','), b.ciTolerance]
+      ])
+    )
+    const ref = 'reference-mac'
+    const ab = 'reference-mac,ci-macos-15,ci-windows-2022,ci-ubuntu-22.04'
+    assert.deepEqual(limits, {
+      'cold-start-note-readable': ['absolute', 1500, false, ref, 0.15],
+      'launch-app-ready': ['absolute', 150, false, ref, 0.15],
+      'launch-window-created': ['absolute', 300, false, ref, 0.15],
+      'launch-vault-open-ready': ['absolute', 500, false, ref, 0.15],
+      'launch-renderer-loaded': ['absolute', 700, false, ref, 0.15],
+      'query-search-one-word': ['absolute', 10.9375, false, ref, 0.25],
+      'query-search-two-words': ['absolute', 10.9375, false, ref, 0.25],
+      'query-tasks-list-100': ['absolute', 0.925, false, ref, 0.25],
+      'query-inbox-list-100': ['absolute', 0.225, false, ref, 0.25],
+      'query-vector-k30': ['absolute', 10, false, ref, 0.25],
+      'query-graph-data': ['absolute', 43.0625, false, ref, 0.25],
+      'cold-start-vs-electron': ['ratio-to-electron', 1, false, ab, undefined],
+      'memory-home-vs-electron': ['ratio-to-electron', 0.5, false, ab, 0.15],
+      'memory-note-vs-electron': ['ratio-to-electron', 0.5, false, ab, 0.15],
+      'typing-p50-vs-electron': ['ratio-to-electron', 1, false, ab, 0.25],
+      'typing-p95-vs-electron': ['ratio-to-electron', 1, false, ab, 0.25],
+      'note-switch-p50-vs-electron': ['ratio-to-electron', 1, false, ab, 0.25],
+      'note-switch-p95-vs-electron': ['ratio-to-electron', 1, false, ab, 0.25],
+      'echo-p50': ['absolute', 1, true, ref, undefined],
+      'echo-p99': ['absolute', 5, true, ref, undefined],
+      'echo-p50-ci': ['absolute', 2, true, 'ci', undefined],
+      'echo-p99-ci': ['absolute', 10, true, 'ci', undefined],
+      'sync-pass-vs-electron': ['ratio-to-electron', 1, false, ref, undefined]
+    })
+    // The sixth limit, installer size, lives in check-installer-size.mjs (Kaan 13 Dec, Q3).
+    assert.equal(INSTALLER_LIMIT_BYTES, 100 * 1024 * 1024)
+    assert.equal(LINUX_INSTALLER_LIMIT_BYTES, 180 * 1024 * 1024)
   })
 })

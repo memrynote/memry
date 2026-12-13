@@ -2,6 +2,8 @@
 // The installer size budget (Step 41, #3558): every macOS and Windows installer of a release is at
 // most 100 MiB, every Linux installer at most 180 MiB.
 // Usage: node scripts/perf/check-installer-size.mjs <asset-dir> --version V [--set ci|release|linux]
+//        node scripts/perf/check-installer-size.mjs --list --version V [--set ...]
+//   --list         print the names the set checks, one per line, and size nothing
 //   --set ci       the macOS and Linux installers the CI build jobs stage (default)
 //   --set release  ci plus the Windows Setups the Mac packs and signs
 //   --set linux    the AppImage and the Linux full package alone (the update bridge rehearsal)
@@ -34,7 +36,8 @@ function linuxAssets(version) {
 }
 
 const SETS = { ci: ciAssets, release: releaseAssets, linux: linuxAssets }
-const USAGE = 'usage: check-installer-size.mjs <asset-dir> --version V [--set ci|release|linux]'
+const USAGE =
+  'usage: check-installer-size.mjs <asset-dir>|--list --version V [--set ci|release|linux]'
 
 function installerLimit(name) {
   if (LINUX_INSTALLER_PATTERN.test(name)) return LINUX_INSTALLER_LIMIT_BYTES
@@ -92,11 +95,16 @@ export function runCli(argv) {
     allowPositionals: true,
     options: {
       version: { type: 'string' },
-      set: { type: 'string', default: 'ci' }
+      set: { type: 'string', default: 'ci' },
+      list: { type: 'boolean', default: false }
     }
   })
   const [dir] = positionals
-  if (!dir || !values.version || !SETS[values.set]) throw new Error(USAGE)
+  if (!values.version || !SETS[values.set] || (!dir && !values.list)) throw new Error(USAGE)
+  if (values.list) {
+    for (const { name } of sizedAssets(values.version, values.set)) console.log(name)
+    return 0
+  }
   const { rows, failures } = checkInstallerSizes(dir, values.version, values.set)
   console.log(formatTable(rows))
   for (const failure of failures) console.error(`installer size: ${failure}`)

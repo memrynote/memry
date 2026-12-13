@@ -1,15 +1,35 @@
 #!/usr/bin/env node
 // The performance budget gate (Step 41, #3558): applies `perf/budgets.json` to the outputs of the
-// Step 40 producers and exits 1 when a budget of the machine cannot be checked or is missed: a
-// metric over its limit, absent, missing from a run, or a producer with no reader or no input.
+// producers and exits 1 when a budget of the machine cannot be checked or is missed: a metric over
+// its limit, absent, missing from a run, a producer with no reader or no input, or a ratio budget
+// with no Electron number. It is the only place a wall-clock limit is asserted.
 //
-// Inputs (each producer a budget of the machine names must be passed):
-//   --launch <file>   the report `pnpm bench:launch` writes (`.perf/launch-bench-<time>.json`);
-//                     the value is the median over `runs`, every run must be tier 3 and have it.
-//   --queries <file>  the stdout of `pnpm bench:queries` (`vault_queries`); the value is the p50.
-// `--machine` names where the producers ran; only that machine's budgets apply.
+// Producer inputs (each one a budget of the machine names must be passed):
+//   --launch <file>       `pnpm bench:launch` report (`.perf/launch-bench-<time>.json`), or the
+//                         Electron bench's report of the same shape; median over `runs`, every run
+//                         tier 3 and carrying the metric.
+//   --queries <file>      the stdout of `pnpm bench:queries` (`vault_queries`); the p50.
+//   --memory-home <file>  `cargo xtask measure-memory --out` JSON, scenario home: `median.totalMiB`
+//   --memory-note <file>  and `median.webviewMiB`; scenario one open note.
+//   --ui-probe <file>     ui-probe JSON (UI_PROBE_SHAPE below); median over `runs`.
+//   --sync <file>         sync-pass JSON (SYNC_PASS_SHAPE below); median of `passMs` over `runs`.
+// Reference values, each a values file (`writeValues`):
+//   --electron <file>     Electron's numbers on the same machine, for `ratio-to-electron` budgets.
+//   --ci-baseline <file>  the runner's committed Tauri numbers (`perf/ci-baselines/<runner>.json`):
+//                         on a `ci-<runner>` machine every budget with `ciTolerance` also checks
+//                         value <= baseline * (1 + ciTolerance). Without the file those rows are
+//                         reported, not gated: the baselines are committed after two green runs.
+// --machine is `reference-mac` or `ci-<runner>`; only budgets whose `machines` name it (or `ci`
+// for any runner) apply. --values-out <file> writes the measured numbers as a values file; with no
+// --machine it only does that (how an Electron run becomes `--electron` input).
+//
+// UI_PROBE_SHAPE: { producer: "ui-probe", app: "tauri"|"electron", runs: [{ typing: { p50Ms,
+//   p95Ms, samples }, noteSwitch: { p50Ms, p95Ms, samples }, echo: { p50Ms, p99Ms, samples } | null,
+//   commands: { <command>: { p50Ms, p95Ms, samples } } }] }
+// SYNC_PASS_SHAPE: { producer: "sync-pass", side: "tauri"|"electron", level: "service"|"app",
+//   expectedNotes: 1000, runs: [{ passMs, notesPresent }] }; a run short of notes has no value.
 
-import { readFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
@@ -18,28 +38,37 @@ import { METRICS, median } from '../launch-bench.mjs'
 
 const BUDGETS_PATH = fileURLToPath(new URL('../../perf/budgets.json', import.meta.url))
 const USAGE =
-  'Usage: node scripts/perf/compare.mjs --machine reference-mac [--launch <launch-bench json>] [--queries <vault_queries stdout>]'
+  'Usage: node scripts/perf/compare.mjs --machine reference-mac|ci-<runner> [--launch <file>] [--queries <file>] [--memory-home <file>] [--memory-note <file>] [--ui-probe <file>] [--sync <file>] [--electron <values>] [--ci-baseline <values>] [--values-out <file>]'
+const MACHINE_PATTERN = /^(?:reference-mac|ci-[a-z0-9][a-z0-9.-]*)$/
 
 // A wall clock from a dev or debug build is not comparable (`TIERS` in scripts/launch-bench.mjs).
 const PACKAGED_TIER = 'packaged'
 const QUERY_TABLE_TITLE = 'vault_queries:'
 const QUERY_ROW_PATTERN = /^(.+?)\s+(\d+)\s+(\d+(?:\.\d+)?)\s+(\d+(?:\.\d+)?)$/
 
-// A reader maps each metric to its value, or to a string saying why the value is absent.
-function readLaunch(file) {
+export const UI_PROBE_METRICS = [
+  { key: 'typing_p50_ms', read: (run) => run.typing?.p50Ms },
+  { key: 'typing_p95_ms', read: (run) => run.typing?.p95Ms },
+  { key: 'note_switch_p50_ms', read: (run) => run.noteSwitch?.p50Ms },
+  { key: 'note_switch_p95_ms', read: (run) => run.noteSwitch?.p95Ms },
+  { key: 'echo_p50_ms', read: (run) => run.echo?.p50Ms },
+  { key: 'echo_p99_ms', read: (run) => run.echo?.p99Ms }
+]
+
+function readJson(file, producer) {
   const report = JSON.parse(readFileSync(file, 'utf8'))
   if (!Array.isArray(report.runs) || report.runs.length === 0) {
-    throw new Error(`${file} is not a launch-bench report (no runs)`)
+    throw new Error(`${file} is not a ${producer} report (no runs)`)
   }
-  const notPackaged = report.runs.filter((run) => run.tier !== PACKAGED_TIER)
-  if (notPackaged.length > 0) {
-    const runs = notPackaged.map((run) => `run ${run.run} is ${run.tier}`).join(', ')
-    throw new Error(`${file}: ${runs}; launch budgets apply to a packaged (tier 3) build`)
-  }
-  // Not the report's `summary`: its median skips a run without the metric (`median` drops nulls).
+  return report
+}
+
+// A reader maps each metric to its value, or to a string saying why the value is absent. Not a
+// report's own summary: its median skips a run without the metric (`median` drops nulls).
+function medianOverRuns(runs, metrics) {
   return new Map(
-    METRICS.map(({ key, read }) => {
-      const samples = report.runs.map(read)
+    metrics.map(({ key, read }) => {
+      const samples = runs.map(read)
       const missing = samples.filter((value) => !Number.isFinite(value)).length
       return [
         key,
@@ -47,6 +76,16 @@ function readLaunch(file) {
       ]
     })
   )
+}
+
+function readLaunch(file) {
+  const { runs } = readJson(file, 'launch-bench')
+  const notPackaged = runs.filter((run) => run.tier !== PACKAGED_TIER)
+  if (notPackaged.length > 0) {
+    const listed = notPackaged.map((run) => `run ${run.run} is ${run.tier}`).join(', ')
+    throw new Error(`${file}: ${listed}; launch budgets apply to a packaged (tier 3) build`)
+  }
+  return medianOverRuns(runs, METRICS)
 }
 
 function readQueries(file) {
@@ -67,63 +106,187 @@ function readQueries(file) {
   return values
 }
 
-const PRODUCERS = {
+function readMemory(file, scenario) {
+  const report = readJson(file, 'measure-memory')
+  // measure-memory names no scenario before `--scenario` exists; its one scenario is home.
+  const named = report.meta?.scenario ?? 'home'
+  if (named !== scenario) {
+    throw new Error(`${file} measured scenario "${named}", not "${scenario}"`)
+  }
+  return new Map([
+    ['total_mib', report.median?.totalMiB],
+    ['webview_mib', report.median?.webviewMiB]
+  ])
+}
+
+function readUiProbe(file) {
+  const report = readJson(file, 'ui-probe')
+  if (report.producer !== 'ui-probe') {
+    throw new Error(`${file} is not a ui-probe report (producer "${report.producer}")`)
+  }
+  return medianOverRuns(report.runs, UI_PROBE_METRICS)
+}
+
+function readSyncPass(file) {
+  const report = readJson(file, 'sync-pass')
+  if (report.producer !== 'sync-pass' || !Number.isInteger(report.expectedNotes)) {
+    throw new Error(`${file} is not a sync-pass report (producer and expectedNotes)`)
+  }
+  const pass = (run) => (run.notesPresent === report.expectedNotes ? run.passMs : null)
+  return medianOverRuns(report.runs, [{ key: 'sync_pass_ms', read: pass }])
+}
+
+export const PRODUCERS = {
   'launch-bench': { option: 'launch', read: readLaunch },
-  vault_queries: { option: 'queries', read: readQueries }
+  vault_queries: { option: 'queries', read: readQueries },
+  'memory-home': { option: 'memory-home', read: (file) => readMemory(file, 'home') },
+  'memory-note': { option: 'memory-note', read: (file) => readMemory(file, 'note') },
+  'ui-probe': { option: 'ui-probe', read: readUiProbe },
+  'sync-pass': { option: 'sync', read: readSyncPass }
+}
+
+/** Producer outputs keyed by producer, each a Map of metric to value or to an absence reason. */
+export function readInputs(inputs) {
+  const values = {}
+  for (const [producer, file] of Object.entries(inputs)) {
+    if (file !== undefined) {
+      values[producer] = PRODUCERS[producer].read(path.resolve(file))
+    }
+  }
+  return values
+}
+
+/** A values file: `{ meta, values: { <producer>: { <metric>: number } } }`, finite numbers only. */
+export function writeValues(values, file, meta = {}) {
+  const out = Object.fromEntries(
+    Object.entries(values).map(([producer, metrics]) => [
+      producer,
+      Object.fromEntries([...metrics].filter(([, value]) => Number.isFinite(value)))
+    ])
+  )
+  mkdirSync(path.dirname(path.resolve(file)), { recursive: true })
+  writeFileSync(file, `${JSON.stringify({ meta, values: out }, null, 2)}\n`)
+}
+
+function readValues(file) {
+  const { values } = JSON.parse(readFileSync(file, 'utf8'))
+  if (values === null || typeof values !== 'object') {
+    throw new Error(`${file} is not a values file (no "values" object)`)
+  }
+  return Object.fromEntries(
+    Object.entries(values).map(([producer, metrics]) => [
+      producer,
+      new Map(Object.entries(metrics))
+    ])
+  )
 }
 
 // Rounded so a float product (0.18 * 1.25 = 0.22499999999999998) does not fail an equal value.
+const round = (value) => Number(value.toFixed(6))
+
 export function limitOf(budget) {
-  return budget.limit ?? Number((budget.baseline * budget.factor).toFixed(6))
+  return budget.limit ?? round(budget.baseline * budget.factor)
 }
 
-function format(value) {
-  return String(Number(value.toFixed(3)))
+const format = (value) => String(Number(value.toFixed(3)))
+export const appliesTo = (budget, machine) =>
+  budget.machines.some((m) => m === machine || (m === 'ci' && machine.startsWith('ci-')))
+
+function lookup(set, budget) {
+  const value = set?.[budget.producer]?.get(budget.metric)
+  return Number.isFinite(value) ? value : null
 }
 
 /**
- * One row per budget of `machine`: `pass`, or a failure: `fail`, `absent`, `no reader` (unknown
- * producer) or `not run` (its input not passed).
+ * One row per budget of `machine`, plus on a runner one `@ci-baseline` row per `ciTolerance`.
+ * Results: `pass`, `report` (no baseline yet, not a failure), or a failure: `fail`, `absent`,
+ * `no reader`, `not run`, `no electron`.
  */
-function evaluate(budgets, machine, outputs) {
-  return budgets
-    .filter((budget) => budget.machine === machine)
-    .map((budget) => {
-      const limit = limitOf(budget)
-      if (!Object.hasOwn(PRODUCERS, budget.producer)) {
-        return { budget, limit, value: null, result: 'no reader' }
-      }
-      const values = outputs[budget.producer]
-      if (values === undefined) {
-        return { budget, limit, value: null, result: 'not run' }
-      }
-      const value = values.get(budget.metric)
-      if (!Number.isFinite(value)) {
-        return { budget, limit, value: null, result: 'absent', reason: value }
-      }
-      return { budget, limit, value, result: value <= limit ? 'pass' : 'fail' }
-    })
+function evaluate(budgets, machine, sets, files) {
+  const rows = []
+  const isRunner = machine.startsWith('ci-')
+  for (const budget of budgets) {
+    if (appliesTo(budget, machine)) rows.push(judge(budget, budget.comparison, sets, files))
+    if (isRunner && budget.ciTolerance !== undefined) {
+      rows.push(judge(budget, 'ci-baseline', sets, files))
+    }
+  }
+  return rows
+}
+
+function judge(budget, comparison, sets, files) {
+  const id = comparison === 'ci-baseline' ? `${budget.id}@ci-baseline` : budget.id
+  const limit = comparison === 'ci-baseline' ? round(1 + budget.ciTolerance) : limitOf(budget)
+  const row = { budget, id, comparison, limit, value: null, reference: null }
+  if (!Object.hasOwn(PRODUCERS, budget.producer)) return { ...row, result: 'no reader' }
+  const own = sets.tauri[budget.producer]
+  if (own === undefined) return { ...row, result: 'not run' }
+  const value = own.get(budget.metric)
+  if (!Number.isFinite(value)) return { ...row, result: 'absent', reason: value }
+  if (comparison === 'absolute') {
+    const ok = budget.exclusive ? value < limit : value <= limit
+    return { ...row, value, result: ok ? 'pass' : 'fail' }
+  }
+  const set = comparison === 'ci-baseline' ? sets.ciBaseline : sets.electron
+  const file = comparison === 'ci-baseline' ? files.ciBaseline : files.electron
+  if (set === null) {
+    return comparison === 'ci-baseline'
+      ? { ...row, value, result: 'report' }
+      : { ...row, value, result: 'no electron', reason: 'no --electron values were passed' }
+  }
+  const reference = lookup(set, budget)
+  if (reference === null) {
+    const reason = `it is absent from ${file}`
+    return {
+      ...row,
+      value,
+      result: comparison === 'ci-baseline' ? 'absent' : 'no electron',
+      reason
+    }
+  }
+  const ratio = round(value / reference)
+  return { ...row, value, reference, ratio, result: ratio <= limit ? 'pass' : 'fail' }
+}
+
+function limitText({ budget, comparison, limit }) {
+  if (comparison === 'absolute') return `${budget.exclusive ? '< ' : ''}${limit} ${budget.unit}`
+  if (comparison === 'ci-baseline') return `+${round(budget.ciTolerance * 100)}% baseline`
+  return `${limit}x electron`
 }
 
 function table(rows) {
   const lines = [
-    '| budget | metric | value | limit | result |',
-    '| --- | --- | ---: | ---: | --- |'
+    '| budget | metric | value | reference | limit | result |',
+    '| --- | --- | ---: | ---: | ---: | --- |'
   ]
-  for (const { budget, limit, value, result } of rows) {
+  for (const row of rows) {
+    const { budget, value, reference, ratio } = row
     const shown = value === null ? '-' : `${format(value)} ${budget.unit}`
+    const ref = reference === null ? '-' : `${format(reference)} ${budget.unit} (${format(ratio)}x)`
     lines.push(
-      `| ${budget.id} | ${budget.producer} ${budget.metric} | ${shown} | ${limit} ${budget.unit} | ${result} |`
+      `| ${row.id} | ${budget.producer} ${budget.metric} | ${shown} | ${ref} | ${limitText(row)} | ${row.result} |`
     )
   }
   return lines.join('\n')
 }
 
-function miss({ budget, limit, value, result, reason }, inputs) {
+function miss(row, inputs) {
+  const { budget, id, comparison, value, reference, ratio, result, reason } = row
   const name = `${budget.metric} (${budget.producer})`
-  const budgetText = `${limit} ${budget.unit} (${budget.id})`
+  const budgetText = `${limitText(row)} (${id})`
+  const shown = value === null ? '' : `${format(value)} ${budget.unit}`
+  if (result === 'fail' && comparison === 'absolute') {
+    return `${name} is ${shown}, ${budget.exclusive ? 'not under' : 'over'} its budget of ${budgetText}`
+  }
   if (result === 'fail') {
-    return `${name} is ${format(value)} ${budget.unit}, over its budget of ${budgetText}`
+    const against = comparison === 'ci-baseline' ? 'the runner baseline' : "Electron's"
+    return `${name} is ${shown}, ${format(ratio)}x ${against} ${format(reference)} ${budget.unit}, over its budget of ${budgetText}`
+  }
+  if (result === 'no electron') {
+    return `${name} cannot be compared with Electron: ${reason}; its budget is ${budgetText}`
+  }
+  if (result === 'absent' && comparison === 'ci-baseline') {
+    return `${name} has no runner baseline: ${reason}; its budget is ${budgetText}`
   }
   if (result === 'absent') {
     return `${name} is ${reason ?? 'absent from'} ${inputs[budget.producer]}; its budget is ${budgetText}`
@@ -134,45 +297,68 @@ function miss({ budget, limit, value, result, reason }, inputs) {
   return `${name} was not checked: no --${PRODUCERS[budget.producer].option} input was passed; its budget is ${budgetText}`
 }
 
-/** The gate over `budgets` for `machine`, given input files keyed by producer. */
-export function check(budgets, machine, inputs) {
-  const outputs = {}
-  for (const [producer, file] of Object.entries(inputs)) {
-    if (file !== undefined) {
-      outputs[producer] = PRODUCERS[producer].read(path.resolve(file))
-    }
+/**
+ * The gate over `budgets` for `machine`, given producer input files keyed by producer and the
+ * optional values files `electron` and `ciBaseline`.
+ */
+export function check(budgets, machine, inputs, { electron, ciBaseline } = {}) {
+  if (!MACHINE_PATTERN.test(machine) || !budgets.some((budget) => appliesTo(budget, machine))) {
+    throw new Error(`perf/budgets.json has no budget for machine "${machine}"`)
   }
-  const rows = evaluate(budgets, machine, outputs)
-  const failures = rows.filter((row) => row.result !== 'pass').map((row) => miss(row, inputs))
-  return { table: table(rows), failures }
+  const sets = {
+    tauri: readInputs(inputs),
+    electron: electron === undefined ? null : readValues(electron),
+    ciBaseline: ciBaseline === undefined ? null : readValues(ciBaseline)
+  }
+  const rows = evaluate(budgets, machine, sets, { electron, ciBaseline })
+  const failures = rows
+    .filter((row) => row.result !== 'pass' && row.result !== 'report')
+    .map((row) => miss(row, inputs))
+  const reported = rows.filter((row) => row.result === 'report').length
+  const notes =
+    reported === 0
+      ? []
+      : [`no runner baseline (--ci-baseline): ${reported} rows reported, not gated`]
+  return { rows, table: table(rows), failures, notes, values: sets.tauri }
+}
+
+export function loadBudgets() {
+  return JSON.parse(readFileSync(BUDGETS_PATH, 'utf8')).budgets
 }
 
 function main(argv) {
+  const producerOptions = Object.values(PRODUCERS).map(({ option }) => option)
   const { values } = parseArgs({
     args: argv,
-    options: {
-      machine: { type: 'string' },
-      launch: { type: 'string' },
-      queries: { type: 'string' }
-    }
+    options: Object.fromEntries(
+      [...producerOptions, 'machine', 'electron', 'ci-baseline', 'values-out'].map((name) => [
+        name,
+        { type: 'string' }
+      ])
+    )
   })
   const inputs = Object.fromEntries(
     Object.entries(PRODUCERS).map(([producer, { option }]) => [producer, values[option]])
   )
-  if (values.machine === undefined || Object.values(inputs).every((file) => file === undefined)) {
+  const noInput = Object.values(inputs).every((file) => file === undefined)
+  if (noInput || (values.machine === undefined && values['values-out'] === undefined)) {
     throw new Error(USAGE)
   }
-  const { budgets } = JSON.parse(readFileSync(BUDGETS_PATH, 'utf8'))
-  if (!budgets.some((budget) => budget.machine === values.machine)) {
-    throw new Error(`perf/budgets.json has no budget for machine "${values.machine}"`)
+  if (values.machine === undefined) {
+    writeValues(readInputs(inputs), values['values-out'])
+    return 0
   }
-
-  const { table: report, failures } = check(budgets, values.machine, inputs)
-  console.log(report)
-  for (const failure of failures) {
-    console.error(`perf gate: ${failure}`)
+  const result = check(loadBudgets(), values.machine, inputs, {
+    electron: values.electron,
+    ciBaseline: values['ci-baseline']
+  })
+  if (values['values-out'] !== undefined) {
+    writeValues(result.values, values['values-out'], { machine: values.machine })
   }
-  return failures.length === 0 ? 0 : 1
+  console.log(result.table)
+  for (const note of result.notes) console.log(`perf gate: ${note}`)
+  for (const failure of result.failures) console.error(`perf gate: ${failure}`)
+  return result.failures.length === 0 ? 0 : 1
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
