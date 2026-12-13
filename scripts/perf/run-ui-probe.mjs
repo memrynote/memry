@@ -284,10 +284,12 @@ async function launchElectron(options, vault, root) {
     [`--remote-debugging-port=${CDP_PORT}`, `--user-data-dir=${sandbox.userDataDir}`],
     { env, detached: process.platform !== 'win32', stdio: 'ignore' }
   )
+  const { pid } = child
+  if (pid === undefined) throw new Error(`${options.electronApp} did not start`)
   const stop = async () => {
     try {
-      if (process.platform === 'win32') spawn('taskkill', ['/F', '/T', '/PID', String(child.pid)])
-      else process.kill(-child.pid, 'SIGKILL')
+      if (process.platform === 'win32') spawn('taskkill', ['/F', '/T', '/PID', String(pid)])
+      else process.kill(-pid, 'SIGKILL')
     } catch {
       // already gone
     }
