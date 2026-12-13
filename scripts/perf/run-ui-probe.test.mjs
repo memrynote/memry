@@ -1,9 +1,18 @@
 import assert from 'node:assert/strict'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync
+} from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { test } from 'node:test'
 
+import { NOTES as SWITCH_NOTES } from '../../apps/desktop-tauri/scripts/note-switch-bench.mjs'
 import { block } from '../../apps/desktop-tauri/scripts/typing-bench.mjs'
 import {
   ELECTRON_DEVICE,
@@ -14,7 +23,10 @@ import {
   parseOptions,
   seed,
   stats,
-  typingNoteMarkdown
+  TYPING_NOTE,
+  typingNoteMarkdown,
+  uiVault,
+  waitForIndex
 } from './run-ui-probe.mjs'
 
 const BASE = ['--vault', '/tmp/bench', '--tauri-binary', '/tmp/t/MemryNote']
@@ -122,6 +134,36 @@ test('the typing note has at least 5,000 words and opens with the caret line', (
   const body = markdown.slice(markdown.indexOf('---\n\n') + 5)
   assert.equal(body.split('\n\n')[0], block(0))
   assert.ok(body.split(/\s+/).filter(Boolean).length >= 5000)
+})
+
+test('each UI vault note is a file named after the title the probe looks up', (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'ui-probe-test-'))
+  t.after(() => rmSync(root, { recursive: true, force: true }))
+  // The apps title a note by its file name (Electron `extractTitleFromPath`).
+  const titles = readdirSync(uiVault(root)).map((file) => basename(file, '.md'))
+  const looked = [TYPING_NOTE.title, ...SWITCH_NOTES.map((note) => note.title)]
+  assert.deepEqual(titles.toSorted(), looked.toSorted())
+})
+
+/** A page whose note count is `counts[i]` on the i-th ask, and a clock that `wait` moves. */
+function indexing(counts) {
+  let asked = 0
+  let at = 0
+  return {
+    page: { evaluate: async () => counts[Math.min(asked++, counts.length - 1)] },
+    clock: { stallMs: 120_000, now: () => at, wait: async (ms) => void (at += ms * 30) }
+  }
+}
+
+test('the command run waits out an index that grows past the stall time', async () => {
+  // Electron's pace on the 10,000-note vault: growth between asks 30 s apart, done after 3.5 min.
+  const { page, clock } = indexing([0, 1000, 2000, 4000, 6000, 7000, 8500, 10_000])
+  await waitForIndex(page, 10_000, clock)
+})
+
+test('the command run fails once the note count stops growing', async () => {
+  const { page, clock } = indexing([0, 1000, 1000, 1000, 1000, 1000, 1000, 10_000])
+  await assert.rejects(waitForIndex(page, 10_000, clock), /indexed 1000 of 10000 notes/)
 })
 
 test('the hot commands are the hot-paths rows, the calendar over the current month', () => {

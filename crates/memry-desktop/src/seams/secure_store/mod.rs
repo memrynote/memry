@@ -22,9 +22,14 @@
 //! into the `keychain_unavailable` sync status and its retries; Step 19 (#3536) shows the same string
 //! when a sign-in write fails.
 
-// The file-backed e2e store is a plaintext secret file: it must never ship.
-#[cfg(all(feature = "e2e", not(debug_assertions)))]
-compile_error!("the `e2e` feature keeps secrets in a plain file and is for debug builds only");
+// The file-backed e2e store is a plaintext secret file: it must never ship. The one release-profile
+// `e2e` build is the perf gate's (#3558 Design, "Which build is measured"), which `build.rs` marks
+// `memry_perf_e2e` only when `MEMRY_PERF_E2E=1` (`pnpm build:e2e:perf`), and which is never bundled.
+#[cfg(all(feature = "e2e", not(debug_assertions), not(memry_perf_e2e)))]
+compile_error!(
+    "the `e2e` feature keeps secrets in a plain file and is for debug builds and the perf gate's \
+     `MEMRY_PERF_E2E=1` build only"
+);
 
 mod account;
 mod device_identity;
