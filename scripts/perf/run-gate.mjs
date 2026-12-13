@@ -24,7 +24,7 @@
 // `<baselines>/electron-*.<platform>-<arch>.json` of this machine (default `perf/baselines`).
 
 import { execFileSync, spawnSync } from 'node:child_process'
-import { copyFileSync, existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -36,6 +36,7 @@ import {
   check,
   loadBudgets,
   readInputs,
+  readLaunch,
   writeValues
 } from './compare.mjs'
 
@@ -114,14 +115,18 @@ function producerSpecs({ app, e2eApp, electronApp, vault }) {
   return [...tauri, ...e2e, ...electron]
 }
 
-/** Runs one producer into `dir`; returns a line for the report. */
-function runProducer(spec, dir) {
+/**
+ * Runs one producer into `dir`; returns a line for the report. A producer that fails (non-zero
+ * exit, signal, timeout, spawn error) leaves no output even when it wrote a report: launch-bench
+ * writes one and exits 1 when runs failed, and the survivors' median must not pass a budget.
+ */
+export function runProducer(spec, dir) {
   const file = path.join(dir, spec.file)
-  if (spec.script !== undefined && !existsSync(path.join(ROOT, spec.script))) {
+  if (spec.script !== undefined && !existsSync(path.resolve(ROOT, spec.script))) {
     return `${spec.file}: not run, ${spec.script} is not on this branch`
   }
   const args = [
-    ...(spec.script === undefined ? [] : [path.join(ROOT, spec.script)]),
+    ...(spec.script === undefined ? [] : [path.resolve(ROOT, spec.script)]),
     ...spec.args,
     ...(spec.output === 'out' ? ['--out', file] : [])
   ]
@@ -136,13 +141,18 @@ function runProducer(spec, dir) {
     timeout: PRODUCER_DEADLINE_MS,
     stdio: ['ignore', spec.output === 'out' ? 'inherit' : 'pipe', 'inherit']
   })
+  if (result.stdout) process.stdout.write(result.stdout)
+  const failed = result.error !== undefined || result.status !== 0
+  const status = result.error?.message ?? `exit ${result.status ?? result.signal}`
+  if (failed) {
+    rmSync(file, { force: true })
+    return `${spec.file}: ${status}, output discarded`
+  }
   if (spec.output === 'stdout') writeFileSync(file, result.stdout ?? '')
   if (spec.output === 'printed') {
     const printed = (result.stdout ?? '').trim().split(/\r?\n/).at(-1) ?? ''
     if (printed.endsWith('.json') && existsSync(printed)) copyFileSync(printed, file)
   }
-  if (result.stdout) process.stdout.write(result.stdout)
-  const status = result.error?.message ?? `exit ${result.status}`
   return `${spec.file}: ${status}${existsSync(file) ? '' : ', no output'}`
 }
 
@@ -190,14 +200,24 @@ function chip() {
 
 /** The e2e build minus the release build, for startup and idle memory (#3558 Design). */
 function differenceTable(dir, specs) {
-  const read = (side) => {
-    try {
-      return readInputs(filesOf(dir, side, specs, ['launch-bench', 'memory-home']))
-    } catch (error) {
-      console.error(`perf gate: ${side} difference row: ${error.message}`)
-      return {}
-    }
-  }
+  const read = (side) =>
+    Object.fromEntries(
+      Object.entries(filesOf(dir, side, specs, ['launch-bench', 'memory-home'])).map(
+        ([producer, file]) => {
+          try {
+            // The e2e build's launch runs are `debug` by design; the row only reports them.
+            const values =
+              producer === 'launch-bench'
+                ? readLaunch(file, { anyTier: side === 'e2e' })
+                : readInputs({ [producer]: file })[producer]
+            return [producer, values]
+          } catch (error) {
+            console.error(`perf gate: ${side} difference row: ${error.message}`)
+            return [producer, new Map()]
+          }
+        }
+      )
+    )
   const release = read('tauri')
   const e2e = read('e2e')
   const rows = [

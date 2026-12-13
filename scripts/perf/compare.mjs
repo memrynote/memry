@@ -43,6 +43,8 @@ const MACHINE_PATTERN = /^(?:reference-mac|ci-[a-z0-9][a-z0-9.-]*)$/
 
 // A wall clock from a dev or debug build is not comparable (`TIERS` in scripts/launch-bench.mjs).
 const PACKAGED_TIER = 'packaged'
+// `pnpm seed1k`: the vault the sync pass is measured over (#3558 Context).
+const BENCH_VAULT_NOTES = 1000
 const QUERY_TABLE_TITLE = 'vault_queries:'
 const QUERY_ROW_PATTERN = /^(.+?)\s+(\d+)\s+(\d+(?:\.\d+)?)\s+(\d+(?:\.\d+)?)$/
 
@@ -78,8 +80,11 @@ function medianOverRuns(runs, metrics) {
   )
 }
 
-function readLaunch(file) {
+// `anyTier` reads an e2e build's report (launch-bench.mjs `classifyBuild` tags it `debug`): only
+// for the report's e2e-vs-release row, never for a budget.
+export function readLaunch(file, { anyTier = false } = {}) {
   const { runs } = readJson(file, 'launch-bench')
+  if (anyTier) return medianOverRuns(runs, METRICS)
   const notPackaged = runs.filter((run) => run.tier !== PACKAGED_TIER)
   if (notPackaged.length > 0) {
     const listed = notPackaged.map((run) => `run ${run.run} is ${run.tier}`).join(', ')
@@ -113,6 +118,10 @@ function readMemory(file, scenario) {
   if (named !== scenario) {
     throw new Error(`${file} measured scenario "${named}", not "${scenario}"`)
   }
+  // #3558 Acceptance: the report shows the web view subtotal.
+  if (!Number.isFinite(report.median?.webviewMiB)) {
+    throw new Error(`${file} has no web view subtotal (median.webviewMiB)`)
+  }
   return new Map([
     ['total_mib', report.median?.totalMiB],
     ['webview_mib', report.median?.webviewMiB]
@@ -129,8 +138,10 @@ function readUiProbe(file) {
 
 function readSyncPass(file) {
   const report = readJson(file, 'sync-pass')
-  if (report.producer !== 'sync-pass' || !Number.isInteger(report.expectedNotes)) {
-    throw new Error(`${file} is not a sync-pass report (producer and expectedNotes)`)
+  if (report.producer !== 'sync-pass' || report.expectedNotes !== BENCH_VAULT_NOTES) {
+    throw new Error(
+      `${file} is not a sync-pass report over the ${BENCH_VAULT_NOTES}-note bench vault (producer, expectedNotes)`
+    )
   }
   const pass = (run) => (run.notesPresent === report.expectedNotes ? run.passMs : null)
   return medianOverRuns(report.runs, [{ key: 'sync_pass_ms', read: pass }])

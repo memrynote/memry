@@ -1,18 +1,20 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { after, describe, it } from 'node:test'
 import { fileURLToPath } from 'node:url'
 
 import { FAST_QUERIES, FAST_RUN, PROBE_RUN, fixtures } from './fixtures.test-helper.mjs'
+import { runProducer } from './run-gate.mjs'
 
 const RUN_GATE = fileURLToPath(new URL('./run-gate.mjs', import.meta.url))
 const root = mkdtempSync(path.join(tmpdir(), 'perf-run-gate-test-'))
 after(() => rmSync(root, { recursive: true, force: true }))
 
-const E2E_RUN = { ...FAST_RUN, renderer: { noteReadableMs: 1650 } }
+// What launch-bench.mjs writes for an e2e build: `classifyBuild` tags every MEMRY_E2E=1 run `debug`.
+const E2E_RUN = { ...FAST_RUN, tier: 'debug', renderer: { noteReadableMs: 1650 } }
 const ELECTRON_RUN = { ...FAST_RUN, renderer: { noteReadableMs: 1600 } }
 
 /** A run directory as the producers leave it; `skip` drops outputs, `over` replaces fields. */
@@ -144,6 +146,43 @@ describe('perf:gate', () => {
       /app_ready_ms \(launch-bench\) is 120 ms, 1\.2x the runner baseline 100 ms, over its budget of \+15% baseline/
     )
     assert.doesNotMatch(result.stderr, /total_mib \(memory-home\) is/)
+  })
+
+  it('fails the budgets of a producer that wrote a passing report and then exited 1', () => {
+    const dir = runDir('producer-failed', { skip: ['ui-probe', 'launch'] })
+    const passing = JSON.stringify({ producer: 'ui-probe', app: 'tauri', runs: [PROBE_RUN] })
+    const fake = (name, body) => {
+      const file = path.join(root, `${name}.mjs`)
+      writeFileSync(file, body)
+      return file
+    }
+    // An `--out` producer: writes its file, then fails.
+    const probe = fake(
+      'fake-probe',
+      `import { writeFileSync } from 'node:fs'\nwriteFileSync(process.argv.at(-1), ${JSON.stringify(passing)})\nprocess.exit(1)\n`
+    )
+    // A `printed` producer, as launch-bench.mjs: writes a report, prints its path, exits 1.
+    const report = path.join(root, 'fake-launch-report.json')
+    const launch = fake(
+      'fake-launch',
+      `import { readFileSync, writeFileSync } from 'node:fs'\nwriteFileSync(${JSON.stringify(report)}, readFileSync(${JSON.stringify(path.join(dir, 'launch-e2e.json'))}, 'utf8').replaceAll('debug', 'packaged'))\nconsole.log(${JSON.stringify(report)})\nprocess.exit(1)\n`
+    )
+    const node = { command: process.execPath, args: [] }
+    const lines = [
+      runProducer({ ...node, script: probe, file: 'ui-probe.json', output: 'out' }, dir),
+      runProducer({ ...node, script: launch, file: 'launch.json', output: 'printed' }, dir)
+    ]
+    assert.deepEqual(lines, [
+      'ui-probe.json: exit 1, output discarded',
+      'launch.json: exit 1, output discarded'
+    ])
+    const result = gate(dir)
+    assert.equal(result.status, 1)
+    assert.match(result.stderr, /typing_p50_ms \(ui-probe\) was not checked: no --ui-probe input/)
+    assert.match(
+      result.stderr,
+      /renderer_note_readable_ms \(launch-bench\) was not checked: no --launch input/
+    )
   })
 
   it('refuses to run producers into a directory that holds an earlier run', () => {

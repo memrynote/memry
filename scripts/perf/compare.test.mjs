@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { after, describe, it } from 'node:test'
@@ -162,6 +162,23 @@ describe('perf budget gate', () => {
     const result = gate(...referenceArgs('scenario', { '--memory-home': note }))
     assert.equal(result.status, 1)
     assert.match(result.stderr, /note-as-home\.json measured scenario "note", not "home"/)
+  })
+
+  it('refuses a memory report without the web view subtotal', () => {
+    const home = path.join(dir, 'no-webview.json')
+    writeFileSync(home, JSON.stringify({ median: { totalMiB: 400 }, runs: [{}] }))
+    const result = gate(...referenceArgs('no-webview', { '--memory-home': home }))
+    assert.equal(result.status, 1)
+    assert.match(result.stderr, /no-webview\.json has no web view subtotal/)
+  })
+
+  it('refuses a sync-pass report over another vault than the 1,000-note bench vault', () => {
+    const sync = path.join(dir, 'empty-sync.json')
+    const run = { passMs: 1, notesPresent: 0 }
+    writeFileSync(sync, JSON.stringify({ producer: 'sync-pass', expectedNotes: 0, runs: [run] }))
+    const result = gate(...referenceArgs('empty-sync', { '--sync': sync }))
+    assert.equal(result.status, 1)
+    assert.match(result.stderr, /empty-sync\.json is not a sync-pass report over the 1000-note/)
   })
 
   it('fails for a machine that has no budget', () => {
