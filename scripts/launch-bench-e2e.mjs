@@ -19,7 +19,7 @@ const PRIME_DEADLINE_MS = 60_000
 // has a bound of its own.
 const PRIME_TOTAL_MS = 150_000
 // The key prefix of the vault-scoped tab state in the web view's localStorage.
-const TAB_STATE_PREFIX = 'memry_tab_state:'
+export const TAB_STATE_PREFIX = 'memry_tab_state:'
 
 /** A control file the bench cannot use: a launch on it would run on another profile. */
 export class ControlFileError extends Error {}
