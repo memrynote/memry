@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { after, describe, it } from 'node:test'
@@ -9,8 +10,10 @@ import {
   benchDevice,
   buildRecord,
   checkUserData,
+  electronLaunch,
   electronLogPath,
   electronUserData,
+  freePort,
   parseArgs,
   resolveElectronExecutable
 } from './electron-launch-bench.mjs'
@@ -125,9 +128,66 @@ describe('profile isolation', () => {
       appPath: path.resolve('/tmp/a.app'),
       vault: path.resolve('/tmp/v'),
       runs: 3,
-      port: 9222,
+      allowVault: false,
       profile: path.join(tmpdir(), 'memry-electron-launch-bench', 'profile')
     })
+    assert.equal(parseArgs(['--allow-vault', '--app', '/a.app', '--vault', '/v']).allowVault, true)
+  })
+
+  it('launches every run as the bench device on its own userData', () => {
+    const profile = path.join(root, 'bench-profile')
+    const launch = electronLaunch({
+      processEnv: { HOME: '/Users/k' },
+      profile,
+      executable: '/tmp/MemryNote.app/Contents/MacOS/Memrynote',
+      platform: 'darwin',
+      home: '/Users/k'
+    })
+    assert.equal(launch.env.MEMRY_DEVICE, 'launch-bench')
+    assert.equal(launch.env.HOME, '/Users/k')
+    assert.equal(launch.userData, `${profile}-launch-bench`)
+    const args = launch.args(4321)
+    assert.ok(args.includes(`--user-data-dir=${profile}`), args.join(' '))
+    assert.ok(args.includes('--remote-debugging-port=4321'), args.join(' '))
+
+    const real = '/Users/k/Library/Application Support/memrynote/bench'
+    for (const [processEnv, profileDir, refusal] of [
+      [{ MEMRY_DEVICE: 'dev' }, profile, /signed-in account/],
+      [{}, real, /installed profile/]
+    ]) {
+      assert.throws(
+        () =>
+          electronLaunch({
+            processEnv,
+            profile: profileDir,
+            executable: '/x',
+            platform: 'darwin',
+            home: '/Users/k'
+          }),
+        refusal
+      )
+    }
+  })
+
+  it('takes a free CDP port per launch, never one another app holds', async () => {
+    // 9222 is agent-app.mjs's and typing-bench.mjs's port: hold it (or find it held).
+    const held = createServer()
+    await new Promise((resolve) => {
+      held.once('error', resolve)
+      held.listen(9222, '127.0.0.1', resolve)
+    })
+    try {
+      const port = await freePort()
+      assert.notEqual(port, 9222)
+      const probe = createServer()
+      await new Promise((resolve, reject) => {
+        probe.once('error', reject)
+        probe.listen(port, '127.0.0.1', resolve)
+      })
+      await new Promise((resolve) => probe.close(resolve))
+    } finally {
+      await new Promise((resolve) => (held.listening ? held.close(resolve) : resolve()))
+    }
   })
 })
 

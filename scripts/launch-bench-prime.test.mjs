@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict'
+import { spawn } from 'node:child_process'
 import {
   chmodSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  readdirSync,
   realpathSync,
   rmSync,
   symlinkSync,
@@ -14,8 +16,14 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { after, describe, it } from 'node:test'
+import { fileURLToPath } from 'node:url'
 
-import { LOCAL_STORAGE_FILE, firstNote, primeTabState } from './launch-bench-prime.mjs'
+import {
+  LOCAL_STORAGE_FILE,
+  checkBenchVault,
+  firstNote,
+  primeTabState
+} from './launch-bench-prime.mjs'
 
 const root = mkdtempSync(path.join(tmpdir(), 'launch-bench-prime-test-'))
 after(() => rmSync(root, { recursive: true, force: true }))
@@ -71,6 +79,24 @@ describe('firstNote', () => {
       ['d-note', 'Later', 'markdown', null]
     ])
     assert.deepEqual(firstNote(vault), { id: 'c-note', title: 'Kept' })
+  })
+
+  it('leaves no WAL side file in the vault, open or closed', () => {
+    const vault = vaultWithNotes(null)
+    const core = path.join(vault, '.memry', 'core')
+    // The core database is WAL (`storage/connection.rs`); an app holding it keeps -wal and -shm.
+    const app = new DatabaseSync(path.join(core, 'data.db'))
+    app.exec('PRAGMA journal_mode=WAL; PRAGMA wal_autocheckpoint=0')
+    app.exec(NOTES_TABLE)
+    app.prepare('INSERT INTO notes VALUES (?, ?, ?, ?)').run('w1', 'In the WAL', 'markdown', null)
+    const open = readdirSync(core).toSorted()
+    assert.deepEqual(firstNote(vault), { id: 'w1', title: 'In the WAL' })
+    assert.deepEqual(readdirSync(core).toSorted(), open)
+
+    app.close()
+    assert.deepEqual(readdirSync(core), ['data.db'])
+    assert.deepEqual(firstNote(vault), { id: 'w1', title: 'In the WAL' })
+    assert.deepEqual(readdirSync(core), ['data.db'], 'a closed vault gets no -wal or -shm')
   })
 
   it('is null before the app created the database', () => {
@@ -156,3 +182,111 @@ setInterval(() => {}, 1000)
     }
   )
 })
+
+describe('checkBenchVault', () => {
+  // A home with an installed Electron and Tauri profile, and a temp dir apart from it.
+  const home = scratch('home')
+  const tmp = scratch('tmp')
+  const env = {}
+  const listed = scratch('listed')
+  mkdirSync(path.join(listed, '.memry'))
+  const electron = path.join(home, '.config', 'memrynote')
+  const tauri = path.join(home, '.local/share', 'com.memrynote.memry')
+  mkdirSync(electron, { recursive: true })
+  mkdirSync(tauri, { recursive: true })
+  writeFileSync(path.join(electron, 'memry-config.json'), JSON.stringify({ currentVault: null }))
+  writeFileSync(
+    path.join(tauri, 'memry-config.json'),
+    JSON.stringify({ currentVault: null, vaults: [{ path: listed }] })
+  )
+  const options = { env, platform: 'linux', home, tmp }
+  const vault = (parent, title) => {
+    const dir = path.join(parent, `vault-${(count += 1)}`)
+    mkdirSync(path.join(dir, '.memry'), { recursive: true })
+    if (title) {
+      writeFileSync(path.join(dir, '.memry', 'config.json'), JSON.stringify({ title }))
+    }
+    return dir
+  }
+
+  it('refuses a vault an installed app lists, or one under ~/Documents/Memry, even when allowed', () => {
+    assert.throws(() => checkBenchVault(listed, { ...options, allow: true }), /installed app/)
+    const documents = path.join(home, 'Documents', 'Memry')
+    mkdirSync(documents, { recursive: true })
+    assert.throws(
+      () => checkBenchVault(vault(documents), { ...options, allow: true }),
+      /Documents\/Memry/
+    )
+  })
+
+  it('takes a temp or seeded vault, and any other only with --allow-vault', () => {
+    checkBenchVault(vault(tmp), options)
+    const outside = scratch('outside')
+    checkBenchVault(vault(outside, 'memrynote Benchmark Vault'), options)
+    const plain = vault(outside, 'Personal')
+    assert.throws(() => checkBenchVault(plain, options), /--allow-vault/)
+    checkBenchVault(plain, { ...options, allow: true })
+    assert.throws(() => checkBenchVault(outside, options), /not a vault/)
+  })
+})
+
+describe(
+  'the bench CLI on a release build',
+  { skip: process.platform === 'win32' && 'the fake app is a shebang script' },
+  () => {
+    // A finished launch as the shell logs it, and the renderer's marks with a note-readable mark.
+    const LOG = `2026-12-11 10:00:00.100 [info] MemryNote 2026.1211.0 starting (packaged)
+2026-12-11 10:00:00.700 [info] main window shown (ready-to-show)
+2026-12-11 10:00:00.701 [info] launch timeline {
+  appReadyMs: 120,
+  rendererLoadedMs: 560
+}
+2026-12-11 10:00:01.200 [info] renderer launch marks {"fcpMs":500,"noteReadableMs":900}
+`
+
+    it('discards one launch after priming, so run 1 does not pay the import', async () => {
+      const dir = scratch('cli')
+      const vault = vaultWithNotes([['n1', 'First', 'markdown', null]])
+      const launches = path.join(dir, 'launches')
+      const app = path.join(dir, 'fake-app.cjs')
+      writeFileSync(
+        app,
+        `#!${process.execPath}
+const fs = require('node:fs')
+fs.mkdirSync(process.env.MEMRY_TEST_LOG_DIR, { recursive: true })
+fs.appendFileSync(process.env.MEMRY_TEST_LOG_DIR + '/main.log', process.env.FAKE_LOG)
+fs.appendFileSync(process.env.FAKE_LAUNCHES, 'launch\\n')
+process.on('SIGTERM', () => process.exit(0))
+setInterval(() => {}, 1000)
+`,
+        { mode: 0o755 }
+      )
+      const env = { ...process.env, TMPDIR: dir, MEMRY_DEVICE: '' }
+      delete env.MEMRY_E2E
+      const bench = fileURLToPath(new URL('./launch-bench.mjs', import.meta.url))
+      const args = [bench, '--app', app, '--vault', vault, '--profile', path.join(dir, 'profile')]
+      const child = spawn(process.execPath, [...args, '--allow-vault', '--runs', '1'], {
+        stdio: ['ignore', 'pipe', 'pipe'],
+        env: {
+          ...env,
+          MEMRY_TEST_LOG_DIR: path.join(dir, 'logs'),
+          FAKE_LAUNCHES: launches,
+          FAKE_LOG: LOG
+        }
+      })
+      let output = ''
+      child.stdout.on('data', (chunk) => (output += chunk))
+      child.stderr.on('data', (chunk) => (output += chunk))
+      const code = await new Promise((resolve) => child.once('close', resolve))
+
+      assert.equal(code, 0, output)
+      assert.equal(readFileSync(launches, 'utf8').trim().split('\n').length, 2, output)
+      const records = output.split('\n').filter((line) => line.startsWith('{"run"'))
+      assert.deepEqual(
+        records.map((line) => JSON.parse(line).run),
+        [1],
+        'the warm-up is not a run'
+      )
+    })
+  }
+)

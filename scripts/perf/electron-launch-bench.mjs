@@ -9,6 +9,7 @@
 // Step 43 (#3560) deletes this file with the Electron A/B steps.
 
 import { spawn } from 'node:child_process'
+import { createServer } from 'node:net'
 import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { open } from 'node:fs/promises'
 import { homedir, tmpdir } from 'node:os'
@@ -22,6 +23,7 @@ import {
 } from '../../apps/desktop-tauri/e2e/harness/seed-registry.mjs'
 import { forceKill, quit } from '../launch-bench-app.mjs'
 import { TAB_STATE_PREFIX } from '../launch-bench-e2e.mjs'
+import { checkBenchVault } from '../launch-bench-prime.mjs'
 import {
   TIERS,
   detectTier,
@@ -40,7 +42,6 @@ const LOCK_DIR = path.join(tmpdir(), 'memry-launch-bench.lock')
 const PERF_DIR = fileURLToPath(new URL('../../.perf/', import.meta.url))
 
 const DEFAULT_RUNS = 5
-const DEFAULT_PORT = 9222
 const DEFAULT_PROFILE = path.join(tmpdir(), 'memry-electron-launch-bench', 'profile')
 // The Electron log directory (`apps/desktop/src/main/lib/logger.ts` `LOG_DIR_NAME`).
 const LOG_DIR_NAME = 'memrynote'
@@ -147,23 +148,57 @@ function currentVault(configFile) {
   }
 }
 
-export function launchArgs(port, profile) {
-  return [
+/**
+ * What every launch runs with: the bench device (own log dir, keychain accounts and, through
+ * `--user-data-dir`, userData `<profile>-<device>`). Without the device the app takes the
+ * installed identity (`applyMemrynoteIdentity`, `main/index.ts`) and its real log and Safe Storage.
+ */
+export function electronLaunch({ processEnv, profile, executable, platform, home }) {
+  const device = benchDevice(processEnv)
+  const userData = electronUserData(profile, device)
+  checkUserData(userData, processEnv, platform, home)
+  const env = {
+    ...processEnv,
+    MEMRY_DEVICE: device,
+    ...(executable.endsWith('.AppImage') ? { APPIMAGE_EXTRACT_AND_RUN: '1' } : {})
+  }
+  const args = (port) => [
     `--remote-debugging-port=${port}`,
     '--remote-allow-origins=*',
     `--user-data-dir=${profile}`
   ]
+  return { device, userData, env, args }
+}
+
+/**
+ * A port nothing listens on, asked of the OS per launch: a fixed one (9222 is also
+ * `agent-app.mjs`'s and `typing-bench.mjs`'s) would attach the bench to another app's page.
+ */
+export function freePort() {
+  return new Promise((resolve, reject) => {
+    const server = createServer()
+    server.once('error', reject)
+    server.listen(0, '127.0.0.1', () => {
+      const { port } = server.address()
+      server.close(() => resolve(port))
+    })
+  })
 }
 
 const USAGE =
-  'Usage: node scripts/perf/electron-launch-bench.mjs --app <MemryNote.app | executable | .AppImage> --vault <bench vault copy> [--runs 5] [--port 9222] [--profile <dir>]'
+  'Usage: node scripts/perf/electron-launch-bench.mjs --app <MemryNote.app | executable | .AppImage> --vault <bench vault copy> [--runs 5] [--profile <dir>] [--allow-vault]'
 
 export function parseArgs(argv) {
-  const options = { runs: DEFAULT_RUNS, port: DEFAULT_PORT, profile: DEFAULT_PROFILE }
+  const options = { runs: DEFAULT_RUNS, profile: DEFAULT_PROFILE, allowVault: false }
   const paths = { '--app': 'appPath', '--vault': 'vault', '--profile': 'profile' }
   for (let index = 0; index < argv.length; index += 2) {
     const [arg, value] = [argv[index], argv[index + 1]]
-    if (!paths[arg] && arg !== '--runs' && arg !== '--port') {
+    if (arg === '--allow-vault') {
+      options.allowVault = true
+      index -= 1
+      continue
+    }
+    if (!paths[arg] && arg !== '--runs') {
       throw new Error(`Unknown argument: ${arg}\n${USAGE}`)
     }
     if (!value) {
@@ -427,8 +462,9 @@ const OPEN_FIRST_NOTE = `(async () => {
   return false
 })()`
 
-async function warmUp({ executable, args, env, port }) {
-  const app = startApp(executable, args, env)
+async function warmUp({ executable, args, env }) {
+  const port = await freePort()
+  const app = startApp(executable, args(port), env)
   let opened = false
   let warning = null
   try {
@@ -488,10 +524,11 @@ export function buildRecord({ run, slice, t0, cdpAttachOffsetMs, renderer, appMt
   return record
 }
 
-async function measureRun({ run, executable, args, env, log, port, appMtimeMs }) {
+async function measureRun({ run, executable, args, env, log, appMtimeMs }) {
+  const port = await freePort()
   const anchorOffset = logSizeOrZero(log)
   const t0 = Date.now()
-  const app = startApp(executable, args, env)
+  const app = startApp(executable, args(port), env)
   try {
     const target = await waitForPageTarget(port)
     const cdpAttachOffsetMs = Date.now() - t0
@@ -523,27 +560,23 @@ async function measureRun({ run, executable, args, env, log, port, appMtimeMs })
 
 async function runBench(options) {
   const executable = resolveElectronExecutable(options.appPath, process.platform)
-  const device = benchDevice(process.env)
-  const userData = electronUserData(options.profile, device)
-  checkUserData(userData, process.env, process.platform, homedir())
-  if (!existsSync(path.join(options.vault, '.memry'))) {
-    throw new Error(`${options.vault} is not a vault; pass a copy of the bench vault`)
-  }
+  const { device, userData, env, args } = electronLaunch({
+    processEnv: process.env,
+    profile: options.profile,
+    executable,
+    platform: process.platform,
+    home: homedir()
+  })
+  checkBenchVault(options.vault, { allow: options.allowVault })
   // Electron's `memry-config.json` has the Tauri shape (the Step 37 import reads it as is).
   // Rewritten only when it names another vault: the app keeps its own fields in this file.
   if (currentVault(path.join(userData, CONFIG_FILE)) !== options.vault) {
     seedVaultRegistry(userData, options.vault)
   }
-  const env = {
-    ...process.env,
-    MEMRY_DEVICE: device,
-    ...(executable.endsWith('.AppImage') ? { APPIMAGE_EXTRACT_AND_RUN: '1' } : {})
-  }
-  const args = launchArgs(options.port, options.profile)
   const log = electronLogPath(env, process.platform, homedir(), device)
   const appMtimeMs = statSync(executable).mtimeMs
 
-  await warmUp({ executable, args, env, port: options.port })
+  await warmUp({ executable, args, env })
 
   const startedAt = new Date().toISOString()
   const runs = []
@@ -557,7 +590,6 @@ async function runBench(options) {
         args,
         env,
         log,
-        port: options.port,
         appMtimeMs
       })
       runs.push(record)

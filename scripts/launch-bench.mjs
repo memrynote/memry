@@ -22,7 +22,7 @@ import { fileURLToPath } from 'node:url'
 
 import { CONFIG_FILE, seedVaultRegistry } from '../apps/desktop-tauri/e2e/harness/seed-registry.mjs'
 import { forceKill, launch, quit } from './launch-bench-app.mjs'
-import { primeTabState } from './launch-bench-prime.mjs'
+import { checkBenchVault, primeTabState } from './launch-bench-prime.mjs'
 import {
   ControlFileError,
   openOneNote,
@@ -394,7 +394,7 @@ function readPositiveInteger(raw, flag) {
 }
 
 const USAGE =
-  'Usage: node scripts/launch-bench.mjs [--runs 5] [--app <MemryNote.app | executable>] [--tauri-appimage] [--vault ~/MemryBenchVault] [--profile <dir>]'
+  'Usage: node scripts/launch-bench.mjs [--runs 5] [--app <MemryNote.app | executable>] [--tauri-appimage] [--vault ~/MemryBenchVault] [--allow-vault] [--profile <dir>]'
 
 function parseArgs(argv) {
   const defaultApp = defaultAppPath(process.env, process.platform, homedir())
@@ -403,14 +403,15 @@ function parseArgs(argv) {
     appPath: defaultApp,
     vault: DEFAULT_VAULT,
     profile: DEFAULT_PROFILE,
-    tauriAppImage: false
+    tauriAppImage: false,
+    allowVault: false
   }
   const paths = { '--app': 'appPath', '--vault': 'vault', '--profile': 'profile' }
 
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index]
-    if (arg === '--tauri-appimage') {
-      options.tauriAppImage = true
+    if (arg === '--tauri-appimage' || arg === '--allow-vault') {
+      options[arg === '--allow-vault' ? 'allowVault' : 'tauriAppImage'] = true
       continue
     }
     if (arg === '--runs') {
@@ -663,6 +664,7 @@ async function runBench(options) {
   const executable = resolveExecutable(options.appPath, options)
   checkProfile(options.profile, process.env, process.platform, homedir())
   const launchEnv = benchEnv(process.env, options.profile)
+  checkBenchVault(options.vault, { allow: options.allowVault })
   prepareProfile(options.profile, options.vault)
   // An e2e build takes profile, log dir and device from the control file, not from the env.
   const e2e = launchEnv.MEMRY_E2E === '1' ? startE2eSession(launchEnv, options.profile) : null
@@ -676,6 +678,17 @@ async function runBench(options) {
       running = app
     }
     await primeTabState({ executable, env, profile: options.profile, vault: options.vault, track })
+    // Discarded, as the Electron bench's warm-up: it applies the import and creates the web view
+    // store, which no measured run pays.
+    await delay(SETTLE_MS)
+    await measureRun({
+      run: 0,
+      executable,
+      log,
+      env,
+      appMtimeMs: null,
+      firstRunAfterAppChange: false
+    })
   }
 
   const appMtimeMs = statSync(executable).mtimeMs
