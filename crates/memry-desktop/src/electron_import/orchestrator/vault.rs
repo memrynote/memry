@@ -38,7 +38,7 @@ pub(super) struct VaultPhase<'a> {
     pub plan: &'a VaultPlan,
     pub journal: Option<&'a BulkApplyJournal>,
     /// `crdt-pending-notes.json` ids, owed to the current vault only (Electron imports the
-    /// file into the first vault it opens).
+    /// file into the first vault it opens) as full-state body pushes.
     pub pending_notes: &'a [String],
     pub scratch: &'a Scratch,
     /// The marker's `legacyStoreReadBy`: `None` at first launch, whose plan picks the reader.
@@ -177,9 +177,6 @@ pub(super) fn stage(
         .collect::<Result<Vec<_>, ImportError>>()
         .map_err(fail)?;
     let mut owed = prepared.fold.owed_compactions.clone();
-    if vault.current {
-        owed.extend(phase.pending_notes.iter().cloned());
-    }
     owed.sort();
     owed.dedup();
     let memry = prepared.dir.join(".memry");
@@ -191,6 +188,10 @@ pub(super) fn stage(
         electron_index_db: memry.join("index.db"),
         docs: std::mem::take(&mut prepared.fold.docs),
         extra_owed_docs: owed,
+        pending_notes: match vault.current {
+            true => phase.pending_notes.to_vec(),
+            false => Vec::new(),
+        },
         vault_key: phase
             .keychain
             .map_or(VaultKeySource::Unavailable, VaultKeySource::Keychain),
