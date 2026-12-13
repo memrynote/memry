@@ -215,7 +215,8 @@ function caretAtPoint({ x, y }) {
 /**
  * pw-compat's Page with the two calls it lacks, `goto` and `reload` by script (the client has no
  * navigate or refresh), `mouse.move`'s `steps`, the caret and the text of a click and
- * `keyboard.type` in a contenteditable, and Enter on a focused button.
+ * `keyboard.type` in a contenteditable, Enter on a focused button, and `mouse.down` then
+ * `mouse.up` in place as one click.
  */
 class FilmPage extends Page {
   constructor(browser) {
@@ -246,8 +247,34 @@ class FilmPage extends Page {
         await this.core.evaluate(caretAtPoint, { x, y })
       }
     }
+    // A press waits for what follows it. WebKit's driver turns a press and a release sent as two
+    // action calls into no click, no focus and no caret, so a release with no move after the
+    // press is one click. A move first sends the press: that is a drag.
+    let pressed = null
+    const down = this.mouse.down.bind(this.mouse)
+    const up = this.mouse.up.bind(this.mouse)
+    const sendPress = async () => {
+      if (!pressed) return
+      const options = pressed
+      pressed = null
+      await down(options)
+    }
+    this.mouse.down = async (options = {}) => {
+      await sendPress()
+      pressed = options
+    }
+    this.mouse.up = async (options = {}) => {
+      if (!pressed) {
+        await up(options)
+        return
+      }
+      const { button } = pressed
+      pressed = null
+      await this.mouse.click(this.core.mouseX, this.core.mouseY, { button })
+    }
     const move = this.mouse.move.bind(this.mouse)
     this.mouse.move = async (x, y, { steps = 1 } = {}) => {
+      await sendPress()
       const { mouseX, mouseY } = this.core
       for (let step = 1; step <= steps; step += 1) {
         await move(mouseX + ((x - mouseX) * step) / steps, mouseY + ((y - mouseY) * step) / steps)
