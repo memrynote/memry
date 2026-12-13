@@ -272,6 +272,24 @@ mod tests {
             )
         }
 
+        /// A `sleep` that has started and gone to sleep. A shell still on its way to `exec` has a
+        /// thread that is running or queued, and `ps` reports that thread's priority, which a QoS
+        /// change has not reached yet.
+        fn sleeper() -> Killed {
+            let child = Killed(
+                Command::new("sleep")
+                    .arg("600")
+                    .stdin(Stdio::null())
+                    .spawn()
+                    .expect("sleep"),
+            );
+            let pid = child.0.id();
+            until("the sleeper sleeps", || {
+                sample(pid).is_some_and(|s| !s.runnable)
+            });
+            child
+        }
+
         fn until(what: &str, mut done: impl FnMut() -> bool) {
             let deadline = Instant::now() + HANG;
             while !done() {
@@ -332,7 +350,7 @@ mod tests {
 
         #[test]
         fn a_background_child_runs_at_nice_19_in_background_qos_until_lifted() {
-            let child = spawn("exec sleep 600");
+            let child = sleeper();
             let pid = child.0.id();
             lower(&child.0, true).unwrap();
             assert_eq!(ps(pid, "ni"), "19");
@@ -345,7 +363,7 @@ mod tests {
                 assert_eq!(ps(pid, "pri"), "4");
             }
 
-            let foreground = spawn("exec sleep 600");
+            let foreground = sleeper();
             lower(&foreground.0, false).unwrap();
             assert_eq!(ps(foreground.0.id(), "ni"), "19");
             if cfg!(target_os = "macos") {
