@@ -148,10 +148,11 @@ pub struct TagCount {
     pub count: i64,
 }
 
-/// `tasks:list`. One ordered scan of the counted rows answers both the page
-/// and `total`: each row carries whether the page's own filters match it, so
-/// the live rows are probed once rather than once for the page and again for
-/// `countTasks`.
+/// `tasks:list`. An ordered scan of the counted rows reads the page and stops
+/// at its last row; each row carries whether the page's own filters match it.
+/// `total` is one `COUNT(*)` over the counted rows (`countTasks`), which scans
+/// `tasks` in table order: the ordered scan pays an index-to-row hop per row,
+/// so counting through it cost a third more over a whole vault (#7585).
 pub fn page(conn: &Connection, query: &ListQuery) -> Result<TaskPage, StorageError> {
     let mut counted = Filter::default();
     counted.counted(query);
@@ -191,7 +192,7 @@ pub fn page(conn: &Connection, query: &ListQuery) -> Result<TaskPage, StorageErr
         hit_at.map_or(1, |_| 2)
     });
     let mut args = matched.args;
-    args.extend(counted.args);
+    args.extend(counted.args.iter().cloned());
     let mut statement = conn
         .prepare(&format!(
             "SELECT {select} {LIVE}{} ORDER BY {order}",
@@ -199,11 +200,11 @@ pub fn page(conn: &Connection, query: &ListQuery) -> Result<TaskPage, StorageErr
         ))
         .map_err(failed)?;
     let mut rows = statement.query(params_from_iter(args)).map_err(failed)?;
-    let mut total = 0_i64;
     let mut matches = 0_usize;
     let mut ids = Vec::new();
-    while let Some(row) = rows.next().map_err(failed)? {
-        total += 1;
+    while ids.len() < limit
+        && let Some(row) = rows.next().map_err(failed)?
+    {
         if let Some(at) = hit_at
             && !row.get::<_, bool>(at).map_err(failed)?
         {
@@ -219,11 +220,18 @@ pub fn page(conn: &Connection, query: &ListQuery) -> Result<TaskPage, StorageErr
                 continue;
             }
         }
-        if matches >= offset && ids.len() < limit {
+        if matches >= offset {
             ids.push(row.get::<_, String>(0).map_err(failed)?);
         }
         matches += 1;
     }
+    let total = conn
+        .query_row(
+            &format!("SELECT COUNT(*) {LIVE}{}", counted.sql),
+            params_from_iter(counted.args),
+            |row| row.get::<_, i64>(0),
+        )
+        .map_err(failed)?;
     let tasks = items(conn, &ids)?;
     let has_more = i64::try_from(offset + tasks.len()).unwrap_or(i64::MAX) < total;
     Ok(TaskPage {
