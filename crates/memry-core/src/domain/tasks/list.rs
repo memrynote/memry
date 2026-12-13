@@ -36,8 +36,14 @@ use crate::domain::task_records::{self, TaskRecord};
 /// on its narrow rows and indexes and only the matching rows probe their wide
 /// `sync_items` row by key. With a plain `JOIN` SQLite starts from every
 /// `sync_items` row of type `task`, payloads included, then sorts.
+///
+/// `INDEXED BY sync_items_live` (migration 0054) answers the liveness probe
+/// from the partial index alone. Without `ANALYZE` statistics SQLite picks
+/// the primary key, which then reads each table row for `deleted_at` and
+/// `payload` (#7585). Every `data.db` this build opens has run 0054.
 pub(super) const LIVE: &str = "FROM tasks t
-       CROSS JOIN sync_items s ON s.item_type = 'task' AND s.item_id = t.id
+       CROSS JOIN sync_items s INDEXED BY sync_items_live
+         ON s.item_type = 'task' AND s.item_id = t.id
       WHERE t.deleted_at IS NULL
         AND s.deleted_at IS NULL
         AND s.payload IS NOT NULL";
@@ -398,3 +404,7 @@ fn json_list(ids: &[&str]) -> Result<String, StorageError> {
         what: format!("task ids will not encode: {error}"),
     })
 }
+
+#[cfg(test)]
+#[path = "list_plan_tests.rs"]
+mod plan_tests;
