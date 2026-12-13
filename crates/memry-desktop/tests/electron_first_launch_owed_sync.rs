@@ -69,6 +69,7 @@ fn import_owed_vault(dir: &Path, device: &str) -> std::path::PathBuf {
         electron_index_db: pair.index.clone(),
         docs: Vec::new(),
         extra_owed_docs: Vec::new(),
+        pending_notes: Vec::new(),
         vault_key: VaultKeySource::Unavailable,
         electron_device_id: Some(device.into()),
         now_ms: peers::now_ms(),
