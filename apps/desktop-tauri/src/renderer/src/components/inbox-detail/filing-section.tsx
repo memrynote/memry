@@ -133,8 +133,9 @@ export const FilingSection = ({
   // Convert AI suggestions to folder objects with confidence metadata
   const suggestedFolders = useMemo((): SuggestedFolder[] => {
     if (aiEnabled && aiSuggestions.length > 0) {
+      // The vault root is a folder suggestion too, with the path "".
       return aiSuggestions
-        .filter((s) => s.destination.type === 'folder' && s.destination.path)
+        .filter((s) => s.destination.type === 'folder' && s.destination.path !== undefined)
         .slice(0, 3)
         .map((s) => {
           const path = normalizeFolderPath(s.destination.path || '')

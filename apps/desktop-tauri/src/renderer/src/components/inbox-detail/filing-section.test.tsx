@@ -325,6 +325,46 @@ describe('FilingSection', () => {
     expect(onFolderSelect).toHaveBeenCalledWith(expect.objectContaining({ path: 'Archive' }))
   })
 
+  // #7567: once a capture is filed to the root, the next similar capture's top folder
+  // suggestion is the root, path "". It is still a folder to auto-select and offer.
+  it('auto-selects the vault root when it is the top AI folder suggestion', async () => {
+    const api = getMockApi() as any
+    // The folder list stays pending, so only the AI suggestions can pick a folder.
+    api.notes.getFolders.mockReturnValue(new Promise(() => {}))
+    api.inbox.getSuggestions.mockResolvedValue({
+      suggestions: [
+        { destination: { type: 'folder', path: '' }, confidence: 0.8, reason: 'Root folder' },
+        {
+          destination: { type: 'note' },
+          confidence: 0.7,
+          reason: 'related note',
+          suggestedNote: { id: 'note-1', title: 'Filed link', emoji: null }
+        }
+      ]
+    })
+    const onFolderSelect = vi.fn()
+
+    renderWithProviders(
+      <FilingSection
+        item={item}
+        selectedFolder={null}
+        tags={[]}
+        linkedNotes={[]}
+        onFolderSelect={onFolderSelect}
+        onTagsChange={vi.fn()}
+        onLinkedNotesChange={vi.fn()}
+      />
+    )
+
+    await screen.findByText('Filed link')
+    await waitFor(() =>
+      expect(onFolderSelect).toHaveBeenLastCalledWith(
+        expect.objectContaining({ id: '', path: '', name: 'notesRoot', aiConfidence: 0.8 })
+      )
+    )
+    expect(screen.queryByText('selectFolder')).not.toBeInTheDocument()
+  })
+
   it('does not fetch or display AI filing suggestions when AI is disabled', async () => {
     const api = getMockApi() as any
     api.settings.getAISettings.mockResolvedValue({ enabled: false })

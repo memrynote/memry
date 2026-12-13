@@ -164,8 +164,9 @@ export const InboxDetailPanel = ({
   // Get suggested folders for number shortcuts
   const suggestedFoldersForShortcut = useMemo(() => {
     if (aiEnabled && aiSuggestions.length > 0) {
+      // The vault root is a folder suggestion too, with the path "".
       return aiSuggestions
-        .filter((s) => s.destination.type === 'folder' && s.destination.path)
+        .filter((s) => s.destination.type === 'folder' && s.destination.path !== undefined)
         .slice(0, 5)
         .map((s) => {
           const path = s.destination.path || ''
