@@ -11,7 +11,6 @@ use memry_core::domain::canvas::{CANVAS_SCENE_SYNC_CAP_BYTES, canonical_scene};
 use memry_core::storage::import::DATA_FILE;
 use memry_desktop::canvas::scene_file::MAX_CANVAS_FILE_BYTES;
 use memry_desktop::canvas::service::CanvasService;
-use memry_desktop::electron_import::ImportError;
 use rusqlite::Connection;
 use rusqlite::types::Value;
 use serde_json::json;
@@ -19,7 +18,7 @@ use sha2::{Digest, Sha256};
 
 use super::inbox_calendar::{int, seed};
 use super::queue::{queue, text};
-use super::{NOW_MS, Vault, assert_refused, device_key, import};
+use super::{NOW_MS, Vault, device_key, import};
 
 const SYNCED: i64 = 1_700_000_000_000;
 const CLOCK: &str = r#"{"dev-A":2}"#;
@@ -452,6 +451,10 @@ fn a_canvas_whose_document_moved_imports_from_where_it_is_now() {
 #[test]
 fn a_canvas_document_that_does_not_read_now_fails_the_import_until_it_does() {
     use std::os::unix::fs::PermissionsExt;
+
+    use memry_desktop::electron_import::ImportError;
+
+    use super::assert_refused;
 
     let vault = Vault::new();
     let conn = vault.data_conn();
