@@ -59,6 +59,9 @@ pub struct VaultImportInput<'a> {
     pub electron_index_db: PathBuf,
     pub docs: Vec<FoldedDoc>,
     pub extra_owed_docs: Vec<String>,
+    /// The `crdt-pending-notes.json` ids owed to this vault, each queued as a full-state body
+    /// push as Electron's next start would.
+    pub pending_notes: Vec<String>,
     /// Opens the `canvas_library_items` rows, read only when the vault has live ones.
     pub vault_key: VaultKeySource<'a>,
     /// `memry-config.json` `sync.deviceId` ([`crate::electron_import::ElectronConfig::device_id`]).
@@ -343,6 +346,7 @@ fn stage(
         &writer,
         input.electron_device_id.as_deref(),
         &input.docs,
+        &input.pending_notes,
         input.now_ms,
     )?;
     drop(sources);

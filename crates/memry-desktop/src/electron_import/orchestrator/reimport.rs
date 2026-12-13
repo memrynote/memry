@@ -337,6 +337,7 @@ fn import(
         electron_index_db: memry.join("index.db"),
         docs: Vec::new(),
         extra_owed_docs: Vec::new(),
+        pending_notes: Vec::new(),
         vault_key: keychain.map_or(VaultKeySource::Unavailable, VaultKeySource::Keychain),
         // In `memry-config.json`, in the profile of the machine that ran Electron.
         electron_device_id: None,

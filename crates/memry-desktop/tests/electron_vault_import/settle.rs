@@ -192,6 +192,7 @@ fn import_and_open(fixture: &Fixture) -> Settled {
         electron_index_db: pair.index.clone(),
         docs: vec![doc],
         extra_owed_docs: Vec::new(),
+        pending_notes: Vec::new(),
         vault_key: VaultKeySource::Unavailable,
         electron_device_id: Some(ELECTRON_DEVICE.into()),
         now_ms,
