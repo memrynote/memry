@@ -164,6 +164,8 @@ pub(crate) struct Chat {
     writes: Arc<Writes>,
     /// The account's paid verdict; while set, final agent records are queued for sync.
     pub(crate) paid: Arc<watch::Sender<bool>>,
+    /// Every turn a send started, as `(conversation, turn id)`.
+    turns: Mutex<Vec<(String, String)>>,
 }
 
 pub(crate) fn chat() -> Chat {
@@ -297,6 +299,7 @@ pub(crate) fn chat_on(
         cards,
         writes,
         paid,
+        turns: Mutex::default(),
     }
 }
 
@@ -345,8 +348,30 @@ impl Chat {
             "attachments": [],
             "backendOptions": backend_options,
         });
-        self.invoke("agent_send_turn", json!({ "request": request }))
-            .unwrap()
+        let sent = self
+            .invoke("agent_send_turn", json!({ "request": request }))
+            .unwrap();
+        if let Some(turn_id) = sent["turnId"].as_str() {
+            let turn = (conversation.to_owned(), turn_id.to_owned());
+            self.turns.lock().unwrap().push(turn);
+        }
+        sent
+    }
+
+    /// Waits until every turn started in `conversation` has ended. A turn's lock goes before its
+    /// end is announced (`run_turn`), so a send after this cannot be refused as `turn_in_flight`.
+    /// The model's answer to a card lands before its turn ends: a send right after it races the
+    /// lock, and a refused send raises no card.
+    pub(crate) fn settled(&self, conversation: &str) {
+        let open = |chat: &Self| {
+            let ended = chat.named(AgentTurnEndedEvent::NAME);
+            let turns = chat.turns.lock().unwrap();
+            let mut turns = turns.iter().filter(|(owner, _)| owner == conversation);
+            turns.any(|(_, id)| !ended.iter().any(|end| end["turnId"] == *id))
+        };
+        self.wait("the earlier turns of the conversation to end", |chat| {
+            !open(chat)
+        });
     }
 
     pub(crate) fn named(&self, name: &str) -> Vec<Value> {

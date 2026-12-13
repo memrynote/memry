@@ -74,8 +74,10 @@ pub(crate) fn cards(chat: &Chat) -> Vec<String> {
 /// Runs `tool` with `args` in a turn of `conversation`, allows the card it raises, and returns
 /// what the tool answered.
 pub(crate) fn write(chat: &Chat, conversation: &str, tool: &'static str, args: Value) -> Value {
+    chat.settled(conversation);
     let raised = cards(chat).len();
     let sent = chat.send(conversation, "claude_cli", Some(Script::Write(tool, args)));
+    assert_eq!(sent["ok"], true, "{tool}: {sent}");
     chat.wait("the write's approval card", |chat| {
         cards(chat).len() > raised
     });

@@ -21,8 +21,10 @@ use crate::agent_tools::{cards, chat, heard, write};
 
 /// Sends `tool` with `args` in a turn of `conversation` and leaves its card on screen.
 pub(crate) fn pending(chat: &Chat, conversation: &str, tool: &'static str, args: Value) -> String {
+    chat.settled(conversation);
     let raised = cards(chat).len();
-    chat.send(conversation, "claude_cli", Some(Script::Write(tool, args)));
+    let sent = chat.send(conversation, "claude_cli", Some(Script::Write(tool, args)));
+    assert_eq!(sent["ok"], true, "{tool}: {sent}");
     chat.wait("the write's approval card", |chat| {
         cards(chat).len() > raised
     });
