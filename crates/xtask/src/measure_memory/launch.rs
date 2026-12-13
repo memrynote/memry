@@ -57,7 +57,8 @@ pub fn device(current: Option<&str>) -> Result<String, String> {
 }
 
 /// The executable inside `app`. Electron builds are refused: they ignore `MEMRY_APP_DATA_DIR`
-/// and open the keychain's Safe Storage item. An AppImage hides its layout, so it needs
+/// and open the keychain's Safe Storage item. `--electron` resolves with
+/// [`super::electron::resolve`] instead, which isolates them another way. An AppImage hides its layout, so it needs
 /// `tauri_appimage`.
 pub fn resolve_executable(app: &Path, tauri_appimage: bool) -> Result<PathBuf, String> {
     let electron = || {
@@ -79,15 +80,7 @@ pub fn resolve_executable(app: &Path, tauri_appimage: bool) -> Result<PathBuf, S
             {
                 return Err(electron());
             }
-            let plist = fs::read_to_string(app.join("Contents/Info.plist"))
-                .map_err(|error| format!("{}/Contents/Info.plist: {error}", app.display()))?;
-            let name = plist
-                .split_once("<key>CFBundleExecutable</key>")
-                .and_then(|(_, rest)| rest.split_once("<string>"))
-                .and_then(|(_, rest)| rest.split_once("</string>"))
-                .map(|(name, _)| name.trim())
-                .ok_or(format!("no CFBundleExecutable in {}", app.display()))?;
-            Ok(app.join("Contents/MacOS").join(name))
+            bundle_executable(app)
         }
         _ => {
             let beside = app.parent().unwrap_or(Path::new("."));
@@ -99,9 +92,22 @@ pub fn resolve_executable(app: &Path, tauri_appimage: bool) -> Result<PathBuf, S
     }
 }
 
+/// `Contents/MacOS/<CFBundleExecutable>` of a macOS bundle.
+pub fn bundle_executable(app: &Path) -> Result<PathBuf, String> {
+    let plist = fs::read_to_string(app.join("Contents/Info.plist"))
+        .map_err(|error| format!("{}/Contents/Info.plist: {error}", app.display()))?;
+    let name = plist
+        .split_once("<key>CFBundleExecutable</key>")
+        .and_then(|(_, rest)| rest.split_once("<string>"))
+        .and_then(|(_, rest)| rest.split_once("</string>"))
+        .map(|(name, _)| name.trim())
+        .ok_or(format!("no CFBundleExecutable in {}", app.display()))?;
+    Ok(app.join("Contents/MacOS").join(name))
+}
+
 /// Replaces the file log level (`memry_desktop::logging::init`): a `RUST_LOG=warn` in the shell
-/// would hide [`READY_LINE`].
-const DROPPED_VARS: [&str; 1] = ["RUST_LOG"];
+/// would hide [`READY_LINE`]. `ELECTRON_RUN_AS_NODE` would start an Electron build as Node.
+const DROPPED_VARS: [&str; 2] = ["RUST_LOG", "ELECTRON_RUN_AS_NODE"];
 
 /// A new temp folder for one run, removed when dropped: `memry-config.json` names `vault` as the
 /// current vault, and `telemetry.json` turns telemetry off, so no run reports itself as a new
@@ -137,7 +143,8 @@ pub fn fresh_profile(vault: &Path) -> std::io::Result<TempDir> {
 }
 
 /// The app's environment: this process's, without [`DROPPED_VARS`], with the profile's paths and
-/// the bench device.
+/// the bench device. `MEMRY_ELECTRON_PROFILE_DIR` names a folder that does not exist, so the
+/// Tauri app's first-launch import never reads an installed Electron profile (L190).
 pub fn child_env(
     parent: impl IntoIterator<Item = (OsString, OsString)>,
     profile: &Path,
@@ -151,6 +158,10 @@ pub fn child_env(
         ("MEMRY_DEVICE", OsString::from(device)),
         ("MEMRY_APP_DATA_DIR", profile.as_os_str().to_owned()),
         ("MEMRY_TEST_LOG_DIR", profile.join("logs").into_os_string()),
+        (
+            "MEMRY_ELECTRON_PROFILE_DIR",
+            profile.join("no-electron-profile").into_os_string(),
+        ),
     ] {
         env.insert(OsString::from(key), value);
     }
@@ -160,6 +171,7 @@ pub fn child_env(
 pub struct Running {
     process: AppProcess,
     pub log: PathBuf,
+    ready_line: &'static str,
 }
 
 /// A process this tool started: its pid, whether it has exited (and how), and a hard kill.
@@ -198,12 +210,20 @@ impl Started for Child {
     }
 }
 
-pub fn launch(executable: &Path, profile: &Path, device: &str) -> Result<Running, String> {
+/// Starts `executable` with `args`; it counts as ready once `ready_line` is in its `main.log`.
+pub fn launch(
+    executable: &Path,
+    args: &[OsString],
+    profile: &Path,
+    device: &str,
+    ready_line: &'static str,
+) -> Result<Running, String> {
     let env = child_env(std::env::vars_os(), profile, device);
     #[cfg(target_os = "macos")]
-    let process = disclaimed::spawn(executable, &env);
+    let process = disclaimed::spawn(executable, args, &env);
     #[cfg(not(target_os = "macos"))]
     let process = Command::new(executable)
+        .args(args)
         .env_clear()
         .envs(env)
         .stdin(Stdio::null())
@@ -215,6 +235,7 @@ pub fn launch(executable: &Path, profile: &Path, device: &str) -> Result<Running
     Ok(Running {
         process,
         log: profile.join("logs").join("main.log"),
+        ready_line,
     })
 }
 
@@ -223,19 +244,20 @@ impl Running {
         self.process.pid()
     }
 
-    /// Waits for [`READY_LINE`] in `main.log`; fails when the app exits first or the deadline
+    /// Waits for the ready line in `main.log`; fails when the app exits first or the deadline
     /// passes.
     pub fn wait_ready(&mut self) -> Result<Duration, String> {
         let started = Instant::now();
         loop {
-            if fs::read_to_string(&self.log).is_ok_and(|log| log.contains(READY_LINE)) {
+            if fs::read_to_string(&self.log).is_ok_and(|log| log.contains(self.ready_line)) {
                 return Ok(started.elapsed());
             }
             self.ensure_alive()?;
             interrupt::check()?;
             if started.elapsed() > READY_DEADLINE {
                 return Err(format!(
-                    "no {READY_LINE:?} in {} within {} s",
+                    "no {:?} in {} within {} s",
+                    self.ready_line,
                     self.log.display(),
                     READY_DEADLINE.as_secs()
                 ));
@@ -318,15 +340,25 @@ mod disclaimed {
         CString::new(bytes).map_err(|_| "a NUL byte in the path or environment".to_owned())
     }
 
-    pub fn spawn(executable: &Path, env: &BTreeMap<OsString, OsString>) -> Result<Spawned, String> {
+    pub fn spawn(
+        executable: &Path,
+        args: &[OsString],
+        env: &BTreeMap<OsString, OsString>,
+    ) -> Result<Spawned, String> {
         let path = c_string(executable.as_os_str().as_bytes())?;
+        let args: Vec<CString> = args
+            .iter()
+            .map(|arg| c_string(arg.as_bytes()))
+            .collect::<Result<_, _>>()?;
         let env: Vec<CString> = env
             .iter()
             .map(|(key, value)| c_string(&[key.as_bytes(), b"=", value.as_bytes()].concat()))
             .collect::<Result<_, _>>()?;
         let mut envp: Vec<*mut c_char> = env.iter().map(|var| var.as_ptr().cast_mut()).collect();
         envp.push(null_mut());
-        let argv = [path.as_ptr().cast_mut(), null_mut()];
+        let mut argv: Vec<*mut c_char> = vec![path.as_ptr().cast_mut()];
+        argv.extend(args.iter().map(|arg| arg.as_ptr().cast_mut()));
+        argv.push(null_mut());
         let set_disclaim = symbol(c"responsibility_spawnattrs_setdisclaim").map(|symbol| {
             // SAFETY: the symbol is `int responsibility_spawnattrs_setdisclaim(posix_spawnattr_t *, int)`.
             unsafe { std::mem::transmute::<*mut std::ffi::c_void, SetDisclaim>(symbol) }
@@ -434,19 +466,26 @@ mod tests {
     fn the_app_gets_the_profile_and_no_log_level_override() {
         let parent = [
             ("RUST_LOG", "warn"),
+            ("ELECTRON_RUN_AS_NODE", "1"),
             ("PATH", "/bin"),
             ("MEMRY_DEVICE", "dev"),
+            ("MEMRY_ELECTRON_PROFILE_DIR", ""),
         ]
         .map(|(key, value)| (OsString::from(key), OsString::from(value)));
         let env = child_env(parent, Path::new("/p"), DEVICE);
         let get = |key: &str| env.get(&OsString::from(key)).and_then(|v| v.to_str());
         assert_eq!(get("RUST_LOG"), None);
+        assert_eq!(get("ELECTRON_RUN_AS_NODE"), None);
         assert_eq!(get("PATH"), Some("/bin"));
         assert_eq!(get("MEMRY_DEVICE"), Some(DEVICE));
         assert_eq!(get("MEMRY_APP_DATA_DIR"), Some("/p"));
         assert_eq!(
             env.get(&OsString::from("MEMRY_TEST_LOG_DIR")),
             Some(&Path::new("/p").join("logs").into_os_string())
+        );
+        assert_eq!(
+            env.get(&OsString::from("MEMRY_ELECTRON_PROFILE_DIR")),
+            Some(&Path::new("/p").join("no-electron-profile").into_os_string())
         );
     }
 

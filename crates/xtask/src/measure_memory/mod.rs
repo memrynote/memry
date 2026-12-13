@@ -3,20 +3,25 @@
 //!
 //! Each run launches the app on a fresh profile ([`launch`]), waits for the vault to open,
 //! idles, then sums the processes the app owns ([`processes`]): app, web view, GPU and helper
-//! subtotals and the total, in MiB.
+//! subtotals and the total, in MiB. `--scenario note` idles on a restored note tab
+//! ([`scenario`]); `--electron` measures an Electron release the same way ([`electron`]).
 
+pub mod electron;
 pub mod interrupt;
 pub mod launch;
 pub mod processes;
+pub mod scenario;
 
-use std::path::PathBuf;
+use std::ffi::OsString;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use serde_json::{Value, json};
 
 use processes::{Kind, Proc};
+use scenario::{NoteTab, Scenario};
 
-pub const USAGE: &str = "usage: cargo xtask measure-memory --app <path> [--vault <dir>] [--runs 3] [--idle 60] [--out <file.json>] [--tauri-appimage]";
+pub const USAGE: &str = "usage: cargo xtask measure-memory --app <path> [--vault <dir>] [--scenario home|note] [--runs 3] [--idle 60] [--out <file.json>] [--tauri-appimage | --electron]";
 
 #[derive(Debug, PartialEq, Eq)]
 pub struct Args {
@@ -26,6 +31,9 @@ pub struct Args {
     pub idle_secs: u64,
     pub out: Option<PathBuf>,
     pub tauri_appimage: bool,
+    pub scenario: Scenario,
+    /// `--app` is an Electron release ([`electron`]).
+    pub electron: bool,
 }
 
 /// `--flag value` or `--flag=value`, after the `--` that `pnpm bench:memory -- ...` passes on.
@@ -35,7 +43,8 @@ pub fn parse_args(args: &[String]) -> Result<Args, String> {
         _ => args,
     };
     let (mut app, mut vault, mut out) = (None, None, None);
-    let (mut runs, mut idle_secs, mut tauri_appimage) = (3, 60, false);
+    let (mut runs, mut idle_secs, mut tauri_appimage, mut electron) = (3, 60, false, false);
+    let mut scenario = Scenario::Home;
     let positive = |flag: &str, value: String| {
         value
             .parse::<u64>()
@@ -49,8 +58,9 @@ pub fn parse_args(args: &[String]) -> Result<Args, String> {
             Some((flag, value)) => (flag, Some(value.to_owned())),
             None => (arg.as_str(), None),
         };
-        if flag == "--tauri-appimage" && inline.is_none() {
-            tauri_appimage = true;
+        if inline.is_none() && matches!(flag, "--tauri-appimage" | "--electron") {
+            electron |= flag == "--electron";
+            tauri_appimage |= flag == "--tauri-appimage";
             continue;
         }
         let value = inline
@@ -62,8 +72,14 @@ pub fn parse_args(args: &[String]) -> Result<Args, String> {
             "--out" => out = Some(PathBuf::from(value)),
             "--runs" => runs = positive(flag, value)? as usize,
             "--idle" => idle_secs = positive(flag, value)?,
+            "--scenario" => scenario = Scenario::parse(&value)?,
             other => return Err(format!("unknown argument: {other}\n{USAGE}")),
         }
+    }
+    if tauri_appimage && electron {
+        return Err(format!(
+            "--tauri-appimage and --electron exclude each other\n{USAGE}"
+        ));
     }
     Ok(Args {
         app: app.ok_or(format!("--app is required\n{USAGE}"))?,
@@ -72,6 +88,8 @@ pub fn parse_args(args: &[String]) -> Result<Args, String> {
         idle_secs,
         out,
         tauri_appimage,
+        scenario,
+        electron,
     })
 }
 
@@ -192,6 +210,8 @@ pub fn report(args: &Args, vault: &std::path::Path, samples: &[Sample]) -> Value
             "platform": std::env::consts::OS,
             "arch": std::env::consts::ARCH,
             "metric": METRIC,
+            "build": if args.electron { "electron" } else { "tauri" },
+            "scenario": args.scenario.label(),
             "app": args.app,
             "vault": vault,
             "runs": args.runs,
@@ -210,18 +230,94 @@ const METRIC: &str = if cfg!(target_os = "macos") {
     "Pss"
 };
 
+/// The binary a run starts: its path, the arguments it needs first, and which app it is.
+struct Target {
+    executable: PathBuf,
+    lead: Vec<OsString>,
+    electron: bool,
+}
+
+fn start(
+    target: &Target,
+    profile: &Path,
+    device: &str,
+    debug_port: Option<u16>,
+) -> Result<launch::Running, String> {
+    let (args, ready_line) = if target.electron {
+        let args = electron::prepare(profile, device, &target.lead, debug_port)
+            .map_err(|e| format!("electron profile: {e}"))?;
+        (args, electron::READY_LINE)
+    } else {
+        (target.lead.clone(), launch::READY_LINE)
+    };
+    launch::launch(&target.executable, &args, profile, device, ready_line)
+}
+
+/// The id of the note titled `title`. A vault the app never indexed has none yet: one discarded
+/// launch opens it and waits until the note is in `data.db`.
+fn indexed_note(
+    target: &Target,
+    vault: &Path,
+    device: &str,
+    title: &str,
+) -> Result<String, String> {
+    if let Some(id) = scenario::note_id(vault, title, target.electron) {
+        return Ok(id);
+    }
+    println!("  warm-up launch: indexing the vault for the note {title:?}");
+    let profile = launch::fresh_profile(vault).map_err(|e| format!("profile: {e}"))?;
+    let mut app = start(target, profile.path(), device, None)?;
+    let id = (|| -> Result<String, String> {
+        app.wait_ready()?;
+        let started = std::time::Instant::now();
+        loop {
+            if let Some(id) = scenario::note_id(vault, title, target.electron) {
+                return Ok(id);
+            }
+            if started.elapsed() > INDEX_DEADLINE {
+                return Err(format!("the app never indexed the note {title:?}"));
+            }
+            app.idle(Duration::from_millis(500))?;
+        }
+    })();
+    if let Some(warning) = app.quit() {
+        println!("    warning: {warning}");
+    }
+    id
+}
+
+const INDEX_DEADLINE: Duration = Duration::from_secs(300);
+
 fn run_once(
-    executable: &std::path::Path,
-    vault: &std::path::Path,
+    target: &Target,
+    vault: &Path,
     device: &str,
     idle: Duration,
+    note: Option<&NoteTab>,
 ) -> Result<Sample, String> {
     // Removed when this returns, after the quit, on success and failure alike.
     let profile = launch::fresh_profile(vault).map_err(|e| format!("profile: {e}"))?;
-    let mut app = launch::launch(executable, profile.path(), device)?;
+    let entries =
+        note.map(|note| scenario::entries(vault, note, chrono::Utc::now().timestamp_millis()));
+    let mut debug_port = None;
+    if let Some(entries) = &entries {
+        if target.electron {
+            debug_port = Some(electron::free_port().map_err(|e| format!("debug port: {e}"))?);
+        } else {
+            scenario::write_pending(profile.path(), entries)
+                .map_err(|e| format!("tab state: {e}"))?;
+        }
+    }
+    let mut app = start(target, profile.path(), device, debug_port)?;
     let sampled = (|| -> Result<Sample, String> {
         let ready = app.wait_ready()?;
+        if let (Some(port), Some(entries)) = (debug_port, &entries) {
+            electron::prime(port, entries, &mut app)?;
+        }
         app.idle(idle)?;
+        if entries.is_some() && !target.electron {
+            scenario::ensure_applied(profile.path())?;
+        }
         let root = app.pid();
         let procs = processes::snapshot();
         let attribution =
@@ -239,7 +335,20 @@ fn run_once(
 pub fn run(args: &[String]) -> Result<(), String> {
     let args = parse_args(args)?;
     let device = launch::device(std::env::var("MEMRY_DEVICE").ok().as_deref())?;
-    let executable = launch::resolve_executable(&args.app, args.tauri_appimage)?;
+    let target = if args.electron {
+        let (executable, lead) = electron::resolve(&args.app)?;
+        Target {
+            executable,
+            lead,
+            electron: true,
+        }
+    } else {
+        Target {
+            executable: launch::resolve_executable(&args.app, args.tauri_appimage)?,
+            lead: Vec::new(),
+            electron: false,
+        }
+    };
     let vault = args
         .vault
         .clone()
@@ -254,20 +363,30 @@ pub fn run(args: &[String]) -> Result<(), String> {
         ));
     }
     interrupt::install();
+    let note = match args.scenario {
+        Scenario::Home => None,
+        Scenario::Note => {
+            let title = scenario::first_note_title(&vault)?;
+            let id = indexed_note(&target, &vault, &device, &title)?;
+            Some(NoteTab { id, title })
+        }
+    };
     println!(
-        "measure-memory: {} on {}, {} run(s), {} s idle, metric {METRIC}",
-        executable.display(),
+        "measure-memory: {} on {}, scenario {}, {} run(s), {} s idle, metric {METRIC}",
+        target.executable.display(),
         vault.display(),
+        args.scenario.label(),
         args.runs,
         args.idle_secs
     );
     let mut samples = Vec::new();
     for run in 1..=args.runs {
         let sample = run_once(
-            &executable,
+            &target,
             &vault,
             &device,
             Duration::from_secs(args.idle_secs),
+            note.as_ref(),
         )?;
         println!(
             "  run {run}: total {:.1} MiB (app {:.1}, webview {:.1}, gpu {:.1}, helper {:.1}; {} processes, {}; vault ready after {} ms)",
@@ -345,6 +464,66 @@ mod tests {
         );
         assert!(parse_args(&strings(&["--runs", "2"])).is_err());
         assert!(parse_args(&strings(&["--app", "x", "--idle", "0"])).is_err());
+    }
+
+    #[test]
+    fn the_scenario_and_the_electron_flag_parse_and_exclude_the_appimage_flag() {
+        let args = parse_args(&strings(&[
+            "--app",
+            "/a/M.app",
+            "--electron",
+            "--scenario=note",
+        ]))
+        .expect("parsed");
+        assert_eq!((args.electron, args.scenario), (true, Scenario::Note));
+        let default = parse_args(&strings(&["--app", "/a/M.app"])).expect("parsed");
+        assert_eq!(
+            (default.electron, default.scenario),
+            (false, Scenario::Home)
+        );
+        assert!(parse_args(&strings(&["--app", "x", "--scenario", "settings"])).is_err());
+        assert!(
+            parse_args(&strings(&["--app", "x", "--electron", "--tauri-appimage"]))
+                .is_err_and(|e| e.contains("exclude each other"))
+        );
+    }
+
+    /// An Electron release's main process with its Chromium helpers, children of it on every OS.
+    #[test]
+    fn electron_helpers_are_summed_by_their_chromium_type() {
+        let helper = |pid, name: &str, kind: &str| Proc {
+            pid,
+            parent: Some(10),
+            name: name.to_owned(),
+            cmd: format!("/x/{name} --type={kind} --user-data-dir=/tmp/p"),
+            private_bytes: 0,
+        };
+        let procs = vec![
+            Proc {
+                pid: 10,
+                parent: Some(1),
+                name: "MemryNote".to_owned(),
+                cmd: "/x/MemryNote --user-data-dir=/tmp/p".to_owned(),
+                private_bytes: 0,
+            },
+            helper(11, "MemryNote Helper (Renderer)", "renderer"),
+            helper(12, "MemryNote Helper (GPU)", "gpu-process"),
+            helper(13, "MemryNote Helper", "utility"),
+            helper(14, "MemryNote Helper (Renderer)", "renderer"),
+            Proc {
+                parent: Some(1),
+                ..helper(30, "Other Helper (Renderer)", "renderer")
+            },
+        ];
+        let attribution = processes::attribute(&procs, 10, processes::Responsibility::NotUsed);
+        assert_eq!(attribution.pids, vec![10, 11, 12, 13, 14]);
+        let mib = 1024 * 1024;
+        let sample =
+            measure(&procs, 10, attribution, |p| Some(u64::from(p.pid) * mib)).expect("sample");
+        assert_eq!(
+            Kind::ALL.map(|kind| sample.subtotal(kind)),
+            [10 * mib, 25 * mib, 12 * mib, 13 * mib]
+        );
     }
 
     #[test]
