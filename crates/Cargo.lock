@@ -10319,10 +10319,12 @@ dependencies = [
  "libc",
  "memry-core",
  "memry-desktop",
+ "rusqlite",
  "serde_json",
  "sha2 0.11.0",
  "sysinfo",
  "tempfile",
+ "tungstenite",
  "windows",
 ]
 

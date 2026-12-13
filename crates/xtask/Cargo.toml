@@ -18,6 +18,11 @@ chrono = { version = "0.4.45", default-features = false, features = ["clock"] }
 sysinfo = { version = "0.39.6", default-features = false, features = ["system"] }
 # `measure-memory`: one temp profile per run, removed when the run ends.
 tempfile = "3"
+# `measure-memory --scenario note`: the id the app gave the note, read from the vault's data.db.
+rusqlite = { workspace = true }
+# `measure-memory --electron --scenario note`: the CDP socket that restores the note tab. Already
+# built for memry-desktop (through tokio-tungstenite); the blocking client, no TLS.
+tungstenite = { version = "0.30.0", default-features = false, features = ["handshake"] }
 
 [target.'cfg(unix)'.dependencies]
 # `measure-memory`: `proc_pid_rusage` (macOS footprint) and `dlsym` (the responsibility API).
