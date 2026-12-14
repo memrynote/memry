@@ -106,6 +106,41 @@ describe('the packed-bundle check', { skip }, () => {
 })
 
 for (const file of ['update-bridge-rehearsal.yml', 'publish-release.yml']) {
+  it(
+    `${file} reports unsigned phases without copying logs or masking build failures`,
+    { skip },
+    () => {
+      const step = stepRun(workflow(file), 'Build bundle (unsigned)')
+        .replaceAll('${{ matrix.triple }}', 'aarch64-apple-darwin')
+        .replaceAll('scripts/release/', `${here}/`)
+      const run = (status) =>
+        bash(
+          `export GITHUB_STEP_SUMMARY="$RUNNER_TEMP/summary"\ntrap 'cat "$GITHUB_STEP_SUMMARY"' EXIT\n${step}`,
+          {
+            env: { VERSION: '2099.101.1' },
+            stubs: {
+              pnpm: `echo '✓ built in 3m 5s'
+            echo 'Finished \`release\` profile [optimized] target(s) in 80m 46s' >&2
+            echo 'private diagnostic' >&2
+            if [ ${status} != 0 ]; then exit ${status}; fi
+            echo 'Bundling MemryNote.app (/private/build/MemryNote.app)' >&2
+            echo 'Finished 1 bundle at:' >&2`
+            }
+          }
+        )
+      const success = run(0)
+      assert.equal(success.status, 0, success.stderr)
+      const summary = success.stdout.split('### Unsigned macOS build')[1]
+      assert.match(summary, /Vite.*3m 5s/)
+      assert.match(summary, /Cargo.*80m 46s/)
+      assert.match(summary, /Bundling.*[0-9.]+ s/)
+      assert.doesNotMatch(summary, /private/)
+      const failure = run(42)
+      assert.equal(failure.status, 42)
+      assert.match(failure.stdout, /Bundling.*unavailable/)
+    }
+  )
+
   it(`${file} checks every Windows executable and DLL for a VC++ redistributable import`, () => {
     const script = stepRun(workflow(file), 'Check the exe needs no VC++ redistributable')
     const checked = [...script.matchAll(/pe-imports\.mjs pack\/(\S+)/g)].map((match) => match[1])

@@ -276,9 +276,10 @@ jobs:
         # tauri.release.conf.json's externalBin replaces the macOS one, so the macOS release config
         # lists the EventKit helper again (build.rs builds it; payload-manifest.json requires it).
         run: |
+          set -o pipefail
           pnpm --filter @memry/desktop-tauri exec tauri build --target ${{ matrix.triple }} --bundles app \
             --config src-tauri/tauri.release.conf.json --config src-tauri/tauri.release.macos.conf.json \
-            --config "$RUNNER_TEMP/release-inputs/version.conf.json"
+            --config "$RUNNER_TEMP/release-inputs/version.conf.json" 2>&1 | node scripts/release/macos-build-timings.mjs
 
       - name: Import signing identity
         env:
