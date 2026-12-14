@@ -44,8 +44,11 @@ enum EditorToolbarItem: String, CaseIterable, Identifiable {
 struct EditorKeyboardToolbar: View {
     let session: EditorSession
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    /// The toolbar row's top on screen, once laid out.
+    /// The toolbar row's top on screen, once it has held there
+    /// (`SuggestionMenuHeight.settle`).
     @State private var rowTop: CGFloat?
+    /// Where the last layout put the row.
+    @State private var laidOutRowTop: CGFloat?
 
     private var showsFormat: Bool { session.formatting && session.panel == .none }
 
@@ -87,7 +90,12 @@ struct EditorKeyboardToolbar: View {
                             .chromeGlass(in: .circle)
                     }
                 }
-                .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { rowTop = $0 }
+                .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { laidOutRowTop = $0 }
+                .task(id: laidOutRowTop) {
+                    try? await Task.sleep(for: SuggestionMenuHeight.settle)
+                    guard !Task.isCancelled else { return }
+                    rowTop = laidOutRowTop
+                }
             }
             .measuredColumn(Tokens.Size.reading)
             .padding(.horizontal, Tokens.Space.small)
@@ -499,6 +507,15 @@ private struct SuggestionScroll<Rows: View>: View {
 /// the row, and never less than one row.
 enum SuggestionMenuHeight {
     static let rows: CGFloat = Tokens.Size.minimumHitArea * 4
+
+    /// How long the row holds its place before the cap follows it (#7285).
+    /// A new menu height is laid out in the accessory's old frame before
+    /// UIKit resizes it, and the keys hiding move the accessory off screen:
+    /// for a layout pass the row sits elsewhere. A cap read from that pass
+    /// gave the menu a new height, and its resize a new pass, so the keyboard
+    /// relaid itself over and over. A real move, such as a rotation or a
+    /// hardware keyboard, holds.
+    static let settle: Duration = .milliseconds(150)
 
     /// `rowTop` is the toolbar row's top on screen, `nil` before layout.
     static func max(rowTop: CGFloat?, safeTop: CGFloat) -> CGFloat {
