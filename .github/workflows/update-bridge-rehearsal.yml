@@ -61,6 +61,8 @@ env:
   ELECTRON_TAG: ${{ inputs.electron_tag }}
   TAURI_BASE: ${{ inputs.tauri_base }}
 
+# Like publish-release, keep Cargo state local to each job. The dispatch ref does not
+# identify the checked-out source_ref, and the shared cache has no spare capacity.
 jobs:
   validate:
     name: Validate inputs
@@ -82,8 +84,7 @@ jobs:
     if: inputs.tauri_base == ''
     name: Windows payload (${{ matrix.target }})
     runs-on: ${{ matrix.os }}
-    # Cold-cache builds (#7384, run 48404969570): sidecars 26-34 min, the app 38 min on x64 and over
-    # 53 on arm64. The build steps time out first, so a slow build fails and its cache still saves.
+    # Cold builds (#7384): sidecars 26-34 min, the app 38 min on x64 and over 53 on arm64.
     timeout-minutes: 150
     strategy:
       fail-fast: false
@@ -108,12 +109,6 @@ jobs:
       # without assembly (the btls-sys patch in crates/Cargo.toml).
       - if: runner.arch == 'X64'
         uses: ilammy/setup-nasm@72793074d3c8cdda771dba85f6deafe00623038b # v1.5.2
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: crates
-          key: ${{ matrix.os }}
-          save-if: ${{ github.ref == 'refs/heads/feat/tauri-v2' }}
-          cache-on-failure: true
       - run: pnpm install --frozen-lockfile --ignore-scripts
       # The release bundle (#3556 S1): the memry-ml-worker sidecar links ONNX Runtime and Tesseract
       # statically. The ONNX Runtime archives are releases of memrynote/memry, not of the repo the
@@ -163,9 +158,8 @@ jobs:
     if: inputs.tauri_base == ''
     name: macOS pack (${{ matrix.target }})
     runs-on: ${{ matrix.os }}
-    # Cold-cache builds (#7384, run 48404969570): sidecars 37 min on arm64 and 64 on x64, the bundle
-    # over 78 and 48 min until cancelled. The build steps time out first, so a slow build fails and
-    # its cache still saves, and the job leaves room for signing, notarization and the pack.
+    # Intel sidecars reached 100 min (#7591). Allow 10 more, leaving 100 for the bundle
+    # and 10 for setup, signing, notarization and packing at both step limits.
     timeout-minutes: 220
     strategy:
       fail-fast: false
@@ -186,12 +180,6 @@ jobs:
         with:
           toolchain: '1.98.1'
           targets: ${{ matrix.triple }}
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: crates
-          key: ${{ matrix.os }}
-          save-if: ${{ github.ref == 'refs/heads/feat/tauri-v2' }}
-          cache-on-failure: true
       - run: pnpm install --frozen-lockfile --ignore-scripts
       - uses: actions/setup-dotnet@v4
         with:
@@ -209,7 +197,7 @@ jobs:
         with:
           save: ${{ github.ref == 'refs/heads/feat/tauri-v2' }}
       - name: Build the sidecars and fetch pdfium
-        timeout-minutes: 80
+        timeout-minutes: 110
         run: node apps/desktop-tauri/scripts/build-sidecars.mjs --target ${{ matrix.triple }}
       - name: Build bundle (unsigned)
         timeout-minutes: 100
@@ -319,8 +307,7 @@ jobs:
     if: inputs.tauri_base == ''
     name: Linux pack
     runs-on: ubuntu-22.04
-    # Cold-cache builds (#7384, run 48404969570): sidecars 24 min, the AppImage 39. The build steps
-    # time out first, so a slow build fails and its cache still saves.
+    # Cold builds (#7384): sidecars 24 min, the AppImage 39.
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v6
@@ -334,12 +321,6 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           toolchain: '1.98.1'
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: crates
-          key: ubuntu-22.04
-          save-if: ${{ github.ref == 'refs/heads/feat/tauri-v2' }}
-          cache-on-failure: true
       - name: Install system libraries
         run: |
           sudo apt-get update
