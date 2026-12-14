@@ -159,7 +159,7 @@ enum SettingsCopy {
 
     // Features
     static let home = "Home"
-    static let featuresFooter = "Off hides the module on this \(ThisDevice.noun). Nothing is deleted and sync keeps running. Notes and More are always on."
+    static let featuresFooter = "Tap Edit to change the tab order; tabs that do not fit the bar sit under Menu. Off hides the module on this \(ThisDevice.noun). Nothing is deleted and sync keeps running. Notes and Menu are always on."
     static let keepOne = "Keep at least one on."
 
     // About

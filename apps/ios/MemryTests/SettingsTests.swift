@@ -59,6 +59,23 @@ struct SettingsTests {
         #expect(store.journal.weekdayTemplates[5] == "gratitude-journal")
     }
 
+    @Test func a_rail_order_write_syncs_the_whole_list_and_places_the_bar() async throws {
+        let (_, core) = try Self.vault()
+        let tabs = VaultTabOrder.shared
+        let before = tabs.saved
+        defer { tabs.update(before) }
+        try core.set(path: "sidebar.navCollapsed", json: "true")
+        let store = SettingsStore(core: core)
+        await store.load()
+        let rail = ["home", "calendar", "tasks", "journal", "inbox", "graph"]
+        await store.setRailOrder(rail)
+        let sidebar = try Self.payload(core)["sidebar"] as? [String: Any]
+        #expect(sidebar?["railOrder"] as? [String] == rail)
+        #expect(sidebar?["navCollapsed"] as? Bool == true)
+        #expect(tabs.saved == rail)
+        #expect(store.failure == nil)
+    }
+
     @Test func a_refused_write_puts_the_old_value_back_and_says_why() async throws {
         let store = SettingsStore(core: RefusingSettings())
         await store.load()
@@ -67,6 +84,9 @@ struct SettingsTests {
         #expect(store.failure != nil)
         await store.setReviewReminder(enabled: true, time: "07:30")
         #expect(store.review.enabled == false)
+        let before = VaultTabOrder.shared.saved
+        await store.setRailOrder(["calendar"] + before)
+        #expect(VaultTabOrder.shared.saved == before)
     }
 
     @Test func weekday_and_review_writes_round_trip() async throws {

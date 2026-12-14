@@ -135,7 +135,9 @@ struct VaultTabsView<Notes: View, Tasks: View, Journal: View, More: View>: View 
                     }
                 }
             )) {
-                ForEach(layout.bar, id: \.self) { page in
+                // Keyed by slot, not page (`VaultTabLayout.Slot`).
+                ForEach(layout.slots, id: \.self) { slot in
+                    let page = slot.page
                     Tab(page.title, systemImage: page.symbol, value: ShellTab.page(page)) {
                         shown(page)
                     }
