@@ -37,6 +37,31 @@ struct VaultTabLayoutTests {
         #expect(layout.menu.isEmpty)
     }
 
+    // MARK: Reordering on the phone (Features)
+
+    @Test func a_phone_drag_on_a_never_dragged_rail_writes_desktops_full_rail() {
+        let rail = VaultTabLayout.reordering([], to: [.calendar, .tasks, .journal, .inbox])
+        #expect(rail == ["home", "calendar", "tasks", "journal", "inbox", "graph"])
+        let layout = VaultTabLayout(savedOrder: rail, isShown: all)
+        #expect(layout.bar.prefix(2) == [.notes, .calendar])
+        #expect(VaultTabLayout.compactOrder(rail) == [.calendar, .tasks, .journal, .inbox])
+    }
+
+    @Test func a_phone_drag_keeps_home_graph_and_unknown_ids_in_their_slots() {
+        let saved = ["graph", "canvas", "inbox", "home", "journal", "calendar", "tasks"]
+        let rail = VaultTabLayout.reordering(saved, to: [.tasks, .calendar, .inbox, .journal])
+        #expect(rail == ["graph", "canvas", "tasks", "home", "calendar", "inbox", "journal"])
+    }
+
+    /// A tab that moves gets a new identity, so the bar redraws its icon;
+    /// Notes keeps its own, so its stack survives every reorder.
+    @Test func a_moved_page_gets_a_new_tab_identity_and_notes_keeps_its_own() {
+        let before = VaultTabLayout(savedOrder: ["calendar", "tasks", "inbox", "journal"], isShown: all).slots
+        let after = VaultTabLayout(savedOrder: ["inbox", "calendar", "tasks", "journal"], isShown: all).slots
+        #expect(before.first == after.first)
+        #expect(Set(before).intersection(after).map(\.page) == [.notes])
+    }
+
     @Test func a_page_behind_menu_selects_menu_and_shows_under_it() {
         let layout = VaultTabLayout(savedOrder: [], isShown: all)
         #expect(layout.barSelection(for: .calendar) == .more)

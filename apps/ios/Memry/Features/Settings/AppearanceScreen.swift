@@ -150,18 +150,24 @@ struct FontScreen: View {
     }
 }
 
-/// Artboard 14. The last shipped feature that is on refuses to turn off.
+/// Artboard 14. The last shipped feature that is on refuses to turn off. The
+/// rows follow the tab bar, and dragging one reorders the bar and desktop's
+/// rail with it (`VaultTabLayout`).
 struct FeaturesScreen: View {
     let local: LocalSettings
+    let store: SettingsStore
     @State private var refused = false
+    private let order = VaultTabOrder.shared
 
     var body: some View {
         List {
+            if let failure = store.failure { Section { ErrorNotice(error: failure, code: nil) } }
             Section {
-                ForEach(AppFeature.allCases.filter(SettingsFeatureGates.isShipped)) { feature in
+                ForEach(features) { feature in
                     SettingsToggleRow(title: title(feature), isOn: binding(feature),
                                       identifier: "settings.features.\(feature.rawValue)")
                 }
+                .onMove(perform: move)
             } footer: {
                 SettingsFooter(refused ? SettingsCopy.keepOne : SettingsCopy.featuresFooter)
             }
@@ -169,6 +175,9 @@ struct FeaturesScreen: View {
         .settingsList()
         .navigationTitle(SettingsCopy.features)
         .navigationBarTitleDisplayMode(.inline)
+        // Edit mode shows the drag handles and disables the toggles, so it is
+        // the user's to turn on, as in Reminders.
+        .toolbar { EditButton().accessibilityIdentifier("settings.features.edit") }
     }
 
     private func title(_ feature: AppFeature) -> String {
@@ -179,6 +188,21 @@ struct FeaturesScreen: View {
         case .tasks: SettingsCopy.tasks
         case .calendar: CalendarCopy.title
         }
+    }
+
+    private var pages: [VaultTab] {
+        VaultTabLayout.compactOrder(order.saved).filter { AppFeature(rawValue: $0.rawValue).map(SettingsFeatureGates.isShipped) ?? false }
+    }
+
+    private var features: [AppFeature] {
+        pages.compactMap { AppFeature(rawValue: $0.rawValue) }
+    }
+
+    private func move(from source: IndexSet, to destination: Int) {
+        var moved = pages
+        moved.move(fromOffsets: source, toOffset: destination)
+        let rail = VaultTabLayout.reordering(order.saved, to: moved)
+        Task { await store.setRailOrder(rail) }
     }
 
     private func binding(_ feature: AppFeature) -> Binding<Bool> {
