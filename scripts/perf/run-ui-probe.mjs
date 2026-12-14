@@ -470,6 +470,7 @@ export async function stopAll() {
 async function main() {
   const options = parseOptions(process.argv.slice(2))
   Object.assign(options, checkInputs(options))
+  const startedAt = new Date().toISOString()
   const root = mkdtempSync(join(tmpdir(), 'memry-ui-probe-'))
   const removeRoot = () =>
     rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 })
@@ -499,7 +500,7 @@ async function main() {
   console.log(table(results))
   if (options.json) {
     const report = {
-      startedAt: new Date().toISOString(),
+      startedAt,
       os: process.platform,
       arch: process.arch,
       apps: results
