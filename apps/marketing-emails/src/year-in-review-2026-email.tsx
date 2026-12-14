@@ -1,15 +1,30 @@
 // Covers v2026-06-30..v2026-12-11.2 and the iPhone and iPad TestFlight beta.
 import type { CSSProperties, ReactElement } from 'react'
-import { Body, Container, Head, Heading, Hr, Html, Img, Link, Preview, Text } from 'react-email'
+import {
+  Body,
+  Button,
+  Container,
+  Head,
+  Heading,
+  Hr,
+  Html,
+  Img,
+  Link,
+  Preview,
+  Section,
+  Text
+} from 'react-email'
 import { EmailFooter } from './email-footer'
 import { trackedMemryUrl, WAITLIST_CAMPAIGNS } from './tracking-links'
 
 export const yearInReview2026Content = {
-  subject: 'Memrynote in 2026: Our first six months',
+  subject: 'MemryNote in 2026: Our first six months',
   preview: 'Eight highlights from the beta, a thank-you, and what’s ahead in 2027.'
 } as const
 
 const campaign = WAITLIST_CAMPAIGNS.yearInReview2026
+const proUrl = trackedMemryUrl('/pricing', campaign, 'pro')
+const believerUrl = trackedMemryUrl('/pricing', campaign, 'believer')
 const highlights = [
   {
     name: 'iPhone and iPad beta',
@@ -73,12 +88,12 @@ export default function YearInReview2026Email({
           <Img
             src="https://memrynote.com/email/2026-12/year-in-review.png"
             width="560"
-            alt="Memrynote in 2026: Our first six months. Eight highlights from the beta."
+            alt="MemryNote in 2026: Our first six months. Eight highlights from the beta."
             style={styles.mediaImage}
           />
           <Text style={styles.paragraph}>{firstName ? `Hi ${firstName},` : 'Hi there,'}</Text>
           <Text style={styles.paragraph}>
-            It’s hard to believe we opened the Memrynote beta just six months ago. Back in June, you
+            It’s hard to believe we opened the MemryNote beta just six months ago. Back in June, you
             needed a computer to use it. Now you can pull out your phone, scan a page from your
             notebook, and find it on your laptop later.
           </Text>
@@ -117,12 +132,12 @@ export default function YearInReview2026Email({
             What’s ahead in 2027?
           </Heading>
           <Text style={styles.paragraph}>
-            We’re working on bringing Memrynote to Android, making the desktop app faster and
+            We’re working on bringing MemryNote to Android, making the desktop app faster and
             lighter, and giving you more ways to write by hand and mark up PDFs on iPad.
           </Text>
           <Text style={styles.paragraph}>
             Thank you for helping us get this far in six months. Every time you’ve written to say
-            “here’s how I use Memrynote” or “here’s where I got stuck,” you’ve helped me decide what
+            “here’s how I use MemryNote” or “here’s where I got stuck,” you’ve helped me decide what
             to work on next.
           </Text>
           <Text style={styles.paragraph}>
@@ -144,6 +159,30 @@ export default function YearInReview2026Email({
             <br />
             Kaan
           </Text>
+          <Hr style={styles.divider} />
+          <Section style={styles.support}>
+            <Text style={styles.paragraph}>
+              If you like what we’re building at MemryNote and would like to support us, consider{' '}
+              <Link href={believerUrl} style={styles.link}>
+                becoming a Believer
+              </Link>{' '}
+              or signing up for{' '}
+              <Link href={proUrl} style={styles.link}>
+                MemryNote Pro
+              </Link>
+              .
+            </Text>
+            <Text style={styles.buttonRow}>
+              <Button href={proUrl} style={{ ...styles.button, backgroundColor: '#2862d8' }}>
+                Get MemryNote Pro
+              </Button>
+            </Text>
+            <Text style={styles.buttonRow}>
+              <Button href={believerUrl} style={{ ...styles.button, backgroundColor: '#c34609' }}>
+                Become a Believer
+              </Button>
+            </Text>
+          </Section>
           <Hr style={styles.divider} />
           <EmailFooter campaign={campaign} />
         </Container>
@@ -202,6 +241,16 @@ const styles = {
     color: accent,
     fontWeight: 600,
     textDecoration: 'underline'
+  },
+  support: { padding: '0 0 22px' },
+  buttonRow: { margin: '14px 0 0', textAlign: 'center' },
+  button: {
+    color: '#ffffff',
+    fontSize: '14px',
+    fontWeight: 600,
+    padding: '12px 20px',
+    borderRadius: '9px',
+    textDecoration: 'none'
   },
   mediaImage: {
     display: 'block',
