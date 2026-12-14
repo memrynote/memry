@@ -235,11 +235,11 @@ fn templates_match_the_design() {
         "the app binary needs no Electron headless switches"
     );
     let windows = Launcher(PathBuf::from(
-        r"C:\Users\a\AppData\Local\MemryNote\current\Memrynote.exe",
+        r"C:\Users\Ö %TEMP%\AppData\Local\MemryNote\current\Memrynote.exe",
     ));
-    assert_eq!(
-        shim::render(Platform::Win32, &windows),
-        "@echo off\r\n@rem Memry terminal command shim\r\n\"C:\\Users\\a\\AppData\\Local\\MemryNote\\current\\Memrynote.exe\" --cli %*\r\n"
+    let script = shim::render(Platform::Win32, &windows);
+    assert!(
+        script.contains(r#"C:\Users\Ö %%TEMP%%\AppData\Local\MemryNote\current\Memrynote.exe"#)
     );
     let image = Launcher(PathBuf::from("/home/a/Apps/Memry$`\"\\.AppImage"));
     assert_eq!(
@@ -267,6 +267,38 @@ fn windows_shim_is_a_cmd_file_in_windows_apps() {
     assert_eq!(status.shim_path, windows_apps.join("memrynote.cmd"));
 }
 
+#[cfg(unix)]
+#[test]
+fn the_deb_gui_shadows_the_command_until_the_shim_dir_is_first() {
+    use std::os::unix::fs::PermissionsExt;
+    use std::process::Command;
+
+    let root = tempfile::tempdir().unwrap();
+    let system = root.path().join("usr-bin");
+    let bin = root.path().join("local-bin");
+    fs::create_dir(&system).unwrap();
+    let gui = system.join("memrynote");
+    fs::write(&gui, "#!/bin/sh\nprintf '%s\\n' \"$@\"\n").unwrap();
+    fs::set_permissions(&gui, fs::Permissions::from_mode(0o755)).unwrap();
+    let mut opts = options(Platform::Linux, &bin, gui);
+    let run = |path: &str| {
+        Command::new("memrynote")
+            .env("PATH", path)
+            .args(["--json", "vault", "current"])
+            .output()
+            .unwrap()
+            .stdout
+    };
+    opts.path_env = format!("{}:{}", system.display(), bin.display());
+    let status = shim::install(&opts).unwrap();
+    assert_eq!(run(&opts.path_env), b"--json\nvault\ncurrent\n");
+    assert!(status.installed && !status.in_path);
+    assert!(status.path_hint.unwrap().contains("beginning of PATH"));
+    opts.path_env = format!("{}:{}", bin.display(), system.display());
+    assert!(shim::status(&opts).unwrap().in_path);
+    assert_eq!(run(&opts.path_env), b"--cli\n--json\nvault\ncurrent\n");
+}
+
 #[test]
 fn prefers_a_writable_dir_on_path_and_hints_otherwise() {
     let root = tempfile::tempdir().unwrap();
@@ -287,7 +319,7 @@ fn prefers_a_writable_dir_on_path_and_hints_otherwise() {
     assert_eq!(
         status.path_hint,
         Some(format!(
-            "Add {} to PATH, then reopen your terminal.",
+            "Add {} to the beginning of PATH, then reopen your terminal.",
             first.display()
         ))
     );

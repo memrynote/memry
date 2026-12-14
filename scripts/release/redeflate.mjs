@@ -20,6 +20,7 @@ import { createHash } from 'node:crypto'
 import { mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
+import { inflateRawSync } from 'node:zlib'
 
 import { assetNames } from './vpk-args.mjs'
 
@@ -83,42 +84,56 @@ export function zipEntries(zip) {
   for (let index = 0; index < count; index += 1) {
     if (zip.readUInt32LE(at) !== 0x02014b50) throw new Error(`bad central directory entry ${index}`)
     const nameLength = zip.readUInt16LE(at + 28)
+    const name = zip.toString('utf8', at + 46, at + 46 + nameLength)
+    const method = zip.readUInt16LE(at + 10)
+    if (method !== 0 && method !== 8) {
+      throw new Error(`Velopack reads deflate and stored entries only: ${name}`)
+    }
+    const local = zip.readUInt32LE(at + 42)
+    const start = local + 30 + zip.readUInt16LE(local + 26) + zip.readUInt16LE(local + 28)
+    const data = zip.subarray(start, start + zip.readUInt32LE(at + 20))
+    const size = zip.readUInt32LE(at + 24)
+    const bytes = method === 0 ? data : inflateRawSync(data, { maxOutputLength: Math.max(1, size) })
+    if (bytes.length !== size) throw new Error(`corrupt zip entry: ${name}`)
     entries.push({
-      name: zip.toString('utf8', at + 46, at + 46 + nameLength),
-      method: zip.readUInt16LE(at + 10),
+      name,
+      method,
+      digest: createHash('sha256').update(bytes).digest('hex'),
       crc: zip.readUInt32LE(at + 16),
-      size: zip.readUInt32LE(at + 24)
+      size
     })
     at += 46 + nameLength + zip.readUInt16LE(at + 30) + zip.readUInt16LE(at + 32)
   }
   return entries
 }
 
-const entryKey = (entry) => `${entry.name}\0${entry.crc}\0${entry.size}`
-
 /** Throws unless `after` holds exactly the files of `before`, each deflated or stored. */
 export function assertSameEntries(before, after) {
-  const expected = new Set(before.map(entryKey))
-  const actual = after.map(entryKey)
-  if (actual.length !== expected.size || actual.some((entry) => !expected.has(entry))) {
-    throw new Error('the recompressed package does not hold the same files')
+  const expected = new Map(before.map((entry) => [entry.name, entry]))
+  if (expected.size !== before.length) throw new Error('duplicate file in original package')
+  for (const entry of after) {
+    const original = expected.get(entry.name)
+    if (!original || original.digest !== entry.digest || original.crc !== entry.crc) {
+      throw new Error(`the recompressed package does not hold the same files: ${entry.name}`)
+    }
+    expected.delete(entry.name)
   }
-  const foreign = after.filter((entry) => entry.method !== 0 && entry.method !== 8)
-  if (foreign.length > 0) {
-    throw new Error(`Velopack reads deflate and stored entries only: ${foreign[0].name}`)
-  }
+  if (expected.size) throw new Error('the recompressed package is missing files')
 }
 
 /** The 7-Zip command on PATH: `7zz` (7-Zip) or `7z` (p7zip). */
 export function sevenZip() {
   for (const name of ['7zz', '7z']) {
-    if (spawnSync(name, ['i'], { stdio: 'ignore' }).status === 0) return name
+    const probe = spawnSync(name, ['i'], { stdio: 'ignore', timeout: 10_000 })
+    if (probe.error && probe.error.code !== 'ENOENT') throw probe.error
+    if (probe.status === 0) return name
   }
   throw new Error('7-Zip is not on PATH (brew install sevenzip, apt install 7zip)')
 }
 
 function run(command, args, cwd) {
-  const result = spawnSync(command, args, { cwd, encoding: 'utf8' })
+  const result = spawnSync(command, args, { cwd, encoding: 'utf8', timeout: 300_000 })
+  if (result.error) throw result.error
   if (result.status !== 0) {
     throw new Error(`${command} ${args.join(' ')} failed: ${result.stderr || result.stdout}`)
   }

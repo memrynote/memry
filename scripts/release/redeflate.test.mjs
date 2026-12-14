@@ -7,6 +7,7 @@ import path from 'node:path'
 import { afterEach, describe, it } from 'node:test'
 
 import {
+  assertSameEntries,
   BUNDLE_MARKER,
   rebuildSetup,
   redeflate,
@@ -109,6 +110,30 @@ describe('setupBundle and rebuildSetup', () => {
 })
 
 describe('redeflate', () => {
+  it('refuses a duplicate in place of another file', () => {
+    const entries = zipEntries(zipOf({ a: 'same', b: 'same' }))
+    const duplicate = [entries[0], entries[0]]
+    assert.throws(() => assertSameEntries(entries, duplicate), /duplicate|same files/)
+    assert.throws(() => assertSameEntries(duplicate, entries), /duplicate|same files/)
+  })
+
+  it('rejects changed stored bytes even if both directory records are unchanged', () => {
+    const zip = zipOf({ payload: 'xyz' })
+    const changed = Buffer.from(zip)
+    const data = changed.indexOf('xyz')
+    assert.ok(data > 0)
+    changed[data] ^= 1
+    assert.throws(() => assertSameEntries(zipEntries(zip), zipEntries(changed)), /same files/)
+  })
+
+  it('refuses damaged deflate data even with an unchanged central directory', () => {
+    const zip = zipOf({ payload: 'compress me'.repeat(1000) })
+    const damaged = Buffer.from(zip)
+    const data = 30 + zip.readUInt16LE(26) + zip.readUInt16LE(28)
+    damaged[data] |= 6 // reserved deflate block type
+    assert.throws(() => assertSameEntries(zipEntries(zip), zipEntries(damaged)), /invalid|corrupt/i)
+  })
+
   it('keeps every file, byte for byte, deflated or stored, in fewer bytes', () => {
     const zip = zipOf(PACKAGE_FILES)
 

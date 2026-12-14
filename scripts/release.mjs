@@ -490,6 +490,7 @@ async function packWindows({ assetDir, inputsDir, metadata, payloadDir, workDir 
 /** Signs `file` the way vpk's `--signTemplate` does: the Setup that `redeflateWindowsPack` rebuilt. */
 function signWindowsFile(file) {
   const result = spawnSync(signTemplateScript, [file], {
+    timeout: 120_000,
     env: { ...process.env, MEMRY_SIGN_PIN: readSigningPin() },
     stdio: 'inherit'
   })

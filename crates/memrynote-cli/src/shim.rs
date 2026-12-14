@@ -16,6 +16,8 @@ use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
+mod windows;
+
 pub const COMMAND_NAME: &str = "memrynote";
 /// The ownership marker. Electron wrote the same line, so its shims count as ours.
 pub const SHIM_MARKER: &str = "Memry terminal command shim";
@@ -168,9 +170,7 @@ impl From<io::Error> for ShimError {
 pub fn render(platform: Platform, launcher: &Launcher) -> String {
     let target = launcher.target().to_string_lossy();
     match platform {
-        Platform::Win32 => {
-            format!("@echo off\r\n@rem {SHIM_MARKER}\r\n\"{target}\" --cli %*\r\n")
-        }
+        Platform::Win32 => windows::render(&target),
         Platform::Darwin | Platform::Linux => format!(
             "#!/bin/sh\n# {SHIM_MARKER}\nexec \"{}\" --cli \"$@\"\n",
             escape_double_quoted(&target)
@@ -193,14 +193,14 @@ fn escape_double_quoted(value: &str) -> String {
 pub fn status(options: &ShimOptions) -> Result<ShimStatus, ShimError> {
     let bin_dir = choose_bin_dir(options);
     let shim_path = bin_dir.join(options.platform.command_filename());
-    let in_path = path_contains_dir(&options.path_env, &bin_dir, options.platform);
+    let in_path = command_on_path(options, &bin_dir);
     let expected = render(options.platform, &options.launcher);
     Ok(ShimStatus {
         installed: read_shim(&shim_path)?.as_deref() == Some(expected.as_str()),
         platform: options.platform,
         path_hint: (!in_path).then(|| {
             format!(
-                "Add {} to PATH, then reopen your terminal.",
+                "Add {} to the beginning of PATH, then reopen your terminal.",
                 bin_dir.display()
             )
         }),
@@ -278,6 +278,19 @@ fn path_contains_dir(path_env: &str, dir: &Path, platform: Platform) -> bool {
         .any(|entry| normalize(entry) == expected)
 }
 
+fn command_on_path(options: &ShimOptions, bin: &Path) -> bool {
+    #[cfg(unix)]
+    if options.platform == Platform::Linux {
+        return std::env::split_paths(&options.path_env)
+            .find(|dir| {
+                let exe = dir.join(COMMAND_NAME);
+                dir == bin || (exe.is_file() && accessible(&exe, libc::X_OK))
+            })
+            .is_some_and(|dir| dir == bin);
+    }
+    path_contains_dir(&options.path_env, bin, options.platform)
+}
+
 /// `canWriteDir`: the directory is writable, or it is absent and its parent is.
 fn can_write_dir(dir: &Path) -> bool {
     if dir.exists() {
@@ -289,12 +302,17 @@ fn can_write_dir(dir: &Path) -> bool {
 
 #[cfg(unix)]
 fn writable(path: &Path) -> bool {
+    accessible(path, libc::W_OK)
+}
+
+#[cfg(unix)]
+fn accessible(path: &Path, mode: libc::c_int) -> bool {
     use std::os::unix::ffi::OsStrExt;
     let Ok(path) = std::ffi::CString::new(path.as_os_str().as_bytes()) else {
         return false;
     };
     // SAFETY: `path` is a valid NUL-terminated string that outlives the call.
-    unsafe { libc::access(path.as_ptr(), libc::W_OK) == 0 }
+    unsafe { libc::access(path.as_ptr(), mode) == 0 }
 }
 
 /// Node's `access(W_OK)` on Windows checks only the read-only attribute.

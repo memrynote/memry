@@ -869,7 +869,7 @@ jobs:
           path: ${{ steps.metadata.outputs.metadata_dir }}
           if-no-files-found: error
 
-      # Step 41 (#3558): macOS and Windows installers at most 100 MiB, Linux at most 180 MiB
+      # Step 41 (#3558): installer limits: macOS 100 MiB, Windows 110 MiB, Linux 180 MiB
       # (Kaan, 10 Dec). After the uploads, so an oversized installer stays downloadable for
       # inspection; the run still fails and `pnpm release` stops on it. The Windows Setups are
       # packed on the Mac, so `pnpm release` checks the release set.

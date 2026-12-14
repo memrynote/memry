@@ -12,7 +12,7 @@ import {
   writeFileSync
 } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { delimiter, join } from 'node:path'
 
 import { binaryPath } from '../../harness/app-process'
 import { invokeTest } from '../../harness/invoke-test'
@@ -47,13 +47,18 @@ function legacyShim(): string {
  * shim runs the e2e build, so `MEMRY_E2E` is left out: with it, the build reads a control file's
  * data dir instead of `MEMRY_APP_DATA_DIR` (`launch_env` in `main.rs`).
  */
-function runShim(shim: string, appDataDir: string, args: string[]) {
+function runShim(bin: string, appDataDir: string, args: string[]) {
   const { MEMRY_E2E: _gate, ...terminal } = process.env
-  const env = { ...terminal, MEMRY_APP_DATA_DIR: appDataDir }
+  const env = {
+    ...terminal,
+    PATH: bin + delimiter + (process.env.PATH ?? ''),
+    MEMRY_APP_DATA_DIR: appDataDir,
+    MEMRY_ELECTRON_PROFILE_DIR: join(appDataDir, 'electron-profile')
+  }
   // Node refuses to spawn a `.cmd` without a shell; cmd.exe runs it as a terminal would.
   const [file, argv] = WINDOWS
-    ? [process.env.ComSpec ?? 'cmd.exe', ['/d', '/c', shim, ...args]]
-    : [shim, args]
+    ? [process.env.ComSpec ?? 'cmd.exe', ['/d', '/c', 'memrynote', ...args]]
+    : ['memrynote', args]
   const result = spawnSync(file, argv, { env, encoding: 'utf8', timeout: 60_000 })
   if (result.error) throw result.error
   return { status: result.status, stdout: result.stdout, stderr: result.stderr }
@@ -110,10 +115,15 @@ testDirs(
     expect(realpathSync(status.targetPath)).toBe(realpathSync(binaryPath()))
     await expect(page.getByText(shim, { exact: true })).toBeVisible()
 
-    const current = runShim(shim, app.dirs.appDataDir, ['--json', 'vault', 'current'])
+    const current = runShim(bin, app.dirs.appDataDir, ['--json', 'vault', 'current'])
     expect(current.stderr).toBe('')
     expect(current.status).toBe(0)
     expect(normalizeCurrent(current.stdout, app.dirs.appDataDir)).toBe(EXPECTED_CURRENT)
+
+    const failed = runShim(bin, app.dirs.appDataDir, ['vault', 'use', 'Missing Vault'])
+    expect(failed.status).toBe(1)
+    expect(failed.stdout).toBe('')
+    expect(failed.stderr.trim()).toBe('Unknown vault: Missing Vault')
 
     await toggle.click()
 
@@ -151,7 +161,7 @@ testDirs(
     expect(refreshed).not.toContain(WINDOWS ? 'C:\\Old' : '/old/MemryNote')
     expect(readFileSync(foreign, 'utf8')).toBe(foreignText)
 
-    const current = runShim(legacy, app.dirs.appDataDir, ['--json', 'vault', 'current'])
+    const current = runShim(legacyDir, app.dirs.appDataDir, ['--json', 'vault', 'current'])
     expect(current.stderr).toBe('')
     expect(current.status).toBe(0)
     expect(normalizeCurrent(current.stdout, app.dirs.appDataDir)).toBe(EXPECTED_CURRENT)
