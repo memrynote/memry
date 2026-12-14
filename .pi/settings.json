@@ -3,7 +3,7 @@
     "modelScope": {
       "enforce": true,
       "strict": true,
-      "allow": ["anthropic/*"]
+      "allow": ["anthropic/*", "openai-codex-2/*"]
     }
   }
 }
