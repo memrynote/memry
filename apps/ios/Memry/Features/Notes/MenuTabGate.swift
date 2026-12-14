@@ -49,12 +49,14 @@ struct MenuTabGate: UIViewRepresentable {
             return controller.children.lazy.compactMap(tabBarController).first
         }
 
-        func tabBarController(_ tabs: UITabBarController, shouldSelect controller: UIViewController) -> Bool {
-            if isActive, controller === tabs.viewControllers?.last {
+        /// SwiftUI's `Tab` builds `UITab`s, and for those UIKit asks this,
+        /// never the view-controller `shouldSelect`.
+        func tabBarController(_ tabs: UITabBarController, shouldSelectTab tab: UITab) -> Bool {
+            if isActive, tab === tabs.tabs.last {
                 open()
                 return false
             }
-            return inner?.tabBarController?(tabs, shouldSelect: controller) ?? true
+            return inner?.tabBarController?(tabs, shouldSelectTab: tab) ?? true
         }
 
         override func responds(to selector: Selector!) -> Bool {
