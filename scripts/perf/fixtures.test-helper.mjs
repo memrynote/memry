@@ -16,8 +16,8 @@ export const FAST_QUERIES = {
   'search: two words': 9.1,
   'tasks: all view': 0.6,
   'inbox: list': 0.225,
-  'tasks: list 100': 0.925,
-  'inbox: list 100': 0.225,
+  'tasks: list 100': 0.8,
+  'inbox: list 100': 0.2,
   'vector: k=30': 3.1,
   'graph: data': 40
 }
@@ -131,5 +131,6 @@ export const ELECTRON_VALUES = {
     note_switch_p50_ms: 45,
     note_switch_p95_ms: 60
   },
-  'sync-pass': { sync_pass_ms: 5000 }
+  'sync-pass': { sync_pass_ms: 5000 },
+  vault_queries: { 'tasks: list 100': 0.8, 'inbox: list 100': 0.2 }
 }
