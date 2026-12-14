@@ -183,7 +183,6 @@ struct VaultTabsView<Notes: View, Tasks: View, Journal: View, More: View>: View 
                 router.selectedTab = page
                 showsMenu = false
             }
-            .presentationDetents([.medium])
         }
         // The Menu sheet is compact-only: a window resized to regular width
         // drops it rather than show it with the sidebar's empty menu. Search
