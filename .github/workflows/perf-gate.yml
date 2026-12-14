@@ -143,7 +143,9 @@ jobs:
         env:
           VITE_MEMRY_E2E: '1'
         run: |
-          pnpm --filter @memry/desktop-tauri exec tauri build --no-bundle --features e2e --config src-tauri/tauri.e2e.conf.json --target ${{ matrix.triple }}
+          # Probe only: memry-desktop's plaintext test store requires assertions (#7596).
+          # This also disables TLS pinning. Never bundle, upload or sign in with this binary.
+          pnpm --filter @memry/desktop-tauri exec tauri build --no-bundle --features e2e --config src-tauri/tauri.e2e.conf.json --target ${{ matrix.triple }} -- --config 'profile.release.package.memry-desktop.debug-assertions=true'
           mkdir -p "$RUNNER_TEMP/perf-app/e2e"
           cp "crates/target/${{ matrix.triple }}/release/${{ matrix.binary }}" "$RUNNER_TEMP/perf-app/e2e/"
 
@@ -180,6 +182,9 @@ jobs:
         id: gate
         env:
           ELECTRON_APP: ${{ steps.electron.outputs.app }}
+          MEMRY_ELECTRON_PROFILE_DIR: ${{ runner.temp }}/empty-electron-profile
+          # Keep file logging at release level even for the assertion-enabled probe.
+          RUST_LOG: info
         run: |
           set -uo pipefail
           args=(--ci "${{ matrix.os }}" --app "$RUNNER_TEMP/perf-app/release/${{ matrix.binary }}"
@@ -187,6 +192,8 @@ jobs:
             --out "$RUNNER_TEMP/perf-run" --reports "$RUNNER_TEMP/perf-reports")
           if [ -n "$ELECTRON_APP" ]; then args+=(--electron-app "$ELECTRON_APP"); fi
           printf -v cmd '%q ' node scripts/perf/run-gate.mjs "${args[@]}"
+          # Actions runs bash with -e. Capture a miss before deciding whether it gates.
+          status=0
           if [ "${{ runner.os }}" = Linux ]; then
             # libsecret needs a session bus and an unlocked keyring; the apps need a display.
             dbus-run-session -- bash -c "
@@ -194,8 +201,7 @@ jobs:
               xvfb-run -a -s '-screen 0 1920x1080x24 -noreset' $cmd"
           else
             eval "$cmd"
-          fi
-          status=$?
+          fi || status=$?
           cat "$RUNNER_TEMP"/perf-reports/*.md >> "$GITHUB_STEP_SUMMARY" || true
           baseline="perf/ci-baselines/${{ matrix.os }}.json"
           if [ -f "$baseline" ]; then exit $status; fi
