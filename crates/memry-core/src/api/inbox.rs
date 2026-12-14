@@ -51,6 +51,20 @@ fn records(items: Vec<inbox::InboxItem>) -> Vec<InboxItemRecord> {
     items.into_iter().map(InboxItemRecord::from).collect()
 }
 
+/// Desktop-only reads, outside the UniFFI surface.
+impl Inbox {
+    /// One page of the inbox list and how many rows it pages over ([`inbox::list_page`]).
+    pub fn list_page(
+        &self,
+        page: inbox::ListPage,
+    ) -> Result<(Vec<InboxItemRecord>, i64), StorageError> {
+        self.db.read_blocking(move |conn| {
+            let (items, total) = inbox::list_page(conn, &page)?;
+            Ok((records(items), total))
+        })
+    }
+}
+
 #[uniffi::export]
 impl Inbox {
     /// The inbox list: unfiled, unarchived and (unless `include_snoozed`) not
