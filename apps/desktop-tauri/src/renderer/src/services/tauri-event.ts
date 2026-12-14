@@ -5,21 +5,83 @@ const log = createLogger('TauriEvent')
 /** The `onListening` callbacks whose `listen` call was rejected, for `subscribeToEvents` to count. */
 const failedListens = new WeakSet<() => void>()
 
+interface ListenableEvent<T> {
+  listen: (handler: (event: { payload: T }) => void) => Promise<() => void>
+}
+
+/** One Tauri listener of an event, shared by every subscriber the page has to it at once. */
+interface SharedListener {
+  callbacks: Set<(payload: unknown) => void>
+  registered: Promise<() => void>
+}
+
+/**
+ * The live listener of each event object. Each `listen` and each unlisten is an IPC round trip,
+ * and a note switch remounts dozens of subscribers to events other parts of the page already
+ * listen to (#7595): they join that listener instead. The listener goes when its last subscriber
+ * does.
+ */
+const shared = new WeakMap<object, SharedListener>()
+
+function join<T>(event: ListenableEvent<T>, callback: (payload: T) => void): SharedListener {
+  let listener = shared.get(event)
+  if (!listener) {
+    const callbacks = new Set<(payload: unknown) => void>()
+    const created: SharedListener = {
+      callbacks,
+      registered: event.listen((received) => {
+        for (const deliver of Array.from(callbacks)) {
+          // A subscriber that throws keeps the others' delivery, as its own listener did.
+          try {
+            deliver(received.payload)
+          } catch (error) {
+            queueMicrotask(() => {
+              throw error
+            })
+          }
+        }
+      })
+    }
+    // A failed `listen` leaves no listener: the next subscriber asks again.
+    created.registered.catch(() => {
+      if (shared.get(event) === created) shared.delete(event)
+    })
+    shared.set(event, created)
+    listener = created
+  }
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the listener of `event` delivers `event`'s payload type
+  listener.callbacks.add(callback as (payload: unknown) => void)
+  return listener
+}
+
+function leave<T>(
+  event: ListenableEvent<T>,
+  listener: SharedListener,
+  callback: (payload: T) => void
+): void {
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the callback `join` added
+  listener.callbacks.delete(callback as (payload: unknown) => void)
+  if (listener.callbacks.size > 0 || shared.get(event) !== listener) return
+  shared.delete(event)
+  void listener.registered.then((unlisten) => unlisten()).catch(() => undefined)
+}
+
 /**
  * A Tauri event as the renderer subscribes to it: a synchronous unsubscribe. `onListening` runs
  * once main delivers the event to this page, and also when `listen` fails: a page that cannot
  * listen has no other way to see what changed, so it reads again either way.
  */
 export function subscribeToEvent<T>(
-  event: { listen: (handler: (event: { payload: T }) => void) => Promise<() => void> },
+  event: ListenableEvent<T>,
   callback: (payload: T) => void,
   onListening?: () => void
 ): () => void {
   let active = true
-  const registered = event.listen((received) => {
-    if (active) callback(received.payload)
-  })
-  registered.then(
+  const deliver = (payload: T): void => {
+    if (active) callback(payload)
+  }
+  const listener = join(event, deliver)
+  listener.registered.then(
     () => {
       if (active) onListening?.()
     },
@@ -31,8 +93,9 @@ export function subscribeToEvent<T>(
     }
   )
   return () => {
+    if (!active) return
     active = false
-    void registered.then((unlisten) => unlisten()).catch(() => undefined)
+    leave(event, listener, deliver)
   }
 }
 
