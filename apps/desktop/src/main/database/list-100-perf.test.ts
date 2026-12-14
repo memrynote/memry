@@ -14,8 +14,8 @@
  * notes and vectors are left out: neither command reads index.db. data.db is a file opened by
  * `runMigrations` and `initDatabase`, the app's open path and pragmas (WAL, 8000 KiB cache,
  * temp store in memory). Each row samples as criterion 0.8 does by default for the Tauri rows:
- * 3 s of warm-up doubling the calls, then 100 samples of d, 2d, ... 100d calls over 5 s; the
- * p50 and p95 are over every timed call, warm-up included, as `vault_queries.rs` reports them.
+ * 3 s of doubling warm-up, then 100 samples targeting 5 s. Calls grow linearly unless that
+ * would exceed 10 s, then stay flat. Both p50 and p95 include every timed call, warm-up too.
  *
  * A measurement that asserts no time, skipped unless `MEMRY_PERF_LIST=1`. `pnpm --filter
  * @memry/desktop bench:list-100` runs it on Electron's Node (`ELECTRON_RUN_AS_NODE`) with the

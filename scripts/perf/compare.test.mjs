@@ -229,6 +229,14 @@ describe('perf budget gate', () => {
     assert.equal(result.stderr.trim().split('\n').length, 2, result.stderr)
   })
 
+  it('rejects a list p50 with zero timed calls', () => {
+    const queries = path.join(dir, 'zero-calls.txt')
+    writeFileSync(queries, 'vault_queries:\nquery calls p50 ms p95 ms\ntasks: list 100 0 0.8 1.2\n')
+    const result = gate('--queries', queries, '--values-out', path.join(dir, 'zero-calls.json'))
+    assert.equal(result.status, 1)
+    assert.match(result.stderr, /tasks: list 100 has zero calls/)
+  })
+
   it('does not round a list regression down to parity', () => {
     const electron = make.values('near-parity', {
       ...ELECTRON_VALUES,
@@ -279,7 +287,7 @@ describe('perf budget gate', () => {
 
     const unbaselined = gate(...args)
     assert.match(unbaselined.stdout, /launch-bench app_ready_ms .*\| report \|$/m)
-    assert.match(unbaselined.stdout, /no runner baseline \(--ci-baseline\): 9 rows reported/)
+    assert.match(unbaselined.stdout, /no runner baseline \(--ci-baseline\): 11 rows reported/)
     assert.doesNotMatch(unbaselined.stderr, /launch-app-ready@ci-baseline|has no runner baseline/)
 
     const baseline = make.values('ci-ubuntu', {
@@ -353,8 +361,8 @@ describe('perf budget gate', () => {
       'launch-renderer-loaded': ['absolute', 700, false, ref, 0.15],
       'query-search-one-word': ['absolute', 10.9375, false, ref, 0.25],
       'query-search-two-words': ['absolute', 10.9375, false, ref, 0.25],
-      'query-tasks-list-100': ['ratio-to-electron', 1, false, ref, undefined],
-      'query-inbox-list-100': ['ratio-to-electron', 1, false, ref, undefined],
+      'query-tasks-list-100': ['ratio-to-electron', 1, false, ref, 0.25],
+      'query-inbox-list-100': ['ratio-to-electron', 1, false, ref, 0.25],
       'query-vector-k30': ['absolute', 10, false, ref, 0.25],
       'query-graph-data': ['absolute', 43.0625, false, ref, 0.25],
       'cold-start-vs-electron': ['ratio-to-electron', 1, false, ab, undefined],

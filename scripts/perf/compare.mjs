@@ -96,6 +96,7 @@ function readQueries(file) {
     if (match === null) {
       break
     }
+    if (Number(match[2]) === 0) throw new Error(`${file}: ${match[1]} has zero calls`)
     values.set(match[1], Number(match[3]))
   }
   return values
@@ -299,7 +300,7 @@ function miss(row, inputs) {
   if (result === 'no electron') {
     return `${name} cannot be compared with Electron: ${reason}; its budget is ${budgetText}`
   }
-  if (result === 'absent' && comparison === 'ci-baseline') {
+  if (result === 'absent' && comparison === 'ci-baseline' && value !== null) {
     return `${name} has no runner baseline: ${reason}; its budget is ${budgetText}`
   }
   if (result === 'absent') {

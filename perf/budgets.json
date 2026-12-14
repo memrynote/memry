@@ -87,6 +87,7 @@
       "comparison": "ratio-to-electron",
       "limit": 1,
       "machines": ["reference-mac"],
+      "ciTolerance": 0.25,
       "source": "Electron listTasks({ limit: 100 }) including total, apps/desktop/src/main/database/list-100-perf.test.ts:154 (#3558). Reference p50 4.891 ms on 2026-12-14 UTC; gate against the supplied Electron run. Previously 0.74 ms (task rows without tags, links or total) at 0d5412371802c1b6192fcd90c1b2937c2b0ba91d, apps/desktop/scripts/sqlite-memory-benchmark.ts:443, apps/docs/src/architecture/local-storage.md:73."
     },
     {
@@ -97,6 +98,7 @@
       "comparison": "ratio-to-electron",
       "limit": 1,
       "machines": ["reference-mac"],
+      "ciTolerance": 0.25,
       "source": "Electron handleList({ limit: 100 }) including total, apps/desktop/src/main/database/list-100-perf.test.ts:155 (#3558). Reference p50 5.469 ms on 2026-12-14 UTC; gate against the supplied Electron run. Previously 0.18 ms (id and title only, over 2,000 items) at 0d5412371802c1b6192fcd90c1b2937c2b0ba91d, apps/desktop/scripts/sqlite-memory-benchmark.ts:444-452, apps/docs/src/architecture/local-storage.md:73."
     },
     {

@@ -173,6 +173,29 @@ describe('perf:gate', () => {
     assert.doesNotMatch(result.stderr, /total_mib \(memory-home\) is/)
   })
 
+  it('fails missing and regressed list p50s against the runner baseline', () => {
+    const dir = runDir('runner-lists', { skip: ['electron-vault_queries'] })
+    const baselines = path.join(root, 'list-baselines')
+    const args = ['--ci', 'ubuntu-22.04', '--ci-baselines', baselines]
+    const first = gate(dir, ...args)
+    assert.equal(first.status, 0, first.stderr)
+    const { values } = JSON.parse(readFileSync(path.join(dir, 'values.json'), 'utf8'))
+    fixtures(baselines).values('ubuntu-22.04', values)
+
+    const { 'tasks: list 100': _missing, ...queries } = FAST_QUERIES
+    fixtures(dir).queries('queries', { ...queries, 'inbox: list 100': 0.4 })
+    const result = gate(dir, ...args)
+    assert.equal(result.status, 1)
+    assert.match(
+      result.stderr,
+      /tasks: list 100 .*absent from .*queries\.txt.*query-tasks-list-100@ci-baseline/
+    )
+    assert.match(
+      result.stderr,
+      /inbox: list 100 .*2x the runner baseline 0\.2 ms.*\+25% baseline.*query-inbox-list-100@ci-baseline/
+    )
+  })
+
   it('fails the budgets of a producer that wrote a passing report and then exited 1', () => {
     const dir = runDir('producer-failed', { skip: ['ui-probe', 'launch'] })
     const passing = JSON.stringify({ apps: { tauri: probeApp() } })
