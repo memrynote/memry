@@ -79,7 +79,7 @@ export function parseOptions(argv) {
       'echo-calls': { type: 'string', default: '3000' },
       'echo-warmup': { type: 'string', default: '500' },
       tasks: { type: 'string', default: '5000' },
-      inbox: { type: 'string', default: '2000' },
+      inbox: { type: 'string', default: '5000' },
       runs: { type: 'string', default: '20' },
       'allow-vault': { type: 'boolean', default: false },
       json: { type: 'string' }
@@ -187,18 +187,22 @@ export function typingNoteMarkdown() {
 }
 
 /** The hot commands and their inputs, the rows of `perf/hot-paths.json` this probe measures. */
-export function hotCommands(now = new Date()) {
+export function hotCommands(now, { tasks, inbox, notes }) {
   const start = new Date(now.getFullYear(), now.getMonth(), 1)
   const end = new Date(now.getFullYear(), now.getMonth() + 1, 1)
   return [
-    { name: 'notes_list', arg: { limit: 100 } },
-    { name: 'tasks_list', arg: { limit: 100 } },
-    { name: 'inbox_list', arg: { limit: 100 } },
+    { name: 'notes_list', arg: { limit: 100 }, total: notes },
+    { name: 'tasks_list', arg: { limit: 1000 }, total: tasks },
+    { name: 'inbox_list', arg: { limit: 100 }, total: inbox },
     {
       name: 'calendar_get_range',
       arg: { startAt: start.toISOString(), endAt: end.toISOString() }
     },
-    { name: 'search_query', arg: { text: 'paragraph', limit: 50 } }
+    { name: 'search_query', arg: { text: 'paragraph', limit: 50 } },
+    // inbox_list has no text filter. Measure fts_inbox separately from the list page.
+    ...(inbox
+      ? [{ name: 'inbox_search', arg: { text: 'capture', types: ['inbox'], limit: 50 } }]
+      : [])
   ]
 }
 
@@ -441,7 +445,11 @@ async function commandRun(app, options, root) {
     await sleep(5_000)
     const samples = await page.evaluate(PROBE, {
       step: 'commands',
-      calls: hotCommands(),
+      calls: hotCommands(new Date(), {
+        tasks: options.tasks,
+        inbox: options.inbox,
+        notes: expected
+      }),
       warmup: 3,
       runs: options.runs
     })

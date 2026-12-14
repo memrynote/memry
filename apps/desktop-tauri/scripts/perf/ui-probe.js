@@ -244,13 +244,31 @@ export async function uiProbe(input) {
     case 'commands': {
       const { calls, warmup, runs } = input
       const samples = {}
-      for (const { name, arg } of calls) {
-        for (let i = 0; i < warmup; i++) await call(name, arg)
+      for (const { name, arg, total } of calls) {
+        const command = name === 'inbox_search' ? 'search_query' : name
+        for (let i = 0; i < warmup; i++) await call(command, arg)
         samples[name] = []
         for (let i = 0; i < runs; i++) {
           const start = performance.now()
-          await call(name, arg)
+          const result = await call(command, arg)
           samples[name].push(performance.now() - start)
+          if (total !== undefined) {
+            const field = { notes_list: 'notes', tasks_list: 'tasks', inbox_list: 'items' }[name]
+            const count = result[field]?.length
+            const expected = Math.min(total, arg.limit)
+            const hasMore = total > expected
+            if (count !== expected || result.total !== total || result.hasMore !== hasMore) {
+              throw new Error(
+                `${name} expected ${expected} of ${total}, got ${count} of ${result.total}, hasMore=${result.hasMore}`
+              )
+            }
+          }
+          if (
+            name === 'inbox_search' &&
+            !result.groups.some((g) => g.type === 'inbox' && g.results.length)
+          ) {
+            throw new Error('inbox_search found no captures')
+          }
         }
       }
       return samples

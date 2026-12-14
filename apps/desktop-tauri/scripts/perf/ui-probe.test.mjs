@@ -82,6 +82,33 @@ test('Electron: the same text calls the preload functions with the same input', 
   ])
 })
 
+test('a short page or wrong corpus cannot produce a task timing', async () => {
+  const calls = [{ name: 'tasks_list', arg: { limit: 1000 }, total: 5000 }]
+  for (const [length, total, hasMore] of [
+    [100, 5000, true],
+    [1000, 2000, true],
+    [1000, 5000, false]
+  ]) {
+    tauriPage(() => ({ tasks: Array(length), total, hasMore }))
+    await assert.rejects(
+      uiProbe({ step: 'commands', calls, warmup: 0, runs: 1 }),
+      /tasks_list expected 1000 of 5000/
+    )
+  }
+})
+
+test('inbox search times the search command and rejects an empty index', async () => {
+  const arg = { text: 'capture', types: ['inbox'], limit: 50 }
+  const input = { step: 'commands', calls: [{ name: 'inbox_search', arg }], warmup: 0, runs: 1 }
+  const calls = electronPage({
+    'search.query': { groups: [{ type: 'inbox', results: [{ id: 'i' }] }] }
+  })
+  assert.equal((await uiProbe(input)).inbox_search.length, 1)
+  assert.deepEqual(calls, [['search.query', arg]])
+  tauriPage(() => ({ groups: [] }))
+  await assert.rejects(uiProbe(input), /inbox_search found no captures/)
+})
+
 test('a page with neither app API fails the step', async () => {
   globalThis.window = {}
   await assert.rejects(

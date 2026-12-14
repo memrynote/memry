@@ -40,6 +40,7 @@ test('the defaults are #3558: 300 keys, 50 switches, 500 + 3,000 echo calls, 5,0
   assert.equal(options.echoWarmup, 500)
   assert.equal(options.echoCalls, 3000)
   assert.equal(options.tasks, 5000)
+  assert.equal(options.inbox, 5000)
 })
 
 test('a run without its inputs is refused before any app starts', () => {
@@ -167,11 +168,14 @@ test('the command run fails once the note count stops growing', async () => {
 })
 
 test('the hot commands are the hot-paths rows, the calendar over the current month', () => {
-  const rows = hotCommands(new Date(2026, 11, 13))
+  const rows = hotCommands(new Date(2026, 11, 13), parseOptions([...BASE, ...ELECTRON]))
+  assert.equal(rows.find((row) => row.name === 'tasks_list').arg.limit, 1000)
   assert.deepEqual(
     rows.map((row) => row.name),
-    ['notes_list', 'tasks_list', 'inbox_list', 'calendar_get_range', 'search_query']
+    ['notes_list', 'tasks_list', 'inbox_list', 'calendar_get_range', 'search_query', 'inbox_search']
   )
+  assert.equal(rows.find((row) => row.name === 'inbox_list').arg.limit, 100)
+  assert.deepEqual(rows.find((row) => row.name === 'inbox_search').arg.types, ['inbox'])
   const range = rows.find((row) => row.name === 'calendar_get_range').arg
   assert.equal(new Date(range.startAt).getDate(), 1)
   assert.equal(new Date(range.endAt).getMonth(), 0)
