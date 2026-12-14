@@ -150,6 +150,13 @@ for (const file of ['update-bridge-rehearsal.yml', 'publish-release.yml']) {
   })
 }
 
+it('allows a cold 100-minute Intel sidecar build before the rehearsal bundle (#7591)', () => {
+  const mac = block(workflow('update-bridge-rehearsal.yml'), 'macos:').join('\n')
+  const step = block(mac, '- name: Build the sidecars and fetch pdfium')
+  const minutes = Number(step.join('\n').match(/timeout-minutes: (\d+)/)?.[1])
+  assert.ok(minutes > 100, `sidecars time out after ${minutes} minutes`)
+})
+
 describe('the rehearsal installer size check', { skip }, () => {
   const version = '2099.101.1'
   const limit = 180 * 1024 * 1024
