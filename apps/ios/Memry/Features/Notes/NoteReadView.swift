@@ -323,6 +323,7 @@ struct NoteReadView: View {
             .padding(.horizontal, Tokens.Space.screenInline)
             .padding(.vertical, Tokens.Space.screenBlock)
         }
+        .pullToQuickOpen()
         .restoresScroll(scrollKey, ready: model.phase != .loading, skip: model.route.heading != nil)
         .accessibilityIdentifier("note.read")
         .modifier(NotePageDrop(session: editorModel.session))
@@ -391,5 +392,6 @@ struct NoteReadView: View {
             model: model, metadataModel: metadataModel, backlinks: backlinks, open: openRoute
         ) { outlineJump = $0 }))
         .handoff(.note(model.route.id))
+        .recordsNoteOpen(model)
     }
 }

@@ -42,7 +42,7 @@ struct InboxSnoozedView<Header: View>: View {
         .listStyle(.plain)
         .environment(\.defaultMinListRowHeight, Tokens.Size.minimumHitArea)
         .scrollContentBackground(.hidden)
-        .refreshable { await store.sync() }
+        .pullToQuickOpen()
         .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top > Tokens.Size.minimumHitArea }
             action: { _, collapsed in titleCollapsed = collapsed }
         .accessibilityIdentifier("inbox.snoozed")
@@ -222,6 +222,7 @@ struct InboxArchivedView<Header: View>: View {
         } message: {
             Text(InboxCopy.deleteBody)
         }
+        .pullToQuickOpen()
         .accessibilityIdentifier("inbox.archived")
     }
 }

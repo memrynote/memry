@@ -55,6 +55,7 @@ struct JournalDayPage: View {
             .padding(.horizontal, Tokens.Space.screenInline)
             .padding(.vertical, Tokens.Space.medium)
         }
+        .pullToQuickOpen()
         .scrollDismissesKeyboard(.interactively)
         // The keyboard accessory is floating glass: paint the page colour under
         // it and drop the bottom edge blur, or the strip behind the toolbar reads
@@ -82,6 +83,7 @@ struct JournalDayPage: View {
             answersFind: isShown
         ))
         .task(id: model == nil) { await model?.load() }
+        .background { if let model { Color.clear.recordsNoteOpen(model.read, shown: isShown) } }
         .task(id: isShown && model != nil) {
             if isShown { await model?.seedIfNeeded(store: store) }
         }

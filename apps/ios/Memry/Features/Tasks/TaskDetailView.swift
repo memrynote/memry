@@ -125,6 +125,7 @@ struct TaskDetailContent: View {
         .environment(\.defaultMinListRowHeight, Tokens.Size.minimumHitArea)
         .scrollContentBackground(.hidden)
         .scrollDismissesKeyboard(.interactively)
+        .pullToQuickOpen()
         .accessibilityIdentifier("tasks.detail")
     }
 }

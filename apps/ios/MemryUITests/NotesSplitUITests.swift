@@ -553,7 +553,9 @@ final class NotesSplitUITests: XCTestCase {
             .matching(NSPredicate(format: "label CONTAINS %@", "\(run) found"))
         XCTAssertTrue(hits.element(boundBy: 1).waitForExistence(timeout: 15), "search did not find both notes")
         let highlighted = hits.matching(NSPredicate(format: "isSelected == true"))
-        XCTAssertEqual(highlighted.firstMatch.label, hits.element(boundBy: 0).label, "the first hit is not highlighted")
+        XCTAssertFalse(highlighted.firstMatch.exists, "typing selected a hit before keyboard movement")
+        field.typeKey(.downArrow, modifierFlags: [])
+        XCTAssertTrue(hits.element(boundBy: 0).wait(for: \.isSelected, toEqual: true, timeout: 5))
         attach("search-palette")
 
         field.typeKey(.downArrow, modifierFlags: [])

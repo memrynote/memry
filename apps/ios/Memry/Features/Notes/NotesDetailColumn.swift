@@ -189,6 +189,7 @@ private struct NotesPanePicker: View {
             .buttonStyle(.plain)
             .accessibilityIdentifier("notes.pane.pick.\(note.id)")
         }
+        .pullToQuickOpen()
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
         .background(Tokens.Canvas.background.color)

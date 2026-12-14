@@ -56,7 +56,7 @@ struct CalendarMonthView: View {
             }
         }
         .scrollDisabled(dragFrom != nil)
-        .refreshable { await store.sync() }
+        .pullToQuickOpen()
         .gesture(pageGesture)
         .gesture(CalendarScrollPage { pageMonth($0) })
         .accessibilityElement(children: .contain)

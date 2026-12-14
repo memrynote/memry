@@ -45,7 +45,7 @@ struct VaultBrowseScreen: View {
                     .tint(Tokens.Text.secondary.color)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             case .empty:
-                EmptyVaultNotice()
+                EmptyVaultNotice().pullToQuickOpenOnSurface()
             case let .unreadable(error):
                 VStack(alignment: .leading, spacing: Tokens.Space.medium) {
                     ErrorNotice(error: error, code: nil)

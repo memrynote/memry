@@ -1,16 +1,18 @@
 import MemryCore
 import SwiftUI
 
-// The vault-wide search behind the magnifier every root screen carries in
-// the same top trailing slot. One sheet over the whole shell, so a query
-// reads the same whichever page it started on.
+// The vault-wide search, Quick Open: behind the magnifier every root screen
+// carries in the same top trailing slot, and a pull down past the top of a
+// main list (`pullToQuickOpen`). One palette over the whole shell at every
+// width, so a query reads the same whichever page it started on. With the
+// field empty it lists the notes and days this device opened.
 //
 // **Where a hit opens.** A note opens on the Notes page, a task in Tasks, an
 // inbox capture in Inbox and a journal hit on its day in Journal, each closing
-// the sheet first, wherever those pages sit in the bar (`GlobalSearchRoutes`).
+// the palette first, wherever those pages sit in the bar (`GlobalSearchRoutes`).
 
 extension EnvironmentValues {
-    /// Opens the vault-wide search sheet. `nil` outside the vault shell.
+    /// Opens Quick Open, the vault-wide search palette. `nil` outside the vault shell.
     @Entry var openGlobalSearch: (@MainActor () -> Void)?
     /// The opened vault's browse surface (reader, writers, search), set by
     /// the settings scope that builds it.
@@ -33,16 +35,14 @@ struct GlobalSearchToolbarItem: ToolbarContent {
 
 enum GlobalSearchCopy {
     static let open = "Search"
-    static let prompt = "Search notes, tasks, journal, inbox"
+    static let prompt = "Quick Open"
     static let unavailable = "Search is not available"
     static let unavailableDetail = "This vault's search index could not be opened on this \(ThisDevice.noun)."
     static let stale = "Search may be out of date"
     static let retry = "Retry"
-    static let scope = "Search in"
 }
 
 struct GlobalSearchSheet: View {
-    let presentation: SearchPresentation
     let browse: VaultBrowseViewModel?
     let openNote: (String) -> Void
     let openTask: (String) -> Void
@@ -50,68 +50,36 @@ struct GlobalSearchSheet: View {
     let openJournalDay: (String) -> Void
 
     @State private var model: VaultSearchViewModel?
-    @State private var recents: SearchRecentsViewModel?
+    @State private var opened: RecentNotesViewModel?
     @State private var query = ""
     /// The palette's keyboard selection (`SearchRowKey`).
     @State private var highlighted: String?
+    @State private var contentHeight: CGFloat = .infinity
     @FocusState private var isFocused: Bool
     @Environment(\.dismiss) private var dismiss
     @Environment(\.vaultSearchIndex) private var searchIndex
 
     var body: some View {
-        Group {
-            switch presentation {
-            case .sheet: sheet
-            case .palette:
-                SearchPaletteFrame(
-                    query: $query, isFocused: $isFocused, scope: scope, model: model,
-                    move: move, submit: submit, close: close
-                ) { results }
-            }
+        SearchPaletteFrame(
+            query: $query, isFocused: $isFocused, model: model, opened: opened,
+            move: move, submit: submit, close: close
+        ) { results }
+        .onChange(of: query) { _, query in
+            highlighted = nil
+            model?.run(query)
         }
-        .onChange(of: query) { _, query in model?.run(query) }
-        // A new list highlights its first row.
-        .onChange(of: keyboardRows.map(\.key), initial: true) { _, keys in highlighted = keys.first }
+        .onChange(of: rows.map(\.id)) { highlighted = nil }
         .task {
             if model == nil, let searcher = browse?.searcher {
                 model = VaultSearchViewModel(search: searcher, index: searchIndex)
             }
-            if recents == nil, let store = browse?.recents {
-                recents = SearchRecentsViewModel(store: store)
+            if opened == nil, let opens = browse?.opens {
+                opened = RecentNotesViewModel(opens: opens, searches: browse?.recents)
             }
             isFocused = true
-            await recents?.load()
+            await opened?.load()
             // Until the sheet goes: a dismissed sheet's model stays alive.
             await model?.followIndex()
-        }
-    }
-
-    private var sheet: some View {
-        NavigationStack {
-            results
-                .navigationTitle(GlobalSearchCopy.open)
-                .navigationBarTitleDisplayMode(.inline)
-                .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: GlobalSearchCopy.prompt)
-                .searchScopes(scope) {
-                    ForEach(SearchScope.allCases, id: \.self) { Text($0.title).tag($0) }
-                }
-                .searchFocused($isFocused)
-                // The sheet focuses the field as it opens. Hiding the bar on
-                // that activation moved the field up past the title (#7288).
-                .searchPresentationToolbarBehavior(.avoidHidingContent)
-                .toolbar {
-                    ToolbarItem(placement: .cancellationAction) {
-                        Button(role: .close) { dismiss() }
-                            .accessibilityIdentifier("search.close")
-                    }
-                    // The bottom bar stays while the search is active; the top
-                    // bar's trailing items do not.
-                    if let model {
-                        ToolbarItem(placement: .bottomBar) {
-                            SearchFilterMenu(filters: model.filters, apply: model.apply)
-                        }
-                    }
-                }
         }
     }
 
@@ -120,90 +88,83 @@ struct GlobalSearchSheet: View {
             ContentUnavailableView(GlobalSearchCopy.unavailable, systemImage: "magnifyingglass", description: Text(GlobalSearchCopy.unavailableDetail))
         } else {
             ScrollViewReader { proxy in
-                list
-                    .environment(\.searchHighlight, presentation == .palette ? SearchPaletteHighlight(key: highlighted) : nil)
-                    .onChange(of: highlighted) { _, key in
-                        if let key { proxy.scrollTo(key) }
-                    }
-            }
-        }
-    }
-
-    private var list: some View {
-        List {
-            if let model, model.isIndexStale {
-                Section {
-                    // Stacked when the line cannot hold both at large text.
-                    ViewThatFits(in: .horizontal) {
-                        HStack { staleNotice; Spacer(); retry(model) }
-                        VStack(alignment: .leading, spacing: Tokens.Space.tight) { staleNotice; retry(model) }
-                    }
-                }
-            }
-            switch model?.phase {
-            case let .results(hits) where !hits.isEmpty || !(model?.taskHits.isEmpty ?? true)
-                || !(model?.inboxHits.isEmpty ?? true):
-                ForEach(hits, id: \.id) { hit in
-                    let journal = hit.kind == "journal"
-                    Button { routes.open(hit, query: query) } label: {
-                        SearchHitLabel(hit: hit)
-                            .frame(minHeight: Tokens.Size.minimumHitArea)
-                            .contentShape(.rect)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityHint(journal ? JournalCopy.openInJournal : "")
-                    .accessibilityIdentifier(journal ? "search.result.journal" : "search.result.note")
-                    .searchRow(SearchRowKey.of(hit))
-                }
-                if let tasks = model?.taskHits, !tasks.isEmpty {
-                    Section {
-                        ForEach(tasks, id: \.id) { hit in
-                            Button { routes.open(hit, query: query) } label: {
-                                TaskSearchHitLabel(hit: hit)
+                ScrollView {
+                    VStack(spacing: 0) {
+                        if let model, model.isIndexStale {
+                            ViewThatFits(in: .horizontal) {
+                                HStack { staleNotice; Spacer(); retry(model) }
+                                VStack(alignment: .leading) { staleNotice; retry(model) }
                             }
-                            .buttonStyle(.plain)
-                            .accessibilityHint(TasksCopy.openInTasks)
-                            .accessibilityIdentifier("search.result.task")
-                            .searchRow(SearchRowKey.of(hit))
+                            .padding()
                         }
-                    } header: {
-                        Text(TasksCopy.searchTasksSection)
-                            .accessibilityAddTraits(.isHeader)
+                        list
                     }
-                }
-                SearchInboxSection(hits: model?.inboxHits ?? []) { routes.open($0, query: query) }
-            case .results:
-                ContentUnavailableView.search(text: query)
-                    .listRowSeparator(.hidden)
-            case let .failed(error):
-                ErrorNotice(error: error, code: nil)
-                    .listRowSeparator(.hidden)
-            case .searching:
-                ProgressView()
+                    .padding(.vertical, Tokens.Space.small)
                     .frame(maxWidth: .infinity)
-                    .listRowSeparator(.hidden)
-            case .idle, .none:
-                if let recents {
-                    SearchRecentsSection(model: recents, open: routes.reopen)
+                    .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { contentHeight = $0 }
+                }
+                .frame(maxHeight: contentHeight)
+                .scrollBounceBehavior(.basedOnSize)
+                .accessibilityIdentifier("search.results")
+                .onChange(of: highlighted) { _, key in
+                    if let key { proxy.scrollTo(key) }
                 }
             }
         }
-        .listStyle(.plain)
-        .accessibilityIdentifier("search.results")
     }
 
-    /// The rows the palette's arrow keys walk, in the order the list shows
-    /// them, each with what Return does.
-    private var keyboardRows: [(key: String, open: () -> Void)] {
+    @ViewBuilder private var list: some View {
+        switch model?.phase {
+        case .results where rows.isEmpty:
+            VStack(spacing: Tokens.Space.tight) {
+                Text("No results for “\(query)”")
+                    .font(.headline)
+                    .lineLimit(2)
+                Text("Check the spelling or try another word.")
+                    .font(.subheadline)
+                    .foregroundStyle(Tokens.Text.secondary.color)
+            }
+            .multilineTextAlignment(.center)
+            .padding(Tokens.Space.inset)
+        case let .failed(error):
+            ErrorNotice(error: error, code: nil)
+        case .searching:
+            ProgressView()
+        default:
+            ForEach(rows) { row in
+                let selected = highlighted == row.id
+                Button(action: row.open) {
+                    QuickOpenRow(hit: row.hit, query: query, stamp: row.stamp)
+                        .background {
+                            if selected { SelectedRowFill() }
+                        }
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(selected ? .isSelected : [])
+                .accessibilityIdentifier(row.stamp == nil
+                    ? "search.result.\(row.hit.kind)" : "quickOpen.recent.\(row.hit.kind)")
+                .id(row.id)
+            }
+        }
+    }
+
+    private struct Row: Identifiable {
+        let hit: SearchResult
+        let stamp: Int64?
+        let open: () -> Void
+        var id: String { SearchRowKey.of(hit) }
+    }
+
+    private var rows: [Row] {
         let routes = routes
         switch model?.phase {
         case let .results(hits):
             return (hits + (model?.taskHits ?? []) + (model?.inboxHits ?? [])).map { hit in
-                (SearchRowKey.of(hit), { routes.open(hit, query: query) })
+                Row(hit: hit, stamp: nil) { routes.open(hit, query: query) }
             }
         case .idle, .none:
-            return (recents?.items ?? []).map { recent in
-                (SearchRowKey.of(recent.result), { routes.reopen(recent) })
+            return (opened?.items ?? []).map { item in
+                Row(hit: item.result, stamp: item.stamp) { routes.open(item) }
             }
         case .searching, .failed:
             return []
@@ -211,42 +172,27 @@ struct GlobalSearchSheet: View {
     }
 
     private func move(_ step: Int) {
-        let keys = keyboardRows.map(\.key)
+        let keys = rows.map(\.id)
         guard !keys.isEmpty else { return }
         let index = highlighted.flatMap(keys.firstIndex(of:)).map { $0 + step } ?? 0
         highlighted = keys[min(max(index, 0), keys.count - 1)]
     }
 
     private func submit() {
-        let rows = keyboardRows
-        (rows.first { $0.key == highlighted } ?? rows.first)?.open()
+        let current = rows
+        (current.first { $0.id == highlighted } ?? current.first)?.open()
     }
 
-    /// The palette comes and goes in place, as on desktop; the sheet slides.
+    /// The palette comes and goes in place, as on desktop.
     private func close() {
-        var transaction = Transaction()
-        transaction.disablesAnimations = presentation == .palette
-        withTransaction(transaction) { dismiss() }
-    }
-
-    /// The scope picker's selection, held by the model with the menu's
-    /// filters.
-    private var scope: Binding<SearchScope> {
-        Binding(
-            get: { model?.filters.scope ?? .all },
-            set: { scope in
-                guard var filters = model?.filters else { return }
-                filters.scope = scope
-                model?.apply(filters)
-            }
-        )
+        withTransaction(\.disablesAnimations, true) { dismiss() }
     }
 
     private var routes: GlobalSearchRoutes {
         GlobalSearchRoutes(
-            record: { [recents] hit, query in
-                guard let recents else { return }
-                Task { await recents.record(hit, query: query) }
+            record: { [opened] hit, query in
+                guard let opened else { return }
+                Task { await opened.recordSearch(hit, query: query) }
             },
             finds: .shared,
             dismiss: close,

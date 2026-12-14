@@ -40,7 +40,7 @@ struct CalendarYearView: View {
             .padding(.horizontal, Tokens.Space.inset + Tokens.Space.tight)
             .padding(.bottom, Tokens.Size.minimumHitArea * 2)
         }
-        .refreshable { await store.sync() }
+        .pullToQuickOpen()
         .gesture(DragGesture(minimumDistance: 30).onEnded { value in pageYear(CalendarSwipe.touchStep(value.translation)) })
         .gesture(CalendarScrollPage { pageYear($0) })
         .accessibilityElement(children: .contain)

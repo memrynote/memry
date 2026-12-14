@@ -44,6 +44,7 @@ use crate::api::canvas::Canvases;
 use crate::api::errors::{AuthError, StorageError};
 use crate::api::inbox::Inbox;
 use crate::api::journal::Journal;
+use crate::api::note_opens::NoteOpens;
 use crate::api::notes::Notes;
 use crate::api::notes_write::NotesWriter;
 use crate::api::search::{Search, SharedPass};
@@ -246,5 +247,11 @@ impl Vault {
     /// The search sheet's recently opened results, device-local (#4322).
     pub fn search_recents(&self) -> Arc<SearchRecents> {
         Arc::new(SearchRecents::over(self.db.clone()))
+    }
+
+    /// The notes and journal days this device opened, device-local: Quick
+    /// Open's list before anything is typed.
+    pub fn note_opens(&self) -> Arc<NoteOpens> {
+        Arc::new(NoteOpens::over(self.db.clone()))
     }
 }

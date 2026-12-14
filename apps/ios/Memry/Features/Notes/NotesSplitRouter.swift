@@ -354,9 +354,8 @@ struct NotesLink<Value: NotesSplitRoute, Label: View>: View {
     }
 }
 
-/// A list of notes that, inside the split view, selects the note a row links
-/// to instead of pushing it. Rows keep their `NavigationLink(value:)`: a value
-/// link in a list whose selection has the link's type sets the selection.
+/// In split view, a value link matching the list selection selects a note
+/// instead of pushing it. Compact stacks push the same link.
 struct NotesList<Content: View>: View {
     @ViewBuilder let content: () -> Content
     @Environment(NotesSplitRouter.self) private var split: NotesSplitRouter?
@@ -364,8 +363,10 @@ struct NotesList<Content: View>: View {
     var body: some View {
         if let split {
             List(selection: Binding(get: { split.selected }, set: { split.select($0) })) { content() }
+                .pullToQuickOpen()
         } else {
             List { content() }
+                .pullToQuickOpen()
         }
     }
 }

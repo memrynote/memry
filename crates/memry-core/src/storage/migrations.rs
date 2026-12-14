@@ -135,6 +135,11 @@ pub const DATA_MIGRATIONS: &[Migration] = &[
         name: "attachment_download_failures",
         sql: include_str!("migrations/data/0019_attachment_download_failures.sql"),
     },
+    Migration {
+        version: 20,
+        name: "note_opens",
+        sql: include_str!("migrations/data/0020_note_opens.sql"),
+    },
 ];
 
 /// `index.db`: the rebuildable search and link index.
@@ -289,7 +294,7 @@ mod tests {
         let version = db
             .call_blocking(|conn| user_version(conn))
             .expect("user_version");
-        assert_eq!(version, 19);
+        assert_eq!(version, 20);
 
         let names = table_names(&db);
         // Source of record, §A.2.
@@ -327,6 +332,7 @@ mod tests {
             "journal_aliases",
             "journal_entries",
             "note_tags",
+            "note_opens",
             "notes",
             "project_links",
             "project_statuses",
@@ -408,7 +414,7 @@ mod tests {
         let version = db
             .call_blocking(|conn| run(conn, DATA_MIGRATIONS))
             .expect("step forward");
-        assert_eq!(version, 19);
+        assert_eq!(version, 20);
 
         let (count, payload): (i64, String) = db
             .call_blocking(|conn| {

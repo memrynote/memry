@@ -1,17 +1,10 @@
 import MemryCore
 import SwiftUI
 
-// #4426 (D3, `DESIGN.md` › Tablet › Search): at regular width the global
-// search is a palette about 600pt wide near the top of the window, as on
-// desktop (`command-palette.tsx`), not a sheet. Only the chrome differs: the
-// results, recents, filters and routes are `GlobalSearchSheet`'s.
-//
-// **Keyboard.** The field keeps focus. ↓ and ↑ move the highlighted row,
-// Return opens it, and Esc (`⌘.` on the simulator) closes the palette. A
-// new result list highlights its first row, so Return alone opens the best
-// hit.
+// Quick Open keeps the caret in the field. Return opens the best hit until
+// the user moves the highlight with the arrow keys.
 
-/// How the global search is shown: today's sheet at compact width, the
+/// How the ⌘P command palette is shown: a sheet at compact width, the
 /// palette at regular width.
 enum SearchPresentation {
     case sheet, palette
@@ -60,46 +53,112 @@ private struct SearchRowHighlight: ViewModifier {
     }
 }
 
-/// The search palette: the field and the scope picker over the results, in
-/// the palette family's frame.
 struct SearchPaletteFrame<Results: View>: View {
     @Binding var query: String
     var isFocused: FocusState<Bool>.Binding
-    @Binding var scope: SearchScope
     let model: VaultSearchViewModel?
+    let opened: RecentNotesViewModel?
     let move: (Int) -> Void
     let submit: () -> Void
     let close: () -> Void
     @ViewBuilder let results: () -> Results
 
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.dynamicTypeSize) private var typeSize
+
     var body: some View {
-        PaletteFrame(prefix: "search", close: close) { windowHeight in
-            PaletteField(
-                prefix: "search", prompt: GlobalSearchCopy.prompt, submitLabel: .search,
-                query: $query, isFocused: isFocused, move: move, submit: submit, close: close
-            ) {
-                if let model {
-                    SearchFilterMenu(filters: model.filters, apply: model.apply)
-                        .labelStyle(.iconOnly)
+        GeometryReader { proxy in
+            // Windowed iPad controls extend below the status bar, over the leading button.
+            let top = proxy.safeAreaInsets.top
+            let needsClearance = top > 0 && top < Tokens.Size.minimumHitArea
+            ZStack(alignment: .top) {
+                Color.black.opacity(scheme == .dark ? 0.42 : 0.14)
+                    .background {
+                        if !reduceTransparency {
+                            Rectangle().fill(.ultraThinMaterial)
+                        }
+                    }
+                    .ignoresSafeArea()
+                    .onTapGesture(perform: close)
+                    .accessibilityHidden(true)
+                VStack(spacing: 0) {
+                    field.layoutPriority(1)
+                    Divider()
+                    results()
+                }
+                .frame(maxWidth: Tokens.Size.palette)
+                .background(scheme == .dark ? Tokens.Canvas.surface.color : Tokens.Canvas.background.color)
+                .clipShape(.rect(cornerRadius: 22))
+                .shadow(color: .black.opacity(0.13), radius: 20, y: 10)
+                .padding(.horizontal, 10)
+                .padding(.vertical, Tokens.Space.small)
+                .padding(.top, needsClearance ? Tokens.Size.minimumHitArea : 0)
+                .accessibilityElement(children: .contain)
+                .accessibilityAddTraits(.isModal)
+                .accessibilityAction(.escape, close)
+                .accessibilityIdentifier("search.palette")
+            }
+        }
+    }
+
+    private var field: some View {
+        HStack(spacing: 0) {
+            if let model {
+                SearchFilterMenu(filters: model.filters, apply: model.apply, opened: opened)
+            }
+            TextField(
+                GlobalSearchCopy.prompt, text: $query,
+                prompt: Text(GlobalSearchCopy.prompt).foregroundColor(Tokens.Text.secondary.color)
+            )
+                .textFieldStyle(.plain)
+                .tint(Tokens.Tint.base.color)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .submitLabel(.search)
+                .focused(isFocused)
+                .onSubmit(submit)
+                .onKeyPress(.downArrow) { move(1); return .handled }
+                .onKeyPress(.upArrow) { move(-1); return .handled }
+                .onKeyPress(.return) { submit(); return .handled }
+                .accessibilityIdentifier("search.palette.field")
+            if !query.isEmpty {
+                Button {
+                    query = ""
+                    isFocused.wrappedValue = true
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                        .foregroundStyle(.tertiary)
+                        .frame(width: Tokens.Size.minimumHitArea, height: Tokens.Size.minimumHitArea)
+                        .contentShape(.rect)
+                }
+                .accessibilityLabel("Clear query")
+                .accessibilityIdentifier("search.clear")
+            }
+            Button(action: close) {
+                if typeSize.isAccessibilitySize {
+                    Image(systemName: "xmark")
+                        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                        .accessibilityLabel("Cancel")
+                } else {
+                    Text("Cancel")
                 }
             }
-            Picker(GlobalSearchCopy.scope, selection: $scope) {
-                ForEach(SearchScope.allCases, id: \.self) { Text($0.title).tag($0) }
-            }
-            .pickerStyle(.segmented)
-            .padding(.horizontal, Tokens.Space.inset)
-            .padding(.bottom, Tokens.Space.small)
-            Divider()
-            results()
-                .scrollContentBackground(.hidden)
-                .frame(height: PaletteFrameHeight.list(in: windowHeight))
+            .frame(minWidth: Tokens.Size.minimumHitArea, minHeight: Tokens.Size.minimumHitArea)
+            .foregroundStyle(Tokens.Text.secondary.color)
+            .keyboardShortcut(.cancelAction)
+            .accessibilityIdentifier("search.close")
         }
+        .buttonStyle(.plain)
+        .font(.body)
+        .padding(.leading, 5)
+        .padding(.trailing, Tokens.Space.inset)
+        .frame(minHeight: 56)
     }
 }
 
-/// The palette family's frame (`DESIGN.md` › Tablet › Search): a dimmed
-/// window, and a panel about 600pt wide centred near the top. Search and the
-/// `⌘P` command palette (#4379) share it.
+/// The command palette’s regular-width panel.
 struct PaletteFrame<Panel: View>: View {
     /// Names the panel for accessibility: `<prefix>.palette`.
     let prefix: String
@@ -108,6 +167,7 @@ struct PaletteFrame<Panel: View>: View {
     @ViewBuilder let panel: (CGFloat) -> Panel
 
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
     var body: some View {
         GeometryReader { proxy in
@@ -128,7 +188,7 @@ struct PaletteFrame<Panel: View>: View {
                         .strokeBorder(Tokens.Line.border.color, lineWidth: Tokens.Size.hairline)
                 }
                 .shadow(color: .black.opacity(0.2), radius: 24, y: 8)
-                .padding(.top, proxy.size.height * 0.14)
+                .padding(.top, horizontalSizeClass == .compact ? Tokens.Space.small : proxy.size.height * 0.14)
                 .accessibilityElement(children: .contain)
                 .accessibilityAddTraits(.isModal)
                 .accessibilityAction(.escape, close)
@@ -152,6 +212,7 @@ struct PaletteField<Accessory: View>: View {
     /// `<prefix>.close`.
     let prefix: String
     let prompt: String
+    var systemImage = "magnifyingglass"
     let submitLabel: SubmitLabel
     @Binding var query: String
     var isFocused: FocusState<Bool>.Binding
@@ -162,7 +223,7 @@ struct PaletteField<Accessory: View>: View {
 
     var body: some View {
         HStack(spacing: Tokens.Space.medium) {
-            Image(systemName: "magnifyingglass")
+            Image(systemName: systemImage)
                 .foregroundStyle(Tokens.Text.tertiary.color)
                 .accessibilityHidden(true)
             TextField(prompt, text: $query)

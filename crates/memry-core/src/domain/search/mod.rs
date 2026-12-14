@@ -77,6 +77,7 @@ mod links;
 mod literal_links;
 mod maintenance;
 mod names;
+pub mod opens;
 mod pass;
 mod query;
 pub mod recents;

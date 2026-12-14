@@ -49,9 +49,11 @@ struct CalendarTimelineView: View {
             }
             .pickerStyle(.segmented)
             .padding(.horizontal, Tokens.Space.inset + Tokens.Space.tight)
+            .pullToQuickOpenOnSurface()
             .accessibilityIdentifier("calendar.timeline.zoom")
             if groups.isEmpty {
                 ContentUnavailableView(CalendarCopy.timelineEmptyTitle, systemImage: "chart.bar.xaxis", description: Text(CalendarCopy.timelineEmptyBody))
+                    .pullToQuickOpenOnSurface()
             } else {
                 ScrollView(.vertical) {
                     HStack(alignment: .top, spacing: 0) {
@@ -66,7 +68,7 @@ struct CalendarTimelineView: View {
                     }
                     .padding(.bottom, Tokens.Size.minimumHitArea * 2)
                 }
-                .refreshable { await store.sync() }
+                .pullToQuickOpen()
             }
         }
         .task { if let tasks = store.tasks, tasks.ordered.isEmpty { await tasks.load() } }

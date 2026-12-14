@@ -6,7 +6,6 @@ import SwiftUI
 // on. Tags come from the core's tag list, the one the Tags screen shows.
 
 enum SearchFilterCopy {
-    static let title = "Filters"
     static let tags = "Tags"
     static let noTags = "No tags yet"
     static let clear = "Clear filters"
@@ -17,6 +16,7 @@ enum SearchFilterCopy {
 struct SearchFilterMenu: View {
     let filters: SearchFilters
     let apply: (SearchFilters) -> Void
+    let opened: RecentNotesViewModel?
 
     @State private var tags: [String] = []
     @Environment(\.settingsContext) private var settingsContext
@@ -43,13 +43,20 @@ struct SearchFilterMenu: View {
                 apply(cleared)
             }
             .disabled(!filters.isNarrowed)
+            Divider()
+            Button("Clear recent searches", systemImage: "trash", role: .destructive) {
+                Task { await opened?.clearSearchHistory() }
+            }
+            .disabled(opened?.hasSearchHistory != true)
+            .accessibilityIdentifier("search.recent.clear")
         } label: {
-            Label(
-                SearchFilterCopy.title,
-                systemImage: filters.isNarrowed
-                    ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle"
-            )
+            Image(systemName: filters.isNarrowed ? "magnifyingglass.circle.fill" : "magnifyingglass")
+                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                .foregroundStyle(Tokens.Text.secondary.color)
+                .frame(width: Tokens.Size.minimumHitArea, height: Tokens.Size.minimumHitArea)
+                .contentShape(.rect)
         }
+        .accessibilityLabel("Filters and search history")
         .accessibilityValue(filters.isNarrowed ? SearchFilterCopy.on : SearchFilterCopy.off)
         .accessibilityIdentifier("search.filter")
         .task { await loadTags() }

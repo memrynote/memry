@@ -143,7 +143,7 @@ struct CalendarAllDayStrip: View {
                 }
                 .frame(maxHeight: spans.count > 3 ? 3 * (rowHeight + 3) + 12 : nil)
                 .fixedSize(horizontal: false, vertical: spans.count <= 3)
-                .scrollBounceBehavior(.basedOnSize)
+                .pullToQuickOpenOnStrip()
             }
             .padding(.trailing, Tokens.Space.medium)
             .padding(.vertical, Tokens.Space.small)
