@@ -229,6 +229,17 @@ describe('perf budget gate', () => {
     assert.equal(result.stderr.trim().split('\n').length, 2, result.stderr)
   })
 
+  it('does not round a list regression down to parity', () => {
+    const electron = make.values('near-parity', {
+      ...ELECTRON_VALUES,
+      vault_queries: { 'tasks: list 100': 0.7999999, 'inbox: list 100': 0.19999999 }
+    })
+    const result = gate(...referenceArgs('near-parity', { '--electron': electron }))
+    assert.equal(result.status, 1)
+    assert.match(result.stderr, /query-tasks-list-100/)
+    assert.match(result.stderr, /query-inbox-list-100/)
+  })
+
   it('fails every ratio budget that has no Electron number', () => {
     const { 'sync-pass': _dropped, ...withoutSync } = ELECTRON_VALUES
     const partial = make.values('electron-no-sync', withoutSync)
@@ -240,7 +251,7 @@ describe('perf budget gate', () => {
     )
     const none = gate(...referenceArgs('no-electron', { '--electron': undefined }))
     assert.equal(none.status, 1)
-    assert.equal(none.stderr.match(/no --electron values were passed/g)?.length, 8)
+    assert.equal(none.stderr.match(/no --electron values were passed/g)?.length, 10)
   })
 
   it('holds the round trip strictly under its limit, 2 and 10 ms on a runner', () => {
@@ -268,7 +279,7 @@ describe('perf budget gate', () => {
 
     const unbaselined = gate(...args)
     assert.match(unbaselined.stdout, /launch-bench app_ready_ms .*\| report \|$/m)
-    assert.match(unbaselined.stdout, /no runner baseline \(--ci-baseline\): 11 rows reported/)
+    assert.match(unbaselined.stdout, /no runner baseline \(--ci-baseline\): 9 rows reported/)
     assert.doesNotMatch(unbaselined.stderr, /launch-app-ready@ci-baseline|has no runner baseline/)
 
     const baseline = make.values('ci-ubuntu', {
@@ -342,8 +353,8 @@ describe('perf budget gate', () => {
       'launch-renderer-loaded': ['absolute', 700, false, ref, 0.15],
       'query-search-one-word': ['absolute', 10.9375, false, ref, 0.25],
       'query-search-two-words': ['absolute', 10.9375, false, ref, 0.25],
-      'query-tasks-list-100': ['absolute', 0.925, false, ref, 0.25],
-      'query-inbox-list-100': ['absolute', 0.225, false, ref, 0.25],
+      'query-tasks-list-100': ['ratio-to-electron', 1, false, ref, undefined],
+      'query-inbox-list-100': ['ratio-to-electron', 1, false, ref, undefined],
       'query-vector-k30': ['absolute', 10, false, ref, 0.25],
       'query-graph-data': ['absolute', 43.0625, false, ref, 0.25],
       'cold-start-vs-electron': ['ratio-to-electron', 1, false, ab, undefined],

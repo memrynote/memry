@@ -84,24 +84,20 @@
       "producer": "vault_queries",
       "metric": "tasks: list 100",
       "unit": "ms",
-      "comparison": "absolute",
-      "baseline": 0.74,
-      "factor": 1.25,
+      "comparison": "ratio-to-electron",
+      "limit": 1,
       "machines": ["reference-mac"],
-      "ciTolerance": 0.25,
-      "source": "Electron listTasks({ limit: 100 }) p50 (apps/desktop/scripts/sqlite-memory-benchmark.ts:445), apps/docs/src/architecture/local-storage.md:769 (16 / 32 MiB row), times 1.25 (#3558 Design, CI)"
+      "source": "Electron listTasks({ limit: 100 }) including total, apps/desktop/src/main/database/list-100-perf.test.ts:154 (#3558). Reference p50 4.891 ms on 2026-12-14 UTC; gate against the supplied Electron run. Previously 0.74 ms (task rows without tags, links or total) at 0d5412371802c1b6192fcd90c1b2937c2b0ba91d, apps/desktop/scripts/sqlite-memory-benchmark.ts:443, apps/docs/src/architecture/local-storage.md:73."
     },
     {
       "id": "query-inbox-list-100",
       "producer": "vault_queries",
       "metric": "inbox: list 100",
       "unit": "ms",
-      "comparison": "absolute",
-      "baseline": 0.18,
-      "factor": 1.25,
+      "comparison": "ratio-to-electron",
+      "limit": 1,
       "machines": ["reference-mac"],
-      "ciTolerance": 0.25,
-      "source": "Electron listInbox p50 (apps/desktop/scripts/sqlite-memory-benchmark.ts:446-453), apps/docs/src/architecture/local-storage.md:769 (16 / 32 MiB row), times 1.25 (#3558 Design, CI)"
+      "source": "Electron handleList({ limit: 100 }) including total, apps/desktop/src/main/database/list-100-perf.test.ts:155 (#3558). Reference p50 5.469 ms on 2026-12-14 UTC; gate against the supplied Electron run. Previously 0.18 ms (id and title only, over 2,000 items) at 0d5412371802c1b6192fcd90c1b2937c2b0ba91d, apps/desktop/scripts/sqlite-memory-benchmark.ts:444-452, apps/docs/src/architecture/local-storage.md:73."
     },
     {
       "id": "query-vector-k30",

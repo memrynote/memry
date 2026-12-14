@@ -255,7 +255,10 @@ function judge(budget, comparison, sets, files) {
       reason
     }
   }
-  const ratio = round(value / reference)
+  const ratio =
+    comparison === 'ratio-to-electron' && budget.producer === 'vault_queries'
+      ? value / reference
+      : round(value / reference)
   return { ...row, value, reference, ratio, result: ratio <= limit ? 'pass' : 'fail' }
 }
 
