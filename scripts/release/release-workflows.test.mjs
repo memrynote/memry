@@ -85,8 +85,8 @@ describe('the packed-bundle check', { skip }, () => {
       }
     })
 
-  it('signs the worker and the CLI with no entitlements', () => {
-    assert.deepEqual(noGrantSidecars.toSorted(), ['memry-ml-worker', 'memrynote-cli'])
+  it('signs the worker with no entitlements', () => {
+    assert.deepEqual(noGrantSidecars.toSorted(), ['memry-ml-worker'])
   })
 
   for (const [file, name] of steps) {

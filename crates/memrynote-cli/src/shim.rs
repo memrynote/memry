@@ -1,7 +1,9 @@
 //! The `memrynote` terminal command: a port of `apps/desktop/src/main/cli/terminal-command.ts`.
 //!
-//! The shim is a small script in a PATH directory that runs the `memrynote-cli` sidecar. The
-//! directories, the marker line and the safe-write rules are Electron's: a file is created with
+//! The shim is a small script in a PATH directory that runs the app binary with `--cli`, as
+//! Electron's did (`terminal-command.ts:156-177`); `main.rs` hands everything after `--cli` to
+//! [`crate::run_headless`] before any window starts. Releases ship no separate CLI binary (#7590).
+//! The directories, the marker line and the safe-write rules are Electron's: a file is created with
 //! `O_EXCL|O_NOFOLLOW`, and an existing file is overwritten or removed only when it is a regular
 //! file that holds [`SHIM_MARKER`], so shims Electron installed stay ours and anything else at
 //! that path stays the user's. `O_NOFOLLOW` guards only the last component, so a symlinked bin
@@ -13,6 +15,8 @@ use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
+
+mod windows;
 
 pub const COMMAND_NAME: &str = "memrynote";
 /// The ownership marker. Electron wrote the same line, so its shims count as ours.
@@ -56,45 +60,24 @@ impl Platform {
     }
 }
 
-/// What the shim runs.
+/// The executable the shim runs with `--cli`: the app binary.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Launcher {
-    /// The `memrynote-cli` sidecar next to the app binary.
-    Sidecar(PathBuf),
-    /// A Linux AppImage. Its mount path changes on every run, so the shim runs the image itself
-    /// with `--cli`, and `main.rs` dispatches to the CLI.
-    AppImage(PathBuf),
-}
+pub struct Launcher(pub PathBuf);
 
 impl Launcher {
-    /// The AppImage when `APPIMAGE` is set, else the sidecar beside the current executable.
+    /// The AppImage when `APPIMAGE` is set (its mount path changes on every run, so the shim runs
+    /// the image itself), else the current executable.
     pub fn current() -> io::Result<Self> {
         if cfg!(target_os = "linux")
             && let Some(image) = std::env::var_os("APPIMAGE").filter(|image| !image.is_empty())
         {
-            return Ok(Self::AppImage(image.into()));
+            return Ok(Self(image.into()));
         }
-        let exe = std::env::current_exe()?;
-        let dir = exe.parent().unwrap_or(Path::new(""));
-        let name = if cfg!(windows) {
-            "memrynote-cli.exe"
-        } else {
-            "memrynote-cli"
-        };
-        Ok(Self::Sidecar(dir.join(name)))
+        std::env::current_exe().map(Self)
     }
 
     pub fn target(&self) -> &Path {
-        match self {
-            Self::Sidecar(path) | Self::AppImage(path) => path,
-        }
-    }
-
-    fn args(&self) -> &'static str {
-        match self {
-            Self::Sidecar(_) => "",
-            Self::AppImage(_) => " --cli",
-        }
+        &self.0
     }
 }
 
@@ -186,13 +169,10 @@ impl From<io::Error> for ShimError {
 /// `renderShim`.
 pub fn render(platform: Platform, launcher: &Launcher) -> String {
     let target = launcher.target().to_string_lossy();
-    let args = launcher.args();
     match platform {
-        Platform::Win32 => {
-            format!("@echo off\r\n@rem {SHIM_MARKER}\r\n\"{target}\"{args} %*\r\n")
-        }
+        Platform::Win32 => windows::render(&target),
         Platform::Darwin | Platform::Linux => format!(
-            "#!/bin/sh\n# {SHIM_MARKER}\nexec \"{}\"{args} \"$@\"\n",
+            "#!/bin/sh\n# {SHIM_MARKER}\nexec \"{}\" --cli \"$@\"\n",
             escape_double_quoted(&target)
         ),
     }
@@ -213,14 +193,14 @@ fn escape_double_quoted(value: &str) -> String {
 pub fn status(options: &ShimOptions) -> Result<ShimStatus, ShimError> {
     let bin_dir = choose_bin_dir(options);
     let shim_path = bin_dir.join(options.platform.command_filename());
-    let in_path = path_contains_dir(&options.path_env, &bin_dir, options.platform);
+    let in_path = command_on_path(options, &bin_dir);
     let expected = render(options.platform, &options.launcher);
     Ok(ShimStatus {
         installed: read_shim(&shim_path)?.as_deref() == Some(expected.as_str()),
         platform: options.platform,
         path_hint: (!in_path).then(|| {
             format!(
-                "Add {} to PATH, then reopen your terminal.",
+                "Add {} to the beginning of PATH, then reopen your terminal.",
                 bin_dir.display()
             )
         }),
@@ -298,6 +278,19 @@ fn path_contains_dir(path_env: &str, dir: &Path, platform: Platform) -> bool {
         .any(|entry| normalize(entry) == expected)
 }
 
+fn command_on_path(options: &ShimOptions, bin: &Path) -> bool {
+    #[cfg(unix)]
+    if options.platform == Platform::Linux {
+        return std::env::split_paths(&options.path_env)
+            .find(|dir| {
+                let exe = dir.join(COMMAND_NAME);
+                dir == bin || (exe.is_file() && accessible(&exe, libc::X_OK))
+            })
+            .is_some_and(|dir| dir == bin);
+    }
+    path_contains_dir(&options.path_env, bin, options.platform)
+}
+
 /// `canWriteDir`: the directory is writable, or it is absent and its parent is.
 fn can_write_dir(dir: &Path) -> bool {
     if dir.exists() {
@@ -309,12 +302,17 @@ fn can_write_dir(dir: &Path) -> bool {
 
 #[cfg(unix)]
 fn writable(path: &Path) -> bool {
+    accessible(path, libc::W_OK)
+}
+
+#[cfg(unix)]
+fn accessible(path: &Path, mode: libc::c_int) -> bool {
     use std::os::unix::ffi::OsStrExt;
     let Ok(path) = std::ffi::CString::new(path.as_os_str().as_bytes()) else {
         return false;
     };
     // SAFETY: `path` is a valid NUL-terminated string that outlives the call.
-    unsafe { libc::access(path.as_ptr(), libc::W_OK) == 0 }
+    unsafe { libc::access(path.as_ptr(), mode) == 0 }
 }
 
 /// Node's `access(W_OK)` on Windows checks only the read-only attribute.
@@ -576,10 +574,7 @@ mod tests {
         let path = dir.path().join(COMMAND_NAME);
         fs::write(&path, LEGACY).unwrap();
         fs::hard_link(&path, dir.path().join("old")).unwrap();
-        let expected = render(
-            Platform::Darwin,
-            &Launcher::Sidecar("/new/memrynote-cli".into()),
-        );
+        let expected = render(Platform::Darwin, &Launcher("/new/MemryNote".into()));
 
         overwrite_owned(&path, &expected, Platform::Darwin).unwrap();
 

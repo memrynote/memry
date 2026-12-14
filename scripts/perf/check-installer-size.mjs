@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// The installer size budget (Step 41, #3558): every macOS and Windows installer of a release is at
-// most 100 MiB, every Linux installer at most 180 MiB.
+// The installer size budget (Step 41, #3558): every macOS installer of a release is at most 100 MiB,
+// every Windows installer at most 110 MiB, every Linux installer at most 180 MiB.
 // Usage: node scripts/perf/check-installer-size.mjs <asset-dir> --version V [--set ci|release|linux]
 //        node scripts/perf/check-installer-size.mjs --list --version V [--set ...]
 //   --list         print the names the set checks, one per line, and size nothing
@@ -25,9 +25,15 @@ export const INSTALLER_LIMIT_BYTES = 104_857_600
 // worker, the CLI, pdfium and the sandbox assets: 197.8 MiB in the 9 Dec rehearsal, about 168 MiB
 // projected with the zstd squashfs (`vpk-pack.mjs`) and opt-level "s" (#7414). Electron's AppImage is 253 MiB.
 export const LINUX_INSTALLER_LIMIT_BYTES = 188_743_680
+// Kaan, 13 Dec (#7590): Windows gets 110 MiB, a departure from #3558; macOS stays at 100. A Setup
+// is Velopack's 6 MB installer program plus the whole full package, and the Windows binaries are
+// larger than the macOS ones: 113.5 and 108.3 MiB (x64, arm64) in the 10 Dec rehearsal, with a
+// separate CLI binary that #7590 folded into the app binary.
+export const WINDOWS_INSTALLER_LIMIT_BYTES = 115_343_360
 
 const INSTALLER_PATTERN = /\.(?:dmg|exe|AppImage|deb)$/
 const LINUX_INSTALLER_PATTERN = /\.(?:AppImage|deb)$/
+const WINDOWS_INSTALLER_PATTERN = /\.exe$/
 const UPDATE_PACKAGE_PATTERN = /-full\.nupkg$/
 /** The Linux installer and full package under their published names: the rehearsal's set. */
 function linuxAssets(version) {
@@ -41,6 +47,7 @@ const USAGE =
 
 function installerLimit(name) {
   if (LINUX_INSTALLER_PATTERN.test(name)) return LINUX_INSTALLER_LIMIT_BYTES
+  if (WINDOWS_INSTALLER_PATTERN.test(name)) return WINDOWS_INSTALLER_LIMIT_BYTES
   return INSTALLER_PATTERN.test(name) ? INSTALLER_LIMIT_BYTES : null
 }
 

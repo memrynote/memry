@@ -198,10 +198,6 @@ describe(
       here,
       '../../apps/desktop-tauri/src-tauri/entitlements.ml-worker.plist'
     )
-    const cliEntitlements = path.resolve(
-      here,
-      '../../apps/desktop-tauri/src-tauri/entitlements.cli.plist'
-    )
 
     it('gives the app entitlements to the main binary and the bundle only, and each sidecar its own file', () =>
       inTemp((dir) => {
@@ -212,7 +208,6 @@ describe(
             '<key>CFBundleExecutable</key><string>MemryNote</string></dict></plist>',
           'Contents/MacOS/MemryNote': 'bin',
           'Contents/MacOS/memry-ml-worker': 'bin',
-          'Contents/MacOS/memrynote-cli': 'bin',
           'Contents/MacOS/memry-eventkit': 'bin',
           'Contents/Resources/pdfium/libpdfium.dylib': 'lib'
         }
@@ -230,7 +225,6 @@ describe(
         const signing = '--force --timestamp --options runtime'
         assert.deepEqual(readFileSync(calls, 'utf8').trim().split('\n'), [
           `codesign ${signing} --entitlements ${workerEntitlements} --keychain kc --sign Developer ID ${app}/Contents/MacOS/memry-ml-worker`,
-          `codesign ${signing} --entitlements ${cliEntitlements} --keychain kc --sign Developer ID ${app}/Contents/MacOS/memrynote-cli`,
           `codesign ${signing} --entitlements ${eventkitEntitlements} --keychain kc --sign Developer ID ${app}/Contents/MacOS/memry-eventkit`,
           `codesign ${signing} --keychain kc --sign Developer ID ${app}/Contents/Resources/pdfium/libpdfium.dylib`,
           `codesign ${signing} --entitlements app.plist --keychain kc --sign Developer ID ${app}/Contents/MacOS/MemryNote`,
@@ -239,11 +233,7 @@ describe(
         ])
       }))
 
-    for (const missing of [
-      'Contents/MacOS/memry-eventkit',
-      'Contents/MacOS/memry-ml-worker',
-      'Contents/MacOS/memrynote-cli'
-    ]) {
+    for (const missing of ['Contents/MacOS/memry-eventkit', 'Contents/MacOS/memry-ml-worker']) {
       it(`fails before signing when the manifest's ${path.basename(missing)} is not in the bundle`, () =>
         inTemp((dir) => {
           const app = path.join(dir, 'MemryNote.app')
@@ -253,7 +243,6 @@ describe(
               '<key>CFBundleExecutable</key><string>MemryNote</string></dict></plist>',
             'Contents/MacOS/MemryNote': 'bin',
             'Contents/MacOS/memry-ml-worker': 'bin',
-            'Contents/MacOS/memrynote-cli': 'bin',
             'Contents/MacOS/memry-eventkit': 'bin',
             'Contents/Resources/pdfium/libpdfium.dylib': 'lib'
           }
@@ -285,7 +274,6 @@ describe('the sidecar entitlements table in sign-macos-bundle.sh', () => {
   // The grants each sidecar's code uses (the script's comment above the table says why).
   const grants = {
     'memry-ml-worker': [],
-    'memrynote-cli': [],
     'memry-eventkit': ['com.apple.security.personal-information.calendars']
   }
 

@@ -541,7 +541,6 @@ describe('PE files and signers', () => {
     assert.deepEqual(requiredWindowsBinaries(), [
       'Memrynote.exe',
       'memry-ml-worker.exe',
-      'memrynote-cli.exe',
       'pdfium/pdfium.dll',
       'webview2/MicrosoftEdgeWebview2Setup.exe'
     ])
@@ -551,7 +550,6 @@ describe('PE files and signers', () => {
     const files = [
       'Memrynote.exe',
       'memry-ml-worker.exe',
-      'memrynote-cli.exe',
       'pdfium/pdfium.dll',
       'webview2/MicrosoftEdgeWebview2Setup.exe'
     ]
@@ -559,7 +557,6 @@ describe('PE files and signers', () => {
     assert.deepEqual(signaturePlan(files), [
       { file: 'Memrynote.exe', signer: 'certum' },
       { file: 'memry-ml-worker.exe', signer: 'certum' },
-      { file: 'memrynote-cli.exe', signer: 'certum' },
       { file: 'pdfium/pdfium.dll', signer: 'certum' },
       { file: 'webview2/MicrosoftEdgeWebview2Setup.exe', signer: 'Microsoft Corporation' }
     ])

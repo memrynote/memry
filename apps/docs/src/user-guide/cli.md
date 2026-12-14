@@ -30,16 +30,16 @@ Use `--json` when another script should consume the output. Without it, commands
 The desktop app installs a small `memrynote` launcher into a user-level PATH location. If your
 terminal was already open, reopen it before running the command.
 
-The launcher runs `memrynote-cli`, a command-line program installed in the same folder as the
-desktop app's own program file. A command never starts the desktop app or opens a window. A Linux
-AppImage mounts at a new path on every run, so for an AppImage the launcher runs the AppImage itself
-with `--cli` instead.
+The launcher runs the desktop app's own program file with `--cli`. The program runs the command
+and exits before it starts the desktop app, so a command never opens a window, and it works while
+the app is open. A Linux AppImage mounts at a new path on every run, so for an AppImage the launcher
+runs the AppImage itself.
 
-Launchers installed by an older app version start the desktop app with `--cli`. The app still runs
-those commands without opening a window. When the app opens its first vault after it starts, it
-rewrites each memrynote launcher that differs from the current one, so an old launcher, or one that
-points at a moved app, runs `memrynote-cli` from then on. It only rewrites launchers that already
-exist and that memrynote generated. Another `memrynote` command at that path stays untouched. A copy
+`memrynote --version` prints the app version, and `memrynote --help` prints the list of commands.
+
+When the app opens its first vault after it starts, it rewrites each memrynote launcher that
+differs from the current one, so a launcher that points at a moved app runs the current app from
+then on. It only rewrites launchers that already exist and that memrynote generated. Another `memrynote` command at that path stays untouched. A copy
 started from a mounted disk image, from a macOS App Translocation path, or from a development build
 never rewrites launchers, because the program it would point them at goes away.
 
@@ -50,13 +50,13 @@ the launcher was written. Open the installed app and a vault, or reinstall the c
 
 ## Linux servers without a display
 
-`memrynote-cli` never initializes a display, so the launcher works on a host that has neither
+A command never initializes a display, so the launcher works on a host that has neither
 `DISPLAY` nor `WAYLAND_DISPLAY`. You do not need Xvfb or extra switches.
 
-To skip the launcher, run `memrynote-cli` from the folder that holds the app's `memrynote` program
-file, or run the AppImage with `--cli`:
+To skip the launcher, run the app's program file or the AppImage with `--cli`:
 
 ```bash
+/usr/bin/memrynote --cli --json vault status
 ./MemryNote.AppImage --cli --json vault status
 ```
 
