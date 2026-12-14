@@ -23,14 +23,6 @@ import Observation
 // could. A user may leave the screen; the run finishes anyway, and its
 // progress is durable, so a process killed mid-run resumes where it stopped.
 //
-// **`metadataCorrupt` and `bodiesStopped` are not failures and are not
-// hidden.** The core's own doc says so: they are the items this device could
-// not open and the documents whose body pull stopped at an update it could not
-// apply. A stopped body's cursor did not advance, so a later run retries it; an
-// unopened item may never be pulled again, so its copy promises nothing. A vault
-// that returns some of them is a vault the screen must say something about
-// rather than render as complete.
-//
 // **The drain (#5233).** With partial pack coverage the first sync leaves
 // bodies owed. After it, and after a gate that answered "already complete",
 // `.draining` asks the core for rounds while the app is in the foreground, a
@@ -74,12 +66,6 @@ final class VaultFillViewModel {
     private(set) var landed = 0
     /// Metadata items the last bump covered.
     private var landedThrough: UInt64 = 0
-
-    /// What the run did, or `nil` when no run happened on this screen.
-    private(set) var summary: FirstSyncSummary?
-    /// The user closed the incomplete notice. Until then it stays for the
-    /// screen's life, since the items it counts may never be pulled again.
-    private(set) var incompleteDismissed = false
 
     /// The filler in use. Internal so the wiring suite can assert that the
     /// production graph holds the **core** filler rather than something that
@@ -220,11 +206,6 @@ final class VaultFillViewModel {
         await drain(showing: nil)
     }
 
-    /// The incomplete notice's close button.
-    func dismissIncomplete() {
-        incompleteDismissed = true
-    }
-
     /// The vault screen went away: the drain asks for no further round. The
     /// round in flight finishes in the core (no `rust_future_cancel`).
     func leave() {
@@ -315,7 +296,6 @@ final class VaultFillViewModel {
                 self?.report(progress)
             }
             SyncTelemetry.bootstrapInteractive(summary, since: start)
-            self.summary = summary
             Log.sync.notice("a first sync finished", .count(Int(summary.recordsApplied)))
             carried = strip
             phase = .filled

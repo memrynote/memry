@@ -77,9 +77,62 @@ pub struct RequestStats {
     pub transport_errors: u32,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, uniffi::Enum)]
+pub enum UnopenedCause {
+    UnknownSigner,
+    MalformedEnvelope,
+    UndeclaredType,
+    NotUtf8,
+    SignatureInvalid,
+    VaultMismatch,
+    TooLarge,
+    Decrypt,
+    Decompress,
+    InvalidBase64,
+    MissingSigner,
+    InvalidJson,
+    MissingField,
+    WrongType,
+    Other,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, uniffi::Enum)]
+pub enum DiagnosticItemType {
+    Note,
+    Journal,
+    FolderConfig,
+    CustomIcon,
+    TagDefinition,
+    TagCategory,
+    PropertyDefinition,
+    Template,
+    Task,
+    Project,
+    TaskActivity,
+    Reminder,
+    Settings,
+    Filter,
+    Inbox,
+    CalendarSource,
+    CalendarEvent,
+    CalendarExternalEvent,
+    CalendarBinding,
+    Bookmark,
+    Canvas,
+    BodySnapshot,
+    BodyUpdate,
+    Other,
+}
+
 /// One fact about a sync run. See the module doc for what it may carry.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
 pub enum CoreDiagnostic {
+    UnopenedItems {
+        cause: UnopenedCause,
+        item_type: DiagnosticItemType,
+        count: u32,
+    },
+    UnopenedInventoryFailed,
     /// The bootstrap session open finished. `status` is the HTTP status, or 0
     /// when there was no HTTP answer or the failure names none.
     BootstrapOpened {

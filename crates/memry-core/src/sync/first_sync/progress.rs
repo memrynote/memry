@@ -68,6 +68,33 @@ pub(super) async fn read_corrupt_count(db: &Db) -> Result<usize, StorageError> {
 }
 
 impl FirstSync {
+    pub(super) async fn report_unopened(&self, report: &super::FirstSyncReport) {
+        use crate::seams::diagnostics::CoreDiagnostic;
+        if report.metadata_corrupt > 0 {
+            match self
+                .db
+                .call(|conn| crate::sync::unopened::inventory(conn))
+                .await
+            {
+                Ok(events) => {
+                    for event in events {
+                        self.diagnostics.emit(event);
+                    }
+                }
+                Err(_) => self
+                    .diagnostics
+                    .emit(CoreDiagnostic::UnopenedInventoryFailed),
+            }
+        }
+        for (&(item_type, cause), &count) in &report.bodies.causes {
+            self.diagnostics.emit(CoreDiagnostic::UnopenedItems {
+                item_type,
+                cause,
+                count,
+            });
+        }
+    }
+
     /// One records tick from the tables. `inventory_complete` is whether the
     /// feed has been read to its end: before that the vault's total is not
     /// known, and the tick says so rather than inventing one.

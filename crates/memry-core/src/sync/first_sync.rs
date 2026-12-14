@@ -358,6 +358,7 @@ impl FirstSync {
                 txn.commit().map_err(sqlite_failed)
             })
             .await?;
+        self.report_unopened(report).await;
         Ok(())
     }
 

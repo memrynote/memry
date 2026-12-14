@@ -278,7 +278,6 @@ struct VaultFillTests {
         // The run finished, so the last thing the screen holds is `.filled` —
         // the ticks are asserted on the way through by the guard test below.
         #expect(fill.phase == .filled)
-        #expect(fill.incomplete == nil)
     }
 
     /// **The failure must not read as an empty vault.** The notes that landed
@@ -350,52 +349,16 @@ struct VaultFillTests {
         #expect(filler.history == [.gate, .first, .drain])
     }
 
-    /// `metadataCorrupt` and `bodiesStopped` are not failures and the core's
-    /// own doc says they must not be hidden.
-    @Test("items this device could not open are said, not swallowed")
-    func corruptItemsAreSaid() async throws {
-        let filler = StoreFiller(store: VaultStore(), fills: 2, summary: .applied(2, corrupt: 3))
-        let fill = VaultFillViewModel(filler: filler)
-        await fill.begin()
-        #expect(fill.phase == .filled)
-        let sentence = try #require(fill.incomplete)
-        #expect(fill.banner == .incomplete(sentence))
-    }
-
-    /// #5247: an item the device could not open may be one the reconcile kept
-    /// and never pulls again, so its sentence promises no retry. A stopped
-    /// body pull keeps its cursor, so the next sync does retry it.
-    @Test("only a stopped body pull is promised a retry")
-    func onlyStoppedBodiesArePromisedARetry() async throws {
-        let corrupt = StoreFiller(store: VaultStore(), fills: 2, summary: .applied(2, corrupt: 1, stopped: 1))
-        let corruptFill = VaultFillViewModel(filler: corrupt)
-        await corruptFill.begin()
-        let unopened = try #require(corruptFill.incomplete)
-        #expect(!unopened.contains("try those again"))
-
-        let stopped = StoreFiller(store: VaultStore(), fills: 2, summary: .applied(2, stopped: 1))
-        let stoppedFill = VaultFillViewModel(filler: stopped)
-        await stoppedFill.begin()
-        let retried = try #require(stoppedFill.incomplete)
-        #expect(retried.contains("try those again"))
-    }
-
-    /// #7287: an item that is never pulled again kept the notice up for the
-    /// screen's whole life, with nothing to do about it. It says what the user
-    /// can do, and closing it ends it.
-    @Test("the unopened-items notice offers feedback and closes")
-    func theUnopenedNoticeCloses() async throws {
-        let filler = StoreFiller(store: VaultStore(), fills: 2, summary: .applied(2, corrupt: 1))
-        let fill = VaultFillViewModel(filler: filler)
-        await fill.begin()
-        let sentence = try #require(fill.incomplete)
-        #expect(sentence.contains("send feedback"))
-        #expect(fill.banner == .incomplete(sentence))
-
-        fill.dismissIncomplete()
-        #expect(fill.banner == .none)
-        await fill.sceneChanged(active: true)
-        #expect(fill.banner == .none, "a foreground brings the closed notice back")
+    @Test("unopened items never cover the vault, even after a foreground")
+    func unopenedItemsStayQuiet() async {
+        for summary in [FirstSyncSummary.applied(2, corrupt: 1), .applied(2, stopped: 1), .applied(2, corrupt: 1, stopped: 1)] {
+            let fill = VaultFillViewModel(filler: StoreFiller(store: VaultStore(), fills: 2, summary: summary))
+            await fill.begin()
+            #expect(fill.phase == .filled)
+            #expect(fill.banner == .none)
+            await fill.sceneChanged(active: true)
+            #expect(fill.banner == .none)
+        }
     }
 
     /// The incident this exists for: a first sync that ran for a day showed a

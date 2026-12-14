@@ -574,6 +574,14 @@ impl Transport for Routes {
     }
 }
 
+#[derive(Default)]
+struct Captured(Mutex<Vec<CoreDiagnostic>>);
+impl DiagnosticsSink for Captured {
+    fn record(&self, event: CoreDiagnostic) {
+        self.0.lock().unwrap().push(event);
+    }
+}
+
 fn first_sync(db: &Db, routes: &Arc<Routes>, forged: &[&str]) -> FirstSync {
     first_sync_observed(db, routes, forged, &RunDiagnostics::silent(), Some(VAULT))
 }
@@ -946,14 +954,6 @@ async fn a_504_and_a_429_pause_the_phase_and_the_429_waits_its_retry_after() {
 /// wait in its statistics, which the 504 pause is not.
 #[tokio::test(start_paused = true)]
 async fn the_pack_download_counts_its_429_pause_and_not_a_5xx_pause() {
-    #[derive(Default)]
-    struct Captured(Mutex<Vec<CoreDiagnostic>>);
-    impl DiagnosticsSink for Captured {
-        fn record(&self, event: CoreDiagnostic) {
-            self.0.lock().unwrap().push(event);
-        }
-    }
-
     for (label, dropped) in [
         ("504", Dropped::Status(504)),
         ("429", Dropped::RateLimited(100)),
@@ -1155,14 +1155,6 @@ async fn an_omitted_row_whose_pull_is_not_an_envelope_is_kept() {
 /// not only stderr, which iOS does not keep.
 #[tokio::test]
 async fn a_kept_stale_row_is_told_to_the_diagnostics_sink() {
-    #[derive(Default)]
-    struct Captured(Mutex<Vec<CoreDiagnostic>>);
-    impl DiagnosticsSink for Captured {
-        fn record(&self, event: CoreDiagnostic) {
-            self.0.lock().unwrap().push(event);
-        }
-    }
-
     let db = scratch_db("omitted-told");
     let mut server = covered_vault(4, 10);
     server.live.retain(|(id, _)| id != "n3");
@@ -1364,7 +1356,34 @@ async fn an_entry_that_does_not_verify_is_pulled_and_not_recorded_corrupt() {
     let routes = Routes::new(covered_vault(5, 10));
     // The pull of n3 opens with the same cipher, so it stays unopenable and is
     // recorded corrupt by the pull, never applied from the pack.
-    let report = run(&db, &routes, &["n3"]).await;
+    use memry_core::seams::diagnostics::{DiagnosticItemType, UnopenedCause};
+    let sink = Arc::new(Captured::default());
+    let report = first_sync_observed(
+        &db,
+        &routes,
+        &["n3"],
+        &RunDiagnostics::new(sink.clone()),
+        Some(VAULT),
+    )
+    .run(1_800_000_000_000)
+    .await
+    .expect("first sync finishes");
+    let events: Vec<_> = sink
+        .0
+        .lock()
+        .unwrap()
+        .iter()
+        .copied()
+        .filter(|event| matches!(event, CoreDiagnostic::UnopenedItems { .. }))
+        .collect();
+    assert_eq!(
+        events,
+        vec![CoreDiagnostic::UnopenedItems {
+            cause: UnopenedCause::SignatureInvalid,
+            item_type: DiagnosticItemType::Note,
+            count: 1,
+        }]
+    );
     assert_eq!(report.record_packs.entries_unusable, 1);
     assert_eq!(report.record_packs.tail_start, 2);
     assert!(!notes(&db)["n3"].0);
