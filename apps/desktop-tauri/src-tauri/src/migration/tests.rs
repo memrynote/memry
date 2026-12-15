@@ -396,6 +396,7 @@ fn write_report(dir: &std::path::Path, vaults: &[(&str, VaultStatus)]) -> PathBu
             .collect(),
         ..VerificationReport::default()
     };
+    super::completion_notice_tests::write_marker(dir, vaults);
     let file = dir.join(REPORT_FILE);
     std::fs::write(&file, serde_json::to_vec(&report).unwrap()).unwrap();
     file
@@ -474,6 +475,7 @@ fn completion_distinguishes_named_omissions_from_sync_holds() {
     use serde_json::json;
 
     let dir = tempfile::tempdir().unwrap();
+    super::completion_notice_tests::write_marker(dir.path(), &[("Home", VaultStatus::Imported)]);
     let path = dir.path().join(REPORT_FILE);
     let mut report = json!({
         "version": 1,

@@ -1,6 +1,7 @@
 use std::collections::BTreeSet;
 use std::path::Path;
 
+use memry_desktop::electron_import::orchestrator::marker::Marker;
 use memry_desktop::electron_import::report::{VaultStatus, VerificationReport};
 use memry_desktop::i18n::{self, Arg, Args};
 use serde_json::Value;
@@ -19,21 +20,59 @@ pub(super) struct Completion {
 
 pub(super) fn message(locale: &str, report_path: &Path, backup: &Path) -> Completion {
     let report = read_report(report_path).filter(|report| report.failure.is_none());
+    let marker = report
+        .as_ref()
+        .and_then(|_| match Marker::read(report_path.parent()?) {
+            Ok(marker) => marker,
+            Err(error) => {
+                tracing::warn!(scope = "Migration", "completion marker not read: {error}");
+                None
+            }
+        });
     let mut kept = Vec::new();
     let mut omitted = BTreeSet::new();
     let mut held = false;
-    for vault in report.iter().flat_map(|report| &report.vaults) {
-        if vault.status == VaultStatus::Kept {
-            kept.push(vault.path.as_str());
+    let finished = report.as_ref().zip(marker.as_ref());
+    if finished
+        .and_then(|(report, _)| report.app_state.as_ref())
+        .and_then(|state| state.local_storage.as_ref())
+        .is_some_and(|storage| storage.skipped > 0)
+    {
+        omitted.insert(SETTINGS);
+    }
+    // The report retains earlier attempts; the marker lists only the completed plan.
+    for (report, entry) in finished
+        .into_iter()
+        .flat_map(|(report, marker)| marker.vaults.iter().map(move |entry| (report, entry)))
+    {
+        if !matches!(
+            entry.status,
+            VaultStatus::Imported | VaultStatus::AlreadyImported | VaultStatus::Kept
+        ) {
+            continue;
+        }
+        let Some(vault) = report
+            .vaults
+            .iter()
+            .find(|vault| vault.path == entry.path && vault.status == entry.status)
+        else {
+            continue;
+        };
+        if entry.status == VaultStatus::Kept {
+            kept.push(entry.path.as_str());
         }
         let Some(stage) = &vault.stage else { continue };
         if let Some(dropped) = stage.get("dropped").and_then(Value::as_object) {
-            for (reason, count) in dropped {
-                if positive(count) && reason != "overSyncCapQueueRows" {
-                    omitted.insert(category(reason));
+            for (reason, _) in dropped.iter().filter(|(_, count)| positive(count)) {
+                match reason.as_str() {
+                    "overSyncCapQueueRows" => held = true,
+                    // The embedding lane rebuilds these vectors; the next manifest check only runs early.
+                    "vectorsOfAnotherWidth" | "lastManifestCheckAt" => (),
+                    _ => {
+                        omitted.insert(category(reason));
+                    }
                 }
             }
-            held |= dropped.get("overSyncCapQueueRows").is_some_and(positive);
         }
         // Notices also count successful transformations, such as relocated canvas files.
         if let Some(notices) = stage.get("notices").and_then(Value::as_object) {

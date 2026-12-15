@@ -1,0 +1,93 @@
+use std::path::Path;
+
+use memry_desktop::electron_import::orchestrator::marker::{MARKER_VERSION, Marker, MarkerVault};
+use memry_desktop::electron_import::report::{REPORT_FILE, VaultStatus};
+use serde_json::{Value, json};
+
+use super::completion::{self, Completion};
+
+pub(super) fn write_marker(dir: &Path, vaults: &[(&str, VaultStatus)]) {
+    Marker {
+        version: MARKER_VERSION,
+        completed_at: 1,
+        electron_profile: "/electron-profile".to_owned(),
+        vaults: vaults
+            .iter()
+            .map(|(path, status)| MarkerVault {
+                path: (*path).to_owned(),
+                vault_uuid: None,
+                status: *status,
+                reason: None,
+                store: None,
+                source_fingerprint: None,
+                noticed_fingerprint: None,
+                shared_with: Vec::new(),
+                extra: Default::default(),
+            })
+            .collect(),
+        legacy_store_read_by: None,
+        extra: Default::default(),
+    }
+    .write(dir)
+    .unwrap();
+}
+
+fn message(dir: &Path, report: &Value) -> Completion {
+    let path = dir.join(REPORT_FILE);
+    std::fs::write(&path, report.to_string()).unwrap();
+    completion::message("en", &path, Path::new("/electron-profile"))
+}
+
+#[test]
+fn rebuilt_vectors_and_the_manifest_throttle_are_not_metadata_omissions() {
+    let dir = tempfile::tempdir().unwrap();
+    write_marker(dir.path(), &[("/vaults/Home", VaultStatus::Imported)]);
+    for drops in [
+        json!({"vectorsOfAnotherWidth": 2}),
+        json!({"lastManifestCheckAt": 1}),
+    ] {
+        let mut report = json!({"version": 1, "vaults": [{
+            "path": "/vaults/Home", "status": "imported", "stage": {"dropped": drops}
+        }]});
+        assert!(!message(dir.path(), &report).show_report, "{drops}");
+        report["vaults"][0]["stage"]["dropped"]["unknownFieldsWithoutRecord"] = json!(1);
+        assert!(
+            message(dir.path(), &report)
+                .body
+                .contains("wasn't imported:\nMetadata")
+        );
+    }
+}
+
+#[test]
+fn retry_only_summarizes_vaults_in_the_completed_plan() {
+    let dir = tempfile::tempdir().unwrap();
+    write_marker(dir.path(), &[("/vaults/Home", VaultStatus::Imported)]);
+    let mut report = json!({"version": 1, "vaults": [
+        {"path": "/vaults/Removed", "status": "staged", "stage": {
+            "notices": {"canvasesOverSyncCap": 1}
+        }},
+        {"path": "/vaults/Home", "status": "imported", "stage": {"dropped": {}}}
+    ]});
+    assert!(!message(dir.path(), &report).show_report);
+    // A failed install can also leave earlier vaults committed but outside the retry plan.
+    report["vaults"][0]["status"] = json!("imported");
+    report["vaults"][1]["stage"]["dropped"]["unknownFieldsWithoutRecord"] = json!(1);
+    let completion = message(dir.path(), &report);
+    assert!(completion.body.contains("wasn't imported:\nMetadata"));
+    assert!(!completion.body.contains("too large to sync"));
+}
+
+#[test]
+fn a_skipped_packaged_local_storage_entry_names_settings_even_without_a_vault() {
+    let dir = tempfile::tempdir().unwrap();
+    write_marker(dir.path(), &[]);
+    let mut report = json!({"version": 1, "appState": {
+        "localStorage": {"entries": 5, "skipped": 1, "tornFiles": 0, "alreadyApplied": false}
+    }});
+    let completion = message(dir.path(), &report);
+    assert!(completion.show_report);
+    assert!(completion.body.contains("wasn't imported:\nSettings"));
+    report["appState"]["localStorage"]["skipped"] = json!(0);
+    assert!(!message(dir.path(), &report).show_report);
+}

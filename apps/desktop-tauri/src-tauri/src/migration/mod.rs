@@ -484,4 +484,6 @@ fn show_on_page(app: &AppHandle<Wry>, status: &MigrationStatus) {
 }
 
 #[cfg(test)]
+mod completion_notice_tests;
+#[cfg(test)]
 mod tests;
