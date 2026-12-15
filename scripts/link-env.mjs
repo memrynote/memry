@@ -113,25 +113,9 @@ export const SHARED_DIRS = [
   '.pi/prompts'
 ]
 
-/**
- * Gitignored *files* of local agent configuration that a worktree needs.
- *
- * `.mcp.json` declares the project's MCP servers -- posthog, vercel, gmail.
- * When it is gitignored, an agent session started inside `.worktrees/<name>`
- * resolves only the global server set and silently loses every project
- * server, with no error anywhere. Linking it keeps one source of truth in the
- * main worktree. `.pi/mcp.json` is tracked, so every checkout already has it.
- */
-export const SHARED_FILES = ['.mcp.json']
-
 /** Repo-relative paths from SHARED_DIRS that actually exist under `root`. */
 export function findSharedDirs(root, { exists = existsSync } = {}) {
   return SHARED_DIRS.filter((rel) => exists(path.join(root, rel)))
-}
-
-/** Repo-relative paths from SHARED_FILES that actually exist under `root`. */
-export function findSharedFiles(root, { exists = existsSync } = {}) {
-  return SHARED_FILES.filter((rel) => exists(path.join(root, rel)))
 }
 
 /** Recursively collect repo-relative paths of env-looking files under `root`. */
@@ -254,7 +238,7 @@ function main() {
     return
   }
 
-  const files = filterIgnored(source, [...findEnvFiles(source), ...findSharedFiles(source)])
+  const files = filterIgnored(source, findEnvFiles(source))
   const dirs = filterIgnored(source, findSharedDirs(source))
   const entries = [
     ...files.map((rel) => ({ rel, isDir: false })),

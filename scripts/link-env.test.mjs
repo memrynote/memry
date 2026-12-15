@@ -7,11 +7,9 @@ import { describe, it } from 'node:test'
 
 import {
   SHARED_DIRS,
-  SHARED_FILES,
   filterIgnored,
   findEnvFiles,
   findSharedDirs,
-  findSharedFiles,
   isEnvFileName,
   planAction,
   resolveSource
@@ -202,22 +200,6 @@ describe('findSharedDirs', () => {
     execFileSync('git', ['add', '.gitignore', '.pi/settings.json'], { cwd: root })
 
     assert.deepEqual(filterIgnored(root, findSharedDirs(root)), ['.pi/skills', '.pi/prompts'])
-  })
-})
-
-describe('findSharedFiles', () => {
-  it('returns only the agent config files that exist in the source', () => {
-    const root = tmp()
-    writeFileSync(path.join(root, '.mcp.json'), '{}')
-    assert.deepEqual(findSharedFiles(root), ['.mcp.json'])
-  })
-
-  it('returns nothing when the source declares no project MCP servers', () => {
-    assert.deepEqual(findSharedFiles(tmp()), [])
-  })
-
-  it('carries the project MCP server list, which is the point', () => {
-    assert.ok(SHARED_FILES.includes('.mcp.json'))
   })
 })
 
