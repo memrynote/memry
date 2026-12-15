@@ -453,3 +453,4 @@ fn a_request_without_the_launch_token_is_refused_where_the_engine_names_no_reque
 }
 
 mod html_tests;
+mod perf;
