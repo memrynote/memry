@@ -60,6 +60,7 @@ export function defaultBinary() {
 
 /**
  * @typedef {object} Context
+ * @property {number} [probeStartupMs] total probe driver startup budget
  * @property {string} [perfSession] explicit UI probe owner, never inferred from the environment
  * @property {NodeJS.ProcessEnv} env
  * @property {string} tmp the temp dir every sandbox path lives under
@@ -96,7 +97,7 @@ function readState(/** @type {Context} */ ctx) {
         !Number.isInteger(state.port) ||
         state.port < 1 ||
         state.port > 65535 ||
-        !state.sessionId)
+        (state.sessionId !== null && !state.sessionId))
     )
       throw new Error('Invalid probe owner')
     return state
@@ -120,10 +121,13 @@ function isAlive(/** @type {number} */ pid) {
   }
 }
 
-function forceKill(/** @type {number} */ pid) {
+function forceKill(/** @type {number} */ pid, timeout = 0) {
   if (process.platform === 'win32') {
     // /T ends the WebView2 helpers too; they hold the profile files open.
-    spawnSync('taskkill', ['/F', '/T', '/PID', String(pid)], { stdio: 'ignore' })
+    spawnSync('taskkill', ['/F', '/T', '/PID', String(pid)], {
+      stdio: 'ignore',
+      timeout
+    })
     return
   }
   try {
@@ -131,6 +135,12 @@ function forceKill(/** @type {number} */ pid) {
   } catch {
     // already gone
   }
+}
+
+async function confirmProbeExit(pid, dir) {
+  const deadline = Date.now() + QUIT_TIMEOUT_MS
+  while (isAlive(pid) && Date.now() < deadline) await sleep(100)
+  if (isAlive(pid)) throw new Error(`Shutdown unconfirmed for PID ${pid}; recovery files: ${dir}`)
 }
 
 /** Removes a sandbox path, only when it lives under the temp dir; retries while helpers exit. */
@@ -184,13 +194,14 @@ function childEnv(/** @type {Context} */ ctx, /** @type {number} */ port) {
 }
 
 /** Polls `/status` until the driver reports ready; throws when the app exits first. */
-async function waitForDriver(client, /** @type {{ exited: string | undefined }} */ watch) {
+async function waitForDriver(client, /** @type {{ exited: string | undefined }} */ watch, signal) {
   const deadline = Date.now() + READY_TIMEOUT_MS
   while (Date.now() < deadline) {
     if (watch.exited) throw new Error(`The app exited during startup (${watch.exited}).`)
     try {
       if ((await client.status()).ready === true) return
     } catch {
+      signal?.throwIfAborted()
       // not listening yet
     }
     await sleep(250)
@@ -206,12 +217,13 @@ async function invoke(client, sessionId, name, args = {}) {
 }
 
 /** `e2e_app_info` is answered once the page has loaded; poll, then name the likely cause. */
-async function waitForAppInfo(client, sessionId, deadline) {
+async function waitForAppInfo(client, sessionId, deadline, signal) {
   let last
   while (Date.now() < deadline) {
     try {
       return await invoke(client, sessionId, 'e2e_app_info')
     } catch (error) {
+      signal?.throwIfAborted()
       last = error
       await sleep(250)
     }
@@ -239,13 +251,21 @@ function checkIdentity(ctx, info, { deviceId, pid, port, appDataDir }) {
 export async function start(/** @type {Context} */ ctx) {
   if (ctx.perfSession) {
     mkdirSync(ctx.tmp, { mode: 0o700 })
+    const watch = { pid: undefined, exited: undefined }
     let started = false
     try {
-      const result = await launch(ctx)
+      const result = await launch(ctx, watch)
       started = result === 0
       return result
     } finally {
-      if (!started) await removeTree(ctx.tmp)
+      if (!started) {
+        // Never send quit to a driver that failed identity validation.
+        if (watch.pid) {
+          if (!watch.exited) forceKill(watch.pid, QUIT_TIMEOUT_MS)
+          await confirmProbeExit(watch.pid, ctx.tmp)
+        }
+        await removeTree(ctx.tmp)
+      }
     }
   }
   const existing = readState(ctx)
@@ -257,7 +277,10 @@ export async function start(/** @type {Context} */ ctx) {
   return launch(ctx)
 }
 
-async function launch(/** @type {Context} */ ctx) {
+async function launch(/** @type {Context} */ ctx, watch = { pid: undefined, exited: undefined }) {
+  const signal = ctx.perfSession
+    ? AbortSignal.timeout(ctx.probeStartupMs ?? READY_TIMEOUT_MS)
+    : undefined
   const binary = ctx.env.MEMRY_AGENT_BINARY ?? defaultBinary()
   if (!existsSync(binary)) {
     ctx.err(`${binary} missing. ${BUILD_HINT}`)
@@ -295,7 +318,7 @@ async function launch(/** @type {Context} */ ctx) {
   )
 
   const base = { deviceId, appDataDir, vaultRoot, vaultPath, logDir, port, binary }
-  const watch = { exited: /** @type {string | undefined} */ (undefined) }
+  signal?.throwIfAborted()
   const child = spawn(binary, [], {
     env: ctx.perfSession
       ? {
@@ -310,8 +333,8 @@ async function launch(/** @type {Context} */ ctx) {
     detached: true,
     stdio: 'ignore'
   })
-  child.once('exit', (code, signal) => {
-    watch.exited = `code=${code} signal=${signal}`
+  child.once('exit', (code, exitSignal) => {
+    watch.exited = `code=${code} signal=${exitSignal}`
   })
   child.once('error', (error) => {
     watch.exited = String(error)
@@ -319,15 +342,15 @@ async function launch(/** @type {Context} */ ctx) {
   child.unref()
   const pid = child.pid
   if (pid === undefined) throw new Error(`Could not start ${binary}.`)
-  if (!ctx.perfSession)
-    writeFileSync(stateFile(ctx), JSON.stringify({ ...base, pid, sessionId: null }, null, 2))
+  watch.pid = pid
+  writeFileSync(stateFile(ctx), JSON.stringify({ ...base, pid, sessionId: null }, null, 2))
 
-  const client = createClient(`http://127.0.0.1:${port}`)
+  const client = createClient(`http://127.0.0.1:${port}`, signal)
   try {
     const deadline = Date.now() + READY_TIMEOUT_MS
-    await waitForDriver(client, watch)
+    await waitForDriver(client, watch, signal)
     const sessionId = await client.newSession()
-    const info = await waitForAppInfo(client, sessionId, deadline)
+    const info = await waitForAppInfo(client, sessionId, deadline, signal)
     checkIdentity(ctx, info, { ...base, pid })
     writeFileSync(stateFile(ctx), JSON.stringify({ ...base, pid, sessionId }, null, 2))
     // A portal names its source by note id and the app assigns ids, so the examples are created
@@ -340,8 +363,7 @@ async function launch(/** @type {Context} */ ctx) {
     }
   } catch (error) {
     if (ctx.perfSession) {
-      // Never send quit to a driver that failed identity validation.
-      if (!watch.exited) forceKill(pid)
+      if (signal?.aborted) throw new Error('Probe WebDriver startup timed out', { cause: error })
       throw error
     }
     await stop(ctx)
@@ -359,12 +381,20 @@ async function launch(/** @type {Context} */ ctx) {
 export async function stop(/** @type {Context} */ ctx) {
   const state = readState(ctx)
   if (!state) {
+    if (ctx.perfSession && existsSync(ctx.tmp)) {
+      throw new Error(`Missing probe ownership state; recovery files: ${ctx.tmp}`)
+    }
     ctx.out('Not running.')
     return 0
   }
   if (isAlive(state.pid)) {
+    if (ctx.perfSession && !state.sessionId)
+      throw new Error(`Unverified probe; recovery files: ${ctx.tmp}`)
     if (state.sessionId) {
-      const client = createClient(`http://127.0.0.1:${state.port}`)
+      const client = createClient(
+        `http://127.0.0.1:${state.port}`,
+        ctx.perfSession ? AbortSignal.timeout(QUIT_TIMEOUT_MS) : undefined
+      )
       if (ctx.perfSession) {
         checkIdentity(ctx, await invoke(client, state.sessionId, 'e2e_app_info'), state)
       }
@@ -376,7 +406,8 @@ export async function stop(/** @type {Context} */ ctx) {
     }
     const deadline = Date.now() + QUIT_TIMEOUT_MS
     while (isAlive(state.pid) && Date.now() < deadline) await sleep(100)
-    if (isAlive(state.pid)) forceKill(state.pid)
+    if (isAlive(state.pid)) forceKill(state.pid, ctx.perfSession ? QUIT_TIMEOUT_MS : 0)
+    if (ctx.perfSession) await confirmProbeExit(state.pid, ctx.tmp)
   }
   await cleanup(ctx, state)
   ctx.out('Stopped and cleaned up.')

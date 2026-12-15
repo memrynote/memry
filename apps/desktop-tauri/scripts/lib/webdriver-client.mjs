@@ -24,8 +24,9 @@ const sessionPath = (/** @type {string} */ id, /** @type {string} */ path = '') 
 
 /**
  * @param {string} baseUrl e.g. `http://127.0.0.1:9222`
+ * @param {AbortSignal} [signal] shared deadline for a sequence of driver requests
  */
-export function createClient(baseUrl) {
+export function createClient(baseUrl, signal) {
   const root = baseUrl.replace(/\/+$/, '')
 
   /**
@@ -45,14 +46,16 @@ export function createClient(baseUrl) {
       response = await fetch(
         `${root}${path}`,
         body === undefined
-          ? { method, headers }
+          ? { method, headers, signal }
           : {
               method,
+              signal,
               headers: { ...headers, 'content-type': 'application/json' },
               body: JSON.stringify(body)
             }
       )
     } catch (cause) {
+      signal?.throwIfAborted()
       throw new WebDriverError('unreachable', `${method} ${root}${path}: ${String(cause)}`)
     }
     const text = await response.text()

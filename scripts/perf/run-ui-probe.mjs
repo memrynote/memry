@@ -28,7 +28,15 @@
 // the hot commands. The page side of both runs is `apps/desktop-tauri/scripts/perf/ui-probe.js`.
 import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { cpSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  rmSync,
+  writeFileSync
+} from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -282,16 +290,16 @@ export async function waitForIndex(
 }
 
 /** The stop of every app that runs now; a signal stops them before the temp root goes. */
-const running = new Set()
+const running = new Map()
 
-/** Registers `stop` in `running` until it has run once. */
-function tracked(stop) {
-  const once = async () => {
-    running.delete(once)
+/** A failed probe stop still owns its recovery tree. */
+function tracked(stop, recoveryDir) {
+  const finish = async () => {
     await stop()
+    running.delete(finish)
   }
-  running.add(once)
-  return once
+  running.set(finish, recoveryDir)
+  return finish
 }
 
 /** Starts the Tauri e2e build on a copy of `vault`; resolves the page and its stop. */
@@ -311,8 +319,14 @@ async function launchTauri(options, vault, root) {
   const id = randomUUID()
   const probe = (command) => agent('tauri', [command, '--perf-session', id], env)
   assertNoRunningSandbox('tauri', probe('status'))
-  probe('start')
-  const stop = tracked(async () => probe('stop'))
+  const dir = join(root, `memry-perf-${id}`)
+  const stop = tracked(() => probe('stop'), dir)
+  try {
+    probe('start')
+  } catch (error) {
+    if (!existsSync(dir)) running.delete(stop)
+    throw error
+  }
   try {
     const state = JSON.parse(probe('status'))
     return { page: await APPS.tauri.connect(state), stop }
@@ -542,7 +556,7 @@ function table(results) {
 
 /** Runs the stop of every app that runs now; a stop that fails is logged and the rest still run. */
 export async function stopAll() {
-  for (const stop of running) {
+  for (const stop of running.keys()) {
     await stop().catch((/** @type {unknown} */ error) => console.error('stop failed:', error))
   }
 }
@@ -552,8 +566,17 @@ async function main() {
   Object.assign(options, checkInputs(options))
   const startedAt = new Date().toISOString()
   const root = mkdtempSync(join(tmpdir(), 'memry-ui-probe-'))
-  const removeRoot = () =>
+  const removeRoot = () => {
+    for (const dir of running.values()) {
+      if (dir) {
+        console.error(
+          `Probe shutdown unconfirmed. Retained recovery files at ${dir}; verify the PID in probe.json before cleanup.`
+        )
+        return
+      }
+    }
     rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 })
+  }
   // An interrupted run stops its apps and removes the temp root, as a finished run does.
   const onSignal = (signal) => {
     process.off('SIGINT', onSignal)
