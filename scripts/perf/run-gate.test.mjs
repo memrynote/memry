@@ -73,6 +73,13 @@ function gate(dir, ...args) {
 describe('perf:gate', () => {
   it('gates a full reference-Mac run and reports the chip and the e2e difference', () => {
     const dir = runDir('pass')
+    // The middle total and middle WebView subtotal need not come from the same run.
+    const noteFile = path.join(dir, 'memory-note.json')
+    const note = JSON.parse(readFileSync(noteFile, 'utf8'))
+    Object.assign(note.runs[0].subtotals, { totalMiB: 438.2, webviewMiB: 225 })
+    Object.assign(note.runs[1].subtotals, { totalMiB: 470, webviewMiB: 220.3 })
+    Object.assign(note.runs[2].subtotals, { totalMiB: 450, webviewMiB: 240 })
+    writeFileSync(noteFile, JSON.stringify(note))
     const result = gate(dir)
     assert.equal(result.status, 0, result.stderr)
     assert.match(result.name, /^\d{4}-\d{2}-\d{2}-(macos|windows|linux)\.md$/)
@@ -87,6 +94,8 @@ describe('perf:gate', () => {
     )
     assert.match(result.report, /^\| memory-home total_mib \| 400 MiB \| 430 MiB \| 30 MiB \|$/m)
     assert.match(result.report, /^\| memory-home webview_mib \| 210 MiB \| 230 MiB \| 20 MiB \|$/m)
+    assert.match(result.report, /^\| memory-home webview_mib \| 210 MiB \| 450 MiB \|$/m)
+    assert.match(result.report, /^\| memory-note webview_mib \| 225 MiB \| 500 MiB \|$/m)
     const electron = JSON.parse(readFileSync(path.join(dir, 'electron-values.json'), 'utf8'))
     assert.equal(electron.values['launch-bench'].renderer_note_readable_ms, 1600)
     assert.deepEqual(electron.values.vault_queries, {
@@ -96,6 +105,44 @@ describe('perf:gate', () => {
     const measured = JSON.parse(readFileSync(path.join(dir, 'values.json'), 'utf8'))
     assert.equal(measured.values['memory-note'].total_mib, 450)
   })
+
+  for (const [producer, field, corrupt] of [
+    ['memory-home', 'meta.runs', (report) => (report.meta.runs = 4)],
+    ['memory-note', 'runs.length', (report) => report.runs.pop()],
+    ['electron-memory-note', 'meta.idleSeconds', (report) => (report.meta.idleSeconds = 30)],
+    ['memory-home-e2e', 'meta.idleSeconds', (report) => delete report.meta.idleSeconds],
+    ['memory-note', 'runs[2]', (report) => (report.runs[2] = null)],
+    ['memory-home', 'subtotals.totalMiB', (report) => delete report.runs[0].subtotals.totalMiB],
+    [
+      'electron-memory-home',
+      'subtotals.webviewMiB',
+      (report) => {
+        report.runs[1].subtotals.webviewMiB = '450'
+      }
+    ],
+    [
+      'memory-note',
+      'median.totalMiB',
+      (report) => {
+        for (const run of report.runs) run.subtotals.totalMiB = 600
+      }
+    ],
+    ['memory-note', 'median.webviewMiB', (report) => (report.median.webviewMiB = 224.9)]
+  ]) {
+    it(`rejects a replay with invalid ${producer} ${field} despite passing medians`, () => {
+      const dir = runDir(`invalid-${producer}-${field}`)
+      const file = path.join(dir, `${producer}.json`)
+      const report = JSON.parse(readFileSync(file, 'utf8'))
+      corrupt(report)
+      writeFileSync(file, JSON.stringify(report))
+      const result = gate(dir)
+      assert.equal(result.status, 1)
+      assert.ok(
+        result.stderr.includes(`${producer}.json`) && result.stderr.includes(field),
+        result.stderr
+      )
+    })
+  }
 
   it('fails when a producer left no output', () => {
     const result = gate(runDir('no-probe', { skip: ['ui-probe'] }))
