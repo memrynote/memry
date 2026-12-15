@@ -54,6 +54,7 @@ import {
   readLaunch,
   writeValues
 } from './compare.mjs'
+import { UI_EXIT } from './ui-probe-exits.mjs'
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url))
 const CRATES = path.join(ROOT, 'crates')
@@ -148,14 +149,14 @@ function producerSpecs({ app, e2eApp, electronApp, vault }) {
 }
 
 /**
- * Runs one producer into `dir`; returns a line for the report. A producer that fails (non-zero
- * exit, signal, timeout, spawn error) leaves no output even when it wrote a report: launch-bench
+ * Returns a private report line and the failure exit code. A failed producer (non-zero exit,
+ * signal, timeout, spawn error) leaves no output even when it wrote a report: launch-bench
  * writes one and exits 1 when runs failed, and the survivors' median must not pass a budget.
  */
 export function runProducer(spec, dir) {
   const file = path.join(dir, spec.file)
   if (spec.script !== undefined && !existsSync(path.resolve(ROOT, spec.script))) {
-    return `${spec.file}: not run, ${spec.script} is not on this branch`
+    return { line: `${spec.file}: not run, ${spec.script} is not on this branch` }
   }
   // A timed-out child can finish writing after its parent exits. Publish only on success.
   const pending = path.join(dir, 'pending', spec.file)
@@ -182,7 +183,10 @@ export function runProducer(spec, dir) {
   if (failed) {
     rmSync(pending, { force: true })
     rmSync(file, { force: true })
-    return `${spec.file}: ${status}, output discarded`
+    return {
+      line: `${spec.file}: ${status}, output discarded`,
+      exit: result.error || result.signal ? null : result.status
+    }
   }
   if (spec.output === 'out' && existsSync(pending)) renameSync(pending, file)
   if (spec.output === 'stdout') writeFileSync(file, result.stdout ?? '')
@@ -190,7 +194,7 @@ export function runProducer(spec, dir) {
     const printed = (result.stdout ?? '').trim().split(/\r?\n/).at(-1) ?? ''
     if (printed.endsWith('.json') && existsSync(printed)) copyFileSync(printed, file)
   }
-  return `${spec.file}: ${status}${existsSync(file) ? '' : ', no output'}`
+  return { line: `${spec.file}: ${status}${existsSync(file) ? '' : ', no output'}` }
 }
 
 const filesOf = (dir, side, specs, producers = Object.keys(READERS)) =>
@@ -288,7 +292,7 @@ function differenceTable(dir, specs) {
 }
 
 // Publish only keys selected by the checked-in budgets, never producer metadata or failure text.
-function writeEvidence(reports, result, differences, live, bootstrap) {
+function writeEvidence(reports, result, differences, live, bootstrap, uiExit) {
   const tauri = { values: {} }
   const electron = { values: {} }
   for (const { budget, comparison, value, reference } of result.rows) {
@@ -298,9 +302,11 @@ function writeEvidence(reports, result, differences, live, bootstrap) {
       ;(electron.values[producer] ??= {})[metric] = reference
     }
   }
+  const phase = Object.keys(UI_EXIT).find((name) => UI_EXIT[name] === uiExit)
   const summary = [
     bootstrap ? '## Bootstrap: numeric misses are report-only' : '## Enforced budgets',
     '',
+    ...(result.values['ui-probe'] ? [] : [`UI probe failure: ${phase ?? 'unknown'}`, '']),
     result.table,
     '',
     '## E2e vs release',
@@ -367,7 +373,9 @@ export function runGate(argv) {
   const toRun = specs.filter(
     (spec) => !spec.shared && (spec.side !== 'electron' || options['electron-app'])
   )
-  const ran = fresh ? toRun.map((spec) => runProducer(spec, dir)) : [`gated ${dir} (--from)`]
+  const ran = fresh
+    ? toRun.map((spec) => ({ producer: spec.producer, ...runProducer(spec, dir) }))
+    : [{ line: `gated ${dir} (--from)` }]
 
   const electron = electronValues(options, dir, specs, machine, live)
   const baseline =
@@ -405,7 +413,7 @@ export function runGate(argv) {
     '',
     '## Producers',
     '',
-    ...ran.map((line) => `- ${line}`),
+    ...ran.map(({ line }) => `- ${line}`),
     ''
   ].join('\n')
   const reports = path.resolve(options.reports ?? path.join(ROOT, 'perf/reports'))
@@ -413,7 +421,15 @@ export function runGate(argv) {
   const reportFile = path.join(reports, `${stamp.slice(0, 10)}-${osName}.md`)
   writeFileSync(reportFile, report)
   if (options['ci-evidence']) {
-    writeEvidence(reports, result, differences, live && options.electron === undefined, bootstrap)
+    const uiExit = ran.find((run) => run.producer === 'ui-probe')?.exit
+    writeEvidence(
+      reports,
+      result,
+      differences,
+      live && options.electron === undefined,
+      bootstrap,
+      uiExit
+    )
   }
 
   console.log(result.table)

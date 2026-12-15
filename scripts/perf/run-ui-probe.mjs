@@ -60,8 +60,10 @@ import { median } from '../launch-bench.mjs'
 import { quit } from '../launch-bench-app.mjs'
 import { checkBenchVault } from '../launch-bench-prime.mjs'
 import { electronLaunch, freePort, resolveElectronExecutable } from './electron-launch-bench.mjs'
+import { UI_EXIT } from './ui-probe-exits.mjs'
 
 const PROBE = String(uiProbe)
+let failureExit = UI_EXIT.setup
 // The Electron device: `benchDevice` refuses any other name, so no signed-in profile is touched.
 export const ELECTRON_DEVICE = 'launch-bench-uiprobe'
 const READY_TIMEOUT_MS = 120_000
@@ -396,10 +398,13 @@ async function launchElectron(options, vault, root) {
 }
 
 async function withApp(app, options, vault, root, run) {
+  failureExit = UI_EXIT.launch
   const launch = app === 'tauri' ? launchTauri : launchElectron
   const { page, stop } = await launch(options, vault, join(root, `${app}-${randomUUID()}`))
   try {
-    return await run(page)
+    const result = await run(page)
+    failureExit = UI_EXIT.setup
+    return result
   } finally {
     page.close()
     await stop()
@@ -461,9 +466,11 @@ async function uiRun(app, options, root) {
   const vault = uiVault(root)
   return withApp(app, options, vault, root, async (page) => {
     const titles = [TYPING_NOTE.title, ...SWITCH_NOTES.map((note) => note.title)]
+    failureExit = UI_EXIT.index
     const ids = await poll('the UI vault index', () =>
       page.evaluate(PROBE, { step: 'note-ids', titles })
     )
+    failureExit = UI_EXIT.typing
     const first = block(0)
     await page.evaluate(PROBE, {
       step: 'open-note',
@@ -481,6 +488,7 @@ async function uiRun(app, options, root) {
         throw new Error(`${app}: typed ${count} keys, the line grew ${typed.grew}`)
       latencies.push(...typed.latencies)
     }
+    failureExit = UI_EXIT.switch
     const notes = SWITCH_NOTES.map((note) => ({ ...note, id: ids[note.title] }))
     await page.evaluate(PROBE, {
       step: 'prepare-switch',
@@ -493,17 +501,19 @@ async function uiRun(app, options, root) {
       warmup: options.switchWarmup,
       gap: SWITCH_GAP_MS
     })
+    failureExit = UI_EXIT.echo
     const echo = await page.evaluate(PROBE, {
       step: 'echo',
       warmup: options.echoWarmup,
       calls: options.echoCalls,
       payload: ECHO_PAYLOAD
     })
-    return {
-      typing: stats(latencies),
-      switches: { ...stats(switches.samples), warmup: switches.warmup },
-      echo: echo === null ? null : stats(echo)
-    }
+    failureExit = UI_EXIT.typing
+    const typing = stats(latencies)
+    failureExit = UI_EXIT.switch
+    const switchStats = { ...stats(switches.samples), warmup: switches.warmup }
+    failureExit = UI_EXIT.echo
+    return { typing, switches: switchStats, echo: echo === null ? null : stats(echo) }
   })
 }
 
@@ -529,11 +539,15 @@ async function commandRun(app, options, root) {
   const expected = countNotes(options.vault)
   return withApp(app, options, options.vault, root, async (page) => {
     // Times start once the app has indexed every note of the corpus.
+    failureExit = UI_EXIT.index
     await waitForIndex(page, expected)
+    failureExit = UI_EXIT.seed
     await seed(page, options)
     await sleep(5_000)
+    failureExit = UI_EXIT['hot-commands']
     const samples = await page.evaluate(PROBE, {
       step: 'commands',
+      reportValidation: true,
       calls: hotCommands(new Date(), {
         tasks: options.tasks,
         inbox: options.inbox,
@@ -542,6 +556,11 @@ async function commandRun(app, options, root) {
       warmup: 3,
       runs: options.runs
     })
+    if ('failedValidation' in samples) {
+      if (samples.failedValidation === 'inbox_search') failureExit = UI_EXIT.inbox_search
+      if (samples.failedValidation === 'search_query') failureExit = UI_EXIT.search_query
+      throw new Error(samples.message)
+    }
     return Object.fromEntries(Object.entries(samples).map(([name, s]) => [name, stats(s)]))
   })
 }
@@ -622,6 +641,6 @@ async function main() {
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   main().catch((/** @type {unknown} */ error) => {
     console.error(error)
-    process.exit(1)
+    process.exit(failureExit)
   })
 }

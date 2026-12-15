@@ -264,6 +264,7 @@ describe('perf:gate', () => {
     const summary = read('ci-summary.md')
     assert.doesNotMatch(json + summary, /private-|987654321|\.json|\.app|run directory|chip:/)
     const { tauri, electron: live } = JSON.parse(json)
+    assert.doesNotMatch(summary, /UI probe failure:/)
     assert.equal(tauri.values['ui-probe'].typing_p50_ms, 7.123456789)
     assert.equal(tauri.values.vault_queries['search: two words'], 9.1)
     assert.equal(tauri.values['launch-bench'].app_ready_ms, 120)
@@ -352,6 +353,78 @@ describe('perf:gate', () => {
     const result = gate(partial, ...bootstrap, '--electron-app', 'expected-live')
     assert.equal(result.status, 1)
     assert.match(result.stderr, /total_mib \(memory-note\) cannot be compared with Electron/)
+  })
+
+  it('publishes only the failed UI phase, never producer text or discarded samples', (t) => {
+    t.mock.method(console, 'log', () => {})
+    t.mock.method(console, 'error', () => {})
+    const realSpawn = childProcess.spawnSync
+    const hostile = '::error::/private-path/inbox_search 987654321'
+    const partial = JSON.stringify({ apps: { tauri: probeApp() } })
+    const fake = `import { writeFileSync } from 'node:fs'
+      console.error(${JSON.stringify(hostile)})
+      console.log(${JSON.stringify(hostile)})
+      writeFileSync(process.argv[1], ${JSON.stringify(partial)})
+      process.exit(Number(process.argv[2]))`
+    let exit
+    const spawn = t.mock.method(childProcess, 'spawnSync', (cmd, args, options) => {
+      if (args[0] !== path.join(path.dirname(RUN_GATE), 'run-ui-probe.mjs')) return { status: 1 }
+      if (exit === 'error') return { status: 78, error: new Error(hostile) }
+      if (exit === null) return { status: null, signal: 'SIGTERM' }
+      const childArgs =
+        exit === 70
+          ? [args[0], '--app', 'tauri']
+          : ['--input-type=module', '-e', fake, args.at(-1), String(exit)]
+      return realSpawn(cmd, childArgs, { ...options, stdio: 'ignore' })
+    })
+    syncBuiltinESMExports()
+    try {
+      for (const [code, label] of [
+        [70, 'setup'],
+        [71, 'launch'],
+        [72, 'typing'],
+        [73, 'switch'],
+        [74, 'echo'],
+        [75, 'index'],
+        [76, 'seed'],
+        [77, 'hot-commands'],
+        [78, 'inbox_search'],
+        [79, 'search_query'],
+        [99, 'unknown'],
+        ['error', 'unknown'],
+        [null, 'unknown']
+      ]) {
+        exit = code
+        const dir = path.join(root, 'phase-' + code)
+        const reports = path.join(dir, 'reports')
+        const status = runGate([
+          ...bootstrap,
+          '--ci-evidence',
+          '--app',
+          'private-path',
+          '--e2e-app',
+          'private-path',
+          '--out',
+          dir,
+          '--reports',
+          reports
+        ])
+        assert.equal(status, 1)
+        const summary = readFileSync(path.join(reports, 'ci-summary.md'), 'utf8')
+        const values = readFileSync(path.join(reports, 'ci-values.json'), 'utf8')
+        assert.equal(
+          summary.split('\n').find((line) => line.startsWith('UI probe failure:')),
+          `UI probe failure: ${label}`
+        )
+        assert.doesNotMatch(summary + values, /private-path|987654321|::error::|SIGTERM/)
+        assert.equal(JSON.parse(values).tauri.values['ui-probe'], undefined)
+        assert.equal(existsSync(path.join(dir, 'ui-probe.json')), false)
+        assert.equal(existsSync(path.join(dir, 'pending', 'ui-probe.json')), false)
+      }
+    } finally {
+      spawn.mock.restore()
+      syncBuiltinESMExports()
+    }
   })
 
   it('replays a timed-out live A/B run without substituting saved Electron numbers', (t) => {
@@ -501,10 +574,10 @@ describe('perf:gate', () => {
       runProducer({ ...node, script: probe, file: 'ui-probe.json', output: 'out' }, dir),
       runProducer({ ...node, script: launch, file: 'launch.json', output: 'printed' }, dir)
     ]
-    assert.deepEqual(lines, [
-      'ui-probe.json: exit 1, output discarded',
-      'launch.json: exit 1, output discarded'
-    ])
+    assert.deepEqual(
+      lines.map(({ line }) => line),
+      ['ui-probe.json: exit 1, output discarded', 'launch.json: exit 1, output discarded']
+    )
     const result = gate(dir)
     assert.equal(result.status, 1)
     assert.match(result.stderr, /typing_p50_ms \(ui-probe\) was not checked: no --ui-probe input/)

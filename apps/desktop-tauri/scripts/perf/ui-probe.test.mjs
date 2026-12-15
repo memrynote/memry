@@ -171,6 +171,29 @@ test('a good warmup cannot stand in for a measured lexical note hit', async () =
   }
 })
 
+test('driver validation failures identify the command without returning earlier samples', async () => {
+  for (const call of [
+    seededSearch,
+    { name: 'inbox_search', arg: { text: 'capture' }, expectedHits: 50 },
+    { name: 'tasks_list', arg: { limit: 1000 }, total: 5000 }
+  ]) {
+    tauriPage((name) => {
+      if (name === 'vault_get_status') return ready
+      if (name === 'search_get_stats') return { totalNotes: 10_000 }
+      return { groups: [], total: 0 }
+    })
+    const result = await uiProbe({
+      step: 'commands',
+      calls: [HOT[0], call],
+      warmup: 1,
+      runs: 1,
+      reportValidation: true
+    })
+    assert.equal(result.failedValidation, call.name)
+    assert.equal(result.notes_list, undefined)
+  }
+})
+
 const inboxArg = { text: 'capture', types: ['inbox'], limit: 50 }
 const inboxRun = (expectedHits) =>
   uiProbe({

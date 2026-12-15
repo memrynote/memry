@@ -243,6 +243,11 @@ export async function uiProbe(input) {
 
     case 'commands': {
       const { calls, warmup, runs } = input
+      // Driver exceptions lose structured fields. Return the failing command, never samples.
+      const invalid = (name, message) => {
+        if (input.reportValidation) return { failedValidation: name, message }
+        throw new Error(message)
+      }
       const samples = {}
       for (const { name, arg, total, expectedHits, expectedNotes } of calls) {
         const command = name === 'inbox_search' ? 'search_query' : name
@@ -260,7 +265,8 @@ export async function uiProbe(input) {
             status.error !== null ||
             stats.totalNotes !== expectedNotes
           ) {
-            throw new Error(
+            return invalid(
+              name,
               `search_query not ready: open=${status.isOpen}, indexing=${status.isIndexing}, error=${status.error !== null}, notes=${stats.totalNotes}/${expectedNotes}`
             )
           }
@@ -277,7 +283,8 @@ export async function uiProbe(input) {
             const expected = Math.min(total, arg.limit)
             const hasMore = total > expected
             if (count !== expected || result.total !== total || result.hasMore !== hasMore) {
-              throw new Error(
+              return invalid(
+                name,
                 `${name} expected ${expected} of ${total}, got ${count} of ${result.total}, hasMore=${result.hasMore}`
               )
             }
@@ -300,7 +307,7 @@ export async function uiProbe(input) {
               group.totalInGroup !== group.results.length ||
               !(result.totalCount >= group.totalInGroup)
             ) {
-              throw new Error('search_query expected a lexical note hit for "paragraph"')
+              return invalid(name, 'search_query expected a lexical note hit for "paragraph"')
             }
           }
           if (name === 'inbox_search') {
@@ -318,7 +325,8 @@ export async function uiProbe(input) {
               }
             }
             if (hits.length !== expectedHits || ids.size !== expectedHits) {
-              throw new Error(
+              return invalid(
+                name,
                 `inbox_search expected ${expectedHits} distinct exact inbox hits, got ${ids.size} in ${hits.length} results`
               )
             }
