@@ -162,14 +162,36 @@ function readMemory(file, scenario, side, acceptance) {
 }
 
 // `scripts/perf/run-ui-probe.mjs` `--json`: `{ startedAt, os, arch, apps: { tauri|electron:
-// { metrics, typing, switches, echo, commands } } }`, one run per app. An app the run left out
-// has no metrics, so its budgets read as absent.
-function readUiProbe(file, side) {
+// { metrics, typing, switches, echo, commands } } }`, one run per app.
+function readUiProbe(file, side, acceptance) {
   const report = JSON.parse(readFileSync(file, 'utf8'))
   if (report.apps === null || typeof report.apps !== 'object') {
     throw new Error(`${file} is not a run-ui-probe report (no "apps")`)
   }
-  return new Map(Object.entries(report.apps[side]?.metrics ?? {}))
+  const app = report.apps[side]
+  if (acceptance) {
+    const probes = [
+      ['typing', 'typing', 300, 'p95'],
+      ['switches', 'note_switch', 50, 'p95']
+    ]
+    if (side === 'tauri') probes.push(['echo', 'echo', 3000, 'p99'])
+    for (const [field, prefix, count, tail] of probes) {
+      const stats = app?.[field]
+      if (stats?.n !== count) {
+        throw new Error(`${file}: apps.${side}.${field}.n must be ${count}`)
+      }
+      for (const rank of ['p50', tail]) {
+        const metric = `${prefix}_${rank}_ms`
+        const value = stats[rank]
+        if (!Number.isFinite(value) || value < 0 || value !== app.metrics?.[metric]) {
+          throw new Error(
+            `${file}: apps.${side}.${field}.${rank} must be finite, nonnegative and match metrics.${metric}`
+          )
+        }
+      }
+    }
+  }
+  return new Map(Object.entries(app?.metrics ?? {}))
 }
 
 function readSyncPass(file, side) {

@@ -120,6 +120,33 @@ describe('perf:gate', () => {
     ['electron-launch-bench', 'runs.length', (report) => (report.runs.length = 1)],
     ['launch', 'runs[0].run', (report) => (report.runs[0].run = 0)],
     ['electron-launch-bench', 'runs[4].run', (report) => (report.runs[4].run = 4)],
+    ['ui-probe', 'tauri.typing.n', ({ apps }) => (apps.tauri.typing.n = 299)],
+    ['ui-probe', 'electron.typing.n', ({ apps }) => delete apps.electron.typing],
+    ['ui-probe', 'tauri.switches.n', ({ apps }) => (apps.tauri.switches.n = 51)],
+    ['ui-probe', 'electron.switches.n', ({ apps }) => (apps.electron.switches.n = '50')],
+    ['ui-probe', 'tauri.echo.n', ({ apps }) => (apps.tauri.echo.n = 2999)],
+    ['ui-probe', 'tauri.echo.p99', ({ apps }) => delete apps.tauri.echo.p99],
+    [
+      'ui-probe',
+      'tauri.switches.p50',
+      ({ apps }) => {
+        apps.tauri.switches.p50 = null
+        apps.tauri.metrics.note_switch_p50_ms = null
+      }
+    ],
+    [
+      'ui-probe',
+      'electron.switches.p95',
+      ({ apps }) => (apps.electron.metrics.note_switch_p95_ms = 71)
+    ],
+    [
+      'ui-probe',
+      'tauri.typing.p50',
+      ({ apps }) => {
+        apps.tauri.typing.p50 = -1
+        apps.tauri.metrics.typing_p50_ms = -1
+      }
+    ],
     ['memory-home', 'meta.runs', (report) => (report.meta.runs = 4)],
     ['memory-note', 'runs.length', (report) => report.runs.pop()],
     ['electron-memory-note', 'meta.idleSeconds', (report) => (report.meta.idleSeconds = 30)],
@@ -224,8 +251,7 @@ describe('perf:gate', () => {
 
   it('publishes only budgeted numbers and safe tables, even when a measurement fails', () => {
     const dir = runDir('private-path')
-    const probe = probeApp()
-    probe.metrics.typing_p50_ms = 7.123456789
+    const probe = probeApp({ typing: stats(300, 7.123456789, 12) })
     probe.metrics['private-title'] = 987654321
     const electron = probeApp()
     electron.metrics['private-title'] = 987654321
@@ -256,12 +282,23 @@ describe('perf:gate', () => {
     const enforced = gate(replay, '--ci', 'ubuntu-22.04', '--ci-baselines', baselines)
     assert.equal(enforced.status, 0, enforced.stderr)
 
-    probe.metrics.typing_p50_ms = 'private-value'
-    fixtures(dir).probe('ui-probe', { tauri: probe, electron })
+    const runs = fiveRuns(FAST_RUN)
+    runs[0].timeline = { ...FAST_RUN.timeline, appReadyMs: 'private-value' }
+    fixtures(dir).launch('launch', runs)
     const failed = gate(dir, ...args)
     assert.equal(failed.status, 1)
-    assert.match(read('ci-summary.md'), /typing_p50_ms .*absent/)
+    assert.match(read('ci-summary.md'), /app_ready_ms .*absent/)
     assert.doesNotMatch(read('ci-values.json') + read('ci-summary.md'), /private-|987654321|null/)
+
+    const invalid = runDir('invalid-probe')
+    probe.metrics.typing_p50_ms = 'private-value'
+    fixtures(invalid).probe('ui-probe', { tauri: probe, electron })
+    const rejected = gate(invalid, ...args)
+    assert.equal(rejected.status, 1)
+    assert.match(rejected.stderr, /apps\.tauri\.typing\.p50 .*match metrics\.typing_p50_ms/)
+    assert.doesNotMatch(rejected.stderr, /private-value/)
+    assert.equal(existsSync(path.join(invalid, 'reports', 'ci-values.json')), false)
+    assert.equal(existsSync(path.join(invalid, 'reports', 'ci-summary.md')), false)
   })
 
   it('reports a complete over-limit bootstrap but rejects partial launch and query results', () => {
