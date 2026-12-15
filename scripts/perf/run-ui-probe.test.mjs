@@ -191,7 +191,7 @@ test('the hot commands are the hot-paths rows, the calendar over the current mon
   assert.equal(tasks.total, 5000)
   assert.equal(rows.find((row) => row.name === 'inbox_list').total, 5000)
   assert.deepEqual(rows.find((row) => row.name === 'search_query').arg, {
-    text: 'paragraph',
+    text: '"paragraph"',
     limit: 50
   })
   assert.deepEqual(

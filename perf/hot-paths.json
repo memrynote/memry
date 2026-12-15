@@ -220,9 +220,9 @@
       "parity": "inv02#21",
       "ownerStep": 23,
       "ownerIssue": 3540,
-      "corpus": "From crates/: cargo xtask seed bench --vault <absolute-temp-vault> --count 10000 --seed 42 (fresh disposable directory). After the app lists 10,000 notes, the probe adds 5,000 tasks and 5,000 captures. search_query requests paragraph across default types with limit 50.",
+      "corpus": "From crates/: cargo xtask seed bench --vault <absolute-temp-vault> --count 10000 --seed 42 (fresh disposable directory). After the app lists 10,000 notes, the probe adds 5,000 tasks and 5,000 captures. search_query requests the literal phrase \"paragraph\" across default types with limit 50. Both adapters skip semantic search for quoted phrases.",
       "harness": "node scripts/perf/run-ui-probe.mjs --app both --vault <absolute-temp-vault> --tauri-binary <release-profile-e2e-binary> --electron-app <baseline-release> --tasks 5000 --inbox 5000 --runs 20 --json ui-probe.json",
-      "harnessGap": "search_query_p50_ms is a grouped query. The probe does not force or verify semantic-off mode, check FTS readiness or validate hits. Confirm semantic search is off before using a result for #3540. In-process vault_queries budgets are separate.",
+      "harnessGap": "search_query_p50_ms requires an open vault reporting no indexing or error, 10,000 live notes and an exact lexical note hit per measured response. These checks do not prove complete FTS coverage. Earlier unquoted prefix queries are not comparable. In-process vault_queries budgets are separate.",
       "budgets": [
         {
           "kind": "absolute",
