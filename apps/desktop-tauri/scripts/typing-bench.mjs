@@ -136,8 +136,9 @@ export async function noteId(app, path) {
 }
 
 /** `evaluate(fnSource, arg)` runs `(fnSource)(arg)` in the Tauri page and resolves its result. */
-async function connectWebDriver() {
-  const state = JSON.parse(readFileSync(join(tmpdir(), 'memry-agent-app-tauri.json'), 'utf8'))
+async function connectWebDriver(
+  state = JSON.parse(readFileSync(join(tmpdir(), 'memry-agent-app-tauri.json'), 'utf8'))
+) {
   // The port and session id come from agent-app's state file and end up in a request to
   // localhost; check their shape so a changed file cannot steer the request elsewhere.
   if (!Number.isInteger(state.port) || state.port < 1 || state.port > 65_535) {

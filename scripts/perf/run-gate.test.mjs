@@ -24,14 +24,15 @@ after(() => rmSync(root, { recursive: true, force: true }))
 // What launch-bench.mjs writes for an e2e build: `classifyBuild` tags every MEMRY_E2E=1 run `debug`.
 const E2E_RUN = { ...FAST_RUN, tier: 'debug', renderer: { noteReadableMs: 1650 } }
 const ELECTRON_RUN = { ...FAST_RUN, renderer: { noteReadableMs: 1600 } }
+const fiveRuns = (sample) => Array.from({ length: 5 }, () => ({ ...sample }))
 
 /** A run directory as the producers leave it; `skip` drops outputs, `over` replaces fields. */
 function runDir(name, { skip = [], electronTyping = stats(300, 8, 12) } = {}) {
   const dir = path.join(root, name)
   const make = fixtures(dir)
   const outputs = {
-    launch: () => make.launch('launch', [FAST_RUN, FAST_RUN, FAST_RUN]),
-    'launch-e2e': () => make.launch('launch-e2e', [E2E_RUN, E2E_RUN, E2E_RUN]),
+    launch: () => make.launch('launch', fiveRuns(FAST_RUN)),
+    'launch-e2e': () => make.launch('launch-e2e', fiveRuns(E2E_RUN)),
     'memory-home': () => make.memory('memory-home', 'home', 400, 210),
     'memory-home-e2e': () => make.memory('memory-home-e2e', 'home', 430, 230),
     'memory-note': () => make.memory('memory-note', 'note', 450),
@@ -43,7 +44,7 @@ function runDir(name, { skip = [], electronTyping = stats(300, 8, 12) } = {}) {
       }),
     queries: () => make.queries('queries', FAST_QUERIES),
     'sync-pass': () => make.sync('sync-pass', [4000, 4100, 4200]),
-    'electron-launch-bench': () => make.launch('electron-launch-bench', [ELECTRON_RUN]),
+    'electron-launch-bench': () => make.launch('electron-launch-bench', fiveRuns(ELECTRON_RUN)),
     'electron-memory-home': () => make.memory('electron-memory-home', 'home', 900, 450, 'electron'),
     'electron-memory-note': () =>
       make.memory('electron-memory-note', 'note', 1000, 500, 'electron'),
@@ -81,6 +82,13 @@ function gate(dir, ...args) {
 describe('perf:gate', () => {
   it('gates a full reference-Mac run and reports the chip and the e2e difference', () => {
     const dir = runDir('pass')
+    // The middle total and middle WebView subtotal need not come from the same run.
+    const noteFile = path.join(dir, 'memory-note.json')
+    const note = JSON.parse(readFileSync(noteFile, 'utf8'))
+    Object.assign(note.runs[0].subtotals, { totalMiB: 438.2, webviewMiB: 225 })
+    Object.assign(note.runs[1].subtotals, { totalMiB: 470, webviewMiB: 220.3 })
+    Object.assign(note.runs[2].subtotals, { totalMiB: 450, webviewMiB: 240 })
+    writeFileSync(noteFile, JSON.stringify(note))
     const result = gate(dir)
     assert.equal(result.status, 0, result.stderr)
     assert.match(result.name, /^\d{4}-\d{2}-\d{2}-(macos|windows|linux)\.md$/)
@@ -95,6 +103,8 @@ describe('perf:gate', () => {
     )
     assert.match(result.report, /^\| memory-home total_mib \| 400 MiB \| 430 MiB \| 30 MiB \|$/m)
     assert.match(result.report, /^\| memory-home webview_mib \| 210 MiB \| 230 MiB \| 20 MiB \|$/m)
+    assert.match(result.report, /^\| memory-home webview_mib \| 210 MiB \| 450 MiB \|$/m)
+    assert.match(result.report, /^\| memory-note webview_mib \| 225 MiB \| 500 MiB \|$/m)
     const electron = JSON.parse(readFileSync(path.join(dir, 'electron-values.json'), 'utf8'))
     assert.equal(electron.values['launch-bench'].renderer_note_readable_ms, 1600)
     assert.deepEqual(electron.values.vault_queries, {
@@ -103,6 +113,56 @@ describe('perf:gate', () => {
     })
     const measured = JSON.parse(readFileSync(path.join(dir, 'values.json'), 'utf8'))
     assert.equal(measured.values['memory-note'].total_mib, 450)
+  })
+
+  for (const [producer, field, corrupt] of [
+    ['launch', 'runs.length', (report) => (report.runs.length = 3)],
+    ['electron-launch-bench', 'runs.length', (report) => (report.runs.length = 1)],
+    ['launch', 'runs[0].run', (report) => (report.runs[0].run = 0)],
+    ['electron-launch-bench', 'runs[4].run', (report) => (report.runs[4].run = 4)],
+    ['memory-home', 'meta.runs', (report) => (report.meta.runs = 4)],
+    ['memory-note', 'runs.length', (report) => report.runs.pop()],
+    ['electron-memory-note', 'meta.idleSeconds', (report) => (report.meta.idleSeconds = 30)],
+    ['memory-home-e2e', 'meta.idleSeconds', (report) => delete report.meta.idleSeconds],
+    ['memory-note', 'runs[2]', (report) => (report.runs[2] = null)],
+    ['memory-home', 'subtotals.totalMiB', (report) => delete report.runs[0].subtotals.totalMiB],
+    [
+      'electron-memory-home',
+      'subtotals.webviewMiB',
+      (report) => {
+        report.runs[1].subtotals.webviewMiB = '450'
+      }
+    ],
+    [
+      'memory-note',
+      'median.totalMiB',
+      (report) => {
+        for (const run of report.runs) run.subtotals.totalMiB = 600
+      }
+    ],
+    ['memory-note', 'median.webviewMiB', (report) => (report.median.webviewMiB = 224.9)]
+  ]) {
+    it(`rejects a replay with invalid ${producer} ${field} despite passing medians`, () => {
+      const dir = runDir(`invalid-${producer}-${field}`)
+      const file = path.join(dir, `${producer}.json`)
+      const report = JSON.parse(readFileSync(file, 'utf8'))
+      corrupt(report)
+      writeFileSync(file, JSON.stringify(report))
+      const result = gate(dir)
+      assert.equal(result.status, 1)
+      assert.ok(
+        result.stderr.includes(`${producer}.json`) && result.stderr.includes(field),
+        result.stderr
+      )
+    })
+  }
+
+  it('omits the launch difference for a short e2e run', () => {
+    const dir = runDir('short-e2e')
+    fixtures(dir).launch('launch-e2e', [E2E_RUN])
+    const result = gate(dir)
+    assert.match(result.stderr, /launch-e2e\.json: runs\.length/)
+    assert.match(result.report, /launch-bench renderer_note_readable_ms \| 1500 ms \| - \| - \|/)
   })
 
   it('fails when a producer left no output', () => {
@@ -211,12 +271,14 @@ describe('perf:gate', () => {
     assert.match(complete.report, /typing_p50_ms .*over its budget/)
 
     const make = fixtures(dir)
-    make.launch('launch', [{ ...FAST_RUN, renderer: {} }])
+    const partial = fiveRuns(FAST_RUN)
+    partial[0].renderer = {}
+    make.launch('launch', partial)
     const missingMark = gate(dir, ...bootstrap)
     assert.equal(missingMark.status, 1)
-    assert.match(missingMark.report, /renderer_note_readable_ms .*missing from 1 of 1 runs/)
+    assert.match(missingMark.report, /renderer_note_readable_ms .*missing from 1 of 5 runs/)
 
-    make.launch('launch', [FAST_RUN])
+    make.launch('launch', fiveRuns(FAST_RUN))
     make.queries('queries', { 'search: one word': 8 })
     const truncated = gate(dir, ...bootstrap)
     assert.equal(truncated.status, 1)

@@ -60,6 +60,8 @@ export function defaultBinary() {
 
 /**
  * @typedef {object} Context
+ * @property {number} [probeStartupMs] total probe driver startup budget
+ * @property {string} [perfSession] explicit UI probe owner, never inferred from the environment
  * @property {NodeJS.ProcessEnv} env
  * @property {string} tmp the temp dir every sandbox path lives under
  * @property {(deviceId: string) => void} purgeKeychain
@@ -78,15 +80,29 @@ export function defaultContext() {
   }
 }
 
-const stateFile = (/** @type {Context} */ ctx) => join(ctx.tmp, 'memry-agent-app-tauri.json')
+const stateFile = (/** @type {Context} */ ctx) =>
+  join(ctx.tmp, ctx.perfSession ? 'probe.json' : 'memry-agent-app-tauri.json')
 const controlFile = (/** @type {Context} */ ctx, /** @type {number} */ port) =>
   join(ctx.tmp, 'memry-e2e', `control-${port}.json`)
 const portOf = (/** @type {Context} */ ctx) => Number(ctx.env.TAURI_WEBDRIVER_PORT ?? DEFAULT_PORT)
 
 function readState(/** @type {Context} */ ctx) {
   try {
-    return JSON.parse(readFileSync(stateFile(ctx), 'utf8'))
-  } catch {
+    const state = JSON.parse(readFileSync(stateFile(ctx), 'utf8'))
+    if (
+      ctx.perfSession &&
+      (state.deviceId !== `e2e-perf-${ctx.perfSession}` ||
+        !Number.isInteger(state.pid) ||
+        state.pid <= 0 ||
+        !Number.isInteger(state.port) ||
+        state.port < 1 ||
+        state.port > 65535 ||
+        (state.sessionId !== null && !state.sessionId))
+    )
+      throw new Error('Invalid probe owner')
+    return state
+  } catch (error) {
+    if (ctx.perfSession && errnoCode(error) !== 'ENOENT') throw error
     return null
   }
 }
@@ -105,10 +121,13 @@ function isAlive(/** @type {number} */ pid) {
   }
 }
 
-function forceKill(/** @type {number} */ pid) {
+function forceKill(/** @type {number} */ pid, timeout = 0) {
   if (process.platform === 'win32') {
     // /T ends the WebView2 helpers too; they hold the profile files open.
-    spawnSync('taskkill', ['/F', '/T', '/PID', String(pid)], { stdio: 'ignore' })
+    spawnSync('taskkill', ['/F', '/T', '/PID', String(pid)], {
+      stdio: 'ignore',
+      timeout
+    })
     return
   }
   try {
@@ -118,12 +137,22 @@ function forceKill(/** @type {number} */ pid) {
   }
 }
 
+async function confirmProbeExit(pid, dir) {
+  const deadline = Date.now() + QUIT_TIMEOUT_MS
+  while (isAlive(pid) && Date.now() < deadline) await sleep(100)
+  if (isAlive(pid)) throw new Error(`Shutdown unconfirmed for PID ${pid}; recovery files: ${dir}`)
+}
+
 /** Removes a sandbox path, only when it lives under the temp dir; retries while helpers exit. */
 async function removeSandboxPath(
   /** @type {Context} */ ctx,
   /** @type {string | undefined} */ path
 ) {
   if (!path || !resolve(path).startsWith(resolve(ctx.tmp) + sep)) return
+  await removeTree(path)
+}
+
+async function removeTree(/** @type {string} */ path) {
   for (let attempt = 1; ; attempt += 1) {
     try {
       rmSync(path, { recursive: true, force: true })
@@ -137,6 +166,11 @@ async function removeSandboxPath(
 }
 
 async function cleanup(/** @type {Context} */ ctx, /** @type {any} */ state) {
+  // An open e2e gate uses FileStore. The probe owns its entire private temp tree.
+  if (ctx.perfSession) {
+    await removeTree(ctx.tmp)
+    return
+  }
   await removeSandboxPath(ctx, state.appDataDir)
   await removeSandboxPath(ctx, state.vaultRoot)
   rmSync(controlFile(ctx, state.port), { force: true })
@@ -160,13 +194,14 @@ function childEnv(/** @type {Context} */ ctx, /** @type {number} */ port) {
 }
 
 /** Polls `/status` until the driver reports ready; throws when the app exits first. */
-async function waitForDriver(client, /** @type {{ exited: string | undefined }} */ watch) {
+async function waitForDriver(client, /** @type {{ exited: string | undefined }} */ watch, signal) {
   const deadline = Date.now() + READY_TIMEOUT_MS
   while (Date.now() < deadline) {
     if (watch.exited) throw new Error(`The app exited during startup (${watch.exited}).`)
     try {
       if ((await client.status()).ready === true) return
     } catch {
+      signal?.throwIfAborted()
       // not listening yet
     }
     await sleep(250)
@@ -182,12 +217,13 @@ async function invoke(client, sessionId, name, args = {}) {
 }
 
 /** `e2e_app_info` is answered once the page has loaded; poll, then name the likely cause. */
-async function waitForAppInfo(client, sessionId, deadline) {
+async function waitForAppInfo(client, sessionId, deadline, signal) {
   let last
   while (Date.now() < deadline) {
     try {
       return await invoke(client, sessionId, 'e2e_app_info')
     } catch (error) {
+      signal?.throwIfAborted()
       last = error
       await sleep(250)
     }
@@ -195,14 +231,56 @@ async function waitForAppInfo(client, sessionId, deadline) {
   throw new Error(`The app did not answer e2e_app_info (${String(last)}). ${BUILD_HINT}`)
 }
 
+function checkIdentity(ctx, info, { deviceId, pid, port, appDataDir }) {
+  if (info.device !== deviceId) {
+    throw new Error(
+      `Control file not applied: the app runs device ${info.device}, not ${deviceId}.`
+    )
+  }
+  if (
+    ctx.perfSession &&
+    (info.buildKind !== 'e2e' ||
+      info.pid !== pid ||
+      info.webdriverPort !== port ||
+      info.appDataDir !== appDataDir)
+  ) {
+    throw new Error('Probe e2e identity mismatch')
+  }
+}
+
 export async function start(/** @type {Context} */ ctx) {
+  if (ctx.perfSession) {
+    mkdirSync(ctx.tmp, { mode: 0o700 })
+    const watch = { pid: undefined, exited: undefined }
+    let started = false
+    try {
+      const result = await launch(ctx, watch)
+      started = result === 0
+      return result
+    } finally {
+      if (!started) {
+        // Never send quit to a driver that failed identity validation.
+        if (watch.pid) {
+          if (!watch.exited) forceKill(watch.pid, QUIT_TIMEOUT_MS)
+          await confirmProbeExit(watch.pid, ctx.tmp)
+        }
+        await removeTree(ctx.tmp)
+      }
+    }
+  }
   const existing = readState(ctx)
   if (existing && isAlive(existing.pid)) {
     ctx.out(`Already running (pid ${existing.pid}). Use "stop" first.`)
     return 0
   }
   if (existing) await cleanup(ctx, existing)
+  return launch(ctx)
+}
 
+async function launch(/** @type {Context} */ ctx, watch = { pid: undefined, exited: undefined }) {
+  const signal = ctx.perfSession
+    ? AbortSignal.timeout(ctx.probeStartupMs ?? READY_TIMEOUT_MS)
+    : undefined
   const binary = ctx.env.MEMRY_AGENT_BINARY ?? defaultBinary()
   if (!existsSync(binary)) {
     ctx.err(`${binary} missing. ${BUILD_HINT}`)
@@ -212,7 +290,7 @@ export async function start(/** @type {Context} */ ctx) {
   const port = portOf(ctx)
   const template = ctx.env.MEMRY_AGENT_VAULT_TEMPLATE ?? join(APP_DIR, 'e2e/fixtures/test-vault')
   const firstRun = ctx.env.MEMRY_AGENT_FIRST_RUN === '1'
-  const deviceId = `e2e-agent-${randomUUID()}`
+  const deviceId = ctx.perfSession ? `e2e-perf-${ctx.perfSession}` : `e2e-agent-${randomUUID()}`
   const appDataDir = mkdtempSync(join(ctx.tmp, 'memry-agent-appdata-'))
   const logDir = join(appDataDir, 'logs')
   const vaultRoot = mkdtempSync(join(ctx.tmp, 'memry-agent-vault-'))
@@ -240,14 +318,23 @@ export async function start(/** @type {Context} */ ctx) {
   )
 
   const base = { deviceId, appDataDir, vaultRoot, vaultPath, logDir, port, binary }
-  const watch = { exited: /** @type {string | undefined} */ (undefined) }
+  signal?.throwIfAborted()
   const child = spawn(binary, [], {
-    env: childEnv(ctx, port),
+    env: ctx.perfSession
+      ? {
+          ...childEnv(ctx, port),
+          TMPDIR: ctx.tmp,
+          TEMP: ctx.tmp,
+          TMP: ctx.tmp,
+          MEMRY_APP_DATA_DIR: appDataDir,
+          MEMRY_ELECTRON_PROFILE_DIR: join(ctx.tmp, 'electron')
+        }
+      : childEnv(ctx, port),
     detached: true,
     stdio: 'ignore'
   })
-  child.once('exit', (code, signal) => {
-    watch.exited = `code=${code} signal=${signal}`
+  child.once('exit', (code, exitSignal) => {
+    watch.exited = `code=${code} signal=${exitSignal}`
   })
   child.once('error', (error) => {
     watch.exited = String(error)
@@ -255,19 +342,16 @@ export async function start(/** @type {Context} */ ctx) {
   child.unref()
   const pid = child.pid
   if (pid === undefined) throw new Error(`Could not start ${binary}.`)
+  watch.pid = pid
   writeFileSync(stateFile(ctx), JSON.stringify({ ...base, pid, sessionId: null }, null, 2))
 
-  const client = createClient(`http://127.0.0.1:${port}`)
+  const client = createClient(`http://127.0.0.1:${port}`, signal)
   try {
     const deadline = Date.now() + READY_TIMEOUT_MS
-    await waitForDriver(client, watch)
+    await waitForDriver(client, watch, signal)
     const sessionId = await client.newSession()
-    const info = await waitForAppInfo(client, sessionId, deadline)
-    if (info.device !== deviceId) {
-      throw new Error(
-        `Control file not applied: the app runs device ${info.device}, not ${deviceId}.`
-      )
-    }
+    const info = await waitForAppInfo(client, sessionId, deadline, signal)
+    checkIdentity(ctx, info, { ...base, pid })
     writeFileSync(stateFile(ctx), JSON.stringify({ ...base, pid, sessionId }, null, 2))
     // A portal names its source by note id and the app assigns ids, so the examples are created
     // through the app once its vault opened. E2E specs open the fixture directly and never see
@@ -278,6 +362,10 @@ export async function start(/** @type {Context} */ ctx) {
       ctx.out(String(seeded.value))
     }
   } catch (error) {
+    if (ctx.perfSession) {
+      if (signal?.aborted) throw new Error('Probe WebDriver startup timed out', { cause: error })
+      throw error
+    }
     await stop(ctx)
     ctx.err(error instanceof Error ? error.message : String(error))
     return 1
@@ -293,24 +381,33 @@ export async function start(/** @type {Context} */ ctx) {
 export async function stop(/** @type {Context} */ ctx) {
   const state = readState(ctx)
   if (!state) {
+    if (ctx.perfSession && existsSync(ctx.tmp)) {
+      throw new Error(`Missing probe ownership state; recovery files: ${ctx.tmp}`)
+    }
     ctx.out('Not running.')
     return 0
   }
   if (isAlive(state.pid)) {
+    if (ctx.perfSession && !state.sessionId)
+      throw new Error(`Unverified probe; recovery files: ${ctx.tmp}`)
     if (state.sessionId) {
+      const client = createClient(
+        `http://127.0.0.1:${state.port}`,
+        ctx.perfSession ? AbortSignal.timeout(QUIT_TIMEOUT_MS) : undefined
+      )
+      if (ctx.perfSession) {
+        checkIdentity(ctx, await invoke(client, state.sessionId, 'e2e_app_info'), state)
+      }
       try {
-        await invoke(
-          createClient(`http://127.0.0.1:${state.port}`),
-          state.sessionId,
-          'e2e_request_quit'
-        )
+        await invoke(client, state.sessionId, 'e2e_request_quit')
       } catch {
         // The app may already be gone; the kill below covers a hung one.
       }
     }
     const deadline = Date.now() + QUIT_TIMEOUT_MS
     while (isAlive(state.pid) && Date.now() < deadline) await sleep(100)
-    if (isAlive(state.pid)) forceKill(state.pid)
+    if (isAlive(state.pid)) forceKill(state.pid, ctx.perfSession ? QUIT_TIMEOUT_MS : 0)
+    if (ctx.perfSession) await confirmProbeExit(state.pid, ctx.tmp)
   }
   await cleanup(ctx, state)
   ctx.out('Stopped and cleaned up.')
@@ -404,6 +501,17 @@ export async function query(
 export async function main(argv, ctx) {
   const [command, ...rest] = argv
   try {
+    if (['start', 'status', 'stop'].includes(command) && rest.length) {
+      const [flag, id] = rest
+      if (
+        rest.length !== 2 ||
+        flag !== '--perf-session' ||
+        !/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(id)
+      ) {
+        throw new Error('Expected --perf-session <uuid>')
+      }
+      ctx = { ...ctx, perfSession: id, tmp: join(ctx.tmp, `memry-perf-${id}`) }
+    }
     switch (command) {
       case 'start':
         return await start(ctx)

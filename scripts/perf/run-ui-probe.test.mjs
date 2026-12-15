@@ -168,14 +168,39 @@ test('the command run fails once the note count stops growing', async () => {
 })
 
 test('the hot commands are the hot-paths rows, the calendar over the current month', () => {
-  const rows = hotCommands(new Date(2026, 11, 13), parseOptions([...BASE, ...ELECTRON]))
-  assert.equal(rows.find((row) => row.name === 'tasks_list').arg.limit, 1000)
+  const { rows: registry } = JSON.parse(
+    readFileSync(new URL('../../perf/hot-paths.json', import.meta.url), 'utf8')
+  )
+  const probeOptions = (id) => {
+    const { harness } = registry.find((row) => row.id === id)
+    assert.ok(harness, id)
+    return parseOptions(harness.split(' ').slice(2))
+  }
+  const options = probeOptions('notes-tree-10000')
+  for (const id of ['tasks-list-5000-renderer', 'search-10000', 'inbox-list-search']) {
+    assert.deepEqual(probeOptions(id), options, id)
+  }
+  assert.deepEqual(options.apps, ['tauri', 'electron'])
+  assert.equal(options.runs, 20)
+  const rows = hotCommands(new Date(2026, 11, 13), { ...options, notes: 10_000 })
+  const notes = rows.find((row) => row.name === 'notes_list')
+  assert.equal(notes.arg.limit, 100)
+  assert.equal(notes.total, 10_000)
+  const tasks = rows.find((row) => row.name === 'tasks_list')
+  assert.equal(tasks.arg.limit, 1000)
+  assert.equal(tasks.total, 5000)
+  assert.equal(rows.find((row) => row.name === 'inbox_list').total, 5000)
+  assert.deepEqual(rows.find((row) => row.name === 'search_query').arg, {
+    text: '"paragraph"',
+    limit: 50
+  })
   assert.deepEqual(
     rows.map((row) => row.name),
     ['notes_list', 'tasks_list', 'inbox_list', 'calendar_get_range', 'search_query', 'inbox_search']
   )
   assert.equal(rows.find((row) => row.name === 'inbox_list').arg.limit, 100)
   const search = rows.find((row) => row.name === 'inbox_search')
+  assert.equal(search.arg.text, 'capture')
   assert.deepEqual(search.arg.types, ['inbox'])
   assert.equal(search.arg.limit, 50)
   assert.equal(search.expectedHits, 50)

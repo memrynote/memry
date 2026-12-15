@@ -43,6 +43,9 @@ import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 
 import {
+  LAUNCH_RUNS,
+  MEMORY_IDLE_SECONDS,
+  MEMORY_RUNS,
   PRODUCERS as READERS,
   appliesTo,
   check,
@@ -73,7 +76,9 @@ const node = (script, args, rest) => ({ command: process.execPath, script, args,
 function producerSpecs({ app, e2eApp, electronApp, vault }) {
   const at = vault === undefined ? [] : ['--vault', vault]
   const launch = (script, appPath, extra = []) =>
-    node(script, ['--app', appPath, ...at, '--runs', '5', ...extra], { output: 'printed' })
+    node(script, ['--app', appPath, ...at, '--runs', String(LAUNCH_RUNS), ...extra], {
+      output: 'printed'
+    })
   const memory = (appPath, scenario, extra = []) => ({
     command: 'cargo',
     cwd: CRATES,
@@ -84,9 +89,9 @@ function producerSpecs({ app, e2eApp, electronApp, vault }) {
       appPath,
       ...at,
       '--runs',
-      '3',
+      String(MEMORY_RUNS),
       '--idle',
-      '60'
+      String(MEMORY_IDLE_SECONDS)
     ].concat(scenario === 'note' ? ['--scenario', 'note'] : [], extra),
     output: 'out'
   })
@@ -253,6 +258,7 @@ function differenceTable(dir, specs) {
                 : readInputs({ [producer]: file })[producer]
             return [producer, values]
           } catch (error) {
+            if (producer === 'memory-home') throw error
             console.error(`perf gate: ${side} difference row: ${error.message}`)
             return [producer, new Map()]
           }

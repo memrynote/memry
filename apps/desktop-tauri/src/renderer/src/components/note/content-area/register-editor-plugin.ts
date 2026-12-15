@@ -1,5 +1,5 @@
 import { yUndoPluginKey } from 'y-prosemirror'
-import type { EditorState, Plugin } from '@tiptap/pm/state'
+import type { EditorState, Plugin, PluginKey } from '@tiptap/pm/state'
 import type * as Y from 'yjs'
 
 /**
@@ -60,6 +60,28 @@ function rearmEditorUndoManager(tiptap: TiptapEditorLike): void {
   rearmUndoManager(yUndoPluginKey.getState(state)?.undoManager)
 }
 
+/** Append plugins with one lifetime in a single view rebuild, including on teardown. */
+export function registerEditorPlugins(editor: unknown, plugins: [Plugin, ...Plugin[]]) {
+  const tiptap = getTiptapEditor(editor)
+  if (!tiptap) return undefined
+
+  const keys = plugins.map(({ spec }) => {
+    if (!spec.key) throw new Error('Grouped editor plugins require a PluginKey')
+    return spec.key
+  })
+  tiptap.registerPlugin?.(plugins[0], (_, existing) => [...existing, ...plugins])
+  return finishRegistration(tiptap, keys)
+}
+
+function finishRegistration(tiptap: TiptapEditorLike, keys: PluginKey | PluginKey[] | undefined) {
+  rearmEditorUndoManager(tiptap)
+
+  return () => {
+    tiptap.unregisterPlugin?.(keys)
+    rearmEditorUndoManager(tiptap)
+  }
+}
+
 /**
  * Register a ProseMirror plugin on a mounted BlockNote editor and return the
  * matching cleanup, with collaborative undo kept alive across both halves.
@@ -80,10 +102,5 @@ export function registerEditorPlugin(
   // replaced (its default arg appends; some callers must prepend instead).
   if (handlePlugins) tiptap.registerPlugin?.(plugin, handlePlugins)
   else tiptap.registerPlugin?.(plugin)
-  rearmEditorUndoManager(tiptap)
-
-  return () => {
-    tiptap.unregisterPlugin?.(plugin.spec.key)
-    rearmEditorUndoManager(tiptap)
-  }
+  return finishRegistration(tiptap, plugin.spec.key)
 }

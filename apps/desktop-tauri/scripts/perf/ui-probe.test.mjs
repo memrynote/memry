@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { afterEach, test } from 'node:test'
 
+import { hotCommands } from '../../../../scripts/perf/run-ui-probe.mjs'
 import { uiProbe } from './ui-probe.js'
 
 afterEach(() => {
@@ -40,7 +41,8 @@ function electronPage(answers = {}) {
       },
       inbox: { list: fn('inbox.list'), captureText: fn('inbox.captureText') },
       calendar: { getRange: fn('calendar.getRange') },
-      search: { query: fn('search.query') }
+      vault: { getStatus: fn('vault.getStatus') },
+      search: { query: fn('search.query'), getStats: fn('search.getStats') }
     }
   }
   return calls
@@ -51,7 +53,9 @@ const HOT = [
   { name: 'tasks_list', arg: { limit: 100 } },
   { name: 'inbox_list', arg: { limit: 100 } },
   { name: 'calendar_get_range', arg: { startAt: 'a', endAt: 'b' } },
-  { name: 'search_query', arg: { text: 'paragraph' } }
+  hotCommands(new Date(), { notes: 1000, tasks: 5000, inbox: 5000 }).find(
+    (row) => row.name === 'search_query'
+  )
 ]
 
 test('Tauri: each hot command goes to its command under its argument key, timed runs after warm-up', async () => {
@@ -66,7 +70,7 @@ test('Tauri: each hot command goes to its command under its argument key, timed 
   assert.equal(calls.length, HOT.length * 3)
   assert.deepEqual(calls[0], ['notes_list', { options: { limit: 100 } }])
   assert.deepEqual(calls[3], ['tasks_list', { input: { limit: 100 } }])
-  assert.deepEqual(calls[12], ['search_query', { input: { text: 'paragraph' } }])
+  assert.deepEqual(calls[12], ['search_query', { input: { text: 'paragraph', limit: 50 } }])
 })
 
 test('Electron: the same text calls the preload functions with the same input', async () => {
@@ -78,7 +82,7 @@ test('Electron: the same text calls the preload functions with the same input', 
     ['tasks.list', { limit: 100 }],
     ['inbox.list', { limit: 100 }],
     ['calendar.getRange', { startAt: 'a', endAt: 'b' }],
-    ['search.query', { text: 'paragraph' }]
+    ['search.query', { text: 'paragraph', limit: 50 }]
   ])
 })
 
@@ -94,6 +98,76 @@ test('a short page or wrong corpus cannot produce a task timing', async () => {
       uiProbe({ step: 'commands', calls, warmup: 0, runs: 1 }),
       /tasks_list expected 1000 of 5000/
     )
+  }
+})
+
+const seededSearch = hotCommands(new Date(), { notes: 10_000, tasks: 5000, inbox: 5000 }).find(
+  (row) => row.name === 'search_query'
+)
+const runSearch = () => uiProbe({ step: 'commands', calls: [seededSearch], warmup: 1, runs: 1 })
+const ready = { isOpen: true, isIndexing: false, error: null }
+const note = {
+  type: 'note',
+  id: 'n1',
+  matchType: 'exact',
+  metadata: { type: 'note' },
+  snippet: 'An opening <mark>paragraph</mark>'
+}
+const found = (hit, type = 'note') => ({
+  totalCount: 1,
+  groups: [{ type, totalInGroup: 1, results: [hit] }]
+})
+
+test('the paired 10k query uses a literal phrase and checks readiness before warmup', async () => {
+  const calls = electronPage({
+    'vault.getStatus': ready,
+    'search.getStats': { totalNotes: 10_000 },
+    'search.query': found({ ...note, title: 'Opening paragraph — draft', snippet: '' })
+  })
+  assert.equal((await runSearch()).search_query.length, 1)
+  const arg = { text: '"paragraph"', limit: 50 }
+  assert.deepEqual(calls, [
+    ['vault.getStatus', undefined],
+    ['search.getStats', undefined],
+    ['search.query', arg],
+    ['search.query', arg]
+  ])
+})
+
+test('an unfinished, failed or partial note corpus stops before search', async () => {
+  for (const [status, totalNotes] of [
+    [{ ...ready, isIndexing: true }, 10_000],
+    [{ ...ready, error: 'failed' }, 10_000],
+    [{ ...ready, isOpen: false }, 10_000],
+    [ready, 9999]
+  ]) {
+    const calls = electronPage({ 'vault.getStatus': status, 'search.getStats': { totalNotes } })
+    await assert.rejects(runSearch(), /search_query.*not ready/)
+    assert.ok(!calls.some(([name]) => name === 'search.query'))
+  }
+})
+
+test('a good warmup cannot stand in for a measured lexical note hit', async () => {
+  for (const result of [
+    { groups: [], totalCount: 0 },
+    found(note, 'journal'),
+    found({ ...note, type: 'task' }),
+    found({ ...note, id: '' }),
+    found({ ...note, matchType: 'fuzzy' }),
+    found({ ...note, title: 'Unrelated', snippet: '' }),
+    found({ ...note, metadata: { type: 'note', matchedName: 'paragraph' } }),
+    { ...found(note), totalCount: 0 }
+  ]) {
+    let queries = 0
+    tauriPage((name, args) => {
+      if (name === 'vault_get_status') return ready
+      if (name === 'search_get_stats') return { totalNotes: 10_000 }
+      assert.equal(name, 'search_query')
+      assert.deepEqual(args, { input: { text: '"paragraph"', limit: 50 } })
+      return ++queries === 1 ? found(note) : result
+    })
+    await assert.rejects(runSearch(), /search_query.*lexical note/)
+    assert.equal(queries, 2)
   }
 })
 

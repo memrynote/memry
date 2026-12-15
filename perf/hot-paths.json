@@ -40,7 +40,32 @@
         }
       ],
       "electronBaseline": null,
-      "tauriResult": null
+      "tauriResult": {
+        "machine": "Apple M5 Pro",
+        "source": "2026-12-15, crates/memry-desktop/tests/editor_perf.rs:265-355 on 624ba4ef8a (#3558, comment 7724023260). One release run without retries, 100 opens and 200 edits per update metric. The bridge ends at the second native subscriber, not a WebView. The 200 B label is nominal (line 72): both untimed initial updates were 171 bytes. Timed sizes were not verified, so this does not establish literal 200-byte acceptance.",
+        "values": [
+          {
+            "metric": "bridge to the other window, 200 B, 12 KB",
+            "statistic": "p50",
+            "ms": 0.494625
+          },
+          {
+            "metric": "bridge to the other window, 200 B, 12 KB",
+            "statistic": "p99",
+            "ms": 2.215958
+          },
+          {
+            "metric": "apply_update 200 B, 12 KB",
+            "statistic": "p95",
+            "ms": 0.721416
+          },
+          {
+            "metric": "open 12 KB",
+            "statistic": "p95",
+            "ms": 0.750125
+          }
+        ]
+      }
     },
     {
       "id": "writeback-serialization",
@@ -96,7 +121,22 @@
         }
       ],
       "electronBaseline": null,
-      "tauriResult": null
+      "tauriResult": {
+        "machine": "Apple M5 Pro",
+        "source": "2026-12-15, crates/memry-core/tests/markdown_perf.rs:117-134 on 624ba4ef8a (#3558, comment 7724249757). Release, factor 1, 200 samples per metric after warm-up. prepare_seed used 49,444 bytes and first_body used 2,330 bytes. Both separate doc_to_markdown serialization timings missed their budgets (#3600).",
+        "values": [
+          {
+            "metric": "prepare_seed 49 KB",
+            "statistic": "p95",
+            "ms": 26.75075
+          },
+          {
+            "metric": "first_body 2 KB",
+            "statistic": "p95",
+            "ms": 2.649125
+          }
+        ]
+      }
     },
     {
       "id": "notes-tree-1000",
@@ -125,9 +165,9 @@
       "parity": "inv02#1",
       "ownerStep": 13,
       "ownerIssue": 3530,
-      "corpus": "bench vault of 10,000 notes (cargo xtask seed bench --count 10000)",
-      "harness": null,
-      "harnessGap": "notes_list wall time as seen by the renderer comes from ui-probe.js (#3558 stage 41b)",
+      "corpus": "From crates/: cargo xtask seed bench --vault <absolute-temp-vault> --count 10000 --seed 42 (fresh disposable directory). Each app opens a copy of the 10,000-note vault. notes_list requests the first 100 and checks the page length, total and hasMore.",
+      "harness": "node scripts/perf/run-ui-probe.mjs --app both --vault <absolute-temp-vault> --tauri-binary <release-profile-e2e-binary> --electron-app <baseline-release> --tasks 5000 --inbox 5000 --runs 20 --json ui-probe.json",
+      "harnessGap": "notes_list_p50_ms and notes_list_p95_ms cover one renderer request, not fetching or rendering the full tree. Paired results pending.",
       "budgets": [
         {
           "kind": "ratio-to-electron",
@@ -180,9 +220,9 @@
       "parity": "inv02#21",
       "ownerStep": 23,
       "ownerIssue": 3540,
-      "corpus": "bench vault of 10,000 notes, semantic leg off (cargo xtask seed bench --count 10000)",
-      "harness": null,
-      "harnessGap": "search_query wall time as seen by the renderer comes from ui-probe.js (#3558 stage 41b); the in-process vault_queries rows are gated by perf/budgets.json",
+      "corpus": "From crates/: cargo xtask seed bench --vault <absolute-temp-vault> --count 10000 --seed 42 (fresh disposable directory). After the app lists 10,000 notes, the probe adds 5,000 tasks and 5,000 captures. search_query requests the literal phrase \"paragraph\" across default types with limit 50. Both adapters skip semantic search for quoted phrases.",
+      "harness": "node scripts/perf/run-ui-probe.mjs --app both --vault <absolute-temp-vault> --tauri-binary <release-profile-e2e-binary> --electron-app <baseline-release> --tasks 5000 --inbox 5000 --runs 20 --json ui-probe.json",
+      "harnessGap": "search_query_p50_ms requires an open vault reporting no indexing or error, 10,000 live notes and an exact lexical note hit per measured response. These checks do not prove complete FTS coverage. Earlier unquoted prefix queries are not comparable. In-process vault_queries budgets are separate.",
       "budgets": [
         {
           "kind": "absolute",
@@ -370,9 +410,9 @@
       "parity": "inv03#9",
       "ownerStep": 21,
       "ownerIssue": 3538,
-      "corpus": "5,000 tasks; no seed writes them into a vault yet (#3558 Design, command round trip)",
-      "harness": null,
-      "harnessGap": "tasks_list wall time as seen by the renderer comes from ui-probe.js, and the 5,000-task corpus from the rich vault or xtask (#3558 stage 41b)",
+      "corpus": "From crates/: cargo xtask seed bench --vault <absolute-temp-vault> --count 10000 --seed 42 (fresh disposable directory). The probe creates 5,000 tasks in one new project per vault copy. tasks_list requests the first 1,000 and checks the page length, total and hasMore.",
+      "harness": "node scripts/perf/run-ui-probe.mjs --app both --vault <absolute-temp-vault> --tauri-binary <release-profile-e2e-binary> --electron-app <baseline-release> --tasks 5000 --inbox 5000 --runs 20 --json ui-probe.json",
+      "harnessGap": "tasks_list_p95_ms covers one renderer request, not scrolling or painting the list. Results pending.",
       "budgets": [
         {
           "kind": "absolute",
@@ -433,9 +473,9 @@
       "parity": "inv04#1",
       "ownerStep": 27,
       "ownerIssue": 3544,
-      "corpus": "5,000 inbox items",
-      "harness": null,
-      "harnessGap": "inbox_list wall time as seen by the renderer comes from ui-probe.js (#3558 stage 41b)",
+      "corpus": "From crates/: cargo xtask seed bench --vault <absolute-temp-vault> --count 10000 --seed 42 (fresh disposable directory). The probe creates 5,000 numbered text captures per copy. inbox_search calls search_query with text capture, types [inbox] and limit 50, requiring 50 distinct exact inbox hits.",
+      "harness": "node scripts/perf/run-ui-probe.mjs --app both --vault <absolute-temp-vault> --tauri-binary <release-profile-e2e-binary> --electron-app <baseline-release> --tasks 5000 --inbox 5000 --runs 20 --json ui-probe.json",
+      "harnessGap": "Use inbox_search_p95_ms for the fts_inbox query, not inbox_list_p95_ms (unfiltered first 100). The hit check does not establish full index coverage. Results with exact-hit validation pending.",
       "budgets": [
         {
           "kind": "absolute",
@@ -748,8 +788,8 @@
       "ownerStep": 9,
       "ownerIssue": 3526,
       "corpus": "the system fonts of the measuring machine",
-      "harness": null,
-      "harnessGap": "no producer times the system font list yet (#3558 stage 41b)",
+      "harness": "node scripts/perf/run-ui-probe.mjs --fonts-only --runs 6 --tauri-binary <release-profile-e2e-binary> --electron-app <baseline-release> --json font-enumeration.json",
+      "harnessGap": "Opt-in only. First system font list per fresh process after indexing, excluding startup and picker rendering. Paired measurements pending (#3558).",
       "budgets": [
         {
           "kind": "ratio-to-electron",

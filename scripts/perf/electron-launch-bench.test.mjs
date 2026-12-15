@@ -206,7 +206,7 @@ describe('report', () => {
   const t0 = new Date(2026, 11, 11, 10, 0, 0, 0).getTime()
 
   it('is read by the budget gate like a Tauri launch-bench report', () => {
-    const runs = [1, 2, 3].map((run) =>
+    const runs = [1, 2, 3, 4, 5].map((run) =>
       buildRecord({
         run,
         slice: SLICE,
@@ -234,7 +234,7 @@ describe('report', () => {
       { 'launch-bench': file }
     )
     assert.deepEqual(failures, [])
-    assert.match(table, /renderer_note_readable_ms \| 1002 ms/)
+    assert.match(table, /renderer_note_readable_ms \| 1003 ms/)
     assert.match(table, /app_ready_ms \| 120 ms/)
     assert.match(table, /click_to_shown_ms \| 700 ms/)
   })
