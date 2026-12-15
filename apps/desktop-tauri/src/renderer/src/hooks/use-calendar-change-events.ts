@@ -7,20 +7,8 @@ import { onTaskChange } from '@/services/tasks-service'
 import { calendarRangeKeys } from './use-calendar-range'
 
 /**
- * App-level cache invalidation for every calendar range query.
- *
- * `useCalendarRange` subscribes to `calendar:changed` too, but that subscription
- * lives and dies with the component holding it, and only the active tab of a group
- * is mounted. So a change that lands while the Home board sits in a background tab
- * -- an event created on the Calendar tab, or one a connected provider syncs in
- * while the user is somewhere else -- had no listener at all. The board's cached
- * range stayed valid for its 30s `staleTime`, and re-activating the tab inside that
- * window served the cache instead of refetching, which is the widget "never picking
- * up" a new event.
- *
- * Called once in App.tsx, this listener outlives every tab switch, so an unmounted
- * tab's range is marked invalidated when the change happens and refetches the moment
- * it is shown again. Same reasoning as `useFolderViewEvents`.
+ * App-level cache invalidation for calendar views. Mounted ranges refetch on a change;
+ * inactive tabs refetch when reopened because the listener outlives each tab.
  */
 export function useCalendarChangeEvents(): void {
   const queryClient = useQueryClient()
@@ -30,7 +18,13 @@ export function useCalendarChangeEvents(): void {
       void queryClient.invalidateQueries({ queryKey: calendarRangeKeys.all() })
     }
 
-    const unsubscribeCalendar = onCalendarChanged(invalidate)
+    const unsubscribeCalendar = onCalendarChanged((event) => {
+      // Calendar filters derive the selected feeds from the source list, not the range.
+      if (event.entityType === 'calendar_source') {
+        void queryClient.invalidateQueries({ queryKey: ['calendar', 'sources'] })
+      }
+      invalidate()
+    })
 
     // Electron's item handlers sent `calendar:changed` for every applied calendar record;
     // main here sends only the pulled page. A page sent before the listener went live
