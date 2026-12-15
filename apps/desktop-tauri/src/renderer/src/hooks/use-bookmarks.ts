@@ -403,6 +403,12 @@ export function useBookmarks(options: UseBookmarksOptions = {}): UseBookmarksRet
   }
 }
 
+interface BookmarkWrites {
+  latest: symbol
+  pending: number
+  overlapped: boolean
+}
+
 /**
  * Hook for checking if a specific item is bookmarked.
  * Useful for bookmark toggle buttons on individual items.
@@ -411,7 +417,9 @@ export function useIsBookmarked(itemType: string, itemId: string) {
   const vaultPath = useVaultScope()
   const key = JSON.stringify([vaultPath, itemType, itemId])
   const active = useRef<{ key: string; revision: number } | null>(null)
-  const workspace = useRef<{ path: string | null; writes: Map<string, symbol> } | null>(null)
+  const workspace = useRef<{ path: string | null; writes: Map<string, BookmarkWrites> } | null>(
+    null
+  )
   const [status, setStatus] = useState({ key, isBookmarked: false, isLoading: true })
   const isBookmarked = status.key === key && status.isBookmarked
   const isLoading = status.key !== key || status.isLoading
@@ -438,23 +446,33 @@ export function useIsBookmarked(itemType: string, itemId: string) {
     setStatus({ key: targetKey, isBookmarked: bookmarked, isLoading: false })
   }, [])
 
-  const checkBookmark = useCallback(async () => {
-    const scope = active.current
-    if (scope?.key !== key) return
-    const revision = ++scope.revision
-    setStatus((prev) => ({
-      key,
-      isBookmarked: prev.key === key && prev.isBookmarked,
-      isLoading: true
-    }))
-    let found = false
-    try {
-      if (itemType && itemId) found = await bookmarksService.isBookmarked({ itemType, itemId })
-    } catch (err) {
-      log.warn('Failed to read bookmark status', { itemType, itemId, err })
-    }
-    if (active.current === scope && scope.revision === revision) accept(key, found)
-  }, [accept, key, itemType, itemId])
+  const readBookmark = useCallback(
+    async (targetKey: string, targetId: string, stillInVault?: () => boolean) => {
+      const scope = active.current
+      if (scope?.key !== targetKey || stillInVault?.() === false) return
+      const revision = ++scope.revision
+      setStatus((prev) => ({
+        key: targetKey,
+        isBookmarked: prev.key === targetKey && prev.isBookmarked,
+        isLoading: true
+      }))
+      let found: boolean | undefined
+      try {
+        found =
+          itemType && targetId
+            ? await bookmarksService.isBookmarked({ itemType, itemId: targetId })
+            : false
+      } catch (err) {
+        log.warn('Failed to read bookmark status', { itemType, itemId: targetId, err })
+      }
+      if (active.current !== scope || scope.revision !== revision || stillInVault?.() === false)
+        return
+      if (found === undefined) setStatus((prev) => ({ ...prev, isLoading: false }))
+      else accept(targetKey, found)
+    },
+    [accept, itemType]
+  )
+  const checkBookmark = useCallback(() => readBookmark(key, itemId), [readBookmark, key, itemId])
 
   const toggle = useCallback(
     async (prepareItemId?: () => Promise<string>): Promise<boolean> => {
@@ -468,20 +486,28 @@ export function useIsBookmarked(itemType: string, itemId: string) {
         return vaultPath === null || openPath == null || openPath === vaultPath
       }
       let targetId = itemId
-      let targetKey: string | undefined
+      let targetKey = ''
+      let flight: BookmarkWrites | undefined
       const write = Symbol()
       try {
         if (!stillInVault()) return isBookmarked
         if (prepareItemId) targetId = await prepareItemId()
         if (!stillInVault()) return isBookmarked
         targetKey = JSON.stringify([vaultPath, itemType, targetId])
-        writes.set(targetKey, write)
+        flight = writes.get(targetKey)
+        if (flight) {
+          flight.latest = write
+          flight.pending++
+          flight.overlapped = true
+        } else {
+          flight = { latest: write, pending: 1, overlapped: false }
+          writes.set(targetKey, flight)
+        }
         const result = await bookmarksService.toggle({ itemType, itemId: targetId })
         if (!result.success) throw new Error(result.error)
         // A day can be visited again before its write answers. Match the target,
         // not the visit that issued the write, and ignore superseded receipts.
-        if (stillInVault() && writes.get(targetKey) === write)
-          accept(targetKey, result.isBookmarked)
+        if (stillInVault() && flight.latest === write) accept(targetKey, result.isBookmarked)
         return result.isBookmarked
       } catch (err) {
         log.error('Failed to toggle bookmark', { itemType, itemId: targetId, err })
@@ -495,10 +521,15 @@ export function useIsBookmarked(itemType: string, itemId: string) {
         }
         return isBookmarked
       } finally {
-        if (targetKey !== undefined && writes.get(targetKey) === write) writes.delete(targetKey)
+        if (flight && --flight.pending === 0) {
+          writes.delete(targetKey)
+          // Reply order does not establish persisted order, and the latest write may fail.
+          if (flight.overlapped) void readBookmark(targetKey, targetId, stillInVault)
+        }
       }
     },
-    [accept, itemType, itemId, isBookmarked, vaultPath]
+    // oxlint-disable-next-line react/memo-dependencies -- readBookmark is called in the finally block
+    [accept, itemType, itemId, isBookmarked, readBookmark, vaultPath]
   )
 
   useEffect(() => {

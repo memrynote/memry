@@ -997,6 +997,7 @@ describe('JournalPage', () => {
 
   it('does not repaint a newer removal with an older receipt for the returned entry ID', async () => {
     const add = Promise.withResolvers<{ success: true; isBookmarked: true }>()
+    const afterRemoval = Promise.withResolvers<boolean>()
     const entry = { ...mocks.baseEntry, id: 'existing-day-id' }
     mocks.entry = null
     mocks.updateEntry.mockResolvedValue(entry)
@@ -1016,8 +1017,15 @@ describe('JournalPage', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Remove bookmark' }))
     expect(await screen.findByRole('button', { name: 'Add bookmark' })).toBeVisible()
 
+    mocks.readBookmark.mockReturnValueOnce(afterRemoval.promise)
     await act(async () => add.resolve({ success: true, isBookmarked: true }))
     expect(screen.getByRole('button', { name: 'Add bookmark' })).toBeVisible()
+
+    // A subsequent add finishes before the reconciliation read of the removal returns.
+    fireEvent.click(screen.getByRole('button', { name: 'Add bookmark' }))
+    expect(await screen.findByRole('button', { name: 'Remove bookmark' })).toBeVisible()
+    await act(async () => afterRemoval.resolve(false))
+    expect(screen.getByRole('button', { name: 'Remove bookmark' })).toBeVisible()
   })
 
   it('does not send the bookmark to the next vault when day creation answers during a switch', async () => {
@@ -1040,6 +1048,59 @@ describe('JournalPage', () => {
       resetVaultSwitchState()
     }
   })
+
+  it.each([
+    { order: 'success first', returnToDay: false },
+    { order: 'rejection first', returnToDay: false },
+    { order: 'rejection first', returnToDay: true }
+  ])(
+    'shows the persisted bookmark after overlapping toggles settle ($order, revisit: $returnToDay)',
+    async ({ order, returnToDay }) => {
+      const add = Promise.withResolvers<{ success: true; isBookmarked: true }>()
+      const refused = Promise.withResolvers<never>()
+      let persisted = false
+      mocks.entry = null
+      mocks.updateEntry.mockResolvedValue(mocks.baseEntry)
+      mocks.readBookmark.mockImplementation(() => Promise.resolve(persisted))
+      mocks.bookmarksToggle
+        .mockImplementationOnce(() => {
+          persisted = true
+          return add.promise
+        })
+        .mockReturnValueOnce(refused.promise)
+      const { rerender } = render(<JournalPage />)
+
+      fireEvent.click(screen.getByRole('button', { name: 'Add bookmark' }))
+      await waitFor(() => expect(mocks.bookmarksToggle).toHaveBeenCalledTimes(1))
+      mocks.entry = mocks.baseEntry
+      rerender(<JournalPage />)
+      fireEvent.click(screen.getByRole('button', { name: 'Add bookmark' }))
+      await waitFor(() => expect(mocks.bookmarksToggle).toHaveBeenCalledTimes(2))
+      if (returnToDay) {
+        mocks.readBookmark.mockResolvedValueOnce(false).mockResolvedValueOnce(false)
+        mocks.entry = null
+        mocks.activeTab.viewState.date = '2026-01-16'
+        rerender(<JournalPage />)
+        mocks.entry = mocks.baseEntry
+        mocks.activeTab.viewState.date = '2026-01-15'
+        rerender(<JournalPage />)
+      }
+      expect(screen.getByRole('button', { name: 'Add bookmark' })).toBeVisible()
+
+      const succeed = () => add.resolve({ success: true, isBookmarked: true })
+      const reject = () => refused.reject(new Error('Second toggle refused'))
+      if (order === 'success first') {
+        await act(async () => succeed())
+        await act(async () => reject())
+      } else {
+        await act(async () => reject())
+        await act(async () => succeed())
+      }
+
+      expect(toast.error).toHaveBeenCalledWith('Second toggle refused')
+      expect(await screen.findByRole('button', { name: 'Remove bookmark' })).toBeVisible()
+    }
+  )
 
   it('keeps Add bookmark and reports when the empty day’s bookmark is refused', async () => {
     mocks.entry = null
