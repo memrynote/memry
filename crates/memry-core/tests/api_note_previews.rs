@@ -170,13 +170,19 @@ fn deleted_notes_journal_days_and_corrupt_rows_show_no_preview() {
     db.call_blocking(|conn: &mut Connection| {
         conn.execute("UPDATE notes SET deleted_at = 1 WHERE id = 'gone'", [])
             .expect("the delete");
-        // A row nothing can parse, and a journal day's row, which the list
-        // of notes never shows.
+        // A journal day's id in `notes` with a real preview, which the list
+        // of notes never shows, and a row nothing can parse.
         conn.execute(
-            "INSERT INTO note_previews (note_id, runs) VALUES ('j2026-01-01', '[]')",
+            "INSERT INTO notes (id, title, created_at, modified_at)
+             SELECT 'j2026-01-01', '2026-01-01', created_at, modified_at FROM notes WHERE id = 'kept'",
             [],
         )
-        .expect("the journal row");
+        .expect("the journal-day note row");
+        conn.execute(
+            r#"INSERT INTO note_previews (note_id, runs) VALUES ('j2026-01-01', '[{"text":"day"}]')"#,
+            [],
+        )
+        .expect("the journal preview");
         conn.execute(
             "UPDATE note_previews SET runs = 'not json' WHERE note_id = 'kept'",
             [],
