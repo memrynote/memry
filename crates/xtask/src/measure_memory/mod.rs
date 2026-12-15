@@ -147,6 +147,9 @@ pub fn measure(
             bytes,
         });
     }
+    if !measured.iter().any(|p| p.pid == root && p.bytes > 0) {
+        return Err(format!("app pid {root} has no positive memory charge"));
+    }
     if !measured.iter().any(|p| p.kind == Kind::WebView) {
         return Err(match attribution.error {
             Some(error) => error.to_string(),

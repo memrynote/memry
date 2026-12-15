@@ -94,6 +94,12 @@ fn electron_helpers_are_summed_by_their_chromium_type() {
             ..helper(30, "Other Helper (Renderer)", "renderer")
         },
     ];
+    let without_root = &procs[1..];
+    let partial = processes::attribute(without_root, 10, processes::Responsibility::NotUsed);
+    let error = measure(without_root, 10, partial, |_| Some(1024 * 1024))
+        .expect_err("renderers cannot replace the missing app");
+    assert!(error.contains("pid 10"), "{error}");
+
     let attribution = processes::attribute(&procs, 10, processes::Responsibility::NotUsed);
     assert_eq!(attribution.pids, vec![10, 11, 12, 13, 14]);
     let mib = 1024 * 1024;
@@ -174,6 +180,14 @@ fn subtotals_sum_by_kind_and_an_undercount_fails_the_run() {
         ),
         (10 * mib, 20 * mib, 21 * mib, 22 * mib, 73 * mib)
     );
+
+    let without_gpu = measure(&procs[..3], 10, all(None), charge).expect("GPU exited");
+    assert_eq!(without_gpu.total(), 51 * mib);
+
+    let zero_app = measure(&procs, 10, all(None), |p| {
+        Some(if p.pid == 10 { 0 } else { mib })
+    });
+    assert!(zero_app.is_err_and(|e| e.contains("pid 10")));
 
     let unreadable = measure(&procs, 10, all(None), |p| (p.pid != 22).then_some(mib));
     assert!(unreadable.is_err_and(|e| e.contains("pid 22")));
