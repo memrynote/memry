@@ -1,5 +1,7 @@
 packages:
   - apps/*
+  # A self-contained npm package: the Raycast Store builds it with npm inside its folder.
+  - '!apps/raycast'
   - packages/*
   - tests/*
   - '!spikes/**'
