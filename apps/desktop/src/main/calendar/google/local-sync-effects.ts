@@ -16,16 +16,23 @@ const log = createLogger('Calendar:GoogleLocalEffects')
 const PUSH_ERROR_THROTTLE_MS = 60_000
 
 /**
- * The provider refused the write for a reason no retry changes: an HTTP 4xx
- * other than a timeout or a rate limit, such as Google's 403 for a calendar
- * the account can only read (#7367). A network failure, a limit or a 5xx is
- * not reported to the user: the next change pushes the item again.
+ * 4xx answers that are not a refused write: a refused token asks for a
+ * reconnect, a timeout or a rate limit passes, and an event Google no longer
+ * holds (404, 410) was deleted or moved there, which the next pull applies.
+ */
+const NOT_REFUSED_STATUSES: ReadonlySet<number> = new Set([401, 404, 408, 410, 429])
+
+/**
+ * The provider refused the write for a reason no retry changes, such as
+ * Google's 403 for a calendar the account can only read (#7367). A network
+ * failure or a 5xx is not reported to the user: the next change pushes the
+ * item again.
  */
 function isRefusedWrite(error: unknown): boolean {
   if (typeof error !== 'object' || error === null || !('status' in error)) return false
   const { status } = error
   return (
-    typeof status === 'number' && status >= 400 && status < 500 && status !== 408 && status !== 429
+    typeof status === 'number' && status >= 400 && status < 500 && !NOT_REFUSED_STATUSES.has(status)
   )
 }
 

@@ -697,7 +697,8 @@ export function createGoogleCalendarClient(
         }
       })
 
-      if (!response.ok && response.status !== 404) {
+      // 404 and 410 (an event already cancelled, as by another device's delete): it is gone.
+      if (!response.ok && response.status !== 404 && response.status !== 410) {
         await throwCalendarApiFailure(response, 'delete Google calendar event')
       }
     },

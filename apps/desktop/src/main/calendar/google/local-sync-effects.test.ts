@@ -40,8 +40,24 @@ describe('scheduleGoogleCalendarSourceSync', () => {
   it.each([
     ['a rate limit', httpError(429, 'Too many requests')],
     ['a server error', httpError(503, 'Unavailable')],
-    ['no network', new Error('fetch failed')]
+    ['no network', new Error('fetch failed')],
+    ['a refused token', httpError(401, 'Reconnect')]
   ])('stays quiet on %s, which the next change retries', async (_label, error) => {
+    syncLocalSourceToProvider.mockRejectedValueOnce(error)
+
+    scheduleGoogleCalendarSourceSync({ sourceType: 'event', sourceId: 'event-1' })
+
+    await vi.waitFor(() => expect(syncLocalSourceToProvider).toHaveBeenCalled())
+    await new Promise((resolve) => setImmediate(resolve))
+    expect(broadcastToAllWindows).not.toHaveBeenCalled()
+  })
+
+  // Another device or Google deleted the event first: the next pull applies the delete, and there
+  // is nothing the user could do about the change.
+  it.each([
+    ['gone', httpError(410, 'Gone')],
+    ['not found', httpError(404, 'Not found')]
+  ])('stays quiet when Google answers %s for the event', async (_label, error) => {
     syncLocalSourceToProvider.mockRejectedValueOnce(error)
 
     scheduleGoogleCalendarSourceSync({ sourceType: 'event', sourceId: 'event-1' })
