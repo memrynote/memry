@@ -7,49 +7,20 @@ on:
     # `labeled` starts the full matrix for a tiered PR (base not main) once `full-ci` is added; every
     # other labeled event skips all jobs, so PRs into main see no change.
     types: [opened, synchronize, reopened, labeled]
-  # The full matrix runs on every merge into feat/tauri-v2.
-  push:
-    branches:
-      - feat/tauri-v2
-    paths:
-      - 'apps/desktop-tauri/**'
-      # The e2e parity ledger (Static checks) reads the Electron specs.
-      - 'apps/desktop/tests/e2e/**'
-      - 'crates/**'
-      - 'packages/**'
-      - 'pnpm-lock.yaml'
-      - 'oxlint.config.mts'
-      - 'turbo.json'
-      - '.github/workflows/desktop-tauri-ci.yml'
-      - '.github/actions/apt-install/**'
-      - '.github/actions/ci-tier/**'
-      - '.github/actions/free-disk/**'
-      - '.github/actions/libsodium-dist/**'
-      - '.github/actions/ort-static/**'
-      - '.github/actions/paths-changed/**'
-      - '.github/actions/sccache/**'
-      - '.github/actions/setup-pnpm/**'
-      - '.github/actions/tesseract-sources/**'
-      - 'scripts/check-renderer-no-sync-host*.mjs'
-      - 'scripts/release/**'
-      - 'scripts/rehearsal/**'
-      - 'scripts/perf/**'
-      - 'scripts/cutover/**'
-      - 'scripts/launch-bench.mjs'
-      - 'perf/**'
-  # The merge queue (feat/tauri-v2) runs the full matrix on the merge-group commit; `paths` do not apply.
-  merge_group:
+  # No push trigger (#7681): the PR run is the only gate before a merge, the 6-hourly schedule runs the
+  # full matrix on the merged SHA, and no job here saves a cache a push would need to warm (the
+  # schedule and dispatch, both on refs/heads/feat/tauri-v2, save sccache, Tesseract and the models).
   workflow_dispatch:
     inputs:
       # The Windows, Ubuntu and macOS checks of #3540 load the embedding model from the arm64 e2e
-      # artifacts. Off by default, so PR, queue and scheduled runs keep their time.
+      # artifacts. Off by default, so PR and scheduled runs keep their time.
       embed_worker:
         description: Build the arm64 e2e memry-ml-worker with `embed` and check it embeds one string
         type: boolean
         default: false
-  # Every 6 hours: the legs the merge queue skips (Apple Silicon, the windows-arm64 e2e specs) on the
-  # head of feat/tauri-v2, the default branch, where schedules fire (#5035). A push the queue passed runs
-  # none of them; a SHA a scheduled run already finished is skipped.
+  # Every 6 hours: the full matrix (every leg a fast-tier PR skips: the Linux, Windows x64, macos-arm64
+  # and windows-arm64 e2e specs, the model specs, the debug builds) on the head of feat/tauri-v2, the
+  # default branch, where schedules fire (#5035, #7681). A SHA a scheduled run already passed is skipped.
   schedule:
     - cron: '41 */6 * * *'
 
@@ -61,12 +32,8 @@ concurrency:
   # workflow_dispatch on feat/tauri-v2 gets its own group so a manual Intel run is neither cancelled
   # by a push nor cancels one.
   group: desktop-tauri-ci-${{ github.workflow }}-${{ github.ref }}${{ ((github.event.action == 'labeled' && !(github.base_ref != 'main' && github.event.label.name == 'full-ci')) || (github.event.action == 'opened' && github.base_ref != 'main' && contains(github.event.pull_request.labels.*.name, 'full-ci'))) && format('-noop-{0}', github.run_id) || (github.event_name == 'schedule' && '-schedule') || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/feat/tauri-v2' && format('-dispatch-{0}', github.run_id) || (github.base_ref != 'main' && contains(github.event.pull_request.labels.*.name, 'full-ci') && '-full' || '')) }}
-  # A push run of feat/tauri-v2 finishes (#5035): after a merge the queue tested it runs only plan and
-  # gate (post-merge.sh), and a full run, after a cache-key change, saves the caches PRs restore. A
-  # cancelled one saved none, and the next push had to run every leg again. A burst stays bounded: a
-  # newer push waits as the one pending run and replaces an older pending one. main pushes keep
-  # running to completion, as before; every other event and ref still cancels.
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' && !(github.event_name == 'push' && github.ref == 'refs/heads/feat/tauri-v2') }}
+  # main keeps running to completion, as before; every other event and ref cancels.
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 env:
   CI: true
@@ -84,10 +51,9 @@ env:
 jobs:
   # Tiering: a PR whose base is not main (feat/tauri-v2 or a stacked PR's branch) runs the fast
   # tier, plus the Windows and Apple Silicon legs its diff can break, and no Linux or Windows e2e leg
-  # unless its diff is e2e-only (the merge queue runs them; Apple Silicon e2e stays, as the queue runs
-  # no macOS job); `full-ci`, the merge queue, a push to feat/tauri-v2 and
-  # workflow_dispatch run everything. Every other trigger gets full =
-  # tauri = swift = true.
+  # unless its diff is e2e-only (the 6-hourly schedule runs them; Apple Silicon e2e stays under
+  # `tauri_macos=tests`, #7001); `full-ci`, the schedule and workflow_dispatch run everything. Every
+  # other trigger gets full = tauri = swift = true.
   plan:
     name: CI tier
     if: (github.event.action != 'labeled' && !(github.event.action == 'opened' && github.base_ref != 'main' && contains(github.event.pull_request.labels.*.name, 'full-ci'))) || (github.event.action == 'labeled' && github.base_ref != 'main' && github.event.label.name == 'full-ci')
@@ -96,7 +62,7 @@ jobs:
     permissions:
       contents: read
       pull-requests: read
-      # The post-merge lookup of this SHA's merge_group run.
+      # The post-merge lookup of the scheduled runs of this SHA.
       actions: read
     outputs:
       full: ${{ steps.tier.outputs.full }}
@@ -143,9 +109,9 @@ jobs:
           source: ${{ github.workspace }}
           post-merge: 'true'
 
-      # The build matrix (rules in .github/actions/ci-tier/tauri-builds.jq). Post-merge (#5035): the
-      # scheduled run of feat/tauri-v2 builds only macos-arm64 and the windows-arm64 e2e specs, a push
-      # the merge queue passed builds nothing. A leg with a `shard` runs e2e specs: its platform's app
+      # The build matrix (rules in .github/actions/ci-tier/tauri-builds.jq). Post-merge (#5035, #7681):
+      # the scheduled run of feat/tauri-v2 builds every leg, a SHA it already passed nothing. A leg
+      # with a `shard` runs e2e specs: its platform's app
       # is built once in e2e-build, and each shard downloads it in the e2e job.
       - name: Build the build matrix
         id: matrix
@@ -155,11 +121,10 @@ jobs:
           INTEL: ${{ steps.tier.outputs.intel }}
           WINDOWS_LEGS: ${{ steps.tier.outputs.tauri_windows }}
           MACOS_LEGS: ${{ steps.tier.outputs.tauri_macos }}
-          QUEUE: ${{ github.event_name == 'merge_group' }}
           POST_MERGE: ${{ steps.tier.outputs.post_merge }}
           E2E_ONLY: ${{ steps.tier.outputs.e2e_only }}
         run: |
-          matrix=$(jq -cn --arg full "$FULL" --arg macos "$MACOS" --arg intel "$INTEL" --arg queue "$QUEUE" --arg post_merge "$POST_MERGE" --arg e2e_only "$E2E_ONLY" --arg win "$WINDOWS_LEGS" --arg mac "$MACOS_LEGS" \
+          matrix=$(jq -cn --arg full "$FULL" --arg macos "$MACOS" --arg intel "$INTEL" --arg post_merge "$POST_MERGE" --arg e2e_only "$E2E_ONLY" --arg win "$WINDOWS_LEGS" --arg mac "$MACOS_LEGS" \
             -f .github/actions/ci-tier/tauri-builds.jq)
           split=$(jq -c -f .github/actions/ci-tier/tauri-split.jq <<<"$matrix")
           {
@@ -191,8 +156,8 @@ jobs:
   static:
     name: Static checks
     needs: plan
-    # Not post-merge: the merge queue ran it on the same SHA (as for renderer-tests).
-    if: ${{ !cancelled() && (needs.plan.outputs.post_merge || 'false') == 'false' && (needs.plan.outputs.paths == 'true' || needs.plan.result == 'failure') && ((github.event.action != 'labeled' && !(github.event.action == 'opened' && github.base_ref != 'main' && contains(github.event.pull_request.labels.*.name, 'full-ci'))) || (github.event.action == 'labeled' && github.base_ref != 'main' && github.event.label.name == 'full-ci')) }}
+    # On the schedule too: the PR ran it on its head, not on the merged SHA (as for renderer-tests).
+    if: ${{ !cancelled() && needs.plan.outputs.post_merge != 'covered' && (needs.plan.outputs.paths == 'true' || needs.plan.result == 'failure') && ((github.event.action != 'labeled' && !(github.event.action == 'opened' && github.base_ref != 'main' && contains(github.event.pull_request.labels.*.name, 'full-ci'))) || (github.event.action == 'labeled' && github.base_ref != 'main' && github.event.label.name == 'full-ci')) }}
     runs-on: ubuntu-22.04
     timeout-minutes: 40
     steps:
@@ -324,7 +289,7 @@ jobs:
   renderer-tests:
     name: Renderer tests (${{ matrix.shard }}/3)
     needs: plan
-    if: ${{ !cancelled() && (needs.plan.outputs.post_merge || 'false') == 'false' && needs.plan.outputs.e2e_only != 'true' && (needs.plan.outputs.paths == 'true' || needs.plan.result == 'failure') && ((github.event.action != 'labeled' && !(github.event.action == 'opened' && github.base_ref != 'main' && contains(github.event.pull_request.labels.*.name, 'full-ci'))) || (github.event.action == 'labeled' && github.base_ref != 'main' && github.event.label.name == 'full-ci')) }}
+    if: ${{ !cancelled() && needs.plan.outputs.post_merge != 'covered' && needs.plan.outputs.e2e_only != 'true' && (needs.plan.outputs.paths == 'true' || needs.plan.result == 'failure') && ((github.event.action != 'labeled' && !(github.event.action == 'opened' && github.base_ref != 'main' && contains(github.event.pull_request.labels.*.name, 'full-ci'))) || (github.event.action == 'labeled' && github.base_ref != 'main' && github.event.label.name == 'full-ci')) }}
     runs-on: ubuntu-22.04
     timeout-minutes: 40
     strategy:
@@ -366,7 +331,7 @@ jobs:
 
   # Fast tier: linux-x64 (plus the windows-x64 and macos-arm64 legs the plan adds for a diff that can
   # break them), and only when the diff can change app behavior. Full: every leg the plan job lists
-  # (no Apple Silicon in the merge queue, no Intel except on main and dispatch).
+  # (no Intel except on main and dispatch).
   # Entries that name an existing `platform` add their keys to that platform's legs. Each leg
   # builds and then tests on its own runner, so a platform waits only for itself: `Build debug`
   # also runs the launch smoke and the no-driver smoke. linux-arm64 builds the artifacts the arm64
@@ -461,7 +426,7 @@ jobs:
         uses: ./.github/actions/libsodium-dist
 
       # Linux x64 only: the repo's 10 GB Actions cache has room beside rust-cache's entries for one
-      # platform's sccache entries, and Linux x64 is the leg every pull request and merge group runs.
+      # platform's sccache entries, and Linux x64 is the leg every pull request runs.
       - name: sccache
         if: runner.os == 'Linux' && runner.arch == 'X64'
         uses: ./.github/actions/sccache
@@ -1165,10 +1130,9 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-  # The one check name a ruleset requires for this workflow (merge queue, #3517). Matrix legs and
-  # fast/full tiers change which jobs exist; this name does not. A skipped job counts as passed.
-  # Runs only for feat/tauri-v2, the PRs stacked on it and the merge queue, so main and its PRs see
-  # no new check.
+  # The one check name a ruleset requires for this workflow (feat/tauri-v2 PRs, #3517). Matrix legs
+  # and fast/full tiers change which jobs exist; this name does not. A skipped job counts as passed.
+  # Runs only for feat/tauri-v2 and the PRs stacked on it, so main and its PRs see no new check.
   gate:
     name: Desktop Tauri CI gate
     needs:
@@ -1187,10 +1151,15 @@ jobs:
         e2e-macos,
         e2e-models
       ]
-    # Skipped (not red) in noop runs: the merge queue is the authoritative gate.
-    if: ${{ always() && !((github.event.action == 'labeled' && !(github.base_ref != 'main' && github.event.label.name == 'full-ci')) || (github.event.action == 'opened' && github.base_ref != 'main' && contains(github.event.pull_request.labels.*.name, 'full-ci'))) && (github.event_name == 'merge_group' || github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.base_ref != 'main') || github.ref == 'refs/heads/feat/tauri-v2') }}
+    # The PR run is the only gate before a merge (#7681). A noop run (a label other than `full-ci`)
+    # reports the latest finished gate of a real run on the head commit: skipped, it would read as
+    # passed over a red one.
+    if: ${{ always() && (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.base_ref != 'main') || github.ref == 'refs/heads/feat/tauri-v2') }}
     runs-on: ubuntu-22.04
     timeout-minutes: 5
+    permissions:
+      contents: read
+      checks: read
     steps:
       # The e2e rule's script only; a failed checkout fails the gate.
       - name: Checkout
@@ -1202,6 +1171,9 @@ jobs:
 
       - name: Fail when a needed job failed or was cancelled
         env:
+          MIRROR: ${{ ((github.event.action == 'labeled' && !(github.base_ref != 'main' && github.event.label.name == 'full-ci')) || (github.event.action == 'opened' && github.base_ref != 'main' && contains(github.event.pull_request.labels.*.name, 'full-ci'))) }}
+          GH_TOKEN: ${{ github.token }}
+          CHECKS_URL: repos/${{ github.repository }}/commits/${{ github.event.pull_request.head.sha }}/check-runs
           RESULTS: ${{ join(needs.*.result, ' ') }}
           DETECT_RESULT: ${{ needs.plan.result }}
           E2E_BUILD_LINUX_RESULT: ${{ needs.e2e-build-linux.result }}
@@ -1213,6 +1185,15 @@ jobs:
           E2E_BUILD_MACOS_RESULT: ${{ needs.e2e-build-macos.result }}
           E2E_MACOS_RESULT: ${{ needs.e2e-macos.result }}
         run: |
+          if [ "$MIRROR" = true ]; then
+            # A run that has not finished yet reports its own gate later, which supersedes this one.
+            latest=$(gh api "$CHECKS_URL?check_name=Desktop%20Tauri%20CI%20gate&filter=all&per_page=100" \
+              --jq '[.check_runs[] | select(.status == "completed" and .conclusion != "skipped")] | sort_by(.completed_at) | last | .conclusion // ""')
+            echo "noop run: the latest finished Desktop Tauri CI gate on this commit is ${latest:-none}"
+            [ "$latest" = success ] && exit 0
+            echo "::error::No passed Desktop Tauri CI gate of a real run on this commit to report."
+            exit 1
+          fi
           echo "needed job results: $RESULTS"
           # A skipped detection job (a noop `labeled` or `opened` run) must not read as a pass.
           if [ "$DETECT_RESULT" != success ]; then echo "::error::plan job result was $DETECT_RESULT"; exit 1; fi
@@ -1240,7 +1221,7 @@ jobs:
       - name: Open or update the issue
         run: |
           set -euo pipefail
-          body="Desktop Tauri CI failed on the scheduled post-merge run of feat/tauri-v2 at ${{ github.sha }}: $RUN_URL. These legs (the macos-arm64 builds, the windows-arm64 e2e specs) do not run in the merge queue (#5035)."
+          body="Desktop Tauri CI failed on the scheduled post-merge run of feat/tauri-v2 at ${{ github.sha }}: $RUN_URL. The scheduled run is the full matrix and the first run of most e2e legs on the merged SHA: a fast-tier PR skips them (#7681)."
           gh label create post-merge-ci --description "Scheduled post-merge CI failure on feat/tauri-v2" --color D93F0B 2>/dev/null || true
           existing=$(gh issue list --label post-merge-ci --state open --json number --jq '.[0].number // empty')
           if [ -n "$existing" ]; then

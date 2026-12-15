@@ -1,10 +1,10 @@
-// Checks the merge-queue quarantine list (crates/.config/quarantine.toml) and prints the nextest filter
-// built from it. A quarantined test stops guarding the merge queue, so every entry names a test of the
+// Checks the scheduled-run quarantine list (crates/.config/quarantine.toml) and prints the nextest filter
+// built from it. A quarantined test stops guarding the scheduled run of feat/tauri-v2, so every entry names a test of the
 // main Test step, an issue, an owner and an expiry at most MAX_DAYS away.
 //
 // No arguments (Rust CI): fails on a structural error; an expired entry is only a warning, because
-// --filter already leaves it out and the test guards the queue again.
-// --filter (rust-ci.yml's merge-queue Test step): prints the filterset that skips the unexpired entries.
+// --filter already leaves it out and the test guards the schedule again.
+// --filter (rust-ci.yml's scheduled Test step): prints the filterset that skips the unexpired entries.
 // --online (flake-alarm.yml's daily job): also fails on an expired entry and a closed issue (needs `gh`).
 import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
@@ -77,7 +77,7 @@ export function validate(entries, today = new Date()) {
       errors.push(`${at}: test must be "<binary id> <test name>": ${test}`)
     const pkg = test?.split(/[ :]/)[0]
     if (test && TEST.test(test) && !PACKAGES.includes(pkg))
-      errors.push(`${at}: ${pkg} is not run by the merge-queue Test step (${PACKAGES.join(', ')})`)
+      errors.push(`${at}: ${pkg} is not run by the scheduled Test step (${PACKAGES.join(', ')})`)
     if (test && seen.has(test)) errors.push(`${at}: ${test} is listed twice`)
     seen.add(test)
     if (issue && !ISSUE_URL.test(issue))
@@ -99,10 +99,10 @@ export const expiredEntries = (entries, today = new Date()) =>
     .filter((entry) => isExpired(entry, today))
     .map(
       ({ test, issue, expires }) =>
-        `${test} expired on ${expires} and runs in the merge queue again; fix it or renew the entry with a reason in ${issue}`
+        `${test} expired on ${expires} and runs on the schedule again; fix it or renew the entry with a reason in ${issue}`
     )
 
-// The filterset for the merge-queue Test step: every test but the unexpired entries.
+// The filterset for the scheduled Test step: every test but the unexpired entries.
 export function filterset(entries, today = new Date()) {
   const terms = entries
     .filter((entry) => !isExpired(entry, today))

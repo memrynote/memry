@@ -2,25 +2,23 @@
 # and $mac, the rust_windows and rust_macos legs), $event, the run's event name, and the optional
 # --arg base, the pull request's base branch, --arg ref, the run's ref, and --arg budget, the
 # rust_budget output.
-# scripts/ci-tier.test.mjs runs it for each event. The optional --arg warm (the daily cache-warm run)
-# adds the legs that save a cargo entry: the `seams` leg of each OS the merge queue runs, the Linux
-# `budget` leg, the windows-2022 `lint` leg, and the ubuntu-22.04 and windows-2022 partitions of the
-# queue and the macos-15 partitions of a PR, whose test-archive jobs save each OS's suite build (no
-# other run of feat/tauri-v2 builds those archives).
+# scripts/ci-tier.test.mjs runs it for each event. The optional --arg warm (the daily cache-warm run,
+# a warm dispatch, and a push to feat/tauri-v2 that changes a cache-key input) adds the legs that save
+# a cargo entry: the `seams` leg of ubuntu-22.04 and windows-2022, the Linux `budget` leg, the
+# windows-2022 `lint` leg, and the ubuntu-22.04, windows-2022 and macos-15 partitions of a PR, whose
+# test-archive jobs save each OS's suite build (no other run of feat/tauri-v2 builds those archives).
 #
-# Post-merge (the scheduled run of feat/tauri-v2): the legs the merge queue skips. Apple Silicon, every
-# windows-11-arm leg and the Linux `perf` leg (the release perf budgets). `covered` (a push the queue
-# passed, or a SHA a scheduled run already finished): none.
+# `covered` (a push to feat/tauri-v2, or a SHA a scheduled run already passed): no leg but the warm
+# ones. The scheduled run of feat/tauri-v2 that tests its SHA is a full run (#7681).
 #
 # Fast tier: Linux, plus Windows x64 and Apple Silicon when the diff can break them (`checks` adds
-# that OS's lint and seams, `tests` its whole leg); the rest of Windows x64 runs in the merge
-# queue, where a Windows-only failure ejects the PR. Full adds Windows x64, plus Apple Silicon unless
-# the run is a merge-queue run (macos=false) and Intel only where intel is true (main, dispatch),
-# except a dispatch of feat/tauri-v2: Nightly proptest runs the Intel suite there every night, and the
-# Intel `all` leg (75 minutes, run 47541696952) set the length of that run with Apple Silicon.
-# windows-11-arm and `perf` run on every full tier but the merge queue's: a windows-11-arm leg builds
-# cold for about 70 minutes, the longest job of a queue round. A PR reaches the full tier only into
-# main (no schedule covers main), with `full-ci`, or with an unreadable file list, and keeps them.
+# that OS's lint and seams, `tests` its whole leg); the rest of Windows x64 runs on the 6-hourly
+# schedule after the merge. Full adds Windows x64, Apple Silicon (macos is false only on a covered
+# run), windows-11-arm, the Linux `perf` leg (the release perf budgets), and Intel only where intel
+# is true (main, dispatch), except a dispatch of feat/tauri-v2: Nightly proptest runs the Intel suite
+# there every night, and the Intel `all` leg (75 minutes, run 47541696952) set the length of that
+# run with Apple Silicon. A PR reaches the full tier only into main (no schedule covers main), with
+# `full-ci`, or with an unreadable file list.
 #
 # Linux and Windows legs split in jobs that run in parallel: `lint` (fmt, clippy, doctests, the
 # iOS feature check, line ceilings), `seams` (the live OS seams, the read pool release test, the sync
@@ -49,9 +47,8 @@
 # The ML model steps (golden vectors, real embeds, the release smoke) run on the full tier only, in
 # the one job per OS marked `models: true`. On Linux, Windows x64 and Windows ARM64 they run in a
 # separate `part: "models"` job in parallel with `seams` (in `seams` they added ~12.5 min on
-# windows-2022 and ~4.5 min on ubuntu-22.04). In the merge queue, `ubuntu-22.04` and `windows-2022`
-# models run only when `$models == "true"` (ML/worker/media/vectors/Cargo/rust-ci changed); the
-# 6-hourly post-merge schedule runs them for every SHA so queue + schedule covers a full push.
+# windows-2022 and ~4.5 min on ubuntu-22.04). `ubuntu-22.04` and `windows-2022` models run when
+# `$models == "true"`, which every full run sets; the 6-hourly schedule runs them for every SHA.
 def lint($os): {os: $os, part: "lint", lint: true};
 def seams($os): {os: $os, part: "seams", seams: true};
 def models($os): {os: $os, part: "models", models: true};
@@ -70,22 +67,17 @@ def full_leg($os): if ($os | startswith("macos")) then
   elif $os == "windows-11-arm" or with_models then (leg($os), models($os))
   else leg($os) end;
 def perf_leg: {os: "ubuntu-22.04", part: "perf", perf: true};
-def off_queue: $event != "merge_group";
 def warm_legs: [(["ubuntu-22.04", "windows-2022"])[] | full_leg(.)]
   | map(select(.part == "seams" or .part == "budget" or (.part == "lint" and .os == "windows-2022") or .partition))
   + [mac_partitions];
 (if $post_merge == "covered" then
   []
-elif $post_merge == "true" then
-  [((if $macos == "true" then ["macos-15"] else [] end) + ["windows-11-arm"])[] | full_leg(.)]
-  + [models("ubuntu-22.04"), models("windows-2022"), perf_leg]
 elif $full == "true" then
   [(["ubuntu-22.04"]
     + (if $macos == "true" then ["macos-15"] else [] end)
     + (if with_intel then ["macos-15-intel"] else [] end)
-    + ["windows-2022"]
-    + (if off_queue then ["windows-11-arm"] else [] end))[] | full_leg(.)]
-  + (if off_queue then [perf_leg] else [] end)
+    + ["windows-2022", "windows-11-arm"])[] | full_leg(.)]
+  + [perf_leg]
 else
   [leg("ubuntu-22.04") | select(.part != "budget" or with_budget)]
   + (if $win == "checks" then [lint("windows-2022"), seams("windows-2022")] elif $win == "tests" then [leg("windows-2022")] else [] end)
