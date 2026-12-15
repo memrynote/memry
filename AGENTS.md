@@ -105,7 +105,7 @@ git diff --check
 - Merging a PR into `main` needs no approval when a review returned MERGE on its head and its required checks are green. The merge deploys (next item), so check the deploy runs it starts and stop merging into an area whose deploy fails.
 - A push to `main` deploys. Docs and landing go to Vercel production. Changes to the sync server or the packages it bundles deploy to staging, after their D1 migrations apply to the remote staging database. Production sync-server deploys run only by manual dispatch. The extension publishes from an `extension-v*` tag, and desktop releases run through `pnpm release`.
 - Production data is read-only for agents.
-- Keep secrets and user data out of commits, logs, transcripts, screenshots, and chat. Env files are gitignored and linked across worktrees by `pnpm env:link`. Read a value only when the task needs it, and never print it.
+- Keep secrets and user data out of commits, logs, transcripts, screenshots, and chat. Env files are gitignored, and `pnpm env:link` links any that a worktree lacks. Read a value only when the task needs it, and never print it.
 - Commit only when Kaan asks.
 
 ## Git

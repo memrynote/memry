@@ -33,4 +33,4 @@ Landing is a separate design register from the product apps.
 
 - The gates are the root `pnpm lint`, which covers this app, and `pnpm --filter @memry/landing typecheck`, `test`, and `build`. The root `pnpm typecheck` skips this app. `build` runs the typecheck, the Vite build, and prerendering (`scripts/prerender.ts`). Tests use `node:test`, not Vitest.
 - Check copy changes in the built output with `pnpm --filter @memry/landing preview`.
-- `.env.local` is gitignored and linked across worktrees by `pnpm env:link`.
+- `.env.local` is gitignored, and `pnpm env:link` links it into a worktree that lacks it.

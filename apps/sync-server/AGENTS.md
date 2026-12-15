@@ -32,7 +32,7 @@ The server never sees plaintext. That is the product.
 
 ## Local state
 
-`.wrangler/state` holds miniflare's local D1, R2, and Durable Object data, and the root `scripts/link-env.mjs` links it across worktrees. Migrate or seed it once in the main worktree and every tree sees it. `.dev.vars` is gitignored and linked the same way. Run `pnpm env:link` if a worktree predates that. `pnpm sync:init-db` applies migrations locally, and `pnpm sync:reset` wipes the local state.
+`.wrangler/state` holds miniflare's local D1, R2, and Durable Object data, and the root `scripts/link-env.mjs` links it across worktrees. Migrate or seed it once in the main worktree and every tree sees it. `.dev.vars` is gitignored. In a worktree that lacks either, run `pnpm env:link`. `pnpm sync:init-db` applies migrations locally, and `pnpm sync:reset` wipes the local state.
 
 ## Tests
 
