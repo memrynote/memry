@@ -698,6 +698,8 @@ vi.mock('../src/generated/bindings', () => {
       reminderSnoozedEvent: { listen: async () => () => undefined },
       reminderDueEvent: { listen: async () => () => undefined },
       reminderClickedEvent: { listen: async () => () => undefined },
+      // A link from outside the app (services/deep-link-service.ts); its own tests mock the bindings.
+      deepLinkOpenRequestedEvent: { listen: async () => () => undefined },
       inboxSnoozeDueEvent: event(() => api().onInboxSnoozeDue),
       inboxSnoozedEvent: event(() => api().onInboxSnoozed),
       inboxUpdatedEvent: event(() => api().onInboxUpdated),

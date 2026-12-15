@@ -34,7 +34,7 @@ function withoutLabel(raw: string): string {
  * A `memry://` link to a note, task, canvas, journal day or calendar event that arrived from
  * outside the app (`DeepLinkOpenRequestedEvent`). Main sends one only while a vault is open. A
  * cold-start link arrives at first paint, before this listener exists (it mounts once the vault
- * has loaded), so main holds the last link until a page takes it: once the listener is live, and
+ * has loaded and the tab session is restored), so main holds the last link until a page takes it: once the listener is live, and
  * on every event, which clears it so a later mount does not open it again. The callback gets the
  * URL without its `label`.
  */

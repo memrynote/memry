@@ -191,8 +191,8 @@ impl DeepLinkRouter {
 
     /// Hands an in-content link to the main page, which opens it as a click on it does
     /// (`lib/memry-links.ts`). The link only navigates. A cold-start link is delivered at first
-    /// paint, before the page's listener exists (it mounts once the vault has loaded), so it is
-    /// also held until the page takes it on subscribing.
+    /// paint, before the page's listener exists (it mounts once the vault has loaded and the tab
+    /// session is restored), so it is also held until the page takes it on subscribing.
     fn open_in_content(&self, app: &AppHandle<Wry>, url: &str) {
         self.hold_link(url);
         broadcast(
@@ -209,7 +209,10 @@ impl DeepLinkRouter {
 
     /// The in-content link no page has taken yet; `None` once taken.
     pub fn take_pending_link(&self) -> Option<String> {
-        self.link.lock().unwrap_or_else(PoisonError::into_inner).take()
+        self.link
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take()
     }
 
     /// Opens Settings at `section`. A cold-start link is delivered at first paint, before the
@@ -311,7 +314,10 @@ mod tests {
         assert_eq!(router.take_pending_link(), None);
         router.hold_link("memry://note/n1");
         router.hold_link("memry://task/t1");
-        assert_eq!(router.take_pending_link().as_deref(), Some("memry://task/t1"));
+        assert_eq!(
+            router.take_pending_link().as_deref(),
+            Some("memry://task/t1")
+        );
         assert_eq!(router.take_pending_link(), None);
         assert_eq!(router.take_pending_section(), None);
     }

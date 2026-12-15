@@ -401,13 +401,13 @@ script, a bookmark, or a terminal (`open "memry://note/<id>"` on macOS). memryno
 the front and opens the item in a tab, the same way clicking the link inside the app does.
 If memrynote is not running, the link starts it and opens the item once the window is ready.
 
-| Link                                            | Opens                                             |
-| ----------------------------------------------- | ------------------------------------------------- |
-| `memry://note/<id>`                             | The note                                          |
-| `memry://task/<id>`                             | The task's details, over the Tasks page           |
-| `memry://canvas/<id>`                           | The canvas                                        |
-| `memry://journal/<YYYY-MM-DD>`                  | The journal for that day                          |
-| `memry://calendar/event/<id>?date=<YYYY-MM-DD>` | The Calendar, on that day, with the event focused |
+| Link                                            | Opens                                                    |
+| ----------------------------------------------- | -------------------------------------------------------- |
+| `memry://note/<id>`                             | The note                                                 |
+| `memry://task/<id>`                             | The task's details, beside the Tasks page                |
+| `memry://canvas/<id>`                           | The canvas                                               |
+| `memry://journal/<YYYY-MM-DD>`                  | The journal for that day                                 |
+| `memry://calendar/event/<id>?date=<YYYY-MM-DD>` | The Calendar, on that day, with the event's details open |
 
 The `<id>` is the item's id, which the [command line](/user-guide/cli-reference) prints.
 
@@ -417,7 +417,8 @@ Some things to know:
   memrynote writes no journal file until you type in it.
 - A calendar link needs its `date`. Without a valid one, memrynote comes to the front and
   opens nothing.
-- An id that does not exist shows the view's usual "not found" state.
+- An id that does not exist shows what the app shows for a deleted item: a canvas says it
+  could not be found, and a note opens as a crossed-out tab with an empty page.
 - With no vault open, memrynote comes to the front and opens nothing.
 - A link can carry a `label=` with a title. A link from another app could say anything, so
   memrynote ignores that label and shows the item's own title.

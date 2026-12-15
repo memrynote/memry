@@ -204,7 +204,10 @@ mod tests {
             ("memry://task/t1", "task"),
             ("memry://canvas/c1", "canvas"),
             ("memry://journal/2026-01-02", "journal"),
-            ("memry://calendar/event/e1?date=2026-01-02", "calendar_event"),
+            (
+                "memry://calendar/event/e1?date=2026-01-02",
+                "calendar_event",
+            ),
             ("memry://nope", "unknown"),
             ("memry://", "unknown"),
         ];
@@ -226,7 +229,10 @@ mod tests {
         assert_eq!(target("memry://note"), Some("unknown"));
         assert_eq!(target("memry://note/"), Some("unknown"));
         assert_eq!(target("memry://calendar/event/"), Some("unknown"));
-        assert_eq!(target("memry://calendar/event/?date=2026-01-02"), Some("unknown"));
+        assert_eq!(
+            target("memry://calendar/event/?date=2026-01-02"),
+            Some("unknown")
+        );
         assert_eq!(target("memry://calendar/other/1"), Some("unknown"));
         assert_eq!(target("memry://journal"), Some("unknown"));
         assert_eq!(target("memry://journal/"), Some("unknown"));
@@ -265,7 +271,10 @@ mod tests {
             ("memry://calendar/event/e1?date=2026-02-30", "unknown"),
             ("memry://calendar/event/e1?date=2026-01-02T10:00", "unknown"),
             ("memry://calendar/event/e1?day=2026-01-02", "unknown"),
-            ("memry://calendar/event/e1?date=2026%2D01%2D02", "calendar_event"),
+            (
+                "memry://calendar/event/e1?date=2026%2D01%2D02",
+                "calendar_event",
+            ),
             (
                 "memry://calendar/event/e1?label=x&date=2026-01-02",
                 "calendar_event",

@@ -98,7 +98,6 @@ import { useFlushOnQuit } from '@/hooks/use-flush-on-quit'
 import { useStickyOpenTarget } from '@/hooks/use-sticky-open-target'
 import { tasksService } from '@/services/tasks-service'
 import { onInboxOpenItem } from '@/services/inbox-service'
-import { onDeepLinkOpenRequested } from '@/services/deep-link-service'
 import { IncidentReportProvider } from '@/components/diagnostics/incident-report-provider'
 import { VaultSwitchingScreen } from '@/components/vault-switching-screen'
 import { useFirstRunWizardActive } from '@/components/onboarding-wizard/first-run-store'
@@ -126,7 +125,6 @@ import { useTaskUiStore } from '@/features/tasks/use-task-ui-store'
 import { getTaskWorkspaceCounts } from '@/lib/task-utils'
 import { AgentFeatureProvider } from '@/agent-chat/agent-feature-provider'
 import { AgentTabTitleSync } from '@/agent-chat/agent-tab-title-sync'
-import { useMemryLinkNavigation } from '@/agent-chat/messages/memry-links'
 import { useAgentMcpCurrentNoteResponder } from '@/agent-mcp/current-note-handler'
 import { useAgentMcpInsertAtCursorResponder } from '@/agent-mcp/insert-at-cursor-handler'
 import { useAgentMcpDesktopApiResponder } from '@/agent-mcp/desktop-api-handler'
@@ -346,15 +344,6 @@ const AppContent = (): React.JSX.Element => {
       })
     })
   }, [openTab])
-
-  // A link from outside the app opens through the resolver a click on the same link uses.
-  const openMemryLink = useMemryLinkNavigation()
-  useEffect(() => {
-    return onDeepLinkOpenRequested((url) => {
-      if (isVaultSwitchPending()) return
-      if (!openMemryLink(url)) log.warn('A link from outside the app named nothing to open')
-    })
-  }, [openMemryLink])
 
   return (
     <TabDragProvider>
