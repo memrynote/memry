@@ -113,6 +113,7 @@ struct BrowseRowView: View {
     var openNote: ((String) -> Void)?
     /// Opens or closes several folders at once, for the folder menu.
     var setExpanded: (([String], Bool) -> Void)?
+    @AppStorage(NoteRowStyle.storageKey) private var rowStyle: NoteRowStyle = .compact
 
     private var isSelected: Bool {
         if case let .folder(path, _, _, _, _) = row.kind { return path == selectedFolder }
@@ -199,7 +200,11 @@ struct BrowseRowView: View {
             // `NotesListView.body`, which is what lets a restored path reach
             // the same screen without a row existing.
             NavigationLink(value: NoteRoute(id: note.id)) {
-                NoteRowLabel(row: row, note: note)
+                NoteRowLabel(
+                    row: row,
+                    note: note,
+                    detail: rowStyle == .detailed ? NoteRowDetail(note: note, detail: model.details[note.id]) : nil
+                )
             }
             .navigationLinkIndicatorVisibility(.hidden)
             .modifier(NoteRowActions(note: note, model: model))
@@ -208,10 +213,12 @@ struct BrowseRowView: View {
     }
 }
 
-/// One note line: the note's emoji, or a page glyph, and its title.
+/// One note line: the note's emoji, or a page glyph, and its title, with
+/// the date, tags and preview above and under it when `detail` is given.
 struct NoteRowLabel: View {
     let row: BrowseRow
     let note: NoteSummary
+    var detail: NoteRowDetail?
 
     var body: some View {
         TreeRowLabel(
@@ -222,7 +229,8 @@ struct NoteRowLabel: View {
             symbolTint: Tokens.Text.tertiary.color,
             title: row.title,
             isPlaceholderTitle: row.isPlaceholderTitle,
-            isEmphasized: false
+            isEmphasized: false,
+            detail: detail
         ) { EmptyView() }
     }
 }
@@ -243,8 +251,12 @@ struct TreeRowLabel<Trailing: View>: View {
     let title: String
     let isPlaceholderTitle: Bool
     let isEmphasized: Bool
+    /// A detailed note row's date, tags and preview (#6317); `nil` draws the
+    /// compact one-line row.
+    var detail: NoteRowDetail?
     @ViewBuilder let trailing: () -> Trailing
 
+    @Environment(\.dynamicTypeSize) private var typeSize
     @ScaledMetric(relativeTo: .subheadline) private var indent: CGFloat = 16
     @ScaledMetric(relativeTo: .subheadline) private var chevronSlot: CGFloat = 16
     @ScaledMetric(relativeTo: .subheadline) private var iconSlot: CGFloat = 20
@@ -254,7 +266,7 @@ struct TreeRowLabel<Trailing: View>: View {
     private var indentLimit: Int { 6 }
 
     var body: some View {
-        HStack(spacing: 0) {
+        HStack(alignment: detail == nil ? .center : .top, spacing: 0) {
             Group {
                 if let disclosure {
                     Image(systemName: "chevron.forward")
@@ -278,14 +290,26 @@ struct TreeRowLabel<Trailing: View>: View {
             }
             .frame(width: iconSlot)
             .accessibilityHidden(true)
-            Text(title)
-                .font(Tokens.Typography.supporting.font.weight(isEmphasized ? .medium : .regular))
-                .foregroundStyle(isPlaceholderTitle ? Tokens.Text.secondary.color : Tokens.Text.primary.color)
-                .lineLimit(1)
-                .padding(.leading, titleGap)
+            VStack(alignment: .leading, spacing: 2) {
+                if let detail { NoteRowMetaLine(detail: detail).accessibilitySortPriority(1) }
+                Text(title)
+                    .font(Tokens.Typography.supporting.font.weight(isEmphasized || detail != nil ? .medium : .regular))
+                    .foregroundStyle(isPlaceholderTitle ? Tokens.Text.secondary.color : Tokens.Text.primary.color)
+                    .lineLimit(detail != nil && typeSize.isAccessibilitySize ? 3 : 1)
+                    // VoiceOver says the title before the date above it.
+                    .accessibilitySortPriority(2)
+                if let preview = detail?.preview, !preview.characters.isEmpty {
+                    Text(preview)
+                        .font(Tokens.Typography.caption.font)
+                        .foregroundStyle(Tokens.Text.secondary.color)
+                        .lineLimit(2)
+                }
+            }
+            .padding(.leading, titleGap)
             Spacer(minLength: Tokens.Space.tight)
             trailing()
         }
+        .padding(.vertical, detail == nil ? 0 : Tokens.Space.small)
         .padding(.leading, Tokens.Space.small + indent * CGFloat(min(depth, indentLimit)))
         .padding(.trailing, Tokens.Space.tight)
         .frame(maxWidth: .infinity, minHeight: Tokens.Size.minimumHitArea, alignment: .leading)

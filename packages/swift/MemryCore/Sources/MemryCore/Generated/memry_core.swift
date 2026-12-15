@@ -5965,6 +5965,13 @@ public protocol NotesProtocol: AnyObject, Sendable {
     func list() throws  -> [NoteSummary]
     
     /**
+     * Each live note's preview runs and tags, for the detailed browse row
+     * (#6317). Read from caches the search reindex fills, so a note reads
+     * its new preview once the reindex after an edit or a sync has run.
+     */
+    func listDetails() throws  -> [NoteListDetail]
+    
+    /**
      * One note's tags, typed properties and aliases.
      *
      * `nil` is "no such note", the same answer [`Notes::read`] gives. A note
@@ -6344,6 +6351,20 @@ open func list()throws  -> [NoteSummary]  {
     return try  FfiConverterSequenceTypeNoteSummary.lift(try rustCallWithError(FfiConverterTypeStorageError_lift) {
         uniffiCallStatus in
     uniffi_memry_core_fn_method_notes_list(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Each live note's preview runs and tags, for the detailed browse row
+     * (#6317). Read from caches the search reindex fills, so a note reads
+     * its new preview once the reindex after an edit or a sync has run.
+     */
+open func listDetails()throws  -> [NoteListDetail]  {
+    return try  FfiConverterSequenceTypeNoteListDetail.lift(try rustCallWithError(FfiConverterTypeStorageError_lift) {
+        uniffiCallStatus in
+    uniffi_memry_core_fn_method_notes_list_details(
             self.uniffiCloneHandle(),uniffiCallStatus
     )
 })
@@ -21125,6 +21146,8 @@ public func FfiConverterTypeIndexableAttachmentRecord_lower(_ value: IndexableAt
 
 /**
  * A run of inline content that shares one set of marks.
+ *
+ * Serde because `note_previews` caches a note's first runs as JSON.
  */
 public struct InlineRun: Equatable, Hashable {
     public var text: String
@@ -23162,6 +23185,81 @@ public func FfiConverterTypeNoteLinkTarget_lift(_ buf: RustBuffer) throws -> Not
 #endif
 public func FfiConverterTypeNoteLinkTarget_lower(_ value: NoteLinkTarget) -> RustBuffer {
     return FfiConverterTypeNoteLinkTarget.lower(value)
+}
+
+
+/**
+ * One live note's detailed-row facts.
+ */
+public struct NoteListDetail: Equatable, Hashable {
+    public var noteId: String
+    /**
+     * The first lines of the body, `\n` runs between blocks. Empty for a
+     * note whose body is empty or not pulled to this device.
+     */
+    public var preview: [InlineRun]
+    /**
+     * Frontmatter and body tags, one spelling per tag, by tag fold.
+     */
+    public var tags: [String]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(noteId: String, 
+        /**
+         * The first lines of the body, `\n` runs between blocks. Empty for a
+         * note whose body is empty or not pulled to this device.
+         */preview: [InlineRun], 
+        /**
+         * Frontmatter and body tags, one spelling per tag, by tag fold.
+         */tags: [String]) {
+        self.noteId = noteId
+        self.preview = preview
+        self.tags = tags
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension NoteListDetail: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeNoteListDetail: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> NoteListDetail {
+        return
+            try NoteListDetail(
+                noteId: FfiConverterString.read(from: &buf), 
+                preview: FfiConverterSequenceTypeInlineRun.read(from: &buf), 
+                tags: FfiConverterSequenceString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: NoteListDetail, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.noteId, into: &buf)
+        FfiConverterSequenceTypeInlineRun.write(value.preview, into: &buf)
+        FfiConverterSequenceString.write(value.tags, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeNoteListDetail_lift(_ buf: RustBuffer) throws -> NoteListDetail {
+    return try FfiConverterTypeNoteListDetail.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeNoteListDetail_lower(_ value: NoteListDetail) -> RustBuffer {
+    return FfiConverterTypeNoteListDetail.lower(value)
 }
 
 
@@ -38590,6 +38688,31 @@ fileprivate struct FfiConverterSequenceTypeLinkedTask: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeNoteListDetail: FfiConverterRustBuffer {
+    typealias SwiftType = [NoteListDetail]
+
+    public static func write(_ value: [NoteListDetail], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeNoteListDetail.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [NoteListDetail] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [NoteListDetail]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeNoteListDetail.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeNoteOpen: FfiConverterRustBuffer {
     typealias SwiftType = [NoteOpen]
 
@@ -41073,6 +41196,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_memry_core_checksum_method_notes_list() != 25457) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_memry_core_checksum_method_notes_list_details() != 37836) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_memry_core_checksum_method_notes_metadata() != 14748) {

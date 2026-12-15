@@ -60,6 +60,8 @@ struct NotesListView: View {
     @Environment(\.requestVaultSync) private var requestVaultSync
     @Environment(\.handoffVaultId) private var vaultId
     @Environment(\.firstSyncLanded) private var firstSyncLanded
+    @Environment(\.vaultSearchIndex) private var searchIndex
+    @AppStorage(NoteRowStyle.storageKey) private var rowStyle: NoteRowStyle = .compact
 
     /// The production entry point: an opened `Vault` and the shell's one core
     /// queue. `State(initialValue:)` so the model outlives a re-render — a
@@ -168,7 +170,7 @@ struct NotesListView: View {
                                 // of every iterating container, because that is the
                                 // rule the destination registrations above depend on
                                 // and a source check enforces it literally.
-                                SortMenu(sort: $sort)
+                                NotesViewMenu(sort: $sort)
                             }
                             GlobalSearchToolbarItem()
                         }
@@ -255,7 +257,20 @@ struct NotesListView: View {
             await model.refresh()
         }
         .onChange(of: width, initial: true) { _, width in router.isSplit = width == .regular }
+        // The detailed rows' previews and tags (#6317) come from caches the
+        // search reindex fills, so they are re-read after each one: an edit
+        // or a sync shows in its row once its reindex lands.
+        .task(id: DetailsRead(style: rowStyle, reindexes: searchIndex?.completed)) {
+            guard rowStyle == .detailed else { return }
+            await model.loadDetails()
+        }
     }
+}
+
+/// When the detailed rows re-read their previews.
+private struct DetailsRead: Equatable {
+    let style: NoteRowStyle
+    let reindexes: Int?
 }
 
 extension View {

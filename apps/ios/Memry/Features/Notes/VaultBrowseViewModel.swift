@@ -76,6 +76,10 @@ final class VaultBrowseViewModel {
     /// failed read leaves them as they were rather than failing the screen.
     private(set) var bookmarks: [BookmarkEntry] = []
     private(set) var tags: [TagSummary] = []
+    /// The detailed rows' previews and tags by note id (#6317), read only
+    /// while that row style is on. Secondary like the shortcuts: a failed
+    /// read keeps what was there.
+    private(set) var details: [String: NoteListDetail] = [:]
 
     private var hasLoaded = false
 
@@ -172,6 +176,19 @@ final class VaultBrowseViewModel {
             tags = try await reader.tags()
         } catch {
             Log.storage.error("this vault's bookmarks or tags could not be read", .code(ErrorMapping.userFacing(error).code))
+        }
+    }
+
+    /// Re-reads the detailed rows' previews and tags. The search reindex
+    /// fills them, so a caller runs this after each finished reindex.
+    func loadDetails() async {
+        do {
+            let rows = try await reader.listDetails()
+            details = Dictionary(rows.map { ($0.noteId, $0) }, uniquingKeysWith: { first, _ in first })
+        } catch is CancellationError {
+            return
+        } catch {
+            Log.storage.error("this vault's note previews could not be read", .code(ErrorMapping.userFacing(error).code))
         }
     }
 

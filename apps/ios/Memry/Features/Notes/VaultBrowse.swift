@@ -113,6 +113,9 @@ protocol NotesReading: Sendable {
     /// Desktop's sidebar bookmarks that resolve to something this vault
     /// holds, in the user's order. Read only: the phone does not write them.
     func bookmarks() async throws -> [BookmarkEntry]
+    /// Each note's preview runs and tags, for the detailed row (#6317). A
+    /// note with neither is absent.
+    func listDetails() async throws -> [NoteListDetail]
     /// The blocks a `memry-portal` definition shows from its source note, and
     /// why it shows none when it cannot. The core resolves; the shell draws.
     func portalSlice(id: String, definitionJson: String) async throws -> PortalSlice
@@ -122,6 +125,9 @@ extension NotesReading {
     /// Readers that are not the vault's own (the journal bridge, test
     /// doubles) hold no bookmarks.
     func bookmarks() async throws -> [BookmarkEntry] { [] }
+
+    /// Readers that are not the vault's own have no list to detail.
+    func listDetails() async throws -> [NoteListDetail] { [] }
 
     /// Test doubles hold no journal.
     func journalsTagged(_ tag: String) async throws -> [NoteSummary] { [] }
@@ -258,5 +264,10 @@ struct CoreNotesReader: NotesReading {
     func bookmarks() async throws -> [BookmarkEntry] {
         let vault = vault
         return try await executor.run { try vault.notes().bookmarks() }
+    }
+
+    func listDetails() async throws -> [NoteListDetail] {
+        let vault = vault
+        return try await executor.run { try vault.notes().listDetails() }
     }
 }

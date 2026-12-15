@@ -34,6 +34,7 @@ use crate::crdt::blocks::extract_blocks;
 use crate::crdt::update_log::LOCAL_NAMESPACE_PREFIX;
 use crate::domain::body_tags;
 use crate::domain::file_text::{self, FileTextOwner};
+use crate::domain::note_previews;
 use crate::domain::wiki_target::WikiNames;
 use crate::storage::nested_tx;
 use crate::storage::repositories::projectors::{strings, text};
@@ -220,6 +221,7 @@ pub(super) fn index_note(
         .execute("DELETE FROM note_links WHERE source_id = ?1", params![id])
         .map_err(failed)?;
     body_tags::clear(data, id)?;
+    note_previews::clear(data, id)?;
 
     let (title, tags) = match note_row(data, id)? {
         NoteRow::Absent => {
@@ -321,6 +323,7 @@ fn index_links(
     };
     let blocks = extract_blocks(&document).map_err(|error| crdt_failed(id, error))?;
     body_tags::write(data, id, &body_tags::extract(&blocks))?;
+    note_previews::write(data, id, &note_previews::extract(&blocks))?;
 
     super::links::write(names, index, id, &blocks)
 }
