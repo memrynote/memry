@@ -1086,6 +1086,8 @@
     "selectPageSize": "Виберіть розмір сторінки",
     "options": "Параметри",
     "includeMetadata": "Включати метадані (теги, дати)",
+    "includeProperties": "Включити властивості",
+    "includeComments": "Включити коментарі",
     "exporting": "Експорт…",
     "exported": "Експортовано!",
     "export": "Експортувати",

@@ -1086,6 +1086,8 @@
     "selectPageSize": "Sélectionner la taille de page",
     "options": "Options",
     "includeMetadata": "Inclure les métadonnées (tags, dates)",
+    "includeProperties": "Inclure les propriétés",
+    "includeComments": "Inclure les commentaires",
     "exporting": "Exportation…",
     "exported": "Exporté !",
     "export": "Exporter",

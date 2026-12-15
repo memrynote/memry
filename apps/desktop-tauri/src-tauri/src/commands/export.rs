@@ -36,6 +36,10 @@ pub struct ExportNoteInput {
     /// On when absent.
     #[serde(default)]
     pub include_metadata: Option<bool>,
+    #[serde(default)]
+    pub include_properties: Option<bool>,
+    #[serde(default)]
+    pub include_comments: Option<bool>,
     /// The PDF page; the HTML export ignores it.
     #[serde(default)]
     pub page_size: Option<PageSize>,
@@ -49,6 +53,17 @@ pub enum PageSize {
     A4,
     Letter,
     Legal,
+}
+
+impl ExportNoteInput {
+    fn options(&self) -> HtmlExport {
+        HtmlExport {
+            include_metadata: self.include_metadata.unwrap_or(true),
+            include_properties: self.include_properties.unwrap_or(false),
+            include_comments: self.include_comments.unwrap_or(false),
+            include_task_markers: self.include_task_markers.unwrap_or(false),
+        }
+    }
 }
 
 /// Why an export wrote nothing; `cancelled` when the user dismissed the save dialog.
@@ -161,8 +176,14 @@ fn export_html<R: Runtime>(
     let (vault_id, note) = {
         let open = open_vault(app)?;
         let telemetry = services::telemetry(app);
-        let note = read::get(&open, &input.note_id, telemetry.as_deref())
-            .map_err(|error| CommandError::from_core(&error))?;
+        let note = read::get_for_export(
+            &open,
+            &input.note_id,
+            telemetry.as_deref(),
+            service(app)?.as_ref(),
+            input.options().include_properties,
+        )
+        .map_err(|error| CommandError::from_core(&error))?;
         (open.vault_id, note)
     };
     let Some(note) = note else {
@@ -177,10 +198,7 @@ fn export_html<R: Runtime>(
             text(app, "system:dialog.exportCancelled"),
         ));
     };
-    let export = HtmlExport {
-        include_metadata: input.include_metadata.unwrap_or(true),
-        include_task_markers: input.include_task_markers.unwrap_or(false),
-    };
+    let export = input.options();
     let open = open_vault(app)?;
     if open.vault_id != vault_id {
         return Ok(ExportResult::failed(
@@ -310,8 +328,14 @@ fn pdf_document(
     let (vault_id, note) = {
         let open = open_vault(app)?;
         let telemetry = services::telemetry(app);
-        let note = read::get(&open, &input.note_id, telemetry.as_deref())
-            .map_err(|error| CommandError::from_core(&error))?;
+        let note = read::get_for_export(
+            &open,
+            &input.note_id,
+            telemetry.as_deref(),
+            service(app)?.as_ref(),
+            input.options().include_properties,
+        )
+        .map_err(|error| CommandError::from_core(&error))?;
         (open.vault_id, note)
     };
     let Some(note) = note else {
@@ -326,10 +350,7 @@ fn pdf_document(
             text(app, "system:dialog.exportCancelled"),
         )));
     };
-    let export = HtmlExport {
-        include_metadata: input.include_metadata.unwrap_or(true),
-        include_task_markers: input.include_task_markers.unwrap_or(false),
-    };
+    let export = input.options();
     let open = open_vault(app)?;
     if open.vault_id != vault_id {
         return Ok(Err(ExportResult::failed(
