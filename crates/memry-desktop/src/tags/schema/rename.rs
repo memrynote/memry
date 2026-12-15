@@ -50,8 +50,9 @@ use crate::notes::index::NoteIndex;
 use crate::notes::properties::FieldInNote;
 use crate::notes::service::NotesService;
 use crate::notes::tag_rename::SETTLE;
-use crate::session::{OpenVault, Session};
+use crate::session::{OpenStage, OpenVault, Session};
 use crate::vault::app_edit::Kept;
+use crate::vault::notices::VaultNotice;
 
 #[cfg(doc)]
 use crate::notes::property_definitions::PropertyDefinitions;
@@ -110,7 +111,10 @@ impl Schemas {
     ) -> Result<FieldRenameView, SchemaError> {
         let job = checked(job)?;
         let Some(_running) = claim(&self.notes.field_renaming) else {
-            let busy = self.recorded()?.unwrap_or(job);
+            let busy = match self.open.vault.field_rename_recorded()? {
+                Some(RecordedRename::Job(active)) => active,
+                _ => job,
+            };
             return Err(self.running(&busy));
         };
         let recorded = self.recorded()?;
@@ -150,10 +154,21 @@ impl Schemas {
             .map(Some)
     }
 
-    /// The recorded job; one that does not read is dropped, and logged.
+    /// Only under the rename claim. An incompatible job must leave the active slot before a new run.
     fn recorded(&self) -> Result<Option<FieldRenameJob>, SchemaError> {
         match self.open.vault.field_rename_recorded()? {
             None => Ok(None),
+            Some(RecordedRename::Job(job)) if touches_project(&job) => {
+                self.open.vault.set_aside_field_rename(&job)?;
+                tracing::warn!(
+                    scope = SCOPE,
+                    "saved an interrupted project rename for recovery"
+                );
+                if let Some(notices) = self.notes.tier.identity().notices() {
+                    notices.raise(&self.open.path, stopped(job));
+                }
+                Ok(None)
+            }
             Some(RecordedRename::Job(job)) => Ok(Some(job)),
             Some(RecordedRename::Unreadable(what)) => {
                 tracing::warn!(scope = SCOPE, "dropping a field rename job: {what}");
@@ -168,7 +183,7 @@ impl Schemas {
     /// be told.
     fn carriers(&self, job: &FieldRenameJob) -> Result<Vec<String>, SchemaError> {
         // Both new and resumed jobs reach this check before changing any field.
-        if job.from == PROJECT_PROPERTY_KEY || job.to == PROJECT_PROPERTY_KEY {
+        if touches_project(job) {
             return Err(self.refused(
                 "tag_field_reserved_name",
                 "errors:tagFields.reservedName",
@@ -395,6 +410,17 @@ fn checked(job: FieldRenameJob) -> Result<FieldRenameJob, SchemaError> {
     Ok(FieldRenameJob { from, to, ..job })
 }
 
+fn touches_project(job: &FieldRenameJob) -> bool {
+    job.from == PROJECT_PROPERTY_KEY || job.to == PROJECT_PROPERTY_KEY
+}
+
+fn stopped(job: FieldRenameJob) -> VaultNotice {
+    VaultNotice::FieldRenameStopped {
+        from: job.from,
+        to: job.to,
+    }
+}
+
 /// The rename lock, `None` while a rename runs. A run that panicked left its job in the
 /// database, not in the lock.
 fn claim(lock: &Mutex<()>) -> Option<MutexGuard<'_, ()>> {
@@ -415,6 +441,24 @@ pub fn register_resume(
     session: &Session,
     finished: Arc<dyn Fn() + Send + Sync>,
 ) {
+    if let Some(notices) = notes.tier.identity().notices() {
+        session.on_open(
+            "field-rename-recovery",
+            OpenStage::Settings,
+            Arc::new(move |open| {
+                match open.vault.field_rename_recovery() {
+                    Ok(Some(job)) => {
+                        notices.raise(&open.path, stopped(job));
+                    }
+                    Ok(None) => {}
+                    Err(error) => {
+                        tracing::warn!(scope = SCOPE, %error, "reading field rename recovery")
+                    }
+                }
+                Ok(())
+            }),
+        );
+    }
     let (notes, index) = (notes.clone(), index.clone());
     session.on_background(
         "field-rename-resume",

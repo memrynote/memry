@@ -8695,7 +8695,7 @@ export type VaultMergeTarget = {
  *    the user made or queued there, which a re-import would hide, so it offers none.
  *  - `more` says a list notice had more items than [`LISTED`].
  */
-export type VaultNotice = { kind: "configUnreadable"; path: string } | { kind: "watchLimit" } | { kind: "undecidedFiles"; paths: string[]; more: boolean } | { kind: "keptRemovals"; notes: KeptRemoval[]; more: boolean } | { kind: "journalDaysHeld"; folders: string[] } | { kind: "journalChangeWaits"; from: string; to: string; holds: ChangeHold } | { kind: "movesWait"; notes: WaitingMove[]; more: boolean } | { kind: "journalDaysRenamed"; days: RenamedDay[]; more: boolean } | { kind: "electronNotImported"; createdHere: boolean };
+export type VaultNotice = { kind: "configUnreadable"; path: string } | { kind: "fieldRenameStopped"; from: string; to: string } | { kind: "watchLimit" } | { kind: "undecidedFiles"; paths: string[]; more: boolean } | { kind: "keptRemovals"; notes: KeptRemoval[]; more: boolean } | { kind: "journalDaysHeld"; folders: string[] } | { kind: "journalChangeWaits"; from: string; to: string; holds: ChangeHold } | { kind: "movesWait"; notes: WaitingMove[]; more: boolean } | { kind: "journalDaysRenamed"; days: RenamedDay[]; more: boolean } | { kind: "electronNotImported"; createdHere: boolean };
 
 /**  The open vault's notices, as a window reads them. */
 export type VaultNoticeList = {

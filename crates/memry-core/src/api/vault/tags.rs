@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use crate::api::errors::{AuthError, StorageError};
 use crate::api::vault::Vault;
+use crate::domain::tag_schema::rename::{self, FieldRenameJob};
 use crate::seams::secure_store::SecureStore;
 
 impl Vault {
@@ -57,6 +58,16 @@ impl Vault {
     ) -> Result<Option<crate::domain::tag_schema::rename::RecordedRename>, StorageError> {
         self.db
             .read_blocking(crate::domain::tag_schema::rename::recorded)
+    }
+
+    #[doc(hidden)]
+    pub fn set_aside_field_rename(&self, job: &FieldRenameJob) -> Result<(), StorageError> {
+        self.db.call_blocking(|conn| rename::set_aside(conn, job))
+    }
+
+    #[doc(hidden)]
+    pub fn field_rename_recovery(&self) -> Result<Option<FieldRenameJob>, StorageError> {
+        self.db.read_blocking(rename::recovery)
     }
 
     /// The tag rename in progress ([`crate::domain::tag_rename::read`], desktop Step 13j); a
