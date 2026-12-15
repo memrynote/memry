@@ -125,9 +125,7 @@ import { checkboxLineMarkdown } from './markdown-utils'
 import { registerEditorPlugin } from './register-editor-plugin'
 import { createTypingHoldPlugin } from './typing-hold-plugin'
 import { createWindowFocusPlugin } from './window-focus-plugin'
-import { createBlockDirectionPlugin } from './block-direction-plugin'
-import { createAnchorVisibilityPlugin } from './portal/anchor-visibility-plugin'
-import { createPortalTrailingParagraphPlugin } from './portal/portal-trailing-paragraph-plugin'
+import { registerNotePlugins } from './register-note-plugins'
 import { BlockSideMenuController, duplicateBlock } from './block-side-menu'
 import { LinkAddressToolbarController } from './link-address-toolbar'
 import { registerBlockSelection } from './marquee-block-registry'
@@ -193,7 +191,6 @@ import {
 } from './wiki-link-context-menu'
 import { wikiLinkToText } from './wiki-link'
 import { setWikiLinkDisplayAt, wikiLinkDisplayAt } from './wiki-link-display'
-import { createWikiLinkCardPlugin } from './wiki-link-card-plugin'
 import { createInlineCheckboxPlugin } from './inline-checkbox-plugin'
 import { createDateMentionContent, createInlineCheckboxContent } from '@memry/editor-schema/inline'
 import { useFiredDatePillAnchors, useTriggeredDatePills } from './use-triggered-date-pills'
@@ -894,11 +891,7 @@ const ContentAreaEditor = memo(function ContentAreaEditor({
   // Hook #3b: Broken wiki-link styling — one batch resolve per mount, kept
   // live by note created/renamed/deleted events (#1716).
   useWikiLinkBroken(editor, useObjectIdentityLookup())
-  useEffect(() => registerEditorPlugin(editor, createWikiLinkCardPlugin()), [editor])
-  // The trailing ` ^anchor` of a portal-addressable block is markdown, not prose.
-  useEffect(() => registerEditorPlugin(editor, createAnchorVisibilityPlugin()), [editor])
-  useEffect(() => registerEditorPlugin(editor, createBlockDirectionPlugin()), [editor])
-  useEffect(() => registerEditorPlugin(editor, createPortalTrailingParagraphPlugin()), [editor])
+  useEffect(() => registerNotePlugins(editor), [editor])
   // While the host applies an outside edit of the note, typing waits for the edit's frame.
   useEffect(
     () =>
