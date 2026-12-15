@@ -2,7 +2,8 @@
 // `pnpm perf:gate` (Step 41, #3558): runs the producers of every budget that applies to the
 // machine, applies `perf/budgets.json` through compare.mjs, and writes `perf/reports/<date>-<os>.md`
 // with the chip, the budget table and the startup and memory difference between the release
-// build and the release-profile `e2e` build. Exits 1 on any miss, as compare.mjs does.
+// build and the release-profile `e2e` build. Exits 1 on any miss unless --report-unbaselined reports
+// numeric misses on a CI runner without a baseline.
 //
 //   pnpm perf:gate -- --app <release app> --e2e-app <release-profile e2e app> [--vault <dir>]
 //     [--electron <values.json> | --electron-app <Electron release>] [--ci <runner>]
@@ -26,7 +27,15 @@
 // `<baselines>/electron-*.<platform>-<arch>.json` of this machine (default `perf/baselines`).
 
 import { execFileSync, spawnSync } from 'node:child_process'
-import { copyFileSync, existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  renameSync,
+  rmSync,
+  writeFileSync
+} from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -134,10 +143,13 @@ export function runProducer(spec, dir) {
   if (spec.script !== undefined && !existsSync(path.resolve(ROOT, spec.script))) {
     return `${spec.file}: not run, ${spec.script} is not on this branch`
   }
+  // A timed-out child can finish writing after its parent exits. Publish only on success.
+  const pending = path.join(dir, 'pending', spec.file)
+  if (spec.output === 'out') mkdirSync(path.dirname(pending), { recursive: true })
   const args = [
     ...(spec.script === undefined ? [] : [path.resolve(ROOT, spec.script)]),
     ...spec.args,
-    ...(spec.output === 'out' ? [spec.outFlag ?? '--out', file] : [])
+    ...(spec.output === 'out' ? [spec.outFlag ?? '--out', pending] : [])
   ]
   // No producer inherits MEMRY_E2E: on an e2e build it moves the profile to the control file.
   const { MEMRY_E2E: _e2e, ...env } = process.env
@@ -154,9 +166,11 @@ export function runProducer(spec, dir) {
   const failed = result.error !== undefined || result.status !== 0
   const status = result.error?.message ?? `exit ${result.status ?? result.signal}`
   if (failed) {
+    rmSync(pending, { force: true })
     rmSync(file, { force: true })
     return `${spec.file}: ${status}, output discarded`
   }
+  if (spec.output === 'out' && existsSync(pending)) renameSync(pending, file)
   if (spec.output === 'stdout') writeFileSync(file, result.stdout ?? '')
   if (spec.output === 'printed') {
     const printed = (result.stdout ?? '').trim().split(/\r?\n/).at(-1) ?? ''
@@ -173,8 +187,9 @@ const filesOf = (dir, side, specs, producers = Object.keys(READERS)) =>
       .map((spec) => [spec.producer, path.join(dir, spec.file)])
   )
 
-function electronValues(options, dir, specs, machine) {
-  if (options.electron !== undefined) return options.electron
+function electronValues(options, dir, specs, machine, live) {
+  if (options['electron-app'] === undefined && options.electron !== undefined)
+    return options.electron
   // The shared ui-probe.json exists on Tauri-only runs too; only an Electron producer's own file
   // says Electron ran here.
   const ran = filesOf(
@@ -182,7 +197,7 @@ function electronValues(options, dir, specs, machine) {
     'electron',
     specs.filter((spec) => !spec.shared)
   )
-  if (Object.keys(ran).length > 0) {
+  if (live || Object.keys(ran).length > 0) {
     const outputs = filesOf(dir, 'electron', specs)
     const file = path.join(dir, 'electron-values.json')
     writeValues(readInputs(outputs, 'electron'), file, { side: 'electron', machine })
@@ -216,6 +231,7 @@ function chip() {
 
 /** The e2e build minus the release build, for startup and idle memory (#3558 Design). */
 function differenceTable(dir, specs) {
+  const failures = []
   const read = (side) =>
     Object.fromEntries(
       Object.entries(filesOf(dir, side, specs, ['launch-bench', 'memory-home'])).map(
@@ -243,14 +259,43 @@ function differenceTable(dir, specs) {
   ].map(([producer, metric, unit]) => {
     const [a, b] = [release, e2e].map((set) => set[producer]?.get(metric))
     const cell = (value) => (Number.isFinite(value) ? `${Number(value.toFixed(3))} ${unit}` : '-')
-    const diff = Number.isFinite(a) && Number.isFinite(b) ? cell(b - a) : '-'
+    const complete = Number.isFinite(a) && Number.isFinite(b)
+    if (!complete) failures.push(`incomplete e2e vs release: ${producer} ${metric}`)
+    const diff = complete ? cell(b - a) : '-'
     return `| ${producer} ${metric} | ${cell(a)} | ${cell(b)} | ${diff} |`
   })
-  return [
+  const table = [
     '| metric | release | e2e | e2e - release |',
     '| --- | ---: | ---: | ---: |',
     ...rows
   ].join('\n')
+  return { table, failures }
+}
+
+// Publish only keys selected by the checked-in budgets, never producer metadata or failure text.
+function writeEvidence(reports, result, differences, live, bootstrap) {
+  const tauri = { values: {} }
+  const electron = { values: {} }
+  for (const { budget, comparison, value, reference } of result.rows) {
+    const { producer, metric } = budget
+    if (Number.isFinite(value)) (tauri.values[producer] ??= {})[metric] = value
+    if (live && comparison === 'ratio-to-electron' && Number.isFinite(reference)) {
+      ;(electron.values[producer] ??= {})[metric] = reference
+    }
+  }
+  const summary = [
+    bootstrap ? '## Bootstrap: numeric misses are report-only' : '## Enforced budgets',
+    '',
+    result.table,
+    '',
+    '## E2e vs release',
+    '',
+    differences.table,
+    ''
+  ].join('\n')
+  writeFileSync(path.join(reports, 'ci-summary.md'), summary)
+  const evidence = live ? { tauri, electron } : { tauri }
+  writeFileSync(path.join(reports, 'ci-values.json'), JSON.stringify(evidence) + '\n')
 }
 
 export function runGate(argv) {
@@ -260,6 +305,8 @@ export function runGate(argv) {
       ['app', 'e2e-app', 'vault', 'electron', 'electron-app', 'ci', 'out', 'from', 'reports']
         .map((name) => [name, { type: 'string' }])
         .concat([
+          ['ci-evidence', { type: 'boolean' }],
+          ['report-unbaselined', { type: 'boolean' }],
           ['baselines', { type: 'string', default: path.join(ROOT, 'perf/baselines') }],
           ['ci-baselines', { type: 'string', default: path.join(ROOT, 'perf/ci-baselines') }]
         ])
@@ -273,7 +320,8 @@ export function runGate(argv) {
   const budgets = loadBudgets()
   const applies = budgets.filter((budget) => appliesTo(budget, machine))
   // A runner also checks every `ciTolerance` budget against its baseline (compare.mjs).
-  const onRunner = options.ci === undefined ? [] : budgets.filter((b) => b.ciTolerance)
+  const onRunner =
+    options.ci === undefined ? [] : budgets.filter((b) => b.ciTolerance !== undefined)
   const needed = new Set([...applies, ...onRunner].map((b) => b.producer))
   const ratios = new Set(
     applies.filter((b) => b.comparison === 'ratio-to-electron').map((b) => b.producer)
@@ -297,18 +345,24 @@ export function runGate(argv) {
     throw new Error(`${dir} is not empty; pass a new --out, or --from to gate it as it is`)
   }
   mkdirSync(dir, { recursive: true })
+  // Record intent before launch: --from must not substitute history if every Electron producer fails.
+  const marker = path.join(dir, 'live-electron')
+  if (fresh && options['electron-app'] !== undefined) writeFileSync(marker, 'live A/B\n')
+  const live = options['electron-app'] !== undefined || existsSync(marker)
   const toRun = specs.filter(
     (spec) => !spec.shared && (spec.side !== 'electron' || options['electron-app'])
   )
   const ran = fresh ? toRun.map((spec) => runProducer(spec, dir)) : [`gated ${dir} (--from)`]
 
-  const electron = electronValues(options, dir, specs, machine)
-  const ciBaseline =
+  const electron = electronValues(options, dir, specs, machine, live)
+  const baseline =
     options.ci === undefined ? undefined : path.join(options['ci-baselines'], `${options.ci}.json`)
-  const result = check(budgets, machine, filesOf(dir, 'tauri', specs), {
-    electron,
-    ciBaseline: ciBaseline !== undefined && existsSync(ciBaseline) ? ciBaseline : undefined
-  })
+  const ciBaseline = baseline && existsSync(baseline) ? baseline : undefined
+  const result = check(budgets, machine, filesOf(dir, 'tauri', specs), { electron, ciBaseline })
+  const bootstrap = options['report-unbaselined'] && options.ci !== undefined && !ciBaseline
+  if (bootstrap) result.notes.push('Bootstrap: numeric misses are reported, not gated.')
+  const differences = differenceTable(dir, specs)
+  if (options.ci !== undefined) result.failures.push(...differences.failures)
   writeValues(result.values, path.join(dir, 'values.json'), { machine, measuredAt: stamp })
 
   const osName = OS_NAMES[process.platform] ?? process.platform
@@ -332,7 +386,7 @@ export function runGate(argv) {
     '',
     '## e2e build vs release build',
     '',
-    differenceTable(dir, specs),
+    differences.table,
     '',
     '## Producers',
     '',
@@ -343,12 +397,22 @@ export function runGate(argv) {
   mkdirSync(reports, { recursive: true })
   const reportFile = path.join(reports, `${stamp.slice(0, 10)}-${osName}.md`)
   writeFileSync(reportFile, report)
+  if (options['ci-evidence']) {
+    writeEvidence(reports, result, differences, live && options.electron === undefined, bootstrap)
+  }
 
   console.log(result.table)
   for (const note of result.notes) console.log(`perf gate: ${note}`)
   for (const failure of result.failures) console.error(`perf gate: ${failure}`)
   console.log(`perf gate: report ${reportFile}`)
-  return result.failures.length === 0 ? 0 : 1
+  if (result.failures.length === 0) return 0
+  if (!bootstrap || differences.failures.length > 0) return 1
+  const complete = result.rows.every((row) => {
+    if (row.result === 'no electron') return electron === undefined && !live
+    if (row.result === 'fail') return row.comparison === 'absolute' || Number.isFinite(row.ratio)
+    return row.result === 'pass' || row.result === 'report'
+  })
+  return complete ? 0 : 1
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

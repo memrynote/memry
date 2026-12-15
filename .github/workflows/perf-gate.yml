@@ -7,11 +7,12 @@
 # perf/ci-baselines/electron-<runner>.json.
 #
 # Until perf/ci-baselines/<runner>.json exists, a budget miss on that runner is reported, not gated:
-# the job fails only when a producer gave no numbers. With the file, every miss fails the job.
+# incomplete measurements or reports still fail. With the file, every miss fails the job.
 #
-# Runs: nightly, `workflow_dispatch`, and pull requests labelled `perf`. A labelled PR runs the gate
-# on each push too, so a PR re-measures without removing and adding the label (each label event also
-# starts a Desktop Tauri CI run that skips its jobs and replaces the PR's green checks).
+# Nightly and workflow_dispatch require this file on the default branch. Until then, apply `perf`
+# to an open PR targeting feat/tauri-v2 that includes this workflow. Each subsequent push to the
+# labelled PR triggers another run (synchronize). Wait for the previous run and any local measurements
+# to finish first. A label event also replaces Desktop Tauri CI checks with skipped jobs.
 
 name: Perf Gate
 
@@ -26,7 +27,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: perf-gate-${{ github.ref }}
+  # Serialize across refs. Skipped PR events must not displace a pending measurement.
+  group: ${{ github.event_name == 'pull_request' && (!contains(github.event.pull_request.labels.*.name, 'perf') || (github.event.action == 'labeled' && github.event.label.name != 'perf')) && github.run_id || 'perf-gate' }}
   cancel-in-progress: false
 
 env:
@@ -47,6 +49,7 @@ jobs:
     # Two LTO release builds, the bench build and the producers.
     timeout-minutes: 300
     strategy:
+      max-parallel: 1
       fail-fast: false
       matrix:
         include:
@@ -68,6 +71,10 @@ jobs:
             binary: Memrynote.exe
             electron: ''
     env:
+      LIVE_AB: ${{ vars.ELECTRON_AB == 'true' && matrix.electron != '' }}
+      # Keep nested pnpm commands on the filtered install. Only the pinned release may supply Electron.
+      pnpm_config_verify_deps_before_run: 'false'
+      SKIP_ELECTRON_REBUILD: '1'
       CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER: clang
       CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS: -C link-arg=-fuse-ld=mold
     defaults:
@@ -94,6 +101,7 @@ jobs:
         uses: ./.github/actions/apt-install
         timeout-minutes: 12
         with:
+          save-cache: 'false'
           packages: >-
             libwebkit2gtk-4.1-dev libsoup-3.0-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev libxdo-dev libsecret-1-dev libfontconfig1-dev patchelf xvfb gnome-keyring dbus-x11 python3-gi
 
@@ -103,6 +111,8 @@ jobs:
         with:
           tool: mold
 
+      # As in desktop-tauri-ci.yml, skip Rust target caching: its 11 entries used 13 GB per
+      # push against a shared 10 GB quota. Keep both builds in this job to reuse dependencies.
       - name: Setup Rust
         id: rust
         uses: dtolnay/rust-toolchain@stable
@@ -126,9 +136,19 @@ jobs:
 
       - name: libsodium archives
         uses: ./.github/actions/libsodium-dist
+        with:
+          save-cache: 'false'
 
       - name: Install dependencies
-        run: pnpm install --frozen-lockfile --ignore-scripts --filter "@memry/desktop-tauri..."
+        timeout-minutes: 15
+        env:
+          ELECTRON_AB: ${{ vars.ELECTRON_AB }}
+        run: |
+          case "$ELECTRON_AB" in
+            true|false) ;;
+            *) echo '::error::Set ELECTRON_AB to true or false'; exit 1 ;;
+          esac
+          pnpm install --frozen-lockfile --ignore-scripts --filter "@memry/desktop-tauri..."
 
       # Both builds write the same binary path, so each is copied out before the next.
       - name: Build the release app
@@ -140,21 +160,19 @@ jobs:
       # The release profile with the `e2e` feature, for the WebDriver probes (#3558 "Which build is
       # measured"); `pnpm build:e2e` is a debug build.
       - name: Build the release-profile e2e app
-        env:
-          VITE_MEMRY_E2E: '1'
         run: |
-          # Probe only: memry-desktop's plaintext test store requires assertions (#7596).
-          # This also disables TLS pinning. Never bundle, upload or sign in with this binary.
-          pnpm --filter @memry/desktop-tauri exec tauri build --no-bundle --features e2e --config src-tauri/tauri.e2e.conf.json --target ${{ matrix.triple }} -- --config 'profile.release.package.memry-desktop.debug-assertions=true'
+          pnpm --filter @memry/desktop-tauri build:e2e:perf --target ${{ matrix.triple }}
           mkdir -p "$RUNNER_TEMP/perf-app/e2e"
           cp "crates/target/${{ matrix.triple }}/release/${{ matrix.binary }}" "$RUNNER_TEMP/perf-app/e2e/"
 
       - name: Seed the bench vault
-        run: (cd crates && cargo xtask seed bench --vault "$RUNNER_TEMP/bench-vault")
+        timeout-minutes: 30
+        run: (cd crates && cargo xtask seed bench --count 1000 --seed 42 --vault "$RUNNER_TEMP/bench-vault")
 
       - name: Install the Electron release
         id: electron
-        if: vars.ELECTRON_AB == 'true' && matrix.electron != ''
+        if: env.LIVE_AB == 'true'
+        timeout-minutes: 10
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -183,62 +201,36 @@ jobs:
         env:
           ELECTRON_APP: ${{ steps.electron.outputs.app }}
           MEMRY_ELECTRON_PROFILE_DIR: ${{ runner.temp }}/empty-electron-profile
-          # Keep file logging at release level even for the assertion-enabled probe.
           RUST_LOG: info
         run: |
           set -uo pipefail
-          args=(--ci "${{ matrix.os }}" --app "$RUNNER_TEMP/perf-app/release/${{ matrix.binary }}"
+          reports=$(mktemp -d "$RUNNER_TEMP/perf-reports.XXXXXXXX")
+          args=(--ci-evidence --report-unbaselined --ci "${{ matrix.os }}" --app "$RUNNER_TEMP/perf-app/release/${{ matrix.binary }}"
             --e2e-app "$RUNNER_TEMP/perf-app/e2e/${{ matrix.binary }}" --vault "$RUNNER_TEMP/bench-vault"
-            --out "$RUNNER_TEMP/perf-run" --reports "$RUNNER_TEMP/perf-reports")
-          if [ -n "$ELECTRON_APP" ]; then args+=(--electron-app "$ELECTRON_APP"); fi
-          printf -v cmd '%q ' node scripts/perf/run-gate.mjs "${args[@]}"
-          # Actions runs bash with -e. Capture a miss before deciding whether it gates.
+            --out "$RUNNER_TEMP/perf-run" --reports "$reports")
+          if [ "$LIVE_AB" = true ]; then
+            args+=(--electron-app "${ELECTRON_APP:?missing installed Electron path}")
+          fi
+          # The raw report and producer streams contain local paths and app data.
           status=0
-          if [ "${{ runner.os }}" = Linux ]; then
-            # libsecret needs a session bus and an unlocked keyring; the apps need a display.
-            dbus-run-session -- bash -c "
-              echo '' | gnome-keyring-daemon --unlock --components=secrets >/dev/null
-              xvfb-run -a -s '-screen 0 1920x1080x24 -noreset' $cmd"
-          else
-            eval "$cmd"
-          fi || status=$?
-          cat "$RUNNER_TEMP"/perf-reports/*.md >> "$GITHUB_STEP_SUMMARY" || true
-          baseline="perf/ci-baselines/${{ matrix.os }}.json"
-          if [ -f "$baseline" ]; then exit $status; fi
-          echo "::warning::no $baseline yet: budget misses on this runner are reported, not gated (gate exit $status)"
-          # Report-only still needs every producer's numbers, for this app and for Electron.
-          # shellcheck disable=SC2016 # the script is JavaScript; its ${} are template literals
-          node -e '
-            const fs = require("node:fs")
-            const read = (file) => JSON.parse(fs.readFileSync(file, "utf8")).values
-            const need = ["launch-bench", "memory-home", "memory-note", "ui-probe", "vault_queries"]
-            const sides = [["values.json", need]]
-            if (process.env.ELECTRON_APP) {
-              sides.push(["electron-values.json", ["launch-bench", "memory-home", "memory-note", "ui-probe"]])
-            }
-            let missing = []
-            for (const [file, producers] of sides) {
-              const path = `${process.env.RUNNER_TEMP}/perf-run/${file}`
-              const values = fs.existsSync(path) ? read(path) : {}
-              for (const p of producers) {
-                if (Object.keys(values[p] ?? {}).length === 0) missing.push(`${file}: ${p}`)
-              }
-            }
-            if (missing.length > 0) {
-              console.log(`::error::no numbers from ${missing.join(", ")}`)
-              process.exit(1)
-            }
-          '
-
-      - name: Upload the run
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: perf-gate-${{ matrix.os }}
-          path: |
-            ${{ runner.temp }}/perf-run/
-            ${{ runner.temp }}/perf-reports/
-          if-no-files-found: warn
+          (
+            unset GITHUB_STEP_SUMMARY GITHUB_OUTPUT GITHUB_ENV GITHUB_PATH
+            if [ "${{ runner.os }}" = Linux ]; then
+              dbus-run-session -- bash -c '
+                echo "" | gnome-keyring-daemon --unlock --components=secrets >/dev/null
+                exec xvfb-run -a -s "-screen 0 1920x1080x24 -noreset" "$@"
+              ' bash node scripts/perf/run-gate.mjs "${args[@]}"
+            else
+              node scripts/perf/run-gate.mjs "${args[@]}"
+            fi
+          ) >/dev/null 2>&1 || status=$?
+          if [ ! -s "$reports/ci-values.json" ] || [ ! -s "$reports/ci-summary.md" ]; then
+            echo '::error::Perf gate did not complete evidence generation'
+            exit 1
+          fi
+          cat "$reports/ci-summary.md" >> "$GITHUB_STEP_SUMMARY"
+          cat "$reports/ci-values.json"
+          exit "$status"
 
   report-failure:
     name: Open issue on failure
@@ -268,16 +260,16 @@ jobs:
               `Run: ${runUrl}`,
               `Failed jobs: ${failed.join(', ')}`,
               '',
-              'Each job summary holds its budget table; the perf-gate-<runner> artifacts hold the numbers.',
+              'See each completed gate’s job summary for comparisons and its log for numeric baseline values.',
             ].join('\n');
 
-            const { data: issues } = await github.rest.issues.listForRepo({
+            const issues = await github.paginate(github.rest.issues.listForRepo, {
               owner: context.repo.owner,
               repo: context.repo.repo,
               state: 'open',
               per_page: 100,
             });
-            const existing = issues.find((issue) => issue.title.startsWith(titlePrefix));
+            const existing = issues.find((issue) => !issue.pull_request && issue.title.startsWith(titlePrefix));
 
             if (existing) {
               await github.rest.issues.createComment({

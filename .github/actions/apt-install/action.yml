@@ -1,6 +1,9 @@
 name: Install apt packages
 description: apt-get update and install with the .debs cached per image and package list, per-command timeouts and a fallback mirror, so a stalled or trickling mirror fails within ~10 min instead of running into the job timeout.
 inputs:
+  save-cache:
+    description: Allow cache writes on trusted refs and schedules
+    default: 'true'
   packages:
     description: Space-separated apt packages
     required: true
@@ -112,7 +115,7 @@ runs:
     # the repo's 10 GB cap. Only a push to feat/tauri-v2 or main, or a scheduled run, saves; every other
     # ref restores that copy, and a miss installs from the network.
     - name: Save apt .debs
-      if: success() && steps.cache.outputs.cache-hit != 'true' && (github.event_name == 'schedule' || (github.event_name == 'push' && (github.ref == 'refs/heads/feat/tauri-v2' || github.ref == 'refs/heads/main')))
+      if: success() && inputs.save-cache == 'true' && steps.cache.outputs.cache-hit != 'true' && (github.event_name == 'schedule' || (github.event_name == 'push' && (github.ref == 'refs/heads/feat/tauri-v2' || github.ref == 'refs/heads/main')))
       uses: actions/cache/save@v4
       with:
         path: ${{ steps.key.outputs.dir }}/*.deb
