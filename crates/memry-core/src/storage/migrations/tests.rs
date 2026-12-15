@@ -42,7 +42,7 @@ fn a_fresh_data_database_reaches_the_latest_version() {
     let version = db
         .call_blocking(|conn| user_version(conn))
         .expect("user_version");
-    assert_eq!(version, 53);
+    assert_eq!(version, 54);
 
     let names = table_names(&db);
     // Source of record, §A.2.
@@ -459,6 +459,35 @@ fn a_database_at_0052_gains_calendar_device_sources_at_0053() {
         .expect("step forward");
 
     assert_eq!(version, 53);
+    assert!(has(&db));
+}
+
+#[test]
+fn a_database_at_0053_gains_the_sync_items_live_index_at_0054() {
+    let db = Db::open_in_memory().expect("open");
+    db.call_blocking(|conn| run(conn, &DATA_MIGRATIONS[..53]))
+        .expect("migrate to 53");
+    let has = |db: &Db| {
+        db.call_blocking(|conn| {
+            conn.query_row(
+                "SELECT COUNT(*) FROM sqlite_schema WHERE type = 'index' AND name = 'sync_items_live'",
+                [],
+                |row| row.get::<_, i64>(0),
+            )
+            .map_err(|err| StorageError::Failed {
+                what: err.to_string(),
+            })
+        })
+        .expect("schema")
+            == 1
+    };
+    assert!(!has(&db));
+
+    let version = db
+        .call_blocking(|conn| run(conn, &DATA_MIGRATIONS[..54]))
+        .expect("step forward");
+
+    assert_eq!(version, 54);
     assert!(has(&db));
 }
 

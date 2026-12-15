@@ -96,25 +96,34 @@ vi.mock('../../../generated/bindings', () => ({
       return null
     }
   },
+  // A fresh event object per read: each provider gets its own listener here, as it did before
+  // subscribeToEvent shared one per event object (#7595). The tests drop the host's listeners
+  // between tests, and a provider an earlier test left would otherwise hold the shared one.
   events: {
-    crdtProviderResetEvent: {
-      listen: async (handler: (event: { payload: null }) => void) => {
-        host.resetListeners.add(handler)
-        return () => host.resetListeners.delete(handler)
+    get crdtProviderResetEvent() {
+      return {
+        listen: async (handler: (event: { payload: null }) => void) => {
+          host.resetListeners.add(handler)
+          return () => host.resetListeners.delete(handler)
+        }
       }
     },
-    crdtProviderReadyEvent: {
-      listen: async (handler: (event: { payload: { vaultPath: string } }) => void) => {
-        host.readyListeners.add(handler)
-        return () => host.readyListeners.delete(handler)
+    get crdtProviderReadyEvent() {
+      return {
+        listen: async (handler: (event: { payload: { vaultPath: string } }) => void) => {
+          host.readyListeners.add(handler)
+          return () => host.readyListeners.delete(handler)
+        }
       }
     },
-    vaultLocksChangedEvent: {
-      listen: async (
-        handler: (event: { payload: { notes: string[]; folders: string[] } }) => void
-      ) => {
-        host.locksListeners.add(handler)
-        return () => host.locksListeners.delete(handler)
+    get vaultLocksChangedEvent() {
+      return {
+        listen: async (
+          handler: (event: { payload: { notes: string[]; folders: string[] } }) => void
+        ) => {
+          host.locksListeners.add(handler)
+          return () => host.locksListeners.delete(handler)
+        }
       }
     }
   }

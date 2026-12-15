@@ -39,7 +39,9 @@ function runDir(name, { skip = [], electronTyping = stats(300, 8, 12) } = {}) {
     'electron-memory-home': () => make.memory('electron-memory-home', 'home', 900, 450, 'electron'),
     'electron-memory-note': () =>
       make.memory('electron-memory-note', 'note', 1000, 500, 'electron'),
-    'electron-sync-pass': () => make.sync('electron-sync-pass', [5000, 5200, 5100], 'electron')
+    'electron-sync-pass': () => make.sync('electron-sync-pass', [5000, 5200, 5100], 'electron'),
+    'electron-vault_queries': () =>
+      make.queries('electron-vault_queries', { 'tasks: list 100': 0.8, 'inbox: list 100': 0.2 })
   }
   for (const [output, write] of Object.entries(outputs)) {
     if (!skip.includes(output)) write()
@@ -77,6 +79,8 @@ describe('perf:gate', () => {
     assert.match(result.report, /^- chip: \S.*$/m)
     assert.match(result.report, /^- machine: reference-mac$/m)
     assert.match(result.report, /All budgets pass\./)
+    assert.match(result.report, /query-tasks-list-100 .*0\.8 ms \(1x\) \| 1x electron \| pass \|/)
+    assert.match(result.report, /query-inbox-list-100 .*0\.2 ms \(1x\) \| 1x electron \| pass \|/)
     assert.match(
       result.report,
       /^\| launch-bench renderer_note_readable_ms \| 1500 ms \| 1650 ms \| 150 ms \|$/m
@@ -85,6 +89,10 @@ describe('perf:gate', () => {
     assert.match(result.report, /^\| memory-home webview_mib \| 210 MiB \| 230 MiB \| 20 MiB \|$/m)
     const electron = JSON.parse(readFileSync(path.join(dir, 'electron-values.json'), 'utf8'))
     assert.equal(electron.values['launch-bench'].renderer_note_readable_ms, 1600)
+    assert.deepEqual(electron.values.vault_queries, {
+      'tasks: list 100': 0.8,
+      'inbox: list 100': 0.2
+    })
     const measured = JSON.parse(readFileSync(path.join(dir, 'values.json'), 'utf8'))
     assert.equal(measured.values['memory-note'].total_mib, 450)
   })
@@ -105,12 +113,32 @@ describe('perf:gate', () => {
     assert.match(result.stderr, /typing_p50_ms \(ui-probe\) is 8 ms, 1\.143x Electron's 7 ms/)
   })
 
+  it('fails both list pages 0.001 ms above Electron', () => {
+    const dir = runDir('slow-list')
+    fixtures(dir).queries('queries', {
+      ...FAST_QUERIES,
+      'tasks: list 100': 0.801,
+      'inbox: list 100': 0.201
+    })
+    const result = gate(dir)
+    assert.equal(result.status, 1)
+    assert.match(
+      result.stderr,
+      /tasks: list 100 .*over its budget of 1x electron \(query-tasks-list-100\)/
+    )
+    assert.match(
+      result.stderr,
+      /inbox: list 100 .*over its budget of 1x electron \(query-inbox-list-100\)/
+    )
+  })
+
   it('fails a ratio budget with no Electron numbers at all', () => {
     const electron = [
       'electron-launch-bench',
       'electron-memory-home',
       'electron-memory-note',
-      'electron-sync-pass'
+      'electron-sync-pass',
+      'electron-vault_queries'
     ]
     const result = gate(runDir('no-electron', { skip: electron }))
     assert.equal(result.status, 1)
@@ -143,6 +171,29 @@ describe('perf:gate', () => {
       /app_ready_ms \(launch-bench\) is 120 ms, 1\.2x the runner baseline 100 ms, over its budget of \+15% baseline/
     )
     assert.doesNotMatch(result.stderr, /total_mib \(memory-home\) is/)
+  })
+
+  it('fails missing and regressed list p50s against the runner baseline', () => {
+    const dir = runDir('runner-lists', { skip: ['electron-vault_queries'] })
+    const baselines = path.join(root, 'list-baselines')
+    const args = ['--ci', 'ubuntu-22.04', '--ci-baselines', baselines]
+    const first = gate(dir, ...args)
+    assert.equal(first.status, 0, first.stderr)
+    const { values } = JSON.parse(readFileSync(path.join(dir, 'values.json'), 'utf8'))
+    fixtures(baselines).values('ubuntu-22.04', values)
+
+    const { 'tasks: list 100': _missing, ...queries } = FAST_QUERIES
+    fixtures(dir).queries('queries', { ...queries, 'inbox: list 100': 0.4 })
+    const result = gate(dir, ...args)
+    assert.equal(result.status, 1)
+    assert.match(
+      result.stderr,
+      /tasks: list 100 .*absent from .*queries\.txt.*query-tasks-list-100@ci-baseline/
+    )
+    assert.match(
+      result.stderr,
+      /inbox: list 100 .*2x the runner baseline 0\.2 ms.*\+25% baseline.*query-inbox-list-100@ci-baseline/
+    )
   })
 
   it('fails the budgets of a producer that wrote a passing report and then exited 1', () => {

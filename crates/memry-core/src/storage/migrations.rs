@@ -319,6 +319,11 @@ pub const DATA_MIGRATIONS: &[Migration] = &[
         name: "calendar_device_sources",
         sql: include_str!("migrations/data/0053_calendar_device_sources.sql"),
     },
+    Migration {
+        version: 54,
+        name: "sync_items_live",
+        sql: include_str!("migrations/data/0054_sync_items_live.sql"),
+    },
 ];
 
 /// `index.db`: the rebuildable search and link index.

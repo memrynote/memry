@@ -2,8 +2,9 @@
 //!
 //! A release `Memrynote.exe` is a GUI-subsystem binary (`windows_subsystem = "windows"`), so
 //! Windows gives it no console and no standard handles unless the caller redirected them. The
-//! legacy `memrynote.cmd` shim runs it from a terminal, where its output must reach that
-//! terminal. The sidecar `memrynote-cli.exe` is a console binary and needs none of this.
+//! `memrynote.cmd` shim runs it from a terminal, where its output must reach that terminal. A batch
+//! file waits for the GUI program it starts, so the prompt returns after the command's output and
+//! `%ERRORLEVEL%` is its exit code.
 
 /// Attaches the parent's console and points stdout and stderr at it when they have no handle.
 /// A redirected handle (a pipe, a file, `NUL`) is kept. Rust's std reads the handle at each

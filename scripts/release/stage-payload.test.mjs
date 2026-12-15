@@ -57,10 +57,10 @@ describe('stageWindowsPayload', () => {
       () =>
         stageWindowsPayload({
           exeDir,
-          config: { bundle: { externalBin: ['binaries/memrynote-cli'] } },
+          config: { bundle: { externalBin: ['binaries/memry-ml-worker'] } },
           outDir: path.join(fixture({}), 'pack')
         }),
-      /memrynote-cli\.exe/
+      /memry-ml-worker\.exe/
     )
   })
 

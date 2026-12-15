@@ -211,6 +211,56 @@
       "tauriResult": null
     },
     {
+      "id": "query-tasks-list-100",
+      "hotPath": "`tasks:list` per-row counts (N+1 risk)",
+      "parity": "inv03#9",
+      "ownerStep": 21,
+      "ownerIssue": 3538,
+      "corpus": "vault_queries: 5,000 tagged tasks in one project, first 100 with default filters and total",
+      "harness": "pnpm bench:queries && pnpm --filter @memry/desktop bench:list-100",
+      "harnessGap": null,
+      "budgets": [
+        {
+          "kind": "ratio-to-electron",
+          "metric": "tasks: list 100",
+          "statistic": "p50",
+          "ratio": 1,
+          "source": "#3558, Kaan 13 Dec: compare the complete page to Electron listTasks, no tolerance (perf/budgets.json query-tasks-list-100)"
+        }
+      ],
+      "electronBaseline": {
+        "machine": "Apple M5 Pro, Electron 43.8.13, Node 24.22.3",
+        "source": "2026-12-14 UTC, apps/desktop/src/main/database/list-100-perf.test.ts:154 on 09f5db18512de543b2f93c910c42e3903724595e plus benchmark SHA-256 c106c9ec3f6c602f732b2a911d90592e0c8f003d1dd608ad779a4cd75db57d9e. One run, 2023 calls including warm-up, p95 6.764 ms. Previously 0.74 ms (task rows without tags, links or total) at 0d5412371802c1b6192fcd90c1b2937c2b0ba91d, apps/desktop/scripts/sqlite-memory-benchmark.ts:443, apps/docs/src/architecture/local-storage.md:73.",
+        "values": [{ "metric": "tasks: list 100", "statistic": "p50", "ms": 4.891 }]
+      },
+      "tauriResult": null
+    },
+    {
+      "id": "query-inbox-list-100",
+      "hotPath": "inbox list page with tags and total",
+      "parity": "inv04#1",
+      "ownerStep": 27,
+      "ownerIssue": 3544,
+      "corpus": "vault_queries: 5,000 text captures, first 100 with default filters and total",
+      "harness": "pnpm bench:queries && pnpm --filter @memry/desktop bench:list-100",
+      "harnessGap": null,
+      "budgets": [
+        {
+          "kind": "ratio-to-electron",
+          "metric": "inbox: list 100",
+          "statistic": "p50",
+          "ratio": 1,
+          "source": "#3558, Kaan 13 Dec: compare the complete page to Electron handleList, no tolerance (perf/budgets.json query-inbox-list-100)"
+        }
+      ],
+      "electronBaseline": {
+        "machine": "Apple M5 Pro, Electron 43.8.13, Node 24.22.3",
+        "source": "2026-12-14 UTC, apps/desktop/src/main/database/list-100-perf.test.ts:155 on 09f5db18512de543b2f93c910c42e3903724595e plus benchmark SHA-256 c106c9ec3f6c602f732b2a911d90592e0c8f003d1dd608ad779a4cd75db57d9e. One run, 1923 calls including warm-up, p95 7.339 ms. Previously 0.18 ms (id and title only, over 2,000 items) at 0d5412371802c1b6192fcd90c1b2937c2b0ba91d, apps/desktop/scripts/sqlite-memory-benchmark.ts:444-452, apps/docs/src/architecture/local-storage.md:73.",
+        "values": [{ "metric": "inbox: list 100", "statistic": "p50", "ms": 5.469 }]
+      },
+      "tauriResult": null
+    },
+    {
       "id": "tasks-list-row-counts",
       "hotPath": "`tasks:list` per-row counts (N+1 risk)",
       "parity": "inv03#9",

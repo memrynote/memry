@@ -302,11 +302,22 @@ pub fn headless_args(argv: &[OsString]) -> Option<Vec<String>> {
     )
 }
 
-/// A `--cli` launch of the app binary (`runHeadlessCli`): `migrate-installer` first, then the
-/// command line.
-pub fn run_headless(args: Vec<String>, env: &LaunchEnv, packaged: bool) -> i32 {
-    if args.first().map(String::as_str) == Some("migrate-installer") {
-        return migrate_installer::run(&args[1..], &mut ProcessIo);
+/// A `--cli` launch of the app binary (`runHeadlessCli`), which is what the `memrynote` terminal
+/// command runs (`shim`): `migrate-installer`, then `--version` and `--help`, then the command
+/// line. `version` is the app's own. The TypeScript CLI had no `--version` or `--help`; both are
+/// additions (#7590) and read no vault.
+pub fn run_headless(args: Vec<String>, env: &LaunchEnv, packaged: bool, version: &str) -> i32 {
+    match args.first().map(String::as_str) {
+        Some("migrate-installer") => return migrate_installer::run(&args[1..], &mut ProcessIo),
+        Some("--version") => {
+            ProcessIo.out(&format!("memrynote {version}"));
+            return 0;
+        }
+        Some("--help") => {
+            ProcessIo.out(USAGE);
+            return 0;
+        }
+        _ => {}
     }
     run_process(args, &CliDeps::from_env(env, packaged))
 }

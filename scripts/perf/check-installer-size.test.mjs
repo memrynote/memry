@@ -8,7 +8,8 @@ import { afterEach, describe, it } from 'node:test'
 import {
   INSTALLER_LIMIT_BYTES,
   LINUX_INSTALLER_LIMIT_BYTES,
-  sizedAssets
+  sizedAssets,
+  WINDOWS_INSTALLER_LIMIT_BYTES
 } from './check-installer-size.mjs'
 
 const v = '2026.1101.1'
@@ -50,7 +51,9 @@ function assetDir(names, sizes = {}) {
     writeFileSync(file, '')
     const limit = LINUX_INSTALLERS.includes(name)
       ? LINUX_INSTALLER_LIMIT_BYTES
-      : INSTALLER_LIMIT_BYTES
+      : WINDOWS_INSTALLERS.includes(name)
+        ? WINDOWS_INSTALLER_LIMIT_BYTES
+        : INSTALLER_LIMIT_BYTES
     truncateSync(file, sizes[name] ?? limit)
   }
   return dir
@@ -60,7 +63,7 @@ const runCli = (dir, ...args) =>
   spawnSync(process.execPath, [script, dir, '--version', v, ...args], { encoding: 'utf8' })
 
 describe('check-installer-size', () => {
-  it('limits macOS and Windows installers to 100 MiB, Linux to 180 MiB, and only reports fulls', () => {
+  it('limits macOS installers to 100 MiB, Windows to 110 MiB, Linux to 180 MiB, and only reports fulls', () => {
     const withLimit = (set, limit) =>
       sizedAssets(v, set)
         .filter((asset) => asset.limit === limit)
@@ -68,13 +71,15 @@ describe('check-installer-size', () => {
         .toSorted()
     assert.deepEqual(withLimit('ci', INSTALLER_LIMIT_BYTES), MAC_INSTALLERS.toSorted())
     assert.deepEqual(withLimit('ci', LINUX_INSTALLER_LIMIT_BYTES), LINUX_INSTALLERS.toSorted())
+    assert.deepEqual(withLimit('release', INSTALLER_LIMIT_BYTES), MAC_INSTALLERS.toSorted())
     assert.deepEqual(
-      withLimit('release', INSTALLER_LIMIT_BYTES),
-      [...MAC_INSTALLERS, ...WINDOWS_INSTALLERS].toSorted()
+      withLimit('release', WINDOWS_INSTALLER_LIMIT_BYTES),
+      WINDOWS_INSTALLERS.toSorted()
     )
     assert.deepEqual(withLimit('release', LINUX_INSTALLER_LIMIT_BYTES), LINUX_INSTALLERS.toSorted())
     assert.deepEqual(withLimit('release', null), [...CI_FULLS, ...WINDOWS_FULLS].toSorted())
     assert.equal(INSTALLER_LIMIT_BYTES, 100 * 1024 * 1024)
+    assert.equal(WINDOWS_INSTALLER_LIMIT_BYTES, 110 * 1024 * 1024)
     assert.equal(LINUX_INSTALLER_LIMIT_BYTES, 180 * 1024 * 1024)
   })
 
@@ -84,7 +89,7 @@ describe('check-installer-size', () => {
     assert.equal(result.status, 0, result.stderr)
     assert.match(
       result.stdout,
-      /\| MemryNote-Setup-win-x64\.exe \| 104857600 \| 100\.0 \| 100\.0 \| pass \|/
+      /\| MemryNote-Setup-win-x64\.exe \| 115343360 \| 110\.0 \| 110\.0 \| pass \|/
     )
     assert.match(
       result.stdout,
@@ -118,6 +123,24 @@ describe('check-installer-size', () => {
       )
     )
     assert.doesNotMatch(result.stderr, /x64\.dmg|amd64\.deb|AppImage/)
+  })
+
+  it('fails a Windows Setup one byte over 110 MiB, naming it', () => {
+    const names = [...CI_INSTALLERS, ...WINDOWS_INSTALLERS, ...CI_FULLS, ...WINDOWS_FULLS]
+    const over = 'MemryNote-win-arm64-Setup.exe'
+    const result = runCli(
+      assetDir(names, { [over]: WINDOWS_INSTALLER_LIMIT_BYTES + 1 }),
+      '--set',
+      'release'
+    )
+    assert.equal(result.status, 1)
+    assert.match(
+      result.stderr,
+      new RegExp(
+        `over: ${over} is ${WINDOWS_INSTALLER_LIMIT_BYTES + 1} bytes, limit ${WINDOWS_INSTALLER_LIMIT_BYTES}`
+      )
+    )
+    assert.doesNotMatch(result.stderr, /win-x64\.exe|setup\.exe|dmg/)
   })
 
   it('does not limit a full package over 100 MiB', () => {

@@ -212,7 +212,9 @@ pub(crate) fn select_items(
 /// A capture's device-local tags, in the order they were added.
 pub fn tags_of(conn: &Connection, item_id: &str) -> Result<Vec<String>, StorageError> {
     let mut statement = conn
-        .prepare("SELECT tag FROM inbox_item_tags WHERE item_id = ?1 ORDER BY created_at, tag")
+        .prepare_cached(
+            "SELECT tag FROM inbox_item_tags WHERE item_id = ?1 ORDER BY created_at, tag",
+        )
         .map_err(failed)?;
     let rows = statement
         .query_map(params![item_id], |row| row.get::<_, String>(0))

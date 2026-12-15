@@ -26,7 +26,7 @@ fn main() {
         .expect("tauri.conf.json names an identifier");
     println!("cargo:rustc-env=MEMRYNOTE_BASE_IDENTIFIER={identifier}");
 
-    // The app ships this binary as its sidecar. It links the VC runtime statically, as the app
-    // (tauri-build's `staticVCRuntime`) and the worker do, so it needs no VC++ redistributable.
+    // The `memrynote-cli` test binary links the VC runtime statically, as the app (tauri-build's
+    // `staticVCRuntime`) and the worker do, so it runs where they run.
     static_vcruntime::metabuild();
 }

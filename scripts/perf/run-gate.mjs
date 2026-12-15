@@ -21,6 +21,7 @@
 // `measure-memory [--scenario note] [--electron]`, and `run-sync-pass.mjs --side tauri|electron
 // [--vault] --out <file>` (a service-level bench on miniflare, so it needs no app; its Electron
 // side runs with `--electron-app` like the others; SYNC_PASS_SHAPE in compare.mjs).
+// Electron's two vault_queries rows come from `pnpm --filter @memry/desktop bench:list-100`.
 //
 // Electron numbers, in order: `--electron`; the `electron-*` files of the run directory;
 // `<ci-baselines>/electron-<runner>.json` with `--ci`; else the one
@@ -120,6 +121,14 @@ function producerSpecs({ app, e2eApp, electronApp, vault }) {
     { producer: 'memory-note', ...memory(electronApp, 'note', ['--electron']) },
     { producer: 'sync-pass', ...sync('electron') }
   ].map((spec) => ({ ...spec, side: 'electron', file: `electron-${spec.producer}.json` }))
+  electron.push({
+    side: 'electron',
+    producer: 'vault_queries',
+    file: 'electron-vault_queries.txt',
+    command: 'pnpm',
+    args: ['--filter', '@memry/desktop', 'bench:list-100'],
+    output: 'stdout'
+  })
   // The Tauri run of run-ui-probe.mjs measures Electron too; read for the electron side.
   electron.push({ producer: 'ui-probe', side: 'electron', file: 'ui-probe.json', shared: true })
   return [...tauri, ...e2e, ...electron]

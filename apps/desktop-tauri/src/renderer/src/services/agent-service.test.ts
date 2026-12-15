@@ -35,12 +35,25 @@ vi.mock('../../../generated/bindings', () => {
   })
   return {
     commands: mocks.commands,
+    // A fresh event object per read: each subscription gets its own listener here, as it did before
+    // subscribeToEvent shared one per event object (#7595). The tests drop main's listeners between
+    // tests, and a subscription an earlier test left would otherwise hold the shared one.
     events: {
-      agentMessageUpsertedEvent: event('message'),
-      agentConversationUpdatedEvent: event('conversation'),
-      agentEventEmittedEvent: event('card'),
-      agentTurnEndedEvent: event('turn'),
-      agentConversationsChangedEvent: event('conversations')
+      get agentMessageUpsertedEvent() {
+        return event('message')
+      },
+      get agentConversationUpdatedEvent() {
+        return event('conversation')
+      },
+      get agentEventEmittedEvent() {
+        return event('card')
+      },
+      get agentTurnEndedEvent() {
+        return event('turn')
+      },
+      get agentConversationsChangedEvent() {
+        return event('conversations')
+      }
     }
   }
 })
