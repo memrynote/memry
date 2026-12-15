@@ -42,15 +42,22 @@ pub(super) fn markdown_to_html(markdown: &str, include_comments: bool) -> (Strin
     let mut cleaned = String::new();
     let mut last = 0;
     if markdown.contains("{>>") {
-        // Review bodies can contain fences or HTML. Mask the review itself before asking
-        // Markdown which opening braces belong to literal code or hidden HTML comments.
-        let ranges = prose_comments(markdown, markdown);
+        // A comment can contain its own Markdown fences. Hide every candidate payload
+        // before classifying code, keeping byte offsets. Work back from each closer so a
+        // stray opener in an earlier code example cannot swallow that example's fence.
         let mut probe = String::with_capacity(markdown.len());
-        for range in &ranges {
-            probe.push_str(&markdown[probe.len()..=range.start]);
-            probe.extend(std::iter::repeat_n('x', range.len() - 1));
+        for part in markdown.split_inclusive("<<}") {
+            if let Some((prefix, payload)) =
+                part.strip_suffix("<<}").and_then(|s| s.rsplit_once("{>>"))
+            {
+                probe.push_str(prefix);
+                probe.push_str("{>>");
+                probe.extend(std::iter::repeat_n('x', payload.len()));
+                probe.push_str("<<}");
+            } else {
+                probe.push_str(part);
+            }
         }
-        probe.push_str(&markdown[probe.len()..]);
         for range in prose_comments(markdown, &probe) {
             let parsed = parse_critic_markup(&markdown[range.clone()]);
             cleaned.push_str(&markdown[last..range.start]);
