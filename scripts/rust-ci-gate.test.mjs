@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, it } from 'node:test'
 
-// Main's ruleset requires `Rust CI gate` (#5221), and so does feat/tauri-v2's merge queue (#3517). A
+// Main's ruleset requires `Rust CI gate` (#5221), and so does feat/tauri-v2's (#3517, #7681). A
 // required check that never reports blocks the PR forever, and a skipped one counts as passed, so the
 // gate must report on every PR, fail when a needed job failed, and on a PR that changes a Rust CI
 // path pass only when the Rust legs ran and passed.
@@ -63,7 +63,7 @@ function runGate(env) {
 }
 
 describe('Rust CI gate', () => {
-  it('runs on every pull request and merge group', () => {
+  it('runs on every pull request, and a noop run reports the latest real gate', () => {
     const pullRequest = workflow.match(/^ {2}pull_request:\n((?: {4}.*\n)*)/m)[1]
     assert.doesNotMatch(pullRequest, /^ {4}(paths|paths-ignore|branches|branches-ignore):/m)
     const types = pullRequest.match(/^ {4}types: \[([^\]]+)\]/m)
@@ -71,15 +71,28 @@ describe('Rust CI gate', () => {
       for (const type of ['opened', 'synchronize', 'reopened'])
         assert.ok(types[1].split(/,\s*/).includes(type), type)
     }
-    assert.match(workflow, /^ {2}merge_group:\n/m)
+    // No merge queue runs a gate after the PR (#7681).
+    assert.doesNotMatch(workflow, /^ {2}merge_group:/m)
     assert.match(gate, /^ {4}name: Rust CI gate\n/m)
-    // Skipped only in a noop run into feat/tauri-v2: PRs into main, pushes and the merge queue all
-    // see it report.
-    assert.equal(
-      gate.match(/^ {4}if: (.*)$/m)[1],
-      `\${{ always() && !(${noop} && github.base_ref != 'main') }}`
-    )
+    // Never skipped: a skipped noop gate would read as passed over a red real one. A noop run on any
+    // base mirrors the newest finished gate of a real run on the head commit.
+    assert.equal(gate.match(/^ {4}if: (.*)$/m)[1], '${{ always() }}')
     assert.equal(gate.match(/^ {10}MIRROR: \$\{\{ (.*) \}\}$/m)[1], noop)
+  })
+
+  it('passes a noop run only when the latest finished real gate on its commit passed', () => {
+    const bin = mkdtempSync(join(tmpdir(), 'gate-gh-'))
+    // The stub answers the check-runs lookup with LATEST, as the `--jq` filter would.
+    writeFileSync(join(bin, 'gh'), '#!/usr/bin/env bash\nprintf "%s" "$LATEST"\n')
+    chmodSync(join(bin, 'gh'), 0o755)
+    const mirror = (latest) =>
+      runGate({ MIRROR: 'true', LATEST: latest, PATH: `${bin}:${process.env.PATH}` })
+    try {
+      assert.equal(mirror('success'), 0)
+      for (const latest of ['failure', 'cancelled', '']) assert.equal(mirror(latest), 1, latest)
+    } finally {
+      rmSync(bin, { recursive: true, force: true })
+    }
   })
 
   it('runs the Rust jobs for every file the push filter lists, and none for a docs-only PR', () => {
@@ -87,7 +100,7 @@ describe('Rust CI gate', () => {
       assert.equal(changed([path.replace('**', 'x/y.rs').replace('*', '')]), 'true', path)
     for (const [, action] of workflow.matchAll(/uses: \.\/\.github\/actions\/([a-z0-9-]+)/g))
       assert.ok(pushPaths.includes(`.github/actions/${action}/**`), action)
-    // The flaky report and the quarantine check run inside Rust CI's merge-queue legs.
+    // The flaky report and the quarantine check run inside Rust CI's scheduled legs.
     for (const script of ['report-flaky-tests', 'check-quarantine'])
       for (const file of [`scripts/${script}.mjs`, `scripts/${script}.test.mjs`])
         assert.equal(changed([file]), 'true', file)
@@ -154,7 +167,7 @@ describe('Rust CI gate', () => {
     // The tier skips the legs a diff cannot break.
     const tiered = 'success success success success skipped skipped success'
     assert.equal(runGate({ ...pr, RUST_RESULTS: rustPassed, RESULTS: tiered }), 0)
-    // A push the merge queue already passed skips the Rust legs.
+    // A push to feat/tauri-v2 tests nothing (#7681): it skips the Rust legs.
     const covered = {
       ...pr,
       EVENT: 'push',
@@ -164,18 +177,21 @@ describe('Rust CI gate', () => {
     }
     assert.equal(runGate(covered), 0)
     assert.equal(runGate({ ...pr, RUST_RESULTS: rustSkipped, RESULTS: skipped }), 1)
-    // A merge group that changes a Rust CI path runs Linux and Windows Rust legs, so a skip is no pass.
-    // A merge group that touches no Rust CI path (docs, e2e specs) skips them and passes.
-    const queued = {
+    // A scheduled run that tests its SHA (post_merge=true) runs the Linux and Windows Rust legs, so a
+    // skip is no pass, whatever the paths. A covered scheduled run (a SHA an earlier one passed) skips
+    // them and passes.
+    const scheduled = {
       ...pr,
-      EVENT: 'merge_group',
+      EVENT: 'schedule',
+      POST_MERGE: 'true',
+      CHANGED: 'true',
       WINDOWS_RESULTS: 'success success',
       ARCHIVE_PAIRS: 'success:success success:success skipped:skipped skipped:skipped'
     }
     assert.equal(
       runGate({
-        ...queued,
-        CHANGED: 'false',
+        ...scheduled,
+        POST_MERGE: 'covered',
         RUST_RESULTS: rustSkipped,
         WINDOWS_RESULTS: 'skipped skipped',
         ARCHIVE_PAIRS: 'skipped:skipped skipped:skipped skipped:skipped skipped:skipped',
@@ -183,10 +199,14 @@ describe('Rust CI gate', () => {
       }),
       0
     )
-    assert.equal(runGate({ ...queued, RUST_RESULTS: rustSkipped, RESULTS: skipped }), 1)
+    assert.equal(runGate({ ...scheduled, RUST_RESULTS: rustSkipped, RESULTS: skipped }), 1)
+    assert.equal(
+      runGate({ ...scheduled, CHANGED: 'false', RUST_RESULTS: rustSkipped, RESULTS: skipped }),
+      1
+    )
     assert.equal(
       runGate({
-        ...queued,
+        ...scheduled,
         RUST_RESULTS: rustPassed,
         WINDOWS_RESULTS: 'skipped skipped',
         ARCHIVE_PAIRS: 'success:success skipped:skipped skipped:skipped skipped:skipped',
@@ -195,10 +215,10 @@ describe('Rust CI gate', () => {
       1
     )
     assert.equal(
-      runGate({ ...queued, RUST_RESULTS: 'success success skipped', RESULTS: skipped }),
+      runGate({ ...scheduled, RUST_RESULTS: 'success success skipped', RESULTS: skipped }),
       1
     )
-    assert.equal(runGate({ ...queued, RUST_RESULTS: rustPassed, RESULTS: passed }), 0)
+    assert.equal(runGate({ ...scheduled, RUST_RESULTS: rustPassed, RESULTS: passed }), 0)
     // Any OS whose archive succeeded but partitions were skipped fails the gate.
     assert.equal(
       runGate({
@@ -219,7 +239,7 @@ describe('Rust CI gate', () => {
       [rustPassed, 'success success success success success success failure']
     ]) {
       assert.equal(runGate({ ...pr, RUST_RESULTS: rust, RESULTS: results }), 1, results)
-      assert.equal(runGate({ ...queued, RUST_RESULTS: rust, RESULTS: results }), 1)
+      assert.equal(runGate({ ...scheduled, RUST_RESULTS: rust, RESULTS: results }), 1)
     }
     // A pull request whose Rust legs passed but whose partitions never ran is no pass.
     const noPartitions = 'success success success skipped success success success'
@@ -288,7 +308,7 @@ describe('Rust CI gate', () => {
         job('test-partitions-linux'),
         /New-Item -ItemType Junction -Path \$built -Target \$env:GITHUB_WORKSPACE/
       )
-      // A merge group runs no partition of the suite in lint-and-test.
+      // No run partitions the suite in lint-and-test: test-partitions does.
       assert.doesNotMatch(lintAndTest, /--partition/)
     })
 
@@ -310,17 +330,17 @@ describe('Rust CI gate', () => {
       ])
       assert.match(
         partitions,
-        /if \[ "\$NEXTEST_PROFILE" = merge-queue \]; then FILTER=\$\(node \.\.\/scripts\/check-quarantine\.mjs --filter\); fi/
+        /if \[ "\$NEXTEST_PROFILE" = scheduled \]; then FILTER=\$\(node \.\.\/scripts\/check-quarantine\.mjs --filter\); fi/
       )
       assert.doesNotMatch(
         partitions,
         /rust-cache|cargo (build|test|check|clippy|nextest archive)\b/
       )
-      // Every merge-queue partition keeps its JUnit report for the flaky-report job, under a name
+      // Every scheduled partition keeps its JUnit report for the flaky-report job, under a name
       // lint-and-test's reports do not take.
       assert.match(
         partitions,
-        /if: \$\{\{ !cancelled\(\) && github\.event_name == 'merge_group' \}\}\n(?: {8}.*\n)*? {10}name: nextest-junit-\$\{\{ matrix\.os \}\}-tests-\$\{\{ strategy\.job-index \}\}\n {10}path: crates\/target\/nextest\/merge-queue\/junit\.xml\n/
+        /if: \$\{\{ !cancelled\(\) && needs\.plan\.outputs\.post_merge == 'true' \}\}\n(?: {8}.*\n)*? {10}name: nextest-junit-\$\{\{ matrix\.os \}\}-tests-\$\{\{ strategy\.job-index \}\}\n {10}path: crates\/target\/nextest\/scheduled\/junit\.xml\n/
       )
       for (const suffix of ['linux', 'windows', 'windows-arm', 'macos']) {
         assert.match(job('flaky-report'), new RegExp(`test-partitions-${suffix}`), suffix)
@@ -359,10 +379,10 @@ describe('Rust CI gate', () => {
       for (const [full, postMerge, event, win, mac, base] of [
         ['false', 'false', 'pull_request', 'none', 'none', 'feat/tauri-v2'],
         ['false', 'false', 'pull_request', 'tests', 'tests', 'feat/tauri-v2'],
-        ['true', 'false', 'merge_group', 'none', 'none', ''],
+        ['true', 'false', 'push', 'none', 'none', ''],
         ['true', 'false', 'pull_request', 'none', 'none', 'main'],
         ['true', 'false', 'pull_request', 'none', 'none', 'feat/tauri-v2'],
-        ['false', 'true', 'schedule', 'none', 'none', '']
+        ['true', 'true', 'schedule', 'none', 'none', '']
       ]) {
         const all = JSON.parse(
           spawnSync(
@@ -451,7 +471,7 @@ describe('Rust CI gate', () => {
       assert.doesNotMatch(cond, /matrix\.part/, cond)
     }
     // The live seams and the release read-pool test skip a PR into feat/tauri-v2 only, and never on
-    // macOS, which the merge queue does not run.
+    // macOS.
     assert.match(
       lintAndTest,
       /^ {6}LIVE_SEAMS: \$\{\{ !\(github\.event_name == 'pull_request' && github\.base_ref == 'feat\/tauri-v2'\) \|\| startsWith\(matrix\.os, 'macos'\) \}\}$/m
@@ -469,8 +489,9 @@ describe('Rust CI gate', () => {
       )
   })
 
-  it('retries every nextest run of a merge-queue run', () => {
-    const profile = `NEXTEST_PROFILE: \${{ github.event_name == 'merge_group' && 'merge-queue' || 'default' }}`
+  // Retries and the quarantine filter run on the schedule only (#7681): a PR run retries nothing.
+  it('retries every nextest run of a scheduled run that tests its SHA', () => {
+    const profile = `NEXTEST_PROFILE: \${{ needs.plan.outputs.post_merge == 'true' && 'scheduled' || 'default' }}`
     const ids = [...jobs.matchAll(/^ {2}([a-z0-9-]+):\n/gm)].map((m) => m[1])
     for (const [i, id] of ids.entries()) {
       const start = jobs.indexOf(`\n  ${id}:\n`)
@@ -495,7 +516,7 @@ describe('Rust CI gate', () => {
   })
 
   // Every per-ref save of a large entry fills the repo's 10 GB cache cap and evicts feat/tauri-v2's
-  // cargo entries, which PRs and the merge queue restore. Each cache step of every workflow and local
+  // cargo entries, which PRs restore. Each cache step of every workflow and local
   // action saves only on feat/tauri-v2 (main too where a step serves main's runs) and restores elsewhere.
   it('saves every workflow cache only on feat/tauri-v2', () => {
     const dirs = [

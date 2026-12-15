@@ -22,7 +22,7 @@ permissions:
 
 jobs:
   alarm:
-    name: Alarm on a test that fails every retry for two PRs
+    name: Alarm on a test that fails every retry on two SHAs
     if: ${{ github.event_name != 'workflow_run' || (github.event.workflow_run.event == 'schedule' && github.event.workflow_run.conclusion == 'failure') }}
     runs-on: ubuntu-22.04
     timeout-minutes: 15

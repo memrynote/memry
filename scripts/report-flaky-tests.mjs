@@ -1,12 +1,12 @@
-// Posts the tests that passed only on retry in a merge-queue run of rust-ci.yml to the flaky-test
+// Posts the tests that passed only on retry in a scheduled run of rust-ci.yml to the flaky-test
 // issue (#3967). Input: a directory of downloaded `nextest-junit-<os>-<n>` artifacts, each holding
-// JUnit reports of nextest's `merge-queue` profile (crates/.config/nextest.toml): a tests leg's
+// JUnit reports of nextest's `scheduled` profile (crates/.config/nextest.toml): a tests leg's
 // junit.xml, or a seams leg's one report per nextest step (`<step>.xml`). Logging is best
-// effort: every error ends in a warning and exit 0, so the merge queue never fails on it.
+// effort: every error ends in a warning and exit 0, so the scheduled run never fails on it.
 //
-// `--alarm` (flake-alarm.yml) looks at the failed merge-queue runs of the last 24 hours instead. A
-// test that failed every retry in the merge groups of two different PRs fails on its runner whatever
-// the PR, so it ejects every group until someone acts: it gets an issue labelled `flaky` with a
+// `--alarm` (flake-alarm.yml) looks at the failed scheduled runs of the last 24 hours instead. A
+// test that failed every retry on two different SHAs fails on its runner whatever the commit, so it
+// turns every scheduled run red until someone acts: it gets an issue labelled `flaky` with a
 // quarantine entry ready to paste into crates/.config/quarantine.toml.
 import { execFileSync } from 'node:child_process'
 import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -88,7 +88,7 @@ export function collectFlaky(root) {
 
 export const runMarker = (runId) => `<!-- flaky-report run ${runId} -->`
 
-export function commentBody(byTest, { runId, runUrl, pr }) {
+export function commentBody(byTest, { runId, runUrl, sha }) {
   const lines = [...byTest].map(([name, legs]) => {
     const where = legs
       .map(({ leg, failedAttempts }) => `${leg}, failed ${failedAttempts}x before passing`)
@@ -97,36 +97,29 @@ export function commentBody(byTest, { runId, runUrl, pr }) {
   })
   return [
     runMarker(runId),
-    `Flaky in the merge queue (passed on retry) for ${pr ? `#${pr}` : 'an unknown PR'}, run ${runUrl}`,
+    `Flaky in the scheduled run (passed on retry) of ${sha || 'an unknown commit'}, run ${runUrl}`,
     '',
     ...lines
   ].join('\n')
 }
 
-// gh-readonly-queue/<base>/pr-<number>-<sha>
-export const prFromRef = (ref) => ref.match(/\/pr-(\d+)-[0-9a-f]+$/)?.[1] ?? ''
-// The trailing SHA of the ref: the commit the group was built on.
-export const baseFromRef = (ref) => ref.match(/\/pr-\d+-([0-9a-f]+)$/)?.[1] ?? ''
-
-// runs: [{ id, url, pr, onBranch, tests }], the failed merge-queue runs of the window and the tests
-// that failed every attempt in each. onBranch: the group's base SHA is on feat/tauri-v2. A group
-// stacked on another group is built on that group's commit, so a test the first PR broke fails in
-// every group behind it too; only groups built on the branch count. Returns the tests that failed
-// every attempt for two or more such PRs, with their runs.
+// runs: [{ id, url, sha, tests }], the failed scheduled runs of the window and the tests that failed
+// every attempt in each. A rerun of one SHA tests the same code again, so it does not count twice.
+// Returns the tests that failed every attempt on two or more SHAs, with their runs.
 export function repeatOffenders(runs) {
   const byTest = new Map()
   for (const run of runs) {
-    if (!run.pr || !run.onBranch) continue
+    if (!run.sha) continue
     for (const test of new Set(run.tests)) byTest.set(test, [...(byTest.get(test) ?? []), run])
   }
   return [...byTest]
-    .filter(([, hits]) => new Set(hits.map(({ pr }) => pr)).size >= 2)
+    .filter(([, hits]) => new Set(hits.map(({ sha }) => sha)).size >= 2)
     .map(([test, hits]) => ({ test, runs: hits }))
 }
 
 export const alarmMarker = (test) => `<!-- flake-alarm ${test} -->`
 const alarmRunMarker = (id) => `<!-- flake-alarm run ${id} -->`
-const runLine = ({ id, url, pr }) => `- #${pr}: ${url} ${alarmRunMarker(id)}`
+const runLine = ({ id, url, sha }) => `- ${sha}: ${url} ${alarmRunMarker(id)}`
 
 // Expires in 14 days: the quarantine checker allows at most 30.
 export function quarantineEntry(test, issueUrl, today = new Date()) {
@@ -143,7 +136,7 @@ export function quarantineEntry(test, issueUrl, today = new Date()) {
 export function alarmBody(test, runs, issueUrl, today = new Date()) {
   return [
     alarmMarker(test),
-    `\`${test}\` failed every retry in the merge groups of ${new Set(runs.map(({ pr }) => pr)).size} PRs within 24 hours. Retries cannot save it: it fails on its runner whatever the PR, and ejects each group it runs in.`,
+    `\`${test}\` failed every retry in the scheduled runs of ${new Set(runs.map(({ sha }) => sha)).size} commits within 24 hours. Retries cannot save it: it fails on its runner whatever the commit, and turns each scheduled run red.`,
     '',
     ...runs.map(runLine),
     '',
@@ -170,22 +163,12 @@ function alarm() {
   const listed = gh([
     'api',
     '--paginate',
-    `repos/${repo}/actions/workflows/rust-ci.yml/runs?event=merge_group&status=failure&created=${encodeURIComponent(`>=${since}Z`)}&per_page=100`,
+    `repos/${repo}/actions/workflows/rust-ci.yml/runs?event=schedule&status=failure&created=${encodeURIComponent(`>=${since}Z`)}&per_page=100`,
     '--jq',
-    '.workflow_runs[] | {id, url: .html_url, branch: .head_branch}'
+    '.workflow_runs[] | {id, url: .html_url, sha: .head_sha}'
   ])
-  // ahead or identical: feat/tauri-v2 contains the SHA. A failed lookup counts as off the branch.
-  const onBranch = (sha) => {
-    try {
-      const status = gh(['api', `repos/${repo}/compare/${sha}...feat/tauri-v2`, '--jq', '.status'])
-      return ['ahead', 'identical'].includes(status.trim())
-    } catch (error) {
-      console.log(`::warning::could not compare ${sha} with feat/tauri-v2: ${error.message}`)
-      return false
-    }
-  }
   const runs = []
-  for (const { id, url, branch } of listed
+  for (const { id, url, sha } of listed
     .split('\n')
     .filter(Boolean)
     .map((l) => JSON.parse(l))) {
@@ -212,11 +195,11 @@ function alarm() {
       continue
     }
     const tests = [...junitFiles(dir)].flatMap(([, xml]) => exhaustedTests(xml))
-    runs.push({ id, url, pr: prFromRef(branch), onBranch: onBranch(baseFromRef(branch)), tests })
+    runs.push({ id, url, sha, tests })
   }
   const offenders = repeatOffenders(runs)
   if (offenders.length === 0) {
-    console.log(`No test failed every retry for two PRs in ${runs.length} failed merge-queue runs.`)
+    console.log(`No test failed every retry on two SHAs in ${runs.length} failed scheduled runs.`)
     return
   }
   const open = JSON.parse(
@@ -286,7 +269,7 @@ function alarm() {
         '--label',
         'flaky',
         '--title',
-        `Flaky in the merge queue: ${test}`,
+        `Flaky in the scheduled run: ${test}`,
         '--body-file',
         file
       ])
@@ -304,7 +287,7 @@ function main() {
     GITHUB_REPOSITORY: repo,
     GITHUB_SERVER_URL: server,
     GITHUB_RUN_ID: runId,
-    MERGE_GROUP_REF: ref = ''
+    HEAD_SHA: sha = ''
   } = process.env
   const byTest = collectFlaky(root)
   if (byTest.size === 0) {
@@ -312,7 +295,7 @@ function main() {
     return
   }
   const runUrl = `${server}/${repo}/actions/runs/${runId}`
-  const body = commentBody(byTest, { runId, runUrl, pr: prFromRef(ref) })
+  const body = commentBody(byTest, { runId, runUrl, sha })
   console.log(body)
   // A rerun of a job in this run downloads the same artifacts again: post once per run.
   const existing = execFileSync(
