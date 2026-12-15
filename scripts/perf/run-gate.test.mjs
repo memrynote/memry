@@ -372,9 +372,7 @@ describe('perf:gate', () => {
       if (exit === 'error') return { status: 78, error: new Error(hostile) }
       if (exit === null) return { status: null, signal: 'SIGTERM' }
       const childArgs =
-        exit === 70
-          ? [args[0], '--app', 'tauri']
-          : ['--input-type=module', '-e', fake, args.at(-1), String(exit)]
+        exit === 70 ? args : ['--input-type=module', '-e', fake, args.at(-1), String(exit)]
       return realSpawn(cmd, childArgs, { ...options, stdio: 'ignore' })
     })
     syncBuiltinESMExports()

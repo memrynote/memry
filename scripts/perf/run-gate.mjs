@@ -98,9 +98,14 @@ function producerSpecs({ app, e2eApp, electronApp, vault }) {
   })
   const probe = node(
     'scripts/perf/run-ui-probe.mjs',
-    ['--app', electronApp === undefined ? 'tauri' : 'both', ...at, '--tauri-binary', e2eApp].concat(
-      electronApp === undefined ? [] : ['--electron-app', electronApp]
-    ),
+    [
+      '--gate-exit-codes',
+      '--app',
+      electronApp === undefined ? 'tauri' : 'both',
+      ...at,
+      '--tauri-binary',
+      e2eApp
+    ].concat(electronApp === undefined ? [] : ['--electron-app', electronApp]),
     { output: 'out', outFlag: '--json' }
   )
   const sync = (side) =>

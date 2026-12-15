@@ -195,8 +195,18 @@ describe('agent-app', () => {
     assert.equal(existsSync(join(tmp, 'memry-e2e', `control-${port}.json`)), false)
   })
 
-  for (const interrupt of [false, true]) {
-    it(`runner retains refused stop recovery files on ${interrupt ? 'SIGTERM' : 'connection failure'}`, async (t) => {
+  for (const { scenario, interrupt, flags, expectedExit } of [
+    { scenario: 'connection failure', interrupt: false, flags: [], expectedExit: 1 },
+    { scenario: 'SIGTERM', interrupt: true, flags: [], expectedExit: 143 },
+    {
+      scenario: 'gate connection failure',
+      interrupt: false,
+      flags: ['--gate-exit-codes'],
+      expectedExit: 71
+    },
+    { scenario: 'gate SIGTERM', interrupt: true, flags: ['--gate-exit-codes'], expectedExit: 143 }
+  ]) {
+    it(`runner retains refused stop recovery files on ${scenario}`, async (t) => {
       const { tmp, ctx } = await makeContext()
       const record = join(tmp, 'driver.json')
       const vault = join(tmp, 'fixture')
@@ -206,7 +216,7 @@ describe('agent-app', () => {
       )
       const runner = spawn(
         process.execPath,
-        [script, '--app', 'tauri', '--vault', vault, '--tauri-binary', fakeBinary],
+        [script, ...flags, '--app', 'tauri', '--vault', vault, '--tauri-binary', fakeBinary],
         {
           env: {
             ...ctx.env,
@@ -229,7 +239,7 @@ describe('agent-app', () => {
       assert.ok(existsSync(record), stderr)
       const driver = JSON.parse(readFileSync(record, 'utf8'))
       t.after(() => process.kill(driver.pid, 'SIGKILL'))
-      assert.equal(code, interrupt ? 143 : 1, stderr)
+      assert.equal(code, expectedExit, stderr)
       assert.match(stderr, /device other/)
       assert.ok(existsSync(join(driver.dir, 'probe.json')), 'lost ownership state')
       assert.ok(existsSync(driver.appDataDir) && existsSync(driver.testVaultPath))

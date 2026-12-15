@@ -583,8 +583,8 @@ export async function stopAll() {
   }
 }
 
-async function main() {
-  const options = parseOptions(process.argv.slice(2))
+async function main(argv) {
+  const options = parseOptions(argv)
   Object.assign(options, checkInputs(options))
   const startedAt = new Date().toISOString()
   const root = mkdtempSync(join(tmpdir(), 'memry-ui-probe-'))
@@ -639,8 +639,9 @@ async function main() {
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  main().catch((/** @type {unknown} */ error) => {
+  const gate = process.argv[2] === '--gate-exit-codes'
+  main(process.argv.slice(gate ? 3 : 2)).catch((/** @type {unknown} */ error) => {
     console.error(error)
-    process.exit(failureExit)
+    process.exit(gate ? failureExit : 1)
   })
 }
