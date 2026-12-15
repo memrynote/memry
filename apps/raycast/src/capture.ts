@@ -11,8 +11,9 @@ export async function captureText(
   try {
     const selected = await selection();
     return selected.trim() ? selected : undefined;
-  } catch {
-    // Raycast rejects when the frontmost app has no selection; the caller reports NOTHING_TO_CAPTURE.
+  } catch (error) {
+    // Raycast rejects when the frontmost app has no selection, and when Accessibility is denied.
+    console.warn("No selected text to capture", error);
     return undefined;
   }
 }

@@ -1,6 +1,6 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { isElectronApp, locate } from "./locate";
+import { locate } from "./locate";
 import type { Cli } from "./locate";
 import { execMemry, MemryCliError, preferences } from "./run";
 import type { MemryPreferences } from "./run";
@@ -33,13 +33,12 @@ export async function readiness(prefs: MemryPreferences = preferences()): Promis
   if (located.kind === "missing-cli-path") return { state: "not-installed", cliPath: located.path };
   if (located.kind === "none") return { state: "not-installed" };
   const { cli } = located;
-  // The Electron CLI opens the default vault before it rejects `version`, so it is never run.
-  if (cli.app && isElectronApp(cli.app)) return { state: "too-old", app: cli.app };
   let version: string | undefined;
   try {
     version = versionOf(await execMemry(cli, ["version"]));
   } catch (error) {
     if (error instanceof MemryCliError && error.notRunnable) return { state: "not-installed", cliPath: prefs.cliPath };
+    // An Electron app lands here without running: `execMemry` refuses it.
     return { state: "too-old", app: cli.app };
   }
   if (!version || !isSupportedVersion(version)) return { state: "too-old", app: cli.app };

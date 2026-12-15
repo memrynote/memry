@@ -1,6 +1,7 @@
+# apps/raycast is a self-contained npm package: the Raycast Store builds it with npm inside its folder.
+# No comments inside `packages:`: scripts/build-extension-firefox-sources.mjs parses the list by regex.
 packages:
   - apps/*
-  # A self-contained npm package: the Raycast Store builds it with npm inside its folder.
   - '!apps/raycast'
   - packages/*
   - tests/*

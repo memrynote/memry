@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
 import { getPreferenceValues } from "@raycast/api";
-import { locate } from "./locate";
+import { isElectronApp } from "./locate";
 import type { Cli } from "./locate";
 
 /** User text for `--stdin-json`, so it never meets the CLI's argv grammar (`crates/memrynote-cli/src/parse/stdin_json.rs`). */
@@ -31,17 +31,18 @@ export function preferences(): MemryPreferences {
 }
 
 /**
- * Runs one command against the vault of the preferences and returns its parsed `--json` output.
- * Every piece of user text goes in `input`, never in `args`. Throws `MemryCliError`.
+ * Runs one command with the `cli` a `ready` readiness returned, against the vault of the preferences,
+ * and returns its parsed `--json` output. Every piece of user text goes in `input`, never in `args`.
+ * Throws `MemryCliError`.
  */
-export async function runMemry(args: string[], input?: CliInput): Promise<unknown> {
-  const { vault, cliPath } = preferences();
-  const located = await locate(cliPath);
-  if (located.kind !== "found") throw new MemryCliError("MemryNote is not installed", true);
-  return execMemry(located.cli, args, { vault, input });
+export function runMemry(cli: Cli, args: string[], input?: CliInput): Promise<unknown> {
+  return execMemry(cli, args, { vault: preferences().vault, input });
 }
 
-/** The only place the extension starts a process: no shell, an argument array, a deadline. */
+/**
+ * The only place the extension starts a process: no shell, an argument array, a deadline. It never
+ * runs an Electron app's CLI, which opens the default vault before it reads the command.
+ */
 export function execMemry(
   cli: Cli,
   args: string[],
@@ -56,6 +57,10 @@ export function execMemry(
     ...args,
   ];
   const command = args.slice(0, 2).join(" ");
+  if (cli.app && isElectronApp(cli.app)) {
+    console.warn(`memrynote ${command} refused: ${cli.app} is the Electron build`);
+    return Promise.reject(new MemryCliError("This MemryNote is the old Electron build. Update MemryNote."));
+  }
   return new Promise((resolve, reject) => {
     const fail = (message: string, notRunnable = false) => {
       console.warn(`memrynote ${command} failed: ${message}`);

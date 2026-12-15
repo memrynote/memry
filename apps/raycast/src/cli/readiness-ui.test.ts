@@ -1,9 +1,14 @@
-import { open, openExtensionPreferences } from "@raycast/api";
+import { open, openExtensionPreferences, showToast } from "@raycast/api";
 import { describe, expect, it, vi } from "vitest";
 import { DOWNLOAD_URL } from "./readiness";
-import { readinessNotice } from "./readiness-ui";
+import { performAction, readinessNotice } from "./readiness-ui";
 
-vi.mock("@raycast/api", () => ({ open: vi.fn(), openExtensionPreferences: vi.fn() }));
+vi.mock("@raycast/api", () => ({
+  open: vi.fn(),
+  openExtensionPreferences: vi.fn(),
+  showToast: vi.fn(),
+  Toast: { Style: { Failure: "failure" } },
+}));
 
 describe("readinessNotice", () => {
   it("names the fix for every state, with an action that performs it", async () => {
@@ -33,5 +38,17 @@ describe("readinessNotice", () => {
     expect(readinessNotice({ state: "ambiguous-vault" }).message).toBe(
       "Choose a vault in the extension preferences, or set a default in MemryNote Settings > Command Line.",
     );
+  });
+});
+
+describe("performAction", () => {
+  it("shows a failure toast when the action rejects", async () => {
+    vi.mocked(open).mockRejectedValueOnce(new Error("no handler"));
+    await performAction(readinessNotice({ state: "too-old" }).action);
+    expect(showToast).toHaveBeenCalledWith({
+      style: "failure",
+      title: "Could not run Download MemryNote",
+      message: "no handler",
+    });
   });
 });

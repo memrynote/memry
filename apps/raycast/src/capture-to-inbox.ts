@@ -19,7 +19,7 @@ export default async function Command(props: LaunchProps<{ arguments: Arguments.
       return;
     }
     const { args, input } = captureRequest(text);
-    await runMemry(args, input);
+    await runMemry(ready.cli, args, input);
     await showHUD("Captured to Inbox");
   } catch (error) {
     await showFailureToast(error, { title: "Could not capture to Inbox" });

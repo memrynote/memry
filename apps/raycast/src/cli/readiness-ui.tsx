@@ -52,6 +52,20 @@ export function readinessNotice(readiness: NotReady): ReadinessNotice {
   };
 }
 
+/** Runs a notice's action; a failure (no app opens the link, say) becomes a failure toast. */
+export async function performAction(action: ReadinessNotice["action"]): Promise<void> {
+  try {
+    await action.run();
+  } catch (error) {
+    console.warn(`${action.title} failed`, error);
+    await showToast({
+      style: Toast.Style.Failure,
+      title: `Could not run ${action.title}`,
+      message: error instanceof Error ? error.message : String(error),
+    });
+  }
+}
+
 /** The state as a failure toast, for no-view commands. */
 export async function showReadinessFailure(readiness: NotReady): Promise<void> {
   const { title, message, action } = readinessNotice(readiness);
@@ -60,7 +74,7 @@ export async function showReadinessFailure(readiness: NotReady): Promise<void> {
     style: Toast.Style.Failure,
     title,
     message,
-    primaryAction: { title: action.title, onAction: () => void action.run() },
+    primaryAction: { title: action.title, onAction: () => void performAction(action) },
   });
 }
 
@@ -72,7 +86,7 @@ export function ReadinessView({ readiness }: { readiness: NotReady }) {
       markdown={`## ${title}\n\n${message ?? ""}`}
       actions={
         <ActionPanel>
-          <Action title={action.title} onAction={() => void action.run()} />
+          <Action title={action.title} onAction={() => void performAction(action)} />
         </ActionPanel>
       }
     />

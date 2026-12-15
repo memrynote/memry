@@ -61,15 +61,8 @@ jobs:
         with:
           toolchain: '1.98.1'
 
-      # Restore-only: the repo's 10 GB cache cap belongs to Rust CI's entries.
-      - name: Cache cargo
-        uses: Swatinem/rust-cache@v2
-        timeout-minutes: 8
-        continue-on-error: true
-        with:
-          workspaces: crates
-          save-if: false
-
+      # No cargo cache: a restore-only cache keyed on this job never hits, and a saved one would take
+      # room from Rust CI's entries under the repo's 10 GB cap. The cold build takes about 5 minutes.
       - name: Build memrynote-cli
         working-directory: crates
         run: cargo build -p memrynote-cli
