@@ -34,6 +34,7 @@ import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 
 import {
+  LAUNCH_RUNS,
   MEMORY_IDLE_SECONDS,
   MEMORY_RUNS,
   PRODUCERS as READERS,
@@ -66,7 +67,9 @@ const node = (script, args, rest) => ({ command: process.execPath, script, args,
 function producerSpecs({ app, e2eApp, electronApp, vault }) {
   const at = vault === undefined ? [] : ['--vault', vault]
   const launch = (script, appPath, extra = []) =>
-    node(script, ['--app', appPath, ...at, '--runs', '5', ...extra], { output: 'printed' })
+    node(script, ['--app', appPath, ...at, '--runs', String(LAUNCH_RUNS), ...extra], {
+      output: 'printed'
+    })
   const memory = (appPath, scenario, extra = []) => ({
     command: 'cargo',
     cwd: CRATES,

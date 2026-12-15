@@ -21,9 +21,10 @@ const ELECTRON_RUN = { ...FAST_RUN, renderer: { noteReadableMs: 1600 } }
 function runDir(name, { skip = [], electronTyping = stats(300, 8, 12) } = {}) {
   const dir = path.join(root, name)
   const make = fixtures(dir)
+  const fiveRuns = (sample) => Array.from({ length: 5 }, () => ({ ...sample }))
   const outputs = {
-    launch: () => make.launch('launch', [FAST_RUN, FAST_RUN, FAST_RUN]),
-    'launch-e2e': () => make.launch('launch-e2e', [E2E_RUN, E2E_RUN, E2E_RUN]),
+    launch: () => make.launch('launch', fiveRuns(FAST_RUN)),
+    'launch-e2e': () => make.launch('launch-e2e', fiveRuns(E2E_RUN)),
     'memory-home': () => make.memory('memory-home', 'home', 400, 210),
     'memory-home-e2e': () => make.memory('memory-home-e2e', 'home', 430, 230),
     'memory-note': () => make.memory('memory-note', 'note', 450),
@@ -35,7 +36,7 @@ function runDir(name, { skip = [], electronTyping = stats(300, 8, 12) } = {}) {
       }),
     queries: () => make.queries('queries', FAST_QUERIES),
     'sync-pass': () => make.sync('sync-pass', [4000, 4100, 4200]),
-    'electron-launch-bench': () => make.launch('electron-launch-bench', [ELECTRON_RUN]),
+    'electron-launch-bench': () => make.launch('electron-launch-bench', fiveRuns(ELECTRON_RUN)),
     'electron-memory-home': () => make.memory('electron-memory-home', 'home', 900, 450, 'electron'),
     'electron-memory-note': () =>
       make.memory('electron-memory-note', 'note', 1000, 500, 'electron'),
@@ -107,6 +108,10 @@ describe('perf:gate', () => {
   })
 
   for (const [producer, field, corrupt] of [
+    ['launch', 'runs.length', (report) => (report.runs.length = 3)],
+    ['electron-launch-bench', 'runs.length', (report) => (report.runs.length = 1)],
+    ['launch', 'runs[0].run', (report) => (report.runs[0].run = 0)],
+    ['electron-launch-bench', 'runs[4].run', (report) => (report.runs[4].run = 4)],
     ['memory-home', 'meta.runs', (report) => (report.meta.runs = 4)],
     ['memory-note', 'runs.length', (report) => report.runs.pop()],
     ['electron-memory-note', 'meta.idleSeconds', (report) => (report.meta.idleSeconds = 30)],
@@ -143,6 +148,14 @@ describe('perf:gate', () => {
       )
     })
   }
+
+  it('omits the launch difference for a short e2e run', () => {
+    const dir = runDir('short-e2e')
+    fixtures(dir).launch('launch-e2e', [E2E_RUN])
+    const result = gate(dir)
+    assert.match(result.stderr, /launch-e2e\.json: runs\.length/)
+    assert.match(result.report, /launch-bench renderer_note_readable_ms \| 1500 ms \| - \| - \|/)
+  })
 
   it('fails when a producer left no output', () => {
     const result = gate(runDir('no-probe', { skip: ['ui-probe'] }))
