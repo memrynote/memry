@@ -25,8 +25,14 @@
 // tauri|electron (default tauri) names the app the inputs are read for: the measure-memory
 // `meta.build` and sync-pass `side` must match it, and ui-probe reads `apps.<side>`.
 //
-// SYNC_PASS_SHAPE: { producer: "sync-pass", side: "tauri"|"electron", level: "service"|"app",
+// SYNC_PASS_SHAPE: { producer: "sync-pass", side: "tauri"|"electron", level: "service",
 //   expectedNotes: 1000, runs: [{ passMs, notesPresent }] }; a run short of notes has no value.
+//   The span `passMs` measures, on both sides: a device A pushed the bench vault to the miniflare
+//   Worker of `tests/sync-harness`; a fresh device B with the same account and vault starts sync
+//   (Tauri: B's `SyncDriver` is built, Electron: `startSyncRuntime()`), and the span ends when
+//   B is idle and caught up with 1,000 notes and no outstanding pushes. After stopping the
+//   clock, verify every identity and decoded body against A before reporting notesPresent.
+//   Exactly three fresh service runs per side. Producers: `run-sync-pass.mjs`.
 
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
@@ -143,7 +149,11 @@ function readSyncPass(file, side) {
   if (report.side !== side) {
     throw new Error(`${file} measured the ${report.side} side, not ${side}`)
   }
-  const pass = (run) => (run.notesPresent === report.expectedNotes ? run.passMs : null)
+  if (report.level !== 'service' || report.runs.length !== 3) {
+    throw new Error(`${file}: sync-pass requires exactly three service runs`)
+  }
+  const pass = (run) =>
+    run?.notesPresent === report.expectedNotes && run.passMs > 0 ? run.passMs : null
   return medianOverRuns(report.runs, [{ key: 'sync_pass_ms', read: pass }])
 }
 
