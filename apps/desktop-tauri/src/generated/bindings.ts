@@ -1013,6 +1013,12 @@ export const commands = {
 	 */
 	clipboardWriteSensitive: (text: string) => __TAURI_INVOKE<null>("clipboard_write_sensitive", { text }),
 	/**
+	 *  The note, task, canvas, journal or calendar link that arrived from outside before the main
+	 *  page listened (a cold start delivers it at first paint); `None` once taken. The page calls it
+	 *  when its listener goes live.
+	 */
+	deepLinkTakePendingLink: () => __TAURI_INVOKE<string | null>("deep_link_take_pending_link"),
+	/**
 	 *  The settings section a `memry://` link opened before the main page listened (a cold start
 	 *  delivers it at first paint); `None` once taken. The page calls it when its listener goes live.
 	 */
@@ -1722,6 +1728,7 @@ export const events = {
 	crdtProviderResetEvent: makeEvent<CrdtProviderResetEvent, CrdtProviderResetEvent>("crdt-provider-reset-event"),
 	crdtWriteBackFailedEvent: makeEvent<CrdtWriteBackFailedEvent, CrdtWriteBackFailedEvent>("crdt-write-back-failed-event"),
 	customIconsUpdatedEvent: makeEvent<CustomIconsUpdatedEvent, CustomIconsUpdatedEvent>("custom-icons-updated-event"),
+	deepLinkOpenRequestedEvent: makeEvent<DeepLinkOpenRequestedEvent, DeepLinkOpenRequestedEvent>("deep-link-open-requested-event"),
 	externalLinkOfferedEvent: makeEvent<ExternalLinkOfferedEvent, ExternalLinkOfferedEvent>("external-link-offered-event"),
 	flushRequestedEvent: makeEvent<FlushRequestedEvent, FlushRequestedEvent>("flush-requested-event"),
 	folderConfigUpdatedEvent: makeEvent<FolderConfigUpdatedEvent, FolderConfigUpdatedEvent>("folder-config-updated-event"),
@@ -3532,6 +3539,15 @@ export type DayTaskView = {
 	priority?: DayTaskPriority,
 	/**  Always `false`: a task due on the day is not overdue for it. */
 	isOverdue: boolean,
+};
+
+/**
+ *  A `memry://` link to a note, task, canvas, journal day or calendar event arrived from outside
+ *  the app while a vault is open (`deep_link::DeepLinkRouter`). The main page opens `url` as a
+ *  click on it does; it is untrusted input and only navigates.
+ */
+export type DeepLinkOpenRequestedEvent = {
+	url: string,
 };
 
 /**  `CreatePropertyDefinitionSchema`, and `UpdatePropertyDefinitionSchema` with `type` left out. */
