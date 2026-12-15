@@ -22,6 +22,8 @@ use std::sync::Arc;
 use memry_core::seams::secure_store::SecureStore;
 
 use memry_desktop::notes::error::NotesError;
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+use memry_desktop::notes::folder_delete::FolderRecovery;
 use memry_desktop::vault::config::config_path;
 use memry_desktop::vault::consumer::{Applied, ChangeSource};
 use vault_env::indexed;
@@ -52,6 +54,133 @@ fn no_bin(_: &Path) -> Result<(), String> {
 fn pending_deletes(e: &vault_env::Env, store: &Arc<dyn SecureStore>) -> usize {
     let writer = e.core().notes_writer(store.clone()).unwrap();
     writer.pending_folder_deletes().unwrap().len()
+}
+
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[test]
+fn confirmed_recovery_keeps_the_entire_folder_outside_the_index_after_restart() {
+    let Work {
+        mut e,
+        notes,
+        store,
+        ..
+    } = work_with(no_bin);
+    let open = e.session.current().unwrap();
+    let original = e.vault.join("Work");
+    fs::write(original.join("Sub/unindexed.bin"), b"outside index").unwrap();
+    let plan = FolderRecovery::inspect(&open, "Work").unwrap();
+    assert!(matches!(
+        notes.delete_folder(&open, "Work"),
+        Err(NotesError::TrashUnavailable(_))
+    ));
+    plan.recheck(&open).unwrap();
+    assert!(
+        !e.vault.join(".memry/folder-recovery").exists(),
+        "offering or cancelling must not make a recovery copy"
+    );
+
+    let existing = e.vault.join(".memry/folder-recovery/previous/Work");
+    fs::create_dir_all(&existing).unwrap();
+    fs::write(existing.join("kept.bin"), b"previous recovery").unwrap();
+    let writer = e.core().notes_writer(store.clone()).unwrap();
+    writer.begin_folder_delete("Work", &[]).unwrap();
+    let retained = plan.confirm(&open).unwrap();
+    assert!(!original.exists());
+    assert_eq!(
+        fs::read(retained.join("Sub/unindexed.bin")).unwrap(),
+        b"outside index"
+    );
+    assert!(retained.join("Sub/Deep.md").is_file());
+    assert!(retained.join(".folder.md").is_file());
+    assert_eq!(
+        fs::read(existing.join("kept.bin")).unwrap(),
+        b"previous recovery"
+    );
+
+    drop(open);
+    e.close();
+    e.open();
+    e.facts_until(indexed);
+    armed(&mut e);
+    assert_eq!(pending_deletes(&e, &store), 0);
+    assert!(rows(&e).is_empty());
+    assert!(live_folder_records(&e).is_empty());
+    assert_eq!(
+        fs::read(retained.join("Sub/unindexed.bin")).unwrap(),
+        b"outside index"
+    );
+    fs::rename(&retained, &original).unwrap();
+    assert!(original.join("Sub/Deep.md").is_file());
+    assert_eq!(
+        fs::read(original.join("Sub/unindexed.bin")).unwrap(),
+        b"outside index"
+    );
+}
+
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[test]
+fn recovery_refuses_unindexed_edits_partial_trash_and_a_replaced_folder() {
+    let Work { e, notes, .. } = work_with(unindexed_only_bin);
+    let open = e.session.current().unwrap();
+    let opaque = e.vault.join("Work/opaque.bin");
+    fs::write(&opaque, b"before").unwrap();
+    let initial = FolderRecovery::inspect(&open, "Work").unwrap();
+    fs::write(&opaque, b"edited").unwrap();
+    assert!(initial.confirm(&open).is_err());
+    assert_eq!(fs::read(&opaque).unwrap(), b"edited");
+
+    let initial = FolderRecovery::inspect(&open, "Work").unwrap();
+    let result = notes.delete_folder(&open, "Work");
+    assert!(matches!(result, Err(NotesError::TrashUnavailable(_))));
+    assert!(!opaque.exists());
+    assert!(initial.confirm(&open).is_err());
+    assert!(e.vault.join("Work/Sub/Deep.md").is_file());
+
+    let initial = FolderRecovery::inspect(&open, "Work").unwrap();
+    let original = e.vault.join("Work");
+    fs::rename(&original, e.vault.join("Old")).unwrap();
+    fs::create_dir(&original).unwrap();
+    fs::write(original.join("new.bin"), b"replacement").unwrap();
+    assert!(initial.confirm(&open).is_err());
+    assert_eq!(fs::read(original.join("new.bin")).unwrap(), b"replacement");
+    assert!(!e.vault.join(".memry/folder-recovery").exists());
+}
+
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+fn unindexed_only_bin(path: &Path) -> Result<(), String> {
+    fs::rename(path.join("opaque.bin"), path.with_file_name(".partial.bin"))
+        .map_err(|error| error.to_string())?;
+    Err("trash took only an unindexed file".to_owned())
+}
+
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[test]
+fn recovery_refuses_links_and_nested_private_data() {
+    use std::os::unix::fs::symlink;
+
+    let Work { e, .. } = work_with(no_bin);
+    let open = e.session.current().unwrap();
+    let protected = e.vault.join("journal");
+    fs::create_dir_all(&protected).unwrap();
+    fs::write(protected.join("keep.bin"), b"protected").unwrap();
+    let link = e.vault.join("Work/link");
+    symlink(&protected, &link).unwrap();
+    assert!(FolderRecovery::inspect(&open, "Work").is_err());
+    fs::remove_file(&link).unwrap();
+    let nested = e.vault.join("Work/Sub/.memry");
+    fs::create_dir(&nested).unwrap();
+    assert!(FolderRecovery::inspect(&open, "Work").is_err());
+    assert!(matches!(
+        FolderRecovery::inspect(&open, "journal"),
+        Err(NotesError::FolderHoldsJournal)
+    ));
+    fs::remove_dir(&nested).unwrap();
+    let planned = FolderRecovery::inspect(&open, "Work").unwrap();
+    symlink(&protected, e.vault.join(".memry/folder-recovery")).unwrap();
+    assert!(planned.confirm(&open).is_err());
+    assert!(e.vault.join("Work/Plan.md").is_file());
+    assert_eq!(fs::read(protected.join("keep.bin")).unwrap(), b"protected");
+    assert_eq!(fs::read_dir(protected).unwrap().count(), 1);
 }
 
 fn removed(id: &str, path: &str) -> Applied {

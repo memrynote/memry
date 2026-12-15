@@ -4458,6 +4458,7 @@ dependencies = [
  "reqwest",
  "rmcp",
  "rusqlite",
+ "rustix",
  "rustls",
  "rustls-native-certs",
  "rustls-platform-verifier",
