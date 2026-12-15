@@ -7,8 +7,8 @@
 //     --tauri-binary <release-profile e2e build> --electron-app <Electron release> \
 //     [--app both|tauri|electron] [--json <file>]
 //
-// The Tauri build is `tauri build --no-bundle --features e2e --config src-tauri/tauri.e2e.conf.json`
-// (`pnpm build:e2e` is a debug build), driven over WebDriver through the `agent-app.mjs` sandbox.
+// The Tauri build is `pnpm --filter @memry/desktop-tauri build:e2e:perf`, the release-profile `e2e`
+// build (`build:e2e` is a debug build), driven over WebDriver through the `agent-app.mjs` sandbox.
 // The Electron build is the release of the baseline tag (`MemryNote.app`, the installed
 // `Memrynote.exe` or the AppImage), never `out/main/index.js`. It launches through
 // `electron-launch-bench.mjs`'s `resolveElectronExecutable` and `electronLaunch` (installed app,
@@ -60,7 +60,7 @@ const TYPING_GAP_MS = 50
 const SWITCH_GAP_MS = 300
 const ECHO_PAYLOAD = '0123456789abcdef'.repeat(4)
 
-export const TYPING_NOTE = { file: 'ui-probe-typing', title: 'UI probe typing' }
+export const TYPING_NOTE = { title: 'UI probe typing' }
 
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms))
 
@@ -79,7 +79,7 @@ export function parseOptions(argv) {
       'echo-calls': { type: 'string', default: '3000' },
       'echo-warmup': { type: 'string', default: '500' },
       tasks: { type: 'string', default: '5000' },
-      inbox: { type: 'string', default: '2000' },
+      inbox: { type: 'string', default: '5000' },
       runs: { type: 'string', default: '20' },
       'allow-vault': { type: 'boolean', default: false },
       json: { type: 'string' }
@@ -187,27 +187,37 @@ export function typingNoteMarkdown() {
 }
 
 /** The hot commands and their inputs, the rows of `perf/hot-paths.json` this probe measures. */
-export function hotCommands(now = new Date()) {
+export function hotCommands(now, { tasks, inbox, notes }) {
   const start = new Date(now.getFullYear(), now.getMonth(), 1)
   const end = new Date(now.getFullYear(), now.getMonth() + 1, 1)
+  const inboxQuery = { text: 'capture', types: ['inbox'], limit: 50 }
   return [
-    { name: 'notes_list', arg: { limit: 100 } },
-    { name: 'tasks_list', arg: { limit: 100 } },
-    { name: 'inbox_list', arg: { limit: 100 } },
+    { name: 'notes_list', arg: { limit: 100 }, total: notes },
+    { name: 'tasks_list', arg: { limit: 1000 }, total: tasks },
+    { name: 'inbox_list', arg: { limit: 100 }, total: inbox },
     {
       name: 'calendar_get_range',
       arg: { startAt: start.toISOString(), endAt: end.toISOString() }
     },
-    { name: 'search_query', arg: { text: 'paragraph', limit: 50 } }
+    { name: 'search_query', arg: { text: 'paragraph', limit: 50 } },
+    // inbox_list has no text filter. Measure fts_inbox separately from the list page.
+    ...(inbox
+      ? [{ name: 'inbox_search', arg: inboxQuery, expectedHits: Math.min(inbox, inboxQuery.limit) }]
+      : [])
   ]
 }
 
-function uiVault(root) {
+/**
+ * The UI run's vault under `root`. Both apps title a note by its file name, not its frontmatter
+ * (`extractTitleFromPath` in Electron's `vault/frontmatter.ts`), so each file is named after the
+ * title the `note-ids` step looks for.
+ */
+export function uiVault(root) {
   const vault = join(root, 'ui-probe-vault')
   mkdirSync(vault, { recursive: true })
-  writeFileSync(join(vault, `${TYPING_NOTE.file}.md`), typingNoteMarkdown())
+  writeFileSync(join(vault, `${TYPING_NOTE.title}.md`), typingNoteMarkdown())
   for (const note of SWITCH_NOTES)
-    writeFileSync(join(vault, `${note.file}.md`), switchNoteMarkdown(note))
+    writeFileSync(join(vault, `${note.title}.md`), switchNoteMarkdown(note))
   return vault
 }
 
@@ -228,6 +238,34 @@ async function poll(what, read) {
     if (value) return value
     if (Date.now() > deadline) throw new Error(`timed out waiting for ${what}`)
     await sleep(1_000)
+  }
+}
+
+/**
+ * Resolves once the app lists `expected` notes. Indexing a large vault takes as long as it takes
+ * (the Electron release indexes the 10,000-note bench vault at about 17 notes a second), so only a
+ * count that stops growing for `stallMs` fails.
+ */
+export async function waitForIndex(
+  page,
+  expected,
+  { stallMs = READY_TIMEOUT_MS, now = Date.now, wait = sleep } = {}
+) {
+  let best = -1
+  let deadline = now() + stallMs
+  for (;;) {
+    const count = await page.evaluate(PROBE, { step: 'note-count' }).catch(() => -1)
+    if (count >= expected) return
+    if (count > best) {
+      best = count
+      deadline = now() + stallMs
+    }
+    if (now() > deadline) {
+      throw new Error(
+        `the app indexed ${best} of ${expected} notes, then stopped for ${stallMs} ms`
+      )
+    }
+    await wait(1_000)
   }
 }
 
@@ -403,15 +441,16 @@ async function commandRun(app, options, root) {
   const expected = countNotes(options.vault)
   return withApp(app, options, options.vault, root, async (page) => {
     // Times start once the app has indexed every note of the corpus.
-    await poll(`${expected} notes indexed`, async () => {
-      const count = await page.evaluate(PROBE, { step: 'note-count' })
-      return count >= expected
-    })
+    await waitForIndex(page, expected)
     await seed(page, options)
     await sleep(5_000)
     const samples = await page.evaluate(PROBE, {
       step: 'commands',
-      calls: hotCommands(),
+      calls: hotCommands(new Date(), {
+        tasks: options.tasks,
+        inbox: options.inbox,
+        notes: expected
+      }),
       warmup: 3,
       runs: options.runs
     })
@@ -440,6 +479,7 @@ export async function stopAll() {
 async function main() {
   const options = parseOptions(process.argv.slice(2))
   Object.assign(options, checkInputs(options))
+  const startedAt = new Date().toISOString()
   const root = mkdtempSync(join(tmpdir(), 'memry-ui-probe-'))
   const removeRoot = () =>
     rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 })
@@ -469,7 +509,7 @@ async function main() {
   console.log(table(results))
   if (options.json) {
     const report = {
-      startedAt: new Date().toISOString(),
+      startedAt,
       os: process.platform,
       arch: process.arch,
       apps: results

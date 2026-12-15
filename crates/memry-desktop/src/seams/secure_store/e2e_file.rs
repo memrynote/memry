@@ -1,6 +1,6 @@
 //! The e2e build's credential store: one JSON file under the e2e data dir, so a test that
-//! restarts the app on the same profile finds its keys again. Debug builds only (see the
-//! `compile_error!` in `mod.rs`); the file holds secrets in the clear.
+//! restarts the app on the same profile finds its keys again. Debug builds and the perf gate's
+//! build only (see the `compile_error!` in `mod.rs`); the file holds secrets in the clear.
 
 use std::any::Any;
 use std::collections::{BTreeMap, HashMap};

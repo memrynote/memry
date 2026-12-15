@@ -82,6 +82,58 @@ test('Electron: the same text calls the preload functions with the same input', 
   ])
 })
 
+test('a short page or wrong corpus cannot produce a task timing', async () => {
+  const calls = [{ name: 'tasks_list', arg: { limit: 1000 }, total: 5000 }]
+  for (const [length, total, hasMore] of [
+    [100, 5000, true],
+    [1000, 2000, true],
+    [1000, 5000, false]
+  ]) {
+    tauriPage(() => ({ tasks: Array(length), total, hasMore }))
+    await assert.rejects(
+      uiProbe({ step: 'commands', calls, warmup: 0, runs: 1 }),
+      /tasks_list expected 1000 of 5000/
+    )
+  }
+})
+
+const inboxArg = { text: 'capture', types: ['inbox'], limit: 50 }
+const inboxRun = (expectedHits) =>
+  uiProbe({
+    step: 'commands',
+    calls: [{ name: 'inbox_search', arg: inboxArg, expectedHits }],
+    warmup: 0,
+    runs: 1
+  })
+const exactHits = Array.from({ length: 50 }, (_, i) => ({
+  id: String(i),
+  type: 'inbox',
+  matchType: 'exact'
+}))
+
+for (const [scenario, results] of Object.entries({
+  empty: [],
+  'full fuzzy': exactHits.map((hit) => ({ ...hit, matchType: 'fuzzy' })),
+  'short exact': exactHits.slice(1),
+  duplicate: [...exactHits.slice(1), exactHits[1]],
+  'wrong type': [...exactHits.slice(1), { ...exactHits[0], type: 'note' }]
+})) {
+  test(`inbox search rejects invalid pages: ${scenario}`, async () => {
+    tauriPage(() => ({ groups: results.length ? [{ type: 'inbox', results }] : [] }))
+    await assert.rejects(inboxRun(50), /inbox_search expected 50 distinct exact inbox hits/)
+  })
+}
+
+for (const count of [3, 50]) {
+  test(`inbox search times a complete page of ${count} exact captures`, async () => {
+    const calls = electronPage({
+      'search.query': { groups: [{ type: 'inbox', results: exactHits.slice(0, count) }] }
+    })
+    assert.equal((await inboxRun(count)).inbox_search.length, 1)
+    assert.deepEqual(calls, [['search.query', inboxArg]])
+  })
+}
+
 test('a page with neither app API fails the step', async () => {
   globalThis.window = {}
   await assert.rejects(
