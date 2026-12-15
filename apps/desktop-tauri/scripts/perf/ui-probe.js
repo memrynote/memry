@@ -244,7 +244,7 @@ export async function uiProbe(input) {
     case 'commands': {
       const { calls, warmup, runs } = input
       const samples = {}
-      for (const { name, arg, total } of calls) {
+      for (const { name, arg, total, expectedHits } of calls) {
         const command = name === 'inbox_search' ? 'search_query' : name
         for (let i = 0; i < warmup; i++) await call(command, arg)
         samples[name] = []
@@ -263,11 +263,25 @@ export async function uiProbe(input) {
               )
             }
           }
-          if (
-            name === 'inbox_search' &&
-            !result.groups.some((g) => g.type === 'inbox' && g.results.length)
-          ) {
-            throw new Error('inbox_search found no captures')
+          if (name === 'inbox_search') {
+            // A title fallback can fill the page even when the FTS index is empty.
+            const hits = result.groups.find((group) => group.type === 'inbox')?.results ?? []
+            const ids = new Set()
+            for (const hit of hits) {
+              if (
+                hit.type === 'inbox' &&
+                hit.matchType === 'exact' &&
+                typeof hit.id === 'string' &&
+                hit.id
+              ) {
+                ids.add(hit.id)
+              }
+            }
+            if (hits.length !== expectedHits || ids.size !== expectedHits) {
+              throw new Error(
+                `inbox_search expected ${expectedHits} distinct exact inbox hits, got ${ids.size} in ${hits.length} results`
+              )
+            }
           }
         }
       }

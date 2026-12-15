@@ -190,6 +190,7 @@ export function typingNoteMarkdown() {
 export function hotCommands(now, { tasks, inbox, notes }) {
   const start = new Date(now.getFullYear(), now.getMonth(), 1)
   const end = new Date(now.getFullYear(), now.getMonth() + 1, 1)
+  const inboxQuery = { text: 'capture', types: ['inbox'], limit: 50 }
   return [
     { name: 'notes_list', arg: { limit: 100 }, total: notes },
     { name: 'tasks_list', arg: { limit: 1000 }, total: tasks },
@@ -201,7 +202,7 @@ export function hotCommands(now, { tasks, inbox, notes }) {
     { name: 'search_query', arg: { text: 'paragraph', limit: 50 } },
     // inbox_list has no text filter. Measure fts_inbox separately from the list page.
     ...(inbox
-      ? [{ name: 'inbox_search', arg: { text: 'capture', types: ['inbox'], limit: 50 } }]
+      ? [{ name: 'inbox_search', arg: inboxQuery, expectedHits: Math.min(inbox, inboxQuery.limit) }]
       : [])
   ]
 }

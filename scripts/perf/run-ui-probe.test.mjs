@@ -175,7 +175,12 @@ test('the hot commands are the hot-paths rows, the calendar over the current mon
     ['notes_list', 'tasks_list', 'inbox_list', 'calendar_get_range', 'search_query', 'inbox_search']
   )
   assert.equal(rows.find((row) => row.name === 'inbox_list').arg.limit, 100)
-  assert.deepEqual(rows.find((row) => row.name === 'inbox_search').arg.types, ['inbox'])
+  const search = rows.find((row) => row.name === 'inbox_search')
+  assert.deepEqual(search.arg.types, ['inbox'])
+  assert.equal(search.arg.limit, 50)
+  assert.equal(search.expectedHits, 50)
+  const small = hotCommands(new Date(), { notes: 10, tasks: 0, inbox: 3 })
+  assert.equal(small.find((row) => row.name === 'inbox_search').expectedHits, 3)
   const range = rows.find((row) => row.name === 'calendar_get_range').arg
   assert.equal(new Date(range.startAt).getDate(), 1)
   assert.equal(new Date(range.endAt).getMonth(), 0)
