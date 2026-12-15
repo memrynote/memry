@@ -1086,6 +1086,8 @@
     "selectPageSize": "Vyberte velikost stránky",
     "options": "Možnosti",
     "includeMetadata": "Zahrnout metadata (štítky, data)",
+    "includeProperties": "Zahrnout vlastnosti",
+    "includeComments": "Zahrnout komentáře",
     "exporting": "Exportování…",
     "exported": "Exportováno!",
     "export": "Exportovat",

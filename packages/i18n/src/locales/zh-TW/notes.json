@@ -1086,6 +1086,8 @@
     "selectPageSize": "選擇頁面大小",
     "options": "選項",
     "includeMetadata": "包含中繼資料（標籤、日期）",
+    "includeProperties": "包含屬性",
+    "includeComments": "包含留言",
     "exporting": "正在匯出…",
     "exported": "匯出完成！",
     "export": "匯出",

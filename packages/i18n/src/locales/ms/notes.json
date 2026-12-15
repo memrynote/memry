@@ -1086,6 +1086,8 @@
     "selectPageSize": "Pilih saiz halaman",
     "options": "Pilihan",
     "includeMetadata": "Sertakan metadata (teg, tarikh)",
+    "includeProperties": "Sertakan sifat",
+    "includeComments": "Sertakan komen",
     "exporting": "Mengeksport…",
     "exported": "Dieksport!",
     "export": "Eksport",

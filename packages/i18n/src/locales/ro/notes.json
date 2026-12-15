@@ -1086,6 +1086,8 @@
     "selectPageSize": "Selectează dimensiunea paginii",
     "options": "Opțiuni",
     "includeMetadata": "Include metadatele (etichete, date)",
+    "includeProperties": "Include proprietățile",
+    "includeComments": "Include comentariile",
     "exporting": "Se exportă…",
     "exported": "Exportat!",
     "export": "Exportă",
