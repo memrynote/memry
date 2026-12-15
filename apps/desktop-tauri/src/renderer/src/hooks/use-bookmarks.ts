@@ -21,7 +21,7 @@ import { getI18n } from 'react-i18next'
  * ```
  */
 
-import { useState, useEffect, useCallback, useRef } from 'react'
+import { useState, useEffect, useLayoutEffect, useCallback, useRef } from 'react'
 import { toast } from 'sonner'
 import { extractErrorMessage } from '@/lib/ipc-error'
 import { createLogger } from '@/lib/logger'
@@ -405,43 +405,71 @@ export function useBookmarks(options: UseBookmarksOptions = {}): UseBookmarksRet
  * Useful for bookmark toggle buttons on individual items.
  */
 export function useIsBookmarked(itemType: string, itemId: string) {
-  const [isBookmarked, setIsBookmarked] = useState(false)
-  const [isLoading, setIsLoading] = useState(true)
+  const key = `${itemType}:${itemId}`
+  const active = useRef<{ key: string; revision: number } | null>(null)
+  const [status, setStatus] = useState({ key, isBookmarked: false, isLoading: true })
+  const isBookmarked = status.key === key && status.isBookmarked
+  const isLoading = status.key !== key || status.isLoading
+
+  useLayoutEffect(() => {
+    active.current = { key, revision: 0 }
+    return () => {
+      active.current = null
+    }
+  }, [key])
+
+  const accept = useCallback(
+    (bookmarked: boolean) => {
+      const scope = active.current
+      if (scope?.key !== key) return
+      // A write receipt or matching event is newer than reads already in flight.
+      scope.revision++
+      setStatus({ key, isBookmarked: bookmarked, isLoading: false })
+    },
+    [key]
+  )
 
   const checkBookmark = useCallback(async () => {
-    if (!itemType || !itemId) {
-      setIsBookmarked(false)
-      setIsLoading(false)
-      return
-    }
-
-    setIsLoading(true)
+    const scope = active.current
+    if (scope?.key !== key) return
+    const revision = ++scope.revision
+    setStatus((prev) => ({
+      key,
+      isBookmarked: prev.key === key && prev.isBookmarked,
+      isLoading: true
+    }))
+    let found = false
     try {
-      const result = await bookmarksService.isBookmarked({ itemType, itemId })
-      setIsBookmarked(result)
-    } catch {
-      setIsBookmarked(false)
-    } finally {
-      setIsLoading(false)
-    }
-  }, [itemType, itemId])
-
-  const toggle = useCallback(async (): Promise<boolean> => {
-    try {
-      const result = await bookmarksService.toggle({ itemType, itemId })
-      setIsBookmarked(result.isBookmarked)
-      return result.isBookmarked
+      if (itemType && itemId) found = await bookmarksService.isBookmarked({ itemType, itemId })
     } catch (err) {
-      log.error('Failed to toggle bookmark', { itemType, itemId, err })
-      toast.error(
-        extractErrorMessage(
-          err,
-          getI18n().getFixedT(null, 'notes')('phaseI.errors.failedToToggleBookmark')
-        )
-      )
-      return isBookmarked
+      log.warn('Failed to read bookmark status', { itemType, itemId, err })
     }
-  }, [itemType, itemId, isBookmarked])
+    if (active.current === scope && scope.revision === revision) accept(found)
+  }, [accept, key, itemType, itemId])
+
+  const toggle = useCallback(
+    async (prepareItemId?: () => Promise<string>): Promise<boolean> => {
+      const scope = active.current
+      let targetId = itemId
+      try {
+        if (prepareItemId) targetId = await prepareItemId()
+        const result = await bookmarksService.toggle({ itemType, itemId: targetId })
+        if (!result.success) throw new Error(result.error)
+        if (active.current === scope && targetId === itemId) accept(result.isBookmarked)
+        return result.isBookmarked
+      } catch (err) {
+        log.error('Failed to toggle bookmark', { itemType, itemId: targetId, err })
+        toast.error(
+          extractErrorMessage(
+            err,
+            getI18n().getFixedT(null, 'notes')('phaseI.errors.failedToToggleBookmark')
+          )
+        )
+        return isBookmarked
+      }
+    },
+    [accept, itemType, itemId, isBookmarked]
+  )
 
   useEffect(() => {
     // oxlint-disable-next-line react/set-state-in-effect -- effect syncs with an external system (IPC fetch/subscription); state set is the result of that sync
@@ -459,7 +487,7 @@ export function useIsBookmarked(itemType: string, itemId: string) {
         return
       }
       if (event.bookmark.itemType === itemType && event.bookmark.itemId === itemId) {
-        setIsBookmarked(true)
+        accept(true)
       }
     })
 
@@ -469,7 +497,7 @@ export function useIsBookmarked(itemType: string, itemId: string) {
         return
       }
       if (event.itemType === itemType && event.itemId === itemId) {
-        setIsBookmarked(false)
+        accept(false)
       }
     })
 
@@ -477,7 +505,7 @@ export function useIsBookmarked(itemType: string, itemId: string) {
       unsubCreated()
       unsubDeleted()
     }
-  }, [checkBookmark, itemType, itemId])
+  }, [accept, checkBookmark, itemType, itemId])
 
   return {
     isBookmarked,

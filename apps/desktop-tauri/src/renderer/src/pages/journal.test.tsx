@@ -24,9 +24,9 @@ const mocks = vi.hoisted(() => ({
   forceReload: vi.fn(),
   retrySave: vi.fn(),
   dismissSaveError: vi.fn(),
-  toggleBookmark: vi.fn(),
   updateEntry: vi.fn(),
   bookmarksToggle: vi.fn(),
+  readBookmark: vi.fn(),
   deleteEntry: vi.fn(),
   resolveWikiLink: vi.fn(),
   handlePropertyChange: vi.fn(),
@@ -250,10 +250,6 @@ vi.mock('@/hooks/use-editor-settings', () => ({
   useEditorSettings: () => ({ settings: { toolbarMode: 'sticky', width: 'normal' } })
 }))
 
-vi.mock('@/hooks/use-bookmarks', () => ({
-  useIsBookmarked: () => ({ isBookmarked: false, toggle: mocks.toggleBookmark })
-}))
-
 vi.mock('@/hooks/use-find-in-page', () => ({
   useFindInPage: () => mocks.findInPage
 }))
@@ -302,6 +298,7 @@ vi.mock('@/components/journal', () => ({
     onPrevious,
     onNext,
     onToggleFullWidth,
+    isBookmarked,
     onBookmarkToggle,
     onVersionHistory,
     onExport,
@@ -314,7 +311,9 @@ vi.mock('@/components/journal', () => ({
       <button onClick={onPrevious}>header prev</button>
       <button onClick={onNext}>header next</button>
       <button onClick={onToggleFullWidth}>width</button>
-      <button onClick={onBookmarkToggle}>bookmark</button>
+      <button onClick={onBookmarkToggle}>
+        {isBookmarked ? 'Remove bookmark' : 'Add bookmark'}
+      </button>
       <button onClick={onVersionHistory}>history</button>
       <button onClick={onExport}>export</button>
       <button onClick={onOpenSettings}>settings</button>
@@ -476,7 +475,9 @@ vi.mock('@/services/sync-service', async (importOriginal) => ({
 }))
 
 vi.mock('@/services/bookmarks-service', () => ({
-  bookmarksService: { toggle: mocks.bookmarksToggle }
+  bookmarksService: { toggle: mocks.bookmarksToggle, isBookmarked: mocks.readBookmark },
+  onBookmarkCreated: () => () => undefined,
+  onBookmarkDeleted: () => () => undefined
 }))
 
 vi.mock('@/services/journal-service', () => ({
@@ -539,6 +540,9 @@ describe('JournalPage', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     mocks.downloadNoteFiles.mockResolvedValue({ success: true })
+    mocks.readBookmark.mockReset().mockResolvedValue(false)
+    mocks.updateEntry.mockReset()
+    mocks.bookmarksToggle.mockReset().mockResolvedValue({ success: true, isBookmarked: true })
     scrolledInto = []
     mocks.isDayExcluded = false
     mocks.databaseReadOnly = false
@@ -765,10 +769,8 @@ describe('JournalPage', () => {
     expect(screen.getByTestId('year-view')).toHaveTextContent('2026')
 
     fireEvent.click(screen.getByText('width'))
-    fireEvent.click(screen.getByText('bookmark'))
     fireEvent.click(screen.getByText('settings'))
     expect(localStorage.setItem).toHaveBeenCalledWith('memry_journal_full_width', 'true')
-    expect(mocks.toggleBookmark).toHaveBeenCalled()
     expect(mocks.openSettingsModal).toHaveBeenCalledWith('journal')
   })
 
@@ -929,21 +931,64 @@ describe('JournalPage', () => {
     expect(mocks.updateEntry).not.toHaveBeenCalled()
   })
 
-  it('creates the entry before bookmarking an empty day', async () => {
+  it('shows the empty day as bookmarked without a created event or a fresh read', async () => {
+    const staleRead = Promise.withResolvers<boolean>()
+    const write = Promise.withResolvers<{ success: true; isBookmarked: true }>()
     mocks.entry = null
-    mocks.updateEntry.mockResolvedValue({ id: 'j2026-01-15', date: '2026-01-15' })
+    mocks.readBookmark.mockReturnValue(staleRead.promise)
+    mocks.updateEntry.mockResolvedValue(mocks.baseEntry)
+    mocks.bookmarksToggle.mockReturnValue(write.promise)
+    const { rerender } = render(<JournalPage />)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Add bookmark' }))
+    await waitFor(() => expect(mocks.bookmarksToggle).toHaveBeenCalledTimes(1))
+    // The journal update reaches the page before the bookmark write returns.
+    mocks.entry = mocks.baseEntry
+    rerender(<JournalPage />)
+    await act(async () => write.resolve({ success: true, isBookmarked: true }))
+    expect(screen.getByRole('button', { name: 'Remove bookmark' })).toBeVisible()
+
+    await act(async () => staleRead.resolve(false))
+    expect(screen.getByRole('button', { name: 'Remove bookmark' })).toBeVisible()
+  })
+
+  it('keeps the next day unbookmarked when the previous day’s write finishes', async () => {
+    const write = Promise.withResolvers<{ success: true; isBookmarked: true }>()
+    mocks.entry = null
+    mocks.updateEntry.mockResolvedValue(mocks.baseEntry)
+    mocks.bookmarksToggle.mockReturnValue(write.promise)
+    const { rerender } = render(<JournalPage />)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Add bookmark' }))
+    await waitFor(() => expect(mocks.bookmarksToggle).toHaveBeenCalledTimes(1))
+    mocks.activeTab.viewState.date = '2026-01-16'
+    rerender(<JournalPage />)
+
+    await act(async () => write.resolve({ success: true, isBookmarked: true }))
+    expect(screen.getByRole('button', { name: 'Add bookmark' })).toBeVisible()
+  })
+
+  it('keeps Add bookmark and reports when the empty day’s bookmark is refused', async () => {
+    mocks.entry = null
+    mocks.updateEntry.mockResolvedValue(mocks.baseEntry)
+    mocks.bookmarksToggle.mockRejectedValue(new Error('Bookmark write refused'))
     render(<JournalPage />)
 
-    fireEvent.click(screen.getByText('bookmark'))
+    fireEvent.click(screen.getByRole('button', { name: 'Add bookmark' }))
 
-    await waitFor(() =>
-      expect(mocks.bookmarksToggle).toHaveBeenCalledWith({
-        itemType: 'journal',
-        itemId: 'j2026-01-15'
-      })
-    )
-    expect(mocks.updateEntry).toHaveBeenCalledWith({ date: '2026-01-15' })
-    expect(mocks.toggleBookmark).not.toHaveBeenCalled()
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Bookmark write refused'))
+    expect(screen.getByRole('button', { name: 'Add bookmark' })).toBeVisible()
+  })
+
+  it('removes an existing day’s bookmark without creating an entry', async () => {
+    mocks.readBookmark.mockResolvedValue(true)
+    mocks.bookmarksToggle.mockResolvedValue({ success: true, isBookmarked: false })
+    render(<JournalPage />)
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Remove bookmark' }))
+
+    expect(await screen.findByRole('button', { name: 'Add bookmark' })).toBeVisible()
+    expect(mocks.updateEntry).not.toHaveBeenCalled()
   })
 
   it('deletes the entry after confirmation and remounts the editor', async () => {
