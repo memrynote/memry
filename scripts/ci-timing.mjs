@@ -16,11 +16,12 @@ const execFileAsync = promisify(execFile)
 
 const DEFAULT_REPO = 'memrynote/memry'
 const DEFAULT_BRANCH = 'feat/tauri-v2'
-// Cargo jobs whose logs carry the rust-cache result, the crates compiled and the sccache stats.
-const DEFAULT_LOG_JOBS = String.raw`^(Rust (tests build|lint|budget|seams)|Build debug)\b`
+// Jobs whose logs carry the rust-cache result, the crates compiled or the sccache stats: the Rust CI
+// cargo legs, and desktop-tauri-ci.yml's jobs that run ./.github/actions/sccache.
+const DEFAULT_LOG_JOBS = String.raw`^(Rust (tests build|lint|budget|seams)|Build debug|Static checks|E2E model specs)\b`
 // A run shorter than this did nothing: a path filter skipped every job.
 const NOOP_SECONDS = 120
-// A job starts when the one it needs finishes, to within a second or two.
+// A job is created when the one it needs finishes; the two timestamps agree to within a second or two.
 const CHAIN_TOLERANCE_SECONDS = 2
 const FETCH_CONCURRENCY = 6
 // One gh call, paginated runs list included, finishes well inside this or something is stuck.
@@ -45,15 +46,18 @@ const median = (values) => percentile(values, 50)
 
 /**
  * Cache result, crates compiled and sccache hit rate from one job log.
- * cache: hit (full match), partial (restored from a fallback key), miss, none (no rust-cache step).
+ * cache: hit (full match), partial (restored from a fallback key), miss, mixed (a log with several
+ * rust-cache results that differ), none (no rust-cache step).
  */
 export function parseJobLog(raw) {
   const text = stripAnsi(raw)
-  const restore = /No cache found\.|Restored from cache key ".*" full match: (true|false)/.exec(
-    text
+  const restores = text.matchAll(
+    /No cache found\.|Restored from cache key ".*" full match: (true|false)/g
   )
-  let cache = 'none'
-  if (restore) cache = restore[1] === undefined ? 'miss' : restore[1] === 'true' ? 'hit' : 'partial'
+  const results = new Set(
+    [...restores].map((m) => (m[1] === undefined ? 'miss' : m[1] === 'true' ? 'hit' : 'partial'))
+  )
+  const cache = results.size === 0 ? 'none' : results.size === 1 ? [...results][0] : 'mixed'
   const crates = (text.match(/^\S+ +Compiling /gm) ?? []).length
   const rates = [...text.matchAll(/^\S+ +Cache hits rate \(Rust\) +([\d.]+) %/gm)]
   // sccache prints its stats at start (all zero, rate "-") and at the end; the last number wins.
@@ -63,10 +67,23 @@ export function parseJobLog(raw) {
 
 /** Seconds of queue, run and finish (since the run's first job was created) for each job that ran. */
 export function summarizeRun(run, jobs) {
+  // `filter=latest` returns a job a re-run did not repeat as it was: created_at is the re-run's,
+  // started_at and completed_at the earlier attempt's. Such a job started before it was created.
   const ran = jobs.filter(
-    (j) => j.conclusion !== 'skipped' && j.created_at && j.started_at && j.completed_at
+    (j) =>
+      j.conclusion !== 'skipped' &&
+      j.created_at &&
+      j.started_at &&
+      j.completed_at &&
+      Date.parse(j.started_at) >= Date.parse(j.created_at)
   )
-  const base = { id: run.id, name: run.name, status: run.status, conclusion: run.conclusion }
+  const base = {
+    id: run.id,
+    name: run.name,
+    attempt: run.run_attempt ?? 1,
+    status: run.status,
+    conclusion: run.conclusion
+  }
   if (ran.length === 0) return { ...base, wall: 0, jobs: [] }
   const start = Math.min(...ran.map((j) => Date.parse(j.created_at)))
   const end = Math.max(...ran.map((j) => Date.parse(j.completed_at)))
@@ -87,11 +104,17 @@ export function summarizeRun(run, jobs) {
 
 export function classifyRun(summary) {
   if (summary.status !== 'completed') return 'unfinished'
+  // A rerun's jobs mix two attempts, so its wall clock is neither what a person waited for nor
+  // what the attempt cost.
+  if (summary.attempt > 1) return 'rerun'
   if (summary.conclusion === 'cancelled') return 'cancelled'
   return summary.wall < NOOP_SECONDS ? 'noop' : 'real'
 }
 
-/** The latest finisher, then each job that finished just as the previous one was created. */
+/**
+ * The latest finisher, then, going back, the latest job that had finished when the previous one was
+ * created. Inferred from timestamps: the API does not say which job `needs` which.
+ */
 export function criticalPath(jobs) {
   if (jobs.length === 0) return []
   let current = jobs.reduce((a, b) => (b.finish > a.finish ? b : a))
@@ -101,7 +124,8 @@ export function criticalPath(jobs) {
       .filter(
         (j) =>
           j.finish < current.finish &&
-          Math.abs(j.finish - current.createdAt) <= CHAIN_TOLERANCE_SECONDS
+          j.finish <= current.createdAt &&
+          j.finish >= current.createdAt - CHAIN_TOLERANCE_SECONDS
       )
       .toSorted((a, b) => b.finish - a.finish || b.run - a.run)[0]
     if (!needed) return chain.toReversed()
@@ -150,6 +174,7 @@ function cargoRows(realRuns, logs) {
       hit: countOf(caches, 'hit'),
       partial: countOf(caches, 'partial'),
       miss: countOf(caches, 'miss'),
+      mixed: countOf(caches, 'mixed'),
       none: countOf(caches, 'none'),
       crates: median(read.map((p) => p.crates)),
       sccacheRate: median(rates),
@@ -173,6 +198,7 @@ function workflowReport(name, summaries, logs) {
     real: real.length,
     noop: countOf(kinds, 'noop'),
     cancelled: countOf(kinds, 'cancelled'),
+    rerun: countOf(kinds, 'rerun'),
     unfinished: countOf(kinds, 'unfinished'),
     wallMedian: typical,
     wallP90: percentile(walls, 90),
@@ -220,13 +246,14 @@ function table(rows) {
 export function formatReport(report) {
   const out = [
     `${report.repo} PR-event runs into ${report.branch}, created ${report.since} .. ${report.until}`,
-    'Minutes. Wall clock is first job created to last job completed. real = not cancelled, not a no-op',
-    `(under ${NOOP_SECONDS / 60} min), the only runs that feed medians. finish = minutes after the run started.`,
+    'Minutes. Wall clock is first job created to last job completed. real = not cancelled, not a rerun',
+    `(attempt 2 or later), not a no-op (under ${NOOP_SECONDS / 60} min): the only runs that feed medians.`,
+    'finish = minutes after the run started. lost = job logs that could not be read.',
     ''
   ]
   for (const w of report.workflows) {
     out.push(
-      `== ${w.name}: ${w.runs} runs, ${w.real} real, ${w.noop} no-op, ${w.cancelled} cancelled, ${w.unfinished} unfinished`
+      `== ${w.name}: ${w.runs} runs, ${w.real} real, ${w.noop} no-op, ${w.cancelled} cancelled, ${w.rerun} rerun, ${w.unfinished} unfinished`
     )
     if (w.real === 0) {
       out.push('')
@@ -235,7 +262,7 @@ export function formatReport(report) {
     out.push(`wall clock: median ${minutes(w.wallMedian)}, p90 ${minutes(w.wallP90)}`)
     const path = w.criticalPath
     out.push(
-      `critical path (run ${path.runId}, ${minutes(path.wall)} min): ` +
+      `latest-finisher chain (inferred from timestamps; run ${path.runId}, ${minutes(path.wall)} min): ` +
         path.chain.map((j) => `${j.name} ${minutes(j.run)}`).join(' -> ')
     )
     out.push(
@@ -248,13 +275,27 @@ export function formatReport(report) {
       out.push(
         '',
         table([
-          ['cargo job', 'logs', 'hit', 'partial', 'miss', 'crates', 'sccache Rust'],
+          [
+            'cargo job',
+            'logs',
+            'hit',
+            'partial',
+            'miss',
+            'mixed',
+            'none',
+            'lost',
+            'crates',
+            'sccache Rust'
+          ],
           ...w.cargo.map((c) => [
             c.name,
             c.logs,
             c.hit,
             c.partial,
             c.miss,
+            c.mixed,
+            c.none,
+            c.unavailable,
             c.crates === null ? '-' : Math.round(c.crates),
             c.sccacheLogs ? `${c.sccacheRate.toFixed(1)}% (${c.sccacheLogs})` : '-'
           ])
@@ -265,6 +306,15 @@ export function formatReport(report) {
   }
   out.push(...report.notes.map((n) => `note: ${n}`))
   return out.join('\n')
+}
+
+const reason = (error) => (error.stderr || error.message).trim().split('\n')[0]
+
+/** "3 job logs unavailable: 11: expired, 12: expired" with at most five examples. */
+function failureNote(count, what, failures) {
+  const shown = failures.slice(0, 5).map((f) => `${f.id}: ${f.reason}`)
+  const more = failures.length > shown.length ? `, and ${failures.length - shown.length} more` : ''
+  return `${count} ${what}: ${shown.join(', ')}${more}`
 }
 
 async function mapPool(items, limit, fn) {
@@ -300,7 +350,7 @@ export async function collect(client, opts) {
     try {
       bases.set(sha, await client.pulls(sha))
     } catch (error) {
-      notes.push(`could not resolve the PR of ${sha}: ${error.message.split('\n')[0]}`)
+      notes.push(`could not resolve the PR of ${sha}: ${reason(error)}`)
     }
   })
   const ofBranch = runs.filter((r) =>
@@ -311,19 +361,22 @@ export async function collect(client, opts) {
   )
   log?.(`${ofBranch.length} of ${runs.length} PR-event runs target ${branch}; fetching jobs`)
 
-  let unreadable = 0
+  const unreadable = []
   const summaries = (
     await mapPool(ofBranch, FETCH_CONCURRENCY, async (run) => {
-      if (run.status !== 'completed') return summarizeRun(run, [])
+      // A rerun is counted, not timed, so its jobs are not read.
+      if (run.status !== 'completed' || (run.run_attempt ?? 1) > 1) return summarizeRun(run, [])
       try {
         return summarizeRun(run, await client.jobs(run.id))
-      } catch {
-        unreadable++
+      } catch (error) {
+        unreadable.push({ id: run.id, reason: reason(error) })
         return null
       }
     })
   ).filter(Boolean)
-  if (unreadable) notes.push(`${unreadable} runs left out: their jobs could not be read`)
+  if (unreadable.length) {
+    notes.push(failureNote(unreadable.length, 'runs left out, jobs unreadable', unreadable))
+  }
 
   const logs = new Map()
   if (withLogs) {
@@ -332,15 +385,16 @@ export async function collect(client, opts) {
       .filter((s) => classifyRun(s) === 'real')
       .flatMap((s) => s.jobs.filter((j) => j.conclusion !== 'cancelled' && nameRe.test(j.name)))
     log?.(`reading ${wanted.length} cargo job logs`)
+    const lost = []
     await mapPool(wanted, FETCH_CONCURRENCY, async (job) => {
       try {
         logs.set(job.id, parseJobLog(await client.log(job.id)))
-      } catch {
+      } catch (error) {
         logs.set(job.id, null)
+        lost.push({ id: job.id, reason: reason(error) })
       }
     })
-    const lost = [...logs.values()].filter((v) => v === null).length
-    if (lost) notes.push(`${lost} job logs were unavailable (expired or unreadable)`)
+    if (lost.length) notes.push(failureNote(lost.length, 'job logs unavailable', lost))
   }
   return buildReport({ repo, branch, since, until, summaries, logs, notes })
 }
