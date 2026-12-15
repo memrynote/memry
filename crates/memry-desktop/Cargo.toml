@@ -369,6 +369,10 @@ name = "keyring_live"
 path = "tests/keyring_live.rs"
 
 [[test]]
+name = "zip_import_streaming"
+path = "tests/zip_import_streaming.rs"
+
+[[test]]
 name = "large_file_memory"
 path = "tests/large_file_memory.rs"
 
