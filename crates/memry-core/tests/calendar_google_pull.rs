@@ -1,11 +1,13 @@
 //! The Google pull's apply (`google::apply_pull`, `syncGoogleCalendarSourceInner`): a source
 //! disconnected or turned off while the list call ran takes nothing (`rereadSyncableSource`),
 //! and a cancelled event whose mirror is already archived keeps its archive time and is not
-//! sent again (`sync-service.ts:601-605`).
+//! sent again (`sync-service.ts:601-605`). A reply changed in Google reaches the projection
+//! on the next pull (#7282).
 
 use std::collections::HashMap;
 
 use memry_core::api::errors::StorageError;
+use memry_core::domain::calendar_items::projection::{self, RangeInput};
 use memry_core::domain::calendar_items::providers::google;
 use memry_core::domain::calendar_items::selection::set_source_selection;
 use memry_core::domain::calendar_items::zone::FixedZone;
@@ -138,4 +140,63 @@ fn a_google_cancelled_event_already_archived_keeps_its_archive_time_and_is_not_r
         "SELECT count(*) FROM outbox WHERE item_id = 'calendar_external_event:google-calendar:me@example.com:ev1'",
     );
     assert_eq!(resent, 0, "an unchanged tombstone is not sent again");
+}
+
+fn pull_invite(db: &Db, reply: &'static str, etag: &'static str, at: i64) {
+    let events = [json!({
+        "id": "inv1", "status": "confirmed", "summary": "Invite", "etag": etag,
+        "start": {"dateTime": "2026-03-10T11:00:00Z"}, "end": {"dateTime": "2026-03-10T12:00:00Z"},
+        "attendees": [
+            {"email": "kaan@example.com", "organizer": true, "responseStatus": "accepted"},
+            {"email": EMAIL, "self": true, "responseStatus": reply},
+        ],
+    })];
+    db.call_blocking(move |conn| {
+        google::apply_pull(
+            conn,
+            PRIMARY,
+            EMAIL,
+            &events,
+            None,
+            &FixedZone(0),
+            "UTC",
+            &HashMap::new(),
+            "phone",
+            at,
+        )
+    })
+    .expect("pull");
+}
+
+fn invite_reply(db: &Db) -> Option<String> {
+    let input = RangeInput {
+        start_at: "2026-03-10T00:00:00.000Z".into(),
+        end_at: "2026-03-11T00:00:00.000Z".into(),
+        include_unselected_sources: false,
+        include_completed_tasks: false,
+        include_external: true,
+        external_providers: None,
+        enabled_property_names: vec![],
+        show_notes_by_created: false,
+        local_timezone: "UTC".into(),
+        include_task_occurrences: false,
+        now_ms: NOW,
+    };
+    let items = db
+        .read_blocking(move |conn| projection::range(conn, &FixedZone(0), &input))
+        .expect("range");
+    let invite = items.into_iter().find(|item| item.title == "Invite");
+    invite.expect("the invite").response_status
+}
+
+#[test]
+fn a_reply_changed_in_google_reaches_the_projection_on_the_next_pull() {
+    let db = open();
+    connect(&db);
+
+    pull_invite(&db, "needsAction", "\"1\"", NOW + 10);
+    assert_eq!(invite_reply(&db).as_deref(), Some("needsAction"));
+
+    pull_invite(&db, "declined", "\"2\"", NOW + 20);
+    assert_eq!(invite_reply(&db).as_deref(), Some("declined"));
 }
