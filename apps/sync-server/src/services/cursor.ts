@@ -21,6 +21,13 @@ export interface CursorReservation {
   cursorAt(results: D1Result[], position: number): number
 }
 
+export const initCursorSequence = (db: D1Database, userId: string): D1PreparedStatement =>
+  db
+    .prepare(
+      'INSERT INTO server_cursor_sequence (user_id, current_cursor) VALUES (?, 0) ON CONFLICT (user_id) DO NOTHING'
+    )
+    .bind(userId)
+
 export const reserveCursors = (
   db: D1Database,
   userId: string,
@@ -31,11 +38,7 @@ export const reserveCursors = (
   }
   const offsetFromTop = (position: number): number => count - 1 - position
   const reservation = [
-    db
-      .prepare(
-        'INSERT INTO server_cursor_sequence (user_id, current_cursor) VALUES (?, 0) ON CONFLICT (user_id) DO NOTHING'
-      )
-      .bind(userId),
+    initCursorSequence(db, userId),
     db
       .prepare(
         'UPDATE server_cursor_sequence SET current_cursor = current_cursor + ? WHERE user_id = ? RETURNING current_cursor'

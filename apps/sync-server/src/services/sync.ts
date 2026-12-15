@@ -33,10 +33,10 @@ import { LEGACY_SYNC_SUBSCRIPTION, type SyncSubscription } from '../lib/sync-typ
 import { deleteBlobs, generateItemBlobKey, getBlob, putBlob } from './blob'
 import { readChangePage, type FeedSourceBuilder } from './change-feed'
 import { noteBodyFeedSource } from './crdt'
-import { reserveCursors } from './cursor'
+import { initCursorSequence } from './cursor'
 import { getDevice, type Device } from './device'
 import { DOCUMENT_ITEM_TYPES, purgeDeletedDocumentBodies } from './document-body-purge'
-import { adjustStorageUsed, reserveStorage } from './quota'
+import { activeStorageLimitSql } from './quota'
 
 const logger = createLogger('SyncService')
 
@@ -57,6 +57,8 @@ const placeholdersFor = (types: readonly RecordSyncItemType[]): string =>
   types.map(() => '?').join(', ')
 
 interface ExistingSyncItemRow {
+  id: string
+  server_cursor: number
   item_type: string
   item_id: string
   version: number
@@ -542,15 +544,7 @@ const readPullRow = async (
 
 // Upper bound on simultaneous R2 writes from one push batch.
 //
-// Subrequest arithmetic (paid plan: 1000 subrequests per invocation): a
-// max-size push spends ≈100 R2 puts + ≈105 batched D1 statements (lookup ≤2,
-// cursor range 2, upserts+shrinks ≤101... each statement in a db.batch counts)
-// + device reads + the broadcast DO fetch ⇒ ~215 total, comfortably under the
-// ceiling; the old serial code spent ~8 D1 round trips PER ITEM (~800) — this
-// rewrite is what buys the headroom. Free plan (50) cannot fit any large push
-// and could not before either. The window bounds simultaneous open writes so a
-// full batch streams through in ~13 short waves instead of holding 100 R2
-// connections at once.
+// A full wave streams its puts without opening 100 R2 connections at once.
 const R2_PUSH_PUT_CONCURRENCY = 8
 
 type PushItemOutcome = {
@@ -636,38 +630,72 @@ const splitIntoWaves = (
   return waves
 }
 
-interface PreparedPushItem {
-  index: number
+interface StagedPushItem {
   item: PushItemInput
-  existing: ExistingSyncItemRow | undefined
   payloadBytes: Uint8Array
   contentHash: string
   blobKey: string
-  version: number
-  sizeDelta: number
-  reservedBytes: number
-  /** #2408: the verified attestation this write stores, or null, which clears the column. */
   deleteAttestation: string | null
 }
 
+// Shedding preserves the cursor. Comparing only cursor (or clock) would let
+// a push charge against bytes the shed has already refunded.
+const rowRevision = (row: ExistingSyncItemRow) => [
+  row.id,
+  row.server_cursor,
+  row.version,
+  row.deleted_at ?? null,
+  row.blob_key ?? null,
+  row.size_bytes ?? null,
+  typeof row.clock === 'string' || row.clock === null ? row.clock : JSON.stringify(row.clock)
+]
+
+const recordLookup = (
+  db: D1Database,
+  userId: string,
+  vaultId: string,
+  items: PushItemInput[]
+): D1PreparedStatement[] => {
+  const ids = [...new Set(items.map((item) => item.id))]
+  const chunkSize = D1_MAX_BIND_PARAMS - 2
+  const statements: D1PreparedStatement[] = []
+  for (let i = 0; i < ids.length; i += chunkSize) {
+    const chunk = ids.slice(i, i + chunkSize)
+    statements.push(
+      db
+        .prepare(
+          `SELECT id, item_type, item_id, version, clock, blob_key, size_bytes, created_at, deleted_at, server_cursor
+       FROM sync_items WHERE user_id = ? AND vault_id = ? AND item_id IN (${chunk.map(() => '?').join(', ')})`
+        )
+        .bind(userId, vaultId, ...chunk)
+    )
+  }
+  return statements
+}
+
+type RecordCommitRow =
+  | ExistingSyncItemRow
+  | { server_cursor: number }
+  | { storage_limit: number | null }
+
+const rowsByIdentity = (results: D1Result<RecordCommitRow>[]) =>
+  new Map(
+    results.flatMap(({ results: rows }) =>
+      (rows ?? []).flatMap((row) =>
+        'item_type' in row
+          ? [[itemIdentity({ type: row.item_type, id: row.item_id }), row] as const]
+          : []
+      )
+    )
+  )
+
+// One retry reuses the already-uploaded private object, after D1 proved the
+// first attempt did not reference it. An ambiguous batch is never retried here.
+const MAX_RECORD_COMMIT_ATTEMPTS = 2
+
 /**
- * The batched push pipeline for one wave of unique-identity items.
- *
- * Per-item error semantics are those of the old serial loop: every failure is
- * captured as that item's outcome (AppError code, or INTERNAL_ERROR for
- * anything untyped) and never aborts its neighbours — except the Stage 7
- * commit, which is all-or-nothing per wave (see its comment). What changed is
- * the I/O shape only — per-stage batching instead of per-item round trips:
- *
- *   1. shape + crypto-format validation            (CPU only)
- *   2. signature verification, one device fetch per unique signer
- *   3. existing-row lookup                         (one db.batch, 95-bind split)
- *   4. replay check + payload/hash derivation      (CPU only)
- *   5. storage reservation                         (one summed reserve; on
- *      failure, the old per-item reserve loop so quota outcomes match exactly)
- *   6. R2 puts with bounded concurrency
- *   7. cursor range + upserts + storage shrinks    (one transactional db.batch)
- *   8. replaced-blob cleanup                       (one bulk R2 delete, best-effort)
+ * Validate once, stage ciphertext outside D1, then commit each wave in a D1
+ * transaction. Only a proven mutation publishes feed data or retires a blob.
  */
 const processPushWave = async (
   db: D1Database,
@@ -740,175 +768,141 @@ const processPushWave = async (
     })
   )
 
-  // Stage 3: existing-row lookup, one db.batch. Ids are queried without the
-  // type (a 100-item wave would need 200 bind params for (type, id) pairs) and
-  // matched back on (type, id) here; a same-id row of another type is fetched
-  // and ignored. Chunked at the D1 bind-param ceiling like pullItems.
-  const existingByIdentity = new Map<string, ExistingSyncItemRow>()
   const lookupIndexes = alive()
-  if (lookupIndexes.length > 0) {
-    const ids = [...new Set(lookupIndexes.map((index) => items[index].id))]
-    const perStatement = D1_MAX_BIND_PARAMS - 2
-    const statements: D1PreparedStatement[] = []
-    for (let i = 0; i < ids.length; i += perStatement) {
-      const chunk = ids.slice(i, i + perStatement)
-      statements.push(
-        db
-          .prepare(
-            `SELECT item_type, item_id, version, clock, blob_key, size_bytes, created_at, deleted_at
-             FROM sync_items
-             WHERE user_id = ? AND vault_id = ? AND item_id IN (${chunk.map(() => '?').join(', ')})`
-          )
-          .bind(userId, vaultId, ...chunk)
+  if (lookupIndexes.length === 0) return { outcomes, purgeRetry: false }
+  let bases: Map<string, ExistingSyncItemRow>
+  try {
+    bases = rowsByIdentity(
+      await db.batch<ExistingSyncItemRow>(
+        recordLookup(
+          db,
+          userId,
+          vaultId,
+          lookupIndexes.map((index) => items[index])
+        )
       )
-    }
-
-    try {
-      const results = await db.batch<ExistingSyncItemRow>(statements)
-      for (const result of results) {
-        for (const row of result.results ?? []) {
-          existingByIdentity.set(itemIdentity({ type: row.item_type, id: row.item_id }), row)
-        }
-      }
-    } catch (error) {
-      for (const index of lookupIndexes) {
-        rejectWithError(index, error)
-      }
-      return { outcomes, purgeRetry: false }
-    }
+    )
+  } catch (error) {
+    logger.warn('Record base lookup failed', { vaultId })
+    for (const index of lookupIndexes) rejectWithError(index, error)
+    return { outcomes, purgeRetry: false }
   }
 
-  // Stage 4: replay checks and payload derivation.
-  let prepared: PreparedPushItem[] = []
-  for (const index of alive()) {
-    const item = items[index]
-    try {
-      const existing = existingByIdentity.get(itemIdentity(item))
-      if (existing && !isRecreateOverMarker(item, existing)) {
-        const existingClock =
+  const staged = new Map<number, StagedPushItem>()
+  const replaced: string[] = []
+  const abandoned: string[] = []
+  const deletedDocuments: string[] = []
+  for (let attempt = 0; attempt < MAX_RECORD_COMMIT_ATTEMPTS; attempt++) {
+    const pending = alive()
+    if (pending.length === 0) break
+
+    for (const index of pending) {
+      const item = items[index]
+      const existing = bases.get(itemIdentity(item))
+      if (!existing || isRecreateOverMarker(item, existing)) continue
+      try {
+        const clock =
           typeof existing.clock === 'string'
-            ? // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- JSON.parse result at the wire/storage boundary; a runtime parser would change which payloads are accepted
+            ? // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Stored clock is JSON.
               (JSON.parse(existing.clock) as VectorClock)
             : (existing.clock ?? undefined)
-        if (shouldRejectRecordReplay(item.type, item.clock, existingClock)) {
+        if (shouldRejectRecordReplay(item.type, item.clock, clock)) {
           reject(index, ErrorCodes.SYNC_REPLAY_DETECTED)
-          continue
-        }
-        if (
+        } else if (
           shouldRejectResurrection(
             item.type,
             item.operation,
             existing.deleted_at,
             item.clock,
-            existingClock
+            clock
           )
         ) {
           reject(index, ErrorCodes.SYNC_DELETE_WINS)
-          continue
         }
+      } catch (error) {
+        logger.warn('Record base clock could not be read', { vaultId })
+        rejectWithError(index, error)
       }
-
-      const payloadBytes = new TextEncoder().encode(serializePayload(item))
-      const contentHash = await computeContentHash({
-        dataNonce: item.dataNonce,
-        encryptedData: item.encryptedData,
-        encryptedKey: item.encryptedKey,
-        keyNonce: item.keyNonce
-      })
-      const existingSize = existing ? (existing.size_bytes ?? 0) : 0
-
-      prepared.push({
-        index,
-        item,
-        existing,
-        payloadBytes,
-        contentHash,
-        blobKey: generateItemBlobKey(userId, item.type, item.id, vaultId, contentHash),
-        version: existing ? existing.version + 1 : 1,
-        sizeDelta: payloadBytes.byteLength - existingSize,
-        reservedBytes: 0,
-        deleteAttestation: attestations.get(index) ?? null
-      })
-    } catch (error) {
-      rejectWithError(index, error)
+      const unreferenced = staged.get(index)
+      if (outcomes[index] && unreferenced) abandoned.push(unreferenced.blobKey)
     }
-  }
 
-  // Stage 5: storage reservation. Fast path is ONE atomic reserve for the sum
-  // of all growth. If it fails (quota, entitlement), fall back to the old
-  // per-item reservation loop so each item gets exactly the accept/reject the
-  // serial code gave it: items that fit are accepted in order, the ones that
-  // do not are rejected with the reservation error.
-  const totalGrowth = prepared.reduce((sum, entry) => sum + Math.max(0, entry.sizeDelta), 0)
-  if (totalGrowth > 0) {
-    try {
-      await reserveStorage(db, userId, totalGrowth)
-      for (const entry of prepared) {
-        entry.reservedBytes = Math.max(0, entry.sizeDelta)
-      }
-    } catch {
-      for (const entry of prepared) {
-        if (entry.sizeDelta <= 0) continue
-        try {
-          await reserveStorage(db, userId, entry.sizeDelta)
-          entry.reservedBytes = entry.sizeDelta
-        } catch (error) {
-          rejectWithError(entry.index, error)
-        }
-      }
-      prepared = prepared.filter((entry) => outcomes[entry.index] === undefined)
+    const unstaged = alive().filter((index) => !staged.has(index))
+    for (let i = 0; i < unstaged.length; i += R2_PUSH_PUT_CONCURRENCY) {
+      await Promise.all(
+        unstaged.slice(i, i + R2_PUSH_PUT_CONCURRENCY).map(async (index) => {
+          const item = items[index]
+          try {
+            const payloadBytes = new TextEncoder().encode(serializePayload(item))
+            const contentHash = await computeContentHash({
+              dataNonce: item.dataNonce,
+              encryptedData: item.encryptedData,
+              encryptedKey: item.encryptedKey,
+              keyNonce: item.keyNonce
+            })
+            // The hash remains part of the managed name, but identical envelopes
+            // cannot share an object. putBlob retries this same private key.
+            const blobKey = `${generateItemBlobKey(userId, item.type, item.id, vaultId, contentHash)}-${crypto.randomUUID()}`
+            try {
+              await putBlob(storage, blobKey, payloadBytes.slice().buffer, userId)
+            } catch (error) {
+              // The put acknowledgement may be lost, but no D1 statement can name this key.
+              abandoned.push(blobKey)
+              throw error
+            }
+            staged.set(index, {
+              item,
+              payloadBytes,
+              contentHash,
+              blobKey,
+              deleteAttestation: attestations.get(index) ?? null
+            })
+          } catch (error) {
+            logger.warn('Record blob staging failed', { vaultId })
+            rejectWithError(index, error)
+          }
+        })
+      )
     }
-  }
 
-  // Bytes reserved for items that fail beyond this point; refunded in one
-  // adjustment at the end instead of one UPDATE per failed item.
-  let refundBytes = 0
-
-  // Stage 6: R2 puts, bounded concurrency.
-  for (let i = 0; i < prepared.length; i += R2_PUSH_PUT_CONCURRENCY) {
-    const window = prepared.slice(i, i + R2_PUSH_PUT_CONCURRENCY)
-    await Promise.all(
-      window.map(async (entry) => {
-        try {
-          await putBlob(storage, entry.blobKey, entry.payloadBytes.slice().buffer, userId)
-        } catch (error) {
-          refundBytes += entry.reservedBytes
-          rejectWithError(entry.index, error)
-        }
-      })
-    )
-  }
-  let stored = prepared.filter((entry) => outcomes[entry.index] === undefined)
-
-  // Stage 7: cursor range, upserts and storage shrinks, one transactional
-  // db.batch. The range is reserved inside the commit so cursor order equals
-  // commit order (#2282). The batch lands whole or rejects every item in the
-  // wave (a client retries rejected items either way), and a row never lands
-  // without its shrink adjustment.
-  if (stored.length > 0) {
-    const now = Math.floor(Date.now() / 1000)
+    const ready = alive()
+    if (ready.length === 0) break
     const committedAtMs = Date.now()
-    const cursors = reserveCursors(db, userId, stored.length)
-    const statements: D1PreparedStatement[] = []
-    const committedColumns: PullItemColumns[] = []
-    for (const [position, entry] of stored.entries()) {
-      const { item, existing } = entry
+    const now = Math.floor(committedAtMs / 1000)
+    const lookup = recordLookup(
+      db,
+      userId,
+      vaultId,
+      ready.map((index) => items[index])
+    )
+    const statements = [
+      ...lookup,
+      db
+        .prepare(`SELECT ${activeStorageLimitSql} AS storage_limit FROM users WHERE id = ?`)
+        .bind(now, userId),
+      initCursorSequence(db, userId)
+    ]
+    const shrinks: D1PreparedStatement[] = []
+    const writes = ready.map((index) => {
+      const entry = staged.get(index)
+      if (!entry) throw new Error('Record commit requires staged ciphertext')
+      const { item, blobKey } = entry
+      const existing = bases.get(itemIdentity(item))
+      const revision = existing && rowRevision(existing)
+      const sameIdentity = 'user_id = ? AND vault_id = ? AND item_type = ? AND item_id = ?'
+      const baseGuard = revision
+        ? `EXISTS (SELECT 1 FROM sync_items WHERE ${sameIdentity}
+            AND id IS ? AND server_cursor IS ? AND version IS ? AND deleted_at IS ?
+            AND blob_key IS ? AND size_bytes IS ? AND clock IS ?)`
+        : `NOT EXISTS (SELECT 1 FROM sync_items WHERE ${sameIdentity})`
+      const delta = entry.payloadBytes.byteLength - (existing?.size_bytes ?? 0)
+      const quotaGuard =
+        delta > 0
+          ? `EXISTS (SELECT 1 FROM users WHERE id = ? AND storage_used + ? <= ${activeStorageLimitSql})`
+          : '1'
       const deletedAt = item.operation === 'delete' ? (item.deletedAt ?? now) : null
       const clock = item.clock ? JSON.stringify(item.clock) : null
-      if (collectCommitted) {
-        committedColumns.push({
-          id: item.id,
-          // Stage 1 rejected every type that is not a record type.
-          // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- narrowing cast at a trust boundary; the type cannot express the runtime value without a behavior-changing parser
-          type: item.type as RecordSyncItemType,
-          operation: item.operation,
-          cryptoVersion: CRYPTO_VERSION,
-          signature: item.signature,
-          signerDeviceId: item.signerDeviceId,
-          deletedAt,
-          clock
-        })
-      }
+      const resultIndex = statements.length
       statements.push(
         db
           .prepare(
@@ -917,7 +911,10 @@ const processPushWave = async (
               version, crypto_version, operation, server_cursor, signer_device_id, signature,
               state_vector, clock, created_at, updated_at, deleted_at,
               client_platform, client_version, committed_at_ms, delete_attestation
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ${cursors.cursorSql}, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ) SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+              (SELECT current_cursor + 1 FROM server_cursor_sequence WHERE user_id = ?),
+              ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+            WHERE ${baseGuard} AND ${quotaGuard}
             ON CONFLICT (user_id, vault_id, item_type, item_id) DO UPDATE SET
               blob_key = excluded.blob_key,
               size_bytes = excluded.size_bytes,
@@ -943,7 +940,8 @@ const processPushWave = async (
               delete_attestation = excluded.delete_attestation,
               -- An accepted push is a new version with fresh bytes (#2302).
               payload_purged_at = NULL,
-              blob_missing_at = NULL`
+              blob_missing_at = NULL
+            RETURNING server_cursor`
           )
           .bind(
             crypto.randomUUID(),
@@ -951,13 +949,13 @@ const processPushWave = async (
             vaultId,
             item.type,
             item.id,
-            entry.blobKey,
+            blobKey,
             entry.payloadBytes.byteLength,
             entry.contentHash,
-            entry.version,
+            (existing?.version ?? 0) + 1,
             CRYPTO_VERSION,
             item.operation,
-            ...cursors.cursorBinds(position),
+            userId,
             item.signerDeviceId,
             item.signature,
             item.stateVector ?? null,
@@ -968,71 +966,115 @@ const processPushWave = async (
             client?.platform ?? null,
             client?.version ?? null,
             committedAtMs,
-            entry.deleteAttestation
+            entry.deleteAttestation,
+            userId,
+            vaultId,
+            item.type,
+            item.id,
+            ...(revision ?? []),
+            ...(delta > 0 ? [userId, delta, now] : [])
           )
       )
-      if (entry.sizeDelta < 0) {
-        statements.push(
-          db
-            .prepare('UPDATE users SET storage_used = MAX(0, storage_used + ?) WHERE id = ?')
-            .bind(entry.sizeDelta, userId)
-        )
+      // The attempt-private key is a receipt usable by later statements in
+      // this transaction. Scope it to the intended row, not a key-only scan.
+      const published = `EXISTS (SELECT 1 FROM sync_items WHERE ${sameIdentity} AND blob_key = ?)`
+      const receipt = [userId, vaultId, item.type, item.id, blobKey]
+      statements.push(
+        db
+          .prepare(
+            `UPDATE server_cursor_sequence SET current_cursor = current_cursor + 1
+         WHERE user_id = ? AND ${published}`
+          )
+          .bind(userId, ...receipt)
+      )
+      if (delta !== 0) {
+        const usage = db
+          .prepare(
+            `UPDATE users SET storage_used = MAX(0, storage_used + ?),
+             updated_at = CASE WHEN ? > 0 THEN ? ELSE updated_at END
+           WHERE id = ? AND ${published}`
+          )
+          .bind(delta, delta, now, userId, ...receipt)
+        // Preserve legacy quota priority: growth is admitted in request
+        // order; shrinks don't finance other records in the same wave.
+        ;(delta < 0 ? shrinks : statements).push(usage)
       }
-    }
+      return { index, entry, existing, revision, resultIndex, deletedAt, clock }
+    })
 
+    let results: D1Result<RecordCommitRow>[]
     try {
-      const results = await db.batch(cursors.batch(statements))
-      for (const [position, entry] of stored.entries()) {
-        outcomes[entry.index] = {
-          accepted: true,
-          serverCursor: cursors.cursorAt(results, position),
-          ...(collectCommitted
-            ? {
-                committed: {
-                  columns: committedColumns[position],
-                  payloadBytes: entry.payloadBytes
-                }
-              }
-            : {}),
-          committedAtMs
-        }
-      }
+      results = await db.batch([...statements, ...shrinks])
     } catch (error) {
-      for (const entry of stored) {
-        refundBytes += entry.reservedBytes
-        rejectWithError(entry.index, error)
+      logger.warn('Record commit acknowledgement failed; keeping staged blobs', { vaultId })
+      for (const index of ready) rejectWithError(index, error)
+      break
+    }
+
+    // Use the base and entitlement read IN the transaction to distinguish
+    // a quota refusal from a compare miss, even if another writer is running.
+    const observed = rowsByIdentity(results.slice(0, lookup.length))
+    const entitlement = results[lookup.length].results[0]
+    for (const { index, entry, existing, revision, resultIndex, deletedAt, clock } of writes) {
+      const { item, blobKey, payloadBytes } = entry
+      const row = results[resultIndex].results[0]
+      const serverCursor = row && 'server_cursor' in row ? row.server_cursor : undefined
+      if (typeof serverCursor !== 'number') {
+        const actual = observed.get(itemIdentity(item))
+        if (JSON.stringify(revision) === JSON.stringify(actual && rowRevision(actual))) {
+          reject(
+            index,
+            !entitlement
+              ? ErrorCodes.NOT_FOUND
+              : 'storage_limit' in entitlement && entitlement.storage_limit === null
+                ? ErrorCodes.SYNC_PAYMENT_REQUIRED
+                : ErrorCodes.STORAGE_QUOTA_EXCEEDED
+          )
+        } else if (attempt + 1 === MAX_RECORD_COMMIT_ATTEMPTS) {
+          logger.warn('Record base changed during both commit attempts', { vaultId })
+          reject(index, ErrorCodes.INTERNAL_ERROR)
+        }
+        if (outcomes[index]) abandoned.push(blobKey)
+        continue
       }
-      stored = []
+      if (existing?.blob_key) replaced.push(existing.blob_key)
+      if (item.operation === 'delete' && DOCUMENT_ITEM_TYPES.has(item.type))
+        deletedDocuments.push(item.id)
+      outcomes[index] = {
+        accepted: true,
+        serverCursor,
+        committedAtMs,
+        ...(collectCommitted && isSupportedRecordSyncItemType(item.type)
+          ? {
+              committed: {
+                columns: {
+                  id: item.id,
+                  type: item.type,
+                  operation: item.operation,
+                  cryptoVersion: CRYPTO_VERSION,
+                  signature: item.signature,
+                  signerDeviceId: item.signerDeviceId,
+                  deletedAt,
+                  clock
+                },
+                payloadBytes
+              }
+            }
+          : {})
+      }
     }
+    bases = observed
   }
 
-  // Stage 8: replaced-blob cleanup. The rows now point at the new
-  // content-addressed objects, so every previous version's blob is unreachable
-  // through any row and can go — in ONE bulk delete. Best-effort: a failed
-  // delete leaks bounded orphan objects, never a dangling row. An in-flight
-  // pull that read an old row before the upsert may 404 on the old key; the
-  // pull path tolerates that per item, and the replacement row re-arrives at a
-  // later cursor.
-  const replacedBlobKeys = stored
-    .filter((entry) => entry.existing?.blob_key && entry.existing.blob_key !== entry.blobKey)
-    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- narrowing cast at a trust boundary; the type cannot express the runtime value without a behavior-changing parser
-    .map((entry) => entry.existing?.blob_key as string)
-  if (replacedBlobKeys.length > 0) {
+  const unreachable = [...new Set([...replaced, ...abandoned])]
+  if (unreachable.length > 0) {
     try {
-      await deleteBlobs(storage, replacedBlobKeys, userId)
+      await deleteBlobs(storage, unreachable, userId)
     } catch {
-      // Orphans are invisible to readers; acceptable until a sweep job exists.
+      logger.warn('Unreferenced record blob cleanup failed', { vaultId, blobs: unreachable.length })
     }
   }
 
-  // Stage 9: a deleted note or journal loses its server body (#2986), so a
-  // re-create of the id starts empty. After the commit, and never failing the
-  // push: the cleanup sweep purges whatever this misses.
-  const deletedDocuments = stored
-    .filter(
-      (entry) => entry.item.operation === 'delete' && DOCUMENT_ITEM_TYPES.has(entry.item.type)
-    )
-    .map((entry) => entry.item.id)
   let purgeRetry = false
   if (deletedDocuments.length > 0) {
     try {
@@ -1044,21 +1086,6 @@ const processPushWave = async (
         vaultId,
         documents: deletedDocuments.length,
         error: error instanceof Error ? error.message : String(error)
-      })
-    }
-  }
-
-  // The refund must never surface as an item outcome: the items it covers are
-  // already rejected for their real reason (crdt.ts documents the same rule).
-  if (refundBytes > 0) {
-    try {
-      await adjustStorageUsed(db, userId, -refundBytes)
-    } catch (refundError) {
-      logger.error('storage refund failed', {
-        operation: 'processPushWave',
-        vaultId,
-        refundBytes,
-        error: refundError instanceof Error ? refundError.message : String(refundError)
       })
     }
   }
