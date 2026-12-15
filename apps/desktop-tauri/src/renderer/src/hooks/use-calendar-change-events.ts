@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { useQueryClient } from '@tanstack/react-query'
+import { useQueryClient, type QueryKey } from '@tanstack/react-query'
 import { onCalendarChanged } from '@/services/calendar-service'
 import { onSettingsChanged } from '@/services/settings-service'
 import { onSyncedRecords } from '@/services/sync-service'
@@ -14,16 +14,21 @@ export function useCalendarChangeEvents(): void {
   const queryClient = useQueryClient()
 
   useEffect(() => {
-    const invalidate = (): void => {
+    const invalidateRanges = (): void => {
       void queryClient.invalidateQueries({ queryKey: calendarRangeKeys.all() })
+    }
+    const invalidateAfterChange = (queryKey: QueryKey): void => {
+      // Invalidation alone reuses a pending first read, which can cache a pre-change snapshot.
+      void queryClient.cancelQueries({ queryKey })
+      void queryClient.invalidateQueries({ queryKey })
     }
 
     const unsubscribeCalendar = onCalendarChanged((event) => {
       // Calendar filters derive the selected feeds from the source list, not the range.
       if (event.entityType === 'calendar_source') {
-        void queryClient.invalidateQueries({ queryKey: ['calendar', 'sources'] })
+        invalidateAfterChange(['calendar', 'sources'])
       }
-      invalidate()
+      invalidateAfterChange(calendarRangeKeys.all())
     })
 
     // Electron's item handlers sent `calendar:changed` for every applied calendar record;
@@ -31,8 +36,8 @@ export function useCalendarChangeEvents(): void {
     // names nobody, so the ranges are read again once it is.
     const unsubscribeSynced = onSyncedRecords(
       ['calendar_event', 'calendar_source', 'calendar_binding', 'calendar_external_event', 'task'],
-      invalidate,
-      invalidate
+      invalidateRanges,
+      invalidateRanges
     )
 
     // Tasks project onto the calendar, a repeating one with its later due dates.
@@ -40,13 +45,13 @@ export function useCalendarChangeEvents(): void {
     // (`tasks/runtime-effects.ts`); Tauri's task commands send only task events.
     const unsubscribeTasks = onTaskChange(
       ['created', 'updated', 'deleted', 'completed', 'moved'],
-      invalidate
+      invalidateRanges
     )
 
     // Calendar settings (e.g. "show notes on calendar") change what the projection
     // returns for a range, so they invalidate the same keys.
     const unsubscribeSettings = onSettingsChanged((event) => {
-      if (event.key === 'calendar') invalidate()
+      if (event.key === 'calendar') invalidateRanges()
     })
 
     return () => {
