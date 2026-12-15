@@ -33,7 +33,7 @@ import { LEGACY_SYNC_SUBSCRIPTION, type SyncSubscription } from '../lib/sync-typ
 import { deleteBlobs, generateItemBlobKey, getBlob, putBlob } from './blob'
 import { readChangePage, type FeedSourceBuilder } from './change-feed'
 import { noteBodyFeedSource } from './crdt'
-import { initCursorSequence } from './cursor'
+import { conditionalCursorWave } from './cursor'
 import { getDevice, type Device } from './device'
 import { DOCUMENT_ITEM_TYPES, purgeDeletedDocumentBodies } from './document-body-purge'
 import { activeStorageLimitSql } from './quota'
@@ -676,6 +676,7 @@ const recordLookup = (
 type RecordCommitRow =
   | ExistingSyncItemRow
   | { server_cursor: number }
+  | { current_cursor: number }
   | { storage_limit: number | null }
 
 const rowsByIdentity = (results: D1Result<RecordCommitRow>[]) =>
@@ -840,9 +841,15 @@ const processPushWave = async (
               encryptedKey: item.encryptedKey,
               keyNonce: item.keyNonce
             })
-            // The hash remains part of the managed name, but identical envelopes
-            // cannot share an object. putBlob retries this same private key.
-            const blobKey = `${generateItemBlobKey(userId, item.type, item.id, vaultId, contentHash)}-${crypto.randomUUID()}`
+            // A private final segment, shorter than the legacy 64-byte hash,
+            // keeps the full legacy folder-path budget. R2 retries reuse it.
+            const blobKey = generateItemBlobKey(
+              userId,
+              item.type,
+              item.id,
+              vaultId,
+              `r-${crypto.randomUUID()}`
+            )
             try {
               await putBlob(storage, blobKey, payloadBytes.slice().buffer, userId)
             } catch (error) {
@@ -875,26 +882,48 @@ const processPushWave = async (
       vaultId,
       ready.map((index) => items[index])
     )
+    const cursors = conditionalCursorWave(db, userId)
+    const sameIdentity = 'user_id = ? AND vault_id = ? AND item_type = ? AND item_id = ?'
+    const compared = ready.map((index) => {
+      const item = items[index]
+      const existing = bases.get(itemIdentity(item))
+      const revision = existing && rowRevision(existing)
+      return {
+        index,
+        existing,
+        predicate: revision
+          ? `EXISTS (SELECT 1 FROM sync_items WHERE ${sameIdentity}
+                AND id IS ? AND server_cursor IS ? AND version IS ? AND deleted_at IS ?
+                AND blob_key IS ? AND size_bytes IS ? AND clock IS ?)`
+          : `NOT EXISTS (SELECT 1 FROM sync_items WHERE ${sameIdentity})`,
+        binds: [userId, vaultId, item.type, item.id, ...(revision ?? [])]
+      }
+    })
     const statements = [
       ...lookup,
       db
         .prepare(`SELECT ${activeStorageLimitSql} AS storage_limit FROM users WHERE id = ?`)
         .bind(now, userId),
-      initCursorSequence(db, userId)
+      ...cursors.start
     ]
+    // Compare the whole wave before any debit or credit. With an exact base
+    // using 11 binds, eight fit in one D1 statement (plus the sequence user).
+    const compareStart = statements.length
+    for (let i = 0; i < compared.length; i += 8) {
+      const group = compared.slice(i, i + 8)
+      statements.push(
+        cursors.rejectUnless(
+          group.map(({ predicate }) => predicate).join(' AND '),
+          group.flatMap(({ binds }) => binds)
+        )
+      )
+    }
+    const compareEnd = statements.length
     const shrinks: D1PreparedStatement[] = []
-    const writes = ready.map((index) => {
+    const writes = compared.map(({ index, existing }) => {
       const entry = staged.get(index)
       if (!entry) throw new Error('Record commit requires staged ciphertext')
       const { item, blobKey } = entry
-      const existing = bases.get(itemIdentity(item))
-      const revision = existing && rowRevision(existing)
-      const sameIdentity = 'user_id = ? AND vault_id = ? AND item_type = ? AND item_id = ?'
-      const baseGuard = revision
-        ? `EXISTS (SELECT 1 FROM sync_items WHERE ${sameIdentity}
-            AND id IS ? AND server_cursor IS ? AND version IS ? AND deleted_at IS ?
-            AND blob_key IS ? AND size_bytes IS ? AND clock IS ?)`
-        : `NOT EXISTS (SELECT 1 FROM sync_items WHERE ${sameIdentity})`
       const delta = entry.payloadBytes.byteLength - (existing?.size_bytes ?? 0)
       const quotaGuard =
         delta > 0
@@ -912,9 +941,9 @@ const processPushWave = async (
               state_vector, clock, created_at, updated_at, deleted_at,
               client_platform, client_version, committed_at_ms, delete_attestation
             ) SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
-              (SELECT current_cursor + 1 FROM server_cursor_sequence WHERE user_id = ?),
+              ${cursors.nextSql},
               ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
-            WHERE ${baseGuard} AND ${quotaGuard}
+            WHERE ${cursors.admittedSql} AND ${quotaGuard}
             ON CONFLICT (user_id, vault_id, item_type, item_id) DO UPDATE SET
               blob_key = excluded.blob_key,
               size_bytes = excluded.size_bytes,
@@ -968,10 +997,6 @@ const processPushWave = async (
             committedAtMs,
             entry.deleteAttestation,
             userId,
-            vaultId,
-            item.type,
-            item.id,
-            ...(revision ?? []),
             ...(delta > 0 ? [userId, delta, now] : [])
           )
       )
@@ -979,62 +1004,62 @@ const processPushWave = async (
       // this transaction. Scope it to the intended row, not a key-only scan.
       const published = `EXISTS (SELECT 1 FROM sync_items WHERE ${sameIdentity} AND blob_key = ?)`
       const receipt = [userId, vaultId, item.type, item.id, blobKey]
-      statements.push(
-        db
-          .prepare(
-            `UPDATE server_cursor_sequence SET current_cursor = current_cursor + 1
-         WHERE user_id = ? AND ${published}`
-          )
-          .bind(userId, ...receipt)
-      )
+      statements.push(cursors.advance(published, receipt))
       if (delta !== 0) {
         const usage = db
           .prepare(
             `UPDATE users SET storage_used = MAX(0, storage_used + ?),
              updated_at = CASE WHEN ? > 0 THEN ? ELSE updated_at END
-           WHERE id = ? AND ${published}`
+           WHERE id = ? AND ${cursors.admittedSql} AND ${published}`
           )
-          .bind(delta, delta, now, userId, ...receipt)
+          .bind(delta, delta, now, userId, userId, ...receipt)
         // Preserve legacy quota priority: growth is admitted in request
         // order; shrinks don't finance other records in the same wave.
         ;(delta < 0 ? shrinks : statements).push(usage)
       }
-      return { index, entry, existing, revision, resultIndex, deletedAt, clock }
+      return { index, entry, existing, resultIndex, deletedAt, clock }
     })
 
     let results: D1Result<RecordCommitRow>[]
     try {
-      results = await db.batch([...statements, ...shrinks])
+      results = await db.batch([...statements, ...shrinks, cursors.finish])
     } catch (error) {
       logger.warn('Record commit acknowledgement failed; keeping staged blobs', { vaultId })
       for (const index of ready) rejectWithError(index, error)
       break
     }
 
-    // Use the base and entitlement read IN the transaction to distinguish
-    // a quota refusal from a compare miss, even if another writer is running.
-    const observed = rowsByIdentity(results.slice(0, lookup.length))
+    // The guard's RETURNING proves the transaction disabled the whole wave.
+    // Retry against the base read in that same transaction, not a later read.
+    const compareMiss = results
+      .slice(compareStart, compareEnd)
+      .some(({ results: rows }) => rows.length > 0)
+    if (compareMiss) {
+      if (attempt + 1 === MAX_RECORD_COMMIT_ATTEMPTS) {
+        logger.warn('Record wave changed during both commit attempts', { vaultId })
+        for (const { index, entry } of writes) {
+          reject(index, ErrorCodes.INTERNAL_ERROR)
+          abandoned.push(entry.blobKey)
+        }
+      }
+      bases = rowsByIdentity(results.slice(0, lookup.length))
+      continue
+    }
     const entitlement = results[lookup.length].results[0]
-    for (const { index, entry, existing, revision, resultIndex, deletedAt, clock } of writes) {
+    for (const { index, entry, existing, resultIndex, deletedAt, clock } of writes) {
       const { item, blobKey, payloadBytes } = entry
       const row = results[resultIndex].results[0]
       const serverCursor = row && 'server_cursor' in row ? row.server_cursor : undefined
       if (typeof serverCursor !== 'number') {
-        const actual = observed.get(itemIdentity(item))
-        if (JSON.stringify(revision) === JSON.stringify(actual && rowRevision(actual))) {
-          reject(
-            index,
-            !entitlement
-              ? ErrorCodes.NOT_FOUND
-              : 'storage_limit' in entitlement && entitlement.storage_limit === null
-                ? ErrorCodes.SYNC_PAYMENT_REQUIRED
-                : ErrorCodes.STORAGE_QUOTA_EXCEEDED
-          )
-        } else if (attempt + 1 === MAX_RECORD_COMMIT_ATTEMPTS) {
-          logger.warn('Record base changed during both commit attempts', { vaultId })
-          reject(index, ErrorCodes.INTERNAL_ERROR)
-        }
-        if (outcomes[index]) abandoned.push(blobKey)
+        reject(
+          index,
+          !entitlement
+            ? ErrorCodes.NOT_FOUND
+            : 'storage_limit' in entitlement && entitlement.storage_limit === null
+              ? ErrorCodes.SYNC_PAYMENT_REQUIRED
+              : ErrorCodes.STORAGE_QUOTA_EXCEEDED
+        )
+        abandoned.push(blobKey)
         continue
       }
       if (existing?.blob_key) replaced.push(existing.blob_key)
@@ -1063,7 +1088,7 @@ const processPushWave = async (
           : {})
       }
     }
-    bases = observed
+    break
   }
 
   const unreachable = [...new Set([...replaced, ...abandoned])]

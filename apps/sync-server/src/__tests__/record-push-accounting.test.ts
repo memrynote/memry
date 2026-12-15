@@ -1,5 +1,6 @@
 import type {
   PushResponse,
+  RecordSyncItemType,
   RecordChangesResponse,
   RecordPullResponse
 } from '@memry/contracts/sync-api'
@@ -7,6 +8,7 @@ import { Hono } from 'hono'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { encodeSignaturePayload } from '../lib/cbor'
 import { ErrorCodes, errorHandler } from '../lib/errors'
+import { generateItemBlobKey } from '../services/blob'
 import { cleanupExpiredTombstones } from '../services/cleanup'
 import { serializePayload } from '../services/sync'
 import type { AppContext, Bindings } from '../types'
@@ -67,10 +69,16 @@ beforeEach(async () => {
 
 afterEach(() => harness.close())
 
-const item = async (clock: Record<string, number>, size: number, deletedAt?: number, id = ID) => {
+const item = async (
+  clock: Record<string, number>,
+  size: number,
+  deletedAt?: number,
+  id = ID,
+  type: RecordSyncItemType = 'journal'
+) => {
   const fields = {
     id,
-    type: 'journal',
+    type,
     operation: deletedAt === undefined ? 'update' : 'delete',
     encryptedKey: b64(48),
     keyNonce: b64(24),
@@ -297,6 +305,109 @@ it.each([false, true])(
     expect((await storage.list()).objects).toHaveLength(2)
   }
 )
+
+it('pushes and pulls a multibyte folder path at the legacy R2 key limit (#6658)', async () => {
+  const prefixBytes = Buffer.byteLength(
+    generateItemBlobKey(USER, 'folder_config', '', 'default', 'a'.repeat(64))
+  )
+  const room = 1024 - prefixBytes
+  const id = 'é'.repeat(Math.floor(room / 2)) + 'a'.repeat(room % 2)
+  const candidate = await item({ a: 1 }, 80, undefined, id, 'folder_config')
+  const put = storage.put.bind(storage)
+  storage.put = async (key, value, options) => {
+    if (Buffer.byteLength(key) > 1024)
+      throw new Error('R2 InvalidObjectName: key length exceeds 1024 bytes')
+    return put(key, value, options)
+  }
+  expect(await push(candidate)).toMatchObject({ accepted: [id], maxCursor: 1 })
+  const pulled = await request<RecordPullResponse>('pull', { itemIds: [id] })
+  expect(pulled.items).toMatchObject([
+    { id, signature: candidate.signature, blob: { encryptedData: candidate.encryptedData } }
+  ])
+})
+
+it.each([false, true])(
+  'keeps wave quota priority after a compare miss (later item shrinks: %s)',
+  async (shrinking) => {
+    const pendingBase = await item({ a: 1 }, 40)
+    const peer = await item({ a: 1, b: 1 }, 40)
+    const earlier = await item({ a: 2 }, 400)
+    const later = await item({ a: 2 }, 40, undefined, 'later')
+    const priorLater = await item({ a: 1 }, 600, undefined, 'later')
+    const bytes = (value: Item) => Buffer.byteLength(serializePayload(value))
+    const quota =
+      bytes(peer) +
+      (shrinking ? bytes(priorLater) : Math.max(bytes(earlier) - bytes(peer), bytes(later)))
+    await push(pendingBase)
+    if (shrinking) await push(priorLater)
+    harness.raw
+      .prepare('UPDATE sync_entitlements SET storage_limit = ? WHERE user_id = ?')
+      .run(quota, USER)
+    const gate = holdPut()
+    const pending = request<PushResponse>('push', { items: [earlier, later] })
+    await Promise.race([
+      gate.reached,
+      pending.then(() => {
+        throw new Error('Push returned before staging')
+      })
+    ])
+    let peerCursor: number
+    try {
+      const result = await push(peer)
+      expect(result.accepted).toEqual([ID])
+      peerCursor = result.maxCursor
+    } finally {
+      gate.resume()
+    }
+    const accepted = shrinking ? later : earlier
+    const rejected = shrinking ? earlier : later
+    expect(await pending).toMatchObject({
+      accepted: [accepted.id],
+      rejected: [{ id: rejected.id, reason: ErrorCodes.STORAGE_QUOTA_EXCEEDED }],
+      maxCursor: peerCursor + 1
+    })
+    expect((await changes(peerCursor)).items.map(({ id }) => id)).toEqual([accepted.id])
+    const expectedBytes = shrinking ? bytes(peer) + bytes(later) : bytes(earlier)
+    expect(harness.raw.prepare('SELECT storage_used FROM users WHERE id = ?').get(USER)).toEqual({
+      storage_used: expectedBytes
+    })
+  }
+)
+
+it('keeps the prior cursor, debit and blob if the record transaction rolls back (#6658)', async () => {
+  const base = await item({ a: 1 }, 40)
+  const candidate = await item({ a: 2 }, 400)
+  await push(base)
+  const before = row()
+  let armed = false
+  const put = storage.put.bind(storage)
+  storage.put = async (key, value, options) => {
+    const result = await put(key, value, options)
+    armed = true
+    return result
+  }
+  const db: D1Database = Object.assign({}, harness.db, {
+    batch: <T>(statements: D1PreparedStatement[]) =>
+      harness.db.batch<T>(
+        armed ? [...statements, harness.db.prepare('SELECT abs(-9223372036854775808)')] : statements
+      )
+  })
+  expect(await push(candidate, db)).toMatchObject({
+    accepted: [],
+    rejected: [{ id: ID, reason: ErrorCodes.INTERNAL_ERROR }]
+  })
+  expect(row()).toEqual(before)
+  expect(await storage.get(before.blob_key)).not.toBeNull()
+  expect(
+    harness.raw
+      .prepare('SELECT current_cursor FROM server_cursor_sequence WHERE user_id = ?')
+      .get(USER)
+  ).toEqual({ current_cursor: 1 })
+  expect(harness.raw.prepare('SELECT storage_used FROM users WHERE id = ?').get(USER)).toEqual({
+    storage_used: Buffer.byteLength(serializePayload(base))
+  })
+  expect(await push(candidate)).toMatchObject({ accepted: [ID], maxCursor: 2 })
+})
 
 it('leaves a committed blob and its debit intact when D1 loses the acknowledgement (#6658)', async () => {
   const candidate = await item({ a: 1 }, 90)
