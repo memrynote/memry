@@ -121,6 +121,7 @@ jobs:
       e2e_macos: ${{ steps.matrix.outputs.e2e_macos }}
       e2e_macos_any: ${{ steps.matrix.outputs.e2e_macos_any }}
       paths: ${{ steps.paths.outputs.changed }}
+      staging_root_probe: ${{ steps.staging-root-probe.outputs.changed }}
     steps:
       # The CI definitions and the Rust sources, whose `#[cfg(<os>)] mod` declarations tell the tier
       # which files only Windows or macOS compiles (blobless and sparse: ~20 MB of .rs).
@@ -187,6 +188,14 @@ jobs:
         with:
           token: ${{ github.token }}
           include: '^(apps/desktop-tauri/|apps/desktop/tests/e2e/|crates/|packages/|pnpm-lock\.yaml$|oxlint\.config\.mts$|turbo\.json$|\.github/workflows/desktop-tauri-ci\.yml$|\.github/actions/(apt-install|ci-tier|free-disk|libsodium-dist|ort-static|paths-changed|sccache|setup-pnpm|tesseract-sources)/|scripts/check-renderer-no-sync-host(\.test)?\.mjs$|scripts/(release|rehearsal|perf|cutover)/|scripts/launch-bench\.mjs$|perf/)'
+
+      - name: Detect staging root probe changes
+        if: github.event_name == 'pull_request'
+        id: staging-root-probe
+        uses: ./.github/actions/paths-changed
+        with:
+          token: ${{ github.token }}
+          include: '^crates/memry-desktop/examples/staging_root_probe\.rs$'
 
   static:
     name: Static checks
@@ -637,6 +646,24 @@ jobs:
         with:
           name: memry-tauri-${{ matrix.variant }}-${{ matrix.platform }}
           path: ${{ steps.stage.outputs.dir || steps.binary.outputs.path }}
+          retention-days: 14
+
+      - name: Build Windows staging root probe without contacting staging
+        if: matrix.platform == 'windows-arm64' && matrix.variant == 'e2e' && needs.plan.outputs.staging_root_probe == 'true'
+        timeout-minutes: 45
+        working-directory: crates
+        run: |
+          cargo test --locked -p memry-desktop --target aarch64-pc-windows-msvc --example staging_root_probe
+          cargo build --locked --release -p memry-desktop --target aarch64-pc-windows-msvc --example staging_root_probe
+          node ../scripts/release/pe-imports.mjs target/aarch64-pc-windows-msvc/release/examples/staging_root_probe.exe
+
+      - name: Upload Windows staging root probe
+        if: matrix.platform == 'windows-arm64' && matrix.variant == 'e2e' && needs.plan.outputs.staging_root_probe == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: staging-root-probe-windows-arm64
+          path: crates/target/aarch64-pc-windows-msvc/release/examples/staging_root_probe.exe
+          if-no-files-found: error
           retention-days: 14
 
       # The uploaded worker loads the embedding model's text files (pinned in e2e/models.lock, the
