@@ -182,7 +182,8 @@
       "couldNotEditThisEventTryAgain": "Δεν ήταν δυνατή η επεξεργασία αυτού του συμβάντος. Δοκιμάστε ξανά.",
       "failedToDeleteEvent": "Αποτυχία διαγραφής συμβάντος",
       "couldNotUnsnoozeInboxItem": "Δεν ήταν δυνατή η αναίρεση της αναβολής.",
-      "couldNotRescheduleInboxItem": "Δεν ήταν δυνατός ο επαναπρογραμματισμός."
+      "couldNotRescheduleInboxItem": "Δεν ήταν δυνατός ο επαναπρογραμματισμός.",
+      "writeNotSynced": "Η αλλαγή δεν αποθηκεύτηκε στο ημερολόγιό σας"
     },
     "inboxSnoozePopover": {
       "title": "Στοιχείο εισερχομένων σε αναβολή",

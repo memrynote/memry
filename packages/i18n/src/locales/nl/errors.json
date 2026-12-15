@@ -134,6 +134,7 @@
   },
   "googleCalendar": {
     "requestRejected": "Google heeft dit item geweigerd. Controleer de datum en tijd en probeer het opnieuw.",
+    "calendarReadOnly": "Deze Google-agenda is alleen-lezen voor je account, dus Google heeft de wijziging niet overgenomen.",
     "connectFailed": "Kan geen verbinding maken met Google Calendar. Probeer het zo meteen opnieuw.",
     "reconnectNeeded": "Je verbinding met Google Calendar is verlopen. Verbreek de verbinding en maak opnieuw verbinding.",
     "misconfigured": "Google Calendar is niet juist geconfigureerd. Neem contact op met support als dit blijft gebeuren.",

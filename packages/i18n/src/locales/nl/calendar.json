@@ -182,7 +182,8 @@
       "couldNotEditThisEventTryAgain": "Kan deze afspraak niet bewerken. Probeer het opnieuw.",
       "failedToDeleteEvent": "Kan afspraak niet verwijderen",
       "couldNotUnsnoozeInboxItem": "Kan uitstel niet opheffen.",
-      "couldNotRescheduleInboxItem": "Kan niet opnieuw plannen."
+      "couldNotRescheduleInboxItem": "Kan niet opnieuw plannen.",
+      "writeNotSynced": "Wijziging niet opgeslagen in je agenda"
     },
     "inboxSnoozePopover": {
       "title": "Uitgesteld inboxitem",

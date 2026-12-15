@@ -182,7 +182,8 @@
       "couldNotEditThisEventTryAgain": "Tidak dapat mengedit acara ini. Cuba lagi.",
       "failedToDeleteEvent": "Gagal memadam acara",
       "couldNotUnsnoozeInboxItem": "Tidak dapat menyahtunda.",
-      "couldNotRescheduleInboxItem": "Tidak dapat menjadualkan semula."
+      "couldNotRescheduleInboxItem": "Tidak dapat menjadualkan semula.",
+      "writeNotSynced": "Perubahan tidak disimpan ke kalendar anda"
     },
     "inboxSnoozePopover": {
       "title": "Item peti masuk yang ditunda",

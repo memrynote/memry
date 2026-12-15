@@ -182,7 +182,8 @@
       "couldNotEditThisEventTryAgain": "Nije moguće urediti ovaj događaj. Pokušajte ponovno.",
       "failedToDeleteEvent": "Brisanje događaja nije uspjelo",
       "couldNotUnsnoozeInboxItem": "Nije moguće poništiti odgodu.",
-      "couldNotRescheduleInboxItem": "Nije moguće promijeniti termin."
+      "couldNotRescheduleInboxItem": "Nije moguće promijeniti termin.",
+      "writeNotSynced": "Promjena nije spremljena u vaš kalendar"
     },
     "inboxSnoozePopover": {
       "title": "Odgođena stavka u ulaznom pretincu",
