@@ -21146,8 +21146,6 @@ public func FfiConverterTypeIndexableAttachmentRecord_lower(_ value: IndexableAt
 
 /**
  * A run of inline content that shares one set of marks.
- *
- * Serde because `note_previews` caches a note's first runs as JSON.
  */
 public struct InlineRun: Equatable, Hashable {
     public var text: String
