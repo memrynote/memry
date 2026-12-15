@@ -2906,6 +2906,7 @@ export type CalendarProjectionItemView = {
 	isOccurrence?: boolean | null,
 	color?: CalendarEventColor | null,
 	displayColor?: string | null,
+	responseStatus?: CalendarResponseStatus | null,
 	task?: CalendarTaskMetaView | null,
 };
 
@@ -2937,6 +2938,9 @@ export type CalendarRangeInput = {
 export type CalendarRangeView = {
 	items: CalendarProjectionItemView[],
 };
+
+/**  The user's reply to an invite (`CalendarEventAttendeeRecord.responseStatus`). */
+export type CalendarResponseStatus = "needsAction" | "declined" | "tentative" | "accepted";
 
 /**  `SearchCalendarEventsSchema`. */
 export type CalendarSearchInput = {
