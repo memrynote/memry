@@ -1,7 +1,15 @@
 import assert from 'node:assert/strict'
 import childProcess from 'node:child_process'
 import { EventEmitter } from 'node:events'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync
+} from 'node:fs'
 import { syncBuiltinESMExports } from 'node:module'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
@@ -11,6 +19,69 @@ import { fileURLToPath } from 'node:url'
 import { readInputs } from './compare.mjs'
 import { fixtures } from './fixtures.test-helper.mjs'
 import { runSyncPass } from './run-sync-pass.mjs'
+
+it('prepares a cold Node ABI privately for each installed native version', (t) => {
+  const root = mkdtempSync(path.join(tmpdir(), 'sync-native-test-'))
+  t.after(() => rmSync(root, { recursive: true, force: true }))
+  const scratch = path.join(root, 'scratch')
+  const script = path.join(root, 'scripts/perf/sync-native.mjs')
+  mkdirSync(path.dirname(script), { recursive: true })
+  mkdirSync(scratch)
+  copyFileSync(new URL('./sync-native.mjs', import.meta.url), script)
+  const compiler = path.join(root, 'node_modules/node-gyp/bin/node-gyp.js')
+  mkdirSync(path.dirname(compiler), { recursive: true })
+  writeFileSync(
+    compiler,
+    `
+    const fs = require('node:fs')
+    const assert = require('node:assert/strict')
+    assert(process.argv.includes('rebuild'))
+    assert(process.argv.some(arg => arg.startsWith('--nodedir=')))
+    assert(!fs.existsSync('build'))
+    fs.mkdirSync('build/Release', { recursive: true })
+    fs.copyFileSync('binding.gyp', 'build/Release/fixture.node')
+  `
+  )
+  const files = ['better-sqlite3@12', 'keytar@7', 'classic-level@1', 'classic-level@3'].map(
+    (id) => {
+      const dir = path.join(root, 'node_modules/.pnpm', id, 'node_modules', id.split('@')[0])
+      mkdirSync(path.join(dir, 'build/Release'), { recursive: true })
+      writeFileSync(path.join(dir, 'binding.gyp'), id)
+      const file = path.join(dir, 'build/Release/fixture.node')
+      writeFileSync(file, 'electron')
+      return file
+    }
+  )
+  const options = {
+    encoding: 'utf8',
+    timeout: 10000,
+    env: { ...process.env, MEMRY_PERF_SYNC_DIR: scratch }
+  }
+  const prepared = childProcess.spawnSync(process.execPath, [script], options)
+  assert.equal(prepared.status, 0, prepared.stderr)
+  const probe = childProcess.spawnSync(
+    process.execPath,
+    [
+      '--import',
+      script,
+      '--input-type=module',
+      '-e',
+      `
+    import { fileURLToPath, pathToFileURL } from 'node:url'
+    for (const file of process.argv.slice(1)) console.log(fileURLToPath(import.meta.resolve(pathToFileURL(file).href)))
+  `,
+      ...files
+    ],
+    options
+  )
+  assert.equal(probe.status, 0, probe.stderr)
+  const resolved = probe.stdout.trim().split(/\r?\n/)
+  for (const [i, file] of files.entries()) {
+    assert.equal(readFileSync(file, 'utf8'), 'electron')
+    assert.ok(resolved[i].startsWith(scratch + path.sep))
+    assert.equal(readFileSync(resolved[i], 'utf8'), path.relative(root, file).split(path.sep)[2])
+  }
+})
 
 for (const [name, patch] of Object.entries({
   'one run': { runs: [10] },

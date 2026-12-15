@@ -21,9 +21,7 @@ const NOTES: usize = 1000;
 // Direct ignored-test invocations must not feed arbitrary files either. Hold
 // exactly the verified bytes, not paths that will be reopened during seeding.
 pub(super) fn checked_seed() -> Vec<(PathBuf, String)> {
-    let scratch =
-        PathBuf::from(std::env::var_os("MEMRY_PERF_SYNC_DIR").expect("run-sync-pass.mjs"));
-    let root = scratch.join("seed");
+    let root = scratch().join("seed");
     assert_eq!(
         root,
         PathBuf::from(std::env::var_os("MEMRY_BENCH_VAULT").unwrap())
@@ -65,11 +63,61 @@ async fn snapshots(driver: &SyncDriver) -> usize {
     round.pushed
 }
 
+fn scratch() -> PathBuf {
+    PathBuf::from(std::env::var_os("MEMRY_PERF_SYNC_DIR").expect("run-sync-pass.mjs"))
+}
+
+fn device_dir() -> tempfile::TempDir {
+    tempfile::tempdir_in(scratch()).unwrap()
+}
+
+#[test]
+fn interrupted_devices_stay_in_wrapper_scratch() {
+    if std::env::var_os("MEMRY_SYNC_SCRATCH_CHILD").is_some() {
+        let sender = device_dir();
+        let receiver = vault_env::env_in_dir(device_dir(), "vault", |_| None);
+        std::fs::write(sender.path().join("sender"), []).unwrap();
+        receiver.write("receiver.md", "receiver");
+        // Simulate interruption: neither TempDir destructor runs.
+        std::process::exit(17);
+    }
+    let root = tempfile::tempdir().unwrap();
+    let scratch = tempfile::tempdir_in(root.path()).unwrap();
+    let cargo = tempfile::tempdir_in(root.path()).unwrap();
+    let status = std::process::Command::new(std::env::current_exe().unwrap())
+        .args([
+            "--exact",
+            "first::interrupted_devices_stay_in_wrapper_scratch",
+        ])
+        .env("MEMRY_SYNC_SCRATCH_CHILD", "1")
+        .env("MEMRY_PERF_SYNC_DIR", scratch.path())
+        .env("TMPDIR", cargo.path())
+        .env("TMP", cargo.path())
+        .env("TEMP", cargo.path())
+        .status()
+        .unwrap();
+    assert_eq!(status.code(), Some(17));
+    let devices: Vec<_> = scratch
+        .path()
+        .read_dir()
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .collect();
+    assert!(devices.iter().any(|dir| dir.join("sender").is_file()));
+    assert!(
+        devices
+            .iter()
+            .any(|dir| dir.join("vault/receiver.md").is_file())
+    );
+    scratch.close().unwrap();
+    assert_eq!(cargo.path().read_dir().unwrap().count(), 0);
+}
+
 async fn populate(
     server: &mut Server,
     files: &[(PathBuf, String)],
 ) -> BTreeMap<String, (String, String)> {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = device_dir();
     let a = Device::new(server, 0, dir.path());
     assert_eq!(a.seed(files), NOTES);
     let driver = a.driver().await;
@@ -154,9 +202,14 @@ async fn receive(b: &Device, disk: &vault_env::Env) -> (SyncDriver, usize) {
 }
 
 pub(super) async fn sample(files: &[(PathBuf, String)], run: usize) -> Value {
-    let mut server = Server::start_with_env(&[("MEMRY_PERF_SYNC", "1"), ("DEVICES", "2")]);
+    let scratch = scratch();
+    let mut server = Server::start_with_env(&[
+        ("MEMRY_PERF_SYNC", "1"),
+        ("DEVICES", "2"),
+        ("TMPDIR", scratch.to_str().unwrap()),
+    ]);
     let source = populate(&mut server, files).await;
-    let mut disk = vault_env::env(|store| {
+    let mut disk = vault_env::env_in_dir(device_dir(), "vault", |store| {
         Device::sign_in(&server, 1, &store);
         Some(NotesIdentity::new(store))
     });

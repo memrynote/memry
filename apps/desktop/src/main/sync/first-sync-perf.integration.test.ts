@@ -15,6 +15,8 @@
  * in-memory store), the billing, account-binding and account-key checks that need a signed-in
  * account, and the CRDT store's child-process preflight. The bench builds both worker bundles before starting sync.
  */
+import { once } from 'node:events'
+import { Worker as ProbeWorker } from 'worker_threads'
 import { afterAll, describe, expect, it, vi } from 'vitest'
 import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
@@ -35,16 +37,36 @@ vi.mock('worker_threads', async (importOriginal) => {
         path.dirname(filename) !== path.join(bench.root, 'workers')
       )
         return
-      this.once('message', (message: unknown) => {
+      const session = bench.ready
+      let ready = false
+      this.on('message', (message: unknown) => {
         if (
           message &&
           typeof message === 'object' &&
           'type' in message &&
           message.type === 'ready'
         ) {
-          bench.ready.add(path.basename(filename))
+          ready = true
+          if (path.basename(filename) === 'sync-worker.js') session.add('sync-worker.js')
         }
       })
+      // The converter survives vault switches. Count only a job dispatched
+      // by this device on a thread that completed its own handshake.
+      if (path.basename(filename) === 'converter-worker.js') {
+        const send = this.postMessage.bind(this)
+        this.postMessage = (message: unknown, transfer) => {
+          send(message, transfer)
+          if (
+            ready &&
+            message &&
+            typeof message === 'object' &&
+            'type' in message &&
+            message.type === 'job'
+          ) {
+            bench.ready.add('converter-worker.js')
+          }
+        }
+      }
     }
   }
   return { ...actual, Worker }
@@ -432,6 +454,65 @@ async function contents() {
   return bodies
 }
 
+function beginDevice(): void {
+  bench.ready = new Set()
+  bench.elevated = false
+}
+
+function verifyWorkers(): void {
+  for (const entry of Object.keys(WORKERS)) {
+    if (!bench.ready.has(`${entry}.js`)) throw new Error(`${entry} unavailable for this device`)
+  }
+}
+
+it.skipIf(process.env.MEMRY_PERF_SYNC === '1')(
+  'rejects stale worker evidence across devices and samples',
+  async () => {
+    bench.root = await mkdtemp(path.join(os.tmpdir(), 'sync-worker-test-'))
+    const workers: ProbeWorker[] = []
+    try {
+      await mkdir(path.join(bench.root, 'workers'))
+      async function start(name: string) {
+        const file = path.join(bench.root, 'workers', name)
+        await writeFile(
+          file,
+          `
+        const { parentPort } = require('worker_threads')
+        parentPort.on('message', msg => parentPort.postMessage(msg))
+        parentPort.postMessage({ type: 'ready' })
+      `
+        )
+        const worker = new ProbeWorker(file)
+        workers.push(worker)
+        await once(worker, 'message')
+        return worker
+      }
+      async function convert(worker: ProbeWorker) {
+        worker.postMessage({ type: 'job', jobId: 1 })
+        await once(worker, 'message')
+      }
+      const converter = await start('converter-worker.js')
+      for (let sample = 0; sample < 2; sample++) {
+        beginDevice()
+        await convert(converter)
+        expect(verifyWorkers).toThrow('sync-worker unavailable')
+        const crypto = await start('sync-worker.js')
+        verifyWorkers()
+        await crypto.terminate()
+        beginDevice()
+        await start('sync-worker.js')
+        expect(verifyWorkers).toThrow('converter-worker unavailable')
+        await convert(converter)
+        verifyWorkers()
+      }
+    } finally {
+      await Promise.all(workers.map((worker) => worker.terminate()))
+      await rm(bench.root, { recursive: true, force: true })
+      bench.root = ''
+    }
+  }
+)
+
 describe.skipIf(process.env.MEMRY_PERF_SYNC !== '1')(
   'first sync of the bench vault, Electron',
   () => {
@@ -469,7 +550,10 @@ describe.skipIf(process.env.MEMRY_PERF_SYNC !== '1')(
           await openSignedOut(vaultA)
           const vaultId = getOrCreateVaultUuid(getDatabase())
           await signIn(server, userId, await seedDevice(server, userId, 'a'), masterKey)
+          beginDevice()
           await pushBenchVault()
+          expect(getActiveRuntime()?.workerBridge.isRunning).toBe(true)
+          verifyWorkers()
           const source = await contents()
           console.log(`A pushed and verified ${source.size} notes`)
           await closeVault()
@@ -481,13 +565,14 @@ describe.skipIf(process.env.MEMRY_PERF_SYNC !== '1')(
           adoptVaultLocally(getDatabase(), vaultId)
           await signIn(server, userId, await seedDevice(server, userId, 'b'), masterKey)
 
-          bench.elevated = false
+          beginDevice()
           const started = performance.now()
           await startSyncRuntime()
           await until('B applying the bench vault and draining pushes', PULL_DEADLINE_MS, settled)
           const passMs = performance.now() - started
           expect(bench.elevated).toBe(true)
-          expect(bench.ready).toEqual(new Set(['sync-worker.js', 'converter-worker.js']))
+          expect(getActiveRuntime()?.workerBridge.isRunning).toBe(true)
+          verifyWorkers()
           const received = await contents()
           for (const [id, body] of source) {
             const copy = received.get(id)

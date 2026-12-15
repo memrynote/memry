@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Step 41: run one service producer against a private seed and Miniflare.
-// Electron reads ensure-native.sh's Node cache, never switches the checkout ABI.
+// Electron reuses Node binaries or builds private copies, never switching the checkout ABI.
 import { spawn, spawnSync } from 'node:child_process'
 import {
   existsSync,
@@ -137,7 +137,8 @@ export async function runSyncPass(argv) {
         deadline
       )
     } else {
-      const preload = new URL('./sync-native.mjs', import.meta.url).href
+      const preload = new URL('./sync-native.mjs', import.meta.url)
+      await run(process.execPath, [fileURLToPath(preload)], DESKTOP, env, deadline)
       await run(
         process.execPath,
         [
