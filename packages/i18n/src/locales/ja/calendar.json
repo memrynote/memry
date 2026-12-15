@@ -182,7 +182,8 @@
       "couldNotEditThisEventTryAgain": "この予定を編集できませんでした。もう一度お試しください。",
       "failedToDeleteEvent": "予定を削除できませんでした",
       "couldNotUnsnoozeInboxItem": "スヌーズを解除できませんでした。",
-      "couldNotRescheduleInboxItem": "日程を変更できませんでした。"
+      "couldNotRescheduleInboxItem": "日程を変更できませんでした。",
+      "writeNotSynced": "変更はカレンダーに保存されませんでした"
     },
     "inboxSnoozePopover": {
       "title": "スヌーズ中のインボックス項目",

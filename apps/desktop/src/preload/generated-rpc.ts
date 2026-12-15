@@ -41,6 +41,7 @@ const eventChannels = {
   "onVoiceModelProgress": "settings:voiceModelProgress",
   "onSettingsOpenRequested": "settings:openSection",
   "onCalendarChanged": "calendar:changed",
+  "onCalendarWriteFailed": "calendar:write-failed",
   "onCanvasCreated": "canvas:created",
   "onCanvasUpdated": "canvas:updated",
   "onCanvasDeleted": "canvas:deleted",

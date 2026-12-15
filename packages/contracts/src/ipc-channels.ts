@@ -881,7 +881,8 @@ export const CalendarChannels = {
     UPDATE_ICS_CALENDAR: 'calendar:update-ics'
   },
   events: {
-    CHANGED: 'calendar:changed'
+    CHANGED: 'calendar:changed',
+    WRITE_FAILED: 'calendar:write-failed'
   }
 } as const
 

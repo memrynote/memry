@@ -610,6 +610,7 @@ const createMockApi = () => ({
   onProjectDeleted: vi.fn().mockReturnValue(() => {}),
   onSettingsChanged: vi.fn().mockReturnValue(() => {}),
   onCalendarChanged: vi.fn().mockReturnValue(() => {}),
+  onCalendarWriteFailed: vi.fn().mockReturnValue(() => {}),
   onJournalEntryCreated: vi.fn().mockReturnValue(() => {}),
   onJournalEntryUpdated: vi.fn().mockReturnValue(() => {}),
   onJournalEntryDeleted: vi.fn().mockReturnValue(() => {}),

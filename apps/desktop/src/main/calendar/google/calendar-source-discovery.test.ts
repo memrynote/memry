@@ -136,6 +136,38 @@ describe('discoverGoogleCalendarSources', () => {
     expect(row?.lastSyncedAt).toBe('2026-08-08T00:00:00.000Z')
   })
 
+  it("records the account's access role, keeping the sync-token keys beside it (#7367)", async () => {
+    await discoverGoogleCalendarSources(db, stubClient(), 'work@example.com')
+
+    const holidaysId = 'google-calendar:holidays@group.v.calendar.google.com'
+    const seeded = db.select().from(calendarSources).where(eq(calendarSources.id, holidaysId)).get()
+    upsertCalendarSource(db, { ...seeded!, metadata: { cursorUnproven: true } })
+
+    await discoverGoogleCalendarSources(
+      db,
+      stubClient([
+        { ...REMOTE_CALENDARS[0], accessRole: 'owner' },
+        REMOTE_CALENDARS[1],
+        { ...REMOTE_CALENDARS[2], accessRole: 'reader' }
+      ]),
+      'work@example.com'
+    )
+
+    const metadata = Object.fromEntries(
+      db
+        .select()
+        .from(calendarSources)
+        .where(eq(calendarSources.kind, 'calendar'))
+        .all()
+        .map((row) => [row.remoteId, row.metadata])
+    )
+    expect(metadata).toEqual({
+      'work@example.com': { accessRole: 'owner' },
+      'team-standup@group.calendar.google.com': null,
+      'holidays@group.v.calendar.google.com': { cursorUnproven: true, accessRole: 'reader' }
+    })
+  })
+
   it('revives a calendar archived by an earlier disconnect', async () => {
     await discoverGoogleCalendarSources(db, stubClient(), 'work@example.com')
 

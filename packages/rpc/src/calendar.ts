@@ -23,6 +23,7 @@ import {
   type CheckProviderWriterCompatSchema,
   type DiscoverProviderCalendarsSchema,
   type CalendarChangedEvent,
+  type CalendarWriteFailedEvent,
   type CalendarDeleteResponse,
   type CalendarEventListResponse,
   type CalendarEventMutationResponse,
@@ -83,6 +84,7 @@ export type DiscoverProviderCalendarsInput = z.input<typeof DiscoverProviderCale
 
 export type {
   CalendarChangedEvent,
+  CalendarWriteFailedEvent,
   CalendarDeleteResponse,
   CalendarEventListResponse,
   CalendarEventMutationResponse,
@@ -283,7 +285,10 @@ export const calendarRpc = defineDomain({
     })
   },
   events: {
-    onCalendarChanged: defineEvent<CalendarChangedEvent>(CalendarChannels.events.CHANGED)
+    onCalendarChanged: defineEvent<CalendarChangedEvent>(CalendarChannels.events.CHANGED),
+    onCalendarWriteFailed: defineEvent<CalendarWriteFailedEvent>(
+      CalendarChannels.events.WRITE_FAILED
+    )
   }
 })
 

@@ -5,7 +5,11 @@ import { calendarSources } from '@memry/db-schema/schema/calendar-sources'
 import { calendarExternalEvents } from '@memry/db-schema/schema/calendar-external-events'
 import { calendarEvents } from '@memry/db-schema/schema/calendar-events'
 import { calendarBindings } from '@memry/db-schema/schema/calendar-bindings'
-import { promoteExternalEvent, ExternalEventNotFoundError } from './promote-external-event'
+import {
+  promoteExternalEvent,
+  ExternalEventNotFoundError,
+  ExternalEventReadOnlyError
+} from './promote-external-event'
 import type { DataDb } from '../database'
 
 const CAL_SOURCE_ID = 'google-calendar:work-remote'
@@ -200,6 +204,21 @@ describe('promoteExternalEvent (M2)', () => {
     expect(row?.visibility).toBe('private')
     expect(row?.colorId).toBe('9')
     expect(row?.conferenceData).toEqual(conferenceData)
+  })
+
+  it('#given a Google calendar the account can only read #when promoted #then refuses and copies nothing (#7367)', () => {
+    dbResult.db
+      .update(calendarSources)
+      .set({ metadata: { accessRole: 'reader' } })
+      .where(eq(calendarSources.id, CAL_SOURCE_ID))
+      .run()
+    seedExternalEvent(dbResult.db)
+
+    expect(() => promoteExternalEvent(db, { externalEventId: EXTERNAL_ID })).toThrow(
+      ExternalEventReadOnlyError
+    )
+    expect(dbResult.db.select().from(calendarEvents).all()).toHaveLength(0)
+    expect(dbResult.db.select().from(calendarBindings).all()).toHaveLength(0)
   })
 
   it('#given the mirror source row vanishes before promote runs #when promoted #then throws ExternalEventNotFoundError because the FK CASCADE already removed the mirror', () => {

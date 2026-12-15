@@ -18,6 +18,8 @@ export interface GoogleCalendarDescriptor {
   timezone: string | null
   color: string | null
   isPrimary: boolean
+  /** Google's `accessRole` for this account: `owner`, `writer`, `reader` or `freeBusyReader`. */
+  accessRole?: string | null
 }
 
 /**

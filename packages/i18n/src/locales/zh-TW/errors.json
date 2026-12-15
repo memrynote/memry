@@ -134,6 +134,7 @@
   },
   "googleCalendar": {
     "requestRejected": "Google 拒絕了此項目。請檢查其日期和時間，然後再試一次。",
+    "calendarReadOnly": "這個 Google 日曆對你的帳號是唯讀的，因此 Google 沒有接受這項變更。",
     "connectFailed": "無法連結 Google Calendar，請稍後再試一次。",
     "reconnectNeeded": "Google Calendar 連線已過期，請中斷連結後重新連結。",
     "misconfigured": "Google Calendar 的設定不正確。若持續發生，請聯絡支援團隊。",

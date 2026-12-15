@@ -639,6 +639,17 @@ export interface CalendarChangedEvent {
   id: string
 }
 
+/**
+ * A local change its calendar provider refused for a reason a retry will not
+ * change, such as a calendar the account can only read (#7367). The change
+ * stays in MemryNote only. `message` says why, in the user's language.
+ */
+export interface CalendarWriteFailedEvent {
+  sourceType: 'event' | 'task' | 'reminder' | 'inbox_snooze'
+  sourceId: string
+  message: string
+}
+
 export interface CalendarEventMutationResponse {
   success: boolean
   event: CalendarEventRecord | null

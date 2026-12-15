@@ -33,7 +33,8 @@ const GoogleCalendarListItemSchema = z.object({
   summary: z.string().optional(),
   timeZone: z.string().optional(),
   backgroundColor: z.string().optional(),
-  primary: z.boolean().optional()
+  primary: z.boolean().optional(),
+  accessRole: z.string().optional()
 })
 
 const GoogleCalendarListSchema = z.object({
@@ -159,7 +160,8 @@ function mapCalendar(item: z.infer<typeof GoogleCalendarListItemSchema>): Google
     title: item.summary ?? item.id,
     timezone: item.timeZone ?? null,
     color: item.backgroundColor ?? null,
-    isPrimary: item.primary ?? false
+    isPrimary: item.primary ?? false,
+    accessRole: item.accessRole ?? null
   }
 }
 
@@ -446,7 +448,7 @@ async function throwCalendarApiFailure(
     ...requestContext
   })
   const error = new Error(
-    userMessageForCalendarApiError({ status: response.status, apiStatus })
+    userMessageForCalendarApiError({ status: response.status, apiStatus, apiReason })
   ) as Error & {
     status?: number
     apiStatus?: string
@@ -695,7 +697,8 @@ export function createGoogleCalendarClient(
         }
       })
 
-      if (!response.ok && response.status !== 404) {
+      // 404 and 410 (an event already cancelled, as by another device's delete): it is gone.
+      if (!response.ok && response.status !== 404 && response.status !== 410) {
         await throwCalendarApiFailure(response, 'delete Google calendar event')
       }
     },

@@ -134,6 +134,7 @@
   },
   "googleCalendar": {
     "requestRejected": "Google đã từ chối mục này. Kiểm tra ngày và giờ của mục đó, rồi thử lại.",
+    "calendarReadOnly": "Lịch Google này chỉ cho phép tài khoản của bạn xem, nên Google không nhận thay đổi.",
     "connectFailed": "Không thể kết nối với Google Calendar. Vui lòng thử lại sau giây lát.",
     "reconnectNeeded": "Kết nối Google Calendar của bạn đã hết hạn. Vui lòng ngắt kết nối rồi kết nối lại.",
     "misconfigured": "Google Calendar chưa được cấu hình đúng. Vui lòng liên hệ hỗ trợ nếu việc này tiếp diễn.",

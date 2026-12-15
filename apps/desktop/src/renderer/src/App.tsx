@@ -80,6 +80,7 @@ import { useFolderNoteShortcutsRuntime } from '@/hooks/use-folder-note-shortcuts
 import { onOpenSettingsRequested } from '@/lib/settings-navigation'
 import { useFolderViewEvents } from '@/hooks/use-folder-view-events'
 import { useCalendarChangeEvents } from '@/hooks/use-calendar-change-events'
+import { useCalendarWriteFailures } from '@/hooks/use-calendar-write-failures'
 import { useJournalChangeEvents } from '@/hooks/use-journal-change-events'
 import { useIndexRecoveryNotice } from '@/hooks/use-index-recovery-notice'
 import { useVaultLockRestoreNotice } from '@/hooks/use-vault-lock-restore-notice'
@@ -281,6 +282,7 @@ const AppContent = (): React.JSX.Element => {
   useVaultLockRestoreNotice() // Says so when a locked note's outside edit was undone
   useFolderViewEvents() // Global cache invalidation for folder-view tabs
   useCalendarChangeEvents() // Global cache invalidation for calendar ranges in background tabs
+  useCalendarWriteFailures() // Says so when a calendar provider refused a change
   useJournalChangeEvents() // Global cache invalidation for journal entries/heatmaps in background tabs
   useCloseTabsOnEntityDelete() // A deleted canvas takes its tabs with it, in every group
   useStickyOpenTarget() // The sticky's Open shows what a send created
