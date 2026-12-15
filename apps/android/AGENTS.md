@@ -20,7 +20,7 @@ This directory owns the native Android app, a Jetpack Compose shell over the Rus
 ## Build and emulators
 
 - Agents use the AVDs `memry-agent` (API 37, Google Play image, 16 KB pages) and `memry-agent-min` (API 31).
-- `memry-kaan` and `Medium_Phone_API_37.0` are Kaan's emulators. Agents never start, stop, wipe, or install on them.
+- `memry-kaan` is Kaan's emulator. Agents never start, stop, wipe, or install on it.
 
 ## Play internal testing
 
