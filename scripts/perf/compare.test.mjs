@@ -29,6 +29,7 @@ function gate(...args) {
 /** Every reference-Mac input, fast, with `over` replacing single inputs by flag. */
 function referenceArgs(name, over = {}) {
   const inputs = {
+    '--machine': 'reference-mac',
     '--launch': make.launch(`${name}-launch`, [FAST_RUN, FAST_RUN, FAST_RUN]),
     '--queries': make.queries(`${name}-queries`, FAST_QUERIES),
     '--memory-home': make.memory(`${name}-home`, 'home', 400),
@@ -41,11 +42,7 @@ function referenceArgs(name, over = {}) {
     '--electron': make.values(`${name}-electron`, ELECTRON_VALUES),
     ...over
   }
-  return [
-    '--machine',
-    'reference-mac',
-    ...Object.entries(inputs).flatMap(([flag, file]) => (file ? [flag, file] : []))
-  ]
+  return Object.entries(inputs).flatMap(([flag, value]) => (value ? [flag, value] : []))
 }
 
 const REFERENCE_BUDGETS = loadBudgets().filter((b) => b.machines.includes('reference-mac'))
@@ -309,6 +306,37 @@ describe('perf budget gate', () => {
       /window_created_ms \(launch-bench\) has no runner baseline: it is absent from .*ci-ubuntu\.json/
     )
     assert.doesNotMatch(result.stderr, /renderer_note_readable_ms \(launch-bench\) is/)
+  })
+
+  it('allows no growth from a zero CI baseline and reports no ratio', () => {
+    const launch = make.launch('zero-ready', [
+      { ...FAST_RUN, timeline: { ...FAST_RUN.timeline, appReadyMs: 0 } }
+    ])
+    const baseline = path.join(dir, 'zero-baseline.json')
+    const args = referenceArgs('zero', { '--machine': 'ci-ubuntu-22.04', '--launch': launch })
+    const written = gate(...args, '--values-out', baseline)
+    assert.equal(written.status, 0, written.stderr)
+
+    const unchanged = gate(...args, '--ci-baseline', baseline)
+    assert.equal(unchanged.status, 0, unchanged.stderr)
+    assert.match(
+      unchanged.stdout,
+      /launch-app-ready@ci-baseline .*\| 0 ms \| 0 ms \| \+15% baseline \| pass \|/
+    )
+
+    const growth = gate(
+      ...referenceArgs('growth', { '--machine': 'ci-ubuntu-22.04', '--ci-baseline': baseline })
+    )
+    assert.equal(growth.status, 1)
+    assert.match(
+      growth.stdout,
+      /launch-app-ready@ci-baseline .*\| 120 ms \| 0 ms \| \+15% baseline \| fail \|/
+    )
+    assert.match(
+      growth.stderr,
+      /app_ready_ms .*120 ms.*runner baseline 0 ms.*launch-app-ready@ci-baseline/
+    )
+    assert.doesNotMatch(growth.stderr, /NaN|Infinity|\dx/)
   })
 
   it('writes the measured numbers as a values file the gate reads back as Electron', () => {
