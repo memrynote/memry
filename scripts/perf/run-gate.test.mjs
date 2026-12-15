@@ -73,6 +73,13 @@ function gate(dir, ...args) {
 describe('perf:gate', () => {
   it('gates a full reference-Mac run and reports the chip and the e2e difference', () => {
     const dir = runDir('pass')
+    // The middle total and middle WebView subtotal need not come from the same run.
+    const noteFile = path.join(dir, 'memory-note.json')
+    const note = JSON.parse(readFileSync(noteFile, 'utf8'))
+    Object.assign(note.runs[0].subtotals, { totalMiB: 438.2, webviewMiB: 225 })
+    Object.assign(note.runs[1].subtotals, { totalMiB: 470, webviewMiB: 220.3 })
+    Object.assign(note.runs[2].subtotals, { totalMiB: 450, webviewMiB: 240 })
+    writeFileSync(noteFile, JSON.stringify(note))
     const result = gate(dir)
     assert.equal(result.status, 0, result.stderr)
     assert.match(result.name, /^\d{4}-\d{2}-\d{2}-(macos|windows|linux)\.md$/)
@@ -103,10 +110,27 @@ describe('perf:gate', () => {
     ['memory-home', 'meta.runs', (report) => (report.meta.runs = 4)],
     ['memory-note', 'runs.length', (report) => report.runs.pop()],
     ['electron-memory-note', 'meta.idleSeconds', (report) => (report.meta.idleSeconds = 30)],
-    ['memory-home-e2e', 'meta.idleSeconds', (report) => delete report.meta.idleSeconds]
+    ['memory-home-e2e', 'meta.idleSeconds', (report) => delete report.meta.idleSeconds],
+    ['memory-note', 'runs[2]', (report) => (report.runs[2] = null)],
+    ['memory-home', 'subtotals.totalMiB', (report) => delete report.runs[0].subtotals.totalMiB],
+    [
+      'electron-memory-home',
+      'subtotals.webviewMiB',
+      (report) => {
+        report.runs[1].subtotals.webviewMiB = '450'
+      }
+    ],
+    [
+      'memory-note',
+      'median.totalMiB',
+      (report) => {
+        for (const run of report.runs) run.subtotals.totalMiB = 600
+      }
+    ],
+    ['memory-note', 'median.webviewMiB', (report) => (report.median.webviewMiB = 224.9)]
   ]) {
     it(`rejects a replay with invalid ${producer} ${field} despite passing medians`, () => {
-      const dir = runDir(`invalid-${producer}`)
+      const dir = runDir(`invalid-${producer}-${field}`)
       const file = path.join(dir, `${producer}.json`)
       const report = JSON.parse(readFileSync(file, 'utf8'))
       corrupt(report)

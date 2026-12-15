@@ -123,6 +123,20 @@ function readMemory(file, scenario, side, acceptance) {
     if (report.meta?.idleSeconds !== MEMORY_IDLE_SECONDS) {
       throw new Error(`${file}: meta.idleSeconds must be ${MEMORY_IDLE_SECONDS}`)
     }
+    // With three runs, xtask's middle byte count rounds to the middle reported MiB value.
+    for (const metric of ['totalMiB', 'webviewMiB']) {
+      const samples = report.runs.map((run, index) => {
+        const value = run?.subtotals?.[metric]
+        if (!Number.isFinite(value)) {
+          throw new Error(`${file}: runs[${index}].subtotals.${metric} must be finite`)
+        }
+        return value
+      })
+      const expected = median(samples)
+      if (report.median?.[metric] !== expected) {
+        throw new Error(`${file}: median.${metric} must match the sample median of ${expected} MiB`)
+      }
+    }
   }
   // #3558 Acceptance: the report shows the web view subtotal.
   if (!Number.isFinite(report.median?.webviewMiB)) {
