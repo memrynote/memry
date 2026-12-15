@@ -426,6 +426,54 @@ fn a_rename_stopped_after_its_first_note_is_finished_by_the_next_open_writing_no
 }
 
 #[test]
+fn an_interrupted_project_rename_is_recoverable_without_blocking_other_fields() {
+    let linked = "---\nproject: [Work]\n---\n";
+    let changed = "---\nClient: [Work]\n---\n";
+    let vault = opened(&[("A.md", linked), ("B.md", changed), ("Ahmet.md", AHMET)]);
+    let raw = r#"{"from":"project","to":"Client","runId":"legacy","progress":1}"#;
+    vault
+        .e
+        .core()
+        .db_handle()
+        .call_blocking(|conn| {
+            conn.execute(
+                "INSERT INTO meta(key,value) VALUES('tags.fieldRenameJob',?1)",
+                [raw],
+            )
+            .unwrap();
+            Ok(())
+        })
+        .unwrap();
+
+    for _ in 0..2 {
+        assert!(
+            vault
+                .schemas()
+                .resume_field_rename(&|| false)
+                .unwrap()
+                .is_none()
+        );
+    }
+    assert!(!vault.job());
+    rename(&vault, "Phone", "Mobile").unwrap();
+    assert!(vault.e.read("Ahmet.md").contains("Mobile:"));
+    assert_eq!(vault.e.read("A.md"), linked);
+    assert_eq!(vault.e.read("B.md"), changed);
+    let copies: i64 = vault
+        .e
+        .core()
+        .db_handle()
+        .call_blocking(|conn| {
+            Ok(conn.query_row(
+            "SELECT count(*) FROM meta WHERE key GLOB 'tags.fieldRenameRecovery.*' AND value = ?1",
+            [raw], |row| row.get(0),
+        ).unwrap())
+        })
+        .unwrap();
+    assert_eq!(copies, 1);
+}
+
+#[test]
 fn a_vault_wide_rename_cannot_unlink_project_notes() {
     let note = "---\nPhone: 123\nproject: [Work]\n---\nBody\n";
     let vault = opened(&[("Plan.md", note)]);

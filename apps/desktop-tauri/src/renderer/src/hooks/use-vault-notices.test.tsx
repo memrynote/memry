@@ -84,6 +84,20 @@ beforeEach(() => {
 })
 
 describe('useVaultNotices (#3531 14l)', () => {
+  it('names both keys when an interrupted project rename is set aside', async () => {
+    mocks.vaultNoticesList.mockResolvedValue(
+      listOf([{ kind: 'fieldRenameStopped', from: 'project', to: 'Client' }])
+    )
+    renderHook(() => useVaultNotices())
+    await waitFor(() => expect(mocks.toast.warning).toHaveBeenCalledTimes(1))
+    expect(lastOptions()).toMatchObject({ duration: Infinity, closeButton: true })
+    const hint = render(<>{lastOptions().description}</>)
+    expect(hint.getByText('project')).toBeVisible()
+    expect(hint.getByText('Client')).toBeVisible()
+    expect(hint.container).toHaveTextContent(/reserved/)
+    await changeTo([])
+  })
+
   it('shows the open vault’s notice once it subscribes, and reveals the config file', async () => {
     // The open raised it before the window existed: no event reached it, the list holds it.
     mocks.vaultNoticesList.mockResolvedValue(listOf([CONFIG]))
