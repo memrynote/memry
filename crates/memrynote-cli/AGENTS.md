@@ -6,9 +6,9 @@ This crate builds `memrynote`, the command line for a user's vault, as a port of
 
 ## Layout
 
-- `src/lib.rs` owns dispatch. `run` handles the four registry commands (`src/registry.rs`), then the migration guard, then opens the vault and runs the group. `group` has one match arm per command group of `route`: its `opener`, which reads the whole command line (subcommand and action, as `tags categories list` and `tags categories create` differ) and returns an `Opener`. Each `Opener` variant carries a runner typed on the handle its open gives: `Read` on `VaultContext`, `Writer` also on the `HeadlessWriter`, `Domain` also on the `HeadlessDomain`, so a runner cannot meet an open it did not ask for. A command `route` does not know fails with its usage.
+- `src/lib.rs` owns dispatch. `run` handles `version` and the four registry commands (`src/registry.rs`), then the migration guard, then opens the vault and runs the group. `group` has one match arm per command group of `route`: its `opener`, which reads the whole command line (subcommand and action, as `tags categories list` and `tags categories create` differ) and returns an `Opener`. Each `Opener` variant carries a runner typed on the handle its open gives: `Read` on `VaultContext`, `Writer` also on the `HeadlessWriter`, `Domain` also on the `HeadlessDomain`, so a runner cannot meet an open it did not ask for. A command `route` does not know fails with its usage.
 - `src/context.rs` opens the vault. `check_app` refuses every command but the registry ones while the Electron import has not run. `open` serves read commands; `open_writer` serves note, folder and tag writes; `open_domain` serves the domain owners that take an `OpenVault` (tasks, inbox, calendar and the like). Both return their handle beside the `VaultContext`, read the device from `device-id.pub` in the app data folder and never make a key.
-- `src/parse.rs` is `parseCli`, and `src/output.rs` is `print` and `formatHuman` with the rules of `JSON.stringify` and `Number.prototype.toString`.
+- `src/parse.rs` is `parseCli`, and `src/parse/stdin_json.rs` merges the `--stdin-json` input into it (#4862). `src/output.rs` is `print` and `formatHuman` with the rules of `JSON.stringify` and `Number.prototype.toString`.
 - `src/shim.rs` is the terminal command shim (`apps/desktop/src/main/cli/terminal-command.ts`) that the app installs through `memrynote_cli::shim`. `src/console.rs` attaches the parent console for a `--cli` launch of the GUI binary on Windows. `src/migrate_installer.rs` is `--cli migrate-installer`.
 - `build.rs` reads the bundle identifier from `apps/desktop-tauri/src-tauri/tauri.conf.json`, so the command line and the app resolve one app data folder.
 
@@ -36,12 +36,16 @@ Every shared list is split per group, so a change to one group touches only its 
 
 Desktop CI (`.github/workflows/desktop-ci.yml`) fails on a stale `manifest.json` or `expected/` file (`generate.mjs --manifest --check` and `generate.mjs --check`), and Rust CI runs `tests/golden.rs`.
 
+### Rust-only scenarios
+
+`rust-only/scenarios/` and `rust-only/expected/` hold the scenarios of additions the TypeScript CLI never had: `version`, `--stdin-json` and `search --query` (#4862). `generate.mjs` does not read them, and `tests/golden.rs` runs them like the others. A step's `stdin` is the text `--stdin-json` reads. Their expected output has no oracle: write it from the Rust output after checking each line, and change it only with the behaviour. When Step 43 (#3560) retires the generator, they join `scenarios/` and `expected/`.
+
 ## Behavior
 
 - The CLI writes to a real user vault. Every destructive operation requires `--yes`, as `notes delete`, `folders delete`, `vault remove` and `vault activity clear` do.
 - `run_cli` returns 0 on success and 1 on any failure. Results go to stdout through `CliIo::out`, one line per call. A failure is one `CliError`, whose message is the whole stderr output, so piped output stays machine-readable.
 - Print through `output::print`, so `--json` and human output keep the TypeScript bytes, key order and number format. `serde_json`'s own serializer does not match them.
-- The crate reads no stdin. A prompt, when one is needed, runs only when stdin is a terminal (`std::io::IsTerminal`), and a non-interactive run never waits for input.
+- The crate reads stdin only for `--stdin-json`, through `CliIo::stdin`, to its end and at most `STDIN_JSON_MAX_BYTES`. A prompt, when one is needed, runs only when stdin is a terminal (`std::io::IsTerminal`), and a non-interactive run never waits for input.
 - Read commands open the vault through `context::open` and never rewrite vault files. A command that writes returns `Opener::Writer` or `Opener::Domain` from its group's `opener` and runs through the app's own operation on that handle. Map core and note errors with `context::storage_error` and `context::notes_error`, which turn a vault the app holds past the busy timeout into `BUSY`.
 
 ## Compatibility

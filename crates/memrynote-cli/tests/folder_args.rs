@@ -64,6 +64,7 @@ impl Rig {
             cwd: self.tmp.path().to_path_buf(),
             home: Some(self.tmp.path().join("home")),
             electron_profile: None,
+            version: String::new(),
         };
         let mut argv = vec![
             "--vault".to_owned(),
