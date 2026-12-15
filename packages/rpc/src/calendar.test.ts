@@ -22,9 +22,12 @@ describe('calendarRpc domain shape', () => {
     }
   })
 
-  it('declares a single onCalendarChanged event', () => {
-    expect(Object.keys(calendarRpc.events)).toEqual(['onCalendarChanged'])
+  it('declares the calendar events on their channels', () => {
+    expect(Object.keys(calendarRpc.events)).toEqual(['onCalendarChanged', 'onCalendarWriteFailed'])
     expect(calendarRpc.events.onCalendarChanged.channel).toBe(CalendarChannels.events.CHANGED)
+    expect(calendarRpc.events.onCalendarWriteFailed.channel).toBe(
+      CalendarChannels.events.WRITE_FAILED
+    )
   })
 
   it('wires CRUD methods to CalendarChannels.invoke', () => {

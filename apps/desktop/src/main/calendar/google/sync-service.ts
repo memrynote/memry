@@ -174,6 +174,11 @@ export async function discoverGoogleCalendarSources(
       isPrimary: remote.isPrimary,
       isSelected: existing ? existing.isSelected : remote.isPrimary,
       isMemryManaged: existing?.isMemryManaged ?? false,
+      // Whether this account may write here decides if its events can be
+      // edited (#7367). The other keys are the sync-token record, kept as is.
+      metadata: remote.accessRole
+        ? { ...existing?.metadata, accessRole: remote.accessRole }
+        : (existing?.metadata ?? null),
       // Compat: builds before the purge cleared the cursor archived a
       // disconnected calendar with its cursor still set, and that row also
       // reaches this device over sync. Its events were purged, so reviving it

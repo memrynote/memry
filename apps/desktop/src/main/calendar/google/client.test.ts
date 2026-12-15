@@ -446,7 +446,8 @@ describe('google calendar client — push channels (Task 7)', () => {
                   summary: 'Work',
                   timeZone: 'Europe/Istanbul',
                   backgroundColor: '#3367d6',
-                  primary: true
+                  primary: true,
+                  accessRole: 'owner'
                 }
               ]
             }),
@@ -478,14 +479,16 @@ describe('google calendar client — push channels (Task 7)', () => {
           title: 'primary',
           timezone: null,
           color: null,
-          isPrimary: false
+          isPrimary: false,
+          accessRole: null
         },
         {
           id: 'work',
           title: 'Work',
           timezone: 'Europe/Istanbul',
           color: '#3367d6',
-          isPrimary: true
+          isPrimary: true,
+          accessRole: 'owner'
         }
       ])
       await expect(client.createCalendar({ title: 'Team', timezone: 'UTC' })).resolves.toEqual({
@@ -493,7 +496,8 @@ describe('google calendar client — push channels (Task 7)', () => {
         title: 'Team',
         timezone: 'UTC',
         color: '#111111',
-        isPrimary: false
+        isPrimary: false,
+        accessRole: null
       })
     })
 
