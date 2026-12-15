@@ -9,7 +9,7 @@ use std::sync::LazyLock;
 use memry_core::markdown::schema::html_export::mask_raw_html_for_export;
 use memry_core::markdown::shared::critic_markup::{comment_ranges, parse_critic_markup};
 use memry_core::markdown::shared::markdown_code::{
-    LegacyReading, mask_markdown_code, replace_markdown_comments,
+    LegacyReading, mask_markdown_code, replace_markdown_comments, review_mask,
 };
 use regex::Regex;
 
@@ -17,48 +17,14 @@ use super::footnotes::scan_footnotes;
 use super::marked::render_markdown;
 use super::{escape_html, js_trim};
 
-/// Keep the original byte offsets and closers, but prevent a literal opener in code
-/// or HTML from consuming the next review's closing delimiter.
-fn prose_comments(markdown: &str, probe: &str) -> Vec<std::ops::Range<usize>> {
-    let mask = byte_mask(&replace_markdown_comments(
-        probe,
-        &mut |source, _, _| " ".repeat(source.len()),
-        "<!--",
-        "<!--",
-        LegacyReading::default(),
-    ));
-    let mut source = markdown.to_owned();
-    for (at, _) in markdown.match_indices('{') {
-        if mask.as_bytes().get(at) == Some(&b' ') {
-            source.replace_range(at..at + 1, " ");
-        }
-    }
-    comment_ranges(&source).collect()
-}
-
 /// Converts note markdown to the HTML of the export's `.note-content`.
 pub(super) fn markdown_to_html(markdown: &str, include_comments: bool) -> (String, String) {
     let mut marks = Vec::new();
     let mut cleaned = String::new();
     let mut last = 0;
     if markdown.contains("{>>") {
-        // A comment can contain its own Markdown fences. Hide every candidate payload
-        // before classifying code, keeping byte offsets. Work back from each closer so a
-        // stray opener in an earlier code example cannot swallow that example's fence.
-        let mut probe = String::with_capacity(markdown.len());
-        for part in markdown.split_inclusive("<<}") {
-            if let Some((prefix, payload)) =
-                part.strip_suffix("<<}").and_then(|s| s.rsplit_once("{>>"))
-            {
-                probe.push_str(prefix);
-                probe.push_str("{>>");
-                probe.extend(std::iter::repeat_n('x', payload.len()));
-                probe.push_str("<<}");
-            } else {
-                probe.push_str(part);
-            }
-        }
-        for range in prose_comments(markdown, &probe) {
+        let mask = review_mask(markdown);
+        for range in comment_ranges(&mask) {
             let parsed = parse_critic_markup(&markdown[range.clone()]);
             cleaned.push_str(&markdown[last..range.start]);
             cleaned.push_str(&parsed.plain_text);

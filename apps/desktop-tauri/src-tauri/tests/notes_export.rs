@@ -27,7 +27,7 @@ const PNG: &[u8] = &[
 
 const PNG_BASE64: &str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg==";
 
-const NOTE: &str = "---\ntags: [trip]\nEnergy: Очень хорошо\nMood: Calm\nSource: https://example.org/trip\nDue: 2026-03-15T00:00:00.000Z\n---\n```text\n{>>\n```\n\nBefore the {==photo==}{>>id=a;attachments=%5B%7B%22id%22%3A%22a1%22%2C%22name%22%3A%22ticket.png%22%2C%22path%22%3A%22attachments%2Fsecret.png%22%2C%22size%22%3A12%2C%22type%22%3A%22image%22%7D%5D | private <aside> here<<}.\n\n`{>>literal<<}`\n\n<!-- {>>hidden review<<} -->\n\n{==Example==}{>>Example:\n```text\nPRIVATE-TEST\n```<<}\n\nNext {>>Second:\n```text\nSECOND\n```<<}\n\nThird {>>LAST-PRIVATE<<}\n\n![dot](../attachments/dot.png)\n\n- [ ] Pack {task:t1}\n";
+const NOTE: &str = "---\ntags: [trip]\nEnergy: Очень хорошо\nMood: Calm\nSource: https://example.org/trip\nDue: 2026-03-15T00:00:00.000Z\n---\n```text\n{>>\n```\n\nBefore the {==photo==}{>>id=a;attachments=%5B%7B%22id%22%3A%22a1%22%2C%22name%22%3A%22ticket.png%22%2C%22path%22%3A%22attachments%2Fsecret.png%22%2C%22size%22%3A12%2C%22type%22%3A%22image%22%7D%5D | private <aside> here<<}.\n\n`{>>literal<<}`\n\n<!-- {>>hidden review<<} -->\n\n{==Example==}{>>Example:\n```text\n{>>\nPRIVATE-TEST\n```<<}\n\nNext {>>Second:\n```text\nSECOND\n```<<}\n\nThird {>>LAST-PRIVATE<<}\n\n![dot](../attachments/dot.png)\n\n- [ ] Pack {task:t1}\n";
 
 struct Fixture {
     mocked: Mocked,
