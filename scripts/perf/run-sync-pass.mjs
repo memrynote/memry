@@ -41,6 +41,22 @@ function stageSeed(source, vault) {
   }
 }
 
+// Darwin can return EPERM for a group waiting to be reaped. Require positive
+// evidence for every member; a failed or empty probe is not permission to ignore it.
+function zombieGroup(pid) {
+  const states = spawnSync('/bin/ps', ['-g', String(pid), '-o', 'state='], {
+    encoding: 'utf8',
+    timeout: 5000
+  })
+  return (
+    states.status === 0 &&
+    states.stdout
+      .trim()
+      .split(/\s+/)
+      .every((state) => state.startsWith('Z'))
+  )
+}
+
 // A single deadline covers seeding and the producer, inside run-gate's hour.
 // Kill the whole process group, including children that outlive their leader.
 function run(command, args, cwd, env, deadline) {
@@ -59,28 +75,46 @@ function run(command, args, cwd, env, deadline) {
         })
         if (killed.status !== 0) {
           child.kill('SIGKILL')
-          reject(new Error('could not confirm process tree termination'))
+          throw new Error('could not confirm process tree termination')
         }
         return
       }
       try {
         process.kill(-child.pid, 'SIGKILL')
       } catch (error) {
-        if (error.code !== 'ESRCH') throw error
+        if (error.code === 'ESRCH') return
+        if (error.code === 'EPERM' && process.platform === 'darwin' && zombieGroup(child.pid))
+          return
+        throw error
+      }
+    }
+    function dispose() {
+      clearTimeout(timer)
+      for (const name of signals) process.off(name, stop)
+    }
+    function terminate() {
+      try {
+        killGroup()
+        return true
+      } catch (error) {
+        dispose()
+        child.unref()
+        reject(error instanceof Error ? error : new Error(String(error)))
+        return false
       }
     }
     function stop(reason) {
+      if (stopped) return
       stopped = reason
-      killGroup()
+      terminate()
     }
     const timer = setTimeout(stop, remaining, 'deadline expired')
     const signals = ['SIGINT', 'SIGTERM', 'SIGHUP']
     for (const signal of signals) process.on(signal, stop)
     child.once('error', reject)
     child.once('close', (code, signal) => {
-      clearTimeout(timer)
-      for (const name of signals) process.off(name, stop)
-      killGroup()
+      dispose()
+      if (!stopped && !terminate()) return
       if (stopped || code !== 0) reject(new Error(`${command}: ${stopped ?? signal ?? code}`))
       else resolve()
     })

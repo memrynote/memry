@@ -203,12 +203,24 @@ it(
     import cp from 'node:child_process'
     import { syncBuiltinESMExports } from 'node:module'
     const { spawn } = cp
+    const kill = process.kill
+    const cancelled = new Set()
+    process.kill = (pid, signal) => {
+      if (pid < 0 && signal === 'SIGKILL') {
+        if (cancelled.has(pid)) throw new Error('duplicate cancellation')
+        cancelled.add(pid)
+      }
+      return kill(pid, signal)
+    }
     cp.spawn = (_, args, options) => {
       const leaf = "console.log(process.pid); process.kill(" + process.pid + ", 'SIGTERM'); setTimeout(()=>{}, 10000)"
       const tree = "require('node:child_process').spawn(process.execPath, ['-e', " + JSON.stringify(leaf) + "], {stdio:'inherit'})"
       const retry = "require('node:fs').copyFileSync(process.env.FIXTURE, process.env.MEMRY_SYNC_PASS_OUT)"
       console.log(options.env.MEMRY_PERF_SYNC_DIR)
-      return spawn(process.execPath, ['-e', process.env.FIXTURE ? retry : tree], options)
+      if (process.env.FIXTURE) return spawn(process.execPath, ['-e', retry], options)
+      const child = spawn(process.execPath, ['-e', tree], options)
+      process.once('SIGTERM', () => queueMicrotask(() => process.emit('SIGHUP', 'SIGHUP')))
+      return child
     }
     syncBuiltinESMExports()
   `
@@ -229,7 +241,7 @@ it(
       })
     const interrupted = run('')
     assert.equal(interrupted.status, 1, interrupted.stderr)
-    assert.match(interrupted.stderr, /SIGTERM/)
+    assert.match(interrupted.stderr, /^sync pass: cargo: SIGTERM\s*$/)
     const [scratch, leaf] = interrupted.stdout.trim().split('\n')
     assert.equal(existsSync(scratch), false)
     assert.throws(() => process.kill(Number(leaf), 0), { code: 'ESRCH' })
@@ -240,6 +252,68 @@ it(
     assert.equal(readFileSync(out, 'utf8'), readFileSync(next, 'utf8'))
   }
 )
+
+for (const mode of ['zombie', 'denied on stop', 'denied on close']) {
+  it(
+    `cleans scratch after group teardown: ${mode}`,
+    { skip: process.platform !== 'darwin' },
+    (t) => {
+      const dir = mkdtempSync(path.join(tmpdir(), 'sync-teardown-'))
+      t.after(() => rmSync(dir, { recursive: true, force: true }))
+      const cli = fileURLToPath(new URL('./run-sync-pass.mjs', import.meta.url))
+      const preload = `
+      import cp from 'node:child_process'
+      import { syncBuiltinESMExports } from 'node:module'
+      const { spawn } = cp
+      const mode = process.env.MODE
+      const kill = process.kill
+      cp.spawn = (_, args, options) => {
+        console.log(options.env.MEMRY_PERF_SYNC_DIR)
+        const script = mode === 'zombie' ? 'process.exit()'
+          : mode === 'denied on stop' ? 'setTimeout(() => {}, 500)'
+          : "require('child_process').spawn(process.execPath, ['-e', 'setTimeout(()=>{},500)'], {stdio:'inherit'}).unref()"
+        const child = spawn(process.execPath, ['-e', script], options)
+        if (mode === 'zombie') {
+          // Hold the event loop so libuv cannot reap the exited child before cancellation.
+          while (true) {
+            const state = cp.execFileSync('/bin/ps', ['-g', String(child.pid), '-o', 'state='], {timeout:1000})
+            if (state.toString().trim().startsWith('Z')) break
+          }
+        } else {
+          process.kill = (pid, signal) => {
+            kill(pid, 0)
+            throw Object.assign(new Error('live group denied'), { code: 'EPERM' })
+          }
+        }
+        if (mode !== 'denied on close') queueMicrotask(() => process.emit('SIGTERM', 'SIGTERM'))
+        return child
+      }
+      syncBuiltinESMExports()
+    `
+      const result = childProcess.spawnSync(
+        process.execPath,
+        [
+          '--import',
+          'data:text/javascript,' + encodeURIComponent(preload),
+          cli,
+          '--side',
+          'tauri',
+          '--out',
+          path.join(dir, 'out')
+        ],
+        { env: { PATH: dir, HOME: dir, TMPDIR: dir, MODE: mode }, timeout: 10000, encoding: 'utf8' }
+      )
+      assert.equal(result.status, 1, result.stderr)
+      assert.equal(
+        result.stderr.trim(),
+        mode === 'zombie' ? 'sync pass: cargo: SIGTERM' : 'sync pass: live group denied'
+      )
+      const scratch = result.stdout.trim()
+      assert.ok(scratch.startsWith(dir + path.sep))
+      assert.equal(existsSync(scratch), false)
+    }
+  )
+}
 
 it('a skipped bench cannot pass on a previous report or destroy it', async (t) => {
   const dir = mkdtempSync(path.join(tmpdir(), 'sync-pass-test-'))
