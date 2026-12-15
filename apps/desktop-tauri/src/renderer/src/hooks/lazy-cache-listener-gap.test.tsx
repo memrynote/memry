@@ -6,6 +6,7 @@
 // Caches that mount many times (a canvas's cards, a page's portals) start their first read once the
 // listeners are live instead, because `notes_get` counts one `note_opened` per read.
 import type { ReactNode } from 'react'
+import type * as GeneratedBindings from '../../../generated/bindings'
 import { Schema } from '@tiptap/pm/model'
 import { EditorState } from '@tiptap/pm/state'
 import type { Transaction } from '@tiptap/pm/state'
@@ -76,8 +77,18 @@ vi.mock('@tauri-apps/api/event', () => ({
 }))
 
 // tests/setup-dom.ts replaces the bindings for component tests; these run the generated ones
-// over the Tauri API above and below.
-vi.mock('../../../generated/bindings', async (importActual) => await importActual())
+// over the Tauri API above and below. Each read of an event gives a copy of it, so each
+// subscription gets its own `listen`, as it did before subscribeToEvent shared one per event
+// object (#7595): the tests drop main's listeners between tests, and a cache that listens for the
+// life of the window (wiki link cards) would otherwise hold the shared one into the next test.
+vi.mock('../../../generated/bindings', async (importActual) => {
+  const actual = await importActual<typeof GeneratedBindings>()
+  const events = { ...actual.events }
+  for (const [name, event] of Object.entries(actual.events)) {
+    Object.defineProperty(events, name, { get: () => Object.assign(event.bind(undefined), event) })
+  }
+  return { ...actual, events }
+})
 
 vi.mock('@tauri-apps/api/core', () => ({
   invoke: async (command: string, args: Record<string, unknown> = {}) => {

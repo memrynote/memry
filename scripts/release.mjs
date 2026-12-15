@@ -35,6 +35,7 @@ import {
 import { checkInstallerSizes, formatTable } from './perf/check-installer-size.mjs'
 import { setupExeName } from './release/bridge-feeds.mjs'
 import { dispatchWorkflow, promoteRelease } from './release/promote.mjs'
+import { redeflateWindowsPack } from './release/redeflate.mjs'
 import {
   assertPublishable,
   assetNames,
@@ -479,9 +480,22 @@ async function packWindows({ assetDir, inputsDir, metadata, payloadDir, workDir 
     }
 
     renameToPublished(outputDir)
+    const sizes = redeflateWindowsPack(target, version, outputDir, signWindowsFile)
+    console.log(`Velopack ${target}: Setup ${sizes.setup.before} -> ${sizes.setup.after} bytes`)
     const staged = stagePackOutputs(target, version, outputDir, assetDir)
     console.log(`Velopack ${target}: staged ${staged.join(', ')}`)
   }
+}
+
+/** Signs `file` the way vpk's `--signTemplate` does: the Setup that `redeflateWindowsPack` rebuilt. */
+function signWindowsFile(file) {
+  const result = spawnSync(signTemplateScript, [file], {
+    timeout: 120_000,
+    env: { ...process.env, MEMRY_SIGN_PIN: readSigningPin() },
+    stdio: 'inherit'
+  })
+  if (result.error) throw result.error
+  if (result.status !== 0) throw new Error(`signing ${file} failed with exit code ${result.status}`)
 }
 
 const packDirOf = (workDir, target) => path.join(workDir, `pack-${target}`)
@@ -516,8 +530,8 @@ function downloadPreviousFull({ outputDir, previousAssets, previousTag, target }
 
 /**
  * The last gate before upload: the exact release asset set, every bridge feed entry against the
- * staged bytes, every installer within the Step 41 size budget (100 MiB macOS and Windows, 180 MiB
- * Linux), and Authenticode on both Setups, the bridge Setup copy and every PE file of both full
+ * staged bytes, every installer within the Step 41 size budget (100 MiB macOS, 110 MiB Windows,
+ * 180 MiB Linux), and Authenticode on both Setups, the bridge Setup copy and every PE file of both full
  * packages. Our files must verify against the Certum chain; the third-party-signed ones keep their
  * vendor's signature and the pinned bytes.
  */
@@ -637,6 +651,7 @@ function assertSigningPrerequisites() {
       present: () => resolveVpkBinary() !== null
     },
     { hint: 'brew install jsign', name: 'jsign', present: () => hasCommand('jsign') },
+    { hint: 'brew install sevenzip', name: '7zz', present: () => hasCommand('7zz') },
     {
       hint: 'brew install osslsigncode',
       name: 'osslsigncode',

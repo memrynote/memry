@@ -317,7 +317,7 @@ an open gate the four `settings_*_terminal_command*` commands fail until a spec 
 then use only those (`src-tauri/src/e2e/terminal_command.rs`). An e2e run never refreshes the shims
 at launch (`shell/terminal_shim.rs`), so `e2e_terminal_command_refresh` runs that refresh
 (`memrynote_cli::shim::refresh`) once over the same directories and answers the paths it could not
-refresh. The e2e app carries the `memrynote-cli` sidecar beside it (`desktop-tauri-ci.yml`), and
+refresh. The shim runs the e2e app binary itself with `--cli`, and
 `specs/settings/terminal-command.e2e.ts` runs the installed shim.
 
 ## Control file

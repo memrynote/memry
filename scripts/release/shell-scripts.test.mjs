@@ -140,6 +140,85 @@ describe('repack-deb.sh', { skip: !has('dpkg-deb') && 'needs dpkg-deb' }, () => 
     }))
 })
 
+const submission = '2efe2717-52ef-43a5-96dc-0797e4ca1041'
+const submitted = `echo '{"id":"${submission}"}'`
+const accepted = `echo '{"id":"${submission}","status":"Accepted"}'`
+
+describe('make-dmg.sh notarization', () => {
+  const url = `https://appstoreconnect.apple.com/notary/v2/submissions/${submission}?`
+  const timeout = `echo 'Error: HTTPError(statusCode: nil, error: Error Domain=NSURLErrorDomain Code=-1001 "The request timed out." UserInfo={_NSURLErrorRelatedURLSessionTaskErrorKey=(
+    "LocalDataTask <${submission}>.<13>"
+), NSLocalizedDescription=The request timed out., NSErrorFailingURLStringKey=${url}, NSErrorFailingURLKey=${url}, _kCFStreamErrorDomainKey=1})' >&2
+exit 1`
+  const once = 'create sign submit wait'
+  for (const [name, submit, wait, expected, failGate] of [
+    [
+      'resumes the same submission after a polling timeout',
+      submitted,
+      `if [ ! -f waited ]; then touch waited; ${timeout}; fi; ${accepted}`,
+      once + ' wait staple validate'
+    ],
+    ['stops after two timeouts', submitted, timeout, once + ' wait'],
+    ['never repeats an ambiguous upload', submitted + '; exit 1', accepted, 'create sign submit'],
+    ['rejects a malformed ID', 'echo \'{"id":"bad"}\'', accepted, 'create sign submit'],
+    ['stops on rejection', submitted, accepted.replace('Accepted', 'Invalid'), once],
+    ['rejects a different ID', submitted, accepted.replace('2efe', 'ffff'), once],
+    ['rejects missing status', submitted, submitted, once],
+    [
+      'stops on credentials failure',
+      submitted,
+      'echo "Error: HTTP status code: 401" >&2; exit 1',
+      once
+    ],
+    ['stops on unknown failure', submitted, 'exit 1', once],
+    [
+      'ignores a timeout on another URL',
+      submitted,
+      timeout.replaceAll('submissions/', 'other/'),
+      once
+    ],
+    ['does not retry mixed errors', submitted, 'echo "Error: unknown" >&2; ' + timeout, once],
+    ['does not retry a failed wait with a result', submitted, accepted + '; ' + timeout, once],
+    ['requires staple', submitted, accepted, once + ' staple', 'staple'],
+    ['requires validation', submitted, accepted, once + ' staple validate', 'validate']
+  ]) {
+    it(name, () =>
+      inTemp((dir) => {
+        const bin = path.join(dir, 'bin')
+        mkdirSync(path.join(dir, 'A.app'))
+        stub(bin, 'ditto', ':')
+        stub(bin, 'hdiutil', 'echo create >> calls')
+        stub(bin, 'codesign', 'echo sign >> calls')
+        stub(bin, 'sleep', ':')
+        stub(
+          bin,
+          'xcrun',
+          `echo "$2" >> calls
+case "$2" in
+  submit) if [ "$4" = --wait ]; then ${wait}; else ${submit}; fi ;;
+  wait) [ "$3" = "${submission}" ] || exit 2; ${wait} ;;
+  staple|validate) [ "$2" != "${failGate}" ] ;;
+  *) exit 2 ;;
+esac`
+        )
+        const result = run('make-dmg.sh', ['A.app', 'x64', '1.0.0', 'id'], {
+          cwd: dir,
+          binDir: bin
+        })
+        assert.equal(
+          readFileSync(path.join(dir, 'calls'), 'utf8').trim().split('\n').join(' '),
+          expected
+        )
+        assert.equal(
+          result.status,
+          expected.endsWith('validate') && !failGate ? 0 : 1,
+          result.stderr
+        )
+      })
+    )
+  }
+})
+
 describe('make-dmg.sh', { skip: process.platform !== 'darwin' && 'needs hdiutil' }, () => {
   it('builds the dmg with the app and an Applications link, then signs, notarizes and staples', () =>
     inTemp((dir) => {
@@ -149,7 +228,15 @@ describe('make-dmg.sh', { skip: process.platform !== 'darwin' && 'needs hdiutil'
       const bin = path.join(dir, 'bin')
       const calls = path.join(dir, 'calls')
       stub(bin, 'codesign', `echo "codesign $*" >> "${calls}"`)
-      stub(bin, 'xcrun', `echo "xcrun $*" >> "${calls}"`)
+      stub(
+        bin,
+        'xcrun',
+        `echo "xcrun $*" >> "${calls}"
+case "$2" in
+  submit) ${submitted} ;;
+  wait) ${accepted} ;;
+esac`
+      )
       const result = run('make-dmg.sh', [app, 'arm64', '2026.1101.1', 'Developer ID', 'kc'], {
         cwd: dir,
         binDir: bin
@@ -159,7 +246,8 @@ describe('make-dmg.sh', { skip: process.platform !== 'darwin' && 'needs hdiutil'
       assert.equal(result.stdout.trim().split('\n').at(-1), dmg)
       assert.deepEqual(readFileSync(calls, 'utf8').trim().split('\n'), [
         `codesign --force --timestamp --keychain kc --sign Developer ID ${dmg}`,
-        `xcrun notarytool submit ${dmg} --wait --keychain-profile memry-notary --keychain kc`,
+        `xcrun notarytool submit ${dmg} --output-format json --keychain-profile memry-notary --keychain kc`,
+        `xcrun notarytool wait ${submission} --output-format json --keychain-profile memry-notary --keychain kc`,
         `xcrun stapler staple ${dmg}`,
         `xcrun stapler validate ${dmg}`
       ])
@@ -198,10 +286,6 @@ describe(
       here,
       '../../apps/desktop-tauri/src-tauri/entitlements.ml-worker.plist'
     )
-    const cliEntitlements = path.resolve(
-      here,
-      '../../apps/desktop-tauri/src-tauri/entitlements.cli.plist'
-    )
 
     it('gives the app entitlements to the main binary and the bundle only, and each sidecar its own file', () =>
       inTemp((dir) => {
@@ -212,7 +296,6 @@ describe(
             '<key>CFBundleExecutable</key><string>MemryNote</string></dict></plist>',
           'Contents/MacOS/MemryNote': 'bin',
           'Contents/MacOS/memry-ml-worker': 'bin',
-          'Contents/MacOS/memrynote-cli': 'bin',
           'Contents/MacOS/memry-eventkit': 'bin',
           'Contents/Resources/pdfium/libpdfium.dylib': 'lib'
         }
@@ -230,7 +313,6 @@ describe(
         const signing = '--force --timestamp --options runtime'
         assert.deepEqual(readFileSync(calls, 'utf8').trim().split('\n'), [
           `codesign ${signing} --entitlements ${workerEntitlements} --keychain kc --sign Developer ID ${app}/Contents/MacOS/memry-ml-worker`,
-          `codesign ${signing} --entitlements ${cliEntitlements} --keychain kc --sign Developer ID ${app}/Contents/MacOS/memrynote-cli`,
           `codesign ${signing} --entitlements ${eventkitEntitlements} --keychain kc --sign Developer ID ${app}/Contents/MacOS/memry-eventkit`,
           `codesign ${signing} --keychain kc --sign Developer ID ${app}/Contents/Resources/pdfium/libpdfium.dylib`,
           `codesign ${signing} --entitlements app.plist --keychain kc --sign Developer ID ${app}/Contents/MacOS/MemryNote`,
@@ -239,11 +321,7 @@ describe(
         ])
       }))
 
-    for (const missing of [
-      'Contents/MacOS/memry-eventkit',
-      'Contents/MacOS/memry-ml-worker',
-      'Contents/MacOS/memrynote-cli'
-    ]) {
+    for (const missing of ['Contents/MacOS/memry-eventkit', 'Contents/MacOS/memry-ml-worker']) {
       it(`fails before signing when the manifest's ${path.basename(missing)} is not in the bundle`, () =>
         inTemp((dir) => {
           const app = path.join(dir, 'MemryNote.app')
@@ -253,7 +331,6 @@ describe(
               '<key>CFBundleExecutable</key><string>MemryNote</string></dict></plist>',
             'Contents/MacOS/MemryNote': 'bin',
             'Contents/MacOS/memry-ml-worker': 'bin',
-            'Contents/MacOS/memrynote-cli': 'bin',
             'Contents/MacOS/memry-eventkit': 'bin',
             'Contents/Resources/pdfium/libpdfium.dylib': 'lib'
           }
@@ -285,7 +362,6 @@ describe('the sidecar entitlements table in sign-macos-bundle.sh', () => {
   // The grants each sidecar's code uses (the script's comment above the table says why).
   const grants = {
     'memry-ml-worker': [],
-    'memrynote-cli': [],
     'memry-eventkit': ['com.apple.security.personal-information.calendars']
   }
 

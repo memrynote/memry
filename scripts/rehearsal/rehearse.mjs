@@ -44,6 +44,7 @@ import {
   setupExeName
 } from '../release/bridge-feeds.mjs'
 import { assertPublishable, assetNames, buildPackArgs } from '../release/vpk-args.mjs'
+import { redeflateWindowsPack } from '../release/redeflate.mjs'
 import { assertPackable, renameToPublished } from '../release/vpk-pack.mjs'
 import {
   checkPinned,
@@ -395,6 +396,10 @@ function packWindows(target, version, artifactDir, workDir, previousTag, signed)
   })
   vpk(args, signed ? { MEMRY_SIGN_PIN: readSigningPin() } : {})
   renameToPublished(outputDir)
+  const sign = (file) =>
+    run(signScript, [file], { env: { ...process.env, MEMRY_SIGN_PIN: readSigningPin() } })
+  const sizes = redeflateWindowsPack(target, version, outputDir, signed ? sign : undefined)
+  console.log(`${target} Setup: ${sizes.setup.before} -> ${sizes.setup.after} bytes`)
   return outputDir
 }
 

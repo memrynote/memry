@@ -15,7 +15,7 @@ const SEP: char = if cfg!(windows) { ';' } else { ':' };
 fn options(platform: Platform, bin: &Path, target: PathBuf) -> ShimOptions {
     ShimOptions {
         platform,
-        launcher: Launcher::Sidecar(target),
+        launcher: Launcher(target),
         path_env: bin.to_string_lossy().into_owned(),
         bin_dirs: vec![bin.to_path_buf()],
     }
@@ -24,9 +24,7 @@ fn options(platform: Platform, bin: &Path, target: PathBuf) -> ShimOptions {
 fn unix_case(platform: Platform) -> (TempDir, PathBuf, ShimOptions) {
     let root = tempfile::tempdir().unwrap();
     let bin = root.path().join("bin");
-    let target = root
-        .path()
-        .join("Memrynote.app/Contents/MacOS/memrynote-cli");
+    let target = root.path().join("MemryNote.app/Contents/MacOS/MemryNote");
     let options = options(platform, &bin, target);
     (root, bin, options)
 }
@@ -45,7 +43,7 @@ fn not_owned(result: Result<shim::ShimStatus, ShimError>, path: &Path) {
 }
 
 #[test]
-fn install_writes_a_sidecar_shim_on_path() {
+fn install_writes_an_app_cli_shim_on_path() {
     let (_root, bin, options) = unix_case(Platform::Darwin);
     let status = shim::install(&options).unwrap();
 
@@ -75,7 +73,7 @@ fn reinstall_replaces_an_owned_shim_with_a_moved_target() {
     let first = shim::install(&options).unwrap();
     assert!(shim::install(&options).unwrap().installed);
 
-    options.launcher = Launcher::Sidecar(root.path().join("moved/memrynote-cli"));
+    options.launcher = Launcher(root.path().join("moved/memrynote"));
     assert!(!shim::status(&options).unwrap().installed);
     let second = shim::install(&options).unwrap();
 
@@ -202,7 +200,7 @@ fn refresh_rewrites_legacy_electron_shims_and_skips_the_rest() {
     fs::write(foreign_dir.join("memrynote"), "#!/bin/sh\necho other\n").unwrap();
     let options = ShimOptions {
         platform: Platform::Linux,
-        launcher: Launcher::Sidecar(root.path().join("app/memrynote-cli")),
+        launcher: Launcher(root.path().join("app/memrynote")),
         path_env: String::new(),
         bin_dirs: vec![legacy_dir.clone(), foreign_dir.clone(), empty_dir.clone()],
     };
@@ -221,26 +219,29 @@ fn refresh_rewrites_legacy_electron_shims_and_skips_the_rest() {
 
 #[test]
 fn templates_match_the_design() {
-    let unix = Launcher::Sidecar(PathBuf::from(
-        "/Applications/MemryNote.app/Contents/MacOS/memrynote-cli",
+    let mac = Launcher(PathBuf::from(
+        "/Applications/MemryNote.app/Contents/MacOS/MemryNote",
     ));
+    // Byte for byte the shim Electron installed for the same app (`terminal-command.ts:156-177`),
+    // so an Electron user's shim counts as installed and is never rewritten.
     assert_eq!(
-        shim::render(Platform::Darwin, &unix),
-        "#!/bin/sh\n# Memry terminal command shim\nexec \"/Applications/MemryNote.app/Contents/MacOS/memrynote-cli\" \"$@\"\n"
+        shim::render(Platform::Darwin, &mac),
+        "#!/bin/sh\n# Memry terminal command shim\nexec \"/Applications/MemryNote.app/Contents/MacOS/MemryNote\" --cli \"$@\"\n"
     );
+    let deb = Launcher(PathBuf::from("/usr/bin/memrynote"));
     assert_eq!(
-        shim::render(Platform::Linux, &unix),
-        shim::render(Platform::Darwin, &unix),
-        "the sidecar needs no Electron headless switches"
+        shim::render(Platform::Linux, &deb),
+        "#!/bin/sh\n# Memry terminal command shim\nexec \"/usr/bin/memrynote\" --cli \"$@\"\n",
+        "the app binary needs no Electron headless switches"
     );
-    let sidecar = Launcher::Sidecar(PathBuf::from(
-        r"C:\Users\a\AppData\Local\MemryNote\current\memrynote-cli.exe",
+    let windows = Launcher(PathBuf::from(
+        r"C:\Users\Ö %TEMP%\AppData\Local\MemryNote\current\Memrynote.exe",
     ));
-    assert_eq!(
-        shim::render(Platform::Win32, &sidecar),
-        "@echo off\r\n@rem Memry terminal command shim\r\n\"C:\\Users\\a\\AppData\\Local\\MemryNote\\current\\memrynote-cli.exe\" %*\r\n"
+    let script = shim::render(Platform::Win32, &windows);
+    assert!(
+        script.contains(r#"C:\Users\Ö %%TEMP%%\AppData\Local\MemryNote\current\Memrynote.exe"#)
     );
-    let image = Launcher::AppImage(PathBuf::from("/home/a/Apps/Memry$`\"\\.AppImage"));
+    let image = Launcher(PathBuf::from("/home/a/Apps/Memry$`\"\\.AppImage"));
     assert_eq!(
         shim::render(Platform::Linux, &image),
         "#!/bin/sh\n# Memry terminal command shim\nexec \"/home/a/Apps/Memry\\$\\`\\\"\\\\.AppImage\" --cli \"$@\"\n"
@@ -256,7 +257,7 @@ fn windows_shim_is_a_cmd_file_in_windows_apps() {
     let mut options = options(
         Platform::Win32,
         &windows_apps,
-        root.path().join("memrynote-cli.exe"),
+        root.path().join("Memrynote.exe"),
     );
     options.path_env = windows_apps.to_string_lossy().to_uppercase();
 
@@ -266,6 +267,38 @@ fn windows_shim_is_a_cmd_file_in_windows_apps() {
     assert_eq!(status.shim_path, windows_apps.join("memrynote.cmd"));
 }
 
+#[cfg(unix)]
+#[test]
+fn the_deb_gui_shadows_the_command_until_the_shim_dir_is_first() {
+    use std::os::unix::fs::PermissionsExt;
+    use std::process::Command;
+
+    let root = tempfile::tempdir().unwrap();
+    let system = root.path().join("usr-bin");
+    let bin = root.path().join("local-bin");
+    fs::create_dir(&system).unwrap();
+    let gui = system.join("memrynote");
+    fs::write(&gui, "#!/bin/sh\nprintf '%s\\n' \"$@\"\n").unwrap();
+    fs::set_permissions(&gui, fs::Permissions::from_mode(0o755)).unwrap();
+    let mut opts = options(Platform::Linux, &bin, gui);
+    let run = |path: &str| {
+        Command::new("memrynote")
+            .env("PATH", path)
+            .args(["--json", "vault", "current"])
+            .output()
+            .unwrap()
+            .stdout
+    };
+    opts.path_env = format!("{}:{}", system.display(), bin.display());
+    let status = shim::install(&opts).unwrap();
+    assert_eq!(run(&opts.path_env), b"--json\nvault\ncurrent\n");
+    assert!(status.installed && !status.in_path);
+    assert!(status.path_hint.unwrap().contains("beginning of PATH"));
+    opts.path_env = format!("{}:{}", bin.display(), system.display());
+    assert!(shim::status(&opts).unwrap().in_path);
+    assert_eq!(run(&opts.path_env), b"--cli\n--json\nvault\ncurrent\n");
+}
+
 #[test]
 fn prefers_a_writable_dir_on_path_and_hints_otherwise() {
     let root = tempfile::tempdir().unwrap();
@@ -273,7 +306,7 @@ fn prefers_a_writable_dir_on_path_and_hints_otherwise() {
     let on_path = root.path().join("on-path");
     let mut options = ShimOptions {
         platform: Platform::Linux,
-        launcher: Launcher::Sidecar(root.path().join("memrynote-cli")),
+        launcher: Launcher(root.path().join("memrynote")),
         path_env: format!("/nowhere{SEP}{SEP}{}", on_path.display()),
         bin_dirs: vec![first.clone(), on_path.clone()],
     };
@@ -286,7 +319,7 @@ fn prefers_a_writable_dir_on_path_and_hints_otherwise() {
     assert_eq!(
         status.path_hint,
         Some(format!(
-            "Add {} to PATH, then reopen your terminal.",
+            "Add {} to the beginning of PATH, then reopen your terminal.",
             first.display()
         ))
     );

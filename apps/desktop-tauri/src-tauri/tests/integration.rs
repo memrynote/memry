@@ -82,6 +82,8 @@ mod calendar_source_changed;
 mod canvas;
 #[path = "capture_events.rs"]
 mod capture_events;
+#[path = "cli_entry.rs"]
+mod cli_entry;
 #[path = "crash_monitor.rs"]
 mod crash_monitor;
 #[path = "desktop_api_ops.rs"]

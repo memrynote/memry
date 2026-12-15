@@ -5,6 +5,7 @@
 //! | Test                                                  | Desktop reference                   |
 //! | ----------------------------------------------------- | ----------------------------------- |
 //! | defaults hide completed and archived, count subtasks  | `listTasks`, `enrichTask`           |
+//! | pages and totals skip tasks whose payload is gone     | `listTasks`, `countTasks`           |
 //! | filters; total counts project and state only          | `listTasks`, `countTasks`           |
 //! | tags match every tag by fold                          | `listTasks` tag branch, `foldTag`   |
 //! | sorts, nulls first ascending, ties by id              | `listTasks` `sortBy`/`sortOrder`    |
@@ -242,6 +243,45 @@ fn domain_tasks_list_defaults_hide_completed_and_archived_and_count_subtasks() {
             ["a1", "b1", "s1", "a2", "s2", "a3", "a4", "a5", "c1", "r1"]
         );
         assert_eq!(total, 10, "a deleted task is in no list and no total");
+        Ok(())
+    })
+    .expect("db");
+}
+
+/// The page stops at its last row and `total` comes from its own count (#7585):
+/// both still read only the tasks whose stored payload is live, so a
+/// projection row whose `sync_items` row is a tombstone or holds no payload is
+/// in no page and no total.
+#[test]
+fn domain_tasks_list_pages_and_totals_skip_tasks_whose_stored_payload_is_gone() {
+    let db = open("tl-live");
+    db.call_blocking(|conn| {
+        seed(conn);
+        conn.execute(
+            "UPDATE sync_items SET deleted_at = ?1 WHERE item_type = 'task' AND item_id = 'a3'",
+            [NOW + 90_000],
+        )
+        .expect("tombstone a3's record only");
+        conn.execute(
+            "UPDATE sync_items SET payload = NULL, payload_state = 'metadata-only'
+              WHERE item_type = 'task' AND item_id = 'b1'",
+            [],
+        )
+        .expect("drop b1's payload only");
+        let window = |offset| ListQuery {
+            limit: 2,
+            offset,
+            ..ListQuery::default()
+        };
+        assert_eq!(
+            page_ids(conn, &window(0)),
+            (vec!["a1".into(), "s1".into()], 5, true)
+        );
+        assert_eq!(
+            page_ids(conn, &window(2)),
+            (vec!["a2".into(), "a4".into()], 5, true)
+        );
+        assert_eq!(page_ids(conn, &window(4)), (vec!["a5".into()], 5, false));
         Ok(())
     })
     .expect("db");

@@ -198,6 +198,8 @@ describe('perf/hot-paths.json', () => {
       sorted([
         ...HOT_PATHS,
         // Owner budgets #3558 Context lists for a path its list does not name.
+        // The in-process list page is distinct from the renderer search (#3558).
+        'inbox list page with tags and total',
         'inbox list search over 5,000 items',
         'markdown import of the 1,000-note bench folder',
         // #3538 Performance budgets for task commands other than `tasks:list`.

@@ -52,25 +52,15 @@ describe('build-sidecars', () => {
     )
   })
 
-  it("builds the worker at opt-level 3 and the CLI at the release profile's", () => {
-    const level = (crate) => sidecarBuild(crate, crate, 'x86_64-unknown-linux-gnu').args.join(' ')
-    assert.match(level('memry-ml-worker'), /--release .* --config profile\.release\.opt-level=3 /)
-    assert.doesNotMatch(level('memrynote-cli'), /opt-level/)
-  })
-
-  it('resolves the CLI with the app package, so `tauri build` reuses its compiled crates', () => {
-    const { args } = sidecarBuild('memrynote-cli', 'memrynote-cli', 'aarch64-apple-darwin', {})
-    assert.match(
-      args.join(' '),
-      /-p memrynote-cli .* -p memry-tauri --features tauri\/custom-protocol/
-    )
+  it('builds the worker at opt-level 3', () => {
+    const { args } = sidecarBuild('memry-ml-worker', 'memry-ml-worker', 'x86_64-unknown-linux-gnu')
+    assert.match(args.join(' '), /--release .* --config profile\.release\.opt-level=3 /)
   })
 
   it('builds the worker in a target dir of its own, under CARGO_TARGET_DIR relative to crates/', () => {
     const crates = fileURLToPath(new URL('../../../crates', import.meta.url))
     const worker = (env) =>
       sidecarBuild('memry-ml-worker', 'memry-ml-worker', 'x86_64-pc-windows-msvc', env)
-    const cli = (env) => sidecarBuild('memrynote-cli', 'memrynote-cli', 'aarch64-apple-darwin', env)
     assert.equal(
       worker({}).output,
       join(crates, 'target/w/x86_64-pc-windows-msvc/release/memry-ml-worker.exe')
@@ -79,11 +69,6 @@ describe('build-sidecars', () => {
       worker({})
         .args.join(' ')
         .endsWith(`--target-dir ${join(crates, 'target/w')}`)
-    )
-    assert.equal(cli({}).output, join(crates, 'target/aarch64-apple-darwin/release/memrynote-cli'))
-    assert.equal(
-      cli({ CARGO_TARGET_DIR: '/tmp/t' }).output,
-      '/tmp/t/aarch64-apple-darwin/release/memrynote-cli'
     )
     assert.equal(
       worker({ CARGO_TARGET_DIR: 'out' }).output,

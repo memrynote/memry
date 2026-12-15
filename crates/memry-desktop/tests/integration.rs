@@ -357,6 +357,8 @@ mod inbox_jobs_retry;
 mod inbox_jobs_voice;
 #[path = "inbox_link_editor.rs"]
 mod inbox_link_editor;
+#[path = "inbox_list_page.rs"]
+mod inbox_list_page;
 #[path = "inbox_review.rs"]
 mod inbox_review;
 #[path = "index_note_date_reminders.rs"]

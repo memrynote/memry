@@ -21,12 +21,21 @@ fn main() {
     // Before the command line, so an e2e build's `--cli` reads its control file's app data
     // folder and device, never the real profile.
     let env = launch_env();
-    // A legacy terminal shim runs `<app> [tokens] --cli <args>`: run the command line and exit
-    // before any window, tray, single-instance lock, plugin or updater starts.
+    // Builds no runtime and opens nothing; read here for the command line's `--version`.
+    let mut context = tauri::generate_context!();
+    // The `memrynote` terminal command runs `<app> [tokens] --cli <args>` (`memrynote_cli::shim`),
+    // as Electron's shims did: run the command line and exit before any window, tray,
+    // single-instance lock, plugin or updater starts.
     let argv: Vec<std::ffi::OsString> = std::env::args_os().collect();
     if let Some(args) = memrynote_cli::headless_args(&argv) {
         memrynote_cli::console::attach_parent_console();
-        std::process::exit(memrynote_cli::run_headless(args, &env, !tauri::is_dev()));
+        let version = context.package_info().version.to_string();
+        std::process::exit(memrynote_cli::run_headless(
+            args,
+            &env,
+            !tauri::is_dev(),
+            &version,
+        ));
     }
     // The Antigravity CLI runs `<app> --mcp-bridge` as its stdio MCP server (the entry
     // `agy_config` writes into `~/.gemini/config/mcp_config.json`): relay stdio to the vault MCP
@@ -50,7 +59,6 @@ fn main() {
     #[cfg(windows)]
     memry_tauri::updater::webview2::check_before_runtime();
 
-    let mut context = tauri::generate_context!();
     let base = context.config().identifier.clone();
     context.config_mut().identifier =
         profile_identifier(&base, &env, !tauri::is_dev(), env!("MEMRY_CHECKOUT_DIR"));

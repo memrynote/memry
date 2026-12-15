@@ -1,6 +1,7 @@
 //! The terminal command shim refresh after a vault opens (#3552): a legacy Electron `--cli` shim
-//! is rewritten to the sidecar template, and a file the app did not create, or a symlink, at a
-//! candidate path is left as it is. Every path is in a temp dir; no real PATH directory is used.
+//! for another path is rewritten to the current template, and a file the app did not create, or a
+//! symlink, at a candidate path is left as it is. Every path is in a temp dir; no real PATH
+//! directory is used.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -71,10 +72,7 @@ fn opening_a_vault_refreshes_a_legacy_shim_and_leaves_foreign_files_and_symlinks
     .unwrap();
     let options = ShimOptions {
         platform: Platform::Darwin,
-        launcher: Launcher::Sidecar(
-            root.path()
-                .join("MemryNote.app/Contents/MacOS/memrynote-cli"),
-        ),
+        launcher: Launcher(root.path().join("MemryNote.app/Contents/MacOS/MemryNote")),
         path_env: String::new(),
         bin_dirs: vec![foreign_dir.clone(), link_dir.clone(), legacy_dir.clone()],
     };
@@ -132,7 +130,7 @@ fn the_refresh_runs_once_per_launch() {
     fs::create_dir_all(&bin).unwrap();
     let options = ShimOptions {
         platform: Platform::current(),
-        launcher: Launcher::Sidecar(root.path().join("app-bin/memrynote-cli")),
+        launcher: Launcher(root.path().join("app-bin/memrynote")),
         path_env: String::new(),
         bin_dirs: vec![bin.clone()],
     };
