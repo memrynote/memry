@@ -27,6 +27,23 @@ describe('webdriver client', () => {
     assert.equal((await client.screenshot(id)).toString(), 'PNG')
   })
 
+  it('sends each call on a connection of its own', async () => {
+    // agent-app restarts the app on the same port; a pooled connection to the app that exited
+    // would carry the next app's first call and fail with ECONNRESET (#7596).
+    fake = await startFakeWebDriver(() => ({ ready: true }))
+    const client = createClient(fake.url)
+    for (let i = 0; i < 3; i++) await client.status()
+    await client.setTimeouts('s1', { script: 1 })
+    const ports = new Set(fake.requests.map((request) => request.clientPort))
+    assert.equal(ports.size, fake.requests.length)
+    assert.deepEqual(fake.requests.at(-1), {
+      method: 'POST',
+      path: '/session/s1/timeouts',
+      body: { script: 1 },
+      clientPort: fake.requests.at(-1).clientPort
+    })
+  })
+
   it('throws an error carrying the W3C error and message', async () => {
     fake = await startFakeWebDriver(() => ({
       status: 404,

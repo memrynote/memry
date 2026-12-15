@@ -7,8 +7,11 @@
 //     --tauri-binary <release-profile e2e build> --electron-app <Electron release> \
 //     [--app both|tauri|electron] [--json <file>]
 //
-// The Tauri build is `tauri build --no-bundle --features e2e --config src-tauri/tauri.e2e.conf.json`
-// (`pnpm build:e2e` is a debug build), driven over WebDriver through the `agent-app.mjs` sandbox.
+//   node scripts/perf/run-ui-probe.mjs --fonts-only --runs 6 --tauri-binary <e2e build> \
+//     --electron-app <Electron release> [--json <file>]
+//
+// The Tauri build is `pnpm --filter @memry/desktop-tauri build:e2e:perf`, the release-profile `e2e`
+// build (`build:e2e` is a debug build), driven over WebDriver through the `agent-app.mjs` sandbox.
 // The Electron build is the release of the baseline tag (`MemryNote.app`, the installed
 // `Memrynote.exe` or the AppImage), never `out/main/index.js`. It launches through
 // `electron-launch-bench.mjs`'s `resolveElectronExecutable` and `electronLaunch` (installed app,
@@ -25,7 +28,15 @@
 // the hot commands. The page side of both runs is `apps/desktop-tauri/scripts/perf/ui-probe.js`.
 import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { cpSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  rmSync,
+  writeFileSync
+} from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -45,6 +56,7 @@ import {
   block,
   percentile
 } from '../../apps/desktop-tauri/scripts/typing-bench.mjs'
+import { median } from '../launch-bench.mjs'
 import { quit } from '../launch-bench-app.mjs'
 import { checkBenchVault } from '../launch-bench-prime.mjs'
 import { electronLaunch, freePort, resolveElectronExecutable } from './electron-launch-bench.mjs'
@@ -60,7 +72,7 @@ const TYPING_GAP_MS = 50
 const SWITCH_GAP_MS = 300
 const ECHO_PAYLOAD = '0123456789abcdef'.repeat(4)
 
-export const TYPING_NOTE = { file: 'ui-probe-typing', title: 'UI probe typing' }
+export const TYPING_NOTE = { title: 'UI probe typing' }
 
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms))
 
@@ -71,6 +83,7 @@ export function parseOptions(argv) {
     options: {
       app: { type: 'string', default: 'both' },
       vault: { type: 'string' },
+      'fonts-only': { type: 'boolean', default: false },
       'tauri-binary': { type: 'string' },
       'electron-app': { type: 'string' },
       keys: { type: 'string', default: '300' },
@@ -79,7 +92,7 @@ export function parseOptions(argv) {
       'echo-calls': { type: 'string', default: '3000' },
       'echo-warmup': { type: 'string', default: '500' },
       tasks: { type: 'string', default: '5000' },
-      inbox: { type: 'string', default: '2000' },
+      inbox: { type: 'string', default: '5000' },
       runs: { type: 'string', default: '20' },
       'allow-vault': { type: 'boolean', default: false },
       json: { type: 'string' }
@@ -89,7 +102,11 @@ export function parseOptions(argv) {
   if (!apps.every((app) => app === 'tauri' || app === 'electron')) {
     throw new Error(`unknown --app ${values.app}`)
   }
-  if (!values.vault) throw new Error('--vault <corpus vault> is required')
+  const fontsOnly = values['fonts-only']
+  if (fontsOnly && (values.app !== 'both' || values.vault || values['allow-vault'])) {
+    throw new Error('--fonts-only requires both apps and uses its own temporary vault')
+  }
+  if (!fontsOnly && !values.vault) throw new Error('--vault <corpus vault> is required')
   if (apps.includes('tauri') && !values['tauri-binary']) {
     throw new Error('--tauri-binary <release-profile e2e build> is required for the Tauri app')
   }
@@ -105,7 +122,8 @@ export function parseOptions(argv) {
   }
   return {
     apps,
-    vault: resolve(values.vault),
+    fontsOnly,
+    vault: values.vault && resolve(values.vault),
     tauriBinary: values['tauri-binary'] && resolve(values['tauri-binary']),
     electronApp: values['electron-app'] && resolve(values['electron-app']),
     keys: count('keys', 1),
@@ -129,7 +147,9 @@ export function checkInputs(
   options,
   { env = process.env, platform = process.platform, home = homedir(), tmp = tmpdir() } = {}
 ) {
-  checkBenchVault(options.vault, { allow: options.allowVault, env, platform, home, tmp })
+  if (!options.fontsOnly) {
+    checkBenchVault(options.vault, { allow: options.allowVault, env, platform, home, tmp })
+  }
   return {
     electronExecutable: options.apps.includes('electron')
       ? resolveElectronExecutable(options.electronApp, platform)
@@ -187,27 +207,37 @@ export function typingNoteMarkdown() {
 }
 
 /** The hot commands and their inputs, the rows of `perf/hot-paths.json` this probe measures. */
-export function hotCommands(now = new Date()) {
+export function hotCommands(now, { tasks, inbox, notes }) {
   const start = new Date(now.getFullYear(), now.getMonth(), 1)
   const end = new Date(now.getFullYear(), now.getMonth() + 1, 1)
+  const inboxQuery = { text: 'capture', types: ['inbox'], limit: 50 }
   return [
-    { name: 'notes_list', arg: { limit: 100 } },
-    { name: 'tasks_list', arg: { limit: 100 } },
-    { name: 'inbox_list', arg: { limit: 100 } },
+    { name: 'notes_list', arg: { limit: 100 }, total: notes },
+    { name: 'tasks_list', arg: { limit: 1000 }, total: tasks },
+    { name: 'inbox_list', arg: { limit: 100 }, total: inbox },
     {
       name: 'calendar_get_range',
       arg: { startAt: start.toISOString(), endAt: end.toISOString() }
     },
-    { name: 'search_query', arg: { text: 'paragraph', limit: 50 } }
+    { name: 'search_query', arg: { text: 'paragraph', limit: 50 } },
+    // inbox_list has no text filter. Measure fts_inbox separately from the list page.
+    ...(inbox
+      ? [{ name: 'inbox_search', arg: inboxQuery, expectedHits: Math.min(inbox, inboxQuery.limit) }]
+      : [])
   ]
 }
 
-function uiVault(root) {
+/**
+ * The UI run's vault under `root`. Both apps title a note by its file name, not its frontmatter
+ * (`extractTitleFromPath` in Electron's `vault/frontmatter.ts`), so each file is named after the
+ * title the `note-ids` step looks for.
+ */
+export function uiVault(root) {
   const vault = join(root, 'ui-probe-vault')
   mkdirSync(vault, { recursive: true })
-  writeFileSync(join(vault, `${TYPING_NOTE.file}.md`), typingNoteMarkdown())
+  writeFileSync(join(vault, `${TYPING_NOTE.title}.md`), typingNoteMarkdown())
   for (const note of SWITCH_NOTES)
-    writeFileSync(join(vault, `${note.file}.md`), switchNoteMarkdown(note))
+    writeFileSync(join(vault, `${note.title}.md`), switchNoteMarkdown(note))
   return vault
 }
 
@@ -231,17 +261,45 @@ async function poll(what, read) {
   }
 }
 
-/** The stop of every app that runs now; a signal stops them before the temp root goes. */
-const running = new Set()
-
-/** Registers `stop` in `running` until it has run once. */
-function tracked(stop) {
-  const once = async () => {
-    running.delete(once)
-    await stop()
+/**
+ * Resolves once the app lists `expected` notes. Indexing a large vault takes as long as it takes
+ * (the Electron release indexes the 10,000-note bench vault at about 17 notes a second), so only a
+ * count that stops growing for `stallMs` fails.
+ */
+export async function waitForIndex(
+  page,
+  expected,
+  { stallMs = READY_TIMEOUT_MS, now = Date.now, wait = sleep } = {}
+) {
+  let best = -1
+  let deadline = now() + stallMs
+  for (;;) {
+    const count = await page.evaluate(PROBE, { step: 'note-count' }).catch(() => -1)
+    if (count >= expected) return
+    if (count > best) {
+      best = count
+      deadline = now() + stallMs
+    }
+    if (now() > deadline) {
+      throw new Error(
+        `the app indexed ${best} of ${expected} notes, then stopped for ${stallMs} ms`
+      )
+    }
+    await wait(1_000)
   }
-  running.add(once)
-  return once
+}
+
+/** The stop of every app that runs now; a signal stops them before the temp root goes. */
+const running = new Map()
+
+/** A failed probe stop still owns its recovery tree. */
+function tracked(stop, recoveryDir) {
+  const finish = async () => {
+    await stop()
+    running.delete(finish)
+  }
+  running.set(finish, recoveryDir)
+  return finish
 }
 
 /** Starts the Tauri e2e build on a copy of `vault`; resolves the page and its stop. */
@@ -251,13 +309,27 @@ async function launchTauri(options, vault, root) {
     MEMRY_AGENT_BINARY: options.tauriBinary,
     MEMRY_AGENT_VAULT_TEMPLATE: vault,
     MEMRY_APP_DATA_DIR: join(root, 'tauri-app-data'),
-    MEMRY_ELECTRON_PROFILE_DIR: join(root, 'tauri-electron-profile')
+    MEMRY_ELECTRON_PROFILE_DIR: join(root, 'tauri-electron-profile'),
+    MEMRY_AGENT_FIRST_RUN: '0',
+    TAURI_WEBDRIVER_PORT: String(await freePort()),
+    TMPDIR: root,
+    TEMP: root,
+    TMP: root
   }
-  assertNoRunningSandbox('tauri', agent('tauri', ['status']))
-  agent('tauri', ['start'], env)
-  const stop = tracked(async () => agent('tauri', ['stop']))
+  const id = randomUUID()
+  const probe = (command) => agent('tauri', [command, '--perf-session', id], env)
+  assertNoRunningSandbox('tauri', probe('status'))
+  const dir = join(root, `memry-perf-${id}`)
+  const stop = tracked(() => probe('stop'), dir)
   try {
-    return { page: await APPS.tauri.connect(), stop }
+    probe('start')
+  } catch (error) {
+    if (!existsSync(dir)) running.delete(stop)
+    throw error
+  }
+  try {
+    const state = JSON.parse(probe('status'))
+    return { page: await APPS.tauri.connect(state), stop }
   } catch (error) {
     await stop()
     throw error
@@ -329,6 +401,57 @@ async function withApp(app, options, vault, root, run) {
     page.close()
     await stop()
   }
+}
+
+// Serialized into the renderer. Only Appearance settings normally enumerates fonts; never
+// open it or warm up this call. Stop the clock before checking Chromium's FontData accessors.
+async function enumerateFonts(app) {
+  const tauri = window.__TAURI__?.core
+  const start = performance.now()
+  const fonts = await (app === 'tauri'
+    ? tauri.invoke('system_fonts_list')
+    : window.queryLocalFonts())
+  const elapsed = performance.now() - start
+  const families = fonts.map((font) => (app === 'tauri' ? font : font.family))
+  if (!families.length || !families.every((name) => typeof name === 'string' && name.trim())) {
+    throw new Error(`${app}: empty or invalid system font list`)
+  }
+  return { ms: elapsed, families: new Set(families).size }
+}
+
+export async function fontRuns(options, root, launch = withApp, wait = sleep) {
+  const vault = uiVault(root)
+  const samples = { tauri: [], electron: [] }
+  for (let round = 0; round < options.runs; round++) {
+    // Counterbalance launch order. Each withApp owns one process, profile and vault copy.
+    for (const app of round % 2 ? ['electron', 'tauri'] : ['tauri', 'electron']) {
+      const sample = await launch(app, options, vault, root, async (page) => {
+        await poll('the font probe vault index', () =>
+          page.evaluate(PROBE, {
+            step: 'note-ids',
+            titles: [TYPING_NOTE.title, ...SWITCH_NOTES.map((n) => n.title)]
+          })
+        )
+        await wait(5_000)
+        return page.evaluate(String(enumerateFonts), app)
+      })
+      if (
+        !Number.isFinite(sample?.ms) ||
+        sample.ms < 0 ||
+        !Number.isInteger(sample.families) ||
+        sample.families < 1
+      ) {
+        throw new Error(`${app}: invalid font enumeration sample`)
+      }
+      samples[app].push(sample)
+    }
+  }
+  return Object.fromEntries(
+    Object.entries(samples).map(([app, runs]) => [
+      app,
+      { metrics: { font_enumeration_median_ms: median(runs.map((run) => run.ms)) }, runs }
+    ])
+  )
 }
 
 async function uiRun(app, options, root) {
@@ -403,15 +526,16 @@ async function commandRun(app, options, root) {
   const expected = countNotes(options.vault)
   return withApp(app, options, options.vault, root, async (page) => {
     // Times start once the app has indexed every note of the corpus.
-    await poll(`${expected} notes indexed`, async () => {
-      const count = await page.evaluate(PROBE, { step: 'note-count' })
-      return count >= expected
-    })
+    await waitForIndex(page, expected)
     await seed(page, options)
     await sleep(5_000)
     const samples = await page.evaluate(PROBE, {
       step: 'commands',
-      calls: hotCommands(),
+      calls: hotCommands(new Date(), {
+        tasks: options.tasks,
+        inbox: options.inbox,
+        notes: expected
+      }),
       warmup: 3,
       runs: options.runs
     })
@@ -432,7 +556,7 @@ function table(results) {
 
 /** Runs the stop of every app that runs now; a stop that fails is logged and the rest still run. */
 export async function stopAll() {
-  for (const stop of running) {
+  for (const stop of running.keys()) {
     await stop().catch((/** @type {unknown} */ error) => console.error('stop failed:', error))
   }
 }
@@ -440,9 +564,19 @@ export async function stopAll() {
 async function main() {
   const options = parseOptions(process.argv.slice(2))
   Object.assign(options, checkInputs(options))
+  const startedAt = new Date().toISOString()
   const root = mkdtempSync(join(tmpdir(), 'memry-ui-probe-'))
-  const removeRoot = () =>
+  const removeRoot = () => {
+    for (const dir of running.values()) {
+      if (dir) {
+        console.error(
+          `Probe shutdown unconfirmed. Retained recovery files at ${dir}; verify the PID in probe.json before cleanup.`
+        )
+        return
+      }
+    }
     rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 })
+  }
   // An interrupted run stops its apps and removes the temp root, as a finished run does.
   const onSignal = (signal) => {
     process.off('SIGINT', onSignal)
@@ -455,11 +589,15 @@ async function main() {
   process.on('SIGTERM', onSignal)
   const results = {}
   try {
-    for (const app of options.apps) {
-      const ui = await uiRun(app, options, root)
-      const commands = await commandRun(app, options, root)
-      results[app] = appReport({ ...ui, commands })
-      console.error(`${app}: ${JSON.stringify(results[app].metrics)}`)
+    if (options.fontsOnly) {
+      Object.assign(results, await fontRuns(options, root))
+    } else {
+      for (const app of options.apps) {
+        const ui = await uiRun(app, options, root)
+        const commands = await commandRun(app, options, root)
+        results[app] = appReport({ ...ui, commands })
+        console.error(`${app}: ${JSON.stringify(results[app].metrics)}`)
+      }
     }
   } finally {
     removeRoot()
@@ -469,7 +607,7 @@ async function main() {
   console.log(table(results))
   if (options.json) {
     const report = {
-      startedAt: new Date().toISOString(),
+      startedAt,
       os: process.platform,
       arch: process.arch,
       apps: results

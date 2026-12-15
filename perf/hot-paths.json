@@ -40,7 +40,32 @@
         }
       ],
       "electronBaseline": null,
-      "tauriResult": null
+      "tauriResult": {
+        "machine": "Apple M5 Pro",
+        "source": "2026-12-15, crates/memry-desktop/tests/editor_perf.rs:265-355 on 624ba4ef8a (#3558, comment 7724023260). One release run without retries, 100 opens and 200 edits per update metric. The bridge ends at the second native subscriber, not a WebView. The 200 B label is nominal (line 72): both untimed initial updates were 171 bytes. Timed sizes were not verified, so this does not establish literal 200-byte acceptance.",
+        "values": [
+          {
+            "metric": "bridge to the other window, 200 B, 12 KB",
+            "statistic": "p50",
+            "ms": 0.494625
+          },
+          {
+            "metric": "bridge to the other window, 200 B, 12 KB",
+            "statistic": "p99",
+            "ms": 2.215958
+          },
+          {
+            "metric": "apply_update 200 B, 12 KB",
+            "statistic": "p95",
+            "ms": 0.721416
+          },
+          {
+            "metric": "open 12 KB",
+            "statistic": "p95",
+            "ms": 0.750125
+          }
+        ]
+      }
     },
     {
       "id": "writeback-serialization",
@@ -96,7 +121,22 @@
         }
       ],
       "electronBaseline": null,
-      "tauriResult": null
+      "tauriResult": {
+        "machine": "Apple M5 Pro",
+        "source": "2026-12-15, crates/memry-core/tests/markdown_perf.rs:117-134 on 624ba4ef8a (#3558, comment 7724249757). Release, factor 1, 200 samples per metric after warm-up. prepare_seed used 49,444 bytes and first_body used 2,330 bytes. Both separate doc_to_markdown serialization timings missed their budgets (#3600).",
+        "values": [
+          {
+            "metric": "prepare_seed 49 KB",
+            "statistic": "p95",
+            "ms": 26.75075
+          },
+          {
+            "metric": "first_body 2 KB",
+            "statistic": "p95",
+            "ms": 2.649125
+          }
+        ]
+      }
     },
     {
       "id": "notes-tree-1000",
@@ -166,7 +206,13 @@
         }
       ],
       "electronBaseline": null,
-      "tauriResult": null
+      "tauriResult": {
+        "machine": "Apple M5 Pro",
+        "source": "2026-12-15, crates/memry-desktop/tests/nav_perf/mod.rs:134 on 624ba4ef8a (#3558, comment 7723946816). Serial offline release run, 200 samples after indexing and reindexing. Offsets advanced by 500 and wrapped at 5,000.",
+        "values": [
+          { "metric": "folder view page, 5000 notes", "statistic": "p95", "ms": 11.797833 }
+        ]
+      }
     },
     {
       "id": "search-10000",
@@ -208,7 +254,13 @@
         }
       ],
       "electronBaseline": null,
-      "tauriResult": null
+      "tauriResult": {
+        "machine": "Apple M5 Pro",
+        "source": "2026-12-15, crates/memry-desktop/tests/nav_perf/mod.rs:110 on 624ba4ef8a (#3558, comment 7723946816). Serial offline release run, 200 samples after indexing and reindexing. Verified 1,000 nodes and 2,000 edges.",
+        "values": [
+          { "metric": "graph data, 1000-note bench vault", "statistic": "p95", "ms": 1.371583 }
+        ]
+      }
     },
     {
       "id": "query-tasks-list-100",
@@ -230,10 +282,14 @@
       ],
       "electronBaseline": {
         "machine": "Apple M5 Pro, Electron 43.8.13, Node 24.22.3",
-        "source": "2026-12-14 UTC, apps/desktop/src/main/database/list-100-perf.test.ts:154 on 09f5db18512de543b2f93c910c42e3903724595e plus benchmark SHA-256 c106c9ec3f6c602f732b2a911d90592e0c8f003d1dd608ad779a4cd75db57d9e. One run, 2023 calls including warm-up, p95 6.764 ms. Previously 0.74 ms (task rows without tags, links or total) at 0d5412371802c1b6192fcd90c1b2937c2b0ba91d, apps/desktop/scripts/sqlite-memory-benchmark.ts:443, apps/docs/src/architecture/local-storage.md:73.",
-        "values": [{ "metric": "tasks: list 100", "statistic": "p50", "ms": 4.891 }]
+        "source": "2026-12-15, paired run on 624ba4ef8a (#3558, comment 7723786444), apps/desktop/src/main/database/list-100-perf.test.ts:154. 2123 calls including warm-up, p95 5.949 ms. Prior p50 4.891 ms: 2026-12-14 UTC, apps/desktop/src/main/database/list-100-perf.test.ts:154 on 09f5db18512de543b2f93c910c42e3903724595e plus benchmark SHA-256 c106c9ec3f6c602f732b2a911d90592e0c8f003d1dd608ad779a4cd75db57d9e. One run, 2023 calls including warm-up, p95 6.764 ms. Previously 0.74 ms (task rows without tags, links or total) at 0d5412371802c1b6192fcd90c1b2937c2b0ba91d, apps/desktop/scripts/sqlite-memory-benchmark.ts:443, apps/docs/src/architecture/local-storage.md:73.",
+        "values": [{ "metric": "tasks: list 100", "statistic": "p50", "ms": 4.67 }]
       },
-      "tauriResult": null
+      "tauriResult": {
+        "machine": "Apple M5 Pro",
+        "source": "2026-12-15, paired run on 624ba4ef8a (#3558, comment 7723786444), crates/memry-desktop/benches/vault_queries.rs:455. 7097 calls including warm-up, p95 1.771 ms.",
+        "values": [{ "metric": "tasks: list 100", "statistic": "p50", "ms": 1.676 }]
+      }
     },
     {
       "id": "query-inbox-list-100",
@@ -255,10 +311,14 @@
       ],
       "electronBaseline": {
         "machine": "Apple M5 Pro, Electron 43.8.13, Node 24.22.3",
-        "source": "2026-12-14 UTC, apps/desktop/src/main/database/list-100-perf.test.ts:155 on 09f5db18512de543b2f93c910c42e3903724595e plus benchmark SHA-256 c106c9ec3f6c602f732b2a911d90592e0c8f003d1dd608ad779a4cd75db57d9e. One run, 1923 calls including warm-up, p95 7.339 ms. Previously 0.18 ms (id and title only, over 2,000 items) at 0d5412371802c1b6192fcd90c1b2937c2b0ba91d, apps/desktop/scripts/sqlite-memory-benchmark.ts:444-452, apps/docs/src/architecture/local-storage.md:73.",
-        "values": [{ "metric": "inbox: list 100", "statistic": "p50", "ms": 5.469 }]
+        "source": "2026-12-15, paired run on 624ba4ef8a (#3558, comment 7723786444), apps/desktop/src/main/database/list-100-perf.test.ts:155. 2023 calls including warm-up, p95 6.713 ms. Prior p50 5.469 ms: 2026-12-14 UTC, apps/desktop/src/main/database/list-100-perf.test.ts:155 on 09f5db18512de543b2f93c910c42e3903724595e plus benchmark SHA-256 c106c9ec3f6c602f732b2a911d90592e0c8f003d1dd608ad779a4cd75db57d9e. One run, 1923 calls including warm-up, p95 7.339 ms. Previously 0.18 ms (id and title only, over 2,000 items) at 0d5412371802c1b6192fcd90c1b2937c2b0ba91d, apps/desktop/scripts/sqlite-memory-benchmark.ts:444-452, apps/docs/src/architecture/local-storage.md:73.",
+        "values": [{ "metric": "inbox: list 100", "statistic": "p50", "ms": 5.261 }]
       },
-      "tauriResult": null
+      "tauriResult": {
+        "machine": "Apple M5 Pro",
+        "source": "2026-12-15, paired run on 624ba4ef8a (#3558, comment 7723786444), crates/memry-desktop/benches/vault_queries.rs:463. 18291 calls including warm-up, p95 0.724 ms.",
+        "values": [{ "metric": "inbox: list 100", "statistic": "p50", "ms": 0.694 }]
+      }
     },
     {
       "id": "tasks-list-row-counts",
@@ -728,8 +788,8 @@
       "ownerStep": 9,
       "ownerIssue": 3526,
       "corpus": "the system fonts of the measuring machine",
-      "harness": null,
-      "harnessGap": "no producer times the system font list yet (#3558 stage 41b)",
+      "harness": "node scripts/perf/run-ui-probe.mjs --fonts-only --runs 6 --tauri-binary <release-profile-e2e-binary> --electron-app <baseline-release> --json font-enumeration.json",
+      "harnessGap": "Opt-in only. First system font list per fresh process after indexing, excluding startup and picker rendering. Paired measurements pending (#3558).",
       "budgets": [
         {
           "kind": "ratio-to-electron",

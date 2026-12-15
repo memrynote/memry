@@ -125,9 +125,7 @@ import { checkboxLineMarkdown } from './markdown-utils'
 import { registerEditorPlugin } from './register-editor-plugin'
 import { createTypingHoldPlugin } from './typing-hold-plugin'
 import { createWindowFocusPlugin } from './window-focus-plugin'
-import { createBlockDirectionPlugin } from './block-direction-plugin'
-import { createAnchorVisibilityPlugin } from './portal/anchor-visibility-plugin'
-import { createPortalTrailingParagraphPlugin } from './portal/portal-trailing-paragraph-plugin'
+import { registerNotePlugins } from './register-note-plugins'
 import { BlockSideMenuController, duplicateBlock } from './block-side-menu'
 import { LinkAddressToolbarController } from './link-address-toolbar'
 import { registerBlockSelection } from './marquee-block-registry'
@@ -193,7 +191,6 @@ import {
 } from './wiki-link-context-menu'
 import { wikiLinkToText } from './wiki-link'
 import { setWikiLinkDisplayAt, wikiLinkDisplayAt } from './wiki-link-display'
-import { createWikiLinkCardPlugin } from './wiki-link-card-plugin'
 import { createInlineCheckboxPlugin } from './inline-checkbox-plugin'
 import { createDateMentionContent, createInlineCheckboxContent } from '@memry/editor-schema/inline'
 import { useFiredDatePillAnchors, useTriggeredDatePills } from './use-triggered-date-pills'
@@ -894,11 +891,7 @@ const ContentAreaEditor = memo(function ContentAreaEditor({
   // Hook #3b: Broken wiki-link styling — one batch resolve per mount, kept
   // live by note created/renamed/deleted events (#1716).
   useWikiLinkBroken(editor, useObjectIdentityLookup())
-  useEffect(() => registerEditorPlugin(editor, createWikiLinkCardPlugin()), [editor])
-  // The trailing ` ^anchor` of a portal-addressable block is markdown, not prose.
-  useEffect(() => registerEditorPlugin(editor, createAnchorVisibilityPlugin()), [editor])
-  useEffect(() => registerEditorPlugin(editor, createBlockDirectionPlugin()), [editor])
-  useEffect(() => registerEditorPlugin(editor, createPortalTrailingParagraphPlugin()), [editor])
+  useEffect(() => registerNotePlugins(editor), [editor])
   // While the host applies an outside edit of the note, typing waits for the edit's frame.
   useEffect(
     () =>
@@ -2816,21 +2809,22 @@ const ContentAreaEditor = memo(function ContentAreaEditor({
 
   // Turns the editor's block tree into task side effects: checkbox → task
   // conversion, draft taskBlock creation, subtask re-parenting and deletes.
-  // A non-owner editor (a sibling on the same note in this window, R17) must
-  // not run it — exactly one editor owns task auto-conversion.
-  const applyTaskIntents = (
-    changes?: ReadonlyArray<{ type: string; block: { id: string } }>
-  ): void => {
+  // Only one editor per note in this window owns task auto-conversion (R17).
+  const applyTaskIntents = (context?: {
+    getChanges(): ReadonlyArray<{ type: string; block: { id: string } }>
+  }): void => {
     if (!runSideEffects) return
 
-    // A remote change carries edits another editor made and will act on
-    // itself: record which blocks it touched, keep the task-id baseline
-    // current so its deletes are not replayed here, and do nothing else.
-    if (isRemoteUpdateRef?.current) {
-      for (const change of changes ?? []) {
-        if (change.type === 'delete') remoteAuthoredBlocksRef.current.delete(change.block.id)
-        else remoteAuthoredBlocksRef.current.add(change.block.id)
+    const remote = isRemoteUpdateRef?.current
+    const authored = remoteAuthoredBlocksRef.current
+    if (context && (remote || authored.size > 0)) {
+      for (const change of context.getChanges()) {
+        if (remote && change.type !== 'delete') authored.add(change.block.id)
+        else authored.delete(change.block.id)
       }
+    }
+    // Advance the baseline without replaying another editor's task changes.
+    if (remote) {
       knownTaskBlockIdsRef.current = analyzeTaskIntents(
         // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- BlockNote types blocks against its custom schema generics; this helper takes the structural shape and the editor is any-typed at this seam
         editor.document as any[],
@@ -2838,7 +2832,6 @@ const ContentAreaEditor = memo(function ContentAreaEditor({
       ).currentTaskIds
       return
     }
-    for (const change of changes ?? []) remoteAuthoredBlocksRef.current.delete(change.block.id)
 
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- BlockNote types blocks against its custom schema generics; this helper takes the structural shape and the editor is any-typed at this seam
     const intents = analyzeTaskIntents(editor.document as any[], taskIntentExclusions(), {
@@ -3314,7 +3307,7 @@ const ContentAreaEditor = memo(function ContentAreaEditor({
             editable={editable}
             onChange={(_editor, context): void => {
               handleChange()
-              applyTaskIntents(context.getChanges())
+              applyTaskIntents(context)
             }}
             theme={editorTheme}
             shadCNComponents={blockNoteShadCNComponents}

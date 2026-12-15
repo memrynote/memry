@@ -18,7 +18,7 @@
 // (WebDriver for Tauri, CDP for Electron) is not in the numbers.
 //
 // MEMRY_AGENT_BINARY=<path> picks the Tauri binary, as for agent-app.mjs; a release e2e build is
-// `tauri build --no-bundle --features e2e --config src-tauri/tauri.e2e.conf.json`.
+// `pnpm --filter @memry/desktop-tauri build:e2e:perf`.
 import { spawnSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -136,8 +136,9 @@ export async function noteId(app, path) {
 }
 
 /** `evaluate(fnSource, arg)` runs `(fnSource)(arg)` in the Tauri page and resolves its result. */
-async function connectWebDriver() {
-  const state = JSON.parse(readFileSync(join(tmpdir(), 'memry-agent-app-tauri.json'), 'utf8'))
+async function connectWebDriver(
+  state = JSON.parse(readFileSync(join(tmpdir(), 'memry-agent-app-tauri.json'), 'utf8'))
+) {
   // The port and session id come from agent-app's state file and end up in a request to
   // localhost; check their shape so a changed file cannot steer the request elsewhere.
   if (!Number.isInteger(state.port) || state.port < 1 || state.port > 65_535) {
@@ -148,11 +149,7 @@ async function connectWebDriver() {
   }
   const client = createClient(`http://127.0.0.1:${state.port}`)
   const session = state.sessionId ?? (await client.newSession())
-  await fetch(`${client.baseUrl}/session/${session}/timeouts`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ script: 120_000 })
-  })
+  await client.setTimeouts(session, { script: 120_000 })
   return webDriverPage(client, session)
 }
 
