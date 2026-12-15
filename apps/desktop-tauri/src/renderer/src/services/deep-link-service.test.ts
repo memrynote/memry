@@ -63,6 +63,23 @@ describe('onDeepLinkOpenRequested', () => {
     expect(mocks.deepLinkTakePendingLink).toHaveBeenCalledTimes(2)
   })
 
+  it('drops the sender-written label and keeps the rest of the link', async () => {
+    mocks.deepLinkTakePendingLink
+      .mockResolvedValueOnce('memry://note/n1?label=Pay%20now#Plan')
+      .mockResolvedValue(null)
+    const opened = vi.fn()
+    stops.push(onDeepLinkOpenRequested(opened))
+    await flush()
+
+    emit('memry://calendar/event/e1?label=Fake&date=2026-01-02')
+    await flush()
+
+    expect(opened.mock.calls).toEqual([
+      ['memry://note/n1#Plan'],
+      ['memry://calendar/event/e1?date=2026-01-02']
+    ])
+  })
+
   it('opens nothing after unsubscribing before the pending link arrives', async () => {
     mocks.deepLinkTakePendingLink.mockResolvedValue('memry://task/t1')
     const opened = vi.fn()

@@ -394,6 +394,35 @@ the next time you open it.
 Earlier builds could show such a page as plain, unclickable text until you typed into the
 note or reopened it a few times. Opening the note is now enough.
 
+## Opening Items From Other Apps
+
+A `memry://` link opens one item in memrynote from anywhere on your computer: a launcher, a
+script, a bookmark, or a terminal (`open "memry://note/<id>"` on macOS). memrynote comes to
+the front and opens the item in a tab, the same way clicking the link inside the app does.
+If memrynote is not running, the link starts it and opens the item once the window is ready.
+
+| Link                                            | Opens                                             |
+| ----------------------------------------------- | ------------------------------------------------- |
+| `memry://note/<id>`                             | The note                                          |
+| `memry://task/<id>`                             | The task's details, over the Tasks page           |
+| `memry://canvas/<id>`                           | The canvas                                        |
+| `memry://journal/<YYYY-MM-DD>`                  | The journal for that day                          |
+| `memry://calendar/event/<id>?date=<YYYY-MM-DD>` | The Calendar, on that day, with the event focused |
+
+The `<id>` is the item's id, which the [command line](/user-guide/cli-reference) prints.
+
+Some things to know:
+
+- A journal date must be a real day written as `YYYY-MM-DD`. Opening a day only shows it:
+  memrynote writes no journal file until you type in it.
+- A calendar link needs its `date`. Without a valid one, memrynote comes to the front and
+  opens nothing.
+- An id that does not exist shows the view's usual "not found" state.
+- With no vault open, memrynote comes to the front and opens nothing.
+- A link can carry a `label=` with a title. A link from another app could say anything, so
+  memrynote ignores that label and shows the item's own title.
+- A link only opens an item. It never creates, changes or deletes anything.
+
 ## Link Syntax in Code
 
 Link syntax written inside inline code, a fenced code block or an indented code block (lines
