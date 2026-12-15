@@ -788,8 +788,8 @@
       "ownerStep": 9,
       "ownerIssue": 3526,
       "corpus": "the system fonts of the measuring machine",
-      "harness": null,
-      "harnessGap": "no producer times the system font list yet (#3558 stage 41b)",
+      "harness": "node scripts/perf/run-ui-probe.mjs --fonts-only --runs 6 --tauri-binary <release-profile-e2e-binary> --electron-app <baseline-release> --json font-enumeration.json",
+      "harnessGap": "Opt-in only. First system font list per fresh process after indexing, excluding startup and picker rendering. Paired measurements pending (#3558).",
       "budgets": [
         {
           "kind": "ratio-to-electron",

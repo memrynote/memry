@@ -7,6 +7,9 @@
 //     --tauri-binary <release-profile e2e build> --electron-app <Electron release> \
 //     [--app both|tauri|electron] [--json <file>]
 //
+//   node scripts/perf/run-ui-probe.mjs --fonts-only --runs 6 --tauri-binary <e2e build> \
+//     --electron-app <Electron release> [--json <file>]
+//
 // The Tauri build is `pnpm --filter @memry/desktop-tauri build:e2e:perf`, the release-profile `e2e`
 // build (`build:e2e` is a debug build), driven over WebDriver through the `agent-app.mjs` sandbox.
 // The Electron build is the release of the baseline tag (`MemryNote.app`, the installed
@@ -45,6 +48,7 @@ import {
   block,
   percentile
 } from '../../apps/desktop-tauri/scripts/typing-bench.mjs'
+import { median } from '../launch-bench.mjs'
 import { quit } from '../launch-bench-app.mjs'
 import { checkBenchVault } from '../launch-bench-prime.mjs'
 import { electronLaunch, freePort, resolveElectronExecutable } from './electron-launch-bench.mjs'
@@ -71,6 +75,7 @@ export function parseOptions(argv) {
     options: {
       app: { type: 'string', default: 'both' },
       vault: { type: 'string' },
+      'fonts-only': { type: 'boolean', default: false },
       'tauri-binary': { type: 'string' },
       'electron-app': { type: 'string' },
       keys: { type: 'string', default: '300' },
@@ -89,7 +94,11 @@ export function parseOptions(argv) {
   if (!apps.every((app) => app === 'tauri' || app === 'electron')) {
     throw new Error(`unknown --app ${values.app}`)
   }
-  if (!values.vault) throw new Error('--vault <corpus vault> is required')
+  const fontsOnly = values['fonts-only']
+  if (fontsOnly && (values.app !== 'both' || values.vault || values['allow-vault'])) {
+    throw new Error('--fonts-only requires both apps and uses its own temporary vault')
+  }
+  if (!fontsOnly && !values.vault) throw new Error('--vault <corpus vault> is required')
   if (apps.includes('tauri') && !values['tauri-binary']) {
     throw new Error('--tauri-binary <release-profile e2e build> is required for the Tauri app')
   }
@@ -105,7 +114,8 @@ export function parseOptions(argv) {
   }
   return {
     apps,
-    vault: resolve(values.vault),
+    fontsOnly,
+    vault: values.vault && resolve(values.vault),
     tauriBinary: values['tauri-binary'] && resolve(values['tauri-binary']),
     electronApp: values['electron-app'] && resolve(values['electron-app']),
     keys: count('keys', 1),
@@ -129,7 +139,9 @@ export function checkInputs(
   options,
   { env = process.env, platform = process.platform, home = homedir(), tmp = tmpdir() } = {}
 ) {
-  checkBenchVault(options.vault, { allow: options.allowVault, env, platform, home, tmp })
+  if (!options.fontsOnly) {
+    checkBenchVault(options.vault, { allow: options.allowVault, env, platform, home, tmp })
+  }
   return {
     electronExecutable: options.apps.includes('electron')
       ? resolveElectronExecutable(options.electronApp, platform)
@@ -369,6 +381,57 @@ async function withApp(app, options, vault, root, run) {
   }
 }
 
+// Serialized into the renderer. Only Appearance settings normally enumerates fonts; never
+// open it or warm up this call. Stop the clock before checking Chromium's FontData accessors.
+async function enumerateFonts(app) {
+  const tauri = window.__TAURI__?.core
+  const start = performance.now()
+  const fonts = await (app === 'tauri'
+    ? tauri.invoke('system_fonts_list')
+    : window.queryLocalFonts())
+  const elapsed = performance.now() - start
+  const families = fonts.map((font) => (app === 'tauri' ? font : font.family))
+  if (!families.length || !families.every((name) => typeof name === 'string' && name.trim())) {
+    throw new Error(`${app}: empty or invalid system font list`)
+  }
+  return { ms: elapsed, families: new Set(families).size }
+}
+
+export async function fontRuns(options, root, launch = withApp, wait = sleep) {
+  const vault = uiVault(root)
+  const samples = { tauri: [], electron: [] }
+  for (let round = 0; round < options.runs; round++) {
+    // Counterbalance launch order. Each withApp owns one process, profile and vault copy.
+    for (const app of round % 2 ? ['electron', 'tauri'] : ['tauri', 'electron']) {
+      const sample = await launch(app, options, vault, root, async (page) => {
+        await poll('the font probe vault index', () =>
+          page.evaluate(PROBE, {
+            step: 'note-ids',
+            titles: [TYPING_NOTE.title, ...SWITCH_NOTES.map((n) => n.title)]
+          })
+        )
+        await wait(5_000)
+        return page.evaluate(String(enumerateFonts), app)
+      })
+      if (
+        !Number.isFinite(sample?.ms) ||
+        sample.ms < 0 ||
+        !Number.isInteger(sample.families) ||
+        sample.families < 1
+      ) {
+        throw new Error(`${app}: invalid font enumeration sample`)
+      }
+      samples[app].push(sample)
+    }
+  }
+  return Object.fromEntries(
+    Object.entries(samples).map(([app, runs]) => [
+      app,
+      { metrics: { font_enumeration_median_ms: median(runs.map((run) => run.ms)) }, runs }
+    ])
+  )
+}
+
 async function uiRun(app, options, root) {
   const vault = uiVault(root)
   return withApp(app, options, vault, root, async (page) => {
@@ -495,11 +558,15 @@ async function main() {
   process.on('SIGTERM', onSignal)
   const results = {}
   try {
-    for (const app of options.apps) {
-      const ui = await uiRun(app, options, root)
-      const commands = await commandRun(app, options, root)
-      results[app] = appReport({ ...ui, commands })
-      console.error(`${app}: ${JSON.stringify(results[app].metrics)}`)
+    if (options.fontsOnly) {
+      Object.assign(results, await fontRuns(options, root))
+    } else {
+      for (const app of options.apps) {
+        const ui = await uiRun(app, options, root)
+        const commands = await commandRun(app, options, root)
+        results[app] = appReport({ ...ui, commands })
+        console.error(`${app}: ${JSON.stringify(results[app].metrics)}`)
+      }
     }
   } finally {
     removeRoot()
