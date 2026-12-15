@@ -2,52 +2,34 @@
   "name": "version",
   "steps": [
     {
-      "argv": [
-        "--json",
-        "version"
-      ],
+      "argv": ["--json", "version"],
       "exit": 0,
-      "stdout": "",
+      "stdout": "{\"version\":\"0.0.0\"}\n",
       "stderr": ""
     },
     {
-      "argv": [
-        "version"
-      ],
+      "argv": ["version"],
       "exit": 0,
-      "stdout": "",
+      "stdout": "0.0.0\n",
       "stderr": ""
     },
     {
-      "argv": [
-        "version",
-        "--vault",
-        "{tmp}/missing",
-        "--json"
-      ],
+      "argv": ["version", "--vault", "{tmp}/missing", "--json"],
       "exit": 0,
-      "stdout": "",
+      "stdout": "{\"version\":\"0.0.0\"}\n",
       "stderr": ""
     },
     {
-      "argv": [
-        "--json",
-        "--stdin-json",
-        "version"
-      ],
+      "argv": ["--json", "--stdin-json", "version"],
       "exit": 0,
-      "stdout": "",
+      "stdout": "{\"version\":\"0.0.0\"}\n",
       "stderr": ""
     },
     {
-      "argv": [
-        "--json",
-        "notes",
-        "list"
-      ],
-      "exit": 0,
+      "argv": ["--json", "notes", "list"],
+      "exit": 1,
       "stdout": "",
-      "stderr": ""
+      "stderr": "No default vault configured. Open Memry and choose Settings > Command Line > Default vault, or run with --vault <path>.\n"
     }
   ]
 }

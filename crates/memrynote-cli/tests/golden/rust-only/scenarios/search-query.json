@@ -17,168 +17,71 @@
   },
   "steps": [
     {
-      "argv": [
-        "--json",
-        "tasks",
-        "create",
-        "stats review"
-      ],
+      "argv": ["--json", "tasks", "create", "stats review"],
       "sleepMs": 20
     },
     {
-      "argv": [
-        "--json",
-        "tasks",
-        "create",
-        "true north"
-      ],
+      "argv": ["--json", "tasks", "create", "true north"],
       "sleepMs": 20
     },
     {
-      "argv": [
-        "--json",
-        "tasks",
-        "create",
-        "tags cleanup"
-      ],
+      "argv": ["--json", "tasks", "create", "tags cleanup"],
       "sleepMs": 20
     },
     {
-      "argv": [
-        "--json",
-        "search",
-        "--query",
-        "stats"
-      ]
+      "argv": ["--json", "search", "--query", "stats"]
     },
     {
-      "argv": [
-        "--json",
-        "search",
-        "stats"
-      ]
+      "argv": ["--json", "search", "stats"]
     },
     {
-      "argv": [
-        "--json",
-        "search",
-        "stats",
-        "--query",
-        "review"
-      ]
+      "argv": ["--json", "search", "stats", "--query", "review"]
     },
     {
-      "argv": [
-        "--json",
-        "search",
-        "review"
-      ]
+      "argv": ["--json", "search", "review"]
     },
     {
-      "argv": [
-        "--json",
-        "search",
-        "--query",
-        "review"
-      ]
+      "argv": ["--json", "search", "--query", "review"]
     },
     {
-      "argv": [
-        "--json",
-        "search",
-        "--query",
-        "stats",
-        "--type",
-        "note"
-      ]
+      "argv": ["--json", "search", "--query", "stats", "--type", "note"]
     },
     {
-      "argv": [
-        "--json",
-        "--stdin-json",
-        "search"
-      ],
+      "argv": ["--json", "--stdin-json", "search"],
       "stdin": "{\"flags\":{\"query\":\"true\"}}"
     },
     {
-      "argv": [
-        "--json",
-        "--stdin-json",
-        "search",
-        "--limit",
-        "1"
-      ],
+      "argv": ["--json", "--stdin-json", "search", "--limit", "1"],
       "stdin": "{\"flags\":{\"query\":\"tags\"}}"
     },
     {
-      "argv": [
-        "--json",
-        "--stdin-json",
-        "search"
-      ],
+      "argv": ["--json", "--stdin-json", "search"],
       "stdin": "{\"flags\":{\"query\":\"tags\",\"limit\":\"1\",\"type\":\"task\"}}"
     },
     {
-      "argv": [
-        "--json",
-        "search",
-        "tags"
-      ]
+      "argv": ["--json", "search", "tags"]
     },
     {
-      "argv": [
-        "--json",
-        "search",
-        "--query",
-        "   "
-      ]
+      "argv": ["--json", "search", "--query", "   "]
     },
     {
-      "argv": [
-        "search",
-        "--query",
-        "stats",
-        "review"
-      ]
+      "argv": ["search", "--query", "stats", "review"]
     },
     {
-      "argv": [
-        "search",
-        "review",
-        "--query",
-        "stats"
-      ]
+      "argv": ["search", "review", "--query", "stats"]
     },
     {
-      "argv": [
-        "--stdin-json",
-        "search",
-        "review"
-      ],
+      "argv": ["--stdin-json", "search", "review"],
       "stdin": "{\"flags\":{\"query\":\"stats\"}}"
     },
     {
-      "argv": [
-        "search",
-        "--query"
-      ]
+      "argv": ["search", "--query"]
     },
     {
-      "argv": [
-        "search",
-        "--query",
-        "--type",
-        "task"
-      ]
+      "argv": ["search", "--query", "--type", "task"]
     },
     {
-      "argv": [
-        "search",
-        "--type",
-        "task",
-        "--query",
-        "stats"
-      ]
+      "argv": ["search", "--type", "task", "--query", "stats"]
     }
   ]
 }

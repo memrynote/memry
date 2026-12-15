@@ -4,38 +4,20 @@
   "files": {},
   "steps": [
     {
-      "argv": [
-        "--json",
-        "version"
-      ]
+      "argv": ["--json", "version"]
     },
     {
-      "argv": [
-        "version"
-      ]
+      "argv": ["version"]
     },
     {
-      "argv": [
-        "version",
-        "--vault",
-        "{tmp}/missing",
-        "--json"
-      ]
+      "argv": ["version", "--vault", "{tmp}/missing", "--json"]
     },
     {
-      "argv": [
-        "--json",
-        "--stdin-json",
-        "version"
-      ],
+      "argv": ["--json", "--stdin-json", "version"],
       "stdin": "{\"positionals\":[\"ignored\"]}"
     },
     {
-      "argv": [
-        "--json",
-        "notes",
-        "list"
-      ]
+      "argv": ["--json", "notes", "list"]
     }
   ]
 }

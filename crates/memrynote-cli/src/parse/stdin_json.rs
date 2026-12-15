@@ -52,7 +52,7 @@ fn read(input: impl Read, max: u64) -> Result<Vec<u8>, String> {
 
 fn decode(bytes: &[u8]) -> Result<Input, String> {
     let text = std::str::from_utf8(bytes).map_err(|error| format!("not UTF-8 ({error})"))?;
-    let input: Input = serde_json::from_str(text).map_err(|error| error.to_string())?;
+    let Object(input) = serde_json::from_str(text).map_err(|error| error.to_string())?;
     for (name, _) in &input.flags.0 {
         match name.as_str() {
             "" => return Err("a flag name is empty".into()),
@@ -72,11 +72,32 @@ fn decode(bytes: &[u8]) -> Result<Input, String> {
     Ok(input)
 }
 
+/// The input as a JSON object only. A derived struct also reads a JSON array by position, so
+/// `[["text"]]` would pass as positionals; this wrapper refuses every shape but an object.
+struct Object(Input);
+
+impl<'de> Deserialize<'de> for Object {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        struct Fields;
+
+        impl<'de> Visitor<'de> for Fields {
+            type Value = Object;
+
+            fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+                formatter.write_str("an object with \"positionals\" and \"flags\"")
+            }
+
+            fn visit_map<A: MapAccess<'de>>(self, map: A) -> Result<Object, A::Error> {
+                Input::deserialize(de::value::MapAccessDeserializer::new(map)).map(Object)
+            }
+        }
+
+        deserializer.deserialize_map(Fields)
+    }
+}
+
 #[derive(Deserialize)]
-#[serde(
-    deny_unknown_fields,
-    expecting = "an object with \"positionals\" and \"flags\""
-)]
+#[serde(deny_unknown_fields)]
 struct Input {
     #[serde(default)]
     positionals: Vec<String>,
@@ -249,7 +270,7 @@ mod tests {
     #[test]
     fn a_wrong_shape_is_refused() {
         let expected = "an object with \"positionals\" and \"flags\"";
-        for input in ["[]", "null", "\"text\"", "1"] {
+        for input in ["[]", r#"[["a"]]"#, "null", "\"text\"", "1"] {
             assert!(refused(input).contains(expected), "{input}");
         }
         for (input, reason) in [
