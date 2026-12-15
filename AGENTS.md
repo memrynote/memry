@@ -7,7 +7,7 @@ Kaan owns this repo. MemryNote is a local-first, end-to-end encrypted notes app,
 - **Zero knowledge.** The server stores ciphertext and the metadata it needs to route it. It never sees plaintext or keys. Crypto is libsodium: XChaCha20-Poly1305, Ed25519 signatures, Argon2id. A feature that needs the server to read content is a redesign, not a server change.
 - **Local first.** Each device's SQLite databases and vault files hold the user's data, and the app reads and writes them offline. Sync catches up later. Sync merges note and journal bodies as Yjs CRDTs, and tasks and projects with field-level vector clocks. Item metadata lives in D1 and encrypted payloads in R2, which keeps payloads clear of D1's 1 MB row limit.
 - **Shipped formats are contracts.** Devices on different app versions share one vault and one server. Anything persisted or exchanged between builds accepts data from older and newer versions. See [Compatibility](#compatibility).
-- **One core, native shells.** Desktop (Electron, TypeScript) is the reference implementation. When two apps disagree on product behavior, desktop is right until Kaan says otherwise. iOS is a SwiftUI shell over the Rust core in `crates/memry-core`, which owns sync, crypto, CRDT, storage, and domain rules. The TypeScript and Rust implementations agree through `docs/protocol/` and the vectors in `packages/contracts/test-vectors/`, never by reading each other's code.
+- **One core, native shells.** Desktop (Electron, TypeScript) is the reference implementation. When two apps disagree on product behavior, desktop is right until Kaan says otherwise. iOS is a SwiftUI shell over the Rust core in `crates/memry-core`, which owns sync, crypto, CRDT, storage, and domain rules. Android is a Jetpack Compose shell over the same core (`apps/android`, [ADR 0002](docs/adr/0002-android-app.md)). The TypeScript and Rust implementations agree through `docs/protocol/` and the vectors in `packages/contracts/test-vectors/`, never by reading each other's code.
 - **One owner per responsibility.** Each decision and each piece of authoritative state has one owner. Callers use the owner's operations. Indexes and caches derive from the owner and can be rebuilt from it. Fix bad state where it is produced, not in every reader.
 
 ## Working agreement
@@ -90,7 +90,7 @@ pnpm format:check   # oxfmt
 git diff --check
 ```
 
-- `pnpm typecheck` skips landing, extension, marketing-emails, iOS, and Rust, and `pnpm lint` skips iOS and Rust. Their scoped guides name their gates.
+- `pnpm typecheck` skips landing, extension, marketing-emails, iOS, Android, and Rust, and `pnpm lint` skips iOS, Android, and Rust. Their scoped guides name their gates.
 - Lint config lives in `oxlint.config.mts`. A rule with a backlog is a warning held at the per-file counts in `scripts/lint-baseline.json`; `pnpm lint` fails on any error or on any count above the baseline. Fix a violation, then run `pnpm lint --update` to lower the baseline. Raising it (`--allow-increase`) needs Kaan's approval. When a rule's backlog reaches zero it becomes an error with no config edit.
 - `scripts/typecheck.mjs` checks exactly the files each tsconfig includes. Code that needs the TypeScript compiler API imports the `typescript-6` alias, because TypeScript 7 has no JS API.
 - A package with its own `test` script runs its tests there. The other shared packages run under desktop's `shared` Vitest project (`pnpm --filter @memry/desktop test:shared`).
@@ -114,7 +114,7 @@ Multiple agent sessions may work in this checkout at once, each changing differe
 
 - Create every worktree with worktrunk from the main checkout, after `git fetch origin`: `wt switch --create <branch> --base origin/main --no-cd --yes`. It puts the worktree at `.worktrees/<branch>` (slashes become hyphens). The setup hook (`~/.config/worktrunk/`) links skills and copies env files. Run `pnpm install` in the worktree only when you need dependencies. If the task needs `marketing/`, `apps/ios/SpikeEvidence/`, `apps/landing/public/email/`, or `apps/landing/public/demos/`, run `git sparse-checkout disable` in that worktree. Remove one with `git worktree remove`, not `rm -rf`.
 - Commit only files you changed in this session. Stage explicit paths (`git add <path>...`), and check `git status` before committing.
-- Message format is `type(scope): message`. Types are `feat`, `fix`, `refactor`, `perf`, `test`, `docs`, `chore`, and `ci`. The scope names the app or area (`desktop`, `sync-server`, `ios`, `core`, `sync`, `cli`, `extension`, `landing`, `docs`, `emails`), comma-joined when a change spans several. Keep the message informative and concise, with no @mentions, `fixes #...` keywords, or `Co-authored-by:` trailers.
+- Message format is `type(scope): message`. Types are `feat`, `fix`, `refactor`, `perf`, `test`, `docs`, `chore`, and `ci`. The scope names the app or area (`desktop`, `sync-server`, `ios`, `android`, `core`, `sync`, `cli`, `extension`, `landing`, `docs`, `emails`), comma-joined when a change spans several. Keep the message informative and concise, with no @mentions, `fixes #...` keywords, or `Co-authored-by:` trailers.
 - Never run `git reset --hard`, `git checkout .`, `git clean -fd`, `git stash`, `git add -A`, `git add .`, or `git commit --no-verify`.
 - On a rebase conflict, resolve only files you modified. For a conflict in any other file, abort and ask. Never force push.
 - Name a branch for its change, such as `fix/folder-view-load-all-pages`. Rename a tool-branded or random name (`codex/`, `claude/`, `cursor/`, `t3code`) before pushing, since pre-push rejects them.
@@ -125,6 +125,7 @@ Read the matching guide in full before starting. Commands and details live there
 
 - Desktop app, local databases, IPC, native modules, and the shared TypeScript packages: [apps/desktop/AGENTS.md](apps/desktop/AGENTS.md).
 - iOS app: [apps/ios/AGENTS.md](apps/ios/AGENTS.md).
+- Android app: [apps/android/AGENTS.md](apps/android/AGENTS.md).
 - Rust core, UniFFI bindings, and conformance vectors: [crates/AGENTS.md](crates/AGENTS.md).
 - Sync server, D1, and R2: [apps/sync-server/AGENTS.md](apps/sync-server/AGENTS.md).
 - Sync wire format: `docs/protocol/`. Every normative sentence cites `path:line`, and `packages/contracts` wins a disagreement until the chapter is amended.
