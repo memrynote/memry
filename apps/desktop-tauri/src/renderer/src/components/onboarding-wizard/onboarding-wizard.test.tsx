@@ -120,8 +120,7 @@ describe('first-run wizard', () => {
     services.setGeneralSettings.mockResolvedValue({ success: true })
     services.setFeaturesSettings.mockResolvedValue({ success: true })
     services.setAISettings.mockResolvedValue({ success: true })
-    // `recordOnboarded` (onboarding-record.ts) still writes the completion flag through `window.api`.
-    api.settings.setGeneralSettings = vi.fn().mockResolvedValue({ success: true })
+    delete api.settings
   })
 
   it.each(['rejected', 'unsuccessful'])(
@@ -398,7 +397,7 @@ describe('first-run wizard', () => {
     await press(/ready\.open/)
 
     await waitFor(() =>
-      expect(api.settings.setGeneralSettings).toHaveBeenCalledWith({ onboardingCompleted: true })
+      expect(services.setGeneralSettings).toHaveBeenCalledWith({ onboardingCompleted: true })
     )
     expect(api.telemetry.setEnabled).toHaveBeenCalledWith(false)
     const [consentAt] = api.telemetry.setEnabled.mock.invocationCallOrder
@@ -512,9 +511,6 @@ describe('first-run wizard', () => {
     expect(commands.onboardingIsMemryVault).toHaveBeenCalledWith('/Users/k/Old')
     expect(services.setFeaturesSettings).not.toHaveBeenCalled()
     expect(services.setAISettings).not.toHaveBeenCalled()
-    expect(services.setGeneralSettings).not.toHaveBeenCalled()
-    expect(api.settings.setGeneralSettings).not.toHaveBeenCalledWith(
-      expect.objectContaining({ theme: expect.anything() })
-    )
+    expect(services.setGeneralSettings.mock.calls).toEqual([[{ onboardingCompleted: true }]])
   })
 })
