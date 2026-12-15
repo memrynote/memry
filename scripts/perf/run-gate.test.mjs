@@ -112,6 +112,33 @@ describe('perf:gate', () => {
     ['electron-launch-bench', 'runs.length', (report) => (report.runs.length = 1)],
     ['launch', 'runs[0].run', (report) => (report.runs[0].run = 0)],
     ['electron-launch-bench', 'runs[4].run', (report) => (report.runs[4].run = 4)],
+    ['ui-probe', 'tauri.typing.n', ({ apps }) => (apps.tauri.typing.n = 299)],
+    ['ui-probe', 'electron.typing.n', ({ apps }) => delete apps.electron.typing],
+    ['ui-probe', 'tauri.switches.n', ({ apps }) => (apps.tauri.switches.n = 51)],
+    ['ui-probe', 'electron.switches.n', ({ apps }) => (apps.electron.switches.n = '50')],
+    ['ui-probe', 'tauri.echo.n', ({ apps }) => (apps.tauri.echo.n = 2999)],
+    ['ui-probe', 'tauri.echo.p99', ({ apps }) => delete apps.tauri.echo.p99],
+    [
+      'ui-probe',
+      'tauri.switches.p50',
+      ({ apps }) => {
+        apps.tauri.switches.p50 = null
+        apps.tauri.metrics.note_switch_p50_ms = null
+      }
+    ],
+    [
+      'ui-probe',
+      'electron.switches.p95',
+      ({ apps }) => (apps.electron.metrics.note_switch_p95_ms = 71)
+    ],
+    [
+      'ui-probe',
+      'tauri.typing.p50',
+      ({ apps }) => {
+        apps.tauri.typing.p50 = -1
+        apps.tauri.metrics.typing_p50_ms = -1
+      }
+    ],
     ['memory-home', 'meta.runs', (report) => (report.meta.runs = 4)],
     ['memory-note', 'runs.length', (report) => report.runs.pop()],
     ['electron-memory-note', 'meta.idleSeconds', (report) => (report.meta.idleSeconds = 30)],
