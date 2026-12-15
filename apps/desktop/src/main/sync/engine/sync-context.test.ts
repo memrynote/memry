@@ -115,7 +115,11 @@ describe('SYNC_STATE_KEYS', () => {
         // each refused file is offered and refused once more.
         ATTACHMENT_UPLOAD_REFUSALS: 'attachmentUploadRefusals',
         // Additive (REVIEW-5602): absent means no conflict copy kept from a shared file.
-        CASE_TWIN_KEPT_COPIES: 'caseTwinKeptCopies'
+        CASE_TWIN_KEPT_COPIES: 'caseTwinKeptCopies',
+        // Additive: absent means no account-key change is waiting on a republish.
+        BODY_REPUBLISH_PENDING: 'bodyRepublishPending',
+        // Additive: absent means no account-key change is waiting on an attachment recheck.
+        ATTACHMENT_RECHECK_PENDING: 'attachmentRecheckPending'
       })
     })
 
