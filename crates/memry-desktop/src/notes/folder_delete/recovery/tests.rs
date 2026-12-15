@@ -26,6 +26,54 @@ fn fixture() -> (tempfile::TempDir, FolderRecovery) {
 }
 
 #[test]
+fn source_swapped_after_preflight_is_never_confirmed_or_blindly_restored() {
+    let (_tmp, receipt) = fixture();
+    let ready = receipt.prepare().unwrap();
+    let original = receipt.root.join(&receipt.folder);
+    let parked = receipt.root.join("Original");
+    fs::rename(&original, &parked).unwrap();
+    fs::create_dir(&original).unwrap();
+    fs::write(original.join("data.bin"), b"not authorized").unwrap();
+
+    let result = ready.rename().and_then(|staged| {
+        let checked = staged.verify_contents();
+        staged.finish(checked)
+    });
+    let Err(FolderRecoveryError::Displaced { path }) = result else {
+        panic!("report the displaced entry without authorizing or restoring it: {result:?}");
+    };
+    assert!(!original.exists());
+    assert_eq!(fs::read(path.join("data.bin")).unwrap(), b"not authorized");
+    assert_eq!(fs::read(parked.join("data.bin")).unwrap(), b"original");
+}
+
+#[test]
+fn child_written_after_recovery_hashing_invalidates_confirmation() {
+    use std::io::Write;
+
+    let (_tmp, receipt) = fixture();
+    let original = receipt.root.join(&receipt.folder);
+    let mut child = fs::OpenOptions::new()
+        .write(true)
+        .open(original.join("data.bin"))
+        .unwrap();
+    let staged = receipt.stage().unwrap();
+    let checked = staged.verify_contents();
+    assert!(checked.is_ok());
+    child.write_all(b"new bytes, still retained").unwrap();
+    child.sync_all().unwrap();
+
+    assert!(matches!(
+        staged.finish(checked),
+        Err(FolderRecoveryError::Refused(_))
+    ));
+    assert_eq!(
+        fs::read(original.join("data.bin")).unwrap(),
+        b"new bytes, still retained"
+    );
+}
+
+#[test]
 fn rollback_does_not_restore_into_a_parent_that_moved() {
     let (_tmp, receipt) = fixture();
     let staged = receipt.stage().unwrap();

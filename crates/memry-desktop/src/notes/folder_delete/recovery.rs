@@ -5,28 +5,31 @@
 //! move from an interrupted move. Do not use the OS-trash marker: it settles on source absence
 //! alone, including a crash between rename and verification. `.memry/folder-recovery` is
 //! local-only. No permanent deletion, cross-volume copy, or purge.
+//! Hashing and the final metadata scan are observations, not an atomic snapshot. An open writer
+//! can write after its last check, and coarse timestamps can hide an intervening write.
+//! The rename retains the same inodes, including bytes written through open handles.
 
-use std::collections::BTreeMap;
 use std::fs::{File, Metadata};
-use std::io::{self, Read};
+use std::io;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Component, Path, PathBuf};
 
 use rustix::fd::AsFd;
 use rustix::fs::{
-    AtFlags, CWD, Dir, FileType, Mode, OFlags, RenameFlags, mkdirat, openat, renameat_with, statat,
+    AtFlags, CWD, FileType, Mode, OFlags, RenameFlags, fstat, mkdirat, openat, renameat_with,
+    statat,
 };
-use sha2::{Digest, Sha256};
 
 use crate::locks::{Locks, Refused};
 use crate::notes::error::NotesError;
 use crate::notes::moves::plain_folder;
 use crate::session::OpenVault;
 
+mod tree;
+
+use self::tree::Tree;
+
 const RECOVERY: &str = "folder-recovery";
-const MAX_ENTRIES: usize = 16_384;
-const MAX_DEPTH: usize = 64;
-const MAX_BYTES: u64 = 2 * 1024 * 1024 * 1024;
 const OPEN: OFlags = OFlags::RDONLY
     .union(OFlags::CLOEXEC)
     .union(OFlags::NOFOLLOW);
@@ -53,11 +56,13 @@ pub enum FolderRecoveryError {
         why: NotesError,
         rollback: io::Error,
     },
+    /// An unapproved entry was observed after rename at this verified pathname. This is not the
+    /// authorized tree or proof that the observed entry was the one renamed. It may be a link.
+    #[error("an unapproved entry was observed in the recovery slot")]
+    Displaced { path: PathBuf },
     /// Neither restoration nor the expected recovery location could be verified. No path may
     /// be offered to the user as a verified location, and no delete may be settled.
-    #[error(
-        "{why}; recovery location for {id} could not be verified after rollback failed ({rollback})"
-    )]
+    #[error("{why}; recovery location for {id} could not be verified ({rollback})")]
     Unresolved {
         id: String,
         why: NotesError,
@@ -135,6 +140,10 @@ impl FolderRecovery {
     }
 
     fn stage(&self) -> Result<StagedMove<'_>, FolderRecoveryError> {
+        self.prepare()?.rename()
+    }
+
+    fn prepare(&self) -> Result<ReadyMove<'_>, FolderRecoveryError> {
         let private = directory(&self.vault_root, ".memry")?;
         if mount(&private)? != mount(&self.vault_root)? {
             return Err(NotesError::InvalidFolder.into());
@@ -166,9 +175,57 @@ impl FolderRecovery {
         if !same(&self.source, &directory(&parent, name)?)? {
             return Err(changed().into());
         }
-        renameat_with(&parent, name, &dest, name, RenameFlags::NOREPLACE)
+        Ok(ReadyMove {
+            staged,
+            parent,
+            dest,
+        })
+    }
+}
+
+struct ReadyMove<'a> {
+    staged: StagedMove<'a>,
+    parent: File,
+    dest: File,
+}
+
+impl<'a> ReadyMove<'a> {
+    fn rename(self) -> Result<StagedMove<'a>, FolderRecoveryError> {
+        let staged = self.staged;
+        let name = staged.name;
+        renameat_with(&self.parent, name, &self.dest, name, RenameFlags::NOREPLACE)
             .map_err(io::Error::from)?;
-        Ok(staged)
+        let check = || -> io::Result<bool> {
+            let observed = statat(&self.dest, name, AtFlags::SYMLINK_NOFOLLOW)?;
+            let source = fstat(&staged.receipt.source)?;
+            if FileType::from_raw_mode(observed.st_mode) == FileType::Directory
+                && observed.st_dev == source.st_dev
+                && observed.st_ino == source.st_ino
+            {
+                return Ok(true);
+            }
+            let live = statat(staged.live_slot()?, name, AtFlags::SYMLINK_NOFOLLOW)?;
+            if observed.st_dev == live.st_dev
+                && observed.st_ino == live.st_ino
+                && observed.st_mode == live.st_mode
+                && observed.st_ctime == live.st_ctime
+                && observed.st_ctime_nsec == live.st_ctime_nsec
+            {
+                return Ok(false);
+            }
+            Err(changed())
+        };
+        match check() {
+            Ok(true) => Ok(staged),
+            Ok(false) => Err(FolderRecoveryError::Displaced {
+                path: staged.path(),
+            }),
+            Err(error) => Err(FolderRecoveryError::Unresolved {
+                id: staged.id,
+                why: changed().into(),
+                rollback: error,
+            }),
+        }
     }
 }
 
@@ -232,7 +289,16 @@ impl StagedMove<'_> {
     }
 
     fn finish(self, checked: Result<(), NotesError>) -> Result<PathBuf, FolderRecoveryError> {
-        let why = match checked.and_then(|()| Ok(self.verify_locations()?)) {
+        let why = match checked.and_then(|()| {
+            let moved = directory(&self.slot, self.name)?;
+            if !same(&self.receipt.source, &moved)? {
+                return Err(changed().into());
+            }
+            self.receipt
+                .tree
+                .verify_stamps(&moved, mount(&self.receipt.vault_root)?)?;
+            Ok(self.verify_locations()?)
+        }) {
             Ok(path) => return Ok(path),
             Err(error) => error,
         };
@@ -292,8 +358,7 @@ fn protected_tree(
     let excluded = open.vault.excluded();
     if excluded.covers(folder)
         || tree
-            .entries
-            .keys()
+            .paths()
             .any(|path| excluded.covers(&format!("{folder}/{path}")))
     {
         return Err(NotesError::Locked(Refused::Excluded));
@@ -365,135 +430,4 @@ fn mount(file: &File) -> io::Result<u64> {
 #[cfg(target_os = "macos")]
 fn mount(file: &File) -> io::Result<u64> {
     Ok(file.metadata()?.dev())
-}
-
-#[derive(PartialEq, Eq)]
-struct Tree {
-    entries: BTreeMap<String, Entry>,
-    bytes: u64,
-    root_mode: u32,
-    root_modified: (i64, i64),
-}
-
-#[derive(PartialEq, Eq)]
-struct Entry {
-    inode: (u64, u64),
-    mode: u32,
-    modified: (i64, i64),
-    body: Option<([u8; 32], i64, i64)>,
-}
-
-impl Tree {
-    fn read(root: &File, device: u64) -> io::Result<Self> {
-        let meta = root.metadata()?;
-        let mut tree = Self {
-            entries: BTreeMap::new(),
-            bytes: 0,
-            root_mode: meta.mode(),
-            root_modified: modified(&meta),
-        };
-        tree.walk(root, "", device, 0)?;
-        let after = root.metadata()?;
-        if after.mode() != tree.root_mode || modified(&after) != tree.root_modified {
-            return Err(changed());
-        }
-        Ok(tree)
-    }
-
-    fn walk(&mut self, dir: &File, parent: &str, device: u64, depth: usize) -> io::Result<()> {
-        if mount(dir)? != device || depth >= MAX_DEPTH {
-            return Err(changed());
-        }
-        let before = dir.metadata()?;
-        for child in Dir::read_from(dir)? {
-            let child = child?;
-            let name = child.file_name().to_str().map_err(io::Error::other)?;
-            if matches!(name, "." | "..") {
-                continue;
-            }
-            if name.eq_ignore_ascii_case(".memry")
-                || name.eq_ignore_ascii_case(".git")
-                || self.entries.len() >= MAX_ENTRIES
-            {
-                return Err(changed());
-            }
-            let rel = if parent.is_empty() {
-                name.to_owned()
-            } else {
-                format!("{parent}/{name}")
-            };
-            let listed = statat(dir, name, AtFlags::SYMLINK_NOFOLLOW)?;
-            let kind = FileType::from_raw_mode(listed.st_mode);
-            let (file, body) = match kind {
-                FileType::Directory => (directory(dir, name)?, None),
-                FileType::RegularFile => {
-                    let file =
-                        File::from(openat(dir, name, OPEN | OFlags::NONBLOCK, Mode::empty())?);
-                    let meta = file.metadata()?;
-                    if !meta.is_file() || meta.nlink() != 1 || mount(&file)? != device {
-                        return Err(changed());
-                    }
-                    let left = MAX_BYTES - self.bytes;
-                    if meta.len() > left {
-                        return Err(changed());
-                    }
-                    let mut hash = Sha256::new();
-                    let mut bounded = (&file).take(meta.len() + 1);
-                    let mut buf = [0; 8192];
-                    loop {
-                        let n = bounded.read(&mut buf)?;
-                        if n == 0 {
-                            break;
-                        }
-                        hash.update(&buf[..n]);
-                    }
-                    let after = file.metadata()?;
-                    if bounded.limit() != 1
-                        || modified(&meta) != modified(&after)
-                        || ctime(&meta) != ctime(&after)
-                    {
-                        return Err(changed());
-                    }
-                    self.bytes += meta.len();
-                    (
-                        file,
-                        Some((hash.finalize().into(), meta.ctime(), meta.ctime_nsec())),
-                    )
-                }
-                _ => return Err(changed()),
-            };
-            let meta = file.metadata()?;
-            if meta.ino() != listed.st_ino
-                || self
-                    .entries
-                    .insert(
-                        rel.clone(),
-                        Entry {
-                            inode: identity(&meta),
-                            mode: meta.mode(),
-                            modified: modified(&meta),
-                            body,
-                        },
-                    )
-                    .is_some()
-            {
-                return Err(changed());
-            }
-            if kind == FileType::Directory {
-                self.walk(&file, &rel, device, depth + 1)?;
-            }
-        }
-        if modified(&before) != modified(&dir.metadata()?) {
-            return Err(changed());
-        }
-        Ok(())
-    }
-}
-
-fn modified(meta: &Metadata) -> (i64, i64) {
-    (meta.mtime(), meta.mtime_nsec())
-}
-
-fn ctime(meta: &Metadata) -> (i64, i64) {
-    (meta.ctime(), meta.ctime_nsec())
 }
