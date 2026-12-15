@@ -40,7 +40,32 @@
         }
       ],
       "electronBaseline": null,
-      "tauriResult": null
+      "tauriResult": {
+        "machine": "Apple M5 Pro",
+        "source": "2026-12-15, crates/memry-desktop/tests/editor_perf.rs:265-355 on 624ba4ef8a (#3558, comment 7724023260). One release run without retries, 100 opens and 200 edits per update metric. The bridge ends at the second native subscriber, not a WebView. The 200 B label is nominal (line 72): both untimed initial updates were 171 bytes. Timed sizes were not verified, so this does not establish literal 200-byte acceptance.",
+        "values": [
+          {
+            "metric": "bridge to the other window, 200 B, 12 KB",
+            "statistic": "p50",
+            "ms": 0.494625
+          },
+          {
+            "metric": "bridge to the other window, 200 B, 12 KB",
+            "statistic": "p99",
+            "ms": 2.215958
+          },
+          {
+            "metric": "apply_update 200 B, 12 KB",
+            "statistic": "p95",
+            "ms": 0.721416
+          },
+          {
+            "metric": "open 12 KB",
+            "statistic": "p95",
+            "ms": 0.750125
+          }
+        ]
+      }
     },
     {
       "id": "writeback-serialization",
@@ -96,7 +121,22 @@
         }
       ],
       "electronBaseline": null,
-      "tauriResult": null
+      "tauriResult": {
+        "machine": "Apple M5 Pro",
+        "source": "2026-12-15, crates/memry-core/tests/markdown_perf.rs:117-134 on 624ba4ef8a (#3558, comment 7724249757). Release, factor 1, 200 samples per metric after warm-up. prepare_seed used 49,444 bytes and first_body used 2,330 bytes. Both separate doc_to_markdown serialization timings missed their budgets (#3600).",
+        "values": [
+          {
+            "metric": "prepare_seed 49 KB",
+            "statistic": "p95",
+            "ms": 26.75075
+          },
+          {
+            "metric": "first_body 2 KB",
+            "statistic": "p95",
+            "ms": 2.649125
+          }
+        ]
+      }
     },
     {
       "id": "notes-tree-1000",
