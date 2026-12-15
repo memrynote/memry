@@ -956,10 +956,18 @@ export function FolderViewPage({ scope }: FolderViewPageProps): React.JSX.Elemen
   // supplies the path to write.
   const handleBulkExport = useCallback(async () => {
     for (const id of Array.from(selectedRowIds)) {
-      const result = await notesService.exportHtml({ noteId: id })
-      if (result.code === 'cancelled') break
+      try {
+        const result = await notesService.exportHtml({ noteId: id })
+        if (result.code === 'cancelled') break
+        if (!result.success) throw new Error(result.error)
+      } catch (err) {
+        log.warn('Failed to export selected note', { noteId: id, error: err })
+        toast.error(t('exportDialog.toast.failed'), {
+          description: extractErrorMessage(err, '') || undefined
+        })
+      }
     }
-  }, [selectedRowIds])
+  }, [selectedRowIds, t])
 
   const page = (
     <div className="relative flex flex-col h-full w-full min-w-0 max-w-full overflow-hidden">
