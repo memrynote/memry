@@ -320,6 +320,16 @@ at launch (`shell/terminal_shim.rs`), so `e2e_terminal_command_refresh` runs tha
 refresh. The shim runs the e2e app binary itself with `--cli`, and
 `specs/settings/terminal-command.e2e.ts` runs the installed shim.
 
+## Deep links
+
+A spec never opens a `memry://` URL through the OS, which would start whichever app holds the
+scheme. `e2e_trigger_deep_link` with `{ url }` hands the URL to `DeepLinkRouter::handle` as the OS
+hands a link to the running app. For a link that starts the app, the control file's `extraEnv`
+carries `MEMRY_TEST_DEEP_LINK_URL`: under an open gate the `Handlers` stage hands it to the same
+router before the main window exists, where the OS hand-off (`RunEvent::Opened` on macOS, the
+launch argument on Windows and Linux) puts a cold-start link. `specs/shell/deep-link.e2e.ts` drives
+both.
+
 ## Control file
 
 Each app instance reads `<temp dir>/memry-e2e/control-<port>.json`, keyed by its own

@@ -84,6 +84,13 @@ async fn set_tray_setting(app: &AppHandle<Wry>, enabled: bool) -> Result<(), Com
     .await
 }
 
+/// Hands `url` to the deep-link router as the OS hands a link to the running app (`on_open_url`).
+#[tauri::command]
+pub fn e2e_trigger_deep_link(app: AppHandle<Wry>, url: String) {
+    app.state::<crate::deep_link::DeepLinkRouter>()
+        .handle(&app, &url);
+}
+
 /// Turns the tray on, closes the main window and restores it through `restore` (`deep-link` sends
 /// `memry://open`; `tray-off` turns the tray off). A hidden window cannot be driven by WebDriver,
 /// so the whole sequence runs here and reports back.
