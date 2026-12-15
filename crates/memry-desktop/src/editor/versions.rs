@@ -1,7 +1,7 @@
 //! The version history of a note or a journal day (Step 14d, #3531; Electron
 //! `vault/notes-versions.ts` and `note-snapshots.ts`). Core keeps the versions and their rules
 //! ([`memry_core::domain::note_snapshots`]); this lists, reads, deletes and restores them, and
-//! keeps the close version of every open note as the app quits.
+//! keeps close versions of open notes on window close and quit.
 //!
 //! **Restore** replaces the note's body with the version's, through the app edit with
 //! [`Precondition::Restore`], in the note's write turn: the file it replaces is kept as the
@@ -30,11 +30,13 @@ use crate::notes::service::NotesService;
 use crate::notes::update::tag_keys;
 use crate::notes::view::NoteView;
 use crate::session::{OpenVault, Session};
-use crate::shell::shutdown::{StepFn, close_versions_timeout};
+use crate::shell::close::CloseHook;
+use crate::shell::shutdown::{CLOSE_VERSIONS, StepFn, WRITEBACK_FLUSH, close_versions_timeout};
 use crate::vault::app_edit::{Edited, Precondition};
 use crate::vault::consumer::{ChangeSource, VaultTier};
 use crate::vault::file_types::FileType;
 use crate::vault::note_file::read_note;
+use crate::vault::writeback::WriteBack;
 
 const SCOPE: &str = "versions";
 
@@ -170,18 +172,40 @@ pub fn restore_body(content: &str) -> &str {
     split_frontmatter_block(content.strip_prefix('\u{feff}').unwrap_or(content)).body
 }
 
+/// Runs after the closing window flushes its renderer and before it is destroyed. As in
+/// Electron, the snapshot set is the open documents of this vault, not just the focused editor.
+pub fn window_close_hook(session: Session, tier: Arc<VaultTier>) -> CloseHook {
+    Arc::new(move || {
+        let (session, tier) = (session.clone(), tier.clone());
+        Box::pin(async move {
+            let Some(open) = session.current() else {
+                return Ok(());
+            };
+            let ids = open_note_ids(&open);
+            if ids.is_empty() {
+                return Ok(());
+            }
+            let Some(writeback) = tier.writeback_for(&open.vault) else {
+                return Err("the open vault's write-back is no longer available".to_owned());
+            };
+            let keep = tokio::task::spawn_blocking(move || {
+                writeback.flush(WRITEBACK_FLUSH);
+                keep_written_close_notes(open, ids, &writeback);
+            });
+            tokio::time::timeout(WRITEBACK_FLUSH + CLOSE_VERSIONS, keep)
+                .await
+                .map_err(|_| "the close versions ran out of time".to_owned())?
+                .map_err(|error| error.to_string())
+        })
+    })
+}
+
 /// The `close-snapshots` quit step: [`keep_close_versions`] for the open vault, within what is
 /// left of the quit, at most [`close_versions_timeout`] of it. Best effort, as Electron's
 /// `createCloseSnapshots`: a failure or a timeout is logged and the step succeeds, since a
 /// failed step ends the sequence before the steps behind it (the sync runtime's stop and final
 /// push), and the timeout leaves them the rest. The versions a timeout cuts short go on being
 /// kept beside them.
-///
-/// A note whose write-back is still scheduled or running (the flush ran out of time) has not
-/// written its last edit to its file, so a version of the file now would hold the text before
-/// it, and would keep the version of the last edit from ever being kept: a version of a text the
-/// note holds already is not kept twice. Its version is kept once the write-back has no pass
-/// left, which the vault close waits for.
 pub fn close_step(session: Session, tier: Arc<VaultTier>) -> StepFn {
     Arc::new(move |_, deadline| {
         let (session, tier) = (session.clone(), tier.clone());
@@ -190,17 +214,13 @@ pub fn close_step(session: Session, tier: Arc<VaultTier>) -> StepFn {
                 let Some(open) = session.current() else {
                     return 0;
                 };
-                let pending = tier.pending_writebacks();
-                let (later, now): (Vec<_>, Vec<_>) = open_note_ids(&open)
-                    .into_iter()
-                    .partition(|note_id| pending.contains(note_id));
-                let kept = keep_close_notes(&open, &now);
-                if !later.is_empty() {
-                    tier.after_writebacks(move || {
-                        keep_close_notes(&open, &later);
-                    });
+                match tier.writeback_for(&open.vault) {
+                    Some(writeback) => {
+                        let ids = open_note_ids(&open);
+                        keep_written_close_notes(open, ids, &writeback)
+                    }
+                    None => keep_close_versions(&open),
                 }
-                kept
             });
             let timeout = close_versions_timeout(deadline.remaining());
             match tokio::time::timeout(timeout, keep).await {
@@ -213,6 +233,20 @@ pub fn close_step(session: Session, tier: Arc<VaultTier>) -> StepFn {
             Ok(())
         })
     })
+}
+
+/// A timed-out flush may leave a note's file behind its last edit. Defer those versions
+/// with the same vault's write-back instead of taking a stale snapshot.
+fn keep_written_close_notes(open: OpenVault, ids: Vec<String>, writeback: &WriteBack) -> usize {
+    let pending = writeback.pending();
+    let (later, now): (Vec<_>, Vec<_>) = ids.into_iter().partition(|id| pending.contains(id));
+    let kept = keep_close_notes(&open, &now);
+    if !later.is_empty() {
+        writeback.after_passes(move || {
+            keep_close_notes(&open, &later);
+        });
+    }
+    kept
 }
 
 /// Keeps the file of every note an editor holds as a `close` version; the number kept. The

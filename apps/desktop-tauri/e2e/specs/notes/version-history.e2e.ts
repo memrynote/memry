@@ -17,6 +17,7 @@ import { invoke } from '../../harness/vault-commands'
 
 interface Version {
   id: string
+  reason: string
   wordCount: number
   outsideWrite: boolean
 }
@@ -144,4 +145,45 @@ test('version history lists, previews, restores and deletes versions of a note',
   const afterRestart = (await versions(page, note.id)).map((version) => version.id)
   expect(remaining.filter((id) => !afterRestart.includes(id))).toEqual([])
   expect(afterRestart).not.toContain(restored[1].id)
+})
+
+test('closing the main window while another stays open keeps the last edit once', async ({
+  app,
+  page
+}) => {
+  await vaultOpen(page)
+  const note = await createNote(page, { title: 'Window close history', content: FIRST })
+  const second = await invokeTest<string>(app, 'e2e_create_secondary_window')
+  const windows = () => invokeTest<{ label: string; answersFlush: boolean }[]>(app, 'e2e_windows')
+  await expect
+    .poll(async () => (await windows()).find(({ label }) => label === second)?.answersFlush)
+    .toBe(true)
+  await app.executor.switchToWindow('main')
+  await openFromSidebar(page, note)
+  const editor = page.locator(SELECTORS.noteEditor).first()
+  await expect(editor).toContainText(FIRST)
+  await editor.click()
+  await page.keyboard.press('End')
+  await page.keyboard.insertText(' before window close')
+  const edited = `${FIRST} before window close`
+  await expect(editor).toContainText(edited)
+
+  await app.executor.switchToWindow(second)
+  await invokeTest(app, 'e2e_close_window', { label: 'main' })
+  await expect.poll(async () => (await windows()).map(({ label }) => label)).not.toContain('main')
+
+  const closeBodies = async () => {
+    const close = (await versions(page, note.id)).filter(({ reason }) => reason === 'close')
+    const details = await Promise.all(close.map(({ id }) => versionDetail(page, id)))
+    return details.map((detail) => detail?.fileContent.trim())
+  }
+  // Read history through the remaining window, before a quit could create the version.
+  await expect.poll(closeBodies).toEqual([edited])
+  await openFromSidebar(page, note)
+  await expect(editor).toContainText(edited)
+
+  await restart(app)
+  await vaultOpen(page)
+  expect(await closeBodies()).toEqual([edited])
+  expect((await versionBodies(page, note.id)).filter((body) => body === edited)).toEqual([edited])
 })

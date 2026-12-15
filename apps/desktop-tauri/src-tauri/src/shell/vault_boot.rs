@@ -8,6 +8,7 @@ use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use memry_desktop::ai::proxy::AiProxy;
 use memry_desktop::ai::settings::InlineAiStore;
 use memry_desktop::attachments::Uploads;
+use memry_desktop::editor::versions::window_close_hook;
 use memry_desktop::fold::agent::FoldAgents;
 use memry_desktop::fold::service::FoldService;
 use memry_desktop::large_file::LargeFiles;
@@ -25,6 +26,7 @@ use memry_desktop::session::prompt::{self, Asker, RecoveryPrompt};
 use memry_desktop::session::response::index_recovery_reason;
 use memry_desktop::session::{OpenSource, Session, SessionEvent, StartupOutcome};
 use memry_desktop::settings::SettingsService;
+use memry_desktop::shell::close::CloseHooks;
 use memry_desktop::telemetry::service::Service;
 use memry_desktop::vault::consumer::VaultTier;
 use memry_desktop::vault::notices::VaultNotices;
@@ -289,10 +291,13 @@ fn register_uploads(app: &AppHandle<Wry>, session: &Session) {
     app.manage(uploads);
 }
 
-/// The vault's quit steps (`VaultTier::quit_steps`): `flush-writebacks`, `flush-activity-log`
-/// and `close-snapshots`.
+/// Registers the vault's quit steps and the note versions kept on a main-window close.
 fn register_flushes(app: &AppHandle<Wry>, tier: &Arc<VaultTier>, session: &Session) {
     // Managed by the `Handlers` stage, which runs before this one.
+    app.state::<CloseHooks>().register(
+        "close-snapshots",
+        window_close_hook(session.clone(), tier.clone()),
+    );
     let Some(shutdown) = app.try_state::<ShutdownService>() else {
         tracing::error!(
             scope = "vault_writeback",
