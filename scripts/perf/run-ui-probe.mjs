@@ -219,7 +219,10 @@ export function hotCommands(now, { tasks, inbox, notes }) {
       name: 'calendar_get_range',
       arg: { startAt: start.toISOString(), endAt: end.toISOString() }
     },
-    { name: 'search_query', arg: { text: 'paragraph', limit: 50 } },
+    // Both semanticNoteHits and grouped::semantic::wants skip quoted phrases.
+    notes === 10_000
+      ? { name: 'search_query', arg: { text: '"paragraph"', limit: 50 }, expectedNotes: notes }
+      : { name: 'search_query', arg: { text: 'paragraph', limit: 50 } },
     // inbox_list has no text filter. Measure fts_inbox separately from the list page.
     ...(inbox
       ? [{ name: 'inbox_search', arg: inboxQuery, expectedHits: Math.min(inbox, inboxQuery.limit) }]

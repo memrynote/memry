@@ -244,8 +244,27 @@ export async function uiProbe(input) {
     case 'commands': {
       const { calls, warmup, runs } = input
       const samples = {}
-      for (const { name, arg, total, expectedHits } of calls) {
+      for (const { name, arg, total, expectedHits, expectedNotes } of calls) {
         const command = name === 'inbox_search' ? 'search_query' : name
+        if (expectedNotes !== undefined) {
+          // These count live notes, not FTS rows. Check the actual hits after timing.
+          const status = await (tauri
+            ? tauri.invoke('vault_get_status')
+            : window.api.vault.getStatus())
+          const stats = await (tauri
+            ? tauri.invoke('search_get_stats')
+            : window.api.search.getStats())
+          if (
+            status.isOpen !== true ||
+            status.isIndexing !== false ||
+            status.error !== null ||
+            stats.totalNotes !== expectedNotes
+          ) {
+            throw new Error(
+              `search_query not ready: open=${status.isOpen}, indexing=${status.isIndexing}, error=${status.error !== null}, notes=${stats.totalNotes}/${expectedNotes}`
+            )
+          }
+        }
         for (let i = 0; i < warmup; i++) await call(command, arg)
         samples[name] = []
         for (let i = 0; i < runs; i++) {
@@ -261,6 +280,27 @@ export async function uiProbe(input) {
               throw new Error(
                 `${name} expected ${expected} of ${total}, got ${count} of ${result.total}, hasMore=${result.hasMore}`
               )
+            }
+          }
+          if (expectedNotes !== undefined) {
+            const group = result.groups.find((g) => g.type === 'note')
+            // Alias matches can also be exact. Require the seeded word in the title or highlighted body.
+            const lexical = group?.results.some(
+              (hit) =>
+                hit.type === 'note' &&
+                hit.metadata?.type === 'note' &&
+                !hit.metadata.matchedName &&
+                hit.matchType === 'exact' &&
+                typeof hit.id === 'string' &&
+                hit.id.trim() &&
+                (/\bparagraph\b/i.test(hit.title) || /<mark>paragraph<\/mark>/i.test(hit.snippet))
+            )
+            if (
+              !lexical ||
+              group.totalInGroup !== group.results.length ||
+              !(result.totalCount >= group.totalInGroup)
+            ) {
+              throw new Error('search_query expected a lexical note hit for "paragraph"')
             }
           }
           if (name === 'inbox_search') {
