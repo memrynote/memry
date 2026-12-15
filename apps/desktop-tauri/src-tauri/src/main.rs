@@ -18,6 +18,8 @@ fn main() {
     // Next: the installed version before an update's swap can change it under this launch.
     memry_tauri::updater::relaunch_guard::note_installed_at_start();
 
+    // Include environment and context setup, but publish the clock only for GUI launches.
+    let started = std::time::Instant::now();
     // Before the command line, so an e2e build's `--cli` reads its control file's app data
     // folder and device, never the real profile.
     let env = launch_env();
@@ -51,6 +53,7 @@ fn main() {
         std::process::exit(code);
     }
 
+    memry_desktop::launch_timeline::start_global(started);
     memry_tauri::install_crypto_provider();
     #[cfg(windows)]
     memry_tauri::set_app_user_model_id();

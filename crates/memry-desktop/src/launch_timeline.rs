@@ -3,7 +3,7 @@
 //! `scripts/launch-bench.mjs` (`parseLaunchTimeline`) reads, so a slow launch is attributable
 //! from one record.
 
-use std::sync::{LazyLock, Mutex, PoisonError};
+use std::sync::{Mutex, OnceLock, PoisonError};
 use std::time::Instant;
 
 /// `shownMs` at or above this logs the block at warn, so a pathological launch ships.
@@ -188,11 +188,16 @@ impl LaunchTimeline {
     }
 }
 
-static GLOBAL: LazyLock<LaunchTimeline> = LazyLock::new(|| LaunchTimeline::new(Instant::now()));
+static GLOBAL: OnceLock<LaunchTimeline> = OnceLock::new();
 
-/// The process-wide timeline. Touched first at the start of `run`, so offsets count from launch.
+/// Publish the entry instant once main has ruled out non-GUI invocations.
+pub fn start_global(started: Instant) {
+    GLOBAL.get_or_init(|| LaunchTimeline::new(started));
+}
+
+/// The process-wide timeline, initialized before GUI setup.
 pub fn global() -> &'static LaunchTimeline {
-    &GLOBAL
+    GLOBAL.get().expect("GUI launch timeline not started")
 }
 
 #[cfg(test)]
@@ -203,6 +208,15 @@ mod tests {
 
     fn timeline_at(ms_ago: u64) -> LaunchTimeline {
         LaunchTimeline::new(Instant::now() - Duration::from_millis(ms_ago))
+    }
+
+    #[test]
+    fn app_ready_includes_setup_before_the_first_global_mark() {
+        let started = Instant::now() - Duration::from_secs(1);
+        start_global(started);
+        let elapsed = global().mark(LaunchPhase::AppReady);
+        assert_eq!(global().started, started);
+        assert!(elapsed >= 1_000);
     }
 
     #[test]
