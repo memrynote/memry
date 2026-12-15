@@ -7,6 +7,8 @@ import type { VaultLockState } from '@memry/contracts/vault-locks-api'
 import { toast } from 'sonner'
 import type * as BacklinksModule from '@/components/note/backlinks'
 import type * as SyncServiceModule from '@/services/sync-service'
+import { VaultScopeProvider } from '@/contexts/vault-scope'
+import { beginVaultSwitch, resetVaultSwitchState } from '@/lib/vault-switch-state'
 
 const mocks = vi.hoisted(() => ({
   downloadNoteFiles: vi.fn(),
@@ -966,6 +968,77 @@ describe('JournalPage', () => {
 
     await act(async () => write.resolve({ success: true, isBookmarked: true }))
     expect(screen.getByRole('button', { name: 'Add bookmark' })).toBeVisible()
+  })
+
+  it('shows the bookmark when returning to the same day before its write answers', async () => {
+    const returnedDayRead = Promise.withResolvers<boolean>()
+    const write = Promise.withResolvers<{ success: true; isBookmarked: true }>()
+    mocks.entry = null
+    mocks.updateEntry.mockResolvedValue(mocks.baseEntry)
+    mocks.readBookmark.mockResolvedValueOnce(false).mockResolvedValueOnce(false)
+    mocks.readBookmark.mockReturnValueOnce(returnedDayRead.promise)
+    mocks.bookmarksToggle.mockReturnValue(write.promise)
+    const { rerender } = render(<JournalPage />)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Add bookmark' }))
+    await waitFor(() => expect(mocks.bookmarksToggle).toHaveBeenCalledTimes(1))
+    mocks.activeTab.viewState.date = '2026-01-16'
+    rerender(<JournalPage />)
+    mocks.activeTab.viewState.date = '2026-01-15'
+    mocks.entry = mocks.baseEntry
+    rerender(<JournalPage />)
+    await waitFor(() => expect(mocks.readBookmark).toHaveBeenCalledTimes(3))
+    await act(async () => returnedDayRead.resolve(false))
+    expect(screen.getByRole('button', { name: 'Add bookmark' })).toBeVisible()
+
+    await act(async () => write.resolve({ success: true, isBookmarked: true }))
+    expect(screen.getByRole('button', { name: 'Remove bookmark' })).toBeVisible()
+  })
+
+  it('does not repaint a newer removal with an older receipt for the returned entry ID', async () => {
+    const add = Promise.withResolvers<{ success: true; isBookmarked: true }>()
+    const entry = { ...mocks.baseEntry, id: 'existing-day-id' }
+    mocks.entry = null
+    mocks.updateEntry.mockResolvedValue(entry)
+    mocks.bookmarksToggle
+      .mockReturnValueOnce(add.promise)
+      .mockResolvedValueOnce({ success: true, isBookmarked: false })
+    const { rerender } = render(<JournalPage />)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Add bookmark' }))
+    await waitFor(() =>
+      expect(mocks.bookmarksToggle).toHaveBeenCalledWith({ itemType: 'journal', itemId: entry.id })
+    )
+    // The add is committed, but its IPC reply is still in flight.
+    mocks.entry = entry
+    mocks.readBookmark.mockResolvedValue(true)
+    rerender(<JournalPage />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Remove bookmark' }))
+    expect(await screen.findByRole('button', { name: 'Add bookmark' })).toBeVisible()
+
+    await act(async () => add.resolve({ success: true, isBookmarked: true }))
+    expect(screen.getByRole('button', { name: 'Add bookmark' })).toBeVisible()
+  })
+
+  it('does not send the bookmark to the next vault when day creation answers during a switch', async () => {
+    const create = Promise.withResolvers<{ id: string }>()
+    mocks.entry = null
+    mocks.updateEntry.mockReturnValue(create.promise)
+    render(
+      <VaultScopeProvider vaultPath="/first-vault">
+        <JournalPage />
+      </VaultScopeProvider>
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'Add bookmark' }))
+    await waitFor(() => expect(mocks.updateEntry).toHaveBeenCalledTimes(1))
+    try {
+      beginVaultSwitch({ path: '/next-vault', name: 'Next vault' }, null)
+      await act(async () => create.resolve({ id: 'j2026-01-15' }))
+      expect(mocks.bookmarksToggle).not.toHaveBeenCalled()
+    } finally {
+      resetVaultSwitchState()
+    }
   })
 
   it('keeps Add bookmark and reports when the empty day’s bookmark is refused', async () => {
