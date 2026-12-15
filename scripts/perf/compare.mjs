@@ -70,10 +70,23 @@ function medianOverRuns(runs, metrics) {
   )
 }
 
+export const LAUNCH_RUNS = 5
+
 // `anyTier` reads an e2e build's report (launch-bench.mjs `classifyBuild` tags it `debug`): only
 // for the report's e2e-vs-release row, never for a budget.
-export function readLaunch(file, { anyTier = false } = {}) {
+export function readLaunch(file, { anyTier = false, acceptance = true } = {}) {
   const { runs } = readJson(file, 'launch-bench')
+  if (acceptance) {
+    if (runs.length !== LAUNCH_RUNS) {
+      throw new Error(`${file}: runs.length must be ${LAUNCH_RUNS}, got ${runs.length}`)
+    }
+    // Both benches discard warm-up and emit measured launches in order, starting at 1.
+    for (const [index, record] of runs.entries()) {
+      if (record?.run !== index + 1) {
+        throw new Error(`${file}: runs[${index}].run must be ${index + 1}`)
+      }
+    }
+  }
   if (anyTier) return medianOverRuns(runs, METRICS)
   const notPackaged = runs.filter((run) => run.tier !== PACKAGED_TIER)
   if (notPackaged.length > 0) {
@@ -174,7 +187,10 @@ function readSyncPass(file, side) {
 }
 
 export const PRODUCERS = {
-  'launch-bench': { option: 'launch', read: readLaunch },
+  'launch-bench': {
+    option: 'launch',
+    read: (file, _side, acceptance) => readLaunch(file, { acceptance })
+  },
   vault_queries: { option: 'queries', read: readQueries },
   'memory-home': {
     option: 'memory-home',
