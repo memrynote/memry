@@ -33,6 +33,7 @@ import type { NoteWithProperties } from '@memry/contracts/folder-view-api'
 import { createLogger } from '@/lib/logger'
 import { toast } from 'sonner'
 import { extractErrorMessage } from '@/lib/ipc-error'
+import { getPropertyLabel } from '@/lib/contract-display-names'
 import { useT } from '@memry/i18n/renderer'
 import { isTabKey } from '@/lib/keyboard-event-key'
 
@@ -228,7 +229,7 @@ export function FormulaEditorModal({
   // Build suggestions list including user-defined properties
   const suggestions = useMemo(() => {
     const propertyVars: AutocompleteSuggestion[] = availableProperties.map((prop) => ({
-      label: prop.name,
+      label: getPropertyLabel(prop.name),
       signature: `(${prop.type})`,
       insertText: prop.name,
       type: 'variable' as const
@@ -236,7 +237,7 @@ export function FormulaEditorModal({
 
     // Combine base suggestions with property variables, avoiding duplicates
     const baseLabels = new Set(BASE_SUGGESTIONS.map((s) => s.label))
-    const uniqueProps = propertyVars.filter((p) => !baseLabels.has(p.label))
+    const uniqueProps = propertyVars.filter((p) => !baseLabels.has(p.insertText))
 
     return [...BASE_SUGGESTIONS, ...uniqueProps]
   }, [availableProperties])

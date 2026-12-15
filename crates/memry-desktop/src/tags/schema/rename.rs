@@ -37,6 +37,7 @@ use std::time::{Duration, Instant};
 
 use memry_core::api::errors::StorageError;
 use memry_core::crdt::errors::CrdtError;
+use memry_core::domain::property_values::PROJECT_PROPERTY_KEY;
 pub use memry_core::domain::tag_schema::rename::FieldRenameJob;
 use memry_core::domain::tag_schema::rename::RecordedRename;
 use memry_core::domain::tasks::FieldRenamed;
@@ -166,6 +167,14 @@ impl Schemas {
     /// refuses the run before it writes anything, by its id: whether it holds the field cannot
     /// be told.
     fn carriers(&self, job: &FieldRenameJob) -> Result<Vec<String>, SchemaError> {
+        // Both new and resumed jobs reach this check before changing any field.
+        if job.from == PROJECT_PROPERTY_KEY || job.to == PROJECT_PROPERTY_KEY {
+            return Err(self.refused(
+                "tag_field_reserved_name",
+                "errors:tagFields.reservedName",
+                &[("name", PROJECT_PROPERTY_KEY)],
+            ));
+        }
         let read = self.tasks.field_holders()?;
         if !read.unreadable.is_empty() {
             tracing::warn!(scope = SCOPE, tasks = ?read.unreadable, "tasks that do not read");

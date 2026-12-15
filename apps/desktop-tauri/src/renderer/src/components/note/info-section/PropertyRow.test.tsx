@@ -608,7 +608,16 @@ describe('PropertyRow', () => {
       />
     )
 
-    expect(screen.getByTitle('project')).not.toHaveAttribute('role', 'button')
+    expect(screen.getByTitle('Project')).not.toHaveAttribute('role', 'button')
+  })
+
+  it('protects the key even with a stale type, without locking a custom name', () => {
+    const props = { onValueChange: vi.fn(), onNameChange: vi.fn() }
+    const { rerender } = render(<PropertyRow property={property({ name: 'project' })} {...props} />)
+    expect(screen.getByTitle('Project')).not.toHaveAttribute('role', 'button')
+    rerender(<PropertyRow property={property({ name: 'Project' })} {...props} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Project' }))
+    expect(screen.getByLabelText('properties.editName')).toHaveValue('Project')
   })
 
   it('dispatches relation properties to RelationEditor with a normalized array value', () => {

@@ -12,6 +12,7 @@
  */
 
 import { useState, useMemo, useCallback } from 'react'
+import { getPropertyLabel } from '@/lib/contract-display-names'
 import { useT } from '@memry/i18n/renderer'
 import { SlidersHorizontal, Search, Plus, Pencil, Trash2, Lock, type AppIcon } from '@/lib/icons'
 import { Button } from '@/components/ui/button'
@@ -191,7 +192,9 @@ export function ColumnSelector({
   const filteredProperties = useMemo(() => {
     if (!searchQuery) return availableProperties
     const query = searchQuery.toLowerCase()
-    return availableProperties.filter((prop) => prop.name.toLowerCase().includes(query))
+    return availableProperties.filter((prop) =>
+      getPropertyLabel(prop.name).toLowerCase().includes(query)
+    )
   }, [availableProperties, searchQuery])
 
   const filteredFormulas = useMemo(() => {
@@ -226,7 +229,7 @@ export function ColumnSelector({
     filteredProperties.forEach((prop) => {
       items.push({
         id: prop.name,
-        label: prop.name,
+        label: getPropertyLabel(prop.name),
         subtitle: t('count.note', { count: prop.usageCount }),
         type: prop.type
       })

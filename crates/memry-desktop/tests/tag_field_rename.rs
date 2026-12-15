@@ -426,6 +426,22 @@ fn a_rename_stopped_after_its_first_note_is_finished_by_the_next_open_writing_no
 }
 
 #[test]
+fn a_vault_wide_rename_cannot_unlink_project_notes() {
+    let note = "---\nPhone: 123\nproject: [Work]\n---\nBody\n";
+    let vault = opened(&[("Plan.md", note)]);
+    let result = rename(&vault, "project", "Client");
+    assert!(matches!(
+        result,
+        Err(SchemaError::Refused {
+            code: "tag_field_reserved_name",
+            ..
+        })
+    ));
+    assert_eq!(vault.e.read("Plan.md"), note);
+    assert!(!vault.job());
+}
+
+#[test]
 fn a_rename_onto_a_field_the_tag_lists_is_refused_and_writes_nothing() {
     let vault = opened(&[("Ahmet.md", AHMET)]);
     add_field(&vault.schemas(), "Mobile");
