@@ -170,6 +170,8 @@ vi.mock('../src/generated/bindings', () => {
   return {
     commands: {
       appInfo: () => Promise.resolve({}),
+      // No link from outside the app is held (services/deep-link-service.ts).
+      deepLinkTakePendingLink: () => Promise.resolve(null),
       // The agent preferences the composer reads when it mounts.
       agentGetPreferences: () =>
         Promise.resolve({ accessMode: 'vault_only', toolApprovalMode: 'always_accept' }),
