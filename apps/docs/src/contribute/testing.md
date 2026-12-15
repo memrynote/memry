@@ -157,6 +157,8 @@ The command is `cargo xtask seed bench` in `crates/`. Content comes from a seede
 
 ### Launch, memory and query benchmarks
 
+See [Desktop performance](/contribute/performance) to run the comparison gate, read a budget miss, and check installer sizes.
+
 `pnpm bench:launch` (`scripts/launch-bench.mjs`) measures launch time. The Logs section of [Desktop app](/contribute/desktop-tauri#logs) describes what it reads and the profile it runs on.
 
 `pnpm bench:memory` (`cargo xtask measure-memory`) measures the idle memory of a Tauri build and its web view processes. Each run starts the app on a fresh profile in the temp folder (`MEMRY_APP_DATA_DIR`, `MEMRY_TEST_LOG_DIR`, and `MEMRY_DEVICE=memory-bench`, so the user's profile, log and keychain accounts stay untouched). It waits for the `launch mark vault_open_ready` line in `main.log`, idles, then sums the processes the app owns: its process tree, plus on macOS the WebKit XPC services the system holds it responsible for. The metric is the one each OS charges: `ri_phys_footprint` on macOS, `PrivateUsage` on Windows, `Pss` on Linux. Each run has its own temp profile with telemetry off (`telemetry.json`), removed when the run ends, Ctrl-C included. Only a benchmark vault from `pnpm seed1k` is accepted, and an Electron build is refused unless `--electron` names it. A run fails rather than undercount: when a process cannot be read or no web view process is found. On macOS 13 WKWebView has no per-instance store, so a run there shares web storage (localStorage) with an installed app of the same bundle id.
