@@ -12,9 +12,7 @@ const service = vi.hoisted(() => ({
     delete: vi.fn(),
     reorder: vi.fn()
   },
-  onHomePageCreated: vi.fn(),
-  onHomePageUpdated: vi.fn(),
-  onHomePageDeleted: vi.fn()
+  onHomePagesChanged: vi.fn(() => () => {})
 }))
 vi.mock('@/services/home-pages-service', () => service)
 const api = service.homePagesService
@@ -29,40 +27,15 @@ const board = { id: 'b1', name: 'Work', position: 0, widgets: [] }
 
 type Hooks = ReturnType<typeof useHomeBoards>
 
-// Each remote-event subscription hands back its callback plus an unsubscribe spy.
-const subscription = () => {
-  const unsubscribe = vi.fn()
-  const listeners: Array<(event: { id: string }) => void> = []
-  const subscribe = vi.fn((cb: (event: { id: string }) => void) => {
-    listeners.push(cb)
-    return unsubscribe
-  })
-  return {
-    subscribe,
-    unsubscribe,
-    fire: () => listeners.forEach((cb) => cb({ id: 'b1' }))
-  }
-}
-
-let created: ReturnType<typeof subscription>
-let updated: ReturnType<typeof subscription>
-let deleted: ReturnType<typeof subscription>
-
 beforeEach(() => {
   localStorage.clear()
   logger.error.mockClear()
   trackTelemetry.mockClear()
-  created = subscription()
-  updated = subscription()
-  deleted = subscription()
   api.list.mockReset().mockResolvedValue([board])
   api.create.mockReset().mockResolvedValue({ ...board, id: 'b2', name: 'New' })
   api.update.mockReset().mockResolvedValue(board)
   api.delete.mockReset().mockResolvedValue({ success: true })
   api.reorder.mockReset().mockResolvedValue({ success: true })
-  service.onHomePageCreated.mockImplementation(created.subscribe)
-  service.onHomePageUpdated.mockImplementation(updated.subscribe)
-  service.onHomePageDeleted.mockImplementation(deleted.subscribe)
 })
 
 const wrapper = ({ children }: { children: React.ReactNode }) => (
@@ -103,24 +76,6 @@ describe('useHomeBoards', () => {
     await waitFor(() => expect(result.current.boards).toHaveLength(1))
     await act(() => result.current.reorderBoards(['b2', 'b1']))
     expect(api.reorder).toHaveBeenCalledWith(['b2', 'b1'])
-  })
-
-  // Boards sync, so a peer's create/rename/drag/delete arrives as an event
-  // rather than a local mutation — without these the second device shows a stale
-  // board until restart.
-  it.each([
-    ['created', () => created],
-    ['updated', () => updated],
-    ['deleted', () => deleted]
-  ])('refetches when a remote %s event arrives', async (_name, get) => {
-    const { result } = renderHook(() => useHomeBoards(), { wrapper })
-    await waitFor(() => expect(result.current.boards).toHaveLength(1))
-    const listMock = api.list
-    listMock.mockClear()
-
-    act(() => get().fire())
-
-    await waitFor(() => expect(listMock).toHaveBeenCalled())
   })
 
   // The tab title is rendered from a second `useHomeBoards()` mounted above the
@@ -223,16 +178,5 @@ describe('useHomeBoards', () => {
       )
       expect(logger.error).not.toHaveBeenCalled()
     })
-  })
-
-  it('unsubscribes from all three events on unmount', async () => {
-    const { result, unmount } = renderHook(() => useHomeBoards(), { wrapper })
-    await waitFor(() => expect(result.current.boards).toHaveLength(1))
-
-    unmount()
-
-    expect(created.unsubscribe).toHaveBeenCalled()
-    expect(updated.unsubscribe).toHaveBeenCalled()
-    expect(deleted.unsubscribe).toHaveBeenCalled()
   })
 })

@@ -3,12 +3,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import type { HomePage, WidgetInstance } from '@memry/contracts/home-page-api'
 import { createLogger } from '@/lib/logger'
 import { trackTelemetry } from '@/lib/telemetry'
-import {
-  homePagesService,
-  onHomePageCreated,
-  onHomePageDeleted,
-  onHomePageUpdated
-} from '@/services/home-pages-service'
+import { homePagesService, onHomePagesChanged } from '@/services/home-pages-service'
 
 const log = createLogger('Hook:HomeBoards')
 
@@ -80,20 +75,21 @@ export function useHomeBoards() {
 
   const invalidate = () => qc.invalidateQueries({ queryKey: homeBoardsKey })
 
-  // Boards sync, so a peer's create/rename/drag/delete arrives as a main-process
-  // event rather than a local mutation. Refetch on each of the three.
   useEffect(() => {
+    const filter = { queryKey: homeBoardsKey }
+    const refresh = async (): Promise<void> => {
+      const state = qc.getQueryState(homeBoardsKey)
+      // Invalidation alone reuses an in-flight first read, even if it took its
+      // snapshot before the change. Discard that read before asking again.
+      if (state && state.data === undefined && state.fetchStatus !== 'idle') {
+        await qc.cancelQueries(filter)
+      }
+      await qc.invalidateQueries(filter)
+    }
     const refetch = (): void => {
-      void qc.invalidateQueries({ queryKey: homeBoardsKey })
+      void refresh()
     }
-    const unsubscribers = [
-      onHomePageCreated(refetch),
-      onHomePageUpdated(refetch),
-      onHomePageDeleted(refetch)
-    ]
-    return () => {
-      for (const unsubscribe of unsubscribers) unsubscribe()
-    }
+    return onHomePagesChanged(refetch, refetch)
   }, [qc])
 
   const createMut = useMutation({
