@@ -1,5 +1,5 @@
 import { useEffect, useSyncExternalStore } from 'react'
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { useQuery, useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import type { HomePage, WidgetInstance } from '@memry/contracts/home-page-api'
 import { createLogger } from '@/lib/logger'
 import { trackTelemetry } from '@/lib/telemetry'
@@ -9,6 +9,7 @@ const log = createLogger('Hook:HomeBoards')
 
 const ACTIVE_KEY = 'memry-home-active-board'
 const homeBoardsKey = ['home-boards'] as const
+const boardSubscriptions = new WeakMap<QueryClient, { users: number; stop: () => void }>()
 
 /**
  * The active board id is shared between hook instances, not private to one.
@@ -76,20 +77,32 @@ export function useHomeBoards() {
   const invalidate = () => qc.invalidateQueries({ queryKey: homeBoardsKey })
 
   useEffect(() => {
-    const filter = { queryKey: homeBoardsKey }
-    const refresh = async (): Promise<void> => {
-      const state = qc.getQueryState(homeBoardsKey)
-      // Invalidation alone reuses an in-flight first read, even if it took its
-      // snapshot before the change. Discard that read before asking again.
-      if (state && state.data === undefined && state.fetchStatus !== 'idle') {
-        await qc.cancelQueries(filter)
+    let subscription = boardSubscriptions.get(qc)
+    if (!subscription) {
+      const filter = { queryKey: homeBoardsKey }
+      const refresh = async (): Promise<void> => {
+        const state = qc.getQueryState(homeBoardsKey)
+        // Invalidation alone reuses an in-flight first read, even if it took its
+        // snapshot before the change. Discard that read before asking again.
+        if (state && state.data === undefined && state.fetchStatus !== 'idle') {
+          await qc.cancelQueries(filter)
+        }
+        await qc.invalidateQueries(filter)
       }
-      await qc.invalidateQueries(filter)
+      const refetch = (): void => {
+        void refresh()
+      }
+      subscription = { users: 0, stop: onHomePagesChanged(refetch, refetch) }
+      boardSubscriptions.set(qc, subscription)
     }
-    const refetch = (): void => {
-      void refresh()
+    subscription.users += 1
+    return () => {
+      subscription.users -= 1
+      if (subscription.users === 0) {
+        subscription.stop()
+        boardSubscriptions.delete(qc)
+      }
     }
-    return onHomePagesChanged(refetch, refetch)
   }, [qc])
 
   const createMut = useMutation({

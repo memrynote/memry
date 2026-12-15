@@ -61,6 +61,10 @@ vi.mock('@/hooks/use-home-boards', () => ({
   })
 }))
 
+vi.mock('@/services/home-pages-service', () => ({
+  homePagesService: { list: async () => state.boards }
+}))
+
 // The gate has its own test; here it is a dial.
 vi.mock('@/hooks/use-home-seed-gate', () => ({
   useHomeSeedGate: () => state.seedAllowed

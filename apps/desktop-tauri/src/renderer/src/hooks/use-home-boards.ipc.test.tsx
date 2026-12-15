@@ -1,10 +1,13 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import * as core from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
-import { act, renderHook, waitFor } from '@testing-library/react'
+import { act, render, renderHook, screen, waitFor } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { HomePageView, SyncedItem, SyncItemSyncedEvent } from '../../../generated/bindings'
+import { HomeTabTitleSync } from '@/components/tabs/home-tab-title-sync'
+import { TabProvider, useTabs } from '@/contexts/tabs/context'
+import HomePage from '@/pages/home'
 import { useHomeBoards } from './use-home-boards'
 
 // The renderer suite normally replaces the generated bindings in its shared setup.
@@ -20,7 +23,23 @@ const pullEvent = 'sync-item-synced-event'
 const first = { id: 'b1', name: 'Home', position: 0, widgets: [] } satisfies HomePageView
 const second = { id: 'b2', name: 'Work', position: 1, widgets: [] } satisfies HomePageView
 
-const listeners = new Map<string, (payload: unknown) => void>()
+const settings = vi.hoisted((): { lastSyncAt: number | null; home: boolean } => ({
+  lastSyncAt: null,
+  home: true
+}))
+vi.mock('@/contexts/auth-context', () => ({
+  useAuth: () => ({ state: { status: 'authenticated' } })
+}))
+vi.mock('@/contexts/sync-context', () => ({
+  useSync: () => ({ state: { status: 'idle', lastSyncAt: settings.lastSyncAt } })
+}))
+vi.mock('@/hooks/use-feature-flags', () => ({
+  useFeatureFlags: () => ({ flags: { home: settings.home } })
+}))
+
+const listeners = new Map<number, { name: string; deliver: (payload: unknown) => void }>()
+let nextListenerId = 0
+let listBoards: () => HomePageView[] | Promise<HomePageView[]>
 let boards: HomePageView[]
 let pullReady: Promise<void>
 
@@ -28,19 +47,30 @@ beforeEach(() => {
   localStorage.clear()
   listeners.clear()
   boards = [first]
+  listBoards = () => boards
+  settings.lastSyncAt = null
+  settings.home = true
   pullReady = Promise.resolve()
   vi.mocked(core.invoke)
     .mockReset()
     .mockImplementation(async (cmd) => {
-      if (cmd === 'home_pages_list') return boards
+      if (cmd === 'home_pages_list') return listBoards()
+      if (cmd === 'home_pages_create') {
+        const created = { ...first, id: 'default' }
+        boards = [...boards, created]
+        return created
+      }
+      if (cmd === 'home_pages_update') return boards.find((board) => board.id === 'default')
+      if (cmd.startsWith('telemetry_')) return null
       throw new Error(`Unexpected command: ${cmd}`)
     })
   vi.mocked(listen)
     .mockReset()
     .mockImplementation(async (name, handler) => {
       if (name === pullEvent) await pullReady
-      listeners.set(name, (payload) => handler({ event: name, id: 1, payload }))
-      return () => listeners.delete(name)
+      const id = ++nextListenerId
+      listeners.set(id, { name, deliver: (payload) => handler({ event: name, id, payload }) })
+      return () => listeners.delete(id)
     })
 })
 
@@ -58,10 +88,158 @@ function pull(...changes: [string, SyncedItem['itemOperation']][]) {
     operation: 'pull',
     items: changes.map(([itemId, itemOperation]) => ({ itemId, itemOperation, type: 'home_page' }))
   }
-  listeners.get(pullEvent)?.(payload)
+  emit(pullEvent, payload)
+}
+
+function emit(name: string, payload: unknown) {
+  for (const listener of listeners.values()) {
+    if (listener.name === name) listener.deliver(payload)
+  }
+}
+
+const isListening = (name: string): boolean =>
+  [...listeners.values()].some((listener) => listener.name === name)
+
+function HomeTitle() {
+  const { state } = useTabs()
+  const title = Object.values(state.tabGroups)
+    .flatMap((group) => group.tabs)
+    .find((tab) => tab.type === 'home')?.title
+  return <output data-testid="home-tab-title">{title}</output>
+}
+
+function mountHome() {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  const tree = (home: boolean) => (
+    <QueryClientProvider client={client}>
+      <TabProvider>
+        {home && <HomePage />}
+        <HomeTabTitleSync />
+        <HomeTitle />
+      </TabProvider>
+    </QueryClientProvider>
+  )
+  const view = render(tree(true))
+  return { showHome: (home = true) => view.rerender(tree(home)) }
+}
+
+const commandsCalled = (name: string) =>
+  vi.mocked(core.invoke).mock.calls.filter(([command]) => command === name)
+
+async function deliverPull(...changes: [string, SyncedItem['itemOperation']][]) {
+  vi.useFakeTimers()
+  try {
+    await act(async () => {
+      pull(...changes)
+      await vi.advanceTimersByTimeAsync(150)
+      // React Query publishes the resolved list on the next tick.
+      await vi.advanceTimersByTimeAsync(1)
+    })
+  } finally {
+    vi.useRealTimers()
+  }
 }
 
 describe('mounted Home boards at the renderer IPC boundary', () => {
+  it('does not write a default when first-sync completion beats the board refresh', async () => {
+    boards = []
+    const view = mountHome()
+    await screen.findByTestId('home-board-loading')
+    await waitFor(() => expect(commandsCalled('home_pages_list').length).toBeGreaterThanOrEqual(2))
+
+    vi.useFakeTimers()
+    try {
+      await act(async () => {
+        // Commit the board, but hold the coalesced list refresh behind completion.
+        boards = [second]
+        pull(['b2', 'create'])
+        settings.lastSyncAt = 1
+        view.showHome()
+      })
+      expect(commandsCalled('home_pages_create')).toHaveLength(0)
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(150)
+        await vi.advanceTimersByTimeAsync(1)
+      })
+    } finally {
+      vi.useRealTimers()
+    }
+    await waitFor(() =>
+      expect(screen.getByTestId('home-layout-switcher')).toHaveTextContent('Work')
+    )
+    expect(boards).toEqual([second])
+  })
+
+  it.each([true, false])(
+    'writes the first-run default only if Home is still enabled (%s)',
+    async (enabled) => {
+      boards = []
+      const view = mountHome()
+      await waitFor(() =>
+        expect(commandsCalled('home_pages_list').length).toBeGreaterThanOrEqual(2)
+      )
+
+      const committed = Promise.withResolvers<HomePageView[]>()
+      listBoards = () => committed.promise
+      vi.mocked(core.invoke).mockClear()
+      settings.lastSyncAt = 1
+      view.showHome()
+      await waitFor(() => expect(commandsCalled('home_pages_list')).toHaveLength(1))
+      expect(commandsCalled('home_pages_create')).toHaveLength(0)
+
+      settings.home = enabled
+      view.showHome()
+      listBoards = () => boards
+      await act(async () => committed.resolve([]))
+
+      const expectedUpdates = enabled
+        ? [
+            {
+              input: {
+                id: 'default',
+                widgets: [{ type: 'recently-edited' }, { type: 'bookmarks' }]
+              }
+            }
+          ]
+        : []
+      await waitFor(() =>
+        expect(commandsCalled('home_pages_update').map(([, args]) => args)).toMatchObject(
+          expectedUpdates
+        )
+      )
+      expect(commandsCalled('home_pages_create')).toHaveLength(enabled ? 1 : 0)
+      expect(boards.map(({ id }) => id)).toEqual(enabled ? ['default'] : [])
+      expect(Boolean(screen.queryByTestId('home-page'))).toBe(enabled)
+    }
+  )
+
+  it('reads once per pull for Home and its tab title, even after Home unmounts', async () => {
+    const view = mountHome()
+    await waitFor(() =>
+      expect(screen.getByTestId('home-layout-switcher')).toHaveTextContent(/^Home$/)
+    )
+
+    const pending = Promise.withResolvers<HomePageView[]>()
+    listBoards = () => pending.promise
+    vi.mocked(core.invoke).mockClear()
+    await deliverPull(['b1', 'update'])
+    expect(commandsCalled('home_pages_list')).toHaveLength(1)
+    await act(async () => pending.resolve([{ ...first, name: 'Planning' }]))
+    await waitFor(() => {
+      expect(screen.getByTestId('home-layout-switcher')).toHaveTextContent('Planning')
+      expect(screen.getByTestId('home-tab-title')).toHaveTextContent('Planning')
+    })
+
+    view.showHome(false)
+    boards = [{ ...first, name: 'Away' }]
+    listBoards = () => boards
+    vi.mocked(core.invoke).mockClear()
+    await deliverPull(['b1', 'update'])
+    await waitFor(() => expect(screen.getByTestId('home-tab-title')).toHaveTextContent('Away'))
+    expect(screen.queryByTestId('home-page')).toBeNull()
+    expect(commandsCalled('home_pages_list')).toHaveLength(1)
+  })
+
   it('shows a pulled create, rename and reorder, then falls back after the selected board is pulled deleted', async () => {
     const { result } = mount()
     await waitFor(() => expect(result.current.boards).toEqual([first]))
@@ -90,7 +268,7 @@ describe('mounted Home boards at the renderer IPC boundary', () => {
       throw new Error(`Unexpected command: ${cmd}`)
     })
     const { result } = mount()
-    await waitFor(() => expect(listeners.has(pullEvent)).toBe(true))
+    await waitFor(() => expect(isListening(pullEvent)).toBe(true))
     expect(result.current.isLoading).toBe(true)
 
     boards = [first, second]
@@ -108,11 +286,11 @@ describe('mounted Home boards at the renderer IPC boundary', () => {
     async (name) => {
       const { result, unmount } = mount()
       await waitFor(() => expect(result.current.boards).toEqual([first]))
-      expect(listeners.has(name)).toBe(true)
+      expect(isListening(name)).toBe(true)
 
       const edited = { ...first, name: 'Edited here' }
       boards = [edited]
-      act(() => listeners.get(name)?.({ id: first.id }))
+      act(() => emit(name, { id: first.id }))
       await waitFor(() => expect(result.current.boards).toEqual([edited]))
 
       await act(async () => unmount())
@@ -125,7 +303,7 @@ describe('mounted Home boards at the renderer IPC boundary', () => {
     pullReady = ready.promise
     const { result } = mount()
     await waitFor(() => expect(result.current.boards).toEqual([first]))
-    expect(listeners.has(pullEvent)).toBe(false)
+    expect(isListening(pullEvent)).toBe(false)
 
     boards = [first, second]
     act(() => pull(['b2', 'create']))
