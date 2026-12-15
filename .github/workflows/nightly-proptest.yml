@@ -136,7 +136,7 @@ jobs:
         with:
           tool: nextest
 
-      # The package set of Rust CI's Test step; memrynote-cli ships in the macOS x64 bundle.
+      # The package set of Rust CI's Test step; memrynote-cli is the app binary's `--cli`.
       - name: Test
         run: cargo nextest run -p memry-core -p memry-desktop -p memry-media -p memry-tauri -p memry-test-kit -p xtask -p memrynote-cli --no-fail-fast --features memry-core/markdown
 

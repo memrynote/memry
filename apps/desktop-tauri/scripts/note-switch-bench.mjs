@@ -18,7 +18,7 @@
 // numbers. The bench prints numbers and asserts no limit: limits live in `scripts/perf/compare.mjs`.
 //
 // MEMRY_AGENT_BINARY=<path> picks the Tauri binary, as for agent-app.mjs; a release e2e build is
-// `tauri build --no-bundle --features e2e --config src-tauri/tauri.e2e.conf.json`.
+// `pnpm --filter @memry/desktop-tauri build:e2e:perf`.
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'

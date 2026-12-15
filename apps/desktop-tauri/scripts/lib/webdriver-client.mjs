@@ -35,13 +35,22 @@ export function createClient(baseUrl) {
    * @returns {Promise<any>} the `value` of the response
    */
   async function call(method, path, body) {
+    // One connection per call. The port outlives each app: `agent-app.mjs` stops an app and starts
+    // the next on the same port, all while a caller's event loop is blocked, so a pooled keep-alive
+    // connection to the app that exited is still taken for the next app's first call, which fails
+    // with ECONNRESET (#7596).
+    const headers = { connection: 'close' }
     let response
     try {
       response = await fetch(
         `${root}${path}`,
         body === undefined
-          ? { method }
-          : { method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }
+          ? { method, headers }
+          : {
+              method,
+              headers: { ...headers, 'content-type': 'application/json' },
+              body: JSON.stringify(body)
+            }
       )
     } catch (cause) {
       throw new WebDriverError('unreachable', `${method} ${root}${path}: ${String(cause)}`)
@@ -75,6 +84,7 @@ export function createClient(baseUrl) {
       return value.sessionId
     },
     deleteSession: (/** @type {string} */ id) => call('DELETE', sessionPath(id)),
+    setTimeouts: (id, timeouts) => call('POST', sessionPath(id, '/timeouts'), timeouts),
     execute: (id, script, args = []) =>
       call('POST', sessionPath(id, '/execute/sync'), { script, args }),
     executeAsync: (id, script, args = []) =>

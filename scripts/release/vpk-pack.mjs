@@ -23,6 +23,7 @@ import { parseArgs } from 'node:util'
 
 import { isMain } from './is-main.mjs'
 import { assertNoRedist } from './pe-imports.mjs'
+import { redeflateWindowsPack } from './redeflate.mjs'
 import { buildPackArgs, PACK_ID, publishedName, TARGETS } from './vpk-args.mjs'
 import { assertBootstrapperPacked } from './webview2-bootstrapper.mjs'
 
@@ -182,6 +183,10 @@ export function parsePackCli(argv) {
 
 if (isMain(import.meta)) {
   const { target, options } = parsePackCli(process.argv.slice(2))
+  // The rebuilt Setup must be signed again, which only `pnpm release` and rehearse.mjs do.
+  if (target.startsWith('win-') && options.signTemplate) {
+    throw new Error('vpk-pack.mjs packs Windows unsigned; pnpm release signs a Windows pack')
+  }
   assertPackable(target, options.packDir)
   if (!existsSync(options.releaseNotes)) {
     throw new Error(
@@ -191,6 +196,12 @@ if (isMain(import.meta)) {
   const args = buildPackArgs(target, options)
   console.log(`vpk ${args.join(' ')}`)
   const result = runVpk(target, args, options.outputDir)
-  if (result.status === 0) renameToPublished(options.outputDir)
+  if (result.status === 0) {
+    renameToPublished(options.outputDir)
+    if (target.startsWith('win-')) {
+      const sizes = redeflateWindowsPack(target, options.version, options.outputDir)
+      console.log(`${target} Setup: ${sizes.setup.before} -> ${sizes.setup.after} bytes`)
+    }
+  }
   process.exit(result.status ?? 1)
 }

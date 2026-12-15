@@ -113,7 +113,17 @@ fn bundle_help(manifest: &Path, out_dir: &Path) {
     fs::write(out_dir.join("help_pages.json"), json).expect("write help pages");
 }
 
+/// `memry_perf_e2e`: the perf gate's release-profile `e2e` build (`secure_store`'s guard).
+fn perf_e2e_cfg() {
+    println!("cargo::rustc-check-cfg=cfg(memry_perf_e2e)");
+    println!("cargo:rerun-if-env-changed=MEMRY_PERF_E2E");
+    if env::var("MEMRY_PERF_E2E").is_ok_and(|value| value == "1") {
+        println!("cargo:rustc-cfg=memry_perf_e2e");
+    }
+}
+
 fn main() {
+    perf_e2e_cfg();
     let manifest = PathBuf::from(env::var("CARGO_MANIFEST_DIR").expect("manifest dir"));
     count_desktop_writes(&manifest);
     let root = manifest.join("../../packages/i18n/src/locales");

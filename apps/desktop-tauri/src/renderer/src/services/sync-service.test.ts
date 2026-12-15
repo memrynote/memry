@@ -33,19 +33,36 @@ vi.mock('../../../generated/bindings', () => {
   })
   return {
     commands: mocks.commands,
+    // A fresh event object per read: each subscription gets its own listener here, as it did before
+    // subscribeToEvent shared one per event object (#7595). The tests drop main's listeners between
+    // tests, and a subscription an earlier test left would otherwise hold the shared one.
     events: {
-      syncStatusChangedEvent: event('status'),
-      syncInitialSyncProgressEvent: event('progress'),
-      syncQueueClearedEvent: event('queue-cleared'),
-      syncClockSkewWarningEvent: event('clock-skew'),
-      syncSecurityWarningEvent: event('security-warning'),
-      syncCertificatePinFailedEvent: event('pin-failed'),
-      syncItemSyncedEvent: {
-        listen: async (handler: (received: { payload: Payload }) => void) => {
-          await channel.answer
-          channel.handlers.push(handler)
-          return () => {
-            channel.handlers = channel.handlers.filter((h) => h !== handler)
+      get syncStatusChangedEvent() {
+        return event('status')
+      },
+      get syncInitialSyncProgressEvent() {
+        return event('progress')
+      },
+      get syncQueueClearedEvent() {
+        return event('queue-cleared')
+      },
+      get syncClockSkewWarningEvent() {
+        return event('clock-skew')
+      },
+      get syncSecurityWarningEvent() {
+        return event('security-warning')
+      },
+      get syncCertificatePinFailedEvent() {
+        return event('pin-failed')
+      },
+      get syncItemSyncedEvent() {
+        return {
+          listen: async (handler: (received: { payload: Payload }) => void) => {
+            await channel.answer
+            channel.handlers.push(handler)
+            return () => {
+              channel.handlers = channel.handlers.filter((h) => h !== handler)
+            }
           }
         }
       }

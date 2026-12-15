@@ -15,7 +15,8 @@ members = [
     "../apps/desktop-tauri/src-tauri/export-bindings",
 ]
 # cargo-fuzz targets: nightly only, built on their own (`memry-core/fuzz`).
-exclude = ["memry-core/fuzz"]
+# `patches/` holds crates that `[patch.crates-io]` replaces; they are not ours to lint or test.
+exclude = ["memry-core/fuzz", "patches/tauri-codegen"]
 
 [workspace.package]
 edition = "2024"
@@ -195,6 +196,12 @@ opt-level = 3
 # with a check that stops it outside the main frame.
 # Upstream: https://github.com/tauri-apps/wry/pull/1929. Remove when wry ships it.
 [patch.crates-io]
+# tauri-codegen 2.7.4 as published, plus one line: release builds compress the embedded frontend
+# at brotli quality 11 instead of 9 (`src/embedded_assets.rs`, `compression_settings`). The
+# frontend is 1.1 MB smaller, about 1 % of each installer (#7590); Tauri has no setting for it.
+# Copy the new release's sources over this one with the same line when Tauri moves past 2.7.4,
+# or remove the patch when upstream raises the quality.
+tauri-codegen = { path = "patches/tauri-codegen" }
 wry = { git = "https://github.com/memrynote/wry", rev = "f73aedfa757b988436a4efffff37b5c0be2259e1" }
 # Tauri clones and drops tao's `EventLoopWindowTarget` on worker threads, and on Windows upstream
 # tao counts the event loop runner it holds with a non-atomic `Rc`: lost updates freed the runner

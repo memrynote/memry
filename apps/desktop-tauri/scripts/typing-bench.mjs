@@ -18,7 +18,7 @@
 // (WebDriver for Tauri, CDP for Electron) is not in the numbers.
 //
 // MEMRY_AGENT_BINARY=<path> picks the Tauri binary, as for agent-app.mjs; a release e2e build is
-// `tauri build --no-bundle --features e2e --config src-tauri/tauri.e2e.conf.json`.
+// `pnpm --filter @memry/desktop-tauri build:e2e:perf`.
 import { spawnSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -148,11 +148,7 @@ async function connectWebDriver() {
   }
   const client = createClient(`http://127.0.0.1:${state.port}`)
   const session = state.sessionId ?? (await client.newSession())
-  await fetch(`${client.baseUrl}/session/${session}/timeouts`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ script: 120_000 })
-  })
+  await client.setTimeouts(session, { script: 120_000 })
   return webDriverPage(client, session)
 }
 

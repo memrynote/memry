@@ -576,7 +576,7 @@ function terminalStatus(
     platform: 'darwin',
     shimPath: '/Users/kaan/.local/bin/memrynote',
     binDir: '/Users/kaan/.local/bin',
-    targetPath: '/Applications/MemryNote.app/Contents/MacOS/memrynote-cli',
+    targetPath: '/Applications/MemryNote.app/Contents/MacOS/MemryNote',
     inPath: true,
     pathHint: null,
     defaultVaultPath: '/vaults/personal',

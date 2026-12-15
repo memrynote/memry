@@ -10,8 +10,8 @@ description = "The memrynote command line: a port of apps/cli on the desktop ser
 [lib]
 name = "memrynote_cli"
 
-# A console-subsystem binary on Windows (the Rust default), so output reaches the terminal with
-# no console attach. The app ships it as its sidecar.
+# The command line on its own, for the crate's tests and `scripts/cli-bench.mjs`. Releases ship no
+# copy of it: the terminal command runs the app binary with `--cli` (#7590).
 [[bin]]
 name = "memrynote-cli"
 path = "src/main.rs"

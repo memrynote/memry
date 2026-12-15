@@ -14,6 +14,7 @@ use memry_core::api::inbox_records::InboxItemRecord;
 use memry_core::api::inbox_write::InboxCaptureOutcome;
 use memry_core::api::search::Search;
 use memry_core::domain::app_settings::AppSettings;
+use memry_core::domain::inbox::{ListPage, ListSort};
 use memry_core::seams::secure_store::SecureStore;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -406,7 +407,7 @@ impl CaptureResponse {
     }
 }
 
-/// `handleList`: the live list, filtered, sorted and paged as desktop's query does.
+/// `handleList`: the live list, filtered, sorted and paged in SQL as desktop's query does.
 fn list(
     inbox: &Inbox,
     shape: &ItemShape<'_>,
@@ -417,10 +418,12 @@ fn list(
     {
         return Err(invalid(format!("`{item_type}` is not an inbox type")));
     }
-    let sort_by = input.sort_by.as_deref().unwrap_or("created");
-    if !["created", "modified", "title"].contains(&sort_by) {
-        return Err(invalid(format!("`{sort_by}` is not a sort")));
-    }
+    let sort = match input.sort_by.as_deref().unwrap_or("created") {
+        "created" => ListSort::Created,
+        "modified" => ListSort::Modified,
+        "title" => ListSort::Title,
+        other => return Err(invalid(format!("`{other}` is not a sort"))),
+    };
     let ascending = match input.sort_order.as_deref().unwrap_or("desc") {
         "asc" => true,
         "desc" => false,
@@ -432,28 +435,16 @@ fn list(
     }
     let offset = input.offset.unwrap_or(0);
 
-    let mut rows = inbox.list(input.include_snoozed.unwrap_or(false))?;
-    if let Some(item_type) = &input.item_type {
-        rows.retain(|row| &row.item_type == item_type);
-    }
-    rows.sort_by(|a, b| {
-        let order = match sort_by {
-            "modified" => a
-                .modified_at_ms
-                .unwrap_or(a.created_at_ms)
-                .cmp(&b.modified_at_ms.unwrap_or(b.created_at_ms)),
-            "title" => a.title.cmp(&b.title),
-            _ => a.created_at_ms.cmp(&b.created_at_ms),
-        };
-        if ascending { order } else { order.reverse() }
-    });
-    let total = u32::try_from(rows.len()).unwrap_or(u32::MAX);
-    let items: Vec<InboxListItemView> = rows
-        .into_iter()
-        .skip(offset as usize)
-        .take(limit as usize)
-        .map(|row| shape.list_item(row))
-        .collect();
+    let (rows, total) = inbox.list_page(ListPage {
+        item_type: input.item_type,
+        include_snoozed: input.include_snoozed.unwrap_or(false),
+        sort,
+        ascending,
+        limit,
+        offset,
+    })?;
+    let total = u32::try_from(total).unwrap_or(u32::MAX);
+    let items: Vec<InboxListItemView> = rows.into_iter().map(|row| shape.list_item(row)).collect();
     let shown = u32::try_from(items.len()).unwrap_or(u32::MAX);
     Ok(InboxListResponse {
         has_more: offset.saturating_add(shown) < total,
