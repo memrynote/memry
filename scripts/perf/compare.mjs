@@ -287,6 +287,9 @@ function judge(budget, comparison, sets, files) {
       reason
     }
   }
+  if (comparison === 'ci-baseline' && reference === 0) {
+    return { ...row, value, reference, result: value <= 0 ? 'pass' : 'fail' }
+  }
   const ratio =
     comparison === 'ratio-to-electron' && budget.producer === 'vault_queries'
       ? value / reference
@@ -308,7 +311,8 @@ function table(rows, sets) {
   for (const row of rows) {
     const { budget, value, reference, ratio } = row
     const shown = value === null ? '-' : `${format(value)} ${budget.unit}`
-    const ref = reference === null ? '-' : `${format(reference)} ${budget.unit} (${format(ratio)}x)`
+    const multiple = ratio === undefined ? '' : ` (${format(ratio)}x)`
+    const ref = reference === null ? '-' : `${format(reference)} ${budget.unit}${multiple}`
     lines.push(
       `| ${row.id} | ${budget.producer} ${budget.metric} | ${shown} | ${ref} | ${limitText(row)} | ${row.result} |`
     )
@@ -338,7 +342,8 @@ function miss(row, inputs) {
   }
   if (result === 'fail') {
     const against = comparison === 'ci-baseline' ? 'the runner baseline' : "Electron's"
-    return `${name} is ${shown}, ${format(ratio)}x ${against} ${format(reference)} ${budget.unit}, over its budget of ${budgetText}`
+    const multiple = ratio === undefined ? 'above' : `${format(ratio)}x`
+    return `${name} is ${shown}, ${multiple} ${against} ${format(reference)} ${budget.unit}, over its budget of ${budgetText}`
   }
   if (result === 'no electron') {
     return `${name} cannot be compared with Electron: ${reason}; its budget is ${budgetText}`
