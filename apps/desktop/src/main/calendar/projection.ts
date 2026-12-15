@@ -13,7 +13,7 @@ import {
   calendarEventColorFromColorId
 } from '@memry/contracts/calendar-colors'
 import { calendarBindings } from '@memry/db-schema/schema/calendar-bindings'
-import { calendarEvents } from '@memry/db-schema/schema/calendar-events'
+import { calendarEvents, type CalendarAttendee } from '@memry/db-schema/schema/calendar-events'
 import { calendarExternalEvents } from '@memry/db-schema/schema/calendar-external-events'
 import { calendarSources } from '@memry/db-schema/schema/calendar-sources'
 import { reminders } from '@memry/db-schema/schema/reminders'
@@ -207,7 +207,8 @@ function loadMemryEvents(db: DataDb, input: GetCalendarRangeInput): CalendarProj
     ...eventColors(
       row.colorId,
       calendarColors.get(bindings.get(row.id)?.remoteCalendarId ?? row.targetCalendarId ?? '')
-    )
+    ),
+    responseStatus: ownResponseStatus(row.attendees)
   }))
   return items.filter((item) => overlapsRange(item, input))
 }
@@ -222,6 +223,17 @@ function eventColors(
 ): Pick<CalendarProjectionItem, 'color' | 'displayColor'> {
   const color = calendarEventColorFromColorId(colorId)
   return { color, displayColor: color ? calendarColorHex(color) : (calendarHex ?? null) }
+}
+
+/**
+ * The user's reply to an invite: the attendee the provider marks as `self`.
+ * The organiser's own event is theirs, not an invite, so it carries none.
+ */
+function ownResponseStatus(
+  attendees: CalendarAttendee[] | null
+): CalendarProjectionItem['responseStatus'] {
+  const self = attendees?.find((attendee) => attendee.self === true)
+  return self && !self.organizer ? (self.responseStatus ?? null) : null
 }
 
 /** Display colour of each synced Google calendar, keyed by its Google calendar id. */
@@ -639,7 +651,8 @@ function loadExternalEvents(db: DataDb, input: GetCalendarRangeInput): CalendarP
     source: externalSource(source),
     binding: null,
     snoozeOffsetMinutes: null,
-    ...eventColors(event.colorId ?? null, calendarDisplayHex(source.color))
+    ...eventColors(event.colorId ?? null, calendarDisplayHex(source.color)),
+    responseStatus: ownResponseStatus(event.attendees)
   }))
   return items.filter((item) => overlapsRange(item, input))
 }

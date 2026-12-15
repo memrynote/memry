@@ -225,6 +225,40 @@ describe('day panel timeline', () => {
     expect(screen.getByTestId('timeline-now')).toBeInTheDocument()
   })
 
+  // #7282: a declined or unanswered invite is not a meeting the user attends.
+  it('marks declined and unanswered invites, timed and all-day', () => {
+    const invite = (
+      id: string,
+      responseStatus: CalendarProjectionItem['responseStatus'],
+      isAllDay = false
+    ): CalendarProjectionItem => ({
+      ...taskBlock(id, '2026-05-10', 9),
+      projectionId: `external_event:${id}`,
+      sourceType: 'external_event',
+      visualType: 'external_event',
+      title: id,
+      endAt: localIso('2026-05-10', 10),
+      isAllDay,
+      responseStatus
+    })
+    mocks.items = [
+      invite('Declined sync', 'declined'),
+      invite('Unanswered review', 'needsAction'),
+      invite('Offsite', 'declined', true)
+    ]
+    renderPanel(<JournalDayPanel date="2026-05-10" />)
+
+    const [declined, unanswered] = screen.getAllByTestId('timeline-event')
+    expect(declined).toHaveAttribute('data-response', 'declined')
+    expect(declined).toHaveClass('opacity-60')
+    expect(screen.getByText('Declined sync')).toHaveClass('line-through')
+    expect(declined).toHaveTextContent('Declined sync, Declined')
+    expect(unanswered).toHaveAttribute('data-response', 'needsAction')
+    expect(unanswered).not.toHaveClass('opacity-60')
+    expect(unanswered).toHaveTextContent('Unanswered review, Pending')
+    expect(screen.getByText('Offsite').closest('li')).toHaveClass('line-through', 'opacity-60')
+  })
+
   it('opens another day at 08:00 with no now line', () => {
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(new Date(2026, 4, 10, 13, 45))

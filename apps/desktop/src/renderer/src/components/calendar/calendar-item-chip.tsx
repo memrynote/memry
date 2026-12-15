@@ -8,6 +8,7 @@ import { cn } from '@/lib/utils'
 import type { CalendarProjectionItem } from '@/services/calendar-service'
 import { CalendarTaskStatus } from './calendar-task-status'
 import { formatDurationShort, itemDurationMinutes } from './chip-duration'
+import { InviteResponseLabel, inviteResponse } from './invite-response'
 import type { AnchorRect } from './types'
 
 /** Shortest timed item that gets a second line for its time and duration. */
@@ -77,6 +78,8 @@ export function CalendarItemChip({
   const showStatus = interactive && item.sourceType === 'task' && item.task !== undefined
   const isOutline = item.visualType === 'note_date'
   const displayColor = item.displayColor ?? undefined
+  const response = inviteResponse(item)
+  const isDeclined = response === 'declined'
 
   const durationMinutes = itemDurationMinutes(item)
   const isBlock =
@@ -97,6 +100,7 @@ export function CalendarItemChip({
     item.isTriggered ||
     item.isOccurrence ||
     isDone ||
+    isDeclined ||
     // oxlint-disable-next-line react/purity -- now prop defaults to the wall clock on each render so ended items fade on time
     (!isSelected && hasEnded(item, now ?? new Date()))
   const chipVars = useMemo(
@@ -141,10 +145,12 @@ export function CalendarItemChip({
           ? 'line-clamp-2'
           : 'truncate',
         !isBlock && 'flex-1',
-        isDone && 'text-muted-foreground line-through'
+        isDone && 'text-muted-foreground line-through',
+        isDeclined && 'line-through'
       )}
     >
       {item.title}
+      <InviteResponseLabel response={response} />
     </span>
   )
   const meta = (
@@ -188,6 +194,10 @@ export function CalendarItemChip({
           ? 'bg-(--chip-solid) text-(--chip-solid-ink) shadow-sm'
           : 'bg-(--chip-surface) text-(--cal-ink)',
         isOutline && !isSelected && 'border border-dashed border-(--chip-rail)/50 bg-transparent',
+        response && !isSelected && 'border border-(--chip-rail)/60 bg-transparent',
+        response === 'tentative' &&
+          !isSelected &&
+          'bg-[image:repeating-linear-gradient(-45deg,var(--chip-surface)_0_4px,transparent_4px_8px)]',
         interactive &&
           !isSelected &&
           'transition-[background-color,transform] duration-100 ease-out hover:bg-[color-mix(in_srgb,var(--chip-rail)_12%,var(--chip-surface))] active:scale-[0.98]',
@@ -204,6 +214,7 @@ export function CalendarItemChip({
       data-event-color={displayColor}
       data-selected={isSelected ? 'true' : undefined}
       data-triggered={item.isTriggered ? 'true' : undefined}
+      data-response={response ?? undefined}
       data-ended={faded && !item.isTriggered ? 'true' : undefined}
     >
       <span
