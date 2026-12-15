@@ -11,7 +11,7 @@ use chrono::{DateTime, Local, NaiveDate};
 use super::service::NotesService;
 use super::view::NoteView;
 use crate::export::{
-    CustomIcon, ImageSource, NoteExport, RenderOptions, inline_export_images, render_note_as_html,
+    CustomIcon, ImageSource, NoteExport, RenderOptions, inline_export_images, render_document,
 };
 use crate::session::OpenVault;
 
@@ -20,6 +20,8 @@ use crate::session::OpenVault;
 pub struct HtmlExport {
     /// Icon, dates and tags in the header.
     pub include_metadata: bool,
+    pub include_properties: bool,
+    pub include_comments: bool,
     /// Keep each task's `{task:<id>}` suffix.
     pub include_task_markers: bool,
 }
@@ -97,7 +99,18 @@ impl NotesService {
                 None
             }
         };
-        let html = render_note_as_html(
+        let definitions = if export.include_properties && !note.properties.is_empty() {
+            match crate::vault::properties_file::read(&open.path) {
+                Ok(file) => file.definitions,
+                Err(error) => {
+                    tracing::warn!("exporting properties without option styles: {error}");
+                    Default::default()
+                }
+            }
+        } else {
+            Default::default()
+        };
+        let html = render_document(
             &NoteExport {
                 title: &note.title,
                 content: &note.content,
@@ -111,6 +124,10 @@ impl NotesService {
                 include_task_markers: export.include_task_markers,
                 find_custom_icon: &find_custom_icon,
             },
+            export
+                .include_properties
+                .then_some((&note.properties, &definitions)),
+            export.include_comments,
         );
         inline_export_images(
             &html,

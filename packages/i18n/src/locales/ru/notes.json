@@ -1086,6 +1086,8 @@
     "selectPageSize": "Выберите размер страницы",
     "options": "Параметры",
     "includeMetadata": "Включать метаданные (теги, даты)",
+    "includeProperties": "Включить свойства",
+    "includeComments": "Включить комментарии",
     "exporting": "Экспорт…",
     "exported": "Экспортировано!",
     "export": "Экспортировать",

@@ -1086,6 +1086,8 @@
     "selectPageSize": "Välj sidstorlek",
     "options": "Alternativ",
     "includeMetadata": "Inkludera metadata (taggar, datum)",
+    "includeProperties": "Inkludera egenskaper",
+    "includeComments": "Inkludera kommentarer",
     "exporting": "Exporterar…",
     "exported": "Exporterad!",
     "export": "Exportera",

@@ -53,6 +53,7 @@ impl Rig {
                 override_dir: Some(dir.path().join("profile")),
                 host: HostOs::current(),
             }),
+            version: String::new(),
         };
         Self { dir, deps }
     }

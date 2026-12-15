@@ -59,6 +59,7 @@ fn exists_and_the_local_only_count_read_the_notes_the_writer_made() {
         cwd: dir.path().to_path_buf(),
         home: None,
         electron_profile: None,
+        version: String::new(),
     };
     // The command line's own open initialises the vault.
     assert_eq!(
@@ -182,6 +183,7 @@ fn writable(dir: &Path) -> (std::path::PathBuf, CliDeps) {
         cwd: dir.to_path_buf(),
         home: None,
         electron_profile: None,
+        version: String::new(),
     };
     (dir.join("vault"), deps)
 }

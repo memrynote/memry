@@ -361,7 +361,11 @@ export const PROJECTION_ROWS: Array<{ type: string; id: string; payload: Row }> 
     payload: event({ d: 1 }, null, {
       title: 'Standup',
       startAt: '2026-11-02T14:00:00.000Z',
-      endAt: '2026-11-02T14:15:00.000Z'
+      endAt: '2026-11-02T14:15:00.000Z',
+      // The organiser's own event is not an invite: no reply.
+      attendees: [
+        { email: 'me@example.com', responseStatus: 'needsAction', self: true, organizer: true }
+      ]
     })
   },
   {
@@ -373,7 +377,11 @@ export const PROJECTION_ROWS: Array<{ type: string; id: string; payload: Row }> 
       endAt: null,
       colorId: '11',
       targetCalendarId: null,
-      description: 'x'.repeat(300)
+      description: 'x'.repeat(300),
+      attendees: [
+        { email: 'deniz@example.com', organizer: true },
+        { email: 'me@example.com', responseStatus: 'tentative', self: true }
+      ]
     })
   },
   {
@@ -430,7 +438,15 @@ export const PROJECTION_ROWS: Array<{ type: string; id: string; payload: Row }> 
     id: 'ext-work',
     payload: external(
       { d: 1 },
-      { startAt: '2026-11-03T15:00:00.000Z', endAt: '2026-11-03T16:00:00.000Z', colorId: null }
+      {
+        startAt: '2026-11-03T15:00:00.000Z',
+        endAt: '2026-11-03T16:00:00.000Z',
+        colorId: null,
+        attendees: [
+          { email: 'deniz@example.com', responseStatus: 'accepted' },
+          { email: 'me@example.com', responseStatus: 'declined', self: true }
+        ]
+      }
     )
   },
   {
@@ -442,7 +458,8 @@ export const PROJECTION_ROWS: Array<{ type: string; id: string; payload: Row }> 
         sourceId: 'src-hidden',
         title: 'Hidden meeting',
         startAt: '2026-11-03T15:00:00.000Z',
-        endAt: '2026-11-03T15:30:00.000Z'
+        endAt: '2026-11-03T15:30:00.000Z',
+        attendees: [{ email: 'me@example.com', responseStatus: 'needsAction', self: true }]
       }
     )
   },

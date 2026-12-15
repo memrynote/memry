@@ -26,3 +26,16 @@ pub use transforms::{
     resolve_critic_mark,
 };
 pub use types::*;
+
+/// Byte ranges of review comments (including their highlighted text), not change suggestions.
+pub fn comment_ranges(markdown: &str) -> impl Iterator<Item = std::ops::Range<usize>> {
+    scan::critic_markup_matches(markdown)
+        .into_iter()
+        .filter_map(|m| {
+            matches!(
+                m.kind,
+                scan::Delimited::Comment(_) | scan::Delimited::HighlightedComment { .. }
+            )
+            .then_some(m.index..m.end)
+        })
+}

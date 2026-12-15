@@ -119,6 +119,7 @@ pub(crate) fn reminders(
                 snooze_offset_minutes: offset,
                 color: None,
                 display_color: None,
+                response_status: None,
                 note_id: None,
                 anchor_id: None,
                 is_triggered: None,
@@ -191,6 +192,7 @@ pub(crate) fn note_date_reminders(
                 snooze_offset_minutes: offset,
                 color: None,
                 display_color: None,
+                response_status: None,
                 note_id: Some(row.target_id),
                 anchor_id: row.anchor_id,
             }
@@ -259,6 +261,7 @@ pub(crate) fn inbox_snoozes(
             snooze_offset_minutes: None,
             color: None,
             display_color: None,
+            response_status: None,
             note_id: None,
             anchor_id: None,
             is_triggered: None,
@@ -266,6 +269,20 @@ pub(crate) fn inbox_snoozes(
             task: None,
         })
         .collect())
+}
+
+/// The user's reply to an invite (`projection.ts` `ownResponseStatus`): the
+/// attendee marked `self`. The organiser's own event is not an invite, so it
+/// has none, and neither has a row whose attendees are not a JSON array.
+pub(crate) fn own_response_status(attendees: Option<&str>) -> Option<String> {
+    let attendees: Vec<Value> = serde_json::from_str(attendees?).ok()?;
+    let me = attendees
+        .iter()
+        .find(|a| a.get("self").and_then(Value::as_bool) == Some(true))?;
+    if me.get("organizer").and_then(Value::as_bool) == Some(true) {
+        return None;
+    }
+    me.get("responseStatus")?.as_str().map(str::to_owned)
 }
 
 /// Providers with a write path (`provider/capabilities.ts` `supportsWrite`).
@@ -302,7 +319,7 @@ pub(crate) fn external_events(
             format!(
             "SELECT e.id, e.title, e.description, e.start_at, e.end_at, e.is_all_day, e.timezone,
                     {color}, s.id, s.provider, s.title, s.color, s.kind, s.is_memry_managed,
-                    s.timezone, s.metadata
+                    s.timezone, e.attendees, s.metadata
                FROM {table} e
                JOIN {sources} s ON s.id = e.source_id
               WHERE {live} s.deleted_at IS NULL AND s.archived_at IS NULL
@@ -334,6 +351,7 @@ pub(crate) fn external_events(
                     row.get::<_, i64>(13)? != 0,
                     row.get::<_, Option<String>>(14)?,
                     row.get::<_, Option<String>>(15)?,
+                    row.get::<_, Option<String>>(16)?,
                 ))
             })
             .map_err(failed)?;
@@ -354,6 +372,7 @@ pub(crate) fn external_events(
                 kind,
                 managed,
                 source_tz,
+                attendees,
                 metadata,
             ) = row.map_err(failed)?;
             if let Some(providers) = &input.external_providers
@@ -398,6 +417,7 @@ pub(crate) fn external_events(
                 snooze_offset_minutes: None,
                 color,
                 display_color,
+                response_status: own_response_status(attendees.as_deref()),
                 note_id: None,
                 anchor_id: None,
                 is_triggered: None,
@@ -488,6 +508,7 @@ pub(crate) fn note_items(
                 snooze_offset_minutes: None,
                 color: None,
                 display_color: None,
+                response_status: None,
                 note_id: None,
                 anchor_id: None,
                 is_triggered: None,
@@ -531,6 +552,7 @@ pub(crate) fn note_items(
                 snooze_offset_minutes: None,
                 color: None,
                 display_color: None,
+                response_status: None,
                 note_id: None,
                 anchor_id: None,
                 is_triggered: None,

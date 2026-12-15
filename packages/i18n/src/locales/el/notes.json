@@ -1086,6 +1086,8 @@
     "selectPageSize": "Επιλέξτε μέγεθος σελίδας",
     "options": "Επιλογές",
     "includeMetadata": "Συμπερίληψη μεταδεδομένων (ετικέτες, ημερομηνίες)",
+    "includeProperties": "Συμπερίληψη ιδιοτήτων",
+    "includeComments": "Συμπερίληψη σχολίων",
     "exporting": "Εξαγωγή…",
     "exported": "Εξήχθη!",
     "export": "Εξαγωγή",

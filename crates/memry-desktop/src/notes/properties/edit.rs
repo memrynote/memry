@@ -30,6 +30,7 @@
 //!   keeps its frontmatter as it is, so it is not written. Electron renamed the option in the
 //!   definition only, and every note holding it stopped matching it.
 
+use memry_core::domain::property_values::PROJECT_PROPERTY_KEY;
 use memry_core::markdown::frontmatter::{YamlMap, YamlValue, json_to_yaml, number_to_string};
 use serde_json::{Map, Value};
 
@@ -117,6 +118,12 @@ pub fn edited(frontmatter: &YamlMap, edit: &PropertyEdit) -> Result<YamlMap, Not
             };
             if from == to {
                 return Ok(next);
+            }
+            if from == PROJECT_PROPERTY_KEY || to == PROJECT_PROPERTY_KEY {
+                return Err(NotesError::ManagedKey {
+                    key: PROJECT_PROPERTY_KEY,
+                    owner: "the project picker",
+                });
             }
             // A name Memry keeps for itself would drop the value from the properties.
             if held.contains_key(to) || is_reserved_yaml(to, &value) {

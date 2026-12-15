@@ -377,6 +377,21 @@ describe('AddPropertyPopup - project type', () => {
     expect(onAdd).toHaveBeenCalledWith({ name: 'project', type: 'project' })
   })
 
+  it('reserves only the exact project key for the project picker', async () => {
+    const user = userEvent.setup()
+    renderWithI18n(
+      <AddPropertyPopup open onAdd={vi.fn()}>
+        <button type="button">add</button>
+      </AddPropertyPopup>
+    )
+    const input = screen.getByLabelText(/property name/i)
+    await user.type(input, 'project')
+    expect(screen.getByRole('option', { name: /^text$/i })).toBeDisabled()
+    await user.clear(input)
+    await user.type(input, 'Project')
+    expect(screen.getByRole('option', { name: /^text$/i })).toBeEnabled()
+  })
+
   it('disables the project entry when the note already has one', () => {
     renderWithI18n(
       <AddPropertyPopup open onAdd={vi.fn()} existingNames={['project']}>
