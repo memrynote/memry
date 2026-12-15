@@ -1711,6 +1711,7 @@ export const events = {
 	bookmarkDeletedEvent: makeEvent<BookmarkDeletedEvent, BookmarkDeletedEvent>("bookmark-deleted-event"),
 	bookmarksReorderedEvent: makeEvent<BookmarksReorderedEvent, BookmarksReorderedEvent>("bookmarks-reordered-event"),
 	calendarChangedEvent: makeEvent<CalendarChangedEvent, CalendarChangedEvent>("calendar-changed-event"),
+	calendarWriteFailedEvent: makeEvent<CalendarWriteFailedEvent, CalendarWriteFailedEvent>("calendar-write-failed-event"),
 	canvasCreatedEvent: makeEvent<CanvasCreatedEvent, CanvasCreatedEvent>("canvas-created-event"),
 	canvasDeletedEvent: makeEvent<CanvasDeletedEvent, CanvasDeletedEvent>("canvas-deleted-event"),
 	canvasFolderCreatedEvent: makeEvent<CanvasFolderCreatedEvent, CanvasFolderCreatedEvent>("canvas-folder-created-event"),
@@ -3015,6 +3016,17 @@ export type CalendarUpdateEventInput = {
 	isAllDay?: boolean | null,
 	targetCalendarId?: string | null,
 	color?: CalendarEventColor | null,
+};
+
+/**
+ *  A calendar provider refused a write for good (`calendar:write-failed`, #7367), such as one to a
+ *  calendar the account can only read: the renderer tells the user, with `message` in the app's
+ *  locale.
+ */
+export type CalendarWriteFailedEvent = {
+	sourceType: string,
+	sourceId: string,
+	message: string,
 };
 
 /**  `CanvasCanUploadAssetResponse`. */

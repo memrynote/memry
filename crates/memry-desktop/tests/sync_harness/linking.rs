@@ -349,6 +349,7 @@ fn write_google_account(open: &OpenVault, store: Arc<dyn SecureStore>) {
                 timezone: Some("Europe/Istanbul".to_owned()),
                 color: None,
                 is_primary: true,
+                access_role: None,
             },
             Vec::new(),
             "Europe/Istanbul".to_owned(),

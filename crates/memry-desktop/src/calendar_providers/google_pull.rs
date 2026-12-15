@@ -12,9 +12,10 @@ use memry_core::domain::calendar_items::providers::google::Pulled;
 use memry_core::domain::calendar_items::providers::google_incremental::{self, Listing};
 use serde_json::Value;
 
+use super::calendar_change::CalendarChange;
 use super::google::client::{GoogleCalendarClient, ListEvents};
 use super::google_accounts::{GoogleAccountError, blocking};
-use super::google_sync::{CalendarChange, GoogleSync, SCOPE};
+use super::google_sync::{GoogleSync, SCOPE};
 use super::zones::named_zones;
 use crate::session::OpenVault;
 

@@ -23,7 +23,7 @@ use super::projection_sources::{
 use super::task_occurrences::{task_end_at, task_occurrences};
 use super::zone::{LocalZone, all_day_date, local_date, local_to_utc};
 
-pub use super::projection_sources::provider_supports_write;
+pub use super::projection_sources::source_supports_write;
 
 /// What a projection item allows (`CalendarProjectionEditability`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

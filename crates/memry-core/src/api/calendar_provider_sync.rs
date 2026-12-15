@@ -100,6 +100,10 @@ pub struct CalendarGoogleCalendar {
     pub timezone: Option<String>,
     pub color: Option<String>,
     pub is_primary: bool,
+    /// Google's `accessRole`. Compat: a shell that does not read it (the phone) leaves it out, and
+    /// the role a desktop recorded stays.
+    #[uniffi(default = None)]
+    pub access_role: Option<String>,
 }
 
 impl From<CalendarGoogleCalendar> for google::GoogleCalendar {
@@ -110,6 +114,7 @@ impl From<CalendarGoogleCalendar> for google::GoogleCalendar {
             timezone: c.timezone,
             color: c.color,
             is_primary: c.is_primary,
+            access_role: c.access_role,
         }
     }
 }

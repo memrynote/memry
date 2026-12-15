@@ -36,6 +36,7 @@ fn cal(id: &str, title: &str, primary: bool) -> GoogleCalendar {
         timezone: None,
         color: None,
         is_primary: primary,
+        access_role: None,
     }
 }
 
@@ -104,6 +105,7 @@ fn google_cal(id: &str, title: &str, primary: bool) -> CalendarGoogleCalendar {
         timezone: None,
         color: None,
         is_primary: primary,
+        access_role: None,
     }
 }
 
