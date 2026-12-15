@@ -108,6 +108,7 @@ pub enum SessionEvent {
     Opened {
         path: String,
         source: OpenSource,
+        newly_registered: bool,
     },
     Created {
         path: String,

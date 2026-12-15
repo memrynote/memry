@@ -516,10 +516,17 @@ fn forward_events(app: AppHandle<Wry>, events: Receiver<SessionEvent>) {
                     },
                 ),
                 SessionEvent::ListChanged => broadcast(&app, VaultListChangedEvent),
-                SessionEvent::Opened { source, path } => {
+                SessionEvent::Opened {
+                    source,
+                    path,
+                    newly_registered,
+                } => {
                     services::set_vault_root(&app, Some(path));
                     if let Some(open) = app.state::<Session>().current() {
                         crate::shell::lock_events::opened(&app, &open);
+                    }
+                    if source == OpenSource::Select && newly_registered {
+                        track_vault(&app, "vault_created", "created", "select");
                     }
                     // The launch's own open is not a user action.
                     if let Some(source) = source_name(source) {
