@@ -12,15 +12,16 @@ import MemryCore
 
 enum WikiTarget {
     /// Desktop's `wikiLinkTargets` pattern, `[[target]]` or `[[target|alias]]`.
-    private static let literalPattern = try? NSRegularExpression(pattern: #"\[\[([^\]|]+)(?:\|[^\]]+)?\]\]"#)
+    private static let literalPattern = try? NSRegularExpression(pattern: #"\[\[([^\]|]+)(?:\|([^\]]+))?\]\]"#)
 
     /// Each `[[...]]` typed as text in `text`: the range it covers, brackets
-    /// included, and its target. Synced bodies often hold the characters
+    /// included, its target, and the words it shows (the alias, else the
+    /// target). Synced bodies often hold the characters
     /// rather than a `wikiLink` node (#3318); the core indexes both, and this
     /// finds the characters for drawing and tapping. A table cell's escaped
     /// alias pipe `\|` leaves its backslash out of the target, as the core's
     /// scan does.
-    static func literals(in text: String) -> [(range: NSRange, target: String)] {
+    static func literals(in text: String) -> [(range: NSRange, target: String, label: String)] {
         guard let literalPattern, text.contains("[[") else { return [] }
         let string = text as NSString
         return literalPattern.matches(in: text, range: NSRange(location: 0, length: string.length)).map { match in
@@ -28,7 +29,8 @@ enum WikiTarget {
             if target.hasSuffix("\\"), NSMaxRange(match.range(at: 1)) < NSMaxRange(match.range) - 2 {
                 target.removeLast()
             }
-            return (match.range, target)
+            let alias = match.range(at: 2)
+            return (match.range, target, alias.location == NSNotFound ? target : string.substring(with: alias))
         }
     }
 

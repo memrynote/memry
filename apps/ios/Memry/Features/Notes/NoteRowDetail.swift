@@ -23,42 +23,34 @@ enum NoteRowStyle: String, CaseIterable, Identifiable {
     }
 }
 
-/// What a detailed row adds under its icon slot.
+/// A note's tags and rendered preview, built once per reindex by
+/// `VaultBrowseViewModel.loadDetails` rather than on every row draw.
 struct NoteRowDetail {
-    let meta: String
     let tags: [String]
     let preview: AttributedString
 
-    /// The row's two tags at most, and a preview with its links taken out:
-    /// the whole row opens the note, and a tap on a word must not open
-    /// something else.
-    init(note: NoteSummary, detail: NoteListDetail?) {
-        meta = Self.date(note.modifiedAt ?? note.createdAt)
-        tags = Array((detail?.tags ?? []).prefix(2))
+    /// The note's two tags at most, and its preview runs drawn as the page
+    /// draws them, with the links taken out: the whole row opens the note,
+    /// and a tap on a word must not open something else.
+    init(_ detail: NoteListDetail) {
+        tags = Array(detail.tags.prefix(2))
         var preview = AttributedString()
-        for run in detail?.preview ?? [] {
+        for run in detail.preview {
             var piece = NoteInline.attributed(run, base: Tokens.Typography.caption.font)
-            // The page's code font is body-sized; a preview line stays caption-sized.
-            if run.marks.contains("code") {
-                piece.font = Tokens.Typography.technicalCaption.font
-            } else {
-                Self.drawLiteralWikiLinks(in: &piece)
-            }
+            if NoteInline.isPlainText(run) { Self.drawLiteralWikiLinks(in: &piece) }
             preview.append(piece)
         }
         preview.link = nil
         self.preview = preview
     }
 
-    /// `[[Note]]` and `[[Note|alias]]` typed as text (#3318) read as the
-    /// link they are, drawn like a `wikiLink` node, rather than as brackets.
-    static func drawLiteralWikiLinks(in piece: inout AttributedString) {
-        let text = String(piece.characters)
-        for match in WikiTarget.literals(in: text).reversed() {
+    /// `[[Note]]` and `[[Note|alias]]` typed as text (#3318) show their words
+    /// in the link ink. The editor keeps the brackets because the user edits
+    /// those characters; a read-only preview shows what the link says.
+    private static func drawLiteralWikiLinks(in piece: inout AttributedString) {
+        for match in WikiTarget.literals(in: String(piece.characters)).reversed() {
             guard let range = Range(match.range, in: piece) else { continue }
-            let inner = (text as NSString).substring(with: match.range).dropFirst(2).dropLast(2)
-            let label = inner.split(separator: "|", maxSplits: 1).last.map(String.init) ?? match.target
-            var link = AttributedString(label)
+            var link = AttributedString(match.label)
             link.font = Tokens.Typography.caption.font.weight(.semibold)
             link.foregroundColor = Tokens.Text.tint.color
             piece.replaceSubrange(range, with: link)
@@ -80,24 +72,48 @@ struct NoteRowDetail {
     }
 }
 
-/// The date and tags line of a detailed row.
-struct NoteRowMetaLine: View {
-    let detail: NoteRowDetail
+/// A detailed row's text column: the date and tags, the title, the preview.
+/// One VoiceOver label, title first, then the date, tags and preview.
+struct NoteRowDetailStack: View {
+    let title: String
+    let isPlaceholderTitle: Bool
+    let date: String
+    /// `nil` while the details are not read yet: the row shows its date and
+    /// title only.
+    let detail: NoteRowDetail?
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        // At accessibility sizes one line holds neither the date nor a tag,
-        // so each takes its own.
+        VStack(alignment: .leading, spacing: 2) {
+            metaLine
+            Text(title)
+                .font(Tokens.Typography.supporting.font.weight(.medium))
+                .foregroundStyle(isPlaceholderTitle ? Tokens.Text.secondary.color : Tokens.Text.primary.color)
+                .lineLimit(typeSize.isAccessibilitySize ? 3 : 1)
+            if let preview = detail?.preview, !preview.characters.isEmpty {
+                Text(preview)
+                    .font(Tokens.Typography.caption.font)
+                    .foregroundStyle(Tokens.Text.secondary.color)
+                    .lineLimit(2)
+            }
+        }
+        .padding(.vertical, Tokens.Space.small)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(accessibilityText)
+    }
+
+    /// At accessibility sizes one line holds neither the date nor a tag, so
+    /// each takes its own.
+    private var metaLine: some View {
         let layout = typeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
             : AnyLayout(HStackLayout(spacing: Tokens.Space.tight))
-        layout {
-            if !detail.meta.isEmpty {
-                Text(detail.meta)
-                    .foregroundStyle(Tokens.Text.tertiary.color)
+        return layout {
+            if !date.isEmpty {
+                Text(date).foregroundStyle(Tokens.Text.tertiary.color)
             }
             // Drawn as the note page draws a tag: its colour as a chip.
-            ForEach(detail.tags, id: \.self) { tag in
+            ForEach(detail?.tags ?? [], id: \.self) { tag in
                 let ink = Tokens.Palette.color(nil, tag: tag)
                 Text("#" + tag)
                     .foregroundStyle(Tokens.Palette.label(on: ink))
@@ -108,9 +124,15 @@ struct NoteRowMetaLine: View {
         .font(Tokens.Typography.caption.font.monospacedDigit())
         .lineLimit(1)
     }
+
+    private var accessibilityText: String {
+        let tags = (detail?.tags ?? []).map { "#" + $0 }
+        let preview = detail.map { String($0.preview.characters).replacingOccurrences(of: "\n", with: ", ") } ?? ""
+        return ([title, date] + tags + [preview]).filter { !$0.isEmpty }.joined(separator: ", ")
+    }
 }
 
-/// The note-row menu's row style picker, beside the sort.
+/// The view options menu's row style picker, beside the sort.
 struct NoteRowStylePicker: View {
     @AppStorage(NoteRowStyle.storageKey) private var style: NoteRowStyle = .compact
 
@@ -120,5 +142,27 @@ struct NoteRowStylePicker: View {
                 Text(option.label).tag(option)
             }
         }
+    }
+}
+
+/// Reads the detailed rows' previews and tags for `model` while that style
+/// is on, and again after each finished reindex: the core fills them in the
+/// reindex, so an edit or a sync shows in its row once its reindex lands.
+/// Attached once per browse model, where its list is shown.
+struct NoteRowDetailsLoader: ViewModifier {
+    let model: VaultBrowseViewModel
+    @Environment(\.vaultSearchIndex) private var searchIndex
+    @AppStorage(NoteRowStyle.storageKey) private var style: NoteRowStyle = .compact
+
+    func body(content: Content) -> some View {
+        content.task(id: Trigger(style: style, reindexes: searchIndex?.completed)) {
+            guard style == .detailed else { return }
+            await model.loadDetails()
+        }
+    }
+
+    private struct Trigger: Equatable {
+        let style: NoteRowStyle
+        let reindexes: Int?
     }
 }

@@ -149,3 +149,70 @@ fn tags_are_listed_once_per_fold_and_an_empty_note_is_absent() {
     assert_eq!(details[0].tags, ["ideas", "Work"]);
     assert!(details[0].preview.is_empty());
 }
+
+#[test]
+fn deleted_notes_journal_days_and_corrupt_rows_show_no_preview() {
+    let (db, vault) = vault();
+    create(&db, "kept", &[]);
+    create(&db, "gone", &[]);
+    let (author, _) = authored();
+    let body = author
+        .transact()
+        .encode_state_as_update_v1(&StateVector::default());
+    append(&db, "kept", 1, &body);
+    append(&db, "gone", 1, &body);
+    vault
+        .search(None)
+        .expect("the index")
+        .reindex()
+        .expect("the reindex");
+
+    db.call_blocking(|conn: &mut Connection| {
+        conn.execute("UPDATE notes SET deleted_at = 1 WHERE id = 'gone'", [])
+            .expect("the delete");
+        // A row nothing can parse, and a journal day's row, which the list
+        // of notes never shows.
+        conn.execute(
+            "INSERT INTO note_previews (note_id, runs) VALUES ('j2026-01-01', '[]')",
+            [],
+        )
+        .expect("the journal row");
+        conn.execute(
+            "UPDATE note_previews SET runs = 'not json' WHERE note_id = 'kept'",
+            [],
+        )
+        .expect("the corrupt row");
+        Ok(())
+    })
+    .expect("the writes");
+
+    let details = vault
+        .notes()
+        .list_details()
+        .expect("a corrupt row does not fail the list");
+    assert!(details.is_empty(), "{details:?}");
+}
+
+#[test]
+fn a_row_with_fields_this_build_lacks_or_does_not_know_still_parses() {
+    let (db, vault) = vault();
+    create(&db, "n1", &[]);
+    db.call_blocking(|conn: &mut Connection| {
+        conn.execute(
+            r#"INSERT INTO note_previews (note_id, runs)
+               VALUES ('n1', '[{"text":"old"},{"text":"new","marks":["bold"],"futureField":1}]')"#,
+            [],
+        )
+        .expect("the row");
+        Ok(())
+    })
+    .expect("the write");
+
+    let details = vault.notes().list_details().expect("details");
+    let runs: Vec<(&str, &[String])> = details[0]
+        .preview
+        .iter()
+        .map(|run| (run.text.as_str(), run.marks.as_slice()))
+        .collect();
+    assert_eq!(runs, [("old", &[][..]), ("new", &["bold".to_owned()][..])]);
+}

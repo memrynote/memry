@@ -11,6 +11,7 @@
 use std::collections::HashMap;
 
 use rusqlite::{Connection, params};
+use serde::{Deserialize, Serialize};
 
 use crate::api::errors::StorageError;
 use crate::crdt::blocks::{Block, InlineRun};
@@ -24,6 +25,49 @@ const PREVIEW_CHARS: usize = 240;
 const PREVIEW_BLOCKS: usize = 3;
 /// Blocks whose text does not read as prose in one line.
 const SKIPPED_BLOCKS: [&str; 2] = ["codeBlock", "divider"];
+
+/// One cached run: the persisted form of an [`InlineRun`].
+///
+/// **A persisted contract.** Rows written by older and newer builds share one
+/// `data.db`, so the cache never stores the FFI record itself: a field a
+/// later build adds is `#[serde(default)]` here and absent rows still parse.
+/// A change to what a preview holds or how it is cut (the constants above,
+/// [`extract`]'s rules) bumps `search::maintenance::STAMPS_VERSION`, whose
+/// full rebuild rewrites every row; an incremental reindex only rewrites the
+/// notes that moved.
+#[derive(Serialize, Deserialize)]
+struct CachedRun {
+    #[serde(default)]
+    text: String,
+    #[serde(default)]
+    marks: Vec<String>,
+    #[serde(default)]
+    mark_attrs: HashMap<String, String>,
+    #[serde(default)]
+    target: Option<String>,
+}
+
+impl From<&InlineRun> for CachedRun {
+    fn from(run: &InlineRun) -> Self {
+        Self {
+            text: run.text.clone(),
+            marks: run.marks.clone(),
+            mark_attrs: run.mark_attrs.clone(),
+            target: run.target.clone(),
+        }
+    }
+}
+
+impl From<CachedRun> for InlineRun {
+    fn from(run: CachedRun) -> Self {
+        Self {
+            text: run.text,
+            marks: run.marks,
+            mark_attrs: run.mark_attrs,
+            target: run.target,
+        }
+    }
+}
 
 /// One live note's detailed-row facts.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -121,7 +165,8 @@ pub fn write(data: &Connection, doc_id: &str, runs: &[InlineRun]) -> Result<(), 
     if runs.is_empty() {
         return Ok(());
     }
-    let json = serde_json::to_string(runs).map_err(|error| StorageError::Failed {
+    let cached: Vec<CachedRun> = runs.iter().map(CachedRun::from).collect();
+    let json = serde_json::to_string(&cached).map_err(|error| StorageError::Failed {
         what: format!("note preview {doc_id}: {error}"),
     })?;
     data.execute(
@@ -178,10 +223,13 @@ pub fn list(conn: &Connection) -> Result<Vec<NoteListDetail>, StorageError> {
     let mut details = Vec::new();
     for row in rows {
         let (note_id, runs) = row.map_err(failed)?;
-        // A cache row this build cannot parse, such as one a newer build
-        // wrote, reads as no preview; the next reindex of the note rewrites it.
+        // Every `CachedRun` field defaults, so rows from older and newer
+        // builds parse; only a corrupt row fails, and it reads as no preview
+        // rather than failing the list. The core has no log to report it to,
+        // and the note's next reindex rewrites it.
         let preview = runs
-            .and_then(|json| serde_json::from_str::<Vec<InlineRun>>(&json).ok())
+            .and_then(|json| serde_json::from_str::<Vec<CachedRun>>(&json).ok())
+            .map(|runs| runs.into_iter().map(InlineRun::from).collect::<Vec<_>>())
             .unwrap_or_default();
         let tags = tags.remove(&note_id).unwrap_or_default();
         if !preview.is_empty() || !tags.is_empty() {

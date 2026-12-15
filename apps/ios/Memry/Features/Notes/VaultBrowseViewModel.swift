@@ -79,7 +79,7 @@ final class VaultBrowseViewModel {
     /// The detailed rows' previews and tags by note id (#6317), read only
     /// while that row style is on. Secondary like the shortcuts: a failed
     /// read keeps what was there.
-    private(set) var details: [String: NoteListDetail] = [:]
+    private(set) var details: [String: NoteRowDetail] = [:]
 
     private var hasLoaded = false
 
@@ -184,7 +184,8 @@ final class VaultBrowseViewModel {
     func loadDetails() async {
         do {
             let rows = try await reader.listDetails()
-            details = Dictionary(rows.map { ($0.noteId, $0) }, uniquingKeysWith: { first, _ in first })
+            // One row per note id: the core reads them from `notes`' key.
+            details = Dictionary(rows.map { ($0.noteId, NoteRowDetail($0)) }, uniquingKeysWith: { first, _ in first })
         } catch is CancellationError {
             return
         } catch {

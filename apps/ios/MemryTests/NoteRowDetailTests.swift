@@ -14,52 +14,33 @@ import Testing
 @Suite("Detailed note row")
 @MainActor
 struct NoteRowDetailTests {
-    private let note = NoteSummary(
-        id: "n1",
-        title: "Plan",
-        folderPath: nil,
-        emoji: nil,
-        createdAt: nil,
-        modifiedAt: nil,
-        aliases: []
-    )
+    private func run(_ text: String, _ marks: [String] = [], target: String? = nil) -> InlineRun {
+        InlineRun(text: text, marks: marks, markAttrs: [:], target: target)
+    }
 
-    @Test func the_preview_is_rendered_text_with_no_links() {
-        let detail = NoteRowDetail(note: note, detail: NoteListDetail(
-            noteId: "n1",
-            preview: [
-                InlineRun(text: "ship ", marks: [], markAttrs: [:], target: nil),
-                InlineRun(text: "today", marks: ["bold"], markAttrs: [:], target: nil),
-                InlineRun(text: " see ", marks: [], markAttrs: [:], target: nil),
-                InlineRun(text: "docs", marks: ["link"], markAttrs: [:], target: "https://example.com"),
-            ],
+    private func detail(_ runs: [InlineRun], tags: [String] = []) -> NoteRowDetail {
+        NoteRowDetail(NoteListDetail(noteId: "n1", preview: runs, tags: tags))
+    }
+
+    @Test func marks_are_drawn_and_nothing_links() {
+        let detail = detail(
+            [run("ship "), run("today", ["bold"]), run(" see "), run("docs", ["link"], target: "https://example.com")],
             tags: ["work", "ideas", "later"]
-        ))
+        )
 
         #expect(String(detail.preview.characters) == "ship today see docs")
         #expect(detail.preview.runs.allSatisfy { $0.link == nil })
-        #expect(detail.preview.runs.contains { $0.font != nil }, "the bold run carries its own font")
+        let bold = detail.preview.runs.first { String(detail.preview[$0.range].characters) == "today" }
+        #expect(bold?.font == Tokens.Typography.caption.font.bold())
         #expect(detail.tags == ["work", "ideas"])
     }
 
-    @Test func literal_wiki_links_read_as_their_label_and_code_stays_literal() {
-        let detail = NoteRowDetail(note: note, detail: NoteListDetail(
-            noteId: "n1",
-            preview: [
-                InlineRun(text: "For the [[Meal plan]] and [[Work/Plan|the plan]] ", marks: [], markAttrs: [:], target: nil),
-                InlineRun(text: "[[raw]]", marks: ["code"], markAttrs: [:], target: nil),
-            ],
-            tags: []
-        ))
+    @Test func literal_wiki_links_show_their_words_and_code_stays_literal() {
+        let detail = detail([
+            run("For the [[Meal plan]] and [[Work/Plan|the plan]] "),
+            run("[[raw]]", ["code"]),
+        ])
 
         #expect(String(detail.preview.characters) == "For the Meal plan and the plan [[raw]]")
-    }
-
-    @Test func a_note_with_no_detail_has_an_empty_preview() {
-        let detail = NoteRowDetail(note: note, detail: nil)
-
-        #expect(detail.preview.characters.isEmpty)
-        #expect(detail.tags.isEmpty)
-        #expect(detail.meta.isEmpty)
     }
 }

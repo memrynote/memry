@@ -73,9 +73,7 @@ pub struct BlockProp {
 }
 
 /// A run of inline content that shares one set of marks.
-///
-/// Serde because `note_previews` caches a note's first runs as JSON.
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct InlineRun {
     pub text: String,
     /// Mark names in document order: `bold`, `italic`, `code`, `strike`, and
