@@ -4,6 +4,7 @@ import { useT } from '@memry/i18n/renderer'
 import { cn } from '@/lib/utils'
 import { getEventBaseColor } from '@/lib/event-type-colors'
 import { formatClockMinutes } from '@/components/calendar/drop-time'
+import { InviteResponseLabel, inviteResponse } from '@/components/calendar/invite-response'
 import { resizeSteps, type PlacedTimelineItem } from './timeline-layout'
 
 const MIN_BLOCK_PX = 18
@@ -31,16 +32,28 @@ export function TimelineEventBlock({
   onHoverColor?: (color: string | null) => void
 }): React.JSX.Element {
   const rail = getEventBaseColor(placed.kind)
+  const response = inviteResponse(placed.item)
   return (
     <div
       data-testid="timeline-event"
-      className="absolute overflow-hidden rounded-e border-s-2 bg-muted px-1.5 py-0.5"
+      data-response={response ?? undefined}
+      className={cn(
+        'absolute overflow-hidden rounded-e border-s-2 px-1.5 py-0.5',
+        response ? 'bg-transparent ring-1 ring-border ring-inset' : 'bg-muted',
+        response === 'declined' && 'opacity-60'
+      )}
       style={{ ...blockStyle(placed, placed.endMin, hourHeight), borderColor: rail }}
       onMouseEnter={() => onHoverColor?.(rail)}
       onMouseLeave={() => onHoverColor?.(null)}
     >
-      <p className="truncate text-[12px] font-medium leading-4 text-foreground/90">
+      <p
+        className={cn(
+          'truncate text-[12px] font-medium leading-4 text-foreground/90',
+          response === 'declined' && 'line-through'
+        )}
+      >
         {placed.title}
+        <InviteResponseLabel response={response} />
       </p>
       <p className="truncate font-mono text-[10px] tabular-nums leading-3 text-muted-foreground">
         {timeLabel}
