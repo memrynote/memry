@@ -166,7 +166,13 @@
         }
       ],
       "electronBaseline": null,
-      "tauriResult": null
+      "tauriResult": {
+        "machine": "Apple M5 Pro",
+        "source": "2026-12-15, crates/memry-desktop/tests/nav_perf/mod.rs:134 on 624ba4ef8a (#3558, comment 7723946816). Serial offline release run, 200 samples after indexing and reindexing. Offsets advanced by 500 and wrapped at 5,000.",
+        "values": [
+          { "metric": "folder view page, 5000 notes", "statistic": "p95", "ms": 11.797833 }
+        ]
+      }
     },
     {
       "id": "search-10000",
@@ -208,7 +214,13 @@
         }
       ],
       "electronBaseline": null,
-      "tauriResult": null
+      "tauriResult": {
+        "machine": "Apple M5 Pro",
+        "source": "2026-12-15, crates/memry-desktop/tests/nav_perf/mod.rs:110 on 624ba4ef8a (#3558, comment 7723946816). Serial offline release run, 200 samples after indexing and reindexing. Verified 1,000 nodes and 2,000 edges.",
+        "values": [
+          { "metric": "graph data, 1000-note bench vault", "statistic": "p95", "ms": 1.371583 }
+        ]
+      }
     },
     {
       "id": "query-tasks-list-100",
