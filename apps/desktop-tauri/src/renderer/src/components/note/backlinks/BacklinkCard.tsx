@@ -3,6 +3,7 @@ import { cn } from '@/lib/utils'
 import { ChevronDown } from '@/lib/icons'
 import { BacklinkSnippet } from './BacklinkSnippet'
 import type { Backlink, Mention } from './types'
+import { getPropertyLabel } from '@/lib/contract-display-names'
 import { useT } from '@memry/i18n/renderer'
 
 interface BacklinkCardProps {
@@ -16,7 +17,10 @@ export function BacklinkCard({ backlink, defaultExpanded = false, onClick }: Bac
   const { noteId, noteTitle, mentions, mentionCount, truncated, via } = backlink
   const displayLabel =
     via?.kind === 'property'
-      ? t('backlinks.viaProperty', { property: via.propertyName, title: noteTitle })
+      ? t('backlinks.viaProperty', {
+          property: getPropertyLabel(via.propertyName),
+          title: noteTitle
+        })
       : noteTitle
   const canvasLabel =
     via?.kind === 'canvas'
