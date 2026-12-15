@@ -829,10 +829,14 @@ export function AccountSettings() {
         open={!!linkingRequest}
         event={linkingRequest}
         onApprove={() => {
+          setShowLinkingQr(false)
           clearLinkingRequest()
           toast.success(t('account.toasts.deviceLinked'))
         }}
-        onReject={clearLinkingRequest}
+        onReject={() => {
+          setShowLinkingQr(false)
+          clearLinkingRequest()
+        }}
       />
     </div>
   )

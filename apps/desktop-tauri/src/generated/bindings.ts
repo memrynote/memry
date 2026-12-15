@@ -557,6 +557,8 @@ export const commands = {
 	 *  Google Calendar tokens to the device.
 	 */
 	syncApproveLinking: (sessionId: string) => __TAURI_INVOKE<null>("sync_approve_linking", { sessionId }),
+	/**  Retires this device's code and stops its scan watch. */
+	syncCancelLinkingQr: (sessionId: string) => __TAURI_INVOKE<void>("sync_cancel_linking_qr", { sessionId }),
 	/**  `sync:complete-linking-qr`, one poll (the renderer polls every 3 s). */
 	syncCompleteLinkingQr: (sessionId: string) => __TAURI_INVOKE<LinkPollView>("sync_complete_linking_qr", { sessionId }),
 	/**

@@ -59,12 +59,11 @@ const mocks = vi.hoisted(() => ({
   selectCallbacks: [] as Array<(value: string) => void>
 }))
 
-vi.mock('@memry/i18n/renderer', () => ({
-  useT: () => ({
-    t: (key: string, values?: Record<string, unknown>) =>
-      `${key}${values ? JSON.stringify(values) : ''}`
-  })
-}))
+vi.mock('@memry/i18n/renderer', () => {
+  const t = (key: string, values?: Record<string, unknown>) =>
+    `${key}${values ? JSON.stringify(values) : ''}`
+  return { useT: () => ({ t }) }
+})
 
 vi.mock('sonner', () => ({
   toast: mocks.toast
@@ -378,6 +377,7 @@ describe('sync components coverage', () => {
         success: true,
         verificationCode: '654321'
       }),
+      cancelLinkingQr: vi.fn().mockResolvedValue(undefined),
       getLinkingSas: vi.fn().mockResolvedValue({ verificationCode: '123456' }),
       approveLinking: vi.fn().mockResolvedValue({ success: true })
     })
@@ -592,7 +592,7 @@ describe('sync components coverage', () => {
   it('generates QR linking sessions, copies codes, and cancels', async () => {
     vi.useFakeTimers()
     const onCancel = vi.fn()
-    render(<QrLinking onCancel={onCancel} />)
+    const { unmount } = render(<QrLinking onCancel={onCancel} />)
 
     expect(screen.getByRole('status', { name: 'qrLinking.generatingAria' })).toBeInTheDocument()
     void act(() => vi.runOnlyPendingTimers())
@@ -605,6 +605,8 @@ describe('sync components coverage', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'button.cancel' }))
     expect(onCancel).toHaveBeenCalledTimes(1)
+    unmount()
+    expect(linking.cancelLinkingQr).toHaveBeenCalledWith('session-1')
     vi.useRealTimers()
   })
 
@@ -674,5 +676,19 @@ describe('sync components coverage', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'linkingApproval.reject' }))
     expect(onReject).toHaveBeenCalledTimes(1)
+    expect(linking.cancelLinkingQr).toHaveBeenCalledWith('session-5')
+
+    linking.getLinkingSas.mockResolvedValueOnce({ error: 'unavailable' })
+    rerender(
+      <LinkingApprovalDialog
+        open
+        event={{ ...event, sessionId: 'session-6' }}
+        onApprove={onApprove}
+        onReject={onReject}
+      />
+    )
+    await waitFor(() => expect(screen.getByText('linkingApproval.unavailable')).toBeInTheDocument())
+    expect(screen.queryByText('123 456')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'linkingApproval.approve' })).toBeDisabled()
   })
 })

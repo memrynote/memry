@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect } from 'react'
+import { useState, useCallback, useEffect, useRef } from 'react'
 import { QRCodeSVG } from 'qrcode.react'
 import { DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
@@ -32,13 +32,22 @@ export function QrLinking({ onCancel }: QrLinkingProps): React.JSX.Element {
   const [qrState, setQrState] = useState<QrState>('loading')
   const [session, setSession] = useState<QrSession | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const request = useRef<AbortController | null>(null)
 
   const generateQr = useCallback(() => {
+    request.current?.abort()
+    const { signal } = (request.current = new AbortController())
     setQrState('loading')
     setError(null)
     linkingService
       .generateLinkingQr()
       .then((result) => {
+        const cancel = () => void linkingService.cancelLinkingQr(result.sessionId)
+        if (signal.aborted) {
+          cancel()
+          return
+        }
+        signal.addEventListener('abort', cancel, { once: true })
         if (!result.qrData || !result.sessionId || !result.expiresAt) {
           setQrState('error')
           setError(t('qrLinking.generateFailed'))
@@ -52,6 +61,7 @@ export function QrLinking({ onCancel }: QrLinkingProps): React.JSX.Element {
         setQrState('ready')
       })
       .catch((err: unknown) => {
+        if (signal.aborted) return
         setQrState('error')
         setError(extractErrorMessage(err, t('qrLinking.generateFailed')))
       })
@@ -59,7 +69,10 @@ export function QrLinking({ onCancel }: QrLinkingProps): React.JSX.Element {
 
   useEffect(() => {
     const timer = setTimeout(generateQr, 0)
-    return () => clearTimeout(timer)
+    return () => {
+      clearTimeout(timer)
+      request.current?.abort()
+    }
   }, [generateQr])
 
   return (
