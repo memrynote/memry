@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -7,10 +7,11 @@ import { NoteLayout } from '@/components/note/note-layout'
 import { ProjectsEmptyState } from '@/components/sidebar/projects-empty-state'
 import { ProjectsSkeleton } from '@/components/sidebar/projects-skeleton'
 import { SortableProjectItem } from '@/components/sidebar/sortable-project-item'
+import { TabProvider, useTabs } from '@/contexts/tabs'
 import type { Project } from '@/data/tasks-data'
 
 const mocks = vi.hoisted(() => ({
-  openTab: vi.fn(),
+  openPagesInNewTab: false,
   setActiveHeading: vi.fn(),
   sortableState: {
     attributes: { 'data-sortable': 'true' },
@@ -29,25 +30,14 @@ const mocks = vi.hoisted(() => ({
   }
 }))
 
-// The row-level middle-click / preference hooks reach useTabActions, which
-// these renders have no TabProvider for — stub the whole open-target module.
-vi.mock('@/hooks/use-open-target', () => ({
-  useOpenTarget: () => ({ openInNewTab: vi.fn(), openToTheSide: vi.fn() }),
-  useOpenPage: () => ({ openPage: vi.fn(), reuseActiveTab: false })
+vi.mock('@/hooks/use-general-settings', () => ({
+  useGeneralSettings: () => ({ settings: { openPagesInNewTab: mocks.openPagesInNewTab } })
 }))
 
 vi.mock('@memry/i18n/renderer', () => ({
   useT: () => ({
     t: (key: string) => key
   })
-}))
-
-vi.mock('@/contexts/tabs', () => ({
-  useTabs: () => ({
-    openTab: mocks.openTab
-  }),
-  // NoteLayout's scroll-restore hook renders outside a TabProvider here.
-  useTabActionsOptional: () => null
 }))
 
 vi.mock('@/hooks/use-active-heading', () => ({
@@ -167,42 +157,57 @@ describe('note and sidebar cold surfaces', () => {
     mocks.dragState.isDragging = false
   })
 
-  it('opens note breadcrumb folders, dispatches sidebar reveal, and skips root notes', async () => {
+  it.each([false, true])('navigates note breadcrumbs with openPagesInNewTab=%s', async (newTab) => {
+    mocks.openPagesInNewTab = newTab
     const user = userEvent.setup()
     const revealSpy = vi.fn()
-    window.addEventListener(SIDEBAR_REVEAL_FOLDER_EVENT, revealSpy)
-
-    const { rerender } = render(
-      <NoteBreadcrumb notePath="notes/Projects/Research/Deep Work.md" noteTitle="Deep Work" />
+    window.addEventListener(SIDEBAR_REVEAL_FOLDER_EVENT, revealSpy, { once: true })
+    const { result } = renderHook(useTabs, {
+      wrapper: ({ children }) => (
+        <TabProvider>
+          {children}
+          <NoteBreadcrumb notePath="notes/Projects/Research/Deep Work.md" noteTitle="Deep Work" />
+        </TabProvider>
+      )
+    })
+    act(() =>
+      result.current.openFromSidebar(
+        { type: 'note', title: 'Deep Work', path: '/note/work', entityId: 'work' },
+        { position: 0 }
+      )
     )
+    const titles = () => result.current.getActiveGroup()?.tabs.map((tab) => tab.title)
+    expect(titles()).toEqual(['Deep Work', 'Home'])
 
     await user.click(screen.getByText('Projects'))
     expect(revealSpy).toHaveBeenCalledWith(
-      expect.objectContaining({
-        detail: { folderPath: 'Projects' }
-      })
+      expect.objectContaining({ detail: { folderPath: 'Projects' } })
     )
-    expect(mocks.openTab).toHaveBeenCalledWith(
-      expect.objectContaining({
-        type: 'folder',
-        title: 'Projects',
-        path: '/folder/Projects',
-        entityId: 'Projects',
-        isPreview: false
-      })
-    )
+    expect(result.current.getActiveTab()).toMatchObject({
+      type: 'folder',
+      title: 'Projects',
+      path: '/folder/Projects',
+      entityId: 'Projects',
+      isPreview: false
+    })
+    expect(titles()).toEqual(newTab ? ['Deep Work', 'Projects', 'Home'] : ['Projects', 'Home'])
 
+    act(() => result.current.navBack())
+    expect(result.current.getActiveTab()?.entityId).toBe('work')
     await user.click(screen.getByLabelText('editor.breadcrumb.parentFolderAria'))
-    expect(mocks.openTab).toHaveBeenLastCalledWith(
-      expect.objectContaining({
-        title: 'Research',
-        entityId: 'Projects/Research'
-      })
+    expect(result.current.getActiveTab()?.entityId).toBe('Projects/Research')
+    expect(titles()).toEqual(
+      newTab ? ['Deep Work', 'Research', 'Projects', 'Home'] : ['Research', 'Home']
     )
+  })
 
-    rerender(<NoteBreadcrumb notePath="notes/Root.md" noteTitle="Root" />)
+  it('skips breadcrumbs for root notes', () => {
+    render(
+      <TabProvider>
+        <NoteBreadcrumb notePath="notes/Root.md" noteTitle="Root" />
+      </TabProvider>
+    )
     expect(screen.queryByLabelText('editor.breadcrumb.locationAria')).toBeNull()
-    window.removeEventListener(SIDEBAR_REVEAL_FOLDER_EVENT, revealSpy)
   })
 
   it('renders layout chrome around the note body, outline, and marquee zone', () => {
@@ -339,7 +344,8 @@ describe('note and sidebar cold surfaces', () => {
     expect(onCreateProject).toHaveBeenCalledTimes(3)
 
     const { container, rerender } = render(
-      <ProjectsSkeleton count={4} className="loading-projects" />
+      <ProjectsSkeleton count={4} className="loading-projects" />,
+      { wrapper: TabProvider }
     )
     expect(container.querySelectorAll('.animate-pulse').length).toBe(12)
 
