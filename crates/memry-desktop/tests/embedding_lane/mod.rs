@@ -9,7 +9,9 @@ use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Condvar, Mutex, OnceLock, Weak};
 use std::time::{Duration, Instant};
 
-use memry_core::domain::embedding_input::UNCAPPED_EMBEDDING_INPUT_VERSION;
+use memry_core::domain::embedding_input::{
+    EmbeddingTask, UNCAPPED_EMBEDDING_INPUT_VERSION, build_embedding_input,
+};
 use memry_core::seams::secure_store::SecureStore;
 use memry_desktop::embedding::PROJECTORS;
 use memry_desktop::embedding::download::Abort;
@@ -20,12 +22,14 @@ use memry_desktop::embedding::service::{
     EMBEDDING_DIMENSION, EmbedError, EmbeddingService, Engine, ModelLoader, ModelProgress, Timing,
 };
 use memry_desktop::notes::index::{IndexReport, NoteIndex};
-use memry_desktop::session::projection::{ProjectionEvent, feed};
+use memry_desktop::session::projection::{
+    DEFAULT_QUEUE_LIMIT, ProjectionEvent, ProjectionRuntime, feed,
+};
 use memry_desktop::vault::consumer::Applied;
 use rusqlite::OptionalExtension;
 
 use crate::vault_env::files_too::files_too;
-use crate::vault_env::{Env, WAIT, edit_in_app, env, indexed};
+use crate::vault_env::{Env, WAIT, creates, edit_in_app, env, indexed};
 
 /// A point the fake model waits at until the test lets it go, telling the test it got there.
 pub struct Gate {
@@ -356,3 +360,73 @@ impl Lane {
 pub const ALPHA: &str = "Alpha keeps the first body of this note.\n";
 pub const BETA: &str = "Beta is a second note with enough text.\n";
 pub const GAMMA: &str = "Gamma is a third note with enough text.\n";
+
+#[test]
+fn flush_does_not_wait_for_the_first_embedding_model_load() {
+    struct ColdLoader(Sender<Sender<()>>);
+
+    impl ModelLoader for ColdLoader {
+        fn load(
+            &self,
+            _: &Abort,
+            _: &(dyn Fn(ModelProgress) + Sync),
+        ) -> Result<Box<dyn Engine>, String> {
+            let (release, gate) = mpsc::channel();
+            self.0.send(release).map_err(|e| e.to_string())?;
+            gate.recv_timeout(WAIT).map_err(|e| e.to_string())?;
+            Ok(Box::new(FakeEngine(Arc::default())))
+        }
+    }
+
+    let mut e = env(|store| Some(creates(store)));
+    e.write("Alpha.md", ALPHA);
+    e.open();
+    e.facts_until(indexed);
+    let id = e.rows()[0].0.clone();
+
+    // Only the explicit event can start the load, never the open's reconcile or watcher.
+    let (loading, started) = mpsc::channel();
+    let service = EmbeddingService::new(
+        Arc::new(ColdLoader(loading)),
+        Arc::new(|_| {}),
+        Timing::default(),
+    );
+    let (entered, turns) = mpsc::channel();
+    let projector = NoteEmbeddingProjector::new(
+        &e.session,
+        service.clone(),
+        Arc::new(|_| true),
+        Arc::new(move || {
+            let _ = entered.send(());
+            false
+        }),
+        Arc::new(|_| {}),
+    );
+    let runtime = ProjectionRuntime::start(vec![projector], DEFAULT_QUEUE_LIMIT).unwrap();
+    runtime.publish(ProjectionEvent::NoteFileChanged {
+        note_id: id.clone(),
+    });
+    let result = started.recv_timeout(WAIT).map(|release| {
+        let flushed = runtime.flush(Duration::ZERO);
+        (flushed, release.send(()))
+    });
+
+    // The next note's turn starts only after the first event has finished storing its vector.
+    runtime.publish(ProjectionEvent::NoteFileChanged {
+        note_id: "missing".into(),
+    });
+    let finished = turns
+        .recv_timeout(WAIT)
+        .and_then(|()| turns.recv_timeout(WAIT));
+    let report = runtime.stop(true);
+    service.stop();
+    let (flushed, released) = result.expect("first model load started");
+    released.expect("loader still gated after flush");
+    assert!(flushed, "flush waited for the embedding model load");
+    finished.expect("embedding lane advanced");
+    assert!(report.stuck.is_empty());
+
+    let input = build_embedding_input(Some("Alpha"), Some(ALPHA), EmbeddingTask::Similarity);
+    let search = e.session.current().unwrap().search;
+    assert_eq!(search.similarity_vector(&id).unwrap(), Some(vector(&input)));
+}
