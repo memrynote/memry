@@ -386,6 +386,8 @@ impl Indexer {
             | Applied::Changed { note_id, .. }
             | Applied::Renamed { note_id, .. } => {
                 owed.queue.insert(note_id);
+                // Binary notes skip file measurement but still have a search row.
+                owed.links.get_or_insert_default();
                 owed.arm();
             }
             Applied::Removed { note_id, .. } => {
