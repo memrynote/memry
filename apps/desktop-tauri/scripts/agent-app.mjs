@@ -60,6 +60,7 @@ export function defaultBinary() {
 
 /**
  * @typedef {object} Context
+ * @property {string} [perfSession] explicit UI probe owner, never inferred from the environment
  * @property {NodeJS.ProcessEnv} env
  * @property {string} tmp the temp dir every sandbox path lives under
  * @property {(deviceId: string) => void} purgeKeychain
@@ -78,15 +79,29 @@ export function defaultContext() {
   }
 }
 
-const stateFile = (/** @type {Context} */ ctx) => join(ctx.tmp, 'memry-agent-app-tauri.json')
+const stateFile = (/** @type {Context} */ ctx) =>
+  join(ctx.tmp, ctx.perfSession ? 'probe.json' : 'memry-agent-app-tauri.json')
 const controlFile = (/** @type {Context} */ ctx, /** @type {number} */ port) =>
   join(ctx.tmp, 'memry-e2e', `control-${port}.json`)
 const portOf = (/** @type {Context} */ ctx) => Number(ctx.env.TAURI_WEBDRIVER_PORT ?? DEFAULT_PORT)
 
 function readState(/** @type {Context} */ ctx) {
   try {
-    return JSON.parse(readFileSync(stateFile(ctx), 'utf8'))
-  } catch {
+    const state = JSON.parse(readFileSync(stateFile(ctx), 'utf8'))
+    if (
+      ctx.perfSession &&
+      (state.deviceId !== `e2e-perf-${ctx.perfSession}` ||
+        !Number.isInteger(state.pid) ||
+        state.pid <= 0 ||
+        !Number.isInteger(state.port) ||
+        state.port < 1 ||
+        state.port > 65535 ||
+        !state.sessionId)
+    )
+      throw new Error('Invalid probe owner')
+    return state
+  } catch (error) {
+    if (ctx.perfSession && errnoCode(error) !== 'ENOENT') throw error
     return null
   }
 }
@@ -124,6 +139,10 @@ async function removeSandboxPath(
   /** @type {string | undefined} */ path
 ) {
   if (!path || !resolve(path).startsWith(resolve(ctx.tmp) + sep)) return
+  await removeTree(path)
+}
+
+async function removeTree(/** @type {string} */ path) {
   for (let attempt = 1; ; attempt += 1) {
     try {
       rmSync(path, { recursive: true, force: true })
@@ -137,6 +156,11 @@ async function removeSandboxPath(
 }
 
 async function cleanup(/** @type {Context} */ ctx, /** @type {any} */ state) {
+  // An open e2e gate uses FileStore. The probe owns its entire private temp tree.
+  if (ctx.perfSession) {
+    await removeTree(ctx.tmp)
+    return
+  }
   await removeSandboxPath(ctx, state.appDataDir)
   await removeSandboxPath(ctx, state.vaultRoot)
   rmSync(controlFile(ctx, state.port), { force: true })
@@ -195,14 +219,45 @@ async function waitForAppInfo(client, sessionId, deadline) {
   throw new Error(`The app did not answer e2e_app_info (${String(last)}). ${BUILD_HINT}`)
 }
 
+function checkIdentity(ctx, info, { deviceId, pid, port, appDataDir }) {
+  if (info.device !== deviceId) {
+    throw new Error(
+      `Control file not applied: the app runs device ${info.device}, not ${deviceId}.`
+    )
+  }
+  if (
+    ctx.perfSession &&
+    (info.buildKind !== 'e2e' ||
+      info.pid !== pid ||
+      info.webdriverPort !== port ||
+      info.appDataDir !== appDataDir)
+  ) {
+    throw new Error('Probe e2e identity mismatch')
+  }
+}
+
 export async function start(/** @type {Context} */ ctx) {
+  if (ctx.perfSession) {
+    mkdirSync(ctx.tmp, { mode: 0o700 })
+    let started = false
+    try {
+      const result = await launch(ctx)
+      started = result === 0
+      return result
+    } finally {
+      if (!started) await removeTree(ctx.tmp)
+    }
+  }
   const existing = readState(ctx)
   if (existing && isAlive(existing.pid)) {
     ctx.out(`Already running (pid ${existing.pid}). Use "stop" first.`)
     return 0
   }
   if (existing) await cleanup(ctx, existing)
+  return launch(ctx)
+}
 
+async function launch(/** @type {Context} */ ctx) {
   const binary = ctx.env.MEMRY_AGENT_BINARY ?? defaultBinary()
   if (!existsSync(binary)) {
     ctx.err(`${binary} missing. ${BUILD_HINT}`)
@@ -212,7 +267,7 @@ export async function start(/** @type {Context} */ ctx) {
   const port = portOf(ctx)
   const template = ctx.env.MEMRY_AGENT_VAULT_TEMPLATE ?? join(APP_DIR, 'e2e/fixtures/test-vault')
   const firstRun = ctx.env.MEMRY_AGENT_FIRST_RUN === '1'
-  const deviceId = `e2e-agent-${randomUUID()}`
+  const deviceId = ctx.perfSession ? `e2e-perf-${ctx.perfSession}` : `e2e-agent-${randomUUID()}`
   const appDataDir = mkdtempSync(join(ctx.tmp, 'memry-agent-appdata-'))
   const logDir = join(appDataDir, 'logs')
   const vaultRoot = mkdtempSync(join(ctx.tmp, 'memry-agent-vault-'))
@@ -242,7 +297,16 @@ export async function start(/** @type {Context} */ ctx) {
   const base = { deviceId, appDataDir, vaultRoot, vaultPath, logDir, port, binary }
   const watch = { exited: /** @type {string | undefined} */ (undefined) }
   const child = spawn(binary, [], {
-    env: childEnv(ctx, port),
+    env: ctx.perfSession
+      ? {
+          ...childEnv(ctx, port),
+          TMPDIR: ctx.tmp,
+          TEMP: ctx.tmp,
+          TMP: ctx.tmp,
+          MEMRY_APP_DATA_DIR: appDataDir,
+          MEMRY_ELECTRON_PROFILE_DIR: join(ctx.tmp, 'electron')
+        }
+      : childEnv(ctx, port),
     detached: true,
     stdio: 'ignore'
   })
@@ -255,7 +319,8 @@ export async function start(/** @type {Context} */ ctx) {
   child.unref()
   const pid = child.pid
   if (pid === undefined) throw new Error(`Could not start ${binary}.`)
-  writeFileSync(stateFile(ctx), JSON.stringify({ ...base, pid, sessionId: null }, null, 2))
+  if (!ctx.perfSession)
+    writeFileSync(stateFile(ctx), JSON.stringify({ ...base, pid, sessionId: null }, null, 2))
 
   const client = createClient(`http://127.0.0.1:${port}`)
   try {
@@ -263,11 +328,7 @@ export async function start(/** @type {Context} */ ctx) {
     await waitForDriver(client, watch)
     const sessionId = await client.newSession()
     const info = await waitForAppInfo(client, sessionId, deadline)
-    if (info.device !== deviceId) {
-      throw new Error(
-        `Control file not applied: the app runs device ${info.device}, not ${deviceId}.`
-      )
-    }
+    checkIdentity(ctx, info, { ...base, pid })
     writeFileSync(stateFile(ctx), JSON.stringify({ ...base, pid, sessionId }, null, 2))
     // A portal names its source by note id and the app assigns ids, so the examples are created
     // through the app once its vault opened. E2E specs open the fixture directly and never see
@@ -278,6 +339,11 @@ export async function start(/** @type {Context} */ ctx) {
       ctx.out(String(seeded.value))
     }
   } catch (error) {
+    if (ctx.perfSession) {
+      // Never send quit to a driver that failed identity validation.
+      if (!watch.exited) forceKill(pid)
+      throw error
+    }
     await stop(ctx)
     ctx.err(error instanceof Error ? error.message : String(error))
     return 1
@@ -298,12 +364,12 @@ export async function stop(/** @type {Context} */ ctx) {
   }
   if (isAlive(state.pid)) {
     if (state.sessionId) {
+      const client = createClient(`http://127.0.0.1:${state.port}`)
+      if (ctx.perfSession) {
+        checkIdentity(ctx, await invoke(client, state.sessionId, 'e2e_app_info'), state)
+      }
       try {
-        await invoke(
-          createClient(`http://127.0.0.1:${state.port}`),
-          state.sessionId,
-          'e2e_request_quit'
-        )
+        await invoke(client, state.sessionId, 'e2e_request_quit')
       } catch {
         // The app may already be gone; the kill below covers a hung one.
       }
@@ -404,6 +470,17 @@ export async function query(
 export async function main(argv, ctx) {
   const [command, ...rest] = argv
   try {
+    if (['start', 'status', 'stop'].includes(command) && rest.length) {
+      const [flag, id] = rest
+      if (
+        rest.length !== 2 ||
+        flag !== '--perf-session' ||
+        !/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(id)
+      ) {
+        throw new Error('Expected --perf-session <uuid>')
+      }
+      ctx = { ...ctx, perfSession: id, tmp: join(ctx.tmp, `memry-perf-${id}`) }
+    }
     switch (command) {
       case 'start':
         return await start(ctx)

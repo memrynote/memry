@@ -301,13 +301,21 @@ async function launchTauri(options, vault, root) {
     MEMRY_AGENT_BINARY: options.tauriBinary,
     MEMRY_AGENT_VAULT_TEMPLATE: vault,
     MEMRY_APP_DATA_DIR: join(root, 'tauri-app-data'),
-    MEMRY_ELECTRON_PROFILE_DIR: join(root, 'tauri-electron-profile')
+    MEMRY_ELECTRON_PROFILE_DIR: join(root, 'tauri-electron-profile'),
+    MEMRY_AGENT_FIRST_RUN: '0',
+    TAURI_WEBDRIVER_PORT: String(await freePort()),
+    TMPDIR: root,
+    TEMP: root,
+    TMP: root
   }
-  assertNoRunningSandbox('tauri', agent('tauri', ['status']))
-  agent('tauri', ['start'], env)
-  const stop = tracked(async () => agent('tauri', ['stop']))
+  const id = randomUUID()
+  const probe = (command) => agent('tauri', [command, '--perf-session', id], env)
+  assertNoRunningSandbox('tauri', probe('status'))
+  probe('start')
+  const stop = tracked(async () => probe('stop'))
   try {
-    return { page: await APPS.tauri.connect(), stop }
+    const state = JSON.parse(probe('status'))
+    return { page: await APPS.tauri.connect(state), stop }
   } catch (error) {
     await stop()
     throw error

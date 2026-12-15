@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { randomUUID } from 'node:crypto'
 import {
   chmodSync,
   existsSync,
@@ -28,7 +29,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 const port = Number(process.env.TAURI_WEBDRIVER_PORT)
-const control = JSON.parse(readFileSync(join(tmpdir(), 'memry-e2e', 'control-' + port + '.json'), 'utf8'))
+const readControl = () => JSON.parse(readFileSync(join(tmpdir(), 'memry-e2e', 'control-' + port + '.json'), 'utf8'))
+const control = readControl()
 writeFileSync(join(control.appDataDir, 'env.json'), JSON.stringify({ MEMRY_E2E: process.env.MEMRY_E2E, port }))
 const reply = (res, value) => { res.setHeader('content-type', 'application/json'); res.end(JSON.stringify({ value })) }
 createServer((req, res) => {
@@ -41,7 +43,12 @@ createServer((req, res) => {
     if (req.url === '/session/s1/screenshot') return reply(res, Buffer.from('PNG').toString('base64'))
     if (req.url === '/session/s1/execute/async') {
       const { args } = JSON.parse(body)
-      if (args[0] === 'e2e_app_info') return reply(res, { ok: true, value: { device: control.device, pid: process.pid } })
+      if (args[0] === 'e2e_app_info') {
+        const device = process.env.FAKE_DEVICE ?? readControl().device
+        return reply(res, { ok: true, value: {
+          device, pid: process.pid, buildKind: 'e2e', webdriverPort: port, appDataDir: control.appDataDir
+        } })
+      }
       if (args[0] === 'e2e_debug_query' || args[0] === 'e2e_debug_index_query') {
         if (!/^select/i.test(args[1].sql)) return reply(res, { ok: false, error: 'read-only: this statement would write' })
         return reply(res, { ok: true, value: [{ n: args[0] === 'e2e_debug_query' ? 3 : 5 }] })
@@ -94,6 +101,8 @@ async function makeContext(overrides = {}) {
       tmp,
       env: {
         ...process.env,
+        MEMRY_APP_DATA_DIR: join(tmp, 'data'),
+        MEMRY_ELECTRON_PROFILE_DIR: join(tmp, 'electron'),
         TMPDIR: tmp,
         TEMP: tmp,
         MEMRY_AGENT_BINARY: fakeBinary,
@@ -164,6 +173,67 @@ describe('agent-app', () => {
       []
     )
     assert.equal(existsSync(join(tmp, 'memry-e2e', `control-${port}.json`)), false)
+  })
+
+  it('a separate probe stop removes the file store and vault without a credential purge', async (t) => {
+    const { ctx, tmp, purged, lines } = await makeContext()
+    const args = ['--perf-session', randomUUID()]
+    t.after(() => main(['stop', ...args], ctx))
+    assert.equal(await main(['start', ...args], ctx), 0, lines.err.join('\n'))
+    assert.equal(await main(['status', ...args], ctx), 0)
+    const state = JSON.parse(lines.out.at(-1))
+    assert.ok(state.alive && existsSync(state.vaultPath))
+    writeFileSync(join(state.appDataDir, 'secret'), 'fixture')
+    assert.equal(await main(['stop', ...args], { ...ctx }), 0, lines.err.join('\n'))
+    assert.deepEqual(purged, [])
+    assert.deepEqual(readdirSync(tmp), [])
+  })
+
+  it('rejects a mismatched probe driver and cleans only its own files', async () => {
+    const { ctx, tmp, purged, lines } = await makeContext({ FAKE_DEVICE: 'other' })
+    assert.equal(await main(['start', '--perf-session', randomUUID()], ctx), 1)
+    assert.match(lines.err.join('\n'), /device other/)
+    assert.deepEqual(purged, [])
+    assert.deepEqual(readdirSync(tmp), [])
+  })
+
+  it('a separate probe stop refuses a driver that now reports another device', async () => {
+    const { ctx, lines, port, purged } = await makeContext()
+    const args = ['--perf-session', randomUUID()]
+    assert.equal(await main(['start', ...args], ctx), 0)
+    await main(['status', ...args], ctx)
+    const state = JSON.parse(lines.out.at(-1))
+    const file = join(state.appDataDir, '..', 'memry-e2e', `control-${port}.json`)
+    const control = readFileSync(file)
+    try {
+      writeFileSync(file, JSON.stringify({ device: 'other' }))
+      assert.equal(await main(['stop', ...args], ctx), 1)
+      assert.match(lines.err.at(-1), /device other/)
+      assert.ok(existsSync(state.vaultPath))
+    } finally {
+      writeFileSync(file, control)
+      assert.equal(await main(['stop', ...args], ctx), 0)
+    }
+    assert.deepEqual(purged, [])
+  })
+
+  it('probe status, start and stop cannot adopt legacy agent state', async (t) => {
+    const { ctx, tmp, lines, purged } = await makeContext()
+    const legacy = join(tmp, 'memry-agent-app-tauri.json')
+    writeFileSync(
+      legacy,
+      JSON.stringify({ pid: 2147483647, deviceId: 'e2e-agent-old', port: 9222 })
+    )
+    const args = ['--perf-session', randomUUID()]
+    assert.equal(await main(['status', ...args], ctx), 0)
+    assert.equal(lines.out.at(-1), 'Not running.')
+    t.after(() => main(['stop', ...args], ctx))
+    assert.equal(await main(['start', ...args], ctx), 0)
+    assert.equal(await main(['stop', ...args], ctx), 0)
+    assert.ok(existsSync(legacy))
+    assert.deepEqual(purged, [])
+    assert.equal(await main(['stop'], ctx), 0)
+    assert.deepEqual(purged, ['e2e-agent-old'])
   })
 
   it('refuses a second instance', async () => {
