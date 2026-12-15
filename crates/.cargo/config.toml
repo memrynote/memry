@@ -40,6 +40,9 @@ xtask = "run -p xtask --"
 GGML_NATIVE = "OFF"
 CMAKE_POLICY_DEFAULT_CMP0091 = "NEW"
 CMAKE_MSVC_RUNTIME_LIBRARY = "MultiThreaded"
+# cmake-rs sets CMAKE_CXX_FLAGS explicitly with Ninja, so clang-cl does not get CMake’s
+# default exception flag. ggml’s gguf.cpp uses try/catch. Keep the static CRT above.
+CXXFLAGS_aarch64_pc_windows_msvc = "/EHsc"
 
 # Test scratch directories land in `crates/.tmp`, so the ones tests leak (`tempfile` `.keep()`,
 # miniflare) stay out of the system temp dir and leave with the worktree.

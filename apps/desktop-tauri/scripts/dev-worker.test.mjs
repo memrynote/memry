@@ -27,6 +27,21 @@ describe('workerFeatures', () => {
     )
   })
 
+  it('keeps OCR and embeddings in ARM64 Windows dev without the Whisper compiler', () => {
+    const host = {
+      platform: 'win32',
+      arch: 'arm64',
+      env: { ORT_LIB_LOCATION: 'C:/ort' },
+      cmake: true,
+      libclang: true
+    }
+    assert.deepEqual(workerFeatures(host), ['--no-default-features', '--features', 'pdf,ocr,embed'])
+    assert.deepEqual(workerFeatures({ ...host, windowsArm64Whisper: true }), [
+      '--features',
+      'native'
+    ])
+  })
+
   it('leaves the embedding model and transcription out without ORT_LIB_LOCATION', () => {
     for (const [platform, arch] of [
       ['linux', 'x64'],
