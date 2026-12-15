@@ -58,13 +58,8 @@ fn pending_deletes(e: &vault_env::Env, store: &Arc<dyn SecureStore>) -> usize {
 
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 #[test]
-fn confirmed_recovery_keeps_the_entire_folder_outside_the_index_after_restart() {
-    let Work {
-        mut e,
-        notes,
-        store,
-        ..
-    } = work_with(no_bin);
+fn a_completed_recovery_move_stays_outside_the_index_after_restart() {
+    let Work { mut e, notes, .. } = work_with(no_bin);
     let open = e.session.current().unwrap();
     let original = e.vault.join("Work");
     fs::write(original.join("Sub/unindexed.bin"), b"outside index").unwrap();
@@ -82,8 +77,6 @@ fn confirmed_recovery_keeps_the_entire_folder_outside_the_index_after_restart() 
     let existing = e.vault.join(".memry/folder-recovery/previous/Work");
     fs::create_dir_all(&existing).unwrap();
     fs::write(existing.join("kept.bin"), b"previous recovery").unwrap();
-    let writer = e.core().notes_writer(store.clone()).unwrap();
-    writer.begin_folder_delete("Work", &[]).unwrap();
     let retained = plan.confirm(&open).unwrap();
     assert!(!original.exists());
     assert_eq!(
@@ -102,9 +95,17 @@ fn confirmed_recovery_keeps_the_entire_folder_outside_the_index_after_restart() 
     e.open();
     e.facts_until(indexed);
     armed(&mut e);
-    assert_eq!(pending_deletes(&e, &store), 0);
-    assert!(rows(&e).is_empty());
-    assert!(live_folder_records(&e).is_empty());
+    assert!(
+        rows(&e)
+            .iter()
+            .all(|(_, path)| !path.starts_with(".memry/"))
+    );
+    assert!(
+        live_folder_records(&e)
+            .iter()
+            .all(|(path, _)| !path.starts_with(".memry/"))
+    );
+    assert!(retained.join("Sub/Deep.md").is_file());
     assert_eq!(
         fs::read(retained.join("Sub/unindexed.bin")).unwrap(),
         b"outside index"

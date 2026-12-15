@@ -1,9 +1,10 @@
 //! Filesystem half of the confirmed folder recovery move. Capture before trying the OS trash;
-//! only offer recovery after a refusal and a successful recheck. The confirming caller must
-//! hold the folder delete lane and record the delete before moving, then settle it as for trash.
-//! It must also preserve kept-note bodies: this receipt covers disk files, not bodies held only
-//! in the database. There is no permanent deletion, cross-volume copy, or purge.
-//! `.memry/folder-recovery` is local-only and ignored by vault walks.
+//! only offer recovery after a refusal and a successful recheck. This API moves disk files only.
+//! It does not write a delete record, settle a delete, or preserve bodies held only in the DB.
+//! Before exposing it, stage B must preserve kept bodies and durably distinguish a verified
+//! move from an interrupted move. Do not use the OS-trash marker: it settles on source absence
+//! alone, including a crash between rename and verification. `.memry/folder-recovery` is
+//! local-only. No permanent deletion, cross-volume copy, or purge.
 
 use std::collections::BTreeMap;
 use std::fs::{File, Metadata};
@@ -42,13 +43,23 @@ pub struct FolderRecovery {
 
 #[derive(Debug, thiserror::Error)]
 pub enum FolderRecoveryError {
+    /// No rename took place, or rollback was synced and the original pathname was verified.
     #[error(transparent)]
     Refused(#[from] NotesError),
-    /// Rollback failed. Reveal the retained data; do not report a successful delete or assume
-    /// the original path is empty.
+    /// Rollback failed but the original tree's identity was verified at this recovery pathname.
     #[error("{why}; recovery move could not be rolled back ({rollback})")]
     Retained {
         path: PathBuf,
+        why: NotesError,
+        rollback: io::Error,
+    },
+    /// Neither restoration nor the expected recovery location could be verified. No path may
+    /// be offered to the user as a verified location, and no delete may be settled.
+    #[error(
+        "{why}; recovery location for {id} could not be verified after rollback failed ({rollback})"
+    )]
+    Unresolved {
+        id: String,
         why: NotesError,
         rollback: io::Error,
     },
@@ -98,10 +109,32 @@ impl FolderRecovery {
         Ok(())
     }
 
-    /// Consume the receipt only after explicit user consent. On success, reveal the returned
-    /// path. The original was renamed as one entry, never walked for removal.
+    /// Consume the receipt only after explicit consent. The result is a filesystem observation,
+    /// not a durable verification record or permission to settle a delete on restart.
     pub fn confirm(self, open: &OpenVault) -> Result<PathBuf, FolderRecoveryError> {
         self.recheck(open)?;
+        let moved = self.stage()?;
+        let checked = moved.verify_contents();
+        moved.finish(checked)
+    }
+
+    fn live_root(&self) -> io::Result<File> {
+        let root = vault_root(&self.root)?;
+        if !same(&self.vault_root, &root)? {
+            return Err(changed());
+        }
+        Ok(root)
+    }
+
+    fn live_parent(&self) -> io::Result<File> {
+        let parent = parent_of(&self.live_root()?, &self.folder)?;
+        if !same(&self.parent, &parent)? {
+            return Err(changed());
+        }
+        Ok(parent)
+    }
+
+    fn stage(&self) -> Result<StagedMove<'_>, FolderRecoveryError> {
         let private = directory(&self.vault_root, ".memry")?;
         if mount(&private)? != mount(&self.vault_root)? {
             return Err(NotesError::InvalidFolder.into());
@@ -122,51 +155,128 @@ impl FolderRecovery {
         private.sync_all()?;
         recovery.sync_all()?;
         let name = name_of(&self.folder);
-        let retained = self.root.join(".memry").join(RECOVERY).join(&id).join(name);
-        renameat_with(&self.parent, name, &slot, name, RenameFlags::NOREPLACE)
-            .map_err(io::Error::from)?;
-        let verify = || -> Result<(), NotesError> {
-            let moved = directory(&slot, name)?;
-            let root = vault_root(&open.path)?;
-            let parent = parent_of(&root, &self.folder)?;
-            let private = directory(&root, ".memry")?;
-            let recovery = directory(&private, RECOVERY)?;
-            if !same(&self.source, &moved)?
-                || !same(&slot, &directory(&recovery, id.as_str())?)?
-                || !same(&self.parent, &parent)?
-                || !matches!(
-                    statat(&parent, name, AtFlags::SYMLINK_NOFOLLOW),
-                    Err(rustix::io::Errno::NOENT)
-                )
-                || Tree::read(&moved, mount(&self.vault_root)?)? != self.tree
-            {
-                return Err(changed().into());
-            }
-            slot.sync_all()?;
-            self.parent.sync_all()?;
-            Ok(())
+        let staged = StagedMove {
+            receipt: self,
+            slot,
+            id,
+            name,
         };
-        if let Err(error) = verify() {
-            if let Err(rollback) =
-                renameat_with(&slot, name, &self.parent, name, RenameFlags::NOREPLACE)
-            {
-                return Err(FolderRecoveryError::Retained {
-                    path: retained,
-                    why: error,
-                    rollback: rollback.into(),
-                });
-            }
-            if let Err(error) = self.parent.sync_all().and_then(|()| slot.sync_all()) {
-                tracing::warn!(
-                    scope = crate::notes::error::SCOPE,
-                    "recovery rollback could not be synced: {error}"
-                );
-            }
-            return Err(error.into());
+        let dest = staged.live_slot()?;
+        let parent = self.live_parent()?;
+        if !same(&self.source, &directory(&parent, name)?)? {
+            return Err(changed().into());
         }
-        Ok(retained)
+        renameat_with(&parent, name, &dest, name, RenameFlags::NOREPLACE)
+            .map_err(io::Error::from)?;
+        Ok(staged)
     }
 }
+
+struct StagedMove<'a> {
+    receipt: &'a FolderRecovery,
+    slot: File,
+    id: String,
+    name: &'a str,
+}
+
+impl StagedMove<'_> {
+    fn path(&self) -> PathBuf {
+        self.receipt
+            .root
+            .join(".memry")
+            .join(RECOVERY)
+            .join(&self.id)
+            .join(self.name)
+    }
+
+    fn live_slot(&self) -> io::Result<File> {
+        let root = self.receipt.live_root()?;
+        let private = directory(&root, ".memry")?;
+        let recovery = directory(&private, RECOVERY)?;
+        let slot = directory(&recovery, self.id.as_str())?;
+        if !same(&self.slot, &slot)? {
+            return Err(changed());
+        }
+        Ok(slot)
+    }
+
+    fn retained_path(&self) -> io::Result<PathBuf> {
+        let slot = self.live_slot()?;
+        if !same(&self.receipt.source, &directory(&slot, self.name)?)? {
+            return Err(changed());
+        }
+        Ok(self.path())
+    }
+
+    fn verify_locations(&self) -> io::Result<PathBuf> {
+        let parent = self.receipt.live_parent()?;
+        if !matches!(
+            statat(&parent, self.name, AtFlags::SYMLINK_NOFOLLOW),
+            Err(rustix::io::Errno::NOENT)
+        ) {
+            return Err(changed());
+        }
+        self.retained_path()
+    }
+
+    fn verify_contents(&self) -> Result<(), NotesError> {
+        let moved = directory(&self.slot, self.name)?;
+        if !same(&self.receipt.source, &moved)?
+            || Tree::read(&moved, mount(&self.receipt.vault_root)?)? != self.receipt.tree
+        {
+            return Err(changed().into());
+        }
+        self.slot.sync_all()?;
+        self.receipt.parent.sync_all()?;
+        Ok(())
+    }
+
+    fn finish(self, checked: Result<(), NotesError>) -> Result<PathBuf, FolderRecoveryError> {
+        let why = match checked.and_then(|()| Ok(self.verify_locations()?)) {
+            Ok(path) => return Ok(path),
+            Err(error) => error,
+        };
+        match self.rollback() {
+            Ok(()) => Err(why.into()),
+            Err(rollback) => Err(match self.retained_path() {
+                Ok(path) => FolderRecoveryError::Retained {
+                    path,
+                    why,
+                    rollback,
+                },
+                Err(_) => FolderRecoveryError::Unresolved {
+                    id: self.id,
+                    why,
+                    rollback,
+                },
+            }),
+        }
+    }
+
+    fn rollback(&self) -> io::Result<()> {
+        if !same(&self.receipt.source, &directory(&self.slot, self.name)?)? {
+            return Err(changed());
+        }
+        let parent = self.receipt.live_parent()?;
+        renameat_with(
+            &self.slot,
+            self.name,
+            &parent,
+            self.name,
+            RenameFlags::NOREPLACE,
+        )?;
+        parent.sync_all()?;
+        self.slot.sync_all()?;
+        let live_parent = self.receipt.live_parent()?;
+        if !same(&self.receipt.source, &directory(&live_parent, self.name)?)? {
+            return Err(changed());
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests;
 
 fn protected_tree(
     open: &OpenVault,
