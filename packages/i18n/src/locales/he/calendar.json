@@ -182,7 +182,8 @@
       "couldNotEditThisEventTryAgain": "לא ניתן לערוך את האירוע הזה. אפשר לנסות שוב.",
       "failedToDeleteEvent": "מחיקת האירוע נכשלה",
       "couldNotUnsnoozeInboxItem": "לא ניתן היה לבטל את ההשהיה.",
-      "couldNotRescheduleInboxItem": "לא ניתן היה לתזמן מחדש."
+      "couldNotRescheduleInboxItem": "לא ניתן היה לתזמן מחדש.",
+      "writeNotSynced": "השינוי לא נשמר ביומן"
     },
     "inboxSnoozePopover": {
       "title": "פריט מושהה מתיבת הנכנסים",

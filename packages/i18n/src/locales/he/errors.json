@@ -162,6 +162,7 @@
   },
   "googleCalendar": {
     "requestRejected": "Google דחתה את הפריט הזה. יש לבדוק את התאריך והשעה שלו ולנסות שוב.",
+    "calendarReadOnly": "יומן Google הזה מוגדר לקריאה בלבד בחשבון שלך, ולכן Google לא קיבל את השינוי.",
     "connectFailed": "לא ניתן היה להתחבר ל-Google Calendar. אפשר לנסות שוב בעוד רגע.",
     "reconnectNeeded": "פג תוקף החיבור שלך ל-Google Calendar. יש לנתק ולהתחבר מחדש.",
     "misconfigured": "Google Calendar לא מוגדר כראוי. אם זה ממשיך לקרות, אפשר לפנות לתמיכה.",

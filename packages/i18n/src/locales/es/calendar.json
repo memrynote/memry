@@ -182,7 +182,8 @@
       "couldNotEditThisEventTryAgain": "No se pudo editar este evento. Inténtalo de nuevo.",
       "failedToDeleteEvent": "No se pudo eliminar el evento",
       "couldNotUnsnoozeInboxItem": "No se pudo dejar de posponer.",
-      "couldNotRescheduleInboxItem": "No se pudo reprogramar."
+      "couldNotRescheduleInboxItem": "No se pudo reprogramar.",
+      "writeNotSynced": "El cambio no se guardó en tu calendario"
     },
     "inboxSnoozePopover": {
       "title": "Elemento pospuesto de la bandeja de entrada",

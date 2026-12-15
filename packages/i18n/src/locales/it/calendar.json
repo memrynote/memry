@@ -182,7 +182,8 @@
       "couldNotEditThisEventTryAgain": "Impossibile modificare questo evento. Riprova.",
       "failedToDeleteEvent": "Impossibile eliminare l'evento",
       "couldNotUnsnoozeInboxItem": "Impossibile annullare il posticipo.",
-      "couldNotRescheduleInboxItem": "Impossibile riprogrammare."
+      "couldNotRescheduleInboxItem": "Impossibile riprogrammare.",
+      "writeNotSynced": "Modifica non salvata nel tuo calendario"
     },
     "inboxSnoozePopover": {
       "title": "Elemento posticipato della posta in arrivo",

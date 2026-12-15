@@ -182,7 +182,8 @@
       "couldNotEditThisEventTryAgain": "Kunne ikke redigere begivenheden. Prøv igen.",
       "failedToDeleteEvent": "Kunne ikke slette begivenheden",
       "couldNotUnsnoozeInboxItem": "Kunne ikke annullere udsættelsen.",
-      "couldNotRescheduleInboxItem": "Kunne ikke omplanlægge."
+      "couldNotRescheduleInboxItem": "Kunne ikke omplanlægge.",
+      "writeNotSynced": "Ændringen blev ikke gemt i din kalender"
     },
     "inboxSnoozePopover": {
       "title": "Udsat indbakkeelement",
