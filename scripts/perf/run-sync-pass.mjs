@@ -1,25 +1,25 @@
 #!/usr/bin/env node
-// The sync-pass producer of `pnpm perf:gate` (Step 41, #3558): a fresh device's first sync of the
-// 1,000-note bench vault against the miniflare Worker of `tests/sync-harness`, median of three
-// runs, compared at service level (Kaan 13 Dec, #3558 Q1). It runs one side's bench and writes
-// its report (SYNC_PASS_SHAPE in compare.mjs, which also defines the measured span) to `--out`:
-//
-//   node scripts/perf/run-sync-pass.mjs --side tauri|electron [--vault <seed1k vault>] --out <file>
-//
-//   tauri     `perf_sync_first_sync` in crates/memry-desktop/tests/perf_sync.rs, release build
-//   electron  apps/desktop/src/main/sync/first-sync-perf.integration.test.ts, vitest
-//             main-integration (rebuilds the desktop native modules for Node first)
-//
-// Without `--vault` it seeds one with `cargo xtask seed bench`. Exits 1 when the bench fails or
-// its report does not read as the side's sync-pass report over the bench vault.
-
-import { spawnSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, renameSync, rmSync } from 'node:fs'
+// Step 41: run one service producer against a private seed and Miniflare.
+// Electron reads ensure-native.sh's Node cache, never switches the checkout ABI.
+import { spawn, spawnSync } from 'node:child_process'
+import {
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync
+} from 'node:fs'
+import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 
+import { checkBenchVault } from '../launch-bench-prime.mjs'
 import { readInputs } from './compare.mjs'
+import { seedNotes } from './sync-seed.mjs'
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url))
 const CRATES = path.join(ROOT, 'crates')
@@ -27,61 +27,144 @@ const DESKTOP = path.join(ROOT, 'apps/desktop')
 const USAGE =
   'usage: node scripts/perf/run-sync-pass.mjs --side tauri|electron [--vault <dir>] --out <file>'
 
-function run(command, args, options) {
-  console.log(`sync pass: ${[command, ...args].join(' ')}`)
-  const result = spawnSync(command, args, { stdio: 'inherit', ...options })
-  if (result.error !== undefined || result.status !== 0) {
-    throw new Error(`${command} ${args[0]}: ${result.error?.message ?? `exit ${result.status}`}`)
+function stageSeed(source, vault) {
+  for (const dir of [source, path.join(source, '.memry')]) {
+    if (!lstatSync(dir).isDirectory()) throw new Error('expected a seed1k directory')
+  }
+  const config = path.join(source, '.memry/config.json')
+  if (existsSync(config) && !lstatSync(config).isFile()) throw new Error('unsafe seed1k config')
+  checkBenchVault(source)
+  for (const [relative, bytes] of seedNotes(source)) {
+    const dest = path.join(vault, relative)
+    mkdirSync(path.dirname(dest), { recursive: true })
+    writeFileSync(dest, bytes, { flag: 'wx' })
   }
 }
 
-/** The commands that measure `side` over `vault` and write its report to `out`. */
-function benchCommands(side, vault, out) {
-  const env = { ...process.env, MEMRY_BENCH_VAULT: vault, MEMRY_SYNC_PASS_OUT: out }
-  if (side === 'tauri') {
-    const test = ['--test', 'perf_sync', '--', '--ignored', '--exact', 'perf_sync_first_sync']
-    return [
-      [
-        'cargo',
-        ['test', '--release', '-p', 'memry-desktop', ...test, '--nocapture'],
-        { cwd: CRATES, env }
-      ]
-    ]
-  }
-  const vitest = ['--config', 'config/vitest.config.ts', '--project', 'main-integration']
-  return [
-    ['bash', ['scripts/ensure-native.sh', 'node'], { cwd: DESKTOP }],
-    [
-      'pnpm',
-      ['exec', 'vitest', 'run', ...vitest, 'first-sync-perf'],
-      { cwd: DESKTOP, env: { ...env, MEMRY_PERF_SYNC: '1' } }
-    ]
-  ]
+// A single deadline covers seeding and the producer, inside run-gate's hour.
+// Kill the whole process group, including children that outlive their leader.
+function run(command, args, cwd, env, deadline) {
+  return new Promise((resolve, reject) => {
+    const remaining = deadline - performance.now()
+    if (remaining <= 0) throw new Error('sync pass deadline expired')
+    const windows = process.platform === 'win32'
+    const child = spawn(command, args, { cwd, env, stdio: 'inherit', detached: !windows })
+    let stopped
+    function killGroup() {
+      if (!child.pid) return
+      if (windows) {
+        if (child.exitCode !== null || child.signalCode !== null) return
+        const killed = spawnSync('taskkill.exe', ['/PID', String(child.pid), '/T', '/F'], {
+          timeout: 5000
+        })
+        if (killed.status !== 0) {
+          child.kill('SIGKILL')
+          reject(new Error('could not confirm process tree termination'))
+        }
+        return
+      }
+      try {
+        process.kill(-child.pid, 'SIGKILL')
+      } catch (error) {
+        if (error.code !== 'ESRCH') throw error
+      }
+    }
+    function stop(reason) {
+      stopped = reason
+      killGroup()
+    }
+    const timer = setTimeout(stop, remaining, 'deadline expired')
+    const signals = ['SIGINT', 'SIGTERM', 'SIGHUP']
+    for (const signal of signals) process.on(signal, stop)
+    child.once('error', reject)
+    child.once('close', (code, signal) => {
+      clearTimeout(timer)
+      for (const name of signals) process.off(name, stop)
+      killGroup()
+      if (stopped || code !== 0) reject(new Error(`${command}: ${stopped ?? signal ?? code}`))
+      else resolve()
+    })
+  })
 }
 
-export function runSyncPass(argv) {
+export async function runSyncPass(argv) {
   const { values } = parseArgs({
     args: argv,
     options: { side: { type: 'string' }, vault: { type: 'string' }, out: { type: 'string' } }
   })
-  if (values.out === undefined || !['tauri', 'electron'].includes(values.side)) {
-    throw new Error(USAGE)
-  }
+  if (!values.out || !['tauri', 'electron'].includes(values.side)) throw new Error(USAGE)
+  const deadline = performance.now() + 59 * 60_000
   const out = path.resolve(values.out)
-  mkdirSync(path.dirname(out), { recursive: true })
-  const scratch = mkdtempSync(path.join(path.dirname(out), '.sync-pass-'))
+  const scratch = mkdtempSync(path.join(tmpdir(), 'memry-sync-pass-'))
   try {
+    const vault = path.join(scratch, 'seed')
     const report = path.join(scratch, 'report.json')
-    const vault = path.resolve(values.vault ?? path.join(scratch, 'vault'))
-    if (values.vault === undefined) {
-      run('cargo', ['xtask', 'seed', 'bench', '--vault', vault], { cwd: CRATES })
+    const env = {
+      ...process.env,
+      TMPDIR: scratch,
+      TMP: scratch,
+      TEMP: scratch,
+      MEMRY_PERF_SYNC_DIR: scratch,
+      MEMRY_APP_DATA_DIR: path.join(scratch, 'data'),
+      MEMRY_ELECTRON_PROFILE_DIR: path.join(scratch, 'profile'),
+      MEMRY_TEST_LOG_DIR: path.join(scratch, 'logs'),
+      MEMRY_BENCH_VAULT: vault,
+      MEMRY_SYNC_PASS_OUT: report
     }
-    for (const [command, args, options] of benchCommands(values.side, vault, report)) {
-      run(command, args, options)
+    if (values.vault === undefined) {
+      await run('cargo', ['xtask', 'seed', 'bench', '--vault', vault], CRATES, env, deadline)
+    } else {
+      stageSeed(path.resolve(values.vault), vault)
+    }
+    if (values.side === 'tauri') {
+      await run(
+        'cargo',
+        [
+          'test',
+          '--release',
+          '-p',
+          'memry-desktop',
+          '--test',
+          'perf_sync',
+          '--',
+          '--ignored',
+          '--exact',
+          'perf_sync_first_sync',
+          '--nocapture'
+        ],
+        CRATES,
+        env,
+        deadline
+      )
+    } else {
+      const preload = new URL('./sync-native.mjs', import.meta.url).href
+      await run(
+        process.execPath,
+        [
+          'node_modules/vitest/vitest.mjs',
+          'run',
+          '--config',
+          'config/vitest.config.ts',
+          '--project',
+          'main-integration',
+          'first-sync-perf'
+        ],
+        DESKTOP,
+        { ...env, MEMRY_PERF_SYNC: '1', NODE_OPTIONS: `--import=${preload}` },
+        deadline
+      )
     }
     const pass = readInputs({ 'sync-pass': report }, values.side)['sync-pass'].get('sync_pass_ms')
     if (!Number.isFinite(pass)) throw new Error(`${out}: ${pass}`)
-    renameSync(report, out)
+    mkdirSync(path.dirname(out), { recursive: true })
+    const publish = mkdtempSync(path.join(path.dirname(out), '.sync-pass-'))
+    try {
+      const file = path.join(publish, 'report.json')
+      writeFileSync(file, readFileSync(report))
+      renameSync(file, out)
+    } finally {
+      rmSync(publish, { recursive: true, force: true })
+    }
     console.log(`sync pass: ${values.side} median ${pass} ms, report ${out}`)
   } finally {
     rmSync(scratch, { recursive: true, force: true })
@@ -91,7 +174,7 @@ export function runSyncPass(argv) {
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
-    process.exitCode = runSyncPass(process.argv.slice(2))
+    process.exitCode = await runSyncPass(process.argv.slice(2))
   } catch (error) {
     console.error(`sync pass: ${error instanceof Error ? error.message : String(error)}`)
     process.exitCode = 1

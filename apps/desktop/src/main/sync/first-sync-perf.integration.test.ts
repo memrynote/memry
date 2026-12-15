@@ -4,11 +4,7 @@
  * miniflare, the server `crates/memry-desktop/tests/perf_sync.rs` `perf_sync_first_sync` syncs
  * against. Compared at service level (Kaan, 13 Dec, #3558 Q1), as the attachment-chunking row is
  * (`attachments-upload-perf.integration.test.ts`). A measurement that asserts no time, skipped
- * unless `MEMRY_PERF_SYNC=1`; `scripts/perf/run-sync-pass.mjs --side electron` runs it:
- *
- *   MEMRY_PERF_SYNC=1 MEMRY_BENCH_VAULT=<seed1k vault> MEMRY_SYNC_PASS_OUT=<file> \
- *     pnpm --filter @memry/desktop exec vitest run --config config/vitest.config.ts \
- *     --project main-integration first-sync-perf
+ * unless invoked by scripts/perf/run-sync-pass.mjs --side electron.
  *
  * Each of the three runs takes a fresh server and account. Device A opens a copy of the bench
  * vault through the real vault open, which indexes it, and pushes it through the real sync
@@ -20,23 +16,70 @@
  * account, and the CRDT store's child-process preflight. The bench builds both worker bundles before starting sync.
  */
 import { afterAll, describe, expect, it, vi } from 'vitest'
-import {
-  constants,
-  copyFile,
-  cp,
-  mkdir,
-  mkdtemp,
-  readFile,
-  readdir,
-  rm,
-  writeFile
-} from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
+import { createRequire } from 'node:module'
 import os from 'node:os'
 import path from 'node:path'
 import sodium from 'libsodium-wrappers-sumo'
 
-const bench = vi.hoisted(() => ({ root: '' }))
+const bench = vi.hoisted(() => ({ root: '', elevated: false, ready: new Set<string>() }))
+
+vi.mock('worker_threads', async (importOriginal) => {
+  const actual = await importOriginal<typeof Threads>()
+  class Worker extends actual.Worker {
+    constructor(filename: string | URL, options?: Threads.WorkerOptions) {
+      super(filename, options)
+      if (
+        typeof filename !== 'string' ||
+        path.dirname(filename) !== path.join(bench.root, 'workers')
+      )
+        return
+      this.once('message', (message: unknown) => {
+        if (
+          message &&
+          typeof message === 'object' &&
+          'type' in message &&
+          message.type === 'ready'
+        ) {
+          bench.ready.add(path.basename(filename))
+        }
+      })
+    }
+  }
+  return { ...actual, Worker }
+})
+
+// Both real bridges join their entry name to __dirname. Redirect only
+// those two joins, including the converter's existence check.
+vi.mock('path', async (importOriginal) => {
+  const actual = await importOriginal<typeof path>()
+  return {
+    ...actual,
+    join: (...parts: string[]) => {
+      if (
+        parts.length === 2 &&
+        parts[0] === __dirname &&
+        (parts[1] === 'sync-worker.js' || parts[1] === 'converter-worker.js')
+      ) {
+        return actual.join(bench.root, 'workers', parts[1])
+      }
+      return actual.join(...parts)
+    }
+  }
+})
+
+vi.mock('./bootstrap-session', async (importOriginal) => {
+  const actual = await importOriginal<typeof Bootstrap>()
+  return {
+    ...actual,
+    openBootstrapSession: async (...args: Parameters<typeof actual.openBootstrapSession>) => {
+      const result = await actual.openBootstrapSession(...args)
+      bench.elevated = result !== null && result !== 'ineligible'
+      return result
+    }
+  }
+})
 
 vi.mock('electron', () => {
   const noop = (): void => {}
@@ -52,7 +95,19 @@ vi.mock('electron', () => {
       isReady: () => true,
       whenReady: async () => {}
     },
-    net: { online: true, fetch: (input: RequestInfo, init?: RequestInit) => fetch(input, init) },
+    net: {
+      online: true,
+      fetch: (input: RequestInfo, init?: RequestInit) => {
+        const url = new URL(typeof input === 'string' ? input : input.url)
+        if (
+          url.origin !== process.env.SYNC_SERVER_URL ||
+          !['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname)
+        ) {
+          throw new Error('sync bench only permits the local harness')
+        }
+        return fetch(input, { ...init, redirect: 'error' })
+      }
+    },
     powerMonitor: emitter,
     BrowserWindow: { getAllWindows: () => [], getFocusedWindow: () => null },
     ipcMain: { ...emitter, handle: noop, removeHandler: noop },
@@ -132,6 +187,8 @@ vi.mock('./crdt-preflight', async (importOriginal) => ({
   runCrdtPreflight: async () => ({ ok: true })
 }))
 
+import type * as Threads from 'node:worker_threads'
+import type * as Bootstrap from './bootstrap-session'
 import type * as Binding from './vault-account-binding'
 import type * as Verification from './key-verification'
 import type * as Network from './network'
@@ -166,18 +223,21 @@ const savedUrl = process.env.SYNC_SERVER_URL
 // threads, bundled beside main (`electron.vite.config.ts`); the bridges find them by
 // `__dirname`, which is this folder when vitest runs sources.
 const WORKERS = { 'sync-worker': 'worker.ts', 'converter-worker': 'converter-worker.ts' }
-const workerFiles: string[] = []
 
 afterAll(async () => {
   if (savedUrl === undefined) delete process.env.SYNC_SERVER_URL
   else process.env.SYNC_SERVER_URL = savedUrl
-  await Promise.all(workerFiles.map((file) => rm(file, { force: true })))
   if (bench.root) await rm(bench.root, { recursive: true, force: true })
 })
 
 /** Each worker as one CommonJS file, its dependencies bundled in, as the app build makes it. */
 async function buildWorkers(): Promise<void> {
   const outDir = path.join(bench.root, 'workers')
+  await symlink(
+    path.join(process.cwd(), 'node_modules'),
+    path.join(bench.root, 'node_modules'),
+    process.platform === 'win32' ? 'junction' : 'dir'
+  )
   const { build } = await import('vite')
   for (const [name, entry] of Object.entries(WORKERS)) {
     await build({
@@ -195,9 +255,6 @@ async function buildWorkers(): Promise<void> {
         }
       }
     })
-    const file = path.join(__dirname, `${name}.js`)
-    await copyFile(path.join(outDir, `${name}.js`), file, constants.COPYFILE_EXCL)
-    workerFiles.push(file)
   }
 }
 
@@ -305,17 +362,10 @@ async function until(what: string, deadlineMs: number, done: () => Promise<boole
   }
 }
 
-/** The vault's `.md` files outside its dot folders, relative to its root. */
-async function markdownFiles(root: string, dir = ''): Promise<string[]> {
-  const files: string[] = []
-  for (const entry of await readdir(path.join(root, dir), { withFileTypes: true })) {
-    if (entry.name.startsWith('.')) continue
-    const relative = path.join(dir, entry.name)
-    if (entry.isDirectory()) files.push(...(await markdownFiles(root, relative)))
-    else if (entry.name.endsWith('.md')) files.push(relative)
-  }
-  return files
-}
+// Use the same golden-only reader as the CLI, even on a direct Vitest run.
+const { seedNotes }: { seedNotes: (root: string) => Map<string, Buffer> } = createRequire(
+  import.meta.url
+)('../../../../../scripts/perf/sync-seed.mjs')
 
 // Local admission can defer snapshots without a sync_queue row. At dispatch the
 // scheduler removes them from its pending list before the server confirms them.
@@ -355,7 +405,8 @@ async function pushBenchVault(): Promise<void> {
       settled() &&
       count(sql`SELECT COUNT(*) AS n FROM note_metadata m
       JOIN note_body_sync b ON b.note_id = m.id
-      WHERE m.file_type = 'markdown' AND b.last_confirmed_at IS NOT NULL`) === EXPECTED_NOTES
+      WHERE m.file_type = 'markdown' AND b.last_confirmed_at >= b.last_snapshot_at`) ===
+        EXPECTED_NOTES
   )
 }
 
@@ -388,8 +439,11 @@ describe.skipIf(process.env.MEMRY_PERF_SYNC !== '1')(
       const benchVault = process.env.MEMRY_BENCH_VAULT
       const out = process.env.MEMRY_SYNC_PASS_OUT
       if (!benchVault || !out) throw new Error('set MEMRY_BENCH_VAULT and MEMRY_SYNC_PASS_OUT')
-      const expected = await markdownFiles(benchVault)
-      expect(expected).toHaveLength(EXPECTED_NOTES)
+      const scratch = process.env.MEMRY_PERF_SYNC_DIR
+      if (!scratch || benchVault !== path.join(scratch, 'seed'))
+        throw new Error('run-sync-pass.mjs required')
+      const expected = seedNotes(benchVault)
+      expect(expected.size).toBe(EXPECTED_NOTES)
       // oxlint-disable-next-line import/no-named-as-default-member -- libsodium attaches its API to the default export
       await sodium.ready
       bench.root = await mkdtemp(path.join(os.tmpdir(), 'memry-sync-pass-'))
@@ -407,7 +461,11 @@ describe.skipIf(process.env.MEMRY_PERF_SYNC !== '1')(
           const masterKey = sodium.randombytes_buf(32)
 
           const vaultA = path.join(bench.root, `run-${run}`, 'a')
-          await cp(benchVault, vaultA, { recursive: true })
+          for (const [file, bytes] of expected) {
+            const dest = path.join(vaultA, file)
+            await mkdir(path.dirname(dest), { recursive: true })
+            await writeFile(dest, bytes, { flag: 'wx' })
+          }
           await openSignedOut(vaultA)
           const vaultId = getOrCreateVaultUuid(getDatabase())
           await signIn(server, userId, await seedDevice(server, userId, 'a'), masterKey)
@@ -416,16 +474,20 @@ describe.skipIf(process.env.MEMRY_PERF_SYNC !== '1')(
           console.log(`A pushed and verified ${source.size} notes`)
           await closeVault()
 
+          expect(await server.snapshottedNotes(userId, vaultId)).toEqual([...source.keys()])
           const vaultB = path.join(bench.root, `run-${run}`, 'b')
           await mkdir(vaultB, { recursive: true })
           await openSignedOut(vaultB)
           adoptVaultLocally(getDatabase(), vaultId)
           await signIn(server, userId, await seedDevice(server, userId, 'b'), masterKey)
 
+          bench.elevated = false
           const started = performance.now()
           await startSyncRuntime()
           await until('B applying the bench vault and draining pushes', PULL_DEADLINE_MS, settled)
           const passMs = performance.now() - started
+          expect(bench.elevated).toBe(true)
+          expect(bench.ready).toEqual(new Set(['sync-worker.js', 'converter-worker.js']))
           const received = await contents()
           for (const [id, body] of source) {
             const copy = received.get(id)
@@ -433,7 +495,7 @@ describe.skipIf(process.env.MEMRY_PERF_SYNC !== '1')(
               throw new Error('Received note identity, path or body differs')
             }
           }
-          for (const file of expected) {
+          for (const file of expected.keys()) {
             const text = await readFile(path.join(vaultB, file), 'utf8')
             expect(text.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/, '').trim()).not.toBe('')
           }
@@ -460,6 +522,6 @@ describe.skipIf(process.env.MEMRY_PERF_SYNC !== '1')(
       }
       await mkdir(path.dirname(path.resolve(out)), { recursive: true })
       await writeFile(out, `${JSON.stringify(report, null, 2)}\n`)
-    }, 7_200_000)
+    }, 3_480_000)
   }
 )

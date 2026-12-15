@@ -58,7 +58,7 @@ export class SimulatedServer {
 
     this.mf = new Miniflare({
       rootPath: ROOT,
-      modulesRoot: ROOT,
+      modulesRoot: process.env.MEMRY_PERF_SYNC_DIR ? path.dirname(workerPath) : ROOT,
       modules: true,
       scriptPath: workerPath,
       compatibilityDate: '2025-01-01',
@@ -192,6 +192,25 @@ export class SimulatedServer {
       if (ready) return true
     }
     return false
+  }
+
+  /** Live notes whose stored snapshot covers every update, not just a body feed. */
+  async snapshottedNotes(userId: string, vaultId: string): Promise<string[]> {
+    const db = await this.getD1()
+    const rows = await db
+      .prepare(
+        `SELECT i.item_id FROM sync_items i JOIN crdt_snapshots s
+           ON s.user_id = i.user_id AND s.vault_id = i.vault_id AND s.note_id = i.item_id
+         WHERE i.user_id = ? AND i.vault_id = ? AND i.item_type = 'note'
+           AND i.deleted_at IS NULL AND s.blob_key <> '' AND s.size_bytes > 0
+           AND NOT EXISTS (SELECT 1 FROM crdt_updates u
+             WHERE u.user_id = s.user_id AND u.vault_id = s.vault_id
+               AND u.note_id = s.note_id AND u.sequence_num > s.sequence_num)
+         ORDER BY i.item_id`
+      )
+      .bind(userId, vaultId)
+      .all<{ item_id: string }>()
+    return rows.results.map((row) => row.item_id)
   }
 
   async getD1(): Promise<D1Database> {
