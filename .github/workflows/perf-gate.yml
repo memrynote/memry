@@ -236,6 +236,18 @@ jobs:
           fi
           cat "$reports/ci-summary.md" >> "$GITHUB_STEP_SUMMARY"
           cat "$reports/ci-values.json"
+          if [ "$status" -ne 0 ]; then
+            # Print only a unique allowlisted constant, never text copied from the summary.
+            node --input-type=module -e '
+              import { readFileSync } from "node:fs"
+              import { UI_EXIT } from "./scripts/perf/ui-probe-exits.mjs"
+              const lines = new Set(readFileSync(0, "utf8").split("\n"))
+              const matches = [...Object.keys(UI_EXIT), "unknown"]
+                .map(phase => "UI probe failure: " + phase)
+                .filter(label => lines.has(label))
+              if (matches.length === 1) console.log(matches[0])
+            ' 2>/dev/null < "$reports/ci-summary.md" || exit "$status"
+          fi
           exit "$status"
 
   report-failure:
