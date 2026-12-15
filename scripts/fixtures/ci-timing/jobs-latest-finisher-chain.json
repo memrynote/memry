@@ -1,0 +1,426 @@
+[
+  {
+    "id": 152611215904,
+    "name": "CI tier",
+    "conclusion": "success",
+    "created_at": "2026-12-15T14:32:07Z",
+    "started_at": "2026-12-15T14:32:10Z",
+    "completed_at": "2026-12-15T14:32:19Z"
+  },
+  {
+    "id": 152611369947,
+    "name": "Rust ml-worker (ubuntu-22.04-arm)",
+    "conclusion": "success",
+    "created_at": "2026-12-15T14:32:19Z",
+    "started_at": "2026-12-15T14:32:27Z",
+    "completed_at": "2026-12-15T14:38:41Z"
+  },
+  {
+    "id": 152611369980,
+    "name": "Rust tests build (ubuntu-22.04)",
+    "conclusion": "success",
+    "created_at": "2026-12-15T14:32:19Z",
+    "started_at": "2026-12-15T14:32:22Z",
+    "completed_at": "2026-12-15T14:51:48Z"
+  },
+  {
+    "id": 152611370025,
+    "name": "Article-extraction vectors are current",
+    "conclusion": "success",
+    "created_at": "2026-12-15T14:32:19Z",
+    "started_at": "2026-12-15T14:32:22Z",
+    "completed_at": "2026-12-15T14:34:14Z"
+  },
+  {
+    "id": 152611370057,
+    "name": "Generated Swift bindings are current",
+    "conclusion": "success",
+    "created_at": "2026-12-15T14:32:19Z",
+    "started_at": "2026-12-15T14:32:23Z",
+    "completed_at": "2026-12-15T14:40:06Z"
+  },
+  {
+    "id": 152611370108,
+    "name": "Rust tests build (windows-11-arm)",
+    "conclusion": "success",
+    "created_at": "2026-12-15T14:32:19Z",
+    "started_at": "2026-12-15T14:32:22Z",
+    "completed_at": "2026-12-15T14:58:22Z"
+  },
+  {
+    "id": 152611370171,
+    "name": "Rust tests build (windows-2022)",
+    "conclusion": "success",
+    "created_at": "2026-12-15T14:32:19Z",
+    "started_at": "2026-12-15T14:32:22Z",
+    "completed_at": "2026-12-15T14:43:35Z"
+  },
+  {
+    "id": 152611370203,
+    "name": "Rust tests build (macos-15)",
+    "conclusion": "success",
+    "created_at": "2026-12-15T14:32:19Z",
+    "started_at": "2026-12-15T14:32:22Z",
+    "completed_at": "2026-12-15T15:01:07Z"
+  },
+  {
+    "id": 152611370506,
+    "name": "Rust seams (ubuntu-22.04)",
+    "conclusion": "success",
+    "created_at": "2026-12-15T14:32:19Z",
+    "started_at": "2026-12-15T14:32:22Z",
+    "completed_at": "2026-12-15T14:52:01Z"
+  },
+  {
+    "id": 152611370533,
+    "name": "Rust lint (windows-11-arm)",
+    "conclusion": "success",
+    "created_at": "2026-12-15T14:32:19Z",
+    "started_at": "2026-12-15T14:32:22Z",
+    "completed_at": "2026-12-15T15:08:27Z"
+  },
+  {
+    "id": 152611370577,
+    "name": "Rust lint (ubuntu-22.04)",
+    "conclusion": "success",
+    "created_at": "2026-12-15T14:32:19Z",
+    "started_at": "2026-12-15T14:32:22Z",
+    "completed_at": "2026-12-15T14:48:10Z"
+  },
+  {
+    "id": 152611370641,
+    "name": "Rust models (windows-11-arm)",
+    "conclusion": "success",
+    "created_at": "2026-12-15T14:32:19Z",
+    "started_at": "2026-12-15T14:32:22Z",
+    "completed_at": "2026-12-15T15:09:24Z"
+  },
+  {
+    "id": 152611370647,
+    "name": "Rust seams (windows-11-arm)",
+    "conclusion": "success",
+    "created_at": "2026-12-15T14:32:19Z",
+    "started_at": "2026-12-15T14:32:22Z",
+    "completed_at": "2026-12-15T14:43:06Z"
+  },
+  {
+    "id": 152611370648,
+    "name": "Rust seams (windows-2022)",
+    "conclusion": "success",
+    "created_at": "2026-12-15T14:32:19Z",
+    "started_at": "2026-12-15T14:32:23Z",
+    "completed_at": "2026-12-15T14:39:36Z"
+  },
+  {
+    "id": 152611370657,
+    "name": "Rust seams (macos-15)",
+    "conclusion": "success",
+    "created_at": "2026-12-15T14:32:19Z",
+    "started_at": "2026-12-15T14:32:22Z",
+    "completed_at": "2026-12-15T15:12:05Z"
+  },
+  {
+    "id": 152611370668,
+    "name": "Rust perf (ubuntu-22.04)",
+    "conclusion": "success",
+    "created_at": "2026-12-15T14:32:19Z",
+    "started_at": "2026-12-15T14:32:22Z",
+    "completed_at": "2026-12-15T14:51:11Z"
+  },
+  {
+    "id": 152611370682,
+    "name": "Rust models (ubuntu-22.04)",
+    "conclusion": "success",
+    "created_at": "2026-12-15T14:32:19Z",
+    "started_at": "2026-12-15T14:32:22Z",
+    "completed_at": "2026-12-15T14:41:23Z"
+  },
+  {
+    "id": 152611370697,
+    "name": "Rust lint (macos-15)",
+    "conclusion": "success",
+    "created_at": "2026-12-15T14:32:19Z",
+    "started_at": "2026-12-15T14:32:23Z",
+    "completed_at": "2026-12-15T15:08:09Z"
+  },
+  {
+    "id": 152611370782,
+    "name": "Rust models (windows-2022)",
+    "conclusion": "success",
+    "created_at": "2026-12-15T14:32:19Z",
+    "started_at": "2026-12-15T14:32:22Z",
+    "completed_at": "2026-12-15T15:00:21Z"
+  },
+  {
+    "id": 152611370886,
+    "name": "Rust budget (ubuntu-22.04)",
+    "conclusion": "success",
+    "created_at": "2026-12-15T14:32:19Z",
+    "started_at": "2026-12-15T14:32:22Z",
+    "completed_at": "2026-12-15T14:52:09Z"
+  },
+  {
+    "id": 152611371006,
+    "name": "Rust lint (windows-2022)",
+    "conclusion": "success",
+    "created_at": "2026-12-15T14:32:19Z",
+    "started_at": "2026-12-15T14:32:22Z",
+    "completed_at": "2026-12-15T14:51:25Z"
+  },
+  {
+    "id": 152617281759,
+    "name": "iOS unit tests build",
+    "conclusion": "success",
+    "created_at": "2026-12-15T14:40:06Z",
+    "started_at": "2026-12-15T14:40:09Z",
+    "completed_at": "2026-12-15T14:46:53Z"
+  },
+  {
+    "id": 152617281811,
+    "name": "iOS unit tests (2/4)",
+    "conclusion": "success",
+    "created_at": "2026-12-15T14:40:06Z",
+    "started_at": "2026-12-15T14:40:10Z",
+    "completed_at": "2026-12-15T14:54:17Z"
+  },
+  {
+    "id": 152617281881,
+    "name": "iOS unit tests (1/4)",
+    "conclusion": "success",
+    "created_at": "2026-12-15T14:40:06Z",
+    "started_at": "2026-12-15T14:40:09Z",
+    "completed_at": "2026-12-15T14:52:11Z"
+  },
+  {
+    "id": 152617281912,
+    "name": "iOS unit tests (3/4)",
+    "conclusion": "success",
+    "created_at": "2026-12-15T14:40:06Z",
+    "started_at": "2026-12-15T14:40:10Z",
+    "completed_at": "2026-12-15T14:54:05Z"
+  },
+  {
+    "id": 152617282135,
+    "name": "iOS unit tests (4/4)",
+    "conclusion": "success",
+    "created_at": "2026-12-15T14:40:06Z",
+    "started_at": "2026-12-15T14:40:10Z",
+    "completed_at": "2026-12-15T14:52:14Z"
+  },
+  {
+    "id": 152619972861,
+    "name": "Rust tests 6/10 (windows-2022)",
+    "conclusion": "success",
+    "created_at": "2026-12-15T14:43:36Z",
+    "started_at": "2026-12-15T14:43:38Z",
+    "completed_at": "2026-12-15T14:51:49Z"
+  },
+  {
+    "id": 152619972898,
+    "name": "Rust tests 5/10 (windows-2022)",
+    "conclusion": "success",
+    "created_at": "2026-12-15T14:43:36Z",
+    "started_at": "2026-12-15T14:43:38Z",
+    "completed_at": "2026-12-15T14:52:43Z"
+  },
+  {
+    "id": 152619972906,
+    "name": "Rust tests 1/10 (windows-2022)",
+    "conclusion": "success",
+    "created_at": "2026-12-15T14:43:36Z",
+    "started_at": "2026-12-15T14:43:39Z",
+    "completed_at": "2026-12-15T14:54:50Z"
+  },
+  {
+    "id": 152619972918,
+    "name": "Rust tests 3/10 (windows-2022)",
+    "conclusion": "success",
+    "created_at": "2026-12-15T14:43:36Z",
+    "started_at": "2026-12-15T14:43:39Z",
+    "completed_at": "2026-12-15T14:52:03Z"
+  },
+  {
+    "id": 152619972925,
+    "name": "Rust tests 2/10 (windows-2022)",
+    "conclusion": "success",
+    "created_at": "2026-12-15T14:43:36Z",
+    "started_at": "2026-12-15T14:43:38Z",
+    "completed_at": "2026-12-15T14:50:35Z"
+  },
+  {
+    "id": 152619972927,
+    "name": "Rust tests 8/10 (windows-2022)",
+    "conclusion": "success",
+    "created_at": "2026-12-15T14:43:36Z",
+    "started_at": "2026-12-15T14:43:38Z",
+    "completed_at": "2026-12-15T14:53:07Z"
+  },
+  {
+    "id": 152619972965,
+    "name": "Rust tests 9/10 (windows-2022)",
+    "conclusion": "success",
+    "created_at": "2026-12-15T14:43:36Z",
+    "started_at": "2026-12-15T14:43:38Z",
+    "completed_at": "2026-12-15T14:53:18Z"
+  },
+  {
+    "id": 152619973021,
+    "name": "Rust tests 7/10 (windows-2022)",
+    "conclusion": "success",
+    "created_at": "2026-12-15T14:43:36Z",
+    "started_at": "2026-12-15T14:43:38Z",
+    "completed_at": "2026-12-15T14:51:47Z"
+  },
+  {
+    "id": 152619973085,
+    "name": "Rust tests 10/10 (windows-2022)",
+    "conclusion": "success",
+    "created_at": "2026-12-15T14:43:36Z",
+    "started_at": "2026-12-15T14:43:38Z",
+    "completed_at": "2026-12-15T14:54:35Z"
+  },
+  {
+    "id": 152619973159,
+    "name": "Rust tests 4/10 (windows-2022)",
+    "conclusion": "success",
+    "created_at": "2026-12-15T14:43:36Z",
+    "started_at": "2026-12-15T14:43:39Z",
+    "completed_at": "2026-12-15T14:52:20Z"
+  },
+  {
+    "id": 152626255361,
+    "name": "Rust tests 1/6 (ubuntu-22.04)",
+    "conclusion": "success",
+    "created_at": "2026-12-15T14:51:49Z",
+    "started_at": "2026-12-15T14:51:52Z",
+    "completed_at": "2026-12-15T14:59:37Z"
+  },
+  {
+    "id": 152626255485,
+    "name": "Rust tests 4/6 (ubuntu-22.04)",
+    "conclusion": "success",
+    "created_at": "2026-12-15T14:51:49Z",
+    "started_at": "2026-12-15T14:51:51Z",
+    "completed_at": "2026-12-15T14:58:21Z"
+  },
+  {
+    "id": 152626255536,
+    "name": "Rust tests 6/6 (ubuntu-22.04)",
+    "conclusion": "success",
+    "created_at": "2026-12-15T14:51:49Z",
+    "started_at": "2026-12-15T14:51:51Z",
+    "completed_at": "2026-12-15T14:58:24Z"
+  },
+  {
+    "id": 152626255612,
+    "name": "Rust tests 3/6 (ubuntu-22.04)",
+    "conclusion": "success",
+    "created_at": "2026-12-15T14:51:49Z",
+    "started_at": "2026-12-15T14:51:51Z",
+    "completed_at": "2026-12-15T15:01:43Z"
+  },
+  {
+    "id": 152626255628,
+    "name": "Rust tests 5/6 (ubuntu-22.04)",
+    "conclusion": "success",
+    "created_at": "2026-12-15T14:51:49Z",
+    "started_at": "2026-12-15T14:51:57Z",
+    "completed_at": "2026-12-15T15:00:31Z"
+  },
+  {
+    "id": 152626256013,
+    "name": "Rust tests 2/6 (ubuntu-22.04)",
+    "conclusion": "success",
+    "created_at": "2026-12-15T14:51:49Z",
+    "started_at": "2026-12-15T14:51:51Z",
+    "completed_at": "2026-12-15T14:59:41Z"
+  },
+  {
+    "id": 152631302206,
+    "name": "Rust tests 1/6 (windows-11-arm)",
+    "conclusion": "success",
+    "created_at": "2026-12-15T14:58:22Z",
+    "started_at": "2026-12-15T14:58:25Z",
+    "completed_at": "2026-12-15T15:14:29Z"
+  },
+  {
+    "id": 152631302223,
+    "name": "Rust tests 4/6 (windows-11-arm)",
+    "conclusion": "success",
+    "created_at": "2026-12-15T14:58:22Z",
+    "started_at": "2026-12-15T14:58:25Z",
+    "completed_at": "2026-12-15T15:15:28Z"
+  },
+  {
+    "id": 152631302234,
+    "name": "Rust tests 3/6 (windows-11-arm)",
+    "conclusion": "success",
+    "created_at": "2026-12-15T14:58:22Z",
+    "started_at": "2026-12-15T14:58:25Z",
+    "completed_at": "2026-12-15T15:11:13Z"
+  },
+  {
+    "id": 152631302315,
+    "name": "Rust tests 5/6 (windows-11-arm)",
+    "conclusion": "success",
+    "created_at": "2026-12-15T14:58:22Z",
+    "started_at": "2026-12-15T14:58:25Z",
+    "completed_at": "2026-12-15T15:13:43Z"
+  },
+  {
+    "id": 152631302333,
+    "name": "Rust tests 2/6 (windows-11-arm)",
+    "conclusion": "success",
+    "created_at": "2026-12-15T14:58:22Z",
+    "started_at": "2026-12-15T14:58:25Z",
+    "completed_at": "2026-12-15T15:09:27Z"
+  },
+  {
+    "id": 152631302344,
+    "name": "Rust tests 6/6 (windows-11-arm)",
+    "conclusion": "success",
+    "created_at": "2026-12-15T14:58:22Z",
+    "started_at": "2026-12-15T14:58:25Z",
+    "completed_at": "2026-12-15T15:10:56Z"
+  },
+  {
+    "id": 152633467809,
+    "name": "Rust tests 4/4 (macos-15)",
+    "conclusion": "success",
+    "created_at": "2026-12-15T15:01:08Z",
+    "started_at": "2026-12-15T15:01:11Z",
+    "completed_at": "2026-12-15T15:13:02Z"
+  },
+  {
+    "id": 152633467840,
+    "name": "Rust tests 2/4 (macos-15)",
+    "conclusion": "success",
+    "created_at": "2026-12-15T15:01:08Z",
+    "started_at": "2026-12-15T15:01:12Z",
+    "completed_at": "2026-12-15T15:12:43Z"
+  },
+  {
+    "id": 152633467909,
+    "name": "Rust tests 1/4 (macos-15)",
+    "conclusion": "success",
+    "created_at": "2026-12-15T15:01:08Z",
+    "started_at": "2026-12-15T15:01:11Z",
+    "completed_at": "2026-12-15T15:12:28Z"
+  },
+  {
+    "id": 152633467915,
+    "name": "Rust tests 3/4 (macos-15)",
+    "conclusion": "success",
+    "created_at": "2026-12-15T15:01:08Z",
+    "started_at": "2026-12-15T15:01:12Z",
+    "completed_at": "2026-12-15T15:13:20Z"
+  },
+  {
+    "id": 152644807013,
+    "name": "Rust CI gate",
+    "conclusion": "success",
+    "created_at": "2026-12-15T15:15:29Z",
+    "started_at": "2026-12-15T15:15:31Z",
+    "completed_at": "2026-12-15T15:15:35Z"
+  }
+]
