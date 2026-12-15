@@ -17,6 +17,25 @@ use super::footnotes::scan_footnotes;
 use super::marked::render_markdown;
 use super::{escape_html, js_trim};
 
+/// Keep the original byte offsets and closers, but prevent a literal opener in code
+/// or HTML from consuming the next review's closing delimiter.
+fn prose_comments(markdown: &str, probe: &str) -> Vec<std::ops::Range<usize>> {
+    let mask = byte_mask(&replace_markdown_comments(
+        probe,
+        &mut |source, _, _| " ".repeat(source.len()),
+        "<!--",
+        "<!--",
+        LegacyReading::default(),
+    ));
+    let mut source = markdown.to_owned();
+    for (at, _) in markdown.match_indices('{') {
+        if mask.as_bytes().get(at) == Some(&b' ') {
+            source.replace_range(at..at + 1, " ");
+        }
+    }
+    comment_ranges(&source).collect()
+}
+
 /// Converts note markdown to the HTML of the export's `.note-content`.
 pub(super) fn markdown_to_html(markdown: &str, include_comments: bool) -> (String, String) {
     let mut marks = Vec::new();
@@ -25,24 +44,14 @@ pub(super) fn markdown_to_html(markdown: &str, include_comments: bool) -> (Strin
     if markdown.contains("{>>") {
         // Review bodies can contain fences or HTML. Mask the review itself before asking
         // Markdown which opening braces belong to literal code or hidden HTML comments.
-        let ranges: Vec<_> = comment_ranges(markdown).collect();
+        let ranges = prose_comments(markdown, markdown);
         let mut probe = String::with_capacity(markdown.len());
         for range in &ranges {
             probe.push_str(&markdown[probe.len()..=range.start]);
             probe.extend(std::iter::repeat_n('x', range.len() - 1));
         }
         probe.push_str(&markdown[probe.len()..]);
-        let mask = byte_mask(&replace_markdown_comments(
-            &probe,
-            &mut |source, _, _| " ".repeat(source.len()),
-            "<!--",
-            "<!--",
-            LegacyReading::default(),
-        ));
-        for range in ranges {
-            if mask.as_bytes().get(range.start) != Some(&b'{') {
-                continue;
-            }
+        for range in prose_comments(markdown, &probe) {
             let parsed = parse_critic_markup(&markdown[range.clone()]);
             cleaned.push_str(&markdown[last..range.start]);
             cleaned.push_str(&parsed.plain_text);
