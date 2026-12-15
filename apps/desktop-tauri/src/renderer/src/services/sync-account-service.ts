@@ -47,8 +47,14 @@ export const onDeviceRevoked = (callback: (event: DeviceRevokedEvent) => void): 
 
 export const onLinkingRequest = (
   callback: (event: LinkingRequestEvent) => void,
-  onListening?: () => void
-): (() => void) => subscribeToEvent(events.syncLinkingRequestedEvent, callback, onListening)
+  registration?: { onListening: () => void; onListenFailed: () => void }
+): (() => void) =>
+  subscribeToEvent(
+    events.syncLinkingRequestedEvent,
+    callback,
+    registration?.onListening,
+    registration?.onListenFailed
+  )
 
 /** `onListening` runs once the event reaches this page; a decision sent before then reaches nobody. */
 export const onVaultBindingChanged = (

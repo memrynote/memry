@@ -37,6 +37,7 @@ export function QrLinking({ onCancel }: QrLinkingProps): React.JSX.Element {
   const [session, setSession] = useState<QrSession | null>(null)
   const [error, setError] = useState<string | null>(null)
   const request = useRef<AbortController | null>(null)
+  const stopListening = useRef<(() => void) | null>(null)
   const activeSession = useRef<string | null>(null)
   const [scan, setScan] = useState<LinkingRequestEvent | null>(null)
 
@@ -75,16 +76,36 @@ export function QrLinking({ onCancel }: QrLinkingProps): React.JSX.Element {
       })
   }, [t])
 
+  const listenForScans = useCallback(() => {
+    stopListening.current?.()
+    stopListening.current = onLinkingRequest(
+      (event) => {
+        if (event.sessionId === activeSession.current) setScan(event)
+      },
+      {
+        onListening: generateQr,
+        onListenFailed: () => {
+          setError(t('qrLinking.generateFailed'))
+          setQrState('error')
+        }
+      }
+    )
+  }, [generateQr, t])
+
   useEffect(() => {
-    const stop = onLinkingRequest((event) => {
-      if (event.sessionId === activeSession.current) setScan(event)
-    }, generateQr)
+    listenForScans()
     return () => {
-      stop()
+      stopListening.current?.()
+      stopListening.current = null
       activeSession.current = null
       request.current?.abort()
     }
-  }, [generateQr])
+  }, [listenForScans])
+
+  const retry = () => {
+    setQrState('loading')
+    listenForScans()
+  }
 
   return (
     <div className="flex flex-col items-center gap-5">
@@ -97,7 +118,12 @@ export function QrLinking({ onCancel }: QrLinkingProps): React.JSX.Element {
         </DialogDescription>
       </div>
 
-      <QrDisplay qrState={qrState} session={session} error={error} onRegenerate={generateQr}>
+      <QrDisplay
+        qrState={qrState}
+        session={session}
+        error={error}
+        onRegenerate={qrState === 'error' ? retry : generateQr}
+      >
         {scan && scan.sessionId === session?.sessionId && (
           <LinkingApprovalDialog
             open
