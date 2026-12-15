@@ -15,10 +15,11 @@ use memry_desktop::seams::transport::NativeTransport;
 use memry_desktop::telemetry::events::TelemetryEvent;
 use memry_desktop::telemetry::service::{self, Context, Service};
 
+use super::completion;
 use super::status::{MigrationState, MigrationStatus};
 use super::{
-    Backend, LazyTelemetry, Migration, MigrationFailure, TelemetrySink, completed_body,
-    locale_after_import, update_script,
+    Backend, LazyTelemetry, Migration, MigrationFailure, TelemetrySink, locale_after_import,
+    update_script,
 };
 
 /// Answers each run with the next outcome of its script, after the run's progress updates, and
@@ -416,7 +417,7 @@ fn the_completion_message_names_each_kept_vault_and_what_did_not_move() {
         ],
     );
 
-    let body = completed_body("en", &report, backup);
+    let body = completion::message("en", &report, backup).body;
 
     assert_eq!(
         body,
@@ -428,7 +429,7 @@ fn the_completion_message_names_each_kept_vault_and_what_did_not_move() {
     );
     let single = tempfile::tempdir().unwrap();
     let one = write_report(single.path(), &[("/vaults/Work", VaultStatus::Kept)]);
-    assert!(completed_body("en", &one, backup).contains(
+    assert!(completion::message("en", &one, backup).body.contains(
         "This vault keeps the copy moved earlier, because MemryNote already opened \
              it:\n/vaults/Work\n"
     ));
@@ -438,7 +439,7 @@ fn the_completion_message_names_each_kept_vault_and_what_did_not_move() {
             "{locale} has its own text"
         );
         for file in [&one, &report] {
-            let body = completed_body(locale, file, backup);
+            let body = completion::message(locale, file, backup).body;
             assert!(
                 body.contains("/vaults/Work\n")
                     && body.contains("/electron-profile")
@@ -462,10 +463,58 @@ fn without_a_kept_vault_the_completion_message_says_everything_moved() {
             ("/vaults/Old", VaultStatus::AlreadyImported),
         ],
     );
-    assert_eq!(completed_body("en", &report, backup), everything);
+    assert_eq!(completion::message("en", &report, backup).body, everything);
     // A run that read no profile writes no report.
     let missing = dir.path().join("none.json");
-    assert_eq!(completed_body("en", &missing, backup), everything);
+    assert_eq!(completion::message("en", &missing, backup).body, everything);
+}
+
+#[test]
+fn completion_distinguishes_named_omissions_from_sync_holds() {
+    use serde_json::json;
+
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join(REPORT_FILE);
+    let mut report = json!({
+        "version": 1,
+        "vaults": [{"path": "Home", "status": "imported", "stage": {
+            "tables": {"index.db/note_cache": {"class": "rebuild", "dropped": 7}},
+            "dropped": {"eventkitEvents": 0},
+            "notices": {"canvasDocumentsMoved": 1}
+        }}]
+    });
+    let read = |report: &serde_json::Value| {
+        std::fs::write(&path, report.to_string()).unwrap();
+        completion::message("en", &path, std::path::Path::new("Electron"))
+    };
+    assert!(!read(&report).show_report);
+
+    report["vaults"][0]["stage"]["dropped"] = json!({
+        "canvasesWithoutDocument": 1, "unknownFieldsWithoutRecord": 2, "overSyncCapQueueRows": 1
+    });
+    let warning = read(&report);
+    assert!(warning.show_report);
+    assert!(
+        warning
+            .body
+            .contains("wasn't imported:\nCanvases\nMetadata")
+    );
+    assert!(warning.body.contains("imported but are too large to sync"));
+    assert!(warning.body.ends_with(&*path.to_string_lossy()));
+
+    report["vaults"][0]["stage"]["dropped"] = json!({});
+    report["vaults"][0]["stage"]["notices"]["canvasesOverSyncCap"] = json!(1);
+    let held_only = read(&report);
+    assert!(held_only.show_report);
+    assert!(
+        held_only
+            .body
+            .contains("imported but are too large to sync")
+    );
+    assert!(!held_only.body.contains("wasn't imported"));
+
+    report["failure"] = json!({"check": "vault", "message": "failed"});
+    assert!(!read(&report).show_report);
 }
 
 #[derive(Clone, Default)]
@@ -488,7 +537,7 @@ impl std::io::Write for Logged {
 fn an_unreadable_report_gives_the_plain_completion_message_and_a_warning() {
     let dir = tempfile::tempdir().unwrap();
     let backup = std::path::Path::new("/electron-profile");
-    let everything = completed_body("en", &dir.path().join("none.json"), backup);
+    let everything = completion::message("en", &dir.path().join("none.json"), backup).body;
     let kept = write_report(dir.path(), &[("/vaults/Work", VaultStatus::Kept)]);
     let mut old: serde_json::Value =
         serde_json::from_slice(&std::fs::read(&kept).unwrap()).unwrap();
@@ -510,7 +559,7 @@ fn an_unreadable_report_gives_the_plain_completion_message_and_a_warning() {
             .finish();
         let body = tracing::subscriber::with_default(subscriber, || {
             tracing::callsite::rebuild_interest_cache();
-            completed_body("en", &report, backup)
+            completion::message("en", &report, backup).body
         });
         assert_eq!(body, everything, "{}", report.display());
         let text = String::from_utf8(logged.0.lock().unwrap().clone()).unwrap();
