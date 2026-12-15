@@ -10,7 +10,7 @@ use crate::index_support;
 #[allow(unused_imports)]
 use crate::vault_env;
 
-#[path = "project_note_rename_order.rs"]
+#[path = "project_note_files/rename_order.rs"]
 mod rename_order;
 
 use std::sync::Arc;

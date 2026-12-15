@@ -325,6 +325,13 @@ impl Session {
         self.current().map(|open| f(&open))
     }
 
+    /// Runs an operation queued for this exact open, not for a replacement or reopen of the
+    /// same vault. As with [`Self::with_current`], the operation must not run from a hook.
+    pub fn with_open<T>(&self, expected: &OpenVault, f: impl FnOnce() -> T) -> Option<T> {
+        self.with_current(|current| Arc::ptr_eq(&current.vault, &expected.vault).then(f))
+            .flatten()
+    }
+
     /// Runs `f` with the open vault's path, if any, queued behind a running open, close or
     /// switch like they are (`runVaultLifecycleOperation`); never call it from a hook.
     pub fn exclusive<T>(&self, f: impl FnOnce(Option<&Path>) -> T) -> T {
