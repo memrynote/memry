@@ -102,7 +102,10 @@ function readQueries(file) {
   return values
 }
 
-function readMemory(file, scenario, side) {
+export const MEMORY_RUNS = 3
+export const MEMORY_IDLE_SECONDS = 60
+
+function readMemory(file, scenario, side, acceptance) {
   const report = readJson(file, 'measure-memory')
   // A report from before `--scenario` and `--electron` names neither: Tauri, scenario home.
   const named = report.meta?.scenario ?? 'home'
@@ -112,6 +115,14 @@ function readMemory(file, scenario, side) {
   const build = report.meta?.build ?? 'tauri'
   if (build !== side) {
     throw new Error(`${file} measured the ${build} build, not ${side}`)
+  }
+  if (acceptance) {
+    if (report.meta?.runs !== MEMORY_RUNS || report.runs.length !== MEMORY_RUNS) {
+      throw new Error(`${file}: meta.runs and runs.length must both be ${MEMORY_RUNS}`)
+    }
+    if (report.meta?.idleSeconds !== MEMORY_IDLE_SECONDS) {
+      throw new Error(`${file}: meta.idleSeconds must be ${MEMORY_IDLE_SECONDS}`)
+    }
   }
   // #3558 Acceptance: the report shows the web view subtotal.
   if (!Number.isFinite(report.median?.webviewMiB)) {
@@ -151,18 +162,24 @@ function readSyncPass(file, side) {
 export const PRODUCERS = {
   'launch-bench': { option: 'launch', read: readLaunch },
   vault_queries: { option: 'queries', read: readQueries },
-  'memory-home': { option: 'memory-home', read: (file, side) => readMemory(file, 'home', side) },
-  'memory-note': { option: 'memory-note', read: (file, side) => readMemory(file, 'note', side) },
+  'memory-home': {
+    option: 'memory-home',
+    read: (file, side, acceptance) => readMemory(file, 'home', side, acceptance)
+  },
+  'memory-note': {
+    option: 'memory-note',
+    read: (file, side, acceptance) => readMemory(file, 'note', side, acceptance)
+  },
   'ui-probe': { option: 'ui-probe', read: readUiProbe },
   'sync-pass': { option: 'sync', read: readSyncPass }
 }
 
 /** Producer outputs keyed by producer, each a Map of metric to value or to an absence reason. */
-export function readInputs(inputs, side = 'tauri') {
+export function readInputs(inputs, side = 'tauri', { acceptance = true } = {}) {
   const values = {}
   for (const [producer, file] of Object.entries(inputs)) {
     if (file !== undefined) {
-      values[producer] = PRODUCERS[producer].read(path.resolve(file), side)
+      values[producer] = PRODUCERS[producer].read(path.resolve(file), side, acceptance)
     }
   }
   return values
@@ -269,7 +286,7 @@ function limitText({ budget, comparison, limit }) {
   return `${limit}x electron`
 }
 
-function table(rows) {
+function table(rows, sets) {
   const lines = [
     '| budget | metric | value | reference | limit | result |',
     '| --- | --- | ---: | ---: | ---: | --- |'
@@ -281,6 +298,18 @@ function table(rows) {
     lines.push(
       `| ${row.id} | ${budget.producer} ${budget.metric} | ${shown} | ${ref} | ${limitText(row)} | ${row.result} |`
     )
+  }
+  if (sets) {
+    const subtotal = (side, producer) => {
+      const value = side?.[producer]?.get('webview_mib')
+      return Number.isFinite(value) ? `${format(value)} MiB` : '-'
+    }
+    lines.push('', '| Release WebView subtotal | Tauri | Electron |', '| --- | ---: | ---: |')
+    for (const producer of ['memory-home', 'memory-note']) {
+      lines.push(
+        `| ${producer} webview_mib | ${subtotal(sets.tauri, producer)} | ${subtotal(sets.electron, producer)} |`
+      )
+    }
   }
   return lines.join('\n')
 }
@@ -316,12 +345,12 @@ function miss(row, inputs) {
  * The gate over `budgets` for `machine`, given producer input files keyed by producer and the
  * optional values files `electron` and `ciBaseline`.
  */
-export function check(budgets, machine, inputs, { electron, ciBaseline } = {}) {
+export function check(budgets, machine, inputs, { electron, ciBaseline, acceptance = true } = {}) {
   if (!MACHINE_PATTERN.test(machine) || !budgets.some((budget) => appliesTo(budget, machine))) {
     throw new Error(`perf/budgets.json has no budget for machine "${machine}"`)
   }
   const sets = {
-    tauri: readInputs(inputs),
+    tauri: readInputs(inputs, 'tauri', { acceptance }),
     electron: electron === undefined ? null : readValues(electron),
     ciBaseline: ciBaseline === undefined ? null : readValues(ciBaseline)
   }
@@ -334,7 +363,7 @@ export function check(budgets, machine, inputs, { electron, ciBaseline } = {}) {
     reported === 0
       ? []
       : [`no runner baseline (--ci-baseline): ${reported} rows reported, not gated`]
-  return { rows, table: table(rows), failures, notes, values: sets.tauri }
+  return { rows, table: table(rows, acceptance ? sets : null), failures, notes, values: sets.tauri }
 }
 
 export function loadBudgets() {
@@ -362,11 +391,13 @@ function main(argv) {
   // The gate checks Tauri; Electron's numbers only become a values file.
   const sides = values.machine === undefined ? ['tauri', 'electron'] : ['tauri']
   if (!sides.includes(side)) throw new Error(USAGE)
+  // Standalone comparisons and exports also read historical, non-acceptance runs.
   if (values.machine === undefined) {
-    writeValues(readInputs(inputs, side), values['values-out'], { side })
+    writeValues(readInputs(inputs, side, { acceptance: false }), values['values-out'], { side })
     return 0
   }
   const result = check(loadBudgets(), values.machine, inputs, {
+    acceptance: false,
     electron: values.electron,
     ciBaseline: values['ci-baseline']
   })

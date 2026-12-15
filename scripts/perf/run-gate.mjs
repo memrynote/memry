@@ -34,6 +34,8 @@ import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 
 import {
+  MEMORY_IDLE_SECONDS,
+  MEMORY_RUNS,
   PRODUCERS as READERS,
   appliesTo,
   check,
@@ -75,9 +77,9 @@ function producerSpecs({ app, e2eApp, electronApp, vault }) {
       appPath,
       ...at,
       '--runs',
-      '3',
+      String(MEMORY_RUNS),
       '--idle',
-      '60'
+      String(MEMORY_IDLE_SECONDS)
     ].concat(scenario === 'note' ? ['--scenario', 'note'] : [], extra),
     output: 'out'
   })
@@ -237,6 +239,7 @@ function differenceTable(dir, specs) {
                 : readInputs({ [producer]: file })[producer]
             return [producer, values]
           } catch (error) {
+            if (producer === 'memory-home') throw error
             console.error(`perf gate: ${side} difference row: ${error.message}`)
             return [producer, new Map()]
           }
