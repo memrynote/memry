@@ -153,6 +153,12 @@ function producerSpecs({ app, e2eApp, electronApp, vault }) {
   return [...tauri, ...e2e, ...electron]
 }
 
+function producerEnv(spec) {
+  // No producer inherits MEMRY_E2E: on an e2e build it moves the profile to the control file.
+  const { MEMRY_E2E: _e2e, ...env } = process.env
+  return { ...env, ...spec.env }
+}
+
 /**
  * Returns a private report line and the failure exit code. A failed producer (non-zero exit,
  * signal, timeout, spawn error) leaves no output even when it wrote a report: launch-bench
@@ -171,12 +177,10 @@ export function runProducer(spec, dir) {
     ...spec.args,
     ...(spec.output === 'out' ? [spec.outFlag ?? '--out', pending] : [])
   ]
-  // No producer inherits MEMRY_E2E: on an e2e build it moves the profile to the control file.
-  const { MEMRY_E2E: _e2e, ...env } = process.env
   console.log(`perf gate: ${spec.file}: ${[spec.command, ...args].join(' ')}`)
   const result = spawnSync(spec.command, args, {
     cwd: spec.cwd ?? ROOT,
-    env: { ...env, ...spec.env },
+    env: producerEnv(spec),
     encoding: 'utf8',
     maxBuffer: 64 * 1024 * 1024,
     timeout: PRODUCER_DEADLINE_MS,
@@ -200,6 +204,37 @@ export function runProducer(spec, dir) {
     if (printed.endsWith('.json') && existsSync(printed)) copyFileSync(printed, file)
   }
   return { line: `${spec.file}: ${status}${existsSync(file) ? '' : ', no output'}` }
+}
+
+// Only the hosted gate opts in. Check the compiler too: an emulated toolchain can
+// report a different host from the runner, even when the target is installed.
+function prepareQueries(runner, target, query) {
+  const native = {
+    'macos-15': 'macOS/ARM64/aarch64-apple-darwin',
+    'windows-2022': 'Windows/X64/x86_64-pc-windows-msvc',
+    'ubuntu-22.04': 'Linux/X64/x86_64-unknown-linux-gnu',
+    'windows-11-arm': 'Windows/ARM64/aarch64-pc-windows-msvc'
+  }
+  const { RUNNER_ENVIRONMENT, RUNNER_OS, RUNNER_ARCH } = process.env
+  if (
+    RUNNER_ENVIRONMENT !== 'github-hosted' ||
+    native[runner] !== `${RUNNER_OS}/${RUNNER_ARCH}/${target}`
+  ) {
+    throw new Error('Query target must match the native hosted runner')
+  }
+  const compiler = spawnSync('rustc', ['-vV'], { cwd: query.cwd, encoding: 'utf8' })
+  if (compiler.status !== 0 || !compiler.stdout.split(/\r?\n/).includes(`host: ${target}`)) {
+    throw new Error('Query target must match the native Rust host')
+  }
+
+  // Compile under the job deadline before any measurements. Only runProducer executes it.
+  query.args.push('--target', target)
+  const build = spawnSync(query.command, [...query.args, '--no-run'], {
+    cwd: query.cwd,
+    env: producerEnv(query),
+    stdio: 'ignore'
+  })
+  if (build.status !== 0) throw new Error('Failed to precompile vault_queries')
 }
 
 const filesOf = (dir, side, specs, producers = Object.keys(READERS)) =>
@@ -332,6 +367,7 @@ export function runGate(argv) {
         .map((name) => [name, { type: 'string' }])
         .concat([
           ['ci-evidence', { type: 'boolean' }],
+          ['query-target', { type: 'string' }],
           ['report-unbaselined', { type: 'boolean' }],
           ['baselines', { type: 'string', default: path.join(ROOT, 'perf/baselines') }],
           ['ci-baselines', { type: 'string', default: path.join(ROOT, 'perf/ci-baselines') }]
@@ -378,6 +414,10 @@ export function runGate(argv) {
   const toRun = specs.filter(
     (spec) => !spec.shared && (spec.side !== 'electron' || options['electron-app'])
   )
+  if (fresh && options['query-target'] !== undefined) {
+    const query = toRun.find((spec) => spec.side === 'tauri' && spec.producer === 'vault_queries')
+    prepareQueries(options.ci, options['query-target'], query)
+  }
   const ran = fresh
     ? toRun.map((spec) => ({ producer: spec.producer, ...runProducer(spec, dir) }))
     : [{ line: `gated ${dir} (--from)` }]

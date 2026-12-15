@@ -47,7 +47,7 @@ jobs:
     if: github.event_name != 'pull_request' || (contains(github.event.pull_request.labels.*.name, 'perf') && (github.event.action != 'labeled' || github.event.label.name == 'perf'))
     runs-on: ${{ matrix.os }}
     # Two LTO release builds, the bench build and the producers.
-    timeout-minutes: 300
+    timeout-minutes: 360
     strategy:
       max-parallel: 1
       fail-fast: false
@@ -207,7 +207,7 @@ jobs:
           reports=$(mktemp -d "$RUNNER_TEMP/perf-reports.XXXXXXXX")
           args=(--ci-evidence --report-unbaselined --ci "${{ matrix.os }}" --app "$RUNNER_TEMP/perf-app/release/${{ matrix.binary }}"
             --e2e-app "$RUNNER_TEMP/perf-app/e2e/${{ matrix.binary }}" --vault "$RUNNER_TEMP/bench-vault"
-            --out "$RUNNER_TEMP/perf-run" --reports "$reports")
+            --query-target "${{ matrix.triple }}" --out "$RUNNER_TEMP/perf-run" --reports "$reports")
           if [ "$LIVE_AB" = true ]; then
             args+=(--electron-app "${ELECTRON_APP:?missing installed Electron path}")
           fi

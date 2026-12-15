@@ -355,6 +355,117 @@ describe('perf:gate', () => {
     assert.match(result.stderr, /total_mib \(memory-note\) cannot be compared with Electron/)
   })
 
+  it('builds only the native hosted query bench before sampling and executes it once', (t) => {
+    t.mock.method(console, 'log', () => {})
+    t.mock.method(console, 'error', () => {})
+    const source = runDir('native-inputs')
+    const env = process.env
+    const calls = []
+    let host
+    let buildStatus = 0
+    const spawn = t.mock.method(childProcess, 'spawnSync', (command, args, options) => {
+      calls.push({ command, args: [...args], cwd: options.cwd })
+      if (command === 'rustc') return { status: 0, stdout: `rustc 1.98.1\r\nhost: ${host}\r\n` }
+      if (args.includes('--no-run')) return { status: buildStatus }
+      if (args.includes('bench')) {
+        return { status: 0, stdout: readFileSync(path.join(source, 'queries.txt'), 'utf8') }
+      }
+      if (args.includes('--json') || args.includes('--out')) {
+        const out = args.at(-1)
+        writeFileSync(out, readFileSync(path.join(source, path.basename(out))))
+        return { status: 0 }
+      }
+      return {
+        status: 0,
+        stdout: path.join(source, args.includes('probe') ? 'launch-e2e.json' : 'launch.json')
+      }
+    })
+    syncBuiltinESMExports()
+    const bench = ['bench', '-p', 'memry-desktop', '--bench', 'vault_queries']
+    const fresh = (runner, name) => [
+      ...bootstrap,
+      '--ci',
+      runner,
+      '--app',
+      'release',
+      '--e2e-app',
+      'probe',
+      '--out',
+      path.join(root, name),
+      '--reports',
+      path.join(root, name, 'reports')
+    ]
+    try {
+      for (const [runner, os, arch, triple] of [
+        ['macos-15', 'macOS', 'ARM64', 'aarch64-apple-darwin'],
+        ['windows-2022', 'Windows', 'X64', 'x86_64-pc-windows-msvc'],
+        ['ubuntu-22.04', 'Linux', 'X64', 'x86_64-unknown-linux-gnu'],
+        ['windows-11-arm', 'Windows', 'ARM64', 'aarch64-pc-windows-msvc']
+      ]) {
+        process.env = {
+          ...env,
+          RUNNER_ENVIRONMENT: 'github-hosted',
+          RUNNER_OS: os,
+          RUNNER_ARCH: arch
+        }
+        host = triple
+        calls.length = 0
+        const args = [...fresh(runner, runner), '--query-target', triple]
+        assert.equal(runGate(args), 0)
+        const measured = [...bench, '--target', triple]
+        assert.deepEqual(
+          calls.filter((c) => c.command === 'cargo' && c.args[0] === 'bench').map((c) => c.args),
+          [[...measured, '--no-run'], measured]
+        )
+        assert.deepEqual(calls[1].args, [...measured, '--no-run'])
+        assert.ok(
+          calls
+            .filter((c) => c.args.includes('--target'))
+            .every(
+              (c) =>
+                c.command === 'cargo' && c.args[0] === 'bench' && path.basename(c.cwd) === 'crates'
+            )
+        )
+        calls.length = 0
+        assert.equal(runGate([...args, '--from', path.join(root, runner)]), 0)
+        assert.deepEqual(calls, [])
+      }
+      calls.length = 0
+      assert.equal(runGate(fresh('ubuntu-22.04', 'ordinary')), 0)
+      assert.deepEqual(
+        calls.filter((c) => c.args[0] === 'bench').map((c) => c.args),
+        [bench]
+      )
+      calls.length = 0
+      process.env.RUNNER_OS = 'Windows'
+      process.env.RUNNER_ARCH = 'ARM64'
+      const armArgs = [...fresh('windows-11-arm', 'arm'), '--query-target']
+      const arm = [...armArgs, 'aarch64-pc-windows-msvc']
+      host = 'x86_64-pc-windows-msvc'
+      assert.throws(() => runGate([...armArgs, host]), /native/)
+      assert.throws(() => runGate(arm), /native/)
+      host = 'aarch64-pc-windows-msvc'
+      process.env.RUNNER_ARCH = 'X64'
+      assert.throws(() => runGate(arm), /native/)
+      process.env.RUNNER_ARCH = 'ARM64'
+      process.env.RUNNER_ENVIRONMENT = 'self-hosted'
+      assert.throws(() => runGate(arm), /native/)
+      assert.ok(calls.every((c) => c.command === 'rustc'))
+      process.env.RUNNER_ENVIRONMENT = 'github-hosted'
+      calls.length = 0
+      buildStatus = 1
+      assert.throws(() => runGate(arm), /precompile/)
+      assert.deepEqual(
+        calls.map((c) => c.command),
+        ['rustc', 'cargo']
+      )
+    } finally {
+      process.env = env
+      spawn.mock.restore()
+      syncBuiltinESMExports()
+    }
+  })
+
   it('publishes only the failed UI phase, never producer text or discarded samples', (t) => {
     t.mock.method(console, 'log', () => {})
     t.mock.method(console, 'error', () => {})
