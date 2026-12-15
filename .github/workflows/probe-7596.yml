@@ -1,0 +1,87 @@
+name: Probe 7596
+on:
+  push:
+    branches: [perf/ui-probe-runs]
+    paths: [.github/workflows/probe-7596.yml]
+permissions:
+  contents: read
+jobs:
+  probe:
+    if: github.repository == 'memrynote/memry' && github.event.repository.private == false
+    runs-on: macos-15
+    timeout-minutes: 220
+    env:
+      MEMRY_ENV: development
+      RUSTUP_TOOLCHAIN: 1.98.1
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          ref: d001231f3c80711ade0511e9d8ac7dfef21f8cb8
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - uses: ./.github/actions/setup-pnpm
+      - name: Focused checks
+        run: |
+          test "${{ runner.environment }}" = github-hosted
+          test "$RUNNER_ARCH" = ARM64
+          test "$(git rev-parse HEAD)" = d001231f3c80711ade0511e9d8ac7dfef21f8cb8
+          export MEMRY_APP_DATA_DIR="$RUNNER_TEMP/check-data" MEMRY_ELECTRON_PROFILE_DIR="$RUNNER_TEMP/check-profile"
+          mkdir "$MEMRY_APP_DATA_DIR" "$MEMRY_ELECTRON_PROFILE_DIR"
+          pnpm install --frozen-lockfile --ignore-scripts --filter "@memry/desktop-tauri..."
+          node --test scripts/perf/run-ui-probe.test.mjs apps/desktop-tauri/scripts/{webdriver-client,perf/ui-probe}.test.mjs
+      - name: Build unbundled perf app and seed synthetic vault
+        run: |
+          rustup toolchain install 1.98.1 --profile minimal
+          (cd crates && cargo xtask seed bench --vault "$RUNNER_TEMP/corpus" --count 10000 --seed 42)
+          pnpm --filter @memry/desktop-tauri build:e2e:perf
+          test -x crates/target/release/MemryNote
+      - name: Fetch pinned public baseline
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 2 -o baseline.zip https://github.com/memrynote/memry/releases/download/v2026-12-11.2/MemryNote-2026.1211.2-arm64.zip
+          echo 'fcdb537b90e1b3f8534e9eff0a7ce5e95ee01b2adc2190e9182659bb8839b6d9  baseline.zip' | shasum -a 256 -c -
+          ditto -x -k baseline.zip baseline
+          test -d baseline/MemryNote.app
+      - name: Run the gate producer
+        shell: bash
+        run: |
+          set -euo pipefail
+          root=$(mktemp -d "$RUNNER_TEMP/probe.XXXXXXXX")
+          export MEMRY_APP_DATA_DIR="$root/app" MEMRY_ELECTRON_PROFILE_DIR="$root/profile" MEMRY_E2E=1
+          mkdir "$MEMRY_APP_DATA_DIR" "$MEMRY_ELECTRON_PROFILE_DIR"
+          test "$MEMRY_APP_DATA_DIR" != "$MEMRY_ELECTRON_PROFILE_DIR"
+          kc="$root/probe.keychain-db"
+          pw=$(openssl rand -hex 24)
+          security create-keychain -p "$pw" "$kc"
+          trap 'security delete-keychain "$kc"' EXIT
+          security list-keychains -d user -s "$kc"
+          security default-keychain -d user -s "$kc"
+          security unlock-keychain -p "$pw" "$kc"
+          unset pw
+          security set-keychain-settings -lut 7200 "$kc"
+          test "$(security list-keychains -d user | tr -d ' "')" = "$kc"
+          sleep 180
+          node -e 'const load=require("os").loadavg(); console.log(load); if (load[0]>=6) process.exit(1)'
+          if ! node scripts/perf/run-ui-probe.mjs --app both --electron-app "$RUNNER_TEMP/baseline/MemryNote.app" --vault "$RUNNER_TEMP/corpus" --tauri-binary "$PWD/crates/target/release/MemryNote" --json "$root/result.json" >"$root/log" 2>&1; then
+            grep -Eo 'ECONNRESET|ECONNREFUSED|fetch failed|no reply|no renderer page|agent-app [a-z]+ exited [0-9]+|inbox_search found no captures|[a-z_]+ expected [0-9]+ of [0-9]+, got [0-9]+ of [0-9]+|timed out waiting for [A-Za-z ]+|indexed [0-9]+ of [0-9]+|[a-z_]+( [0-9]+)? failed|[a-z-]+\.m?js:[0-9]+:[0-9]+|lost focus|never showed|typed [0-9]+ keys|never completed|script timeout' "$root/log" | head -25 || true
+            exit 1
+          fi
+          node - "$root/result.json" <<'JS'
+          const data = require(process.argv[2])
+          const assert = require('node:assert/strict')
+          for (const app of ['tauri','electron']) {
+            const r = data.apps[app]
+            assert.equal(r.typing.n,300)
+            assert.equal(r.switches.n,50)
+            if(app==='tauri') assert.equal(r.echo.n,3000)
+            else assert.equal(r.echo,null)
+            for(const k of ['notes_list','tasks_list','inbox_list','calendar_get_range','search_query','inbox_search']) {
+              assert.equal(r.commands[k].n,20)
+              for(const p of ['p50','p95']) assert.ok(Number.isFinite(r.metrics[k+'_'+p+'_ms']))
+            }
+          }
+          console.log('PROBE_JSON '+JSON.stringify(data,(k,v)=>typeof v==='string' && !['startedAt','os','arch'].includes(k) ? undefined : v))
+          JS
+          node -p 'require("os").loadavg()'
