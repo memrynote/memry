@@ -23,7 +23,6 @@ import { useSync } from '@/contexts/sync-context'
 import { useSyncStatus } from '@/hooks/use-sync-status'
 import { SetupWizard } from './setup-wizard'
 import { QrLinking } from '@/components/sync/qr-linking'
-import { LinkingApprovalDialog } from '@/components/sync/linking-approval-dialog'
 import { DeviceList } from '@/components/sync/device-list'
 import { UnsentNotesList } from '@/components/settings/unsent-notes-list'
 import { syncService } from '@/services/sync-service'
@@ -296,7 +295,7 @@ export function AccountSettings() {
   const { t } = useT('settings')
   const { t: tCommon } = useT('common')
   const { state, logout } = useAuth()
-  const { linkingRequest, clearLinkingRequest, triggerSync } = useSync()
+  const { triggerSync } = useSync()
   const syncStatus = useSyncStatus()
   const [storage, setStorage] = useState<StorageBreakdownResult | null>(null)
   const [billing, setBilling] = useState<BillingStatusDto | null>(null)
@@ -304,7 +303,10 @@ export function AccountSettings() {
   const [activationPending, setActivationPending] = useState(false)
   const [showSignOutDialog, setShowSignOutDialog] = useState(false)
   const [signingOut, setSigningOut] = useState(false)
-  const [showLinkingQr, setShowLinkingQr] = useState(false)
+  const [qrOwner, setQrOwner] = useState<string | null>(null)
+  const accountDevice = state.status === 'authenticated' ? (state.deviceId ?? state.email) : null
+  const showLinkingQr = qrOwner !== null && qrOwner === accountDevice
+  if (qrOwner !== null && !showLinkingQr) setQrOwner(null)
   const [isBillingRefreshing, setIsBillingRefreshing] = useState(false)
   const [isCheckoutStarting, setIsCheckoutStarting] = useState(false)
   const [isPortalOpening, setIsPortalOpening] = useState(false)
@@ -389,6 +391,7 @@ export function AccountSettings() {
   }, [loadStorage, state.status])
 
   const handleSignOut = useCallback(async () => {
+    setQrOwner(null)
     setSigningOut(true)
     try {
       await logout()
@@ -609,7 +612,7 @@ export function AccountSettings() {
             <Button
               variant="outline"
               size="sm"
-              onClick={() => setShowLinkingQr(true)}
+              onClick={() => setQrOwner(accountDevice)}
               className="h-6 px-2 text-xs/4"
             >
               {t('devices.linkNew')}
@@ -800,7 +803,7 @@ export function AccountSettings() {
         </AlertDialogContent>
       </AlertDialog>
 
-      <Dialog open={showLinkingQr} onOpenChange={setShowLinkingQr}>
+      <Dialog open={showLinkingQr} onOpenChange={(open) => setQrOwner(open ? accountDevice : null)}>
         <DialogContent className="sm:max-w-[400px] rounded-xl">
           {/* Without a plan nothing syncs, so a linked device would open an empty vault. */}
           {linkNeedsPlan ? (
@@ -819,25 +822,11 @@ export function AccountSettings() {
                 onRefreshBilling={() => void handleRefreshBilling()}
               />
             </div>
-          ) : (
-            <QrLinking onCancel={() => setShowLinkingQr(false)} />
-          )}
+          ) : showLinkingQr ? (
+            <QrLinking onCancel={() => setQrOwner(null)} />
+          ) : null}
         </DialogContent>
       </Dialog>
-
-      <LinkingApprovalDialog
-        open={!!linkingRequest}
-        event={linkingRequest}
-        onApprove={() => {
-          setShowLinkingQr(false)
-          clearLinkingRequest()
-          toast.success(t('account.toasts.deviceLinked'))
-        }}
-        onReject={() => {
-          setShowLinkingQr(false)
-          clearLinkingRequest()
-        }}
-      />
     </div>
   )
 }

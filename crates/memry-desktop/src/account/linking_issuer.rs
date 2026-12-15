@@ -149,9 +149,11 @@ impl Issuer {
 impl AccountService {
     /// `GENERATE_LINKING_QR`: replace a pending code and start the socket-independent watch.
     pub async fn generate_linking_qr(&self) -> Result<LinkingQr, AccountError> {
+        let term = self.term().ok_or(AccountError::LinkSessionExpired)?;
         let issuer = &self.linking.issuer;
         let _operation = issuer.operation.lock().await;
-        lock(&issuer.invite).take();
+        self.write_in_term(term, || lock(&issuer.invite).take())
+            .ok_or(AccountError::LinkSessionExpired)?;
         let invite = issuer.approver.initiate().await?;
         let expires_in = u64::try_from(invite.expires_at.saturating_sub(now_s())).unwrap_or(0);
         let Some(deadline) = Instant::now().checked_add(Duration::from_secs(expires_in)) else {
@@ -162,13 +164,19 @@ impl AccountService {
             issuer.approver.cancel();
             return Err(AccountError::NoPendingLink);
         }
-        let mut active = lock(&issuer.invite);
-        *active = Some(Invite {
-            watch: issuer.watch(self.session.http(), invite.session_id.clone(), deadline),
-            id: invite.session_id.clone(),
-            deadline,
-            announced: false,
+        let installed = self.write_in_term(term, || {
+            let mut active = lock(&issuer.invite);
+            *active = Some(Invite {
+                watch: issuer.watch(self.session.http(), invite.session_id.clone(), deadline),
+                id: invite.session_id.clone(),
+                deadline,
+                announced: false,
+            });
         });
+        if installed.is_none() {
+            issuer.approver.cancel();
+            return Err(AccountError::LinkSessionExpired);
+        }
         Ok(LinkingQr {
             qr_data: invite.qr_payload,
             session_id: invite.session_id,
@@ -186,8 +194,13 @@ impl AccountService {
     pub async fn linking_sas(&self, session_id: &str) -> Result<String, AccountError> {
         let issuer = &self.linking.issuer;
         let _operation = issuer.operation.lock().await;
+        let term = self.term().ok_or(AccountError::LinkSessionExpired)?;
         issuer.check(session_id)?;
-        match issuer.approver.status().await? {
+        let status = issuer.approver.status().await?;
+        if self.term() != Some(term) {
+            return Err(AccountError::LinkSessionExpired);
+        }
+        match status {
             ApproverStatus::Scanned { sas_code } => Ok(sas_code),
             ApproverStatus::Waiting | ApproverStatus::Done => Err(AccountError::LinkNotScanned),
             ApproverStatus::Expired => Err(AccountError::LinkSessionExpired),
@@ -204,6 +217,7 @@ impl AccountService {
     ) -> Result<(), AccountError> {
         let issuer = &self.linking.issuer;
         let _operation = issuer.operation.lock().await;
+        self.term().ok_or(AccountError::LinkSessionExpired)?;
         issuer.check(session_id)?;
         // Consume the local invitation before awaiting approval. Core drops the ephemeral key
         // when the approval returns, including a refusal.

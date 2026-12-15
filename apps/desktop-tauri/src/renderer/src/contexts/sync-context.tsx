@@ -13,8 +13,6 @@ import { useAuth } from './auth-context'
 import { onVaultStatusChanged } from '@/services/vault-service'
 import {
   onDeviceRevoked,
-  onLinkingApproved,
-  onLinkingRequest,
   onSessionExpired,
   onVaultBindingChanged,
   onVaultRecoveryNeeded,
@@ -45,7 +43,6 @@ import { SessionExpiredDialog } from '@/components/sync/session-expired-dialog'
 import {
   isSessionEndedReason,
   type InitialSyncPhase,
-  type LinkingRequestEvent,
   type VaultRecoveryNeededEvent
 } from '@memry/contracts/ipc-events'
 import type {
@@ -286,8 +283,6 @@ interface SyncContextValue {
   pause: (surface: SyncControlSurface) => Promise<void>
   resume: (surface: SyncControlSurface) => Promise<void>
   clearError: () => void
-  linkingRequest: LinkingRequestEvent | null
-  clearLinkingRequest: () => void
   dismissDeviceRevoked: () => void
   vaultRecovery: VaultRecoveryNeededEvent | null
   clearVaultRecovery: () => void
@@ -330,7 +325,6 @@ export function SyncProvider({ children }: SyncProviderProps): React.JSX.Element
   const { t } = useT('errors')
   const { t: tSettings } = useT('settings')
   const [state, dispatch] = useReducer(syncReducer, initialState)
-  const [linkingRequest, setLinkingRequest] = useState<LinkingRequestEvent | null>(null)
   const [vaultRecovery, setVaultRecovery] = useState<VaultRecoveryNeededEvent | null>(null)
   const [reauthRequired, setReauthRequired] = useState(false)
   const [vaultBinding, setVaultBinding] = useState<VaultBindingState>(NEUTRAL_BINDING)
@@ -552,20 +546,6 @@ export function SyncProvider({ children }: SyncProviderProps): React.JSX.Element
     )
 
     cleanups.push(
-      onLinkingRequest((event) => {
-        if (cancelled) return
-        setLinkingRequest(event)
-      })
-    )
-
-    cleanups.push(
-      onLinkingApproved(() => {
-        if (cancelled) return
-        setLinkingRequest(null)
-      })
-    )
-
-    cleanups.push(
       onSecurityWarning((event) => {
         if (cancelled) return
         const message = event.permanent
@@ -674,10 +654,6 @@ export function SyncProvider({ children }: SyncProviderProps): React.JSX.Element
     dispatch({ type: 'CLEAR_ERROR' })
   }, [])
 
-  const clearLinkingRequest = useCallback(() => {
-    setLinkingRequest(null)
-  }, [])
-
   const dismissDeviceRevoked = useCallback(() => {
     dispatch({ type: 'RESET' })
   }, [])
@@ -713,8 +689,6 @@ export function SyncProvider({ children }: SyncProviderProps): React.JSX.Element
       pause,
       resume,
       clearError,
-      linkingRequest,
-      clearLinkingRequest,
       dismissDeviceRevoked,
       vaultRecovery,
       clearVaultRecovery,
@@ -728,8 +702,6 @@ export function SyncProvider({ children }: SyncProviderProps): React.JSX.Element
       pause,
       resume,
       clearError,
-      linkingRequest,
-      clearLinkingRequest,
       dismissDeviceRevoked,
       vaultRecovery,
       clearVaultRecovery,

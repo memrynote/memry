@@ -114,8 +114,9 @@ pub fn listen(
                 },
                 request = requests.recv() => match request {
                     Ok(event) => {
-                        if matches!(&event, AccountEvent::LinkingRequest { session_id, .. }
-                            if account.linking.issuer.check(session_id).is_ok())
+                        if account.term().is_some()
+                            && matches!(&event, AccountEvent::LinkingRequest { session_id, .. }
+                                if account.linking.issuer.check(session_id).is_ok())
                         {
                             emit(event);
                         }

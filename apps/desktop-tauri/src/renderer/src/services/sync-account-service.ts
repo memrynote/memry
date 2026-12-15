@@ -1,6 +1,5 @@
 import type {
   DeviceRevokedEvent,
-  LinkingApprovedEvent,
   LinkingRequestEvent,
   SessionExpiredEvent,
   VaultRecoveryNeededEvent
@@ -46,11 +45,10 @@ export const onSessionExpired = (callback: (event: SessionExpiredEvent) => void)
 export const onDeviceRevoked = (callback: (event: DeviceRevokedEvent) => void): (() => void) =>
   subscribeToEvent(events.syncDeviceRemovedEvent, callback)
 
-export const onLinkingRequest = (callback: (event: LinkingRequestEvent) => void): (() => void) =>
-  subscribeToEvent(events.syncLinkingRequestedEvent, callback)
-
-export const onLinkingApproved = (callback: (event: LinkingApprovedEvent) => void): (() => void) =>
-  subscribeToEvent(events.syncLinkingApprovedEvent, callback)
+export const onLinkingRequest = (
+  callback: (event: LinkingRequestEvent) => void,
+  onListening?: () => void
+): (() => void) => subscribeToEvent(events.syncLinkingRequestedEvent, callback, onListening)
 
 /** `onListening` runs once the event reaches this page; a decision sent before then reaches nobody. */
 export const onVaultBindingChanged = (

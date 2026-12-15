@@ -8,7 +8,7 @@
 use std::future::Future;
 use std::sync::Arc;
 use std::sync::mpsc;
-use std::time::Duration;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use memry_core::api::auth::AuthState;
 use memry_core::seams::secure_store::SecureStore;
@@ -42,6 +42,15 @@ fn snapshot(s: &Signed) -> Snapshot {
 
 /// A hang guard: a regression that never reaches the wait fails here instead of hanging the run.
 const HANG: Duration = Duration::from_secs(60);
+const INITIATE: &str = "/auth/linking/initiate";
+
+fn qr_answer() -> Value {
+    json!({
+        "sessionId": "2b2ad7c7-c177-4c89-bae7-8d01ec853224",
+        "expiresAt": SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_secs() + 60,
+        "linkingSecret": "unused-by-issuer",
+    })
+}
 
 async fn until(reached: impl Fn() -> bool) {
     tokio::time::timeout(HANG, async {
@@ -180,4 +189,46 @@ async fn a_refresh_while_the_logout_waits_reads_nothing() {
 
     assert!(!refreshed);
     assert_eq!(s.script.count("/sync/vaults"), 0);
+}
+
+#[tokio::test]
+async fn qr_issuance_during_logout_never_calls_initiate() {
+    let s = signed_in();
+    let _logout = s.script.held_answer(200, json!({}));
+    s.script.answer(200, qr_answer());
+
+    let result = tokio::select! {
+        biased;
+        _ = s.account.sign_out(&s.session) => panic!("the sign-out finished"),
+        issued = async {
+            until(|| s.script.called("/auth/logout")).await;
+            assert_eq!(s.account.session().state(), AuthState::Registered);
+            s.account.generate_linking_qr().await
+        } => issued,
+    };
+
+    assert!(result.is_err(), "the ending account was still issued a QR");
+    assert!(!s.script.called(INITIATE));
+}
+
+#[tokio::test]
+async fn qr_issuance_discards_a_response_that_crossed_logout_start() {
+    let s = signed_in();
+    let invite = s.script.held_answer(200, qr_answer());
+    s.script.answer(200, json!({}));
+
+    let ending = async {
+        until(|| s.script.called(INITIATE)).await;
+        let release_invite = async {
+            until(|| s.account.term().is_none()).await;
+            invite.notify_one();
+        };
+        tokio::join!(s.account.sign_out(&s.session), release_invite)
+            .0
+            .unwrap();
+    };
+    let (result, ()) = tokio::join!(s.account.generate_linking_qr(), ending);
+
+    assert!(result.is_err(), "an obsolete response installed an invite");
+    assert_eq!(s.account.session().state(), AuthState::SignedOut);
 }
