@@ -3728,6 +3728,8 @@ export type ExportNoteInput = {
 	noteId: string,
 	/**  On when absent. */
 	includeMetadata?: boolean | null,
+	includeProperties?: boolean | null,
+	includeComments?: boolean | null,
 	/**  The PDF page; the HTML export ignores it. */
 	pageSize?: PageSize | null,
 	/**  Off when absent. */

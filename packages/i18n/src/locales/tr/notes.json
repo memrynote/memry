@@ -1086,6 +1086,8 @@
     "selectPageSize": "Sayfa boyutunu seçin",
     "options": "Seçenekler",
     "includeMetadata": "Meta verileri dahil et (etiketler, tarihler)",
+    "includeProperties": "Özellikleri dahil et",
+    "includeComments": "Yorumları dahil et",
     "exporting": "Dışa aktarılıyor…",
     "exported": "Dışa aktarıldı!",
     "export": "Dışa aktar",

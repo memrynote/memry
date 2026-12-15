@@ -7,6 +7,7 @@
 use std::sync::LazyLock;
 
 use memry_core::markdown::schema::html_export::mask_raw_html_for_export;
+use memry_core::markdown::shared::critic_markup::{comment_ranges, parse_critic_markup};
 use memry_core::markdown::shared::markdown_code::{
     LegacyReading, mask_markdown_code, replace_markdown_comments,
 };
@@ -17,9 +18,48 @@ use super::marked::render_markdown;
 use super::{escape_html, js_trim};
 
 /// Converts note markdown to the HTML of the export's `.note-content`.
-pub(super) fn markdown_to_html(markdown: &str) -> String {
+pub(super) fn markdown_to_html(markdown: &str, include_comments: bool) -> (String, String) {
+    let mut marks = Vec::new();
+    let mut cleaned = String::new();
+    let mut last = 0;
+    if markdown.contains("{>>") {
+        // Review bodies can contain fences or HTML. Mask the review itself before asking
+        // Markdown which opening braces belong to literal code or hidden HTML comments.
+        let ranges: Vec<_> = comment_ranges(markdown).collect();
+        let mut probe = String::with_capacity(markdown.len());
+        for range in &ranges {
+            probe.push_str(&markdown[probe.len()..=range.start]);
+            probe.extend(std::iter::repeat_n('x', range.len() - 1));
+        }
+        probe.push_str(&markdown[probe.len()..]);
+        let mask = byte_mask(&replace_markdown_comments(
+            &probe,
+            &mut |source, _, _| " ".repeat(source.len()),
+            "<!--",
+            "<!--",
+            LegacyReading::default(),
+        ));
+        for range in ranges {
+            if mask.as_bytes().get(range.start) != Some(&b'{') {
+                continue;
+            }
+            let parsed = parse_critic_markup(&markdown[range.clone()]);
+            cleaned.push_str(&markdown[last..range.start]);
+            cleaned.push_str(&parsed.plain_text);
+            if include_comments {
+                marks.extend(parsed.marks);
+            }
+            last = range.end;
+        }
+    }
+    let body = if last == 0 {
+        markdown
+    } else {
+        cleaned.push_str(&markdown[last..]);
+        &cleaned
+    };
     let uncommented = replace_markdown_comments(
-        markdown,
+        body,
         &mut |_, _, block_goes_on| {
             if block_goes_on {
                 "<!---->".to_owned()
@@ -33,7 +73,10 @@ pub(super) fn markdown_to_html(markdown: &str) -> String {
     );
     let mask = mask_raw_html_for_export(&uncommented);
     let (body, notes) = render_footnotes(&replace_prose_wiki_links(&mask.markdown));
-    mask.finish(&(render_markdown(&body) + &notes))
+    (
+        mask.finish(&(render_markdown(&body) + &notes)),
+        super::details::comments(&marks),
+    )
 }
 
 /// `marked.parseInline`: the text as inline content, each line break a `<br>`.
