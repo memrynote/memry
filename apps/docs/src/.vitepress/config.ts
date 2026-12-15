@@ -238,6 +238,7 @@ function unifiedSidebar() {
         { text: 'Setting Up', link: '/contributing' },
         { text: 'Repo Workflow', link: '/contribute/workflow' },
         { text: 'Testing', link: '/contribute/testing' },
+        { text: 'Performance', link: '/contribute/performance' },
         { text: 'Desktop App', link: '/contribute/desktop-tauri' },
         { text: 'Electron profile format', link: '/contribute/electron-profile-format' },
         { text: 'Releasing', link: '/contribute/releasing' },
