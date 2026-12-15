@@ -610,15 +610,15 @@
       "parity": "inv08#5",
       "ownerStep": 32,
       "ownerIssue": 3549,
-      "corpus": "a Notion, Bear or Google Keep export zip",
-      "harness": null,
-      "harnessGap": "no test bounds the memory a zip import holds; crates/memry-desktop/src/import/zip.rs reads entries from disk on demand under a per-entry limit",
+      "corpus": "a Google Keep ZIP with two unreferenced 16 MiB stored assets (32 MiB total) followed by one small note",
+      "harness": "cargo test -p memry-desktop --test zip_import_streaming",
+      "harnessGap": null,
       "budgets": [
         {
           "kind": "invariant",
           "invariant": "zip parsing streams entries without loading the archive",
-          "test": null,
-          "source": "#3549 Performance: zip parsing streams entries without loading the archive"
+          "test": "crates/memry-desktop/tests/zip_import_streaming.rs::keep_imports_a_note_without_buffering_the_archive",
+          "source": "#3549 Performance: zip parsing streams entries without loading the archive. #7636 (8bde08581) passed: one note with the expected title and body reached the recording sink. Peak additional live Rust allocations stayed below 8 MiB, not an RSS bound. Buffering the outer ZIP with std::fs::read passed the note checks but failed the allocation bound."
         }
       ],
       "electronBaseline": null,
@@ -836,15 +836,15 @@
       "parity": "inv05#56",
       "ownerStep": 23,
       "ownerIssue": 3540,
-      "corpus": "a vault with AI on and the text model not yet loaded",
-      "harness": null,
-      "harnessGap": "no test proves a flush never waits on a model load yet",
+      "corpus": "one indexed synthetic note and a NoteFileChanged event with a fake loader blocked on the first model load",
+      "harness": "cargo test --offline -p memry-desktop --test integration embedding_lane::flush_does_not_wait_for_the_first_embedding_model_load -- --exact",
+      "harnessGap": null,
       "budgets": [
         {
           "kind": "invariant",
           "invariant": "loading the text model never runs on the flush barrier",
-          "test": null,
-          "source": "#3558 Context: embedding model load never on the flush barrier"
+          "test": "crates/memry-desktop/tests/embedding_lane/mod.rs::flush_does_not_wait_for_the_first_embedding_model_load",
+          "source": "#3558 Context: embedding model load never on the flush barrier. #7637 (aada2eb62) passed: the real ProjectionRuntime with NoteEmbeddingProjector reported settled at flush(Duration::ZERO) before loader release. The stored similarity vector then matched exactly. Setting background=false failed the flush assertion. This checks ordering, not real model latency."
         }
       ],
       "electronBaseline": null,
