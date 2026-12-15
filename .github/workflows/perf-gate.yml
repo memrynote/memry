@@ -11,8 +11,8 @@
 #
 # Nightly and workflow_dispatch require this file on the default branch. Until then, apply `perf`
 # to an open PR targeting feat/tauri-v2 that includes this workflow. Each subsequent push to the
-# labelled PR triggers another run (synchronize). Wait for the previous run and any local measurements
-# to finish first. A label event also replaces Desktop Tauri CI checks with skipped jobs.
+# labelled PR triggers another run (synchronize). Wait for the previous hosted matrix to finish.
+# Local Mac measurements may overlap it. A label event also replaces Desktop Tauri CI checks with skipped jobs.
 
 name: Perf Gate
 
@@ -49,7 +49,8 @@ jobs:
     # Two LTO release builds, the bench build and the producers.
     timeout-minutes: 360
     strategy:
-      max-parallel: 1
+      # One job per independent machine. Producers on each machine still run serially.
+      max-parallel: 4
       fail-fast: false
       matrix:
         include:
