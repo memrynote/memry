@@ -79,6 +79,9 @@ const contentAreaMocks = vi.hoisted(() => ({
   ),
   useSyncState: { status: 'error' },
   editorChanges: [] as unknown[],
+  getChanges: vi.fn(function (this: { editorChanges: unknown[] }) {
+    return this.editorChanges
+  }),
   yjsState: {
     // oxlint-disable-next-line typescript/no-unnecessary-type-assertion -- the compiler needs it: removing it fails typecheck because BlockNote's generic block types differ from what lint infers
     fragment: undefined as unknown,
@@ -253,10 +256,7 @@ vi.mock('@blocknote/shadcn', () => ({
     onChange: (editor: unknown, context: { getChanges: () => unknown[] }) => void
   }) => (
     <div data-testid="blocknote-view" data-editable={String(editable)}>
-      <button
-        type="button"
-        onClick={() => onChange(null, { getChanges: () => contentAreaMocks.editorChanges })}
-      >
+      <button type="button" onClick={() => onChange(null, contentAreaMocks)}>
         change
       </button>
       {/* BlockNote's shape: the id is on the block, the type on its content. */}
@@ -1662,6 +1662,25 @@ describe('ContentArea', () => {
     expect(windowMarks()).toEqual([['c-1', 9, 13]])
     expect(docMarks(doc)).toEqual([['c-1', 9, 13]])
   })
+
+  it.each([
+    { owner: true, remote: false },
+    { owner: false, remote: true }
+  ])(
+    'syncs without a task diff for local typing or non-owners (owner: $owner, remote: $remote)',
+    async ({ owner, remote }) => {
+      render(<ContentArea noteId="note-1" runSideEffects={owner} />)
+      contentAreaMocks.yjsState.isRemoteUpdateRef.current = remote
+      contentAreaMocks.editorChanges = [{ type: 'update', block: { id: 'para' } }]
+
+      await act(async () => {
+        fireEvent.click(screen.getByText('change'))
+      })
+
+      expect(contentAreaMocks.handleChange).toHaveBeenCalled()
+      expect(contentAreaMocks.getChanges).not.toHaveBeenCalled()
+    }
+  )
 
   // The note is open on two devices. The checkbox typed on one reaches the
   // other as a Yjs update; converting it there too made two rows for one line,
