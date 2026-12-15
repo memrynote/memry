@@ -28,8 +28,9 @@
 //! longer shared, so the item, its edit and its binding stay and only the queued push is dropped
 //! and logged, as Electron's failed push only logs (`local-sync-effects.ts:25-38`) and deletes on
 //! a pull listing the event cancelled (`sync-service.ts`). A refused delete ends the binding with
-//! the deleted item and Google keeps its event. Each refusal is reported
-//! ([`CalendarChange::WriteRefused`]), so the user learns the change did not reach Google (#7367).
+//! the deleted item and Google keeps its event. Each refusal but a 404 or 410 (the event is out of
+//! reach or deleted there) is reported ([`CalendarChange::WriteRefused`]), so the user learns the
+//! change did not reach Google (#7367).
 //! A refused token, a limit, a 5xx or no network keep the item queued for the next pass.
 
 use std::collections::HashSet;
@@ -251,7 +252,12 @@ impl GoogleSync {
             status = ?error.status(),
             "Google Calendar refused a write for good; Google's copy wins: {error}"
         );
-        if let GoogleError::Api { message, .. } = error {
+        // 404 and 410: the event is out of reach or deleted there, which the next pull applies.
+        if let GoogleError::Api {
+            message, status, ..
+        } = error
+            && !matches!(status, 404 | 410)
+        {
             self.changed(CalendarChange::WriteRefused {
                 source_type: item.source_type.clone(),
                 source_id: item.source_id.clone(),

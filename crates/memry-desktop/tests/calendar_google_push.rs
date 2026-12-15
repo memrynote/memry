@@ -297,6 +297,15 @@ impl Rig {
         runner
     }
 
+    /// Whether the user was told a write of the event was refused.
+    fn write_refused(&self, id: &str) -> bool {
+        self.changes
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|c| matches!(c, CalendarChange::WriteRefused { source_id, .. } if source_id == id))
+    }
+
     fn event_changed(&self, id: &str) -> bool {
         self.changes
             .lock()
@@ -740,6 +749,23 @@ async fn a_write_google_refuses_for_good_ends_and_the_pull_applies_googles_chang
     assert_eq!(rig.writes("PATCH").len(), 1, "nothing left to send");
 }
 
+/// A delete another device already sent: Google answers 410 for the cancelled event. The delete is
+/// done, so the binding ends and nothing is reported (#7367).
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_delete_google_answers_gone_for_is_done_and_not_reported() {
+    let rig = Rig::new().await;
+    let open = rig.connected().await;
+    let id = new_event(&open, "Plan");
+    rig.sync.sync_now(&open).await.unwrap();
+    rig.cal.lock().unwrap().delete_fails = VecDeque::from([410]);
+
+    calendar(&open).delete_event(id.clone()).unwrap();
+    rig.sync.sync_now(&open).await.unwrap();
+    assert!(queued(&open).is_empty());
+    assert!(!rig.write_refused(&id));
+    rig.sync.sync_now(&open).await.unwrap();
+}
+
 /// #7367: an edit or delete of an event in a calendar the account can only read (a holiday or
 /// read-only shared calendar) is refused by Google, and the user is told why. A refused delete
 /// ends the binding with the item, so no pull writes Google's copy onto the deleted item.
@@ -967,6 +993,8 @@ async fn a_refused_update_of_an_event_google_answers_404_for_keeps_it_bound(stat
         "{status}: the item and its edit stay"
     );
     assert!(queued(&open).is_empty(), "{status}: the push is dropped");
+    // A 404 only says the event is out of reach; a 403 is Google refusing the write.
+    assert_eq!(rig.write_refused(&id), status == 403, "{status}: reported");
 
     {
         let mut cal = rig.cal.lock().unwrap();

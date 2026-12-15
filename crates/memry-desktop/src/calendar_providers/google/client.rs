@@ -407,7 +407,8 @@ impl GoogleCalendarClient {
     async fn expect_ok_or_gone(&self, call: &Call<'_>, operation: &str) -> Result<(), GoogleError> {
         let response = self.send(call).await?;
         let status = response.status();
-        if status.is_success() || status.as_u16() == 404 {
+        // 404, or 410 for an event already cancelled (another device's delete): it is gone.
+        if status.is_success() || matches!(status.as_u16(), 404 | 410) {
             return Ok(());
         }
         Err(api_failure(response, operation).await)
