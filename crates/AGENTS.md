@@ -1,6 +1,6 @@
 # Rust core guide
 
-This directory owns the Rust workspace. `memry-core` is the shared core under the iOS app. `memry-cli` builds `memry`, a headless client that drives the core against a real sync server. `uniffi-bindgen-swift` generates the Swift bindings. `.specify/memory/constitution.md` states the full principles for the core and the native shells; read it before changing what the core owns or exposes.
+This directory owns the Rust workspace. `memry-core` is the shared core under the iOS and Android apps. `memry-cli` builds `memry`, a headless client that drives the core against a real sync server. `uniffi-bindgen-swift` is the UniFFI command-line generator; it writes the Swift bindings and the Kotlin bindings.
 
 ## Ownership
 
@@ -12,7 +12,7 @@ This directory owns the Rust workspace. `memry-core` is the shared core under th
 
 ## Conformance
 
-- The vectors in `packages/contracts/test-vectors/` come out of the TypeScript production code paths (`packages/contracts/scripts/gen-protocol-vectors.ts`). `packages/contracts/src/__tests__/` verifies them on the TypeScript side, and `memry-core`'s tests, `memry-core/tests/*_vectors.rs` among them, reproduce them byte for byte. The `memry-core/src/api/*_conformance.rs` exports let the iOS conformance plan run the same vectors through the shell ([apps/ios](../apps/ios/AGENTS.md#tests)).
+- The vectors in `packages/contracts/test-vectors/` come out of the TypeScript production code paths (`packages/contracts/scripts/gen-protocol-vectors.ts`). `packages/contracts/src/__tests__/` verifies them on the TypeScript side, and `memry-core`'s tests, `memry-core/tests/*_vectors.rs` among them, reproduce them byte for byte. The `memry-core/src/api/*_conformance.rs` exports let the iOS and Android conformance suites run the same vectors through the shell ([apps/ios](../apps/ios/AGENTS.md#tests), [apps/android](../apps/android/AGENTS.md#tests)).
 - A change to a covered format updates its `docs/protocol/` chapter and its vectors in the same change. Regenerate one class with `npx tsx packages/contracts/scripts/gen-protocol-vectors.ts <class>`, then confirm the rest with `pnpm --filter @memry/contracts vectors:check`. The primitive crypto vectors from `gen-crypto-vectors.ts` are frozen.
 - A failing vector means the Rust diverged from the protocol. Fix the Rust, unless the chapter and the TypeScript changed on purpose in the same change.
 - Byte compatibility reaches into dependencies. `flate2` builds against stock zlib because chapter 04 pins compressed frames to `pako.deflate`. Read the comments in `Cargo.toml` before changing a pinned dependency.
@@ -20,6 +20,7 @@ This directory owns the Rust workspace. `memry-core` is the shared core under th
 ## Bindings
 
 - After any change to the UniFFI API in `memry-core/src/api/` or `memry-core/src/seams/`, run `crates/memry-core/build-xcframework.sh` and commit the regenerated Swift in `packages/swift/MemryCore/Sources/MemryCore/Generated/`. The script also rebuilds `packages/swift/MemryCore/MemryCoreFFI.xcframework`, which is gitignored. `rust-ci.yml` regenerates the Swift and fails when it differs from the commit.
+- The Android shell consumes the same API through Kotlin bindings in `packages/kotlin/MemryCore`. A change to the API or to a seam is complete only when the committed bindings of every shell are regenerated in the same change.
 - `uniffi` is pinned with `=` because the bindgen and runtime versions must match exactly.
 - Errors cross the FFI as typed variants that the shell renders. Keys never cross it as strings.
 
