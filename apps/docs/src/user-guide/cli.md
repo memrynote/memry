@@ -27,6 +27,16 @@ memrynote --vault ~/OtherVault notes list
 
 Use `--json` when another script should consume the output. Without it, commands print a human-readable representation of the same result.
 
+A script that passes text it did not write, such as a note body or a search a user typed, should
+send it with `--stdin-json`. On the command line, text that starts with `--` is read as a flag, the
+word `true` after a flag is read twice, and long text hits the operating system's argument limit.
+With `--stdin-json`, the CLI reads the arguments from stdin as JSON and takes every value as plain
+text ([Arguments on stdin](/user-guide/cli-reference#arguments-on-stdin)):
+
+```bash
+printf '{"positionals":["--json is a flag"]}' | memrynote --json --stdin-json inbox capture
+```
+
 The desktop app installs a small `memrynote` launcher into a user-level PATH location. If your
 terminal was already open, reopen it before running the command.
 
@@ -36,6 +46,8 @@ the app is open. A Linux AppImage mounts at a new path on every run, so for an A
 runs the AppImage itself.
 
 `memrynote --version` prints the app version, and `memrynote --help` prints the list of commands.
+`memrynote --json version` prints the same version as `{"version":"<version>"}`, so a script can
+check it without parsing text. None of these three opens a vault.
 
 When the app opens its first vault after it starts, it rewrites each memrynote launcher that
 differs from the current one, so a launcher that points at a moved app runs the current app from
@@ -247,6 +259,7 @@ memrynote inbox unarchive inbox_abc123
 memrynote inbox delete inbox_abc123 --yes
 
 memrynote search "launch"
+memrynote search --query stats
 memrynote search stats
 memrynote search tags
 memrynote search reasons
@@ -256,6 +269,7 @@ memrynote search rebuild-index
 ```
 
 Search returns matching notes, journal entries, tasks, inbox items, reminders, templates, and calendar events.
+A one-word search equal to a subcommand (`stats`, `tags`, `reasons`, `add-reason`, `clear-reasons`, `rebuild-index`) runs that subcommand; pass the word with `--query` to search for it.
 Search utility commands expose the same search metadata surfaces the desktop app uses for indexed counts, recent search reasons, and all known tags.
 Inbox list output hides archived and snoozed items by default, matching the desktop inbox. Use `--archived` to include archived items and `--include-snoozed` to include snoozed items. Capture, tag, archive, snooze, convert, and link commands update the same local inbox, note, and task tables/files as the desktop app. `inbox patterns` returns the desktop inbox-health capture heatmap, type distribution, top domains, and top tags from local data. File capture copies supported image, PDF, audio, and video files into `attachments/inbox/<item-id>/`. Link metadata scraping, thumbnail/OCR generation, transcription, metadata retry, link preview, filing suggestions, and calendar/source sync effects stay in the desktop runtime.
 

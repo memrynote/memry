@@ -1,0 +1,131 @@
+{
+  "name": "stdin-json",
+  "steps": [
+    {
+      "argv": [
+        "--json",
+        "--stdin-json",
+        "inbox",
+        "capture"
+      ],
+      "exit": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "inbox",
+        "capture",
+        "--tag",
+        "argv",
+        "--stdin-json"
+      ],
+      "exit": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "inbox",
+        "list"
+      ],
+      "exit": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "--stdin-json",
+        "notes",
+        "create"
+      ],
+      "exit": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "notes",
+        "get",
+        "{n}"
+      ],
+      "exit": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--stdin-json",
+        "inbox",
+        "list"
+      ],
+      "exit": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--stdin-json",
+        "inbox",
+        "list"
+      ],
+      "exit": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--stdin-json",
+        "inbox",
+        "capture"
+      ],
+      "exit": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--stdin-json",
+        "inbox",
+        "capture"
+      ],
+      "exit": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--stdin-json",
+        "inbox",
+        "capture"
+      ],
+      "exit": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--stdin-json",
+        "inbox",
+        "capture"
+      ],
+      "exit": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "inbox",
+        "list"
+      ],
+      "exit": 0,
+      "stdout": "",
+      "stderr": ""
+    }
+  ]
+}

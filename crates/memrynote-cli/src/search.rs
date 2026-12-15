@@ -22,14 +22,18 @@ use crate::{CliError, CliIo, CliResult, Opener, search_text};
 /// The usage error of `runGraph` (`cli-commands-misc.ts:356`).
 const GRAPH_USAGE: &str = "Usage: memrynote [--vault <path>] graph data|local";
 
-/// `add-reason` and `clear-reasons` write the recents under the device; the rest read.
+/// `add-reason` and `clear-reasons` write the recents under the device; the rest read. A
+/// subcommand wins over `--query`, as it wins over the words.
 pub(crate) fn opener(parsed: &ParsedCli) -> Opener {
     match parsed.subcommand.as_deref() {
         Some("add-reason" | "clear-reasons") => Opener::Domain(write),
         Some("stats" | "rebuild-index" | "reasons" | "tags") => Opener::Read(read),
-        // `app.search` answers `[]` for a query that is blank once trimmed.
-        _ if search_text::query(parsed).trim().is_empty() => Opener::Read(search_text::empty),
-        _ => Opener::Read(search_text::run),
+        // `app.search` answers `[]` for a query that is blank once trimmed; `run` reports a
+        // `--query` given wrong.
+        _ => match search_text::query(parsed) {
+            Ok(text) if text.trim().is_empty() => Opener::Read(search_text::empty),
+            _ => Opener::Read(search_text::run),
+        },
     }
 }
 

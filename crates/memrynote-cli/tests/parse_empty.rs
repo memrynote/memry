@@ -42,6 +42,7 @@ fn setup(tmp: &Path) -> (CliDeps, std::path::PathBuf) {
         cwd: tmp.to_path_buf(),
         home: Some(tmp.join("home")),
         electron_profile: None,
+        version: String::new(),
     };
     (deps, tmp.join("vault"))
 }

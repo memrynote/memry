@@ -1,0 +1,53 @@
+{
+  "name": "version",
+  "steps": [
+    {
+      "argv": [
+        "--json",
+        "version"
+      ],
+      "exit": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "version"
+      ],
+      "exit": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "version",
+        "--vault",
+        "{tmp}/missing",
+        "--json"
+      ],
+      "exit": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "--stdin-json",
+        "version"
+      ],
+      "exit": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "notes",
+        "list"
+      ],
+      "exit": 0,
+      "stdout": "",
+      "stderr": ""
+    }
+  ]
+}

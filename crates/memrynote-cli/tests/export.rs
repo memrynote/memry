@@ -48,6 +48,7 @@ impl Rig {
             cwd: dir.to_path_buf(),
             home: None,
             electron_profile: None,
+            version: String::new(),
         };
         Self {
             deps,

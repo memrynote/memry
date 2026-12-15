@@ -1,0 +1,222 @@
+{
+  "name": "search-query",
+  "steps": [
+    {
+      "argv": [
+        "--json",
+        "tasks",
+        "create",
+        "stats review"
+      ],
+      "exit": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "tasks",
+        "create",
+        "true north"
+      ],
+      "exit": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "tasks",
+        "create",
+        "tags cleanup"
+      ],
+      "exit": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "search",
+        "--query",
+        "stats"
+      ],
+      "exit": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "search",
+        "stats"
+      ],
+      "exit": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "search",
+        "stats",
+        "--query",
+        "review"
+      ],
+      "exit": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "search",
+        "review"
+      ],
+      "exit": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "search",
+        "--query",
+        "review"
+      ],
+      "exit": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "search",
+        "--query",
+        "stats",
+        "--type",
+        "note"
+      ],
+      "exit": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "--stdin-json",
+        "search"
+      ],
+      "exit": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "--stdin-json",
+        "search",
+        "--limit",
+        "1"
+      ],
+      "exit": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "--stdin-json",
+        "search"
+      ],
+      "exit": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "search",
+        "tags"
+      ],
+      "exit": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "search",
+        "--query",
+        "   "
+      ],
+      "exit": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "search",
+        "--query",
+        "stats",
+        "review"
+      ],
+      "exit": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "search",
+        "review",
+        "--query",
+        "stats"
+      ],
+      "exit": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--stdin-json",
+        "search",
+        "review"
+      ],
+      "exit": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "search",
+        "--query"
+      ],
+      "exit": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "search",
+        "--query",
+        "--type",
+        "task"
+      ],
+      "exit": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "search",
+        "--type",
+        "task",
+        "--query",
+        "stats"
+      ],
+      "exit": 0,
+      "stdout": "",
+      "stderr": ""
+    }
+  ]
+}

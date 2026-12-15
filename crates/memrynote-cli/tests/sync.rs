@@ -54,6 +54,7 @@ impl Rig {
             cwd: dir.path().to_path_buf(),
             home: None,
             electron_profile: None,
+            version: String::new(),
         };
         Self { dir, deps }
     }
