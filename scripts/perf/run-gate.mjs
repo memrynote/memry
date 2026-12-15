@@ -206,6 +206,14 @@ export function runProducer(spec, dir) {
   return { line: `${spec.file}: ${status}${existsSync(file) ? '' : ', no output'}` }
 }
 
+// The workflow maps only these gate failures to public labels before evidence exists.
+class QueryPreparationError extends Error {
+  constructor(exitCode, message) {
+    super(message)
+    this.exitCode = exitCode
+  }
+}
+
 // Only the hosted gate opts in. Check the compiler too: an emulated toolchain can
 // report a different host from the runner, even when the target is installed.
 function prepareQueries(runner, target, query) {
@@ -220,11 +228,15 @@ function prepareQueries(runner, target, query) {
     RUNNER_ENVIRONMENT !== 'github-hosted' ||
     native[runner] !== `${RUNNER_OS}/${RUNNER_ARCH}/${target}`
   ) {
-    throw new Error('Query target must match the native hosted runner')
+    throw new QueryPreparationError(80, 'Query target must match the native hosted runner')
   }
   const compiler = spawnSync('rustc', ['-vV'], { cwd: query.cwd, encoding: 'utf8' })
-  if (compiler.status !== 0 || !compiler.stdout.split(/\r?\n/).includes(`host: ${target}`)) {
-    throw new Error('Query target must match the native Rust host')
+  if (
+    compiler.error ||
+    compiler.status !== 0 ||
+    !compiler.stdout?.split(/\r?\n/).includes(`host: ${target}`)
+  ) {
+    throw new QueryPreparationError(81, 'Query target must match the native Rust host')
   }
 
   // Compile under the job deadline before any measurements. Only runProducer executes it.
@@ -234,7 +246,8 @@ function prepareQueries(runner, target, query) {
     env: producerEnv(query),
     stdio: 'ignore'
   })
-  if (build.status !== 0) throw new Error('Failed to precompile vault_queries')
+  if (build.error || build.status !== 0)
+    throw new QueryPreparationError(82, 'Failed to precompile vault_queries')
 }
 
 const filesOf = (dir, side, specs, producers = Object.keys(READERS)) =>
@@ -496,6 +509,6 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     process.exitCode = runGate(process.argv.slice(2))
   } catch (error) {
     console.error(`perf gate: ${error instanceof Error ? error.message : String(error)}`)
-    process.exitCode = 1
+    process.exitCode = error instanceof QueryPreparationError ? error.exitCode : 1
   }
 }

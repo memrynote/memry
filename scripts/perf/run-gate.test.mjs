@@ -5,7 +5,7 @@ import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSy
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { after, describe, it } from 'node:test'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 
 import {
   ELECTRON_VALUES,
@@ -355,6 +355,71 @@ describe('perf:gate', () => {
     assert.match(result.stderr, /total_mib \(memory-note\) cannot be compared with Electron/)
   })
 
+  it('keeps hosted preparation failures distinct without forwarding tool output or exit codes', () => {
+    const fake = path.join(root, 'hostile-tools.mjs')
+    writeFileSync(
+      fake,
+      `
+      import childProcess from 'node:child_process'
+      import { syncBuiltinESMExports } from 'node:module'
+      childProcess.spawnSync = (command, args) => {
+        const hostile = '::error::/private-path 987654321'
+        if (command === 'rustc') {
+          if (process.env.FAIL === 'rustc') return { status: 82, stderr: hostile }
+          const host = process.env.FAIL === 'host' ? hostile : 'x86_64-unknown-linux-gnu'
+          return { status: 0, stdout: 'host: ' + host, stderr: hostile }
+        }
+        if (command === 'cargo' && args.includes('--no-run')) {
+          return { status: 80, stdout: hostile, stderr: hostile }
+        }
+        process.exit(99)
+      }
+      syncBuiltinESMExports()
+    `
+    )
+    for (const [failure, code] of [
+      ['runner', 80],
+      ['rustc', 81],
+      ['host', 81],
+      ['build', 82]
+    ]) {
+      const dir = path.join(root, 'hostile-' + failure)
+      const reports = path.join(dir, 'reports')
+      const args = [
+        '--import',
+        pathToFileURL(fake).href,
+        RUN_GATE,
+        ...bootstrap,
+        '--ci-evidence',
+        '--app',
+        'private-path',
+        '--e2e-app',
+        'probe',
+        '--query-target',
+        'x86_64-unknown-linux-gnu',
+        '--out',
+        dir,
+        '--reports',
+        reports
+      ]
+      const result = spawnSync(process.execPath, args, {
+        encoding: 'utf8',
+        env: {
+          ...process.env,
+          PATH: '',
+          RUNNER_ENVIRONMENT: 'github-hosted',
+          RUNNER_OS: 'Linux',
+          RUNNER_ARCH: failure === 'runner' ? 'ARM64' : 'X64',
+          FAIL: failure
+        }
+      })
+      assert.equal(result.status, code, failure)
+      assert.doesNotMatch(result.stdout + result.stderr, /private-path|987654321|::error::/)
+      assert.equal(existsSync(reports), false)
+      assert.deepEqual(readdirSync(dir), [])
+    }
+  })
+
   it('builds only the native hosted query bench before sampling and executes it once', (t) => {
     t.mock.method(console, 'log', () => {})
     t.mock.method(console, 'error', () => {})
@@ -410,25 +475,36 @@ describe('perf:gate', () => {
         }
         host = triple
         calls.length = 0
-        const args = [...fresh(runner, runner), '--query-target', triple]
-        assert.equal(runGate(args), 0)
-        const measured = [...bench, '--target', triple]
-        assert.deepEqual(
-          calls.filter((c) => c.command === 'cargo' && c.args[0] === 'bench').map((c) => c.args),
-          [[...measured, '--no-run'], measured]
-        )
-        assert.deepEqual(calls[1].args, [...measured, '--no-run'])
-        assert.ok(
-          calls
-            .filter((c) => c.args.includes('--target'))
-            .every(
-              (c) =>
-                c.command === 'cargo' && c.args[0] === 'bench' && path.basename(c.cwd) === 'crates'
-            )
-        )
-        calls.length = 0
-        assert.equal(runGate([...args, '--from', path.join(root, runner)]), 0)
-        assert.deepEqual(calls, [])
+        for (const live of runner === 'windows-11-arm' ? [false] : [false, true]) {
+          const name = live ? runner + '-live' : runner
+          const args = [...fresh(runner, name), '--query-target', triple, '--ci-evidence']
+          if (live) args.push('--electron-app', 'electron')
+          assert.equal(runGate(args), 0)
+          const evidence = JSON.parse(
+            readFileSync(path.join(root, name, 'reports', 'ci-values.json'), 'utf8')
+          )
+          assert.equal(Boolean(evidence.electron), live)
+          assert.equal(calls.filter((c) => c.args.includes('--electron')).length, live ? 2 : 0)
+          const measured = [...bench, '--target', triple]
+          assert.deepEqual(
+            calls.filter((c) => c.command === 'cargo' && c.args[0] === 'bench').map((c) => c.args),
+            [[...measured, '--no-run'], measured]
+          )
+          assert.deepEqual(calls[1].args, [...measured, '--no-run'])
+          assert.ok(
+            calls
+              .filter((c) => c.args.includes('--target'))
+              .every(
+                (c) =>
+                  c.command === 'cargo' &&
+                  c.args[0] === 'bench' &&
+                  path.basename(c.cwd) === 'crates'
+              )
+          )
+          calls.length = 0
+          assert.equal(runGate([...args, '--from', path.join(root, name)]), 0)
+          assert.deepEqual(calls, [])
+        }
       }
       calls.length = 0
       assert.equal(runGate(fresh('ubuntu-22.04', 'ordinary')), 0)

@@ -225,7 +225,12 @@ jobs:
             fi
           ) >/dev/null 2>&1 || status=$?
           if [ ! -s "$reports/ci-values.json" ] || [ ! -s "$reports/ci-summary.md" ]; then
-            echo '::error::Perf gate did not complete evidence generation'
+            case "$status" in
+              80) echo '::error::Perf gate: native runner mismatch' ;;
+              81) echo '::error::Perf gate: Rust host check failed' ;;
+              82) echo '::error::Perf gate: query bench precompile failed' ;;
+              *) echo '::error::Perf gate did not complete evidence generation' ;;
+            esac
             exit 1
           fi
           cat "$reports/ci-summary.md" >> "$GITHUB_STEP_SUMMARY"
