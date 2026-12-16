@@ -3,6 +3,7 @@ use std::path::Path;
 
 use memry_desktop::electron_import::orchestrator::marker::Marker;
 use memry_desktop::electron_import::report::{VaultStatus, VerificationReport};
+use memry_desktop::electron_import::vault_db::sync_state::{KeyRule, SYNC_STATE_KEYS};
 use memry_desktop::i18n::{self, Arg, Args};
 use serde_json::Value;
 
@@ -66,8 +67,12 @@ pub(super) fn message(locale: &str, report_path: &Path, backup: &Path) -> Comple
             for (reason, _) in dropped.iter().filter(|(_, count)| positive(count)) {
                 match reason.as_str() {
                     "overSyncCapQueueRows" => held = true,
-                    // The embedding lane rebuilds these vectors; the next manifest check only runs early.
-                    "vectorsOfAnotherWidth" | "lastManifestCheckAt" => (),
+                    // Rebuilt vectors and the legacy settings copy of `lastSyncAt`.
+                    "vectorsOfAnotherWidth" | "settingsSessionStatus" => (),
+                    reason
+                        if SYNC_STATE_KEYS.iter().any(|key| {
+                            matches!(key.rule, KeyRule::Skip { .. }) && key.report_name() == reason
+                        }) => {}
                     _ => {
                         omitted.insert(category(reason));
                     }

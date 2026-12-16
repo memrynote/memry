@@ -60,6 +60,54 @@ fn rebuilt_vectors_and_the_manifest_throttle_are_not_metadata_omissions() {
 }
 
 #[test]
+fn importer_bookkeeping_is_not_reported_as_lost_metadata() {
+    use memry_desktop::electron_import::vault_db::sync_state;
+    use rusqlite::Connection;
+
+    let source = Connection::open_in_memory().unwrap();
+    source
+        .execute_batch(
+            "CREATE TABLE sync_state (key TEXT PRIMARY KEY, value TEXT, updated_at INTEGER);
+             INSERT INTO sync_state VALUES
+                ('lastSyncAt', '1740000000000', 1740000000),
+                ('initialSeedDone', 'true', 1740000000),
+                ('packSeeded:proof-note', '1', 1740000000),
+                ('note-cover:proof-note', 'present', 1740000000);",
+        )
+        .unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    write_marker(dir.path(), &[("/vaults/Home", VaultStatus::Imported)]);
+    let completion = || {
+        let drops = sync_state::plan(&source)
+            .unwrap()
+            .stats
+            .dropped
+            .into_iter()
+            .collect::<std::collections::BTreeMap<_, _>>();
+        assert!(drops.contains_key("packSeeded:") && drops.contains_key("note-cover:"));
+        message(
+            dir.path(),
+            &json!({"version": 1, "vaults": [{
+                "path": "/vaults/Home", "status": "imported", "stage": {"dropped": drops}
+            }]}),
+        )
+    };
+    assert!(!completion().show_report);
+    for (key, value) in [("packSeeded:", "1"), ("lastCursor", "not-a-cursor")] {
+        source
+            .execute(
+                "INSERT INTO sync_state VALUES (?1, ?2, 1740000000)",
+                [key, value],
+            )
+            .unwrap();
+        assert!(completion().body.contains("wasn't imported:\nMetadata"));
+        source
+            .execute("DELETE FROM sync_state WHERE key = ?1", [key])
+            .unwrap();
+    }
+}
+
+#[test]
 fn retry_only_summarizes_vaults_in_the_completed_plan() {
     let dir = tempfile::tempdir().unwrap();
     write_marker(dir.path(), &[("/vaults/Home", VaultStatus::Imported)]);
