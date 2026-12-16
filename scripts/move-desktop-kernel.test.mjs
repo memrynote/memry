@@ -77,6 +77,14 @@ describe('the kernel move on a scratch worktree of HEAD', () => {
     assert.match(read(`crates/${CRATE}/Cargo.toml`), new RegExp(`^name = "${CRATE}"$`, 'm'))
   })
 
+  it('points the guard at the kernel crate: its lib.rs declares KERNEL, its files are scanned', () => {
+    const guard = read('crates/memry-desktop/tests/kernel_boundary.rs')
+    assert.match(guard, new RegExp(`join\\("\\.\\./${CRATE}/src"\\)`))
+    assert.match(guard, /\[\(src\(\), FEATURES\), \(kernel_src\(\), KERNEL\)\]/)
+    const scan = guard.slice(guard.indexOf('fn no_kernel_module_references_a_feature_module'))
+    assert.doesNotMatch(scan.slice(0, scan.indexOf('\n}\n')), /[^_]src\(\)/)
+  })
+
   it('leaves no file naming a kernel path under memry-desktop/src', () => {
     const pattern = `memry-desktop/src/(${modules.join('|')})([^A-Za-z0-9_]|$)`
     const grep = spawnSync('git', ['-C', root, 'grep', '-nE', pattern], { encoding: 'utf8' })

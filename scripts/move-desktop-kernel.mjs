@@ -91,7 +91,11 @@ export function moveKernel(root) {
   if (!existsSync(join(root, KERNEL, 'Cargo.toml'))) {
     write(`${KERNEL}/Cargo.toml`, kernelManifest(read(root, `${DESKTOP}/Cargo.toml`)))
   }
-  const lowerUses = [...lower.values(), ...reexports(kernelLib).filter((u) => u.crate !== LIB_NAME)]
+  // Every lower-crate re-export of memry-desktop (#7710's `pub use memry_web::{uri, web};`) is
+  // the kernel's too, since kernel files name those modules through `crate::`.
+  const lowerUses = [desktopLib, kernelLib].flatMap((text) =>
+    reexports(text).filter((u) => u.crate !== LIB_NAME)
+  )
   const lowerText = [...new Set(lowerUses.map((u) => u.text))].toSorted((a, b) =>
     a < b ? -1 : a > b ? 1 : 0
   )
@@ -149,6 +153,7 @@ export function moveKernel(root) {
     write(path, rewriteReferences(text, modules))
   }
   for (const [path, from, to] of ANCHORED) patch(root, write, path, from, to)
+  write(GUARD, guardAfterMove(read(root, GUARD)))
 
   return { renamed, edited: [...edited].toSorted((a, b) => (a < b ? -1 : a > b ? 1 : 0)) }
 }
@@ -307,6 +312,60 @@ export function rewriteReferences(text, modules) {
       'cargo test -p memry-desktop --release writeback_perf',
       `cargo test -p ${CRATE} --release writeback_perf`
     )
+}
+
+/**
+ * The guard after the move: memry-desktop's `lib.rs` declares the features, the kernel's declares
+ * the kernel, and the kernel files the scan reads are the kernel crate's. The crate boundary now
+ * keeps the kernel from naming a feature, so the scan only restates what rustc enforces.
+ */
+export function guardAfterMove(text) {
+  const kernelSrc = `fn kernel_src() -> PathBuf {\n    Path::new(env!("CARGO_MANIFEST_DIR")).join("../${CRATE}/src")\n}\n`
+  if (text.includes(kernelSrc)) return text
+  const anchor = (before, after) => {
+    if (!text.includes(before)) throw new Error(`${GUARD}: anchor gone:\n  ${before}`)
+    text = text.replace(before, after)
+  }
+  anchor(
+    'fn src() -> PathBuf {\n    Path::new(env!("CARGO_MANIFEST_DIR")).join("src")\n}\n',
+    `fn src() -> PathBuf {\n    Path::new(env!("CARGO_MANIFEST_DIR")).join("src")\n}\n\n/// The kernel's sources: its own crate since #7714.\n${kernelSrc}`
+  )
+  anchor(
+    `    let lib = fs::read_to_string(src().join("lib.rs")).unwrap();
+    let mut declared = declared_modules(&lib);
+    declared.sort_unstable();
+    let mut listed: Vec<&str> = KERNEL.iter().chain(FEATURES).copied().collect();
+    listed.sort_unstable();
+    assert_eq!(
+        declared, listed,
+        "src/lib.rs and the KERNEL / FEATURES lists of tests/kernel_boundary.rs differ: put each \\
+         top-level module in exactly one list"
+    );
+`,
+    `    for (root, list) in [(src(), FEATURES), (kernel_src(), KERNEL)] {
+        let lib = fs::read_to_string(root.join("lib.rs")).unwrap();
+        let mut declared = declared_modules(&lib);
+        declared.sort_unstable();
+        let mut listed = list.to_vec();
+        listed.sort_unstable();
+        assert_eq!(
+            declared,
+            listed,
+            "{}/lib.rs and its list in tests/kernel_boundary.rs differ: memry-desktop declares the \\
+             FEATURES, ${CRATE} the KERNEL; put each top-level module in exactly one list",
+            root.display()
+        );
+    }
+`
+  )
+  const start = text.indexOf('fn no_kernel_module_references_a_feature_module() {')
+  const end = text.indexOf('\n}\n', start)
+  if (start < 0 || end < 0) throw new Error(`${GUARD}: no kernel scan test`)
+  return (
+    text.slice(0, start) +
+    text.slice(start, end).replaceAll('src()', 'kernel_src()') +
+    text.slice(end)
+  )
 }
 
 /**
