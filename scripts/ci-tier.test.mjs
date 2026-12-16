@@ -2140,10 +2140,10 @@ describe('tauri e2e split', () => {
     const out = tier({ labels: 'full-ci', files: [shell], patches: {} })
     const split = tauriSplit(tauriMatrix(out))
     const mac = { platform: 'macos-arm64', os: 'macos-15', triple: 'aarch64-apple-darwin' }
-    assert.deepEqual(split.e2e_build_macos.include, [{ ...mac, variant: 'e2e', shards: 4 }])
+    assert.deepEqual(split.e2e_build_macos.include, [{ ...mac, variant: 'e2e', shards: 8 }])
     assert.deepEqual(split.e2e_macos.include, [
-      ...[1, 2, 3, 4].map((shard) => ({ ...mac, variant: 'e2e', shards: 4, shard })),
-      ...[1, 2].map((multi) => ({ ...mac, variant: 'e2e', shards: 4, multis: 2, multi }))
+      ...[1, 2, 3, 4, 5, 6, 7, 8].map((shard) => ({ ...mac, variant: 'e2e', shards: 8, shard })),
+      ...[1, 2, 3, 4].map((multi) => ({ ...mac, variant: 'e2e', shards: 8, multis: 4, multi }))
     ])
     assert.equal(split.e2e_macos_any, true)
     assert.deepEqual(
@@ -2152,7 +2152,7 @@ describe('tauri e2e split', () => {
     )
   })
 
-  it('builds the windows-arm64 e2e app once in e2e_build_windows_arm64 and runs its 3 shards in e2e_windows_arm64', () => {
+  it('builds the windows-arm64 e2e app once in e2e_build_windows_arm64 and runs its 8 shards in e2e_windows_arm64', () => {
     const out = tier({ labels: 'full-ci', files: [shell], patches: {} })
     const split = tauriSplit(tauriMatrix(out))
     const arm = {
@@ -2160,10 +2160,10 @@ describe('tauri e2e split', () => {
       os: 'windows-11-arm',
       triple: 'aarch64-pc-windows-msvc'
     }
-    assert.deepEqual(split.e2e_build_windows_arm64.include, [{ ...arm, variant: 'e2e', shards: 3 }])
+    assert.deepEqual(split.e2e_build_windows_arm64.include, [{ ...arm, variant: 'e2e', shards: 8 }])
     assert.deepEqual(split.e2e_windows_arm64.include, [
-      ...[1, 2, 3].map((shard) => ({ ...arm, variant: 'e2e', shards: 3, shard })),
-      { ...arm, variant: 'e2e', shards: 3, multis: 1, multi: 1 }
+      ...[1, 2, 3, 4, 5, 6, 7, 8].map((shard) => ({ ...arm, variant: 'e2e', shards: 8, shard })),
+      { ...arm, variant: 'e2e', shards: 8, multis: 1, multi: 1 }
     ])
     assert.equal(split.e2e_windows_arm64_any, true)
     assert.deepEqual(

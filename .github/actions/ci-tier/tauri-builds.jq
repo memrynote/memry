@@ -14,21 +14,21 @@
 # Intel unless intel is true (main, dispatch). macos-x64 has no e2e leg: nothing downloads it.
 # windows-arm64 (debug took ~23-26 min and e2e ~29 min, mostly in pnpm disk I/O and cold Rust build
 # on the runner's single drive) runs on the full tier only: the schedule and `full-ci`.
-# linux-x64 and windows-x64 split their single-device e2e specs into 8 LPT-balanced shards
-# (`MEMRY_E2E_SHARD`), macos-arm64 into 4 and windows-arm64 into 3, all sharing one per-OS e2e build.
-# Beside them `multis` parallel `multi: <n>` legs run `test:e2e:multi`, its two-device specs split by
-# recorded seconds. macOS runs 2 apps on its 3-vCPU runner: its 171 specs took 75-77 min in one job
-# (run 46405473795), past the 90-min limit with the build; 4 shards keep each near 20 min of specs.
-# windows-arm64's 2 shards took 30-40 min each (run 47537630564); 3 bring each near 25. One multi
-# job ran ~24 min of two-device specs on linux-x64 and windows-x64 and hit its 45-min limit on
-# macos-arm64 in 5 of 5 full runs (run 47541693026): 2 legs keep each near half. windows-arm64 keeps
-# one multi leg: it skips nearly every two-device spec and took 4-6 min.
+# Every platform splits its single-device e2e specs into 8 LPT-balanced shards (`MEMRY_E2E_SHARD`),
+# all sharing one per-OS e2e build, so every platform runs the same spec groups. Beside them
+# `multis` parallel `multi: <n>` legs run `test:e2e:multi`, its two-device specs split by recorded
+# seconds. Runners are free and jobs start at once (0.1 min queue), so the legs are sized by time:
+# in the full runs of 16 Dec, macos-arm64's 4 shards took 31-38 min each and its second multi leg
+# 34, and they set the Desktop Tauri CI gate near 60 min; windows-arm64's 3 shards took 23-30, and
+# the second multi leg 28 on linux-x64 and 32 on windows-x64. 8 shards and 4 multi legs bring each
+# near half. No multi leg gets below the slowest two-device file (676 s, TWO_DEVICE_SECONDS).
+# windows-arm64 keeps one multi leg: it skips nearly every two-device spec and took 4-6 min.
 [
-  {platform: "macos-arm64", os: "macos-15", triple: "aarch64-apple-darwin", on: ($macos == "true"), pr: $mac, shards: 4, multis: 2},
+  {platform: "macos-arm64", os: "macos-15", triple: "aarch64-apple-darwin", on: ($macos == "true"), pr: $mac, shards: 8, multis: 4},
   {platform: "macos-x64", os: "macos-15-intel", triple: "x86_64-apple-darwin", on: ($intel == "true"), pr: "none"},
-  {platform: "windows-x64", os: "windows-2022", triple: "x86_64-pc-windows-msvc", on: true, pr: $win, shards: 8, multis: 2},
-  {platform: "windows-arm64", os: "windows-11-arm", triple: "aarch64-pc-windows-msvc", on: true, pr: "none", shards: 3, multis: 1},
-  {platform: "linux-x64", os: "ubuntu-22.04", triple: "x86_64-unknown-linux-gnu", on: true, pr: "tests", shards: 8, multis: 2},
+  {platform: "windows-x64", os: "windows-2022", triple: "x86_64-pc-windows-msvc", on: true, pr: $win, shards: 8, multis: 4},
+  {platform: "windows-arm64", os: "windows-11-arm", triple: "aarch64-pc-windows-msvc", on: true, pr: "none", shards: 8, multis: 1},
+  {platform: "linux-x64", os: "ubuntu-22.04", triple: "x86_64-unknown-linux-gnu", on: true, pr: "tests", shards: 8, multis: 4},
   {platform: "linux-arm64", os: "ubuntu-22.04-arm", triple: "aarch64-unknown-linux-gnu", on: true, pr: "none"}
 ]
 | map(select(.on and ($full == "true" or .pr != "none")) | del(.on))
