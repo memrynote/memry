@@ -2,8 +2,9 @@
 //! (`deliberate-differences.json`, the `calendar` entries), and the imported-event and binding
 //! rows no command can seed for a golden scenario. The real binary, with the app closed.
 
+use std::io::Write;
 use std::path::PathBuf;
-use std::process::Command;
+use std::process::{Command, Stdio};
 
 use serde_json::{Value, json};
 
@@ -36,7 +37,12 @@ impl Rig {
 
     /// Exit code, stdout and stderr of `memrynote --vault <vault> --json <args>`.
     fn run(&self, args: &[&str]) -> (i32, String, String) {
-        let out = Command::new(env!("CARGO_BIN_EXE_memrynote-cli"))
+        self.run_with_stdin(args, "")
+    }
+
+    /// [`Rig::run`] with `stdin` on the process's stdin, which only `--stdin-json` reads.
+    fn run_with_stdin(&self, args: &[&str], stdin: &str) -> (i32, String, String) {
+        let mut child = Command::new(env!("CARGO_BIN_EXE_memrynote-cli"))
             .arg("--vault")
             .arg(&self.vault)
             .arg("--json")
@@ -46,8 +52,17 @@ impl Rig {
                 "MEMRY_ELECTRON_PROFILE_DIR",
                 self.app_data.join("no-electron-profile"),
             )
-            .output()
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
             .expect("run memrynote-cli");
+        // The input is a few bytes, far under the pipe buffer, so writing it before reading the
+        // output cannot deadlock.
+        let mut pipe = child.stdin.take().expect("stdin");
+        pipe.write_all(stdin.as_bytes()).expect("write stdin");
+        drop(pipe);
+        let out = child.wait_with_output().expect("wait memrynote-cli");
         let text = |bytes: Vec<u8>| String::from_utf8(bytes).expect("utf-8");
         (
             out.status.code().expect("exit code"),
@@ -152,6 +167,105 @@ fn the_range_is_the_apps_projection() {
     assert_eq!(
         rig.refused(&["calendar", "range"]),
         "startAt is not an ISO date-time\n"
+    );
+}
+
+/// Two weeks around a Monday far ahead, so the occurrences never depend on today. The bounds sit
+/// at noon UTC, so every zone the tests run in sees 4 Jan through 18 Jan 2099 as local days.
+const TWO_WEEKS: [&str; 6] = [
+    "calendar",
+    "range",
+    "--start",
+    "2099-01-04T12:00:00.000Z",
+    "--end",
+    "2099-01-18T12:00:00.000Z",
+];
+
+fn task_items(range: &Value, task: &str) -> Vec<String> {
+    let items = range["items"].as_array().expect("items");
+    items
+        .iter()
+        .filter(|item| item["sourceId"] == task)
+        .map(|item| {
+            item["projectionId"]
+                .as_str()
+                .expect("projectionId")
+                .to_owned()
+        })
+        .collect()
+}
+
+fn create_task(rig: &Rig, args: &[&str]) -> String {
+    let created = rig.json(&[&["tasks", "create"], args].concat());
+    created["id"].as_str().expect("id").to_owned()
+}
+
+/// The app's week view shows the next due dates of a repeating task (#7719). The range adds them
+/// on `--include-task-occurrences`, from argv or from `--stdin-json`, and a range without it
+/// prints the bytes it printed before.
+#[test]
+fn a_repeating_task_shows_its_next_occurrence_on_request() {
+    let rig = Rig::new(true);
+    let weekly = r#"{"frequency":"weekly","interval":1,"endType":"never","completedCount":0,"createdAt":"2099-01-01T00:00:00.000Z"}"#;
+    let task = create_task(&rig, &["Weekly", "--due", "2099-01-05", "--repeat", weekly]);
+    let next = format!("task:{task}:2099-01-12");
+
+    let (code, default, err) = rig.run(&TWO_WEEKS);
+    assert_eq!(code, 0, "{err}");
+    let default_items = task_items(&serde_json::from_str(&default).unwrap(), &task);
+    assert_eq!(
+        default_items.len(),
+        1,
+        "only the task row: {default_items:?}"
+    );
+    assert!(!default_items.contains(&next));
+    let off = [&TWO_WEEKS[..], &["--include-task-occurrences", "false"]].concat();
+    assert_eq!(rig.run(&off).1, default, "false prints the default bytes");
+
+    let on = rig.json(&[&TWO_WEEKS[..], &["--include-task-occurrences"]].concat());
+    assert!(task_items(&on, &task).contains(&next), "{on}");
+
+    let piped = [&["--stdin-json"], &TWO_WEEKS[..]].concat();
+    let input = r#"{"flags":{"include-task-occurrences":"true"}}"#;
+    let (code, out, err) = rig.run_with_stdin(&piped, input);
+    assert_eq!(code, 0, "{err}");
+    assert!(task_items(&serde_json::from_str(&out).unwrap(), &task).contains(&next));
+    let input = r#"{"flags":{"include-task-occurrences":"false"}}"#;
+    assert_eq!(rig.run_with_stdin(&piped, input).1, default);
+    let input = r#"{"flags":{"include-task-occurrences":"yes"}}"#;
+    assert_eq!(
+        rig.run_with_stdin(&piped, input),
+        (
+            1,
+            String::new(),
+            "Invalid boolean: --include-task-occurrences\n".into()
+        )
+    );
+}
+
+/// The app's week view shows completed tasks too (#7719); the range adds them on
+/// `--include-completed-tasks`.
+#[test]
+fn a_completed_task_shows_on_request() {
+    let rig = Rig::new(true);
+    let task = create_task(&rig, &["Done", "--due", "2099-01-06"]);
+    rig.json(&["tasks", "complete", &task]);
+
+    let (code, default, err) = rig.run(&TWO_WEEKS);
+    assert_eq!(code, 0, "{err}");
+    assert_eq!(
+        task_items(&serde_json::from_str(&default).unwrap(), &task),
+        Vec::<String>::new()
+    );
+    let off = [&TWO_WEEKS[..], &["--include-completed-tasks", "false"]].concat();
+    assert_eq!(rig.run(&off).1, default, "false prints the default bytes");
+
+    let on = rig.json(&[&TWO_WEEKS[..], &["--include-completed-tasks"]].concat());
+    assert_eq!(task_items(&on, &task), [format!("task:{task}")], "{on}");
+    let bad = [&TWO_WEEKS[..], &["--include-completed-tasks", "1"]].concat();
+    assert_eq!(
+        rig.refused(&bad),
+        "Invalid boolean: --include-completed-tasks\n"
     );
 }
 

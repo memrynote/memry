@@ -2322,11 +2322,16 @@ Returns the active Google calendar configuration.
 
 Returns events from all selected sources in a window.
 
-| Flag                   | Type    | Required | Description                 |
-| ---------------------- | ------- | -------- | --------------------------- |
-| `--start <ISO>`        | string  | yes      | Window start.               |
-| `--end <ISO>`          | string  | yes      | Window end.                 |
-| `--include-unselected` | boolean |          | Include unselected sources. |
+| Flag                                      | Type    | Required | Description                                                                                      |
+| ----------------------------------------- | ------- | -------- | ------------------------------------------------------------------------------------------------ |
+| `--start <ISO>`                           | string  | yes      | Window start.                                                                                    |
+| `--end <ISO>`                             | string  | yes      | Window end.                                                                                      |
+| `--include-unselected`                    | boolean |          | Include unselected sources.                                                                      |
+| `--include-task-occurrences <true/false>` | boolean |          | Include the upcoming due dates of repeating tasks, as read-only items with `isOccurrence: true`. |
+| `--include-completed-tasks <true/false>`  | boolean |          | Include completed tasks.                                                                         |
+
+Both task flags default to `false`, and the flag alone means `true`. Set both to get what the
+calendar's week view shows. With `--stdin-json`, pass them as `"true"` or `"false"`.
 
 ### external list
 
