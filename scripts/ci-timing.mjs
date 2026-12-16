@@ -66,6 +66,15 @@ export function parseJobLog(raw) {
   return { cache, crates, sccacheRate }
 }
 
+function buildSteps(workflow, job) {
+  if (workflow === 'Rust CI' && job.name === 'Generated Swift bindings are current') {
+    return ['Regenerate bindings', 'Build XCFramework']
+  }
+  // The matrix lists both variants (one skipped); model specs also has a Build (e2e) step.
+  const build = /^Build (debug|e2e) \([^)]+\)$/.exec(job.name)
+  return workflow === 'Desktop Tauri CI' && build ? [`Build (${build[1]})`] : []
+}
+
 /** Seconds of queue, run and finish (since the run's first job was created) for each job that ran. */
 export function summarizeRun(run, jobs) {
   // `filter=latest` returns a job a re-run did not repeat as it was: created_at is the re-run's,
@@ -91,6 +100,13 @@ export function summarizeRun(run, jobs) {
   return {
     ...base,
     wall: (end - start) / 1000,
+    steps: ran.flatMap((job) =>
+      buildSteps(run.name, job).map((name) => {
+        const step = job.steps?.find((s) => s.name === name && s.conclusion === 'success')
+        const seconds = (Date.parse(step?.completed_at) - Date.parse(step?.started_at)) / 1000
+        return { job: job.name, name, run: seconds >= 0 ? seconds : null }
+      })
+    ),
     jobs: ran.map((j) => ({
       id: j.id,
       name: j.name,
@@ -156,6 +172,16 @@ function jobRows(realRuns) {
     .toSorted((a, b) => b.finish - a.finish)
 }
 
+function stepRows(realRuns) {
+  const steps = realRuns.flatMap((r) => r.steps ?? [])
+  const groups = Map.groupBy(steps, (s) => `${s.job} / ${s.name}`)
+  return [...groups.values()].map((group) => {
+    const { job, name } = group[0]
+    const times = group.map((s) => s.run).filter((t) => t !== null)
+    return { job, name, n: times.length, run: median(times) }
+  })
+}
+
 function cargoRows(realRuns, logs) {
   const byName = new Map()
   for (const run of realRuns) {
@@ -209,6 +235,7 @@ function workflowReport(name, summaries, logs) {
       chain: criticalPath(nearest.jobs)
     },
     jobs: jobRows(real),
+    steps: stepRows(real),
     cargo: cargoRows(real, logs)
   }
 }
@@ -272,6 +299,15 @@ export function formatReport(report) {
         ...w.jobs.map((j) => [j.name, j.n, minutes(j.queue), minutes(j.run), minutes(j.finish)])
       ])
     )
+    if (w.steps?.length) {
+      out.push(
+        '',
+        table([
+          ['build job', 'successful step', 'samples', 'median'],
+          ...w.steps.map((s) => [s.job, s.name, s.n, minutes(s.run)])
+        ])
+      )
+    }
     if (w.cargo.length) {
       out.push(
         '',

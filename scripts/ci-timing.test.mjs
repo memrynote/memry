@@ -253,6 +253,62 @@ describe('collect', () => {
     assert.equal(workflow(report, 'Sync Server CI').real, 0)
   })
 
+  it('times successful build steps once per matching job without logs', async () => {
+    const tauri = 'Desktop Tauri CI'
+    const swift = 'Generated Swift bindings are current'
+    const mac = 'Build e2e (macos-arm64)'
+    const win = 'Build debug (windows-x64)'
+    const time = (seconds) => new Date(seconds * 1000).toISOString()
+    const step = (name, seconds, conclusion = 'success') => ({
+      name,
+      conclusion,
+      started_at: time(20),
+      completed_at: time(20 + seconds)
+    })
+    const job = (name, steps) => ({
+      name,
+      steps,
+      conclusion: 'success',
+      created_at: time(0),
+      started_at: time(10),
+      completed_at: time(1010)
+    })
+    const jobs = [
+      [
+        job(mac, [step('Build (debug)', 0, 'skipped'), step('Build (e2e)', 600)]),
+        job(win, [step('Build (debug)', 480)]),
+        job('Build e2e (linux-x64)'),
+        job('E2E model specs (linux-x64)', [step('Build (e2e)', 90)])
+      ],
+      [job(mac, [step('Build (e2e)', 660)]), job(win, [step('Build (debug)', 10, 'failure')])],
+      [job(mac), job(win, [{ ...step('Build (debug)', 10), completed_at: null }])],
+      [job(swift, [step('Regenerate bindings', 360), step('Build XCFramework', 420)])],
+      [job(swift, [step('Regenerate bindings', 0, 'skipped')])]
+    ]
+    const listed = [tauri, tauri, tauri, 'Rust CI', 'Rust CI'].map((name, id) => ({
+      ...runNamed(RUST_RUN),
+      id,
+      name
+    }))
+    const client = {
+      runs: async () => ({ runs: listed, total: listed.length }),
+      jobs: async (id) => jobs[id]
+    }
+    const report = await collect(client, { ...opts, withLogs: false })
+    assert.deepEqual(workflow(report, tauri).steps, [
+      { job: mac, name: 'Build (e2e)', n: 2, run: 630 },
+      { job: win, name: 'Build (debug)', n: 1, run: 480 },
+      { job: 'Build e2e (linux-x64)', name: 'Build (e2e)', n: 0, run: null }
+    ])
+    const rust = workflow(report, 'Rust CI')
+    assert.equal(rust.jobs[0].run, 1000)
+    assert.deepEqual(rust.steps, [
+      { job: swift, name: 'Regenerate bindings', n: 1, run: 360 },
+      { job: swift, name: 'Build XCFramework', n: 1, run: 420 }
+    ])
+    assert.match(formatReport(report), /Build e2e \(macos-arm64\) +Build \(e2e\) +2 +10\.5/)
+  })
+
   it('reads logs only of cargo jobs in runs that did real work', async () => {
     const client = fakeClient()
     await collect(client, opts)
