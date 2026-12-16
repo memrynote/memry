@@ -462,6 +462,8 @@ Many rules still have old violations. Each rule with a backlog runs as a warning
 
 Pre-commit runs oxfmt and oxlint on staged files, errors only, without type information and without `--fix`. Some oxlint fixers change types or behavior (`promise-function-async` adds `async`), so fixes stay an explicit `pnpm lint:fix` followed by `pnpm typecheck`.
 
+CI runs `pnpm lint` in `Static checks` of `desktop-ci.yml` and `desktop-tauri-ci.yml`, and in `repo-lint.yml` for a pull request that touches only `apps/sync-server`, `apps/marketing-emails`, `apps/docs`, `apps/landing` or `tests`, or a root lint input. `scripts/repo-lint-ci.test.mjs` fails when a linted tree has no job that runs it. `repo-lint.yml` is not a required check.
+
 Rust has its own gates: `cargo fmt` and `cargo clippy` in the Rust section above, and `node scripts/check-line-ceilings.mjs` for the 600-line ceiling of a Rust file.
 
 ### Coverage targets

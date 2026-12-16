@@ -5,16 +5,16 @@
 
 use std::{fs, path::PathBuf};
 
-use memry_desktop::web::extract::defuddle::boundary::{find_content_start, is_above_content_start};
-use memry_desktop::web::extract::defuddle::schema_org::{
+use memry_web::web::extract::defuddle::boundary::{find_content_start, is_above_content_start};
+use memry_web::web::extract::defuddle::schema_org::{
     collect_meta_tags, extract_schema_org_data, get_schema_text,
 };
-use memry_desktop::web::extract::dom::{Document, NodeId};
-use memry_desktop::web::extract::metadata::{
+use memry_web::web::extract::dom::{Document, NodeId};
+use memry_web::web::extract::metadata::{
     clean_author_string, clean_title, extract, get_schema_property, parse_date_text,
 };
-use memry_desktop::web::extract::utils::json;
-use memry_desktop::web::extract::utils::text::{count_words, normalize_text};
+use memry_web::web::extract::utils::json;
+use memry_web::web::extract::utils::text::{count_words, normalize_text};
 use serde_json::{Value, json};
 
 fn root() -> PathBuf {
@@ -33,7 +33,7 @@ fn read(path: &str) -> Value {
 
 fn fixture_html(name: &str) -> String {
     let path = root()
-        .join("tests/fixtures/article-extract")
+        .join("../memry-desktop/tests/fixtures/article-extract")
         .join(name)
         .join("page.html");
     String::from_utf8_lossy(&fs::read(path).unwrap()).into_owned()

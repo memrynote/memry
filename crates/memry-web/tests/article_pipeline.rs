@@ -5,12 +5,12 @@
 
 use std::{fs, path::PathBuf};
 
-use memry_desktop::web::extract::ArticleCapture;
-use memry_desktop::web::extract::defuddle::{Defuddle, DefuddleResponse};
-use memry_desktop::web::extract::dom::Document;
-use memry_desktop::web::extract::error::ExtractError;
-use memry_desktop::web::extract::map::to_article_capture;
-use memry_desktop::web::extract::markdown::create_markdown_content;
+use memry_web::web::extract::ArticleCapture;
+use memry_web::web::extract::defuddle::{Defuddle, DefuddleResponse};
+use memry_web::web::extract::dom::Document;
+use memry_web::web::extract::error::ExtractError;
+use memry_web::web::extract::map::to_article_capture;
+use memry_web::web::extract::markdown::create_markdown_content;
 use serde_json::Value;
 
 /// `Defuddle.parse()`, which the pipeline vectors run: the sync extractors and the generic
@@ -102,7 +102,7 @@ fn every_corpus_page_matches_defuddle() {
         let html = String::from_utf8_lossy(
             &fs::read(
                 root()
-                    .join("tests/fixtures/article-extract")
+                    .join("../memry-desktop/tests/fixtures/article-extract")
                     .join(name)
                     .join("page.html"),
             )

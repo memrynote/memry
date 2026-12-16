@@ -3,6 +3,8 @@
 //! of its own by renames alone. These two lists are the one record of which side a top-level
 //! module is on: a new module joins one of them. A kernel file may name only kernel modules at
 //! the crate root, through `crate::`, a `super::` chain that climbs to the root, or a group.
+//! A module `lib.rs` re-exports from a lower crate (`pub use memry_web::{uri, web};`) is in
+//! neither list: it has no `src/` tree here, and any file may name it.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -38,9 +40,7 @@ const KERNEL: &[&str] = &[
     "tasks",
     "telemetry",
     "templates",
-    "uri",
     "vault",
-    "web",
     "web_fetch",
 ];
 
@@ -374,6 +374,47 @@ fn declared_modules(lib: &str) -> Vec<String> {
     out
 }
 
+/// The modules `lib.rs` re-exports from another crate with a top-level `pub use <crate>::…;`,
+/// by the name they take here. `crate::`, `self::` and `super::` re-exports are not lower crates.
+fn reexported_modules(lib: &str) -> Vec<String> {
+    let code = code_only(lib);
+    let b = code.as_bytes();
+    let mut braces = 0usize;
+    let mut out = Vec::new();
+    for i in 0..b.len() {
+        match b[i] {
+            b'{' => braces += 1,
+            b'}' => braces = braces.saturating_sub(1),
+            _ if braces == 0
+                && b[i..].starts_with(b"pub use")
+                && (i == 0 || !is_ident(b[i - 1])) =>
+            {
+                let from = skip_space(b, i + "pub use".len());
+                let krate = ident_at(&b[from..]);
+                let rest = skip_space(b, from + krate.len());
+                if matches!(krate, "crate" | "self" | "super") || !b[rest..].starts_with(b"::") {
+                    continue;
+                }
+                let end = rest + code[rest..].find(';').unwrap_or(code.len() - rest);
+                let items = code[rest + 2..end]
+                    .trim()
+                    .trim_start_matches('{')
+                    .trim_end_matches('}');
+                for item in items
+                    .split(',')
+                    .map(str::trim)
+                    .filter(|item| !item.is_empty())
+                {
+                    let name = item.rsplit([' ', ':']).next().unwrap_or(item);
+                    out.push(name.to_owned());
+                }
+            }
+            _ => {}
+        }
+    }
+    out
+}
+
 /// The macros `code` exports: `#[macro_export]` puts them at the crate root, as `crate::<name>`.
 fn exported_macros(code: &str) -> Vec<String> {
     code.match_indices("#[macro_export")
@@ -424,11 +465,13 @@ fn no_kernel_module_references_a_feature_module() {
         .iter()
         .flat_map(|(_, _, code)| exported_macros(code))
         .collect();
+    let reexported = reexported_modules(&fs::read_to_string(src().join("lib.rs")).unwrap());
     let mut violations = Vec::new();
     for (path, depth, code) in &files {
         let rel = path.strip_prefix(src()).unwrap_or(path);
         for (at, target) in root_refs(code, *depth) {
-            if outside_kernel(&target) && !macros.contains(&target) {
+            if outside_kernel(&target) && !macros.contains(&target) && !reexported.contains(&target)
+            {
                 let line = code[..at].matches('\n').count() + 1;
                 violations.push(format!("src/{}:{line} -> {target}", rel.display()));
             }
@@ -501,6 +544,15 @@ mod scanner {
     fn a_raw_byte_string_ends_at_its_quote() {
         let code = r#"let p = br"C:\"; use crate::readwise::X; let s = "";"#;
         assert_eq!(names(code, 1), ["readwise"]);
+    }
+
+    #[test]
+    fn a_module_reexported_from_a_lower_crate_is_read_from_lib_rs() {
+        let lib = "pub mod a;\npub use memry_web::{uri, web};\npub use memry_x::y as z;\n\
+                   pub use crate::a::B;\nuse other::c;\nmod m { pub use inner::d; }\n";
+        assert_eq!(reexported_modules(lib), ["uri", "web", "z"]);
+        assert_eq!(declared_modules(lib), ["a", "m"]);
+        assert!(outside_kernel("web") && outside_kernel("uri"));
     }
 
     #[test]
