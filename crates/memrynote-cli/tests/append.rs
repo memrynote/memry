@@ -87,7 +87,10 @@ fn a_journal_append_on_a_new_day_makes_the_day_with_the_text() {
 #[test]
 fn a_journal_append_on_an_existing_day_goes_after_its_text() {
     let rig = setup();
-    rig.cli(&["journal", "write", "2025-03-04", "one\n\n  two  \n\n"], None);
+    rig.cli(
+        &["journal", "write", "2025-03-04", "one\n\n  two  \n\n"],
+        None,
+    );
 
     let day = rig.cli(&["journal", "append", "2025-03-04", "three  "], None);
 

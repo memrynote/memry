@@ -56,6 +56,7 @@ use memry_core::markdown::shared::markdown_class::MarkdownClassThresholds;
 use serde_json::{Map, Value};
 
 use super::append_blocks::JournalDaySeed;
+use super::append_line::Join;
 use super::write::{NewDay, order_key};
 use super::{JournalEntryView, SCOPE, entry, existing_day, is_reserved_day_key};
 use crate::notes::error::NotesError;
@@ -105,7 +106,7 @@ impl NotesService {
     ) -> Result<DayUpdated, NotesError> {
         let date = valid_date(&update.date)?.to_owned();
         self.order.run(&order_key(&date), |_| {
-            self.update_day_now(open, &date, update, false, None)
+            self.update_day_now(open, &date, update, Join::Replace, None)
         })
     }
 
@@ -134,7 +135,7 @@ impl NotesService {
                 content: Some(content),
                 ..DayUpdate::default()
             };
-            self.update_day_now(open, &date, update, false, None)
+            self.update_day_now(open, &date, update, Join::Replace, None)
                 .map(Some)
         })
     }
@@ -170,7 +171,7 @@ impl NotesService {
             ..DayUpdate::default()
         };
         self.order.run(&order_key(&date), |_| {
-            self.update_day_now(open, &date, update, true, seed)
+            self.update_day_now(open, &date, update, Join::Paragraph, seed)
         })
     }
 
@@ -187,16 +188,16 @@ impl NotesService {
             return Err(NotesError::DayBusy);
         }
         self.order.run(&order_key(&date), |_| {
-            self.update_day_now(open, &date, update, true, None)
+            self.update_day_now(open, &date, update, Join::Paragraph, None)
         })
     }
 
-    fn update_day_now(
+    pub(super) fn update_day_now(
         &self,
         open: &OpenVault,
         date: &str,
         update: DayUpdate,
-        append: bool,
+        join: Join,
         seed: Option<JournalDaySeed>,
     ) -> Result<DayUpdated, NotesError> {
         let journal = self.tier.device().journal(&open.vault)?;
@@ -233,7 +234,7 @@ impl NotesService {
             let made = self.create_day_now(open, date, day, &mut || Ok(()))?;
             // A held text the user's differs from is kept as a version by that save.
             let entry = match held {
-                true => self.save_day(open, &journal, date, update, append)?,
+                true => self.save_joined(open, &journal, date, update, join)?,
                 false => made,
             };
             return Ok(DayUpdated {
@@ -242,9 +243,26 @@ impl NotesService {
             });
         }
         Ok(DayUpdated {
-            entry: self.save_day(open, &journal, date, update, append)?,
+            entry: self.save_joined(open, &journal, date, update, join)?,
             created: false,
         })
+    }
+
+    fn save_joined(
+        &self,
+        open: &OpenVault,
+        journal: &Journal,
+        date: &str,
+        update: DayUpdate,
+        join: Join,
+    ) -> Result<JournalEntryView, NotesError> {
+        match join {
+            Join::Line => {
+                let text = update.content.as_deref().unwrap_or_default();
+                self.save_line(open, journal, date, text)
+            }
+            join => self.save_day(open, journal, date, update, join == Join::Paragraph),
+        }
     }
 
     /// The update of a day whose file is there.
@@ -381,24 +399,24 @@ fn next_tags(
 }
 
 /// The file text an update makes.
-struct FileChange<'a> {
-    date: &'a str,
-    content: Option<&'a str>,
+pub(super) struct FileChange<'a> {
+    pub(super) date: &'a str,
+    pub(super) content: Option<&'a str>,
     /// `content` goes after the text read, as its own paragraph ([`NotesService::append_to_day`]).
-    append: bool,
+    pub(super) append: bool,
     /// The given properties, and each defined property's type.
-    properties: Option<&'a (YamlMap, HashMap<String, String>)>,
+    pub(super) properties: Option<&'a (YamlMap, HashMap<String, String>)>,
     /// The day's next tags, when the update names tags.
-    tags: Option<&'a dyn Fn() -> Result<Vec<String>, NotesError>>,
+    pub(super) tags: Option<&'a dyn Fn() -> Result<Vec<String>, NotesError>>,
     /// What the record takes once the file holds the text ([`edited_values`]), set by
     /// [`Self::text`] when it changes the properties.
-    mirrored: RefCell<Option<EditedValues>>,
+    pub(super) mirrored: RefCell<Option<EditedValues>>,
 }
 
 impl FileChange<'_> {
     /// The day file `read` (no byte order mark) with this change, or `None` when it already
     /// says it.
-    fn text(&self, read: &str) -> Result<Option<String>, NotesError> {
+    pub(super) fn text(&self, read: &str) -> Result<Option<String>, NotesError> {
         let ceiling = MarkdownClassThresholds::default().max_file_bytes;
         if read.len() > ceiling {
             return Err(NotesError::TooLarge(ceiling));
@@ -542,7 +560,7 @@ fn body_with_date(
 }
 
 /// What the user is told when the seam keeps the file.
-fn kept_reason(kept: &Kept) -> &'static str {
+pub(super) fn kept_reason(kept: &Kept) -> &'static str {
     match kept {
         Kept::NoRow | Kept::NoFile | Kept::NotMarkdown | Kept::NoBody => {
             "the day's file is not there; try again"
