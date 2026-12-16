@@ -8999,3 +8999,4 @@ function makeEvent<TListen, TEmit = TListen>(name: string, serialize?: (payload:
 
     return Object.assign(fn, base);
 }
+export type StaleBindingProbe7701 = never
