@@ -20,8 +20,10 @@ use memry_core::api::auth::ensure_device_identity;
 use memry_core::api::errors::SecureStoreError;
 use memry_core::api::vault::Vault;
 use memry_core::seams::secure_store::{SecureStore, SecureStoreKey};
+use memry_desktop::electron_import::templates_legacy::{
+    self as legacy, LegacyImport, LegacyOutcome,
+};
 use memry_desktop::templates::Templates;
-use memry_desktop::templates::legacy::{self, LegacyImport, LegacyOutcome};
 use memry_desktop::vault::activity::{ActivityKind, ActivitySource};
 use rusqlite::Connection;
 use serde_json::Value;
@@ -91,7 +93,7 @@ impl Lib {
     }
 
     fn import(&self) -> LegacyImport {
-        self.templates.import_legacy(NOW).expect("the import")
+        legacy::import_legacy(&self.templates, NOW).expect("the import")
     }
 
     /// A second connection to the core database, as another part of the app writes it.

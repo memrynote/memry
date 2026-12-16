@@ -16,8 +16,6 @@
 //!
 //! Every function blocks (SQLite, files); an async caller runs it on a blocking thread.
 
-pub mod legacy;
-
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -293,6 +291,14 @@ pub struct Templates {
 impl Templates {
     pub fn new(vault: PathBuf, store: TemplateStore) -> Self {
         Self { vault, store }
+    }
+
+    pub fn vault(&self) -> &Path {
+        &self.vault
+    }
+
+    pub fn store(&self) -> &TemplateStore {
+        &self.store
     }
 
     /// The templates of `open`, written under the device identity in `store` (minted on the

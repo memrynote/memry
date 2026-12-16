@@ -24,9 +24,9 @@ use tokio::sync::mpsc;
 use tokio::time::MissedTickBehavior;
 
 use crate::i18n::{self, Args};
-use crate::services::inbox_items::file_url;
 use crate::session::{Session, SessionEvent, lock};
 use crate::shell::power::PowerEvent;
+use crate::vault::embeds::file_url;
 
 /// The notification's key: a new nudge replaces one still on screen.
 pub const NOTIFICATION_KEY: &str = "inbox-review";
