@@ -24,7 +24,7 @@ pub struct Library {
     pub open: OpenVault,
     pub notes: Arc<NotesService>,
     /// The device identity the run's synced reads and writes go through.
-    pub store: Arc<dyn SecureStore>,
+    pub(crate) store: Arc<dyn SecureStore>,
     pub editor: Arc<EditorHost>,
     pub images: Arc<RemoteImages>,
     /// True while the vault's first index build runs: a missing note may only be unindexed.
