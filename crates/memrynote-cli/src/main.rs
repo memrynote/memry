@@ -8,9 +8,11 @@ fn main() {
         .map(|arg| arg.to_string_lossy().into_owned())
         .collect();
     // A release build is what the installers ship; only a `dev` device profile tells them apart.
+    // With no app around it, `version` prints the crate's version.
     let deps = memrynote_cli::CliDeps::from_env(
         &memry_desktop::launch_env::LaunchEnv::from_process(),
         !cfg!(debug_assertions),
+        env!("CARGO_PKG_VERSION"),
     );
     std::process::exit(memrynote_cli::run_process(args, &deps));
 }

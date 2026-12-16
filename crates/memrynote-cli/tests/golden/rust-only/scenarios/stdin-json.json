@@ -1,0 +1,72 @@
+{
+  "name": "stdin-json",
+  "registry": {
+    "vaults": [
+      {
+        "path": "{vault}",
+        "name": "Vault",
+        "noteCount": 0,
+        "taskCount": 0,
+        "lastOpened": "2026-01-02T03:04:05.678Z",
+        "isDefault": true
+      }
+    ]
+  },
+  "files": {
+    "appdata/device-id.pub": "11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo=\n"
+  },
+  "steps": [
+    {
+      "argv": ["--json", "--stdin-json", "inbox", "capture"],
+      "stdin": "{\"positionals\":[\"--json is a flag\"]}",
+      "sleepMs": 20
+    },
+    {
+      "argv": ["--json", "inbox", "capture", "--tag", "argv", "--stdin-json"],
+      "stdin": "{\"positionals\":[\"true\"],\"flags\":{\"tag\":[\"--stdin\",\"true\"],\"title\":\"--title\"}}",
+      "sleepMs": 20
+    },
+    {
+      "argv": ["--json", "inbox", "list"],
+      "stdin": "not JSON: stdin is read only with --stdin-json"
+    },
+    {
+      "argv": ["--json", "--stdin-json", "notes", "create"],
+      "stdin": "{\"positionals\":[\"--Plan\"],\"flags\":{\"content\":\"--yes\\ntrue\\n\\\"quoted\\\" \\u00e9\\n\"}}",
+      "capture": {
+        "n": "id"
+      },
+      "sleepMs": 20
+    },
+    {
+      "argv": ["--json", "notes", "get", "{n}"]
+    },
+    {
+      "argv": ["--stdin-json", "inbox", "list"],
+      "stdin": ""
+    },
+    {
+      "argv": ["--stdin-json", "inbox", "list"],
+      "stdin": "{"
+    },
+    {
+      "argv": ["--stdin-json", "inbox", "capture"],
+      "stdin": "{\"positionals\":\"x\"}"
+    },
+    {
+      "argv": ["--stdin-json", "inbox", "capture"],
+      "stdin": "{\"positionals\":[\"x\"],\"flags\":{\"vault\":\"/elsewhere\"}}"
+    },
+    {
+      "argv": ["--stdin-json", "inbox", "capture"],
+      "stdin": "{\"positionals\":[\"x\"],\"flags\":{\"tag\":\"a\",\"tag\":\"b\"}}"
+    },
+    {
+      "argv": ["--stdin-json", "inbox", "capture"],
+      "stdin": "{\"positionals\":[\"x\"],\"extra\":1}"
+    },
+    {
+      "argv": ["--json", "inbox", "list"]
+    }
+  ]
+}

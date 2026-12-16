@@ -182,7 +182,8 @@
       "couldNotEditThisEventTryAgain": "Nem sikerült szerkeszteni ezt az eseményt. Próbálja újra.",
       "failedToDeleteEvent": "Nem sikerült törölni az eseményt",
       "couldNotUnsnoozeInboxItem": "Nem sikerült megszüntetni az elhalasztást.",
-      "couldNotRescheduleInboxItem": "Nem sikerült átütemezni."
+      "couldNotRescheduleInboxItem": "Nem sikerült átütemezni.",
+      "writeNotSynced": "A módosítás nem került be a naptárába"
     },
     "inboxSnoozePopover": {
       "title": "Elhalasztott elem a Beérkezőkből",

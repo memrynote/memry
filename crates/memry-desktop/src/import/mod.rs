@@ -37,7 +37,7 @@ pub mod remote;
 pub mod roam;
 pub mod runner;
 pub mod sink;
-pub mod source_paths;
+pub use crate::shell::source_paths;
 pub mod task_writes;
 pub mod ticktick;
 pub mod todoist;

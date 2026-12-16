@@ -182,7 +182,8 @@
       "couldNotEditThisEventTryAgain": "Nu s-a putut edita acest eveniment. Încercați din nou.",
       "failedToDeleteEvent": "Nu s-a putut șterge evenimentul",
       "couldNotUnsnoozeInboxItem": "Nu s-a putut anula amânarea.",
-      "couldNotRescheduleInboxItem": "Nu s-a putut reprograma."
+      "couldNotRescheduleInboxItem": "Nu s-a putut reprograma.",
+      "writeNotSynced": "Modificarea nu a fost salvată în calendar"
     },
     "inboxSnoozePopover": {
       "title": "Element amânat din inbox",

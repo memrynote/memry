@@ -27,7 +27,9 @@ const DEFAULT_SCAN_PATHS = [
   'crates/memry-desktop/src/electron_import/orchestrator/error.rs',
   'crates/memry-desktop/src/session/error.rs',
   // The reminder scheduler's notification text (`notice_text`).
-  'crates/memry-desktop/src/tasks/reminders.rs'
+  'crates/memry-desktop/src/tasks/reminders.rs',
+  // What a refused Google Calendar call tells the user (`GoogleMessage::key`).
+  'crates/memry-desktop/src/calendar_providers/google/errors.rs'
 ]
 const USER_FACING_ATTRIBUTES = new Set(['aria-label', 'title', 'placeholder', 'alt'])
 const USER_FACING_PROPS = new Set(['label', 'description', 'emptyText', 'tooltip', 'message'])

@@ -182,7 +182,8 @@
       "couldNotEditThisEventTryAgain": "Tuto událost se nepodařilo upravit. Zkuste to znovu.",
       "failedToDeleteEvent": "Událost se nepodařilo smazat",
       "couldNotUnsnoozeInboxItem": "Odložení se nepodařilo zrušit.",
-      "couldNotRescheduleInboxItem": "Položku se nepodařilo přeplánovat."
+      "couldNotRescheduleInboxItem": "Položku se nepodařilo přeplánovat.",
+      "writeNotSynced": "Změna se do kalendáře neuložila"
     },
     "inboxSnoozePopover": {
       "title": "Odložená položka z Doručených",

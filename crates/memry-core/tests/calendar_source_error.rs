@@ -37,6 +37,7 @@ fn connected() -> Arc<VaultCalendar> {
         timezone: None,
         color: None,
         is_primary: true,
+        access_role: None,
     };
     calendar
         .google_connect(EMAIL.into(), None, primary, vec![], "UTC".into())

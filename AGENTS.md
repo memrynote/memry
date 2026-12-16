@@ -137,7 +137,7 @@ Multiple agent sessions may work in this checkout at once, each changing differe
 
 - Create every worktree with worktrunk from the main checkout, after `git fetch origin`: `wt switch --create <branch> --base origin/main --no-cd --yes`. It puts the worktree at `.worktrees/<branch>` (slashes become hyphens), and its blocking setup hook (`~/.config/worktrunk/`) drops `marketing/` (1.6 GB of media that no build reads) through a sparse checkout, links skills and env files, and runs `pnpm install`. A task that edits `marketing/` runs `git sparse-checkout disable` in its worktree. Remove one with `git worktree remove`, not `rm -rf`.
 - Commit only files you changed in this session. Stage explicit paths (`git add <path>...`), and check `git status` before committing.
-- Message format is `type(scope): message`. Types are `feat`, `fix`, `refactor`, `perf`, `test`, `docs`, `chore`, and `ci`. The scope names the app or area (`desktop`, `sync-server`, `ios`, `core`, `sync`, `cli`, `extension`, `landing`, `docs`, `emails`), comma-joined when a change spans several. Keep the message informative and concise, with no @mentions, `fixes #...` keywords, or `Co-authored-by:` trailers.
+- Message format is `type(scope): message`. Types are `feat`, `fix`, `refactor`, `perf`, `test`, `docs`, `chore`, and `ci`. The scope names the app or area (`desktop`, `sync-server`, `ios`, `core`, `sync`, `cli`, `extension`, `raycast`, `landing`, `docs`, `emails`), comma-joined when a change spans several. Keep the message informative and concise, with no @mentions, `fixes #...` keywords, or `Co-authored-by:` trailers.
 - Never run `git reset --hard`, `git checkout .`, `git clean -fd`, `git stash`, `git add -A`, `git add .`, or `git commit --no-verify`.
 - On a rebase conflict, resolve only files you modified. For a conflict in any other file, abort and ask. Never force push.
 - Name a branch for its change, such as `fix/folder-view-load-all-pages`. Rename a tool-branded or random name (`codex/`, `claude/`, `cursor/`, `t3code`) before pushing, since pre-push rejects them.
@@ -155,6 +155,7 @@ Read the matching guide in full before starting. Commands and details live there
 - Sync wire format: `docs/protocol/`. Every normative sentence cites `path:line`, and `packages/contracts` wins a disagreement until the chapter is amended.
 - CLI: [apps/cli/AGENTS.md](apps/cli/AGENTS.md).
 - Browser extension: [apps/extension/AGENTS.md](apps/extension/AGENTS.md).
+- Raycast extension: [apps/raycast/AGENTS.md](apps/raycast/AGENTS.md).
 - Docs site: [apps/docs/AGENTS.md](apps/docs/AGENTS.md).
 - Landing site: [apps/landing/AGENTS.md](apps/landing/AGENTS.md).
 - Marketing emails: [apps/marketing-emails/AGENTS.md](apps/marketing-emails/AGENTS.md).

@@ -31,16 +31,47 @@ const APP_KINDS: [ContentType; 4] = [
 /// `SearchQuerySchema`'s largest `limit`, which the app applies to each kind.
 const MOST_PER_KIND: u32 = 100;
 
-/// The words after `search`, joined (`runSearch`'s default).
-pub(crate) fn query(parsed: &ParsedCli) -> String {
-    parsed
+/// The text to search: `--query`'s value as given (#4862), else the words after `search`, joined
+/// (`runSearch`'s default). The grammar takes the token after `search` as the subcommand whatever
+/// it is (`parse_cli`), so `search --query <text>` arrives with `--query` as the subcommand: that
+/// slot is the flag, and its value is the first positional. A later `--query` wins, as a flag's
+/// last value does. Another flag in that slot lost its value to the positionals, so `--query`
+/// after it is refused rather than searched with a guess.
+pub(crate) fn query(parsed: &ParsedCli) -> Result<String, CliError> {
+    let in_slot = parsed.subcommand.as_deref() == Some("--query");
+    let (slot_value, rest) = match parsed.positionals.split_first() {
+        Some((first, rest)) if in_slot => (Some(first.as_str()), rest),
+        _ => (None, parsed.positionals.as_slice()),
+    };
+    let words = parsed
         .subcommand
         .iter()
-        .chain(&parsed.positionals)
+        .filter(|_| !in_slot)
+        .chain(rest)
         .filter(|part| !part.is_empty())
         .cloned()
         .collect::<Vec<_>>()
-        .join(" ")
+        .join(" ");
+    if !in_slot && !parsed.flags.has("query") {
+        return Ok(words);
+    }
+    if !in_slot
+        && parsed
+            .subcommand
+            .as_deref()
+            .is_some_and(|slot| slot.starts_with("--"))
+    {
+        return Err("Put --query right after search, before the other flags".into());
+    }
+    let text = parsed
+        .flags
+        .get("query")
+        .or(slot_value)
+        .ok_or("--query needs a value")?;
+    if !words.trim().is_empty() {
+        return Err("Pass the search text as --query or as words, not both".into());
+    }
+    Ok(text.to_owned())
 }
 
 /// `parseSearchOptions` (`apps/cli/src/commands/search.ts:38-66`): the flags as the app's query
@@ -111,6 +142,7 @@ pub(crate) fn empty(parsed: &ParsedCli, io: &mut dyn CliIo, _: &VaultContext) ->
 /// command line loads no model, so it reads no settings and needs no device. An index that
 /// cannot be read fails the command, as `search stats` does, rather than answer no matches.
 pub(crate) fn run(parsed: &ParsedCli, io: &mut dyn CliIo, vault: &VaultContext) -> CliResult {
+    let text = query(parsed)?;
     let options = options(parsed)?;
     let found = match options.types {
         None => Vec::new(),
@@ -133,7 +165,7 @@ pub(crate) fn run(parsed: &ParsedCli, io: &mut dyn CliIo, vault: &VaultContext) 
                 telemetry: None,
             };
             let input = SearchQueryInput {
-                text: query(parsed),
+                text,
                 types,
                 tags: options.tags,
                 date_range: options.date_range,

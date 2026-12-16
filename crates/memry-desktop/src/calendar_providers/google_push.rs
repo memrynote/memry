@@ -27,8 +27,11 @@
 //! copy Google shows cancelled, or a 410, deletes the item; a 404 is also a calendar removed or no
 //! longer shared, so the item, its edit and its binding stay and only the queued push is dropped
 //! and logged, as Electron's failed push only logs (`local-sync-effects.ts:25-38`) and deletes on
-//! a pull listing the event cancelled (`sync-service.ts`). A refused token, a limit, a 5xx or no
-//! network keep the item queued for the next pass.
+//! a pull listing the event cancelled (`sync-service.ts`). A refused delete ends the binding with
+//! the deleted item and Google keeps its event. Each refusal but a 404 or 410 (the event is out of
+//! reach or deleted there) is reported ([`CalendarChange::WriteRefused`]), so the user learns the
+//! change did not reach Google (#7367).
+//! A refused token, a limit, a 5xx or no network keep the item queued for the next pass.
 
 use std::collections::HashSet;
 use std::sync::Arc;
@@ -41,10 +44,11 @@ use memry_core::domain::calendar_items::providers::GOOGLE;
 use serde_json::{Map, Value, json};
 
 use super::caldav_push::DrainSummary;
+use super::calendar_change::CalendarChange;
 use super::google::client::GoogleCalendarClient;
 use super::google::errors::GoogleError;
 use super::google_accounts::{GoogleAccountError, blocking};
-use super::google_sync::{CalendarChange, GoogleSync};
+use super::google_sync::GoogleSync;
 use super::zones::named_zones;
 use crate::session::OpenVault;
 
@@ -248,7 +252,30 @@ impl GoogleSync {
             status = ?error.status(),
             "Google Calendar refused a write for good; Google's copy wins: {error}"
         );
+        // 404 and 410: the event is out of reach or deleted there, which the next pull applies.
+        if let GoogleError::Api {
+            message, status, ..
+        } = error
+            && !matches!(status, 404 | 410)
+        {
+            self.changed(CalendarChange::WriteRefused {
+                source_type: item.source_type.clone(),
+                source_id: item.source_id.clone(),
+                message: *message,
+            });
+        }
         let plan = self.plan(pass, item).await?;
+        // The item is deleted here and Google keeps its event: the binding ends with the item, or
+        // every pull would write Google's copy onto a deleted item.
+        if let (Some(binding), "delete") = (plan.binding_id.clone(), plan.action.as_str()) {
+            let (writer, t, id) = (
+                pass.calendar.clone(),
+                item.source_type.clone(),
+                item.source_id.clone(),
+            );
+            blocking(move || writer.push_deleted(t, id, binding)).await??;
+            return Ok(Outcome::Skipped);
+        }
         let (Some(event_id), "upsert") = (plan.remote_event_id, plan.action.as_str()) else {
             return self.skip(pass, item).await;
         };
