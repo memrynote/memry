@@ -354,7 +354,7 @@ jobs:
       # the warm `seams` leg of ubuntu-22.04 on
       # refs/heads/feat/tauri-v2 (the daily warm run, a warm dispatch, and a push that changes a
       # cache-key input or finds an entry missing). That leg also runs lint's cargo commands and the
-      # harness leg's steps, so the entry holds clippy's, the doctests' and the sync harness's builds,
+      # harness leg's steps, so the entry holds clippy's and the sync harness's builds,
       # which lint compiled anew on every hit (632 crates). The Linux `budget` leg has an entry of its
       # own, `<os>-budget`, written by the warm budget leg:
       # its release build shares nothing with the checks entry's debug one, and from that entry it
@@ -475,8 +475,9 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+      # Linux runs the doctests in slice 1 of each group leg of rust-tests-linux, after its build (#7755).
       - name: Doctests
-        if: matrix.lint
+        if: matrix.lint && runner.os != 'Linux'
         run: cargo test --doc -p memry-core -p memry-desktop -p memry-tauri -p memry-web --features memry-core/markdown
 
       # iOS links memry-core with no features; every target must still build that way.
@@ -1118,8 +1119,7 @@ jobs:
 
       # The checks entry's writer (Cache cargo) runs lint's cargo commands too, with lint's flags, so
       # the entry it saves holds their builds: clippy's rmeta, the build scripts of the workspace-wide
-      # feature set and the doctests' libraries. A failure here is lint's to report, not this leg's.
-      # Doctests cannot be built without running (`--no-run` is refused with `--doc`).
+      # feature set. A failure here is lint's to report, not this leg's.
       - name: Fill the checks entry with lint's builds
         if: ${{ !cancelled() && matrix.seams && matrix.os == 'ubuntu-22.04' && needs.plan.outputs.warm == 'true' }}
         timeout-minutes: 30
@@ -1129,7 +1129,6 @@ jobs:
           cargo clippy -p memry-core --all-targets --features semantic -- -D warnings || true
           cargo clippy -p memry-core --all-targets --features markdown -- -D warnings || true
           cargo check -p memry-core --all-targets || true
-          cargo test --doc -p memry-core -p memry-desktop -p memry-tauri --features memry-core/markdown || true
 
   # The Linux nextest suite (#7683): each leg builds and runs one package group of rust-legs.jq
   # (core, desktop in eight slices, app) in one job, with no archive. An archive job then its shards
@@ -1148,7 +1147,7 @@ jobs:
       matrix:
         # Built by the plan job (rust-legs.jq linux_tests); the fallback, for a plan job that failed,
         # is the same ten legs. scripts/rust-ci-gate.test.mjs checks that they agree.
-        include: ${{ fromJSON(needs.plan.outputs.tests_linux || '[{"os":"ubuntu-22.04","part":"tests","group":"core","packages":"-p memry-core -p memry-media -p memry-test-kit -p memry-web","features":"memry-core/markdown,memry-core/vec","partition":"1/1","tests":true},{"os":"ubuntu-22.04","part":"tests","group":"desktop","packages":"-p memry-desktop","features":"memry-core/markdown","partition":"1/8","tests":true},{"os":"ubuntu-22.04","part":"tests","group":"desktop","packages":"-p memry-desktop","features":"memry-core/markdown","partition":"2/8","tests":true},{"os":"ubuntu-22.04","part":"tests","group":"desktop","packages":"-p memry-desktop","features":"memry-core/markdown","partition":"3/8","tests":true},{"os":"ubuntu-22.04","part":"tests","group":"desktop","packages":"-p memry-desktop","features":"memry-core/markdown","partition":"4/8","tests":true},{"os":"ubuntu-22.04","part":"tests","group":"desktop","packages":"-p memry-desktop","features":"memry-core/markdown","partition":"5/8","tests":true},{"os":"ubuntu-22.04","part":"tests","group":"desktop","packages":"-p memry-desktop","features":"memry-core/markdown","partition":"6/8","tests":true},{"os":"ubuntu-22.04","part":"tests","group":"desktop","packages":"-p memry-desktop","features":"memry-core/markdown","partition":"7/8","tests":true},{"os":"ubuntu-22.04","part":"tests","group":"desktop","packages":"-p memry-desktop","features":"memry-core/markdown","partition":"8/8","tests":true},{"os":"ubuntu-22.04","part":"tests","group":"app","packages":"-p memry-tauri -p memrynote-cli -p xtask","features":"memry-core/markdown,memry-core/test-support,memry-desktop/test-hooks,memry-desktop/import-crash-points","partition":"1/1","tests":true}]') }}
+        include: ${{ fromJSON(needs.plan.outputs.tests_linux || '[{"os":"ubuntu-22.04","part":"tests","group":"core","packages":"-p memry-core -p memry-media -p memry-test-kit -p memry-web","features":"memry-core/markdown,memry-core/vec","partition":"1/1","tests":true,"doc":"-p memry-core -p memry-web"},{"os":"ubuntu-22.04","part":"tests","group":"desktop","packages":"-p memry-desktop","features":"memry-core/markdown","partition":"1/8","tests":true,"doc":"-p memry-desktop"},{"os":"ubuntu-22.04","part":"tests","group":"desktop","packages":"-p memry-desktop","features":"memry-core/markdown","partition":"2/8","tests":true},{"os":"ubuntu-22.04","part":"tests","group":"desktop","packages":"-p memry-desktop","features":"memry-core/markdown","partition":"3/8","tests":true},{"os":"ubuntu-22.04","part":"tests","group":"desktop","packages":"-p memry-desktop","features":"memry-core/markdown","partition":"4/8","tests":true},{"os":"ubuntu-22.04","part":"tests","group":"desktop","packages":"-p memry-desktop","features":"memry-core/markdown","partition":"5/8","tests":true},{"os":"ubuntu-22.04","part":"tests","group":"desktop","packages":"-p memry-desktop","features":"memry-core/markdown","partition":"6/8","tests":true},{"os":"ubuntu-22.04","part":"tests","group":"desktop","packages":"-p memry-desktop","features":"memry-core/markdown","partition":"7/8","tests":true},{"os":"ubuntu-22.04","part":"tests","group":"desktop","packages":"-p memry-desktop","features":"memry-core/markdown","partition":"8/8","tests":true},{"os":"ubuntu-22.04","part":"tests","group":"app","packages":"-p memry-tauri -p memrynote-cli -p xtask","features":"memry-core/markdown,memry-core/test-support,memry-desktop/test-hooks,memry-desktop/import-crash-points","partition":"1/1","tests":true,"doc":"-p memry-tauri"}]') }}
     defaults:
       run:
         shell: bash
@@ -1247,6 +1246,17 @@ jobs:
           if [ "$NEXTEST_PROFILE" = scheduled ]; then FILTER=$(node ../scripts/check-quarantine.mjs --filter $PACKAGES); fi
           # shellcheck disable=SC2086
           cargo nextest run $PACKAGES --features "$FEATURES" --no-fail-fast --partition "slice:$PARTITION" ${FILTER:+-E "$FILTER"}
+
+      # Slice 1 of each group runs its crates' doctests (`matrix.doc`, rust-legs.jq) on the build the
+      # step above made: nextest skips doctests, and in the lint leg they took 182 s (#7755).
+      - name: Doctests
+        if: ${{ !cancelled() && matrix.doc }}
+        env:
+          DOC: ${{ matrix.doc }}
+          FEATURES: ${{ matrix.features }}
+        run: |
+          # shellcheck disable=SC2086
+          cargo test --doc $DOC --features "$FEATURES"
 
       - name: Upload the JUnit report (schedule)
         if: ${{ !cancelled() && needs.plan.outputs.post_merge == 'true' }}

@@ -370,8 +370,10 @@ describe('Rust CI gate', () => {
       )
       assert.doesNotMatch(
         linux,
-        /nextest archive|archive-file|download-artifact|cargo (build|test)\b/
+        /nextest archive|archive-file|download-artifact|cargo build\b|cargo test\b(?! --doc)/
       )
+      // The doctests (#7755) run after the build, on what it built.
+      assert.ok(linux.indexOf('- name: Test\n') < linux.indexOf('- name: Doctests\n'))
       assert.match(linux, /^ {4}needs: plan$/m)
       // Every scheduled leg keeps its JUnit report for the flaky-report job, under the name the
       // archive partitions used.
