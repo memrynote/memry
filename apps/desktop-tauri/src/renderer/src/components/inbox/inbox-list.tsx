@@ -40,6 +40,7 @@ import {
 } from '@/components/ui/context-menu'
 import { metadataAs } from '@/components/inbox-detail/item-metadata'
 import { InboxRowNameInput } from './inbox-row-name-input'
+import { isF2RenameEvent } from '@/lib/inline-rename-focus'
 import {
   formatDuration,
   formatCompactRelativeTime,
@@ -432,6 +433,7 @@ export function InboxListItem({
     return Date.now() - createdAt.getTime() < 3000
   })
   const [isRenaming, setIsRenaming] = useState(false)
+  const [contextMenuOpen, setContextMenuOpen] = useState(false)
 
   const filteredFolders = getFilteredFolders(folders, quickFileQuery, 5)
 
@@ -477,6 +479,13 @@ export function InboxListItem({
     onSelect(item.id, e.shiftKey)
   }
 
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>): void => {
+    if (!canRename || isRenaming || isQuickFileActive || contextMenuOpen) return
+    if (!isF2RenameEvent(e)) return
+    e.preventDefault()
+    setIsRenaming(true)
+  }
+
   const row = (
     <motion.div
       layout="position"
@@ -515,6 +524,7 @@ export function InboxListItem({
       // oxlint-disable-next-line jsx-a11y/role-supports-aria-props -- selection state is exposed to AT here; moving rows to listbox/option semantics is a follow-up
       aria-selected={isSelected}
       onClick={handleClick}
+      onKeyDown={handleKeyDown}
       data-item-id={item.id}
     >
       {/* Checkbox */}
@@ -695,7 +705,7 @@ export function InboxListItem({
   if (!canRename) return row
 
   return (
-    <ContextMenu>
+    <ContextMenu onOpenChange={setContextMenuOpen}>
       <ContextMenuTrigger asChild>{row}</ContextMenuTrigger>
       <ContextMenuContent>
         <ContextMenuItem onSelect={() => setIsRenaming(true)}>
