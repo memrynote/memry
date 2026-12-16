@@ -352,7 +352,7 @@ describe('ci tier Linux arm64 worker leg', () => {
     'crates/memry-media/src/lib.rs',
     'crates/Cargo.toml',
     'crates/Cargo.lock',
-    'crates/rust-toolchain.toml',
+    'rust-toolchain.toml',
     'crates/.cargo/config.toml',
     'scripts/fetch-pdfium.mjs',
     'scripts/fetch-tesseract-sources.mjs',
@@ -700,7 +700,7 @@ describe('ci tier OS legs for a fast-tier PR', () => {
     for (const file of [
       'apps/desktop-tauri/src-tauri/build.rs',
       'crates/.cargo/config.toml',
-      'crates/rust-toolchain.toml',
+      'rust-toolchain.toml',
       '.github/actions/ci-tier/tier.sh',
       '.github/actions/libsodium-dist/action.yml',
       '.github/actions/setup-pnpm/action.yml'
@@ -1372,6 +1372,8 @@ describe('ci tier and the workflow path gates agree', () => {
       'apps/desktop-tauri/src-tauri/src/main.rs',
       'apps/desktop-tauri/src-tauri/tauri.conf.json',
       'apps/desktop-tauri/src-tauri/Cargo.toml',
+      'apps/desktop-tauri/rust-toolchain',
+      'apps/desktop-tauri/rust-toolchain.toml',
       'apps/desktop-tauri/scripts/generate-menu-table.mjs'
     ]
     const tsSide = [
@@ -1400,7 +1402,7 @@ describe('ci tier and the workflow path gates agree', () => {
       'apps/desktop-tauri/src-tauri/build.rs',
       'apps/desktop-tauri/src-tauri/src/power/win.rs',
       'crates/.cargo/config.toml',
-      'crates/rust-toolchain.toml',
+      'rust-toolchain.toml',
       'crates/Cargo.lock',
       'crates/memry-core/src/paths.rs',
       '.github/actions/ci-tier/tier.sh',
@@ -1577,7 +1579,7 @@ describe('ci tier after a merge into feat/tauri-v2', () => {
       'crates/Cargo.lock',
       'crates/memry-core/Cargo.toml',
       'apps/desktop-tauri/src-tauri/Cargo.toml',
-      'crates/rust-toolchain.toml',
+      'rust-toolchain.toml',
       'crates/.cargo/config.toml',
       'pnpm-lock.yaml',
       'scripts/fetch-tesseract-sources.mjs',

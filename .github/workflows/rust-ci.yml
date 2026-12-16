@@ -21,6 +21,8 @@ on:
       - feat/tauri-v2
     paths:
       - 'crates/**'
+      - '**/rust-toolchain'
+      - '**/rust-toolchain.toml'
       # The Rust side of the Tauri app; its TS side is Desktop Tauri CI's (#5035).
       - 'apps/desktop-tauri/src-tauri/**'
       - 'apps/desktop-tauri/scripts/**'
@@ -36,6 +38,7 @@ on:
       - 'scripts/fetch-pdfium.mjs'
       - 'scripts/fetch-tesseract-sources.mjs'
       - 'scripts/check-uniffi-not-gated.mjs'
+      - 'scripts/check-rust-toolchain-pin*.mjs'
       - '.github/workflows/rust-ci.yml'
       - '.github/actions/apt-install/**'
       - '.github/actions/ci-tier/**'
@@ -197,7 +200,7 @@ jobs:
         uses: ./.github/actions/paths-changed
         with:
           token: ${{ github.token }}
-          include: '^(crates/|apps/desktop-tauri/(src-tauri|scripts)/|tests/sync-harness/scripts/serve\.ts$|tests/sync-harness/src/|apps/sync-server/|pnpm-lock\.yaml$|packages/swift/|packages/contracts/test-vectors/|packages/article-extract/|scripts/check-line-ceilings\.mjs$|scripts/(report-flaky-tests|check-quarantine)(\.test)?\.mjs$|scripts/check-test-timing(\.test)?\.mjs$|scripts/check-uniffi-not-gated\.mjs$|scripts/fetch-pdfium\.mjs$|scripts/fetch-tesseract-sources\.mjs$|\.github/workflows/rust-ci\.yml$|\.github/actions/(apt-install|ci-tier|free-disk|libsodium-dist|ort-static|paths-changed|setup-pnpm|tesseract-sources)/)'
+          include: '^(crates/|(.*/)?rust-toolchain(\.toml)?$|apps/desktop-tauri/(src-tauri|scripts)/|tests/sync-harness/scripts/serve\.ts$|tests/sync-harness/src/|apps/sync-server/|pnpm-lock\.yaml$|packages/swift/|packages/contracts/test-vectors/|packages/article-extract/|scripts/check-line-ceilings\.mjs$|scripts/(report-flaky-tests|check-quarantine)(\.test)?\.mjs$|scripts/check-test-timing(\.test)?\.mjs$|scripts/check-uniffi-not-gated\.mjs$|scripts/check-rust-toolchain-pin(\.test)?\.mjs$|scripts/fetch-pdfium\.mjs$|scripts/fetch-tesseract-sources\.mjs$|\.github/workflows/rust-ci\.yml$|\.github/actions/(apt-install|ci-tier|free-disk|libsodium-dist|ort-static|paths-changed|setup-pnpm|tesseract-sources)/)'
 
   lint-and-test:
     name: Rust ${{ matrix.part }} (${{ matrix.os }})
@@ -292,6 +295,15 @@ jobs:
             /marketing/**/*.yaml
             /marketing/**/*.css
             /marketing/**/*.html
+
+      # One pin at the root (#7764): a second rust-toolchain file, such as main's
+      # crates/rust-toolchain.toml kept by a sync, or a workflow installing another version fails.
+      - name: One Rust toolchain pin
+        if: matrix.lint && runner.os == 'Linux'
+        working-directory: .
+        run: |
+          node --test scripts/check-rust-toolchain-pin.test.mjs
+          node scripts/check-rust-toolchain-pin.mjs
 
       # Before the build, so it fails in seconds: a wall-clock upper bound in a test fails on a
       # loaded runner, not on slow code (two merge-queue ejections on 29 Oct).

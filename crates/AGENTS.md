@@ -139,7 +139,7 @@ A parser, decoder or converter of persisted or peer data (markdown, YAML, JSON, 
 
 ## Validation
 
-Run these from `crates/`, where `rust-toolchain.toml` pins the toolchain CI uses:
+Run these from `crates/`; the root `rust-toolchain.toml` pins the toolchain CI uses:
 
 ```bash
 cargo fmt --all --check

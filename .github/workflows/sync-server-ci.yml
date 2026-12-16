@@ -17,7 +17,7 @@ on:
       - 'crates/memry-core/**'
       - 'crates/memry-cli/**'
       - 'crates/Cargo.*'
-      - 'crates/rust-toolchain.toml'
+      - 'rust-toolchain.toml'
       # The attachment client is exercised against the real Worker by the
       # integration spec below, so a client-side change must re-run this job.
       # http-client.ts owns binaryFetch and AttachmentTooLargeError, which the
@@ -74,7 +74,7 @@ jobs:
         uses: ./.github/actions/paths-changed
         with:
           token: ${{ github.token }}
-          include: '^(apps/sync-server/|packages/(contracts|rpc|shared|sync-core)/|tests/sync-harness/|crates/(memry-core|memry-cli)/|crates/Cargo\.[^/]+$|crates/rust-toolchain\.toml$|apps/desktop/src/main/sync/(attachments\.ts|attachments\.integration\.test\.ts|http-client\.ts)$|package\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|turbo\.json$|\.github/workflows/sync-server-ci\.yml$)'
+          include: '^(apps/sync-server/|packages/(contracts|rpc|shared|sync-core)/|tests/sync-harness/|crates/(memry-core|memry-cli)/|crates/Cargo\.[^/]+$|rust-toolchain\.toml$|apps/desktop/src/main/sync/(attachments\.ts|attachments\.integration\.test\.ts|http-client\.ts)$|package\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|turbo\.json$|\.github/workflows/sync-server-ci\.yml$)'
 
       - name: Checkout
         if: steps.paths.outputs.changed == 'true'
