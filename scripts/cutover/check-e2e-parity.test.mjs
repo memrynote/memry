@@ -224,9 +224,8 @@ test('a change to an Electron spec starts Desktop Tauri CI', () => {
     'utf8'
   )
   assert.match('apps/desktop/tests/e2e/inbox.e2e.ts', new RegExp(ci.match(/include: '([^']+)'/)[1]))
-  // No push filter to keep in step: Desktop Tauri CI has no push trigger (#7681), and the schedule
-  // runs every job.
-  assert.doesNotMatch(ci, /^ {2}push:/m)
+  // The push filter needs no Electron spec: a push runs only the sccache writers (#7682), and the
+  // schedule runs every job.
 })
 
 // The CI parity step and the Step 43 --strict run used to exit 0 without checking anything when

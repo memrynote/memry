@@ -141,6 +141,11 @@ jobs:
           token: ${{ github.token }}
           source: ${{ github.workspace }}
           post-merge: 'true'
+          # The entries PRs restore. A push to feat/tauri-v2 runs the warm legs when one is missing
+          # (evicted), so PRs are not cold until the next schedule (#7682).
+          warm-keys: |
+            v0-rust-ubuntu-22.04-tests-test-archive-Linux-x64-
+            v0-rust-ubuntu-22.04-checks-lint-and-test-Linux-x64-
 
       # The OS matrix (rules in .github/actions/ci-tier/rust-legs.jq). Post-merge (#5035, #7681): the
       # scheduled run of feat/tauri-v2 runs the full matrix, a push nothing. The daily cache-warm run, a
@@ -223,7 +228,9 @@ jobs:
     # 90 (the cold sync harness and live seam builds, and the model steps on the full tier); `lint` and
     # `perf` get 65. The macOS `lint` and `seams` legs of a PR into feat/tauri-v2 take the same limits:
     # their steps took 24 and 20 minutes of the 100-minute `all` job (run 45986308547).
-    timeout-minutes: ${{ (matrix.part == 'all' || matrix.part == 'checks') && 120 || ((matrix.os == 'windows-11-arm' || matrix.part == 'seams') && 90 || 65) }}
+    # The warm Linux `seams` leg also runs lint's cargo commands (up to 30 minutes, see "Fill the
+    # checks entry with lint's builds"), so it gets 120 as well.
+    timeout-minutes: ${{ (matrix.part == 'all' || matrix.part == 'checks' || (matrix.part == 'seams' && needs.plan.outputs.warm == 'true')) && 120 || ((matrix.os == 'windows-11-arm' || matrix.part == 'seams') && 90 || 65) }}
     strategy:
       fail-fast: false
       matrix:
@@ -337,21 +344,17 @@ jobs:
         if: runner.os == 'Windows' && runner.arch == 'X64'
         uses: ilammy/setup-nasm@72793074d3c8cdda771dba85f6deafe00623038b # v1.5.2
 
-      # The repo's cache cap is 10 GB (cache/storage-limit) and an OS's entry is 3-5.5 GB, so
-      # ubuntu-22.04 and windows-2022 have one entry each, and only its `seams` leg saves it: lint restores it and writes
-      # nothing (test-archive keeps an entry of its own, see there). macOS (every part, `seams` included) and windows-11-arm legs restore and never save: theirs would not
-      # fit the cap beside those. Only runs on refs/heads/feat/tauri-v2 save (the daily warm run, the
-      # schedule and dispatch there, and a push that changed a cache-key input such as Cargo.lock,
-      # which runs the warm legs). PRs and other refs restore feat/tauri-v2's entry, the default
-      # branch's, and write nothing: per-ref saves of 2.5-3.5 GB filled the cap and evicted it, and the
-      # hit rate fell to 0-25% from 18 Nov.
-      # The Linux `budget` leg keeps an entry of its own, saved the same way: its release build shares
-      # nothing with the debug entry, and rust-cache never saves over an exact key hit, so the debug
-      # entry saved before the calendar budget existed held none of it and every run compiled 457
-      # release crates (17 minutes, run 46058633973).
-      # The windows-2022 `lint` leg keeps one too: clippy checks its dependencies (rmeta), which the
-      # seams entry's build does not hold, so its cargo steps took 25 of its 18 to 29 minutes (run
-      # 46106151332).
+      # The repo's cache cap is 10 GB (cache/storage-limit, least recently used goes first). On 15 Dec
+      # the writers saved about twice that, most of it for Windows, and evicted the Linux entries PRs
+      # restore: 26 of 56 archive jobs found nothing (#7682). So one entry per OS, `<os>-checks`, which
+      # every leg of that OS restores, and only one writer: the warm `seams` leg of ubuntu-22.04 on
+      # refs/heads/feat/tauri-v2 (the daily warm run, a warm dispatch, and a push that changes a
+      # cache-key input or finds an entry missing). That leg also runs lint's cargo commands, so the
+      # entry holds clippy's and the doctests' builds, which lint compiled anew on every hit (632
+      # crates). Every other leg (lint, budget, Windows, macOS, windows-11-arm) and every other run
+      # only restores: no one waits on those legs often enough to pay for their entries. PRs and
+      # other refs restore feat/tauri-v2's entry and write nothing: per-ref saves of 2.5-3.5 GB filled
+      # the cap and the hit rate fell to 0-25% from 18 Nov.
       - name: Cache cargo
         id: cargo-cache
         uses: Swatinem/rust-cache@v2
@@ -363,10 +366,9 @@ jobs:
           workspaces: crates
           # The image in the key: rust-cache keys on job id + OS + arch only, so main's ubuntu-latest
           # (26.04) save restored here and its build scripts needed GLIBC_2.39 (#3846).
-          # No part in the key: every leg of an OS restores the entry its seams leg saved, but the
-          # Linux `budget` and windows-2022 `lint` legs, which restore and save their own (see above).
-          key: ${{ matrix.os }}-${{ matrix.budget && 'budget' || (matrix.os == 'windows-2022' && matrix.part == 'lint' && 'lint') || 'checks' }}
-          save-if: ${{ (matrix.part == 'seams' || matrix.part == 'budget' || (matrix.part == 'lint' && matrix.os == 'windows-2022')) && matrix.os != 'windows-11-arm' && !startsWith(matrix.os, 'macos') && github.ref == 'refs/heads/feat/tauri-v2' }}
+          # No part in the key: every leg of an OS restores the one entry (see above).
+          key: ${{ matrix.os }}-checks
+          save-if: ${{ matrix.os == 'ubuntu-22.04' && matrix.part == 'seams' && needs.plan.outputs.warm == 'true' && github.ref == 'refs/heads/feat/tauri-v2' }}
           # The warm run exists to save: a flaky step must not lose its entry.
           cache-on-failure: ${{ needs.plan.outputs.warm == 'true' }}
 
@@ -813,8 +815,9 @@ jobs:
 
       # The model tests run on the full tier only (#3540 K5), in the one job per OS that rust-legs.jq
       # marks `models` (windows-11-arm: a `models` part of its own). The pinned text files (207 MB)
-      # come from a cache shared across OSes and, on a miss, from Hugging Face; the test checks
-      # their size and hash before loading.
+      # come from the cache and, on a miss, from Hugging Face; the test checks their size and hash
+      # before loading. Only Linux saves the model entries: the cache version hashes the expanded
+      # `runner.temp` path, so each OS saved its own copy of every key (#7682).
       - name: Restore the text model (memry-ml smoke)
         id: model-cache
         if: matrix.models
@@ -845,7 +848,7 @@ jobs:
           EOF
 
       - name: Save the text model (memry-ml smoke)
-        if: matrix.models && steps.model-cache.outputs.cache-hit != 'true' && github.ref == 'refs/heads/feat/tauri-v2'
+        if: matrix.models && runner.os == 'Linux' && steps.model-cache.outputs.cache-hit != 'true' && github.ref == 'refs/heads/feat/tauri-v2'
         uses: actions/cache/save@v4
         with:
           path: ${{ runner.temp }}/models
@@ -902,7 +905,7 @@ jobs:
           EOF
 
       - name: Save the vision encoder (memry-ml golden image)
-        if: matrix.models && steps.vision-cache.outputs.cache-hit != 'true' && github.ref == 'refs/heads/feat/tauri-v2'
+        if: matrix.models && runner.os == 'Linux' && steps.vision-cache.outputs.cache-hit != 'true' && github.ref == 'refs/heads/feat/tauri-v2'
         uses: actions/cache/save@v4
         with:
           path: |
@@ -953,7 +956,7 @@ jobs:
           EOF
 
       - name: Save the audio encoder (memry-ml golden audio)
-        if: matrix.models && steps.audio-model-cache.outputs.cache-hit != 'true' && github.ref == 'refs/heads/feat/tauri-v2'
+        if: matrix.models && runner.os == 'Linux' && steps.audio-model-cache.outputs.cache-hit != 'true' && github.ref == 'refs/heads/feat/tauri-v2'
         uses: actions/cache/save@v4
         with:
           path: |
@@ -1084,6 +1087,21 @@ jobs:
         working-directory: .
         run: node scripts/check-uniffi-not-gated.mjs
 
+      # The checks entry's writer (Cache cargo) runs lint's cargo commands too, with lint's flags, so
+      # the entry it saves holds their builds: clippy's rmeta, the build scripts of the workspace-wide
+      # feature set and the doctests' libraries. A failure here is lint's to report, not this leg's.
+      # Doctests cannot be built without running (`--no-run` is refused with `--doc`).
+      - name: Fill the checks entry with lint's builds
+        if: ${{ !cancelled() && matrix.seams && matrix.os == 'ubuntu-22.04' && needs.plan.outputs.warm == 'true' }}
+        timeout-minutes: 30
+        run: |
+          cargo clippy --workspace --all-targets -- -D warnings || true
+          cargo clippy -p memry-tauri --features e2e --all-targets -- -D warnings || true
+          cargo clippy -p memry-core --all-targets --features semantic -- -D warnings || true
+          cargo clippy -p memry-core --all-targets --features markdown -- -D warnings || true
+          cargo check -p memry-core --all-targets || true
+          cargo test --doc -p memry-core -p memry-desktop -p memry-tauri --features memry-core/markdown || true
+
   # The nextest suite of each OS compiled once into a `cargo nextest archive`, with each OS in its
   # own archive -> partitions chain so Linux shards start as soon as the Linux archive finishes
   # instead of waiting for Windows or macOS to build.
@@ -1138,13 +1156,13 @@ jobs:
         if: runner.os == 'Windows' && runner.arch == 'X64'
         uses: ilammy/setup-nasm@72793074d3c8cdda771dba85f6deafe00623038b # v1.5.2
 
-      # The ubuntu-22.04, windows-2022 and macos-15 archives keep an entry of their own, saved only on
-      # refs/heads/feat/tauri-v2, by the cache-warm run, which builds the archive of each (rust-legs.jq).
-      # The `seams` entry did not serve them: on Windows its environment hash differs (lint-and-test's
-      # env carries the Linux linker variables), so nothing was restored, and on Linux it holds other
-      # crates and features, so 461 of the archive's crates still compiled (29 Nov). windows-11-arm,
-      # which builds only on the schedule, restores its `seams` entry and saves nothing (the cache cap,
-      # see lint-and-test). rust-cache puts the job id in its key, so this job names its key itself.
+      # Each OS's archive has an entry of its own: the `seams` entry did not serve it (on Windows its
+      # environment hash differs, on Linux it holds other crates and features, so 461 of the archive's
+      # crates still compiled, 29 Nov). Only the Linux archive saves, on a warm run of
+      # refs/heads/feat/tauri-v2 (see lint-and-test): with it a PR compiles 21 crates in about 15
+      # minutes, without it 725 in 21 (#7682). The Windows and macOS archives only restore (the cache
+      # cap); windows-11-arm restores its `seams` key, which nothing saves. rust-cache puts the job id
+      # in its key, so this job names its key itself.
       - name: Cache cargo
         id: cargo-cache
         uses: Swatinem/rust-cache@v2
@@ -1156,7 +1174,7 @@ jobs:
           workspaces: crates
           key: ${{ matrix.os == 'windows-11-arm' && 'windows-11-arm-checks-lint-and-test' || format('{0}-tests-test-archive', matrix.os) }}
           add-job-id-key: false
-          save-if: ${{ matrix.os != 'windows-11-arm' && github.ref == 'refs/heads/feat/tauri-v2' }}
+          save-if: ${{ runner.os == 'Linux' && needs.plan.outputs.warm == 'true' && github.ref == 'refs/heads/feat/tauri-v2' }}
           cache-on-failure: ${{ needs.plan.outputs.warm == 'true' }}
 
       - name: Drop a partial cargo cache
@@ -1422,22 +1440,8 @@ jobs:
         with:
           toolchain: '1.98.1'
 
-      # Saved like lint-and-test's cache: only on refs/heads/feat/tauri-v2, restored everywhere else.
-      - name: Cache cargo
-        id: cargo-cache
-        uses: Swatinem/rust-cache@v2
-        timeout-minutes: 8
-        continue-on-error: true
-        env:
-          SEGMENT_DOWNLOAD_TIMEOUT_MINS: 3
-        with:
-          workspaces: crates
-          key: ubuntu-22.04-arm-ml-worker
-          save-if: ${{ github.ref == 'refs/heads/feat/tauri-v2' }}
-
-      - name: Drop a partial cargo cache
-        if: steps.cargo-cache.outcome == 'failure'
-        run: rm -rf target "$HOME/.cargo/registry/cache" "$HOME/.cargo/registry/index" "$HOME/.cargo/git/db"
+      # No cargo cache: the entry missed in 21 of 22 runs on 15 Dec and the job took 4-6 minutes
+      # either way, while each save evicted entries PRs restore (#7682).
 
       - name: ONNX Runtime static library
         uses: ./.github/actions/ort-static
@@ -1575,14 +1579,8 @@ jobs:
           toolchain: '1.98.1'
           targets: aarch64-apple-ios,aarch64-apple-ios-sim,x86_64-apple-ios
 
-      # Saves only on refs/heads/feat/tauri-v2, like lint-and-test's cache. PRs and other
-      # refs restore what feat/tauri-v2 saved and write nothing (a save is 2-4 GB per job).
-      - name: Cache cargo
-        uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: crates
-          key: macos-26
-          save-if: ${{ github.ref == 'refs/heads/feat/tauri-v2' }}
+      # No cargo cache: its 856 MB entry evicted the Linux entries PRs restore, and macOS legs run
+      # cold in practice (#7682).
 
       # Glob, not a fixed path: the runner image names it Xcode_26.x.app and the
       # patch version moves. Failing loudly with the available list beats a bare

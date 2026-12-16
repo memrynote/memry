@@ -145,7 +145,8 @@ function tier({
   listed = true,
   sourceRoot = source,
   scheduleTested = false,
-  postMerge = true
+  postMerge = true,
+  cacheMissing = false
 }) {
   let patchPath = join(scratch, 'missing.jsonl')
   if (patches) {
@@ -169,7 +170,8 @@ function tier({
       PATCHES: patchPath,
       SOURCE_ROOT: sourceRoot,
       SCHEDULE_TESTED: String(scheduleTested),
-      POST_MERGE: String(postMerge)
+      POST_MERGE: String(postMerge),
+      CACHE_MISSING: String(cacheMissing)
     },
     encoding: 'utf8'
   })
@@ -934,6 +936,9 @@ function tauriMatrix(out) {
       '--arg',
       'mac',
       out.tauri_macos,
+      '--arg',
+      'event',
+      out.event,
       '-f',
       join(tierDir, 'tauri-builds.jq')
     ],
@@ -1041,19 +1046,8 @@ const scheduledRust = [
   ...armRust,
   ...perfRust
 ]
-// The cache-warm legs (rust-legs.jq warm_legs).
-const warmed = [
-  'ubuntu-22.04 seams',
-  'ubuntu-22.04 budget',
-  ...linuxRust.filter((leg) => leg.includes(' tests ')),
-  'windows-2022 lint',
-  'windows-2022 seams',
-  ...windowsRust.filter((leg) => leg.includes(' tests ')),
-  'macos-15 tests 1/4',
-  'macos-15 tests 2/4',
-  'macos-15 tests 3/4',
-  'macos-15 tests 4/4'
-]
+// The cache-warm legs (rust-legs.jq warm_legs): the writers of the two Linux entries PRs restore.
+const warmed = ['ubuntu-22.04 seams', ...linuxRust.filter((leg) => leg.includes(' tests '))]
 
 describe('ci matrices', () => {
   const shell = 'crates/memry-desktop/src/shell/paths.rs'
@@ -1226,14 +1220,14 @@ describe('ci matrices', () => {
     ])
   })
 
-  // A push to feat/tauri-v2 tests nothing (#7681); Desktop Tauri CI has no push trigger.
+  // A push to feat/tauri-v2 tests nothing (#7681); Desktop Tauri CI builds only its sccache writer.
   it('builds no Rust leg on a push to feat/tauri-v2, only the warm legs for a cache-key change', () => {
     const push = (files) =>
       tier({ event: 'push', ref: 'refs/heads/feat/tauri-v2', base: '', files })
     const out = push([shell])
     assert.equal(out.warm, false)
     assert.deepEqual(rustLegs(out, out.warm), [])
-    assert.deepEqual(tauriBuilds(out), [])
+    assert.deepEqual(tauriBuilds(out), ['linux-x64 debug'])
     const key = push([shell, 'crates/Cargo.lock'])
     assert.equal(key.warm, true)
     assert.deepEqual(rustLegs(key, key.warm), warmed)
@@ -1358,7 +1352,8 @@ describe('ci tier and the workflow path gates agree', () => {
           include[k],
           `${workflows[k]}: ${action}`
         )
-        // Desktop Tauri CI has no push trigger (#7681), so only Rust CI has push paths.
+        // Desktop Tauri CI's push runs only the sccache writers (#7682): its push paths list
+        // their Rust inputs, not every action.
         if (k === 'rust') {
           assert.ok(
             t.includes(`- '.github/actions/${action}/**'`),
@@ -1526,7 +1521,8 @@ describe('ci tier after a merge into feat/tauri-v2', () => {
     tier({ event: 'push', ref: 'refs/heads/feat/tauri-v2', base: '', files, listed })
   const code = ['crates/memry-desktop/src/shell/paths.rs', 'apps/desktop-tauri/src/app.tsx']
 
-  it('runs no test leg on a push', () => {
+  // Build debug (linux-x64) writes the sccache objects PRs read, with Static checks (#7682).
+  it('runs no test leg on a push, only the sccache writer build', () => {
     const out = push(code)
     assert.equal(out.post_merge, 'covered')
     assert.equal(out.warm, false)
@@ -1534,7 +1530,8 @@ describe('ci tier after a merge into feat/tauri-v2', () => {
     assert.equal(out.swift, false)
     assert.equal(out.rust_linux_arm64, false)
     assert.deepEqual(rustLegs(out, out.warm), [])
-    assert.deepEqual(tauriBuilds(out), [])
+    assert.deepEqual(tauriBuilds(out), ['linux-x64 debug'])
+    assert.equal(tauriSplit(tauriMatrix(out)).e2e_linux_any, false)
   })
 
   it('runs the full matrix on the schedule, once per SHA', () => {
@@ -1594,10 +1591,33 @@ describe('ci tier after a merge into feat/tauri-v2', () => {
       assert.equal(out.warm, true)
       assert.equal(out.full, true)
       assert.deepEqual(rustLegs(out, out.warm), warmed)
-      assert.deepEqual(tauriBuilds(out), [])
+      assert.deepEqual(tauriBuilds(out), ['linux-x64 debug'])
     }
-    // Desktop Tauri CI saves no cache on a push: it has no push trigger.
+    // Desktop Tauri CI saves no cargo entry: its own definitions are no Rust CI cache-key input.
     assert.equal(push([...code, '.github/workflows/desktop-tauri-ci.yml']).warm, false)
+  })
+
+  // An evicted entry: no run saves it again until a schedule fires, 6-24 h later (#7682).
+  it('runs the warm legs on a push that finds a Linux cache entry missing', () => {
+    const out = tier({
+      event: 'push',
+      ref: 'refs/heads/feat/tauri-v2',
+      base: '',
+      files: code,
+      cacheMissing: true
+    })
+    assert.equal(out.post_merge, 'covered')
+    assert.equal(out.warm, true)
+    assert.deepEqual(rustLegs(out, out.warm), warmed)
+    assert.equal(push(code).warm, false)
+    // Read on a push to feat/tauri-v2 only.
+    for (const args of [
+      { files: code, patches: {} },
+      { event: 'push', ref: 'refs/heads/main', base: '', files: code },
+      { event: 'schedule', ref: 'refs/heads/feat/tauri-v2', base: '', files: [], listed: false }
+    ]) {
+      assert.deepEqual(tier({ ...args, cacheMissing: true }), tier(args))
+    }
   })
 
   // Desktop CI (Electron) reads only `electron` and passes no `post-merge` input: its path must not move.
@@ -1772,6 +1792,53 @@ describe('ci tier post-merge lookup', () => {
     assert.deepEqual(out.calls, [])
   })
 
+  // rust-ci.yml's warm-keys: the two Linux entries PRs restore (#7682).
+  const archive = 'v0-rust-ubuntu-22.04-tests-test-archive-Linux-x64-'
+  const checks = 'v0-rust-ubuntu-22.04-checks-lint-and-test-Linux-x64-'
+  const warmKeys = { WARM_KEYS: `${archive}\n${checks}\n` }
+  const entries = (key, count) => [
+    `caches?ref=refs/heads/feat/tauri-v2&key=${key}`,
+    { total_count: count }
+  ]
+
+  it('finds a Linux cache entry missing on a push only when feat/tauri-v2 holds none of its prefix', () => {
+    const present = lookUp(warmKeys, [earlier, entries(archive, 1), entries(checks, 2)])
+    assert.equal(present.cache_missing, 'false')
+    assert.equal(present.from, 'older')
+    assert.deepEqual(
+      present.calls.filter((call) => call.includes('/caches?')),
+      [archive, checks].map(
+        (key) => `repos/memrynote/memry/actions/caches?ref=refs/heads/feat/tauri-v2&key=${key}`
+      )
+    )
+    for (const responses of [
+      [earlier, entries(archive, 0), entries(checks, 2)],
+      [earlier, entries(archive, 1), entries(checks, 0)]
+    ]) {
+      assert.equal(lookUp(warmKeys, responses).cache_missing, 'true', JSON.stringify(responses))
+    }
+  })
+
+  it('counts a failed cache lookup as a missing entry', () => {
+    // No response for the checks prefix: the stub fails like an API error.
+    assert.equal(lookUp(warmKeys, [earlier, entries(archive, 1)]).cache_missing, 'true')
+    assert.equal(lookUp(warmKeys, []).cache_missing, 'true')
+    // A count that is not a number.
+    assert.equal(
+      lookUp(warmKeys, [earlier, entries(archive, 1), entries(checks, null)]).cache_missing,
+      'true'
+    )
+  })
+
+  it('asks for no cache entry without warm-keys', () => {
+    const out = lookUp({}, [earlier])
+    assert.equal(out.cache_missing, 'false')
+    assert.ok(
+      out.calls.every((call) => !call.includes('/caches?')),
+      out.calls.join('\n')
+    )
+  })
+
   it('asks nothing outside an opted-in push to feat/tauri-v2', () => {
     for (const env of [
       { POST_MERGE: 'false' },
@@ -1781,9 +1848,10 @@ describe('ci tier post-merge lookup', () => {
       { EVENT: 'schedule', REF: 'refs/heads/main' },
       { EVENT: 'schedule', POST_MERGE: 'false' }
     ]) {
-      const out = lookUp(env, [earlier, scheduleRuns(rustRun(400, 'success'))])
+      const out = lookUp({ ...warmKeys, ...env }, [earlier, scheduleRuns(rustRun(400, 'success'))])
       assert.equal(out.from, '')
       assert.equal(out.schedule_tested, 'false')
+      assert.equal(out.cache_missing, 'false')
       assert.deepEqual(out.calls, [])
     }
   })
@@ -1818,8 +1886,11 @@ describe('ci concurrency of the feat/tauri-v2 push runs', () => {
       pushMain: true,
       ...others
     })
-    // Desktop Tauri CI has no push trigger (#7681).
-    assert.deepEqual(table('.github/workflows/desktop-tauri-ci.yml', Object.keys(others)), others)
+    // Desktop Tauri CI runs on pushes to feat/tauri-v2 only (its sccache writers, #7682).
+    assert.deepEqual(
+      table('.github/workflows/desktop-tauri-ci.yml', ['pushFeat', ...Object.keys(others)]),
+      { pushFeat: false, ...others }
+    )
   })
 })
 
@@ -1893,10 +1964,8 @@ describe('ci rust-cache saves', () => {
 })
 
 // The daily cache-warm run of rust-ci.yml, a warm dispatch and a push to feat/tauri-v2 that changes a
-// cache-key input add the `seams` leg of Linux and Windows x64 (and the Linux `budget` and windows-2022
-// `lint` legs, which save their own entries, and the ubuntu-22.04, windows-2022 and macos-15
-// partitions, whose test-archive jobs save each OS's suite build), with the steps a fast-tier PR gives
-// them: the entry a warm leg saves is the one the PR's legs restore, and a leg with fewer steps would
+// cache-key input or finds an entry missing add the Linux `seams` leg and the Linux partitions, whose
+// test-archive job saves the suite build (#7682), with the steps a fast-tier PR gives them: the entry a warm leg saves is the one the PR's legs restore, and a leg with fewer steps would
 // save an entry that lacks what the PR builds (an exact hit saves nothing).
 describe('ci tier cache-warm legs', () => {
   it('runs the warm legs on a scheduled SHA that already passed, and beside the full matrix otherwise', () => {
@@ -1917,14 +1986,8 @@ describe('ci tier cache-warm legs', () => {
       rust_budget: true
     }
     const prLegs = rustLegEntries(pr).filter(
-      (leg) =>
-        leg.partition ||
-        (leg.os !== 'macos-15' &&
-          (leg.part === 'seams' ||
-            leg.part === 'budget' ||
-            (leg.part === 'lint' && leg.os === 'windows-2022')))
+      (leg) => leg.os === 'ubuntu-22.04' && (leg.part === 'seams' || leg.partition)
     )
-    assert.ok(prLegs.some((leg) => leg.os === 'macos-15'))
     assert.deepEqual(rustLegEntries(scheduled(true), true), prLegs)
   })
 

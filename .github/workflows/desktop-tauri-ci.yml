@@ -7,9 +7,19 @@ on:
     # `labeled` starts the full matrix for a tiered PR (base not main) once `full-ci` is added; every
     # other labeled event skips all jobs, so PRs into main see no change.
     types: [opened, synchronize, reopened, labeled]
-  # No push trigger (#7681): the PR run is the only gate before a merge, the 6-hourly schedule runs the
-  # full matrix on the merged SHA, and no job here saves a cache a push would need to warm (the
-  # schedule and dispatch, both on refs/heads/feat/tauri-v2, save sccache, Tesseract and the models).
+  # A push to feat/tauri-v2 tests nothing (#7681): the PR run is the only gate before a merge, and the
+  # 6-hourly schedule runs the full matrix on the merged SHA. It runs only the two jobs that write the
+  # sccache objects PRs read, Static checks and Build debug (linux-x64), so the objects refill after
+  # each merge that changes Rust instead of once a day (#7682: the schedule fired 1-2 times a day, and
+  # after an eviction PRs read a cold cache until then).
+  push:
+    branches:
+      - feat/tauri-v2
+    paths:
+      - 'crates/**'
+      - 'apps/desktop-tauri/src-tauri/**'
+      - '.github/workflows/desktop-tauri-ci.yml'
+      - '.github/actions/sccache/**'
   workflow_dispatch:
     inputs:
       # The Windows, Ubuntu and macOS checks of #3540 load the embedding model from the arm64 e2e
@@ -32,8 +42,10 @@ concurrency:
   # workflow_dispatch on feat/tauri-v2 gets its own group so a manual Intel run is neither cancelled
   # by a push nor cancels one.
   group: desktop-tauri-ci-${{ github.workflow }}-${{ github.ref }}${{ ((github.event.action == 'labeled' && !(github.base_ref != 'main' && github.event.label.name == 'full-ci')) || (github.event.action == 'opened' && github.base_ref != 'main' && contains(github.event.pull_request.labels.*.name, 'full-ci'))) && format('-noop-{0}', github.run_id) || (github.event_name == 'schedule' && '-schedule') || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/feat/tauri-v2' && format('-dispatch-{0}', github.run_id) || (github.base_ref != 'main' && contains(github.event.pull_request.labels.*.name, 'full-ci') && '-full' || '')) }}
-  # main keeps running to completion, as before; every other event and ref cancels.
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+  # main keeps running to completion, as before, and so does a feat/tauri-v2 push run: it writes the
+  # sccache objects as it compiles, and a burst of merges would otherwise cancel each writer in turn (a
+  # newer push waits as the one pending run). Every other event and ref cancels.
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' && !(github.event_name == 'push' && github.ref == 'refs/heads/feat/tauri-v2') }}
 
 env:
   CI: true
@@ -123,8 +135,9 @@ jobs:
           MACOS_LEGS: ${{ steps.tier.outputs.tauri_macos }}
           POST_MERGE: ${{ steps.tier.outputs.post_merge }}
           E2E_ONLY: ${{ steps.tier.outputs.e2e_only }}
+          EVENT: ${{ github.event_name }}
         run: |
-          matrix=$(jq -cn --arg full "$FULL" --arg macos "$MACOS" --arg intel "$INTEL" --arg post_merge "$POST_MERGE" --arg e2e_only "$E2E_ONLY" --arg win "$WINDOWS_LEGS" --arg mac "$MACOS_LEGS" \
+          matrix=$(jq -cn --arg full "$FULL" --arg macos "$MACOS" --arg intel "$INTEL" --arg post_merge "$POST_MERGE" --arg e2e_only "$E2E_ONLY" --arg win "$WINDOWS_LEGS" --arg mac "$MACOS_LEGS" --arg event "$EVENT" \
             -f .github/actions/ci-tier/tauri-builds.jq)
           split=$(jq -c -f .github/actions/ci-tier/tauri-split.jq <<<"$matrix")
           {
@@ -157,7 +170,8 @@ jobs:
     name: Static checks
     needs: plan
     # On the schedule too: the PR ran it on its head, not on the merged SHA (as for renderer-tests).
-    if: ${{ !cancelled() && needs.plan.outputs.post_merge != 'covered' && (needs.plan.outputs.paths == 'true' || needs.plan.result == 'failure') && ((github.event.action != 'labeled' && !(github.event.action == 'opened' && github.base_ref != 'main' && contains(github.event.pull_request.labels.*.name, 'full-ci'))) || (github.event.action == 'labeled' && github.base_ref != 'main' && github.event.label.name == 'full-ci')) }}
+    # On a push to feat/tauri-v2 as well, as an sccache writer (see `on.push`).
+    if: ${{ !cancelled() && (needs.plan.outputs.post_merge != 'covered' || github.event_name == 'push') && (needs.plan.outputs.paths == 'true' || needs.plan.result == 'failure') && ((github.event.action != 'labeled' && !(github.event.action == 'opened' && github.base_ref != 'main' && contains(github.event.pull_request.labels.*.name, 'full-ci'))) || (github.event.action == 'labeled' && github.base_ref != 'main' && github.event.label.name == 'full-ci')) }}
     runs-on: ubuntu-22.04
     timeout-minutes: 40
     steps:
@@ -342,7 +356,8 @@ jobs:
   build:
     name: Build ${{ matrix.variant }} (${{ matrix.platform }})
     needs: plan
-    if: ${{ !cancelled() && needs.plan.outputs.post_merge != 'covered' && needs.plan.outputs.e2e_only != 'true' && (needs.plan.outputs.paths == 'true' || needs.plan.result == 'failure') && (needs.plan.result == 'failure' || needs.plan.outputs.full == 'true' || needs.plan.outputs.tauri == 'true') }}
+    # A push to feat/tauri-v2 builds linux-x64 debug only, as an sccache writer (tauri-builds.jq).
+    if: ${{ !cancelled() && (needs.plan.outputs.post_merge != 'covered' || github.event_name == 'push') && needs.plan.outputs.e2e_only != 'true' && (needs.plan.outputs.paths == 'true' || needs.plan.result == 'failure') && (needs.plan.result == 'failure' || needs.plan.outputs.full == 'true' || needs.plan.outputs.tauri == 'true') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
     permissions:
@@ -426,10 +441,14 @@ jobs:
         uses: ./.github/actions/libsodium-dist
 
       # Linux x64 only: the repo's 10 GB Actions cache has room beside rust-cache's entries for one
-      # platform's sccache entries, and Linux x64 is the leg every pull request runs.
+      # platform's sccache entries, and Linux x64 is the leg every pull request runs. The e2e build
+      # (Build e2e) reads them and writes none: 15 of 56 PRs ran it on 15 Dec, and its writes evicted
+      # the entries every PR restores (#7682).
       - name: sccache
         if: runner.os == 'Linux' && runner.arch == 'X64'
         uses: ./.github/actions/sccache
+        with:
+          write: ${{ matrix.variant != 'e2e' }}
 
       # Only the Tauri app and the workspace packages it depends on: this job never runs the
       # Electron app, the extension or the sites, and their dependencies were a quarter of the
@@ -961,25 +980,13 @@ jobs:
         with:
           token: ${{ github.token }}
 
-      - name: Cache cargo
-        id: cargo-cache
-        uses: Swatinem/rust-cache@v2
-        timeout-minutes: 8
-        continue-on-error: true
-        env:
-          SEGMENT_DOWNLOAD_TIMEOUT_MINS: 3
-        with:
-          workspaces: crates
-          key: ubuntu-22.04-checks-lint-and-test
-          add-job-id-key: false
-          save-if: false
-
-      - name: Drop a partial cargo cache
-        if: steps.cargo-cache.outcome == 'failure'
-        run: rm -rf crates/target "$HOME/.cargo/registry/cache" "$HOME/.cargo/registry/index" "$HOME/.cargo/git/db"
-
+      # No cargo cache: Rust CI's entry never matched here (its environment hash differs: this
+      # workflow's CARGO_PROFILE_DEV_DEBUG and CARGO_INCREMENTAL), 29 of 29 runs on 15 Dec (#7682).
+      # sccache reads the objects the Static checks and Build debug jobs wrote, and writes none.
       - name: sccache
         uses: ./.github/actions/sccache
+        with:
+          write: 'false'
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile --ignore-scripts --filter "@memry/desktop-tauri..."

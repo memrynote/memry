@@ -65,3 +65,29 @@ it('saves every workflow cache only on feat/tauri-v2', () => {
   }
   assert.ok(checked >= 30, `only ${checked} cache steps found`)
 })
+
+// On 15 Dec the cargo writers saved about twice the 10 GB cap, most of it for Windows legs, and LRU
+// evicted the Linux entries PRs restore: 26 of 56 Linux archive jobs compiled cold (#7682). So two
+// rust-cache steps save, each the one writer of a Linux entry, and only on a warm run.
+it('saves a cargo entry from the two Linux warm writers only', () => {
+  const writers = []
+  for (const file of files) {
+    const lines = readFileSync(join(repo, file), 'utf8').split('\n')
+    for (const [i, line] of lines.entries()) {
+      if (/^\s*#/.test(line) || !/uses: Swatinem\/rust-cache@/.test(line)) continue
+      const save = step(lines, i).match(/save-if: (.*)/)?.[1] ?? ''
+      if (save === 'false') continue
+      assert.match(save, /needs\.plan\.outputs\.warm == 'true'/, `${file}:${i + 1}`)
+      writers.push({ file, key: step(lines, i).match(/^\s*key: (.*)$/m)?.[1], save })
+    }
+  }
+  assert.deepEqual(
+    writers.map(({ file, key }) => `${file} ${key}`),
+    [
+      '.github/workflows/rust-ci.yml ${{ matrix.os }}-checks',
+      ".github/workflows/rust-ci.yml ${{ matrix.os == 'windows-11-arm' && 'windows-11-arm-checks-lint-and-test' || format('{0}-tests-test-archive', matrix.os) }}"
+    ]
+  )
+  assert.match(writers[0].save, /matrix\.os == 'ubuntu-22\.04' && matrix\.part == 'seams'/)
+  assert.match(writers[1].save, /runner\.os == 'Linux'/)
+})

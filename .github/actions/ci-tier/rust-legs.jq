@@ -3,10 +3,10 @@
 # --arg base, the pull request's base branch, --arg ref, the run's ref, and --arg budget, the
 # rust_budget output.
 # scripts/ci-tier.test.mjs runs it for each event. The optional --arg warm (the daily cache-warm run,
-# a warm dispatch, and a push to feat/tauri-v2 that changes a cache-key input) adds the legs that save
-# a cargo entry: the `seams` leg of ubuntu-22.04 and windows-2022, the Linux `budget` leg, the
-# windows-2022 `lint` leg, and the ubuntu-22.04, windows-2022 and macos-15 partitions of a PR, whose
-# test-archive jobs save each OS's suite build (no other run of feat/tauri-v2 builds those archives).
+# a warm dispatch, and a push to feat/tauri-v2 that changes a cache-key input or finds an entry
+# missing) adds the legs that save a cargo entry, the two PRs restore (#7682): the ubuntu-22.04
+# `seams` leg (the checks entry) and the ubuntu-22.04 partitions, whose test-archive job saves the
+# Linux suite build. No other OS or leg saves one: the 10 GB cache cap.
 #
 # `covered` (a push to feat/tauri-v2, or a SHA a scheduled run already passed): no leg but the warm
 # ones. The scheduled run of feat/tauri-v2 that tests its SHA is a full run (#7681).
@@ -67,9 +67,7 @@ def full_leg($os): if ($os | startswith("macos")) then
   elif $os == "windows-11-arm" or with_models then (leg($os), models($os))
   else leg($os) end;
 def perf_leg: {os: "ubuntu-22.04", part: "perf", perf: true};
-def warm_legs: [(["ubuntu-22.04", "windows-2022"])[] | full_leg(.)]
-  | map(select(.part == "seams" or .part == "budget" or (.part == "lint" and .os == "windows-2022") or .partition))
-  + [mac_partitions];
+def warm_legs: [leg("ubuntu-22.04") | select(.part == "seams" or .partition)];
 (if $post_merge == "covered" then
   []
 elif $full == "true" then

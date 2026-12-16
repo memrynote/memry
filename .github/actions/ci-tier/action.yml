@@ -37,6 +37,12 @@ inputs:
       feat/tauri-v2 run the full matrix (`post_merge=true`) unless a scheduled run already passed
       that SHA (post-merge.sh). Needs `actions: read`.
     default: 'false'
+  warm-keys:
+    description: >-
+      Cache key prefixes, one per line. With post-merge, a push to feat/tauri-v2 sets `warm` when
+      feat/tauri-v2 holds no entry for one of them, or the lookup fails (post-merge.sh). Needs
+      `actions: read`.
+    default: ''
 outputs:
   full:
     description: The full matrix runs (push, dispatch, schedule, `full-ci` label, a PR into main, or an unreadable file list)
@@ -98,8 +104,8 @@ outputs:
     value: ${{ steps.tier.outputs.post_merge }}
   warm:
     description: >-
-      A push to feat/tauri-v2 whose range changes a cache-key input, or could not be listed: Rust CI
-      runs its cache-warm legs. False everywhere else
+      A push to feat/tauri-v2 whose range changes a cache-key input, or could not be listed, or that
+      finds an entry of `warm-keys` missing: Rust CI runs its cache-warm legs. False everywhere else
     value: ${{ steps.tier.outputs.warm }}
 runs:
   using: composite
@@ -118,6 +124,7 @@ runs:
         PUSH_AFTER: ${{ github.sha }}
         SOURCE_ROOT: ${{ inputs.source }}
         POST_MERGE: ${{ inputs.post-merge }}
+        WARM_KEYS: ${{ inputs.warm-keys }}
         WORKFLOW_REF: ${{ github.workflow_ref }}
         RUN_ID: ${{ github.run_id }}
         RUN_ATTEMPT: ${{ github.run_attempt }}
@@ -132,14 +139,16 @@ runs:
         if [ "$EVENT" = "push" ] && [ "$REF" = "refs/heads/feat/tauri-v2" ]; then kind=range; from="$PUSH_BEFORE"; to="$PUSH_AFTER"; fi
 
         # Post-merge (#5035, #7681): where the cache-key range of a push starts, and whether a scheduled
-        # run already passed this SHA (post-merge.sh). A script that fails runs every leg.
+        # run already passed this SHA, and whether a warm-keys entry is missing (post-merge.sh). A
+        # script that fails runs every leg and warms the caches.
         if ! post=$(SHA="$PUSH_AFTER" bash "$GITHUB_ACTION_PATH/post-merge.sh"); then
           echo "::warning::the post-merge lookup failed; running every leg"
-          post=""
+          post="cache_missing=true"
         fi
         saved=$(sed -n 's/^from=//p' <<<"$post")
         if [ "$kind" = range ] && [ -n "$saved" ]; then from="$saved"; fi
         schedule_tested=$(sed -n 's/^schedule_tested=//p' <<<"$post")
+        cache_missing=$(sed -n 's/^cache_missing=//p' <<<"$post")
 
         files=""
         listed=false
@@ -156,5 +165,5 @@ runs:
           echo "::warning::could not list the changed files; running the path-gated jobs"
         fi
 
-        printf '%s\n' "$files" | LISTED="$listed" PATCHES="$patches" SCHEDULE_TESTED="$schedule_tested" \
+        printf '%s\n' "$files" | LISTED="$listed" PATCHES="$patches" SCHEDULE_TESTED="$schedule_tested" CACHE_MISSING="$cache_missing" \
           bash "$GITHUB_ACTION_PATH/tier.sh" >> "$GITHUB_OUTPUT"
