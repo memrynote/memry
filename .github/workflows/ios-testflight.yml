@@ -36,8 +36,9 @@ jobs:
         with:
           workspaces: crates
           key: macos-26
-          # Saved only on refs/heads/feat/tauri-v2 (the repo's 10 GB cache cap); other refs restore.
-          save-if: ${{ github.ref == 'refs/heads/feat/tauri-v2' }}
+          # Saves nothing: a release run nobody waits on, and its entry evicted the ones every PR
+          # restores from the repo's 10 GB cache (#7682).
+          save-if: false
 
       - name: Select Xcode 26
         run: |

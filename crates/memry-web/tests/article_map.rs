@@ -2,7 +2,7 @@
 
 use std::{fs, path::PathBuf};
 
-use memry_desktop::web::extract::map::{DefuddleResult, to_article_capture};
+use memry_web::web::extract::map::{DefuddleResult, to_article_capture};
 use serde_json::Value;
 
 #[test]
