@@ -14,3 +14,8 @@ export function parseNote(output: unknown): Note {
   if (typeof content !== "string") throw new Error("MemryNote returned a note without content");
   return { title, content, ...(typeof journalDate === "string" ? { journalDate } : {}) };
 }
+
+/** Parses the `--json` output of `journal get`, which is `null` for a day with no entry. */
+export function parseJournalEntry(output: unknown): Note | undefined {
+  return output === null ? undefined : parseNote(output);
+}
