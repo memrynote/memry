@@ -119,6 +119,7 @@ pub(crate) fn reminders(
                 snooze_offset_minutes: offset,
                 color: None,
                 display_color: None,
+                response_status: None,
                 note_id: None,
                 anchor_id: None,
                 is_triggered: None,
@@ -191,6 +192,7 @@ pub(crate) fn note_date_reminders(
                 snooze_offset_minutes: offset,
                 color: None,
                 display_color: None,
+                response_status: None,
                 note_id: Some(row.target_id),
                 anchor_id: row.anchor_id,
             }
@@ -259,6 +261,7 @@ pub(crate) fn inbox_snoozes(
             snooze_offset_minutes: None,
             color: None,
             display_color: None,
+            response_status: None,
             note_id: None,
             anchor_id: None,
             is_triggered: None,
@@ -268,9 +271,38 @@ pub(crate) fn inbox_snoozes(
         .collect())
 }
 
+/// The user's reply to an invite (`projection.ts` `ownResponseStatus`): the
+/// attendee marked `self`. The organiser's own event is not an invite, so it
+/// has none, and neither has a row whose attendees are not a JSON array.
+pub(crate) fn own_response_status(attendees: Option<&str>) -> Option<String> {
+    let attendees: Vec<Value> = serde_json::from_str(attendees?).ok()?;
+    let me = attendees
+        .iter()
+        .find(|a| a.get("self").and_then(Value::as_bool) == Some(true))?;
+    if me.get("organizer").and_then(Value::as_bool) == Some(true) {
+        return None;
+    }
+    me.get("responseStatus")?.as_str().map(str::to_owned)
+}
+
 /// Providers with a write path (`provider/capabilities.ts` `supportsWrite`).
 pub fn provider_supports_write(provider: &str) -> bool {
     matches!(provider, "google" | "caldav")
+}
+
+/// Google's roles for a calendar the account can only read: one shared read-only, a subscribed
+/// or holiday calendar (#7367). Google refuses every write to it.
+const READ_ONLY_ACCESS_ROLES: [&str; 2] = ["reader", "freeBusyReader"];
+
+/// `sourceCapabilities(source).supportsWrite`: the provider writes and the calendar's synced
+/// `metadata` (its row's JSON text) records no read-only `accessRole`. Compat: a row without the
+/// key, written by an older build or the phone, stays writable.
+pub fn source_supports_write(provider: &str, metadata: Option<&str>) -> bool {
+    let role = metadata
+        .and_then(|text| serde_json::from_str::<Value>(text).ok())
+        .and_then(|m| m.get("accessRole")?.as_str().map(str::to_owned));
+    provider_supports_write(provider)
+        && !role.is_some_and(|role| READ_ONLY_ACCESS_ROLES.contains(&role.as_str()))
 }
 
 pub(crate) fn external_events(
@@ -287,7 +319,7 @@ pub(crate) fn external_events(
             format!(
             "SELECT e.id, e.title, e.description, e.start_at, e.end_at, e.is_all_day, e.timezone,
                     {color}, s.id, s.provider, s.title, s.color, s.kind, s.is_memry_managed,
-                    s.timezone
+                    s.timezone, e.attendees, s.metadata
                FROM {table} e
                JOIN {sources} s ON s.id = e.source_id
               WHERE {live} s.deleted_at IS NULL AND s.archived_at IS NULL
@@ -318,6 +350,8 @@ pub(crate) fn external_events(
                     row.get::<_, String>(12)?,
                     row.get::<_, i64>(13)? != 0,
                     row.get::<_, Option<String>>(14)?,
+                    row.get::<_, Option<String>>(15)?,
+                    row.get::<_, Option<String>>(16)?,
                 ))
             })
             .map_err(failed)?;
@@ -338,6 +372,8 @@ pub(crate) fn external_events(
                 kind,
                 managed,
                 source_tz,
+                attendees,
+                metadata,
             ) = row.map_err(failed)?;
             if let Some(providers) = &input.external_providers
                 && !providers.contains(&provider)
@@ -364,7 +400,7 @@ pub(crate) fn external_events(
                     .or(source_tz)
                     .unwrap_or_else(|| input.local_timezone.clone()),
                 visual_type: "external_event".to_owned(),
-                editability: if synced && provider_supports_write(&provider) {
+                editability: if synced && source_supports_write(&provider, metadata.as_deref()) {
                     Editability::ALL
                 } else {
                     Editability::NONE
@@ -381,6 +417,7 @@ pub(crate) fn external_events(
                 snooze_offset_minutes: None,
                 color,
                 display_color,
+                response_status: own_response_status(attendees.as_deref()),
                 note_id: None,
                 anchor_id: None,
                 is_triggered: None,
@@ -471,6 +508,7 @@ pub(crate) fn note_items(
                 snooze_offset_minutes: None,
                 color: None,
                 display_color: None,
+                response_status: None,
                 note_id: None,
                 anchor_id: None,
                 is_triggered: None,
@@ -514,6 +552,7 @@ pub(crate) fn note_items(
                 snooze_offset_minutes: None,
                 color: None,
                 display_color: None,
+                response_status: None,
                 note_id: None,
                 anchor_id: None,
                 is_triggered: None,

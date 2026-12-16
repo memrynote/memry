@@ -572,6 +572,12 @@ export interface CalendarProjectionItem {
    */
   displayColor?: string | null
   /**
+   * For `event` and `external_event` items: the user's own reply to the
+   * invite, from the attendee the provider marks as `self`. Null when the user
+   * is not an attendee or organises the event. Undefined for other item types.
+   */
+  responseStatus?: CalendarEventAttendeeRecord['responseStatus']
+  /**
    * For `task` items: the task's project and status, so a chip can offer the
    * project's own statuses, and whether it is done. Undefined for other types
    * and for an occurrence.

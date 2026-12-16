@@ -41,7 +41,7 @@ import {
   COLOR_NAMES
 } from '@/components/note/tags-row/tag-colors'
 import { cn } from '@/lib/utils'
-import { getStatusCategoryLabel } from '@/lib/contract-display-names'
+import { getPropertyLabel, getStatusCategoryLabel } from '@/lib/contract-display-names'
 import { SettingsHeader, SETTINGS_CARD } from '@/components/settings/settings-primitives'
 import { PROPERTY_TYPE_CONFIG } from '@/components/note/info-section/types'
 import { useT } from '@memry/i18n/renderer'
@@ -118,6 +118,7 @@ export function PropertiesSettings() {
 function PropertyManager() {
   const { t } = useT('settings')
   const { t: tCommon } = useT('common')
+  const { t: tNotes } = useT('notes')
   const { definitions, isLoading, error, refresh } = usePropertyDefinitions()
   const usage = usePropertyUsage()
   const [search, setSearch] = useState('')
@@ -158,7 +159,10 @@ function PropertyManager() {
   }, [addingOption, addingStatusOption])
 
   const visibleDefs = useMemo(
-    () => definitions.filter((d) => d.name.toLowerCase().includes(search.toLowerCase())),
+    () =>
+      definitions.filter((d) =>
+        getPropertyLabel(d.name).toLowerCase().includes(search.toLowerCase())
+      ),
     [definitions, search]
   )
 
@@ -226,7 +230,7 @@ function PropertyManager() {
     if (!deleteTarget) return
     try {
       await notesService.deletePropertyDefinition(deleteTarget)
-      toast.success(t('properties.toasts.deleted', { name: deleteTarget }))
+      toast.success(t('properties.toasts.deleted', { name: getPropertyLabel(deleteTarget) }))
       await refresh()
     } catch (err) {
       trackRendererError('property_definition_delete', err)
@@ -321,7 +325,7 @@ function PropertyManager() {
                 0
               )
             : options.length
-          const typeLabel = t(`properties.types.${def.type}`, {
+          const typeLabel = tNotes(`properties.types.${def.type}`, {
             defaultValue: config?.label ?? def.type
           })
 
@@ -338,7 +342,9 @@ function PropertyManager() {
                   ) : (
                     <ChevronDown className="w-3 h-3 text-muted-foreground shrink-0" />
                   )}
-                  <span className="text-[13px]/4 text-foreground truncate">{def.name}</span>
+                  <span className="text-[13px]/4 text-foreground truncate">
+                    {getPropertyLabel(def.name)}
+                  </span>
                   <span className="text-xs/4 text-muted-foreground shrink-0">{typeLabel}</span>
                 </div>
                 <div className="flex items-center gap-2 shrink-0 ms-4">
@@ -374,7 +380,9 @@ function PropertyManager() {
                         <button
                           type="button"
                           onClick={(e) => e.stopPropagation()}
-                          aria-label={t('properties.v2.actionsAria', { name: def.name })}
+                          aria-label={t('properties.v2.actionsAria', {
+                            name: getPropertyLabel(def.name)
+                          })}
                           className="p-1 rounded text-muted-foreground opacity-0 group-hover:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100 hover:text-foreground transition-all"
                         >
                           <MoreHorizontal className="w-3.5 h-3.5" />
@@ -556,7 +564,9 @@ function PropertyManager() {
           <AlertDialogHeader>
             <AlertDialogTitle>{t('properties.dialogs.deleteTitle')}</AlertDialogTitle>
             <AlertDialogDescription>
-              {t('properties.dialogs.deleteDescription', { name: deleteTarget ?? '' })}
+              {t('properties.dialogs.deleteDescription', {
+                name: getPropertyLabel(deleteTarget ?? '')
+              })}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

@@ -130,7 +130,11 @@ function filterSuggestions(
   if (!word) return []
 
   const lowerWord = word.toLowerCase()
-  return suggestions.filter((s) => s.label.toLowerCase().startsWith(lowerWord))
+  return suggestions.filter(
+    (s) =>
+      s.label.toLowerCase().startsWith(lowerWord) ||
+      s.insertText.toLowerCase().startsWith(lowerWord)
+  )
 }
 
 // ============================================================================

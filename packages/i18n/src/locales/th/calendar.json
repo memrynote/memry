@@ -182,7 +182,8 @@
       "couldNotEditThisEventTryAgain": "แก้ไขกิจกรรมนี้ไม่สำเร็จ ลองอีกครั้ง",
       "failedToDeleteEvent": "ลบกิจกรรมไม่สำเร็จ",
       "couldNotUnsnoozeInboxItem": "เลิกเลื่อนไม่สำเร็จ",
-      "couldNotRescheduleInboxItem": "เปลี่ยนกำหนดไม่สำเร็จ"
+      "couldNotRescheduleInboxItem": "เปลี่ยนกำหนดไม่สำเร็จ",
+      "writeNotSynced": "ไม่ได้บันทึกการเปลี่ยนแปลงลงในปฏิทิน"
     },
     "inboxSnoozePopover": {
       "title": "รายการในกล่องขาเข้าที่เลื่อนไว้",

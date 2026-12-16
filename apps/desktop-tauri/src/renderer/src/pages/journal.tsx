@@ -48,7 +48,6 @@ import {
   AlertDialogTitle
 } from '@/components/ui/alert-dialog'
 import { journalService } from '@/services/journal-service'
-import { extractErrorMessage } from '@/lib/ipc-error'
 import { ContentArea, type Block, type HeadingInfo } from '@/components/note'
 import { FoldLevelControl } from '@/components/note/fold/fold-level-control'
 import { FoldSurface } from '@/components/note/fold/fold-surface'
@@ -140,7 +139,6 @@ import { useT } from '@memry/i18n/renderer'
 import { useDialogState } from '@/hooks/use-dialog-state'
 import { useJournalCommands, type JournalDialog } from './journal/use-journal-commands'
 import { openLink } from '@/lib/external-link-guard'
-import { bookmarksService } from '@/services/bookmarks-service'
 
 const log = createLogger('Page:Journal')
 
@@ -330,25 +328,18 @@ export function JournalPage({ className }: JournalPageProps): React.JSX.Element 
   // Settings modal
   const { open: openSettingsModal } = useSettingsModal()
 
-  // Bookmark state - use entry.id (e.g., "j2026-01-13") to match notes_cache lookup
-  const { isBookmarked, toggle: toggleBookmark } = useIsBookmarked('journal', entryId ?? '')
-
-  // An empty day has no entry file to bookmark yet, so bookmarking it creates
-  // the entry first. `updateEntry` creates a missing entry and leaves an
-  // existing entry's content alone, so it cannot clobber the editor's own save.
+  // Keep the toolbar on the same bookmark key while the empty day's file is created.
+  const { isBookmarked, toggle: toggleBookmark } = useIsBookmarked(
+    'journal',
+    entryId ?? generateJournalId(selectedDate)
+  )
   const handleBookmarkToggle = useCallback(async () => {
-    if (entryId) {
-      await toggleBookmark()
-      return
-    }
-    try {
-      const created = await journalService.updateEntry({ date: selectedDate })
-      await bookmarksService.toggle({ itemType: 'journal', itemId: created.id })
-    } catch (err) {
-      log.error('Failed to bookmark journal entry:', err)
-      toast.error(extractErrorMessage(err, t('toast.bookmarkFailed')))
-    }
-  }, [entryId, toggleBookmark, selectedDate, t])
+    await toggleBookmark(
+      entryId
+        ? undefined
+        : async () => (await journalService.updateEntry({ date: selectedDate })).id
+    )
+  }, [entryId, toggleBookmark, selectedDate])
 
   const entryTags = useMemo(() => entry?.tags ?? [], [entry?.tags])
   const chipTags = useMemo(

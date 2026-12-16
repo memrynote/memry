@@ -75,9 +75,13 @@ pub struct SettingsService {
     config: Arc<AppConfig>,
 }
 
-/// Groups that hold a secret and have their own owner: [`crate::ai::settings::GROUP`], whose
-/// `apiKey` may still be plaintext in an older row. The generic reads and writes refuse them.
-const SECRET_GROUPS: &[&str] = &[crate::ai::settings::GROUP];
+/// The settings group of the inline AI fields. Closed to the generic settings commands, which
+/// would hand a plaintext key to the webview.
+pub const AI_INLINE_GROUP: &str = "ai-inline";
+
+/// Groups that hold a secret and have their own owner: [`AI_INLINE_GROUP`], whose `apiKey` may
+/// still be plaintext in an older row. The generic reads and writes refuse them.
+const SECRET_GROUPS: &[&str] = &[AI_INLINE_GROUP];
 
 fn open_group(group: &str) -> Result<(), SettingsError> {
     if SECRET_GROUPS.contains(&group) {

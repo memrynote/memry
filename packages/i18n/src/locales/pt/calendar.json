@@ -182,7 +182,8 @@
       "couldNotEditThisEventTryAgain": "Não foi possível editar este evento. Tente novamente.",
       "failedToDeleteEvent": "Não foi possível excluir o evento",
       "couldNotUnsnoozeInboxItem": "Não foi possível cancelar o adiamento.",
-      "couldNotRescheduleInboxItem": "Não foi possível reagendar."
+      "couldNotRescheduleInboxItem": "Não foi possível reagendar.",
+      "writeNotSynced": "A alteração não foi salva no seu calendário"
     },
     "inboxSnoozePopover": {
       "title": "Item adiado da caixa de entrada",

@@ -1086,6 +1086,8 @@
     "selectPageSize": "Chọn kích thước trang",
     "options": "Tùy chọn",
     "includeMetadata": "Bao gồm siêu dữ liệu (thẻ, ngày)",
+    "includeProperties": "Bao gồm thuộc tính",
+    "includeComments": "Bao gồm bình luận",
     "exporting": "Đang xuất…",
     "exported": "Đã xuất!",
     "export": "Xuất",

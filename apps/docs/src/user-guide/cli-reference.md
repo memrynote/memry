@@ -6,7 +6,7 @@ prose walkthrough, see [Command Line](/user-guide/cli).
 ## Synopsis
 
 ```bash
-memrynote [--vault <path>] [--json] <command> [subcommand] [args] [flags]
+memrynote [--vault <path>] [--json] [--stdin-json] <command> [subcommand] [args] [flags]
 ```
 
 The 26 top-level commands are listed in the [usage error](https://github.com/memrynote/memry/blob/main/crates/memrynote-cli/src/lib.rs)
@@ -19,16 +19,51 @@ bookmarks | saved-filters | calendar | sync | agent | graph | search |
 canvas | home-pages | icons | import | readwise
 ```
 
+The usage error does not list [`version`](#app-version), which prints the app version.
+
 ## Global flags
 
 | Flag             | Type    | Description                                                    |
 | ---------------- | ------- | -------------------------------------------------------------- |
 | `--vault <path>` | path    | Override the default vault for this call.                      |
 | `--json`         | boolean | Emit machine-readable JSON instead of a human-formatted block. |
+| `--stdin-json`   | boolean | Read more arguments from stdin as JSON. See below.             |
 
 The CLI reads the default vault from your desktop **Settings → Command Line →
 Default vault**. With multiple vaults configured, you must pick one either via
 `memrynote vault use <name>` or `--vault <path>` per call.
+
+### Arguments on stdin
+
+On the command line, every argument that starts with `--` is a flag, and the word `true`
+after a flag is also read as an extra argument. Text that starts with `--`, text that is
+`true`, and text longer than the operating system allows in arguments cannot be passed
+as arguments. With `--stdin-json`, the CLI reads the rest of the arguments from stdin as
+one UTF-8 JSON object:
+
+```json
+{ "positionals": ["text", "more text"], "flags": { "title": "A title", "tag": ["a", "b"] } }
+```
+
+- Both keys are optional. The command and subcommand still come from the command line.
+- `positionals` are added after the positionals on the command line.
+- Each entry of `flags` sets the flag `--<name>`. A list gives the flag once per value,
+  for flags such as `--tag` that can repeat. Values on stdin come after the values on
+  the command line, so for a flag that takes one value, the stdin value is used.
+- Every value is plain text. `"--yes"` and `"true"` are text, not a flag or a switch.
+- `--vault`, `--json` and `--stdin-json` stay on the command line.
+- The input can be at most 64 MiB and hold at most 1,000 flag names.
+- Any other input fails with `Invalid --stdin-json input: <reason>` and exit code `1`:
+  input that is not JSON or not UTF-8, any other key, a value that is not a string or a
+  list of strings, or a flag name that is given twice, is empty or starts with `-`.
+
+The CLI reads stdin only when `--stdin-json` is given, and then reads until the input
+ends.
+
+```bash
+printf '{"positionals":["--json is a flag"]}' | memrynote --json --stdin-json inbox capture
+printf '{"positionals":["Plan"],"flags":{"content":"true"}}' | memrynote --stdin-json notes create
+```
 
 ## Output conventions
 
@@ -39,6 +74,18 @@ method's return value is emitted on a single line. Delete commands return
 
 Commands that change or remove data are marked **destructive** below. Every
 destructive command requires `--yes` and exits non-zero without it.
+
+---
+
+## version {#app-version}
+
+```
+memrynote version
+```
+
+Prints the app version, the same version as `memrynote --version` and the desktop app's
+About screen. With `--json` it prints `{ "version": "<version>" }`. It opens no vault and
+works when no vault is set up.
 
 ---
 
@@ -878,9 +925,9 @@ Returns `{ exists: boolean }` for a folder path.
 | `--project <id>`                 | string     | Project id.                                                                                                                                                |
 | `--status <id/null>`             | string     | Status id; `null` for inbox.                                                                                                                               |
 | `--parent <id/null>`             | string     | Parent task id.                                                                                                                                            |
-| `--due <YYYY-MM-DD>`             | string     | Due date.                                                                                                                                                  |
-| `--due-time <HH:MM>`             | string     | Due time.                                                                                                                                                  |
-| `--start <YYYY-MM-DD>`           | string     | Start date.                                                                                                                                                |
+| `--due <YYYY-MM-DD/null>`        | string     | Due date; `null` clears it on `update`.                                                                                                                    |
+| `--due-time <HH:MM/null>`        | string     | Due time; `null` clears it and the duration on `update`.                                                                                                   |
+| `--start <YYYY-MM-DD/null>`      | string     | Start date; `null` clears it on `update`.                                                                                                                  |
 | `--repeat <json>`                | JSON       | Recurrence config.                                                                                                                                         |
 | `--repeat-from <due/completion>` | string     | Recurrence anchor.                                                                                                                                         |
 | `--source-note <id>`             | string     | Originating note.                                                                                                                                          |
@@ -927,7 +974,8 @@ memrynote tasks list --project proj_1 --due-before 2026-01-01 --sort-by due --so
 
 ### update
 
-Positional `<id>`. Same flags as `create`; only specified flags are written.
+Positional `<id>`. Same flags as `create`; only specified flags are written. Clearing the due
+date keeps the due time and duration.
 
 ### done / complete
 
@@ -2274,11 +2322,16 @@ Returns the active Google calendar configuration.
 
 Returns events from all selected sources in a window.
 
-| Flag                   | Type    | Required | Description                 |
-| ---------------------- | ------- | -------- | --------------------------- |
-| `--start <ISO>`        | string  | yes      | Window start.               |
-| `--end <ISO>`          | string  | yes      | Window end.                 |
-| `--include-unselected` | boolean |          | Include unselected sources. |
+| Flag                                      | Type    | Required | Description                                                                                      |
+| ----------------------------------------- | ------- | -------- | ------------------------------------------------------------------------------------------------ |
+| `--start <ISO>`                           | string  | yes      | Window start.                                                                                    |
+| `--end <ISO>`                             | string  | yes      | Window end.                                                                                      |
+| `--include-unselected`                    | boolean |          | Include unselected sources.                                                                      |
+| `--include-task-occurrences <true/false>` | boolean |          | Include the upcoming due dates of repeating tasks, as read-only items with `isOccurrence: true`. |
+| `--include-completed-tasks <true/false>`  | boolean |          | Include completed tasks.                                                                         |
+
+Both task flags default to `false`, and the flag alone means `true`. Set both to get what the
+calendar's week view shows. With `--stdin-json`, pass them as `"true"` or `"false"`.
 
 ### external list
 
@@ -2662,7 +2715,8 @@ anything. To rebuild the search index, run [`vault reindex`](#reindex).
 ### (free text)
 
 Any other subcommand or arguments are joined with spaces and treated as a search
-query. Results are an array of `{ kind, id, title, path?, snippet? }`. Notes, journal
+query. To search for a word that is also a subcommand, such as `stats` or `tags`,
+pass the text with `--query`. Results are an array of `{ kind, id, title, path?, snippet? }`. Notes, journal
 entries, tasks and inbox items that the full-text index knows come first, ranked like
 the desktop search (matching alias, then words next to each other, then relevance), and
 a substring scan adds what the index has not caught up with. Text, quoted phrases and
@@ -2670,6 +2724,7 @@ a substring scan adds what the index has not caught up with. Text, quoted phrase
 
 | Flag                | Description                                                                                                         |
 | ------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `--query <text>`    | Search for this text instead of the words. Cannot be combined with words.                                           |
 | `--type <kind>`     | Only these kinds: `note`, `journal`, `task`, `inbox`, `reminder`, `template`, `calendar`. Repeat or comma-separate. |
 | `--tag <tag>`       | Only items with any of these tags. Repeat or comma-separate. Leading `#` is ignored.                                |
 | `--from <date>`     | Only items modified at or after this ISO date or time.                                                              |
@@ -2689,7 +2744,13 @@ memrynote search project plan
 memrynote --json search "encryption nonce"
 memrynote search zebra --type note --tag animals --folder Zoo/ --limit 10
 memrynote search "weekly review" --from 2026-01-01 --to 2026-01-31
+memrynote --json search --query stats --type task
 ```
+
+A subcommand comes first: `memrynote search stats --query review` prints the index
+statistics. On the command line, `--query` goes right after `search`, before the other
+flags. To search for text that starts with `--`, pass it on stdin:
+`printf '{"flags":{"query":"--force"}}' | memrynote --stdin-json search`.
 
 ---
 

@@ -1086,6 +1086,8 @@
     "selectPageSize": "选择页面大小",
     "options": "选项",
     "includeMetadata": "包含元数据（标签、日期）",
+    "includeProperties": "包含属性",
+    "includeComments": "包含评论",
     "exporting": "正在导出…",
     "exported": "导出完成！",
     "export": "导出",

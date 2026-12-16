@@ -182,7 +182,8 @@
       "couldNotEditThisEventTryAgain": "Nepodarilo sa upraviť túto udalosť. Skúste to znova.",
       "failedToDeleteEvent": "Nepodarilo sa odstrániť udalosť",
       "couldNotUnsnoozeInboxItem": "Nepodarilo sa zrušiť odloženie.",
-      "couldNotRescheduleInboxItem": "Nepodarilo sa preplánovať."
+      "couldNotRescheduleInboxItem": "Nepodarilo sa preplánovať.",
+      "writeNotSynced": "Zmena sa do kalendára neuložila"
     },
     "inboxSnoozePopover": {
       "title": "Odložená položka z Prijatých",

@@ -42,13 +42,17 @@ impl PendingLinks {
     }
 }
 
-/// Links the renderer resolves itself (`lib/memry-links.ts`): the shell only brings the window
-/// forward.
+/// Links that open one item in the main window. The shell hands the URL to the page, which
+/// resolves it with `lib/memry-links.ts`, as a click on the same link inside the app does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum InContent {
     Note,
     Task,
     Canvas,
+    /// `memry://journal/<YYYY-MM-DD>`.
+    Journal,
+    /// `memry://calendar/event/<id>?date=<YYYY-MM-DD>`: without the day the page has nothing to
+    /// focus (`tabFromMemryHref`), so the date is required.
     CalendarEvent,
 }
 
@@ -86,6 +90,7 @@ impl DeepLink {
             Self::InContent(InContent::Note) => "note",
             Self::InContent(InContent::Task) => "task",
             Self::InContent(InContent::Canvas) => "canvas",
+            Self::InContent(InContent::Journal) => "journal",
             Self::InContent(InContent::CalendarEvent) => "calendar_event",
             Self::Unknown => "unknown",
         }
@@ -127,10 +132,14 @@ pub fn parse(raw: &str) -> Option<DeepLink> {
         "note" if has_id(path) => DeepLink::InContent(InContent::Note),
         "task" if has_id(path) => DeepLink::InContent(InContent::Task),
         "canvas" if has_id(path) => DeepLink::InContent(InContent::Canvas),
+        "journal" if path.strip_prefix('/').is_some_and(is_date) => {
+            DeepLink::InContent(InContent::Journal)
+        }
         "calendar"
             if path
                 .strip_prefix("/event/")
-                .is_some_and(|id| !id.is_empty()) =>
+                .is_some_and(|id| !id.is_empty())
+                && query(&url, "date").is_some_and(|date| is_date(&date)) =>
         {
             DeepLink::InContent(InContent::CalendarEvent)
         }
@@ -147,6 +156,25 @@ fn oauth(url: &Url) -> DeepLink {
 
 fn has_id(path: &str) -> bool {
     path.strip_prefix('/').is_some_and(|id| !id.is_empty())
+}
+
+/// `YYYY-MM-DD` naming a real day, the one form `buildMemryHref` writes. Anything else is not
+/// handed to the page, whose journal and calendar would read it as a date.
+fn is_date(text: &str) -> bool {
+    let bytes = text.as_bytes();
+    let shaped = bytes.len() == 10
+        && bytes.iter().enumerate().all(|(index, byte)| match index {
+            4 | 7 => *byte == b'-',
+            _ => byte.is_ascii_digit(),
+        });
+    // Shaped means every field is ASCII digits, so no parse below fails.
+    shaped
+        && chrono::NaiveDate::from_ymd_opt(
+            text[0..4].parse().unwrap_or(0),
+            text[5..7].parse().unwrap_or(0),
+            text[8..10].parse().unwrap_or(0),
+        )
+        .is_some()
 }
 
 #[cfg(test)]
@@ -175,7 +203,11 @@ mod tests {
             ("memry://note/n1", "note"),
             ("memry://task/t1", "task"),
             ("memry://canvas/c1", "canvas"),
-            ("memry://calendar/event/e1", "calendar_event"),
+            ("memry://journal/2026-01-02", "journal"),
+            (
+                "memry://calendar/event/e1?date=2026-01-02",
+                "calendar_event",
+            ),
             ("memry://nope", "unknown"),
             ("memry://", "unknown"),
         ];
@@ -197,7 +229,60 @@ mod tests {
         assert_eq!(target("memry://note"), Some("unknown"));
         assert_eq!(target("memry://note/"), Some("unknown"));
         assert_eq!(target("memry://calendar/event/"), Some("unknown"));
+        assert_eq!(
+            target("memry://calendar/event/?date=2026-01-02"),
+            Some("unknown")
+        );
         assert_eq!(target("memry://calendar/other/1"), Some("unknown"));
+        assert_eq!(target("memry://journal"), Some("unknown"));
+        assert_eq!(target("memry://journal/"), Some("unknown"));
+    }
+
+    /// The page reads the journal path and the calendar `date` as a day; only a real
+    /// `YYYY-MM-DD` is handed to it.
+    #[test]
+    fn journal_and_calendar_links_need_a_real_yyyy_mm_dd_day() {
+        let table = [
+            ("memry://journal/2024-02-29", "journal"),
+            ("memry://journal/0001-01-01", "journal"),
+            ("memry://journal/9999-12-31", "journal"),
+            ("memry://journal/2026-01-02?label=Day", "journal"),
+            ("memry://journal/2026-01-02#top", "journal"),
+            ("memry://journal/2025-02-29", "unknown"),
+            ("memry://journal/2026-02-30", "unknown"),
+            ("memry://journal/2026-04-31", "unknown"),
+            ("memry://journal/2026-13-01", "unknown"),
+            ("memry://journal/2026-00-10", "unknown"),
+            ("memry://journal/2026-01-00", "unknown"),
+            ("memry://journal/2026-1-2", "unknown"),
+            ("memry://journal/20260102", "unknown"),
+            ("memry://journal/2026-01-022", "unknown"),
+            ("memry://journal/2026-01-02/", "unknown"),
+            ("memry://journal/2026-01-02/x", "unknown"),
+            ("memry://journal/+026-01-02", "unknown"),
+            ("memry://journal/2026/01/02", "unknown"),
+            ("memry://journal/%32026-01-0", "unknown"),
+            ("memry://journal/2026-01-0%32", "unknown"),
+            ("memry://journal/２０２６-01-02", "unknown"),
+            ("memry://journal/today", "unknown"),
+            ("memry://calendar/event/e1", "unknown"),
+            ("memry://calendar/event/e1?date=", "unknown"),
+            ("memry://calendar/event/e1?date=tomorrow", "unknown"),
+            ("memry://calendar/event/e1?date=2026-02-30", "unknown"),
+            ("memry://calendar/event/e1?date=2026-01-02T10:00", "unknown"),
+            ("memry://calendar/event/e1?day=2026-01-02", "unknown"),
+            (
+                "memry://calendar/event/e1?date=2026%2D01%2D02",
+                "calendar_event",
+            ),
+            (
+                "memry://calendar/event/e1?label=x&date=2026-01-02",
+                "calendar_event",
+            ),
+        ];
+        for (url, expected) in table {
+            assert_eq!(target(url), Some(expected), "{url}");
+        }
     }
 
     #[test]

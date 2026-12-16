@@ -168,7 +168,11 @@ fn register_vault_watcher(app: &AppHandle<Wry>, session: &Session) {
     register_flushes(app, &tier, session);
     forward_writeback_failures(app.clone(), tier.subscribe_failures());
     forward_activity_changes(app.clone(), tier.activity().subscribe());
-    memry_desktop::templates::legacy::register(session, store.inner().clone(), tier.activity());
+    memry_desktop::electron_import::templates_legacy::register(
+        session,
+        store.inner().clone(),
+        tier.activity(),
+    );
     app.manage(tier.activity());
     let notes = NotesService::new(tier.clone(), store.inner().clone());
     notes.register(session);

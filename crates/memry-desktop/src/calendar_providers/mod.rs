@@ -22,6 +22,7 @@ pub mod caldav_push;
 pub mod caldav_sync;
 pub mod caldav_transport;
 mod caldav_xml;
+pub mod calendar_change;
 pub mod capabilities;
 pub mod credentials;
 pub mod eventkit;

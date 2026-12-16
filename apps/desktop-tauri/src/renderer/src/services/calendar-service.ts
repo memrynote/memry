@@ -49,7 +49,12 @@ import {
   type UpdateCalendarSourceSelectionSchema,
   type UpdateIcsCalendarSchema
 } from '@memry/contracts/calendar-api'
-import { commands, events, type IcsMutationView } from '../../../generated/bindings'
+import {
+  commands,
+  events,
+  type CalendarWriteFailedEvent,
+  type IcsMutationView
+} from '../../../generated/bindings'
 import { extractErrorMessage } from '../lib/ipc-error'
 import { createLogger } from '../lib/logger'
 import { subscribeToEvent } from './tauri-event'
@@ -328,6 +333,13 @@ export type CalendarClientAPI = typeof calendarService
 
 export function onCalendarChanged(callback: (event: CalendarChangedEvent) => void): () => void {
   return subscribeToEvent(events.calendarChangedEvent, callback)
+}
+
+/** A calendar provider refused a change for good, such as one to a read-only calendar (#7367). */
+export function onCalendarWriteFailed(
+  callback: (event: CalendarWriteFailedEvent) => void
+): () => void {
+  return subscribeToEvent(events.calendarWriteFailedEvent, callback)
 }
 
 export function getGoogleCalendarStatus(): Promise<CalendarProviderStatus> {

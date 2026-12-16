@@ -182,7 +182,8 @@
       "couldNotEditThisEventTryAgain": "Impossible de modifier cet événement. Réessayez.",
       "failedToDeleteEvent": "Impossible de supprimer l'événement",
       "couldNotUnsnoozeInboxItem": "Impossible d'annuler le report.",
-      "couldNotRescheduleInboxItem": "Impossible de replanifier."
+      "couldNotRescheduleInboxItem": "Impossible de replanifier.",
+      "writeNotSynced": "Modification non enregistrée dans votre calendrier"
     },
     "inboxSnoozePopover": {
       "title": "Élément reporté de la boîte de réception",

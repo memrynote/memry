@@ -1,7 +1,8 @@
 //! `vault list|current|use|remove` and the default vault: `runVaultRegistryCommand`
 //! (`apps/cli/src/cli-commands-vault.ts:53-91`), `resolveDefaultVaultPath`
 //! (`cli-support.ts:125-145`) and the desktop registry adapter
-//! (`apps/desktop/src/main/cli/vault-registry.ts`) over the app's `memry-config.json`.
+//! (`apps/desktop/src/main/cli/vault-registry.ts`) over the app's `memry-config.json`, and
+//! `version`, which the TypeScript CLI did not have (#4862).
 //!
 //! None of them opens a vault or starts an async runtime.
 
@@ -14,13 +15,28 @@ use crate::output::print;
 use crate::parse::ParsedCli;
 use crate::{CliDeps, CliError, CliIo};
 
-/// Runs the four registry subcommands; `Ok(false)` for any other `vault` subcommand.
+/// Runs `version` and the four registry subcommands of `vault`, before the migration guard and
+/// before any vault is resolved; `Ok(false)` for any other command line.
 pub fn run_registry_command(
     parsed: &ParsedCli,
     io: &mut dyn CliIo,
     deps: &CliDeps,
 ) -> Result<bool, CliError> {
-    match parsed.subcommand.as_deref() {
+    let subcommand = match parsed.command.as_deref() {
+        Some("version") => {
+            let version = Value::from(deps.version.as_str());
+            let value = if parsed.json {
+                json!({ "version": version })
+            } else {
+                version
+            };
+            print(io, parsed.json, Some(&value));
+            return Ok(true);
+        }
+        Some("vault") => parsed.subcommand.as_deref(),
+        _ => return Ok(false),
+    };
+    match subcommand {
         Some("list") => {
             let vaults = deps.registry()?.stored().iter().map(cli_vault).collect();
             print(io, parsed.json, Some(&Value::Array(vaults)));

@@ -2,8 +2,9 @@
 //! start on Windows and Linux, `CFBundleURLTypes` from `tauri.conf.json` on macOS) and hands the
 //! URL to [`DeepLinkRouter::handle`] from every source: a cold start, a warm start, a second
 //! launch. A link that arrives before the main window has painted is queued, never dropped
-//! (Electron dropped it). The settings section a link opens is held until the main page takes it
-//! (`deep_link_take_pending_section`), because first paint comes before the page listens. The URL
+//! (Electron dropped it). The settings section a link opens and the item link the page opens are
+//! held until the main page takes them (`deep_link_take_pending_section`,
+//! `deep_link_take_pending_link`), because first paint comes before the page listens. The URL
 //! table is `memry_desktop::shell::deep_link`.
 
 use std::collections::HashMap;
@@ -19,7 +20,9 @@ use tauri::{AppHandle, Manager, Wry};
 use tauri_plugin_deep_link::DeepLinkExt;
 
 use crate::commands::error::CommandError;
-use crate::events::{InboxOpenItemEvent, SettingsOpenSectionEvent, broadcast};
+use crate::events::{
+    DeepLinkOpenRequestedEvent, InboxOpenItemEvent, SettingsOpenSectionEvent, broadcast,
+};
 use crate::startup::{self, Stage};
 use crate::windows::registry::WindowRegistry;
 
@@ -32,6 +35,8 @@ pub struct DeepLinkRouter {
     pending: Mutex<PendingLinks>,
     /// The settings section the last link opened, until the main page takes it.
     section: Mutex<Option<String>>,
+    /// The last in-content link, until the main page takes it.
+    link: Mutex<Option<String>>,
     ready: AtomicBool,
     handlers: Mutex<HashMap<&'static str, DeepLinkHandler>>,
 }
@@ -97,7 +102,7 @@ impl DeepLinkRouter {
         // The coarse target ships, never the URL, which can carry ids and OAuth parameters.
         track(app, &link);
         if self.ready.load(Ordering::SeqCst) && WindowRegistry::main_window(app).is_some() {
-            self.deliver(app, &link);
+            self.deliver(app, &link, url);
             return;
         }
         self.pending
@@ -129,7 +134,7 @@ impl DeepLinkRouter {
         }
         for url in queued {
             if let Some(link) = deep_link::parse(&url) {
-                self.deliver(app, &link);
+                self.deliver(app, &link, &url);
             }
         }
     }
@@ -142,7 +147,7 @@ impl DeepLinkRouter {
             .cloned()
     }
 
-    fn deliver(&self, app: &AppHandle<Wry>, link: &DeepLink) {
+    fn deliver(&self, app: &AppHandle<Wry>, link: &DeepLink, url: &str) {
         crate::tray::show_main_window(app);
         match link {
             DeepLink::Open { item_id } => {
@@ -168,9 +173,46 @@ impl DeepLinkRouter {
                 scope = "DeepLink",
                 "an OAuth link arrived; nothing waits for one, so the window only came forward"
             ),
-            // The renderer resolves these itself (`lib/memry-links.ts`).
-            DeepLink::InContent(_) | DeepLink::Billing | DeepLink::Unknown => {}
+            DeepLink::InContent(_) => {
+                // No vault open: there is no item to show, so only the window comes forward.
+                if app.state::<Session>().current().is_none() {
+                    tracing::info!(
+                        scope = "DeepLink",
+                        "a {} link arrived with no vault open; the window only came forward",
+                        link.target()
+                    );
+                    return;
+                }
+                self.open_in_content(app, url);
+            }
+            DeepLink::Billing | DeepLink::Unknown => {}
         }
+    }
+
+    /// Hands an in-content link to the main page, which opens it as a click on it does
+    /// (`lib/memry-links.ts`). The link only navigates. A cold-start link is delivered at first
+    /// paint, before the page's listener exists (it mounts once the vault has loaded and the tab
+    /// session is restored), so it is also held until the page takes it on subscribing.
+    fn open_in_content(&self, app: &AppHandle<Wry>, url: &str) {
+        self.hold_link(url);
+        broadcast(
+            app,
+            DeepLinkOpenRequestedEvent {
+                url: url.to_owned(),
+            },
+        );
+    }
+
+    fn hold_link(&self, url: &str) {
+        *self.link.lock().unwrap_or_else(PoisonError::into_inner) = Some(url.to_owned());
+    }
+
+    /// The in-content link no page has taken yet; `None` once taken.
+    pub fn take_pending_link(&self) -> Option<String> {
+        self.link
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take()
     }
 
     /// Opens Settings at `section`. A cold-start link is delivered at first paint, before the
@@ -263,6 +305,20 @@ mod tests {
         assert_eq!(router.take_pending_section(), None);
         router.hold_section("account");
         assert_eq!(router.take_pending_section().as_deref(), Some("account"));
+        assert_eq!(router.take_pending_section(), None);
+    }
+
+    #[test]
+    fn a_held_link_waits_until_taken_and_is_taken_once() {
+        let router = DeepLinkRouter::default();
+        assert_eq!(router.take_pending_link(), None);
+        router.hold_link("memry://note/n1");
+        router.hold_link("memry://task/t1");
+        assert_eq!(
+            router.take_pending_link().as_deref(),
+            Some("memry://task/t1")
+        );
+        assert_eq!(router.take_pending_link(), None);
         assert_eq!(router.take_pending_section(), None);
     }
 

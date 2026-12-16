@@ -170,6 +170,8 @@ vi.mock('../src/generated/bindings', () => {
   return {
     commands: {
       appInfo: () => Promise.resolve({}),
+      // No link from outside the app is held (services/deep-link-service.ts).
+      deepLinkTakePendingLink: () => Promise.resolve(null),
       // The agent preferences the composer reads when it mounts.
       agentGetPreferences: () =>
         Promise.resolve({ accessMode: 'vault_only', toolApprovalMode: 'always_accept' }),
@@ -685,6 +687,8 @@ vi.mock('../src/generated/bindings', () => {
       ocrLanguagesChangedEvent: { listen: async () => () => undefined },
       aiEmbeddingProgressEvent: { listen: async () => () => undefined },
       calendarChangedEvent: event(() => api().onCalendarChanged),
+      // The refused-write toast (hooks/use-calendar-write-failures.ts) is mounted app-wide.
+      calendarWriteFailedEvent: { listen: async () => () => undefined },
       // Rust announces field names only (services/settings-service.ts); its tests mock the bindings.
       settingsChangedEvent: { listen: async () => () => undefined },
       homePageCreatedEvent: { listen: async () => () => undefined },
@@ -698,6 +702,8 @@ vi.mock('../src/generated/bindings', () => {
       reminderSnoozedEvent: { listen: async () => () => undefined },
       reminderDueEvent: { listen: async () => () => undefined },
       reminderClickedEvent: { listen: async () => () => undefined },
+      // A link from outside the app (services/deep-link-service.ts); its own tests mock the bindings.
+      deepLinkOpenRequestedEvent: { listen: async () => () => undefined },
       inboxSnoozeDueEvent: event(() => api().onInboxSnoozeDue),
       inboxSnoozedEvent: event(() => api().onInboxSnoozed),
       inboxUpdatedEvent: event(() => api().onInboxUpdated),

@@ -1086,6 +1086,8 @@
     "selectPageSize": "Odaberite veličinu stranice",
     "options": "Mogućnosti",
     "includeMetadata": "Uključi metapodatke (oznake, datume)",
+    "includeProperties": "Uključi svojstva",
+    "includeComments": "Uključi komentare",
     "exporting": "Izvoz…",
     "exported": "Izvezeno!",
     "export": "Izvezi",

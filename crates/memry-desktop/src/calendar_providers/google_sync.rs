@@ -27,6 +27,7 @@ use tokio::runtime::Handle;
 use tokio::sync::{Notify, broadcast};
 use tokio_util::sync::CancellationToken;
 
+use super::calendar_change::{CalendarChange, OnCalendarChanged};
 use super::google::auth::PROVIDER;
 use super::google::channels::GoogleChannels;
 use super::google_accounts::{GoogleAccountError, GoogleAccounts, blocking};
@@ -38,21 +39,6 @@ use crate::shell::shutdown::StepFn;
 /// `RUN_INTERVAL_MS`.
 pub const TICK: Duration = Duration::from_secs(5 * 60);
 pub(super) const SCOPE: &str = "calendar_google_sync";
-
-/// What a pass changed (`emitCalendarChanged`).
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum CalendarChange {
-    /// A calendar row whose answer listed events, that a failure was written to, or that the
-    /// calendar list added or changed (`entityType: 'calendar_source'`). Listed events need not have changed: Electron sends one
-    /// after every successful pass.
-    Source(String),
-    /// A Memry event a Google edit was written onto (`entityType: 'calendar_event'`,
-    /// `write-engine.ts` `applyGoogleCalendarWriteback`), or that a provider's remote delete
-    /// removed (`applyProviderDelete`).
-    Event(String),
-}
-
-pub type OnCalendarChanged = Arc<dyn Fn(CalendarChange) + Send + Sync>;
 
 pub struct GoogleSync {
     accounts: Arc<GoogleAccounts>,

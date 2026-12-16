@@ -182,7 +182,8 @@
       "couldNotEditThisEventTryAgain": "Không thể chỉnh sửa sự kiện này. Thử lại.",
       "failedToDeleteEvent": "Không thể xóa sự kiện",
       "couldNotUnsnoozeInboxItem": "Không thể bỏ tạm ẩn.",
-      "couldNotRescheduleInboxItem": "Không thể lên lịch lại."
+      "couldNotRescheduleInboxItem": "Không thể lên lịch lại.",
+      "writeNotSynced": "Thay đổi chưa được lưu vào lịch của bạn"
     },
     "inboxSnoozePopover": {
       "title": "Mục hộp thư đến đã tạm ẩn",

@@ -13,6 +13,8 @@ autotests = false
 memry-core = { path = "../memry-core", default-features = false, features = ["markdown", "vec"] }
 # The PDF worker's frames and supervisor only: the pdfium side is the sidecar binary, never linked.
 memry-ml-worker = { path = "../memry-ml-worker", default-features = false }
+# `web` and `uri`, re-exported from `lib.rs`.
+memry-web = { path = "../memry-web" }
 serde = { workspace = true }
 # `float_roundtrip`: Readwise payload numbers (`location`, `published_date`) parse correctly
 # rounded, as `JSON.parse` does, and the Electron import re-serialises JSON numbers as V8 parsed

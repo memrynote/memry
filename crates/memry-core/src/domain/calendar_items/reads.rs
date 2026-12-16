@@ -15,7 +15,7 @@ use crate::domain::notes::failed;
 use super::colors::{display_hex, event_color_from_id};
 use super::device_sources::{self, ALL_SOURCES};
 use super::locale_compare;
-use super::projection::provider_supports_write;
+use super::projection::source_supports_write;
 use super::providers::bindings;
 
 /// Every live source (`includeArchived` false), synced and device-local, accounts first, then by
@@ -305,6 +305,10 @@ pub fn external_event(
             .query_row(&sql, [id], |row| {
                 let provider: Option<String> = row.get(14)?;
                 let metadata: Option<String> = row.get(17)?;
+                let is_promotable = synced
+                    && provider
+                        .as_deref()
+                        .is_some_and(|p| source_supports_write(p, metadata.as_deref()));
                 let account_title = metadata
                     .and_then(|m| serde_json::from_str::<Value>(&m).ok())
                     .and_then(|m| {
@@ -327,8 +331,7 @@ pub fn external_event(
                     reminders_json: row.get(11)?,
                     conference_data_json: row.get(12)?,
                     source_id: row.get(13)?,
-                    is_promotable: synced
-                        && provider.as_deref().is_some_and(provider_supports_write),
+                    is_promotable,
                     source_provider: provider,
                     source_title: row.get(15)?,
                     source_color: row.get(16)?,

@@ -1086,6 +1086,8 @@
     "selectPageSize": "เลือกขนาดหน้า",
     "options": "ตัวเลือก",
     "includeMetadata": "รวมข้อมูลเมตา (แท็ก วันที่)",
+    "includeProperties": "รวมคุณสมบัติ",
+    "includeComments": "รวมความคิดเห็น",
     "exporting": "กำลังส่งออก…",
     "exported": "ส่งออกแล้ว",
     "export": "ส่งออก",

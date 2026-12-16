@@ -1,6 +1,7 @@
 import { useMemo, useCallback } from 'react'
 import { ChevronLeft } from '@/lib/icons'
-import { useTabs } from '@/contexts/tabs'
+import { useActiveGroup } from '@/contexts/tabs'
+import { useOpenPage } from '@/hooks/use-open-target'
 import { useT } from '@memry/i18n/renderer'
 
 interface BreadcrumbSegment {
@@ -34,7 +35,8 @@ const CRUMB_CLASS =
 
 export function NoteBreadcrumb({ notePath, noteTitle }: NoteBreadcrumbProps) {
   const { t } = useT('notes')
-  const { openTab } = useTabs()
+  const group = useActiveGroup()
+  const { openPage, reuseActiveTab } = useOpenPage()
 
   const segments = useMemo(() => parseBreadcrumbSegments(notePath), [notePath])
 
@@ -42,19 +44,25 @@ export function NoteBreadcrumb({ notePath, noteTitle }: NoteBreadcrumbProps) {
     (folderPath: string, folderName: string) => {
       window.dispatchEvent(new CustomEvent(SIDEBAR_REVEAL_FOLDER_EVENT, { detail: { folderPath } }))
 
-      openTab({
-        type: 'folder',
-        title: folderName,
-        icon: 'folder',
-        path: `/folder/${encodeURIComponent(folderPath)}`,
-        entityId: folderPath,
-        isPinned: false,
-        isModified: false,
-        isPreview: false,
-        isDeleted: false
-      })
+      const index = group?.tabs.findIndex((tab) => tab.id === group.activeTabId) ?? -1
+      // An explicit position disables same-tab navigation and its history entry.
+      const insertAfter = index >= 0 && (!reuseActiveTab || group?.tabs[index].isPinned)
+      openPage(
+        {
+          type: 'folder',
+          title: folderName,
+          icon: 'folder',
+          path: `/folder/${encodeURIComponent(folderPath)}`,
+          entityId: folderPath,
+          isPinned: false,
+          isModified: false,
+          isPreview: false,
+          isDeleted: false
+        },
+        insertAfter ? { position: index + 1 } : undefined
+      )
     },
-    [openTab]
+    [group, openPage, reuseActiveTab]
   )
 
   const handleBackClick = useCallback(() => {

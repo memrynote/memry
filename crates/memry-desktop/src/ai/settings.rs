@@ -41,11 +41,9 @@ use super::cached_key::CachedKey;
 use super::provider::{AiProvider, OLLAMA_DEFAULT_BASE_URL, url_host};
 use crate::seams::secure_store::{GenericSecrets, device_account};
 use crate::session::OpenVault;
+pub use crate::settings::AI_INLINE_GROUP as GROUP;
 use crate::settings::{SettingsError, SettingsService};
 
-/// The settings group of the inline AI fields. Closed to the generic settings commands, which
-/// would hand a plaintext key to the webview.
-pub const GROUP: &str = "ai-inline";
 /// The keychain service of the inline AI key.
 pub const SERVICE: &str = "com.memrynote.memry.ai.inline";
 /// What the renderer gets in place of a stored key, and what it sends back to leave it alone

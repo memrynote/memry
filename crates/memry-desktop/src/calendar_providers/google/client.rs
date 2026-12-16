@@ -50,6 +50,8 @@ pub struct CalendarDescriptor {
     pub timezone: Option<String>,
     pub color: Option<String>,
     pub is_primary: bool,
+    /// Google's `accessRole`: `reader` and `freeBusyReader` refuse every write.
+    pub access_role: Option<String>,
 }
 
 impl CalendarDescriptor {
@@ -63,6 +65,7 @@ impl CalendarDescriptor {
             timezone: optional_text(item, "timeZone")?,
             color: optional_text(item, "backgroundColor")?,
             is_primary: optional_bool(item, "primary")?.unwrap_or(false),
+            access_role: optional_text(item, "accessRole")?,
             id,
         })
     }
@@ -404,7 +407,8 @@ impl GoogleCalendarClient {
     async fn expect_ok_or_gone(&self, call: &Call<'_>, operation: &str) -> Result<(), GoogleError> {
         let response = self.send(call).await?;
         let status = response.status();
-        if status.is_success() || status.as_u16() == 404 {
+        // 404, or 410 for an event already cancelled (another device's delete): it is gone.
+        if status.is_success() || matches!(status.as_u16(), 404 | 410) {
             return Ok(());
         }
         Err(api_failure(response, operation).await)
@@ -474,7 +478,7 @@ async fn api_failure(response: reqwest::Response, operation: &str) -> GoogleErro
         "Failed to {operation}"
     );
     GoogleError::Api {
-        message: GoogleMessage::for_api(status, api_status.as_deref()),
+        message: GoogleMessage::for_api(status, api_status.as_deref(), api_reason.as_deref()),
         status,
         api_status,
         api_reason,
