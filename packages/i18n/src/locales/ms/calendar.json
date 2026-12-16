@@ -87,8 +87,7 @@
     "remove-from-project": "Alih keluar daripada {project}",
     "project-update-failed": "Tidak dapat mengemas kini projek acara ini",
     "color": "Warna",
-    "default-color": "Warna lalai",
-    "repeat-blocked": "{provider} belum dapat menyimpan perubahan pada satu kejadian, jadi acara yang disimpan di sana tidak berulang. Pilih kalendar memrynote supaya acara ini berulang."
+    "default-color": "Warna lalai"
   },
   "delete-dialog": {
     "title": "Padam acara?",
@@ -405,6 +404,7 @@
     "following": "Acara ini dan seterusnya",
     "all": "Semua acara",
     "confirm": "OK",
-    "move-failed": "Acara berulang tidak dapat dialihkan. Ia tidak berubah."
+    "move-failed": "Acara berulang tidak dapat dialihkan. Ia tidak berubah.",
+    "this-unavailable": "{provider} belum boleh menyimpan perubahan untuk satu kejadian sahaja."
   }
 }

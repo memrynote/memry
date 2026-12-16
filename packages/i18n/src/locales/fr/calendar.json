@@ -87,8 +87,7 @@
     "remove-from-project": "Retirer du projet « {project} »",
     "project-update-failed": "Impossible de modifier le projet de l'événement",
     "color": "Couleur",
-    "default-color": "Couleur par défaut",
-    "repeat-blocked": "{provider} ne peut pas encore conserver les modifications d’une seule occurrence, donc les événements qui y sont placés ne se répètent pas. Choisissez l’agenda memrynote pour que cet événement se répète."
+    "default-color": "Couleur par défaut"
   },
   "delete-dialog": {
     "title": "Supprimer l'événement ?",
@@ -405,6 +404,7 @@
     "following": "Cet événement et les suivants",
     "all": "Tous les événements",
     "confirm": "OK",
-    "move-failed": "Impossible de déplacer l’événement récurrent. Il n’a pas été modifié."
+    "move-failed": "Impossible de déplacer l’événement récurrent. Il n’a pas été modifié.",
+    "this-unavailable": "{provider} ne peut pas encore enregistrer une modification d’une seule occurrence."
   }
 }

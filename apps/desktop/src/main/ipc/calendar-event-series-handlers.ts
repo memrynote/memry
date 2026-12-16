@@ -2,15 +2,15 @@ import { ipcMain } from 'electron'
 import { CalendarChannels } from '@memry/contracts/ipc-channels'
 import {
   DeleteCalendarEventOccurrenceSchema,
-  GetEventRepeatSupportSchema,
+  GetEventSeriesScopesSchema,
   UpdateCalendarEventOccurrenceSchema,
   type CalendarDeleteResponse,
   type CalendarEventMutationResponse,
-  type CalendarEventRepeatSupport
+  type CalendarEventSeriesScopes
 } from '@memry/contracts/calendar-api'
 import { mapCalendarEvent } from '../calendar/calendar-event-record'
 import { deleteEventOccurrence, updateEventOccurrence } from '../calendar/event-series'
-import { getEventRepeatSupport } from '../calendar/event-repeat-support'
+import { getEventSeriesScopes } from '../calendar/event-series-scopes'
 import { getMainI18n } from '../lib/main-i18n'
 import { trackMainEvent } from '../telemetry/track'
 import { trackCalendar } from './calendar-telemetry'
@@ -57,12 +57,12 @@ export function registerCalendarEventSeriesHandlers(): void {
   )
 
   ipcMain.handle(
-    CalendarChannels.invoke.GET_EVENT_REPEAT_SUPPORT,
+    CalendarChannels.invoke.GET_EVENT_SERIES_SCOPES,
     createValidatedHandler(
-      GetEventRepeatSupportSchema,
+      GetEventSeriesScopesSchema,
       withDb(
-        (db, input): CalendarEventRepeatSupport => getEventRepeatSupport(db, input),
-        'errors:calendar.getRepeatSupportFailed'
+        (db, input): CalendarEventSeriesScopes => getEventSeriesScopes(db, input),
+        'errors:calendar.getSeriesScopesFailed'
       )
     )
   )
@@ -71,5 +71,5 @@ export function registerCalendarEventSeriesHandlers(): void {
 export function unregisterCalendarEventSeriesHandlers(): void {
   ipcMain.removeHandler(CalendarChannels.invoke.UPDATE_EVENT_OCCURRENCE)
   ipcMain.removeHandler(CalendarChannels.invoke.DELETE_EVENT_OCCURRENCE)
-  ipcMain.removeHandler(CalendarChannels.invoke.GET_EVENT_REPEAT_SUPPORT)
+  ipcMain.removeHandler(CalendarChannels.invoke.GET_EVENT_SERIES_SCOPES)
 }

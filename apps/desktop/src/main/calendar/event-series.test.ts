@@ -6,7 +6,7 @@ import { calendarSources } from '@memry/db-schema/schema/calendar-sources'
 import type { DataDb } from '../database'
 import { createCalendarEvent, deleteCalendarEvent } from './calendar-event-writes'
 import { deleteEventOccurrence, updateEventOccurrence } from './event-series'
-import { getEventRepeatSupport } from './event-repeat-support'
+import { EditThisUnavailableError, getEventSeriesScopes } from './event-series-scopes'
 import { getCalendarRangeProjection } from './projection'
 import { syncCalendarEventCreate, syncCalendarEventDelete } from './runtime-effects'
 
@@ -278,12 +278,8 @@ describe('repeating event scopes, through the event owner and SQLite', () => {
     })
   })
 
-  describe('repeat support', () => {
-    it('allows Repeat while no connected provider would push the event', () => {
-      expect(getEventRepeatSupport(db, { eventId: seriesId })).toEqual({ blockedByProvider: null })
-    })
-
-    it('blocks Repeat when the event would go to a connected Google account', () => {
+  describe('scopes a series allows', () => {
+    function connectGoogle(): void {
       dbResult.db
         .insert(calendarSources)
         .values({
@@ -294,12 +290,47 @@ describe('repeating event scopes, through the event owner and SQLite', () => {
           title: 'me@example.com'
         })
         .run()
-      expect(getEventRepeatSupport(db, { eventId: seriesId })).toEqual({
-        blockedByProvider: 'google'
-      })
+    }
+
+    it('allows every scope while no connected provider pushes the series', () => {
+      expect(getEventSeriesScopes(db, { seriesId })).toEqual({ editThisBlockedBy: null })
+      expect(
+        updateEventOccurrence(db, {
+          seriesId,
+          originalStartTime: TUE(12),
+          scope: 'this',
+          title: 'x'
+        })
+      ).not.toBeNull()
     })
 
-    it('blocks Repeat for a CalDAV calendar the form picked', () => {
+    it('refuses an edit of one occurrence when Google gets the series, and keeps the rest', () => {
+      connectGoogle()
+      expect(getEventSeriesScopes(db, { seriesId })).toEqual({ editThisBlockedBy: 'google' })
+
+      expect(() =>
+        updateEventOccurrence(db, {
+          seriesId,
+          originalStartTime: TUE(12),
+          scope: 'this',
+          title: 'x'
+        })
+      ).toThrow(EditThisUnavailableError)
+      expect(rows()).toHaveLength(1)
+
+      deleteEventOccurrence(db, { seriesId, originalStartTime: TUE(12), scope: 'this' })
+      updateEventOccurrence(db, {
+        seriesId,
+        originalStartTime: TUE(26),
+        scope: 'following',
+        title: 'Later'
+      })
+      updateEventOccurrence(db, { seriesId, originalStartTime: TUE(5), scope: 'all', title: 'All' })
+
+      expect(shown()).toEqual(['05-05T09 All', '05-19T09 All', '05-26T09 Later'])
+    })
+
+    it('blocks one-occurrence edits on a series bound for a CalDAV calendar', () => {
       dbResult.db
         .insert(calendarSources)
         .values({
@@ -310,9 +341,12 @@ describe('repeating event scopes, through the event owner and SQLite', () => {
           title: 'Work'
         })
         .run()
-      expect(
-        getEventRepeatSupport(db, { targetCalendarId: 'https://dav.example.com/work/' })
-      ).toEqual({ blockedByProvider: 'caldav' })
+      dbResult.db
+        .update(calendarEvents)
+        .set({ targetCalendarId: 'https://dav.example.com/work/' })
+        .where(eq(calendarEvents.id, seriesId))
+        .run()
+      expect(getEventSeriesScopes(db, { seriesId })).toEqual({ editThisBlockedBy: 'caldav' })
     })
   })
 })

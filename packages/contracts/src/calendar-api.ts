@@ -82,14 +82,9 @@ export const UpdateCalendarEventOccurrenceSchema = CalendarEventOccurrenceRefSch
 
 export const DeleteCalendarEventOccurrenceSchema = CalendarEventOccurrenceRefSchema
 
-/**
- * #7731: whether an event (saved or drafted, with the calendar the form picked)
- * may repeat. A repeating event whose calendar provider cannot carry its
- * single-occurrence edits back stays without Repeat.
- */
-export const GetEventRepeatSupportSchema = z.object({
-  eventId: z.string().min(1).nullable().optional(),
-  targetCalendarId: z.string().nullable().optional()
+/** #7731: which edit scopes one repeating event allows. */
+export const GetEventSeriesScopesSchema = z.object({
+  seriesId: z.string().min(1)
 })
 
 export const PromoteExternalEventSchema = z.object({
@@ -434,7 +429,7 @@ export type UpdateCalendarEventInput = z.infer<typeof UpdateCalendarEventSchema>
 export type CalendarEventOccurrenceScope = z.infer<typeof CalendarEventOccurrenceScopeSchema>
 export type UpdateCalendarEventOccurrenceInput = z.infer<typeof UpdateCalendarEventOccurrenceSchema>
 export type DeleteCalendarEventOccurrenceInput = z.infer<typeof DeleteCalendarEventOccurrenceSchema>
-export type GetEventRepeatSupportInput = z.infer<typeof GetEventRepeatSupportSchema>
+export type GetEventSeriesScopesInput = z.infer<typeof GetEventSeriesScopesSchema>
 export type ListCalendarEventsInput = z.infer<typeof ListCalendarEventsSchema>
 export type SearchCalendarEventsInput = z.infer<typeof SearchCalendarEventsSchema>
 export type ListLinkedNotesInput = z.infer<typeof ListLinkedNotesSchema>
@@ -639,9 +634,12 @@ export interface CalendarProjectionItem {
   }
 }
 
-export interface CalendarEventRepeatSupport {
-  /** The provider that cannot carry a repeating event's edits, or null when it may repeat. */
-  blockedByProvider: string | null
+export interface CalendarEventSeriesScopes {
+  /**
+   * The provider the series is written to when it cannot take an edit of one
+   * occurrence ("This event"), or null when it can. Deletes are never blocked.
+   */
+  editThisBlockedBy: string | null
 }
 
 export type CalendarProviderAccountConnectionStatus =

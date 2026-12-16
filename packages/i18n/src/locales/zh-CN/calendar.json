@@ -87,8 +87,7 @@
     "remove-from-project": "从 {project} 中移除",
     "project-update-failed": "无法更新日程所属的项目",
     "color": "颜色",
-    "default-color": "默认颜色",
-    "repeat-blocked": "{provider} 暂时无法保留对单个日程的更改，因此保存到那里的活动不会重复。请选择 memrynote 日历，让此活动重复。"
+    "default-color": "默认颜色"
   },
   "delete-dialog": {
     "title": "删除日程？",
@@ -405,6 +404,7 @@
     "following": "此活动及后续活动",
     "all": "所有活动",
     "confirm": "确定",
-    "move-failed": "无法移动重复活动。活动未更改。"
+    "move-failed": "无法移动重复活动。活动未更改。",
+    "this-unavailable": "{provider} 暂时无法只保存对单个日程的更改。"
   }
 }

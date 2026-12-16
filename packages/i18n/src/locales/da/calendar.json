@@ -87,8 +87,7 @@
     "remove-from-project": "Fjern fra {project}",
     "project-update-failed": "Kunne ikke opdatere begivenhedens projekt",
     "color": "Farve",
-    "default-color": "Standardfarve",
-    "repeat-blocked": "{provider} kan endnu ikke beholde ændringer af en enkelt forekomst, så begivenheder, der ligger der, gentages ikke. Vælg memrynote-kalenderen for at få begivenheden til at gentages."
+    "default-color": "Standardfarve"
   },
   "delete-dialog": {
     "title": "Vil du slette begivenheden?",
@@ -405,6 +404,7 @@
     "following": "Denne og følgende begivenheder",
     "all": "Alle begivenheder",
     "confirm": "OK",
-    "move-failed": "Den tilbagevendende begivenhed kunne ikke flyttes. Den er uændret."
+    "move-failed": "Den tilbagevendende begivenhed kunne ikke flyttes. Den er uændret.",
+    "this-unavailable": "{provider} kan endnu ikke gemme en ændring for kun én forekomst."
   }
 }

@@ -87,8 +87,7 @@
     "remove-from-project": "Rimuovi da {project}",
     "project-update-failed": "Impossibile aggiornare il progetto dell'evento",
     "color": "Colore",
-    "default-color": "Colore predefinito",
-    "repeat-blocked": "{provider} non può ancora conservare le modifiche a una singola occorrenza, quindi gli eventi salvati lì non si ripetono. Scegli il calendario di memrynote per far ripetere questo evento."
+    "default-color": "Colore predefinito"
   },
   "delete-dialog": {
     "title": "Eliminare l'evento?",
@@ -405,6 +404,7 @@
     "following": "Questo evento e quelli successivi",
     "all": "Tutti gli eventi",
     "confirm": "OK",
-    "move-failed": "Impossibile spostare l’evento ricorrente. Non è stato modificato."
+    "move-failed": "Impossibile spostare l’evento ricorrente. Non è stato modificato.",
+    "this-unavailable": "{provider} non può ancora salvare una modifica per una sola occorrenza."
   }
 }

@@ -56,6 +56,7 @@ const mocks = vi.hoisted(() => ({
   shell: null as null | Record<string, any>,
   updateEventOccurrence: vi.fn(),
   deleteEventOccurrence: vi.fn(),
+  getEventSeriesScopes: vi.fn(),
   updateEvent: vi.fn(),
   getEvent: vi.fn(),
   taskUpdate: vi.fn(),
@@ -107,7 +108,8 @@ vi.mock('@/services/calendar-service', () => ({
     listSources: vi.fn(),
     updateEvent: mocks.updateEvent,
     updateEventOccurrence: mocks.updateEventOccurrence,
-    deleteEventOccurrence: mocks.deleteEventOccurrence
+    deleteEventOccurrence: mocks.deleteEventOccurrence,
+    getEventSeriesScopes: mocks.getEventSeriesScopes
   },
   promoteExternalCalendarEvent: vi.fn()
 }))
@@ -136,6 +138,7 @@ beforeEach(() => {
   localStorage.clear()
   mocks.updateEventOccurrence.mockResolvedValue({ success: true, event: null })
   mocks.deleteEventOccurrence.mockResolvedValue({ success: true })
+  mocks.getEventSeriesScopes.mockResolvedValue({ editThisBlockedBy: null })
   mocks.taskUpdate.mockResolvedValue({ success: true, task: null })
   mocks.getEvent.mockResolvedValue(null)
 })
@@ -210,6 +213,50 @@ describe('repeating items in the calendar page', () => {
         scope: 'this'
       })
     )
+  })
+
+  it('keeps a one-occurrence move off a series Google gets, and says why', async () => {
+    mocks.getEventSeriesScopes.mockResolvedValue({ editThisBlockedBy: 'google' })
+    renderPage()
+    let moved: Promise<void> | undefined
+    act(() => {
+      moved = mocks.shell!.onMoveEvent(
+        occurrence,
+        '2026-05-12T11:00:00.000Z',
+        '2026-05-12T12:00:00.000Z'
+      )
+    })
+
+    await screen.findByTestId('event-scope-dialog')
+    expect(mocks.getEventSeriesScopes).toHaveBeenCalledWith({ seriesId: 'series-1' })
+    expect(screen.getByRole('radio', { name: 'This event' })).toBeDisabled()
+    expect(screen.getByTestId('event-scope-this-unavailable')).toHaveTextContent('Google Calendar')
+    expect(screen.getByRole('radio', { name: 'This and following events' })).toBeChecked()
+    fireEvent.click(screen.getByRole('button', { name: 'OK' }))
+    await act(() => moved!)
+
+    expect(mocks.updateEventOccurrence).toHaveBeenCalledWith(
+      expect.objectContaining({ scope: 'following' })
+    )
+  })
+
+  it('still deletes one occurrence of a series Google gets', async () => {
+    mocks.getEventSeriesScopes.mockResolvedValue({ editThisBlockedBy: 'google' })
+    renderPage()
+    await act(async () => {
+      mocks.shell!.onDeleteItem(occurrence)
+    })
+
+    await screen.findByTestId('event-scope-dialog')
+    expect(screen.getByRole('radio', { name: 'This event' })).toBeEnabled()
+    await chooseScope('This event', 'Delete')
+
+    await waitFor(() =>
+      expect(mocks.deleteEventOccurrence).toHaveBeenCalledWith(
+        expect.objectContaining({ scope: 'this' })
+      )
+    )
+    expect(mocks.getEventSeriesScopes).not.toHaveBeenCalled()
   })
 
   it('offers no single-occurrence scope for a save that changes the repeat rule', async () => {

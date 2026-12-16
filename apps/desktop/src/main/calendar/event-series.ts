@@ -31,6 +31,8 @@ import {
   shiftRuleDays,
   type OccurrenceMove
 } from './event-recurrence'
+import { assertEditScopeAllowed } from './event-series-scopes'
+import { findLiveBinding } from './provider/write-routing'
 
 /**
  * Edit and delete scopes for a native repeating event (#7731), with Google
@@ -38,7 +40,8 @@ import {
  *
  * - `this`: one occurrence. An edit writes an override row (`parentEventId`,
  *   `originalStartTime`); a delete cancels the occurrence in the series'
- *   `recurrenceExceptions`.
+ *   `recurrenceExceptions`. `event-series-scopes` says when a series
+ *   cannot take that edit.
  * - `following`: the series ends just before the occurrence and a new series
  *   starts there with the edit. Overrides from the occurrence on are dropped.
  *   On the first occurrence this is `all`.
@@ -237,8 +240,15 @@ function editFollowing(
     ? laterExceptions.map((iso) => moveStart(series, iso, move, 'key'))
     : laterExceptions
 
+  // The new series goes to the calendar the original was written to.
+  const targetCalendarId =
+    series.targetCalendarId ??
+    findLiveBinding(db, { sourceType: 'event', sourceId: series.id })?.remoteCalendarId ??
+    null
+
   return insertCalendarEvent(db, {
     ...copiedFields(series),
+    targetCalendarId,
     ...withoutRecurrence(changes),
     ...next,
     recurrenceRule:
@@ -262,6 +272,7 @@ export function updateEventOccurrence(
   const { seriesId, originalStartTime, scope, ...changes } = input
   const series = getSeries(db, seriesId)
   if (!series) return null
+  assertEditScopeAllowed(db, series.id, scope)
   if (scope === 'this') return editThis(db, series, originalStartTime, changes)
   if (scope === 'following' && !isFirstOccurrence(series, originalStartTime)) {
     return editFollowing(db, series, originalStartTime, changes)

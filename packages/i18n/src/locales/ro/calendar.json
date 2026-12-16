@@ -87,8 +87,7 @@
     "remove-from-project": "Elimină din {project}",
     "project-update-failed": "Nu s-a putut actualiza proiectul evenimentului",
     "color": "Culoare",
-    "default-color": "Culoare implicită",
-    "repeat-blocked": "{provider} nu poate păstra încă modificările unei singure apariții, deci evenimentele salvate acolo nu se repetă. Alege calendarul memrynote pentru ca acest eveniment să se repete."
+    "default-color": "Culoare implicită"
   },
   "delete-dialog": {
     "title": "Ștergeți evenimentul?",
@@ -405,6 +404,7 @@
     "following": "Acest eveniment și cele următoare",
     "all": "Toate evenimentele",
     "confirm": "OK",
-    "move-failed": "Evenimentul recurent nu a putut fi mutat. Nu a fost modificat."
+    "move-failed": "Evenimentul recurent nu a putut fi mutat. Nu a fost modificat.",
+    "this-unavailable": "{provider} nu poate încă salva o modificare doar pentru o singură apariție."
   }
 }

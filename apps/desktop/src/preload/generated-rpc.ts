@@ -613,7 +613,7 @@ export function createGeneratedRpcApi({
       // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the IPC invoke result type is wider than the public API contract; the cast pins the contract
       "deleteEventOccurrence": ((input) => invoke("calendar:delete-event-occurrence", input)) as GeneratedRpcApi["calendar"]["deleteEventOccurrence"],
       // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the IPC invoke result type is wider than the public API contract; the cast pins the contract
-      "getEventRepeatSupport": ((input) => invoke("calendar:get-event-repeat-support", input)) as GeneratedRpcApi["calendar"]["getEventRepeatSupport"],
+      "getEventSeriesScopes": ((input) => invoke("calendar:get-event-series-scopes", input)) as GeneratedRpcApi["calendar"]["getEventSeriesScopes"],
       // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the IPC invoke result type is wider than the public API contract; the cast pins the contract
       "listEvents": ((options) => invoke("calendar:list-events", options ?? {})) as GeneratedRpcApi["calendar"]["listEvents"],
       // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the IPC invoke result type is wider than the public API contract; the cast pins the contract

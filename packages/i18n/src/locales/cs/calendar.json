@@ -87,8 +87,7 @@
     "remove-from-project": "Odebrat z projektu {project}",
     "project-update-failed": "Projekt události se nepodařilo aktualizovat",
     "color": "Barva",
-    "default-color": "Výchozí barva",
-    "repeat-blocked": "{provider} zatím neumí uchovat změny jednoho výskytu, takže se události tam uložené neopakují. Pokud chcete, aby se událost opakovala, vyberte kalendář memrynote."
+    "default-color": "Výchozí barva"
   },
   "delete-dialog": {
     "title": "Smazat událost?",
@@ -405,6 +404,7 @@
     "following": "Tato a následující události",
     "all": "Všechny události",
     "confirm": "OK",
-    "move-failed": "Opakující se událost se nepodařilo přesunout. Zůstala beze změny."
+    "move-failed": "Opakující se událost se nepodařilo přesunout. Zůstala beze změny.",
+    "this-unavailable": "{provider} zatím neumí uložit změnu jen jednoho výskytu."
   }
 }

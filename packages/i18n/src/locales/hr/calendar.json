@@ -87,8 +87,7 @@
     "remove-from-project": "Ukloni iz projekta „{project}”",
     "project-update-failed": "Nije moguće ažurirati projekt događaja",
     "color": "Boja",
-    "default-color": "Zadana boja",
-    "repeat-blocked": "{provider} još ne može zadržati promjene jednog ponavljanja pa se događaji koji tamo idu ne ponavljaju. Odaberite memrynote kalendar da se ovaj događaj ponavlja."
+    "default-color": "Zadana boja"
   },
   "delete-dialog": {
     "title": "Izbrisati događaj?",
@@ -405,6 +404,7 @@
     "following": "Ovaj i sljedeći događaji",
     "all": "Svi događaji",
     "confirm": "U redu",
-    "move-failed": "Događaj koji se ponavlja nije moguće premjestiti. Nije promijenjen."
+    "move-failed": "Događaj koji se ponavlja nije moguće premjestiti. Nije promijenjen.",
+    "this-unavailable": "{provider} još ne može spremiti promjenu samo za jedno ponavljanje."
   }
 }

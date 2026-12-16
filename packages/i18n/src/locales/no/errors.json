@@ -210,7 +210,7 @@
     "invalidProviderSettings": "Ugyldige innstillinger for kalenderleverandøren",
     "getExternalEventFailed": "Kunne ikke laste inn denne hendelsen. Den ligger fortsatt i kalenderen din – prøv å åpne den igjen.",
     "listLinkedNotesFailed": "Kunne ikke laste inn notatene som er lenket til denne hendelsen.",
-    "getRepeatSupportFailed": "Kunne ikke sjekke om denne hendelsen kan gjentas. Hendelsen din er uendret."
+    "getSeriesScopesFailed": "Kunne ikke sjekke hvilke forekomster endringen kan gjelde for. Hendelsen din er uendret."
   },
   "canvasFolder": {
     "exists": "Det finnes allerede en lerretsmappe med det navnet her.",

@@ -87,8 +87,7 @@
     "remove-from-project": "Poista projektista {project}",
     "project-update-failed": "Tapahtuman projektin päivittäminen epäonnistui",
     "color": "Väri",
-    "default-color": "Oletusväri",
-    "repeat-blocked": "{provider} ei vielä pysty säilyttämään yksittäiseen esiintymään tehtyjä muutoksia, joten sinne tallennetut tapahtumat eivät toistu. Valitse memrynoten kalenteri, niin tapahtuma toistuu."
+    "default-color": "Oletusväri"
   },
   "delete-dialog": {
     "title": "Poistetaanko tapahtuma?",
@@ -405,6 +404,7 @@
     "following": "Tämä ja seuraavat tapahtumat",
     "all": "Kaikki tapahtumat",
     "confirm": "OK",
-    "move-failed": "Toistuvaa tapahtumaa ei voitu siirtää. Se on ennallaan."
+    "move-failed": "Toistuvaa tapahtumaa ei voitu siirtää. Se on ennallaan.",
+    "this-unavailable": "{provider} ei vielä voi tallentaa muutosta vain yhteen esiintymään."
   }
 }

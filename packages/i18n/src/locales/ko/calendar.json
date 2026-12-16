@@ -87,8 +87,7 @@
     "remove-from-project": "{project}에서 제거",
     "project-update-failed": "일정의 프로젝트를 업데이트하지 못했습니다",
     "color": "색상",
-    "default-color": "기본 색상",
-    "repeat-blocked": "{provider}은(는) 아직 개별 일정의 변경 사항을 유지할 수 없어 이곳에 저장된 일정은 반복되지 않습니다. 이 일정을 반복하려면 memrynote 캘린더를 선택하세요."
+    "default-color": "기본 색상"
   },
   "delete-dialog": {
     "title": "일정을 삭제하시겠습니까?",
@@ -405,6 +404,7 @@
     "following": "이 일정 및 이후 일정",
     "all": "모든 일정",
     "confirm": "확인",
-    "move-failed": "반복 일정을 이동할 수 없습니다. 변경되지 않았습니다."
+    "move-failed": "반복 일정을 이동할 수 없습니다. 변경되지 않았습니다.",
+    "this-unavailable": "{provider}은(는) 아직 반복 항목 하나만 변경하는 내용을 저장할 수 없습니다."
   }
 }

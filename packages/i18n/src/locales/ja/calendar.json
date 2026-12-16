@@ -87,8 +87,7 @@
     "remove-from-project": "{project} から削除",
     "project-update-failed": "予定のプロジェクトを更新できませんでした",
     "color": "色",
-    "default-color": "デフォルトの色",
-    "repeat-blocked": "{provider} は単一の予定への変更をまだ保持できないため、保存したイベントは繰り返されません。このイベントを繰り返すには、memrynote のカレンダーを選択してください。"
+    "default-color": "デフォルトの色"
   },
   "delete-dialog": {
     "title": "予定を削除しますか？",
@@ -405,6 +404,7 @@
     "following": "このイベントと今後のイベント",
     "all": "すべてのイベント",
     "confirm": "OK",
-    "move-failed": "繰り返しイベントを移動できませんでした。変更はされていません。"
+    "move-failed": "繰り返しイベントを移動できませんでした。変更はされていません。",
+    "this-unavailable": "{provider} は、1 件の予定だけへの変更をまだ保存できません。"
   }
 }

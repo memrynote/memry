@@ -87,8 +87,7 @@
     "remove-from-project": "Alisin sa {project}",
     "project-update-failed": "Hindi ma-update ang proyekto ng kaganapan",
     "color": "Kulay",
-    "default-color": "Default na kulay",
-    "repeat-blocked": "Hindi pa kayang itago ng {provider} ang mga pagbabago sa isang pag-uulit lang, kaya hindi umuulit ang mga event na mapupunta roon. Piliin ang kalendaryo ng memrynote para umulit ang event na ito."
+    "default-color": "Default na kulay"
   },
   "delete-dialog": {
     "title": "Tanggalin ang kaganapan?",
@@ -405,6 +404,7 @@
     "following": "Ang event na ito at ang mga susunod",
     "all": "Lahat ng event",
     "confirm": "OK",
-    "move-failed": "Hindi mailipat ang paulit-ulit na event. Hindi ito nabago."
+    "move-failed": "Hindi mailipat ang paulit-ulit na event. Hindi ito nabago.",
+    "this-unavailable": "Hindi pa kayang i-save ng {provider} ang pagbabago sa isang pag-uulit lang."
   }
 }

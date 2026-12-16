@@ -210,7 +210,7 @@
     "invalidProviderSettings": "Impostazioni del provider di calendario non valide",
     "getExternalEventFailed": "Impossibile caricare questo evento. È ancora nel tuo calendario: prova ad aprirlo di nuovo.",
     "listLinkedNotesFailed": "Impossibile caricare le note collegate a questo evento.",
-    "getRepeatSupportFailed": "Impossibile verificare se questo evento può ripetersi. Il tuo evento non è stato modificato."
+    "getSeriesScopesFailed": "Impossibile verificare a quali occorrenze può applicarsi questa modifica. Il tuo evento non è stato modificato."
   },
   "canvasFolder": {
     "exists": "Qui esiste già una cartella di lavagne con questo nome.",

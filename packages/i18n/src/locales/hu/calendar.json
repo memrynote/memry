@@ -87,8 +87,7 @@
     "remove-from-project": "Eltávolítás innen: {project}",
     "project-update-failed": "Nem sikerült frissíteni az esemény projektjét",
     "color": "Szín",
-    "default-color": "Alapértelmezett szín",
-    "repeat-blocked": "A(z) {provider} még nem tudja megőrizni egyetlen előfordulás módosításait, ezért az oda kerülő események nem ismétlődnek. Válaszd a memrynote naptárát, hogy ez az esemény ismétlődjön."
+    "default-color": "Alapértelmezett szín"
   },
   "delete-dialog": {
     "title": "Törli az eseményt?",
@@ -405,6 +404,7 @@
     "following": "Ez és a következő események",
     "all": "Minden esemény",
     "confirm": "OK",
-    "move-failed": "Az ismétlődő eseményt nem sikerült áthelyezni. Nem változott."
+    "move-failed": "Az ismétlődő eseményt nem sikerült áthelyezni. Nem változott.",
+    "this-unavailable": "A {provider} még nem tudja menteni a módosítást csak egy előfordulásra."
   }
 }

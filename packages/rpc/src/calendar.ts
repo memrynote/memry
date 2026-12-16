@@ -5,8 +5,8 @@ import {
   type UpdateCalendarEventSchema,
   type UpdateCalendarEventOccurrenceSchema,
   type DeleteCalendarEventOccurrenceSchema,
-  type GetEventRepeatSupportSchema,
-  type CalendarEventRepeatSupport,
+  type GetEventSeriesScopesSchema,
+  type CalendarEventSeriesScopes,
   type ListCalendarEventsSchema,
   type ListGoogleCalendarsSchema,
   type ListProviderCalendarsSchema,
@@ -68,7 +68,7 @@ export type CreateCalendarEventInput = z.input<typeof CreateCalendarEventSchema>
 export type UpdateCalendarEventInput = z.input<typeof UpdateCalendarEventSchema>
 export type UpdateCalendarEventOccurrenceInput = z.input<typeof UpdateCalendarEventOccurrenceSchema>
 export type DeleteCalendarEventOccurrenceInput = z.input<typeof DeleteCalendarEventOccurrenceSchema>
-export type GetEventRepeatSupportInput = z.input<typeof GetEventRepeatSupportSchema>
+export type GetEventSeriesScopesInput = z.input<typeof GetEventSeriesScopesSchema>
 export type ListCalendarEventsInput = z.input<typeof ListCalendarEventsSchema>
 export type SearchCalendarEventsInput = z.input<typeof SearchCalendarEventsSchema>
 export type GetCalendarRangeInput = z.input<typeof GetCalendarRangeSchema>
@@ -96,7 +96,7 @@ export type {
   CalendarEventListResponse,
   CalendarEventMutationResponse,
   CalendarEventRecord,
-  CalendarEventRepeatSupport,
+  CalendarEventSeriesScopes,
   CalendarEventSearchResponse,
   CalendarProjectionItem,
   CalendarProjectionVisualType,
@@ -152,10 +152,10 @@ export const calendarRpc = defineDomain({
       channel: CalendarChannels.invoke.DELETE_EVENT_OCCURRENCE,
       params: ['input']
     }),
-    getEventRepeatSupport: defineMethod<
-      (input: GetEventRepeatSupportInput) => Promise<CalendarEventRepeatSupport>
+    getEventSeriesScopes: defineMethod<
+      (input: GetEventSeriesScopesInput) => Promise<CalendarEventSeriesScopes>
     >({
-      channel: CalendarChannels.invoke.GET_EVENT_REPEAT_SUPPORT,
+      channel: CalendarChannels.invoke.GET_EVENT_SERIES_SCOPES,
       params: ['input']
     }),
     listEvents: defineMethod<

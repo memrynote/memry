@@ -87,8 +87,7 @@
     "remove-from-project": "Verwijderen uit {project}",
     "project-update-failed": "Kan het project van de afspraak niet bijwerken",
     "color": "Kleur",
-    "default-color": "Standaardkleur",
-    "repeat-blocked": "{provider} kan wijzigingen aan één exemplaar nog niet bewaren, dus afspraken die daar komen, herhalen niet. Kies de memrynote-agenda om deze afspraak te laten terugkeren."
+    "default-color": "Standaardkleur"
   },
   "delete-dialog": {
     "title": "Afspraak verwijderen?",
@@ -405,6 +404,7 @@
     "following": "Deze en volgende afspraken",
     "all": "Alle afspraken",
     "confirm": "OK",
-    "move-failed": "De terugkerende afspraak kon niet worden verplaatst. Hij is ongewijzigd."
+    "move-failed": "De terugkerende afspraak kon niet worden verplaatst. Hij is ongewijzigd.",
+    "this-unavailable": "{provider} kan een wijziging van slechts één exemplaar nog niet opslaan."
   }
 }

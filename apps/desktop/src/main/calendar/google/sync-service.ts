@@ -598,6 +598,22 @@ async function syncGoogleCalendarSourceInner(
       continue
     }
 
+    // The listing expands every series (singleEvents), so an occurrence of a
+    // series Memry pushed names that series' binding only through
+    // recurringEventId. The Memry event already shows it; mirroring it would
+    // show each occurrence twice (#7731).
+    if (
+      remoteEvent.recurringEventId &&
+      findCalendarBindingByRemoteEvent(
+        db,
+        'google',
+        remoteEvent.calendarId,
+        remoteEvent.recurringEventId
+      )
+    ) {
+      continue
+    }
+
     const record = mapGoogleEventToExternalEventRecord(source.id, remoteEvent, now)
     const existing = getCalendarExternalEventById(db, record.id)
 

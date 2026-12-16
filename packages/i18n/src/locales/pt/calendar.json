@@ -87,8 +87,7 @@
     "remove-from-project": "Remover de {project}",
     "project-update-failed": "Não foi possível atualizar o projeto do evento",
     "color": "Cor",
-    "default-color": "Cor padrão",
-    "repeat-blocked": "O {provider} ainda não consegue manter alterações em uma única ocorrência, então os eventos enviados para lá não se repetem. Escolha a agenda do memrynote para que este evento se repita."
+    "default-color": "Cor padrão"
   },
   "delete-dialog": {
     "title": "Excluir evento?",
@@ -405,6 +404,7 @@
     "following": "Este e os próximos eventos",
     "all": "Todos os eventos",
     "confirm": "OK",
-    "move-failed": "Não foi possível mover o evento recorrente. Ele não foi alterado."
+    "move-failed": "Não foi possível mover o evento recorrente. Ele não foi alterado.",
+    "this-unavailable": "O {provider} ainda não consegue salvar uma alteração em apenas uma ocorrência."
   }
 }

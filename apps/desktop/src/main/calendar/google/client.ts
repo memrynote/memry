@@ -292,7 +292,8 @@ function toGoogleEventPayload(event: GoogleCalendarUpsertEventInput): Record<str
     }
   }
 
-  if (event.recurrence && event.recurrence.length > 0) {
+  // An empty list clears the rule on an update (see withDroppedRecurrence).
+  if (event.recurrence) {
     payload.recurrence = event.recurrence
   }
 

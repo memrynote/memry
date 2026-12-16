@@ -210,7 +210,7 @@
     "invalidProviderSettings": "Tetapan penyedia kalendar tidak sah",
     "getExternalEventFailed": "Tidak dapat memuatkan acara ini. Acara ini masih ada dalam kalendar anda; cuba bukanya sekali lagi.",
     "listLinkedNotesFailed": "Tidak dapat memuatkan nota yang dipautkan ke acara ini.",
-    "getRepeatSupportFailed": "Tidak dapat menyemak sama ada acara ini boleh berulang. Acara anda tidak berubah."
+    "getSeriesScopesFailed": "Tidak dapat menyemak kejadian mana yang boleh menerima perubahan ini. Acara anda tidak berubah."
   },
   "canvasFolder": {
     "exists": "Folder kanvas dengan nama itu sudah wujud di sini.",

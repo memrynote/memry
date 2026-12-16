@@ -75,6 +75,21 @@ export function loadSourceAsGoogleEvent(
 }
 
 /**
+ * A series that stopped repeating sends an empty recurrence, which clears the
+ * rule it pushed before. Without it Google's PATCH, which keeps a field it is
+ * not sent, would leave the remote event repeating (#7731).
+ */
+function withDroppedRecurrence(
+  event: GoogleCalendarUpsertEventInput,
+  binding: typeof calendarBindings.$inferSelect | undefined
+): GoogleCalendarUpsertEventInput {
+  const pushed = binding?.lastLocalSnapshot?.recurrence
+  return !event.recurrence && Array.isArray(pushed) && pushed.length > 0
+    ? { ...event, recurrence: [] }
+    : event
+}
+
+/**
  * Upsert with `If-Match`; on a precondition failure (HTTP 412 or
  * `ProviderConflictError`), refetch the remote, merge it into the local event
  * field by field, and retry with the new ETag. Shared by every writable
@@ -102,7 +117,7 @@ export async function pushEventWithConflictRetry(
   let ifMatch: string | null = existingBinding?.remoteVersion ?? null
 
   for (let attempt = 0; attempt < MAX_PUSH_CONFLICT_RETRIES; attempt++) {
-    const localEvent = loadSourceAsGoogleEvent(db, target)
+    const localEvent = withDroppedRecurrence(loadSourceAsGoogleEvent(db, target), existingBinding)
     try {
       return await client.upsertEvent({
         calendarId: resolvedCalendarId,

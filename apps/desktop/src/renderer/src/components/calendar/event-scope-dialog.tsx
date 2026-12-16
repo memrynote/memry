@@ -20,6 +20,8 @@ export interface EventScopeRequest {
   action: EventScopeAction
   /** False when the edit changes how the event repeats, which one occurrence cannot take. */
   allowThis: boolean
+  /** The provider that gets the series when it cannot take an edit of one occurrence. */
+  thisBlockedBy?: string | null
 }
 
 interface EventScopeDialogProps {
@@ -36,8 +38,16 @@ export function EventScopeDialog({ request, onChoose }: EventScopeDialogProps): 
   const idPrefix = useId()
   const [picked, setPicked] = useState<CalendarEventOccurrenceScope>('this')
   const scopes = SCOPES.filter((scope) => scope !== 'this' || request?.allowThis !== false)
-  const selected = scopes.includes(picked) ? picked : scopes[0]
+  const blockedBy = request?.thisBlockedBy ?? null
+  const enabled = scopes.filter((scope) => scope !== 'this' || !blockedBy)
+  const selected = enabled.includes(picked) ? picked : enabled[0]
   const isDelete = request?.action === 'delete'
+  const providerName =
+    blockedBy === 'google'
+      ? t('providers.google.name')
+      : blockedBy === 'caldav'
+        ? t('providers.caldav.name')
+        : blockedBy
 
   return (
     <AlertDialog open={request !== null} onOpenChange={(open) => !open && onChoose(null)}>
@@ -58,19 +68,45 @@ export function EventScopeDialog({ request, onChoose }: EventScopeDialogProps): 
           }}
           className="gap-1 py-1"
         >
-          {scopes.map((scope) => (
-            <label
-              key={scope}
-              htmlFor={`${idPrefix}-${scope}`}
-              className={cn(
-                'flex cursor-pointer items-center gap-3 rounded-md px-2 py-2 text-sm',
-                'transition-colors hover:bg-accent'
-              )}
-            >
-              <RadioGroupItem id={`${idPrefix}-${scope}`} value={scope} />
-              {t(`event-scope.${scope}`)}
-            </label>
-          ))}
+          {scopes.map((scope) => {
+            const disabled = !enabled.includes(scope)
+            return (
+              <label
+                key={scope}
+                htmlFor={`${idPrefix}-${scope}`}
+                className={cn(
+                  'flex items-start gap-3 rounded-md px-2 py-2 text-sm transition-colors',
+                  disabled ? 'cursor-not-allowed' : 'cursor-pointer hover:bg-accent'
+                )}
+              >
+                <RadioGroupItem
+                  id={`${idPrefix}-${scope}`}
+                  value={scope}
+                  disabled={disabled}
+                  aria-labelledby={`${idPrefix}-${scope}-name`}
+                  aria-describedby={disabled ? `${idPrefix}-${scope}-why` : undefined}
+                  className="mt-0.5"
+                />
+                <span className="flex flex-col gap-0.5">
+                  <span
+                    id={`${idPrefix}-${scope}-name`}
+                    className={cn(disabled && 'text-muted-foreground')}
+                  >
+                    {t(`event-scope.${scope}`)}
+                  </span>
+                  {disabled && (
+                    <span
+                      id={`${idPrefix}-${scope}-why`}
+                      data-testid="event-scope-this-unavailable"
+                      className="text-xs text-muted-foreground"
+                    >
+                      {t('event-scope.this-unavailable', { provider: providerName })}
+                    </span>
+                  )}
+                </span>
+              </label>
+            )
+          })}
         </RadioGroup>
         <AlertDialogFooter>
           <AlertDialogCancel onClick={() => onChoose(null)}>

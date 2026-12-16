@@ -210,7 +210,7 @@
     "invalidProviderSettings": "Nieprawidłowe ustawienia dostawcy kalendarza",
     "getExternalEventFailed": "Nie udało się załadować tego wydarzenia. Nadal jest w kalendarzu – spróbuj otworzyć je ponownie.",
     "listLinkedNotesFailed": "Nie udało się wczytać notatek połączonych z tym wydarzeniem.",
-    "getRepeatSupportFailed": "Nie udało się sprawdzić, czy to wydarzenie może się powtarzać. Twoje wydarzenie pozostało bez zmian."
+    "getSeriesScopesFailed": "Nie udało się sprawdzić, których wystąpień może dotyczyć zmiana. Wydarzenie pozostało bez zmian."
   },
   "canvasFolder": {
     "exists": "Folder kanw o tej nazwie już tu istnieje.",

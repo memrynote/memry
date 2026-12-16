@@ -362,11 +362,9 @@ export function CalendarEventForm({
         {draft.rrule !== undefined && (
           <DetailRow icon={<RefreshCw />}>
             <EventRepeatField
-              eventId={eventId}
               rrule={draft.rrule}
               startAt={draft.startAt}
               isAllDay={draft.isAllDay}
-              targetCalendarId={draft.targetCalendarId}
               onChange={(rrule) => onDraftChange({ ...draft, rrule })}
               disabled={isSaving}
             />

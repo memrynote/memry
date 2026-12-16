@@ -87,8 +87,7 @@
     "remove-from-project": "Fjern fra {project}",
     "project-update-failed": "Kunne ikke oppdatere prosjektet for hendelsen",
     "color": "Farge",
-    "default-color": "Standardfarge",
-    "repeat-blocked": "{provider} kan ennå ikke beholde endringer i én enkelt forekomst, så hendelser som havner der, gjentas ikke. Velg memrynote-kalenderen for at denne hendelsen skal gjentas."
+    "default-color": "Standardfarge"
   },
   "delete-dialog": {
     "title": "Vil du slette hendelsen?",
@@ -405,6 +404,7 @@
     "following": "Denne og følgende hendelser",
     "all": "Alle hendelser",
     "confirm": "OK",
-    "move-failed": "Kunne ikke flytte den gjentakende hendelsen. Den er uendret."
+    "move-failed": "Kunne ikke flytte den gjentakende hendelsen. Den er uendret.",
+    "this-unavailable": "{provider} kan ennå ikke lagre en endring for bare én forekomst."
   }
 }

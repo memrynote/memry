@@ -87,8 +87,7 @@
     "remove-from-project": "Aus {project} entfernen",
     "project-update-failed": "Das Projekt des Termins konnte nicht aktualisiert werden",
     "color": "Farbe",
-    "default-color": "Standardfarbe",
-    "repeat-blocked": "{provider} kann Änderungen an einem einzelnen Termin noch nicht speichern, daher werden dort abgelegte Termine nicht wiederholt. Wähle den memrynote-Kalender, damit sich dieser Termin wiederholt."
+    "default-color": "Standardfarbe"
   },
   "delete-dialog": {
     "title": "Termin löschen?",
@@ -405,6 +404,7 @@
     "following": "Dieser und alle folgenden Termine",
     "all": "Alle Termine",
     "confirm": "OK",
-    "move-failed": "Der wiederkehrende Termin konnte nicht verschoben werden. Er ist unverändert."
+    "move-failed": "Der wiederkehrende Termin konnte nicht verschoben werden. Er ist unverändert.",
+    "this-unavailable": "{provider} kann Änderungen an nur einem Termin noch nicht speichern."
   }
 }

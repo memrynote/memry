@@ -87,8 +87,7 @@
     "remove-from-project": "Gỡ khỏi {project}",
     "project-update-failed": "Không thể cập nhật dự án của sự kiện",
     "color": "Màu",
-    "default-color": "Màu mặc định",
-    "repeat-blocked": "{provider} chưa thể giữ thay đổi cho một lần lặp riêng lẻ, nên các sự kiện lưu ở đó sẽ không lặp lại. Hãy chọn lịch memrynote để sự kiện này lặp lại."
+    "default-color": "Màu mặc định"
   },
   "delete-dialog": {
     "title": "Xóa sự kiện?",
@@ -405,6 +404,7 @@
     "following": "Sự kiện này và các sự kiện tiếp theo",
     "all": "Tất cả sự kiện",
     "confirm": "OK",
-    "move-failed": "Không thể di chuyển sự kiện lặp lại. Sự kiện không thay đổi."
+    "move-failed": "Không thể di chuyển sự kiện lặp lại. Sự kiện không thay đổi.",
+    "this-unavailable": "{provider} chưa thể lưu thay đổi chỉ cho một lần lặp."
   }
 }

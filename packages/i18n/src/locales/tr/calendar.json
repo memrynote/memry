@@ -87,8 +87,7 @@
     "remove-from-project": "{project} projesinden çıkar",
     "project-update-failed": "Etkinliğin projesi güncellenemedi",
     "color": "Renk",
-    "default-color": "Varsayılan renk",
-    "repeat-blocked": "{provider} henüz tek bir tekrarda yapılan değişiklikleri saklayamıyor, bu yüzden oraya giden etkinlikler tekrarlanmaz. Bu etkinliğin tekrarlanması için memrynote takvimini seçin."
+    "default-color": "Varsayılan renk"
   },
   "delete-dialog": {
     "title": "Etkinlik silinsin mi?",
@@ -405,6 +404,7 @@
     "following": "Bu ve sonraki etkinlikler",
     "all": "Tüm etkinlikler",
     "confirm": "Tamam",
-    "move-failed": "Yinelenen etkinlik taşınamadı. Etkinlik değişmedi."
+    "move-failed": "Yinelenen etkinlik taşınamadı. Etkinlik değişmedi.",
+    "this-unavailable": "{provider} henüz yalnızca tek bir tekrarda yapılan değişikliği kaydedemiyor."
   }
 }

@@ -87,8 +87,7 @@
     "remove-from-project": "Usuń z projektu „{project}”",
     "project-update-failed": "Nie udało się zaktualizować projektu wydarzenia",
     "color": "Kolor",
-    "default-color": "Kolor domyślny",
-    "repeat-blocked": "{provider} nie potrafi jeszcze zachować zmian pojedynczego wystąpienia, więc zapisane tam wydarzenia nie powtarzają się. Wybierz kalendarz memrynote, aby to wydarzenie się powtarzało."
+    "default-color": "Kolor domyślny"
   },
   "delete-dialog": {
     "title": "Usunąć wydarzenie?",
@@ -405,6 +404,7 @@
     "following": "To i następne wydarzenia",
     "all": "Wszystkie wydarzenia",
     "confirm": "OK",
-    "move-failed": "Nie udało się przenieść wydarzenia cyklicznego. Pozostało bez zmian."
+    "move-failed": "Nie udało się przenieść wydarzenia cyklicznego. Pozostało bez zmian.",
+    "this-unavailable": "{provider} nie może jeszcze zapisać zmiany tylko jednego wystąpienia."
   }
 }

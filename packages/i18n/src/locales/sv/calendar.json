@@ -87,8 +87,7 @@
     "remove-from-project": "Ta bort från {project}",
     "project-update-failed": "Det gick inte att uppdatera händelsens projekt",
     "color": "Färg",
-    "default-color": "Standardfärg",
-    "repeat-blocked": "{provider} kan ännu inte behålla ändringar av en enskild förekomst, så händelser som hamnar där upprepas inte. Välj memrynotes kalender för att göra händelsen återkommande."
+    "default-color": "Standardfärg"
   },
   "delete-dialog": {
     "title": "Radera händelsen?",
@@ -405,6 +404,7 @@
     "following": "Den här och följande händelser",
     "all": "Alla händelser",
     "confirm": "OK",
-    "move-failed": "Det gick inte att flytta den återkommande händelsen. Den är oförändrad."
+    "move-failed": "Det gick inte att flytta den återkommande händelsen. Den är oförändrad.",
+    "this-unavailable": "{provider} kan ännu inte spara en ändring för bara en förekomst."
   }
 }

@@ -210,7 +210,7 @@
     "invalidProviderSettings": "Hindi wasto ang mga setting ng provider ng kalendaryo",
     "getExternalEventFailed": "Hindi ma-load ang kaganapang ito. Nasa kalendaryo mo pa rin ito; subukan itong buksan ulit.",
     "listLinkedNotesFailed": "Hindi ma-load ang mga talang naka-link sa kaganapang ito.",
-    "getRepeatSupportFailed": "Hindi nasuri kung maaaring umulit ang event na ito. Hindi nabago ang iyong event."
+    "getSeriesScopesFailed": "Hindi nasuri kung aling mga pag-uulit ang maaaring maapektuhan ng pagbabagong ito. Hindi nabago ang event mo."
   },
   "canvasFolder": {
     "exists": "May folder ng canvas na rito na may ganyang pangalan.",

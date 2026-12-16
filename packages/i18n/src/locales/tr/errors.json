@@ -210,7 +210,7 @@
     "invalidProviderSettings": "Geçersiz takvim sağlayıcısı ayarları",
     "getExternalEventFailed": "Bu etkinlik yüklenemedi. Etkinlik hâlâ takviminizde; tekrar açmayı deneyin.",
     "listLinkedNotesFailed": "Bu etkinliğe bağlı notlar yüklenemedi.",
-    "getRepeatSupportFailed": "Bu etkinliğin tekrarlanıp tekrarlanamayacağı kontrol edilemedi. Etkinliğiniz değişmedi."
+    "getSeriesScopesFailed": "Değişikliğin hangi tekrarlara uygulanabileceği denetlenemedi. Etkinliğiniz değişmedi."
   },
   "canvasFolder": {
     "exists": "Burada bu adda bir tuval klasörü zaten var.",

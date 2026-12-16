@@ -995,7 +995,8 @@ export function CalendarPage({ className: _className }: CalendarPageProps): Reac
         // A new rule cannot apply to one occurrence alone.
         const scope = await eventScope.ask({
           action: 'edit',
-          allowThis: !('recurrenceRule' in repeat)
+          allowThis: !('recurrenceRule' in repeat),
+          seriesId: popoverState.occurrence.seriesId
         })
         if (!scope) return
         const result = await calendarService.updateEventOccurrence({
@@ -1037,7 +1038,11 @@ export function CalendarPage({ className: _className }: CalendarPageProps): Reac
     item: CalendarProjectionItem,
     occurrence: NonNullable<CalendarProjectionItem['recurrence']>
   ) => {
-    const scope = await eventScope.ask({ action: 'delete', allowThis: true })
+    const scope = await eventScope.ask({
+      action: 'delete',
+      allowThis: true,
+      seriesId: occurrence.seriesId
+    })
     if (!scope) return
     const tCalendar = getI18n().getFixedT(null, 'calendar')
     try {
@@ -1160,7 +1165,11 @@ export function CalendarPage({ className: _className }: CalendarPageProps): Reac
     startAt: string,
     endAt: string | null
   ) => {
-    const scope = await eventScope.ask({ action: 'edit', allowThis: true })
+    const scope = await eventScope.ask({
+      action: 'edit',
+      allowThis: true,
+      seriesId: occurrence.seriesId
+    })
     if (!scope) return
     const tCalendar = getI18n().getFixedT(null, 'calendar')
     try {

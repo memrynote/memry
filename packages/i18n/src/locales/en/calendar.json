@@ -87,8 +87,7 @@
     "remove-from-project": "Remove from {project}",
     "project-update-failed": "Could not update the event's project",
     "color": "Color",
-    "default-color": "Default color",
-    "repeat-blocked": "{provider} can't keep changes to a single occurrence yet, so events that go there don't repeat. Choose memrynote's calendar to make this event repeat."
+    "default-color": "Default color"
   },
   "delete-dialog": {
     "title": "Delete event?",
@@ -405,6 +404,7 @@
     "following": "This and following events",
     "all": "All events",
     "confirm": "OK",
-    "move-failed": "Could not move the repeating event. It is unchanged."
+    "move-failed": "Could not move the repeating event. It is unchanged.",
+    "this-unavailable": "{provider} can't keep a change to one occurrence yet."
   }
 }

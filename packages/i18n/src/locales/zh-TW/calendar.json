@@ -87,8 +87,7 @@
     "remove-from-project": "從「{project}」移除",
     "project-update-failed": "無法更新活動的專案",
     "color": "顏色",
-    "default-color": "預設顏色",
-    "repeat-blocked": "{provider} 目前無法保留對單一日期的變更，因此儲存到那裡的活動不會重複。請選擇 memrynote 行事曆，讓此活動重複。"
+    "default-color": "預設顏色"
   },
   "delete-dialog": {
     "title": "刪除活動？",
@@ -405,6 +404,7 @@
     "following": "此活動及後續活動",
     "all": "所有活動",
     "confirm": "確定",
-    "move-failed": "無法移動重複活動。活動未變更。"
+    "move-failed": "無法移動重複活動。活動未變更。",
+    "this-unavailable": "{provider} 目前無法只儲存對單一活動的變更。"
   }
 }
