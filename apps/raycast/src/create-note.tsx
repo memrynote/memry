@@ -37,7 +37,6 @@ function NoteForm({ cli, draftValues }: { cli: Cli; draftValues?: Partial<NoteFo
     validation: { title: (value) => (value?.trim() ? undefined : "Enter a title") },
     async onSubmit(values) {
       const andOpen = openAfter.current;
-      openAfter.current = false;
       const toast = await showToast({ style: Toast.Style.Animated, title: "Creating note" });
       try {
         const created = await createNote(cli, values);
@@ -71,9 +70,14 @@ function NoteForm({ cli, draftValues }: { cli: Cli; draftValues?: Partial<NoteFo
             title="Create and Open"
             icon={Icon.AppWindow}
             shortcut={{ modifiers: ["cmd", "shift"], key: "return" }}
-            onSubmit={(values: NoteFormValues) => {
+            onSubmit={async (values: NoteFormValues) => {
+              // Cleared on every exit, a refused validation included, so a later Create Note never opens.
               openAfter.current = true;
-              return handleSubmit(values);
+              try {
+                return await handleSubmit(values);
+              } finally {
+                openAfter.current = false;
+              }
             }}
           />
         </ActionPanel>
