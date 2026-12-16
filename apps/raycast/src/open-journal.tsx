@@ -1,8 +1,9 @@
 import { Action, ActionPanel, Detail, Form, Icon, Keyboard, showToast, Toast, useNavigation } from "@raycast/api";
-import { showFailureToast, useCachedPromise, useForm, usePromise } from "@raycast/utils";
-import { useState } from "react";
+import { showFailureToast, useForm, usePromise } from "@raycast/utils";
+import { useRef, useState } from "react";
 import type { Cli } from "./cli/locate";
 import { readiness } from "./cli/readiness";
+import { preferences } from "./cli/run";
 import { performAction, ReadinessView } from "./cli/readiness-ui";
 import { localDate } from "./dates";
 import { appendToEntry, entryMarkdown, getEntry, shiftDay } from "./journal";
@@ -10,28 +11,30 @@ import { journalLink } from "./links";
 import { openInApp } from "./open-in-app";
 
 export default function Command() {
+  const { cliPath, vault } = preferences();
+  return <JournalSession key={JSON.stringify([cliPath, vault])} />;
+}
+
+function JournalSession() {
+  const [date, setDate] = useState(() => localDate());
   const { data: ready, error } = usePromise(readiness);
   if (error) return <Detail markdown={`## Could not reach MemryNote\n\n${error.message}`} />;
   if (!ready) return <Detail isLoading />;
   if (ready.state !== "ready") return <ReadinessView readiness={ready} />;
-  return <JournalDay cli={ready.cli} />;
+  return <JournalDay key={date} cli={ready.cli} date={date} setDate={setDate} />;
 }
 
-function JournalDay({ cli }: { cli: Cli }) {
-  const [date, setDate] = useState(() => localDate());
+function JournalDay({ cli, date, setDate }: { cli: Cli; date: string; setDate: (date: string) => void }) {
   const {
     data: entry,
     error,
     isLoading,
     revalidate,
-  } = useCachedPromise(getEntry, [cli, date], {
+  } = usePromise(getEntry, [cli, date], {
     failureToastOptions: { title: "Could not load the journal" },
   });
-  const markdown = error
-    ? `## Could not load ${date}\n\n${error.message}`
-    : isLoading && !entry
-      ? ""
-      : entryMarkdown(date, entry);
+  if (isLoading) return <Detail isLoading navigationTitle={date} />;
+  if (error) return <Detail navigationTitle={date} markdown={`## Could not load ${date}\n\n${error.message}`} />;
   const blank = !entry?.content.trim();
   const append = (
     <Action.Push
@@ -43,9 +46,8 @@ function JournalDay({ cli }: { cli: Cli }) {
   );
   return (
     <Detail
-      isLoading={isLoading}
       navigationTitle={date}
-      markdown={markdown}
+      markdown={entryMarkdown(date, entry)}
       actions={
         <ActionPanel>
           {blank && append}
@@ -86,22 +88,49 @@ function JournalDay({ cli }: { cli: Cli }) {
   );
 }
 
-function AppendForm({ cli, date, onAppended }: { cli: Cli; date: string; onAppended: () => void }) {
+function AppendForm({ cli, date, onAppended }: { cli: Cli; date: string; onAppended: () => Promise<unknown> }) {
   const { pop } = useNavigation();
+  const submitted = useRef(false);
+  const [saved, setSaved] = useState(false);
   const { handleSubmit, itemProps } = useForm<{ text: string }>({
     validation: { text: (value) => (value?.trim() ? undefined : "Enter text to add") },
     async onSubmit({ text }) {
+      if (submitted.current) return false;
+      submitted.current = true;
       try {
         await appendToEntry(cli, date, text);
-        onAppended();
-        pop();
-        await showToast({ style: Toast.Style.Success, title: "Added to Journal" });
       } catch (failure) {
+        submitted.current = false;
         console.warn(`Could not add to the entry for ${date}`, failure);
         await showFailureToast(failure, { title: "Could not add to the entry" });
+        return false;
       }
+
+      setSaved(true);
+      let message: string | undefined;
+      try {
+        // usePromise can resolve revalidate with an Error instead of rejecting.
+        const result = await onAppended();
+        if (result instanceof Error) throw result;
+      } catch (error) {
+        console.warn(`Journal saved for ${date}, refresh failed`, error);
+        message = "Reopen Journal to see the saved entry.";
+      }
+      try {
+        await Promise.resolve(pop());
+      } catch (error) {
+        console.warn(`Journal saved for ${date}, navigation failed`, error);
+      }
+      try {
+        await showToast({ style: Toast.Style.Success, title: "Added to Journal", message });
+      } catch (error) {
+        console.warn(`Journal saved for ${date}, toast failed`, error);
+      }
+      return true;
     },
   });
+  if (saved)
+    return <Detail markdown={`## Added to Journal\n\nYour entry for ${date} was saved. Go back to the journal.`} />;
   return (
     <Form
       navigationTitle={`Append to ${date}`}

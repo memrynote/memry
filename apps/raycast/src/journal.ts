@@ -1,5 +1,5 @@
 import type { Cli } from "./cli/locate";
-import { runMemry } from "./cli/run";
+import { execMemry, preferences, runMemry } from "./cli/run";
 import { addDays, fromLocalDate, localDate } from "./dates";
 import { parseJournalEntry, parseNote } from "./model/note";
 import type { Note } from "./model/note";
@@ -17,7 +17,21 @@ export const shiftDay = (date: string, days: number) => localDate(addDays(fromLo
 
 /** The entry of `date`; none when the day has none. */
 export async function getEntry(cli: Cli, date: string): Promise<Note | undefined> {
-  return parseJournalEntry(await runMemry(cli, ["journal", "get", date]));
+  const { vault } = preferences();
+  const path = vault ?? (await currentVault(cli));
+  const output = await execMemry(cli, ["journal", "get", date], { vault: path });
+  if ((preferences().vault ?? (await currentVault(cli))) !== path) {
+    throw new Error("The active vault changed. Reopen Journal.");
+  }
+  return parseJournalEntry(output);
+}
+
+async function currentVault(cli: Cli): Promise<string> {
+  const result = await runMemry(cli, ["vault", "current"]);
+  if (!result || typeof result !== "object" || !("path" in result) || typeof result.path !== "string" || !result.path) {
+    throw new Error("Could not determine the active vault.");
+  }
+  return result.path;
 }
 
 /**

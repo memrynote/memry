@@ -19,8 +19,18 @@ export default async function Command(props: LaunchProps<{ arguments: Arguments.
       return;
     }
     await appendToToday(ready.cli, text);
-    await showHUD("Added to Journal");
   } catch (error) {
     await showFailureToast(error, { title: "Could not add to Journal" });
+    return;
+  }
+  try {
+    await showHUD("Added to Journal");
+  } catch (error) {
+    console.warn("Journal saved, HUD failed", error);
+    try {
+      await showToast({ style: Toast.Style.Success, title: "Added to Journal" });
+    } catch (failure) {
+      console.warn("Journal saved, toast failed", failure);
+    }
   }
 }
