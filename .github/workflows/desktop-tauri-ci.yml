@@ -8,7 +8,8 @@ on:
     # other labeled event skips all jobs, so PRs into main see no change.
     types: [opened, synchronize, reopened, labeled]
   # A push to feat/tauri-v2 tests nothing (#7681): the PR run is the only gate before a merge, and the
-  # 6-hourly schedule runs the full matrix on the merged SHA. It runs only the two jobs that write the
+  # 6-hourly schedule runs the full matrix on the merged SHA. A push that finds no full-matrix run
+  # started in the last 6 hours runs the full matrix itself (#7739; the schedule fires late or not at all). It runs only the two jobs that write the
   # sccache objects PRs read, Static checks and Build debug (linux-x64), so the objects refill after
   # each merge that changes Rust instead of once a day (#7682: the schedule fired 1-2 times a day, and
   # after an eviction PRs read a cold cache until then).
@@ -30,7 +31,8 @@ on:
         default: false
   # Every 6 hours: the full matrix (every leg a fast-tier PR skips: the Linux, Windows x64, macos-arm64
   # and windows-arm64 e2e specs, the model specs, the debug builds) on the head of feat/tauri-v2, the
-  # default branch, where schedules fire (#5035, #7681). A SHA a scheduled run already passed is skipped.
+  # default branch, where schedules fire (#5035, #7681). A SHA a scheduled or promoted push run already
+  # passed is skipped.
   schedule:
     - cron: '41 */6 * * *'
 
@@ -44,7 +46,7 @@ concurrency:
   group: desktop-tauri-ci-${{ github.workflow }}-${{ github.ref }}${{ ((github.event.action == 'labeled' && !(github.base_ref != 'main' && github.event.label.name == 'full-ci')) || (github.event.action == 'opened' && github.base_ref != 'main' && contains(github.event.pull_request.labels.*.name, 'full-ci'))) && format('-noop-{0}', github.run_id) || (github.event_name == 'schedule' && '-schedule') || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/feat/tauri-v2' && format('-dispatch-{0}', github.run_id) || (github.base_ref != 'main' && contains(github.event.pull_request.labels.*.name, 'full-ci') && '-full' || '')) }}
   # main keeps running to completion, as before, and so does a feat/tauri-v2 push run: it writes the
   # sccache objects as it compiles, and a burst of merges would otherwise cancel each writer in turn (a
-  # newer push waits as the one pending run). Every other event and ref cancels.
+  # newer push waits as the one pending run). The next push must not cancel a promoted full run (#7739). Every other event and ref cancels.
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' && !(github.event_name == 'push' && github.ref == 'refs/heads/feat/tauri-v2') }}
 
 env:
@@ -1207,12 +1209,13 @@ jobs:
           bash .github/actions/ci-tier/e2e-gate.sh "$E2E_BUILD_WINDOWS_ARM64_RESULT" "$E2E_WINDOWS_ARM64_RESULT"
           bash .github/actions/ci-tier/e2e-gate.sh "$E2E_BUILD_MACOS_RESULT" "$E2E_MACOS_RESULT"
 
-  # A failed scheduled run opens (or comments on) one issue: nothing else reads its result. Write access
-  # to issues only, and no checkout, so nothing from the repo runs with it.
+  # A failed scheduled run, or a failed promoted push run (the push's full matrix, #7739), opens (or
+  # comments on) one issue: nothing else reads its result. Write access to issues only, and no
+  # checkout, so nothing from the repo runs with it.
   report:
     name: Report a scheduled failure
-    needs: gate
-    if: ${{ always() && github.event_name == 'schedule' && needs.gate.result == 'failure' }}
+    needs: [plan, gate]
+    if: ${{ always() && (github.event_name == 'schedule' || needs.plan.outputs.post_merge == 'true') && needs.gate.result == 'failure' }}
     runs-on: ubuntu-22.04
     timeout-minutes: 5
     permissions:
@@ -1225,7 +1228,7 @@ jobs:
       - name: Open or update the issue
         run: |
           set -euo pipefail
-          body="Desktop Tauri CI failed on the scheduled post-merge run of feat/tauri-v2 at ${{ github.sha }}: $RUN_URL. The scheduled run is the full matrix and the first run of most e2e legs on the merged SHA: a fast-tier PR skips them (#7681)."
+          body="Desktop Tauri CI failed on the ${{ github.event_name == 'push' && 'promoted push' || 'scheduled' }} post-merge run of feat/tauri-v2 at ${{ github.sha }}: $RUN_URL. That run is the full matrix and the first run of most e2e legs on the merged SHA: a fast-tier PR skips them (#7681, #7739)."
           gh label create post-merge-ci --description "Scheduled post-merge CI failure on feat/tauri-v2" --color D93F0B 2>/dev/null || true
           existing=$(gh issue list --label post-merge-ci --state open --json number --jq '.[0].number // empty')
           if [ -n "$existing" ]; then

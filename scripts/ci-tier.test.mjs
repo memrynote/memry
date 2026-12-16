@@ -2034,6 +2034,55 @@ describe('ci tier full-matrix clock', () => {
   })
 })
 
+// A failed promoted push run is as visible as a failed scheduled run: the report job opens or
+// comments on the post-merge-ci issue (#5173) for both, and for no other run.
+describe('ci report of a failed full-matrix run', () => {
+  const reports = (workflow, { event_name, post_merge, failed }) => {
+    const job = readFileSync(join(repo, workflow), 'utf8').match(
+      /^ {2}report:\n((?: {4}.*\n)+)/m
+    )[1]
+    assert.match(job, /^ {4}needs: \[plan, /m)
+    const expression = job
+      .match(/^ {4}if: \$\{\{(.+)\}\}$/m)[1]
+      .replaceAll('needs.*.result', 'results')
+    const result = failed ? 'failure' : 'success'
+    return runInNewContext(expression, {
+      github: { event_name },
+      needs: { plan: { outputs: { post_merge } }, gate: { result } },
+      results: ['success', result],
+      always: () => true,
+      contains: (list, item) => list.includes(item)
+    })
+  }
+  for (const workflow of [
+    '.github/workflows/rust-ci.yml',
+    '.github/workflows/desktop-tauri-ci.yml'
+  ]) {
+    it(`reports a failed scheduled or promoted push run (${workflow})`, () => {
+      assert.equal(
+        reports(workflow, { event_name: 'push', post_merge: 'true', failed: true }),
+        true
+      )
+      assert.equal(
+        reports(workflow, { event_name: 'schedule', post_merge: 'true', failed: true }),
+        true
+      )
+      assert.equal(
+        reports(workflow, { event_name: 'push', post_merge: 'true', failed: false }),
+        false
+      )
+      assert.equal(
+        reports(workflow, { event_name: 'push', post_merge: 'covered', failed: true }),
+        false
+      )
+      assert.equal(
+        reports(workflow, { event_name: 'pull_request', post_merge: 'false', failed: true }),
+        false
+      )
+    })
+  }
+})
+
 // A feat/tauri-v2 push run finishes: post-merge.sh starts the next push's cache-key range at the last
 // push run that passed, so a cancelled full run made the next push run every leg (#5035).
 // Every other event keeps the cancel behavior #3649 set. The expression is GitHub's, evaluated as JS:
