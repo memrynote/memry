@@ -18,11 +18,22 @@
         "$TURBO_ROOT$/crates/**",
         "!$TURBO_ROOT$/crates/target/**",
         "$TURBO_ROOT$/.cargo/**",
-        "!$TURBO_ROOT$/**/node_modules/**"
+        "!$TURBO_ROOT$/**/node_modules/**",
+        "!$TURBO_ROOT$/packages/**/.turbo/**"
       ]
     },
     "test": {
-      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/packages/**", "!$TURBO_ROOT$/**/node_modules/**"]
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/packages/**",
+        "!$TURBO_ROOT$/**/node_modules/**",
+        "!$TURBO_ROOT$/packages/**/.turbo/**",
+        "$TURBO_ROOT$/docs/protocol/**",
+        "$TURBO_ROOT$/apps/desktop/src/main/crypto/**",
+        "$TURBO_ROOT$/crates/memry-desktop/src/shell/menu_spec.rs",
+        "$TURBO_ROOT$/crates/memry-desktop/tests/fixtures/**",
+        "$TURBO_ROOT$/crates/memry-ml-worker/tests/fixtures/voice/**"
+      ]
     }
   }
 }

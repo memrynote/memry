@@ -1,29 +1,29 @@
-// Turbo shares one local cache between all worktrees (scripts/run-turbo.js), so a stale hit can
-// replay a pass recorded on another branch. These tests prove the cached typecheck and test tasks hash each file outside
-// their package that they read: edit it, and the task's hash changes.
 import assert from 'node:assert/strict'
-import { spawnSync } from 'node:child_process'
+import { execFileSync } from 'node:child_process'
 import {
   appendFileSync,
+  copyFileSync,
+  existsSync,
+  mkdirSync,
   mkdtempSync,
   readdirSync,
-  readFileSync,
+  rmSync,
+  truncateSync,
   utimesSync,
   writeFileSync
 } from 'node:fs'
-import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
-import { join, relative } from 'node:path'
-import { describe, it } from 'node:test'
+import { dirname, join } from 'node:path'
+import { it } from 'node:test'
+import { fileURLToPath } from 'node:url'
 
-const root = new URL('..', import.meta.url).pathname
-const { pruneCache } = createRequire(import.meta.url)('./run-turbo.js')
-
-// file -> the tasks that read it from outside their package, and who reads it.
+const root = fileURLToPath(new URL('..', import.meta.url))
 const probes = {
   // desktop-tauri pretypecheck: `ipc:check` builds memry-tauri-bindings from the crates. When
   // pretypecheck runs only `ipc:check:tables` (#7741), this and the .cargo probe can go.
   'crates/memry-desktop/src/lib.rs': ['@memry/desktop-tauri#typecheck'],
+  'apps/desktop-tauri/src/generated/bindings.ts': ['@memry/desktop-tauri#typecheck'],
+  'crates/memry-desktop/src/shell/menu_spec.rs': ['@memry/desktop-tauri#test'],
   // ...with the root cargo config (cargo reads .cargo/ from the working directory up).
   '.cargo/config.toml': ['@memry/desktop-tauri#typecheck'],
   // ...and `ipc:check:tables` imports it.
@@ -34,7 +34,11 @@ const probes = {
   'apps/docs/src/guide/install.md': ['@memry/desktop#test'],
   'crates/memry-desktop/tests/fixtures/electron/updater/memry-config.json': ['@memry/desktop#test'],
   // protocol-chapters.test.ts and crypto-vectors.test.ts.
-  'docs/protocol/00-overview-and-versioning.md': ['@memry/contracts#test'],
+  'docs/protocol/00-overview-and-versioning.md': [
+    '@memry/contracts#test',
+    '@memry/desktop#test',
+    '@memry/desktop-tauri#test'
+  ],
   'apps/desktop/src/main/crypto/keys.ts': ['@memry/contracts#test'],
   // project-links.test.ts imports desktop main modules.
   'apps/desktop/src/main/tasks/capture-url.ts': ['@memry/cli#test'],
@@ -45,103 +49,106 @@ const probes = {
     '@memry/desktop-tauri#typecheck'
   ]
 }
-// Tasks none of the probes reach: they keep their hash.
-const untouched = ['@memry/contracts#typecheck', '@memry/sync-server#typecheck']
 
-function dryRun() {
-  const packages = new Set(
-    [...Object.values(probes).flat(), ...untouched].map((t) => t.split('#')[0])
-  )
-  const result = spawnSync(
-    process.execPath,
-    [
-      join(root, 'scripts/run-turbo.js'),
-      'run',
-      'typecheck',
-      'test',
-      '--dry=json',
-      ...[...packages].map((name) => `--filter=${name}`)
-    ],
-    { cwd: root, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 }
-  )
-  assert.equal(result.status, 0, result.stderr)
-  const run = JSON.parse(result.stdout)
-  return { run, tasks: new Map(run.tasks.map((task) => [task.taskId, task])) }
+const globals = [
+  'config/oxlint-typecheck.json',
+  'packages/typescript-config/base.json',
+  'scripts/typecheck.mjs',
+  'pnpm-lock.yaml'
+]
+
+// Exercise Turbo with real manifests, without editing a contributor's working files.
+function fixture(t) {
+  const dir = mkdtempSync(join(tmpdir(), 'turbo cache-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  execFileSync('git', ['-C', dir, 'init', '-q'], { timeout: 10000 })
+  const files = [
+    '.gitignore',
+    'package.json',
+    'pnpm-workspace.yaml',
+    'turbo.json',
+    'scripts/run-turbo.js',
+    ...globals,
+    ...Object.keys(probes)
+  ]
+  for (const parent of ['apps', 'packages', 'tests']) {
+    for (const name of readdirSync(join(root, parent))) {
+      for (const file of ['package.json', 'turbo.json']) {
+        const path = join(parent, name, file)
+        if (existsSync(join(root, path))) files.push(path)
+      }
+    }
+  }
+  for (const file of files) {
+    mkdirSync(dirname(join(dir, file)), { recursive: true })
+    copyFileSync(join(root, file), join(dir, file))
+  }
+  return dir
 }
 
-describe('turbo task hashes', () => {
-  it('hash the root configs and tool versions typecheck reads', () => {
-    const { run } = dryRun()
-    for (const file of [
-      'config/oxlint-typecheck.json',
-      'packages/typescript-config/base.json',
-      'scripts/typecheck.mjs',
-      'pnpm-lock.yaml'
-    ])
-      assert.ok(file in run.globalCacheInputs.files, file)
-  })
-
-  it('change when a file a task reads outside its package changes, and hash it', () => {
-    const before = dryRun().tasks
-    const originals = new Map(Object.keys(probes).map((f) => [f, readFileSync(join(root, f))]))
-    let after
-    try {
-      for (const file of originals.keys()) appendFileSync(join(root, file), '\n')
-      after = dryRun().tasks
-    } finally {
-      for (const [file, bytes] of originals) writeFileSync(join(root, file), bytes)
+function turbo(dir, args, ci = '') {
+  return execFileSync(process.execPath, ['scripts/run-turbo.js', ...args], {
+    cwd: dir,
+    encoding: 'utf8',
+    timeout: 30000,
+    maxBuffer: 8 * 1024 * 1024,
+    env: {
+      ...process.env,
+      HOME: dir,
+      USERPROFILE: dir,
+      NODE_PATH: join(root, 'node_modules'),
+      CI: ci,
+      TURBO_TELEMETRY_DISABLED: '1',
+      TURBO_CACHE_DIR: ''
     }
-    for (const task of untouched) assert.equal(after.get(task).hash, before.get(task).hash, task)
-    // One edit can change a task through another probe (the crates and i18n edits reach
-    // desktop-tauri both ways), so each probe must also be an input of the task itself.
-    const unhashed = Object.entries(probes).flatMap(([file, tasks]) =>
-      tasks
-        .filter(
-          (id) =>
-            !(
-              relative(join(root, before.get(id).directory), join(root, file)) in
-              before.get(id).inputs
-            )
-        )
-        .map((id) => `${file} -> ${id}`)
-    )
-    assert.deepEqual(unhashed, [])
-    const stale = Object.entries(probes).flatMap(([file, tasks]) =>
-      tasks
-        .filter((task) => after.get(task).hash === before.get(task).hash)
-        .map((task) => `${file} -> ${task}`)
-    )
-    assert.deepEqual(stale, [])
   })
+}
+
+it('invalidates each reader independently and ignores replayed package logs', (t) => {
+  const dir = fixture(t)
+  function hashes() {
+    const run = JSON.parse(turbo(dir, ['run', 'typecheck', 'test', '--dry=json']))
+    return new Map(run.tasks.map((task) => [task.taskId, task.hash]))
+  }
+  let before = hashes()
+  const logs = join(dir, 'packages/i18n/.turbo')
+  mkdirSync(logs)
+  writeFileSync(join(logs, 'turbo-typecheck.log'), 'replayed')
+  assert.deepEqual(hashes(), before)
+  for (const [file, tasks] of Object.entries(probes)) {
+    appendFileSync(join(dir, file), '\n')
+    const after = hashes()
+    for (const task of tasks)
+      assert.notEqual(after.get(task), before.get(task), file + ' -> ' + task)
+    assert.equal(
+      after.get('@memry/sync-server#typecheck'),
+      before.get('@memry/sync-server#typecheck'),
+      file
+    )
+    before = after
+  }
+  for (const file of globals) {
+    appendFileSync(join(dir, file), '\n')
+    const after = hashes()
+    for (const task of ['@memry/contracts#typecheck', '@memry/desktop#test'])
+      assert.notEqual(after.get(task), before.get(task), file)
+    before = after
+  }
 })
 
-describe('pruneCache', () => {
-  const day = 24 * 60 * 60 * 1000
-  function cache(entries) {
-    const dir = mkdtempSync(join(tmpdir(), 'turbo-cache-'))
-    for (const [hash, size, ageDays] of entries)
-      for (const name of [`${hash}.tar.zst`, `${hash}-meta.json`]) {
-        writeFileSync(join(dir, name), Buffer.alloc(size / 2))
-        const time = new Date(Date.now() - ageDays * day)
-        utimesSync(join(dir, name), time, time)
-      }
-    return dir
-  }
-
-  it('deletes the oldest entries until the cache is under the cap', () => {
-    const dir = cache([
-      ['aa', 100, 3],
-      ['bb', 100, 2],
-      ['cc', 100, 1]
-    ])
-    assert.deepEqual(pruneCache(dir, 150), ['aa', 'bb'])
-    assert.deepEqual(readdirSync(dir).toSorted(), ['.pruned', 'cc-meta.json', 'cc.tar.zst'])
-  })
-
-  it('runs at most once a day', () => {
-    const dir = cache([['aa', 100, 3]])
-    assert.deepEqual(pruneCache(dir, 1000), [])
-    assert.deepEqual(pruneCache(dir, 10), [])
-    assert.deepEqual(pruneCache(dir, 10, Date.now() + day + 1000), ['aa'])
-  })
+it('only prunes the opted-in cache, oldest entries first, never in CI', (t) => {
+  const dir = fixture(t)
+  const cache = join(dir, '.cache/memrynote/turbo')
+  turbo(dir, ['--version'])
+  assert.ok(!existsSync(cache))
+  mkdirSync(cache, { recursive: true })
+  const archive = join(cache, '0123456789abcdef.tar.zst')
+  writeFileSync(archive, '')
+  truncateSync(archive, 1024 ** 3 + 1)
+  utimesSync(archive, 1, 1)
+  writeFileSync(join(cache, 'abcdef0123456789-meta.json'), '{}')
+  turbo(dir, ['--version'], 'true')
+  assert.ok(existsSync(archive))
+  turbo(dir, ['--version'])
+  assert.deepEqual(readdirSync(cache), ['abcdef0123456789-meta.json'])
 })

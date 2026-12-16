@@ -15,7 +15,8 @@
         "$TURBO_ROOT$/apps/sync-server/src/**",
         "$TURBO_ROOT$/apps/extension/src/**",
         "$TURBO_ROOT$/apps/landing/src/**",
-        "!$TURBO_ROOT$/**/node_modules/**"
+        "!$TURBO_ROOT$/**/node_modules/**",
+        "!$TURBO_ROOT$/packages/**/.turbo/**"
       ]
     },
     "test": {
@@ -24,7 +25,9 @@
         "$TURBO_ROOT$/packages/**",
         "$TURBO_ROOT$/apps/docs/src/**",
         "$TURBO_ROOT$/crates/memry-desktop/tests/fixtures/**",
-        "!$TURBO_ROOT$/**/node_modules/**"
+        "!$TURBO_ROOT$/**/node_modules/**",
+        "!$TURBO_ROOT$/packages/**/.turbo/**",
+        "$TURBO_ROOT$/docs/protocol/**"
       ]
     }
   }
