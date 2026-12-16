@@ -141,7 +141,7 @@ describe("tasks against the real CLI", () => {
     });
   });
 
-  // No Due Date: the CLI has no way to clear a due date (Departures in the PR). When this fails,
+  // No Due Date: the CLI has no way to clear a due date (#7709). When this fails,
   // the CLI learned it, and the action and the form can offer it.
   it("cannot clear a due date: the CLI refuses every value but a real date", async () => {
     const { id } = await createTask(cli, fields("Dated", { dueDate: day(0) }));
