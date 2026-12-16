@@ -689,7 +689,7 @@ describe('GroupedTable', () => {
       />
     )
 
-    expect(screen.getAllByText('Status:')).toHaveLength(2)
+    expect(screen.getAllByText('status:')).toHaveLength(2)
     expect(screen.getByText('Open')).toBeInTheDocument()
     // Each group holds exactly one note — the interpolated count must render.
     expect(screen.getAllByText('noteCount 1')).toHaveLength(2)

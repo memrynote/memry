@@ -3,6 +3,7 @@
 //! `packages/contracts/test-vectors/export.json` holds the Electron output this
 //! module reproduces (`tests/export_vectors.rs`).
 
+mod details;
 mod footnotes;
 mod header;
 mod icons;
@@ -10,8 +11,10 @@ mod inline_images;
 mod markdown;
 mod marked;
 
+use crate::vault::properties_file::Definitions;
 use chrono::NaiveDate;
 use memry_core::markdown::shared::task_block::strip_task_block_suffixes;
+use serde_json::{Map, Value};
 
 use crate::shell::file_open::is_reserved_device_name;
 
@@ -71,10 +74,30 @@ pub const CONTENT_SECURITY_POLICY: &str = "  <meta http-equiv=\"Content-Security
 
 /// `renderNoteAsHtml`: the note as a complete HTML document.
 pub fn render_note_as_html(note: &NoteExport<'_>, options: &RenderOptions<'_>) -> String {
-    let content = if options.include_task_markers {
-        markdown::markdown_to_html(note.content)
+    render_document(note, options, None, false)
+}
+
+pub(crate) fn render_document(
+    note: &NoteExport<'_>,
+    options: &RenderOptions<'_>,
+    properties: Option<(&Map<String, Value>, &Definitions)>,
+    include_comments: bool,
+) -> String {
+    let properties = properties
+        .map(|(values, definitions)| details::properties(values, definitions))
+        .unwrap_or_default();
+    let stripped;
+    let body = if options.include_task_markers {
+        note.content
     } else {
-        markdown::markdown_to_html(&strip_task_block_suffixes(note.content))
+        stripped = strip_task_block_suffixes(note.content);
+        &stripped
+    };
+    let (content, comments) = markdown::markdown_to_html(body, include_comments);
+    let extra_styles = if properties.is_empty() && comments.is_empty() {
+        ""
+    } else {
+        include_str!("details.css")
     };
     let metadata = if options.include_metadata {
         header::metadata_section(note)
@@ -90,18 +113,18 @@ pub fn render_note_as_html(note: &NoteExport<'_>, options: &RenderOptions<'_>) -
 {CONTENT_SECURITY_POLICY}  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">
   <meta name=\"generator\" content=\"memrynote\">
   <title>{title}</title>
-  <style>{styles}</style>
+  <style>{styles}{extra_styles}</style>
 </head>
 <body>
   <article>
     <header class=\"note-header\">
       {icon}
       <h1 class=\"note-title\">{title}</h1>
-      {metadata}
+      {metadata}{properties}
     </header>
     <main class=\"note-content\">
       {content}
-    </main>
+    </main>{comments}
   </article>
 </body>
 </html>",

@@ -27,7 +27,7 @@ const PNG: &[u8] = &[
 
 const PNG_BASE64: &str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg==";
 
-const NOTE: &str = "---\ntags: [trip]\n---\nBefore the photo.\n\n![dot](../attachments/dot.png)\n\n- [ ] Pack {task:t1}\n";
+const NOTE: &str = "---\ntags: [trip]\nEnergy: Очень хорошо\nMood: Calm\nSource: https://example.org/trip\nDue: 2026-03-15T00:00:00.000Z\n---\n```text\n{>>\n```\n\nBefore the {==photo==}{>>id=a;attachments=%5B%7B%22id%22%3A%22a1%22%2C%22name%22%3A%22ticket.png%22%2C%22path%22%3A%22attachments%2Fsecret.png%22%2C%22size%22%3A12%2C%22type%22%3A%22image%22%7D%5D | private <aside> here<<}.\n\n`{>>literal<<}`\n\n<!-- {>>hidden review<<} -->\n\n{==Example==}{>>Example:\n```text\n{>>\nPRIVATE-TEST\n```<<}\n\nNext {>>Second:\n```text\nSECOND\n```<<}\n\nThird {>>LAST-PRIVATE<<}\n\n![dot](../attachments/dot.png)\n\n- [ ] Pack {task:t1}\n";
 
 struct Fixture {
     mocked: Mocked,
@@ -40,6 +40,7 @@ fn opened() -> Fixture {
         .error_handling(tauri_specta::ErrorHandlingMode::Throw)
         .commands(collect_commands![
             memry_tauri::commands::export::notes_export_html::<tauri::test::MockRuntime>,
+            memry_tauri::commands::journal::journal_create_entry::<tauri::test::MockRuntime>,
             memry_tauri::commands::notes::notes_create::<tauri::test::MockRuntime>,
         ]);
     let mocked = Mocked::open(&[("Trips/Lisbon.md", NOTE)], commands);
@@ -68,6 +69,70 @@ impl Fixture {
         let input: ExportNoteInput = serde_json::from_value(input).unwrap();
         let app = self.mocked.webview.app_handle();
         serde_json::to_value(export_html_to(app, input, target)).unwrap()
+    }
+}
+
+#[test]
+fn journal_export_shows_coloured_values_but_not_the_day_key() {
+    let f = opened();
+    fs::write(f.mocked.vault.join(".memry/properties.md"),
+        "---\nproperties:\n  Mood:\n    type: select\n    options:\n      - value: Calm\n        color: emerald\n---\n").unwrap();
+    let day = f
+        .mocked
+        .invoke(
+            "journal_create_entry",
+            json!({"input":{
+                "date":"2025-03-10","content":"Rain all day.","properties":{"Mood":"Calm"}
+            }}),
+        )
+        .unwrap();
+    let target = f.out.path().join("day.html");
+    let result = f.export(
+        json!({"noteId":day["id"],"includeProperties":true}),
+        &target,
+    );
+    assert_eq!(result["success"], true, "{result}");
+    let html = fs::read_to_string(target).unwrap();
+    assert!(html.contains("Rain all day."));
+    assert!(html.contains("Calm") && html.contains("#50B888"));
+    assert!(!html.contains(">date</dt>"));
+}
+
+#[test]
+fn properties_and_private_comments_are_independent_of_metadata() {
+    let f = opened();
+    for (properties, comments) in [(false, false), (true, false), (false, true), (true, true)] {
+        let target = f.out.path().join(format!("{properties}-{comments}.html"));
+        let result = f.export(
+            json!({"noteId": f.id, "includeMetadata": false,
+            "includeProperties":properties, "includeComments":comments}),
+            &target,
+        );
+        assert_eq!(result["success"], true, "{result}");
+        let html = fs::read_to_string(target).unwrap();
+        assert!(html.contains("{&gt;&gt;\n</code>"));
+        assert!(html.contains("Before the photo."));
+        assert!(!html.contains("#trip"));
+        assert!(html.contains("<code>{&gt;&gt;literal&lt;&lt;}</code>"));
+        assert!(!html.contains("hidden review"));
+        assert_eq!(html.contains("PRIVATE-TEST"), comments);
+        assert_eq!(html.contains("SECOND"), comments);
+        assert_eq!(html.contains("LAST-PRIVATE"), comments);
+        assert!(!html.contains("secret.png"));
+        assert_eq!(html.contains("ticket.png"), comments);
+        assert_eq!(
+            html.contains("href=\"https://example.org/trip\""),
+            properties
+        );
+        assert_eq!(html.contains("March 15, 2026"), properties);
+        assert_eq!(html.contains("Очень хорошо"), properties);
+        assert_eq!(html.contains("private"), comments);
+        if properties {
+            assert!(html.find("Energy").unwrap() < html.find("Mood").unwrap());
+        }
+        if comments {
+            assert!(html.contains("private &lt;aside&gt; here"));
+        }
     }
 }
 

@@ -1086,6 +1086,8 @@
     "selectPageSize": "Paginaformaat selecteren",
     "options": "Opties",
     "includeMetadata": "Metagegevens opnemen (tags, datums)",
+    "includeProperties": "Eigenschappen opnemen",
+    "includeComments": "Opmerkingen opnemen",
     "exporting": "Exporteren…",
     "exported": "Geëxporteerd!",
     "export": "Exporteren",

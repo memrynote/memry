@@ -24,7 +24,7 @@ use tokio_util::sync::CancellationToken;
 use super::mirror::{self, ACCOUNT_ID, ACCOUNT_SOURCE_ID, PROVIDER};
 use super::sync::{self, Outcome, PassError, blocking};
 use super::{AuthorizationStatus, Bridge, EventKit, Load};
-use crate::calendar_providers::google_sync::{CalendarChange, OnCalendarChanged};
+use crate::calendar_providers::calendar_change::{CalendarChange, OnCalendarChanged};
 use crate::calendar_providers::provider_status::{self, ProviderStatus, ReconnectReason};
 use crate::session::{OpenStage, OpenVault, Session};
 

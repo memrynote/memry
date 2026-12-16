@@ -182,7 +182,8 @@
       "couldNotEditThisEventTryAgain": "تعذّر تعديل هذا الحدث. حاول مرة أخرى.",
       "failedToDeleteEvent": "تعذّر حذف الحدث",
       "couldNotUnsnoozeInboxItem": "تعذّر إلغاء التأجيل.",
-      "couldNotRescheduleInboxItem": "تعذّرت إعادة الجدولة."
+      "couldNotRescheduleInboxItem": "تعذّرت إعادة الجدولة.",
+      "writeNotSynced": "لم يُحفظ التغيير في تقويمك"
     },
     "inboxSnoozePopover": {
       "title": "عنصر مؤجل من صندوق الوارد",

@@ -7,8 +7,9 @@
 use std::sync::LazyLock;
 
 use memry_core::markdown::schema::html_export::mask_raw_html_for_export;
+use memry_core::markdown::shared::critic_markup::{comment_ranges, parse_critic_markup};
 use memry_core::markdown::shared::markdown_code::{
-    LegacyReading, mask_markdown_code, replace_markdown_comments,
+    LegacyReading, mask_markdown_code, replace_markdown_comments, review_mask,
 };
 use regex::Regex;
 
@@ -17,9 +18,30 @@ use super::marked::render_markdown;
 use super::{escape_html, js_trim};
 
 /// Converts note markdown to the HTML of the export's `.note-content`.
-pub(super) fn markdown_to_html(markdown: &str) -> String {
+pub(super) fn markdown_to_html(markdown: &str, include_comments: bool) -> (String, String) {
+    let mut marks = Vec::new();
+    let mut cleaned = String::new();
+    let mut last = 0;
+    if markdown.contains("{>>") {
+        let mask = review_mask(markdown);
+        for range in comment_ranges(&mask) {
+            let parsed = parse_critic_markup(&markdown[range.clone()]);
+            cleaned.push_str(&markdown[last..range.start]);
+            cleaned.push_str(&parsed.plain_text);
+            if include_comments {
+                marks.extend(parsed.marks);
+            }
+            last = range.end;
+        }
+    }
+    let body = if last == 0 {
+        markdown
+    } else {
+        cleaned.push_str(&markdown[last..]);
+        &cleaned
+    };
     let uncommented = replace_markdown_comments(
-        markdown,
+        body,
         &mut |_, _, block_goes_on| {
             if block_goes_on {
                 "<!---->".to_owned()
@@ -33,7 +55,10 @@ pub(super) fn markdown_to_html(markdown: &str) -> String {
     );
     let mask = mask_raw_html_for_export(&uncommented);
     let (body, notes) = render_footnotes(&replace_prose_wiki_links(&mask.markdown));
-    mask.finish(&(render_markdown(&body) + &notes))
+    (
+        mask.finish(&(render_markdown(&body) + &notes)),
+        super::details::comments(&marks),
+    )
 }
 
 /// `marked.parseInline`: the text as inline content, each line break a `<br>`.

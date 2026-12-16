@@ -10,8 +10,6 @@ on:
       - 'apps/landing/**'
   schedule:
     - cron: '23 4 * * 1'
-  # The merge queue (feat/tauri-v2) runs the full matrix on the merge-group commit; `paths` do not apply.
-  merge_group:
   workflow_dispatch:
 
 permissions:
@@ -27,7 +25,7 @@ env:
   TURBO_TELEMETRY_DISABLED: 1
 
 jobs:
-  # The one check name a ruleset requires for this workflow (merge queue, #3517). Besides CodeQL it
+  # The one check name a ruleset requires for this workflow (feat/tauri-v2 PRs, #3517). Besides CodeQL it
   # is the only job: it detects changed paths, then runs the work or skips it. A job with no work steps run
   # still passes, so a PR that touches no protected path reports green. Every trigger runs it, so
   # PRs into main and pushes also see this name; main requires no checks.
@@ -37,7 +35,6 @@ jobs:
     # The scan checkout takes under a minute; the headroom is for a slow GitHub fetch.
     timeout-minutes: 20
     env:
-      # A merge group's scan base is resolved in "Fetch scan base" (group-base.sh).
       BASE_REF: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
     permissions:
       contents: read
@@ -60,7 +57,7 @@ jobs:
           include: '.'
           exclude: '^apps/(docs|landing)/'
 
-      # The secret scan runs on pull requests, pushes and the merge queue; the dependency review on
+      # The secret scan runs on pull requests and pushes; the dependency review on
       # pull requests only. Neither runs on schedule or dispatch, as before.
       - name: Select the checks
         id: select
@@ -72,16 +69,16 @@ jobs:
           if [ "$CHANGED" = true ]; then
             case "$EVENT" in
               pull_request) scan=true; review=true ;;
-              push|merge_group) scan=true ;;
+              push) scan=true ;;
             esac
           fi
           echo "scan=$scan" >> "$GITHUB_OUTPUT"
           echo "review=$review" >> "$GITHUB_OUTPUT"
 
-      # The scan diffs the checked-out commit against its base (BASE_REF, or a merge group's merge
-      # base), so it needs the commits between the two, not the whole history. `fetch-depth: 0` fetched every branch and tag, about 2 GB of tree plus the history
+      # The scan diffs the checked-out commit against its base (BASE_REF), so it needs the commits
+      # between the two, not the whole history. `fetch-depth: 0` fetched every branch and tag, about 2 GB of tree plus the history
       # of the marketing media, and took 2 to 10+ minutes; it exceeded the 10-minute timeout twice
-      # on the merge queue. The sparse patterns leave out the media the scanner never reads
+      # in a merge-queue run. The sparse patterns leave out the media the scanner never reads
       # (`binaryPathPattern` in scripts/check-staged-secrets.mjs; keep the two lists in step). Git
       # treats a skipped path as unchanged, so the diff stays correct, and skipping them is safe
       # because the scanner filters those extensions before it reads a file. The scan diffs with
@@ -105,26 +102,12 @@ jobs:
             !*.wav
             !*.webm
 
-      # A merge group scans its whole diff: from the merge base of its head with the base branch tip,
-      # not the event's base_sha, which is the previous group's head (#3517). No base fails the scan.
       - name: Fetch scan base
         id: base
         if: steps.select.outputs.scan == 'true'
-        env:
-          EVENT: ${{ github.event_name }}
-          MQ_BASE_REF: ${{ github.event.merge_group.base_ref }}
-          MQ_HEAD_SHA: ${{ github.event.merge_group.head_sha }}
         run: |
-          if [ "$EVENT" = merge_group ]; then
-            if ! base=$(bash .github/actions/paths-changed/group-base.sh); then
-              echo "::error::could not find the merge group's merge base with $MQ_BASE_REF"
-              exit 1
-            fi
-            echo "ref=$base" >> "$GITHUB_OUTPUT"
-          else
-            git fetch --no-tags --depth=1 --filter=blob:none origin "$BASE_REF"
-            echo "ref=$BASE_REF" >> "$GITHUB_OUTPUT"
-          fi
+          git fetch --no-tags --depth=1 --filter=blob:none origin "$BASE_REF"
+          echo "ref=$BASE_REF" >> "$GITHUB_OUTPUT"
 
       - name: Setup Node.js
         if: steps.select.outputs.scan == 'true'
@@ -154,14 +137,13 @@ jobs:
           # the Tauri e2e harness never makes (#3520). Remove these when extract-zip is fixed.
           allow-ghsas: GHSA-jmr9-qjv8-65gv, GHSA-7pqw-9j4j-h8q3
 
-  # Not in the merge queue: nothing requires a merge-group analysis (#5035). Not on a PR into any
-  # base but main either (feat/tauri-v2 and PRs stacked on it, #3517): no ruleset requires CodeQL,
+  # Not on a PR into any base but main (feat/tauri-v2 and PRs stacked on it, #3517): no ruleset requires CodeQL,
   # the epic ignores its result, and the weekly schedule and a dispatch analyse feat/tauri-v2, the
   # default branch. It is a separate job: it is slow, and the gate must not wait for it. It detects
   # changed paths itself for the same reason.
   codeql:
     name: CodeQL
-    if: ${{ github.event_name != 'merge_group' && !(github.event_name == 'pull_request' && github.base_ref != 'main') }}
+    if: ${{ !(github.event_name == 'pull_request' && github.base_ref != 'main') }}
     runs-on: ubuntu-latest
     timeout-minutes: 35
     permissions:

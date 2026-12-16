@@ -21,7 +21,7 @@ use memry_desktop::calendar_providers::caldav_accounts::CaldavAccounts;
 use memry_desktop::calendar_providers::caldav_push::PENDING_CREATES_KEY;
 use memry_desktop::calendar_providers::caldav_sync::CaldavSync;
 use memry_desktop::calendar_providers::caldav_transport::TIMEOUT;
-use memry_desktop::calendar_providers::google_sync::CalendarChange;
+use memry_desktop::calendar_providers::calendar_change::CalendarChange;
 use memry_desktop::calendar_providers::writer_compat::{AccountDevices, SignIn};
 use memry_desktop::registry::{AppConfig, VaultRegistry};
 use memry_desktop::session::{OpenSource, OpenVault, Session};

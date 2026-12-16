@@ -50,6 +50,7 @@ macro_rules! calendar {
     (events $($chain:tt)*) => {
         chain!(events [
             crate::events::CalendarChangedEvent,
+            crate::events::CalendarWriteFailedEvent,
         ] $($chain)*)
     };
 }

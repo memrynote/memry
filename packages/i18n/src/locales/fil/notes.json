@@ -1086,6 +1086,8 @@
     "selectPageSize": "Piliin ang laki ng pahina",
     "options": "Mga pagpipilian",
     "includeMetadata": "Isama ang metadata (mga tag, petsa)",
+    "includeProperties": "Isama ang mga katangian",
+    "includeComments": "Isama ang mga komento",
     "exporting": "Ine-export…",
     "exported": "Na-export!",
     "export": "I-export",

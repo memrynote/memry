@@ -1013,6 +1013,12 @@ export const commands = {
 	 */
 	clipboardWriteSensitive: (text: string) => __TAURI_INVOKE<null>("clipboard_write_sensitive", { text }),
 	/**
+	 *  The note, task, canvas, journal or calendar link that arrived from outside before the main
+	 *  page listened (a cold start delivers it at first paint); `None` once taken. The page calls it
+	 *  when its listener goes live.
+	 */
+	deepLinkTakePendingLink: () => __TAURI_INVOKE<string | null>("deep_link_take_pending_link"),
+	/**
 	 *  The settings section a `memry://` link opened before the main page listened (a cold start
 	 *  delivers it at first paint); `None` once taken. The page calls it when its listener goes live.
 	 */
@@ -1711,6 +1717,7 @@ export const events = {
 	bookmarkDeletedEvent: makeEvent<BookmarkDeletedEvent, BookmarkDeletedEvent>("bookmark-deleted-event"),
 	bookmarksReorderedEvent: makeEvent<BookmarksReorderedEvent, BookmarksReorderedEvent>("bookmarks-reordered-event"),
 	calendarChangedEvent: makeEvent<CalendarChangedEvent, CalendarChangedEvent>("calendar-changed-event"),
+	calendarWriteFailedEvent: makeEvent<CalendarWriteFailedEvent, CalendarWriteFailedEvent>("calendar-write-failed-event"),
 	canvasCreatedEvent: makeEvent<CanvasCreatedEvent, CanvasCreatedEvent>("canvas-created-event"),
 	canvasDeletedEvent: makeEvent<CanvasDeletedEvent, CanvasDeletedEvent>("canvas-deleted-event"),
 	canvasFolderCreatedEvent: makeEvent<CanvasFolderCreatedEvent, CanvasFolderCreatedEvent>("canvas-folder-created-event"),
@@ -1722,6 +1729,7 @@ export const events = {
 	crdtProviderResetEvent: makeEvent<CrdtProviderResetEvent, CrdtProviderResetEvent>("crdt-provider-reset-event"),
 	crdtWriteBackFailedEvent: makeEvent<CrdtWriteBackFailedEvent, CrdtWriteBackFailedEvent>("crdt-write-back-failed-event"),
 	customIconsUpdatedEvent: makeEvent<CustomIconsUpdatedEvent, CustomIconsUpdatedEvent>("custom-icons-updated-event"),
+	deepLinkOpenRequestedEvent: makeEvent<DeepLinkOpenRequestedEvent, DeepLinkOpenRequestedEvent>("deep-link-open-requested-event"),
 	externalLinkOfferedEvent: makeEvent<ExternalLinkOfferedEvent, ExternalLinkOfferedEvent>("external-link-offered-event"),
 	flushRequestedEvent: makeEvent<FlushRequestedEvent, FlushRequestedEvent>("flush-requested-event"),
 	folderConfigUpdatedEvent: makeEvent<FolderConfigUpdatedEvent, FolderConfigUpdatedEvent>("folder-config-updated-event"),
@@ -2906,6 +2914,7 @@ export type CalendarProjectionItemView = {
 	isOccurrence?: boolean | null,
 	color?: CalendarEventColor | null,
 	displayColor?: string | null,
+	responseStatus?: CalendarResponseStatus | null,
 	task?: CalendarTaskMetaView | null,
 };
 
@@ -2937,6 +2946,9 @@ export type CalendarRangeInput = {
 export type CalendarRangeView = {
 	items: CalendarProjectionItemView[],
 };
+
+/**  The user's reply to an invite (`CalendarEventAttendeeRecord.responseStatus`). */
+export type CalendarResponseStatus = "needsAction" | "declined" | "tentative" | "accepted";
 
 /**  `SearchCalendarEventsSchema`. */
 export type CalendarSearchInput = {
@@ -3015,6 +3027,17 @@ export type CalendarUpdateEventInput = {
 	isAllDay?: boolean | null,
 	targetCalendarId?: string | null,
 	color?: CalendarEventColor | null,
+};
+
+/**
+ *  A calendar provider refused a write for good (`calendar:write-failed`, #7367), such as one to a
+ *  calendar the account can only read: the renderer tells the user, with `message` in the app's
+ *  locale.
+ */
+export type CalendarWriteFailedEvent = {
+	sourceType: string,
+	sourceId: string,
+	message: string,
 };
 
 /**  `CanvasCanUploadAssetResponse`. */
@@ -3534,6 +3557,15 @@ export type DayTaskView = {
 	isOverdue: boolean,
 };
 
+/**
+ *  A `memry://` link to a note, task, canvas, journal day or calendar event arrived from outside
+ *  the app while a vault is open (`deep_link::DeepLinkRouter`). The main page opens `url` as a
+ *  click on it does; it is untrusted input and only navigates.
+ */
+export type DeepLinkOpenRequestedEvent = {
+	url: string,
+};
+
 /**  `CreatePropertyDefinitionSchema`, and `UpdatePropertyDefinitionSchema` with `type` left out. */
 export type DefinitionInput = {
 	name: string,
@@ -3728,6 +3760,8 @@ export type ExportNoteInput = {
 	noteId: string,
 	/**  On when absent. */
 	includeMetadata?: boolean | null,
+	includeProperties?: boolean | null,
+	includeComments?: boolean | null,
 	/**  The PDF page; the HTML export ignores it. */
 	pageSize?: PageSize | null,
 	/**  Off when absent. */
@@ -8695,7 +8729,7 @@ export type VaultMergeTarget = {
  *    the user made or queued there, which a re-import would hide, so it offers none.
  *  - `more` says a list notice had more items than [`LISTED`].
  */
-export type VaultNotice = { kind: "configUnreadable"; path: string } | { kind: "watchLimit" } | { kind: "undecidedFiles"; paths: string[]; more: boolean } | { kind: "keptRemovals"; notes: KeptRemoval[]; more: boolean } | { kind: "journalDaysHeld"; folders: string[] } | { kind: "journalChangeWaits"; from: string; to: string; holds: ChangeHold } | { kind: "movesWait"; notes: WaitingMove[]; more: boolean } | { kind: "journalDaysRenamed"; days: RenamedDay[]; more: boolean } | { kind: "electronNotImported"; createdHere: boolean };
+export type VaultNotice = { kind: "configUnreadable"; path: string } | { kind: "fieldRenameStopped"; from: string; to: string } | { kind: "watchLimit" } | { kind: "undecidedFiles"; paths: string[]; more: boolean } | { kind: "keptRemovals"; notes: KeptRemoval[]; more: boolean } | { kind: "journalDaysHeld"; folders: string[] } | { kind: "journalChangeWaits"; from: string; to: string; holds: ChangeHold } | { kind: "movesWait"; notes: WaitingMove[]; more: boolean } | { kind: "journalDaysRenamed"; days: RenamedDay[]; more: boolean } | { kind: "electronNotImported"; createdHere: boolean };
 
 /**  The open vault's notices, as a window reads them. */
 export type VaultNoticeList = {

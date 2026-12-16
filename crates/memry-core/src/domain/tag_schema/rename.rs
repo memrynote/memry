@@ -9,7 +9,7 @@
 
 use std::collections::BTreeMap;
 
-use rusqlite::Connection;
+use rusqlite::{Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -47,7 +47,11 @@ pub fn recorded(conn: &Connection) -> Result<Option<RecordedRename>, StorageErro
     let Some(raw) = read_meta(conn, JOB)? else {
         return Ok(None);
     };
-    let job = serde_json::from_str::<Value>(&raw).ok().and_then(|value| {
+    Ok(Some(parse(&raw)))
+}
+
+fn parse(raw: &str) -> RecordedRename {
+    let job = serde_json::from_str::<Value>(raw).ok().and_then(|value| {
         let text = |key: &str| value.get(key)?.as_str().map(str::to_owned);
         Some(FieldRenameJob {
             from: text("from")?,
@@ -55,10 +59,55 @@ pub fn recorded(conn: &Connection) -> Result<Option<RecordedRename>, StorageErro
             run_id: text("runId").unwrap_or_else(|| "resume".to_owned()),
         })
     });
-    Ok(Some(match job {
+    match job {
         Some(job) => RecordedRename::Job(job),
         None => RecordedRename::Unreadable(format!("{} bytes that are not a job", raw.len())),
-    }))
+    }
+}
+
+/// Under the desktop rename claim, release a legacy project job without replaying or
+/// undoing partial edits. Move the original bytes, including fields unknown to this build.
+pub(crate) fn set_aside(conn: &Connection, expected: &FieldRenameJob) -> Result<(), StorageError> {
+    if let Some(raw) = read_meta(conn, JOB)?
+        && parse(&raw) == RecordedRename::Job(expected.clone())
+        && conn
+            .execute(
+                "UPDATE meta SET key = 'tags.fieldRenameRecovery.' || hex(randomblob(16))
+                 WHERE key = ?1 AND value = ?2",
+                [JOB, &raw],
+            )
+            .map_err(failed)?
+            == 1
+    {
+        return Ok(());
+    }
+    Err(StorageError::Failed {
+        what: "field rename changed before recovery".to_owned(),
+    })
+}
+
+/// The most recent job set aside on this device, for the vault's warning on reopen.
+pub(crate) fn recovery(conn: &Connection) -> Result<Option<FieldRenameJob>, StorageError> {
+    let raw: Option<String> = conn
+        .query_row(
+            "SELECT value FROM meta WHERE key GLOB 'tags.fieldRenameRecovery.*'
+             ORDER BY rowid DESC LIMIT 1",
+            [],
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(failed)?;
+    match raw.as_deref().map(parse) {
+        Some(RecordedRename::Job(job)) => Ok(Some(job)),
+        Some(RecordedRename::Unreadable(what)) => Err(StorageError::Failed { what }),
+        None => Ok(None),
+    }
+}
+
+fn failed(error: rusqlite::Error) -> StorageError {
+    StorageError::Failed {
+        what: error.to_string(),
+    }
 }
 
 pub fn record(conn: &Connection, job: &FieldRenameJob) -> Result<(), StorageError> {
@@ -70,9 +119,7 @@ pub fn record(conn: &Connection, job: &FieldRenameJob) -> Result<(), StorageErro
 
 pub fn finish(conn: &Connection) -> Result<(), StorageError> {
     conn.execute("DELETE FROM meta WHERE key = ?1", [JOB])
-        .map_err(|error| StorageError::Failed {
-            what: error.to_string(),
-        })?;
+        .map_err(failed)?;
     Ok(())
 }
 

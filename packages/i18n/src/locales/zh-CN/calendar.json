@@ -182,7 +182,8 @@
       "couldNotEditThisEventTryAgain": "无法编辑此日程。请重试。",
       "failedToDeleteEvent": "无法删除日程",
       "couldNotUnsnoozeInboxItem": "无法取消延后。",
-      "couldNotRescheduleInboxItem": "无法重新安排。"
+      "couldNotRescheduleInboxItem": "无法重新安排。",
+      "writeNotSynced": "更改未保存到你的日历"
     },
     "inboxSnoozePopover": {
       "title": "已延后的收件箱条目",

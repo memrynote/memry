@@ -22,6 +22,7 @@ pub mod report;
 pub mod scratch;
 pub mod secrets;
 pub mod secrets_import;
+pub mod templates_legacy;
 pub mod vault_db;
 pub mod vault_evidence;
 pub mod vault_prep;

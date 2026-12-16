@@ -13,8 +13,8 @@ use memry_desktop::calendar_providers::caldav_discover::ConnectCode;
 use memry_desktop::calendar_providers::caldav_transport::{
     CaldavHttp, DavRequest, MAX_BODY, TIMEOUT, Transport, TransportError,
 };
+use memry_desktop::calendar_providers::calendar_change::OnCalendarChanged;
 use memry_desktop::calendar_providers::credentials::ProviderCredentials;
-use memry_desktop::calendar_providers::google_sync::OnCalendarChanged;
 use reqwest::Method;
 use url::Url;
 

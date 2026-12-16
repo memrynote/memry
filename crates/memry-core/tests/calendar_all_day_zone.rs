@@ -82,6 +82,7 @@ fn a_google_all_day_event_shows_and_saves_on_its_own_day_west_of_utc() {
                 timezone: None,
                 color: None,
                 is_primary: true,
+                access_role: None,
             },
             vec![],
             "America/Chicago".into(),

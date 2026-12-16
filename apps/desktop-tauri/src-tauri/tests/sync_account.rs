@@ -219,6 +219,7 @@ fn sync_logout_forgets_google_calendar_tokens_when_the_account_teardown_fails() 
                 timezone: None,
                 color: None,
                 is_primary: true,
+                access_role: None,
             },
             Vec::new(),
             "UTC".into(),

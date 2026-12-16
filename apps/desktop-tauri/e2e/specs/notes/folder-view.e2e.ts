@@ -65,13 +65,14 @@ test.describe('Folder View', () => {
     await toggleColumn(page, 'status')
     await toggleColumn(page, 'priority')
 
-    await expect(page.locator('th').filter({ hasText: 'Status' })).toBeVisible()
-    await expect(page.locator('th').filter({ hasText: 'Priority' })).toBeVisible()
+    // A custom property's header is its frontmatter key as the user spelled it (#7656).
+    await expect(page.locator('th').filter({ hasText: 'status' })).toBeVisible()
+    await expect(page.locator('th').filter({ hasText: 'priority' })).toBeVisible()
     // Each value is read under its own header: Alpha's `active` is also a tag, and `4` can sit in
-    // a date, so only the Status and Priority cells can satisfy these.
+    // a date, so only the status and priority cells can satisfy these.
     for (const note of PROJECT_NOTES) {
-      await expect(await cellUnder(page, note.title, 'Status')).toHaveText(note.status)
-      await expect(await cellUnder(page, note.title, 'Priority')).toHaveText(String(note.priority))
+      await expect(await cellUnder(page, note.title, 'status')).toHaveText(note.status)
+      await expect(await cellUnder(page, note.title, 'priority')).toHaveText(String(note.priority))
     }
   })
 

@@ -182,7 +182,8 @@
       "couldNotEditThisEventTryAgain": "Hindi ma-edit ang kaganapang ito. Subukan ulit.",
       "failedToDeleteEvent": "Hindi matanggal ang kaganapan",
       "couldNotUnsnoozeInboxItem": "Hindi ma-unsnooze.",
-      "couldNotRescheduleInboxItem": "Hindi ma-reschedule."
+      "couldNotRescheduleInboxItem": "Hindi ma-reschedule.",
+      "writeNotSynced": "Hindi na-save ang pagbabago sa calendar mo"
     },
     "inboxSnoozePopover": {
       "title": "Naka-snooze na item sa inbox",

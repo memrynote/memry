@@ -13,7 +13,7 @@ import { repoRoot } from './paths.mjs'
 
 export const temmlTablesTarget = join(
   repoRoot,
-  'crates/memry-desktop/src/web/extract/elements/math/temml/tables.json'
+  'crates/memry-web/src/web/extract/elements/math/temml/tables.json'
 )
 
 const require = createRequire(join(dist, 'x.js'))

@@ -182,7 +182,8 @@
       "couldNotEditThisEventTryAgain": "Не удалось изменить это событие. Попробуйте ещё раз.",
       "failedToDeleteEvent": "Не удалось удалить событие",
       "couldNotUnsnoozeInboxItem": "Не удалось вернуть элемент во входящие.",
-      "couldNotRescheduleInboxItem": "Не удалось перенести."
+      "couldNotRescheduleInboxItem": "Не удалось перенести.",
+      "writeNotSynced": "Изменение не сохранено в календаре"
     },
     "inboxSnoozePopover": {
       "title": "Отложенный элемент во входящих",

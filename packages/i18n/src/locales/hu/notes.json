@@ -1086,6 +1086,8 @@
     "selectPageSize": "Oldalméret kiválasztása",
     "options": "Opciók",
     "includeMetadata": "Metaadatok (címkék, dátumok) szerepeltetése",
+    "includeProperties": "Tulajdonságok hozzáadása",
+    "includeComments": "Megjegyzések hozzáadása",
     "exporting": "Exportálás…",
     "exported": "Exportálva!",
     "export": "Exportálás",

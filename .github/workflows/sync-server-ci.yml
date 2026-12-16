@@ -3,8 +3,6 @@ name: Sync Server CI
 on:
   pull_request:
   push:
-    # Branch filter keeps `push` off gh-readonly-queue/* refs, where it would share a concurrency
-    # group with the merge_group run and cancel it, ejecting the PR from the queue.
     branches:
       - main
       - feat/tauri-v2
@@ -32,8 +30,6 @@ on:
       - 'pnpm-workspace.yaml'
       - 'turbo.json'
       - '.github/workflows/sync-server-ci.yml'
-  # The merge queue (feat/tauri-v2) runs the full matrix on the merge-group commit; `paths` do not apply.
-  merge_group:
   workflow_dispatch:
 
 permissions:
@@ -51,7 +47,7 @@ env:
   TURBO_TELEMETRY_DISABLED: 1
 
 jobs:
-  # The one check name a ruleset requires for this workflow (merge queue, #3517). It is the only
+  # The one check name a ruleset requires for this workflow (feat/tauri-v2 PRs, #3517). It is the only
   # job: it detects changed paths, then runs the work or skips it. A job with no work steps run
   # still passes, so a PR that touches no protected path reports green. Every trigger runs it, so
   # PRs into main and pushes also see this name; main requires no checks.
@@ -158,15 +154,15 @@ jobs:
         id: image
         run: echo "os=${ImageOS:?ImageOS is unset, so the cargo cache key cannot name the image}" >> "$GITHUB_OUTPUT"
 
-      # Saves only on refs/heads/feat/tauri-v2, like rust-ci.yml: every other ref restores what it saved
-      # and writes nothing (per-ref saves filled the repo's 10 GB cache cap).
       - name: Cache cargo
         if: steps.paths.outputs.changed == 'true'
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: crates
           key: harness-${{ steps.image.outputs.os }}
-          save-if: ${{ github.ref == 'refs/heads/feat/tauri-v2' }}
+          # Saves nothing: the repo's 10 GB cache cap keeps room only for the entries Rust CI's PR legs
+          # restore (#7682). It restores an entry an earlier run saved while one is left.
+          save-if: false
 
       - name: Build the core device
         if: steps.paths.outputs.changed == 'true'

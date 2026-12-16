@@ -55,6 +55,33 @@ pub fn get_entry(open: &OpenVault, id: &str) -> Result<Option<NoteView>, NotesEr
     }
 }
 
+/// The export dialog serves notes and journal days. Only the latter hide the day key.
+pub fn get_for_export(
+    open: &OpenVault,
+    id: &str,
+    telemetry: Option<&Service>,
+    service: &super::service::NotesService,
+    include_properties: bool,
+) -> Result<Option<NoteView>, NotesError> {
+    let Some(listed) = open.vault.note_files().entry_by_id(id)? else {
+        return Ok(None);
+    };
+    let journal = listed.journal_date.is_some();
+    let mut entry = recorded(open, note_of(open, listed, telemetry)?);
+    if journal
+        && include_properties
+        && let Some(note) = &mut entry
+    {
+        note.properties = service
+            .properties(open, id)?
+            .into_iter()
+            .filter(|p| p.name != "date")
+            .map(|p| (p.name, p.value))
+            .collect();
+    }
+    Ok(entry)
+}
+
 /// The note's title, `None` as [`get`] answers it: no live note with that id and a row, or its
 /// file is gone. Neither its text is read nor its size class recorded.
 pub fn title(open: &OpenVault, note_id: &str) -> Result<Option<String>, NotesError> {

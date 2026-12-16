@@ -182,7 +182,8 @@
       "couldNotEditThisEventTryAgain": "Kunne ikke redigere denne hendelsen. Prøv igjen.",
       "failedToDeleteEvent": "Kunne ikke slette hendelsen",
       "couldNotUnsnoozeInboxItem": "Kunne ikke oppheve slumringen.",
-      "couldNotRescheduleInboxItem": "Kunne ikke endre tidspunktet."
+      "couldNotRescheduleInboxItem": "Kunne ikke endre tidspunktet.",
+      "writeNotSynced": "Endringen ble ikke lagret i kalenderen din"
     },
     "inboxSnoozePopover": {
       "title": "Slumret innbokselement",
