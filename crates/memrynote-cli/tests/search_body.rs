@@ -29,7 +29,9 @@ use memry_desktop::vault::consumer::identity::NoteIdentity;
 use serde_json::Value;
 use vault_env::Env;
 
+#[cfg(unix)]
 const DAY: &str = "2026-12-15";
+#[cfg(unix)]
 const DAY_ID: &str = "j2026-12-15";
 
 /// The public half of [`device_key::with_device_key`]'s key, as the app writes it.
