@@ -5,14 +5,13 @@ import { cliBinary, sandbox } from "./cli/test-support";
 import { addDays, localDate } from "./dates";
 import { listWrite } from "./list-write";
 import {
+  completeTask,
   createTask,
   deleteTask,
   listProjects,
   listTasks,
-  setCompleted,
   taskChanges,
   tasksBySection,
-  undoable,
   undoComplete,
   updateTask,
 } from "./tasks";
@@ -99,6 +98,16 @@ describe("tasks against the real CLI", () => {
     expect(sections.today.map((task) => task.id)).toEqual([id]);
   });
 
+  /** Complete Task, then its Undo with the `undo` the completion printed. */
+  async function completeThenUndo(id: string, between?: (nextId?: string) => Promise<unknown>) {
+    const task = await listed(id);
+    const completion = await completeTask(cli, id);
+    expect((await record(id)).completedAt).toEqual(expect.any(String));
+    if (!completion.undo) throw new Error(`Completing ${id} printed no undo`);
+    await between?.(completion.nextId);
+    return { completion, undone: undoComplete(cli, task, completion.undo) };
+  }
+
   it("completes a task and Undo leaves it open with every field unchanged, a custom status included", async () => {
     const { id } = await createTask(
       cli,
@@ -114,48 +123,73 @@ describe("tasks against the real CLI", () => {
     const before = await record(id);
     expect(before.statusId).toBe(doing?.id);
 
-    const task = await listed(id);
-    expect(undoable(task)).toBe(true);
-    await setCompleted(cli, id, true);
-    expect((await record(id)).completedAt).toEqual(expect.any(String));
-    expect((await listTasks(cli)).tasks.some((open) => open.id === id)).toBe(false);
-    await undoComplete(cli, task);
+    const { undone } = await completeThenUndo(id, async () =>
+      expect((await listTasks(cli)).tasks.some((open) => open.id === id)).toBe(false),
+    );
+    await undone;
     expect(await record(id)).toEqual({ ...before, modifiedAt: expect.any(String) });
   });
 
-  it("offers no Undo for a repeating task, whose completion rolls the series, and refuses one", async () => {
-    const repeat = JSON.stringify({
-      frequency: "daily",
-      interval: 1,
-      endType: "never",
-      createdAt: new Date().toISOString(),
-    });
+  /** A task due today that repeats with `repeat`, and its record. */
+  const repeating = async (title: string, repeat: Record<string, unknown>) => {
     const { id } = (await runMemry(cli, ["tasks", "create"], {
-      positionals: ["Daily standup"],
-      flags: { due: day(0), repeat },
+      positionals: [title],
+      flags: { due: day(0), repeat: JSON.stringify({ createdAt: new Date().toISOString(), ...repeat }) },
     })) as { id: string };
-    const task = await listed(id);
-    expect(task.repeating).toBe(true);
-    expect(undoable(task)).toBe(false);
-    await setCompleted(cli, id, true);
-    await expect(undoComplete(cli, task)).rejects.toThrow(/repeating/);
-    const series = ((await runMemry(cli, ["tasks", "list", "--completed"])) as Record<string, unknown>[]).filter(
-      (row) => row.title === "Daily standup",
+    return { id, before: await record(id) };
+  };
+
+  /** Every task titled `title`, completed ones included. */
+  const series = async (title: string) =>
+    ((await runMemry(cli, ["tasks", "list", "--completed"])) as Record<string, unknown>[]).filter(
+      (row) => row.title === title,
     );
-    // This occurrence stays done, and exactly one next occurrence is open: an Undo would leave two open.
-    expect(series.map((row) => [row.id === id, row.completedAt === null, row.repeatConfig === null])).toEqual([
-      [true, false, true],
-      [false, true, false],
-    ]);
+
+  it("Undo after completing a weekly task leaves one open task with its series and no next occurrence", async () => {
+    const { id, before } = await repeating("Weekly review", { frequency: "weekly", interval: 1, endType: "never" });
+    expect((await listed(id)).repeating).toBe(true);
+    const { completion, undone } = await completeThenUndo(id);
+    expect(completion.nextId).toEqual(expect.any(String));
+    expect(completion.nextId).not.toBe(id);
+    expect(await undone).toMatchObject({ id, repeating: true });
+    expect((await series("Weekly review")).map((row) => row.id)).toEqual([id]);
+    expect(await record(id)).toEqual({ ...before, modifiedAt: expect.any(String) });
+    expect(await record(completion.nextId ?? "")).toBeNull();
+  });
+
+  it("Undo after completing the last occurrence of a count-limited series brings the series back", async () => {
+    const { id, before } = await repeating("Three sessions", {
+      frequency: "weekly",
+      interval: 1,
+      endType: "count",
+      endCount: 3,
+      completedCount: 2,
+    });
+    const { completion, undone } = await completeThenUndo(id);
+    expect(completion.nextId).toBeUndefined();
+    await undone;
+    expect(before.repeatConfig).toMatchObject({ endCount: 3, completedCount: 2 });
+    expect((await series("Three sessions")).map((row) => row.id)).toEqual([id]);
+    expect(await record(id)).toEqual({ ...before, modifiedAt: expect.any(String) });
+  });
+
+  it("refuses Undo with the CLI's reason once the next occurrence was edited, and keeps both", async () => {
+    const { id } = await repeating("Daily standup", { frequency: "daily", interval: 1, endType: "never" });
+    const { completion, undone } = await completeThenUndo(id, (nextId) =>
+      updateTask(cli, nextId ?? "", { priority: 3 }),
+    );
+    await expect(undone).rejects.toThrow(/^refused: task \S+ was edited, completed or given subtasks since the roll/);
+    expect((await record(id)).completedAt).toEqual(expect.any(String));
+    expect(await record(completion.nextId ?? "")).toMatchObject({ completedAt: null, priority: 3 });
   });
 
   it("reopens with the project's own status when the task moved to another project before Undo", async () => {
     const { id } = await createTask(cli, fields("Moved", { projectId: work, dueDate: day(0) }));
     await runMemry(cli, ["tasks", "move"], { positionals: [id], flags: { status: `${work}-in-progress` } });
-    const task = await listed(id);
-    await setCompleted(cli, id, true);
-    await runMemry(cli, ["tasks", "move"], { positionals: [id], flags: { project: "inbox" } });
-    await undoComplete(cli, task);
+    const { undone } = await completeThenUndo(id, () =>
+      runMemry(cli, ["tasks", "move"], { positionals: [id], flags: { project: "inbox" } }),
+    );
+    await undone;
     expect(await record(id)).toMatchObject({ projectId: "inbox", statusId: "inbox-todo", completedAt: null });
   });
 
@@ -165,10 +199,10 @@ describe("tasks against the real CLI", () => {
     })) as { id: string };
     const { id } = await createTask(cli, fields("Waiting on it", { projectId: work, dueDate: day(0) }));
     await runMemry(cli, ["tasks", "move"], { positionals: [id], flags: { status } });
-    const task = await listed(id);
-    await setCompleted(cli, id, true);
-    await runMemry(cli, ["projects", "status-delete", "--yes"], { positionals: [status] });
-    await undoComplete(cli, task);
+    const { undone } = await completeThenUndo(id, () =>
+      runMemry(cli, ["projects", "status-delete", "--yes"], { positionals: [status] }),
+    );
+    await undone;
     expect((await record(id)).completedAt).toBeNull();
   });
 
