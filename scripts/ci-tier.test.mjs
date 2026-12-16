@@ -1892,7 +1892,7 @@ describe('ci tier post-merge lookup', () => {
   // 4353682765 changed Cargo.lock but its writers did not finish. aced80d202
   // touches only the renderer; 4265348a7a then changes Rust without changing a key.
   for (const workflow of ['rust-ci', 'desktop-tauri-ci']) {
-    it(`carries unfinished Cargo warm work through a renderer push in ${workflow}`, () => {
+    it(`keeps root Cargo config and unfinished Cargo warm work eligible in ${workflow}`, () => {
       const dir = mkdtempSync(join(scratch, 'push-'))
       const action = readFileSync(join(tierDir, 'action.yml'), 'utf8')
         .split('      run: |\n')[1]
@@ -1954,6 +1954,7 @@ case "$1" in
     if [ "$4" = 7dc18abe27 ]; then files+=(crates/Cargo.lock); fi
     if [ "$4" != aced80d202 ]; then files+=(apps/desktop-tauri/src/renderer/onboarding.ts); fi
     if [ "$5" = 4265348a7a ]; then files+=(crates/memrynote-cli/src/properties.rs); fi
+    if [ "$5" = config-only ]; then files=(.cargo/config.toml); fi
     if [ "$2" = --name-only ]; then printf '%s\\n' "\${files[@]}"; exit 0; fi
     for file in "\${files[@]}"; do
       for path in "\${@:7}"; do [[ "$file" == \${path#:(glob)} ]] && exit 1; done
@@ -1964,6 +1965,10 @@ exit 0
 `,
         { mode: 0o755 }
       )
+      assert.deepEqual(run('aced80d202', 'aced80d202', 'config-only'), {
+        eligible: true,
+        warm: true
+      })
       assert.deepEqual(run('7dc18abe27', '4353682765', 'aced80d202'), {
         eligible: true,
         warm: true
