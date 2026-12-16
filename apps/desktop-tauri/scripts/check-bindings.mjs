@@ -17,7 +17,17 @@ function snapshot() {
       '-z',
       '--cached',
       '--others',
-      '--exclude-standard',
+      // A local ignore rule can hide a live Rust module. Prune build trees explicitly
+      // instead; these exclusions apply only to untracked files.
+      '--exclude=/crates/target/',
+      '--exclude=/crates/memry-core/fuzz/target/',
+      `--exclude=/${app}/src-tauri/target/`,
+      `--exclude=/${app}/src-tauri/gen/`,
+      `--exclude=/${app}/src-tauri/binaries/`,
+      `--exclude=/${app}/src-tauri/resources/pdfium/`,
+      '--exclude=node_modules/',
+      '--exclude=.turbo/',
+      '--exclude=/packages/contracts/dist/',
       '--',
       'crates',
       'rust-toolchain.toml',
@@ -57,6 +67,9 @@ function snapshot() {
   // Keep local change times out of the shared key, but detect edits reverted during Cargo.
   const stamps = createHash('sha256')
   for (const path of files) {
+    if (/(^|\/)(\.env[^/]*|\.dev\.vars|credentials(?:\.toml)?|[^/]*\.(pem|key|p12))$/i.test(path)) {
+      throw new Error('private local file in input tree')
+    }
     const file = join(root, path)
     const stat = statSync(file, { bigint: true })
     if (!stat.isFile()) throw new Error(`not a regular file: ${path}`)
@@ -87,7 +100,13 @@ function check() {
 }
 
 function main() {
-  if (process.env.CI !== undefined) return check()
+  // A target runner can exit successfully without ever executing the exporter.
+  if (
+    process.env.CI !== undefined ||
+    Object.keys(process.env).some((key) => /^CARGO_TARGET_.+_RUNNER$/i.test(key))
+  ) {
+    return check()
+  }
   let before, marker
   try {
     before = snapshot()
