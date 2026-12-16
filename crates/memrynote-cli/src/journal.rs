@@ -4,7 +4,8 @@
 //! The reads list the days the vault's index holds a file for and print what the TypeScript
 //! computed from them: each day as `readNote`'s record ([`record`]), the heatmap, the year's
 //! counts, the tags and the streak. `write`, `append` and `delete` go through the app's own day
-//! operations on the headless writer (`NotesService::update_day`, `delete_day`). `context`
+//! operations on the headless writer (`NotesService::update_day`, `append_line_to_day`,
+//! `delete_day`). `context`
 //! reads the tasks and `properties` the property definitions, so both open the domain.
 
 use std::collections::{BTreeSet, HashMap};
@@ -113,29 +114,29 @@ fn write(
             };
             json!({ "success": success })
         }
-        Some(verb @ ("write" | "append")) => {
+        Some("write") => {
+            let date = require_first(&parsed.positionals, "journal date")?;
+            let update = DayUpdate {
+                date: date.to_owned(),
+                content: Some(positional(parsed, 1).unwrap_or_default().to_owned()),
+                ..DayUpdate::default()
+            };
+            writer
+                .notes
+                .update_day(&writer.open, update)
+                .map_err(notes_error)?;
+            day_record(vault, date)?
+        }
+        Some("append") => {
             let date = require_first(&parsed.positionals, "journal date")?;
             let given = positional(parsed, 1).unwrap_or_default();
-            // `upsertJournal`: `append` puts its text on a line of its own after the day's
-            // (`notes.update`), and an empty one leaves the day as it is.
-            let content = match (verb, day(vault, date)?) {
-                ("append", Some(_)) if given.is_empty() => None,
-                ("append", Some(row)) => {
-                    let body = record(&vault.root, &row)?["content"].clone();
-                    let body = body.as_str().unwrap_or_default();
-                    Some(js_trim(&format!("{body}\n{given}")).to_owned())
-                }
-                _ => Some(given.to_owned()),
-            };
-            if let Some(content) = content {
-                let update = DayUpdate {
-                    date: date.to_owned(),
-                    content: Some(content),
-                    ..DayUpdate::default()
-                };
+            // `upsertJournal`: the text on a line of its own after the day's, joined in the
+            // day's write turn to the text that turn reads (#7733); an empty one leaves a day as
+            // it is.
+            if !given.is_empty() || day(vault, date)?.is_none() {
                 writer
                     .notes
-                    .update_day(&writer.open, update)
+                    .append_line_to_day(&writer.open, date, given)
                     .map_err(notes_error)?;
             }
             day_record(vault, date)?

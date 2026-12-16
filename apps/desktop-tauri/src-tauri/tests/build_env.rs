@@ -4,7 +4,7 @@
 #[path = "../build_env.rs"]
 mod subject;
 
-use self::subject::{Inputs, environment, parse_env_file, resolve};
+use self::subject::{Inputs, environment, parse_env_file, read_env_file, resolve};
 
 fn run(
     profile: &str,
@@ -154,4 +154,22 @@ fn the_update_feed_reaches_the_app_trimmed_and_a_blank_one_does_not() {
         ("MEMRY_UPDATE_FEED_URL", " "),
     ];
     assert!(run("release", false, &blank_in_production, None).is_ok());
+}
+
+#[test]
+fn only_an_env_file_that_exists_is_watched() {
+    let dir = std::env::temp_dir().join(format!("memry-build-env-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join(".env.staging");
+    let _ = std::fs::remove_file(&file);
+    assert_eq!(read_env_file(&dir, "staging"), (None, None));
+    std::fs::write(&file, "SYNC_SERVER_URL=https://sync\n").unwrap();
+    assert_eq!(
+        read_env_file(&dir, "staging"),
+        (
+            Some("SYNC_SERVER_URL=https://sync\n".to_owned()),
+            Some(file)
+        )
+    );
+    std::fs::remove_dir_all(&dir).unwrap();
 }

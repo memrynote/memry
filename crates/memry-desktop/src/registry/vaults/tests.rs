@@ -27,13 +27,13 @@ fn iso_millis_matches_to_iso_string() {
 fn the_first_opened_vault_is_the_default_and_a_reopen_keeps_everything_else() {
     let dir = tempfile::tempdir().expect("dir");
     let registry = registry_in(dir.path(), None);
-    let first = registry
+    let (first, _) = registry
         .record_open("/v/a", 1_767_323_045_678, 0)
         .expect("open a");
     assert!(first.is_default);
     assert_eq!(first.name, "a");
     assert_eq!(first.last_opened, "2026-01-02T03:04:05.678Z");
-    let second = registry
+    let (second, _) = registry
         .record_open("/v/b", 1_767_323_046_000, 0)
         .expect("open b");
     assert!(
@@ -41,7 +41,7 @@ fn the_first_opened_vault_is_the_default_and_a_reopen_keeps_everything_else() {
         "only the first vault becomes the default"
     );
     assert_eq!(registry.current().as_deref(), Some("/v/b"));
-    let again = registry
+    let (again, _) = registry
         .record_open("/v/a", 1_767_323_047_000, 0)
         .expect("reopen a");
     assert!(again.is_default);

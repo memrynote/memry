@@ -9,7 +9,7 @@ on:
     types: [opened, synchronize, reopened, labeled]
   # A push to feat/tauri-v2 tests nothing (#7681): the PR run is the only gate before a merge, and the
   # 6-hourly schedule runs the full matrix on the merged SHA. It runs only the two jobs that write the
-  # sccache objects PRs read, Static checks and Build debug (linux-x64), so the objects refill after
+  # sccache objects PRs read, IPC bindings and Build debug (linux-x64), so the objects refill after
   # each merge that changes Rust instead of once a day (#7682: the schedule fired 1-2 times a day, and
   # after an eviction PRs read a cold cache until then).
   push:
@@ -170,8 +170,7 @@ jobs:
     name: Static checks
     needs: plan
     # On the schedule too: the PR ran it on its head, not on the merged SHA (as for renderer-tests).
-    # On a push to feat/tauri-v2 as well, as an sccache writer (see `on.push`).
-    if: ${{ !cancelled() && (needs.plan.outputs.post_merge != 'covered' || github.event_name == 'push') && (needs.plan.outputs.paths == 'true' || needs.plan.result == 'failure') && ((github.event.action != 'labeled' && !(github.event.action == 'opened' && github.base_ref != 'main' && contains(github.event.pull_request.labels.*.name, 'full-ci'))) || (github.event.action == 'labeled' && github.base_ref != 'main' && github.event.label.name == 'full-ci')) }}
+    if: ${{ !cancelled() && needs.plan.outputs.post_merge != 'covered' && (needs.plan.outputs.paths == 'true' || needs.plan.result == 'failure') && ((github.event.action != 'labeled' && !(github.event.action == 'opened' && github.base_ref != 'main' && contains(github.event.pull_request.labels.*.name, 'full-ci'))) || (github.event.action == 'labeled' && github.base_ref != 'main' && github.event.label.name == 'full-ci')) }}
     runs-on: ubuntu-22.04
     timeout-minutes: 40
     steps:
@@ -215,32 +214,6 @@ jobs:
         with:
           node-version-file: .nvmrc
 
-      - name: Install Linux system libraries
-        uses: ./.github/actions/apt-install
-        timeout-minutes: 12
-        with:
-          packages: >-
-            libwebkit2gtk-4.1-dev libsoup-3.0-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev libxdo-dev libsecret-1-dev libfontconfig1-dev patchelf
-
-      - name: Setup Rust
-        id: rust
-        uses: dtolnay/rust-toolchain@stable
-        timeout-minutes: 5
-        continue-on-error: true
-        with:
-          toolchain: '1.98.1'
-
-      # One retry: a stalled rustup download is cut at 5 min and run again.
-      - name: Setup Rust (retry)
-        if: steps.rust.outcome == 'failure'
-        uses: dtolnay/rust-toolchain@stable
-        timeout-minutes: 5
-        with:
-          toolchain: '1.98.1'
-
-      - name: sccache
-        uses: ./.github/actions/sccache
-
       - name: Install dependencies
         run: pnpm install --frozen-lockfile --ignore-scripts
 
@@ -252,13 +225,10 @@ jobs:
           pnpm lint
 
       - name: Typecheck
-        # This step is also the IPC bindings check: desktop and desktop-tauri run `pnpm ipc:check` in
-        # pretypecheck.
+        # desktop-tauri's pretypecheck checks only the generated tables (`ipc:check:tables`); the
+        # bindings are built and diffed in the IPC bindings job (#7701). desktop's pretypecheck still
+        # runs its own `ipc:check` (the RPC bindings, no cargo).
         run: pnpm typecheck
-
-      - name: sccache stats
-        if: always() && env.RUSTC_WRAPPER == 'sccache'
-        run: sccache --show-stats
 
       - name: Format
         run: pnpm format:check
@@ -342,6 +312,66 @@ jobs:
       - name: Check export icons
         if: matrix.shard == 1
         run: pnpm check:export-icons
+
+  # The bindings drift check, out of Static checks: `ipc:check` builds memry-tauri-bindings (685
+  # crates, 7.5 of that job's 14.4 minutes) and diffs its output against src/generated/bindings.ts. A
+  # stale binding fails here, through the gate. It is the sccache writer Static checks was, on the push
+  # that follows a merge (see `on.push`): same cargo command and env, so the same objects.
+  ipc-bindings:
+    name: IPC bindings
+    needs: plan
+    if: ${{ !cancelled() && (needs.plan.outputs.post_merge != 'covered' || github.event_name == 'push') && (needs.plan.outputs.paths == 'true' || needs.plan.result == 'failure') && ((github.event.action != 'labeled' && !(github.event.action == 'opened' && github.base_ref != 'main' && contains(github.event.pull_request.labels.*.name, 'full-ci'))) || (github.event.action == 'labeled' && github.base_ref != 'main' && github.event.label.name == 'full-ci')) }}
+    runs-on: ubuntu-22.04
+    timeout-minutes: 40
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with: *lean-checkout
+
+      - name: Setup pnpm
+        uses: ./.github/actions/setup-pnpm
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+
+      - name: Install Linux system libraries
+        uses: ./.github/actions/apt-install
+        timeout-minutes: 12
+        with:
+          packages: >-
+            libwebkit2gtk-4.1-dev libsoup-3.0-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev libxdo-dev libsecret-1-dev libfontconfig1-dev patchelf
+
+      - name: Setup Rust
+        id: rust
+        uses: dtolnay/rust-toolchain@stable
+        timeout-minutes: 5
+        continue-on-error: true
+        with:
+          toolchain: '1.98.1'
+
+      # One retry: a stalled rustup download is cut at 5 min and run again.
+      - name: Setup Rust (retry)
+        if: steps.rust.outcome == 'failure'
+        uses: dtolnay/rust-toolchain@stable
+        timeout-minutes: 5
+        with:
+          toolchain: '1.98.1'
+
+      - name: sccache
+        uses: ./.github/actions/sccache
+
+      # The app and the workspace packages it depends on: the generators import @memry/contracts.
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile --ignore-scripts --filter "@memry/desktop-tauri..."
+
+      - name: IPC bindings are current
+        run: pnpm --filter @memry/desktop-tauri ipc:check
+
+      - name: sccache stats
+        if: always() && env.RUSTC_WRAPPER == 'sccache'
+        run: sccache --show-stats
 
   # Fast tier: linux-x64 (plus the windows-x64 and macos-arm64 legs the plan adds for a diff that can
   # break them), and only when the diff can change app behavior. Full: every leg the plan job lists
@@ -769,7 +799,7 @@ jobs:
     timeout-minutes: 45
     strategy:
       fail-fast: false
-      matrix: ${{ fromJSON(needs.plan.outputs.e2e_linux || '{"include":[{"platform":"linux-x64","os":"ubuntu-22.04","triple":"x86_64-unknown-linux-gnu","variant":"e2e","shards":8,"shard":1},{"platform":"linux-x64","os":"ubuntu-22.04","triple":"x86_64-unknown-linux-gnu","variant":"e2e","shards":8,"shard":2},{"platform":"linux-x64","os":"ubuntu-22.04","triple":"x86_64-unknown-linux-gnu","variant":"e2e","shards":8,"shard":3},{"platform":"linux-x64","os":"ubuntu-22.04","triple":"x86_64-unknown-linux-gnu","variant":"e2e","shards":8,"shard":4},{"platform":"linux-x64","os":"ubuntu-22.04","triple":"x86_64-unknown-linux-gnu","variant":"e2e","shards":8,"shard":5},{"platform":"linux-x64","os":"ubuntu-22.04","triple":"x86_64-unknown-linux-gnu","variant":"e2e","shards":8,"shard":6},{"platform":"linux-x64","os":"ubuntu-22.04","triple":"x86_64-unknown-linux-gnu","variant":"e2e","shards":8,"shard":7},{"platform":"linux-x64","os":"ubuntu-22.04","triple":"x86_64-unknown-linux-gnu","variant":"e2e","shards":8,"shard":8},{"platform":"linux-x64","os":"ubuntu-22.04","triple":"x86_64-unknown-linux-gnu","variant":"e2e","shards":8,"multis":2,"multi":1},{"platform":"linux-x64","os":"ubuntu-22.04","triple":"x86_64-unknown-linux-gnu","variant":"e2e","shards":8,"multis":2,"multi":2}]}') }}
+      matrix: ${{ fromJSON(needs.plan.outputs.e2e_linux || '{"include":[{"platform":"linux-x64","os":"ubuntu-22.04","triple":"x86_64-unknown-linux-gnu","variant":"e2e","shards":8,"shard":1},{"platform":"linux-x64","os":"ubuntu-22.04","triple":"x86_64-unknown-linux-gnu","variant":"e2e","shards":8,"shard":2},{"platform":"linux-x64","os":"ubuntu-22.04","triple":"x86_64-unknown-linux-gnu","variant":"e2e","shards":8,"shard":3},{"platform":"linux-x64","os":"ubuntu-22.04","triple":"x86_64-unknown-linux-gnu","variant":"e2e","shards":8,"shard":4},{"platform":"linux-x64","os":"ubuntu-22.04","triple":"x86_64-unknown-linux-gnu","variant":"e2e","shards":8,"shard":5},{"platform":"linux-x64","os":"ubuntu-22.04","triple":"x86_64-unknown-linux-gnu","variant":"e2e","shards":8,"shard":6},{"platform":"linux-x64","os":"ubuntu-22.04","triple":"x86_64-unknown-linux-gnu","variant":"e2e","shards":8,"shard":7},{"platform":"linux-x64","os":"ubuntu-22.04","triple":"x86_64-unknown-linux-gnu","variant":"e2e","shards":8,"shard":8},{"platform":"linux-x64","os":"ubuntu-22.04","triple":"x86_64-unknown-linux-gnu","variant":"e2e","shards":8,"multis":4,"multi":1},{"platform":"linux-x64","os":"ubuntu-22.04","triple":"x86_64-unknown-linux-gnu","variant":"e2e","shards":8,"multis":4,"multi":2},{"platform":"linux-x64","os":"ubuntu-22.04","triple":"x86_64-unknown-linux-gnu","variant":"e2e","shards":8,"multis":4,"multi":3},{"platform":"linux-x64","os":"ubuntu-22.04","triple":"x86_64-unknown-linux-gnu","variant":"e2e","shards":8,"multis":4,"multi":4}]}') }}
     defaults:
       run:
         shell: bash
@@ -864,7 +894,7 @@ jobs:
         shell: bash
     steps: *build-steps
 
-  # A third of the specs per shard on the slower arm64 runner, after a ~7-min dependency install.
+  # An eighth of the specs per shard on the slower arm64 runner, after a ~7-min dependency install.
   e2e-windows-arm64:
     name: E2E ${{ matrix.multi && (matrix.multis > 1 && format('multi {0}/{1}', matrix.multi, matrix.multis) || 'multi') || format('specs {0}/{1}', matrix.shard, matrix.shards) }} (${{ matrix.platform }})
     needs: [plan, e2e-build-windows-arm64]
@@ -982,7 +1012,7 @@ jobs:
 
       # No cargo cache: Rust CI's entry never matched here (its environment hash differs: this
       # workflow's CARGO_PROFILE_DEV_DEBUG and CARGO_INCREMENTAL), 29 of 29 runs on 15 Dec (#7682).
-      # sccache reads the objects the Static checks and Build debug jobs wrote, and writes none.
+      # sccache reads the objects the IPC bindings and Build debug jobs wrote, and writes none.
       - name: sccache
         uses: ./.github/actions/sccache
         with:
@@ -1146,6 +1176,7 @@ jobs:
       [
         plan,
         static,
+        ipc-bindings,
         renderer-tests,
         build,
         e2e-build-linux,
@@ -1188,6 +1219,9 @@ jobs:
           DETECT: CI tier
           RESULTS: ${{ join(needs.*.result, ' ') }}
           DETECT_RESULT: ${{ needs.plan.result }}
+          PATHS: ${{ needs.plan.outputs.paths }}
+          POST_MERGE: ${{ needs.plan.outputs.post_merge }}
+          IPC_BINDINGS_RESULT: ${{ needs.ipc-bindings.result }}
           E2E_BUILD_LINUX_RESULT: ${{ needs.e2e-build-linux.result }}
           E2E_LINUX_RESULT: ${{ needs.e2e-linux.result }}
           E2E_BUILD_WINDOWS_RESULT: ${{ needs.e2e-build-windows.result }}
@@ -1202,6 +1236,12 @@ jobs:
           # A skipped detection job (a noop `labeled` or `opened` run) must not read as a pass.
           if [ "$DETECT_RESULT" != success ]; then echo "::error::plan job result was $DETECT_RESULT"; exit 1; fi
           case " $RESULTS " in *" failure "*|*" cancelled "*) exit 1 ;; esac
+          # The bindings drift check starts with the tier's paths and is skipped only for a SHA a
+          # scheduled run already passed: skipped on any other run, it checked nothing.
+          if [ "$PATHS" = true ] && [ "$POST_MERGE" != covered ] && [ "$IPC_BINDINGS_RESULT" != success ]; then
+            echo "::error::IPC bindings result was $IPC_BINDINGS_RESULT"
+            exit 1
+          fi
           bash .github/actions/ci-tier/e2e-gate.sh "$E2E_BUILD_LINUX_RESULT" "$E2E_LINUX_RESULT"
           bash .github/actions/ci-tier/e2e-gate.sh "$E2E_BUILD_WINDOWS_RESULT" "$E2E_WINDOWS_RESULT"
           bash .github/actions/ci-tier/e2e-gate.sh "$E2E_BUILD_WINDOWS_ARM64_RESULT" "$E2E_WINDOWS_ARM64_RESULT"
