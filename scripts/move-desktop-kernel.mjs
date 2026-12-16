@@ -8,16 +8,29 @@
  *
  * 20-60 PRs a day touch memry-desktop, so the move is never a hand-made branch: run this on a fresh
  * `origin/feat/tauri-v2` in a worktree, check it, and merge the result in the same hour. Every step
- * converges, so a second run changes nothing. A step whose anchor is gone stops the run with the
- * file and the text it looked for: update the step, never the output.
+ * converges, so a second run on the committed move changes nothing. A step whose anchor is gone
+ * stops the run with the file and the text it looked for: update the step, never the output.
  *
  * Usage: node scripts/move-desktop-kernel.mjs [--root <worktree>], in a worktree with
  * `pnpm install` done (it runs oxfmt). It moves the files, widens the kernel items the features
  * use (`widenPrivate`, which runs `cargo check -p memry-desktop` until no privacy error is left),
- * then formats what it touched with `cargo fmt` and oxfmt.
+ * then formats what it touched with `cargo fmt` and oxfmt. It refuses a main checkout, a path below
+ * the worktree root and a tree with uncommitted changes.
+ *
+ * Tests: `node --test scripts/move-desktop-kernel.test.mjs` (pure, in CI) and, by hand after every
+ * change to this script, `node --test scripts/move-desktop-kernel.e2e.mjs`, which runs the move on
+ * a scratch worktree of HEAD. It stays out of CI because its anchors name text other PRs edit.
  */
 import { execFileSync, spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  statSync,
+  writeFileSync
+} from 'node:fs'
 import { dirname, join, posix, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -27,7 +40,11 @@ const DESKTOP = 'crates/memry-desktop'
 const KERNEL = `crates/${CRATE}`
 const GUARD = `${DESKTOP}/tests/kernel_boundary.rs`
 // This script and its test name the old paths as data: the rewrites leave them alone.
-const SELF = new Set(['scripts/move-desktop-kernel.mjs', 'scripts/move-desktop-kernel.test.mjs'])
+const SELF = new Set([
+  'scripts/move-desktop-kernel.mjs',
+  'scripts/move-desktop-kernel.test.mjs',
+  'scripts/move-desktop-kernel.e2e.mjs'
+])
 
 /** The kernel modules: the `KERNEL` list of the guard test, the one record of the kernel. */
 export function kernelModules(root) {
@@ -40,8 +57,25 @@ export function kernelModules(root) {
 export function moveKernel(root) {
   const git = (...args) =>
     execFileSync('git', ['-C', root, ...args], { encoding: 'utf8', maxBuffer: 256 << 20 })
-  if (git('rev-parse', '--git-dir').trim() === git('rev-parse', '--git-common-dir').trim()) {
+  const [top, gitDir, commonDir] = git(
+    'rev-parse',
+    '--path-format=absolute',
+    '--show-toplevel',
+    '--git-dir',
+    '--git-common-dir'
+  )
+    .trim()
+    .split('\n')
+    .map((path) => realpathSync(path))
+  if (realpathSync(root) !== top) {
+    throw new Error(`${root} is not the top of its worktree (${top}): pass the worktree root`)
+  }
+  if (gitDir === commonDir) {
     throw new Error(`${root} is a main checkout: run the move in a worktree (AGENTS.md, Git)`)
+  }
+  // The move commit holds the move alone: a stray edit would ride along in 750 files.
+  if (git('status', '--porcelain').trim()) {
+    throw new Error(`${root} has uncommitted changes: run the move on a clean worktree`)
   }
   const modules = kernelModules(root)
   const edited = new Set()
