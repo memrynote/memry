@@ -155,3 +155,18 @@ fn the_update_feed_reaches_the_app_trimmed_and_a_blank_one_does_not() {
     ];
     assert!(run("release", false, &blank_in_production, None).is_ok());
 }
+
+/// Cargo counts a watched path that does not exist as changed, so one reruns `build.rs` and
+/// recompiles this crate on every cargo command (#7754). CI has no `.env.<env>` file.
+#[test]
+fn the_build_script_watches_only_paths_that_exist() {
+    let output = std::path::Path::new(env!("OUT_DIR")).with_file_name("output");
+    let text = std::fs::read_to_string(&output).expect("read the build script's output");
+    let manifest = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+    let missing: Vec<&str> = text
+        .lines()
+        .filter_map(|line| line.strip_prefix("cargo:rerun-if-changed="))
+        .filter(|path| !manifest.join(path).exists())
+        .collect();
+    assert!(missing.is_empty(), "watched but missing: {missing:?}");
+}
