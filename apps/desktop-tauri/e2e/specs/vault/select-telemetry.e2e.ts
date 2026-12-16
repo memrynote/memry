@@ -83,16 +83,28 @@ async function flushThrough(page: Page, last: typeof opened) {
 const select = (page: Page, path: string | null) =>
   invoke<SelectResponse>(page, 'vault_select', { path })
 
-test('first selections report creation before open, and only successful user actions count', async ({
-  app,
-  page
-}) => {
-  const root = mkdtempSync(join(tmpdir(), 'memry-select-telemetry-'))
-  const direct = join(root, 'Direct')
-  const picked = join(root, 'Picked')
-  const disabled = join(root, 'Disabled')
-  for (const path of [direct, picked, disabled]) mkdirSync(path)
-  try {
+/** The selected folders, removed only after the app quits: Windows refuses to delete a vault the
+ * app still holds open. */
+const selectTest = test.extend<{ root: string; app: TauriApp }>({
+  root: async (_deps, use) => {
+    const root = mkdtempSync(join(tmpdir(), 'memry-select-telemetry-'))
+    try {
+      await use(root)
+    } finally {
+      removeDir(root)
+    }
+  },
+  // `root` first: fixtures tear down in reverse, so the app quits before its folders go.
+  app: async ({ root: _root, app }, use) => use(app)
+})
+
+selectTest(
+  'first selections report creation before open, and only successful user actions count',
+  async ({ app, page, root }) => {
+    const direct = join(root, 'Direct')
+    const picked = join(root, 'Picked')
+    const disabled = join(root, 'Disabled')
+    for (const path of [direct, picked, disabled]) mkdirSync(path)
     await invoke(page, 'telemetry_set_enabled', { enabled: true })
     // Restart with telemetry already enabled so a startup event cannot hide behind opt-out.
     await restart(app)
@@ -143,10 +155,8 @@ test('first selections report creation before open, and only successful user act
     const switched = event('opened', 'switch')
     await flushThrough(page, switched)
     expect(shipped()).toEqual([switched])
-  } finally {
-    removeDir(root)
   }
-})
+)
 
 const electronSchema = fileURLToPath(
   new URL('../../../../../crates/memry-desktop/tests/fixtures/electron-schema/', import.meta.url)
