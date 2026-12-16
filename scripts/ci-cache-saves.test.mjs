@@ -105,7 +105,9 @@ function evaluate(expression, leg, { ref, warm }) {
     .replace(/needs\.plan\.outputs\.warm/g, JSON.stringify(warm))
     .replace(/github\.ref/g, JSON.stringify(ref))
     .replace(/matrix\.(\w+)/g, (_, field) => JSON.stringify(leg[field] ?? null))
-  return runInNewContext(js)
+  // GitHub's format('{0}-x', a).
+  const format = (text, ...args) => text.replace(/\{(\d+)\}/g, (_, n) => args[n])
+  return runInNewContext(js, { format })
 }
 
 // Every rust-cache cache of rust-ci.yml: its job, key, whether the job id joins the key, save-if.
@@ -125,57 +127,86 @@ const cacheSteps = [...rust.matchAll(/uses: Swatinem\/rust-cache@v2\n((?: {8}.*\
 // The entry one leg of a cache restores and, if it writes, saves.
 const entry = (cache, leg) =>
   `v0-rust-${evaluate(`'${cache.key.replace(/\$\{\{(.*?)\}\}/g, "'+($1)+'")}'`, leg, {})}${cache.jobId ? `-${cache.job}` : ''}-${platform[leg.os]}-`
-// The legs a job of rust-ci.yml runs, as its matrix gets them from the plan job.
+// The legs a job of rust-ci.yml runs, as its matrix gets them from the plan job. test-archive-windows
+// holds the steps (a YAML anchor) of the three archive jobs, each one job per OS with partitions.
 const jobLegs = (job, legs) =>
   job === 'lint-and-test'
     ? legs.filter((l) => !l.partition)
     : job === 'rust-tests-linux'
       ? legs.filter((l) => l.partition && l.os === 'ubuntu-22.04')
-      : []
+      : ['windows-2022', 'windows-11-arm', 'macos-15']
+          .filter((os) => legs.some((l) => l.partition && l.os === os))
+          .map((os) => ({ os }))
+const feat = 'refs/heads/feat/tauri-v2'
 
 it('saves each cargo entry from one warm writer, restored by its PR legs and looked up by the plan job', () => {
+  // A warm run of feat/tauri-v2 that also runs the full matrix (the daily warm run when its SHA is
+  // untested): each entry still gets one writer, the leg marked `writer`.
   const warm = rustLegs({
-    post_merge: 'covered',
+    full: 'true',
+    macos: 'true',
+    post_merge: 'true',
     win: 'none',
     mac: 'none',
-    event: 'push',
+    event: 'schedule',
     warm: 'true'
   })
   const writers = []
   for (const cache of cacheSteps) {
     if (cache.save === 'false') continue
     for (const leg of jobLegs(cache.job, warm))
-      if (evaluate(cache.save, leg, { ref: 'refs/heads/feat/tauri-v2', warm: 'true' }))
-        writers.push(entry(cache, leg))
+      if (evaluate(cache.save, leg, { ref: feat, warm: 'true' })) writers.push(entry(cache, leg))
   }
   // One writer per entry.
   assert.deepEqual(writers, [...new Set(writers)])
   assert.deepEqual(writers.toSorted(), [
+    'v0-rust-macos-15-checks-lint-lint-and-test-Darwin-arm64-',
+    'v0-rust-macos-15-tests-test-archive-Darwin-arm64-',
     'v0-rust-ubuntu-22.04-budget-lint-and-test-Linux-x64-',
     'v0-rust-ubuntu-22.04-checks-lint-lint-and-test-Linux-x64-',
-    'v0-rust-ubuntu-22.04-tests-groups-Linux-x64-'
+    'v0-rust-ubuntu-22.04-tests-groups-Linux-x64-',
+    'v0-rust-windows-2022-checks-lint-lint-and-test-Windows_NT-x64-',
+    'v0-rust-windows-2022-tests-test-archive-Windows_NT-x64-'
   ])
-  // A Linux leg of a PR restores an entry a writer saves, and saves nothing, even on a warm run of
-  // feat/tauri-v2, whose full tier runs the same legs beside the writers.
-  const pr = rustLegs({
-    win: 'none',
-    mac: 'none',
-    event: 'pull_request',
-    base: 'feat/tauri-v2',
-    budget: 'true'
-  })
+  // The legs of a PR restore the entries the writers save and save nothing: a fast-tier PR with every
+  // optional leg, a `full-ci` PR and a PR into main (Intel). A leg writes only when marked `writer`,
+  // so the same legs of a warm full run of feat/tauri-v2 save nothing either; an archive job writes
+  // on any warm run of feat/tauri-v2, where it runs once per OS.
+  const pr = { event: 'pull_request', base: 'feat/tauri-v2', budget: 'true' }
+  const shapes = [
+    rustLegs({ ...pr, win: 'tests', mac: 'tests' }),
+    rustLegs({ ...pr, win: 'checks', mac: 'checks' }),
+    rustLegs({ ...pr, full: 'true', macos: 'true', win: 'none', mac: 'none' }),
+    rustLegs({
+      ...pr,
+      base: 'main',
+      full: 'true',
+      macos: 'true',
+      intel: 'true',
+      win: 'none',
+      mac: 'none'
+    })
+  ]
   const read = new Set()
-  for (const cache of cacheSteps)
-    for (const leg of jobLegs(cache.job, pr)) {
-      if (cache.save !== 'false')
-        for (const ref of ['refs/pull/1/merge', 'refs/heads/feat/tauri-v2'])
-          assert.ok(!evaluate(cache.save, leg, { ref, warm: 'true' }), `${cache.job} ${leg.part}`)
-      read.add(entry(cache, leg))
-    }
-  assert.deepEqual(
-    [...read].toSorted((a, b) => a.localeCompare(b)),
-    writers.toSorted()
-  )
+  for (const legs of shapes)
+    for (const cache of cacheSteps)
+      for (const leg of jobLegs(cache.job, legs)) {
+        if (cache.save !== 'false') {
+          const at = `${cache.job} ${leg.os} ${leg.part}`
+          assert.ok(!evaluate(cache.save, leg, { ref: 'refs/pull/1/merge', warm: 'true' }), at)
+          assert.ok(!evaluate(cache.save, leg, { ref: feat, warm: 'false' }), at)
+          if (cache.save.includes('matrix.writer'))
+            assert.ok(!evaluate(cache.save, leg, { ref: feat, warm: 'true' }), at)
+        }
+        read.add(entry(cache, leg))
+      }
+  // Only the full-tier-only runners stay cold: no warm run writes for them.
+  const cold = [
+    'v0-rust-macos-15-intel-checks-lint-lint-and-test-Darwin-x64-',
+    'v0-rust-windows-11-arm-checks-lint-lint-and-test-Windows_NT-arm64-'
+  ]
+  const byName = (a, b) => a.localeCompare(b)
+  assert.deepEqual([...read].toSorted(byName), [...writers, ...cold].toSorted(byName))
   // The plan job looks up every entry a writer saves.
   const warmKeys = rust
     .match(/warm-keys: \|\n((?:\s+v0-.*\n)+)/)[1]

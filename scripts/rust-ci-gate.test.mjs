@@ -550,7 +550,7 @@ describe('Rust CI gate', () => {
     for (const group of groups) assert.match(legs, new RegExp(`\\b${group}: true\\b`), group)
     for (const [, cond] of lintAndTest.matchAll(/^ {8}if: (.*)$/gm)) {
       for (const [, field] of cond.matchAll(/matrix\.([a-z]+)/g))
-        assert.ok(['os', 'partition', ...groups].includes(field), cond)
+        assert.ok(['os', 'partition', 'writer', ...groups].includes(field), cond)
       assert.doesNotMatch(cond, /matrix\.part/, cond)
     }
     // The live seams and the release read-pool test skip a PR into feat/tauri-v2 only, and never on

@@ -1048,8 +1048,18 @@ const scheduledRust = [
   ...armRust,
   ...perfRust
 ]
-// The cache-warm legs (rust-legs.jq warm_legs): the writers of the three Linux entries PRs restore.
-const warmed = ['ubuntu-22.04 seams', 'ubuntu-22.04 budget', 'ubuntu-22.04 tests app 1/1']
+// The cache-warm legs (rust-legs.jq warm_legs): the writers of the three Linux entries PRs restore,
+// and of the windows-2022 and macos-15 checks entries and (partition 1 brings in their test-archive
+// job) archive entries (#7734).
+const warmed = [
+  'ubuntu-22.04 seams',
+  'ubuntu-22.04 budget',
+  'ubuntu-22.04 tests app 1/1',
+  'windows-2022 seams',
+  'macos-15 seams',
+  'windows-2022 tests 1/10',
+  'macos-15 tests 1/4'
+]
 
 describe('ci matrices', () => {
   const shell = 'crates/memry-desktop/src/shell/paths.rs'
@@ -2047,7 +2057,17 @@ describe('ci tier cache-warm legs', () => {
     }
     const prLegs = rustLegEntries(pr).filter((leg) => leg.os === 'ubuntu-22.04')
     const prLeg = (name) => prLegs.find((leg) => legName(leg) === name)
-    const [seams, budget, app] = rustLegEntries(scheduled(true), true)
+    const [seams, budget, app, ...others] = rustLegEntries(scheduled(true), true)
+    // windows-2022 and macos-15: the PR's own seams leg and partition 1, marked `writer` (#7734).
+    const all = rustLegEntries(pr)
+    for (const { writer: otherWriter, ...leg } of others) {
+      assert.equal(otherWriter, true)
+      assert.deepEqual(
+        leg,
+        all.find((l) => legName(l) === legName(leg)),
+        legName(leg)
+      )
+    }
     // The checks entry serves the harness leg too, so its writer runs the harness steps.
     const { writer: seamsWriter, harness, ...seamsLeg } = seams
     assert.equal(seamsWriter, true)
@@ -2060,9 +2080,9 @@ describe('ci tier cache-warm legs', () => {
     assert.equal(writer, true)
     assert.deepEqual(appLeg, prLeg('ubuntu-22.04 tests app 1/1'))
     // `fill`: every other group's packages and features, as their PR legs run them.
-    const others = prLegs.filter((leg) => leg.group && leg.group !== 'app')
+    const groups = prLegs.filter((leg) => leg.group && leg.group !== 'app')
     assert.deepEqual(fill, [
-      ...new Set(others.map((leg) => `${leg.packages} --features ${leg.features}`))
+      ...new Set(groups.map((leg) => `${leg.packages} --features ${leg.features}`))
     ])
   })
 

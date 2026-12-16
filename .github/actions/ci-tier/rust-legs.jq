@@ -4,11 +4,17 @@
 # rust_budget output.
 # scripts/ci-tier.test.mjs runs it for each event. The optional --arg warm (the daily cache-warm run,
 # a warm dispatch, and a push to feat/tauri-v2 that changes a cache-key input or finds an entry
-# missing) adds the legs that save a cargo entry, the three PRs restore (#7682), each marked
-# `writer`: the ubuntu-22.04 `seams` leg (the checks entry), marked `harness` too so the entry also holds the `harness` leg's build,
-# the ubuntu-22.04 `budget` leg (the budget entry: its release build shares nothing
-# with the checks entry's debug one, #7745) and the ubuntu-22.04 `app` test leg, which also builds the core and desktop groups so its entry serves all ten Linux test legs (#7683).
-# No other OS or leg saves one.
+# missing) adds the legs that save a cargo entry PRs restore (#7682), each marked `writer`:
+# - ubuntu-22.04 `seams` (the Linux checks entry), marked `harness` too so the entry also holds the
+#   `harness` leg's build;
+# - ubuntu-22.04 `budget` (the budget entry: its release build shares nothing with the checks entry's
+#   debug one, #7745);
+# - the ubuntu-22.04 `app` test leg, which also builds the core and desktop groups so its entry
+#   serves all ten Linux test legs (#7683);
+# - windows-2022 and macos-15 `seams` (their checks entries) and partition 1 of their suites, which
+#   brings in test-archive, the writer of their archive entries (#7734).
+# windows-11-arm and macos-15-intel have no writer: they run only on the full tier, cold.
+# No other leg saves one.
 #
 # `covered` (a push to feat/tauri-v2, or a SHA a scheduled run already passed): no leg but the warm
 # ones. The scheduled run of feat/tauri-v2 that tests its SHA is a full run (#7681).
@@ -99,7 +105,9 @@ def perf_leg: {os: "ubuntu-22.04", part: "perf", perf: true};
 def warm_legs: [leg("ubuntu-22.04") | select(.part == "seams" or .part == "budget" or .group == "app")
   | if .group == "app" then . + {writer: true, fill: [linux_groups[] | select(.group != "app") | "\(.packages) --features \(.features)"]}
     elif .part == "seams" then . + {writer: true, harness: true}
-    else . + {writer: true} end];
+    else . + {writer: true} end]
+  + [seams("windows-2022"), seams("macos-15"), (partitions("windows-2022"; 10), mac_partitions | select(.partition | startswith("1/")))
+    | . + {writer: true}];
 (if $post_merge == "covered" then
   []
 elif $full == "true" then
