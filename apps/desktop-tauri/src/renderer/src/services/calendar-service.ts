@@ -210,31 +210,6 @@ export const calendarService = {
       (error) => ({ success: false, error })
     ),
 
-  /** One occurrence of the series `input.id` edited in `occurrence.scope`. */
-  updateOccurrence: (
-    input: UpdateCalendarEventInput,
-    occurrence: CalendarOccurrenceInput
-  ): Promise<CalendarEventMutationResponse> =>
-    answered(
-      async () =>
-        (await commands.calendarUpdateOccurrence(
-          input as UpdateEventCommandInput,
-          occurrence
-        )) as CalendarEventMutationResponse,
-      (error) => ({ success: false, event: null, error })
-    ),
-
-  /** One occurrence of the series `id` deleted in `occurrence.scope`. */
-  deleteOccurrence: (
-    id: string,
-    occurrence: CalendarOccurrenceInput
-  ): Promise<CalendarDeleteResponse> =>
-    answered(
-      async () =>
-        (await commands.calendarDeleteOccurrence(id, occurrence)) as CalendarDeleteResponse,
-      (error) => ({ success: false, error })
-    ),
-
   listLinkedNotes: (input: ListLinkedNotesInput): Promise<CalendarLinkedNotesResponse> =>
     commands.calendarListLinkedNotes(input),
 
@@ -374,6 +349,35 @@ export const calendarService = {
 
   /** macOS's Calendars privacy pane; `success: false` elsewhere. */
   openOsCalendarSettings: (): Promise<{ success: boolean }> => commands.calendarOpenOsSettings()
+}
+
+/**
+ * One occurrence of the series `input.id` edited in `occurrence.scope` (#7731). A Tauri command
+ * with no Electron RPC method, so it sits beside `calendarService`, which mirrors that RPC.
+ */
+export function updateCalendarOccurrence(
+  input: UpdateCalendarEventInput,
+  occurrence: CalendarOccurrenceInput
+): Promise<CalendarEventMutationResponse> {
+  return answered(
+    async () =>
+      (await commands.calendarUpdateOccurrence(
+        input as UpdateEventCommandInput,
+        occurrence
+      )) as CalendarEventMutationResponse,
+    (error) => ({ success: false, event: null, error })
+  )
+}
+
+/** One occurrence of the series `id` deleted in `occurrence.scope` (#7731). */
+export function deleteCalendarOccurrence(
+  id: string,
+  occurrence: CalendarOccurrenceInput
+): Promise<CalendarDeleteResponse> {
+  return answered(
+    async () => (await commands.calendarDeleteOccurrence(id, occurrence)) as CalendarDeleteResponse,
+    (error) => ({ success: false, error })
+  )
 }
 
 // oxlint-enable typescript/no-unsafe-type-assertion

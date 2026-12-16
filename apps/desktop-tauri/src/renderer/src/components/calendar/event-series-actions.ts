@@ -1,7 +1,8 @@
 import { getI18n } from 'react-i18next'
 
 import {
-  calendarService,
+  deleteCalendarOccurrence,
+  updateCalendarOccurrence,
   type CalendarProjectionItem,
   type CalendarSeriesScope,
   type UpdateCalendarEventInput
@@ -59,7 +60,7 @@ export async function saveOccurrenceEdit(
   if (!scope) return false
   // The series keeps its own zone: an occurrence edit never rewrites it.
   const { timezone: _zone, ...rest } = fields
-  const result = await calendarService.updateOccurrence(
+  const result = await updateCalendarOccurrence(
     { id: occurrence.seriesId, ...rest },
     { originalStartTime: occurrence.originalStartTime, scope }
   )
@@ -78,7 +79,7 @@ export async function moveOccurrence(
   if (!occurrence) return false
   const scope = await askScope('move', { thisUnavailable: onProvider(occurrence) })
   if (!scope) return false
-  const result = await calendarService.updateOccurrence(
+  const result = await updateCalendarOccurrence(
     { id: occurrence.seriesId, startAt, endAt, isAllDay: item.isAllDay },
     { originalStartTime: occurrence.originalStartTime, scope }
   )
@@ -95,7 +96,7 @@ export async function deleteOccurrence(
   if (!occurrence) return false
   const scope = await askScope('delete')
   if (!scope) return false
-  const result = await calendarService.deleteOccurrence(occurrence.seriesId, {
+  const result = await deleteCalendarOccurrence(occurrence.seriesId, {
     originalStartTime: occurrence.originalStartTime,
     scope
   })

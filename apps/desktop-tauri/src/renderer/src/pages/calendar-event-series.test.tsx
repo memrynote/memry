@@ -129,10 +129,10 @@ vi.mock('@/services/calendar-service', () => ({
     createEvent: vi.fn(),
     getEvent: mocks.getEvent,
     listSources: vi.fn(),
-    updateEvent: mocks.updateEvent,
-    updateOccurrence: mocks.updateOccurrence,
-    deleteOccurrence: mocks.deleteOccurrence
+    updateEvent: mocks.updateEvent
   },
+  updateCalendarOccurrence: mocks.updateOccurrence,
+  deleteCalendarOccurrence: mocks.deleteOccurrence,
   promoteExternalCalendarEvent: vi.fn()
 }))
 
