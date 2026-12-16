@@ -4446,6 +4446,7 @@ dependencies = [
  "memry-media",
  "memry-ml-worker",
  "memry-test-kit",
+ "memry-web",
  "mime_guess",
  "notify",
  "os_info",
@@ -4646,6 +4647,23 @@ dependencies = [
  "proptest",
  "serde_json",
  "yrs",
+]
+
+[[package]]
+name = "memry-web"
+version = "0.0.0"
+dependencies = [
+ "html5ever 0.40.1",
+ "memry-test-kit",
+ "proptest",
+ "regex",
+ "serde",
+ "serde_json",
+ "specta",
+ "thiserror 2.0.20",
+ "tracing",
+ "unicode-normalization",
+ "url",
 ]
 
 [[package]]

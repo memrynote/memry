@@ -3,12 +3,12 @@
 //! that tree recurse once per level. The build fails past `PAGE_MAX_DEPTH` instead of
 //! overflowing the parse thread's stack.
 
-use memry_desktop::web::extract::dom::Document;
-use memry_desktop::web::extract::error::ExtractError;
-use memry_desktop::web::extract::fetch::{FetchRequest, FetchResponse, Fetcher};
-use memry_desktop::web::extract::markdown::turndown::parse::{CapHit, PAGE_MAX_DEPTH};
-use memry_desktop::web::extract::{ArticleCapture, ExtractionStatus, extract_article};
 use memry_test_kit::on_small_stack;
+use memry_web::web::extract::dom::Document;
+use memry_web::web::extract::error::ExtractError;
+use memry_web::web::extract::fetch::{FetchRequest, FetchResponse, Fetcher};
+use memry_web::web::extract::markdown::turndown::parse::{CapHit, PAGE_MAX_DEPTH};
+use memry_web::web::extract::{ArticleCapture, ExtractionStatus, extract_article};
 
 struct NoNetwork;
 

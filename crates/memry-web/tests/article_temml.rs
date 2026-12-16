@@ -5,7 +5,7 @@
 
 use std::{fs, path::PathBuf};
 
-use memry_desktop::web::extract::elements::math::temml::render_to_string;
+use memry_web::web::extract::elements::math::temml::render_to_string;
 use serde_json::Value;
 
 fn read(path: &str) -> Value {

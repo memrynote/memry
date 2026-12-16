@@ -2,7 +2,7 @@
 
 use std::{fs, path::PathBuf};
 
-use memry_desktop::web::extract::dom::{Document, NodeId};
+use memry_web::web::extract::dom::{Document, NodeId};
 use serde_json::{Value, json};
 
 fn fragment(doc: &mut Document, html: &str) -> Vec<NodeId> {

@@ -5,8 +5,8 @@
 
 use std::{fs, path::PathBuf};
 
-use memry_desktop::web::extract::markdown::create_markdown_content;
-use memry_desktop::web::extract::utils::frontmatter::{FrontmatterFields, build_frontmatter};
+use memry_web::web::extract::markdown::create_markdown_content;
+use memry_web::web::extract::utils::frontmatter::{FrontmatterFields, build_frontmatter};
 use serde_json::Value;
 
 fn read(path: &str) -> Value {
