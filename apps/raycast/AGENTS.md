@@ -5,7 +5,7 @@ This directory owns the MemryNote Raycast extension (epic #4861), published to t
 ## Package
 
 - `apps/raycast` is a self-contained npm package with its own MIT `LICENSE` and a committed `package-lock.json`, because the Store builds it with npm inside this folder. It sits outside the pnpm workspace and imports only from its own folder and its npm dependencies.
-- Prettier formats this folder (`.prettierrc`) because `ray lint` checks it; root `oxfmt` skips it. Root `pnpm lint` (oxlint) still lints it.
+- Prettier formats this folder (`.prettierrc`) because `ray lint` checks it; root `oxfmt` skips it. Root `pnpm lint` skips it, because its `@raycast/api` types resolve only after `npm ci` here; after `npm ci`, run the same oxlint from the repo root with `OXLINT_RAYCAST=1 pnpm exec oxlint --deny-warnings apps/raycast`, as Raycast CI does.
 - `package.json` is the Raycast manifest. Steps of the epic edit its `commands[]` one at a time (serial group `raycast`).
 
 ## Layout
@@ -14,7 +14,9 @@ This directory owns the MemryNote Raycast extension (epic #4861), published to t
 - `src/cli/run.ts` owns the process boundary: it is the only module that starts a process. It runs `execFile` with an argument array, no shell and a deadline, always passes `--json`, and sends every piece of user text as `--stdin-json` input. Callers use `runMemry(args, input)`.
 - `src/cli/locate.ts` finds the CLI, first hit wins: the `CLI Path` preference, the app by bundle id `com.memrynote.memry` run as `<app>/Contents/MacOS/MemryNote --cli`, then a `memrynote` shim in `/usr/local/bin`, `/opt/homebrew/bin`, `~/.local/bin`. A shim whose target is gone counts as absent.
 - `src/cli/readiness.ts` resolves `ready`, `not-installed`, `too-old`, `no-vault` or `ambiguous-vault` from `version` and `vault list` before a command's first call; `src/cli/readiness-ui.tsx` shows a non-ready state as a toast (no-view commands) or a screen (view commands). An Electron app is `too-old` and never runs, because its CLI opens the default vault before it rejects `version`.
-- `src/links.ts` builds `memry://` links.
+- `src/links.ts` builds `memry://` links; `src/open-in-app.ts` opens one in the app the CLI came from.
+- `src/dates.ts` owns local calendar days (`localDate`, `addDays`, `nextMonday`, `fromLocalDate`). Every date sent to the CLI comes from it, never from `toISOString`, because the CLI's default date is UTC. Zone tests use `inZone` (`src/zone-test-support.ts`) with a fake clock.
+- `src/list-write.ts` runs a write from a list: the confirmation first, then the optimistic `mutate` and revalidation.
 
 ## Store rules
 
