@@ -14,23 +14,37 @@ import {
   setupHookTestEnvironment
 } from '@tests/utils/hook-test-wrapper'
 import { trackRendererError } from '@/lib/telemetry-diagnostics'
+import { contentHash } from '@/lib/content-hash'
 import type { JournalEntry } from '../../../preload/index.d'
 import { useJournalChangeEvents } from './use-journal-change-events'
-import { useJournalEntry } from './use-journal-entry'
+import { useJournalEntry, type JournalOutsideEditNotice } from './use-journal-entry'
 
 vi.mock('@/services/templates-service', () => ({ getTemplate: vi.fn() }))
 vi.mock('react-i18next', () => ({
   getI18n: () => ({
     language: 'en-US',
     getFixedT: () => (key: string) => key
-  })
+  }),
+  useTranslation: () => ({ t: (key: string) => key })
 }))
 vi.mock('@/lib/logger', () => ({
   createLogger: () => ({ error: vi.fn(), warn: vi.fn(), info: vi.fn() })
 }))
 vi.mock('@/lib/telemetry-diagnostics', () => ({ trackRendererError: vi.fn() }))
-const { toastError } = vi.hoisted(() => ({ toastError: vi.fn() }))
-vi.mock('sonner', () => ({ toast: { error: toastError } }))
+const { toastError, toastNotice } = vi.hoisted(() => ({
+  toastError: vi.fn(),
+  toastNotice: vi.fn()
+}))
+vi.mock('sonner', () => ({ toast: Object.assign(toastNotice, { error: toastError }) }))
+// The core's `notes:outside-edit-kept`, which it sends for a journal day's id too.
+const outsideEditKept = vi.hoisted(() => new Set<(event: { id: string }) => void>())
+vi.mock('@/services/notes-service', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  onNoteOutsideEditKept: (handler: (event: { id: string }) => void) => {
+    outsideEditKept.add(handler)
+    return () => outsideEditKept.delete(handler)
+  }
+}))
 
 const DAY = '2026-05-10'
 const NEXT = '2026-05-11'
@@ -40,9 +54,9 @@ const EVENTS = ['onJournalEntryCreated', 'onJournalEntryUpdated', 'onJournalEven
 type EventName = (typeof EVENTS)[number]
 
 /** The page's hook under the app-level journal listener, as `App.tsx` mounts both. */
-function useJournalPage(date: string) {
+function useJournalPage(date: string, notice?: JournalOutsideEditNotice) {
   useJournalChangeEvents()
-  return useJournalEntry(date)
+  return useJournalEntry(date, notice)
 }
 
 describe('useJournalEntry: outside edits of the open day', () => {
@@ -201,6 +215,7 @@ describe('useJournalEntry: outside edits of the open day', () => {
   })
 
   afterEach(() => {
+    outsideEditKept.clear()
     queryClient.clear()
     cleanupHookTestEnvironment()
     vi.useRealTimers()
@@ -1173,6 +1188,101 @@ describe('useJournalEntry: outside edits of the open day', () => {
       })
 
       expect(updateEntry).toHaveBeenLastCalledWith({ date: DAY, content: 'Existing' })
+    })
+  })
+
+  // Typing wins over an outside edit, which the core keeps as a version: the page says so, as the
+  // note page does (#7732, #7716).
+  describe('an outside edit that typing replaced', () => {
+    const showVersionHistory = vi.fn()
+
+    const mountWithNotice = async () => {
+      const hook = renderHook(() => useJournalPage(DAY, { title: 'May 10', showVersionHistory }), {
+        wrapper
+      })
+      await waitFor(() => expect(hook.result.current.loadedForDate).toBe(DAY))
+      await settle()
+      return hook
+    }
+
+    /** The next save answers as the core does when it kept the file it replaced. */
+    const nextSaveKeeps = (kept: { keptOutsideEdit?: boolean; keptReplacedHash: string }): void => {
+      // oxlint-disable-next-line typescript/no-misused-promises -- mockImplementation is typed as a void-returning callback; resolving a Promise is what the mocked IPC method does
+      updateEntry.mockImplementationOnce((input: { date: string; content?: string }) => {
+        files[input.date] = input.content ?? files[input.date]
+        return Promise.resolve({
+          ...createMockJournalEntry({ date: input.date, content: files[input.date] }),
+          ...kept
+        })
+      })
+    }
+
+    const typeAndSave = async (
+      result: Awaited<ReturnType<typeof mountWithNotice>>['result'],
+      typed: string,
+      outside: () => void
+    ): Promise<void> => {
+      act(() => {
+        result.current.updateContent(typed)
+      })
+      outside()
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1_000)
+      })
+      expect(updateEntry).toHaveBeenLastCalledWith({ date: DAY, content: typed })
+      await settle()
+    }
+
+    const notice = () => {
+      const call = toastNotice.mock.calls.find(
+        ([, options]) =>
+          (options as { id?: string } | undefined)?.id === 'outside-edit-replaced:journal-1'
+      )
+      return call?.[1] as { description?: string; action: { onClick: () => void } } | undefined
+    }
+
+    it('tells of an outside edit held back from unsaved typing, once its save kept it', async () => {
+      const { result } = await mountWithNotice()
+      const appended = 'Existing\n\nAppended outside.'
+      // The event carries the entry's text, trimmed, and the save answers the hash of that text.
+      nextSaveKeeps({ keptReplacedHash: contentHash(appended) })
+
+      await typeAndSave(result, 'Existing typed', () => outsideEdit(appended))
+
+      expect(result.current.externalUpdateCount).toBe(0)
+      expect(notice()?.description).toBe('May 10')
+      notice()?.action.onClick()
+      expect(showVersionHistory).toHaveBeenCalledTimes(1)
+    })
+
+    it('tells of an outside edit the save went over before its event came', async () => {
+      const { result } = await mountWithNotice()
+      nextSaveKeeps({ keptOutsideEdit: true, keptReplacedHash: contentHash('Unseen outside.') })
+
+      await typeAndSave(result, 'Existing typed', () => {})
+
+      expect(notice()).toBeDefined()
+    })
+
+    it('says nothing when the save kept a text other than the one held back', async () => {
+      const { result } = await mountWithNotice()
+      nextSaveKeeps({ keptReplacedHash: contentHash('Some older text.') })
+
+      await typeAndSave(result, 'Existing typed', () => outsideEdit('Appended outside.'))
+
+      expect(notice()).toBeUndefined()
+    })
+
+    it("tells of the core's write-back keeping an outside edit of the day", async () => {
+      await mountWithNotice()
+
+      act(() => {
+        for (const handler of outsideEditKept) handler({ id: 'journal-1' })
+      })
+
+      expect(notice()?.description).toBe('May 10')
+      notice()?.action.onClick()
+      expect(showVersionHistory).toHaveBeenCalledTimes(1)
     })
   })
 })

@@ -542,7 +542,7 @@ export const commands = {
 	 *  that followed its folder first, as a day create does, is heard by every window
 	 *  ([`announce_followed`]).
 	 */
-	journalUpdateEntry: (input: JournalUpdateInput) => __TAURI_INVOKE<JournalEntryView>("journal_update_entry", { input }),
+	journalUpdateEntry: (input: JournalUpdateInput) => __TAURI_INVOKE<JournalUpdatedView>("journal_update_entry", { input }),
 	/**  Logs `renderer launch marks {json}`, the line the launch bench parses. */
 	launchReportRendererMarks: (marks: RendererLaunchMarks) => __TAURI_INVOKE<null>("launch_report_renderer_marks", { marks }),
 	localeGet: () => __TAURI_INVOKE<string>("locale_get"),
@@ -5006,6 +5006,20 @@ export type JournalUpdateInput = {
 	inlineTags?: JournalInlineTags | null,
 	properties?: { [key in string]: Value } | null,
 };
+
+/**
+ *  `journal:updateEntry`'s answer: the day's entry, and whether the save kept an outside edit it
+ *  replaced as a version, as `NoteUpdatedView` says for a note (#7732).
+ */
+export type JournalUpdatedView = {
+	/**  The save went over an outside edit the editor never had an event for, kept as a version. */
+	keptOutsideEdit: boolean,
+	/**
+	 *  The content hash of the replaced file's text as the entry reads it (trimmed), when that
+	 *  file is a version: the editor compares it with the outside text it held back.
+	 */
+	keptReplacedHash?: string | null,
+} & JournalEntryView;
 
 /**  A note or day a merge or delete could not write, named by its file's name. */
 export type KeptNoteView = {

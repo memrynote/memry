@@ -5,6 +5,9 @@ import { onNoteOutsideEditKept, type NoteSaveResponse } from '@/services/notes-s
 import { contentHash } from '@/lib/content-hash'
 import { useTabActionsOptional } from '@/contexts/tabs'
 
+/** What a save's answer says of the outside edit it replaced (a note's, a journal day's). */
+type SaveResult = Pick<NoteSaveResponse, 'success' | 'keptOutsideEdit' | 'keptReplacedHash'>
+
 /** A note tab's view state that asks the page to open the note's version history once. */
 export const VERSION_HISTORY_REQUEST_KEY = 'versionHistory'
 
@@ -38,7 +41,7 @@ export function useReplacedOutsideEdit(
    * The typing's save answered: tells the user when it replaced a different outside body and the
    * core kept that as a version, and answers whether it did.
    */
-  saved: (noteId: string, content: string, result: NoteSaveResponse) => boolean
+  saved: (noteId: string, content: string, result: SaveResult) => boolean
 } {
   const { t } = useT('notes')
   const tabs = useTabActionsOptional()

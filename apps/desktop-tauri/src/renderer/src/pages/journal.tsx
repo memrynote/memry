@@ -236,6 +236,20 @@ export function JournalPage({ className }: JournalPageProps): React.JSX.Element 
   // Headings state for outline panel
   const [headings, setHeadings] = useState<HeadingItem[]>([])
 
+  const dateParts = useMemo(
+    () => formatDateParts(selectedDate, dateLabels),
+    [selectedDate, dateLabels]
+  )
+  const journalNoteTitle = useMemo(
+    () =>
+      t('export.noteTitle', {
+        month: dateParts.month,
+        day: dateParts.day,
+        year: dateParts.year
+      }),
+    [dateParts.day, dateParts.month, dateParts.year, t]
+  )
+
   // Journal entry hook
   const {
     entry,
@@ -251,7 +265,10 @@ export function JournalPage({ className }: JournalPageProps): React.JSX.Element 
     retrySave,
     dismissSaveError,
     deleteEntry
-  } = useJournalEntry(selectedDate)
+  } = useJournalEntry(selectedDate, {
+    title: journalNoteTitle,
+    showVersionHistory: () => dialog.show('versionHistory')
+  })
   const entryId = entry?.id ?? null
   const vaultConfig = useVaultConfig()
   // A journal file sits under a folder lock when the owner locked the journal
@@ -417,19 +434,6 @@ export function JournalPage({ className }: JournalPageProps): React.JSX.Element 
   // Date parts and heatmap
   const isToday = selectedDate === today
   const selectedDateObj = parseISODate(selectedDate)
-  const dateParts = useMemo(
-    () => formatDateParts(selectedDate, dateLabels),
-    [selectedDate, dateLabels]
-  )
-  const journalNoteTitle = useMemo(
-    () =>
-      t('export.noteTitle', {
-        month: dateParts.month,
-        day: dateParts.day,
-        year: dateParts.year
-      }),
-    [dateParts.day, dateParts.month, dateParts.year, t]
-  )
 
   const viewMonth =
     currentViewState.type === 'month' ? currentViewState.month : dateParts.monthIndex

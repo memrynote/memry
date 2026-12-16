@@ -24,6 +24,47 @@ function toEntry({ properties, ...entry }: JournalEntryView): JournalEntry {
   return properties === null ? entry : { ...entry, properties }
 }
 
+/** `journal:updateEntry`'s input (`UpdateEntryInputSchema`). */
+type JournalUpdateEntryInput = {
+  date: string
+  content?: string
+  tags?: string[]
+  inlineTags?: { add?: string[]; remove?: string[] }
+  properties?: Record<string, unknown>
+}
+
+/**
+ * A day save's answer: the entry, and whether the save kept an outside edit it replaced as a
+ * version (`keptOutsideEdit`, `keptReplacedHash`), as a note save's answer says
+ * (`NoteSaveResponse`). Tauri only.
+ */
+export type JournalSaveResponse = {
+  entry: JournalEntry
+  keptOutsideEdit: boolean
+  keptReplacedHash?: string
+}
+
+/**
+ * Update a journal entry: its text, tags or properties. A day with no file is created.
+ * @param input - Entry update input
+ * @returns The updated entry and what the save kept as a version
+ */
+async function saveEntry(input: JournalUpdateEntryInput): Promise<JournalSaveResponse> {
+  const { keptOutsideEdit, keptReplacedHash, ...entry } = await commands.journalUpdateEntry({
+    date: input.date,
+    content: input.content,
+    tags: input.tags,
+    inlineTags: input.inlineTags,
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- property values are the JSON the command carries as is
+    properties: input.properties as Record<string, Value> | undefined
+  })
+  return {
+    entry: toEntry(entry),
+    keptOutsideEdit: keptOutsideEdit === true,
+    ...(typeof keptReplacedHash === 'string' && { keptReplacedHash })
+  }
+}
+
 const LEVELS = [0, 1, 2, 3, 4] as const
 
 /** An activity level as Rust sends it, a number 0-4. */
@@ -64,28 +105,9 @@ const ported = {
     return toEntry(entry)
   },
 
-  /**
-   * Update a journal entry: its text, tags or properties. A day with no file is created.
-   * @param input - Entry update input
-   * @returns Updated journal entry
-   */
-  updateEntry: async (input: {
-    date: string
-    content?: string
-    tags?: string[]
-    inlineTags?: { add?: string[]; remove?: string[] }
-    properties?: Record<string, unknown>
-  }): Promise<JournalEntry> => {
-    const entry = await commands.journalUpdateEntry({
-      date: input.date,
-      content: input.content,
-      tags: input.tags,
-      inlineTags: input.inlineTags,
-      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- property values are the JSON the command carries as is
-      properties: input.properties as Record<string, Value> | undefined
-    })
-    return toEntry(entry)
-  },
+  /** [`saveEntry`] answering the entry alone. */
+  updateEntry: async (input: JournalUpdateEntryInput): Promise<JournalEntry> =>
+    (await saveEntry(input)).entry,
 
   /**
    * Delete a journal entry. Where the trash refuses a kept day's text (#4140) the user is asked
@@ -145,7 +167,9 @@ const ported = {
 export type PortedJournalMethod = keyof typeof ported
 
 /** Journal service - the journal operations of the renderer, over Rust commands. */
-export const journalService: Pick<JournalClientAPI, PortedJournalMethod> = ported
+export const journalService: Pick<JournalClientAPI, PortedJournalMethod> & {
+  saveEntry: typeof saveEntry
+} = { ...ported, saveEntry }
 
 // ============================================================================
 // Event Subscription Helpers
