@@ -1,4 +1,3 @@
-import { startDay } from "./agenda";
 import type { Cli } from "./cli/locate";
 import { readiness } from "./cli/readiness";
 import type { Readiness } from "./cli/readiness";
@@ -8,7 +7,7 @@ import { parseRange } from "./model/calendar";
 import type { AgendaItem } from "./model/calendar";
 import { parseTasks } from "./model/task";
 import type { Task } from "./model/task";
-import { sectionArgs, tasksBySection } from "./tasks";
+import { dueLabel, sectionArgs, sectionOf, tasksBySection } from "./tasks";
 
 /** The menu lists at most this many tasks; Show All Tasks opens the rest. */
 export const MENU_TASKS = 10;
@@ -72,19 +71,26 @@ export function todayMenu(snapshot: { overdue: Task[]; dueToday: Task[]; items: 
   };
 }
 
-/** The earliest timed event that starts on the local day of `now` and has not ended; one without an end ends as it starts. */
+/**
+ * The earliest timed event that starts before the local day of `now` ends and has not ended: one
+ * still running from yesterday counts, as Show Agenda lists it under Today. One without an end
+ * ends as it starts.
+ */
 export function nextEvent(items: AgendaItem[], now: Date): AgendaItem | undefined {
-  const today = localDate(now);
+  const tomorrow = addDays(now, 1).getTime();
   return items
     .filter(
       (item) =>
         EVENT_TYPES.has(item.sourceType) &&
         !item.isAllDay &&
-        startDay(item) === today &&
+        Date.parse(item.startAt) < tomorrow &&
         Date.parse(item.endAt ?? item.startAt) > now.getTime(),
     )
     .toSorted((a, b) => Date.parse(a.startAt) - Date.parse(b.startAt) || a.title.localeCompare(b.title))[0];
 }
+
+/** A task row's subtitle, as Show Tasks shows it: an overdue task names its day, "Fri, Feb 27 17:00". */
+export const taskDue = (task: Task, now: Date) => dueLabel(task, sectionOf(task, localDate(now)) ?? "today");
 
 /** "09:30 Standup". */
 export const eventTitle = (item: AgendaItem) => `${localTime(new Date(item.startAt))} ${item.title || "Untitled"}`;

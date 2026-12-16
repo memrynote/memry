@@ -5,7 +5,7 @@ import { useState } from "react";
 import type { Cli } from "./cli/locate";
 import { readiness } from "./cli/readiness";
 import { performAction, ReadinessView } from "./cli/readiness-ui";
-import { fromLocalDate, localDate } from "./dates";
+import { localDate } from "./dates";
 import { taskLink } from "./links";
 import { listWrite } from "./list-write";
 import type { Project } from "./model/project";
@@ -15,6 +15,7 @@ import { openInApp } from "./open-in-app";
 import { PRIORITY_ICONS, TaskForm } from "./task-form";
 import {
   deleteTask,
+  dueLabel,
   DUE_PRESETS,
   listProjects,
   listTasks,
@@ -143,20 +144,12 @@ function ShowTasks({ cli }: { cli: Cli }) {
 
 function accessories(task: Task, section: TaskSection, project: Project | undefined): List.Item.Accessory[] {
   const priority = PRIORITY_ICONS[task.priority];
-  const day =
-    section === "today"
-      ? "Today"
-      : fromLocalDate(task.dueDate ?? "").toLocaleDateString(undefined, {
-          weekday: "short",
-          month: "short",
-          day: "numeric",
-        });
   return [
     ...(priority ? [{ icon: priority, tooltip: `${PRIORITIES[task.priority]} priority` }] : []),
     ...(project ? [{ tag: { value: project.name, color: project.color }, tooltip: "Project" }] : []),
     {
       text: {
-        value: task.dueTime ? `${day} ${task.dueTime}` : day,
+        value: dueLabel(task, section),
         color: section === "overdue" ? Color.Red : undefined,
       },
       icon: Icon.Calendar,

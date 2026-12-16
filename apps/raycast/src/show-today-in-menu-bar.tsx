@@ -5,7 +5,7 @@ import { itemLink } from "./agenda";
 import type { Cli } from "./cli/locate";
 import { performAction, readinessNotice } from "./cli/readiness-ui";
 import { taskLink } from "./links";
-import { eventTitle, loadToday, menuTitle, todayMenu } from "./menu-bar";
+import { eventTitle, loadToday, menuTitle, taskDue, todayMenu } from "./menu-bar";
 import type { Task } from "./model/task";
 import { openInApp } from "./open-in-app";
 
@@ -49,7 +49,7 @@ export default function Command() {
       key={task.id}
       icon={Icon.Circle}
       title={task.title || "Untitled"}
-      subtitle={task.dueTime}
+      subtitle={taskDue(task, now)}
       onAction={openLink(taskLink(task.id))}
     />
   );

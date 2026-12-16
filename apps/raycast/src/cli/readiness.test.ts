@@ -38,9 +38,9 @@ describe("readiness", () => {
     expect(await readiness({ cliPath })).toEqual({ state: "not-installed", cliPath });
   });
 
-  it("is too-old when `version` fails", async () => {
-    const cliPath = script(join(dir, "memrynote"), 'echo "Usage: memrynote <vault|notes>" >&2; exit 1');
-    expect(await readiness({ cliPath })).toEqual({ state: "too-old" });
+  it("throws when `version` fails, so a transient failure is not read as an old app", async () => {
+    const cliPath = script(join(dir, "memrynote"), 'echo "database is busy" >&2; exit 1');
+    await expect(readiness({ cliPath })).rejects.toThrow(/database is busy/);
   });
 
   it("is too-old when `version` is older than MIN_APP_VERSION", async () => {

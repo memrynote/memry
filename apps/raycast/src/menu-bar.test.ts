@@ -4,7 +4,7 @@ import { getPreferenceValues } from "@raycast/api";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { script, tempDir } from "./cli/test-support";
 import { fromLocalDate } from "./dates";
-import { eventTitle, loadToday, MENU_TASKS, menuTitle, nextEvent, todayMenu } from "./menu-bar";
+import { eventTitle, loadToday, MENU_TASKS, menuTitle, nextEvent, taskDue, todayMenu } from "./menu-bar";
 import type { AgendaItem } from "./model/calendar";
 import type { Task } from "./model/task";
 import { inZone } from "./zone-test-support";
@@ -96,6 +96,19 @@ describe("todayMenu", () => {
   });
 });
 
+describe("taskDue", () => {
+  it("names an overdue task's day, as Show Tasks does, so 17:00 three days ago is not read as today", () => {
+    const now = fromLocalDate("2026-03-02", "12:00");
+    const overdue = taskDue(task("o", "2026-02-27", { dueTime: "17:00" }), now);
+    expect(overdue).toBe(
+      `${fromLocalDate("2026-02-27").toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" })} 17:00`,
+    );
+    expect(overdue).not.toBe("17:00");
+    expect(taskDue(task("t", "2026-03-02", { dueTime: "17:00" }), now)).toBe("Today 17:00");
+    expect(taskDue(task("u", "2026-03-02"), now)).toBe("Today");
+  });
+});
+
 describe("nextEvent", () => {
   const now = fromLocalDate("2026-03-02", "12:00");
   const day = "2026-03-02";
@@ -114,6 +127,14 @@ describe("nextEvent", () => {
     expect(nextEvent(items, now)?.title).toBe("Running");
     expect(nextEvent(items.slice(0, 7), now)?.title).toBe("Later");
     expect(nextEvent(items.slice(0, 6), now)).toBeUndefined();
+  });
+
+  it("takes an event running since yesterday over a later one, and drops one that ended", () => {
+    const night = event("Night shift", at("2026-03-01", "23:00"), { endAt: at(day, "13:00") });
+    const early = event("Early shift", at("2026-03-01", "22:00"), { endAt: at(day, "11:00") });
+    const later = event("Later", at(day, "15:00"));
+    expect(nextEvent([later, early, night], now)).toBe(night);
+    expect(nextEvent([later, early], now)).toBe(later);
   });
 
   it("takes a subscribed calendar's event, and shows it as '<HH:MM> <title>'", () => {
@@ -140,16 +161,17 @@ describe("nextEvent", () => {
 });
 
 describe("loadToday", () => {
-  /** A CLI that logs each argv and answers `version`, `tasks` and `calendar range`; `tasks today` fails when `failToday`. */
-  function fakeCli(failToday = false) {
+  /** A CLI that logs each argv and answers `version`, `tasks` and `calendar range`; `fail` exits 1 with an error. */
+  function fakeCli(fail?: "version" | "tasks today") {
+    const failing = "echo 'database is locked' >&2; exit 1";
     const dir = tempDir();
     const bin = script(
       join(dir, "memrynote"),
       [
         `echo "$@" >> ${dir}/argv`,
         'case "$*" in',
-        `  *version*) echo '{"version":"0.0.0"}' ;;`,
-        `  *"tasks today"*) ${failToday ? "echo 'database is locked' >&2; exit 1" : "echo '[]'"} ;;`,
+        `  *version*) ${fail === "version" ? failing : `echo '{"version":"0.0.0"}'`} ;;`,
+        `  *"tasks today"*) ${fail === "tasks today" ? failing : "echo '[]'"} ;;`,
         `  *calendar*) echo '{"items":[]}' ;;`,
         "  *) echo '[]' ;;",
         "esac",
@@ -189,7 +211,12 @@ describe("loadToday", () => {
   });
 
   it("rejects when a read fails, so the menu it cached stays", async () => {
-    fakeCli(true);
+    fakeCli("tasks today");
+    await expect(loadToday()).rejects.toThrow(/database is locked/);
+  });
+
+  it("rejects when `version` fails with an error, instead of swapping the menu for Update MemryNote", async () => {
+    fakeCli("version");
     await expect(loadToday()).rejects.toThrow(/database is locked/);
   });
 
