@@ -819,6 +819,28 @@ pub const SYNC_STATE: &[(&str, &str)] = &[
         r#"{"foreignId":"journal-foreign","date":"2026-01-05"}"#,
     ),
     ("note-cover:Full-note001", "{}"),
+    ("journalClockEra", "2026-01-01T00:00:00.000Z"),
+    ("caseTwinHeldChanges", r#"["full.png"]"#),
+    ("caseTwinLandedHashes", r#"{"full.png":"ab"}"#),
+    (
+        "caseTwinKeptCopies",
+        r#"{"full.png":{"sha256":"ab","copy":"full 1.png"}}"#,
+    ),
+    ("caseTwinForeignBytes", r#"{"Full-note001":null}"#),
+    ("caseTwinForeignBytes:Full-note001", r#"{"sha256":"ab"}"#),
+    ("attachmentUploadRefusals", "{}"),
+    ("binarySyncedHash:Full-note001", "ab"),
+    ("sync.binaryNoteRecordHeal:Full-note001", "1"),
+    ("sync.reviveHeal:Full-note001", "healthy"),
+    ("sync.reviveHealTried:Full-note001", "1767225600000"),
+    ("journal.fields:journal-1", r#"{"tags":[],"properties":{}}"#),
+    ("journalReplayTick:journal-1", "ab"),
+    ("binaryNoteTextBlobs", "[]"),
+    ("bootstrapPending", "1"),
+    ("recordPacksApplied", "{}"),
+    ("recordPacksUnresolved", "[]"),
+    ("bodyRepublishPending", "1"),
+    ("attachmentRecheckPending", "1"),
 ];
 
 fn seed_sync(data: &Connection) {

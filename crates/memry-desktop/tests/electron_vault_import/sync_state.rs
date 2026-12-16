@@ -18,6 +18,7 @@ use memry_core::sync::hardening::{declined, history};
 use memry_core::sync::pull::{PullLoop, RecordCipher};
 use memry_core::sync::state::PassTrigger;
 use memry_desktop::electron_import::ImportError;
+use memry_desktop::electron_import::vault_db::sync_state::{KeyRule, SYNC_STATE_KEYS};
 use rusqlite::Connection;
 use rusqlite::types::Value;
 
@@ -532,4 +533,115 @@ fn a_ledger_over_the_cap_fails_before_it_is_parsed() {
             }
         )
     });
+}
+
+/// A case twin hold the core has no home for is reported as an omission (`caseTwinHolds`), which
+/// the import notice warns about; an empty value is bookkeeping under the key's own name.
+#[test]
+fn an_active_case_twin_hold_is_reported_as_an_omission() {
+    let vault = Vault::new();
+    seed_key(&vault, "caseTwinForeignBytes:n-1", r#"{"sha256":"ab"}"#);
+    seed_key(&vault, "caseTwinHeldChanges", r#"["Files/a.png"]"#);
+    seed_key(&vault, "caseTwinLandedHashes", "{}");
+    let report = import(&vault);
+    assert_eq!(report.dropped["caseTwinHolds"], 2);
+    assert_eq!(report.dropped["caseTwinLandedHashes"], 1);
+    assert!(!report.dropped.contains_key("unknownSyncStateKeys"));
+    assert_eq!(report.tables["data.db/sync_state"].dropped, 3);
+}
+
+/// Bookkeeping keys alone, the case twin keys empty: every row is reported under a `Skip` rule's
+/// report name, which the import notice keeps silent.
+#[test]
+fn bookkeeping_keys_alone_report_no_omission() {
+    let vault = Vault::new();
+    let keys = [
+        ("journalClockEra", "2026-12-01T00:00:00.000Z"),
+        ("caseTwinHeldChanges", "[]"),
+        ("caseTwinLandedHashes", "{}"),
+        ("caseTwinKeptCopies", "{}"),
+        ("caseTwinForeignBytes", "{}"),
+        ("attachmentUploadRefusals", "{}"),
+        ("binarySyncedHash:n-1", "ab"),
+        ("sync.binaryNoteRecordHeal:n-1", "1"),
+        ("sync.reviveHeal:n-1", "healthy"),
+        ("sync.reviveHealTried:n-1", "1767225600000"),
+        ("journalReplayTick:j-1", "ab"),
+        ("binaryNoteTextBlobs", "[]"),
+        ("bootstrapPending", "1"),
+        ("recordPacksApplied", "{}"),
+        ("recordPacksUnresolved", "[]"),
+        ("bodyRepublishPending", "1"),
+    ];
+    for (key, value) in keys {
+        seed_key(&vault, key, value);
+    }
+    let report = import(&vault);
+    let silent: Vec<&str> = SYNC_STATE_KEYS
+        .iter()
+        .filter(|rule| matches!(rule.rule, KeyRule::Skip { .. }))
+        .map(|rule| rule.report_name())
+        .collect();
+    let warned: Vec<&String> = report
+        .dropped
+        .keys()
+        .filter(|reason| !silent.contains(&reason.as_str()))
+        .collect();
+    assert_eq!(warned, Vec::<&String>::new());
+    assert_eq!(
+        report.tables["data.db/sync_state"].dropped,
+        keys.len() as u64
+    );
+}
+
+fn seed_note(vault: &Vault, id: &str, path: &str, extra: &[(&str, Value)]) {
+    let mut values = vec![
+        ("id", text(id)),
+        ("path", text(path)),
+        ("title", text(id)),
+        ("file_type", text("markdown")),
+        ("local_only", Value::Integer(0)),
+        ("created_at", text("2026-01-02T03:04:05.000Z")),
+        ("modified_at", text("2026-01-03T03:04:05.000Z")),
+    ];
+    values.retain(|(name, _)| !extra.iter().any(|(column, _)| column == name));
+    values.extend(extra.iter().cloned());
+    electron_db::seed(&vault.data_conn(), "note_metadata", &values);
+}
+
+/// A key change in Electron owes every note with attachments the revived-note check
+/// (`queueKeyChangeRecheck`): the core's check owes the same notes, and stage check 5 reads them
+/// back.
+#[test]
+fn a_pending_attachment_recheck_owes_every_note_with_attachments_the_revival_check() {
+    let vault = Vault::new();
+    seed_note(
+        &vault,
+        "n-refs",
+        "Refs.md",
+        &[("attachment_references", text(r#"["att-1"]"#))],
+    );
+    seed_note(
+        &vault,
+        "n-file",
+        "Files/doc.pdf",
+        &[
+            ("file_type", text("pdf")),
+            ("mime_type", text("application/pdf")),
+            ("file_size", Value::Integer(1234)),
+            ("attachment_id", text("att-2")),
+        ],
+    );
+    seed_note(&vault, "n-plain", "Plain.md", &[]);
+    seed_key(&vault, "attachmentRecheckPending", "1");
+    let report = import(&vault);
+    assert_eq!(report.tables["data.db/sync_state"].target_count, 1);
+    let marked: Vec<String> = core_conn(&vault)
+        .prepare("SELECT note_id FROM attachment_revived_notes ORDER BY note_id")
+        .unwrap()
+        .query_map([], |row| row.get(0))
+        .unwrap()
+        .collect::<Result<_, _>>()
+        .unwrap();
+    assert_eq!(marked, ["n-file", "n-refs"]);
 }
