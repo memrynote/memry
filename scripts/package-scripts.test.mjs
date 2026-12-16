@@ -112,7 +112,7 @@ describe('bench scripts', () => {
 })
 
 describe('turbo env', () => {
-  // desktop-tauri's pretypecheck builds export-bindings under turbo. Strict env mode dropped the
+  // desktop-tauri's pretypecheck built export-bindings under turbo (until #7701). Strict env mode dropped the
   // CI cargo profile (CARGO_PROFILE_DEV_DEBUG), so "IPC bindings are current" rebuilt all 633
   // crates under the other profile: 7.5 minutes per Static checks run. It dropped RUSTC_WRAPPER the
   // same way, so the build skipped sccache (.github/actions/sccache) and compiled 684 crates cold.

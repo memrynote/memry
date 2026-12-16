@@ -112,6 +112,37 @@ describe('useReplacedOutsideEdit', () => {
       expect(openTab).toHaveBeenCalledWith(expect.objectContaining(openedWithVersions))
     })
 
+    // A note tab reads no journal day: it showed the day as a deleted note, blank (#7732).
+    it('in the journal, on the day, after the journal moved to another day', () => {
+      const show = vi.fn()
+      const { result, rerender } = renderHook(({ id }) => useReplacedOutsideEdit(id, 'Day', show), {
+        initialProps: { id: 'j2026-12-12' }
+      })
+      rerender({ id: 'j2026-12-11' })
+      const edit = result.current
+      edit.held('j2026-12-12', 'outside')
+      act(() => {
+        edit.saved('j2026-12-12', 'typing', {
+          success: true,
+          keptReplacedHash: contentHash('outside')
+        })
+      })
+      const [, options] = vi.mocked(toast).mock.calls.at(-1)!
+      const action = options?.action as { onClick: () => void }
+
+      action.onClick()
+
+      expect(show).not.toHaveBeenCalled()
+      expect(openTab).toHaveBeenCalledWith(
+        expect.objectContaining({
+          type: 'journal',
+          path: '/journal',
+          viewState: { date: '2026-12-12', versionHistory: true }
+        })
+      )
+      expect(openTab.mock.calls[0][0]).not.toHaveProperty('entityId')
+    })
+
     it('after the editor closed', () => {
       const show = vi.fn()
       const { result, unmount } = renderHook(() => useReplacedOutsideEdit('n1', 'Alpha', show))

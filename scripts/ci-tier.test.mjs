@@ -903,7 +903,8 @@ function rustLegEntries(out, warm = false) {
   return JSON.parse(result.stdout)
 }
 
-const legName = (l) => `${l.os} ${l.part}${l.partition ? ` ${l.partition}` : ''}`
+const legName = (l) =>
+  `${l.os} ${l.part}${l.group ? ` ${l.group}` : ''}${l.partition ? ` ${l.partition}` : ''}`
 const rustLegs = (out, warm = false) => rustLegEntries(out, warm).map(legName)
 // The jobs that run the ML model steps (`models: true`).
 const modelLegs = (out) =>
@@ -969,16 +970,14 @@ const linuxRust = [
   'ubuntu-22.04 lint',
   'ubuntu-22.04 seams',
   'ubuntu-22.04 budget',
-  'ubuntu-22.04 tests 1/6',
-  'ubuntu-22.04 tests 2/6',
-  'ubuntu-22.04 tests 3/6',
-  'ubuntu-22.04 tests 4/6',
-  'ubuntu-22.04 tests 5/6',
-  'ubuntu-22.04 tests 6/6'
+  // One job per package group, building and testing it (#7683): core, desktop in eight slices, app.
+  'ubuntu-22.04 tests core 1/1',
+  ...[1, 2, 3, 4, 5, 6, 7, 8].map((n) => `ubuntu-22.04 tests desktop ${n}/8`),
+  'ubuntu-22.04 tests app 1/1'
 ]
 // A fast-tier PR whose diff does not touch what the calendar range budget times (tier.sh rust_budget).
 const fastLinuxRust = linuxRust.filter((leg) => leg !== 'ubuntu-22.04 budget')
-// windows-2022 splits its suite in ten partitions, every other OS in six (rust-legs.jq).
+// windows-2022 splits its suite in ten partitions, windows-11-arm in six (rust-legs.jq).
 const windowsRust = [
   'windows-2022 lint',
   'windows-2022 seams',
@@ -1048,7 +1047,7 @@ const scheduledRust = [
   ...perfRust
 ]
 // The cache-warm legs (rust-legs.jq warm_legs): the writers of the two Linux entries PRs restore.
-const warmed = ['ubuntu-22.04 seams', ...linuxRust.filter((leg) => leg.includes(' tests '))]
+const warmed = ['ubuntu-22.04 seams', 'ubuntu-22.04 tests app 1/1']
 
 describe('ci matrices', () => {
   const shell = 'crates/memry-desktop/src/shell/paths.rs'
@@ -1802,7 +1801,7 @@ describe('ci tier post-merge lookup', () => {
   })
 
   // rust-ci.yml's warm-keys: the two Linux entries PRs restore (#7682).
-  const archive = 'v0-rust-ubuntu-22.04-tests-test-archive-Linux-x64-'
+  const archive = 'v0-rust-ubuntu-22.04-tests-groups-Linux-x64-'
   const checks = 'v0-rust-ubuntu-22.04-checks-lint-lint-and-test-Linux-x64-'
   const warmKeys = { WARM_KEYS: `${archive}\n${checks}\n` }
   const entries = (key, count) => [
@@ -1981,9 +1980,11 @@ describe('ci rust-cache saves', () => {
 })
 
 // The daily cache-warm run of rust-ci.yml, a warm dispatch and a push to feat/tauri-v2 that changes a
-// cache-key input or finds an entry missing add the Linux `seams` leg and the Linux partitions, whose
-// test-archive job saves the suite build (#7682), with the steps a fast-tier PR gives them: the entry a warm leg saves is the one the PR's legs restore, and a leg with fewer steps would
-// save an entry that lacks what the PR builds (an exact hit saves nothing).
+// cache-key input or finds an entry missing add the Linux `seams` leg and the Linux `app` test leg
+// (#7682, #7683), with the steps a fast-tier PR gives them: the entry a warm leg saves is the one the
+// PR's legs restore, and a leg with fewer steps would save an entry that lacks what the PR builds (an
+// exact hit saves nothing). The app leg is the tests entry's writer and also builds the core and
+// desktop groups (`fill`), so its entry serves all ten Linux test legs.
 describe('ci tier cache-warm legs', () => {
   it('runs the warm legs on a scheduled SHA that already passed, and beside the full matrix otherwise', () => {
     const covered = scheduled(true)
@@ -2002,10 +2003,18 @@ describe('ci tier cache-warm legs', () => {
       rust_macos: 'tests',
       rust_budget: true
     }
-    const prLegs = rustLegEntries(pr).filter(
-      (leg) => leg.os === 'ubuntu-22.04' && (leg.part === 'seams' || leg.partition)
-    )
-    assert.deepEqual(rustLegEntries(scheduled(true), true), prLegs)
+    const prLegs = rustLegEntries(pr).filter((leg) => leg.os === 'ubuntu-22.04')
+    const prLeg = (name) => prLegs.find((leg) => legName(leg) === name)
+    const [seams, app] = rustLegEntries(scheduled(true), true)
+    assert.deepEqual(seams, prLeg('ubuntu-22.04 seams'))
+    const { writer, fill, ...appLeg } = app
+    assert.equal(writer, true)
+    assert.deepEqual(appLeg, prLeg('ubuntu-22.04 tests app 1/1'))
+    // `fill`: every other group's packages and features, as their PR legs run them.
+    const others = prLegs.filter((leg) => leg.group && leg.group !== 'app')
+    assert.deepEqual(fill, [
+      ...new Set(others.map((leg) => `${leg.packages} --features ${leg.features}`))
+    ])
   })
 
   it('adds nothing to a run that is not the warm run', () => {

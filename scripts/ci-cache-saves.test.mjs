@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { it } from 'node:test'
@@ -68,31 +69,64 @@ it('saves every workflow cache only on feat/tauri-v2', () => {
 
 // On 15 Dec the cargo writers saved about twice the 10 GB cap, most of it for Windows legs, and LRU
 // evicted the Linux entries PRs restore: 26 of 56 Linux archive jobs compiled cold (#7682). So two
-// rust-cache steps save, each the one writer of a Linux entry, and only on a warm run.
+// rust-cache steps save, each the one writer of a Linux entry, and only on a warm run: the Linux
+// `seams` leg (the checks entry) and the warm `app` test leg (the entry of the ten Linux test legs,
+// #7683).
 it('saves a cargo entry from the two Linux warm writers only', () => {
   const writers = []
+  const restores = []
   for (const file of files) {
     const lines = readFileSync(join(repo, file), 'utf8').split('\n')
     for (const [i, line] of lines.entries()) {
       if (/^\s*#/.test(line) || !/uses: Swatinem\/rust-cache@/.test(line)) continue
       const save = step(lines, i).match(/save-if: (.*)/)?.[1] ?? ''
-      if (save === 'false') continue
+      const key = step(lines, i).match(/^\s*key: (.*)$/m)?.[1]
+      if (save === 'false') {
+        restores.push(`${file} ${key}`)
+        continue
+      }
       assert.match(save, /needs\.plan\.outputs\.warm == 'true'/, `${file}:${i + 1}`)
-      writers.push({ file, key: step(lines, i).match(/^\s*key: (.*)$/m)?.[1], save })
+      writers.push({ file, key, save })
     }
   }
   assert.deepEqual(
     writers.map(({ file, key }) => `${file} ${key}`),
     [
       '.github/workflows/rust-ci.yml ${{ matrix.os }}-checks-lint',
-      ".github/workflows/rust-ci.yml ${{ matrix.os == 'windows-11-arm' && 'windows-11-arm-checks-lint-lint-and-test' || format('{0}-tests-test-archive', matrix.os) }}"
+      '.github/workflows/rust-ci.yml ubuntu-22.04-tests-groups'
     ]
   )
   assert.match(writers[0].save, /matrix\.os == 'ubuntu-22\.04' && matrix\.part == 'seams'/)
-  assert.match(writers[1].save, /runner\.os == 'Linux'/)
+  // rust-legs.jq marks one leg `writer`: the warm app leg, which builds every group first.
+  assert.match(writers[1].save, /^\$\{\{ matrix\.writer && /)
+  const legs = spawnSync(
+    'jq',
+    [
+      '-cn',
+      ...Object.entries({
+        full: 'false',
+        macos: 'false',
+        intel: 'false',
+        post_merge: 'covered',
+        win: 'none',
+        mac: 'none',
+        event: 'push',
+        warm: 'true'
+      }).flatMap(([k, v]) => ['--arg', k, v]),
+      '-f',
+      join(repo, '.github/actions/ci-tier/rust-legs.jq')
+    ],
+    { encoding: 'utf8' }
+  )
+  assert.equal(legs.status, 0, legs.stderr)
+  const warm = JSON.parse(legs.stdout)
+  assert.deepEqual(
+    warm.filter((l) => l.writer).map((l) => `${l.os} ${l.group}`),
+    ['ubuntu-22.04 app']
+  )
 
   // The entries rust-cache saves (`v0-rust-<key>-<job id>-<OS>-<arch>-`, the job id unless
-  // add-job-id-key is false) are the ones the plan job looks up and the archive job restores.
+  // add-job-id-key is false) are the ones the plan job looks up and the readers restore.
   const checks = (os) => writers[0].key.replace('${{ matrix.os }}', os) + '-lint-and-test'
   const rust = readFileSync(join(repo, '.github/workflows/rust-ci.yml'), 'utf8')
   const warmKeys = rust
@@ -100,10 +134,11 @@ it('saves a cargo entry from the two Linux warm writers only', () => {
     .trim()
     .split(/\s+/)
   assert.deepEqual(warmKeys, [
-    'v0-rust-ubuntu-22.04-tests-test-archive-Linux-x64-',
+    `v0-rust-${writers[1].key}-Linux-x64-`,
     `v0-rust-${checks('ubuntu-22.04')}-Linux-x64-`
   ])
-  assert.ok(writers[1].key.includes(`'${checks('windows-11-arm')}'`), writers[1].key)
+  const archive = restores.find((r) => r.includes('-tests-test-archive'))
+  assert.ok(archive?.includes(`'${checks('windows-11-arm')}'`), archive)
 })
 
 // sccache writes only from the two jobs every PR reads (IPC bindings, Build debug (linux-x64)): the

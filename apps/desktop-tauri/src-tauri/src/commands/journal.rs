@@ -74,6 +74,22 @@ pub struct JournalInlineTags {
     pub remove: Option<Vec<String>>,
 }
 
+/// `journal:updateEntry`'s answer: the day's entry, and whether the save kept an outside edit it
+/// replaced as a version, as `NoteUpdatedView` says for a note (#7732).
+#[derive(Debug, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct JournalUpdatedView {
+    #[serde(flatten)]
+    pub entry: JournalEntryView,
+    /// The save went over an outside edit the editor never had an event for, kept as a version.
+    pub kept_outside_edit: bool,
+    /// The content hash of the replaced file's text as the entry reads it (trimmed), when that
+    /// file is a version: the editor compares it with the outside text it held back.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub kept_replaced_hash: Option<String>,
+}
+
 /// `DeleteEntryOutputSchema`.
 #[derive(Debug, Clone, Serialize, specta::Type)]
 pub struct JournalDeleteOutput {
@@ -126,10 +142,12 @@ pub fn announce<R: Runtime>(app: &AppHandle<R>, landed: Landed<'_>) {
         Landed::Saved(DayUpdated {
             entry,
             created: true,
+            ..
         }) => announce(app, Landed::Created(entry)),
         Landed::Saved(DayUpdated {
             entry,
             created: false,
+            ..
         }) => broadcast(
             app,
             JournalEntryUpdatedEvent {
@@ -203,7 +221,7 @@ pub async fn journal_create_entry<R: Runtime>(
 pub async fn journal_update_entry<R: Runtime>(
     app: AppHandle<R>,
     input: JournalUpdateInput,
-) -> Result<JournalEntryView, CommandError> {
+) -> Result<JournalUpdatedView, CommandError> {
     blocking("journal_update_entry", move || {
         let open = notes::open_vault(&app)?;
         // Any named field rewrites the file (a tag edit writes its `tags:`, #5509).
@@ -222,8 +240,13 @@ pub async fn journal_update_entry<R: Runtime>(
             properties: input.properties,
         };
         let service = notes::service(&app)?;
-        landed(&app, &open, rewrites_file, || {
+        let updated = landed(&app, &open, rewrites_file, || {
             service.update_day(&open, update)
+        })?;
+        Ok(JournalUpdatedView {
+            entry: updated.entry,
+            kept_outside_edit: updated.kept_outside_edit,
+            kept_replaced_hash: updated.kept_replaced_hash,
         })
     })
     .await
@@ -244,6 +267,7 @@ pub async fn journal_append_blocks<R: Runtime>(
         landed(&app, &open, true, || {
             service.append_blocks_to_day(&open, input)
         })
+        .map(|updated| updated.entry)
     })
     .await
 }
@@ -254,7 +278,7 @@ fn landed<R: Runtime>(
     open: &OpenVault,
     rewrites_file: bool,
     update: impl FnOnce() -> Result<DayUpdated, NotesError>,
-) -> Result<JournalEntryView, CommandError> {
+) -> Result<DayUpdated, CommandError> {
     let before = vault_settings(Some(&open.path));
     let updated = update();
     if updated.is_err() {
@@ -262,7 +286,7 @@ fn landed<R: Runtime>(
     }
     let updated = updated.map_err(|error| settings_or_failed(app, &error, Refused::JournalDay))?;
     told(app, open, &before, rewrites_file, &updated);
-    Ok(updated.entry)
+    Ok(updated)
 }
 
 /// What a day update that landed tells: a journal setting that followed its folder since

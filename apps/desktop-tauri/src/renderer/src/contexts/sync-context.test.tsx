@@ -94,8 +94,6 @@ vi.mock('@/services/sync-account-service', () => {
     syncAccountService: mockAccount,
     onSessionExpired: subscribe('sessionExpired'),
     onDeviceRevoked: subscribe('deviceRevoked'),
-    onLinkingRequest: subscribe('linkingRequest'),
-    onLinkingApproved: subscribe('linkingApproved'),
     onVaultBindingChanged: subscribe('vaultBinding'),
     onVaultRecoveryNeeded: subscribe('vaultRecovery')
   }
@@ -857,23 +855,9 @@ describe('SyncProvider', () => {
       expect(result.current.state.syncActivity).toEqual({ pushCount: 0, pullCount: 1 })
     })
 
-    it('#then handles linking lifecycle, key-rotation errors, and clear/dismiss actions', async () => {
+    it('#then clears a dismissed device revocation', async () => {
       const { result } = renderHook(() => useSync(), { wrapper })
-      await vi.waitFor(() => expect(listenersOf('linkingRequest').length).toBeGreaterThan(0))
-
-      act(() => {
-        for (const cb of listenersOf('linkingRequest')) cb({ code: 'ABCD', deviceName: 'Laptop' })
-      })
-      expect(result.current.linkingRequest).toEqual({ code: 'ABCD', deviceName: 'Laptop' })
-
-      act(() => result.current.clearLinkingRequest())
-      expect(result.current.linkingRequest).toBeNull()
-
-      act(() => {
-        for (const cb of listenersOf('linkingRequest')) cb({ code: 'EFGH', deviceName: 'Phone' })
-        for (const cb of listenersOf('linkingApproved')) cb({})
-      })
-      expect(result.current.linkingRequest).toBeNull()
+      await vi.waitFor(() => expect(listenersOf('deviceRevoked').length).toBeGreaterThan(0))
 
       act(() => {
         for (const cb of listenersOf('deviceRevoked')) cb({ unsyncedCount: 7 })

@@ -67,6 +67,8 @@ fn each_journal_command_sends_electrons_events_and_a_found_read_its_telemetry() 
     let saved = |made| DayUpdated {
         entry: entry.clone(),
         created: made,
+        kept_outside_edit: false,
+        kept_replaced_hash: None,
     };
     let (updated, made) = (saved(false), saved(true));
     let sent = |landed| {

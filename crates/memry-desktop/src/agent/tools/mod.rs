@@ -285,13 +285,20 @@ impl VaultToolHost for DesktopToolHost {
                 let open = self.open_vault()?;
                 let identity = Arc::clone(&self.identity);
                 let tool = tool.to_owned();
+                let session = self.session.clone();
                 tokio::task::spawn_blocking(move || {
-                    let writes = write_projects::ProjectWrites {
-                        open: &open,
-                        notes: &writes.notes,
-                        events: &*events,
-                    };
-                    write_projects::call(&tool, &args, identity, &writes)
+                    session
+                        .with_open(&open, || {
+                            let writes = write_projects::ProjectWrites {
+                                open: &open,
+                                notes: &writes.notes,
+                                events: &*events,
+                            };
+                            write_projects::call(&tool, &args, identity, &writes)
+                        })
+                        .ok_or_else(|| {
+                            ToolError::new(ToolErrorCode::PermissionDenied, VAULT_CLOSED)
+                        })?
                 })
                 .await
                 .map_err(internal)?

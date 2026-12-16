@@ -39,6 +39,37 @@ test('a complete entry passes and the scheduled filter skips it', () => {
   )
 })
 
+// nextest refuses a filterset whose binary_id() matches no binary of the run ("no binary IDs matched
+// this"), so a Linux group leg (#7683) skips only the entries of its own packages.
+test('a package group skips only the entries of its own packages', () => {
+  const { entries } = parseQuarantine(
+    `${entry(complete)}\n${entry({ ...complete, test: 'memry-core a::b' })}`
+  )
+  const desktop =
+    'not ((binary_id(=memry-desktop::integration) & test(=move_journal::an_open_that_keeps_both_copies_says_so)))'
+  assert.equal(
+    filterset(entries, today, ['memry-core', 'memry-web']),
+    'not ((binary_id(=memry-core) & test(=a::b)))'
+  )
+  assert.equal(filterset(entries, today, ['memry-desktop']), desktop)
+  assert.equal(filterset(entries, today, ['memry-tauri', 'xtask']), 'all()')
+  const cli = spawnSync(
+    process.execPath,
+    [
+      fileURLToPath(new URL('check-quarantine.mjs', import.meta.url)),
+      '--filter',
+      '-p',
+      'memry-core',
+      '-p',
+      'xtask'
+    ],
+    { encoding: 'utf8', timeout: 60_000 }
+  )
+  assert.equal(cli.status, 0, cli.stderr)
+  assert.match(cli.stdout, /^(all\(\)|not \(.+\))\n$/)
+  assert.doesNotMatch(cli.stdout, /binary_id\(=(?!memry-core\b|xtask\b)/)
+})
+
 test('an empty list runs every test', () => {
   assert.equal(filterset([], today), 'all()')
 })
@@ -95,8 +126,8 @@ test("the packages match rust-ci.yml's suite, and every scheduled run of it appl
     new URL('../.github/workflows/rust-ci.yml', import.meta.url),
     'utf8'
   )
-  // The suite is built by test-archive (`cargo nextest archive`) and, on macOS, by lint-and-test's
-  // Test step; test-partitions runs the archive.
+  // The suite is built by test-archive (`cargo nextest archive`, Windows and macOS) and by
+  // lint-and-test's macOS Test step; test-partitions runs the archive.
   const builds = [
     ...workflow.matchAll(
       /^ {10}cargo nextest (?:run|archive) (-p .*--features memry-core\/markdown.*)$/gm
@@ -108,16 +139,51 @@ test("the packages match rust-ci.yml's suite, and every scheduled run of it appl
       [...args.matchAll(/-p (\S+)/g)].map(([, p]) => p),
       PACKAGES
     )
+  // On Linux the package groups of rust-legs.jq build it, in rust-tests-linux (#7683).
+  const listed = spawnSync(
+    'jq',
+    [
+      '-cn',
+      ...Object.entries({
+        full: 'false',
+        macos: 'false',
+        intel: 'false',
+        post_merge: 'false',
+        win: 'none',
+        mac: 'none',
+        event: 'pull_request',
+        base: 'feat/tauri-v2'
+      }).flatMap(([k, v]) => ['--arg', k, v]),
+      '-f',
+      fileURLToPath(new URL('../.github/actions/ci-tier/rust-legs.jq', import.meta.url))
+    ],
+    { encoding: 'utf8' }
+  )
+  assert.equal(listed.status, 0, listed.stderr)
+  const legs = JSON.parse(listed.stdout)
+  const grouped = new Set(legs.filter((l) => l.group).map((l) => l.packages))
+  assert.deepEqual(
+    [...grouped]
+      .flatMap((args) => [...args.matchAll(/-p (\S+)/g)].map(([, p]) => p))
+      .toSorted((a, b) => a.localeCompare(b)),
+    PACKAGES.toSorted((a, b) => a.localeCompare(b))
+  )
   const runs = [
     ...workflow.matchAll(/^ {10}(cargo nextest run .*\$\{FILTER:\+-E "\$FILTER"\}.*)$/gm)
   ]
-  assert.equal(runs.length, 2, 'test-partitions and the macOS Test step apply the filter')
+  assert.equal(
+    runs.length,
+    3,
+    'rust-tests-linux, test-partitions and the macOS Test step apply the filter'
+  )
   const sets = [
     ...workflow.matchAll(
-      /if \[ "\$NEXTEST_PROFILE" = scheduled \]; then FILTER=\$\(node \.\.\/scripts\/check-quarantine\.mjs --filter\); fi/g
+      /if \[ "\$NEXTEST_PROFILE" = scheduled \]; then FILTER=\$\(node \.\.\/scripts\/check-quarantine\.mjs --filter( \$PACKAGES)?\); fi/g
     )
   ]
-  assert.equal(sets.length, 2)
+  assert.equal(sets.length, 3)
+  // A group leg builds part of the suite, so it filters its own packages' entries only.
+  assert.equal(sets.filter(([, group]) => group).length, 1)
 })
 
 test('the committed list parses', () => {
