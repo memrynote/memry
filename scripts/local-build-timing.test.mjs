@@ -332,6 +332,33 @@ exec /usr/bin/git "$@"`,
     })
   }
 
+  for (const [field, value] of Object.entries({
+    test: 'false',
+    package: {},
+    crate: 7,
+    manifestDir: [],
+    maxRssBytes: 1.5
+  })) {
+    it('rejects matching-count telemetry with invalid ' + field, () => {
+      const f = disposable(`node -e '
+        const fs = require("node:fs")
+        const file = process.env.LOCAL_BUILD_TIMING_LOG
+        const lines = fs.readFileSync(file, "utf8").split("\\n")
+        const probe = JSON.parse(lines[0])
+        probe.${field} = ${JSON.stringify(value)}
+        lines[0] = JSON.stringify(probe)
+        fs.writeFileSync(file, lines.join("\\n"))
+      '`)
+      const result = spawnSync(process.execPath, f.args, f.options)
+      assert.equal(result.status, 1, result.stderr)
+      assert.match(result.stderr, /invalid rusage/)
+      assert.deepEqual(
+        tsv(f.out).map((r) => [r.status, r.peak_rss_unit]),
+        [['invalid', '']]
+      )
+    })
+  }
+
   it('does not run a noop after a timeout', () => {
     const f = disposable('sleep 10')
     const result = spawnSync(process.execPath, [...f.args, '--timeout', '0.01'], f.options)
@@ -558,33 +585,63 @@ describe('sample', () => {
     assert.ok(Number(rows[0].node_rss_mb) > 0)
   })
 
-  it('publishes one header and every row across competing writers', async () => {
-    const prefix = join(dir(), 'runs-')
+  async function writeConcurrently(prefix, workers, failureFile) {
     const barrier = new SharedArrayBuffer(4)
     const code = `
       import { workerData } from 'node:worker_threads'
       import { appendRow } from ${JSON.stringify(new URL('./local-build-timing.mjs', import.meta.url).href)}
-      const {prefix, barrier, id} = workerData
+      const { prefix, barrier, id, failureFile } = workerData
       const count = new Int32Array(barrier)
-      for(let i=0;i<32;i++){
-        const n = Atomics.add(count,0,1)+1
-        if(n%4===0) Atomics.notify(count,0)
-        else while(Atomics.load(count,0)<(i+1)*4) Atomics.wait(count,0,n,10)
-        appendRow(prefix+i, ['id'], {id})
-      }
+      // Keep blocking waits out of module evaluation so V8 can terminate a waiting peer.
+      setImmediate(() => {
+        for (let i = 0; i < 32; i++) {
+          const target = (i + 1) * 4
+          if (Atomics.add(count, 0, 1) + 1 === target) Atomics.notify(count, 0)
+          const deadline = performance.now() + 30000
+          for (;;) {
+            const current = Atomics.load(count, 0)
+            if (current >= target) break
+            if (Atomics.wait(count, 0, current, deadline - performance.now()) === 'timed-out') {
+              throw new Error('writer barrier timed out at row ' + i)
+            }
+          }
+          appendRow(id === 1 && failureFile ? failureFile : prefix + i, ['id'], { id })
+        }
+      })
     `
-    await Promise.all(
-      [1, 2, 3, 4].map(
-        (id) =>
-          new Promise((resolve, reject) => {
-            const worker = new Worker(new URL('data:text/javascript,' + encodeURIComponent(code)), {
-              workerData: { prefix, barrier, id }
+    const url = new URL('data:text/javascript,' + encodeURIComponent(code))
+    try {
+      await Promise.all(
+        [1, 2, 3, 4].map(
+          (id) =>
+            new Promise((resolve, reject) => {
+              const worker = new Worker(url, { workerData: { prefix, barrier, id, failureFile } })
+              workers.push(worker)
+              worker.once('error', reject)
+              worker.once('exit', (status) =>
+                status === 0 ? resolve() : reject(new Error('writer exit ' + status))
+              )
             })
-            worker.on('error', reject)
-            worker.on('exit', resolve)
-          })
+        )
       )
-    )
+    } finally {
+      await Promise.all(workers.map((worker) => worker.terminate()))
+    }
+  }
+
+  it('stops every peer when one writer fails on its first append', async () => {
+    const prefix = join(dir(), 'runs-')
+    const failureFile = prefix + 'failure'
+    writeFileSync(failureFile, 'incompatible\n')
+    const workers = []
+    await assert.rejects(writeConcurrently(prefix, workers, failureFile), /another header/)
+    assert.equal(workers.length, 4)
+    assert.ok(workers.every((worker) => worker.threadId === -1))
+  })
+
+  it('publishes one header and every row across competing writers', async () => {
+    const prefix = join(dir(), 'runs-')
+    await writeConcurrently(prefix, [])
     for (let i = 0; i < 32; i++) {
       const [header, ...rows] = readFileSync(prefix + i, 'utf8')
         .trim()

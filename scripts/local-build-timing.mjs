@@ -151,15 +151,17 @@ function readRecords(file, expected) {
   return lines.map((line) => {
     const r = JSON.parse(line)
     if (
-      ![r.user, r.system, r.maxRssBytes].every((n) => Number.isFinite(n) && n >= 0) ||
+      ![r.user, r.system].every((n) => Number.isFinite(n) && n >= 0) ||
+      !Number.isSafeInteger(r.maxRssBytes) ||
+      r.maxRssBytes < 0 ||
       typeof r.cargoUnit !== 'boolean' ||
+      typeof r.test !== 'boolean' ||
       typeof r.program !== 'string' ||
-      !Number.isInteger(r.exit) ||
-      (r.cargoUnit &&
-        (typeof r.crate !== 'string' ||
-          !r.crate ||
-          typeof r.manifestDir !== 'string' ||
-          !r.manifestDir))
+      ![r.package, r.crate, r.manifestDir].every(
+        (value) => value === null || typeof value === 'string'
+      ) ||
+      !Number.isSafeInteger(r.exit) ||
+      (r.cargoUnit && (!r.crate || !r.manifestDir))
     ) {
       throw new Error(`invalid rusage: ${file}`)
     }
