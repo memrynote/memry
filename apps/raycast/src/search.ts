@@ -10,8 +10,41 @@ import type { HitKind, SearchHit } from "./model/search-hit";
 /** The most results one query shows. Without `--limit` the CLI returns every hit. */
 export const SEARCH_LIMIT = 50;
 
+/** The longest search text the CLI takes, counted in code points (`crates/memry-desktop/src/search/mod.rs` `MAX_TEXT_CHARS`). */
+export const MAX_QUERY_CHARS = 500;
+
+/** Text the CLI refuses, so the extension does not run it. */
+export const queryTooLong = (text: string) => Array.from(text).length > MAX_QUERY_CHARS;
+
 /** The type dropdown: every kind, or one. */
 export type SearchType = "all" | HitKind;
+
+/** What the search bar and the type dropdown hold. */
+export type Query = { text: string; type: SearchType };
+
+/** What a note action reloads: Recent Notes, and the hits of a query. */
+export type Reload = { recent: () => void; search: (query: Query) => void };
+
+/**
+ * After a note action: Recent Notes always, since the user may clear the query next, and the hits
+ * of `current`, the query typed now, when there is one.
+ */
+export function refreshAfterWrite(current: Query, reload: Reload): void {
+  reload.recent();
+  if (current.text.trim() !== "") reload.search(current);
+}
+
+/**
+ * Awaits `write`, then refreshes whether it succeeded or failed. `current` is read once the write
+ * settled, so text typed meanwhile is what gets searched, not the query the row was drawn with.
+ */
+export async function writeThenRefresh<T>(write: Promise<T>, current: () => Query, reload: Reload): Promise<T> {
+  try {
+    return await write;
+  } finally {
+    refreshAfterWrite(current(), reload);
+  }
+}
 
 /**
  * `search` with the text in `--stdin-json`. With `--query` on stdin the CLI refuses flags in argv
