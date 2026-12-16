@@ -1,3 +1,5 @@
+import { statSync } from "node:fs";
+import { join } from "node:path";
 import type { Cli } from "./cli/locate";
 import { execMemry, preferences, runMemry } from "./cli/run";
 import { addDays, fromLocalDate, localDate } from "./dates";
@@ -15,15 +17,22 @@ export const NOTHING_TO_ADD = "Nothing to add. Type text or select some first.";
 /** The local day `days` after the local day `date`, both `YYYY-MM-DD`. */
 export const shiftDay = (date: string, days: number) => localDate(addDays(fromLocalDate(date), days));
 
-/** The entry of `date`; none when the day has none. */
-export async function getEntry(cli: Cli, date: string): Promise<Note | undefined> {
-  const { vault } = preferences();
-  const path = vault ?? (await currentVault(cli));
-  const output = await execMemry(cli, ["journal", "get", date], { vault: path });
-  if ((preferences().vault ?? (await currentVault(cli))) !== path) {
-    throw new Error("The active vault changed. Reopen Journal.");
+export async function activeVault(cli: Cli): Promise<string> {
+  const selected = preferences().vault;
+  const vault = selected ?? (await currentVault(cli));
+  if (preferences().vault !== selected) throw new Error("The active vault changed. Reopen Journal.");
+  if (!statSync(join(vault, ".memry"), { throwIfNoEntry: false })?.isDirectory()) {
+    throw new Error("The journal vault is unavailable. Check the Vault preference.");
   }
-  return parseJournalEntry(output);
+  return vault;
+}
+
+/** Even an empty day belongs to the vault that answered the read. */
+export async function getEntry(cli: Cli, date: string) {
+  const vault = await activeVault(cli);
+  const output = await execMemry(cli, ["journal", "get", date], { vault });
+  if ((await activeVault(cli)) !== vault) throw new Error("The active vault changed. Reopen Journal.");
+  return { vault, entry: parseJournalEntry(output) };
 }
 
 async function currentVault(cli: Cli): Promise<string> {
@@ -42,13 +51,15 @@ async function currentVault(cli: Cli): Promise<string> {
  * newline would otherwise leave an extra blank line before the next append. The text travels in
  * `--stdin-json`, so `--x` and `true` stay text.
  */
-export async function appendToEntry(cli: Cli, date: string, text: string): Promise<Note> {
-  return parseNote(await runMemry(cli, ["journal", "append", date], { positionals: [text.trimEnd()] }));
+export async function appendToEntry(cli: Cli, vault: string, date: string, text: string): Promise<Note> {
+  const input = { positionals: [text.trimEnd()] };
+  return parseNote(await execMemry(cli, ["journal", "append", date], { vault, input }));
 }
 
 /** Appends to the entry of the local day of `now`; the CLI's own default day is the UTC one. */
-export function appendToToday(cli: Cli, text: string, now = new Date()): Promise<Note> {
-  return appendToEntry(cli, localDate(now), text);
+export async function appendToToday(cli: Cli, text: string, now = new Date()): Promise<Note> {
+  const date = localDate(now);
+  return appendToEntry(cli, await activeVault(cli), date, text);
 }
 
 /** What Open Journal shows for `date`: the body, or why there is none. */
