@@ -647,6 +647,34 @@ manages the Mac can allow it.
 
 Per-page override is available so the calendar tab itself can behave differently from clicks elsewhere.
 
+## From Raycast and the Command Line
+
+The MemryNote Raycast extension has two calendar commands. **Show Agenda** lists today and the
+six days after it. **Create Event** adds an event. Both read and write through the
+[command line](/user-guide/cli), on the same vault as the app.
+
+- **What the agenda lists.** It lists everything `memrynote calendar range` returns for those
+  days: your memrynote events, tasks with a due date, reminders, snoozed inbox items, notes with a
+  calendar date, and events from the calendars you turned on. Each day lists all-day items first,
+  then the rest by start time. An event that began on an earlier day is listed under Today.
+- **Repeating items.** Events you create in memrynote do not repeat. A repeating event from
+  Google, CalDAV, macOS Calendar or a subscribed calendar is stored one occurrence at a time, so
+  the agenda lists each occurrence. A repeating task is listed only on its current due date. The
+  week view also shows its upcoming dates, which the command line cannot return yet
+  ([#7719](https://github.com/memrynote/memry/issues/7719)). Completed tasks are not listed.
+- **What you can change.** Edit Event and Delete Event appear only on events you created in
+  memrynote. Delete asks first. Tasks, reminders, notes and events from other calendars are
+  read-only in the agenda. **Open in MemryNote** opens them in the app. An event's end can be
+  removed only in the app.
+- **Times and days.** The agenda and new events use your Mac's time zone, so an event at 23:30 is
+  listed on that day, as in the app.
+- **Connected calendars.** Events from Google, CalDAV and macOS Calendar are as fresh as the
+  app's last calendar sync, and the command line cannot refresh them. An event you create or
+  change from Raycast is queued for your connected calendar like one you make in the app. The app
+  sends it at its next calendar sync, within about 5 minutes while it is open, or the next time
+  you open it. Where it goes follows [Where New Events Go](#where-new-events-go). In one-way mode
+  it stays in memrynote.
+
 ## See Also
 
 - [Day Panel](/user-guide/day-panel) — tasks + schedule + calendar in a side panel
