@@ -176,6 +176,10 @@ jobs:
           partitions_windows=$(jq -c 'map(select(.os == "windows-2022"))' <<<"$partitions")
           partitions_windows_arm=$(jq -c 'map(select(.os == "windows-11-arm"))' <<<"$partitions")
           partitions_macos=$(jq -c 'map(select(.os == "macos-15"))' <<<"$partitions")
+          # EXPERIMENT #7745 (do not merge): only the Linux budget leg and one Linux partition.
+          legs=$(jq -c 'map(select(.os == "ubuntu-22.04" and .part == "budget"))' <<<"$legs")
+          partitions_linux=$(jq -c '.[0:1]' <<<"$partitions_linux")
+          partitions_windows='[]'; partitions_windows_arm='[]'; partitions_macos='[]'
           {
             echo "legs=$legs"
             echo "partitions_linux=$partitions_linux"
@@ -734,7 +738,8 @@ jobs:
           MEMRY_ENV: development
           MEMRY_PERF_ENFORCE: '1'
           MEMRY_PERF_FACTOR: '3'
-        run: cargo test -p memry-tauri --release --test calendar --no-run
+        run: |
+          cargo test -p memry-tauri --release --test calendar --no-run --color never 2>&1 | tee "$RUNNER_TEMP/budget-build.log"
 
       - name: Calendar range budget (memry-tauri, release)
         if: matrix.budget
@@ -746,7 +751,28 @@ jobs:
           MEMRY_ENV: development
           MEMRY_PERF_ENFORCE: '1'
           MEMRY_PERF_FACTOR: '3'
-        run: cargo test -p memry-tauri --release --test calendar calendar_get_range_month_perf -- --ignored --nocapture
+        # EXPERIMENT #7745: the binary the build step printed, run as cargo would (cwd = package root).
+        run: |
+          bin=$(sed -n 's/.*Executable tests\/calendar.rs (\(.*\))$/\1/p' "$RUNNER_TEMP/budget-build.log" | tail -1)
+          test -n "$bin"
+          echo "binary: $bin"
+          cd ../apps/desktop-tauri/src-tauri
+          "$GITHUB_WORKSPACE/crates/$bin" calendar_get_range_month_perf --ignored --nocapture
+
+      # EXPERIMENT #7745: why a second cargo invocation recompiles memry-tauri.
+      - name: Budget fingerprint (experiment)
+        if: matrix.budget
+        timeout-minutes: 20
+        env:
+          CARGO_PROFILE_RELEASE_LTO: 'false'
+          CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16'
+          MEMRY_ENV: development
+          MEMRY_PERF_ENFORCE: '1'
+          MEMRY_PERF_FACTOR: '3'
+          CARGO_LOG: cargo::core::compiler::fingerprint=info
+        run: |
+          ls -la ../apps/desktop-tauri/ | grep -E '\.env' || echo "no .env files in apps/desktop-tauri"
+          cargo test -p memry-tauri --release --test calendar --no-run --color never 2>&1 | grep -vE '^\s+(Compiling|Fresh)' | grep -iE 'dirty|stale|missing|changed|rerun' | head -80 || true
 
       # The markdown converter (cargo feature `markdown`) is off by default so iOS links none
       # of it. The workspace clippy above only builds it where memry-desktop turns it on, so
@@ -1211,6 +1237,14 @@ jobs:
           ls -l "$RUNNER_TEMP/nextest-archive.tar.zst"
           echo "$GITHUB_WORKSPACE" > "$RUNNER_TEMP/nextest-archive.workspace"
 
+      # EXPERIMENT #7745: doctests after the suite build, same packages and features.
+      - name: Doctests after the suite build (experiment)
+        if: runner.os == 'Linux'
+        run: |
+          start=$(date +%s)
+          cargo test --doc -p memry-core -p memry-desktop -p memry-media -p memry-tauri -p memry-test-kit -p memry-web -p xtask -p memrynote-cli --features memry-core/markdown
+          echo "doctests took $(( $(date +%s) - start )) s"
+
       # Already zstd: no second compression. A rerun of this job replaces the archive of the attempt
       # before it.
       - name: Upload the nextest archive
@@ -1408,7 +1442,7 @@ jobs:
   ml-worker-linux-arm64:
     name: Rust ml-worker (ubuntu-22.04-arm)
     needs: plan
-    if: ${{ !cancelled() && needs.plan.outputs.paths == 'true' && needs.plan.outputs.linux_arm64 == 'true' }}
+    if: ${{ false }}
     runs-on: ubuntu-22.04-arm
     timeout-minutes: 25
     defaults:
@@ -1558,7 +1592,7 @@ jobs:
     # `paths` omits apps/ios on purpose (an iOS-only PR must not start the Rust legs), so a tiered PR
     # (base not main) relies on the tier's `swift` output alone, which covers crates/memry-core,
     # apps/ios and packages/swift. PRs into main and pushes keep the `paths` check.
-    if: ${{ !cancelled() && needs.plan.outputs.macos != 'false' && (needs.plan.result == 'failure' || (needs.plan.outputs.swift == 'true' && (needs.plan.outputs.paths == 'true' || (github.event_name == 'pull_request' && github.base_ref != 'main')))) }}
+    if: ${{ false && !cancelled() && needs.plan.outputs.macos != 'false' && (needs.plan.result == 'failure' || (needs.plan.outputs.swift == 'true' && (needs.plan.outputs.paths == 'true' || (github.event_name == 'pull_request' && github.base_ref != 'main')))) }}
     # macOS: the XCFramework needs the iOS SDK. Bindgen first reads the UniFFI metadata out of the
     # iOS device library built without `semantic` (#5536): no UniFFI export sits behind it, so an
     # ONNX Runtime download outage (#5531) cannot hide drift. The XCFramework is then built with
