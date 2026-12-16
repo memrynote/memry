@@ -4,7 +4,9 @@
 //! record of it afterwards ([`record`]). Paths, file text and refusals are the app's.
 
 use memry_core::domain::note_list::ListedNote;
-use memry_core::markdown::frontmatter::{YamlMap, YamlValue, js_trim, parse_markdown_note};
+use memry_core::markdown::frontmatter::{
+    YamlMap, YamlValue, is_js_whitespace, js_trim, parse_markdown_note,
+};
 use memry_desktop::notes::create::NewNoteFile;
 use memry_desktop::notes::frontmatter::{is_reserved_key, user_properties};
 use memry_desktop::notes::local_only::{self, LocalOnlyError};
@@ -241,10 +243,17 @@ pub fn update(
         YamlValue::Map(map) => (**map).clone(),
         _ => YamlMap::new(),
     };
+    // An append changes only the end of the note: its text goes on a line of its own after a
+    // body that is not all white space, and only the end is trimmed, so an indented first line
+    // keeps its indentation (#7727). The TypeScript trimmed both ends (`notes.ts:367`).
     let content = edit.content.map(str::to_owned).or_else(|| {
         edit.append
             .filter(|append| !append.is_empty())
-            .map(|append| js_trim(&format!("{}\n{append}", parsed.content)).to_owned())
+            .map(|append| match js_trim(&parsed.content) {
+                "" => append.to_owned(),
+                _ => format!("{}\n{append}", parsed.content),
+            })
+            .map(|joined| joined.trim_end_matches(is_js_whitespace).to_owned())
     });
     let input = NoteUpdateInput {
         id: row.id.clone(),
