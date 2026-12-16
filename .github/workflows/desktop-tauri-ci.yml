@@ -513,6 +513,27 @@ jobs:
           node scripts/resolve-release-version.mjs --releases-file "$RUNNER_TEMP/releases.json"
           node scripts/release/version-config.mjs "$(sed -n 's/^app_version=//p' "$GITHUB_OUTPUT")" "$RUNNER_TEMP/version.conf.json"
 
+      - name: Install local compiler probe
+        if: github.event_name == 'pull_request' && (runner.os == 'Windows' || matrix.platform == 'macos-arm64')
+        id: probe
+        continue-on-error: true
+        uses: taiki-e/install-action@b581dad4aab2de49d9f6c9a8dfadeeef765c8960
+        with:
+          tool: sccache
+
+      - name: Start local compiler probe
+        if: steps.probe.outcome == 'success'
+        continue-on-error: true
+        env:
+          SCCACHE_DIR: ${{ runner.temp }}/probe
+          SCCACHE_IDLE_TIMEOUT: '0'
+        run: |
+          unset ACTIONS_RESULTS_URL ACTIONS_RUNTIME_TOKEN SCCACHE_GHA_RW_MODE SCCACHE_GHA_ENABLED
+          sccache --start-server
+          sccache --show-stats
+          echo "RUSTC_WRAPPER=sccache" >> "$GITHUB_ENV"
+          echo "SCCACHE_IGNORE_SERVER_IO_ERROR=1" >> "$GITHUB_ENV"
+
       - name: Build (debug)
         if: matrix.variant == 'debug'
         run: pnpm --filter @memry/desktop-tauri exec tauri build --debug --no-bundle --target ${{ matrix.triple }}
@@ -522,6 +543,24 @@ jobs:
         env:
           VITE_MEMRY_E2E: '1'
         run: pnpm --filter @memry/desktop-tauri exec tauri build --debug --no-bundle --features e2e --config src-tauri/tauri.e2e.conf.json --config "$RUNNER_TEMP/version.conf.json" --target ${{ matrix.triple }}
+
+      - name: Measure local compiler objects
+        if: steps.probe.outcome == 'success'
+        continue-on-error: true
+        run: |
+          sccache --show-stats
+          node <<'NODE'
+          const fs = require('node:fs')
+          const root = process.env.RUNNER_TEMP + '/probe'
+          let total = 0
+          for (const file of fs.readdirSync(root, { recursive: true })) {
+            const stat = fs.statSync(root + '/' + file)
+            if (!stat.isFile()) continue
+            total += stat.size
+            console.log('probe-key', file, stat.size)
+          }
+          console.log('probe-total', total)
+          NODE
 
       # File text (#3542 Step 25): every e2e leg also builds the `memry-ml-worker` sidecar, fetches
       # pdfium and ships both with the app. windows-arm64 and linux-arm64 build `pdf,ocr`, so the

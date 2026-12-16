@@ -1804,6 +1804,14 @@ jobs:
       - name: Build XCFramework
         run: crates/memry-core/build-xcframework.sh
 
+      - name: Measure local Swift cache upper bound
+        if: github.event_name == 'pull_request'
+        continue-on-error: true
+        run: |
+          set -eo pipefail
+          du -sk crates/target/* ~/.cargo/registry/{cache,index}
+          tar -cf - crates/target ~/.cargo/registry/{cache,index} | zstd -1 -T0 | wc -c
+
       - name: Save the ONNX Runtime archive
         if: steps.onnxruntime-cache.outputs.cache-hit != 'true' && github.ref == 'refs/heads/feat/tauri-v2'
         uses: actions/cache/save@v4
