@@ -9,23 +9,23 @@ use std::path::{Path, PathBuf};
 /// Files allowed to name an unpinned client, and the host each one calls.
 const ALLOWED: &[(&str, &str)] = &[
     (
-        "crates/memry-desktop/src/http.rs",
+        "crates/memry-desktop-kernel/src/http.rs",
         "builds the shared non-sync client",
     ),
     (
-        "crates/memry-desktop/src/seams/transport/mod.rs",
+        "crates/memry-desktop-kernel/src/seams/transport/mod.rs",
         "the pinned transport's own clients",
     ),
     (
-        "crates/memry-desktop/src/seams/transport/http.rs",
+        "crates/memry-desktop-kernel/src/seams/transport/http.rs",
         "the pinned transport's own clients",
     ),
     (
-        "crates/memry-desktop/src/seams/transport/socket.rs",
+        "crates/memry-desktop-kernel/src/seams/transport/socket.rs",
         "the pinned transport's own socket",
     ),
     (
-        "crates/memry-desktop/src/seams/transport/classify.rs",
+        "crates/memry-desktop-kernel/src/seams/transport/classify.rs",
         "the pinned transport's own errors",
     ),
     (
@@ -33,7 +33,7 @@ const ALLOWED: &[(&str, &str)] = &[
         "the pinned embedding model files from the Hugging Face hub",
     ),
     (
-        "crates/memry-desktop/src/notes/icons/remote.rs",
+        "crates/memry-desktop-kernel/src/notes/icons/remote.rs",
         "the image link a person pastes as a custom icon, one GET",
     ),
     (
@@ -41,7 +41,7 @@ const ALLOWED: &[(&str, &str)] = &[
         "the image link a person pastes as a custom icon, one GET",
     ),
     (
-        "crates/memry-desktop/src/attachments/remote.rs",
+        "crates/memry-desktop-kernel/src/attachments/remote.rs",
         "the image link a person pastes as a cover or attachment, one GET",
     ),
     (
@@ -49,7 +49,7 @@ const ALLOWED: &[(&str, &str)] = &[
         "the image link a person pastes as a cover or attachment, one GET",
     ),
     (
-        "crates/memry-desktop/src/notes/unsplash/mod.rs",
+        "crates/memry-desktop-kernel/src/notes/unsplash/mod.rs",
         "api.unsplash.com",
     ),
     (
@@ -277,6 +277,7 @@ fn only_allowlisted_files_name_an_unpinned_http_client() {
     let mut files = Vec::new();
     for dir in [
         "crates/memry-desktop/src",
+        "crates/memry-desktop-kernel/src",
         "apps/desktop-tauri/src-tauri/src",
     ] {
         rust_files(&root.join(dir), &mut files);

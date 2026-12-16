@@ -20,11 +20,11 @@ use tracing::field::{Field, Visit};
 use tracing_subscriber::layer::{Context, Layer, SubscriberExt};
 
 /// The warning of each failed try of `vault::fs_atomic::with_transient_retry`.
-pub const TRANSIENT_RETRY: &str = "memry_desktop::vault::fs_atomic";
+pub const TRANSIENT_RETRY: &str = "memry_desktop_kernel::vault::fs_atomic";
 /// The warning of `shell::file_open` refusing a file with more than one link.
-pub const HARD_LINK_REFUSED: &str = "memry_desktop::shell::file_open";
+pub const HARD_LINK_REFUSED: &str = "memry_desktop_kernel::shell::file_open";
 /// What `notes::folder_sync` says of a synced folder it removed or kept.
-pub const FOLDER_SYNC: &str = "memry_desktop::notes::folder_sync";
+pub const FOLDER_SYNC: &str = "memry_desktop_kernel::notes::folder_sync";
 
 struct Armed {
     target: &'static str,

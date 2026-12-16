@@ -102,7 +102,7 @@ The `apps/sync-server` Cloudflare D1 database is separate: its schema lives in `
 
 ## Runtime Environments
 
-A desktop build has one environment, `MEMRY_ENV`, compiled in by `apps/desktop-tauri/src-tauri/build.rs` from the process environment, then `.env.<MEMRY_ENV>` (`crates/memry-desktop/src/config.rs`):
+A desktop build has one environment, `MEMRY_ENV`, compiled in by `apps/desktop-tauri/src-tauri/build.rs` from the process environment, then `.env.<MEMRY_ENV>` (`crates/memry-desktop-kernel/src/config.rs`):
 
 - `development` is the local desktop app talking to the local Wrangler sync server at `http://localhost:8787`.
 - `staging` is the desktop staging command talking to Cloudflare staging at `https://sync-staging.memrynote.com`.

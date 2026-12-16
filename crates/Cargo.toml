@@ -4,6 +4,7 @@ members = [
     "memry-core",
     "memry-cli",
     "memry-desktop",
+    "memry-desktop-kernel",
     "memry-media",
     "memry-ml",
     "memry-ml-worker",

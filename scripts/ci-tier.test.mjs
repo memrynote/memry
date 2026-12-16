@@ -291,7 +291,7 @@ describe('ci tier for a PR into feat/tauri-v2', () => {
   it('builds the Tauri app when its code, a bundled package or the lockfile changes', () => {
     for (const file of [
       'apps/desktop-tauri/src/renderer/src/App.tsx',
-      'crates/memry-desktop/src/vault/mod.rs',
+      'crates/memry-desktop-kernel/src/vault/mod.rs',
       'crates/memry-web/src/uri.rs',
       'packages/sync-core/src/index.ts',
       'pnpm-lock.yaml',
@@ -458,7 +458,7 @@ describe('ci tier e2e model leg', () => {
     'apps/desktop-tauri/src/renderer/src/components/tasks/task-row.tsx',
     'apps/desktop-tauri/e2e/specs/tasks/tasks.e2e.ts',
     'apps/desktop-tauri/e2e/harness/tasks.ts',
-    'crates/memry-desktop/src/tasks/mod.rs',
+    'crates/memry-desktop-kernel/src/tasks/mod.rs',
     'apps/docs/src/contribute/testing.md'
   ]
 
@@ -505,7 +505,7 @@ describe('ci tier e2e model leg', () => {
 
 describe('ci tier for a PR stacked on another PR', () => {
   it('tiers a PR into a stacked branch like a PR into feat/tauri-v2', () => {
-    const files = ['crates/memry-desktop/src/vault/mod.rs']
+    const files = ['crates/memry-desktop-kernel/src/vault/mod.rs']
     const patches = { [files[0]]: hunk('+    let b = 2;') }
     const stacked = tier({ base: 'feat/3542-b-images', files, patches })
     assert.deepEqual(stacked, tier({ files, patches }))
@@ -523,7 +523,7 @@ describe('ci tier for a PR stacked on another PR', () => {
 
 describe('ci tier OS legs for a fast-tier PR', () => {
   const core = 'crates/memry-core/src/paths.rs'
-  const shell = 'crates/memry-desktop/src/shell/paths.rs'
+  const shell = 'crates/memry-desktop-kernel/src/shell/paths.rs'
 
   it('runs a plain Rust change on Linux only', () => {
     assert.deepEqual(legsOf(shell, '-    let b = 1;', '+    let b = 2;'), noOsLegs)
@@ -1050,7 +1050,7 @@ const scheduledRust = [
 const warmed = ['ubuntu-22.04 seams', 'ubuntu-22.04 tests app 1/1']
 
 describe('ci matrices', () => {
-  const shell = 'crates/memry-desktop/src/shell/paths.rs'
+  const shell = 'crates/memry-desktop-kernel/src/shell/paths.rs'
   const pr = (...lines) => tier({ files: [shell], patches: { [shell]: hunk(...lines) } })
 
   it('runs the model steps in their own job on Linux/Windows on every full run, the schedule included', () => {
@@ -1289,7 +1289,7 @@ describe('ci matrices', () => {
       'apps/desktop-tauri/src-tauri/src/commands/calendar.rs',
       'apps/desktop-tauri/src-tauri/tests/calendar.rs',
       'crates/memry-desktop/src/calendar/service.rs',
-      'crates/memry-desktop/src/settings.rs',
+      'crates/memry-desktop-kernel/src/settings.rs',
       'crates/memry-core/src/domain/calendar_items/projection.rs',
       'crates/memry-core/src/storage/pragmas.rs',
       'crates/Cargo.lock',
@@ -1519,7 +1519,7 @@ describe('ci tier outside PRs into feat/tauri-v2', () => {
 describe('ci tier after a merge into feat/tauri-v2', () => {
   const push = (files, listed = true) =>
     tier({ event: 'push', ref: 'refs/heads/feat/tauri-v2', base: '', files, listed })
-  const code = ['crates/memry-desktop/src/shell/paths.rs', 'apps/desktop-tauri/src/app.tsx']
+  const code = ['crates/memry-desktop-kernel/src/shell/paths.rs', 'apps/desktop-tauri/src/app.tsx']
 
   // Build debug (linux-x64) writes the sccache objects PRs read, with IPC bindings (#7682, #7701).
   it('runs no test leg on a push, only the sccache writer build', () => {
@@ -1994,7 +1994,7 @@ describe('ci tier cache-warm legs', () => {
   })
 
   it('gives each warm leg exactly the fast-tier PR leg it warms', () => {
-    const shell = 'crates/memry-desktop/src/shell/paths.rs'
+    const shell = 'crates/memry-desktop-kernel/src/shell/paths.rs'
     const pr = {
       ...tier({ files: [shell], patches: {} }),
       event: 'pull_request',
@@ -2034,7 +2034,7 @@ describe('ci tier cache-warm legs', () => {
 })
 
 describe('tauri e2e split', () => {
-  const shell = 'crates/memry-desktop/src/shell/paths.rs'
+  const shell = 'crates/memry-desktop-kernel/src/shell/paths.rs'
   const key = (b) => `${b.platform} ${b.variant}`
   const tiers = {
     'full-ci PR': [tier({ labels: 'full-ci', files: [shell], patches: {} })],

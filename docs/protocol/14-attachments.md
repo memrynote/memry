@@ -281,7 +281,7 @@ concatenate in index order, verify manifest.checksum
 ```
 
 Desktop matches a downloaded attachment back to its notes on the same field
-(`crates/memry-desktop/src/sync/attachments/runners.rs:284-287`), and
+(`crates/memry-desktop-kernel/src/sync/attachments/runners.rs:284-287`), and
 `attachmentReferences` is maintained on the note's metadata rather than derived
 from the body (`crates/memry-core/src/domain/notes/attachments.rs:38-55`).
 
@@ -353,7 +353,7 @@ attachment, resolved by the same chain as a note's
 path `.memry/home-covers/<boardId>/<file>`, and a client MUST write the
 downloaded bytes to exactly that path. A client MUST refuse a `ref` outside
 the board's own folder rather than write there
-(`crates/memry-desktop/src/vault/covers.rs:79-82`).
+(`crates/memry-desktop-kernel/src/vault/covers.rs:79-82`).
 
 `attachmentId` is absent until the first upload completes, so a receiver that
 has the `ref` but no file and no id shows the cover's fallback until a later
@@ -439,7 +439,7 @@ with the file fields
 (`crates/memry-core/src/storage/repositories/projectors/notes.rs:42-44`,
 `crates/memry-core/src/domain/notes/attachments.rs:64`) and, on pull,
 downloads it over the note's vault file
-(`crates/memry-desktop/src/sync/attachments/runners.rs:288-294`).
+(`crates/memry-desktop-kernel/src/sync/attachments/runners.rs:288-294`).
 
 - **A receiver downloads every live note's `attachmentId`**, under the same
   metered policy as a referenced attachment. It does not gate on the stored
@@ -455,7 +455,7 @@ downloads it over the note's vault file
   holds the note's file and keeps a change that is on no server as a conflict
   copy.
   The Tauri desktop keeps such a change by not downloading over it
-  (`crates/memry-desktop/src/sync/attachments/own_file.rs:73-79`).
+  (`crates/memry-desktop-kernel/src/sync/attachments/own_file.rs:73-79`).
   The core keys bytes by id, so the old file stays beside the new one.
 - **A record that names no file keeps the note's file.** Shipped Electron
   desktops pushed a markdown record with no `attachmentId` for a binary note
@@ -666,7 +666,7 @@ the note (`crates/memry-core/src/sync/apply/tombstone.rs:75-78`).
 If that happens after the release, the note names chunks that are gone. The
 reviving device still has the files, so it checks each attachment the note
 references, in the next upload re-drive
-(`crates/memry-desktop/src/sync/attachments/runners.rs:95`,
+(`crates/memry-desktop-kernel/src/sync/attachments/runners.rs:95`,
 `crates/memry-core/src/sync/attachments/revival.rs:79`):
 
 - An attachment whose manifest the server does not have is gone (`:128-130`).

@@ -15,7 +15,7 @@
 // the real profile. The Sandbox vault stays inside the profile copy, where the migration leaves it
 // out. `--out` may not lie inside the profile or a listed vault, nor hold either.
 //
-// No network. A production build ignores `SYNC_SERVER_URL` (`crates/memry-desktop/src/config.rs`
+// No network. A production build ignores `SYNC_SERVER_URL` (`crates/memry-desktop-kernel/src/config.rs`
 // `RuntimeConfig::resolve`), and with the migrated tokens it would sign in and sync the copies
 // against the real account. So before the copies exist, the script starts `--app` once over an
 // empty profile and data dir with `SYNC_SERVER_URL` and `TELEMETRY_ENDPOINT` on a closed local

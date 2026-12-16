@@ -21,6 +21,7 @@ export const MAX_DAYS = 30
 export const PACKAGES = [
   'memry-core',
   'memry-desktop',
+  'memry-desktop-kernel',
   'memry-media',
   'memry-tauri',
   'memry-test-kit',

@@ -41,13 +41,13 @@ running:
   (`apps/desktop-tauri/src-tauri/src/shell/services.rs:473-480`). Neither is a
   socket lifecycle event. Desktop opens the socket while sync is started,
   online, unpaused and not latched off
-  (`crates/memry-desktop/src/sync/run_loop_realtime.rs:35-43`), and
+  (`crates/memry-desktop-kernel/src/sync/run_loop_realtime.rs:35-43`), and
   disconnects only when the sync loop stops or closes its driver (`:67-77`,
-  `crates/memry-desktop/src/sync/run_loop_pause.rs:90-91`), the network drops
-  (`crates/memry-desktop/src/sync/run_loop.rs:317-319`; a system suspend
-  counts as offline, `crates/memry-desktop/src/seams/reachability.rs:226-232`),
-  sync is paused (`crates/memry-desktop/src/sync/run_loop_pause.rs:63-64`), the
-  device is revoked (`crates/memry-desktop/src/sync/run_loop_realtime.rs:199-210`),
+  `crates/memry-desktop-kernel/src/sync/run_loop_pause.rs:90-91`), the network drops
+  (`crates/memry-desktop-kernel/src/sync/run_loop.rs:317-319`; a system suspend
+  counts as offline, `crates/memry-desktop-kernel/src/seams/reachability.rs:226-232`),
+  sync is paused (`crates/memry-desktop-kernel/src/sync/run_loop_pause.rs:63-64`), the
+  device is revoked (`crates/memry-desktop-kernel/src/sync/run_loop_realtime.rs:199-210`),
   or a close is terminal (`crates/memry-core/src/sync/socket.rs:364-375`, §9.9).
 
 An idle desktop socket costs the server nothing. The Durable Object accepts it
@@ -63,8 +63,8 @@ connection reports disconnected instead of being trusted.
 MUST run a full pull rather than assuming the socket told it everything**:
 broadcasts sent while it was away are gone. Desktop pulls on every socket open
 and on network return
-(`crates/memry-desktop/src/sync/run_loop_realtime.rs:54-62`,
-`crates/memry-desktop/src/sync/run_loop.rs:314-316`).
+(`crates/memry-desktop-kernel/src/sync/run_loop_realtime.rs:54-62`,
+`crates/memry-desktop-kernel/src/sync/run_loop.rs:314-316`).
 
 **Disposition of Q09.1: answered** (this section).
 
@@ -195,7 +195,7 @@ has no payload schema, and **has no producer anywhere in
 `apps/sync-server/src`**. `parseSyncSocketFrame` collapses it to `ignored`
 (`packages/contracts/src/sync-socket.ts:200-201`), as `parse_frame` does
 (`crates/memry-core/src/sync/socket_frame.rs:131-134`), and desktop drops it
-(`crates/memry-desktop/src/sync/frames.rs:62`).
+(`crates/memry-desktop-kernel/src/sync/frames.rs:62`).
 
 **Normative — `heartbeat` is dead. There is no server-initiated keepalive.** The
 keepalive is client-initiated and is §9.6. A client MUST ignore a `heartbeat`
@@ -270,7 +270,7 @@ for both — for 4004 by signing the device out, for 4009 until the application 
 updated (`crates/memry-core/src/sync/socket.rs:364-375`, where 4004 latches
 `Terminal::DeviceRevoked` and 4009 `Terminal::VersionIncompatible`, and both
 clear `wants_connection`; desktop signs out on the first,
-`crates/memry-desktop/src/sync/run_loop_realtime.rs:147-150`, `:175-176`). The
+`crates/memry-desktop-kernel/src/sync/run_loop_realtime.rs:147-150`, `:175-176`). The
 Rust core keeps the latch on `VaultSync`, which outlives the per-foreground
 socket the shell mints and is dropped on sign-out
 (`crates/memry-core/src/api/sync/mod.rs:326-328`,
@@ -301,14 +301,14 @@ the client no longer wants a connection, the handshake was rejected `401` or
 `403`, the version was rejected (a `426` handshake or a 4009 close), or
 transport pinning failed (`crates/memry-core/src/sync/socket.rs:364-385`, where
 the handshake status recorded at `:503-506` decides; pinning,
-`crates/memry-desktop/src/sync/realtime.rs:115-119`,
-`crates/memry-desktop/src/sync/run_loop_realtime.rs:143-146`).
+`crates/memry-desktop-kernel/src/sync/realtime.rs:115-119`,
+`crates/memry-desktop-kernel/src/sync/run_loop_realtime.rs:143-146`).
 A `403` handshake is an unknown or revoked device (§9.2), or an edge in front
 of the server refusing the upgrade; reconnecting fixes neither, so it latches,
 but it is not §9.9's 4004 (below). A reconnect MUST only fire when the device
 believes it is online: desktop runs the socket only while online
-(`crates/memry-desktop/src/sync/run_loop_realtime.rs:40`) and stops it when the
-network goes (`crates/memry-desktop/src/sync/run_loop.rs:317-319`).
+(`crates/memry-desktop-kernel/src/sync/run_loop_realtime.rs:40`) and stops it when the
+network goes (`crates/memry-desktop-kernel/src/sync/run_loop.rs:317-319`).
 
 The Rust core learns the handshake's status from the shell as
 `TransportError::HandshakeRejected` (`crates/memry-core/src/api/errors.rs:183`).
@@ -319,10 +319,10 @@ ends the run on `401` without latching, so the next foreground tries again
 (`:365-366`): an edge in front of the server can refuse a handshake `403` too, so
 a client MUST NOT treat it as a revoked device. Desktop turns the socket off and
 runs a pass, so the HTTP path's `403 AUTH_DEVICE_REVOKED` decides revocation
-(`crates/memry-desktop/src/sync/run_loop_realtime.rs:151-157`). Desktop retries
+(`crates/memry-desktop-kernel/src/sync/run_loop_realtime.rs:151-157`). Desktop retries
 a `401` socket only after a pass succeeds
-(`crates/memry-desktop/src/sync/run_loop_realtime.rs:139-142`,
-`crates/memry-desktop/src/sync/run_loop_pass.rs:248-251`). A handshake with
+(`crates/memry-desktop-kernel/src/sync/run_loop_realtime.rs:139-142`,
+`crates/memry-desktop-kernel/src/sync/run_loop_pass.rs:248-251`). A handshake with
 neither an open nor an error after `HANDSHAKE_TIMEOUT_MS` (15 000) is dropped
 and retried along the ladder (`crates/memry-core/src/sync/socket_run.rs:39`,
 `:171-178`).
@@ -362,8 +362,8 @@ below the applied cursor is already on the device. A broadcast without a
 `cursor` MUST still be treated as a wake. The desktop also coalesces wakes: one
 that arrives while a wake-driven pull is queued adds nothing, and any number
 that arrive while a pull runs queue exactly one trailing pull
-(`crates/memry-desktop/src/sync/run_loop.rs:424-430`; two queued wakes merge
-into one past both cursors, `crates/memry-desktop/src/sync/triggers.rs:69-75`;
+(`crates/memry-desktop-kernel/src/sync/run_loop.rs:424-430`; two queued wakes merge
+into one past both cursors, `crates/memry-desktop-kernel/src/sync/triggers.rs:69-75`;
 #2290). The Rust core's `SyncEngine::wake` drops a wake at or below the applied
 cursor and one that arrives while another is queued
 (`crates/memry-core/src/sync/engine.rs:284-299`), fed by the `cursor` that
@@ -544,13 +544,13 @@ socket's `changes_available` payload:
   device through the pull. Both sources emit one sample per changed row.
 
 **Desktop.** It opts in with the types its HTTP requests declare
-(`crates/memry-desktop/src/sync/backend.rs:111-114`,
+(`crates/memry-desktop-kernel/src/sync/backend.rs:111-114`,
 `crates/memry-core/src/sync/driver/socket_items.rs:49-51`) and sends both
 headers on the handshake (`crates/memry-core/src/sync/socket.rs:63`,
 `:413-416`). A frame with items goes to the sync loop as a socket-items command
-(`crates/memry-desktop/src/sync/frames.rs:30-32`, `:76`). The loop applies
+(`crates/memry-desktop-kernel/src/sync/frames.rs:30-32`, `:76`). The loop applies
 frames one at a time in arrival order, each after the previous frame's apply
-(`crates/memry-desktop/src/sync/run_loop_realtime.rs:95-101`), then sends the
+(`crates/memry-desktop-kernel/src/sync/run_loop_realtime.rs:95-101`), then sends the
 frame's wake unconditionally, after asking for a push when a merge re-queued a
 row (`:110-115`). It applies nothing while sync is paused, blocked or stopping
 (`:91-94`, `:102`). The driver skips a frame while sync is paused or the vault

@@ -138,7 +138,7 @@ jobs:
 
       # The package set of Rust CI's Test step; memrynote-cli is the app binary's `--cli`.
       - name: Test
-        run: cargo nextest run -p memry-core -p memry-desktop -p memry-media -p memry-tauri -p memry-test-kit -p memry-web -p xtask -p memrynote-cli --no-fail-fast --features memry-core/markdown
+        run: cargo nextest run -p memry-core -p memry-desktop -p memry-desktop-kernel -p memry-media -p memry-tauri -p memry-test-kit -p memry-web -p xtask -p memrynote-cli --no-fail-fast --features memry-core/markdown
 
       # The `seams` steps of Rust CI's Intel leg that link native code per target: memry-ml links the
       # macOS x64 ONNX Runtime archive (ort-static), and the worker links Tesseract, built by its

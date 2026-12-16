@@ -16,10 +16,10 @@ The desktop backend is Rust with no JavaScript in it, so the Rust core owns the 
 
 - `crates/memry-core/src/api/editor.rs` (`Editor`): opens a note's or journal day's document for a window, stores each window edit, and hands every committed update to the document's listeners.
 - `crates/memry-core/src/crdt/editor_resident.rs` (`Resident`): which documents are in memory and which windows hold each one.
-- `crates/memry-desktop/src/editor/`: `EditorHost` serves the editor to windows over Tauri channels (`host.rs`), holds typing while an outside edit lands (`typing.rs`), compacts logs on a timer (`compaction.rs`), and lists, restores and keeps versions (`versions.rs`).
+- `crates/memry-desktop-kernel/src/editor/`: `EditorHost` serves the editor to windows over Tauri channels (`host.rs`), holds typing while an outside edit lands (`typing.rs`), compacts logs on a timer (`compaction.rs`), and lists, restores and keeps versions (`versions.rs`).
 - `apps/desktop-tauri/src-tauri/src/commands/editor.rs`: the window-facing commands, `crdt_open_doc`, `crdt_apply_update`, `crdt_sync_step_1`, `crdt_sync_step_2`, `crdt_close_doc` and `crdt_typing_sent`.
-- `crates/memry-desktop/src/vault/`: the consumer that feeds outside edits into documents, the write-back that writes bodies out to files, and the late-write watch. [Vault Files](/architecture/vault-files) covers the consumer and the write-back.
-- `crates/memry-desktop/src/locks/`: read-only locks on disk.
+- `crates/memry-desktop-kernel/src/vault/`: the consumer that feeds outside edits into documents, the write-back that writes bodies out to files, and the late-write watch. [Vault Files](/architecture/vault-files) covers the consumer and the write-back.
+- `crates/memry-desktop-kernel/src/locks/`: read-only locks on disk.
 
 There is no separate document store. A document is the replay of its update log in the vault's `.memry/core/data.db`, so the documents in memory are a cache that can always be rebuilt from the log.
 
@@ -54,7 +54,7 @@ Every update reaches each listener with its origin (`crates/memry-core/src/crdt/
 | `External` | 2    | an edit to the vault file made outside the app    |
 | `System`   | 3    | the app itself: a command, a repair, a restore    |
 
-`EditorHost` sends each update to every window that has the document open, except the window that sent it. A channel message is the origin byte followed by the update bytes (`frame` in `crates/memry-desktop/src/editor/mod.rs`). The renderer applies every origin as `'remote'`, so its provider never sends an update back. Byte 4 alone (`PURGED`) means the document was purged by a delete; the window drops its copy and opens the document again. Bytes 5 and 6 are the typing barrier (`editor/typing.rs`), described in [Vault Files](/architecture/vault-files#the-consumer).
+`EditorHost` sends each update to every window that has the document open, except the window that sent it. A channel message is the origin byte followed by the update bytes (`frame` in `crates/memry-desktop-kernel/src/editor/mod.rs`). The renderer applies every origin as `'remote'`, so its provider never sends an update back. Byte 4 alone (`PURGED`) means the document was purged by a delete; the window drops its copy and opens the document again. Bytes 5 and 6 are the typing barrier (`editor/typing.rs`), described in [Vault Files](/architecture/vault-files#the-consumer).
 
 Every other writer of a body log reaches the open documents too: a sync merge, an outside edit fed from the file, a note or journal command, a version restore. The editor observes its vault's database. After any write that touched the log of a document in memory, it reads back the rows that write committed, applies them, and passes each one that added something to the listeners with the writer's origin (`api/editor/catch_up.rs`). A write that rolled back adds nothing.
 
@@ -68,11 +68,11 @@ The offset kind never reaches the wire: an update encodes item clocks in UTF-16 
 
 ### Seeding, compaction and quit
 
-The vault consumer seeds a new note's body from its file (`seed_body_if_empty` in `crates/memry-core/src/domain/external_feed.rs`, called from `crates/memry-desktop/src/vault/consumer/body.rs`). The open's answer carries `needsSeed` when a document's body is still empty and no server body is owed. A note that is owed its server body is never seeded from the file, because a seed shares no Yjs items with that body and the merge would hold both (#2536). The renderer does not bind an editor to such a document. It keeps the editor on the note's markdown, and the first save seeds the document.
+The vault consumer seeds a new note's body from its file (`seed_body_if_empty` in `crates/memry-core/src/domain/external_feed.rs`, called from `crates/memry-desktop-kernel/src/vault/consumer/body.rs`). The open's answer carries `needsSeed` when a document's body is still empty and no server body is owed. A note that is owed its server body is never seeded from the file, because a seed shares no Yjs items with that body and the merge would hold both (#2536). The renderer does not bind an editor to such a document. It keeps the editor on the note's markdown, and the first save seeds the document.
 
 The host compacts logs every 60 seconds (`COMPACT_EVERY` in `editor/compaction.rs`). A document whose log grew by 512 KiB since its last compaction is folded (`COMPACTION_GROWTH_BYTES` in `crates/memry-core/src/api/editor/compaction.rs`). The fold rewrites the log, never a window's copy, so an open window keeps typing through it and receives nothing.
 
-On quit, `flush-writebacks` writes every waiting note to its file, and `close-snapshots` then keeps the file of every note a window still holds as a `close` version (`crates/memry-desktop/src/vault/consumer/tier/writeback.rs`). See [Quit and Shutdown](/architecture/shutdown).
+On quit, `flush-writebacks` writes every waiting note to its file, and `close-snapshots` then keeps the file of every note a window still holds as a `close` version (`crates/memry-desktop-kernel/src/vault/consumer/tier/writeback.rs`). See [Quit and Shutdown](/architecture/shutdown).
 
 ### Versions
 
@@ -116,7 +116,7 @@ The replaced file is held open only on local volumes whose type is known to keep
 
 A lock is a `vault_lock` sync record. The record in `sync_items` is the owner, and the `vault_locks` table of `.memry/core/data.db` is its projection (`crates/memry-core/src/domain/vault_locks/mod.rs`, `storage/migrations/data/0027_vault_locks.sql`). Setting a lock writes the record and its outbox row in one transaction, and a peer's lock merges in. A note lock is keyed by note id, so it follows the note through a rename. A folder lock is keyed by the folder's vault-relative path and covers everything under it. Two device-local tables sit beside it and never sync: `vault_lock_baselines` (the locked text of each locked markdown note) and `vault_lock_file_modes` (each locked file's permission bits before the lock).
 
-The core refuses body and record edits to a locked note, such as a window's update and the note commands, and the app edit refuses a restore. `crates/memry-desktop/src/locks/` refuses what moves, creates or removes files, before anything is written, with the fixed texts "The owner made this note read-only." and "The owner made this folder read-only." (`locks/mod.rs`).
+The core refuses body and record edits to a locked note, such as a window's update and the note commands, and the app edit refuses a restore. `crates/memry-desktop-kernel/src/locks/` refuses what moves, creates or removes files, before anything is written, with the fixed texts "The owner made this note read-only." and "The owner made this folder read-only." (`locks/mod.rs`).
 
 On disk, locking records a file's permission bits and clears its write bits; on Windows it sets the read-only attribute (`locks/mode.rs`). The record names one file by its identity: the inode on Unix or the file index on Windows, plus the birth time. A file replaced from outside therefore gets its own bits back on unlock, never more than it had. Every vault open brings the disk in line with the locks (`locks/reconcile.rs`).
 
@@ -132,7 +132,7 @@ Nothing reaches the document, the record or other devices. When the version cann
 
 A comment lives in two places: the document's `criticMarkupMarks` array, and the file, where the write-back serializes it inline as `{==text==}{>>…<<}`. A mark's `start` and `end` are offsets into the note's markdown text with the CriticMarkup taken out.
 
-While a window holds the note, the window owns the marks and the document owns the text. The review state (`apps/desktop-tauri/src/renderer/src/components/note/review/use-critic-markup-review.ts`) moves the marks with the user's typing, and `ContentArea.tsx` writes them to the document. A save of a note a window holds leaves the marks root as it is (`CriticMarks::Kept` in `crates/memry-core/src/markdown/convert/apply.rs`, chosen in `crates/memry-desktop/src/vault/app_edit/document.rs`, #4425), because the save may be older than the window's marks. Any other body replace takes the marks from the markdown.
+While a window holds the note, the window owns the marks and the document owns the text. The review state (`apps/desktop-tauri/src/renderer/src/components/note/review/use-critic-markup-review.ts`) moves the marks with the user's typing, and `ContentArea.tsx` writes them to the document. A save of a note a window holds leaves the marks root as it is (`CriticMarks::Kept` in `crates/memry-core/src/markdown/convert/apply.rs`, chosen in `crates/memry-desktop-kernel/src/vault/app_edit/document.rs`, #4425), because the save may be older than the window's marks. Any other body replace takes the marks from the markdown.
 
 ### Marks follow the text at write-back
 
@@ -158,7 +158,7 @@ The core's own comment reader for other clients (`crates/memry-core/src/crdt/com
 
 ## Markdown Write-Back
 
-Every local or remote document update schedules a write-back that re-serializes the whole document to its vault `.md` file. The write-back lives in `crates/memry-desktop/src/vault/writeback/` and is described in [Vault Files](/architecture/vault-files#the-write-back). The conversion it runs is [the Rust markdown converter](#the-rust-markdown-converter), which fails closed: a document it cannot represent leaves the file as it is.
+Every local or remote document update schedules a write-back that re-serializes the whole document to its vault `.md` file. The write-back lives in `crates/memry-desktop-kernel/src/vault/writeback/` and is described in [Vault Files](/architecture/vault-files#the-write-back). The conversion it runs is [the Rust markdown converter](#the-rust-markdown-converter), which fails closed: a document it cannot represent leaves the file as it is.
 
 ## Local-Only Notes Keep Their Body
 

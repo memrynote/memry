@@ -101,7 +101,7 @@ the ones that left the window (`ics.rs`).
 
 **Fetching** (`ics_fetch.rs`). Conditional GET with the stored validators, one 30-second deadline
 for the whole exchange, and a 20 MB cap. The cap is enforced on the bytes as they stream in
-(`read_capped` in `crates/memry-desktop/src/http.rs`), not only on `Content-Length`: a chunked
+(`read_capped` in `crates/memry-desktop-kernel/src/http.rs`), not only on `Content-Length`: a chunked
 response has none and a hostile one can understate it. Redirects are followed by hand: at most
 five hops, and only to `http:` or `https:`. A loop is `too_many_redirects`, a hop to any other
 scheme is `unsupported_redirect`.

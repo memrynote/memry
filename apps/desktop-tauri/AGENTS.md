@@ -6,7 +6,7 @@ This directory owns the Tauri v2 desktop app (`@memry/desktop-tauri`), the app t
 
 - `src/renderer` started as a copy of the Electron renderer and has diverged from it (see [Dual renderer rule](#dual-renderer-rule)). It reaches Rust through the generated `src/generated/bindings.ts` (`commands.*`) and the helpers in `src/renderer/src/lib/ipc-binary.ts`. Until a domain step ports a call, `window.api` is the not-ported shim (below).
 - `src-tauri` is the `memry-tauri` bin crate, the Tauri adapters only. A command parses its arguments, calls one service method and maps the error. Domain decisions live in `crates/memry-core` and `crates/memry-desktop`.
-- `crates/memry-desktop` owns launch environment (`LaunchEnv`), app paths, logging, the HTTP client and the command failure throttle. It never depends on `tauri`. `memry-desktop/src/seams/` holds the desktop implementations of the core seams: `secure_store`, `transport`, `tls` and `reachability`. The renderer never requests a memry host: sync, telemetry and feedback go through Tauri commands to the pinned transport, and `node scripts/check-renderer-no-sync-host.mjs` enforces it. The `FileProtection` seam stays unimplemented on desktop: the core has no consumer, and the session passes `<vault>/.memry/core/` to `Vault::open`. `LaunchEnv` is the only reader of the process environment for launch switches; nothing else calls `std::env::var` for one.
+- `crates/memry-desktop` owns launch environment (`LaunchEnv`), app paths, logging, the HTTP client and the command failure throttle. It never depends on `tauri`. `memry-desktop-kernel/src/seams/` holds the desktop implementations of the core seams: `secure_store`, `transport`, `tls` and `reachability`. The renderer never requests a memry host: sync, telemetry and feedback go through Tauri commands to the pinned transport, and `node scripts/check-renderer-no-sync-host.mjs` enforces it. The `FileProtection` seam stays unimplemented on desktop: the core has no consumer, and the session passes `<vault>/.memry/core/` to `Vault::open`. `LaunchEnv` is the only reader of the process environment for launch switches; nothing else calls `std::env::var` for one.
 - `src/preload/index.d.ts` is a type-only copy of the Electron preload declaration, so the copied renderer's relative type imports resolve. A domain step deletes the types it replaces, and the cutover step deletes the file.
 
 ## Dual renderer rule
@@ -103,7 +103,7 @@ Report what you exercised and what you observed, not that it works.
 pnpm lint && pnpm typecheck && pnpm format:check && git diff --check
 pnpm --filter @memry/desktop-tauri test
 cd crates && cargo fmt --all --check && cargo clippy --workspace --all-targets -- -D warnings
-cd crates && cargo test -p memry-desktop -p memry-tauri
+cd crates && cargo test -p memry-desktop -p memry-desktop-kernel -p memry-tauri
 node scripts/check-line-ceilings.mjs
 pnpm --filter @memry/desktop-tauri test:scripts && pnpm --filter @memry/desktop-tauri test:e2e:harness
 ```
