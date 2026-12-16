@@ -4,12 +4,7 @@ import { createLogger } from '@/lib/logger'
 import { extractErrorMessage } from '@/lib/ipc-error'
 import { trackRendererError } from '@/lib/telemetry-diagnostics'
 import { registerPendingSave, unregisterPendingSave } from '@/lib/save-registry'
-import {
-  useVaultWorkspaceLifecycle,
-  type VaultWorkspaceLifecycle
-} from '@/lib/vault-workspace-lifecycle'
-import { getVaultSwitchState } from '@/lib/vault-switch-state'
-import { getCachedVaultStatus } from '@/lib/vault-status-cache'
+import { useVaultWorkspaceLifecycle } from '@/lib/vault-workspace-lifecycle'
 import { useVaultScope } from '@/contexts/vault-scope'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import type {
@@ -45,6 +40,7 @@ import { useReplacedOutsideEdit } from '@/pages/note/use-replaced-outside-edit'
 import {
   DAY_WRITE_WAIT_MS,
   answeredInTime,
+  hasLeftVault,
   sameText,
   type DaySends,
   type DayWriteWaiter
@@ -68,22 +64,6 @@ interface PendingTagsEdit {
 }
 
 type JournalSaveInput = { date: string; content?: string } & PendingTagsEdit
-
-/**
- * Whether the vault this journal renders is no longer the open one. Saves are
- * addressed by date only, so a save issued from a hidden workspace's cleanup
- * (which runs after main has opened the next vault) would overwrite that
- * vault's entry for the same day. Outside any workspace (scope null) the
- * journal always belongs to the open vault.
- */
-function hasLeftVault(lifecycle: VaultWorkspaceLifecycle | null, vaultScope: string | null) {
-  if (lifecycle?.hidden) return true
-  if (vaultScope === null) return false
-  const pending = getVaultSwitchState().pending
-  if (pending && pending.path !== vaultScope) return true
-  const openPath = getCachedVaultStatus()?.path ?? null
-  return openPath !== null && openPath !== vaultScope
-}
 
 export interface UseJournalEntryResult {
   entry: JournalEntry | null
@@ -565,6 +545,8 @@ export function useJournalEntry(
             if (pendingTagsRef.current !== null) return
             const shown = shownAt(open)
             const text = fetched?.content ?? ''
+            // The editor shows the day's text now: no save replaces an outside edit it held.
+            if (fetched) outsideEditRef.current?.take(fetched.id)
             queryClient.setQueryData(queryKey, fetched)
             if (sameText(text, shown)) return
             editorTextRef.current = { date: open, text }
@@ -903,9 +885,10 @@ export function useJournalEntry(
         return
       }
       // The day's save running may have written before this edit or after it: settled when it
-      // ends.
+      // ends. Held, so a save that wrote over it tells of it; one that wrote before it does not.
       if (isSavingRef.current && savingRef.current?.date === event.date) {
         outsideDuringSaveRef.current = event.date
+        outsideEdit.held(event.entry.id, event.entry.content)
         return
       }
       // Edits not saved yet are the user's newest; they reached no file, so nothing else holds

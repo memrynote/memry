@@ -93,8 +93,16 @@ describe('useJournalEntry: outside edits of the open day', () => {
     })
   }
 
-  /** The next save waits for `finish`, which answers with the text the save wrote. */
-  const holdNextSave = (): { finish: (answer?: string) => Promise<void> } => {
+  /**
+   * The next save waits for `finish`, which answers with the text the save wrote, and with what
+   * the core says it kept (`kept`).
+   */
+  const holdNextSave = (): {
+    finish: (
+      answer?: string,
+      kept?: { keptOutsideEdit?: boolean; keptReplacedHash: string }
+    ) => Promise<void>
+  } => {
     let resolve: (entry: JournalEntry) => void = () => {}
     let input: { date: string; content?: string } = { date: DAY }
     updateEntry.mockImplementationOnce(
@@ -106,10 +114,10 @@ describe('useJournalEntry: outside edits of the open day', () => {
         })
     )
     return {
-      finish: async (answer) => {
+      finish: async (answer, kept) => {
         const content = answer ?? input.content ?? files[input.date]
         await act(async () => {
-          resolve(createMockJournalEntry({ date: input.date, content }))
+          resolve({ ...createMockJournalEntry({ date: input.date, content }), ...kept })
           for (let i = 0; i < 20; i++) await Promise.resolve()
         })
       }
@@ -1339,6 +1347,54 @@ describe('useJournalEntry: outside edits of the open day', () => {
         const ids = toastNotice.mock.calls.map(([, options]) => (options as { id?: string }).id)
         expect(ids.length).toBeGreaterThan(0)
         expect(new Set(ids)).toEqual(new Set(['outside-edit-replaced:journal-1']))
+      })
+
+      // The edit was fed while the save waited for its turn, and the save then wrote over it.
+      it('tells of it when the save running wrote over it', async () => {
+        const { result } = await mountWithNotice()
+        const save = holdNextSave()
+        await startSave(result, 'Existing typed')
+        outsideEdit('Rewritten outside.')
+        files[DAY] = 'Existing typed'
+
+        await save.finish('Existing typed', { keptReplacedHash: contentHash('Rewritten outside.') })
+
+        expect(notice()?.description).toBe('May 10')
+        expect(result.current.externalUpdateCount).toBe(0)
+      })
+
+      // The save wrote before the edit came: the edit reaches the editor, and nothing was replaced.
+      it('says nothing when the save running wrote before it', async () => {
+        const { result } = await mountWithNotice()
+        const save = holdNextSave()
+        await startSave(result, 'Existing typed')
+        outsideEdit('Rewritten outside.')
+
+        await save.finish('Existing typed')
+
+        expect(notice()).toBeUndefined()
+        expect(result.current.externalUpdateCount).toBe(1)
+        expect(result.current.entry?.content).toBe('Rewritten outside.')
+      })
+
+      // A tags save tells the notice nothing; the edit it let through is the editor's text after it.
+      it('says nothing of an edit a tags save let into the editor, once typing on it is saved', async () => {
+        const { result } = await mountWithNotice()
+        const save = holdNextSave()
+        act(() => {
+          result.current.updateTags(['work'])
+        })
+        await waitFor(() =>
+          expect(updateEntry).toHaveBeenLastCalledWith({ date: DAY, tags: ['work'] })
+        )
+        outsideEdit('Rewritten outside.')
+        await save.finish('Rewritten outside.')
+        await waitFor(() => expect(result.current.externalUpdateCount).toBe(1))
+        nextSaveKeeps({ keptReplacedHash: contentHash('Rewritten outside.') })
+
+        await typeAndSave(result, 'Rewritten outside. Typed on it.', () => {})
+
+        expect(notice()).toBeUndefined()
       })
     })
 
