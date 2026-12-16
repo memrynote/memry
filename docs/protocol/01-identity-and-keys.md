@@ -263,7 +263,7 @@ derived per use and zeroed
 The master key, not the vault key, is what a second device needs: approving
 another device's link (chapter 03), recomputing the account key verifier to
 detect a mismatch (§1.4.1), and binding the local vault key verifier
-(`crates/memry-desktop/src/session/at_rest_key.rs:164-177`). A vault-key-only
+(`crates/memry-desktop-kernel/src/session/at_rest_key.rs:164-177`). A vault-key-only
 client can do none of these and cannot re-derive anything if a new subkey id is
 ever introduced (§1.2.1). Deriving the vault key costs one BLAKE2b KDF call, not
 an Argon2id pass, so there is no performance argument for caching it.
@@ -286,7 +286,7 @@ plus item ids, nothing else.
 Every derivation site passes the same fixed context through the core's
 `derive_vault_key` (`crates/memry-core/src/crypto/keys.rs:138`), as in
 `crates/memry-core/src/api/sync/pass.rs:202` and
-`crates/memry-desktop/src/session/at_rest_key.rs:169`. Exactly one `MASTER_KEY` keychain entry
+`crates/memry-desktop-kernel/src/session/at_rest_key.rs:169`. Exactly one `MASTER_KEY` keychain entry
 exists per account (`packages/contracts/src/crypto.ts:71`).
 
 **Security-critical consequence.** Because all vaults on an account share one
@@ -330,11 +330,11 @@ by older versions stay in its keychain
 (`crates/memry-desktop/src/electron_import/secrets/merge.rs:192-199`). The
 Tauri desktop app keeps the entries in the keychain under its own service
 `com.memrynote.memry`
-(`crates/memry-desktop/src/seams/secure_store/account.rs:12`) and never writes
+(`crates/memry-desktop-kernel/src/seams/secure_store/account.rs:12`) and never writes
 `com.memry.sync`.
 
 Desktop appends a `-<device>` suffix to the account name in development
-(`crates/memry-desktop/src/seams/secure_store/account.rs:51-63`). **That suffix is a
+(`crates/memry-desktop-kernel/src/seams/secure_store/account.rs:51-63`). **That suffix is a
 development affordance and is not part of the protocol**; a conforming client
 MUST NOT reproduce it.
 

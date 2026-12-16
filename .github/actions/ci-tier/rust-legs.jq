@@ -78,7 +78,7 @@ def partitions($os; $n): range(1; $n + 1) | {os: $os, part: "tests", partition: 
 def mac_partitions: partitions("macos-15"; 4);
 def linux_groups: [
   {group: "core", packages: "-p memry-core -p memry-media -p memry-test-kit -p memry-web", features: "memry-core/markdown,memry-core/vec", slices: 1, doc: "-p memry-core -p memry-media -p memry-web"},
-  {group: "desktop", packages: "-p memry-desktop", features: "memry-core/markdown", slices: 8, doc: "-p memry-desktop"},
+  {group: "desktop", packages: "-p memry-desktop -p memry-desktop-kernel", features: "memry-core/markdown", slices: 8, doc: "-p memry-desktop -p memry-desktop-kernel"},
   {group: "app", packages: "-p memry-tauri -p memrynote-cli -p xtask", features: "memry-core/markdown,memry-core/test-support,memry-desktop/test-hooks,memry-desktop/import-crash-points", slices: 1, doc: "-p memry-tauri"}
 ];
 # Slice 1 runs the former Linux lint doctests. Include memry-media so Cargo keeps the nextest

@@ -567,7 +567,7 @@ would write blocks into an empty body that desktop's next write-back puts over t
 
 A note created from a template is seeded for the same reason. The core replaces every
 `{{title}}` in the template's `content` with the note's title, as desktop's `applyTemplate` does
-(`crates/memry-desktop/src/templates/mod.rs:130-131`, `packages/shared/src/template-placeholders.ts:1-3`),
+(`crates/memry-desktop-kernel/src/templates/mod.rs:130-131`, `packages/shared/src/template-placeholders.ts:1-3`),
 copies the result into the payload and into `note_bodies.seed_markdown`, and seeds the document
 from the same bytes in the same transaction
 (`crates/memry-core/src/domain/templates.rs:4-19`, `crates/memry-core/src/domain/templates.rs:138-162`).
@@ -964,13 +964,13 @@ The classes are `block-style-color-*` (`block-style-color-every-name` pins all t
 
 **The structural argument.** A non-desktop client never writes a vault file;
 desktop is the only writer; and desktop writes from the Y.Doc
-(`crates/memry-core/src/domain/write_back.rs:93-127`, `:182-200`, `crates/memry-desktop/src/vault/writeback/output.rs:159`).
+(`crates/memry-core/src/domain/write_back.rs:93-127`, `:182-200`, `crates/memry-desktop-kernel/src/vault/writeback/output.rs:159`).
 `restoreMarkdownSource` returns the source untouched when `ours === base`
 (`packages/shared/src/markdown-source.ts:75`),
 `serializeParsedMarkdownNote` re-emits the raw frontmatter block and the body
 verbatim when unedited (`crates/memry-core/src/markdown/frontmatter/note.rs:285-292`), and
 `writebackExisting` skips the write entirely when the bytes match
-(`crates/memry-desktop/src/vault/writeback/pass.rs:294-318`).
+(`crates/memry-desktop-kernel/src/vault/writeback/pass.rs:294-318`).
 
 **Three carve-outs a client MUST know:**
 
@@ -985,15 +985,15 @@ verbatim when unedited (`crates/memry-core/src/markdown/frontmatter/note.rs:285-
   `content` for a note it already holds, and MAY use it as a best-effort initial body for a note
   it does not hold. The CRDT doc is authoritative.** The Electron desktop writes a new remote
   note's file from `content`. **The core never writes a file from `content`**: it builds a new
-  file from the record's frontmatter (`crates/memry-desktop/src/vault/writeback/unfiled.rs:179-192`)
+  file from the record's frontmatter (`crates/memry-desktop-kernel/src/vault/writeback/unfiled.rs:179-192`)
   and the document's body, and writes nothing until the body is pulled
-  (`crates/memry-core/src/domain/write_back.rs:174-176`, `crates/memry-desktop/src/vault/writeback/output.rs:82`). **So "a client that cannot serialise markdown cannot write a vault file" is
+  (`crates/memry-core/src/domain/write_back.rs:174-176`, `crates/memry-desktop-kernel/src/vault/writeback/output.rs:82`). **So "a client that cannot serialise markdown cannot write a vault file" is
   false as stated for the Electron desktop: the invariant is scoped to _existing_ notes, and the
   create-time `content` path is the exception.** A duplicate is not part of it. The core sends
   `content: ''` and copies the document
   (`crates/memry-core/src/domain/notes/duplicate.rs:59-61`, `:66`).
 - **Carve-out B — a tag or property edit regenerates frontmatter**
-  (`crates/memry-desktop/src/vault/writeback/place.rs:332-335`,
+  (`crates/memry-desktop-kernel/src/vault/writeback/place.rs:332-335`,
   `:353-374`). See §12.4.
 - **Carve-out C — a non-empty `criticMarkupMarks` disables source restoration**
   (`crates/memry-core/src/markdown/convert/restore.rs:146-147`), so a note carrying
@@ -1065,7 +1065,7 @@ else `\n` — and `hadTrailingNewline`, and **never trims the body**
   so such a file with no body stays as it is. The `block-at-eof-*` serialize
   cases of `markdown-convert/frontmatter.json` pin it. A writer that edits a
   block in place joins it to the body through the same function, as a journal
-  save does (`crates/memry-desktop/src/vault/writeback/output.rs:148-159`).
+  save does (`crates/memry-desktop-kernel/src/vault/writeback/output.rs:148-159`).
 
 Builds before this rule wrote the body against the fence (`---\nmood: ok\n---added`,
 #3800). Such a file has no closing fence, so by §12.4.1 it is all body and its
@@ -1097,12 +1097,12 @@ defaults are `sortKeys: false`, `lineWidth: 80`, `noCompatMode: false`.
 
 Per path:
 
-| Path              | Behaviour                                                                                                                                                                                                                                                                                                                                                                                                                      |
-| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| CRDT write-back   | `{ ...existing }`, and `merged.tags = yjsTags` only when there is no file yet (`crates/memry-desktop/src/vault/writeback/output.rs:127-143`, `crates/memry-desktop/src/vault/writeback/unfiled.rs:179`) — existing keys hold position and an existing file keeps its own `tags:`. Journal `{ ...existing, date }` (`crates/memry-desktop/src/vault/writeback/output.rs:134-136`) still takes a non-empty array                 |
-| remote tags       | assignment or `delete` in place (`crates/memry-desktop/src/vault/writeback/place.rs:332-335`, `:378-385`)                                                                                                                                                                                                                                                                                                                      |
-| remote properties | the core patches the block in place: a changed or new property is set, so an existing key keeps its position and a new one is appended, and a property the record no longer has is removed (`crates/memry-desktop/src/vault/writeback/place.rs:325`, `:353-374`). The Electron desktop deletes every property key and re-adds them in the record's order, so editing one property moves every property to the end of its block |
-| new file          | `tags`, then the properties in the record's order, then `aliases` (`crates/memry-desktop/src/notes/frontmatter.rs:68-83`, `crates/memry-desktop/src/vault/writeback/unfiled.rs:179-183`, `:202-207`), written by `writeMarkdownNote` (`crates/memry-core/src/markdown/frontmatter/note.rs:355-370`). The Electron desktop's remote create writes tags, aliases, properties                                                     |
+| Path              | Behaviour                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| CRDT write-back   | `{ ...existing }`, and `merged.tags = yjsTags` only when there is no file yet (`crates/memry-desktop-kernel/src/vault/writeback/output.rs:127-143`, `crates/memry-desktop-kernel/src/vault/writeback/unfiled.rs:179`) — existing keys hold position and an existing file keeps its own `tags:`. Journal `{ ...existing, date }` (`crates/memry-desktop-kernel/src/vault/writeback/output.rs:134-136`) still takes a non-empty array   |
+| remote tags       | assignment or `delete` in place (`crates/memry-desktop-kernel/src/vault/writeback/place.rs:332-335`, `:378-385`)                                                                                                                                                                                                                                                                                                                      |
+| remote properties | the core patches the block in place: a changed or new property is set, so an existing key keeps its position and a new one is appended, and a property the record no longer has is removed (`crates/memry-desktop-kernel/src/vault/writeback/place.rs:325`, `:353-374`). The Electron desktop deletes every property key and re-adds them in the record's order, so editing one property moves every property to the end of its block |
+| new file          | `tags`, then the properties in the record's order, then `aliases` (`crates/memry-desktop-kernel/src/notes/frontmatter.rs:68-83`, `crates/memry-desktop-kernel/src/vault/writeback/unfiled.rs:179-183`, `:202-207`), written by `writeMarkdownNote` (`crates/memry-core/src/markdown/frontmatter/note.rs:355-370`). The Electron desktop's remote create writes tags, aliases, properties                                              |
 
 **Key order is a property of the local file only.** It is in no synced payload
 and no hash: a note record carries `tags`, `properties` and `aliases` as values
@@ -1198,12 +1198,12 @@ and the editor deletes the rest. Desktop's write-back:
   file's row was stamped (`:120-124`). The file stays as it is.
 - **MAY write a note's first file from the first root** when no file stands
   for the note (`crates/memry-core/src/domain/write_back.rs:129-160`,
-  `crates/memry-desktop/src/vault/writeback/output.rs:63-77`), and only when the read loses
+  `crates/memry-desktop-kernel/src/vault/writeback/output.rs:63-77`), and only when the read loses
   nothing in any root (`crates/memry-core/src/markdown/convert/canonical.rs:88-93`). It writes that file
   by exclusive create, so a file that appeared since the walk is never written
   over: the write is refused and the note keeps no row
-  (`crates/memry-desktop/src/vault/writeback/unfiled.rs:87-97`,
-  `crates/memry-desktop/src/vault/note_file.rs:340-356`). The document keeps
+  (`crates/memry-desktop-kernel/src/vault/writeback/unfiled.rs:87-97`,
+  `crates/memry-desktop-kernel/src/vault/note_file.rs:340-356`). The document keeps
   every root, so every later write-back to that file refuses as above.
 
 **Desktop's editor deletes exact-copy roots when it loads a body** (the port
@@ -1598,7 +1598,7 @@ and the two `linkReference*` roots are typed only once a seed or a
 Compaction fires via `setImmediate` when the encoded document passes 1 MiB with
 no editor open and its output replaces both the pushed snapshot and local
 persistence, while write-back is debounced 500 ms
-(`crates/memry-desktop/src/vault/writeback/schedule.rs:19`).
+(`crates/memry-desktop-kernel/src/vault/writeback/schedule.rs:19`).
 
 **A document opened editor-less from persistence and compacted before its first
 write-back drops those three roots for every device, and any future root is

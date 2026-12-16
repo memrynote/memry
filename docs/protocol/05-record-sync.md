@@ -1301,7 +1301,7 @@ queued for it. A learned name therefore never brings back a deleted definition
 The desktop's sync pass also makes a record of every `.memry/properties.md`
 definition whose name has no record, live, deleted or one this device cannot
 read (`crates/memry-core/src/domain/property_admin/mirror.rs:101`), and queues it
-as `create` (`crates/memry-desktop/src/notes/property_definitions/seed.rs:67-100`,
+as `create` (`crates/memry-desktop-kernel/src/notes/property_definitions/seed.rs:67-100`,
 #4099), as Electron's `seedUnclocked` pushes the row its file rebuild leaves
 with no clock. It runs after the pull, so a record or a tombstone the pull delivered wins over
 the file's definition, as Electron's pull applies over a row with no clock
@@ -1449,8 +1449,8 @@ there, so a crash or a failed check leaves no watermark
 ## 5.16 Clock skew
 
 **Normative.** `CLOCK_SKEW_THRESHOLD_SECONDS = 300`
-(`MAX_CLOCK_SKEW_MS`, `crates/memry-desktop/src/sync/triggers.rs:22`, checked at
-`crates/memry-desktop/src/sync/run_loop_pass.rs:259`), compared against the
+(`MAX_CLOCK_SKEW_MS`, `crates/memry-desktop-kernel/src/sync/triggers.rs:22`, checked at
+`crates/memry-desktop-kernel/src/sync/run_loop_pass.rs:259`), compared against the
 `serverTime` every push response and `GET /sync/status` returns
 (`packages/contracts/src/sync-api.ts:410`, `:466`).
 

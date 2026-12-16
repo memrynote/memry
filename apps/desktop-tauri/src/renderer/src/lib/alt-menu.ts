@@ -10,7 +10,7 @@ const log = createLogger('AltMenu')
 const MENU_PLATFORMS = new Set(['win32', 'linux'])
 
 /**
- * Help > Documentation, a copy of `DOCS_URL` in `crates/memry-desktop/src/shell/menu_spec.rs`.
+ * Help > Documentation, a copy of `DOCS_URL` in `crates/memry-desktop-kernel/src/shell/menu_spec.rs`.
  * alt-menu.test.ts ("opens the menu_spec.rs DOCS_URL ... on F1 on Windows") fails when they differ.
  */
 const DOCS_URL = 'https://docs.memrynote.com'

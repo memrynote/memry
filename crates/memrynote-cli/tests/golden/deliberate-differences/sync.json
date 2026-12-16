@@ -2,14 +2,14 @@
   {
     "case": "`sync status`: `lastSyncAt`",
     "typescript": "Added `lastSyncAt` from Electron's `sync_state` row `lastSyncAt` when the row existed (apps/cli/src/app-core/sync.ts:210-218).",
-    "rust": "Never prints `lastSyncAt`: the app holds its last sync time in memory only (crates/memry-desktop/src/sync/run_loop.rs:119, run_loop_pass.rs:392), and persisting it is a sync-mechanism change. `status` is `paused` or `idle` from the saved pause (core meta `sync.paused`), not the running app's in-memory one, which can differ after a CLI `pause` or `resume` until the app's sync next starts, and `pendingCount` the app's waiting record rows; the bytes are the TypeScript's otherwise (golden scenario sync).",
+    "rust": "Never prints `lastSyncAt`: the app holds its last sync time in memory only (crates/memry-desktop-kernel/src/sync/run_loop.rs:119, run_loop_pass.rs:392), and persisting it is a sync-mechanism change. `status` is `paused` or `idle` from the saved pause (core meta `sync.paused`), not the running app's in-memory one, which can differ after a CLI `pause` or `resume` until the app's sync next starts, and `pendingCount` the app's waiting record rows; the bytes are the TypeScript's otherwise (golden scenario sync).",
     "approval": "#3552 Step 35 audit (comment 7632370563) K3 and BLOCKED-KAAN default: omit the field; Accepted for Kaan in the #7487 review (REVIEW-7487, #3552 Step 35, comment 7641441321).",
     "test": "crates/memrynote-cli/tests/sync.rs a_pause_is_the_one_the_app_reads_at_its_next_start"
   },
   {
     "case": "`sync pause` and `sync resume`: where the pause is kept",
     "typescript": "Wrote Electron's `sync_state` row `syncPaused` (`true`/`false`); a running Electron app read it at its next engine start.",
-    "rust": "Writes the app's persisted pause (memry_core::sync::pause::write, core meta `sync.paused`, read and written in one transaction), which the app's sync loop reads only when it next starts (crates/memry-desktop/src/sync/run_loop.rs:199-205). A running app keeps the pause it holds in memory until then, so after each `pause` and `resume` the binary prints to stderr `If MemryNote is open, it keeps its current sync state until it restarts. Pause or resume in the app to change it now.` (always: the process cannot tell whether the app is open). Stdout bytes unchanged.",
+    "rust": "Writes the app's persisted pause (memry_core::sync::pause::write, core meta `sync.paused`, read and written in one transaction), which the app's sync loop reads only when it next starts (crates/memry-desktop-kernel/src/sync/run_loop.rs:199-205). A running app keeps the pause it holds in memory until then, so after each `pause` and `resume` the binary prints to stderr `If MemryNote is open, it keeps its current sync state until it restarts. Pause or resume in the app to change it now.` (always: the process cannot tell whether the app is open). Stdout bytes unchanged.",
     "approval": "#3552 Step 35 audit (comment 7632370563) K3; Accepted for Kaan in the #7487 review (REVIEW-7487, #3552 Step 35, comment 7641441321).",
     "test": "crates/memrynote-cli/tests/sync.rs a_pause_is_the_one_the_app_reads_at_its_next_start, of_concurrent_pauses_one_finds_sync_running"
   },

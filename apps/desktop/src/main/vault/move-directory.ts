@@ -77,7 +77,7 @@ const FileNumber = z.string().regex(/^\d+$/)
 /**
  * A move going entry by entry, recorded in `.memry/moves/<id>.json` until it
  * ends, as `/`-separated vault-relative paths. This is the Tauri app's shipped
- * vault format (`crates/memry-desktop/src/vault/move_journal.rs`), written
+ * vault format (`crates/memry-desktop-kernel/src/vault/move_journal.rs`), written
  * byte for byte as its serde output, `{"version":1,"from":…,"staging":…}`, so
  * a move either app left half done is put back by whichever opens the vault
  * next. Tauri adds `shown` (the visible folder a show moves into, written

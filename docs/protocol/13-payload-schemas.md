@@ -739,7 +739,7 @@ neither list is a wire constraint on the other.
   lacks, and push the deletes
   (`apps/desktop/src/main/tags/merge-definitions.ts:40-105`,
   `crates/memry-core/src/domain/tag_identity.rs:30-113`,
-  `crates/memry-desktop/src/tasks/defaults.rs:18-71`). The merge reads an
+  `crates/memry-desktop-kernel/src/tasks/defaults.rs:18-71`). The merge reads an
   absent `colorAuthored` as not authored, as Electron's column stores it
   (`apps/desktop/src/main/sync/item-handlers/tag-definition-handler.ts:139`,
   `crates/memry-core/src/domain/tag_identity.rs:115-122`). iOS reads the
@@ -903,9 +903,9 @@ down here.
 
 On desktop a folder **is a directory on disk**. The Tauri desktop moves that
 directory whole on a rename
-(`crates/memry-desktop/src/notes/folder_move.rs:326-330`) and sends it to the
+(`crates/memry-desktop-kernel/src/notes/folder_move.rs:326-330`) and sends it to the
 trash on a delete, its notes with it
-(`crates/memry-desktop/src/notes/folder_delete.rs:170-174`, `:208`); the
+(`crates/memry-desktop-kernel/src/notes/folder_delete.rs:170-174`, `:208`); the
 Electron desktop (frozen) used `fs.rename` and `rm -rf`. Everything inside
 therefore follows implicitly, because a note's `folderPath` is where its file
 sits rather than an independent field.
@@ -1044,7 +1044,7 @@ no device has clocked that path and no value is present, as the Electron desktop
 desktop's write path stores the whole group, so it is never seeded and cannot
 overwrite another device's choice. The Rust core runs the same rule on desktop's
 vault open (`crates/memry-core/src/domain/app_settings/mod.rs:248-338`,
-`crates/memry-desktop/src/settings.rs:105-124`).
+`crates/memry-desktop-kernel/src/settings.rs:105-124`).
 
 ### 13.7.14 `filter` — `packages/contracts/src/sync-payloads.ts:93-105`
 

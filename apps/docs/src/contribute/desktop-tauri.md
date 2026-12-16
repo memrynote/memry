@@ -73,7 +73,7 @@ To look at a running e2e build's data, start it with `node apps/desktop-tauri/sc
 
 ## Notes, folders and journal
 
-The note, folder, journal, template, tag and property services are in `crates/memry-desktop/src/notes/`, `journal/`, `templates/` and `tags/`. [Notes and Folders](/architecture/notes-and-folders) explains the order each operation writes in and the differences from Electron. Every edit the app makes to an existing note's text, other than the write-back's, goes through the app-edit seam, `memry_desktop::vault::app_edit`, never a direct file write.
+The note, folder, journal, template, tag and property services are in `crates/memry-desktop-kernel/src/notes/`, `journal/`, `templates/` and `tags/`. [Notes and Folders](/architecture/notes-and-folders) explains the order each operation writes in and the differences from Electron. Every edit the app makes to an existing note's text, other than the write-back's, goes through the app-edit seam, `memry_desktop::vault::app_edit`, never a direct file write.
 
 Their tests run on a real vault in a temp dir with the real databases, one file per area (`notes_moves`, `notes_folder_move`, `journal_update`, `templates` and more). Each file is a module of the crate's one `integration` test binary, so its name is the filter:
 

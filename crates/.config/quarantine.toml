@@ -5,7 +5,7 @@
 # group legs pass `--filter $PACKAGES`, which keeps only the entries of their own packages (nextest
 # refuses a binary_id() that matches no binary of the run). PR runs still run it.
 #
-# Only tests of that main Test step can be quarantined: its `-p` packages (memry-core, memry-desktop,
+# Only tests of that main Test step can be quarantined: its `-p` packages (memry-core, memry-desktop, memry-desktop-kernel,
 # memry-media, memry-tauri, memry-test-kit, memry-web, xtask, memrynote-cli). The other nextest steps (live
 # keychain, ML, CLI, harness) take no filter, and the checker refuses their binaries.
 #

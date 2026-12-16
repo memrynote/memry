@@ -52,7 +52,7 @@ test('a file at the same path is not listed; a same-stem file elsewhere is moved
     'apps/desktop/src/renderer/src/app.tsx': '',
     'apps/desktop-tauri/src/renderer/src/app.tsx': '',
     'apps/desktop/src/main/vault/vault-watcher.ts': '',
-    'crates/memry-desktop/src/vault/vault_watcher.rs': '',
+    'crates/memry-desktop-kernel/src/vault/vault_watcher.rs': '',
     'apps/desktop/scripts/gen-icons.mjs': '',
     'apps/desktop-tauri/scripts/gen-icons.ts': ''
   })
@@ -63,7 +63,7 @@ test('a file at the same path is not listed; a same-stem file elsewhere is moved
     Folder: 'src/main',
     File: 'src/main/vault/vault-watcher.ts',
     Fate: 'moved',
-    'Counterpart or reason': 'crates/memry-desktop/src/vault/vault_watcher.rs',
+    'Counterpart or reason': 'crates/memry-desktop-kernel/src/vault/vault_watcher.rs',
     'Stem candidates': ''
   })
   assert.equal(
@@ -134,7 +134,7 @@ test('two same-stem files in a folder of the same name are candidates, not a mov
   const root = repo({
     'apps/desktop/src/main/sync/queue.ts': '',
     'crates/memry-core/src/sync/queue.rs': '',
-    'crates/memry-desktop/src/sync/queue.rs': ''
+    'crates/memry-desktop-kernel/src/sync/queue.rs': ''
   })
   const { code, rows } = list(root)
   assert.equal(code, 1)

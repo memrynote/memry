@@ -392,7 +392,7 @@ impl Captured {
 impl<S: tracing::Subscriber> tracing_subscriber::Layer<S> for Captured {
     fn on_event(&self, event: &tracing::Event<'_>, _: tracing_subscriber::layer::Context<'_, S>) {
         let meta = event.metadata();
-        if meta.target() != "memry_desktop::tasks::project_notes" {
+        if meta.target() != "memry_desktop_kernel::tasks::project_notes" {
             return;
         }
         let thread = std::thread::current();

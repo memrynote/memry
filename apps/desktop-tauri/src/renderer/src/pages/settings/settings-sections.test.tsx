@@ -785,7 +785,7 @@ describe('settings section coverage', () => {
 
   it('offers linking to a paid account whose open vault does not sync', async () => {
     // A local-only, undecided or foreign vault all reach the renderer as `local_only`
-    // (crates/memry-desktop/src/sync/status.rs: every NotStarted reason but Unavailable).
+    // (crates/memry-desktop-kernel/src/sync/status.rs: every NotStarted reason but Unavailable).
     billing.accountGetBillingStatus.mockResolvedValueOnce(PRO_MONTHLY)
     mocks.syncStatus.status = 'local_only'
     render(<AccountSettings />)

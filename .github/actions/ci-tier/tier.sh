@@ -152,7 +152,7 @@ fi
 # inputs and this CI. A fast-tier PR runs it only for such a diff; every full run keeps it, the
 # 6-hourly schedule included, so a path missed here still runs within hours of the merge.
 budget=false
-if printf '%s\n' "$files" | grep -E '^(apps/desktop-tauri/src-tauri/(src/commands/(calendar|mod|notes)\.rs$|tests/(calendar\.rs$|support/)|Cargo\.toml$|build\.rs$)|crates/memry-desktop/(src/(calendar|session|settings)(/|\.rs$)|src/notes/property_definitions|Cargo\.toml$)|crates/memry-core/(src/(api/calendar|domain/calendar_items/|storage/)|Cargo\.toml$)|crates/Cargo\.(toml|lock)$|rust-toolchain\.toml$|crates/\.cargo/|\.github/(actions/ci-tier/|workflows/rust-ci\.yml$))' >/dev/null; then
+if printf '%s\n' "$files" | grep -E '^(apps/desktop-tauri/src-tauri/(src/commands/(calendar|mod|notes)\.rs$|tests/(calendar\.rs$|support/)|Cargo\.toml$|build\.rs$)|crates/memry-desktop/(src/calendar(/|\.rs$)|Cargo\.toml$)|crates/memry-desktop-kernel/(src/(session|settings)(/|\.rs$)|src/notes/property_definitions|Cargo\.toml$)|crates/memry-core/(src/(api/calendar|domain/calendar_items/|storage/)|Cargo\.toml$)|crates/Cargo\.(toml|lock)$|rust-toolchain\.toml$|crates/\.cargo/|\.github/(actions/ci-tier/|workflows/rust-ci\.yml$))' >/dev/null; then
   budget=true
 fi
 
@@ -163,7 +163,7 @@ fi
 tauri_exclude='^crates/memry-web/src/web/extract/'
 tauri=false
 if printf '%s\n' "$files" | grep -Ev "$tauri_exclude" \
-  | grep -E '^(apps/desktop-tauri/|crates/memry-tauri/|crates/memry-desktop/|crates/memry-web/|crates/Cargo\.(toml|lock)$|rust-toolchain\.toml$|crates/\.cargo/|pnpm-lock\.yaml$|packages/(app-core|contracts|db-schema|domain-[a-z]+|editor-schema|i18n|importers|rpc|shared|storage-[a-z]+|sync-[a-z]+|typescript-config)/|\.github/(workflows|actions|scripts)/)' >/dev/null; then
+  | grep -E '^(apps/desktop-tauri/|crates/memry-tauri/|crates/memry-desktop/|crates/memry-desktop-kernel/|crates/memry-web/|crates/Cargo\.(toml|lock)$|rust-toolchain\.toml$|crates/\.cargo/|pnpm-lock\.yaml$|packages/(app-core|contracts|db-schema|domain-[a-z]+|editor-schema|i18n|importers|rpc|shared|storage-[a-z]+|sync-[a-z]+|typescript-config)/|\.github/(workflows|actions|scripts)/)' >/dev/null; then
   tauri=true
 fi
 

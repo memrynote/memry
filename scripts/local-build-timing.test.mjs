@@ -121,7 +121,7 @@ describe('run', () => {
   function worktree() {
     const wt = dir()
     const bin = join(wt, 'bin')
-    write(join(wt, 'crates/memry-desktop/src/vault/mod.rs'), 'pub mod watch;\n')
+    write(join(wt, 'crates/memry-desktop-kernel/src/vault/mod.rs'), 'pub mod watch;\n')
     write(join(wt, 'crates/memry-core/src/lib.rs'), 'pub mod api;\n')
     write(join(wt, '.gitignore'), 'bin/\ncrates/target/\n')
     write(
@@ -131,7 +131,7 @@ unit() { CARGO_MANIFEST_DIR="$2" CARGO_PKG_NAME="$1" "$RUSTC_WRAPPER" true --cra
 "$RUSTC_WRAPPER" true - --crate-name ___ --print=file-names
 if [ ! -d target ]; then
   unit serde /registry/serde-1.0.0; unit memry_desktop "$PWD/memry-desktop"
-elif [ -n "$(find memry-desktop memry-core -name '*.rs' -newer target/built)" ]; then
+elif [ -n "$(find memry-desktop-kernel memry-core -name '*.rs' -newer target/built)" ]; then
   unit memry_desktop "$PWD/memry-desktop"
 fi
 mkdir -p target && touch target/built
@@ -411,8 +411,8 @@ exit 0`,
     const snapshots = dir()
     const source = join(snapshots, 'last')
     const tree =
-      disposable(`test -e "${snapshots}/first" || cp -p memry-desktop/src/vault/mod.rs "${snapshots}/first"
-cp -p memry-desktop/src/vault/mod.rs "${source}"`)
+      disposable(`test -e "${snapshots}/first" || cp -p memry-desktop-kernel/src/vault/mod.rs "${snapshots}/first"
+cp -p memry-desktop-kernel/src/vault/mod.rs "${source}"`)
     const result = spawnSync(
       process.execPath,
       [...tree.args, '--scenarios', 'cold,noop,edit-desktop,noop,seeded'],

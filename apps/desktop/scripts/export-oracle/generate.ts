@@ -7,7 +7,7 @@
  *   pnpm --filter @memry/desktop vectors:export:check    # regenerate in memory, diff, write nothing
  *
  * The file lives in `packages/contracts/test-vectors/`; the Rust port
- * (`crates/memry-desktop/src/export/`) reproduces every case in
+ * (`crates/memry-desktop-kernel/src/export/`) reproduces every case in
  * `crates/memry-desktop/tests/export_vectors.rs`. Images resolve against the
  * fixture vault `crates/memry-desktop/tests/fixtures/export/vault`, so every
  * inlined image is a `data:` URI and no absolute path reaches the file.

@@ -1262,7 +1262,7 @@ across devices:
   no file, so opening a note or a file asks instead: the note, journal and file
   pages call `sync_download_note_files` with the note id
   (`apps/desktop-tauri/src-tauri/src/commands/sync.rs`, over
-  `crates/memry-desktop/src/sync/attachments/note_files.rs` and core's
+  `crates/memry-desktop-kernel/src/sync/attachments/note_files.rs` and core's
   `crates/memry-core/src/sync/attachments/`). The command lists what
   this device lacks from local state only (`owed_note_files` in `note_files.rs`): a binary
   note's own file when it is not on disk, and each referenced attachment with
@@ -1486,7 +1486,7 @@ Sign-out keeps every vault on disk. Before bindings, the next account to sign in
 synced those vaults into its own account, and sign-in with a non-empty vault open silently adopted
 the account's largest vault. Each vault now records the account it syncs with, and
 `AccountService::apply_open_vault_binding` checks it and tells the sync gate
-(`crates/memry-desktop/src/sync/gate.rs`) before any sync starts. The rule is `decide` in
+(`crates/memry-desktop-kernel/src/sync/gate.rs`) before any sync starts. The rule is `decide` in
 `crates/memry-desktop/src/account/binding.rs`, and the binding is stored by
 `crates/memry-core/src/sync/account_binding.rs`.
 
@@ -1894,7 +1894,7 @@ missing, not the mechanism that shapes the traffic.
 ### Server base URL
 
 Every path above is appended to a single resolved base URL. `RuntimeConfig::resolve`
-(`crates/memry-desktop/src/config.rs`) is the only resolver, and `RuntimeConfig::sync_server_url` is
+(`crates/memry-desktop-kernel/src/config.rs`) is the only resolver, and `RuntimeConfig::sync_server_url` is
 the only place the app reads the result, so one env var cannot end up with two policies.
 
 Two properties of that resolver are load-bearing:
