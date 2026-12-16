@@ -5,7 +5,7 @@
 //!
 //! - **The files stay.** Nothing here removes one: an older build downgraded onto the vault
 //!   still reads them, and each template is durable in the database before the flag says so.
-//!   Only a delete of the template removes its file ([`super::Templates::delete`]).
+//!   Only a delete of the template removes its file ([`Templates::delete`]).
 //! - **Once, and only once everything landed.** The flag is set when no file failed to read
 //!   or to insert. A file that could not be read (a lock, a cloud client still hydrating it, a
 //!   link out of the vault) or whose insert the database refused leaves it unset, so the next
@@ -35,9 +35,9 @@ use memry_core::seams::secure_store::SecureStore;
 use memry_core::storage::repositories::instants::to_iso8601;
 use rusqlite::OptionalExtension as _;
 
-use super::{LEGACY_DIR, Templates};
-use crate::electron_import::electron_db::open_electron_db;
+use super::electron_db::open_electron_db;
 use crate::session::{OpenStage, Session};
+use crate::templates::{LEGACY_DIR, Templates};
 use crate::vault::activity::{ActivityInput, ActivityKind, ActivityLog, ActivitySource};
 use crate::vault::layout::MEMRY_DIR;
 use crate::vault::paths::open_vault_file;
@@ -128,88 +128,87 @@ fn read(vault: &Path, rel: &str) -> Result<Option<String>, String> {
     Ok(Some(String::from_utf8_lossy(&bytes).into_owned()))
 }
 
-impl Templates {
-    /// Imports the vault's template files unless that is done or must wait.
-    pub fn import_legacy(&self, now_ms: i64) -> io::Result<LegacyImport> {
-        let storage = |error: memry_core::api::errors::StorageError| io::Error::other(error);
-        let mut run = LegacyImport::default();
-        if self.store.legacy_imported().map_err(storage)? {
+/// Imports the vault's template files unless that is done or must wait.
+pub fn import_legacy(templates: &Templates, now_ms: i64) -> io::Result<LegacyImport> {
+    let (vault, store) = (templates.vault(), templates.store());
+    let storage = |error: memry_core::api::errors::StorageError| io::Error::other(error);
+    let mut run = LegacyImport::default();
+    if store.legacy_imported().map_err(storage)? {
+        return Ok(run);
+    }
+    // No folder, nothing to import: answered before Electron's flag, whose read copies its
+    // whole `data.db`, so a vault without the folder never pays that copy on an open.
+    let entries = match fs::read_dir(vault.join(MEMRY_DIR).join(LEGACY_DIR)) {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {
+            run.outcome = LegacyOutcome::NoFolder;
             return Ok(run);
         }
-        // No folder, nothing to import: answered before Electron's flag, whose read copies its
-        // whole `data.db`, so a vault without the folder never pays that copy on an open.
-        let entries = match fs::read_dir(self.vault.join(MEMRY_DIR).join(LEGACY_DIR)) {
-            Ok(entries) => entries,
-            Err(error) if error.kind() == io::ErrorKind::NotFound => {
-                run.outcome = LegacyOutcome::NoFolder;
+        Err(error) => return Err(error),
+    };
+    if vault.join(MEMRY_DIR).join("data.db").is_file() {
+        let beside = store.beside_electron().map_err(storage)?;
+        if beside.imported {
+            if electron_flag(vault)? {
+                store.mark_legacy_imported().map_err(storage)?;
                 return Ok(run);
             }
-            Err(error) => return Err(error),
-        };
-        if self.vault.join(MEMRY_DIR).join("data.db").is_file() {
-            let beside = self.store.beside_electron().map_err(storage)?;
-            if beside.imported {
-                if electron_flag(&self.vault)? {
-                    self.store.mark_legacy_imported().map_err(storage)?;
-                    return Ok(run);
-                }
-            } else if !beside.mints {
-                run.outcome = LegacyOutcome::WaitsForElectronImport;
-                return Ok(run);
-            }
+        } else if !beside.mints {
+            run.outcome = LegacyOutcome::WaitsForElectronImport;
+            return Ok(run);
         }
-        let now = to_iso8601(now_ms).unwrap_or_default();
-        let mut names = Vec::new();
-        for entry in entries {
-            let name = entry?.file_name();
-            match name.to_str() {
-                Some(name) => names.push(name.to_owned()),
-                None => run.refused.push((
-                    rel(&name.to_string_lossy()),
-                    "the file name is not UTF-8".into(),
-                )),
-            }
-        }
-        names.sort();
-        for name in names {
-            // Every pre-sync build wrote the built-ins out; they are never read.
-            let Some(stem) = name.strip_suffix(".md") else {
-                continue;
-            };
-            if is_built_in(stem) {
-                continue;
-            }
-            let path = rel(&name);
-            let text = match read(&self.vault, &path) {
-                Ok(Some(text)) => text,
-                Ok(None) => {
-                    run.refused.push((path, "file-too-large".into()));
-                    continue;
-                }
-                Err(why) => {
-                    run.failed.push((path, why));
-                    continue;
-                }
-            };
-            match template_legacy::parse(stem, &text, &now) {
-                Parsed::BuiltIn => {}
-                Parsed::Refused(why) => run.refused.push((path, why)),
-                // An insert the database refuses (busy, an I/O error, a full disk) holds the
-                // flag as a read failure does (#3845). Electron's catch skips the file for good.
-                Parsed::Template(template) => match self.store.import_legacy(&template, now_ms) {
-                    Ok(true) => run.imported += 1,
-                    Ok(false) => {}
-                    Err(error) => run.unsaved.push((path, error.to_string())),
-                },
-            }
-        }
-        if run.failed.is_empty() && run.unsaved.is_empty() {
-            self.store.mark_legacy_imported().map_err(storage)?;
-        } else {
-            run.outcome = LegacyOutcome::Retry;
-        }
-        Ok(run)
     }
+    let now = to_iso8601(now_ms).unwrap_or_default();
+    let mut names = Vec::new();
+    for entry in entries {
+        let name = entry?.file_name();
+        match name.to_str() {
+            Some(name) => names.push(name.to_owned()),
+            None => run.refused.push((
+                rel(&name.to_string_lossy()),
+                "the file name is not UTF-8".into(),
+            )),
+        }
+    }
+    names.sort();
+    for name in names {
+        // Every pre-sync build wrote the built-ins out; they are never read.
+        let Some(stem) = name.strip_suffix(".md") else {
+            continue;
+        };
+        if is_built_in(stem) {
+            continue;
+        }
+        let path = rel(&name);
+        let text = match read(vault, &path) {
+            Ok(Some(text)) => text,
+            Ok(None) => {
+                run.refused.push((path, "file-too-large".into()));
+                continue;
+            }
+            Err(why) => {
+                run.failed.push((path, why));
+                continue;
+            }
+        };
+        match template_legacy::parse(stem, &text, &now) {
+            Parsed::BuiltIn => {}
+            Parsed::Refused(why) => run.refused.push((path, why)),
+            // An insert the database refuses (busy, an I/O error, a full disk) holds the
+            // flag as a read failure does (#3845). Electron's catch skips the file for good.
+            Parsed::Template(template) => match store.import_legacy(&template, now_ms) {
+                Ok(true) => run.imported += 1,
+                Ok(false) => {}
+                Err(error) => run.unsaved.push((path, error.to_string())),
+            },
+        }
+    }
+    if run.failed.is_empty() && run.unsaved.is_empty() {
+        store.mark_legacy_imported().map_err(storage)?;
+    } else {
+        run.outcome = LegacyOutcome::Retry;
+    }
+    Ok(run)
 }
 
 /// The activity entries a run leaves: a file that failed to read or to insert, and one that
@@ -262,7 +261,7 @@ pub fn register(session: &Session, store: Arc<dyn SecureStore>, log: Arc<Activit
                 .map_or(0, |elapsed| elapsed.as_millis() as i64);
             let run = Templates::open(vault, store.clone())
                 .map_err(|error| io::Error::other(error.to_string()))
-                .and_then(|templates| templates.import_legacy(now_ms));
+                .and_then(|templates| import_legacy(&templates, now_ms));
             match run {
                 Ok(run) => {
                     if run.imported > 0 || run.outcome != LegacyOutcome::Done {

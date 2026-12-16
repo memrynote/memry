@@ -383,6 +383,8 @@ mod journal_service;
 mod journal_stalled_writer;
 #[path = "journal_update.rs"]
 mod journal_update;
+#[path = "kernel_boundary.rs"]
+mod kernel_boundary;
 #[path = "large_file_index.rs"]
 mod large_file_index;
 #[path = "large_file_search.rs"]

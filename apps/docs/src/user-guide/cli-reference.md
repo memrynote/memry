@@ -925,9 +925,9 @@ Returns `{ exists: boolean }` for a folder path.
 | `--project <id>`                 | string     | Project id.                                                                                                                                                |
 | `--status <id/null>`             | string     | Status id; `null` for inbox.                                                                                                                               |
 | `--parent <id/null>`             | string     | Parent task id.                                                                                                                                            |
-| `--due <YYYY-MM-DD>`             | string     | Due date.                                                                                                                                                  |
-| `--due-time <HH:MM>`             | string     | Due time.                                                                                                                                                  |
-| `--start <YYYY-MM-DD>`           | string     | Start date.                                                                                                                                                |
+| `--due <YYYY-MM-DD/null>`        | string     | Due date; `null` clears it on `update`.                                                                                                                    |
+| `--due-time <HH:MM/null>`        | string     | Due time; `null` clears it and the duration on `update`.                                                                                                   |
+| `--start <YYYY-MM-DD/null>`      | string     | Start date; `null` clears it on `update`.                                                                                                                  |
 | `--repeat <json>`                | JSON       | Recurrence config.                                                                                                                                         |
 | `--repeat-from <due/completion>` | string     | Recurrence anchor.                                                                                                                                         |
 | `--source-note <id>`             | string     | Originating note.                                                                                                                                          |
@@ -974,7 +974,8 @@ memrynote tasks list --project proj_1 --due-before 2026-01-01 --sort-by due --so
 
 ### update
 
-Positional `<id>`. Same flags as `create`; only specified flags are written.
+Positional `<id>`. Same flags as `create`; only specified flags are written. Clearing the due
+date keeps the due time and duration.
 
 ### done / complete
 

@@ -153,8 +153,7 @@ fn an_entry_the_store_did_not_find_is_absent_only_when_the_platform_agrees() {
 #[cfg(feature = "e2e")]
 #[test]
 fn an_open_e2e_gate_keeps_its_secrets_in_a_file_that_survives_a_restart() {
-    use crate::e2e::{E2E_VAR, E2eGate};
-    use crate::launch_env::LaunchEnv;
+    use crate::launch_env::{E2E_VAR, E2eGate, LaunchEnv};
     use crate::seams::secure_store::{GenericSecrets, KeyringStore};
 
     let dir = tempfile::tempdir().unwrap();

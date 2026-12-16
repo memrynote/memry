@@ -34,6 +34,20 @@
           "required": false
         }
       ]
+    },
+    {
+      "name": "triage-inbox",
+      "title": "Triage Inbox",
+      "subtitle": "MemryNote",
+      "description": "File, convert, snooze, archive or delete MemryNote inbox items without opening the app.",
+      "mode": "view"
+    },
+    {
+      "name": "capture-browser-tab",
+      "title": "Capture Browser Tab",
+      "subtitle": "MemryNote",
+      "description": "Save the active browser tab's link to the MemryNote inbox.",
+      "mode": "no-view"
     }
   ],
   "preferences": [

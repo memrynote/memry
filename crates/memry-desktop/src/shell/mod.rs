@@ -36,6 +36,7 @@ pub mod power;
 pub mod secret_clipboard;
 pub mod shortcut;
 pub mod shutdown;
+pub mod source_paths;
 pub mod spell;
 pub mod stall;
 pub mod tray;

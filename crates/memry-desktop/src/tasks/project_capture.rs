@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
-use crate::services::web_fetch::{WebFetch, is_reddit_url, metascrape};
+use crate::web_fetch::{WebFetch, is_reddit_url, metascrape};
 
 /// `ProjectCaptureUrlSchema`.
 #[derive(Debug, Clone, Deserialize, specta::Type)]

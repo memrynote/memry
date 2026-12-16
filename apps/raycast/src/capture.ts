@@ -26,3 +26,24 @@ export function captureRequest(text: string): { args: string[]; input: CliInput 
   }
   return { args: ["inbox", "capture"], input: { positionals: [text] } };
 }
+
+export const NO_BROWSER_EXTENSION = {
+  title: "The Raycast browser extension is not available",
+  message: "Install it from raycast.com/browser-extension, or copy the page's link and use Capture to Inbox.",
+};
+
+export const NO_ACTIVE_TAB = "No browser tab is active";
+
+export const NOT_A_WEB_PAGE = "This tab is not a web page";
+
+/**
+ * The tab to capture: the first active http(s) tab. `getTabs()` has one active tab per window and
+ * no focused-window flag, so a browser page (`chrome://newtab`) in one window gives way to a web
+ * page in another.
+ */
+export function tabToCapture(tabs: { url: string; active: boolean }[]): { url: string } | { failure: string } {
+  const active = tabs.filter((tab) => tab.active);
+  if (active.length === 0) return { failure: NO_ACTIVE_TAB };
+  const url = active.map((tab) => tab.url.trim()).find((href) => /^https?:\/\//i.test(href) && URL.canParse(href));
+  return url ? { url } : { failure: NOT_A_WEB_PAGE };
+}

@@ -56,6 +56,7 @@ pub mod telemetry;
 pub mod templates;
 pub mod updater;
 pub mod vault;
+pub mod web_fetch;
 
 // The article extractor and the URI escapes live in their own crate (#7703); every
 // `crate::web::…` and `memry_desktop::uri::…` path resolves through these.
