@@ -74,11 +74,12 @@ it('saves every workflow cache only on feat/tauri-v2', () => {
 // the legs of a PR restore the entry it saves, and the plan job looks every entry up (`warm-keys`)
 // so a push re-warms one that was evicted.
 const rust = readFileSync(join(repo, '.github/workflows/rust-ci.yml'), 'utf8')
-const platform = {
+const runnerPlatform = {
   'ubuntu-22.04': 'Linux-x64',
   'windows-2022': 'Windows_NT-x64',
   'windows-11-arm': 'Windows_NT-arm64',
   'macos-15': 'Darwin-arm64',
+  'macos-26': 'Darwin-arm64',
   'macos-15-intel': 'Darwin-x64'
 }
 
@@ -126,17 +127,19 @@ const cacheSteps = [...rust.matchAll(/uses: Swatinem\/rust-cache@v2\n((?: {8}.*\
 )
 // The entry one leg of a cache restores and, if it writes, saves.
 const entry = (cache, leg) =>
-  `v0-rust-${evaluate(`'${cache.key.replace(/\$\{\{(.*?)\}\}/g, "'+($1)+'")}'`, leg, {})}${cache.jobId ? `-${cache.job}` : ''}-${platform[leg.os]}-`
+  `v0-rust-${evaluate(`'${cache.key.replace(/\$\{\{(.*?)\}\}/g, "'+($1)+'")}'`, leg, {})}${cache.jobId ? `-${cache.job}` : ''}-${runnerPlatform[leg.os]}-`
 // The legs a job of rust-ci.yml runs, as its matrix gets them from the plan job. test-archive-windows
 // holds the steps (a YAML anchor) of the three archive jobs, each one job per OS with partitions.
-const jobLegs = (job, legs) =>
-  job === 'lint-and-test'
+const jobLegs = (job, legs) => {
+  if (job === 'swift-bindings-fresh') return [{ os: 'macos-26' }]
+  return job === 'lint-and-test'
     ? legs.filter((l) => !l.partition)
     : job === 'rust-tests-linux'
       ? legs.filter((l) => l.partition && l.os === 'ubuntu-22.04')
       : ['windows-2022', 'windows-11-arm', 'macos-15']
           .filter((os) => legs.some((l) => l.partition && l.os === os))
           .map((os) => ({ os }))
+}
 const feat = 'refs/heads/feat/tauri-v2'
 
 it('saves each cargo entry from one warm writer, restored by its PR legs and looked up by the plan job', () => {
@@ -162,6 +165,7 @@ it('saves each cargo entry from one warm writer, restored by its PR legs and loo
   assert.deepEqual(writers.toSorted(), [
     'v0-rust-macos-15-checks-lint-lint-and-test-Darwin-arm64-',
     'v0-rust-macos-15-tests-test-archive-Darwin-arm64-',
+    'v0-rust-macos-26-swift-bindings-fresh-Darwin-arm64-',
     'v0-rust-ubuntu-22.04-budget-lint-and-test-Linux-x64-',
     'v0-rust-ubuntu-22.04-checks-lint-lint-and-test-Linux-x64-',
     'v0-rust-ubuntu-22.04-tests-groups-Linux-x64-',
@@ -219,21 +223,55 @@ it('saves each cargo entry from one warm writer, restored by its PR legs and loo
   assert.deepEqual(warmKeys.toSorted(), writers.toSorted())
 })
 
-// sccache writes only from the two jobs every PR reads (IPC bindings, Build debug (linux-x64)): the
-// e2e build and the e2e model specs read, since their writes evicted the PR entries (#7682).
+it('warms Swift on covered base runs without widening normal PR selection', () => {
+  const job = rust.split('\n  swift-bindings-fresh:')[1].split('\n  ios-')[0]
+  assert.match(job, /runs-on: macos-26\n/)
+  assert.match(job, /uses: Swatinem\/rust-cache@v2\n +with:\n +workspaces: crates\n/)
+  const condition = job.match(/if: >-\s+\${{([\s\S]*?)}}/)[1]
+  const runs = (ref, outputs, event = 'push', base = '') =>
+    runInNewContext(condition, {
+      cancelled: () => false,
+      github: { ref, event_name: event, base_ref: base },
+      needs: { plan: { result: 'success', outputs } }
+    })
+  const covered = { warm: 'true', paths: 'true', macos: 'false', swift: 'false' }
+  assert.equal(runs(feat, covered), true)
+  assert.equal(runs(feat, { ...covered, warm: 'false' }), false)
+  assert.equal(runs(feat, { ...covered, paths: 'false' }), false)
+  assert.equal(runs('refs/heads/main', covered), false)
+  const ios = { warm: 'false', paths: 'false', macos: 'true', swift: 'true' }
+  assert.equal(runs('refs/pull/1/merge', ios, 'pull_request', 'feat/tauri-v2'), true)
+  assert.equal(runs('refs/pull/1/merge', ios, 'pull_request', 'main'), false)
+})
+
 it('writes sccache objects from the IPC bindings and Build debug jobs only', () => {
   const uses = []
   for (const file of files) {
     const lines = readFileSync(join(repo, file), 'utf8').split('\n')
     for (const [i, line] of lines.entries()) {
       if (/^\s*#/.test(line) || !/uses: \.\/\.github\/actions\/sccache\b/.test(line)) continue
-      uses.push(`${file} ${step(lines, i).match(/^\s*write: (.*)$/m)?.[1] ?? 'default'}`)
+      assert.equal(file, '.github/workflows/desktop-tauri-ci.yml')
+      uses.push(step(lines, i))
     }
   }
-  const file = '.github/workflows/desktop-tauri-ci.yml'
-  assert.deepEqual(uses, [
-    `${file} default`,
-    `${file} \${{ matrix.variant != 'e2e' }}`,
-    `${file} 'false'`
-  ])
+  assert.equal(uses.length, 3)
+  const [ipc, build, models] = uses
+  assert.match(ipc, /write: \$\{\{ github\.ref == 'refs\/heads\/feat\/tauri-v2' \}\}/)
+  assert.match(models, /write: 'false'/)
+  const enabled = build.match(/^\s*if: (.*)$/m)[1]
+  const write = build.match(/^\s*write: (.*)$/m)[1]
+  for (const platform of ['linux-arm64', 'macos-x64'])
+    assert.equal(evaluate(enabled, { platform }, {}), false)
+  for (const platform of ['linux-x64', 'macos-arm64', 'windows-x64', 'windows-arm64']) {
+    assert.equal(evaluate(enabled, { platform }, {}), true)
+    for (const ref of [feat, 'refs/heads/main', 'refs/pull/1/merge']) {
+      for (const warm of ['true', 'false', '']) {
+        for (const variant of ['debug', 'e2e']) {
+          const expected =
+            ref === feat && variant === 'debug' && (platform === 'linux-x64' || warm === 'true')
+          assert.equal(evaluate(write, { platform, variant }, { ref, warm }), expected)
+        }
+      }
+    }
+  }
 })

@@ -2,8 +2,8 @@
 # $post_merge, $e2e_only, and $win and $mac, the tauri_windows and tauri_macos legs) and the optional
 # --arg event, the run's event name. scripts/ci-tier.test.mjs runs it for each event. The scheduled run
 # of feat/tauri-v2 is a full run (#7681); `covered` (a SHA a scheduled run already passed) builds
-# nothing, except on a push to feat/tauri-v2: there it builds linux-x64 debug, one of the two writers
-# of the sccache objects PRs read (with Static checks), so they refill after each merge (#7682).
+# nothing, except on a push to feat/tauri-v2: there Linux x64 refills after each merge
+# and a warm push also refills the measured Windows and Apple Silicon caches (#7776).
 #
 # Fast tier: linux-x64, plus windows-x64 and macos-arm64 when the diff can break them (`checks` adds
 # that platform's debug build and launch smoke, `tests` its e2e specs too). The fast tier builds
@@ -31,13 +31,19 @@
   {platform: "linux-x64", os: "ubuntu-22.04", triple: "x86_64-unknown-linux-gnu", on: true, pr: "tests", shards: 8, multis: 4},
   {platform: "linux-arm64", os: "ubuntu-22.04-arm", triple: "aarch64-unknown-linux-gnu", on: true, pr: "none"}
 ]
-| map(select(.on and ($full == "true" or .pr != "none")) | del(.on))
+| if $post_merge == "covered" then
+    map(select($ARGS.named.event == "push" and
+      (.platform == "linux-x64" or ($ARGS.named.warm == "true" and
+        (.platform == "macos-arm64" or .platform == "windows-x64" or .platform == "windows-arm64")))))
+  else
+    map(select(.on and ($full == "true" or .pr != "none")))
+  end
+| map(del(.on))
 | {include: [.[] | . as $p | ("debug", "e2e") as $variant
     | select($full == "true" or $variant == "debug"
         or ($p.pr == "tests" and ($e2e_only == "true" or $p.platform == "macos-arm64")))
     | select($p.platform != "macos-x64" or $variant != "e2e")
-    | select($post_merge != "covered"
-        or (($ARGS.named.event // "") == "push" and $p.platform == "linux-x64" and $variant == "debug"))
+    | select($post_merge != "covered" or $variant == "debug")
     | $p + {variant: $variant} | del(.pr)
     | if .variant == "e2e" and .shards
       then ((range(1; .shards + 1) as $i | del(.multis) + {shard: $i}), (range(1; .multis + 1) as $m | . + {multi: $m}))

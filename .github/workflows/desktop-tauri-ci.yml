@@ -8,8 +8,8 @@ on:
     # other labeled event skips all jobs, so PRs into main see no change.
     types: [opened, synchronize, reopened, labeled]
   # A push runs the full matrix if no full run started in the last six hours (#7739).
-  # Otherwise only IPC bindings and Build debug (linux-x64) refill the sccache objects
-  # PRs read (#7682). The schedule remains a fallback for quiet periods.
+  # Otherwise IPC bindings and Linux x64 debug refill after each merge. A cache-key change
+  # also warms debug on Windows and Apple Silicon. The schedule remains a fallback.
   push:
     branches:
       - feat/tauri-v2
@@ -72,6 +72,7 @@ jobs:
       actions: read
     outputs:
       full: ${{ steps.tier.outputs.full }}
+      warm: ${{ steps.tier.outputs.warm }}
       post_merge: ${{ steps.tier.outputs.post_merge }}
       tauri: ${{ steps.tier.outputs.tauri }}
       swift: ${{ steps.tier.outputs.swift }}
@@ -147,8 +148,9 @@ jobs:
           POST_MERGE: ${{ steps.tier.outputs.post_merge }}
           E2E_ONLY: ${{ steps.tier.outputs.e2e_only }}
           EVENT: ${{ github.event_name }}
+          WARM: ${{ steps.tier.outputs.warm }}
         run: |
-          matrix=$(jq -cn --arg full "$FULL" --arg macos "$MACOS" --arg intel "$INTEL" --arg post_merge "$POST_MERGE" --arg e2e_only "$E2E_ONLY" --arg win "$WINDOWS_LEGS" --arg mac "$MACOS_LEGS" --arg event "$EVENT" \
+          matrix=$(jq -cn --arg full "$FULL" --arg macos "$MACOS" --arg intel "$INTEL" --arg post_merge "$POST_MERGE" --arg e2e_only "$E2E_ONLY" --arg win "$WINDOWS_LEGS" --arg mac "$MACOS_LEGS" --arg event "$EVENT" --arg warm "$WARM" \
             -f .github/actions/ci-tier/tauri-builds.jq)
           split=$(jq -c -f .github/actions/ci-tier/tauri-split.jq <<<"$matrix")
           {
@@ -372,6 +374,8 @@ jobs:
 
       - name: sccache
         uses: ./.github/actions/sccache
+        with:
+          write: ${{ github.ref == 'refs/heads/feat/tauri-v2' }}
 
       # The app and the workspace packages it depends on: the generators import @memry/contracts.
       - name: Install dependencies
@@ -397,7 +401,7 @@ jobs:
   build:
     name: Build ${{ matrix.variant }} (${{ matrix.platform }})
     needs: plan
-    # A push to feat/tauri-v2 builds linux-x64 debug only, as an sccache writer (tauri-builds.jq).
+    # Covered pushes run only the debug writers selected by tauri-builds.jq.
     if: ${{ !cancelled() && (needs.plan.outputs.post_merge != 'covered' || github.event_name == 'push') && needs.plan.outputs.e2e_only != 'true' && (needs.plan.outputs.paths == 'true' || needs.plan.result == 'failure') && (needs.plan.result == 'failure' || needs.plan.outputs.full == 'true' || needs.plan.outputs.tauri == 'true') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
@@ -481,15 +485,12 @@ jobs:
       - name: libsodium archives
         uses: ./.github/actions/libsodium-dist
 
-      # Linux x64 only: the repo's 10 GB Actions cache has room beside rust-cache's entries for one
-      # platform's sccache entries, and Linux x64 is the leg every pull request runs. The e2e build
-      # (Build e2e) reads them and writes none: 15 of 56 PRs ran it on 15 Dec, and its writes evicted
-      # the entries every PR restores (#7682).
+      # Only debug seeds the objects shared with e2e. Linux x64 keeps its existing refill cadence.
       - name: sccache
-        if: runner.os == 'Linux' && runner.arch == 'X64'
+        if: matrix.platform == 'linux-x64' || matrix.platform == 'macos-arm64' || matrix.platform == 'windows-x64' || matrix.platform == 'windows-arm64'
         uses: ./.github/actions/sccache
         with:
-          write: ${{ matrix.variant != 'e2e' }}
+          write: ${{ github.ref == 'refs/heads/feat/tauri-v2' && matrix.variant == 'debug' && (matrix.platform == 'linux-x64' || needs.plan.outputs.warm == 'true') }}
 
       # Only the Tauri app and the workspace packages it depends on: this job never runs the
       # Electron app, the extension or the sites, and their dependencies were a quarter of the
@@ -513,27 +514,6 @@ jobs:
           node scripts/resolve-release-version.mjs --releases-file "$RUNNER_TEMP/releases.json"
           node scripts/release/version-config.mjs "$(sed -n 's/^app_version=//p' "$GITHUB_OUTPUT")" "$RUNNER_TEMP/version.conf.json"
 
-      - name: Install local compiler probe
-        if: github.event_name == 'pull_request' && (runner.os == 'Windows' || matrix.platform == 'macos-arm64')
-        id: probe
-        continue-on-error: true
-        uses: taiki-e/install-action@b581dad4aab2de49d9f6c9a8dfadeeef765c8960
-        with:
-          tool: sccache
-
-      - name: Start local compiler probe
-        if: steps.probe.outcome == 'success'
-        continue-on-error: true
-        env:
-          SCCACHE_DIR: ${{ runner.temp }}/probe
-          SCCACHE_IDLE_TIMEOUT: '0'
-        run: |
-          unset ACTIONS_RESULTS_URL ACTIONS_RUNTIME_TOKEN SCCACHE_GHA_RW_MODE SCCACHE_GHA_ENABLED
-          sccache --start-server
-          sccache --show-stats
-          echo "RUSTC_WRAPPER=sccache" >> "$GITHUB_ENV"
-          echo "SCCACHE_IGNORE_SERVER_IO_ERROR=1" >> "$GITHUB_ENV"
-
       - name: Build (debug)
         if: matrix.variant == 'debug'
         run: pnpm --filter @memry/desktop-tauri exec tauri build --debug --no-bundle --target ${{ matrix.triple }}
@@ -543,24 +523,6 @@ jobs:
         env:
           VITE_MEMRY_E2E: '1'
         run: pnpm --filter @memry/desktop-tauri exec tauri build --debug --no-bundle --features e2e --config src-tauri/tauri.e2e.conf.json --config "$RUNNER_TEMP/version.conf.json" --target ${{ matrix.triple }}
-
-      - name: Measure local compiler objects
-        if: steps.probe.outcome == 'success'
-        continue-on-error: true
-        run: |
-          sccache --show-stats
-          node <<'NODE'
-          const fs = require('node:fs')
-          const root = process.env.RUNNER_TEMP + '/probe'
-          let total = 0
-          for (const file of fs.readdirSync(root, { recursive: true })) {
-            const stat = fs.statSync(root + '/' + file)
-            if (!stat.isFile()) continue
-            total += stat.size
-            console.log('probe-key', file, stat.size)
-          }
-          console.log('probe-total', total)
-          NODE
 
       # File text (#3542 Step 25): every e2e leg also builds the `memry-ml-worker` sidecar, fetches
       # pdfium and ships both with the app. windows-arm64 and linux-arm64 build `pdf,ocr`, so the
@@ -634,7 +596,7 @@ jobs:
           status=0
           node scripts/release/pe-imports.mjs "${{ steps.binary.outputs.path }}" || status=1
           if [ "${{ matrix.platform }}" = windows-x64 ]; then
-            (cd crates && cargo build -p memry-ml-worker --bin memry-ml-worker --target ${{ matrix.triple }})
+            (cd crates && RUSTC_WRAPPER='' cargo build -p memry-ml-worker --bin memry-ml-worker --target ${{ matrix.triple }})
             node scripts/release/pe-imports.mjs crates/target/${{ matrix.triple }}/debug/memry-ml-worker.exe || status=1
           fi
           exit $status

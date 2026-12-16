@@ -157,6 +157,7 @@ jobs:
             v0-rust-macos-15-checks-lint-lint-and-test-Darwin-arm64-
             v0-rust-windows-2022-tests-test-archive-Windows_NT-x64-
             v0-rust-macos-15-tests-test-archive-Darwin-arm64-
+            v0-rust-macos-26-swift-bindings-fresh-Darwin-arm64-
 
       - name: Record full post-merge matrix
         if: steps.tier.outputs.post_merge == 'true'
@@ -1719,13 +1720,17 @@ jobs:
   swift-bindings-fresh:
     name: Generated Swift bindings are current
     needs: plan
-    # Fast tier: only when the UniFFI surface or the iOS app can have changed. Never on a covered run
-    # (macos=false): this is a macOS-only check (the XCFramework needs the iOS SDK), so a UniFFI drift
-    # is caught on the PR when the diff touches the surface and on the schedule after the merge.
+    # A warm run also builds the Swift cache on a covered SHA. Keep the iOS consumers
+    # on the normal macos/swift selection so a refill alone never starts their test plan.
     # `paths` omits apps/ios on purpose (an iOS-only PR must not start the Rust legs), so a tiered PR
     # (base not main) relies on the tier's `swift` output alone, which covers crates/memry-core,
     # apps/ios and packages/swift. PRs into main and pushes keep the `paths` check.
-    if: ${{ !cancelled() && needs.plan.outputs.macos != 'false' && (needs.plan.result == 'failure' || (needs.plan.outputs.swift == 'true' && (needs.plan.outputs.paths == 'true' || (github.event_name == 'pull_request' && github.base_ref != 'main')))) }}
+    if: >-
+      ${{ !cancelled() && (
+        (needs.plan.outputs.warm == 'true' && github.ref == 'refs/heads/feat/tauri-v2' && needs.plan.outputs.paths == 'true') ||
+        (needs.plan.outputs.macos != 'false' && (needs.plan.result == 'failure' ||
+          (needs.plan.outputs.swift == 'true' && (needs.plan.outputs.paths == 'true' || (github.event_name == 'pull_request' && github.base_ref != 'main')))))
+      ) }}
     # macOS: the XCFramework needs the iOS SDK. Bindgen first reads the UniFFI metadata out of the
     # iOS device library built without `semantic` (#5536): no UniFFI export sits behind it, so an
     # ONNX Runtime download outage (#5531) cannot hide drift. The XCFramework is then built with
@@ -1748,8 +1753,12 @@ jobs:
           toolchain: '1.98.1'
           targets: aarch64-apple-ios,aarch64-apple-ios-sim,x86_64-apple-ios
 
-      # No cargo cache: its 856 MB entry evicted the Linux entries PRs restore, and macOS legs run
-      # cold in practice (#7682).
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: crates
+          key: macos-26
+          save-if: ${{ needs.plan.outputs.warm == 'true' && github.ref == 'refs/heads/feat/tauri-v2' }}
 
       # Glob, not a fixed path: the runner image names it Xcode_26.x.app and the
       # patch version moves. Failing loudly with the available list beats a bare
@@ -1803,14 +1812,6 @@ jobs:
 
       - name: Build XCFramework
         run: crates/memry-core/build-xcframework.sh
-
-      - name: Measure local Swift cache upper bound
-        if: github.event_name == 'pull_request'
-        continue-on-error: true
-        run: |
-          set -eo pipefail
-          du -sk crates/target/* ~/.cargo/registry/{cache,index}
-          tar -cf - crates/target ~/.cargo/registry/{cache,index} | zstd -1 -T0 | wc -c
 
       - name: Save the ONNX Runtime archive
         if: steps.onnxruntime-cache.outputs.cache-hit != 'true' && github.ref == 'refs/heads/feat/tauri-v2'

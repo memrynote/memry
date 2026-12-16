@@ -943,6 +943,9 @@ function tauriMatrix(out) {
       '--arg',
       'event',
       out.event,
+      '--arg',
+      'warm',
+      String(out.warm),
       '-f',
       join(tierDir, 'tauri-builds.jq')
     ],
@@ -1701,7 +1704,12 @@ describe('ci tier after a merge into feat/tauri-v2', () => {
       assert.equal(out.warm, true)
       assert.equal(out.full, true)
       assert.deepEqual(rustLegs(out, out.warm), warmed)
-      assert.deepEqual(tauriBuilds(out), ['linux-x64 debug'])
+      assert.deepEqual(tauriBuilds(out), [
+        'macos-arm64 debug',
+        'windows-x64 debug',
+        'windows-arm64 debug',
+        'linux-x64 debug'
+      ])
     }
     // Desktop Tauri CI saves no cargo entry: its own definitions are no Rust CI cache-key input.
     assert.equal(push([...code, '.github/workflows/desktop-tauri-ci.yml']).warm, false)
