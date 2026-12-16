@@ -486,7 +486,7 @@ impl ReadwiseRuns {
         let claim = Claim::read(&store).map_err(failed)?;
         if claim.device_id == self.parts().sync.env().device_id {
             let settings = (library.open.vault)
-                .settings(library.notes.store.clone())
+                .settings(library.store.clone())
                 .map_err(failed)?;
             clear_claim(&store, &settings).map_err(failed)?;
         }

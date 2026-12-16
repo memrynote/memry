@@ -15,7 +15,7 @@ use std::time::Duration;
 use memry_core::api::auth::AuthState;
 use memry_core::api::errors::{ApiError, SecureStoreError};
 use memry_core::api::linking::{DeviceLink, ProviderAuthOutcome};
-use memry_core::api::linking_approver::{ApproverStatus, DeviceApprover};
+use memry_core::api::linking_approver::DeviceApprover;
 use memry_core::api::vault::Vault;
 use memry_core::crypto::keys;
 use memry_core::protocol::linking::LinkingError;
@@ -23,10 +23,11 @@ use memry_core::protocol::linking::transfer::{self, TransferredVault};
 use memry_core::seams::secure_store::{SecureStore, SecureStoreKey};
 use zeroize::Zeroizing;
 
+use super::linking_issuer::Issuer;
 use super::recovery::setup_expired;
 use super::{AccountError, AccountService};
 use crate::calendar_providers::google_sync::GoogleRunner;
-use crate::session::{OpenVault, Session};
+use crate::session::Session;
 
 /// The approver's code, as the QR screen shows it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -126,8 +127,7 @@ struct PendingChoice {
 }
 
 pub(super) struct Linking {
-    approver: Arc<DeviceApprover>,
-    invite: Mutex<Option<String>>,
+    pub(super) issuer: Arc<Issuer>,
     /// Polls run one at a time: two in flight would both read the approval.
     new_device: tokio::sync::Mutex<Option<NewDevice>>,
     choice: Arc<Mutex<Option<PendingChoice>>>,
@@ -136,15 +136,15 @@ pub(super) struct Linking {
 impl Linking {
     pub(super) fn new(approver: Arc<DeviceApprover>) -> Self {
         Self {
-            approver,
-            invite: Mutex::new(None),
+            issuer: Arc::new(Issuer::new(approver)),
             new_device: tokio::sync::Mutex::new(None),
             choice: Arc::default(),
         }
     }
 
-    /// Ends the new device's link and the vault choice, with their keys.
+    /// Ends both halves of linking and the vault choice, with their keys.
     pub(super) async fn forget_pending(&self) {
+        self.issuer.clear().await;
         *self.new_device.lock().await = None;
         lock(&self.choice).take();
     }
@@ -219,77 +219,13 @@ pub fn dormant_vault_folder_name(vault_id: &str) -> String {
     format!("memry-vault-{prefix}")
 }
 
-fn now_s() -> i64 {
+pub(super) fn now_s() -> i64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| i64::try_from(d.as_secs()).unwrap_or(i64::MAX))
 }
 
 impl AccountService {
-    /// `GENERATE_LINKING_QR` (`linking-service.ts:177-208`). Replaces a pending code.
-    pub async fn generate_linking_qr(&self) -> Result<LinkingQr, AccountError> {
-        let invite = self.linking.approver.initiate().await?;
-        *lock(&self.linking.invite) = Some(invite.session_id.clone());
-        Ok(LinkingQr {
-            qr_data: invite.qr_payload,
-            session_id: invite.session_id,
-            expires_at: invite.expires_at,
-        })
-    }
-
-    /// `GET_LINKING_SAS` (`linking-service.ts:772-816`): the six digits the approver compares.
-    pub async fn linking_sas(&self, session_id: &str) -> Result<String, AccountError> {
-        self.pending_invite(session_id)?;
-        match self.linking.approver.status().await? {
-            ApproverStatus::Scanned { sas_code } => Ok(sas_code),
-            ApproverStatus::Waiting | ApproverStatus::Done => Err(AccountError::LinkNotScanned),
-            ApproverStatus::Expired => Err(AccountError::LinkSessionExpired),
-        }
-    }
-
-    /// `APPROVE_LINKING` (`linking-service.ts:653-766`): core verifies the scanning device's
-    /// confirm tag before it reads the master key, then seals the key and the account's vault
-    /// list for it. An account that lists no vault sends the open vault's id instead, its server
-    /// id when bound and its own id otherwise (`collectVaultTransfer`, `vault-transfer.ts:43-47`).
-    /// `provider_auth` is this device's Google tokens
-    /// ([`crate::calendar_providers::provider_auth::export`]), sealed for the new device
-    /// (`linking-service.ts:719-728`). The pending code is gone either way.
-    pub async fn approve_linking(
-        &self,
-        session_id: &str,
-        open: Option<&OpenVault>,
-        provider_auth: Option<Zeroizing<Vec<u8>>>,
-    ) -> Result<(), AccountError> {
-        self.pending_invite(session_id)?;
-        let fallback = match open.map(|open| open.vault.clone()) {
-            Some(vault) => {
-                tokio::task::spawn_blocking(move || super::binding::local_vault_uuid(&vault))
-                    .await
-                    .ok()
-                    .and_then(Result::ok)
-                    .into_iter()
-                    .collect()
-            }
-            None => Vec::new(),
-        };
-        let approved = self
-            .linking
-            .approver
-            .approve_with_fallback(fallback, provider_auth)
-            .await;
-        *lock(&self.linking.invite) = None;
-        approved.map_err(super::linking_refusal::on_approver)?;
-        tracing::info!(scope = "DeviceLinking", "device linking approved");
-        Ok(())
-    }
-
-    fn pending_invite(&self, session_id: &str) -> Result<(), AccountError> {
-        match lock(&self.linking.invite).as_deref() {
-            Some(pending) if pending == session_id => Ok(()),
-            _ => Err(AccountError::NoPendingLink),
-        }
-    }
-
     /// `LINK_VIA_QR` (`linking-service.ts:214-303`): needs the setup token of this sign-in, which
     /// registers the device once the approver sends the key. Only a device waiting for setup
     /// scans: a signed-in one has no setup token, so a scan could not register it and would run

@@ -28,7 +28,8 @@ vi.mock('react-i18next', () => ({
   getI18n: () => ({
     language: 'en-US',
     getFixedT: () => (key: string) => key
-  })
+  }),
+  useTranslation: () => ({ t: (key: string) => key })
 }))
 
 const { logWarn } = vi.hoisted(() => ({ logWarn: vi.fn() }))

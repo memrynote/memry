@@ -6,6 +6,7 @@
 
 use std::sync::Arc;
 
+use memry_desktop::seams::secure_store::DeviceIdentityStore;
 use memry_desktop::settings::SettingsService;
 use memry_desktop::sticky::send::{SendError, SendInput, StickySend, UndoLedger, local_now};
 use memry_desktop::tasks::service::TaskEvent;
@@ -89,6 +90,7 @@ pub async fn sticky_send(
         let before = vault_settings(Some(&open.path));
         let flow = StickySend {
             notes: &notes,
+            store: app.state::<Arc<DeviceIdentityStore>>().inner().clone(),
             open: &open,
             settings: &app.state::<SettingsService>(),
             drafts: &drafts,
@@ -140,6 +142,7 @@ pub async fn sticky_undo_send(
         let (notes, drafts) = (notes::service(&app)?, store(&app)?);
         let flow = StickySend {
             notes: &notes,
+            store: app.state::<Arc<DeviceIdentityStore>>().inner().clone(),
             open: &open,
             settings: &app.state::<SettingsService>(),
             drafts: &drafts,

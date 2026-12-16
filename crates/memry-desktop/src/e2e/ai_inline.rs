@@ -7,19 +7,18 @@ use serde_json::{Map, Value};
 use zeroize::Zeroizing;
 
 use crate::ai::provider::AiProvider;
-use crate::ai::settings::{GROUP, InlineAiSettings, InlineAiStore, SERVICE};
+use crate::ai::settings::{InlineAiSettings, InlineAiStore, SERVICE};
 use crate::seams::secure_store::GenericSecrets;
 use crate::session::OpenVault;
-use crate::settings::SettingsService;
 
 /// Writes `patch` into the `ai-inline` row as stored, with no key move.
 pub fn seed_row(
-    settings: &SettingsService,
+    store: &InlineAiStore,
     vault: &OpenVault,
     patch: Map<String, Value>,
 ) -> Result<(), String> {
-    settings
-        .write_secret_group(vault, GROUP, patch)
+    store
+        .write_row(vault, patch)
         .map_err(|error| error.to_string())
 }
 
@@ -35,14 +34,11 @@ pub struct KeyState {
 /// Where the key of the row's selection is, read from the keychain itself, not the store's cache.
 pub fn key_state(
     store: &InlineAiStore,
-    settings: &SettingsService,
     secrets: &dyn GenericSecrets,
     vault: &OpenVault,
     expected: &str,
 ) -> Result<KeyState, String> {
-    let row = settings
-        .read_secret_group(vault, GROUP)
-        .map_err(|error| error.to_string())?;
+    let row = store.row(vault).map_err(|error| error.to_string())?;
     let defaults = InlineAiSettings::default();
     let provider = row
         .get("provider")

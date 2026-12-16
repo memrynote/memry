@@ -221,6 +221,7 @@ fn register_fold(
     let updated = app.clone();
     let fold = FoldService::new(
         notes.clone(),
+        tier.store(),
         settings.inner().clone(),
         agents.inner().clone(),
         tauri::async_runtime::handle().inner().clone(),
