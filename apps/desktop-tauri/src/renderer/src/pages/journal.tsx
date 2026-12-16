@@ -104,6 +104,7 @@ import {
   toJournalViewState,
   type JournalDrill
 } from './journal-view-state'
+import { VERSION_HISTORY_REQUEST_KEY } from './note/use-replaced-outside-edit'
 import { resolveWikiLink } from '@/lib/wikilink-resolver'
 import { journalDayTab } from '@/lib/memry-links'
 import { scrollToHeadingBlock, scrollToHeadingWhenReady } from '@/lib/scroll-to-heading'
@@ -217,6 +218,13 @@ export function JournalPage({ className }: JournalPageProps): React.JSX.Element 
     defaultValue: undefined,
     parse: (raw) => (typeof raw === 'string' ? raw : undefined)
   })
+  // The replaced-outside-edit toast of a day no longer shown opens the day here, with its version
+  // history (#7732), as a note's opens in its note tab. Taken once the day has loaded.
+  const [versionsRequested, setVersionsRequested] = useTabViewState<boolean>({
+    key: VERSION_HISTORY_REQUEST_KEY,
+    defaultValue: false,
+    parse: (raw) => (raw === true ? true : undefined)
+  })
   const currentViewState = useMemo<JournalViewState>(
     () => toJournalViewState(drill, selectedDate),
     [drill, selectedDate]
@@ -234,6 +242,20 @@ export function JournalPage({ className }: JournalPageProps): React.JSX.Element 
   // Headings state for outline panel
   const [headings, setHeadings] = useState<HeadingItem[]>([])
 
+  const dateParts = useMemo(
+    () => formatDateParts(selectedDate, dateLabels),
+    [selectedDate, dateLabels]
+  )
+  const journalNoteTitle = useMemo(
+    () =>
+      t('export.noteTitle', {
+        month: dateParts.month,
+        day: dateParts.day,
+        year: dateParts.year
+      }),
+    [dateParts.day, dateParts.month, dateParts.year, t]
+  )
+
   // Journal entry hook
   const {
     entry,
@@ -249,7 +271,10 @@ export function JournalPage({ className }: JournalPageProps): React.JSX.Element 
     retrySave,
     dismissSaveError,
     deleteEntry
-  } = useJournalEntry(selectedDate)
+  } = useJournalEntry(selectedDate, {
+    title: journalNoteTitle,
+    showVersionHistory: () => dialog.show('versionHistory')
+  })
   const entryId = entry?.id ?? null
   const vaultConfig = useVaultConfig()
   // A journal file sits under a folder lock when the owner locked the journal
@@ -408,19 +433,6 @@ export function JournalPage({ className }: JournalPageProps): React.JSX.Element 
   // Date parts and heatmap
   const isToday = selectedDate === today
   const selectedDateObj = parseISODate(selectedDate)
-  const dateParts = useMemo(
-    () => formatDateParts(selectedDate, dateLabels),
-    [selectedDate, dateLabels]
-  )
-  const journalNoteTitle = useMemo(
-    () =>
-      t('export.noteTitle', {
-        month: dateParts.month,
-        day: dateParts.day,
-        year: dateParts.year
-      }),
-    [dateParts.day, dateParts.month, dateParts.year, t]
-  )
 
   const viewMonth =
     currentViewState.type === 'month' ? currentViewState.month : dateParts.monthIndex
@@ -889,6 +901,24 @@ export function JournalPage({ className }: JournalPageProps): React.JSX.Element 
       onSettled: () => setHeadingRequest(undefined)
     })
   }, [headingRequest, isDataPending, setHeadingRequest])
+
+  const showDialog = dialog.show
+  useEffect(() => {
+    /* oxlint-disable react-you-might-not-need-an-effect/no-event-handler -- the request arrives via tab state from the toast; the effect takes it once the day loaded */
+    if (!versionsRequested || isDataPending) return
+    if (drill.type !== 'day') setDrill(DEFAULT_JOURNAL_DRILL)
+    if (entry) showDialog('versionHistory')
+    /* oxlint-enable react-you-might-not-need-an-effect/no-event-handler */
+    setVersionsRequested(false)
+  }, [
+    versionsRequested,
+    isDataPending,
+    drill.type,
+    setDrill,
+    entry,
+    showDialog,
+    setVersionsRequested
+  ])
 
   const handleInternalLinkClick = useCallback(
     async (linkedNoteIdOrTitle: string, open?: WikiLinkOpenTarget) => {

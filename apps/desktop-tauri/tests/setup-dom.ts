@@ -736,6 +736,9 @@ vi.mock('../src/generated/bindings', () => {
       noteMovedEvent: event(() => api().onNoteMoved),
       // No Electron channel: Electron sends every note event.
       noteEventsDroppedEvent: { listen: async () => () => undefined },
+      // The outside-edit notice (pages/note/use-replaced-outside-edit.ts) of note and journal
+      // editors; its tests mock the service.
+      noteOutsideEditKeptEvent: { listen: async () => () => undefined },
       propertyDefinitionChangedEvent: event(() => api().onPropertyDefinitionChanged),
       noteLinksChangedEvent: event(() => api().onLinksChanged),
       noteTagsChangedEvent: event(() => api().onTagsChanged),

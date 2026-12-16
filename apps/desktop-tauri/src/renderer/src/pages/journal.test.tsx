@@ -20,6 +20,8 @@ const mocks = vi.hoisted(() => ({
     viewState: { date: '2026-01-15' }
   } as any,
   openSettingsModal: vi.fn(),
+  /** The tab actions `useTabViewState` reads the tab's view state through; `null`: none. */
+  tabActions: null as any,
   updateContent: vi.fn(),
   updateTags: vi.fn(),
   updateInlineTags: vi.fn(),
@@ -105,7 +107,7 @@ vi.mock('@/contexts/tabs', () => ({
   }),
   useActiveTab: () => mocks.activeTab,
   useTabActions: () => ({ openTab: mocks.openTab }),
-  useTabActionsOptional: () => null
+  useTabActionsOptional: () => mocks.tabActions
 }))
 
 vi.mock('@/contexts/tabs/tab-identity', () => ({
@@ -549,6 +551,7 @@ describe('JournalPage', () => {
     mocks.isDayExcluded = false
     mocks.databaseReadOnly = false
     mocks.activeTab = { type: 'journal', viewState: { date: '2026-01-15' } }
+    mocks.tabActions = null
     mocks.saveError = null
     mocks.entryError = null
     mocks.externalUpdateCount = 0
@@ -870,6 +873,24 @@ describe('JournalPage', () => {
 
     fireEvent.click(screen.getByText('internal link'))
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith('toast.openLinkedItemFailed'))
+  })
+
+  // The replaced-outside-edit toast of a day no longer shown opens the journal on that day with
+  // this request (#7732).
+  it("opens the day's version history when its tab asks for it", () => {
+    mocks.activeTab = {
+      type: 'journal',
+      viewState: { date: '2026-01-15', versionHistory: true }
+    }
+    mocks.tabActions = {
+      openTab: mocks.openTab,
+      dispatch: vi.fn(),
+      getTab: () => ({ id: 'tab-1', ...mocks.activeTab })
+    }
+
+    render(<JournalPage />)
+
+    expect(screen.getByTestId('version-history')).toHaveTextContent('open history')
   })
 
   it('shows entry errors, save retry toast, export, history, and find controls', async () => {

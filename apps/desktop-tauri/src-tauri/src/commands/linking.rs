@@ -130,6 +130,13 @@ pub async fn sync_generate_linking_qr(app: AppHandle<Wry>) -> Result<LinkingQrVi
         .map_err(|e| map_error(&app, "sync_generate_linking_qr", &e))
 }
 
+/// Retires this device's code and stops its scan watch.
+#[tauri::command]
+#[specta::specta]
+pub async fn sync_cancel_linking_qr(app: AppHandle<Wry>, session_id: String) {
+    account(&app).cancel_linking_qr(&session_id).await;
+}
+
 /// `sync:get-linking-sas`: the six digits the approver compares, once the code was scanned.
 #[tauri::command]
 #[specta::specta]
