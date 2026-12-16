@@ -117,7 +117,7 @@ describe('turbo env', () => {
   // crates under the other profile: 7.5 minutes per Static checks run. It dropped RUSTC_WRAPPER the
   // same way, so the build skipped sccache (.github/actions/sccache) and compiled 684 crates cold.
   // Desktop Tauri CI no longer builds them under turbo (the IPC bindings job runs `ipc:check`
-  // directly, #7701), but a local `pnpm typecheck` of a Tauri change can reach cargo through turbo.
+  // directly, #7701); the passthrough stays for any other cargo a typecheck task runs.
   it('passes the cargo and sccache env through to typecheck', () => {
     const turbo = JSON.parse(readFileSync(new URL('../turbo.json', import.meta.url), 'utf8'))
     for (const name of ['CARGO_*', 'RUSTC_WRAPPER', 'SCCACHE_*'])

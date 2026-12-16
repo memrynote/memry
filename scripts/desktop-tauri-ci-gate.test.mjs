@@ -109,6 +109,13 @@ describe('IPC bindings job', () => {
     assert.doesNotMatch(code, /^\s+needs: .*static/m)
   })
 
+  it('cannot be turned off from inside the job: the check step has no if and no continue-on-error', () => {
+    const step = code.match(/^ {6}- name: IPC bindings are current\n((?: {8}.*\n)+)/m)?.[1]
+    assert.ok(step, 'no `IPC bindings are current` step')
+    assert.match(step, /^ {8}run: pnpm --filter @memry\/desktop-tauri ipc:check$/m)
+    assert.doesNotMatch(step, /^ {8}(if|continue-on-error):/m)
+  })
+
   it('starts for every run that starts Static checks, and on the push that writes sccache', () => {
     const condition = ifLine(ipc)
     assert.ok(condition)
