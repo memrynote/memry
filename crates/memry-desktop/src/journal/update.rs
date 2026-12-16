@@ -197,7 +197,7 @@ impl NotesService {
         open: &OpenVault,
         date: &str,
         update: DayUpdate,
-        join: Join,
+        append: Join,
         seed: Option<JournalDaySeed>,
     ) -> Result<DayUpdated, NotesError> {
         let journal = self.tier.device().journal(&open.vault)?;
@@ -234,7 +234,7 @@ impl NotesService {
             let made = self.create_day_now(open, date, day, &mut || Ok(()))?;
             // A held text the user's differs from is kept as a version by that save.
             let entry = match held {
-                true => self.save_joined(open, &journal, date, update, join)?,
+                true => self.save_day(open, &journal, date, update, append)?,
                 false => made,
             };
             return Ok(DayUpdated {
@@ -243,26 +243,9 @@ impl NotesService {
             });
         }
         Ok(DayUpdated {
-            entry: self.save_joined(open, &journal, date, update, join)?,
+            entry: self.save_day(open, &journal, date, update, append)?,
             created: false,
         })
-    }
-
-    fn save_joined(
-        &self,
-        open: &OpenVault,
-        journal: &Journal,
-        date: &str,
-        update: DayUpdate,
-        join: Join,
-    ) -> Result<JournalEntryView, NotesError> {
-        match join {
-            Join::Line => {
-                let text = update.content.as_deref().unwrap_or_default();
-                self.save_line(open, journal, date, text)
-            }
-            join => self.save_day(open, journal, date, update, join == Join::Paragraph),
-        }
     }
 
     /// The update of a day whose file is there.
@@ -272,7 +255,7 @@ impl NotesService {
         journal: &Journal,
         date: &str,
         update: DayUpdate,
-        append: bool,
+        append: Join,
     ) -> Result<JournalEntryView, NotesError> {
         let unheld = || NotesError::DayTextUnwritable("the file is not the day's yet".to_owned());
         let stamp = journal.stamp(date)?.ok_or_else(unheld)?;
@@ -311,7 +294,7 @@ impl NotesService {
         let change = FileChange {
             date,
             content: update.content.as_deref(),
-            append,
+            join: append,
             properties: properties.as_ref(),
             tags: names_tags.then_some(&file_tags as &dyn Fn() -> Result<Vec<String>, NotesError>),
             mirrored: RefCell::new(None),
@@ -338,8 +321,8 @@ impl NotesService {
             // so a document ahead of its file (a write-back that did not write) refuses it
             // rather than lose the edit the file does not have.
             let save = match append {
-                true => Precondition::Held,
-                false => Precondition::Save(&self.own_files, None),
+                Join::Paragraph => Precondition::Held,
+                Join::Replace | Join::Line => Precondition::Save(&self.own_files, None),
             };
             let text = |read: &str| change.text(read);
             let mut between = || {
@@ -399,24 +382,24 @@ fn next_tags(
 }
 
 /// The file text an update makes.
-pub(super) struct FileChange<'a> {
-    pub(super) date: &'a str,
-    pub(super) content: Option<&'a str>,
-    /// `content` goes after the text read, as its own paragraph ([`NotesService::append_to_day`]).
-    pub(super) append: bool,
+struct FileChange<'a> {
+    date: &'a str,
+    content: Option<&'a str>,
+    /// How `content` joins the text read.
+    join: Join,
     /// The given properties, and each defined property's type.
-    pub(super) properties: Option<&'a (YamlMap, HashMap<String, String>)>,
+    properties: Option<&'a (YamlMap, HashMap<String, String>)>,
     /// The day's next tags, when the update names tags.
-    pub(super) tags: Option<&'a dyn Fn() -> Result<Vec<String>, NotesError>>,
+    tags: Option<&'a dyn Fn() -> Result<Vec<String>, NotesError>>,
     /// What the record takes once the file holds the text ([`edited_values`]), set by
     /// [`Self::text`] when it changes the properties.
-    pub(super) mirrored: RefCell<Option<EditedValues>>,
+    mirrored: RefCell<Option<EditedValues>>,
 }
 
 impl FileChange<'_> {
     /// The day file `read` (no byte order mark) with this change, or `None` when it already
     /// says it.
-    pub(super) fn text(&self, read: &str) -> Result<Option<String>, NotesError> {
+    fn text(&self, read: &str) -> Result<Option<String>, NotesError> {
         let ceiling = MarkdownClassThresholds::default().max_file_bytes;
         if read.len() > ceiling {
             return Err(NotesError::TooLarge(ceiling));
@@ -425,8 +408,12 @@ impl FileChange<'_> {
         // A body equal once trimmed keeps its bytes (`editJournalFile`).
         let body = self
             .content
-            .map(|content| match (self.append, parsed.content.trim_end()) {
-                (true, head) if !head.is_empty() => format!("{}\n\n{content}", trimmed(head)),
+            .map(|content| match (self.join, parsed.content.trim_end()) {
+                (Join::Paragraph, head) if !head.is_empty() => {
+                    format!("{}\n\n{content}", trimmed(head))
+                }
+                // `trim(body + "\n" + text)`: `trimmed` cuts every white space `js_trim` does.
+                (Join::Line, _) => trimmed(&format!("{}\n{content}", parsed.content)).to_owned(),
                 _ => trimmed(content).to_owned(),
             })
             .filter(|content| content != parsed.content.trim());
@@ -560,7 +547,7 @@ fn body_with_date(
 }
 
 /// What the user is told when the seam keeps the file.
-pub(super) fn kept_reason(kept: &Kept) -> &'static str {
+fn kept_reason(kept: &Kept) -> &'static str {
     match kept {
         Kept::NoRow | Kept::NoFile | Kept::NotMarkdown | Kept::NoBody => {
             "the day's file is not there; try again"
