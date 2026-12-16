@@ -197,7 +197,10 @@ async function run(variant: Variant, syncBootstrap: SharedSyncBootstrap | null):
       await waitForCrdtQueueIdle(b.app, 60_000)
       // The snapshot the scheduler pushes in a longer session, and a later
       // pull past it: the next launch's change feed then holds nothing of b.
-      expect(await pushSnapshots(b.app)).toBe(1)
+      // The outbox's last push can have started under 250 ms ago, and the CRDT
+      // push admission fails a push that follows sooner, which leaves the
+      // snapshot owed; the scheduler retries it, so the test does too.
+      await expect.poll(() => pushSnapshots(b.app), { timeout: 10_000 }).toBe(1)
       await syncAndWait(b.page, 60_000)
     }
     expect((await mainDoc(b.app, note.id)).persisted).toBe(false)
