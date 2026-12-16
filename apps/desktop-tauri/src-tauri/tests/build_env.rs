@@ -4,7 +4,7 @@
 #[path = "../build_env.rs"]
 mod subject;
 
-use self::subject::{Inputs, environment, parse_env_file, resolve};
+use self::subject::{Inputs, environment, parse_env_file, read_env_file, resolve};
 
 fn run(
     profile: &str,
@@ -156,17 +156,20 @@ fn the_update_feed_reaches_the_app_trimmed_and_a_blank_one_does_not() {
     assert!(run("release", false, &blank_in_production, None).is_ok());
 }
 
-/// Cargo counts a watched path that does not exist as changed, so one reruns `build.rs` and
-/// recompiles this crate on every cargo command (#7754). CI has no `.env.<env>` file.
 #[test]
-fn the_build_script_watches_only_paths_that_exist() {
-    let output = std::path::Path::new(env!("OUT_DIR")).with_file_name("output");
-    let text = std::fs::read_to_string(&output).expect("read the build script's output");
-    let manifest = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
-    let missing: Vec<&str> = text
-        .lines()
-        .filter_map(|line| line.strip_prefix("cargo:rerun-if-changed="))
-        .filter(|path| !manifest.join(path).exists())
-        .collect();
-    assert!(missing.is_empty(), "watched but missing: {missing:?}");
+fn only_an_env_file_that_exists_is_watched() {
+    let dir = std::env::temp_dir().join(format!("memry-build-env-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join(".env.staging");
+    let _ = std::fs::remove_file(&file);
+    assert_eq!(read_env_file(&dir, "staging"), (None, None));
+    std::fs::write(&file, "SYNC_SERVER_URL=https://sync\n").unwrap();
+    assert_eq!(
+        read_env_file(&dir, "staging"),
+        (
+            Some("SYNC_SERVER_URL=https://sync\n".to_owned()),
+            Some(file)
+        )
+    );
+    std::fs::remove_dir_all(&dir).unwrap();
 }

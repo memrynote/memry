@@ -73,14 +73,11 @@ fn compile_runtime_config(checkout_dir: &Path) {
     println!("cargo:rerun-if-env-changed=PROFILE");
     let process_env = |name: &str| std::env::var(name).ok();
     let env_file = |env: &str| {
-        let path = checkout_dir.join(format!(".env.{env}"));
-        // Cargo counts a watched path that does not exist as changed, so watching a missing file
-        // would rerun this script and recompile the crate on every cargo command (#7754). So a file
-        // created after a build is read at the script's next run (`contribute/desktop-tauri.md`).
-        if path.exists() {
+        let (text, watched) = build_env::read_env_file(checkout_dir, env);
+        if let Some(path) = watched {
             println!("cargo:rerun-if-changed={}", path.display());
         }
-        std::fs::read_to_string(path).ok()
+        text
     };
     let profile = std::env::var("PROFILE").unwrap_or_default();
     let inputs = build_env::Inputs {
