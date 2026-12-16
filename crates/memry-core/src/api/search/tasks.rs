@@ -79,6 +79,7 @@ mod tests {
             pass: Default::default(),
             directory: dir.path().to_path_buf(),
             semantic: None,
+            files: None,
         };
         let ids = ["t1".to_owned()];
 
@@ -143,6 +144,7 @@ mod tests {
             pass: Default::default(),
             directory: dir.path().to_path_buf(),
             semantic: None,
+            files: None,
         };
         search
             .index

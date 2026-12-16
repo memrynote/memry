@@ -254,6 +254,7 @@ fn seeded() -> Search {
         pass: Default::default(),
         directory: PathBuf::new(),
         semantic: None,
+        files: None,
     }
 }
 

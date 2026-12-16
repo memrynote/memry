@@ -100,10 +100,11 @@ impl Search {
     /// saved or dropped some. The text moves no `data.db` stamp, so a reindex would not
     /// reach the note; a full rebuild reads the text on its own.
     pub fn refresh_note_text(&self, note_id: &str) -> Result<(), StorageError> {
-        let index = self.index.clone();
+        let (index, files) = (self.index.clone(), self.files.clone());
         self.data.call_blocking(move |data| {
             index.call_blocking(|index| {
-                search::refresh_note_text(data, index, note_id, now_ms()).map(|_| ())
+                search::refresh_note_text(data, index, files.as_deref(), note_id, now_ms())
+                    .map(|_| ())
             })
         })
     }

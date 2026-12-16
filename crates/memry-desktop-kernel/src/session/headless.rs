@@ -24,10 +24,12 @@ use memry_core::api::vault::Vault;
 use memry_core::domain::notes::identity::{VAULT_ORIGIN_META_KEY, mints_beside_electron};
 use memry_core::storage::OpenOptions;
 use memry_core::storage::recovery::marker_path;
+use memry_core::sync::attachments::queue::VaultFiles;
 use rusqlite::{Connection, OpenFlags, OptionalExtension as _};
 
 use super::open::{core_dir, prepare_core_dir, record_origin};
 use super::{OpenVault, SessionError};
+use crate::sync::attachments::vault_files::DesktopVaultFiles;
 use crate::sync::first_sync_running::FirstSyncRunning;
 use crate::vault::device::Device;
 
@@ -122,7 +124,8 @@ pub fn open_headless_domain(
         HeadlessOpen::Opened(vault) => Arc::new(vault),
         refused => return Ok(HeadlessDomainOpen::Refused(refused)),
     };
-    let search = vault.search_keeping_index_following_tasks()?;
+    let files: Arc<dyn VaultFiles> = Arc::new(DesktopVaultFiles::new(path.to_path_buf()));
+    let search = vault.search_keeping_index_following_tasks(Some(files))?;
     let open = OpenVault {
         path: path.to_path_buf(),
         vault_id: vault.id(),

@@ -37,6 +37,7 @@ use crate::domain::file_text::{self, FileTextOwner};
 use crate::domain::wiki_target::WikiNames;
 use crate::storage::nested_tx;
 use crate::storage::repositories::projectors::{strings, text};
+use crate::sync::attachments::queue::VaultFiles;
 
 use super::body_cache::{body_document, body_text, crdt_failed};
 use super::failed;
@@ -141,10 +142,12 @@ pub(super) fn candidates(
 }
 
 /// Re-indexes one note or journal, and notes what that did to its links.
+/// `files` reads the note's file while the app has not fed it ([`note_content`]).
 pub(super) fn index_note(
     data: &Connection,
     names: &WikiNames,
     index: &Connection,
+    files: Option<&dyn VaultFiles>,
     id: &str,
     now_ms: i64,
     done: &mut Reindexed,
@@ -153,7 +156,7 @@ pub(super) fn index_note(
     #[cfg(feature = "markdown")]
     let refs_before = super::block_refs::usage_rows(index, id)?;
     body_tags::replaced_as_one(data, || {
-        index_note_rows(data, names, index, id, now_ms, done)
+        index_note_rows(data, names, index, files, id, now_ms, done)
     })?;
     done.links.note(id, &before, &links::rows(index, id)?);
     #[cfg(feature = "markdown")]
@@ -172,6 +175,7 @@ fn index_note_rows(
     data: &Connection,
     names: &WikiNames,
     index: &Connection,
+    files: Option<&dyn VaultFiles>,
     id: &str,
     now_ms: i64,
     done: &mut Reindexed,
@@ -205,7 +209,7 @@ fn index_note_rows(
             params![
                 id,
                 title,
-                note_content(data, index, id, now_ms)?,
+                note_content(data, index, files, id, now_ms)?,
                 tags.join(" "),
             ],
         )
@@ -228,13 +232,26 @@ pub(super) fn join_content(body: String, extracted: String) -> String {
 /// (`extracted_text`). A filed PDF or image has no body, so its content is the
 /// text alone, as Electron's `withAttachmentText` and `syncExtractedTextEntry`
 /// write it (`search-projector.ts:64-77`).
+///
+/// The body is the document's text, or the note's file, read through the
+/// shell's `files`, while the file fills an empty document the app has not fed
+/// yet ([`super::unfed_file`], #7697). With no `files` the file is not read.
 fn note_content(
     data: &Connection,
     index: &Connection,
+    files: Option<&dyn VaultFiles>,
     id: &str,
     now_ms: i64,
 ) -> Result<String, StorageError> {
     let body = body_text(data, id, now_ms)?;
+    #[cfg(feature = "markdown")]
+    let body = match (body.is_empty(), files) {
+        (true, Some(files)) => super::unfed_file::unfed_file_text(data, files, id)?.unwrap_or(body),
+        _ => body,
+    };
+    // Only the markdown build reads a note's file.
+    #[cfg(not(feature = "markdown"))]
+    let _ = files;
     let owner = FileTextOwner::note(id);
     let extracted = if file_text::validate_owner(&owner).is_ok() {
         file_text::extracted_text_for(index, &owner)?
@@ -255,6 +272,7 @@ fn note_content(
 pub fn refresh_note_text(
     data: &Connection,
     index: &Connection,
+    files: Option<&dyn VaultFiles>,
     id: &str,
     now_ms: i64,
 ) -> Result<bool, StorageError> {
@@ -302,7 +320,7 @@ pub fn refresh_note_text(
     index
         .execute(
             "UPDATE fts_notes SET content = ?2 WHERE rowid = ?1",
-            params![rowid, note_content(data, index, id, now_ms)?],
+            params![rowid, note_content(data, index, files, id, now_ms)?],
         )
         .map_err(failed)?;
     Ok(true)
@@ -314,6 +332,7 @@ pub fn refresh_note_text(
 pub fn refresh_note_fts(
     data: &Connection,
     index: &Connection,
+    files: Option<&dyn VaultFiles>,
     id: &str,
     now_ms: i64,
 ) -> Result<(), StorageError> {
@@ -322,7 +341,7 @@ pub fn refresh_note_fts(
     tx.execute("DELETE FROM fts_notes WHERE id = ?1", params![id])
         .map_err(failed)?;
     if let NoteRow::Live { title, tags } = note_row(data, id)? {
-        let content = note_content(data, &tx, id, now_ms)?;
+        let content = note_content(data, &tx, files, id, now_ms)?;
         tx.execute(
             "INSERT INTO fts_notes (id, title, content, tags) VALUES (?1, ?2, ?3, ?4)",
             params![id, title, content, tags.join(" ")],

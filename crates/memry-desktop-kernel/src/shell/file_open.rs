@@ -2,7 +2,8 @@
 //! only when its real location is inside the root, and only if the file opened is still the
 //! file that path resolves to. Everything that reads a vault file by a name a person, a peer or a
 //! page could influence goes through [`open_under_root`] (the vault tier, the `memry-file`
-//! scheme and the loopback server of Step 10).
+//! scheme, the loopback server of Step 10, and core's attachment runners and search index,
+//! which read a note file the app has not fed, through `DesktopVaultFiles`).
 //!
 //! Port of `resolveVaultFile` and `openVaultFile` in `apps/desktop/src/main/lib/paths.ts`.
 //!

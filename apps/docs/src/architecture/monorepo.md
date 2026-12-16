@@ -16,7 +16,7 @@ memrynote is one repository with two workspaces. The pnpm and Turborepo workspac
 
 ## Rust Workspace
 
-`crates/Cargo.toml` lists the members. `crates/rust-toolchain.toml` pins the Rust version that CI uses.
+`crates/Cargo.toml` lists the members. `rust-toolchain.toml` at the repo root pins the Rust version that CI uses.
 
 | Crate                                          | Purpose                                                                                                          |
 | ---------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
@@ -61,7 +61,7 @@ Reusable brand files live in `assets/brand/memry`: the logo, the color and white
 - **Package manager**: pnpm 11 (workspace-aware; the `packageManager` field of the root `package.json` pins it)
 - **Task runner**: Turborepo for orchestration and caching of the TypeScript packages
 - **Node**: pinned via `.nvmrc` (24.x)
-- **Rust**: pinned via `crates/rust-toolchain.toml`; Cargo builds every crate into `crates/target`
+- **Rust**: pinned via the root `rust-toolchain.toml`; Cargo builds every crate into `crates/target`
 - **TypeScript**: strict mode across every package
 
 ## Cross-Cutting Scripts

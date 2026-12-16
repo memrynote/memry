@@ -64,6 +64,28 @@
       "mode": "view"
     },
     {
+      "name": "append-to-journal",
+      "title": "Append to Journal",
+      "subtitle": "MemryNote",
+      "description": "Add the text you type or select as a new line in today's MemryNote journal entry.",
+      "mode": "no-view",
+      "arguments": [
+        {
+          "name": "text",
+          "placeholder": "Text",
+          "type": "text",
+          "required": false
+        }
+      ]
+    },
+    {
+      "name": "open-journal",
+      "title": "Open Journal",
+      "subtitle": "MemryNote",
+      "description": "Read a day's MemryNote journal entry, move between days and append to it.",
+      "mode": "view"
+    },
+    {
       "name": "show-agenda",
       "title": "Show Agenda",
       "subtitle": "MemryNote",
@@ -115,10 +137,14 @@
   },
   "devDependencies": {
     "@raycast/eslint-config": "^2.2.0",
+    "@types/jsdom": "^30.0.0",
     "@types/node": "26.6.5",
     "@types/react": "19.3.0",
+    "@types/react-dom": "^19.3.0",
     "eslint": "^9.39.5",
+    "jsdom": "^31.3.0",
     "prettier": "^3.10.3",
+    "react-dom": "^19.3.1",
     "typescript": "~6.0.3",
     "vitest": "^5.1.2"
   },
