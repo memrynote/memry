@@ -362,6 +362,17 @@ fn a_save_over_an_outside_edit_keeps_that_edit_as_a_version() {
     let (mut e, notes, _) = opened();
     made(&mut e, &notes);
     let open = e.session.current().unwrap();
+    // The page's save the outside edit lands during: its next save, of typing made since, goes
+    // over that edit without the editor holding it back (#7732).
+    notes
+        .update_day(
+            &open,
+            DayUpdate {
+                content: Some("Morning pages.\n\n- [ ] call Ann".into()),
+                ..update(DAY)
+            },
+        )
+        .unwrap();
     // The watcher fed it: the document holds it, and the file is not the run's own.
     e.write(
         DAY_FILE,
