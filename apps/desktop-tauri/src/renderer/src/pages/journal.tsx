@@ -105,6 +105,7 @@ import {
   toJournalViewState,
   type JournalDrill
 } from './journal-view-state'
+import { VERSION_HISTORY_REQUEST_KEY } from './note/use-replaced-outside-edit'
 import { resolveWikiLink } from '@/lib/wikilink-resolver'
 import { journalDayTab } from '@/lib/memry-links'
 import { scrollToHeadingBlock, scrollToHeadingWhenReady } from '@/lib/scroll-to-heading'
@@ -218,6 +219,13 @@ export function JournalPage({ className }: JournalPageProps): React.JSX.Element 
     key: 'headingText',
     defaultValue: undefined,
     parse: (raw) => (typeof raw === 'string' ? raw : undefined)
+  })
+  // The replaced-outside-edit toast of a day no longer shown opens the day here, with its version
+  // history (#7732), as a note's opens in its note tab. Taken once the day has loaded.
+  const [versionsRequested, setVersionsRequested] = useTabViewState<boolean>({
+    key: VERSION_HISTORY_REQUEST_KEY,
+    defaultValue: false,
+    parse: (raw) => (raw === true ? true : undefined)
   })
   const currentViewState = useMemo<JournalViewState>(
     () => toJournalViewState(drill, selectedDate),
@@ -902,6 +910,24 @@ export function JournalPage({ className }: JournalPageProps): React.JSX.Element 
       onSettled: () => setHeadingRequest(undefined)
     })
   }, [headingRequest, isDataPending, setHeadingRequest])
+
+  const showDialog = dialog.show
+  useEffect(() => {
+    /* oxlint-disable react-you-might-not-need-an-effect/no-event-handler -- the request arrives via tab state from the toast; the effect takes it once the day loaded */
+    if (!versionsRequested || isDataPending) return
+    if (drill.type !== 'day') setDrill(DEFAULT_JOURNAL_DRILL)
+    if (entry) showDialog('versionHistory')
+    /* oxlint-enable react-you-might-not-need-an-effect/no-event-handler */
+    setVersionsRequested(false)
+  }, [
+    versionsRequested,
+    isDataPending,
+    drill.type,
+    setDrill,
+    entry,
+    showDialog,
+    setVersionsRequested
+  ])
 
   const handleInternalLinkClick = useCallback(
     async (linkedNoteIdOrTitle: string, open?: WikiLinkOpenTarget) => {

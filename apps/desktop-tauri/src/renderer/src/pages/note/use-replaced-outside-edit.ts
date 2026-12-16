@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { toast } from 'sonner'
+import { getI18n } from 'react-i18next'
 import { useT } from '@memry/i18n/renderer'
+import { dateFromJournalId } from '@memry/contracts/journal-api'
+import { JOURNAL_DATE_KEY } from '@/pages/journal-view-state'
 import { onNoteOutsideEditKept, type NoteSaveResponse } from '@/services/notes-service'
 import { contentHash } from '@/lib/content-hash'
 import { useTabActionsOptional } from '@/contexts/tabs'
@@ -24,7 +27,8 @@ export const VERSION_HISTORY_REQUEST_KEY = 'versionHistory'
  * per note: the save the editor sends when it closes, or moves to another note, answers after
  * the next note's are held (#4088). That save answers after the editor moved on, so the toast
  * names the note, and its action opens that note's history: here while the editor shows it, else
- * in the note's tab.
+ * in the note's tab. A journal day's tab is the journal, opened on that day: a note tab reads no
+ * day (#7732).
  */
 export function useReplacedOutsideEdit(
   noteId: string | undefined,
@@ -67,20 +71,29 @@ export function useReplacedOutsideEdit(
   const toastReplaced = useCallback((id: string): void => {
     const name = titlesRef.current.get(id)
     const showVersions = (): void => {
-      if (shownRef.current === id) showRef.current()
-      else
-        tabsRef.current?.openTab({
-          type: 'note',
-          title: name ?? '',
-          icon: 'file-text',
-          path: `/note/${id}`,
-          entityId: id,
-          isPinned: false,
-          isModified: false,
-          isPreview: false,
-          isDeleted: false,
-          viewState: { [VERSION_HISTORY_REQUEST_KEY]: true }
-        })
+      if (shownRef.current === id) return showRef.current()
+      const day = dateFromJournalId(id)
+      const shown = { isPinned: false, isModified: false, isPreview: false, isDeleted: false }
+      tabsRef.current?.openTab(
+        day
+          ? {
+              type: 'journal',
+              title: getI18n().getFixedT(null, 'journal')('title'),
+              icon: 'book-open',
+              path: '/journal',
+              ...shown,
+              viewState: { [JOURNAL_DATE_KEY]: day, [VERSION_HISTORY_REQUEST_KEY]: true }
+            }
+          : {
+              type: 'note',
+              title: name ?? '',
+              icon: 'file-text',
+              path: `/note/${id}`,
+              entityId: id,
+              ...shown,
+              viewState: { [VERSION_HISTORY_REQUEST_KEY]: true }
+            }
+      )
     }
     // One toast per note: every editor of the note open (a note tab, its project's overview,
     // a canvas card) hears the core's event (#4088).
