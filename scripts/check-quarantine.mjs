@@ -22,6 +22,7 @@ export const PACKAGES = [
   'memry-media',
   'memry-tauri',
   'memry-test-kit',
+  'memry-web',
   'xtask',
   'memrynote-cli'
 ]

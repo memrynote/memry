@@ -4,7 +4,7 @@
 
 use std::{fs, path::PathBuf};
 
-use memry_desktop::web::extract::constants as c;
+use memry_web::web::extract::constants as c;
 use serde_json::Value;
 
 fn read(path: &str) -> Value {

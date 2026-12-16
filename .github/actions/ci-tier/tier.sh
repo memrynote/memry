@@ -8,7 +8,8 @@
 # GitHub API returns them; unset or missing when they could not be read, which fails the OS legs
 # open), SOURCE_ROOT (a checkout holding the PR's Rust sources, read by os-modules.sh; unset fails
 # the OS legs open), POST_MERGE (true when the caller opts in to the post-merge schedule and push
-# rules), SCHEDULE_TESTED (true when a scheduled run of the calling workflow already passed this SHA).
+# rules), SCHEDULE_TESTED (true when a scheduled run of the calling workflow already passed this SHA),
+# CACHE_MISSING (true when feat/tauri-v2 lacks a cache entry the caller's PRs restore, post-merge.sh).
 # scripts/ci-tier.test.mjs runs this file with the diffs it protects.
 set -euo pipefail
 
@@ -55,7 +56,9 @@ if [ "$EVENT" = "pull_request" ] && [ "$(printf '%s\n' "$files" | grep -c .)" -g
 
 # Post-merge (#5035, #7681). The PR run is the only gate before a merge, so a push to feat/tauri-v2
 # tests nothing (`covered`, which also turns off the macOS-only jobs: macos=false). It runs the Rust
-# CI cache-warm legs (`warm=true`) when the range changes a cache-key input or cannot be listed:
+# CI cache-warm legs (`warm=true`) when the range changes a cache-key input or cannot be listed, or
+# when an entry PRs restore is missing (CACHE_MISSING: evicted, #7682; else no run saves it again
+# until a schedule fires, 6-24 h later):
 # pushes to feat/tauri-v2 save the caches PRs restore, and rust-cache and tesseract-sources save only
 # under a new key (`pnpm-lock.yaml` is still listed from when setup-node cached the pnpm store). The
 # range starts at the last push run that passed (post-merge.sh), so a superseded or failed run's
@@ -66,7 +69,7 @@ if [ "$EVENT" = "pull_request" ] && [ "$(printf '%s\n' "$files" | grep -c .)" -g
 # on any other ref: schedules fire from the default branch, which is feat/tauri-v2 today.
 if [ "${POST_MERGE:-false}" = true ] && [ "$EVENT" = "push" ] && [ "$REF" = "refs/heads/feat/tauri-v2" ]; then
   warm=true
-  if [ "$LISTED" = true ] \
+  if [ "$LISTED" = true ] && [ "${CACHE_MISSING:-false}" != true ] \
     && ! printf '%s\n' "$files" | grep -E '(^|/)Cargo\.(toml|lock)$|(^|/)rust-toolchain(\.toml)?$|(^|/)\.cargo/|^pnpm-lock\.yaml$|^scripts/fetch-(pdfium|tesseract-sources)\.mjs$|^crates/memry-ml-worker/build\.rs$|^\.github/(actions/|workflows/rust-ci\.yml$)' >/dev/null; then
     warm=false
   fi
@@ -148,11 +151,11 @@ fi
 # App behavior: the Tauri app and its Rust shells, everything the renderer bundles
 # (packages/, minus the two packages only Swift and the extraction oracle consume),
 # dependency locks and toolchain, and the CI definitions. The pure article-extraction library
-# under crates/memry-desktop/src/web/extract/ has its own unit tests and its own oracle gate.
-tauri_exclude='^crates/memry-desktop/src/web/extract/'
+# under crates/memry-web/src/web/extract/ has its own unit tests and its own oracle gate.
+tauri_exclude='^crates/memry-web/src/web/extract/'
 tauri=false
 if printf '%s\n' "$files" | grep -Ev "$tauri_exclude" \
-  | grep -E '^(apps/desktop-tauri/|crates/memry-tauri/|crates/memry-desktop/|crates/(Cargo\.(toml|lock)|rust-toolchain\.toml)$|crates/\.cargo/|pnpm-lock\.yaml$|packages/(app-core|contracts|db-schema|domain-[a-z]+|editor-schema|i18n|importers|rpc|shared|storage-[a-z]+|sync-[a-z]+|typescript-config)/|\.github/(workflows|actions|scripts)/)' >/dev/null; then
+  | grep -E '^(apps/desktop-tauri/|crates/memry-tauri/|crates/memry-desktop/|crates/memry-web/|crates/(Cargo\.(toml|lock)|rust-toolchain\.toml)$|crates/\.cargo/|pnpm-lock\.yaml$|packages/(app-core|contracts|db-schema|domain-[a-z]+|editor-schema|i18n|importers|rpc|shared|storage-[a-z]+|sync-[a-z]+|typescript-config)/|\.github/(workflows|actions|scripts)/)' >/dev/null; then
   tauri=true
 fi
 

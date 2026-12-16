@@ -2,13 +2,13 @@
 //! its parse stops at the page caps (`Caps::for_page`) on a small stack, the extraction of a page
 //! past a cap fails instead of converting, and any input converts within the output bound.
 
-use memry_desktop::web::extract::error::ExtractError;
-use memry_desktop::web::extract::fetch::{FetchRequest, FetchResponse, Fetcher};
-use memry_desktop::web::extract::markdown::create_markdown_content;
-use memry_desktop::web::extract::markdown::turndown::parse::{CapHit, FEED_CHUNK, PAGE_MAX_DEPTH};
-use memry_desktop::web::extract::markdown::turndown::{parse_steps, turndown};
-use memry_desktop::web::extract::{ExtractionStatus, extract_article};
 use memry_test_kit::{on_small_stack, output_bound, proptest_config};
+use memry_web::web::extract::error::ExtractError;
+use memry_web::web::extract::fetch::{FetchRequest, FetchResponse, Fetcher};
+use memry_web::web::extract::markdown::create_markdown_content;
+use memry_web::web::extract::markdown::turndown::parse::{CapHit, FEED_CHUNK, PAGE_MAX_DEPTH};
+use memry_web::web::extract::markdown::turndown::{parse_steps, turndown};
+use memry_web::web::extract::{ExtractionStatus, extract_article};
 use proptest::prelude::*;
 
 struct Run {

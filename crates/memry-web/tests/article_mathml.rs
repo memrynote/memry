@@ -4,7 +4,7 @@
 
 use std::{fs, path::PathBuf};
 
-use memry_desktop::web::extract::elements::math::convert::mathml_to_latex;
+use memry_web::web::extract::elements::math::convert::mathml_to_latex;
 use serde_json::Value;
 
 fn read(path: &str) -> Value {

@@ -32,12 +32,19 @@ const valuesOf = (event: CalendarEvent): EventFormValues => ({
   description: event.description,
 });
 
-/** Edit Event: the form, filled from `events get` once it answers. */
+/** Edit Event: the form, filled from `events get` once it answers; a failed read says why instead of an empty form. */
 export function EditEvent({ cli, id, onSaved }: { cli: Cli; id: string; onSaved: () => void }) {
   const { data, isLoading, error } = usePromise(getEvent, [cli, id], {
     failureToastOptions: { title: "Could not load the event" },
   });
-  if (isLoading || error) return <Form isLoading={isLoading} />;
+  if (isLoading) return <Form isLoading />;
+  if (error) {
+    return (
+      <Form>
+        <Form.Description title="Could not load the event" text={`${error.message}\n\nGo back and try again.`} />
+      </Form>
+    );
+  }
   if (!data) {
     return (
       <Form>

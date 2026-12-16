@@ -6,18 +6,16 @@
 
 use std::{fs, path::PathBuf};
 
-use memry_desktop::web::extract::defuddle::boundary::find_content_start;
-use memry_desktop::web::extract::defuddle::schema_org::{
-    collect_meta_tags, extract_schema_org_data,
-};
-use memry_desktop::web::extract::defuddle::settings::Settings;
-use memry_desktop::web::extract::dom::{Document, NodeId};
-use memry_desktop::web::extract::metadata::extract;
-use memry_desktop::web::extract::removals::scoring::score_element;
-use memry_desktop::web::extract::removals::small_images::find_small_images;
-use memry_desktop::web::extract::removals::{Removal, Step, remove_metadata_block, run_step};
-use memry_desktop::web::extract::utils::js::utf16_len;
-use memry_desktop::web::extract::utils::json::number_to_string;
+use memry_web::web::extract::defuddle::boundary::find_content_start;
+use memry_web::web::extract::defuddle::schema_org::{collect_meta_tags, extract_schema_org_data};
+use memry_web::web::extract::defuddle::settings::Settings;
+use memry_web::web::extract::dom::{Document, NodeId};
+use memry_web::web::extract::metadata::extract;
+use memry_web::web::extract::removals::scoring::score_element;
+use memry_web::web::extract::removals::small_images::find_small_images;
+use memry_web::web::extract::removals::{Removal, Step, remove_metadata_block, run_step};
+use memry_web::web::extract::utils::js::utf16_len;
+use memry_web::web::extract::utils::json::number_to_string;
 use serde_json::Value;
 
 fn root() -> PathBuf {
@@ -36,7 +34,7 @@ fn read(path: &str) -> Value {
 
 fn fixture(name: &str, file: &str) -> String {
     let path = root()
-        .join("tests/fixtures/article-extract")
+        .join("../memry-desktop/tests/fixtures/article-extract")
         .join(name)
         .join(file);
     String::from_utf8_lossy(&fs::read(path).unwrap()).into_owned()

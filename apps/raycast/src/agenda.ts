@@ -18,12 +18,14 @@ export function agendaWindow(now: Date): { start: Date; end: Date } {
 
 /**
  * One `calendar range` read. The CLI projects in the system zone, the one Raycast runs in, and
- * returns what the app's calendar shows for selected sources, except the upcoming occurrences of a
- * repeating task, which it has no flag for (#7719).
+ * returns what the app's calendar shows for selected sources. `--include-task-occurrences` (#7719)
+ * adds the upcoming due dates of a repeating task, as the week view shows them; completed tasks
+ * stay out, as they do in the app's default view.
  */
 export async function listAgenda(cli: Cli, now = new Date()): Promise<Agenda> {
   const { start, end } = agendaWindow(now);
-  const output = await runMemry(cli, ["calendar", "range", "--start", start.toISOString(), "--end", end.toISOString()]);
+  const window = ["--start", start.toISOString(), "--end", end.toISOString()];
+  const output = await runMemry(cli, ["calendar", "range", ...window, "--include-task-occurrences"]);
   return { today: localDate(now), items: parseRange(output) };
 }
 
@@ -75,7 +77,9 @@ export function timeLabel(item: AgendaItem): string {
 /**
  * The link that opens an item in the app: events (and reminders and external events, which live on
  * the calendar) open the calendar on their local start day, tasks, notes and inbox items open
- * themselves (`src/links.ts`).
+ * themselves (`src/links.ts`), and an upcoming occurrence opens its task. The app has no link to a
+ * reminder (`MemryLinkKind`, `apps/desktop-tauri/src/renderer/src/lib/memry-links.ts`), so a
+ * reminder, and a type a newer app adds, opens its day with nothing selected.
  */
 export function itemLink(item: AgendaItem): string {
   const { sourceType, sourceId } = item;

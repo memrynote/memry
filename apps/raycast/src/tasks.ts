@@ -1,6 +1,6 @@
 import type { Cli } from "./cli/locate";
 import { runMemry } from "./cli/run";
-import { addDays, localDate, localTime, nextMonday } from "./dates";
+import { addDays, fromLocalDate, localDate, localTime, nextMonday } from "./dates";
 import { parseProjects } from "./model/project";
 import type { Project } from "./model/project";
 import { parseTask, parseTasks } from "./model/task";
@@ -40,6 +40,19 @@ export function sectionOf(task: Task, today: string): TaskSection | undefined {
   if (task.completedAt || !task.dueDate) return undefined;
   if (task.dueDate < today) return "overdue";
   return task.dueDate === today ? "today" : "upcoming";
+}
+
+/** When a task is due, as its row shows it: "Today 17:00", or "Fri, Feb 27 17:00" in any other section. */
+export function dueLabel(task: Task, section: TaskSection): string {
+  const day =
+    section === "today"
+      ? "Today"
+      : fromLocalDate(task.dueDate ?? "").toLocaleDateString(undefined, {
+          weekday: "short",
+          month: "short",
+          day: "numeric",
+        });
+  return task.dueTime ? `${day} ${task.dueTime}` : day;
 }
 
 /** The sort key of a row: `~` sorts after every digit in code units, so an untimed task follows the timed ones of its day. */

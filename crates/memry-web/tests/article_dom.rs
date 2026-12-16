@@ -4,8 +4,8 @@
 
 use std::{fs, path::PathBuf};
 
-use memry_desktop::web::extract::dom::{Document, NodeId, NodeKind};
-use memry_desktop::web::extract::error::ExtractError;
+use memry_web::web::extract::dom::{Document, NodeId, NodeKind};
+use memry_web::web::extract::error::ExtractError;
 use serde_json::{Map, Value, json};
 
 fn vectors() -> PathBuf {
@@ -21,7 +21,7 @@ fn read(path: &str) -> Value {
 
 fn fixture_html(name: &str) -> String {
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("tests/fixtures/article-extract")
+        .join("../memry-desktop/tests/fixtures/article-extract")
         .join(name)
         .join("page.html");
     // The corpus holds raw bytes; invalid UTF-8 would be replaced like TextDecoder does.
