@@ -92,6 +92,8 @@ mod reindex_pass;
 pub mod semantic;
 mod snippet;
 pub(crate) mod source;
+#[cfg(feature = "markdown")]
+mod unfed_file;
 
 pub use links::LinkChanges;
 #[doc(hidden)]

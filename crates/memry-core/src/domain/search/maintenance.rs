@@ -228,6 +228,9 @@ pub(super) fn join_content(body: String, extracted: String) -> String {
 /// (`extracted_text`). A filed PDF or image has no body, so its content is the
 /// text alone, as Electron's `withAttachmentText` and `syncExtractedTextEntry`
 /// write it (`search-projector.ts:64-77`).
+///
+/// The body is the document's text, or the note's file while the file fills an
+/// empty document the app has not fed yet ([`super::unfed_file`], #7697).
 fn note_content(
     data: &Connection,
     index: &Connection,
@@ -235,6 +238,11 @@ fn note_content(
     now_ms: i64,
 ) -> Result<String, StorageError> {
     let body = body_text(data, id, now_ms)?;
+    #[cfg(feature = "markdown")]
+    let body = match body.is_empty() {
+        true => super::unfed_file::unfed_file_text(data, id)?.unwrap_or(body),
+        false => body,
+    };
     let owner = FileTextOwner::note(id);
     let extracted = if file_text::validate_owner(&owner).is_ok() {
         file_text::extracted_text_for(index, &owner)?

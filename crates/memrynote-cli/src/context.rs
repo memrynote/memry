@@ -217,6 +217,23 @@ fn warn_config(root: &Path) {
     let _ = writeln!(std::io::stderr().lock(), "Warning: {warning}");
 }
 
+/// The search pass after a write of the app's note operations, so the text this process wrote to
+/// a file is findable before the app feeds it (#7697). The write has landed, so a pass that fails
+/// changes neither stdout nor the exit code: the app's next pass, which every open owes, catches
+/// up. A busy index is the app's pass running, which reaches this write; any other failure is a
+/// warning on stderr, as [`warn_config`]'s.
+pub fn index_written(vault: &VaultContext) {
+    let indexed = (vault.vault.search_keeping_index()).and_then(|search| search.reindex_counts());
+    if let Err(error) = indexed
+        && !error.is_busy()
+    {
+        let _ = writeln!(
+            std::io::stderr().lock(),
+            "Warning: the search index was not updated ({error}); MemryNote updates it when it opens."
+        );
+    }
+}
+
 fn create_dir(root: &Path) -> Result<(), CliError> {
     std::fs::create_dir_all(root).map_err(|error| CliError(format!("{}: {error}", root.display())))
 }

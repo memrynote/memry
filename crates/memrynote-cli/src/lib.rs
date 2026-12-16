@@ -372,7 +372,9 @@ fn run(parsed: &ParsedCli, io: &mut dyn CliIo, deps: &CliDeps) -> CliResult {
         Opener::Read(run) => run(parsed, io, &context::open(&vault, deps)?),
         Opener::Writer(run) => {
             let (vault, writer) = context::open_writer(&vault, deps)?;
-            run(parsed, io, &vault, &writer)
+            run(parsed, io, &vault, &writer)?;
+            context::index_written(&vault);
+            Ok(())
         }
         Opener::Domain(run) => {
             let (vault, domain) = context::open_domain(&vault, deps)?;
