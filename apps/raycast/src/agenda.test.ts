@@ -77,7 +77,7 @@ describe("agendaWindow", () => {
       if (zone === undefined) delete process.env.TZ;
     }
     expect(readFileSync(join(dir, "argv"), "utf8").trim()).toBe(
-      "--json calendar range --start 2026-03-01T21:00:00.000Z --end 2026-03-08T21:00:00.000Z",
+      "--json calendar range --start 2026-03-01T21:00:00.000Z --end 2026-03-08T21:00:00.000Z --include-task-occurrences",
     );
   });
 });

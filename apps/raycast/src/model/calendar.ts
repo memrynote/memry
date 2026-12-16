@@ -33,6 +33,8 @@ export type AgendaItem = {
   sourceTitle?: string;
   /** The note a `note_date` item belongs to. */
   noteId?: string;
+  /** An upcoming due date of a repeating task (`--include-task-occurrences`): read-only, `sourceId` is the task. */
+  isOccurrence?: true;
 };
 
 const isSourceType = (value: string): value is SourceType => (SOURCE_TYPES as readonly string[]).includes(value);
@@ -69,6 +71,7 @@ function parseAgendaItem(output: unknown): AgendaItem {
   const source = fields(field.get("source"));
   const sourceTitle = text(source, "title");
   const noteId = text(field, "noteId");
+  const isOccurrence = field.get("isOccurrence") === true;
   return {
     id,
     sourceType: isSourceType(sourceType) ? sourceType : "other",
@@ -81,6 +84,7 @@ function parseAgendaItem(output: unknown): AgendaItem {
     canDelete: editability.get("canDelete") === true,
     ...(sourceTitle ? { sourceTitle } : {}),
     ...(noteId ? { noteId } : {}),
+    ...(isOccurrence ? { isOccurrence } : {}),
   };
 }
 

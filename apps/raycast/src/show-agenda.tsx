@@ -46,6 +46,12 @@ const KINDS: Record<SourceType, string> = {
   other: "Calendar item",
 };
 
+/** An upcoming occurrence is read-only, like every task row, and opens its task. */
+const kindIcon = (item: AgendaItem): { value: Image.ImageLike; tooltip: string } =>
+  item.isOccurrence
+    ? { value: Icon.Repeat, tooltip: "Upcoming occurrence of a repeating task" }
+    : { value: ICONS[item.sourceType], tooltip: KINDS[item.sourceType] };
+
 function ShowAgenda({ cli }: { cli: Cli }) {
   const { data, isLoading, mutate, revalidate } = useCachedPromise(listAgenda, [cli], {
     failureToastOptions: { title: "Could not load the agenda" },
@@ -98,7 +104,7 @@ function ShowAgenda({ cli }: { cli: Cli }) {
             {day.items.map((item) => (
               <List.Item
                 key={item.id}
-                icon={{ value: ICONS[item.sourceType], tooltip: KINDS[item.sourceType] }}
+                icon={kindIcon(item)}
                 title={item.title || "Untitled"}
                 subtitle={timeLabel(item)}
                 keywords={item.sourceTitle ? [item.sourceTitle] : []}

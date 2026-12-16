@@ -659,13 +659,14 @@ six days after it. **Create Event** adds an event. Both read and write through t
   then the rest by start time. An event that began on an earlier day is listed under Today.
 - **Repeating items.** Events you create in memrynote do not repeat. A repeating event from
   Google, CalDAV, macOS Calendar or a subscribed calendar is stored one occurrence at a time, so
-  the agenda lists each occurrence. A repeating task is listed only on its current due date. The
-  week view also shows its upcoming dates, which the command line cannot return yet
-  ([#7719](https://github.com/memrynote/memry/issues/7719)). Completed tasks are not listed.
+  the agenda lists each occurrence. A repeating task is listed on its current due date and on its
+  upcoming due dates, as the week view shows it. An upcoming date is read-only, and **Open in
+  MemryNote** opens the task. Completed tasks are not listed.
 - **What you can change.** Edit Event and Delete Event appear only on events you created in
   memrynote. Delete asks first. Tasks, reminders, notes and events from other calendars are
-  read-only in the agenda. **Open in MemryNote** opens them in the app. An event's end can be
-  removed only in the app.
+  read-only in the agenda. **Open in MemryNote** opens them in the app. A reminder opens the
+  calendar on its day with nothing selected, because the app has no link to a single reminder. An
+  event's end can be removed only in the app.
 - **Times and days.** The agenda and new events use your Mac's time zone, so an event at 23:30 is
   listed on that day, as in the app.
 - **Connected calendars.** Events from Google, CalDAV and macOS Calendar are as fresh as the
@@ -674,6 +675,11 @@ six days after it. **Create Event** adds an event. Both read and write through t
   sends it at its next calendar sync, within about 5 minutes while it is open, or the next time
   you open it. Where it goes follows [Where New Events Go](#where-new-events-go). In one-way mode
   it stays in memrynote.
+- **Menu bar.** **Show Today in Menu Bar** shows how many open tasks are overdue or due today,
+  or only the icon when none are. Its menu lists your next timed event of today that has not
+  ended, up to ten of those tasks with the overdue ones first, **Show All Tasks**, **Capture to
+  Inbox** and **Open MemryNote**. It refreshes every 10 minutes after you first run it. When a
+  refresh fails it keeps the last menu.
 
 ## See Also
 

@@ -83,6 +83,14 @@
       "subtitle": "MemryNote",
       "description": "Create a MemryNote note with a title, a folder, tags and Markdown content.",
       "mode": "view"
+    },
+    {
+      "name": "show-today-in-menu-bar",
+      "title": "Show Today in Menu Bar",
+      "subtitle": "MemryNote",
+      "description": "Keep the count of overdue and today's MemryNote tasks and your next event in the menu bar.",
+      "mode": "menu-bar",
+      "interval": "10m"
     }
   ],
   "preferences": [
