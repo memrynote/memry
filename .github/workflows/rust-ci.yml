@@ -372,6 +372,7 @@ jobs:
           # `-lint`: the entry gained lint's builds, and under the old key `<os>-checks` a full-match
           # restore of the old entry would skip the save (rust-cache saves only after a partial or no
           # match).
+          prefix-key: ${{ matrix.budget && 'probe-7778-miss' || 'v0-rust' }}
           key: ${{ matrix.os }}-${{ matrix.budget && 'budget' || 'checks-lint' }}
           save-if: ${{ matrix.writer == true && needs.plan.outputs.warm == 'true' && github.ref == 'refs/heads/feat/tauri-v2' }}
           # The warm run exists to save: a flaky step must not lose its entry.
@@ -1233,6 +1234,11 @@ jobs:
       # nextest run after one and recompiles memry-tauri and its tests (3 minutes, #7683). The
       # schedule skips the quarantined tests (#5846, #7681), and the flaky-report job posts every test
       # of this step that passed only on retry to #3967.
+      - name: Inject a failing core doctest for the gate probe
+        if: matrix.group == 'core'
+        run: |
+          printf '\n/// ```\n/// assert!(false, "gate probe 7778");\n/// ```\npub struct DoctestGateProbe;\n' >> memry-core/src/lib.rs
+
       - name: Test
         env:
           PACKAGES: ${{ matrix.packages }}
