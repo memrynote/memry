@@ -51,6 +51,7 @@ import { CanvasRowNameInput, type CanvasRowEdit } from './canvas-row-name-input'
 import { canvasTabData } from '@/lib/sidebar-tab-data'
 import { setTabDragData } from '@/lib/drag-mime'
 import { useOpenTarget } from '@/hooks/use-open-target'
+import { isF2RenameEvent } from '@/lib/inline-rename-focus'
 
 const CANVAS_ICON_SPACER = <div className="h-4 w-4" />
 
@@ -260,7 +261,7 @@ export function CanvasRow({
    */
   const handleKeyDown = (event: React.KeyboardEvent): void => {
     if (event.defaultPrevented || menus.anyOpen || edit) return
-    if (event.key === 'F2') {
+    if (isF2RenameEvent(event)) {
       if (unreadable) return
       event.preventDefault()
       onRename(canvas)

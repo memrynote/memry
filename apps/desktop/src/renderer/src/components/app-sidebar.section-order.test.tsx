@@ -155,7 +155,7 @@ vi.mock('@/hooks/use-sidebar-navigation', () => ({
 }))
 
 vi.mock('@/contexts/tabs', () => ({
-  useTabActions: () => ({ openTab: vi.fn() })
+  useTabActions: () => ({ openTab: vi.fn(), updateTabTitleByEntityId: vi.fn() })
 }))
 
 vi.mock('@/contexts/settings-modal-context', () => ({

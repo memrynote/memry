@@ -83,7 +83,11 @@ import { resolveDropPosition, type DropPosition } from '@/lib/tree-drop-position
 import { isTreeNavKey, resolveTreeNavIntent, type TreeNavRow } from '@/lib/tree-keyboard-nav'
 import { useT } from '@memry/i18n/renderer'
 import { useFileActionLabels } from '@/hooks/use-file-action-labels'
-import { handleInlineRenameBlur, stopInlineRenameKeyPropagation } from '@/lib/inline-rename-focus'
+import {
+  handleInlineRenameBlur,
+  isF2RenameEvent,
+  stopInlineRenameKeyPropagation
+} from '@/lib/inline-rename-focus'
 
 // ============================================================================
 // Types
@@ -1590,7 +1594,7 @@ export function VirtualizedNotesTree({
     [virtualizer]
   )
 
-  // Keyboard handler: Delete, plus arrow navigation
+  // Keyboard handler: Delete, F2 rename, plus arrow navigation
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent) => {
       // An inline rename owns its own arrows — they move the caret, not the
@@ -1600,6 +1604,32 @@ export function VirtualizedNotesTree({
       // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- event target is an element inside the tree
       const target = e.target as HTMLElement | null
       if (target?.tagName === 'INPUT' || target?.tagName === 'TEXTAREA') return
+
+      if (isF2RenameEvent(e)) {
+        if (
+          renamingNoteId ||
+          renamingFolderPath ||
+          iconPickerNoteId ||
+          iconPickerFolderPath ||
+          selectedIds.length > 1
+        ) {
+          return
+        }
+        const fromRow = target?.closest?.('[data-tree-node-id]')?.getAttribute('data-tree-node-id')
+        const nodeId = fromRow ?? (selectedIds.length === 1 ? selectedIds[0] : null)
+        if (!nodeId) return
+        if (nodeId.startsWith('folder-')) {
+          e.preventDefault()
+          onRenameFolder?.(nodeId.slice('folder-'.length))
+          return
+        }
+        const note = noteMap.get(nodeId)
+        if (note) {
+          e.preventDefault()
+          onRenameNote?.(note)
+        }
+        return
+      }
 
       if ((e.key === 'Delete' || e.key === 'Backspace') && selectedIds.length > 0) {
         e.preventDefault()
@@ -1629,7 +1659,21 @@ export function VirtualizedNotesTree({
       setAnchorId(intent.id)
       focusRow(intent.id, intent.index)
     },
-    [selectedIds, onBulkDelete, navRows, handleToggleExpand, onSelectionChange, focusRow]
+    [
+      selectedIds,
+      renamingNoteId,
+      renamingFolderPath,
+      iconPickerNoteId,
+      iconPickerFolderPath,
+      noteMap,
+      onRenameFolder,
+      onRenameNote,
+      onBulkDelete,
+      navRows,
+      handleToggleExpand,
+      onSelectionChange,
+      focusRow
+    ]
   )
 
   const pairedNoteMenu = useMemo<NoteMenuActions>(

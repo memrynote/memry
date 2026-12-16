@@ -522,6 +522,23 @@ describe('CanvasTree keyboard access', () => {
 
       expect(queryNameField()).not.toBeInTheDocument()
     })
+
+    it('ignores modified F2 chords on both canvases and canvas folders', async () => {
+      setData([canvas({ id: 'c1', title: 'Alpha' })], [folder('Work')])
+      renderTree()
+      await rowsRendered()
+
+      for (const label of ['Alpha', 'Work']) {
+        const button = rowButton(label)
+        button.focus()
+        fireEvent.keyDown(button, { key: 'F2', shiftKey: true })
+        fireEvent.keyDown(button, { key: 'F2', ctrlKey: true })
+        fireEvent.keyDown(button, { key: 'F2', metaKey: true })
+        fireEvent.keyDown(button, { key: 'F2', altKey: true })
+      }
+
+      expect(queryNameField()).not.toBeInTheDocument()
+    })
   })
 
   /**

@@ -1,6 +1,7 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { forwardRef, useEffect, useImperativeHandle, type ReactNode } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { toast } from 'sonner'
 
 import { DndContext } from '@dnd-kit/core'
 
@@ -9,6 +10,8 @@ import { AppSidebar } from './app-sidebar'
 const mocks = vi.hoisted(() => ({
   openSidebarItem: vi.fn(),
   isActiveItem: vi.fn(() => false),
+  updateProject: vi.fn(),
+  updateTabTitleByEntityId: vi.fn(),
   projects: [{ id: 'p1', name: 'Launch', color: '#f00', isArchived: false }] as Array<{
     id: string
     name: string
@@ -144,7 +147,10 @@ vi.mock('@/hooks/use-sidebar-navigation', () => ({
 }))
 
 vi.mock('@/contexts/tabs', () => ({
-  useTabActions: () => ({ openTab: vi.fn() })
+  useTabActions: () => ({
+    openTab: vi.fn(),
+    updateTabTitleByEntityId: mocks.updateTabTitleByEntityId
+  })
 }))
 
 vi.mock('@/contexts/settings-modal-context', () => ({
@@ -183,7 +189,7 @@ vi.mock('@/components/ui/picker', () => ({
 // TasksProvider context used elsewhere (@/contexts/tasks), via the nullable
 // accessor so the sidebar still renders when no TasksProvider is mounted.
 vi.mock('@/contexts/tasks', () => ({
-  useTasksOptional: () => ({ projects: mocks.projects })
+  useTasksOptional: () => ({ projects: mocks.projects, updateProject: mocks.updateProject })
 }))
 
 // Heavy child (drag-and-drop, edit/archive/delete affordances) — this test only
@@ -192,16 +198,28 @@ vi.mock('@/contexts/tasks', () => ({
 vi.mock('@/components/sidebar/sortable-project-list', () => ({
   SortableProjectList: ({
     projects,
-    onProjectClick
+    onProjectClick,
+    onProjectRename
   }: {
     projects: Array<{ id: string; name: string }>
     onProjectClick: (projectId: string) => void
+    onProjectRename?: (projectId: string, name: string) => Promise<void> | void
   }) => (
     <div>
       {projects.map((project) => (
-        <button key={project.id} type="button" onClick={() => onProjectClick(project.id)}>
-          {project.name}
-        </button>
+        <div key={project.id}>
+          <button type="button" onClick={() => onProjectClick(project.id)}>
+            {project.name}
+          </button>
+          {onProjectRename && (
+            <button
+              type="button"
+              onClick={() => void onProjectRename(project.id, `${project.name} Renamed`)}
+            >
+              {`rename:${project.id}`}
+            </button>
+          )}
+        </div>
       ))}
     </div>
   )
@@ -219,6 +237,10 @@ describe('AppSidebar projects section', () => {
   beforeEach(() => {
     mocks.projects = DEFAULT_PROJECTS.map((project) => ({ ...project }))
     mocks.openSidebarItem.mockClear()
+    mocks.updateProject.mockReset()
+    mocks.updateProject.mockResolvedValue(undefined)
+    mocks.updateTabTitleByEntityId.mockClear()
+    vi.mocked(toast.error).mockClear()
   })
 
   // The section header "+" is the only project entry point that does not go
@@ -266,5 +288,26 @@ describe('AppSidebar projects section', () => {
         entityId: 'p1'
       })
     )
+  })
+
+  it('wires inline project rename to TasksProvider and updates open project tab titles', async () => {
+    render(<AppSidebar currentPage="inbox" viewCounts={{}} />, { wrapper: DndWrapper })
+
+    fireEvent.click(screen.getByRole('button', { name: 'rename:p1' }))
+
+    await waitFor(() => {
+      expect(mocks.updateProject).toHaveBeenCalledWith('p1', { name: 'Launch Renamed' })
+      expect(mocks.updateTabTitleByEntityId).toHaveBeenCalledWith('p1', 'Launch Renamed')
+    })
+  })
+
+  it('reports an error toast if inline project rename fails', async () => {
+    mocks.updateProject.mockRejectedValueOnce(new Error('disk full'))
+    render(<AppSidebar currentPage="inbox" viewCounts={{}} />, { wrapper: DndWrapper })
+
+    fireEvent.click(screen.getByRole('button', { name: 'rename:p1' }))
+
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('disk full'))
+    expect(mocks.updateTabTitleByEntityId).not.toHaveBeenCalled()
   })
 })
