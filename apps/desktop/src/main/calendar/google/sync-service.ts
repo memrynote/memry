@@ -17,6 +17,7 @@ import { isGoogleAccountDisconnected } from './disconnected-accounts'
 import { nextLocalClock } from '@memry/sync-client/tombstone-clocks'
 import { createGoogleCalendarClient } from './client'
 import { externalEventMatchesRecord, mapGoogleEventToExternalEventRecord } from './mappers'
+import { applyMemrySeriesInstance } from './memry-series-instances'
 import {
   afterCursorRefused,
   afterFullListing,
@@ -598,26 +599,12 @@ async function syncGoogleCalendarSourceInner(
       continue
     }
 
-    // The listing expands every series (singleEvents), so an occurrence of a
-    // series Memry pushed names that series' binding only through
-    // recurringEventId. The Memry event already shows it; mirroring it would
-    // show each occurrence twice (#7731).
-    if (
-      remoteEvent.recurringEventId &&
-      findCalendarBindingByRemoteEvent(
-        db,
-        'google',
-        remoteEvent.calendarId,
-        remoteEvent.recurringEventId
-      )
-    ) {
-      continue
-    }
-
     const record = mapGoogleEventToExternalEventRecord(source.id, remoteEvent, now)
     const existing = getCalendarExternalEventById(db, record.id)
 
-    if (remoteEvent.status === 'cancelled') {
+    // Older builds and iOS mirrored the occurrences of a Memry series too;
+    // their copy is archived so the occurrence shows once (#7731).
+    if (applyMemrySeriesInstance(db, remoteEvent) || remoteEvent.status === 'cancelled') {
       if (!existing) continue
       // A tombstone keeps the instant it was archived, so a full listing that
       // lists the cancelled event again changes nothing.

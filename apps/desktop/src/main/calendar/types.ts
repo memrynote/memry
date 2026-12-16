@@ -47,6 +47,12 @@ export interface RemoteCalendarEvent {
   conferenceData: CalendarConferenceData | null
   recurringEventId: string | null
   originalStartTime: string | null
+  /**
+   * The series' own rule body and cancelled starts, from a whole CalDAV
+   * object. Absent where the provider does not say: Google's expanded
+   * listing, and one occurrence of a series.
+   */
+  seriesRecurrence?: { rrule: string | null; exceptions: string[] }
   raw: Record<string, unknown>
 }
 

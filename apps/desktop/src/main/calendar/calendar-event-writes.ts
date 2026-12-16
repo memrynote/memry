@@ -17,7 +17,13 @@ import { generateId } from '../lib/id'
 import { createLogger } from '../lib/logger'
 import { trackMainError } from '../telemetry/diagnostics'
 import { emitCalendarChanged } from './change-events'
-import { occurrenceKey, occurrenceStartKey, seriesRrule } from './event-recurrence'
+import {
+  clearsRecurrence,
+  NO_RECURRENCE_RULE,
+  occurrenceKey,
+  occurrenceStartKey,
+  seriesRrule
+} from './event-recurrence'
 import {
   syncCalendarEventCreate,
   syncCalendarEventDelete,
@@ -127,12 +133,27 @@ export function createCalendarEvent(db: DataDb, input: CreateCalendarEventInput)
   })
 }
 
+/**
+ * An update never stores null in `recurrenceRule` or `recurrenceExceptions`:
+ * sync applies both with `??` (protocol §13.7.17), so a null would leave the
+ * old repeat on every other device. A clear writes `{}` and `[]` instead.
+ */
+function withExplicitClears(changes: CalendarEventChanges): CalendarEventChanges {
+  const explicit = { ...changes }
+  if (clearsRecurrence(changes)) explicit.recurrenceRule = NO_RECURRENCE_RULE
+  if ('recurrenceExceptions' in changes && !changes.recurrenceExceptions?.length) {
+    explicit.recurrenceExceptions = []
+  }
+  return explicit
+}
+
 /** Write `changes` to a row and publish the fields that changed. */
 export function applyCalendarEventChanges(
   db: DataDb,
   id: string,
-  changes: CalendarEventChanges
+  requested: CalendarEventChanges
 ): CalendarEvent {
+  const changes = withExplicitClears(requested)
   db.update(calendarEvents)
     .set({ ...changes, modifiedAt: new Date().toISOString() })
     .where(eq(calendarEvents.id, id))
@@ -155,11 +176,11 @@ export function changesEndingSeries(
   existing: CalendarEvent,
   changes: CalendarEventChanges
 ): CalendarEventChanges {
-  if (changes.recurrenceRule !== null || !seriesRrule(existing)) return changes
+  if (!clearsRecurrence(changes) || !seriesRrule(existing)) return changes
   for (const override of listOccurrenceOverrides(db, existing.id)) {
     removeCalendarEventRow(db, override)
   }
-  return existing.recurrenceExceptions ? { ...changes, recurrenceExceptions: null } : changes
+  return existing.recurrenceExceptions?.length ? { ...changes, recurrenceExceptions: [] } : changes
 }
 
 /** Null when the event does not exist. */

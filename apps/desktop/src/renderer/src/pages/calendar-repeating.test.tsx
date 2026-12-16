@@ -286,6 +286,26 @@ describe('repeating items in the calendar page', () => {
     )
   })
 
+  it('reads a cleared repeat, stored as an empty rule, as Does not repeat', async () => {
+    mocks.getEvent.mockResolvedValue({
+      id: 'event-1',
+      title: 'Standup',
+      startAt: '2026-05-12T09:00:00.000Z',
+      endAt: '2026-05-12T10:00:00.000Z',
+      timezone: 'UTC',
+      isAllDay: false,
+      recurrenceRule: {},
+      recurrenceExceptions: [],
+      parentEventId: null
+    })
+    renderPage()
+    await act(() =>
+      mocks.shell!.onSelectItem(base({ projectionId: 'event:event-1', sourceId: 'event-1' }), rect)
+    )
+
+    await waitFor(() => expect(mocks.shell!.popoverState.draft.rrule).toBeNull())
+  })
+
   it('sends no rule when an occurrence is saved with its repeat unchanged', async () => {
     renderPage()
     await act(() => mocks.shell!.onSelectItem(occurrence, rect))

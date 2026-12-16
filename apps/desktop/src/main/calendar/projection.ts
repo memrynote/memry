@@ -25,6 +25,7 @@ import { noteCache, noteProperties } from '@memry/db-schema/schema/notes-cache'
 import type { DataDb, IndexDb } from '../database'
 import { allDayDate } from './all-day-date'
 import { expandSeries, occurrenceKey, seriesRrule } from './event-recurrence'
+import { occurrencesOfMemrySeries } from './google/memry-series-instances'
 import { sourceCapabilities } from './provider/capabilities'
 
 const LOCAL_TIMEZONE = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
@@ -709,6 +710,10 @@ function loadExternalEvents(db: DataDb, input: GetCalendarRangeInput): CalendarP
     )
     .orderBy(asc(calendarExternalEvents.startAt))
     .all()
+  const hidden = occurrencesOfMemrySeries(
+    db,
+    rows.flatMap(({ event, source }) => (source.provider === 'google' ? [event] : []))
+  )
 
   // Events from a writable provider become editable by promotion into a
   // memrynote event. A provider with no write path (a subscribed feed, or one
@@ -727,25 +732,27 @@ function loadExternalEvents(db: DataDb, input: GetCalendarRangeInput): CalendarP
     canDelete: false
   }
 
-  const items: CalendarProjectionItem[] = rows.map(({ event, source }) => ({
-    projectionId: `external_event:${event.id}`,
-    sourceType: 'external_event',
-    sourceId: event.id,
-    title: event.title,
-    descriptionPreview: getDescriptionPreview(event.description),
-    ...(event.isAllDay
-      ? toLocalAllDaySpan(event.startAt, event.endAt ?? null)
-      : { startAt: event.startAt, endAt: event.endAt ?? null }),
-    isAllDay: event.isAllDay,
-    timezone: event.timezone ?? source.timezone ?? LOCAL_TIMEZONE,
-    visualType: 'external_event',
-    editability: sourceCapabilities(source).supportsWrite ? promotable : readOnly,
-    source: externalSource(source),
-    binding: null,
-    snoozeOffsetMinutes: null,
-    ...eventColors(event.colorId ?? null, calendarDisplayHex(source.color)),
-    responseStatus: ownResponseStatus(event.attendees)
-  }))
+  const items: CalendarProjectionItem[] = rows
+    .filter(({ event }) => !hidden.has(event.id))
+    .map(({ event, source }) => ({
+      projectionId: `external_event:${event.id}`,
+      sourceType: 'external_event',
+      sourceId: event.id,
+      title: event.title,
+      descriptionPreview: getDescriptionPreview(event.description),
+      ...(event.isAllDay
+        ? toLocalAllDaySpan(event.startAt, event.endAt ?? null)
+        : { startAt: event.startAt, endAt: event.endAt ?? null }),
+      isAllDay: event.isAllDay,
+      timezone: event.timezone ?? source.timezone ?? LOCAL_TIMEZONE,
+      visualType: 'external_event',
+      editability: sourceCapabilities(source).supportsWrite ? promotable : readOnly,
+      source: externalSource(source),
+      binding: null,
+      snoozeOffsetMinutes: null,
+      ...eventColors(event.colorId ?? null, calendarDisplayHex(source.color)),
+      responseStatus: ownResponseStatus(event.attendees)
+    }))
   return items.filter((item) => overlapsRange(item, input))
 }
 

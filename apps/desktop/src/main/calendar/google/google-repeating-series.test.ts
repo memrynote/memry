@@ -15,6 +15,7 @@ import { pad, utcToWallTime } from '../ical/ical-time'
 import { getCalendarRangeProjection } from '../projection'
 import type { GoogleCalendarRemoteEvent } from '../types'
 import { createGoogleCalendarClient } from './client'
+import { mapGoogleEventToExternalEventRecord } from './mappers'
 import { storeGoogleCalendarTokens } from './keychain'
 import { syncGoogleCalendarSource, syncLocalSourceToGoogleCalendar } from './sync-service'
 
@@ -41,6 +42,8 @@ vi.mock('../../sync/local-mutations', () => ({
 }))
 vi.mock('../../sync/auth-state', () => ({ isMemryUserSignedIn: vi.fn(async () => true) }))
 vi.mock('../../telemetry/track', () => ({ trackMainEvent: vi.fn() }))
+const log = vi.hoisted(() => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() }))
+vi.mock('../../lib/logger', () => ({ createLogger: () => log }))
 
 const ACCOUNT = 'me@example.com'
 const CALENDAR = 'memrynote-calendar'
@@ -428,20 +431,21 @@ describe('a repeating event on Google Calendar', () => {
     ).toThrow(EditThisUnavailableError)
   })
 
-  it('pulls the occurrences of its own series back without mirroring them', async () => {
-    const seriesId = createSeries()
-    await pushAll()
-    const googleId = googleIdOf(seriesId)
-
-    // A listing expands every series (singleEvents=true).
-    const occurrence = (recurringEventId: string, startAt: string): GoogleCalendarRemoteEvent => ({
-      id: `${recurringEventId}_${startAt.replace(/[-:.]/g, '')}`,
+  /** One occurrence as a listing returns it: Google expands every series (singleEvents=true). */
+  function occurrence(
+    recurringEventId: string,
+    originalStart: string,
+    changes: Partial<GoogleCalendarRemoteEvent> = {}
+  ): GoogleCalendarRemoteEvent {
+    const id = `${recurringEventId}_${originalStart.replace(/[-:.]/g, '')}`
+    return {
+      id,
       calendarId: CALENDAR,
       title: 'Standup',
       description: null,
       location: null,
-      startAt,
-      endAt: new Date(Date.parse(startAt) + 3_600_000).toISOString(),
+      startAt: originalStart,
+      endAt: new Date(Date.parse(originalStart) + 3_600_000).toISOString(),
       isAllDay: false,
       timezone: 'Europe/Berlin',
       status: 'confirmed',
@@ -453,26 +457,114 @@ describe('a repeating event on Google Calendar', () => {
       colorId: null,
       conferenceData: null,
       recurringEventId,
-      originalStartTime: startAt,
-      raw: {}
-    })
+      originalStartTime: originalStart,
+      raw: { id, recurringEventId },
+      ...changes
+    }
+  }
+
+  async function pull(events: GoogleCalendarRemoteEvent[]): Promise<void> {
     await syncGoogleCalendarSource(db, 'google-calendar:memrynote', {
-      client: {
-        listEvents: async () => ({
-          events: [
-            occurrence(googleId, TUE(6)),
-            occurrence(googleId, TUE(13)),
-            occurrence('someone-elses-series', TUE(14))
-          ],
-          nextSyncCursor: 'cursor'
-        })
-      }
+      client: { listEvents: async () => ({ events, nextSyncCursor: 'cursor' }) }
     })
+  }
+
+  function seriesRow(id: string) {
+    return dbResult.db
+      .select()
+      .from(calendarEvents)
+      .all()
+      .find((row) => row.id === id)!
+  }
+
+  it('pulls the occurrences of its own series back without mirroring them', async () => {
+    const seriesId = createSeries()
+    await pushAll()
+    const googleId = googleIdOf(seriesId)
+
+    await pull([
+      occurrence(googleId, TUE(6)),
+      occurrence(googleId, TUE(13)),
+      occurrence('someone-elses-series', TUE(14))
+    ])
 
     const mirrored = dbResult.db.select().from(calendarExternalEvents).all()
     expect(mirrored.map((row) => row.remoteEventId)).toEqual([
       occurrence('someone-elses-series', TUE(14)).id
     ])
     expect(memryOccurrences()).toHaveLength(8)
+  })
+
+  it('shows an occurrence once when an older build or iOS mirrored it, and archives that copy', async () => {
+    const seriesId = createSeries()
+    await pushAll()
+    const mirroredElsewhere = occurrence(googleIdOf(seriesId), TUE(13))
+    // Synced in from a device that mirrors every occurrence Google lists.
+    dbResult.db
+      .insert(calendarExternalEvents)
+      .values(
+        mapGoogleEventToExternalEventRecord(
+          'google-calendar:memrynote',
+          mirroredElsewhere,
+          '2026-10-01T00:00:00.000Z'
+        )
+      )
+      .run()
+    const shownOn13 = (): string[] =>
+      getCalendarRangeProjection(
+        db,
+        indexResult.db,
+        { ...WINDOW, includeUnselectedSources: false },
+        []
+      )
+        .items.filter((item) => item.startAt === TUE(13))
+        .map((item) => item.sourceType)
+
+    expect(shownOn13()).toEqual(['event'])
+
+    await pull([mirroredElsewhere])
+
+    expect(dbResult.db.select().from(calendarExternalEvents).get()?.archivedAt).toBeTruthy()
+    expect(shownOn13()).toEqual(['event'])
+  })
+
+  it('cancels an occurrence cancelled in Google, once', async () => {
+    const seriesId = createSeries()
+    deleteEventOccurrence(db, { seriesId, originalStartTime: TUE(27), scope: 'this' })
+    await pushAll()
+    const googleId = googleIdOf(seriesId)
+
+    await pull([
+      occurrence(googleId, TUE(20), { status: 'cancelled' }),
+      // Memry's own cancellation, and an occurrence its rule never had.
+      occurrence(googleId, TUE(27), { status: 'cancelled' }),
+      occurrence(googleId, new Date(Date.UTC(2026, 11, 29, 8)).toISOString(), {
+        status: 'cancelled'
+      })
+    ])
+
+    expect(seriesRow(seriesId).recurrenceExceptions).toEqual([TUE(27), TUE(20)])
+    expect(memryOccurrences()).toHaveLength(6)
+    await pushAll()
+    expect(googleOccurrences()).toEqual(memryOccurrences())
+  })
+
+  it('logs an occurrence edited in Google, which it does not apply yet', async () => {
+    const seriesId = createSeries()
+    await pushAll()
+    log.info.mockClear()
+
+    await pull([
+      occurrence(googleIdOf(seriesId), TUE(13)),
+      occurrence(googleIdOf(seriesId), TUE(20), { startAt: '2026-10-20T13:00:00.000Z' })
+    ])
+
+    expect(log.info).toHaveBeenCalledTimes(1)
+    expect(log.info).toHaveBeenCalledWith(
+      'An occurrence edited in Google is not applied to its Memry series',
+      { seriesId, originalStartTime: TUE(20) }
+    )
+    expect(memryOccurrences()).toHaveLength(8)
+    expect(dbResult.db.select().from(calendarExternalEvents).all()).toEqual([])
   })
 })

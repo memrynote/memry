@@ -9,6 +9,7 @@ import type { RemoteCalendarEvent, UpsertRemoteEventInput } from '../types'
 import { isIanaZone, pad, toInstant, utcToWallTime } from './ical-time'
 import { buildVTimezone } from './ical-timezone'
 import { eventUid, parseICalendar, textProp } from './ical-events'
+import { createLogger } from '../../lib/logger'
 
 /**
  * Memry event → iCalendar, for providers that store iCalendar objects
@@ -20,6 +21,8 @@ import { eventUid, parseICalendar, textProp } from './ical-events'
  * created with `X-MEMRY-SOURCE-ID`; only on those does it own the recurrence
  * rules, so editing a copy of someone else's series never strips its RRULE.
  */
+
+const log = createLogger('Calendar:ICalWrite')
 
 const PRODID = '-//memrynote//Calendar//EN'
 const MEMRY_SOURCE = 'x-memry-source-id'
@@ -360,8 +363,28 @@ export function patchICalendar(
     isOverride: Boolean(options.recurrenceId),
     now
   })
+  if (master && target === master && ownsRecurrence) dropUnplacedOverrides(root, master)
   ensureTimezone(root, event)
   return root.toString()
+}
+
+/**
+ * A series Memry moved or cut no longer has the occurrences some overrides
+ * (made in another client) replace. Like Google on a series time change, the
+ * overrides that name no occurrence are dropped, not left to show as strays.
+ */
+function dropUnplacedOverrides(root: ICAL.Component, master: ICAL.Component): void {
+  for (const override of root.getAllSubcomponents('vevent')) {
+    const value = override.getFirstPropertyValue('recurrence-id')
+    if (!(value instanceof ICAL.Time)) continue
+    const recurrenceId = toInstant(value, null)
+    if (seriesHasOccurrence(master, recurrenceId)) continue
+    root.removeSubcomponent(override)
+    log.info('Dropped an edited occurrence the series no longer has', {
+      uid: eventUid(master),
+      recurrenceId
+    })
+  }
 }
 
 /** Remove one occurrence from a series: EXDATE on the master, override dropped. */
@@ -435,6 +458,20 @@ function parseVisibility(vevent: ICAL.Component): CalendarVisibility | null {
   return null
 }
 
+/** A master's own RRULE body and EXDATE instants. */
+function seriesRecurrence(master: ICAL.Component): { rrule: string | null; exceptions: string[] } {
+  const rule = master.getFirstProperty('rrule')
+  const exceptions = master.getAllProperties('exdate').flatMap((property) => {
+    const tzid = property.getParameter('tzid')
+    return property
+      .getValues()
+      .flatMap((value) =>
+        value instanceof ICAL.Time ? [toInstant(value, typeof tzid === 'string' ? tzid : null)] : []
+      )
+  })
+  return { rrule: rule ? rule.toICALString().replace(/^RRULE:/i, '') : null, exceptions }
+}
+
 /**
  * One event of a stored object in the shape the write engine reads: the
  * master, or with `recurrenceId` the occurrence (its override when there is
@@ -505,6 +542,7 @@ export function icalToRemoteEvent(
     conferenceData: null,
     recurringEventId: input.recurrenceId ? input.href : null,
     originalStartTime: input.recurrenceId ?? null,
+    ...(master && vevent === master ? { seriesRecurrence: seriesRecurrence(master) } : {}),
     raw: { href: input.href, ical: raw, uid: eventUid(vevent) }
   }
 }

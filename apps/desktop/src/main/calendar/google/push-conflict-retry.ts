@@ -11,6 +11,7 @@ import { enqueueLocalSyncUpdate } from '../../sync/local-mutations'
 import { initAllFieldClocks } from '@memry/sync-client/field-merge'
 import { CALENDAR_EVENT_SYNCABLE_FIELDS, mergeCalendarEventFields } from '../field-merge-calendar'
 import { emitCalendarChanged } from '../change-events'
+import { remoteRecurrenceChanges, seriesRrule } from '../event-recurrence'
 import { ProviderConflictError } from '../provider/errors'
 import {
   mapCalendarEventToGoogleInput,
@@ -200,16 +201,28 @@ function mergeRemoteEventIntoLocal(
   }
 
   const result = mergeCalendarEventFields(existing, remoteForMerge, localFC, remoteFC)
+  // An occurrence cancelled on either side stays cancelled (#7731): the retry
+  // would otherwise push the remote's EXDATE away.
+  const cancelled = remote.seriesRecurrence
+    ? remoteRecurrenceChanges(existing, {
+        rrule: seriesRrule(existing),
+        exceptions: [
+          ...(existing.recurrenceExceptions ?? []),
+          ...remote.seriesRecurrence.exceptions
+        ]
+      }).recurrenceExceptions
+    : undefined
 
   db.update(calendarEvents)
     .set({
       ...result.merged,
+      ...(cancelled ? { recurrenceExceptions: cancelled } : {}),
       fieldClocks: result.mergedFieldClocks,
       modifiedAt: getNow()
     })
     .where(eq(calendarEvents.id, eventId))
     .run()
 
-  enqueueLocalSyncUpdate('calendar_event', eventId, [])
+  enqueueLocalSyncUpdate('calendar_event', eventId, cancelled ? ['recurrenceExceptions'] : [])
   emitCalendarChanged({ entityType: 'calendar_event', id: eventId })
 }

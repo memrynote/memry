@@ -1,6 +1,7 @@
 import { isDeepStrictEqual } from 'node:util'
 import { isCalendarDate } from '@memry/contracts/calendar-date'
 import { allDayDate } from '../all-day-date'
+import { seriesRrule } from '../event-recurrence'
 import type {
   CalendarExternalEvent,
   NewCalendarExternalEvent
@@ -111,14 +112,6 @@ function toAllDayEnd(dateStr: string): string {
   return date.toISOString()
 }
 
-function toGoogleRecurrenceArray(
-  rule: Record<string, unknown> | null | undefined
-): string[] | null {
-  if (!rule) return null
-  const rrule = typeof rule.rrule === 'string' ? rule.rrule : null
-  return rrule ? [`RRULE:${rrule}`] : null
-}
-
 function isoToUtcIcalStamp(iso: string): string {
   // 2026-05-10T09:00:00.000Z → 20260510T090000Z
   const trimmed = iso.replace(/\.\d+/, '')
@@ -155,18 +148,17 @@ function buildExdateLine(iso: string, timezone: string, isAllDay: boolean): stri
 }
 
 function toGoogleRecurrenceWithExceptions(
-  rule: Record<string, unknown> | null | undefined,
+  rule: Record<string, unknown> | null,
   exceptions: string[] | null | undefined,
   timezone: string,
   isAllDay: boolean
 ): string[] | null {
-  const rruleLines = toGoogleRecurrenceArray(rule) ?? []
-  const exdateLines =
-    exceptions && exceptions.length > 0
-      ? exceptions.map((iso) => buildExdateLine(iso, timezone, isAllDay))
-      : []
-
-  const all = [...rruleLines, ...exdateLines]
+  // A rule object without `rrule` (a cleared repeat, `{}`) is no rule.
+  const rrule = seriesRrule({ recurrenceRule: rule })
+  const all = [
+    ...(rrule ? [`RRULE:${rrule}`] : []),
+    ...(exceptions ?? []).map((iso) => buildExdateLine(iso, timezone, isAllDay))
+  ]
   return all.length > 0 ? all : null
 }
 
@@ -184,7 +176,7 @@ export function mapCalendarEventToGoogleInput(
     isAllDay: row.isAllDay,
     timezone: row.timezone,
     recurrence: toGoogleRecurrenceWithExceptions(
-      row.recurrenceRule,
+      row.recurrenceRule ?? null,
       row.recurrenceExceptions ?? null,
       row.timezone,
       row.isAllDay

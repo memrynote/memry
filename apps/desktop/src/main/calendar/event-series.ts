@@ -17,6 +17,7 @@ import {
   type CalendarEventChanges
 } from './calendar-event-writes'
 import {
+  clearsRecurrence,
   describeMove,
   isAtOrAfter,
   isFirstOccurrence,
@@ -186,9 +187,18 @@ function editAll(
     ...fieldChanges
   } = eventChangesFromInput(series, input)
   const next = nextTimes(series, originalStart, input)
-  if (fieldChanges.recurrenceRule === null || sameTimes(series, originalStart, next)) {
-    return applyCalendarEventChanges(db, series.id, changesEndingSeries(db, series, fieldChanges))
+  const unmoved = sameTimes(series, originalStart, next)
+  if (clearsRecurrence(fieldChanges)) {
+    // The event that is left keeps its first occurrence, or takes the times
+    // the edit gave the occurrence.
+    const times = unmoved ? {} : next
+    return applyCalendarEventChanges(
+      db,
+      series.id,
+      changesEndingSeries(db, series, { ...fieldChanges, ...times })
+    )
   }
+  if (unmoved) return applyCalendarEventChanges(db, series.id, fieldChanges)
 
   const move = describeMove(series, originalStart, next)
   const startAt = moveStart(series, series.startAt, move, 'stored')
@@ -213,9 +223,7 @@ function endSeriesBefore(db: DataDb, series: CalendarEvent, split: string): stri
   const kept = exceptions.filter((iso) => !isAtOrAfter(series, iso, split))
   applyCalendarEventChanges(db, series.id, {
     recurrenceRule: { ...series.recurrenceRule, rrule: ruleEndingBefore(series, split) },
-    ...(kept.length !== exceptions.length
-      ? { recurrenceExceptions: kept.length > 0 ? kept : null }
-      : {})
+    ...(kept.length !== exceptions.length ? { recurrenceExceptions: kept } : {})
   })
   for (const override of listOccurrenceOverrides(db, series.id)) {
     if (override.originalStartTime && isAtOrAfter(series, override.originalStartTime, split)) {

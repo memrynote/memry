@@ -4,7 +4,14 @@ import { createTestDataDb, createTestIndexDb, type TestDatabaseResult } from '@t
 import { calendarEvents } from '@memry/db-schema/schema/calendar-events'
 import { calendarSources } from '@memry/db-schema/schema/calendar-sources'
 import type { DataDb } from '../database'
-import { createCalendarEvent, deleteCalendarEvent } from './calendar-event-writes'
+import {
+  createCalendarEvent,
+  deleteCalendarEvent,
+  updateCalendarEvent
+} from './calendar-event-writes'
+import { seriesRrule } from './event-recurrence'
+import { calendarEventHandler } from '../sync/item-handlers/calendar-event-handler'
+import type { DrizzleDb } from '@memry/sync-client/item-handlers/types'
 import { deleteEventOccurrence, updateEventOccurrence } from './event-series'
 import { EditThisUnavailableError, getEventSeriesScopes } from './event-series-scopes'
 import { getCalendarRangeProjection } from './projection'
@@ -161,7 +168,7 @@ describe('repeating event scopes, through the event owner and SQLite', () => {
       expect(original.recurrenceRule).toEqual({
         rrule: 'FREQ=WEEKLY;BYDAY=TU;UNTIL=20260519T085959Z'
       })
-      expect(original.recurrenceExceptions).toBeNull()
+      expect(original.recurrenceExceptions).toEqual([])
       const next = rows().find((row) => row.title === 'Planning')!
       expect(next.recurrenceRule).toEqual({ rrule: 'FREQ=WEEKLY;BYDAY=WE' })
       expect(next.recurrenceExceptions).toEqual([TUE(27, 10)])
@@ -266,7 +273,51 @@ describe('repeating event scopes, through the event owner and SQLite', () => {
 
       expect(shown()).toEqual(['05-05T09 Standup'])
       expect(rows()).toHaveLength(1)
-      expect(rows()[0]).toMatchObject({ recurrenceRule: null, recurrenceExceptions: null })
+      // Explicit empties, not null: sync applies both fields with `??` (§13.7.17).
+      expect(rows()[0]).toMatchObject({ recurrenceRule: {}, recurrenceExceptions: [] })
+    })
+
+    it('stops repeating at the times the edit gave the occurrence', () => {
+      updateEventOccurrence(db, {
+        seriesId,
+        originalStartTime: TUE(12),
+        scope: 'all',
+        recurrenceRule: null,
+        startAt: TUE(14, 15),
+        endAt: TUE(14, 16)
+      })
+
+      expect(shown()).toEqual(['05-14T15 Standup'])
+    })
+
+    it('stops repeating on every device: the clear survives the sync apply rule', () => {
+      const peer = createTestDataDb()
+      const ctx = { db: peer.db as unknown as DrizzleDb, emit: vi.fn() }
+      const send = (clock: Record<string, number>): void => {
+        const payload = calendarEventHandler.schema.parse(
+          JSON.parse(
+            calendarEventHandler.buildPushPayload(dbResult.db as unknown as DrizzleDb, seriesId)!
+          )
+        )
+        calendarEventHandler.applyUpsert(ctx, seriesId, payload, clock)
+      }
+      try {
+        deleteEventOccurrence(db, { seriesId, originalStartTime: TUE(26), scope: 'this' })
+        send({ a: 1 })
+        expect(peer.db.select().from(calendarEvents).get()).toMatchObject({
+          recurrenceRule: { rrule: 'FREQ=WEEKLY;BYDAY=TU' },
+          recurrenceExceptions: [TUE(26)]
+        })
+
+        updateCalendarEvent(db, { id: seriesId, recurrenceRule: null })
+        send({ a: 2 })
+
+        const onPeer = peer.db.select().from(calendarEvents).get()!
+        expect(seriesRrule(onPeer)).toBeNull()
+        expect(onPeer.recurrenceExceptions).toEqual([])
+      } finally {
+        peer.close()
+      }
     })
 
     it('deletes the series and its overrides', () => {

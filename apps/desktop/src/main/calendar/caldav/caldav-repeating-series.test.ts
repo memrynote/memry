@@ -6,6 +6,7 @@ import { calendarExternalEvents } from '@memry/db-schema/schema/calendar-externa
 import type { CreateCalendarEventInput } from '@memry/contracts/calendar-api'
 import { createTestDataDb, createTestIndexDb, type TestDatabaseResult } from '@tests/utils/test-db'
 import { FakeCaldavServer } from '@tests/utils/fake-caldav-server'
+import { enqueueLocalSyncUpdate } from '../../sync/local-mutations'
 import type { DataDb } from '../../database'
 import { createCalendarEvent } from '../calendar-event-writes'
 import { deleteEventOccurrence, updateEventOccurrence } from '../event-series'
@@ -19,6 +20,8 @@ import { connectCaldavAccount } from './caldav-connect'
 import { syncCaldavCalendarSource } from './caldav-sync'
 import { syncLocalSourceToCaldav } from './caldav-write'
 
+const log = vi.hoisted(() => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() }))
+vi.mock('../../lib/logger', () => ({ createLogger: () => log }))
 vi.mock('keytar', () => ({
   default: { setPassword: vi.fn(), getPassword: vi.fn(), deletePassword: vi.fn() }
 }))
@@ -319,6 +322,141 @@ describe('a repeating event on CalDAV', () => {
         title: 'Just this one'
       })
     ).toThrow(EditThisUnavailableError)
+  })
+
+  /** Another client rewrites the stored object of a Memry event. */
+  function editRemotely(eventId: string, edit: (data: string) => string): void {
+    const binding = dbResult.db
+      .select()
+      .from(calendarBindings)
+      .all()
+      .find((row) => row.sourceId === eventId && !row.archivedAt)!
+    const name = binding.remoteEventId.slice(collection.length)
+    server.putObject(WORK, name, edit(server.getObject(WORK, name)!.data))
+  }
+
+  async function pull(): Promise<void> {
+    await syncCaldavCalendarSource(db, caldavCalendarSourceId(collection), {
+      fetchImpl: server.fetch,
+      now: () => new Date('2026-10-01T08:00:00.000Z')
+    })
+  }
+
+  function seriesRow(id: string) {
+    return dbResult.db
+      .select()
+      .from(calendarEvents)
+      .all()
+      .find((row) => row.id === id)!
+  }
+
+  it('keeps an occurrence deleted in another client deleted through the next push', async () => {
+    const seriesId = createSeries()
+    await pushAll()
+    editRemotely(seriesId, (data) =>
+      data.replace(
+        'RRULE:FREQ=WEEKLY;BYDAY=TU;COUNT=8',
+        'RRULE:FREQ=WEEKLY;BYDAY=TU;COUNT=8\r\nEXDATE;TZID=Europe/Berlin:20261027T090000'
+      )
+    )
+    vi.mocked(enqueueLocalSyncUpdate).mockClear()
+
+    await pull()
+
+    expect(seriesRow(seriesId).recurrenceExceptions).toEqual([TUE(27)])
+    expect(enqueueLocalSyncUpdate).toHaveBeenCalledWith(
+      'calendar_event',
+      seriesId,
+      expect.arrayContaining(['recurrenceExceptions'])
+    )
+    expect(memryOccurrences()).not.toContain(`${TUE(27)} Standup`)
+
+    updateEventOccurrence(db, { seriesId, originalStartTime: TUE(6), scope: 'all', title: 'Sync' })
+    await pushAll()
+
+    expect(stored(seriesId)).toContain('EXDATE;TZID=Europe/Berlin:20261027T090000')
+    expect(remoteOccurrences()).toEqual(memryOccurrences())
+    expect(remoteOccurrences()).toHaveLength(7)
+  })
+
+  it('keeps an occurrence deleted in another client when a local edit races it', async () => {
+    const seriesId = createSeries()
+    await pushAll()
+    editRemotely(seriesId, (data) =>
+      data.replace(
+        'RRULE:FREQ=WEEKLY;BYDAY=TU;COUNT=8',
+        'RRULE:FREQ=WEEKLY;BYDAY=TU;COUNT=8\r\nEXDATE;TZID=Europe/Berlin:20261027T090000'
+      )
+    )
+
+    // No pull in between: the push meets a changed ETag and merges first.
+    updateEventOccurrence(db, { seriesId, originalStartTime: TUE(6), scope: 'all', title: 'Sync' })
+    await pushAll()
+
+    expect(stored(seriesId)).toContain('EXDATE;TZID=Europe/Berlin:20261027T090000')
+    expect(stored(seriesId)).toContain('SUMMARY:Sync')
+    expect(remoteOccurrences()).toEqual(memryOccurrences())
+  })
+
+  it('takes a rule changed in another client', async () => {
+    const seriesId = createSeries()
+    await pushAll()
+    editRemotely(seriesId, (data) => data.replace('COUNT=8', 'COUNT=3'))
+
+    await pull()
+
+    expect(seriesRow(seriesId).recurrenceRule).toEqual({ rrule: 'FREQ=WEEKLY;BYDAY=TU;COUNT=3' })
+    expect(memryOccurrences()).toHaveLength(3)
+  })
+
+  it('drops an occurrence edited elsewhere once an all-events move leaves it nowhere to go', async () => {
+    const seriesId = createSeries()
+    await pushAll()
+    // Apple Calendar moves Tue 20 Oct to 15:00: an override component.
+    editRemotely(seriesId, (data) => {
+      const uid = /UID:(.+)\r\n/.exec(data)![1]
+      const override = [
+        'BEGIN:VEVENT',
+        `UID:${uid}`,
+        'RECURRENCE-ID;TZID=Europe/Berlin:20261020T090000',
+        'DTSTART;TZID=Europe/Berlin:20261020T150000',
+        'DTEND;TZID=Europe/Berlin:20261020T160000',
+        'SUMMARY:Standup (late)',
+        'DTSTAMP:20261001T000000Z',
+        'END:VEVENT'
+      ].join('\r\n')
+      return data.replace('END:VCALENDAR', `${override}\r\nEND:VCALENDAR`)
+    })
+    log.info.mockClear()
+    await pull()
+    expect(log.info).toHaveBeenCalledWith(
+      'Edits to single occurrences of a repeating event are not applied',
+      { eventId: seriesId, recurrenceIds: ['2026-10-20T09:00:00'] }
+    )
+
+    // A rename leaves every occurrence where it was: the override stays.
+    updateEventOccurrence(db, { seriesId, originalStartTime: TUE(6), scope: 'all', title: 'Sync' })
+    await pushAll()
+    expect(stored(seriesId)).toContain('RECURRENCE-ID;TZID=Europe/Berlin:20261020T090000')
+
+    // Moving every occurrence to Thursday leaves no Tue 20 Oct to replace.
+    updateEventOccurrence(db, {
+      seriesId,
+      originalStartTime: TUE(13),
+      scope: 'all',
+      startAt: new Date(Date.UTC(2026, 9, 15, 7)).toISOString(),
+      endAt: new Date(Date.UTC(2026, 9, 15, 8)).toISOString(),
+      timezone: 'Europe/Berlin',
+      isAllDay: false
+    })
+    await pushAll()
+
+    expect(stored(seriesId).some((line) => line.startsWith('RECURRENCE-ID'))).toBe(false)
+    expect(log.info).toHaveBeenCalledWith('Dropped an edited occurrence the series no longer has', {
+      uid: expect.any(String),
+      recurrenceId: TUE(20)
+    })
+    expect(remoteOccurrences()).toEqual(memryOccurrences())
   })
 
   it('pulls its own series back without mirroring its occurrences', async () => {

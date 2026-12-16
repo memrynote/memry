@@ -39,12 +39,65 @@ export interface SeriesExpansion {
   truncated: boolean
 }
 
-/** The RRULE body of a repeating event, or null for a single event. */
+/**
+ * The RRULE body of a repeating event, or null for a single event. A rule
+ * object without a string `rrule` is no rule: that is how a cleared repeat is
+ * stored (`clearsRecurrence`).
+ */
 export function seriesRrule(row: Pick<CalendarEvent, 'recurrenceRule'>): string | null {
   const rrule = row.recurrenceRule?.rrule
   if (typeof rrule !== 'string') return null
   const body = rrule.trim().replace(/^RRULE:/i, '')
   return body.length > 0 ? body : null
+}
+
+/**
+ * Whether a change to `recurrenceRule` stops the event repeating. Sync applies
+ * `recurrenceRule` and `recurrenceExceptions` with `??` (protocol §13.7.17),
+ * so a null never reaches another device: a cleared repeat is stored as `{}`
+ * and `[]`, which every build reads as no repeat.
+ */
+export function clearsRecurrence(changes: Pick<Partial<CalendarEvent>, 'recurrenceRule'>): boolean {
+  return (
+    Object.prototype.hasOwnProperty.call(changes, 'recurrenceRule') &&
+    seriesRrule({ recurrenceRule: changes.recurrenceRule ?? null }) === null
+  )
+}
+
+export const NO_RECURRENCE_RULE: Record<string, unknown> = {}
+
+function ruleParts(rrule: string | null): string {
+  return (rrule ?? '')
+    .toUpperCase()
+    .split(';')
+    .map((part) => part.trim())
+    .filter(Boolean)
+    .toSorted()
+    .join(';')
+}
+
+/**
+ * The recurrence a provider's copy of a series has that `row` does not: its
+ * rule and its cancelled starts, as changes to write. Empty when they match,
+ * part order and the shape of a start aside.
+ */
+export function remoteRecurrenceChanges(
+  row: Pick<CalendarEvent, 'isAllDay' | 'recurrenceRule' | 'recurrenceExceptions'>,
+  remote: { rrule: string | null; exceptions: string[] }
+): Pick<Partial<CalendarEvent>, 'recurrenceRule' | 'recurrenceExceptions'> {
+  const changes: Pick<Partial<CalendarEvent>, 'recurrenceRule' | 'recurrenceExceptions'> = {}
+  if (ruleParts(seriesRrule(row)) !== ruleParts(remote.rrule)) {
+    changes.recurrenceRule = remote.rrule
+      ? { ...row.recurrenceRule, rrule: remote.rrule }
+      : NO_RECURRENCE_RULE
+  }
+  const byKey = (starts: string[]): Map<string, string> =>
+    new Map(starts.map((iso) => [occurrenceKey(row.isAllDay, iso), iso]))
+  const keys = (starts: string[]): string => [...byKey(starts).keys()].toSorted().join(',')
+  if (keys(row.recurrenceExceptions ?? []) !== keys(remote.exceptions)) {
+    changes.recurrenceExceptions = [...byKey(remote.exceptions).values()]
+  }
+  return changes
 }
 
 export function seriesTimezone(row: Pick<CalendarEvent, 'timezone'>): string {
@@ -242,6 +295,21 @@ export function expandSeries(
     return null
   }
   return { occurrences, truncated }
+}
+
+/** Whether the series has a live occurrence starting at `originalStart`. */
+export function generatesOccurrence(row: SeriesRow, originalStart: string): boolean {
+  const key = occurrenceKey(row.isAllDay, originalStart)
+  const start = occurrenceStartKey(row, originalStart)
+  const expansion = expandSeries(row, {
+    startAt: start,
+    endAt: new Date(Date.parse(start) + 1).toISOString()
+  })
+  return (
+    expansion?.occurrences.some(
+      (occurrence) => occurrenceKey(row.isAllDay, occurrence.originalStartTime) === key
+    ) ?? false
+  )
 }
 
 /**

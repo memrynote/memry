@@ -181,7 +181,9 @@ function draftRrule(
 ): string | null | undefined {
   if (item.recurrence) return item.recurrence.rrule
   if (!record || record.parentEventId) return undefined
-  return typeof record.recurrenceRule?.rrule === 'string' ? record.recurrenceRule.rrule : null
+  // A rule without a string `rrule` (a cleared repeat is stored as `{}`) is no repeat.
+  const rrule = record.recurrenceRule?.rrule
+  return typeof rrule === 'string' && rrule.trim() ? rrule : null
 }
 
 function occurrenceState(item: CalendarProjectionItem): {
