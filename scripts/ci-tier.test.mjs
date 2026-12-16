@@ -299,6 +299,7 @@ describe('ci tier for a PR into feat/tauri-v2', () => {
     for (const file of [
       'apps/desktop-tauri/src/renderer/src/App.tsx',
       'crates/memry-desktop/src/vault/mod.rs',
+      'crates/memry-web/src/uri.rs',
       'packages/sync-core/src/index.ts',
       'pnpm-lock.yaml',
       '.github/workflows/rust-ci.yml'
@@ -308,7 +309,7 @@ describe('ci tier for a PR into feat/tauri-v2', () => {
   })
 
   it('leaves the Tauri build to the article-extraction gates for an extractor-only change', () => {
-    assert.equal(tier({ files: ['crates/memry-desktop/src/web/extract/score.rs'] }).tauri, false)
+    assert.equal(tier({ files: ['crates/memry-web/src/web/extract/score.rs'] }).tauri, false)
   })
 
   it('checks the Swift bindings when memry-core or the iOS app changes', () => {

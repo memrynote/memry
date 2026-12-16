@@ -8,13 +8,13 @@
 use std::cell::RefCell;
 use std::{fs, path::PathBuf};
 
-use memry_desktop::web::extract::extractors::extractor_names;
-use memry_desktop::web::extract::fetch::{FetchRequest, FetchResponse, Fetcher};
-use memry_desktop::web::extract::{ArticleCapture, extract_article, run_defuddle};
+use memry_web::web::extract::extractors::extractor_names;
+use memry_web::web::extract::fetch::{FetchRequest, FetchResponse, Fetcher};
+use memry_web::web::extract::{ArticleCapture, extract_article, run_defuddle};
 use serde_json::{Value, json};
 
 const VECTORS: &str = "../../packages/contracts/test-vectors/article-extract";
-const FIXTURES: &str = "tests/fixtures/article-extract";
+const FIXTURES: &str = "../memry-desktop/tests/fixtures/article-extract";
 
 fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))

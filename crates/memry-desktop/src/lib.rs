@@ -55,6 +55,8 @@ pub mod tasks;
 pub mod telemetry;
 pub mod templates;
 pub mod updater;
-pub mod uri;
 pub mod vault;
-pub mod web;
+
+// The article extractor and the URI escapes live in their own crate (#7703); every
+// `crate::web::…` and `memry_desktop::uri::…` path resolves through these.
+pub use memry_web::{uri, web};

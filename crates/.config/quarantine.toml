@@ -4,7 +4,7 @@
 # which skips each unexpired entry. PR, push and scheduled runs still run it.
 #
 # Only tests of that main Test step can be quarantined: its `-p` packages (memry-core, memry-desktop,
-# memry-media, memry-tauri, memry-test-kit, xtask, memrynote-cli). The other nextest steps (live
+# memry-media, memry-tauri, memry-test-kit, memry-web, xtask, memrynote-cli). The other nextest steps (live
 # keychain, ML, CLI, harness) take no filter, and the checker refuses their binaries.
 #
 # A quarantined test guards nothing in the queue, so keep this list short. scripts/check-quarantine.mjs

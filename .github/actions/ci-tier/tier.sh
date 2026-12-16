@@ -163,11 +163,11 @@ fi
 # App behavior: the Tauri app and its Rust shells, everything the renderer bundles
 # (packages/, minus the two packages only Swift and the extraction oracle consume),
 # dependency locks and toolchain, and the CI definitions. The pure article-extraction library
-# under crates/memry-desktop/src/web/extract/ has its own unit tests and its own oracle gate.
-tauri_exclude='^crates/memry-desktop/src/web/extract/'
+# under crates/memry-web/src/web/extract/ has its own unit tests and its own oracle gate.
+tauri_exclude='^crates/memry-web/src/web/extract/'
 tauri=false
 if printf '%s\n' "$files" | grep -Ev "$tauri_exclude" \
-  | grep -E '^(apps/desktop-tauri/|crates/memry-tauri/|crates/memry-desktop/|crates/(Cargo\.(toml|lock)|rust-toolchain\.toml)$|crates/\.cargo/|pnpm-lock\.yaml$|packages/(app-core|contracts|db-schema|domain-[a-z]+|editor-schema|i18n|importers|rpc|shared|storage-[a-z]+|sync-[a-z]+|typescript-config)/|\.github/(workflows|actions|scripts)/)' >/dev/null; then
+  | grep -E '^(apps/desktop-tauri/|crates/memry-tauri/|crates/memry-desktop/|crates/memry-web/|crates/(Cargo\.(toml|lock)|rust-toolchain\.toml)$|crates/\.cargo/|pnpm-lock\.yaml$|packages/(app-core|contracts|db-schema|domain-[a-z]+|editor-schema|i18n|importers|rpc|shared|storage-[a-z]+|sync-[a-z]+|typescript-config)/|\.github/(workflows|actions|scripts)/)' >/dev/null; then
   tauri=true
 fi
 

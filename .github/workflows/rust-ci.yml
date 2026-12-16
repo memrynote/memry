@@ -451,7 +451,7 @@ jobs:
         run: |
           FILTER=
           if [ "$NEXTEST_PROFILE" = merge-queue ]; then FILTER=$(node ../scripts/check-quarantine.mjs --filter); fi
-          cargo nextest run -p memry-core -p memry-desktop -p memry-media -p memry-tauri -p memry-test-kit -p xtask -p memrynote-cli --no-fail-fast --features memry-core/markdown ${FILTER:+-E "$FILTER"}
+          cargo nextest run -p memry-core -p memry-desktop -p memry-media -p memry-tauri -p memry-test-kit -p memry-web -p xtask -p memrynote-cli --no-fail-fast --features memry-core/markdown ${FILTER:+-E "$FILTER"}
 
       - name: Upload the JUnit report (merge queue)
         if: ${{ !cancelled() && (matrix.tests || matrix.seams) && github.event_name == 'merge_group' }}
@@ -466,7 +466,7 @@ jobs:
 
       - name: Doctests
         if: matrix.lint
-        run: cargo test --doc -p memry-core -p memry-desktop -p memry-tauri --features memry-core/markdown
+        run: cargo test --doc -p memry-core -p memry-desktop -p memry-tauri -p memry-web --features memry-core/markdown
 
       # iOS links memry-core with no features; every target must still build that way.
       - name: Check memry-core (iOS feature set)
@@ -1188,7 +1188,7 @@ jobs:
       # outputs, with the markdown feature on for memry-core as in lint-and-test's Test step.
       - name: Build the nextest archive
         run: |
-          cargo nextest archive -p memry-core -p memry-desktop -p memry-media -p memry-tauri -p memry-test-kit -p xtask -p memrynote-cli --features memry-core/markdown --archive-file "$RUNNER_TEMP/nextest-archive.tar.zst"
+          cargo nextest archive -p memry-core -p memry-desktop -p memry-media -p memry-tauri -p memry-test-kit -p memry-web -p xtask -p memrynote-cli --features memry-core/markdown --archive-file "$RUNNER_TEMP/nextest-archive.tar.zst"
           ls -l "$RUNNER_TEMP/nextest-archive.tar.zst"
           echo "$GITHUB_WORKSPACE" > "$RUNNER_TEMP/nextest-archive.workspace"
 
