@@ -26,3 +26,15 @@ export function captureRequest(text: string): { args: string[]; input: CliInput 
   }
   return { args: ["inbox", "capture"], input: { positionals: [text] } };
 }
+
+export const NO_BROWSER_EXTENSION = {
+  title: "The Raycast browser extension is not available",
+  message: "Install it from raycast.com/browser-extension, or copy the page's link and use Capture to Inbox.",
+};
+
+export const NO_ACTIVE_TAB = "No browser tab is active";
+
+/** The active tab's URL; with several browser windows, the first window's. */
+export function activeTabUrl(tabs: { url: string; active: boolean }[]): string | undefined {
+  return tabs.find((tab) => tab.active && tab.url.trim() !== "")?.url;
+}
