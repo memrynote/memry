@@ -73,6 +73,8 @@ pub mod identity;
 mod line;
 pub mod rows;
 mod run;
+#[cfg(any(test, feature = "test-hooks"))]
+pub mod test_device;
 #[cfg(test)]
 pub(crate) mod tests;
 mod tier;

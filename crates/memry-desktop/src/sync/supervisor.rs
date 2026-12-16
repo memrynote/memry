@@ -383,9 +383,11 @@ mod event_tests;
 #[cfg(test)]
 #[path = "supervisor_review_tests.rs"]
 mod review_tests;
-#[cfg(test)]
+// The supervisor rig is shared with feature tests (`e2e/sync_pull.rs`), which see this crate
+// as a dependency once the kernel is its own crate (#7714), so `test-hooks` builds it too.
+#[cfg(any(test, feature = "test-hooks"))]
 #[path = "supervisor_rig.rs"]
-pub(crate) mod rig;
+pub mod rig;
 #[cfg(test)]
 #[path = "supervisor_signal_tests.rs"]
 mod signal_tests;
