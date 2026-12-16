@@ -5,19 +5,23 @@ name: Raycast CI
 
 on:
   pull_request:
-    paths:
+    # Root lint inputs too: the repo's oxlint config lints apps/raycast only here (scripts/raycast-ci.test.mjs).
+    paths: &paths
       - 'apps/raycast/**'
       - 'crates/memrynote-cli/**'
       - '.github/workflows/raycast-ci.yml'
+      - 'oxlint.config.mts'
+      - 'scripts/lint-baseline.json'
+      - 'scripts/raycast-ci.test.mjs'
+      - 'tools/oxlint/**'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
   # Pushes test only the branches the extension lands on; feature branches are covered by pull_request.
   push:
     branches:
       - main
       - feat/tauri-v2
-    paths:
-      - 'apps/raycast/**'
-      - 'crates/memrynote-cli/**'
-      - '.github/workflows/raycast-ci.yml'
+    paths: *paths
 
 permissions:
   contents: read
@@ -79,6 +83,21 @@ jobs:
       - name: Lint
         working-directory: apps/raycast
         run: npm run lint
+
+      - name: Setup pnpm
+        uses: ./.github/actions/setup-pnpm
+
+      - name: Install root dependencies
+        run: pnpm install --frozen-lockfile --ignore-scripts
+
+      # The repo's type-aware oxlint, which root `pnpm lint` skips for this folder (oxlint.config.mts).
+      # It runs after `npm ci` above, so `@raycast/api` types resolve.
+      - name: Repo lint (oxlint)
+        env:
+          OXLINT_RAYCAST: '1'
+        run: |
+          pnpm exec oxlint --deny-warnings apps/raycast
+          node --test scripts/raycast-ci.test.mjs
 
       - name: Build
         working-directory: apps/raycast

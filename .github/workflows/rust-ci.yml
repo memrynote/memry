@@ -45,9 +45,6 @@ on:
       - '.github/actions/paths-changed/**'
       - '.github/actions/setup-pnpm/**'
       - '.github/actions/tesseract-sources/**'
-  # The merge queue (feat/tauri-v2) runs the full matrix on the merge-group commit; `paths` do not apply.
-  # Main has no merge queue today. If it gets one, the gate reports there too.
-  merge_group:
   workflow_dispatch:
     inputs:
       # Seeds the caches after a cache-key change without waiting for the 03:27 run: dispatch on
@@ -56,14 +53,14 @@ on:
         description: Run only the cache-warm legs
         type: boolean
         default: false
-  # Every 6 hours: the legs the merge queue skips (Apple Silicon, every windows-11-arm leg, the Linux
-  # release perf budgets, the windows-arm64 e2e specs) on the head of feat/tauri-v2, the default branch, where schedules fire (#5035). A push the queue passed runs
-  # none of them; a SHA a scheduled run already finished is skipped.
+  # Every 6 hours: the full matrix (every leg a fast-tier PR skips: every OS leg, models, the budgets,
+  # the Swift and iOS checks) on the head of feat/tauri-v2, the default branch, where schedules fire
+  # (#5035, #7681). A SHA a scheduled run already passed is skipped. A push tests nothing.
   schedule:
     - cron: '41 */6 * * *'
-    # Daily cache warm: runs the `seams` leg of each OS the merge queue runs, and saves its cargo cache,
-    # so merge groups and PRs restore a warm cache. It is also a normal scheduled run (a post-merge run
-    # of the SHA when no earlier scheduled run passed it). The cron string is matched in the concurrency
+    # Daily cache warm: runs the warm legs (rust-legs.jq) and saves their cargo caches, so PRs restore
+    # a warm cache. It is also a normal scheduled run (a full run of the SHA when no earlier scheduled
+    # run passed it). The cron string is matched in the concurrency
     # group and in the plan job's WARM; scripts/ci-tier.test.mjs checks that they agree.
     - cron: '27 3 * * *'
 
@@ -75,9 +72,9 @@ concurrency:
   # workflow_dispatch on feat/tauri-v2 gets its own group so a manual Intel run is neither cancelled
   # by a push nor cancels one.
   group: rust-ci-${{ github.workflow }}-${{ github.ref }}${{ ((github.event.action == 'labeled' && !(github.base_ref != 'main' && github.event.label.name == 'full-ci')) || (github.event.action == 'opened' && github.base_ref != 'main' && contains(github.event.pull_request.labels.*.name, 'full-ci'))) && format('-noop-{0}', github.run_id) || (github.event_name == 'schedule' && (github.event.schedule == '27 3 * * *' && '-schedule-warm' || '-schedule')) || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/feat/tauri-v2' && format('-dispatch-{0}', github.run_id) || (github.base_ref != 'main' && contains(github.event.pull_request.labels.*.name, 'full-ci') && '-full' || '')) }}
-  # A push run of feat/tauri-v2 finishes (#5035): after a merge the queue tested it runs only plan and
-  # gate (post-merge.sh), and a full run, after a cache-key change, saves the caches PRs restore. A
-  # cancelled one saved none, and the next push had to run every leg again. A burst stays bounded: a
+  # A push run of feat/tauri-v2 finishes (#5035, #7681): it runs only plan and gate, plus the warm legs
+  # after a cache-key change, which save the caches PRs restore. A cancelled one saved none, and the
+  # next push's range starts at the last run that passed (post-merge.sh). A burst stays bounded: a
   # newer push waits as the one pending run and replaces an older pending one. Every other event and
   # ref still cancels (main pushes included, as before #3649).
   cancel-in-progress: ${{ !(github.event_name == 'push' && github.ref == 'refs/heads/feat/tauri-v2') }}
@@ -85,7 +82,7 @@ concurrency:
 env:
   CARGO_TERM_COLOR: always
   RUSTFLAGS: -D warnings
-  # Fixed proptest seed on PR, merge_group and push runs; the nightly workflow uses a random one.
+  # Fixed proptest seed on PR, push and scheduled runs; the nightly workflow uses a random one.
   PROPTEST_RNG_SEED: '20261027'
   # Skip debug info in Rust CI dev/test builds: cuts the Linux nextest archive from ~5.8 GB to a
   # fraction of that (eliminating ~5.5 min of archive decompression per shard) and shrinks the
@@ -95,9 +92,9 @@ env:
 
 jobs:
   # Tiering: a PR whose base is not main (feat/tauri-v2 or a stacked PR's branch) runs the fast
-  # tier, plus the Windows and Apple Silicon legs its diff can break; `full-ci`, the merge queue, a
-  # push to feat/tauri-v2 and workflow_dispatch run everything. Every other trigger gets full =
-  # tauri = swift = true.
+  # tier, plus the Windows and Apple Silicon legs its diff can break; `full-ci`, the 6-hourly schedule
+  # of feat/tauri-v2 and workflow_dispatch run everything, a push to feat/tauri-v2 only the warm legs
+  # after a cache-key change. Every other trigger gets full = tauri = swift = true.
   plan:
     name: CI tier
     if: (github.event.action != 'labeled' && !(github.event.action == 'opened' && github.base_ref != 'main' && contains(github.event.pull_request.labels.*.name, 'full-ci'))) || (github.event.action == 'labeled' && github.base_ref != 'main' && github.event.label.name == 'full-ci')
@@ -106,7 +103,7 @@ jobs:
     permissions:
       contents: read
       pull-requests: read
-      # The post-merge lookup of this SHA's merge_group run.
+      # The post-merge lookups: the last push run, the scheduled runs of this SHA.
       actions: read
     outputs:
       full: ${{ steps.tier.outputs.full }}
@@ -145,10 +142,9 @@ jobs:
           source: ${{ github.workspace }}
           post-merge: 'true'
 
-      # The OS matrix (rules in .github/actions/ci-tier/rust-legs.jq). Post-merge (#5035): the scheduled
-      # run of feat/tauri-v2 runs the legs the queue skips (Apple Silicon, windows-11-arm, the Linux perf
-      # budgets), a push the merge queue passed runs nothing. The daily cache-warm run (WARM) adds the
-      # `seams` leg of each merge-queue OS to either. The nextest partitions (the legs with a
+      # The OS matrix (rules in .github/actions/ci-tier/rust-legs.jq). Post-merge (#5035, #7681): the
+      # scheduled run of feat/tauri-v2 runs the full matrix, a push nothing. The daily cache-warm run, a
+      # warm dispatch and a push that changes a cache-key input (WARM) add the warm legs to either. The nextest partitions (the legs with a
       # `partition`) go to test-partitions, and each of their OSes to test-archive, which builds the
       # suite once for them.
       - name: Build the OS matrix
@@ -165,7 +161,7 @@ jobs:
           BASE: ${{ github.base_ref }}
           REF: ${{ github.ref }}
           BUDGET: ${{ steps.tier.outputs.rust_budget }}
-          WARM: ${{ (github.event_name == 'schedule' && github.event.schedule == '27 3 * * *') || (github.event_name == 'workflow_dispatch' && inputs.warm) }}
+          WARM: ${{ (github.event_name == 'schedule' && github.event.schedule == '27 3 * * *') || (github.event_name == 'workflow_dispatch' && inputs.warm) || steps.tier.outputs.warm == 'true' }}
         run: |
           all=$(jq -cn --arg full "$FULL" --arg macos "$MACOS" --arg intel "$INTEL" --arg post_merge "$POST_MERGE" --arg win "$WINDOWS_LEGS" --arg mac "$MACOS_LEGS" --arg models "$MODELS" --arg event "$EVENT" --arg base "$BASE" --arg ref "$REF" --arg budget "$BUDGET" --arg warm "$WARM" \
             -f .github/actions/ci-tier/rust-legs.jq)
@@ -232,23 +228,24 @@ jobs:
       fail-fast: false
       matrix:
         # Built by the plan job (see "Build the OS matrix"). The fallback is the fast tier, for a plan
-        # job that failed. macOS is the scarcest runner pool: no Mac in the merge queue, Apple
-        # Silicon on a PR whose diff can break macOS, from `full-ci` up and on a push to feat/tauri-v2,
-        # Intel only on main and on a dispatch of another branch (Nightly proptest runs it on feat/tauri-v2).
+        # job that failed. macOS is the scarcest runner pool: Apple Silicon on a PR whose diff can
+        # break macOS, from `full-ci` up and on the schedule of feat/tauri-v2, Intel only on main and
+        # on a dispatch of another branch (Nightly proptest runs it on feat/tauri-v2).
         include: ${{ fromJSON(needs.plan.outputs.legs || '[{"os":"ubuntu-22.04","part":"lint","lint":true},{"os":"ubuntu-22.04","part":"seams","seams":true}]') }}
     defaults:
       run:
         shell: bash
         working-directory: crates
     env:
-      # Every `cargo nextest run` of a merge-queue run retries a failed test twice (nextest profile
-      # `merge-queue`): a flake there ejects the PR and costs a full requeue. The sync harness and the
-      # editor host budgets ejected six PRs with no retry. PR runs keep the default profile, with no
-      # retries, so a flake still fails review. A step that names `--profile live` overrides this.
-      NEXTEST_PROFILE: ${{ github.event_name == 'merge_group' && 'merge-queue' || 'default' }}
+      # Every `cargo nextest run` of a scheduled run that tests its SHA retries a failed test twice
+      # (nextest profile `scheduled`, #7681): nothing gates on that run, and a flake there would open
+      # the post-merge-ci issue for no regression. PR runs keep the default profile, with no retries, so
+      # a flake still fails review. A step that names `--profile live` overrides this.
+      NEXTEST_PROFILE: ${{ needs.plan.outputs.post_merge == 'true' && 'scheduled' || 'default' }}
       # The live OS seams and the release read-pool test run everywhere but a PR into feat/tauri-v2's
-      # Linux and Windows legs: the merge queue runs those on the same change before it lands (RCA #5221
-      # item 11). The queue has no macOS leg, so a PR's macOS leg keeps them.
+      # Linux and Windows legs: the 6-hourly schedule runs those on the branch HEAD, which covers the
+      # SHAs merged since its last run together, not one by one (RCA #5221 item 11, #7681). A PR's macOS
+      # leg keeps them.
       LIVE_SEAMS: ${{ !(github.event_name == 'pull_request' && github.base_ref == 'feat/tauri-v2') || startsWith(matrix.os, 'macos') }}
       # Use clang + mold on Linux x64 (clang is preinstalled on ubuntu-22.04; mold is installed below).
       # Target-scoped rustflags replace RUSTFLAGS on this triple, so `-D warnings` is carried here too.
@@ -297,7 +294,7 @@ jobs:
           node --test scripts/check-test-timing.test.mjs
           node scripts/check-test-timing.mjs
 
-      - name: Merge-queue quarantine list
+      - name: Quarantine list
         if: matrix.lint && runner.os == 'Linux'
         working-directory: .
         run: node --test scripts/check-quarantine.test.mjs && node scripts/check-quarantine.mjs
@@ -340,12 +337,12 @@ jobs:
         if: runner.os == 'Windows' && runner.arch == 'X64'
         uses: ilammy/setup-nasm@72793074d3c8cdda771dba85f6deafe00623038b # v1.5.2
 
-      # The repo's cache cap is 10 GB (cache/storage-limit) and an OS's entry is 3-5.5 GB, so each
-      # merge-queue OS has one entry and only its `seams` leg saves it: lint restores it and writes
+      # The repo's cache cap is 10 GB (cache/storage-limit) and an OS's entry is 3-5.5 GB, so
+      # ubuntu-22.04 and windows-2022 have one entry each, and only its `seams` leg saves it: lint restores it and writes
       # nothing (test-archive keeps an entry of its own, see there). macOS (every part, `seams` included) and windows-11-arm legs restore and never save: theirs would not
-      # fit the cap beside the queue's. Only runs on refs/heads/feat/tauri-v2 save (the daily warm run,
-      # dispatch there, and a push the queue did not cover or that changed a cache-key input such as
-      # Cargo.lock). PRs, merge groups and other refs restore feat/tauri-v2's entry, the default
+      # fit the cap beside those. Only runs on refs/heads/feat/tauri-v2 save (the daily warm run, the
+      # schedule and dispatch there, and a push that changed a cache-key input such as Cargo.lock,
+      # which runs the warm legs). PRs and other refs restore feat/tauri-v2's entry, the default
       # branch's, and write nothing: per-ref saves of 2.5-3.5 GB filled the cap and evicted it, and the
       # hit rate fell to 0-25% from 18 Nov.
       # The Linux `budget` leg keeps an entry of its own, saved the same way: its release build shares
@@ -444,23 +441,24 @@ jobs:
           tool: nextest
 
       # A macOS `all` leg builds and runs the suite in this job; the other legs run it from the
-      # archive of test-archive, in test-partitions. NEXTEST_PROFILE (job env) retries in the merge
-      # queue. The flaky-report job posts every test of this step that passed only on retry to #3967.
+      # archive of test-archive, in test-partitions. NEXTEST_PROFILE (job env) retries on the schedule
+      # and skips the quarantined tests there. The flaky-report job posts every test of this step that
+      # passed only on retry to #3967.
       - name: Test
         if: matrix.tests
         run: |
           FILTER=
-          if [ "$NEXTEST_PROFILE" = merge-queue ]; then FILTER=$(node ../scripts/check-quarantine.mjs --filter); fi
+          if [ "$NEXTEST_PROFILE" = scheduled ]; then FILTER=$(node ../scripts/check-quarantine.mjs --filter); fi
           cargo nextest run -p memry-core -p memry-desktop -p memry-media -p memry-tauri -p memry-test-kit -p memry-web -p xtask -p memrynote-cli --no-fail-fast --features memry-core/markdown ${FILTER:+-E "$FILTER"}
 
-      - name: Upload the JUnit report (merge queue)
-        if: ${{ !cancelled() && (matrix.tests || matrix.seams) && github.event_name == 'merge_group' }}
+      - name: Upload the JUnit report (schedule)
+        if: ${{ !cancelled() && (matrix.tests || matrix.seams) && needs.plan.outputs.post_merge == 'true' }}
         continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: nextest-junit-${{ matrix.os }}-${{ strategy.job-index }}
           # A tests leg runs one nextest step; a seams leg keeps one report per step (see Test memry-ml).
-          path: ${{ matrix.tests && 'crates/target/nextest/merge-queue/junit.xml' || format('{0}/nextest-junit/', runner.temp) }}
+          path: ${{ matrix.tests && 'crates/target/nextest/scheduled/junit.xml' || format('{0}/nextest-junit/', runner.temp) }}
           if-no-files-found: ignore
           retention-days: 7
 
@@ -640,9 +638,10 @@ jobs:
           CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16'
         run: cargo test -p memry-core --release --test read_pool_contention
 
-      # The release perf budgets run in the `perf` leg (ubuntu-22.04) only, off the PR and merge-queue
-      # path: on the 6-hourly post-merge schedule, pushes and dispatch. A failed scheduled run opens the
-      # post-merge-ci issue (the report job). On a shared runner they ejected PRs from the queue.
+      # The release perf budgets run in the `perf` leg (ubuntu-22.04) only, off the fast-tier PR path:
+      # on the 6-hourly post-merge schedule, `full-ci`, PRs into main and dispatch. A failed scheduled
+      # run opens the post-merge-ci issue (the report job). On a shared runner they ejected PRs from
+      # the retired merge queue.
       # The editor host's time budgets (#3531): open, apply_update, sync step 1 and the quit's
       # write-back on a 2 KB, a 12 KB and a 5000-block note, release build as above. Linux only:
       # one runner type keeps the factor meaningful, and the macOS pool is the scarcest. The factor
@@ -754,13 +753,13 @@ jobs:
 
       # Builds the ONNX Runtime environment, so a target whose library is missing or does not link
       # fails here, on every tier.
-      # Each seams nextest step of a merge-queue run keeps its JUnit report (the profile's one junit.xml
+      # Each seams nextest step of a scheduled run keeps its JUnit report (the profile's one junit.xml
       # is overwritten by the next run), so the flaky-report job posts a test that passed only on retry.
       - name: Test memry-ml
         if: matrix.seams
         run: |
           cargo nextest run -p memry-ml --no-fail-fast
-          [ "$NEXTEST_PROFILE" != merge-queue ] || { mkdir -p "$RUNNER_TEMP/nextest-junit" && cp target/nextest/merge-queue/junit.xml "$RUNNER_TEMP/nextest-junit/memry-ml.xml"; }
+          [ "$NEXTEST_PROFILE" != scheduled ] || { mkdir -p "$RUNNER_TEMP/nextest-junit" && cp target/nextest/scheduled/junit.xml "$RUNNER_TEMP/nextest-junit/memry-ml.xml"; }
 
       # The PDF worker and its supervisor, on the pinned pdfium of this target (sha256 checked by
       # the script). Every OS leg, since the priority, kill and library-loading code is per OS.
@@ -771,7 +770,7 @@ jobs:
         run: |
           node ../scripts/fetch-pdfium.mjs --out "$MEMRY_PDFIUM_DIR"
           cargo nextest run -p memry-ml-worker --no-fail-fast
-          [ "$NEXTEST_PROFILE" != merge-queue ] || { mkdir -p "$RUNNER_TEMP/nextest-junit" && cp target/nextest/merge-queue/junit.xml "$RUNNER_TEMP/nextest-junit/memry-ml-worker.xml"; }
+          [ "$NEXTEST_PROFILE" != scheduled ] || { mkdir -p "$RUNNER_TEMP/nextest-junit" && cp target/nextest/scheduled/junit.xml "$RUNNER_TEMP/nextest-junit/memry-ml-worker.xml"; }
 
       # Tesseract, Leptonica and ONNX Runtime are linked into the worker statically, and on Windows
       # so is the VC runtime: the app ships none of their libraries and needs no VC++
@@ -810,7 +809,7 @@ jobs:
         run: |
           cargo build -p memry-ml-worker --bins
           cargo nextest run -p memry-desktop --test file_text_worker --run-ignored only --no-fail-fast
-          [ "$NEXTEST_PROFILE" != merge-queue ] || { mkdir -p "$RUNNER_TEMP/nextest-junit" && cp target/nextest/merge-queue/junit.xml "$RUNNER_TEMP/nextest-junit/file-text-worker.xml"; }
+          [ "$NEXTEST_PROFILE" != scheduled ] || { mkdir -p "$RUNNER_TEMP/nextest-junit" && cp target/nextest/scheduled/junit.xml "$RUNNER_TEMP/nextest-junit/file-text-worker.xml"; }
 
       # The model tests run on the full tier only (#3540 K5), in the one job per OS that rust-legs.jq
       # marks `models` (windows-11-arm: a `models` part of its own). The pinned text files (207 MB)
@@ -1030,7 +1029,7 @@ jobs:
         if: matrix.seams && runner.os == 'Linux'
         run: |
           cargo nextest run -p memry-cli --no-fail-fast
-          [ "$NEXTEST_PROFILE" != merge-queue ] || { mkdir -p "$RUNNER_TEMP/nextest-junit" && cp target/nextest/merge-queue/junit.xml "$RUNNER_TEMP/nextest-junit/memry-cli.xml"; }
+          [ "$NEXTEST_PROFILE" != scheduled ] || { mkdir -p "$RUNNER_TEMP/nextest-junit" && cp target/nextest/scheduled/junit.xml "$RUNNER_TEMP/nextest-junit/memry-cli.xml"; }
 
       # The Rust core against the real Worker (miniflare, the D1 migrations): two desktop vaults
       # sync through the engine (crates/memry-desktop/tests/sync_harness.rs, cargo feature
@@ -1056,7 +1055,7 @@ jobs:
         run: |
           cargo clippy -p memry-desktop --features harness --test sync_harness --test sync_driver_harness --test sync_supervisor_harness --test attachments_harness --test attachment_holds_harness --test sync_disk_harness --test electron_first_launch_sync --test electron_first_launch_owed_sync -- -D warnings
           cargo nextest run -p memry-desktop --features harness --test sync_harness --test sync_driver_harness --test sync_supervisor_harness --test attachments_harness --test attachment_holds_harness --test sync_disk_harness --test electron_first_launch_sync --test electron_first_launch_owed_sync --no-fail-fast
-          [ "$NEXTEST_PROFILE" != merge-queue ] || { mkdir -p "$RUNNER_TEMP/nextest-junit" && cp target/nextest/merge-queue/junit.xml "$RUNNER_TEMP/nextest-junit/sync-harness.xml"; }
+          [ "$NEXTEST_PROFILE" != scheduled ] || { mkdir -p "$RUNNER_TEMP/nextest-junit" && cp target/nextest/scheduled/junit.xml "$RUNNER_TEMP/nextest-junit/sync-harness.xml"; }
 
       # The official TypeScript MCP client (tests/agent-mcp-client) against the agent MCP server
       # (crates/memry-desktop/tests/agent_mcp_client.rs, ignored where node is not installed).
@@ -1064,7 +1063,7 @@ jobs:
         if: matrix.seams && runner.os == 'Linux'
         run: |
           cargo nextest run -p memry-desktop --test agent_mcp_client --run-ignored only --no-fail-fast
-          [ "$NEXTEST_PROFILE" != merge-queue ] || { mkdir -p "$RUNNER_TEMP/nextest-junit" && cp target/nextest/merge-queue/junit.xml "$RUNNER_TEMP/nextest-junit/agent-mcp-client.xml"; }
+          [ "$NEXTEST_PROFILE" != scheduled ] || { mkdir -p "$RUNNER_TEMP/nextest-junit" && cp target/nextest/scheduled/junit.xml "$RUNNER_TEMP/nextest-junit/agent-mcp-client.xml"; }
 
       - name: Line ceilings
         if: matrix.lint && runner.os == 'Linux'
@@ -1257,8 +1256,8 @@ jobs:
       matrix:
         include: ${{ fromJSON(needs.plan.outputs.partitions_linux || '[{"os":"ubuntu-22.04","part":"tests","partition":"1/6","tests":true},{"os":"ubuntu-22.04","part":"tests","partition":"2/6","tests":true},{"os":"ubuntu-22.04","part":"tests","partition":"3/6","tests":true},{"os":"ubuntu-22.04","part":"tests","partition":"4/6","tests":true},{"os":"ubuntu-22.04","part":"tests","partition":"5/6","tests":true},{"os":"ubuntu-22.04","part":"tests","partition":"6/6","tests":true}]') }}
     defaults: *test-archive-defaults
-    env: &test-partition-env # Retries in the merge queue, as in lint-and-test.
-      NEXTEST_PROFILE: ${{ github.event_name == 'merge_group' && 'merge-queue' || 'default' }}
+    env: &test-partition-env # Retries on the schedule, as in lint-and-test.
+      NEXTEST_PROFILE: ${{ needs.plan.outputs.post_merge == 'true' && 'scheduled' || 'default' }}
     steps: &test-partition-steps
       - name: Checkout
         uses: actions/checkout@v6
@@ -1318,24 +1317,24 @@ jobs:
             Write-Output "Linked $built -> $env:GITHUB_WORKSPACE"
           }
 
-      # The merge queue skips the quarantined tests (#5846), and the flaky-report job posts every test
-      # of this step that passed only on retry to #3967.
+      # The schedule skips the quarantined tests (#5846, #7681), and the flaky-report job posts every
+      # test of this step that passed only on retry to #3967.
       - name: Test
         env:
           PARTITION: ${{ matrix.partition }}
         run: |
           FILTER=
-          if [ "$NEXTEST_PROFILE" = merge-queue ]; then FILTER=$(node ../scripts/check-quarantine.mjs --filter); fi
+          if [ "$NEXTEST_PROFILE" = scheduled ]; then FILTER=$(node ../scripts/check-quarantine.mjs --filter); fi
           cargo nextest run --archive-file "$RUNNER_TEMP/nextest-archive/nextest-archive.tar.zst" --workspace-remap . --extract-to . --extract-overwrite --no-fail-fast --partition "slice:$PARTITION" ${FILTER:+-E "$FILTER"}
 
-      - name: Upload the JUnit report (merge queue)
-        if: ${{ !cancelled() && github.event_name == 'merge_group' }}
+      - name: Upload the JUnit report (schedule)
+        if: ${{ !cancelled() && needs.plan.outputs.post_merge == 'true' }}
         continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           # `-tests-`: lint-and-test's legs number their reports from the same job index.
           name: nextest-junit-${{ matrix.os }}-tests-${{ strategy.job-index }}
-          path: crates/target/nextest/merge-queue/junit.xml
+          path: crates/target/nextest/scheduled/junit.xml
           if-no-files-found: ignore
           retention-days: 7
 
@@ -1385,7 +1384,7 @@ jobs:
   # Leptonica, the ORT static archive of that triple, pdfium, OCR, the linked libraries and the real
   # embed, on the release image (glibc 2.35 floor). One job, worker only: the rest of the workspace
   # has no arm64-specific native code. Runs where tier.sh's rust_linux_arm64 says (every full run,
-  # the merge queue included; a PR touching the worker, the crates it links or their inputs).
+  # the schedule included; a PR touching the worker, the crates it links or their inputs).
   ml-worker-linux-arm64:
     name: Rust ml-worker (ubuntu-22.04-arm)
     needs: plan
@@ -1397,8 +1396,8 @@ jobs:
         shell: bash
         working-directory: crates
     env:
-      # Retries in the merge queue, as in lint-and-test.
-      NEXTEST_PROFILE: ${{ github.event_name == 'merge_group' && 'merge-queue' || 'default' }}
+      # Retries on the schedule, as in lint-and-test.
+      NEXTEST_PROFILE: ${{ needs.plan.outputs.post_merge == 'true' && 'scheduled' || 'default' }}
 
     steps:
       - name: Checkout
@@ -1514,8 +1513,8 @@ jobs:
   article-extract-oracle-fresh:
     name: Article-extraction vectors are current
     needs: plan
-    # Not post-merge: the merge queue ran it on the same SHA.
-    if: ${{ !cancelled() && (needs.plan.outputs.post_merge || 'false') == 'false' && (needs.plan.outputs.paths == 'true' || needs.plan.result == 'failure') && ((github.event.action != 'labeled' && !(github.event.action == 'opened' && github.base_ref != 'main' && contains(github.event.pull_request.labels.*.name, 'full-ci'))) || (github.event.action == 'labeled' && github.base_ref != 'main' && github.event.label.name == 'full-ci')) }}
+    # On the schedule too: the PR ran it on its head, not on the merged SHA.
+    if: ${{ !cancelled() && needs.plan.outputs.post_merge != 'covered' && (needs.plan.outputs.paths == 'true' || needs.plan.result == 'failure') && ((github.event.action != 'labeled' && !(github.event.action == 'opened' && github.base_ref != 'main' && contains(github.event.pull_request.labels.*.name, 'full-ci'))) || (github.event.action == 'labeled' && github.base_ref != 'main' && github.event.label.name == 'full-ci')) }}
     runs-on: ubuntu-22.04
     timeout-minutes: 30
 
@@ -1547,9 +1546,9 @@ jobs:
   swift-bindings-fresh:
     name: Generated Swift bindings are current
     needs: plan
-    # Fast tier: only when the UniFFI surface or the iOS app can have changed. Never in the merge queue
+    # Fast tier: only when the UniFFI surface or the iOS app can have changed. Never on a covered run
     # (macos=false): this is a macOS-only check (the XCFramework needs the iOS SDK), so a UniFFI drift
-    # is caught on the PR when the diff touches the surface and on the push that follows the merge.
+    # is caught on the PR when the diff touches the surface and on the schedule after the merge.
     # `paths` omits apps/ios on purpose (an iOS-only PR must not start the Rust legs), so a tiered PR
     # (base not main) relies on the tier's `swift` output alone, which covers crates/memry-core,
     # apps/ios and packages/swift. PRs into main and pushes keep the `paths` check.
@@ -1576,7 +1575,7 @@ jobs:
           toolchain: '1.98.1'
           targets: aarch64-apple-ios,aarch64-apple-ios-sim,x86_64-apple-ios
 
-      # Saves only on refs/heads/feat/tauri-v2, like lint-and-test's cache. PRs, merge groups and other
+      # Saves only on refs/heads/feat/tauri-v2, like lint-and-test's cache. PRs and other
       # refs restore what feat/tauri-v2 saved and write nothing (a save is 2-4 GB per job).
       - name: Cache cargo
         uses: Swatinem/rust-cache@v2
@@ -1877,20 +1876,21 @@ jobs:
             ${{ runner.temp }}/ios-unit-hang
           retention-days: 7
 
-  # Posts the tests that passed only on retry in a merge-queue run to #3967, once per run. Its own job,
+  # Posts the tests that passed only on retry in a scheduled run to #3967, once per run. Its own job,
   # so the token that can write issues never runs the build. Not a gate dependency, and every step
-  # tolerates failure: logging a flake never ejects a PR.
+  # tolerates failure: logging a flake never turns the run red.
   flaky-report:
     name: Report flaky tests
     needs:
       [
+        plan,
         lint-and-test,
         test-partitions-linux,
         test-partitions-windows,
         test-partitions-windows-arm,
         test-partitions-macos
       ]
-    if: ${{ !cancelled() && github.event_name == 'merge_group' && (needs.lint-and-test.result != 'skipped' || needs.test-partitions-linux.result != 'skipped' || needs.test-partitions-windows.result != 'skipped') }}
+    if: ${{ !cancelled() && needs.plan.outputs.post_merge == 'true' && (needs.lint-and-test.result != 'skipped' || needs.test-partitions-linux.result != 'skipped' || needs.test-partitions-windows.result != 'skipped') }}
     runs-on: ubuntu-22.04
     timeout-minutes: 5
     permissions:
@@ -1914,13 +1914,13 @@ jobs:
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
-          MERGE_GROUP_REF: ${{ github.ref }}
+          HEAD_SHA: ${{ github.sha }}
         run: node scripts/report-flaky-tests.mjs "$RUNNER_TEMP/junit"
 
-  # The one check name a ruleset requires for this workflow: feat/tauri-v2's merge queue (#3517) and
+  # The one check name a ruleset requires for this workflow: feat/tauri-v2's PRs (#3517, #7681) and
   # main (#5221, #5613). Matrix legs and fast/full tiers change which jobs exist; this name does not.
-  # A skipped job counts as passed for a required check, so the gate runs on every event but a noop
-  # run: pull requests into any base, pushes, the merge queue, dispatch and schedules.
+  # A skipped job counts as passed for a required check, so the gate runs on every event: pull
+  # requests into any base, pushes, dispatch and schedules. A noop run mirrors the latest real one.
   gate:
     name: Rust CI gate
     needs:
@@ -1939,38 +1939,46 @@ jobs:
         article-extract-oracle-fresh,
         swift-bindings-fresh
       ]
-    # Skipped (not red) in noop runs into feat/tauri-v2: its merge queue is the authoritative gate.
-    # main has no queue, so a noop run there (a label added to a PR) reports the latest finished
-    # gate of a real run on the head commit instead: skipped, it would read as passed over a red one.
-    if: ${{ always() && !(((github.event.action == 'labeled' && !(github.base_ref != 'main' && github.event.label.name == 'full-ci')) || (github.event.action == 'opened' && github.base_ref != 'main' && contains(github.event.pull_request.labels.*.name, 'full-ci'))) && github.base_ref != 'main') }}
+    # The PR run is the only gate before a merge on every base (#7681), so a noop run (a label added
+    # to a PR) reports the gate of the newest real run on the head commit (noop-mirror.sh): skipped,
+    # it would read as passed over a red one.
+    if: ${{ always() }}
     runs-on: ubuntu-22.04
     timeout-minutes: 5
     permissions:
-      checks: read
+      contents: read
+      actions: read
     steps:
+      # The noop mirror's script only; a failed checkout fails the gate.
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 1
+          sparse-checkout-cone-mode: false
+          sparse-checkout: /.github/actions/ci-tier/
+
       - name: Fail when a needed job failed or was cancelled
         env:
           MIRROR: ${{ ((github.event.action == 'labeled' && !(github.base_ref != 'main' && github.event.label.name == 'full-ci')) || (github.event.action == 'opened' && github.base_ref != 'main' && contains(github.event.pull_request.labels.*.name, 'full-ci'))) }}
           GH_TOKEN: ${{ github.token }}
-          CHECKS_URL: repos/${{ github.repository }}/commits/${{ github.event.pull_request.head.sha }}/check-runs
+          REPO: ${{ github.repository }}
+          WORKFLOW_REF: ${{ github.workflow_ref }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+          RUN_ID: ${{ github.run_id }}
+          GATE: Rust CI gate
+          DETECT: CI tier
           RESULTS: ${{ join(needs.*.result, ' ') }}
           DETECT_RESULT: ${{ needs.plan.result }}
           EVENT: ${{ github.event_name }}
+          POST_MERGE: ${{ needs.plan.outputs.post_merge }}
           CHANGED: ${{ needs.plan.outputs.paths }}
-          # lint-and-test and the Linux archive+partitions: always run on a PR or merge group whose paths changed.
+          # lint-and-test and the Linux archive+partitions: always run on a PR whose paths changed and on
+          # a scheduled run that tests its SHA.
           RUST_RESULTS: ${{ needs.lint-and-test.result }} ${{ needs.test-archive-linux.result }} ${{ needs.test-partitions-linux.result }}
           WINDOWS_RESULTS: ${{ needs.test-archive-windows.result }} ${{ needs.test-partitions-windows.result }}
           ARCHIVE_PAIRS: ${{ needs.test-archive-linux.result }}:${{ needs.test-partitions-linux.result }} ${{ needs.test-archive-windows.result }}:${{ needs.test-partitions-windows.result }} ${{ needs.test-archive-windows-arm.result }}:${{ needs.test-partitions-windows-arm.result }} ${{ needs.test-archive-macos.result }}:${{ needs.test-partitions-macos.result }}
         run: |
-          if [ "$MIRROR" = true ]; then
-            # A run that has not finished yet reports its own gate later, which supersedes this one.
-            latest=$(gh api "$CHECKS_URL?check_name=Rust%20CI%20gate&filter=all&per_page=100" \
-              --jq '[.check_runs[] | select(.status == "completed" and .conclusion != "skipped")] | sort_by(.completed_at) | last | .conclusion // ""')
-            echo "noop run: the latest finished Rust CI gate on this commit is ${latest:-none}"
-            [ "$latest" = success ] && exit 0
-            echo "::error::No passed Rust CI gate of a real run on this commit to report."
-            exit 1
-          fi
+          if [ "$MIRROR" = true ]; then exec bash .github/actions/ci-tier/noop-mirror.sh; fi
           echo "needed job results: $RESULTS, Rust CI path changed: $CHANGED, Rust legs: $RUST_RESULTS, Windows tests: $WINDOWS_RESULTS"
           # A skipped detection job (a noop `labeled` or `opened` run) must not read as a pass.
           if [ "$DETECT_RESULT" != success ]; then echo "::error::plan job result was $DETECT_RESULT"; exit 1; fi
@@ -1983,15 +1991,15 @@ jobs:
               exit 1
             fi
           done
-          # Tiers skip legs on purpose, and a push the merge queue passed skips the Rust legs. A pull
-          # request or merge group that changes a Rust CI path always runs them, so there a skip is no
-          # pass (#5613).
-          if { [ "$EVENT" = pull_request ] || [ "$EVENT" = merge_group ]; } && [ "$CHANGED" = true ] && [ "$RUST_RESULTS" != 'success success success' ]; then
+          # Tiers skip legs on purpose, and a push skips every test leg. A pull request that changes a
+          # Rust CI path always runs the Linux legs, and a scheduled run that tests its SHA runs the
+          # Linux and Windows ones, so there a skip is no pass (#5613, #7681).
+          if [ "$EVENT" = pull_request ] && [ "$CHANGED" = true ] && [ "$RUST_RESULTS" != 'success success success' ]; then
             echo "::error::A Rust CI path changed but the Rust legs did not pass ($RUST_RESULTS)."
             exit 1
           fi
-          if [ "$EVENT" = merge_group ] && [ "$CHANGED" = true ] && [ "$WINDOWS_RESULTS" != 'success success' ]; then
-            echo "::error::A Rust CI path changed in merge_group but Windows tests did not pass ($WINDOWS_RESULTS)."
+          if [ "$EVENT" = schedule ] && [ "$POST_MERGE" = true ] && [ "$RUST_RESULTS $WINDOWS_RESULTS" != 'success success success success success' ]; then
+            echo "::error::A scheduled run of this SHA did not pass the Linux and Windows legs ($RUST_RESULTS $WINDOWS_RESULTS)."
             exit 1
           fi
 
@@ -2014,7 +2022,7 @@ jobs:
       - name: Open or update the issue
         run: |
           set -euo pipefail
-          body="Rust CI failed on the scheduled post-merge run of feat/tauri-v2 at ${{ github.sha }}: $RUN_URL. These legs (Rust all on macos-15, every windows-11-arm leg, the release perf budgets of Rust perf, the Swift bindings check, the iOS unit tests) do not run in the merge queue (#5035)."
+          body="Rust CI failed on the scheduled post-merge run of feat/tauri-v2 at ${{ github.sha }}: $RUN_URL. The scheduled run is the full matrix on the merged SHA, and its first run of every leg a fast-tier PR skips (#7681)."
           gh label create post-merge-ci --description "Scheduled post-merge CI failure on feat/tauri-v2" --color D93F0B 2>/dev/null || true
           existing=$(gh issue list --label post-merge-ci --state open --json number --jq '.[0].number // empty')
           if [ -n "$existing" ]; then

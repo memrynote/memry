@@ -1,13 +1,13 @@
 # Nightly random-seed, high-case proptest run for the markdown converter (#3517).
 #
-# PR, merge-queue and push runs of Rust CI use the fixed seed PROPTEST_RNG_SEED=20261027 so a red run
+# PR, push and scheduled runs of Rust CI use the fixed seed PROPTEST_RNG_SEED=20261027 so a red run
 # is reproducible. This workflow trades that for coverage: a fresh random seed and many more cases
 # each night. A failure opens (or comments on) one issue that carries the seed and the shrunk input,
 # which is enough to replay it locally with the same PROPTEST_RNG_SEED.
 #
 # Schedules fire only from the default branch, so the jobs check out feat/tauri-v2 explicitly.
 # The Intel Mac leg lives here too: on feat/tauri-v2 Rust CI never runs it (tier.sh turns `intel` off
-# for a push, a schedule, the merge queue and a tiered PR, and rust-legs.jq drops it from a dispatch),
+# for a push, a schedule and a tiered PR, and rust-legs.jq drops it from a dispatch),
 # so this is its only run. A failure or a timeout of that leg opens (or comments on) an issue of its own.
 name: Nightly proptest
 

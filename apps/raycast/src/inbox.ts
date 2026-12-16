@@ -67,22 +67,9 @@ export async function setState(cli: Cli, id: string, change: "unsnooze" | "archi
   await runMemry(cli, ["inbox", change], item(id));
 }
 
-/** Deletes for good; run it only through `triage` with a confirmation. */
+/** Deletes for good; run it only through `listWrite` with a confirmation. */
 export async function deleteItem(cli: Cli, id: string): Promise<void> {
   await runMemry(cli, ["inbox", "delete", "--yes"], item(id));
-}
-
-/**
- * One triage action: `confirm` first when given, and a refusal runs nothing; then `run`, handed to
- * `apply`, which removes the row at once and revalidates the list (`useCachedPromise`'s `mutate`).
- */
-export async function triage<T>(
-  run: () => Promise<T>,
-  apply: (update: Promise<T>) => Promise<T>,
-  confirm?: () => Promise<boolean>,
-): Promise<{ ran: false } | { ran: true; value: T }> {
-  if (confirm && !(await confirm())) return { ran: false };
-  return { ran: true, value: await apply(run()) };
 }
 
 /** Archived is newest archive first, as the app and `inbox archived` sort it; the rest newest capture first. */

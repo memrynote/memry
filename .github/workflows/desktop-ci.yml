@@ -24,8 +24,6 @@ on:
       - 'crates/uniffi-bindgen-swift/**'
       - 'crates/xtask/**'
       - 'packages/swift/**'
-  # The merge queue (feat/tauri-v2) runs the full matrix on the merge-group commit; `paths` do not apply.
-  merge_group:
   workflow_dispatch:
 
 permissions:
@@ -412,7 +410,7 @@ jobs:
           if-no-files-found: error
 
       - name: Upload desktop coverage to Codecov
-        if: github.event_name != 'merge_group' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
         uses: codecov/codecov-action@v5
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
@@ -787,10 +785,9 @@ jobs:
           path: apps/desktop/test-results/
           if-no-files-found: ignore
 
-  # The one check name a ruleset requires for this workflow (merge queue, #3517). Matrix legs and
-  # fast/full tiers change which jobs exist; this name does not. A skipped job counts as passed.
-  # Runs only for feat/tauri-v2, the PRs stacked on it and the merge queue, so main and its PRs see
-  # no new check.
+  # The one check name a ruleset requires for this workflow (feat/tauri-v2 PRs, #3517). Matrix legs
+  # and fast/full tiers change which jobs exist; this name does not. A skipped job counts as passed.
+  # Runs only for feat/tauri-v2 and the PRs stacked on it, so main and its PRs see no new check.
   gate:
     name: Desktop CI gate
     needs:
@@ -805,16 +802,38 @@ jobs:
         e2e-smoke-windows,
         e2e-full
       ]
-    # Skipped (not red) in noop runs: the merge queue is the authoritative gate.
-    if: ${{ always() && !((github.event.action == 'labeled' && !(github.base_ref != 'main' && github.event.label.name == 'full-ci')) || (github.event.action == 'opened' && github.base_ref != 'main' && contains(github.event.pull_request.labels.*.name, 'full-ci'))) && (github.event_name == 'merge_group' || github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.base_ref != 'main') || github.ref == 'refs/heads/feat/tauri-v2') }}
+    # The PR run is the only gate before a merge (#7681). A noop run (a label other than `full-ci`)
+    # reports the gate of the newest real run on the head commit (noop-mirror.sh): skipped, it would
+    # read as passed over a red one.
+    if: ${{ always() && (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.base_ref != 'main') || github.ref == 'refs/heads/feat/tauri-v2') }}
     runs-on: ubuntu-22.04
     timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
     steps:
+      # The noop mirror's script only; a failed checkout fails the gate.
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 1
+          sparse-checkout-cone-mode: false
+          sparse-checkout: /.github/actions/ci-tier/
+
       - name: Fail when a needed job failed or was cancelled
         env:
+          MIRROR: ${{ ((github.event.action == 'labeled' && !(github.base_ref != 'main' && github.event.label.name == 'full-ci')) || (github.event.action == 'opened' && github.base_ref != 'main' && contains(github.event.pull_request.labels.*.name, 'full-ci'))) }}
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          WORKFLOW_REF: ${{ github.workflow_ref }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+          RUN_ID: ${{ github.run_id }}
+          GATE: Desktop CI gate
+          DETECT: Changed paths
           RESULTS: ${{ join(needs.*.result, ' ') }}
           DETECT_RESULT: ${{ needs.changes.result }}
         run: |
+          if [ "$MIRROR" = true ]; then exec bash .github/actions/ci-tier/noop-mirror.sh; fi
           echo "needed job results: $RESULTS"
           # A skipped detection job (a noop `labeled` or `opened` run) must not read as a pass.
           if [ "$DETECT_RESULT" != success ]; then echo "::error::changes job result was $DETECT_RESULT"; exit 1; fi

@@ -4,8 +4,8 @@ import { join } from 'node:path'
 import { it } from 'node:test'
 
 // The repo's Actions cache holds 10 GB in total. Every per-ref save (a PR's merge ref, a branch push,
-// a tag) adds an entry and evicts the oldest ones, which were feat/tauri-v2's cargo caches the merge
-// queue restores (#5221). So every cache step of every workflow and local action saves only on
+// a tag) adds an entry and evicts the oldest ones, which were feat/tauri-v2's cargo caches the PRs
+// restore (#5221). So every cache step of every workflow and local action saves only on
 // feat/tauri-v2 (main names its own ref in its copy of these files) and restores everywhere else.
 const repo = new URL('..', import.meta.url).pathname
 const saver = /github\.ref == 'refs\/heads\/feat\/tauri-v2'/
