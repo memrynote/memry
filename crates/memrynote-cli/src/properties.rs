@@ -10,6 +10,7 @@
 //! `.memry/properties.md` and the synced records equal. The definition options are in
 //! [`crate::property_options`].
 
+use memry_desktop::notes::frontmatter::is_reserved_key;
 use memry_desktop::notes::property_definitions::{
     DefinitionInput, DefinitionType, DefinitionsError, OptionInput, PropertyDefinitionView,
     PropertyDefinitions,
@@ -289,6 +290,9 @@ impl Command<'_> {
         };
         if held.contains_key(to) {
             return Err(format!("Property already exists: {to}").into());
+        }
+        if is_reserved_key(to, value) {
+            return Err(format!("Cannot rename a property to reserved key: {to}").into());
         }
         let mut patch = Map::new();
         patch.insert(from.to_owned(), Value::Null);
