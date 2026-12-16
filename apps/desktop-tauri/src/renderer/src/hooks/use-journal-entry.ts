@@ -41,8 +41,18 @@ import {
 } from './journal-query-keys'
 import { mergeInlineTagEdits, type InlineTagEdit } from './use-inline-tag-edits'
 import { getI18n } from 'react-i18next'
+import { useReplacedOutsideEdit } from '@/pages/note/use-replaced-outside-edit'
+import {
+  DAY_WRITE_WAIT_MS,
+  answeredInTime,
+  sameText,
+  type DaySends,
+  type DayWriteWaiter
+} from './journal-day-writes'
 
 const log = createLogger('Hook:JournalEntry')
+
+const noVersionHistory = (): void => {}
 
 /** Why the save of a day no longer open was refused (main says why, a held journal folder among them). */
 function savedElsewhereError(err: unknown): string {
@@ -58,42 +68,6 @@ interface PendingTagsEdit {
 }
 
 type JournalSaveInput = { date: string; content?: string } & PendingTagsEdit
-
-/** How long a write of a day waits for the day's write before it, which may never answer. */
-const DAY_WRITE_WAIT_MS = 10_000
-
-type DayWriteWaiter = 'next write' | 'read' | 'save flag'
-
-/** Each day's writes sent, the text of the last one that carried text, and those not answered. */
-interface DaySends {
-  sent: number
-  text: string | null
-  unanswered: Set<Promise<unknown>>
-}
-
-/**
- * Whether `write` answered within `DAY_WRITE_WAIT_MS` (its failure rejects): a write that never
- * answers would otherwise hold the day's later writes, its reread, and the save flag every day's
- * saves wait on. `timedOut` runs when the wait ends without it (#4138).
- */
-function answeredInTime(write: Promise<unknown>, timedOut: () => void): Promise<boolean> {
-  let timer: ReturnType<typeof setTimeout> | undefined
-  const waited = new Promise<false>((resolve) => {
-    timer = setTimeout(() => {
-      timedOut()
-      resolve(false)
-    }, DAY_WRITE_WAIT_MS)
-  })
-  return Promise.race([write.then(() => true as const), waited]).finally(() => clearTimeout(timer))
-}
-
-/**
- * Whether two texts of a day are the same once trimmed, line ends aside: a save of one over the
- * other keeps the file's bytes (`journal/update.rs`, `FileChange::text`).
- */
-function sameText(a: string, b: string): boolean {
-  return a.replaceAll('\r\n', '\n').trim() === b.replaceAll('\r\n', '\n').trim()
-}
 
 /**
  * Whether the vault this journal renders is no longer the open one. Saves are
@@ -132,7 +106,20 @@ export interface UseJournalEntryResult {
   dismissSaveError: () => void
 }
 
-export function useJournalEntry(date: string): UseJournalEntryResult {
+/** What the page tells the user with when typing's save replaced an outside edit (#7732). */
+export interface JournalOutsideEditNotice {
+  /** The day's name in the notice. */
+  title?: string
+  /** Opens the open day's version history. */
+  showVersionHistory?: () => void
+}
+
+const NO_NOTICE: JournalOutsideEditNotice = {}
+
+export function useJournalEntry(
+  date: string,
+  notice: JournalOutsideEditNotice = NO_NOTICE
+): UseJournalEntryResult {
   const queryClient = useQueryClient()
   const lifecycle = useVaultWorkspaceLifecycle()
   const vaultScope = useVaultScope()
@@ -187,6 +174,17 @@ export function useJournalEntry(date: string): UseJournalEntryResult {
   // Past the wait above a newer write of a day can go out before an older one answered, which
   // may then land last (`sendDayWrite`, #4138).
   const daySendsRef = useRef(new Map<string, DaySends>())
+  // The outside-edit notice's `saved` (`useReplacedOutsideEdit`, set once the day's query is read).
+  const outsideEditRef = useRef<ReturnType<typeof useReplacedOutsideEdit> | null>(null)
+  // Every save of the day's text tells the notice what it replaced: the outside edit unsaved
+  // typing held back, or one it had no event for, kept as a version (#7732).
+  const saveDay = useCallback(async (input: JournalSaveInput): Promise<JournalEntry> => {
+    const reply = await journalService.saveEntry(input)
+    if (input.content !== undefined) {
+      outsideEditRef.current?.saved(reply.entry.id, input.content, { success: true, ...reply })
+    }
+    return reply.entry
+  }, [])
   // Stalled writes already reported, so a stall is reported once whatever waits on it.
   const reportedStallsRef = useRef(new WeakSet<Promise<unknown>>())
   // The template seed showing its spinner, by the seed's key: each seed clears only its own, on
@@ -268,7 +266,7 @@ export function useJournalEntry(date: string): UseJournalEntryResult {
         queueDaySave(day, async () => {
           const text = sends.get(day)?.text ?? null
           if (text === null) return undefined
-          return write(text, () => journalService.updateEntry({ date: day, content: text }), true)
+          return write(text, () => saveDay({ date: day, content: text }), true)
         })
           .then((entry) => {
             if (entry !== undefined) queryClient.setQueryData(journalKeys.entry(day), entry)
@@ -314,7 +312,7 @@ export function useJournalEntry(date: string): UseJournalEntryResult {
       }
       return write(content, send, callerWaits)
     },
-    [queryClient, queueDaySave]
+    [queryClient, queueDaySave, saveDay]
   )
 
   // Save pending content for old date before switching, and update tracking refs.
@@ -346,12 +344,7 @@ export function useJournalEntry(date: string): UseJournalEntryResult {
       // oxlint-disable react-you-might-not-need-an-effect/no-pass-ref-to-parent -- sendDayWrite is this hook's own callback, not a parent's prop or ref
       queueDaySave(oldDate, async () => {
         if (sendsThese && (await sendsThese)) return undefined
-        return sendDayWrite(
-          oldDate,
-          saveInput.content,
-          () => journalService.updateEntry(saveInput),
-          true
-        )
+        return sendDayWrite(oldDate, saveInput.content, () => saveDay(saveInput), true)
       }).catch((err: unknown) => {
         // oxlint-enable react-you-might-not-need-an-effect/no-pass-ref-to-parent
         // The user has already navigated away, so the day's save error is not on screen.
@@ -373,7 +366,7 @@ export function useJournalEntry(date: string): UseJournalEntryResult {
     pendingContentRef.current = null
     pendingTagsRef.current = null
     editorTextRef.current = null
-  }, [date, queryClient, queueDaySave, sendDayWrite])
+  }, [date, queryClient, queueDaySave, saveDay, sendDayWrite])
 
   const {
     data: entry = null,
@@ -386,6 +379,13 @@ export function useJournalEntry(date: string): UseJournalEntryResult {
     staleTime: ENTRY_STALE_TIME,
     gcTime: ENTRY_GC_TIME
   })
+  const outsideEdit = useReplacedOutsideEdit(
+    entry?.id,
+    notice.title,
+    notice.showVersionHistory ?? noVersionHistory
+  )
+  // oxlint-disable-next-line react/refs -- latest-value ref for `saveDay`, declared above the query; not render output
+  outsideEditRef.current = outsideEdit
 
   // Prefetch adjacent dates for smooth navigation
   useEffect(() => {
@@ -409,9 +409,7 @@ export function useJournalEntry(date: string): UseJournalEntryResult {
   }, [date, queryClient])
 
   const updateMutation = useMutation({
-    mutationFn: async (input: JournalSaveInput) => {
-      return journalService.updateEntry(input)
-    },
+    mutationFn: saveDay,
     onSuccess: (updatedEntry) => {
       queryClient.setQueryData(journalKeys.entry(updatedEntry.date), updatedEntry)
       const year = parseInt(updatedEntry.date.slice(0, 4), 10)
@@ -761,10 +759,12 @@ export function useJournalEntry(date: string): UseJournalEntryResult {
     pendingContentRef.current = null
     pendingTagsRef.current = null
     setIsDirty(false)
+    // The day's text is the restored one now: an outside edit held back is no longer replaced.
+    if (entry) outsideEdit.take(entry.id)
     const { data } = await refetch()
     // The page remounts the day's editor on this answer.
     if (currentDateRef.current === date) editorTextRef.current = { date, text: data?.content ?? '' }
-  }, [date, refetch])
+  }, [date, entry, outsideEdit, refetch])
 
   const deleteEntry = useCallback(async (): Promise<{ success: boolean; error?: string }> => {
     deletingRef.current = date
@@ -774,6 +774,7 @@ export function useJournalEntry(date: string): UseJournalEntryResult {
         setIsDirty(false)
         pendingContentRef.current = null
         pendingTagsRef.current = null
+        if (entry) outsideEdit.take(entry.id)
       }
       return result
     } catch (err) {
@@ -783,7 +784,7 @@ export function useJournalEntry(date: string): UseJournalEntryResult {
     } finally {
       deletingRef.current = null
     }
-  }, [date, deleteMutation])
+  }, [date, deleteMutation, entry, outsideEdit])
 
   const retrySave = useCallback(async () => {
     setSaveError(null)
@@ -907,8 +908,11 @@ export function useJournalEntry(date: string): UseJournalEntryResult {
       }
       // Edits not saved yet are the user's newest; they reached no file, so nothing else holds
       // them. Their save writes over the outside edit, which the core keeps as a version
-      // (`app_edit.rs`), as a note's save does.
-      if (pendingContentRef.current !== null || pendingTagsRef.current !== null) return
+      // (`app_edit.rs`), as a note's save does, and the notice tells of it (#7732).
+      if (pendingContentRef.current !== null || pendingTagsRef.current !== null) {
+        outsideEdit.held(event.entry.id, event.entry.content)
+        return
+      }
       queryClient.setQueryData(journalKeys.entry(event.date), event.entry)
       editorTextRef.current = { date: event.date, text: event.entry.content }
       dayChangesRef.current += 1
@@ -975,7 +979,7 @@ export function useJournalEntry(date: string): UseJournalEntryResult {
         if (editorTextRef.current?.date === currentDateRef.current) missed()
       }
     )
-  }, [appendBelowTyping, queryClient, readDayAgain])
+  }, [appendBelowTyping, outsideEdit, queryClient, readDayAgain])
 
   const loadedForDateResult = isLoading || isSeedingFromTemplate ? null : date
 
