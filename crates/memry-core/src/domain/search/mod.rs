@@ -61,8 +61,8 @@
 //! `extract_text` over the body document (chapter 12 §12.1), which is the
 //! core's only document-to-text operation; this module writes no second
 //! extractor. A desktop note whose file the app has not fed into its empty
-//! document yet is read through the feed's converter into a scratch document
-//! first ([`unfed_file`], #7697).
+//! document yet is read, through the shell's vault-file reader, by the feed's
+//! converter into a scratch document first ([`unfed_file`], #7697).
 
 use std::collections::HashSet;
 
@@ -70,6 +70,7 @@ use rusqlite::{Connection, OptionalExtension as _, params};
 
 use crate::api::errors::StorageError;
 use crate::domain::file_text::FileTextOwner;
+use crate::sync::attachments::queue::VaultFiles;
 
 #[cfg(feature = "markdown")]
 pub mod block_refs;
@@ -119,12 +120,13 @@ pub use reindex_pass::{
 pub fn refresh_owner_fts(
     data: &Connection,
     index: &Connection,
+    files: Option<&dyn VaultFiles>,
     owner: &FileTextOwner,
     now_ms: i64,
 ) -> Result<(), StorageError> {
     crate::domain::file_text::validate_owner(owner)?;
     match owner {
-        FileTextOwner::Note { id } => refresh_note_fts(data, index, id, now_ms),
+        FileTextOwner::Note { id } => refresh_note_fts(data, index, files, id, now_ms),
         FileTextOwner::Inbox { id } => inbox::upsert(data, index, id),
     }
 }

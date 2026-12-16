@@ -4378,7 +4378,6 @@ dependencies = [
  "hex",
  "html5ever 0.40.1",
  "insta",
- "libc",
  "libsodium-sys-stable",
  "markup5ever 0.40.0",
  "memry-core",

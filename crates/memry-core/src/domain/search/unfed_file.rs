@@ -10,16 +10,14 @@
 //! same `extract_text`. Once the feed lands, the document has a body and the
 //! row a hash, and the index reads the document again.
 //!
-//! The file is read only the way the app reads a vault file (memry-desktop
-//! `shell::file_open::open_under_root`): a regular file whose real location is
-//! inside the real vault folder, with one hard link, never more than the feed's
-//! size cap. A link out of the vault, a second name for a file elsewhere, a FIFO
-//! or a device is not read, so the index never holds text from outside the
-//! vault and a pass never blocks on a file. On Windows the core has no handle
-//! API for the link count, so no file is read there and an unfed note keeps its
-//! empty body until the app feeds it.
+//! The file is read only through the shell's [`VaultFiles`], which owns the
+//! vault-root rule (memry-desktop `vault::paths::open_vault_file`): a link out
+//! of the vault, a second hard link, a FIFO or a device is not read, so the
+//! index never holds text from outside the vault and a pass never blocks on a
+//! file. A search with no shell behind it (iOS, a test over a bare database)
+//! reads no file, and an unfed note keeps its empty body until the app feeds it.
 
-use std::path::{Component, Path, PathBuf};
+use std::io::Read;
 use std::sync::Arc;
 
 use rusqlite::{Connection, OptionalExtension as _, params};
@@ -33,6 +31,7 @@ use crate::markdown::convert::api::Converter;
 use crate::markdown::frontmatter::split_frontmatter_block;
 use crate::markdown::schema::callout_types::CalloutTypes;
 use crate::markdown::shared::markdown_class::{MarkdownClassThresholds, classify_markdown_content};
+use crate::sync::attachments::queue::VaultFiles;
 
 use super::body_cache::{body_document, crdt_failed};
 use super::failed;
@@ -40,14 +39,14 @@ use super::failed;
 /// The device id the scratch document opens under. It writes no update.
 const READER_DEVICE_ID: &str = "memry-core-indexer";
 
-/// The text of `id`'s file when the file fills its body: a markdown row
-/// without a hash, whose document body is empty. `None` in every other state,
-/// and when the database is not in a vault folder (`<vault>/.memry/core/`), as
-/// on iOS or in a test over a bare database.
-pub(super) fn unfed_file_text(data: &Connection, id: &str) -> Result<Option<String>, StorageError> {
-    let Some(root) = data.path().and_then(|path| vault_root(Path::new(path))) else {
-        return Ok(None);
-    };
+/// The text of `id`'s file, read through `files`, when the file fills its
+/// body: a markdown row without a hash, whose document body is empty. `None`
+/// in every other state.
+pub(super) fn unfed_file_text(
+    data: &Connection,
+    files: &dyn VaultFiles,
+    id: &str,
+) -> Result<Option<String>, StorageError> {
     let row = data
         .query_row(
             "SELECT path FROM note_files
@@ -57,7 +56,7 @@ pub(super) fn unfed_file_text(data: &Connection, id: &str) -> Result<Option<Stri
         )
         .optional()
         .map_err(failed)?;
-    let Some(rel) = row.filter(|rel| is_inside(rel)) else {
+    let Some(rel) = row else {
         return Ok(None);
     };
     if let Some(document) = body_document(data, id)?
@@ -69,7 +68,11 @@ pub(super) fn unfed_file_text(data: &Connection, id: &str) -> Result<Option<Stri
     // Not written yet, gone, unreadable or refused: the walk or the watcher settles the row,
     // and the consumer, which reads the same file, reports a read it could not make. One such
     // file never fails the pass; its note keeps the empty body.
-    let Some(raw) = read_under_root(&root, &rel, thresholds.max_file_bytes as u64) else {
+    let Some(raw) = files
+        .open(&rel)
+        .ok()
+        .and_then(|file| read_at_most(file, thresholds.max_file_bytes as u64))
+    else {
         return Ok(None);
     };
     let raw = String::from_utf8_lossy(&raw).into_owned();
@@ -95,63 +98,12 @@ pub(super) fn unfed_file_text(data: &Connection, id: &str) -> Result<Option<Stri
         .map_err(|error| crdt_failed(id, error))
 }
 
-/// The vault folder of a `data.db` at `<vault>/.memry/core/data.db`, the one
-/// place desktop keeps it (memry-desktop `session::open::core_dir`).
-fn vault_root(data_db: &Path) -> Option<PathBuf> {
-    let core = data_db.parent()?;
-    let memry = core.parent()?;
-    (core.file_name()? == "core" && memry.file_name()? == ".memry")
-        .then(|| memry.parent().map(Path::to_path_buf))
-        .flatten()
-}
-
-/// The bytes of the file `rel` names under `root`, by the rule in the module
-/// doc, or `None` when it is missing, unreadable, refused or over `max` bytes.
-#[cfg(unix)]
-fn read_under_root(root: &Path, rel: &str, max: u64) -> Option<Vec<u8>> {
-    use std::io::Read as _;
-    use std::os::unix::fs::{MetadataExt as _, OpenOptionsExt as _};
-
-    let root = root.canonicalize().ok()?;
-    let resolve = || {
-        root.join(rel)
-            .canonicalize()
-            .ok()
-            .filter(|real| real.starts_with(&root))
-    };
-    let real = resolve()?;
-    // O_NONBLOCK: a FIFO swapped in after the resolve never blocks the open.
-    // O_NOFOLLOW: neither does a link swapped in for the file itself.
-    let file = std::fs::OpenOptions::new()
-        .read(true)
-        .custom_flags(libc::O_NONBLOCK | libc::O_NOFOLLOW)
-        .open(&real)
-        .ok()?;
-    let opened = file.metadata().ok()?;
-    if !opened.is_file() || opened.nlink() != 1 {
-        return None;
-    }
-    // A folder on the way swapped for a link between the resolve and the open: the
-    // path must still resolve inside the root, to the file that was opened.
-    let now = std::fs::metadata(resolve()?).ok()?;
-    if (now.dev(), now.ino()) != (opened.dev(), opened.ino()) {
-        return None;
-    }
+/// The bytes `reader` holds, or `None` when it fails or holds more than `max`:
+/// it never reads past `max + 1`, so an endless file cannot hold the pass.
+fn read_at_most(reader: impl Read, max: u64) -> Option<Vec<u8>> {
     let mut bytes = Vec::new();
-    file.take(max + 1).read_to_end(&mut bytes).ok()?;
+    reader.take(max + 1).read_to_end(&mut bytes).ok()?;
     (bytes.len() as u64 <= max).then_some(bytes)
-}
-
-#[cfg(not(unix))]
-fn read_under_root(_root: &Path, _rel: &str, _max: u64) -> Option<Vec<u8>> {
-    None
-}
-
-/// A vault-relative path that stays inside the vault.
-fn is_inside(rel: &str) -> bool {
-    Path::new(rel)
-        .components()
-        .all(|part| matches!(part, Component::Normal(_)))
 }
 
 #[cfg(test)]
@@ -159,20 +111,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_vault_is_the_folder_holding_memry_core() {
-        assert_eq!(
-            vault_root(Path::new("/v/.memry/core/data.db")),
-            Some(PathBuf::from("/v"))
-        );
-        assert_eq!(vault_root(Path::new("/tmp/x/data.db")), None);
-        assert_eq!(vault_root(Path::new("/v/memry/core/data.db")), None);
-    }
-
-    #[test]
-    fn a_row_path_never_leaves_the_vault() {
-        assert!(is_inside("journal/2026-12-15.md"));
-        assert!(!is_inside("../outside.md"));
-        assert!(!is_inside("/etc/passwd"));
-        assert!(!is_inside("a/../../b.md"));
+    fn rejects_oversize_input_after_reading_only_one_extra_byte() {
+        assert_eq!(read_at_most(&b"body"[..], 4), Some(b"body".to_vec()));
+        let mut input = std::io::repeat(0).take(100);
+        assert_eq!(read_at_most(&mut input, 4), None);
+        assert_eq!(input.limit(), 95);
     }
 }

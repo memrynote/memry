@@ -13,8 +13,10 @@ use std::sync::Arc;
 
 use memry_core::api::auth::LocalDevice;
 use memry_core::api::errors::StorageError;
+use memry_core::api::search::Search;
 use memry_core::api::vault::Vault;
 use memry_core::domain::search::LinkChanges;
+use memry_core::sync::attachments::queue::VaultFiles;
 use memry_desktop::electron_import::profile::locate_profile;
 use memry_desktop::notes::error::{NotesError, kept_is_retryable};
 use memry_desktop::seams::secure_store::{DevicePublicError, read_device_public};
@@ -22,6 +24,7 @@ use memry_desktop::session::{
     HeadlessDomain, HeadlessDomainOpen, HeadlessOpen, HeadlessWriter, HeadlessWriterError,
     HeadlessWriterOpen, open_headless, open_headless_domain, open_headless_writer,
 };
+use memry_desktop::sync::attachments::vault_files::DesktopVaultFiles;
 use memry_desktop::vault::config::{self, ConfigRead};
 
 use crate::registry::normalize;
@@ -57,6 +60,16 @@ pub struct VaultContext {
     pub cwd: PathBuf,
     /// The app data folder ([`CliDeps::data_dir`]), for what the app keeps beside the registry.
     pub data_dir: Option<PathBuf>,
+}
+
+impl VaultContext {
+    /// The vault's search over its index as the app keeps it
+    /// ([`Vault::search_keeping_index`]), which reads a note file the app has not fed through
+    /// the app's vault-file rule ([`DesktopVaultFiles`]).
+    pub fn search_keeping_index(&self) -> Result<Arc<Search>, StorageError> {
+        let files: Arc<dyn VaultFiles> = Arc::new(DesktopVaultFiles::new(self.root.clone()));
+        self.vault.search_keeping_index(Some(files))
+    }
 }
 
 /// The app-level guard. A profile search that fails blocks: the data it could not look at may
@@ -237,7 +250,7 @@ pub fn index_written(vault: &VaultContext) {
 const INDEX_WRITTEN_FOR: std::time::Duration = std::time::Duration::from_secs(1);
 
 fn index_written_until(vault: &VaultContext, stop: &dyn Fn() -> bool) {
-    let indexed = (vault.vault.search_keeping_index())
+    let indexed = (vault.search_keeping_index())
         .and_then(|search| search.reindex_until(stop, &mut LinkChanges::default()));
     if let Err(error) = indexed
         && !error.is_busy()
@@ -331,29 +344,32 @@ mod tests {
         .map(String::from)
         .to_vec();
         assert_eq!(crate::run_cli(&args, &mut Quiet, &deps), 0);
-        let (vault, _writer) = open_writer("vault", &deps).unwrap();
-        let next_pass = || {
-            let search = vault.vault.search_keeping_index().unwrap();
+        // Drops `index.db` while no vault is open (an open holds it, and Windows deletes no file
+        // a process holds), then opens the writer, runs the pass after a write until `stop`,
+        // and answers what the next pass did.
+        let pass_then_next = |stop: &dyn Fn() -> bool| {
+            for name in ["index.db", "index.db-wal", "index.db-shm"] {
+                match std::fs::remove_file(dir.path().join("vault/.memry/core").join(name)) {
+                    Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
+                        panic!("{name}: {error}")
+                    }
+                    _ => {}
+                }
+            }
+            let (vault, _writer) = open_writer("vault", &deps).unwrap();
+            index_written_until(&vault, stop);
+            let search = vault.search_keeping_index().unwrap();
             search.reindex_counts().unwrap()
         };
-        let drop_index = || {
-            for name in ["index.db", "index.db-wal", "index.db-shm"] {
-                let _ = std::fs::remove_file(vault.root.join(".memry/core").join(name));
-            }
-        };
 
-        drop_index();
-        index_written_until(&vault, &|| true);
-        let next = next_pass();
+        let next = pass_then_next(&|| true);
         assert!(
             next.full,
             "the stopped pass left the full pass owed: {next:?}"
         );
         assert_eq!(next.notes_indexed, 1, "and the note to it");
 
-        drop_index();
-        index_written_until(&vault, &|| false);
-        let next = next_pass();
+        let next = pass_then_next(&|| false);
         assert!(
             !next.full,
             "the pass that ran out did the full pass: {next:?}"

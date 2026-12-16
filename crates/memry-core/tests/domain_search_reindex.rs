@@ -135,7 +135,7 @@ fn r5425_b_a_resume_point_from_another_stamps_or_index_version_is_ignored() {
         }
         let stop = || meta(&index, search::RESUME_KEY).is_some();
         assert_eq!(
-            search::reindex_until(&data, &index, NOW, &stop).expect("reindex"),
+            search::reindex_until(&data, &index, None, NOW, &stop).expect("reindex"),
             None
         );
         let raw = meta(&index, search::RESUME_KEY).expect("a resume point");
@@ -173,7 +173,7 @@ fn r5425_c_tasks_stay_searchable_during_a_full_pass() {
     bump_stamps(&index);
     let stop = || meta(&index, search::RESUME_KEY).is_some();
     assert_eq!(
-        search::reindex_until(&data, &index, NOW + 1, &stop).expect("reindex"),
+        search::reindex_until(&data, &index, None, NOW + 1, &stop).expect("reindex"),
         None
     );
     assert!(
@@ -200,7 +200,7 @@ fn r5425_d_a_pass_overlapped_by_another_never_doubles_a_row() {
         r#"{"title":"Ferry timetable v2","projectId":"p"}"#,
         NOW + 1,
     );
-    let mut first = search::ReindexPass::plan(&data, &index).expect("plan");
+    let mut first = search::ReindexPass::plan(&data, &index, None).expect("plan");
     search::reindex(&data, &index, NOW + 2).expect("the other pass");
     loop {
         match first.batch(&data, &index, NOW + 3, &|| false) {

@@ -3,9 +3,8 @@
 //! into the note's document later; until then the index reads the file. A note whose document
 //! has a body (one the app made or fed) is indexed from the document, as before, and a later
 //! append to its file is found once the app has fed it. The index reads a file only the way the
-//! app reads one (`open_under_root`): never through a link out of the vault, a second hard link,
-//! a FIFO or a device. Windows reads none (no link count in the core), so the body waits for the
-//! app there.
+//! app reads one, through the app's own reader (`open_vault_file`): never through a link out of
+//! the vault, a second hard link, a FIFO or a device.
 
 #[path = "../../memry-desktop/tests/device_key/mod.rs"]
 mod device_key;
@@ -29,9 +28,7 @@ use memry_desktop::vault::consumer::identity::NoteIdentity;
 use serde_json::Value;
 use vault_env::Env;
 
-#[cfg(unix)]
 const DAY: &str = "2026-12-15";
-#[cfg(unix)]
 const DAY_ID: &str = "j2026-12-15";
 
 /// The public half of [`device_key::with_device_key`]'s key, as the app writes it.
@@ -112,7 +109,6 @@ fn drop_index(vault: &Path) {
 
 /// #7697's repro: a note made through `--stdin-json`, then `vault reindex`, finds its body word
 /// and its title; a journal day appended to, then a reindex, finds its word.
-#[cfg(unix)]
 #[test]
 fn the_7697_repro_finds_note_and_journal_bodies() {
     let (_tmp, app_data, vault) = sandbox();
@@ -143,7 +139,6 @@ fn the_7697_repro_finds_note_and_journal_bodies() {
 
 /// The write itself indexes: each word is found with no reindex, an append to a note or day the
 /// command line made included.
-#[cfg(unix)]
 #[test]
 fn a_command_line_write_is_found_with_no_reindex() {
     let (_tmp, app_data, vault) = sandbox();
@@ -180,7 +175,6 @@ fn a_command_line_write_is_found_with_no_reindex() {
 }
 
 /// A rebuilt index reads each file the app has not fed, its frontmatter left out.
-#[cfg(unix)]
 #[test]
 fn a_rebuilt_index_reads_the_files_the_app_has_not_fed() {
     let (_tmp, app_data, vault) = sandbox();
@@ -242,7 +236,6 @@ fn an_unreadable_file_does_not_fail_the_index() {
 
 /// A write with `index.db` gone owes a full pass, and the pass after the write is bounded
 /// (`index_written`); on a small vault it finishes, and the new note and the old one are found.
-#[cfg(unix)]
 #[test]
 fn a_write_with_the_index_gone_finds_the_new_note() {
     let (_tmp, app_data, vault) = sandbox();
@@ -267,28 +260,9 @@ fn a_write_with_the_index_gone_finds_the_new_note() {
     );
 }
 
-/// On Windows the index reads no file the app has not fed: the note is found by its title, and
-/// its body once the app feeds it.
-#[cfg(windows)]
-#[test]
-fn on_windows_a_file_the_app_has_not_fed_is_not_read() {
-    let (_tmp, app_data, vault) = sandbox();
-    let note = cli(
-        &app_data,
-        &vault,
-        &["notes", "create", "Plain", "--content", "windowsbody"],
-    );
-    assert!(found(&app_data, &vault, "windowsbody").is_empty());
-    assert_eq!(
-        found(&app_data, &vault, "Plain"),
-        [note["id"].as_str().unwrap()]
-    );
-}
-
 /// A command-line note whose file was replaced by `swap(outside, file)` after the write, with
 /// `index.db` gone: the sandbox, its app data, its vault, the note's id. `outside` is a file
 /// outside the vault holding `outsidesecret`.
-#[cfg(unix)]
 fn swapped_note(swap: impl FnOnce(&Path, &Path)) -> (tempfile::TempDir, PathBuf, PathBuf, String) {
     let (tmp, app_data, vault) = sandbox();
     let note = cli(
@@ -318,7 +292,6 @@ fn a_note_file_linked_out_of_the_vault_is_not_read() {
 }
 
 /// A note file that is a second hard link to a file outside the vault is not read.
-#[cfg(unix)]
 #[test]
 fn a_hard_linked_note_file_is_not_read() {
     let (_tmp, app_data, vault, id) =

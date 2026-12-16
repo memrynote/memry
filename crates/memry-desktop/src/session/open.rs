@@ -10,6 +10,7 @@ use memry_core::api::vault::Vault;
 use memry_core::domain::notes::identity::Origin;
 use memry_core::storage::OpenOptions;
 use memry_core::storage::recovery_prune::prune_settled;
+use memry_core::sync::attachments::queue::VaultFiles;
 use uuid::Uuid;
 
 use super::projection::{CancelToken, DEFAULT_QUEUE_LIMIT, ProjectionRuntime};
@@ -19,6 +20,7 @@ use super::{
     VaultMigrator, VaultOpened, lock,
 };
 use crate::registry::vaults::basename;
+use crate::sync::attachments::vault_files::DesktopVaultFiles;
 use crate::sync::first_sync_running::FirstSyncRunning;
 use crate::vault::config::{applied_exclude_patterns, invalidate_vault_config_cache};
 use crate::vault::init::{CountLimits, count_markdown_files, init_vault, is_vault_initialized};
@@ -130,7 +132,8 @@ impl Session {
             other => SessionError::Storage(other),
         })?;
         record_origin(path, &vault)?;
-        let (search, index_reason) = vault.search_reporting()?;
+        let files: Arc<dyn VaultFiles> = Arc::new(DesktopVaultFiles::new(path.to_path_buf()));
+        let (search, index_reason) = vault.search_reporting(Some(files))?;
         if let Some(reason) = &index_reason {
             self.emit(SessionEvent::IndexRecovered {
                 reason: reason.clone(),

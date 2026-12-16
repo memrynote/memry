@@ -104,7 +104,7 @@ fn stats(vault: &VaultContext) -> Result<SearchStats, CliError> {
 /// The vault's search over its index as the app keeps it: an index that needs a rebuild is
 /// left for the app.
 pub(crate) fn search(vault: &VaultContext) -> Result<Arc<Search>, CliError> {
-    vault.vault.search_keeping_index().map_err(index_unreadable)
+    vault.search_keeping_index().map_err(index_unreadable)
 }
 
 /// A read of the search index that failed: the app repairs it, the command line does not.
