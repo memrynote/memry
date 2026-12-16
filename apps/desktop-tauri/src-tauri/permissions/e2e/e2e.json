@@ -70,6 +70,7 @@
           "e2e_traffic_lights",
           "e2e_tray_probe",
           "e2e_trigger_crash",
+          "e2e_trigger_deep_link",
           "e2e_trigger_shutdown_overrun",
           "e2e_tuck_and_open_sticky",
           "e2e_updater_hook_calls",

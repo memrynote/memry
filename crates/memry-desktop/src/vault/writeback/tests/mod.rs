@@ -27,7 +27,7 @@ use super::{Keep, Outcome, Pass};
 use crate::vault::app_edit::OwnFiles;
 use crate::vault::consumer::converter_for;
 use crate::vault::consumer::rows::{RowOwner, RowStat, now_ms};
-use crate::vault::consumer::tests::with_device_key;
+use crate::vault::consumer::test_device::with_device_key;
 use crate::vault::consumer::{Applied, ChangeSource};
 use crate::vault::embeds::Resolved;
 use crate::vault::file_types::FileType;

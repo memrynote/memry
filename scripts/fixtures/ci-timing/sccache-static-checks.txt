@@ -1,0 +1,19 @@
+2026-12-15T18:07:27.6737865Z Cache hits (Assembler)                2
+2026-12-15T18:07:27.6738244Z Cache hits (C/C++)                   58
+2026-12-15T18:07:27.6738666Z Cache hits (Rust)                   659
+2026-12-15T18:07:27.6739231Z Cache misses                        109
+2026-12-15T18:07:27.6739808Z Cache misses (Assembler)             13
+2026-12-15T18:07:27.6740399Z Cache misses (C/C++)                 38
+2026-12-15T18:07:27.6740959Z Cache misses (Rust)                  58
+2026-12-15T18:07:27.6741562Z Cache hits rate                   86.84 %
+2026-12-15T18:07:27.6742377Z Cache hits rate (Assembler)       13.33 %
+2026-12-15T18:07:27.6742950Z Cache hits rate (C/C++)           60.42 %
+2026-12-15T18:07:27.6743566Z Cache hits rate (Rust)            91.91 %
+2026-12-15T18:07:27.6744140Z Cache timeouts                        0
+2026-12-15T18:07:27.6744652Z Cache read errors                     0
+2026-12-15T18:07:27.6744999Z Forced recaches                       0
+2026-12-15T18:07:27.6745330Z Cache write errors                  109
+2026-12-15T18:07:27.6745665Z Cache errors                          0
+2026-12-15T18:07:27.6746006Z Compilations                        109
+2026-12-15T18:07:27.6746334Z Compilation failures                  5
+2026-12-15T18:07:27.6746675Z Non-cacheable compilations            0

@@ -115,6 +115,25 @@ fn a_filed_pdf_is_read_page_by_page_into_its_search_row() {
 }
 
 #[test]
+fn a_pdf_added_to_an_open_vault_becomes_searchable_by_its_text() {
+    let mut f = ft(&[("seed.md", b"# Seed\n\nInitial breadcrumb.\n")]);
+    f.until("the initial search index", |f| {
+        !f.found("breadcrumb").is_empty()
+    });
+    f.pdf
+        .pages
+        .lock()
+        .unwrap()
+        .insert("moodboard.pdf".into(), pages(&[Ok("Terracotta tiles")]));
+
+    let id = f.write_note("moodboard.pdf", "%PDF moodboard");
+    assert_eq!(f.settled_job(&own(&id)).status, FileTextJobStatus::Done);
+    f.until("the extracted PDF text in search", |f| {
+        f.found("terracotta") == [id.clone()]
+    });
+}
+
+#[test]
 fn three_unreadable_pages_in_a_row_fail_the_job_and_stop_the_read() {
     let f = ft(&[("bad.pdf", b"%PDF")]);
     f.pdf.pages.lock().unwrap().insert(

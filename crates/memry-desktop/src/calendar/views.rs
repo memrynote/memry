@@ -92,6 +92,16 @@ pub enum CalendarEventColor {
     Graphite,
 }
 
+/// The user's reply to an invite (`CalendarEventAttendeeRecord.responseStatus`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub enum CalendarResponseStatus {
+    NeedsAction,
+    Declined,
+    Tentative,
+    Accepted,
+}
+
 impl CalendarEventColor {
     pub fn name(self) -> String {
         serde_json::to_value(self)
@@ -181,6 +191,9 @@ pub struct CalendarProjectionItemView {
     pub display_color: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     #[specta(optional)]
+    pub response_status: Option<CalendarResponseStatus>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
     pub task: Option<CalendarTaskMetaView>,
 }
 
@@ -237,6 +250,7 @@ impl CalendarProjectionItemView {
             is_occurrence: item.is_occurrence.then_some(true),
             color: item.color.as_deref().and_then(parse),
             display_color: item.display_color,
+            response_status: item.response_status.as_deref().and_then(parse),
             task: item.task.map(|t| CalendarTaskMetaView {
                 project_id: t.project_id,
                 status_id: t.status_id,

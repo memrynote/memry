@@ -20,7 +20,7 @@
 //! Nothing here touches a note row: the watcher finds each file as it finds any file added to
 //! the vault, and indexes it.
 //!
-//! [`ImportGrants::admit`]: crate::import::source_paths::ImportGrants::admit
+//! [`ImportGrants::admit`]: crate::shell::source_paths::ImportGrants::admit
 
 use std::path::{Path, PathBuf};
 
@@ -30,9 +30,9 @@ use super::error::NotesError;
 use super::folders::vault_folder;
 use super::moves::disk_spelling;
 use super::service::NotesService;
-use crate::import::source_paths::ImportSource;
 use crate::locks::Locks;
 use crate::session::OpenVault;
+use crate::shell::source_paths::ImportSource;
 use crate::vault::activity::{ActivityInput, ActivityKind, ActivitySource};
 use crate::vault::config::read_vault_config;
 use crate::vault::file_types::{FileType, extension, file_type_of_extension};

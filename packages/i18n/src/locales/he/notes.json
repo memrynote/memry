@@ -1086,6 +1086,8 @@
     "selectPageSize": "בחירת גודל עמוד",
     "options": "אפשרויות",
     "includeMetadata": "הכללת מטא-נתונים (תגיות, תאריכים)",
+    "includeProperties": "כלול מאפיינים",
+    "includeComments": "כלול תגובות",
     "exporting": "מייצא…",
     "exported": "הייצוא הושלם!",
     "export": "ייצוא",

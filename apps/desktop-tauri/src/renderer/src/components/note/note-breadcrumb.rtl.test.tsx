@@ -8,10 +8,11 @@ import { render, screen } from '@testing-library/react'
 import { I18nextProvider } from 'react-i18next'
 import type { i18n as I18nInstance } from 'i18next'
 import { createRendererI18n } from '@memry/i18n/renderer'
+import { TabProvider } from '@/contexts/tabs'
 import { NoteBreadcrumb } from './note-breadcrumb'
 
-vi.mock('@/contexts/tabs', () => ({
-  useTabs: () => ({ openTab: vi.fn() })
+vi.mock('@/hooks/use-general-settings', () => ({
+  useGeneralSettings: () => ({ settings: { openPagesInNewTab: false } })
 }))
 
 let i18nEn: I18nInstance
@@ -27,7 +28,8 @@ describe('note breadcrumb in RTL', () => {
         <I18nextProvider i18n={i18nEn}>
           <NoteBreadcrumb notePath="notes/Projects/Plan.md" noteTitle="Plan" />
         </I18nextProvider>
-      </div>
+      </div>,
+      { wrapper: TabProvider }
     )
 
     const back = screen.getByRole('button', {

@@ -28,7 +28,7 @@ use crate::sync::outbox;
 
 use super::colors::{color_id_for_event_color, event_color_from_id};
 use super::merge::{EVENT_SYNCABLE_FIELDS, field_clocks_or_seed};
-use super::projection::provider_supports_write;
+use super::projection::source_supports_write;
 use super::{BINDING_TYPE, EVENT_TYPE, EXTERNAL_TYPE};
 
 /// `CreateCalendarEventSchema`.
@@ -327,18 +327,18 @@ pub fn promote(
         .and_then(Value::as_str)
         .unwrap_or_default()
         .to_owned();
-    let source: Option<(String, String)> = tx
+    let source: Option<(String, String, Option<String>)> = tx
         .query_row(
-            "SELECT provider, remote_id FROM calendar_sources WHERE id = ?1 AND deleted_at IS NULL",
+            "SELECT provider, remote_id, metadata FROM calendar_sources WHERE id = ?1 AND deleted_at IS NULL",
             [&source_id],
-            |row| Ok((row.get(0)?, row.get(1)?)),
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
         )
         .optional()
         .map_err(failed)?;
-    let Some((provider, remote_calendar_id)) = source else {
+    let Some((provider, remote_calendar_id, metadata)) = source else {
         return Ok(Err(PromoteRefusal::SourceMissing));
     };
-    if !provider_supports_write(&provider) {
+    if !source_supports_write(&provider, metadata.as_deref()) {
         return Ok(Err(PromoteRefusal::ReadOnly));
     }
     let at = iso(now_ms)?;

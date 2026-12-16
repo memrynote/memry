@@ -403,7 +403,7 @@ mod tests {
     use crate::registry::{AppConfig, VaultRegistry};
     use crate::services::inbox_items::CaptureTextInput;
     use crate::session::{OpenSource, Session};
-    use crate::vault::consumer::tests::with_device_key;
+    use crate::vault::consumer::test_device::with_device_key;
 
     struct Capture(Arc<Mutex<Vec<u8>>>);
 

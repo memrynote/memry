@@ -113,6 +113,22 @@ pub fn register_stages() {
     startup::register(Stage::Plugins, "e2e driver", log_driver);
     startup::register(Stage::Plugins, "e2e dialog queue", manage_dialog_queue);
     startup::register(Stage::Handlers, "e2e forced failure", force_startup_failure);
+    startup::register(Stage::Handlers, "e2e launch link", hand_launch_link);
+}
+
+/// `MEMRY_TEST_DEEP_LINK_URL` hands a `memry://` URL to the router before the main window exists,
+/// as the OS does with a link that starts the app (`RunEvent::Opened` on macOS, the argument on
+/// Windows and Linux).
+fn hand_launch_link(app: &AppHandle<Wry>) -> Result<(), CommandError> {
+    let env = app.state::<LaunchEnv>();
+    if !E2eGate::from_env(&env).is_open() {
+        return Ok(());
+    }
+    if let Some(url) = env.get("MEMRY_TEST_DEEP_LINK_URL") {
+        app.state::<crate::deep_link::DeepLinkRouter>()
+            .handle(app, url);
+    }
+    Ok(())
 }
 
 /// `MEMRY_TEST_FORCE_STARTUP_THROW=1` fails startup before the main window exists, the failure

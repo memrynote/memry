@@ -72,6 +72,10 @@ pub enum VaultNotice {
     ConfigUnreadable {
         path: String,
     },
+    FieldRenameStopped {
+        from: String,
+        to: String,
+    },
     WatchLimit,
     UndecidedFiles {
         paths: Vec<String>,
@@ -415,6 +419,7 @@ fn listed_kind(notice: &VaultNotice) -> Option<ListKind> {
         VaultNotice::MovesWait { .. } => Some(ListKind::Moving),
         VaultNotice::JournalDaysRenamed { .. } => Some(ListKind::Renamed),
         VaultNotice::ConfigUnreadable { .. }
+        | VaultNotice::FieldRenameStopped { .. }
         | VaultNotice::WatchLimit
         | VaultNotice::JournalDaysHeld { .. }
         | VaultNotice::JournalChangeWaits { .. }

@@ -45,8 +45,8 @@ pub enum NotesError {
     InvalidTitle,
     #[error("a note takes at most 50 tags of at most 50 characters each")]
     InvalidTags,
-    /// A `notes:update` named a frontmatter key Memry writes through its own edit, `owner`.
-    #[error("the frontmatter key `{key}` is written through {owner}, not notes_update")]
+    /// The requested edit would change a key managed by another operation.
+    #[error("the frontmatter key `{key}` is written through {owner}")]
     ManagedKey {
         key: &'static str,
         owner: &'static str,

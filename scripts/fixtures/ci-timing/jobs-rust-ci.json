@@ -1,0 +1,202 @@
+[
+  {
+    "id": 152746810096,
+    "name": "CI tier",
+    "conclusion": "success",
+    "created_at": "2026-12-15T17:23:55Z",
+    "started_at": "2026-12-15T17:23:58Z",
+    "completed_at": "2026-12-15T17:24:13Z"
+  },
+  {
+    "id": 152747049166,
+    "name": "Rust budget (ubuntu-22.04)",
+    "conclusion": "success",
+    "created_at": "2026-12-15T17:24:13Z",
+    "started_at": "2026-12-15T17:24:20Z",
+    "completed_at": "2026-12-15T17:41:51Z"
+  },
+  {
+    "id": 152747049190,
+    "name": "Rust tests build (ubuntu-22.04)",
+    "conclusion": "success",
+    "created_at": "2026-12-15T17:24:13Z",
+    "started_at": "2026-12-15T17:24:16Z",
+    "completed_at": "2026-12-15T17:40:01Z"
+  },
+  {
+    "id": 152747049194,
+    "name": "Rust lint (ubuntu-22.04)",
+    "conclusion": "success",
+    "created_at": "2026-12-15T17:24:13Z",
+    "started_at": "2026-12-15T17:24:19Z",
+    "completed_at": "2026-12-15T17:40:25Z"
+  },
+  {
+    "id": 152747049294,
+    "name": "Article-extraction vectors are current",
+    "conclusion": "success",
+    "created_at": "2026-12-15T17:24:13Z",
+    "started_at": "2026-12-15T17:24:16Z",
+    "completed_at": "2026-12-15T17:25:48Z"
+  },
+  {
+    "id": 152747049385,
+    "name": "Rust seams (ubuntu-22.04)",
+    "conclusion": "success",
+    "created_at": "2026-12-15T17:24:13Z",
+    "started_at": "2026-12-15T17:24:16Z",
+    "completed_at": "2026-12-15T17:43:42Z"
+  },
+  {
+    "id": 152747052956,
+    "name": "Rust tests build (${{ matrix.os }})",
+    "conclusion": "skipped",
+    "created_at": "2026-12-15T17:24:14Z",
+    "started_at": "2026-12-15T17:24:14Z",
+    "completed_at": "2026-12-15T17:24:13Z"
+  },
+  {
+    "id": 152747053047,
+    "name": "Rust tests build (${{ matrix.os }})",
+    "conclusion": "skipped",
+    "created_at": "2026-12-15T17:24:14Z",
+    "started_at": "2026-12-15T17:24:14Z",
+    "completed_at": "2026-12-15T17:24:13Z"
+  },
+  {
+    "id": 152747054211,
+    "name": "Rust tests ${{ matrix.partition }} (${{ matrix.os }})",
+    "conclusion": "skipped",
+    "created_at": "2026-12-15T17:24:14Z",
+    "started_at": "2026-12-15T17:24:14Z",
+    "completed_at": "2026-12-15T17:24:13Z"
+  },
+  {
+    "id": 152747054216,
+    "name": "Rust tests build (${{ matrix.os }})",
+    "conclusion": "skipped",
+    "created_at": "2026-12-15T17:24:14Z",
+    "started_at": "2026-12-15T17:24:14Z",
+    "completed_at": "2026-12-15T17:24:13Z"
+  },
+  {
+    "id": 152747054692,
+    "name": "Rust ml-worker (ubuntu-22.04-arm)",
+    "conclusion": "skipped",
+    "created_at": "2026-12-15T17:24:14Z",
+    "started_at": "2026-12-15T17:24:14Z",
+    "completed_at": "2026-12-15T17:24:13Z"
+  },
+  {
+    "id": 152747054760,
+    "name": "iOS unit tests build",
+    "conclusion": "skipped",
+    "created_at": "2026-12-15T17:24:14Z",
+    "started_at": "2026-12-15T17:24:14Z",
+    "completed_at": "2026-12-15T17:24:13Z"
+  },
+  {
+    "id": 152747054793,
+    "name": "Rust tests ${{ matrix.partition }} (${{ matrix.os }})",
+    "conclusion": "skipped",
+    "created_at": "2026-12-15T17:24:14Z",
+    "started_at": "2026-12-15T17:24:14Z",
+    "completed_at": "2026-12-15T17:24:13Z"
+  },
+  {
+    "id": 152747055965,
+    "name": "iOS unit tests (${{ matrix.shard }}/4)",
+    "conclusion": "skipped",
+    "created_at": "2026-12-15T17:24:14Z",
+    "started_at": "2026-12-15T17:24:14Z",
+    "completed_at": "2026-12-15T17:24:13Z"
+  },
+  {
+    "id": 152747056123,
+    "name": "Rust tests ${{ matrix.partition }} (${{ matrix.os }})",
+    "conclusion": "skipped",
+    "created_at": "2026-12-15T17:24:14Z",
+    "started_at": "2026-12-15T17:24:14Z",
+    "completed_at": "2026-12-15T17:24:13Z"
+  },
+  {
+    "id": 152747057663,
+    "name": "Generated Swift bindings are current",
+    "conclusion": "skipped",
+    "created_at": "2026-12-15T17:24:14Z",
+    "started_at": "2026-12-15T17:24:14Z",
+    "completed_at": "2026-12-15T17:24:13Z"
+  },
+  {
+    "id": 152759198094,
+    "name": "Rust tests 1/6 (ubuntu-22.04)",
+    "conclusion": "success",
+    "created_at": "2026-12-15T17:40:01Z",
+    "started_at": "2026-12-15T17:40:09Z",
+    "completed_at": "2026-12-15T17:47:17Z"
+  },
+  {
+    "id": 152759198148,
+    "name": "Rust tests 5/6 (ubuntu-22.04)",
+    "conclusion": "success",
+    "created_at": "2026-12-15T17:40:01Z",
+    "started_at": "2026-12-15T17:40:04Z",
+    "completed_at": "2026-12-15T17:46:12Z"
+  },
+  {
+    "id": 152759198175,
+    "name": "Rust tests 4/6 (ubuntu-22.04)",
+    "conclusion": "success",
+    "created_at": "2026-12-15T17:40:01Z",
+    "started_at": "2026-12-15T17:40:04Z",
+    "completed_at": "2026-12-15T17:46:12Z"
+  },
+  {
+    "id": 152759198254,
+    "name": "Rust tests 6/6 (ubuntu-22.04)",
+    "conclusion": "success",
+    "created_at": "2026-12-15T17:40:01Z",
+    "started_at": "2026-12-15T17:40:04Z",
+    "completed_at": "2026-12-15T17:49:29Z"
+  },
+  {
+    "id": 152759198290,
+    "name": "Rust tests 3/6 (ubuntu-22.04)",
+    "conclusion": "success",
+    "created_at": "2026-12-15T17:40:01Z",
+    "started_at": "2026-12-15T17:40:04Z",
+    "completed_at": "2026-12-15T17:46:38Z"
+  },
+  {
+    "id": 152759198520,
+    "name": "Rust tests 2/6 (ubuntu-22.04)",
+    "conclusion": "success",
+    "created_at": "2026-12-15T17:40:01Z",
+    "started_at": "2026-12-15T17:40:04Z",
+    "completed_at": "2026-12-15T17:48:02Z"
+  },
+  {
+    "id": 152766276601,
+    "name": "Rust CI gate",
+    "conclusion": "success",
+    "created_at": "2026-12-15T17:49:29Z",
+    "started_at": "2026-12-15T17:49:32Z",
+    "completed_at": "2026-12-15T17:49:36Z"
+  },
+  {
+    "id": 152766279675,
+    "name": "Report flaky tests",
+    "conclusion": "skipped",
+    "created_at": "2026-12-15T17:49:30Z",
+    "started_at": "2026-12-15T17:49:30Z",
+    "completed_at": "2026-12-15T17:49:29Z"
+  },
+  {
+    "id": 152766373317,
+    "name": "Report a scheduled failure",
+    "conclusion": "skipped",
+    "created_at": "2026-12-15T17:49:37Z",
+    "started_at": "2026-12-15T17:49:37Z",
+    "completed_at": "2026-12-15T17:49:37Z"
+  }
+]

@@ -29,64 +29,64 @@ use super::{SupervisorParts, SyncSupervisor};
 pub(crate) use crate::session::lock;
 
 /// One pass takes this long on the fake, so a request can land while it runs.
-pub(crate) const PASS: Duration = Duration::from_millis(50);
+pub const PASS: Duration = Duration::from_millis(50);
 /// How long each pass reports its push took: less than the whole pass.
-pub(crate) const PASS_PUSH: Duration = Duration::from_millis(7);
+pub const PASS_PUSH: Duration = Duration::from_millis(7);
 
 #[derive(Default)]
-pub(crate) struct FakeDriver {
-    pub(crate) passes: Mutex<Vec<PassTrigger>>,
+pub struct FakeDriver {
+    pub passes: Mutex<Vec<PassTrigger>>,
     /// When each pass started.
-    pub(crate) starts: Mutex<Vec<Instant>>,
-    pub(crate) paused: AtomicBool,
-    pub(crate) entitled: Mutex<Option<bool>>,
+    pub starts: Mutex<Vec<Instant>>,
+    pub paused: AtomicBool,
+    pub entitled: Mutex<Option<bool>>,
     /// Errors the next passes fail with, in order.
-    pub(crate) errors: Mutex<Vec<SyncError>>,
+    pub errors: Mutex<Vec<SyncError>>,
     /// The last reading, kept across passes as `PolicyTier` keeps it.
-    pub(crate) clock: Mutex<Option<ServerClock>>,
+    pub clock: Mutex<Option<ServerClock>>,
     /// A pass reads the server clock this far behind the local one, as a status poll does.
-    pub(crate) skew_ms: Mutex<Option<i64>>,
+    pub skew_ms: Mutex<Option<i64>>,
     /// Passes end `Refused` with no error, as a non-envelope pull body does.
-    pub(crate) refuse: AtomicBool,
+    pub refuse: AtomicBool,
     /// The next pass panics.
-    pub(crate) panic_next: AtomicBool,
+    pub panic_next: AtomicBool,
     /// Passes stop at the page cap with more on the server.
-    pub(crate) has_more: AtomicBool,
+    pub has_more: AtomicBool,
     /// Sockets end at once with this; `None` holds them quietly until stopped.
-    pub(crate) socket_end: Mutex<Option<SocketEnd>>,
+    pub socket_end: Mutex<Option<SocketEnd>>,
     /// Sockets opened.
-    pub(crate) sockets: AtomicUsize,
+    pub sockets: AtomicUsize,
     /// Sockets running now, and stops asked of them.
-    pub(crate) live: Arc<AtomicUsize>,
-    pub(crate) socket_stops: Arc<AtomicUsize>,
+    pub live: Arc<AtomicUsize>,
+    pub socket_stops: Arc<AtomicUsize>,
     /// Passes that ran to their end, not aborted.
-    pub(crate) finished: AtomicUsize,
+    pub finished: AtomicUsize,
     /// Each pass waits here before it pushes, when set.
-    pub(crate) hold: Mutex<Option<Arc<tokio::sync::Notify>>>,
+    pub hold: Mutex<Option<Arc<tokio::sync::Notify>>>,
     /// Rows each pass reports pushed.
-    pub(crate) pushed_items: AtomicUsize,
-    pub(crate) observers: Mutex<Vec<Arc<dyn memry_core::sync::driver::ApplyObserver>>>,
+    pub pushed_items: AtomicUsize,
+    pub observers: Mutex<Vec<Arc<dyn memry_core::sync::driver::ApplyObserver>>>,
     /// A snapshot is due until a pass pushes it.
-    pub(crate) snapshot_due: AtomicBool,
+    pub snapshot_due: AtomicBool,
     /// Rounds of due snapshots pushed, and final rounds.
-    pub(crate) snapshot_rounds: AtomicUsize,
-    pub(crate) final_rounds: AtomicUsize,
+    pub snapshot_rounds: AtomicUsize,
+    pub final_rounds: AtomicUsize,
     /// The vault has not finished a first sync: the next pass is one.
-    pub(crate) fresh: AtomicBool,
-    pub(crate) first_syncs: AtomicUsize,
+    pub fresh: AtomicBool,
+    pub first_syncs: AtomicUsize,
     /// The next first sync fails with this after its first progress.
-    pub(crate) first_sync_error: Mutex<Option<SyncError>>,
+    pub first_sync_error: Mutex<Option<SyncError>>,
     /// Every first sync fails with `first_sync_error`, as one body the server keeps refusing.
-    pub(crate) first_sync_keeps_failing: AtomicBool,
+    pub first_sync_keeps_failing: AtomicBool,
     /// The next this many passes end with bodies their budget left due.
-    pub(crate) bodies_left: AtomicUsize,
+    pub bodies_left: AtomicUsize,
     /// What the backend hands the loop for its first syncs, and whether each saw it held.
-    pub(crate) first_sync_running: FirstSyncRunning,
-    pub(crate) held_in_first_sync: Mutex<Vec<bool>>,
+    pub first_sync_running: FirstSyncRunning,
+    pub held_in_first_sync: Mutex<Vec<bool>>,
 }
 
 impl FakeDriver {
-    pub(crate) fn passes(&self) -> usize {
+    pub fn passes(&self) -> usize {
         lock(&self.passes).len()
     }
 
@@ -288,28 +288,28 @@ impl RealtimeSocket for FakeSocket {
     }
 }
 
-pub(crate) struct FakeBackend {
-    pub(crate) driver: Arc<FakeDriver>,
-    pub(crate) signed_in: AtomicBool,
+pub struct FakeBackend {
+    pub driver: Arc<FakeDriver>,
+    pub signed_in: AtomicBool,
     /// The gate read waits while set, as a keychain access prompt nobody has answered yet.
-    pub(crate) stall_facts: AtomicBool,
+    pub stall_facts: AtomicBool,
     /// The keychain does not answer the master-key read.
-    pub(crate) keychain_locked: AtomicBool,
+    pub keychain_locked: AtomicBool,
     /// `KeyringStore::health` says the keychain is not answering.
-    pub(crate) keychain_outage: AtomicBool,
+    pub keychain_outage: AtomicBool,
     /// When each gate read ran.
-    pub(crate) fact_reads: Mutex<Vec<Instant>>,
+    pub fact_reads: Mutex<Vec<Instant>>,
     /// `open` fails, as it does offline or on an unbound vault: with `open_error`, else `Locked`.
-    pub(crate) fail_open: AtomicBool,
-    pub(crate) open_error: Mutex<Option<SyncError>>,
+    pub fail_open: AtomicBool,
+    pub open_error: Mutex<Option<SyncError>>,
     /// The session's token manager says the server refused the refresh token for good.
-    pub(crate) refresh_refused: AtomicBool,
-    pub(crate) opens: Mutex<Vec<Instant>>,
-    pub(crate) closes: AtomicUsize,
+    pub refresh_refused: AtomicBool,
+    pub opens: Mutex<Vec<Instant>>,
+    pub closes: AtomicUsize,
 }
 
 impl FakeBackend {
-    pub(crate) fn opens(&self) -> usize {
+    pub fn opens(&self) -> usize {
         lock(&self.opens).len()
     }
 }
@@ -357,13 +357,13 @@ impl SyncBackend for FakeBackend {
 }
 
 #[derive(Default)]
-pub(crate) struct Net {
+pub struct Net {
     observers: Mutex<Vec<Arc<dyn ReachabilityObserver>>>,
     offline: AtomicBool,
 }
 
 impl Net {
-    pub(crate) fn set(&self, reachable: Reachable) {
+    pub fn set(&self, reachable: Reachable) {
         self.offline
             .store(reachable == Reachable::Offline, Ordering::SeqCst);
         for observer in lock(&self.observers).iter() {
@@ -385,24 +385,25 @@ impl Reachability for Net {
     }
 }
 
-pub(crate) struct Rig {
+pub struct Rig {
     _dir: tempfile::TempDir,
-    pub(crate) db: Db,
-    pub(crate) backend: Arc<FakeBackend>,
-    pub(crate) gate: Arc<SyncStartGate>,
-    pub(crate) net: Arc<Net>,
+    pub db: Db,
+    pub backend: Arc<FakeBackend>,
+    pub gate: Arc<SyncStartGate>,
+    pub net: Arc<Net>,
     /// `KeyringStore::subscribe_recovered`'s stand-in.
-    pub(crate) recovered: broadcast::Sender<()>,
-    pub(crate) events: Arc<Mutex<Vec<(Instant, SyncStatus)>>>,
+    pub recovered: broadcast::Sender<()>,
+    pub events: Arc<Mutex<Vec<(Instant, SyncStatus)>>>,
     /// Every [`SyncEvent`] besides the status.
-    pub(crate) sync_events: Arc<Mutex<Vec<SyncEvent>>>,
-    pub(crate) telemetry: Option<Arc<crate::telemetry::Service>>,
+    pub sync_events: Arc<Mutex<Vec<SyncEvent>>>,
+    pub telemetry: Option<Arc<crate::telemetry::Service>>,
     /// The session's account signals, shared by every supervisor the rig starts.
-    pub(crate) signals: AuthSignals,
+    pub signals: AuthSignals,
 }
 
+#[allow(clippy::new_without_default)] // A test fixture: `new()` is its one constructor.
 impl Rig {
-    pub(crate) fn new() -> Self {
+    pub fn new() -> Self {
         let dir = tempfile::tempdir().unwrap();
         let db = open_data(&dir.path().join("data.db")).unwrap();
         let gate = Arc::new(SyncStartGate::default());
@@ -434,7 +435,7 @@ impl Rig {
         }
     }
 
-    pub(crate) async fn start(&self) -> SyncSupervisor {
+    pub async fn start(&self) -> SyncSupervisor {
         let events = Arc::clone(&self.events);
         let sync_events = Arc::clone(&self.sync_events);
         let supervisor = SyncSupervisor::start(
@@ -458,18 +459,18 @@ impl Rig {
         supervisor
     }
 
-    pub(crate) fn passes(&self) -> usize {
+    pub fn passes(&self) -> usize {
         self.backend.driver.passes()
     }
 
-    pub(crate) fn closes(&self) -> usize {
+    pub fn closes(&self) -> usize {
         self.backend.closes.load(Ordering::SeqCst)
     }
 }
 
 /// Lets the loop and a pass run to completion. A virtual sleep, not `advance`: the paused clock
 /// does not move while the pass's `spawn_blocking` read runs, so the pass finishes first.
-pub(crate) async fn settle() {
+pub async fn settle() {
     for _ in 0..4 {
         sleep(PASS).await;
     }

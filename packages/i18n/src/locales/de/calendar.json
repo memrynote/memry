@@ -182,7 +182,8 @@
       "couldNotEditThisEventTryAgain": "Dieser Termin konnte nicht bearbeitet werden. Versuch es erneut.",
       "failedToDeleteEvent": "Termin konnte nicht gelöscht werden",
       "couldNotUnsnoozeInboxItem": "Zurückstellung konnte nicht aufgehoben werden.",
-      "couldNotRescheduleInboxItem": "Element konnte nicht neu geplant werden."
+      "couldNotRescheduleInboxItem": "Element konnte nicht neu geplant werden.",
+      "writeNotSynced": "Änderung nicht in deinem Kalender gespeichert"
     },
     "inboxSnoozePopover": {
       "title": "Zurückgestelltes Element im Eingang",

@@ -14,7 +14,7 @@ const LIBRARY_ICON_PREFIX: &str = "icon:";
 const CUSTOM_ICON_PREFIX: &str = "custom:";
 
 /// `formatDate`: `toLocaleDateString('en-US', { year, month: 'long', day })`.
-fn format_date(date: NaiveDate) -> String {
+pub(super) fn format_date(date: NaiveDate) -> String {
     date.format("%B %-d, %Y").to_string()
 }
 

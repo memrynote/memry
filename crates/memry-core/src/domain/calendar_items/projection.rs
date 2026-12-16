@@ -18,12 +18,12 @@ use crate::storage::repositories::instants;
 use super::colors::{calendar_color_hex, display_hex, event_color_from_id};
 use super::locale_compare;
 use super::projection_sources::{
-    external_events, inbox_snoozes, note_date_reminders, note_items, reminders,
+    external_events, inbox_snoozes, note_date_reminders, note_items, own_response_status, reminders,
 };
 use super::task_occurrences::{task_end_at, task_occurrences};
 use super::zone::{LocalZone, all_day_date, local_date, local_to_utc};
 
-pub use super::projection_sources::provider_supports_write;
+pub use super::projection_sources::source_supports_write;
 
 /// What a projection item allows (`CalendarProjectionEditability`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -96,6 +96,8 @@ pub struct ProjectionItem {
     /// The event colour name (`CalendarEventColor`), events only.
     pub color: Option<String>,
     pub display_color: Option<String>,
+    /// Events only: the user's own reply to the invite (`responseStatus`).
+    pub response_status: Option<String>,
     pub note_id: Option<String>,
     pub anchor_id: Option<String>,
     pub is_triggered: Option<bool>,
@@ -331,7 +333,7 @@ fn memry_events(
     let mut stmt = conn
         .prepare(
             "SELECT id, title, description, start_at, end_at, is_all_day, timezone, color_id,
-                    target_calendar_id
+                    target_calendar_id, attendees
                FROM calendar_events
               WHERE deleted_at IS NULL AND archived_at IS NULL
                 AND start_at < ?1 AND coalesce(end_at, start_at) >= ?2
@@ -348,6 +350,7 @@ fn memry_events(
         String,
         Option<String>,
         Option<String>,
+        Option<String>,
     );
     let rows: Vec<Row> = stmt
         .query_map([&input.end_at, &input.start_at], |row| {
@@ -361,6 +364,7 @@ fn memry_events(
                 row.get(6)?,
                 row.get(7)?,
                 row.get(8)?,
+                row.get(9)?,
             ))
         })
         .map_err(failed)?
@@ -376,7 +380,7 @@ fn memry_events(
     Ok(rows
         .into_iter()
         .map(
-            |(id, title, description, start, end, all_day, tz, color_id, target)| {
+            |(id, title, description, start, end, all_day, tz, color_id, target, attendees)| {
                 let binding = bindings.get(&id).cloned();
                 let calendar_key = binding
                     .as_ref()
@@ -407,6 +411,7 @@ fn memry_events(
                     snooze_offset_minutes: None,
                     color,
                     display_color,
+                    response_status: own_response_status(attendees.as_deref()),
                     note_id: None,
                     anchor_id: None,
                     is_triggered: None,
@@ -510,6 +515,7 @@ fn tasks(
                 snooze_offset_minutes: None,
                 color: None,
                 display_color: None,
+                response_status: None,
                 note_id: None,
                 anchor_id: None,
                 is_triggered: None,

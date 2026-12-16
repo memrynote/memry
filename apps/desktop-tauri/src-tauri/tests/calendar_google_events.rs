@@ -4,9 +4,10 @@
 
 use std::sync::{Arc, Mutex};
 
-use memry_desktop::calendar_providers::google_sync::CalendarChange;
+use memry_desktop::calendar_providers::calendar_change::CalendarChange;
+use memry_desktop::calendar_providers::google::errors::GoogleMessage;
 use memry_tauri::commands::calendar_google::on_calendar_changed;
-use memry_tauri::events::CalendarChangedEvent;
+use memry_tauri::events::{CalendarChangedEvent, CalendarWriteFailedEvent};
 use serde_json::{Value, json};
 use tauri::Listener;
 use tauri::test::mock_app;
@@ -35,6 +36,37 @@ fn a_changed_calendar_and_event_are_broadcast_with_their_entity_types() {
             json!({"entityType": "calendar_event", "id": "ev-1"}),
             json!({"entityType": "calendar_source", "id": "calendar_source:google:mine"}),
         ]
+    );
+}
+
+/// #7367: a write Google refused for good reaches the renderer with the words the user reads,
+/// and no `calendar:changed` (the item's own change already sent one).
+#[test]
+fn a_refused_write_is_broadcast_with_its_message() {
+    let app = mock_app();
+    let heard = Arc::new(Mutex::new(Vec::<Value>::new()));
+    for name in [CalendarChangedEvent::NAME, CalendarWriteFailedEvent::NAME] {
+        let sink = heard.clone();
+        app.listen_any(name, move |event| {
+            sink.lock()
+                .unwrap()
+                .push(serde_json::from_str(event.payload()).unwrap());
+        });
+    }
+
+    on_calendar_changed(app.handle().clone())(CalendarChange::WriteRefused {
+        source_type: "event".to_owned(),
+        source_id: "ev-1".to_owned(),
+        message: GoogleMessage::CalendarReadOnly,
+    });
+
+    assert_eq!(
+        *heard.lock().unwrap(),
+        vec![json!({
+            "sourceType": "event",
+            "sourceId": "ev-1",
+            "message": GoogleMessage::CalendarReadOnly.text("en"),
+        })]
     );
 }
 

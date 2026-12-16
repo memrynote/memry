@@ -50,6 +50,15 @@ pub struct MenuCommandInvokedEvent {
     pub command: String,
 }
 
+/// A `memry://` link to a note, task, canvas, journal day or calendar event arrived from outside
+/// the app while a vault is open (`deep_link::DeepLinkRouter`). The main page opens `url` as a
+/// click on it does; it is untrusted input and only navigates.
+#[derive(Debug, Clone, Serialize, serde::Deserialize, specta::Type, tauri_specta::Event)]
+#[serde(rename_all = "camelCase")]
+pub struct DeepLinkOpenRequestedEvent {
+    pub url: String,
+}
+
 /// No browser opened for a page the user waits on (a sign-in, the checkout, the billing portal):
 /// the main window shows `url` to copy and open by hand (`shell::external::open_url_or_offer`).
 /// The sign-in loopback keeps waiting meanwhile.

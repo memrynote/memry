@@ -83,7 +83,7 @@ pub fn keychain_absent() -> bool {
 }
 use worker::{Op, Worker};
 
-use crate::e2e::E2eGate;
+use crate::launch_env::E2eGate;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SecureStoreHealth {
@@ -226,5 +226,7 @@ impl SecureStore for KeyringStore {
     }
 }
 
+#[cfg(any(test, feature = "test-hooks"))]
+pub mod fake;
 #[cfg(test)]
 pub(crate) mod tests;

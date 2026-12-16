@@ -119,13 +119,17 @@ pub(crate) fn boolean_flag(parsed: &ParsedCli, key: &str) -> Result<Option<bool>
     }
 }
 
+/// `--include-task-occurrences` and `--include-completed-tasks` (#7719) ask for what the app's
+/// calendar page shows (`pages/calendar.tsx` `rangeInput`): the next due dates of repeating tasks,
+/// and completed tasks. Both are additions and default to the service's `false`, so a range
+/// without them prints what it printed before.
 fn range(parsed: &ParsedCli, calendar: &Calendar<'_>) -> Result<Value, CliError> {
     let input = CalendarRangeInput {
         start_at: parsed.flags.get("start").unwrap_or_default().to_owned(),
         end_at: parsed.flags.get("end").unwrap_or_default().to_owned(),
         include_unselected_sources: Some(parsed.flags.has("include-unselected")),
-        include_completed_tasks: None,
-        include_task_occurrences: None,
+        include_completed_tasks: boolean_flag(parsed, "include-completed-tasks")?,
+        include_task_occurrences: boolean_flag(parsed, "include-task-occurrences")?,
         include_external: None,
         external_providers: None,
     };

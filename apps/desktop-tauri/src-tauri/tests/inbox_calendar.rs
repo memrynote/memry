@@ -360,6 +360,7 @@ pub(crate) fn polling_google_at(mocked: &Mocked, google: SocketAddr) -> Arc<Goog
                 timezone: None,
                 color: None,
                 is_primary: true,
+                access_role: None,
             },
             Vec::new(),
             "UTC".into(),

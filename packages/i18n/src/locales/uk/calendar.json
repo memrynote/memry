@@ -182,7 +182,8 @@
       "couldNotEditThisEventTryAgain": "Не вдалося редагувати цю подію. Спробуйте ще раз.",
       "failedToDeleteEvent": "Не вдалося видалити подію",
       "couldNotUnsnoozeInboxItem": "Не вдалося зняти відкладення.",
-      "couldNotRescheduleInboxItem": "Не вдалося перенести."
+      "couldNotRescheduleInboxItem": "Не вдалося перенести.",
+      "writeNotSynced": "Зміну не збережено в календарі"
     },
     "inboxSnoozePopover": {
       "title": "Відкладений елемент вхідних",

@@ -23,7 +23,11 @@ const BINDINGS_INPUT =
 // Every type and command in the bindings names specta in the file that defines it
 // (`specta::Type`, `#[specta::specta]`, `tauri_specta::Event`), so a Rust file that mentions
 // specta in neither its committed nor its staged version cannot change them.
-const RUST_ROOTS = ['crates/memry-desktop/src', 'apps/desktop-tauri/src-tauri/src']
+const RUST_ROOTS = [
+  'crates/memry-desktop/src',
+  'crates/memry-web/src',
+  'apps/desktop-tauri/src-tauri/src'
+]
 
 const ELECTRON = ['--filter', '@memry/desktop', 'ipc:check']
 const TAURI = ['--filter', '@memry/desktop-tauri', 'ipc:check']

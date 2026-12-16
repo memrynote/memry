@@ -182,7 +182,8 @@
       "couldNotEditThisEventTryAgain": "Could not edit this event. Try again.",
       "failedToDeleteEvent": "Failed to delete event",
       "couldNotUnsnoozeInboxItem": "Could not unsnooze.",
-      "couldNotRescheduleInboxItem": "Could not reschedule."
+      "couldNotRescheduleInboxItem": "Could not reschedule.",
+      "writeNotSynced": "Change not saved to your calendar"
     },
     "inboxSnoozePopover": {
       "title": "Snoozed inbox item",
