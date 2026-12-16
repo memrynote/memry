@@ -33,10 +33,10 @@ export function preferences(): MemryPreferences {
 /**
  * Runs one command with the `cli` a `ready` readiness returned, against the vault of the preferences,
  * and returns its parsed `--json` output. Every piece of user text goes in `input`, never in `args`.
- * Throws `MemryCliError`.
+ * Throws `MemryCliError`; `signal` kills the run and rejects with the `AbortError`.
  */
-export function runMemry(cli: Cli, args: string[], input?: CliInput): Promise<unknown> {
-  return execMemry(cli, args, { vault: preferences().vault, input });
+export function runMemry(cli: Cli, args: string[], input?: CliInput, signal?: AbortSignal): Promise<unknown> {
+  return execMemry(cli, args, { vault: preferences().vault, input, signal });
 }
 
 /**
@@ -46,9 +46,9 @@ export function runMemry(cli: Cli, args: string[], input?: CliInput): Promise<un
 export function execMemry(
   cli: Cli,
   args: string[],
-  options: { vault?: string; input?: CliInput } = {},
+  options: { vault?: string; input?: CliInput; signal?: AbortSignal } = {},
 ): Promise<unknown> {
-  const { vault, input } = options;
+  const { vault, input, signal } = options;
   const argv = [
     ...cli.prefix,
     ...(vault ? ["--vault", vault] : []),
@@ -69,8 +69,10 @@ export function execMemry(
     const child = execFile(
       cli.file,
       argv,
-      { encoding: "utf8", timeout: TIMEOUT_MS, maxBuffer: MAX_BUFFER, killSignal: "SIGKILL" },
+      { encoding: "utf8", timeout: TIMEOUT_MS, maxBuffer: MAX_BUFFER, killSignal: "SIGKILL", signal },
       (error, stdout, stderr) => {
+        // The caller cancelled the run; it no longer wants an answer or a message.
+        if (error instanceof Error && error.name === "AbortError") return reject(error);
         if (error) {
           const { code } = error;
           if (code === "ENOENT" || code === "EACCES") return fail(`Cannot run ${cli.file} (${code})`, true);
