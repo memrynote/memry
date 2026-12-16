@@ -423,7 +423,9 @@ fn a_save_says_when_it_replaced_an_outside_edit_not_fed_yet() {
     assert!(saved.kept_outside_edit);
     assert_eq!(
         saved.kept_replaced_hash,
-        Some(content_hash("Morning pages.\n\n- [ ] call Bob, appended outside"))
+        Some(content_hash(
+            "Morning pages.\n\n- [ ] call Bob, appended outside"
+        ))
     );
     assert!(
         e.versions(ID)
