@@ -508,6 +508,16 @@ function eventColors(colorId: unknown, calendarHex: string | null | undefined): 
   return { color, displayColor: color ? calendarColorHex(color) : (calendarHex ?? null) }
 }
 
+// `ownResponseStatus` (`projection.ts`): the reply of the attendee marked
+// `self`, none on the organiser's own event.
+function ownResponseStatus(attendees: unknown): string | null {
+  const self = Array.isArray(attendees)
+    ? attendees.find((a: Row | null) => a?.self === true)
+    : undefined
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- vector generator over untyped fixture rows; the fixture literals fix the shape and vectors:check pins the output
+  return self && !self.organizer ? ((self.responseStatus as string | undefined) ?? null) : null
+}
+
 function position(r: Row): [string, number | null] {
   const snoozed = r.status === 'snoozed' && !!r.snoozedUntil
   return snoozed
@@ -581,7 +591,8 @@ function project(db: Db, q: (typeof PROJECTION_QUERIES)[number]): Item[] {
           // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- vector generator over untyped fixture rows; the fixture literals fix the shape and vectors:check pins the output
           (b?.remoteCalendarId as string) ?? (e.targetCalendarId as string | null) ?? ''
         )
-      )
+      ),
+      responseStatus: ownResponseStatus(e.attendees)
     })
   }
   const start = new Date(q.startAt)
@@ -809,7 +820,8 @@ function project(db: Db, q: (typeof PROJECTION_QUERIES)[number]): Item[] {
       },
       binding: null,
       snoozeOffsetMinutes: null,
-      ...eventColors(e.colorId ?? null, sourceHex)
+      ...eventColors(e.colorId ?? null, sourceHex),
+      responseStatus: ownResponseStatus(e.attendees)
     })
   }
   const propertyItems: Item[] = []

@@ -20,9 +20,11 @@ use memry_core::api::calendar_records::{
     CalendarEventChanges, CalendarEventDraft, CalendarRangeRequest, CalendarTextChange,
     CalendarZone,
 };
+use memry_desktop::calendar_providers::calendar_change::CalendarChange;
+use memry_desktop::calendar_providers::google::errors::GoogleMessage;
 use memry_desktop::calendar_providers::google_accounts::GoogleAccounts;
 use memry_desktop::calendar_providers::google_push::PENDING_CREATES_KEY;
-use memry_desktop::calendar_providers::google_sync::{CalendarChange, GoogleRunner, GoogleSync};
+use memry_desktop::calendar_providers::google_sync::{GoogleRunner, GoogleSync};
 use memry_desktop::registry::{AppConfig, VaultRegistry};
 use memry_desktop::session::{OpenSource, OpenVault, Session};
 use memry_desktop::shell::shutdown::{
@@ -56,6 +58,8 @@ struct Cal {
     cut_post: Option<Arc<Notify>>,
     /// Statuses the next `DELETE`s answer instead of applying.
     delete_fails: VecDeque<u16>,
+    /// The `error.errors[0].reason` a refused `PATCH` or `DELETE` names.
+    refusal_reason: Option<&'static str>,
     /// Statuses the next `GET`s of one event answer instead of reading it.
     get_fails: VecDeque<u16>,
     /// What a request for an event Google does not hold answers (404 when unset).
@@ -116,15 +120,16 @@ impl Cal {
             });
         }
         let id = rest.strip_prefix('/')?.to_owned();
+        let refusal = json!({"error": {"errors": [{"reason": self.refusal_reason}]}});
         if seen.method == "PATCH"
             && let Some(status) = self.patch_fails.pop_front()
         {
-            return Some(reply(status, json!({})));
+            return Some(reply(status, refusal));
         }
         if seen.method == "DELETE"
             && let Some(status) = self.delete_fails.pop_front()
         {
-            return Some(reply(status, json!({})));
+            return Some(reply(status, refusal));
         }
         if seen.method == "GET"
             && let Some(status) = self.get_fails.pop_front()
@@ -290,6 +295,15 @@ impl Rig {
         );
         runner.register();
         runner
+    }
+
+    /// Whether the user was told a write of the event was refused.
+    fn write_refused(&self, id: &str) -> bool {
+        self.changes
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|c| matches!(c, CalendarChange::WriteRefused { source_id, .. } if source_id == id))
     }
 
     fn event_changed(&self, id: &str) -> bool {
@@ -735,6 +749,63 @@ async fn a_write_google_refuses_for_good_ends_and_the_pull_applies_googles_chang
     assert_eq!(rig.writes("PATCH").len(), 1, "nothing left to send");
 }
 
+/// A delete another device already sent: Google answers 410 for the cancelled event. The delete is
+/// done, so the binding ends and nothing is reported (#7367).
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_delete_google_answers_gone_for_is_done_and_not_reported() {
+    let rig = Rig::new().await;
+    let open = rig.connected().await;
+    let id = new_event(&open, "Plan");
+    rig.sync.sync_now(&open).await.unwrap();
+    rig.cal.lock().unwrap().delete_fails = VecDeque::from([410]);
+
+    calendar(&open).delete_event(id.clone()).unwrap();
+    rig.sync.sync_now(&open).await.unwrap();
+    assert!(queued(&open).is_empty());
+    assert!(!rig.write_refused(&id));
+    rig.sync.sync_now(&open).await.unwrap();
+}
+
+/// #7367: an edit or delete of an event in a calendar the account can only read (a holiday or
+/// read-only shared calendar) is refused by Google, and the user is told why. A refused delete
+/// ends the binding with the item, so no pull writes Google's copy onto the deleted item.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_write_to_a_read_only_calendar_is_reported_with_its_reason() {
+    let rig = Rig::new().await;
+    let open = rig.connected().await;
+    let id = new_event(&open, "Plan");
+    rig.sync.sync_now(&open).await.unwrap();
+    {
+        let mut cal = rig.cal.lock().unwrap();
+        cal.refusal_reason = Some("virtualCalendarManipulation");
+        cal.patch_fails = VecDeque::from([403]);
+        cal.delete_fails = VecDeque::from([403]);
+    }
+    let refused = |rig: &Rig| -> Vec<CalendarChange> {
+        let refused = CalendarChange::WriteRefused {
+            source_type: "event".to_owned(),
+            source_id: id.clone(),
+            message: GoogleMessage::CalendarReadOnly,
+        };
+        let changes = rig.changes.lock().unwrap();
+        changes.iter().filter(|c| **c == refused).cloned().collect()
+    };
+
+    retitle(&open, &id, "Plan B");
+    rig.sync.sync_now(&open).await.unwrap();
+    assert_eq!(refused(&rig).len(), 1, "the refused edit is reported");
+
+    calendar(&open).delete_event(id.clone()).unwrap();
+    rig.sync.sync_now(&open).await.unwrap();
+    assert_eq!(rig.remote().len(), 1, "Google keeps its event");
+    assert_eq!(refused(&rig).len(), 2, "the refused delete is reported");
+    assert!(queued(&open).is_empty());
+
+    // The event is gone here and Google keeps its own: the next pass writes nothing onto it.
+    rig.sync.sync_now(&open).await.unwrap();
+    assert_eq!(refused(&rig).len(), 2);
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn an_edit_made_after_a_lost_create_answer_goes_out_and_survives_the_pull() {
     let rig = Rig::new().await;
@@ -922,6 +993,8 @@ async fn a_refused_update_of_an_event_google_answers_404_for_keeps_it_bound(stat
         "{status}: the item and its edit stay"
     );
     assert!(queued(&open).is_empty(), "{status}: the push is dropped");
+    // A 404 only says the event is out of reach; a 403 is Google refusing the write.
+    assert_eq!(rig.write_refused(&id), status == 403, "{status}: reported");
 
     {
         let mut cal = rig.cal.lock().unwrap();

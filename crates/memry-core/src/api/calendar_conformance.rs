@@ -273,6 +273,7 @@ pub fn item_json(item: &ProjectionItem) -> Value {
     if item.visual_type == "event" || item.visual_type == "external_event" {
         object.insert("color".to_owned(), json!(item.color));
         object.insert("displayColor".to_owned(), json!(item.display_color));
+        object.insert("responseStatus".to_owned(), json!(item.response_status));
     }
     if item.visual_type == "note_date" {
         object.insert("noteId".to_owned(), json!(item.note_id));

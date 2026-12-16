@@ -35,6 +35,7 @@ fn calendar(id: &str, title: &str, is_primary: bool) -> google::GoogleCalendar {
         timezone: Some("UTC".into()),
         color: None,
         is_primary,
+        access_role: None,
     }
 }
 

@@ -58,3 +58,4 @@ pub mod updater;
 pub mod uri;
 pub mod vault;
 pub mod web;
+pub mod web_fetch;

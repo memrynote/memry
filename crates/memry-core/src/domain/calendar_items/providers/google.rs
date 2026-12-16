@@ -436,6 +436,8 @@ pub struct GoogleCalendar {
     pub timezone: Option<String>,
     pub color: Option<String>,
     pub is_primary: bool,
+    /// Google's `accessRole` for the account (`owner`, `writer`, `reader`, `freeBusyReader`).
+    pub access_role: Option<String>,
 }
 
 /// `connectGoogle` + `discoverGoogleCalendarSources`: the synced account
@@ -503,6 +505,7 @@ pub fn connect(
         if archived || calendar.id == primary.id {
             fields["syncCursor"] = Value::Null;
         }
+        super::google_discover::record_access_role(&mut fields, existing.as_ref(), calendar);
         upsert(
             &tx,
             &id,

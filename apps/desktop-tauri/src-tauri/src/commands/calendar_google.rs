@@ -8,13 +8,12 @@
 
 use std::sync::Arc;
 
+use memry_desktop::calendar_providers::calendar_change::{CalendarChange, OnCalendarChanged};
 use memry_desktop::calendar_providers::credentials::ProviderCredentials;
 use memry_desktop::calendar_providers::google::auth::GoogleAuth;
 use memry_desktop::calendar_providers::google::errors::{GoogleError, GoogleMessage};
 use memry_desktop::calendar_providers::google_accounts::{GoogleAccountError, GoogleAccounts};
-use memry_desktop::calendar_providers::google_sync::{
-    self, CalendarChange, GoogleRunner, GoogleSync, OnCalendarChanged, Trigger,
-};
+use memry_desktop::calendar_providers::google_sync::{self, GoogleRunner, GoogleSync, Trigger};
 use memry_desktop::config::RuntimeConfig;
 use memry_desktop::error::CoreError;
 use memry_desktop::launch_env::LaunchEnv;
@@ -29,7 +28,9 @@ use tauri::{AppHandle, Manager, Runtime, Wry};
 
 use super::calendar_providers::ProviderMutationView;
 use super::error::{CommandError, ErrorKind, log_failure};
-use crate::events::{CalendarChangeEntityType, CalendarChangedEvent, broadcast};
+use crate::events::{
+    CalendarChangeEntityType, CalendarChangedEvent, CalendarWriteFailedEvent, broadcast,
+};
 use crate::power::PowerMonitor;
 use crate::shell::{external, services, test_origin};
 use crate::shutdown::ShutdownService;
@@ -123,12 +124,32 @@ pub fn register(app: &AppHandle<Wry>, session: &Session) {
 }
 
 /// `emitCalendarChanged({ entityType, id })` for each calendar a pass listed or wrote a failure
-/// to, and each Memry event it wrote a Google edit onto.
+/// to, and each Memry event it wrote a Google edit onto; a write refused for good goes out as
+/// `CalendarWriteFailedEvent`, in the app's locale.
 pub fn on_calendar_changed<R: Runtime>(app: AppHandle<R>) -> OnCalendarChanged {
     Arc::new(move |change| {
         let (entity_type, id) = match change {
             CalendarChange::Source(id) => (CalendarChangeEntityType::CalendarSource, id),
             CalendarChange::Event(id) => (CalendarChangeEntityType::CalendarEvent, id),
+            CalendarChange::WriteRefused {
+                source_type,
+                source_id,
+                message,
+            } => {
+                let locale = app
+                    .try_state::<Arc<LocaleService>>()
+                    .map_or("en", |locale| locale.get());
+                let message = message.text(locale);
+                broadcast(
+                    &app,
+                    CalendarWriteFailedEvent {
+                        source_type,
+                        source_id,
+                        message,
+                    },
+                );
+                return;
+            }
         };
         broadcast(&app, CalendarChangedEvent { entity_type, id });
     })

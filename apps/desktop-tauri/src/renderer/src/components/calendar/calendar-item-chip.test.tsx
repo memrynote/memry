@@ -183,6 +183,49 @@ describe('CalendarItemChip', () => {
     expect(chip).toHaveClass('opacity-60', 'border-dashed')
   })
 
+  // #7282: an invite the user declined or has not answered is not a meeting they attend.
+  it('marks a declined invite struck through, faded and outlined', () => {
+    render(
+      <CalendarItemChip
+        item={eventItem({ sourceType: 'external_event', responseStatus: 'declined' })}
+        now={NOW}
+        onClick={vi.fn()}
+      />
+    )
+
+    const chip = chipOf()
+    expect(chip).toHaveAttribute('data-response', 'declined')
+    expect(chip).toHaveClass('opacity-60', 'border', 'bg-transparent')
+    expect(screen.getByText('Planning')).toHaveClass('line-through')
+    expect(
+      screen.getByRole('button', { name: /^Planning, metadata\.response\.declined/ })
+    ).toBeInTheDocument()
+  })
+
+  it('outlines an unanswered invite and stripes a tentative one, without fading either', () => {
+    const { rerender } = render(
+      <CalendarItemChip item={eventItem({ responseStatus: 'needsAction' })} now={NOW} />
+    )
+    expect(chipOf()).toHaveAttribute('data-response', 'needsAction')
+    expect(chipOf()).toHaveClass('border', 'bg-transparent')
+    expect(chipOf()).not.toHaveClass('opacity-60')
+    expect(screen.getByText('Planning')).not.toHaveClass('line-through')
+    expect(screen.getByText(', metadata.response.needs-action')).toHaveClass('sr-only')
+
+    rerender(<CalendarItemChip item={eventItem({ responseStatus: 'tentative' })} now={NOW} />)
+    expect(chipOf()).toHaveAttribute('data-response', 'tentative')
+    expect(chipOf().className).toContain('repeating-linear-gradient')
+    expect(chipOf()).not.toHaveClass('opacity-60')
+  })
+
+  it('draws an accepted invite like any event', () => {
+    render(<CalendarItemChip item={eventItem({ responseStatus: 'accepted' })} now={NOW} />)
+
+    expect(chipOf()).not.toHaveAttribute('data-response')
+    expect(chipOf()).toHaveClass('bg-(--chip-surface)')
+    expect(chipOf()).not.toHaveClass('border')
+  })
+
   it('opens the item from the chip face, anchored to the whole chip', () => {
     const onClick = vi.fn()
     render(<CalendarItemChip item={eventItem()} now={NOW} onClick={onClick} />)
