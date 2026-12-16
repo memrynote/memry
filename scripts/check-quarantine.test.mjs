@@ -30,7 +30,7 @@ const errorsFor = (text) => {
   return [...errors, ...validate(entries, today)]
 }
 
-test('a complete entry passes and the merge-queue filter skips it', () => {
+test('a complete entry passes and the scheduled filter skips it', () => {
   const text = `# comment\n\n${entry(complete)}  # trailing\n`
   assert.deepEqual(errorsFor(text), [])
   assert.equal(
@@ -52,7 +52,7 @@ test('an expired entry is no longer skipped and is reported, but is not a struct
   assert.equal(expiredEntries(entries, today).length, 1)
   assert.match(
     expiredEntries(entries, today)[0],
-    /expired on 2026-11-19 and runs in the merge queue again/
+    /expired on 2026-11-19 and runs on the schedule again/
   )
 })
 
@@ -78,7 +78,7 @@ test('a malformed test, issue, owner, unknown key, duplicate or stray line is re
     [{ ...complete, test: 'a b) | all(' }, /binary id/],
     [
       { ...complete, test: 'memry-ml::lane a::b' },
-      /memry-ml is not run by the merge-queue Test step/
+      /memry-ml is not run by the scheduled Test step/
     ],
     [{ ...complete, issue: 'https://github.com/other/repo/issues/1' }, /issue URL/],
     [{ ...complete, owner: '<github login>' }, /GitHub login/],
@@ -90,7 +90,7 @@ test('a malformed test, issue, owner, unknown key, duplicate or stray line is re
   assert.match(errorsFor(`${entry(complete)}\nexpires = 2026-12-01`).join(), /expected/)
 })
 
-test("the packages match rust-ci.yml's suite, and every merge-queue run of it applies the filter", () => {
+test("the packages match rust-ci.yml's suite, and every scheduled run of it applies the filter", () => {
   const workflow = readFileSync(
     new URL('../.github/workflows/rust-ci.yml', import.meta.url),
     'utf8'
@@ -114,7 +114,7 @@ test("the packages match rust-ci.yml's suite, and every merge-queue run of it ap
   assert.equal(runs.length, 2, 'test-partitions and the macOS Test step apply the filter')
   const sets = [
     ...workflow.matchAll(
-      /if \[ "\$NEXTEST_PROFILE" = merge-queue \]; then FILTER=\$\(node \.\.\/scripts\/check-quarantine\.mjs --filter\); fi/g
+      /if \[ "\$NEXTEST_PROFILE" = scheduled \]; then FILTER=\$\(node \.\.\/scripts\/check-quarantine\.mjs --filter\); fi/g
     )
   ]
   assert.equal(sets.length, 2)
@@ -126,7 +126,7 @@ test('the committed list parses', () => {
 })
 
 // The entry check compared `process.argv[1]` with the module URL, so node started through a symlinked
-// directory printed nothing and exited 0: rust-ci.yml's FILTER came out empty and the merge queue ran
+// directory printed nothing and exited 0: rust-ci.yml's FILTER came out empty and the scheduled run ran
 // every quarantined test.
 test('--filter prints the filterset when started through a symlinked directory', (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'check-quarantine-'))

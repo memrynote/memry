@@ -4,7 +4,7 @@
  * `Editor crypto CI gate` (the `include` regex of .github/workflows/editor-crypto-gates.yml).
  *
  * The gate runs `vectors:check` for packages/contracts and packages/i18n only when a pull request
- * or a merge group changes a protected path. The contracts generator builds its vectors from
+ * changes a protected path. The contracts generator builds its vectors from
  * production code in other packages and in apps/desktop, so a change there can move the output;
  * if that path is not protected, the stale vectors reach feat unchecked. This runs each generator
  * in `--check` mode under tsx, records every module it imports, and reports each workspace file

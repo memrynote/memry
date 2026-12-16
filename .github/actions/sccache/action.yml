@@ -4,7 +4,7 @@ description: >-
   the GitHub Actions cache. That cache is capped at 10 GB per repo (least recently used goes first)
   and Swatinem/rust-cache entries already hold most of it, so only jobs that save no cargo cache use
   this: desktop-tauri-ci.yml's Linux x64 legs. Runs on refs/heads/feat/tauri-v2 (the default branch,
-  whose entries every pull request and merge group can read) write, a dispatch there included;
+  whose entries every pull request can read) write, a dispatch there included;
   every other run only reads, since its entries are scoped to its own ref and would only evict the
   default branch's. Off, and the job compiles as before, when sccache does not
   install or its server does not start. No release workflow uses it, so a cache entry never reaches a

@@ -34,12 +34,13 @@ status-level = "all"
 final-status-level = "all"
 fail-fast = false
 
-# The merge queue's main Test step of rust-ci.yml. A test that fails and then passes within two
-# retries reports FLAKY and does not eject the PR; rust-ci.yml's flaky-report job reads the JUnit
-# file and posts each one to #3967. PR runs keep the default profile, with no retries, so a flake
-# still fails review. Like `live`, it keeps the default profile's limits and test group.
-[profile.merge-queue]
+# The nextest steps of rust-ci.yml's scheduled run of feat/tauri-v2 when it tests its SHA (#7681). A
+# test that fails and then passes within two retries reports FLAKY and does not turn the run red;
+# rust-ci.yml's flaky-report job reads the JUnit file and posts each one to #3967. PR runs keep the
+# default profile, with no retries, so a flake still fails review. Like `live`, it keeps the default
+# profile's limits and test group.
+[profile.scheduled]
 retries = 2
 
-[profile.merge-queue.junit]
+[profile.scheduled.junit]
 path = "junit.xml"
