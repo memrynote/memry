@@ -1,6 +1,6 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { locate } from "./locate";
+import { isElectronApp, locate } from "./locate";
 import type { Cli } from "./locate";
 import { execMemry, MemryCliError, preferences } from "./run";
 import type { MemryPreferences } from "./run";
@@ -8,7 +8,8 @@ import type { MemryPreferences } from "./run";
 /**
  * The oldest app the extension runs. Release versions are `YYYY.MDD.n` (`scripts/release/version-config.mjs`);
  * the `version` command (#4862) merged on 2026-12-15, so every release that answers it is this or newer.
- * The real gate is that `version` answers: no Electron build and no older Tauri build has it.
+ * The real gate is that `version` answers: no Electron build has it, and `execMemry` refuses an
+ * Electron app without running it.
  */
 export const MIN_APP_VERSION = "2026.1215.0";
 
@@ -26,7 +27,9 @@ type StoredVault = { path: string; isDefault: boolean };
 
 /**
  * Resolves the state before a command's first call, from `version` and `vault list`, neither of
- * which opens a vault. Never matches error text: a failing `version` means the app predates it.
+ * which opens a vault. `too-old` is only the Electron refusal or a version older than
+ * `MIN_APP_VERSION`; any other failure throws, so a transient one never reads as "Update MemryNote"
+ * (every caller shows a thrown error as its failure). Never matches error text.
  */
 export async function readiness(prefs: MemryPreferences = preferences()): Promise<Readiness> {
   const located = await locate(prefs.cliPath);
@@ -39,7 +42,8 @@ export async function readiness(prefs: MemryPreferences = preferences()): Promis
   } catch (error) {
     if (error instanceof MemryCliError && error.notRunnable) return { state: "not-installed", cliPath: prefs.cliPath };
     // An Electron app lands here without running: `execMemry` refuses it.
-    return { state: "too-old", app: cli.app };
+    if (cli.app && isElectronApp(cli.app)) return { state: "too-old", app: cli.app };
+    throw error;
   }
   if (!version || !isSupportedVersion(version)) return { state: "too-old", app: cli.app };
   if (prefs.vault) {

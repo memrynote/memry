@@ -10,6 +10,7 @@ import {
   deleteEvent,
   eventChanges,
   getEvent,
+  itemLink,
   listAgenda,
   startDay,
   systemZone,
@@ -20,6 +21,7 @@ import type { EventFields } from "./agenda";
 import { runMemry } from "./cli/run";
 import { cliBinary, sandbox } from "./cli/test-support";
 import { addDays, fromLocalDate, localDate } from "./dates";
+import { taskLink } from "./links";
 import { listWrite } from "./list-write";
 
 vi.mock("@raycast/api", () => ({ getPreferenceValues: vi.fn() }));
@@ -155,6 +157,19 @@ describe("the agenda against the real CLI", () => {
     const row = await listed(id);
     expect(row).toMatchObject({ date: day(2), item: { sourceType: "task", isAllDay: true } });
     expect([canEditEvent(row!.item), canDeleteEvent(row!.item)]).toEqual([false, false]);
+  });
+
+  it("lists the next occurrence of a weekly task read-only, opening the task", async () => {
+    const weekly =
+      '{"frequency":"weekly","interval":1,"endType":"never","completedCount":0,"createdAt":"2026-01-01T00:00:00.000Z"}';
+    const { id } = (await runMemry(cli, ["tasks", "create"], {
+      positionals: ["Water plants"],
+      flags: { due: day(-2), repeat: weekly },
+    })) as { id: string };
+    const rows = (await listAgenda(cli)).items.filter((item) => item.sourceId === id);
+    expect(rows.map((row) => [startDay(row), row.isOccurrence])).toEqual([[day(5), true]]);
+    expect([canEditEvent(rows[0]), canDeleteEvent(rows[0])]).toEqual([false, false]);
+    expect(itemLink(rows[0])).toBe(taskLink(id));
   });
 
   it("lists a subscribed calendar's weekly series read-only, one row per week", async () => {
