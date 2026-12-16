@@ -103,8 +103,8 @@ jobs:
         if: matrix.group == 'core' || matrix.group == 'app'
         run: cargo nextest run ${{ matrix.pkgs }} --features memry-core/markdown --no-fail-fast
 
-  shards-core: &shards
-    name: Exp shard core ${{ matrix.part }}
+  shards:
+    name: Exp shard ${{ matrix.group }} ${{ matrix.part }}
     needs: build
     if: ${{ !cancelled() }}
     runs-on: ubuntu-22.04
@@ -112,8 +112,18 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        group: [core]
-        part: [1/2, 2/2]
+        include:
+          - { group: core, part: 1/2 }
+          - { group: core, part: 2/2 }
+          - { group: app, part: 1/1 }
+          - { group: desktop, part: 1/8 }
+          - { group: desktop, part: 2/8 }
+          - { group: desktop, part: 3/8 }
+          - { group: desktop, part: 4/8 }
+          - { group: desktop, part: 5/8 }
+          - { group: desktop, part: 6/8 }
+          - { group: desktop, part: 7/8 }
+          - { group: desktop, part: 8/8 }
     defaults:
       run:
         shell: bash
@@ -145,20 +155,3 @@ jobs:
       - name: Test
         run: cargo nextest run --archive-file "$RUNNER_TEMP/nextest-archive/nextest-archive.tar.zst" --workspace-remap . --extract-to . --extract-overwrite --no-fail-fast --partition "slice:${{ matrix.part }}"
 
-  shards-desktop:
-    <<: *shards
-    name: Exp shard desktop ${{ matrix.part }}
-    strategy:
-      fail-fast: false
-      matrix:
-        group: [desktop]
-        part: [1/8, 2/8, 3/8, 4/8, 5/8, 6/8, 7/8, 8/8]
-
-  shards-app:
-    <<: *shards
-    name: Exp shard app ${{ matrix.part }}
-    strategy:
-      fail-fast: false
-      matrix:
-        group: [app]
-        part: [1/1]
