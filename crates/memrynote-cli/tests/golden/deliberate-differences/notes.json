@@ -131,5 +131,12 @@
     "rust": "Exits 1 with `note file resolves outside the vault, which MemryNote does not open; move the file into the vault to use it, copyfile '<file>' -> '<target>'` and copies nothing, as `notes get`, `export-html` and `export-pdf` refuse to read that file (note_record::read_raw). A file inside the vault is copied byte for byte.",
     "approval": "Review checklist item 12 (never build a path from untrusted input without validating it): the note path comes from the vault index, which sync and imports fill; recorded on the Step 35 EXPORT PR (#3552) for Kaan's review.",
     "test": "crates/memrynote-cli/tests/export.rs an_export_does_not_copy_a_note_file_linked_out_of_the_vault"
+  },
+  {
+    "case": "`notes update <note> --append <text>` (and the embed `notes attach` appends) on a note whose body starts with white space, or on an empty note",
+    "typescript": "`${parsed.content}\\n${input.append}`.trim() (apps/cli/src/app-core/notes.ts:367): both ends of the joined body were trimmed, so a body starting with an indented line (an indented code block, a nested list) lost that indentation on every append, and text appended to an empty note lost its own.",
+    "rust": "An append changes only the end of the note: the text goes on a line of its own after a body that is not all white space (otherwise the text alone is the body), and only the end of the result is trimmed (BodyMerge::Line, joined in the note's write turn to the body that turn reads, #7733). `    code block line\\n` + `x` reads `    code block line\\n\\nx\\n`. A body with no leading white space reads as in the TypeScript.",
+    "approval": "#7727 (found by REVIEW-7726 on Raycast Step 08, epic #4861): an append silently rewrote the start of the user's text.",
+    "test": "crates/memrynote-cli/tests/notes_write.rs an_append_keeps_the_start_of_the_note; crates/memrynote-cli/tests/append.rs; crates/memry-desktop/tests/append_in_turn.rs a_note_save_that_lands_before_the_line_append_stays"
   }
 ]

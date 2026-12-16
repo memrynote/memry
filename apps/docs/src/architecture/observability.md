@@ -312,7 +312,7 @@ forget the rest.
 Because `warn`/`error` log records ship too (Path A, see [What Ships](#what-ships) and
 [Error & Diagnostic Logs in PostHog](#error-diagnostic-logs-in-posthog)), the same rule applies to
 log lines and error messages in content-handling code. For example, the web metadata extractor
-(`crates/memry-desktop/src/web/extract/metadata/mod.rs`) logs a URL it cannot parse at `debug`,
+(`crates/memry-web/src/web/extract/metadata/mod.rs`) logs a URL it cannot parse at `debug`,
 below the ship floor.
 
 ## Tracking Pattern

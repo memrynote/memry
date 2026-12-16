@@ -1,8 +1,8 @@
 // The pre-commit half of `pnpm ipc:check`: runs only the checks a staged change can make stale.
 // The Tauri bindings check links all of memry-tauri (the exporter calls `registry::builder()`,
 // which names every command), so it costs a full memry-desktop + memry-tauri build. CI runs the
-// whole `ipc:check` in every typecheck (scripts/package-scripts.test.mjs), so a change this
-// filter lets through still fails there.
+// whole `ipc:check` (Electron's in every Electron typecheck, Tauri's in the IPC bindings job of
+// desktop-tauri-ci.yml), so a change this filter lets through still fails there.
 
 import { execFileSync, spawnSync } from 'node:child_process'
 
@@ -23,7 +23,11 @@ const BINDINGS_INPUT =
 // Every type and command in the bindings names specta in the file that defines it
 // (`specta::Type`, `#[specta::specta]`, `tauri_specta::Event`), so a Rust file that mentions
 // specta in neither its committed nor its staged version cannot change them.
-const RUST_ROOTS = ['crates/memry-desktop/src', 'apps/desktop-tauri/src-tauri/src']
+const RUST_ROOTS = [
+  'crates/memry-desktop/src',
+  'crates/memry-web/src',
+  'apps/desktop-tauri/src-tauri/src'
+]
 
 const ELECTRON = ['--filter', '@memry/desktop', 'ipc:check']
 const TAURI = ['--filter', '@memry/desktop-tauri', 'ipc:check']

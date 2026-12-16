@@ -60,7 +60,8 @@ fn text(error: impl std::fmt::Display) -> String {
 
 /// `writeReaderNote`. One write at a time, with the book writer. The images download before
 /// the note is created, so a `cancel` during them writes nothing (D11 never writes the note
-/// again, so a note created first would keep its section without them).
+/// again, so a note created first would keep its section without them). Local staging failure
+/// also leaves the note unwritten, so the next pass can retry the whole document.
 pub fn write_reader_note(
     library: &Library,
     document: &ReaderDocument,
@@ -158,9 +159,13 @@ fn write(
             .iter()
             .flat_map(|article| article.image_urls.iter().cloned()),
     );
-    let Some(staged) = stage_images(library, &urls, cancel, &document.id) else {
+    let staged = stage_images(library, &urls, cancel, &document.id);
+    let Some(staged) = staged.filter(|_| !cancel.is_cancelled()) else {
         return Ok(ReaderOutcome::Cancelled);
     };
+    if staged.storage_failed {
+        return Err("Could not stage Reader images. Check temporary storage and retry.".to_owned());
+    }
     let (tags, properties) = split_frontmatter(&first.note.frontmatter);
     let new = NewNoteFile {
         title: first.note.title.clone(),

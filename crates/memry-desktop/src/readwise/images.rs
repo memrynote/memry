@@ -28,6 +28,7 @@ pub fn image_file_stem(url: &str) -> String {
 pub(crate) struct StagedImages {
     dir: Option<TempDir>,
     files: Vec<(String, String)>,
+    pub(super) storage_failed: bool,
 }
 
 /// `resolveImages`: saves each remote image as an attachment of the note named
@@ -74,9 +75,10 @@ pub(crate) fn resolve_images(
 }
 
 /// The downloads of `resolveImages`: each `http(s)` URL, at most `MAX_REMOTE_BYTES`, into a
-/// temp folder outside the vault. A failed download is logged and left out. `None` once
-/// `cancel` fires: the download in flight is dropped and the folder removed. `about` names the
-/// note or Reader document in the logs.
+/// temp folder outside the vault. A failed download is logged and left out. Local staging
+/// errors also set `storage_failed`, so a one-shot Reader write can reject partial staging.
+/// `None` once `cancel` fires: the download in flight is dropped and the folder removed.
+/// `about` names the note or Reader document in the logs.
 pub(crate) fn stage_images(
     library: &Library,
     urls: &[String],
@@ -93,8 +95,9 @@ pub(crate) fn stage_images(
             tracing::warn!(
                 scope = SCOPE,
                 about,
-                "no temp folder for the Readwise images; they stay out of the note: {error}"
+                "no temp folder for the Readwise images: {error}"
             );
+            staged.storage_failed = true;
             return Some(staged);
         }
     };
@@ -136,11 +139,14 @@ pub(crate) fn stage_images(
         let name = format!("{}.{extension}", image_file_stem(url));
         match fs::write(dir.path().join(&name), &fetched.bytes) {
             Ok(()) => staged.files.push((url.clone(), name)),
-            Err(error) => tracing::warn!(
-                scope = SCOPE,
-                about,
-                "a Readwise image could not be staged; it stays out of the note: {error}"
-            ),
+            Err(error) => {
+                tracing::warn!(
+                    scope = SCOPE,
+                    about,
+                    "a Readwise image could not be staged: {error}"
+                );
+                staged.storage_failed = true;
+            }
         }
     }
     Some(staged)

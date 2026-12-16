@@ -19,7 +19,6 @@ use memry_desktop::seams::secure_store::{
     DEADLINE, GenericSecrets, KeyringStore, Store, StoreFactory,
 };
 use memry_desktop::session::{OpenSource, OpenVault, Session};
-use memry_desktop::settings::SettingsService;
 use serde_json::{Map, Value, json};
 
 /// The device key the settings clocks need.
@@ -145,7 +144,7 @@ fn world_with(device: Option<&str>) -> World {
     let device_keys = Arc::new(DeviceKeys::default());
     let keychain = Arc::new(Keychain::default());
     let store = InlineAiStore::new(
-        SettingsService::new(device_keys.clone(), config),
+        device_keys.clone(),
         keychain.clone(),
         device.map(str::to_owned),
     );

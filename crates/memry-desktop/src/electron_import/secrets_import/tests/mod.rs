@@ -21,7 +21,7 @@ use crate::electron_import::secrets::keytar::is_keytar_service;
 use crate::electron_import::secrets::{
     FixedKeySource, KeySourceError, KeytarSource, read_all_secrets,
 };
-use crate::seams::secure_store::tests::fake::{Fake, Rig, rig_with};
+use crate::seams::secure_store::fake::{Fake, Rig, rig_with};
 
 const MASTER: [u8; 32] = [3; 32];
 const OTHER_MASTER: [u8; 32] = [4; 32];

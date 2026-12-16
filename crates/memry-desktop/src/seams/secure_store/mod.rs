@@ -226,5 +226,7 @@ impl SecureStore for KeyringStore {
     }
 }
 
+#[cfg(any(test, feature = "test-hooks"))]
+pub mod fake;
 #[cfg(test)]
 pub(crate) mod tests;

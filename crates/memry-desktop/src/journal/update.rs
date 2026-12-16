@@ -51,11 +51,13 @@ use memry_core::domain::properties::RESERVED_DAY_KEYS;
 use memry_core::markdown::frontmatter::{
     Eol, ParsedMarkdownNote, YamlMap, YamlValue, is_js_whitespace, json_to_yaml,
     parse_markdown_note, serialize_parsed_markdown_note, serialize_updated_note,
+    split_frontmatter_block,
 };
 use memry_core::markdown::shared::markdown_class::MarkdownClassThresholds;
 use serde_json::{Map, Value};
 
 use super::append_blocks::JournalDaySeed;
+use super::append_line::Join;
 use super::write::{NewDay, order_key};
 use super::{JournalEntryView, SCOPE, entry, existing_day, is_reserved_day_key};
 use crate::notes::error::NotesError;
@@ -65,6 +67,7 @@ use crate::notes::service::NotesService;
 use crate::session::OpenVault;
 use crate::vault::app_edit::{Edited, Kept, Precondition};
 use crate::vault::consumer::ChangeSource;
+use crate::vault::hash::content_hash;
 use crate::vault::writeback::journal::{Dated, dated_block, set_date};
 use memry_core::api::journal::Journal;
 
@@ -88,6 +91,12 @@ pub struct DayUpdated {
     pub entry: JournalEntryView,
     /// The day had no file, and the update made it (`journal:entryCreated`, not `Updated`).
     pub created: bool,
+    /// The save went over an outside edit the editor never had an event for, kept as a version.
+    pub kept_outside_edit: bool,
+    /// The content hash of the replaced file's body as a day's entry reads it (trimmed), when
+    /// that file is a version: the journal editor compares it with the outside text it held back
+    /// (`JournalEntryView::content`), as a note's editor compares `NoteUpdatedView`'s.
+    pub kept_replaced_hash: Option<String>,
 }
 
 /// The `#tags` typed into or deleted from the body.
@@ -105,7 +114,7 @@ impl NotesService {
     ) -> Result<DayUpdated, NotesError> {
         let date = valid_date(&update.date)?.to_owned();
         self.order.run(&order_key(&date), |_| {
-            self.update_day_now(open, &date, update, false, None)
+            self.update_day_now(open, &date, update, Join::Replace, None)
         })
     }
 
@@ -134,7 +143,7 @@ impl NotesService {
                 content: Some(content),
                 ..DayUpdate::default()
             };
-            self.update_day_now(open, &date, update, false, None)
+            self.update_day_now(open, &date, update, Join::Replace, None)
                 .map(Some)
         })
     }
@@ -170,7 +179,7 @@ impl NotesService {
             ..DayUpdate::default()
         };
         self.order.run(&order_key(&date), |_| {
-            self.update_day_now(open, &date, update, true, seed)
+            self.update_day_now(open, &date, update, Join::Paragraph, seed)
         })
     }
 
@@ -187,16 +196,16 @@ impl NotesService {
             return Err(NotesError::DayBusy);
         }
         self.order.run(&order_key(&date), |_| {
-            self.update_day_now(open, &date, update, true, None)
+            self.update_day_now(open, &date, update, Join::Paragraph, None)
         })
     }
 
-    fn update_day_now(
+    pub(super) fn update_day_now(
         &self,
         open: &OpenVault,
         date: &str,
         update: DayUpdate,
-        append: bool,
+        append: Join,
         seed: Option<JournalDaySeed>,
     ) -> Result<DayUpdated, NotesError> {
         let journal = self.tier.device().journal(&open.vault)?;
@@ -232,19 +241,20 @@ impl NotesService {
             };
             let made = self.create_day_now(open, date, day, &mut || Ok(()))?;
             // A held text the user's differs from is kept as a version by that save.
-            let entry = match held {
-                true => self.save_day(open, &journal, date, update, append)?,
-                false => made,
-            };
-            return Ok(DayUpdated {
-                entry,
-                created: true,
+            return Ok(match held {
+                true => DayUpdated {
+                    created: true,
+                    ..self.save_day(open, &journal, date, update, append)?
+                },
+                false => DayUpdated {
+                    entry: made,
+                    created: true,
+                    kept_outside_edit: false,
+                    kept_replaced_hash: None,
+                },
             });
         }
-        Ok(DayUpdated {
-            entry: self.save_day(open, &journal, date, update, append)?,
-            created: false,
-        })
+        self.save_day(open, &journal, date, update, append)
     }
 
     /// The update of a day whose file is there.
@@ -254,8 +264,8 @@ impl NotesService {
         journal: &Journal,
         date: &str,
         update: DayUpdate,
-        append: bool,
-    ) -> Result<JournalEntryView, NotesError> {
+        append: Join,
+    ) -> Result<DayUpdated, NotesError> {
         let unheld = || NotesError::DayTextUnwritable("the file is not the day's yet".to_owned());
         let stamp = journal.stamp(date)?.ok_or_else(unheld)?;
         if stamp.path.is_none() {
@@ -293,7 +303,7 @@ impl NotesService {
         let change = FileChange {
             date,
             content: update.content.as_deref(),
-            append,
+            join: append,
             properties: properties.as_ref(),
             tags: names_tags.then_some(&file_tags as &dyn Fn() -> Result<Vec<String>, NotesError>),
             mirrored: RefCell::new(None),
@@ -315,15 +325,21 @@ impl NotesService {
             Ok(false)
         };
         let edit = self.save_edit(open)?;
+        // The file the save read, which it replaces: `Edited::Wrote`'s `kept` hashes its body
+        // untrimmed, and the editor holds it trimmed.
+        let mut replaced_body = String::new();
         let edited = self.order.run(&stamp.id, |turn| {
             // An append replaces no text of the user's: only a file the day's document holds,
             // so a document ahead of its file (a write-back that did not write) refuses it
             // rather than lose the edit the file does not have.
             let save = match append {
-                true => Precondition::Held,
-                false => Precondition::Save(&self.own_files, None),
+                Join::Paragraph => Precondition::Held,
+                Join::Replace | Join::Line => Precondition::Save(&self.own_files, None),
             };
-            let text = |read: &str| change.text(read);
+            let text = |read: &str| {
+                replaced_body = trimmed(split_frontmatter_block(read).body).to_owned();
+                change.text(read)
+            };
             let mut between = || {
                 let hook = self
                     .day_file_lands
@@ -336,13 +352,24 @@ impl NotesService {
             };
             edit.run_then(turn, save, ChangeSource::App, text, landed, &mut between)
         })?;
-        if let Edited::Kept(kept) = edited {
-            return Err(match kept {
-                Kept::Locked | Kept::Excluded => NotesError::EditKept(kept),
-                kept => NotesError::DayTextUnwritable(kept_reason(&kept).to_owned()),
-            });
-        }
-        self.answer(open, journal, date)
+        let (kept_outside_edit, kept) = match edited {
+            Edited::Kept(kept) => {
+                return Err(match kept {
+                    Kept::Locked | Kept::Excluded => NotesError::EditKept(kept),
+                    kept => NotesError::DayTextUnwritable(kept_reason(&kept).to_owned()),
+                });
+            }
+            Edited::Wrote {
+                kept_outside, kept, ..
+            } => (kept_outside, kept),
+            Edited::Unchanged { .. } => (false, None),
+        };
+        Ok(DayUpdated {
+            entry: self.answer(open, journal, date)?,
+            created: false,
+            kept_outside_edit,
+            kept_replaced_hash: kept.map(|_| content_hash(&replaced_body)),
+        })
     }
 }
 
@@ -384,8 +411,8 @@ fn next_tags(
 struct FileChange<'a> {
     date: &'a str,
     content: Option<&'a str>,
-    /// `content` goes after the text read, as its own paragraph ([`NotesService::append_to_day`]).
-    append: bool,
+    /// How `content` joins the text read.
+    join: Join,
     /// The given properties, and each defined property's type.
     properties: Option<&'a (YamlMap, HashMap<String, String>)>,
     /// The day's next tags, when the update names tags.
@@ -407,8 +434,12 @@ impl FileChange<'_> {
         // A body equal once trimmed keeps its bytes (`editJournalFile`).
         let body = self
             .content
-            .map(|content| match (self.append, parsed.content.trim_end()) {
-                (true, head) if !head.is_empty() => format!("{}\n\n{content}", trimmed(head)),
+            .map(|content| match (self.join, parsed.content.trim_end()) {
+                (Join::Paragraph, head) if !head.is_empty() => {
+                    format!("{}\n\n{content}", trimmed(head))
+                }
+                // `trim(body + "\n" + text)`: `trimmed` cuts every white space `js_trim` does.
+                (Join::Line, _) => trimmed(&format!("{}\n{content}", parsed.content)).to_owned(),
                 _ => trimmed(content).to_owned(),
             })
             .filter(|content| content != parsed.content.trim());

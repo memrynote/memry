@@ -174,7 +174,7 @@ fn the_capture_schema_refuses_what_zod_refuses() {
 fn bulk_tag_announces_only_written_items() {
     use crate::registry::{AppConfig, VaultRegistry};
     use crate::session::{OpenSource, Session};
-    use crate::vault::consumer::tests::with_device_key;
+    use crate::vault::consumer::test_device::with_device_key;
 
     let dir = tempfile::tempdir().unwrap();
     let vault = dir.path().join("vault");

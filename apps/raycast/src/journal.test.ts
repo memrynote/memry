@@ -15,8 +15,10 @@ describe("journal days", () => {
   });
 
   it("shows the body, or says the day has no entry or an empty one", () => {
-    expect(entryMarkdown("2026-12-15", { title: "t", content: "# Hi\nthere" })).toBe("# Hi\nthere");
+    expect(entryMarkdown("2026-12-15", { id: "j", title: "t", content: "# Hi\nthere" })).toBe("# Hi\nthere");
     expect(entryMarkdown("2026-12-15", undefined)).toBe("## No entry for 2026-12-15");
-    expect(entryMarkdown("2026-12-15", { title: "t", content: " \n" })).toBe("## The entry for 2026-12-15 is empty");
+    expect(entryMarkdown("2026-12-15", { id: "j", title: "t", content: " \n" })).toBe(
+      "## The entry for 2026-12-15 is empty",
+    );
   });
 });

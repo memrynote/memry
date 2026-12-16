@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { parseNote } from "./model/note";
-import { hitLink, LatestSearch, searchRequest } from "./search";
+import { hitLink, LatestSearch, queryTooLong, refreshAfterWrite, searchRequest, writeThenRefresh } from "./search";
+import type { Query } from "./search";
 
 vi.mock("@raycast/api", () => ({ getPreferenceValues: vi.fn() }));
 
@@ -25,10 +26,20 @@ describe("searchRequest", () => {
   });
 });
 
+describe("queryTooLong", () => {
+  it("refuses more than 500 code points, as the CLI counts them", () => {
+    expect(queryTooLong("a".repeat(500))).toBe(false);
+    expect(queryTooLong("a".repeat(501))).toBe(true);
+    // 500 emoji are 1000 UTF-16 units and still 500 characters to the CLI.
+    expect(queryTooLong("😀".repeat(500))).toBe(false);
+    expect(queryTooLong("😀".repeat(501))).toBe(true);
+  });
+});
+
 describe("hitLink", () => {
-  const noDate = async () => parseNote({ title: "Plan", content: "" });
+  const noDate = async () => parseNote({ id: "n1", title: "Plan", content: "" });
   it("links each kind; a journal day by the date its note carries", async () => {
-    const day = vi.fn(async () => parseNote({ title: "Dec 15", content: "", journalDate: "2026-12-15" }));
+    const day = vi.fn(async () => parseNote({ id: "j1", title: "Dec 15", content: "", journalDate: "2026-12-15" }));
     expect(await hitLink({ kind: "note", id: "note 1", title: "" }, noDate)).toBe("memry://note/note%201");
     expect(await hitLink({ kind: "task", id: "t1", title: "" }, noDate)).toBe("memry://task/t1");
     expect(await hitLink({ kind: "inbox", id: "i1", title: "" }, noDate)).toBe("memry://open?item=i1");
@@ -75,5 +86,43 @@ describe("LatestSearch", () => {
     expect(signal?.aborted).toBe(true);
     only.resolve("late");
     expect(await run).toEqual({ stale: true });
+  });
+});
+
+describe("refreshAfterWrite", () => {
+  const reload = () => ({ recent: vi.fn(), search: vi.fn() });
+
+  it("reloads Recent Notes after every action, and the hits too when there is a query", () => {
+    const blank = reload();
+    refreshAfterWrite({ text: " ", type: "all" }, blank);
+    expect(blank.recent).toHaveBeenCalledOnce();
+    expect(blank.search).not.toHaveBeenCalled();
+
+    const typed = reload();
+    refreshAfterWrite({ text: "plan", type: "note" }, typed);
+    expect(typed.recent).toHaveBeenCalledOnce();
+    expect(typed.search).toHaveBeenCalledWith({ text: "plan", type: "note" });
+  });
+});
+
+describe("writeThenRefresh", () => {
+  it("searches the query typed while the write ran, not the one the row was drawn with", async () => {
+    const write = deferred<string>();
+    let current: Query = { text: "old", type: "all" };
+    const reload = { recent: vi.fn(), search: vi.fn() };
+    const run = writeThenRefresh(write.promise, () => current, reload);
+    current = { text: "new", type: "all" };
+    write.resolve("deleted");
+    expect(await run).toBe("deleted");
+    expect(reload.search).toHaveBeenCalledExactlyOnceWith({ text: "new", type: "all" });
+    expect(reload.recent).toHaveBeenCalledOnce();
+  });
+
+  it("refreshes after a failed write too, and rethrows", async () => {
+    const reload = { recent: vi.fn(), search: vi.fn() };
+    const run = writeThenRefresh(Promise.reject(new Error("gone")), () => ({ text: "x", type: "all" }), reload);
+    await expect(run).rejects.toThrow("gone");
+    expect(reload.recent).toHaveBeenCalledOnce();
+    expect(reload.search).toHaveBeenCalledOnce();
   });
 });

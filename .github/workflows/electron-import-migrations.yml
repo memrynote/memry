@@ -4,7 +4,7 @@
 # v2026-12-07+ profile at first launch).
 #
 # Schedule and dispatch only, outside Rust CI and its gate: main moves without a feat diff, so a
-# PR or merge-queue check would turn every feat lane red at the same SHA. A red run opens (or
+# PR check would turn every feat lane red at the same SHA. A red run opens (or
 # updates) one issue under its own label, and a green run closes it. The same script is a hard
 # step of publish-release.yml's setup-release job, so no Tauri release builds while it is red.
 # Schedules fire only from the default branch (feat/tauri-v2).

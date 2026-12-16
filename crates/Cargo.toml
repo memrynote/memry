@@ -8,6 +8,7 @@ members = [
     "memry-ml",
     "memry-ml-worker",
     "memry-test-kit",
+    "memry-web",
     "memrynote-cli",
     "uniffi-bindgen-swift",
     "xtask",

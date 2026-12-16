@@ -1,10 +1,10 @@
 import type { Cli } from "./cli/locate";
 import { runMemry } from "./cli/run";
-import { addDays, localDate, localTime, nextMonday } from "./dates";
+import { addDays, fromLocalDate, localDate, localTime, nextMonday } from "./dates";
 import { parseProjects } from "./model/project";
 import type { Project } from "./model/project";
-import { parseTask, parseTasks } from "./model/task";
-import type { Priority, Task } from "./model/task";
+import { parseCompletion, parseTask, parseTasks } from "./model/task";
+import type { Completion, Priority, Task, TaskUndo } from "./model/task";
 
 export const TASK_SECTIONS = ["overdue", "today", "upcoming"] as const;
 
@@ -40,6 +40,19 @@ export function sectionOf(task: Task, today: string): TaskSection | undefined {
   if (task.completedAt || !task.dueDate) return undefined;
   if (task.dueDate < today) return "overdue";
   return task.dueDate === today ? "today" : "upcoming";
+}
+
+/** When a task is due, as its row shows it: "Today 17:00", or "Fri, Feb 27 17:00" in any other section. */
+export function dueLabel(task: Task, section: TaskSection): string {
+  const day =
+    section === "today"
+      ? "Today"
+      : fromLocalDate(task.dueDate ?? "").toLocaleDateString(undefined, {
+          weekday: "short",
+          month: "short",
+          day: "numeric",
+        });
+  return task.dueTime ? `${day} ${task.dueTime}` : day;
 }
 
 /** The sort key of a row: `~` sorts after every digit in code units, so an untimed task follows the timed ones of its day. */
@@ -116,30 +129,33 @@ export async function updateTask(cli: Cli, id: string, changes: TaskChanges): Pr
   return parseTask(await runMemry(cli, ["tasks", "update"], { positionals: [id], flags: flagsOf(changes) }));
 }
 
-/** `done` and `reopen` set and clear `completedAt` only. */
-export async function setCompleted(cli: Cli, id: string, completed: boolean): Promise<Task> {
-  return parseTask(await runMemry(cli, ["tasks", completed ? "done" : "reopen"], { positionals: [id] }));
+/**
+ * Complete Task. A repeating task's completion closes this occurrence and creates the next under a
+ * new id (`crates/memry-core/src/domain/tasks/lifecycle.rs`); the answer names it and carries the
+ * `undo` that reverts both.
+ */
+export async function completeTask(cli: Cli, id: string): Promise<Completion> {
+  return parseCompletion(await runMemry(cli, ["tasks", "done"], { positionals: [id] }));
 }
 
-/**
- * Whether Complete Task can be undone. Completing a repeating task closes this occurrence
- * (`repeatConfig` becomes null) and creates the next under a new id
- * (`crates/memry-core/src/domain/tasks/lifecycle.rs`); no CLI command undoes that (#7712), and a
- * reopen would leave two open occurrences.
- */
-export const undoable = (task: Task) => !task.repeating;
+/** A completion that rolled a series: it changed the task's `repeatConfig` or created the next occurrence. */
+const rolled = ({ flags }: TaskUndo) => flags !== undefined && ("repeat" in flags || "next" in flags);
 
 /**
- * Undoes Complete Task on a task that does not repeat. `reopen` moves a task out of a custom open
- * status ("In Progress") into the project's default, so the status the task had comes back
- * instead, which clears `completedAt` as `reopen` does (`crates/memry-core/src/domain/tasks/update.rs`).
- * `reopen` when the task has no status, or moved to another project since (its old status is not a
- * column there, and a `reopen` after that write would leave the open task in it), or when the status
- * write left it completed (the status was deleted since).
+ * Undoes Complete Task with the `undo` it printed. After a roll, `tasks undo-done` reopens the task
+ * with its series and deletes the next occurrence in one write, the end of a series included. It
+ * refuses (exit 1, `refused: ...`) once that occurrence was edited or referenced, and the error
+ * carries the CLI's reason.
+ *
+ * A task that does not repeat gets its status back with `tasks update --status`, since `reopen`
+ * moves a task out of a custom open status ("In Progress") into the project's default; that clears
+ * `completedAt` as `reopen` does (`crates/memry-core/src/domain/tasks/update.rs`). `reopen` when the
+ * task has no status, or moved to another project since (its old status is not a column there, and a
+ * `reopen` after that write would leave the open task in it), or when the status write left it
+ * completed (the status was deleted since). `undo-done` refuses those last two cases instead.
  */
-export async function undoComplete(cli: Cli, task: Task): Promise<Task> {
-  if (!undoable(task))
-    throw new Error("Completing a repeating task created its next occurrence, which Undo cannot remove");
+export async function undoComplete(cli: Cli, task: Task, undo: TaskUndo): Promise<Task> {
+  if (rolled(undo)) return parseTask(await runMemry(cli, ["tasks", "undo-done"], undo));
   const now = await runMemry(cli, ["tasks", "get"], { positionals: [task.id] });
   if (now === null) throw new Error("The task no longer exists");
   const restored =
@@ -148,7 +164,10 @@ export async function undoComplete(cli: Cli, task: Task): Promise<Task> {
           await runMemry(cli, ["tasks", "update"], { positionals: [task.id], flags: { status: task.statusId } }),
         )
       : undefined;
-  const reopened = restored && !restored.completedAt ? restored : await setCompleted(cli, task.id, false);
+  const reopened =
+    restored && !restored.completedAt
+      ? restored
+      : parseTask(await runMemry(cli, ["tasks", "reopen"], { positionals: [task.id] }));
   if (reopened.completedAt) throw new Error("MemryNote kept the task completed. Reopen it in MemryNote.");
   return reopened;
 }

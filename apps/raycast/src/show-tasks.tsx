@@ -5,23 +5,23 @@ import { useState } from "react";
 import type { Cli } from "./cli/locate";
 import { readiness } from "./cli/readiness";
 import { performAction, ReadinessView } from "./cli/readiness-ui";
-import { fromLocalDate, localDate } from "./dates";
+import { localDate } from "./dates";
 import { taskLink } from "./links";
 import { listWrite } from "./list-write";
 import type { Project } from "./model/project";
 import { isPriority, PRIORITIES } from "./model/task";
-import type { Priority, Task } from "./model/task";
+import type { Completion, Priority, Task } from "./model/task";
 import { openInApp } from "./open-in-app";
 import { PRIORITY_ICONS, TaskForm } from "./task-form";
 import {
+  completeTask,
   deleteTask,
+  dueLabel,
   DUE_PRESETS,
   listProjects,
   listTasks,
-  setCompleted,
   TASK_SECTIONS,
   tasksBySection,
-  undoable,
   undoComplete,
   updateTask,
 } from "./tasks";
@@ -46,14 +46,14 @@ export default function Command() {
   return <ShowTasks cli={ready.cli} />;
 }
 
-/** What a task action is called in its toasts (`message` defaults to the task's title), and the Undo its success toast offers. */
-type Step = { done: string; failed: string; message?: string; undo?: () => void };
+/** What a task action is called in its toasts (`message` defaults to the task's title), and the Undo its success toast offers for what `run` returned. */
+type Step<T> = { done: string; failed: string; message?: string; undo?: (value: T) => (() => void) | undefined };
 
 /** A task write: `run` it, `change` the rows at once (they come back if it fails), and `confirm` first when given. */
-type Act = (
+type Act = <T>(
   task: Task,
-  step: Step,
-  run: () => Promise<unknown>,
+  step: Step<T>,
+  run: () => Promise<T>,
   change: (tasks: Task[]) => Task[],
   confirm?: () => Promise<boolean>,
 ) => void;
@@ -82,7 +82,7 @@ function ShowTasks({ cli }: { cli: Cli }) {
           confirm,
         );
         if (!result.ran) return;
-        const { undo } = step;
+        const undo = step.undo?.(result.value);
         await showToast({
           style: Toast.Style.Success,
           title: step.done,
@@ -143,20 +143,12 @@ function ShowTasks({ cli }: { cli: Cli }) {
 
 function accessories(task: Task, section: TaskSection, project: Project | undefined): List.Item.Accessory[] {
   const priority = PRIORITY_ICONS[task.priority];
-  const day =
-    section === "today"
-      ? "Today"
-      : fromLocalDate(task.dueDate ?? "").toLocaleDateString(undefined, {
-          weekday: "short",
-          month: "short",
-          day: "numeric",
-        });
   return [
     ...(priority ? [{ icon: priority, tooltip: `${PRIORITIES[task.priority]} priority` }] : []),
     ...(project ? [{ tag: { value: project.name, color: project.color }, tooltip: "Project" }] : []),
     {
       text: {
-        value: task.dueTime ? `${day} ${task.dueTime}` : day,
+        value: dueLabel(task, section),
         color: section === "overdue" ? Color.Red : undefined,
       },
       icon: Icon.Calendar,
@@ -170,13 +162,16 @@ const projectIcon = (project: Project): Image.ImageLike =>
 
 function TaskActions({ cli, task, act, onEdited }: { cli: Cli; task: Task; act: Act; onEdited: () => void }) {
   const { id } = task;
-  const reopen = () =>
-    act(
-      task,
-      { done: "Reopened task", failed: "Could not reopen the task" },
-      () => undoComplete(cli, task),
-      (tasks) => [...without(id)(tasks), task],
-    );
+  /** Undo of Complete Task; the occurrence a repeating task rolled to leaves the list. */
+  const undoCompletion = ({ nextId, undo }: Completion) =>
+    undo &&
+    (() =>
+      act(
+        task,
+        { done: "Reopened task", failed: "Could not reopen the task" },
+        () => undoComplete(cli, task, undo),
+        (tasks) => [...tasks.filter((open) => open.id !== id && open.id !== nextId), task],
+      ));
   /** `null` removes the due date and keeps the time, as MemryNote does (#7713); the task leaves the list. */
   const setDue = (date: Date | null) => {
     const dueDate = date ? localDate(date) : null;
@@ -204,14 +199,12 @@ function TaskActions({ cli, task, act, onEdited }: { cli: Cli; task: Task; act: 
         onAction={() =>
           act(
             task,
-            undoable(task)
-              ? { done: "Completed task", failed: "Could not complete the task", undo: reopen }
-              : {
-                  done: "Completed this occurrence",
-                  failed: "Could not complete the task",
-                  message: "A repeating task has no Undo. MemryNote adds the next occurrence unless the series ended.",
-                },
-            () => setCompleted(cli, id, true),
+            {
+              done: task.repeating ? "Completed this occurrence" : "Completed task",
+              failed: "Could not complete the task",
+              undo: undoCompletion,
+            },
+            () => completeTask(cli, id),
             without(id),
           )
         }

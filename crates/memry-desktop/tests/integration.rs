@@ -24,6 +24,8 @@ mod vault_env;
 mod account_device_keys;
 #[path = "account_key_check.rs"]
 mod account_key_check;
+#[path = "account_linking_issuer.rs"]
+mod account_linking_issuer;
 #[path = "account_oauth.rs"]
 mod account_oauth;
 #[path = "account_service.rs"]
@@ -104,32 +106,8 @@ mod ai_structured;
 mod ai_structured_shapes;
 #[path = "app_edit.rs"]
 mod app_edit;
-#[path = "article_constants.rs"]
-mod article_constants;
-#[path = "article_dom.rs"]
-mod article_dom;
-#[path = "article_guards.rs"]
-mod article_guards;
-#[path = "article_map.rs"]
-mod article_map;
-#[path = "article_markdown.rs"]
-mod article_markdown;
-#[path = "article_mathml.rs"]
-mod article_mathml;
-#[path = "article_metadata.rs"]
-mod article_metadata;
-#[path = "article_mutations.rs"]
-mod article_mutations;
-#[path = "article_pipeline.rs"]
-mod article_pipeline;
-#[path = "article_removals.rs"]
-mod article_removals;
-#[path = "article_standardize.rs"]
-mod article_standardize;
-#[path = "article_temml.rs"]
-mod article_temml;
-#[path = "article_vectors.rs"]
-mod article_vectors;
+#[path = "append_in_turn.rs"]
+mod append_in_turn;
 #[path = "attachment_actions.rs"]
 mod attachment_actions;
 #[path = "attachment_delete.rs"]
@@ -646,8 +624,6 @@ mod templates_legacy;
 #[cfg(windows)]
 #[path = "trash_held.rs"]
 mod trash_held;
-#[path = "turndown_guards.rs"]
-mod turndown_guards;
 #[path = "typing_barrier.rs"]
 mod typing_barrier;
 #[path = "unsplash.rs"]

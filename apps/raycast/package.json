@@ -17,7 +17,7 @@
     {
       "name": "search-memrynote",
       "title": "Search MemryNote",
-      "description": "Search notes, journal days, tasks and inbox items and open them in MemryNote.",
+      "description": "Search notes, journal days, tasks and inbox items, open them in MemryNote, and append to, rename, move or delete notes.",
       "mode": "view"
     },
     {
@@ -84,6 +84,35 @@
       "subtitle": "MemryNote",
       "description": "Read a day's MemryNote journal entry, move between days and append to it.",
       "mode": "view"
+    },
+    {
+      "name": "show-agenda",
+      "title": "Show Agenda",
+      "subtitle": "MemryNote",
+      "description": "See the next seven days of MemryNote events, tasks and dated notes, and edit or delete your own events.",
+      "mode": "view"
+    },
+    {
+      "name": "create-event",
+      "title": "Create Event",
+      "subtitle": "MemryNote",
+      "description": "Create a MemryNote calendar event with a start, an end, a location and a description.",
+      "mode": "view"
+    },
+    {
+      "name": "create-note",
+      "title": "Create Note",
+      "subtitle": "MemryNote",
+      "description": "Create a MemryNote note with a title, a folder, tags and Markdown content.",
+      "mode": "view"
+    },
+    {
+      "name": "show-today-in-menu-bar",
+      "title": "Show Today in Menu Bar",
+      "subtitle": "MemryNote",
+      "description": "Keep the count of overdue and today's MemryNote tasks and your next event in the menu bar.",
+      "mode": "menu-bar",
+      "interval": "10m"
     }
   ],
   "preferences": [

@@ -91,6 +91,9 @@ pub enum OpenSource {
     Select,
     Switch,
     Create,
+    /// "Move this vault now" ([`Session::move_electron`]): the previous app's vault, opened
+    /// after its import. Reported as a selection, never as a creation.
+    Move,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -108,6 +111,7 @@ pub enum SessionEvent {
     Opened {
         path: String,
         source: OpenSource,
+        newly_registered: bool,
     },
     Created {
         path: String,
@@ -323,6 +327,13 @@ impl Session {
     pub fn with_current<T>(&self, f: impl FnOnce(&OpenVault) -> T) -> Option<T> {
         let _queue = lock(&self.inner.lifecycle);
         self.current().map(|open| f(&open))
+    }
+
+    /// Runs an operation queued for this exact open, not for a replacement or reopen of the
+    /// same vault. As with [`Self::with_current`], the operation must not run from a hook.
+    pub fn with_open<T>(&self, expected: &OpenVault, f: impl FnOnce() -> T) -> Option<T> {
+        self.with_current(|current| Arc::ptr_eq(&current.vault, &expected.vault).then(f))
+            .flatten()
     }
 
     /// Runs `f` with the open vault's path, if any, queued behind a running open, close or

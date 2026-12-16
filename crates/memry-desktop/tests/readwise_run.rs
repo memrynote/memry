@@ -269,6 +269,7 @@ fn vault_named(name: &str, files: &[(&str, &str)], books: Vec<Value>) -> Vault {
     let library = Library::new(
         open,
         notes,
+        store.clone(),
         Arc::clone(&host),
         Arc::new(images),
         Arc::new(move || is_indexing.load(Ordering::SeqCst)),
