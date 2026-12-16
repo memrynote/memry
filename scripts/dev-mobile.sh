@@ -16,22 +16,25 @@ device="${1:-${MEMRY_IOS_DEVICE:-iPhone 17 Pro}}"
 
 # Only the simulator slice this Mac runs; hw.optional.arm64 holds under Rosetta too.
 if [[ "$(sysctl -n hw.optional.arm64 2>/dev/null)" == 1 ]]; then
-  "$repo_root/crates/memry-core/build-xcframework.sh" aarch64-apple-ios-sim
+  slice=aarch64-apple-ios-sim
 else
-  "$repo_root/crates/memry-core/build-xcframework.sh" x86_64-apple-ios
+  slice=x86_64-apple-ios
 fi
+source "$repo_root/scripts/dev-mobile-build.sh" "$slice"
 
 cd "$repo_root/apps/ios"
 xcodebuild -project Memry.xcodeproj -scheme Memry -configuration Debug \
   -destination "platform=iOS Simulator,name=$device" build
 
+app="$(xcodebuild -project Memry.xcodeproj -scheme Memry -configuration Debug \
+  -destination "platform=iOS Simulator,name=$device" -showBuildSettings 2>/dev/null |
+  awk '/ BUILT_PRODUCTS_DIR = /{print $3; exit}')/Memry.app"
+exec 9>&-
+
 xcrun simctl boot "$device" 2>/dev/null || true
 open "/Applications/Xcode.app/Contents/Applications/DeviceHub.app" 2>/dev/null ||
   open -a Simulator 2>/dev/null || true
 
-app="$(xcodebuild -project Memry.xcodeproj -scheme Memry -configuration Debug \
-  -destination "platform=iOS Simulator,name=$device" -showBuildSettings 2>/dev/null |
-  awk '/ BUILT_PRODUCTS_DIR = /{print $3; exit}')/Memry.app"
 bundle_id="$(defaults read "$app/Info.plist" CFBundleIdentifier)"
 xcrun simctl install "$device" "$app"
 xcrun simctl launch --console-pty "$device" "$bundle_id"

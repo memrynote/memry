@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Build MemryCoreFFI.xcframework and the checked-in Swift bindings.
 #
-#   crates/memry-core/build-xcframework.sh [--release] [slice...]
+#   crates/memry-core/build-xcframework.sh [--release | slice...]
 #
 # A slice is aarch64-apple-ios (device), aarch64-apple-ios-sim or
 # x86_64-apple-ios (simulator). No slice builds all three, as CI, TestFlight and
@@ -37,9 +37,13 @@ for arg in "$@"; do
   case "$arg" in
     --release) cargo_profile="release"; profile="release" ;;
     aarch64-apple-ios|aarch64-apple-ios-sim|x86_64-apple-ios) requested+="$arg " ;;
-    *) echo "error: unknown argument $arg; usage: build-xcframework.sh [--release] [aarch64-apple-ios|aarch64-apple-ios-sim|x86_64-apple-ios]..." >&2; exit 2 ;;
+    *) echo "error: unknown argument $arg; usage: build-xcframework.sh [--release | slice...]" >&2; exit 2 ;;
   esac
 done
+if [[ "$profile" == release && "$requested" != " " ]]; then
+  echo "error: --release builds all slices; omit slice arguments" >&2
+  exit 2
+fi
 # Always in this order, so the device library feeds bindgen whenever it is built.
 targets=()
 for target in aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios; do
@@ -172,47 +176,49 @@ cat "$staging"/bindings/*.modulemap > "$headers/module.modulemap"
 rm -f "$staging"/bindings/*.modulemap
 mv "$staging"/bindings/*.swift "$generated_dir/"
 
-# A platform left unbuilt gets a stand-in library whose header is an #error
-# naming the command that builds it, so Xcode stops at `import memry_coreFFI`
-# with that command instead of "no library for this platform was found".
-xcf_args=()
-stand_in() { # <clang target> <slice to build>
-  local dir="$staging/missing-$2"
-  mkdir -p "$dir/Headers"
-  echo "#error \"MemryCoreFFI.xcframework has no $2 slice. Run: crates/memry-core/build-xcframework.sh $2\"" > "$dir/Headers/memry_coreFFI.h"
-  cp "$headers/module.modulemap" "$dir/Headers/"
-  : > "$dir/empty.c"
-  xcrun clang -target "$1" -c "$dir/empty.c" -o "$dir/empty.o"
-  libtool -static -no_warning_for_no_symbols -o "$dir/libmemry_core.a" "$dir/empty.o"
-  xcf_args+=(-library "$dir/libmemry_core.a" -headers "$dir/Headers")
-}
+# Xcode selects the platform and architecture before importing the module.
+# Give each omitted architecture an empty archive so Clang reaches the
+# recovery message. Both simulator architectures share one header directory.
+device_headers="$headers"
+sim_headers="$headers"
 built_slices=" ${targets[*]} "
-
-if [[ "$built_slices" == *" aarch64-apple-ios "* ]]; then
-  xcf_args+=(-library "$staging/aarch64-apple-ios/libmemry_core.a" -headers "$headers")
-else
-  stand_in arm64-apple-ios26.0 aarch64-apple-ios
-fi
-
-# The simulator slices are lipo'd into one, because an XCFramework rejects two
-# libraries with the same platform + variant.
-sim_libs=()
-for target in aarch64-apple-ios-sim x86_64-apple-ios; do
-  if [[ "$built_slices" == *" $target "* ]]; then
-    sim_libs+=("$staging/$target/libmemry_core.a")
-  fi
+for target in aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios; do
+  if [[ "$built_slices" == *" $target "* ]]; then continue; fi
+  case "$target" in
+    aarch64-apple-ios)
+      triple=arm64-apple-ios26.0
+      device_headers="$staging/device-headers"
+      cp -R "$headers" "$device_headers"
+      missing_headers="$device_headers"
+      guard=1 ;;
+    aarch64-apple-ios-sim|x86_64-apple-ios)
+      arch=arm64
+      if [[ "$target" == x86_64-apple-ios ]]; then arch=x86_64; fi
+      triple="$arch-apple-ios26.0-simulator"
+      if [[ "$sim_headers" == "$headers" ]]; then
+        sim_headers="$staging/simulator-headers"
+        cp -R "$headers" "$sim_headers"
+      fi
+      missing_headers="$sim_headers"
+      guard="defined(__${arch}__)" ;;
+  esac
+  dir="$staging/$target"
+  mkdir -p "$dir"
+  xcrun clang -target "$triple" -x c -c /dev/null -o "$dir/empty.o"
+  libtool -static -no_warning_for_no_symbols -o "$dir/libmemry_core.a" "$dir/empty.o"
+  printf '\n#if %s\n#error "MemryCoreFFI.xcframework has no %s slice. Run: crates/memry-core/build-xcframework.sh"\n#endif\n' \
+    "$guard" "$target" >> "$missing_headers/memry_coreFFI.h"
 done
-if [[ ${#sim_libs[@]} -gt 0 ]]; then
-  sim_fat="$staging/ios-simulator/libmemry_core.a"
-  mkdir -p "$(dirname "$sim_fat")"
-  lipo -create "${sim_libs[@]}" -output "$sim_fat"
-  xcf_args+=(-library "$sim_fat" -headers "$headers")
-else
-  stand_in arm64-apple-ios26.0-simulator aarch64-apple-ios-sim
-fi
+
+sim_fat="$staging/ios-simulator/libmemry_core.a"
+mkdir -p "$(dirname "$sim_fat")"
+lipo -create "$staging/aarch64-apple-ios-sim/libmemry_core.a" \
+  "$staging/x86_64-apple-ios/libmemry_core.a" -output "$sim_fat"
 
 rm -rf "$xcframework"
-xcodebuild -create-xcframework "${xcf_args[@]}" -output "$xcframework"
+xcodebuild -create-xcframework \
+  -library "$staging/aarch64-apple-ios/libmemry_core.a" -headers "$device_headers" \
+  -library "$sim_fat" -headers "$sim_headers" -output "$xcframework"
 
 echo "built $xcframework"
 echo "generated Swift → ${generated_dir#"$repo_root"/}"
