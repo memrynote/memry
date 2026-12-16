@@ -202,6 +202,10 @@ describe('Rust CI gate', () => {
       1
     )
     assert.equal(runGate({ ...scheduled, RUST_RESULTS: rustPassed, RESULTS: passed }), 0)
+    // A promoted push run (the push's full matrix, #7739) is held to the same rule.
+    const promoted = { ...scheduled, EVENT: 'push' }
+    assert.equal(runGate({ ...promoted, RUST_RESULTS: rustSkipped, RESULTS: skipped }), 1)
+    assert.equal(runGate({ ...promoted, RUST_RESULTS: rustPassed, RESULTS: passed }), 0)
     // An OS whose archive succeeded but whose partitions were skipped fails the gate.
     assert.equal(
       runGate({

@@ -9,7 +9,8 @@
 # open), SOURCE_ROOT (a checkout holding the PR's Rust sources, read by os-modules.sh; unset fails
 # the OS legs open), POST_MERGE (true when the caller opts in to the post-merge schedule and push
 # rules), SCHEDULE_TESTED (true when a scheduled run of the calling workflow already passed this SHA),
-# CACHE_MISSING (true when feat/tauri-v2 lacks a cache entry the caller's PRs restore, post-merge.sh).
+# CACHE_MISSING (true when feat/tauri-v2 lacks a cache entry the caller's PRs restore, post-merge.sh),
+# FULL_DUE (true when no full-matrix run of the calling workflow started in the last 6 hours, post-merge.sh).
 # scripts/ci-tier.test.mjs runs this file with the diffs it protects.
 set -euo pipefail
 
@@ -67,11 +68,18 @@ if [ "$EVENT" = "pull_request" ] && [ "$(printf '%s\n' "$files" | grep -c .)" -g
 # The 6-hourly schedule of feat/tauri-v2 runs the full matrix on HEAD (`post_merge=true`): every leg a
 # fast-tier PR skips. It is `covered` when a scheduled run already passed this SHA (post-merge.sh), and
 # on any other ref: schedules fire from the default branch, which is feat/tauri-v2 today.
+# The push is the clock (#7739): GitHub fires the schedule 12-24 h late and drops most, so a push that
+# finds no full-matrix run started in the last 6 hours (FULL_DUE, post-merge.sh) runs the schedule's
+# full matrix itself, `post_merge=true` (retries, quarantine filter, JUnit, flaky and failure
+# reports), plus its own warm legs.
 if [ "${POST_MERGE:-false}" = true ] && [ "$EVENT" = "push" ] && [ "$REF" = "refs/heads/feat/tauri-v2" ]; then
   warm=true
   if [ "$LISTED" = true ] && [ "${CACHE_MISSING:-false}" != true ] \
     && ! printf '%s\n' "$files" | grep -E '(^|/)Cargo\.(toml|lock)$|(^|/)rust-toolchain(\.toml)?$|(^|/)\.cargo/|^pnpm-lock\.yaml$|^scripts/fetch-(pdfium|tesseract-sources)\.mjs$|^crates/memry-ml-worker/build\.rs$|^\.github/(actions/|workflows/rust-ci\.yml$)' >/dev/null; then
     warm=false
+  fi
+  if [ "${FULL_DUE:-false}" = true ]; then
+    emit true true true "$electron" "$intel" true tests tests tests tests true true false true true true "$warm"; exit 0
   fi
   emit true true false "$electron" "$intel" false none none none none false false false covered false true "$warm"; exit 0
 fi

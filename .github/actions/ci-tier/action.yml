@@ -33,9 +33,11 @@ inputs:
   post-merge:
     description: >-
       'true' makes a push to feat/tauri-v2 run no test leg (`post_merge=covered`), only the
-      cache-warm legs when its range changes a cache-key input (`warm`), and a scheduled run of
-      feat/tauri-v2 run the full matrix (`post_merge=true`) unless a scheduled run already passed
-      that SHA (post-merge.sh). Needs `actions: read`.
+      cache-warm legs when its range changes a cache-key input (`warm`), unless no full-matrix run
+      started in the last 6 hours: then the push runs the full matrix (`post_merge=true`, #7739).
+      A scheduled run of feat/tauri-v2 runs the full matrix unless a scheduled or promoted push run
+      already passed that SHA (post-merge.sh). A full-matrix run records itself as the artifact
+      `full-matrix-<workflow file>`. Needs `actions: read`.
     default: 'false'
   warm-keys:
     description: >-
@@ -98,9 +100,10 @@ outputs:
   post_merge:
     description: >-
       `covered` for a push to feat/tauri-v2 (no test leg runs), for a first-attempt scheduled run on a
-      SHA a scheduled run already passed, and for a scheduled run of any other ref; `true` for another
-      scheduled run of feat/tauri-v2 (the full matrix, with retries and the quarantine filter);
-      `false` otherwise
+      SHA a scheduled or promoted push run already passed, and for a scheduled run of any other ref;
+      `true` for another scheduled run of feat/tauri-v2 and for a push to it that finds no
+      full-matrix run started in the last 6 hours (the full matrix, with retries and the quarantine
+      filter); `false` otherwise
     value: ${{ steps.tier.outputs.post_merge }}
   warm:
     description: >-
@@ -130,6 +133,9 @@ runs:
         RUN_ATTEMPT: ${{ github.run_attempt }}
       run: |
         set -euo pipefail
+        # The full-matrix marker of the calling workflow (post-merge.sh), e.g. full-matrix-rust-ci.yml.
+        workflow_file=${WORKFLOW_REF%%@*}
+        export MARKER="full-matrix-${workflow_file##*/}"
 
         # Changed files, for the path outputs, and a PR's patches, for its OS legs. Other events (main,
         # dispatch, PRs into main, schedules) are not path-gated. A push to feat/tauri-v2 lists its
@@ -139,16 +145,17 @@ runs:
         if [ "$EVENT" = "push" ] && [ "$REF" = "refs/heads/feat/tauri-v2" ]; then kind=range; from="$PUSH_BEFORE"; to="$PUSH_AFTER"; fi
 
         # Post-merge (#5035, #7681): where the cache-key range of a push starts, and whether a scheduled
-        # run already passed this SHA, and whether a warm-keys entry is missing (post-merge.sh). A
-        # script that fails runs every leg and warms the caches.
+        # run already passed this SHA, whether a warm-keys entry is missing, and whether a push is due
+        # the full matrix (post-merge.sh). A script that fails runs every leg and warms the caches.
         if ! post=$(SHA="$PUSH_AFTER" bash "$GITHUB_ACTION_PATH/post-merge.sh"); then
           echo "::warning::the post-merge lookup failed; running every leg"
-          post="cache_missing=true"
+          post=$'cache_missing=true\nfull_due=true'
         fi
         saved=$(sed -n 's/^from=//p' <<<"$post")
         if [ "$kind" = range ] && [ -n "$saved" ]; then from="$saved"; fi
         schedule_tested=$(sed -n 's/^schedule_tested=//p' <<<"$post")
         cache_missing=$(sed -n 's/^cache_missing=//p' <<<"$post")
+        full_due=$(sed -n 's/^full_due=//p' <<<"$post")
 
         files=""
         listed=false
@@ -165,5 +172,20 @@ runs:
           echo "::warning::could not list the changed files; running the path-gated jobs"
         fi
 
-        printf '%s\n' "$files" | LISTED="$listed" PATCHES="$patches" SCHEDULE_TESTED="$schedule_tested" CACHE_MISSING="$cache_missing" \
+        printf '%s\n' "$files" | LISTED="$listed" PATCHES="$patches" SCHEDULE_TESTED="$schedule_tested" CACHE_MISSING="$cache_missing" FULL_DUE="$full_due" \
           bash "$GITHUB_ACTION_PATH/tier.sh" >> "$GITHUB_OUTPUT"
+        mkdir -p "$RUNNER_TEMP/full-matrix"
+        echo "$EVENT run $RUN_ID attempt $RUN_ATTEMPT of $PUSH_AFTER" > "$RUNNER_TEMP/full-matrix/run.txt"
+        echo "marker=$MARKER" >> "$GITHUB_OUTPUT"
+
+    # A full-matrix run (`post_merge=true`) records itself at once, so the next push finds it while it
+    # runs (post-merge.sh). A failed upload loses the record: the next push runs the full matrix too.
+    - name: Record the full-matrix run
+      if: steps.tier.outputs.post_merge == 'true'
+      continue-on-error: true
+      uses: actions/upload-artifact@v4
+      with:
+        name: ${{ steps.tier.outputs.marker }}
+        path: ${{ runner.temp }}/full-matrix/run.txt
+        retention-days: 7
+        overwrite: true

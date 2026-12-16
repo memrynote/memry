@@ -146,7 +146,8 @@ function tier({
   sourceRoot = source,
   scheduleTested = false,
   postMerge = true,
-  cacheMissing = false
+  cacheMissing = false,
+  fullDue = false
 }) {
   let patchPath = join(scratch, 'missing.jsonl')
   if (patches) {
@@ -171,7 +172,8 @@ function tier({
       SOURCE_ROOT: sourceRoot,
       SCHEDULE_TESTED: String(scheduleTested),
       POST_MERGE: String(postMerge),
-      CACHE_MISSING: String(cacheMissing)
+      CACHE_MISSING: String(cacheMissing),
+      FULL_DUE: String(fullDue)
     },
     encoding: 'utf8'
   })
@@ -1572,6 +1574,46 @@ describe('ci tier after a merge into feat/tauri-v2', () => {
     }
   })
 
+  // The push is the clock (#7739): a push that finds no full-matrix run started in the last 6 hours
+  // (post-merge.sh FULL_DUE) runs exactly the schedule's legs, as a post_merge=true run.
+  it("runs the schedule's full matrix on a push that is due one", () => {
+    const due = tier({
+      event: 'push',
+      ref: 'refs/heads/feat/tauri-v2',
+      base: '',
+      files: code,
+      fullDue: true
+    })
+    assert.equal(due.post_merge, true)
+    assert.equal(due.warm, false)
+    assert.deepEqual(rustLegs(due), scheduledRust)
+    assert.deepEqual(rustLegs(due), rustLegs(scheduled()))
+    assert.deepEqual(tauriBuilds(due), fullTauri)
+    assert.deepEqual(tauriBuilds(due), tauriBuilds(scheduled()))
+    // Every other output but `electron`, which only Desktop CI reads, from the push's own file list.
+    const others = ({ warm: _warm, electron: _electron, ...rest }) => rest
+    assert.deepEqual(others(due), others(scheduled()))
+    // A promoted push keeps its own cache-warm legs.
+    const dueWarm = tier({
+      event: 'push',
+      ref: 'refs/heads/feat/tauri-v2',
+      base: '',
+      files: [...code, 'crates/Cargo.lock'],
+      fullDue: true
+    })
+    assert.equal(dueWarm.post_merge, true)
+    assert.deepEqual(rustLegs(dueWarm, dueWarm.warm), [...scheduledRust, ...warmed])
+    // Read on a push to feat/tauri-v2 only.
+    for (const args of [
+      { files: code, patches: {} },
+      { event: 'push', ref: 'refs/heads/main', base: '', files: code },
+      { event: 'schedule', ref: 'refs/heads/feat/tauri-v2', base: '', files: [], listed: false },
+      { event: 'push', ref: 'refs/heads/feat/tauri-v2', base: '', files: code, postMerge: false }
+    ]) {
+      assert.deepEqual(tier({ ...args, fullDue: true }), tier(args))
+    }
+  })
+
   it('runs the warm legs on a push that changes a cache-key input or cannot be listed', () => {
     const cacheInputs = [
       'crates/Cargo.lock',
@@ -1684,6 +1726,10 @@ describe('ci tier after a merge into feat/tauri-v2', () => {
 // substring of the URL and the JSON body, applies the `--jq` filter, and fails like an API error for
 // a URL with no response. A lookup that cannot prove a scheduled run passed must run every leg, and
 // one that cannot find a push run starts the range at the push's `before`.
+// The lookups' clock (post-merge.sh NOW): 16 Dec 12:00 UTC.
+const now = Date.parse('2026-12-16T12:00:00Z') / 1000
+const hoursAgo = (h) => new Date((now - h * 3600) * 1000).toISOString().replace('.000', '')
+
 function lookUp(env, responses) {
   const dir = mkdtempSync(join(scratch, 'gh-'))
   writeFileSync(join(dir, 'responses.json'), JSON.stringify(responses))
@@ -1710,6 +1756,8 @@ jq -r "$4" <<<"$body"
       SHA: 'merged',
       RUN_ID: '500',
       RUN_ATTEMPT: '1',
+      MARKER: 'full-matrix-rust-ci.yml',
+      NOW: String(now),
       ...env
     },
     encoding: 'utf8',
@@ -1762,8 +1810,13 @@ describe('ci tier post-merge lookup', () => {
 
   // A failed scheduled run re-run with "Re-run all jobs" must test again: a later run on the SHA that
   // skipped its legs, or one that failed, does not cover it.
-  const scheduleRuns = (...runs) => ['event=schedule', { workflow_runs: runs }]
-  const rustRun = (id, conclusion) => ({ id, path: '.github/workflows/rust-ci.yml', conclusion })
+  const scheduleRuns = (...runs) => ['runs?head_sha=merged', { workflow_runs: runs }]
+  const rustRun = (id, conclusion, event = 'schedule') => ({
+    id,
+    path: '.github/workflows/rust-ci.yml',
+    event,
+    conclusion
+  })
   const lookUpScheduled = (env, responses) => lookUp({ EVENT: 'schedule', ...env }, responses)
 
   it('covers a scheduled run only when an earlier scheduled run passed the SHA', () => {
@@ -1868,8 +1921,116 @@ describe('ci tier post-merge lookup', () => {
       assert.equal(out.from, '')
       assert.equal(out.schedule_tested, 'false')
       assert.equal(out.cache_missing, 'false')
+      assert.equal(out.full_due, 'false')
       assert.deepEqual(out.calls, [])
     }
+  })
+})
+
+// The push is the clock (#7739). A full-matrix run uploads the artifact `full-matrix-<workflow file>`
+// from its plan job (ci-tier), and a push runs the full matrix when no such run of feat/tauri-v2
+// started in the last 6 hours and is still open or ended in success or failure.
+describe('ci tier full-matrix clock', () => {
+  // An artifact as the API lists it, with its run.
+  const marker = (runId, age, fields = {}) => ({
+    name: 'full-matrix-rust-ci.yml',
+    expired: false,
+    created_at: hoursAgo(age),
+    workflow_run: {
+      id: runId,
+      repository_id: 1,
+      head_repository_id: 1,
+      head_branch: 'feat/tauri-v2',
+      head_sha: `sha-${runId}`
+    },
+    ...fields
+  })
+  const artifacts = (...list) => ['artifacts?name=full-matrix-rust-ci.yml', { artifacts: list }]
+  const run = (id, status, conclusion = null) => [`actions/runs/${id}`, { id, status, conclusion }]
+  const due = (responses, env = {}) => lookUp(env, responses).full_due
+
+  it('keeps a push as it is when the last full run is under 6 hours old', () => {
+    assert.equal(due([artifacts(marker(400, 5)), run(400, 'completed', 'success')]), 'false')
+  })
+
+  it('runs the full matrix when the last full run is older than 6 hours, or there is none', () => {
+    assert.equal(due([artifacts(marker(400, 7)), run(400, 'completed', 'success')]), 'true')
+    assert.equal(due([artifacts()]), 'true')
+    // Expired, another branch, or a fork's branch of the same name: no full run of feat/tauri-v2.
+    for (const other of [
+      marker(400, 1, { expired: true }),
+      marker(400, 1, { workflow_run: { ...marker(400, 1).workflow_run, head_branch: 'ci/x' } }),
+      marker(400, 1, { workflow_run: { ...marker(400, 1).workflow_run, head_repository_id: 2 } })
+    ]) {
+      assert.equal(due([artifacts(other), run(400, 'completed', 'success')]), 'true')
+    }
+  })
+
+  it('runs the full matrix when the lookup fails or hangs, with a warning', () => {
+    for (const responses of [
+      [],
+      [['artifacts?name=', { sleep: 600 }]],
+      // The run behind a marker cannot be read.
+      [artifacts(marker(400, 1))],
+      [artifacts(marker(400, 1)), ['actions/runs/400', { sleep: 600 }]]
+    ]) {
+      const out = lookUp({}, responses)
+      assert.equal(out.full_due, 'true', JSON.stringify(responses))
+      assert.match(out.stderr, /^::warning::post-merge: could not read /m)
+    }
+  })
+
+  // Push A is the full run; push B, 2 minutes later, finds A's marker while A runs.
+  it('does not promote two pushes in a row, also while the first still runs', () => {
+    assert.equal(due([artifacts()], { RUN_ID: '400' }), 'true')
+    for (const status of ['queued', 'in_progress']) {
+      assert.equal(due([artifacts(marker(400, 2 / 60)), run(400, status)]), 'false', status)
+    }
+    assert.equal(due([artifacts(marker(400, 2 / 60)), run(400, 'completed', 'success')]), 'false')
+  })
+
+  // A failed full run counts on the clock: its report job opens the post-merge-ci issue (#5173), and
+  // re-promoting every push while the branch is red would run the full matrix on every merge. A
+  // cancelled one ran no full matrix: the next push is the full run, unless an older one counts.
+  it('counts a failed full run on the clock and skips a cancelled one', () => {
+    assert.equal(due([artifacts(marker(400, 1)), run(400, 'completed', 'failure')]), 'false')
+    assert.equal(due([artifacts(marker(400, 1)), run(400, 'completed', 'cancelled')]), 'true')
+    assert.equal(
+      due([
+        artifacts(marker(300, 4), marker(400, 1)),
+        run(400, 'completed', 'cancelled'),
+        run(300, 'completed', 'success')
+      ]),
+      'false'
+    )
+  })
+
+  // "Re-run all jobs" on a promoted run finds its own marker from the first attempt.
+  it('keeps a re-run of a promoted push run promoted', () => {
+    assert.equal(
+      due([artifacts(marker(500, 1)), run(500, 'in_progress')], { RUN_ATTEMPT: '2' }),
+      'true'
+    )
+  })
+
+  // The schedule skips a SHA a full run already passed, whichever trigger ran it.
+  it('counts a promoted push run that passed the SHA as tested for the schedule', () => {
+    const tested = (responses) => lookUp({ EVENT: 'schedule' }, responses).schedule_tested
+    const pushRun = (id, conclusion) => ({
+      id,
+      path: '.github/workflows/rust-ci.yml',
+      event: 'push',
+      conclusion
+    })
+    const onSha = (id) =>
+      marker(id, 1, { workflow_run: { ...marker(id, 1).workflow_run, head_sha: 'merged' } })
+    const runs = (...list) => ['runs?head_sha=merged', { workflow_runs: list }]
+    assert.equal(tested([artifacts(onSha(400)), runs(pushRun(400, 'success'))]), 'true')
+    // Failed, or a push run without the marker (one that only warmed the caches), or the markers
+    // cannot be read: not tested.
+    assert.equal(tested([artifacts(onSha(400)), runs(pushRun(400, 'failure'))]), 'false')
+    assert.equal(tested([artifacts(marker(400, 1)), runs(pushRun(400, 'success'))]), 'false')
+    assert.equal(tested([runs(pushRun(400, 'success'))]), 'false')
   })
 })
 
@@ -1907,6 +2068,46 @@ describe('ci concurrency of the feat/tauri-v2 push runs', () => {
       table('.github/workflows/desktop-tauri-ci.yml', ['pushFeat', ...Object.keys(others)]),
       { pushFeat: false, ...others }
     )
+  })
+
+  // Push A is the promoted full run; push B lands 2 minutes later. B joins A's group and waits as its
+  // one pending run (a later push C replaces B, never A), so A is not cancelled; the schedule keeps
+  // its own group (#7739).
+  it('does not cancel a promoted push run for the next push', () => {
+    const group = (workflow, github) => {
+      const expression = readFileSync(join(repo, workflow), 'utf8')
+        .match(/^ {2}group: (.+)$/m)[1]
+        .replaceAll('labels.*.name', 'labelNames')
+        .replace(/\$\{\{(.+?)\}\}/g, (_, e) => `\${${e}}`)
+      return runInNewContext(`\`${expression}\``, {
+        github: {
+          workflow: 'W',
+          run_id: '1',
+          base_ref: '',
+          event: { pull_request: { labelNames: [] } },
+          ...github
+        },
+        format: (f, ...args) => f.replace(/\{(\d+)\}/g, (_, i) => args[i]),
+        contains: (list, item) => list.includes(item)
+      })
+    }
+    for (const workflow of [
+      '.github/workflows/rust-ci.yml',
+      '.github/workflows/desktop-tauri-ci.yml'
+    ]) {
+      const push = (run_id) =>
+        group(workflow, { event_name: 'push', ref: 'refs/heads/feat/tauri-v2', run_id })
+      assert.equal(push('101'), push('102'), workflow)
+      assert.notEqual(
+        group(workflow, {
+          event_name: 'schedule',
+          ref: 'refs/heads/feat/tauri-v2',
+          event: { schedule: '41 */6 * * *' }
+        }),
+        push('101')
+      )
+      assert.equal(cancels(workflow, events.pushFeat), false)
+    }
   })
 })
 
