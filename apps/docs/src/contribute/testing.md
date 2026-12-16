@@ -19,7 +19,7 @@ The root `pnpm test` runs the Vitest suites of the Electron app, the shared pack
 
 ## Rust (Tauri app and core)
 
-The Rust crates are the core of the Tauri app and of iOS. Run them from `crates/`, where `rust-toolchain.toml` pins the toolchain CI uses:
+The Rust crates are the core of the Tauri app and of iOS. Run them from `crates/`; the root `rust-toolchain.toml` pins the toolchain CI uses:
 
 ```bash
 cd crates
@@ -472,7 +472,7 @@ The Electron app and the sync server enforce coverage floors, and the floors onl
 
 - Electron app: configured in `apps/desktop/config/vitest.config.ts`, with the floor in `apps/desktop/config/coverage-thresholds.json`. Vitest and the CI "Coverage thresholds" job (`apps/desktop/scripts/check-coverage-thresholds.mjs`) both read that file, so raise the numbers there.
 - Sync server: configured in `apps/sync-server/vitest.config.ts`. The floor is 90% for statements, branches, functions and lines. Run it with `pnpm --filter @memry/sync-server exec vitest run --coverage --coverage.reporter=json-summary --coverage.reporter=text-summary`.
-- Sync harness: `tests/sync-harness` uses the same Vitest major as the sync server, so encrypted sync E2E helpers behave as they do in Worker tests. `pnpm test:sync-harness` also builds the Rust core device (`crates/memry-cli`), so it needs the Rust toolchain pinned by `crates/rust-toolchain.toml`. Without cargo, the core zero-loss scenario skips locally with a warning. In CI, a missing toolchain fails the run.
+- Sync harness: `tests/sync-harness` uses the same Vitest major as the sync server, so encrypted sync E2E helpers behave as they do in Worker tests. `pnpm test:sync-harness` also builds the Rust core device (`crates/memry-cli`), so it needs the Rust toolchain pinned by the root `rust-toolchain.toml`. Without cargo, the core zero-loss scenario skips locally with a warning. In CI, a missing toolchain fails the run.
 - The Tauri renderer tests and the Rust crates have no coverage floor.
 
 Include the coverage command output in a PR that raises or defends a threshold.

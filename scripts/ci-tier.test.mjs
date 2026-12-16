@@ -354,7 +354,7 @@ describe('ci tier Linux arm64 worker leg', () => {
     'crates/memry-media/src/lib.rs',
     'crates/Cargo.toml',
     'crates/Cargo.lock',
-    'crates/rust-toolchain.toml',
+    'rust-toolchain.toml',
     'crates/.cargo/config.toml',
     'scripts/fetch-pdfium.mjs',
     'scripts/fetch-tesseract-sources.mjs',
@@ -702,7 +702,7 @@ describe('ci tier OS legs for a fast-tier PR', () => {
     for (const file of [
       'apps/desktop-tauri/src-tauri/build.rs',
       'crates/.cargo/config.toml',
-      'crates/rust-toolchain.toml',
+      'rust-toolchain.toml',
       '.github/actions/ci-tier/tier.sh',
       '.github/actions/libsodium-dist/action.yml',
       '.github/actions/setup-pnpm/action.yml'
@@ -971,6 +971,8 @@ function tauriSplit(matrix) {
 const linuxRust = [
   'ubuntu-22.04 lint',
   'ubuntu-22.04 seams',
+  // The sync harness, out of seams (#7745).
+  'ubuntu-22.04 harness',
   'ubuntu-22.04 budget',
   // One job per package group, building and testing it (#7683): core, desktop in eight slices, app.
   'ubuntu-22.04 tests core 1/1',
@@ -1048,12 +1050,67 @@ const scheduledRust = [
   ...armRust,
   ...perfRust
 ]
-// The cache-warm legs (rust-legs.jq warm_legs): the writers of the two Linux entries PRs restore.
-const warmed = ['ubuntu-22.04 seams', 'ubuntu-22.04 tests app 1/1']
+// The cache-warm legs (rust-legs.jq warm_legs): the writers of the three Linux entries PRs restore,
+// and of the windows-2022 and macos-15 checks entries and (partition 1 brings in their test-archive
+// job) archive entries (#7734).
+const warmed = [
+  'ubuntu-22.04 seams',
+  'ubuntu-22.04 budget',
+  'ubuntu-22.04 tests app 1/1',
+  'windows-2022 seams',
+  'macos-15 seams',
+  'windows-2022 tests 1/10',
+  'macos-15 tests 1/4'
+]
 
 describe('ci matrices', () => {
   const shell = 'crates/memry-desktop/src/shell/paths.rs'
   const pr = (...lines) => tier({ files: [shell], patches: { [shell]: hunk(...lines) } })
+
+  // Slice 1 covers every former lint crate once, plus media for the core build’s feature set.
+  it('runs each Linux doctest crate in one group leg', () => {
+    const prLegs = rustLegEntries(tier({ files: [shell], patches: {} }))
+    const doc = prLegs.filter((l) => l.doc)
+    assert.deepEqual(doc.map(legName), [
+      'ubuntu-22.04 tests core 1/1',
+      'ubuntu-22.04 tests desktop 1/8',
+      'ubuntu-22.04 tests app 1/1'
+    ])
+    const crates = doc.flatMap((l) => l.doc.split(/\s*-p\s+/).filter(Boolean))
+    assert.deepEqual(crates.toSorted(), [
+      'memry-core',
+      'memry-desktop',
+      'memry-media',
+      'memry-tauri',
+      'memry-web'
+    ])
+    for (const l of doc)
+      for (const crate of l.doc.split(/\s*-p\s+/).filter(Boolean))
+        assert.ok(l.packages.split(/\s+/).includes(crate), `${legName(l)} ${crate}`)
+  })
+
+  // The sync harness left `seams` for a leg of its own (#7745): every run that has a seams leg on an
+  // OS that ran the harness (Linux) has a harness leg, and no other OS gets one.
+  it('runs the harness leg wherever the Linux seams leg runs', () => {
+    const shapes = [
+      tier({ files: [shell], patches: {} }),
+      tier({ labels: 'full-ci', files: [shell], patches: {} }),
+      tier({ base: 'main', files: [shell], patches: {} }),
+      { ...tier({ files: [shell], patches: {} }), rust_windows: 'tests', rust_macos: 'tests' },
+      { ...tier({ files: [shell], patches: {} }), rust_windows: 'checks', rust_macos: 'checks' },
+      tier({ event: 'push', ref: 'refs/heads/main', base: '', listed: false, files: [] }),
+      scheduled(),
+      scheduled(true)
+    ]
+    for (const out of shapes)
+      for (const warm of [false, true]) {
+        const run = rustLegEntries(out, warm)
+        const seams = run.filter((l) => l.os === 'ubuntu-22.04' && l.seams)
+        const harness = run.filter((l) => l.harness)
+        assert.equal(seams.length > 0, harness.length > 0, JSON.stringify(run.map(legName)))
+        assert.ok(harness.every((l) => l.os === 'ubuntu-22.04' && !l.partition))
+      }
+  })
 
   it('runs the model steps in their own job on Linux/Windows on every full run, the schedule included', () => {
     const out = tier({ event: 'push', ref: 'refs/heads/main', base: '', listed: false, files: [] })
@@ -1386,6 +1443,8 @@ describe('ci tier and the workflow path gates agree', () => {
       'apps/desktop-tauri/src-tauri/src/main.rs',
       'apps/desktop-tauri/src-tauri/tauri.conf.json',
       'apps/desktop-tauri/src-tauri/Cargo.toml',
+      'apps/desktop-tauri/rust-toolchain',
+      'apps/desktop-tauri/rust-toolchain.toml',
       'apps/desktop-tauri/scripts/generate-menu-table.mjs'
     ]
     const tsSide = [
@@ -1414,7 +1473,7 @@ describe('ci tier and the workflow path gates agree', () => {
       'apps/desktop-tauri/src-tauri/build.rs',
       'apps/desktop-tauri/src-tauri/src/power/win.rs',
       'crates/.cargo/config.toml',
-      'crates/rust-toolchain.toml',
+      'rust-toolchain.toml',
       'crates/Cargo.lock',
       'crates/memry-core/src/paths.rs',
       '.github/actions/ci-tier/tier.sh',
@@ -1631,7 +1690,7 @@ describe('ci tier after a merge into feat/tauri-v2', () => {
       'crates/Cargo.lock',
       'crates/memry-core/Cargo.toml',
       'apps/desktop-tauri/src-tauri/Cargo.toml',
-      'crates/rust-toolchain.toml',
+      'rust-toolchain.toml',
       'crates/.cargo/config.toml',
       'pnpm-lock.yaml',
       'scripts/fetch-tesseract-sources.mjs',
@@ -2466,15 +2525,32 @@ describe('ci tier cache-warm legs', () => {
     }
     const prLegs = rustLegEntries(pr).filter((leg) => leg.os === 'ubuntu-22.04')
     const prLeg = (name) => prLegs.find((leg) => legName(leg) === name)
-    const [seams, app] = rustLegEntries(scheduled(true), true)
-    assert.deepEqual(seams, prLeg('ubuntu-22.04 seams'))
+    const [seams, budget, app, ...others] = rustLegEntries(scheduled(true), true)
+    // windows-2022 and macos-15: the PR's own seams leg and partition 1, marked `writer` (#7734).
+    const all = rustLegEntries(pr)
+    for (const { writer: otherWriter, ...leg } of others) {
+      assert.equal(otherWriter, true)
+      assert.deepEqual(
+        leg,
+        all.find((l) => legName(l) === legName(leg)),
+        legName(leg)
+      )
+    }
+    // The checks entry serves the harness leg too, so its writer runs the harness steps.
+    const { writer: seamsWriter, harness, ...seamsLeg } = seams
+    assert.equal(seamsWriter, true)
+    assert.equal(harness, true)
+    assert.deepEqual(seamsLeg, prLeg('ubuntu-22.04 seams'))
+    const { writer: budgetWriter, ...budgetLeg } = budget
+    assert.equal(budgetWriter, true)
+    assert.deepEqual(budgetLeg, prLeg('ubuntu-22.04 budget'))
     const { writer, fill, ...appLeg } = app
     assert.equal(writer, true)
     assert.deepEqual(appLeg, prLeg('ubuntu-22.04 tests app 1/1'))
     // `fill`: every other group's packages and features, as their PR legs run them.
-    const others = prLegs.filter((leg) => leg.group && leg.group !== 'app')
+    const groups = prLegs.filter((leg) => leg.group && leg.group !== 'app')
     assert.deepEqual(fill, [
-      ...new Set(others.map((leg) => `${leg.packages} --features ${leg.features}`))
+      ...new Set(groups.map((leg) => `${leg.packages} --features ${leg.features}`))
     ])
   })
 
