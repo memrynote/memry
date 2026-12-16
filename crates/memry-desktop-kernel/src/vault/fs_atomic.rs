@@ -447,7 +447,7 @@ pub fn sync_dir(dir: &Path) {
 }
 
 #[cfg(windows)]
-pub(crate) fn sync_dir(_dir: &Path) {
+pub fn sync_dir(_dir: &Path) {
     // MOVEFILE_WRITE_THROUGH already waits for the move to reach disk.
 }
 

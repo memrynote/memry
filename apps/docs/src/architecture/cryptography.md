@@ -353,9 +353,11 @@ crates/memry-core/src/crypto/
 ├─ agent_payload.rs    # which agent payload keys are sealed at rest
 └─ vault_name.rs       # vault name and icon envelopes
 
-crates/memry-desktop/src/
+crates/memry-desktop-kernel/src/
 ├─ seams/secure_store/ # OS keychain, keychain thread, device signing key
 ├─ seams/tls/          # pin table, verifier, SPKI matching
-├─ session/at_rest_key.rs
+└─ session/at_rest_key.rs
+
+crates/memry-desktop/src/
 └─ account/keys.rs     # account key check, vault recovery prompt
 ```

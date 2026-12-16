@@ -84,7 +84,7 @@ A version is a whole note file kept in the `note_snapshots` table of `.memry/cor
 - **50 per note.** Each kept version prunes the note to 50 (`MAX_PER_NOTE`), oldest first, never the version just kept. A version kept because the app wrote over outside bytes (`OutsideWrite`, stored as `significant`) prunes only `significant` versions (#4195). A tool that rewrites a locked note's file in a loop therefore rotates the significant versions and never pushes out a `close`, `manual`, `auto` or `timer` one, even when that leaves the note at 51.
 - **Dated never behind the newest.** A version is dated now, or just after the note's newest version when the clock is behind it, so the version just kept is always the newest.
 
-The callers decide when a version is kept. Paths under `vault/`, `editor/` and `locks/` are in `crates/memry-desktop/src/`:
+The callers decide when a version is kept. Paths under `vault/`, `editor/` and `locks/` are in `crates/memry-desktop-kernel/src/`:
 
 | When                                                                                                                   | Reason                         | Code                                            |
 | ---------------------------------------------------------------------------------------------------------------------- | ------------------------------ | ----------------------------------------------- |
@@ -334,7 +334,7 @@ crates/memry-core/src/
 ├─ sync/body_pull.rs          # per-note body pull
 └─ markdown/                  # the markdown converter
 
-crates/memry-desktop/src/
+crates/memry-desktop-kernel/src/
 ├─ editor/                    # EditorHost: channels, typing barrier, compaction, versions
 ├─ vault/consumer/            # outside edits into documents
 ├─ vault/writeback/           # documents out to files
