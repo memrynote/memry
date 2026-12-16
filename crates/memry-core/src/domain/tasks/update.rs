@@ -216,7 +216,7 @@ fn units(text: &str) -> usize {
 
 /// `RepeatConfigSchema` on the keys it names. A key it does not name is a
 /// newer build's and is kept verbatim (D7), so the object is not stripped.
-fn repeat_config_fits(config: &Value) -> bool {
+pub(super) fn repeat_config_fits(config: &Value) -> bool {
     let Some(object) = config.as_object() else {
         return false;
     };

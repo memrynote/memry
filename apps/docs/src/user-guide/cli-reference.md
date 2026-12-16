@@ -985,6 +985,48 @@ Marks a task complete.
 | ---------- | ----------- |
 | `<id>`     | Task id.    |
 
+The output is the task record with two more keys:
+
+- `nextOccurrence` is the record of the next occurrence. When the task repeats, completing it clears its `repeatConfig` and creates the next occurrence under a new id. The key is `null` for a task that does not repeat and for the last occurrence of a series.
+- `undo` is the input that `undo-done` takes on stdin to undo this completion, or `null` when the task was already complete. It has the shape `{ "positionals": ["<id>"], "flags": { ... } }`. Its flags hold what the completion overwrote: `status` (the status before), `repeat` (the `repeatConfig` the completion cleared, as JSON text) and `next` (the `nextOccurrence` id). A flag is left out when the completion did not change that value.
+
+### undo-done
+
+Undoes `done`, as the app's Undo does. The task reopens and gets back its status and its `repeatConfig`. If completing the task created a next occurrence, that occurrence is deleted, so one open task is left. This also works for the last occurrence of a series.
+
+The command keeps no state between calls. Pass it the `undo` object that `done` printed, unchanged, on stdin:
+
+```bash
+memrynote --json tasks done <id> | jq -c '.undo' | memrynote --json --stdin-json tasks undo-done
+```
+
+| Positional | Description                |
+| ---------- | -------------------------- |
+| `<id>`     | The task `done` completed. |
+
+| Flag              | Type   | Description                                                                                                                                                        |
+| ----------------- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `--next <id>`     | string | The occurrence that completing the task created. Without `--repeat`, the task's `repeatConfig` is read from this occurrence.                                       |
+| `--status <id>`   | string | The status before `done`, which must be an open status of the task's project. Without it, the task reopens in the project's default open status, as `reopen` does. |
+| `--repeat <json>` | JSON   | The `repeatConfig` before `done`.                                                                                                                                  |
+
+The output is the reopened task's record.
+
+`undo-done` writes nothing and exits with `1` in these cases:
+
+- The task is not completed.
+- The task has a `repeatConfig` again since `done`.
+- `--next` names a task that this completion did not create. The occurrence must have the task's project, parent and title, and must have been created by the same write that completed the task. It must also carry the series and due date that completing the task gives.
+- The next occurrence was edited, completed or given subtasks since `done`.
+- A reminder, bookmark or project link now points at the next occurrence.
+- `--status` is a done status or belongs to another project.
+- `--repeat` is a `repeatConfig` that `tasks update --repeat` would refuse.
+- `--repeat` is passed without `--next` while the occurrence the completion created still exists. Pass the printed `undo` unchanged instead.
+
+In the last three cases, deleting the next occurrence would lose that work, so change the occurrence by hand instead.
+
+Completing the same task on another device before the two devices sync can also clash with an undo. After the sync you may get two series, or lose that other completion. The app's own Undo behaves the same way, but `undo-done` can run long after `done`, so the window is wider.
+
 ### reopen
 
 Reopens a completed task. Same effect as the desktop's uncomplete: it clears `completedAt` and leaves the task's status alone.
