@@ -58,6 +58,7 @@
 //! - [`bulk`]: the subtask and multi-select bulk actions.
 //! - [`batch`]: the one-transaction writer behind every multi-task write, and
 //!   [`undo`].
+//! - [`undo_done`]: the command line's undo of a completion it no longer holds.
 //! - [`model`]: status types, status pickers, positions and id minting.
 
 use rusqlite::Connection;
@@ -82,19 +83,19 @@ pub mod list;
 pub mod model;
 pub mod stats;
 pub mod structure;
+pub mod undo_done;
 pub mod update;
 
 pub use batch::{Prior, Removed, TaskWrite, restore, undo, write_fields};
 pub use bulk::*;
 pub use create::{TaskDetails, create_detailed, duplicate};
 pub use fields::*;
-pub use lifecycle::{
-    Completing, Completion, NextOccurrence, complete, complete_with, uncomplete, undo_complete,
-};
+pub use lifecycle::{Completing, Completion, NextOccurrence, complete, complete_with, uncomplete};
 pub use model::{StatusKind, TASK_ID_LEN, new_task_id, status_kind};
 pub use structure::{
     SubtaskDisposal, delete_with_subtasks, reorder, set_parent, set_project, set_status,
 };
+pub use undo_done::{UndoDone, undo_done};
 pub use update::{Patch, TaskPatch, TaskUpdate, UpdateRefusal, create_refusal};
 
 /// The `(type, _)` half of every key this module writes.

@@ -6,13 +6,15 @@
 //! [`tasks::follow`], [`tasks::carry`]).
 
 use std::io::Write;
+use std::time::{SystemTime, UNIX_EPOCH};
 
+use memry_core::domain::tasks::UndoDone;
 use memry_desktop::session::HeadlessWriter;
-use memry_desktop::tasks::service::TasksService;
+use memry_desktop::tasks::service::{TasksService, local_now};
 use memry_desktop::tasks::write_contract::{
-    BulkIdsInput, BulkMoveInput, TaskMoveInput, TaskReorderInput, TaskSubtasks,
+    BulkIdsInput, BulkMoveInput, TaskCompletion, TaskMoveInput, TaskReorderInput, TaskSubtasks,
 };
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 
 use crate::context::{VaultContext, storage_error};
 use crate::output::print;
@@ -63,7 +65,7 @@ pub(crate) fn write(
         _ => Vec::new(),
     };
     let next = match subcommand {
-        "undo-done" => given(flags, "next")?,
+        "undo-done" => given(flags, "next", "task id")?,
         _ => None,
     };
     let tasks = TasksService::open_for(&writer.open, &writer.local_device);
@@ -82,7 +84,7 @@ pub(crate) fn write(
             }
         }
         "move" => move_task(&tasks, &ids[0], positions.first().copied(), flags)?,
-        "undo-done" => undo_done(writer, &tasks, &ids[0], next, given(flags, "status")?)?,
+        "undo-done" => undo_done(writer, &tasks, &ids[0], next, flags)?,
         "reorder" => {
             let input = TaskReorderInput {
                 task_ids: ids,
@@ -100,32 +102,83 @@ pub(crate) fn write(
     Ok(())
 }
 
-/// `undo-done <id> [--next <id>] [--status <id>]`: undoes `tasks done` (#7712). `--next` is the
-/// `nextOccurrence.id` that `tasks done` printed for a repeating task; `--status` the status the
-/// task had before, else the project's default open status. Answers the reopened task.
+/// `undo-done <id> [--next <id>] [--status <id>] [--repeat <json>]`: undoes `tasks done`
+/// (#7712) with what its `undo` printed ([`undo_input`]): the occurrence the roll created, the
+/// status and the `repeatConfig` the completion overwrote. Without `--status` the task reopens in
+/// its project's default open status. Answers the reopened task.
 fn undo_done(
     writer: &HeadlessWriter,
     tasks: &TasksService,
     id: &str,
     next: Option<String>,
-    status: Option<String>,
+    flags: &Flags,
 ) -> Result<Value, CliError> {
+    let repeat_config = match given(flags, "repeat", "repeat config")? {
+        Some(text) => Some(
+            serde_json::from_str::<Value>(&text)
+                .ok()
+                .filter(Value::is_object)
+                .ok_or_else(|| format!("Invalid --repeat: {text}. Pass a JSON object"))?,
+        ),
+        None => None,
+    };
+    let how = UndoDone {
+        next_id: next,
+        status_id: given(flags, "status", "status id")?,
+        repeat_config,
+        utc_offset_ms: utc_offset_ms(),
+    };
     let store = writer.open.vault.task_store_for(&writer.local_device);
-    let undone = store
-        .undo_complete(id.to_owned(), next, status)
-        .map_err(storage_error)?;
+    let undone = store.undo_done(id.to_owned(), how).map_err(storage_error)?;
     match (undone, tasks.get(id).map_err(storage_error)?) {
         (Some(_), Some(item)) => Ok(record(&item.task)),
         _ => Err(format!("Task not found: {id}").into()),
     }
 }
 
-/// A flag that names an id: absent, or a non-empty value.
-fn given(flags: &Flags, key: &str) -> Result<Option<String>, CliError> {
+/// The `undo` that `tasks done` prints (#7712): the `--stdin-json` input of `tasks undo-done`
+/// that reverts this completion, or `null` when it wrote nothing. Its flags are what the
+/// completion overwrote: `status` (when it moved the status), `repeat` (the series a roll
+/// cleared, as JSON text) and `next` (the occurrence the roll created).
+pub(crate) fn undo_input(id: &str, done: &TaskCompletion) -> Value {
+    let Some(undo) = done.undo.as_ref().filter(|undo| !undo.changed.is_empty()) else {
+        return Value::Null;
+    };
+    let mut flags = Map::new();
+    let priors = undo.changed.iter().filter(|prior| prior.task_id == id);
+    for prior in priors.flat_map(|prior| &prior.fields) {
+        match (prior.field.as_str(), &prior.value) {
+            ("statusId", Value::String(status)) => {
+                flags.insert("status".to_owned(), json!(status));
+            }
+            ("repeatConfig", config) if config.is_object() => {
+                flags.insert("repeat".to_owned(), json!(config.to_string()));
+            }
+            _ => {}
+        }
+    }
+    if let Some(next) = &done.next_occurrence {
+        flags.insert("next".to_owned(), json!(next.task.id));
+    }
+    json!({ "positionals": [id], "flags": flags })
+}
+
+/// The device's offset from UTC now, rounded to the minute so the gap between the two clock reads
+/// drops out.
+fn utc_offset_ms() -> i64 {
+    let local = local_now().ms();
+    let utc = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |since| since.as_millis() as i64);
+    ((local - utc) as f64 / 60_000.0).round() as i64 * 60_000
+}
+
+/// A flag that names a value: absent, or not empty.
+fn given(flags: &Flags, key: &str, what: &str) -> Result<Option<String>, CliError> {
     match (flags.has(key), flags.get(key)) {
         (false, _) => Ok(None),
         (true, Some(value)) if !value.is_empty() => Ok(Some(value.to_owned())),
-        _ => Err(format!("Pass a task id to --{key}").into()),
+        _ => Err(format!("Pass a {what} to --{key}").into()),
     }
 }
 

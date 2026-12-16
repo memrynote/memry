@@ -13,7 +13,8 @@ use crate::domain::calendar::LocalDateTime;
 use crate::domain::task_activity::{self, ActivityPage, ActivityQuery};
 use crate::domain::task_records;
 use crate::domain::tasks::{
-    self, Completing, Completion, NewTask, SubtaskDisposal, TaskDetails, TaskWrite, UpdateRefusal,
+    self, Completing, Completion, NewTask, SubtaskDisposal, TaskDetails, TaskWrite, UndoDone,
+    UpdateRefusal,
 };
 
 /// Everything desktop's `createTask` takes (`TaskCreateSchema`).
@@ -175,18 +176,10 @@ impl TaskStore {
         self.write_all(move |conn, device, now| tasks::undo(conn, &write, device, now))
     }
 
-    /// The command line's undo of a completion ([`tasks::undo_complete`]): the task reopens, in
-    /// `status` when given, and the occurrence `next` its roll created is deleted. `None` when no
-    /// vault holds the task.
-    pub fn undo_complete(
-        &self,
-        id: String,
-        next: Option<String>,
-        status: Option<String>,
-    ) -> Result<Option<TaskWrite>, StorageError> {
-        self.write_found(move |conn, device, now| {
-            tasks::undo_complete(conn, &id, next.as_deref(), status.as_deref(), device, now)
-        })
+    /// The command line's undo of a completion ([`tasks::undo_done`]). `None` when no vault holds
+    /// the task.
+    pub fn undo_done(&self, id: String, how: UndoDone) -> Result<Option<TaskWrite>, StorageError> {
+        self.write_found(move |conn, device, now| tasks::undo_done(conn, &id, &how, device, now))
     }
 
     /// Desktop's `archiveTask`, or `unarchiveTask` with `false`.

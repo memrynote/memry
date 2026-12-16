@@ -61,7 +61,11 @@ impl Rig {
     }
 
     fn cli(&self, args: &[&str]) -> Value {
-        let out = self.run(args, "");
+        self.cli_in(args, "")
+    }
+
+    fn cli_in(&self, args: &[&str], stdin: &str) -> Value {
+        let out = self.run(args, stdin);
         assert!(
             out.status.success(),
             "{args:?} failed: {}",
@@ -89,6 +93,10 @@ impl Rig {
     }
 
     fn weekly(&self) -> Value {
+        self.repeating(WEEKLY)
+    }
+
+    fn repeating(&self, config: &str) -> Value {
         self.cli(&[
             "tasks",
             "create",
@@ -96,8 +104,16 @@ impl Rig {
             "--due",
             "2026-03-02",
             "--repeat",
-            WEEKLY,
+            config,
         ])
+    }
+
+    /// `tasks undo-done` with the `undo` that `tasks done` printed, verbatim, as Raycast runs it.
+    fn undo(&self, done: &Value) -> Output {
+        self.run(
+            &["--stdin-json", "tasks", "undo-done"],
+            &done["undo"].to_string(),
+        )
     }
 }
 
@@ -142,6 +158,10 @@ fn a_plain_task_takes_back_the_status_it_had() {
     let done = rig.cli(&["tasks", "done", id(&task)]);
     assert_eq!(done["nextOccurrence"], Value::Null);
     assert_ne!(done["statusId"], task["statusId"]);
+    assert_eq!(
+        done["undo"],
+        json!({ "positionals": [id(&task)], "flags": { "status": task["statusId"] } })
+    );
 
     let status = task["statusId"].as_str().unwrap();
     let undone = rig.cli(&["tasks", "undo-done", id(&task), "--status", status]);
@@ -232,13 +252,19 @@ fn a_next_that_is_not_the_roll_refuses_the_undo() {
 }
 
 #[test]
-fn stdin_json_carries_the_next_occurrence() {
+fn the_printed_undo_reverts_the_roll_through_stdin_json() {
     let rig = setup();
     let task = rig.weekly();
     let done = rig.cli(&["tasks", "done", id(&task)]);
     let next = id(&done["nextOccurrence"]).to_owned();
-    let input = json!({ "positionals": [id(&task)], "flags": { "next": next } });
-    let out = rig.run(&["--stdin-json", "tasks", "undo-done"], &input.to_string());
+    assert_eq!(
+        done["undo"],
+        json!({
+            "positionals": [id(&task)],
+            "flags": { "status": task["statusId"], "repeat": WEEKLY, "next": next },
+        })
+    );
+    let out = rig.undo(&done);
     assert!(
         out.status.success(),
         "{}",
@@ -246,5 +272,126 @@ fn stdin_json_carries_the_next_occurrence() {
     );
     let undone: Value = serde_json::from_slice(&out.stdout).unwrap();
     assert_eq!(undone, as_before(&task, &undone));
-    assert_eq!(rig.get(&next), Value::Null);
+    assert_eq!(rig.all(), vec![undone]);
+}
+
+/// The last occurrence of a series creates no next one, and the series it cleared still comes
+/// back: by count, and past the end date.
+#[test]
+fn the_end_of_a_series_comes_back() {
+    for config in [
+        r#"{"frequency":"weekly","interval":1,"endType":"count","endCount":3,"completedCount":2,"createdAt":"2026-01-01T00:00:00.000Z"}"#,
+        r#"{"frequency":"weekly","interval":1,"endType":"date","endDate":"2026-03-05","completedCount":0,"createdAt":"2026-01-01T00:00:00.000Z"}"#,
+    ] {
+        let rig = setup();
+        let task = rig.repeating(config);
+        let done = rig.cli(&["tasks", "done", id(&task)]);
+        assert_eq!(done["nextOccurrence"], Value::Null, "{config}");
+        assert_eq!(done["repeatConfig"], Value::Null);
+        let out = rig.undo(&done);
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        let undone = rig.get(id(&task));
+        assert_eq!(undone, as_before(&task, &undone), "{config}");
+        assert_eq!(rig.all(), vec![undone]);
+    }
+}
+
+/// T rolls to N1, N1 rolls to N2: N2 is N1's roll, not T's.
+#[test]
+fn the_roll_of_a_later_occurrence_is_refused() {
+    let rig = setup();
+    let task = rig.weekly();
+    let first = rig.cli(&["tasks", "done", id(&task)]);
+    let n1 = id(&first["nextOccurrence"]).to_owned();
+    let second = rig.cli(&["tasks", "done", &n1]);
+    let n2 = id(&second["nextOccurrence"]).to_owned();
+    let before = rig.all();
+
+    let error = rig.refused(&["tasks", "undo-done", id(&task), "--next", &n2]);
+    assert_eq!(
+        error,
+        format!(
+            "refused: task {n2} is not the occurrence completing {} created\n",
+            id(&task)
+        )
+    );
+    assert_eq!(rig.all(), before);
+}
+
+/// A task the user made that looks like the roll (same title, series and next due date) is theirs.
+#[test]
+fn a_look_alike_user_task_is_refused() {
+    let rig = setup();
+    let task = rig.weekly();
+    rig.cli(&["tasks", "done", id(&task)]);
+    let rolled = WEEKLY.replace(r#""completedCount":2"#, r#""completedCount":3"#);
+    let user = rig.cli(&[
+        "tasks",
+        "create",
+        "Water plants",
+        "--due",
+        "2026-03-09",
+        "--repeat",
+        &rolled,
+    ]);
+    let before = rig.all();
+
+    let error = rig.refused(&["tasks", "undo-done", id(&task), "--next", id(&user)]);
+    assert!(
+        error.contains("is not the occurrence completing"),
+        "{error}"
+    );
+    assert_eq!(rig.all(), before);
+}
+
+#[test]
+fn a_reminder_on_the_next_occurrence_refuses_the_undo() {
+    let rig = setup();
+    let task = rig.weekly();
+    let done = rig.cli(&["tasks", "done", id(&task)]);
+    let next = id(&done["nextOccurrence"]).to_owned();
+    rig.cli(&[
+        "reminders",
+        "create",
+        "task",
+        &next,
+        "--at",
+        "2099-01-01T09:00:00.000Z",
+    ]);
+    let before = rig.all();
+
+    let out = rig.undo(&done);
+    assert_eq!(out.status.code(), Some(1));
+    assert_eq!(
+        String::from_utf8_lossy(&out.stderr),
+        format!(
+            "refused: task {next} has a reminder, bookmark or project link since the roll, so undoing would lose it\n"
+        )
+    );
+    assert_eq!(rig.all(), before);
+}
+
+#[test]
+fn the_task_itself_is_not_its_next_occurrence() {
+    let rig = setup();
+    let task = rig.weekly();
+    rig.cli(&["tasks", "done", id(&task)]);
+    let error = rig.refused(&["tasks", "undo-done", id(&task), "--next", id(&task)]);
+    assert!(
+        error.contains("is not the occurrence completing"),
+        "{error}"
+    );
+}
+
+#[test]
+fn an_empty_status_names_the_flag() {
+    let rig = setup();
+    let task = rig.cli(&["tasks", "create", "Call back"]);
+    rig.cli(&["tasks", "done", id(&task)]);
+    let error = rig.refused(&["tasks", "undo-done", id(&task), "--status", ""]);
+    assert_eq!(error, "Pass a status id to --status\n");
 }
