@@ -86,7 +86,7 @@ function SearchList({ cli }: { cli: Cli }) {
   const blank = query.text.trim() === "";
   const tooLong = queryTooLong(query.text);
   /** Reloads what the list shows after a note action: the recent notes, or the hits of the query. */
-  const refresh = () => (blank ? void recent.revalidate() : search(query));
+  const refresh = () => (blank ? recent.revalidate() : search(query));
 
   /** Removes the row at once, deletes after the destructive confirmation, then reloads; Cancel runs nothing. */
   const deleteHit = (hit: SearchHit) =>

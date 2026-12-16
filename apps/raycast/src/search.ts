@@ -14,7 +14,7 @@ export const SEARCH_LIMIT = 50;
 export const MAX_QUERY_CHARS = 500;
 
 /** Text the CLI refuses, so the extension does not run it. */
-export const queryTooLong = (text: string) => [...text].length > MAX_QUERY_CHARS;
+export const queryTooLong = (text: string) => Array.from(text).length > MAX_QUERY_CHARS;
 
 /** The type dropdown: every kind, or one. */
 export type SearchType = "all" | HitKind;
