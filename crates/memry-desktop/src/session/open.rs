@@ -181,21 +181,21 @@ impl Session {
         // The sandbox stays out of the vault list and out of "last vault", so a relaunch lands
         // back on the user's own vault (`vault/index.ts:1013`).
         let recorded = if self.inner.registry.is_sandbox(path) {
-            Ok(None)
+            Ok((None, false))
         } else {
             self.inner
                 .registry
                 .record_open(&path_text, now_ms(), note_count)
-                .map(Some)
+                .map(|(stored, newly_registered)| (Some(stored), newly_registered))
         };
-        let stored = match recorded {
-            Ok(stored) => stored,
+        let (stored, newly_registered) = match recorded {
+            Ok(result) => result,
             Err(error) => {
                 tracing::error!(%error, "the vault registry was not updated");
                 self.emit(SessionEvent::Error {
                     message: format!("The vault list could not be saved: {error}"),
                 });
-                None
+                (None, false)
             }
         };
         if stored.is_some() {
@@ -253,6 +253,7 @@ impl Session {
         self.emit(SessionEvent::Opened {
             path: path_text,
             source,
+            newly_registered,
         });
         self.emit(SessionEvent::ListChanged);
 
