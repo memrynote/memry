@@ -798,7 +798,7 @@ jobs:
     timeout-minutes: 45
     strategy:
       fail-fast: false
-      matrix: ${{ fromJSON(needs.plan.outputs.e2e_linux || '{"include":[{"platform":"linux-x64","os":"ubuntu-22.04","triple":"x86_64-unknown-linux-gnu","variant":"e2e","shards":8,"shard":1},{"platform":"linux-x64","os":"ubuntu-22.04","triple":"x86_64-unknown-linux-gnu","variant":"e2e","shards":8,"shard":2},{"platform":"linux-x64","os":"ubuntu-22.04","triple":"x86_64-unknown-linux-gnu","variant":"e2e","shards":8,"shard":3},{"platform":"linux-x64","os":"ubuntu-22.04","triple":"x86_64-unknown-linux-gnu","variant":"e2e","shards":8,"shard":4},{"platform":"linux-x64","os":"ubuntu-22.04","triple":"x86_64-unknown-linux-gnu","variant":"e2e","shards":8,"shard":5},{"platform":"linux-x64","os":"ubuntu-22.04","triple":"x86_64-unknown-linux-gnu","variant":"e2e","shards":8,"shard":6},{"platform":"linux-x64","os":"ubuntu-22.04","triple":"x86_64-unknown-linux-gnu","variant":"e2e","shards":8,"shard":7},{"platform":"linux-x64","os":"ubuntu-22.04","triple":"x86_64-unknown-linux-gnu","variant":"e2e","shards":8,"shard":8},{"platform":"linux-x64","os":"ubuntu-22.04","triple":"x86_64-unknown-linux-gnu","variant":"e2e","shards":8,"multis":2,"multi":1},{"platform":"linux-x64","os":"ubuntu-22.04","triple":"x86_64-unknown-linux-gnu","variant":"e2e","shards":8,"multis":2,"multi":2}]}') }}
+      matrix: ${{ fromJSON(needs.plan.outputs.e2e_linux || '{"include":[{"platform":"linux-x64","os":"ubuntu-22.04","triple":"x86_64-unknown-linux-gnu","variant":"e2e","shards":8,"shard":1},{"platform":"linux-x64","os":"ubuntu-22.04","triple":"x86_64-unknown-linux-gnu","variant":"e2e","shards":8,"shard":2},{"platform":"linux-x64","os":"ubuntu-22.04","triple":"x86_64-unknown-linux-gnu","variant":"e2e","shards":8,"shard":3},{"platform":"linux-x64","os":"ubuntu-22.04","triple":"x86_64-unknown-linux-gnu","variant":"e2e","shards":8,"shard":4},{"platform":"linux-x64","os":"ubuntu-22.04","triple":"x86_64-unknown-linux-gnu","variant":"e2e","shards":8,"shard":5},{"platform":"linux-x64","os":"ubuntu-22.04","triple":"x86_64-unknown-linux-gnu","variant":"e2e","shards":8,"shard":6},{"platform":"linux-x64","os":"ubuntu-22.04","triple":"x86_64-unknown-linux-gnu","variant":"e2e","shards":8,"shard":7},{"platform":"linux-x64","os":"ubuntu-22.04","triple":"x86_64-unknown-linux-gnu","variant":"e2e","shards":8,"shard":8},{"platform":"linux-x64","os":"ubuntu-22.04","triple":"x86_64-unknown-linux-gnu","variant":"e2e","shards":8,"multis":4,"multi":1},{"platform":"linux-x64","os":"ubuntu-22.04","triple":"x86_64-unknown-linux-gnu","variant":"e2e","shards":8,"multis":4,"multi":2},{"platform":"linux-x64","os":"ubuntu-22.04","triple":"x86_64-unknown-linux-gnu","variant":"e2e","shards":8,"multis":4,"multi":3},{"platform":"linux-x64","os":"ubuntu-22.04","triple":"x86_64-unknown-linux-gnu","variant":"e2e","shards":8,"multis":4,"multi":4}]}') }}
     defaults:
       run:
         shell: bash
@@ -893,7 +893,7 @@ jobs:
         shell: bash
     steps: *build-steps
 
-  # A third of the specs per shard on the slower arm64 runner, after a ~7-min dependency install.
+  # An eighth of the specs per shard on the slower arm64 runner, after a ~7-min dependency install.
   e2e-windows-arm64:
     name: E2E ${{ matrix.multi && (matrix.multis > 1 && format('multi {0}/{1}', matrix.multi, matrix.multis) || 'multi') || format('specs {0}/{1}', matrix.shard, matrix.shards) }} (${{ matrix.platform }})
     needs: [plan, e2e-build-windows-arm64]
