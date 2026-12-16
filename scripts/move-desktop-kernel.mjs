@@ -11,9 +11,10 @@
  * converges, so a second run changes nothing. A step whose anchor is gone stops the run with the
  * file and the text it looked for: update the step, never the output.
  *
- * Usage: node scripts/move-desktop-kernel.mjs [--root <worktree>]
- * It moves the files, then widens the kernel items the features use (`widenPrivate`, which runs
- * `cargo check -p memry-desktop` until no privacy error is left).
+ * Usage: node scripts/move-desktop-kernel.mjs [--root <worktree>], in a worktree with
+ * `pnpm install` done (it runs oxfmt). It moves the files, widens the kernel items the features
+ * use (`widenPrivate`, which runs `cargo check -p memry-desktop` until no privacy error is left),
+ * then formats what it touched with `cargo fmt` and oxfmt.
  */
 import { execFileSync, spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
@@ -25,6 +26,8 @@ const LIB_NAME = 'memry_desktop_kernel'
 const DESKTOP = 'crates/memry-desktop'
 const KERNEL = `crates/${CRATE}`
 const GUARD = `${DESKTOP}/tests/kernel_boundary.rs`
+// This script and its test name the old paths as data: the rewrites leave them alone.
+const SELF = new Set(['scripts/move-desktop-kernel.mjs', 'scripts/move-desktop-kernel.test.mjs'])
 
 /** The kernel modules: the `KERNEL` list of the guard test, the one record of the kernel. */
 export function kernelModules(root) {
@@ -146,7 +149,7 @@ export function moveKernel(root) {
   // 6. Every other file that names the kernel's paths or memry-desktop's package list.
   const tracked = git('ls-files', '-z').split('\0').filter(Boolean)
   for (const path of tracked) {
-    if (path === 'crates/Cargo.lock' || !existsSync(join(root, path))) continue
+    if (path === 'crates/Cargo.lock' || SELF.has(path) || !existsSync(join(root, path))) continue
     if (statSync(join(root, path)).size > 4 << 20) continue
     const text = readFileSync(join(root, path), 'utf8')
     if (text.includes('\0')) continue
@@ -581,4 +584,8 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const widened = widenPrivate(root)
   console.log(`widened ${widened.length} kernel items from pub(crate) to pub`)
   for (const site of widened) console.log(`  ${site}`)
+  // A longer crate name or path can push a line past the width: format what the move touched.
+  execFileSync('cargo', ['fmt', '--all'], { cwd: join(root, 'crates'), stdio: 'inherit' })
+  const text = edited.filter((path) => /\.(?:[cm]?[jt]sx?|json|jsonc|md|ya?ml)$/.test(path))
+  execFileSync('pnpm', ['exec', 'oxfmt', ...text], { cwd: root, stdio: 'inherit' })
 }

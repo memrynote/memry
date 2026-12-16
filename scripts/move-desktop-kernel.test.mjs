@@ -87,8 +87,20 @@ describe('the kernel move on a scratch worktree of HEAD', () => {
 
   it('leaves no file naming a kernel path under memry-desktop/src', () => {
     const pattern = `memry-desktop/src/(${modules.join('|')})([^A-Za-z0-9_]|$)`
-    const grep = spawnSync('git', ['-C', root, 'grep', '-nE', pattern], { encoding: 'utf8' })
+    const self = ':!scripts/move-desktop-kernel*.mjs'
+    const grep = spawnSync('git', ['-C', root, 'grep', '-nE', pattern, '--', '.', self], {
+      encoding: 'utf8'
+    })
     assert.equal(grep.stdout, '')
+    // The script and its test hold the old paths as data, and stay as they were.
+    git(
+      'diff',
+      '--quiet',
+      'HEAD',
+      '--',
+      'scripts/move-desktop-kernel.mjs',
+      'scripts/move-desktop-kernel.test.mjs'
+    )
   })
 
   it('changes nothing on a second run', () => {
