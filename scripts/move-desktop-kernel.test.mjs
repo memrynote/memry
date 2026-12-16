@@ -1,7 +1,16 @@
 import assert from 'node:assert/strict'
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { describe, it } from 'node:test'
 
-import { CRATE, lockfile, rewriteReferences, reexportStatement } from './move-desktop-kernel.mjs'
+import {
+  CRATE,
+  lockfile,
+  patch,
+  rewriteReferences,
+  reexportStatement
+} from './move-desktop-kernel.mjs'
 
 describe('the reference rewrites', () => {
   it('moves kernel paths, adds the crate to lists and leaves feature paths', () => {
@@ -57,5 +66,25 @@ describe('the reference rewrites', () => {
       /dependencies = \[\n "memry-core",\n "memry-desktop-kernel",\n "serde",\n\]\n\n\[\[package\]\]\nname = "memry-desktop-kernel"\nversion = "0.0.0"\ndependencies = \[\n "memry-core",\n "serde",\n\]\n\n\[\[package\]\]\nname = "memry-media"/
     )
     assert.equal(lockfile(next), next)
+  })
+})
+
+describe('an anchored edit', () => {
+  const root = mkdtempSync(join(tmpdir(), 'kernel-anchor-'))
+  const write = (path, text) => writeFileSync(join(root, path), text)
+  const run = (text) => {
+    write('f', text)
+    patch(root, write, 'f', '"-p a"', '"-p a -p b"')
+    return readFileSync(join(root, 'f'), 'utf8')
+  }
+
+  it('replaces every copy of its text, once', () => {
+    const once = run('["-p a", "-p a"]')
+    assert.equal(once, '["-p a -p b", "-p a -p b"]')
+    assert.equal(run(once), once)
+  })
+
+  it('stops, naming the file and the text, when its anchor is gone', () => {
+    assert.throws(() => run('["-p c"]'), /^Error: f: neither the text .*\n {2}"-p a"$/)
   })
 })

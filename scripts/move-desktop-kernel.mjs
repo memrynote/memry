@@ -412,7 +412,8 @@ export function guardAfterMove(text) {
 
 /**
  * Edits that need to know which side of the cut a path is on, or the shape of one file. Each is
- * `[path, before, after]`; a run where neither text is there stops (the file moved on: update).
+ * `[path, before, after]`, every `before` in the file replaced; a run where neither text is there
+ * stops (the file moved on: update).
  */
 const ANCHORED = [
   // Scans that read "every Rust file of the crate" read both crates now.
@@ -449,6 +450,25 @@ const ANCHORED = [
     '(memry-core, memry-desktop,',
     `(memry-core, memry-desktop, ${CRATE},`
   ],
+  // The Linux `desktop` test group (#7742) runs the kernel's tests too, with the same features:
+  // the group definition, rust-ci.yml's fallback copy of it (every slice), and its docs.
+  ['.github/actions/ci-tier/rust-legs.jq', '"-p memry-desktop"', `"-p memry-desktop -p ${CRATE}"`],
+  ['.github/workflows/rust-ci.yml', '"-p memry-desktop"', `"-p memry-desktop -p ${CRATE}"`],
+  [
+    'apps/docs/src/contribute/testing.md',
+    'over `memry-core`, `memry-desktop`, `memry-media`,',
+    `over \`memry-core\`, \`memry-desktop\`, \`${CRATE}\`, \`memry-media\`,`
+  ],
+  [
+    'apps/docs/src/contribute/testing.md',
+    'desktop (`memry-desktop`, in eight slices)',
+    `desktop (\`memry-desktop\` and \`${CRATE}\`, in eight slices)`
+  ],
+  [
+    'apps/docs/src/contribute/testing.md',
+    'Rust file under `crates/memry-desktop/src` or ',
+    `Rust file under \`crates/memry-desktop/src\`, \`${KERNEL}/src\` or `
+  ],
   [
     'crates/AGENTS.md',
     'CI runs memry-core, memry-desktop,',
@@ -466,14 +486,14 @@ const ANCHORED = [
   ]
 ]
 
-function patch(root, write, path, before, after) {
+export function patch(root, write, path, before, after) {
   const text = read(root, path)
   if (text.includes(after)) return
   if (!text.includes(before))
     throw new Error(
       `${path}: neither the text to replace nor its replacement is there:\n  ${before}`
     )
-  write(path, text.replace(before, after))
+  write(path, text.replaceAll(before, after))
 }
 
 /** The kernel's manifest: memry-desktop's dependency and feature tables as they are, so every
