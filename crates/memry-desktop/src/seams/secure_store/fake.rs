@@ -1,3 +1,6 @@
+//! An in-memory keyring behind [`KeyringStore`], for this crate's tests and, through
+//! `test-hooks`, the tests of the features that stand on it (`electron_import`).
+
 use std::any::Any;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -7,7 +10,7 @@ use std::time::Duration;
 use keyring_core::api::{CredentialApi, CredentialStoreApi};
 use keyring_core::{Credential, Entry, Error};
 
-use super::super::{KeyringStore, Store, StoreFactory};
+use super::{KeyringStore, Store, StoreFactory};
 
 pub type BuildError = Arc<Mutex<Option<fn() -> Error>>>;
 pub type Data = Arc<Mutex<HashMap<(String, String), Vec<u8>>>>;
@@ -99,6 +102,7 @@ pub struct FakeCred {
     pub fake: Fake,
 }
 
+#[allow(clippy::new_without_default)] // A test fixture: `new()` is its one constructor.
 impl Fake {
     pub fn new() -> Self {
         Self {

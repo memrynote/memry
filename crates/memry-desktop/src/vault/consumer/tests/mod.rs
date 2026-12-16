@@ -3,23 +3,20 @@
 //! `Added` or `Changed`, the open walk, a note whose body is owed by sync, a body synced
 //! before the file was seen, and a row the app reserved.
 
-use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
-use memry_core::api::errors::SecureStoreError;
 use memry_core::api::notes_write::NotesWriter;
 use memry_core::api::vault::Vault;
 use memry_core::crdt::registry::UpdateSink;
 use memry_core::crdt::{BODY_FRAGMENT, DocumentRegistry, update_log};
-use memry_core::crypto::sodium;
 use memry_core::domain::external_feed::FeedInput;
 use memry_core::domain::notes::identity::FileNote;
 use memry_core::domain::notes::new_files::NewFileNote;
 use memry_core::markdown::convert::api::Converter;
 use memry_core::markdown::schema::callout_types::CalloutTypes;
-use memry_core::seams::secure_store::{SecureStore, SecureStoreKey};
+use memry_core::seams::secure_store::SecureStore;
 use memry_core::storage::OpenOptions;
 use tokio::sync::broadcast;
 
@@ -28,6 +25,7 @@ use super::identity::{
     Adoption, Candidate, IdentityCtx, IdentityError, NewFile, NoteIdentity, Removal, Rename,
 };
 use super::rows::{RowOwner, RowSession, RowStat};
+use super::test_device::with_device_key;
 use super::walked::Walked;
 use super::{Applied, ChangeSource};
 use crate::vault::activity::ScanActivity;
@@ -35,41 +33,6 @@ use crate::vault::file_types::FileType;
 use crate::vault::hash::content_hash;
 use crate::vault::watch::VaultEvent;
 use crate::vault::watch::filter::WatchFilter;
-
-/// A device signing key held in memory: the device identity without the OS keychain.
-#[derive(Default)]
-struct MemoryStore(Mutex<HashMap<SecureStoreKey, Vec<u8>>>);
-
-impl SecureStore for MemoryStore {
-    fn get(&self, key: SecureStoreKey) -> Result<Option<Vec<u8>>, SecureStoreError> {
-        Ok(self.0.lock().unwrap().get(&key).cloned())
-    }
-
-    fn set(&self, key: SecureStoreKey, value: Vec<u8>) -> Result<(), SecureStoreError> {
-        self.0.lock().unwrap().insert(key, value);
-        Ok(())
-    }
-
-    fn delete(&self, key: SecureStoreKey) -> Result<(), SecureStoreError> {
-        self.0.lock().unwrap().remove(&key);
-        Ok(())
-    }
-
-    fn clear(&self) -> Result<(), SecureStoreError> {
-        self.0.lock().unwrap().clear();
-        Ok(())
-    }
-}
-
-/// A store holding this device's signing key.
-pub(crate) fn with_device_key() -> Arc<dyn SecureStore> {
-    let store = MemoryStore::default();
-    let (_, secret) = sodium::sign_seed_keypair(&[7u8; 32]).unwrap();
-    store
-        .set(SecureStoreKey::DeviceSigningKey, secret.to_vec())
-        .unwrap();
-    Arc::new(store)
-}
 
 /// Creates a note per new file, deletes the record on removal, and records what it saw.
 pub(super) struct Recorder {
