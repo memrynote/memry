@@ -45,7 +45,11 @@ struct AudioCard: View {
 
     var body: some View {
         HStack(spacing: Tokens.Space.medium) {
-            Button(playing ? "Pause \(label)" : "Play \(label)", systemImage: playing ? "pause.fill" : "play.fill", action: toggle)
+            Button(
+                playing ? String(localized: "Pause \(label)") : String(localized: "Play \(label)"),
+                systemImage: playing ? "pause.fill" : "play.fill",
+                action: toggle
+            )
                 .labelStyle(.iconOnly)
                 .font(Tokens.Typography.body.font)
                 .frame(width: Tokens.Size.minimumHitArea, height: Tokens.Size.minimumHitArea)
@@ -136,7 +140,7 @@ struct LocalImage: View {
             AttachmentPlaceholder(
                 symbol: "exclamationmark.triangle",
                 label: label,
-                detail: "This picture could not be opened"
+                detail: String(localized: "This picture could not be opened")
             )
         }
     }
@@ -159,10 +163,10 @@ struct RemoteImage: View {
                 AttachmentPlaceholder(
                     symbol: "photo",
                     label: label,
-                    detail: "This picture is on the web and did not load"
+                    detail: String(localized: "This picture is on the web and did not load")
                 )
             default:
-                AttachmentPlaceholder(symbol: "photo", label: label, detail: "Loading")
+                AttachmentPlaceholder(symbol: "photo", label: label, detail: String(localized: "Loading"))
             }
         }
     }
@@ -202,13 +206,13 @@ struct WaitingAttachment: View {
         case nil:
             AttachmentPlaceholder(symbol: symbol, label: label, detail: detail)
         case .downloading:
-            AttachmentPlaceholder(symbol: symbol, label: label, detail: "Downloading…", busy: true)
+            AttachmentPlaceholder(symbol: symbol, label: label, detail: String(localized: "Downloading…"), busy: true)
         case let .failed(error):
             VStack(alignment: .leading, spacing: Tokens.Space.small) {
                 AttachmentPlaceholder(
                     symbol: "exclamationmark.triangle",
                     label: label,
-                    detail: "Couldn't download. \(error.text)"
+                    detail: String(localized: "Couldn't download. \(error.text)")
                 )
                 if error.recourse == .retry, let downloads {
                     Button("Try again") { Task { await downloads.fetchWaitingAttachments(tryAgain: true) } }

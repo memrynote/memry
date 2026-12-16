@@ -124,13 +124,13 @@ struct NoteReminderRow: View {
         ConnectionRow(
             symbol: "bell",
             tint: Tokens.Task.tokenTag.color,
-            title: reminder.title ?? "Reminder",
+            title: reminder.title ?? String(localized: "Reminder"),
             // An anchored `note_date` reminder carries no instant on the
             // wire: each device derives it from the date pill it belongs to
             // (`reminder-handler.ts`). Said in words rather than left as an
             // empty line.
             detail: reminder.remindAt.isEmpty
-                ? "Set by a date in this note"
+                ? String(localized: "Set by a date in this note")
                 : NoteInstants.label(for: reminder.remindAt)
         )
         .accessibilityElement(children: .combine)

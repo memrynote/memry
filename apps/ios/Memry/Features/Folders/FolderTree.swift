@@ -40,7 +40,7 @@ struct FolderNode: Equatable, Sendable, Identifiable {
     /// The row's title. Never empty and never the path: a path is an id, and
     /// `folder_config` is keyed by it (§13.7.10.1), so it identifies content
     /// and reads as noise.
-    var title: String { folder.name.isEmpty ? "Folder with a blank name" : folder.name }
+    var title: String { folder.name.isEmpty ? String(localized: "Folder with a blank name") : folder.name }
 
     /// Whether the title above is the folder's own name or this file's.
     var isPlaceholderTitle: Bool { folder.name.isEmpty }

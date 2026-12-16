@@ -5,17 +5,17 @@ import Foundation
 // "Bookmarks" is the Notes root's name for desktop's bookmarks.
 
 enum NotesWidgetCopy {
-    static let name = "Notes"
-    static let description = "Your recent notes, bookmarks, or the notes of a folder or a tag."
-    static let recent = "Recent"
-    static let bookmarks = "Bookmarks"
-    static let foldersSection = "Folders"
-    static let tagsSection = "Tags"
+    static let name = String(localized: "Notes")
+    static let description = String(localized: "Your recent notes, bookmarks, or the notes of a folder or a tag.")
+    static let recent = String(localized: "Recent", comment: "Notes source: recently edited notes")
+    static let bookmarks = String(localized: "Bookmarks")
+    static let foldersSection = String(localized: "Folders")
+    static let tagsSection = String(localized: "Tags")
     /// A folder or a tag whose name the file does not hold.
-    static let folderFallback = "Folder"
-    static let tagFallback = "Tag"
-    static let untitled = "Untitled"
-    static let newNote = "New Note"
+    static let folderFallback = String(localized: "Folder")
+    static let tagFallback = String(localized: "Tag", comment: "Noun: a note tag")
+    static let untitled = String(localized: "Untitled")
+    static let newNote = String(localized: "New Note")
 
     /// The picker's label for Recent and Bookmarks.
     static func fixedTitle(_ source: NoteSource) -> String {
@@ -32,41 +32,48 @@ enum NotesWidgetCopy {
     }
 
     static func empty(_ source: NoteSource) -> String {
-        source == .favorites ? "No bookmarks yet." : "No notes yet."
+        source == .favorites ? String(localized: "No bookmarks yet.") : String(localized: "No notes yet.")
     }
 
     static func notLoaded(_ source: NoteSource) -> String {
-        if case .tag = source { return "Open Memry to load this tag" }
-        return "Open Memry to load this folder"
+        if case .tag = source { return String(localized: "Open Memry to load this tag") }
+        return String(localized: "Open Memry to load this folder")
     }
 
     static func gone(_ source: NoteSource) -> String {
-        if case .tag = source { return "This tag is no longer available" }
-        return "This folder is no longer available"
+        if case .tag = source { return String(localized: "This tag is no longer available") }
+        return String(localized: "This folder is no longer available")
     }
 
     static func contentHidden(_ source: NoteSource) -> String {
-        if case .tag = source { return "Turn on Show Content in Widgets to see this tag" }
-        return "Turn on Show Content in Widgets to see this folder"
+        if case .tag = source { return String(localized: "Turn on Show Content in Widgets to see this tag") }
+        return String(localized: "Turn on Show Content in Widgets to see this folder")
     }
 
     /// What the count stands for, with the content switch off.
     static func count(_ count: Int, _ source: NoteSource) -> String {
-        "\(count) " + unit(count, source)
+        if source == .favorites {
+            return count == 1 ? String(localized: "\(count) bookmark") : String(localized: "\(count) bookmarks")
+        }
+        return count == 1 ? String(localized: "\(count) note") : String(localized: "\(count) notes")
     }
 
     /// The word under the count.
     static func unit(_ count: Int, _ source: NoteSource) -> String {
-        if source == .favorites { return count == 1 ? "bookmark" : "bookmarks" }
-        return count == 1 ? "note" : "notes"
+        if source == .favorites {
+            return count == 1 ? String(localized: "bookmark", comment: "Under a count of bookmarks")
+                : String(localized: "bookmarks", comment: "Under a count of bookmarks")
+        }
+        return count == 1 ? String(localized: "note", comment: "Under a count of notes")
+            : String(localized: "notes", comment: "Under a count of notes")
     }
 
     /// What VoiceOver reads for a row whose title a locked device redacts.
     static func kind(_ target: NotesPage.Target) -> String {
         switch target {
-        case .note: "Note"
-        case .journal: "Journal day"
-        case .task: "Task"
+        case .note: String(localized: "Note", comment: "Kind of a widget row: a note")
+        case .journal: String(localized: "Journal day")
+        case .task: String(localized: "Task")
         }
     }
 }
@@ -74,13 +81,15 @@ enum NotesWidgetCopy {
 extension NotesPage {
     /// The gallery's preview and the placeholder.
     static func sample(_ source: NoteSource, now: Date = .now) -> NotesPage {
+        let work = String(localized: "Work", comment: "Sample folder name")
+        let personal = String(localized: "Personal", comment: "Sample folder name")
         // swiftlint:disable:next large_tuple
         let seeds: [(String, String?, String?, TimeInterval)] = [
-            ("Weekly review", "🗓️", "Work", 20 * 60),
-            ("Reading list", "📚", "Personal", 3 * 3600),
-            ("Trip to Lisbon", "✈️", "Personal", 26 * 3600),
-            ("Product ideas", nil, "Work", 2 * 86_400),
-            ("Recipes", "🍝", nil, 4 * 86_400)
+            (String(localized: "Weekly review"), "🗓️", work, 20 * 60),
+            (String(localized: "Reading list"), "📚", personal, 3 * 3600),
+            (String(localized: "Trip to Lisbon"), "✈️", personal, 26 * 3600),
+            (String(localized: "Product ideas"), nil, work, 2 * 86_400),
+            (String(localized: "Recipes"), "🍝", nil, 4 * 86_400)
         ]
         let rows = seeds.enumerated().map { index, seed in
             Row(

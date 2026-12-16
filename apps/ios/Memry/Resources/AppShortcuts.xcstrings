@@ -1,0 +1,1764 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "Capture in ${applicationName}" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "ar" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "التقاط في ${applicationName}",
+              "التقاط سريع في ${applicationName}"
+            ]
+          }
+        },
+        "cs" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Zachytit v ${applicationName}",
+              "Rychlé zachycení v ${applicationName}"
+            ]
+          }
+        },
+        "da" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Gem i ${applicationName}",
+              "Hurtig optagelse i ${applicationName}"
+            ]
+          }
+        },
+        "de" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "In ${applicationName} erfassen",
+              "Schnellerfassung in ${applicationName}"
+            ]
+          }
+        },
+        "el" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Καταγραφή στο ${applicationName}",
+              "Γρήγορη καταγραφή στο ${applicationName}"
+            ]
+          }
+        },
+        "en" : {
+          "stringSet" : {
+            "state" : "new",
+            "values" : [
+              "Capture in ${applicationName}",
+              "Quick capture in ${applicationName}"
+            ]
+          }
+        },
+        "es" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Capturar en ${applicationName}",
+              "Captura rápida en ${applicationName}"
+            ]
+          }
+        },
+        "fi" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Tallenna ${applicationName}-sovellukseen",
+              "Pikatallennus ${applicationName}-sovellukseen"
+            ]
+          }
+        },
+        "fil" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Mag-capture sa ${applicationName}",
+              "Mabilis na capture sa ${applicationName}"
+            ]
+          }
+        },
+        "fr" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Capturer dans ${applicationName}",
+              "Capture rapide dans ${applicationName}"
+            ]
+          }
+        },
+        "he" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "לכידה ב-${applicationName}",
+              "לכידה מהירה ב-${applicationName}"
+            ]
+          }
+        },
+        "hr" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Zabilježi u ${applicationName}",
+              "Brzo bilježenje u ${applicationName}"
+            ]
+          }
+        },
+        "hu" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Rögzítés a(z) ${applicationName} appban",
+              "Gyors rögzítés a(z) ${applicationName} appban"
+            ]
+          }
+        },
+        "id" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Tangkap di ${applicationName}",
+              "Tangkap cepat di ${applicationName}"
+            ]
+          }
+        },
+        "it" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Cattura in ${applicationName}",
+              "Cattura rapida in ${applicationName}"
+            ]
+          }
+        },
+        "ja" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "${applicationName}でキャプチャ",
+              "${applicationName}でクイックキャプチャ"
+            ]
+          }
+        },
+        "ko" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "${applicationName}에서 캡처",
+              "${applicationName}에서 빠른 캡처"
+            ]
+          }
+        },
+        "ms" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Tangkap dalam ${applicationName}",
+              "Tangkapan pantas dalam ${applicationName}"
+            ]
+          }
+        },
+        "nb" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Lagre i ${applicationName}",
+              "Hurtiglagring i ${applicationName}"
+            ]
+          }
+        },
+        "nl" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Vastleggen in ${applicationName}",
+              "Snel vastleggen in ${applicationName}"
+            ]
+          }
+        },
+        "pl" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Zapisz w ${applicationName}",
+              "Szybkie zapisywanie w ${applicationName}"
+            ]
+          }
+        },
+        "pt" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Capturar no ${applicationName}",
+              "Captura rápida no ${applicationName}"
+            ]
+          }
+        },
+        "ro" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Capturează în ${applicationName}",
+              "Captură rapidă în ${applicationName}"
+            ]
+          }
+        },
+        "ru" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Записать в ${applicationName}",
+              "Быстрая запись в ${applicationName}"
+            ]
+          }
+        },
+        "sk" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Zachytiť v ${applicationName}",
+              "Rýchle zachytenie v ${applicationName}"
+            ]
+          }
+        },
+        "sv" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Fånga i ${applicationName}",
+              "Snabbfånga i ${applicationName}"
+            ]
+          }
+        },
+        "th" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "บันทึกใน ${applicationName}",
+              "บันทึกด่วนใน ${applicationName}"
+            ]
+          }
+        },
+        "tr" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "${applicationName} ile yakala",
+              "${applicationName} ile hızlı yakala"
+            ]
+          }
+        },
+        "uk" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Записати в ${applicationName}",
+              "Швидкий запис в ${applicationName}"
+            ]
+          }
+        },
+        "vi" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Ghi nhanh vào ${applicationName}",
+              "Ghi chép nhanh trong ${applicationName}"
+            ]
+          }
+        },
+        "zh-Hans" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "在${applicationName}中捕获",
+              "在${applicationName}中快速捕获"
+            ]
+          }
+        },
+        "zh-Hant" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "在${applicationName}中擷取",
+              "在${applicationName}中快速擷取"
+            ]
+          }
+        }
+      }
+    },
+    "New note in ${applicationName}" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "ar" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "ملاحظة جديدة في ${applicationName}",
+              "أنشئ ملاحظة في ${applicationName}"
+            ]
+          }
+        },
+        "cs" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Nová poznámka v ${applicationName}",
+              "Vytvořit poznámku v ${applicationName}"
+            ]
+          }
+        },
+        "da" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Ny note i ${applicationName}",
+              "Opret en note i ${applicationName}"
+            ]
+          }
+        },
+        "de" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Neue Notiz in ${applicationName}",
+              "Erstelle eine Notiz in ${applicationName}"
+            ]
+          }
+        },
+        "el" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Νέα σημείωση στο ${applicationName}",
+              "Δημιούργησε σημείωση στο ${applicationName}"
+            ]
+          }
+        },
+        "en" : {
+          "stringSet" : {
+            "state" : "new",
+            "values" : [
+              "New note in ${applicationName}",
+              "Create a note in ${applicationName}"
+            ]
+          }
+        },
+        "es" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Nueva nota en ${applicationName}",
+              "Crea una nota en ${applicationName}"
+            ]
+          }
+        },
+        "fi" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Uusi muistiinpano ${applicationName}-sovelluksessa",
+              "Luo muistiinpano ${applicationName}-sovelluksessa"
+            ]
+          }
+        },
+        "fil" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Bagong note sa ${applicationName}",
+              "Gumawa ng note sa ${applicationName}"
+            ]
+          }
+        },
+        "fr" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Nouvelle note dans ${applicationName}",
+              "Crée une note dans ${applicationName}"
+            ]
+          }
+        },
+        "he" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "פתק חדש ב-${applicationName}",
+              "צור פתק ב-${applicationName}"
+            ]
+          }
+        },
+        "hr" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Nova bilješka u ${applicationName}",
+              "Stvori bilješku u ${applicationName}"
+            ]
+          }
+        },
+        "hu" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Új jegyzet a(z) ${applicationName} appban",
+              "Jegyzet létrehozása a(z) ${applicationName} appban"
+            ]
+          }
+        },
+        "id" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Catatan baru di ${applicationName}",
+              "Buat catatan di ${applicationName}"
+            ]
+          }
+        },
+        "it" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Nuova nota in ${applicationName}",
+              "Crea una nota in ${applicationName}"
+            ]
+          }
+        },
+        "ja" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "${applicationName}で新規ノート",
+              "${applicationName}でノートを作成"
+            ]
+          }
+        },
+        "ko" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "${applicationName}에서 새 노트",
+              "${applicationName}에서 노트 만들기"
+            ]
+          }
+        },
+        "ms" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Nota baharu dalam ${applicationName}",
+              "Cipta nota dalam ${applicationName}"
+            ]
+          }
+        },
+        "nb" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Nytt notat i ${applicationName}",
+              "Opprett et notat i ${applicationName}"
+            ]
+          }
+        },
+        "nl" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Nieuwe notitie in ${applicationName}",
+              "Maak een notitie in ${applicationName}"
+            ]
+          }
+        },
+        "pl" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Nowa notatka w ${applicationName}",
+              "Utwórz notatkę w ${applicationName}"
+            ]
+          }
+        },
+        "pt" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Nova nota no ${applicationName}",
+              "Criar uma nota no ${applicationName}"
+            ]
+          }
+        },
+        "ro" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Notă nouă în ${applicationName}",
+              "Creează o notă în ${applicationName}"
+            ]
+          }
+        },
+        "ru" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Новая заметка в ${applicationName}",
+              "Создай заметку в ${applicationName}"
+            ]
+          }
+        },
+        "sk" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Nová poznámka v ${applicationName}",
+              "Vytvoriť poznámku v ${applicationName}"
+            ]
+          }
+        },
+        "sv" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Ny anteckning i ${applicationName}",
+              "Skapa en anteckning i ${applicationName}"
+            ]
+          }
+        },
+        "th" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "โน้ตใหม่ใน ${applicationName}",
+              "สร้างโน้ตใน ${applicationName}"
+            ]
+          }
+        },
+        "tr" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "${applicationName}'da yeni not",
+              "${applicationName}'da not oluştur"
+            ]
+          }
+        },
+        "uk" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Нова нотатка в ${applicationName}",
+              "Створи нотатку в ${applicationName}"
+            ]
+          }
+        },
+        "vi" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Ghi chú mới trong ${applicationName}",
+              "Tạo ghi chú trong ${applicationName}"
+            ]
+          }
+        },
+        "zh-Hans" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "在${applicationName}中新建笔记",
+              "在${applicationName}中创建笔记"
+            ]
+          }
+        },
+        "zh-Hant" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "在${applicationName}中新增筆記",
+              "在${applicationName}中建立筆記"
+            ]
+          }
+        }
+      }
+    },
+    "New task in ${applicationName}" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "ar" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "مهمة جديدة في ${applicationName}",
+              "أضف مهمة في ${applicationName}"
+            ]
+          }
+        },
+        "cs" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Nový úkol v ${applicationName}",
+              "Přidat úkol v ${applicationName}"
+            ]
+          }
+        },
+        "da" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Ny opgave i ${applicationName}",
+              "Tilføj en opgave i ${applicationName}"
+            ]
+          }
+        },
+        "de" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Neue Aufgabe in ${applicationName}",
+              "Füge eine Aufgabe in ${applicationName} hinzu"
+            ]
+          }
+        },
+        "el" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Νέα εργασία στο ${applicationName}",
+              "Πρόσθεσε εργασία στο ${applicationName}"
+            ]
+          }
+        },
+        "en" : {
+          "stringSet" : {
+            "state" : "new",
+            "values" : [
+              "New task in ${applicationName}",
+              "Add a task in ${applicationName}"
+            ]
+          }
+        },
+        "es" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Nueva tarea en ${applicationName}",
+              "Añade una tarea en ${applicationName}"
+            ]
+          }
+        },
+        "fi" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Uusi tehtävä ${applicationName}-sovelluksessa",
+              "Lisää tehtävä ${applicationName}-sovelluksessa"
+            ]
+          }
+        },
+        "fil" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Bagong task sa ${applicationName}",
+              "Magdagdag ng task sa ${applicationName}"
+            ]
+          }
+        },
+        "fr" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Nouvelle tâche dans ${applicationName}",
+              "Ajoute une tâche dans ${applicationName}"
+            ]
+          }
+        },
+        "he" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "משימה חדשה ב-${applicationName}",
+              "הוסף משימה ב-${applicationName}"
+            ]
+          }
+        },
+        "hr" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Novi zadatak u ${applicationName}",
+              "Dodaj zadatak u ${applicationName}"
+            ]
+          }
+        },
+        "hu" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Új feladat a(z) ${applicationName} appban",
+              "Feladat hozzáadása a(z) ${applicationName} appban"
+            ]
+          }
+        },
+        "id" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Tugas baru di ${applicationName}",
+              "Tambah tugas di ${applicationName}"
+            ]
+          }
+        },
+        "it" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Nuova attività in ${applicationName}",
+              "Aggiungi un'attività in ${applicationName}"
+            ]
+          }
+        },
+        "ja" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "${applicationName}で新規タスク",
+              "${applicationName}でタスクを追加"
+            ]
+          }
+        },
+        "ko" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "${applicationName}에서 새 작업",
+              "${applicationName}에서 작업 추가"
+            ]
+          }
+        },
+        "ms" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Tugasan baharu dalam ${applicationName}",
+              "Tambah tugasan dalam ${applicationName}"
+            ]
+          }
+        },
+        "nb" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Ny oppgave i ${applicationName}",
+              "Legg til en oppgave i ${applicationName}"
+            ]
+          }
+        },
+        "nl" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Nieuwe taak in ${applicationName}",
+              "Voeg een taak toe in ${applicationName}"
+            ]
+          }
+        },
+        "pl" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Nowe zadanie w ${applicationName}",
+              "Dodaj zadanie w ${applicationName}"
+            ]
+          }
+        },
+        "pt" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Nova tarefa no ${applicationName}",
+              "Adicionar uma tarefa no ${applicationName}"
+            ]
+          }
+        },
+        "ro" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Sarcină nouă în ${applicationName}",
+              "Adaugă o sarcină în ${applicationName}"
+            ]
+          }
+        },
+        "ru" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Новая задача в ${applicationName}",
+              "Добавь задачу в ${applicationName}"
+            ]
+          }
+        },
+        "sk" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Nová úloha v ${applicationName}",
+              "Pridať úlohu v ${applicationName}"
+            ]
+          }
+        },
+        "sv" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Ny uppgift i ${applicationName}",
+              "Lägg till en uppgift i ${applicationName}"
+            ]
+          }
+        },
+        "th" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "งานใหม่ใน ${applicationName}",
+              "เพิ่มงานใน ${applicationName}"
+            ]
+          }
+        },
+        "tr" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "${applicationName}'da yeni görev",
+              "${applicationName}'da görev ekle"
+            ]
+          }
+        },
+        "uk" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Нове завдання в ${applicationName}",
+              "Додай завдання в ${applicationName}"
+            ]
+          }
+        },
+        "vi" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Việc mới trong ${applicationName}",
+              "Thêm việc trong ${applicationName}"
+            ]
+          }
+        },
+        "zh-Hans" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "在${applicationName}中新建任务",
+              "在${applicationName}中添加任务"
+            ]
+          }
+        },
+        "zh-Hant" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "在${applicationName}中新增任務",
+              "在${applicationName}中加入任務"
+            ]
+          }
+        }
+      }
+    },
+    "Open ${applicationName} inbox" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "ar" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "افتح صندوق الوارد في ${applicationName}",
+              "اعرض صندوق الوارد في ${applicationName}"
+            ]
+          }
+        },
+        "cs" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Otevřít doručenou poštu ${applicationName}",
+              "Zobrazit mou doručenou poštu ${applicationName}"
+            ]
+          }
+        },
+        "da" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Åbn ${applicationName}-indbakke",
+              "Vis min ${applicationName}-indbakke"
+            ]
+          }
+        },
+        "de" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Öffne den ${applicationName}-Eingang",
+              "Zeig meinen ${applicationName}-Eingang"
+            ]
+          }
+        },
+        "el" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Άνοιξε τα εισερχόμενα του ${applicationName}",
+              "Δείξε τα εισερχόμενά μου στο ${applicationName}"
+            ]
+          }
+        },
+        "en" : {
+          "stringSet" : {
+            "state" : "new",
+            "values" : [
+              "Open ${applicationName} inbox",
+              "Show my ${applicationName} inbox"
+            ]
+          }
+        },
+        "es" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Abre la bandeja de entrada de ${applicationName}",
+              "Muestra mi bandeja de entrada de ${applicationName}"
+            ]
+          }
+        },
+        "fi" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Avaa ${applicationName}-saapuneet",
+              "Näytä ${applicationName}-saapuneet"
+            ]
+          }
+        },
+        "fil" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Buksan ang inbox ng ${applicationName}",
+              "Ipakita ang inbox ko sa ${applicationName}"
+            ]
+          }
+        },
+        "fr" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Ouvre la boîte de réception ${applicationName}",
+              "Affiche ma boîte de réception ${applicationName}"
+            ]
+          }
+        },
+        "he" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "פתח את תיבת הדואר הנכנס של ${applicationName}",
+              "הצג את תיבת הדואר הנכנס שלי ב-${applicationName}"
+            ]
+          }
+        },
+        "hr" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Otvori ${applicationName} pristiglu poštu",
+              "Prikaži moju ${applicationName} pristiglu poštu"
+            ]
+          }
+        },
+        "hu" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "${applicationName} beérkezett megnyitása",
+              "Mutasd a(z) ${applicationName} beérkezett mappámat"
+            ]
+          }
+        },
+        "id" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Buka kotak masuk ${applicationName}",
+              "Tampilkan kotak masuk ${applicationName} saya"
+            ]
+          }
+        },
+        "it" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Apri la posta in arrivo di ${applicationName}",
+              "Mostra la mia posta in arrivo di ${applicationName}"
+            ]
+          }
+        },
+        "ja" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "${applicationName}の受信箱を開く",
+              "${applicationName}の受信箱を表示"
+            ]
+          }
+        },
+        "ko" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "${applicationName} 받은 편지함 열기",
+              "내 ${applicationName} 받은 편지함 보기"
+            ]
+          }
+        },
+        "ms" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Buka peti masuk ${applicationName}",
+              "Tunjukkan peti masuk ${applicationName} saya"
+            ]
+          }
+        },
+        "nb" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Åpne ${applicationName}-innboksen",
+              "Vis ${applicationName}-innboksen min"
+            ]
+          }
+        },
+        "nl" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Open ${applicationName}-inbox",
+              "Toon mijn ${applicationName}-inbox"
+            ]
+          }
+        },
+        "pl" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Otwórz skrzynkę odbiorczą ${applicationName}",
+              "Pokaż moją skrzynkę odbiorczą ${applicationName}"
+            ]
+          }
+        },
+        "pt" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Abrir a caixa de entrada do ${applicationName}",
+              "Mostrar minha caixa de entrada do ${applicationName}"
+            ]
+          }
+        },
+        "ro" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Deschide inboxul ${applicationName}",
+              "Arată-mi inboxul ${applicationName}"
+            ]
+          }
+        },
+        "ru" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Открой входящие ${applicationName}",
+              "Покажи мои входящие ${applicationName}"
+            ]
+          }
+        },
+        "sk" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Otvoriť doručenú poštu ${applicationName}",
+              "Zobraziť moju doručenú poštu ${applicationName}"
+            ]
+          }
+        },
+        "sv" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Öppna ${applicationName}-inkorgen",
+              "Visa min ${applicationName}-inkorg"
+            ]
+          }
+        },
+        "th" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "เปิดกล่องจดหมายเข้าของ ${applicationName}",
+              "แสดงกล่องจดหมายเข้าของฉันใน ${applicationName}"
+            ]
+          }
+        },
+        "tr" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "${applicationName} gelen kutusunu aç",
+              "${applicationName} gelen kutumu göster"
+            ]
+          }
+        },
+        "uk" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Відкрий вхідні ${applicationName}",
+              "Покажи мої вхідні ${applicationName}"
+            ]
+          }
+        },
+        "vi" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Mở hộp thư đến ${applicationName}",
+              "Hiện hộp thư đến ${applicationName} của tôi"
+            ]
+          }
+        },
+        "zh-Hans" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "打开${applicationName}收件箱",
+              "显示我的${applicationName}收件箱"
+            ]
+          }
+        },
+        "zh-Hant" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "打開${applicationName}收件匣",
+              "顯示我的${applicationName}收件匣"
+            ]
+          }
+        }
+      }
+    },
+    "Open today's journal in ${applicationName}" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "ar" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "افتح يومية اليوم في ${applicationName}",
+              "اليومية في ${applicationName}"
+            ]
+          }
+        },
+        "cs" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Otevřít dnešní deník v ${applicationName}",
+              "Deník v ${applicationName}"
+            ]
+          }
+        },
+        "da" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Åbn dagens journal i ${applicationName}",
+              "Journal i ${applicationName}"
+            ]
+          }
+        },
+        "de" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Öffne das heutige Journal in ${applicationName}",
+              "Journal in ${applicationName}"
+            ]
+          }
+        },
+        "el" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Άνοιξε το σημερινό ημερολόγιο στο ${applicationName}",
+              "Ημερολόγιο στο ${applicationName}"
+            ]
+          }
+        },
+        "en" : {
+          "stringSet" : {
+            "state" : "new",
+            "values" : [
+              "Open today's journal in ${applicationName}",
+              "Journal in ${applicationName}"
+            ]
+          }
+        },
+        "es" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Abre el diario de hoy en ${applicationName}",
+              "Diario en ${applicationName}"
+            ]
+          }
+        },
+        "fi" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Avaa tämän päivän päiväkirja ${applicationName}-sovelluksessa",
+              "Päiväkirja ${applicationName}-sovelluksessa"
+            ]
+          }
+        },
+        "fil" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Buksan ang journal ngayong araw sa ${applicationName}",
+              "Journal sa ${applicationName}"
+            ]
+          }
+        },
+        "fr" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Ouvre le journal du jour dans ${applicationName}",
+              "Journal dans ${applicationName}"
+            ]
+          }
+        },
+        "he" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "פתח את היומן של היום ב-${applicationName}",
+              "יומן ב-${applicationName}"
+            ]
+          }
+        },
+        "hr" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Otvori današnji dnevnik u ${applicationName}",
+              "Dnevnik u ${applicationName}"
+            ]
+          }
+        },
+        "hu" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Mai napló megnyitása a(z) ${applicationName} appban",
+              "Napló a(z) ${applicationName} appban"
+            ]
+          }
+        },
+        "id" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Buka jurnal hari ini di ${applicationName}",
+              "Jurnal di ${applicationName}"
+            ]
+          }
+        },
+        "it" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Apri il diario di oggi in ${applicationName}",
+              "Diario in ${applicationName}"
+            ]
+          }
+        },
+        "ja" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "${applicationName}で今日のジャーナルを開く",
+              "${applicationName}でジャーナル"
+            ]
+          }
+        },
+        "ko" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "${applicationName}에서 오늘의 저널 열기",
+              "${applicationName}에서 저널"
+            ]
+          }
+        },
+        "ms" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Buka jurnal hari ini dalam ${applicationName}",
+              "Jurnal dalam ${applicationName}"
+            ]
+          }
+        },
+        "nb" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Åpne dagens journal i ${applicationName}",
+              "Journal i ${applicationName}"
+            ]
+          }
+        },
+        "nl" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Open het dagboek van vandaag in ${applicationName}",
+              "Dagboek in ${applicationName}"
+            ]
+          }
+        },
+        "pl" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Otwórz dzisiejszy dziennik w ${applicationName}",
+              "Dziennik w ${applicationName}"
+            ]
+          }
+        },
+        "pt" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Abrir o diário de hoje no ${applicationName}",
+              "Diário no ${applicationName}"
+            ]
+          }
+        },
+        "ro" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Deschide jurnalul de azi în ${applicationName}",
+              "Jurnal în ${applicationName}"
+            ]
+          }
+        },
+        "ru" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Открой сегодняшний дневник в ${applicationName}",
+              "Дневник в ${applicationName}"
+            ]
+          }
+        },
+        "sk" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Otvoriť dnešný denník v ${applicationName}",
+              "Denník v ${applicationName}"
+            ]
+          }
+        },
+        "sv" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Öppna dagens journal i ${applicationName}",
+              "Journal i ${applicationName}"
+            ]
+          }
+        },
+        "th" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "เปิดบันทึกประจำวันของวันนี้ใน ${applicationName}",
+              "บันทึกประจำวันใน ${applicationName}"
+            ]
+          }
+        },
+        "tr" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "${applicationName}'da bugünün günlüğünü aç",
+              "${applicationName}'da günlük"
+            ]
+          }
+        },
+        "uk" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Відкрий сьогоднішній щоденник в ${applicationName}",
+              "Щоденник в ${applicationName}"
+            ]
+          }
+        },
+        "vi" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Mở nhật ký hôm nay trong ${applicationName}",
+              "Nhật ký trong ${applicationName}"
+            ]
+          }
+        },
+        "zh-Hans" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "在${applicationName}中打开今天的日记",
+              "${applicationName}日记"
+            ]
+          }
+        },
+        "zh-Hant" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "在${applicationName}中打開今天的日記",
+              "${applicationName}日記"
+            ]
+          }
+        }
+      }
+    },
+    "Search ${applicationName}" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "ar" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "ابحث في ${applicationName}",
+              "بحث في ${applicationName}"
+            ]
+          }
+        },
+        "cs" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Hledat v ${applicationName}",
+              "Vyhledat v ${applicationName}"
+            ]
+          }
+        },
+        "da" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Søg i ${applicationName}",
+              "Søg med ${applicationName}"
+            ]
+          }
+        },
+        "de" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Durchsuche ${applicationName}",
+              "Suche in ${applicationName}"
+            ]
+          }
+        },
+        "el" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Αναζήτηση στο ${applicationName}",
+              "Ψάξε στο ${applicationName}"
+            ]
+          }
+        },
+        "en" : {
+          "stringSet" : {
+            "state" : "new",
+            "values" : [
+              "Search ${applicationName}",
+              "Search in ${applicationName}"
+            ]
+          }
+        },
+        "es" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Busca en ${applicationName}",
+              "Buscar en ${applicationName}"
+            ]
+          }
+        },
+        "fi" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Hae ${applicationName}-sovelluksesta",
+              "Etsi ${applicationName}-sovelluksesta"
+            ]
+          }
+        },
+        "fil" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Maghanap sa ${applicationName}",
+              "Mag-search sa ${applicationName}"
+            ]
+          }
+        },
+        "fr" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Cherche dans ${applicationName}",
+              "Recherche dans ${applicationName}"
+            ]
+          }
+        },
+        "he" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "חפש ב-${applicationName}",
+              "חיפוש ב-${applicationName}"
+            ]
+          }
+        },
+        "hr" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Pretraži ${applicationName}",
+              "Traži u ${applicationName}"
+            ]
+          }
+        },
+        "hu" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Keresés a(z) ${applicationName} appban",
+              "Keress a(z) ${applicationName} appban"
+            ]
+          }
+        },
+        "id" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Cari di ${applicationName}",
+              "Telusuri ${applicationName}"
+            ]
+          }
+        },
+        "it" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Cerca in ${applicationName}",
+              "Fai una ricerca in ${applicationName}"
+            ]
+          }
+        },
+        "ja" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "${applicationName}を検索",
+              "${applicationName}で検索"
+            ]
+          }
+        },
+        "ko" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "${applicationName} 검색",
+              "${applicationName}에서 검색"
+            ]
+          }
+        },
+        "ms" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Cari dalam ${applicationName}",
+              "Cari ${applicationName}"
+            ]
+          }
+        },
+        "nb" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Søk i ${applicationName}",
+              "Søk med ${applicationName}"
+            ]
+          }
+        },
+        "nl" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Zoek in ${applicationName}",
+              "Doorzoek ${applicationName}"
+            ]
+          }
+        },
+        "pl" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Szukaj w ${applicationName}",
+              "Przeszukaj ${applicationName}"
+            ]
+          }
+        },
+        "pt" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Pesquisar no ${applicationName}",
+              "Buscar no ${applicationName}"
+            ]
+          }
+        },
+        "ro" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Caută în ${applicationName}",
+              "Căutare în ${applicationName}"
+            ]
+          }
+        },
+        "ru" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Поиск в ${applicationName}",
+              "Найди в ${applicationName}"
+            ]
+          }
+        },
+        "sk" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Hľadať v ${applicationName}",
+              "Vyhľadať v ${applicationName}"
+            ]
+          }
+        },
+        "sv" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Sök i ${applicationName}",
+              "Sök med ${applicationName}"
+            ]
+          }
+        },
+        "th" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "ค้นหาใน ${applicationName}",
+              "ค้นหา ${applicationName}"
+            ]
+          }
+        },
+        "tr" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "${applicationName}'da ara",
+              "${applicationName} içinde ara"
+            ]
+          }
+        },
+        "uk" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Пошук в ${applicationName}",
+              "Знайди в ${applicationName}"
+            ]
+          }
+        },
+        "vi" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Tìm kiếm ${applicationName}",
+              "Tìm trong ${applicationName}"
+            ]
+          }
+        },
+        "zh-Hans" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "搜索${applicationName}",
+              "在${applicationName}中搜索"
+            ]
+          }
+        },
+        "zh-Hant" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "搜尋${applicationName}",
+              "在${applicationName}中搜尋"
+            ]
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

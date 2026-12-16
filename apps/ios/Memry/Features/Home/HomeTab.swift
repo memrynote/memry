@@ -89,5 +89,5 @@ enum HomeChrome: Equatable {
 }
 
 enum HomeCopy {
-    static let limitation = "Home widgets are only on desktop for now."
+    static let limitation = String(localized: "Home widgets are only on desktop for now.")
 }

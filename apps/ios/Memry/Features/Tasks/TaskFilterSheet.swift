@@ -381,6 +381,6 @@ private struct TaskFilterMenuRow: View {
 }
 
 extension TasksCopy {
-    static let filterDue = "Due"
-    static let filterSaveAsView = "Save as view"
+    static let filterDue = String(localized: "Due", comment: "Filter row: the due date")
+    static let filterSaveAsView = String(localized: "Save as view")
 }

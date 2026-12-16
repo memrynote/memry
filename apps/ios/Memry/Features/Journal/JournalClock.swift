@@ -126,6 +126,16 @@ enum JournalDates {
     static func firstOfMonth(year: Int, month: Int) -> String {
         String(format: "%04d-%02d-01", year, month)
     }
+
+    /// A key shown in the user's locale on the journal's Gregorian calendar:
+    /// `display(key) { $0.month(.wide).day() }` is "September 24" in en-US.
+    /// `nil` for a key that is not a day.
+    static func display(_ key: String, _ fields: (Date.FormatStyle) -> Date.FormatStyle) -> String? {
+        guard let date = date(key) else { return nil }
+        let calendar = Self.calendar
+        let style = Date.FormatStyle(locale: .current, calendar: calendar, timeZone: calendar.timeZone)
+        return date.formatted(fields(style))
+    }
 }
 
 /// `JournalDates`' Gregorian calendar and `yyyy-MM-dd` formatter, rebuilt

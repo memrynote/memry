@@ -57,7 +57,11 @@ struct LensOCRPreviewSection: View {
         HStack(spacing: Tokens.Space.small) {
             ProgressView()
                 .controlSize(.small)
-            Text(total > 1 ? "Recognizing text (\(completed) of \(total))..." : "Recognizing text...")
+            Text(
+                total > 1
+                    ? String(localized: "Recognizing text (\(completed) of \(total))...")
+                    : String(localized: "Recognizing text...")
+            )
                 .font(Tokens.Typography.supporting.font)
                 .foregroundStyle(Tokens.Text.secondary.color)
         }
@@ -71,10 +75,10 @@ struct LensOCRPreviewSection: View {
     private var noTextNotice: some View {
         notice(
             symbol: "text.magnifyingglass",
-            title: "No text was found on this scan.",
+            title: String(localized: "No text was found on this scan."),
             detail: model.outputMode == .ocrText
-                ? "Type text below to save as text, or switch to Searchable PDF or Image."
-                : "Your document will still be saved. You can also type notes below."
+                ? String(localized: "Type text below to save as text, or switch to Searchable PDF or Image.")
+                : String(localized: "Your document will still be saved. You can also type notes below.")
         )
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("lens.review.ocrEmptyNotice")
@@ -83,9 +87,11 @@ struct LensOCRPreviewSection: View {
     private var staleTextNotice: some View {
         notice(
             symbol: "arrow.triangle.2.circlepath",
-            title: "Text was edited",
-            detail: "The pages changed after your edits. Save keeps your edits, "
-                + "or update to use the text from the current pages."
+            title: String(localized: "Text was edited"),
+            detail: String(localized: """
+                The pages changed after your edits. Save keeps your edits, \
+                or update to use the text from the current pages.
+                """)
         ) {
             Button("Update from pages") { model.applyAssembledOCRText() }
                 .memrySecondaryAction()

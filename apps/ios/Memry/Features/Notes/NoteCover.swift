@@ -306,10 +306,10 @@ struct NoteCoverBand: View {
 
     private var accessibilityLabel: String {
         switch (cover.kind, picture) {
-        case let (.wash(wash), _): "Cover, \(wash.name) wash"
-        case (.image, .waiting): "Cover image, still downloading"
-        case (.image, .missing), (.image, .unbound): "Cover image, not on this device"
-        default: "Cover image"
+        case let (.wash(wash), _): String(localized: "Cover, \(wash.name) wash")
+        case (.image, .waiting): String(localized: "Cover image, still downloading")
+        case (.image, .missing), (.image, .unbound): String(localized: "Cover image, not on this device")
+        default: String(localized: "Cover image")
         }
     }
 

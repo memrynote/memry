@@ -101,7 +101,7 @@ private struct VaultOutlineList: View {
             // names Collections beside Bookmarks and Tags. A vault with
             // neither keeps the tree unlabelled.
             if hasShortcuts {
-                ShortcutsTitleRow(title: "Collections", isCollapsed: $collectionsCollapsed)
+                ShortcutsTitleRow(title: String(localized: "Collections"), isCollapsed: $collectionsCollapsed)
             }
             if !hasShortcuts || !collectionsCollapsed {
                 treeRows

@@ -681,6 +681,51 @@ enum Tokens {
     }
 }
 
+extension Tokens {
+    /// The localized name shown for a colour key from `Content.names`,
+    /// `Palette.names` or `AccentColor.presets` (case-insensitive), or the
+    /// content colours' `default`. The key itself stays the persisted and
+    /// identifier value; an unknown key falls back to `key.capitalized`.
+    static func colorDisplayName(_ key: String) -> String {
+        colorDisplayNames()[key.lowercased()] ?? key.capitalized
+    }
+
+    private static func colorDisplayNames() -> [String: String] {
+        [
+            "default": String(localized: "Default"),
+            "gray": String(localized: "Gray", comment: "Colour name"),
+            "brown": String(localized: "Brown", comment: "Colour name"),
+            "red": String(localized: "Red", comment: "Colour name"),
+            "orange": String(localized: "Orange", comment: "Colour name"),
+            "yellow": String(localized: "Yellow", comment: "Colour name"),
+            "green": String(localized: "Green", comment: "Colour name"),
+            "blue": String(localized: "Blue", comment: "Colour name"),
+            "purple": String(localized: "Purple", comment: "Colour name"),
+            "pink": String(localized: "Pink", comment: "Colour name"),
+            "rose": String(localized: "Rose", comment: "Colour name"),
+            "coral": String(localized: "Coral", comment: "Colour name"),
+            "tangerine": String(localized: "Tangerine", comment: "Colour name"),
+            "amber": String(localized: "Amber", comment: "Colour name"),
+            "lemon": String(localized: "Lemon", comment: "Colour name"),
+            "sage": String(localized: "Sage", comment: "Colour name"),
+            "emerald": String(localized: "Emerald", comment: "Colour name"),
+            "mint": String(localized: "Mint", comment: "Colour name"),
+            "teal": String(localized: "Teal", comment: "Colour name"),
+            "cyan": String(localized: "Cyan", comment: "Colour name"),
+            "sky": String(localized: "Sky", comment: "Colour name"),
+            "cobalt": String(localized: "Cobalt", comment: "Colour name"),
+            "indigo": String(localized: "Indigo", comment: "Colour name"),
+            "violet": String(localized: "Violet", comment: "Colour name"),
+            "plum": String(localized: "Plum", comment: "Colour name"),
+            "magenta": String(localized: "Magenta", comment: "Colour name"),
+            "slate": String(localized: "Slate", comment: "Colour name"),
+            "sand": String(localized: "Sand", comment: "Colour name"),
+            "stone": String(localized: "Stone", comment: "Colour name"),
+            "mauve": String(localized: "Mauve", comment: "Colour name")
+        ]
+    }
+}
+
 // The label a chip of a tag or option colour draws, desktop's
 // `tagTextOnLight`. Beside `Tokens` rather than inside it so the palette's
 // arithmetic does not crowd the token table.

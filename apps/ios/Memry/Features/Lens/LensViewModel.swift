@@ -109,7 +109,9 @@ final class LensViewModel {
     var formattedEditableParagraphs: [String] { LensTextFormatter.format(editableText).paragraphs }
     var hasRecognizedOrEditedText: Bool { !formattedEditableParagraphs.isEmpty }
     var remainingPageCapacity: Int { max(0, Self.maxPages - pages.count) }
-    var pageCountLabel: String { pages.count == 1 ? "1 page" : "\(pages.count) pages" }
+    var pageCountLabel: String {
+        pages.count == 1 ? String(localized: "1 page") : String(localized: "\(pages.count) pages")
+    }
 
     var ocrFoundNoText: Bool {
         if case let .ready(doc) = ocrState {

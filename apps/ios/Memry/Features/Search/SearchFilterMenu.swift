@@ -6,11 +6,11 @@ import SwiftUI
 // on. Tags come from the core's tag list, the one the Tags screen shows.
 
 enum SearchFilterCopy {
-    static let tags = "Tags"
-    static let noTags = "No tags yet"
-    static let clear = "Clear filters"
-    static let on = "On"
-    static let off = "Off"
+    static let tags = String(localized: "Tags")
+    static let noTags = String(localized: "No tags yet")
+    static let clear = String(localized: "Clear filters")
+    static let on = String(localized: "On", comment: "Accessibility value: search filters are active")
+    static let off = String(localized: "Off", comment: "Accessibility value: no search filter is active")
 }
 
 struct SearchFilterMenu: View {

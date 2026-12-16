@@ -71,6 +71,6 @@ extension EventActivityAttributes {
 }
 
 enum EventActivityCopy {
-    static let ended = "Ended"
-    static let starts = "Starts"
+    static let ended = String(localized: "Ended", comment: "Label: the event has ended")
+    static let starts = String(localized: "Starts", comment: "Label before the time the event starts")
 }

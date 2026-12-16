@@ -1,0 +1,1200 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "CFBundleDisplayName" : {
+      "comment" : "Bundle display name",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "MemryNote"
+          }
+        }
+      },
+      "shouldTranslate" : false
+    },
+    "CFBundleName" : {
+      "comment" : "Bundle name",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Memry"
+          }
+        }
+      },
+      "shouldTranslate" : false
+    },
+    "Memry note" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ملاحظة Memry"
+          }
+        },
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Poznámka Memry"
+          }
+        },
+        "da" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memry-note"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memry-Notiz"
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Σημείωση Memry"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nota de Memry"
+          }
+        },
+        "fi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memry-muistiinpano"
+          }
+        },
+        "fil" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tala ng Memry"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Note Memry"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "פתק Memry"
+          }
+        },
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memry bilješka"
+          }
+        },
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memry-jegyzet"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Catatan Memry"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nota Memry"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memry ノート"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memry 노트"
+          }
+        },
+        "ms" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nota Memry"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memry-notat"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memry-notitie"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Notatka Memry"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nota do Memry"
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Notiță Memry"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Заметка Memry"
+          }
+        },
+        "sk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Poznámka Memry"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memry-anteckning"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "โน้ต Memry"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memry notu"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Нотатка Memry"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ghi chú Memry"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memry 笔记"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memry 筆記"
+          }
+        }
+      }
+    },
+    "Memry tasks" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "مهام Memry"
+          }
+        },
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Úkoly Memry"
+          }
+        },
+        "da" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memry-opgaver"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memry-Aufgaben"
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Εργασίες Memry"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tareas de Memry"
+          }
+        },
+        "fi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memry-tehtävät"
+          }
+        },
+        "fil" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mga gawain sa Memry"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tâches Memry"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "משימות Memry"
+          }
+        },
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memry zadaci"
+          }
+        },
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memry-feladatok"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tugas Memry"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Attività Memry"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memry タスク"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memry 작업"
+          }
+        },
+        "ms" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tugas Memry"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memry-oppgaver"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memry-taken"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zadania Memry"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tarefas do Memry"
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sarcini Memry"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Задачи Memry"
+          }
+        },
+        "sk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Úlohy Memry"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memry-uppgifter"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "งาน Memry"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memry görevleri"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Завдання Memry"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Công việc Memry"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memry 任务"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memry 任務"
+          }
+        }
+      }
+    },
+    "NSCalendarsFullAccessUsageDescription" : {
+      "comment" : "Privacy - Calendars Full Access Usage Description",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "يعرض Memry التقويمات الموجودة على هذا الجهاز بجانب ملاحظاتك ومهامك. تبقى على هذا الجهاز ولا تُزامَن أبدًا."
+          }
+        },
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memry zobrazuje kalendáře z tohoto zařízení vedle vašich poznámek a úkolů. Zůstávají na tomto zařízení a nikdy se nesynchronizují."
+          }
+        },
+        "da" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memry viser kalenderne på denne enhed ved siden af dine noter og opgaver. De bliver på denne enhed og synkroniseres aldrig."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memry zeigt die Kalender auf diesem Gerät neben deinen Notizen und Aufgaben an. Sie bleiben auf diesem Gerät und werden nie synchronisiert."
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Το Memry εμφανίζει τα ημερολόγια αυτής της συσκευής δίπλα στις σημειώσεις και τις εργασίες σας. Μένουν σε αυτή τη συσκευή και δεν συγχρονίζονται ποτέ."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memry shows the calendars on this device beside your notes and tasks. They stay on this device and are never synced."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memry muestra los calendarios de este dispositivo junto a tus notas y tareas. Se quedan en este dispositivo y nunca se sincronizan."
+          }
+        },
+        "fi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memry näyttää tämän laitteen kalenterit muistiinpanojesi ja tehtäviesi rinnalla. Ne pysyvät tässä laitteessa eivätkä koskaan synkronoidu."
+          }
+        },
+        "fil" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ipinapakita ng Memry ang mga kalendaryo sa device na ito kasama ng mga tala at gawain mo. Mananatili ang mga ito sa device na ito at hindi kailanman magsi-sync."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memry affiche les calendriers de cet appareil à côté de vos notes et tâches. Ils restent sur cet appareil et ne sont jamais synchronisés."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memry מציג את לוחות השנה שבמכשיר הזה לצד הפתקים והמשימות שלך. הם נשארים במכשיר הזה ולעולם לא מסונכרנים."
+          }
+        },
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memry prikazuje kalendare na ovom uređaju uz vaše bilješke i zadatke. Ostaju na ovom uređaju i nikad se ne sinkroniziraju."
+          }
+        },
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A Memry a jegyzetei és feladatai mellett megjeleníti az eszközön lévő naptárakat. Ezek az eszközön maradnak, és soha nem szinkronizálódnak."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memry menampilkan kalender di perangkat ini di samping catatan dan tugas Anda. Kalender tetap di perangkat ini dan tidak pernah disinkronkan."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memry mostra i calendari di questo dispositivo accanto alle tue note e attività. Restano su questo dispositivo e non vengono mai sincronizzati."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memry は、このデバイスのカレンダーをノートやタスクと並べて表示します。カレンダーはこのデバイスに保存され、同期されることはありません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memry는 이 기기의 캘린더를 노트 및 작업 옆에 표시합니다. 캘린더는 이 기기에만 남으며 동기화되지 않습니다."
+          }
+        },
+        "ms" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memry menunjukkan kalendar pada peranti ini di sebelah nota dan tugas anda. Ia kekal pada peranti ini dan tidak pernah disegerakkan."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memry viser kalenderne på denne enheten ved siden av notatene og oppgavene dine. De blir på denne enheten og synkroniseres aldri."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memry toont de agenda's op dit apparaat naast je notities en taken. Ze blijven op dit apparaat en worden nooit gesynchroniseerd."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memry pokazuje kalendarze z tego urządzenia obok Twoich notatek i zadań. Pozostają na tym urządzeniu i nigdy nie są synchronizowane."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O Memry mostra os calendários deste dispositivo ao lado das suas notas e tarefas. Eles ficam neste dispositivo e nunca são sincronizados."
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memry afișează calendarele de pe acest dispozitiv lângă notițe și sarcini. Ele rămân pe acest dispozitiv și nu se sincronizează niciodată."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memry показывает календари этого устройства рядом с заметками и задачами. Они остаются на этом устройстве и никогда не синхронизируются."
+          }
+        },
+        "sk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memry zobrazuje kalendáre z tohto zariadenia vedľa vašich poznámok a úloh. Zostávajú na tomto zariadení a nikdy sa nesynchronizujú."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memry visar kalendrarna på den här enheten bredvid dina anteckningar och uppgifter. De stannar på enheten och synkroniseras aldrig."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memry ใช้ปฏิทินบนอุปกรณ์นี้แสดงข้างโน้ตและงานของคุณ ปฏิทินจะอยู่บนอุปกรณ์นี้และไม่ซิงค์"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memry bu cihazdaki takvimleri notlarınızın ve görevlerinizin yanında gösterir. Bu cihazda kalırlar ve asla eşitlenmezler."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memry показує календарі цього пристрою поруч із вашими нотатками й завданнями. Вони залишаються на цьому пристрої й ніколи не синхронізуються."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memry hiển thị các lịch trên thiết bị này bên cạnh ghi chú và công việc của bạn. Chúng ở lại trên thiết bị này và không bao giờ được đồng bộ."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memry 会在你的笔记和任务旁显示此设备上的日历。它们保留在此设备上，永不同步。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memry 會在筆記和任務旁顯示這部裝置上的行事曆。它們會保留在這部裝置上，絕不會同步。"
+          }
+        }
+      }
+    },
+    "NSCameraUsageDescription" : {
+      "comment" : "Privacy - Camera Usage Description",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "يستخدم Memry الكاميرا لربط هذا الجهاز بخزنتك عبر رمز QR، ولمسح المستندات والنصوص، والتقاط الصور لملاحظاتك ويومياتك والوارد."
+          }
+        },
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memry používá kameru k propojení tohoto zařízení s vaším trezorem pomocí QR kódu, ke skenování dokumentů a textu a k pořizování fotek pro poznámky, deník a Doručené."
+          }
+        },
+        "da" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memry bruger kameraet til at tilknytte denne enhed til din boks med en QR-kode, scanne dokumenter og tekst og tage fotos til dine noter, din dagbog og din indbakke."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memry verwendet die Kamera, um dieses Gerät per QR-Code mit deinem Tresor zu verknüpfen, Dokumente und Text zu scannen und Fotos für deine Notizen, dein Journal und deinen Eingang aufzunehmen."
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Το Memry χρησιμοποιεί την κάμερα για να συνδέσει αυτή τη συσκευή με την κρύπτη σας μέσω κωδικού QR, να σαρώνει έγγραφα και κείμενο και να τραβά φωτογραφίες για τις σημειώσεις, το ημερολόγιο και τα εισερχόμενά σας."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memry uses the camera to link this device to your vault with a QR code, scan documents and text, and take photos for your notes, journal, and inbox."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memry usa la cámara para vincular este dispositivo a tu bóveda con un código QR, escanear documentos y texto, y hacer fotos para tus notas, diario y bandeja de entrada."
+          }
+        },
+        "fi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memry käyttää kameraa linkittääkseen tämän laitteen holviisi QR-koodilla, skannatakseen dokumentteja ja tekstiä sekä ottaakseen kuvia muistiinpanoihisi, päiväkirjaasi ja Saapuneisiin."
+          }
+        },
+        "fil" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ginagamit ng Memry ang camera para i-link ang device na ito sa vault mo gamit ang QR code, mag-scan ng mga dokumento at teksto, at kumuha ng mga larawan para sa mga tala, talaarawan at inbox mo."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memry utilise l’appareil photo pour associer cet appareil à votre coffre avec un code QR, scanner des documents et du texte, et prendre des photos pour vos notes, votre journal et votre boîte de réception."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memry משתמש במצלמה כדי לקשר את המכשיר הזה לכספת שלך באמצעות קוד QR, לסרוק מסמכים וטקסט, ולצלם תמונות לפתקים, ליומן ולתיבת הנכנסים שלך."
+          }
+        },
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memry koristi kameru za povezivanje ovog uređaja s vašim trezorom pomoću QR koda, skeniranje dokumenata i teksta te fotografiranje za vaše bilješke, dnevnik i Pristiglu poštu."
+          }
+        },
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A Memry a kamerát arra használja, hogy QR-kóddal társítsa ezt az eszközt a széfjéhez, dokumentumokat és szöveget olvasson be, valamint fotókat készítsen a jegyzeteihez, naplójához és a Beérkezőkhöz."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memry menggunakan kamera untuk menautkan perangkat ini ke vault Anda dengan kode QR, memindai dokumen dan teks, serta mengambil foto untuk catatan, jurnal, dan kotak masuk Anda."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memry usa la fotocamera per collegare questo dispositivo al tuo vault con un codice QR, scansionare documenti e testo e scattare foto per le tue note, il diario e la Posta in arrivo."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memry はカメラを使用して、QR コードでこのデバイスを保管庫にリンクしたり、書類やテキストをスキャンしたり、ノート、ジャーナル、インボックス用の写真を撮影したりします。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memry는 QR 코드로 이 기기를 보관소에 연결하고, 문서와 텍스트를 스캔하고, 노트, 저널, 수신함에 넣을 사진을 찍기 위해 카메라를 사용합니다."
+          }
+        },
+        "ms" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memry menggunakan kamera untuk memautkan peranti ini ke bilik kebal anda dengan kod QR, mengimbas dokumen dan teks, serta mengambil foto untuk nota, jurnal dan peti masuk anda."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memry bruker kameraet til å koble denne enheten til hvelvet ditt med en QR-kode, skanne dokumenter og tekst og ta bilder til notatene, journalen og innboksen din."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memry gebruikt de camera om dit apparaat met een QR-code aan je kluis te koppelen, documenten en tekst te scannen en foto's te maken voor je notities, dagboek en inbox."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memry używa aparatu do łączenia tego urządzenia z Twoim sejfem przez kod QR, skanowania dokumentów i tekstu oraz robienia zdjęć do notatek, dziennika i skrzynki odbiorczej."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O Memry usa a câmera para vincular este dispositivo ao seu cofre com um código QR, escanear documentos e textos e tirar fotos para suas notas, seu diário e sua caixa de entrada."
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memry folosește camera pentru a asocia acest dispozitiv cu seiful printr-un cod QR, pentru a scana documente și text și pentru a face fotografii pentru notițe, jurnal și Inbox."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memry использует камеру, чтобы привязать это устройство к вашему хранилищу по QR-коду, сканировать документы и текст и делать фото для заметок, журнала и входящих."
+          }
+        },
+        "sk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memry používa kameru na prepojenie tohto zariadenia s vaším trezorom pomocou QR kódu, na skenovanie dokumentov a textu a na fotenie pre poznámky, denník a Prijaté."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memry använder kameran för att koppla enheten till ditt valv med en QR-kod, skanna dokument och text samt ta foton till dina anteckningar, din dagbok och din inkorg."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memry ใช้กล้องเพื่อเชื่อมโยงอุปกรณ์นี้กับคลังข้อมูลของคุณด้วยคิวอาร์โค้ด สแกนเอกสารและข้อความ และถ่ายภาพสำหรับโน้ต บันทึกประจำวัน และกล่องขาเข้า"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memry kamerayı bu cihazı QR koduyla kasanıza bağlamak, belge ve metin taramak, notlarınız, günlüğünüz ve gelen kutunuz için fotoğraf çekmek amacıyla kullanır."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memry використовує камеру, щоб зв’язати цей пристрій із вашим сховищем через QR-код, сканувати документи й текст і фотографувати для нотаток, щоденника та вхідних."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memry dùng camera để liên kết thiết bị này với kho của bạn bằng mã QR, quét tài liệu và văn bản, và chụp ảnh cho ghi chú, nhật ký và hộp thư đến."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memry 使用相机通过二维码将此设备关联到你的仓库、扫描文稿和文本，以及为你的笔记、日记和收件箱拍照。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memry 使用相機，以 QR 碼將這部裝置連結到你的儲存庫、掃描文件和文字，並為你的筆記、日誌和收件匣拍照。"
+          }
+        }
+      }
+    },
+    "NSMicrophoneUsageDescription" : {
+      "comment" : "Privacy - Microphone Usage Description",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "يسجّل Memry المذكرات الصوتية التي تلتقطها إلى الوارد."
+          }
+        },
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memry nahrává hlasové poznámky, které ukládáte do Doručených."
+          }
+        },
+        "da" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memry optager de talememoer, du indfanger til din indbakke."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memry nimmt die Sprachmemos auf, die du in deinem Eingang erfasst."
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Το Memry ηχογραφεί τα φωνητικά σημειώματα που καταγράφετε στα εισερχόμενά σας."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memry records the voice memos you capture to your inbox."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memry graba las notas de voz que capturas en tu bandeja de entrada."
+          }
+        },
+        "fi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memry tallentaa äänimuistiot, jotka kirjaat Saapuneisiin."
+          }
+        },
+        "fil" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nire-record ng Memry ang mga voice memo na kinukuha mo sa inbox mo."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memry enregistre les mémos vocaux que vous capturez dans votre boîte de réception."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memry מקליט את התזכירים הקוליים שנלכדים לתיבת הנכנסים שלך."
+          }
+        },
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memry snima glasovne bilješke koje bilježite u Pristiglu poštu."
+          }
+        },
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A Memry rögzíti a Beérkezőkbe felvett hangjegyzeteit."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memry merekam memo suara yang Anda tangkap ke kotak masuk."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memry registra i memo vocali che catturi nella Posta in arrivo."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memry は、インボックスにキャプチャするボイスメモを録音します。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memry는 수신함에 캡처하는 음성 메모를 녹음합니다."
+          }
+        },
+        "ms" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memry merakam memo suara yang anda catat ke peti masuk anda."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memry tar opp talenotatene du fanger opp til innboksen din."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memry neemt de spraakmemo's op die je in je inbox vastlegt."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memry nagrywa notatki głosowe, które zapisujesz w skrzynce odbiorczej."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O Memry grava os memorandos de voz que você captura na caixa de entrada."
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memry înregistrează mesajele vocale pe care le capturați în Inbox."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memry записывает голосовые заметки, которые вы сохраняете во Входящие."
+          }
+        },
+        "sk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memry nahráva hlasové poznámky, ktoré zachytíte do Prijatých."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memry spelar in de röstmemon som du fångar till din inkorg."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memry บันทึกเสียงที่คุณเก็บไว้ในกล่องขาเข้า"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memry gelen kutunuza kaydettiğiniz sesli notları kaydeder."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memry записує голосові нотатки, які ви додаєте до вхідних."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memry ghi âm các ghi nhớ giọng nói bạn ghi lại vào hộp thư đến."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memry 会录制你收集到收件箱的语音备忘录。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memry 會錄製你擷取到收件匣的語音備忘錄。"
+          }
+        }
+      }
+    },
+    "NSSpeechRecognitionUsageDescription" : {
+      "comment" : "Privacy - Speech Recognition Usage Description",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "يحوّل Memry مذكراتك الصوتية إلى نص على هذا الجهاز. لا يغادر الصوت جهازك لهذا الغرض."
+          }
+        },
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memry převádí vaše hlasové poznámky na text přímo v tomto zařízení. Zvuk kvůli tomu nikdy neopustí vaše zařízení."
+          }
+        },
+        "da" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memry omdanner dine talememoer til tekst på denne enhed. Lyden forlader aldrig din enhed til dette."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memry wandelt deine Sprachmemos auf diesem Gerät in Text um. Das Audio verlässt dein Gerät dafür nie."
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Το Memry μετατρέπει τα φωνητικά σας σημειώματα σε κείμενο σε αυτή τη συσκευή. Ο ήχος δεν φεύγει ποτέ από τη συσκευή σας για αυτόν τον σκοπό."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memry turns your voice memos into text on this device. The audio never leaves your device for this."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memry convierte tus notas de voz en texto en este dispositivo. El audio nunca sale de tu dispositivo para esto."
+          }
+        },
+        "fi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memry muuntaa äänimuistiosi tekstiksi tässä laitteessa. Ääni ei tätä varten koskaan poistu laitteestasi."
+          }
+        },
+        "fil" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ginagawang teksto ng Memry ang mga voice memo mo sa device na ito. Hindi umaalis sa device mo ang audio para rito."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memry transcrit vos mémos vocaux en texte sur cet appareil. Pour cela, l’audio ne quitte jamais votre appareil."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memry ממיר את התזכירים הקוליים שלך לטקסט במכשיר הזה. לשם כך השמע לעולם לא יוצא מהמכשיר שלך."
+          }
+        },
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memry pretvara vaše glasovne bilješke u tekst na ovom uređaju. Zvuk zbog toga nikad ne napušta vaš uređaj."
+          }
+        },
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A Memry ezen az eszközön alakítja szöveggé a hangjegyzeteit. A hang ehhez soha nem hagyja el az eszközt."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memry mengubah memo suara Anda menjadi teks di perangkat ini. Audionya tidak pernah meninggalkan perangkat Anda untuk ini."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memry trasforma i tuoi memo vocali in testo su questo dispositivo. Per questo l’audio non lascia mai il dispositivo."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memry は、このデバイス上でボイスメモをテキストに変換します。この処理のために音声がデバイスの外に送信されることはありません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memry는 이 기기에서 음성 메모를 텍스트로 변환합니다. 이를 위해 오디오가 기기를 벗어나지 않습니다."
+          }
+        },
+        "ms" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memry menukar memo suara anda kepada teks pada peranti ini. Audio tidak pernah meninggalkan peranti anda untuk tujuan ini."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memry gjør talenotatene dine om til tekst på denne enheten. Lyden forlater aldri enheten din for dette."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memry zet je spraakmemo's op dit apparaat om in tekst. De audio verlaat je apparaat hiervoor nooit."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memry zamienia Twoje notatki głosowe na tekst na tym urządzeniu. Dźwięk nigdy go w tym celu nie opuszcza."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O Memry transforma seus memorandos de voz em texto neste dispositivo. Para isso, o áudio nunca sai do seu dispositivo."
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memry transformă mesajele vocale în text pe acest dispozitiv. Pentru aceasta, sunetul nu părăsește niciodată dispozitivul."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memry преобразует ваши голосовые заметки в текст на этом устройстве. Для этого аудио никогда не покидает устройство."
+          }
+        },
+        "sk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memry prepisuje vaše hlasové poznámky na text priamo v tomto zariadení. Zvuk na to nikdy neopustí vaše zariadenie."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memry omvandlar dina röstmemon till text på den här enheten. Ljudet lämnar aldrig enheten för detta."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memry แปลงเสียงบันทึกของคุณเป็นข้อความบนอุปกรณ์นี้ เสียงจะไม่ออกจากอุปกรณ์ของคุณเพื่อการนี้"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memry sesli notlarınızı bu cihazda metne dönüştürür. Ses bunun için cihazınızdan asla çıkmaz."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memry перетворює ваші голосові нотатки на текст на цьому пристрої. Аудіо при цьому не залишає ваш пристрій."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memry chuyển ghi nhớ giọng nói thành văn bản ngay trên thiết bị này. Âm thanh không rời khỏi thiết bị cho việc này."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memry 在此设备上将你的语音备忘录转为文字。音频不会因此离开你的设备。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memry 會在這部裝置上將你的語音備忘錄轉成文字。為此，音訊絕不會離開你的裝置。"
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

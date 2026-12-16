@@ -4,8 +4,8 @@ import Foundation
 // sample page, which holds no vault text.
 
 enum TodayWidgetCopy {
-    static let name = "Today"
-    static let description = "Your next events, today's tasks, your Inbox and your journal streak."
+    static let name = String(localized: "Today", comment: "Name of the Today widget")
+    static let description = String(localized: "Your next events, today's tasks, your Inbox and your journal streak.")
 
     /// The header: "Wednesday, November 18".
     static func date(_ day: String) -> String {
@@ -16,24 +16,28 @@ enum TodayWidgetCopy {
 extension WidgetCopy {
     /// Desktop's Home header (`home.header.tasksDue`).
     static func tasksDue(_ count: Int) -> String {
-        count == 1 ? "1 task due today" : "\(count) tasks due today"
+        count == 1 ? String(localized: "1 task due today") : String(localized: "\(count) tasks due today")
     }
 
     /// Desktop's Home header (`home.header.events`).
     static func events(_ count: Int) -> String {
-        count == 1 ? "1 event" : "\(count) events"
+        count == 1 ? String(localized: "1 event") : String(localized: "\(count) events")
     }
 
     /// "3 tasks due today · 2 events"; a part without a count is left out.
     /// Nil with neither.
     static func todaySummary(tasks: Int?, events: Int?) -> String? {
-        let parts = [tasks.map(tasksDue), events.map(Self.events)].compactMap(\.self)
-        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+        switch (tasks.map(tasksDue), events.map(Self.events)) {
+        case let (tasks?, events?): String(localized: "\(tasks) · \(events)")
+        case let (tasks?, nil): tasks
+        case let (nil, events?): events
+        case (nil, nil): nil
+        }
     }
 
     /// "Calendar and Tasks are turned off".
     static func modulesOff(_ modules: [WidgetModule]) -> String {
-        "\(modules.map(\.title).formatted(.list(type: .and))) are turned off"
+        String(localized: "\(modules.map(\.title).formatted(.list(type: .and))) are turned off")
     }
 }
 

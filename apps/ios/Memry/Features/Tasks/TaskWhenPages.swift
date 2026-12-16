@@ -311,7 +311,10 @@ struct TaskWhenStartPage: View {
 }
 
 extension TasksCopy {
-    static let whenNaturalPlaceholder = "“next fri 3pm”, “every thu”"
-    static let whenApplyHint = "Applies this date and repeat"
-    static let whenRemoveStart = "Remove start date"
+    static let whenNaturalPlaceholder = String(
+        localized: "“next fri 3pm”, “every thu”",
+        comment: "Placeholder: example date phrases. The date parser reads English only, so keep the phrases English."
+    )
+    static let whenApplyHint = String(localized: "Applies this date and repeat")
+    static let whenRemoveStart = String(localized: "Remove start date")
 }

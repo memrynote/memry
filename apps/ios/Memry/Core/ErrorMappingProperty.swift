@@ -12,8 +12,10 @@ extension ErrorMapping {
         case let .Retyped(name, existing, proposed):
             UserFacingError(
                 code: "property.retyped",
-                title: "\u{201C}\(name)\u{201D} holds \(existing), so Memry did not change it to \(proposed).",
-                guidance: "Clear it in Properties, then try again.",
+                title: String(localized: """
+                    \u{201C}\(name)\u{201D} holds \(existing), so Memry did not change it to \(proposed).
+                    """),
+                guidance: String(localized: "Clear it in Properties, then try again."),
                 recourse: .blocked,
                 isUserVisible: true
             )

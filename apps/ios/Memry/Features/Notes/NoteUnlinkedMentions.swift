@@ -148,14 +148,24 @@ struct UnlinkedMentionsSection: View {
     }
 
     private func header(count: Int) -> some View {
-        let title = count == 1 ? "1 unlinked mention" : "\(count) unlinked mentions"
+        let title = count == 1
+            ? String(localized: "1 unlinked mention")
+            : String(localized: "\(count) unlinked mentions")
         return Button(action: model.toggle) {
             HStack(spacing: Tokens.Space.small) {
                 Text(title)
                     .foregroundStyle(Tokens.Text.secondary.color)
                 Spacer(minLength: 0)
-                Text(model.isExpanded ? "Hide" : "Review")
-                    .foregroundStyle(Tokens.Text.tint.color)
+                Text(
+                    model.isExpanded
+                        ? String(localized: "Hide")
+                        : String(
+                            localized: "unlinkedMentions.review",
+                            defaultValue: "Review",
+                            comment: "Button (verb): show the unlinked mentions"
+                        )
+                )
+                .foregroundStyle(Tokens.Text.tint.color)
             }
             .font(Tokens.Typography.caption.font)
             .frame(minHeight: Tokens.Size.minimumHitArea)
@@ -163,7 +173,7 @@ struct UnlinkedMentionsSection: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(title)
-        .accessibilityValue(model.isExpanded ? "Expanded" : "Collapsed")
+        .accessibilityValue(model.isExpanded ? String(localized: "Expanded") : String(localized: "Collapsed"))
         .accessibilityIdentifier("note.unlinkedMentions")
     }
 
@@ -183,7 +193,7 @@ struct UnlinkedMentionsSection: View {
     private func sourceRows(_ source: UnlinkedMention) -> some View {
         VStack(alignment: .leading, spacing: Tokens.Space.tight) {
             Button { openSource(source) } label: {
-                Text(source.sourceTitle.isEmpty ? "Untitled note" : source.sourceTitle)
+                Text(source.sourceTitle.isEmpty ? String(localized: "Untitled note") : source.sourceTitle)
                     .font(Tokens.Typography.body.font)
                     .foregroundStyle(Tokens.Text.primary.color)
                     .frame(maxWidth: .infinity, minHeight: Tokens.Size.minimumHitArea, alignment: .leading)

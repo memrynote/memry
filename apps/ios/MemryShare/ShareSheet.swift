@@ -21,16 +21,16 @@ final class ShareViewController: UIViewController {
 }
 
 enum ShareCopy {
-    static let title = "Save to Inbox"
-    static let close = "Close"
-    static let save = "Save to Inbox"
-    static let alreadyCaptured = "Already captured"
-    static let alreadyCapturedDetail = "This link is already in your inbox."
-    static let captureAnyway = "Capture anyway"
-    static let unsupported = "Memry's inbox takes links, text, photos, PDFs, audio and video."
-    static let tooLarge = "This file is larger than 50 MB, the inbox limit."
-    static let unavailable = "Memry could not save this. Open Memry once, then try again."
-    static let savedLater = "Memry adds it to your inbox the next time it opens."
+    static let title = String(localized: "Save to Inbox")
+    static let close = String(localized: "Close")
+    static let save = String(localized: "Save to Inbox")
+    static let alreadyCaptured = String(localized: "Already captured")
+    static let alreadyCapturedDetail = String(localized: "This link is already in your inbox.")
+    static let captureAnyway = String(localized: "Capture anyway")
+    static let unsupported = String(localized: "Memry's inbox takes links, text, photos, PDFs, audio and video.")
+    static let tooLarge = String(localized: "This file is larger than 50 MB, the inbox limit.")
+    static let unavailable = String(localized: "Memry could not save this. Open Memry once, then try again.")
+    static let savedLater = String(localized: "Memry adds it to your inbox the next time it opens.")
 }
 
 struct ShareSheet: View {

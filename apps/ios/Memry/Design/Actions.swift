@@ -163,8 +163,8 @@ struct ProviderButton: View {
 
     private var title: String {
         switch provider {
-        case .apple: "Continue with Apple"
-        case .google: "Continue with Google"
+        case .apple: String(localized: "Continue with Apple")
+        case .google: String(localized: "Continue with Google")
         }
     }
 

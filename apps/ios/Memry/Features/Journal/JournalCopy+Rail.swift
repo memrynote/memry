@@ -7,36 +7,37 @@ import Foundation
 extension JournalCopy {
     enum Rail {
         /// Desktop `common.json` `dayPanel`.
-        static let label = "Day Panel"
-        static let show = "Show Day Panel"
-        static let hide = "Hide Day Panel"
+        static let label = String(localized: "Day Panel")
+        static let show = String(localized: "Show Day Panel")
+        static let hide = String(localized: "Hide Day Panel")
 
         // MARK: Mini calendar
 
-        static let previousMonth = "Previous month"
-        static let nextMonth = "Next month"
+        static let previousMonth = String(localized: "Previous month")
+        static let nextMonth = String(localized: "Next month")
 
         /// "Thursday, September 24, entry" for a calendar cell.
         static func dayCell(_ date: String, hasEntry: Bool) -> String {
-            let spoken = "\(JournalCopy.weekdayName(JournalCopy.weekday(of: date))), "
-                + "\(JournalCopy.monthName(JournalDates.yearMonth(date).month)) \(JournalDates.day(date))"
-            return hasEntry ? "\(spoken), \(JournalCopy.entryAccessibility)" : spoken
+            let spoken = JournalDates.display(date) { $0.weekday(.wide).month(.wide).day() } ?? date
+            guard hasEntry else { return spoken }
+            let entry = JournalCopy.entryAccessibility
+            return String(localized: "\(spoken), \(entry)", comment: "VoiceOver: calendar day, has an entry")
         }
 
         // MARK: Agenda
 
-        static let schedule = "Day schedule"
-        static let allDay = "All day"
-        static let noSchedule = "Nothing scheduled"
-        static let openEvent = "Opens it in Calendar"
+        static let schedule = String(localized: "Day schedule")
+        static let allDay = String(localized: "All day", comment: "Agenda: an event that lasts the whole day")
+        static let noSchedule = String(localized: "Nothing scheduled")
+        static let openEvent = String(localized: "Opens it in Calendar")
 
         // MARK: On this day
 
-        static let onThisDay = "On this day"
+        static let onThisDay = String(localized: "On this day")
 
         /// `pastYears.count`.
         static func otherYears(_ count: Int) -> String {
-            count == 1 ? "1 other year" : "\(count) other years"
+            count == 1 ? String(localized: "1 other year") : String(localized: "\(count) other years")
         }
 
         /// How far `entry` is from the `shown` day (desktop
@@ -49,13 +50,13 @@ extension JournalCopy {
         /// `pastYears.yearsAgo` / `yearsLater`.
         private static func yearsAway(_ years: Int) -> String {
             switch years {
-            case 1: "1 year ago"
-            case 2...: "\(years) years ago"
-            case -1: "1 year later"
-            default: "\(-years) years later"
+            case 1: String(localized: "1 year ago")
+            case 2...: String(localized: "\(years) years ago")
+            case -1: String(localized: "1 year later")
+            default: String(localized: "\(-years) years later")
             }
         }
 
-        static let sameDayLoadError = "Couldn't load this day from other years."
+        static let sameDayLoadError = String(localized: "Couldn't load this day from other years.")
     }
 }

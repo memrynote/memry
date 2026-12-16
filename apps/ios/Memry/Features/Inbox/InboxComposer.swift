@@ -177,7 +177,7 @@ struct InboxComposer: View {
     private func duplicateNotice(_ item: InboxItemRecord) -> some View {
         let created = Date(timeIntervalSince1970: TimeInterval(item.createdAtMs) / 1000)
         return VStack(alignment: .leading, spacing: Tokens.Space.small) {
-            Text(InboxCopy.alreadyCaptured(InboxMeta.displayTitle(item), InboxMeta.age(created, now: store.clock())))
+            Text(InboxCopy.alreadyCaptured(InboxMeta.displayTitle(item), created: created, now: store.clock()))
                 .font(Tokens.Typography.caption.font)
                 .foregroundStyle(Tokens.Text.secondary.color)
             HStack(spacing: Tokens.Space.section) {

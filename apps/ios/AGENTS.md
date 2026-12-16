@@ -101,6 +101,7 @@ Test gotchas:
 
 - Read `DESIGN.md` before any UI change. iOS adapts the desktop reference through system navigation and controls, and keeps desktop's vocabulary and semantics for every shared concept.
 - Dynamic Type, VoiceOver labels, reduced motion, and WCAG AA contrast are baseline requirements.
+- The app ships every language the Settings picker offers (desktop's list, #6316). Text a user sees or hears reaches the UI through a SwiftUI literal or `String(localized:)`, never a plain `String` literal, and a new key gets a translation in every language of its String Catalog (`Memry/Resources/Localizable.xcstrings`, `MemryWidgets/`, `MemryShare/`), reusing desktop's wording from `packages/i18n/src/locales`. `LocalizationTests` fails on a missing one. Values written to the vault or parsed (default status names, file names, date phrases) stay English. Interpolate a year as `String(year)`: an `Int` is grouped by region ("2.099").
 
 ## iPad
 

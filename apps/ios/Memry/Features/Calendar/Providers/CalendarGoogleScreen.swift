@@ -161,29 +161,40 @@ extension CalendarStore {
 }
 
 extension CalendarCopy {
-    static let googleTitle = "Google Calendar"
-    static let googleConnected = "Connected"
-    static let googleSignInHere = "Sign in on this \(ThisDevice.noun)"
-    static let reconnect = "Reconnect"
-    static let addAccount = "Add account"
-    static let showInGoogle = "Show memrynote events in Google"
-    static let aiReadsGoogle = "Let AI read Google events"
-    static let disconnectGoogle = "Disconnect Google Calendar"
-    static let disconnectGoogleConfirm = "Disconnect Google Calendar? Its events leave memrynote on every device."
-    static let synced = "Synced"
-    static let idle = "Idle"
-    static let syncErrorRetry = "Error · Retry now"
-    static let pickDefaultTitle = "Where should new events go?"
-    static let useCalendar = "Use this calendar"
-    static let skip = "Skip"
-    static func importedCalendarsHeader(_ selected: Int) -> String { "Imported calendars · \(selected) selected" }
+    static let googleTitle = String(localized: "Google Calendar")
+    static let googleConnected = String(localized: "Connected")
+    static let googleSignInHere = String(localized: "Sign in on this \(ThisDevice.noun)")
+    static let reconnect = String(localized: "Reconnect")
+    static let addAccount = String(localized: "Add account")
+    static let showInGoogle = String(localized: "Show memrynote events in Google")
+    static let aiReadsGoogle = String(localized: "Let AI read Google events")
+    static let disconnectGoogle = String(localized: "Disconnect Google Calendar")
+    static let disconnectGoogleConfirm = String(
+        localized: "Disconnect Google Calendar? Its events leave memrynote on every device."
+    )
+    static let synced = String(localized: "Synced", comment: "Status: the calendar is synced")
+    static let idle = String(localized: "Idle", comment: "Status: the calendar is not selected, so it does not sync")
+    static let syncErrorRetry = String(localized: "Error · Retry now")
+    static let pickDefaultTitle = String(localized: "Where should new events go?")
+    static let useCalendar = String(localized: "Use this calendar")
+    static let skip = String(localized: "Skip")
+    static func importedCalendarsHeader(_ selected: Int) -> String {
+        String(localized: "Imported calendars · \(selected) selected")
+    }
 
     static func googleFailure(_ code: String) -> String {
         switch code {
-        case "scope_not_granted": "Google didn't allow calendar access. Try again and tick the calendar box."
-        case "not_configured": "Google sign-in isn't set up in this build."
-        case "no_refresh_token": "Google didn't grant lasting access. Remove memrynote in your Google account's security settings, then try again."
-        default: "Could not connect Google Calendar. Try again."
+        case "scope_not_granted":
+            String(localized: "Google didn't allow calendar access. Try again and tick the calendar box.")
+        case "not_configured":
+            String(localized: "Google sign-in isn't set up in this build.")
+        case "no_refresh_token":
+            String(localized: """
+                Google didn't grant lasting access. Remove memrynote in your Google account's security settings, \
+                then try again.
+                """)
+        default:
+            String(localized: "Could not connect Google Calendar. Try again.")
         }
     }
 }

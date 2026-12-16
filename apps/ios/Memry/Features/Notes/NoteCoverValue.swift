@@ -34,7 +34,22 @@ enum NoteCoverWash: String, CaseIterable, Identifiable, Sendable {
     }
 
     /// The name desktop's picker gives it (`cover.picker.wash.*`).
-    var name: String { rawValue.capitalized }
+    var name: String {
+        switch self {
+        case .sage: String(localized: "Sage", comment: "Cover colour wash name")
+        case .sand: String(localized: "Sand", comment: "Cover colour wash name")
+        case .lilac: String(localized: "Lilac", comment: "Cover colour wash name")
+        case .clay: String(localized: "Clay", comment: "Cover colour wash name")
+        case .ash: String(localized: "Ash", comment: "Cover colour wash name")
+        case .fog: String(localized: "Fog", comment: "Cover colour wash name")
+        case .wheat: String(localized: "Wheat", comment: "Cover colour wash name")
+        case .moss: String(localized: "Moss", comment: "Cover colour wash name")
+        case .slate: String(localized: "Slate", comment: "Cover colour wash name")
+        case .bark: String(localized: "Bark", comment: "Cover colour wash name")
+        case .mist: String(localized: "Mist", comment: "Cover colour wash name")
+        case .plum: String(localized: "Plum", comment: "Cover colour wash name")
+        }
+    }
 
     /// The frontmatter value: `wash:sage`.
     var ref: String { "wash:\(rawValue)" }

@@ -148,6 +148,6 @@ private struct KanbanPageDots: View {
 
 extension TasksCopy {
     static func kanbanPage(_ index: Int, of total: Int, title: String) -> String {
-        "Column \(index) of \(total), \(title)"
+        String(localized: "Column \(index) of \(total), \(title)")
     }
 }

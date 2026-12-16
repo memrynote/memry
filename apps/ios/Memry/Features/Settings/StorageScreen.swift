@@ -59,7 +59,7 @@ struct StorageScreen: View {
                 ForEach(large, id: \.id) { note in
                     NavigationLink(value: NoteRoute(id: note.id)) {
                         SettingsRowLabel(
-                            title: note.title.isEmpty ? "Untitled" : note.title,
+                            title: note.title.isEmpty ? String(localized: "Untitled") : note.title,
                             detail: note.overLimit
                                 ? SettingsCopy.notSyncing(ByteCountFormatter.memry(note.bytes))
                                 : SettingsCopy.approaching(ByteCountFormatter.memry(note.bytes))

@@ -17,7 +17,8 @@ struct CalendarTargetPicker: View {
             ForEach(providers, id: \.self) { provider in
                 Section(CalendarCopy.providerCalendars(provider)) {
                     ForEach(writable.filter { $0.provider == provider }, id: \.id) { source in
-                        Text(source.isPrimary ? "\(source.title) · primary" : source.title).tag(Optional(source.remoteId))
+                        Text(source.isPrimary ? CalendarCopy.primaryCalendar(source.title) : source.title)
+                            .tag(Optional(source.remoteId))
                     }
                 }
             }

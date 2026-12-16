@@ -300,14 +300,14 @@ struct HandoffMissingView: View {
 }
 
 enum HandoffCopy {
-    static let dayMissingTitle = "This day is not in this vault"
+    static let dayMissingTitle = String(localized: "This day is not in this vault")
     static var dayMissingDetail: String { otherVaultDetail }
     static func otherVaultTitle(_ kind: AppLinkMissingKind) -> String {
         switch kind {
-        case .project: "This project is not in this vault"
-        case .inbox: "This inbox item is not in this vault"
-        case .calendar: "This event is not in this vault"
-        case .vault: "This link is for another vault"
+        case .project: String(localized: "This project is not in this vault")
+        case .inbox: String(localized: "This inbox item is not in this vault")
+        case .calendar: String(localized: "This event is not in this vault")
+        case .vault: String(localized: "This link is for another vault")
         }
     }
     static func otherVaultSymbol(_ kind: AppLinkMissingKind) -> String {
@@ -318,15 +318,19 @@ enum HandoffCopy {
         case .vault: "folder.badge.questionmark"
         }
     }
-    static var otherVaultDetail: String { "Switch vaults to open it on this \(ThisDevice.noun)." }
-    static func pageOffTitle(_ page: VaultTab) -> String { "\(page.title) is off on this \(ThisDevice.noun)" }
-    static let pageOffDetail = "Turn it on in Settings › Features to open it."
+    static var otherVaultDetail: String { String(localized: "Switch vaults to open it on this \(ThisDevice.noun).") }
+    static func pageOffTitle(_ page: VaultTab) -> String {
+        String(localized: "\(page.title) is off on this \(ThisDevice.noun)")
+    }
+    static let pageOffDetail = String(localized: "Turn it on in Settings › Features to open it.")
     static func writeUnavailableTitle(_ kind: AppLinkWriteKind) -> String {
         switch kind {
-        case .newNote: "New notes are not available here"
-        case .capture: "Quick capture is not available here"
+        case .newNote: String(localized: "New notes are not available here")
+        case .capture: String(localized: "Quick capture is not available here")
         }
     }
-    static var writeUnavailableDetail: String { "This \(ThisDevice.noun) cannot write to this vault." }
-    static let done = "Done"
+    static var writeUnavailableDetail: String {
+        String(localized: "This \(ThisDevice.noun) cannot write to this vault.")
+    }
+    static let done = String(localized: "Done")
 }

@@ -183,24 +183,26 @@ enum LensPayloadDefaults {
 extension ErrorMapping {
     static let lensOCRFailed = UserFacingError(
         code: "lens.ocr.failed",
-        title: "Text recognition could not finish.",
-        guidance: "Your scanned pages are still here. Retry recognition, or save as a PDF or images.",
+        title: String(localized: "Text recognition could not finish."),
+        guidance: String(
+            localized: "Your scanned pages are still here. Retry recognition, or save as a PDF or images."
+        ),
         recourse: .retry,
         isUserVisible: true
     )
 
     static let lensPDFBuildFailed = UserFacingError(
         code: "lens.pdf.buildFailed",
-        title: "The searchable PDF could not be created.",
-        guidance: "Try saving again, or switch to Image mode.",
+        title: String(localized: "The searchable PDF could not be created."),
+        guidance: String(localized: "Try saving again, or switch to Image mode."),
         recourse: .retry,
         isUserVisible: true
     )
 
     static let lensPhotoLoadFailed = UserFacingError(
         code: "lens.photo.loadFailed",
-        title: "One or more photos could not be read.",
-        guidance: "Try choosing the photos again.",
+        title: String(localized: "One or more photos could not be read."),
+        guidance: String(localized: "Try choosing the photos again."),
         recourse: .retry,
         isUserVisible: true
     )

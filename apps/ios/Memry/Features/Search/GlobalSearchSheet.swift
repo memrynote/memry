@@ -34,12 +34,14 @@ struct GlobalSearchToolbarItem: ToolbarContent {
 }
 
 enum GlobalSearchCopy {
-    static let open = "Search"
-    static let prompt = "Quick Open"
-    static let unavailable = "Search is not available"
-    static let unavailableDetail = "This vault's search index could not be opened on this \(ThisDevice.noun)."
-    static let stale = "Search may be out of date"
-    static let retry = "Retry"
+    static let open = String(localized: "Search")
+    static let prompt = String(localized: "Quick Open")
+    static let unavailable = String(localized: "Search is not available")
+    static let unavailableDetail = String(
+        localized: "This vault's search index could not be opened on this \(ThisDevice.noun)."
+    )
+    static let stale = String(localized: "Search may be out of date")
+    static let retry = String(localized: "Retry")
 }
 
 struct GlobalSearchSheet: View {

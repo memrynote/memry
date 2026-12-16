@@ -83,7 +83,7 @@ struct NoteConnections: View {
             }
         case .reminders:
             if let reminders {
-                ConnectionGroupLabel(title: "Reminders", count: reminders.live.count)
+                ConnectionGroupLabel(title: String(localized: "Reminders"), count: reminders.live.count)
                 ForEach(reminders.live, id: \.id) { reminder in
                     NoteReminderRow(model: reminders, reminder: reminder)
                 }
@@ -97,12 +97,12 @@ struct NoteConnections: View {
         case .loading:
             EmptyView()
         case let .ready(rows):
-            ConnectionGroupLabel(title: "Linked from", count: rows.count) {
+            ConnectionGroupLabel(title: String(localized: "Linked from"), count: rows.count) {
                 BacklinkOrderPicker(model: model)
             }
             ForEach(rows) { BacklinkRowButton(backlink: $0, open: open) }
         case let .failed(error):
-            ConnectionGroupLabel(title: "Linked from", count: nil)
+            ConnectionGroupLabel(title: String(localized: "Linked from"), count: nil)
             ErrorNotice(error: error, code: nil)
         }
     }

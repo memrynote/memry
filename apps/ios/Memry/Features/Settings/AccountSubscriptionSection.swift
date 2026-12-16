@@ -78,7 +78,7 @@ struct AccountSubscriptionSection: View {
         var value = date.formatted(date: .abbreviated, time: .omitted)
         if renews, BillingFacts.isAppStore(billing), let plan = PaidPlan(rawValue: billing.plan),
            let price = store.product(plan, billing.cadence == "monthly" ? .monthly : .annual)?.displayPrice {
-            value += " · \(price)"
+            value = String(localized: "\(value) · \(price)", comment: "Renewal date, then price")
         }
         return (renews ? BillingCopy.renews : BillingCopy.expires, value)
     }

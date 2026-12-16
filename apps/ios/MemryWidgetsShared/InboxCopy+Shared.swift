@@ -9,15 +9,15 @@ enum InboxCopy {
 
     static func typeName(_ type: String) -> String {
         switch type {
-        case "link": "Link"
-        case "note": "Note"
-        case "image": "Image"
-        case "voice": "Voice"
-        case "video": "Video"
-        case "clip": "Clip"
-        case "pdf": "PDF"
-        case "social": "Social"
-        case "reminder": "Reminder"
+        case "link": String(localized: "Link", comment: "Inbox item type")
+        case "note": String(localized: "Note", comment: "Inbox item type")
+        case "image": String(localized: "Image", comment: "Inbox item type")
+        case "voice": String(localized: "Voice", comment: "Inbox item type")
+        case "video": String(localized: "Video", comment: "Inbox item type")
+        case "clip": String(localized: "Clip", comment: "Inbox item type")
+        case "pdf": String(localized: "PDF", comment: "Inbox item type")
+        case "social": String(localized: "Social", comment: "Inbox item type")
+        case "reminder": String(localized: "Reminder", comment: "Inbox item type")
         default: type.capitalized
         }
     }
@@ -25,29 +25,29 @@ enum InboxCopy {
     /// The filter menu's plural labels (Paper 03).
     static func typePlural(_ type: String) -> String {
         switch type {
-        case "link": "Links"
-        case "note": "Notes"
-        case "image": "Images"
-        case "voice": "Voice"
-        case "video": "Video"
-        case "clip": "Clips"
-        case "pdf": "PDFs"
-        case "social": "Social"
-        case "reminder": "Reminders"
+        case "link": String(localized: "Links", comment: "Inbox item type")
+        case "note": String(localized: "Notes", comment: "Inbox item type")
+        case "image": String(localized: "Images", comment: "Inbox item type")
+        case "voice": String(localized: "Voice", comment: "Inbox item type")
+        case "video": String(localized: "Video", comment: "Inbox item type")
+        case "clip": String(localized: "Clips", comment: "Inbox item type")
+        case "pdf": String(localized: "PDFs", comment: "Inbox item type")
+        case "social": String(localized: "Social", comment: "Inbox item type")
+        case "reminder": String(localized: "Reminders", comment: "Inbox item type")
         default: type.capitalized
         }
     }
 
     /// VoiceOver's name for a row: its type, then its title.
     static func itemAccessibility(type: String, title: String) -> String {
-        "\(typeName(type)): \(title)"
+        String(localized: "\(typeName(type)): \(title)")
     }
 
     static func toProcess(_ count: Int) -> String {
-        count == 0 ? "Nothing to process" : "\(count) to process"
+        count == 0 ? String(localized: "Nothing to process") : String(localized: "\(count) to process")
     }
 
     // MARK: Inbox Zero (`empty.*`, Paper 21)
 
-    static let zeroTitle = "Inbox Zero"
+    static let zeroTitle = String(localized: "Inbox Zero")
 }

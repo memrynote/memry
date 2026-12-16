@@ -9,156 +9,186 @@ import Foundation
 extension TasksCopy {
     // MARK: Section (`drawer.*`)
 
-    static let subtasksTitle = "Sub-issues"
-    static let subtaskAdd = "Add sub-issue"
-    static let subtaskAddPlaceholder = "Add sub-issue…"
-    static let subtasksEmpty = "No sub-issues yet"
-    static let subtaskBulkMenu = "Subtask actions"
+    static let subtasksTitle = String(localized: "Sub-issues")
+    static let subtaskAdd = String(localized: "Add sub-issue")
+    static let subtaskAddPlaceholder = String(localized: "Add sub-issue…")
+    static let subtasksEmpty = String(localized: "No sub-issues yet")
+    static let subtaskBulkMenu = String(localized: "Subtask actions")
 
-    static func subtaskCount(done: Int, total: Int) -> String { "\(done) of \(total)" }
+    static func subtaskCount(done: Int, total: Int) -> String { String(localized: "\(done) of \(total)") }
 
     static func subtaskCountLabel(done: Int, total: Int) -> String {
-        "\(done) of \(total) subtasks complete"
+        String(localized: "\(done) of \(total) subtasks complete")
     }
 
     static func subtaskRowLabel(_ title: String, isDone: Bool) -> String {
-        isDone ? "Subtask: \(title), completed" : "Subtask: \(title)"
+        isDone
+            ? String(localized: "Subtask: \(title), completed")
+            : String(localized: "Subtask: \(title)")
     }
 
     // MARK: Row actions
 
-    static let subtaskOpen = "Open"
-    static let subtaskPromote = "Promote to task"
-    static let subtaskMoveUp = "Move up"
-    static let subtaskMoveDown = "Move down"
-    static let subtaskDelete = "Delete"
-    static let subtaskComplete = "Complete"
-    static let subtaskReopen = "Mark incomplete"
+    static let subtaskOpen = String(localized: "Open", comment: "Menu action: open the subtask")
+    static let subtaskPromote = String(localized: "Promote to task")
+    static let subtaskMoveUp = String(localized: "Move up")
+    static let subtaskMoveDown = String(localized: "Move down")
+    static let subtaskDelete = String(localized: "Delete")
+    static let subtaskComplete = String(localized: "Complete", comment: "Menu action: mark the subtask complete")
+    static let subtaskReopen = String(localized: "Mark incomplete")
 
     // MARK: Bulk menu (`subtask-bulk-utils.ts`)
 
-    static let subtaskCompleteAll = "Complete all"
-    static let subtaskMarkAllIncomplete = "Mark all incomplete"
-    static let subtaskSetDueForAll = "Set due date for all subtasks"
-    static let subtaskSetPriorityForAll = "Set priority for all subtasks"
-    static let subtaskDeleteAllAction = "Delete all subtasks"
-    static let subtaskDeleteAllTitle = "Delete all subtasks?"
-    static let subtaskDeleteAllConfirm = "Delete All"
-    static let subtaskCancel = "Cancel"
-    static let subtaskApply = "Apply"
+    static let subtaskCompleteAll = String(localized: "Complete all")
+    static let subtaskMarkAllIncomplete = String(localized: "Mark all incomplete")
+    static let subtaskSetDueForAll = String(localized: "Set due date for all subtasks")
+    static let subtaskSetPriorityForAll = String(localized: "Set priority for all subtasks")
+    static let subtaskDeleteAllAction = String(localized: "Delete all subtasks")
+    static let subtaskDeleteAllTitle = String(localized: "Delete all subtasks?")
+    static let subtaskDeleteAllConfirm = String(localized: "Delete All")
+    static let subtaskCancel = String(localized: "Cancel")
+    static let subtaskApply = String(localized: "Apply")
 
     static func subtaskDeleteAllMessage(count: Int, title: String) -> String {
-        "This will delete \(subtaskNoun(count)) from “\(title)”."
+        String(localized: "This will delete \(subtaskNoun(count)) from “\(title)”.")
     }
 
     static func subtaskSetPriorityMessage(count: Int, title: String) -> String {
-        "Set priority for \(subtaskNoun(count)) in “\(title)”"
+        String(localized: "Set priority for \(subtaskNoun(count)) in “\(title)”")
     }
 
     static func subtaskAlsoApplyToCompleted(_ count: Int) -> String {
-        "Also apply to completed subtasks (\(count))"
+        String(localized: "Also apply to completed subtasks (\(count))")
     }
 
     // MARK: Complete-parent dialog
 
-    static let subtaskCompleteParentTitle = "Complete task with incomplete subtasks?"
-    static let subtaskCompleteParentAll = "Complete all (parent + subtasks)"
-    static let subtaskCompleteParentOnly = "Complete parent only, keep subtasks incomplete"
-    static let subtaskWhatToDo = "What would you like to do?"
+    static let subtaskCompleteParentTitle = String(localized: "Complete task with incomplete subtasks?")
+    static let subtaskCompleteParentAll = String(localized: "Complete all (parent + subtasks)")
+    static let subtaskCompleteParentOnly = String(localized: "Complete parent only, keep subtasks incomplete")
+    static let subtaskWhatToDo = String(localized: "What would you like to do?")
 
     static func subtaskCompleteParentMessage(title: String, open: [String]) -> String {
-        let noun = open.count == 1 ? "incomplete subtask" : "incomplete subtasks"
-        var lines = ["“\(title)” has \(open.count) \(noun):"]
+        var lines = [
+            open.count == 1
+                ? String(localized: "“\(title)” has 1 incomplete subtask:")
+                : String(localized: "“\(title)” has \(open.count) incomplete subtasks:")
+        ]
         lines += open.prefix(5).map { "• \($0)" }
-        if open.count > 5 { lines.append("…and \(open.count - 5) more") }
+        if open.count > 5 { lines.append(String(localized: "…and \(open.count - 5) more")) }
         lines.append(subtaskWhatToDo)
         return lines.joined(separator: "\n")
     }
 
     // MARK: All-subtasks-complete dialog
 
-    static let subtaskAllCompleteTitle = "All subtasks complete!"
-    static let subtaskKeepParentOpen = "Keep task open"
-    static let subtaskCompleteParentNow = "Complete task"
+    static let subtaskAllCompleteTitle = String(localized: "All subtasks complete!")
+    static let subtaskKeepParentOpen = String(localized: "Keep task open")
+    static let subtaskCompleteParentNow = String(localized: "Complete task")
 
     static func subtaskAllDoneMessage(title: String, count: Int) -> String {
-        "“\(title)” has all \(subtaskNoun(count)) done. Would you like to mark the parent task as complete too?"
+        String(
+            localized: """
+            “\(title)” has all \(subtaskNoun(count)) done. \
+            Would you like to mark the parent task as complete too?
+            """
+        )
     }
 
     // MARK: Delete-parent dialog
 
-    static let subtaskDeleteParentTitle = "Delete task with subtasks?"
-    static let subtaskDeleteParentAll = "Delete task and all subtasks"
-    static let subtaskDeleteParentKeep = "Delete task, keep subtasks as standalone tasks"
+    static let subtaskDeleteParentTitle = String(localized: "Delete task with subtasks?")
+    static let subtaskDeleteParentAll = String(localized: "Delete task and all subtasks")
+    static let subtaskDeleteParentKeep = String(localized: "Delete task, keep subtasks as standalone tasks")
 
     static func subtaskDeleteParentMessage(title: String, count: Int) -> String {
-        "“\(title)” has \(subtaskNoun(count)). \(subtaskWhatToDo)"
+        String(localized: "“\(title)” has \(subtaskNoun(count)). \(subtaskWhatToDo)")
     }
 
     // MARK: Duplicate dialog
 
-    static let subtaskDuplicateTitle = "Duplicate task"
-    static let subtaskDuplicateTaskOnly = "Duplicate task"
+    static let subtaskDuplicateTitle = String(localized: "Duplicate task")
+    static let subtaskDuplicateTaskOnly = String(localized: "Duplicate task")
 
-    static func subtaskDuplicateMessage(title: String) -> String { "Create a copy of “\(title)”" }
+    static func subtaskDuplicateMessage(title: String) -> String {
+        String(localized: "Create a copy of “\(title)”")
+    }
 
     static func subtaskDuplicateWithItems(_ count: Int) -> String {
-        count == 1 ? "Duplicate (1 item)" : "Duplicate (\(count) items)"
+        count == 1 ? String(localized: "Duplicate (1 item)") : String(localized: "Duplicate (\(count) items)")
     }
 
     // MARK: Parent picker
 
-    static let parentPickerTitle = "Move under"
-    static let parentPickerSearch = "Search tasks..."
-    static let parentPickerSameProject = "Same Project"
-    static let parentPickerOtherProjects = "Other Projects"
+    static let parentPickerTitle = String(localized: "Move under")
+    static let parentPickerSearch = String(localized: "Search tasks...")
+    static let parentPickerSameProject = String(localized: "Same Project")
+    static let parentPickerOtherProjects = String(localized: "Other Projects")
 
     static func parentPickerSameProjectHeader(_ name: String?) -> String {
-        name.map { "\(parentPickerSameProject) (\($0))" } ?? parentPickerSameProject
+        name.map { String(localized: "Same Project (\($0))") } ?? parentPickerSameProject
     }
 
     static func parentPickerMessage(_ title: String) -> String {
-        "Select a task to make \"\(title)\" a subtask of."
+        String(localized: "Select a task to make \"\(title)\" a subtask of.")
     }
 
     // MARK: Toasts (`toasts.subtasks.*`, `phaseI.toasts.*`)
 
-    static let subtaskAdded = "Subtask added"
-    static let subtaskDeleted = "Subtask deleted"
-    static let subtaskParentKeptOpen = "Task kept open"
-    static let subtaskParentAndSubtasksCompleted = "Task and subtasks completed"
-    static let subtaskParentDeletedKeepSubtasks = "Task deleted, subtasks converted to tasks"
-    static let subtaskParentDeletedWithSubtasks = "Task and subtasks deleted"
+    static let subtaskAdded = String(localized: "Subtask added")
+    static let subtaskDeleted = String(localized: "Subtask deleted")
+    static let subtaskParentKeptOpen = String(localized: "Task kept open")
+    static let subtaskParentAndSubtasksCompleted = String(localized: "Task and subtasks completed")
+    static let subtaskParentDeletedKeepSubtasks = String(localized: "Task deleted, subtasks converted to tasks")
+    static let subtaskParentDeletedWithSubtasks = String(localized: "Task and subtasks deleted")
 
-    static func subtaskPromoted(_ title: String) -> String { "\"\(title)\" promoted to task" }
+    static func subtaskPromoted(_ title: String) -> String {
+        String(localized: "\"\(title)\" promoted to task")
+    }
 
-    static func subtaskMovedUnder(_ title: String) -> String { "Moved under \"\(title)\"" }
+    static func subtaskMovedUnder(_ title: String) -> String {
+        String(localized: "Moved under \"\(title)\"")
+    }
 
     static func subtasksCompleted(_ count: Int) -> String {
-        count == 1 ? "1 subtask completed" : "\(count) subtasks completed"
+        count == 1
+            ? String(localized: "1 subtask completed")
+            : String(localized: "\(count) subtasks completed")
     }
 
     static func subtasksMarkedIncomplete(_ count: Int) -> String {
-        count == 1 ? "1 subtask marked incomplete" : "\(count) subtasks marked incomplete"
+        count == 1
+            ? String(localized: "1 subtask marked incomplete")
+            : String(localized: "\(count) subtasks marked incomplete")
     }
 
     static func subtasksDueSet(_ count: Int) -> String {
-        count == 1 ? "Due date set for 1 subtask" : "Due date set for \(count) subtasks"
+        count == 1
+            ? String(localized: "Due date set for 1 subtask")
+            : String(localized: "Due date set for \(count) subtasks")
     }
 
     static func subtasksDueCleared(_ count: Int) -> String {
-        count == 1 ? "Due date cleared for 1 subtask" : "Due date cleared for \(count) subtasks"
+        count == 1
+            ? String(localized: "Due date cleared for 1 subtask")
+            : String(localized: "Due date cleared for \(count) subtasks")
     }
 
     static func subtasksPrioritySet(_ count: Int) -> String {
-        count == 1 ? "Priority set for 1 subtask" : "Priority set for \(count) subtasks"
+        count == 1
+            ? String(localized: "Priority set for 1 subtask")
+            : String(localized: "Priority set for \(count) subtasks")
     }
 
     static func subtasksDeleted(_ count: Int) -> String {
-        count == 1 ? "1 subtask deleted" : "\(count) subtasks deleted"
+        count == 1
+            ? String(localized: "1 subtask deleted")
+            : String(localized: "\(count) subtasks deleted")
     }
 
     private static func subtaskNoun(_ count: Int) -> String {
-        count == 1 ? "1 subtask" : "\(count) subtasks"
+        count == 1
+            ? String(localized: "1 subtask")
+            : String(localized: "\(count) subtasks")
     }
 }

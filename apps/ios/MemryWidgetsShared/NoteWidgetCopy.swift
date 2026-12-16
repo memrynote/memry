@@ -4,15 +4,15 @@ import Foundation
 // vault text.
 
 enum NoteWidgetCopy {
-    static let name = "Note"
-    static let description = "One note you choose: its title and the start of its text."
-    static let choose = "Choose a note"
-    static let chooseHidden = "Turn on Show Content in Widgets to choose a note"
-    static let notLoaded = "Open Memry to load this note"
-    static let missing = "This note is no longer available"
+    static let name = String(localized: "Note", comment: "Widget name: one note")
+    static let description = String(localized: "One note you choose: its title and the start of its text.")
+    static let choose = String(localized: "Choose a note")
+    static let chooseHidden = String(localized: "Turn on Show Content in Widgets to choose a note")
+    static let notLoaded = String(localized: "Open Memry to load this note")
+    static let missing = String(localized: "This note is no longer available")
     /// The title line with the content switch off, and what VoiceOver reads
     /// where a locked device redacts the title.
-    static let hiddenTitle = "Note"
+    static let hiddenTitle = String(localized: "Note", comment: "Widget name: one note")
 
     /// An option of the edit sheet: the emoji and the title.
     static func choiceTitle(_ choice: NotesSnapshot.Choice) -> String {
@@ -25,9 +25,12 @@ enum NoteWidgetCopy {
 extension NoteCard {
     /// The gallery's preview and the placeholder.
     static let sample = NoteCard(
-        noteId: "sample", status: .readable, title: "Weekly review", emoji: "🗓️", folder: "Work",
+        noteId: "sample", status: .readable, title: String(localized: "Weekly review"), emoji: "🗓️",
+        folder: String(localized: "Work", comment: "Sample folder name"),
         modifiedAt: Date(timeIntervalSince1970: 1_800_000_000),
-        excerpt: "Wins: shipped the onboarding flow. Next: plan the offsite and book the venue before Friday...",
+        excerpt: String(
+            localized: "Wins: shipped the onboarding flow. Next: plan the offsite and book the venue before Friday..."
+        ),
         vaultId: "sample", showContent: true
     )
 }

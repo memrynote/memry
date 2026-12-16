@@ -54,10 +54,10 @@ struct RepeatCustomEditor: View {
     private var frequency: some View {
         Group {
             Stepper(value: $draft.interval, in: 1 ... 99) {
-                Text("\(TasksCopy.repeatEvery) \(draft.interval)")
+                Text(TasksCopy.repeatEveryCount(draft.interval))
             }
             .frame(minHeight: Tokens.Size.minimumHitArea)
-            .accessibilityValue("\(draft.interval) \(TasksCopy.repeatUnit(draft.frequency, interval: draft.interval))")
+            .accessibilityValue(TasksCopy.repeatIntervalValue(draft.frequency, interval: draft.interval))
             .accessibilityIdentifier("tasks.repeat.interval")
             Picker(TasksCopy.repeatFrequency, selection: $draft.frequency) {
                 ForEach(["daily", "weekly", "monthly", "yearly"], id: \.self) { value in
@@ -79,7 +79,7 @@ struct RepeatCustomEditor: View {
                 Button {
                     draft.toggle(day: Int64(day))
                 } label: {
-                    Text(String(TasksCopy.shortDayNames[day].prefix(1)))
+                    Text(TasksCopy.veryShortDayNames[day])
                         .font(Tokens.Typography.label.font)
                         .frame(maxWidth: .infinity, minHeight: Tokens.Size.minimumHitArea)
                         .foregroundStyle(
@@ -143,7 +143,7 @@ private struct RepeatMonthlyOptions: View {
         .frame(minHeight: Tokens.Size.minimumHitArea)
         .accessibilityIdentifier("tasks.repeat.monthlyType")
         if draft.monthlyType == "dayOfMonth" {
-            Picker("\(TasksCopy.repeatMonthDay) (\(TasksCopy.repeatOfTheMonth))", selection: $draft.dayOfMonth) {
+            Picker(TasksCopy.repeatDayOfMonthPicker, selection: $draft.dayOfMonth) {
                 ForEach(Int64(1) ... 31, id: \.self) { day in Text("\(day)").tag(day) }
             }
             .frame(minHeight: Tokens.Size.minimumHitArea)
@@ -199,7 +199,7 @@ private struct RepeatEndOptions: View {
             .accessibilityIdentifier("tasks.repeat.endDate")
         } else if draft.endType == "count" {
             Stepper(value: $draft.endCount, in: 1 ... 999) {
-                Text("\(TasksCopy.repeatEndsAfter) \(draft.endCount) \(TasksCopy.repeatOccurrences)")
+                Text(TasksCopy.repeatEndsAfterCount(draft.endCount))
             }
             .frame(minHeight: Tokens.Size.minimumHitArea)
             .accessibilityIdentifier("tasks.repeat.endCount")

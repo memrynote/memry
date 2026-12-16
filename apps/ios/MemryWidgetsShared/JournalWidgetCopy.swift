@@ -4,10 +4,10 @@ import Foundation
 // holds no vault text.
 
 enum JournalWidgetCopy {
-    static let name = "Journal"
-    static let description = "Your streak, today's entry and the month you wrote."
+    static let name = String(localized: "Journal")
+    static let description = String(localized: "Your streak, today's entry and the month you wrote.")
     /// Today's line when its preview is hidden.
-    static let writtenToday = "Written today"
+    static let writtenToday = String(localized: "Written today")
 
     /// "Mon, Nov 30" over today's line.
     static func date(_ day: String) -> String {
@@ -17,23 +17,25 @@ enum JournalWidgetCopy {
     /// What VoiceOver reads for a day's dot or cell: "Monday, November 3, entry".
     static func cell(_ day: String, hasEntry: Bool) -> String {
         let date = CalendarDates.start(of: day).formatted(.dateTime.weekday(.wide).month(.wide).day())
-        return hasEntry ? "\(date), entry" : "\(date), \(JournalCopy.noEntry)"
+        return hasEntry ? String(localized: "\(date), entry") : String(localized: "\(date), \(JournalCopy.noEntry)")
     }
 
     /// What VoiceOver reads for today's line: "Today, " and its text; a
     /// redacted preview reads as written.
     static func todayLabel(_ state: JournalTodayState, redacted: Bool) -> String {
         let text = state.isPreview && redacted ? writtenToday : state.text
-        return "\(CalendarCopy.today), \(text)"
+        return String(localized: "\(CalendarCopy.today), \(text)")
     }
 
     /// The streak and the best, "12-day streak, best 21".
     static func streakAndBest(_ page: JournalWidgetPage) -> String {
-        "\(JournalCopy.streak(page.streak)), \(JournalCopy.best(page.longest))"
+        String(localized: "\(JournalCopy.streak(page.streak)), \(JournalCopy.best(page.longest))")
     }
 
     /// The gallery's sample entry, in the widget's own words.
-    static let samplePreview = "Slow morning, a long walk by the water, and the book finally finished."
+    static let samplePreview = String(
+        localized: "Slow morning, a long walk by the water, and the book finally finished."
+    )
 }
 
 extension JournalWidgetPage {

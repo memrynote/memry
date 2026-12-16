@@ -239,6 +239,7 @@ struct SettingsAccountCard: View {
 /// One accent swatch. Selected = a ring in ink, never the tint alone.
 struct ColorSwatch: View {
     let color: Color
+    /// A colour key (`Tokens.Palette.names`, an `AccentColor` preset name).
     let name: String
     let isSelected: Bool
     let action: () -> Void
@@ -262,7 +263,7 @@ struct ColorSwatch: View {
                 .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(name)
+        .accessibilityLabel(Tokens.colorDisplayName(name))
         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
     }
 }

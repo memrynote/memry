@@ -7,18 +7,18 @@ import Foundation
 enum JournalCopy {
     // MARK: Placeholders (journal.json `editor.placeholder.*`)
 
-    static let placeholderToday = "What's on your mind today..."
+    static let placeholderToday = String(localized: "What's on your mind today...")
 
     // MARK: Month and Year (journal.json `empty.*`, `count.*`)
 
-    static let noEntry = "No entry"
-    static let notOnThisPhone = "Not on this \(ThisDevice.noun) yet"
+    static let noEntry = String(localized: "No entry")
+    static let notOnThisPhone = String(localized: "Not on this \(ThisDevice.noun) yet")
 
     static func streak(_ count: Int) -> String {
-        "\(count)-day streak"
+        String(localized: "\(count)-day streak")
     }
 
     static func best(_ count: Int) -> String {
-        "best \(count)"
+        String(localized: "best \(count)", comment: "The longest journal streak, after the current one")
     }
 }

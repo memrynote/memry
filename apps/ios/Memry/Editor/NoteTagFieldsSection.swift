@@ -35,7 +35,7 @@ struct NoteTagFieldsSection: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Tag fields, \(count)")
-            .accessibilityValue(expanded ? "Expanded" : "Collapsed")
+            .accessibilityValue(expanded ? String(localized: "Expanded") : String(localized: "Collapsed"))
             .accessibilityIdentifier("note.tagFields.toggle")
 
             if expanded {

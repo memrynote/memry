@@ -256,10 +256,13 @@ enum InboxDetailFormat {
     static func captured(_ ms: Int64, now: Date, calendar: Calendar = .current) -> String {
         let date = Date(timeIntervalSince1970: TimeInterval(ms) / 1000)
         let time = date.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits))
-        if calendar.isDate(date, inSameDayAs: now) { return "today at \(time)" }
-        if let yesterday = calendar.date(byAdding: .day, value: -1, to: now), calendar.isDate(date, inSameDayAs: yesterday) {
-            return "yesterday at \(time)"
+        if calendar.isDate(date, inSameDayAs: now) {
+            return String(localized: "today at \(time)", comment: "Capture time, mid-sentence")
         }
-        return "\(date.formatted(.dateTime.month(.abbreviated).day())) at \(time)"
+        if let yesterday = calendar.date(byAdding: .day, value: -1, to: now), calendar.isDate(date, inSameDayAs: yesterday) {
+            return String(localized: "yesterday at \(time)", comment: "Capture time, mid-sentence")
+        }
+        let day = date.formatted(.dateTime.month(.abbreviated).day())
+        return String(localized: "\(day) at \(time)", comment: "Capture time, mid-sentence")
     }
 }

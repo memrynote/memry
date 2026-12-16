@@ -181,7 +181,7 @@ private struct NotesPanePicker: View {
     var body: some View {
         List(notes, id: \.id) { note in
             Button { open(NoteRoute(id: note.id)) } label: {
-                Text(note.title.isEmpty ? "Untitled note" : note.title)
+                Text(note.title.isEmpty ? String(localized: "Untitled note") : note.title)
                     .foregroundStyle(note.title.isEmpty ? Tokens.Text.secondary.color : Tokens.Text.primary.color)
                     .frame(maxWidth: .infinity, minHeight: Tokens.Size.minimumHitArea, alignment: .leading)
                     .contentShape(.rect)

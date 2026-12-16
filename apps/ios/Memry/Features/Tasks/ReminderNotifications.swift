@@ -103,7 +103,8 @@ struct ReminderSchedulePlan: Equatable, Sendable {
         guard let at = calendar.date(from: components) else { return nil }
         let day = at.formatted(Date.FormatStyle(locale: locale).weekday(.abbreviated).month(.abbreviated).day())
         guard clock.count == 2 else { return day }
-        return day + ", " + at.formatted(Date.FormatStyle(locale: locale).hour().minute())
+        let hour = at.formatted(Date.FormatStyle(locale: locale).hour().minute())
+        return String(localized: "\(day), \(hour)", comment: "Reminder notification: a due day, then its time")
     }
 
     private static func nonEmpty(_ value: String?) -> String? {

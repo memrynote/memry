@@ -35,7 +35,7 @@ struct NoteExport: Equatable, Sendable {
             .replacingOccurrences(of: "/", with: "-")
             .replacingOccurrences(of: ":", with: "-")
             .trimmingCharacters(in: .whitespacesAndNewlines)
-        return (cleaned.isEmpty ? "Untitled" : cleaned) + ".txt"
+        return (cleaned.isEmpty ? String(localized: "Untitled") : cleaned) + ".txt"
     }
 
     /// The whole file: the title, then the body.

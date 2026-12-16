@@ -24,28 +24,28 @@ struct LensSourceChooserView: View {
         [
             SourceOption(
                 source: .documentScan,
-                title: "Scan document",
+                title: String(localized: "Scan document"),
                 detail: isDocumentScannerSupported
-                    ? "Multi-page document with automatic edges and searchable text."
-                    : "Document scanning is not available on this \(ThisDevice.noun).",
+                    ? String(localized: "Multi-page document with automatic edges and searchable text.")
+                    : String(localized: "Document scanning is not available on this \(ThisDevice.noun)."),
                 symbol: "doc.viewfinder",
                 enabled: isDocumentScannerSupported,
                 identifier: "lens.source.documentScan"
             ),
             SourceOption(
                 source: .cameraPhoto,
-                title: "Take photo",
+                title: String(localized: "Take photo"),
                 detail: isCameraAvailable
-                    ? "Snap a whiteboard, receipt, or note with the camera."
-                    : "A camera is not available on this \(ThisDevice.noun).",
+                    ? String(localized: "Snap a whiteboard, receipt, or note with the camera.")
+                    : String(localized: "A camera is not available on this \(ThisDevice.noun)."),
                 symbol: "camera",
                 enabled: isCameraAvailable,
                 identifier: "lens.source.cameraPhoto"
             ),
             SourceOption(
                 source: .photoLibrary,
-                title: "Choose from Photos",
-                detail: "Import one or more photos for OCR, searchable PDF, or images.",
+                title: String(localized: "Choose from Photos"),
+                detail: String(localized: "Import one or more photos for OCR, searchable PDF, or images."),
                 symbol: "photo.on.rectangle",
                 enabled: true,
                 identifier: "lens.source.photoLibrary"
@@ -90,9 +90,9 @@ struct LensSourceChooserView: View {
 
     private var subtitle: String {
         if !isDocumentScannerSupported && !isCameraAvailable {
-            return "Choose photos from your library to recognize text or build a searchable PDF."
+            return String(localized: "Choose photos from your library to recognize text or build a searchable PDF.")
         }
-        return "Choose how you want to add pages. Everything stays on this \(ThisDevice.noun)."
+        return String(localized: "Choose how you want to add pages. Everything stays on this \(ThisDevice.noun).")
     }
 
     private func sourceRow(_ option: SourceOption) -> some View {
@@ -149,8 +149,10 @@ struct LensCameraPermissionView: View {
                 case .denied:
                     NoticeScreen(
                         symbol: "camera",
-                        title: "Memry does not have camera access.",
-                        detail: "Allow camera access in Settings to scan documents with this \(ThisDevice.noun)."
+                        title: String(localized: "Memry does not have camera access."),
+                        detail: String(
+                            localized: "Allow camera access in Settings to scan documents with this \(ThisDevice.noun)."
+                        )
                     ) {
                         Button("Open Settings", action: onOpenSettings).memryPrimaryAction()
                         Button("Choose from Photos", action: onChoosePhotos).memrySecondaryAction()
@@ -158,9 +160,11 @@ struct LensCameraPermissionView: View {
                 case .restricted:
                     NoticeScreen(
                         symbol: "hand.raised",
-                        title: "Camera access is restricted on this \(ThisDevice.noun).",
-                        detail: "A device profile or Screen Time rule controls camera access, "
-                            + "so you cannot turn it on yourself."
+                        title: String(localized: "Camera access is restricted on this \(ThisDevice.noun)."),
+                        detail: String(localized: """
+                            A device profile or Screen Time rule controls camera access, \
+                            so you cannot turn it on yourself.
+                            """)
                     ) {
                         Button("Choose from Photos", action: onChoosePhotos).memryPrimaryAction()
                     }

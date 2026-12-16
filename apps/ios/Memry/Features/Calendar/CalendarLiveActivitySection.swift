@@ -41,13 +41,16 @@ struct CalendarLiveActivitySection: View {
 }
 
 extension CalendarCopy {
-    static let liveActivity = "Live Activity for the next event"
-    static let liveActivityLead = "Starts"
-    static let liveActivitiesOff = "Live Activities are off for Memry in the Settings app."
-    static let liveActivityFooter = """
+    static let liveActivity = String(localized: "Live Activity for the next event")
+    static let liveActivityLead = String(
+        localized: "Starts",
+        comment: "Picker label: how long before an event the Live Activity starts"
+    )
+    static let liveActivitiesOff = String(localized: "Live Activities are off for Memry in the Settings app.")
+    static let liveActivityFooter = String(localized: """
         Shows your next timed event today on the Lock Screen and in the Dynamic Island, with a countdown. \
         It starts only if Memry was opened earlier that day. Memry usually is not running when the event \
         ends, so it shows \u{201C}Ended\u{201D} until Memry next runs or you remove it.
-        """
-    static func minutesBefore(_ minutes: Int) -> String { "\(minutes) minutes before" }
+        """)
+    static func minutesBefore(_ minutes: Int) -> String { String(localized: "\(minutes) minutes before") }
 }

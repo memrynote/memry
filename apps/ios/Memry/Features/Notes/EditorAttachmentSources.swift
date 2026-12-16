@@ -73,8 +73,8 @@ struct EditorAttachmentSources: ViewModifier {
     @ViewBuilder
     private var progress: some View {
         let text: String? = switch composer.state {
-        case .reading: "Reading the file"
-        case let .uploading(name): "Adding \(name)"
+        case .reading: String(localized: "Reading the file")
+        case let .uploading(name): String(localized: "Adding \(name)")
         default: nil
         }
         if let text {

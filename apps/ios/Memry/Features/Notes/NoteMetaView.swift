@@ -137,7 +137,7 @@ enum NotePropertyValue {
             // Only a `checkbox` is a yes/no; a number that happens to be 0 or
             // 1 is still a number, which is why the bool case is checked
             // before the number one.
-            return flag ? "Yes" : "No"
+            return flag ? String(localized: "Yes") : String(localized: "No")
         case let number as NSNumber:
             return number.stringValue
         case let list as [Any]:

@@ -66,5 +66,5 @@ struct SubtaskAddField: View {
 
 extension TasksCopy {
     /// `addSubtask2`.
-    static let subtaskAddRow = "Add subtask"
+    static let subtaskAddRow = String(localized: "Add subtask")
 }

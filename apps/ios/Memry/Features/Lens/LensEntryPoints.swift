@@ -63,8 +63,8 @@ extension EnvironmentValues {
 }
 
 enum LensEntryCopy {
-    static let scanDocument = "Scan document"
-    static let scanText = "Scan text"
+    static let scanDocument = String(localized: "Scan document")
+    static let scanText = String(localized: "Scan text")
     static let scanDocumentSymbol = "doc.viewfinder"
     static let scanTextSymbol = "text.viewfinder"
 }
