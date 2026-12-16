@@ -1,7 +1,9 @@
 # Desktop Tauri CI's build matrix, from the plan job's tier outputs ($full, $macos, $intel,
-# $post_merge, $e2e_only, and $win and $mac, the tauri_windows and tauri_macos legs). scripts/ci-tier.test.mjs
-# runs it for each event. The scheduled run of feat/tauri-v2 is a full run (#7681); `covered` (a SHA
-# a scheduled run already passed) builds nothing.
+# $post_merge, $e2e_only, and $win and $mac, the tauri_windows and tauri_macos legs) and the optional
+# --arg event, the run's event name. scripts/ci-tier.test.mjs runs it for each event. The scheduled run
+# of feat/tauri-v2 is a full run (#7681); `covered` (a SHA a scheduled run already passed) builds
+# nothing, except on a push to feat/tauri-v2: there it builds linux-x64 debug, one of the two writers
+# of the sccache objects PRs read (with Static checks), so they refill after each merge (#7682).
 #
 # Fast tier: linux-x64, plus windows-x64 and macos-arm64 when the diff can break them (`checks` adds
 # that platform's debug build and launch smoke, `tests` its e2e specs too). The fast tier builds
@@ -34,7 +36,8 @@
     | select($full == "true" or $variant == "debug"
         or ($p.pr == "tests" and ($e2e_only == "true" or $p.platform == "macos-arm64")))
     | select($p.platform != "macos-x64" or $variant != "e2e")
-    | select($post_merge != "covered")
+    | select($post_merge != "covered"
+        or (($ARGS.named.event // "") == "push" and $p.platform == "linux-x64" and $variant == "debug"))
     | $p + {variant: $variant} | del(.pr)
     | if .variant == "e2e" and .shards
       then ((range(1; .shards + 1) as $i | del(.multis) + {shard: $i}), (range(1; .multis + 1) as $m | . + {multi: $m}))

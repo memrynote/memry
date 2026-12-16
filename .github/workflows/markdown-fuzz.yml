@@ -64,8 +64,9 @@ jobs:
         with:
           workspaces: crates
           key: ubuntu-22.04
-          # Saves only on feat/tauri-v2, where the schedule runs; a dispatch on another ref restores.
-          save-if: ${{ github.ref == 'refs/heads/feat/tauri-v2' }}
+          # Saves nothing: nobody waits on this nightly run, and its five entries (2.9 GB) evicted the
+          # ones every PR restores (#7682). It restores an entry an earlier run saved while one is left.
+          save-if: false
 
       - name: Differential, 20000 inputs
         working-directory: crates
@@ -151,8 +152,9 @@ jobs:
         with:
           workspaces: crates/memry-core/fuzz
           key: ubuntu-22.04
-          # Saves only on feat/tauri-v2, where the schedule runs; a dispatch on another ref restores.
-          save-if: ${{ github.ref == 'refs/heads/feat/tauri-v2' }}
+          # Saves nothing: nobody waits on this nightly run, and its five entries (2.9 GB) evicted the
+          # ones every PR restores (#7682). It restores an entry an earlier run saved while one is left.
+          save-if: false
 
       # No AddressSanitizer: memry-core is also a cdylib, and its ASan build
       # does not link (rust-lld: relocation R_X86_64_PC32 against
@@ -197,8 +199,9 @@ jobs:
         with:
           workspaces: crates
           key: ${{ matrix.os }}
-          # Saves only on feat/tauri-v2, where the schedule runs; a dispatch on another ref restores.
-          save-if: ${{ github.ref == 'refs/heads/feat/tauri-v2' }}
+          # Saves nothing: nobody waits on this nightly run, and its five entries (2.9 GB) evicted the
+          # ones every PR restores (#7682). It restores an entry an earlier run saved while one is left.
+          save-if: false
 
       - name: libsodium archives
         uses: ./.github/actions/libsodium-dist
