@@ -110,7 +110,8 @@ describe('the reference rewrites', () => {
       '    for dir in [\n        "crates/memry-desktop/src",\n        "apps/y",\n    ] {',
       '^(crates/memry-tauri/|crates/memry-desktop/|crates/x/)',
       'cargo nextest run -p memry-core -p memry-desktop -p memry-media --no-fail-fast',
-      'cargo test -p memry-desktop --features live-os-secrets --test keyring_live'
+      'cargo test -p memry-desktop --features live-os-secrets --test keyring_live',
+      'logged("memry_desktop::vault::fs_atomic", f); logged("memry_desktop::agent::x", g); "memry_desktop::notes"; memry_desktop::vault::open()'
     ].join('\n')
     const once = rewriteReferences(text, ['vault', 'notes'])
     assert.equal(
@@ -123,7 +124,8 @@ describe('the reference rewrites', () => {
         `    for dir in [\n        "crates/memry-desktop/src",\n        "crates/${CRATE}/src",\n        "apps/y",\n    ] {`,
         `^(crates/memry-tauri/|crates/memry-desktop/|crates/${CRATE}/|crates/x/)`,
         `cargo nextest run -p memry-core -p memry-desktop -p ${CRATE} -p memry-media --no-fail-fast`,
-        'cargo test -p memry-desktop --features live-os-secrets --test keyring_live'
+        'cargo test -p memry-desktop --features live-os-secrets --test keyring_live',
+        'logged("memry_desktop_kernel::vault::fs_atomic", f); logged("memry_desktop::agent::x", g); "memry_desktop_kernel::notes"; memry_desktop::vault::open()'
       ].join('\n')
     )
     assert.equal(rewriteReferences(once, ['vault', 'notes']), once)

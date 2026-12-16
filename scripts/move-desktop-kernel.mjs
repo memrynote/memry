@@ -280,38 +280,43 @@ function fieldSite(root, message) {
 /** Kernel paths, multi-package `-p` lists, path alternations and root lists in any text file. */
 export function rewriteReferences(text, modules) {
   const mods = modules.toSorted((a, b) => b.length - a.length).join('|')
-  return text
-    .replace(new RegExp(`memry-desktop/src/(${mods})(?![A-Za-z0-9_])`, 'g'), `${CRATE}/src/$1`)
-    .replace(
-      /^([ \t]*)(.*?)(['"])crates\/memry-desktop\/src\3/gm,
-      (all, indent, before, q, at, whole) => {
-        const after = whole.slice(at + all.length)
-        // Only an entry of a list of roots: followed by another entry, the list's end, or a line end.
-        const listed =
-          /^(?:,\s*['"]|,?\s*\])/.test(after) || (before.trim() === '' && after.startsWith(',\n'))
-        if (!listed || after.match(/^,\s*(['"])(.*?)\1/)?.[2] === `${KERNEL}/src`) {
-          return all
+  return (
+    text
+      .replace(new RegExp(`memry-desktop/src/(${mods})(?![A-Za-z0-9_])`, 'g'), `${CRATE}/src/$1`)
+      .replace(
+        /^([ \t]*)(.*?)(['"])crates\/memry-desktop\/src\3/gm,
+        (all, indent, before, q, at, whole) => {
+          const after = whole.slice(at + all.length)
+          // Only an entry of a list of roots: followed by another entry, the list's end, or a line end.
+          const listed =
+            /^(?:,\s*['"]|,?\s*\])/.test(after) || (before.trim() === '' && after.startsWith(',\n'))
+          if (!listed || after.match(/^,\s*(['"])(.*?)\1/)?.[2] === `${KERNEL}/src`) {
+            return all
+          }
+          const kernel = `${q}${KERNEL}/src${q}`
+          // One root per line stays one per line (rustfmt's layout); an inline list stays inline.
+          return before.trim() === '' && after.startsWith(',\n')
+            ? `${all},\n${indent}${kernel}`
+            : `${all}, ${kernel}`
         }
-        const kernel = `${q}${KERNEL}/src${q}`
-        // One root per line stays one per line (rustfmt's layout); an inline list stays inline.
-        return before.trim() === '' && after.startsWith(',\n')
-          ? `${all},\n${indent}${kernel}`
-          : `${all}, ${kernel}`
-      }
-    )
-    .replace(
-      /crates\/memry-desktop\/\|(?!crates\/memry-desktop-kernel\/)/g,
-      `crates/memry-desktop/|${KERNEL}/|`
-    )
-    .replace(/^.*-p memry-desktop -p .*$/gm, (line) =>
-      line.includes(`-p ${CRATE}`)
-        ? line
-        : line.replace('-p memry-desktop -p', `-p memry-desktop -p ${CRATE} -p`)
-    )
-    .replaceAll(
-      'cargo test -p memry-desktop --release writeback_perf',
-      `cargo test -p ${CRATE} --release writeback_perf`
-    )
+      )
+      .replace(
+        /crates\/memry-desktop\/\|(?!crates\/memry-desktop-kernel\/)/g,
+        `crates/memry-desktop/|${KERNEL}/|`
+      )
+      .replace(/^.*-p memry-desktop -p .*$/gm, (line) =>
+        line.includes(`-p ${CRATE}`)
+          ? line
+          : line.replace('-p memry-desktop -p', `-p memry-desktop -p ${CRATE} -p`)
+      )
+      // A tracing target is the module path, so an event a kernel module logs comes from
+      // `memry_desktop_kernel::…`: tests that wait for one name it by that string.
+      .replace(new RegExp(`"memry_desktop::(${mods})(?=::|")`, 'g'), `"${LIB_NAME}::$1`)
+      .replaceAll(
+        'cargo test -p memry-desktop --release writeback_perf',
+        `cargo test -p ${CRATE} --release writeback_perf`
+      )
+  )
 }
 
 /**
