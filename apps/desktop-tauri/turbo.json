@@ -15,9 +15,8 @@
         "$TURBO_ROOT$/apps/sync-server/src/**",
         "$TURBO_ROOT$/apps/extension/src/**",
         "$TURBO_ROOT$/apps/landing/src/**",
-        "$TURBO_ROOT$/crates/**",
-        "!$TURBO_ROOT$/crates/target/**",
-        "$TURBO_ROOT$/.cargo/**",
+        "$TURBO_ROOT$/crates/memry-desktop/src/shell/menu_table.generated.rs",
+        "$TURBO_ROOT$/crates/memry-desktop/src/services/ocr_languages/data.generated.rs",
         "!$TURBO_ROOT$/**/node_modules/**",
         "!$TURBO_ROOT$/packages/**/.turbo/**"
       ]

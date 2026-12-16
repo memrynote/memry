@@ -19,14 +19,13 @@ import { fileURLToPath } from 'node:url'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 const probes = {
-  // desktop-tauri pretypecheck: `ipc:check` builds memry-tauri-bindings from the crates. When
-  // pretypecheck runs only `ipc:check:tables` (#7741), this and the .cargo probe can go.
-  'crates/memry-desktop/src/lib.rs': ['@memry/desktop-tauri#typecheck'],
+  // pretypecheck compares both generated tables. CI checks Rust bindings outside Turbo.
+  'crates/memry-desktop/src/shell/menu_table.generated.rs': ['@memry/desktop-tauri#typecheck'],
+  'crates/memry-desktop/src/services/ocr_languages/data.generated.rs': [
+    '@memry/desktop-tauri#typecheck'
+  ],
   'apps/desktop-tauri/src/generated/bindings.ts': ['@memry/desktop-tauri#typecheck'],
   'crates/memry-desktop/src/shell/menu_spec.rs': ['@memry/desktop-tauri#test'],
-  // ...with the root cargo config (cargo reads .cargo/ from the working directory up).
-  '.cargo/config.toml': ['@memry/desktop-tauri#typecheck'],
-  // ...and `ipc:check:tables` imports it.
   'scripts/release/is-main.mjs': ['@memry/desktop-tauri#typecheck'],
   // vitest `shared` projects include tests of packages neither app declares.
   'packages/article-extract/src/index.ts': ['@memry/desktop#test', '@memry/desktop-tauri#test'],
@@ -114,6 +113,7 @@ it('invalidates each reader independently and ignores replayed package logs', (t
   const logs = join(dir, 'packages/i18n/.turbo')
   mkdirSync(logs)
   writeFileSync(join(logs, 'turbo-typecheck.log'), 'replayed')
+  writeFileSync(join(dir, 'crates/memry-desktop/src/lib.rs'), '// unrelated Rust edit')
   assert.deepEqual(hashes(), before)
   for (const [file, tasks] of Object.entries(probes)) {
     appendFileSync(join(dir, file), '\n')
