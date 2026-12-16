@@ -29,6 +29,7 @@
 //! the folder carries is held ([`folder_follow`]).
 
 pub mod append_blocks;
+mod append_line;
 pub mod calendar;
 pub mod cross;
 pub mod day_context;
