@@ -1065,8 +1065,7 @@ describe('ci matrices', () => {
   const shell = 'crates/memry-desktop/src/shell/paths.rs'
   const pr = (...lines) => tier({ files: [shell], patches: { [shell]: hunk(...lines) } })
 
-  // The Linux doctests left the lint leg for slice 1 of each group leg (#7755): the same crates the
-  // lint leg ran them for, each once.
+  // Slice 1 covers every former lint crate once, plus media for the core build’s feature set.
   it('runs each Linux doctest crate in one group leg', () => {
     const prLegs = rustLegEntries(tier({ files: [shell], patches: {} }))
     const doc = prLegs.filter((l) => l.doc)
@@ -1076,7 +1075,13 @@ describe('ci matrices', () => {
       'ubuntu-22.04 tests app 1/1'
     ])
     const crates = doc.flatMap((l) => l.doc.split(/\s*-p\s+/).filter(Boolean))
-    assert.deepEqual(crates.toSorted(), ['memry-core', 'memry-desktop', 'memry-tauri', 'memry-web'])
+    assert.deepEqual(crates.toSorted(), [
+      'memry-core',
+      'memry-desktop',
+      'memry-media',
+      'memry-tauri',
+      'memry-web'
+    ])
     for (const l of doc)
       for (const crate of l.doc.split(/\s*-p\s+/).filter(Boolean))
         assert.ok(l.packages.split(/\s+/).includes(crate), `${legName(l)} ${crate}`)

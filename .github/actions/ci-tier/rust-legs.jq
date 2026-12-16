@@ -77,12 +77,12 @@ def split_mac: ($event == "pull_request" and (($ARGS.named.base // "") | . != ""
 def partitions($os; $n): range(1; $n + 1) | {os: $os, part: "tests", partition: "\(.)/\($n)", tests: true};
 def mac_partitions: partitions("macos-15"; 4);
 def linux_groups: [
-  {group: "core", packages: "-p memry-core -p memry-media -p memry-test-kit -p memry-web", features: "memry-core/markdown,memry-core/vec", slices: 1, doc: "-p memry-core -p memry-web"},
+  {group: "core", packages: "-p memry-core -p memry-media -p memry-test-kit -p memry-web", features: "memry-core/markdown,memry-core/vec", slices: 1, doc: "-p memry-core -p memry-media -p memry-web"},
   {group: "desktop", packages: "-p memry-desktop", features: "memry-core/markdown", slices: 8, doc: "-p memry-desktop"},
   {group: "app", packages: "-p memry-tauri -p memrynote-cli -p xtask", features: "memry-core/markdown,memry-core/test-support,memry-desktop/test-hooks,memry-desktop/import-crash-points", slices: 1, doc: "-p memry-tauri"}
 ];
-# Slice 1 of each group also runs the doctests of `doc`, the group's crates that the Linux `lint` leg
-# ran them for until #7755 (182 s of lint for 1 doctest), after its nextest build.
+# Slice 1 runs the former Linux lint doctests. Include memry-media so Cargo keeps the nextest
+# build's flate2, crc32fast and num-traits features instead of rebuilding six crates (#7755).
 def linux_tests: linux_groups[] | . as $g | range(1; $g.slices + 1)
   | {os: "ubuntu-22.04", part: "tests", group: $g.group, packages: $g.packages, features: $g.features, partition: "\(.)/\($g.slices)", tests: true}
     + (if . == 1 then {doc: $g.doc} else {} end);

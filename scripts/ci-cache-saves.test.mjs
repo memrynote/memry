@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { it } from 'node:test'
 import { runInNewContext } from 'node:vm'
 
-// The repo's Actions cache holds 10 GB in total. Every per-ref save (a PR's merge ref, a branch push,
+// The repo's Actions cache has a shared storage cap. Every per-ref save (a PR's merge ref, a branch push,
 // a tag) adds an entry and evicts the oldest ones, which were feat/tauri-v2's cargo caches the PRs
 // restore (#5221). So every cache step of every workflow and local action saves only on
 // feat/tauri-v2 (main names its own ref in its copy of these files) and restores everywhere else.
@@ -193,10 +193,14 @@ it('saves each cargo entry from one warm writer, restored by its PR legs and loo
       for (const leg of jobLegs(cache.job, legs)) {
         if (cache.save !== 'false') {
           const at = `${cache.job} ${leg.os} ${leg.part}`
-          assert.ok(!evaluate(cache.save, leg, { ref: 'refs/pull/1/merge', warm: 'true' }), at)
-          assert.ok(!evaluate(cache.save, leg, { ref: feat, warm: 'false' }), at)
+          // An omitted save-if defaults to true in rust-cache. Require the literal action input.
+          const saveInput = (ref, isWarm) =>
+            String(evaluate(cache.save, leg, { ref, warm: isWarm }) ?? '')
+          assert.equal(saveInput('refs/pull/1/merge', 'false'), 'false', at)
+          assert.equal(saveInput('refs/pull/1/merge', 'true'), 'false', at)
+          assert.equal(saveInput(feat, 'false'), 'false', at)
           if (cache.save.includes('matrix.writer'))
-            assert.ok(!evaluate(cache.save, leg, { ref: feat, warm: 'true' }), at)
+            assert.equal(saveInput(feat, 'true'), 'false', at)
         }
         read.add(entry(cache, leg))
       }

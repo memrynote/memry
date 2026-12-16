@@ -351,25 +351,12 @@ jobs:
         if: runner.os == 'Windows' && runner.arch == 'X64'
         uses: ilammy/setup-nasm@72793074d3c8cdda771dba85f6deafe00623038b # v1.5.2
 
-      # The repo's cache cap is 10 GB (cache/storage-limit, least recently used goes first). On 15 Dec
-      # the writers saved about twice that, most of it for Windows, and evicted the Linux entries PRs
-      # restore: 26 of 56 archive jobs found nothing (#7682). So one entry per OS, `<os>-checks-lint`, which
-      # every leg of that OS restores, and only one writer, marked `writer` (rust-legs.jq warm_legs):
-      # the warm `seams` leg of ubuntu-22.04 on
-      # refs/heads/feat/tauri-v2 (the daily warm run, a warm dispatch, and a push that changes a
-      # cache-key input or finds an entry missing). That leg also runs lint's cargo commands and the
-      # harness leg's steps, so the entry holds clippy's and the sync harness's builds,
-      # which lint compiled anew on every hit (632 crates). The Linux `budget` leg has an entry of its
-      # own, `<os>-budget`, written by the warm budget leg:
-      # its release build shares nothing with the checks entry's debug one, and from that entry it
-      # compiled 638 crates (16.3 min) against 20 (10.5 min) from its own (#7745; the cap is 50 GB
-      # since 16 Dec). windows-2022 and macos-15 have a checks entry each, written the same way by
-      # their warm `seams` leg (#7734): without one their lint, seams and models legs compiled 800 to
-      # 1000 crates (run 49752410661). windows-11-arm and macos-15-intel stay cold: they run on the
-      # full tier only, and a warm writer would add their scarce runners to every warm push. Every
-      # other leg (lint, harness, models) and every other run only restores: no one waits on those legs often enough to pay for their entries. PRs and
-      # other refs restore feat/tauri-v2's entry and write nothing: per-ref saves of 2.5-3.5 GB filled
-      # the cap and the hit rate fell to 0-25% from 18 Nov.
+      # The cap rose from 10 to 50 GB on 16 Dec. Keep one warm writer per key on feat/tauri-v2.
+      # Warm seams fills lint's builds too, plus the sync harness on Linux. Budget needs its own
+      # release entry: it compiled 638 crates from checks and 20 from its own (#7745). Windows
+      # and macOS checks are separate from archives (#7734); ARM Windows and Intel Mac stay cold.
+      # Compare writer explicitly here and in rust-tests-linux: a missing matrix field otherwise
+      # passes an empty save-if to rust-cache, which defaults to saving.
       - name: Cache cargo
         id: cargo-cache
         uses: Swatinem/rust-cache@v2
@@ -386,7 +373,7 @@ jobs:
           # restore of the old entry would skip the save (rust-cache saves only after a partial or no
           # match).
           key: ${{ matrix.os }}-${{ matrix.budget && 'budget' || 'checks-lint' }}
-          save-if: ${{ matrix.writer && needs.plan.outputs.warm == 'true' && github.ref == 'refs/heads/feat/tauri-v2' }}
+          save-if: ${{ matrix.writer == true && needs.plan.outputs.warm == 'true' && github.ref == 'refs/heads/feat/tauri-v2' }}
           # The warm run exists to save: a flaky step must not lose its entry.
           cache-on-failure: ${{ needs.plan.outputs.warm == 'true' }}
 
@@ -1160,7 +1147,7 @@ jobs:
       matrix:
         # Built by the plan job (rust-legs.jq linux_tests); the fallback, for a plan job that failed,
         # is the same ten legs. scripts/rust-ci-gate.test.mjs checks that they agree.
-        include: ${{ fromJSON(needs.plan.outputs.tests_linux || '[{"os":"ubuntu-22.04","part":"tests","group":"core","packages":"-p memry-core -p memry-media -p memry-test-kit -p memry-web","features":"memry-core/markdown,memry-core/vec","partition":"1/1","tests":true,"doc":"-p memry-core -p memry-web"},{"os":"ubuntu-22.04","part":"tests","group":"desktop","packages":"-p memry-desktop","features":"memry-core/markdown","partition":"1/8","tests":true,"doc":"-p memry-desktop"},{"os":"ubuntu-22.04","part":"tests","group":"desktop","packages":"-p memry-desktop","features":"memry-core/markdown","partition":"2/8","tests":true},{"os":"ubuntu-22.04","part":"tests","group":"desktop","packages":"-p memry-desktop","features":"memry-core/markdown","partition":"3/8","tests":true},{"os":"ubuntu-22.04","part":"tests","group":"desktop","packages":"-p memry-desktop","features":"memry-core/markdown","partition":"4/8","tests":true},{"os":"ubuntu-22.04","part":"tests","group":"desktop","packages":"-p memry-desktop","features":"memry-core/markdown","partition":"5/8","tests":true},{"os":"ubuntu-22.04","part":"tests","group":"desktop","packages":"-p memry-desktop","features":"memry-core/markdown","partition":"6/8","tests":true},{"os":"ubuntu-22.04","part":"tests","group":"desktop","packages":"-p memry-desktop","features":"memry-core/markdown","partition":"7/8","tests":true},{"os":"ubuntu-22.04","part":"tests","group":"desktop","packages":"-p memry-desktop","features":"memry-core/markdown","partition":"8/8","tests":true},{"os":"ubuntu-22.04","part":"tests","group":"app","packages":"-p memry-tauri -p memrynote-cli -p xtask","features":"memry-core/markdown,memry-core/test-support,memry-desktop/test-hooks,memry-desktop/import-crash-points","partition":"1/1","tests":true,"doc":"-p memry-tauri"}]') }}
+        include: ${{ fromJSON(needs.plan.outputs.tests_linux || '[{"os":"ubuntu-22.04","part":"tests","group":"core","packages":"-p memry-core -p memry-media -p memry-test-kit -p memry-web","features":"memry-core/markdown,memry-core/vec","partition":"1/1","tests":true,"doc":"-p memry-core -p memry-media -p memry-web"},{"os":"ubuntu-22.04","part":"tests","group":"desktop","packages":"-p memry-desktop","features":"memry-core/markdown","partition":"1/8","tests":true,"doc":"-p memry-desktop"},{"os":"ubuntu-22.04","part":"tests","group":"desktop","packages":"-p memry-desktop","features":"memry-core/markdown","partition":"2/8","tests":true},{"os":"ubuntu-22.04","part":"tests","group":"desktop","packages":"-p memry-desktop","features":"memry-core/markdown","partition":"3/8","tests":true},{"os":"ubuntu-22.04","part":"tests","group":"desktop","packages":"-p memry-desktop","features":"memry-core/markdown","partition":"4/8","tests":true},{"os":"ubuntu-22.04","part":"tests","group":"desktop","packages":"-p memry-desktop","features":"memry-core/markdown","partition":"5/8","tests":true},{"os":"ubuntu-22.04","part":"tests","group":"desktop","packages":"-p memry-desktop","features":"memry-core/markdown","partition":"6/8","tests":true},{"os":"ubuntu-22.04","part":"tests","group":"desktop","packages":"-p memry-desktop","features":"memry-core/markdown","partition":"7/8","tests":true},{"os":"ubuntu-22.04","part":"tests","group":"desktop","packages":"-p memry-desktop","features":"memry-core/markdown","partition":"8/8","tests":true},{"os":"ubuntu-22.04","part":"tests","group":"app","packages":"-p memry-tauri -p memrynote-cli -p xtask","features":"memry-core/markdown,memry-core/test-support,memry-desktop/test-hooks,memry-desktop/import-crash-points","partition":"1/1","tests":true,"doc":"-p memry-tauri"}]') }}
     defaults:
       run:
         shell: bash
@@ -1217,7 +1204,7 @@ jobs:
           workspaces: crates
           key: ubuntu-22.04-tests-groups
           add-job-id-key: false
-          save-if: ${{ matrix.writer && needs.plan.outputs.warm == 'true' && github.ref == 'refs/heads/feat/tauri-v2' }}
+          save-if: ${{ matrix.writer == true && needs.plan.outputs.warm == 'true' && github.ref == 'refs/heads/feat/tauri-v2' }}
           cache-on-failure: ${{ needs.plan.outputs.warm == 'true' }}
 
       - name: Drop a partial cargo cache
