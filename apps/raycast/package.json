@@ -48,6 +48,20 @@
       "subtitle": "MemryNote",
       "description": "Save the active browser tab's link to the MemryNote inbox.",
       "mode": "no-view"
+    },
+    {
+      "name": "show-tasks",
+      "title": "Show Tasks",
+      "subtitle": "MemryNote",
+      "description": "See overdue, today's and upcoming MemryNote tasks, and complete, reschedule, edit or delete them.",
+      "mode": "view"
+    },
+    {
+      "name": "create-task",
+      "title": "Create Task",
+      "subtitle": "MemryNote",
+      "description": "Create a MemryNote task with a due date, priority and project.",
+      "mode": "view"
     }
   ],
   "preferences": [

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { itemsInView, SNOOZE_PRESETS, triage } from "./inbox";
+import { itemsInView, SNOOZE_PRESETS } from "./inbox";
 import type { InboxItem } from "./model/inbox-item";
 import { parseInboxList } from "./model/inbox-item";
 import { goldenOutputs } from "./model/test-support";
@@ -115,28 +115,5 @@ describe("SNOOZE_PRESETS", () => {
     const later = menu.find(({ title }) => title === "Later Today");
     expect(later?.until(new Date()).toISOString()).toBe("2026-12-16T22:00:00.000Z");
     expect(later?.until(new Date()).getTime()).toBeGreaterThan(Date.now());
-  });
-});
-
-describe("triage", () => {
-  it("runs nothing when the confirmation is cancelled", async () => {
-    const run = vi.fn(async () => undefined);
-    const apply = vi.fn((update: Promise<undefined>) => update);
-    expect(await triage(run, apply, async () => false)).toEqual({ ran: false });
-    expect(run).not.toHaveBeenCalled();
-    expect(apply).not.toHaveBeenCalled();
-  });
-
-  it("runs through apply after a confirmation, and without one", async () => {
-    const apply = vi.fn((update: Promise<string>) => update);
-    expect(
-      await triage(
-        async () => "done",
-        apply,
-        async () => true,
-      ),
-    ).toEqual({ ran: true, value: "done" });
-    expect(await triage(async () => "again", apply)).toEqual({ ran: true, value: "again" });
-    expect(apply).toHaveBeenCalledTimes(2);
   });
 });

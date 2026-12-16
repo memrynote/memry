@@ -2,18 +2,9 @@ import { getPreferenceValues } from "@raycast/api";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { runMemry } from "./cli/run";
 import { cliBinary, sandbox } from "./cli/test-support";
-import {
-  convert,
-  deleteItem,
-  fileToFolder,
-  folderChoices,
-  itemsInView,
-  listInbox,
-  setState,
-  snooze,
-  triage,
-} from "./inbox";
+import { convert, deleteItem, fileToFolder, folderChoices, itemsInView, listInbox, setState, snooze } from "./inbox";
 import type { InboxView } from "./inbox";
+import { listWrite } from "./list-write";
 
 vi.mock("@raycast/api", () => ({ getPreferenceValues: vi.fn() }));
 
@@ -114,7 +105,7 @@ describe("triage against the real CLI", () => {
     const id = await capture("Throwaway");
     const apply = <T>(update: Promise<T>) => update;
     expect(
-      await triage(
+      await listWrite(
         () => deleteItem(cli, id),
         apply,
         async () => false,
@@ -122,7 +113,7 @@ describe("triage against the real CLI", () => {
     ).toEqual({ ran: false });
     expect(await viewOf(id)).toBe("inbox");
     expect(
-      await triage(
+      await listWrite(
         () => deleteItem(cli, id),
         apply,
         async () => true,

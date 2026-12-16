@@ -6,7 +6,6 @@ import {
   Icon,
   Keyboard,
   List,
-  open,
   showToast,
   Toast,
   useNavigation,
@@ -27,10 +26,11 @@ import {
   setState,
   snooze,
   SNOOZE_PRESETS,
-  triage,
 } from "./inbox";
 import type { InboxView } from "./inbox";
 import { inboxItemLink, noteLink, taskLink } from "./links";
+import { listWrite } from "./list-write";
+import { openInApp } from "./open-in-app";
 import type { Filed } from "./model/filing";
 import type { InboxItem } from "./model/inbox-item";
 
@@ -79,7 +79,7 @@ function Triage({ cli }: { cli: Cli }) {
   /** Runs `run` for `item`: the row leaves the list at once, comes back if `run` fails, and the list revalidates. */
   async function act(item: InboxItem, step: Step, run: () => Promise<Filed | void>, confirm?: () => Promise<boolean>) {
     try {
-      const result = await triage(
+      const result = await listWrite(
         run,
         (update) => mutate(update, { optimisticUpdate: (all) => (all ?? []).filter(({ id }) => id !== item.id) }),
         confirm,
@@ -317,6 +317,3 @@ function FolderPicker({ cli, item, onPick }: { cli: Cli; item: InboxItem; onPick
     </List>
   );
 }
-
-/** The app the CLI came from opens the link, not whichever build macOS picks for `memry://`. */
-const openInApp = (cli: Cli, link: string) => ({ title: "Open in MemryNote", run: () => open(link, cli.app) });
