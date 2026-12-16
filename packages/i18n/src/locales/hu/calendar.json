@@ -87,7 +87,8 @@
     "remove-from-project": "Eltávolítás innen: {project}",
     "project-update-failed": "Nem sikerült frissíteni az esemény projektjét",
     "color": "Szín",
-    "default-color": "Alapértelmezett szín"
+    "default-color": "Alapértelmezett szín",
+    "repeat-blocked": "A(z) {provider} még nem tudja megőrizni egyetlen előfordulás módosításait, ezért az oda kerülő események nem ismétlődnek. Válaszd a memrynote naptárát, hogy ez az esemény ismétlődjön."
   },
   "delete-dialog": {
     "title": "Törli az eseményt?",
@@ -231,7 +232,10 @@
       "could-not-reschedule": "Nem sikerült átütemezni a feladatot",
       "could-not-remove-due-date": "Nem sikerült eltávolítani a határidőt",
       "could-not-open-note": "Nem sikerült megnyitni a jegyzetet"
-    }
+    },
+    "change-due": "Határidő: {due}. Dátum vagy időpont módosítása",
+    "change-series-time": "Határidő: {due}. Az összes előfordulás időpontjának módosítása",
+    "series-time-hint": "Ez egy későbbi előfordulás. Az időpontja a feladat minden előfordulására érvényes."
   },
   "eventNotes": {
     "heading": "Jegyzetek",
@@ -392,5 +396,15 @@
     "caldav": {
       "name": "CalDAV"
     }
+  },
+  "event-scope": {
+    "edit-title": "Ismétlődő esemény szerkesztése",
+    "delete-title": "Ismétlődő esemény törlése",
+    "description": "Válaszd ki, hogy az ismétlődő esemény mely előfordulásaira vonatkozzon a módosítás.",
+    "this": "Ez az esemény",
+    "following": "Ez és a következő események",
+    "all": "Minden esemény",
+    "confirm": "OK",
+    "move-failed": "Az ismétlődő eseményt nem sikerült áthelyezni. Nem változott."
   }
 }

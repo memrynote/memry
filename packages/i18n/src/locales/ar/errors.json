@@ -209,7 +209,8 @@
     "onlyCalendarSourcesRetryable": "يمكن إعادة المحاولة لمصادر التقويم فقط",
     "invalidProviderSettings": "إعدادات مزوّد التقويم غير صالحة",
     "getExternalEventFailed": "تعذّر تحميل هذا الحدث. لا يزال في تقويمك؛ حاول فتحه مرة أخرى.",
-    "listLinkedNotesFailed": "تعذّر تحميل الملاحظات المرتبطة بهذا الحدث."
+    "listLinkedNotesFailed": "تعذّر تحميل الملاحظات المرتبطة بهذا الحدث.",
+    "getRepeatSupportFailed": "تعذّر التحقق مما إذا كان هذا الحدث يمكن أن يتكرر. لم يتغير حدثك."
   },
   "canvasFolder": {
     "exists": "يوجد مجلد لوحات بهذا الاسم هنا بالفعل.",

@@ -87,7 +87,8 @@
     "remove-from-project": "Ta bort från {project}",
     "project-update-failed": "Det gick inte att uppdatera händelsens projekt",
     "color": "Färg",
-    "default-color": "Standardfärg"
+    "default-color": "Standardfärg",
+    "repeat-blocked": "{provider} kan ännu inte behålla ändringar av en enskild förekomst, så händelser som hamnar där upprepas inte. Välj memrynotes kalender för att göra händelsen återkommande."
   },
   "delete-dialog": {
     "title": "Radera händelsen?",
@@ -231,7 +232,10 @@
       "could-not-reschedule": "Det gick inte att planera om uppgiften",
       "could-not-remove-due-date": "Det gick inte att ta bort förfallodatumet",
       "could-not-open-note": "Det gick inte att öppna anteckningen"
-    }
+    },
+    "change-due": "Förfaller {due}. Ändra datum eller tid",
+    "change-series-time": "Förfaller {due}. Ändra tiden för alla förekomster",
+    "series-time-hint": "Det här är en senare förekomst. Tiden gäller för alla förekomster av uppgiften."
   },
   "eventNotes": {
     "heading": "Anteckningar",
@@ -392,5 +396,15 @@
     "caldav": {
       "name": "CalDAV"
     }
+  },
+  "event-scope": {
+    "edit-title": "Redigera återkommande händelse",
+    "delete-title": "Ta bort återkommande händelse",
+    "description": "Välj vilka förekomster av den här återkommande händelsen som ändringen gäller.",
+    "this": "Den här händelsen",
+    "following": "Den här och följande händelser",
+    "all": "Alla händelser",
+    "confirm": "OK",
+    "move-failed": "Det gick inte att flytta den återkommande händelsen. Den är oförändrad."
   }
 }

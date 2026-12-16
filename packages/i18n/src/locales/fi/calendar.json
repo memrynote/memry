@@ -87,7 +87,8 @@
     "remove-from-project": "Poista projektista {project}",
     "project-update-failed": "Tapahtuman projektin päivittäminen epäonnistui",
     "color": "Väri",
-    "default-color": "Oletusväri"
+    "default-color": "Oletusväri",
+    "repeat-blocked": "{provider} ei vielä pysty säilyttämään yksittäiseen esiintymään tehtyjä muutoksia, joten sinne tallennetut tapahtumat eivät toistu. Valitse memrynoten kalenteri, niin tapahtuma toistuu."
   },
   "delete-dialog": {
     "title": "Poistetaanko tapahtuma?",
@@ -231,7 +232,10 @@
       "could-not-reschedule": "Tehtävän ajankohdan muuttaminen epäonnistui",
       "could-not-remove-due-date": "Eräpäivän poistaminen epäonnistui",
       "could-not-open-note": "Muistiinpanon avaaminen epäonnistui"
-    }
+    },
+    "change-due": "Määräaika {due}. Vaihda päivä tai aika",
+    "change-series-time": "Määräaika {due}. Vaihda kaikkien esiintymien aika",
+    "series-time-hint": "Tämä on myöhempi esiintymä. Sen aika koskee kaikkia tehtävän esiintymiä."
   },
   "eventNotes": {
     "heading": "Muistiinpanot",
@@ -392,5 +396,15 @@
     "caldav": {
       "name": "CalDAV"
     }
+  },
+  "event-scope": {
+    "edit-title": "Muokkaa toistuvaa tapahtumaa",
+    "delete-title": "Poista toistuva tapahtuma",
+    "description": "Valitse, mihin tämän toistuvan tapahtuman esiintymiin muutos vaikuttaa.",
+    "this": "Tämä tapahtuma",
+    "following": "Tämä ja seuraavat tapahtumat",
+    "all": "Kaikki tapahtumat",
+    "confirm": "OK",
+    "move-failed": "Toistuvaa tapahtumaa ei voitu siirtää. Se on ennallaan."
   }
 }

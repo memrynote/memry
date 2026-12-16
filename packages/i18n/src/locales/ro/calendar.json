@@ -87,7 +87,8 @@
     "remove-from-project": "Elimină din {project}",
     "project-update-failed": "Nu s-a putut actualiza proiectul evenimentului",
     "color": "Culoare",
-    "default-color": "Culoare implicită"
+    "default-color": "Culoare implicită",
+    "repeat-blocked": "{provider} nu poate păstra încă modificările unei singure apariții, deci evenimentele salvate acolo nu se repetă. Alege calendarul memrynote pentru ca acest eveniment să se repete."
   },
   "delete-dialog": {
     "title": "Ștergeți evenimentul?",
@@ -231,7 +232,10 @@
       "could-not-reschedule": "Nu s-a putut reprograma sarcina",
       "could-not-remove-due-date": "Nu s-a putut elimina termenul",
       "could-not-open-note": "Nu s-a putut deschide notița"
-    }
+    },
+    "change-due": "Termen {due}. Schimbă data sau ora",
+    "change-series-time": "Termen {due}. Schimbă ora tuturor aparițiilor",
+    "series-time-hint": "Aceasta este o apariție ulterioară. Ora ei se aplică tuturor aparițiilor sarcinii."
   },
   "eventNotes": {
     "heading": "Notițe",
@@ -392,5 +396,15 @@
     "caldav": {
       "name": "CalDAV"
     }
+  },
+  "event-scope": {
+    "edit-title": "Editează evenimentul recurent",
+    "delete-title": "Șterge evenimentul recurent",
+    "description": "Alege la ce apariții ale acestui eveniment recurent se aplică modificarea.",
+    "this": "Acest eveniment",
+    "following": "Acest eveniment și cele următoare",
+    "all": "Toate evenimentele",
+    "confirm": "OK",
+    "move-failed": "Evenimentul recurent nu a putut fi mutat. Nu a fost modificat."
   }
 }

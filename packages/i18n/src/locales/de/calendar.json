@@ -87,7 +87,8 @@
     "remove-from-project": "Aus {project} entfernen",
     "project-update-failed": "Das Projekt des Termins konnte nicht aktualisiert werden",
     "color": "Farbe",
-    "default-color": "Standardfarbe"
+    "default-color": "Standardfarbe",
+    "repeat-blocked": "{provider} kann Änderungen an einem einzelnen Termin noch nicht speichern, daher werden dort abgelegte Termine nicht wiederholt. Wähle den memrynote-Kalender, damit sich dieser Termin wiederholt."
   },
   "delete-dialog": {
     "title": "Termin löschen?",
@@ -231,7 +232,10 @@
       "could-not-reschedule": "Aufgabe konnte nicht neu geplant werden",
       "could-not-remove-due-date": "Das Fälligkeitsdatum konnte nicht entfernt werden",
       "could-not-open-note": "Notiz konnte nicht geöffnet werden"
-    }
+    },
+    "change-due": "Fällig {due}. Datum oder Uhrzeit ändern",
+    "change-series-time": "Fällig {due}. Uhrzeit aller Wiederholungen ändern",
+    "series-time-hint": "Dies ist eine spätere Wiederholung. Ihre Uhrzeit gilt für alle Wiederholungen der Aufgabe."
   },
   "eventNotes": {
     "heading": "Notizen",
@@ -392,5 +396,15 @@
     "caldav": {
       "name": "CalDAV"
     }
+  },
+  "event-scope": {
+    "edit-title": "Wiederkehrenden Termin bearbeiten",
+    "delete-title": "Wiederkehrenden Termin löschen",
+    "description": "Wähle, auf welche Termine dieser Serie sich die Änderung auswirkt.",
+    "this": "Dieser Termin",
+    "following": "Dieser und alle folgenden Termine",
+    "all": "Alle Termine",
+    "confirm": "OK",
+    "move-failed": "Der wiederkehrende Termin konnte nicht verschoben werden. Er ist unverändert."
   }
 }

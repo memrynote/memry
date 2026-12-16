@@ -87,7 +87,8 @@
     "remove-from-project": "Fjern fra {project}",
     "project-update-failed": "Kunne ikke oppdatere prosjektet for hendelsen",
     "color": "Farge",
-    "default-color": "Standardfarge"
+    "default-color": "Standardfarge",
+    "repeat-blocked": "{provider} kan ennå ikke beholde endringer i én enkelt forekomst, så hendelser som havner der, gjentas ikke. Velg memrynote-kalenderen for at denne hendelsen skal gjentas."
   },
   "delete-dialog": {
     "title": "Vil du slette hendelsen?",
@@ -231,7 +232,10 @@
       "could-not-reschedule": "Kunne ikke omplanlegge oppgaven",
       "could-not-remove-due-date": "Kunne ikke fjerne forfallsdatoen",
       "could-not-open-note": "Kunne ikke åpne notatet"
-    }
+    },
+    "change-due": "Frist {due}. Endre dato eller klokkeslett",
+    "change-series-time": "Frist {due}. Endre klokkeslettet for alle forekomster",
+    "series-time-hint": "Dette er en senere forekomst. Klokkeslettet gjelder for alle forekomster av oppgaven."
   },
   "eventNotes": {
     "heading": "Notater",
@@ -392,5 +396,15 @@
     "caldav": {
       "name": "CalDAV"
     }
+  },
+  "event-scope": {
+    "edit-title": "Rediger gjentakende hendelse",
+    "delete-title": "Slett gjentakende hendelse",
+    "description": "Velg hvilke forekomster av denne gjentakende hendelsen endringen gjelder for.",
+    "this": "Denne hendelsen",
+    "following": "Denne og følgende hendelser",
+    "all": "Alle hendelser",
+    "confirm": "OK",
+    "move-failed": "Kunne ikke flytte den gjentakende hendelsen. Den er uendret."
   }
 }

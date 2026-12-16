@@ -209,7 +209,8 @@
     "onlyCalendarSourcesRetryable": "Só é possível tentar novamente com fontes de calendário",
     "invalidProviderSettings": "Configurações do provedor de calendário inválidas",
     "getExternalEventFailed": "Não foi possível carregar este evento. Ele continua no seu calendário; tente abri-lo novamente.",
-    "listLinkedNotesFailed": "Não foi possível carregar as notas vinculadas a este evento."
+    "listLinkedNotesFailed": "Não foi possível carregar as notas vinculadas a este evento.",
+    "getRepeatSupportFailed": "Não foi possível verificar se este evento pode se repetir. Seu evento não foi alterado."
   },
   "canvasFolder": {
     "exists": "Já existe uma pasta de canvas com esse nome aqui.",

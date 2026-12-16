@@ -209,7 +209,8 @@
     "onlyCalendarSourcesRetryable": "רק מקורות לוח שנה ניתנים לניסיון חוזר",
     "invalidProviderSettings": "הגדרות לא תקינות של ספק לוח השנה",
     "getExternalEventFailed": "לא ניתן לטעון את האירוע הזה. הוא עדיין בלוח השנה שלך; אפשר לנסות לפתוח אותו שוב.",
-    "listLinkedNotesFailed": "לא ניתן לטעון את הפתקים המקושרים לאירוע הזה."
+    "listLinkedNotesFailed": "לא ניתן לטעון את הפתקים המקושרים לאירוע הזה.",
+    "getRepeatSupportFailed": "לא ניתן היה לבדוק אם אירוע זה יכול לחזור. האירוע שלכם לא השתנה."
   },
   "canvasFolder": {
     "exists": "כבר קיימת כאן תיקיית קנבסים בשם הזה.",

@@ -87,7 +87,8 @@
     "remove-from-project": "Remover de {project}",
     "project-update-failed": "Não foi possível atualizar o projeto do evento",
     "color": "Cor",
-    "default-color": "Cor padrão"
+    "default-color": "Cor padrão",
+    "repeat-blocked": "O {provider} ainda não consegue manter alterações em uma única ocorrência, então os eventos enviados para lá não se repetem. Escolha a agenda do memrynote para que este evento se repita."
   },
   "delete-dialog": {
     "title": "Excluir evento?",
@@ -231,7 +232,10 @@
       "could-not-reschedule": "Não foi possível reagendar a tarefa",
       "could-not-remove-due-date": "Não foi possível remover o prazo",
       "could-not-open-note": "Não foi possível abrir a nota"
-    }
+    },
+    "change-due": "Vence {due}. Alterar a data ou a hora",
+    "change-series-time": "Vence {due}. Alterar a hora de todas as ocorrências",
+    "series-time-hint": "Esta é uma ocorrência posterior. O horário vale para todas as ocorrências da tarefa."
   },
   "eventNotes": {
     "heading": "Notas",
@@ -392,5 +396,15 @@
     "caldav": {
       "name": "CalDAV"
     }
+  },
+  "event-scope": {
+    "edit-title": "Editar evento recorrente",
+    "delete-title": "Excluir evento recorrente",
+    "description": "Escolha a quais ocorrências deste evento recorrente a alteração se aplica.",
+    "this": "Este evento",
+    "following": "Este e os próximos eventos",
+    "all": "Todos os eventos",
+    "confirm": "OK",
+    "move-failed": "Não foi possível mover o evento recorrente. Ele não foi alterado."
   }
 }

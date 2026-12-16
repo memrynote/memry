@@ -87,7 +87,8 @@
     "remove-from-project": "הסרה מ-{project}",
     "project-update-failed": "לא ניתן היה לעדכן את הפרויקט של האירוע",
     "color": "צבע",
-    "default-color": "צבע ברירת מחדל"
+    "default-color": "צבע ברירת מחדל",
+    "repeat-blocked": "‏{provider} עדיין לא יכול לשמור שינויים במופע בודד, ולכן אירועים שנשמרים בו אינם חוזרים. בחרו ביומן של memrynote כדי שהאירוע הזה יחזור."
   },
   "delete-dialog": {
     "title": "למחוק את האירוע?",
@@ -231,7 +232,10 @@
       "could-not-reschedule": "לא ניתן היה לתזמן מחדש את המשימה",
       "could-not-remove-due-date": "לא ניתן היה להסיר את תאריך היעד",
       "could-not-open-note": "לא ניתן היה לפתוח את הפתק"
-    }
+    },
+    "change-due": "יעד {due}. שינוי התאריך או השעה",
+    "change-series-time": "יעד {due}. שינוי השעה של כל המופעים",
+    "series-time-hint": "זה מופע מאוחר יותר. השעה שלו חלה על כל מופעי המשימה."
   },
   "eventNotes": {
     "heading": "פתקים",
@@ -392,5 +396,15 @@
     "caldav": {
       "name": "CalDAV"
     }
+  },
+  "event-scope": {
+    "edit-title": "עריכת אירוע חוזר",
+    "delete-title": "מחיקת אירוע חוזר",
+    "description": "בחרו על אילו מופעים של האירוע החוזר הזה השינוי יחול.",
+    "this": "אירוע זה",
+    "following": "אירוע זה והאירועים הבאים",
+    "all": "כל האירועים",
+    "confirm": "אישור",
+    "move-failed": "לא ניתן היה להעביר את האירוע החוזר. הוא לא השתנה."
   }
 }

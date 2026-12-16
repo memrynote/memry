@@ -87,7 +87,8 @@
     "remove-from-project": "从 {project} 中移除",
     "project-update-failed": "无法更新日程所属的项目",
     "color": "颜色",
-    "default-color": "默认颜色"
+    "default-color": "默认颜色",
+    "repeat-blocked": "{provider} 暂时无法保留对单个日程的更改，因此保存到那里的活动不会重复。请选择 memrynote 日历，让此活动重复。"
   },
   "delete-dialog": {
     "title": "删除日程？",
@@ -231,7 +232,10 @@
       "could-not-reschedule": "无法重新安排任务",
       "could-not-remove-due-date": "无法移除截止日期",
       "could-not-open-note": "无法打开笔记"
-    }
+    },
+    "change-due": "截止 {due}。更改日期或时间",
+    "change-series-time": "截止 {due}。更改所有重复日程的时间",
+    "series-time-hint": "这是靠后的重复日程。其时间适用于该任务的所有重复日程。"
   },
   "eventNotes": {
     "heading": "笔记",
@@ -392,5 +396,15 @@
     "caldav": {
       "name": "CalDAV"
     }
+  },
+  "event-scope": {
+    "edit-title": "编辑重复活动",
+    "delete-title": "删除重复活动",
+    "description": "选择此更改应用于这个重复活动的哪些日程。",
+    "this": "此活动",
+    "following": "此活动及后续活动",
+    "all": "所有活动",
+    "confirm": "确定",
+    "move-failed": "无法移动重复活动。活动未更改。"
   }
 }

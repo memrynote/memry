@@ -87,7 +87,8 @@
     "remove-from-project": "Alisin sa {project}",
     "project-update-failed": "Hindi ma-update ang proyekto ng kaganapan",
     "color": "Kulay",
-    "default-color": "Default na kulay"
+    "default-color": "Default na kulay",
+    "repeat-blocked": "Hindi pa kayang itago ng {provider} ang mga pagbabago sa isang pag-uulit lang, kaya hindi umuulit ang mga event na mapupunta roon. Piliin ang kalendaryo ng memrynote para umulit ang event na ito."
   },
   "delete-dialog": {
     "title": "Tanggalin ang kaganapan?",
@@ -231,7 +232,10 @@
       "could-not-reschedule": "Hindi ma-reschedule ang gawain",
       "could-not-remove-due-date": "Hindi maalis ang takdang petsa",
       "could-not-open-note": "Hindi mabuksan ang tala"
-    }
+    },
+    "change-due": "Due {due}. Baguhin ang petsa o oras",
+    "change-series-time": "Due {due}. Baguhin ang oras ng bawat pag-uulit",
+    "series-time-hint": "Mas huling pag-uulit ito. Ang oras nito ay para sa bawat pag-uulit ng task."
   },
   "eventNotes": {
     "heading": "Mga tala",
@@ -392,5 +396,15 @@
     "caldav": {
       "name": "CalDAV"
     }
+  },
+  "event-scope": {
+    "edit-title": "I-edit ang paulit-ulit na event",
+    "delete-title": "Tanggalin ang paulit-ulit na event",
+    "description": "Piliin kung aling mga pag-uulit ng paulit-ulit na event na ito ang sasaklawin ng pagbabago.",
+    "this": "Ang event na ito",
+    "following": "Ang event na ito at ang mga susunod",
+    "all": "Lahat ng event",
+    "confirm": "OK",
+    "move-failed": "Hindi mailipat ang paulit-ulit na event. Hindi ito nabago."
   }
 }

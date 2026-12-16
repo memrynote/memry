@@ -87,7 +87,8 @@
     "remove-from-project": "Odstrániť z projektu {project}",
     "project-update-failed": "Nepodarilo sa aktualizovať projekt udalosti",
     "color": "Farba",
-    "default-color": "Predvolená farba"
+    "default-color": "Predvolená farba",
+    "repeat-blocked": "{provider} zatiaľ nevie uchovať zmeny jedného výskytu, takže sa udalosti uložené tam neopakujú. Ak chcete, aby sa udalosť opakovala, vyberte kalendár memrynote."
   },
   "delete-dialog": {
     "title": "Odstrániť udalosť?",
@@ -231,7 +232,10 @@
       "could-not-reschedule": "Nepodarilo sa preplánovať úlohu",
       "could-not-remove-due-date": "Nepodarilo sa odstrániť termín",
       "could-not-open-note": "Nepodarilo sa otvoriť poznámku"
-    }
+    },
+    "change-due": "Termín {due}. Zmeniť dátum alebo čas",
+    "change-series-time": "Termín {due}. Zmeniť čas všetkých výskytov",
+    "series-time-hint": "Toto je neskorší výskyt. Jeho čas platí pre všetky výskyty úlohy."
   },
   "eventNotes": {
     "heading": "Poznámky",
@@ -392,5 +396,15 @@
     "caldav": {
       "name": "CalDAV"
     }
+  },
+  "event-scope": {
+    "edit-title": "Upraviť opakujúcu sa udalosť",
+    "delete-title": "Odstrániť opakujúcu sa udalosť",
+    "description": "Vyberte, na ktoré výskyty tejto opakujúcej sa udalosti sa zmena vzťahuje.",
+    "this": "Táto udalosť",
+    "following": "Táto a nasledujúce udalosti",
+    "all": "Všetky udalosti",
+    "confirm": "OK",
+    "move-failed": "Opakujúcu sa udalosť sa nepodarilo presunúť. Zostala bez zmeny."
   }
 }
