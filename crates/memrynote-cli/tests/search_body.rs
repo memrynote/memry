@@ -196,6 +196,42 @@ fn a_rebuilt_index_reads_the_files_the_app_has_not_fed() {
     assert!(found(&app_data, &vault, "date").is_empty());
 }
 
+/// A file the index cannot read leaves its note indexed as before #7697, by title with an empty
+/// body, and every other note indexed: one unreadable file never fails the pass. The app's
+/// consumer, which reads the same file, reports it.
+#[cfg(unix)]
+#[test]
+fn an_unreadable_file_does_not_fail_the_index() {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    let (_tmp, app_data, vault) = sandbox();
+    let locked = cli(
+        &app_data,
+        &vault,
+        &["notes", "create", "Lockedtitle", "--content", "lockedbody"],
+    );
+    let other = cli(
+        &app_data,
+        &vault,
+        &["notes", "create", "Open", "--content", "openbody"],
+    );
+    let file = vault.join(locked["path"].as_str().unwrap());
+    std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o000)).unwrap();
+    drop_index(&vault);
+    let reindexed = cli(&app_data, &vault, &["vault", "reindex"]);
+    std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o644)).unwrap();
+    assert_eq!(reindexed["notes"], 2, "{reindexed}");
+    assert_eq!(
+        found(&app_data, &vault, "Lockedtitle"),
+        [locked["id"].as_str().unwrap()]
+    );
+    assert!(found(&app_data, &vault, "lockedbody").is_empty());
+    assert_eq!(
+        found(&app_data, &vault, "openbody"),
+        [other["id"].as_str().unwrap()]
+    );
+}
+
 fn identity(store: Arc<dyn SecureStore>) -> Option<Arc<dyn NoteIdentity>> {
     Some(NotesIdentity::new(store))
 }

@@ -63,16 +63,13 @@ pub(super) fn unfed_file_text(data: &Connection, id: &str) -> Result<Option<Stri
         Ok(_) => std::fs::read(&path),
         Err(error) => Err(error),
     };
-    let raw = match raw {
-        Ok(raw) => String::from_utf8_lossy(&raw).into_owned(),
-        // Not written yet, or gone: the walk or the watcher settles the row.
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-        Err(error) => {
-            return Err(StorageError::Failed {
-                what: format!("the file of {id} could not be read for indexing: {error}"),
-            });
-        }
+    // Not written yet, gone or unreadable: the walk or the watcher settles the row, and the
+    // consumer, which reads the same file, reports a read it could not make. One such file
+    // never fails the pass; its note keeps the empty body.
+    let Ok(raw) = raw else {
+        return Ok(None);
     };
+    let raw = String::from_utf8_lossy(&raw).into_owned();
     let body = split_frontmatter_block(&raw).body;
     let body = body.strip_prefix('\u{feff}').unwrap_or(body);
     // The feed refuses a large file too, and its note stays without a body.
