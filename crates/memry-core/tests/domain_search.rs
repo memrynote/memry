@@ -249,7 +249,7 @@ fn a_stopped_pass_keeps_its_batches_and_the_next_finishes_it() {
         calls.get() > total - 10
     };
     assert_eq!(
-        search::reindex_until(&data, &index, NOW, &late).expect("reindex"),
+        search::reindex_until(&data, &index, None, NOW, &late).expect("reindex"),
         None
     );
     let committed = fts_ids(&index);
@@ -261,7 +261,7 @@ fn a_stopped_pass_keeps_its_batches_and_the_next_finishes_it() {
     assert_eq!(watermark(&index, NOTES_WATERMARK_KEY), None);
     assert!(meta(&index, search::RESUME_KEY).is_some());
 
-    let done = search::reindex_until(&data, &index, NOW, &|| false)
+    let done = search::reindex_until(&data, &index, None, NOW, &|| false)
         .expect("reindex")
         .expect("not stopped");
     assert!(done.full);
@@ -294,7 +294,7 @@ fn a_note_written_behind_the_cursor_is_indexed_by_the_next_pass() {
             NOW,
         );
     }
-    let mut pass = search::ReindexPass::plan(&data, &index).expect("plan");
+    let mut pass = search::ReindexPass::plan(&data, &index, None).expect("plan");
     let first = pass.batch(&data, &index, NOW, &|| false).expect("batch");
     assert!(matches!(first, search::ReindexStep::More));
     put(&data, "note", "n0000", r#"{"title":"Gamma"}"#, NOW + 5);

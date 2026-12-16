@@ -39,6 +39,7 @@ use crate::domain::task_filter::locale_compare;
 use crate::domain::unlinked_mentions::{self, UnlinkedMention};
 use crate::domain::wiki_target;
 use crate::storage::{Db, open_index};
+use crate::sync::attachments::queue::VaultFiles;
 
 // Desktop folds notes and reads block references; iOS links none of it.
 #[cfg(feature = "markdown")]
@@ -128,6 +129,8 @@ pub struct Search {
     pub(crate) directory: PathBuf,
     /// `None` searches FTS alone.
     semantic: Option<Arc<SemanticSearch>>,
+    /// Desktop reads unfed notes through this vault reader. iOS has no vault folder.
+    pub(crate) files: Option<Arc<dyn VaultFiles>>,
 }
 
 impl Search {
@@ -139,15 +142,16 @@ impl Search {
         directory: &str,
         semantic: Option<Arc<SemanticSearch>>,
     ) -> Result<Self, StorageError> {
-        Self::over_reporting(data, pass, directory, semantic).map(|(search, _)| search)
+        Self::over_reporting(data, pass, directory, semantic, None).map(|(search, _)| search)
     }
 
-    /// [`Search::over`] plus the reason `index.db` was rebuilt, when it was.
+    /// [`Search::over`] with a vault reader and the reason `index.db` was rebuilt, if any.
     pub(crate) fn over_reporting(
         data: Db,
         pass: SharedPass,
         directory: &str,
         semantic: Option<Arc<SemanticSearch>>,
+        files: Option<Arc<dyn VaultFiles>>,
     ) -> Result<(Self, Option<String>), StorageError> {
         let directory = PathBuf::from(directory);
         let opened = open_index(&directory.join("index.db"))?;
@@ -158,13 +162,12 @@ impl Search {
                 pass,
                 directory,
                 semantic,
+                files,
             },
             opened.rebuild_reason,
         ))
     }
-}
 
-impl Search {
     /// The `index.db` handle, for the desktop e2e debug query. Not on the FFI surface.
     #[doc(hidden)]
     pub fn index_handle(&self) -> Db {

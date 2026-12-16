@@ -43,6 +43,7 @@ fn search_over(notes: usize) -> Search {
         pass: Default::default(),
         directory: PathBuf::new(),
         semantic: None,
+        files: None,
     }
 }
 
