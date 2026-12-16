@@ -73,6 +73,15 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v6
+        with: &lean-checkout
+          # Blobless and sparse, as on feat/tauri-v2 (#3713): 1.7 GB of the tree's 2 GB of blobs is
+          # marketing/ media that no job here reads. The full checkout took a median 73-85 s on the
+          # macOS jobs below and up to 174 s.
+          filter: blob:none
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/marketing/**
 
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@stable
@@ -136,6 +145,7 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v6
+        with: *lean-checkout
 
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@stable
@@ -200,6 +210,7 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v6
+        with: *lean-checkout
 
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@stable
