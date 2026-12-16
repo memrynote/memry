@@ -162,7 +162,7 @@ impl ReadwiseRuns {
         let leaves = OptionLeaves::of(input)?;
         let library = self.library();
         let settings = (library.open.vault)
-            .settings(library.notes.store.clone())
+            .settings(library.store.clone())
             .map_err(failed)?;
         // Before and after the write, so this write is judged against the stored options.
         self.flag_switched_on().map_err(failed)?;

@@ -17,6 +17,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use memry_core::api::errors::StorageError;
 use memry_core::domain::fold_chunks::ChunkKey;
+use memry_core::seams::secure_store::SecureStore;
 use tokio::runtime::Handle;
 use tokio::sync::broadcast::Receiver;
 use tokio::sync::broadcast::error::RecvError;
@@ -49,6 +50,7 @@ pub type OnUpdated = Arc<dyn Fn(&str) + Send + Sync>;
 
 pub struct FoldService {
     notes: Arc<NotesService>,
+    store: Arc<dyn SecureStore>,
     settings: SettingsService,
     backend: Arc<dyn FoldBackend>,
     runtime: Handle,
@@ -103,17 +105,21 @@ fn now_ms() -> i64 {
 impl FoldService {
     pub fn new(
         notes: Arc<NotesService>,
+        store: Arc<dyn SecureStore>,
         settings: SettingsService,
         backend: Arc<dyn FoldBackend>,
         runtime: Handle,
         on_updated: OnUpdated,
     ) -> Arc<Self> {
-        Self::with_idle(notes, settings, backend, runtime, on_updated, FOLD_IDLE)
+        Self::with_idle(
+            notes, store, settings, backend, runtime, on_updated, FOLD_IDLE,
+        )
     }
 
     /// [`Self::new`] with another idle window, for tests.
     pub fn with_idle(
         notes: Arc<NotesService>,
+        store: Arc<dyn SecureStore>,
         settings: SettingsService,
         backend: Arc<dyn FoldBackend>,
         runtime: Handle,
@@ -122,6 +128,7 @@ impl FoldService {
     ) -> Arc<Self> {
         Arc::new(Self {
             notes,
+            store,
             settings,
             backend,
             runtime,
@@ -477,7 +484,7 @@ impl FoldService {
         if let Some(note) = read::get(open, note_id, None)? {
             return Ok(Some(note.content));
         }
-        let writer = open.vault.notes_writer(self.notes.store.clone())?;
+        let writer = open.vault.notes_writer(self.store.clone())?;
         let Some(date) = writer.journal_date(note_id)? else {
             return Ok(None);
         };

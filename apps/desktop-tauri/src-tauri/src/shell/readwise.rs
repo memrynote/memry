@@ -126,6 +126,7 @@ fn build(app: &AppHandle<Wry>, open: &OpenVault) -> Result<Arc<ReadwiseRuns>, St
     let library = Library::new(
         open.clone(),
         notes,
+        managed::<Arc<DeviceIdentityStore>>(app, "device identity")?,
         managed::<Arc<EditorHost>>(app, "editor host")?,
         managed::<Arc<RemoteImages>>(app, "remote images")?,
         Arc::new(move || indexed.indexing().is_some()),

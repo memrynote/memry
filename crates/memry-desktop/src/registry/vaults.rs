@@ -233,17 +233,18 @@ impl VaultRegistry {
     }
 
     /// A vault was opened: registers it when new (first vault becomes the default), stamps
-    /// `lastOpened`, and makes it the current vault. Returns the stored entry.
+    /// `lastOpened`, and makes it the current vault. Returns the entry and whether it was new.
     pub fn record_open(
         &self,
         path: &str,
         now_ms: i64,
         note_count: u32,
-    ) -> Result<StoredVault, RegistryError> {
+    ) -> Result<(StoredVault, bool), RegistryError> {
         self.config.update(|map| {
             let existing = vault_objects(map)
                 .find(|o| path_of(o) == Some(path))
                 .and_then(to_stored);
+            let newly_registered = existing.is_none();
             let first = vault_objects(map).next().is_none();
             let stored = StoredVault {
                 path: path.to_owned(),
@@ -260,7 +261,7 @@ impl VaultRegistry {
             };
             upsert_in(map, &stored)?;
             map.insert("currentVault".into(), Value::String(path.to_owned()));
-            Ok::<_, RegistryError>(stored)
+            Ok::<_, RegistryError>((stored, newly_registered))
         })
     }
 

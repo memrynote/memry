@@ -1,3 +1,4 @@
+import type { CliInput } from "../cli/run";
 import { fields } from "./fields";
 
 /** The CLI's priorities by number: 0 none, 1 low, 2 medium, 3 high, 4 urgent. */
@@ -34,7 +35,45 @@ export function parseTasks(output: unknown): Task[] {
   return output.map(parseTask);
 }
 
-/** Parses one `TaskRecord`, the answer of `tasks get|create|update|done|reopen`. */
+/**
+ * The `undo` that `tasks done` prints: the `--stdin-json` input of `tasks undo-done`, sent back
+ * unchanged. Keys this parser does not know are kept verbatim (`crates/memrynote-cli/src/tasks.rs`).
+ */
+export type TaskUndo = CliInput & Record<string, unknown>;
+
+/** `tasks done`'s answer: the task, the occurrence a repeating task rolled to, and its `undo` (none when the completion wrote nothing). */
+export type Completion = { task: Task; nextId?: string; undo?: TaskUndo };
+
+/** An object whose `positionals` are strings and whose `flags`, when present, map to strings. */
+function isUndo(value: unknown): value is TaskUndo {
+  const undo = fields(value);
+  const positionals = undo.get("positionals");
+  const flags = undo.get("flags");
+  return (
+    Array.isArray(positionals) &&
+    positionals.every((item) => typeof item === "string") &&
+    (flags === undefined ||
+      (typeof flags === "object" &&
+        flags !== null &&
+        [...fields(flags).values()].every((item) => typeof item === "string")))
+  );
+}
+
+export function parseCompletion(output: unknown): Completion {
+  const field = fields(output);
+  const task = parseTask(output);
+  const nextId = fields(field.get("nextOccurrence")).get("id");
+  const undo = field.get("undo");
+  const readable = isUndo(undo);
+  if (!readable && undo !== null && undo !== undefined) console.warn(`tasks done ${task.id}: unreadable undo`, undo);
+  return {
+    task,
+    ...(typeof nextId === "string" && nextId !== "" ? { nextId } : {}),
+    ...(readable ? { undo } : {}),
+  };
+}
+
+/** Parses one `TaskRecord`, the answer of `tasks get|create|update|done|reopen|undo-done`. */
 export function parseTask(output: unknown): Task {
   const field = fields(output);
   const text = (key: string) => {

@@ -106,6 +106,8 @@ mod ai_structured;
 mod ai_structured_shapes;
 #[path = "app_edit.rs"]
 mod app_edit;
+#[path = "append_in_turn.rs"]
+mod append_in_turn;
 #[path = "attachment_actions.rs"]
 mod attachment_actions;
 #[path = "attachment_delete.rs"]
