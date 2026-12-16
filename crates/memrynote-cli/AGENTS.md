@@ -38,7 +38,7 @@ Desktop CI (`.github/workflows/desktop-ci.yml`) fails on a stale `manifest.json`
 
 ### Rust-only scenarios
 
-`rust-only/scenarios/` and `rust-only/expected/` hold the scenarios of additions the TypeScript CLI never had: `version`, `--stdin-json` and `search --query` (#4862). `generate.mjs` does not read them, and `tests/golden.rs` runs them like the others. A step's `stdin` is the text `--stdin-json` reads. Their expected output has no oracle: write it from the Rust output after checking each line, and change it only with the behaviour. When Step 43 (#3560) retires the generator, they join `scenarios/` and `expected/`.
+`rust-only/scenarios/` and `rust-only/expected/` hold the scenarios of additions the TypeScript CLI never had: `version`, `--stdin-json` and `search --query` (#4862), and `null` clearing the dates of `tasks update` (#7709). `generate.mjs` does not read them, and `tests/golden.rs` runs them like the others. A step's `stdin` is the text `--stdin-json` reads. Their expected output has no oracle: write it from the Rust output after checking each line, and change it only with the behaviour. When Step 43 (#3560) retires the generator, they join `scenarios/` and `expected/`.
 
 ## Behavior
 
