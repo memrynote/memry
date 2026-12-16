@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { parseNote } from "./model/note";
-import { hitLink, LatestSearch, queryTooLong, searchRequest } from "./search";
+import { hitLink, LatestSearch, queryTooLong, refreshAfterWrite, searchRequest, writeThenRefresh } from "./search";
+import type { Query } from "./search";
 
 vi.mock("@raycast/api", () => ({ getPreferenceValues: vi.fn() }));
 
@@ -85,5 +86,43 @@ describe("LatestSearch", () => {
     expect(signal?.aborted).toBe(true);
     only.resolve("late");
     expect(await run).toEqual({ stale: true });
+  });
+});
+
+describe("refreshAfterWrite", () => {
+  const reload = () => ({ recent: vi.fn(), search: vi.fn() });
+
+  it("reloads Recent Notes after every action, and the hits too when there is a query", () => {
+    const blank = reload();
+    refreshAfterWrite({ text: " ", type: "all" }, blank);
+    expect(blank.recent).toHaveBeenCalledOnce();
+    expect(blank.search).not.toHaveBeenCalled();
+
+    const typed = reload();
+    refreshAfterWrite({ text: "plan", type: "note" }, typed);
+    expect(typed.recent).toHaveBeenCalledOnce();
+    expect(typed.search).toHaveBeenCalledWith({ text: "plan", type: "note" });
+  });
+});
+
+describe("writeThenRefresh", () => {
+  it("searches the query typed while the write ran, not the one the row was drawn with", async () => {
+    const write = deferred<string>();
+    let current: Query = { text: "old", type: "all" };
+    const reload = { recent: vi.fn(), search: vi.fn() };
+    const run = writeThenRefresh(write.promise, () => current, reload);
+    current = { text: "new", type: "all" };
+    write.resolve("deleted");
+    expect(await run).toBe("deleted");
+    expect(reload.search).toHaveBeenCalledExactlyOnceWith({ text: "new", type: "all" });
+    expect(reload.recent).toHaveBeenCalledOnce();
+  });
+
+  it("refreshes after a failed write too, and rethrows", async () => {
+    const reload = { recent: vi.fn(), search: vi.fn() };
+    const run = writeThenRefresh(Promise.reject(new Error("gone")), () => ({ text: "x", type: "all" }), reload);
+    await expect(run).rejects.toThrow("gone");
+    expect(reload.recent).toHaveBeenCalledOnce();
+    expect(reload.search).toHaveBeenCalledOnce();
   });
 });

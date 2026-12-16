@@ -14,7 +14,7 @@ import {
   Toast,
 } from "@raycast/api";
 import { showFailureToast, useCachedPromise, usePromise } from "@raycast/utils";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { Cli } from "./cli/locate";
 import { readiness } from "./cli/readiness";
 import { performAction, ReadinessView } from "./cli/readiness-ui";
@@ -23,8 +23,17 @@ import { HIT_KINDS, hitKind } from "./model/search-hit";
 import type { HitKind, SearchHit } from "./model/search-hit";
 import { NoteActions } from "./note-actions";
 import { deleteNote, recentNotes } from "./notes";
-import { getNote, hitLink, LatestSearch, MAX_QUERY_CHARS, queryTooLong, searchHits } from "./search";
-import type { SearchType } from "./search";
+import {
+  getNote,
+  hitLink,
+  LatestSearch,
+  MAX_QUERY_CHARS,
+  queryTooLong,
+  refreshAfterWrite,
+  searchHits,
+  writeThenRefresh,
+} from "./search";
+import type { Query, Reload } from "./search";
 
 const KIND: Record<HitKind, { label: string; plural: string; icon: Icon }> = {
   note: { label: "Note", plural: "Notes", icon: Icon.Document },
@@ -47,12 +56,12 @@ export default function Command() {
   return <SearchList cli={ready.cli} />;
 }
 
-type Query = { text: string; type: SearchType };
-
 const without = (id: string) => (hits: SearchHit[]) => hits.filter((hit) => hit.id !== id);
 
 function SearchList({ cli }: { cli: Cli }) {
   const [query, setQuery] = useState<Query>({ text: "", type: "all" });
+  /** The query typed now, for a refresh that runs after a write the user kept typing through. */
+  const current = useRef(query);
   const [results, setResults] = useState<{ hits: SearchHit[]; searching: boolean }>({ hits: [], searching: false });
   const latest = useMemo(() => new LatestSearch(), []);
   useEffect(() => () => latest.cancel(), [latest]);
@@ -61,6 +70,7 @@ function SearchList({ cli }: { cli: Cli }) {
   });
 
   function search(next: Query) {
+    current.current = next;
     setQuery(next);
     // The CLI refuses longer text; running it would leave the previous hits on screen.
     if (!next.text.trim() || queryTooLong(next.text)) {
@@ -85,26 +95,24 @@ function SearchList({ cli }: { cli: Cli }) {
 
   const blank = query.text.trim() === "";
   const tooLong = queryTooLong(query.text);
-  /** Reloads what the list shows after a note action: the recent notes, or the hits of the query. */
-  const refresh = () => (blank ? recent.revalidate() : search(query));
+  const reload: Reload = { recent: () => recent.revalidate(), search };
+  const refresh = () => refreshAfterWrite(current.current, reload);
 
-  /** Removes the row at once, deletes after the destructive confirmation, then reloads; Cancel runs nothing. */
+  /** Removes the row from both lists at once, deletes after the destructive confirmation, then reloads; Cancel runs nothing. */
   const deleteHit = (hit: SearchHit) =>
     void (async () => {
       const change = without(hit.id);
       try {
         const result = await listWrite(
           () => deleteNote(cli, hit.id),
-          blank
-            ? (update) => recent.mutate(update, { optimisticUpdate: (rows) => rows && change(rows) })
-            : async (update) => {
-                setResults((previous) => ({ ...previous, hits: change(previous.hits) }));
-                try {
-                  return await update;
-                } finally {
-                  search(query);
-                }
-              },
+          (update) => {
+            setResults((previous) => ({ ...previous, hits: change(previous.hits) }));
+            const removed = recent.mutate(update, {
+              optimisticUpdate: (rows) => rows && change(rows),
+              shouldRevalidateAfter: false,
+            });
+            return writeThenRefresh(removed, () => current.current, reload);
+          },
           () =>
             confirmAlert({
               title: "Delete Note?",
