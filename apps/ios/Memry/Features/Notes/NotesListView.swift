@@ -168,7 +168,7 @@ struct NotesListView: View {
                                 // of every iterating container, because that is the
                                 // rule the destination registrations above depend on
                                 // and a source check enforces it literally.
-                                SortMenu(sort: $sort)
+                                NotesViewMenu(sort: $sort)
                             }
                             GlobalSearchToolbarItem()
                         }
@@ -255,6 +255,7 @@ struct NotesListView: View {
             await model.refresh()
         }
         .onChange(of: width, initial: true) { _, width in router.isSplit = width == .regular }
+        .modifier(NoteRowDetailsLoader(model: model))
     }
 }
 

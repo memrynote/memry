@@ -52,6 +52,7 @@ struct LiteralWikiLinkTests {
 
     @Test func a_table_cells_escaped_alias_pipe_is_not_part_of_the_target() {
         #expect(WikiTarget.literals(in: #"[[Dune\|book]]"#).map(\.target) == ["Dune"])
+        #expect(WikiTarget.literals(in: #"[[Dune\|book]] [[Arrakis]]"#).map(\.label) == ["book", "Arrakis"])
         #expect(WikiTarget.literals(in: "[[]] [[a|]] [[ok]]").map(\.target) == ["ok"])
     }
 

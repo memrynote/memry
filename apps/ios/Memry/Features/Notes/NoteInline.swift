@@ -140,7 +140,7 @@ enum NoteInline {
         }
         // `#tag` typed as text is a tag to desktop, so it reads and opens as
         // one here. Not inside code or a link, whose text is literal.
-        if run.marks.allSatisfy(Self.textOnlyMarks.contains) {
+        if isPlainText(run) {
             for match in HashTagText.matches(in: String(style.piece.characters)) {
                 guard let range = Range(match.range, in: style.piece) else { continue }
                 let ink = Tokens.Palette.color(nil, tag: match.tag)
@@ -150,6 +150,12 @@ enum NoteInline {
             }
         }
         return style.piece
+    }
+
+    /// Whether a run's text is plain text, which typed `#tags` and `[[links]]`
+    /// read as; code and links keep their characters literal.
+    static func isPlainText(_ run: InlineRun) -> Bool {
+        run.marks.allSatisfy(textOnlyMarks.contains)
     }
 
     /// The marks that leave a run's text plain text.
@@ -178,7 +184,9 @@ private struct RunStyle {
         switch mark {
         case "bold": font = (font ?? baseFont).bold()
         case "italic": font = (font ?? baseFont).italic()
-        case "code": font = Tokens.Typography.recoveryMaterial.font
+        // Monospaced at the size the run is drawn at, so code in a heading
+        // or a caption-sized preview keeps its line's size.
+        case "code": font = baseFont.monospaced()
         case "strike": piece.strikethroughStyle = .single
         case "underline": piece.underlineStyle = .single
         case "textColor":

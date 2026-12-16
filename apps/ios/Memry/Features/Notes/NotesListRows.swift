@@ -113,6 +113,7 @@ struct BrowseRowView: View {
     var openNote: ((String) -> Void)?
     /// Opens or closes several folders at once, for the folder menu.
     var setExpanded: (([String], Bool) -> Void)?
+    @AppStorage(NoteRowStyle.storageKey) private var rowStyle: NoteRowStyle = .compact
 
     private var isSelected: Bool {
         if case let .folder(path, _, _, _, _) = row.kind { return path == selectedFolder }
@@ -199,7 +200,7 @@ struct BrowseRowView: View {
             // `NotesListView.body`, which is what lets a restored path reach
             // the same screen without a row existing.
             NavigationLink(value: NoteRoute(id: note.id)) {
-                NoteRowLabel(row: row, note: note)
+                NoteRowLabel(row: row, note: note, style: rowStyle, detail: model.details[note.id])
             }
             .navigationLinkIndicatorVisibility(.hidden)
             .modifier(NoteRowActions(note: note, model: model))
@@ -208,22 +209,46 @@ struct BrowseRowView: View {
     }
 }
 
-/// One note line: the note's emoji, or a page glyph, and its title.
+/// One note line: the note's emoji, or a page glyph, and its title; in the
+/// detailed style (#6317), its date, tags and preview around the title.
 struct NoteRowLabel: View {
     let row: BrowseRow
     let note: NoteSummary
+    var style: NoteRowStyle = .compact
+    var detail: NoteRowDetail?
 
     var body: some View {
-        TreeRowLabel(
-            depth: row.depth,
-            disclosure: nil,
-            emoji: ProjectIconValue.emoji(note.emoji),
-            symbol: "doc",
-            symbolTint: Tokens.Text.tertiary.color,
-            title: row.title,
-            isPlaceholderTitle: row.isPlaceholderTitle,
-            isEmphasized: false
-        ) { EmptyView() }
+        switch style {
+        case .compact:
+            TreeRowLabel(
+                depth: row.depth,
+                disclosure: nil,
+                emoji: ProjectIconValue.emoji(note.emoji),
+                symbol: "doc",
+                symbolTint: Tokens.Text.tertiary.color,
+                title: row.title,
+                isPlaceholderTitle: row.isPlaceholderTitle,
+                isEmphasized: false
+            ) { EmptyView() }
+        case .detailed:
+            TreeRowLabel(
+                depth: row.depth,
+                disclosure: nil,
+                emoji: ProjectIconValue.emoji(note.emoji),
+                symbol: "doc",
+                symbolTint: Tokens.Text.tertiary.color,
+                alignment: .top,
+                title: {
+                    NoteRowDetailStack(
+                        title: row.title,
+                        isPlaceholderTitle: row.isPlaceholderTitle,
+                        date: NoteRowDetail.date(note.modifiedAt ?? note.createdAt),
+                        detail: detail
+                    )
+                },
+                trailing: { EmptyView() }
+            )
+        }
     }
 }
 
@@ -231,7 +256,9 @@ struct NoteRowLabel: View {
 /// level, a 16pt chevron slot, a 20pt icon slot and 6pt before the name.
 /// `disclosure` is `nil` for a row with nothing to open, which keeps an empty
 /// chevron slot so every icon in a level lines up.
-struct TreeRowLabel<Trailing: View>: View {
+/// `title` is the name by default (`TreeRowTitle`); a detailed note row puts
+/// its own column there.
+struct TreeRowLabel<Title: View, Trailing: View>: View {
     let depth: Int
     let disclosure: Bool?
     /// Drawn instead of `symbol` when present. `icon:` and `custom:` values
@@ -240,9 +267,9 @@ struct TreeRowLabel<Trailing: View>: View {
     let emoji: String?
     let symbol: String
     let symbolTint: Color
-    let title: String
-    let isPlaceholderTitle: Bool
-    let isEmphasized: Bool
+    /// How the chevron and icon line up with a title taller than one line.
+    var alignment: VerticalAlignment = .center
+    @ViewBuilder let title: () -> Title
     @ViewBuilder let trailing: () -> Trailing
 
     @ScaledMetric(relativeTo: .subheadline) private var indent: CGFloat = 16
@@ -254,7 +281,7 @@ struct TreeRowLabel<Trailing: View>: View {
     private var indentLimit: Int { 6 }
 
     var body: some View {
-        HStack(spacing: 0) {
+        HStack(alignment: alignment, spacing: 0) {
             Group {
                 if let disclosure {
                     Image(systemName: "chevron.forward")
@@ -278,10 +305,7 @@ struct TreeRowLabel<Trailing: View>: View {
             }
             .frame(width: iconSlot)
             .accessibilityHidden(true)
-            Text(title)
-                .font(Tokens.Typography.supporting.font.weight(isEmphasized ? .medium : .regular))
-                .foregroundStyle(isPlaceholderTitle ? Tokens.Text.secondary.color : Tokens.Text.primary.color)
-                .lineLimit(1)
+            title()
                 .padding(.leading, titleGap)
             Spacer(minLength: Tokens.Space.tight)
             trailing()
@@ -292,6 +316,45 @@ struct TreeRowLabel<Trailing: View>: View {
         .contentShape(.rect)
         .multilineTextAlignment(.leading)
         .accessibilityElement(children: .combine)
+    }
+}
+
+extension TreeRowLabel where Title == TreeRowTitle {
+    /// The one-line row: a name, regular, or medium when emphasized.
+    init(
+        depth: Int,
+        disclosure: Bool?,
+        emoji: String?,
+        symbol: String,
+        symbolTint: Color,
+        title: String,
+        isPlaceholderTitle: Bool,
+        isEmphasized: Bool,
+        @ViewBuilder trailing: @escaping () -> Trailing
+    ) {
+        self.init(
+            depth: depth,
+            disclosure: disclosure,
+            emoji: emoji,
+            symbol: symbol,
+            symbolTint: symbolTint,
+            title: { TreeRowTitle(text: title, isPlaceholder: isPlaceholderTitle, isEmphasized: isEmphasized) },
+            trailing: trailing
+        )
+    }
+}
+
+/// A tree row's name on one line.
+struct TreeRowTitle: View {
+    let text: String
+    let isPlaceholder: Bool
+    let isEmphasized: Bool
+
+    var body: some View {
+        Text(text)
+            .font(Tokens.Typography.supporting.font.weight(isEmphasized ? .medium : .regular))
+            .foregroundStyle(isPlaceholder ? Tokens.Text.secondary.color : Tokens.Text.primary.color)
+            .lineLimit(1)
     }
 }
 
