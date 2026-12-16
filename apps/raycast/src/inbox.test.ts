@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { itemsInView, snoozePresets, triage } from "./inbox";
+import { itemsInView, SNOOZE_PRESETS, triage } from "./inbox";
 import type { InboxItem } from "./model/inbox-item";
 import { parseInboxList } from "./model/inbox-item";
 import { goldenOutputs } from "./model/test-support";
@@ -54,10 +54,17 @@ describe("itemsInView", () => {
     expect(itemsInView(all, "snoozed")).toEqual([snoozed]);
     expect(itemsInView(all, "archived")).toEqual([archived, both]);
   });
+
+  it("sorts Archived by archive time, most recently archived first", () => {
+    const oldCapture = at("2026-12-01T09:00:00.000Z", { archivedAt: "2026-12-15T12:00:00.000Z" });
+    const newCapture = at("2026-12-10T09:00:00.000Z", { archivedAt: "2026-12-14T12:00:00.000Z" });
+    expect(itemsInView([newCapture, oldCapture], "archived")).toEqual([oldCapture, newCapture]);
+  });
 });
 
-describe("snoozePresets", () => {
-  const presets = () => Object.fromEntries(snoozePresets().map(({ title, until }) => [title, until.toISOString()]));
+describe("SNOOZE_PRESETS", () => {
+  const presets = () =>
+    Object.fromEntries(SNOOZE_PRESETS.map(({ title, until }) => [title, until(new Date()).toISOString()]));
 
   beforeEach(() => {
     // America/New_York moves to daylight time on Sunday 8 March 2026 at 02:00.
@@ -99,6 +106,15 @@ describe("snoozePresets", () => {
   it("takes Next Week to the Monday after, on a Monday", () => {
     vi.setSystemTime(new Date("2026-12-21T15:00:00.000Z")); // Monday 10:00 EST
     expect(presets()["Next Week"]).toBe("2026-12-28T14:00:00.000Z");
+  });
+
+  it("dates a preset when it is picked, not when the menu rendered", () => {
+    vi.setSystemTime(new Date("2026-12-16T15:00:00.000Z"));
+    const menu = SNOOZE_PRESETS;
+    vi.advanceTimersByTime(4 * 60 * 60 * 1000);
+    const later = menu.find(({ title }) => title === "Later Today");
+    expect(later?.until(new Date()).toISOString()).toBe("2026-12-16T22:00:00.000Z");
+    expect(later?.until(new Date()).getTime()).toBeGreaterThan(Date.now());
   });
 });
 

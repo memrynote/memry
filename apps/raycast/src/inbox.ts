@@ -20,14 +20,14 @@ export async function listInbox(cli: Cli): Promise<InboxItem[]> {
 }
 
 /**
- * The items of a view, newest first. A filed item is in none: the app files a capture by setting
+ * The items of a view, newest first ([`sortKey`]). A filed item is in none: the app files a capture by setting
  * `filedAt` and keeps the row. Inbox matches the app's own list (`crates/memry-core/src/domain/inbox/queries.rs`
  * `list_active`), Snoozed matches `inbox snoozed`, Archived every archived capture.
  */
 export function itemsInView(items: InboxItem[], view: InboxView): InboxItem[] {
   return items
     .filter((item) => !item.filedAt && IN_VIEW[view](item))
-    .toSorted((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
+    .toSorted((a, b) => Date.parse(sortKey(b, view)) - Date.parse(sortKey(a, view)));
 }
 
 const IN_VIEW: Record<InboxView, (item: InboxItem) => boolean> = {
@@ -85,19 +85,21 @@ export async function triage<T>(
   return { ran: true, value: await apply(run()) };
 }
 
-export type SnoozePreset = { title: string; until: Date };
+/** Archived is newest archive first, as the app and `inbox archived` sort it; the rest newest capture first. */
+const sortKey = (entry: InboxItem, view: InboxView) => (view === "archived" && entry.archivedAt) || entry.createdAt;
+
+/** A snooze preset; `until` dates it at the moment the user picks it. */
+export type SnoozePreset = { title: string; until: (now: Date) => Date };
+
+const at9 = (now: Date, daysAhead: number) => new Date(now.getFullYear(), now.getMonth(), now.getDate() + daysAhead, 9);
 
 /**
- * The snooze presets at `now`, in local time: Later Today is three hours on (past midnight when
- * it is late), Tomorrow is 09:00 tomorrow, Next Week is 09:00 on the next Monday after today.
- * `Date`'s local constructor keeps 09:00 on the wall clock across a daylight-saving change.
+ * In local time: Later Today is three hours on (past midnight when it is late), Tomorrow is 09:00
+ * tomorrow, Next Week is 09:00 on the next Monday after today. `Date`'s local constructor keeps
+ * 09:00 on the wall clock across a daylight-saving change.
  */
-export function snoozePresets(now = new Date()): SnoozePreset[] {
-  const at9 = (daysAhead: number) => new Date(now.getFullYear(), now.getMonth(), now.getDate() + daysAhead, 9);
-  const toMonday = (8 - now.getDay()) % 7 || 7;
-  return [
-    { title: "Later Today", until: new Date(now.getTime() + 3 * 60 * 60 * 1000) },
-    { title: "Tomorrow", until: at9(1) },
-    { title: "Next Week", until: at9(toMonday) },
-  ];
-}
+export const SNOOZE_PRESETS: SnoozePreset[] = [
+  { title: "Later Today", until: (now) => new Date(now.getTime() + 3 * 60 * 60 * 1000) },
+  { title: "Tomorrow", until: (now) => at9(now, 1) },
+  { title: "Next Week", until: (now) => at9(now, (8 - now.getDay()) % 7 || 7) },
+];

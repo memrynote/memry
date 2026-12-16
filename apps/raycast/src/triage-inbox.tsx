@@ -26,7 +26,7 @@ import {
   listInbox,
   setState,
   snooze,
-  snoozePresets,
+  SNOOZE_PRESETS,
   triage,
 } from "./inbox";
 import type { InboxView } from "./inbox";
@@ -207,8 +207,8 @@ function ItemActions({ cli, item, view, act }: { cli: Cli; item: InboxItem; view
       />
       {view !== "archived" && (
         <ActionPanel.Submenu title="Snooze" icon={Icon.Clock} shortcut={{ modifiers: ["cmd", "shift"], key: "l" }}>
-          {snoozePresets().map(({ title, until }) => (
-            <Action key={title} title={title} onAction={() => snoozeTo(until)} />
+          {SNOOZE_PRESETS.map(({ title, until }) => (
+            <Action key={title} title={title} onAction={() => snoozeTo(until(new Date()))} />
           ))}
           <Action.PickDate title="Pick Date…" onChange={(date) => date && snoozeTo(date)} />
         </ActionPanel.Submenu>

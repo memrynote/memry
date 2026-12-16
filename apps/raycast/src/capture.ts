@@ -34,7 +34,16 @@ export const NO_BROWSER_EXTENSION = {
 
 export const NO_ACTIVE_TAB = "No browser tab is active";
 
-/** The active tab's URL; with several browser windows, the first window's. */
-export function activeTabUrl(tabs: { url: string; active: boolean }[]): string | undefined {
-  return tabs.find((tab) => tab.active && tab.url.trim() !== "")?.url;
+export const NOT_A_WEB_PAGE = "This tab is not a web page";
+
+/**
+ * The tab to capture: the first active http(s) tab. `getTabs()` has one active tab per window and
+ * no focused-window flag, so a browser page (`chrome://newtab`) in one window gives way to a web
+ * page in another.
+ */
+export function tabToCapture(tabs: { url: string; active: boolean }[]): { url: string } | { failure: string } {
+  const active = tabs.filter((tab) => tab.active);
+  if (active.length === 0) return { failure: NO_ACTIVE_TAB };
+  const url = active.map((tab) => tab.url.trim()).find((href) => /^https?:\/\//i.test(href) && URL.canParse(href));
+  return url ? { url } : { failure: NOT_A_WEB_PAGE };
 }
