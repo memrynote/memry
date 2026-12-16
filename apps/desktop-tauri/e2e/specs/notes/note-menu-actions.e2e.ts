@@ -200,12 +200,6 @@ test('the bookmark toggle adds the note to the Bookmarks list and removes it aga
   expect(await getNote(page, note.id)).not.toBeNull()
 })
 
-// The toolbar's own state is read after a relaunch. Right after the click it stayed "Add bookmark"
-// for 60 s on 2 of 3 Windows x64 attempts (run 48263227204). The likely cause is a missed event:
-// the click creates the entry, the page's `useIsBookmarked` re-subscribes for the new entry id,
-// and a Tauri `listen` registers asynchronously, so the `bookmarks:created` event can arrive
-// before the new subscription and after its `isBookmarked` read. The entry, the bookmark and the
-// sidebar row are what #3547 asks for.
 test('bookmarking an empty journal day creates the entry and lists it in the sidebar', async ({
   app,
   page,
@@ -226,6 +220,8 @@ test('bookmarking an empty journal day creates the entry and lists it in the sid
   ).bookmarks.filter((bookmark) => bookmark.itemExists).length
 
   await page.getByRole('button', { name: 'Add bookmark', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Remove bookmark', exact: true })).toBeVisible()
+  await page.screenshot({ path: 'test-results/e2e/empty-journal-bookmarked.png' })
 
   await expect.poll(async () => (await journalEntry(page, date))?.id ?? null).not.toBeNull()
   const entryId = (await journalEntry(page, date))?.id ?? ''

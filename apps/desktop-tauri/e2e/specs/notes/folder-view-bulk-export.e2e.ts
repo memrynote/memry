@@ -1,12 +1,4 @@
-// Bulk export from the folder view stops at the first cancelled save (#3551, A8). The bulk bar's
-// Export asks one save dialog per selected row, in selection order, and a cancel ends the run:
-// Electron `apps/desktop/src/renderer/src/pages/folder-view.tsx:949-953` (matched the English
-// error text), Tauri `pages/folder-view.tsx:957-961` (matches `code === 'cancelled'`). Three rows
-// are selected and the save dialogs answer [first.html, cancel, third.html]: the first row is
-// written, nothing else is, and no toast shows. A second run, whose second dialog is a cancel,
-// takes the answer the first run left queued, so the third dialog of the first run was never asked.
-// The save dialogs are answered from the e2e dialog queue; an empty answer is a cancel.
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -29,10 +21,7 @@ const clickBulkExport = (page: Page) =>
     .getByRole('button', { name: 'Export', exact: true })
     .click()
 
-test('a cancelled save stops the bulk export: one file, no toast, the next dialog never asked', async ({
-  app,
-  page
-}) => {
+async function selectNotesForBulkExport(page: Page) {
   await vaultOpen(page)
   const id = unique()
   const folder = `BulkExport${id}`
@@ -50,7 +39,43 @@ test('a cancelled save stops the bulk export: one file, no toast, the next dialo
     await box.click({ force: true })
     await expect(box).toBeChecked()
   }
+  return titles
+}
 
+test('reports a failed write and still exports the remaining selected notes', async ({
+  app,
+  page
+}) => {
+  const [firstTitle, , thirdTitle] = await selectNotesForBulkExport(page)
+  const dir = mkdtempSync(join(tmpdir(), 'memry-bulk-export-'))
+  try {
+    const first = join(dir, 'first.html')
+    const blocked = join(dir, 'blocked.html')
+    const third = join(dir, 'third.html')
+    mkdirSync(blocked) // A directory cannot be overwritten by the HTML writer.
+    await pushSave(app, [first])
+    await pushSave(app, [blocked])
+    await pushSave(app, [third])
+    await clickBulkExport(page)
+
+    await expect
+      .poll(() => (existsSync(third) ? readFileSync(third, 'utf8') : ''), { timeout: 15_000 })
+      .toContain(heading(thirdTitle))
+    expect(readFileSync(first, 'utf8')).toContain(heading(firstTitle))
+    expect(readdirSync(blocked)).toEqual([])
+    await expect(
+      page.locator('[data-sonner-toast][data-type="error"]').filter({ hasText: 'Export failed' })
+    ).toBeVisible()
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('a cancelled save stops the bulk export: one file, no toast, the next dialog never asked', async ({
+  app,
+  page
+}) => {
+  const titles = await selectNotesForBulkExport(page)
   const dir = mkdtempSync(join(tmpdir(), 'memry-bulk-export-'))
   try {
     const first = join(dir, 'first.html')
