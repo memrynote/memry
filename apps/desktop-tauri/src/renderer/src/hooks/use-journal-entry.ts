@@ -641,6 +641,14 @@ export function useJournalEntry(
       if (currentDateRef.current === currentDate) {
         setIsSaving(false)
       }
+      // Typing or tags whose save ran into this one (`isSavingRef` above) go out after it (#7760).
+      const pending = pendingContentRef.current !== null || pendingTagsRef.current !== null
+      if (saved && pending && liveDateRef.current === currentDate && !saveTimerRef.current) {
+        saveTimerRef.current = setTimeout(() => {
+          saveTimerRef.current = null
+          void performSaveRef.current()
+        }, AUTO_SAVE_DELAY_MS)
+      }
       // Typing made since, or a day the page moved to, drops the read (`readDayAgain`). The
       // typing is newer than the outside edit, and its save goes over it.
       const told = outsideDuringSaveRef.current
@@ -658,6 +666,7 @@ export function useJournalEntry(
       clearTimeout(saveTimerRef.current)
     }
     saveTimerRef.current = setTimeout(() => {
+      saveTimerRef.current = null
       void performSave()
     }, AUTO_SAVE_DELAY_MS)
   }, [performSave])

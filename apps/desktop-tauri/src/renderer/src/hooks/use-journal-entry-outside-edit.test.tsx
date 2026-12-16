@@ -399,6 +399,64 @@ describe('useJournalEntry: outside edits of the open day', () => {
 
   // The page opens a cached day on the cache's text. An outside edit made while it showed
   // another day sent it no event: `useJournalChangeEvents` only marks that day's query stale.
+  // The debounce of typing made during a save fires while it runs, and saves nothing then (#7760).
+  describe('typing debounced while a save ran', () => {
+    it('is sent once that save answers, and once only', async () => {
+      const { result } = await mount()
+      const save = holdNextSave()
+      await startSave(result, 'Typed in the app')
+      act(() => {
+        result.current.updateContent('Typed in the app and more')
+      })
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1_000)
+      })
+      expect(updateEntry).toHaveBeenCalledTimes(1)
+
+      await save.finish('Typed in the app')
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1_000)
+      })
+      expect(updateEntry).toHaveBeenCalledTimes(2)
+      expect(updateEntry).toHaveBeenLastCalledWith({
+        date: DAY,
+        content: 'Typed in the app and more'
+      })
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(60_000)
+      })
+
+      expect(updateEntry).toHaveBeenCalledTimes(2)
+      expect(result.current.isDirty).toBe(false)
+    })
+
+    it('keeps the tags set during that save', async () => {
+      const { result } = await mount()
+      const save = holdNextSave()
+      await startSave(result, 'Typed in the app')
+      act(() => {
+        result.current.updateContent('Typed in the app and more')
+        result.current.updateTags(['work'])
+      })
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1_000)
+      })
+
+      await save.finish('Typed in the app')
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1_000)
+      })
+
+      expect(updateEntry).toHaveBeenCalledTimes(2)
+      expect(updateEntry).toHaveBeenLastCalledWith({
+        date: DAY,
+        content: 'Typed in the app and more',
+        tags: ['work']
+      })
+      expect(result.current.isDirty).toBe(false)
+    })
+  })
+
   describe('a day the page opens from its cache', () => {
     it('takes an outside edit made to the prefetched next day', async () => {
       const hook = await mount()
