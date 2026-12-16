@@ -5,7 +5,7 @@ This page is for the Tauri app in `apps/desktop-tauri`: a Tauri v2 shell over th
 ## Prerequisites
 
 - Node 24 (`.nvmrc`) and the pnpm version in the root `package.json` (`packageManager`).
-- The Rust toolchain pinned in `crates/rust-toolchain.toml`. Entering `crates/` installs it with rustup.
+- The Rust toolchain pinned in the root `rust-toolchain.toml`. rustup installs it on the first cargo run anywhere in the checkout.
 - macOS: Xcode command line tools.
 - Windows: the Visual Studio C++ build tools and WebView2, which Windows 11 includes.
 - Linux: `libwebkit2gtk-4.1-dev libsoup-3.0-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev libxdo-dev libsecret-1-dev libfontconfig1-dev patchelf`.

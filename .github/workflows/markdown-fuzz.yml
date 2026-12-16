@@ -140,7 +140,7 @@ jobs:
       - name: Seed the corpus from the committed vectors
         run: node scripts/markdown-fuzz-seeds.mjs
 
-      # crates/rust-toolchain.toml pins stable for everything under crates/, so
+      # rust-toolchain.toml pins stable for the whole checkout, so
       # cargo would ignore the nightly installed above (and its -Z flags fail).
       - name: Install cargo-fuzz
         env:
