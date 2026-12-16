@@ -14,7 +14,7 @@ This directory owns the native iOS app, a SwiftUI shell over the Rust core in [c
 
 ## Build and simulators
 
-- After a core change, run `crates/memry-core/build-xcframework.sh` before building, or Swift links against a stale core. `pnpm dev:mobile` does this first.
+- After a core change, run `crates/memry-core/build-xcframework.sh` before building, or Swift links against a stale core. With no argument (and with `--release`, as CI and TestFlight run it) it builds all three slices. `build-xcframework.sh aarch64-apple-ios-sim` builds only the simulator slice of an Apple Silicon Mac, `x86_64-apple-ios` that of an Intel Mac, and `aarch64-apple-ios` only the device slice. `pnpm dev:mobile` builds its simulator slice first, and `pnpm dev:mobile:device` the device slice. A build for a destination whose slice is missing fails at `import memry_coreFFI` with an error naming the command that builds it.
 - Agents build, test, and install only on `-destination 'platform=iOS Simulator,name=iPhone 17'`. `iPhone 17 Pro` runs Kaan's `pnpm dev:mobile` session, and any `xcodebuild test` or `simctl install` there kills his running app. Never touch it.
 - For iPad, agents use `iPad Air 13-inch (M4)` (large) and `iPad mini (A17 Pro)` (small).
 - There is no pnpm entry point for tests. Use `xcodebuild` with the `Memry` scheme:

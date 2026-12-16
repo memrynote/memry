@@ -36,7 +36,7 @@ select choice in "${devices[@]}"; do [ -n "${choice:-}" ] && break; done
 udid="${choice%%$'\t'*}"
 fi
 
-"$repo_root/crates/memry-core/build-xcframework.sh"
+source "$repo_root/scripts/dev-mobile-build.sh" aarch64-apple-ios
 
 cd "$repo_root/apps/ios"
 derived="$repo_root/apps/ios/build/device"
@@ -46,6 +46,7 @@ team_args=()
 xcodebuild -project Memry.xcodeproj -scheme Memry -configuration Debug \
   -destination "id=$udid" -derivedDataPath "$derived" \
   -allowProvisioningUpdates ${team_args[@]+"${team_args[@]}"} build
+exec 9>&-
 
 app="$derived/Build/Products/Debug-iphoneos/Memry.app"
 bundle_id="$(defaults read "$app/Info.plist" CFBundleIdentifier)"
