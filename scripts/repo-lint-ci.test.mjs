@@ -64,10 +64,15 @@ const lintJobs = [
     workflow: tauriCi,
     name: 'Desktop Tauri CI',
     starts: (() => {
+      const plan = capture(
+        tauriCi,
+        /^  plan:\n((?: {4}.*\n|\n)+)/m,
+        'the Desktop Tauri CI plan job'
+      )
       const include = new RegExp(
         capture(
-          tauriCi,
-          /include: '(\^\(apps\/desktop-tauri\/[^']+)'/,
+          plan,
+          /^ {8}id: paths\n {8}uses: \.\/\.github\/actions\/paths-changed\n {8}with:\n(?: {10}.*\n)*? {10}include: '([^'\n]+)'$/m,
           'the Desktop Tauri CI include regex'
         )
       )
