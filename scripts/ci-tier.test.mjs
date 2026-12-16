@@ -1040,11 +1040,10 @@ const scheduled = (scheduleTested = false) =>
     listed: false,
     scheduleTested
   })
-// Every Rust leg of the schedule: Apple Silicon stays one `all` job off a PR.
 const scheduledRust = [
   ...linuxRust,
   'ubuntu-22.04 models',
-  'macos-15 all',
+  ...macRust,
   ...windowsRust,
   'windows-2022 models',
   ...armRust,
@@ -1062,6 +1061,20 @@ const warmed = [
   'windows-2022 tests 1/10',
   'macos-15 tests 1/4'
 ]
+
+function assertWarmFull(out) {
+  const entries = rustLegEntries(out, true)
+  assert.deepEqual(entries.map(legName), [
+    ...scheduledRust,
+    ...warmed.filter((name) => !name.startsWith('macos-15 '))
+  ])
+  const mac = entries.filter((leg) => leg.os === 'macos-15')
+  assert.deepEqual(mac.filter((leg) => leg.writer).map(legName), [
+    'macos-15 seams',
+    'macos-15 tests 1/4'
+  ])
+  assert.deepEqual(mac.filter((leg) => leg.models).map(legName), ['macos-15 seams'])
+}
 
 describe('ci matrices', () => {
   const shell = 'crates/memry-desktop/src/shell/paths.rs'
@@ -1123,7 +1136,7 @@ describe('ci matrices', () => {
     ])
     assert.deepEqual(modelLegs(scheduled()), [
       'ubuntu-22.04 models',
-      'macos-15 all',
+      'macos-15 seams',
       'windows-2022 models',
       'windows-11-arm models'
     ])
@@ -1224,20 +1237,8 @@ describe('ci matrices', () => {
 
   it('builds everything but Intel for a full-ci PR and the schedule', () => {
     const fullCi = tier({ labels: 'full-ci', files: [shell], patches: {} })
-    // The PR splits its Apple Silicon leg; the schedule keeps it one job.
-    for (const [out, mac] of [
-      [fullCi, macRust],
-      [scheduled(), ['macos-15 all']]
-    ]) {
-      assert.deepEqual(rustLegs(out), [
-        ...linuxRust,
-        'ubuntu-22.04 models',
-        ...mac,
-        ...windowsRust,
-        'windows-2022 models',
-        ...armRust,
-        ...perfRust
-      ])
+    for (const out of [fullCi, scheduled()]) {
+      assert.deepEqual(rustLegs(out), scheduledRust)
       assert.deepEqual(tauriBuilds(out), fullTauri)
     }
   })
@@ -1619,7 +1620,7 @@ describe('ci tier after a merge into feat/tauri-v2', () => {
     assert.deepEqual(rustLegs(out), scheduledRust)
     assert.deepEqual(modelLegs(out), [
       'ubuntu-22.04 models',
-      'macos-15 all',
+      'macos-15 seams',
       'windows-2022 models',
       'windows-11-arm models'
     ])
@@ -1630,15 +1631,9 @@ describe('ci tier after a merge into feat/tauri-v2', () => {
     assert.deepEqual(tauriBuilds(again), [])
   })
 
-  // Criterion 3 of #7681: what `full-ci` would run on a PR, the schedule runs after the merge. Only the
-  // Apple Silicon split differs: a PR splits it, the schedule keeps it one job with the same steps.
   it('runs every leg of the full tier on the schedule', () => {
     const fullCi = tier({ labels: 'full-ci', files: code, patches: {} })
-    const unsplit = (names) => [
-      ...new Set(names.map((n) => (n.startsWith('macos-15 ') ? 'macos-15 all' : n)))
-    ]
-    const sorted = (names) => names.toSorted((a, b) => a.localeCompare(b))
-    assert.deepEqual(sorted(unsplit(rustLegs(fullCi))), sorted(rustLegs(scheduled())))
+    assert.deepEqual(rustLegEntries(fullCi), rustLegEntries(scheduled()))
     assert.deepEqual(tauriBuilds(scheduled()), tauriBuilds(fullCi))
     for (const key of ['swift', 'rust_linux_arm64', 'rust_models', 'rust_budget', 'e2e_models']) {
       assert.equal(scheduled()[key], fullCi[key], key)
@@ -1673,7 +1668,8 @@ describe('ci tier after a merge into feat/tauri-v2', () => {
       fullDue: true
     })
     assert.equal(dueWarm.post_merge, true)
-    assert.deepEqual(rustLegs(dueWarm, dueWarm.warm), [...scheduledRust, ...warmed])
+    assert.equal(dueWarm.warm, true)
+    assertWarmFull(dueWarm)
     // Read on a push to feat/tauri-v2 only.
     for (const args of [
       { files: code, patches: {} },
@@ -2510,7 +2506,7 @@ describe('ci tier cache-warm legs', () => {
     const covered = scheduled(true)
     assert.equal(covered.post_merge, 'covered')
     assert.deepEqual(rustLegs(covered, true), warmed)
-    assert.deepEqual(rustLegs(scheduled(false), true), [...scheduledRust, ...warmed])
+    assertWarmFull(scheduled(false))
   })
 
   it('gives each warm leg exactly the fast-tier PR leg it warms', () => {

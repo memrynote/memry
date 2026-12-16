@@ -44,8 +44,8 @@
 # runs 31 minutes on one runner, so a partition runs about 8, and the macOS pool ran up to 20 jobs
 # with no queue wait over a minute (27 Nov, 02:14 to 13:40 UTC). A dispatch splits it the same way:
 # as one `all` job it ran 77 minutes (run 47541696952: clippy 14, clippy e2e 7.7, the suite 54.6)
-# while every other leg ended by 37. Every other macOS leg (main pushes, PRs into main, the schedule,
-# Intel) stays one `all` job.
+# while every other leg ended by 37. Scheduled and promoted runs also split Apple Silicon: the
+# serial job exceeded two hours (#7791). Main pushes, PRs into main and Intel keep one `all` job.
 # rust-ci.yml's plan job moves the partitions (the legs with a `partition`) out of lint-and-test: the
 # Linux ones to rust-tests-linux, the others to the test-partitions job of their OS, which runs them
 # from the nextest archive that test-archive builds once per OS.
@@ -73,7 +73,7 @@ def seams($os): {os: $os, part: "seams", seams: true};
 def harness($os): {os: $os, part: "harness", harness: true};
 def models($os): {os: $os, part: "models", models: true};
 def budget($os): if $os == "ubuntu-22.04" then {os: $os, part: "budget", budget: true} else empty end;
-def split_mac: ($event == "pull_request" and (($ARGS.named.base // "") | . != "" and . != "main")) or $event == "workflow_dispatch";
+def split_mac: $post_merge == "true" or ($event == "pull_request" and (($ARGS.named.base // "") | . != "" and . != "main")) or $event == "workflow_dispatch";
 def partitions($os; $n): range(1; $n + 1) | {os: $os, part: "tests", partition: "\(.)/\($n)", tests: true};
 def mac_partitions: partitions("macos-15"; 4);
 def linux_groups: [
@@ -121,4 +121,9 @@ else
   + (if $win == "checks" then [lint("windows-2022"), seams("windows-2022")] elif $win == "tests" then [leg("windows-2022")] else [] end)
   + (if $mac == "checks" then [{os: "macos-15", part: "checks", lint: true, seams: true}] elif $mac == "tests" then [leg("macos-15")] else [] end)
 end
-) + (if ($ARGS.named.warm // "false") == "true" then warm_legs else [] end)
+) | if $ARGS.named.warm != "true" then .
+elif $post_merge == "true" then
+  # Reuse the full run's seams (including models) and first partition instead of running them twice.
+  map(if .os == "macos-15" and (.seams or .partition == "1/4") then . + {writer: true} else . end)
+  + (warm_legs | map(select(.os != "macos-15")))
+else . + warm_legs end

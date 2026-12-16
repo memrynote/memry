@@ -225,7 +225,7 @@ jobs:
     needs: plan
     if: ${{ !cancelled() && (needs.plan.outputs.post_merge != 'covered' || needs.plan.outputs.warm == 'true') && (needs.plan.outputs.paths == 'true' || needs.plan.result == 'failure') }}
     runs-on: ${{ matrix.os }}
-    # Each macOS leg runs every step in one job. With a cold cargo cache the Intel leg ran past 65
+    # The macOS `all` legs run every step in one job. With a cold cargo cache the Intel leg ran past 65
     # minutes (run 43392998324), and so does Apple Silicon: about 71 minutes of work, of which the
     # nextest suite alone is 11 of build and 24 of run (run 43766971845). A timed-out run saves no
     # cache, so the next run starts cold again. Warm, the Apple Silicon leg takes about 57 minutes.
@@ -482,17 +482,6 @@ jobs:
           FILTER=
           if [ "$NEXTEST_PROFILE" = scheduled ]; then FILTER=$(node ../scripts/check-quarantine.mjs --filter); fi
           cargo nextest run -p memry-core -p memry-desktop -p memry-media -p memry-tauri -p memry-test-kit -p memry-web -p xtask -p memrynote-cli --no-fail-fast --features memry-core/markdown ${FILTER:+-E "$FILTER"}
-
-      - name: Upload the JUnit report (schedule)
-        if: ${{ !cancelled() && (matrix.tests || matrix.seams || matrix.harness) && needs.plan.outputs.post_merge == 'true' }}
-        continue-on-error: true
-        uses: actions/upload-artifact@v4
-        with:
-          name: nextest-junit-${{ matrix.os }}-${{ strategy.job-index }}
-          # A tests leg runs one nextest step; a seams or harness leg keeps one report per step (see Test memry-ml).
-          path: ${{ matrix.tests && 'crates/target/nextest/scheduled/junit.xml' || format('{0}/nextest-junit/', runner.temp) }}
-          if-no-files-found: ignore
-          retention-days: 7
 
       # Linux runs the doctests in slice 1 of each group leg of rust-tests-linux, after its build (#7755).
       - name: Doctests
@@ -1116,6 +1105,17 @@ jobs:
         run: |
           cargo nextest run -p memry-desktop --test agent_mcp_client --run-ignored only --no-fail-fast
           [ "$NEXTEST_PROFILE" != scheduled ] || { mkdir -p "$RUNNER_TEMP/nextest-junit" && cp target/nextest/scheduled/junit.xml "$RUNNER_TEMP/nextest-junit/agent-mcp-client.xml"; }
+
+      - name: Upload the JUnit report (schedule)
+        if: ${{ !cancelled() && (matrix.tests || matrix.seams || matrix.harness) && needs.plan.outputs.post_merge == 'true' }}
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: nextest-junit-${{ matrix.os }}-${{ strategy.job-index }}
+          # A tests leg runs one nextest step; a seams or harness leg keeps one report per step (see Test memry-ml).
+          path: ${{ matrix.tests && 'crates/target/nextest/scheduled/junit.xml' || format('{0}/nextest-junit/', runner.temp) }}
+          if-no-files-found: ignore
+          retention-days: 7
 
       - name: Line ceilings
         if: matrix.lint && runner.os == 'Linux'
