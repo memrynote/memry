@@ -5,7 +5,7 @@ This directory owns the MemryNote Raycast extension (epic #4861), published to t
 ## Package
 
 - `apps/raycast` is a self-contained npm package with its own MIT `LICENSE` and a committed `package-lock.json`, because the Store builds it with npm inside this folder. It sits outside the pnpm workspace and imports only from its own folder and its npm dependencies.
-- Prettier formats this folder (`.prettierrc`) because `ray lint` checks it; root `oxfmt` skips it. Root `pnpm lint` (oxlint) still lints it.
+- Prettier formats this folder (`.prettierrc`) because `ray lint` checks it; root `oxfmt` skips it. Root `pnpm lint` skips it, because its `@raycast/api` types resolve only after `npm ci` here; after `npm ci`, run the same oxlint from the repo root with `OXLINT_RAYCAST=1 pnpm exec oxlint --deny-warnings apps/raycast`, as Raycast CI does.
 - `package.json` is the Raycast manifest. Steps of the epic edit its `commands[]` one at a time (serial group `raycast`).
 
 ## Layout
