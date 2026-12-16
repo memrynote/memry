@@ -18,8 +18,8 @@
 # all sharing one per-OS e2e build, so every platform runs the same spec groups. Beside them
 # `multis` parallel `multi: <n>` legs run `test:e2e:multi`, its two-device specs split by recorded
 # seconds. Runners are free and jobs start at once (0.1 min queue), so the legs are sized by time:
-# in the full runs of 16 Dec, macos-arm64's 4 shards took 31-38 min each and its second multi leg
-# 34, and they set the Desktop Tauri CI gate near 60 min; windows-arm64's 3 shards took 23-30, and
+# in the full runs of 16 Dec, macos-arm64's 4 shards took 20-38 min each and its second multi leg
+# 34, and they set the Desktop Tauri CI gate near 60 min; windows-arm64's 3 shards took 22-34, and
 # the second multi leg 28 on linux-x64 and 32 on windows-x64. 8 shards and 4 multi legs bring each
 # near half. No multi leg gets below the slowest two-device file (676 s, TWO_DEVICE_SECONDS).
 # windows-arm64 keeps one multi leg: it skips nearly every two-device spec and took 4-6 min.

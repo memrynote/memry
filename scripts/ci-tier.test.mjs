@@ -1005,13 +1005,13 @@ const armRust = [
   'windows-11-arm tests 6/6',
   'windows-11-arm models'
 ]
-// linux-x64 and windows-x64 run their e2e specs in eight LPT-balanced shards, macos-arm64 in four, windows-arm64 in three,
-// each platform plus parallel multi legs: two, and one on windows-arm64.
-const e2eShards = (platform, shards = 8, multis = 2) => [
+// Every platform runs its e2e specs in eight LPT-balanced shards, plus parallel multi legs: four,
+// and one on windows-arm64.
+const e2eShards = (platform, shards = 8, multis = 4) => [
   ...Array.from({ length: shards }, (_, i) => `${platform} e2e ${i + 1}`),
   ...Array.from({ length: multis }, (_, i) => `${platform} e2e multi ${i + 1}`)
 ]
-const macE2e = e2eShards('macos-arm64', 4)
+const macE2e = e2eShards('macos-arm64')
 const linuxTauri = ['linux-x64 debug', ...e2eShards('linux-x64')]
 // Every Tauri leg but Intel: the full tier of feat/tauri-v2 (`full-ci`, the schedule).
 const fullTauri = [
@@ -1020,7 +1020,7 @@ const fullTauri = [
   'windows-x64 debug',
   ...e2eShards('windows-x64'),
   'windows-arm64 debug',
-  ...e2eShards('windows-arm64', 3, 1),
+  ...e2eShards('windows-arm64', 8, 1),
   ...linuxTauri,
   'linux-arm64 debug',
   'linux-arm64 e2e'
