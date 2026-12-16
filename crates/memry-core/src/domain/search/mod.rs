@@ -60,7 +60,9 @@
 //! The core owns no markdown here either. `content` comes from
 //! `extract_text` over the body document (chapter 12 §12.1), which is the
 //! core's only document-to-text operation; this module writes no second
-//! extractor.
+//! extractor. A desktop note whose file the app has not fed into its empty
+//! document yet is read through the feed's converter into a scratch document
+//! first ([`unfed_file`], #7697).
 
 use std::collections::HashSet;
 

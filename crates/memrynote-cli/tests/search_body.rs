@@ -1,0 +1,245 @@
+//! The body text the command line writes is findable (#7697), through the real binary on a real
+//! vault. The command line writes a note's text to its file alone, and the app feeds the file
+//! into the note's document later; until then the index reads the file. A note whose document
+//! has a body (one the app made or fed) is indexed from the document, as before, and a later
+//! append to its file is found once the app has fed it.
+
+#[path = "../../memry-desktop/tests/device_key/mod.rs"]
+mod device_key;
+#[path = "../../memry-desktop/tests/vault_env/mod.rs"]
+mod vault_env;
+
+use std::io::Write as _;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output, Stdio};
+use std::sync::Arc;
+
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
+use memry_core::crypto::sodium;
+use memry_core::seams::secure_store::SecureStore;
+use memry_desktop::notes::create::NewNoteFile;
+use memry_desktop::notes::identity::NotesIdentity;
+use memry_desktop::notes::service::NotesService;
+use memry_desktop::seams::secure_store::DEVICE_PUBLIC_FILE;
+use memry_desktop::vault::consumer::identity::NoteIdentity;
+use serde_json::Value;
+use vault_env::Env;
+
+const DAY: &str = "2026-12-15";
+const DAY_ID: &str = "j2026-12-15";
+
+/// The public half of [`device_key::with_device_key`]'s key, as the app writes it.
+fn device_public() -> String {
+    let (public, _) = sodium::sign_seed_keypair(&[7u8; 32]).unwrap();
+    format!("{}\n", STANDARD.encode(public))
+}
+
+fn sandbox() -> (tempfile::TempDir, PathBuf, PathBuf) {
+    let tmp = tempfile::tempdir().unwrap();
+    let app_data = tmp.path().join("appdata");
+    std::fs::create_dir_all(&app_data).unwrap();
+    std::fs::write(app_data.join(DEVICE_PUBLIC_FILE), device_public()).unwrap();
+    let vault = tmp.path().join("vault");
+    std::fs::create_dir_all(&vault).unwrap();
+    (tmp, app_data, vault)
+}
+
+fn run(app_data: &Path, vault: &Path, args: &[&str], stdin: Option<&str>) -> Output {
+    let mut child = Command::new(env!("CARGO_BIN_EXE_memrynote-cli"))
+        .arg("--vault")
+        .arg(vault)
+        .arg("--json")
+        .args(args)
+        .env("MEMRY_APP_DATA_DIR", app_data)
+        .env(
+            "MEMRY_ELECTRON_PROFILE_DIR",
+            app_data.join("no-electron-profile"),
+        )
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("run memrynote-cli");
+    let mut pipe = child.stdin.take().unwrap();
+    pipe.write_all(stdin.unwrap_or_default().as_bytes())
+        .unwrap();
+    drop(pipe);
+    child.wait_with_output().expect("memrynote-cli output")
+}
+
+fn cli_in(app_data: &Path, vault: &Path, args: &[&str], stdin: Option<&str>) -> Value {
+    let out = run(app_data, vault, args, stdin);
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(out.status.success(), "{args:?} failed: {stderr}");
+    assert!(stderr.is_empty(), "{args:?} warned: {stderr}");
+    match out.stdout.is_empty() {
+        true => Value::Null,
+        false => serde_json::from_slice(&out.stdout).expect("JSON output"),
+    }
+}
+
+fn cli(app_data: &Path, vault: &Path, args: &[&str]) -> Value {
+    cli_in(app_data, vault, args, None)
+}
+
+/// The ids `search --query` answers for `word`.
+fn found(app_data: &Path, vault: &Path, word: &str) -> Vec<String> {
+    let hits = cli(app_data, vault, &["search", "--query", word]);
+    hits.as_array()
+        .expect("a list of hits")
+        .iter()
+        .map(|hit| hit["id"].as_str().unwrap().to_owned())
+        .collect()
+}
+
+/// Deletes `index.db`, so the next `vault reindex` rebuilds every row from `data.db` and the
+/// vault's files, and nothing a write indexed is left to find.
+fn drop_index(vault: &Path) {
+    let core = vault.join(".memry/core");
+    for name in ["index.db", "index.db-wal", "index.db-shm"] {
+        match std::fs::remove_file(core.join(name)) {
+            Err(error) if error.kind() != std::io::ErrorKind::NotFound => panic!("{error}"),
+            _ => {}
+        }
+    }
+}
+
+/// #7697's repro: a note made through `--stdin-json`, then `vault reindex`, finds its body word
+/// and its title; a journal day appended to, then a reindex, finds its word.
+#[test]
+fn the_7697_repro_finds_note_and_journal_bodies() {
+    let (_tmp, app_data, vault) = sandbox();
+    cli(&app_data, &vault, &["vault", "init"]);
+    let note = cli_in(
+        &app_data,
+        &vault,
+        &["--stdin-json", "notes", "create"],
+        Some(r#"{"positionals":["Zebra title"],"flags":{"content":"the xylophonic body word"}}"#),
+    );
+    let id = note["id"].as_str().unwrap().to_owned();
+    let reindexed = cli(&app_data, &vault, &["vault", "reindex"]);
+    assert_eq!(reindexed["notes"], 1, "{reindexed}");
+    assert_eq!(found(&app_data, &vault, "xylophonic"), [id.clone()]);
+    assert_eq!(found(&app_data, &vault, "Zebra"), [id]);
+
+    cli(
+        &app_data,
+        &vault,
+        &["journal", "append", DAY, "journalbodyword day"],
+    );
+    cli(&app_data, &vault, &["vault", "reindex"]);
+    assert_eq!(found(&app_data, &vault, "journalbodyword"), [DAY_ID]);
+}
+
+/// The write itself indexes: each word is found with no reindex, an append to a note or day the
+/// command line made included.
+#[test]
+fn a_command_line_write_is_found_with_no_reindex() {
+    let (_tmp, app_data, vault) = sandbox();
+    let note = cli(
+        &app_data,
+        &vault,
+        &["notes", "create", "Plain", "--content", "firstmarmot"],
+    );
+    let id = note["id"].as_str().unwrap().to_owned();
+    assert_eq!(found(&app_data, &vault, "firstmarmot"), [id.clone()]);
+    cli(
+        &app_data,
+        &vault,
+        &["notes", "update", &id, "--append", "secondnarwhal"],
+    );
+    assert_eq!(found(&app_data, &vault, "secondnarwhal"), [id.clone()]);
+    assert_eq!(found(&app_data, &vault, "firstmarmot"), [id]);
+
+    cli(&app_data, &vault, &["journal", "append", DAY, "dayocelot"]);
+    assert_eq!(found(&app_data, &vault, "dayocelot"), [DAY_ID]);
+    cli(
+        &app_data,
+        &vault,
+        &["journal", "append", DAY, "daypangolin"],
+    );
+    assert_eq!(found(&app_data, &vault, "daypangolin"), [DAY_ID]);
+    assert_eq!(found(&app_data, &vault, "dayocelot"), [DAY_ID]);
+}
+
+/// A rebuilt index reads each file the app has not fed, its frontmatter left out.
+#[test]
+fn a_rebuilt_index_reads_the_files_the_app_has_not_fed() {
+    let (_tmp, app_data, vault) = sandbox();
+    let note = cli(
+        &app_data,
+        &vault,
+        &["notes", "create", "Quail", "--content", "rebuiltquail"],
+    );
+    let id = note["id"].as_str().unwrap().to_owned();
+    cli(
+        &app_data,
+        &vault,
+        &["journal", "append", DAY, "rebuiltwombat"],
+    );
+    drop_index(&vault);
+    let reindexed = cli(&app_data, &vault, &["vault", "reindex"]);
+    assert_eq!(reindexed["notes"], 2, "{reindexed}");
+    assert_eq!(found(&app_data, &vault, "rebuiltquail"), [id]);
+    assert_eq!(found(&app_data, &vault, "rebuiltwombat"), [DAY_ID]);
+    // The day's file opens with `date: '2026-12-15'`, which is not body text.
+    assert!(found(&app_data, &vault, "date").is_empty());
+}
+
+fn identity(store: Arc<dyn SecureStore>) -> Option<Arc<dyn NoteIdentity>> {
+    Some(NotesIdentity::new(store))
+}
+
+fn remove(path: &Path) -> Result<(), String> {
+    std::fs::remove_file(path).map_err(|error| error.to_string())
+}
+
+/// A note the app made, so its document holds its body and its row the file's hash.
+fn app_note(e: &mut Env, content: &str) -> String {
+    e.open();
+    e.after_reconcile();
+    let open = e.session.current().unwrap();
+    let notes = NotesService::with_trash(e.tier.clone(), device_key::with_device_key(), remove);
+    let note = NewNoteFile {
+        title: "Fed".into(),
+        content: content.into(),
+        ..NewNoteFile::default()
+    };
+    let id = notes.create(&open, note).unwrap().id;
+    e.close();
+    id
+}
+
+/// A note with a body in its document is indexed from the document. A command line append to it
+/// goes to the file, which the document has not taken, so the word is not found until the app
+/// feeds the file at its next open (`vault::consumer`); then it is.
+#[test]
+fn a_note_the_app_fed_is_indexed_from_its_document_until_the_app_feeds_an_append() {
+    let mut e = vault_env::env(identity);
+    let id = app_note(&mut e, "documentheron\n");
+    let app_data = e.vault.with_extension("appdata");
+    std::fs::create_dir_all(&app_data).unwrap();
+    std::fs::write(app_data.join(DEVICE_PUBLIC_FILE), device_public()).unwrap();
+    let vault = e.vault.clone();
+
+    cli(
+        &app_data,
+        &vault,
+        &["notes", "update", &id, "--append", "appendedlynx"],
+    );
+    drop_index(&vault);
+    cli(&app_data, &vault, &["vault", "reindex"]);
+    assert_eq!(found(&app_data, &vault, "documentheron"), [id.clone()]);
+    assert!(
+        found(&app_data, &vault, "appendedlynx").is_empty(),
+        "the document owns the body until the app feeds the file"
+    );
+
+    e.open();
+    e.after_reconcile();
+    e.close();
+    cli(&app_data, &vault, &["vault", "reindex"]);
+    assert_eq!(found(&app_data, &vault, "appendedlynx"), [id.clone()]);
+    assert_eq!(found(&app_data, &vault, "documentheron"), [id]);
+}
