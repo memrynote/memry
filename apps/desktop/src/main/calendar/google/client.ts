@@ -120,10 +120,14 @@ const GoogleEventsListSchema = z.object({
   nextSyncToken: z.string().optional()
 })
 
-// What a deletion needs even when the rest of the event is malformed.
+// What a deletion needs even when the rest of the event is malformed. Google
+// guarantees only these fields on a cancelled event, and on a cancelled
+// occurrence also the series it belongs to and its original start.
 const GoogleCancelledEventStubSchema = z.object({
   id: z.string().min(1),
-  status: z.literal('cancelled')
+  status: z.literal('cancelled'),
+  recurringEventId: z.string().optional().catch(undefined),
+  originalStartTime: GoogleEventDateSchema.optional().catch(undefined)
 })
 
 const GoogleTokenRefreshSchema = z.object({
@@ -607,18 +611,24 @@ export function createGoogleCalendarClient(
           // again until Google changes it. A cancelled one is still applied as a deletion,
           // so a malformed tombstone cannot leave the event visible locally.
           const stub = GoogleCancelledEventStubSchema.safeParse(item)
-          log.warn('Skipping malformed Google Calendar event', {
-            calendarId: input.calendarId,
-            eventId: stub.success ? stub.data.id : eventIdOf(item),
-            issuePaths: event.error.issues.map((issue) => issue.path.join('.')),
-            keptAsCancelled: stub.success
-          })
+          const issuePaths = event.error.issues.map((issue) => issue.path.join('.'))
+          // Google's minimal cancellation (no start) is a normal shape, not a malformed one.
+          if (!stub.success || issuePaths.some((path) => path !== 'start')) {
+            log.warn('Skipping malformed Google Calendar event', {
+              calendarId: input.calendarId,
+              eventId: stub.success ? stub.data.id : eventIdOf(item),
+              issuePaths,
+              keptAsCancelled: stub.success
+            })
+          }
           if (stub.success) {
             events.push(
               mapRemoteEvent(input.calendarId, {
                 id: stub.data.id,
                 status: 'cancelled',
-                start: { date: '1970-01-01' }
+                start: { date: '1970-01-01' },
+                recurringEventId: stub.data.recurringEventId,
+                originalStartTime: stub.data.originalStartTime
               })
             )
           }

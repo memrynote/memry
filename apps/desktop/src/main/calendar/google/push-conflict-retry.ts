@@ -11,8 +11,13 @@ import { enqueueLocalSyncUpdate } from '../../sync/local-mutations'
 import { initAllFieldClocks } from '@memry/sync-client/field-merge'
 import { CALENDAR_EVENT_SYNCABLE_FIELDS, mergeCalendarEventFields } from '../field-merge-calendar'
 import { emitCalendarChanged } from '../change-events'
-import { generatesOccurrence, remoteRecurrenceChanges, seriesRrule } from '../event-recurrence'
-import { repeatsAsPushed } from './memry-series-instances'
+import {
+  generatesOccurrence,
+  remoteRecurrenceChanges,
+  sameRule,
+  seriesRrule
+} from '../event-recurrence'
+import { recurrenceOfLines } from '../ical/ical-write'
 import { ProviderConflictError } from '../provider/errors'
 import {
   mapCalendarEventToGoogleInput,
@@ -186,19 +191,23 @@ function mergeRemoteEventIntoLocal(
 ): void {
   const existing = db.select().from(calendarEvents).where(eq(calendarEvents.id, eventId)).get()
   if (!existing) return
-  // The provider repeats a Memry series by a rule Memry did not push (#7731).
-  // Its start belongs to that rule; taking it under Memry's rule would move
-  // or cancel the series. Memry's series is pushed whole instead, and that
-  // replacing of the provider's edit is logged.
+  // A series' start belongs to its rule (#7731). When the provider's rule is
+  // not Memry's, because either side changed it, the provider's start under
+  // Memry's rule would move or cancel the series: Memry keeps its own timing
+  // and pushes its series whole. Replacing a rule the provider changed is logged.
+  const localRule = seriesRrule(existing)
+  const remoteRule = remote.seriesRecurrence?.rrule ?? null
   const ruleChanged =
-    seriesRrule(existing) !== null &&
-    remote.seriesRecurrence !== undefined &&
-    !repeatsAsPushed(pushed, remote, 'rule')
-  if (ruleChanged) {
+    localRule !== null && remote.seriesRecurrence !== undefined && !sameRule(localRule, remoteRule)
+  const pushedRule = recurrenceOfLines(
+    Array.isArray(pushed?.recurrence) ? pushed.recurrence : []
+  ).rrule
+  const remoteChangedRule = ruleChanged && !sameRule(pushedRule, remoteRule)
+  if (remoteChangedRule) {
     log.warn("A provider changed how a Memry series repeats; Memry's series replaces it", {
       eventId,
       remoteEventId: remote.id,
-      remoteRule: remote.seriesRecurrence?.rrule ?? null
+      remoteRule
     })
   }
 
@@ -229,7 +238,7 @@ function mergeRemoteEventIntoLocal(
   // would otherwise push the remote's EXDATE away. Only an occurrence Memry's
   // rule still has: after a local move, the remote's EXDATEs name old starts.
   const cancelled =
-    remote.seriesRecurrence && !ruleChanged
+    remote.seriesRecurrence && !remoteChangedRule
       ? remoteRecurrenceChanges(existing, {
           rrule: seriesRrule(existing),
           exceptions: [

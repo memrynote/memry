@@ -332,6 +332,51 @@ describe('updates patch the stored object (#1400)', () => {
     ).not.toContain('EXDATE')
   })
 
+  it("reads an EXDATE against the object's own VTIMEZONE", () => {
+    // Outlook-style zone name: only the VTIMEZONE in the object says it is UTC+1/+2.
+    const ics = [
+      'BEGIN:VCALENDAR',
+      'VERSION:2.0',
+      'BEGIN:VTIMEZONE',
+      'TZID:W. Europe Standard Time',
+      'BEGIN:STANDARD',
+      'DTSTART:16010101T030000',
+      'TZOFFSETFROM:+0200',
+      'TZOFFSETTO:+0100',
+      'RRULE:FREQ=YEARLY;BYDAY=-1SU;BYMONTH=10',
+      'END:STANDARD',
+      'BEGIN:DAYLIGHT',
+      'DTSTART:16010101T020000',
+      'TZOFFSETFROM:+0100',
+      'TZOFFSETTO:+0200',
+      'RRULE:FREQ=YEARLY;BYDAY=-1SU;BYMONTH=3',
+      'END:DAYLIGHT',
+      'END:VTIMEZONE',
+      'BEGIN:VEVENT',
+      'UID:outlook-1',
+      'DTSTAMP:20261001T000000Z',
+      'SUMMARY:Standup',
+      'DTSTART;TZID=W. Europe Standard Time:20261006T090000',
+      'DTEND;TZID=W. Europe Standard Time:20261006T100000',
+      'RRULE:FREQ=WEEKLY;BYDAY=TU',
+      'EXDATE;TZID=W. Europe Standard Time:20261013T090000,20261027T090000',
+      'END:VEVENT',
+      'END:VCALENDAR'
+    ].join('\r\n')
+
+    const remote = icalToRemoteEvent(ics, {
+      href: 'https://dav.example.com/cal/outlook-1.ics',
+      calendarId: 'https://dav.example.com/cal/',
+      etag: '"e1"',
+      remoteEventId: 'https://dav.example.com/cal/outlook-1.ics'
+    })
+
+    expect(remote.seriesRecurrence).toEqual({
+      rrule: 'FREQ=WEEKLY;BYDAY=TU',
+      exceptions: ['2026-10-13T07:00:00.000Z', '2026-10-27T08:00:00.000Z']
+    })
+  })
+
   it('reads a series rule and its cancelled starts from recurrence lines', () => {
     expect(
       recurrenceOfLines([

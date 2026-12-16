@@ -472,12 +472,8 @@ describe('a repeating event on Google Calendar', () => {
   }
 
   async function pull(events: GoogleCalendarRemoteEvent[]): Promise<void> {
-    const client = createGoogleCalendarClient({ accountId: ACCOUNT })
     await syncGoogleCalendarSource(db, 'google-calendar:memrynote', {
-      client: {
-        listEvents: async () => ({ events, nextSyncCursor: 'cursor' }),
-        getEvent: (input) => client.getEvent(input)
-      }
+      client: { listEvents: async () => ({ events, nextSyncCursor: 'cursor' }) }
     })
   }
 
@@ -540,24 +536,98 @@ describe('a repeating event on Google Calendar', () => {
     expect(shownOn13()).toEqual(['event'])
   })
 
-  it('cancels an occurrence cancelled in Google, once', async () => {
+  const changedInGoogle = (): unknown[][] =>
+    log.warn.mock.calls.filter(
+      ([message]) =>
+        message === 'An occurrence changed in Google is not applied to its Memry series'
+    )
+
+  it('changes nothing in Memry for an occurrence cancelled or edited in Google, and logs it', async () => {
     const seriesId = createSeries()
-    deleteEventOccurrence(db, { seriesId, originalStartTime: TUE(27), scope: 'this' })
     await pushAll()
     const googleId = googleIdOf(seriesId)
+    const unchanged = seriesRow(seriesId)
+    log.warn.mockClear()
 
     await pull([
+      occurrence(googleId, TUE(13), { startAt: '2026-10-13T13:00:00.000Z' }),
       occurrence(googleId, TUE(20), { status: 'cancelled' }),
-      // Memry's own cancellation, and an occurrence its rule never had.
-      occurrence(googleId, TUE(27), { status: 'cancelled' }),
-      occurrence(googleId, new Date(Date.UTC(2026, 11, 29, 8)).toISOString(), {
-        status: 'cancelled'
+      occurrence(googleId, TUE(27))
+    ])
+
+    expect(seriesRow(seriesId)).toEqual(unchanged)
+    expect(memryOccurrences()).toHaveLength(8)
+    expect(changedInGoogle()).toEqual([
+      [
+        'An occurrence changed in Google is not applied to its Memry series',
+        { seriesId, originalStartTime: TUE(13), status: 'confirmed' }
+      ],
+      [
+        'An occurrence changed in Google is not applied to its Memry series',
+        { seriesId, originalStartTime: TUE(20), status: 'cancelled' }
+      ]
+    ])
+    expect(dbResult.db.select().from(calendarExternalEvents).all()).toEqual([])
+  })
+
+  it('keeps the series across timed and all-day switches and warns about changed instances', async () => {
+    const seriesId = createSeries()
+    await pushAll()
+    const googleId = googleIdOf(seriesId)
+    const timed = memryOccurrences().map((entry) => entry.split(' ')[0])
+
+    updateEventOccurrence(db, {
+      seriesId,
+      originalStartTime: TUE(6),
+      scope: 'all',
+      startAt: '2026-10-06T00:00:00.000Z',
+      endAt: '2026-10-07T00:00:00.000Z',
+      isAllDay: true
+    })
+    await pushAll()
+    const allDay = memryOccurrences()
+    const unchanged = seriesRow(seriesId)
+    expect(unchanged.isAllDay).toBe(true)
+
+    // Google then lists every old timed occurrence as cancelled, and the all-day ones.
+    await pull([
+      ...timed.map((start) => occurrence(googleId, start, { status: 'cancelled' })),
+      ...timed.map((start) => {
+        const day = `${start.slice(0, 10)}T00:00:00.000Z`
+        return occurrence(googleId, day, { isAllDay: true, endAt: null })
       })
     ])
 
-    expect(seriesRow(seriesId).recurrenceExceptions).toEqual([TUE(27), TUE(20)])
-    expect(memryOccurrences()).toHaveLength(6)
+    expect(seriesRow(seriesId)).toEqual(unchanged)
+    expect(memryOccurrences()).toEqual(allDay)
+    expect(allDay).toHaveLength(8)
+    expect(googleOccurrences()).toEqual(allDay)
+
+    const midnight = '2026-10-06T00:00:00.000Z'
+    log.warn.mockClear()
+    await pull([occurrence(googleId, midnight, { startAt: TUE(6) })])
+    expect(changedInGoogle().map((call) => call[1])).toEqual([
+      { seriesId, originalStartTime: midnight, status: 'confirmed' }
+    ])
+    expect(seriesRow(seriesId)).toEqual(unchanged)
+
+    updateEventOccurrence(db, {
+      seriesId,
+      originalStartTime: midnight,
+      scope: 'all',
+      startAt: TUE(6),
+      endAt: TUE(6, 8),
+      isAllDay: false
+    })
     await pushAll()
+    const restored = seriesRow(seriesId)
+    expect(restored.isAllDay).toBe(false)
+    log.warn.mockClear()
+    await pull([occurrence(googleId, midnight, { isAllDay: true, status: 'cancelled' })])
+    expect(changedInGoogle().map((call) => call[1])).toEqual([
+      { seriesId, originalStartTime: midnight, status: 'cancelled' }
+    ])
+    expect(seriesRow(seriesId)).toEqual(restored)
     expect(googleOccurrences()).toEqual(memryOccurrences())
   })
 
@@ -583,7 +653,6 @@ describe('a repeating event on Google Calendar', () => {
       etag: '"edited-in-google"'
     })
     const unchanged = seriesRow(seriesId)
-    log.info.mockClear()
 
     // The listing then cancels every Tuesday and lists the Wednesdays.
     await pull([
@@ -595,13 +664,6 @@ describe('a repeating event on Google Calendar', () => {
 
     expect(seriesRow(seriesId)).toEqual(unchanged)
     expect(memryOccurrences()).toHaveLength(8)
-    expect(
-      google.requests.filter((request) => request.method === 'GET' && request.eventId === googleId)
-    ).toHaveLength(1)
-    expect(log.info).toHaveBeenCalledWith(
-      'Google repeats a Memry series differently; its cancelled occurrences are skipped',
-      expect.objectContaining({ seriesId, googleRule: 'FREQ=WEEKLY;BYDAY=WE;COUNT=8' })
-    )
 
     // The next Memry edit meets Google's version (412). Memry keeps its whole
     // series rather than Google's start under its own rule, and says so.
@@ -621,22 +683,42 @@ describe('a repeating event on Google Calendar', () => {
     expect(googleOccurrences()).toHaveLength(8)
   })
 
-  it('logs an occurrence edited in Google, which it does not apply yet', async () => {
+  it('keeps its own start when its rule changed locally and the push meets an edit from Google', async () => {
     const seriesId = createSeries()
     await pushAll()
-    log.info.mockClear()
+    const googleId = googleIdOf(seriesId)
+    google.events.set(googleId, {
+      ...google.events.get(googleId)!,
+      summary: 'Standup (Google)',
+      etag: '"renamed-in-google"'
+    })
+    log.warn.mockClear()
 
-    await pull([
-      occurrence(googleIdOf(seriesId), TUE(13)),
-      occurrence(googleIdOf(seriesId), TUE(20), { startAt: '2026-10-20T13:00:00.000Z' })
-    ])
+    // Every occurrence moves to Thursday: the rule and the start change together.
+    updateEventOccurrence(db, {
+      seriesId,
+      originalStartTime: TUE(13),
+      scope: 'all',
+      startAt: new Date(Date.UTC(2026, 9, 15, 7)).toISOString(),
+      endAt: new Date(Date.UTC(2026, 9, 15, 8)).toISOString(),
+      timezone: 'Europe/Berlin',
+      isAllDay: false
+    })
+    await pushAll()
 
-    expect(log.info).toHaveBeenCalledTimes(1)
-    expect(log.info).toHaveBeenCalledWith(
-      'An occurrence edited in Google is not applied to its Memry series',
-      { seriesId, originalStartTime: TUE(20) }
+    expect(seriesRow(seriesId)).toMatchObject({
+      title: 'Standup (Google)',
+      startAt: '2026-10-08T07:00:00.000Z',
+      recurrenceRule: { rrule: 'FREQ=WEEKLY;BYDAY=TH;COUNT=8' }
+    })
+    expect(sent(seriesId)).toMatchObject({
+      start: { dateTime: '2026-10-08T07:00:00.000Z' },
+      recurrence: ['RRULE:FREQ=WEEKLY;BYDAY=TH;COUNT=8']
+    })
+    expect(log.warn).not.toHaveBeenCalledWith(
+      "A provider changed how a Memry series repeats; Memry's series replaces it",
+      expect.anything()
     )
-    expect(memryOccurrences()).toHaveLength(8)
-    expect(dbResult.db.select().from(calendarExternalEvents).all()).toEqual([])
+    expect(googleOccurrences()).toEqual(memryOccurrences())
   })
 })

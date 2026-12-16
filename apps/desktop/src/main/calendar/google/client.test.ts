@@ -720,6 +720,39 @@ describe('google calendar client — push channels (Task 7)', () => {
       expect(JSON.stringify(loggerMock.warn.mock.calls)).not.toContain('Secret title')
     })
 
+    it('keeps the series and original start of a minimal cancelled occurrence', async () => {
+      loggerMock.warn.mockClear()
+      fetchMock.mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            nextSyncToken: 'cursor-2',
+            items: [
+              {
+                id: 'series-1_20261020T070000Z',
+                status: 'cancelled',
+                recurringEventId: 'series-1',
+                originalStartTime: { dateTime: '2026-10-20T09:00:00+02:00' }
+              }
+            ]
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        )
+      )
+
+      const client = createGoogleCalendarClient({ accountId: LEGACY_DEFAULT_ACCOUNT_ID })
+      const result = await client.listEvents({ calendarId: 'primary', syncCursor: 'cursor-1' })
+
+      expect(result.events).toEqual([
+        expect.objectContaining({
+          id: 'series-1_20261020T070000Z',
+          status: 'cancelled',
+          recurringEventId: 'series-1',
+          originalStartTime: '2026-10-20T09:00:00+02:00'
+        })
+      ])
+      expect(loggerMock.warn).not.toHaveBeenCalled()
+    })
+
     it('resets a stale sync cursor on HTTP 410 and fetches individual timed events', async () => {
       fetchMock.mockResolvedValueOnce(new Response('gone', { status: 410 })).mockResolvedValueOnce(
         new Response(

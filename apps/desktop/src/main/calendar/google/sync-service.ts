@@ -17,7 +17,7 @@ import { isGoogleAccountDisconnected } from './disconnected-accounts'
 import { nextLocalClock } from '@memry/sync-client/tombstone-clocks'
 import { createGoogleCalendarClient } from './client'
 import { externalEventMatchesRecord, mapGoogleEventToExternalEventRecord } from './mappers'
-import { memrySeriesInstances } from './memry-series-instances'
+import { applyMemrySeriesInstance } from './memry-series-instances'
 import {
   afterCursorRefused,
   afterFullListing,
@@ -447,10 +447,7 @@ export async function applyGoogleCalendarDelete(
 export async function syncGoogleCalendarSource(
   db: DataDb,
   sourceId: string,
-  deps: {
-    client?: Pick<GoogleCalendarClient, 'listEvents'> &
-      Partial<Pick<GoogleCalendarClient, 'getEvent'>>
-  } = {}
+  deps: { client?: Pick<GoogleCalendarClient, 'listEvents'> } = {}
 ): Promise<void> {
   try {
     await syncGoogleCalendarSourceInner(db, sourceId, deps)
@@ -532,10 +529,7 @@ async function restartAfterRefusedCursor(
 async function syncGoogleCalendarSourceInner(
   db: DataDb,
   sourceId: string,
-  deps: {
-    client?: Pick<GoogleCalendarClient, 'listEvents'> &
-      Partial<Pick<GoogleCalendarClient, 'getEvent'>>
-  } = {}
+  deps: { client?: Pick<GoogleCalendarClient, 'listEvents'> } = {}
 ): Promise<void> {
   const source = getCalendarSourceById(db, sourceId)
   if (!source) {
@@ -587,7 +581,6 @@ async function syncGoogleCalendarSourceInner(
   }
 
   const importDeviceId = getCurrentDeviceId(db)
-  const applyMemrySeriesInstance = memrySeriesInstances(db, client)
 
   for (const remoteEvent of result.events) {
     const binding = findCalendarBindingByRemoteEvent(
@@ -611,7 +604,7 @@ async function syncGoogleCalendarSourceInner(
 
     // Older builds and iOS mirrored the occurrences of a Memry series too;
     // their copy is archived so the occurrence shows once (#7731).
-    if ((await applyMemrySeriesInstance(remoteEvent)) || remoteEvent.status === 'cancelled') {
+    if (applyMemrySeriesInstance(db, remoteEvent) || remoteEvent.status === 'cancelled') {
       if (!existing) continue
       // A tombstone keeps the instant it was archived, so a full listing that
       // lists the cancelled event again changes nothing.

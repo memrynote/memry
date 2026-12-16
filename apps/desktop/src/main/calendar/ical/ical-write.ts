@@ -461,8 +461,9 @@ function parseVisibility(vevent: ICAL.Component): CalendarVisibility | null {
 }
 
 /**
- * A series' own rule body and cancelled starts, from its recurrence lines
- * (`RRULE:…`, `EXDATE;TZID=…:…`) as iCalendar and Google's `recurrence` hold them.
+ * A series' own rule body and cancelled starts, from bare recurrence lines
+ * (`RRULE:…`, `EXDATE;TZID=…:…`) as Google's `recurrence` holds them. A TZID
+ * here is an IANA zone: there is no VTIMEZONE to resolve it against.
  */
 export function recurrenceOfLines(lines: readonly unknown[]): {
   rrule: string | null
@@ -492,12 +493,21 @@ export function recurrenceOfLines(lines: readonly unknown[]): {
   return { rrule, exceptions }
 }
 
+/**
+ * A master's own RRULE body and EXDATE instants, read from its parsed
+ * properties so a TZID resolves against the object's own VTIMEZONE.
+ */
 function seriesRecurrence(master: ICAL.Component): { rrule: string | null; exceptions: string[] } {
-  return recurrenceOfLines(
-    [...master.getAllProperties('rrule'), ...master.getAllProperties('exdate')].map((property) =>
-      property.toICALString()
-    )
-  )
+  const rule = master.getFirstProperty('rrule')
+  const exceptions = master.getAllProperties('exdate').flatMap((property) => {
+    const tzid = property.getParameter('tzid')
+    return property
+      .getValues()
+      .flatMap((value) =>
+        value instanceof ICAL.Time ? [toInstant(value, typeof tzid === 'string' ? tzid : null)] : []
+      )
+  })
+  return { rrule: rule ? rule.toICALString().replace(/^RRULE:/i, '') : null, exceptions }
 }
 
 /**
