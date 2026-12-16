@@ -286,7 +286,15 @@ describe('sample', () => {
     assert.equal(parseMemFreePct('garbage'), null)
   })
 
-  it('appends a row from the live machine and counts the worktrees holding a crates/target', () => {
+  it('appends a row from the live machine and counts the worktrees holding a crates/target', (t) => {
+    // Node 24 on Linux reports MainThread in ps comm. Give the sampler a known node process.
+    if (process.platform === 'linux') {
+      const title = process.title
+      t.after(() => {
+        process.title = title
+      })
+      process.title = 'node'
+    }
     const repo = dir()
     write(join(repo, 'README'), 'x\n')
     git(repo, 'init', '-q')
