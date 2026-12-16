@@ -6,9 +6,9 @@ import { describe, it } from 'node:test'
 
 // Root `pnpm lint` runs in two jobs only, each gated on the diff: Desktop CI's `Static checks` (the
 // `electron` regex of the ci-tier action, minus docs and landing) and Desktop Tauri CI's (the `include`
-// regex of its plan job). A PR that touches only a linted tree neither regex names lints nothing, and
-// a lint error it merges fails `Lint` for every other PR (#7711, #7721). Repo lint (repo-lint.yml)
-// covers the rest. These cases derive the linted trees and fail for one no lint job starts on.
+// regex of its plan job). A PR that touches only files neither regex names lints nothing, and a lint
+// error it merges fails `Lint` for every other PR (#7711, #7721). Repo lint (repo-lint.yml) covers the
+// rest. These cases derive every tracked file oxlint lints and fail for one no lint job starts on.
 const repo = new URL('..', import.meta.url).pathname
 const read = (path) => readFileSync(join(repo, path), 'utf8')
 
@@ -26,9 +26,11 @@ function capture(text, pattern, what) {
 function globToRegExp(glob) {
   const body = glob
     .replace(/[.+^${}()|[\]\\]/g, '\\$&')
+    .replace(/\*\*\//g, '\x01')
     .replace(/\*\*/g, '\0')
     .replace(/\*/g, '[^/]*')
     .replace(/\0/g, '.*')
+    .replaceAll('\x01', '(?:.*/)?')
   return new RegExp(`^${body}$`)
 }
 
@@ -79,44 +81,77 @@ const lintJobs = [
   }
 ]
 
-// The workspace's top-level trees (pnpm-workspace.yaml), less those oxlint.config.mts ignores whole.
-function lintedTrees() {
-  const workspace = read('pnpm-workspace.yaml')
-  const roots = Array.from(workspace.matchAll(/^ {2}- '?([a-z]+)\/\*'?$/gm), ([, root]) => root)
-  const ignored = new Set(
-    Array.from(read('oxlint.config.mts').matchAll(/'([a-z]+\/[^/']+)\/\*\*'/g), ([, tree]) => tree)
+// Every tracked file oxlint lints: its extensions, less the `ignorePatterns` of oxlint.config.mts.
+function lintedFiles() {
+  const config = read('oxlint.config.mts')
+  const block = capture(
+    config,
+    /ignorePatterns: \[\n([\s\S]*?)\n {2}\],/,
+    'the oxlint ignorePatterns'
   )
-  const tracked = spawnSync('git', ['ls-files', '--', ...roots], { cwd: repo, encoding: 'utf8' })
+  const ignored = Array.from(
+    block.replace(/^\s*\/\/.*$/gm, '').matchAll(/'([^'\n]+)'/g),
+    ([, glob]) => globToRegExp(glob)
+  )
+  const tracked = spawnSync('git', ['ls-files', '-z'], {
+    cwd: repo,
+    encoding: 'utf8',
+    maxBuffer: 1 << 28
+  })
   assert.equal(tracked.status, 0, tracked.stderr)
-  const trees = new Set(
-    tracked.stdout
-      .split('\n')
-      .map((file) => file.split('/').slice(0, 2).join('/'))
-      .filter((tree) => tree.includes('/') && !ignored.has(tree))
-  )
-  return [...trees].toSorted((a, b) => a.localeCompare(b))
+  return tracked.stdout
+    .split('\0')
+    .filter((file) => /\.(?:[cm]?[jt]s|[jt]sx)$/.test(file))
+    .filter((file) => !ignored.some((glob) => glob.test(file)))
 }
 
-describe('every linted tree has a PR job that runs root lint', () => {
+// The part of the tree a missing job leaves unlinted: two path segments, or a root file.
+const treeOf = (file) => (file.includes('/') ? file.split('/').slice(0, 2).join('/') : file)
+
+// The Lint step of repo-lint.yml, whole: problems that leave it green without linting.
+function lintStepProblems(workflow) {
+  const problems = []
+  const step = /^ {6}- name: Lint\n((?: {8,}.*\n|\n)*)/m.exec(workflow)?.[1]
+  if (step === undefined) return ['no `Lint` step']
+  const run =
+    '        run: |\n          pnpm --filter @memry/extension exec wxt prepare\n          pnpm lint\n'
+  if (step.replace(/\n+$/, '\n') !== run)
+    problems.push('the Lint step is not exactly the two commands')
+  if (/^\s+if:|continue-on-error/m.test(workflow)) problems.push('an `if` or `continue-on-error`')
+  if (workflow.includes('||')) problems.push('a `||`')
+  return problems
+}
+
+describe('every file root lint covers has a PR job that runs it', () => {
   it('the three lint jobs still run `pnpm lint`', () => {
     for (const job of lintJobs) assert.match(job.workflow, /^\s+pnpm lint$/m, job.name)
   })
 
-  it('finds the trees root lint covers', () => {
-    const trees = lintedTrees()
-    for (const tree of ['apps/desktop', 'apps/landing', 'packages/shared'])
-      assert.ok(trees.includes(tree), tree)
-    for (const tree of ['apps/ios', 'apps/raycast']) assert.ok(!trees.includes(tree), tree)
+  it('finds the files root lint covers', () => {
+    const files = lintedFiles()
+    for (const file of [
+      'apps/landing/src/App.tsx',
+      'packages/shared/src/index.ts',
+      'oxlint.config.mts'
+    ])
+      assert.ok(files.includes(file), file)
+    assert.ok(files.some((file) => file.startsWith('marketing/')))
+    for (const prefix of ['apps/ios/', 'apps/raycast/', 'tools/oxlint/'])
+      assert.ok(!files.some((file) => file.startsWith(prefix)), prefix)
   })
 
-  it('starts a lint job for a diff in each tree', () => {
-    const uncovered = lintedTrees().filter(
-      (tree) => !lintJobs.some((job) => job.starts(`${tree}/src/probe.ts`))
-    )
+  it('starts a lint job for a diff in each file', () => {
+    const uncovered = [
+      ...new Set(
+        lintedFiles()
+          .filter((file) => !lintJobs.some((job) => job.starts(file)))
+          .map(treeOf)
+      )
+    ]
     assert.deepEqual(
       uncovered,
       [],
-      'a PR that touches only these trees starts no job that runs `pnpm lint`; add them to the ' +
+      'a PR that touches only these paths starts no job that runs `pnpm lint`; add them to the ' +
         'pull_request paths of .github/workflows/repo-lint.yml'
     )
   })
@@ -137,5 +172,22 @@ describe('every linted tree has a PR job that runs root lint', () => {
     const prepare = repoLint.indexOf('pnpm --filter @memry/extension exec wxt prepare')
     const lint = repoLint.indexOf('\n          pnpm lint')
     assert.ok(install > 0 && prepare > install && lint > prepare)
+  })
+
+  it('the Lint step lints: exactly the two commands, never skipped or tolerated', () => {
+    assert.deepEqual(lintStepProblems(repoLint), [])
+    const lint = '          pnpm lint\n'
+    for (const mutated of [
+      repoLint.replace('      - name: Lint\n', '      - name: Lint\n        if: false\n'),
+      repoLint.replace(
+        '      - name: Lint\n',
+        '      - name: Lint\n        continue-on-error: true\n'
+      ),
+      repoLint.replace(lint, '          true || pnpm lint\n'),
+      repoLint.replace(lint, '          pnpm lint --help\n')
+    ]) {
+      assert.notEqual(mutated, repoLint)
+      assert.notDeepEqual(lintStepProblems(mutated), [])
+    }
   })
 })
