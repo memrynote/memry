@@ -182,7 +182,8 @@
       "couldNotEditThisEventTryAgain": "Det gick inte att redigera händelsen. Försök igen.",
       "failedToDeleteEvent": "Det gick inte att radera händelsen",
       "couldNotUnsnoozeInboxItem": "Det gick inte att ta tillbaka objektet.",
-      "couldNotRescheduleInboxItem": "Det gick inte att planera om."
+      "couldNotRescheduleInboxItem": "Det gick inte att planera om.",
+      "writeNotSynced": "Ändringen sparades inte i din kalender"
     },
     "inboxSnoozePopover": {
       "title": "Uppskjutet inkorgsobjekt",

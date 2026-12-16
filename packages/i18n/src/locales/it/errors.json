@@ -162,6 +162,7 @@
   },
   "googleCalendar": {
     "requestRejected": "Google ha rifiutato questo elemento. Controlla la data e l'ora, poi riprova.",
+    "calendarReadOnly": "Questo calendario Google è di sola lettura per il tuo account, quindi Google non ha accettato la modifica.",
     "connectFailed": "Impossibile connettersi a Google Calendar. Riprova tra un momento.",
     "reconnectNeeded": "La connessione a Google Calendar è scaduta. Scollegalo e collegalo di nuovo.",
     "misconfigured": "Google Calendar non è configurato correttamente. Contatta l'assistenza se il problema persiste.",

@@ -182,7 +182,8 @@
       "couldNotEditThisEventTryAgain": "Bu etkinlik düzenlenemedi. Tekrar deneyin.",
       "failedToDeleteEvent": "Etkinlik silinemedi",
       "couldNotUnsnoozeInboxItem": "Erteleme kaldırılamadı.",
-      "couldNotRescheduleInboxItem": "Yeniden planlanamadı."
+      "couldNotRescheduleInboxItem": "Yeniden planlanamadı.",
+      "writeNotSynced": "Değişiklik takviminize kaydedilmedi"
     },
     "inboxSnoozePopover": {
       "title": "Ertelenmiş gelen kutusu öğesi",

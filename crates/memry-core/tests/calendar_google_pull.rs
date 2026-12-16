@@ -32,6 +32,7 @@ fn connect(db: &Db) {
         timezone: Some("UTC".into()),
         color: None,
         is_primary: true,
+        access_role: None,
     };
     db.call_blocking(move |conn| {
         google::connect(conn, EMAIL, None, &primary, &[], "UTC", "phone", NOW)

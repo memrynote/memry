@@ -182,7 +182,8 @@
       "couldNotEditThisEventTryAgain": "Nie udało się edytować tego wydarzenia. Spróbuj ponownie.",
       "failedToDeleteEvent": "Nie udało się usunąć wydarzenia",
       "couldNotUnsnoozeInboxItem": "Nie udało się anulować odłożenia.",
-      "couldNotRescheduleInboxItem": "Nie udało się zmienić terminu."
+      "couldNotRescheduleInboxItem": "Nie udało się zmienić terminu.",
+      "writeNotSynced": "Zmiana nie została zapisana w kalendarzu"
     },
     "inboxSnoozePopover": {
       "title": "Odłożony element skrzynki odbiorczej",

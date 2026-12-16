@@ -290,6 +290,21 @@ pub fn provider_supports_write(provider: &str) -> bool {
     matches!(provider, "google" | "caldav")
 }
 
+/// Google's roles for a calendar the account can only read: one shared read-only, a subscribed
+/// or holiday calendar (#7367). Google refuses every write to it.
+const READ_ONLY_ACCESS_ROLES: [&str; 2] = ["reader", "freeBusyReader"];
+
+/// `sourceCapabilities(source).supportsWrite`: the provider writes and the calendar's synced
+/// `metadata` (its row's JSON text) records no read-only `accessRole`. Compat: a row without the
+/// key, written by an older build or the phone, stays writable.
+pub fn source_supports_write(provider: &str, metadata: Option<&str>) -> bool {
+    let role = metadata
+        .and_then(|text| serde_json::from_str::<Value>(text).ok())
+        .and_then(|m| m.get("accessRole")?.as_str().map(str::to_owned));
+    provider_supports_write(provider)
+        && !role.is_some_and(|role| READ_ONLY_ACCESS_ROLES.contains(&role.as_str()))
+}
+
 pub(crate) fn external_events(
     conn: &Connection,
     zone: &dyn LocalZone,
@@ -304,7 +319,7 @@ pub(crate) fn external_events(
             format!(
             "SELECT e.id, e.title, e.description, e.start_at, e.end_at, e.is_all_day, e.timezone,
                     {color}, s.id, s.provider, s.title, s.color, s.kind, s.is_memry_managed,
-                    s.timezone, e.attendees
+                    s.timezone, e.attendees, s.metadata
                FROM {table} e
                JOIN {sources} s ON s.id = e.source_id
               WHERE {live} s.deleted_at IS NULL AND s.archived_at IS NULL
@@ -336,6 +351,7 @@ pub(crate) fn external_events(
                     row.get::<_, i64>(13)? != 0,
                     row.get::<_, Option<String>>(14)?,
                     row.get::<_, Option<String>>(15)?,
+                    row.get::<_, Option<String>>(16)?,
                 ))
             })
             .map_err(failed)?;
@@ -357,6 +373,7 @@ pub(crate) fn external_events(
                 managed,
                 source_tz,
                 attendees,
+                metadata,
             ) = row.map_err(failed)?;
             if let Some(providers) = &input.external_providers
                 && !providers.contains(&provider)
@@ -383,7 +400,7 @@ pub(crate) fn external_events(
                     .or(source_tz)
                     .unwrap_or_else(|| input.local_timezone.clone()),
                 visual_type: "external_event".to_owned(),
-                editability: if synced && provider_supports_write(&provider) {
+                editability: if synced && source_supports_write(&provider, metadata.as_deref()) {
                     Editability::ALL
                 } else {
                     Editability::NONE

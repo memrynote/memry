@@ -687,6 +687,8 @@ vi.mock('../src/generated/bindings', () => {
       ocrLanguagesChangedEvent: { listen: async () => () => undefined },
       aiEmbeddingProgressEvent: { listen: async () => () => undefined },
       calendarChangedEvent: event(() => api().onCalendarChanged),
+      // The refused-write toast (hooks/use-calendar-write-failures.ts) is mounted app-wide.
+      calendarWriteFailedEvent: { listen: async () => () => undefined },
       // Rust announces field names only (services/settings-service.ts); its tests mock the bindings.
       settingsChangedEvent: { listen: async () => () => undefined },
       homePageCreatedEvent: { listen: async () => () => undefined },

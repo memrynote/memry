@@ -35,6 +35,7 @@ async fn a_pulled_google_account_starts_the_runner_its_open_found_without_one() 
             timezone: Some("Europe/Istanbul".to_owned()),
             color: None,
             is_primary: true,
+            access_role: None,
         };
         calendar.google_connect(EMAIL.into(), None, primary, Vec::new(), "UTC".into())
     })
