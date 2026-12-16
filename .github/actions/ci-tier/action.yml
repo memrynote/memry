@@ -39,6 +39,9 @@ inputs:
       already passed that SHA (post-merge.sh). A full-matrix run records itself as the artifact
       `full-matrix-<workflow file>`. Needs `actions: read`.
     default: 'false'
+  push-paths:
+    description: Git globs for an ordinary push, one per line. A promoted push bypasses this filter.
+    default: ''
   warm-keys:
     description: >-
       Cache key prefixes, one per line. With post-merge, a push to feat/tauri-v2 sets `warm` when
@@ -46,6 +49,12 @@ inputs:
       `actions: read`.
     default: ''
 outputs:
+  marker:
+    description: Artifact name for the workflow's full post-merge run
+    value: ${{ steps.tier.outputs.marker }}
+  push_paths:
+    description: Whether a push matches this workflow's paths or is due the full matrix
+    value: ${{ steps.tier.outputs.push_paths }}
   full:
     description: The full matrix runs (push, dispatch, schedule, `full-ci` label, a PR into main, or an unreadable file list)
     value: ${{ steps.tier.outputs.full }}
@@ -123,6 +132,7 @@ runs:
         REPO: ${{ github.repository }}
         PR_NUMBER: ${{ github.event.pull_request.number }}
         LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
+        PUSH_PATHS: ${{ inputs.push-paths }}
         PUSH_BEFORE: ${{ github.event.before }}
         PUSH_AFTER: ${{ github.sha }}
         SOURCE_ROOT: ${{ inputs.source }}
@@ -172,20 +182,11 @@ runs:
           echo "::warning::could not list the changed files; running the path-gated jobs"
         fi
 
+        if [ "$EVENT" = push ] && [ -n "$PUSH_PATHS" ] && [ "$full_due" != true ]; then
+          bash "$GITHUB_ACTION_PATH/push-paths.sh" >> "$GITHUB_OUTPUT"
+        fi
         printf '%s\n' "$files" | LISTED="$listed" PATCHES="$patches" SCHEDULE_TESTED="$schedule_tested" CACHE_MISSING="$cache_missing" FULL_DUE="$full_due" \
           bash "$GITHUB_ACTION_PATH/tier.sh" >> "$GITHUB_OUTPUT"
         mkdir -p "$RUNNER_TEMP/full-matrix"
         echo "$EVENT run $RUN_ID attempt $RUN_ATTEMPT of $PUSH_AFTER" > "$RUNNER_TEMP/full-matrix/run.txt"
         echo "marker=$MARKER" >> "$GITHUB_OUTPUT"
-
-    # A full-matrix run (`post_merge=true`) records itself at once, so the next push finds it while it
-    # runs (post-merge.sh). A failed upload loses the record: the next push runs the full matrix too.
-    - name: Record the full-matrix run
-      if: steps.tier.outputs.post_merge == 'true'
-      continue-on-error: true
-      uses: actions/upload-artifact@v4
-      with:
-        name: ${{ steps.tier.outputs.marker }}
-        path: ${{ runner.temp }}/full-matrix/run.txt
-        retention-days: 7
-        overwrite: true

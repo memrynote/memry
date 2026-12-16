@@ -13,11 +13,6 @@ on:
   push:
     branches:
       - feat/tauri-v2
-    paths:
-      - 'crates/**'
-      - 'apps/desktop-tauri/src-tauri/**'
-      - '.github/workflows/desktop-tauri-ci.yml'
-      - '.github/actions/sccache/**'
   workflow_dispatch:
     inputs:
       # The Windows, Ubuntu and macOS checks of #3540 load the embedding model from the arm64 e2e
@@ -97,7 +92,7 @@ jobs:
       e2e_build_macos: ${{ steps.matrix.outputs.e2e_build_macos }}
       e2e_macos: ${{ steps.matrix.outputs.e2e_macos }}
       e2e_macos_any: ${{ steps.matrix.outputs.e2e_macos_any }}
-      paths: ${{ steps.paths.outputs.changed }}
+      paths: ${{ steps.tier.outputs.push_paths == 'false' && 'false' || steps.paths.outputs.changed }}
     steps:
       # The CI definitions and the Rust sources, whose `#[cfg(<os>)] mod` declarations tell the tier
       # which files only Windows or macOS compiles (blobless and sparse: ~20 MB of .rs).
@@ -119,9 +114,25 @@ jobs:
           token: ${{ github.token }}
           source: ${{ github.workspace }}
           post-merge: 'true'
+          # Filter ordinary pushes here, after the six-hour clock has had a chance to promote.
+          push-paths: |
+            crates/**
+            apps/desktop-tauri/src-tauri/**
+            .github/workflows/desktop-tauri-ci.yml
+            .github/actions/sccache/**
+
+      - name: Record full post-merge matrix
+        if: steps.tier.outputs.post_merge == 'true'
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.tier.outputs.marker }}
+          path: ${{ runner.temp }}/full-matrix/run.txt
+          retention-days: 31
+          overwrite: true
 
       # The build matrix (rules in .github/actions/ci-tier/tauri-builds.jq). Post-merge (#5035, #7681):
-      # the scheduled run of feat/tauri-v2 builds every leg, a SHA it already passed nothing. A leg
+      # a schedule or promoted push builds every leg unless the schedule skips a tested SHA. A leg
       # with a `shard` runs e2e specs: its platform's app
       # is built once in e2e-build, and each shard downloads it in the e2e job.
       - name: Build the build matrix

@@ -15,11 +15,10 @@ const listFilter = readFileSync(join(pathsAction, 'action.yml'), 'utf8').match(/
 const workflow = readFileSync(join(repo, '.github/workflows/rust-ci.yml'), 'utf8')
 // The plan job's `Detect changed paths` step is the first include in the file.
 const include = workflow.match(/include: '([^']+)'/)[1]
-const pushPaths = [
-  ...workflow
-    .match(/^ {2}push:\n[\s\S]*?^ {4}paths:\n((?: {6}(?:- '.*'|#.*)\n)+)/m)[1]
-    .matchAll(/^ {6}- '(.*)'$/gm)
-].map((m) => m[1])
+const pushPaths = workflow
+  .match(/^          push-paths: \|\n((?:            .*\n)+)/m)[1]
+  .trim()
+  .split(/\s+/)
 const jobs = workflow.slice(workflow.indexOf('\njobs:\n'))
 const gateStart = jobs.indexOf('\n  gate:\n')
 const gateEnd = jobs.slice(gateStart + 1).search(/\n {2}[a-z0-9-]+:\n/)

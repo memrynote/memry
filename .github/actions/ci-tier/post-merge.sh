@@ -18,7 +18,7 @@
 #
 # The push is the clock (#7739): GitHub fires this repo's schedules 12-24 h late and drops most, and a
 # push fires on time. A full-matrix run (a promoted push run, or a scheduled run that tests its SHA,
-# `post_merge=true`) records itself as the artifact MARKER, which ci-tier uploads from the plan job,
+# `post_merge=true`) records itself as the artifact MARKER, which the workflow uploads from the plan job,
 # so a later run can read it while the full run is still going. For a push this prints
 # `full_due=true`, and the push runs the full matrix, unless a marker of feat/tauri-v2 from the last 6
 # hours belongs to a run that is still open or that ended in success or failure. A failed one counts:
@@ -41,19 +41,32 @@ now=${NOW:-$(date +%s)}
 workflow_path=${WORKFLOW_REF#"$REPO/"}
 workflow_path=${workflow_path%%@*}
 
-# The ids of the runs whose full-matrix marker matches the jq condition $1: unexpired, on
-# feat/tauri-v2 of this repo (a fork's branch can share the name), newest first.
+# A matching artifact name alone is not evidence: another workflow can upload it too.
 markers() {
-  local ids
-  ids=$(timeout 30 gh api "repos/$REPO/actions/artifacts?name=$MARKER&per_page=100" --jq "[.artifacts[]
-    | select(.expired == false and .workflow_run.head_branch == \"feat/tauri-v2\"
+  timeout 20 gh api "repos/$REPO/actions/artifacts?name=$MARKER&per_page=100" --jq "[.artifacts[]
+    | select(.name == \"$MARKER\" and .expired == false and .workflow_run.head_branch == \"feat/tauri-v2\"
       and .workflow_run.head_repository_id == .workflow_run.repository_id and ($1))]
-    | sort_by(.created_at) | reverse | .[].workflow_run.id") || return 1
-  awk '!seen[$0]++' <<<"$ids"
+    | sort_by(.created_at) | reverse | .[:5][] | [.workflow_run.id, .workflow_run.head_sha] | @tsv"
+}
+
+origin=".path == \"$workflow_path\" and .head_branch == \"feat/tauri-v2\"
+  and .repository.full_name == \"$REPO\" and .head_repository.full_name == \"$REPO\""
+
+# The attempt's jobs include the successful plan reused by Re-run failed jobs. Re-run all
+# replaces it. Never pair an old artifact with a newer attempt's warm-only success.
+full_plan() {
+  local result
+  if ! result=$(timeout 15 gh api "repos/$REPO/actions/runs/$1/attempts/$2/jobs?per_page=100" \
+    --jq "any(.jobs[]; .name == \"CI tier\" and .run_attempt == $2 and .conclusion == \"success\"
+      and any(.steps[]; .name == \"Record full post-merge matrix\" and .conclusion == \"success\"))"); then
+    echo "::warning::post-merge: could not read plan for run $1 attempt $2" >&2
+    return 1
+  fi
+  [ "$result" = true ]
 }
 
 if [ "${POST_MERGE:-false}" = true ] && [ "$EVENT" = push ] && [ "$REF" = "refs/heads/feat/tauri-v2" ]; then
-  if ! from=$(gh api "repos/$REPO/actions/workflows/${workflow_path##*/}/runs?branch=feat/tauri-v2&event=push&per_page=50" \
+  if ! from=$(timeout 15 gh api "repos/$REPO/actions/workflows/${workflow_path##*/}/runs?branch=feat/tauri-v2&event=push&per_page=50" \
     --jq "first(.workflow_runs[] | select(.id < $RUN_ID and .conclusion == \"success\") | .head_sha) // empty"); then
     from=""
   fi
@@ -69,34 +82,55 @@ if [ "${POST_MERGE:-false}" = true ] && [ "$EVENT" = push ] && [ "$REF" = "refs/
     fi
   done <<<"${WARM_KEYS:-}"
   full_due=true
-  if ! ids=$(markers "(.created_at | fromdateiso8601) > $((now - 6 * 3600))"); then
-    echo "::warning::post-merge: could not read the full-matrix runs of the last 6 hours: this push runs the full matrix" >&2
-  elif ! grep -qx "$RUN_ID" <<<"$ids"; then
-    for id in $(grep -vx "$RUN_ID" <<<"$ids" | head -n 5 || true); do
-      if ! state=$(timeout 30 gh api "repos/$REPO/actions/runs/$id" --jq '"\(.status) \(.conclusion)"'); then
-        echo "::warning::post-merge: could not read full-matrix run $id: this push runs the full matrix" >&2
-        break
-      fi
-      case "$state" in
-        "completed success" | "completed failure") full_due=false; echo "post-merge: full-matrix run $id ($state) is under 6 hours old" >&2; break ;;
-        completed*) echo "post-merge: full-matrix run $id ($state) does not count" >&2 ;;
-        *) full_due=false; echo "post-merge: full-matrix run $id is still open ($state)" >&2; break ;;
-      esac
-    done
+  # A run-scoped lookup survives both the six-hour cutoff and repository list pagination.
+  own=false
+  if [ "${RUN_ATTEMPT:-1}" -gt 1 ] && ! own=$(timeout 15 gh api "repos/$REPO/actions/runs/$RUN_ID/artifacts?name=$MARKER" \
+    --jq "any(.artifacts[]; .name == \"$MARKER\")"); then
+    echo "::warning::post-merge: could not read the prior promotion; running the full matrix" >&2
+    own=true
+  fi
+  if [ "$own" != true ]; then
+    if ! recent=$(markers "(.created_at | fromdateiso8601) > $((now - 6 * 3600))"); then
+      echo "::warning::post-merge: could not read recent full-matrix runs: this push runs the full matrix" >&2
+    else
+      while read -r id sha; do
+        [ -n "$id" ] || break
+        if ! state=$(timeout 15 gh api "repos/$REPO/actions/runs/$id" --jq "select($origin and .id == $id
+          and .head_sha == \"$sha\" and (.event == \"push\" or .event == \"schedule\"))
+          | [.run_attempt, .status, (.conclusion // \"open\")] | @tsv"); then
+          echo "::warning::post-merge: could not read full-matrix run $id: this push runs the full matrix" >&2
+          break
+        fi
+        [ -n "$state" ] || continue
+        read -r attempt status conclusion <<<"$state"
+        if [ "$attempt" -gt 1 ] && ! full_plan "$id" "$attempt"; then continue; fi
+        case "$status $conclusion" in
+          "completed success"|"completed failure"|"queued open"|"in_progress open"|"waiting open"|"pending open")
+            full_due=false; break ;;
+        esac
+      done <<<"$recent"
+    fi
   fi
   echo "post-merge: full matrix due: $full_due" >&2
 fi
 if [ "${POST_MERGE:-false}" = true ] && [ "$EVENT" = schedule ] && [ "$REF" = "refs/heads/feat/tauri-v2" ]; then
-  passed=unknown
-  # A promoted push run that passed SHA covers it too. Without its marker only a scheduled run counts.
-  if [ "${RUN_ATTEMPT:-1}" = 1 ] && { promoted=$(markers ".workflow_run.head_sha == \"$SHA\"" | paste -sd, -) || promoted=""; } \
-    && passed=$(gh api "repos/$REPO/actions/runs?head_sha=$SHA&status=completed&per_page=100" \
-      --jq "[.workflow_runs[] | select(.path == \"$workflow_path\" and .id < $RUN_ID and .conclusion == \"success\"
-        and (.event == \"schedule\" or (.id as \$id | [$promoted] | any(. == \$id))))] | length") \
-    && [ "$passed" -gt 0 ]; then
-    schedule_tested=true
+  if [ "${RUN_ATTEMPT:-1}" = 1 ]; then
+    if ! passed=$(timeout 20 gh api "repos/$REPO/actions/runs?head_sha=$SHA&status=completed&per_page=100" \
+      --jq ".workflow_runs[] | select($origin and .head_sha == \"$SHA\" and .id < $RUN_ID
+        and .conclusion == \"success\" and (.event == \"schedule\" or .event == \"push\"))
+        | [.event, .id, .run_attempt] | @tsv" | head -n 8); then
+      echo "::warning::post-merge: could not read successful runs for $SHA" >&2
+    elif ! promoted=$(markers ".workflow_run.head_sha == \"$SHA\""); then
+      echo "::warning::post-merge: could not read markers for $SHA" >&2
+    else
+      while read -r trigger id attempt; do
+        [ -n "$id" ] || break
+        if [ "$trigger" = push ] && ! grep -q "^${id}[[:space:]]" <<<"$promoted"; then continue; fi
+        if full_plan "$id" "$attempt"; then schedule_tested=true; break; fi
+      done <<<"$passed"
+    fi
   fi
-  echo "post-merge: attempt ${RUN_ATTEMPT:-1}; earlier scheduled or promoted runs that passed $SHA: $passed" >&2
+  echo "post-merge: attempt ${RUN_ATTEMPT:-1}; full matrix passed $SHA: $schedule_tested" >&2
 fi
 
 echo "from=$from"

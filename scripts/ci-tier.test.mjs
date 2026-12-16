@@ -1346,6 +1346,18 @@ describe('ci tier and the workflow path gates agree', () => {
     Object.entries(text).map(([k, t]) => [k, new RegExp(t.match(/include: '([^']+)'/)[1])])
   )
 
+  for (const [key, workflow] of Object.entries(text)) {
+    it(`admits every base push to the ${key} clock`, () => {
+      const trigger = workflow.match(/^  push:\n((?:    .*\n)+)/m)[1]
+      assert.match(trigger, /^      - feat\/tauri-v2$/m)
+      assert.doesNotMatch(trigger, /^    paths(?:-ignore)?:/m)
+      assert.equal(trigger.includes('- main'), key === 'rust')
+      const record = workflow.match(/- name: Record full post-merge matrix\n((?:        .*\n)+)/)[1]
+      assert.match(record, /if: steps\.tier\.outputs\.post_merge == 'true'/)
+      assert.match(record, /name: \$\{\{ steps\.tier\.outputs\.marker \}\}/)
+    })
+  }
+
   it('starts each workflow for a change to every composite action it uses', () => {
     for (const [k, t] of Object.entries(text)) {
       for (const [, action] of t.matchAll(/uses: \.\/\.github\/actions\/([a-z0-9-]+)/g)) {
@@ -1358,7 +1370,7 @@ describe('ci tier and the workflow path gates agree', () => {
         // their Rust inputs, not every action.
         if (k === 'rust') {
           assert.ok(
-            t.includes(`- '.github/actions/${action}/**'`),
+            t.includes(`            .github/actions/${action}/**\n`),
             `${workflows[k]} push paths: ${action}`
           )
         }
@@ -1392,9 +1404,9 @@ describe('ci tier and the workflow path gates agree', () => {
       assert.equal(changed([file], 'rust'), 'false', file)
       assert.equal(changed([file], 'tauri'), 'true', file)
     }
-    assert.ok(text.rust.includes("- 'apps/desktop-tauri/src-tauri/**'"))
-    assert.ok(text.rust.includes("- 'apps/desktop-tauri/scripts/**'"))
-    assert.ok(!text.rust.includes("- 'apps/desktop-tauri/**'"))
+    assert.ok(text.rust.includes('            apps/desktop-tauri/src-tauri/**\n'))
+    assert.ok(text.rust.includes('            apps/desktop-tauri/scripts/**\n'))
+    assert.ok(!text.rust.includes('            apps/desktop-tauri/**\n'))
   })
 
   it('starts the workflow for every file that adds one of its OS legs', () => {
@@ -1779,6 +1791,31 @@ jq -r "$4" <<<"$body"
   }
 }
 
+const plan = (id, attempt, full) => [
+  `actions/runs/${id}/attempts/${attempt}/jobs`,
+  {
+    jobs: [
+      {
+        name: 'CI tier',
+        run_attempt: attempt,
+        conclusion: 'success',
+        steps: [{ name: 'Record full post-merge matrix', conclusion: full ? 'success' : 'skipped' }]
+      }
+    ]
+  }
+]
+const rustRun = (id, conclusion, event = 'schedule') => ({
+  id,
+  path: '.github/workflows/rust-ci.yml',
+  event,
+  conclusion,
+  run_attempt: 1,
+  head_branch: 'feat/tauri-v2',
+  head_sha: 'merged',
+  repository: { full_name: 'memrynote/memry' },
+  head_repository: { full_name: 'memrynote/memry' }
+})
+
 describe('ci tier post-merge lookup', () => {
   const pushRuns = (...runs) => ['workflows/rust-ci.yml/runs', { workflow_runs: runs }]
   const earlier = pushRuns(
@@ -1811,13 +1848,13 @@ describe('ci tier post-merge lookup', () => {
   // A failed scheduled run re-run with "Re-run all jobs" must test again: a later run on the SHA that
   // skipped its legs, or one that failed, does not cover it.
   const scheduleRuns = (...runs) => ['runs?head_sha=merged', { workflow_runs: runs }]
-  const rustRun = (id, conclusion, event = 'schedule') => ({
-    id,
-    path: '.github/workflows/rust-ci.yml',
-    event,
-    conclusion
-  })
-  const lookUpScheduled = (env, responses) => lookUp({ EVENT: 'schedule', ...env }, responses)
+
+  const lookUpScheduled = (env, responses) =>
+    lookUp({ EVENT: 'schedule', ...env }, [
+      ...responses,
+      ['artifacts?name=', { artifacts: [] }],
+      plan(400, 1, true)
+    ])
 
   it('covers a scheduled run only when an earlier scheduled run passed the SHA', () => {
     assert.equal(
@@ -1946,7 +1983,10 @@ describe('ci tier full-matrix clock', () => {
     ...fields
   })
   const artifacts = (...list) => ['artifacts?name=full-matrix-rust-ci.yml', { artifacts: list }]
-  const run = (id, status, conclusion = null) => [`actions/runs/${id}`, { id, status, conclusion }]
+  const run = (id, status, conclusion = null, fields = {}) => [
+    `actions/runs/${id}`,
+    { ...rustRun(id, conclusion, 'push'), status, head_sha: `sha-${id}`, ...fields }
+  ]
   const due = (responses, env = {}) => lookUp(env, responses).full_due
 
   it('keeps a push as it is when the last full run is under 6 hours old', () => {
@@ -2005,6 +2045,79 @@ describe('ci tier full-matrix clock', () => {
     )
   })
 
+  it('keeps a seven-hour-old promotion on rerun-all despite a newer failed schedule', () => {
+    const newer = run(600, 'completed', 'failure', { event: 'schedule', head_sha: 'merged' })
+    const sameSha = (id, age) =>
+      marker(id, age, { workflow_run: { ...marker(id, age).workflow_run, head_sha: 'merged' } })
+    assert.equal(
+      due(
+        [
+          ['runs/500/artifacts', { artifacts: [sameSha(500, 7)] }],
+          artifacts(sameSha(600, 1)),
+          newer
+        ],
+        { RUN_ATTEMPT: '2' }
+      ),
+      'true'
+    )
+  })
+
+  it('does not promote a warm rerun when a different run holds the clock', () => {
+    assert.equal(
+      due(
+        [
+          ['runs/500/artifacts', { artifacts: [] }],
+          artifacts(marker(400, 1)),
+          run(400, 'completed', 'success')
+        ],
+        { RUN_ATTEMPT: '2' }
+      ),
+      'false'
+    )
+  })
+
+  it('rejects foreign marker origins for the clock and SHA coverage', () => {
+    const m = marker(400, 1)
+    for (const fields of [
+      { path: '.github/workflows/other.yml' },
+      { event: 'workflow_dispatch' },
+      { event: 'pull_request' },
+      { head_branch: 'main' },
+      { head_sha: 'other' },
+      { repository: { full_name: 'other/repo' } },
+      { head_repository: { full_name: 'fork/repo' } }
+    ]) {
+      const candidate = run(400, 'completed', 'success', fields)
+      const responses = [
+        artifacts(m),
+        plan(400, 1, true),
+        candidate,
+        ['runs?head_sha=', { workflow_runs: [candidate[1]] }]
+      ]
+      assert.equal(due(responses), 'true', JSON.stringify(fields))
+      assert.equal(
+        lookUp({ EVENT: 'schedule', SHA: 'sha-400' }, responses).schedule_tested,
+        'false',
+        JSON.stringify(fields)
+      )
+    }
+  })
+
+  it('requires the successful attempt’s full plan, including a reused plan on rerun-failed-jobs', () => {
+    const candidate = run(400, 'completed', 'success', { run_attempt: 2 })
+    const responses = [
+      artifacts(marker(400, 1)),
+      candidate,
+      ['runs?head_sha=', { workflow_runs: [candidate[1]] }]
+    ]
+    const tested = (...jobs) =>
+      lookUp({ EVENT: 'schedule', SHA: 'sha-400' }, [...jobs, ...responses]).schedule_tested
+    assert.equal(tested(plan(400, 2, false)), 'false')
+    assert.equal(tested(plan(400, 1, true)), 'false')
+    assert.equal(tested(plan(400, 2, true)), 'true')
+    assert.equal(due([plan(400, 2, false), ...responses]), 'true')
+  })
+
   // "Re-run all jobs" on a promoted run finds its own marker from the first attempt.
   it('keeps a re-run of a promoted push run promoted', () => {
     assert.equal(
@@ -2015,13 +2128,9 @@ describe('ci tier full-matrix clock', () => {
 
   // The schedule skips a SHA a full run already passed, whichever trigger ran it.
   it('counts a promoted push run that passed the SHA as tested for the schedule', () => {
-    const tested = (responses) => lookUp({ EVENT: 'schedule' }, responses).schedule_tested
-    const pushRun = (id, conclusion) => ({
-      id,
-      path: '.github/workflows/rust-ci.yml',
-      event: 'push',
-      conclusion
-    })
+    const tested = (responses) =>
+      lookUp({ EVENT: 'schedule' }, [...responses, plan(400, 1, true)]).schedule_tested
+    const pushRun = (id, conclusion) => rustRun(id, conclusion, 'push')
     const onSha = (id) =>
       marker(id, 1, { workflow_run: { ...marker(id, 1).workflow_run, head_sha: 'merged' } })
     const runs = (...list) => ['runs?head_sha=merged', { workflow_runs: list }]
