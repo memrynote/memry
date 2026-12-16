@@ -28,7 +28,9 @@ def main():
         print("local-build-timing-rusage: no command", file=sys.stderr)
         return 2
     try:
-        code = subprocess.call(argv)
+        # Inherited descriptors stay open: cargo hands rustc its jobserver as fds in CARGO_MAKEFLAGS,
+        # and without them rustc warns and runs outside the job limit.
+        code = subprocess.call(argv, close_fds=False)
     except OSError as error:
         print(f"local-build-timing-rusage: {argv[0]}: {error}", file=sys.stderr)
         return 127

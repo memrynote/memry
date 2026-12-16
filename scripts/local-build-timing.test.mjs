@@ -98,6 +98,18 @@ describe('the rusage RUSTC_WRAPPER', () => {
   })
 })
 
+describe('the rusage RUSTC_WRAPPER, jobserver', () => {
+  it('passes inherited descriptors through, as cargo passes its jobserver to rustc', () => {
+    const work = dir()
+    // fd 3 stands in for the jobserver pipe; duplicating it fails when the wrapper closed it.
+    const run = spawnSync(wrapper, ['/bin/sh', '-c', ': <&3'], {
+      env: env(work),
+      stdio: ['ignore', 'pipe', 'pipe', 'pipe']
+    })
+    assert.equal(run.status, 0, String(run.stderr))
+  })
+})
+
 describe('run', () => {
   // A worktree whose `cargo` compiles a workspace and a registry unit when crates/target is
   // missing, and the workspace unit again when a source is newer than its last build.
