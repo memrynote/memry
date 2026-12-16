@@ -36,7 +36,7 @@ select choice in "${devices[@]}"; do [ -n "${choice:-}" ] && break; done
 udid="${choice%%$'\t'*}"
 fi
 
-"$repo_root/crates/memry-core/build-xcframework.sh"
+"$repo_root/crates/memry-core/build-xcframework.sh" aarch64-apple-ios
 
 cd "$repo_root/apps/ios"
 derived="$repo_root/apps/ios/build/device"

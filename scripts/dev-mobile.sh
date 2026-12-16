@@ -7,14 +7,19 @@
 # iPhone 17 Pro is Kaan's dev simulator. Agents build and test on
 # iPhone 17 (see apps/ios/AGENTS.md) so their installs never kill this app.
 #
-# Rebuilds the Rust core first: the committed xcframework goes stale whenever
+# Rebuilds the Rust core first, for the simulator only: the committed xcframework goes stale whenever
 # the UniFFI surface moves, and the Swift build then fails on a checksum symbol.
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 device="${1:-${MEMRY_IOS_DEVICE:-iPhone 17 Pro}}"
 
-"$repo_root/crates/memry-core/build-xcframework.sh"
+# Only the simulator slice this Mac runs; hw.optional.arm64 holds under Rosetta too.
+if [[ "$(sysctl -n hw.optional.arm64 2>/dev/null)" == 1 ]]; then
+  "$repo_root/crates/memry-core/build-xcframework.sh" aarch64-apple-ios-sim
+else
+  "$repo_root/crates/memry-core/build-xcframework.sh" x86_64-apple-ios
+fi
 
 cd "$repo_root/apps/ios"
 xcodebuild -project Memry.xcodeproj -scheme Memry -configuration Debug \
