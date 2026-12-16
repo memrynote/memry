@@ -16,7 +16,8 @@ enum TasksWidgetCopy {
     /// A project's or a filter's name with the content switch off.
     static let projectFallback = String(localized: "Project", comment: "Widget title: a project whose name is hidden")
     static let filterFallback = String(
-        localized: "Filter", comment: "Widget title: a saved filter whose name is hidden"
+        localized: "widget.filter.title", defaultValue: "Filter",
+        comment: "Widget title (noun): a saved filter whose name is hidden"
     )
     /// Desktop's project widget copy (`project-widget.tsx`).
     static let projectGone = String(localized: "This project is no longer available")

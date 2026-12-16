@@ -139,9 +139,9 @@ enum CommandContext {
     case app, journal
 }
 
-/// The catalog's English names: `menu.json` › `commands`, and
-/// `settings.json` › `shortcuts.entries` for a command with a key
-/// (`packages/i18n/src/locales/en/`).
+/// The catalog's names in the reader's language: `menu.json` › `commands`,
+/// and `settings.json` › `shortcuts.entries` for a command with a key
+/// (`packages/i18n/src/locales/`).
 enum CommandCopy {
     static let newNote = String(localized: "New Note")
     static let newTask = String(localized: "New Task")

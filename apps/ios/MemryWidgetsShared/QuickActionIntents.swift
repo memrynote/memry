@@ -63,7 +63,7 @@ struct QuickActionOptions: DynamicOptionsProvider {
             ItemSection(items: QuickAction.allCases.map { action in
                 IntentItem(
                     action.rawValue,
-                    title: LocalizedStringResource(stringLiteral: action.title),
+                    title: .verbatim(action.title),
                     image: .init(systemName: action.symbol)
                 )
             })

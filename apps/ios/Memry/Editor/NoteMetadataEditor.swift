@@ -222,7 +222,10 @@ enum NotePropertyKind: String, CaseIterable, Sendable {
         case .checkbox: String(localized: "Checkbox", comment: "Property type")
         case .url: String(localized: "URL", comment: "Property type")
         case .status: String(localized: "Status", comment: "Property type")
-        case .select: String(localized: "Select", comment: "Property type: pick one option")
+        case .select: String(
+            localized: "property.type.select", defaultValue: "Select",
+            comment: "Property type (noun): a pick-one-option field"
+        )
         case .multiselect: String(localized: "Multiselect", comment: "Property type")
         case .relation: String(localized: "Relation", comment: "Property type")
         case .project: String(localized: "Project", comment: "Property type")

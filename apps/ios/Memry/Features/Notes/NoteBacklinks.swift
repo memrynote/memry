@@ -182,7 +182,9 @@ struct BacklinkOrderPicker: View {
     }
 
     private static let orders: [(BacklinkOrder, String)] = [
-        (.recent, String(localized: "Recent", comment: "Backlink order: most recent first")),
+        (.recent, String(
+            localized: "backlinks.order.recent", defaultValue: "Recent", comment: "Backlink order: most recent first"
+        )),
         (.title, String(localized: "Title", comment: "Backlink order: by note title")),
         (.oldest, String(localized: "Oldest", comment: "Backlink order: oldest first")),
     ]

@@ -84,7 +84,7 @@ struct CalendarColorPicker: View {
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(name.map(CalendarCopy.colorName) ?? CalendarCopy.defaultColor)
+        .accessibilityLabel(name.map(Tokens.colorDisplayName) ?? CalendarCopy.defaultColor)
         .accessibilityAddTraits(isOn ? .isSelected : [])
         .accessibilityIdentifier("calendar.editor.color.\(name ?? "default")")
     }

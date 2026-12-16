@@ -49,8 +49,8 @@ struct NoteChoiceOptions: DynamicOptionsProvider {
         let file = store.read(NotesSnapshot.self).value
         return ItemCollection(sections: Self.sections(file, matching: intent?.find).map { section in
             ItemSection(
-                LocalizedStringResource(stringLiteral: section.title ?? ""),
-                items: section.items.map { IntentItem($0.id, title: LocalizedStringResource(stringLiteral: $0.title)) }
+                .verbatim(section.title ?? ""),
+                items: section.items.map { IntentItem($0.id, title: .verbatim($0.title)) }
             )
         })
     }

@@ -58,7 +58,7 @@ extension TasksCopy {
     // MARK: Row content
 
     /// `task-row.tsx` shows "Done" where a completed task's date would be.
-    static let rowDone = String(localized: "Done", comment: "Row label in place of the date: the task is completed")
+    static let rowDone = statusTypeLabel("done")
 
     static func rowMoreTags(_ count: Int) -> String { "+\(count)" }
 

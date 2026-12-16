@@ -155,7 +155,13 @@ struct CalloutKind {
         .init(id: "warning", name: String(localized: "Warning"), symbol: "exclamationmark.triangle", hue: "yellow"),
         .init(id: "error", name: String(localized: "Error"), symbol: "xmark.circle", hue: "red"),
         .init(id: "success", name: String(localized: "Success"), symbol: "checkmark.circle", hue: "green"),
-        .init(id: "note", name: String(localized: "Note", comment: "Callout type"), symbol: "pencil", hue: "blue"),
+        .init(
+            id: "note",
+            name: String(
+                localized: "callout.note", defaultValue: "Note", comment: "Callout type: an informational note"
+            ),
+            symbol: "pencil", hue: "blue"
+        ),
         .init(id: "abstract", name: String(localized: "Summary"), symbol: "doc.text", hue: "green"),
         .init(id: "todo", name: String(localized: "To-do"), symbol: "checklist", hue: "blue"),
         .init(id: "tip", name: String(localized: "Tip"), symbol: "lightbulb", hue: "brown"),

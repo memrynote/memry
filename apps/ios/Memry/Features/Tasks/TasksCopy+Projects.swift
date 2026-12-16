@@ -85,11 +85,6 @@ extension TasksCopy {
         static let needsTodoStatus = String(localized: "Projects need at least one 'To Do' status")
         static let needsDoneStatus = String(localized: "Projects need at least one 'Done' status")
 
-        // MARK: Colours (`colors.*`)
-
-        /// A `ProjectPalette` swatch id as menus and VoiceOver show it.
-        static func colorName(_ id: String) -> String { Tokens.colorDisplayName(id) }
-
         // MARK: Delete dialog (`componentsTasksDeleteProjectDialog`)
 
         static func deleteProjectTitle(_ name: String) -> String { String(localized: "Delete \"\(name)\"?") }
@@ -121,7 +116,7 @@ extension TasksCopy {
         static let progress = String(localized: "Progress")
         static let overdue = String(localized: "Overdue")
         static let hubTasks = String(localized: "Tasks")
-        static let hubDone = String(localized: "Done", comment: "Stat label: count of completed tasks")
+        static let hubDone = TasksCopy.statusTypeLabel("done")
         static let hubNotes = String(localized: "Notes")
         static let hubFiles = String(localized: "Files")
         static let hubEvents = String(localized: "Events")

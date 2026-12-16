@@ -21,7 +21,10 @@ extension InboxCopy {
     static let embedShort = String(localized: "Embedded")
     static let askWhenFiling = String(localized: "Ask when filing")
     static let imagesFooter = String(
-        localized: "Embedded puts the image inside the linked note. File in the sidebar keeps it as its own file; on this \(ThisDevice.noun) it is embedded."
+        localized: """
+        Embedded puts the image inside the linked note. File in the sidebar keeps it as its own file; \
+        on this \(ThisDevice.noun) it is embedded.
+        """
     )
 
     static func reviewTitle(_ count: Int) -> String {

@@ -20,7 +20,10 @@ extension JournalCopy {
 
     static let reminderDate = String(localized: "Date", comment: "Reminder field label: date")
     static let reminderTime = String(localized: "Time", comment: "Reminder field label: time")
-    static let reminderNote = String(localized: "Note", comment: "Reminder field label: an optional note")
+    static let reminderNote = String(
+        localized: "reminder.field.note", defaultValue: "Note",
+        comment: "Reminder field label: an optional remark on the reminder, not a vault note"
+    )
     static let reminderNoteOptional = String(localized: "Optional", comment: "Placeholder: the note is optional")
     static let reminderSave = String(localized: "Save reminder")
     static let reminderSwipeHint = String(localized: "Swipe the reminder to delete it.")

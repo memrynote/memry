@@ -97,7 +97,9 @@ extension InboxCopy {
 
     // MARK: Row actions (`quickActions.*`, `list.*`, 00 audit rows 11, 12)
 
-    static let file = String(localized: "File", comment: "Button: file the item into a folder")
+    static let file = String(
+        localized: "inbox.file.action", defaultValue: "File", comment: "Button (verb): file the item into a folder"
+    )
     static let fileEllipsis = String(localized: "File…")
     static func fileTo(_ folder: String) -> String { String(localized: "File to \(folder)") }
     static let convert = String(localized: "Convert", comment: "Button: convert the item")

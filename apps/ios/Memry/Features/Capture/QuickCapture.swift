@@ -177,7 +177,9 @@ enum QuickCaptureCopy {
     static let send = String(localized: "Save", comment: "Button: file the quick capture")
     static let failed = String(localized: "This did not save. Your text is still here.")
     static let alreadyInInbox = String(localized: "Already in Inbox")
-    static let view = String(localized: "View", comment: "Button: open the item just captured")
+    static let view = String(
+        localized: "capture.view.action", defaultValue: "View", comment: "Button (verb): open the item just captured"
+    )
     static let add = String(localized: "New", comment: "Button: open quick capture")
     /// The menu bar's name for ⇧⌘N.
     static let commandTitle = String(localized: "Quick Capture")

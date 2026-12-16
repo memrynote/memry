@@ -66,7 +66,9 @@ struct CalendarCaldavScreen: View {
                 .accessibilityIdentifier("calendar.caldav.preset")
                 if preset.serverUrl == nil {
                     LabeledContent(preset.hostTemplate == nil ? CalendarCopy.caldavServer : CalendarCopy.caldavHost) {
-                        TextField(preset.hostTemplate == nil ? "https://dav.example.com/" : "cloud.example.com", text: $server)
+                        // A `String`, so the example address is shown verbatim, not looked up.
+                        let example = preset.hostTemplate == nil ? "https://dav.example.com/" : "cloud.example.com"
+                        TextField(example, text: $server)
                             .textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.URL)
                             .multilineTextAlignment(.trailing)
                             .accessibilityIdentifier("calendar.caldav.server")

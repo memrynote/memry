@@ -156,7 +156,7 @@ private struct JournalMiniMonth: View {
             Grid(horizontalSpacing: 0, verticalSpacing: 0) {
                 GridRow {
                     ForEach(0 ..< 7, id: \.self) { column in
-                        Text(JournalCopy.weekdayShort(column + weekStartsOn).prefix(2))
+                        Text(JournalCopy.weekdayHead(column + weekStartsOn))
                             .font(Tokens.Typography.caption.font)
                             .foregroundStyle(Tokens.Text.tertiary.color)
                             .frame(maxWidth: .infinity)

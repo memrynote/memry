@@ -153,8 +153,6 @@ extension TasksCopy {
         }
         static func activityCharsAdded(_ count: Int) -> String { String(localized: "+\(count) chars") }
         static func activityCharsRemoved(_ count: Int) -> String { String(localized: "\(count) chars") }
-        static func activityFrom(_ value: String) -> String { String(localized: "from \(value)") }
-        static func activityTo(_ value: String) -> String { String(localized: "to \(value)") }
 
         /// `drawer.activityAction*`; an unknown action reads as itself.
         static func activityAction(_ action: String) -> String {

@@ -2,7 +2,8 @@ import Foundation
 
 // Spec 007: every string the calendar shows, in desktop's wording
 // (`packages/i18n/src/locales/en/calendar.json`, the `calendar` block of
-// `settings.json`). Literals, as the Tasks and Inbox copy are (spec-defect 98).
+// `settings.json`), localized through the String Catalog as the Tasks and
+// Inbox copy are (spec-defect 98).
 
 extension CalendarCopy {
     static let title = String(localized: "Calendar")
@@ -71,7 +72,10 @@ extension CalendarCopy {
         case "note_date": String(localized: "Date reminder")
         case "task": String(localized: "Task", comment: "Calendar item kind")
         case "reminder": String(localized: "Reminder", comment: "Calendar item kind")
-        case "snooze": String(localized: "Snooze", comment: "Calendar item kind (noun): a snoozed inbox item")
+        case "snooze": String(
+            localized: "calendar.kind.snooze", defaultValue: "Snooze",
+            comment: "Calendar item kind (noun): a snoozed inbox item"
+        )
         default: String(localized: "Event", comment: "Calendar item kind")
         }
     }

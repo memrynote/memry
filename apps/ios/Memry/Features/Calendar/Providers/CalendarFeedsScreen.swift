@@ -138,7 +138,7 @@ struct CalendarFeedsScreen: View {
                 }
                 Menu(CalendarCopy.color) {
                     ForEach(Tokens.Calendar.eventColors, id: \.name) { color in
-                        Button(CalendarCopy.colorName(color.name)) {
+                        Button(Tokens.colorDisplayName(color.name)) {
                             Task { await store.renameFeed(feed.id, title: nil, color: color.name) }
                         }
                     }

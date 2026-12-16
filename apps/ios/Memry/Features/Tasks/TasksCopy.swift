@@ -3,10 +3,10 @@ import Foundation
 // TP033. The strings the task screens share, mirroring desktop's English
 // `packages/i18n/src/locales/en/tasks.json` (and `common.json` for recurrence).
 //
-// **Literals, not a catalogue** (§5 of the plan; spec-defect 98): every iOS
-// screen keeps its copy in a `*Copy` value so a test can assert which sentence
-// a state produced. A feature screen adds its own strings in an extension of
-// ``TasksCopy`` in its own file, so no two screens edit this one.
+// Every iOS screen keeps its copy, localized through the String Catalog, in a
+// `*Copy` value (§5 of the plan; spec-defect 98) so a test can assert which
+// sentence a state produced. A feature screen adds its own strings in an
+// extension of ``TasksCopy`` in its own file, so no two screens edit this one.
 
 extension TasksCopy {
     // MARK: Tabs (`page.tabs.*`)
@@ -84,9 +84,7 @@ extension TasksCopy {
         "createdAt.earlier": String(localized: "Earlier"),
         "status.todo": String(localized: "To Do"),
         "status.in_progress": String(localized: "In Progress"),
-        "status.done": String(
-            localized: "task.status.done", defaultValue: "Done", comment: "Task status type: finished"
-        ),
+        "status.done": statusTypeLabel("done"),
         "status.uncategorized": String(localized: "Uncategorized"),
         "folder.vaultRoot": String(localized: "Vault root"),
         "note.none": String(localized: "No note")

@@ -3,8 +3,8 @@ import Foundation
 // JP032. The words the journal screens say, after desktop's
 // `packages/i18n/src/locales/en/journal.json`, `settings.json` `journal.*`
 // and `inbox.json` `reminder.presets.*`. Where a J-artboard and desktop
-// differ, desktop's wording wins (D1). Literal copy, as the other
-// `*Copy.swift` files are; per-screen additions go in
+// differ, desktop's wording wins (D1). Localized through the String Catalog,
+// as the other `*Copy.swift` files are; per-screen additions go in
 // `JournalCopy+<Screen>.swift`. The words the Journal widget shares are in
 // `MemryWidgetsShared/JournalCopy+Shared.swift`.
 
@@ -51,6 +51,18 @@ extension JournalCopy {
     static func weekdayShort(_ weekday: Int) -> String {
         weekdaysShort[((weekday % 7) + 7) % 7]
     }
+
+    /// A month grid's column head, 0 = Sunday: the short name's first two
+    /// characters ("Mo"), or the whole short name where those do not tell
+    /// the week's days apart (Hebrew's all begin "יו").
+    static func weekdayHead(_ weekday: Int) -> String {
+        weekdayHeads[((weekday % 7) + 7) % 7]
+    }
+
+    private static let weekdayHeads: [String] = {
+        let heads = weekdaysShort.map { String($0.prefix(2)) }
+        return Set(heads).count == heads.count ? heads : weekdaysShort
+    }()
 
     /// The weekday line's relative part: "Today", "Yesterday", "Tomorrow",
     /// "3 days ago", "in 3 days" (J10's "Monday · 3 days ago").
@@ -164,9 +176,10 @@ extension JournalCopy {
     /// "Journal - September 24, 2026".
     static func exportTitle(month: Int, day: Int, year: Int) -> String {
         let name = symbols.monthSymbols[max(0, min(11, month - 1))]
-        // The year as text: an interpolated Int is grouped by the region ("2.099").
+        // The year as ungrouped text ("2.099" otherwise), in the locale's digits like the day.
+        let yearText = year.formatted(.number.grouping(.never))
         return String(
-            localized: "Journal - \(name) \(day), \(String(year))",
+            localized: "Journal - \(name) \(day), \(yearText)",
             comment: "Exported journal day title: month name, day, year (desktop export.noteTitle)"
         )
     }

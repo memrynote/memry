@@ -59,7 +59,7 @@ struct ProjectColorPalette: View {
                         .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(TasksCopy.Projects.colorName(swatch.id))
+                .accessibilityLabel(Tokens.colorDisplayName(swatch.id))
                 .accessibilityAddTraits(isSelected ? .isSelected : [])
                 .accessibilityIdentifier("\(identifierPrefix).\(swatch.id)")
             }

@@ -157,7 +157,9 @@ extension CalendarCopy {
 
     static let taskKind = String(localized: "Task", comment: "Calendar item kind")
     static let move = String(localized: "Move", comment: "Menu: move the task to another time")
-    static let laterToday = String(localized: "Later", comment: "Button: snooze until later today")
+    static let laterToday = String(
+        localized: "snooze.later.today", defaultValue: "Later", comment: "Button: snooze until later today"
+    )
     static let tomorrow = String(localized: "Tomorrow")
     static let nextWeek = String(localized: "Next week")
     static let sourceNote = String(localized: "Source note")
@@ -298,24 +300,4 @@ extension CalendarCopy {
     }
     static func removeFrom(_ project: String) -> String { String(localized: "Remove from \(project)") }
     static let searchProjects = String(localized: "Search projects…")
-
-    /// A `Tokens.Calendar.eventColors` name (Google's), as menus and the
-    /// meta line show it. Any other value (an older row's hex) shows as is.
-    static func colorName(_ name: String) -> String {
-        colorNames[name] ?? name.prefix(1).uppercased() + name.dropFirst()
-    }
-
-    private static let colorNames: [String: String] = [
-        "tomato": String(localized: "Tomato", comment: "Google Calendar event colour"),
-        "flamingo": String(localized: "Flamingo", comment: "Google Calendar event colour"),
-        "tangerine": String(localized: "Tangerine", comment: "Google Calendar event colour"),
-        "banana": String(localized: "Banana", comment: "Google Calendar event colour"),
-        "sage": String(localized: "Sage", comment: "Google Calendar event colour"),
-        "basil": String(localized: "Basil", comment: "Google Calendar event colour"),
-        "peacock": String(localized: "Peacock", comment: "Google Calendar event colour"),
-        "blueberry": String(localized: "Blueberry", comment: "Google Calendar event colour"),
-        "lavender": String(localized: "Lavender", comment: "Google Calendar event colour"),
-        "grape": String(localized: "Grape", comment: "Google Calendar event colour"),
-        "graphite": String(localized: "Graphite", comment: "Google Calendar event colour")
-    ]
 }

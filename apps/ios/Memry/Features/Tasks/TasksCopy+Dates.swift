@@ -5,8 +5,8 @@ import MemryCore
 // desktop's `tasks.json` (`phaseF.componentsTasksDueDatePicker`,
 // `…NaturalDateInput`, `…DatePickerContent`, `…RepeatPicker`,
 // `…CustomRepeatDialog`, `…StopRepeatingDialog`, `…EditRepeatingTaskDialog`,
-// `…TaskRepeatSection`, `…RepeatIndicator`) and `common.json` `recurrence.*`.
-// English only (D1).
+// `…TaskRepeatSection`, `…RepeatIndicator`) and `common.json` `recurrence.*`,
+// localized through the String Catalog.
 
 extension TasksCopy {
     // MARK: Date sheet
@@ -62,7 +62,10 @@ extension TasksCopy {
 
     static let repeatOnTheseDays = String(localized: "On these days")
     static let repeatOn = String(localized: "Repeat on")
-    static let repeatMonthDay = String(localized: "Day", comment: "Repeat editor: Day [n] of the month")
+    static let repeatMonthDay = String(
+        localized: "repeat.monthly.day", defaultValue: "Day",
+        comment: "Repeat editor: the word before the day number in Day [n] of the month"
+    )
     static let repeatOfTheMonth = String(localized: "of the month", comment: "Repeat editor: Day [n] of the month")
     static let repeatDayOfMonthPicker = String(
         localized: "Day (of the month)", comment: "Repeat editor: picker for the day number of a monthly rule"
@@ -188,17 +191,6 @@ extension TasksCopy {
 
     static func dayName(_ day: Int64) -> String {
         dayNames.indices.contains(Int(day)) ? dayNames[Int(day)] : ""
-    }
-
-    /// English `getOrdinalSuffix`.
-    static func ordinalSuffix(_ number: Int64) -> String {
-        if (11 ... 13).contains(number % 100) { return "th" }
-        switch number % 10 {
-        case 1: return "st"
-        case 2: return "nd"
-        case 3: return "rd"
-        default: return "th"
-        }
     }
 
     /// `3rd`: the day of a monthly rule, in the user's language.

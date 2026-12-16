@@ -46,7 +46,10 @@ extension TasksCopy {
 
     // MARK: Today progress
 
-    static let complete = String(localized: "Complete", comment: "Adjective: today's progress, as in 60% complete")
+    static let complete = String(
+        localized: "progress.complete", defaultValue: "Complete",
+        comment: "Adjective after a percentage: today's progress, as in 60% complete"
+    )
 
     // MARK: Empty states (`phaseF.componentsTasks*EmptyState.*`)
 

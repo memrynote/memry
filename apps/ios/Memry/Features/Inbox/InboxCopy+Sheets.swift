@@ -61,7 +61,9 @@ extension InboxCopy {
 
     // MARK: Select mode (Paper 16, `bulk.*`)
 
-    static let tag = String(localized: "Tag", comment: "Button: tag the selected items")
+    static let tag = String(
+        localized: "inbox.tag.action", defaultValue: "Tag", comment: "Button (verb): tag the selected items"
+    )
     static func archiveDialogTitle(_ count: Int) -> String {
         count == 1 ? String(localized: "Archive 1 item?") : String(localized: "Archive \(count) items?")
     }

@@ -108,7 +108,10 @@ enum NoteInlineLabel {
 
         if week == thisWeek {
             return days >= 2
-                ? String(localized: "This \(weekday)", comment: "Date mention label: a relative day")
+                ? String(
+                    localized: "weekday.this", defaultValue: "This \(weekday)",
+                    comment: "Date mention label: a weekday in the current week, e.g. This Friday"
+                )
                 : weekday
         }
         if week == calendar.date(byAdding: .day, value: 7, to: thisWeek) {

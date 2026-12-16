@@ -245,21 +245,9 @@ enum PropertiesCopy {
 
     static func hasOptions(_ type: String) -> Bool { ["select", "multiselect", "status"].contains(type) }
 
+    /// A type a newer build added shows as its key, capitalised.
     static func typeName(_ type: String) -> String {
-        switch type {
-        case "text": String(localized: "Text", comment: "Property type")
-        case "number": String(localized: "Number", comment: "Property type")
-        case "date": String(localized: "Date", comment: "Property type")
-        case "checkbox": String(localized: "Checkbox", comment: "Property type")
-        case "url": String(localized: "URL", comment: "Property type")
-        case "status": String(localized: "Status", comment: "Property type")
-        case "select": String(localized: "Select", comment: "Property type: one option")
-        case "multiselect": String(localized: "Multiselect", comment: "Property type")
-        case "relation": String(localized: "Relation", comment: "Property type")
-        case "project": String(localized: "Project", comment: "Property type")
-        // A type a newer build added: its key, capitalised.
-        default: type.prefix(1).uppercased() + type.dropFirst()
-        }
+        NotePropertyKind(rawValue: type)?.displayLabel ?? type.prefix(1).uppercased() + type.dropFirst()
     }
 
     static func category(_ key: String) -> String {

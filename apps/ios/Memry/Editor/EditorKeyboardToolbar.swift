@@ -187,29 +187,25 @@ private struct EditorMainRow: View {
         case .turnInto:
             TurnIntoButton(session: session)
         case .undo:
-            ToolbarGlyph(
-                symbol: "arrow.uturn.backward", label: String(localized: "Undo"),
-                selected: false
-            ) { session.undo() }
-                .disabled(!session.canUndo)
+            ToolbarGlyph(symbol: "arrow.uturn.backward", label: String(localized: "Undo"), selected: false) {
+                session.undo()
+            }
+            .disabled(!session.canUndo)
         case .redo:
-            ToolbarGlyph(
-                symbol: "arrow.uturn.forward", label: String(localized: "Redo"),
-                selected: false
-            ) { session.redo() }
-                .disabled(!session.canRedo)
+            ToolbarGlyph(symbol: "arrow.uturn.forward", label: String(localized: "Redo"), selected: false) {
+                session.redo()
+            }
+            .disabled(!session.canRedo)
         case .indent:
-            ToolbarGlyph(
-                symbol: "increase.indent", label: String(localized: "Indent"),
-                selected: false
-            ) { session.nest(true) }
-                .disabled(!session.canIndent)
+            ToolbarGlyph(symbol: "increase.indent", label: String(localized: "Indent"), selected: false) {
+                session.nest(true)
+            }
+            .disabled(!session.canIndent)
         case .outdent:
-            ToolbarGlyph(
-                symbol: "decrease.indent", label: String(localized: "Outdent"),
-                selected: false
-            ) { session.nest(false) }
-                .disabled(!session.canOutdent)
+            ToolbarGlyph(symbol: "decrease.indent", label: String(localized: "Outdent"), selected: false) {
+                session.nest(false)
+            }
+            .disabled(!session.canOutdent)
         case .moveDown:
             ToolbarGlyph(symbol: "arrow.down", label: String(localized: "Move block down"), selected: false) {
                 session.focusedRunner?.moveDown()
@@ -725,9 +721,7 @@ struct EditorPanelView: View {
                         }
                         .buttonStyle(.plain)
                         .pointerHover(.card(radius: Tokens.Radius.control))
-                        .accessibilityLabel(
-                            "\(title): \(Tokens.colorDisplayName(name))"
-                        )
+                        .accessibilityLabel("\(title): \(Tokens.colorDisplayName(name))")
                         .accessibilityAddTraits(prop != nil && current == name ? [.isSelected] : [])
                 }
             }
