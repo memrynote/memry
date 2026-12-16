@@ -187,7 +187,9 @@ function applyOwnedFields(
 
   if (!options.isOverride && (options.ownsRecurrence || event.recurrence?.length)) {
     const lines = (event.recurrence ?? []).filter((line) => /^(RRULE|EXDATE|RDATE)[:;]/i.test(line))
-    setLines(vevent, ['rrule', 'exdate', 'rdate'], lines)
+    // Cancelled starts mean nothing without a rule to cancel them from.
+    const repeats = lines.some((line) => /^(RRULE|RDATE)[:;]/i.test(line))
+    setLines(vevent, ['rrule', 'exdate', 'rdate'], repeats ? lines : [])
   }
 
   if (event.attendees && event.attendees.length > 0) {
@@ -458,18 +460,44 @@ function parseVisibility(vevent: ICAL.Component): CalendarVisibility | null {
   return null
 }
 
-/** A master's own RRULE body and EXDATE instants. */
+/**
+ * A series' own rule body and cancelled starts, from its recurrence lines
+ * (`RRULE:…`, `EXDATE;TZID=…:…`) as iCalendar and Google's `recurrence` hold them.
+ */
+export function recurrenceOfLines(lines: readonly unknown[]): {
+  rrule: string | null
+  exceptions: string[]
+} {
+  let rrule: string | null = null
+  const exceptions: string[] = []
+  for (const line of lines) {
+    if (typeof line !== 'string') continue
+    if (/^RRULE:/i.test(line)) {
+      rrule ??= line.slice('RRULE:'.length)
+      continue
+    }
+    if (!/^EXDATE[:;]/i.test(line)) continue
+    try {
+      const property = ICAL.Property.fromString(line)
+      const tzid = property.getParameter('tzid')
+      for (const value of property.getValues()) {
+        if (value instanceof ICAL.Time) {
+          exceptions.push(toInstant(value, typeof tzid === 'string' ? tzid : null))
+        }
+      }
+    } catch (error) {
+      log.warn('Skipped an EXDATE line that could not be read', { line, error: String(error) })
+    }
+  }
+  return { rrule, exceptions }
+}
+
 function seriesRecurrence(master: ICAL.Component): { rrule: string | null; exceptions: string[] } {
-  const rule = master.getFirstProperty('rrule')
-  const exceptions = master.getAllProperties('exdate').flatMap((property) => {
-    const tzid = property.getParameter('tzid')
-    return property
-      .getValues()
-      .flatMap((value) =>
-        value instanceof ICAL.Time ? [toInstant(value, typeof tzid === 'string' ? tzid : null)] : []
-      )
-  })
-  return { rrule: rule ? rule.toICALString().replace(/^RRULE:/i, '') : null, exceptions }
+  return recurrenceOfLines(
+    [...master.getAllProperties('rrule'), ...master.getAllProperties('exdate')].map((property) =>
+      property.toICALString()
+    )
+  )
 }
 
 /**

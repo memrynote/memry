@@ -189,13 +189,11 @@ function editAll(
   const next = nextTimes(series, originalStart, input)
   const unmoved = sameTimes(series, originalStart, next)
   if (clearsRecurrence(fieldChanges)) {
-    // The event that is left keeps its first occurrence, or takes the times
-    // the edit gave the occurrence.
-    const times = unmoved ? {} : next
+    // The event that is left is the edited occurrence, at the times the edit gave it.
     return applyCalendarEventChanges(
       db,
       series.id,
-      changesEndingSeries(db, series, { ...fieldChanges, ...times })
+      changesEndingSeries(db, series, { ...fieldChanges, ...next })
     )
   }
   if (unmoved) return applyCalendarEventChanges(db, series.id, fieldChanges)
@@ -266,7 +264,8 @@ function editFollowing(
             ...series.recurrenceRule,
             rrule: ruleContinuingFrom(series, originalStart, move.dayShift)
           },
-    recurrenceExceptions: exceptions.length > 0 ? exceptions : null,
+    // Cancelled starts mean nothing on an event that does not repeat.
+    recurrenceExceptions: exceptions.length > 0 && !clearsRecurrence(changes) ? exceptions : null,
     parentEventId: null,
     originalStartTime: null
   })

@@ -153,13 +153,14 @@ function toGoogleRecurrenceWithExceptions(
   timezone: string,
   isAllDay: boolean
 ): string[] | null {
-  // A rule object without `rrule` (a cleared repeat, `{}`) is no rule.
+  // A rule object without `rrule` (a cleared repeat, `{}`) is no rule, and
+  // cancelled starts mean nothing without a rule to cancel them from.
   const rrule = seriesRrule({ recurrenceRule: rule })
-  const all = [
-    ...(rrule ? [`RRULE:${rrule}`] : []),
+  if (!rrule) return null
+  return [
+    `RRULE:${rrule}`,
     ...(exceptions ?? []).map((iso) => buildExdateLine(iso, timezone, isAllDay))
   ]
-  return all.length > 0 ? all : null
 }
 
 export function mapCalendarEventToGoogleInput(

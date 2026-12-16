@@ -297,7 +297,7 @@ describe('a repeating event on CalDAV', () => {
     await pushAll()
 
     expect(stored(seriesId).filter((line) => /^(RRULE|EXDATE)/.test(line))).toEqual([])
-    expect(remoteOccurrences()).toEqual([`${TUE(6)} Standup`])
+    expect(remoteOccurrences()).toEqual([`${TUE(20)} Standup`])
   })
 
   it('deletes the whole series object for all events', async () => {
@@ -395,6 +395,32 @@ describe('a repeating event on CalDAV', () => {
 
     expect(stored(seriesId)).toContain('EXDATE;TZID=Europe/Berlin:20261027T090000')
     expect(stored(seriesId)).toContain('SUMMARY:Sync')
+    expect(remoteOccurrences()).toEqual(memryOccurrences())
+  })
+
+  it('does not bring back an old-time cancellation when a local move races a remote edit', async () => {
+    const seriesId = createSeries()
+    deleteEventOccurrence(db, { seriesId, originalStartTime: TUE(27), scope: 'this' })
+    await pushAll()
+    editRemotely(seriesId, (data) => data.replace('SUMMARY:Standup', 'SUMMARY:Standup (room 2)'))
+
+    // Every occurrence moves to Thursday; the cancelled Tue 27 Oct becomes Thu 29 Oct.
+    updateEventOccurrence(db, {
+      seriesId,
+      originalStartTime: TUE(13),
+      scope: 'all',
+      startAt: new Date(Date.UTC(2026, 9, 15, 7)).toISOString(),
+      endAt: new Date(Date.UTC(2026, 9, 15, 8)).toISOString(),
+      timezone: 'Europe/Berlin',
+      isAllDay: false
+    })
+    await pushAll()
+
+    expect(seriesRow(seriesId).recurrenceExceptions).toEqual(['2026-10-29T08:00:00.000Z'])
+    expect(stored(seriesId)).toContain('SUMMARY:Standup (room 2)')
+    expect(stored(seriesId).filter((line) => line.startsWith('EXDATE'))).toEqual([
+      'EXDATE;TZID=Europe/Berlin:20261029T090000'
+    ])
     expect(remoteOccurrences()).toEqual(memryOccurrences())
   })
 

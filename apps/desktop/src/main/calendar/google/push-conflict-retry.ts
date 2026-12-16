@@ -11,7 +11,8 @@ import { enqueueLocalSyncUpdate } from '../../sync/local-mutations'
 import { initAllFieldClocks } from '@memry/sync-client/field-merge'
 import { CALENDAR_EVENT_SYNCABLE_FIELDS, mergeCalendarEventFields } from '../field-merge-calendar'
 import { emitCalendarChanged } from '../change-events'
-import { remoteRecurrenceChanges, seriesRrule } from '../event-recurrence'
+import { generatesOccurrence, remoteRecurrenceChanges, seriesRrule } from '../event-recurrence'
+import { repeatsAsPushed } from './memry-series-instances'
 import { ProviderConflictError } from '../provider/errors'
 import {
   mapCalendarEventToGoogleInput,
@@ -28,6 +29,7 @@ import type {
 } from '../types'
 
 const log = createLogger('Calendar:GooglePushConflict')
+const SERIES_TIMING = new Set(['startAt', 'endAt', 'isAllDay', 'timezone'])
 export const MAX_PUSH_CONFLICT_RETRIES = 3
 
 function getNow(): string {
@@ -138,7 +140,13 @@ export async function pushEventWithConflictRetry(
 
       if (target.sourceType === 'event') {
         const base = options.threeWayMerge ? (existingBinding.lastLocalSnapshot ?? null) : null
-        mergeRemoteEventIntoLocal(db, target.sourceId, remote, base)
+        mergeRemoteEventIntoLocal(
+          db,
+          target.sourceId,
+          remote,
+          base,
+          existingBinding.lastLocalSnapshot ?? null
+        )
       }
 
       ifMatch = remote.etag ?? null
@@ -173,10 +181,26 @@ function mergeRemoteEventIntoLocal(
   db: DataDb,
   eventId: string,
   remote: GoogleCalendarRemoteEvent,
-  base: Record<string, unknown> | null = null
+  base: Record<string, unknown> | null,
+  pushed: Record<string, unknown> | null
 ): void {
   const existing = db.select().from(calendarEvents).where(eq(calendarEvents.id, eventId)).get()
   if (!existing) return
+  // The provider repeats a Memry series by a rule Memry did not push (#7731).
+  // Its start belongs to that rule; taking it under Memry's rule would move
+  // or cancel the series. Memry's series is pushed whole instead, and that
+  // replacing of the provider's edit is logged.
+  const ruleChanged =
+    seriesRrule(existing) !== null &&
+    remote.seriesRecurrence !== undefined &&
+    !repeatsAsPushed(pushed, remote, 'rule')
+  if (ruleChanged) {
+    log.warn("A provider changed how a Memry series repeats; Memry's series replaces it", {
+      eventId,
+      remoteEventId: remote.id,
+      remoteRule: remote.seriesRecurrence?.rrule ?? null
+    })
+  }
 
   const remoteData = mapGoogleEventToCalendarEventChanges(remote)
   const localFC: FieldClocks =
@@ -195,23 +219,27 @@ function mergeRemoteEventIntoLocal(
       field in base &&
       JSON.stringify(base[field] ?? null) === JSON.stringify(remoteVal ?? null)
     remoteForMerge[field] =
-      remoteVal === undefined || remoteUnchanged
+      remoteVal === undefined || remoteUnchanged || (ruleChanged && SERIES_TIMING.has(field))
         ? (existing as Record<string, unknown>)[field]
         : remoteVal
   }
 
   const result = mergeCalendarEventFields(existing, remoteForMerge, localFC, remoteFC)
   // An occurrence cancelled on either side stays cancelled (#7731): the retry
-  // would otherwise push the remote's EXDATE away.
-  const cancelled = remote.seriesRecurrence
-    ? remoteRecurrenceChanges(existing, {
-        rrule: seriesRrule(existing),
-        exceptions: [
-          ...(existing.recurrenceExceptions ?? []),
-          ...remote.seriesRecurrence.exceptions
-        ]
-      }).recurrenceExceptions
-    : undefined
+  // would otherwise push the remote's EXDATE away. Only an occurrence Memry's
+  // rule still has: after a local move, the remote's EXDATEs name old starts.
+  const cancelled =
+    remote.seriesRecurrence && !ruleChanged
+      ? remoteRecurrenceChanges(existing, {
+          rrule: seriesRrule(existing),
+          exceptions: [
+            ...(existing.recurrenceExceptions ?? []),
+            ...remote.seriesRecurrence.exceptions.filter((iso) =>
+              generatesOccurrence(existing, iso)
+            )
+          ]
+        }).recurrenceExceptions
+      : undefined
 
   db.update(calendarEvents)
     .set({

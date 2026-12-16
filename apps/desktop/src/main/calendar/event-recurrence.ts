@@ -76,6 +76,11 @@ function ruleParts(rrule: string | null): string {
     .join(';')
 }
 
+/** Whether two RRULE bodies are the same rule, part order and case aside. */
+export function sameRule(a: string | null, b: string | null): boolean {
+  return ruleParts(a) === ruleParts(b)
+}
+
 /**
  * The recurrence a provider's copy of a series has that `row` does not: its
  * rule and its cancelled starts, as changes to write. Empty when they match,
@@ -86,7 +91,7 @@ export function remoteRecurrenceChanges(
   remote: { rrule: string | null; exceptions: string[] }
 ): Pick<Partial<CalendarEvent>, 'recurrenceRule' | 'recurrenceExceptions'> {
   const changes: Pick<Partial<CalendarEvent>, 'recurrenceRule' | 'recurrenceExceptions'> = {}
-  if (ruleParts(seriesRrule(row)) !== ruleParts(remote.rrule)) {
+  if (!sameRule(seriesRrule(row), remote.rrule)) {
     changes.recurrenceRule = remote.rrule
       ? { ...row.recurrenceRule, rrule: remote.rrule }
       : NO_RECURRENCE_RULE

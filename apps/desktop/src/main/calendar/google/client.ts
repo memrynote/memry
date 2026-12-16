@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { allDayDateRange } from '../all-day-date'
+import { recurrenceOfLines } from '../ical/ical-write'
 import { createLogger } from '../../lib/logger'
 import { markExpectedWarning } from '../../telemetry/expected-conditions'
 import {
@@ -107,7 +108,8 @@ const GoogleEventSchema = z.object({
   colorId: z.string().optional(),
   conferenceData: GoogleConferenceDataSchema.optional(),
   recurringEventId: z.string().optional(),
-  originalStartTime: GoogleEventDateSchema.optional()
+  originalStartTime: GoogleEventDateSchema.optional(),
+  recurrence: z.array(z.string()).optional()
 })
 
 // Items stay unknown at the page level and are parsed one by one in listEvents, so a single
@@ -256,6 +258,8 @@ function mapRemoteEvent(
     conferenceData,
     recurringEventId: raw.recurringEventId ?? null,
     originalStartTime: resolveOriginalStartTime(raw),
+    // An occurrence says nothing about its series' rule.
+    ...(raw.recurringEventId ? {} : { seriesRecurrence: recurrenceOfLines(raw.recurrence ?? []) }),
     raw: raw
   }
 }

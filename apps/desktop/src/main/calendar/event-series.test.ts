@@ -175,6 +175,22 @@ describe('repeating event scopes, through the event owner and SQLite', () => {
       expect(rows().some((row) => row.parentEventId === seriesId)).toBe(false)
     })
 
+    it('stops repeating from the occurrence: the single event left carries no cancellations', () => {
+      deleteEventOccurrence(db, { seriesId, originalStartTime: TUE(26), scope: 'this' })
+      updateEventOccurrence(db, {
+        seriesId,
+        originalStartTime: TUE(19),
+        scope: 'following',
+        title: 'Once',
+        recurrenceRule: null
+      })
+
+      expect(shown()).toEqual(['05-05T09 Standup', '05-12T09 Standup', '05-19T09 Once'])
+      const once = rows().find((row) => row.title === 'Once')!
+      expect(once.recurrenceRule).toBeNull()
+      expect(once.recurrenceExceptions).toBeNull()
+    })
+
     it('splits a counted series so both halves add up to the original count', () => {
       dbResult.db
         .update(calendarEvents)
@@ -260,7 +276,7 @@ describe('repeating event scopes, through the event owner and SQLite', () => {
       expect(shown()).toEqual(['05-05T09 Sync', '05-12T09 Sync', '05-19T09 Sync', '05-26T09 Sync'])
     })
 
-    it('stops repeating: the event keeps its first occurrence and drops its edits and cancellations', () => {
+    it('stops repeating: the edited occurrence is left, without the edits and cancellations', () => {
       updateEventOccurrence(db, { seriesId, originalStartTime: TUE(19), scope: 'this', title: 'x' })
       deleteEventOccurrence(db, { seriesId, originalStartTime: TUE(26), scope: 'this' })
 
@@ -271,7 +287,7 @@ describe('repeating event scopes, through the event owner and SQLite', () => {
         recurrenceRule: null
       })
 
-      expect(shown()).toEqual(['05-05T09 Standup'])
+      expect(shown()).toEqual(['05-12T09 Standup'])
       expect(rows()).toHaveLength(1)
       // Explicit empties, not null: sync applies both fields with `??` (§13.7.17).
       expect(rows()[0]).toMatchObject({ recurrenceRule: {}, recurrenceExceptions: [] })

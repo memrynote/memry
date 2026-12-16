@@ -278,19 +278,20 @@ describe('mapCalendarEventToGoogleInput', () => {
     ])
   })
 
-  it('emits only EXDATE lines when exceptions exist without an rrule', () => {
-    // #given a one-off edit that collected exceptions via another path (edge case)
-    const noRrule: CalendarEvent = {
-      ...LOCAL_EVENT_BASE,
-      timezone: 'UTC',
-      recurrenceRule: null,
-      recurrenceExceptions: ['2026-05-10T09:00:00.000Z']
+  it.each([null, {}])(
+    'sends no recurrence for cancelled starts without a rule (%o)',
+    (recurrenceRule) => {
+      // An event that stopped repeating keeps no meaning for its old exceptions (#7731).
+      const noRrule: CalendarEvent = {
+        ...LOCAL_EVENT_BASE,
+        timezone: 'UTC',
+        recurrenceRule,
+        recurrenceExceptions: ['2026-05-10T09:00:00.000Z']
+      }
+
+      expect(mapCalendarEventToGoogleInput(noRrule).recurrence).toBeNull()
     }
-
-    const input = mapCalendarEventToGoogleInput(noRrule)
-
-    expect(input.recurrence).toEqual(['EXDATE:20260510T090000Z'])
-  })
+  )
 
   it('returns null recurrence when neither rrule nor exceptions are present', () => {
     const input = mapCalendarEventToGoogleInput(LOCAL_EVENT_BASE)
