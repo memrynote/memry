@@ -1521,7 +1521,7 @@ describe('ci tier after a merge into feat/tauri-v2', () => {
     tier({ event: 'push', ref: 'refs/heads/feat/tauri-v2', base: '', files, listed })
   const code = ['crates/memry-desktop/src/shell/paths.rs', 'apps/desktop-tauri/src/app.tsx']
 
-  // Build debug (linux-x64) writes the sccache objects PRs read, with Static checks (#7682).
+  // Build debug (linux-x64) writes the sccache objects PRs read, with IPC bindings (#7682, #7701).
   it('runs no test leg on a push, only the sccache writer build', () => {
     const out = push(code)
     assert.equal(out.post_merge, 'covered')

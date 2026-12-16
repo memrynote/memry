@@ -141,9 +141,9 @@ it('saves a cargo entry from the two Linux warm writers only', () => {
   assert.ok(archive?.includes(`'${checks('windows-11-arm')}'`), archive)
 })
 
-// sccache writes only from the two jobs every PR reads (Static checks, Build debug (linux-x64)): the
+// sccache writes only from the two jobs every PR reads (IPC bindings, Build debug (linux-x64)): the
 // e2e build and the e2e model specs read, since their writes evicted the PR entries (#7682).
-it('writes sccache objects from the Static checks and Build debug jobs only', () => {
+it('writes sccache objects from the IPC bindings and Build debug jobs only', () => {
   const uses = []
   for (const file of files) {
     const lines = readFileSync(join(repo, file), 'utf8').split('\n')
