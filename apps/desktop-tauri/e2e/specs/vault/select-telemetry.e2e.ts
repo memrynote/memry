@@ -1,14 +1,31 @@
-import { mkdirSync, mkdtempSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  writeFileSync
+} from 'node:fs'
 import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
+import { fileURLToPath } from 'node:url'
+
+import { browser } from '@wdio/globals'
 
 import { invokeTest } from '../../harness/invoke-test'
 import type { Page } from '../../harness/pw-compat/page'
 import { removeDir } from '../../harness/remove-dir'
-import { gracefulClose, restart } from '../../harness/tauri-lifecycle'
+import { dispose, fresh, restart } from '../../harness/tauri-lifecycle'
 import { test, expect } from '../../harness/test'
-import { invoke, type SelectResponse, vaultStatus } from '../../harness/vault-commands'
+import {
+  invoke,
+  type SelectResponse,
+  vaultList,
+  vaultStatus,
+  type VaultStatus
+} from '../../harness/vault-commands'
 
 const events: Record<string, unknown>[] = []
 const server = createServer((request, response) => {
@@ -34,13 +51,14 @@ server.unref()
 const address = server.address()
 if (!address || typeof address === 'string') throw new Error('No loopback telemetry address')
 const url = `http://127.0.0.1:${address.port}`
-test.use({ syncServerUrl: url, extraEnv: { TELEMETRY_ENDPOINT: `${url}/telemetry/batch` } })
+const telemetryEndpoint = `${url}/telemetry/batch`
+test.use({ syncServerUrl: url, extraEnv: { TELEMETRY_ENDPOINT: telemetryEndpoint } })
 
 function shipped() {
   return events.map(({ id: _id, occurredAt: _occurredAt, ...event }) => event)
 }
 
-const event = (action: 'created' | 'opened', source: 'select' | 'create') => ({
+const event = (action: 'created' | 'opened', source: 'select' | 'create' | 'switch') => ({
   name: `vault_${action}`,
   surface: 'vault',
   action,
@@ -114,9 +132,113 @@ test('first selections report creation before open, and only successful user act
 
     await invoke(page, 'telemetry_set_enabled', { enabled: false })
     expect((await select(page, disabled)).success).toBe(true)
-    await gracefulClose(app)
+    await restart(app)
     expect(shipped()).toEqual([])
+    expect(await invoke(page, 'telemetry_get_settings')).toMatchObject({ enabled: false })
+
+    await invoke(page, 'telemetry_set_enabled', { enabled: true })
+    expect((await invoke<SelectResponse>(page, 'vault_switch', { path: direct })).success).toBe(
+      true
+    )
+    const switched = event('opened', 'switch')
+    await flushThrough(page, switched)
+    expect(shipped()).toEqual([switched])
   } finally {
     removeDir(root)
   }
 })
+
+const electronSchema = fileURLToPath(
+  new URL('../../../../../crates/memry-desktop/tests/fixtures/electron-schema/', import.meta.url)
+)
+
+function seedStray(stray: string): void {
+  const memry = join(stray, '.memry')
+  mkdirSync(memry, { recursive: true })
+  for (const [name, dir] of [
+    ['data.db', 'drizzle-data'],
+    ['index.db', 'drizzle-index']
+  ]) {
+    const schema = join(electronSchema, dir)
+    const { entries }: { entries: { tag: string; when: number }[] } = JSON.parse(
+      readFileSync(join(schema, 'meta', '_journal.json'), 'utf8')
+    )
+    const db = new DatabaseSync(join(memry, name))
+    try {
+      db.exec(
+        'CREATE TABLE __drizzle_migrations (id SERIAL PRIMARY KEY, hash text, created_at numeric)'
+      )
+      const record = db.prepare('INSERT INTO __drizzle_migrations (hash, created_at) VALUES (?, ?)')
+      for (const { tag, when } of entries) {
+        db.exec(readFileSync(join(schema, `${tag}.sql`), 'utf8'))
+        record.run(tag, when)
+      }
+      if (name === 'data.db') {
+        db.prepare(
+          'INSERT INTO vault_metadata (id, vault_uuid, created_at, updated_at) VALUES (?, ?, ?, ?)'
+        ).run('singleton', '4a5b6c7d-0000-4000-8000-0000000000cc', 1, 1)
+      }
+    } finally {
+      db.close()
+    }
+  }
+  writeFileSync(join(stray, 'note.md'), '# An existing Electron note\n')
+}
+
+const moveTest = test.extend<{ stray: string }>({
+  stray: async (_deps, use) => {
+    const root = realpathSync(mkdtempSync(join(tmpdir(), 'memry-e2e-stray-')))
+    try {
+      const profile = join(root, 'electron')
+      mkdirSync(profile)
+      writeFileSync(join(profile, 'memry-config.json'), '{"vaults":[],"currentVault":null}')
+      await use(join(root, 'Stray'))
+    } finally {
+      removeDir(root)
+    }
+  },
+  app: async ({ stray }, use) => {
+    const app = await fresh(browser as never, {
+      syncServerUrl: url,
+      extraEnv: {
+        MEMRY_ELECTRON_PROFILE_DIR: join(stray, '..', 'electron'),
+        TELEMETRY_ENDPOINT: telemetryEndpoint
+      }
+    })
+    try {
+      await use(app)
+    } finally {
+      await dispose(app)
+    }
+  }
+})
+
+moveTest(
+  'moving an unregistered Electron vault reports only opened/select',
+  async ({ app, page, stray }) => {
+    events.length = 0
+    expect(existsSync(join(app.dirs.appDataDir, 'electron-import.json'))).toBe(true)
+    seedStray(stray)
+    expect((await vaultList(page)).vaults).toEqual([])
+    await invoke(page, 'telemetry_set_enabled', { enabled: true })
+
+    await invokeTest(app, 'e2e_dialog_queue_push', { kind: 'OpenFolder', paths: [stray] })
+    await page.getByText('Open folder as vault', { exact: true }).click()
+    const move = page.getByRole('button', { name: 'Move this vault now' })
+    await expect(move).toBeVisible()
+    expect(
+      await invoke<VaultStatus & { notMoved: string }>(page, 'vault_get_status')
+    ).toMatchObject({
+      isOpen: false,
+      notMoved: stray
+    })
+    const core = join(stray, '.memry', 'core', 'data.db')
+    expect(existsSync(core)).toBe(false)
+
+    await move.click()
+    await flushThrough(page, opened)
+    expect(await vaultStatus(page)).toMatchObject({ isOpen: true, path: stray })
+    expect(existsSync(core)).toBe(true)
+    expect(shipped()).toEqual([opened])
+  }
+)
