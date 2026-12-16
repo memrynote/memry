@@ -11,7 +11,8 @@ export const isPriority = (value: unknown): value is Priority =>
 /**
  * One `TaskRecord` (`crates/memrynote-cli/src/tasks.rs` `record`), with the fields Show Tasks and
  * the task form read. `dueDate` is a local day, `YYYY-MM-DD`, and `dueTime` is `HH:MM`; a missing
- * one means the task has none.
+ * one means the task has none. `repeating` is a task with a `repeatConfig`: completing it closes this
+ * occurrence and creates the next.
  */
 export type Task = {
   id: string;
@@ -23,6 +24,7 @@ export type Task = {
   dueDate?: string;
   dueTime?: string;
   completedAt?: string;
+  repeating: boolean;
   tags: string[];
 };
 
@@ -44,6 +46,7 @@ export function parseTask(output: unknown): Task {
   const projectId = text("projectId");
   const priority = field.get("priority");
   const tags = field.get("tags");
+  const repeat = field.get("repeatConfig");
   if (!id) throw new Error("MemryNote returned a task without an id");
   if (typeof title !== "string") throw new Error(`MemryNote returned task ${id} without a title`);
   if (!projectId) throw new Error(`MemryNote returned task ${id} without a project`);
@@ -62,6 +65,7 @@ export function parseTask(output: unknown): Task {
     ...optional("dueDate"),
     ...optional("dueTime"),
     ...optional("completedAt"),
+    repeating: typeof repeat === "object" && repeat !== null,
     tags: Array.isArray(tags) ? tags.filter((tag): tag is string => typeof tag === "string") : [],
   };
 }

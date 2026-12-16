@@ -21,6 +21,7 @@ import {
   setCompleted,
   TASK_SECTIONS,
   tasksBySection,
+  undoable,
   undoComplete,
   updateTask,
 } from "./tasks";
@@ -45,8 +46,8 @@ export default function Command() {
   return <ShowTasks cli={ready.cli} />;
 }
 
-/** What a task action is called in its toasts, and the Undo its success toast offers. */
-type Step = { done: string; failed: string; undo?: () => void };
+/** What a task action is called in its toasts (`message` defaults to the task's title), and the Undo its success toast offers. */
+type Step = { done: string; failed: string; message?: string; undo?: () => void };
 
 /** A task write: `run` it, `change` the rows at once (they come back if it fails), and `confirm` first when given. */
 type Act = (
@@ -85,7 +86,7 @@ function ShowTasks({ cli }: { cli: Cli }) {
         await showToast({
           style: Toast.Style.Success,
           title: step.done,
-          message: task.title,
+          message: step.message ?? task.title,
           primaryAction: undo
             ? { title: "Undo", shortcut: { modifiers: ["cmd"], key: "z" }, onAction: undo }
             : undefined,
@@ -200,7 +201,13 @@ function TaskActions({ cli, task, act, onEdited }: { cli: Cli; task: Task; act: 
         onAction={() =>
           act(
             task,
-            { done: "Completed task", failed: "Could not complete the task", undo: reopen },
+            undoable(task)
+              ? { done: "Completed task", failed: "Could not complete the task", undo: reopen }
+              : {
+                  done: "Completed this occurrence",
+                  failed: "Could not complete the task",
+                  message: "A repeating task has no Undo. MemryNote adds the next occurrence unless the series ended.",
+                },
             () => setCompleted(cli, id, true),
             without(id),
           )

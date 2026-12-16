@@ -12,6 +12,7 @@ const task = (id: string, rest: Partial<Task> = {}): Task => ({
   description: "",
   projectId: "inbox",
   priority: 0,
+  repeating: false,
   tags: [],
   ...rest,
 });

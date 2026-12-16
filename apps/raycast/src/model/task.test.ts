@@ -34,6 +34,7 @@ describe("parseTasks", () => {
         statusId: "inbox-todo",
         priority: 0,
         dueDate: "2026-03-01",
+        repeating: false,
         tags: [],
       },
     ]);
@@ -42,6 +43,11 @@ describe("parseTasks", () => {
     expect(report).toMatchObject({ description: "Quarterly numbers", priority: 2, tags: ["home", "work"] });
     const call = parseTasks(created).find((task) => task.title === "Call back");
     expect(call).toMatchObject({ dueDate: "2026-02-01", dueTime: "09:30" });
+    expect(
+      parseTask({ id: "r", title: "r", projectId: "p", priority: 0, repeatConfig: { frequency: "daily" } }),
+    ).toMatchObject({
+      repeating: true,
+    });
   });
 
   it("throws on output it cannot show", () => {

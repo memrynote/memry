@@ -121,15 +121,35 @@ export async function setCompleted(cli: Cli, id: string, completed: boolean): Pr
 }
 
 /**
- * Undoes Complete Task. `reopen` moves a task out of a custom open status ("In Progress") into the
- * project's default, so the status the task had comes back instead, which clears `completedAt` as
- * `reopen` does (`crates/memry-core/src/domain/tasks/update.rs`). Without a status, `reopen`.
+ * Whether Complete Task can be undone. Completing a repeating task closes this occurrence
+ * (`repeatConfig` becomes null) and creates the next under a new id
+ * (`crates/memry-core/src/domain/tasks/lifecycle.rs`); no CLI command undoes that (#7712), and a
+ * reopen would leave two open occurrences.
+ */
+export const undoable = (task: Task) => !task.repeating;
+
+/**
+ * Undoes Complete Task on a task that does not repeat. `reopen` moves a task out of a custom open
+ * status ("In Progress") into the project's default, so the status the task had comes back
+ * instead, which clears `completedAt` as `reopen` does (`crates/memry-core/src/domain/tasks/update.rs`).
+ * `reopen` when the task has no status, or moved to another project since (its old status is not a
+ * column there, and a `reopen` after that write would leave the open task in it), or when the status
+ * write left it completed (the status was deleted since).
  */
 export async function undoComplete(cli: Cli, task: Task): Promise<Task> {
-  if (!task.statusId) return setCompleted(cli, task.id, false);
-  return parseTask(
-    await runMemry(cli, ["tasks", "update"], { positionals: [task.id], flags: { status: task.statusId } }),
-  );
+  if (!undoable(task))
+    throw new Error("Completing a repeating task created its next occurrence, which Undo cannot remove");
+  const now = await runMemry(cli, ["tasks", "get"], { positionals: [task.id] });
+  if (now === null) throw new Error("The task no longer exists");
+  const restored =
+    task.statusId && parseTask(now).projectId === task.projectId
+      ? parseTask(
+          await runMemry(cli, ["tasks", "update"], { positionals: [task.id], flags: { status: task.statusId } }),
+        )
+      : undefined;
+  const reopened = restored && !restored.completedAt ? restored : await setCompleted(cli, task.id, false);
+  if (reopened.completedAt) throw new Error("MemryNote kept the task completed. Reopen it in MemryNote.");
+  return reopened;
 }
 
 /** Deletes for good, with its subtasks; run it only through `listWrite` with a confirmation. */
