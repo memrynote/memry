@@ -1,0 +1,79 @@
+# Experiment for SPIKE-7683 (epic #7679). Not for merge: Desktop CI's unit suite on 8 shards and
+# Desktop Tauri CI's renderer suite on 6, with the steps of their real jobs.
+name: Exp 7683 JS
+
+on:
+  pull_request:
+    paths: ['.github/workflows/exp-7683-js.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  unit:
+    name: Exp unit ${{ matrix.shard }}/8
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 1
+          filter: blob:none
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/marketing/**
+      - uses: ./.github/actions/setup-pnpm
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - uses: ./.github/actions/apt-install
+        timeout-minutes: 12
+        with:
+          packages: libsecret-1-dev
+      - name: Install dependencies
+        env:
+          SKIP_ELECTRON_REBUILD: 1
+        run: pnpm install --frozen-lockfile
+      - name: Rebuild native modules for Node
+        run: bash apps/desktop/scripts/ensure-native.sh node
+      - name: Run desktop tests with coverage (shard ${{ matrix.shard }}/8)
+        env:
+          ELECTRON_OVERRIDE_DIST_PATH: /usr/bin
+          MEMRY_SKIP_COVERAGE_THRESHOLDS: '1'
+        run: >-
+          pnpm --filter @memry/desktop exec vitest run --coverage
+          --config config/vitest.config.ts
+          --shard=${{ matrix.shard }}/8
+          --reporter=verbose --reporter=blob
+          --outputFile.blob=.vitest-reports/blob-${{ matrix.shard }}.json
+
+  renderer:
+    name: Exp renderer ${{ matrix.shard }}/6
+    runs-on: ubuntu-22.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6]
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 1
+          filter: blob:none
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/marketing/**
+      - uses: ./.github/actions/setup-pnpm
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile --ignore-scripts --filter "@memry/desktop-tauri..." --filter "@memry/article-extract"
+      - name: Test (shard ${{ matrix.shard }}/6)
+        run: pnpm --filter @memry/desktop-tauri test --shard=${{ matrix.shard }}/6
