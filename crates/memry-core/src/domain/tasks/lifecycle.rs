@@ -18,16 +18,18 @@ use rusqlite::Connection;
 use serde_json::{Value, json};
 
 use crate::api::errors::StorageError;
+use crate::sync::clock::clock_total;
 
 use super::super::calendar::{CivilDate, LocalDateTime};
 use super::super::notes::iso;
 use super::super::recurrence::complete_repeating_task;
 use super::super::repeat_config::{RepeatConfig, with_completed_count};
+use super::super::task_merge::as_clock;
 use super::batch::{Batch, TaskWrite};
 use super::create::{copied, seeded};
 use super::model::{
-    ProjectStatuses, StatusKind, StoredTask, descendant_ids, load_live, new_task_id, next_position,
-    status_by_id, status_kind,
+    ProjectStatuses, StatusKind, StoredTask, descendant_ids, find_live, load_live, new_task_id,
+    next_position, status_by_id, status_kind, subtask_ids,
 };
 
 /// The fields the next occurrence copies from the one completed. Desktop
@@ -274,6 +276,99 @@ pub fn uncomplete(
     }
     batch.edit(task_id, changes)?;
     batch.commit()
+}
+
+/// Undoes a [`complete`] that left nothing in memory to [`super::undo`], as the command line's
+/// `tasks undo-done` (#7712), in one transaction: the task reopens in `status_id` (one of its
+/// project's open statuses) or, without one, as [`uncomplete`] reopens it.
+///
+/// `next_id` names the occurrence the completion's roll created. The task takes back the
+/// `repeatConfig` the roll moved onto it, with the `completedCount` the roll added taken off
+/// again, and the occurrence is deleted. The occurrence must be the roll's (same title, project
+/// and parent, created no earlier than the completion, the task's own series cleared) and must
+/// be as the roll left it: one clock tick, no subtasks. Otherwise the undo is refused, so it never
+/// deletes another task or work done on this one since. Desktop's undo is offered only for
+/// moments after the completion and checks neither (`undo`, [`super::batch`]).
+pub fn undo_complete(
+    conn: &Connection,
+    task_id: &str,
+    next_id: Option<&str>,
+    status_id: Option<&str>,
+    device_id: &str,
+    now_ms: i64,
+) -> Result<TaskWrite, StorageError> {
+    let refuse = |what: String| Err(StorageError::Invalid { what });
+    let mut batch = Batch::open(conn, device_id, now_ms)?;
+    let task = load_live(batch.conn(), task_id)?;
+    let statuses = ProjectStatuses::load(batch.conn(), task.project_id())?;
+    if !is_complete(&task, &statuses) {
+        return refuse(format!("task {task_id} is not completed"));
+    }
+    let status = match status_id {
+        Some(id) => match statuses.find(id) {
+            Some(status) if status_kind(status) != StatusKind::Done => Some(json!(status.id)),
+            _ => {
+                return refuse(format!(
+                    "status {id} is not an open status of the task's project"
+                ));
+            }
+        },
+        None if task.status_id().and_then(|id| statuses.find(id)).is_some() => {
+            statuses.default_open().map(|status| json!(status.id))
+        }
+        None => None,
+    };
+    let mut changes = vec![("completedAt", Value::Null)];
+    if let Some(status) = status {
+        changes.insert(0, ("statusId", status));
+    }
+    if let Some(next_id) = next_id {
+        let not_roll =
+            || format!("task {next_id} is not the occurrence completing {task_id} created");
+        let Some(next) = find_live(batch.conn(), next_id)? else {
+            return refuse(not_roll());
+        };
+        // Before the roll's own fields are compared: an edit or a completion changes them.
+        let untouched = clock_total(&as_clock(&next.value("clock"))?) == 1
+            && next.str("modifiedAt") == next.str("createdAt")
+            && subtask_ids(batch.conn(), next_id)?.is_empty();
+        if !untouched {
+            return refuse(format!(
+                "task {next_id} was edited, completed or given subtasks since the roll, so undoing would lose that work"
+            ));
+        }
+        if !is_roll_of(&next, &task) {
+            return refuse(not_roll());
+        }
+        let config = next.value("repeatConfig");
+        let count = config.get("completedCount").and_then(Value::as_i64);
+        let Some(count) = count.filter(|count| *count > 0) else {
+            return refuse(format!(
+                "task {next_id} carries no completed count to take back"
+            ));
+        };
+        changes.push(("repeatConfig", with_completed_count(&config, count - 1)));
+        batch.edit(task_id, changes)?;
+        batch.delete(next_id)?;
+    } else {
+        batch.edit(task_id, changes)?;
+    }
+    batch.commit()
+}
+
+/// Whether `next` can be the occurrence completing `task` created ([`spawn_next`]): it copied
+/// the task's title, project and parent, carries the series the task gave up, and was created no
+/// earlier than the completion. ISO instants in one format order as text.
+fn is_roll_of(next: &StoredTask, task: &StoredTask) -> bool {
+    let same = |key: &str| next.value(key) == task.value(key);
+    let created = next.str("createdAt").unwrap_or_default();
+    next.id != task.id
+        && same("title")
+        && same("projectId")
+        && next.parent_id() == task.parent_id()
+        && task.value("repeatConfig").is_null()
+        && next.value("repeatConfig").is_object()
+        && task.str("completedAt").is_some_and(|at| created >= at)
 }
 
 /// Desktop's "already done" test: the status's type, or — for a status the

@@ -985,6 +985,35 @@ Marks a task complete.
 | ---------- | ----------- |
 | `<id>`     | Task id.    |
 
+The output is the task record with one more key, `nextOccurrence`. When the task repeats, completing it clears its `repeatConfig` and creates the next occurrence under a new id. `nextOccurrence` is that occurrence's task record. It is `null` for a task that does not repeat and for the last occurrence of a series. Keep its `id` if you want to undo the completion with `undo-done`.
+
+### undo-done
+
+Undoes `done`, as the app's Undo does. The task reopens. For a repeating task, `--next` also gives back the task's `repeatConfig` and deletes the occurrence that completing it created, so one open task is left.
+
+| Positional | Description                |
+| ---------- | -------------------------- |
+| `<id>`     | The task `done` completed. |
+
+| Flag            | Type   | Description                                                                                                                                                              |
+| --------------- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `--next <id>`   | string | The `nextOccurrence.id` that `done` printed. Pass it for a repeating task. Without it, the task reopens and its series stays rolled.                                     |
+| `--status <id>` | string | The status the task had before `done`, which must be an open status of its project. Without it, the task reopens in the project's default open status, as `reopen` does. |
+
+The command keeps no state between calls, so `--next` and `--status` are how it learns what `done` changed. The output is the reopened task's record.
+
+`undo-done` is refused, writes nothing and exits with `1` when:
+
+- the task is not completed.
+- `--next` names a task that is not the occurrence this completion created.
+- the next occurrence was edited, completed or given subtasks since. Undoing would delete that work, so change the occurrence by hand instead.
+- `--status` is a done status or belongs to another project.
+
+```bash
+next=$(memrynote --json tasks done <id> | jq -r '.nextOccurrence.id // empty')
+memrynote --json tasks undo-done <id> ${next:+--next "$next"} --status <previous-status-id>
+```
+
 ### reopen
 
 Reopens a completed task. Same effect as the desktop's uncomplete: it clears `completedAt` and leaves the task's status alone.

@@ -175,6 +175,20 @@ impl TaskStore {
         self.write_all(move |conn, device, now| tasks::undo(conn, &write, device, now))
     }
 
+    /// The command line's undo of a completion ([`tasks::undo_complete`]): the task reopens, in
+    /// `status` when given, and the occurrence `next` its roll created is deleted. `None` when no
+    /// vault holds the task.
+    pub fn undo_complete(
+        &self,
+        id: String,
+        next: Option<String>,
+        status: Option<String>,
+    ) -> Result<Option<TaskWrite>, StorageError> {
+        self.write_found(move |conn, device, now| {
+            tasks::undo_complete(conn, &id, next.as_deref(), status.as_deref(), device, now)
+        })
+    }
+
     /// Desktop's `archiveTask`, or `unarchiveTask` with `false`.
     pub fn set_archived(
         &self,

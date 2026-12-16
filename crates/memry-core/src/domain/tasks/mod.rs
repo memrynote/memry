@@ -88,7 +88,9 @@ pub use batch::{Prior, Removed, TaskWrite, restore, undo, write_fields};
 pub use bulk::*;
 pub use create::{TaskDetails, create_detailed, duplicate};
 pub use fields::*;
-pub use lifecycle::{Completing, Completion, NextOccurrence, complete, complete_with, uncomplete};
+pub use lifecycle::{
+    Completing, Completion, NextOccurrence, complete, complete_with, uncomplete, undo_complete,
+};
 pub use model::{StatusKind, TASK_ID_LEN, new_task_id, status_kind};
 pub use structure::{
     SubtaskDisposal, delete_with_subtasks, reorder, set_parent, set_project, set_status,

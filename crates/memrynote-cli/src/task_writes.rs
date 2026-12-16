@@ -1,6 +1,7 @@
 //! `tasks archive|unarchive|move|reorder|bulk-done|bulk-complete|bulk-archive|bulk-move|bulk-delete`
 //! (`runTasks`, `apps/cli/src/cli-commands-work.ts:128-219`): each through the app's task owner
-//! (`memry_desktop::tasks::TasksService`) on the headless writer, with the notes the write
+//! (`memry_desktop::tasks::TasksService`) on the headless writer, and `undo-done` (#7712, no
+//! TypeScript counterpart) through the core's task store, with the notes the write
 //! reaches carried into their files as for the other task writes ([`tasks::held`],
 //! [`tasks::follow`], [`tasks::carry`]).
 
@@ -21,7 +22,7 @@ use crate::values::{parse_number, parse_position_flags, require_first};
 use crate::{CliError, CliIo, CliResult};
 
 /// The subcommands this module writes.
-pub(crate) const WRITES: [&str; 9] = [
+pub(crate) const WRITES: [&str; 10] = [
     "archive",
     "unarchive",
     "move",
@@ -31,6 +32,7 @@ pub(crate) const WRITES: [&str; 9] = [
     "bulk-archive",
     "bulk-move",
     "bulk-delete",
+    "undo-done",
 ];
 
 pub(crate) fn write(
@@ -43,7 +45,7 @@ pub(crate) fn write(
     let flags = &parsed.flags;
     // `runTasks` reads its arguments before the service runs.
     let ids: Vec<String> = match subcommand {
-        "archive" | "unarchive" | "move" => {
+        "archive" | "unarchive" | "move" | "undo-done" => {
             vec![require_first(&parsed.positionals, "task id")?.to_owned()]
         }
         _ => parsed.positionals.clone(),
@@ -60,8 +62,13 @@ pub(crate) fn write(
         "move" if flags.has("position") => vec![position(flags.get("position"))?],
         _ => Vec::new(),
     };
+    let next = match subcommand {
+        "undo-done" => given(flags, "next")?,
+        _ => None,
+    };
     let tasks = TasksService::open_for(&writer.open, &writer.local_device);
-    let vouched = tasks::held(writer, &tasks, subcommand, &ids, parsed)?;
+    let reaches: Vec<String> = ids.iter().cloned().chain(next.clone()).collect();
+    let vouched = tasks::held(writer, &tasks, subcommand, &reaches, parsed)?;
     let reached = tasks::follow(&writer.open);
     let value = match subcommand {
         "archive" | "unarchive" => {
@@ -75,6 +82,7 @@ pub(crate) fn write(
             }
         }
         "move" => move_task(&tasks, &ids[0], positions.first().copied(), flags)?,
+        "undo-done" => undo_done(writer, &tasks, &ids[0], next, given(flags, "status")?)?,
         "reorder" => {
             let input = TaskReorderInput {
                 task_ids: ids,
@@ -90,6 +98,35 @@ pub(crate) fn write(
     let _ = writeln!(std::io::stderr().lock(), "{APP_NOTICE}");
     print(io, parsed.json, Some(&value));
     Ok(())
+}
+
+/// `undo-done <id> [--next <id>] [--status <id>]`: undoes `tasks done` (#7712). `--next` is the
+/// `nextOccurrence.id` that `tasks done` printed for a repeating task; `--status` the status the
+/// task had before, else the project's default open status. Answers the reopened task.
+fn undo_done(
+    writer: &HeadlessWriter,
+    tasks: &TasksService,
+    id: &str,
+    next: Option<String>,
+    status: Option<String>,
+) -> Result<Value, CliError> {
+    let store = writer.open.vault.task_store_for(&writer.local_device);
+    let undone = store
+        .undo_complete(id.to_owned(), next, status)
+        .map_err(storage_error)?;
+    match (undone, tasks.get(id).map_err(storage_error)?) {
+        (Some(_), Some(item)) => Ok(record(&item.task)),
+        _ => Err(format!("Task not found: {id}").into()),
+    }
+}
+
+/// A flag that names an id: absent, or a non-empty value.
+fn given(flags: &Flags, key: &str) -> Result<Option<String>, CliError> {
+    match (flags.has(key), flags.get(key)) {
+        (false, _) => Ok(None),
+        (true, Some(value)) if !value.is_empty() => Ok(Some(value.to_owned())),
+        _ => Err(format!("Pass a task id to --{key}").into()),
+    }
 }
 
 /// `move`: the project, status, parent and position given; without `--position`, one past the
@@ -219,6 +256,7 @@ mod tests {
             "tasks bulk-archive",
             "tasks bulk-move",
             "tasks bulk-delete",
+            "tasks undo-done x",
         ] {
             assert!(
                 matches!(crate::opener_of(line), Some(crate::Opener::Writer(_))),
