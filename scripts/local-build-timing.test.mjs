@@ -2,10 +2,14 @@ import assert from 'node:assert/strict'
 import { execFileSync, spawnSync } from 'node:child_process'
 import {
   chmodSync,
+  copyFileSync,
+  symlinkSync,
+  unlinkSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  realpathSync,
   statSync,
   writeFileSync
 } from 'node:fs'
@@ -13,6 +17,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, describe, it } from 'node:test'
 import { fileURLToPath } from 'node:url'
+import { Worker } from 'node:worker_threads'
 
 import {
   appendRow,
@@ -20,7 +25,7 @@ import {
   parseArgs,
   parseMemFreePct,
   parsePs,
-  parseSwapUsedMb,
+  parseSwapMb,
   RUN_COLUMNS,
   SAMPLE_COLUMNS,
   sampleRow
@@ -156,11 +161,237 @@ exit "\${FAKE_CARGO_EXIT:-0}"
       { encoding: 'utf8', env: env(bin, extraEnv) }
     )
 
-  it('appends one row per scenario and leaves an edited source as it found it', () => {
+  function disposable(extra = '') {
     const tree = worktree()
-    const source = join(tree.wt, 'crates/memry-desktop/src/vault/mod.rs')
-    const before = statSync(source).mtimeMs
-    const result = run(tree, 'cold,noop,edit-desktop,noop,seeded')
+    const scripts = join(tree.wt, 'scripts')
+    mkdirSync(scripts)
+    const cli = join(scripts, 'local-build-timing.mjs')
+    copyFileSync(script, cli)
+    copyFileSync(wrapper, join(scripts, 'local-build-timing-rusage.py'))
+    const cargo = join(tree.bin, 'cargo')
+    write(cargo, readFileSync(cargo, 'utf8').replace('exit "', extra + '\nexit "'))
+    const path = join(dir(), 'scratch')
+    const args = [
+      realpathSync(cli),
+      'run',
+      'cargo build -p memry-desktop',
+      '--worktree',
+      path,
+      '--out',
+      tree.out
+    ]
+    return { ...tree, path, args, options: { encoding: 'utf8', env: env(tree.bin) } }
+  }
+
+  it('never edits an existing checkout, even when the command writes the same source', () => {
+    const tree = worktree()
+    mkdirSync(join(tree.wt, 'crates/target'))
+    const result = run(tree, 'edit-desktop')
+    assert.equal(result.status, 1)
+    assert.match(result.stderr, /owned scratch/)
+    assert.equal(existsSync(tree.out), false)
+  })
+
+  it('preserves a competing directory when checkout fails', () => {
+    const f = disposable()
+    write(
+      join(f.bin, 'git'),
+      `#!/bin/sh
+if [ "$3 $4" = "worktree add" ]; then
+  mkdir -p "$7"; echo mine > "$7/owner"; exit 1
+fi
+exec /usr/bin/git "$@"`,
+      0o755
+    )
+    const result = spawnSync(process.execPath, f.args, f.options)
+    assert.equal(result.status, 1)
+    assert.equal(readFileSync(join(f.path, 'owner'), 'utf8'), 'mine\n')
+  })
+
+  it('preserves an owned scratch checkout when a build changes the edited source', () => {
+    const f = disposable(
+      'if grep -q "const _" memry-core/src/lib.rs; then echo concurrent >> memry-core/src/lib.rs; fi'
+    )
+    const result = spawnSync(
+      process.execPath,
+      [...f.args, '--scenarios', 'cold,edit-core'],
+      f.options
+    )
+    assert.equal(result.status, 1, result.stderr)
+    assert.match(readFileSync(join(f.path, 'crates/memry-core/src/lib.rs'), 'utf8'), /concurrent/)
+  })
+
+  it('does not follow a symlink when applying an edit', () => {
+    const f = disposable()
+    const file = join(f.wt, 'crates/memry-core/src/lib.rs')
+    const outside = join(dir(), 'outside')
+    write(outside, 'original')
+    unlinkSync(file)
+    symlinkSync(outside, file)
+    git(f.wt, 'commit', '-qam', 'symlink')
+    const result = spawnSync(
+      process.execPath,
+      [...f.args, '--scenarios', 'cold,edit-core'],
+      f.options
+    )
+    assert.equal(result.status, 1)
+    assert.equal(readFileSync(outside, 'utf8'), 'original')
+  })
+
+  it('keeps the original intact if writing the edit runs out of space', () => {
+    const f = disposable()
+    const fault = join(f.wt, 'fault.mjs')
+    write(
+      fault,
+      `
+      import fs from 'node:fs'
+      import { syncBuiltinESMExports } from 'node:module'
+      const write = fs.writeFileSync
+      fs.writeFileSync = (path, bytes, ...args) => {
+        if (Buffer.isBuffer(bytes) && bytes.includes('const _: u64')) {
+          write(path, bytes.subarray(0,3))
+          throw new Error('simulated ENOSPC')
+        }
+        return write(path, bytes, ...args)
+      }
+      syncBuiltinESMExports()
+    `
+    )
+    const result = spawnSync(
+      process.execPath,
+      ['--import', fault, ...f.args, '--scenarios', 'cold,edit-core'],
+      f.options
+    )
+    assert.equal(result.status, 1)
+    assert.match(result.stderr, /simulated ENOSPC/)
+    assert.equal(
+      readFileSync(join(f.path, 'crates/memry-core/src/lib.rs'), 'utf8'),
+      'pub mod api;\n'
+    )
+  })
+
+  it('excludes a second creator while checkout is in progress', () => {
+    const f = disposable()
+    const report = join(f.wt, 'report')
+    write(
+      join(f.bin, 'git'),
+      `#!/bin/sh
+if [ "$3 $4" = "worktree add" ]; then
+  mkdir -p "$7"
+  "${process.execPath}" "${f.args[0]}" run tauri --scenarios seeded --worktree "$7" --out "${f.out}" 2>"${report}"
+fi
+exec /usr/bin/git "$@"`,
+      0o755
+    )
+    const result = spawnSync(process.execPath, [...f.args, '--scenarios', 'seeded'], f.options)
+    assert.equal(result.status, 0, result.stderr)
+    assert.match(readFileSync(report, 'utf8'), /EEXIST/)
+    assert.equal(tsv(f.out).length, 1)
+  })
+
+  it('leaves an interrupted partial checkout for inspection', () => {
+    const f = disposable()
+    write(
+      join(f.bin, 'git'),
+      `#!/bin/sh
+if [ "$3 $4" = "worktree add" ]; then
+  mkdir -p "$7"; echo partial > "$7/file"; kill -TERM "$PPID"; sleep 1; exit 1
+fi
+exec /usr/bin/git "$@"`,
+      0o755
+    )
+    const result = spawnSync(process.execPath, f.args, f.options)
+    assert.equal(result.status, 130, result.stderr)
+    assert.equal(readFileSync(join(f.path, 'file'), 'utf8'), 'partial\n')
+  })
+
+  it('stops the plan when preparation fails after creating target', () => {
+    const f = disposable('exit 101')
+    const result = spawnSync(process.execPath, f.args, f.options)
+    assert.equal(result.status, 1)
+    assert.deepEqual(
+      tsv(f.out).map((r) => r.scenario),
+      ['cold']
+    )
+  })
+
+  for (const damage of [
+    'rm "$LOCAL_BUILD_TIMING_LOG"',
+    ': > "$LOCAL_BUILD_TIMING_LOG"',
+    'printf "bad\\nbad\\nbad\\n" > "$LOCAL_BUILD_TIMING_LOG"',
+    'printf "{}\\n{}\\n{}\\n" > "$LOCAL_BUILD_TIMING_LOG"'
+  ]) {
+    it('invalidates lost or corrupt telemetry: ' + damage, () => {
+      const f = disposable(damage)
+      const result = spawnSync(process.execPath, f.args, f.options)
+      assert.equal(result.status, 1, result.stderr)
+      assert.deepEqual(
+        tsv(f.out).map((r) => [r.status, r.rustc_cpu_s]),
+        [['invalid', '']]
+      )
+    })
+  }
+
+  it('does not run a noop after a timeout', () => {
+    const f = disposable('sleep 10')
+    const result = spawnSync(process.execPath, [...f.args, '--timeout', '0.01'], f.options)
+    assert.equal(result.status, 1, result.stderr)
+    assert.deepEqual(
+      tsv(f.out).map((r) => [r.scenario, r.status]),
+      [['cold', 'timeout']]
+    )
+    assert.equal(existsSync(f.path), false)
+  })
+
+  it('terminates a surviving install child before removing its checkout', () => {
+    const f = disposable()
+    const marker = join(f.wt, 'done')
+    write(
+      join(f.bin, 'pnpm'),
+      `#!/bin/sh
+if [ "$1" = install ]; then
+  (trap 'test -d "$PWD" && echo stopped > "${marker}"; exit 0' TERM; echo ready > "${marker}"; sleep 6) </dev/null >/dev/null 2>&1 &
+  while [ ! -e "${marker}" ]; do sleep 0.05; done
+fi
+exit 0`,
+      0o755
+    )
+    f.args[2] = 'pnpm build'
+    const result = spawnSync(process.execPath, f.args, { ...f.options, timeout: 15000 })
+    assert.equal(result.status, 1, result.stderr)
+    assert.equal(readFileSync(marker, 'utf8').trim(), 'stopped')
+    assert.equal(existsSync(f.path), false)
+  })
+
+  it('handles cancellation during install and removes the verified checkout', () => {
+    const f = disposable()
+    write(join(f.bin, 'pnpm'), '#!/bin/sh\nkill -TERM "$PPID"\nsleep 1\n', 0o755)
+    f.args[2] = 'pnpm build'
+    const result = spawnSync(process.execPath, f.args, f.options)
+    assert.equal(result.status, 130, result.stderr)
+    assert.equal(existsSync(f.path), false)
+  })
+
+  it('fails visibly if the wrapper cannot log a successful compiler call', () => {
+    const work = dir()
+    const result = spawnSync(wrapper, ['true'], {
+      env: env(work, { LOCAL_BUILD_TIMING_LOG: work })
+    })
+    assert.notEqual(result.status, 0)
+  })
+
+  it('appends one row per scenario and leaves an edited source as it found it', () => {
+    const snapshots = dir()
+    const source = join(snapshots, 'last')
+    const tree =
+      disposable(`test -e "${snapshots}/first" || cp -p memry-desktop/src/vault/mod.rs "${snapshots}/first"
+cp -p memry-desktop/src/vault/mod.rs "${source}"`)
+    const result = spawnSync(
+      process.execPath,
+      [...tree.args, '--scenarios', 'cold,noop,edit-desktop,noop,seeded'],
+      tree.options
+    )
+    const before = statSync(join(snapshots, 'first')).mtimeMs
     assert.equal(result.status, 0, result.stderr)
 
     const rows = tsv(tree.out)
@@ -189,6 +420,7 @@ exit "\${FAKE_CARGO_EXIT:-0}"
     }
     // The stdout rows are the file's rows.
     assert.equal(result.stdout, readFileSync(tree.out, 'utf8'))
+    assert.equal(existsSync(tree.path), false)
   })
 
   it('records a failed build with its exit code and exits 1', () => {
@@ -244,6 +476,7 @@ describe('sample', () => {
       processes: parsePs(PS),
       memFreePct: 41,
       swapUsedMb: 5646.94,
+      swapTotalMb: 6144,
       targetWorktrees: 7
     })
     assert.deepEqual(Object.fromEntries(SAMPLE_COLUMNS.map((c) => [c, row[c]])), {
@@ -253,6 +486,7 @@ describe('sample', () => {
       load15: '61.00',
       mem_free_pct: 41,
       swap_used_mb: '5647',
+      swap_total_mb: '6144',
       target_worktrees: 7,
       rustc_cpu_pct: '193.7',
       rustc_rss_mb: '1536',
@@ -275,14 +509,16 @@ describe('sample', () => {
 
   it('reads swap and free memory as macOS prints them', () => {
     assert.equal(
-      parseSwapUsedMb('total = 6144.00M  used = 5646.94M  free = 497.06M  (encrypted)'),
+      parseSwapMb('total = 6144.00M  used = 5646.94M  free = 497.06M  (encrypted)', 'used'),
       5646.94
     )
-    assert.equal(parseSwapUsedMb('total = 8.00G  used = 1.50G  free = 6.50G'), 1536)
+    assert.equal(parseSwapMb('total = 8.00G  used = 1.50G  free = 6.50G', 'used'), 1536)
     assert.equal(
       parseMemFreePct('The system has 51539607552 ...\nSystem-wide memory free percentage: 41%\n'),
       41
     )
+    assert.equal(parseSwapMb('total = 8.00G  used = 1.50G', 'total'), 8192)
+    assert.equal(parseSwapMb('used = 1.50G', 'total'), null)
     assert.equal(parseMemFreePct('garbage'), null)
   })
 
@@ -313,9 +549,49 @@ describe('sample', () => {
     const rows = tsv(out)
     assert.equal(rows.length, 2)
     assert.equal(rows[0].target_worktrees, '1')
+    if (process.platform === 'darwin') {
+      assert.match(rows[0].swap_total_mb, /^\d+$/)
+      assert.ok(Number(rows[0].swap_total_mb) >= Number(rows[0].swap_used_mb))
+    }
     assert.match(rows[0].load1, /^\d+\.\d\d$/)
     // ps names at least this test's own node process.
     assert.ok(Number(rows[0].node_rss_mb) > 0)
+  })
+
+  it('publishes one header and every row across competing writers', async () => {
+    const prefix = join(dir(), 'runs-')
+    const barrier = new SharedArrayBuffer(4)
+    const code = `
+      import { workerData } from 'node:worker_threads'
+      import { appendRow } from ${JSON.stringify(new URL('./local-build-timing.mjs', import.meta.url).href)}
+      const {prefix, barrier, id} = workerData
+      const count = new Int32Array(barrier)
+      for(let i=0;i<32;i++){
+        const n = Atomics.add(count,0,1)+1
+        if(n%4===0) Atomics.notify(count,0)
+        else while(Atomics.load(count,0)<(i+1)*4) Atomics.wait(count,0,n,10)
+        appendRow(prefix+i, ['id'], {id})
+      }
+    `
+    await Promise.all(
+      [1, 2, 3, 4].map(
+        (id) =>
+          new Promise((resolve, reject) => {
+            const worker = new Worker(new URL('data:text/javascript,' + encodeURIComponent(code)), {
+              workerData: { prefix, barrier, id }
+            })
+            worker.on('error', reject)
+            worker.on('exit', resolve)
+          })
+      )
+    )
+    for (let i = 0; i < 32; i++) {
+      const [header, ...rows] = readFileSync(prefix + i, 'utf8')
+        .trim()
+        .split('\n')
+      assert.equal(header, 'id')
+      assert.deepEqual(rows.toSorted(), ['1', '2', '3', '4'])
+    }
   })
 
   it('refuses to append to a file another version wrote', () => {

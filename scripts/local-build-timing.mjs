@@ -19,17 +19,20 @@ import {
   appendFileSync,
   closeSync,
   existsSync,
+  linkSync,
+  lstatSync,
   mkdirSync,
+  renameSync,
+  rmdirSync,
   mkdtempSync,
   openSync,
   readFileSync,
   readSync,
   realpathSync,
   rmSync,
-  statSync,
-  utimesSync,
   writeFileSync
 } from 'node:fs'
+import { setTimeout as delay } from 'node:timers/promises'
 import { constants, homedir, loadavg, tmpdir } from 'node:os'
 import { basename, dirname, join, resolve, sep } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -41,7 +44,7 @@ const STATE = join(homedir(), '.local', 'state', 'memry-build-timing')
 // A cold clippy of the workspace on a loaded machine takes most of an hour; four is a hang.
 const DEFAULT_TIMEOUT_MINUTES = 240
 // After the timeout's SIGTERM, the process group gets this long before SIGKILL.
-const KILL_GRACE_MS = 30_000
+const KILL_GRACE_MS = 3_000
 // ps, sysctl, memory_pressure and git answer in well under a second; longer is a hang.
 const PROBE_TIMEOUT_MS = 30_000
 // Checking out or deleting a worktree of 21k files takes minutes under load; pnpm install longer.
@@ -91,7 +94,7 @@ export const CLASSES = [
 const CLASS_NAMES = [...CLASSES.map(([name]) => name), 'other']
 
 export const SAMPLE_COLUMNS = [
-  ...'at load1 load5 load15 mem_free_pct swap_used_mb target_worktrees'.split(' '),
+  ...'at load1 load5 load15 mem_free_pct swap_used_mb swap_total_mb target_worktrees'.split(' '),
   ...CLASS_NAMES.flatMap((c) => [`${c}_cpu_pct`, `${c}_rss_mb`])
 ]
 
@@ -102,19 +105,34 @@ const cell = (value) => String(value ?? '').replace(/[\t\r\n]+/g, ' ')
 /** Appends one row, writing the header to a new file. A file with another header is refused. */
 export function appendRow(file, columns, row) {
   const header = columns.join('\t')
-  const fresh = !existsSync(file) || statSync(file).size === 0
-  if (fresh) mkdirSync(dirname(file), { recursive: true })
-  else {
-    const fd = openSync(file, 'r')
-    const buffer = Buffer.alloc(header.length + 1)
-    readSync(fd, buffer, 0, buffer.length, 0)
-    closeSync(fd)
-    if (buffer.toString('utf8') !== `${header}\n`) {
-      throw new Error(`${file} has another header than this version writes; use a new --out`)
+  if (!existsSync(file)) {
+    mkdirSync(dirname(file), { recursive: true })
+    // A hard link publishes a complete header without replacing a competing writer's file.
+    const temp = mkdtempSync(join(dirname(file), '.header-'))
+    try {
+      const source = join(temp, 'header')
+      writeFileSync(source, header + '\n')
+      try {
+        linkSync(source, file)
+      } catch (error) {
+        if (error.code !== 'EEXIST') throw error
+      }
+    } finally {
+      rmSync(temp, { recursive: true })
     }
   }
+  const fd = openSync(file, 'r')
+  try {
+    const buffer = Buffer.alloc(header.length + 1)
+    readSync(fd, buffer, 0, buffer.length, 0)
+    if (buffer.toString('utf8') !== header + '\n') {
+      throw new Error(`${file} has another header than this version writes; use a new --out`)
+    }
+  } finally {
+    closeSync(fd)
+  }
   const line = columns.map((c) => cell(row[c])).join('\t')
-  appendFileSync(file, `${fresh ? `${header}\n` : ''}${line}\n`)
+  appendFileSync(file, line + '\n')
   return line
 }
 
@@ -127,19 +145,26 @@ export function resolveCommands(name) {
   )
 }
 
-function readRecords(file) {
-  if (!existsSync(file)) return []
-  return readFileSync(file, 'utf8')
-    .split('\n')
-    .filter(Boolean)
-    .flatMap((line) => {
-      try {
-        return [JSON.parse(line)]
-      } catch {
-        console.error(`local-build-timing: skipping an unreadable rusage line in ${file}: ${line}`)
-        return []
-      }
-    })
+function readRecords(file, expected) {
+  const lines = readFileSync(file, 'utf8').split('\n')
+  if (lines.pop() !== '' || lines.length !== expected) throw new Error(`incomplete rusage: ${file}`)
+  return lines.map((line) => {
+    const r = JSON.parse(line)
+    if (
+      ![r.user, r.system, r.maxRssBytes].every((n) => Number.isFinite(n) && n >= 0) ||
+      typeof r.cargoUnit !== 'boolean' ||
+      typeof r.program !== 'string' ||
+      !Number.isInteger(r.exit) ||
+      (r.cargoUnit &&
+        (typeof r.crate !== 'string' ||
+          !r.crate ||
+          typeof r.manifestDir !== 'string' ||
+          !r.manifestDir))
+    ) {
+      throw new Error(`invalid rusage: ${file}`)
+    }
+    return r
+  })
 }
 
 const unitName = (r) => `${r.package ?? r.program}:${r.crate ?? '-'}${r.test ? ' (test)' : ''}`
@@ -163,22 +188,34 @@ export function summarizeRustc(records, roots) {
   }
 }
 
-/** Appends a line of code (not a comment: rustc must see a change) and returns the revert. */
-export function applyEdit(file) {
+// Keep the original inode, including its timestamps. Link only into a vacant path.
+function applyEdit(file) {
+  if (!lstatSync(file).isFile() || realpathSync(file) !== file)
+    throw new Error(`unsafe edit: ${file}`)
   const original = readFileSync(file)
-  const { atimeMs, mtimeNs } = statSync(file, { bigint: true })
-  // A millisecond early: utimes takes float seconds, which can round a later time back in.
-  const mtime = Number(mtimeNs / 1_000_000n - 1n) / 1000
   const newline = original.at(-1) === 0x0a ? '' : '\n'
-  writeFileSync(
-    file,
-    Buffer.concat([original, Buffer.from(`${newline}const _: u64 = ${Date.now()};\n`)])
-  )
-  // The old mtime (never later) comes back with the old bytes, so the next
-  // scenario starts from a tree cargo considers built; the outputs differ from the source only by the unused anonymous const.
+  const edited = Buffer.concat([original, Buffer.from(`${newline}const _: u64 = ${Date.now()};\n`)])
+  const temp = mkdtempSync(join(dirname(file), '.timing-'))
+  const saved = join(temp, 'original')
+  const staged = join(temp, 'edited')
+  writeFileSync(staged, edited)
+  renameSync(file, saved)
+  try {
+    if (!readFileSync(saved).equals(original)) throw new Error(`source changed: ${file}`)
+    linkSync(staged, file)
+  } catch (error) {
+    linkSync(saved, file)
+    throw error
+  }
   return () => {
-    writeFileSync(file, original)
-    utimesSync(file, Number(atimeMs) / 1000, mtime)
+    const current = join(temp, 'current')
+    renameSync(file, current)
+    if (!lstatSync(current).isFile() || !readFileSync(current).equals(edited)) {
+      linkSync(current, file)
+      throw new Error(`source changed: ${file}; original preserved in ${saved}`)
+    }
+    linkSync(saved, file)
+    rmSync(temp, { recursive: true })
   }
 }
 
@@ -191,53 +228,78 @@ function headSha(worktree) {
   return dirty ? `${sha}+dirty` : sha
 }
 
-let interrupted = null
+let interrupted = false
+let preserve = false
+let activeGroup
 
-/** Runs argv in its own process group, so a timeout or Ctrl-C stops cargo and every rustc. */
-function runGroup(argv, { cwd, env, timeoutMs }) {
-  return new Promise((done) => {
-    const child = spawn(argv[0], argv.slice(1), {
-      cwd,
-      env,
-      stdio: ['ignore', 2, 2],
-      detached: true
+function signalGroup(pid, signal) {
+  try {
+    process.kill(-pid, signal)
+    return true
+  } catch (error) {
+    if (error.code === 'ESRCH') return false
+    preserve = true
+    throw error
+  }
+}
+
+function cancel() {
+  interrupted = true
+  activeGroup?.()
+}
+
+// Wait for the entire group, even if the leader exits before its children.
+async function runGroup(argv, { cwd, env, timeoutMs }) {
+  if (interrupted) return { code: 130 }
+  const child = spawn(argv[0], argv.slice(1), { cwd, env, stdio: ['ignore', 2, 2], detached: true })
+  const pid = child.pid
+  let timedOut = false
+  let escalation
+  let abandon
+  let fail
+  const stop = () => {
+    if (!pid || escalation || !signalGroup(pid, 'SIGTERM')) return
+    escalation = setTimeout(() => {
+      signalGroup(pid, 'SIGKILL')
+      abandon = setTimeout(() => {
+        preserve = true
+        child.unref()
+        fail(new Error(`cannot confirm exit of group ${pid}; preserving artifacts`))
+      }, KILL_GRACE_MS)
+    }, KILL_GRACE_MS)
+  }
+  activeGroup = stop
+  const timer = setTimeout(() => {
+    timedOut = true
+    console.error(`local-build-timing: timeout: ${argv[0]}`)
+    stop()
+  }, timeoutMs)
+  try {
+    let code = await new Promise((done, reject) => {
+      fail = reject
+      child.once('error', reject)
+      child.once('exit', (status, signal) => done(status ?? 128 + constants.signals[signal]))
     })
-    let timedOut = false
-    const kill = (signal) => {
-      // No pid: spawn failed, and the 'error' handler reports it.
-      if (child.pid === undefined) return
-      try {
-        process.kill(-child.pid, signal)
-      } catch (error) {
-        if (error.code !== 'ESRCH') throw error
+    if (signalGroup(pid, 0)) {
+      console.error(`local-build-timing: stopping remaining processes in group ${pid}`)
+      stop()
+      code ||= 1
+      const deadline = performance.now() + KILL_GRACE_MS * 2
+      while (signalGroup(pid, 0)) {
+        if (performance.now() >= deadline) {
+          preserve = true
+          throw new Error(`cannot confirm group ${pid} stopped; preserving artifacts in ${cwd}`)
+        }
+        await delay(50)
       }
     }
-    const onSignal = (signal) => {
-      interrupted = signal
-      kill(signal)
-    }
-    const timer = setTimeout(() => {
-      timedOut = true
-      console.error(
-        `local-build-timing: ${argv.join(' ')} passed ${timeoutMs / 60_000} min; stopping`
-      )
-      kill('SIGTERM')
-      setTimeout(() => kill('SIGKILL'), KILL_GRACE_MS).unref()
-    }, timeoutMs)
-    process.on('SIGINT', onSignal)
-    process.on('SIGTERM', onSignal)
-    const finish = (code) => {
-      clearTimeout(timer)
-      process.off('SIGINT', onSignal)
-      process.off('SIGTERM', onSignal)
-      done({ code, timedOut })
-    }
-    child.on('error', (error) => {
-      console.error(`local-build-timing: ${argv[0]}: ${error.message}`)
-      finish(127)
-    })
-    child.on('exit', (code, signal) => finish(code ?? 128 + constants.signals[signal]))
-  })
+    return { code, timedOut }
+  } finally {
+    clearTimeout(timer)
+    clearTimeout(escalation)
+    clearTimeout(abandon)
+    activeGroup = undefined
+  }
 }
 
 async function measure({ command, scenario, worktree, timeoutMs }) {
@@ -252,8 +314,16 @@ async function measure({ command, scenario, worktree, timeoutMs }) {
   const logs = mkdtempSync(join(tmpdir(), 'local-build-timing-'))
   const rustcLog = join(logs, 'rustc.jsonl')
   const outerLog = join(logs, 'outer.jsonl')
-  const revert = EDITS[scenario] ? applyEdit(join(worktree, EDITS[scenario])) : null
+  const calls = join(logs, 'calls')
+  writeFileSync(calls, '')
+  writeFileSync(rustcLog, '')
+  let revert
   try {
+    if (EDITS[scenario]) {
+      preserve = true
+      revert = applyEdit(join(worktree, EDITS[scenario]))
+      preserve = false
+    }
     const load1Start = loadavg()[0]
     const start = performance.now()
     const { code, timedOut } = await runGroup([WRAPPER, ...command.split(/\s+/)], {
@@ -262,21 +332,30 @@ async function measure({ command, scenario, worktree, timeoutMs }) {
         ...process.env,
         RUSTC_WRAPPER: WRAPPER,
         LOCAL_BUILD_TIMING_LOG: rustcLog,
+        LOCAL_BUILD_TIMING_CALLS: calls,
         LOCAL_BUILD_TIMING_OUTER_LOG: outerLog
       },
       timeoutMs
     })
     const wall = (performance.now() - start) / 1000
     const load1End = loadavg()[0]
-    const rustc = summarizeRustc(readRecords(rustcLog), [worktree, realpathSync(worktree)])
-    const outer = readRecords(outerLog)[0]
     const status = interrupted ? 'interrupted' : timedOut ? 'timeout' : code === 0 ? 'ok' : 'failed'
+    let rustc, outer
+    try {
+      const records = readRecords(rustcLog, readFileSync(calls).length)
+      rustc = summarizeRustc(records, [worktree, realpathSync(worktree)])
+      outer = readRecords(outerLog, 1)[0]
+      if (outer.exit !== code) throw new Error('rusage exit mismatch')
+    } catch (error) {
+      console.error(`local-build-timing: ${command} ${scenario}: ${error.message}`)
+      return { ...row, status: status === 'ok' ? 'invalid' : status, exit_code: code }
+    }
     return {
       ...row,
       status,
       exit_code: code,
       wall_s: fixed(wall, 1),
-      total_cpu_s: fixed(outer && outer.user + outer.system, 1),
+      total_cpu_s: fixed(outer.user + outer.system, 1),
       rustc_cpu_s: fixed(rustc.cpu, 1),
       units_workspace: rustc.workspace,
       units_third_party: rustc.thirdParty,
@@ -286,21 +365,21 @@ async function measure({ command, scenario, worktree, timeoutMs }) {
       load1_end: fixed(load1End, 2)
     }
   } finally {
-    revert?.()
-    rmSync(logs, { recursive: true, force: true })
+    if (!preserve) {
+      if (revert) {
+        preserve = true
+        revert()
+        preserve = false
+      }
+      rmSync(logs, { recursive: true })
+    }
   }
 }
 
-/** The scratch worktree and its target go; a checkout cut short is not registered, so it goes by rm. */
-function removeScratch(worktree) {
-  try {
-    git(['-C', REPO, 'worktree', 'remove', '--force', worktree], WORKTREE_TIMEOUT_MS)
-  } catch (error) {
-    console.error(
-      `local-build-timing: git worktree remove ${worktree}: ${error.message}; deleting it`
-    )
-    rmSync(worktree, { recursive: true, force: true })
-    git(['-C', REPO, 'worktree', 'prune'])
+function verifyOwner(path, identity) {
+  const current = lstatSync(path, { bigint: true })
+  if (!current.isDirectory() || current.dev !== identity.dev || current.ino !== identity.ino) {
+    throw new Error(`scratch directory replaced: ${path}`)
   }
 }
 
@@ -315,50 +394,89 @@ async function runPlan(opts) {
   const checkout = dirname(
     git(['-C', REPO, 'rev-parse', '--path-format=absolute', '--git-common-dir'])
   )
-  const worktree = resolve(
+  const path = resolve(
     opts.worktree ?? join(checkout, '.worktrees', `local-build-timing-${Date.now()}`)
   )
-  const scratch = !existsSync(worktree)
   const out = opts.out ?? join(STATE, 'runs.tsv')
-  let failed = false
+  const lock = path + '.timing-lock'
+  mkdirSync(dirname(path), { recursive: true })
+  mkdirSync(lock)
+  let identity
+  let registered = false
+  let worktree = path
+  process.on('SIGINT', cancel)
+  process.on('SIGTERM', cancel)
   try {
-    if (scratch) {
-      console.error(`local-build-timing: creating scratch worktree ${worktree} at ${opts.rev}`)
-      git(
-        ['-C', REPO, 'worktree', 'add', '-q', '--detach', worktree, opts.rev],
-        WORKTREE_TIMEOUT_MS
+    if (!existsSync(path)) {
+      mkdirSync(path, { mode: 0o700 })
+      identity = lstatSync(path, { bigint: true })
+      worktree = realpathSync(path)
+      const add = await runGroup(
+        ['git', '-C', REPO, 'worktree', 'add', '-q', '--detach', worktree, opts.rev],
+        { timeoutMs: WORKTREE_TIMEOUT_MS }
       )
-    }
-    if (scratch && commands.some((c) => c.startsWith('pnpm '))) {
-      execFileSync('pnpm', ['install', '--frozen-lockfile', '--prefer-offline'], {
-        cwd: worktree,
-        stdio: ['ignore', 2, 2],
-        timeout: INSTALL_TIMEOUT_MS
-      })
+      verifyOwner(worktree, identity)
+      registered = add.code === 0 && !add.timedOut
+      if (interrupted) return 130
+      if (!registered) throw new Error(`checkout failed: ${worktree}`)
+      if (commands.some((c) => c.startsWith('pnpm '))) {
+        const install = await runGroup(
+          ['pnpm', 'install', '--frozen-lockfile', '--prefer-offline'],
+          { cwd: worktree, timeoutMs: INSTALL_TIMEOUT_MS }
+        )
+        if (interrupted) return 130
+        if (install.code || install.timedOut) throw new Error(`install failed: ${worktree}`)
+      }
+    } else if (opts.scenarios.some((s) => EDITS[s])) {
+      throw new Error('edit scenarios require an owned scratch worktree')
     }
     console.log(RUN_COLUMNS.join('\t'))
     for (const command of commands) {
       for (const scenario of opts.scenarios) {
+        if (interrupted) return 130
+        if (identity) verifyOwner(worktree, identity)
         const target = join(worktree, 'crates', 'target')
         if (scenario === 'cold' && existsSync(target)) {
-          if (!scratch)
+          if (!identity)
             throw new Error(`cold needs no ${target}; this worktree is not a scratch one`)
-          rmSync(target, { recursive: true, force: true })
+          if (realpathSync(target) !== target) throw new Error(`unsafe target: ${target}`)
+          rmSync(target, { recursive: true })
         }
         if ((scenario === 'noop' || EDITS[scenario]) && !existsSync(target)) {
           throw new Error(`${scenario} needs a built ${target}: run cold first`)
         }
         const row = await measure({ command, scenario, worktree, timeoutMs: opts.timeoutMs })
         console.log(appendRow(out, RUN_COLUMNS, row))
-        failed ||= !['ok', 'unavailable'].includes(row.status)
         if (interrupted) return 130
+        if (!['ok', 'unavailable'].includes(row.status)) return 1
       }
     }
+    console.error(`local-build-timing: rows appended to ${out}`)
+    return 0
   } finally {
-    if (scratch) removeScratch(worktree)
+    try {
+      if (identity && !preserve && existsSync(worktree)) {
+        verifyOwner(worktree, identity)
+        if (registered) {
+          git(['-C', REPO, 'worktree', 'remove', worktree], WORKTREE_TIMEOUT_MS)
+        } else {
+          // A failed add is never authority to remove a nonempty directory.
+          try {
+            rmdirSync(worktree)
+          } catch (error) {
+            console.error(`local-build-timing: ${error.message}`)
+            preserve = true
+          }
+        }
+      }
+      if (preserve)
+        console.error(`local-build-timing: preserving ${worktree} and ${lock} for inspection`)
+      else rmdirSync(lock)
+    } finally {
+      process.off('SIGINT', cancel)
+      process.off('SIGTERM', cancel)
+    }
   }
-  console.error(`local-build-timing: rows appended to ${out}`)
-  return failed ? 1 : 0
 }
 
 export function classify(comm) {
@@ -378,8 +496,8 @@ export function parsePs(text) {
 }
 
 /** `sysctl -n vm.swapusage`: "total = 6144.00M  used = 5646.94M  free = 497.06M  (encrypted)". */
-export function parseSwapUsedMb(text) {
-  const m = /used = ([\d.]+)([KMG])/.exec(text)
+export function parseSwapMb(text, field) {
+  const m = (field === 'total' ? /total = ([\d.]+)([KMG])/ : /used = ([\d.]+)([KMG])/).exec(text)
   return m ? Number(m[1]) * { K: 1 / 1024, M: 1, G: 1024 }[m[2]] : null
 }
 
@@ -393,7 +511,15 @@ export const worktreePaths = (porcelain) =>
   [...porcelain.matchAll(/^worktree (.+)$/gm)].map((m) => m[1])
 
 /** One sampler row. A probe that failed is null and leaves its columns empty. */
-export function sampleRow({ at, load, processes, memFreePct, swapUsedMb, targetWorktrees }) {
+export function sampleRow({
+  at,
+  load,
+  processes,
+  memFreePct,
+  swapUsedMb,
+  swapTotalMb,
+  targetWorktrees
+}) {
   const row = {
     at: iso(at),
     load1: fixed(load[0], 2),
@@ -401,6 +527,7 @@ export function sampleRow({ at, load, processes, memFreePct, swapUsedMb, targetW
     load15: fixed(load[2], 2),
     mem_free_pct: memFreePct,
     swap_used_mb: fixed(swapUsedMb, 0),
+    swap_total_mb: fixed(swapTotalMb, 0),
     target_worktrees: targetWorktrees
   }
   if (!processes) return row
@@ -439,7 +566,8 @@ function sampleOnce({ repo, out }) {
       load: loadavg(),
       processes: ps && parsePs(ps),
       memFreePct: memory && parseMemFreePct(memory),
-      swapUsedMb: swap && parseSwapUsedMb(swap),
+      swapUsedMb: swap && parseSwapMb(swap, 'used'),
+      swapTotalMb: swap && parseSwapMb(swap, 'total'),
       targetWorktrees:
         worktrees &&
         worktreePaths(worktrees).filter((p) => existsSync(join(p, 'crates', 'target'))).length
@@ -448,7 +576,7 @@ function sampleOnce({ repo, out }) {
 }
 
 async function sample(opts) {
-  const out = opts.out ?? join(STATE, 'samples.tsv')
+  const out = opts.out ?? join(STATE, 'samples-v2.tsv')
   for (;;) {
     console.log(sampleOnce({ repo: opts.repo, out }))
     if (!opts.every) return
@@ -460,13 +588,13 @@ const USAGE = `usage:
   node scripts/local-build-timing.mjs run <command> [options]
       <command>           an id from \`list\`, all, or a quoted command line
       --scenarios <list>  comma-separated, of ${SCENARIOS.join(', ')} (default cold,noop)
-      --worktree <dir>    measure there; a dir that does not exist is created as a scratch
+      --worktree <dir>    edit scenarios require a new path; created as a scratch
                           worktree at --rev and removed afterwards (default: a new scratch one)
       --rev <rev>         the scratch worktree's commit (default HEAD)
       --out <tsv>         rows go here (default ${join(STATE, 'runs.tsv')})
       --timeout <min>     per scenario (default ${DEFAULT_TIMEOUT_MINUTES})
   node scripts/local-build-timing.mjs sample --repo <checkout> [--out <tsv>] [--every <seconds>]
-      one row of machine load (default ${join(STATE, 'samples.tsv')}); --every repeats it
+      one row of machine load (default ${join(STATE, 'samples-v2.tsv')}); --every repeats it
   node scripts/local-build-timing.mjs list`
 
 export function parseArgs(argv) {

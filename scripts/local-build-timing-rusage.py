@@ -27,6 +27,10 @@ def main():
     if not argv:
         print("local-build-timing-rusage: no command", file=sys.stderr)
         return 2
+    calls = os.environ.get("LOCAL_BUILD_TIMING_CALLS")
+    if calls and not outer:
+        with open(calls, "ab") as counter:
+            counter.write(b"1")
     try:
         # Inherited descriptors stay open: cargo hands rustc its jobserver as fds in CARGO_MAKEFLAGS,
         # and without them rustc warns and runs outside the job limit.
@@ -56,8 +60,8 @@ def main():
             with open(log, "a") as out:
                 out.write(json.dumps(record) + "\n")
         except OSError as error:
-            # The build goes on; this warning in the build output says the row undercounts.
             print(f"local-build-timing-rusage: cannot write {log}: {error}", file=sys.stderr)
+            return 125
     # A command killed by a signal: the shell's convention.
     return code if code >= 0 else 128 - code
 
