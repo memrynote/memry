@@ -14,6 +14,7 @@ use std::sync::Arc;
 use memry_core::api::auth::LocalDevice;
 use memry_core::api::errors::StorageError;
 use memry_core::api::vault::Vault;
+use memry_core::domain::search::LinkChanges;
 use memry_desktop::electron_import::profile::locate_profile;
 use memry_desktop::notes::error::{NotesError, kept_is_retryable};
 use memry_desktop::seams::secure_store::{DevicePublicError, read_device_public};
@@ -222,8 +223,22 @@ fn warn_config(root: &Path) {
 /// changes neither stdout nor the exit code: the app's next pass, which every open owes, catches
 /// up. A busy index is the app's pass running, which reaches this write; any other failure is a
 /// warning on stderr, as [`warn_config`]'s.
+///
+/// The pass stops after [`INDEX_WRITTEN_FOR`]: a full pass owed (no `index.db`, a version bump, an
+/// app pass cut short) can take a minute on a large vault, and the caller waits on this command.
+/// The batches it committed stand, and the next pass (the app's, `vault reindex`, the next write)
+/// goes on after them.
 pub fn index_written(vault: &VaultContext) {
-    let indexed = (vault.vault.search_keeping_index()).and_then(|search| search.reindex_counts());
+    let until = std::time::Instant::now() + INDEX_WRITTEN_FOR;
+    index_written_until(vault, &|| std::time::Instant::now() >= until);
+}
+
+/// How long a write command spends on the search pass after it.
+const INDEX_WRITTEN_FOR: std::time::Duration = std::time::Duration::from_secs(1);
+
+fn index_written_until(vault: &VaultContext, stop: &dyn Fn() -> bool) {
+    let indexed = (vault.vault.search_keeping_index())
+        .and_then(|search| search.reindex_until(stop, &mut LinkChanges::default()));
     if let Err(error) = indexed
         && !error.is_busy()
     {
@@ -287,6 +302,62 @@ mod tests {
         assert_eq!(domain.local_device.device_id(), published.device_id());
         assert!(Arc::ptr_eq(&vault.vault, &domain.open.vault));
         assert!(!vault.vault.has_editor());
+    }
+
+    struct Quiet;
+
+    impl crate::CliIo for Quiet {
+        fn out(&mut self, _: &str) {}
+        fn err(&mut self, _: &str) {}
+    }
+
+    /// The pass after a write ends when its deadline says so, even when a full pass is owed
+    /// (no `index.db`): the write stands and the next pass is the full one, which indexes the
+    /// note. A pass that runs out does the full pass, and the next one is incremental.
+    #[test]
+    fn the_pass_after_a_write_stops_at_its_deadline_and_leaves_the_rest_to_the_next_pass() {
+        let dir = tempfile::tempdir().unwrap();
+        publish_device(dir.path());
+        let deps = deps(dir.path());
+        let args: Vec<String> = [
+            "--vault",
+            "vault",
+            "notes",
+            "create",
+            "Stopped",
+            "--content",
+            "x",
+        ]
+        .map(String::from)
+        .to_vec();
+        assert_eq!(crate::run_cli(&args, &mut Quiet, &deps), 0);
+        let (vault, _writer) = open_writer("vault", &deps).unwrap();
+        let next_pass = || {
+            let search = vault.vault.search_keeping_index().unwrap();
+            search.reindex_counts().unwrap()
+        };
+        let drop_index = || {
+            for name in ["index.db", "index.db-wal", "index.db-shm"] {
+                let _ = std::fs::remove_file(vault.root.join(".memry/core").join(name));
+            }
+        };
+
+        drop_index();
+        index_written_until(&vault, &|| true);
+        let next = next_pass();
+        assert!(
+            next.full,
+            "the stopped pass left the full pass owed: {next:?}"
+        );
+        assert_eq!(next.notes_indexed, 1, "and the note to it");
+
+        drop_index();
+        index_written_until(&vault, &|| false);
+        let next = next_pass();
+        assert!(
+            !next.full,
+            "the pass that ran out did the full pass: {next:?}"
+        );
     }
 
     /// A domain write the app holds the database against past the busy timeout says the vault

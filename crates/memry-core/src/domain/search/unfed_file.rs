@@ -9,6 +9,15 @@
 //! body, so the index reads it, through the converter the feed uses and the
 //! same `extract_text`. Once the feed lands, the document has a body and the
 //! row a hash, and the index reads the document again.
+//!
+//! The file is read only the way the app reads a vault file (memry-desktop
+//! `shell::file_open::open_under_root`): a regular file whose real location is
+//! inside the real vault folder, with one hard link, never more than the feed's
+//! size cap. A link out of the vault, a second name for a file elsewhere, a FIFO
+//! or a device is not read, so the index never holds text from outside the
+//! vault and a pass never blocks on a file. On Windows the core has no handle
+//! API for the link count, so no file is read there and an unfed note keeps its
+//! empty body until the app feeds it.
 
 use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
@@ -57,16 +66,10 @@ pub(super) fn unfed_file_text(data: &Connection, id: &str) -> Result<Option<Stri
         return Ok(None);
     }
     let thresholds = MarkdownClassThresholds::default();
-    let path = root.join(&rel);
-    let raw = match std::fs::metadata(&path) {
-        Ok(meta) if meta.len() > thresholds.max_file_bytes as u64 => return Ok(None),
-        Ok(_) => std::fs::read(&path),
-        Err(error) => Err(error),
-    };
-    // Not written yet, gone or unreadable: the walk or the watcher settles the row, and the
-    // consumer, which reads the same file, reports a read it could not make. One such file
-    // never fails the pass; its note keeps the empty body.
-    let Ok(raw) = raw else {
+    // Not written yet, gone, unreadable or refused: the walk or the watcher settles the row,
+    // and the consumer, which reads the same file, reports a read it could not make. One such
+    // file never fails the pass; its note keeps the empty body.
+    let Some(raw) = read_under_root(&root, &rel, thresholds.max_file_bytes as u64) else {
         return Ok(None);
     };
     let raw = String::from_utf8_lossy(&raw).into_owned();
@@ -100,6 +103,48 @@ fn vault_root(data_db: &Path) -> Option<PathBuf> {
     (core.file_name()? == "core" && memry.file_name()? == ".memry")
         .then(|| memry.parent().map(Path::to_path_buf))
         .flatten()
+}
+
+/// The bytes of the file `rel` names under `root`, by the rule in the module
+/// doc, or `None` when it is missing, unreadable, refused or over `max` bytes.
+#[cfg(unix)]
+fn read_under_root(root: &Path, rel: &str, max: u64) -> Option<Vec<u8>> {
+    use std::io::Read as _;
+    use std::os::unix::fs::{MetadataExt as _, OpenOptionsExt as _};
+
+    let root = root.canonicalize().ok()?;
+    let resolve = || {
+        root.join(rel)
+            .canonicalize()
+            .ok()
+            .filter(|real| real.starts_with(&root))
+    };
+    let real = resolve()?;
+    // O_NONBLOCK: a FIFO swapped in after the resolve never blocks the open.
+    // O_NOFOLLOW: neither does a link swapped in for the file itself.
+    let file = std::fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_NONBLOCK | libc::O_NOFOLLOW)
+        .open(&real)
+        .ok()?;
+    let opened = file.metadata().ok()?;
+    if !opened.is_file() || opened.nlink() != 1 {
+        return None;
+    }
+    // A folder on the way swapped for a link between the resolve and the open: the
+    // path must still resolve inside the root, to the file that was opened.
+    let now = std::fs::metadata(resolve()?).ok()?;
+    if (now.dev(), now.ino()) != (opened.dev(), opened.ino()) {
+        return None;
+    }
+    let mut bytes = Vec::new();
+    file.take(max + 1).read_to_end(&mut bytes).ok()?;
+    (bytes.len() as u64 <= max).then_some(bytes)
+}
+
+#[cfg(not(unix))]
+fn read_under_root(_root: &Path, _rel: &str, _max: u64) -> Option<Vec<u8>> {
+    None
 }
 
 /// A vault-relative path that stays inside the vault.

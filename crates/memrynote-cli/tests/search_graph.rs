@@ -262,8 +262,8 @@ fn search_stats_and_tags_are_the_apps() {
 
 /// `search <text>` is the app's `search:query` as one flat list in the TypeScript's fields:
 /// notes, then journal days, tasks and captures, each kind ranked by the app, a snippet only
-/// where the app marks a match, a path only for notes. A note this process wrote is found by its
-/// body text at once: the write runs the index pass (#7697). The kinds only the TypeScript
+/// where the app marks a match, a path only for notes. A note this process wrote is found at
+/// once, by its body text off Windows: the write runs the index pass (#7697). The kinds only the TypeScript
 /// searched find nothing. A text search reads no settings, so it runs before the app has left its device.
 #[test]
 fn search_text_is_the_apps_search_as_a_flat_list() {
@@ -288,10 +288,14 @@ fn search_text_is_the_apps_search_as_a_flat_list() {
         "kind": "inbox", "id": capture, "title": "alpha capture",
         "snippet": "<mark>alpha</mark> capture"
     });
+    #[cfg(unix)]
     let note_hit = json!({
         "kind": "note", "id": note, "title": "Alpha", "path": "Alpha.md",
         "snippet": "<mark>alpha</mark> body"
     });
+    // Windows reads no file the app has not fed (`unfed_file`): the title is the match.
+    #[cfg(not(unix))]
+    let note_hit = json!({ "kind": "note", "id": note, "title": "Alpha", "path": "Alpha.md" });
     assert_eq!(
         cli(&app_data, &vault, &["search", "alpha"]),
         json!([note_hit, task_hit, capture_hit])

@@ -2,7 +2,10 @@
 //! vault. The command line writes a note's text to its file alone, and the app feeds the file
 //! into the note's document later; until then the index reads the file. A note whose document
 //! has a body (one the app made or fed) is indexed from the document, as before, and a later
-//! append to its file is found once the app has fed it.
+//! append to its file is found once the app has fed it. The index reads a file only the way the
+//! app reads one (`open_under_root`): never through a link out of the vault, a second hard link,
+//! a FIFO or a device. Windows reads none (no link count in the core), so the body waits for the
+//! app there.
 
 #[path = "../../memry-desktop/tests/device_key/mod.rs"]
 mod device_key;
@@ -107,6 +110,7 @@ fn drop_index(vault: &Path) {
 
 /// #7697's repro: a note made through `--stdin-json`, then `vault reindex`, finds its body word
 /// and its title; a journal day appended to, then a reindex, finds its word.
+#[cfg(unix)]
 #[test]
 fn the_7697_repro_finds_note_and_journal_bodies() {
     let (_tmp, app_data, vault) = sandbox();
@@ -137,6 +141,7 @@ fn the_7697_repro_finds_note_and_journal_bodies() {
 
 /// The write itself indexes: each word is found with no reindex, an append to a note or day the
 /// command line made included.
+#[cfg(unix)]
 #[test]
 fn a_command_line_write_is_found_with_no_reindex() {
     let (_tmp, app_data, vault) = sandbox();
@@ -173,6 +178,7 @@ fn a_command_line_write_is_found_with_no_reindex() {
 }
 
 /// A rebuilt index reads each file the app has not fed, its frontmatter left out.
+#[cfg(unix)]
 #[test]
 fn a_rebuilt_index_reads_the_files_the_app_has_not_fed() {
     let (_tmp, app_data, vault) = sandbox();
@@ -230,6 +236,153 @@ fn an_unreadable_file_does_not_fail_the_index() {
         found(&app_data, &vault, "openbody"),
         [other["id"].as_str().unwrap()]
     );
+}
+
+/// A write with `index.db` gone owes a full pass, and the pass after the write is bounded
+/// (`index_written`); on a small vault it finishes, and the new note and the old one are found.
+#[cfg(unix)]
+#[test]
+fn a_write_with_the_index_gone_finds_the_new_note() {
+    let (_tmp, app_data, vault) = sandbox();
+    let first = cli(
+        &app_data,
+        &vault,
+        &["notes", "create", "First", "--content", "beforedrop"],
+    );
+    drop_index(&vault);
+    let second = cli(
+        &app_data,
+        &vault,
+        &["notes", "create", "Second", "--content", "afterdrop"],
+    );
+    assert_eq!(
+        found(&app_data, &vault, "afterdrop"),
+        [second["id"].as_str().unwrap()]
+    );
+    assert_eq!(
+        found(&app_data, &vault, "beforedrop"),
+        [first["id"].as_str().unwrap()]
+    );
+}
+
+/// On Windows the index reads no file the app has not fed: the note is found by its title, and
+/// its body once the app feeds it.
+#[cfg(windows)]
+#[test]
+fn on_windows_a_file_the_app_has_not_fed_is_not_read() {
+    let (_tmp, app_data, vault) = sandbox();
+    let note = cli(
+        &app_data,
+        &vault,
+        &["notes", "create", "Plain", "--content", "windowsbody"],
+    );
+    assert!(found(&app_data, &vault, "windowsbody").is_empty());
+    assert_eq!(
+        found(&app_data, &vault, "Plain"),
+        [note["id"].as_str().unwrap()]
+    );
+}
+
+/// A command-line note whose file was replaced by `swap(outside, file)` after the write, with
+/// `index.db` gone: the sandbox, its app data, its vault, the note's id. `outside` is a file
+/// outside the vault holding `outsidesecret`.
+#[cfg(unix)]
+fn swapped_note(swap: impl FnOnce(&Path, &Path)) -> (tempfile::TempDir, PathBuf, PathBuf, String) {
+    let (tmp, app_data, vault) = sandbox();
+    let note = cli(
+        &app_data,
+        &vault,
+        &["notes", "create", "Victim", "--content", "insideword"],
+    );
+    let file = vault.join(note["path"].as_str().unwrap());
+    let outside = tmp.path().join("outside.md");
+    std::fs::write(&outside, "outsidesecret\n").unwrap();
+    std::fs::remove_file(&file).unwrap();
+    swap(&outside, &file);
+    drop_index(&vault);
+    let id = note["id"].as_str().unwrap().to_owned();
+    (tmp, app_data, vault, id)
+}
+
+/// A note file that is a link to a file outside the vault is not read.
+#[cfg(unix)]
+#[test]
+fn a_note_file_linked_out_of_the_vault_is_not_read() {
+    let (_tmp, app_data, vault, id) =
+        swapped_note(|outside, file| std::os::unix::fs::symlink(outside, file).unwrap());
+    cli(&app_data, &vault, &["vault", "reindex"]);
+    assert!(found(&app_data, &vault, "outsidesecret").is_empty());
+    assert_eq!(found(&app_data, &vault, "Victim"), [id]);
+}
+
+/// A note file that is a second hard link to a file outside the vault is not read.
+#[cfg(unix)]
+#[test]
+fn a_hard_linked_note_file_is_not_read() {
+    let (_tmp, app_data, vault, id) =
+        swapped_note(|outside, file| std::fs::hard_link(outside, file).unwrap());
+    cli(&app_data, &vault, &["vault", "reindex"]);
+    assert!(found(&app_data, &vault, "outsidesecret").is_empty());
+    assert_eq!(found(&app_data, &vault, "Victim"), [id]);
+}
+
+/// [`run`] that kills the process and fails when it is still running after a minute: a FIFO
+/// opened for reading waits for a writer forever.
+#[cfg(unix)]
+fn run_or_hang(app_data: &Path, vault: &Path, args: &[&str]) -> Output {
+    let mut child = Command::new(env!("CARGO_BIN_EXE_memrynote-cli"))
+        .arg("--vault")
+        .arg(vault)
+        .arg("--json")
+        .args(args)
+        .env("MEMRY_APP_DATA_DIR", app_data)
+        .env(
+            "MEMRY_ELECTRON_PROFILE_DIR",
+            app_data.join("no-electron-profile"),
+        )
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("run memrynote-cli");
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
+    while child.try_wait().unwrap().is_none() {
+        if std::time::Instant::now() >= deadline {
+            let _ = child.kill();
+            let _ = child.wait();
+            panic!("{args:?} still ran after 60 s: the index blocked on the FIFO");
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    child.wait_with_output().unwrap()
+}
+
+/// A FIFO named like a note is never opened to wait for a writer: the reindex ends, and a write
+/// after it is not held behind it.
+#[cfg(unix)]
+#[test]
+fn a_fifo_named_like_a_note_never_blocks_the_index() {
+    let (_tmp, app_data, vault, id) = swapped_note(|_, file| {
+        let made = Command::new("mkfifo").arg(file).status().unwrap();
+        assert!(made.success(), "mkfifo failed");
+    });
+    let reindexed = run_or_hang(&app_data, &vault, &["vault", "reindex"]);
+    assert!(
+        reindexed.status.success(),
+        "{}",
+        String::from_utf8_lossy(&reindexed.stderr)
+    );
+    let written = run_or_hang(
+        &app_data,
+        &vault,
+        &["notes", "create", "After", "--content", "x"],
+    );
+    assert!(
+        written.status.success(),
+        "{}",
+        String::from_utf8_lossy(&written.stderr)
+    );
+    assert_eq!(found(&app_data, &vault, "Victim"), [id]);
 }
 
 fn identity(store: Arc<dyn SecureStore>) -> Option<Arc<dyn NoteIdentity>> {

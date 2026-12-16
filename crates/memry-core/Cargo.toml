@@ -96,6 +96,11 @@ url = "=2.5.8"
 ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "api-24"], optional = true }
 tokenizers = { version = "=0.23.2", default-features = false, features = ["onig"], optional = true }
 
+# `O_NONBLOCK` and `O_NOFOLLOW` for the search index's read of a vault file
+# (`domain::search::unfed_file`), as memry-desktop's `shell::file_open` opens one.
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
 [dev-dependencies]
 memry-core = { path = ".", features = ["test-support"] }
 dryoc = "1.0.0"
