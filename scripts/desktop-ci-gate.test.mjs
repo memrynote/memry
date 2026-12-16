@@ -12,6 +12,7 @@ const workflow = readFileSync(join(repo, '.github/workflows/desktop-ci.yml'), 'u
 const jobs = workflow.slice(workflow.indexOf('\njobs:\n'))
 const ids = [...jobs.matchAll(/^ {2}([a-z0-9-]+):\n/gm)].map((m) => m[1])
 
+const ifLine = (text) => text.match(/^ {4}if: (.*)$/m)?.[1]
 const byName = (a, b) => a.localeCompare(b)
 
 function job(id) {
@@ -93,6 +94,8 @@ describe('Desktop CI unit shards', () => {
   it('leaves the CLI tests and goldens to their own job', () => {
     const cli = job('cli-tests')
     assert.match(cli, /^ {4}name: CLI tests$/m)
+    assert.ok(ifLine(cli), 'cli-tests has no if:')
+    assert.equal(ifLine(cli), ifLine(unit))
     assert.match(cli, /run: pnpm test:cli$/m)
     assert.match(cli, /generate\.mjs --manifest --check/)
     assert.match(cli, /generate\.mjs --check/)
