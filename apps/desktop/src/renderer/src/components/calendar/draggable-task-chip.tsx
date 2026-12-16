@@ -122,13 +122,17 @@ function DraggableTaskChipInner({
   onAddToProject
 }: DraggableTaskChipProps): React.JSX.Element {
   // dnd-kit requires the task id here: drag-context resolves multi-select and
-  // draggedTasks by matching active.id against the task list.
+  // draggedTasks by matching active.id against the task list. A repeating
+  // task's future occurrences share that id, so each drags under its own and
+  // names the task in `taskId`; dropping one retimes the series and keeps its
+  // date (#7731).
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
-    id: item.sourceId,
+    id: item.isOccurrence ? item.projectionId : item.sourceId,
     data: {
       type: 'calendar-task',
       sourceType: 'calendar',
-      taskId: item.sourceId
+      taskId: item.sourceId,
+      ...(item.isOccurrence ? { keepsDueDate: true } : {})
     }
   })
 

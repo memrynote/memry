@@ -1906,6 +1906,45 @@ describe('useDragHandlers', () => {
       })
     })
 
+    it('retimes a repeating task from its occurrence on another day, keeping the series date', () => {
+      const dueDate = new Date('2026-07-10T00:00:00')
+      const tasks = [createTask({ id: 'task-1', dueDate, dueTime: '09:00' })]
+      const onUpdateTask = vi.fn()
+
+      const { result } = renderHook(() =>
+        useDragHandlers({
+          tasks,
+          projects: [createProject()],
+          onUpdateTask,
+          onDeleteTask: vi.fn(),
+          onReorder: vi.fn()
+        })
+      )
+
+      act(() => {
+        result.current.handleDragEnd(
+          createDragEvent({
+            active: {
+              id: 'task:task-1:2026-07-17',
+              data: { current: { type: 'calendar-task', taskId: 'task-1', keepsDueDate: true } }
+            },
+            over: {
+              id: 'date-2026-07-22',
+              data: {
+                current: { type: 'date', date: new Date('2026-07-22T00:00:00'), dueTime: '14:30' }
+              }
+            }
+          }),
+          createDragState({ overType: 'date' })
+        )
+      })
+
+      expect(onUpdateTask).toHaveBeenCalledWith('task-1', {
+        dueDate: new Date('2026-07-10T14:30:00'),
+        dueTime: '14:30'
+      })
+    })
+
     it('sets dueTime when the drop target specifies a time string', () => {
       const tasks = [createTask({ id: 'task-1', dueDate: null, dueTime: null })]
       const onUpdateTask = vi.fn()

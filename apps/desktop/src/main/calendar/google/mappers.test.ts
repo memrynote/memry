@@ -261,6 +261,23 @@ describe('mapCalendarEventToGoogleInput', () => {
     ])
   })
 
+  it('writes an all-day series exception as a date, whatever the event zone', () => {
+    // An all-day exception is the occurrence's UTC-midnight day. Read as a wall
+    // time in New York it would land on the day before.
+    const allDay: CalendarEvent = {
+      ...LOCAL_EVENT_BASE,
+      isAllDay: true,
+      timezone: 'America/New_York',
+      recurrenceRule: { rrule: 'FREQ=DAILY' },
+      recurrenceExceptions: ['2026-05-10T00:00:00.000Z']
+    }
+
+    expect(mapCalendarEventToGoogleInput(allDay).recurrence).toEqual([
+      'RRULE:FREQ=DAILY',
+      'EXDATE;VALUE=DATE:20260510'
+    ])
+  })
+
   it('emits only EXDATE lines when exceptions exist without an rrule', () => {
     // #given a one-off edit that collected exceptions via another path (edge case)
     const noRrule: CalendarEvent = {

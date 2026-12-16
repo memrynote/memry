@@ -24,6 +24,7 @@ import { useSidebarNavigation } from '@/hooks/use-sidebar-navigation'
 import { tasksService } from '@/services/tasks-service'
 import { createLogger } from '@/lib/logger'
 import { extractErrorMessage } from '@/lib/ipc-error'
+import { formatDateKey } from '@/lib/task-utils'
 import type { SnoozeTarget } from '@/lib/snooze-options'
 import type { AnchorRect } from './types'
 import type { RepeatConfig } from '@/services/tasks-service'
@@ -34,12 +35,15 @@ const TASK_POPOVER_WIDTH = 320
 
 export interface CalendarTaskPopoverProps {
   taskId: string
+  /** The day of the future occurrence the popover opened on (`YYYY-MM-DD`), if any. */
+  occurrenceDate?: string | null
   anchorRect: AnchorRect
   onDismiss: () => void
 }
 
 export function CalendarTaskPopover({
   taskId,
+  occurrenceDate = null,
   anchorRect,
   onDismiss
 }: CalendarTaskPopoverProps): React.JSX.Element | null {
@@ -167,6 +171,21 @@ export function CalendarTaskPopover({
         )
       })
   }, [task, onDismiss, t])
+
+  const updateDue = useCallback(
+    (changes: { dueDate?: string; dueTime?: string | null }): void => {
+      if (!task) return
+      tasksService
+        .update({ id: task.id, ...changes })
+        .then((result) => {
+          if (!result.success) throw new Error(result.error)
+        })
+        .catch((err: unknown) => {
+          toast.error(extractErrorMessage(err, t('task-popover.errors.could-not-reschedule')))
+        })
+    },
+    [task, t]
+  )
 
   const handleOpenTask = useCallback(() => {
     if (!task) return
@@ -333,6 +352,14 @@ export function CalendarTaskPopover({
             description={task.description}
             isCompleted={isCompleted}
             onTagClick={handleTagClick}
+            occurrenceDate={occurrenceDate}
+            onDateChange={
+              occurrenceDate
+                ? null
+                : (date) =>
+                    date ? updateDue({ dueDate: formatDateKey(date) }) : handleRemoveDueDate()
+            }
+            onTimeChange={(dueTime) => updateDue({ dueTime })}
           />
           <CalendarTaskPopoverSubtasks subtasks={subtasks} onToggleSubtask={handleToggleSubtask} />
           {!isCompleted && (

@@ -13,7 +13,7 @@ import {
 } from '@memry/contracts/calendar-colors'
 import { useGeneralSettings } from '@/hooks/use-general-settings'
 import { inkOnCalendarColor } from '@/lib/calendar-colors'
-import { AlignLeft, Calendar2, Check, Folder, Palette } from '@/lib/icons'
+import { AlignLeft, Calendar2, Check, Folder, Palette, RefreshCw } from '@/lib/icons'
 import { extractErrorMessage } from '@/lib/ipc-error'
 import { type ClockFormat, formatTimeString } from '@/lib/time-format'
 import { cn } from '@/lib/utils'
@@ -22,6 +22,7 @@ import { toLocalDateString } from './date-utils'
 import { CalendarPicker, type CalendarPickerGroup } from './calendar-picker'
 import { CalendarEventMetadata } from './calendar-event-metadata'
 import { EventProjectField } from './event-project-field'
+import { EventRepeatField } from './event-repeat-field'
 import {
   CalendarCardAction,
   CalendarCardActionBar,
@@ -358,6 +359,20 @@ export function CalendarEventForm({
       </div>
 
       <CalendarCardSection className="flex flex-col gap-0.5 px-1.5 py-1.5">
+        {draft.rrule !== undefined && (
+          <DetailRow icon={<RefreshCw />}>
+            <EventRepeatField
+              eventId={eventId}
+              rrule={draft.rrule}
+              startAt={draft.startAt}
+              isAllDay={draft.isAllDay}
+              targetCalendarId={draft.targetCalendarId}
+              onChange={(rrule) => onDraftChange({ ...draft, rrule })}
+              disabled={isSaving}
+            />
+          </DetailRow>
+        )}
+
         {/* EventProjectField renders nothing for an unsaved edit (canvas cards
             mount the form without an id), so skip its row too. */}
         {(mode === 'create' || eventId) && (

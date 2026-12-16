@@ -3,6 +3,10 @@ import { CalendarChannels } from '../../contracts/src/ipc-channels.ts'
 import {
   type CreateCalendarEventSchema,
   type UpdateCalendarEventSchema,
+  type UpdateCalendarEventOccurrenceSchema,
+  type DeleteCalendarEventOccurrenceSchema,
+  type GetEventRepeatSupportSchema,
+  type CalendarEventRepeatSupport,
   type ListCalendarEventsSchema,
   type ListGoogleCalendarsSchema,
   type ListProviderCalendarsSchema,
@@ -62,6 +66,9 @@ import {
 
 export type CreateCalendarEventInput = z.input<typeof CreateCalendarEventSchema>
 export type UpdateCalendarEventInput = z.input<typeof UpdateCalendarEventSchema>
+export type UpdateCalendarEventOccurrenceInput = z.input<typeof UpdateCalendarEventOccurrenceSchema>
+export type DeleteCalendarEventOccurrenceInput = z.input<typeof DeleteCalendarEventOccurrenceSchema>
+export type GetEventRepeatSupportInput = z.input<typeof GetEventRepeatSupportSchema>
 export type ListCalendarEventsInput = z.input<typeof ListCalendarEventsSchema>
 export type SearchCalendarEventsInput = z.input<typeof SearchCalendarEventsSchema>
 export type GetCalendarRangeInput = z.input<typeof GetCalendarRangeSchema>
@@ -89,6 +96,7 @@ export type {
   CalendarEventListResponse,
   CalendarEventMutationResponse,
   CalendarEventRecord,
+  CalendarEventRepeatSupport,
   CalendarEventSearchResponse,
   CalendarProjectionItem,
   CalendarProjectionVisualType,
@@ -131,6 +139,24 @@ export const calendarRpc = defineDomain({
     deleteEvent: defineMethod<(id: string) => Promise<CalendarDeleteResponse>>({
       channel: CalendarChannels.invoke.DELETE_EVENT,
       params: ['id']
+    }),
+    updateEventOccurrence: defineMethod<
+      (input: UpdateCalendarEventOccurrenceInput) => Promise<CalendarEventMutationResponse>
+    >({
+      channel: CalendarChannels.invoke.UPDATE_EVENT_OCCURRENCE,
+      params: ['input']
+    }),
+    deleteEventOccurrence: defineMethod<
+      (input: DeleteCalendarEventOccurrenceInput) => Promise<CalendarDeleteResponse>
+    >({
+      channel: CalendarChannels.invoke.DELETE_EVENT_OCCURRENCE,
+      params: ['input']
+    }),
+    getEventRepeatSupport: defineMethod<
+      (input: GetEventRepeatSupportInput) => Promise<CalendarEventRepeatSupport>
+    >({
+      channel: CalendarChannels.invoke.GET_EVENT_REPEAT_SUPPORT,
+      params: ['input']
     }),
     listEvents: defineMethod<
       (options?: ListCalendarEventsInput) => Promise<CalendarEventListResponse>

@@ -1012,7 +1012,13 @@ export const useDragHandlers = ({
 
         case 'date': {
           // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- dnd-kit data.current is any; its shape is set by the draggable/droppable registrations
-          const targetDate = overData?.date as Date
+          const droppedOn = overData?.date as Date
+          // A repeating task's future occurrence carries the series' time, not its date.
+          const keptDate =
+            event.active.data.current?.keepsDueDate === true
+              ? tasks.find((task) => task.id === taskIds[0])?.dueDate
+              : null
+          const targetDate = keptDate ?? droppedOn
           if (targetDate) {
             handleDateDrop(taskIds, targetDate, resolveDropOptions(overData, event))
           }
@@ -1040,6 +1046,7 @@ export const useDragHandlers = ({
       }
     },
     [
+      tasks,
       projects,
       onReorder,
       handleSectionDrop,

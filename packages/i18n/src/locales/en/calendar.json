@@ -87,7 +87,8 @@
     "remove-from-project": "Remove from {project}",
     "project-update-failed": "Could not update the event's project",
     "color": "Color",
-    "default-color": "Default color"
+    "default-color": "Default color",
+    "repeat-blocked": "{provider} can't keep changes to a single occurrence yet, so events that go there don't repeat. Choose memrynote's calendar to make this event repeat."
   },
   "delete-dialog": {
     "title": "Delete event?",
@@ -231,7 +232,10 @@
       "could-not-reschedule": "Could not reschedule task",
       "could-not-remove-due-date": "Could not remove due date",
       "could-not-open-note": "Could not open note"
-    }
+    },
+    "change-due": "Due {due}. Change the date or time",
+    "change-series-time": "Due {due}. Change the time of every occurrence",
+    "series-time-hint": "This is a later occurrence. Its time applies to every occurrence of the task."
   },
   "eventNotes": {
     "heading": "Notes",
@@ -392,5 +396,15 @@
     "caldav": {
       "name": "CalDAV"
     }
+  },
+  "event-scope": {
+    "edit-title": "Edit repeating event",
+    "delete-title": "Delete repeating event",
+    "description": "Choose which occurrences of this repeating event the change applies to.",
+    "this": "This event",
+    "following": "This and following events",
+    "all": "All events",
+    "confirm": "OK",
+    "move-failed": "Could not move the repeating event. It is unchanged."
   }
 }

@@ -1,5 +1,6 @@
 import { isDeepStrictEqual } from 'node:util'
 import { isCalendarDate } from '@memry/contracts/calendar-date'
+import { allDayDate } from '../all-day-date'
 import type {
   CalendarExternalEvent,
   NewCalendarExternalEvent
@@ -144,7 +145,9 @@ function getZonedSeconds(iso: string, timezone: string): string {
   return second.padStart(2, '0')
 }
 
-function buildExdateLine(iso: string, timezone: string): string {
+function buildExdateLine(iso: string, timezone: string, isAllDay: boolean): string {
+  // An all-day series repeats by date, so its exceptions are dates too.
+  if (isAllDay) return `EXDATE;VALUE=DATE:${allDayDate(iso).replace(/-/g, '')}`
   if (timezone === 'UTC') {
     return `EXDATE:${isoToUtcIcalStamp(iso)}`
   }
@@ -154,12 +157,13 @@ function buildExdateLine(iso: string, timezone: string): string {
 function toGoogleRecurrenceWithExceptions(
   rule: Record<string, unknown> | null | undefined,
   exceptions: string[] | null | undefined,
-  timezone: string
+  timezone: string,
+  isAllDay: boolean
 ): string[] | null {
   const rruleLines = toGoogleRecurrenceArray(rule) ?? []
   const exdateLines =
     exceptions && exceptions.length > 0
-      ? exceptions.map((iso) => buildExdateLine(iso, timezone))
+      ? exceptions.map((iso) => buildExdateLine(iso, timezone, isAllDay))
       : []
 
   const all = [...rruleLines, ...exdateLines]
@@ -182,7 +186,8 @@ export function mapCalendarEventToGoogleInput(
     recurrence: toGoogleRecurrenceWithExceptions(
       row.recurrenceRule,
       row.recurrenceExceptions ?? null,
-      row.timezone
+      row.timezone,
+      row.isAllDay
     ),
     attendees: row.attendees ?? null,
     reminders: row.reminders ?? null,

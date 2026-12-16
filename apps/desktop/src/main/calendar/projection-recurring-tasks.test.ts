@@ -73,14 +73,47 @@ describe('repeating tasks in the calendar projection', () => {
     return created.task!.id
   }
 
-  it('shows a yearly task on its future due dates as read-only occurrences', async () => {
+  it('shows a yearly task on its future due dates as movable occurrences', async () => {
     const id = await createRepeating('2026-12-10', { frequency: 'yearly' })
 
     expect(taskDays(new Date(2026, 11, 1), new Date(2029, 0, 1))).toEqual([
       { day: '2026-12-10', id, occurrence: false, canMove: true },
-      { day: '2027-12-10', id, occurrence: true, canMove: false },
-      { day: '2028-12-10', id, occurrence: true, canMove: false }
+      { day: '2027-12-10', id, occurrence: true, canMove: true },
+      { day: '2028-12-10', id, occurrence: true, canMove: true }
     ])
+  })
+
+  it('lets an occurrence be retimed but not renamed or deleted, and resized only with a duration', async () => {
+    const timed = await domain.createTask({
+      projectId,
+      title: 'Standup',
+      dueDate: '2026-12-02',
+      dueTime: '09:30',
+      durationMinutes: 15,
+      repeatConfig: { frequency: 'daily', interval: 1, endType: 'never', completedCount: 0 },
+      repeatFrom: 'due'
+    } as Parameters<typeof domain.createTask>[0])
+    const untimed = await createRepeating('2026-12-02', { frequency: 'daily' })
+
+    const occurrences = getCalendarRangeProjection(
+      db as unknown as DataDb,
+      indexDbResult.db as unknown as IndexDb,
+      {
+        startAt: new Date(2026, 11, 3).toISOString(),
+        endAt: new Date(2026, 11, 4).toISOString(),
+        includeUnselectedSources: false,
+        includeTaskOccurrences: true
+      },
+      []
+    ).items.filter((item) => item.isOccurrence)
+
+    expect(occurrences.find((item) => item.sourceId === timed.task!.id)?.editability).toEqual({
+      canMove: true,
+      canResize: true,
+      canEditText: false,
+      canDelete: false
+    })
+    expect(occurrences.find((item) => item.sourceId === untimed)?.editability.canResize).toBe(false)
   })
 
   it('leaves the previews out unless the reader asks for them', async () => {
@@ -114,7 +147,7 @@ describe('repeating tasks in the calendar projection', () => {
     expect(next.id).not.toBe(id)
     expect(days).toEqual([
       { day: '2027-12-10', id: next.id, occurrence: false, canMove: true },
-      { day: '2028-12-10', id: next.id, occurrence: true, canMove: false }
+      { day: '2028-12-10', id: next.id, occurrence: true, canMove: true }
     ])
   })
 
