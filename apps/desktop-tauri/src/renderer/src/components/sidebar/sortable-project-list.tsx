@@ -11,6 +11,7 @@ interface SortableProjectListProps {
   isLoading?: boolean
   onProjectClick: (projectId: string) => void
   onProjectEdit: (project: Project) => void
+  onProjectRename?: (projectId: string, name: string) => Promise<void> | void
   onProjectArchive: (project: Project) => void
   onProjectDelete: (projectId: string) => void
   onProjectsReorder: (projects: Project[]) => void
@@ -33,6 +34,7 @@ export const SortableProjectList = ({
   isLoading = false,
   onProjectClick,
   onProjectEdit,
+  onProjectRename,
   onProjectArchive,
   onProjectDelete,
   onProjectsReorder: _onProjectsReorder,
@@ -67,6 +69,7 @@ export const SortableProjectList = ({
           isActive={activeProjectId === project.id}
           onClick={handleProjectClick(project.id)}
           onEdit={onProjectEdit}
+          onRename={onProjectRename}
           onArchive={onProjectArchive}
           onDelete={onProjectDelete}
           reorderDisabled={reorderDisabled}

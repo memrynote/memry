@@ -64,3 +64,40 @@ export function stopInlineRenameKeyPropagation(event: KeyboardEvent<HTMLInputEle
   const isAppChord = (event.metaKey || event.ctrlKey) && event.key !== 'Enter'
   if (!isAppChord) event.stopPropagation()
 }
+
+/**
+ * True for an unmodified `F2` press aimed at a focusable item (not an active
+ * text field, menu, or dialog). Shared across vault list and tree surfaces so
+ * Finder/Explorer-style rename behaves consistently everywhere.
+ */
+export function isF2RenameEvent(
+  event: Pick<
+    KeyboardEvent | globalThis.KeyboardEvent,
+    'defaultPrevented' | 'key' | 'metaKey' | 'ctrlKey' | 'altKey' | 'shiftKey' | 'target'
+  >
+): boolean {
+  if (
+    event.defaultPrevented ||
+    event.key !== 'F2' ||
+    event.metaKey ||
+    event.ctrlKey ||
+    event.altKey ||
+    event.shiftKey
+  ) {
+    return false
+  }
+  const target = event.target
+  if (target instanceof HTMLElement) {
+    if (
+      target.tagName === 'INPUT' ||
+      target.tagName === 'TEXTAREA' ||
+      target.isContentEditable ||
+      target.contentEditable === 'true' ||
+      target.contentEditable === 'plaintext-only' ||
+      target.closest('[role="menu"], [role="dialog"], [role="alertdialog"]')
+    ) {
+      return false
+    }
+  }
+  return true
+}
