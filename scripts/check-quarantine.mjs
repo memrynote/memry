@@ -4,7 +4,8 @@
 //
 // No arguments (Rust CI): fails on a structural error; an expired entry is only a warning, because
 // --filter already leaves it out and the test guards the schedule again.
-// --filter (rust-ci.yml's scheduled Test step): prints the filterset that skips the unexpired entries.
+// --filter [-p <package>...] (rust-ci.yml's scheduled Test steps): prints the filterset that skips the
+// unexpired entries, of the named packages only when given.
 // --online (flake-alarm.yml's daily job): also fails on an expired entry and a closed issue (needs `gh`).
 import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
@@ -14,7 +15,8 @@ import { isMain } from './release/is-main.mjs'
 export const QUARANTINE = new URL('../crates/.config/quarantine.toml', import.meta.url)
 export const MAX_DAYS = 30
 // The packages of rust-ci.yml's nextest suite (test-archive's `cargo nextest archive -p ...`, run by
-// test-partitions, and the macOS Test step), the only runs the filter reaches.
+// test-partitions, the macOS Test step, and the Linux package groups of rust-legs.jq, run by
+// rust-tests-linux), the only runs the filter reaches.
 // check-quarantine.test.mjs checks that they agree.
 export const PACKAGES = [
   'memry-core',
@@ -103,10 +105,12 @@ export const expiredEntries = (entries, today = new Date()) =>
         `${test} expired on ${expires} and runs on the schedule again; fix it or renew the entry with a reason in ${issue}`
     )
 
-// The filterset for the scheduled Test step: every test but the unexpired entries.
-export function filterset(entries, today = new Date()) {
+// The filterset for the scheduled Test step: every test but the unexpired entries. `packages` (the
+// `-p` list of a run that builds part of the suite, rust-tests-linux's groups) keeps only their
+// entries: nextest refuses a binary_id() that matches no binary of the run.
+export function filterset(entries, today = new Date(), packages = PACKAGES) {
   const terms = entries
-    .filter((entry) => !isExpired(entry, today))
+    .filter((entry) => !isExpired(entry, today) && packages.includes(entry.test.split(/[ :]/)[0]))
     .map(({ test }) => {
       const [binary, name] = test.split(' ')
       return `(binary_id(=${binary}) & test(=${name}))`
@@ -137,7 +141,9 @@ function main(args) {
     for (const message of expired) console.log(`::warning::quarantine: ${message}`)
   for (const error of errors) console.error(`quarantine: ${error}`)
   if (errors.length > 0) process.exit(1)
-  if (args.includes('--filter')) console.log(filterset(entries))
+  const packages = args.flatMap((arg, i) => (args[i - 1] === '-p' ? [arg] : []))
+  if (args.includes('--filter'))
+    console.log(filterset(entries, new Date(), packages.length > 0 ? packages : PACKAGES))
   else console.log(`quarantine: ${entries.length} entries OK`)
 }
 
