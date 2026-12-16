@@ -49,6 +49,15 @@ lto = true
 codegen-units = 1
 strip = "debuginfo"
 
+# Dev and test builds carry no debug info. With Cargo's default (full), DWARF
+# was about 70% of the object files of our own crates, and every feature set a
+# crate is built with keeps its own copy: nine target directories reached
+# 206 GB on one Mac. Panic messages keep file:line; backtrace frames show
+# function names only, and lldb cannot step through Rust. For a session that
+# needs a debugger: `CARGO_PROFILE_DEV_DEBUG=2 cargo build`.
+[profile.dev]
+debug = 0
+
 # libsodium compiles from C source with the package's opt-level (`cc` reads
 # `OPT_LEVEL`), so the dev profile built it at -O0. A first sync verifies an
 # Ed25519 signature per record and per CRDT entry, and at -O0 that verify was
