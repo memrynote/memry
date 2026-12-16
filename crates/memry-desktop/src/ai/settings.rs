@@ -32,7 +32,10 @@
 
 use std::sync::{Arc, Mutex, PoisonError};
 
+use memry_core::api::auth::ensure_device_identity;
 use memry_core::api::errors::SecureStoreError;
+use memry_core::domain::app_settings::AppSettings;
+use memry_core::seams::secure_store::SecureStore;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use zeroize::Zeroizing;
@@ -42,7 +45,7 @@ use super::provider::{AiProvider, OLLAMA_DEFAULT_BASE_URL, url_host};
 use crate::seams::secure_store::{GenericSecrets, device_account};
 use crate::session::OpenVault;
 pub use crate::settings::AI_INLINE_GROUP as GROUP;
-use crate::settings::{SettingsError, SettingsService};
+use crate::settings::SettingsError;
 
 /// The keychain service of the inline AI key.
 pub const SERVICE: &str = "com.memrynote.memry.ai.inline";
@@ -210,7 +213,8 @@ struct Settled {
 /// model list, the structured calls) take [`InlineAiStore::read`]; the renderer gets
 /// [`InlineAiStore::masked`]. Ollama takes no key, so its `read` never asks the keychain.
 pub struct InlineAiStore {
-    settings: SettingsService,
+    /// The device identity the row's synced writes are signed with.
+    identity: Arc<dyn SecureStore>,
     secrets: Arc<dyn GenericSecrets>,
     device: Option<String>,
     /// The key last read or written, kept until a write.
@@ -222,17 +226,41 @@ pub struct InlineAiStore {
 impl InlineAiStore {
     /// `device` is the `MEMRY_DEVICE` value.
     pub fn new(
-        settings: SettingsService,
+        identity: Arc<dyn SecureStore>,
         secrets: Arc<dyn GenericSecrets>,
         device: Option<String>,
     ) -> Self {
         Self {
-            settings,
+            identity,
             key: CachedKey::new(secrets.clone(), SERVICE, "AI API key"),
             secrets,
             device,
             write: Mutex::new(()),
         }
+    }
+
+    /// The `ai-inline` row as stored. This store owns the row, so it reads past the settings
+    /// service, which refuses the group.
+    pub(crate) fn row(&self, vault: &OpenVault) -> Result<Map<String, Value>, SettingsError> {
+        match self.app_settings(vault)?.get_group(GROUP)?.value {
+            Value::Object(row) => Ok(row),
+            _ => Ok(Map::new()),
+        }
+    }
+
+    /// A patch of the `ai-inline` row, as stored.
+    pub(crate) fn write_row(
+        &self,
+        vault: &OpenVault,
+        patch: Map<String, Value>,
+    ) -> Result<(), SettingsError> {
+        self.app_settings(vault)?.set_group(GROUP, patch)?;
+        Ok(())
+    }
+
+    fn app_settings(&self, vault: &OpenVault) -> Result<AppSettings, SettingsError> {
+        ensure_device_identity(self.identity.clone())?;
+        Ok(vault.vault.app_settings(self.identity.clone())?)
     }
 
     /// The account of the key `provider` takes at `base_url`: `api-key:<vault id>:<slot>` with
@@ -343,7 +371,7 @@ impl InlineAiStore {
             }
         }
         if !patch.is_empty() {
-            self.settings.write_secret_group(vault, GROUP, patch)?;
+            self.write_row(vault, patch)?;
         }
         self.masked_locked(vault)
     }
@@ -386,7 +414,7 @@ impl InlineAiStore {
 
     /// Reads the row and moves a key it or the legacy entry still holds to its provider.
     fn settle(&self, vault: &OpenVault) -> Result<Settled, AiSettingsError> {
-        let group = self.settings.read_secret_group(vault, GROUP)?;
+        let group = self.row(vault)?;
         let mut settings = InlineAiSettings::from_group(&group);
         let account = self.key_account(&vault.vault_id, settings.provider, &settings.base_url);
         let plaintext = Zeroizing::new(std::mem::take(&mut settings.api_key));
@@ -425,7 +453,7 @@ impl InlineAiStore {
         if account.is_some() {
             self.key.remember(&target, Some(plaintext.clone()));
         }
-        let row = self.settings.read_secret_group(vault, GROUP)?;
+        let row = self.row(vault)?;
         if row.get("apiKey").and_then(Value::as_str) != Some(plaintext.as_str()) {
             tracing::warn!(
                 scope = SCOPE,
@@ -438,7 +466,7 @@ impl InlineAiStore {
             ("apiKey".to_owned(), Value::String(String::new())),
             (BOUND.to_owned(), Value::Bool(true)),
         ]);
-        self.settings.write_secret_group(vault, GROUP, patch)?;
+        self.write_row(vault, patch)?;
         tracing::info!(
             scope = SCOPE,
             vault_id = %vault.vault_id,
@@ -482,7 +510,7 @@ impl InlineAiStore {
 
     fn mark_bound(&self, vault: &OpenVault) -> Result<Option<SecureStoreError>, AiSettingsError> {
         let patch = Map::from_iter([(BOUND.to_owned(), Value::Bool(true))]);
-        self.settings.write_secret_group(vault, GROUP, patch)?;
+        self.write_row(vault, patch)?;
         Ok(None)
     }
 

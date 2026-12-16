@@ -59,6 +59,7 @@ impl Rig {
         let library = Library::new(
             l.open.clone(),
             Arc::clone(&l.notes),
+            Arc::clone(&l.store),
             Arc::clone(&l.editor),
             Arc::clone(&l.images),
             Arc::clone(&l.indexing),

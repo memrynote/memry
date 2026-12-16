@@ -7,6 +7,7 @@ use std::time::Duration;
 
 use memry_core::api::readwise::ReadwiseStore;
 use memry_core::domain::readwise::{ReadwiseItem, parse_readwise_url};
+use memry_core::seams::secure_store::SecureStore;
 
 use crate::attachments::RemoteImages;
 use crate::editor::EditorHost;
@@ -22,6 +23,8 @@ pub const BUSY_WINDOW: Duration = Duration::from_millis(2000);
 pub struct Library {
     pub open: OpenVault,
     pub notes: Arc<NotesService>,
+    /// The device identity the run's synced reads and writes go through.
+    pub store: Arc<dyn SecureStore>,
     pub editor: Arc<EditorHost>,
     pub images: Arc<RemoteImages>,
     /// True while the vault's first index build runs: a missing note may only be unindexed.
@@ -35,9 +38,11 @@ pub struct Library {
 }
 
 impl Library {
+    #[allow(clippy::too_many_arguments)]
     pub fn new(
         open: OpenVault,
         notes: Arc<NotesService>,
+        store: Arc<dyn SecureStore>,
         editor: Arc<EditorHost>,
         images: Arc<RemoteImages>,
         indexing: Arc<dyn Fn() -> bool + Send + Sync>,
@@ -47,6 +52,7 @@ impl Library {
         Self {
             open,
             notes,
+            store,
             editor,
             images,
             indexing,
