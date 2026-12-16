@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Golden vectors for the Inbox metadata scraper in Rust
-// (`crates/memry-desktop/src/services/web_fetch/metadata/`).
+// (`crates/memry-desktop/src/web_fetch/metadata/`).
 //
 // Runs metascraper 5.49.21 with the eight rule bundles Electron loads
 // (`apps/desktop/src/main/inbox/metadata.ts:12-31`) over every page of
@@ -28,7 +28,7 @@ process.env.TZ = 'UTC'
 const require = createRequire(import.meta.url)
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const fixtures = join(root, 'crates/memry-desktop/tests/fixtures/metadata')
-const regexOut = join(root, 'crates/memry-desktop/src/services/web_fetch/metadata/url_regex.txt')
+const regexOut = join(root, 'crates/memry-desktop/src/web_fetch/metadata/url_regex.txt')
 const check = process.argv.includes('--check')
 
 const metascraper = require('metascraper')

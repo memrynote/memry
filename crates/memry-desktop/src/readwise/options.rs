@@ -6,8 +6,8 @@ use serde_json::Value;
 use super::plan_note::default_category_switch;
 use super::types::{CategorySwitches, FolderLayout, ReadwiseCategory};
 
-/// `READWISE_OPTIONS_DEFAULTS.rootFolder`.
-pub const DEFAULT_ROOT: &str = "Readwise";
+pub use crate::notes::folder_move::readwise::DEFAULT_ROOT;
+use crate::notes::folder_move::readwise::root_folder;
 
 const CATEGORIES: [ReadwiseCategory; 5] = [
     ReadwiseCategory::Books,
@@ -30,13 +30,6 @@ pub struct ReadwiseOptions {
     pub journal_highlights: bool,
 }
 
-/// `followFolderRenameInReadwise`: the root once the folder `from` moved to `to`, when `root` is
-/// `from` or below it. `Readwise2` is not below `Readwise`.
-pub fn followed_root(root: &str, from: &str, to: &str) -> Option<String> {
-    let rest = root.strip_prefix(from)?;
-    (rest.is_empty() || rest.starts_with('/')).then(|| format!("{to}{rest}"))
-}
-
 impl ReadwiseOptions {
     /// `group` is the stored `readwise` object; any other value reads as `{}`.
     pub fn from_group(group: &Value) -> Self {
@@ -49,11 +42,7 @@ impl ReadwiseOptions {
                 .and_then(Value::as_bool)
         };
         Self {
-            root_folder: field("rootFolder")
-                .and_then(Value::as_str)
-                .filter(|root| !root.trim().is_empty())
-                .unwrap_or(DEFAULT_ROOT)
-                .to_owned(),
+            root_folder: root_folder(group),
             folder_layout: match field("folderLayout").and_then(Value::as_str) {
                 Some("flat") => FolderLayout::Flat,
                 _ => FolderLayout::ByCategory,

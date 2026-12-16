@@ -93,7 +93,7 @@ use crate::vault::path_key::folded_key;
 use crate::vault::watch::filter::WatchFilter;
 
 mod echo;
-mod readwise;
+pub mod readwise;
 mod shortcuts;
 
 use echo::TreeRecord;

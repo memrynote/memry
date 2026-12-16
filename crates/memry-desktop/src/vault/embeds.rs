@@ -124,6 +124,17 @@ fn encode(url: &str) -> String {
         .replace(')', "%29")
 }
 
+/// `resolveAttachmentUrl`: the URL of a vault-relative file that exists. The path is synced
+/// from peers, so one that leaves the vault (`..`, absolute) has no URL.
+pub fn file_url(vault: &Path, relative: &str) -> Option<String> {
+    let relative = Path::new(relative);
+    let inside = relative
+        .components()
+        .all(|part| matches!(part, Component::Normal(_) | Component::CurDir));
+    let path = vault.join(relative);
+    (inside && path.exists()).then(|| memry_file_url(&path, cfg!(windows)))
+}
+
 /// `toMemryFileUrl`.
 pub(crate) fn memry_file_url(abs: &Path, windows: bool) -> String {
     let path = abs.to_string_lossy();
