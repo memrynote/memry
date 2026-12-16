@@ -6,7 +6,12 @@
 //! unlink, rename or delete also writes the linked markdown notes' files, in Electron's order
 //! ([`ProjectWrite::finish`]).
 
+use std::sync::Arc;
+
 use memry_desktop::error::CoreError;
+use memry_desktop::notes::error::NotesError;
+use memry_desktop::seams::secure_store::DeviceIdentityStore;
+use memry_desktop::session::Session;
 use memry_desktop::tasks::project_contract::{
     ProjectContentsView, ProjectCreateInput, ProjectLinkItemInput, ProjectLinkView,
     ProjectListForItemInput, ProjectListView, ProjectMutation, ProjectRefView, ProjectReorderInput,
@@ -17,8 +22,9 @@ use memry_desktop::tasks::project_notes::ProjectWrite;
 use memry_desktop::tasks::service::TasksService;
 use memry_desktop::telemetry::TelemetryEvent;
 use memry_desktop::telemetry::task_events::{project_home_note_set, project_item_linked};
-use tauri::{AppHandle, Runtime};
+use tauri::{AppHandle, Manager, Runtime};
 
+use super::blocking;
 use super::error::CommandError;
 use super::notes::{open_vault, service};
 use super::task_writes::{track, track_events, tracked};
@@ -39,15 +45,23 @@ where
 {
     let notes = service(&app)?;
     let open = open_vault(&app)?;
-    run(app, command, move |tasks, app| {
-        let mutation = work(tasks)?.finish(&notes, &open, |written| {
-            announce(app, written);
-            track_events(app, &written.events);
-        });
-        if let Some(landed) = landed.filter(|_| mutation.success) {
-            track(app, landed);
-        }
-        Ok::<_, E>(mutation)
+    blocking(command, move || {
+        app.state::<Session>()
+            .with_open(&open, || {
+                let store = app.state::<Arc<DeviceIdentityStore>>().inner().clone();
+                let tasks = TasksService::open(&open, store)
+                    .map_err(|error| CommandError::from_core(&error))?;
+                let written = work(&tasks).map_err(|error| CommandError::from_core(&error))?;
+                let mutation = written.finish(&notes, &open, |written| {
+                    announce(&app, written);
+                    track_events(&app, &written.events);
+                });
+                if let Some(landed) = landed.filter(|_| mutation.success) {
+                    track(&app, landed);
+                }
+                Ok(mutation)
+            })
+            .ok_or_else(|| CommandError::from_core(&NotesError::Closed))?
     })
     .await
 }
