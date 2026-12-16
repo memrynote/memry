@@ -1,8 +1,8 @@
 // The pre-commit half of `pnpm ipc:check`: runs only the checks a staged change can make stale.
 // The Tauri bindings check links all of memry-tauri (the exporter calls `registry::builder()`,
 // which names every command), so it costs a full memry-desktop + memry-tauri build. CI runs the
-// whole `ipc:check` in every typecheck (scripts/package-scripts.test.mjs), so a change this
-// filter lets through still fails there.
+// whole `ipc:check` (Electron's in every Electron typecheck, Tauri's in the IPC bindings job of
+// desktop-tauri-ci.yml), so a change this filter lets through still fails there.
 
 import { execFileSync, spawnSync } from 'node:child_process'
 

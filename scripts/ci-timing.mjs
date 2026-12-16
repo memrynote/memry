@@ -18,7 +18,7 @@ const DEFAULT_REPO = 'memrynote/memry'
 const DEFAULT_BRANCH = 'feat/tauri-v2'
 // Jobs whose logs carry the rust-cache result, the crates compiled or the sccache stats: the Rust CI
 // cargo legs, and desktop-tauri-ci.yml's jobs that run ./.github/actions/sccache.
-const DEFAULT_LOG_JOBS = String.raw`^(Rust (tests build|lint|budget|seams)|Build debug|Static checks|E2E model specs)\b`
+const DEFAULT_LOG_JOBS = String.raw`^(Rust (tests build|lint|budget|seams)|Build debug|Static checks|IPC bindings|E2E model specs)\b`
 // A run shorter than this did nothing: a path filter skipped every job.
 const NOOP_SECONDS = 120
 // A job is created when the one it needs finishes; the two timestamps agree to within a second or two.

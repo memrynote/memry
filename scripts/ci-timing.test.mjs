@@ -311,6 +311,7 @@ describe('collect', () => {
     const { logJobs } = parseArgs([])
     for (const name of [
       'Static checks',
+      'IPC bindings',
       'E2E model specs (linux-x64)',
       'Build debug (linux-x64)',
       'Rust tests build (windows-2022)'

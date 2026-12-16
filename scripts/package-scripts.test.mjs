@@ -116,6 +116,8 @@ describe('turbo env', () => {
   // CI cargo profile (CARGO_PROFILE_DEV_DEBUG), so "IPC bindings are current" rebuilt all 633
   // crates under the other profile: 7.5 minutes per Static checks run. It dropped RUSTC_WRAPPER the
   // same way, so the build skipped sccache (.github/actions/sccache) and compiled 684 crates cold.
+  // Desktop Tauri CI no longer builds them under turbo (the IPC bindings job runs `ipc:check`
+  // directly, #7701), but a local `pnpm typecheck` of a Tauri change can reach cargo through turbo.
   it('passes the cargo and sccache env through to typecheck', () => {
     const turbo = JSON.parse(readFileSync(new URL('../turbo.json', import.meta.url), 'utf8'))
     for (const name of ['CARGO_*', 'RUSTC_WRAPPER', 'SCCACHE_*'])
@@ -124,13 +126,14 @@ describe('turbo env', () => {
 })
 
 describe('IPC bindings check', () => {
-  // Desktop Tauri CI has no separate "IPC bindings are current" step: the Typecheck step runs
-  // ipc:check through pretypecheck, or replays a cached run that passed it on the same inputs.
-  it('runs ipc:check in every typecheck the root runs', () => {
+  // Desktop Tauri CI builds and diffs the Tauri bindings in its own `IPC bindings` job (#7701), so
+  // desktop-tauri's typecheck checks only the generated tables; a local `pnpm ipc:check` and the
+  // pre-commit `check:staged-ipc` still run the whole check (scripts/desktop-tauri-ci-gate.test.mjs).
+  it('runs ipc:check in the Electron typecheck and ipc:check:tables in the Tauri one', () => {
     const tauriPackage = JSON.parse(
       readFileSync(new URL('../apps/desktop-tauri/package.json', import.meta.url), 'utf8')
     )
-    assert.match(tauriPackage.scripts.pretypecheck, /&& pnpm ipc:check$/)
+    assert.match(tauriPackage.scripts.pretypecheck, /&& pnpm ipc:check:tables$/)
     assert.match(desktopPackage.scripts.pretypecheck, /&& pnpm ipc:check$/)
     for (const pkg of ['@memry/desktop', '@memry/desktop-tauri']) {
       assert.ok(rootPackage.scripts.typecheck.includes(`--filter=${pkg} `))
