@@ -31,7 +31,7 @@ impl Session {
         }
         let outcome = mover(path)
             .map_err(SessionError::NotMigrated)
-            .and_then(|()| self.open_locked(path, OpenSource::Select));
+            .and_then(|()| self.open_locked(path, OpenSource::Move));
         self.report_failure(&outcome);
         outcome
     }

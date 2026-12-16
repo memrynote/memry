@@ -35,6 +35,24 @@ describe('useReplacedOutsideEdit', () => {
     expect(ids).toEqual(['outside-edit-replaced:n1', 'outside-edit-replaced:n1'])
   })
 
+  // The write-back of a note saved just before the editor moved on lands after it (#7749).
+  it('tells of a kept outside edit of a note it saved after it moved to another note', () => {
+    const { result, rerender } = renderHook(({ id }) => useReplacedOutsideEdit(id, id, vi.fn()), {
+      initialProps: { id: 'n1' }
+    })
+    result.current.saved('n1', 'typing', { success: true })
+    rerender({ id: 'n2' })
+
+    act(() => {
+      for (const handler of kept) handler({ id: 'n1' })
+      for (const handler of kept) handler({ id: 'n3' })
+    })
+
+    const ids = vi.mocked(toast).mock.calls.map(([, options]) => options?.id)
+    expect(ids).toEqual(['outside-edit-replaced:n1'])
+    expect(kept.size).toBe(1)
+  })
+
   // The core alone says whether the replaced text is a version (#4110), and which text it is
   // (#4137): a save sent before the editor heard of another editor's small save can land over it
   // with none, or keep another text.

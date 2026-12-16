@@ -57,6 +57,7 @@ use memry_core::markdown::shared::markdown_class::MarkdownClassThresholds;
 use serde_json::{Map, Value};
 
 use super::append_blocks::JournalDaySeed;
+use super::append_line::Join;
 use super::write::{NewDay, order_key};
 use super::{JournalEntryView, SCOPE, entry, existing_day, is_reserved_day_key};
 use crate::notes::error::NotesError;
@@ -113,7 +114,7 @@ impl NotesService {
     ) -> Result<DayUpdated, NotesError> {
         let date = valid_date(&update.date)?.to_owned();
         self.order.run(&order_key(&date), |_| {
-            self.update_day_now(open, &date, update, false, None)
+            self.update_day_now(open, &date, update, Join::Replace, None)
         })
     }
 
@@ -142,7 +143,7 @@ impl NotesService {
                 content: Some(content),
                 ..DayUpdate::default()
             };
-            self.update_day_now(open, &date, update, false, None)
+            self.update_day_now(open, &date, update, Join::Replace, None)
                 .map(Some)
         })
     }
@@ -178,7 +179,7 @@ impl NotesService {
             ..DayUpdate::default()
         };
         self.order.run(&order_key(&date), |_| {
-            self.update_day_now(open, &date, update, true, seed)
+            self.update_day_now(open, &date, update, Join::Paragraph, seed)
         })
     }
 
@@ -195,16 +196,16 @@ impl NotesService {
             return Err(NotesError::DayBusy);
         }
         self.order.run(&order_key(&date), |_| {
-            self.update_day_now(open, &date, update, true, None)
+            self.update_day_now(open, &date, update, Join::Paragraph, None)
         })
     }
 
-    fn update_day_now(
+    pub(super) fn update_day_now(
         &self,
         open: &OpenVault,
         date: &str,
         update: DayUpdate,
-        append: bool,
+        append: Join,
         seed: Option<JournalDaySeed>,
     ) -> Result<DayUpdated, NotesError> {
         let journal = self.tier.device().journal(&open.vault)?;
@@ -263,7 +264,7 @@ impl NotesService {
         journal: &Journal,
         date: &str,
         update: DayUpdate,
-        append: bool,
+        append: Join,
     ) -> Result<DayUpdated, NotesError> {
         let unheld = || NotesError::DayTextUnwritable("the file is not the day's yet".to_owned());
         let stamp = journal.stamp(date)?.ok_or_else(unheld)?;
@@ -302,7 +303,7 @@ impl NotesService {
         let change = FileChange {
             date,
             content: update.content.as_deref(),
-            append,
+            join: append,
             properties: properties.as_ref(),
             tags: names_tags.then_some(&file_tags as &dyn Fn() -> Result<Vec<String>, NotesError>),
             mirrored: RefCell::new(None),
@@ -332,8 +333,8 @@ impl NotesService {
             // so a document ahead of its file (a write-back that did not write) refuses it
             // rather than lose the edit the file does not have.
             let save = match append {
-                true => Precondition::Held,
-                false => Precondition::Save(&self.own_files, None),
+                Join::Paragraph => Precondition::Held,
+                Join::Replace | Join::Line => Precondition::Save(&self.own_files, None),
             };
             let text = |read: &str| {
                 replaced_body = trimmed(split_frontmatter_block(read).body).to_owned();
@@ -410,8 +411,8 @@ fn next_tags(
 struct FileChange<'a> {
     date: &'a str,
     content: Option<&'a str>,
-    /// `content` goes after the text read, as its own paragraph ([`NotesService::append_to_day`]).
-    append: bool,
+    /// How `content` joins the text read.
+    join: Join,
     /// The given properties, and each defined property's type.
     properties: Option<&'a (YamlMap, HashMap<String, String>)>,
     /// The day's next tags, when the update names tags.
@@ -433,8 +434,12 @@ impl FileChange<'_> {
         // A body equal once trimmed keeps its bytes (`editJournalFile`).
         let body = self
             .content
-            .map(|content| match (self.append, parsed.content.trim_end()) {
-                (true, head) if !head.is_empty() => format!("{}\n\n{content}", trimmed(head)),
+            .map(|content| match (self.join, parsed.content.trim_end()) {
+                (Join::Paragraph, head) if !head.is_empty() => {
+                    format!("{}\n\n{content}", trimmed(head))
+                }
+                // `trim(body + "\n" + text)`: `trimmed` cuts every white space `js_trim` does.
+                (Join::Line, _) => trimmed(&format!("{}\n{content}", parsed.content)).to_owned(),
                 _ => trimmed(content).to_owned(),
             })
             .filter(|content| content != parsed.content.trim());

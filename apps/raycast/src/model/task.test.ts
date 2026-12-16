@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { goldenOutputs } from "./test-support";
-import { parseTask, parseTasks, PRIORITIES } from "./task";
+import { parseCompletion, parseTask, parseTasks, PRIORITIES } from "./task";
 
 const DAYS = "expected/tasks-days-bulk.json";
 
@@ -58,6 +58,28 @@ describe("parseTasks", () => {
     expect(() => parseTask({ ...task, projectId: undefined })).toThrow(/t1 without a project/);
     for (const priority of [5, -1, 1.5, "2", null]) {
       expect(() => parseTask({ ...task, priority })).toThrow(/t1 with priority/);
+    }
+  });
+});
+
+describe("parseCompletion", () => {
+  const task = { id: "t1", title: "t", projectId: "inbox", priority: 0 };
+
+  it("keeps the undo verbatim, keys it does not know included, and the next occurrence's id", () => {
+    const undo = {
+      positionals: ["t1"],
+      flags: { status: "s", repeat: '{"frequency":"weekly"}', next: "t2", later: "x" },
+      version: 2,
+    };
+    const completion = parseCompletion({ ...task, nextOccurrence: { ...task, id: "t2" }, undo });
+    expect(completion).toMatchObject({ task: { id: "t1" }, nextId: "t2" });
+    expect(completion.undo).toBe(undo);
+  });
+
+  it("has no undo or next occurrence when the CLI printed none, or an undo it cannot send back", () => {
+    for (const undo of [null, undefined, "t1", {}, { positionals: [1] }, { positionals: ["t1"], flags: { next: 2 } }]) {
+      const completion = parseCompletion({ ...task, nextOccurrence: null, undo });
+      expect(completion).toEqual({ task: parseTask(task) });
     }
   });
 });

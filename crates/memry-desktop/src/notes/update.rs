@@ -237,7 +237,18 @@ impl NotesService {
         open: &OpenVault,
         input: NoteUpdateInput,
     ) -> Result<Updated, NotesError> {
-        self.update_with(open, input, true, &mut || {})
+        self.update_with(open, input, true, None, &mut || {})
+    }
+
+    /// [`Self::update`] with `input.content` on a line of its own after the body the note's
+    /// turn reads ([`BodyMerge::Line`]), never after an earlier read, so a save that lands
+    /// before the turn is kept (`notes update --append`, #7733). A save, as `update` is.
+    pub fn update_appending_line(
+        &self,
+        open: &OpenVault,
+        input: NoteUpdateInput,
+    ) -> Result<Updated, NotesError> {
+        self.update_with(open, input, false, Some(BodyMerge::Line), &mut || {})
     }
 
     /// [`Self::update`] with a hook that runs after the new file is written aside and before
@@ -249,7 +260,7 @@ impl NotesService {
         input: NoteUpdateInput,
         between: &mut dyn FnMut(),
     ) -> Result<Updated, NotesError> {
-        self.update_with(open, input, false, between)
+        self.update_with(open, input, false, None, between)
     }
 
     fn update_with(
@@ -257,6 +268,7 @@ impl NotesService {
         open: &OpenVault,
         input: NoteUpdateInput,
         ignore_inline_tags: bool,
+        merge: Option<BodyMerge>,
         between: &mut dyn FnMut(),
     ) -> Result<Updated, NotesError> {
         let edit = Edit {
@@ -271,7 +283,7 @@ impl NotesService {
             frontmatter: input.frontmatter,
             keep_replaced: input.keep_replaced,
             editor: input.editor,
-            merge: None,
+            merge,
         };
         let managed = edit
             .frontmatter
@@ -360,12 +372,14 @@ impl NotesService {
         let planned = RefCell::new(None);
         let (precondition, source) = match (edit.merge, edit.keep_replaced) {
             (Some(BodyMerge::Replace), _) => (Precondition::Replace, ChangeSource::AppEdit),
-            (Some(_), _) => (Precondition::Held, ChangeSource::AppEdit),
-            (None, true) => (
+            (Some(BodyMerge::Append | BodyMerge::Prepend), _) => {
+                (Precondition::Held, ChangeSource::AppEdit)
+            }
+            (None | Some(BodyMerge::Line), true) => (
                 Precondition::SaveOver(&self.own_files, edit.editor.as_deref()),
                 ChangeSource::Save,
             ),
-            (None, false) => (
+            (None | Some(BodyMerge::Line), false) => (
                 Precondition::Save(&self.own_files, edit.editor.as_deref()),
                 ChangeSource::Save,
             ),
