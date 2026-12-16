@@ -7,6 +7,7 @@
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/scripts/check-contract-boundaries.js",
         "$TURBO_ROOT$/scripts/check-architecture-boundaries.js",
+        "$TURBO_ROOT$/scripts/release/is-main.mjs",
         "$TURBO_ROOT$/packages/**",
         "$TURBO_ROOT$/apps/sync-server/*.ts",
         "$TURBO_ROOT$/apps/sync-server/schema/**",
@@ -16,8 +17,12 @@
         "$TURBO_ROOT$/apps/landing/src/**",
         "$TURBO_ROOT$/crates/**",
         "!$TURBO_ROOT$/crates/target/**",
+        "$TURBO_ROOT$/.cargo/**",
         "!$TURBO_ROOT$/**/node_modules/**"
       ]
+    },
+    "test": {
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/packages/**", "!$TURBO_ROOT$/**/node_modules/**"]
     }
   }
 }

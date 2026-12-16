@@ -17,6 +17,15 @@
         "$TURBO_ROOT$/apps/landing/src/**",
         "!$TURBO_ROOT$/**/node_modules/**"
       ]
+    },
+    "test": {
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/packages/**",
+        "$TURBO_ROOT$/apps/docs/src/**",
+        "$TURBO_ROOT$/crates/memry-desktop/tests/fixtures/**",
+        "!$TURBO_ROOT$/**/node_modules/**"
+      ]
     }
   }
 }
