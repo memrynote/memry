@@ -42,14 +42,16 @@ pub enum SettingsError {
     Failed(String),
 }
 
-fn auth_failed(error: AuthError) -> SettingsError {
-    match error {
-        AuthError::SecureStore { source }
-            if crate::seams::secure_store::is_device_identity_missing(&source) =>
-        {
-            SettingsError::DeviceIdentityMissing
+impl From<AuthError> for SettingsError {
+    fn from(error: AuthError) -> Self {
+        match error {
+            AuthError::SecureStore { source }
+                if crate::seams::secure_store::is_device_identity_missing(&source) =>
+            {
+                SettingsError::DeviceIdentityMissing
+            }
+            other => SettingsError::Failed(other.to_string()),
         }
-        other => SettingsError::Failed(other.to_string()),
     }
 }
 
@@ -200,9 +202,11 @@ impl SettingsService {
     fn settings(&self, vault: &OpenVault) -> Result<AppSettings, SettingsError> {
         // Mints the device key on the first synced write of a profile; sign-in reuses it.
         if let Device::Store(store) = &self.device {
-            ensure_device_identity(store.clone()).map_err(auth_failed)?;
+            ensure_device_identity(store.clone()).map_err(SettingsError::from)?;
         }
-        self.device.app_settings(&vault.vault).map_err(auth_failed)
+        self.device
+            .app_settings(&vault.vault)
+            .map_err(SettingsError::from)
     }
 
     /// A group of the open vault, or its defaults while none is open.
@@ -303,26 +307,6 @@ impl SettingsService {
     pub fn get_path(&self, vault: &OpenVault, path: &str) -> Result<Option<Value>, SettingsError> {
         open_group(path.split('.').next().unwrap_or_default())?;
         Ok(self.settings(vault)?.get_path(path)?)
-    }
-
-    /// A [`SECRET_GROUPS`] group as stored, for its owner only.
-    pub(crate) fn read_secret_group(
-        &self,
-        vault: &OpenVault,
-        group: &str,
-    ) -> Result<Map<String, Value>, SettingsError> {
-        Ok(object(self.settings(vault)?.get_group(group)?.value))
-    }
-
-    /// A patch of a [`SECRET_GROUPS`] group, for its owner only.
-    pub(crate) fn write_secret_group(
-        &self,
-        vault: &OpenVault,
-        group: &str,
-        patch: Map<String, Value>,
-    ) -> Result<(), SettingsError> {
-        self.settings(vault)?.set_group(group, patch)?;
-        Ok(())
     }
 
     pub fn get_local(

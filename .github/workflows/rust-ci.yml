@@ -114,7 +114,7 @@ jobs:
       macos: ${{ steps.tier.outputs.macos }}
       linux_arm64: ${{ steps.tier.outputs.rust_linux_arm64 }}
       legs: ${{ steps.matrix.outputs.legs }}
-      partitions_linux: ${{ steps.matrix.outputs.partitions_linux }}
+      tests_linux: ${{ steps.matrix.outputs.tests_linux }}
       partitions_windows: ${{ steps.matrix.outputs.partitions_windows }}
       partitions_windows_arm: ${{ steps.matrix.outputs.partitions_windows_arm }}
       partitions_macos: ${{ steps.matrix.outputs.partitions_macos }}
@@ -144,14 +144,15 @@ jobs:
           # The entries PRs restore. A push to feat/tauri-v2 runs the warm legs when one is missing
           # (evicted), so PRs are not cold until the next schedule (#7682).
           warm-keys: |
-            v0-rust-ubuntu-22.04-tests-test-archive-Linux-x64-
+            v0-rust-ubuntu-22.04-tests-groups-Linux-x64-
             v0-rust-ubuntu-22.04-checks-lint-lint-and-test-Linux-x64-
 
       # The OS matrix (rules in .github/actions/ci-tier/rust-legs.jq). Post-merge (#5035, #7681): the
       # scheduled run of feat/tauri-v2 runs the full matrix, a push nothing. The daily cache-warm run, a
       # warm dispatch and a push that changes a cache-key input (WARM) add the warm legs to either. The nextest partitions (the legs with a
-      # `partition`) go to test-partitions, and each of their OSes to test-archive, which builds the
-      # suite once for them.
+      # `partition`) leave lint-and-test: the Linux ones go to rust-tests-linux, which builds and runs a
+      # package group per leg, the others to test-partitions, and each of their OSes to test-archive,
+      # which builds the suite once for them.
       - name: Build the OS matrix
         id: matrix
         env:
@@ -172,13 +173,13 @@ jobs:
             -f .github/actions/ci-tier/rust-legs.jq)
           legs=$(jq -c 'map(select(.partition | not))' <<<"$all")
           partitions=$(jq -c 'map(select(.partition))' <<<"$all")
-          partitions_linux=$(jq -c 'map(select(.os == "ubuntu-22.04"))' <<<"$partitions")
+          tests_linux=$(jq -c 'map(select(.os == "ubuntu-22.04"))' <<<"$partitions")
           partitions_windows=$(jq -c 'map(select(.os == "windows-2022"))' <<<"$partitions")
           partitions_windows_arm=$(jq -c 'map(select(.os == "windows-11-arm"))' <<<"$partitions")
           partitions_macos=$(jq -c 'map(select(.os == "macos-15"))' <<<"$partitions")
           {
             echo "legs=$legs"
-            echo "partitions_linux=$partitions_linux"
+            echo "tests_linux=$tests_linux"
             echo "partitions_windows=$partitions_windows"
             echo "partitions_windows_arm=$partitions_windows_arm"
             echo "partitions_macos=$partitions_macos"
@@ -444,10 +445,10 @@ jobs:
         with:
           tool: nextest
 
-      # A macOS `all` leg builds and runs the suite in this job; the other legs run it from the
-      # archive of test-archive, in test-partitions. NEXTEST_PROFILE (job env) retries on the schedule
-      # and skips the quarantined tests there. The flaky-report job posts every test of this step that
-      # passed only on retry to #3967.
+      # A macOS `all` leg builds and runs the suite in this job; Linux runs it in rust-tests-linux, the
+      # other legs from the archive of test-archive, in test-partitions. NEXTEST_PROFILE (job env)
+      # retries on the schedule and skips the quarantined tests there. The flaky-report job posts every
+      # test of this step that passed only on retry to #3967.
       - name: Test
         if: matrix.tests
         run: |
@@ -1104,22 +1105,157 @@ jobs:
           cargo check -p memry-core --all-targets || true
           cargo test --doc -p memry-core -p memry-desktop -p memry-tauri --features memry-core/markdown || true
 
-  # The nextest suite of each OS compiled once into a `cargo nextest archive`, with each OS in its
-  # own archive -> partitions chain so Linux shards start as soon as the Linux archive finishes
-  # instead of waiting for Windows or macOS to build.
-  test-archive-linux:
-    name: Rust tests build (${{ matrix.os }})
+  # The Linux nextest suite (#7683): each leg builds and runs one package group of rust-legs.jq
+  # (core, desktop in eight slices, app) in one job, with no archive. An archive job then its shards
+  # took 29.5 minutes at the median, two job hops with an upload, a download and an extraction
+  # between them; a leg is one hop. nextest's `slice:` partition is deterministic over a build's test
+  # list, and every desktop leg builds the same thing.
+  rust-tests-linux:
+    name: Rust tests ${{ matrix.group }} ${{ matrix.partition }} (${{ matrix.os }})
     needs: plan
-    if: ${{ !cancelled() && (needs.plan.outputs.partitions_linux != '[]' || needs.plan.result == 'failure') && (needs.plan.outputs.post_merge != 'covered' || needs.plan.outputs.warm == 'true') && (needs.plan.outputs.paths == 'true' || needs.plan.result == 'failure') }}
+    if: ${{ !cancelled() && (needs.plan.outputs.tests_linux != '[]' || needs.plan.result == 'failure') && (needs.plan.outputs.post_merge != 'covered' || needs.plan.outputs.warm == 'true') && (needs.plan.outputs.paths == 'true' || needs.plan.result == 'failure') }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 65
-    env:
-      CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER: clang
-      CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS: -D warnings -C link-arg=-fuse-ld=mold
+    # The warm writer also builds the core and desktop groups (Fill the tests entry), cold on a new key.
+    timeout-minutes: ${{ matrix.writer && 60 || 30 }}
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-22.04]
+        # Built by the plan job (rust-legs.jq linux_tests); the fallback, for a plan job that failed,
+        # is the same ten legs. scripts/rust-ci-gate.test.mjs checks that they agree.
+        include: ${{ fromJSON(needs.plan.outputs.tests_linux || '[{"os":"ubuntu-22.04","part":"tests","group":"core","packages":"-p memry-core -p memry-media -p memry-test-kit -p memry-web","features":"memry-core/markdown,memry-core/vec","partition":"1/1","tests":true},{"os":"ubuntu-22.04","part":"tests","group":"desktop","packages":"-p memry-desktop","features":"memry-core/markdown","partition":"1/8","tests":true},{"os":"ubuntu-22.04","part":"tests","group":"desktop","packages":"-p memry-desktop","features":"memry-core/markdown","partition":"2/8","tests":true},{"os":"ubuntu-22.04","part":"tests","group":"desktop","packages":"-p memry-desktop","features":"memry-core/markdown","partition":"3/8","tests":true},{"os":"ubuntu-22.04","part":"tests","group":"desktop","packages":"-p memry-desktop","features":"memry-core/markdown","partition":"4/8","tests":true},{"os":"ubuntu-22.04","part":"tests","group":"desktop","packages":"-p memry-desktop","features":"memry-core/markdown","partition":"5/8","tests":true},{"os":"ubuntu-22.04","part":"tests","group":"desktop","packages":"-p memry-desktop","features":"memry-core/markdown","partition":"6/8","tests":true},{"os":"ubuntu-22.04","part":"tests","group":"desktop","packages":"-p memry-desktop","features":"memry-core/markdown","partition":"7/8","tests":true},{"os":"ubuntu-22.04","part":"tests","group":"desktop","packages":"-p memry-desktop","features":"memry-core/markdown","partition":"8/8","tests":true},{"os":"ubuntu-22.04","part":"tests","group":"app","packages":"-p memry-tauri -p memrynote-cli -p xtask","features":"memry-core/markdown,memry-core/test-support,memry-desktop/test-hooks,memry-desktop/import-crash-points","partition":"1/1","tests":true}]') }}
+    defaults:
+      run:
+        shell: bash
+        working-directory: crates
+    env:
+      CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER: clang
+      CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS: -D warnings -C link-arg=-fuse-ld=mold
+      # Retries on the schedule, as in lint-and-test.
+      NEXTEST_PROFILE: ${{ needs.plan.outputs.post_merge == 'true' && 'scheduled' || 'default' }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with: *lean-checkout
+
+      - name: Free disk space
+        uses: ./.github/actions/free-disk
+
+      # memry-tauri's tests link the webview libraries.
+      - name: Install Linux system libraries
+        uses: ./.github/actions/apt-install
+        timeout-minutes: 12
+        with: *linux-libraries
+
+      - name: Setup Rust
+        id: rust
+        uses: dtolnay/rust-toolchain@stable
+        timeout-minutes: 5
+        continue-on-error: true
+        with:
+          toolchain: '1.98.1'
+
+      - name: Setup Rust (retry)
+        if: steps.rust.outcome == 'failure'
+        uses: dtolnay/rust-toolchain@stable
+        timeout-minutes: 5
+        with:
+          toolchain: '1.98.1'
+
+      # One entry for the ten legs, and one writer: the warm `app` leg (`matrix.writer`, rust-legs.jq
+      # warm_legs) on refs/heads/feat/tauri-v2, after it built all three groups. rust-cache keeps only
+      # the dependencies, so the entry holds each group's at its own feature set and no leg compiles a
+      # third-party crate on a hit. Every other leg and every PR run only restores (#7682). A new key,
+      # not the archive's: the unified build's entry would be a full match for the writer, which saves
+      # only after a partial or no match. rust-cache puts the job id in its key, so this job names its
+      # key itself.
+      - name: Cache cargo
+        id: cargo-cache
+        uses: Swatinem/rust-cache@v2
+        timeout-minutes: 8
+        continue-on-error: true
+        env:
+          SEGMENT_DOWNLOAD_TIMEOUT_MINS: 3
+        with:
+          workspaces: crates
+          key: ubuntu-22.04-tests-groups
+          add-job-id-key: false
+          save-if: ${{ matrix.writer && needs.plan.outputs.warm == 'true' && github.ref == 'refs/heads/feat/tauri-v2' }}
+          cache-on-failure: ${{ needs.plan.outputs.warm == 'true' }}
+
+      - name: Drop a partial cargo cache
+        if: steps.cargo-cache.outcome == 'failure'
+        run: rm -rf target "$HOME/.cargo/registry/cache" "$HOME/.cargo/registry/index" "$HOME/.cargo/git/db"
+
+      - name: libsodium archives
+        uses: ./.github/actions/libsodium-dist
+
+      - name: ONNX Runtime static library
+        uses: ./.github/actions/ort-static
+        with:
+          token: ${{ github.token }}
+
+      - name: Install mold (Linux)
+        uses: taiki-e/install-action@v2
+        with:
+          tool: mold
+
+      - name: Install cargo-nextest
+        uses: taiki-e/install-action@v2
+        with:
+          tool: nextest
+
+      # No build step before the run: memry-tauri's build script reruns under the
+      # nextest run after one and recompiles memry-tauri and its tests (3 minutes, #7683). The
+      # schedule skips the quarantined tests (#5846, #7681), and the flaky-report job posts every test
+      # of this step that passed only on retry to #3967.
+      - name: Test
+        env:
+          PACKAGES: ${{ matrix.packages }}
+          FEATURES: ${{ matrix.features }}
+          PARTITION: ${{ matrix.partition }}
+        run: |
+          FILTER=
+          # $PACKAGES is `-p <crate>` words. The filter names this group's entries only: nextest refuses a
+          # binary_id() that matches no binary of the run.
+          # shellcheck disable=SC2086
+          if [ "$NEXTEST_PROFILE" = scheduled ]; then FILTER=$(node ../scripts/check-quarantine.mjs --filter $PACKAGES); fi
+          # shellcheck disable=SC2086
+          cargo nextest run $PACKAGES --features "$FEATURES" --no-fail-fast --partition "slice:$PARTITION" ${FILTER:+-E "$FILTER"}
+
+      - name: Upload the JUnit report (schedule)
+        if: ${{ !cancelled() && needs.plan.outputs.post_merge == 'true' }}
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          # `-tests-`: lint-and-test's legs number their reports from the same job index.
+          name: nextest-junit-${{ matrix.os }}-tests-${{ strategy.job-index }}
+          path: crates/target/nextest/scheduled/junit.xml
+          if-no-files-found: ignore
+          retention-days: 7
+
+      # The writer's entry serves every leg: the core and desktop groups' builds at their features
+      # (`matrix.fill`). A failure here is that group's leg to report, not the writer's.
+      - name: Fill the tests entry with the other groups' builds
+        if: ${{ !cancelled() && matrix.writer && needs.plan.outputs.warm == 'true' }}
+        timeout-minutes: 40
+        env:
+          FILL: ${{ toJSON(matrix.fill) }}
+        run: |
+          jq -r '.[]' <<<"$FILL" | while read -r args; do
+            # shellcheck disable=SC2086
+            cargo nextest run $args --no-run || echo "::warning::could not build $args for the tests entry"
+          done
+
+  test-archive-windows:
+    name: Rust tests build (${{ matrix.os }})
+    needs: plan
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.partitions_windows != '[]' && (needs.plan.outputs.post_merge != 'covered' || needs.plan.outputs.warm == 'true') && needs.plan.outputs.paths == 'true' }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 65
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022]
     defaults: &test-archive-defaults
       run:
         shell: bash
@@ -1158,13 +1294,10 @@ jobs:
         if: runner.os == 'Windows' && runner.arch == 'X64'
         uses: ilammy/setup-nasm@72793074d3c8cdda771dba85f6deafe00623038b # v1.5.2
 
-      # Each OS's archive has an entry of its own: the `seams` entry did not serve it (on Windows its
-      # environment hash differs, on Linux it holds other crates and features, so 461 of the archive's
-      # crates still compiled, 29 Nov). Only the Linux archive saves, on a warm run of
-      # refs/heads/feat/tauri-v2 (see lint-and-test): with it a PR compiles 21 crates in about 15
-      # minutes, without it 725 in 21 (#7682). The Windows and macOS archives only restore (the cache
-      # cap); windows-11-arm restores its `seams` key, which nothing saves. rust-cache puts the job id
-      # in its key, so this job names its key itself.
+      # Each OS's archive has an entry of its own: the `seams` entry did not serve it (its environment
+      # hash differs, 29 Nov). The Windows and macOS archives only restore (#7682; Linux builds no
+      # archive since #7683, so no archive saves); windows-11-arm restores its `seams` key, which
+      # nothing saves. rust-cache puts the job id in its key, so this job names its key itself.
       - name: Cache cargo
         id: cargo-cache
         uses: Swatinem/rust-cache@v2
@@ -1176,8 +1309,7 @@ jobs:
           workspaces: crates
           key: ${{ matrix.os == 'windows-11-arm' && 'windows-11-arm-checks-lint-lint-and-test' || format('{0}-tests-test-archive', matrix.os) }}
           add-job-id-key: false
-          save-if: ${{ runner.os == 'Linux' && needs.plan.outputs.warm == 'true' && github.ref == 'refs/heads/feat/tauri-v2' }}
-          cache-on-failure: ${{ needs.plan.outputs.warm == 'true' }}
+          save-if: false
 
       - name: Drop a partial cargo cache
         if: steps.cargo-cache.outcome == 'failure'
@@ -1225,19 +1357,6 @@ jobs:
           overwrite: true
           retention-days: 3
 
-  test-archive-windows:
-    name: Rust tests build (${{ matrix.os }})
-    needs: plan
-    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.partitions_windows != '[]' && (needs.plan.outputs.post_merge != 'covered' || needs.plan.outputs.warm == 'true') && needs.plan.outputs.paths == 'true' }}
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 65
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [windows-2022]
-    defaults: *test-archive-defaults
-    steps: *test-archive-steps
-
   test-archive-windows-arm:
     name: Rust tests build (${{ matrix.os }})
     needs: plan
@@ -1265,16 +1384,16 @@ jobs:
     steps: *test-archive-steps
 
   # The nextest suite slices per OS, each waiting only for its own OS's archive build.
-  test-partitions-linux:
+  test-partitions-windows:
     name: Rust tests ${{ matrix.partition }} (${{ matrix.os }})
-    needs: [plan, test-archive-linux]
-    if: ${{ !cancelled() && needs.test-archive-linux.result == 'success' }}
+    needs: [plan, test-archive-windows]
+    if: ${{ !cancelled() && needs.test-archive-windows.result == 'success' }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(needs.plan.outputs.partitions_linux || '[{"os":"ubuntu-22.04","part":"tests","partition":"1/6","tests":true},{"os":"ubuntu-22.04","part":"tests","partition":"2/6","tests":true},{"os":"ubuntu-22.04","part":"tests","partition":"3/6","tests":true},{"os":"ubuntu-22.04","part":"tests","partition":"4/6","tests":true},{"os":"ubuntu-22.04","part":"tests","partition":"5/6","tests":true},{"os":"ubuntu-22.04","part":"tests","partition":"6/6","tests":true}]') }}
+        include: ${{ fromJSON(needs.plan.outputs.partitions_windows) }}
     defaults: *test-archive-defaults
     env: &test-partition-env # Retries on the schedule, as in lint-and-test.
       NEXTEST_PROFILE: ${{ needs.plan.outputs.post_merge == 'true' && 'scheduled' || 'default' }}
@@ -1357,20 +1476,6 @@ jobs:
           path: crates/target/nextest/scheduled/junit.xml
           if-no-files-found: ignore
           retention-days: 7
-
-  test-partitions-windows:
-    name: Rust tests ${{ matrix.partition }} (${{ matrix.os }})
-    needs: [plan, test-archive-windows]
-    if: ${{ !cancelled() && needs.test-archive-windows.result == 'success' }}
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        include: ${{ fromJSON(needs.plan.outputs.partitions_windows) }}
-    defaults: *test-archive-defaults
-    env: *test-partition-env
-    steps: *test-partition-steps
 
   test-partitions-windows-arm:
     name: Rust tests ${{ matrix.partition }} (${{ matrix.os }})
@@ -1885,12 +1990,12 @@ jobs:
       [
         plan,
         lint-and-test,
-        test-partitions-linux,
+        rust-tests-linux,
         test-partitions-windows,
         test-partitions-windows-arm,
         test-partitions-macos
       ]
-    if: ${{ !cancelled() && needs.plan.outputs.post_merge == 'true' && (needs.lint-and-test.result != 'skipped' || needs.test-partitions-linux.result != 'skipped' || needs.test-partitions-windows.result != 'skipped') }}
+    if: ${{ !cancelled() && needs.plan.outputs.post_merge == 'true' && (needs.lint-and-test.result != 'skipped' || needs.rust-tests-linux.result != 'skipped' || needs.test-partitions-windows.result != 'skipped') }}
     runs-on: ubuntu-22.04
     timeout-minutes: 5
     permissions:
@@ -1927,8 +2032,7 @@ jobs:
       [
         plan,
         lint-and-test,
-        test-archive-linux,
-        test-partitions-linux,
+        rust-tests-linux,
         test-archive-windows,
         test-partitions-windows,
         test-archive-windows-arm,
@@ -1972,11 +2076,12 @@ jobs:
           EVENT: ${{ github.event_name }}
           POST_MERGE: ${{ needs.plan.outputs.post_merge }}
           CHANGED: ${{ needs.plan.outputs.paths }}
-          # lint-and-test and the Linux archive+partitions: always run on a PR whose paths changed and on
-          # a scheduled run that tests its SHA.
-          RUST_RESULTS: ${{ needs.lint-and-test.result }} ${{ needs.test-archive-linux.result }} ${{ needs.test-partitions-linux.result }}
+          # lint-and-test and the Linux test legs: always run on a PR whose paths changed and on a
+          # scheduled run that tests its SHA. A matrix job's result is `failure` when any leg failed and
+          # `cancelled` when any was cancelled.
+          RUST_RESULTS: ${{ needs.lint-and-test.result }} ${{ needs.rust-tests-linux.result }}
           WINDOWS_RESULTS: ${{ needs.test-archive-windows.result }} ${{ needs.test-partitions-windows.result }}
-          ARCHIVE_PAIRS: ${{ needs.test-archive-linux.result }}:${{ needs.test-partitions-linux.result }} ${{ needs.test-archive-windows.result }}:${{ needs.test-partitions-windows.result }} ${{ needs.test-archive-windows-arm.result }}:${{ needs.test-partitions-windows-arm.result }} ${{ needs.test-archive-macos.result }}:${{ needs.test-partitions-macos.result }}
+          ARCHIVE_PAIRS: ${{ needs.test-archive-windows.result }}:${{ needs.test-partitions-windows.result }} ${{ needs.test-archive-windows-arm.result }}:${{ needs.test-partitions-windows-arm.result }} ${{ needs.test-archive-macos.result }}:${{ needs.test-partitions-macos.result }}
         run: |
           if [ "$MIRROR" = true ]; then exec bash .github/actions/ci-tier/noop-mirror.sh; fi
           echo "needed job results: $RESULTS, Rust CI path changed: $CHANGED, Rust legs: $RUST_RESULTS, Windows tests: $WINDOWS_RESULTS"
@@ -1994,11 +2099,11 @@ jobs:
           # Tiers skip legs on purpose, and a push skips every test leg. A pull request that changes a
           # Rust CI path always runs the Linux legs, and a scheduled run that tests its SHA runs the
           # Linux and Windows ones, so there a skip is no pass (#5613, #7681).
-          if [ "$EVENT" = pull_request ] && [ "$CHANGED" = true ] && [ "$RUST_RESULTS" != 'success success success' ]; then
+          if [ "$EVENT" = pull_request ] && [ "$CHANGED" = true ] && [ "$RUST_RESULTS" != 'success success' ]; then
             echo "::error::A Rust CI path changed but the Rust legs did not pass ($RUST_RESULTS)."
             exit 1
           fi
-          if [ "$EVENT" = schedule ] && [ "$POST_MERGE" = true ] && [ "$RUST_RESULTS $WINDOWS_RESULTS" != 'success success success success success' ]; then
+          if [ "$EVENT" = schedule ] && [ "$POST_MERGE" = true ] && [ "$RUST_RESULTS $WINDOWS_RESULTS" != 'success success success success' ]; then
             echo "::error::A scheduled run of this SHA did not pass the Linux and Windows legs ($RUST_RESULTS $WINDOWS_RESULTS)."
             exit 1
           fi

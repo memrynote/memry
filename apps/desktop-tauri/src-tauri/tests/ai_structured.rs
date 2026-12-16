@@ -18,7 +18,6 @@ use memry_desktop::ai::settings::{InlineAiStore, InlineAiUpdates};
 use memry_desktop::notes::service::NotesService;
 use memry_desktop::registry::AppConfig;
 use memry_desktop::seams::secure_store::GenericSecrets;
-use memry_desktop::settings::SettingsService;
 use memry_desktop::tags::schema::Schemas;
 use memry_desktop::tags::schema::view::{FieldType, NewFieldSpec, TagSchemaCommand};
 use serde_json::{Value, json};
@@ -120,7 +119,7 @@ fn fixture() -> Fixture {
     let app_dir = tempfile::tempdir().unwrap();
     let config = Arc::new(AppConfig::load(app_dir.path().join("memry-config.json")));
     let store = Arc::new(InlineAiStore::new(
-        SettingsService::new(Arc::new(Store::default()), config.clone()),
+        Arc::new(Store::default()),
         Arc::new(Keychain::default()),
         None,
     ));

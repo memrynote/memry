@@ -138,7 +138,13 @@ fn write(
                 record_only: None,
             };
             let done = tasks.complete(input).map_err(storage_error)?.mutation;
-            landed(id, done.task.map(|item| item.task), done.error)?
+            let undo = task_writes::undo_input(id, &done);
+            let next = done.next_occurrence.map(|item| record(&item.task));
+            let mut value = landed(id, done.task.map(|item| item.task), done.error)?;
+            // Added after the TypeScript record (#7712): what `tasks undo-done` takes back.
+            value["nextOccurrence"] = next.unwrap_or(Value::Null);
+            value["undo"] = undo;
+            value
         }
         "reopen" => {
             let reopened = tasks.uncomplete(id).map_err(storage_error)?.mutation;

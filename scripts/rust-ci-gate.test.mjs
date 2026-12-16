@@ -121,47 +121,45 @@ describe('Rust CI gate', () => {
   it('fails on a failed job, and on a PR that changes a Rust CI path unless the Rust legs passed', () => {
     assert.match(
       gate,
-      /^ {10}RUST_RESULTS: \$\{\{ needs\.lint-and-test\.result \}\} \$\{\{ needs\.test-archive-linux\.result \}\} \$\{\{ needs\.test-partitions-linux\.result \}\}$/m
+      /^ {10}RUST_RESULTS: \$\{\{ needs\.lint-and-test\.result \}\} \$\{\{ needs\.rust-tests-linux\.result \}\}$/m
     )
     assert.match(
       gate,
       /^ {10}WINDOWS_RESULTS: \$\{\{ needs\.test-archive-windows\.result \}\} \$\{\{ needs\.test-partitions-windows\.result \}\}$/m
     )
+    // Linux builds no archive (#7683): only the other OSes pair an archive with its partitions.
+    assert.match(
+      gate,
+      /^ {10}ARCHIVE_PAIRS: \$\{\{ needs\.test-archive-windows\.result \}\}:\$\{\{ needs\.test-partitions-windows\.result \}\} \$\{\{ needs\.test-archive-windows-arm\.result \}\}:\$\{\{ needs\.test-partitions-windows-arm\.result \}\} \$\{\{ needs\.test-archive-macos\.result \}\}:\$\{\{ needs\.test-partitions-macos\.result \}\}$/m
+    )
+    const noPairs = 'skipped:skipped skipped:skipped skipped:skipped'
     const pr = {
       DETECT_RESULT: 'success',
       EVENT: 'pull_request',
       CHANGED: 'true',
       WINDOWS_RESULTS: 'skipped skipped',
-      ARCHIVE_PAIRS: 'success:success skipped:skipped skipped:skipped skipped:skipped'
+      ARCHIVE_PAIRS: noPairs
     }
-    const rustPassed = 'success success success'
-    const rustSkipped = 'skipped skipped skipped'
-    const passed = 'success success success success success success success'
-    const skipped = 'success skipped skipped skipped skipped skipped skipped'
+    // RESULTS: plan, lint-and-test, rust-tests-linux, then the other needed jobs.
+    const rustPassed = 'success success'
+    const rustSkipped = 'skipped skipped'
+    const passed = 'success success success success success success'
+    const skipped = 'success skipped skipped skipped skipped skipped'
     assert.equal(
-      runGate({
-        ...pr,
-        CHANGED: 'false',
-        RUST_RESULTS: rustSkipped,
-        ARCHIVE_PAIRS: 'skipped:skipped skipped:skipped skipped:skipped skipped:skipped',
-        RESULTS: skipped
-      }),
+      runGate({ ...pr, CHANGED: 'false', RUST_RESULTS: rustSkipped, RESULTS: skipped }),
       0
     )
     assert.equal(runGate({ ...pr, RUST_RESULTS: rustPassed, RESULTS: passed }), 0)
     // The tier skips the legs a diff cannot break.
-    const tiered = 'success success success success skipped skipped success'
+    const tiered = 'success success success skipped skipped success'
     assert.equal(runGate({ ...pr, RUST_RESULTS: rustPassed, RESULTS: tiered }), 0)
     // A push to feat/tauri-v2 tests nothing (#7681): it skips the Rust legs.
-    const covered = {
-      ...pr,
-      EVENT: 'push',
-      RUST_RESULTS: rustSkipped,
-      ARCHIVE_PAIRS: 'skipped:skipped skipped:skipped skipped:skipped skipped:skipped',
-      RESULTS: skipped
-    }
+    const covered = { ...pr, EVENT: 'push', RUST_RESULTS: rustSkipped, RESULTS: skipped }
     assert.equal(runGate(covered), 0)
     assert.equal(runGate({ ...pr, RUST_RESULTS: rustSkipped, RESULTS: skipped }), 1)
+    // The Linux test matrix skipped (the plan emitted no leg) on a PR that changes a Rust CI path: no pass.
+    const noLinuxTests = 'success success skipped skipped skipped success'
+    assert.equal(runGate({ ...pr, RUST_RESULTS: 'success skipped', RESULTS: noLinuxTests }), 1)
     // A scheduled run that tests its SHA (post_merge=true) runs the Linux and Windows Rust legs, so a
     // skip is no pass, whatever the paths. A covered scheduled run (a SHA an earlier one passed) skips
     // them and passes.
@@ -171,7 +169,7 @@ describe('Rust CI gate', () => {
       POST_MERGE: 'true',
       CHANGED: 'true',
       WINDOWS_RESULTS: 'success success',
-      ARCHIVE_PAIRS: 'success:success success:success skipped:skipped skipped:skipped'
+      ARCHIVE_PAIRS: 'success:success skipped:skipped skipped:skipped'
     }
     assert.equal(
       runGate({
@@ -179,7 +177,7 @@ describe('Rust CI gate', () => {
         POST_MERGE: 'covered',
         RUST_RESULTS: rustSkipped,
         WINDOWS_RESULTS: 'skipped skipped',
-        ARCHIVE_PAIRS: 'skipped:skipped skipped:skipped skipped:skipped skipped:skipped',
+        ARCHIVE_PAIRS: noPairs,
         RESULTS: skipped
       }),
       0
@@ -194,50 +192,38 @@ describe('Rust CI gate', () => {
         ...scheduled,
         RUST_RESULTS: rustPassed,
         WINDOWS_RESULTS: 'skipped skipped',
-        ARCHIVE_PAIRS: 'success:success skipped:skipped skipped:skipped skipped:skipped',
+        ARCHIVE_PAIRS: noPairs,
         RESULTS: passed
       }),
       1
     )
     assert.equal(
-      runGate({ ...scheduled, RUST_RESULTS: 'success success skipped', RESULTS: skipped }),
+      runGate({ ...scheduled, RUST_RESULTS: 'success skipped', RESULTS: noLinuxTests }),
       1
     )
     assert.equal(runGate({ ...scheduled, RUST_RESULTS: rustPassed, RESULTS: passed }), 0)
-    // Any OS whose archive succeeded but partitions were skipped fails the gate.
+    // An OS whose archive succeeded but whose partitions were skipped fails the gate.
     assert.equal(
       runGate({
         ...pr,
         RUST_RESULTS: rustPassed,
-        ARCHIVE_PAIRS: 'success:success success:skipped skipped:skipped skipped:skipped',
+        ARCHIVE_PAIRS: 'success:skipped skipped:skipped skipped:skipped',
         RESULTS: passed
       }),
       1
     )
+    // One failed or cancelled Linux test leg makes rust-tests-linux `failure` or `cancelled`.
     for (const [rust, results] of [
-      ['failure success success', 'success failure success success success success success'],
-      ['cancelled success success', 'success cancelled success success success success success'],
-      // A failed archive build skips its partitions; a failed or cancelled partition fails the gate.
-      ['success failure skipped', 'success success failure skipped success success success'],
-      ['success success failure', 'success success success failure success success success'],
-      ['success success cancelled', 'success success success cancelled success success success'],
-      [rustPassed, 'success success success success success success failure']
+      ['failure success', 'success failure success success success success'],
+      ['cancelled success', 'success cancelled success success success success'],
+      ['success failure', 'success success failure success success success'],
+      ['success cancelled', 'success success cancelled success success success'],
+      [rustPassed, 'success success success success success failure']
     ]) {
       assert.equal(runGate({ ...pr, RUST_RESULTS: rust, RESULTS: results }), 1, results)
       assert.equal(runGate({ ...scheduled, RUST_RESULTS: rust, RESULTS: results }), 1)
     }
-    // A pull request whose Rust legs passed but whose partitions never ran is no pass.
-    const noPartitions = 'success success success skipped success success success'
-    assert.equal(
-      runGate({
-        ...pr,
-        RUST_RESULTS: 'success success skipped',
-        ARCHIVE_PAIRS: 'success:skipped skipped:skipped skipped:skipped skipped:skipped',
-        RESULTS: noPartitions
-      }),
-      1
-    )
-    const noPlan = 'failure skipped skipped skipped skipped skipped skipped'
+    const noPlan = 'failure skipped skipped skipped skipped skipped'
     assert.equal(
       runGate({
         ...pr,
@@ -251,34 +237,120 @@ describe('Rust CI gate', () => {
     assert.equal(runGate({ ...pr, CHANGED: '', RUST_RESULTS: rustSkipped, RESULTS: skipped }), 1)
   })
 
-  // Each OS builds its own nextest archive and runs its own partitions without waiting for other OSes.
-  describe('the nextest archive', () => {
+  // Linux builds and runs a package group per leg (#7683); every other OS builds its own nextest
+  // archive and runs its own partitions without waiting for other OSes.
+  describe('the nextest suite', () => {
     const job = (id) => {
       const start = jobs.indexOf(`\n  ${id}:\n`)
       assert.ok(start !== -1, id)
       const end = jobs.slice(start + 1).search(/\n {2}[a-z0-9-]+:\n/)
       return jobs.slice(start, end === -1 ? undefined : start + 1 + end)
     }
-    const archive = job('test-archive-linux')
-    const partitions = job('test-partitions-linux')
+    const archive = job('test-archive-windows')
+    const linux = job('rust-tests-linux')
     const lintAndTest = job('lint-and-test')
-    // The suite's packages and features, from a `cargo nextest <verb> ...` line.
-    const suite = (line) =>
-      line
-        .match(/((?: -p \S+)+) .*?(--features \S+)/)
-        .slice(1)
-        .join(' ')
-
-    it('builds the same suite the macOS legs run', () => {
-      const built = archive.match(/cargo nextest archive (.*)$/m)?.[1]
-      assert.ok(built, 'test-archive-linux runs cargo nextest archive')
-      const macos = lintAndTest.match(
-        /^ {10}cargo nextest run (-p .*\$\{FILTER:\+-E "\$FILTER"\})$/m
+    const legsJq = join(repo, '.github/actions/ci-tier/rust-legs.jq')
+    const rustLegs = (args) => {
+      const out = spawnSync(
+        'jq',
+        ['-cn', ...args.flatMap(([k, v]) => ['--arg', k, v]), '-f', legsJq],
+        {
+          encoding: 'utf8'
+        }
       )
-      assert.ok(macos, "lint-and-test's Test step runs the suite")
-      assert.equal(suite(` ${built}`), suite(` ${macos[1]}`))
-      assert.match(suite(` ${built}`), /--features memry-core\/markdown$/)
-      assert.match(built, /--archive-file "\$RUNNER_TEMP\/nextest-archive\.tar\.zst"/)
+      assert.equal(out.status, 0, out.stderr)
+      return JSON.parse(out.stdout)
+    }
+    const prArgs = Object.entries({
+      full: 'false',
+      macos: 'true',
+      intel: 'false',
+      post_merge: 'false',
+      win: 'none',
+      mac: 'none',
+      event: 'pull_request',
+      base: 'feat/tauri-v2'
+    })
+    const linuxTests = (legs) => legs.filter((l) => l.os === 'ubuntu-22.04' && l.partition)
+    const macSuite = lintAndTest.match(
+      /^ {10}cargo nextest run (-p .*) --no-fail-fast --features (\S+) \$\{FILTER:\+-E "\$FILTER"\}$/m
+    )
+    const packages = (args) => [...args.matchAll(/-p (\S+)/g)].map((m) => m[1])
+
+    it('runs the whole suite on Linux once, in groups whose features are the unified build', () => {
+      assert.ok(macSuite, "lint-and-test's Test step runs the suite")
+      const legs = linuxTests(rustLegs(prArgs))
+      assert.deepEqual(
+        legs.map((l) => `${l.group} ${l.partition}`),
+        ['core 1/1', ...Array.from({ length: 8 }, (_, i) => `desktop ${i + 1}/8`), 'app 1/1']
+      )
+      const groups = Object.groupBy(legs, (l) => l.group)
+      // Every package of the suite is in exactly one group, and each group's slices cover it whole.
+      const grouped = Object.values(groups).flatMap((ls) => packages(ls[0].packages))
+      const byName = (a, b) => a.localeCompare(b)
+      assert.deepEqual(grouped.toSorted(byName), packages(macSuite[1]).toSorted(byName))
+      for (const ls of Object.values(groups)) {
+        assert.equal(new Set(ls.map((l) => `${l.packages} ${l.features}`)).size, 1)
+        assert.deepEqual(
+          ls.map((l) => l.partition),
+          ls.map((_, i) => `${i + 1}/${ls.length}`)
+        )
+      }
+      // `-p` resolves features over the group: each names what the unified build gave its crates.
+      assert.equal(macSuite[2], 'memry-core/markdown')
+      for (const ls of Object.values(groups))
+        assert.ok(ls[0].features.split(',').includes('memry-core/markdown'), ls[0].group)
+      assert.ok(groups.core[0].features.split(',').includes('memry-core/vec'))
+      for (const feature of [
+        'memry-core/test-support',
+        'memry-desktop/test-hooks',
+        'memry-desktop/import-crash-points'
+      ])
+        assert.ok(groups.app[0].features.split(',').includes(feature), feature)
+    })
+
+    it('builds and tests each Linux leg in one job, with no archive and no build before the run', () => {
+      const runs = [...linux.matchAll(/^ {10,}(cargo nextest .*)$/gm)].map((m) => m[1])
+      assert.deepEqual(runs, [
+        'cargo nextest run $PACKAGES --features "$FEATURES" --no-fail-fast --partition "slice:$PARTITION" ${FILTER:+-E "$FILTER"}',
+        'cargo nextest run $args --no-run || echo "::warning::could not build $args for the tests entry"'
+      ])
+      // The fill runs after the tests: a build before the run makes memry-tauri's build script rerun.
+      assert.ok(linux.indexOf('- name: Test\n') < linux.indexOf('- name: Fill the tests entry'))
+      assert.match(
+        linux,
+        /PACKAGES: \$\{\{ matrix\.packages \}\}\n {10}FEATURES: \$\{\{ matrix\.features \}\}\n {10}PARTITION: \$\{\{ matrix\.partition \}\}\n/
+      )
+      assert.match(
+        linux,
+        /if \[ "\$NEXTEST_PROFILE" = scheduled \]; then FILTER=\$\(node \.\.\/scripts\/check-quarantine\.mjs --filter \$PACKAGES\); fi/
+      )
+      assert.doesNotMatch(
+        linux,
+        /nextest archive|archive-file|download-artifact|cargo (build|test)\b/
+      )
+      assert.match(linux, /^ {4}needs: plan$/m)
+      // Every scheduled leg keeps its JUnit report for the flaky-report job, under the name the
+      // archive partitions used.
+      assert.match(
+        linux,
+        /if: \$\{\{ !cancelled\(\) && needs\.plan\.outputs\.post_merge == 'true' \}\}\n(?: {8}.*\n)*? {10}name: nextest-junit-\$\{\{ matrix\.os \}\}-tests-\$\{\{ strategy\.job-index \}\}\n {10}path: crates\/target\/nextest\/scheduled\/junit\.xml\n/
+      )
+      assert.match(job('flaky-report'), /rust-tests-linux/)
+      assert.match(job('flaky-report'), /needs\.rust-tests-linux\.result != 'skipped'/)
+    })
+
+    it('falls back to the fast-tier Linux legs when the plan job fails', () => {
+      const fallback = linux.match(/fromJSON\(needs\.plan\.outputs\.tests_linux \|\| '([^']+)'\)/)
+      assert.ok(fallback, 'rust-tests-linux has a fallback matrix')
+      assert.deepEqual(JSON.parse(fallback[1]), linuxTests(rustLegs(prArgs)))
+    })
+
+    it('builds the same suite in the other OS archives as the macOS legs run', () => {
+      const built = archive.match(/cargo nextest archive (-p .*) --features (\S+) --archive-file/)
+      assert.ok(built, 'test-archive-windows runs cargo nextest archive')
+      assert.deepEqual(packages(built[1]), packages(macSuite[1]))
+      assert.equal(built[2], macSuite[2])
       assert.match(
         archive,
         /name: nextest-archive-\$\{\{ matrix\.os \}\}\n {10}path: \|\n {12}\$\{\{ runner\.temp \}\}\/nextest-archive\.tar\.zst\n {12}\$\{\{ runner\.temp \}\}\/nextest-archive\.workspace\n/
@@ -290,21 +362,26 @@ describe('Rust CI gate', () => {
         /echo "\$GITHUB_WORKSPACE" > "\$RUNNER_TEMP\/nextest-archive\.workspace"/
       )
       assert.match(
-        job('test-partitions-linux'),
+        job('test-partitions-windows'),
         /New-Item -ItemType Junction -Path \$built -Target \$env:GITHUB_WORKSPACE/
       )
-      // No run partitions the suite in lint-and-test: test-partitions does.
+      // No run partitions the suite in lint-and-test.
       assert.doesNotMatch(lintAndTest, /--partition/)
+      assert.ok(!jobs.includes('\n  test-archive-linux:\n'))
+      assert.ok(!jobs.includes('\n  test-partitions-linux:\n'))
     })
 
     it('runs every partition from the archive of its own OS, with no cross-OS barrier or build', () => {
-      for (const suffix of ['linux', 'windows', 'windows-arm', 'macos']) {
+      for (const suffix of ['windows', 'windows-arm', 'macos']) {
+        const partitions = job(`test-partitions-${suffix}`)
         assert.match(
-          job(`test-partitions-${suffix}`),
+          partitions,
           new RegExp(`^ {4}needs: \\[plan, test-archive-${suffix}\\]$`, 'm'),
           suffix
         )
+        assert.match(job('flaky-report'), new RegExp(`test-partitions-${suffix}`), suffix)
       }
+      const partitions = job('test-partitions-windows')
       assert.match(
         partitions,
         /name: nextest-archive-\$\{\{ matrix\.os \}\}\n {10}path: \$\{\{ runner\.temp \}\}\/nextest-archive\n/
@@ -321,20 +398,15 @@ describe('Rust CI gate', () => {
         partitions,
         /rust-cache|cargo (build|test|check|clippy|nextest archive)\b/
       )
-      // Every scheduled partition keeps its JUnit report for the flaky-report job, under a name
-      // lint-and-test's reports do not take.
       assert.match(
         partitions,
         /if: \$\{\{ !cancelled\(\) && needs\.plan\.outputs\.post_merge == 'true' \}\}\n(?: {8}.*\n)*? {10}name: nextest-junit-\$\{\{ matrix\.os \}\}-tests-\$\{\{ strategy\.job-index \}\}\n {10}path: crates\/target\/nextest\/scheduled\/junit\.xml\n/
       )
-      for (const suffix of ['linux', 'windows', 'windows-arm', 'macos']) {
-        assert.match(job('flaky-report'), new RegExp(`test-partitions-${suffix}`), suffix)
-      }
     })
 
-    // The plan job's split of rust-legs.jq: lint-and-test gets the legs with no partition, and
-    // each OS gets its own partitions output.
-    it('splits every tier into the legs and per-OS partitions', () => {
+    // The plan job's split of rust-legs.jq: lint-and-test gets the legs with no partition, Linux its
+    // test legs, and each other OS its own partitions output.
+    it('splits every tier into the legs, the Linux test legs and per-OS partitions', () => {
       const plan = job('plan')
       const split = (name) =>
         plan.match(new RegExp(`^ {10}${name}=\\$\\(jq -c '([^']+)' <<<"\\$(\\w+)"\\)$`, 'm'))
@@ -349,7 +421,7 @@ describe('Rust CI gate', () => {
       const [legsFilter, partitionsFilter, linuxF, winF, winArmF, macF] = [
         'legs',
         'partitions',
-        'partitions_linux',
+        'tests_linux',
         'partitions_windows',
         'partitions_windows_arm',
         'partitions_macos'
@@ -360,7 +432,6 @@ describe('Rust CI gate', () => {
       })
       assert.equal(legsFilter[2], 'all')
       assert.equal(partitionsFilter[2], 'all')
-      const legsJq = join(repo, '.github/actions/ci-tier/rust-legs.jq')
       for (const [full, postMerge, event, win, mac, base] of [
         ['false', 'false', 'pull_request', 'none', 'none', 'feat/tauri-v2'],
         ['false', 'false', 'pull_request', 'tests', 'tests', 'feat/tauri-v2'],
@@ -369,45 +440,23 @@ describe('Rust CI gate', () => {
         ['true', 'false', 'pull_request', 'none', 'none', 'feat/tauri-v2'],
         ['true', 'true', 'schedule', 'none', 'none', '']
       ]) {
-        const all = JSON.parse(
-          spawnSync(
-            'jq',
-            [
-              '-cn',
-              '--arg',
-              'full',
-              full,
-              '--arg',
-              'macos',
-              'true',
-              '--arg',
-              'intel',
-              'false',
-              '--arg',
-              'post_merge',
-              postMerge,
-              '--arg',
-              'win',
-              win,
-              '--arg',
-              'mac',
-              mac,
-              '--arg',
-              'event',
-              event,
-              '--arg',
-              'base',
-              base,
-              '-f',
-              legsJq
-            ],
-            { encoding: 'utf8' }
-          ).stdout
+        const all = rustLegs(
+          Object.entries({
+            full,
+            macos: 'true',
+            intel: 'false',
+            post_merge: postMerge,
+            win,
+            mac,
+            event,
+            base
+          })
         )
         const legs = jq(legsFilter[1], all)
         const parts = jq(partitionsFilter[1], all)
+        const linuxParts = jq(linuxF[1], parts)
         const byOs = [
-          ...jq(linuxF[1], parts),
+          ...linuxParts,
           ...jq(winF[1], parts),
           ...jq(winArmF[1], parts),
           ...jq(macF[1], parts)
@@ -415,14 +464,18 @@ describe('Rust CI gate', () => {
         const where = `${event} full=${full} base=${base}`
         assert.equal(legs.length + parts.length, all.length, where)
         assert.equal(byOs.length, parts.length, where)
-        assert.ok(parts.length > 0, where)
         assert.ok(
           legs.every((l) => !l.partition),
           where
         )
-        for (const p of parts)
-          assert.deepEqual(Object.keys(p).toSorted(), ['os', 'part', 'partition', 'tests'], where)
-        const oses = [...new Set(parts.map((p) => p.os))].toSorted((a, b) => (a < b ? -1 : 1))
+        assert.deepEqual(linuxParts, linuxTests(rustLegs(prArgs)), where)
+        for (const part of parts.filter((p) => p.os !== 'ubuntu-22.04'))
+          assert.deepEqual(
+            Object.keys(part).toSorted(),
+            ['os', 'part', 'partition', 'tests'],
+            where
+          )
+        const oses = [...new Set(parts.map((p) => p.os))].filter((os) => os !== 'ubuntu-22.04')
         const splitMac =
           event === 'pull_request' && base !== 'main' && (full === 'true' || mac === 'tests')
         assert.equal(oses.includes('macos-15'), splitMac, where)
@@ -445,7 +498,7 @@ describe('Rust CI gate', () => {
   it('runs every Rust leg step under a step group rust-legs.jq emits', () => {
     const lintAndTest = jobs.slice(
       jobs.indexOf('\n  lint-and-test:\n'),
-      jobs.indexOf('\n  test-archive-linux:\n')
+      jobs.indexOf('\n  rust-tests-linux:\n')
     )
     const legs = readFileSync(join(repo, '.github/actions/ci-tier/rust-legs.jq'), 'utf8')
     const groups = ['lint', 'seams', 'budget', 'tests', 'perf', 'models']
