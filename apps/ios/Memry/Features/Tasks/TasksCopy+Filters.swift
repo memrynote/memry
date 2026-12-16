@@ -9,7 +9,7 @@ import Foundation
 extension TasksCopy {
     // MARK: Sheet chrome
 
-    static let filterTitle = String(localized: "Filter")
+    static let filterTitle = String(localized: "tasks.filter.title", defaultValue: "Filter", comment: "Sheet title (noun): the task filter")
     static let filterDone = String(localized: "Done", comment: "Button: close the filter sheet")
     static let filterClear = String(localized: "Clear")
     static let filterClearAll = String(localized: "Clear all")

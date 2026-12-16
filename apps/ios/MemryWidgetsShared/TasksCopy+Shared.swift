@@ -16,7 +16,9 @@ enum TasksCopy {
 
     static let overdueGroup = String(localized: "Overdue")
     /// A done row, as VoiceOver reads it.
-    static let doneGroup = String(localized: "Done", comment: "Task status: the task is completed")
+    static let doneGroup = String(
+        localized: "task.status.done", defaultValue: "Done", comment: "Task status: the task is completed"
+    )
     /// The Done section's header (`completedAt` group label on desktop).
     static let completedGroup = String(localized: "Completed")
 

@@ -53,15 +53,17 @@ extension JournalCopy {
     }
 
     /// A month grid's column head, 0 = Sunday: the short name's first two
-    /// characters ("Mo"), or the whole short name where those do not tell
-    /// the week's days apart (Hebrew's all begin "יו").
+    /// characters ("Mo"). Where those do not tell the week's days apart
+    /// (Hebrew's all begin "יו"), the very short name ("א׳"), then the short one.
     static func weekdayHead(_ weekday: Int) -> String {
         weekdayHeads[((weekday % 7) + 7) % 7]
     }
 
     private static let weekdayHeads: [String] = {
         let heads = weekdaysShort.map { String($0.prefix(2)) }
-        return Set(heads).count == heads.count ? heads : weekdaysShort
+        if Set(heads).count == heads.count { return heads }
+        let veryShort = symbols.veryShortStandaloneWeekdaySymbols
+        return Set(veryShort).count == veryShort.count ? veryShort : weekdaysShort
     }()
 
     /// The weekday line's relative part: "Today", "Yesterday", "Tomorrow",

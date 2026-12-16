@@ -186258,12 +186258,12 @@
       }
     },
     "Done" : {
-      "comment" : "Button: close the filter sheet\nButton: finish and close\nButton: finish reordering\nButton: leave selection mode\nTask status: the task is completed",
+      "comment" : "Button: close the filter sheet\nButton: finish and close\nButton: finish reordering\nButton: leave selection mode",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "منجزة"
+            "value" : "تم"
           }
         },
         "cs" : {
@@ -186281,19 +186281,19 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Erledigt"
+            "value" : "Fertig"
           }
         },
         "el" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ολοκληρώθηκε"
+            "value" : "Τέλος"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Hecho"
+            "value" : "Listo"
           }
         },
         "fi" : {
@@ -186317,7 +186317,7 @@
         "he" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "הושלמה"
+            "value" : "סיום"
           }
         },
         "hr" : {
@@ -186341,7 +186341,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Completata"
+            "value" : "Fine"
           }
         },
         "ja" : {
@@ -186371,7 +186371,7 @@
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Klaar"
+            "value" : "Gereed"
           }
         },
         "pl" : {
@@ -186383,19 +186383,19 @@
         "pt" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Concluída"
+            "value" : "OK"
           }
         },
         "ro" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Finalizată"
+            "value" : "Gata"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Выполнено"
+            "value" : "Готово"
           }
         },
         "sk" : {
@@ -186413,19 +186413,19 @@
         "th" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "เสร็จแล้ว"
+            "value" : "เสร็จ"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tamamlandı"
+            "value" : "Bitti"
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Виконано"
+            "value" : "Готово"
           }
         },
         "vi" : {
@@ -186437,7 +186437,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "已完成"
+            "value" : "完成"
           }
         },
         "zh-Hant" : {
@@ -399317,7 +399317,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Zuletzt"
+            "value" : "Kürzlich"
           }
         },
         "el" : {
@@ -399455,7 +399455,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Son"
+            "value" : "Son kullanılanlar"
           }
         },
         "uk" : {
@@ -597749,7 +597749,7 @@
         "ar" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "اليوم"
+            "value" : "يوم"
           }
         },
         "cs" : {
@@ -599302,7 +599302,7 @@
       }
     },
     "task.status.done" : {
-      "comment" : "Task status type: finished",
+      "comment" : "Task status type: finished\nTask status: the task is completed",
       "extractionState" : "extracted_with_value",
       "localizations" : {
         "ar" : {
@@ -599495,6 +599495,204 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "完成"
+          }
+        }
+      }
+    },
+    "tasks.filter.title" : {
+      "comment" : "Sheet title (noun): the task filter",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "عامل تصفية"
+          }
+        },
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Filtr"
+          }
+        },
+        "da" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Filter"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Filter"
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Φίλτρο"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Filter"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Filtro"
+          }
+        },
+        "fi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Suodatin"
+          }
+        },
+        "fil" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Filter"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Filtre"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "מסנן"
+          }
+        },
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Filtar"
+          }
+        },
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Szűrő"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Filter"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Filtro"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "フィルター"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "필터"
+          }
+        },
+        "ms" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Penapis"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Filter"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Filter"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Filtr"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Filtro"
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Filtru"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Фильтр"
+          }
+        },
+        "sk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Filter"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Filter"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ตัวกรอง"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Filtre"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Фільтр"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bộ lọc"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "筛选器"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "篩選器"
           }
         }
       }
@@ -601063,7 +601261,7 @@
         "el" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Αυτή την %@"
+            "value" : "%@ αυτής της εβδομάδας"
           }
         },
         "en" : {
@@ -601165,7 +601363,7 @@
         "pt" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Nesta %@"
+            "value" : "%@ desta semana"
           }
         },
         "ro" : {
