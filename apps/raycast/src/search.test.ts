@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { parseNote } from "./model/note";
-import { hitLink, LatestSearch, searchRequest } from "./search";
+import { hitLink, LatestSearch, queryTooLong, searchRequest } from "./search";
 
 vi.mock("@raycast/api", () => ({ getPreferenceValues: vi.fn() }));
 
@@ -25,10 +25,20 @@ describe("searchRequest", () => {
   });
 });
 
+describe("queryTooLong", () => {
+  it("refuses more than 500 code points, as the CLI counts them", () => {
+    expect(queryTooLong("a".repeat(500))).toBe(false);
+    expect(queryTooLong("a".repeat(501))).toBe(true);
+    // 500 emoji are 1000 UTF-16 units and still 500 characters to the CLI.
+    expect(queryTooLong("😀".repeat(500))).toBe(false);
+    expect(queryTooLong("😀".repeat(501))).toBe(true);
+  });
+});
+
 describe("hitLink", () => {
-  const noDate = async () => parseNote({ title: "Plan", content: "" });
+  const noDate = async () => parseNote({ id: "n1", title: "Plan", content: "" });
   it("links each kind; a journal day by the date its note carries", async () => {
-    const day = vi.fn(async () => parseNote({ title: "Dec 15", content: "", journalDate: "2026-12-15" }));
+    const day = vi.fn(async () => parseNote({ id: "j1", title: "Dec 15", content: "", journalDate: "2026-12-15" }));
     expect(await hitLink({ kind: "note", id: "note 1", title: "" }, noDate)).toBe("memry://note/note%201");
     expect(await hitLink({ kind: "task", id: "t1", title: "" }, noDate)).toBe("memry://task/t1");
     expect(await hitLink({ kind: "inbox", id: "i1", title: "" }, noDate)).toBe("memry://open?item=i1");

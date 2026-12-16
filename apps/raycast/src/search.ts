@@ -10,6 +10,12 @@ import type { HitKind, SearchHit } from "./model/search-hit";
 /** The most results one query shows. Without `--limit` the CLI returns every hit. */
 export const SEARCH_LIMIT = 50;
 
+/** The longest search text the CLI takes, counted in code points (`crates/memry-desktop/src/search/mod.rs` `MAX_TEXT_CHARS`). */
+export const MAX_QUERY_CHARS = 500;
+
+/** Text the CLI refuses, so the extension does not run it. */
+export const queryTooLong = (text: string) => [...text].length > MAX_QUERY_CHARS;
+
 /** The type dropdown: every kind, or one. */
 export type SearchType = "all" | HitKind;
 

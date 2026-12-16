@@ -2,7 +2,7 @@ import { getPreferenceValues } from "@raycast/api";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { runMemry } from "./cli/run";
 import { cliBinary, sandbox } from "./cli/test-support";
-import { getNote, hitLink, searchHits } from "./search";
+import { getNote, hitLink, MAX_QUERY_CHARS, queryTooLong, searchHits } from "./search";
 
 vi.mock("@raycast/api", () => ({ getPreferenceValues: vi.fn() }));
 
@@ -67,6 +67,15 @@ describe("search against the real CLI", () => {
   it("finds no calendar event, which is why the extension does not offer the kind", async () => {
     const output = await runMemry(cliOf(), ["search"], { flags: { query: "2026", type: "calendar" } });
     expect(output).toEqual([]);
+  });
+
+  it("matches the CLI's text limit: it takes the longest text the guard lets through and refuses one more", async () => {
+    const longest = "😀".repeat(MAX_QUERY_CHARS);
+    expect(queryTooLong(longest)).toBe(false);
+    expect(await searchHits(cliOf(), longest, "all")).toEqual([]);
+    const over = `${longest}a`;
+    expect(queryTooLong(over)).toBe(true);
+    await expect(searchHits(cliOf(), over, "all")).rejects.toThrow(/500 characters or fewer/);
   });
 
   it("stops the CLI when the search is aborted", async () => {

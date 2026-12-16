@@ -1,12 +1,29 @@
-import { Action, ActionPanel, Clipboard, Detail, Icon, Keyboard, List, open, showHUD } from "@raycast/api";
-import { showFailureToast, usePromise } from "@raycast/utils";
+import {
+  Action,
+  ActionPanel,
+  Alert,
+  Clipboard,
+  confirmAlert,
+  Detail,
+  Icon,
+  Keyboard,
+  List,
+  open,
+  showHUD,
+  showToast,
+  Toast,
+} from "@raycast/api";
+import { showFailureToast, useCachedPromise, usePromise } from "@raycast/utils";
 import { useEffect, useMemo, useState } from "react";
 import type { Cli } from "./cli/locate";
 import { readiness } from "./cli/readiness";
-import { ReadinessView } from "./cli/readiness-ui";
+import { performAction, ReadinessView } from "./cli/readiness-ui";
+import { listWrite } from "./list-write";
 import { HIT_KINDS, hitKind } from "./model/search-hit";
 import type { HitKind, SearchHit } from "./model/search-hit";
-import { getNote, hitLink, LatestSearch, searchHits } from "./search";
+import { NoteActions } from "./note-actions";
+import { deleteNote, recentNotes } from "./notes";
+import { getNote, hitLink, LatestSearch, MAX_QUERY_CHARS, queryTooLong, searchHits } from "./search";
 import type { SearchType } from "./search";
 
 const KIND: Record<HitKind, { label: string; plural: string; icon: Icon }> = {
@@ -32,15 +49,21 @@ export default function Command() {
 
 type Query = { text: string; type: SearchType };
 
+const without = (id: string) => (hits: SearchHit[]) => hits.filter((hit) => hit.id !== id);
+
 function SearchList({ cli }: { cli: Cli }) {
   const [query, setQuery] = useState<Query>({ text: "", type: "all" });
   const [results, setResults] = useState<{ hits: SearchHit[]; searching: boolean }>({ hits: [], searching: false });
   const latest = useMemo(() => new LatestSearch(), []);
   useEffect(() => () => latest.cancel(), [latest]);
+  const recent = useCachedPromise(recentNotes, [cli], {
+    failureToastOptions: { title: "Could not load the recent notes" },
+  });
 
   function search(next: Query) {
     setQuery(next);
-    if (!next.text.trim()) {
+    // The CLI refuses longer text; running it would leave the previous hits on screen.
+    if (!next.text.trim() || queryTooLong(next.text)) {
       latest.cancel();
       setResults({ hits: [], searching: false });
       return;
@@ -61,9 +84,55 @@ function SearchList({ cli }: { cli: Cli }) {
   }
 
   const blank = query.text.trim() === "";
+  const tooLong = queryTooLong(query.text);
+  /** Reloads what the list shows after a note action: the recent notes, or the hits of the query. */
+  const refresh = () => (blank ? void recent.revalidate() : search(query));
+
+  /** Removes the row at once, deletes after the destructive confirmation, then reloads; Cancel runs nothing. */
+  const deleteHit = (hit: SearchHit) =>
+    void (async () => {
+      const change = without(hit.id);
+      try {
+        const result = await listWrite(
+          () => deleteNote(cli, hit.id),
+          blank
+            ? (update) => recent.mutate(update, { optimisticUpdate: (rows) => rows && change(rows) })
+            : async (update) => {
+                setResults((previous) => ({ ...previous, hits: change(previous.hits) }));
+                try {
+                  return await update;
+                } finally {
+                  search(query);
+                }
+              },
+          () =>
+            confirmAlert({
+              title: "Delete Note?",
+              message: `"${hit.title || "Untitled"}" will be deleted.`,
+              icon: Icon.Trash,
+              primaryAction: { title: "Delete", style: Alert.ActionStyle.Destructive },
+            }),
+        );
+        if (result.ran) await showToast({ style: Toast.Style.Success, title: "Deleted note", message: hit.title });
+      } catch (failure) {
+        console.warn(`Could not delete note ${hit.id}`, failure);
+        await showFailureToast(failure, { title: "Could not delete the note" });
+      }
+    })();
+
+  const row = (hit: SearchHit) => (
+    <List.Item
+      key={`${hit.kind}:${hit.id}`}
+      icon={KIND[hit.kind].icon}
+      title={hit.title || "Untitled"}
+      subtitle={hit.snippet}
+      accessories={[{ text: KIND[hit.kind].label }]}
+      actions={<HitActions cli={cli} hit={hit} onChanged={refresh} onDelete={() => deleteHit(hit)} />}
+    />
+  );
   return (
     <List
-      isLoading={results.searching}
+      isLoading={results.searching || (blank && recent.isLoading)}
       filtering={false}
       throttle
       onSearchTextChange={(text) => search({ ...query, text })}
@@ -81,23 +150,32 @@ function SearchList({ cli }: { cli: Cli }) {
         </List.Dropdown>
       }
     >
-      <List.EmptyView icon={Icon.MagnifyingGlass} title={blank ? "Type to search MemryNote" : "No matches"} />
-      {!blank &&
-        results.hits.map((hit) => (
-          <List.Item
-            key={`${hit.kind}:${hit.id}`}
-            icon={KIND[hit.kind].icon}
-            title={hit.title || "Untitled"}
-            subtitle={hit.snippet}
-            accessories={[{ text: KIND[hit.kind].label }]}
-            actions={<HitActions cli={cli} hit={hit} />}
-          />
-        ))}
+      <List.EmptyView
+        icon={tooLong ? Icon.Warning : Icon.MagnifyingGlass}
+        title={
+          tooLong
+            ? `Search text must be ${MAX_QUERY_CHARS} characters or fewer`
+            : blank
+              ? "Type to search MemryNote"
+              : "No matches"
+        }
+      />
+      {blank ? <List.Section title="Recent Notes">{(recent.data ?? []).map(row)}</List.Section> : results.hits.map(row)}
     </List>
   );
 }
 
-function HitActions({ cli, hit }: { cli: Cli; hit: SearchHit }) {
+function HitActions({
+  cli,
+  hit,
+  onChanged,
+  onDelete,
+}: {
+  cli: Cli;
+  hit: SearchHit;
+  onChanged: () => void;
+  onDelete: () => void;
+}) {
   const hasBody = hit.kind === "note" || hit.kind === "journal";
   return (
     <ActionPanel>
@@ -115,13 +193,17 @@ function HitActions({ cli, hit }: { cli: Cli; hit: SearchHit }) {
         icon={Icon.Link}
         shortcut={Keyboard.Shortcut.Common.Copy}
         onAction={() =>
-          void attempt("Could not copy the link", async () => {
-            await Clipboard.copy(await hitLink(hit, (id) => getNote(cli, id)));
-            await showHUD("Copied Link");
+          void performAction({
+            title: "Copy Link",
+            run: async () => {
+              await Clipboard.copy(await hitLink(hit, (id) => getNote(cli, id)));
+              await showHUD("Copied Link");
+            },
           })
         }
       />
       {hasBody && <CopyMarkdownAction cli={cli} hit={hit} />}
+      {hit.kind === "note" && <NoteActions cli={cli} hit={hit} onChanged={onChanged} onDelete={onDelete} />}
     </ActionPanel>
   );
 }
@@ -133,9 +215,10 @@ function OpenAction({ cli, hit }: { cli: Cli; hit: SearchHit }) {
       icon={Icon.AppWindow}
       // The app the CLI came from opens the link, not whichever build macOS picks for `memry://`.
       onAction={() =>
-        void attempt("Could not open in MemryNote", async () =>
-          open(await hitLink(hit, (id) => getNote(cli, id)), cli.app),
-        )
+        void performAction({
+          title: "Open in MemryNote",
+          run: async () => open(await hitLink(hit, (id) => getNote(cli, id)), cli.app),
+        })
       }
     />
   );
@@ -148,9 +231,12 @@ function CopyMarkdownAction({ cli, hit }: { cli: Cli; hit: SearchHit }) {
       icon={Icon.Clipboard}
       shortcut={{ modifiers: ["cmd", "shift"], key: "m" }}
       onAction={() =>
-        void attempt("Could not copy the note", async () => {
-          await Clipboard.copy((await getNote(cli, hit.id)).content);
-          await showHUD("Copied as Markdown");
+        void performAction({
+          title: "Copy as Markdown",
+          run: async () => {
+            await Clipboard.copy((await getNote(cli, hit.id)).content);
+            await showHUD("Copied as Markdown");
+          },
         })
       }
     />
@@ -174,13 +260,4 @@ function NotePreview({ cli, hit }: { cli: Cli; hit: SearchHit }) {
       }
     />
   );
-}
-
-async function attempt(title: string, action: () => Promise<void>): Promise<void> {
-  try {
-    await action();
-  } catch (failure) {
-    console.warn(title, failure);
-    await showFailureToast(failure, { title });
-  }
 }

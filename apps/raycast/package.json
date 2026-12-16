@@ -17,7 +17,7 @@
     {
       "name": "search-memrynote",
       "title": "Search MemryNote",
-      "description": "Search notes, journal days, tasks and inbox items and open them in MemryNote.",
+      "description": "Search notes, journal days, tasks and inbox items, open them in MemryNote, and append to, rename, move or delete notes.",
       "mode": "view"
     },
     {
@@ -75,6 +75,13 @@
       "title": "Create Event",
       "subtitle": "MemryNote",
       "description": "Create a MemryNote calendar event with a start, an end, a location and a description.",
+      "mode": "view"
+    },
+    {
+      "name": "create-note",
+      "title": "Create Note",
+      "subtitle": "MemryNote",
+      "description": "Create a MemryNote note with a title, a folder, tags and Markdown content.",
       "mode": "view"
     }
   ],
