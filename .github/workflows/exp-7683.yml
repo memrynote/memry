@@ -1,0 +1,164 @@
+# Experiment for SPIKE-7683 (epic #7679). Not for merge: times the Linux nextest archive built
+# whole (with cargo --timings) against three package-group archives built in parallel, each
+# feeding its own shards. Every build job restores test-archive-linux's cargo cache and saves none.
+name: Exp 7683
+
+on:
+  pull_request:
+    paths: ['.github/workflows/exp-7683.yml']
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  RUSTFLAGS: -D warnings
+  PROPTEST_RNG_SEED: '20261027'
+  CARGO_PROFILE_DEV_DEBUG: '0'
+
+jobs:
+  build:
+    name: Exp build ${{ matrix.group }}
+    runs-on: ubuntu-22.04
+    timeout-minutes: 65
+    env:
+      CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER: clang
+      CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS: -D warnings -C link-arg=-fuse-ld=mold
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - group: all
+            pkgs: -p memry-core -p memry-desktop -p memry-media -p memry-tauri -p memry-test-kit -p xtask -p memrynote-cli
+          - group: core
+            pkgs: -p memry-core -p memry-media -p memry-test-kit
+          - group: desktop
+            pkgs: -p memry-desktop
+          - group: app
+            pkgs: -p memry-tauri -p memrynote-cli -p xtask
+    defaults:
+      run:
+        shell: bash
+        working-directory: crates
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 1
+          filter: blob:none
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/marketing/**
+      - uses: ./.github/actions/free-disk
+      - uses: ./.github/actions/apt-install
+        timeout-minutes: 12
+        with: &linux-libraries
+          packages: >-
+            libwebkit2gtk-4.1-dev libsoup-3.0-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev libxdo-dev libsecret-1-dev libfontconfig1-dev patchelf gnome-keyring libsecret-tools dbus-x11
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: '1.98.1'
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@v2
+        timeout-minutes: 8
+        env:
+          SEGMENT_DOWNLOAD_TIMEOUT_MINS: 3
+        with:
+          workspaces: crates
+          key: ubuntu-22.04-tests-test-archive
+          add-job-id-key: false
+          save-if: false
+      - uses: ./.github/actions/libsodium-dist
+      - uses: ./.github/actions/ort-static
+        with:
+          token: ${{ github.token }}
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: mold
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: nextest
+      # The same cargo invocation nextest makes, with --timings; the archive step then builds nothing.
+      - name: Build (cargo --timings)
+        run: cargo test --no-run --timings ${{ matrix.pkgs }} --features memry-core/markdown
+      - name: Archive
+        run: |
+          cargo nextest archive ${{ matrix.pkgs }} --features memry-core/markdown --archive-file "$RUNNER_TEMP/nextest-archive.tar.zst"
+          ls -l "$RUNNER_TEMP/nextest-archive.tar.zst"
+      - name: Upload the timings
+        uses: actions/upload-artifact@v4
+        with:
+          name: timings-${{ matrix.group }}
+          path: crates/target/cargo-timings/cargo-timing.html
+      - name: Upload the archive
+        if: matrix.group != 'all'
+        uses: actions/upload-artifact@v4
+        with:
+          name: archive-${{ matrix.group }}
+          path: ${{ runner.temp }}/nextest-archive.tar.zst
+          compression-level: 0
+          retention-days: 1
+      # Variant B: build and test in one job, no archive (small groups only).
+      - name: Test here (variant B)
+        if: matrix.group == 'core' || matrix.group == 'app'
+        run: cargo nextest run ${{ matrix.pkgs }} --features memry-core/markdown --no-fail-fast
+
+  shards-core: &shards
+    name: Exp shard core ${{ matrix.part }}
+    needs: build
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [core]
+        part: [1/2, 2/2]
+    defaults:
+      run:
+        shell: bash
+        working-directory: crates
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 1
+          filter: blob:none
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/marketing/**
+      - uses: ./.github/actions/free-disk
+      - uses: ./.github/actions/apt-install
+        timeout-minutes: 12
+        with: *linux-libraries
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: '1.98.1'
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: nextest
+      - name: Download the archive
+        uses: actions/download-artifact@v4
+        with:
+          name: archive-${{ matrix.group }}
+          path: ${{ runner.temp }}/nextest-archive
+      - name: Test
+        run: cargo nextest run --archive-file "$RUNNER_TEMP/nextest-archive/nextest-archive.tar.zst" --workspace-remap . --extract-to . --extract-overwrite --no-fail-fast --partition "slice:${{ matrix.part }}"
+
+  shards-desktop:
+    <<: *shards
+    name: Exp shard desktop ${{ matrix.part }}
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [desktop]
+        part: [1/8, 2/8, 3/8, 4/8, 5/8, 6/8, 7/8, 8/8]
+
+  shards-app:
+    <<: *shards
+    name: Exp shard app ${{ matrix.part }}
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [app]
+        part: [1/1]
