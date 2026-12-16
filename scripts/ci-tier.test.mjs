@@ -1825,6 +1825,101 @@ describe('ci tier post-merge lookup', () => {
     { id: 497, head_sha: 'older', conclusion: 'success' }
   )
 
+  // 4353682765 changed Cargo.lock but its writers did not finish. aced80d202
+  // touches only the renderer; 4265348a7a then changes Rust without changing a key.
+  for (const workflow of ['rust-ci', 'desktop-tauri-ci']) {
+    it(`carries unfinished Cargo warm work through a renderer push in ${workflow}`, () => {
+      const dir = mkdtempSync(join(scratch, 'push-'))
+      const action = readFileSync(join(tierDir, 'action.yml'), 'utf8')
+        .split('      run: |\n')[1]
+        .replace(/^        /gm, '')
+      const yaml = readFileSync(join(repo, `.github/workflows/${workflow}.yml`), 'utf8')
+      const paths = yaml
+        .match(/^          push-paths: \|\n((?:            .*\n)+)/m)[1]
+        .trim()
+        .split(/\s+/)
+      const run = (saved, before, head) => {
+        const output = join(dir, head)
+        writeFileSync(output, '')
+        const result = spawnSync('bash', ['-c', action], {
+          env: {
+            PATH: `${dir}:${process.env.PATH}`,
+            GITHUB_ACTION_PATH: tierDir,
+            GITHUB_OUTPUT: output,
+            RUNNER_TEMP: dir,
+            REPO: 'memrynote/memry',
+            EVENT: 'push',
+            REF: 'refs/heads/feat/tauri-v2',
+            WORKFLOW_REF: `memrynote/memry/.github/workflows/${workflow}.yml@refs/heads/feat/tauri-v2`,
+            RUN_ID: '500',
+            RUN_ATTEMPT: '1',
+            POST_MERGE: 'true',
+            WARM_KEYS: 'cache-',
+            SAVED: saved,
+            PUSH_BEFORE: before,
+            PUSH_AFTER: head,
+            PUSH_PATHS: paths.join('\n')
+          },
+          encoding: 'utf8'
+        })
+        assert.equal(result.status, 0, result.stderr)
+        const out = readFileSync(output, 'utf8')
+        assert.match(out, /^post_merge=covered$/m)
+        return { eligible: !out.includes('push_paths=false'), warm: out.includes('warm=true') }
+      }
+      writeFileSync(
+        join(dir, 'gh'),
+        `#!/bin/bash
+case "$2" in
+  *workflows/*) echo "$SAVED" ;;
+  *caches*) echo 1 ;;
+  *artifacts*) printf '300\\tfull\\n' ;;
+  *runs/300) printf '1\\tcompleted\\tsuccess\\n' ;;
+  *) exit 1 ;;
+esac
+`,
+        { mode: 0o755 }
+      )
+      writeFileSync(
+        join(dir, 'git'),
+        `#!/bin/bash
+case "$1" in
+  fetch|cat-file) exit 0 ;;
+  diff)
+    files=()
+    if [ "$4" = 7dc18abe27 ]; then files+=(crates/Cargo.lock); fi
+    if [ "$4" != aced80d202 ]; then files+=(apps/desktop-tauri/src/renderer/onboarding.ts); fi
+    if [ "$5" = 4265348a7a ]; then files+=(crates/memrynote-cli/src/properties.rs); fi
+    if [ "$2" = --name-only ]; then printf '%s\\n' "\${files[@]}"; exit 0; fi
+    for file in "\${files[@]}"; do
+      for path in "\${@:7}"; do [[ "$file" == \${path#:(glob)} ]] && exit 1; done
+    done ;;
+  *) exit 2 ;;
+esac
+exit 0
+`,
+        { mode: 0o755 }
+      )
+      assert.deepEqual(run('7dc18abe27', '4353682765', 'aced80d202'), {
+        eligible: true,
+        warm: true
+      })
+      assert.deepEqual(run('7dc18abe27', 'aced80d202', '4265348a7a'), {
+        eligible: true,
+        warm: true
+      })
+      assert.deepEqual(run('aced80d202', 'aced80d202', '4265348a7a'), {
+        eligible: true,
+        warm: false
+      })
+      assert.deepEqual(run('4353682765', '4353682765', 'aced80d202'), {
+        eligible: false,
+        warm: false
+      })
+      assert.deepEqual(run('', '4353682765', 'aced80d202'), { eligible: true, warm: true })
+    })
+  }
+
   it('starts a push range at the newest earlier push run that passed', () => {
     // A failed push run may have failed before its warm legs saved the caches.
     const out = lookUp({}, [earlier])
@@ -2228,27 +2323,34 @@ describe('ci concurrency of the feat/tauri-v2 push runs', () => {
     )
   })
 
+  const group = (workflow, github) => {
+    const expression = readFileSync(join(repo, workflow), 'utf8')
+      .match(/^ {2}group: (.+)$/m)[1]
+      .replaceAll('labels.*.name', 'labelNames')
+      .replace(/\$\{\{(.+?)\}\}/g, (_, e) => `\${${e}}`)
+    return runInNewContext(`\`${expression}\``, {
+      github: {
+        workflow: 'W',
+        run_id: '1',
+        base_ref: '',
+        event: { pull_request: { labelNames: [] } },
+        ...github
+      },
+      format: (f, ...args) => f.replace(/\{(\d+)\}/g, (_, i) => args[i]),
+      contains: (list, item) => list.includes(item)
+    })
+  }
+
+  it('isolates a main Cargo push from the following Electron-only push before path filtering', () => {
+    const main = (run_id) =>
+      group('.github/workflows/rust-ci.yml', { event_name: 'push', ref: 'refs/heads/main', run_id })
+    assert.notEqual(main('bbbabc24e0'), main('a8ff776351'))
+  })
+
   // Push A is the promoted full run; push B lands 2 minutes later. B joins A's group and waits as its
   // one pending run (a later push C replaces B, never A), so A is not cancelled; the schedule keeps
   // its own group (#7739).
   it('does not cancel a promoted push run for the next push', () => {
-    const group = (workflow, github) => {
-      const expression = readFileSync(join(repo, workflow), 'utf8')
-        .match(/^ {2}group: (.+)$/m)[1]
-        .replaceAll('labels.*.name', 'labelNames')
-        .replace(/\$\{\{(.+?)\}\}/g, (_, e) => `\${${e}}`)
-      return runInNewContext(`\`${expression}\``, {
-        github: {
-          workflow: 'W',
-          run_id: '1',
-          base_ref: '',
-          event: { pull_request: { labelNames: [] } },
-          ...github
-        },
-        format: (f, ...args) => f.replace(/\{(\d+)\}/g, (_, i) => args[i]),
-        contains: (list, item) => list.includes(item)
-      })
-    }
     for (const workflow of [
       '.github/workflows/rust-ci.yml',
       '.github/workflows/desktop-tauri-ci.yml'

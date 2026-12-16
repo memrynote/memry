@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Use the event's own diff, not the cumulative cache-key range. A missing diff runs the jobs.
+# Main compares the event diff; feat/tauri-v2 compares the cache-key range. A missing diff runs the jobs.
 set -euo pipefail
 paths=()
 while IFS= read -r pattern; do

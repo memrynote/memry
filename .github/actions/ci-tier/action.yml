@@ -182,8 +182,14 @@ runs:
           echo "::warning::could not list the changed files; running the path-gated jobs"
         fi
 
-        if [ "$EVENT" = push ] && [ -n "$PUSH_PATHS" ] && [ "$full_due" != true ]; then
-          bash "$GITHUB_ACTION_PATH/push-paths.sh" >> "$GITHUB_OUTPUT"
+        # Both writer eligibility and cache keys must cover the range since the last success.
+        # Without a known baseline, do not let a no-op advance it past unfinished work.
+        if [ "$EVENT" = push ] && [ -n "$PUSH_PATHS" ]; then
+          if [ "$kind" = range ] && [ -z "$saved" ]; then
+            cache_missing=true
+          elif [ "$full_due" != true ]; then
+            PUSH_BEFORE="${saved:-$PUSH_BEFORE}" bash "$GITHUB_ACTION_PATH/push-paths.sh" >> "$GITHUB_OUTPUT"
+          fi
         fi
         printf '%s\n' "$files" | LISTED="$listed" PATCHES="$patches" SCHEDULE_TESTED="$schedule_tested" CACHE_MISSING="$cache_missing" FULL_DUE="$full_due" \
           bash "$GITHUB_ACTION_PATH/tier.sh" >> "$GITHUB_OUTPUT"
