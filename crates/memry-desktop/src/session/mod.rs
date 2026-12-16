@@ -91,6 +91,9 @@ pub enum OpenSource {
     Select,
     Switch,
     Create,
+    /// "Move this vault now" ([`Session::move_electron`]): the previous app's vault, opened
+    /// after its import. Reported as a selection, never as a creation.
+    Move,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

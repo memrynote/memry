@@ -17,7 +17,7 @@ import { browser } from '@wdio/globals'
 import { invokeTest } from '../../harness/invoke-test'
 import type { Page } from '../../harness/pw-compat/page'
 import { removeDir } from '../../harness/remove-dir'
-import { dispose, fresh, restart } from '../../harness/tauri-lifecycle'
+import { type TauriApp, dispose, fresh, restart } from '../../harness/tauri-lifecycle'
 import { test, expect } from '../../harness/test'
 import {
   invoke,
@@ -134,7 +134,7 @@ test('first selections report creation before open, and only successful user act
     expect((await select(page, disabled)).success).toBe(true)
     await restart(app)
     expect(shipped()).toEqual([])
-    expect(await invoke(page, 'telemetry_get_settings')).toMatchObject({ enabled: false })
+    expect((await invoke<{ enabled: boolean }>(page, 'telemetry_get_settings')).enabled).toBe(false)
 
     await invoke(page, 'telemetry_set_enabled', { enabled: true })
     expect((await invoke<SelectResponse>(page, 'vault_switch', { path: direct })).success).toBe(
@@ -185,7 +185,7 @@ function seedStray(stray: string): void {
   writeFileSync(join(stray, 'note.md'), '# An existing Electron note\n')
 }
 
-const moveTest = test.extend<{ stray: string }>({
+const moveTest = test.extend<{ stray: string; app: TauriApp }>({
   stray: async (_deps, use) => {
     const root = realpathSync(mkdtempSync(join(tmpdir(), 'memry-e2e-stray-')))
     try {
@@ -197,11 +197,14 @@ const moveTest = test.extend<{ stray: string }>({
       removeDir(root)
     }
   },
-  app: async ({ stray }, use) => {
+  // A known vault keeps the first-run wizard away, and the forced picker offers the move.
+  app: async ({ stray, testVaultPath }, use) => {
     const app = await fresh(browser as never, {
+      testVaultPath,
       syncServerUrl: url,
       extraEnv: {
         MEMRY_ELECTRON_PROFILE_DIR: join(stray, '..', 'electron'),
+        MEMRY_FORCE_VAULT_PICKER: '1',
         TELEMETRY_ENDPOINT: telemetryEndpoint
       }
     })
@@ -219,7 +222,8 @@ moveTest(
     events.length = 0
     expect(existsSync(join(app.dirs.appDataDir, 'electron-import.json'))).toBe(true)
     seedStray(stray)
-    expect((await vaultList(page)).vaults).toEqual([])
+    expect((await vaultList(page)).vaults.map(({ path }) => path)).not.toContain(stray)
+    expect((await vaultStatus(page)).isOpen).toBe(false)
     await invoke(page, 'telemetry_set_enabled', { enabled: true })
 
     await invokeTest(app, 'e2e_dialog_queue_push', { kind: 'OpenFolder', paths: [stray] })

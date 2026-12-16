@@ -546,7 +546,7 @@ fn forward_events(app: AppHandle<Wry>, events: Receiver<SessionEvent>) {
 fn source_name(source: OpenSource) -> Option<&'static str> {
     match source {
         OpenSource::Startup => None,
-        OpenSource::Select => Some("select"),
+        OpenSource::Select | OpenSource::Move => Some("select"),
         OpenSource::Switch => Some("switch"),
         OpenSource::Create => Some("create"),
     }
