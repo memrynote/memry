@@ -146,6 +146,7 @@ opt-level = 3
 # needs a debugger: `CARGO_PROFILE_DEV_DEBUG=2 cargo build`.
 [profile.dev]
 debug = 0
+incremental = false
 
 # libsodium compiles from C source with the package's opt-level (`cc` reads
 # `OPT_LEVEL`), so the dev profile built it at -O0. A first sync verifies an
