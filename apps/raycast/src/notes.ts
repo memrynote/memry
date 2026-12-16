@@ -2,7 +2,7 @@ import type { Cli } from "./cli/locate";
 import { runMemry } from "./cli/run";
 import type { CliInput } from "./cli/run";
 import { fields } from "./model/fields";
-import { parseFolders } from "./model/folder";
+import { parseFolders } from "./model/filing";
 import { parseNote, parseNoteList } from "./model/note";
 import type { Note } from "./model/note";
 import type { SearchHit } from "./model/search-hit";
