@@ -145,7 +145,7 @@ jobs:
           # (evicted), so PRs are not cold until the next schedule (#7682).
           warm-keys: |
             v0-rust-ubuntu-22.04-tests-test-archive-Linux-x64-
-            v0-rust-ubuntu-22.04-checks-lint-and-test-Linux-x64-
+            v0-rust-ubuntu-22.04-checks-lint-lint-and-test-Linux-x64-
 
       # The OS matrix (rules in .github/actions/ci-tier/rust-legs.jq). Post-merge (#5035, #7681): the
       # scheduled run of feat/tauri-v2 runs the full matrix, a push nothing. The daily cache-warm run, a
@@ -346,7 +346,7 @@ jobs:
 
       # The repo's cache cap is 10 GB (cache/storage-limit, least recently used goes first). On 15 Dec
       # the writers saved about twice that, most of it for Windows, and evicted the Linux entries PRs
-      # restore: 26 of 56 archive jobs found nothing (#7682). So one entry per OS, `<os>-checks`, which
+      # restore: 26 of 56 archive jobs found nothing (#7682). So one entry per OS, `<os>-checks-lint`, which
       # every leg of that OS restores, and only one writer: the warm `seams` leg of ubuntu-22.04 on
       # refs/heads/feat/tauri-v2 (the daily warm run, a warm dispatch, and a push that changes a
       # cache-key input or finds an entry missing). That leg also runs lint's cargo commands, so the
@@ -366,8 +366,10 @@ jobs:
           workspaces: crates
           # The image in the key: rust-cache keys on job id + OS + arch only, so main's ubuntu-latest
           # (26.04) save restored here and its build scripts needed GLIBC_2.39 (#3846).
-          # No part in the key: every leg of an OS restores the one entry (see above).
-          key: ${{ matrix.os }}-checks
+          # No part in the key: every leg of an OS restores the one entry (see above). `-lint`: the
+          # entry gained lint's builds, and under the old key `<os>-checks` a full-match restore of the
+          # old entry would skip the save (rust-cache saves only after a partial or no match).
+          key: ${{ matrix.os }}-checks-lint
           save-if: ${{ matrix.os == 'ubuntu-22.04' && matrix.part == 'seams' && needs.plan.outputs.warm == 'true' && github.ref == 'refs/heads/feat/tauri-v2' }}
           # The warm run exists to save: a flaky step must not lose its entry.
           cache-on-failure: ${{ needs.plan.outputs.warm == 'true' }}
@@ -1172,7 +1174,7 @@ jobs:
           SEGMENT_DOWNLOAD_TIMEOUT_MINS: 3
         with:
           workspaces: crates
-          key: ${{ matrix.os == 'windows-11-arm' && 'windows-11-arm-checks-lint-and-test' || format('{0}-tests-test-archive', matrix.os) }}
+          key: ${{ matrix.os == 'windows-11-arm' && 'windows-11-arm-checks-lint-lint-and-test' || format('{0}-tests-test-archive', matrix.os) }}
           add-job-id-key: false
           save-if: ${{ runner.os == 'Linux' && needs.plan.outputs.warm == 'true' && github.ref == 'refs/heads/feat/tauri-v2' }}
           cache-on-failure: ${{ needs.plan.outputs.warm == 'true' }}

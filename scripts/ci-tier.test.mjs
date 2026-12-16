@@ -1693,6 +1693,8 @@ function lookUp(env, responses) {
 echo "$2" >> '${dir}/calls'
 body=$(jq -c --arg u "$2" 'first(.[] | select(.[0] as $s | $u | contains($s)) | .[1]) // empty' '${dir}/responses.json')
 [ -n "$body" ] || exit 1
+s=$(jq -r 'objects | .sleep // empty' <<<"$body")
+[ -z "$s" ] || exec sleep "$s"
 jq -r "$4" <<<"$body"
 `,
     { mode: 0o755 }
@@ -1710,7 +1712,9 @@ jq -r "$4" <<<"$body"
       RUN_ATTEMPT: '1',
       ...env
     },
-    encoding: 'utf8'
+    encoding: 'utf8',
+    // Fails a lookup that hangs past post-merge.sh's own time limit.
+    timeout: 120_000
   })
   assert.equal(result.status, 0, result.stderr)
   const out = Object.fromEntries(
@@ -1720,7 +1724,11 @@ jq -r "$4" <<<"$body"
       .map((line) => line.split('='))
   )
   const calls = join(dir, 'calls')
-  return { ...out, calls: existsSync(calls) ? readFileSync(calls, 'utf8').trim().split('\n') : [] }
+  return {
+    ...out,
+    stderr: result.stderr,
+    calls: existsSync(calls) ? readFileSync(calls, 'utf8').trim().split('\n') : []
+  }
 }
 
 describe('ci tier post-merge lookup', () => {
@@ -1794,7 +1802,7 @@ describe('ci tier post-merge lookup', () => {
 
   // rust-ci.yml's warm-keys: the two Linux entries PRs restore (#7682).
   const archive = 'v0-rust-ubuntu-22.04-tests-test-archive-Linux-x64-'
-  const checks = 'v0-rust-ubuntu-22.04-checks-lint-and-test-Linux-x64-'
+  const checks = 'v0-rust-ubuntu-22.04-checks-lint-lint-and-test-Linux-x64-'
   const warmKeys = { WARM_KEYS: `${archive}\n${checks}\n` }
   const entries = (key, count) => [
     `caches?ref=refs/heads/feat/tauri-v2&key=${key}`,
@@ -1815,8 +1823,16 @@ describe('ci tier post-merge lookup', () => {
       [earlier, entries(archive, 0), entries(checks, 2)],
       [earlier, entries(archive, 1), entries(checks, 0)]
     ]) {
-      assert.equal(lookUp(warmKeys, responses).cache_missing, 'true', JSON.stringify(responses))
+      const out = lookUp(warmKeys, responses)
+      assert.equal(out.cache_missing, 'true', JSON.stringify(responses))
+      assert.match(out.stderr, /^::warning::post-merge: no cache entry /m)
     }
+  })
+
+  it('counts a hung cache lookup as a missing entry', () => {
+    // The stub sleeps past post-merge.sh's 30 s limit; the plan job's 5-minute timeout must not fire.
+    const out = lookUp(warmKeys, [earlier, entries(archive, 1), [`key=${checks}`, { sleep: 600 }]])
+    assert.equal(out.cache_missing, 'true')
   })
 
   it('counts a failed cache lookup as a missing entry', () => {

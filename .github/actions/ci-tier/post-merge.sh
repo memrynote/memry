@@ -28,13 +28,14 @@ if [ "${POST_MERGE:-false}" = true ] && [ "$EVENT" = push ] && [ "$REF" = "refs/
     from=""
   fi
   echo "post-merge: last push run that passed: ${from:-none}" >&2
-  # `key` filters by prefix. A failed lookup or an unreadable count counts as missing.
+  # `key` filters by prefix. A failed or timed-out lookup or an unreadable count counts as missing:
+  # a hung lookup would otherwise run the plan job into its timeout.
   while read -r key; do
     [ -n "$key" ] || continue
-    if ! count=$(gh api "repos/$REPO/actions/caches?ref=refs/heads/feat/tauri-v2&key=$key" --jq '.total_count') \
+    if ! count=$(timeout 30 gh api "repos/$REPO/actions/caches?ref=refs/heads/feat/tauri-v2&key=$key" --jq '.total_count') \
       || ! [ "$count" -gt 0 ] 2>/dev/null; then
       cache_missing=true
-      echo "post-merge: no cache entry $key* on feat/tauri-v2, or the lookup failed" >&2
+      echo "::warning::post-merge: no cache entry $key* on feat/tauri-v2, or the lookup failed: the warm legs run" >&2
     fi
   done <<<"${WARM_KEYS:-}"
 fi
