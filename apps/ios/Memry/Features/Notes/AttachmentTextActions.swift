@@ -46,14 +46,14 @@ final class AttachmentTextExtraction {
         }
         phases[attachmentId] = nil
         session.insertScannedText(paragraphs, at: ScanTextTarget(blockId: blockId), focusing: false)
-        UIAccessibility.post(notification: .announcement, argument: "Text added below")
+        UIAccessibility.post(notification: .announcement, argument: String(localized: "Text added below"))
     }
 
     func copy(_ file: URL, attachmentId: String) async {
         guard let paragraphs = await read(file, attachmentId: attachmentId) else { return }
         UIPasteboard.general.string = paragraphs.joined(separator: "\n\n")
         phases[attachmentId] = .copied
-        UIAccessibility.post(notification: .announcement, argument: "Text copied")
+        UIAccessibility.post(notification: .announcement, argument: String(localized: "Text copied"))
     }
 
     func dismiss(_ attachmentId: String) {
@@ -67,7 +67,7 @@ final class AttachmentTextExtraction {
             let paragraphs = try await Self.paragraphs(in: file, recognizer: recognizer)
             if paragraphs.isEmpty {
                 phases[attachmentId] = .noText
-                UIAccessibility.post(notification: .announcement, argument: "No text found")
+                UIAccessibility.post(notification: .announcement, argument: String(localized: "No text found"))
                 return nil
             }
             return paragraphs

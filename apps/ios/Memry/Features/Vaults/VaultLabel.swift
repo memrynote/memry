@@ -1,3 +1,4 @@
+import Foundation
 import MemryCore
 
 /// What one registry row is called on screen.
@@ -27,8 +28,8 @@ enum VaultLabel: Equatable, Sendable {
     var text: String {
         switch self {
         case let .named(name): name
-        case .unnamed: "Unnamed vault"
-        case .blankName: "Vault with a blank name"
+        case .unnamed: String(localized: "Unnamed vault")
+        case .blankName: String(localized: "Vault with a blank name")
         }
     }
 

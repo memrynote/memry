@@ -20,8 +20,8 @@ enum FolderNoteGrouping: String, CaseIterable, Identifiable, Sendable {
 
     var label: String {
         switch self {
-        case .none: "None"
-        case .date: "Date"
+        case .none: String(localized: "None", comment: "Folder note grouping: no grouping")
+        case .date: String(localized: "Date", comment: "Folder note grouping: by date")
         }
     }
 }
@@ -35,12 +35,12 @@ enum FolderDateBucket: Int, CaseIterable, Sendable {
 
     var title: String {
         switch self {
-        case .today: "Today"
-        case .yesterday: "Yesterday"
-        case .previousWeek: "Previous 7 days"
-        case .previousMonth: "Previous 30 days"
-        case .older: "Older"
-        case .undated: "No date"
+        case .today: String(localized: "Today", comment: "Section heading: notes from today")
+        case .yesterday: String(localized: "Yesterday", comment: "Section heading: notes from yesterday")
+        case .previousWeek: String(localized: "Previous 7 days")
+        case .previousMonth: String(localized: "Previous 30 days")
+        case .older: String(localized: "Older", comment: "Section heading: notes older than 30 days")
+        case .undated: String(localized: "No date")
         }
     }
 }

@@ -10,136 +10,149 @@ extension TasksCopy {
     enum Detail {
         // MARK: Detail chrome (`task.*`)
 
-        static let details = "Task details"
-        static let namePlaceholder = "Task name"
-        static let status = "Status"
-        static let priority = "Priority"
-        static let startDate = "Start date"
-        static let dueDate = "Due Date"
-        static let reminder = "Reminder"
-        static let project = "Project"
-        static let repeatLabel = "Repeat"
-        static let tags = "Tags"
-        static let descriptionLabel = "Description"
-        static let descriptionPlaceholder = "Add a description…"
-        static let deleteTask = "Delete task"
-        static let unarchive = "Unarchive task"
-        static let noDate = "No date"
-        static let noRepeat = "Does not repeat"
-        static let done = "Done"
-        static let edit = "Edit"
-        static let cancel = "Cancel"
-        static let close = "Close"
+        static let details = String(localized: "Task details")
+        static let namePlaceholder = String(localized: "Task name")
+        static let status = String(localized: "Status")
+        static let priority = String(localized: "Priority")
+        static let startDate = String(localized: "Start date")
+        static let dueDate = String(localized: "Due Date")
+        static let reminder = String(localized: "Reminder")
+        static let project = String(localized: "Project")
+        static let repeatLabel = String(localized: "Repeat")
+        static let tags = String(localized: "Tags")
+        static let descriptionLabel = String(localized: "Description")
+        static let descriptionPlaceholder = String(localized: "Add a description…")
+        static let deleteTask = String(localized: "Delete task")
+        static let unarchive = String(localized: "Unarchive task")
+        static let noDate = String(localized: "No date")
+        static let noRepeat = String(localized: "Does not repeat")
+        static let done = String(localized: "Done")
+        static let edit = String(localized: "Edit")
+        static let cancel = String(localized: "Cancel")
+        static let close = String(localized: "Close")
 
-        static func createdOn(_ date: String) -> String { "Created \(date)" }
-        static func editedAgo(_ relative: String) -> String { "Edited \(relative)" }
+        static func createdOn(_ date: String) -> String { String(localized: "Created \(date)") }
+        static func editedAgo(_ relative: String) -> String { String(localized: "Edited \(relative)") }
         /// `linked` (tasks.json).
-        static let linked = "Linked"
-        static func archivedOn(_ date: String) -> String { "Archived \(date)" }
+        static let linked = String(localized: "Linked")
+        static func archivedOn(_ date: String) -> String { String(localized: "Archived \(date)") }
 
         // MARK: Missing task (FR-061)
 
-        static let taskMissingTitle = "This task is no longer in this vault"
-        static let taskMissingDetail = "It was deleted, or it has not synced to this device yet."
+        static let taskMissingTitle = String(localized: "This task is no longer in this vault")
+        static let taskMissingDetail = String(localized: "It was deleted, or it has not synced to this device yet.")
 
         // MARK: Delete dialog (`phaseF.componentsTasksDeleteTaskDialog.*`)
 
-        static let deleteTaskQuestion = "Delete task?"
-        static let deleteTaskConfirm = "Delete Task"
+        static let deleteTaskQuestion = String(localized: "Delete task?")
+        static let deleteTaskConfirm = String(localized: "Delete Task")
 
         static func deleteConfirmBody(_ title: String) -> String {
-            "“\(title)” will be permanently deleted. This action cannot be undone."
+            String(localized: "“\(title)” will be permanently deleted. This action cannot be undone.")
         }
 
         // MARK: Undo toasts (`use-undoable-task-actions.ts` field labels)
 
-        static let statusChanged = "Status changed"
-        static let dueDateChanged = "Due date changed"
-        static let movedToProject = "Moved to project"
+        static let statusChanged = String(localized: "Status changed")
+        static let dueDateChanged = String(localized: "Due date changed")
+        static let movedToProject = String(localized: "Moved to project")
 
-        static func priorityChanged(_ priority: Int64) -> String { "Priority → \(TasksCopy.priorityLabel(priority))" }
+        static func priorityChanged(_ priority: Int64) -> String {
+            String(localized: "Priority → \(TasksCopy.priorityLabel(priority))")
+        }
 
         // MARK: Tags (`inbox.json` tag autocomplete)
 
-        static let addTags = "Add tags"
-        static let createTag = "Create"
-        static let suggestedTags = "Suggested"
+        static let addTags = String(localized: "Add tags")
+        static func createTag(_ name: String) -> String {
+            String(localized: "Create \(name)", comment: "Tag picker: create a new tag with the typed name")
+        }
+        static let suggestedTags = String(localized: "Suggested")
 
-        static func removeTag(_ tag: String) -> String { "Remove tag \(tag)" }
+        static func removeTag(_ tag: String) -> String { String(localized: "Remove tag \(tag)") }
 
         // MARK: Repeat summary
 
-        static let repeatsUnreadable = "Repeating"
+        static let repeatsUnreadable = String(localized: "Repeating")
 
         static func repeatSummary(frequency: String, interval: Int64) -> String {
-            if interval <= 1 {
-                switch frequency {
-                case "daily": return "Daily"
-                case "weekly": return "Weekly"
-                case "monthly": return "Monthly"
-                case "yearly": return "Yearly"
-                default: return frequency
+            guard interval > 1 else {
+                return switch frequency {
+                case "daily": String(localized: "Daily")
+                case "weekly": String(localized: "Weekly")
+                case "monthly": String(localized: "Monthly")
+                case "yearly": String(localized: "Yearly")
+                default: frequency
                 }
             }
-            let units = ["daily": "days", "weekly": "weeks", "monthly": "months", "yearly": "years"]
-            return "Every \(interval) \(units[frequency] ?? frequency)"
+            return repeatEvery(frequency: frequency, interval: interval)
         }
 
-        static func repeatDoneCount(_ count: Int64) -> String { "Done: \(count)x" }
-        static func repeatEndsAfter(_ count: Int64) -> String { "Ends: After \(count)x" }
-        static func repeatEndsOn(_ date: String) -> String { "Ends: \(date)" }
-        static let repeatEndsNever = "Ends: Never"
+        private static func repeatEvery(frequency: String, interval: Int64) -> String {
+            switch frequency {
+            case "daily": return String(localized: "Every \(interval) days")
+            case "weekly": return String(localized: "Every \(interval) weeks")
+            case "monthly": return String(localized: "Every \(interval) months")
+            case "yearly": return String(localized: "Every \(interval) years")
+            default: return String(localized: "Every \(interval) \(frequency)")
+            }
+        }
+
+        static func repeatDoneCount(_ count: Int64) -> String { String(localized: "Done: \(count)x") }
+        static func repeatEndsAfter(_ count: Int64) -> String { String(localized: "Ends: After \(count)x") }
+        static func repeatEndsOn(_ date: String) -> String { String(localized: "Ends: \(date)") }
+        static let repeatEndsNever = String(localized: "Ends: Never")
 
         // MARK: Related (`drawer.*`)
 
-        static let related = "Related"
-        static let addRelatedItem = "Add related item"
-        static let searchRelated = "Search related…"
-        static let noMatchingRelated = "No matching items"
-        static let noRelatedAvailable = "No items available"
-        static let noRelatedItems = "No related items yet"
-        static let relatedItemMissing = "That related item is no longer in this vault."
-        static let relatedCanvasElsewhere = "A canvas. Canvases open on another device."
-        static let relatedItemFallback = "item"
+        static let related = String(localized: "Related")
+        static let addRelatedItem = String(localized: "Add related item")
+        static let searchRelated = String(localized: "Search related…")
+        static let noMatchingRelated = String(localized: "No matching items")
+        static let noRelatedAvailable = String(localized: "No items available")
+        static let noRelatedItems = String(localized: "No related items yet")
+        static let relatedItemMissing = String(localized: "That related item is no longer in this vault.")
+        static let relatedCanvasElsewhere = String(localized: "A canvas. Canvases open on another device.")
+        static let relatedItemFallback = String(localized: "item", comment: "Fallback name for a related item")
 
-        static func removeRelatedItem(_ title: String) -> String { "Remove related item \(title)" }
+        static func removeRelatedItem(_ title: String) -> String { String(localized: "Remove related item \(title)") }
 
         static func relatedKind(_ kind: String) -> String {
             switch kind {
-            case "file": "File"
-            case "journal": "Journal entry"
-            case "canvas": "Canvas"
-            default: "Note"
+            case "file": String(localized: "File")
+            case "journal": String(localized: "Journal entry")
+            case "canvas": String(localized: "Canvas")
+            default: String(localized: "Note")
             }
         }
 
         // MARK: Activity (`drawer.activity*`)
 
-        static let activity = "Activity"
-        static let activityEmpty = "Nothing recorded yet. Edits to this task appear here."
-        static let activityLoading = "Loading activity…"
-        static let activityError = "Activity could not be loaded."
-        static let activityMore = "Load more"
-        static let activityDescription = "Every change to this task, newest first."
-        static let activityFilter = "Filter by change type"
-        static let activityFilterAll = "All changes"
-        static let activityToday = "Today"
-        static let activityYesterday = "Yesterday"
-        static let activityByYou = "You"
-        static let activityBySync = "Another device"
-        static let activitySupersededNote = "Replaced by another device"
-        static let activityCharsSame = "reworded"
-        static let activityEmptyValue = "empty"
-        static let activityValueChanged = "changed"
-        static let activityUnknownDate = "Undated"
+        static let activity = String(localized: "Activity")
+        static let activityEmpty = String(localized: "Nothing recorded yet. Edits to this task appear here.")
+        static let activityLoading = String(localized: "Loading activity…")
+        static let activityError = String(localized: "Activity could not be loaded.")
+        static let activityMore = String(localized: "Load more")
+        static let activityDescription = String(localized: "Every change to this task, newest first.")
+        static let activityFilter = String(localized: "Filter by change type")
+        static let activityFilterAll = String(localized: "All changes")
+        static let activityToday = String(localized: "Today")
+        static let activityYesterday = String(localized: "Yesterday")
+        static let activityByYou = String(localized: "You")
+        static let activityBySync = String(localized: "Another device")
+        static let activitySupersededNote = String(localized: "Replaced by another device")
+        static let activityCharsSame = String(localized: "reworded")
+        static let activityEmptyValue = String(localized: "empty")
+        static let activityValueChanged = String(localized: "changed")
+        static let activityUnknownDate = String(localized: "Undated")
 
-        static func activityShowAll(_ count: Int) -> String { "Show all \(count)" }
-        static func activityTitle(_ title: String) -> String { "Activity — \(title)" }
-        static func activityRetention(_ days: Int) -> String { "Activity older than \(days) days is removed." }
-        static func activityCharsAdded(_ count: Int) -> String { "+\(count) chars" }
-        static func activityCharsRemoved(_ count: Int) -> String { "\(count) chars" }
-        static func activityFrom(_ value: String) -> String { "from \(value)" }
-        static func activityTo(_ value: String) -> String { "to \(value)" }
+        static func activityShowAll(_ count: Int) -> String { String(localized: "Show all \(count)") }
+        static func activityTitle(_ title: String) -> String { String(localized: "Activity — \(title)") }
+        static func activityRetention(_ days: Int) -> String {
+            String(localized: "Activity older than \(days) days is removed.")
+        }
+        static func activityCharsAdded(_ count: Int) -> String { String(localized: "+\(count) chars") }
+        static func activityCharsRemoved(_ count: Int) -> String { String(localized: "\(count) chars") }
 
         /// `drawer.activityAction*`; an unknown action reads as itself.
         static func activityAction(_ action: String) -> String {
@@ -152,33 +165,36 @@ extension TasksCopy {
         }
 
         private static let activityActions: [String: String] = [
-            "created": "Created",
-            "updated": "Updated",
-            "completed": "Completed",
-            "uncompleted": "Reopened",
-            "moved": "Moved",
-            "deleted": "Deleted",
-            "superseded": "Replaced"
+            "created": String(localized: "Created"),
+            "updated": String(localized: "Updated"),
+            "completed": String(localized: "Completed"),
+            "uncompleted": String(localized: "Reopened"),
+            "moved": String(localized: "Moved"),
+            "deleted": String(localized: "Deleted"),
+            "superseded": String(localized: "Replaced")
         ]
 
         private static let activityFields: [String: String] = [
-            "title": "Title",
-            "description": "Description",
-            "statusId": "Status",
-            "priority": "Priority",
-            "dueDate": "Due date",
-            "dueTime": "Due time",
-            "startDate": "Start date",
-            "projectId": "Project",
-            "parentId": "Parent task",
-            "tags": "Tags",
-            "linkedNoteIds": "Related items",
-            "completedAt": "Completion",
-            "archivedAt": "Archive",
-            "repeatConfig": "Repeat",
-            "sourceNoteId": "Source note",
-            "repeatFrom": "Repeat from",
-            "isRepeating": "Repeating"
+            "title": String(localized: "Title"),
+            "description": String(localized: "Description"),
+            "statusId": String(localized: "Status"),
+            "priority": String(localized: "Priority"),
+            "dueDate": String(localized: "Due date"),
+            "dueTime": String(localized: "Due time"),
+            "startDate": String(localized: "Start date"),
+            "projectId": String(localized: "Project"),
+            "parentId": String(localized: "Parent task"),
+            "tags": String(localized: "Tags"),
+            "linkedNoteIds": String(localized: "Related items"),
+            "completedAt": String(localized: "Completion"),
+            "archivedAt": String(
+                localized: "activity.field.archive", defaultValue: "Archive",
+                comment: "Activity field: archiving the task"
+            ),
+            "repeatConfig": String(localized: "Repeat"),
+            "sourceNoteId": String(localized: "Source note"),
+            "repeatFrom": String(localized: "Repeat from"),
+            "isRepeating": String(localized: "Repeating")
         ]
     }
 }

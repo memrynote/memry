@@ -175,7 +175,8 @@ final class NoteEditorViewModel {
         guard case let .landed(forward)? = located else { return nil }
         drafts[blockId] = nil
         return (newId, EditorUndoStep(
-            name: "Split", backward: .mergeBlocks(blockId: newId, intoBlockId: blockId), forward: forward
+            name: String(localized: "Split", comment: "Undo step name: splitting a block"),
+            backward: .mergeBlocks(blockId: newId, intoBlockId: blockId), forward: forward
         ))
     }
 
@@ -207,7 +208,8 @@ final class NoteEditorViewModel {
         drafts[blockId] = nil
         let step = before.map {
             EditorUndoStep(
-                name: "Paste", backward: .restoreBlock(snapshot: $0), forward: forward,
+                name: String(localized: "Paste", comment: "Undo step name: a paste"),
+                backward: .restoreBlock(snapshot: $0), forward: forward,
                 backwardAfter: written.map { .delete(blockId: $0) }
             )
         }
@@ -240,7 +242,7 @@ final class NoteEditorViewModel {
         // The removed block comes back after its sibling first, then the
         // block it joined gets its own content back.
         return EditorUndoStep(
-            name: "Merge",
+            name: String(localized: "Merge", comment: "Undo step name: merging two blocks"),
             backward: .restoreBlock(snapshot: removed),
             forward: .mergeBlocks(blockId: blockId, intoBlockId: previousId),
             backwardAfter: [.restoreBlock(snapshot: target)]

@@ -56,7 +56,9 @@ struct TagListView: View {
                         // a bare number.
                         .accessibilityElement(children: .ignore)
                         .accessibilityLabel(
-                            "\(tag.name), \(tag.noteCount) \(tag.noteCount == 1 ? "note" : "notes")"
+                            tag.noteCount == 1
+                                ? String(localized: "\(tag.name), 1 note")
+                                : String(localized: "\(tag.name), \(tag.noteCount) notes")
                         )
                         .shortcutRow()
                     }
@@ -142,8 +144,8 @@ struct TaggedNotesView: View {
             .overlay(alignment: .bottomTrailing) {
                 if split == nil, canCreate {
                     FloatingAddButton(
-                        label: "New note with #\(model.tag)",
-                        hint: "Makes a note carrying this tag.",
+                        label: String(localized: "New note with #\(model.tag)"),
+                        hint: String(localized: "Makes a note carrying this tag."),
                         identifier: "tag.addButton"
                     ) { Task { await createNote() } }
                     .padding(.horizontal, Tokens.Space.inset)
@@ -250,7 +252,7 @@ struct TaggedNotesView: View {
         NotesList {
             HStack(spacing: Tokens.Space.small) {
                 Chip(text: model.tag, color: color, symbol: "#")
-                Text(notes.count == 1 ? "1 note" : "\(notes.count) notes")
+                Text(notes.count == 1 ? String(localized: "1 note") : String(localized: "\(notes.count) notes"))
                     .font(Tokens.Typography.caption.font)
                     .foregroundStyle(Tokens.Text.secondary.color)
             }

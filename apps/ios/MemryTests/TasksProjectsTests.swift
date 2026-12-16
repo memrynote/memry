@@ -111,7 +111,7 @@ struct TasksProjectsTests {
     @Test func the_palette_is_desktops() {
         #expect(ProjectPalette.swatches.count == 10)
         #expect(ProjectPalette.swatch(for: "#6366F1")?.id == "indigo")
-        #expect(TasksCopy.Projects.colorName("teal") == "Teal")
+        #expect(Tokens.colorDisplayName("teal") == "Teal")
     }
 
     // MARK: Store over the core

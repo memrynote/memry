@@ -92,8 +92,8 @@ extension ErrorMapping {
     static func userFacing(_ error: LocalVaultMergeBlocked) -> UserFacingError {
         UserFacingError(
             code: "vault.mergeBlocked",
-            title: "\u{201C}\(error.targetName)\u{201D} has changes that have not synced yet.",
-            guidance: "Try again once it has finished syncing. Nothing was moved.",
+            title: String(localized: "\u{201C}\(error.targetName)\u{201D} has changes that have not synced yet."),
+            guidance: String(localized: "Try again once it has finished syncing. Nothing was moved."),
             recourse: .retry,
             isUserVisible: true
         )

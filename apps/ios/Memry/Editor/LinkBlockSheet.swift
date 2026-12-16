@@ -88,15 +88,15 @@ struct LinkBlockSheet: View {
 
     private var title: String {
         switch kind {
-        case .bookmark: "Bookmark"
-        case .youtube: "YouTube video"
+        case .bookmark: String(localized: "Bookmark")
+        case .youtube: String(localized: "YouTube video")
         }
     }
 
     private var hint: String {
         switch kind {
-        case .bookmark: "Paste a link that starts with https://"
-        case .youtube: "Paste a YouTube video link"
+        case .bookmark: String(localized: "Paste a link that starts with https://")
+        case .youtube: String(localized: "Paste a YouTube video link")
         }
     }
 

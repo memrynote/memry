@@ -63,15 +63,15 @@ enum QuickAction: String, CaseIterable, Sendable {
 /// holds them equal. The app has no name for `journalToday`, so the widget
 /// owns that copy.
 enum QuickActionCopy {
-    static let newTask = "New Task"
-    static let newNote = "New Note"
-    static let capture = "Quick Capture"
-    static let journalToday = "Today's Journal"
-    static let search = "Search"
-    static let inbox = "Inbox"
+    static let newTask = String(localized: "New Task")
+    static let newNote = String(localized: "New Note")
+    static let capture = String(localized: "Quick Capture")
+    static let journalToday = String(localized: "Today's Journal")
+    static let search = String(localized: "Search")
+    static let inbox = String(localized: "Inbox")
 
-    static let quickActionsName = "Quick Actions"
-    static let quickActionsDescription = "Start a task, a note, a capture or a search."
-    static let quickActionName = "Quick Action"
-    static let quickActionDescription = "Open Memry on one shortcut."
+    static let quickActionsName = String(localized: "Quick Actions")
+    static let quickActionsDescription = String(localized: "Start a task, a note, a capture or a search.")
+    static let quickActionName = String(localized: "Quick Action")
+    static let quickActionDescription = String(localized: "Open Memry on one shortcut.")
 }

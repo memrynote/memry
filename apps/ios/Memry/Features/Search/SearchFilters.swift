@@ -12,9 +12,9 @@ enum SearchDatePreset: CaseIterable, Hashable {
 
     var title: String {
         switch self {
-        case .today: "Today"
-        case .thisWeek: "This week"
-        case .thisMonth: "This month"
+        case .today: String(localized: "Today", comment: "Search date filter: modified today")
+        case .thisWeek: String(localized: "This week")
+        case .thisMonth: String(localized: "This month")
         }
     }
 

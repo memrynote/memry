@@ -18,16 +18,20 @@ struct RateLimitWait {
         guard let seconds, seconds > 0 else {
             // The server said nothing about how long. Saying a number here
             // would be inventing one.
-            return "Nothing has been lost. Try again in a little while."
+            return String(localized: "Nothing has been lost. Try again in a little while.")
         }
         if seconds < 60 {
-            return "Nothing has been lost. Try again in a moment."
+            return String(localized: "Nothing has been lost. Try again in a moment.")
         }
         let minutes = Int((seconds + 59) / 60)
         if minutes < 60 {
-            return "Nothing has been lost. Try again in about \(minutes) minute\(minutes == 1 ? "" : "s")."
+            return minutes == 1
+                ? String(localized: "Nothing has been lost. Try again in about 1 minute.")
+                : String(localized: "Nothing has been lost. Try again in about \(minutes) minutes.")
         }
         let hours = Int((seconds + 3599) / 3600)
-        return "Nothing has been lost. Try again in about \(hours) hour\(hours == 1 ? "" : "s")."
+        return hours == 1
+            ? String(localized: "Nothing has been lost. Try again in about 1 hour.")
+            : String(localized: "Nothing has been lost. Try again in about \(hours) hours.")
     }
 }

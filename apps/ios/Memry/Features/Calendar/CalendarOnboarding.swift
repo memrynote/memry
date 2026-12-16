@@ -264,41 +264,49 @@ struct CalendarDefaultPickerSheet: View {
 }
 
 extension CalendarCopy {
-    static let connectGoogle = "Connect Google"
-    static let finishConnectingTitle = "Finish connecting to Google Calendar"
-    static let finishConnectingBody = "Connect your Google account to do more with your calendar:"
+    static let connectGoogle = String(localized: "Connect Google")
+    static let finishConnectingTitle = String(localized: "Finish connecting to Google Calendar")
+    static let finishConnectingBody = String(localized: "Connect your Google account to do more with your calendar:")
     static let connectBenefits = [
-        "See your Google events beside notes and tasks",
-        "Create and edit events, synced both ways",
-        "Schedule tasks and notes on your calendar"
+        String(localized: "See your Google events beside notes and tasks"),
+        String(localized: "Create and edit events, synced both ways"),
+        String(localized: "Schedule tasks and notes on your calendar")
     ]
-    static let continueWithGoogle = "Continue with Google"
-    static let connecting = "Connecting…"
-    static let notNow = "Not now"
-    static let connectFootnote = "Opens Google sign-in in a secure browser sheet and returns here."
-    static let pickDefaultBody = "Pick the Google calendar memrynote uses by default. You can still change it per event."
-    static let memryManagedCalendar = "memrynote calendar"
-    static let managed = "managed"
-    static let primary = "primary"
-    static let allow = "Allow"
-    static let dontAllow = "Don't allow"
+    static let continueWithGoogle = String(localized: "Continue with Google")
+    static let connecting = String(localized: "Connecting…")
+    static let notNow = String(localized: "Not now")
+    static let connectFootnote = String(localized: "Opens Google sign-in in a secure browser sheet and returns here.")
+    static let pickDefaultBody = String(
+        localized: "Pick the Google calendar memrynote uses by default. You can still change it per event."
+    )
+    static let memryManagedCalendar = String(localized: "memrynote calendar")
+    static let managed = String(localized: "managed", comment: "Badge: the calendar memrynote manages")
+    static let primary = String(localized: "primary", comment: "Badge: the account's primary calendar")
+    static let allow = String(localized: "Allow")
+    static let dontAllow = String(localized: "Don't allow")
 
-    private static func providerName(_ provider: String) -> String {
+    static func consentTitle(_ provider: String) -> String {
         switch provider {
-        case "ics": "subscribed calendar"
-        case "caldav": "CalDAV calendar"
-        default: provider
+        case "google": String(localized: "Let AI read your Google Calendar events?")
+        case "ics": String(localized: "Let AI read your subscribed calendar events?")
+        case "caldav": String(localized: "Let AI read your CalDAV calendar events?")
+        default: String(localized: "Let AI read your \(provider) events?")
         }
     }
 
-    static func consentTitle(_ provider: String) -> String {
-        provider == "google" ? "Let AI read your Google Calendar events?" : "Let AI read your \(providerName(provider)) events?"
-    }
-
     static func consentBody(_ provider: String) -> String {
-        let body = provider == "google"
-            ? "You keep seeing your Google events in memrynote either way. This only decides whether the AI agent can read them when you ask about your schedule."
-            : "You keep seeing these events in memrynote either way. This only decides whether the AI agent can read them when you ask about your schedule."
-        return body + "\n\nEach calendar service gets its own answer. Change it any time in Settings › Calendar."
+        provider == "google"
+            ? String(localized: """
+                You keep seeing your Google events in memrynote either way. This only decides whether the AI agent \
+                can read them when you ask about your schedule.
+
+                Each calendar service gets its own answer. Change it any time in Settings › Calendar.
+                """)
+            : String(localized: """
+                You keep seeing these events in memrynote either way. This only decides whether the AI agent \
+                can read them when you ask about your schedule.
+
+                Each calendar service gets its own answer. Change it any time in Settings › Calendar.
+                """)
     }
 }

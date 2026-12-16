@@ -65,32 +65,49 @@ final class AttachmentRefusals {
 
 enum AttachmentRefusalCopy {
     static func title(_ alert: AttachmentRefusalAlert) -> String {
-        let note = alert.noteTitle.isEmpty ? "Untitled" : alert.noteTitle
-        return "A file in \u{201C}\(note)\u{201D} could not sync"
+        let note = alert.noteTitle.isEmpty ? String(localized: "Untitled") : alert.noteTitle
+        return String(localized: "A file in \u{201C}\(note)\u{201D} could not sync")
     }
 
     static func message(_ alert: AttachmentRefusalAlert) -> String {
         let device = ThisDevice.noun
-        let stays = "It stays on this \(device) until you remove it from the note."
         return switch (alert.refusal, alert.status) {
         case (.storageFull, _):
-            "Your storage is full. The file stays on this \(device) and syncs once you free up space."
+            String(localized: """
+                Your storage is full. \
+                The file stays on this \(device) and syncs once you free up space.
+                """)
         case (.tooLarge, _):
-            "This file is too large to sync. \(stays)"
+            String(localized: """
+                This file is too large to sync. \
+                It stays on this \(device) until you remove it from the note.
+                """)
         case (.notAllowed, _):
-            "Your account cannot upload this file. \(stays)"
+            String(localized: """
+                Your account cannot upload this file. \
+                It stays on this \(device) until you remove it from the note.
+                """)
         case (.rejected, 402):
-            "Your sync plan is not active. The file stays on this \(device) and syncs once you renew it."
+            String(localized: """
+                Your sync plan is not active. \
+                The file stays on this \(device) and syncs once you renew it.
+                """)
         case (.rejected, 0):
-            "This \(device) could not prepare the file for sync. \(stays)"
+            String(localized: """
+                This \(device) could not prepare the file for sync. \
+                It stays on this \(device) until you remove it from the note.
+                """)
         case (.rejected, _):
-            "The server refused this file. \(stays)"
+            String(localized: """
+                The server refused this file. \
+                It stays on this \(device) until you remove it from the note.
+                """)
         }
     }
 
-    static let openNote = "Open note"
-    static let freeUpSpace = "Free up space"
-    static let dismiss = "OK"
+    static let openNote = String(localized: "Open note")
+    static let freeUpSpace = String(localized: "Free up space")
+    static let dismiss = String(localized: "OK")
 }
 
 extension View {

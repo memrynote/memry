@@ -4,17 +4,17 @@ import Foundation
 // gallery's sample page, which holds no vault text.
 
 enum UpNextCopy {
-    static let name = "Up Next"
-    static let description = "Your next event and the days after it."
-    static let event = "Event"
-    static let reminder = "Reminder"
-    static let tomorrow = "Tomorrow"
-    static let noEventsToday = "No events today"
-    static let nothingElse = "Nothing else today"
-    static let now = "Now"
+    static let name = String(localized: "Up Next")
+    static let description = String(localized: "Your next event and the days after it.")
+    static let event = String(localized: "Event", comment: "Noun: a calendar event")
+    static let reminder = String(localized: "Reminder", comment: "Noun: a reminder")
+    static let tomorrow = String(localized: "Tomorrow", comment: "Day heading in the Up Next widget")
+    static let noEventsToday = String(localized: "No events today")
+    static let nothingElse = String(localized: "Nothing else today")
+    static let now = String(localized: "Now", comment: "An event that is happening right now")
 
     static func moreToday(_ count: Int) -> String {
-        count == 1 ? "1 more today" : "\(count) more today"
+        count == 1 ? String(localized: "1 more today") : String(localized: "\(count) more today")
     }
 
     /// "Today", "Tomorrow", else the weekday: "Friday".
@@ -30,12 +30,13 @@ enum UpNextCopy {
         guard !item.isAllDay else { return CalendarCopy.allDay }
         let start = clock(item.startAt)
         guard let end = item.endAt, end > item.startAt else { return start }
-        return "\(start) – \(clock(end))"
+        return String(localized: "\(start) – \(clock(end))", comment: "Time range: start – end")
     }
 
     /// The Lock Screen line: the start and the title.
     static func inline(_ item: CalendarSnapshot.Item) -> String {
-        "\(item.isAllDay ? CalendarCopy.allDay : clock(item.startAt)) \(item.displayTitle)"
+        let start = item.isAllDay ? CalendarCopy.allDay : clock(item.startAt)
+        return String(localized: "\(start) \(item.displayTitle)", comment: "Event start time, then its title")
     }
 
     /// `h:mm` (or `HH:mm`) in the user's locale, as the Calendar writes it.
@@ -69,11 +70,11 @@ extension UpNextPage {
                 CalendarSnapshot.Day(date: tomorrow, items: ["d"])
             ],
             items: [
-                "a": item("Team standup", -10, 30),
-                "b": item("Design review", 90, 60),
-                "c": item("Call with Ana", 240, 30, kind: "external_event"),
+                "a": item(String(localized: "Team standup"), -10, 30),
+                "b": item(String(localized: "Design review"), 90, 60),
+                "c": item(String(localized: "Call with Ana"), 240, 30, kind: "external_event"),
                 "d": CalendarSnapshot.Item(
-                    title: "Dentist", startAt: tomorrowDate.addingTimeInterval(11 * 3600),
+                    title: String(localized: "Dentist"), startAt: tomorrowDate.addingTimeInterval(11 * 3600),
                     endAt: tomorrowDate.addingTimeInterval(11.75 * 3600), isAllDay: false, color: nil, kind: "event"
                 )
             ]

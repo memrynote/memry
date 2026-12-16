@@ -93,25 +93,25 @@ enum DateMentionRemind {
     static func options(hasTime: Bool) -> [(value: String, label: String)] {
         guard hasTime else {
             return [
-                ("none", "None"),
-                ("at", "On day of event (09:00)"),
-                ("1d", "1 day before (09:00)"),
-                ("2d", "2 days before (09:00)"),
-                ("1w", "1 week before (09:00)"),
+                ("none", String(localized: "None")),
+                ("at", String(localized: "On day of event (09:00)")),
+                ("1d", String(localized: "1 day before (09:00)")),
+                ("2d", String(localized: "2 days before (09:00)")),
+                ("1w", String(localized: "1 week before (09:00)")),
             ]
         }
         return [
-            ("none", "None"),
-            ("at", "At time of event"),
-            ("5m", "5 minutes before"),
-            ("10m", "10 minutes before"),
-            ("15m", "15 minutes before"),
-            ("30m", "30 minutes before"),
-            ("1h", "1 hour before"),
-            ("2h", "2 hours before"),
-            ("1d", "1 day before (09:00)"),
-            ("2d", "2 days before (09:00)"),
-            ("1w", "1 week before (09:00)"),
+            ("none", String(localized: "None")),
+            ("at", String(localized: "At time of event")),
+            ("5m", String(localized: "5 minutes before")),
+            ("10m", String(localized: "10 minutes before")),
+            ("15m", String(localized: "15 minutes before")),
+            ("30m", String(localized: "30 minutes before")),
+            ("1h", String(localized: "1 hour before")),
+            ("2h", String(localized: "2 hours before")),
+            ("1d", String(localized: "1 day before (09:00)")),
+            ("2d", String(localized: "2 days before (09:00)")),
+            ("1w", String(localized: "1 week before (09:00)")),
         ]
     }
 
@@ -179,7 +179,7 @@ struct DateMentionEditSheet: View {
                     Button("Remove", role: .destructive) { finish(.remove) }
                 }
             }
-            .navigationTitle(value.remind == "none" ? "Date" : "Reminder")
+            .navigationTitle(value.remind == "none" ? String(localized: "Date") : String(localized: "Reminder"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {

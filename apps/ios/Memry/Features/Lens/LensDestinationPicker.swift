@@ -216,7 +216,7 @@ struct LensDestinationPicker: View {
                 .background(isToday ? Tokens.Canvas.surface.color : Tokens.Text.primary.color, in: .capsule)
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(isToday ? LensCopy.pickDate : "Journal date \(date)")
+            .accessibilityLabel(isToday ? LensCopy.pickDate : String(localized: "Journal date \(date)"))
             .accessibilityAddTraits(isToday ? .isButton : [.isButton, .isSelected])
             .accessibilityIdentifier("lens.destination.journal.pickDate")
 

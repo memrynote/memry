@@ -46,7 +46,11 @@ struct RemovedVaultNotice: View {
             EmptyView()
         case let .copying(done, total):
             ProgressView(value: Double(done), total: Double(max(total, 1))) {
-                Text(total == 0 ? "Preparing the copy" : "Copying \(done) of \(total) \(total == 1 ? "file" : "files")")
+                Text(
+                    total == 0 ? String(localized: "Preparing the copy")
+                        : total == 1 ? String(localized: "Copying \(done) of \(total) file")
+                        : String(localized: "Copying \(done) of \(total) files")
+                )
                     .font(Tokens.Typography.supporting.font)
                     .foregroundStyle(Tokens.Text.secondary.color)
             }

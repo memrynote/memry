@@ -220,12 +220,12 @@ struct NotesCreateTip: Tip {
 }
 
 enum NotesCreateCopy {
-    static let newNote = "New note"
-    static let newFolder = "New folder"
-    static let fromTemplate = "From template…"
-    static let holdHint = "Hold for a new folder, a note from a template, or a scan"
-    static let tipTitle = "Hold + for more"
-    static let tipMessage = "Make a folder, or start a note from a template."
+    static let newNote = String(localized: "New note")
+    static let newFolder = String(localized: "New folder")
+    static let fromTemplate = String(localized: "From template…")
+    static let holdHint = String(localized: "Hold for a new folder, a note from a template, or a scan")
+    static let tipTitle = String(localized: "Hold + for more")
+    static let tipMessage = String(localized: "Make a folder, or start a note from a template.")
 }
 
 /// A note to open on the Notes page from outside it (a search hit, a

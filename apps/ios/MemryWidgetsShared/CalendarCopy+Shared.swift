@@ -5,7 +5,7 @@ import Foundation
 // it. Each screen's own strings stay in `CalendarCopy.swift` in the app.
 
 enum CalendarCopy {
-    static let today = "Today"
-    static let allDay = "All day"
-    static let noEvents = "No events"
+    static let today = String(localized: "Today", comment: "Heading: the current day")
+    static let allDay = String(localized: "All day")
+    static let noEvents = String(localized: "No events")
 }

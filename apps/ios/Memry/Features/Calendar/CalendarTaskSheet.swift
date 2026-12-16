@@ -132,9 +132,8 @@ struct CalendarTaskSheet: View {
     /// Paper 17: "Today 10:30 · Repeats monthly", read from the task itself so
     /// a Move shows its new day at once.
     private func whenText(_ task: TaskItem) -> String {
-        var parts = [store.tasks?.dueLabel(task)?.text(omittingDay: false) ?? CalendarCopy.noDate]
-        if task.isRepeating { parts.append(CalendarCopy.repeats) }
-        return parts.joined(separator: " · ")
+        let due = store.tasks?.dueLabel(task)?.text(omittingDay: false) ?? CalendarCopy.noDate
+        return task.isRepeating ? CalendarCopy.dueRepeats(due) : due
     }
 
     private func statusColor(_ task: TaskItem) -> Color {
@@ -145,7 +144,7 @@ struct CalendarTaskSheet: View {
     private func breadcrumb(_ task: TaskItem) -> String {
         let parent = task.parentId.flatMap { store.tasks?.items[$0]?.title }
         let path = [project?.name, parent].compactMap { $0 }.joined(separator: " › ")
-        return path.isEmpty ? CalendarCopy.taskKind : "\(CalendarCopy.taskKind) · \(path)"
+        return path.isEmpty ? CalendarCopy.taskKind : String(localized: "\(CalendarCopy.taskKind) · \(path)")
     }
 
     /// Status, priority and tags, each in its own colour (Paper 17).
@@ -304,15 +303,19 @@ struct CalendarTaskSheet: View {
 }
 
 extension CalendarCopy {
-    static let removedDue = "Due date removed"
-    static let noDate = "No date"
-    static let repeats = "Repeats"
+    static let removedDue = String(localized: "Due date removed")
+    static let noDate = String(localized: "No date")
+    /// "Today 10:30 · Repeats".
+    static func dueRepeats(_ due: String) -> String {
+        String(localized: "\(due) · Repeats", comment: "Task due label, then: the task repeats")
+    }
+
     /// Paper 17: "Later, 13:30".
     static func laterAt(_ time: String) -> String {
         let parts = time.split(separator: ":").compactMap { Int($0) }
         guard parts.count == 2,
               let date = CalendarDates.calendar.date(bySettingHour: parts[0], minute: parts[1], second: 0, of: Date())
         else { return laterToday }
-        return "\(laterToday), \(CalendarItemStyle.time(date))"
+        return String(localized: "\(laterToday), \(CalendarItemStyle.time(date))", comment: "Move button: Later, 13:30")
     }
 }

@@ -215,41 +215,48 @@ private struct OptionColorSheet: View {
 }
 
 enum PropertiesCopy {
-    static let filter = "Filter properties"
-    static func header(_ count: Int) -> String { "\(count) property definitions" }
-    static let footer = "Definitions are shared by every note. New properties are added from a note’s property row."
-    static let name = "Name"
-    static let type = "Type"
-    static let usedIn = "Used in"
-    static func notes(_ count: Int) -> String { count == 1 ? "1 note" : "\(count) notes" }
-    static let options = "Options"
-    static let optionsFooter = "Long press an option to rename, recolor or remove it. Edit to reorder."
-    static let addOption = "Add option"
-    static let optionName = "Option name"
-    static let add = "Add"
-    static let changeColor = "Change color"
-    static let remove = "Remove"
-    static let deleteProperty = "Delete property"
-    static func deleteTitle(_ name: String) -> String { "Delete property “\(name)”?" }
+    static let filter = String(localized: "Filter properties")
+    static func header(_ count: Int) -> String { String(localized: "\(count) property definitions") }
+    static let footer = String(
+        localized: "Definitions are shared by every note. New properties are added from a note’s property row."
+    )
+    static let name = String(localized: "Name")
+    static let type = String(localized: "Type")
+    static let usedIn = String(localized: "Used in")
+    static func notes(_ count: Int) -> String {
+        count == 1 ? String(localized: "1 note") : String(localized: "\(count) notes")
+    }
+    static let options = String(localized: "Options")
+    static let optionsFooter = String(
+        localized: "Long press an option to rename, recolor or remove it. Edit to reorder."
+    )
+    static let addOption = String(localized: "Add option")
+    static let optionName = String(localized: "Option name")
+    static let add = String(localized: "Add")
+    static let changeColor = String(localized: "Change color")
+    static let remove = String(localized: "Remove")
+    static let deleteProperty = String(localized: "Delete property")
+    static func deleteTitle(_ name: String) -> String { String(localized: "Delete property “\(name)”?") }
     static func deleteMessage(_ count: Int) -> String {
-        "Its definition is removed from every device. The \(count == 1 ? "note keeps its value" : "\(count) notes keep their values")."
+        count == 1
+            ? String(localized: "Its definition is removed from every device. The note keeps its value.")
+            : String(localized: "Its definition is removed from every device. The \(count) notes keep their values.")
     }
 
     static func hasOptions(_ type: String) -> Bool { ["select", "multiselect", "status"].contains(type) }
 
+    /// A type a newer build added shows as its key, capitalised.
     static func typeName(_ type: String) -> String {
-        switch type {
-        case "multiselect": "Multiselect"
-        case "url": "URL"
-        default: type.prefix(1).uppercased() + type.dropFirst()
-        }
+        NotePropertyKind(rawValue: type)?.displayLabel ?? type.prefix(1).uppercased() + type.dropFirst()
     }
 
     static func category(_ key: String) -> String {
         switch key {
-        case "todo": "To do"
-        case "in_progress": "In progress"
-        case "done": "Done"
+        case "todo": String(localized: "To do", comment: "Status category")
+        case "in_progress": String(localized: "In progress", comment: "Status category")
+        case "done": String(
+            localized: "status.category.done", defaultValue: "Done", comment: "Status category: finished"
+        )
         default: key
         }
     }
@@ -257,6 +264,6 @@ enum PropertiesCopy {
     static func summary(_ definition: PropertyDefinitionItem) -> String {
         let type = typeName(definition.typeName)
         guard hasOptions(definition.typeName) else { return type }
-        return "\(type) · \(definition.options.count) options"
+        return String(localized: "\(type) · \(definition.options.count) options")
     }
 }

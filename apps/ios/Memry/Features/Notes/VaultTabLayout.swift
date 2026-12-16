@@ -133,13 +133,13 @@ struct VaultTabLayout: Equatable {
 extension VaultTab {
     var title: String {
         switch self {
-        case .home: "Home"
-        case .notes: "Notes"
+        case .home: String(localized: "Home")
+        case .notes: String(localized: "Notes")
         case .inbox: InboxCopy.title
-        case .tasks: "Tasks"
-        case .journal: "Journal"
+        case .tasks: String(localized: "Tasks")
+        case .journal: String(localized: "Journal")
         case .calendar: CalendarCopy.title
-        case .more: "Menu"
+        case .more: String(localized: "Menu", comment: "Tab title: the menu of other pages and Settings")
         }
     }
 

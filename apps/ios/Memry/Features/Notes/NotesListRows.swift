@@ -164,10 +164,16 @@ struct BrowseRowView: View {
                 .buttonStyle(.plain)
                 .pointerHover(.row)
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel(noteCount > 0 ? "\(row.title), \(noteCount) notes" : row.title)
+                .accessibilityLabel(
+                    noteCount > 0 ? String(localized: "\(row.title), \(noteCount) notes") : row.title
+                )
                 // Said in words rather than as a trait: `AccessibilityTraits`
                 // has no expanded state.
-                .accessibilityValue(hasContents ? (isExpanded ? "Expanded" : "Collapsed") : "")
+                .accessibilityValue(
+                    hasContents
+                        ? (isExpanded ? String(localized: "Expanded") : String(localized: "Collapsed"))
+                        : ""
+                )
                 .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
                 .accessibilityAction(named: "Open folder") { openFolder?(path) }
                 if isSelected, let openFolder {

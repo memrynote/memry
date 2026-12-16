@@ -38,16 +38,18 @@ struct StartChoiceView: View {
                     VStack(spacing: Tokens.Space.medium) {
                         StartCard(
                             symbol: ThisDevice.symbolGenerational,
-                            title: "Start on this \(ThisDevice.noun)",
-                            badge: "FREE",
-                            detail: "No account, no email. Your notes stay right here.",
+                            title: String(localized: "Start on this \(ThisDevice.noun)"),
+                            badge: String(localized: "FREE", comment: "Badge: the local start costs nothing"),
+                            detail: String(localized: "No account, no email. Your notes stay right here."),
                             isSelected: choice == .local
                         ) { choice = .local }
                         StartCard(
                             symbol: ThisDevice.symbolWithLaptop,
-                            title: "Sign in and sync",
+                            title: String(localized: "Sign in and sync"),
                             badge: nil,
-                            detail: "Pick up where you left off on your other devices. End-to-end encrypted.",
+                            detail: String(
+                                localized: "Pick up where you left off on your other devices. End-to-end encrypted."
+                            ),
                             isSelected: choice == .sync
                         ) { choice = .sync }
                     }
@@ -60,7 +62,7 @@ struct StartChoiceView: View {
             }
 
             VStack(spacing: Tokens.Space.inset) {
-                Button(choice == .local ? "Start writing" : "Continue") {
+                Button(choice == .local ? String(localized: "Start writing") : String(localized: "Continue")) {
                     choice == .local ? onLocal() : onSync()
                 }
                 .memryPrimaryAction()
@@ -133,7 +135,7 @@ private struct StartCard: View {
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(badge.map { "\(title), \($0)" } ?? title)
+        .accessibilityLabel(badge.map { String(localized: "\(title), \($0)") } ?? title)
         .accessibilityHint(detail)
         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
     }

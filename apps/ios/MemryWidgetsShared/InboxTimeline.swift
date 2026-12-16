@@ -30,7 +30,7 @@ struct InboxTypeOptions: DynamicOptionsProvider {
     func results() async throws -> ItemCollection<String> {
         ItemCollection {
             ItemSection(items: InboxTypeFilter.allCases.map { filter in
-                IntentItem(filter.rawValue, title: LocalizedStringResource(stringLiteral: filter.title))
+                IntentItem(filter.rawValue, title: .verbatim(filter.title))
             })
         }
     }

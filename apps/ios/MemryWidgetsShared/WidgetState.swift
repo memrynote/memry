@@ -92,10 +92,10 @@ enum WidgetMessage: Equatable, Sendable {
 }
 
 enum WidgetCopy {
-    static let openMemry = "Open Memry"
-    static let update = "Open Memry to update"
+    static let openMemry = String(localized: "Open Memry")
+    static let update = String(localized: "Open Memry to update")
 
     static func moduleOff(_ module: WidgetModule) -> String {
-        "\(module.title) is turned off"
+        String(localized: "\(module.title) is turned off")
     }
 }

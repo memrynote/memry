@@ -17,8 +17,8 @@ enum NoteRowStyle: String, CaseIterable, Identifiable {
 
     var label: String {
         switch self {
-        case .compact: "Compact"
-        case .detailed: "Detailed"
+        case .compact: String(localized: "Compact", comment: "Notes list row style")
+        case .detailed: String(localized: "Detailed", comment: "Notes list row style")
         }
     }
 }

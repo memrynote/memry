@@ -344,22 +344,28 @@ extension TasksStore {
 }
 
 extension TasksCopy {
-    static let detailEmpty = "Empty"
-    static let detailLinked = "Linked"
-    static let detailAddTag = "Tag"
-    static let detailLinkItem = "Link note or file"
-    static let detailChangeStart = "Change start date"
-    static let detailOpenParent = "Open parent task"
-    static let detailChangeParent = "Change parent task"
+    static let detailEmpty = String(localized: "Empty")
+    static let detailLinked = String(localized: "Linked")
+    static let detailAddTag = String(localized: "Tag", comment: "Button: add a tag to the task")
+    static let detailLinkItem = String(localized: "Link note or file")
+    static let detailChangeStart = String(localized: "Change start date")
+    static let detailOpenParent = String(localized: "Open parent task")
+    static let detailChangeParent = String(localized: "Change parent task")
 
-    static func detailStarts(_ day: String) -> String { "Starts \(day)" }
+    static func detailStarts(_ day: String) -> String { String(localized: "Starts \(day)") }
 
-    static func detailParentLabel(_ title: String?) -> String { "Parent task: \(title ?? "none")" }
+    static func detailParentLabel(_ title: String?) -> String {
+        title.map { String(localized: "Parent task: \($0)") } ?? String(localized: "Parent task: none")
+    }
 
     static func detailWhenLabel(_ due: String?, repeats: Bool, reminders: Int) -> String {
-        var parts = [due.map { "Due \($0)" } ?? rowRepeats]
-        if repeats, due != nil { parts.append(rowRepeats) }
-        if reminders > 0 { parts.append(whenReminderCount(reminders)) }
-        return parts.joined(separator: ", ")
+        var label = due.map { String(localized: "Due \($0)", comment: "VoiceOver: the task's due day") } ?? rowRepeats
+        if repeats, due != nil {
+            label = String(localized: "\(label), \(rowRepeats)", comment: "Two VoiceOver phrases")
+        }
+        if reminders > 0 {
+            label = String(localized: "\(label), \(whenReminderCount(reminders))", comment: "Two VoiceOver phrases")
+        }
+        return label
     }
 }

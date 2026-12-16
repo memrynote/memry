@@ -488,16 +488,16 @@ struct NodeAnchor: Sendable, Equatable {
 
     static let moved = UserFacingError(
         code: "editor.nodeMoved",
-        title: "The text around it changed in another pane, so it went at the end of the paragraph.",
-        guidance: "Nothing was lost. Move it where you want it.",
+        title: String(localized: "The text around it changed in another pane, so it went at the end of the paragraph."),
+        guidance: String(localized: "Nothing was lost. Move it where you want it."),
         recourse: .blocked,
         isUserVisible: true
     )
 
     static let gone = UserFacingError(
         code: "editor.nodeGone",
-        title: "The text around it changed in another pane, so it was not put back.",
-        guidance: "Nothing was lost. Add it again where you want it.",
+        title: String(localized: "The text around it changed in another pane, so it was not put back."),
+        guidance: String(localized: "Nothing was lost. Add it again where you want it."),
         recourse: .blocked,
         isUserVisible: true
     )

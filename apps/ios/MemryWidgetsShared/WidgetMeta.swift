@@ -12,10 +12,10 @@ enum WidgetModule: String, CaseIterable, Sendable {
     /// The tab's title in the app.
     var title: String {
         switch self {
-        case .inbox: "Inbox"
-        case .journal: "Journal"
-        case .tasks: "Tasks"
-        case .calendar: "Calendar"
+        case .inbox: String(localized: "Inbox")
+        case .journal: String(localized: "Journal")
+        case .tasks: String(localized: "Tasks")
+        case .calendar: String(localized: "Calendar")
         }
     }
 

@@ -234,8 +234,8 @@ final class CalendarEventKitStore {
 }
 
 extension CalendarCopy {
-    static let eventKitOn = "On"
-    static let eventKitOff = "Off"
-    static let eventKitDenied = "No access"
-    static let eventKitWriteOnly = "Add-only access"
+    static let eventKitOn = String(localized: "On", comment: "Status: this device's calendars are shown")
+    static let eventKitOff = String(localized: "Off", comment: "Status: this device's calendars are not shown")
+    static let eventKitDenied = String(localized: "No access")
+    static let eventKitWriteOnly = String(localized: "Add-only access")
 }

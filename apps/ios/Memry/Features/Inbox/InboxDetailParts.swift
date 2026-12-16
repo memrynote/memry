@@ -272,12 +272,14 @@ enum InboxPanelText {
         if let title, !title.isEmpty { return type == "journal" ? InboxCopy.journalTitle(title) : title }
         switch type {
         case "journal": return InboxCopy.journalTitle(id)
-        case "task": return "Task"
-        default: return "Note"
+        case "task": return String(localized: "Task", comment: "Reminder target kind: a task")
+        default: return String(localized: "Note", comment: "Reminder target kind: a note")
         }
     }
 
     static func unopenable(_ type: String) -> String {
-        type == "journal" ? "Journal days open on another device for now." : "Open it from Notes on this \(ThisDevice.noun)."
+        type == "journal"
+            ? String(localized: "Journal days open on another device for now.")
+            : String(localized: "Open it from Notes on this \(ThisDevice.noun).")
     }
 }

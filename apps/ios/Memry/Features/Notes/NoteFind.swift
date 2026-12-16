@@ -75,7 +75,11 @@ struct NoteFindView: View {
                         .font(Tokens.Typography.supporting.font)
                         .foregroundStyle(Tokens.Text.secondary.color)
                 } else {
-                    Text("\(matches.count) \(matches.count == 1 ? "match" : "matches")")
+                    Text(
+                        matches.count == 1
+                            ? String(localized: "1 match")
+                            : String(localized: "\(matches.count) matches")
+                    )
                         .font(Tokens.Typography.caption.font)
                         .foregroundStyle(Tokens.Text.secondary.color)
 

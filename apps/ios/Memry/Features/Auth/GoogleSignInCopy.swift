@@ -20,8 +20,7 @@ import Foundation
 //
 // **Voice**: `DESIGN.md` §"Copy and trust" and §"Error copy, in detail". No
 // payload of any kind reaches a sentence here — not the account, not the
-// provider's own message, not the code. Literals, not a localization
-// catalogue: localization is out of scope for phase 4 (spec-defect 98).
+// provider's own message, not the code.
 
 /// Every way a Google sign-in can end other than with an ID token.
 ///
@@ -68,20 +67,26 @@ extension GoogleSignInFailure {
         case .notConfigured:
             copy(
                 "googleSignIn.notConfigured",
-                "Signing in with Google is not available in this build of Memry.",
-                "You can sign in with your email address instead.",
+                String(localized: "Signing in with Google is not available in this build of Memry."),
+                String(localized: "You can sign in with your email address instead."),
                 .blocked
             )
         case .userCancelled:
             // `DESIGN.md`: only the user's own cancellation is silent, and
             // silent means not alerted, never not known — it keeps a title and
             // a code so it still reaches the log.
-            copy("googleSignIn.cancelled", "Google sign-in was cancelled.", nil, .retry, visible: false)
+            copy(
+                "googleSignIn.cancelled",
+                String(localized: "Google sign-in was cancelled."),
+                nil,
+                .retry,
+                visible: false
+            )
         case .callbackUnreadable:
             copy(
                 "googleSignIn.callbackUnreadable",
-                "Memry could not read Google's answer.",
-                "Nothing was signed in. Try again, or sign in with your email address instead.",
+                String(localized: "Memry could not read Google's answer."),
+                String(localized: "Nothing was signed in. Try again, or sign in with your email address instead."),
                 .retry
             )
         case .stateMismatch:
@@ -91,29 +96,31 @@ extension GoogleSignInFailure {
             // can show it.
             copy(
                 "googleSignIn.stateMismatch",
-                "That Google sign-in did not belong to this attempt.",
-                "Nothing was signed in. Start the sign-in again.",
+                String(localized: "That Google sign-in did not belong to this attempt."),
+                String(localized: "Nothing was signed in. Start the sign-in again."),
                 .retry
             )
         case .providerRefused:
             copy(
                 "googleSignIn.providerRefused",
-                "Google would not complete the sign-in.",
-                "Nothing was signed in. You can try again, or sign in with your email address instead.",
+                String(localized: "Google would not complete the sign-in."),
+                String(
+                    localized: "Nothing was signed in. You can try again, or sign in with your email address instead."
+                ),
                 .retry
             )
         case .browserUnavailable:
             copy(
                 "googleSignIn.browserUnavailable",
-                "Memry could not open the Google sign-in window.",
-                "Nothing was signed in. Try again, or sign in with your email address instead.",
+                String(localized: "Memry could not open the Google sign-in window."),
+                String(localized: "Nothing was signed in. Try again, or sign in with your email address instead."),
                 .retry
             )
         case .transportFailed:
             copy(
                 "googleSignIn.transportFailed",
-                "Memry could not reach Google.",
-                "Nothing was signed in. Check your connection and try again.",
+                String(localized: "Memry could not reach Google."),
+                String(localized: "Nothing was signed in. Check your connection and try again."),
                 .retryLater
             )
         case let .tokenExchangeRefused(status):
@@ -125,23 +132,25 @@ extension GoogleSignInFailure {
             if status >= 500 {
                 copy(
                     "googleSignIn.tokenExchangeUnavailable",
-                    "Google could not finish the sign-in just now.",
-                    "Nothing was signed in. It is worth trying again shortly.",
+                    String(localized: "Google could not finish the sign-in just now."),
+                    String(localized: "Nothing was signed in. It is worth trying again shortly."),
                     .retryLater
                 )
             } else {
                 copy(
                     "googleSignIn.tokenExchangeRefused",
-                    "Google refused to finish this sign-in.",
-                    "Nothing was signed in. Start the sign-in again, or use your email address instead.",
+                    String(localized: "Google refused to finish this sign-in."),
+                    String(
+                        localized: "Nothing was signed in. Start the sign-in again, or use your email address instead."
+                    ),
                     .blocked
                 )
             }
         case .tokenExchangeUnreadable:
             copy(
                 "googleSignIn.tokenExchangeUnreadable",
-                "Google's answer was not one Memry could use.",
-                "Nothing was signed in. Try again, or sign in with your email address instead.",
+                String(localized: "Google's answer was not one Memry could use."),
+                String(localized: "Nothing was signed in. Try again, or sign in with your email address instead."),
                 .retry
             )
         }

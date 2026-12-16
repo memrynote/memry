@@ -32,7 +32,10 @@ struct NoteNamesLine: View {
         .onChange(of: adding) { _, isAdding in
             if isAdding { draft = "" }
         }
-        .alert(editing == nil ? "Add another name" : "Edit name", isPresented: prompting) {
+        .alert(
+            editing == nil ? String(localized: "Add another name") : String(localized: "Edit name"),
+            isPresented: prompting
+        ) {
             TextField("Another name", text: $draft)
                 .accessibilityLabel("Another name for this note")
             Button("Save") { commit(draft) }

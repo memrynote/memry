@@ -19,7 +19,7 @@ struct FieldGroup<Content: View>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Tokens.Space.small) {
-            Text(label.uppercased())
+            Text(label.localizedUppercase)
                 .font(Tokens.Typography.caption.font)
                 .tracking(1)
                 .foregroundStyle(Tokens.Text.secondary.color)

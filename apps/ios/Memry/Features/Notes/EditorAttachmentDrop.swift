@@ -96,16 +96,16 @@ extension NoteAttachmentComposer {
 extension ErrorMapping {
     static let droppedFileUnreadable = UserFacingError(
         code: "attachment.dropUnreadable",
-        title: "Memry could not read a dropped file.",
-        guidance: "Drop it again, or add it with Choose File.",
+        title: String(localized: "Memry could not read a dropped file."),
+        guidance: String(localized: "Drop it again, or add it with Choose File."),
         recourse: .retry,
         isUserVisible: true
     )
 
     static let droppedNotFile = UserFacingError(
         code: "attachment.dropNotFile",
-        title: "Memry can only attach files here.",
-        guidance: "Drop text on its own to insert it.",
+        title: String(localized: "Memry can only attach files here."),
+        guidance: String(localized: "Drop text on its own to insert it."),
         recourse: .retry,
         isUserVisible: true
     )
@@ -113,7 +113,9 @@ extension ErrorMapping {
     /// A batch's refusals in one alert: the first one's words, after how
     /// many of the files were not added.
     static func notAdded(_ refused: Int, of total: Int, _ first: UserFacingError) -> UserFacingError {
-        let count = refused == 1 ? "1 of \(total) files wasn't added." : "\(refused) of \(total) files weren't added."
+        let count = refused == 1
+            ? String(localized: "1 of \(total) files wasn't added.")
+            : String(localized: "\(refused) of \(total) files weren't added.")
         return UserFacingError(
             code: first.code,
             title: first.title,
@@ -128,8 +130,10 @@ extension ErrorMapping {
     static func noteDropMissedItsLine(_ count: Int) -> UserFacingError {
         UserFacingError(
             code: "editor.dropNoteMissedLine",
-            title: count == 1 ? "The dropped note wasn't linked." : "The \(count) dropped notes weren't linked.",
-            guidance: "Another line took the caret first. Drop the note again.",
+            title: count == 1
+                ? String(localized: "The dropped note wasn't linked.")
+                : String(localized: "The \(count) dropped notes weren't linked."),
+            guidance: String(localized: "Another line took the caret first. Drop the note again."),
             recourse: .blocked,
             isUserVisible: true
         )
@@ -139,8 +143,10 @@ extension ErrorMapping {
     static func notesNotLinked(_ count: Int) -> UserFacingError {
         UserFacingError(
             code: "editor.dropNoteMissing",
-            title: count == 1 ? "A dropped note isn't in this vault." : "\(count) dropped notes aren't in this vault.",
-            guidance: "Only notes from this vault can be linked.",
+            title: count == 1
+                ? String(localized: "A dropped note isn't in this vault.")
+                : String(localized: "\(count) dropped notes aren't in this vault."),
+            guidance: String(localized: "Only notes from this vault can be linked."),
             recourse: .blocked,
             isUserVisible: true
         )

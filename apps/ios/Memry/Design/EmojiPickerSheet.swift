@@ -25,14 +25,14 @@ struct EmojiCategory: Identifiable, Equatable, Sendable {
 
     var title: String {
         switch id {
-        case "people": "Smileys & people"
-        case "nature": "Animals & nature"
-        case "foods": "Food & drink"
-        case "activity": "Activity"
-        case "places": "Travel & places"
-        case "objects": "Objects"
-        case "symbols": "Symbols"
-        case "flags": "Flags"
+        case "people": String(localized: "Smileys & people")
+        case "nature": String(localized: "Animals & nature")
+        case "foods": String(localized: "Food & drink")
+        case "activity": String(localized: "Activity", comment: "Emoji category: sports and activities")
+        case "places": String(localized: "Travel & places")
+        case "objects": String(localized: "Objects", comment: "Emoji category: objects")
+        case "symbols": String(localized: "Symbols", comment: "Emoji category: symbols")
+        case "flags": String(localized: "Flags")
         default: id.capitalized
         }
     }

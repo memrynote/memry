@@ -17,10 +17,10 @@ enum ReadwiseMarker: String, CaseIterable {
     /// Desktop's `notes.editor.content.readwise` labels.
     var label: String {
         switch self {
-        case .noteStart: "Readwise · syncs automatically"
-        case .noteEnd: "End of Readwise section"
-        case .dayStart: "Readwise · today's highlights"
-        case .dayEnd: "End of Readwise"
+        case .noteStart: String(localized: "Readwise · syncs automatically")
+        case .noteEnd: String(localized: "End of Readwise section")
+        case .dayStart: String(localized: "Readwise · today's highlights")
+        case .dayEnd: String(localized: "End of Readwise")
         }
     }
 

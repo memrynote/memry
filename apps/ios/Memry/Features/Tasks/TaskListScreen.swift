@@ -172,7 +172,7 @@ struct TaskListScreen: View {
                 : "line.3.horizontal.decrease")
                 .accessibilityLabel(TasksCopy.filter)
         }
-        .accessibilityValue(count > 0 ? "\(count) \(TasksCopy.activeFilterCount)" : "")
+        .accessibilityValue(count > 0 ? TasksCopy.activeFilters(count) : "")
         .accessibilityIdentifier("tasks.filterButton")
     }
 

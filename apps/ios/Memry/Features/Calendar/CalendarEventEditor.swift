@@ -206,5 +206,5 @@ struct CalendarEventEditor: View {
 }
 
 extension CalendarCopy {
-    static let durationLabel = "Duration"
+    static let durationLabel = String(localized: "Duration")
 }

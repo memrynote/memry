@@ -90,7 +90,7 @@ struct MoveBlockPicker: View {
                         .frame(width: Tokens.Space.inset)
                         .accessibilityHidden(true)
                         VStack(alignment: .leading, spacing: 0) {
-                            Text(note.title.isEmpty ? "Untitled" : note.title)
+                            Text(note.title.isEmpty ? String(localized: "Untitled") : note.title)
                                 .lineLimit(1)
                             if let folder = note.folderPath, !folder.isEmpty {
                                 Text(folder)

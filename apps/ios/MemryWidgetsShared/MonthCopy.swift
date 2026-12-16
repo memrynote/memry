@@ -4,8 +4,8 @@ import Foundation
 // holds no vault text.
 
 enum MonthCopy {
-    static let name = "Month"
-    static let description = "This month at a glance, beside today's events."
+    static let name = String(localized: "Month", comment: "Widget name: the month calendar")
+    static let description = String(localized: "This month at a glance, beside today's events.")
 
     /// "November 2026".
     static func title(_ day: String) -> String {
@@ -27,8 +27,8 @@ enum MonthCopy {
         let date = CalendarDates.start(of: day).formatted(.dateTime.weekday(.wide).month(.wide).day())
         switch count {
         case 0: return date
-        case 1: return "\(date), 1 event"
-        default: return "\(date), \(count) events"
+        case 1: return String(localized: "\(date), 1 event")
+        default: return String(localized: "\(date), \(count) events")
         }
     }
 }

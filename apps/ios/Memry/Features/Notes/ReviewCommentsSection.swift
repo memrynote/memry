@@ -18,7 +18,7 @@ struct ReviewCommentsSection: View {
     var body: some View {
         if !comments.isEmpty {
             VStack(alignment: .leading, spacing: Tokens.Space.medium) {
-                Text("Review")
+                Text("Review", comment: "Section heading (noun): the note's review comments")
                     .font(Tokens.Typography.sectionTitle.font)
                     .foregroundStyle(Tokens.Text.primary.color)
                     .accessibilityAddTraits(.isHeader)
@@ -36,10 +36,10 @@ private struct ReviewCommentRow: View {
 
     private var kindLabel: String {
         switch comment.kind {
-        case .addition: "Suggested insertion"
-        case .deletion: "Suggested deletion"
-        case .substitution: "Suggested replacement"
-        case .comment: "Comment"
+        case .addition: String(localized: "Suggested insertion")
+        case .deletion: String(localized: "Suggested deletion")
+        case .substitution: String(localized: "Suggested replacement")
+        case .comment: String(localized: "Comment", comment: "Label (noun): a review comment")
         }
     }
 

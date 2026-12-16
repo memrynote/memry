@@ -66,24 +66,30 @@ extension EnvironmentValues {
 }
 
 enum WhiteboardCopy {
-    static let title = "Whiteboard"
-    static let untitled = "Untitled whiteboard"
-    static let loading = "Loading whiteboard…"
-    static let noCanvas = "This whiteboard has no canvas. Remove the block, or add a new one with /whiteboard."
-    static let missingTitle = "This whiteboard is not available"
-    static let missingBody = "Its canvas was deleted, or has not reached this device yet. If it is still syncing, it appears here on its own."
-    static let unreadableTitle = "This whiteboard cannot be opened here"
-    static let unreadableBody = "Its canvas file is missing from the vault or cannot be read on this device. Nothing was deleted."
-    static let loadFailed = "Could not load this whiteboard. The drawing itself is untouched."
-    static let createFailed = "Could not create the whiteboard. Nothing was added to the note."
-    static let saveFailed = "The drawing is still on the board. Try Done again."
-    static let empty = "Empty board. Tap to draw."
-    static let image = "Image"
+    static let title = String(localized: "Whiteboard")
+    static let untitled = String(localized: "Untitled whiteboard")
+    static let loading = String(localized: "Loading whiteboard…")
+    static let noCanvas =
+        String(localized: "This whiteboard has no canvas. Remove the block, or add a new one with /whiteboard.")
+    static let missingTitle = String(localized: "This whiteboard is not available")
+    static let missingBody =
+        String(localized: "Its canvas was deleted, or has not reached this device yet. If it is still syncing, it appears here on its own.")
+    static let unreadableTitle = String(localized: "This whiteboard cannot be opened here")
+    static let unreadableBody =
+        String(localized: "Its canvas file is missing from the vault or cannot be read on this device. Nothing was deleted.")
+    static let loadFailed = String(localized: "Could not load this whiteboard. The drawing itself is untouched.")
+    static let createFailed = String(localized: "Could not create the whiteboard. Nothing was added to the note.")
+    static let saveFailed = String(localized: "The drawing is still on the board. Try Done again.")
+    static let empty = String(localized: "Empty board. Tap to draw.")
+    /// A title and its body as one message, where only one line shows.
+    static let missingFull = String(localized: "\(missingTitle). \(missingBody)")
+    static let unreadableFull = String(localized: "\(unreadableTitle). \(unreadableBody)")
+    static let image = String(localized: "Image", comment: "Label (noun): an image on a whiteboard")
 
     /// Desktop's `editor.whiteboard.noteName` / `defaultName`.
     static func name(forNote title: String?) -> String {
         let trimmed = title?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return trimmed.isEmpty ? Self.title : "\(trimmed) whiteboard"
+        return trimmed.isEmpty ? Self.title : String(localized: "\(trimmed) whiteboard")
     }
 }
 
@@ -147,7 +153,7 @@ struct WhiteboardBlockView: View {
             case let .unreadable(title):
                 WhiteboardNotice(
                     title: title ?? WhiteboardCopy.unreadableTitle,
-                    message: title == nil ? WhiteboardCopy.unreadableBody : "\(WhiteboardCopy.unreadableTitle). \(WhiteboardCopy.unreadableBody)"
+                    message: title == nil ? WhiteboardCopy.unreadableBody : WhiteboardCopy.unreadableFull
                 )
             case let .ready(title, scene):
                 let name = title.flatMap { $0.isEmpty ? nil : $0 } ?? WhiteboardCopy.untitled
@@ -180,7 +186,11 @@ private struct WhiteboardCard: View {
         .contentShape(Rectangle())
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Whiteboard, \(title)")
-        .accessibilityValue(scene.elements.isEmpty ? "Empty" : "\(scene.elements.count) shapes")
+        .accessibilityValue(
+            scene.elements.isEmpty
+                ? String(localized: "Empty", comment: "VoiceOver: a whiteboard with no shapes")
+                : String(localized: "\(scene.elements.count) shapes")
+        )
         .accessibilityAddTraits(.isButton)
     }
 }

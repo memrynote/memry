@@ -27,7 +27,7 @@ struct DiagramBlockView: View {
             .contentShape(Rectangle())
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Diagram")
-            .accessibilityValue(source.isEmpty ? "Empty" : source)
+            .accessibilityValue(source.isEmpty ? String(localized: "Empty") : source)
     }
 }
 

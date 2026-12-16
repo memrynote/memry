@@ -82,7 +82,10 @@ struct InboxInsightsView<Header: View>: View {
                 }
                 .frame(height: Tokens.Space.small + 2)
                 .accessibilityHidden(true)
-                Text(types.map { "\(InboxCopy.typePlural($0.itemType)) \($0.count)" }.joined(separator: "   "))
+                Text(types.map { share in
+                    String(localized: "\(InboxCopy.typePlural(share.itemType)) \(Int(share.count))",
+                           comment: "Insights legend entry: capture type and its count")
+                }.joined(separator: "   "))
                     .font(Tokens.Typography.caption.font)
                     .foregroundStyle(Tokens.Text.secondary.color)
             }
@@ -132,9 +135,14 @@ enum InboxInsightsFormat {
     /// `formatAvgTime`: —, 45m, 3.5h, 1.4d.
     static func avgTime(_ minutes: Int) -> String {
         if minutes <= 0 { return "—" }
-        if minutes < 60 { return "\(minutes)m" }
-        if minutes < 1440 { return String(format: "%.1fh", Double(minutes) / 60) }
-        return String(format: "%.1fd", Double(minutes) / 1440)
+        if minutes < 60 { return String(localized: "\(minutes)m", comment: "Duration in minutes, abbreviated") }
+        let oneDecimal = FloatingPointFormatStyle<Double>.number.precision(.fractionLength(1)).grouping(.never)
+        if minutes < 1440 {
+            let hours = (Double(minutes) / 60).formatted(oneDecimal)
+            return String(localized: "\(hours)h", comment: "Duration in hours, abbreviated")
+        }
+        let days = (Double(minutes) / 1440).formatted(oneDecimal)
+        return String(localized: "\(days)d", comment: "Duration in days, abbreviated")
     }
 
     /// Where a filing went: the folder, or what it became.
@@ -154,7 +162,11 @@ enum InboxInsightsFormat {
 struct InboxHeatmap: View {
     let pattern: InboxPatternRecord?
     private let hours = [6, 8, 10, 12, 14, 16, 18, 20, 22]
-    private let days = ["M", "T", "W", "T", "F", "S", "S"]
+    /// Monday first; the symbols list starts on Sunday.
+    private let days: [String] = {
+        let symbols = Calendar.current.veryShortStandaloneWeekdaySymbols
+        return Array(symbols.dropFirst()) + symbols.prefix(1)
+    }()
 
     var body: some View {
         let grid = pattern?.heatmap ?? []
@@ -188,7 +200,7 @@ struct InboxHeatmap: View {
 
     private var peakText: String {
         guard let day = pattern?.peakDay, let hour = pattern?.peakHour else { return InboxCopy.noCapturesYet }
-        let names = Calendar(identifier: .gregorian).weekdaySymbols
+        let names = Calendar.current.weekdaySymbols
         let name = names[(Int(day) + 1) % 7]
         return InboxCopy.peak(name, String(format: "%02d:00", Int(hour)), String(format: "%02d:00", min(Int(hour) + 2, 24)))
     }

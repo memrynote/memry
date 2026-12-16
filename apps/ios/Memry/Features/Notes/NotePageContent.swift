@@ -268,7 +268,9 @@ struct NotePageContent<EmptyBody: View>: View {
         )
         // On a view that is always present, like the inline tag sync above.
         .alert(
-            editorModel.notes == nil ? "There is no note called \u{201c}\(brokenLink ?? "")\u{201d}" : "Create note?",
+            editorModel.notes == nil
+                ? String(localized: "There is no note called \u{201c}\(brokenLink ?? "")\u{201d}")
+                : String(localized: "Create note?"),
             isPresented: Binding(get: { brokenLink != nil }, set: { if !$0 { brokenLink = nil } }),
             presenting: brokenLink
         ) { title in

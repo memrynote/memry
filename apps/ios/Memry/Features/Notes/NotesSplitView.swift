@@ -141,7 +141,7 @@ struct NotesSplitView: View {
             QuickCaptureToolbarItem()
             ToolbarItem(placement: .topBarTrailing) { NotesViewMenu(sort: $sort) }
         }
-        .notesCreate(model, in: nil, place: "At the top of this vault.", open: open)
+        .notesCreate(model, in: nil, place: String(localized: "At the top of this vault."), open: open)
     }
 
     @ViewBuilder private func list(for scope: NotesScope) -> some View {

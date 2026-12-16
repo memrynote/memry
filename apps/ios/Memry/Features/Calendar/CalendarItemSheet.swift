@@ -237,7 +237,7 @@ struct CalendarEventSheet: View {
             let named = Tokens.Calendar.eventColors.first { $0.name == color }
                 .map { Color(uiColor: AdaptiveColor.RGB(hex: $0.hex).uiColor) }
             if let swatch = named ?? Tokens.Calendar.hue(hex: color)?.rail.color {
-                result.append((CalendarCopy.colorName(color), swatch))
+                result.append((Tokens.colorDisplayName(color), swatch))
             }
         }
         if let location = record?.location, !location.isEmpty { result.append((location, nil)) }

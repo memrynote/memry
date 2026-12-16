@@ -66,7 +66,7 @@ struct SearchHitLabel: View {
                             }
                         }
                     case .journal:
-                        caption("Journal")
+                        caption(String(localized: "Journal", comment: "Search caption: the hit is a journal day"))
                     case nil:
                         EmptyView()
                     }

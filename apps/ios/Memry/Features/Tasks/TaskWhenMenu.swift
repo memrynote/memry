@@ -100,18 +100,18 @@ struct TaskWhenMenu: View {
 }
 
 extension TasksCopy {
-    static let whenTitle = "When"
-    static let whenThisWeekend = "This weekend"
-    static let whenPickDateTime = "Pick date & time…"
-    static let whenNever = "Never"
-    static let whenRemindMe = "Remind me"
-    static let reminderCustom = "Custom…"
+    static let whenTitle = String(localized: "When", comment: "Title: the task's date and time menu")
+    static let whenThisWeekend = String(localized: "This weekend")
+    static let whenPickDateTime = String(localized: "Pick date & time…")
+    static let whenNever = String(localized: "Never")
+    static let whenRemindMe = String(localized: "Remind me")
+    static let reminderCustom = String(localized: "Custom…")
 
     static func whenReminderCount(_ count: Int) -> String {
         switch count {
-        case 0: "None"
-        case 1: "1 set"
-        default: "\(count) set"
+        case 0: String(localized: "None", comment: "Reminder count: no reminders set")
+        case 1: String(localized: "1 set", comment: "Reminder count")
+        default: String(localized: "\(count) set", comment: "Reminder count")
         }
     }
 

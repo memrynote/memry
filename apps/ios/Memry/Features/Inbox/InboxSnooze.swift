@@ -12,12 +12,12 @@ enum InboxSnoozePreset: String, CaseIterable, Identifiable {
 
     var label: String {
         switch self {
-        case .laterToday: "Later today"
-        case .tomorrow: "Tomorrow"
-        case .thisWeekend: "This weekend"
-        case .nextWeek: "Next week"
-        case .inOneHour: "In 1 hour"
-        case .inTwoHours: "In 2 hours"
+        case .laterToday: String(localized: "Later today")
+        case .tomorrow: String(localized: "Tomorrow", comment: "Snooze preset: until tomorrow")
+        case .thisWeekend: String(localized: "This weekend")
+        case .nextWeek: String(localized: "Next week")
+        case .inOneHour: String(localized: "In 1 hour")
+        case .inTwoHours: String(localized: "In 2 hours")
         }
     }
 
@@ -76,7 +76,8 @@ enum InboxSnoozePreset: String, CaseIterable, Identifiable {
         let target = date(now: now, calendar: calendar)
         let time = target.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits))
         if calendar.isDate(target, inSameDayAs: now) { return time }
-        return "\(target.formatted(.dateTime.weekday(.abbreviated))) \(time)"
+        let weekday = target.formatted(.dateTime.weekday(.abbreviated))
+        return String(localized: "\(weekday) \(time)", comment: "Snooze preset time: weekday and time")
     }
 }
 
@@ -89,10 +90,14 @@ enum InboxSnoozeFormat {
             [.day], from: calendar.startOfDay(for: now), to: calendar.startOfDay(for: date)
         ).day ?? 0
         switch days {
-        case 0: return "Today at \(time)"
-        case 1: return "Tomorrow at \(time)"
-        case 2 ..< 7: return "\(date.formatted(.dateTime.weekday(.wide))) at \(time)"
-        default: return "\(date.formatted(.dateTime.month(.abbreviated).day())), \(time)"
+        case 0: return String(localized: "Today at \(time)")
+        case 1: return String(localized: "Tomorrow at \(time)")
+        case 2 ..< 7:
+            let weekday = date.formatted(.dateTime.weekday(.wide))
+            return String(localized: "\(weekday) at \(time)", comment: "Snooze until: weekday at time")
+        default:
+            let day = date.formatted(.dateTime.month(.abbreviated).day())
+            return String(localized: "\(day), \(time)", comment: "Snooze until: date, time")
         }
     }
 }

@@ -12,8 +12,10 @@ extension ErrorMapping {
         let reply = serverCode(code).map { "\(status) \($0)" } ?? "\(status)"
         return UserFacingError(
             code: "api.statusRefused",
-            title: "The Memry server refused that request.",
-            guidance: "Repeating it will not change the answer. Updating Memry may fix it. Server reply: \(reply).",
+            title: String(localized: "The Memry server refused that request."),
+            guidance: String(localized: """
+                Repeating it will not change the answer. Updating Memry may fix it. Server reply: \(reply).
+                """),
             recourse: .blocked,
             isUserVisible: true
         )
@@ -59,9 +61,12 @@ extension ErrorMapping {
     static func userFacing(_ error: VaultPlanFull) -> UserFacingError {
         UserFacingError(
             code: "api.vaultLimitReached",
-            title: "\u{201C}\(error.vaultName)\u{201D} is not syncing: your plan has no room for another synced vault.",
-            guidance: "It stays on this \(ThisDevice.noun). "
-                + "Choose a larger plan, or delete a vault you no longer sync.",
+            title: String(localized: """
+                \u{201C}\(error.vaultName)\u{201D} is not syncing: your plan has no room for another synced vault.
+                """),
+            guidance: String(localized: """
+                It stays on this \(ThisDevice.noun). Choose a larger plan, or delete a vault you no longer sync.
+                """),
             recourse: .blocked,
             isUserVisible: true
         )

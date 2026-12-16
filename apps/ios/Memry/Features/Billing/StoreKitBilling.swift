@@ -16,7 +16,13 @@ import StoreKit
 enum PaidPlan: String, CaseIterable, Sendable {
     case plus, pro, believer
 
-    var title: String { rawValue.prefix(1).uppercased() + rawValue.dropFirst() }
+    var title: String {
+        switch self {
+        case .plus: String(localized: "Plus", comment: "Plan name")
+        case .pro: String(localized: "Pro", comment: "Plan name")
+        case .believer: String(localized: "Believer", comment: "Plan name")
+        }
+    }
 }
 
 /// How often a plan bills.

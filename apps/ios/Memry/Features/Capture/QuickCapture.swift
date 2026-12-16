@@ -21,9 +21,9 @@ enum CaptureKind: String, CaseIterable, Identifiable, Sendable {
     var title: String {
         switch self {
         case .inbox: InboxCopy.title
-        case .task: "Task"
-        case .note: "Note"
-        case .journal: "Journal"
+        case .task: String(localized: "Task")
+        case .note: String(localized: "Note")
+        case .journal: String(localized: "Journal")
         }
     }
 
@@ -172,25 +172,27 @@ final class QuickCapture {
 }
 
 enum QuickCaptureCopy {
-    static let placeholder = "What's on your mind?"
-    static let journalPlaceholder = "Add to today"
-    static let send = "Save"
-    static let failed = "This did not save. Your text is still here."
-    static let alreadyInInbox = "Already in Inbox"
-    static let view = "View"
-    static let add = "New"
+    static let placeholder = String(localized: "What's on your mind?")
+    static let journalPlaceholder = String(localized: "Add to today")
+    static let send = String(localized: "Save", comment: "Button: file the quick capture")
+    static let failed = String(localized: "This did not save. Your text is still here.")
+    static let alreadyInInbox = String(localized: "Already in Inbox")
+    static let view = String(
+        localized: "capture.view.action", defaultValue: "View", comment: "Button (verb): open the item just captured"
+    )
+    static let add = String(localized: "New", comment: "Button: open quick capture")
     /// The menu bar's name for ⇧⌘N.
-    static let commandTitle = "Quick Capture"
-    static let addHint = "Writes something down and files it"
-    static let addToJournal = "Add to today"
-    static let addToJournalHint = "Adds a line to today's journal entry"
+    static let commandTitle = String(localized: "Quick Capture")
+    static let addHint = String(localized: "Writes something down and files it")
+    static let addToJournal = String(localized: "Add to today")
+    static let addToJournalHint = String(localized: "Adds a line to today's journal entry")
 
     static func added(to kind: CaptureKind) -> String {
         switch kind {
-        case .inbox: "Added to Inbox"
-        case .task: "Added to Tasks"
-        case .note: "Added to Notes"
-        case .journal: "Added to today's journal"
+        case .inbox: String(localized: "Added to Inbox")
+        case .task: String(localized: "Added to Tasks")
+        case .note: String(localized: "Added to Notes")
+        case .journal: String(localized: "Added to today's journal")
         }
     }
 }

@@ -32,7 +32,7 @@ struct BacklinkEntry: Equatable, Identifiable {
             // Desktop's own label for a link that is not a sentence the user
             // wrote.
             ? "\(row.targetTitle) → \(row.sourceTitle)"
-            : (row.sourceTitle.isEmpty ? "Untitled note" : row.sourceTitle)
+            : (row.sourceTitle.isEmpty ? String(localized: "Untitled note") : row.sourceTitle)
         return BacklinkEntry(id: row.sourceId, title: title, destination: .note(NoteRoute(id: row.sourceId)))
     }
 }
@@ -182,11 +182,15 @@ struct BacklinkOrderPicker: View {
     }
 
     private static let orders: [(BacklinkOrder, String)] = [
-        (.recent, "Recent"), (.title, "Title"), (.oldest, "Oldest"),
+        (.recent, String(
+            localized: "backlinks.order.recent", defaultValue: "Recent", comment: "Backlink order: most recent first"
+        )),
+        (.title, String(localized: "Title", comment: "Backlink order: by note title")),
+        (.oldest, String(localized: "Oldest", comment: "Backlink order: oldest first")),
     ]
 
     private func name(_ order: BacklinkOrder) -> String {
-        Self.orders.first { $0.0 == order }?.1 ?? "Recent"
+        Self.orders.first { $0.0 == order }?.1 ?? Self.orders[0].1
     }
 }
 

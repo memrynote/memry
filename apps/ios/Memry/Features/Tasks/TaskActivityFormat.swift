@@ -27,16 +27,14 @@ struct TaskActivityLine: Equatable {
     /// The whole row as one sentence, for VoiceOver (the arrow is decorative).
     var accessibilityText: String {
         let what: String
-        if let summary {
-            what = "\(label): \(summary)"
-        } else {
-            what = [
-                label,
-                oldText.map(TasksCopy.Detail.activityFrom),
-                newText.map(TasksCopy.Detail.activityTo)
-            ].compactMap(\.self).joined(separator: " ")
+        switch (summary, oldText, newText) {
+        case let (summary?, _, _): what = String(localized: "\(label): \(summary)")
+        case let (nil, old?, new?): what = String(localized: "\(label) from \(old) to \(new)")
+        case let (nil, old?, nil): what = String(localized: "\(label) from \(old)")
+        case let (nil, nil, new?): what = String(localized: "\(label) to \(new)")
+        case (nil, nil, nil): what = label
         }
-        return "\(what) · \(actor) · \(time)"
+        return String(localized: "\(what) · \(actor) · \(time)", comment: "Activity row: change, who, when")
     }
 }
 

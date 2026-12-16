@@ -20,8 +20,7 @@ import MemryCore
 //
 // **Voice**: `DESIGN.md` §"Copy and trust" and §"Error copy, in detail".
 // Concise sentence case, a verb in every action label, no hype, no duration the
-// user cannot use, and no payload of any kind. **Literals, not a localization
-// catalogue**: localization is out of scope for phase 4 (spec-defect 98).
+// user cannot use, and no payload of any kind.
 
 /// One thing the user can ask the core to do from this screen. Each is a
 /// labelled edge in §C.1; there is no action here that is not one.
@@ -57,14 +56,14 @@ enum SignInAction: Equatable, Sendable {
 
     var label: String {
         switch self {
-        case .sendCode: "Send code"
-        case .verify: "Verify"
-        case .resend: "Send a new code"
-        case .registerDevice: "Finish setup"
-        case .renewSetup: "Continue"
-        case .startOver: "Sign in again"
-        case .signInWithGoogle: "Continue with Google"
-        case .abandonProviderSignIn: "Use an email code instead"
+        case .sendCode: String(localized: "Send code")
+        case .verify: String(localized: "Verify")
+        case .resend: String(localized: "Send a new code")
+        case .registerDevice: String(localized: "Finish setup")
+        case .renewSetup: String(localized: "Continue")
+        case .startOver: String(localized: "Sign in again")
+        case .signInWithGoogle: String(localized: "Continue with Google")
+        case .abandonProviderSignIn: String(localized: "Use an email code instead")
         }
     }
 
@@ -78,14 +77,14 @@ enum SignInAction: Equatable, Sendable {
     /// a duration the user cannot use.
     var progressLabel: String {
         switch self {
-        case .sendCode: "Sending your code"
-        case .verify: "Checking your code"
-        case .resend: "Sending a new code"
-        case .registerDevice: "Setting up this \(ThisDevice.noun)"
-        case .renewSetup: "Carrying on"
-        case .startOver: "Signing out"
-        case .signInWithGoogle: "Signing in with Google"
-        case .abandonProviderSignIn: "Going back"
+        case .sendCode: String(localized: "Sending your code")
+        case .verify: String(localized: "Checking your code")
+        case .resend: String(localized: "Sending a new code")
+        case .registerDevice: String(localized: "Setting up this \(ThisDevice.noun)")
+        case .renewSetup: String(localized: "Carrying on")
+        case .startOver: String(localized: "Signing out")
+        case .signInWithGoogle: String(localized: "Signing in with Google")
+        case .abandonProviderSignIn: String(localized: "Going back")
         }
     }
 }
@@ -118,8 +117,8 @@ struct SignInStep: Equatable, Sendable {
         switch state {
         case .signedOut:
             self.init(
-                title: "Sign in to Memry",
-                detail: "Memry emails you a six-digit code. There is no password to remember.",
+                title: String(localized: "Sign in to Memry"),
+                detail: String(localized: "Memry emails you a six-digit code. There is no password to remember."),
                 // T165. The email code stays primary: it is the path that works
                 // in every build, and Google is offered beside it rather than
                 // above it.
@@ -129,8 +128,8 @@ struct SignInStep: Equatable, Sendable {
             // The state carries the address precisely so the shell can say this
             // without keeping its own copy of it.
             self.init(
-                title: "Enter your code",
-                detail: "Memry sent a six-digit code to \(email). Paste it or type it in.",
+                title: String(localized: "Enter your code"),
+                detail: String(localized: "Memry sent a six-digit code to \(email). Paste it or type it in."),
                 field: .code, primary: .verify, secondary: .resend
             )
         // T165: this screen reaches it now. The action is the way **out** —
@@ -139,40 +138,40 @@ struct SignInStep: Equatable, Sendable {
         // a cancelled sign-in before `abandon_provider_sign_in` existed.
         case let .awaitingProviderToken(provider):
             self.init(
-                title: "Waiting for \(provider)",
-                detail: "Finish signing in in the window that opened, or go back and use an email code.",
+                title: String(localized: "Waiting for \(provider)"),
+                detail: Self.providerDetail,
                 field: .absent, primary: .abandonProviderSignIn, secondary: nil
             )
         case .setupPending:
             self.init(
-                title: "Setting up this \(ThisDevice.noun)",
-                detail: "Memry is registering this \(ThisDevice.noun) on your account.",
+                title: String(localized: "Setting up this \(ThisDevice.noun)"),
+                detail: String(localized: "Memry is registering this \(ThisDevice.noun) on your account."),
                 field: .absent, primary: .registerDevice, secondary: nil
             )
         case .setupExpired:
             self.init(
-                title: "That sign-in took a little too long",
-                detail: "Memry can carry on without emailing you another code.",
+                title: String(localized: "That sign-in took a little too long"),
+                detail: String(localized: "Memry can carry on without emailing you another code."),
                 field: .absent, primary: .renewSetup, secondary: nil
             )
         case .registered:
             // The next step is unlocking the vault, which is T152's and T155's.
             // Naming it is better than an action this build cannot perform.
             self.init(
-                title: "You are signed in",
-                detail: "Unlocking your vault on this \(ThisDevice.noun) comes next.",
+                title: String(localized: "You are signed in"),
+                detail: String(localized: "Unlocking your vault on this \(ThisDevice.noun) comes next."),
                 field: .absent, primary: nil, secondary: nil
             )
         case .refreshing:
             self.init(
-                title: "Reconnecting",
-                detail: "Memry is renewing this \(ThisDevice.noun)'s session. Nothing is lost while it does.",
+                title: String(localized: "Reconnecting"),
+                detail: Self.refreshingDetail,
                 field: .absent, primary: nil, secondary: nil
             )
         case .sessionExpired:
             self.init(
-                title: "Your session has expired",
-                detail: "Sign in again to keep using Memry on this \(ThisDevice.noun).",
+                title: String(localized: "Your session has expired"),
+                detail: String(localized: "Sign in again to keep using Memry on this \(ThisDevice.noun)."),
                 field: .absent, primary: .startOver, secondary: nil
             )
         // §C.1: local vault content is removed **before** this is shown. That
@@ -181,12 +180,23 @@ struct SignInStep: Equatable, Sendable {
         // was deleted.
         case .revoked:
             self.init(
-                title: "This \(ThisDevice.noun)'s access was revoked",
-                detail: "Someone removed this \(ThisDevice.noun) from your account. Sign in again to use Memry here.",
+                title: String(localized: "This \(ThisDevice.noun)'s access was revoked"),
+                detail: String(
+                    localized: """
+                        Someone removed this \(ThisDevice.noun) from your account. Sign in again to use Memry here.
+                        """
+                ),
                 field: .absent, primary: .startOver, secondary: nil
             )
         }
     }
+
+    private static let providerDetail = String(
+        localized: "Finish signing in in the window that opened, or go back and use an email code."
+    )
+    private static let refreshingDetail = String(
+        localized: "Memry is renewing this \(ThisDevice.noun)'s session. Nothing is lost while it does."
+    )
 
     private init(
         title: String, detail: String, field: Field,
@@ -213,8 +223,8 @@ enum SignInErrors {
     /// an empty field or as nothing wrong.
     static let codeNotSixDigits = UserFacingError(
         code: "signIn.codeNotSixDigits",
-        title: "A Memry code is six digits.",
-        guidance: "Check the email again and copy the six-digit number from it.",
+        title: String(localized: "A Memry code is six digits."),
+        guidance: String(localized: "Check the email again and copy the six-digit number from it."),
         recourse: .retry,
         isUserVisible: true
     )
@@ -229,8 +239,8 @@ enum SignInErrors {
     /// this screen knows anyway.
     static let codeRequestsSpent = UserFacingError(
         code: "signIn.codeRequestsSpent",
-        title: "Memry has sent all the codes it can to this address for now.",
-        guidance: "Check your inbox, including spam. You can ask for another one later.",
+        title: String(localized: "Memry has sent all the codes it can to this address for now."),
+        guidance: String(localized: "Check your inbox, including spam. You can ask for another one later."),
         recourse: .retryLater,
         isUserVisible: true
     )

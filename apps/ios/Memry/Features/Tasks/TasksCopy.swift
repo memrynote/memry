@@ -3,16 +3,16 @@ import Foundation
 // TP033. The strings the task screens share, mirroring desktop's English
 // `packages/i18n/src/locales/en/tasks.json` (and `common.json` for recurrence).
 //
-// **Literals, not a catalogue** (§5 of the plan; spec-defect 98): every iOS
-// screen keeps its copy in a `*Copy` value so a test can assert which sentence
-// a state produced. A feature screen adds its own strings in an extension of
-// ``TasksCopy`` in its own file, so no two screens edit this one.
+// Every iOS screen keeps its copy, localized through the String Catalog, in a
+// `*Copy` value (§5 of the plan; spec-defect 98) so a test can assert which
+// sentence a state produced. A feature screen adds its own strings in an
+// extension of ``TasksCopy`` in its own file, so no two screens edit this one.
 
 extension TasksCopy {
     // MARK: Tabs (`page.tabs.*`)
 
-    static let tabsLabel = "Task views"
-    static let tabArchived = "Archived"
+    static let tabsLabel = String(localized: "Task views")
+    static let tabArchived = String(localized: "Archived")
 
     static func tabTitle(_ tab: TasksTab) -> String {
         switch tab {
@@ -26,24 +26,24 @@ extension TasksCopy {
 
     // MARK: Page chrome
 
-    static let title = "Tasks"
-    static let viewModeLabel = "View mode"
-    static let listView = "List view"
-    static let kanbanView = "Kanban view"
-    static let allProjects = "All projects"
-    static let searchProjects = "Search projects…"
-    static let addTask = "Add task"
-    static let loading = "Loading…"
+    static let title = String(localized: "Tasks")
+    static let viewModeLabel = String(localized: "View mode")
+    static let listView = String(localized: "List view")
+    static let kanbanView = String(localized: "Kanban view")
+    static let allProjects = String(localized: "All projects")
+    static let searchProjects = String(localized: "Search projects…")
+    static let addTask = String(localized: "Add task")
+    static let loading = String(localized: "Loading…")
 
     // MARK: Priorities (`task.priorityLabels.*`)
 
     static func priorityLabel(_ value: Int64) -> String {
         switch value {
-        case 4: "Urgent"
-        case 3: "High"
-        case 2: "Medium"
-        case 1: "Low"
-        default: "No Priority"
+        case 4: String(localized: "Urgent")
+        case 3: String(localized: "High")
+        case 2: String(localized: "Medium")
+        case 1: String(localized: "Low")
+        default: String(localized: "No Priority")
         }
     }
 
@@ -51,9 +51,9 @@ extension TasksCopy {
 
     static func statusTypeLabel(_ type: String?) -> String {
         switch type {
-        case "done": "Done"
-        case "in_progress": "In Progress"
-        default: "To Do"
+        case "done": String(localized: "task.status.done", defaultValue: "Done", comment: "Task status type: finished")
+        case "in_progress": String(localized: "In Progress")
+        default: String(localized: "To Do")
         }
     }
 
@@ -66,47 +66,47 @@ extension TasksCopy {
     }
 
     private static let groupLabels: [String: String] = [
-        "dueDate.overdue": "Overdue",
-        "dueDate.today": "Today",
-        "dueDate.tomorrow": "Tomorrow",
-        "dueDate.upcoming": "This Week",
-        "dueDate.later": "Later",
-        "dueDate.noDueDate": "No Due Date",
-        "priority.urgent": "Urgent",
-        "priority.high": "High",
-        "priority.medium": "Medium",
-        "priority.low": "Low",
-        "priority.none": "No Priority",
-        "project.none": "No Project",
-        "createdAt.today": "Today",
-        "createdAt.yesterday": "Yesterday",
-        "createdAt.thisWeek": "This Week",
-        "createdAt.earlier": "Earlier",
-        "status.todo": "To Do",
-        "status.in_progress": "In Progress",
-        "status.done": "Done",
-        "status.uncategorized": "Uncategorized",
-        "folder.vaultRoot": "Vault root",
-        "note.none": "No note"
+        "dueDate.overdue": String(localized: "Overdue"),
+        "dueDate.today": String(localized: "Today"),
+        "dueDate.tomorrow": String(localized: "Tomorrow"),
+        "dueDate.upcoming": String(localized: "This Week"),
+        "dueDate.later": String(localized: "Later"),
+        "dueDate.noDueDate": String(localized: "No Due Date"),
+        "priority.urgent": String(localized: "Urgent"),
+        "priority.high": String(localized: "High"),
+        "priority.medium": String(localized: "Medium"),
+        "priority.low": String(localized: "Low"),
+        "priority.none": String(localized: "No Priority"),
+        "project.none": String(localized: "No Project"),
+        "createdAt.today": String(localized: "Today"),
+        "createdAt.yesterday": String(localized: "Yesterday"),
+        "createdAt.thisWeek": String(localized: "This Week"),
+        "createdAt.earlier": String(localized: "Earlier"),
+        "status.todo": String(localized: "To Do"),
+        "status.in_progress": String(localized: "In Progress"),
+        "status.done": statusTypeLabel("done"),
+        "status.uncategorized": String(localized: "Uncategorized"),
+        "folder.vaultRoot": String(localized: "Vault root"),
+        "note.none": String(localized: "No note")
     ]
 
     // MARK: Toasts (`toasts.*`)
 
-    static let undo = "Undo"
-    static let completed = "Task completed!"
-    static let seriesComplete = "Series complete!"
-    static let deleted = "Task deleted"
-    static let archived = "Task archived"
-    static let created = "Task created"
-    static let updated = "Task updated"
+    static let undo = String(localized: "Undo")
+    static let completed = String(localized: "Task completed!")
+    static let seriesComplete = String(localized: "Series complete!")
+    static let deleted = String(localized: "Task deleted")
+    static let archived = String(localized: "Task archived")
+    static let created = String(localized: "Task created")
+    static let updated = String(localized: "Task updated")
 
-    static func nextOccurrence(_ date: String) -> String { "Next occurrence: \(date)" }
+    static func nextOccurrence(_ date: String) -> String { String(localized: "Next occurrence: \(date)") }
 
     static func bulkCompleted(_ count: Int) -> String {
-        count == 1 ? "1 task completed" : "\(count) tasks completed"
+        count == 1 ? String(localized: "1 task completed") : String(localized: "\(count) tasks completed")
     }
 
     // MARK: Sync
 
-    static let syncing = "Syncing…"
+    static let syncing = String(localized: "Syncing…")
 }

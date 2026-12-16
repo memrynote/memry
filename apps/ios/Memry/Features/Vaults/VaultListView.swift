@@ -139,8 +139,13 @@ struct VaultListView: View {
                     EmptyView()
                 case let .choosing(summaries):
                     header(
-                        "Choose a vault",
-                        "This account holds more than one. Memry opens the one you pick on this \(ThisDevice.noun)."
+                        String(localized: "Choose a vault"),
+                        String(
+                            localized: """
+                                This account holds more than one. \
+                                Memry opens the one you pick on this \(ThisDevice.noun).
+                                """
+                        )
                     )
                     VaultChoiceList(summaries: summaries) { summary in
                         Task { await model.open(summary) }
@@ -149,27 +154,34 @@ struct VaultListView: View {
                     // Unreachable in production: both registries list the
                     // local vault, which the signed-in one creates for an
                     // empty account. A retry reads the registry again.
-                    header("Your vault could not be opened", nil)
-                    retry("Try again")
+                    header(String(localized: "Your vault could not be opened"), nil)
+                    retry(String(localized: "Try again"))
                 case .offline:
                     header(
-                        "Connect to the internet to load your vaults",
-                        "This \(ThisDevice.noun) has no vault yet. Memry needs a connection to download one the first time."
+                        String(localized: "Connect to the internet to load your vaults"),
+                        String(
+                            localized: """
+                                This \(ThisDevice.noun) has no vault yet. \
+                                Memry needs a connection to download one the first time.
+                                """
+                        )
                     )
-                    retry("Try again")
+                    retry(String(localized: "Try again"))
                 case let .unreadable(error):
-                    header("Your vaults could not be loaded", nil)
+                    header(String(localized: "Your vaults could not be loaded"), nil)
                     ErrorNotice(error: error, code: nil)
-                    retry("Try again")
+                    retry(String(localized: "Try again"))
                 case let .opened(summary):
                     OpenedVaultNotice(label: VaultLabel(summary))
                     if model.isSwitchable {
-                        retry("Switch vault")
+                        retry(String(localized: "Switch vault"))
                     }
                 case let .failedToOpen(summary, error):
-                    header("\(VaultLabel(summary).text) could not be opened", nil)
+                    header(String(localized: "\(VaultLabel(summary).text) could not be opened"), nil)
                     ErrorNotice(error: error, code: nil)
-                    retry(model.isSwitchable ? "Choose another vault" : "Try again")
+                    retry(
+                        model.isSwitchable ? String(localized: "Choose another vault") : String(localized: "Try again")
+                    )
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -193,9 +205,9 @@ struct VaultListView: View {
     private var workingNotice: some View {
         switch model.phase {
         case .loading:
-            working("Looking for your vaults")
+            working(String(localized: "Looking for your vaults"))
         case let .opening(summary):
-            working("Opening \(VaultLabel(summary).text)")
+            working(String(localized: "Opening \(VaultLabel(summary).text)"))
         default:
             EmptyView()
         }
@@ -248,7 +260,7 @@ private struct RegistryNotice: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Tokens.Space.small) {
             ErrorNotice(error: error, code: nil)
-            Button(isRechecking ? "Checking…" : "Try again", action: recheck)
+            Button(isRechecking ? String(localized: "Checking…") : String(localized: "Try again"), action: recheck)
                 .memrySecondaryAction()
                 .disabled(isRechecking)
         }

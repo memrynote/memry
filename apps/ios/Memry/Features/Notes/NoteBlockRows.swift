@@ -53,7 +53,7 @@ struct ListItemRow: View {
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel(String(text.characters))
-        .accessibilityValue(marker.hasSuffix(".") ? "Item \(marker.dropLast())" : "")
+        .accessibilityValue(marker.hasSuffix(".") ? String(localized: "Item \(String(marker.dropLast()))") : "")
     }
 }
 
@@ -76,7 +76,9 @@ struct ToggleSummaryRow: View {
                 .contentShape(.rect)
                 .onTapGesture(perform: toggle)
                 .accessibilityAddTraits(.isButton)
-                .accessibilityHint(isOpen ? "Hides its contents" : "Shows its contents")
+                .accessibilityHint(
+                    isOpen ? String(localized: "Hides its contents") : String(localized: "Shows its contents")
+                )
         } else {
             row
         }
@@ -94,7 +96,7 @@ struct ToggleSummaryRow: View {
         .accessibilityElement(children: .combine)
         // Said in words: the chevron is the only other cue, and a rotation is
         // never allowed to be the one that carries the state.
-        .accessibilityValue(isOpen ? "Expanded" : "Collapsed")
+        .accessibilityValue(isOpen ? String(localized: "Expanded") : String(localized: "Collapsed"))
     }
 }
 
@@ -149,19 +151,27 @@ struct CalloutKind {
     let hue: String
 
     static let all: [CalloutKind] = [
-        .init(id: "info", name: "Info", symbol: "info.circle", hue: "blue"),
-        .init(id: "warning", name: "Warning", symbol: "exclamationmark.triangle", hue: "yellow"),
-        .init(id: "error", name: "Error", symbol: "xmark.circle", hue: "red"),
-        .init(id: "success", name: "Success", symbol: "checkmark.circle", hue: "green"),
-        .init(id: "note", name: "Note", symbol: "pencil", hue: "blue"),
-        .init(id: "abstract", name: "Summary", symbol: "doc.text", hue: "green"),
-        .init(id: "todo", name: "To-do", symbol: "checklist", hue: "blue"),
-        .init(id: "tip", name: "Tip", symbol: "lightbulb", hue: "brown"),
-        .init(id: "important", name: "Important", symbol: "flag", hue: "pink"),
-        .init(id: "question", name: "Question", symbol: "questionmark.circle", hue: "orange"),
-        .init(id: "example", name: "Example", symbol: "list.bullet", hue: "purple"),
-        .init(id: "quote", name: "Quote", symbol: "quote.opening", hue: "gray"),
-        .init(id: "bug", name: "Bug", symbol: "ladybug", hue: "red"),
+        .init(id: "info", name: String(localized: "Info"), symbol: "info.circle", hue: "blue"),
+        .init(id: "warning", name: String(localized: "Warning"), symbol: "exclamationmark.triangle", hue: "yellow"),
+        .init(id: "error", name: String(localized: "Error"), symbol: "xmark.circle", hue: "red"),
+        .init(id: "success", name: String(localized: "Success"), symbol: "checkmark.circle", hue: "green"),
+        .init(
+            id: "note",
+            name: String(
+                localized: "callout.note", defaultValue: "Note", comment: "Callout type: an informational note"
+            ),
+            symbol: "pencil", hue: "blue"
+        ),
+        .init(id: "abstract", name: String(localized: "Summary"), symbol: "doc.text", hue: "green"),
+        .init(id: "todo", name: String(localized: "To-do"), symbol: "checklist", hue: "blue"),
+        .init(id: "tip", name: String(localized: "Tip"), symbol: "lightbulb", hue: "brown"),
+        .init(id: "important", name: String(localized: "Important"), symbol: "flag", hue: "pink"),
+        .init(id: "question", name: String(localized: "Question"), symbol: "questionmark.circle", hue: "orange"),
+        .init(id: "example", name: String(localized: "Example"), symbol: "list.bullet", hue: "purple"),
+        .init(
+            id: "quote", name: String(localized: "Quote", comment: "Callout type"), symbol: "quote.opening", hue: "gray"
+        ),
+        .init(id: "bug", name: String(localized: "Bug"), symbol: "ladybug", hue: "red"),
     ]
 
     /// A type from a newer build draws as info, as desktop does.
@@ -291,7 +301,7 @@ struct EditableToggleRow<Field: View>: View {
                     .frame(minWidth: Tokens.Space.inset, alignment: .trailing)
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(isOpen ? "Collapse" : "Expand")
+            .accessibilityLabel(isOpen ? String(localized: "Collapse") : String(localized: "Expand"))
             field()
         }
     }

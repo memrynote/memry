@@ -111,8 +111,6 @@ struct TasksDatesTests {
         #expect(TasksCopy.repeatSummary(yearly) == "Every 3 years")
         yearly.frequency = "hourly"
         #expect(TasksCopy.repeatSummary(yearly) == TasksCopy.repeats)
-        #expect(TasksCopy.ordinalSuffix(11) == "th")
-        #expect(TasksCopy.ordinalSuffix(22) == "nd")
     }
 
     // MARK: Custom draft and preview
