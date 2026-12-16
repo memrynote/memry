@@ -31,3 +31,8 @@ export function parseNoteList(output: unknown): SearchHit[] {
     return { kind: "note", id, title, ...(text ? { snippet: text } : {}) };
   });
 }
+
+/** Parses the `--json` output of `journal get`, which is `null` for a day with no entry. */
+export function parseJournalEntry(output: unknown): Note | undefined {
+  return output === null ? undefined : parseNote(output);
+}
