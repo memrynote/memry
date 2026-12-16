@@ -72,35 +72,36 @@ export function dueFields(due: Date | null | undefined, fullDay: boolean): Pick<
 }
 
 /**
- * The CLI cannot remove a due date or time: `tasks update --due` takes only a real date
- * (`crates/memry-core/src/domain/tasks/update.rs` `validate`), and no flag clears it.
+ * What an update writes: `null` clears the due date or time. `tasks update` reads `null` that way;
+ * clearing the time clears its duration too, clearing the date keeps both (#7713).
  */
-export const CANNOT_CLEAR_DUE =
-  "MemryNote's command line cannot remove a due date or time yet. Remove it in MemryNote.";
+export type TaskChanges = Partial<Omit<TaskFields, "dueDate" | "dueTime">> & {
+  dueDate?: string | null;
+  dueTime?: string | null;
+};
 
-/** The fields `edited` changes on `task`. Throws `CANNOT_CLEAR_DUE` for an edit that removes the due date or time. */
-export function taskChanges(task: Task, edited: TaskFields): Partial<TaskFields> {
-  if ((task.dueDate && !edited.dueDate) || (task.dueTime && !edited.dueTime)) throw new Error(CANNOT_CLEAR_DUE);
-  const changes: Partial<TaskFields> = {};
+/** The fields `edited` changes on `task`; a due date or time the edit removed becomes `null`. */
+export function taskChanges(task: Task, edited: TaskFields): TaskChanges {
+  const changes: TaskChanges = {};
   if (edited.title !== task.title) changes.title = edited.title;
   if (edited.description !== task.description) changes.description = edited.description;
   if (edited.projectId !== task.projectId) changes.projectId = edited.projectId;
   if (edited.priority !== task.priority) changes.priority = edited.priority;
-  if (edited.dueDate !== task.dueDate) changes.dueDate = edited.dueDate;
-  if (edited.dueTime !== task.dueTime) changes.dueTime = edited.dueTime;
+  if (edited.dueDate !== task.dueDate) changes.dueDate = edited.dueDate ?? null;
+  if (edited.dueTime !== task.dueTime) changes.dueTime = edited.dueTime ?? null;
   return changes;
 }
 
 /** Every value, title included, travels in `--stdin-json`: a title may start with `--`. */
-function flagsOf(changes: Partial<TaskFields>): Record<string, string> {
+function flagsOf(changes: TaskChanges): Record<string, string> {
   const { title, description, projectId, priority, dueDate, dueTime } = changes;
   const flags = {
     title,
     description,
     project: projectId,
     priority: priority?.toString(),
-    due: dueDate,
-    "due-time": dueTime,
+    due: dueDate === null ? "null" : dueDate,
+    "due-time": dueTime === null ? "null" : dueTime,
   };
   return Object.fromEntries(Object.entries(flags).filter((entry): entry is [string, string] => entry[1] !== undefined));
 }
@@ -111,7 +112,7 @@ export async function createTask(cli: Cli, { title, description, ...rest }: Task
 }
 
 /** Writes only the `changes` given; the CLI leaves every other field alone. */
-export async function updateTask(cli: Cli, id: string, changes: Partial<TaskFields>): Promise<Task> {
+export async function updateTask(cli: Cli, id: string, changes: TaskChanges): Promise<Task> {
   return parseTask(await runMemry(cli, ["tasks", "update"], { positionals: [id], flags: flagsOf(changes) }));
 }
 

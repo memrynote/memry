@@ -177,13 +177,16 @@ function TaskActions({ cli, task, act, onEdited }: { cli: Cli; task: Task; act: 
       () => undoComplete(cli, task),
       (tasks) => [...without(id)(tasks), task],
     );
-  const setDue = (date: Date) => {
-    const dueDate = localDate(date);
+  /** `null` removes the due date and keeps the time, as MemryNote does (#7713); the task leaves the list. */
+  const setDue = (date: Date | null) => {
+    const dueDate = date ? localDate(date) : null;
     act(
       task,
-      { done: "Rescheduled task", failed: "Could not reschedule the task" },
+      dueDate
+        ? { done: "Rescheduled task", failed: "Could not reschedule the task" }
+        : { done: "Removed the due date", failed: "Could not remove the due date" },
       () => updateTask(cli, id, { dueDate }),
-      patched(id, { dueDate }),
+      patched(id, { dueDate: dueDate ?? undefined }),
     );
   };
   const setPriority = (priority: Priority) =>
@@ -232,6 +235,7 @@ function TaskActions({ cli, task, act, onEdited }: { cli: Cli; task: Task; act: 
           type={Action.PickDate.Type.Date}
           onChange={(date) => date && setDue(date)}
         />
+        {task.dueDate && <Action title="No Due Date" icon={Icon.XMarkCircle} onAction={() => setDue(null)} />}
       </ActionPanel.Submenu>
       <ActionPanel.Submenu title="Set Priority" icon={Icon.Flag} shortcut={{ modifiers: ["cmd", "shift"], key: "p" }}>
         {PRIORITIES.map((title, priority) => (

@@ -198,16 +198,61 @@ describe("tasks against the real CLI", () => {
     });
   });
 
-  // No Due Date: the CLI has no way to clear a due date (#7709). When this fails,
-  // the CLI learned it, and the action and the form can offer it.
-  it("cannot clear a due date: the CLI refuses every value but a real date", async () => {
-    const { id } = await createTask(cli, fields("Dated", { dueDate: day(0) }));
-    for (const due of ["", "null"]) {
-      await expect(runMemry(cli, ["tasks", "update"], { positionals: [id], flags: { due } })).rejects.toThrow(
-        /dueDate must be a real calendar date/,
-      );
-    }
-    expect((await record(id)).dueDate).toBe(day(0));
+  /** A task due today at 09:30 for 30 minutes, with the fields a clear must leave alone. */
+  const timedTask = async (title: string) => {
+    const { id } = (await runMemry(cli, ["tasks", "create"], {
+      positionals: [title],
+      flags: { description: "d", project: work, priority: "2", due: day(0), "due-time": "09:30", duration: "30" },
+    })) as { id: string };
+    return { id, before: await record(id) };
+  };
+
+  it("refuses an empty due date, which is not a clear, and leaves the task", async () => {
+    const { id, before } = await timedTask("Dated");
+    await expect(runMemry(cli, ["tasks", "update"], { positionals: [id], flags: { due: "" } })).rejects.toThrow(
+      /dueDate must be a real calendar date/,
+    );
+    expect(await record(id)).toEqual(before);
+  });
+
+  it("No Due Date clears the date, keeps the time and duration, and the task leaves the list", async () => {
+    const { id, before } = await timedTask("Someday");
+    expect(before).toMatchObject({ dueDate: day(0), dueTime: "09:30", durationMinutes: 30 });
+    await updateTask(cli, id, { dueDate: null });
+    expect(await record(id)).toEqual({ ...before, dueDate: null, modifiedAt: expect.any(String) });
+    expect((await listTasks(cli)).tasks.some((open) => open.id === id)).toBe(false);
+  });
+
+  it("edits away the due time, which clears the duration, then the due date, leaving the rest", async () => {
+    const { id, before } = await timedTask("Untime me");
+    const form = { ...fields("Untime me", { description: "d", projectId: work, priority: 2 }), dueDate: day(0) };
+    const untimed = taskChanges(await listed(id), form);
+    expect(untimed).toEqual({ dueTime: null });
+    await updateTask(cli, id, untimed);
+    const middle = await record(id);
+    expect(middle).toEqual({ ...before, dueTime: null, durationMinutes: null, modifiedAt: expect.any(String) });
+
+    const undated = taskChanges(await listed(id), { ...form, dueDate: undefined });
+    expect(undated).toEqual({ dueDate: null });
+    await updateTask(cli, id, undated);
+    expect(await record(id)).toEqual({ ...middle, dueDate: null, modifiedAt: expect.any(String) });
+  });
+
+  it("edits away the due date and time in one save", async () => {
+    const { id, before } = await timedTask("Clear both");
+    const changes = taskChanges(
+      await listed(id),
+      fields("Clear both", { description: "d", projectId: work, priority: 2 }),
+    );
+    expect(changes).toEqual({ dueDate: null, dueTime: null });
+    await updateTask(cli, id, changes);
+    expect(await record(id)).toEqual({
+      ...before,
+      dueDate: null,
+      dueTime: null,
+      durationMinutes: null,
+      modifiedAt: expect.any(String),
+    });
   });
 
   it("deletes only after the confirmation", async () => {

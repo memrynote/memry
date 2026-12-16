@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fromLocalDate, localDate } from "./dates";
 import type { Task } from "./model/task";
-import { CANNOT_CLEAR_DUE, DUE_PRESETS, dueFields, sectionArgs, sectionOf, taskChanges, tasksBySection } from "./tasks";
+import { DUE_PRESETS, dueFields, sectionArgs, sectionOf, taskChanges, tasksBySection } from "./tasks";
 import { inZone } from "./zone-test-support";
 
 vi.mock("@raycast/api", () => ({ getPreferenceValues: vi.fn() }));
@@ -104,12 +104,16 @@ describe("the task form", () => {
     ).toEqual({ title: "--New", priority: 4, projectId: "work", dueDate: "2026-03-09", dueTime: "08:00" });
   });
 
-  it("refuses an edit that removes the due date or time, which the CLI cannot clear", () => {
+  it("clears with null the due date or time an edit removed", () => {
     const fields = { title: "t", description: "", projectId: "inbox", priority: 0 as const };
-    expect(() => taskChanges(task("t", { dueDate: "2026-03-02" }), fields)).toThrow(CANNOT_CLEAR_DUE);
-    expect(() =>
+    expect(taskChanges(task("t", { dueDate: "2026-03-02" }), fields)).toEqual({ dueDate: null });
+    expect(taskChanges(task("t", { dueDate: "2026-03-02", dueTime: "09:00" }), fields)).toEqual({
+      dueDate: null,
+      dueTime: null,
+    });
+    expect(
       taskChanges(task("t", { dueDate: "2026-03-02", dueTime: "09:00" }), { ...fields, dueDate: "2026-03-02" }),
-    ).toThrow(CANNOT_CLEAR_DUE);
+    ).toEqual({ dueTime: null });
     expect(taskChanges(task("t"), { ...fields, dueDate: "2026-03-02" })).toEqual({ dueDate: "2026-03-02" });
   });
 });

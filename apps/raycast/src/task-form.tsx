@@ -51,7 +51,7 @@ export function TaskForm({
     failureToastOptions: { title: "Could not load the projects" },
   });
   const initial = task ? valuesOf(task) : { ...BLANK, ...draftValues };
-  const { handleSubmit, itemProps, reset, setValidationError } = useForm<TaskFormValues>({
+  const { handleSubmit, itemProps, reset } = useForm<TaskFormValues>({
     initialValues: initial,
     validation: { title: (value) => (value?.trim() ? undefined : "Enter a title") },
     async onSubmit(values) {
@@ -87,13 +87,7 @@ export function TaskForm({
   });
 
   async function save(before: Task, fields: TaskFields) {
-    let changes: Partial<TaskFields>;
-    try {
-      changes = taskChanges(before, fields);
-    } catch (refusal) {
-      setValidationError("due", refusal instanceof Error ? refusal.message : String(refusal));
-      return;
-    }
+    const changes = taskChanges(before, fields);
     if (Object.keys(changes).length === 0) return pop();
     try {
       const saved = await updateTask(cli, before.id, changes);
@@ -127,7 +121,7 @@ export function TaskForm({
       <Form.TextArea title="Description" placeholder="Optional" {...itemProps.description} />
       <Form.DatePicker
         title="Due Date"
-        info="Pick a day, and a time if the task has one."
+        info="Pick a day, and a time if the task has one. Clear it for no due date."
         type={Form.DatePicker.Type.DateTime}
         {...itemProps.due}
       />
