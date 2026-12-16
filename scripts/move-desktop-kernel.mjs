@@ -487,6 +487,16 @@ const ANCHORED = [
   // The Linux `desktop` test group (#7742) runs the kernel's tests too, with the same features:
   // the group definition, rust-ci.yml's fallback copy of it (every slice), and its docs.
   ['.github/actions/ci-tier/rust-legs.jq', '"-p memry-desktop"', `"-p memry-desktop -p ${CRATE}"`],
+  [
+    'scripts/ci-tier.test.mjs',
+    "      'memry-desktop',\n      'memry-media',",
+    `      'memry-desktop',\n      '${CRATE}',\n      'memry-media',`
+  ],
+  [
+    'scripts/local-build-timing.test.mjs',
+    'find memry-desktop memry-core -name',
+    `find ${CRATE} memry-core -name`
+  ],
   ['.github/workflows/rust-ci.yml', '"-p memry-desktop"', `"-p memry-desktop -p ${CRATE}"`],
   [
     'apps/docs/src/contribute/testing.md',
