@@ -208,7 +208,7 @@ pub fn world_on(
     let store = kept.expect("the store");
     let notes = NotesService::new(e.tier.clone(), store.clone());
     let config = Arc::new(AppConfig::load(e._dir.path().join("app/memry-config.json")));
-    let settings = SettingsService::new(store, config);
+    let settings = SettingsService::new(store.clone(), config);
     let (started_tx, started) = unbounded_channel();
     let (replied_tx, replied) = unbounded_channel();
     let fake = Arc::new(Fake {
@@ -226,6 +226,7 @@ pub fn world_on(
     let (updated, updates) = unbounded_channel();
     let fold = FoldService::with_idle(
         notes,
+        store.clone(),
         settings.clone(),
         backend.unwrap_or_else(|| fake.clone()),
         Handle::current(),
