@@ -18,7 +18,14 @@ import { it } from 'node:test'
 import { fileURLToPath } from 'node:url'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
+const architecture = ['@memry/desktop#typecheck', '@memry/desktop-tauri#typecheck']
+const worker = ['@memry/sync-harness#test', '@memry/desktop#test']
 const probes = {
+  'apps/ios/Memry/App/AppLink.swift': architecture,
+  'apps/ios/MemryWidgets/TasksWidgets.swift': architecture,
+  'apps/ios/MemryWidgetsShared/QuickAction.swift': architecture,
+  'apps/sync-server/src/index.ts': worker,
+  'apps/sync-server/migrations/0001_baseline.sql': worker,
   // pretypecheck compares both generated tables. CI checks Rust bindings outside Turbo.
   'crates/memry-desktop/src/shell/menu_table.generated.rs': ['@memry/desktop-tauri#typecheck'],
   'crates/memry-desktop/src/services/ocr_languages/data.generated.rs': [
@@ -82,10 +89,12 @@ function fixture(t) {
     mkdirSync(dirname(join(dir, file)), { recursive: true })
     copyFileSync(join(root, file), join(dir, file))
   }
+  // The probe runs only Node; pnpm must not install the copied workspace.
+  appendFileSync(join(dir, 'pnpm-workspace.yaml'), '\nverifyDepsBeforeRun: false\n')
   return dir
 }
 
-function turbo(dir, args, ci = '') {
+function turbo(dir, args, env = {}) {
   return execFileSync(process.execPath, ['scripts/run-turbo.js', ...args], {
     cwd: dir,
     encoding: 'utf8',
@@ -96,9 +105,10 @@ function turbo(dir, args, ci = '') {
       HOME: dir,
       USERPROFILE: dir,
       NODE_PATH: join(root, 'node_modules'),
-      CI: ci,
+      CI: '',
       TURBO_TELEMETRY_DISABLED: '1',
-      TURBO_CACHE_DIR: ''
+      TURBO_CACHE_DIR: '',
+      ...env
     }
   })
 }
@@ -115,18 +125,19 @@ it('invalidates each reader independently and ignores replayed package logs', (t
   writeFileSync(join(logs, 'turbo-typecheck.log'), 'replayed')
   writeFileSync(join(dir, 'crates/memry-desktop/src/lib.rs'), '// unrelated Rust edit')
   assert.deepEqual(hashes(), before)
+  const stale = []
   for (const [file, tasks] of Object.entries(probes)) {
     appendFileSync(join(dir, file), '\n')
     const after = hashes()
     for (const task of tasks)
-      assert.notEqual(after.get(task), before.get(task), file + ' -> ' + task)
-    assert.equal(
-      after.get('@memry/sync-server#typecheck'),
-      before.get('@memry/sync-server#typecheck'),
-      file
-    )
+      if (after.get(task) === before.get(task)) stale.push(file + ' -> ' + task)
+    const unrelated = file.startsWith('apps/sync-server/')
+      ? '@memry/shared#typecheck'
+      : '@memry/sync-server#typecheck'
+    assert.equal(after.get(unrelated), before.get(unrelated), file)
     before = after
   }
+  assert.deepEqual(stale, [])
   for (const file of globals) {
     appendFileSync(join(dir, file), '\n')
     const after = hashes()
@@ -134,6 +145,36 @@ it('invalidates each reader independently and ignores replayed package logs', (t
       assert.notEqual(after.get(task), before.get(task), file)
     before = after
   }
+})
+
+it('shares a real task across roots only when opted in and respects overrides', (t) => {
+  const first = fixture(t)
+  const second = fixture(t)
+  const home = mkdtempSync(join(tmpdir(), 'turbo home-'))
+  t.after(() => rmSync(home, { recursive: true, force: true }))
+  const env = { HOME: home, USERPROFILE: home }
+  const args = ['run', 'test', '--filter=@memry/i18n', '--only']
+  for (const dir of [first, second]) {
+    writeFileSync(
+      join(dir, 'packages/i18n/package.json'),
+      JSON.stringify({
+        name: '@memry/i18n',
+        version: '1.0.0',
+        scripts: { test: 'node --version' }
+      })
+    )
+  }
+  const cache = join(home, '.cache/memrynote/turbo')
+  assert.match(turbo(first, args, env), /cache miss/)
+  assert.ok(!existsSync(cache))
+  mkdirSync(cache, { recursive: true })
+  assert.match(turbo(first, args, env), /cache miss/)
+  assert.match(turbo(second, args, env), /cache hit/)
+  assert.match(turbo(second, args, { ...env, CI: 'true' }), /cache miss/)
+  const override = join(home, 'override')
+  assert.match(turbo(first, args, { ...env, TURBO_CACHE_DIR: override }), /cache miss/)
+  assert.match(turbo(second, [...args, '--cache-dir', override], env), /cache hit/)
+  assert.match(turbo(second, [...args, '--cache-dir=' + join(home, 'empty')], env), /cache miss/)
 })
 
 it('only prunes the opted-in cache, oldest entries first, never in CI', (t) => {
@@ -147,7 +188,7 @@ it('only prunes the opted-in cache, oldest entries first, never in CI', (t) => {
   truncateSync(archive, 1024 ** 3 + 1)
   utimesSync(archive, 1, 1)
   writeFileSync(join(cache, 'abcdef0123456789-meta.json'), '{}')
-  turbo(dir, ['--version'], 'true')
+  turbo(dir, ['--version'], { CI: 'true' })
   assert.ok(existsSync(archive))
   turbo(dir, ['--version'])
   assert.deepEqual(readdirSync(cache), ['abcdef0123456789-meta.json'])
