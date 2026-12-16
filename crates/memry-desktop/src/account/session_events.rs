@@ -97,17 +97,35 @@ pub fn listen(
     mut signals: broadcast::Receiver<AuthSignal>,
     emit: impl Fn(AccountEvent) + Send + 'static,
 ) -> tokio::task::JoinHandle<()> {
+    let mut requests = account.linking.issuer.requests.subscribe();
     runtime.spawn(async move {
         loop {
-            match signals.recv().await {
-                Ok(signal) => {
-                    let event = account.on_auth_signal(&session, signal).await;
-                    emit(event);
-                }
-                Err(RecvError::Lagged(missed)) => {
-                    tracing::warn!(scope = "Account", missed, "account signals dropped");
-                }
-                Err(RecvError::Closed) => return,
+            tokio::select! {
+                signal = signals.recv() => match signal {
+                    Ok(signal) => match account.on_auth_signal(&session, signal).await {
+                        AccountEvent::LinkingRequest { session_id, new_device_name, new_device_platform } =>
+                            account.linking.issuer.announce(session_id, new_device_name, new_device_platform),
+                        event => emit(event),
+                    },
+                    Err(RecvError::Lagged(missed)) => {
+                        tracing::warn!(scope = "Account", missed, "account signals dropped");
+                    }
+                    Err(RecvError::Closed) => return,
+                },
+                request = requests.recv() => match request {
+                    Ok(event) => {
+                        if account.term().is_some()
+                            && matches!(&event, AccountEvent::LinkingRequest { session_id, .. }
+                                if account.linking.issuer.check(session_id).is_ok())
+                        {
+                            emit(event);
+                        }
+                    }
+                    Err(RecvError::Lagged(missed)) => {
+                        tracing::warn!(scope = "Account", missed, "linking requests dropped");
+                    }
+                    Err(RecvError::Closed) => return,
+                },
             }
         }
     })
