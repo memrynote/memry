@@ -142,6 +142,9 @@ fn a_save_writes_the_text_feeds_the_body_and_leaves_the_rest_of_the_block() {
         )
         .unwrap();
     assert!(!saved.created);
+    // The file it replaced was the app's own: nothing was kept, and the editor is told nothing.
+    assert!(!saved.kept_outside_edit);
+    assert_eq!(saved.kept_replaced_hash, None);
     let file = NEW_FILE.replace(
         "Morning pages.\n\n- [ ] call Ann",
         "Evening pages.\n\nAll done.",
@@ -359,6 +362,17 @@ fn a_save_over_an_outside_edit_keeps_that_edit_as_a_version() {
     let (mut e, notes, _) = opened();
     made(&mut e, &notes);
     let open = e.session.current().unwrap();
+    // The page's save the outside edit lands during: its next save, of typing made since, goes
+    // over that edit without the editor holding it back (#7732).
+    notes
+        .update_day(
+            &open,
+            DayUpdate {
+                content: Some("Morning pages.\n\n- [ ] call Ann".into()),
+                ..update(DAY)
+            },
+        )
+        .unwrap();
     // The watcher fed it: the document holds it, and the file is not the run's own.
     e.write(
         DAY_FILE,
@@ -385,6 +399,49 @@ fn a_save_over_an_outside_edit_keeps_that_edit_as_a_version() {
         e.versions(ID)
             .iter()
             .any(|version| version.contains("typed outside")),
+        "{:?}",
+        e.versions(ID)
+    );
+    // The editor had the edit's event, and holds its text as the day's entry read it: trimmed,
+    // not the file's body with its line end (#7732).
+    let outside = "Morning pages.\n\n- [ ] call Bob, typed outside";
+    assert!(!saved.kept_outside_edit);
+    assert_eq!(saved.kept_replaced_hash, Some(content_hash(outside)));
+    assert_ne!(content_hash(outside), content_hash(&format!("{outside}\n")));
+}
+
+/// The editor learns of an outside edit the save reached before the watcher fed it only from
+/// that save's answer, whose hash is of the text as the day's entry reads it (#7732).
+#[test]
+fn a_save_says_when_it_replaced_an_outside_edit_not_fed_yet() {
+    let (mut e, notes, _) = opened();
+    made(&mut e, &notes);
+    let open = e.session.current().unwrap();
+    // No wait for the watcher: the save lands on a file its row does not name.
+    e.write(
+        DAY_FILE,
+        &NEW_FILE.replace("call Ann", "call Bob, appended outside\n\n"),
+    );
+    let saved = notes
+        .update_day(
+            &open,
+            DayUpdate {
+                content: Some("Typed in the app.".into()),
+                ..update(DAY)
+            },
+        )
+        .unwrap();
+    assert!(saved.kept_outside_edit);
+    assert_eq!(
+        saved.kept_replaced_hash,
+        Some(content_hash(
+            "Morning pages.\n\n- [ ] call Bob, appended outside"
+        ))
+    );
+    assert!(
+        e.versions(ID)
+            .iter()
+            .any(|version| version.contains("appended outside")),
         "{:?}",
         e.versions(ID)
     );

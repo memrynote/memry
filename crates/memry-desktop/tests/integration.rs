@@ -24,6 +24,8 @@ mod vault_env;
 mod account_device_keys;
 #[path = "account_key_check.rs"]
 mod account_key_check;
+#[path = "account_linking_issuer.rs"]
+mod account_linking_issuer;
 #[path = "account_oauth.rs"]
 mod account_oauth;
 #[path = "account_service.rs"]

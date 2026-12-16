@@ -18,7 +18,7 @@ use super::project_contract::{
     ProjectSetHomeNoteInput, ProjectSetLinkPinnedInput, ProjectStatusInput, ProjectUpdateInput,
     ProjectView, ProjectWithStatusesView,
 };
-use super::project_notes::{NoteWrite, ProjectWrite};
+use super::project_notes::{ProjectTurn, ProjectWrite};
 use super::service::{TaskEvent, TaskWritten, TasksService, invalid};
 use super::writes::deleted;
 use crate::shell::file_open::Resolution;
@@ -119,11 +119,11 @@ impl TasksService {
             icon: input.icon.as_ref().map(Option::as_deref),
             statuses: statuses.as_deref(),
         };
+        let turn = ProjectTurn::begin(&input.id);
         Ok(match self.store.update_project(&input.id, edit)? {
-            Ok((project, notes)) => ProjectWrite {
-                written: updated(&input.id, Some(project.into())),
-                notes: notes.map_or(NoteWrite::None, NoteWrite::Propagation),
-            },
+            Ok((project, notes)) => {
+                ProjectWrite::propagation(updated(&input.id, Some(project.into())), notes, turn)
+            }
             Err(refusal) => {
                 ProjectWrite::without_notes(TaskWritten::quiet(refused(refusal, INBOX_ARCHIVE)))
             }
@@ -134,17 +134,19 @@ impl TasksService {
     /// `tasks:deleted` (and its tags-changed) for each task, as `deleteProject` publishes them.
     /// The name then leaves every linked markdown note's file ([`ProjectWrite::finish`]).
     pub fn delete_project(&self, id: &str) -> Result<ProjectWrite, StorageError> {
+        let turn = ProjectTurn::begin(id);
         Ok(match self.store.delete_project(id)? {
             Ok((write, notes)) => {
                 let mut events = vec![TaskEvent::ProjectDeleted(id.to_owned())];
                 events.extend(deleted(&write, &[]));
-                ProjectWrite {
-                    written: TaskWritten {
+                ProjectWrite::propagation(
+                    TaskWritten {
                         mutation: ProjectMutation::ok(None),
                         events,
                     },
-                    notes: notes.map_or(NoteWrite::None, NoteWrite::Propagation),
-                }
+                    notes,
+                    turn,
+                )
             }
             Err(refusal) => {
                 ProjectWrite::without_notes(TaskWritten::quiet(refused(refusal, INBOX_DELETE)))
@@ -308,10 +310,7 @@ fn acked(id: &str, landed: Result<(), ProjectRefusal>) -> ProjectWritten {
 
 fn membership(id: &str, landed: Result<Option<NoteNames>, ProjectRefusal>) -> ProjectWrite {
     match landed {
-        Ok(notes) => ProjectWrite {
-            written: updated(id, None),
-            notes: notes.map_or(NoteWrite::None, NoteWrite::Membership),
-        },
+        Ok(notes) => ProjectWrite::membership(updated(id, None), notes),
         Err(refusal) => {
             ProjectWrite::without_notes(TaskWritten::quiet(refused(refusal, INBOX_ARCHIVE)))
         }

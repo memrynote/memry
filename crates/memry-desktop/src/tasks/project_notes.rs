@@ -31,7 +31,7 @@
 use std::collections::HashMap;
 use std::collections::hash_map::Entry;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, LazyLock, Mutex, PoisonError};
+use std::sync::{Arc, LazyLock, Mutex, MutexGuard, PoisonError, TryLockError};
 use std::thread::{self, sleep};
 
 use tracing::Dispatch;
@@ -56,20 +56,20 @@ pub const NOTE_TRIES: u32 = 3;
 pub const RETRY_THREAD: &str = "project-notes-retry";
 
 /// A project command's answer and events, and the notes its write leaves to the property writer.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug)]
 pub struct ProjectWrite {
     pub written: TaskWritten<ProjectMutation>,
-    pub notes: NoteWrite,
+    notes: NoteWrite,
 }
 
 /// What a project write leaves to the linked notes' files.
-#[derive(Debug, Clone, PartialEq)]
-pub enum NoteWrite {
+#[derive(Debug)]
+enum NoteWrite {
     None,
     /// A link or unlink of a markdown note: the file write is the write.
     Membership(NoteNames),
     /// A rename or delete that committed: each note follows it.
-    Propagation(NoteNames),
+    Propagation(NoteNames, ProjectTurn),
 }
 
 impl ProjectWrite {
@@ -77,6 +77,27 @@ impl ProjectWrite {
         Self {
             written,
             notes: NoteWrite::None,
+        }
+    }
+
+    pub(super) fn membership(
+        written: TaskWritten<ProjectMutation>,
+        names: Option<NoteNames>,
+    ) -> Self {
+        Self {
+            written,
+            notes: names.map_or(NoteWrite::None, NoteWrite::Membership),
+        }
+    }
+
+    pub(super) fn propagation(
+        written: TaskWritten<ProjectMutation>,
+        names: Option<NoteNames>,
+        turn: ProjectTurn,
+    ) -> Self {
+        Self {
+            written,
+            notes: names.map_or(NoteWrite::None, |names| NoteWrite::Propagation(names, turn)),
         }
     }
 
@@ -98,9 +119,9 @@ impl ProjectWrite {
                 }
                 announce(&self.written);
             }
-            NoteWrite::Propagation(names) => {
+            NoteWrite::Propagation(names, turn) => {
                 announce(&self.written);
-                let (owner, taken) = first_tries(notes, open, &names);
+                let (owner, taken) = first_tries(notes, open, &names, turn);
                 if !taken.is_empty() {
                     retry_off_command(notes.clone(), open.clone(), owner, taken);
                 }
@@ -119,10 +140,10 @@ impl ProjectWrite {
         notes: &Arc<NotesService>,
         open: &OpenVault,
     ) -> (ProjectMutation, Option<NoteNames>) {
-        let NoteWrite::Propagation(names) = self.notes else {
+        let NoteWrite::Propagation(names, turn) = self.notes else {
             return (self.finish(notes, open, |_| {}), None);
         };
-        let (owner, taken) = first_tries(notes, open, &names);
+        let (owner, taken) = first_tries(notes, open, &names, turn);
         let failed = retry_owned(notes, open, owner, taken);
         let unwritten = (!failed.is_empty()).then_some(NoteNames {
             note_ids: failed,
@@ -134,14 +155,32 @@ impl ProjectWrite {
 
 /// Try 1 of a rename's or delete's names for each note, under a new owner; answers the owner
 /// and the notes it owns, whose later tries are its to run.
-fn first_tries(notes: &NotesService, open: &OpenVault, names: &NoteNames) -> (Owner, Vec<String>) {
+fn first_tries(
+    notes: &NotesService,
+    open: &OpenVault,
+    names: &NoteNames,
+    ProjectTurn(mut owed): ProjectTurn,
+) -> (Owner, Vec<String>) {
     let owner = NEXT_OWNER.fetch_add(1, Ordering::Relaxed);
+    let mut failures = Vec::new();
     let taken = names
         .note_ids
         .iter()
-        .filter(|note_id| first_try(notes, open, note_id, &names.edit, owner))
+        .filter(
+            |note_id| match first_try(&mut owed, notes, open, note_id, &names.edit, owner) {
+                Ok(()) => false,
+                Err((taken, error)) => {
+                    failures.push((*note_id, error));
+                    taken
+                }
+            },
+        )
         .cloned()
         .collect();
+    drop(owed);
+    for (note_id, error) in failures {
+        refused(note_id, 1, &error);
+    }
     (owner, taken)
 }
 
@@ -150,6 +189,7 @@ type NoteKey = (String, String);
 
 /// The edits a note owes: those a rename's or delete's try did not write, in the order their
 /// commands landed, the tries the last of them had, and the retry thread that tries them.
+#[derive(Debug)]
 struct Owed {
     edits: Vec<NameEdit>,
     tries: u32,
@@ -161,8 +201,27 @@ type Owner = u64;
 
 static NEXT_OWNER: AtomicU64 = AtomicU64::new(0);
 
-/// Every note that owes edits. Held from a write's read of the note's names to its answer.
+/// Every note that owes edits. Also serializes a rename/delete from its project record write
+/// through all the note first tries. A note write resolves names against the current project
+/// records, so taking the lock only after the record changes can still unlink a note.
 static OWED: LazyLock<Mutex<HashMap<NoteKey, Owed>>> = LazyLock::new(Mutex::default);
+
+#[derive(Debug)]
+pub(super) struct ProjectTurn(MutexGuard<'static, HashMap<NoteKey, Owed>>);
+
+impl ProjectTurn {
+    pub(super) fn begin(project_id: &str) -> Self {
+        let owed = match OWED.try_lock() {
+            Ok(owed) => owed,
+            Err(TryLockError::Poisoned(error)) => error.into_inner(),
+            Err(TryLockError::WouldBlock) => {
+                tracing::debug!(target: "memry_desktop::tasks::project_turn", project_id, "waiting to change the project name");
+                OWED.lock().unwrap_or_else(PoisonError::into_inner)
+            }
+        };
+        Self(owed)
+    }
+}
 
 fn key(open: &OpenVault, note_id: &str) -> NoteKey {
     (open.vault_id.clone(), note_id.to_owned())
@@ -211,47 +270,42 @@ fn try_names(
 }
 
 /// Try 1 of a rename's or delete's `edit`, behind the edits the note owes. A refused note owes
-/// `edit` too; answers whether `owner`, this command's retry, takes the note (no other retry
-/// owns it).
+/// `edit` too; reports the failure and whether this command's retry takes the note.
 fn first_try(
+    owed: &mut HashMap<NoteKey, Owed>,
     notes: &NotesService,
     open: &OpenVault,
     note_id: &str,
     edit: &NameEdit,
     owner: Owner,
-) -> bool {
-    let (taken, error) = {
-        let mut owed = OWED.lock().unwrap_or_else(PoisonError::into_inner);
-        let key = key(open, note_id);
-        let mut edits = owed.get(&key).map_or_else(Vec::new, |o| o.edits.clone());
-        edits.push(edit.clone());
-        match write_once(notes, open, note_id, &edits) {
-            Ok(()) => {
-                owed.remove(&key);
-                return false;
-            }
-            Err(error) => {
-                let taken = match owed.entry(key) {
-                    Entry::Occupied(mut held) => {
-                        let held = held.get_mut();
-                        (held.edits, held.tries) = (edits, 1);
-                        false
-                    }
-                    Entry::Vacant(free) => {
-                        free.insert(Owed {
-                            edits,
-                            tries: 1,
-                            owner,
-                        });
-                        true
-                    }
-                };
-                (taken, error)
-            }
+) -> Result<(), (bool, NotesError)> {
+    let key = key(open, note_id);
+    let mut edits = owed.get(&key).map_or_else(Vec::new, |o| o.edits.clone());
+    edits.push(edit.clone());
+    match write_once(notes, open, note_id, &edits) {
+        Ok(()) => {
+            owed.remove(&key);
+            Ok(())
         }
-    };
-    refused(note_id, 1, &error);
-    taken
+        Err(error) => {
+            let taken = match owed.entry(key) {
+                Entry::Occupied(mut held) => {
+                    let held = held.get_mut();
+                    (held.edits, held.tries) = (edits, 1);
+                    false
+                }
+                Entry::Vacant(free) => {
+                    free.insert(Owed {
+                        edits,
+                        tries: 1,
+                        owner,
+                    });
+                    true
+                }
+            };
+            Err((taken, error))
+        }
+    }
 }
 
 /// What the next try of an owed note did.
