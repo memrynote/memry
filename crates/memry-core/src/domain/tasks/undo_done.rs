@@ -25,6 +25,7 @@ use super::lifecycle::is_complete;
 use super::model::{
     ProjectStatuses, StatusKind, StoredTask, find_live, load_live, status_kind, subtask_ids,
 };
+use super::update::repeat_config_fits;
 
 /// What `tasks done` overwrote, as the caller hands it back.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -84,8 +85,20 @@ pub fn undo_done(
     }
     let prior = match how.next_id.as_deref() {
         Some(next_id) => Some(next_is_the_roll(&batch, &task, next_id, prior, how)?),
+        None if prior.is_some() && roll_is_live(batch.conn(), &task)? => {
+            return refuse(format!(
+                "the occurrence completing {task_id} created still exists: pass the `undo` that `tasks done` printed, unchanged, so it is removed with the series restored"
+            ));
+        }
         None => prior,
     };
+    // The bounds `tasks update --repeat` holds a series to, with its message.
+    if prior
+        .as_ref()
+        .is_some_and(|prior| !repeat_config_fits(prior))
+    {
+        return refuse("repeatConfig does not match RepeatConfigSchema".to_owned());
+    }
 
     let mut changes = vec![("completedAt", Value::Null)];
     if let Some(status) = status {
@@ -176,6 +189,22 @@ fn rolled(task: &StoredTask, prior: &Value, how: &UndoDone) -> Option<Rolled> {
 struct Rolled {
     repeat_config: Value,
     due_date: String,
+}
+
+/// Whether a live task of `task`'s project was created by the write that completed it: the
+/// occurrence its roll created, which a restored series without `--next` would leave beside it.
+fn roll_is_live(conn: &Connection, task: &StoredTask) -> Result<bool, StorageError> {
+    let Some(completed) = task.str("completedAt").and_then(LocalDateTime::parse) else {
+        return Ok(false);
+    };
+    conn.query_row(
+        "SELECT EXISTS (SELECT 1 FROM tasks
+                         WHERE project_id = ?1 AND created_at = ?2 AND id <> ?3
+                           AND deleted_at IS NULL)",
+        params![task.project_id(), completed.ms(), task.id],
+        |row| row.get(0),
+    )
+    .map_err(failed)
 }
 
 /// Whether a live reminder, bookmark or project link names the task: work done on the

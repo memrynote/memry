@@ -1020,6 +1020,8 @@ The output is the reopened task's record.
 - The next occurrence was edited, completed or given subtasks since `done`.
 - A reminder, bookmark or project link now points at the next occurrence.
 - `--status` is a done status or belongs to another project.
+- `--repeat` is a `repeatConfig` that `tasks update --repeat` would refuse.
+- `--repeat` is passed without `--next` while the occurrence the completion created still exists. Pass the printed `undo` unchanged instead.
 
 In the last three cases, deleting the next occurrence would lose that work, so change the occurrence by hand instead.
 

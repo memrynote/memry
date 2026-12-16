@@ -395,3 +395,42 @@ fn an_empty_status_names_the_flag() {
     let error = rig.refused(&["tasks", "undo-done", id(&task), "--status", ""]);
     assert_eq!(error, "Pass a status id to --status\n");
 }
+
+/// The series an undo restores holds to the bounds `tasks update --repeat` does.
+#[test]
+fn a_repeat_config_update_would_refuse_is_refused() {
+    let rig = setup();
+    let task = rig.cli(&["tasks", "create", "Call back"]);
+    let bogus = r#"{"frequency":"bogus","interval":-5}"#;
+    let update = rig.refused(&["tasks", "update", id(&task), "--repeat", bogus]);
+    rig.cli(&["tasks", "done", id(&task)]);
+    let before = rig.all();
+
+    let error = rig.refused(&["tasks", "undo-done", id(&task), "--repeat", bogus]);
+    assert_eq!(
+        error,
+        "refused: repeatConfig does not match RepeatConfigSchema\n"
+    );
+    assert_eq!(error, update);
+    assert_eq!(rig.all(), before);
+}
+
+/// `--repeat` without `--next` while the roll's occurrence is live would leave two series.
+#[test]
+fn a_series_without_its_next_occurrence_is_refused_while_the_roll_lives() {
+    let rig = setup();
+    let task = rig.weekly();
+    let done = rig.cli(&["tasks", "done", id(&task)]);
+    let before = rig.all();
+
+    let error = rig.refused(&["tasks", "undo-done", id(&task), "--repeat", WEEKLY]);
+    assert_eq!(
+        error,
+        format!(
+            "refused: the occurrence completing {} created still exists: pass the `undo` that `tasks done` printed, unchanged, so it is removed with the series restored\n",
+            id(&task)
+        )
+    );
+    assert_eq!(rig.all(), before);
+    assert!(rig.undo(&done).status.success());
+}
