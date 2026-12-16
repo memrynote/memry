@@ -134,6 +134,8 @@ impl Pass {
 
     /// Writes the note's body to its file, or says why the file was kept.
     pub fn run(&self, note_id: &str) -> Outcome {
+        #[cfg(feature = "e2e")]
+        crate::editor::versions::probe_gate(&self.root, "7518-pass");
         self.run_checked(note_id, &mut || {})
     }
 

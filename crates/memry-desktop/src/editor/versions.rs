@@ -239,6 +239,8 @@ pub fn close_step(session: Session, tier: Arc<VaultTier>) -> StepFn {
 /// with the same vault's write-back instead of taking a stale snapshot.
 fn keep_written_close_notes(open: OpenVault, ids: Vec<String>, writeback: &WriteBack) -> usize {
     let pending = writeback.pending();
+    #[cfg(feature = "e2e")]
+    probe_gate(&open.path, "7518-snapshot");
     let (later, now): (Vec<_>, Vec<_>) = ids.into_iter().partition(|id| pending.contains(id));
     let kept = keep_close_notes(&open, &now);
     if !later.is_empty() {
@@ -247,6 +249,19 @@ fn keep_written_close_notes(open: OpenVault, ids: Vec<String>, writeback: &Write
         });
     }
     kept
+}
+
+#[cfg(feature = "e2e")]
+pub(crate) fn probe_gate(root: &std::path::Path, name: &str) {
+    let gate = root.join(".memry").join(format!("{name}.gate"));
+    if gate.is_file() {
+        std::fs::write(gate.with_extension("gate.entered"), []).unwrap();
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(15);
+        while gate.is_file() && std::time::Instant::now() < deadline {
+            std::thread::park_timeout(std::time::Duration::from_millis(10));
+        }
+        assert!(!gate.is_file(), "sandbox probe gate timed out");
+    }
 }
 
 /// Keeps the file of every note an editor holds as a `close` version; the number kept. The

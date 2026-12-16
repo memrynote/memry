@@ -43,6 +43,18 @@ fn on_close_requested(window: &Window<Wry>, api: &CloseRequestApi) {
     }
     let window = window.clone();
     tauri::async_runtime::spawn(async move {
+        #[cfg(feature = "e2e")]
+        {
+            let gate = app.state::<memry_desktop::paths::AppPaths>().data_dir.join("7518-before-flush.gate");
+            if gate.is_file() {
+                std::fs::write(gate.with_extension("gate.entered"), []).unwrap();
+                let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(35);
+                while gate.is_file() && tokio::time::Instant::now() < deadline {
+                    tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+                }
+                assert!(!gate.is_file(), "sandbox probe gate timed out");
+            }
+        }
         let flushed = app
             .state::<FlushService>()
             .request(&app, window.label(), Deadline::after(FLUSH_WINDOW_TIMEOUT))
