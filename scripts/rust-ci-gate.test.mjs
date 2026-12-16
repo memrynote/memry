@@ -452,6 +452,12 @@ describe('Rust CI gate', () => {
       )
     })
 
+    it('uploads scheduled seams reports after collecting them', () => {
+      const lastReport = lintAndTest.lastIndexOf('cp target/nextest/scheduled/junit.xml')
+      assert.ok(lastReport >= 0)
+      assert.ok(lintAndTest.indexOf('name: nextest-junit-') > lastReport)
+    })
+
     // The plan job's split of rust-legs.jq: lint-and-test gets the legs with no partition, Linux its
     // test legs, and each other OS its own partitions output.
     it('splits every tier into the legs, the Linux test legs and per-OS partitions', () => {
@@ -486,6 +492,7 @@ describe('Rust CI gate', () => {
         ['true', 'false', 'push', 'none', 'none', ''],
         ['true', 'false', 'pull_request', 'none', 'none', 'main'],
         ['true', 'false', 'pull_request', 'none', 'none', 'feat/tauri-v2'],
+        ['true', 'true', 'push', 'none', 'none', ''],
         ['true', 'true', 'schedule', 'none', 'none', '']
       ]) {
         const all = rustLegs(
@@ -525,7 +532,8 @@ describe('Rust CI gate', () => {
           )
         const oses = [...new Set(parts.map((p) => p.os))].filter((os) => os !== 'ubuntu-22.04')
         const splitMac =
-          event === 'pull_request' && base !== 'main' && (full === 'true' || mac === 'tests')
+          postMerge === 'true' ||
+          (event === 'pull_request' && base !== 'main' && (full === 'true' || mac === 'tests'))
         assert.equal(oses.includes('macos-15'), splitMac, where)
         assert.ok(!legs.some((l) => l.os === 'macos-15' && l.tests) || !splitMac, where)
         for (const os of oses) {
