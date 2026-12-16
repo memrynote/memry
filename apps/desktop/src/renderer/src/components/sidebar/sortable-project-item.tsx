@@ -1,10 +1,15 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import { useSortable } from '@dnd-kit/sortable'
 import { useDndContext, useDroppable } from '@dnd-kit/core'
 import { PROJECT_SORT_DRAG_TYPE } from './sidebar-drag-types'
 import { CSS } from '@dnd-kit/utilities'
 import { toast } from 'sonner'
-import { Settings } from '@/lib/icons'
+import { Pencil, Settings } from '@/lib/icons'
+import {
+  handleInlineRenameBlur,
+  isF2RenameEvent,
+  stopInlineRenameKeyPropagation
+} from '@/lib/inline-rename-focus'
 import { cn } from '@/lib/utils'
 import {
   SidebarMenuAction,
@@ -38,10 +43,19 @@ interface SortableProjectItemProps {
   isActive: boolean
   onClick: (e: React.MouseEvent) => void
   onEdit: (project: Project) => void
+  onRename?: (projectId: string, name: string) => Promise<void> | void
   onArchive: (project: Project) => void
   onDelete: (projectId: string) => void
   /** Reordering only applies in the manual sort mode; a sorted list is not draggable. */
   reorderDisabled?: boolean
+}
+
+function focusRenameInput(el: HTMLInputElement | null): void {
+  if (!el) return
+  requestAnimationFrame(() => {
+    el.focus()
+    el.select()
+  })
 }
 
 /**
@@ -54,6 +68,7 @@ export const SortableProjectItem = ({
   isActive,
   onClick,
   onEdit,
+  onRename,
   onArchive: _onArchive,
   onDelete: _onDelete,
   reorderDisabled = false
@@ -61,6 +76,12 @@ export const SortableProjectItem = ({
   const { t: tPhaseF } = useT('notes')
   const { t: tTasks } = useT('tasks')
   const { isMobile: _isMobile } = useSidebar()
+  const [contextMenuOpen, setContextMenuOpen] = useState(false)
+  const [isRenaming, setIsRenaming] = useState(false)
+  const [renameValue, setRenameValue] = useState(project.name)
+  const [isSubmitting, setIsSubmitting] = useState(false)
+  const submittingRef = useRef(false)
+  const buttonRef = useRef<HTMLButtonElement | null>(null)
 
   const dragContext = useOptionalDragContext()
   const dragState = dragContext?.dragState ?? { isDragging: false }
@@ -75,7 +96,7 @@ export const SortableProjectItem = ({
     isDragging: isSortableDragging
   } = useSortable({
     id: project.id,
-    disabled: reorderDisabled,
+    disabled: reorderDisabled || isRenaming,
     // Named so a drag can be identified as "a project being reordered" rather
     // than inferred from the absence of a type, which every other untyped
     // sortable in the app would also match.
@@ -171,6 +192,51 @@ export const SortableProjectItem = ({
     openInNewTab(projectTab, { background: true })
   }
 
+  const startRename = (): void => {
+    submittingRef.current = false
+    setRenameValue(project.name)
+    setIsRenaming(true)
+  }
+
+  const cancelRename = (): void => {
+    if (submittingRef.current) return
+    submittingRef.current = true
+    setIsRenaming(false)
+    setRenameValue(project.name)
+    requestAnimationFrame(() => {
+      buttonRef.current?.focus()
+    })
+  }
+
+  const commitRename = async (): Promise<void> => {
+    if (submittingRef.current || !onRename) return
+    submittingRef.current = true
+    const trimmed = renameValue.trim()
+    if (!trimmed || trimmed === project.name) {
+      setIsRenaming(false)
+      setRenameValue(project.name)
+      return
+    }
+    setIsSubmitting(true)
+    try {
+      await onRename(project.id, trimmed)
+    } finally {
+      setIsSubmitting(false)
+      setIsRenaming(false)
+    }
+  }
+
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLLIElement>): void => {
+    if (!contextMenuOpen && !isRenaming && onRename && isF2RenameEvent(e)) {
+      e.preventDefault()
+      startRename()
+      return
+    }
+    if (!isRenaming && !contextMenuOpen) {
+      listeners?.onKeyDown?.(e)
+    }
+  }
+
   return (
     <SidebarMenuItem
       ref={setRefs}
@@ -188,7 +254,8 @@ export const SortableProjectItem = ({
         isNoteDragOver && 'bg-primary/10 ring-2 ring-primary rounded-md shadow-sm'
       )}
       {...attributes}
-      {...listeners}
+      {...(isRenaming || contextMenuOpen ? undefined : listeners)}
+      onKeyDown={handleKeyDown}
     >
       {/* Drop indicator when hovering */}
       {showTaskDropTarget && (
@@ -198,34 +265,77 @@ export const SortableProjectItem = ({
       )}
 
       {/* Geometry mirrors TreeNodeTrigger so projects read as one list with the notes tree */}
-      <ContextMenu>
+      <ContextMenu onOpenChange={setContextMenuOpen}>
         <ContextMenuTrigger asChild>
-          <SidebarMenuButton
-            tooltip={project.name}
-            isActive={isActive}
-            onClick={onClick}
-            onMouseDown={handleMiddleClick}
-            className="h-7 gap-1.5 rounded-[5px] py-0 ps-1"
-          >
-            {/* Leading block mirrors the tree: expander slot + icon slot */}
-            <span className="flex shrink-0 items-center gap-0.5" aria-hidden="true">
-              <span className="size-4" />
-              <span className="flex size-5 items-center justify-center">
-                <span
-                  className="size-2.5 rounded-full"
-                  style={{ backgroundColor: project.color }}
-                />
+          {isRenaming ? (
+            <div className="flex h-7 w-full items-center gap-1.5 rounded-[5px] py-0 ps-1 pe-2">
+              <span className="flex shrink-0 items-center gap-0.5" aria-hidden="true">
+                <span className="size-4" />
+                <span className="flex size-5 items-center justify-center">
+                  <span
+                    className="size-2.5 rounded-full"
+                    style={{ backgroundColor: project.color }}
+                  />
+                </span>
               </span>
-            </span>
-            {/* flex-1 keeps the fade mask over the row's trailing space, so short names stay crisp */}
-            <span className="sidebar-label-fade flex-1 text-[13px] leading-4 font-medium">
-              {project.name}
-            </span>
-          </SidebarMenuButton>
+              <input
+                ref={focusRenameInput}
+                type="text"
+                aria-label={tPhaseF('tree.actions.rename')}
+                value={renameValue}
+                onChange={(e) => setRenameValue(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault()
+                    void commitRename()
+                  } else if (e.key === 'Escape') {
+                    e.preventDefault()
+                    cancelRename()
+                  }
+                  stopInlineRenameKeyPropagation(e)
+                }}
+                onBlur={(e) => handleInlineRenameBlur(e, () => void commitRename())}
+                onClick={(e) => e.stopPropagation()}
+                onPointerDown={(e) => e.stopPropagation()}
+                disabled={isSubmitting}
+                className="flex-1 h-5 min-w-0 px-1 text-[13px] bg-background border border-input rounded focus:outline-none"
+              />
+            </div>
+          ) : (
+            <SidebarMenuButton
+              ref={buttonRef}
+              tooltip={project.name}
+              isActive={isActive}
+              onClick={onClick}
+              onMouseDown={handleMiddleClick}
+              className="h-7 gap-1.5 rounded-[5px] py-0 ps-1"
+            >
+              {/* Leading block mirrors the tree: expander slot + icon slot */}
+              <span className="flex shrink-0 items-center gap-0.5" aria-hidden="true">
+                <span className="size-4" />
+                <span className="flex size-5 items-center justify-center">
+                  <span
+                    className="size-2.5 rounded-full"
+                    style={{ backgroundColor: project.color }}
+                  />
+                </span>
+              </span>
+              {/* flex-1 keeps the fade mask over the row's trailing space, so short names stay crisp */}
+              <span className="sidebar-label-fade flex-1 text-[13px] leading-4 font-medium">
+                {project.name}
+              </span>
+            </SidebarMenuButton>
+          )}
         </ContextMenuTrigger>
         <ContextMenuContent className="w-48">
           <OpenTargetMenuItems tab={projectTab} />
           <ContextMenuSeparator />
+          {onRename && (
+            <ContextMenuItem onSelect={startRename}>
+              <Pencil className="me-2 h-4 w-4" />
+              {tPhaseF('tree.actions.rename')}
+            </ContextMenuItem>
+          )}
           <ContextMenuItem onClick={() => onEdit(project)}>
             <Settings className="me-2 h-4 w-4" />
             {tPhaseF('phaseF.componentsSidebarSortableProjectItem.settings')}
@@ -233,15 +343,15 @@ export const SortableProjectItem = ({
         </ContextMenuContent>
       </ContextMenu>
 
-      {/* Task count badge - hide when showing drop indicator */}
-      {!showTaskDropTarget && (
+      {/* Task count badge - hide when showing drop indicator or renaming */}
+      {!showTaskDropTarget && !isRenaming && (
         <SidebarMenuBadge className={cn('top-1', !isActive && 'group-hover/project:hidden')}>
           {project.taskCount > 0 ? project.taskCount : ''}
         </SidebarMenuBadge>
       )}
 
-      {/* Edit project button - hide when drop zone active */}
-      {!showAsDropZone && (
+      {/* Edit project button - hide when drop zone active or renaming */}
+      {!showAsDropZone && !isRenaming && (
         <SidebarMenuAction
           showOnHover
           className={cn(

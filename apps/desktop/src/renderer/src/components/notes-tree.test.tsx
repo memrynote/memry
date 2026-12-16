@@ -1255,3 +1255,73 @@ describe('NotesTree - accessibility', () => {
     expect(screen.getByRole('heading', { name: /delete note/i })).toBeInTheDocument()
   })
 })
+
+describe('NotesTree - F2 inline rename', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    localStorage.clear()
+    patchTemplatesMock()
+    setupMocks()
+  })
+
+  it('renames the focused note on F2', () => {
+    renderWithProviders(<NotesTree />)
+
+    const noteRow = screen.getByText('Meeting Notes').closest('[data-tree-node-id]') as HTMLElement
+    fireEvent.keyDown(noteRow, { key: 'F2', bubbles: true })
+
+    const input = screen.getByRole('textbox', { name: 'Rename' })
+    expect(input).toHaveValue('Meeting Notes')
+  })
+
+  it('renames the focused folder on F2', () => {
+    renderWithProviders(<NotesTree />)
+
+    const folderRow = screen.getByText('Projects').closest('[data-tree-node-id]') as HTMLElement
+    fireEvent.keyDown(folderRow, { key: 'F2', bubbles: true })
+
+    const input = screen.getByRole('textbox', { name: 'Rename' })
+    expect(input).toHaveValue('Projects')
+  })
+
+  it('renames a paired-note folder on F2', () => {
+    setupMocks(
+      [createNote('page-a', 'Note A.md'), createNote('child-1', 'Note A/Child.md')],
+      [{ path: 'Note A', icon: null }]
+    )
+    renderWithProviders(<NotesTree />)
+
+    const pairedRow = document.querySelector<HTMLElement>('[data-tree-node-id="folder-Note A"]')!
+    fireEvent.keyDown(pairedRow, { key: 'F2', bubbles: true })
+
+    const input = screen.getByRole('textbox', { name: 'Rename' })
+    expect(input).toHaveValue('Note A')
+  })
+
+  it('does not rename on modified F2, multi-selection, or while already renaming', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<NotesTree />)
+
+    const noteRow = screen.getByText('Meeting Notes').closest('[data-tree-node-id]') as HTMLElement
+    fireEvent.keyDown(noteRow, { key: 'F2', shiftKey: true, bubbles: true })
+    fireEvent.keyDown(noteRow, { key: 'F2', ctrlKey: true, bubbles: true })
+    fireEvent.keyDown(noteRow, { key: 'F2', metaKey: true, bubbles: true })
+    expect(screen.queryByRole('textbox', { name: 'Rename' })).not.toBeInTheDocument()
+
+    // Select two items (multi-select) -> F2 must stay inert.
+    await user.click(screen.getByText('Meeting Notes'))
+    fireEvent.click(screen.getByText('Daily Journal'), { metaKey: true })
+    fireEvent.keyDown(noteRow, { key: 'F2', bubbles: true })
+    expect(screen.queryByRole('textbox', { name: 'Rename' })).not.toBeInTheDocument()
+
+    // Clear back to single selection, start renaming Meeting Notes, then press F2 on Projects.
+    await user.click(screen.getByText('Meeting Notes'))
+    fireEvent.keyDown(noteRow, { key: 'F2', bubbles: true })
+    expect(screen.getByRole('textbox', { name: 'Rename' })).toHaveValue('Meeting Notes')
+
+    const folderRow = screen.getByText('Projects').closest('[data-tree-node-id]') as HTMLElement
+    fireEvent.keyDown(folderRow, { key: 'F2', bubbles: true })
+    expect(screen.getAllByRole('textbox', { name: 'Rename' })).toHaveLength(1)
+    expect(screen.getByRole('textbox', { name: 'Rename' })).toHaveValue('Meeting Notes')
+  })
+})
