@@ -62,6 +62,20 @@
       "subtitle": "MemryNote",
       "description": "Create a MemryNote task with a due date, priority and project.",
       "mode": "view"
+    },
+    {
+      "name": "show-agenda",
+      "title": "Show Agenda",
+      "subtitle": "MemryNote",
+      "description": "See the next seven days of MemryNote events, tasks and dated notes, and edit or delete your own events.",
+      "mode": "view"
+    },
+    {
+      "name": "create-event",
+      "title": "Create Event",
+      "subtitle": "MemryNote",
+      "description": "Create a MemryNote calendar event with a start, an end, a location and a description.",
+      "mode": "view"
     }
   ],
   "preferences": [
