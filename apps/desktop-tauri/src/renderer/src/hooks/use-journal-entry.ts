@@ -515,6 +515,8 @@ export function useJournalEntry(
       const head = base.trimEnd()
       if (!written.content.startsWith(head)) {
         log.warn(`Unsaved edits on ${written.date} will replace a write from elsewhere`)
+        // The typing's save tells of it once the core kept it (a read after a save, #7749).
+        outsideEditRef.current?.held(written.id, written.content)
         return
       }
       const appended = written.content.slice(head.length).trim()
