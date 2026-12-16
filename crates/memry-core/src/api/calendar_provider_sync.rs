@@ -12,6 +12,7 @@ use crate::domain::calendar_items::ical::IcalZones;
 use crate::domain::calendar_items::providers::{
     self, CALDAV, GOOGLE, Target, bindings, caldav, google, google_memry, ical_write,
 };
+use crate::domain::calendar_items::series_push;
 use crate::domain::calendar_items::write::mint_id;
 use crate::storage::repositories::instants;
 
@@ -167,6 +168,9 @@ impl VaultCalendar {
             let route = providers::route(conn, &target)?;
             let provider = route.provider.clone();
             if provider != GOOGLE && provider != CALDAV {
+                return Ok(plan("none", &provider));
+            }
+            if target.source_type == "event" && series_push::stays_local(conn, &target.source_id)? {
                 return Ok(plan("none", &provider));
             }
             if !held.contains(&provider) {

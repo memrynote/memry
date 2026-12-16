@@ -41,6 +41,12 @@ interface CalendarEventPopoverProps {
 
 const EVENT_POPOVER_WIDTH = 320
 
+/**
+ * A save of a repeating event's occurrence asks for its scope in an alert dialog; answering it
+ * is not a click away from the editor, which keeps the draft if the user cancels.
+ */
+const hasOpenAlertDialog = (): boolean => document.querySelector('[role="alertdialog"]') !== null
+
 export function CalendarEventPopover({
   anchorRect,
   mode,
@@ -81,14 +87,14 @@ export function CalendarEventPopover({
           onPointerDownOutside={(e) => {
             // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- DOM event.target is typed EventTarget; handler only runs for element targets
             const target = e.target as HTMLElement | null
-            if (target?.closest('[data-radix-popper-content-wrapper]')) {
+            if (target?.closest('[data-radix-popper-content-wrapper]') || hasOpenAlertDialog()) {
               e.preventDefault()
             }
           }}
           onInteractOutside={(e) => {
             // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- DOM event.target is typed EventTarget; handler only runs for element targets
             const target = e.target as HTMLElement | null
-            if (target?.closest('[data-radix-popper-content-wrapper]')) {
+            if (target?.closest('[data-radix-popper-content-wrapper]') || hasOpenAlertDialog()) {
               e.preventDefault()
             }
           }}

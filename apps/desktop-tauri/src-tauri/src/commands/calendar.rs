@@ -8,6 +8,7 @@
 
 use std::sync::Arc;
 
+use memry_desktop::calendar::series::CalendarOccurrenceInput;
 use memry_desktop::calendar::service::{
     CalendarCreateEventInput, CalendarError, CalendarLinkedSourceType, CalendarListEventsInput,
     CalendarListSourcesInput, CalendarRangeInput, CalendarSearchInput, CalendarService,
@@ -325,6 +326,77 @@ pub async fn calendar_update_event<R: Runtime>(
             Err(CalendarError::NotFound(_)) => Ok(CalendarEventMutationView {
                 success: false,
                 event: None,
+                error: Some(t(app, "errors:calendar.eventNotFound")),
+            }),
+            Err(error) => Err(failed(&error)),
+        },
+    )
+    .await
+}
+
+/// One occurrence of a repeating event edited (also moved and resized) in the scope the user
+/// picked; `input.id` is the series. The answer is the row that now holds the occurrence.
+#[tauri::command]
+#[specta::specta]
+pub async fn calendar_update_occurrence<R: Runtime>(
+    app: AppHandle<R>,
+    input: CalendarUpdateEventInput,
+    occurrence: CalendarOccurrenceInput,
+) -> Result<CalendarEventMutationView, CommandError> {
+    let series = input.id.clone();
+    on_calendar(
+        app,
+        "calendar_update_occurrence",
+        move |app, service, open| match service.update_occurrence(open, input, occurrence) {
+            Ok(event) => {
+                changed(app, series);
+                changed(app, event.id.clone());
+                track(app, "calendar_event_updated", "updated", None, None);
+                Ok(CalendarEventMutationView {
+                    success: true,
+                    event: Some(event),
+                    error: None,
+                })
+            }
+            Err(CalendarError::NotFound(_)) => Ok(CalendarEventMutationView {
+                success: false,
+                event: None,
+                error: Some(t(app, "errors:calendar.eventNotFound")),
+            }),
+            Err(error) => Err(failed(&error)),
+        },
+    )
+    .await
+}
+
+/// One occurrence of the repeating event `id` deleted in the scope the user picked.
+#[tauri::command]
+#[specta::specta]
+pub async fn calendar_delete_occurrence<R: Runtime>(
+    app: AppHandle<R>,
+    id: String,
+    occurrence: CalendarOccurrenceInput,
+) -> Result<CalendarDeleteView, CommandError> {
+    on_calendar(
+        app,
+        "calendar_delete_occurrence",
+        move |app, service, open| match service.delete_occurrence(open, id.clone(), occurrence) {
+            Ok(()) => {
+                changed(app, id);
+                track(
+                    app,
+                    "calendar_event_deleted",
+                    "deleted",
+                    Some("calendar_page"),
+                    None,
+                );
+                Ok(CalendarDeleteView {
+                    success: true,
+                    error: None,
+                })
+            }
+            Err(CalendarError::NotFound(_)) => Ok(CalendarDeleteView {
+                success: false,
                 error: Some(t(app, "errors:calendar.eventNotFound")),
             }),
             Err(error) => Err(failed(&error)),

@@ -385,6 +385,37 @@
       "other": "Tekrarlanır"
     }
   },
+  "series": {
+    "repeat": "Tekrarla",
+    "customRule": "Başka bir uygulamada ayarlanmış. Değiştirmek için yeni bir tekrar seçin.",
+    "scope": {
+      "editTitle": "Yinelenen etkinliği düzenle",
+      "moveTitle": "Yinelenen etkinliği taşı",
+      "deleteTitle": "Yinelenen etkinliği sil",
+      "editDescription": "Değişiklikleri şuna uygula",
+      "deleteDescription": "Silinecek",
+      "this": "Bu etkinlik",
+      "following": "Bu ve sonraki etkinlikler",
+      "all": "Tüm etkinlikler",
+      "thisUnavailable": {
+        "repeatChanged": "Yeni tekrar, bu ve sonraki etkinliklere ya da tüm etkinliklere uygulanır.",
+        "provider": "Bu etkinlik, serideki tek bir etkinliği ayrı olarak değiştiremeyen bir Google veya CalDAV takviminde. Değişikliği bu ve sonraki etkinliklere ya da tüm etkinliklere uygulayın."
+      }
+    },
+    "errors": {
+      "saveFailed": "Yinelenen etkinlik kaydedilemedi. Tekrar deneyin.",
+      "deleteFailed": "Yinelenen etkinlik silinemedi. Tekrar deneyin."
+    }
+  },
+  "taskOccurrence": {
+    "changeDateTime": "Bitiş tarihini ve saatini değiştir: {when}",
+    "changeTime": "Saati değiştir: {when}",
+    "timeOnlyHint": "Saat, bu görevin her tekrarına uygulanır.",
+    "undo": "Yinelenen görevi yeniden planla",
+    "errors": {
+      "couldNotSchedule": "Yinelenen görev yeniden planlanamadı. Tekrar deneyin."
+    }
+  },
   "providers": {
     "google": {
       "name": "Google Calendar"

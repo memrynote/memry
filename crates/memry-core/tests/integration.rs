@@ -167,6 +167,10 @@ mod calendar_ical_vectors;
 mod calendar_provider_push;
 #[path = "calendar_schema.rs"]
 mod calendar_schema;
+#[path = "calendar_series_provider_push.rs"]
+mod calendar_series_provider_push;
+#[path = "calendar_series_writes.rs"]
+mod calendar_series_writes;
 #[path = "calendar_settings_sync.rs"]
 mod calendar_settings_sync;
 #[path = "calendar_source_error.rs"]

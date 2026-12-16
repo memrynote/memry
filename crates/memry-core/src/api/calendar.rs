@@ -21,12 +21,15 @@ use crate::domain::calendar_items::device_sources::{
     self, AccountState, DeviceEvent, DeviceSource,
 };
 use crate::domain::calendar_items::event_search::{self, EventSearchHit};
+use crate::domain::calendar_items::event_series::ZoneBook;
 use crate::domain::calendar_items::projection::{self, ProjectionItem, RangeInput};
 use crate::domain::calendar_items::providers;
 use crate::domain::calendar_items::reads;
 use crate::domain::calendar_items::rows;
 use crate::domain::calendar_items::selection::{self, SelectionRefusal};
+use crate::domain::calendar_items::series_write;
 use crate::domain::calendar_items::write::{self, EventPatch, NewEvent, PromoteRefusal};
+use crate::domain::calendar_items::zone::FixedZone;
 use crate::seams::secure_store::SecureStore;
 use crate::storage::Db;
 
@@ -91,6 +94,7 @@ fn range_input(request: CalendarRangeRequest, zone: &CalendarZone) -> RangeInput
         // iOS task actions do not read editability yet (#6760).
         include_task_occurrences: false,
         now_ms: now_ms(),
+        event_zones: None,
     }
 }
 
@@ -321,6 +325,7 @@ impl VaultCalendar {
                     is_all_day: draft.is_all_day,
                     target_calendar_id: draft.target_calendar_id,
                     color: draft.color,
+                    recurrence_rule: None,
                 },
                 device,
                 now,
@@ -342,7 +347,16 @@ impl VaultCalendar {
 
     /// `DELETE_EVENT`.
     pub fn delete_event(&self, id: String) -> Result<(), StorageError> {
-        self.write(move |conn, device, now| write::delete_event(conn, &id, device, now))
+        // The FFI shell reads no zones: wall clocks in UTC name the same instants back.
+        let named = std::collections::HashMap::new();
+        self.write(move |conn, device, now| {
+            let book = ZoneBook {
+                named: &named,
+                device: &FixedZone(0),
+                device_name: "UTC",
+            };
+            series_write::delete_event(conn, &book, &id, device, now)
+        })
     }
 
     /// `PROMOTE_EXTERNAL_EVENT`: the id of the editable memrynote copy.

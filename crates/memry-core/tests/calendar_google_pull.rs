@@ -182,6 +182,7 @@ fn invite_reply(db: &Db) -> Option<String> {
         local_timezone: "UTC".into(),
         include_task_occurrences: false,
         now_ms: NOW,
+        event_zones: None,
     };
     let items = db
         .read_blocking(move |conn| projection::range(conn, &FixedZone(0), &input))

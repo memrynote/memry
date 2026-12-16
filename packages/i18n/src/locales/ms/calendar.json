@@ -385,6 +385,37 @@
       "other": "Berulang"
     }
   },
+  "series": {
+    "repeat": "Ulang",
+    "customRule": "Ditetapkan dalam apl lain. Pilih ulangan baharu untuk menggantikannya.",
+    "scope": {
+      "editTitle": "Edit acara berulang",
+      "moveTitle": "Alihkan acara berulang",
+      "deleteTitle": "Padam acara berulang",
+      "editDescription": "Gunakan perubahan pada",
+      "deleteDescription": "Padam",
+      "this": "Acara ini",
+      "following": "Acara ini dan acara seterusnya",
+      "all": "Semua acara",
+      "thisUnavailable": {
+        "repeatChanged": "Ulangan baharu digunakan pada acara ini dan acara seterusnya, atau semua acara.",
+        "provider": "Acara ini berada dalam kalendar Google atau CalDAV, yang tidak boleh mengubah satu acara dalam siri secara berasingan. Gunakan perubahan pada acara ini dan acara seterusnya, atau semua acara."
+      }
+    },
+    "errors": {
+      "saveFailed": "Tidak dapat menyimpan acara berulang. Cuba lagi.",
+      "deleteFailed": "Tidak dapat memadam acara berulang. Cuba lagi."
+    }
+  },
+  "taskOccurrence": {
+    "changeDateTime": "Tukar tarikh dan masa akhir: {when}",
+    "changeTime": "Tukar masa: {when}",
+    "timeOnlyHint": "Masa digunakan pada setiap ulangan tugasan ini.",
+    "undo": "Jadual semula tugasan berulang",
+    "errors": {
+      "couldNotSchedule": "Tidak dapat menjadual semula tugasan berulang. Cuba lagi."
+    }
+  },
   "providers": {
     "google": {
       "name": "Google Calendar"

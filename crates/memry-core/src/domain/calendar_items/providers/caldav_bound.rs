@@ -47,6 +47,13 @@ pub(super) fn queued(conn: &Connection, target: &Target) -> Result<bool, Storage
     .map_err(failed)
 }
 
+fn memry_series(conn: &Connection, target: &Target) -> Result<bool, StorageError> {
+    if target.source_type != "event" {
+        return Ok(false);
+    }
+    crate::domain::calendar_items::series_push::is_series(conn, &target.source_id)
+}
+
 #[allow(clippy::too_many_arguments)]
 pub fn apply(
     conn: &Connection,
@@ -77,6 +84,11 @@ pub fn apply(
             continue;
         }
         let (_, rid) = bindings::caldav_parts(&binding.remote_event_id);
+        // A memrynote series holds its own occurrences: the instance read here is its first in
+        // the window, which would move the series onto it (#7731).
+        if rid.is_none() && memry_series(conn, &target)? {
+            continue;
+        }
         let instance = instance_for(&binding, object, root, instances, window, zones);
         match instance {
             Some(instance) => {
@@ -186,6 +198,7 @@ pub fn merge_remote(
     now_ms: i64,
 ) -> Result<Option<i64>, StorageError> {
     if target.source_type == "event"
+        && !memry_series(conn, target)?
         && let Some(binding) = bindings::find(conn, CALDAV, target)?
         && let Some(remote) = instance_of(&binding, object, window, zones)
     {

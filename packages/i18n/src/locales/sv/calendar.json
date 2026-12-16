@@ -385,6 +385,37 @@
       "other": "Upprepas"
     }
   },
+  "series": {
+    "repeat": "Upprepa",
+    "customRule": "Angivet i en annan app. Välj en ny upprepning för att ersätta den.",
+    "scope": {
+      "editTitle": "Redigera återkommande händelse",
+      "moveTitle": "Flytta återkommande händelse",
+      "deleteTitle": "Ta bort återkommande händelse",
+      "editDescription": "Använd ändringarna på",
+      "deleteDescription": "Ta bort",
+      "this": "Den här händelsen",
+      "following": "Den här och följande händelser",
+      "all": "Alla händelser",
+      "thisUnavailable": {
+        "repeatChanged": "En ny upprepning gäller den här och följande händelser, eller alla.",
+        "provider": "Den här händelsen finns i en Google- eller CalDAV-kalender, som inte kan ändra en enskild händelse i en serie. Använd ändringen på den här och följande händelser, eller på alla."
+      }
+    },
+    "errors": {
+      "saveFailed": "Det gick inte att spara den återkommande händelsen. Försök igen.",
+      "deleteFailed": "Det gick inte att ta bort den återkommande händelsen. Försök igen."
+    }
+  },
+  "taskOccurrence": {
+    "changeDateTime": "Ändra förfallodatum och tid: {when}",
+    "changeTime": "Ändra tid: {when}",
+    "timeOnlyHint": "Tiden gäller varje upprepning av den här uppgiften.",
+    "undo": "Boka om återkommande uppgift",
+    "errors": {
+      "couldNotSchedule": "Det gick inte att boka om den återkommande uppgiften. Försök igen."
+    }
+  },
   "providers": {
     "google": {
       "name": "Google Calendar"

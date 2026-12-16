@@ -16,10 +16,10 @@
 
 use std::collections::HashMap;
 
-use rusqlite::Connection;
+use rusqlite::{Connection, params};
 use serde_json::{Value, json};
 
-use super::google::{Pulled, apply_events, syncable};
+use super::google::{Pulled, apply_events};
 use crate::api::calendar_records::CalendarZone;
 use crate::api::errors::StorageError;
 use crate::domain::calendar_items::SOURCE_TYPE;
@@ -238,6 +238,20 @@ fn write_source<T>(
     outbox::enqueue(&tx, &outbox::Change::upsert(SOURCE_TYPE, source_id), now_ms)?;
     tx.commit().map_err(failed)?;
     Ok(Some(out))
+}
+
+/// `rereadSyncableSource`: still here and, if selected before the pull, still selected.
+pub(super) fn syncable(
+    conn: &Connection,
+    source_id: &str,
+    selected_before: bool,
+) -> Result<bool, StorageError> {
+    conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM calendar_sources WHERE id = ?1 AND archived_at IS NULL AND deleted_at IS NULL AND (is_selected = 1 OR ?2 = 0))",
+        params![source_id, selected_before],
+        |row| row.get(0),
+    )
+    .map_err(failed)
 }
 
 #[cfg(test)]

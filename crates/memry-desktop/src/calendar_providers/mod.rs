@@ -40,4 +40,4 @@ pub mod provider_status;
 pub mod pulled_push;
 pub mod runner;
 pub mod writer_compat;
-mod zones;
+pub(crate) mod zones;

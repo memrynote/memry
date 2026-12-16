@@ -10,15 +10,17 @@ use std::collections::HashMap;
 
 use rusqlite::{Connection, params_from_iter};
 
+use crate::api::calendar_records::CalendarZone;
 use crate::api::errors::StorageError;
 use crate::domain::calendar::CivilDate;
 use crate::domain::notes::failed;
 use crate::storage::repositories::instants;
 
-use super::colors::{calendar_color_hex, display_hex, event_color_from_id};
+use super::colors::{calendar_color_hex, event_color_from_id};
 use super::locale_compare;
+use super::projection_events::memry_events;
 use super::projection_sources::{
-    external_events, inbox_snoozes, note_date_reminders, note_items, own_response_status, reminders,
+    external_events, inbox_snoozes, note_date_reminders, note_items, reminders,
 };
 use super::task_occurrences::{task_end_at, task_occurrences};
 use super::zone::{LocalZone, all_day_date, local_date, local_to_utc};
@@ -105,6 +107,21 @@ pub struct ProjectionItem {
     pub is_occurrence: bool,
     /// Task items only: what the calendar's status picker needs (`item.task`).
     pub task: Option<TaskMeta>,
+    /// Events only: the repeating event this item is one occurrence of.
+    pub occurrence: Option<EventOccurrence>,
+}
+
+/// One occurrence of a repeating memrynote event: `source_id` is the series, and the
+/// occurrence is named by the start the rule gave it, which exceptions and overrides key on.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EventOccurrence {
+    pub series_id: String,
+    pub original_start_time: String,
+    /// The series hit an expansion bound ([`super::event_series::MAX_RULE_STEPS`]); the shell logs it.
+    pub capped: bool,
+    /// The series goes out to Google or CalDAV, so no one occurrence can change on its own
+    /// ([`super::series_push::writes_to_provider`]).
+    pub writes_to_provider: bool,
 }
 
 /// `CalendarProjectionItem.task`.
@@ -141,6 +158,10 @@ pub struct RangeInput {
     /// The wall clock: repeating tasks project their next due dates from
     /// this local day on.
     pub now_ms: i64,
+    /// Set: each repeating memrynote event projects as its occurrences, its wall clock read in
+    /// the zone named by its `timezone` (the device's when that zone is not here). Unset: a
+    /// series is one event at its first start, as the iOS shell and the vectors read it.
+    pub event_zones: Option<HashMap<String, CalendarZone>>,
 }
 
 /// `getDescriptionPreview`: 280 UTF-16 units, else 277 and `...`.
@@ -287,30 +308,6 @@ pub(crate) fn bindings_by_source(
     Ok(out)
 }
 
-/// `loadGoogleCalendarColors`: display hex per Google calendar remote id.
-fn google_calendar_colors(conn: &Connection) -> Result<HashMap<String, String>, StorageError> {
-    let mut stmt = conn
-        .prepare(
-            "SELECT remote_id, color FROM calendar_sources
-              WHERE deleted_at IS NULL AND provider = 'google' AND kind = 'calendar'
-                AND archived_at IS NULL",
-        )
-        .map_err(failed)?;
-    let rows = stmt
-        .query_map([], |row| {
-            Ok((row.get::<_, String>(0)?, row.get::<_, Option<String>>(1)?))
-        })
-        .map_err(failed)?;
-    let mut out = HashMap::new();
-    for row in rows {
-        let (remote, color) = row.map_err(failed)?;
-        if let Some(hex) = display_hex(color.as_deref()) {
-            out.insert(remote, hex);
-        }
-    }
-    Ok(out)
-}
-
 /// `eventColors(colorId, calendarHex)`.
 pub(crate) fn event_colors(
     color_id: Option<&str>,
@@ -323,105 +320,6 @@ pub(crate) fn event_colors(
         ),
         None => (None, calendar_hex.cloned()),
     }
-}
-
-fn memry_events(
-    conn: &Connection,
-    zone: &dyn LocalZone,
-    input: &RangeInput,
-) -> Result<Vec<ProjectionItem>, StorageError> {
-    let mut stmt = conn
-        .prepare(
-            "SELECT id, title, description, start_at, end_at, is_all_day, timezone, color_id,
-                    target_calendar_id, attendees
-               FROM calendar_events
-              WHERE deleted_at IS NULL AND archived_at IS NULL
-                AND start_at < ?1 AND coalesce(end_at, start_at) >= ?2
-              ORDER BY start_at",
-        )
-        .map_err(failed)?;
-    type Row = (
-        String,
-        String,
-        Option<String>,
-        String,
-        Option<String>,
-        bool,
-        String,
-        Option<String>,
-        Option<String>,
-        Option<String>,
-    );
-    let rows: Vec<Row> = stmt
-        .query_map([&input.end_at, &input.start_at], |row| {
-            Ok((
-                row.get(0)?,
-                row.get(1)?,
-                row.get(2)?,
-                row.get(3)?,
-                row.get(4)?,
-                row.get::<_, i64>(5)? != 0,
-                row.get(6)?,
-                row.get(7)?,
-                row.get(8)?,
-                row.get(9)?,
-            ))
-        })
-        .map_err(failed)?
-        .collect::<Result<_, _>>()
-        .map_err(failed)?;
-    let ids: Vec<String> = rows.iter().map(|r| r.0.clone()).collect();
-    let bindings = bindings_by_source(conn, "event", &ids)?;
-    let colors = if rows.is_empty() {
-        HashMap::new()
-    } else {
-        google_calendar_colors(conn)?
-    };
-    Ok(rows
-        .into_iter()
-        .map(
-            |(id, title, description, start, end, all_day, tz, color_id, target, attendees)| {
-                let binding = bindings.get(&id).cloned();
-                let calendar_key = binding
-                    .as_ref()
-                    .map(|b| b.remote_calendar_id.clone())
-                    .or(target)
-                    .unwrap_or_default();
-                let (color, display_color) =
-                    event_colors(color_id.as_deref(), colors.get(&calendar_key));
-                let (start, end) = if all_day {
-                    local_all_day_span(zone, start, end)
-                } else {
-                    (start, end)
-                };
-                ProjectionItem {
-                    projection_id: format!("event:{id}"),
-                    source_type: "event".to_owned(),
-                    source_id: id,
-                    title,
-                    description_preview: description_preview(description.as_deref()),
-                    start_at: start,
-                    end_at: end,
-                    is_all_day: all_day,
-                    timezone: tz,
-                    visual_type: "event".to_owned(),
-                    editability: Editability::ALL,
-                    source: native_source("memrynote"),
-                    binding,
-                    snooze_offset_minutes: None,
-                    color,
-                    display_color,
-                    response_status: own_response_status(attendees.as_deref()),
-                    note_id: None,
-                    anchor_id: None,
-                    is_triggered: None,
-                    is_occurrence: false,
-                    task: None,
-                }
-            },
-        )
-        .filter(|item| overlaps_range(item, input))
-        .collect())
 }
 
 /// One dated task row (`loadTaskItems`).
@@ -525,6 +423,7 @@ fn tasks(
                     status_id: row.status_id,
                     is_completed: row.is_completed,
                 }),
+                occurrence: None,
             })
         })
         .collect())

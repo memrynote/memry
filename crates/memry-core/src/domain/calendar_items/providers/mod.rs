@@ -214,16 +214,18 @@ fn json_column(value: Option<String>) -> Value {
         .unwrap_or(Value::Null)
 }
 
-/// `buildExdateLine` + `toGoogleRecurrenceWithExceptions`: the event's RRULE
-/// and its exceptions as Google `recurrence` lines.
-/// `toGoogleRecurrenceWithExceptions`: RRULE plus one EXDATE per exception,
-/// in the event's zone (`isoToZonedIcalStamp`). The event's zone comes from
-/// `named`, or is the device's; a zone the shell did not resolve writes a UTC
-/// EXDATE, which names the same instant.
+/// `buildExdateLine` + `toGoogleRecurrenceWithExceptions`: the event's RRULE plus one EXDATE
+/// per exception, as Google `recurrence` lines (CalDAV writes the same lines). A timed EXDATE
+/// names the wall time in the event's zone (`isoToZonedIcalStamp`), the zone from `named` or
+/// the device's; a zone the shell did not resolve writes a UTC EXDATE, which names the same
+/// instant. An all-day series excludes days (`VALUE=DATE`), as its DTSTART is a date (#7731).
+/// A rule ended on this build (`{}`) is an empty list, so the writers clear the remote's
+/// recurrence; no rule at all is `null` and leaves it alone.
 pub fn recurrence_lines(
     rule: &Value,
     exceptions: &Value,
     timezone: &str,
+    all_day: bool,
     device: (&dyn LocalZone, &str),
     named: &HashMap<String, CalendarZone>,
 ) -> Value {
@@ -232,16 +234,27 @@ pub fn recurrence_lines(
     } else {
         named.get(timezone).map(|z| z as &dyn LocalZone)
     };
-    let mut lines: Vec<String> = Vec::new();
-    if let Some(rrule) = rule.get("rrule").and_then(Value::as_str) {
-        lines.push(format!("RRULE:{rrule}"));
-    }
+    let Some(rrule) = rule.get("rrule").and_then(Value::as_str) else {
+        // `{}`: the repeat was ended here; a pushed series stops repeating.
+        return if rule.as_object().is_some_and(serde_json::Map::is_empty) {
+            json!([])
+        } else {
+            Value::Null
+        };
+    };
+    let mut lines = vec![format!("RRULE:{rrule}")];
     for exception in exceptions
         .as_array()
         .into_iter()
         .flatten()
         .filter_map(Value::as_str)
     {
+        if all_day {
+            if let Some(day) = super::zone::all_day_date(device.0, exception) {
+                lines.push(format!("EXDATE;VALUE=DATE:{}", day.key().replace('-', "")));
+            }
+            continue;
+        }
         let Some(ms) = instants::to_epoch_ms(exception) else {
             continue;
         };
@@ -262,11 +275,7 @@ pub fn recurrence_lines(
             lines.push(format!("EXDATE:{stamp}"));
         }
     }
-    if lines.is_empty() {
-        Value::Null
-    } else {
-        json!(lines)
-    }
+    json!(lines)
 }
 
 /// `shouldSourceBeOnCalendar` + `loadSourceAsGoogleEvent`: the item as the
@@ -310,6 +319,7 @@ pub fn upsert_input(
                 [id],
                 |row| {
                     let timezone: String = row.get(6)?;
+                    let all_day: bool = row.get(5)?;
                     let rule = json_column(row.get(7)?);
                     let exceptions = json_column(row.get(8)?);
                     Ok(json!({
@@ -322,7 +332,7 @@ pub fn upsert_input(
                         "endAt": text(row.get(4)?),
                         "isAllDay": row.get::<_, bool>(5)?,
                         "timezone": timezone,
-                        "recurrence": recurrence_lines(&rule, &exceptions, &timezone, (zone, zone_id), named),
+                        "recurrence": recurrence_lines(&rule, &exceptions, &timezone, all_day, (zone, zone_id), named),
                         "attendees": json_column(row.get(9)?),
                         "reminders": json_column(row.get(10)?),
                         "visibility": text(row.get(11)?),

@@ -8,12 +8,12 @@ import {
   type CalendarEventRecord,
   type CalendarEventSearchResponse,
   type CalendarLinkedNotesResponse,
-  type CalendarProjectionItem,
+  type CalendarProjectionItem as ContractProjectionItem,
   type CalendarProjectionVisualType,
   type CalendarProviderMutationResponse,
   type CalendarProviderRequestSchema,
   type CalendarProviderStatus,
-  type CalendarRangeResponse,
+  type CalendarRangeResponse as ContractRangeResponse,
   type CalendarSourceListResponse,
   type CalendarSourceMutationResponse,
   type CalendarSourceRecord,
@@ -52,6 +52,11 @@ import {
 import {
   commands,
   events,
+  type CalendarCreateEventInput as CreateEventCommandInput,
+  type CalendarEventOccurrenceView,
+  type CalendarOccurrenceInput,
+  type CalendarSeriesScope,
+  type CalendarUpdateEventInput as UpdateEventCommandInput,
   type CalendarWriteFailedEvent,
   type IcsMutationView
 } from '../../../generated/bindings'
@@ -84,17 +89,29 @@ type SetDefaultProviderCalendarInput = z.input<typeof SetDefaultProviderCalendar
 type CheckProviderWriterCompatInput = z.input<typeof CheckProviderWriterCompatSchema>
 type DiscoverProviderCalendarsInput = z.input<typeof DiscoverProviderCalendarsSchema>
 
+/**
+ * A range item. An occurrence of a repeating memrynote event names its series and original
+ * start (`eventOccurrence`), which the occurrence edits and deletes take (#7731).
+ */
+export type CalendarProjectionItem = ContractProjectionItem & {
+  eventOccurrence?: CalendarEventOccurrenceView | null
+}
+
+export type CalendarRangeResponse = Omit<ContractRangeResponse, 'items'> & {
+  items: CalendarProjectionItem[]
+}
+
 export type {
   CalendarChangedEvent,
   CalendarDeleteResponse,
   CalendarEventListResponse,
   CalendarEventMutationResponse,
   CalendarEventRecord,
-  CalendarProjectionItem,
+  CalendarOccurrenceInput,
   CalendarProjectionVisualType,
+  CalendarSeriesScope,
   CalendarProviderMutationResponse,
   CalendarProviderStatus,
-  CalendarRangeResponse,
   CalendarSourceListResponse,
   CalendarSourceMutationResponse,
   CalendarSourceRecord,
@@ -123,7 +140,8 @@ async function answered<T extends { success: boolean }>(
 /*
  * The commands send the contract's shapes (`calendar/views.rs`). Their JSON fields (recurrence,
  * attendees, reminders, conference data, source metadata) travel as `Value`, and an absent
- * optional field is left out, so the generated types are wider than the contract's.
+ * optional field is left out, so the generated types are wider than the contract's. The event
+ * writes take the contract's inputs, whose `recurrenceRule` record is `Value` in the bindings.
  */
 // oxlint-disable typescript/no-unsafe-type-assertion -- see above: the commands send the contract shapes
 
@@ -164,7 +182,10 @@ export const calendarService = {
 
   createEvent: (input: CreateCalendarEventInput): Promise<CalendarEventMutationResponse> =>
     answered(
-      async () => (await commands.calendarCreateEvent(input)) as CalendarEventMutationResponse,
+      async () =>
+        (await commands.calendarCreateEvent(
+          input as CreateEventCommandInput
+        )) as CalendarEventMutationResponse,
       (error) => ({ success: false, event: null, error })
     ),
 
@@ -176,13 +197,41 @@ export const calendarService = {
 
   updateEvent: (input: UpdateCalendarEventInput): Promise<CalendarEventMutationResponse> =>
     answered(
-      async () => (await commands.calendarUpdateEvent(input)) as CalendarEventMutationResponse,
+      async () =>
+        (await commands.calendarUpdateEvent(
+          input as UpdateEventCommandInput
+        )) as CalendarEventMutationResponse,
       (error) => ({ success: false, event: null, error })
     ),
 
   deleteEvent: (id: string): Promise<CalendarDeleteResponse> =>
     answered(
       async () => (await commands.calendarDeleteEvent(id)) as CalendarDeleteResponse,
+      (error) => ({ success: false, error })
+    ),
+
+  /** One occurrence of the series `input.id` edited in `occurrence.scope`. */
+  updateOccurrence: (
+    input: UpdateCalendarEventInput,
+    occurrence: CalendarOccurrenceInput
+  ): Promise<CalendarEventMutationResponse> =>
+    answered(
+      async () =>
+        (await commands.calendarUpdateOccurrence(
+          input as UpdateEventCommandInput,
+          occurrence
+        )) as CalendarEventMutationResponse,
+      (error) => ({ success: false, event: null, error })
+    ),
+
+  /** One occurrence of the series `id` deleted in `occurrence.scope`. */
+  deleteOccurrence: (
+    id: string,
+    occurrence: CalendarOccurrenceInput
+  ): Promise<CalendarDeleteResponse> =>
+    answered(
+      async () =>
+        (await commands.calendarDeleteOccurrence(id, occurrence)) as CalendarDeleteResponse,
       (error) => ({ success: false, error })
     ),
 

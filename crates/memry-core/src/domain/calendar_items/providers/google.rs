@@ -6,7 +6,7 @@
 
 use std::collections::HashMap;
 
-use rusqlite::{Connection, params};
+use rusqlite::Connection;
 use serde_json::{Map, Value, json};
 
 use super::bindings;
@@ -14,6 +14,7 @@ pub use super::google_incremental::set_source_cursor;
 use super::{GOOGLE, Target};
 use crate::api::calendar_records::CalendarZone;
 use crate::api::errors::StorageError;
+use crate::domain::calendar_items::series_push;
 use crate::domain::calendar_items::write::{EventPatch, live_payload, update_event};
 use crate::domain::calendar_items::zone::{LocalZone, all_day_range};
 use crate::domain::calendar_items::{EXTERNAL_TYPE, SOURCE_TYPE};
@@ -69,7 +70,8 @@ pub fn event_body(input: &Value, zone: &dyn LocalZone) -> Value {
 /// reminders, visibility and colour, as `toGoogleEventPayload` sends them.
 pub fn extras(input: &Value) -> Map<String, Value> {
     let mut body = Map::new();
-    if let Some(lines) = input["recurrence"].as_array().filter(|l| !l.is_empty()) {
+    // `[]` ends a pushed series' repeat (`recurrence_lines`).
+    if let Some(lines) = input["recurrence"].as_array() {
         body.insert("recurrence".into(), json!(lines));
     }
     if let Some(attendees) = input["attendees"].as_array().filter(|a| !a.is_empty()) {
@@ -344,7 +346,7 @@ pub fn apply_pull(
     device_id: &str,
     now_ms: i64,
 ) -> Result<Pulled, StorageError> {
-    if !syncable(conn, source_id, true)? {
+    if !super::google_incremental::syncable(conn, source_id, true)? {
         return Ok(Pulled::default());
     }
     let pulled = apply_events(
@@ -387,6 +389,10 @@ pub(super) fn apply_events(
     for raw in raw_events {
         let event = remote_event(calendar_id, raw);
         let remote_id = event["id"].as_str().unwrap_or("");
+        if series_push::google_instance(conn, calendar_id, &event)? {
+            pulled.listed += 1;
+            continue;
+        }
         if let Some(target) = bindings::by_remote(conn, GOOGLE, calendar_id, remote_id)? {
             if event["status"].as_str() == Some("cancelled") {
                 // Deleted in Google: the item follows (`applyProviderDelete`).
@@ -412,20 +418,6 @@ pub(super) fn apply_events(
         pulled.listed += 1;
     }
     Ok(pulled)
-}
-
-/// `rereadSyncableSource`: still here and, if selected before the pull, still selected.
-pub(super) fn syncable(
-    conn: &Connection,
-    source_id: &str,
-    selected_before: bool,
-) -> Result<bool, StorageError> {
-    conn.query_row(
-        "SELECT EXISTS(SELECT 1 FROM calendar_sources WHERE id = ?1 AND archived_at IS NULL AND deleted_at IS NULL AND (is_selected = 1 OR ?2 = 0))",
-        params![source_id, selected_before],
-        |row| row.get(0),
-    )
-    .map_err(failed)
 }
 
 /// A Google calendar `calendarList` returned.

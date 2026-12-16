@@ -125,6 +125,7 @@ pub(crate) fn reminders(
                 is_triggered: None,
                 is_occurrence: false,
                 task: None,
+                occurrence: None,
             }
         })
         .collect())
@@ -179,6 +180,7 @@ pub(crate) fn note_date_reminders(
                 is_triggered: Some(row.is_fired() || row.status == "dismissed"),
                 is_occurrence: false,
                 task: None,
+                occurrence: None,
                 source_id: row.id,
                 title,
                 start_at: start,
@@ -267,6 +269,7 @@ pub(crate) fn inbox_snoozes(
             is_triggered: None,
             is_occurrence: false,
             task: None,
+            occurrence: None,
         })
         .collect())
 }
@@ -423,6 +426,7 @@ pub(crate) fn external_events(
                 is_triggered: None,
                 is_occurrence: false,
                 task: None,
+                occurrence: None,
             };
             if overlaps_range(&item, input) {
                 items.push(item);
@@ -514,6 +518,7 @@ pub(crate) fn note_items(
                 is_triggered: None,
                 is_occurrence: false,
                 task: None,
+                occurrence: None,
             });
         }
     }
@@ -558,6 +563,7 @@ pub(crate) fn note_items(
                 is_triggered: None,
                 is_occurrence: false,
                 task: None,
+                occurrence: None,
             });
         }
     }

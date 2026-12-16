@@ -20,7 +20,16 @@ pub(super) fn feed_zones(text: &str, now_ms: i64) -> CalendarFeedZones {
 
 /// The device's zone and each named one jiff knows.
 pub(super) fn named_zones(ids: impl IntoIterator<Item = String>, now_ms: i64) -> CalendarFeedZones {
-    let (from, to) = (now_ms - BEFORE_MS, now_ms + AFTER_MS);
+    zones_between(ids, now_ms - BEFORE_MS, now_ms + AFTER_MS)
+}
+
+/// [`named_zones`] over `[from, to]`: a repeating event reads its wall clock from its first
+/// start, which can be years back.
+pub(crate) fn zones_between(
+    ids: impl IntoIterator<Item = String>,
+    from: i64,
+    to: i64,
+) -> CalendarFeedZones {
     let named = ids
         .into_iter()
         .filter_map(|id| {
