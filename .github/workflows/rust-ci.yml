@@ -146,6 +146,7 @@ jobs:
           warm-keys: |
             v0-rust-ubuntu-22.04-tests-groups-Linux-x64-
             v0-rust-ubuntu-22.04-checks-lint-lint-and-test-Linux-x64-
+            v0-rust-ubuntu-22.04-budget-lint-and-test-Linux-x64-
 
       # The OS matrix (rules in .github/actions/ci-tier/rust-legs.jq). Post-merge (#5035, #7681): the
       # scheduled run of feat/tauri-v2 runs the full matrix, a push nothing. The daily cache-warm run, a
@@ -230,8 +231,9 @@ jobs:
     # `perf` get 65. The macOS `lint` and `seams` legs of a PR into feat/tauri-v2 take the same limits:
     # their steps took 24 and 20 minutes of the 100-minute `all` job (run 45986308547).
     # The warm Linux `seams` leg also runs lint's cargo commands (up to 30 minutes, see "Fill the
-    # checks entry with lint's builds"), so it gets 120 as well.
-    timeout-minutes: ${{ (matrix.part == 'all' || matrix.part == 'checks' || (matrix.part == 'seams' && needs.plan.outputs.warm == 'true')) && 120 || ((matrix.os == 'windows-11-arm' || matrix.part == 'seams') && 90 || 65) }}
+    # checks entry with lint's builds"), so it gets 120 as well. The Linux `harness` leg, the sync
+    # harness that left `seams` (#7745), keeps seams' 90.
+    timeout-minutes: ${{ (matrix.part == 'all' || matrix.part == 'checks' || (matrix.part == 'seams' && needs.plan.outputs.warm == 'true')) && 120 || ((matrix.os == 'windows-11-arm' || matrix.part == 'seams' || matrix.part == 'harness') && 90 || 65) }}
     strategy:
       fail-fast: false
       matrix:
@@ -239,7 +241,7 @@ jobs:
         # job that failed. macOS is the scarcest runner pool: Apple Silicon on a PR whose diff can
         # break macOS, from `full-ci` up and on the schedule of feat/tauri-v2, Intel only on main and
         # on a dispatch of another branch (Nightly proptest runs it on feat/tauri-v2).
-        include: ${{ fromJSON(needs.plan.outputs.legs || '[{"os":"ubuntu-22.04","part":"lint","lint":true},{"os":"ubuntu-22.04","part":"seams","seams":true}]') }}
+        include: ${{ fromJSON(needs.plan.outputs.legs || '[{"os":"ubuntu-22.04","part":"lint","lint":true},{"os":"ubuntu-22.04","part":"seams","seams":true},{"os":"ubuntu-22.04","part":"harness","harness":true}]') }}
     defaults:
       run:
         shell: bash
@@ -348,12 +350,17 @@ jobs:
       # The repo's cache cap is 10 GB (cache/storage-limit, least recently used goes first). On 15 Dec
       # the writers saved about twice that, most of it for Windows, and evicted the Linux entries PRs
       # restore: 26 of 56 archive jobs found nothing (#7682). So one entry per OS, `<os>-checks-lint`, which
-      # every leg of that OS restores, and only one writer: the warm `seams` leg of ubuntu-22.04 on
+      # every leg of that OS restores, and only one writer, marked `writer` (rust-legs.jq warm_legs):
+      # the warm `seams` leg of ubuntu-22.04 on
       # refs/heads/feat/tauri-v2 (the daily warm run, a warm dispatch, and a push that changes a
-      # cache-key input or finds an entry missing). That leg also runs lint's cargo commands, so the
-      # entry holds clippy's and the doctests' builds, which lint compiled anew on every hit (632
-      # crates). Every other leg (lint, budget, Windows, macOS, windows-11-arm) and every other run
-      # only restores: no one waits on those legs often enough to pay for their entries. PRs and
+      # cache-key input or finds an entry missing). That leg also runs lint's cargo commands and the
+      # harness leg's steps, so the entry holds clippy's, the doctests' and the sync harness's builds,
+      # which lint compiled anew on every hit (632 crates). The Linux `budget` leg has an entry of its
+      # own, `<os>-budget`, written by the warm budget leg:
+      # its release build shares nothing with the checks entry's debug one, and from that entry it
+      # compiled 638 crates (16.3 min) against 20 (10.5 min) from its own (#7745; the cap is 50 GB
+      # since 16 Dec). Every other leg (lint, harness, Windows, macOS, windows-11-arm) and every other
+      # run only restores: no one waits on those legs often enough to pay for their entries. PRs and
       # other refs restore feat/tauri-v2's entry and write nothing: per-ref saves of 2.5-3.5 GB filled
       # the cap and the hit rate fell to 0-25% from 18 Nov.
       - name: Cache cargo
@@ -367,11 +374,12 @@ jobs:
           workspaces: crates
           # The image in the key: rust-cache keys on job id + OS + arch only, so main's ubuntu-latest
           # (26.04) save restored here and its build scripts needed GLIBC_2.39 (#3846).
-          # No part in the key: every leg of an OS restores the one entry (see above). `-lint`: the
-          # entry gained lint's builds, and under the old key `<os>-checks` a full-match restore of the
-          # old entry would skip the save (rust-cache saves only after a partial or no match).
-          key: ${{ matrix.os }}-checks-lint
-          save-if: ${{ matrix.os == 'ubuntu-22.04' && matrix.part == 'seams' && needs.plan.outputs.warm == 'true' && github.ref == 'refs/heads/feat/tauri-v2' }}
+          # No part in the key but budget: every other leg of an OS restores the one entry (see above).
+          # `-lint`: the entry gained lint's builds, and under the old key `<os>-checks` a full-match
+          # restore of the old entry would skip the save (rust-cache saves only after a partial or no
+          # match).
+          key: ${{ matrix.os }}-${{ matrix.budget && 'budget' || 'checks-lint' }}
+          save-if: ${{ matrix.writer && needs.plan.outputs.warm == 'true' && github.ref == 'refs/heads/feat/tauri-v2' }}
           # The warm run exists to save: a flaky step must not lose its entry.
           cache-on-failure: ${{ needs.plan.outputs.warm == 'true' }}
 
@@ -399,7 +407,7 @@ jobs:
       # `native` feature, so the cmake build runs once there and the worker steps below reuse it.
       # test-archive builds no worker.
       - name: Tesseract sources
-        if: matrix.lint || matrix.seams || matrix.models || matrix.perf || matrix.budget
+        if: matrix.lint || matrix.seams || matrix.harness || matrix.models || matrix.perf || matrix.budget
         uses: ./.github/actions/tesseract-sources
         with:
           save: ${{ github.ref == 'refs/heads/feat/tauri-v2' }}
@@ -457,12 +465,12 @@ jobs:
           cargo nextest run -p memry-core -p memry-desktop -p memry-media -p memry-tauri -p memry-test-kit -p memry-web -p xtask -p memrynote-cli --no-fail-fast --features memry-core/markdown ${FILTER:+-E "$FILTER"}
 
       - name: Upload the JUnit report (schedule)
-        if: ${{ !cancelled() && (matrix.tests || matrix.seams) && needs.plan.outputs.post_merge == 'true' }}
+        if: ${{ !cancelled() && (matrix.tests || matrix.seams || matrix.harness) && needs.plan.outputs.post_merge == 'true' }}
         continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: nextest-junit-${{ matrix.os }}-${{ strategy.job-index }}
-          # A tests leg runs one nextest step; a seams leg keeps one report per step (see Test memry-ml).
+          # A tests leg runs one nextest step; a seams or harness leg keeps one report per step (see Test memry-ml).
           path: ${{ matrix.tests && 'crates/target/nextest/scheduled/junit.xml' || format('{0}/nextest-junit/', runner.temp) }}
           if-no-files-found: ignore
           retention-days: 7
@@ -720,11 +728,10 @@ jobs:
       # The cold release build is a step of its own, outside the run step's hang limit: as one step it
       # took 12.1 and 13.6 minutes on this leg (runs 44806511703 and 44806862681) of its 15.
       # Both steps run in the Linux `budget` leg, beside `seams` (rust-legs.jq).
-      # 30 minutes covers a cold build. With the leg's cargo entry restored, the build takes 10.5 to
-      # 12.5 minutes (runs 47684398182, 47684457085, 47694398177). The 10 GB cache cap evicts that
-      # entry within an hour, because the repo's entries total 13 to 14 GB. A cold build then takes
-      # 19 to 24 minutes, and 7 of 9 cold runs hit the old 20-minute limit (runs 47688444557,
-      # 47697409930, 47700232982, 47713975887, 47721684569).
+      # 30 minutes covers a cold build: 19 to 24 minutes, and 7 of 9 cold runs hit the old 20-minute
+      # limit (runs 47688444557, 47697409930, 47700232982, 47713975887, 47721684569). With the leg's
+      # own cargo entry restored (Cache cargo), the build took 7m50s to 13m41s, median 10.5 minutes,
+      # over 24 runs (15-16 Dec).
       - name: Calendar range budget (memry-tauri, release), build
         if: matrix.budget
         timeout-minutes: 30
@@ -735,8 +742,12 @@ jobs:
           MEMRY_ENV: development
           MEMRY_PERF_ENFORCE: '1'
           MEMRY_PERF_FACTOR: '3'
-        run: cargo test -p memry-tauri --release --test calendar --no-run
+        run: cargo test -p memry-tauri --release --test calendar --no-run --color never 2>&1 | tee "$RUNNER_TEMP/calendar-build.log"
 
+      # Runs the binary the build step listed, from the package directory as cargo does: a second
+      # `cargo test` rebuilt memry-tauri, because its build script reruns while `.env.development` is
+      # missing (5 of the leg's 25 minutes, #7745). Selected by its exact name, so a missing binary, a
+      # renamed test or a run that passes nothing fails the step instead of passing it.
       - name: Calendar range budget (memry-tauri, release)
         if: matrix.budget
         timeout-minutes: 15
@@ -747,7 +758,20 @@ jobs:
           MEMRY_ENV: development
           MEMRY_PERF_ENFORCE: '1'
           MEMRY_PERF_FACTOR: '3'
-        run: cargo test -p memry-tauri --release --test calendar calendar_get_range_month_perf -- --ignored --nocapture
+        run: |
+          bin=$(sed -n 's/^ *Executable tests\/calendar\.rs (\(.*\))$/\1/p' "$RUNNER_TEMP/calendar-build.log")
+          if [ -z "$bin" ] || [ ! -x "$bin" ]; then
+            echo "::error::the build step listed no calendar test binary: '$bin'"
+            exit 1
+          fi
+          echo "binary: $bin"
+          bin=$(realpath "$bin")
+          cd ../apps/desktop-tauri/src-tauri
+          "$bin" --exact calendar_get_range_month_perf --ignored --nocapture 2>&1 | tee "$RUNNER_TEMP/calendar-run.log"
+          if ! grep -q 'test result: ok. 1 passed' "$RUNNER_TEMP/calendar-run.log"; then
+            echo "::error::calendar_get_range_month_perf did not run and pass"
+            exit 1
+          fi
 
       # The markdown converter (cargo feature `markdown`) is off by default so iOS links none
       # of it. The workspace clippy above only builds it where memry-desktop turns it on, so
@@ -1040,24 +1064,26 @@ jobs:
       # The Rust core against the real Worker (miniflare, the D1 migrations): two desktop vaults
       # sync through the engine (crates/memry-desktop/tests/sync_harness.rs, cargo feature
       # `harness`, served by tests/sync-harness/scripts/serve.ts). The workspace clippy above
-      # builds the file without the feature, so it is linted here.
+      # builds the file without the feature, so it is linted here. The Linux `harness` leg runs it
+      # (8 of seams' 17 minutes, #7745); the warm `seams` leg runs it too, so the checks entry holds
+      # its build. The agent MCP client stays in `seams`, which installs Node for it.
       - name: Setup pnpm (sync harness)
-        if: matrix.seams && runner.os == 'Linux'
+        if: (matrix.seams || matrix.harness) && runner.os == 'Linux'
         uses: ./.github/actions/setup-pnpm
 
       - name: Setup Node.js (sync harness)
-        if: matrix.seams && runner.os == 'Linux'
+        if: (matrix.seams || matrix.harness) && runner.os == 'Linux'
         uses: actions/setup-node@v4
         with:
           node-version-file: .nvmrc
 
       - name: Install the sync harness and the agent MCP client
-        if: matrix.seams && runner.os == 'Linux'
+        if: (matrix.seams || matrix.harness) && runner.os == 'Linux'
         working-directory: .
         run: pnpm install --frozen-lockfile --filter "@memry/sync-harness..." --filter "@memry/sync-server..." --filter "@memry/agent-mcp-client"
 
       - name: Sync harness (memry-desktop)
-        if: matrix.seams && runner.os == 'Linux'
+        if: matrix.harness && runner.os == 'Linux'
         run: |
           cargo clippy -p memry-desktop --features harness --test sync_harness --test sync_driver_harness --test sync_supervisor_harness --test attachments_harness --test attachment_holds_harness --test sync_disk_harness --test electron_first_launch_sync --test electron_first_launch_owed_sync -- -D warnings
           cargo nextest run -p memry-desktop --features harness --test sync_harness --test sync_driver_harness --test sync_supervisor_harness --test attachments_harness --test attachment_holds_harness --test sync_disk_harness --test electron_first_launch_sync --test electron_first_launch_owed_sync --no-fail-fast

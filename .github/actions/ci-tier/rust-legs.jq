@@ -4,10 +4,11 @@
 # rust_budget output.
 # scripts/ci-tier.test.mjs runs it for each event. The optional --arg warm (the daily cache-warm run,
 # a warm dispatch, and a push to feat/tauri-v2 that changes a cache-key input or finds an entry
-# missing) adds the legs that save a cargo entry, the two PRs restore (#7682): the ubuntu-22.04
-# `seams` leg (the checks entry) and the ubuntu-22.04 `app` test leg marked `writer`, which also
-# builds the core and desktop groups so its entry serves all ten Linux test legs (#7683). No other
-# OS or leg saves one.
+# missing) adds the legs that save a cargo entry, the three PRs restore (#7682), each marked
+# `writer`: the ubuntu-22.04 `seams` leg (the checks entry), marked `harness` too so the entry also holds the `harness` leg's build,
+# the ubuntu-22.04 `budget` leg (the budget entry: its release build shares nothing
+# with the checks entry's debug one, #7745) and the ubuntu-22.04 `app` test leg, which also builds the core and desktop groups so its entry serves all ten Linux test legs (#7683).
+# No other OS or leg saves one.
 #
 # `covered` (a push to feat/tauri-v2, or a SHA a scheduled run already passed): no leg but the warm
 # ones. The scheduled run of feat/tauri-v2 that tests its SHA is a full run (#7681).
@@ -22,8 +23,9 @@
 # `full-ci`, or with an unreadable file list.
 #
 # Linux and Windows legs split in jobs that run in parallel: `lint` (fmt, clippy, doctests, the
-# iOS feature check, line ceilings), `seams` (the live OS seams, the read pool release test, the sync
-# harness, the agent MCP client, memry-ml, the worker and memry-cli) and the nextest suite: on Linux
+# iOS feature check, line ceilings), `seams` (the live OS seams, the read pool release test, the
+# agent MCP client, memry-ml, the worker and memry-cli), on Linux `harness` (the sync harness: 8 of
+# seams' 17 minutes, #7745) and the nextest suite: on Linux
 # in the ten legs of linux_tests below, ten partitions on windows-2022, six on windows-11-arm: there a partition of six ran 8.7 minutes of tests after an 18-minute
 # archive build and set the length of the merge queue's Rust CI (28 minutes at p50, 28 to 29 Nov).
 # `checks` was lint and seams in one job, 59 to 62 minutes cold. Linux adds `budget`,
@@ -52,7 +54,7 @@
 # memry-web depends on no memry crate, so it takes no feature of its own.
 #
 # Each leg carries the step groups it runs, which rust-ci.yml's steps test (`matrix.lint`, `matrix.seams`,
-# `matrix.tests`, `matrix.perf`, `matrix.models`): a macOS `all` leg runs lint, seams and tests, a macOS
+# `matrix.harness`, `matrix.budget`, `matrix.tests`, `matrix.perf`, `matrix.models`): a macOS `all` leg runs lint, seams and tests, a macOS
 # `checks` leg lint and seams.
 #
 # The ML model steps (golden vectors, real embeds, the release smoke) run on the full tier only, in
@@ -62,6 +64,7 @@
 # `$models == "true"`, which every full run sets; the 6-hourly schedule runs them on the branch HEAD.
 def lint($os): {os: $os, part: "lint", lint: true};
 def seams($os): {os: $os, part: "seams", seams: true};
+def harness($os): {os: $os, part: "harness", harness: true};
 def models($os): {os: $os, part: "models", models: true};
 def budget($os): if $os == "ubuntu-22.04" then {os: $os, part: "budget", budget: true} else empty end;
 def split_mac: ($event == "pull_request" and (($ARGS.named.base // "") | . != "" and . != "main")) or $event == "workflow_dispatch";
@@ -76,7 +79,7 @@ def linux_tests: linux_groups[] | . as $g | range(1; $g.slices + 1)
   | {os: "ubuntu-22.04", part: "tests", group: $g.group, packages: $g.packages, features: $g.features, partition: "\(.)/\($g.slices)", tests: true};
 def leg($os): if $os == "macos-15" and split_mac then (lint($os), seams($os), mac_partitions)
   elif ($os | startswith("macos")) then {os: $os, part: "all", lint: true, seams: true, tests: true}
-  elif $os == "ubuntu-22.04" then (lint($os), seams($os), budget($os), linux_tests)
+  elif $os == "ubuntu-22.04" then (lint($os), seams($os), harness($os), budget($os), linux_tests)
   else (lint($os), seams($os), budget($os), partitions($os; if $os == "windows-2022" then 10 else 6 end)) end;
 def with_models: ($ARGS.named.models // "true") == "true";
 def with_budget: ($ARGS.named.budget // "true") == "true";
@@ -88,9 +91,12 @@ def full_leg($os): if ($os | startswith("macos")) then
 def perf_leg: {os: "ubuntu-22.04", part: "perf", perf: true};
 # The cargo entry of the Linux test legs has one writer, the warm `app` leg: its job also builds the
 # core and desktop groups (`fill`, the other groups' packages and features), so the entry holds the
-# dependencies of all ten legs at their feature sets.
-def warm_legs: [leg("ubuntu-22.04") | select(.part == "seams" or .group == "app")
-  | if .group == "app" then . + {writer: true, fill: [linux_groups[] | select(.group != "app") | "\(.packages) --features \(.features)"]} else . end];
+# dependencies of all ten legs at their feature sets. The warm `seams` leg runs the harness steps too,
+# so the checks entry it saves holds the build of both legs that restore it.
+def warm_legs: [leg("ubuntu-22.04") | select(.part == "seams" or .part == "budget" or .group == "app")
+  | if .group == "app" then . + {writer: true, fill: [linux_groups[] | select(.group != "app") | "\(.packages) --features \(.features)"]}
+    elif .part == "seams" then . + {writer: true, harness: true}
+    else . + {writer: true} end];
 (if $post_merge == "covered" then
   []
 elif $full == "true" then

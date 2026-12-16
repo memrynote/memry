@@ -1,6 +1,14 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { chmodSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  chmodSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, it } from 'node:test'
@@ -223,6 +231,41 @@ describe('Rust CI gate', () => {
       assert.equal(runGate({ ...pr, RUST_RESULTS: rust, RESULTS: results }), 1, results)
       assert.equal(runGate({ ...scheduled, RUST_RESULTS: rust, RESULTS: results }), 1)
     }
+    // The sync harness runs in a lint-and-test leg of its own (#7745): its failure or cancellation is
+    // lint-and-test's result, and the plan job routes every leg without a `partition` there.
+    const prLegs = JSON.parse(
+      spawnSync(
+        'jq',
+        [
+          '-cn',
+          ...Object.entries({
+            full: 'false',
+            macos: 'false',
+            intel: 'false',
+            post_merge: 'false',
+            win: 'none',
+            mac: 'none',
+            event: 'pull_request',
+            base: 'feat/tauri-v2'
+          }).flatMap(([k, v]) => ['--arg', k, v]),
+          '-f',
+          join(repo, '.github/actions/ci-tier/rust-legs.jq')
+        ],
+        { encoding: 'utf8' }
+      ).stdout
+    )
+    assert.ok(prLegs.some((l) => l.part === 'harness' && l.harness && !l.partition))
+    assert.match(workflow, /legs=\$\(jq -c 'map\(select\(\.partition \| not\)\)' <<<"\$all"\)/)
+    for (const harness of ['failure', 'cancelled'])
+      assert.equal(
+        runGate({
+          ...pr,
+          RUST_RESULTS: `${harness} success`,
+          RESULTS: `success ${harness} success success success success`
+        }),
+        1,
+        harness
+      )
     const noPlan = 'failure skipped skipped skipped skipped skipped'
     assert.equal(
       runGate({
@@ -501,7 +544,7 @@ describe('Rust CI gate', () => {
       jobs.indexOf('\n  rust-tests-linux:\n')
     )
     const legs = readFileSync(join(repo, '.github/actions/ci-tier/rust-legs.jq'), 'utf8')
-    const groups = ['lint', 'seams', 'budget', 'tests', 'perf', 'models']
+    const groups = ['lint', 'seams', 'harness', 'budget', 'tests', 'perf', 'models']
     for (const group of groups) assert.match(legs, new RegExp(`\\b${group}: true\\b`), group)
     for (const [, cond] of lintAndTest.matchAll(/^ {8}if: (.*)$/gm)) {
       for (const [, field] of cond.matchAll(/matrix\.([a-z]+)/g))
@@ -540,6 +583,62 @@ describe('Rust CI gate', () => {
       // Only the live seams pick another profile; nothing pins `default` past the job env.
       for (const [run] of job.matchAll(/cargo nextest run[^\n']*/g))
         if (/--profile/.test(run)) assert.match(run, /--profile live /, run)
+    }
+  })
+
+  // The budget's run step runs the test binary its build step listed (#7745). It must fail on a
+  // missing binary, a renamed test and a run that passes nothing, not pass on them.
+  it('fails the calendar range budget closed', () => {
+    const step = workflow.match(
+      /- name: Calendar range budget \(memry-tauri, release\)\n(?: {8}.*\n)*? {8}run: \|\n((?: {10}.*\n)+)/
+    )
+    const script = step[1].replace(/^ {10}/gm, '')
+    const dir = mkdtempSync(join(tmpdir(), 'budget-'))
+    try {
+      const crates = join(dir, 'crates')
+      const deps = join(crates, 'target/release/deps')
+      spawnSync('mkdir', ['-p', deps, join(dir, 'apps/desktop-tauri/src-tauri'), join(dir, 'tmp')])
+      const binary = join(deps, 'calendar-0123abcd')
+      // A stand-in for the libtest binary: it runs the one test its arguments name exactly.
+      const test = (name, outcome = 'ok') => {
+        writeFileSync(
+          binary,
+          `#!/bin/sh\n[ "$1 $2" = "--exact ${name}" ] || { echo 'test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 8 filtered out'; exit 0; }\n` +
+            `[ "$(pwd -P)" = "${realpathSync(join(dir, 'apps/desktop-tauri/src-tauri'))}" ] || exit 3\n` +
+            `echo 'calendar_get_range, one month of 550 items: p50 9.9ms, p95 10.3ms (budget 50 ms x 3)'\n` +
+            (outcome === 'ok'
+              ? "echo 'test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 7 filtered out'\n"
+              : "echo 'test result: FAILED. 0 passed; 1 failed'; exit 101\n")
+        )
+        chmodSync(binary, 0o755)
+      }
+      const run = (log) => {
+        writeFileSync(join(dir, 'tmp/calendar-build.log'), log)
+        return spawnSync('bash', ['-eo', 'pipefail', '-c', script], {
+          cwd: crates,
+          env: { PATH: process.env.PATH, RUNNER_TEMP: join(dir, 'tmp') },
+          encoding: 'utf8'
+        })
+      }
+      const built =
+        '    Finished `release` profile [optimized] target(s) in 16m 10s\n' +
+        '  Executable tests/calendar.rs (target/release/deps/calendar-0123abcd)\n'
+      test('calendar_get_range_month_perf')
+      const passed = run(built)
+      assert.equal(passed.status, 0, passed.stdout + passed.stderr)
+      assert.match(passed.stdout, /binary: target\/release\/deps\/calendar-0123abcd/)
+      assert.match(passed.stdout, /p95 10\.3ms/)
+      // No binary listed, or the listed one is gone.
+      assert.equal(run('    Finished `release` profile\n').status, 1)
+      assert.equal(run(built.replace('0123abcd', 'ffff')).status, 1)
+      // The test was renamed: libtest runs nothing and reports ok.
+      test('calendar_get_range_month_perf_renamed')
+      assert.equal(run(built).status, 1)
+      // The budget was missed.
+      test('calendar_get_range_month_perf', 'failed')
+      assert.notEqual(run(built).status, 0)
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
     }
   })
 

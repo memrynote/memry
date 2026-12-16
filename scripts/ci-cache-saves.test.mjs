@@ -3,6 +3,7 @@ import { spawnSync } from 'node:child_process'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { it } from 'node:test'
+import { runInNewContext } from 'node:vm'
 
 // The repo's Actions cache holds 10 GB in total. Every per-ref save (a PR's merge ref, a branch push,
 // a tag) adds an entry and evicts the oldest ones, which were feat/tauri-v2's cargo caches the PRs
@@ -68,77 +69,119 @@ it('saves every workflow cache only on feat/tauri-v2', () => {
 })
 
 // On 15 Dec the cargo writers saved about twice the 10 GB cap, most of it for Windows legs, and LRU
-// evicted the Linux entries PRs restore: 26 of 56 Linux archive jobs compiled cold (#7682). So two
-// rust-cache steps save, each the one writer of a Linux entry, and only on a warm run: the Linux
-// `seams` leg (the checks entry) and the warm `app` test leg (the entry of the ten Linux test legs,
-// #7683).
-it('saves a cargo entry from the two Linux warm writers only', () => {
-  const writers = []
-  const restores = []
-  for (const file of files) {
-    const lines = readFileSync(join(repo, file), 'utf8').split('\n')
-    for (const [i, line] of lines.entries()) {
-      if (/^\s*#/.test(line) || !/uses: Swatinem\/rust-cache@/.test(line)) continue
-      const save = step(lines, i).match(/save-if: (.*)/)?.[1] ?? ''
-      const key = step(lines, i).match(/^\s*key: (.*)$/m)?.[1]
-      if (save === 'false') {
-        restores.push(`${file} ${key}`)
-        continue
-      }
-      assert.match(save, /needs\.plan\.outputs\.warm == 'true'/, `${file}:${i + 1}`)
-      writers.push({ file, key, save })
-    }
-  }
-  assert.deepEqual(
-    writers.map(({ file, key }) => `${file} ${key}`),
-    [
-      '.github/workflows/rust-ci.yml ${{ matrix.os }}-checks-lint',
-      '.github/workflows/rust-ci.yml ubuntu-22.04-tests-groups'
-    ]
-  )
-  assert.match(writers[0].save, /matrix\.os == 'ubuntu-22\.04' && matrix\.part == 'seams'/)
-  // rust-legs.jq marks one leg `writer`: the warm app leg, which builds every group first.
-  assert.match(writers[1].save, /^\$\{\{ matrix\.writer && /)
-  const legs = spawnSync(
+// evicted the Linux entries PRs restore: 26 of 56 Linux archive jobs compiled cold (#7682). So each
+// cargo entry has one writer, a leg rust-legs.jq marks `writer` on a warm run of feat/tauri-v2 only;
+// the legs of a PR restore the entry it saves, and the plan job looks every entry up (`warm-keys`)
+// so a push re-warms one that was evicted.
+const rust = readFileSync(join(repo, '.github/workflows/rust-ci.yml'), 'utf8')
+const platform = {
+  'ubuntu-22.04': 'Linux-x64',
+  'windows-2022': 'Windows_NT-x64',
+  'windows-11-arm': 'Windows_NT-arm64',
+  'macos-15': 'Darwin-arm64',
+  'macos-15-intel': 'Darwin-x64'
+}
+
+function rustLegs(args) {
+  const all = { full: 'false', macos: 'false', intel: 'false', post_merge: 'false', ...args }
+  const result = spawnSync(
     'jq',
     [
       '-cn',
-      ...Object.entries({
-        full: 'false',
-        macos: 'false',
-        intel: 'false',
-        post_merge: 'covered',
-        win: 'none',
-        mac: 'none',
-        event: 'push',
-        warm: 'true'
-      }).flatMap(([k, v]) => ['--arg', k, v]),
+      ...Object.entries(all).flatMap(([k, v]) => ['--arg', k, v]),
       '-f',
       join(repo, '.github/actions/ci-tier/rust-legs.jq')
     ],
     { encoding: 'utf8' }
   )
-  assert.equal(legs.status, 0, legs.stderr)
-  const warm = JSON.parse(legs.stdout)
-  assert.deepEqual(
-    warm.filter((l) => l.writer).map((l) => `${l.os} ${l.group}`),
-    ['ubuntu-22.04 app']
-  )
+  assert.equal(result.status, 0, result.stderr)
+  return JSON.parse(result.stdout)
+}
 
-  // The entries rust-cache saves (`v0-rust-<key>-<job id>-<OS>-<arch>-`, the job id unless
-  // add-job-id-key is false) are the ones the plan job looks up and the readers restore.
-  const checks = (os) => writers[0].key.replace('${{ matrix.os }}', os) + '-lint-and-test'
-  const rust = readFileSync(join(repo, '.github/workflows/rust-ci.yml'), 'utf8')
+// A GitHub expression over one leg's matrix, on a run of `ref` (`warm` the plan job's output).
+function evaluate(expression, leg, { ref, warm }) {
+  const js = expression
+    .replace(/^\$\{\{(.*)\}\}$/, '$1')
+    .replace(/needs\.plan\.outputs\.warm/g, JSON.stringify(warm))
+    .replace(/github\.ref/g, JSON.stringify(ref))
+    .replace(/matrix\.(\w+)/g, (_, field) => JSON.stringify(leg[field] ?? null))
+  return runInNewContext(js)
+}
+
+// Every rust-cache cache of rust-ci.yml: its job, key, whether the job id joins the key, save-if.
+const cacheSteps = [...rust.matchAll(/uses: Swatinem\/rust-cache@v2\n((?: {8}.*\n)+)/g)].map(
+  (m) => {
+    const before = rust.slice(0, m.index)
+    const job = [...before.matchAll(/^ {2}([a-z0-9-]+):$/gm)].at(-1)[1]
+    const field = (name) => m[1].match(new RegExp(`^ {10}${name}: (.*)$`, 'm'))?.[1]
+    return {
+      job,
+      key: field('key'),
+      jobId: field('add-job-id-key') !== 'false',
+      save: field('save-if')
+    }
+  }
+)
+// The entry one leg of a cache restores and, if it writes, saves.
+const entry = (cache, leg) =>
+  `v0-rust-${evaluate(`'${cache.key.replace(/\$\{\{(.*?)\}\}/g, "'+($1)+'")}'`, leg, {})}${cache.jobId ? `-${cache.job}` : ''}-${platform[leg.os]}-`
+// The legs a job of rust-ci.yml runs, as its matrix gets them from the plan job.
+const jobLegs = (job, legs) =>
+  job === 'lint-and-test'
+    ? legs.filter((l) => !l.partition)
+    : job === 'rust-tests-linux'
+      ? legs.filter((l) => l.partition && l.os === 'ubuntu-22.04')
+      : []
+
+it('saves each cargo entry from one warm writer, restored by its PR legs and looked up by the plan job', () => {
+  const warm = rustLegs({
+    post_merge: 'covered',
+    win: 'none',
+    mac: 'none',
+    event: 'push',
+    warm: 'true'
+  })
+  const writers = []
+  for (const cache of cacheSteps) {
+    if (cache.save === 'false') continue
+    for (const leg of jobLegs(cache.job, warm))
+      if (evaluate(cache.save, leg, { ref: 'refs/heads/feat/tauri-v2', warm: 'true' }))
+        writers.push(entry(cache, leg))
+  }
+  // One writer per entry.
+  assert.deepEqual(writers, [...new Set(writers)])
+  assert.deepEqual(writers.toSorted(), [
+    'v0-rust-ubuntu-22.04-budget-lint-and-test-Linux-x64-',
+    'v0-rust-ubuntu-22.04-checks-lint-lint-and-test-Linux-x64-',
+    'v0-rust-ubuntu-22.04-tests-groups-Linux-x64-'
+  ])
+  // A Linux leg of a PR restores an entry a writer saves, and saves nothing, even on a warm run of
+  // feat/tauri-v2, whose full tier runs the same legs beside the writers.
+  const pr = rustLegs({
+    win: 'none',
+    mac: 'none',
+    event: 'pull_request',
+    base: 'feat/tauri-v2',
+    budget: 'true'
+  })
+  const read = new Set()
+  for (const cache of cacheSteps)
+    for (const leg of jobLegs(cache.job, pr)) {
+      if (cache.save !== 'false')
+        for (const ref of ['refs/pull/1/merge', 'refs/heads/feat/tauri-v2'])
+          assert.ok(!evaluate(cache.save, leg, { ref, warm: 'true' }), `${cache.job} ${leg.part}`)
+      read.add(entry(cache, leg))
+    }
+  assert.deepEqual(
+    [...read].toSorted((a, b) => a.localeCompare(b)),
+    writers.toSorted()
+  )
+  // The plan job looks up every entry a writer saves.
   const warmKeys = rust
     .match(/warm-keys: \|\n((?:\s+v0-.*\n)+)/)[1]
     .trim()
     .split(/\s+/)
-  assert.deepEqual(warmKeys, [
-    `v0-rust-${writers[1].key}-Linux-x64-`,
-    `v0-rust-${checks('ubuntu-22.04')}-Linux-x64-`
-  ])
-  const archive = restores.find((r) => r.includes('-tests-test-archive'))
-  assert.ok(archive?.includes(`'${checks('windows-11-arm')}'`), archive)
+  assert.deepEqual(warmKeys.toSorted(), writers.toSorted())
 })
 
 // sccache writes only from the two jobs every PR reads (Static checks, Build debug (linux-x64)): the
