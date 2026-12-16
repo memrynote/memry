@@ -1,0 +1,319 @@
+import assert from 'node:assert/strict'
+import { execFileSync, spawnSync } from 'node:child_process'
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  statSync,
+  writeFileSync
+} from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { after, describe, it } from 'node:test'
+import { fileURLToPath } from 'node:url'
+
+import {
+  appendRow,
+  classify,
+  parseArgs,
+  parseMemFreePct,
+  parsePs,
+  parseSwapUsedMb,
+  RUN_COLUMNS,
+  SAMPLE_COLUMNS,
+  sampleRow
+} from './local-build-timing.mjs'
+
+const script = fileURLToPath(new URL('./local-build-timing.mjs', import.meta.url))
+const wrapper = fileURLToPath(new URL('./local-build-timing-rusage.py', import.meta.url))
+const scratch = mkdtempSync(join(tmpdir(), 'local-build-timing-test-'))
+after(() => execFileSync('rm', ['-rf', scratch]))
+
+let dirs = 0
+const dir = () => {
+  const path = join(scratch, String(dirs++))
+  mkdirSync(path, { recursive: true })
+  return path
+}
+const write = (path, text, mode) => {
+  mkdirSync(join(path, '..'), { recursive: true })
+  writeFileSync(path, text)
+  if (mode) chmodSync(path, mode)
+}
+const jsonl = (file) =>
+  readFileSync(file, 'utf8')
+    .trim()
+    .split('\n')
+    .map((l) => JSON.parse(l))
+const tsv = (file) => {
+  // Only the final newline goes: a row of empty trailing cells ends in tabs.
+  const [header, ...rows] = readFileSync(file, 'utf8').replace(/\n$/, '').split('\n')
+  const columns = header.split('\t')
+  return rows.map((r) => Object.fromEntries(r.split('\t').map((v, i) => [columns[i], v])))
+}
+const git = (cwd, ...args) =>
+  execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], {
+    cwd,
+    encoding: 'utf8'
+  }).trim()
+// The environment of a run: no wrapper or target dir of the caller's, and `bin` first on PATH.
+const env = (bin, extra = {}) => {
+  const clean = { ...process.env, PATH: `${bin}:${process.env.PATH}`, ...extra }
+  for (const name of ['RUSTC_WRAPPER', 'CARGO_TARGET_DIR']) if (!(name in extra)) delete clean[name]
+  return clean
+}
+
+describe('the rusage RUSTC_WRAPPER', () => {
+  it('records the CPU, peak RSS and unit of its command, keeps its exit status, and nests', () => {
+    const work = dir()
+    // A rustc stand-in that burns 0.3 s of CPU in 64 MiB it touched, then fails with 3.
+    const busy = join(work, 'busy.mjs')
+    write(
+      busy,
+      `const b = Buffer.alloc(64 << 20, 1)
+       while (process.cpuUsage().user < 300_000) b[Math.floor(Math.random() * b.length)]++
+       process.exit(3)`
+    )
+    const inner = join(work, 'inner.jsonl')
+    const outer = join(work, 'outer.jsonl')
+    const args = [busy, '--crate-name', 'memry_desktop', '--test', '--error-format=json']
+    const run = spawnSync(wrapper, [wrapper, process.execPath, ...args], {
+      env: env(work, { LOCAL_BUILD_TIMING_LOG: inner, LOCAL_BUILD_TIMING_OUTER_LOG: outer })
+    })
+    assert.equal(run.status, 3, String(run.stderr))
+
+    // The outer call removes its variable, so the nested call writes to the inner log only.
+    const [unit] = jsonl(inner)
+    assert.deepEqual(
+      [unit.program, unit.crate, unit.test, unit.cargoUnit, unit.exit],
+      ['node', 'memry_desktop', true, true, 3]
+    )
+    assert.ok(unit.user + unit.system >= 0.25, `cpu ${unit.user + unit.system}`)
+    assert.ok(unit.maxRssBytes >= 64 * 2 ** 20, `rss ${unit.maxRssBytes}`)
+    const [whole] = jsonl(outer)
+    assert.equal(whole.program, 'local-build-timing-rusage.py')
+    assert.ok(whole.user + whole.system >= unit.user + unit.system)
+  })
+})
+
+describe('run', () => {
+  // A worktree whose `cargo` compiles a workspace and a registry unit when crates/target is
+  // missing, and the workspace unit again when a source is newer than its last build.
+  function worktree() {
+    const wt = dir()
+    const bin = join(wt, 'bin')
+    write(join(wt, 'crates/memry-desktop/src/vault/mod.rs'), 'pub mod watch;\n')
+    write(join(wt, 'crates/memry-core/src/lib.rs'), 'pub mod api;\n')
+    write(join(wt, '.gitignore'), 'bin/\ncrates/target/\n')
+    write(
+      join(bin, 'cargo'),
+      `#!/bin/sh
+unit() { CARGO_MANIFEST_DIR="$2" CARGO_PKG_NAME="$1" "$RUSTC_WRAPPER" true --crate-name "$1" --error-format=json; }
+"$RUSTC_WRAPPER" true - --crate-name ___ --print=file-names
+if [ ! -d target ]; then
+  unit serde /registry/serde-1.0.0; unit memry_desktop "$PWD/memry-desktop"
+elif [ -n "$(find memry-desktop memry-core -name '*.rs' -newer target/built)" ]; then
+  unit memry_desktop "$PWD/memry-desktop"
+fi
+mkdir -p target && touch target/built
+exit "\${FAKE_CARGO_EXIT:-0}"
+`,
+      0o755
+    )
+    git(wt, 'init', '-q')
+    git(wt, 'add', '.')
+    git(wt, 'commit', '-qm', 'base')
+    return { wt, bin, out: join(wt, 'runs.tsv') }
+  }
+  const run = ({ wt, bin, out }, scenarios, extraEnv) =>
+    spawnSync(
+      process.execPath,
+      [
+        script,
+        'run',
+        'cargo build -p memry-desktop',
+        '--worktree',
+        wt,
+        '--out',
+        out,
+        '--scenarios',
+        scenarios
+      ],
+      { encoding: 'utf8', env: env(bin, extraEnv) }
+    )
+
+  it('appends one row per scenario and leaves an edited source as it found it', () => {
+    const tree = worktree()
+    const source = join(tree.wt, 'crates/memry-desktop/src/vault/mod.rs')
+    const before = statSync(source).mtimeMs
+    const result = run(tree, 'cold,noop,edit-desktop,noop,seeded')
+    assert.equal(result.status, 0, result.stderr)
+
+    const rows = tsv(tree.out)
+    const sha = git(tree.wt, 'rev-parse', '--short=10', 'HEAD')
+    assert.deepEqual(
+      rows.map((r) => [r.scenario, r.status, r.units_workspace, r.units_third_party, r.sha]),
+      [
+        ['cold', 'ok', '1', '1', sha],
+        ['noop', 'ok', '0', '0', sha],
+        ['edit-desktop', 'ok', '1', '0', sha],
+        // The edit's revert restored the old mtime, so cargo has nothing left to do.
+        ['noop', 'ok', '0', '0', sha],
+        ['seeded', 'unavailable', '', '', sha]
+      ]
+    )
+    assert.equal(readFileSync(source, 'utf8'), 'pub mod watch;\n')
+    // Restored and never later, so cargo still sees its last build as newer.
+    const restored = statSync(source).mtimeMs
+    assert.ok(restored <= before && before - restored < 2, `${restored} vs ${before}`)
+    assert.equal(rows[0].command, 'cargo build -p memry-desktop')
+    for (const r of rows.slice(0, 4)) {
+      assert.match(r.wall_s, /^\d+\.\d$/)
+      assert.match(r.total_cpu_s, /^\d+\.\d$/)
+      assert.match(r.load1_start, /^\d+\.\d\d$/)
+      assert.match(r.load1_end, /^\d+\.\d\d$/)
+    }
+    // The stdout rows are the file's rows.
+    assert.equal(result.stdout, readFileSync(tree.out, 'utf8'))
+  })
+
+  it('records a failed build with its exit code and exits 1', () => {
+    const tree = worktree()
+    const result = run(tree, 'cold', { FAKE_CARGO_EXIT: '101' })
+    assert.equal(result.status, 1)
+    assert.deepEqual(
+      tsv(tree.out).map((r) => [r.status, r.exit_code]),
+      [['failed', '101']]
+    )
+  })
+
+  it('refuses what would measure something else, and appends nothing', () => {
+    const tree = worktree()
+    mkdirSync(join(tree.wt, 'crates/target'))
+    const cold = run(tree, 'cold')
+    assert.equal(cold.status, 1)
+    assert.match(cold.stderr, /cold needs no .*crates\/target; this worktree is not a scratch one/)
+    assert.ok(
+      existsSync(join(tree.wt, 'crates/target')),
+      'a worktree it did not create keeps its target'
+    )
+
+    const fresh = worktree()
+    assert.match(run(fresh, 'noop').stderr, /noop needs a built .*: run cold first/)
+    assert.match(run(fresh, 'cold', { RUSTC_WRAPPER: 'sccache' }).stderr, /RUSTC_WRAPPER is set/)
+    assert.equal(existsSync(fresh.out) || existsSync(tree.out), false)
+  })
+})
+
+describe('sample', () => {
+  // `ps -A -o pid=,pcpu=,rss=,comm=` on the agent Mac, 16 Dec; names may hold spaces.
+  const PS = `    1   0.0  14512 /sbin/launchd
+  2063  12.5 412000 pi
+  2167   3.1 380000 pi
+ 40001  98.7 1048576 /Users/x/.rustup/toolchains/1.92-aarch64-apple-darwin/bin/rustc
+ 40002  95.0 524288 /Users/x/.rustup/toolchains/1.92-aarch64-apple-darwin/bin/rustc
+ 40003  40.0  20480 /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/ld
+ 40004   1.0  30720 /Users/x/.cargo/bin/cargo
+ 40005   7.5  10240 build-script-build
+ 40006  60.0 204800 /Users/x/memry/node_modules/.pnpm/tsgolint/bin/tsgolint
+ 40007  20.0 102400 node
+ 40008  30.0 51200 /Applications/Xcode.app/Contents/Developer/usr/bin/xcodebuild
+ 40009   5.0  8192 /System/Applications/Google Chrome Helper (Renderer)
+ 40010   2.0  1024 (clang)
+`
+
+  it('sums CPU % and RSS per process class', () => {
+    assert.equal(classify('/System/Applications/Google Chrome Helper (Renderer)'), 'other')
+    const row = sampleRow({
+      at: new Date('2026-12-16T12:00:00Z'),
+      load: [44.1, 50.25, 61],
+      processes: parsePs(PS),
+      memFreePct: 41,
+      swapUsedMb: 5646.94,
+      targetWorktrees: 7
+    })
+    assert.deepEqual(Object.fromEntries(SAMPLE_COLUMNS.map((c) => [c, row[c]])), {
+      at: '2026-12-16T12:00:00Z',
+      load1: '44.10',
+      load5: '50.25',
+      load15: '61.00',
+      mem_free_pct: 41,
+      swap_used_mb: '5647',
+      target_worktrees: 7,
+      rustc_cpu_pct: '193.7',
+      rustc_rss_mb: '1536',
+      link_cc_cpu_pct: '42.0',
+      link_cc_rss_mb: '21',
+      cargo_cpu_pct: '8.5',
+      cargo_rss_mb: '40',
+      tsgolint_cpu_pct: '60.0',
+      tsgolint_rss_mb: '200',
+      node_cpu_pct: '20.0',
+      node_rss_mb: '100',
+      xcode_swift_cpu_pct: '30.0',
+      xcode_swift_rss_mb: '50',
+      pi_cpu_pct: '15.6',
+      pi_rss_mb: '773',
+      other_cpu_pct: '5.0',
+      other_rss_mb: '22'
+    })
+  })
+
+  it('reads swap and free memory as macOS prints them', () => {
+    assert.equal(
+      parseSwapUsedMb('total = 6144.00M  used = 5646.94M  free = 497.06M  (encrypted)'),
+      5646.94
+    )
+    assert.equal(parseSwapUsedMb('total = 8.00G  used = 1.50G  free = 6.50G'), 1536)
+    assert.equal(
+      parseMemFreePct('The system has 51539607552 ...\nSystem-wide memory free percentage: 41%\n'),
+      41
+    )
+    assert.equal(parseMemFreePct('garbage'), null)
+  })
+
+  it('appends a row from the live machine and counts the worktrees holding a crates/target', () => {
+    const repo = dir()
+    write(join(repo, 'README'), 'x\n')
+    git(repo, 'init', '-q')
+    git(repo, 'add', '.')
+    git(repo, 'commit', '-qm', 'base')
+    for (const name of ['a', 'b'])
+      git(repo, 'worktree', 'add', '-q', '--detach', join(repo, '..', `wt-${name}`))
+    mkdirSync(join(repo, '..', 'wt-a', 'crates', 'target'), { recursive: true })
+    const out = join(repo, '..', 'samples.tsv')
+    for (let i = 0; i < 2; i++) {
+      const result = spawnSync(process.execPath, [script, 'sample', '--repo', repo, '--out', out], {
+        encoding: 'utf8'
+      })
+      assert.equal(result.status, 0, result.stderr)
+    }
+    const rows = tsv(out)
+    assert.equal(rows.length, 2)
+    assert.equal(rows[0].target_worktrees, '1')
+    assert.match(rows[0].load1, /^\d+\.\d\d$/)
+    // ps names at least this test's own node process.
+    assert.ok(Number(rows[0].node_rss_mb) > 0)
+  })
+
+  it('refuses to append to a file another version wrote', () => {
+    const out = join(dir(), 'runs.tsv')
+    writeFileSync(out, 'started_at\tcommand\n')
+    assert.throws(() => appendRow(out, RUN_COLUMNS, {}), /has another header/)
+    assert.equal(readFileSync(out, 'utf8'), 'started_at\tcommand\n')
+  })
+})
+
+describe('parseArgs', () => {
+  it('rejects unknown scenarios and modes without their required arguments', () => {
+    assert.throws(
+      () => parseArgs(['run', 'tauri', '--scenarios', 'cold,warm']),
+      /unknown scenario warm/
+    )
+    assert.throws(() => parseArgs(['sample']), /bad arguments for sample/)
+    assert.throws(() => parseArgs(['run']), /bad arguments for run/)
+    assert.equal(parseArgs(['run', 'tauri', '--timeout', '5']).timeoutMs, 300_000)
+  })
+})
