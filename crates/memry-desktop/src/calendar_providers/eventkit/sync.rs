@@ -12,7 +12,7 @@ use memry_core::domain::calendar_items::device_sources::AccountState;
 
 use super::mirror::{self, ACCOUNT_SOURCE_ID, PROVIDER};
 use super::{AccessError, AuthorizationStatus, Bridge, BridgeError};
-use crate::calendar_providers::google_sync::{CalendarChange, OnCalendarChanged};
+use crate::calendar_providers::calendar_change::{CalendarChange, OnCalendarChanged};
 
 const SCOPE: &str = "calendar_eventkit";
 

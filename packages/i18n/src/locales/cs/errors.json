@@ -162,6 +162,7 @@
   },
   "googleCalendar": {
     "requestRejected": "Google tuto položku odmítl. Zkontrolujte její datum a čas a zkuste to znovu.",
+    "calendarReadOnly": "Tento kalendář Google je pro váš účet jen pro čtení, takže Google změnu nepřijal.",
     "connectFailed": "Ke Google Calendar se nepodařilo připojit. Zkuste to prosím za chvíli znovu.",
     "reconnectNeeded": "Vaše připojení ke Google Calendar vypršelo. Odpojte se prosím a připojte znovu.",
     "misconfigured": "Google Calendar není správně nastaven. Pokud se to bude opakovat, kontaktujte prosím podporu.",

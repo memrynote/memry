@@ -108,6 +108,7 @@ pub(crate) fn task_occurrences(
                 snooze_offset_minutes: None,
                 color: None,
                 display_color: None,
+                response_status: None,
                 note_id: None,
                 anchor_id: None,
                 is_triggered: None,

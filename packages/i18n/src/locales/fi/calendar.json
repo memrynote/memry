@@ -182,7 +182,8 @@
       "couldNotEditThisEventTryAgain": "Tapahtuman muokkaaminen epäonnistui. Yritä uudelleen.",
       "failedToDeleteEvent": "Tapahtuman poistaminen epäonnistui",
       "couldNotUnsnoozeInboxItem": "Torkutuksen poistaminen epäonnistui.",
-      "couldNotRescheduleInboxItem": "Ajankohdan muuttaminen epäonnistui."
+      "couldNotRescheduleInboxItem": "Ajankohdan muuttaminen epäonnistui.",
+      "writeNotSynced": "Muutosta ei tallennettu kalenteriisi"
     },
     "inboxSnoozePopover": {
       "title": "Torkutettu Saapuneiden kohde",

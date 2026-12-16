@@ -164,6 +164,7 @@ fn deps(tmp: &Path, app_data: &Path) -> CliDeps {
         cwd: tmp.to_path_buf(),
         home: Some(tmp.join("home")),
         electron_profile: None,
+        version: String::new(),
     }
 }
 

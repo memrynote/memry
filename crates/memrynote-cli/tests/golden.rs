@@ -1,8 +1,10 @@
 //! The golden scenarios: this CLI against the output the TypeScript CLI recorded
 //! (`tests/golden/generate.mjs`), plus the coverage check over its case labels: every manifest
-//! entry needs a scenario step.
+//! entry needs a scenario step. The scenarios of `rust-only/` cover additions the TypeScript CLI
+//! never had (#4862), so no generator runs them and their output is written by hand.
 
 use std::collections::{BTreeSet, HashMap};
+use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
@@ -174,8 +176,10 @@ fn normalize(text: &str, dirs: &Dirs, ids: &mut HashMap<String, String>) -> Stri
         .into_owned()
 }
 
+/// A step's output, and the `stdin` text it gives `--stdin-json`.
 #[derive(Default)]
 struct Captured {
+    stdin: String,
     stdout: String,
     stderr: String,
 }
@@ -188,6 +192,9 @@ impl CliIo for Captured {
     fn err(&mut self, line: &str) {
         self.stderr.push_str(line);
         self.stderr.push('\n');
+    }
+    fn stdin(&mut self) -> Box<dyn Read + '_> {
+        Box::new(self.stdin.as_bytes())
     }
 }
 
@@ -244,6 +251,7 @@ fn rig(registry: &Value, files: &Value) -> Rig {
         cwd: tmp.clone(),
         home: Some(tmp.join("home")),
         electron_profile: Some(no_profile(&tmp)),
+        version: env!("CARGO_PKG_VERSION").to_owned(),
     };
     Rig {
         _dir: dir,
@@ -273,25 +281,58 @@ fn output_digest(path: &str, dirs: &Dirs) -> Option<String> {
 
 #[test]
 fn scenarios_match_the_typescript_cli() {
+    let failures = run_scenarios("");
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// Rerun with `MEMRY_GOLDEN_RECORD=1` to write `rust-only/expected/` from the Rust output, then
+/// format it with `oxfmt` and check every recorded line before committing it: these scenarios
+/// have no other oracle.
+#[test]
+fn rust_only_scenarios_match_their_recorded_output() {
+    let failures = run_scenarios("rust-only/");
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// Runs each scenario of `<root>scenarios/` against `<root>expected/` and returns the failures.
+/// `MEMRY_GOLDEN_RECORD` rewrites `rust-only/expected/` instead; the TypeScript CLI's expected
+/// output comes from `generate.mjs` only.
+fn run_scenarios(root: &str) -> Vec<String> {
+    let record = root == "rust-only/" && std::env::var_os("MEMRY_GOLDEN_RECORD").is_some();
     let mut failures = Vec::new();
-    let scenarios = json_files("scenarios");
-    assert!(!scenarios.is_empty(), "no scenarios");
+    let scenarios = json_files(&format!("{root}scenarios"));
+    assert!(!scenarios.is_empty(), "no scenarios in {root}scenarios");
     for (file, scenario) in scenarios {
-        let expected = read_json(&golden("expected").join(&file));
-        let expected_steps = expected["steps"].as_array().expect("expected steps");
+        let expected_path = golden(&format!("{root}expected")).join(&file);
         let steps = scenario["steps"].as_array().expect("steps");
+        let expected = if record {
+            Value::Null
+        } else {
+            read_json(&expected_path)
+        };
+        let expected_steps = match expected["steps"].as_array() {
+            Some(expected_steps) => expected_steps.clone(),
+            None if record => vec![Value::Null; steps.len()],
+            None => panic!("{file}: expected/ has no steps"),
+        };
         assert_eq!(
             steps.len(),
             expected_steps.len(),
             "{file}: expected/ is stale, run generate.mjs"
         );
+        let mut recorded = Vec::new();
         let rig = rig(&scenario["registry"], &scenario["files"]);
         let mut aliases: Vec<(String, String)> = Vec::new();
         let mut ids = HashMap::new();
-        for (index, (step, want)) in steps.iter().zip(expected_steps).enumerate() {
-            assert_eq!(step["argv"], want["argv"], "{file}: expected/ is stale");
+        for (index, (step, want)) in steps.iter().zip(&expected_steps).enumerate() {
+            if !record {
+                assert_eq!(step["argv"], want["argv"], "{file}: expected/ is stale");
+            }
             let argv = strings(&expand(&step["argv"], &rig.dirs, &aliases));
-            let mut io = Captured::default();
+            let mut io = Captured {
+                stdin: step["stdin"].as_str().unwrap_or_default().to_owned(),
+                ..Captured::default()
+            };
             let exit = run_cli(&argv, &mut io, &rig.deps);
             let want_outputs = &want["outputs"];
             let got = (
@@ -299,22 +340,38 @@ fn scenarios_match_the_typescript_cli() {
                 normalize(&io.stdout, &rig.dirs, &mut ids),
                 normalize(&io.stderr, &rig.dirs, &mut ids),
             );
+            let mut outputs = serde_json::Map::new();
+            for path in step["outputs"].as_array().into_iter().flatten() {
+                let path = path.as_str().expect("output path");
+                let target = expand(&Value::String(path.to_owned()), &rig.dirs, &aliases);
+                let digest = output_digest(target.as_str().expect("path"), &rig.dirs);
+                outputs.insert(path.to_owned(), digest.map_or(Value::Null, Value::String));
+            }
+            if record {
+                let mut entry = serde_json::json!({
+                    "argv": step["argv"],
+                    "exit": got.0,
+                    "stdout": got.1,
+                    "stderr": got.2,
+                });
+                if !outputs.is_empty() {
+                    entry["outputs"] = Value::Object(outputs.clone());
+                }
+                recorded.push(entry);
+            }
             let want = (
-                want["exit"].as_i64().expect("exit"),
-                want["stdout"].as_str().expect("stdout").to_owned(),
-                want["stderr"].as_str().expect("stderr").to_owned(),
+                want["exit"].as_i64().unwrap_or_default(),
+                want["stdout"].as_str().unwrap_or_default().to_owned(),
+                want["stderr"].as_str().unwrap_or_default().to_owned(),
             );
-            if got != want {
+            if !record && got != want {
                 failures.push(format!(
                     "{file} step {index} {argv:?}\n  want {want:?}\n  got  {got:?}"
                 ));
             }
-            for path in step["outputs"].as_array().into_iter().flatten() {
-                let path = path.as_str().expect("output path");
-                let target = expand(&Value::String(path.to_owned()), &rig.dirs, &aliases);
-                let got = output_digest(target.as_str().expect("path"), &rig.dirs);
-                let want = want_outputs[path].as_str();
-                if got.as_deref() != want {
+            for (path, got) in &outputs {
+                let want = &want_outputs[path];
+                if !record && got != want {
                     failures.push(format!(
                         "{file} step {index} {argv:?} output {path}\n  want {want:?}\n  got  {got:?}"
                     ));
@@ -337,8 +394,16 @@ fn scenarios_match_the_typescript_cli() {
                 std::thread::sleep(std::time::Duration::from_millis(ms));
             }
         }
+        if record {
+            let name = scenario["name"].clone();
+            let text = stringify(
+                &serde_json::json!({ "name": name, "steps": recorded }),
+                Some(2),
+            );
+            std::fs::write(&expected_path, format!("{text}\n")).expect("write expected");
+        }
     }
-    assert!(failures.is_empty(), "{}", failures.join("\n"));
+    failures
 }
 
 fn manifest_keys() -> BTreeSet<String> {

@@ -1,0 +1,7 @@
+2026-12-15T17:25:39.3326289Z [command]/usr/bin/tar -xf /home/runner/work/_temp/1e274363-7cc8-4976-8c0a-419a4b1a2490/cache.tzst -P -C /home/runner/work/memry/memry --use-compress-program unzstd
+2026-12-15T17:26:00.6582823Z Cache restored successfully
+2026-12-15T17:26:00.7641820Z Restored from cache key "v0-rust-ubuntu-22.04-checks-lint-and-test-Linux-x64-da83ea80-fad586ac" full match: true.
+2026-12-15T17:26:00.7770263Z Prepare all required actions
+2026-12-15T17:26:14.3719331Z [1m[92m   Compiling[0m proc-macro2 v1.0.107
+2026-12-15T17:26:14.3745671Z [1m[92m   Compiling[0m serde_core v1.0.229
+2026-12-15T17:26:14.3902249Z [1m[92m   Compiling[0m winnow v1.0.4

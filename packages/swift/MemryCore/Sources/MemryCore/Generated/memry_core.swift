@@ -18267,15 +18267,25 @@ public struct CalendarGoogleCalendar: Equatable, Hashable {
     public var timezone: String?
     public var color: String?
     public var isPrimary: Bool
+    /**
+     * Google's `accessRole`. Compat: a shell that does not read it (the phone) leaves it out, and
+     * the role a desktop recorded stays.
+     */
+    public var accessRole: String?
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(id: String, title: String, timezone: String?, color: String?, isPrimary: Bool) {
+    public init(id: String, title: String, timezone: String?, color: String?, isPrimary: Bool, 
+        /**
+         * Google's `accessRole`. Compat: a shell that does not read it (the phone) leaves it out, and
+         * the role a desktop recorded stays.
+         */accessRole: String? = nil) {
         self.id = id
         self.title = title
         self.timezone = timezone
         self.color = color
         self.isPrimary = isPrimary
+        self.accessRole = accessRole
     }
 
     
@@ -18298,7 +18308,8 @@ public struct FfiConverterTypeCalendarGoogleCalendar: FfiConverterRustBuffer {
                 title: FfiConverterString.read(from: &buf), 
                 timezone: FfiConverterOptionString.read(from: &buf), 
                 color: FfiConverterOptionString.read(from: &buf), 
-                isPrimary: FfiConverterBool.read(from: &buf)
+                isPrimary: FfiConverterBool.read(from: &buf), 
+                accessRole: FfiConverterOptionString.read(from: &buf)
         )
     }
 
@@ -18308,6 +18319,7 @@ public struct FfiConverterTypeCalendarGoogleCalendar: FfiConverterRustBuffer {
         FfiConverterOptionString.write(value.timezone, into: &buf)
         FfiConverterOptionString.write(value.color, into: &buf)
         FfiConverterBool.write(value.isPrimary, into: &buf)
+        FfiConverterOptionString.write(value.accessRole, into: &buf)
     }
 }
 

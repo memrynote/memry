@@ -16,9 +16,10 @@ use memry_core::api::calendar::VaultCalendar;
 use memry_core::api::calendar_provider_sync::CalendarGoogleCalendar;
 use memry_core::api::calendar_providers::CalendarFeedZones;
 use memry_core::api::calendar_records::{CalendarEventDraft, CalendarSourceRecord, CalendarZone};
+use memry_desktop::calendar_providers::calendar_change::CalendarChange;
 use memry_desktop::calendar_providers::google_accounts::GoogleAccounts;
 use memry_desktop::calendar_providers::google_sync::{
-    CalendarChange, GoogleRunner, GoogleSync, Trigger, Triggered,
+    GoogleRunner, GoogleSync, Trigger, Triggered,
 };
 use memry_desktop::registry::{AppConfig, VaultRegistry};
 use memry_desktop::seams::secure_store::GenericSecrets;
@@ -537,6 +538,7 @@ async fn other_account(rig: &Rig, open: &OpenVault) {
         timezone: Some("UTC".into()),
         color: None,
         is_primary: true,
+        access_role: None,
     };
     tokio::task::spawn_blocking(move || {
         calendar.google_connect(OTHER_EMAIL.into(), None, primary, Vec::new(), "UTC".into())
