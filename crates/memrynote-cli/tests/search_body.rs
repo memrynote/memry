@@ -120,7 +120,10 @@ fn the_7697_repro_finds_note_and_journal_bodies() {
     let id = note["id"].as_str().unwrap().to_owned();
     let reindexed = cli(&app_data, &vault, &["vault", "reindex"]);
     assert_eq!(reindexed["notes"], 1, "{reindexed}");
-    assert_eq!(found(&app_data, &vault, "xylophonic"), [id.clone()]);
+    assert_eq!(
+        found(&app_data, &vault, "xylophonic"),
+        std::slice::from_ref(&id)
+    );
     assert_eq!(found(&app_data, &vault, "Zebra"), [id]);
 
     cli(
@@ -143,13 +146,19 @@ fn a_command_line_write_is_found_with_no_reindex() {
         &["notes", "create", "Plain", "--content", "firstmarmot"],
     );
     let id = note["id"].as_str().unwrap().to_owned();
-    assert_eq!(found(&app_data, &vault, "firstmarmot"), [id.clone()]);
+    assert_eq!(
+        found(&app_data, &vault, "firstmarmot"),
+        std::slice::from_ref(&id)
+    );
     cli(
         &app_data,
         &vault,
         &["notes", "update", &id, "--append", "secondnarwhal"],
     );
-    assert_eq!(found(&app_data, &vault, "secondnarwhal"), [id.clone()]);
+    assert_eq!(
+        found(&app_data, &vault, "secondnarwhal"),
+        std::slice::from_ref(&id)
+    );
     assert_eq!(found(&app_data, &vault, "firstmarmot"), [id]);
 
     cli(&app_data, &vault, &["journal", "append", DAY, "dayocelot"]);
@@ -230,7 +239,10 @@ fn a_note_the_app_fed_is_indexed_from_its_document_until_the_app_feeds_an_append
     );
     drop_index(&vault);
     cli(&app_data, &vault, &["vault", "reindex"]);
-    assert_eq!(found(&app_data, &vault, "documentheron"), [id.clone()]);
+    assert_eq!(
+        found(&app_data, &vault, "documentheron"),
+        std::slice::from_ref(&id)
+    );
     assert!(
         found(&app_data, &vault, "appendedlynx").is_empty(),
         "the document owns the body until the app feeds the file"
@@ -240,6 +252,9 @@ fn a_note_the_app_fed_is_indexed_from_its_document_until_the_app_feeds_an_append
     e.after_reconcile();
     e.close();
     cli(&app_data, &vault, &["vault", "reindex"]);
-    assert_eq!(found(&app_data, &vault, "appendedlynx"), [id.clone()]);
+    assert_eq!(
+        found(&app_data, &vault, "appendedlynx"),
+        std::slice::from_ref(&id)
+    );
     assert_eq!(found(&app_data, &vault, "documentheron"), [id]);
 }
