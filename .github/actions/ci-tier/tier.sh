@@ -58,7 +58,7 @@ if [ "$EVENT" = "pull_request" ] && [ "$(printf '%s\n' "$files" | grep -c .)" -g
 # CI cache-warm legs (`warm=true`) when the range changes a cache-key input or cannot be listed:
 # pushes to feat/tauri-v2 save the caches PRs restore, and rust-cache and tesseract-sources save only
 # under a new key (`pnpm-lock.yaml` is still listed from when setup-node cached the pnpm store). The
-# range starts at the last push run that was not cancelled (post-merge.sh), so a superseded run's
+# range starts at the last push run that passed (post-merge.sh), so a superseded or failed run's
 # cache-key change counts too. The ml-worker's build.rs is in the Tesseract sources key
 # (tesseract-sources/action.yml).
 # The 6-hourly schedule of feat/tauri-v2 runs the full matrix on HEAD (`post_merge=true`): every leg a
@@ -114,8 +114,8 @@ if [ "$LISTED" = true ] && [ "$tiered" = true ] && [[ ",$LABELS," != *",full-ci,
 fi
 
 # A fast-tier PR runs no Linux e2e leg (the model leg included) unless its diff is e2e-only: the
-# 6-hourly schedule runs it on every merged SHA (#7681). The PR run once repeated the merge queue's
-# run while runners queued for hours (#3517, Kaan 4 Dec).
+# 6-hourly schedule runs it on the branch HEAD, not on each merged SHA on its own (#7681). The PR
+# run once repeated the merge queue's run while runners queued for hours (#3517, Kaan 4 Dec).
 if [ "$tiered" = true ] && [ "$LISTED" = true ] && [[ ",$LABELS," != *",full-ci,"* ]] && [ "$e2e_only" != true ]; then
   e2e_models=false
 fi

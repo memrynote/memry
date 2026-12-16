@@ -48,7 +48,7 @@
 # the one job per OS marked `models: true`. On Linux, Windows x64 and Windows ARM64 they run in a
 # separate `part: "models"` job in parallel with `seams` (in `seams` they added ~12.5 min on
 # windows-2022 and ~4.5 min on ubuntu-22.04). `ubuntu-22.04` and `windows-2022` models run when
-# `$models == "true"`, which every full run sets; the 6-hourly schedule runs them for every SHA.
+# `$models == "true"`, which every full run sets; the 6-hourly schedule runs them on the branch HEAD.
 def lint($os): {os: $os, part: "lint", lint: true};
 def seams($os): {os: $os, part: "seams", seams: true};
 def models($os): {os: $os, part: "models", models: true};

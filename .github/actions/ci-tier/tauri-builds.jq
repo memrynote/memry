@@ -6,7 +6,7 @@
 # Fast tier: linux-x64, plus windows-x64 and macos-arm64 when the diff can break them (`checks` adds
 # that platform's debug build and launch smoke, `tests` its e2e specs too). The fast tier builds
 # linux-x64 and windows-x64 e2e legs only for an e2e-only diff ($e2e_only): the 6-hourly schedule
-# runs them on every merged SHA (#3517, #7681). macos-arm64 keeps its e2e legs under `tests`, so code
+# runs them on the branch HEAD, not on each merged SHA on its own (#3517, #7681). macos-arm64 keeps its e2e legs under `tests`, so code
 # that can break macOS runs its macOS e2e before the merge (#7001). A spec mixed with app code waits
 # for the schedule unless the PR adds `full-ci`, which runs them all. Full: every platform, minus
 # Intel unless intel is true (main, dispatch). macos-x64 has no e2e leg: nothing downloads it.

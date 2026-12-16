@@ -4,10 +4,12 @@
 // junit.xml, or a seams leg's one report per nextest step (`<step>.xml`). Logging is best
 // effort: every error ends in a warning and exit 0, so the scheduled run never fails on it.
 //
-// `--alarm` (flake-alarm.yml) looks at the failed scheduled runs of the last 24 hours instead. A
-// test that failed every retry on two different SHAs fails on its runner whatever the commit, so it
-// turns every scheduled run red until someone acts: it gets an issue labelled `flaky` with a
-// quarantine entry ready to paste into crates/.config/quarantine.toml.
+// `--alarm` (flake-alarm.yml) looks at the finished scheduled runs of the last 24 hours instead. A
+// test that failed every retry on two different SHAs and passed in a run between them fails on and
+// off on its runner whatever the commit, so it turns scheduled runs red until someone acts: it gets an
+// issue labelled `flaky` with a quarantine entry ready to paste into crates/.config/quarantine.toml.
+// A test that fails with no pass between is a steady regression: quarantining it would hide it from
+// the only run that tests its leg, so it is left to the scheduled run's `post-merge-ci` issue.
 import { execFileSync } from 'node:child_process'
 import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -41,17 +43,24 @@ export function flakyTests(xml) {
   return flaky
 }
 
-// A test that failed every attempt: its <testcase> holds a <failure> or <error>.
-export function exhaustedTests(xml) {
-  const failed = []
+// The <testcase> elements of a report whose body matches `keep`, by name.
+function testcases(xml, keep) {
+  const names = []
   for (const [, open, body = ''] of xml.matchAll(
     /<testcase\b([^>]*?)(?:\/>|>([\s\S]*?)<\/testcase>)/g
   )) {
-    if (!/<(failure|error)\b/.test(body)) continue
-    failed.push(`${unescape(attr(open, 'classname'))} ${unescape(attr(open, 'name'))}`)
+    if (keep(body))
+      names.push(`${unescape(attr(open, 'classname'))} ${unescape(attr(open, 'name'))}`)
   }
-  return failed
+  return names
 }
+
+// A test that failed every attempt: its <testcase> holds a <failure> or <error>.
+export const exhaustedTests = (xml) => testcases(xml, (body) => /<(failure|error)\b/.test(body))
+
+// A test that ran and passed, at once or on a retry: no <failure>, <error> or <skipped>.
+export const passedTests = (xml) =>
+  testcases(xml, (body) => !/<(failure|error|skipped)\b/.test(body))
 
 // [leg, JUnit report text] for each report of every `nextest-junit-<leg>-<n>` directory under root.
 function* junitFiles(root) {
@@ -103,18 +112,26 @@ export function commentBody(byTest, { runId, runUrl, sha }) {
   ].join('\n')
 }
 
-// runs: [{ id, url, sha, tests }], the failed scheduled runs of the window and the tests that failed
-// every attempt in each. A rerun of one SHA tests the same code again, so it does not count twice.
-// Returns the tests that failed every attempt on two or more SHAs, with their runs.
+// runs: [{ id, url, sha, tests, passed }], the finished scheduled runs of the window, oldest first,
+// with the tests that failed every attempt in each and the tests that passed. A rerun of one SHA tests
+// the same code again, so it does not count twice. Returns the tests that failed every attempt on two
+// or more SHAs and passed in a run between their first and last failure, with their failed runs.
 export function repeatOffenders(runs) {
-  const byTest = new Map()
-  for (const run of runs) {
-    if (!run.sha) continue
-    for (const test of new Set(run.tests)) byTest.set(test, [...(byTest.get(test) ?? []), run])
+  const offenders = []
+  for (const test of new Set(runs.flatMap((run) => (run.sha ? run.tests : [])))) {
+    const failedAt = runs.flatMap((run, i) => (run.sha && run.tests.includes(test) ? [i] : []))
+    const hits = failedAt.map((i) => runs[i])
+    if (new Set(hits.map(({ sha }) => sha)).size < 2) continue
+    const between = runs.slice(failedAt[0] + 1, failedAt.at(-1))
+    if (!between.some(({ passed = [] }) => passed.includes(test))) {
+      console.log(
+        `${test} failed on every scheduled run since ${hits[0].sha}: a steady failure, not a flake.`
+      )
+      continue
+    }
+    offenders.push({ test, runs: hits })
   }
-  return [...byTest]
-    .filter(([, hits]) => new Set(hits.map(({ sha }) => sha)).size >= 2)
-    .map(([test, hits]) => ({ test, runs: hits }))
+  return offenders
 }
 
 export const alarmMarker = (test) => `<!-- flake-alarm ${test} -->`
@@ -136,7 +153,7 @@ export function quarantineEntry(test, issueUrl, today = new Date()) {
 export function alarmBody(test, runs, issueUrl, today = new Date()) {
   return [
     alarmMarker(test),
-    `\`${test}\` failed every retry in the scheduled runs of ${new Set(runs.map(({ sha }) => sha)).size} commits within 24 hours. Retries cannot save it: it fails on its runner whatever the commit, and turns each scheduled run red.`,
+    `\`${test}\` failed every retry in the scheduled runs of ${new Set(runs.map(({ sha }) => sha)).size} commits within 24 hours, and passed in a scheduled run between those failures. Retries cannot save it: it fails on and off on its runner whatever the commit, and turns scheduled runs red.`,
     '',
     ...runs.map(runLine),
     '',
@@ -163,15 +180,16 @@ function alarm() {
   const listed = gh([
     'api',
     '--paginate',
-    `repos/${repo}/actions/workflows/rust-ci.yml/runs?event=schedule&status=failure&created=${encodeURIComponent(`>=${since}Z`)}&per_page=100`,
+    `repos/${repo}/actions/workflows/rust-ci.yml/runs?event=schedule&status=completed&created=${encodeURIComponent(`>=${since}Z`)}&per_page=100`,
     '--jq',
-    '.workflow_runs[] | {id, url: .html_url, sha: .head_sha}'
+    '.workflow_runs[] | select(.conclusion == "success" or .conclusion == "failure") | {id, url: .html_url, sha: .head_sha, created: .created_at}'
   ])
   const runs = []
   for (const { id, url, sha } of listed
     .split('\n')
     .filter(Boolean)
-    .map((l) => JSON.parse(l))) {
+    .map((l) => JSON.parse(l))
+    .toSorted((a, b) => a.created.localeCompare(b.created) || a.id - b.id)) {
     const dir = mkdtempSync(join(tmpdir(), `junit-${id}-`))
     try {
       gh(
@@ -194,12 +212,18 @@ function alarm() {
       console.log(`::warning::run ${url} has no nextest JUnit artifacts`)
       continue
     }
-    const tests = [...junitFiles(dir)].flatMap(([, xml]) => exhaustedTests(xml))
-    runs.push({ id, url, sha, tests })
+    const reports = [...junitFiles(dir)].map(([, xml]) => xml)
+    runs.push({
+      id,
+      url,
+      sha,
+      tests: reports.flatMap(exhaustedTests),
+      passed: reports.flatMap(passedTests)
+    })
   }
   const offenders = repeatOffenders(runs)
   if (offenders.length === 0) {
-    console.log(`No test failed every retry on two SHAs in ${runs.length} failed scheduled runs.`)
+    console.log(`No test failed on and off on two SHAs in ${runs.length} finished scheduled runs.`)
     return
   }
   const open = JSON.parse(

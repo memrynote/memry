@@ -80,21 +80,6 @@ describe('Rust CI gate', () => {
     assert.equal(gate.match(/^ {10}MIRROR: \$\{\{ (.*) \}\}$/m)[1], noop)
   })
 
-  it('passes a noop run only when the latest finished real gate on its commit passed', () => {
-    const bin = mkdtempSync(join(tmpdir(), 'gate-gh-'))
-    // The stub answers the check-runs lookup with LATEST, as the `--jq` filter would.
-    writeFileSync(join(bin, 'gh'), '#!/usr/bin/env bash\nprintf "%s" "$LATEST"\n')
-    chmodSync(join(bin, 'gh'), 0o755)
-    const mirror = (latest) =>
-      runGate({ MIRROR: 'true', LATEST: latest, PATH: `${bin}:${process.env.PATH}` })
-    try {
-      assert.equal(mirror('success'), 0)
-      for (const latest of ['failure', 'cancelled', '']) assert.equal(mirror(latest), 1, latest)
-    } finally {
-      rmSync(bin, { recursive: true, force: true })
-    }
-  })
-
   it('runs the Rust jobs for every file the push filter lists, and none for a docs-only PR', () => {
     for (const path of pushPaths)
       assert.equal(changed([path.replace('**', 'x/y.rs').replace('*', '')]), 'true', path)
@@ -564,22 +549,119 @@ describe('Rust CI gate', () => {
     }
     assert.ok(checked > 20, `only ${checked} cache steps found`)
   })
+})
 
-  it('reports the latest finished gate of a real run in a noop run into main', () => {
-    const bin = mkdtempSync(join(tmpdir(), 'rust-ci-gate-'))
-    try {
-      // A stand-in `gh` that answers the check-runs query with the conclusion it is given.
-      writeFileSync(join(bin, 'gh'), '#!/bin/sh\nprintf "%s" "$LATEST"\n')
-      chmodSync(join(bin, 'gh'), 0o755)
-      const path = `${bin}:${process.env.PATH}`
-      // Every needed job is skipped in a noop run, so only the mirrored conclusion decides.
-      const noopRun = { MIRROR: 'true', DETECT_RESULT: 'skipped', RESULTS: 'skipped skipped' }
-      assert.equal(runGate({ ...noopRun, PATH: path, LATEST: 'success' }), 0)
-      assert.equal(runGate({ ...noopRun, PATH: path, LATEST: 'failure' }), 1)
-      // No real run has finished yet: red until that run's own gate supersedes this one.
-      assert.equal(runGate({ ...noopRun, PATH: path, LATEST: '' }), 1)
-    } finally {
-      rmSync(bin, { recursive: true, force: true })
+// A noop run of each gate workflow runs .github/actions/ci-tier/noop-mirror.sh. The stub `gh` serves
+// API pages by URL, and the real script and its jq decide. Each run in `runs` is a real run unless
+// `noop`, and the last one is the noop run doing the mirroring.
+const mirrors = [
+  ['rust-ci.yml', 'Rust CI gate', 'CI tier'],
+  ['desktop-tauri-ci.yml', 'Desktop Tauri CI gate', 'CI tier'],
+  ['desktop-ci.yml', 'Desktop CI gate', 'Changed paths']
+]
+
+function gateStep(text) {
+  const all = text.slice(text.indexOf('\njobs:\n'))
+  const start = all.indexOf('\n  gate:\n')
+  const end = all.slice(start + 1).search(/\n {2}[a-z0-9-]+:\n/)
+  return all.slice(start, end === -1 ? undefined : start + 1 + end)
+}
+
+function mirror(file, runs, { failUrl } = {}) {
+  const job = gateStep(readFileSync(join(repo, '.github/workflows', file), 'utf8'))
+  const env = Object.fromEntries(
+    [...job.matchAll(/^ {10}(GATE|DETECT): (.*)$/gm)].map(([, key, value]) => [key, value])
+  )
+  const self = runs.length
+  const pages = {
+    [`repos/o/r/actions/workflows/${file}/runs?head_sha=abc&event=pull_request&per_page=100`]: {
+      workflow_runs: runs.map((run, i) => ({
+        id: i + 1,
+        status: i + 1 === self ? 'in_progress' : (run.status ?? 'completed'),
+        run_started_at: `2026-12-16T${String(10 + i).padStart(2, '0')}:00:00Z`
+      }))
     }
-  })
+  }
+  for (const [i, run] of runs.entries()) {
+    const listed = [
+      { name: env.DETECT, status: 'completed', conclusion: run.noop ? 'skipped' : 'success' }
+    ]
+    if (run.gate) listed.push({ name: env.GATE, status: 'completed', conclusion: run.gate })
+    pages[`repos/o/r/actions/runs/${i + 1}/jobs?per_page=100`] = { jobs: listed }
+  }
+  if (failUrl) delete pages[failUrl]
+  const dir = mkdtempSync(join(tmpdir(), 'noop-mirror-'))
+  try {
+    writeFileSync(join(dir, 'pages.json'), JSON.stringify(pages))
+    writeFileSync(
+      join(dir, 'gh'),
+      [
+        '#!/usr/bin/env bash',
+        'url=; filter=',
+        'while [ $# -gt 0 ]; do case $1 in --jq) filter=$2; shift 2 ;; api|--paginate) shift ;; *) url=$1; shift ;; esac; done',
+        'body=$(jq -ce --arg u "$url" \'.[$u]\' "$GH_PAGES") || { echo "no page for $url" >&2; exit 1; }',
+        'if [ -n "$filter" ]; then jq -r "$filter" <<<"$body"; else printf "%s\\n" "$body"; fi',
+        ''
+      ].join('\n')
+    )
+    chmodSync(join(dir, 'gh'), 0o755)
+    const script = job.match(/ {8}run: \|\n((?: {10}.*\n|\n)+)/)[1].replace(/^ {10}/gm, '')
+    return spawnSync('bash', ['-eo', 'pipefail', '-c', script], {
+      cwd: repo,
+      env: {
+        PATH: `${dir}:${process.env.PATH}`,
+        GH_PAGES: join(dir, 'pages.json'),
+        MIRROR: 'true',
+        REPO: 'o/r',
+        WORKFLOW_REF: `o/r/.github/workflows/${file}@refs/pull/1/merge`,
+        SHA: 'abc',
+        RUN_ID: String(self),
+        ...env
+      },
+      encoding: 'utf8'
+    }).status
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+}
+
+describe('noop gate mirror', () => {
+  const mirroring = { noop: true }
+  for (const [file, gateName, detect] of mirrors) {
+    it(`${file} names its gate and detection jobs for the mirror`, () => {
+      const text = readFileSync(join(repo, '.github/workflows', file), 'utf8')
+      const job = gateStep(text)
+      assert.match(job, new RegExp(`^ {4}name: ${gateName}\\n`, 'm'))
+      assert.match(job, new RegExp(`^ {10}GATE: ${gateName}$`, 'm'))
+      assert.match(job, new RegExp(`^ {10}DETECT: ${detect}$`, 'm'))
+      assert.match(text, new RegExp(`^ {4}name: ${detect}\\n {4}if: `, 'm'))
+      assert.match(job, /^ {6}actions: read$/m)
+    })
+
+    it(`${file} copies the newest finished real gate`, () => {
+      assert.equal(mirror(file, [{ gate: 'success' }, mirroring]), 0)
+      assert.equal(mirror(file, [{ gate: 'failure' }, { gate: 'success' }, mirroring]), 0)
+      assert.equal(mirror(file, [{ gate: 'cancelled' }, mirroring]), 1)
+    })
+
+    it(`${file} never copies a mirror's green over a red real gate`, () => {
+      // A noop run's own gate passed after the second real run's gate failed.
+      const sequence = [{ gate: 'success' }, { gate: 'failure' }, { noop: true, gate: 'success' }]
+      assert.equal(mirror(file, [...sequence, mirroring]), 1)
+      assert.equal(mirror(file, [...sequence, { noop: true, gate: 'success' }, mirroring]), 1)
+    })
+
+    it(`${file} fails closed while a real run is open, with no real run, or on a failed lookup`, () => {
+      assert.equal(mirror(file, [{ gate: 'success' }, { status: 'in_progress' }, mirroring]), 1)
+      assert.equal(mirror(file, [{ status: 'queued' }, { gate: 'success' }, mirroring]), 1)
+      assert.equal(mirror(file, [mirroring]), 1)
+      assert.equal(mirror(file, [{ noop: true, gate: 'success' }, mirroring]), 1)
+      assert.equal(
+        mirror(file, [{ gate: 'success' }, mirroring], {
+          failUrl: 'repos/o/r/actions/runs/1/jobs?per_page=100'
+        }),
+        1
+      )
+    })
+  }
 })

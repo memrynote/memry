@@ -12,6 +12,7 @@ import {
   commentBody,
   exhaustedTests,
   flakyTests,
+  passedTests,
   repeatOffenders,
   runMarker
 } from './report-flaky-tests.mjs'
@@ -120,12 +121,18 @@ test('a test that failed every attempt is exhausted; a pass and a pass on retry 
   ])
 })
 
-test('the alarm fires for a test exhausted on two SHAs, not for one SHA twice or a run without a SHA', () => {
+test('the alarm fires for a test exhausted on two SHAs with a pass between, not for one SHA twice or a run without a SHA', () => {
   // A rerun of a failed scheduled run tests the same SHA: its second failure is not a second commit.
-  const run = (id, sha, tests) => ({ id, url: `https://example.test/runs/${id}`, sha, tests })
+  const run = (id, sha, tests, passed = []) => ({
+    id,
+    url: `https://example.test/runs/${id}`,
+    sha,
+    tests,
+    passed
+  })
   const offenders = repeatOffenders([
     run(1, 'aaa111', ['c a', 'c b', 'c a']),
-    run(2, 'aaa111', ['c b']),
+    run(2, 'aaa111', ['c b'], ['c a']),
     run(3, 'bbb222', ['c a']),
     run(4, '', ['c b'])
   ])
@@ -133,6 +140,38 @@ test('the alarm fires for a test exhausted on two SHAs, not for one SHA twice or
     offenders.map(({ test: name, runs }) => [name, runs.map(({ id }) => id)]),
     [['c a', [1, 3]]]
   )
+})
+
+test('the alarm leaves a steady regression alone: failing, failing is no flake; failing, passing, failing is', () => {
+  const run = (id, sha, tests, passed = []) => ({ id, url: `u/${id}`, sha, tests, passed })
+  const regression = 'memry-core::integration windows_only_regression'
+  const offenders = (runs) => repeatOffenders(runs).map(({ test: name }) => name)
+  assert.deepEqual(offenders([run(1, 'a1', [regression]), run(2, 'b2', [regression])]), [])
+  // A pass before the first failure or after the last is the test before the break, or its fix.
+  assert.deepEqual(
+    offenders([
+      run(1, 'a0', [], [regression]),
+      run(2, 'a1', [regression]),
+      run(3, 'b2', [regression]),
+      run(4, 'c3', [], [regression])
+    ]),
+    []
+  )
+  assert.deepEqual(
+    offenders([
+      run(1, 'a1', [regression]),
+      run(2, 'b2', [], [regression]),
+      run(3, 'c3', [regression])
+    ]),
+    [regression]
+  )
+})
+
+test('a test that passed at once or on retry has passed; a failure on every attempt has not', () => {
+  assert.deepEqual(passedTests(readFileSync(fixture, 'utf8')).toSorted(), [
+    'memry-tauri::ml_embedding_lane a_vault_close_stops_the_model',
+    'memry-tauri::ml_embedding_lane steady'
+  ])
 })
 
 test('the alarm issue carries a quarantine entry the checker accepts once an owner is set', () => {

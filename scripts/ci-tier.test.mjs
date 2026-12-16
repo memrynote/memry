@@ -459,7 +459,7 @@ describe('ci tier e2e model leg', () => {
     'apps/docs/src/contribute/testing.md'
   ]
 
-  // The schedule runs the leg on every merged SHA (#7681), so a fast-tier PR adds it only for a diff
+  // The schedule runs the leg on the branch HEAD (#7681), so a fast-tier PR adds it only for a diff
   // it can change.
   it('runs on an e2e-only fast-tier PR only for a diff that can change search, embeddings or voice', () => {
     for (const file of touching.filter((f) => f.startsWith('apps/desktop-tauri/e2e/'))) {
@@ -1112,7 +1112,7 @@ describe('ci matrices', () => {
     ])
   })
 
-  // The 6-hourly schedule runs the Linux and Windows e2e matrix on every merged SHA (#7681); the PR
+  // The 6-hourly schedule runs the Linux and Windows e2e matrix on the branch HEAD (#7681); the PR
   // run once repeated it while runners queued (#3517). A PR whose diff can break macOS keeps its macOS
   // e2e (#7001). A PR that changes only e2e files still runs them: its new spec must not merge
   // untried.
@@ -1712,16 +1712,18 @@ describe('ci tier post-merge lookup', () => {
     { id: 497, head_sha: 'older', conclusion: 'success' }
   )
 
-  it('starts a push range at the newest earlier push run that was not cancelled', () => {
+  it('starts a push range at the newest earlier push run that passed', () => {
+    // A failed push run may have failed before its warm legs saved the caches.
     const out = lookUp({}, [earlier])
-    assert.equal(out.from, 'base')
+    assert.equal(out.from, 'older')
     assert.equal(out.schedule_tested, 'false')
     assert.equal(out.queue_tested, undefined)
   })
 
-  it('leaves the range at `before` when no earlier push run finished or the lookup fails', () => {
+  it('leaves the range at `before` when no earlier push run passed or the lookup fails', () => {
     for (const responses of [
       [pushRuns({ id: 499, head_sha: 'superseded', conclusion: 'cancelled' })],
+      [pushRuns({ id: 498, head_sha: 'base', conclusion: 'failure' })],
       [pushRuns({ id: 600, head_sha: 'later', conclusion: 'success' })],
       [pushRuns()],
       []
@@ -1788,7 +1790,7 @@ describe('ci tier post-merge lookup', () => {
 })
 
 // A feat/tauri-v2 push run finishes: post-merge.sh starts the next push's cache-key range at the last
-// push run that was not cancelled, so a cancelled full run made the next push run every leg (#5035).
+// push run that passed, so a cancelled full run made the next push run every leg (#5035).
 // Every other event keeps the cancel behavior #3649 set. The expression is GitHub's, evaluated as JS:
 // it uses only ==, !=, &&, || and ! on strings.
 describe('ci concurrency of the feat/tauri-v2 push runs', () => {

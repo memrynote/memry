@@ -3,8 +3,8 @@
 # that opts in (POST_MERGE=true).
 #
 # For a push this prints `from=<sha>`, the SHA of the newest earlier push run of the calling workflow
-# that was not cancelled: a superseded run may not have saved its caches, so the push's range starts
-# there for the cache-key check in tier.sh. No such run, or a failed lookup, prints `from=`, and the
+# that passed: a superseded run, or a failed one whose plan or warm legs did not finish, may not have
+# saved its caches, so the push's range starts there for the cache-key check in tier.sh. No such run, or a failed lookup, prints `from=`, and the
 # range starts at the push's `before`.
 #
 # For a scheduled run this prints `schedule_tested=true` when an earlier scheduled run of the calling
@@ -21,10 +21,10 @@ workflow_path=${WORKFLOW_REF#"$REPO/"}
 workflow_path=${workflow_path%%@*}
 if [ "${POST_MERGE:-false}" = true ] && [ "$EVENT" = push ] && [ "$REF" = "refs/heads/feat/tauri-v2" ]; then
   if ! from=$(gh api "repos/$REPO/actions/workflows/${workflow_path##*/}/runs?branch=feat/tauri-v2&event=push&per_page=50" \
-    --jq "first(.workflow_runs[] | select(.id < $RUN_ID and (.conclusion == \"success\" or .conclusion == \"failure\")) | .head_sha) // empty"); then
+    --jq "first(.workflow_runs[] | select(.id < $RUN_ID and .conclusion == \"success\") | .head_sha) // empty"); then
     from=""
   fi
-  echo "post-merge: last push run not cancelled: ${from:-none}" >&2
+  echo "post-merge: last push run that passed: ${from:-none}" >&2
 fi
 if [ "${POST_MERGE:-false}" = true ] && [ "$EVENT" = schedule ] && [ "$REF" = "refs/heads/feat/tauri-v2" ]; then
   passed=unknown
