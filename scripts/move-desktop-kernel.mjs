@@ -416,6 +416,40 @@ export function guardAfterMove(text) {
  * stops (the file moved on: update).
  */
 const ANCHORED = [
+  // Host cargo check sees only one of these two definitions.
+  ...[
+    '#[cfg(unix)]\npub(crate) fn sync_dir(dir: &Path)',
+    '#[cfg(windows)]\npub(crate) fn sync_dir(_dir: &Path)'
+  ].map((signature) => [
+    `${KERNEL}/src/vault/fs_atomic.rs`,
+    signature,
+    signature.replace('pub(crate)', 'pub')
+  ]),
+  [
+    `${DESKTOP}/build.rs`,
+    'cargo:rerun-if-changed=build.rs',
+    'cargo:rerun-if-changed=../memry-desktop/build.rs'
+  ],
+  [
+    'apps/docs/src/architecture/crdt.md',
+    'Paths under `vault/`, `editor/` and `locks/` are in `crates/memry-desktop/src/`',
+    'Paths under `vault/`, `editor/` and `locks/` are in `crates/memry-desktop-kernel/src/`'
+  ],
+  [
+    'apps/docs/src/architecture/crdt.md',
+    'crates/memry-desktop/src/\n├─ editor/',
+    `${KERNEL}/src/\n├─ editor/`
+  ],
+  [
+    'apps/docs/src/architecture/cryptography.md',
+    'crates/memry-desktop/src/\n├─ seams/secure_store/',
+    `${KERNEL}/src/\n├─ seams/secure_store/`
+  ],
+  [
+    'apps/docs/src/architecture/cryptography.md',
+    '├─ session/at_rest_key.rs\n└─ account/keys.rs',
+    '└─ session/at_rest_key.rs\n\ncrates/memry-desktop/src/\n└─ account/keys.rs'
+  ],
   // Scans that read "every Rust file of the crate" read both crates now.
   [
     `${KERNEL}/src/vault/consumer/tests/lane.rs`,
