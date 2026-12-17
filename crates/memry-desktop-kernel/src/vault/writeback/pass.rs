@@ -454,7 +454,7 @@ impl Pass {
             content_hash: Some(hash.clone()),
             source,
         });
-        if patched && header_tags_of(&file.raw) != header_tags_of(&output) {
+        if patched && header_tags_of(&file.raw) != header_tags_of(output) {
             lane.publish(Applied::TagsPulled {
                 note_id: note_id.to_owned(),
             });
