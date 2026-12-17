@@ -68,6 +68,14 @@ pub(crate) fn reconcile(
              next open: {error}"
         ),
     }
+    // Only local task-status debts, after the open walk took any newer edits outside the app.
+    match pass.vault.note_files().owed_task_statuses() {
+        Ok(notes) => notes.iter().for_each(|id| writeback.schedule(id)),
+        Err(error) => tracing::error!(
+            scope = SCOPE,
+            "pending task statuses could not be listed: {error}"
+        ),
+    }
     // A record pulled with no file written for it: a crash between the pull's commit and its
     // pass, or a vault synced by a build that wrote none (#3534 L5b).
     match pass.vault.note_files().unfiled_bodies() {

@@ -47,13 +47,23 @@ impl Applier {
     /// An outside edit that kept a debt (its body edited alone) has the write-back pay it now
     /// that the row names the edited file.
     pub(super) fn owe_record_if_owed(&self, note_id: &str) {
-        match self.vault.note_files().owes_file_aliases(note_id) {
+        let files = self.vault.note_files();
+        // Once the consumer has applied the new file, both debts can use its new row. The
+        // deferred write-back waits for this same lane, which the consumer still holds.
+        let owed = files.owes_file_aliases(note_id).and_then(|aliases| {
+            if aliases {
+                Ok(true)
+            } else {
+                files.owes_task_status(note_id)
+            }
+        });
+        match owed {
             Ok(true) => self.owe_record(note_id),
             Ok(false) => {}
             Err(error) => tracing::warn!(
                 scope = SCOPE,
                 note_id,
-                "whether the file owes its record's aliases was not read; the next open writes \
+                "whether the file owes a header update was not read; the next open writes \
                  them: {error}"
             ),
         }

@@ -268,6 +268,18 @@ pub fn write_note_over_checked(
     read_hash: &str,
     between: &mut dyn FnMut(),
 ) -> Result<Replaced, NoteFileError> {
+    write_note_over_guarded(vault, rel, output, read_hash, between, || Ok(()))
+}
+
+/// Hold the policy permit across the final containment and hash checks and the rename.
+pub(crate) fn write_note_over_guarded<P>(
+    vault: &Path,
+    rel: &str,
+    output: &str,
+    read_hash: &str,
+    between: &mut dyn FnMut(),
+    mut permit: impl FnMut() -> Result<P, NoteFileError>,
+) -> Result<Replaced, NoteFileError> {
     let (path, aimed_at) = target(vault, rel)?;
     // `Ok(None)` only for a file that is not the one read (other bytes, or gone); a file that
     // cannot be read is an error, not a change: the pass fails and the next schedule retries.
@@ -279,13 +291,20 @@ pub fn write_note_over_checked(
     };
     let mut replaced: Option<File> = None;
     let mut unreadable: Option<NoteFileError> = None;
-    let mut contained = still_contained(vault, rel, &path, aimed_at, between);
+    let mut nothing = || {};
+    let mut contained = still_contained(vault, rel, &path, aimed_at, &mut nothing);
     let mut check = || {
+        between();
+        let guard = permit().map_err(|error| {
+            let reason = std::io::Error::other(error.to_string());
+            unreadable = Some(error);
+            reason
+        })?;
         contained()?;
         match unchanged() {
             Ok(Some(file)) => {
                 replaced = holds_across_rename(&file).then_some(file);
-                Ok(())
+                Ok(guard)
             }
             Ok(None) => Err(std::io::Error::other("the file changed under the write")),
             Err(error) => {
@@ -296,7 +315,7 @@ pub fn write_note_over_checked(
         }
     };
     let written =
-        fs_atomic::atomic_replace_checked(&path, output.as_bytes(), &default_delays(), &mut check);
+        fs_atomic::atomic_replace_guarded(&path, output.as_bytes(), &default_delays(), &mut check);
     let Err(error) = written else {
         return Ok(Replaced::new(replaced, read_hash));
     };

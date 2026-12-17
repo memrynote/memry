@@ -76,6 +76,6 @@ fn taken(
         );
         return Ok(());
     };
-    writer.file_properties_taken(id, indexed, after)?;
+    writer.observed_file_properties(id, &file.hash, indexed, after)?;
     Ok(())
 }

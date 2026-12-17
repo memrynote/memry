@@ -397,6 +397,7 @@ mod place;
 mod pulled_locks;
 mod reconcile;
 mod schedule;
+mod task_status;
 mod triggers;
 mod typing;
 mod unfiled;

@@ -24,6 +24,9 @@ use crate::api::errors::StorageError;
 use crate::domain::projects::StatusType;
 use crate::domain::tasks::TaskWrite;
 use crate::domain::{note_tasks, notes, properties, task_records};
+use crate::storage::nested_tx;
+
+pub mod file_debt;
 
 /// Whether a property is the one that holds a note's header status. Case does
 /// not matter: the property picker names a new one after its type, `Status`,
@@ -112,8 +115,12 @@ pub fn sync_note(
     let Some((name, value)) = implied(conn, note_id, Some(also_task), false)? else {
         return Ok(());
     };
+    let failed = |error: rusqlite::Error| StorageError::Failed {
+        what: format!("header status of {note_id}: {error}"),
+    };
+    let tx = nested_tx::begin(conn).map_err(failed)?;
     properties::set(
-        conn,
+        &tx,
         notes::ITEM_TYPE,
         note_id,
         &name,
@@ -124,7 +131,8 @@ pub fn sync_note(
     .map_err(|error| StorageError::Failed {
         what: format!("header status of {note_id}: {error}"),
     })?;
-    Ok(())
+    file_debt::record(&tx, note_id, &name)?;
+    tx.commit().map_err(failed)
 }
 
 /// The note's status property and the value the tasks in its body imply, when a

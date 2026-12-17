@@ -157,6 +157,7 @@ mod pass;
 mod place;
 mod reconcile;
 mod schedule;
+mod task_status;
 #[cfg(test)]
 mod tests;
 mod unfiled;

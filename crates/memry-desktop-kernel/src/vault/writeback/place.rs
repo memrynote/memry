@@ -40,13 +40,16 @@
 use std::collections::{HashMap, HashSet};
 use std::fmt::Display;
 
+use memry_core::api::errors::StorageError;
 use memry_core::domain::note_files::Unfiled;
-use memry_core::domain::note_pulled_marks::PulledMark;
+use memry_core::domain::note_pulled_marks::{self, PulledMark};
 use memry_core::domain::note_stats::header_tags;
+use memry_core::domain::note_status::file_debt;
 use memry_core::domain::notes::app_move::AppMoved;
 use memry_core::domain::notes::names::normalize_aliases;
 use memry_core::domain::properties::RESERVED_DAY_KEYS;
 use memry_core::markdown::frontmatter::{YamlMap, YamlValue, json_to_yaml, parse_markdown_note};
+use memry_core::storage::nested_tx;
 
 use super::Pass;
 use crate::locks::Locks;
@@ -87,12 +90,27 @@ impl Pass {
     /// The pass gave the file the pull `mark` was read at: the mark goes, unless a later pull
     /// came in while the pass ran. A mark whose moves were given up is parked instead
     /// ([`PARKED`]): its failed tries go one past the limit.
-    pub(super) fn settle_pulled(&self, note_id: &str, mark: &PulledMark) {
-        let note_files = self.vault.note_files();
-        let settled = match moves(mark) {
-            true => note_files.settle_pulled(note_id, mark.pulls),
-            false => note_files.fail_pulled(note_id, mark.pulls).map(|_| ()),
-        };
+    pub(super) fn settle_pulled(&self, note_id: &str, mark: &PulledMark, protected_status: bool) {
+        let settled = self.vault.db_handle().call_blocking(|conn| {
+            let settle = |db: &rusqlite::Connection| match moves(mark) {
+                true => note_pulled_marks::settle_pulled(db, note_id, mark.pulls),
+                false => note_pulled_marks::fail_pulled(db, note_id, mark.pulls).map(drop),
+            };
+            if !protected_status {
+                return settle(conn);
+            }
+            // A definition edit does not advance the note's pull count. If the task
+            // can no longer project the skipped key, leave it for a fresh pulled patch.
+            let failed = |error: rusqlite::Error| StorageError::Failed {
+                what: format!("settling the pulled header: {error}"),
+            };
+            let tx = nested_tx::begin(conn).map_err(failed)?;
+            if file_debt::read(&tx, note_id)?.is_some_and(|owed| owed.value.is_none()) {
+                return Ok(());
+            }
+            settle(&tx)?;
+            tx.commit().map_err(failed)
+        });
         if let Err(error) = settled {
             tracing::warn!(
                 scope = SCOPE,
@@ -159,6 +177,7 @@ impl Pass {
 pub(crate) struct Patch<'a> {
     pub(super) record: &'a Unfiled,
     pub(super) types: HashMap<String, String>,
+    pub(super) preserve_property: Option<&'a str>,
 }
 
 /// The file `output` with its `aliases` key set to the record's list, as the in-app alias edit
@@ -283,9 +302,20 @@ impl Pass {
 
     /// The file holds the record's property values now: a later outside edit is measured
     /// against them, so it does not take an older value back into the record.
-    pub(super) fn wrote_pulled(&self, note_id: &str, record: &Unfiled) {
+    pub(super) fn wrote_pulled(
+        &self,
+        note_id: &str,
+        record: &Unfiled,
+        preserved: Option<(&str, Option<serde_json::Value>)>,
+    ) {
         let mut values = record.properties.clone();
         values.retain(|name, value| !is_reserved_key(name, value));
+        if let Some((name, value)) = preserved {
+            values.retain(|key, _| !key.eq_ignore_ascii_case(name));
+            if let Some(value) = value {
+                values.insert(name.to_owned(), value);
+            }
+        }
         if let Err(error) = self
             .vault
             .note_files()
@@ -327,6 +357,7 @@ pub(super) fn patch(
     record: &Unfiled,
     raw: &str,
     types: &HashMap<String, String>,
+    preserve_property: Option<&str>,
 ) -> bool {
     let mut changed = false;
     if folded(&header_tags(map)) != folded(&record.tags) {
@@ -351,15 +382,19 @@ pub(super) fn patch(
         is_reserved_key(name, value) || (record.date.is_some() && RESERVED_DAY_KEYS.contains(&name))
     };
     for (name, value) in &record.properties {
-        if !reserved(name, value) && held.get(name) != Some(value) {
+        if !preserve_property.is_some_and(|key| key.eq_ignore_ascii_case(name))
+            && !reserved(name, value)
+            && held.get(name) != Some(value)
+        {
             map.insert(name.clone(), json_to_yaml(value));
             changed = true;
         }
     }
-    for (name, _) in held
-        .iter()
-        .filter(|(name, value)| !record.properties.contains_key(*name) && !reserved(name, value))
-    {
+    for (name, _) in held.iter().filter(|(name, value)| {
+        !preserve_property.is_some_and(|key| key.eq_ignore_ascii_case(name))
+            && !record.properties.contains_key(*name)
+            && !reserved(name, value)
+    }) {
         map.remove(name);
         if let Some(YamlValue::Map(nested)) = map.get("properties") {
             let mut nested = (**nested).clone();

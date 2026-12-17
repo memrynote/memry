@@ -169,6 +169,7 @@ impl ApplyObserver for DiskObserver {
         }
         if locks {
             self.reconcile_locks();
+            self.tier.retry_task_status_after_unlock(&self.vault, None);
         }
     }
 

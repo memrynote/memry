@@ -1,7 +1,7 @@
 //! The header status a task write gave a note: core refreshes it in the note's record
 //! (`note_status::refresh`, desktop's `syncHeaderStatusForTask` after each task write of
 //! `tasks/publisher.ts:45,58,70,85,97`), and the note's file, which the property panel reads and
-//! the record mirrors, takes it here through the property writer.
+//! the record mirrors, takes it in the guarded write-back pass.
 //!
 //! Every task write reaches it, whoever made it: the vault's task store and external feed hand
 //! the notes to the follower [`NotesService::register_task_status`] installs on each open
@@ -17,13 +17,9 @@
 //! pick (`notes/header-status.ts:63-85`). Only a string value of a property core follows (named
 //! `status`, declared as a status) goes in.
 //!
-//! Core writes a completion's checkbox flip and a deleted task's line removal into the note's
-//! document only, so each note is scheduled for the write-back first, which brings its file up
-//! to the document. Until it has, the seam keeps the file
-//! ([`crate::vault::app_edit::Kept::BodyAhead`]). A file the seam keeps for now is tried again
-//! after the write-back's [`DEBOUNCE`], [`TRIES`] tries in all: enough to outlast a big note's
-//! pass, which the write-back holds up to [`MAX_COOLDOWN`] after its last one, then debounces.
-//! A note whose file still does not take it is logged; the task write stands, as Electron's does.
+//! Core writes checkbox flips and removals to the document, and marks the header status owed in
+//! the property transaction. The same write-back pass projects both into the file; an interrupted
+//! pass resumes after the next open walk or a readiness event for the held note.
 //!
 //! The command line (#3552) has no write-back and no thread that outlives the command. It
 //! collects the notes from the same follower and gives each file, in one edit after the write,
@@ -40,7 +36,7 @@
 
 use std::collections::BTreeSet;
 use std::sync::{Arc, Mutex, PoisonError, Weak};
-use std::thread::{self, sleep};
+use std::thread;
 
 use memry_core::api::vault::Vault;
 use memry_core::domain::app_settings::AppSettings;
@@ -51,22 +47,16 @@ use memry_core::markdown::frontmatter::{
 use serde_json::Map;
 
 use super::edit::{PropertyEdit, edited};
-use crate::notes::error::{NotesError, SCOPE, kept_is_retryable};
+use crate::notes::error::{NotesError, SCOPE};
 use crate::notes::service::NotesService;
 use crate::session::{OpenStage, OpenVault, Session};
 use crate::vault::app_edit::{AppEdit, Edited, Kept, Precondition, file_is_whole_note};
 use crate::vault::consumer::ChangeSource;
 use crate::vault::note_file::read_note;
-use crate::vault::writeback::{DEBOUNCE, Keep, MAX_COOLDOWN, Outcome, Over, output_over};
+use crate::vault::writeback::{Keep, Outcome, Over, output_over};
 
 /// The type a header status property declares (`note_status`'s rule).
 const STATUS_TYPE: &str = "status";
-
-/// The tries a note's file gets, the first included, one [`DEBOUNCE`] apart: they span the
-/// longest wait for the write-back's pass of the checkbox line, a note held for [`MAX_COOLDOWN`]
-/// after its last pass and then debounced, with two tries to spare for a slow pass under load.
-const TRIES: u32 =
-    ((MAX_COOLDOWN.as_millis() + DEBOUNCE.as_millis()) / DEBOUNCE.as_millis()) as u32 + 2;
 
 /// The notes task writes reached that no thread has taken yet, and the open vault's view their
 /// files are written under.
@@ -190,41 +180,10 @@ impl NotesService {
         }
     }
 
-    /// After a landed task write: each note's file takes the header status the write refreshed
-    /// in its record.
+    /// The guarded pass gives the exact open vault's file both its body and any owed status.
     fn follow_header_status(&self, open: &OpenVault, note_ids: &[String]) {
         for note_id in note_ids {
-            self.tier.schedule(note_id);
-        }
-        for note_id in note_ids {
-            if let Err(error) = self.follow_header_status_of(open, note_id) {
-                tracing::warn!(
-                    scope = SCOPE,
-                    note_id = note_id.as_str(),
-                    "a note's file did not take the header status its tasks set: {error}"
-                );
-            }
-        }
-    }
-
-    fn follow_header_status_of(&self, open: &OpenVault, note_id: &str) -> Result<(), NotesError> {
-        let mut tries = 1;
-        loop {
-            let decide = || self.record_header_status(open, note_id);
-            match self.edit_properties_decided(open, note_id, decide) {
-                Ok(_) => return Ok(()),
-                Err(NotesError::EditKept(kept)) if kept_is_retryable(&kept) && tries < TRIES => {
-                    tracing::info!(
-                        scope = SCOPE,
-                        note_id,
-                        tries,
-                        "a note's header status waits for another try: {kept:?}"
-                    );
-                    tries += 1;
-                    sleep(DEBOUNCE);
-                }
-                Err(error) => return Err(error),
-            }
+            self.tier.schedule_for(&open.vault, note_id);
         }
     }
 
@@ -367,14 +326,4 @@ fn task_status_text(
 
 fn lock<T>(slot: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     slot.lock().unwrap_or_else(PoisonError::into_inner)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn tries_outlast_the_longest_write_back_wait() {
-        assert!(DEBOUNCE * (TRIES - 1) > MAX_COOLDOWN + DEBOUNCE);
-    }
 }

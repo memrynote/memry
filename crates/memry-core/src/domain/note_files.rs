@@ -434,11 +434,11 @@ pub(crate) fn remove_in(tx: &Connection, note_id: &str) -> Result<bool, StorageE
         )
         .map(|n| n > 0)
         .map_err(failed)?;
-    // The markers, the file hash, the size class, an owed move with its hold, a pulled place and
-    // the file's property baseline are file state of the note: they go with the row. A debt left
-    // would be the next row's of the id (a day's repeats), hiding its date.
+    // Clear all file state with the row. A journal day can reuse its id and inherit a stale
+    // pending move or status, which could hide the date or overwrite the new file.
     crate::domain::owed_file_body::clear(tx, note_id)?;
     crate::domain::owed_file_aliases::clear(tx, note_id)?;
+    crate::domain::note_status::file_debt::clear(tx, note_id)?;
     crate::domain::properties::forget_file_baseline(tx, note_id)?;
     write_file_hash(tx, note_id, None)?;
     set_large_file(tx, note_id, false)?;

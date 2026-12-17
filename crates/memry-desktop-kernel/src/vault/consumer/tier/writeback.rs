@@ -33,6 +33,35 @@ impl VaultTier {
         }
     }
 
+    /// Schedules task write-back for just the open vault the task landed in.
+    pub(crate) fn schedule_for(&self, vault: &Arc<Vault>, note_id: &str) {
+        if let Some(open) = self.current()
+            && Arc::ptr_eq(&open.view.vault, vault)
+        {
+            open.writeback.schedule(note_id);
+        }
+    }
+
+    /// A lock changed: reconsider only marked notes. Note unlocks name one id. A folder or
+    /// pulled lock change can affect more than one pending note but never walks the vault.
+    pub(crate) fn retry_task_status_after_unlock(&self, vault: &Arc<Vault>, note_id: Option<&str>) {
+        let files = vault.note_files();
+        let notes = match note_id {
+            Some(id) => files
+                .owes_task_status(id)
+                .map(|owes| owes.then(|| id.to_owned()).into_iter().collect::<Vec<_>>()),
+            None => files.owed_task_statuses(),
+        };
+        match notes {
+            Ok(notes) => {
+                for note in notes {
+                    self.schedule_for(vault, &note);
+                }
+            }
+            Err(error) => tracing::warn!(scope = "vault_writeback", "pending task status: {error}"),
+        }
+    }
+
     /// [`Self::schedule`] for an edit made in this app ([`WriteBack::schedule_edit`]): the editor
     /// calls it once a typed edit is durable.
     pub fn schedule_edit(&self, note_id: &str) {
