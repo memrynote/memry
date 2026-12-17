@@ -41,12 +41,7 @@ const probes = {
   // help-docs.ts globs the user guide; updater-rust-fixtures.test.ts reads the Rust fixtures.
   'apps/docs/src/guide/install.md': ['@memry/desktop#test'],
   'crates/memry-desktop/tests/fixtures/electron/updater/memry-config.json': ['@memry/desktop#test'],
-  // protocol-chapters.test.ts and crypto-vectors.test.ts.
-  'docs/protocol/00-overview-and-versioning.md': [
-    '@memry/contracts#test',
-    '@memry/desktop#test',
-    '@memry/desktop-tauri#test'
-  ],
+  // crypto-vectors.test.ts.
   'apps/desktop/src/main/crypto/keys.ts': ['@memry/contracts#test'],
   // project-links.test.ts imports desktop main modules.
   'apps/desktop/src/main/tasks/capture-url.ts': ['@memry/cli#test'],
