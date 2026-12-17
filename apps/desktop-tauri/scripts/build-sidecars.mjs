@@ -59,10 +59,9 @@ export function bundledPackSha256(ocrSource) {
 }
 
 /**
- * A sidecar's release cargo build. It runs from `crates/` so `crates/.cargo/config.toml` applies:
- * its `[env]` turns off whisper.cpp's `-march=native`. The static VC runtime (`/MT`) comes from the
- * repo-root `.cargo/config.toml` (`+crt-static`), which cargo reads from here too; that file's
- * `[env]` entries keep whisper.cpp `/MT` even when a `RUSTFLAGS` variable replaces the flag.
+ * A sidecar's release cargo build. It runs from `crates/` (the Cargo workspace root) and inherits
+ * the repo-root `.cargo/config.toml`, whose `+crt-static` and `[env]` turn off whisper.cpp's
+ * `-march=native` and keep whisper.cpp `/MT` even when a `RUSTFLAGS` variable replaces the flag.
  * `output` is where cargo leaves the binary, under `CARGO_TARGET_DIR` (relative to `crates/`) or
  * `crates/target`.
  */

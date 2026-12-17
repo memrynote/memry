@@ -37,18 +37,46 @@ describe('build-sidecars', () => {
     )
   })
 
-  it('builds a sidecar from crates/ so its .cargo/config.toml applies', () => {
+  it('builds a sidecar from crates/ where repo-root .cargo/config.toml applies', () => {
     const { cwd, args } = sidecarBuild(
       'memry-ml-worker',
       'memry-ml-worker',
       'x86_64-pc-windows-msvc'
     )
-    assert.equal(cwd, fileURLToPath(new URL('../../../crates', import.meta.url)))
+    const root = fileURLToPath(new URL('../../..', import.meta.url))
+    assert.equal(cwd, join(root, 'crates'))
     assert.ok(!args.includes('--manifest-path'))
-    assert.ok(existsSync(join(cwd, '.cargo/config.toml')))
+    const rootCargoConfig = join(root, '.cargo/config.toml')
+    assert.ok(existsSync(rootCargoConfig))
+    const text = readFileSync(rootCargoConfig, 'utf8')
+    assert.match(text, /GGML_NATIVE = "OFF"/)
+    assert.match(text, /GGML_CCACHE = "OFF"/)
+    assert.match(text, /CMAKE_POLICY_DEFAULT_CMP0091 = "NEW"/)
+    assert.match(text, /CMAKE_MSVC_RUNTIME_LIBRARY = "MultiThreaded"/)
+  })
+
+  it('keeps Cargo [env] in repo-root .cargo/config.toml aligned with tauri.conf.json', () => {
+    const root = fileURLToPath(new URL('../../..', import.meta.url))
+    const rootCargoConfig = readFileSync(join(root, '.cargo/config.toml'), 'utf8')
+    const cratesCargoConfig = readFileSync(join(root, 'crates/.cargo/config.toml'), 'utf8')
+    const tauriConfig = JSON.parse(
+      readFileSync(new URL('../src-tauri/tauri.conf.json', import.meta.url), 'utf8')
+    )
+    const minMacOs = tauriConfig.bundle.macOS.minimumSystemVersion
+    assert.ok(minMacOs, 'tauri.conf.json must declare bundle.macOS.minimumSystemVersion')
     assert.match(
-      readFileSync(join(cwd, '.cargo/config.toml'), 'utf8'),
-      /CMAKE_MSVC_RUNTIME_LIBRARY = "MultiThreaded"/
+      rootCargoConfig,
+      new RegExp(`^MACOSX_DEPLOYMENT_TARGET = "${minMacOs.replaceAll('.', '\\.')}"$`, 'm')
+    )
+    assert.match(
+      rootCargoConfig,
+      /^TMPDIR = \{ value = "crates\/\.tmp", relative = true, force = true \}$/m
+    )
+    assert.ok(existsSync(join(root, 'crates/.tmp')))
+    assert.doesNotMatch(
+      cratesCargoConfig,
+      /^\s*\[env\]\s*$/m,
+      'crates/.cargo/config.toml must not define [env]: tauri build runs from src-tauri and misses it'
     )
   })
 

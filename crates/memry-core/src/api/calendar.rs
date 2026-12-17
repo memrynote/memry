@@ -239,6 +239,24 @@ impl VaultCalendar {
     pub fn device_events_purge(&self, source_ids: Vec<String>) -> Result<usize, StorageError> {
         self.write(move |conn, _, _| device_sources::purge_events(conn, &source_ids))
     }
+
+    /// Marks a calendar event alert dismissed so it will not repeat.
+    pub fn dismiss_event_alert(&self, alert_key: String) -> Result<(), StorageError> {
+        self.write(move |conn, _, now| {
+            crate::domain::calendar_items::alerts::dismiss_alert(conn, &alert_key, now)
+        })
+    }
+
+    /// Snoozes a calendar event alert until `snooze_until_ms`.
+    pub fn snooze_event_alert(
+        &self,
+        alert_key: String,
+        snooze_until_ms: i64,
+    ) -> Result<(), StorageError> {
+        self.write(move |conn, _, _| {
+            crate::domain::calendar_items::alerts::snooze_alert(conn, &alert_key, snooze_until_ms)
+        })
+    }
 }
 
 #[uniffi::export]
@@ -326,6 +344,7 @@ impl VaultCalendar {
                     target_calendar_id: draft.target_calendar_id,
                     color: draft.color,
                     recurrence_rule: None,
+                    reminders: None,
                 },
                 device,
                 now,

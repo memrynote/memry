@@ -186,6 +186,8 @@
     "filesHiddenInSidebar": "Tệp đang ẩn trong thanh bên. Bật “Hiển thị tệp” trong menu sắp xếp của Bộ sưu tập để xem.",
     "moreRemindersDue": "{count, plural, other {Còn # lời nhắc khác đến giờ}}",
     "moreRemindersDueHint": "Xem bảng lời nhắc để biết chi tiết",
+    "reminderView": "View",
+    "reminderSnooze15m": "Snooze 15m",
     "searchIndexRepaired": "Đã sửa chỉ mục tìm kiếm",
     "searchIndexRepairedHint": "Một phần chỉ mục tìm kiếm bị hỏng nên Memry đã tạo lại. Ghi chú của bạn không bị ảnh hưởng.",
     "folderMoveUndone": "Một lần di chuyển thư mục bị gián đoạn đã được hoàn tác",

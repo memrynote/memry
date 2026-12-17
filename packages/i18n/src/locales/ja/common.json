@@ -186,6 +186,8 @@
     "filesHiddenInSidebar": "サイドバーではファイルが非表示になっています。表示するには、コレクションの並べ替えメニューで「ファイルを表示」をオンにしてください。",
     "moreRemindersDue": "{count, plural, other {ほかにもリマインダーが # 件あります}}",
     "moreRemindersDueHint": "詳細はリマインダーパネルを確認してください",
+    "reminderView": "View",
+    "reminderSnooze15m": "Snooze 15m",
     "searchIndexRepaired": "検索インデックスを修復しました",
     "searchIndexRepairedHint": "検索インデックスの一部が破損していたため、Memry が再構築しました。ノートは変更されていません。",
     "folderMoveUndone": "中断されたフォルダの移動を元に戻しました",

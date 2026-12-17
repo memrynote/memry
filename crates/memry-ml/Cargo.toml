@@ -28,7 +28,7 @@ ort = { workspace = true, features = ["download-binaries", "tls-rustls", "coreml
 [target.'cfg(target_os = "macos")'.dependencies]
 libc = "0.2"
 # whisper.cpp for voice transcription (`whisper`, #3541), with Metal on macOS. Its build reads the
-# `GGML_*` and `CMAKE_*` entries of `crates/.cargo/config.toml`. Windows ARM64 has none yet:
+# `GGML_*` and `CMAKE_*` entries of repo-root `.cargo/config.toml`. Windows ARM64 has none yet:
 # ggml's ARM CPU code needs clang, and the MSVC build there refuses it (crates/AGENTS.md).
 whisper-rs = { version = "=0.16.0", optional = true, features = ["metal"] }
 

@@ -53,6 +53,9 @@ import {
   commands,
   events,
   type CalendarCreateEventInput as CreateEventCommandInput,
+  type CalendarEventAlertClickedEvent,
+  type CalendarEventAlertDueEvent,
+  type CalendarEventAlertView,
   type CalendarEventOccurrenceView,
   type CalendarOccurrenceInput,
   type CalendarSeriesScope,
@@ -104,6 +107,9 @@ export type CalendarRangeResponse = Omit<ContractRangeResponse, 'items'> & {
 export type {
   CalendarChangedEvent,
   CalendarDeleteResponse,
+  CalendarEventAlertClickedEvent,
+  CalendarEventAlertDueEvent,
+  CalendarEventAlertView,
   CalendarEventListResponse,
   CalendarEventMutationResponse,
   CalendarEventRecord,
@@ -348,7 +354,15 @@ export const calendarService = {
     answered(async () => icsAnswer(await commands.calendarUpdateIcs(input)), icsRefused),
 
   /** macOS's Calendars privacy pane; `success: false` elsewhere. */
-  openOsCalendarSettings: (): Promise<{ success: boolean }> => commands.calendarOpenOsSettings()
+  openOsCalendarSettings: (): Promise<{ success: boolean }> => commands.calendarOpenOsSettings(),
+
+  dismissEventAlert: async (alertKey: string): Promise<void> => {
+    await commands.calendarDismissEventAlert(alertKey)
+  },
+
+  snoozeEventAlert: async (alertKey: string, snoozeUntilMs: number): Promise<void> => {
+    await commands.calendarSnoozeEventAlert(alertKey, snoozeUntilMs)
+  }
 }
 
 /**
@@ -393,6 +407,18 @@ export function onCalendarWriteFailed(
   callback: (event: CalendarWriteFailedEvent) => void
 ): () => void {
   return subscribeToEvent(events.calendarWriteFailedEvent, callback)
+}
+
+export function onCalendarEventAlertDue(
+  callback: (event: CalendarEventAlertDueEvent) => void
+): () => void {
+  return subscribeToEvent(events.calendarEventAlertDueEvent, callback)
+}
+
+export function onCalendarEventAlertClicked(
+  callback: (event: CalendarEventAlertClickedEvent) => void
+): () => void {
+  return subscribeToEvent(events.calendarEventAlertClickedEvent, callback)
 }
 
 export function getGoogleCalendarStatus(): Promise<CalendarProviderStatus> {

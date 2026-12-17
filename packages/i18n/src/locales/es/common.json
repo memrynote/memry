@@ -186,6 +186,8 @@
     "filesHiddenInSidebar": "Los archivos están ocultos en la barra lateral. Activa «Mostrar archivos» en el menú de ordenación de Colecciones para verlos.",
     "moreRemindersDue": "{count, plural, one {Vence # recordatorio más} other {Vencen # recordatorios más}}",
     "moreRemindersDueHint": "Consulta el panel de recordatorios para ver los detalles",
+    "reminderView": "View",
+    "reminderSnooze15m": "Snooze 15m",
     "searchIndexRepaired": "Índice de búsqueda reparado",
     "searchIndexRepairedHint": "Parte del índice de búsqueda estaba dañada, así que Memry lo ha reconstruido. Tus notas están intactas.",
     "folderMoveUndone": "Se deshizo un movimiento de carpeta interrumpido",
