@@ -235,4 +235,47 @@ describe('calendar settings sync (spec 007 D3a)', () => {
     expect(getSetting(db, 'calendar.defaultWriteTarget')).toBeNull()
     expect(enqueue.mock.calls.length).toBe(before)
   })
+
+  it('mirrors, seeds, and applies defaultEventReminderMinutes and notifyExternalEvents', () => {
+    writeRaw(
+      db,
+      'calendar',
+      JSON.stringify({ defaultEventReminderMinutes: 15, notifyExternalEvents: true })
+    )
+    writeRaw(
+      db,
+      'reminders',
+      JSON.stringify({ notificationsEnabled: false, repeatIntervalMinutes: 10 })
+    )
+    const enqueue = vi.fn()
+    const sync = initSettingsSync({
+      db,
+      queue: { enqueue } as unknown as SyncQueueManager,
+      getDeviceId: () => 'desktop-a'
+    })
+
+    expect(sync.getSettings().calendar).toEqual({
+      defaultEventReminderMinutes: 15,
+      notifyExternalEvents: true
+    })
+    expect(sync.getSettings().reminders).toEqual({
+      notificationsEnabled: false,
+      repeatIntervalMinutes: 10
+    })
+
+    const emit = vi.fn()
+    applyMergedCalendarSettings(
+      db,
+      { defaultEventReminderMinutes: 30, notifyExternalEvents: false },
+      emit
+    )
+    expect(JSON.parse(getSetting(db, 'calendar') ?? '{}')).toEqual({
+      defaultEventReminderMinutes: 30,
+      notifyExternalEvents: false
+    })
+    expect(emit).toHaveBeenCalledWith('settings:changed', {
+      key: 'calendar',
+      value: { defaultEventReminderMinutes: 30, notifyExternalEvents: false }
+    })
+  })
 })

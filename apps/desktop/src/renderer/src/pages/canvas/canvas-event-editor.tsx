@@ -50,7 +50,8 @@ export function toDraft(event: CalendarEventRecord): CalendarEventDraft {
       : '',
     targetCalendarId: event.targetCalendarId,
     projectId: null,
-    color: event.color
+    color: event.color,
+    reminders: event.reminders ?? null
   }
 }
 
@@ -105,7 +106,8 @@ export const CanvasEventEditor = ({
         timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
         isAllDay: draft.isAllDay,
         targetCalendarId: draft.targetCalendarId,
-        color: draft.color
+        color: draft.color,
+        reminders: draft.reminders
       })
       if (!result.success) {
         throw new Error(result.error ?? 'Could not save event.')

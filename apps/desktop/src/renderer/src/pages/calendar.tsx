@@ -44,7 +44,7 @@ import {
   toStartOfLocalDayIso
 } from '@/components/calendar/date-utils'
 import { useCalendarRange } from '@/hooks/use-calendar-range'
-import { useWeekStartsOn } from '@/hooks/use-calendar-preferences'
+import { useCalendarPreferences, weekStartsOnFromSettings } from '@/hooks/use-calendar-preferences'
 import { useDeleteCalendarEvent } from '@/hooks/use-calendar-mutations'
 import { useUndoTracker } from '@/hooks/use-undo'
 import {
@@ -156,7 +156,18 @@ const PERIOD_STEP: Record<
   timeline: (date, direction, timelineZoom) => stepTimelineAnchor(date, timelineZoom, direction)
 }
 
-function createDraftFromAnchor(anchorDate: string): CalendarEventDraft {
+function defaultRemindersFromMinutes(
+  minutes: number | null | undefined
+): CalendarEventDraft['reminders'] {
+  return typeof minutes === 'number' && Number.isFinite(minutes)
+    ? { useDefault: false, overrides: [{ method: 'popup', minutes }] }
+    : null
+}
+
+function createDraftFromAnchor(
+  anchorDate: string,
+  defaultReminderMinutes: number | null | undefined = null
+): CalendarEventDraft {
   return {
     title: '',
     description: '',
@@ -166,6 +177,7 @@ function createDraftFromAnchor(anchorDate: string): CalendarEventDraft {
     targetCalendarId: null,
     projectId: null,
     color: null,
+    reminders: defaultRemindersFromMinutes(defaultReminderMinutes),
     rrule: null
   }
 }
@@ -206,7 +218,8 @@ function repeatChange(
 
 function createDraftFromItem(
   item: CalendarProjectionItem,
-  rrule?: string | null
+  rrule?: string | null,
+  record?: CalendarEventRecord | null
 ): CalendarEventDraft {
   return {
     title: item.title,
@@ -223,6 +236,7 @@ function createDraftFromItem(
     targetCalendarId: item.binding?.remoteCalendarId ?? null,
     projectId: null,
     color: item.color ?? null,
+    reminders: record?.reminders ?? null,
     rrule
   }
 }
@@ -236,7 +250,8 @@ function toCreatePayload(draft: CalendarEventDraft) {
     timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
     isAllDay: draft.isAllDay,
     targetCalendarId: draft.targetCalendarId,
-    color: draft.color
+    color: draft.color,
+    reminders: draft.reminders
   }
 }
 
@@ -307,7 +322,8 @@ export function CalendarPage({ className: _className }: CalendarPageProps): Reac
     defaultValue: null,
     parse: parseAnchorDate
   })
-  const weekStartsOn = useWeekStartsOn()
+  const { settings: calendarSettings } = useCalendarPreferences()
+  const weekStartsOn = weekStartsOnFromSettings(calendarSettings)
   const [todayRequestKey, setTodayRequestKey] = useState(0)
   const [showMemryItems, setShowMemryItems] = useTabViewState<boolean>({
     key: CALENDAR_VIEW_STATE_KEYS.showMemryItems,
@@ -571,29 +587,50 @@ export function CalendarPage({ className: _className }: CalendarPageProps): Reac
   ])
 
   useEffect(() => {
-    if (!calendarFocusEventId || calendarFocusToken === null) return
-    if (openedCalendarFocusRef.current === calendarFocusToken || rangeQuery.isLoading) return
+    if (!calendarFocusEventId || calendarFocusToken === null) return undefined
+    if (openedCalendarFocusRef.current === calendarFocusToken || rangeQuery.isLoading) {
+      return undefined
+    }
 
     const item = filteredItems.find(
       (candidate) => candidate.sourceType === 'event' && candidate.sourceId === calendarFocusEventId
     )
-    if (!item) return
+    if (!item) return undefined
 
     openedCalendarFocusRef.current = calendarFocusToken
     setTaskPopoverState(null)
     setInboxSnoozePopoverState(null)
-    setPopoverState({
-      mode: 'edit',
-      eventId: item.sourceId,
-      draft: createDraftFromItem(item, draftRrule(item, null)),
-      anchorRect: {
-        x: window.innerWidth / 2,
-        y: Math.max(120, window.innerHeight / 3),
-        width: 1,
-        height: 1
-      },
-      ...occurrenceState(item)
-    })
+    let cancelled = false
+    void calendarService
+      .getEvent(item.sourceId)
+      .catch(() => null)
+      .then((record) => {
+        if (cancelled) return
+        setPopoverState({
+          mode: 'edit',
+          eventId: item.sourceId,
+          draft: createDraftFromItem(item, draftRrule(item, record), record),
+          anchorRect: {
+            x: window.innerWidth / 2,
+            y: Math.max(120, window.innerHeight / 3),
+            width: 1,
+            height: 1
+          },
+          ...occurrenceState(item),
+          originalRrule: draftRrule(item, record),
+          readOnlyMetadata: record
+            ? {
+                attendees: record.attendees,
+                reminders: record.reminders,
+                visibility: record.visibility,
+                conferenceData: record.conferenceData
+              }
+            : undefined
+        })
+      })
+    return () => {
+      cancelled = true
+    }
   }, [calendarFocusEventId, calendarFocusToken, filteredItems, rangeQuery.isLoading])
   /* oxlint-enable react-you-might-not-need-an-effect/no-derived-state, react-you-might-not-need-an-effect/no-event-handler, react-you-might-not-need-an-effect/no-chain-state-updates */
 
@@ -613,7 +650,7 @@ export function CalendarPage({ className: _className }: CalendarPageProps): Reac
     setPopoverState({
       mode: 'create',
       eventId: null,
-      draft: createDraftFromAnchor(anchorDate),
+      draft: createDraftFromAnchor(anchorDate, calendarSettings.defaultEventReminderMinutes),
       anchorRect: {
         x: window.innerWidth / 2,
         y: Math.max(120, window.innerHeight / 3),
@@ -621,7 +658,7 @@ export function CalendarPage({ className: _className }: CalendarPageProps): Reac
         height: 1
       }
     })
-  }, [anchorDate, calendarCreateEventToken])
+  }, [anchorDate, calendarCreateEventToken, calendarSettings.defaultEventReminderMinutes])
 
   const handlePrevious = () => {
     setAnchorDate((current) => PERIOD_STEP[view](current, -1, timelineSettings.zoom))
@@ -658,6 +695,7 @@ export function CalendarPage({ className: _className }: CalendarPageProps): Reac
           targetCalendarId: record.targetCalendarId,
           projectId: null,
           color: record.color,
+          reminders: record.reminders ?? null,
           rrule: draftRrule({}, record)
         } satisfies CalendarEventDraft)
       : createDraftFromItem(source)
@@ -734,7 +772,7 @@ export function CalendarPage({ className: _className }: CalendarPageProps): Reac
       setPopoverState({
         mode: 'edit',
         eventId: item.sourceId,
-        draft: createDraftFromItem(item, draftRrule(item, record)),
+        draft: createDraftFromItem(item, draftRrule(item, record), record),
         anchorRect: rect,
         ...occurrenceState(item),
         originalRrule: draftRrule(item, record),
@@ -1324,7 +1362,7 @@ export function CalendarPage({ className: _className }: CalendarPageProps): Reac
           setPopoverState({
             mode: 'create',
             eventId: null,
-            draft: createDraftFromAnchor(anchorDate),
+            draft: createDraftFromAnchor(anchorDate, calendarSettings.defaultEventReminderMinutes),
             anchorRect
           })
         }

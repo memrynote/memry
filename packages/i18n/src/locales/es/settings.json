@@ -96,6 +96,7 @@
       "languageRegion": "Idioma y región",
       "privacy": "Privacidad",
       "startupWindows": "Inicio y ventanas",
+      "notifications": "Notifications",
       "newNotes": "Notas nuevas",
       "sticky": "Sticky"
     },
@@ -252,6 +253,34 @@
         "left": "Borde izquierdo",
         "right": "Borde derecho"
       }
+    },
+    "notifications": {
+      "enabled": {
+        "label": "Reminder notifications",
+        "description": "Show desktop notifications when reminders and calendar alerts are due."
+      },
+      "repeat": {
+        "label": "Repeat missed reminders",
+        "description": "Keep notifying until you dismiss or snooze the reminder.",
+        "options": {
+          "5": "Every 5 minutes",
+          "10": "Every 10 minutes",
+          "15": "Every 15 minutes",
+          "30": "Every 30 minutes",
+          "60": "Every 1 hour",
+          "off": "Off"
+        }
+      },
+      "test": {
+        "label": "Test notification",
+        "description": "Send a test notification to verify system delivery.",
+        "button": "Send test",
+        "sent": "Test notification sent.",
+        "sentHint": "If nothing appears, allow notifications for MemryNote in your system settings.",
+        "unsupported": "This device can't show desktop notifications."
+      },
+      "error": "Failed to update notification settings",
+      "loadError": "Failed to load notification settings"
     }
   },
   "appearance": {
@@ -698,6 +727,29 @@
       "label": "Mostrar notas en el calendario",
       "description": "Mostrar cada nota en el calendario como un elemento de todo el día, en la fecha en que se creó",
       "error": "No se pudo actualizar la opción de mostrar notas en el calendario"
+    },
+    "notifications": {
+      "group": "Notifications",
+      "defaultReminder": {
+        "label": "Default event reminder",
+        "description": "Applied automatically to new calendar events.",
+        "error": "Failed to update default event reminder",
+        "options": {
+          "0": "At time of event",
+          "5": "5 minutes before",
+          "10": "10 minutes before",
+          "15": "15 minutes before",
+          "30": "30 minutes before",
+          "60": "1 hour before",
+          "1440": "1 day before",
+          "none": "None"
+        }
+      },
+      "notifyExternalEvents": {
+        "label": "External calendar reminders",
+        "description": "Notify for events synced from Google Calendar, CalDAV, and Apple Calendar.",
+        "error": "Failed to update external calendar reminders"
+      }
     },
     "options": {
       "openJournal": "Abrir diario",
@@ -1369,10 +1421,10 @@
       "keySaveError": "No se pudo guardar la clave de OpenAI"
     },
     "embedding": {
-      "load": "Cargar modelo",
       "loaded": "Cargado",
       "loading": "Cargando",
       "downloadLoad": "Descargar y cargar modelo",
+      "load": "Cargar modelo",
       "downloadingModel": "Descargando modelo…",
       "loadingModel": "Cargando modelo…",
       "loadSuccess": "Modelo cargado correctamente",

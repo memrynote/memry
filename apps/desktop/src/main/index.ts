@@ -79,6 +79,10 @@ import { stopVoiceModel } from './inbox/voice-model'
 import { stopImageProcessing } from './image-processing/bridge'
 import { getEmbeddingWorkerCrashContext, shutdownEmbeddingModel } from './lib/embeddings'
 import { startReminderScheduler, stopReminderScheduler } from './lib/reminders'
+import {
+  startCalendarEventAlertScheduler,
+  stopCalendarEventAlertScheduler
+} from './calendar/event-alerts'
 import { startInboxReviewScheduler, stopInboxReviewScheduler } from './inbox/review-scheduler'
 import { startReadwiseScheduler, stopReadwiseScheduler } from './readwise/runtime-effects'
 import { startIcsCalendarRunner, stopIcsCalendarRunner } from './calendar/ics/ics-runner'
@@ -1734,6 +1738,16 @@ const appReady = app.whenReady().then(async () => {
         })
       }
       try {
+        startCalendarEventAlertScheduler()
+      } catch (error) {
+        mainLog.warn('calendar event alert scheduler failed to start:', error)
+        trackMainLog('warn', {
+          scope: 'Startup',
+          action: 'calendar_event_alert_scheduler_start_failed',
+          errorCode: error instanceof Error ? error.name : 'UnknownError'
+        })
+      }
+      try {
         startInboxReviewScheduler()
       } catch (error) {
         mainLog.warn('inbox review scheduler failed to start:', error)
@@ -2243,6 +2257,9 @@ app.on('before-quit', (event) => {
 
         shutdownLog.info('stopping reminder scheduler...')
         stopReminderScheduler()
+
+        shutdownLog.info('stopping calendar event alert scheduler...')
+        stopCalendarEventAlertScheduler()
 
         shutdownLog.info('stopping inbox review scheduler...')
         stopInboxReviewScheduler()

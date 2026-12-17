@@ -55,7 +55,18 @@
       "task": "Görev hatırlatıcısı",
       "fallback": "Hatırlatma zamanı",
       "default": "Hatırlatıcı",
-      "due": "Son tarih: {date}"
+      "due": "Son tarih: {date}",
+      "testTitle": "Test hatırlatıcısı",
+      "testBody": "Memry hatırlatıcı bildirimleriniz böyle görünecek."
+    },
+    "calendarAlert": {
+      "startingNow": "Şimdi başlıyor",
+      "started": "Devam ediyor",
+      "startsInMinutes": "{minutes, plural, one {# dakika içinde başlıyor} other {# dakika içinde başlıyor}}",
+      "startsInHours": "{hours, plural, one {# saat içinde başlıyor} other {# saat içinde başlıyor}}",
+      "startsInDays": "{days, plural, one {# gün içinde başlıyor} other {# gün içinde başlıyor}}",
+      "allDayToday": "Bugün tüm gün",
+      "allDayUpcoming": "Tüm gün süren etkinlik"
     }
   },
   "error": {

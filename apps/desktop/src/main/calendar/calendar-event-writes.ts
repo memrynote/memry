@@ -17,6 +17,7 @@ import { generateId } from '../lib/id'
 import { createLogger } from '../lib/logger'
 import { trackMainError } from '../telemetry/diagnostics'
 import { emitCalendarChanged } from './change-events'
+import { invalidateCalendarEventAlerts } from './event-alerts'
 import {
   clearsRecurrence,
   NO_RECURRENCE_RULE,
@@ -80,6 +81,9 @@ export function eventChangesFromInput(
   if (has(input, 'recurrenceExceptions')) {
     changes.recurrenceExceptions = input.recurrenceExceptions ?? null
   }
+  if (has(input, 'reminders')) {
+    changes.reminders = input.reminders ?? null
+  }
   if (has(input, 'targetCalendarId')) changes.targetCalendarId = input.targetCalendarId ?? null
   // The form sends the colour on every save. Re-saving the colour the event
   // already has must not mark colorId as edited, or each save would bump its
@@ -128,6 +132,7 @@ export function createCalendarEvent(db: DataDb, input: CreateCalendarEventInput)
     isAllDay: input.isAllDay,
     recurrenceRule: input.recurrenceRule ?? null,
     recurrenceExceptions: input.recurrenceExceptions ?? null,
+    reminders: input.reminders ?? null,
     targetCalendarId: input.targetCalendarId ?? null,
     colorId: colorIdForCalendarEventColor(input.color ?? null)
   })
@@ -163,6 +168,7 @@ export function applyCalendarEventChanges(
 
   const changedFields = Object.keys(changes).filter((field) => field !== 'targetCalendarId')
   syncCalendarEventUpdate(id, changedFields)
+  invalidateCalendarEventAlerts(id)
   emitCalendarChanged({ entityType: 'calendar_event', id })
   return updated
 }
@@ -202,6 +208,7 @@ export function updateCalendarEvent(
 export function removeCalendarEventRow(db: DataDb, row: CalendarEvent): void {
   db.delete(calendarEvents).where(eq(calendarEvents.id, row.id)).run()
   syncCalendarEventDelete(row.id, JSON.stringify(row))
+  invalidateCalendarEventAlerts(row.id)
   emitCalendarChanged({ entityType: 'calendar_event', id: row.id })
 }
 

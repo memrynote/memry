@@ -103,7 +103,9 @@ const baseDraft: CalendarEventDraft = {
   endAt: '2026-05-10T10:00',
   isAllDay: false,
   targetCalendarId: null,
-  projectId: null
+  projectId: null,
+  color: null,
+  reminders: null
 }
 
 describe('CalendarEventPopover', () => {

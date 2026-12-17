@@ -720,14 +720,33 @@ device that never displayed it. **Dismiss and snooze state does sync.**
 (`packages/contracts/src/settings-sync.ts:113-116`; chapter 06 §6.9).
 
 **The `calendar` group** (spec 007 D3a) carries `weekStartDay`,
-`showNotesOnCalendar`, `defaultWriteTarget` (`{ provider, remoteCalendarId }`, or
-`null` for none), `google.{defaultTargetCalendarId, onboardingCompleted,
-promoteConfirmDismissed, pushEventsToGoogle, agentReadEventsConsent}` and
+`showNotesOnCalendar`, `defaultEventReminderMinutes` (integer minutes `0..40320`
+or `null` for none), `notifyExternalEvents` (boolean), `defaultWriteTarget`
+(`{ provider, remoteCalendarId }`, or `null` for none),
+`google.{defaultTargetCalendarId, onboardingCompleted, promoteConfirmDismissed,
+pushEventsToGoogle, agentReadEventsConsent}` and
 `<provider>.{agentReadEventsConsent, pushEventsToProvider}` for other providers,
 one field clock per leaf (`calendar.google.pushEventsToGoogle`). Every key is
 optional, and the group accepts provider keys it does not name. Device-local
 and never here: the desktop day-panel click settings, the `apple-eventkit`
 group, provider credentials and cursors.
+
+**The `reminders` group** carries reminder notification preferences:
+`notificationsEnabled` (boolean) and `repeatIntervalMinutes` (one of
+`5 | 10 | 15 | 30 | 60`, or `null` for off), each with its own field clock
+(`reminders.notificationsEnabled`, `reminders.repeatIntervalMinutes`)
+(`packages/contracts/src/settings-sync.ts`; `packages/contracts/src/settings-schemas.ts`).
+Every key is optional, and the group accepts keys it does not name. Desktop
+pushes a field when the user changes it
+(`apps/desktop/src/main/ipc/settings-handlers.ts`, `SET_REMINDER_SETTINGS`), and
+applies a merged group to its local `reminders` row without pushing it back
+(`apps/desktop/src/main/sync/item-handlers/settings-handler.ts`,
+`propagateMergedSettings`), sanitizing `repeatIntervalMinutes` to the allowed
+set or `null`. Compat follows the same rule as `features`: a build that predates
+the group strips it on parse and echoes its clocks (§6.9.0), and a device seeds
+only stored values that differ from their defaults while no device has clocked
+that path (`apps/desktop/src/main/settings/reminders-settings-sync.ts`,
+`seedRemindersSyncedSettings`).
 
 **The `features` group** carries the per-vault module toggles `home`, `inbox`,
 `journal`, `tasks`, `calendar`, `graph` and `spatialCanvas`, each a boolean with

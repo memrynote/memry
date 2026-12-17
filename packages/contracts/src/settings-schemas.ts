@@ -465,8 +465,37 @@ export const VOICE_TRANSCRIPTION_SETTINGS_DEFAULTS: VoiceTranscriptionSettings =
 }
 
 // ============================================================================
+// Reminder Settings (notification toggle + repeat interval)
+// ============================================================================
+
+export const REMINDER_REPEAT_INTERVAL_OPTIONS = [5, 10, 15, 30, 60] as const
+
+export type ReminderRepeatIntervalMinutes = (typeof REMINDER_REPEAT_INTERVAL_OPTIONS)[number]
+
+export const ReminderSettingsSchema = z.object({
+  notificationsEnabled: z.boolean(),
+  repeatIntervalMinutes: z
+    .union([z.literal(5), z.literal(10), z.literal(15), z.literal(30), z.literal(60)])
+    .nullable()
+})
+
+export type ReminderSettings = z.infer<typeof ReminderSettingsSchema>
+
+export const REMINDER_SETTINGS_DEFAULTS: ReminderSettings = {
+  notificationsEnabled: true,
+  repeatIntervalMinutes: null
+}
+
+export const REMINDERS_SYNCABLE_FIELDS: readonly (keyof ReminderSettings)[] = [
+  'notificationsEnabled',
+  'repeatIntervalMinutes'
+]
+
+// ============================================================================
 // Calendar Settings (Day Panel dot source + click behavior)
 // ============================================================================
+
+export const CALENDAR_EVENT_REMINDER_PRESET_MINUTES = [0, 5, 10, 15, 30, 60, 1440] as const
 
 export const CalendarSettingsSchema = z.object({
   dayCellClickBehavior: z.enum(['journal', 'calendar']),
@@ -474,7 +503,14 @@ export const CalendarSettingsSchema = z.object({
   weekStartDay: z.enum(['sunday', 'monday']),
   // When true, every regular note is shown on the calendar as an all-day chip on
   // its creation day (read-side projection only — no date is written to the note).
-  showNotesOnCalendar: z.boolean()
+  showNotesOnCalendar: z.boolean(),
+  // Default popup reminder lead time (in minutes) applied to new calendar events
+  // and events with `useDefault: true` and no explicit overrides. Null = none.
+  // Defaulted so stored blobs written before this shipped still parse.
+  defaultEventReminderMinutes: z.number().int().min(0).max(40320).nullable().default(null),
+  // Whether mirrored external calendar events (Google, CalDAV, EventKit) trigger
+  // Memry notifications. Off by default to avoid double notifications with native calendar apps.
+  notifyExternalEvents: z.boolean().default(false)
 })
 
 export type CalendarSettings = z.infer<typeof CalendarSettingsSchema>
@@ -485,7 +521,9 @@ export const CALENDAR_SETTINGS_DEFAULTS: CalendarSettings = {
   weekStartDay: 'monday',
   // Off by default: notes stay off the calendar until the user opts in (this
   // global toggle, or a per-date-property calendar toggle on the note).
-  showNotesOnCalendar: false
+  showNotesOnCalendar: false,
+  defaultEventReminderMinutes: null,
+  notifyExternalEvents: false
 }
 
 // ============================================================================

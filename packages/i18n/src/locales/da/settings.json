@@ -96,6 +96,7 @@
       "languageRegion": "Sprog og område",
       "privacy": "Privatliv",
       "startupWindows": "Opstart og vinduer",
+      "notifications": "Notifications",
       "newNotes": "Nye noter",
       "sticky": "Sticky"
     },
@@ -252,6 +253,34 @@
         "left": "Venstre kant",
         "right": "Højre kant"
       }
+    },
+    "notifications": {
+      "enabled": {
+        "label": "Reminder notifications",
+        "description": "Show desktop notifications when reminders and calendar alerts are due."
+      },
+      "repeat": {
+        "label": "Repeat missed reminders",
+        "description": "Keep notifying until you dismiss or snooze the reminder.",
+        "options": {
+          "5": "Every 5 minutes",
+          "10": "Every 10 minutes",
+          "15": "Every 15 minutes",
+          "30": "Every 30 minutes",
+          "60": "Every 1 hour",
+          "off": "Off"
+        }
+      },
+      "test": {
+        "label": "Test notification",
+        "description": "Send a test notification to verify system delivery.",
+        "button": "Send test",
+        "sent": "Test notification sent.",
+        "sentHint": "If nothing appears, allow notifications for MemryNote in your system settings.",
+        "unsupported": "This device can't show desktop notifications."
+      },
+      "error": "Failed to update notification settings",
+      "loadError": "Failed to load notification settings"
     }
   },
   "appearance": {
@@ -698,6 +727,29 @@
       "label": "Vis noter i kalenderen",
       "description": "Vis alle noter i kalenderen som heldagselementer på den dag, de blev oprettet",
       "error": "Kunne ikke opdatere indstillingen for noter i kalenderen"
+    },
+    "notifications": {
+      "group": "Notifications",
+      "defaultReminder": {
+        "label": "Default event reminder",
+        "description": "Applied automatically to new calendar events.",
+        "error": "Failed to update default event reminder",
+        "options": {
+          "0": "At time of event",
+          "5": "5 minutes before",
+          "10": "10 minutes before",
+          "15": "15 minutes before",
+          "30": "30 minutes before",
+          "60": "1 hour before",
+          "1440": "1 day before",
+          "none": "None"
+        }
+      },
+      "notifyExternalEvents": {
+        "label": "External calendar reminders",
+        "description": "Notify for events synced from Google Calendar, CalDAV, and Apple Calendar.",
+        "error": "Failed to update external calendar reminders"
+      }
     },
     "options": {
       "openJournal": "Åbn dagbog",
@@ -1369,10 +1421,10 @@
       "keySaveError": "Kunne ikke gemme OpenAI-nøglen"
     },
     "embedding": {
-      "load": "Indlæs model",
       "loaded": "Indlæst",
       "loading": "Indlæser",
       "downloadLoad": "Hent og indlæs model",
+      "load": "Indlæs model",
       "downloadingModel": "Henter model…",
       "loadingModel": "Indlæser model…",
       "loadSuccess": "Model indlæst",

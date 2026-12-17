@@ -34,6 +34,16 @@ export const CalendarChangeEntityTypeSchema = z.enum([
   'projection'
 ])
 
+export const CalendarEventReminderOverrideSchema = z.object({
+  method: z.enum(['email', 'popup']).default('popup'),
+  minutes: z.number().int().min(0).max(40320)
+})
+
+export const CalendarEventRemindersSchema = z.object({
+  useDefault: z.boolean(),
+  overrides: z.array(CalendarEventReminderOverrideSchema).max(5)
+})
+
 export const CreateCalendarEventSchema = z.object({
   title: z.string().min(1).max(200),
   description: z.string().max(5000).optional().nullable(),
@@ -44,6 +54,7 @@ export const CreateCalendarEventSchema = z.object({
   isAllDay: z.boolean().default(false),
   recurrenceRule: JsonRecordSchema.optional().nullable(),
   recurrenceExceptions: z.array(z.string()).optional().nullable(),
+  reminders: CalendarEventRemindersSchema.optional().nullable(),
   targetCalendarId: z.string().nullable().optional(),
   color: CalendarEventColorSchema.nullable().optional()
 })
@@ -59,6 +70,7 @@ export const UpdateCalendarEventSchema = z.object({
   isAllDay: z.boolean().optional(),
   recurrenceRule: JsonRecordSchema.optional().nullable(),
   recurrenceExceptions: z.array(z.string()).optional().nullable(),
+  reminders: CalendarEventRemindersSchema.optional().nullable(),
   targetCalendarId: z.string().nullable().optional(),
   color: CalendarEventColorSchema.nullable().optional()
 })
@@ -846,3 +858,41 @@ export interface SetDefaultGoogleCalendarResponse {
 }
 
 export type SetDefaultProviderCalendarResponse = SetDefaultGoogleCalendarResponse
+
+// ============================================================================
+// Calendar Event Alerts (in-app & desktop notifications)
+// ============================================================================
+
+export interface CalendarEventAlert {
+  alertKey: string
+  sourceType: 'event' | 'external_event'
+  eventId: string
+  title: string
+  startAt: string
+  endAt: string | null
+  isAllDay: boolean
+  location: string | null
+  minutesBefore: number
+  isRepeat?: boolean
+}
+
+export interface CalendarEventAlertDueEvent {
+  alerts: CalendarEventAlert[]
+  count: number
+}
+
+export interface CalendarEventAlertClickedEvent {
+  alert: CalendarEventAlert
+}
+
+export const DismissCalendarEventAlertSchema = z.object({
+  alertKey: z.string().min(1)
+})
+
+export const SnoozeCalendarEventAlertSchema = z.object({
+  alertKey: z.string().min(1),
+  snoozeUntil: z.iso.datetime()
+})
+
+export type DismissCalendarEventAlertInput = z.infer<typeof DismissCalendarEventAlertSchema>
+export type SnoozeCalendarEventAlertInput = z.infer<typeof SnoozeCalendarEventAlertSchema>

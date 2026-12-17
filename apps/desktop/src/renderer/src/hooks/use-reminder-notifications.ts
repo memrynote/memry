@@ -1,26 +1,33 @@
 /**
- * Reminder Notifications Hook
+ * Reminder & Calendar Event Alert Notifications Hook
  *
- * Listens for reminder due events and shows in-app toast notifications
- * with snooze options. Also handles desktop notification click events.
- *
- * T232: In-app toast notification for due reminders
- * T233: Snooze options in notification
+ * Listens for reminder due/click events and calendar event alert due/click
+ * events, showing in-app toasts with View, Snooze, and Dismiss actions.
  *
  * @module hooks/use-reminder-notifications
  */
 
-import { useEffect, useCallback } from 'react'
+import { createElement, useEffect, useCallback } from 'react'
 import { createLogger } from '@/lib/logger'
 import { toast } from 'sonner'
 import { useTabs } from '@/contexts/tabs'
 import { useT } from '@memry/i18n/renderer'
-import { useDismissReminder } from '@/hooks/use-reminders'
+import { useDismissReminder, useSnoozeReminder } from '@/hooks/use-reminders'
 import { buildReminderTargetTab } from '@/lib/open-reminder-target'
 import { formatTaskDue } from '@/lib/format-task-due'
+import { toLocalDateString } from '@/components/calendar/date-utils'
+import { ReminderToastActions } from '@/components/reminders/reminder-toast-actions'
 import type { ReminderWithTarget } from '@/services/reminder-service'
+import type {
+  CalendarEventAlert,
+  CalendarEventAlertClickedEvent,
+  CalendarEventAlertDueEvent
+} from '@memry/contracts/calendar-api'
 
 const log = createLogger('Hook:ReminderNotifications')
+
+const REMINDER_SNOOZE_MS = 15 * 60_000
+const CALENDAR_ALERT_SNOOZE_MS = 5 * 60_000
 
 // ============================================================================
 // Types
@@ -29,6 +36,7 @@ const log = createLogger('Hook:ReminderNotifications')
 interface ReminderDueEvent {
   reminders: ReminderWithTarget[]
   count: number
+  isRepeat?: boolean
 }
 
 interface ReminderClickedEvent {
@@ -36,30 +44,62 @@ interface ReminderClickedEvent {
 }
 
 // ============================================================================
+// Helpers
+// ============================================================================
+
+function formatCalendarAlertTiming(
+  alert: CalendarEventAlert,
+  tCalendar: ReturnType<typeof useT>['t']
+): string {
+  const startMs = Date.parse(alert.startAt)
+  const diffMs = startMs - Date.now()
+
+  if (alert.isAllDay) {
+    if (diffMs <= 0) return tCalendar('alert.allDayToday')
+    const remainingMinutes = Math.ceil(diffMs / 60_000)
+    if (remainingMinutes >= 1440) {
+      return tCalendar('alert.startsInDays', {
+        days: Math.max(1, Math.round(remainingMinutes / 1440))
+      })
+    }
+    if (remainingMinutes >= 60) {
+      return tCalendar('alert.startsInHours', {
+        hours: Math.max(1, Math.round(remainingMinutes / 60))
+      })
+    }
+    return tCalendar('alert.allDayUpcoming')
+  }
+
+  if (diffMs <= 0) {
+    return Math.abs(diffMs) < 60_000 ? tCalendar('alert.startingNow') : tCalendar('alert.started')
+  }
+
+  const remainingMinutes = Math.ceil(diffMs / 60_000)
+  if (remainingMinutes >= 1440 && remainingMinutes % 1440 === 0) {
+    return tCalendar('alert.startsInDays', { days: Math.round(remainingMinutes / 1440) })
+  }
+  if (remainingMinutes >= 60 && remainingMinutes % 60 === 0) {
+    return tCalendar('alert.startsInHours', { hours: Math.round(remainingMinutes / 60) })
+  }
+  return tCalendar('alert.startsInMinutes', { minutes: Math.max(1, remainingMinutes) })
+}
+
+// ============================================================================
 // Hook
 // ============================================================================
 
 /**
- * Hook that listens for reminder events and shows notifications.
+ * Hook that listens for reminder and calendar alert events and shows notifications.
  * Should be used once at the app level.
  */
 export function useReminderNotifications(): void {
   const { openTab } = useTabs()
   const { t } = useT('common')
-  // The reminder target fallbacks live in the inbox namespace, beside the other
-  // reminder strings the detail panel and the reminder list already use.
   const { t: inboxT } = useT('inbox')
+  const { t: calendarT } = useT('calendar')
   const dismissMutation = useDismissReminder()
+  const snoozeMutation = useSnoozeReminder()
 
-  // Navigate to reminder target.
-  //
-  // Deliberately the SAME builder the inbox reminder detail and the reminder
-  // list use. This path used to carry its own switch, which opened a journal as
-  // `path: '/journal?date=<date>'` with no `viewState` — the journal page reads
-  // the day off `viewState.date` and ignores the query, and the singleton-tab
-  // dedup matches on `path`, so clicking a due journal reminder focused the
-  // open journal tab and left it on today (#2071). It also had no `task` case
-  // at all, so a due task reminder's "View" did nothing.
   const navigateToTarget = useCallback(
     (reminder: ReminderWithTarget) => {
       const tab = buildReminderTargetTab({
@@ -78,8 +118,6 @@ export function useReminderNotifications(): void {
         }
       })
 
-      // A journal reminder whose stored date is unusable has no day to open.
-      // Say so rather than dropping the user on today's entry.
       if (!tab) {
         log.warn(`Reminder ${reminder.id} has an unusable target: ${reminder.targetId}`)
         toast.error(inboxT('reminder.dataUnavailable'))
@@ -91,12 +129,35 @@ export function useReminderNotifications(): void {
     [openTab, inboxT]
   )
 
-  // Show toast notification for a reminder
+  const navigateToCalendarAlert = useCallback(
+    (alert: CalendarEventAlert) => {
+      const parsed = new Date(alert.startAt)
+      const focusDate = Number.isNaN(parsed.getTime())
+        ? toLocalDateString(new Date())
+        : toLocalDateString(parsed)
+
+      openTab({
+        type: 'calendar',
+        title: t('toast.calendarTitle'),
+        icon: 'calendar',
+        path: '/calendar',
+        isPinned: false,
+        isModified: false,
+        isPreview: false,
+        isDeleted: false,
+        viewState: {
+          focusCalendarEventId: alert.eventId,
+          focusDate,
+          focusedAt: Date.now()
+        }
+      })
+    },
+    [openTab, t]
+  )
+
   const showReminderToast = useCallback(
     (reminder: ReminderWithTarget) => {
-      // The item's own name leads, so the toast says which task or note it is
-      // about even when the reminder carries a title of its own (#7200).
-      const title = reminder.targetTitle || reminder.title || 'Reminder'
+      const title = reminder.targetTitle || reminder.title || t('toast.reminderFallbackTitle')
       const reminderTitle = reminder.title && reminder.title !== title ? reminder.title : null
 
       let detail = ''
@@ -106,8 +167,6 @@ export function useReminderNotifications(): void {
         detail = reminder.note
       }
 
-      // A task adds its due date and project, so the toast says when it is due
-      // and where it lives (#7200).
       let due = ''
       if (reminder.targetDueDate) {
         const formatted = formatTaskDue({
@@ -124,30 +183,85 @@ export function useReminderNotifications(): void {
         .join(' · ')
       if (!description) {
         const typeLabels: Record<string, string> = {
-          note: 'Note reminder',
-          journal: 'Journal reminder',
-          highlight: 'Highlight reminder',
-          note_date: 'Note reminder',
-          task: 'Task reminder'
+          note: t('toast.reminderTypeNote'),
+          journal: t('toast.reminderTypeJournal'),
+          highlight: t('toast.reminderTypeHighlight'),
+          note_date: t('toast.reminderTypeNote'),
+          task: t('toast.reminderTypeTask')
         }
-        description = typeLabels[reminder.targetType] || 'Reminder due'
+        description = typeLabels[reminder.targetType] || t('toast.reminderTypeFallback')
       }
 
-      // Simple toast with View and Dismiss options
+      const toastId = `reminder:${reminder.id}`
       toast(title, {
+        id: toastId,
         description,
         duration: 10000,
-        action: {
-          label: 'View',
-          onClick: () => navigateToTarget(reminder)
-        },
-        cancel: {
-          label: 'Dismiss',
-          onClick: () => dismissMutation.mutate(reminder.id)
-        }
+        action: createElement(ReminderToastActions, {
+          viewLabel: t('toast.reminderView'),
+          snoozeLabel: t('toast.reminderSnooze15m'),
+          dismissLabel: t('toast.reminderDismiss'),
+          onView: () => {
+            toast.dismiss(toastId)
+            navigateToTarget(reminder)
+          },
+          onSnooze: () => {
+            toast.dismiss(toastId)
+            snoozeMutation.mutate({
+              id: reminder.id,
+              snoozeUntil: new Date(Date.now() + REMINDER_SNOOZE_MS).toISOString()
+            })
+          },
+          onDismiss: () => {
+            toast.dismiss(toastId)
+            dismissMutation.mutate(reminder.id)
+          }
+        })
       })
     },
-    [navigateToTarget, dismissMutation, inboxT]
+    [navigateToTarget, dismissMutation, snoozeMutation, inboxT, t]
+  )
+
+  const showCalendarAlertToast = useCallback(
+    (alert: CalendarEventAlert) => {
+      const timing = formatCalendarAlertTiming(alert, calendarT)
+      const description = alert.location ? `${timing} · ${alert.location}` : timing
+      const toastId = alert.alertKey
+
+      toast(alert.title, {
+        id: toastId,
+        description,
+        duration: 10000,
+        action: createElement(ReminderToastActions, {
+          viewLabel: t('toast.reminderView'),
+          snoozeLabel: t('toast.reminderSnooze5m'),
+          dismissLabel: t('toast.reminderDismiss'),
+          onView: () => {
+            toast.dismiss(toastId)
+            navigateToCalendarAlert(alert)
+          },
+          onSnooze: () => {
+            toast.dismiss(toastId)
+            const snoozeUntil = new Date(Date.now() + CALENDAR_ALERT_SNOOZE_MS).toISOString()
+            void window.api.calendar
+              .snoozeEventAlert({ alertKey: alert.alertKey, snoozeUntil })
+              .catch((err: unknown) => {
+                log.error('Failed to snooze calendar alert', err)
+                toast.error(t('toast.reminderSnoozeFailed'))
+              })
+          },
+          onDismiss: () => {
+            toast.dismiss(toastId)
+            void window.api.calendar
+              .dismissEventAlert({ alertKey: alert.alertKey })
+              .catch((err: unknown) => {
+                log.error('Failed to dismiss calendar alert', err)
+              })
+          }
+        })
+      })
+    },
+    [calendarT, navigateToCalendarAlert, t]
   )
 
   // Handle reminder due events
@@ -155,13 +269,11 @@ export function useReminderNotifications(): void {
     const unsubscribeDue = window.api.onReminderDue((event: ReminderDueEvent) => {
       log.info(`${event.count} reminder(s) due`)
 
-      // Show toast for each due reminder (limit to avoid toast spam)
       const remindersToShow = event.reminders.slice(0, 5)
       for (const reminder of remindersToShow) {
         showReminderToast(reminder)
       }
 
-      // If there are more than 5, show a summary
       if (event.count > 5) {
         toast.info(t('toast.moreRemindersDue', { count: event.count - 5 }), {
           description: t('toast.moreRemindersDueHint')
@@ -185,6 +297,44 @@ export function useReminderNotifications(): void {
       unsubscribeClicked()
     }
   }, [navigateToTarget])
+
+  // Handle calendar event alert due events
+  useEffect(() => {
+    const subscribe = window.api.onCalendarEventAlertDue
+    if (!subscribe) return undefined
+    const unsubscribe = subscribe((event: CalendarEventAlertDueEvent) => {
+      log.info(`${event.count} calendar event alert(s) due`)
+
+      const alertsToShow = event.alerts.slice(0, 5)
+      for (const alert of alertsToShow) {
+        showCalendarAlertToast(alert)
+      }
+
+      if (event.count > 5) {
+        toast.info(calendarT('alert.moreDue', { count: event.count - 5 }), {
+          description: calendarT('alert.moreDueHint')
+        })
+      }
+    })
+
+    return () => {
+      unsubscribe()
+    }
+  }, [showCalendarAlertToast, calendarT])
+
+  // Handle calendar event alert desktop notification click events
+  useEffect(() => {
+    const subscribe = window.api.onCalendarEventAlertClicked
+    if (!subscribe) return undefined
+    const unsubscribe = subscribe((event: CalendarEventAlertClickedEvent) => {
+      log.info(`Desktop notification clicked for calendar event ${event.alert.eventId}`)
+      navigateToCalendarAlert(event.alert)
+    })
+
+    return () => {
+      unsubscribe()
+    }
+  }, [navigateToCalendarAlert])
 }
 
 export default useReminderNotifications

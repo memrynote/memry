@@ -51,6 +51,11 @@ export const SETTINGS_SEARCH_INDEX: SettingsSearchEntry[] = [
     ['general.tabs.closeButton.label'],
     ['general.window.minimizeToTray.label']
   ]),
+  ...group('general', 'general.groups.notifications', [
+    ['general.notifications.enabled.label', ['general.notifications.enabled.description']],
+    ['general.notifications.repeat.label', ['general.notifications.repeat.description']],
+    ['general.notifications.test.label', ['general.notifications.test.description']]
+  ]),
   ...group('general', 'general.groups.sticky', [
     ['general.sticky.defaultKind.label'],
     ['general.sticky.tuckEdge.label']
@@ -132,6 +137,16 @@ export const SETTINGS_SEARCH_INDEX: SettingsSearchEntry[] = [
     ['calendar.defaultBehavior.label'],
     ['calendar.pageOverride.label'],
     ['calendar.showNotesOnCalendar.label']
+  ]),
+  ...group('calendar', 'calendar.notifications.group', [
+    [
+      'calendar.notifications.defaultReminder.label',
+      ['calendar.notifications.defaultReminder.description']
+    ],
+    [
+      'calendar.notifications.notifyExternalEvents.label',
+      ['calendar.notifications.notifyExternalEvents.description']
+    ]
   ]),
   ...group('account', 'account.groups.sync', [['account.sync.attachmentAutoDownload.label']]),
   {

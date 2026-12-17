@@ -372,4 +372,44 @@ describe('SettingsSyncPayloadSchema', () => {
     })
     expect(result.success).toBe(false)
   })
+
+  it('accepts reminders group and calendar notification fields, preserving unknown future fields', () => {
+    const parsed = SettingsSyncPayloadSchema.parse({
+      settings: {
+        reminders: {
+          notificationsEnabled: false,
+          repeatIntervalMinutes: 15,
+          futureField: 'kept'
+        },
+        calendar: {
+          defaultEventReminderMinutes: 10,
+          notifyExternalEvents: true
+        }
+      },
+      fieldClocks: {
+        'reminders.notificationsEnabled': { 'device-a': 1 },
+        'reminders.repeatIntervalMinutes': { 'device-a': 2 },
+        'calendar.defaultEventReminderMinutes': { 'device-a': 1 },
+        'calendar.notifyExternalEvents': { 'device-a': 1 }
+      }
+    })
+    expect(parsed.settings.reminders).toEqual({
+      notificationsEnabled: false,
+      repeatIntervalMinutes: 15,
+      futureField: 'kept'
+    })
+    expect(parsed.settings.calendar).toEqual({
+      defaultEventReminderMinutes: 10,
+      notifyExternalEvents: true
+    })
+  })
+
+  it('accepts null values for nullable reminder and calendar reminder fields', () => {
+    const parsed = SyncedSettingsSchema.parse({
+      reminders: { repeatIntervalMinutes: null },
+      calendar: { defaultEventReminderMinutes: null }
+    })
+    expect(parsed.reminders?.repeatIntervalMinutes).toBeNull()
+    expect(parsed.calendar?.defaultEventReminderMinutes).toBeNull()
+  })
 })

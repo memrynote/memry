@@ -87,7 +87,34 @@
     "remove-from-project": "הסרה מ-{project}",
     "project-update-failed": "לא ניתן היה לעדכן את הפרויקט של האירוע",
     "color": "צבע",
-    "default-color": "צבע ברירת מחדל"
+    "default-color": "צבע ברירת מחדל",
+    "reminders": "Reminders",
+    "remindersAdd": "Add reminder",
+    "remindersNone": "No reminder",
+    "remindersRemove": "Remove {label} reminder",
+    "reminderPreset": {
+      "0": "At time of event",
+      "5": "5 min before",
+      "10": "10 min before",
+      "15": "15 min before",
+      "30": "30 min before",
+      "60": "1 hour before",
+      "1440": "1 day before"
+    },
+    "reminderCustomMinutes": "{minutes, plural, one {# min before} other {# min before}}",
+    "reminderCustomHours": "{hours, plural, one {# hour before} other {# hours before}}",
+    "reminderCustomDays": "{days, plural, one {# day before} other {# days before}}"
+  },
+  "alert": {
+    "startingNow": "Starting now",
+    "started": "In progress",
+    "startsInMinutes": "Starts in {minutes} min",
+    "startsInHours": "Starts in {hours, plural, one {# hour} other {# hours}}",
+    "startsInDays": "Starts in {days, plural, one {# day} other {# days}}",
+    "allDayToday": "All day today",
+    "allDayUpcoming": "All-day event",
+    "moreDue": "{count, plural, one {# more calendar alert} other {# more calendar alerts}}",
+    "moreDueHint": "Open Calendar to see upcoming events"
   },
   "delete-dialog": {
     "title": "למחוק את האירוע?",
