@@ -385,6 +385,37 @@
       "other": "Wordt herhaald"
     }
   },
+  "series": {
+    "repeat": "Herhalen",
+    "customRule": "Ingesteld in een andere app. Kies een nieuwe herhaling om deze te vervangen.",
+    "scope": {
+      "editTitle": "Herhalende afspraak bewerken",
+      "moveTitle": "Herhalende afspraak verplaatsen",
+      "deleteTitle": "Herhalende afspraak verwijderen",
+      "editDescription": "Wijzigingen toepassen op",
+      "deleteDescription": "Verwijderen",
+      "this": "Deze afspraak",
+      "following": "Deze en volgende afspraken",
+      "all": "Alle afspraken",
+      "thisUnavailable": {
+        "repeatChanged": "Een nieuwe herhaling geldt voor deze en volgende afspraken, of voor alle afspraken.",
+        "provider": "Deze afspraak staat in een Google- of CalDAV-agenda, die niet één afspraak van een reeks los kan wijzigen. Pas de wijziging toe op deze en volgende afspraken, of op alle afspraken."
+      }
+    },
+    "errors": {
+      "saveFailed": "De herhalende afspraak kon niet worden opgeslagen. Probeer het opnieuw.",
+      "deleteFailed": "De herhalende afspraak kon niet worden verwijderd. Probeer het opnieuw."
+    }
+  },
+  "taskOccurrence": {
+    "changeDateTime": "Vervaldatum en -tijd wijzigen: {when}",
+    "changeTime": "Tijd wijzigen: {when}",
+    "timeOnlyHint": "De tijd geldt voor elke herhaling van deze taak.",
+    "undo": "Herhalende taak opnieuw plannen",
+    "errors": {
+      "couldNotSchedule": "De herhalende taak kon niet opnieuw worden gepland. Probeer het opnieuw."
+    }
+  },
   "providers": {
     "google": {
       "name": "Google Calendar"

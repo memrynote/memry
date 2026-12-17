@@ -230,6 +230,7 @@ fn input(query: &Value, timezone: &str) -> RangeInput {
         local_timezone: timezone.to_owned(),
         include_task_occurrences: query["includeTaskOccurrences"].as_bool().unwrap_or(false),
         now_ms: query["nowMs"].as_i64().unwrap_or(0),
+        event_zones: None,
     }
 }
 
@@ -381,6 +382,7 @@ fn writes_section(section: &Value) -> Result<Value, StorageError> {
             is_all_day: create["isAllDay"].as_bool().unwrap_or(false),
             target_calendar_id: create["targetCalendarId"].as_str().map(str::to_owned),
             color: create["color"].as_str().map(str::to_owned),
+            recurrence_rule: None,
         };
         let created_id = write::create_event(conn, &draft, &device, now)?;
         let created = normalise(

@@ -207,6 +207,7 @@ pub fn convert_to_event(
                 is_all_day: input.is_all_day,
                 target_calendar_id: None,
                 color: None,
+                recurrence_rule: None,
             },
             device_id,
             now_ms,

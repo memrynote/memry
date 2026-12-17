@@ -35,6 +35,7 @@ macro_rules! calendar {
         chain!(commands [
             crate::commands::calendar::calendar_create_event::<Wry>,
             crate::commands::calendar::calendar_delete_event::<Wry>,
+            crate::commands::calendar::calendar_delete_occurrence::<Wry>,
             crate::commands::calendar::calendar_get_event::<Wry>,
             crate::commands::calendar::calendar_get_external_event::<Wry>,
             crate::commands::calendar::calendar_get_range::<Wry>,
@@ -44,6 +45,7 @@ macro_rules! calendar {
             crate::commands::calendar::calendar_promote_external_event::<Wry>,
             crate::commands::calendar::calendar_search_events::<Wry>,
             crate::commands::calendar::calendar_update_event::<Wry>,
+            crate::commands::calendar::calendar_update_occurrence::<Wry>,
             crate::commands::calendar::calendar_update_source_selection::<Wry>,
         ] $($chain)*)
     };

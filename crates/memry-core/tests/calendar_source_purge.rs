@@ -10,7 +10,7 @@ use std::collections::HashMap;
 use memry_core::api::calendar_records::CalendarZone;
 use memry_core::domain::calendar_items::SOURCE_TYPE;
 use memry_core::domain::calendar_items::ical::{IcalWindow, IcalZones};
-use memry_core::domain::calendar_items::providers::{caldav, google};
+use memry_core::domain::calendar_items::providers::{caldav, google, google_incremental};
 use memry_core::domain::calendar_items::selection::set_source_selection;
 use memry_core::domain::calendar_items::zone::FixedZone;
 use memry_core::storage::Db;
@@ -61,7 +61,7 @@ fn pull(db: &Db, source_id: &'static str, calendar_id: &'static str, cursor: &'s
         "start": {"dateTime": "2026-03-10T09:00:00Z"}, "end": {"dateTime": "2026-03-10T09:30:00Z"},
     })];
     db.call_blocking(move |conn| {
-        google::apply_pull(
+        google_incremental::apply_pull(
             conn,
             source_id,
             calendar_id,

@@ -95,7 +95,8 @@ describe('CalendarTaskPopover', () => {
           uncomplete: uncompleteMock,
           update: updateMock
         },
-        notes: { get: noteGetMock }
+        notes: { get: noteGetMock },
+        onSettingsChanged: () => () => {}
       },
       writable: true
     })
@@ -290,5 +291,70 @@ describe('CalendarTaskPopover', () => {
       expect(screen.getByTestId('calendar-task-popover')).toBeInTheDocument()
       unmount()
     }
+  })
+
+  describe('due picker', () => {
+    const pickerPanel = (): HTMLElement => {
+      const panel = document.querySelector<HTMLElement>('[data-radix-popper-content-wrapper]')
+      if (!panel) throw new Error('due picker is not open')
+      return panel
+    }
+    const openPicker = async (name: RegExp) => {
+      await userEvent.click(screen.getByRole('button', { name }))
+      return await screen.findByLabelText('Time')
+    }
+
+    it('edits date and time of the task row', async () => {
+      render(<CalendarTaskPopover taskId="t1" anchorRect={baseAnchor} onDismiss={vi.fn()} />)
+
+      const timeInput = await openPicker(/change due date and time/i)
+      expect(within(pickerPanel()).getByRole('button', { name: 'Next month' })).toBeInTheDocument()
+      fireEvent.change(timeInput, { target: { value: '16:30' } })
+      await waitFor(() => expect(updateMock).toHaveBeenCalledWith({ id: 't1', dueTime: '16:30' }))
+
+      await userEvent.click(screen.getByRole('button', { name: 'Clear time' }))
+      await waitFor(() => expect(updateMock).toHaveBeenCalledWith({ id: 't1', dueTime: null }))
+
+      await userEvent.click(within(pickerPanel()).getByText(/next week/i))
+      await waitFor(() =>
+        expect(updateMock).toHaveBeenCalledWith({ id: 't1', dueDate: '2026-05-04' })
+      )
+    })
+
+    it('shows a failed due change instead of swallowing it', async () => {
+      updateMock.mockResolvedValueOnce({ success: false, error: 'Task is locked' })
+      render(<CalendarTaskPopover taskId="t1" anchorRect={baseAnchor} onDismiss={vi.fn()} />)
+
+      fireEvent.change(await openPicker(/change due date and time/i), {
+        target: { value: '16:30' }
+      })
+      await waitFor(() => expect(toastMock.error).toHaveBeenCalledWith('Task is locked'))
+    })
+
+    it('edits only the series time on a future occurrence', async () => {
+      render(
+        <CalendarTaskPopover
+          taskId="t1"
+          occurrenceDate="2026-05-07"
+          anchorRect={baseAnchor}
+          onDismiss={vi.fn()}
+        />
+      )
+      expect(screen.getByTestId('due-row')).toHaveTextContent(/07\.05\.2026|5\/7\/2026|May 7/)
+
+      const timeInput = await openPicker(/change time/i)
+      expect(screen.getByText(/applies to every repeat/i)).toBeInTheDocument()
+      // No date controls: the occurrence's day belongs to the series.
+      const panel = within(pickerPanel())
+      expect(panel.queryByText(/next week/i)).not.toBeInTheDocument()
+      expect(panel.queryByRole('button', { name: 'Next month' })).not.toBeInTheDocument()
+
+      fireEvent.change(timeInput, { target: { value: '08:15' } })
+      await waitFor(() => expect(updateMock).toHaveBeenCalledWith({ id: 't1', dueTime: '08:15' }))
+
+      await userEvent.click(screen.getByRole('button', { name: 'Clear time' }))
+      await waitFor(() => expect(updateMock).toHaveBeenCalledWith({ id: 't1', dueTime: null }))
+      for (const [input] of updateMock.mock.calls) expect(input).not.toHaveProperty('dueDate')
+    })
   })
 })

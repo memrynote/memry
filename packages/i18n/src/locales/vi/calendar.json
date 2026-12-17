@@ -385,6 +385,37 @@
       "other": "Lặp lại"
     }
   },
+  "series": {
+    "repeat": "Lặp lại",
+    "customRule": "Được đặt trong ứng dụng khác. Chọn kiểu lặp mới để thay thế.",
+    "scope": {
+      "editTitle": "Sửa sự kiện lặp lại",
+      "moveTitle": "Di chuyển sự kiện lặp lại",
+      "deleteTitle": "Xóa sự kiện lặp lại",
+      "editDescription": "Áp dụng thay đổi cho",
+      "deleteDescription": "Xóa",
+      "this": "Sự kiện này",
+      "following": "Sự kiện này và các sự kiện sau",
+      "all": "Tất cả sự kiện",
+      "thisUnavailable": {
+        "repeatChanged": "Kiểu lặp mới áp dụng cho sự kiện này và các sự kiện sau, hoặc cho tất cả sự kiện.",
+        "provider": "Sự kiện này nằm trong lịch Google hoặc CalDAV, không thể đổi riêng một sự kiện trong chuỗi. Hãy áp dụng thay đổi cho sự kiện này và các sự kiện sau, hoặc cho tất cả sự kiện."
+      }
+    },
+    "errors": {
+      "saveFailed": "Không thể lưu sự kiện lặp lại. Hãy thử lại.",
+      "deleteFailed": "Không thể xóa sự kiện lặp lại. Hãy thử lại."
+    }
+  },
+  "taskOccurrence": {
+    "changeDateTime": "Đổi ngày và giờ đến hạn: {when}",
+    "changeTime": "Đổi giờ: {when}",
+    "timeOnlyHint": "Giờ áp dụng cho mọi lần lặp của công việc này.",
+    "undo": "Lên lịch lại công việc lặp lại",
+    "errors": {
+      "couldNotSchedule": "Không thể lên lịch lại công việc lặp lại. Hãy thử lại."
+    }
+  },
   "providers": {
     "google": {
       "name": "Google Calendar"

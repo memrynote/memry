@@ -385,6 +385,37 @@
       "other": "Repeats"
     }
   },
+  "series": {
+    "repeat": "Repeat",
+    "customRule": "Set in another app. Pick a new repeat to replace it.",
+    "scope": {
+      "editTitle": "Edit repeating event",
+      "moveTitle": "Move repeating event",
+      "deleteTitle": "Delete repeating event",
+      "editDescription": "Apply your changes to",
+      "deleteDescription": "Delete",
+      "this": "This event",
+      "following": "This and following events",
+      "all": "All events",
+      "thisUnavailable": {
+        "repeatChanged": "A new repeat applies to this and following events, or to all of them.",
+        "provider": "This event is in a Google or CalDAV calendar, which cannot change one event of a series on its own. Apply the change to this and following events, or to all of them."
+      }
+    },
+    "errors": {
+      "saveFailed": "Could not save the repeating event. Try again.",
+      "deleteFailed": "Could not delete the repeating event. Try again."
+    }
+  },
+  "taskOccurrence": {
+    "changeDateTime": "Change due date and time: {when}",
+    "changeTime": "Change time: {when}",
+    "timeOnlyHint": "The time applies to every repeat of this task.",
+    "undo": "Reschedule repeating task",
+    "errors": {
+      "couldNotSchedule": "Could not reschedule the repeating task. Try again."
+    }
+  },
   "providers": {
     "google": {
       "name": "Google Calendar"

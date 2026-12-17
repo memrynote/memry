@@ -385,6 +385,37 @@
       "other": "Powtarza się"
     }
   },
+  "series": {
+    "repeat": "Powtarzanie",
+    "customRule": "Ustawiono w innej aplikacji. Wybierz nowe powtarzanie, aby je zastąpić.",
+    "scope": {
+      "editTitle": "Edytuj wydarzenie cykliczne",
+      "moveTitle": "Przenieś wydarzenie cykliczne",
+      "deleteTitle": "Usuń wydarzenie cykliczne",
+      "editDescription": "Zastosuj zmiany do",
+      "deleteDescription": "Usuń",
+      "this": "To wydarzenie",
+      "following": "To i następne wydarzenia",
+      "all": "Wszystkie wydarzenia",
+      "thisUnavailable": {
+        "repeatChanged": "Nowe powtarzanie dotyczy tego i następnych wydarzeń lub wszystkich wydarzeń.",
+        "provider": "To wydarzenie znajduje się w kalendarzu Google lub CalDAV, który nie może zmienić pojedynczego wydarzenia z serii. Zastosuj zmianę do tego i następnych wydarzeń lub do wszystkich."
+      }
+    },
+    "errors": {
+      "saveFailed": "Nie udało się zapisać wydarzenia cyklicznego. Spróbuj ponownie.",
+      "deleteFailed": "Nie udało się usunąć wydarzenia cyklicznego. Spróbuj ponownie."
+    }
+  },
+  "taskOccurrence": {
+    "changeDateTime": "Zmień termin i godzinę: {when}",
+    "changeTime": "Zmień godzinę: {when}",
+    "timeOnlyHint": "Godzina dotyczy każdego powtórzenia tego zadania.",
+    "undo": "Zmień termin zadania cyklicznego",
+    "errors": {
+      "couldNotSchedule": "Nie udało się zmienić terminu zadania cyklicznego. Spróbuj ponownie."
+    }
+  },
   "providers": {
     "google": {
       "name": "Google Calendar"

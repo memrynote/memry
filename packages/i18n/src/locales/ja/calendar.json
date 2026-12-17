@@ -385,6 +385,37 @@
       "other": "繰り返し"
     }
   },
+  "series": {
+    "repeat": "繰り返し",
+    "customRule": "別のアプリで設定されています。置き換えるには新しい繰り返しを選択してください。",
+    "scope": {
+      "editTitle": "繰り返しイベントを編集",
+      "moveTitle": "繰り返しイベントを移動",
+      "deleteTitle": "繰り返しイベントを削除",
+      "editDescription": "変更の適用範囲",
+      "deleteDescription": "削除の対象",
+      "this": "このイベントのみ",
+      "following": "このイベント以降のすべて",
+      "all": "すべてのイベント",
+      "thisUnavailable": {
+        "repeatChanged": "新しい繰り返しは、このイベント以降のすべて、またはすべてのイベントに適用されます。",
+        "provider": "このイベントは Google カレンダーまたは CalDAV カレンダーにあり、シリーズ内の 1 件だけを変更することはできません。このイベント以降のすべて、またはすべてのイベントに変更を適用してください。"
+      }
+    },
+    "errors": {
+      "saveFailed": "繰り返しイベントを保存できませんでした。もう一度お試しください。",
+      "deleteFailed": "繰り返しイベントを削除できませんでした。もう一度お試しください。"
+    }
+  },
+  "taskOccurrence": {
+    "changeDateTime": "期限の日時を変更: {when}",
+    "changeTime": "時刻を変更: {when}",
+    "timeOnlyHint": "時刻はこのタスクのすべての繰り返しに適用されます。",
+    "undo": "繰り返しタスクを再スケジュール",
+    "errors": {
+      "couldNotSchedule": "繰り返しタスクを再スケジュールできませんでした。もう一度お試しください。"
+    }
+  },
   "providers": {
     "google": {
       "name": "Google Calendar"
