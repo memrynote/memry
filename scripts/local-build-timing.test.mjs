@@ -22,13 +22,15 @@ import { Worker } from 'node:worker_threads'
 import {
   appendRow,
   classify,
+  COMMANDS,
   parseArgs,
   parseMemFreePct,
   parsePs,
   parseSwapMb,
   RUN_COLUMNS,
   SAMPLE_COLUMNS,
-  sampleRow
+  sampleRow,
+  seedProfiles
 } from './local-build-timing.mjs'
 
 const script = fileURLToPath(new URL('./local-build-timing.mjs', import.meta.url))
@@ -66,7 +68,8 @@ const git = (cwd, ...args) =>
 // The environment of a run: no wrapper or target dir of the caller's, and `bin` first on PATH.
 const env = (bin, extra = {}) => {
   const clean = { ...process.env, PATH: `${bin}:${process.env.PATH}`, ...extra }
-  for (const name of ['RUSTC_WRAPPER', 'CARGO_TARGET_DIR']) if (!(name in extra)) delete clean[name]
+  for (const name of ['RUSTC_WRAPPER', 'CARGO_TARGET_DIR', 'MEMRY_COW_SCRIPT'])
+    if (!(name in extra)) delete clean[name]
   return clean
 }
 
@@ -476,6 +479,100 @@ cp -p memry-desktop-kernel/src/vault/mod.rs "${source}"`)
     assert.match(run(fresh, 'cold', { RUSTC_WRAPPER: 'sccache' }).stderr, /RUSTC_WRAPPER is set/)
     assert.equal(existsSync(fresh.out) || existsSync(tree.out), false)
   })
+
+  it('seeds a scratch worktree via MEMRY_COW_SCRIPT and measures the seeded build', () => {
+    const f = disposable()
+    const calls = join(f.wt, 'cow-calls.log')
+    const helper = join(f.wt, 'fake-cow.py')
+    write(
+      helper,
+      `import os, pathlib, sys
+with open(${JSON.stringify(calls)}, "a", encoding="utf-8") as fh:
+    fh.write(" ".join(sys.argv[1:]) + "\\n")
+profile = sys.argv[2]
+target = pathlib.Path("crates/target") / profile
+target.mkdir(parents=True, exist_ok=True)
+built = pathlib.Path("crates/target/built")
+built.touch()
+os.utime(built, (0, 0))
+print(f"APFS: seeded {profile} from seed-test")
+`
+    )
+    const result = spawnSync(process.execPath, [...f.args, '--scenarios', 'cold,seeded,noop'], {
+      encoding: 'utf8',
+      env: env(f.bin, { MEMRY_COW_SCRIPT: helper })
+    })
+    assert.equal(result.status, 0, result.stderr)
+    assert.deepEqual(
+      tsv(f.out).map((r) => [r.scenario, r.status, r.units_workspace, r.units_third_party]),
+      [
+        ['cold', 'ok', '1', '1'],
+        ['seeded', 'ok', '1', '0'],
+        ['noop', 'ok', '0', '0']
+      ]
+    )
+    assert.equal(readFileSync(calls, 'utf8').trim(), 'rust debug')
+  })
+
+  it('seeds iOS simulator and host debug profiles for xcframework', () => {
+    assert.deepEqual(seedProfiles(COMMANDS.tauri), ['debug'])
+    assert.deepEqual(seedProfiles(COMMANDS.xcframework), ['aarch64-apple-ios-sim/debug', 'debug'])
+    const f = disposable()
+    const calls = join(f.wt, 'cow-calls.log')
+    const helper = join(f.wt, 'fake-cow.py')
+    write(
+      join(f.wt, 'crates/memry-core/build-xcframework.sh'),
+      '#!/bin/sh\nmkdir -p crates/target\n',
+      0o755
+    )
+    git(f.wt, 'add', 'crates/memry-core/build-xcframework.sh')
+    git(f.wt, 'commit', '-qm', 'xcframework stub')
+    write(
+      helper,
+      `import pathlib, sys
+with open(${JSON.stringify(calls)}, "a", encoding="utf-8") as fh:
+    fh.write(" ".join(sys.argv[1:]) + "\\n")
+(pathlib.Path("crates/target") / sys.argv[2]).mkdir(parents=True, exist_ok=True)
+print(f"APFS: seeded {sys.argv[2]} from seed-test")
+`
+    )
+    f.args[2] = 'xcframework'
+    const result = spawnSync(process.execPath, [...f.args, '--scenarios', 'seeded'], {
+      encoding: 'utf8',
+      env: env(f.bin, { MEMRY_COW_SCRIPT: helper })
+    })
+    assert.equal(result.status, 0, result.stderr)
+    assert.deepEqual(
+      tsv(f.out).map((r) => [r.scenario, r.status]),
+      [['seeded', 'ok']]
+    )
+    assert.deepEqual(readFileSync(calls, 'utf8').trim().split('\n'), [
+      'rust aarch64-apple-ios-sim/debug',
+      'rust debug'
+    ])
+  })
+
+  for (const [label, body] of [
+    ['missing helper', null],
+    ['non-zero exit', 'import sys; sys.exit(1)'],
+    ['unavailable message', 'print("No seed needed: debug unavailable")'],
+    ['no target produced', 'print("APFS: nothing written")']
+  ]) {
+    it('falls back to unavailable when seeded helper fails: ' + label, () => {
+      const f = disposable()
+      const helper = join(f.wt, 'fake-cow.py')
+      if (body !== null) write(helper, body + '\n')
+      const result = spawnSync(process.execPath, [...f.args, '--scenarios', 'seeded'], {
+        encoding: 'utf8',
+        env: env(f.bin, { MEMRY_COW_SCRIPT: helper })
+      })
+      assert.equal(result.status, 0, result.stderr)
+      assert.deepEqual(
+        tsv(f.out).map((r) => [r.scenario, r.status]),
+        [['seeded', 'unavailable']]
+      )
+    })
+  }
 })
 
 describe('sample', () => {
