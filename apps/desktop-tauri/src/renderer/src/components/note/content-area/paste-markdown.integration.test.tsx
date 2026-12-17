@@ -1,5 +1,5 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { BlockNoteEditor, type PartialBlock } from '@blocknote/core'
+import { BlockNoteEditor, type Block, type PartialBlock } from '@blocknote/core'
 import { BlockNoteView } from '@blocknote/shadcn'
 import { cleanup, render } from '@testing-library/react'
 import { NodeSelection, TextSelection } from '@tiptap/pm/state'
@@ -40,8 +40,9 @@ beforeAll(() => {
 })
 
 import { withCollaborationIfLive } from './collaboration-options'
+import { schemaBlocks } from './block-casts'
 import { editorSchema } from './editor-schema'
-import { parseMarkdownPreservingBlanks } from './markdown-utils'
+import { parseMarkdownPreservingBlanks, serializeBlocksPreservingBlanks } from './markdown-utils'
 import { registerEditorPlugin } from './register-editor-plugin'
 import { handleEditorPaste } from './table-cell-paste'
 import { createTypingHoldPlugin } from './typing-hold-plugin'
@@ -235,6 +236,137 @@ const CLAUDE_ANSWER = [
   '- list one',
   '- list two'
 ].join('\n')
+
+describe('paste colors', () => {
+  const html =
+    '<p><span style="color:rgb(1, 2, 3);background-color:#abc"><strong>10&nbsp;kg</strong></span>' +
+    '<span class="Apple-converted-space">&nbsp;</span>' +
+    '<span style="color:purple;background-color:yellow">named</span></p>'
+  const runs = [
+    { type: 'text', text: '10\u00a0kg', styles: { bold: true } },
+    { type: 'text', text: ' ', styles: {} },
+    { type: 'text', text: 'named', styles: { textColor: 'purple', backgroundColor: 'yellow' } }
+  ]
+
+  it.each(['paragraph', 'cell'])(
+    'filters inline colors and normalizes WebKit spaces in an existing %s',
+    async (target) => {
+      const editor = mountEditor([
+        target === 'paragraph'
+          ? { type: 'paragraph', content: 'seed' }
+          : {
+              type: 'table',
+              content: {
+                type: 'tableContent',
+                headerRows: 1,
+                rows: [{ cells: ['Title', 'Value'] }, { cells: ['seed', 'untouched'] }]
+              }
+            }
+      ])
+      placeCaretIn(editor, 'seed', 4)
+      paste(editor, { 'text/html': html, 'text/plain': 'fallback' })
+
+      const content = [{ type: 'text', text: 'seed', styles: {} }, ...runs]
+      const expected =
+        target === 'paragraph'
+          ? [content]
+          : [content, [{ type: 'text', text: 'untouched', styles: {} }]]
+      function row(block: Block) {
+        if (block.type === 'paragraph') return [block.content]
+        if (block.type !== 'table') throw new Error('Unexpected paste target')
+        return block.content.rows[1].cells.map((cell) =>
+          Array.isArray(cell) ? cell : cell.content
+        )
+      }
+      const blocks = schemaBlocks(editor.document)
+      expect(row(blocks[0])).toEqual(expected)
+      const markdown = await serializeBlocksPreservingBlanks(editor, blocks)
+      expect(markdown).toContain('<span style="color:purple;background-color:yellow">named</span>')
+      expect(markdown).not.toMatch(/rgb|#abc/)
+      expect(row((await parseMarkdownPreservingBlanks(editor, markdown))[0])).toEqual(expected)
+    }
+  )
+
+  it('keeps only named header and body cell colors through Markdown', async () => {
+    const editor = mountEditor([{ type: 'paragraph' }])
+    paste(editor, {
+      'text/html':
+        '<table><thead><tr><th style="color:#123456;background-color:blue">Header</th>' +
+        '<th data-text-color="red" data-background-color="#123">Other</th></tr></thead>' +
+        '<tbody><tr><td style="color:green;background:rgb(9,8,7)">Body</td>' +
+        '<td data-text-color="teal" data-background-color="pink">Last</td></tr></tbody></table>'
+    })
+    const cell = (label: string, textColor: string, backgroundColor: string) => ({
+      props: { textColor, backgroundColor },
+      content: [{ text: label }]
+    })
+    const expected = {
+      type: 'table',
+      content: {
+        headerRows: 1,
+        rows: [
+          { cells: [cell('Header', 'default', 'blue'), cell('Other', 'red', 'default')] },
+          { cells: [cell('Body', 'green', 'default'), cell('Last', 'default', 'pink')] }
+        ]
+      }
+    }
+    expect(editor.document[0]).toMatchObject(expected)
+    const markdown = await serializeBlocksPreservingBlanks(editor, schemaBlocks(editor.document))
+    expect(markdown).toContain(
+      '<!-- table-colors:{"0:0":{"backgroundColor":"blue"},"0:1":{"textColor":"red"},"1:0":{"textColor":"green"},"1:1":{"backgroundColor":"pink"}} -->'
+    )
+    expect((await parseMarkdownPreservingBlanks(editor, markdown))[0]).toMatchObject(expected)
+  })
+
+  it('filters color mark attributes carried in external HTML', () => {
+    const editor = mountEditor([{ type: 'paragraph' }])
+    paste(editor, {
+      'text/html':
+        '<span data-style-type="textColor" data-value="#abcdef">plain</span>' +
+        '<span data-style-type="backgroundColor" data-value="orange">named</span>' +
+        '<span style="color:red" data-value="#abc">red</span>'
+    })
+    expect(editor.document[0].content).toEqual([
+      { type: 'text', text: 'plain', styles: {} },
+      { type: 'text', text: 'named', styles: { backgroundColor: 'orange' } },
+      { type: 'text', text: 'red', styles: { textColor: 'red' } }
+    ])
+  })
+
+  it('keeps legacy unnamed colors on reopen and native three-flavour paste', async () => {
+    const editor = mountEditor([{ type: 'paragraph' }])
+    const markdown = '<span style="color:rgb(1, 2, 3)">legacy</span>'
+    const blocks = await parseMarkdownPreservingBlanks(editor, markdown)
+    const expected = [{ type: 'text', text: 'legacy', styles: { textColor: 'rgb(1, 2, 3)' } }]
+    expect(blocks[0].content).toEqual(expected)
+    expect((await serializeBlocksPreservingBlanks(editor, blocks)).trim()).toBe(markdown)
+    paste(editor, {
+      'blocknote/html': editor.blocksToFullHTML(blocks),
+      'text/html': html,
+      'text/plain': 'fallback'
+    })
+    expect(editor.document[0].content).toEqual(expected)
+  })
+
+  it('retains a legacy table color marker on open and save', async () => {
+    const editor = mountEditor([{ type: 'paragraph' }])
+    const marker = '<!-- table-colors:{"1:0":{"backgroundColor":"#123456"}} -->'
+    const blocks = await parseMarkdownPreservingBlanks(
+      editor,
+      marker + '\n| A | B |\n| --- | --- |\n| a | b |'
+    )
+    expect(await serializeBlocksPreservingBlanks(editor, blocks)).toContain(marker)
+  })
+
+  it('leaves plain text that resembles a color declaration alone', async () => {
+    const editor = mountEditor([{ type: 'paragraph' }])
+    const before = JSON.stringify(editor.document)
+    const literal = 'color: rgb(1, 2, 3); background-color: #abcdef'
+    paste(editor, { 'text/plain': literal })
+    await settled(editor, before)
+    expect(editor.document[0].content).toEqual([{ type: 'text', text: literal, styles: {} }])
+  })
+})
 
 describe('pasting markdown as plain text', () => {
   it('builds the blocks the note parser builds from the same markdown', async () => {
