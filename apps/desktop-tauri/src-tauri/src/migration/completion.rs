@@ -67,8 +67,10 @@ pub(super) fn message(locale: &str, report_path: &Path, backup: &Path) -> Comple
             for (reason, _) in dropped.iter().filter(|(_, count)| positive(count)) {
                 match reason.as_str() {
                     "overSyncCapQueueRows" => held = true,
-                    // Rebuilt vectors and the legacy settings copy of `lastSyncAt`.
+                    // The settings importer treats lastSyncAt as session status.
                     "vectorsOfAnotherWidth" | "settingsSessionStatus" => (),
+                    // Only '1' means debt; the importer carries it rather than reporting a drop.
+                    "crdtUnmergedDebt" => (),
                     reason
                         if SYNC_STATE_KEYS.iter().any(|key| {
                             matches!(key.rule, KeyRule::Skip { .. }) && key.report_name() == reason

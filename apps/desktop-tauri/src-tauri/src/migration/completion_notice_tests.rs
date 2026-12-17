@@ -39,12 +39,13 @@ fn message(dir: &Path, report: &Value) -> Completion {
 }
 
 #[test]
-fn rebuilt_vectors_and_the_manifest_throttle_are_not_metadata_omissions() {
+fn rebuilt_vectors_and_session_bookkeeping_are_not_metadata_omissions() {
     let dir = tempfile::tempdir().unwrap();
     write_marker(dir.path(), &[("/vaults/Home", VaultStatus::Imported)]);
     for drops in [
         json!({"vectorsOfAnotherWidth": 2}),
         json!({"lastManifestCheckAt": 1}),
+        json!({"settingsSessionStatus": 1}),
     ] {
         let mut report = json!({"version": 1, "vaults": [{
             "path": "/vaults/Home", "status": "imported", "stage": {"dropped": drops}
@@ -71,6 +72,7 @@ fn importer_bookkeeping_is_not_reported_as_lost_metadata() {
              INSERT INTO sync_state VALUES
                 ('lastSyncAt', '1740000000000', 1740000000),
                 ('initialSeedDone', 'true', 1740000000),
+                ('crdtUnmergedDebt', '0', 1740000000),
                 ('packSeeded:proof-note', '1', 1740000000),
                 ('note-cover:proof-note', 'present', 1740000000);",
         )
@@ -92,7 +94,8 @@ fn importer_bookkeeping_is_not_reported_as_lost_metadata() {
             }]}),
         )
     };
-    assert!(!completion().show_report);
+    let clean = completion();
+    assert!(!clean.show_report, "{}", clean.body);
     for (key, value) in [("packSeeded:", "1"), ("lastCursor", "not-a-cursor")] {
         source
             .execute(
