@@ -197,8 +197,7 @@ function mergeRemoteEventIntoLocal(
   // and pushes its series whole. Replacing a rule the provider changed is logged.
   const localRule = seriesRrule(existing)
   const remoteRule = remote.seriesRecurrence?.rrule ?? null
-  const ruleChanged =
-    localRule !== null && remote.seriesRecurrence !== undefined && !sameRule(localRule, remoteRule)
+  const ruleChanged = remote.seriesRecurrence !== undefined && !sameRule(localRule, remoteRule)
   const pushedRule = recurrenceOfLines(
     Array.isArray(pushed?.recurrence) ? pushed.recurrence : []
   ).rrule
@@ -234,17 +233,18 @@ function mergeRemoteEventIntoLocal(
   }
 
   const result = mergeCalendarEventFields(existing, remoteForMerge, localFC, remoteFC)
+  const mergedRow = { ...existing, ...result.merged }
   // An occurrence cancelled on either side stays cancelled (#7731): the retry
   // would otherwise push the remote's EXDATE away. Only an occurrence Memry's
   // rule still has: after a local move, the remote's EXDATEs name old starts.
   const cancelled =
     remote.seriesRecurrence && !remoteChangedRule
-      ? remoteRecurrenceChanges(existing, {
-          rrule: seriesRrule(existing),
+      ? remoteRecurrenceChanges(mergedRow, {
+          rrule: seriesRrule(mergedRow),
           exceptions: [
-            ...(existing.recurrenceExceptions ?? []),
+            ...(mergedRow.recurrenceExceptions ?? []),
             ...remote.seriesRecurrence.exceptions.filter((iso) =>
-              generatesOccurrence(existing, iso)
+              generatesOccurrence(mergedRow, iso)
             )
           ]
         }).recurrenceExceptions

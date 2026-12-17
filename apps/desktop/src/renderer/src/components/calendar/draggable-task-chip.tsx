@@ -81,9 +81,10 @@ function DraggableCanvasChipInner({
 }: DraggableTaskChipProps): React.JSX.Element {
   const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({
     // Namespaced: drag-context matches active.id against the task list, and a
-    // bare event id could collide with a task id there. The entity id travels
-    // in `data`, never parsed back out of this id.
-    id: `canvas-event:${item.sourceId}`,
+    // bare event id could collide with a task id there. A repeating event's
+    // occurrences share sourceId, so each drags under its projectionId while
+    // keeping sourceId in `data.entityId` for canvas drops.
+    id: item.recurrence ? `canvas-event:${item.projectionId}` : `canvas-event:${item.sourceId}`,
     data: {
       type: 'canvas-entity',
       entityType: 'calendar_event',

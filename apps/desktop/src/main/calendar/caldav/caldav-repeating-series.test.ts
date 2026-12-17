@@ -498,4 +498,35 @@ describe('a repeating event on CalDAV', () => {
     expect(dbResult.db.select().from(calendarExternalEvents).all()).toEqual([])
     expect(memryOccurrences()).toHaveLength(7)
   })
+
+  it('keeps a remote EXDATE at the new time when a 412 merges a remote time move', async () => {
+    const seriesId = createSeries()
+    await pushAll()
+    // Another client moves the series from 09:00 to 11:00 Berlin and cancels Tue 27 Oct at 11:00.
+    editRemotely(seriesId, (data) =>
+      data
+        .replace(
+          'DTSTART;TZID=Europe/Berlin:20261006T090000',
+          'DTSTART;TZID=Europe/Berlin:20261006T110000'
+        )
+        .replace(
+          'DTEND;TZID=Europe/Berlin:20261006T100000',
+          'DTEND;TZID=Europe/Berlin:20261006T120000'
+        )
+        .replace(
+          'RRULE:FREQ=WEEKLY;BYDAY=TU;COUNT=8',
+          'RRULE:FREQ=WEEKLY;BYDAY=TU;COUNT=8\r\nEXDATE;TZID=Europe/Berlin:20261027T110000'
+        )
+    )
+
+    // Memry only renames the series, triggering a 412 on push.
+    updateEventOccurrence(db, { seriesId, originalStartTime: TUE(6), scope: 'all', title: 'Sync' })
+    await pushAll()
+
+    expect(stored(seriesId)).toContain('DTSTART;TZID=Europe/Berlin:20261006T110000')
+    expect(stored(seriesId)).toContain('EXDATE;TZID=Europe/Berlin:20261027T110000')
+    expect(stored(seriesId)).toContain('SUMMARY:Sync')
+    expect(remoteOccurrences()).toEqual(memryOccurrences())
+    expect(remoteOccurrences()).toHaveLength(7)
+  })
 })

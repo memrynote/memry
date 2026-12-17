@@ -721,4 +721,81 @@ describe('a repeating event on Google Calendar', () => {
     )
     expect(googleOccurrences()).toEqual(memryOccurrences())
   })
+
+  it('keeps the edited occurrence date on a 412 after removing repeat locally', async () => {
+    const seriesId = createSeries()
+    await pushAll()
+    const googleId = googleIdOf(seriesId)
+    google.events.set(googleId, {
+      ...google.events.get(googleId)!,
+      summary: 'Standup (Google)',
+      etag: '"renamed-in-google"'
+    })
+    log.warn.mockClear()
+
+    // Stop repeating on Tue 20 Oct via "All events": leaves one single event on Oct 20.
+    updateEventOccurrence(db, {
+      seriesId,
+      originalStartTime: TUE(20),
+      scope: 'all',
+      recurrenceRule: null
+    })
+    await pushAll()
+
+    expect(seriesRow(seriesId)).toMatchObject({
+      title: 'Standup (Google)',
+      startAt: TUE(20),
+      recurrenceRule: {}
+    })
+    expect(sent(seriesId)).toMatchObject({
+      start: { dateTime: TUE(20) },
+      recurrence: []
+    })
+    expect(googleOccurrences()).toEqual([`${TUE(20)} Standup (Google)`])
+    expect(googleOccurrences()).toEqual(memryOccurrences())
+  })
+
+  it('scopes projection duplicate hiding to the bound remote calendar id', async () => {
+    const seriesId = createSeries()
+    await pushAll()
+    const googleId = googleIdOf(seriesId)
+
+    dbResult.db
+      .insert(calendarSources)
+      .values({
+        id: 'google-calendar:other',
+        provider: 'google',
+        kind: 'calendar',
+        accountId: ACCOUNT,
+        remoteId: 'other-calendar',
+        title: 'Other',
+        isSelected: true,
+        isMemryManaged: false
+      })
+      .run()
+
+    const sameSeriesOtherCalendar = occurrence(googleId, TUE(13), {
+      calendarId: 'other-calendar',
+      title: 'Shared invite'
+    })
+    dbResult.db
+      .insert(calendarExternalEvents)
+      .values(
+        mapGoogleEventToExternalEventRecord(
+          'google-calendar:other',
+          sameSeriesOtherCalendar,
+          '2026-10-01T00:00:00.000Z'
+        )
+      )
+      .run()
+
+    const items = getCalendarRangeProjection(
+      db,
+      indexResult.db,
+      { ...WINDOW, includeUnselectedSources: false },
+      []
+    ).items.filter((item) => item.startAt === TUE(13))
+
+    expect(items.map((item) => item.sourceType).toSorted()).toEqual(['event', 'external_event'])
+  })
 })

@@ -73,29 +73,44 @@ export function applyMemrySeriesInstance(db: DataDb, remote: GoogleCalendarRemot
  */
 export function occurrencesOfMemrySeries(
   db: DataDb,
-  events: Pick<CalendarExternalEvent, 'id' | 'rawPayload'>[]
+  rows: Array<{
+    event: Pick<CalendarExternalEvent, 'id' | 'rawPayload'>
+    source: { provider: string; remoteId: string }
+  }>
 ): Set<string> {
-  const seriesIdOf = new Map(
-    events.flatMap((event) => {
+  const seriesKeyOf = new Map(
+    rows.flatMap(({ event, source }) => {
+      if (source.provider !== 'google') return []
       const seriesId = event.rawPayload?.recurringEventId
-      return typeof seriesId === 'string' ? [[event.id, seriesId] as const] : []
+      return typeof seriesId === 'string'
+        ? [[event.id, { remoteCalendarId: source.remoteId, seriesId }] as const]
+        : []
     })
   )
-  if (seriesIdOf.size === 0) return new Set()
+  if (seriesKeyOf.size === 0) return new Set()
   const bound = new Set(
     db
-      .select({ remoteEventId: calendarBindings.remoteEventId })
+      .select({
+        remoteCalendarId: calendarBindings.remoteCalendarId,
+        remoteEventId: calendarBindings.remoteEventId
+      })
       .from(calendarBindings)
       .where(
         and(
           eq(calendarBindings.provider, 'google'),
           eq(calendarBindings.sourceType, 'event'),
-          inArray(calendarBindings.remoteEventId, [...new Set(seriesIdOf.values())]),
+          inArray(calendarBindings.remoteEventId, [
+            ...new Set([...seriesKeyOf.values()].map((entry) => entry.seriesId))
+          ]),
           isNull(calendarBindings.archivedAt)
         )
       )
       .all()
-      .map((binding) => binding.remoteEventId)
+      .map((binding) => `${binding.remoteCalendarId}\0${binding.remoteEventId}`)
   )
-  return new Set([...seriesIdOf].flatMap(([id, seriesId]) => (bound.has(seriesId) ? [id] : [])))
+  return new Set(
+    [...seriesKeyOf].flatMap(([id, { remoteCalendarId, seriesId }]) =>
+      bound.has(`${remoteCalendarId}\0${seriesId}`) ? [id] : []
+    )
+  )
 }

@@ -710,10 +710,7 @@ function loadExternalEvents(db: DataDb, input: GetCalendarRangeInput): CalendarP
     )
     .orderBy(asc(calendarExternalEvents.startAt))
     .all()
-  const hidden = occurrencesOfMemrySeries(
-    db,
-    rows.flatMap(({ event, source }) => (source.provider === 'google' ? [event] : []))
-  )
+  const hidden = occurrencesOfMemrySeries(db, rows)
 
   // Events from a writable provider become editable by promotion into a
   // memrynote event. A provider with no write path (a subscribed feed, or one
