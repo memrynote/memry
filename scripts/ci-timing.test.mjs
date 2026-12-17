@@ -311,13 +311,19 @@ describe('collect', () => {
     const { logJobs } = parseArgs([])
     for (const name of [
       'Static checks',
+      'IPC bindings',
       'E2E model specs (linux-x64)',
       'Build debug (linux-x64)',
-      'Rust tests build (windows-2022)'
+      'Rust tests build (windows-2022)',
+      'Rust tests core 1/1 (ubuntu-22.04)',
+      'Rust tests desktop 3/8 (ubuntu-22.04)',
+      'Rust tests app 1/1 (ubuntu-22.04)'
     ]) {
       assert.match(name, new RegExp(logJobs))
     }
     assert.doesNotMatch('Renderer tests (1/3)', new RegExp(logJobs))
+    // The archive partitions build nothing.
+    assert.doesNotMatch('Rust tests 2/10 (windows-2022)', new RegExp(logJobs))
   })
 
   it('warns when the API truncated the window', async () => {

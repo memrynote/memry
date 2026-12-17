@@ -195,7 +195,7 @@ fn a_respelled_whole_second_file_with_its_bytes_is_no_change() {
     );
 }
 
-const PRESENT: &str = "memry_desktop::vault::watch::present";
+const PRESENT: &str = "memry_desktop_kernel::vault::watch::present";
 
 fn write_in_tick_mkdir(root: &Path, rel: &str, bytes: &str) {
     fs::create_dir_all(root.join(".memry/core")).unwrap();

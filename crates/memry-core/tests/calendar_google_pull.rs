@@ -8,7 +8,7 @@ use std::collections::HashMap;
 
 use memry_core::api::errors::StorageError;
 use memry_core::domain::calendar_items::projection::{self, RangeInput};
-use memry_core::domain::calendar_items::providers::google;
+use memry_core::domain::calendar_items::providers::{google, google_incremental};
 use memry_core::domain::calendar_items::selection::set_source_selection;
 use memry_core::domain::calendar_items::zone::FixedZone;
 use memry_core::storage::Db;
@@ -46,7 +46,7 @@ fn pull(db: &Db, status: &'static str, at: i64) -> usize {
         "start": {"dateTime": "2026-03-10T09:00:00Z"}, "end": {"dateTime": "2026-03-10T09:30:00Z"},
     })];
     db.call_blocking(move |conn| {
-        google::apply_pull(
+        google_incremental::apply_pull(
             conn,
             PRIMARY,
             EMAIL,
@@ -153,7 +153,7 @@ fn pull_invite(db: &Db, reply: &'static str, etag: &'static str, at: i64) {
         ],
     })];
     db.call_blocking(move |conn| {
-        google::apply_pull(
+        google_incremental::apply_pull(
             conn,
             PRIMARY,
             EMAIL,
@@ -182,6 +182,7 @@ fn invite_reply(db: &Db) -> Option<String> {
         local_timezone: "UTC".into(),
         include_task_occurrences: false,
         now_ms: NOW,
+        event_zones: None,
     };
     let items = db
         .read_blocking(move |conn| projection::range(conn, &FixedZone(0), &input))

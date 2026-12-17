@@ -76,10 +76,10 @@ test('selectShardedSpecs covers all real single-device specs across 8 shards wit
   assert.ok(seen.size >= 100, `expected >=100 specs, got ${seen.size}`)
 })
 
-test('selectShardedSpecs covers all real single-device specs across 3 shards (windows-arm64)', () => {
+test('selectShardedSpecs puts every real single-device spec in exactly one of 8 shards', () => {
   const specsRoot = fileURLToPath(new URL('../specs', import.meta.url))
   const all = selectShardedSpecs(specsRoot, '1/1')
-  const shards = [1, 2, 3].map((i) => selectShardedSpecs(specsRoot, `${i}/3`))
+  const shards = [1, 2, 3, 4, 5, 6, 7, 8].map((i) => selectShardedSpecs(specsRoot, `${i}/8`))
   for (const chunk of shards) assert.ok(chunk.length > 0)
   assert.deepEqual(shards.flat().toSorted(), all.toSorted())
   assert.equal(new Set(shards.flat()).size, all.length)
@@ -114,12 +114,13 @@ test('selectShardedTwoDeviceSpecs splits only two-device specs, weighted by reco
   }
 })
 
-test('selectShardedTwoDeviceSpecs puts every real two-device spec in exactly one of 2 shards', () => {
+test('selectShardedTwoDeviceSpecs puts every real two-device spec in exactly one of 4 shards', () => {
   const specsRoot = fileURLToPath(new URL('../specs', import.meta.url))
   const all = selectShardedTwoDeviceSpecs(specsRoot, '1/1')
   assert.ok(all.length >= 20, `expected >=20 two-device specs, got ${all.length}`)
   assert.ok(all.every((spec) => spec.startsWith('./specs/two-device/')))
-  const shards = [1, 2].map((i) => selectShardedTwoDeviceSpecs(specsRoot, `${i}/2`))
+  // A leg with no spec fails: WDIO rejects an empty spec list.
+  const shards = [1, 2, 3, 4].map((i) => selectShardedTwoDeviceSpecs(specsRoot, `${i}/4`))
   for (const chunk of shards) assert.ok(chunk.length > 0)
   assert.deepEqual(shards.flat().toSorted(), all.toSorted())
   assert.equal(new Set(shards.flat()).size, all.length)

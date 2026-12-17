@@ -15,7 +15,7 @@ const repo = resolve(app, '../..')
 for (const [script, table, message] of [
   [
     'generate-menu-table.mjs',
-    'crates/memry-desktop/src/shell/menu_table.generated.rs',
+    'crates/memry-desktop-kernel/src/shell/menu_table.generated.rs',
     /menu_table\.generated\.rs is stale/
   ],
   [

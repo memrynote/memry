@@ -114,6 +114,7 @@ pub(crate) fn task_occurrences(
                 is_triggered: None,
                 is_occurrence: true,
                 task: None,
+                occurrence: None,
             });
         }
     }

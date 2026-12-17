@@ -147,6 +147,8 @@ mod calendar_cursor_device_local;
 mod calendar_desktop_reads;
 #[path = "calendar_device_sources.rs"]
 mod calendar_device_sources;
+#[path = "calendar_event_alerts.rs"]
+mod calendar_event_alerts;
 #[path = "calendar_external_relation.rs"]
 mod calendar_external_relation;
 #[path = "calendar_feed_untrusted.rs"]
@@ -167,6 +169,12 @@ mod calendar_ical_vectors;
 mod calendar_provider_push;
 #[path = "calendar_schema.rs"]
 mod calendar_schema;
+#[path = "calendar_series_provider_pull.rs"]
+mod calendar_series_provider_pull;
+#[path = "calendar_series_provider_push.rs"]
+mod calendar_series_provider_push;
+#[path = "calendar_series_writes.rs"]
+mod calendar_series_writes;
 #[path = "calendar_settings_sync.rs"]
 mod calendar_settings_sync;
 #[path = "calendar_source_error.rs"]
@@ -611,6 +619,8 @@ mod read_your_writes;
 mod recreate_clock_vectors;
 #[path = "recurrence_vectors.rs"]
 mod recurrence_vectors;
+#[path = "reminder_repeat.rs"]
+mod reminder_repeat;
 #[path = "roundtrip_acceptance.rs"]
 mod roundtrip_acceptance;
 #[path = "scratch_dirs.rs"]

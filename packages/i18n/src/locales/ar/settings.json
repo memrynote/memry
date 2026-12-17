@@ -97,7 +97,8 @@
       "privacy": "الخصوصية",
       "startupWindows": "بدء التشغيل والنوافذ",
       "newNotes": "الملاحظات الجديدة",
-      "sticky": "الملاحظات اللاصقة"
+      "sticky": "الملاحظات اللاصقة",
+      "notifications": "Notifications"
     },
     "startup": {
       "launchAtLogin": {
@@ -197,6 +198,30 @@
         "label": "مواصلة العمل في شريط القوائم عند الإغلاق",
         "error": "تعذّر تحديث إعداد التصغير إلى علبة النظام"
       }
+    },
+    "notifications": {
+      "enabled": {
+        "label": "Desktop notifications",
+        "description": "Show system banners when reminders and calendar alerts are due."
+      },
+      "repeat": {
+        "label": "Repeat notifications",
+        "description": "Re-notify until you dismiss, snooze, or handle the item.",
+        "options": {
+          "off": "Off",
+          "minutes": "Every {minutes} minutes",
+          "hour": "Every hour"
+        }
+      },
+      "test": {
+        "label": "Test notification",
+        "description": "Send a sample reminder banner to check system permissions.",
+        "button": "Send test",
+        "sent": "Test notification sent",
+        "sentHint": "If you didn't see it, check your system notification settings.",
+        "unsupported": "Desktop notifications are not supported on this system."
+      },
+      "error": "Failed to update notification settings"
     },
     "fileCreation": {
       "createInSelectedFolder": {
@@ -699,6 +724,16 @@
       "description": "إظهار كل ملاحظة في التقويم كعنصر طوال اليوم في يوم إنشائها",
       "error": "تعذّر تحديث إعداد إظهار الملاحظات في التقويم"
     },
+    "defaultEventReminder": {
+      "label": "Default event reminder",
+      "description": "Pre-filled alert for new calendar events.",
+      "error": "Failed to update default event reminder"
+    },
+    "notifyExternalEvents": {
+      "label": "External calendar alerts",
+      "description": "Show Memry notifications for events synced from external calendars.",
+      "error": "Failed to update external calendar alerts"
+    },
     "options": {
       "openJournal": "فتح اليوميات",
       "openCalendar": "فتح التقويم",
@@ -926,6 +961,7 @@
     "v2": {
       "groups": {
         "layout": "التخطيط",
+        "notifications": "Notifications",
         "connected": "التقويمات المتصلة"
       },
       "addCalendar": "إضافة تقويم",
@@ -1370,10 +1406,10 @@
       "keySaveError": "تعذّر حفظ مفتاح OpenAI"
     },
     "embedding": {
-      "load": "تحميل النموذج",
       "loaded": "تم التحميل",
       "loading": "جارٍ التحميل",
       "downloadLoad": "تنزيل النموذج وتحميله",
+      "load": "تحميل النموذج",
       "downloadingModel": "جارٍ تنزيل النموذج…",
       "loadingModel": "جارٍ تحميل النموذج…",
       "loadSuccess": "تم تحميل النموذج بنجاح",

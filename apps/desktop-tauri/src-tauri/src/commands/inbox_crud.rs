@@ -24,6 +24,7 @@ use crate::events::{
     InboxArchivedEvent, InboxFiledEvent, InboxItemChanges, InboxSnoozedEvent, InboxUpdatedEvent,
     NoteTagsChangedEvent, broadcast,
 };
+use crate::notifications::NotificationWithdrawer;
 
 /// Sends what a committed edit wrote: a push request, then its event.
 fn announce<R: Runtime, T>(app: &AppHandle<R>, written: Written<T>) -> T {
@@ -39,6 +40,17 @@ pub(crate) fn publish<R: Runtime>(app: &AppHandle<R>, wrote: impl IntoIterator<I
         .iter()
         .filter_map(|w| w.synced().map(str::to_owned))
         .collect();
+    let handled_ids: Vec<String> = wrote
+        .iter()
+        .filter_map(|w| match w {
+            Wrote::Archived { id }
+            | Wrote::Snoozed { id, .. }
+            | Wrote::Filed { id, .. }
+            | Wrote::Deleted { id } => Some(id.clone()),
+            _ => None,
+        })
+        .collect();
+    withdraw_reminder_notifications(app, &handled_ids);
     for wrote in wrote {
         match wrote {
             Wrote::Updated { id, changes } => broadcast(
@@ -88,6 +100,25 @@ pub(crate) fn publish<R: Runtime>(app: &AppHandle<R>, wrote: impl IntoIterator<I
         }
     }
     calendar_effects(app, &synced);
+}
+
+/// Withdraws delivered OS notifications for any handled (`archived`/`filed`/`snoozed`/`deleted`)
+/// inbox items of type `'reminder'`, so their banners disappear immediately.
+fn withdraw_reminder_notifications<R: Runtime>(app: &AppHandle<R>, ids: &[String]) {
+    if ids.is_empty() {
+        return;
+    }
+    let Some(withdrawer) = app.try_state::<NotificationWithdrawer>() else {
+        return;
+    };
+    let Some(open) = app.try_state::<Session>().and_then(|s| s.current()) else {
+        return;
+    };
+    for rem_id in
+        memry_desktop::tasks::reminders::reminder_ids_for_inbox_items(&open.vault.db_handle(), ids)
+    {
+        withdrawer.withdraw(rem_id);
+    }
 }
 
 /// `emitCalendarProjectionChanged` (`entityType: projection`, `id: inbox:<id>`) for each synced

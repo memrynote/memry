@@ -97,7 +97,8 @@
       "privacy": "隐私",
       "startupWindows": "启动与窗口",
       "newNotes": "新建笔记",
-      "sticky": "便签"
+      "sticky": "便签",
+      "notifications": "Notifications"
     },
     "startup": {
       "launchAtLogin": {
@@ -197,6 +198,30 @@
         "label": "关闭窗口后在菜单栏中保持运行",
         "error": "无法更新最小化到托盘设置"
       }
+    },
+    "notifications": {
+      "enabled": {
+        "label": "Desktop notifications",
+        "description": "Show system banners when reminders and calendar alerts are due."
+      },
+      "repeat": {
+        "label": "Repeat notifications",
+        "description": "Re-notify until you dismiss, snooze, or handle the item.",
+        "options": {
+          "off": "Off",
+          "minutes": "Every {minutes} minutes",
+          "hour": "Every hour"
+        }
+      },
+      "test": {
+        "label": "Test notification",
+        "description": "Send a sample reminder banner to check system permissions.",
+        "button": "Send test",
+        "sent": "Test notification sent",
+        "sentHint": "If you didn't see it, check your system notification settings.",
+        "unsupported": "Desktop notifications are not supported on this system."
+      },
+      "error": "Failed to update notification settings"
     },
     "fileCreation": {
       "createInSelectedFolder": {
@@ -699,6 +724,16 @@
       "description": "在日历上将每篇笔记显示为其创建当天的全天条目",
       "error": "无法更新“在日历上显示笔记”设置"
     },
+    "defaultEventReminder": {
+      "label": "Default event reminder",
+      "description": "Pre-filled alert for new calendar events.",
+      "error": "Failed to update default event reminder"
+    },
+    "notifyExternalEvents": {
+      "label": "External calendar alerts",
+      "description": "Show Memry notifications for events synced from external calendars.",
+      "error": "Failed to update external calendar alerts"
+    },
     "options": {
       "openJournal": "打开日记",
       "openCalendar": "打开日历",
@@ -926,6 +961,7 @@
     "v2": {
       "groups": {
         "layout": "布局",
+        "notifications": "Notifications",
         "connected": "已连接的日历"
       },
       "addCalendar": "添加日历",
@@ -1370,10 +1406,10 @@
       "keySaveError": "无法保存 OpenAI 密钥"
     },
     "embedding": {
-      "load": "加载模型",
       "loaded": "已加载",
       "loading": "正在加载",
       "downloadLoad": "下载并加载模型",
+      "load": "加载模型",
       "downloadingModel": "正在下载模型…",
       "loadingModel": "正在加载模型…",
       "loadSuccess": "模型加载成功",

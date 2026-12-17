@@ -87,7 +87,24 @@
     "remove-from-project": "Usuń z projektu „{project}”",
     "project-update-failed": "Nie udało się zaktualizować projektu wydarzenia",
     "color": "Kolor",
-    "default-color": "Kolor domyślny"
+    "default-color": "Kolor domyślny",
+    "reminders": "Reminders",
+    "add-reminder": "Add reminder",
+    "remove-reminder": "Remove reminder",
+    "no-reminder": "No reminder",
+    "reminder-at-start": "At time of event",
+    "reminder-minutes-before": "{minutes, plural, one {# minute before} other {# minutes before}}",
+    "reminder-hours-before": "{hours, plural, one {# hour before} other {# hours before}}",
+    "reminder-days-before": "{days, plural, one {# day before} other {# days before}}"
+  },
+  "alert": {
+    "startingNow": "Starting now",
+    "startsInMinutes": "Starts in {minutes, plural, one {# minute} other {# minutes}}",
+    "startsInHours": "Starts in {hours, plural, one {# hour} other {# hours}}",
+    "startsInDays": "Starts in {days, plural, one {# day} other {# days}}",
+    "view": "View",
+    "snooze": "Snooze",
+    "dismiss": "Dismiss"
   },
   "delete-dialog": {
     "title": "Usunąć wydarzenie?",
@@ -383,6 +400,37 @@
       "monthly": "{count, plural, one {Powtarza się co miesiąc} few {Powtarza się co # miesiące} many {Powtarza się co # miesięcy} other {Powtarza się co # miesiąca}}",
       "yearly": "{count, plural, one {Powtarza się co roku} few {Powtarza się co # lata} many {Powtarza się co # lat} other {Powtarza się co # roku}}",
       "other": "Powtarza się"
+    }
+  },
+  "series": {
+    "repeat": "Powtarzanie",
+    "customRule": "Ustawiono w innej aplikacji. Wybierz nowe powtarzanie, aby je zastąpić.",
+    "scope": {
+      "editTitle": "Edytuj wydarzenie cykliczne",
+      "moveTitle": "Przenieś wydarzenie cykliczne",
+      "deleteTitle": "Usuń wydarzenie cykliczne",
+      "editDescription": "Zastosuj zmiany do",
+      "deleteDescription": "Usuń",
+      "this": "To wydarzenie",
+      "following": "To i następne wydarzenia",
+      "all": "Wszystkie wydarzenia",
+      "thisUnavailable": {
+        "repeatChanged": "Nowe powtarzanie dotyczy tego i następnych wydarzeń lub wszystkich wydarzeń.",
+        "provider": "To wydarzenie znajduje się w kalendarzu Google lub CalDAV, który nie może zmienić pojedynczego wydarzenia z serii. Zastosuj zmianę do tego i następnych wydarzeń lub do wszystkich."
+      }
+    },
+    "errors": {
+      "saveFailed": "Nie udało się zapisać wydarzenia cyklicznego. Spróbuj ponownie.",
+      "deleteFailed": "Nie udało się usunąć wydarzenia cyklicznego. Spróbuj ponownie."
+    }
+  },
+  "taskOccurrence": {
+    "changeDateTime": "Zmień termin i godzinę: {when}",
+    "changeTime": "Zmień godzinę: {when}",
+    "timeOnlyHint": "Godzina dotyczy każdego powtórzenia tego zadania.",
+    "undo": "Zmień termin zadania cyklicznego",
+    "errors": {
+      "couldNotSchedule": "Nie udało się zmienić terminu zadania cyklicznego. Spróbuj ponownie."
     }
   },
   "providers": {

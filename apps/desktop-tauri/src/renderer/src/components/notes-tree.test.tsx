@@ -1252,3 +1252,72 @@ describe('NotesTree - accessibility', () => {
     expect(screen.getByRole('heading', { name: /delete note/i })).toBeInTheDocument()
   })
 })
+
+describe('NotesTree - F2 rename', () => {
+  const row = (id: string) => document.querySelector<HTMLElement>(`[data-tree-node-id="${id}"]`)!
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    setupMocks()
+  })
+
+  it('starts inline rename on the focused note when F2 is pressed', () => {
+    renderWithProviders(<NotesTree />)
+
+    fireEvent.keyDown(row('note-1'), { key: 'F2' })
+
+    const input = screen.getByRole('textbox', { name: 'Rename' })
+    expect(input).toHaveValue('Meeting Notes')
+  })
+
+  it('starts inline rename on the focused folder when F2 is pressed', () => {
+    renderWithProviders(<NotesTree />)
+
+    fireEvent.keyDown(row('folder-Projects'), { key: 'F2' })
+
+    const input = screen.getByRole('textbox', { name: 'Rename' })
+    expect(input).toHaveValue('Projects')
+  })
+
+  it('starts inline rename on a paired-note folder when F2 is pressed', () => {
+    setupMocks(
+      [createNote('page-a', 'Note A.md'), createNote('child', 'Note A/Child.md')],
+      [{ path: 'Note A', icon: null }]
+    )
+    renderWithProviders(<NotesTree />)
+
+    fireEvent.keyDown(row('folder-Note A'), { key: 'F2' })
+
+    const input = screen.getByRole('textbox', { name: 'Rename' })
+    expect(input).toHaveValue('Note A')
+  })
+
+  it('ignores modified F2, multi-selection, and F2 while already renaming', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<NotesTree />)
+
+    fireEvent.keyDown(row('note-1'), { key: 'F2', metaKey: true })
+    fireEvent.keyDown(row('note-1'), { key: 'F2', ctrlKey: true })
+    fireEvent.keyDown(row('note-1'), { key: 'F2', shiftKey: true })
+    fireEvent.keyDown(row('note-1'), { key: 'F2', altKey: true })
+    expect(screen.queryByRole('textbox', { name: 'Rename' })).not.toBeInTheDocument()
+
+    // Multi-select two items
+    await user.click(screen.getByText('Meeting Notes'))
+    fireEvent.click(screen.getByText('Daily Journal'), { metaKey: true })
+    fireEvent.keyDown(row('note-1'), { key: 'F2' })
+    expect(screen.queryByRole('textbox', { name: 'Rename' })).not.toBeInTheDocument()
+
+    // Single selection -> start renaming folder, then F2 on note does not steal rename
+    await user.click(screen.getByText('Projects'))
+    fireEvent.keyDown(row('folder-Projects'), { key: 'F2' })
+    expect(screen.getByRole('textbox', { name: 'Rename' })).toHaveValue('Projects')
+
+    fireEvent.keyDown(row('note-1'), { key: 'F2' })
+    expect(screen.getByRole('textbox', { name: 'Rename' })).toHaveValue('Projects')
+
+    // Backspace while renaming folder does not open delete confirmation
+    fireEvent.keyDown(row('folder-Projects'), { key: 'Backspace' })
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+  })
+})

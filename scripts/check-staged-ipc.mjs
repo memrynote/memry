@@ -1,8 +1,8 @@
 // The pre-commit half of `pnpm ipc:check`: runs only the checks a staged change can make stale.
 // The Tauri bindings check links all of memry-tauri (the exporter calls `registry::builder()`,
 // which names every command), so it costs a full memry-desktop + memry-tauri build. CI runs the
-// whole `ipc:check` in every typecheck (scripts/package-scripts.test.mjs), so a change this
-// filter lets through still fails there.
+// whole `ipc:check` (Electron's in every Electron typecheck, Tauri's in the IPC bindings job of
+// desktop-tauri-ci.yml), so a change this filter lets through still fails there.
 
 import { execFileSync, spawnSync } from 'node:child_process'
 
@@ -14,7 +14,7 @@ const ELECTRON_INPUT =
 
 // Inputs and outputs of the Rust tables generated from contracts (`ipc:check:tables`).
 const TABLES_INPUT =
-  /^(packages\/contracts\/|apps\/desktop-tauri\/scripts\/generate-(menu-table|ocr-language-data)\.mjs$|crates\/memry-desktop\/src\/(shell\/menu_table|services\/ocr_languages\/data)\.generated\.rs$)/
+  /^(packages\/contracts\/|apps\/desktop-tauri\/scripts\/generate-(menu-table|ocr-language-data)\.mjs$|crates\/memry-desktop-kernel\/src\/shell\/menu_table\.generated\.rs$|crates\/memry-desktop\/src\/services\/ocr_languages\/data\.generated\.rs$)/
 
 // The command lists, the exporter, and the generated outputs change the bindings whatever they hold.
 const BINDINGS_INPUT =
@@ -25,6 +25,7 @@ const BINDINGS_INPUT =
 // specta in neither its committed nor its staged version cannot change them.
 const RUST_ROOTS = [
   'crates/memry-desktop/src',
+  'crates/memry-desktop-kernel/src',
   'crates/memry-web/src',
   'apps/desktop-tauri/src-tauri/src'
 ]

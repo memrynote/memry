@@ -5,7 +5,7 @@ This page is for the Tauri app in `apps/desktop-tauri`: a Tauri v2 shell over th
 ## Prerequisites
 
 - Node 24 (`.nvmrc`) and the pnpm version in the root `package.json` (`packageManager`).
-- The Rust toolchain pinned in `crates/rust-toolchain.toml`. Entering `crates/` installs it with rustup.
+- The Rust toolchain pinned in the root `rust-toolchain.toml`. rustup installs it on the first cargo run anywhere in the checkout.
 - macOS: Xcode command line tools.
 - Windows: the Visual Studio C++ build tools and WebView2, which Windows 11 includes.
 - Linux: `libwebkit2gtk-4.1-dev libsoup-3.0-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev libxdo-dev libsecret-1-dev libfontconfig1-dev patchelf`.
@@ -73,7 +73,7 @@ To look at a running e2e build's data, start it with `node apps/desktop-tauri/sc
 
 ## Notes, folders and journal
 
-The note, folder, journal, template, tag and property services are in `crates/memry-desktop/src/notes/`, `journal/`, `templates/` and `tags/`. [Notes and Folders](/architecture/notes-and-folders) explains the order each operation writes in and the differences from Electron. Every edit the app makes to an existing note's text, other than the write-back's, goes through the app-edit seam, `memry_desktop::vault::app_edit`, never a direct file write.
+The note, folder, journal, template, tag and property services are in `crates/memry-desktop-kernel/src/notes/`, `journal/`, `templates/` and `tags/`. [Notes and Folders](/architecture/notes-and-folders) explains the order each operation writes in and the differences from Electron. Every edit the app makes to an existing note's text, other than the write-back's, goes through the app-edit seam, `memry_desktop::vault::app_edit`, never a direct file write.
 
 Their tests run on a real vault in a temp dir with the real databases, one file per area (`notes_moves`, `notes_folder_move`, `journal_update`, `templates` and more). Each file is a module of the crate's one `integration` test binary, so its name is the filter:
 
@@ -102,7 +102,7 @@ The Tauri process speaks the `errors`, `menu`, `system` and `notes` namespaces o
 
 **Language.** `locale::resolve_startup` picks the language at launch (the stored one, else the OS language on a first run, then the vault preference), `LocaleService` is the live value native strings use, and `locale_set` switches it, stores it in `memry-config.json`, the vault preferences and `general.language`, and emits `LocaleChangedEvent`. The recovery prompt and the vault picker take their strings from the catalog.
 
-**Runtime configuration.** `build.rs` compiles `SYNC_SERVER_URL`, the Google Calendar and OneNote client ids and the Unsplash key into the binary from the process environment, then `apps/desktop-tauri/.env.<MEMRY_ENV>` (`MEMRY_ENV` defaults to production for a release build and to development otherwise, and an `e2e` build is always development). A production release build without `SYNC_SERVER_URL`, `GOOGLE_CALENDAR_CLIENT_ID` or `GOOGLE_CALENDAR_CLIENT_SECRET` fails and names the variable. `memry_desktop::config::RuntimeConfig` is the one reader: launch switches (`MEMRY_ENV`, `SYNC_SERVER_URL`, `TELEMETRY_ENDPOINT`) override only a non-production build, and nothing else reads `SYNC_SERVER_URL`. `MEMRY_TELEMETRY_ENABLED=false` turns telemetry off in any build, a release build included, and wins over the stored choice, so a VM or automation run never reports as a user; `MEMRY_TELEMETRY_ENABLED=true` turns it on only when no choice is stored.
+**Runtime configuration.** `build.rs` compiles `SYNC_SERVER_URL`, the Google Calendar and OneNote client ids and the Unsplash key into the binary from the process environment, then `apps/desktop-tauri/.env.<MEMRY_ENV>` (`MEMRY_ENV` defaults to production for a release build and to development otherwise, and an `e2e` build is always development). A production release build without `SYNC_SERVER_URL`, `GOOGLE_CALENDAR_CLIENT_ID` or `GOOGLE_CALENDAR_CLIENT_SECRET` fails and names the variable. Cargo watches the env file only once it exists, so after creating one (or running `pnpm env:link`) in a checkout that has already built, run `touch apps/desktop-tauri/src-tauri/build.rs` before the next build. `memry_desktop::config::RuntimeConfig` is the one reader: launch switches (`MEMRY_ENV`, `SYNC_SERVER_URL`, `TELEMETRY_ENDPOINT`) override only a non-production build, and nothing else reads `SYNC_SERVER_URL`. `MEMRY_TELEMETRY_ENABLED=false` turns telemetry off in any build, a release build included, and wins over the stored choice, so a VM or automation run never reports as a user; `MEMRY_TELEMETRY_ENABLED=true` turns it on only when no choice is stored.
 
 **Logs and reports.** `main.log` rotates at 5 MiB over five files. The `ShipLayer` tracing layer redacts warn and error records, keeps the last 200 lines or five minutes for incident reports, and ships batches to `/telemetry/logs` (never from a development build or while telemetry is off). `diagnostics_preview_report` and `diagnostics_send_report` build and post the user-approved incident report, `feedback_submit` posts feedback, and `log_write` takes renderer records into the same pipeline.
 

@@ -8,12 +8,12 @@ import {
   type CalendarEventRecord,
   type CalendarEventSearchResponse,
   type CalendarLinkedNotesResponse,
-  type CalendarProjectionItem,
+  type CalendarProjectionItem as ContractProjectionItem,
   type CalendarProjectionVisualType,
   type CalendarProviderMutationResponse,
   type CalendarProviderRequestSchema,
   type CalendarProviderStatus,
-  type CalendarRangeResponse,
+  type CalendarRangeResponse as ContractRangeResponse,
   type CalendarSourceListResponse,
   type CalendarSourceMutationResponse,
   type CalendarSourceRecord,
@@ -52,6 +52,14 @@ import {
 import {
   commands,
   events,
+  type CalendarCreateEventInput as CreateEventCommandInput,
+  type CalendarEventAlertClickedEvent,
+  type CalendarEventAlertDueEvent,
+  type CalendarEventAlertView,
+  type CalendarEventOccurrenceView,
+  type CalendarOccurrenceInput,
+  type CalendarSeriesScope,
+  type CalendarUpdateEventInput as UpdateEventCommandInput,
   type CalendarWriteFailedEvent,
   type IcsMutationView
 } from '../../../generated/bindings'
@@ -84,17 +92,32 @@ type SetDefaultProviderCalendarInput = z.input<typeof SetDefaultProviderCalendar
 type CheckProviderWriterCompatInput = z.input<typeof CheckProviderWriterCompatSchema>
 type DiscoverProviderCalendarsInput = z.input<typeof DiscoverProviderCalendarsSchema>
 
+/**
+ * A range item. An occurrence of a repeating memrynote event names its series and original
+ * start (`eventOccurrence`), which the occurrence edits and deletes take (#7731).
+ */
+export type CalendarProjectionItem = ContractProjectionItem & {
+  eventOccurrence?: CalendarEventOccurrenceView | null
+}
+
+export type CalendarRangeResponse = Omit<ContractRangeResponse, 'items'> & {
+  items: CalendarProjectionItem[]
+}
+
 export type {
   CalendarChangedEvent,
   CalendarDeleteResponse,
+  CalendarEventAlertClickedEvent,
+  CalendarEventAlertDueEvent,
+  CalendarEventAlertView,
   CalendarEventListResponse,
   CalendarEventMutationResponse,
   CalendarEventRecord,
-  CalendarProjectionItem,
+  CalendarOccurrenceInput,
   CalendarProjectionVisualType,
+  CalendarSeriesScope,
   CalendarProviderMutationResponse,
   CalendarProviderStatus,
-  CalendarRangeResponse,
   CalendarSourceListResponse,
   CalendarSourceMutationResponse,
   CalendarSourceRecord,
@@ -123,7 +146,8 @@ async function answered<T extends { success: boolean }>(
 /*
  * The commands send the contract's shapes (`calendar/views.rs`). Their JSON fields (recurrence,
  * attendees, reminders, conference data, source metadata) travel as `Value`, and an absent
- * optional field is left out, so the generated types are wider than the contract's.
+ * optional field is left out, so the generated types are wider than the contract's. The event
+ * writes take the contract's inputs, whose `recurrenceRule` record is `Value` in the bindings.
  */
 // oxlint-disable typescript/no-unsafe-type-assertion -- see above: the commands send the contract shapes
 
@@ -164,7 +188,10 @@ export const calendarService = {
 
   createEvent: (input: CreateCalendarEventInput): Promise<CalendarEventMutationResponse> =>
     answered(
-      async () => (await commands.calendarCreateEvent(input)) as CalendarEventMutationResponse,
+      async () =>
+        (await commands.calendarCreateEvent(
+          input as CreateEventCommandInput
+        )) as CalendarEventMutationResponse,
       (error) => ({ success: false, event: null, error })
     ),
 
@@ -176,7 +203,10 @@ export const calendarService = {
 
   updateEvent: (input: UpdateCalendarEventInput): Promise<CalendarEventMutationResponse> =>
     answered(
-      async () => (await commands.calendarUpdateEvent(input)) as CalendarEventMutationResponse,
+      async () =>
+        (await commands.calendarUpdateEvent(
+          input as UpdateEventCommandInput
+        )) as CalendarEventMutationResponse,
       (error) => ({ success: false, event: null, error })
     ),
 
@@ -324,7 +354,44 @@ export const calendarService = {
     answered(async () => icsAnswer(await commands.calendarUpdateIcs(input)), icsRefused),
 
   /** macOS's Calendars privacy pane; `success: false` elsewhere. */
-  openOsCalendarSettings: (): Promise<{ success: boolean }> => commands.calendarOpenOsSettings()
+  openOsCalendarSettings: (): Promise<{ success: boolean }> => commands.calendarOpenOsSettings(),
+
+  dismissEventAlert: async (alertKey: string): Promise<void> => {
+    await commands.calendarDismissEventAlert(alertKey)
+  },
+
+  snoozeEventAlert: async (alertKey: string, snoozeUntilMs: number): Promise<void> => {
+    await commands.calendarSnoozeEventAlert(alertKey, snoozeUntilMs)
+  }
+}
+
+/**
+ * One occurrence of the series `input.id` edited in `occurrence.scope` (#7731). A Tauri command
+ * with no Electron RPC method, so it sits beside `calendarService`, which mirrors that RPC.
+ */
+export function updateCalendarOccurrence(
+  input: UpdateCalendarEventInput,
+  occurrence: CalendarOccurrenceInput
+): Promise<CalendarEventMutationResponse> {
+  return answered(
+    async () =>
+      (await commands.calendarUpdateOccurrence(
+        input as UpdateEventCommandInput,
+        occurrence
+      )) as CalendarEventMutationResponse,
+    (error) => ({ success: false, event: null, error })
+  )
+}
+
+/** One occurrence of the series `id` deleted in `occurrence.scope` (#7731). */
+export function deleteCalendarOccurrence(
+  id: string,
+  occurrence: CalendarOccurrenceInput
+): Promise<CalendarDeleteResponse> {
+  return answered(
+    async () => (await commands.calendarDeleteOccurrence(id, occurrence)) as CalendarDeleteResponse,
+    (error) => ({ success: false, error })
+  )
 }
 
 // oxlint-enable typescript/no-unsafe-type-assertion
@@ -340,6 +407,18 @@ export function onCalendarWriteFailed(
   callback: (event: CalendarWriteFailedEvent) => void
 ): () => void {
   return subscribeToEvent(events.calendarWriteFailedEvent, callback)
+}
+
+export function onCalendarEventAlertDue(
+  callback: (event: CalendarEventAlertDueEvent) => void
+): () => void {
+  return subscribeToEvent(events.calendarEventAlertDueEvent, callback)
+}
+
+export function onCalendarEventAlertClicked(
+  callback: (event: CalendarEventAlertClickedEvent) => void
+): () => void {
+  return subscribeToEvent(events.calendarEventAlertClickedEvent, callback)
 }
 
 export function getGoogleCalendarStatus(): Promise<CalendarProviderStatus> {

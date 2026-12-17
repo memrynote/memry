@@ -429,13 +429,11 @@ fn checked_event(item: Value) -> Option<Value> {
     if shape::is_event(&item) {
         return Some(with_default_status(item));
     }
-    let stub = shape::cancelled_id(&item).map(str::to_owned);
-    tracing::warn!(
-        scope = SCOPE,
-        kept_as_cancelled = stub.is_some(),
-        "Skipping malformed Google Calendar event"
-    );
-    stub.map(|id| json!({ "id": id, "status": "cancelled", "start": { "date": "1970-01-01" } }))
+    let stub = shape::cancelled_stub(&item);
+    if stub.is_none() {
+        tracing::warn!(scope = SCOPE, "Skipping malformed Google Calendar event");
+    }
+    stub
 }
 
 /// A single event answer, which must pass the schema whole.
@@ -508,5 +506,10 @@ mod tests {
             checked_event(json!({"id": "c", "status": "cancelled", "start": 1})),
             Some(json!({"id": "c", "status": "cancelled", "start": {"date": "1970-01-01"}}))
         );
+        let minimal = json!({"id": "s_1", "status": "cancelled", "recurringEventId": "s",
+            "originalStartTime": {"date": "2026-03-10"}});
+        let kept = checked_event(minimal).expect("a cancelled instance is kept");
+        assert_eq!(kept["recurringEventId"], "s");
+        assert_eq!(kept["originalStartTime"], json!({"date": "2026-03-10"}));
     }
 }

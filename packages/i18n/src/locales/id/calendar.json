@@ -87,7 +87,24 @@
     "remove-from-project": "Keluarkan dari {project}",
     "project-update-failed": "Tidak dapat memperbarui proyek acara ini",
     "color": "Warna",
-    "default-color": "Warna default"
+    "default-color": "Warna default",
+    "reminders": "Reminders",
+    "add-reminder": "Add reminder",
+    "remove-reminder": "Remove reminder",
+    "no-reminder": "No reminder",
+    "reminder-at-start": "At time of event",
+    "reminder-minutes-before": "{minutes, plural, one {# minute before} other {# minutes before}}",
+    "reminder-hours-before": "{hours, plural, one {# hour before} other {# hours before}}",
+    "reminder-days-before": "{days, plural, one {# day before} other {# days before}}"
+  },
+  "alert": {
+    "startingNow": "Starting now",
+    "startsInMinutes": "Starts in {minutes, plural, one {# minute} other {# minutes}}",
+    "startsInHours": "Starts in {hours, plural, one {# hour} other {# hours}}",
+    "startsInDays": "Starts in {days, plural, one {# day} other {# days}}",
+    "view": "View",
+    "snooze": "Snooze",
+    "dismiss": "Dismiss"
   },
   "delete-dialog": {
     "title": "Hapus acara?",
@@ -383,6 +400,37 @@
       "monthly": "{count, plural, =1 {Berulang setiap bulan} other {Berulang setiap # bulan}}",
       "yearly": "{count, plural, =1 {Berulang setiap tahun} other {Berulang setiap # tahun}}",
       "other": "Berulang"
+    }
+  },
+  "series": {
+    "repeat": "Ulangi",
+    "customRule": "Diatur di aplikasi lain. Pilih pengulangan baru untuk menggantinya.",
+    "scope": {
+      "editTitle": "Edit acara berulang",
+      "moveTitle": "Pindahkan acara berulang",
+      "deleteTitle": "Hapus acara berulang",
+      "editDescription": "Terapkan perubahan ke",
+      "deleteDescription": "Hapus",
+      "this": "Acara ini",
+      "following": "Acara ini dan berikutnya",
+      "all": "Semua acara",
+      "thisUnavailable": {
+        "repeatChanged": "Pengulangan baru berlaku untuk acara ini dan berikutnya, atau semua acara.",
+        "provider": "Acara ini ada di kalender Google atau CalDAV, yang tidak dapat mengubah satu acara dalam seri secara terpisah. Terapkan perubahan ke acara ini dan berikutnya, atau semua acara."
+      }
+    },
+    "errors": {
+      "saveFailed": "Tidak dapat menyimpan acara berulang. Coba lagi.",
+      "deleteFailed": "Tidak dapat menghapus acara berulang. Coba lagi."
+    }
+  },
+  "taskOccurrence": {
+    "changeDateTime": "Ubah tanggal dan waktu tenggat: {when}",
+    "changeTime": "Ubah waktu: {when}",
+    "timeOnlyHint": "Waktu berlaku untuk setiap pengulangan tugas ini.",
+    "undo": "Jadwalkan ulang tugas berulang",
+    "errors": {
+      "couldNotSchedule": "Tidak dapat menjadwalkan ulang tugas berulang. Coba lagi."
     }
   },
   "providers": {

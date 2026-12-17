@@ -87,7 +87,24 @@
     "remove-from-project": "Aus {project} entfernen",
     "project-update-failed": "Das Projekt des Termins konnte nicht aktualisiert werden",
     "color": "Farbe",
-    "default-color": "Standardfarbe"
+    "default-color": "Standardfarbe",
+    "reminders": "Reminders",
+    "add-reminder": "Add reminder",
+    "remove-reminder": "Remove reminder",
+    "no-reminder": "No reminder",
+    "reminder-at-start": "At time of event",
+    "reminder-minutes-before": "{minutes, plural, one {# minute before} other {# minutes before}}",
+    "reminder-hours-before": "{hours, plural, one {# hour before} other {# hours before}}",
+    "reminder-days-before": "{days, plural, one {# day before} other {# days before}}"
+  },
+  "alert": {
+    "startingNow": "Starting now",
+    "startsInMinutes": "Starts in {minutes, plural, one {# minute} other {# minutes}}",
+    "startsInHours": "Starts in {hours, plural, one {# hour} other {# hours}}",
+    "startsInDays": "Starts in {days, plural, one {# day} other {# days}}",
+    "view": "View",
+    "snooze": "Snooze",
+    "dismiss": "Dismiss"
   },
   "delete-dialog": {
     "title": "Termin löschen?",
@@ -383,6 +400,37 @@
       "monthly": "{count, plural, one {Wiederholt sich monatlich} other {Wiederholt sich alle # Monate}}",
       "yearly": "{count, plural, one {Wiederholt sich jährlich} other {Wiederholt sich alle # Jahre}}",
       "other": "Wiederholt sich"
+    }
+  },
+  "series": {
+    "repeat": "Wiederholen",
+    "customRule": "In einer anderen App festgelegt. Wähle eine neue Wiederholung, um sie zu ersetzen.",
+    "scope": {
+      "editTitle": "Serientermin bearbeiten",
+      "moveTitle": "Serientermin verschieben",
+      "deleteTitle": "Serientermin löschen",
+      "editDescription": "Änderungen anwenden auf",
+      "deleteDescription": "Löschen",
+      "this": "Dieser Termin",
+      "following": "Dieser und alle folgenden Termine",
+      "all": "Alle Termine",
+      "thisUnavailable": {
+        "repeatChanged": "Eine neue Wiederholung gilt für diesen und alle folgenden Termine oder für alle Termine.",
+        "provider": "Dieser Termin liegt in einem Google- oder CalDAV-Kalender, der einen einzelnen Termin einer Serie nicht separat ändern kann. Wende die Änderung auf diesen und alle folgenden Termine oder auf alle Termine an."
+      }
+    },
+    "errors": {
+      "saveFailed": "Der Serientermin konnte nicht gespeichert werden. Versuche es erneut.",
+      "deleteFailed": "Der Serientermin konnte nicht gelöscht werden. Versuche es erneut."
+    }
+  },
+  "taskOccurrence": {
+    "changeDateTime": "Fälligkeitsdatum und -zeit ändern: {when}",
+    "changeTime": "Zeit ändern: {when}",
+    "timeOnlyHint": "Die Uhrzeit gilt für jede Wiederholung dieser Aufgabe.",
+    "undo": "Wiederkehrende Aufgabe neu planen",
+    "errors": {
+      "couldNotSchedule": "Die wiederkehrende Aufgabe konnte nicht neu geplant werden. Versuche es erneut."
     }
   },
   "providers": {

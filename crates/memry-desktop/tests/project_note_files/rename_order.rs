@@ -9,7 +9,7 @@ struct ReleaseOnContention(Sender<()>);
 
 impl<S: tracing::Subscriber> tracing_subscriber::Layer<S> for ReleaseOnContention {
     fn on_event(&self, event: &tracing::Event<'_>, _: tracing_subscriber::layer::Context<'_, S>) {
-        if event.metadata().target() == "memry_desktop::tasks::project_turn" {
+        if event.metadata().target() == "memry_desktop_kernel::tasks::project_turn" {
             self.0.send(()).ok();
         }
     }

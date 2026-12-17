@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseNote, parseNoteList } from "./note";
+import { parseJournalEntry, parseNote, parseNoteList } from "./note";
 import { goldenOutputs } from "./test-support";
 
 const GOLDEN = "expected/notes-folders-write.json";
@@ -60,5 +60,23 @@ describe("parseNoteList", () => {
     ]);
     expect(() => parseNoteList({ notes: [] })).toThrow(/not a list/);
     expect(() => parseNoteList([{ title: "T", content: "" }])).toThrow(/without an id/);
+  });
+});
+
+describe("parseJournalEntry", () => {
+  it("reads the CLI's null for a day with no entry as no entry", () => {
+    const outputs = goldenOutputs("expected/journal.json", "--json journal get 2025-01-02");
+    expect(outputs).toEqual([null]);
+    expect(parseJournalEntry(outputs[0])).toBeUndefined();
+  });
+
+  it("reads a day's record as a note, and throws on a record without its body", () => {
+    expect(parseJournalEntry({ id: "j", title: "2026-12-15", content: "a\nb", journalDate: "2026-12-15" })).toEqual({
+      id: "j",
+      title: "2026-12-15",
+      content: "a\nb",
+      journalDate: "2026-12-15",
+    });
+    expect(() => parseJournalEntry({ id: "j", title: "2026-12-15" })).toThrow(/without content/);
   });
 });

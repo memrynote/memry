@@ -1,7 +1,7 @@
 // A tag renamed, merged and deleted from its tab's "Tag actions" menu reaches every item that
 // carries it, not only notes (#3517): a task's tags, a note's file and a journal day's file. The
 // rename runs the core's shared pass over the tasks and each note and day holder in turn
-// (`crates/memry-desktop/src/notes/tag_rename.rs:11-15`), as Electron's `renameTagEverywhere`
+// (`crates/memry-desktop-kernel/src/notes/tag_rename.rs:11-15`), as Electron's `renameTagEverywhere`
 // retags tasks beside notes (`apps/desktop/src/main/tags/rename-tag.ts:68-70,166-168`).
 // `tags-rename-delete.e2e.ts` covers the notes alone.
 import { createNote } from '../../harness/notes'

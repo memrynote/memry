@@ -261,7 +261,7 @@ fn update_note(
     // `writeAgentBody`'s `previous`: what a replace writes over.
     let previous = match merge {
         BodyMerge::Replace => stored_body(open, id).unwrap_or_default(),
-        BodyMerge::Append | BodyMerge::Prepend => String::new(),
+        BodyMerge::Append | BodyMerge::Prepend | BodyMerge::Line => String::new(),
     };
     let (updated, tasks) = if checklists_become_tasks(open, Arc::clone(&identity)) {
         let task_writes = task_writes(open, writes, identity)?;

@@ -36,6 +36,7 @@ pub mod fire;
 pub mod journal;
 pub mod note_dates;
 mod queries;
+pub mod repeat;
 
 pub use queries::*;
 

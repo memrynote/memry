@@ -159,6 +159,8 @@ fn events(parsed: &ParsedCli, calendar: &Calendar<'_>) -> Result<Value, CliError
                 target_calendar_id: None,
                 color: None,
                 start_at,
+                recurrence_rule: None,
+                reminders: None,
             };
             if input.title.is_empty() {
                 return Err("Calendar event title is required".into());
@@ -212,6 +214,8 @@ fn events(parsed: &ParsedCli, calendar: &Calendar<'_>) -> Result<Value, CliError
                 is_all_day: boolean_flag(parsed, "all-day")?,
                 target_calendar_id: None,
                 color: None,
+                recurrence_rule: None,
+                reminders: None,
             };
             match service.update_event(open, input) {
                 Ok((event, _)) => Ok(event_json(event)),

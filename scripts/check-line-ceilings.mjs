@@ -34,6 +34,7 @@ export const RULES = [
     recursive: true
   },
   { dir: 'crates/memry-desktop/src', extension: '.rs', max: 600, recursive: true },
+  { dir: 'crates/memry-desktop-kernel/src', extension: '.rs', max: 600, recursive: true },
   { dir: 'crates/memry-media/src', extension: '.rs', max: 600, recursive: true },
   { dir: 'crates/memry-ml/src', extension: '.rs', max: 600, recursive: true },
   { dir: 'crates/memry-ml-worker/src', extension: '.rs', max: 600, recursive: true },

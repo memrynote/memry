@@ -1,7 +1,16 @@
 import * as React from 'react'
-import { Search, X, ChevronRight, ChevronDown, Tags } from '@/lib/icons'
+import { getI18n } from 'react-i18next'
+import { Search, X, ChevronRight, ChevronDown, Pencil, Tags } from '@/lib/icons'
 
 import { cn } from '@/lib/utils'
+import { isF2RenameEvent } from '@/lib/inline-rename-focus'
+import { IpcFailureError, extractErrorMessage, getIpcErrorCode } from '@/lib/ipc-error'
+import { createLogger } from '@/lib/logger'
+import {
+  renameTagWithProgress,
+  toastTagChangeFailed,
+  toastTagRenamed
+} from '@/features/tag-fields/rename-toasts'
 import { useNoteTagsQuery } from '@/hooks/use-notes-query'
 import { useSidebarNavigation } from '@/hooks/use-sidebar-navigation'
 import { useToggleTagOnActiveTagTab } from '@/hooks/use-tag-and-tags'
@@ -13,11 +22,14 @@ import { Button } from '@/components/ui/button'
 import {
   ContextMenu,
   ContextMenuContent,
+  ContextMenuItem,
   ContextMenuSeparator,
   ContextMenuTrigger
 } from '@/components/ui/context-menu'
 import { BookmarkMenuItem } from '@/components/sidebar/bookmark-menu-item'
 import { OpenTargetMenuItems } from '@/components/sidebar/open-target-menu-items'
+import { SidebarTagCategoryHeader } from '@/components/sidebar/sidebar-tag-category-header'
+import { TagRenameDialog } from '@/components/sidebar/tag-rename-dialog'
 import { useOpenTarget } from '@/hooks/use-open-target'
 import { createTabFromSidebarItem } from '@/contexts/tabs/helpers'
 import { useT } from '@memry/i18n/renderer'
@@ -25,6 +37,8 @@ import { SIDEBAR_SORT_DEFAULTS, type SidebarSortMode } from '@memry/contracts/si
 import { useSidebarSortMode } from '@/hooks/use-sidebar-sort-mode'
 import { SidebarSortPicker } from '@/components/sidebar/sidebar-sort-picker'
 import { useSidebarSortLabels } from '@/components/sidebar/use-sidebar-sort-labels'
+
+const log = createLogger('Component:SidebarTagList')
 
 type TagSortOption = 'manual' | 'count-desc' | 'count-asc' | 'alpha-asc' | 'alpha-desc'
 
@@ -166,15 +180,19 @@ interface TagTreeItemProps {
   expanded: Set<string>
   onToggle: (fullPath: string) => void
   onTagClick: (tag: string, color: string, additive: boolean) => void
+  onRenameTag: (tag: string) => void
 }
 
 function TagTreeItem({
   node,
   expanded,
   onToggle,
-  onTagClick
+  onTagClick,
+  onRenameTag
 }: TagTreeItemProps): React.JSX.Element {
   const { t } = useT('common')
+  const { t: tNotes } = useT('notes')
+  const [menuOpen, setMenuOpen] = React.useState(false)
   const hasChildren = node.children.length > 0
   const isExpanded = expanded.has(node.fullPath)
   const colors = getTagColors(node.color ?? '', node.fullPath)
@@ -205,6 +223,12 @@ function TagTreeItem({
   const handleTagClick = (e: React.MouseEvent) => {
     e.preventDefault()
     onTagClick(node.fullPath, node.color ?? '', e.metaKey || e.ctrlKey)
+  }
+
+  const handleTagKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>): void => {
+    if (menuOpen || node.isVirtual || !isF2RenameEvent(e)) return
+    e.preventDefault()
+    onRenameTag(node.fullPath)
   }
 
   // Middle-click opens the tag in a background tab — the row's "Open in New
@@ -248,12 +272,13 @@ function TagTreeItem({
           <span className="shrink-0 size-4" />
         )}
 
-        <ContextMenu>
+        <ContextMenu onOpenChange={setMenuOpen}>
           <ContextMenuTrigger asChild>
             <button
               type="button"
               onClick={handleTagClick}
               onMouseDown={handleTagMiddleClick}
+              onKeyDown={handleTagKeyDown}
               title={`${node.fullPath} (${node.totalCount})`}
               className={cn(
                 'flex items-center gap-1.5 rounded-sm py-0.5 px-1.5 text-[11px] font-medium leading-3.5 min-w-0',
@@ -298,6 +323,15 @@ function TagTreeItem({
                 color: node.color ?? ''
               })}
             />
+            {!node.isVirtual && (
+              <>
+                <ContextMenuSeparator />
+                <ContextMenuItem onClick={() => onRenameTag(node.fullPath)}>
+                  <Pencil className="me-2 h-4 w-4" />
+                  {tNotes('tree.actions.rename')}
+                </ContextMenuItem>
+              </>
+            )}
             <ContextMenuSeparator />
             <BookmarkMenuItem itemType="tag" itemId={node.fullPath} />
           </ContextMenuContent>
@@ -320,6 +354,7 @@ function TagTreeItem({
               expanded={expanded}
               onToggle={onToggle}
               onTagClick={onTagClick}
+              onRenameTag={onRenameTag}
             />
           ))}
         </div>
@@ -348,8 +383,14 @@ export function SidebarTagList({
   const { openSidebarItem } = useSidebarNavigation()
   const toggleTagOnActiveTagTab = useToggleTagOnActiveTagTab()
   const { tags, isLoading: isLoadingTags, error } = useNoteTagsQuery()
-  const { categories, uncategorized, isLoading: isLoadingCategories } = useTagCategories()
+  const {
+    categories,
+    uncategorized,
+    isLoading: isLoadingCategories,
+    renameCategory
+  } = useTagCategories()
   const isLoading = isLoadingTags || isLoadingCategories
+  const [renamingTag, setRenamingTag] = React.useState<string | null>(null)
   const [showAllByGroup, setShowAllByGroup] = React.useState<Record<string, boolean>>({})
   const [searchOpen, setSearchOpen] = React.useState(false)
   const [searchQuery, setSearchQuery] = React.useState('')
@@ -522,6 +563,29 @@ export function SidebarTagList({
     }
   }
 
+  const handleTagRenameSubmit = React.useCallback(
+    async (newName: string) => {
+      if (renamingTag === null) return
+      const tSettings = getI18n().getFixedT(null, 'settings')
+      try {
+        const result = await renameTagWithProgress(renamingTag, newName)
+        if (!result.success) {
+          throw new IpcFailureError(
+            result.error ?? tSettings('tags.toasts.renameFailed'),
+            result.code
+          )
+        }
+        toastTagRenamed(result, renamingTag, newName)
+      } catch (err) {
+        log.error('Failed to rename tag', err)
+        const message = extractErrorMessage(err, tSettings('tags.toasts.renameFailed'))
+        await toastTagChangeFailed(message, getIpcErrorCode(err))
+        throw err instanceof Error ? err : new Error(message)
+      }
+    },
+    [renamingTag]
+  )
+
   if (isLoading) {
     return (
       <div className={cn('px-2 py-1.5', className)}>
@@ -592,19 +656,13 @@ export function SidebarTagList({
                     4.5:1 AA floor for small text. The colour no longer changes
                     on hover — `bg-muted` carries the affordance, and the token
                     clears AA on that surface too. */}
-                <button
-                  type="button"
-                  onClick={() => handleToggle(`${CATEGORY_KEY_PREFIX}${group.id}`)}
-                  className="flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold uppercase tracking-wide text-sidebar-section-heading hover:bg-muted transition-colors"
-                  aria-label={isGroupExpanded ? t('action.collapse') : t('action.expand')}
-                >
-                  {isGroupExpanded ? (
-                    <ChevronDown className="size-2.5 shrink-0" />
-                  ) : (
-                    <ChevronRight className="size-2.5 shrink-0 rtl:rotate-180" />
-                  )}
-                  <span className="truncate">{group.name}</span>
-                </button>
+                <SidebarTagCategoryHeader
+                  name={group.name}
+                  isExpanded={isGroupExpanded}
+                  canRename={group.id !== UNCATEGORIZED_GROUP_ID}
+                  onToggle={() => handleToggle(`${CATEGORY_KEY_PREFIX}${group.id}`)}
+                  onRename={(nextName) => renameCategory(group.id, nextName)}
+                />
 
                 {isGroupExpanded && (
                   <div data-testid={`tag-group-${group.id}`} className="flex flex-col gap-0.5">
@@ -615,6 +673,7 @@ export function SidebarTagList({
                         expanded={expanded}
                         onToggle={handleToggle}
                         onTagClick={handleTagClick}
+                        onRenameTag={setRenamingTag}
                       />
                     ))}
 
@@ -642,6 +701,16 @@ export function SidebarTagList({
           })
         )}
       </div>
+      {renamingTag !== null && (
+        <TagRenameDialog
+          tag={renamingTag}
+          open={true}
+          onOpenChange={(open) => {
+            if (!open) setRenamingTag(null)
+          }}
+          onSubmit={handleTagRenameSubmit}
+        />
+      )}
     </div>
   )
 }

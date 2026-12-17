@@ -495,29 +495,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f2032f911046de80f0a198e0901378627c33f59ea0ac00e363d481118bd70a53"
 
 [[package]]
-name = "aws-lc-rs"
-version = "1.18.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b281d307588d634de920874890732659e2e7672f72b5e10e81badc1a8a83621e"
-dependencies = [
- "aws-lc-sys",
- "zeroize",
-]
-
-[[package]]
-name = "aws-lc-sys"
-version = "0.45.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9bff6c3b54fad79a2e60b8102caf565819711497c1f5f092f49508e2f5c31b27"
-dependencies = [
- "cc",
- "cmake",
- "dunce",
- "fs_extra",
- "pkg-config",
-]
-
-[[package]]
 name = "axum"
 version = "0.8.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4443,6 +4420,107 @@ dependencies = [
  "memchr",
  "memry-core",
  "memry-desktop",
+ "memry-desktop-kernel",
+ "memry-media",
+ "memry-ml-worker",
+ "memry-test-kit",
+ "memry-web",
+ "mime_guess",
+ "notify",
+ "os_info",
+ "pbkdf2",
+ "percent-encoding",
+ "proptest",
+ "quick-xml 0.42.0",
+ "rcgen",
+ "regex",
+ "reqwest",
+ "rmcp",
+ "rusqlite",
+ "rustls",
+ "rustls-native-certs",
+ "rustls-platform-verifier",
+ "rustls-webpki",
+ "rusty-leveldb",
+ "same-file",
+ "secret-service",
+ "security-framework",
+ "serde",
+ "serde_json",
+ "sha1",
+ "sha2 0.11.0",
+ "snap",
+ "specta",
+ "subtle",
+ "tempfile",
+ "thiserror 2.0.20",
+ "tokio",
+ "tokio-rustls",
+ "tokio-tungstenite",
+ "tokio-util",
+ "tracing",
+ "tracing-appender",
+ "tracing-subscriber",
+ "trash",
+ "unicode-normalization",
+ "unicode-segmentation",
+ "url",
+ "uuid",
+ "webpki-root-certs",
+ "windows",
+ "windows-native-keyring-store",
+ "wreq",
+ "wreq-util",
+ "x509-parser",
+ "xattr",
+ "yrs",
+ "zbus",
+ "zbus-secret-service-keyring-store",
+ "zeroize",
+ "zip 9.0.5",
+]
+
+[[package]]
+name = "memry-desktop-kernel"
+version = "0.0.0"
+dependencies = [
+ "aes",
+ "aes-gcm",
+ "aho-corasick",
+ "apple-native-keyring-store",
+ "async-trait",
+ "axum",
+ "base64 0.22.1",
+ "cbc",
+ "chrono",
+ "chrono-tz",
+ "comrak",
+ "criterion",
+ "dirs 7.0.0",
+ "encoding_rs",
+ "flate2",
+ "futures-util",
+ "gethostname",
+ "hex",
+ "hmac",
+ "html5ever 0.40.1",
+ "http-body-util",
+ "hyper",
+ "hyper-util",
+ "iana-time-zone",
+ "icu_decimal",
+ "icu_locale",
+ "icu_plurals",
+ "if-watch",
+ "image",
+ "jiff",
+ "keyring-core",
+ "libc",
+ "markup5ever 0.40.0",
+ "md-5",
+ "memchr",
+ "memry-core",
+ "memry-desktop-kernel",
  "memry-media",
  "memry-ml-worker",
  "memry-test-kit",
@@ -6632,7 +6710,6 @@ version = "0.23.46"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "48e13bd8c0e9365c43cfa5c9e8f9ad49d3c8444926c9aac819e0e4dc503c8fdf"
 dependencies = [
- "aws-lc-rs",
  "log",
  "once_cell",
  "ring",
@@ -6696,7 +6773,6 @@ version = "0.103.15"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f3c3cf1d8b1e7d4927e2d154c3fcb02979afb9939629c62cd9048d4f07b60ac2"
 dependencies = [
- "aws-lc-rs",
  "ring",
  "rustls-pki-types",
  "untrusted",

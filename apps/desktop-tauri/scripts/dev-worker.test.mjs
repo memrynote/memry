@@ -103,7 +103,7 @@ describe('segmentPattern', () => {
 })
 
 describe('workerBuild', () => {
-  it('runs cargo from crates/ so its .cargo/config.toml applies', () => {
+  it('runs cargo from crates/ (the workspace root) where repo-root .cargo/config.toml applies', () => {
     const crates = resolve(fileURLToPath(new URL('../../../crates', import.meta.url)))
     const build = workerBuild(['--features', 'native'])
     assert.equal(build.cwd, crates)
@@ -116,5 +116,12 @@ describe('workerBuild', () => {
       '--features',
       'native'
     ])
+  })
+
+  it('uses the bootstrap profile only when MEMRY_BOOTSTRAP_BENCH=1', () => {
+    const normal = workerBuild(['--features', 'native'], { MEMRY_BOOTSTRAP_BENCH: '0' })
+    assert.equal(normal.args.includes('--profile'), false)
+    const bench = workerBuild(['--features', 'native'], { MEMRY_BOOTSTRAP_BENCH: '1' })
+    assert.deepEqual(bench.args.slice(-2), ['--profile', 'bootstrap'])
   })
 })

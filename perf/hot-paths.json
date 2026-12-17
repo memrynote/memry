@@ -73,8 +73,8 @@
       "parity": "inv01#8",
       "ownerStep": 12,
       "ownerIssue": 3529,
-      "corpus": "a 12 KB note (crates/memry-desktop/src/vault/writeback/tests/perf.rs)",
-      "harness": "cargo test -p memry-desktop --release writeback_perf -- --ignored --nocapture",
+      "corpus": "a 12 KB note (crates/memry-desktop-kernel/src/vault/writeback/tests/perf.rs)",
+      "harness": "cargo test -p memry-desktop-kernel --release writeback_perf -- --ignored --nocapture",
       "harnessGap": "no Electron producer for the same pass yet (#3558 stage 41b)",
       "budgets": [
         {

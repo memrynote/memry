@@ -15,7 +15,7 @@ use crate::domain::calendar_items::zone::{LocalZone, all_day_range};
 use crate::storage::repositories::instants;
 
 const PRODID: &str = "-//memrynote//Calendar//EN";
-const MEMRY_SOURCE: &str = "X-MEMRY-SOURCE-ID";
+pub(super) const MEMRY_SOURCE: &str = "X-MEMRY-SOURCE-ID";
 const MEMRY_SOURCE_TYPE: &str = "X-MEMRY-SOURCE-TYPE";
 const MEANINGFUL: [&str; 7] = [
     "DTSTART", "DTEND", "DURATION", "RRULE", "EXDATE", "SUMMARY", "LOCATION",

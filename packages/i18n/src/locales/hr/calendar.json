@@ -87,7 +87,24 @@
     "remove-from-project": "Ukloni iz projekta „{project}”",
     "project-update-failed": "Nije moguće ažurirati projekt događaja",
     "color": "Boja",
-    "default-color": "Zadana boja"
+    "default-color": "Zadana boja",
+    "reminders": "Reminders",
+    "add-reminder": "Add reminder",
+    "remove-reminder": "Remove reminder",
+    "no-reminder": "No reminder",
+    "reminder-at-start": "At time of event",
+    "reminder-minutes-before": "{minutes, plural, one {# minute before} other {# minutes before}}",
+    "reminder-hours-before": "{hours, plural, one {# hour before} other {# hours before}}",
+    "reminder-days-before": "{days, plural, one {# day before} other {# days before}}"
+  },
+  "alert": {
+    "startingNow": "Starting now",
+    "startsInMinutes": "Starts in {minutes, plural, one {# minute} other {# minutes}}",
+    "startsInHours": "Starts in {hours, plural, one {# hour} other {# hours}}",
+    "startsInDays": "Starts in {days, plural, one {# day} other {# days}}",
+    "view": "View",
+    "snooze": "Snooze",
+    "dismiss": "Dismiss"
   },
   "delete-dialog": {
     "title": "Izbrisati događaj?",
@@ -383,6 +400,37 @@
       "monthly": "{count, plural, =1 {Ponavlja se svaki mjesec} one {Ponavlja se svaki # mjesec} few {Ponavlja se svaka # mjeseca} other {Ponavlja se svakih # mjeseci}}",
       "yearly": "{count, plural, =1 {Ponavlja se svake godine} one {Ponavlja se svake # godine} few {Ponavlja se svake # godine} other {Ponavlja se svakih # godina}}",
       "other": "Ponavlja se"
+    }
+  },
+  "series": {
+    "repeat": "Ponavljanje",
+    "customRule": "Postavljeno u drugoj aplikaciji. Odaberite novo ponavljanje da ga zamijenite.",
+    "scope": {
+      "editTitle": "Uredi ponavljajući događaj",
+      "moveTitle": "Premjesti ponavljajući događaj",
+      "deleteTitle": "Izbriši ponavljajući događaj",
+      "editDescription": "Primijeni promjene na",
+      "deleteDescription": "Izbriši",
+      "this": "Ovaj događaj",
+      "following": "Ovaj i sljedeći događaji",
+      "all": "Svi događaji",
+      "thisUnavailable": {
+        "repeatChanged": "Novo ponavljanje primjenjuje se na ovaj i sljedeće događaje ili na sve.",
+        "provider": "Ovaj događaj je u Google ili CalDAV kalendaru, koji ne može promijeniti jedan događaj u nizu. Primijenite promjenu na ovaj i sljedeće događaje ili na sve."
+      }
+    },
+    "errors": {
+      "saveFailed": "Ponavljajući događaj nije moguće spremiti. Pokušajte ponovno.",
+      "deleteFailed": "Ponavljajući događaj nije moguće izbrisati. Pokušajte ponovno."
+    }
+  },
+  "taskOccurrence": {
+    "changeDateTime": "Promijeni rok i vrijeme: {when}",
+    "changeTime": "Promijeni vrijeme: {when}",
+    "timeOnlyHint": "Vrijeme vrijedi za svako ponavljanje ovog zadatka.",
+    "undo": "Ponovno zakaži ponavljajući zadatak",
+    "errors": {
+      "couldNotSchedule": "Ponavljajući zadatak nije moguće ponovno zakazati. Pokušajte ponovno."
     }
   },
   "providers": {

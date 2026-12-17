@@ -4,9 +4,7 @@
 //! record of it afterwards ([`record`]). Paths, file text and refusals are the app's.
 
 use memry_core::domain::note_list::ListedNote;
-use memry_core::markdown::frontmatter::{
-    YamlMap, YamlValue, is_js_whitespace, js_trim, parse_markdown_note,
-};
+use memry_core::markdown::frontmatter::{YamlMap, YamlValue, parse_markdown_note};
 use memry_desktop::notes::create::NewNoteFile;
 use memry_desktop::notes::frontmatter::{is_reserved_key, user_properties};
 use memry_desktop::notes::local_only::{self, LocalOnlyError};
@@ -243,21 +241,13 @@ pub fn update(
         YamlValue::Map(map) => (**map).clone(),
         _ => YamlMap::new(),
     };
-    // An append changes only the end of the note: its text goes on a line of its own after a
-    // body that is not all white space, and only the end is trimmed, so an indented first line
-    // keeps its indentation (#7727). The TypeScript trimmed both ends (`notes.ts:367`).
-    let content = edit.content.map(str::to_owned).or_else(|| {
-        edit.append
-            .filter(|append| !append.is_empty())
-            .map(|append| match js_trim(&parsed.content) {
-                "" => append.to_owned(),
-                _ => format!("{}\n{append}", parsed.content),
-            })
-            .map(|joined| joined.trim_end_matches(is_js_whitespace).to_owned())
-    });
+    // An append's text joins the body the note's write turn reads, never `parsed` (#7733).
+    let append = edit
+        .append
+        .filter(|append| edit.content.is_none() && !append.is_empty());
     let input = NoteUpdateInput {
         id: row.id.clone(),
-        content,
+        content: edit.content.or(append).map(str::to_owned),
         header_tags: edit
             .tags
             .and_then(|wanted| tag_edit(&tags(&frontmatter), wanted)),
@@ -269,10 +259,11 @@ pub fn update(
         ..NoteUpdateInput::default()
     };
     if input.content.is_some() || input.header_tags.is_some() || input.frontmatter.is_some() {
-        writer
-            .notes
-            .update(&writer.open, input)
-            .map_err(notes_error)?;
+        match append {
+            Some(_) => writer.notes.update_appending_line(&writer.open, input),
+            None => writer.notes.update(&writer.open, input),
+        }
+        .map_err(notes_error)?;
     }
     reread(vault, &row.id)
 }

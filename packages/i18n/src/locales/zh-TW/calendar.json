@@ -87,7 +87,24 @@
     "remove-from-project": "從「{project}」移除",
     "project-update-failed": "無法更新活動的專案",
     "color": "顏色",
-    "default-color": "預設顏色"
+    "default-color": "預設顏色",
+    "reminders": "Reminders",
+    "add-reminder": "Add reminder",
+    "remove-reminder": "Remove reminder",
+    "no-reminder": "No reminder",
+    "reminder-at-start": "At time of event",
+    "reminder-minutes-before": "{minutes, plural, one {# minute before} other {# minutes before}}",
+    "reminder-hours-before": "{hours, plural, one {# hour before} other {# hours before}}",
+    "reminder-days-before": "{days, plural, one {# day before} other {# days before}}"
+  },
+  "alert": {
+    "startingNow": "Starting now",
+    "startsInMinutes": "Starts in {minutes, plural, one {# minute} other {# minutes}}",
+    "startsInHours": "Starts in {hours, plural, one {# hour} other {# hours}}",
+    "startsInDays": "Starts in {days, plural, one {# day} other {# days}}",
+    "view": "View",
+    "snooze": "Snooze",
+    "dismiss": "Dismiss"
   },
   "delete-dialog": {
     "title": "刪除活動？",
@@ -383,6 +400,37 @@
       "monthly": "{count, plural, =1 {每月重複} other {每 # 個月重複}}",
       "yearly": "{count, plural, =1 {每年重複} other {每 # 年重複}}",
       "other": "重複"
+    }
+  },
+  "series": {
+    "repeat": "重複",
+    "customRule": "已在其他 App 中設定。選擇新的重複規則即可取代。",
+    "scope": {
+      "editTitle": "編輯重複活動",
+      "moveTitle": "移動重複活動",
+      "deleteTitle": "刪除重複活動",
+      "editDescription": "將變更套用至",
+      "deleteDescription": "刪除",
+      "this": "此活動",
+      "following": "此活動及後續活動",
+      "all": "所有活動",
+      "thisUnavailable": {
+        "repeatChanged": "新的重複規則會套用至此活動及後續活動，或所有活動。",
+        "provider": "此活動位於 Google 或 CalDAV 行事曆中，無法單獨變更系列中的某一個活動。請將變更套用至此活動及後續活動，或所有活動。"
+      }
+    },
+    "errors": {
+      "saveFailed": "無法儲存重複活動。請再試一次。",
+      "deleteFailed": "無法刪除重複活動。請再試一次。"
+    }
+  },
+  "taskOccurrence": {
+    "changeDateTime": "變更截止日期和時間：{when}",
+    "changeTime": "變更時間：{when}",
+    "timeOnlyHint": "此時間適用於這項工作的每一次重複。",
+    "undo": "重新安排重複工作",
+    "errors": {
+      "couldNotSchedule": "無法重新安排重複工作。請再試一次。"
     }
   },
   "providers": {

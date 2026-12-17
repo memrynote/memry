@@ -739,7 +739,7 @@ neither list is a wire constraint on the other.
   lacks, and push the deletes
   (`apps/desktop/src/main/tags/merge-definitions.ts:40-105`,
   `crates/memry-core/src/domain/tag_identity.rs:30-113`,
-  `crates/memry-desktop/src/tasks/defaults.rs:18-71`). The merge reads an
+  `crates/memry-desktop-kernel/src/tasks/defaults.rs:18-71`). The merge reads an
   absent `colorAuthored` as not authored, as Electron's column stores it
   (`apps/desktop/src/main/sync/item-handlers/tag-definition-handler.ts:139`,
   `crates/memry-core/src/domain/tag_identity.rs:115-122`). iOS reads the
@@ -903,9 +903,9 @@ down here.
 
 On desktop a folder **is a directory on disk**. The Tauri desktop moves that
 directory whole on a rename
-(`crates/memry-desktop/src/notes/folder_move.rs:326-330`) and sends it to the
+(`crates/memry-desktop-kernel/src/notes/folder_move.rs:326-330`) and sends it to the
 trash on a delete, its notes with it
-(`crates/memry-desktop/src/notes/folder_delete.rs:170-174`, `:208`); the
+(`crates/memry-desktop-kernel/src/notes/folder_delete.rs:170-174`, `:208`); the
 Electron desktop (frozen) used `fs.rename` and `rm -rf`. Everything inside
 therefore follows implicitly, because a note's `folderPath` is where its file
 sits rather than an independent field.
@@ -979,14 +979,25 @@ already optional.
 (`packages/contracts/src/settings-sync.ts:113-116`; chapter 06 §6.9).
 
 **The `calendar` group** (spec 007 D3a) carries `weekStartDay`,
-`showNotesOnCalendar`, `defaultWriteTarget` (`{ provider, remoteCalendarId }`, or
-`null` for none), `google.{defaultTargetCalendarId, onboardingCompleted,
+`showNotesOnCalendar`, `defaultEventReminderMinutes` (integer minutes before
+event start, `0..=40320`, or `null` for no default), `notifyExternalEvents`
+(boolean, default `false`), `defaultWriteTarget` (`{ provider, remoteCalendarId }`,
+or `null` for none), `google.{defaultTargetCalendarId, onboardingCompleted,
 promoteConfirmDismissed, pushEventsToGoogle, agentReadEventsConsent}` and
 `<provider>.{agentReadEventsConsent, pushEventsToProvider}` for other providers,
 one field clock per leaf (`calendar.google.pushEventsToGoogle`). Every key is
 optional, and the group accepts provider keys it does not name. Device-local
 and never here: the desktop day-panel click settings, the `apple-eventkit`
 group, provider credentials and cursors.
+
+**The `reminders` group** carries `notificationsEnabled` (boolean, default
+`true`) and `repeatIntervalMinutes` (number in minutes, `5 | 10 | 15 | 30 | 60`
+on local write, or `null` for off, default `null`), one field clock per leaf
+(`reminders.notificationsEnabled`, `reminders.repeatIntervalMinutes`)
+(`packages/contracts/src/settings-sync.ts`, `packages/contracts/src/settings-schemas.ts`).
+Every key is optional and `catchall` preserves unknown keys written by newer
+builds. A build that predates the group strips it on parse and echoes the field
+clocks it received, so the merge keeps the newer device's values (§6.9.0).
 
 **The `features` group** carries the per-vault module toggles `home`, `inbox`,
 `journal`, `tasks`, `calendar`, `graph` and `spatialCanvas`, each a boolean with
@@ -1044,7 +1055,7 @@ no device has clocked that path and no value is present, as the Electron desktop
 desktop's write path stores the whole group, so it is never seeded and cannot
 overwrite another device's choice. The Rust core runs the same rule on desktop's
 vault open (`crates/memry-core/src/domain/app_settings/mod.rs:248-338`,
-`crates/memry-desktop/src/settings.rs:105-124`).
+`crates/memry-desktop-kernel/src/settings.rs:105-124`).
 
 ### 13.7.14 `filter` — `packages/contracts/src/sync-payloads.ts:93-105`
 
@@ -1188,6 +1199,13 @@ the remote omits is read as the local value before `mergeFields`; a side with no
 use presence, and the stored field clocks are the remote's or seeded from its
 clock. A create ticks every field clock; an update ticks the changed fields only
 (never `targetCalendarId`), and re-saving the same colour is not a change.
+
+Ending a repeat writes `recurrenceRule: {}` (an object without `rrule`) and
+`recurrenceExceptions: []`, because the apply rule reads a `null` as "keep"; every reader
+treats a `recurrenceRule` without a string `rrule` as not repeating
+(`crates/memry-desktop/src/calendar/service.rs:103-109`,
+`crates/memry-core/src/domain/calendar_items/write.rs:281-286`,
+`crates/memry-core/src/domain/calendar_items/event_series.rs:31-36`).
 
 ### 13.7.18 `calendar_external_event` — `packages/contracts/src/sync-payloads.ts:578-602`
 

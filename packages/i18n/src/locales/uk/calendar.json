@@ -87,7 +87,24 @@
     "remove-from-project": "Прибрати з «{project}»",
     "project-update-failed": "Не вдалося оновити проєкт події",
     "color": "Колір",
-    "default-color": "Колір за замовчуванням"
+    "default-color": "Колір за замовчуванням",
+    "reminders": "Reminders",
+    "add-reminder": "Add reminder",
+    "remove-reminder": "Remove reminder",
+    "no-reminder": "No reminder",
+    "reminder-at-start": "At time of event",
+    "reminder-minutes-before": "{minutes, plural, one {# minute before} other {# minutes before}}",
+    "reminder-hours-before": "{hours, plural, one {# hour before} other {# hours before}}",
+    "reminder-days-before": "{days, plural, one {# day before} other {# days before}}"
+  },
+  "alert": {
+    "startingNow": "Starting now",
+    "startsInMinutes": "Starts in {minutes, plural, one {# minute} other {# minutes}}",
+    "startsInHours": "Starts in {hours, plural, one {# hour} other {# hours}}",
+    "startsInDays": "Starts in {days, plural, one {# day} other {# days}}",
+    "view": "View",
+    "snooze": "Snooze",
+    "dismiss": "Dismiss"
   },
   "delete-dialog": {
     "title": "Видалити подію?",
@@ -383,6 +400,37 @@
       "monthly": "{count, plural, =1 {Повторюється щомісяця} one {Повторюється кожні # місяць} few {Повторюється кожні # місяці} many {Повторюється кожні # місяців} other {Повторюється кожні # місяця}}",
       "yearly": "{count, plural, =1 {Повторюється щороку} one {Повторюється кожні # рік} few {Повторюється кожні # роки} many {Повторюється кожні # років} other {Повторюється кожні # року}}",
       "other": "Повторюється"
+    }
+  },
+  "series": {
+    "repeat": "Повтор",
+    "customRule": "Задано в іншому застосунку. Виберіть новий повтор, щоб замінити його.",
+    "scope": {
+      "editTitle": "Редагувати подію, що повторюється",
+      "moveTitle": "Перемістити подію, що повторюється",
+      "deleteTitle": "Видалити подію, що повторюється",
+      "editDescription": "Застосувати зміни до",
+      "deleteDescription": "Видалити",
+      "this": "Ця подія",
+      "following": "Ця й наступні події",
+      "all": "Усі події",
+      "thisUnavailable": {
+        "repeatChanged": "Новий повтор застосовується до цієї й наступних подій або до всіх подій.",
+        "provider": "Ця подія в календарі Google або CalDAV, який не може змінити одну подію серії окремо. Застосуйте зміну до цієї й наступних подій або до всіх подій."
+      }
+    },
+    "errors": {
+      "saveFailed": "Не вдалося зберегти подію, що повторюється. Спробуйте ще раз.",
+      "deleteFailed": "Не вдалося видалити подію, що повторюється. Спробуйте ще раз."
+    }
+  },
+  "taskOccurrence": {
+    "changeDateTime": "Змінити термін і час: {when}",
+    "changeTime": "Змінити час: {when}",
+    "timeOnlyHint": "Час застосовується до кожного повтору цього завдання.",
+    "undo": "Перенести завдання, що повторюється",
+    "errors": {
+      "couldNotSchedule": "Не вдалося перенести завдання, що повторюється. Спробуйте ще раз."
     }
   },
   "providers": {

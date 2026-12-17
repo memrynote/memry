@@ -42,7 +42,8 @@ One **logical** change per commit. Use the atomic-commit skill (`/atomic-commit`
 
 Use `gh pr create` to keep formatting clean. On a pull request, these checks run:
 
-- `Static checks` (`desktop-tauri-ci.yml`): lint, typecheck, format and the repo script checks. The typecheck step also runs `ipc:check` for both desktop apps.
+- `Static checks` (`desktop-tauri-ci.yml`): lint, typecheck, format and the repo script checks. The typecheck step runs the Electron app's `ipc:check` and, for the Tauri app, only the generated-tables check (`ipc:check:tables`).
+- `IPC bindings` (`desktop-tauri-ci.yml`): `pnpm --filter @memry/desktop-tauri ipc:check`. It builds `memry-tauri-bindings` with cargo and diffs its output against `src/generated/bindings.ts`, so a stale generated binding fails here. `Desktop Tauri CI gate` requires it.
 - `Renderer tests (1/3)` to `(3/3)` (`desktop-tauri-ci.yml`): the desktop-tauri Vitest suite in three shards, plus its script tests and the export-icon check.
 - The `Build` and `E2E` jobs (`desktop-tauri-ci.yml`), on the platforms described below.
 - `Desktop Tauri CI gate` (`desktop-tauri-ci.yml`): fails when any job above failed or was cancelled.
@@ -65,7 +66,7 @@ pnpm --filter @memry/desktop-tauri typecheck   # renderer, Vite config and scrip
 pnpm --filter @memry/desktop-tauri test        # renderer unit tests (Vitest)
 ```
 
-`typecheck` first runs the app's `ipc:check`, which builds the `export-bindings` binary with cargo.
+`typecheck` first runs the app's `ipc:check:tables` (the menu table and the OCR language data), not the Rust bindings. Run `pnpm ipc:check` to build the `export-bindings` binary with cargo and check `src/generated/bindings.ts`; CI runs it in the `IPC bindings` job.
 
 ## Shipping
 

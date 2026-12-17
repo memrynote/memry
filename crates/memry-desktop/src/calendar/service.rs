@@ -7,20 +7,23 @@
 use std::sync::Arc;
 
 use memry_core::api::calendar::VaultCalendar;
-use memry_core::api::calendar_records::{
-    CalendarEventChanges, CalendarEventDraft, CalendarTextChange,
-};
 use memry_core::api::errors::{AuthError, StorageError};
 use memry_core::domain::calendar_items::projection::RangeInput;
 use memry_core::domain::calendar_items::rows::{BindingRow, ExternalEventRow};
+use memry_core::domain::calendar_items::write::{EventPatch, NewEvent};
 use memry_core::storage::repositories::instants;
 use serde::{Deserialize, Deserializer};
+use serde_json::{Value, json};
 
+use super::alerts::reminders_value;
+pub use super::alerts::{CalendarEventReminderOverrideInput, CalendarEventRemindersInput};
+
+use super::series::{log_capped, now, series_zones};
 use super::views::{
     CalendarEventColor, CalendarEventSearchItemView, CalendarEventView, CalendarExternalEventView,
     CalendarLinkedNoteView, CalendarProjectionItemView, CalendarSourceKind, CalendarSourceView,
 };
-use super::zone::system_zone;
+use super::zone::{system_name, system_zone};
 use crate::error::{CoreError, FailureKind};
 use crate::notes::property_definitions::PropertyDefinitions;
 use crate::session::OpenVault;
@@ -56,7 +59,7 @@ impl CoreError for CalendarError {
 }
 
 /// The core's `NotFound` is the handlers' not-found answer; its `Invalid` a refusal.
-fn refused(error: StorageError) -> CalendarError {
+pub(super) fn refused(error: StorageError) -> CalendarError {
     match error {
         StorageError::NotFound { what } => CalendarError::NotFound(what),
         StorageError::Invalid { what } => CalendarError::Invalid(what),
@@ -98,11 +101,13 @@ fn present<'de, D: Deserializer<'de>, T: Deserialize<'de>>(
     Option::<T>::deserialize(deserializer).map(Some)
 }
 
-fn text_change(change: Option<Option<String>>) -> CalendarTextChange {
-    match change {
-        None => CalendarTextChange::Keep,
-        Some(None) => CalendarTextChange::Clear,
-        Some(Some(value)) => CalendarTextChange::Set { value },
+/// A `recurrenceRule` the renderer sent: an object, or `null` to end the repeat, which is
+/// stored as `{}` because a synced `null` keeps the other side's rule.
+fn repeat(rule: Option<Value>) -> Result<Value, CalendarError> {
+    match rule {
+        None => Ok(json!({})),
+        Some(rule @ Value::Object(_)) => Ok(rule),
+        Some(_) => Err(invalid("recurrenceRule is not an object")),
     }
 }
 
@@ -143,8 +148,7 @@ pub struct CalendarSearchInput {
     pub include_external: Option<bool>,
 }
 
-/// `CreateCalendarEventSchema`. `recurrenceRule` and `recurrenceExceptions` are not taken:
-/// the core's event has no field for them, and no renderer path sends them.
+/// `CreateCalendarEventSchema`. `recurrenceExceptions` is not taken: a new series has none.
 #[derive(Debug, Clone, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct CalendarCreateEventInput {
@@ -164,6 +168,11 @@ pub struct CalendarCreateEventInput {
     pub target_calendar_id: Option<String>,
     #[serde(default)]
     pub color: Option<CalendarEventColor>,
+    #[serde(default)]
+    #[specta(type = Option<std::collections::HashMap<String, Value>>)]
+    pub recurrence_rule: Option<Value>,
+    #[serde(default)]
+    pub reminders: Option<CalendarEventRemindersInput>,
 }
 
 /// `UpdateCalendarEventSchema`: an absent key keeps the field, `null` clears it.
@@ -194,6 +203,59 @@ pub struct CalendarUpdateEventInput {
     #[serde(default, deserialize_with = "present")]
     #[specta(type = Option<CalendarEventColor>)]
     pub color: Option<Option<CalendarEventColor>>,
+    /// `null` ends the repeat. `recurrenceExceptions` is not taken: the occurrence writes own it.
+    #[serde(default, deserialize_with = "present")]
+    #[specta(type = Option<std::collections::HashMap<String, Value>>)]
+    pub recurrence_rule: Option<Option<Value>>,
+    #[serde(default, deserialize_with = "present")]
+    #[specta(type = Option<CalendarEventRemindersInput>)]
+    pub reminders: Option<Option<CalendarEventRemindersInput>>,
+}
+
+impl CalendarUpdateEventInput {
+    /// The schema's checks, then the core's patch.
+    pub(super) fn into_patch(self) -> Result<(String, EventPatch), CalendarError> {
+        if self.id.is_empty() {
+            return Err(invalid("an update needs an event id"));
+        }
+        if let Some(text) = &self.title {
+            title(text)?;
+        }
+        at_most(
+            "the description",
+            self.description.clone().flatten().as_deref(),
+            5000,
+        )?;
+        at_most(
+            "the location",
+            self.location.clone().flatten().as_deref(),
+            500,
+        )?;
+        if let Some(start) = &self.start_at {
+            instant("startAt", start)?;
+        }
+        if let Some(Some(end)) = &self.end_at {
+            instant("endAt", end)?;
+        }
+        if self.timezone.as_deref() == Some("") {
+            return Err(invalid("an event needs a time zone"));
+        }
+        let patch = EventPatch {
+            title: self.title,
+            description: self.description,
+            location: self.location,
+            start_at: self.start_at,
+            end_at: self.end_at,
+            timezone: self.timezone,
+            is_all_day: self.is_all_day,
+            target_calendar_id: self.target_calendar_id,
+            color: self.color.map(|c| c.map(CalendarEventColor::name)),
+            recurrence_rule: self.recurrence_rule.map(repeat).transpose()?,
+            reminders: self.reminders.map(reminders_value).transpose()?,
+            ..EventPatch::default()
+        };
+        Ok((self.id, patch))
+    }
 }
 
 /// `ListLinkedNotesSchema.sourceType`.
@@ -231,7 +293,7 @@ impl CalendarService {
         Self { device, settings }
     }
 
-    fn calendar(&self, open: &OpenVault) -> Result<Arc<VaultCalendar>, CalendarError> {
+    pub(super) fn calendar(&self, open: &OpenVault) -> Result<Arc<VaultCalendar>, CalendarError> {
         Ok(self.device.calendar(&open.vault)?)
     }
 
@@ -265,6 +327,8 @@ impl CalendarService {
         let enabled_property_names = self.property_definitions(open)?.calendar_names();
         let settings = self.settings.read_group(Some(open), "calendar")?.value;
         let zone = system_zone(start, end);
+        let calendar = self.calendar(open)?;
+        let event_zones = Some(series_zones(&calendar, &zone.identifier, end)?.named);
         let range = RangeInput {
             start_at: input.start_at,
             end_at: input.end_at,
@@ -280,10 +344,11 @@ impl CalendarService {
             local_timezone: zone.identifier.clone(),
             include_task_occurrences: input.include_task_occurrences.unwrap_or(false),
             now_ms: i64::try_from(crate::telemetry::time::now_ms()).unwrap_or(i64::MAX),
+            event_zones,
         };
-        Ok(self
-            .calendar(open)?
-            .project(range, zone)?
+        let items = calendar.project(range, zone)?;
+        log_capped(&items);
+        Ok(items
             .into_iter()
             .filter_map(CalendarProjectionItemView::from_core)
             .collect())
@@ -343,7 +408,7 @@ impl CalendarService {
         if input.timezone.as_deref() == Some("") {
             return Err(invalid("an event needs a time zone"));
         }
-        let draft = CalendarEventDraft {
+        let event = NewEvent {
             title: input.title,
             description: input.description,
             location: input.location,
@@ -353,8 +418,16 @@ impl CalendarService {
             is_all_day: input.is_all_day.unwrap_or(false),
             target_calendar_id: input.target_calendar_id,
             color: input.color.map(CalendarEventColor::name),
+            recurrence_rule: input.recurrence_rule.map(|r| repeat(Some(r))).transpose()?,
+            reminders: input
+                .reminders
+                .map(|r| reminders_value(Some(r)))
+                .transpose()?,
         };
-        let created = self.calendar(open)?.create_event(draft).map_err(refused)?;
+        let created = self
+            .calendar(open)?
+            .create_event_full(event)
+            .map_err(refused)?;
         Ok(created.into())
     }
 
@@ -373,52 +446,19 @@ impl CalendarService {
         open: &OpenVault,
         input: CalendarUpdateEventInput,
     ) -> Result<(CalendarEventView, usize), CalendarError> {
-        if input.id.is_empty() {
-            return Err(invalid("an update needs an event id"));
-        }
-        if let Some(text) = &input.title {
-            title(text)?;
-        }
-        at_most(
-            "the description",
-            input.description.clone().flatten().as_deref(),
-            5000,
-        )?;
-        at_most(
-            "the location",
-            input.location.clone().flatten().as_deref(),
-            500,
-        )?;
-        if let Some(start) = &input.start_at {
-            instant("startAt", start)?;
-        }
-        if let Some(Some(end)) = &input.end_at {
-            instant("endAt", end)?;
-        }
-        if input.timezone.as_deref() == Some("") {
-            return Err(invalid("an event needs a time zone"));
-        }
-        let changes = CalendarEventChanges {
-            title: input.title,
-            description: text_change(input.description),
-            location: text_change(input.location),
-            start_at: input.start_at,
-            end_at: text_change(input.end_at),
-            timezone: input.timezone,
-            is_all_day: input.is_all_day,
-            target_calendar_id: text_change(input.target_calendar_id),
-            color: text_change(input.color.map(|c| c.map(CalendarEventColor::name))),
-        };
+        let (id, patch) = input.into_patch()?;
         let (event, changed) = self
             .calendar(open)?
-            .update_event_fields(input.id, changes)
+            .update_event_patch(id, patch)
             .map_err(refused)?;
         Ok((event.into(), changed.len()))
     }
 
     /// `DELETE_EVENT`.
     pub fn delete_event(&self, open: &OpenVault, id: String) -> Result<(), CalendarError> {
-        self.calendar(open)?.delete_event(id).map_err(refused)
+        let calendar = self.calendar(open)?;
+        let zones = series_zones(&calendar, &system_name(), now())?;
+        calendar.delete_event_in(id, zones).map_err(refused)
     }
 
     /// `LIST_LINKED_NOTES`.

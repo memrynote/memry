@@ -97,7 +97,8 @@
       "privacy": "Privacy",
       "startupWindows": "Opstarten en vensters",
       "newNotes": "Nieuwe notities",
-      "sticky": "Sticky"
+      "sticky": "Sticky",
+      "notifications": "Notifications"
     },
     "startup": {
       "launchAtLogin": {
@@ -197,6 +198,30 @@
         "label": "Actief blijven in menubalk na sluiten",
         "error": "Kan de instelling voor actief blijven in de menubalk niet bijwerken"
       }
+    },
+    "notifications": {
+      "enabled": {
+        "label": "Desktop notifications",
+        "description": "Show system banners when reminders and calendar alerts are due."
+      },
+      "repeat": {
+        "label": "Repeat notifications",
+        "description": "Re-notify until you dismiss, snooze, or handle the item.",
+        "options": {
+          "off": "Off",
+          "minutes": "Every {minutes} minutes",
+          "hour": "Every hour"
+        }
+      },
+      "test": {
+        "label": "Test notification",
+        "description": "Send a sample reminder banner to check system permissions.",
+        "button": "Send test",
+        "sent": "Test notification sent",
+        "sentHint": "If you didn't see it, check your system notification settings.",
+        "unsupported": "Desktop notifications are not supported on this system."
+      },
+      "error": "Failed to update notification settings"
     },
     "fileCreation": {
       "createInSelectedFolder": {
@@ -699,6 +724,16 @@
       "description": "Toon elke notitie in de agenda als item voor de hele dag op de dag waarop deze is gemaakt",
       "error": "Kan de instelling “Notities tonen in agenda” niet bijwerken"
     },
+    "defaultEventReminder": {
+      "label": "Default event reminder",
+      "description": "Pre-filled alert for new calendar events.",
+      "error": "Failed to update default event reminder"
+    },
+    "notifyExternalEvents": {
+      "label": "External calendar alerts",
+      "description": "Show Memry notifications for events synced from external calendars.",
+      "error": "Failed to update external calendar alerts"
+    },
     "options": {
       "openJournal": "Dagboek openen",
       "openCalendar": "Agenda openen",
@@ -926,6 +961,7 @@
     "v2": {
       "groups": {
         "layout": "Indeling",
+        "notifications": "Notifications",
         "connected": "Verbonden agenda’s"
       },
       "addCalendar": "Agenda toevoegen",
@@ -1370,10 +1406,10 @@
       "keySaveError": "Kan de OpenAI-sleutel niet opslaan"
     },
     "embedding": {
-      "load": "Model laden",
       "loaded": "Geladen",
       "loading": "Laden",
       "downloadLoad": "Model downloaden en laden",
+      "load": "Model laden",
       "downloadingModel": "Model downloaden…",
       "loadingModel": "Model laden…",
       "loadSuccess": "Model succesvol geladen",

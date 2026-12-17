@@ -22,7 +22,7 @@ The Electron app launches with hot reload.
 ## Run the Tauri desktop app
 
 The Tauri v2 app in `apps/desktop-tauri` runs next to the Electron app until the cutover, so `pnpm dev` still starts Electron.
-On top of Node and pnpm it needs the Rust toolchain pinned in [`crates/rust-toolchain.toml`](../crates/rust-toolchain.toml)
+On top of Node and pnpm it needs the Rust toolchain pinned in [`rust-toolchain.toml`](../rust-toolchain.toml)
 and native build tools. [`apps/docs/src/contribute/desktop-tauri.md`](../apps/docs/src/contribute/desktop-tauri.md)
 lists the prerequisites for each OS.
 

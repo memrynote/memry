@@ -94,6 +94,7 @@ fn editability(db: &Db, calendar_id: &str) -> Editability {
         local_timezone: "UTC".into(),
         include_task_occurrences: false,
         now_ms: NOW,
+        event_zones: None,
     };
     db.call_blocking(move |conn| projection::range(conn, &FixedZone(0), &input))
         .expect("range")

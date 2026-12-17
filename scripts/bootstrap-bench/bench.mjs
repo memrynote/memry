@@ -356,9 +356,8 @@ async function runTauri(proxy) {
     MEMRY_DEVICE: deviceId,
     TAURI_WEBDRIVER_PORT: values['cdp-port'],
     SYNC_SERVER_URL: proxy.url,
-    // An optimised core: the dev profile leaves memry-core unoptimised, which no user runs, and
-    // the e2e feature (WebDriver, the control file) refuses a release build.
-    CARGO_PROFILE_DEV_OPT_LEVEL: '3'
+    // beforeDevCommand builds the worker next to the app.
+    MEMRY_BOOTSTRAP_BENCH: '1'
   }
   let child = null
   let waited
@@ -378,7 +377,18 @@ async function runTauri(proxy) {
     )
     child = spawn(
       'pnpm',
-      ['exec', 'tauri', 'dev', '--features', 'e2e', '--config', 'src-tauri/tauri.e2e.conf.json'],
+      [
+        'exec',
+        'tauri',
+        'dev',
+        '--features',
+        'e2e',
+        '--config',
+        'src-tauri/tauri.e2e.conf.json',
+        '--',
+        '--profile',
+        'bootstrap'
+      ],
       { cwd: appDir, env, detached: true, stdio: ['pipe', devLog, devLog] }
     )
     console.log(

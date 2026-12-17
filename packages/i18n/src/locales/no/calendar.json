@@ -87,7 +87,24 @@
     "remove-from-project": "Fjern fra {project}",
     "project-update-failed": "Kunne ikke oppdatere prosjektet for hendelsen",
     "color": "Farge",
-    "default-color": "Standardfarge"
+    "default-color": "Standardfarge",
+    "reminders": "Reminders",
+    "add-reminder": "Add reminder",
+    "remove-reminder": "Remove reminder",
+    "no-reminder": "No reminder",
+    "reminder-at-start": "At time of event",
+    "reminder-minutes-before": "{minutes, plural, one {# minute before} other {# minutes before}}",
+    "reminder-hours-before": "{hours, plural, one {# hour before} other {# hours before}}",
+    "reminder-days-before": "{days, plural, one {# day before} other {# days before}}"
+  },
+  "alert": {
+    "startingNow": "Starting now",
+    "startsInMinutes": "Starts in {minutes, plural, one {# minute} other {# minutes}}",
+    "startsInHours": "Starts in {hours, plural, one {# hour} other {# hours}}",
+    "startsInDays": "Starts in {days, plural, one {# day} other {# days}}",
+    "view": "View",
+    "snooze": "Snooze",
+    "dismiss": "Dismiss"
   },
   "delete-dialog": {
     "title": "Vil du slette hendelsen?",
@@ -383,6 +400,37 @@
       "monthly": "{count, plural, one {Gjentas hver måned} other {Gjentas hver #. måned}}",
       "yearly": "{count, plural, one {Gjentas hvert år} other {Gjentas hvert #. år}}",
       "other": "Gjentas"
+    }
+  },
+  "series": {
+    "repeat": "Gjenta",
+    "customRule": "Angitt i en annen app. Velg en ny gjentakelse for å erstatte den.",
+    "scope": {
+      "editTitle": "Rediger gjentakende hendelse",
+      "moveTitle": "Flytt gjentakende hendelse",
+      "deleteTitle": "Slett gjentakende hendelse",
+      "editDescription": "Bruk endringene på",
+      "deleteDescription": "Slett",
+      "this": "Denne hendelsen",
+      "following": "Denne og følgende hendelser",
+      "all": "Alle hendelser",
+      "thisUnavailable": {
+        "repeatChanged": "En ny gjentakelse gjelder for denne og følgende hendelser, eller for alle.",
+        "provider": "Denne hendelsen ligger i en Google- eller CalDAV-kalender, som ikke kan endre én enkelt hendelse i en serie. Bruk endringen på denne og følgende hendelser, eller på alle."
+      }
+    },
+    "errors": {
+      "saveFailed": "Kunne ikke lagre den gjentakende hendelsen. Prøv igjen.",
+      "deleteFailed": "Kunne ikke slette den gjentakende hendelsen. Prøv igjen."
+    }
+  },
+  "taskOccurrence": {
+    "changeDateTime": "Endre frist og klokkeslett: {when}",
+    "changeTime": "Endre klokkeslett: {when}",
+    "timeOnlyHint": "Klokkeslettet gjelder for hver gjentakelse av denne oppgaven.",
+    "undo": "Planlegg gjentakende oppgave på nytt",
+    "errors": {
+      "couldNotSchedule": "Kunne ikke planlegge den gjentakende oppgaven på nytt. Prøv igjen."
     }
   },
   "providers": {

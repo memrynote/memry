@@ -195,6 +195,21 @@ pub struct CalendarProjectionItemView {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[specta(optional)]
     pub task: Option<CalendarTaskMetaView>,
+    /// One occurrence of a repeating memrynote event: its series and original start.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub event_occurrence: Option<CalendarEventOccurrenceView>,
+}
+
+/// `CalendarProjectionItem.eventOccurrence`: what an occurrence edit or delete names.
+#[derive(Debug, Clone, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct CalendarEventOccurrenceView {
+    pub series_id: String,
+    pub original_start_time: String,
+    /// The series goes out to Google or CalDAV: an edit or move reaches this and following
+    /// occurrences or all of them, never this one alone.
+    pub writes_to_provider: bool,
 }
 
 impl CalendarProjectionItemView {
@@ -255,6 +270,11 @@ impl CalendarProjectionItemView {
                 project_id: t.project_id,
                 status_id: t.status_id,
                 is_completed: t.is_completed,
+            }),
+            event_occurrence: item.occurrence.map(|o| CalendarEventOccurrenceView {
+                series_id: o.series_id,
+                original_start_time: o.original_start_time,
+                writes_to_provider: o.writes_to_provider,
             }),
         })
     }

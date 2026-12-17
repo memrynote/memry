@@ -87,7 +87,24 @@
     "remove-from-project": "Quitar de {project}",
     "project-update-failed": "No se pudo actualizar el proyecto del evento",
     "color": "Color",
-    "default-color": "Color predeterminado"
+    "default-color": "Color predeterminado",
+    "reminders": "Reminders",
+    "add-reminder": "Add reminder",
+    "remove-reminder": "Remove reminder",
+    "no-reminder": "No reminder",
+    "reminder-at-start": "At time of event",
+    "reminder-minutes-before": "{minutes, plural, one {# minute before} other {# minutes before}}",
+    "reminder-hours-before": "{hours, plural, one {# hour before} other {# hours before}}",
+    "reminder-days-before": "{days, plural, one {# day before} other {# days before}}"
+  },
+  "alert": {
+    "startingNow": "Starting now",
+    "startsInMinutes": "Starts in {minutes, plural, one {# minute} other {# minutes}}",
+    "startsInHours": "Starts in {hours, plural, one {# hour} other {# hours}}",
+    "startsInDays": "Starts in {days, plural, one {# day} other {# days}}",
+    "view": "View",
+    "snooze": "Snooze",
+    "dismiss": "Dismiss"
   },
   "delete-dialog": {
     "title": "¿Eliminar evento?",
@@ -383,6 +400,37 @@
       "monthly": "{count, plural, one {Se repite cada mes} other {Se repite cada # meses}}",
       "yearly": "{count, plural, one {Se repite cada año} other {Se repite cada # años}}",
       "other": "Se repite"
+    }
+  },
+  "series": {
+    "repeat": "Repetir",
+    "customRule": "Definido en otra app. Elige una nueva repetición para reemplazarlo.",
+    "scope": {
+      "editTitle": "Editar evento recurrente",
+      "moveTitle": "Mover evento recurrente",
+      "deleteTitle": "Eliminar evento recurrente",
+      "editDescription": "Aplicar los cambios a",
+      "deleteDescription": "Eliminar",
+      "this": "Solo este evento",
+      "following": "Este y los siguientes eventos",
+      "all": "Todos los eventos",
+      "thisUnavailable": {
+        "repeatChanged": "Una nueva repetición se aplica a este y los siguientes eventos, o a todos.",
+        "provider": "Este evento está en un calendario de Google o CalDAV, que no puede cambiar un solo evento de una serie. Aplica el cambio a este y los siguientes eventos, o a todos."
+      }
+    },
+    "errors": {
+      "saveFailed": "No se pudo guardar el evento recurrente. Inténtalo de nuevo.",
+      "deleteFailed": "No se pudo eliminar el evento recurrente. Inténtalo de nuevo."
+    }
+  },
+  "taskOccurrence": {
+    "changeDateTime": "Cambiar fecha y hora de vencimiento: {when}",
+    "changeTime": "Cambiar hora: {when}",
+    "timeOnlyHint": "La hora se aplica a todas las repeticiones de esta tarea.",
+    "undo": "Reprogramar tarea recurrente",
+    "errors": {
+      "couldNotSchedule": "No se pudo reprogramar la tarea recurrente. Inténtalo de nuevo."
     }
   },
   "providers": {
