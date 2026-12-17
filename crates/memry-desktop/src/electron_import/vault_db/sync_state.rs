@@ -3,25 +3,22 @@
 //! written outside it; a test pins the list against Electron's current writers. A key the list
 //! does not match is reported (`unknownSyncStateKeys`) and the import carries on, as Electron
 //! ignores a key it does not read: it can come from a newer Electron, or from a writer the list
-//! missed.
+//! missed. A skipped key whose value holds state the core has no home for (a case twin hold) is
+//! reported under its [`Omission`], which the import notice warns about.
 //!
 //! The `sync_state` table's importer ([`import`]) reads every row: a carried key's handler
 //! parses its value as Electron reads it into [`ImportSyncState`], which the core writes in one
 //! transaction (`storage::import::sync_state` names each key's core owner). Stage check 5
 //! re-plans the source and compares the staged state ([`mismatches`]).
 
-use std::collections::BTreeMap;
-
 use memry_core::protocol::types::Declaration;
-use memry_core::storage::import::{
-    ImportQuarantined, ImportRecordCursor, ImportRefused, ImportSyncState, ImportWriter,
-};
+use memry_core::storage::import::{ImportRecordCursor, ImportSyncState, ImportWriter};
 use rusqlite::types::ValueRef;
 use rusqlite::{Connection, OptionalExtension};
-use serde::Deserialize;
 use serde_json::Value;
 
 use super::journal_day_merges::journal_day_merge;
+use super::sync_state_ledgers::{declined_sync_refs, quarantined_items, schema_invalid_items};
 
 use super::source::source_error;
 use super::tables::records::malformed;
@@ -46,12 +43,25 @@ pub enum Carried {
 /// Parses one key's value into the plan, as Electron reads it.
 pub type KeyFn = fn(&mut SyncStatePlan, &str) -> Carried;
 
+/// A skipped key whose value can hold state the core has no home for. A value `holds` reads as
+/// such is reported under `report`, which is no `Skip` rule's report name, so the import notice
+/// warns about it; any other value is bookkeeping, reported under the key's report name.
+#[derive(Debug, Clone, Copy)]
+pub struct Omission {
+    pub report: &'static str,
+    pub holds: fn(&str) -> bool,
+}
+
 /// What the import does with a key. A key that carries data names its handler, so a carried key
 /// without one cannot be written.
 #[derive(Debug, Clone, Copy)]
 pub enum KeyRule {
-    /// Dropped into the report.
-    Skip { reason: &'static str },
+    /// Dropped into the report, under the key's report name or, for a value its `omission` holds,
+    /// under the omission's report.
+    Skip {
+        reason: &'static str,
+        omission: Option<Omission>,
+    },
     /// Carried by `handler`, which the `sync_state` table's importer runs per key.
     Convert {
         handler: KeyFn,
@@ -91,11 +101,33 @@ const fn convert(key: KeyMatch, handler: KeyFn, reason: &'static str) -> SyncSta
 const fn skip(key: KeyMatch, reason: &'static str) -> SyncStateKey {
     SyncStateKey {
         key,
-        rule: KeyRule::Skip { reason },
+        rule: KeyRule::Skip {
+            reason,
+            omission: None,
+        },
+    }
+}
+
+const fn omit(key: KeyMatch, omission: Omission, reason: &'static str) -> SyncStateKey {
+    SyncStateKey {
+        key,
+        rule: KeyRule::Skip {
+            reason,
+            omission: Some(omission),
+        },
     }
 }
 
 use KeyMatch::{Exact, Prefix};
+
+const CASE_TWIN: &str = "the core keeps no case twin hold (vault/path_key.rs refuses a second note \
+     on one file; runtime support is #7756): a hold is reported, an empty value is bookkeeping";
+
+/// A case twin key: a value `holds` reads as a hold is reported under `caseTwinHolds`.
+const fn case_twin(key: KeyMatch, holds: fn(&str) -> bool) -> SyncStateKey {
+    let report = "caseTwinHolds";
+    omit(key, Omission { report, holds }, CASE_TWIN)
+}
 
 pub const SYNC_STATE_KEYS: &[SyncStateKey] = &[
     convert(
@@ -191,6 +223,84 @@ pub const SYNC_STATE_KEYS: &[SyncStateKey] = &[
         "read by the note_metadata importer: a removal rides in the note payload as cover null, \
          and the core then tells a removal from the frontmatter it edits",
     ),
+    skip(
+        Exact("journalClockEra"),
+        "the core keeps no clock era; the import's journal dirty sweep replays a dirty day at its \
+         stored clock, and re-clocking a day edited since the era is #7757",
+    ),
+    case_twin(Exact("caseTwinHeldChanges"), held_changes),
+    case_twin(Exact("caseTwinLandedHashes"), landed_hashes),
+    case_twin(Exact("caseTwinKeptCopies"), kept_copies),
+    case_twin(Exact("caseTwinForeignBytes"), legacy_marks),
+    case_twin(Prefix("caseTwinForeignBytes:"), any_row),
+    skip(
+        Exact("attachmentUploadRefusals"),
+        "the core keeps its own refusals (meta attachment_upload.refusals) and imports none: a \
+         refused file costs one more offer (attachments/store/upload_queue.rs REFUSALS_KEY)",
+    ),
+    skip(
+        Prefix("binarySyncedHash:"),
+        "the core reads the bytes a server holds from the imported attachment_files and its \
+         holds (memry-desktop sync/attachments/own_file.rs); a missing hash reads as a change on \
+         no server in both apps",
+    ),
+    skip(
+        Prefix("sync.binaryNoteRecordHeal:"),
+        "the core keeps the own file and never re-pushes (domain/note_file.rs keep_own_file)",
+    ),
+    skip(
+        Prefix("sync.reviveHeal:"),
+        "the core keeps its own verdicts (sync/revive_heal.rs sync.revive_heal:<id>); a note \
+         without one is judged again from the server body",
+    ),
+    skip(
+        Prefix("sync.reviveHealTried:"),
+        "the order of Electron's revive heal retries; the core judges a note without a verdict \
+         again",
+    ),
+    skip(
+        Prefix("journal.fields:"),
+        "a journal day's last synced tags, properties and unit clocks, read only to stamp a push \
+         (journal-fields.ts localJournalFields): the core keeps the same base in the stored \
+         journal payload (sync/journal_merge.rs edit_stamp), and an imported unstamped payload \
+         syncs whole at its clock, as Electron syncs a day with no base",
+    ),
+    skip(
+        Prefix("journalReplayTick:"),
+        "the core feeds outside edits against its own baseline at open \
+         (vault/consumer/apply.rs); a missing tick costs one more push",
+    ),
+    skip(
+        Exact("binaryNoteTextBlobs"),
+        "the core has no binary note restore, and its uploader refuses text in media \
+         (attachments/store/upload_queue.rs holds_text)",
+    ),
+    skip(
+        Exact("bootstrapPending"),
+        "as packsAppliedThroughCursor: a vault holding a cursor is past its first sync, and \
+         without one the core runs its own",
+    ),
+    skip(
+        Exact("recordPacksApplied"),
+        "the core's first sync applies record packs itself (first_sync/reconcile.rs)",
+    ),
+    skip(
+        Exact("recordPacksUnresolved"),
+        "the core's manifest check asks about notes, journals and bookmarks first \
+         (hardening/manifest.rs PROBED)",
+    ),
+    skip(
+        Exact("bodyRepublishPending"),
+        "no manifest watermark is imported, so the core's first manifest check is complete and \
+         re-uploads a note or journal the server lacks with its whole body \
+         (sync/driver/repairs.rs check_manifest)",
+    ),
+    convert(
+        Exact("attachmentRecheckPending"),
+        attachment_recheck,
+        "the core's revived-note check (attachment_revived_notes) for every live note with \
+         attachments, as Electron's queueKeyChangeRecheck queues them",
+    ),
 ];
 
 pub fn classify(key: &str) -> Option<&'static SyncStateKey> {
@@ -235,7 +345,24 @@ pub fn plan(source: &Connection) -> Result<SyncStatePlan, ImportError> {
                 Carried::Dropped("unknownSyncStateKeys")
             }
             Some(rule) => match rule.rule {
-                KeyRule::Skip { .. } => Carried::Dropped(rule.report_name()),
+                KeyRule::Skip { omission: None, .. } => Carried::Dropped(rule.report_name()),
+                KeyRule::Skip {
+                    omission: Some(omission),
+                    ..
+                } => {
+                    // A value that is not text, or is over the cap, may hold state too.
+                    let holds = match row.get_ref("value").map_err(|e| source_error(db, e))? {
+                        ValueRef::Text(bytes) if bytes.len() <= MAX_VALUE_BYTES => {
+                            std::str::from_utf8(bytes).map_or(true, omission.holds)
+                        }
+                        _ => true,
+                    };
+                    Carried::Dropped(if holds {
+                        omission.report
+                    } else {
+                        rule.report_name()
+                    })
+                }
                 KeyRule::Convert { handler, .. } => {
                     let value = match row.get_ref("value").map_err(|e| source_error(db, e))? {
                         ValueRef::Text(bytes) => std::str::from_utf8(bytes)
@@ -295,6 +422,10 @@ pub fn mismatches(source: &Connection, writer: &ImportWriter) -> Result<Vec<Stri
             planned.journal_merges != staged.journal_merges,
         ),
         ("declined refs", planned.declined != staged.declined),
+        (
+            "attachment rechecks",
+            planned.recheck_attachments && !staged.recheck_attachments,
+        ),
     ];
     Ok(differ
         .into_iter()
@@ -340,149 +471,71 @@ fn cursor_skip_repair(plan: &mut SyncStatePlan, value: &str) -> Carried {
     Carried::Written
 }
 
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct QuarantineEntry {
-    item_id: String,
-    item_type: String,
-    signer_device_id: String,
-    failed_at: i64,
-    attempt_count: i64,
-    last_error: String,
-}
-
-/// `QuarantineManager.loadState`: `{v, entries}`; the id-keyed v1 array is discarded. A later
-/// entry of the same `(type, id)` replaces an earlier one, as the map does. Expired entries are
-/// carried: the core expires them by `failed_at` as Electron's load does.
-fn quarantined_items(plan: &mut SyncStatePlan, value: &str) -> Carried {
-    let entries = match serde_json::from_str::<Value>(value) {
-        Ok(Value::Array(_)) => return Carried::Dropped("legacyQuarantineState"),
-        Ok(Value::Object(mut state)) => match state.remove("entries") {
-            None | Some(Value::Null) => Vec::new(),
-            Some(Value::Array(entries)) => entries,
-            Some(_) => return Carried::Dropped("unreadableQuarantineState"),
-        },
-        _ => return Carried::Dropped("unreadableQuarantineState"),
-    };
-    let mut kept = BTreeMap::new();
-    let mut unreadable: u64 = 0;
-    for entry in entries {
-        match serde_json::from_value::<QuarantineEntry>(entry) {
-            Ok(e) => {
-                kept.insert(
-                    (e.item_type.clone(), e.item_id.clone()),
-                    ImportQuarantined {
-                        item_type: e.item_type,
-                        item_id: e.item_id,
-                        signer_device_id: e.signer_device_id,
-                        failed_at: e.failed_at,
-                        attempt_count: e.attempt_count,
-                        last_error: e.last_error,
-                    },
-                );
-            }
-            Err(_) => unreadable += 1,
-        }
+/// `queueKeyChangeRecheck` (`note-attachment-revival.ts:76-95`) reads only `'1'` as owed.
+fn attachment_recheck(plan: &mut SyncStatePlan, value: &str) -> Carried {
+    if value != "1" {
+        return Carried::Dropped("unreadableAttachmentRecheckPending");
     }
-    if unreadable > 0 {
-        plan.stats
-            .notices
-            .push(("unreadableQuarantineEntries", unreadable));
-    }
-    plan.state.quarantined = kept.into_values().collect();
+    plan.state.recheck_attachments = true;
     Carried::Written
 }
 
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct LedgerEntry {
-    id: String,
-    #[serde(rename = "type")]
-    item_type: String,
-    #[serde(default)]
-    kind: Value,
-    last_refused_by_version: String,
-    /// Required, as Electron's schema requires it; the core's cooldown does not read it.
-    #[serde(rename = "failedAt")]
-    _failed_at: i64,
+/// A case twin value as Electron's `readValue` reads it (`case-twin-bytes.ts:82-95`): empty text
+/// holds nothing. Text that does not parse is reported: Electron starts a corrupt value again,
+/// but text nested past serde_json's depth limit may still parse there.
+fn case_twin_json(value: &str, holds: impl Fn(&Value) -> bool) -> bool {
+    !value.is_empty() && serde_json::from_str(value).map_or(true, |parsed: Value| holds(&parsed))
 }
 
-/// `SchemaInvalidLedger.read`: a JSON object of entries; one that does not parse is dropped, and
-/// a kind it does not know reads as `payload`. The refusing version names Electron's app and the
-/// kind, so the core build never matches it. `refused_at` is 0, so the core's cooldown never
-/// holds an entry back: the first pull refetches every one before the first push, as
-/// Electron's `retryable` does at the next pull start for entries another app version wrote.
-/// A `note_body` entry is dropped: Electron's `refuse` also owes the note a body debt
-/// (`note-body-feed.ts`), imported with `crdt_body_debts`, and the core refetches records only.
-fn schema_invalid_items(plan: &mut SyncStatePlan, value: &str) -> Carried {
-    let Ok(Value::Object(entries)) = serde_json::from_str::<Value>(value) else {
-        return Carried::Dropped("unreadableSchemaInvalidState");
-    };
-    let mut kept = BTreeMap::new();
-    let (mut unreadable, mut note_bodies): (u64, u64) = (0, 0);
-    for (_, entry) in entries {
-        let Ok(e) = serde_json::from_value::<LedgerEntry>(entry) else {
-            unreadable += 1;
-            continue;
-        };
-        if e.item_type == "note_body" {
-            note_bodies += 1;
-            continue;
-        }
-        let kind = e
-            .kind
-            .as_str()
-            .filter(|kind| ["payload", "envelope", "blob_missing", "pending_intent"].contains(kind))
-            .unwrap_or("payload");
-        kept.insert(
-            (e.item_type.clone(), e.id.clone()),
-            ImportRefused {
-                item_type: e.item_type,
-                item_id: e.id,
-                refused_by_version: format!("electron {} {kind}", e.last_refused_by_version),
-                refused_at: 0,
-            },
-        );
-    }
-    for (notice, count) in [
-        ("unreadableSchemaInvalidEntries", unreadable),
-        ("schemaInvalidNoteBodies", note_bodies),
-    ] {
-        if count > 0 {
-            plan.stats.notices.push((notice, count));
-        }
-    }
-    plan.state.refused = kept.into_values().collect();
-    Carried::Written
+/// `readHeld` (`case-twin-bytes.ts:110-113`): the string entries of an array.
+fn held_changes(value: &str) -> bool {
+    case_twin_json(value, |v| {
+        v.as_array()
+            .is_some_and(|paths| paths.iter().any(Value::is_string))
+    })
 }
 
-/// `listDeclinedRefs` (`declined-refs.ts:31-44`): a JSON array whose `{type, id}` string entries
-/// count; anything else reads as no ref. Only `calendar_source` refs carry (#3553 n34): Electron
-/// declines a note, journal or project for reasons the core's apply handles its own way, so those
-/// are counted and pulled again.
-fn declined_sync_refs(plan: &mut SyncStatePlan, value: &str) -> Carried {
-    let Ok(Value::Array(entries)) = serde_json::from_str::<Value>(value) else {
-        return Carried::Dropped("unreadableDeclinedSyncRefs");
-    };
-    let mut other_types: u64 = 0;
-    for entry in &entries {
-        let field = |name: &str| entry.get(name).and_then(Value::as_str);
-        match (field("type"), field("id")) {
-            (Some("calendar_source"), Some(id)) => {
-                plan.state
-                    .declined
-                    .insert(("calendar_source".to_owned(), id.to_owned()));
-            }
-            (Some(_), Some(_)) => other_types += 1,
-            _ => {}
-        }
-    }
-    if other_types > 0 {
-        plan.stats
-            .notices
-            .push(("declinedSyncRefsPulledAgain", other_types));
-    }
-    Carried::Written
+/// `readLandedHashes` (`case-twin-bytes.ts:232-240`): the string values of an object.
+fn landed_hashes(value: &str) -> bool {
+    case_twin_json(value, |v| {
+        v.as_object()
+            .is_some_and(|hashes| hashes.values().any(Value::is_string))
+    })
+}
+
+/// `readKeptCopies` (`case-twin-bytes.ts:274-290`): the `{sha256, copy}` string pairs of an
+/// object.
+fn kept_copies(value: &str) -> bool {
+    case_twin_json(value, |v| {
+        v.as_object().is_some_and(|copies| {
+            copies.values().any(|kept| {
+                kept.get("sha256").is_some_and(Value::is_string)
+                    && kept.get("copy").is_some_and(Value::is_string)
+            })
+        })
+    })
+}
+
+/// The marks older builds kept in one object, which `moveLegacyMarks` moves to their own rows
+/// (`case-twin-bytes.ts:120-161`): an entry `toMarkedFile` reads, null, `{sha256}` or
+/// `{size, mtimeMs}`.
+fn legacy_marks(value: &str) -> bool {
+    case_twin_json(value, |v| {
+        v.as_object().is_some_and(|marks| {
+            marks.values().any(|mark| {
+                mark.is_null()
+                    || mark.get("sha256").is_some_and(Value::is_string)
+                    || (mark.get("size").is_some() && mark.get("mtimeMs").is_some())
+            })
+        })
+    })
+}
+
+/// Every row holds. A `caseTwinForeignBytes:<noteId>` row is a hold whatever its value: Electron
+/// reads a mark it cannot parse as a file held as changed (`toMark`, `case-twin-bytes.ts:164-187`,
+/// `holdsCaseTwinForeignBytes` `:342-344`) and clears a hold by deleting its row.
+fn any_row(_: &str) -> bool {
+    true
 }
 
 /// `convertUnmergedDebtMirror` reads only `'1'` as a debt. Whether Electron converted it
