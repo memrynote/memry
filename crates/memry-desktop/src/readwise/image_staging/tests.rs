@@ -98,7 +98,13 @@ fn a_stage_drops_its_files_normally_and_sweeps_do_not_guess() {
 }
 
 fn abandoned(stage: &ImageStaging) -> PathBuf {
-    stage.start().unwrap().dir.keep()
+    let job = stage.start().unwrap();
+    let path = job.path().to_owned();
+    // Withhold the marker during Drop, then restore the on-disk crash fixture.
+    fs::remove_file(path.join(MARKER)).unwrap();
+    drop(job);
+    File::create_new(path.join(MARKER)).unwrap();
+    path
 }
 
 #[cfg(unix)]
@@ -144,8 +150,17 @@ fn a_sweep_never_initializes_an_unknown_root() {
     // The root and job look just like one's own, but the producer's sentinel is absent.
     fs::remove_file(stage.root().join(LEASE)).unwrap();
     assert_eq!(stage.sweep().unwrap(), 0);
+    let started = stage.start();
+    let refused = started.is_err();
+    drop(started);
+    let removed = stage.sweep().unwrap();
+    assert_eq!(
+        fs::read(job.join(IMAGE)).expect("start must not authorize a future sweep"),
+        b"not ours without a lease"
+    );
+    assert!(refused);
+    assert_eq!(removed, 0);
     assert!(!stage.root().join(LEASE).exists());
-    assert!(job.join(IMAGE).exists());
     fs::write(stage.root().join(LEASE), b"an unrelated file").unwrap();
     assert_eq!(
         stage.sweep().unwrap_err().kind(),
@@ -156,6 +171,81 @@ fn a_sweep_never_initializes_an_unknown_root() {
         fs::read(stage.root().join(LEASE)).unwrap(),
         b"an unrelated file"
     );
+}
+
+#[test]
+fn concurrent_first_jobs_share_the_winning_lease() {
+    let profile = tempfile::tempdir().unwrap();
+    let stage = ImageStaging::new(profile.path());
+    let ready = std::sync::Barrier::new(2);
+    let start = || {
+        ready.wait();
+        stage.start()
+    };
+    let (first, second) = std::thread::scope(|scope| {
+        let other = scope.spawn(start);
+        (start(), other.join().unwrap())
+    });
+    // A racing opener may see the directory before the creator publishes its lease.
+    let (winner, other) = match (first, second) {
+        (Ok(job), other) | (other, Ok(job)) => (job, other),
+        (Err(a), Err(b)) => panic!("neither job initialized staging: {a}, {b}"),
+    };
+    let other = other.unwrap_or_else(|error| {
+        assert_eq!(error.kind(), io::ErrorKind::NotFound);
+        stage.start().unwrap()
+    });
+    let stale = abandoned(&stage);
+    assert_eq!(stage.sweep().unwrap(), 0);
+    drop(winner);
+    assert_eq!(stage.sweep().unwrap(), 0);
+    assert!(stale.exists());
+    drop(other);
+    assert_eq!(stage.sweep().unwrap(), 1);
+    assert!(!stale.exists());
+}
+
+#[cfg(windows)]
+#[test]
+fn a_sharing_violation_leaves_the_marker_for_the_next_sweep() {
+    use std::os::windows::fs::OpenOptionsExt;
+
+    let profile = tempfile::tempdir().unwrap();
+    let stage = ImageStaging::new(profile.path());
+    let job = stage.start().unwrap();
+    let path = job.path().to_owned();
+    let held = File::options()
+        .write(true)
+        .create_new(true)
+        .share_mode(0)
+        .open(path.join(IMAGE))
+        .unwrap();
+    drop(job);
+    assert!(path.join(MARKER).is_file());
+    assert!(path.join(IMAGE).exists());
+    drop(held);
+    assert_eq!(stage.sweep().unwrap(), 1);
+    assert!(!path.exists());
+}
+
+#[test]
+fn normal_cleanup_preserves_unrecognized_entries_and_can_resume() {
+    let profile = tempfile::tempdir().unwrap();
+    let stage = ImageStaging::new(profile.path());
+    let job = stage.start().unwrap();
+    let path = job.path().to_owned();
+    fs::write(path.join(IMAGE), b"partial").unwrap();
+    let unknown = path.join("unrecognized");
+    fs::write(&unknown, b"keep").unwrap();
+    drop(job);
+
+    assert_eq!(stage.sweep().unwrap(), 0);
+    assert_eq!(fs::read(&unknown).unwrap(), b"keep");
+    assert_eq!(fs::read(path.join(IMAGE)).unwrap(), b"partial");
+    assert!(path.join(MARKER).is_file());
+    fs::remove_file(unknown).unwrap();
+    assert_eq!(stage.sweep().unwrap(), 1);
+    assert!(!path.exists());
 }
 
 #[test]

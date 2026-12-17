@@ -1,7 +1,7 @@
 //! Readwise image scratch under the current app profile, never the vault or system temp.
 //!
-//! A job holds a shared lock on the profile's lease from before creation until after TempDir
-//! removes its copy. Startup takes the exclusive lease or defers: a live job, even in another
+//! A job holds a shared lock on the profile's lease from before creation through marker-last
+//! cleanup. Startup takes the exclusive lease or defers: a live job, even in another
 //! process, may be using any folder here. A crash closes the lease without removing the copy.
 //! Old builds' anonymous system temp directories have no ownership record and are left alone.
 //! The supplied profile is the app's trusted, private data directory, with stable ownership.
@@ -11,7 +11,7 @@ use std::fs::{self, File, Metadata, OpenOptions, TryLockError};
 use std::io;
 use std::path::{Path, PathBuf};
 
-use tempfile::{Builder, TempDir};
+use tempfile::Builder;
 
 const PREFIX: &str = "job-";
 const RANDOM_BYTES: usize = 12;
@@ -24,14 +24,22 @@ pub struct ImageStaging {
 }
 
 pub(super) struct ImageJob {
-    // The temporary directory drops while the shared lease still protects it.
-    dir: TempDir,
+    dir: PathBuf,
     _lease: File,
 }
 
 impl ImageJob {
     pub(super) fn path(&self) -> &Path {
-        self.dir.path()
+        &self.dir
+    }
+}
+
+impl Drop for ImageJob {
+    fn drop(&mut self) {
+        // The shared lease stays locked until Drop returns, even on partial cleanup.
+        if let Err(error) = remove_job(&self.dir) {
+            tracing::warn!(%error, "could not remove Readwise image staging job");
+        }
     }
 }
 
@@ -56,13 +64,13 @@ impl ImageStaging {
         };
         #[cfg(not(unix))]
         let create = fs::DirBuilder::new();
-        match create.create(&self.root) {
-            Ok(()) => {}
-            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
+        let created = match create.create(&self.root) {
+            Ok(()) => true,
+            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => false,
             Err(error) => return Err(error),
-        }
-        let lease = self.lease(true)?;
-        lease.lock_shared()?;
+        };
+        let lease = self.lease(created)?;
+        lease.try_lock_shared()?;
         let mut builder = Builder::new();
         builder.prefix(PREFIX).rand_bytes(RANDOM_BYTES);
         #[cfg(unix)]
@@ -70,8 +78,13 @@ impl ImageStaging {
             use std::os::unix::fs::PermissionsExt;
             builder.permissions(fs::Permissions::from_mode(0o700));
         }
-        let dir = builder.tempdir_in(&self.root)?;
-        File::create_new(dir.path().join(MARKER))?;
+        let dir = builder.tempdir_in(&self.root)?.keep();
+        if let Err(error) = File::create_new(dir.join(MARKER)) {
+            if let Err(cleanup) = fs::remove_dir(&dir) {
+                tracing::warn!(%cleanup, "could not remove unmarked Readwise staging directory");
+            }
+            return Err(error);
+        }
         Ok(ImageJob { dir, _lease: lease })
     }
 
@@ -103,19 +116,9 @@ impl ImageStaging {
             options.custom_flags(FILE_FLAG_OPEN_REPARSE_POINT.0);
             options.share_mode(FILE_SHARE_READ.0 | FILE_SHARE_WRITE.0);
         }
-        // Only a job initializes the versioned lease sentinel. A concurrent first job reopens
-        // the winning file. The sweeper never creates one in an unfamiliar directory.
-        let lease = if initialize {
-            match options.create_new(true).open(&path) {
-                Ok(lease) => lease,
-                Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {
-                    options.create_new(false).open(&path)?
-                }
-                Err(error) => return Err(error),
-            }
-        } else {
-            options.open(&path)?
-        };
+        // Only the directory creator may publish a lease. A racing opener that
+        // arrives before publication fails staging rather than adopting an unknown root.
+        let lease = options.create_new(initialize).open(&path)?;
         let meta = lease.metadata()?;
         if !meta.is_file() || !plain(&meta) || !private(&meta) || meta.len() != 0 {
             return Err(io::Error::new(
