@@ -1,4 +1,4 @@
-import { app } from 'electron'
+import { app, autoUpdater as nativeAutoUpdater } from 'electron'
 import { autoUpdater, type UpdateInfo } from 'electron-updater'
 import { createLogger } from './lib/logger'
 import { formatAppVersionForDisplay } from './lib/app-version-display'
@@ -50,6 +50,10 @@ export function createElectronUpdaterBackend(
   options: { handoff?: InstallerHandoff } = {}
 ): UpdaterBackend {
   const { handoff } = options
+  const shipIt = process.platform === 'darwin' ? nativeAutoUpdater : null
+  let autoDownloading = false
+  let stagingUpdate: AvailableUpdate | null = null
+  let stageError: Error | undefined
   /**
    * Retries still available for the in-flight check. electron-updater emits its
    * `error` event *before* checkForUpdates() rejects, so without this the first
@@ -81,7 +85,21 @@ export function createElectronUpdaterBackend(
     host.onDownloadProgress(progress.percent)
   })
 
+  shipIt?.on('update-downloaded', () => {
+    const update = stagingUpdate
+    stagingUpdate = null
+    if (update) host.onDownloaded(update)
+  })
+
   autoUpdater.on('update-downloaded', (info) => {
+    if (shipIt) {
+      // MacUpdater has a ZIP to serve; only the native event says ShipIt has
+      // unpacked, verified and staged it. Restaging can delete the active copy.
+      stageError = undefined
+      stagingUpdate = toAvailableUpdate(info)
+      host.onDownloadProgress(100)
+      return
+    }
     if (!handoff) {
       host.onDownloaded(toAvailableUpdate(info))
       return
@@ -95,6 +113,15 @@ export function createElectronUpdaterBackend(
   })
 
   autoUpdater.on('error', (error) => {
+    // MacUpdater forwards the native error and can re-emit the same error
+    // when its download promise rejects. Count one failure per staging attempt.
+    if (error === stageError) return
+    if (stagingUpdate) {
+      stagingUpdate = null
+      stageError = error
+      host.onError(error, 'downloaded')
+      return
+    }
     const phase = host.currentPhase()
     // An expired signed release-asset URL is a token that aged out mid-redirect,
     // not a broken update. check() is about to ask GitHub again for a fresh one,
@@ -129,11 +156,39 @@ export function createElectronUpdaterBackend(
      * to the host; the rejection is rethrown without a second report.
      */
     async check(): Promise<void> {
+      const phase = host.currentPhase()
+      if (
+        shipIt &&
+        (autoDownloading ||
+          stagingUpdate ||
+          phase === 'download' ||
+          phase === 'downloaded' ||
+          phase === 'install')
+      ) {
+        return
+      }
       try {
         for (let attempt = 0; ; attempt += 1) {
           signedAssetRetriesLeft = SIGNED_ASSET_RETRY_ATTEMPTS - attempt
           try {
-            await autoUpdater.checkForUpdates()
+            const result = await autoUpdater.checkForUpdates()
+            const download = result?.downloadPromise
+            if (download) {
+              autoDownloading = true
+              void download.then(
+                () => {
+                  autoDownloading = false
+                },
+                (error: unknown) => {
+                  autoDownloading = false
+                  // The updater error event already reported the failure to the UI.
+                  libraryLogger.debug(
+                    'Automatic update download ended',
+                    describeUpdaterError(error, 'download')
+                  )
+                }
+              )
+            }
             return
           } catch (error) {
             if (signedAssetRetriesLeft <= 0 || !isExpiredSignedAssetError(error)) {
@@ -147,6 +202,7 @@ export function createElectronUpdaterBackend(
       }
     },
     async download(): Promise<void> {
+      if (stagingUpdate) return
       // No host.onError here either: a failed download raises the `error` event above.
       await autoUpdater.downloadUpdate()
     },

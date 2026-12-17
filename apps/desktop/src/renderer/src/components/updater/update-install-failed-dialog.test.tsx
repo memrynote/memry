@@ -5,11 +5,16 @@ import type { AppUpdateState } from '@memry/contracts/ipc-updater'
 
 const mocks = vi.hoisted(() => ({
   state: {} as AppUpdateState,
-  checkForUpdates: vi.fn().mockResolvedValue(undefined)
+  checkForUpdates: vi.fn(),
+  downloadUpdate: vi.fn()
 }))
 
 vi.mock('@/hooks/use-app-updater', () => ({
-  useAppUpdater: () => ({ state: mocks.state, checkForUpdates: mocks.checkForUpdates })
+  useAppUpdater: () => ({
+    state: mocks.state,
+    checkForUpdates: mocks.checkForUpdates,
+    downloadUpdate: mocks.downloadUpdate
+  })
 }))
 
 import {
@@ -144,13 +149,19 @@ describe('UpdateInstallFailedDialog', () => {
     open.mockRestore()
   })
 
-  it('re-checks for updates from "Try again"', async () => {
+  it('retries downloading the update even when automatic downloads are off', async () => {
     mocks.state = state({ installFailed: { version: 'v1.2.7' } })
+    mocks.checkForUpdates.mockResolvedValue(
+      state({ status: 'available', availableVersion: 'v1.2.7' })
+    )
+    mocks.downloadUpdate.mockResolvedValue(
+      state({ status: 'downloaded', availableVersion: 'v1.2.7' })
+    )
 
     render(<UpdateInstallFailedDialog />)
     await userEvent.click(screen.getByRole('button', { name: /try again/i }))
 
-    expect(mocks.checkForUpdates).toHaveBeenCalledTimes(1)
+    expect(mocks.downloadUpdate).toHaveBeenCalledOnce()
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 

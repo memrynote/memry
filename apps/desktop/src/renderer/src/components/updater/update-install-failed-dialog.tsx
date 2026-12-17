@@ -33,7 +33,7 @@ export function shouldShowInstallFailedPrompt(state: AppUpdateState, dismissed: 
  */
 export function UpdateInstallFailedDialog(): React.JSX.Element | null {
   const { t } = useT('common')
-  const { state, checkForUpdates } = useAppUpdater()
+  const { state, checkForUpdates, downloadUpdate } = useAppUpdater()
   const dismissed = useInstallFailedDismissed()
 
   const failedVersion = state.installFailed?.version ?? null
@@ -46,10 +46,10 @@ export function UpdateInstallFailedDialog(): React.JSX.Element | null {
 
   const handleTryAgain = useCallback(() => {
     dismissInstallFailed()
-    void checkForUpdates().catch((err: unknown) =>
-      log.error('re-check after failed install failed', err)
-    )
-  }, [checkForUpdates])
+    void checkForUpdates()
+      .then((checked) => (checked.status === 'available' ? downloadUpdate() : checked))
+      .catch((err: unknown) => log.error('retry after failed install failed', err))
+  }, [checkForUpdates, downloadUpdate])
 
   const handleCopyDetails = useCallback(() => {
     void navigator.clipboard
