@@ -30,10 +30,15 @@ export function workerFeatures(
 }
 
 /** The worker's cargo build, run from `crates/` so its `.cargo/config.toml` applies. */
-export function workerBuild(/** @type {string[]} */ features) {
+export function workerBuild(
+  /** @type {string[]} */ features,
+  /** @type {Record<string, string | undefined>} */ env = {}
+) {
+  const args = ['build', '-p', 'memry-ml-worker', '--bin', 'memry-ml-worker', ...features]
+  if (env.MEMRY_BOOTSTRAP_BENCH === '1') args.push('--profile', 'bootstrap')
   return {
     cwd: join(ROOT, 'crates'),
-    args: ['build', '-p', 'memry-ml-worker', '--bin', 'memry-ml-worker', ...features]
+    args
   }
 }
 
@@ -153,7 +158,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
         'dev. Install cmake and a C++ compiler (apps/desktop-tauri/AGENTS.md) to read them.'
     )
   }
-  const build = workerBuild(features)
+  const build = workerBuild(features, process.env)
   run('cargo', build.args, build.cwd)
   run(process.execPath, ['scripts/fetch-pdfium.mjs'])
 }

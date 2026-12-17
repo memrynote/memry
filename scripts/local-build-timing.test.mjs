@@ -22,13 +22,15 @@ import { Worker } from 'node:worker_threads'
 import {
   appendRow,
   classify,
+  COMMANDS,
   parseArgs,
   parseMemFreePct,
   parsePs,
   parseSwapMb,
   RUN_COLUMNS,
   SAMPLE_COLUMNS,
-  sampleRow
+  sampleRow,
+  seedProfiles
 } from './local-build-timing.mjs'
 
 const script = fileURLToPath(new URL('./local-build-timing.mjs', import.meta.url))
@@ -66,7 +68,8 @@ const git = (cwd, ...args) =>
 // The environment of a run: no wrapper or target dir of the caller's, and `bin` first on PATH.
 const env = (bin, extra = {}) => {
   const clean = { ...process.env, PATH: `${bin}:${process.env.PATH}`, ...extra }
-  for (const name of ['RUSTC_WRAPPER', 'CARGO_TARGET_DIR']) if (!(name in extra)) delete clean[name]
+  for (const name of ['RUSTC_WRAPPER', 'CARGO_TARGET_DIR', 'MEMRY_COW_SCRIPT'])
+    if (!(name in extra)) delete clean[name]
   return clean
 }
 
@@ -475,6 +478,213 @@ cp -p memry-desktop-kernel/src/vault/mod.rs "${source}"`)
     assert.match(run(fresh, 'noop').stderr, /noop needs a built .*: run cold first/)
     assert.match(run(fresh, 'cold', { RUSTC_WRAPPER: 'sccache' }).stderr, /RUSTC_WRAPPER is set/)
     assert.equal(existsSync(fresh.out) || existsSync(tree.out), false)
+  })
+
+  it('seeds a scratch worktree via MEMRY_COW_SCRIPT and measures the seeded build', () => {
+    const f = disposable()
+    const calls = join(f.wt, 'cow-calls.log')
+    const helper = join(f.wt, 'fake-cow.py')
+    write(
+      helper,
+      `import os, pathlib, sys
+with open(${JSON.stringify(calls)}, "a", encoding="utf-8") as fh:
+    fh.write(" ".join(sys.argv[1:]) + "\\n")
+profile = sys.argv[2]
+target = pathlib.Path("crates/target") / profile
+target.mkdir(parents=True, exist_ok=True)
+built = pathlib.Path("crates/target/built")
+built.touch()
+os.utime(built, (0, 0))
+print(f"APFS: seeded {profile} from seed-test")
+`
+    )
+    const result = spawnSync(process.execPath, [...f.args, '--scenarios', 'cold,seeded,noop'], {
+      encoding: 'utf8',
+      env: env(f.bin, { MEMRY_COW_SCRIPT: helper })
+    })
+    assert.equal(result.status, 0, result.stderr)
+    assert.deepEqual(
+      tsv(f.out).map((r) => [r.scenario, r.status, r.units_workspace, r.units_third_party]),
+      [
+        ['cold', 'ok', '1', '1'],
+        ['seeded', 'ok', '1', '0'],
+        ['noop', 'ok', '0', '0']
+      ]
+    )
+    assert.equal(readFileSync(calls, 'utf8').trim(), 'rust debug')
+  })
+
+  it('seeds iOS simulator and host debug profiles for xcframework', () => {
+    assert.deepEqual(seedProfiles(COMMANDS.tauri), ['debug'])
+    assert.deepEqual(seedProfiles('cargo build -p memry-tauri --release'), ['release'])
+    assert.deepEqual(seedProfiles(COMMANDS.xcframework), ['aarch64-apple-ios-sim/debug', 'debug'])
+    assert.deepEqual(seedProfiles(`${COMMANDS.xcframework} --release`), [
+      'aarch64-apple-ios-sim/release',
+      'release'
+    ])
+    const f = disposable()
+    const calls = join(f.wt, 'cow-calls.log')
+    const helper = join(f.wt, 'fake-cow.py')
+    write(
+      join(f.wt, 'crates/memry-core/build-xcframework.sh'),
+      '#!/bin/sh\nmkdir -p crates/target\n',
+      0o755
+    )
+    git(f.wt, 'add', 'crates/memry-core/build-xcframework.sh')
+    git(f.wt, 'commit', '-qm', 'xcframework stub')
+    write(
+      helper,
+      `import pathlib, sys
+with open(${JSON.stringify(calls)}, "a", encoding="utf-8") as fh:
+    fh.write(" ".join(sys.argv[1:]) + "\\n")
+(pathlib.Path("crates/target") / sys.argv[2]).mkdir(parents=True, exist_ok=True)
+print(f"APFS: seeded {sys.argv[2]} from seed-test")
+`
+    )
+    f.args[2] = 'xcframework'
+    const result = spawnSync(process.execPath, [...f.args, '--scenarios', 'seeded'], {
+      encoding: 'utf8',
+      env: env(f.bin, { MEMRY_COW_SCRIPT: helper })
+    })
+    assert.equal(result.status, 0, result.stderr)
+    assert.deepEqual(
+      tsv(f.out).map((r) => [r.scenario, r.status]),
+      [['seeded', 'ok']]
+    )
+    assert.deepEqual(readFileSync(calls, 'utf8').trim().split('\n'), [
+      'rust aarch64-apple-ios-sim/debug',
+      'rust debug'
+    ])
+  })
+
+  for (const [label, body] of [
+    ['missing helper', null],
+    ['non-zero exit', 'import sys; sys.exit(1)'],
+    ['unavailable message', 'print("No seed needed: debug unavailable")'],
+    ['no target produced', 'print("APFS: nothing written")']
+  ]) {
+    it('falls back to unavailable when seeded helper fails: ' + label, () => {
+      const f = disposable()
+      const helper = join(f.wt, 'fake-cow.py')
+      if (body !== null) write(helper, body + '\n')
+      const result = spawnSync(process.execPath, [...f.args, '--scenarios', 'seeded'], {
+        encoding: 'utf8',
+        env: env(f.bin, { MEMRY_COW_SCRIPT: helper })
+      })
+      assert.equal(result.status, 0, result.stderr)
+      assert.deepEqual(
+        tsv(f.out).map((r) => [r.scenario, r.status]),
+        [['seeded', 'unavailable']]
+      )
+    })
+  }
+
+  it('never deletes crates/target in a non-scratch worktree when seeded fails', () => {
+    const existing = worktree()
+    mkdirSync(join(existing.wt, 'crates/target/debug'), { recursive: true })
+    const refused = run(existing, 'seeded')
+    assert.equal(refused.status, 1)
+    assert.match(refused.stderr, /seeded needs no .*crates\/target; this worktree is not a scratch/)
+    assert.ok(existsSync(join(existing.wt, 'crates/target/debug')))
+
+    const concurrent = worktree()
+    const helper = join(concurrent.wt, 'fake-cow.py')
+    write(
+      helper,
+      `import pathlib
+p = pathlib.Path("crates/target/debug/marker")
+p.parent.mkdir(parents=True, exist_ok=True)
+p.write_text("keep")
+print("No seed needed: local debug profile already exists")
+`
+    )
+    const result = run(concurrent, 'seeded', { MEMRY_COW_SCRIPT: helper })
+    assert.equal(result.status, 0, result.stderr)
+    assert.deepEqual(
+      tsv(concurrent.out).map((r) => [r.scenario, r.status]),
+      [['seeded', 'unavailable']]
+    )
+    assert.equal(readFileSync(join(concurrent.wt, 'crates/target/debug/marker'), 'utf8'), 'keep')
+  })
+
+  it('removes partial targets when a second xcframework profile fails in a scratch worktree', () => {
+    const f = disposable()
+    const helper = join(f.wt, 'fake-cow.py')
+    write(
+      helper,
+      `import pathlib, sys
+if sys.argv[2] == "aarch64-apple-ios-sim/debug":
+    (pathlib.Path("crates/target") / sys.argv[2]).mkdir(parents=True, exist_ok=True)
+    print("APFS: seeded simulator")
+else:
+    sys.exit(1)
+`
+    )
+    f.args[2] = 'xcframework'
+    const result = spawnSync(process.execPath, [...f.args, '--scenarios', 'seeded,noop'], {
+      encoding: 'utf8',
+      env: env(f.bin, { MEMRY_COW_SCRIPT: helper })
+    })
+    assert.equal(result.status, 1)
+    assert.match(result.stderr, /noop needs a built .*crates\/target: run cold first/)
+    assert.deepEqual(
+      tsv(f.out).map((r) => [r.scenario, r.status]),
+      [['seeded', 'unavailable']]
+    )
+  })
+
+  it('preserves artifacts instead of deleting target when seed group exit cannot be confirmed', () => {
+    const f = disposable()
+    const helper = join(f.wt, 'fake-cow.py')
+    const fault = join(f.wt, 'fault-kill.mjs')
+    const trigger = join(f.wt, 'trigger-eperm')
+    write(
+      helper,
+      `import pathlib, sys
+if sys.argv[2] == "aarch64-apple-ios-sim/debug":
+    (pathlib.Path("crates/target") / sys.argv[2]).mkdir(parents=True, exist_ok=True)
+else:
+    pathlib.Path(${JSON.stringify(trigger)}).write_text("1")
+`
+    )
+    write(
+      fault,
+      `import { existsSync } from 'node:fs'
+const kill = process.kill.bind(process)
+process.kill = (pid, signal) => {
+  if (pid < 0 && existsSync(${JSON.stringify(trigger)})) {
+    throw Object.assign(new Error('simulated EPERM'), { code: 'EPERM' })
+  }
+  return kill(pid, signal)
+}
+`
+    )
+    f.args[2] = 'xcframework'
+    const result = spawnSync(
+      process.execPath,
+      ['--import', fault, ...f.args, '--scenarios', 'seeded'],
+      { encoding: 'utf8', env: env(f.bin, { MEMRY_COW_SCRIPT: helper }) }
+    )
+    assert.equal(result.status, 1)
+    assert.match(result.stderr, /simulated EPERM/)
+    assert.ok(existsSync(join(f.path, 'crates/target/aarch64-apple-ios-sim/debug')))
+  })
+
+  it('preserves the cold baseline for noop when seeded is unavailable', () => {
+    const f = disposable()
+    const result = spawnSync(process.execPath, [...f.args, '--scenarios', 'cold,seeded,noop'], {
+      encoding: 'utf8',
+      env: env(f.bin, { MEMRY_COW_SCRIPT: join(f.wt, 'missing-cow.py') })
+    })
+    assert.equal(result.status, 0, result.stderr)
+    assert.deepEqual(
+      tsv(f.out).map((r) => [r.scenario, r.status, r.units_workspace, r.units_third_party]),
+      [
+        ['cold', 'ok', '1', '1'],
+        ['seeded', 'unavailable', '', ''],
+        ['noop', 'ok', '0', '0']
+      ]
+    )
   })
 })
 

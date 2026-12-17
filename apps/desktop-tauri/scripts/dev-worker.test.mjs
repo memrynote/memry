@@ -117,4 +117,11 @@ describe('workerBuild', () => {
       'native'
     ])
   })
+
+  it('uses the bootstrap profile only when MEMRY_BOOTSTRAP_BENCH=1', () => {
+    const normal = workerBuild(['--features', 'native'], { MEMRY_BOOTSTRAP_BENCH: '0' })
+    assert.equal(normal.args.includes('--profile'), false)
+    const bench = workerBuild(['--features', 'native'], { MEMRY_BOOTSTRAP_BENCH: '1' })
+    assert.deepEqual(bench.args.slice(-2), ['--profile', 'bootstrap'])
+  })
 })
