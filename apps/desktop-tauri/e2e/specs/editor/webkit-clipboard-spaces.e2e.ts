@@ -1,6 +1,7 @@
 // #4391 Part 1. Seed external rich HTML through AppKit and paste via WKWebView's own
 // command: no JS ClipboardEvent is constructed and no page clipboard data is overwritten.
 import { spawnSync } from 'node:child_process'
+import type { BlockNoteEditor } from '@blocknote/core'
 import { invokeTest } from '../../harness/invoke-test'
 import { NOTE_EDITOR, createNote, openFromSidebar, vaultOpen } from '../../harness/notes'
 import { withOsClipboard } from '../../harness/os-clipboard'
@@ -67,7 +68,10 @@ interface PasteObservation {
   expectedPlain: boolean
 }
 
-type PasteWindow = Window & { __webkitSpacePaste?: PasteObservation }
+type PasteWindow = Window & {
+  __webkitSpacePaste?: PasteObservation
+  __memryActiveEditor?: Pick<BlockNoteEditor, 'prosemirrorView'>
+}
 
 /** Check the actual event before the normal app paste pipeline reads it. Store no clipboard text. */
 async function observePaste(page: Page, expectedPlain: string): Promise<void> {
@@ -101,26 +105,46 @@ async function observePaste(page: Page, expectedPlain: string): Promise<void> {
 const observed = (page: Page) =>
   page.evaluate(() => (window as PasteWindow).__webkitSpacePaste ?? null)
 
-async function caretAtEnd(page: Page, target: Locator): Promise<void> {
+async function caretAtEnd(target: Locator, seed: string): Promise<void> {
   await target.click()
-  await page.keyboard.press('Meta+ArrowRight')
+  await target.evaluate((element: HTMLElement, text: string) => {
+    const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT)
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      if (node.textContent === text) {
+        window.getSelection()?.collapse(node, text.length)
+        return
+      }
+    }
+    throw new Error(`Missing paste target: ${text}`)
+  }, seed)
+
+  // WKWebView updates the DOM caret before ProseMirror reads the selection.
   await expect
     .poll(
       () =>
-        target.evaluate((element) => {
-          const selection = window.getSelection()
-          const anchor = selection?.anchorNode
-          if (!selection?.isCollapsed || !anchor || !element.contains(anchor)) return false
-          const focused = document.activeElement
-          if (!focused?.contains(element)) return false
-          const tail = document.createRange()
-          tail.setStart(anchor, selection.anchorOffset)
-          tail.setEnd(element, element.childNodes.length)
-          return tail.toString() === ''
+        target.evaluate((element: HTMLElement) => {
+          const dom = window.getSelection()
+          const anchor = dom?.anchorNode
+          const selection = (window as PasteWindow).__memryActiveEditor?.prosemirrorView.state
+            .selection
+          return {
+            focused: document.activeElement?.contains(element),
+            domText:
+              dom?.isCollapsed && anchor && element.contains(anchor) ? anchor.nodeValue : null,
+            domOffset: dom?.anchorOffset,
+            editorText: selection?.empty ? selection.$from.parent.textContent : null,
+            editorOffset: selection?.$from.parentOffset
+          }
         }),
       WAIT
     )
-    .toBe(true)
+    .toEqual({
+      focused: true,
+      domText: seed,
+      domOffset: seed.length,
+      editorText: seed,
+      editorOffset: seed.length
+    })
 }
 
 const exactText = (target: Locator, expected: string) =>
@@ -166,7 +190,7 @@ test('macOS WebKit clipboard saves HTML spaces without changing intentional NBSP
       [paragraph, paragraphPrefix],
       [cell, cellPrefix]
     ] as const) {
-      await caretAtEnd(page, target)
+      await caretAtEnd(target, prefix)
       await observePaste(page, HTML_PLAIN)
       writeNativeHtml()
       await invokeTest(app, 'e2e_webview_paste')
@@ -181,7 +205,7 @@ test('macOS WebKit clipboard saves HTML spaces without changing intentional NBSP
       await exactText(target, prefix + RICH_TEXT)
     }
 
-    await caretAtEnd(page, plain)
+    await caretAtEnd(plain, plainPrefix)
     await observePaste(page, PLAIN)
     await invokeTest(app, 'e2e_clipboard_write', { text: PLAIN })
     await invokeTest(app, 'e2e_webview_paste')
