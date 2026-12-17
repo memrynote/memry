@@ -97,7 +97,8 @@
       "privacy": "Gizlilik",
       "startupWindows": "Başlangıç ve pencereler",
       "newNotes": "Yeni notlar",
-      "sticky": "Sticky"
+      "sticky": "Sticky",
+      "notifications": "Bildirimler"
     },
     "startup": {
       "launchAtLogin": {
@@ -197,6 +198,30 @@
         "label": "Kapatıldığında menü çubuğunda çalışmaya devam et",
         "error": "Tepsiye küçültme ayarı güncellenemedi"
       }
+    },
+    "notifications": {
+      "enabled": {
+        "label": "Masaüstü bildirimleri",
+        "description": "Hatırlatıcıların ve takvim uyarılarının zamanı geldiğinde sistem bildirimleri göster."
+      },
+      "repeat": {
+        "label": "Bildirimleri yinele",
+        "description": "Öğeyi kapatana, erteleyene veya ilgilenene kadar yeniden bildir.",
+        "options": {
+          "off": "Kapalı",
+          "minutes": "Her {minutes} dakikada bir",
+          "hour": "Her saat başı"
+        }
+      },
+      "test": {
+        "label": "Test bildirimi",
+        "description": "Sistem izinlerini kontrol etmek için örnek bir hatırlatıcı bildirimi gönder.",
+        "button": "Test gönder",
+        "sent": "Test bildirimi gönderildi",
+        "sentHint": "Görmediyseniz sistem bildirim ayarlarınızı kontrol edin.",
+        "unsupported": "Bu sistemde masaüstü bildirimleri desteklenmiyor."
+      },
+      "error": "Bildirim ayarları güncellenemedi"
     },
     "fileCreation": {
       "createInSelectedFolder": {
@@ -699,6 +724,16 @@
       "description": "Her notu, oluşturulduğu gün takvimde tüm gün süren bir öğe olarak gösterir",
       "error": "Notları takvimde gösterme ayarı güncellenemedi"
     },
+    "defaultEventReminder": {
+      "label": "Varsayılan etkinlik hatırlatıcısı",
+      "description": "Yeni takvim etkinlikleri için önceden seçilen uyarı.",
+      "error": "Varsayılan etkinlik hatırlatıcısı güncellenemedi"
+    },
+    "notifyExternalEvents": {
+      "label": "Harici takvim uyarıları",
+      "description": "Harici takvimlerden eşitlenen etkinlikler için Memry bildirimleri göster.",
+      "error": "Harici takvim uyarıları güncellenemedi"
+    },
     "options": {
       "openJournal": "Günlüğü aç",
       "openCalendar": "Takvimi aç",
@@ -926,6 +961,7 @@
     "v2": {
       "groups": {
         "layout": "Düzen",
+        "notifications": "Bildirimler",
         "connected": "Bağlı takvimler"
       },
       "addCalendar": "Takvim ekle",
@@ -1370,10 +1406,10 @@
       "keySaveError": "OpenAI anahtarı kaydedilemedi"
     },
     "embedding": {
-      "load": "Modeli yükle",
       "loaded": "Yüklendi",
       "loading": "Yükleniyor",
       "downloadLoad": "Modeli indir ve yükle",
+      "load": "Modeli yükle",
       "downloadingModel": "Model indiriliyor…",
       "loadingModel": "Model yükleniyor…",
       "loadSuccess": "Model başarıyla yüklendi",

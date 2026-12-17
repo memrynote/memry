@@ -186,6 +186,8 @@
     "filesHiddenInSidebar": "Pliki są ukryte na pasku bocznym. Aby je zobaczyć, włącz opcję „Pokaż pliki” w menu sortowania kolekcji.",
     "moreRemindersDue": "{count, plural, one {Jeszcze # przypomnienie} few {Jeszcze # przypomnienia} many {Jeszcze # przypomnień} other {Jeszcze # przypomnienia}}",
     "moreRemindersDueHint": "Szczegóły znajdziesz w panelu przypomnień",
+    "reminderView": "View",
+    "reminderSnooze15m": "Snooze 15m",
     "searchIndexRepaired": "Naprawiono indeks wyszukiwania",
     "searchIndexRepairedHint": "Część indeksu wyszukiwania była uszkodzona, więc aplikacja Memry go odbudowała. Twoje notatki pozostały nietknięte.",
     "folderMoveUndone": "Przerwane przenoszenie folderu zostało cofnięte",

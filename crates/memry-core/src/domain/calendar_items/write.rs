@@ -46,6 +46,8 @@ pub struct NewEvent {
     pub color: Option<String>,
     /// `{ "rrule": "FREQ=…" }`, or none for a single event ([`super::event_series`]).
     pub recurrence_rule: Option<Value>,
+    /// `{ "useDefault": bool, "overrides": [...] }`, or none.
+    pub reminders: Option<Value>,
 }
 
 /// `UpdateCalendarEventSchema`: `None` = key absent; `Some(None)` = clear.
@@ -130,6 +132,7 @@ pub fn create_event(
         "timezone": input.timezone,
         "isAllDay": input.is_all_day,
         "recurrenceRule": input.recurrence_rule,
+        "reminders": input.reminders,
         "colorId": color_id,
         "targetCalendarId": input.target_calendar_id,
     }));
@@ -313,31 +316,20 @@ pub fn update_event(
                     changed.push("colorId");
                 }
             }
-            let start = changes
-                .iter()
-                .find(|(k, _)| *k == "startAt")
-                .and_then(|(_, c)| {
-                    if let Change::Set(v) = c {
-                        v.as_str().map(str::to_owned)
-                    } else {
-                        None
-                    }
-                })
-                .or_else(|| {
-                    object
-                        .get("startAt")
-                        .and_then(Value::as_str)
-                        .map(str::to_owned)
-                })
-                .unwrap_or_default();
-            let end = match changes.iter().find(|(k, _)| *k == "endAt") {
-                Some((_, Change::Set(v))) => v.as_str().map(str::to_owned),
-                _ => object
-                    .get("endAt")
-                    .and_then(Value::as_str)
-                    .map(str::to_owned),
+            let str_of = |key: &str| {
+                changes
+                    .iter()
+                    .find(|(k, _)| *k == key)
+                    .map(|(_, c)| match c {
+                        Change::Set(v) => v.as_str().map(str::to_owned),
+                        Change::Remove => None,
+                    })
+                    .unwrap_or_else(|| object.get(key).and_then(Value::as_str).map(str::to_owned))
             };
-            valid_range(&start, end.as_deref())?;
+            valid_range(
+                &str_of("startAt").unwrap_or_default(),
+                str_of("endAt").as_deref(),
+            )?;
 
             let mut clocks = field_clocks_or_seed(object, "stored")?;
             for field in &changed {
@@ -348,6 +340,7 @@ pub fn update_event(
             changes.push(("fieldClocks", Change::Set(field_clocks_value(&clocks)?)));
             changes.push(("modifiedAt", Change::Set(json!(iso(now_ms)?))));
             sync_items::apply_local_edit_in(tx, EVENT_TYPE, id, &changes, now_ms)?;
+            super::alerts::clear_if_timing_changed(tx, id, &changed)?;
             Ok(changed.iter().map(|f| (*f).to_owned()).collect::<Vec<_>>())
         },
     )?;
@@ -367,6 +360,7 @@ pub fn delete_event(
         now_ms,
         |tx| {
             require_live(tx, EVENT_TYPE, id)?;
+            super::alerts::clear_event_alerts(tx, id)?;
             tombstone_local(tx, EVENT_TYPE, id, device_id, now_ms)
         },
     )?;

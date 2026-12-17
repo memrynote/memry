@@ -97,7 +97,8 @@
       "privacy": "Confidentialité",
       "startupWindows": "Démarrage et fenêtres",
       "newNotes": "Nouvelles notes",
-      "sticky": "Sticky"
+      "sticky": "Sticky",
+      "notifications": "Notifications"
     },
     "startup": {
       "launchAtLogin": {
@@ -197,6 +198,30 @@
         "label": "Rester dans la barre des menus après fermeture",
         "error": "Impossible de modifier le maintien dans la barre des menus"
       }
+    },
+    "notifications": {
+      "enabled": {
+        "label": "Desktop notifications",
+        "description": "Show system banners when reminders and calendar alerts are due."
+      },
+      "repeat": {
+        "label": "Repeat notifications",
+        "description": "Re-notify until you dismiss, snooze, or handle the item.",
+        "options": {
+          "off": "Off",
+          "minutes": "Every {minutes} minutes",
+          "hour": "Every hour"
+        }
+      },
+      "test": {
+        "label": "Test notification",
+        "description": "Send a sample reminder banner to check system permissions.",
+        "button": "Send test",
+        "sent": "Test notification sent",
+        "sentHint": "If you didn't see it, check your system notification settings.",
+        "unsupported": "Desktop notifications are not supported on this system."
+      },
+      "error": "Failed to update notification settings"
     },
     "fileCreation": {
       "createInSelectedFolder": {
@@ -699,6 +724,16 @@
       "description": "Afficher chaque note dans le calendrier comme un élément sur toute la journée, le jour de sa création",
       "error": "Impossible de modifier l'affichage des notes dans le calendrier"
     },
+    "defaultEventReminder": {
+      "label": "Default event reminder",
+      "description": "Pre-filled alert for new calendar events.",
+      "error": "Failed to update default event reminder"
+    },
+    "notifyExternalEvents": {
+      "label": "External calendar alerts",
+      "description": "Show Memry notifications for events synced from external calendars.",
+      "error": "Failed to update external calendar alerts"
+    },
     "options": {
       "openJournal": "Ouvrir le journal",
       "openCalendar": "Ouvrir le calendrier",
@@ -926,6 +961,7 @@
     "v2": {
       "groups": {
         "layout": "Disposition",
+        "notifications": "Notifications",
         "connected": "Calendriers connectés"
       },
       "addCalendar": "Ajouter un calendrier",
@@ -1370,10 +1406,10 @@
       "keySaveError": "Impossible d'enregistrer la clé OpenAI"
     },
     "embedding": {
-      "load": "Charger le modèle",
       "loaded": "Chargé",
       "loading": "Chargement",
       "downloadLoad": "Télécharger et charger le modèle",
+      "load": "Charger le modèle",
       "downloadingModel": "Téléchargement du modèle…",
       "loadingModel": "Chargement du modèle…",
       "loadSuccess": "Modèle chargé avec succès",

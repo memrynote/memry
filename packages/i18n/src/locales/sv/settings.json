@@ -97,7 +97,8 @@
       "privacy": "Sekretess",
       "startupWindows": "Start och fönster",
       "newNotes": "Nya anteckningar",
-      "sticky": "Sticky"
+      "sticky": "Sticky",
+      "notifications": "Notifications"
     },
     "startup": {
       "launchAtLogin": {
@@ -197,6 +198,30 @@
         "label": "Kör vidare i menyraden när fönstret stängs",
         "error": "Det gick inte att uppdatera inställningen för att minimera till systemfältet"
       }
+    },
+    "notifications": {
+      "enabled": {
+        "label": "Desktop notifications",
+        "description": "Show system banners when reminders and calendar alerts are due."
+      },
+      "repeat": {
+        "label": "Repeat notifications",
+        "description": "Re-notify until you dismiss, snooze, or handle the item.",
+        "options": {
+          "off": "Off",
+          "minutes": "Every {minutes} minutes",
+          "hour": "Every hour"
+        }
+      },
+      "test": {
+        "label": "Test notification",
+        "description": "Send a sample reminder banner to check system permissions.",
+        "button": "Send test",
+        "sent": "Test notification sent",
+        "sentHint": "If you didn't see it, check your system notification settings.",
+        "unsupported": "Desktop notifications are not supported on this system."
+      },
+      "error": "Failed to update notification settings"
     },
     "fileCreation": {
       "createInSelectedFolder": {
@@ -699,6 +724,16 @@
       "description": "Visa varje anteckning i kalendern som ett heldagsobjekt den dag den skapades",
       "error": "Det gick inte att uppdatera inställningen för att visa anteckningar i kalendern"
     },
+    "defaultEventReminder": {
+      "label": "Default event reminder",
+      "description": "Pre-filled alert for new calendar events.",
+      "error": "Failed to update default event reminder"
+    },
+    "notifyExternalEvents": {
+      "label": "External calendar alerts",
+      "description": "Show Memry notifications for events synced from external calendars.",
+      "error": "Failed to update external calendar alerts"
+    },
     "options": {
       "openJournal": "Öppna dagbok",
       "openCalendar": "Öppna kalender",
@@ -926,6 +961,7 @@
     "v2": {
       "groups": {
         "layout": "Layout",
+        "notifications": "Notifications",
         "connected": "Anslutna kalendrar"
       },
       "addCalendar": "Lägg till kalender",
@@ -1370,10 +1406,10 @@
       "keySaveError": "Det gick inte att spara OpenAI-nyckeln"
     },
     "embedding": {
-      "load": "Läs in modell",
       "loaded": "Inläst",
       "loading": "Läser in",
       "downloadLoad": "Ladda ner och läs in modell",
+      "load": "Läs in modell",
       "downloadingModel": "Laddar ner modell…",
       "loadingModel": "Läser in modell…",
       "loadSuccess": "Modellen har lästs in",

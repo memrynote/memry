@@ -689,6 +689,9 @@ vi.mock('../src/generated/bindings', () => {
       calendarChangedEvent: event(() => api().onCalendarChanged),
       // The refused-write toast (hooks/use-calendar-write-failures.ts) is mounted app-wide.
       calendarWriteFailedEvent: { listen: async () => () => undefined },
+      // Calendar event alert notifications (hooks/use-reminder-notifications.ts) are mounted app-wide.
+      calendarEventAlertDueEvent: { listen: async () => () => undefined },
+      calendarEventAlertClickedEvent: { listen: async () => () => undefined },
       // Rust announces field names only (services/settings-service.ts); its tests mock the bindings.
       settingsChangedEvent: { listen: async () => () => undefined },
       homePageCreatedEvent: { listen: async () => () => undefined },

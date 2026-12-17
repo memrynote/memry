@@ -54,7 +54,8 @@ import {
   toStartOfLocalDayIso
 } from '@/components/calendar/date-utils'
 import { useCalendarRange } from '@/hooks/use-calendar-range'
-import { useWeekStartsOn } from '@/hooks/use-calendar-preferences'
+import { useCalendarPreferences, weekStartsOnFromSettings } from '@/hooks/use-calendar-preferences'
+import { defaultRemindersFromSetting } from '@/components/calendar/event-reminders-field'
 import { useDeleteCalendarEvent } from '@/hooks/use-calendar-mutations'
 import { useUndoTracker } from '@/hooks/use-undo'
 import {
@@ -165,7 +166,10 @@ const PERIOD_STEP: Record<
   timeline: (date, direction, timelineZoom) => stepTimelineAnchor(date, timelineZoom, direction)
 }
 
-function createDraftFromAnchor(anchorDate: string): CalendarEventDraft {
+function createDraftFromAnchor(
+  anchorDate: string,
+  defaultEventReminderMinutes: number | null | undefined = null
+): CalendarEventDraft {
   return {
     title: '',
     description: '',
@@ -174,7 +178,8 @@ function createDraftFromAnchor(anchorDate: string): CalendarEventDraft {
     endAt: `${anchorDate}T10:00`,
     targetCalendarId: null,
     projectId: null,
-    color: null
+    color: null,
+    reminders: defaultRemindersFromSetting(defaultEventReminderMinutes)
   }
 }
 
@@ -207,7 +212,8 @@ function toCreatePayload(draft: CalendarEventDraft) {
     isAllDay: draft.isAllDay,
     targetCalendarId: draft.targetCalendarId,
     color: draft.color,
-    ...(draft.recurrenceRule ? { recurrenceRule: { rrule: draft.recurrenceRule } } : {})
+    ...(draft.recurrenceRule ? { recurrenceRule: { rrule: draft.recurrenceRule } } : {}),
+    ...(draft.reminders !== undefined ? { reminders: draft.reminders } : {})
   }
 }
 
@@ -278,7 +284,8 @@ export function CalendarPage({ className: _className }: CalendarPageProps): Reac
     defaultValue: null,
     parse: parseAnchorDate
   })
-  const weekStartsOn = useWeekStartsOn()
+  const { settings: calendarSettings } = useCalendarPreferences()
+  const weekStartsOn = weekStartsOnFromSettings(calendarSettings)
   const [todayRequestKey, setTodayRequestKey] = useState(0)
   const [showMemryItems, setShowMemryItems] = useTabViewState<boolean>({
     key: CALENDAR_VIEW_STATE_KEYS.showMemryItems,
@@ -587,7 +594,7 @@ export function CalendarPage({ className: _className }: CalendarPageProps): Reac
     setPopoverState({
       mode: 'create',
       eventId: null,
-      draft: createDraftFromAnchor(anchorDate),
+      draft: createDraftFromAnchor(anchorDate, calendarSettings.defaultEventReminderMinutes),
       anchorRect: {
         x: window.innerWidth / 2,
         y: Math.max(120, window.innerHeight / 3),
@@ -595,7 +602,7 @@ export function CalendarPage({ className: _className }: CalendarPageProps): Reac
         height: 1
       }
     })
-  }, [anchorDate, calendarCreateEventToken])
+  }, [anchorDate, calendarCreateEventToken, calendarSettings.defaultEventReminderMinutes])
 
   const handlePrevious = () => {
     setAnchorDate((current) => PERIOD_STEP[view](current, -1, timelineSettings.zoom))
@@ -631,7 +638,8 @@ export function CalendarPage({ className: _className }: CalendarPageProps): Reac
             : '',
           targetCalendarId: record.targetCalendarId,
           projectId: null,
-          color: record.color
+          color: record.color,
+          reminders: record.reminders
         } satisfies CalendarEventDraft)
       : createDraftFromItem(source)
 
@@ -716,7 +724,11 @@ export function CalendarPage({ className: _className }: CalendarPageProps): Reac
       setPopoverState({
         mode: 'edit',
         eventId: item.sourceId,
-        draft: { ...createDraftFromItem(item), recurrenceRule },
+        draft: {
+          ...createDraftFromItem(item),
+          recurrenceRule,
+          reminders: record?.reminders ?? null
+        },
         occurrence: item.eventOccurrence ?? null,
         originalRecurrenceRule: recurrenceRule,
         anchorRect: rect,
@@ -1039,7 +1051,14 @@ export function CalendarPage({ className: _className }: CalendarPageProps): Reac
   }
 
   const handleQuickSave = async (draft: CalendarEventDraft) => {
-    const result = await calendarService.createEvent(toCreatePayload(draft))
+    const withDefaultReminders: CalendarEventDraft =
+      draft.reminders === undefined
+        ? {
+            ...draft,
+            reminders: defaultRemindersFromSetting(calendarSettings.defaultEventReminderMinutes)
+          }
+        : draft
+    const result = await calendarService.createEvent(toCreatePayload(withDefaultReminders))
     if (!result.success) {
       throw new Error(result.error ?? 'Could not create event.')
     }
@@ -1222,7 +1241,7 @@ export function CalendarPage({ className: _className }: CalendarPageProps): Reac
           setPopoverState({
             mode: 'create',
             eventId: null,
-            draft: createDraftFromAnchor(anchorDate),
+            draft: createDraftFromAnchor(anchorDate, calendarSettings.defaultEventReminderMinutes),
             anchorRect
           })
         }

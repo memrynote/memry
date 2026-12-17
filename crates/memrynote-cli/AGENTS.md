@@ -56,4 +56,4 @@ Desktop CI (`.github/workflows/desktop-ci.yml`) fails on a stale `manifest.json`
 
 ## Tests
 
-Run the crate's tests from `crates/` with `cargo test -p memrynote-cli`; `crates/.cargo/config.toml` applies only there. `tests/golden.rs` holds the scenarios and the coverage ratchet. `tests/context.rs`, `tests/notes_read.rs`, `tests/notes_write.rs`, `tests/registry.rs`, `tests/shim.rs` and `tests/legacy_shim.rs` cover what a scenario cannot, over real folders and the real binary. A deliberate difference gets its own test there.
+Run the crate's tests from `crates/` with `cargo test -p memrynote-cli` (repo-root `.cargo/config.toml` sets `[env]` for all Cargo invocations). `tests/golden.rs` holds the scenarios and the coverage ratchet. `tests/context.rs`, `tests/notes_read.rs`, `tests/notes_write.rs`, `tests/registry.rs`, `tests/shim.rs` and `tests/legacy_shim.rs` cover what a scenario cannot, over real folders and the real binary. A deliberate difference gets its own test there.

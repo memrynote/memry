@@ -186,6 +186,8 @@
     "filesHiddenInSidebar": "文件已在侧边栏中隐藏。在集合的排序菜单中开启“显示文件”即可查看。",
     "moreRemindersDue": "{count, plural, other {另有 # 个提醒到期}}",
     "moreRemindersDueHint": "在提醒面板中查看详情",
+    "reminderView": "View",
+    "reminderSnooze15m": "Snooze 15m",
     "searchIndexRepaired": "搜索索引已修复",
     "searchIndexRepairedHint": "部分搜索索引已损坏，Memry 已将其重建。笔记未受影响。",
     "folderMoveUndone": "已撤销一次中断的文件夹移动",
