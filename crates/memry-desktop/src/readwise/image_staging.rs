@@ -47,12 +47,15 @@ impl ImageStaging {
     }
 
     pub(super) fn start(&self) -> io::Result<ImageJob> {
-        let mut create = fs::DirBuilder::new();
         #[cfg(unix)]
-        {
+        let create = {
             use std::os::unix::fs::DirBuilderExt;
-            create.mode(0o700);
-        }
+            let mut builder = fs::DirBuilder::new();
+            builder.mode(0o700);
+            builder
+        };
+        #[cfg(not(unix))]
+        let create = fs::DirBuilder::new();
         match create.create(&self.root) {
             Ok(()) => {}
             Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
