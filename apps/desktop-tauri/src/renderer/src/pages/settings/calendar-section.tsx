@@ -21,7 +21,13 @@ import {
   SEGMENT_ITEM
 } from '@/components/settings/settings-primitives'
 import { CalendarProviderSections } from '@/components/settings/calendar-provider-sections'
-import type { CalendarSettings } from '@memry/contracts/settings-schemas'
+import {
+  CALENDAR_EVENT_REMINDER_PRESET_MINUTES,
+  type CalendarSettings
+} from '@memry/contracts/settings-schemas'
+import { formatEventReminderOffset } from '@/components/calendar/event-reminders-field'
+
+const NO_DEFAULT_REMINDER_VALUE = 'none'
 
 const GLOBAL_CLICK_OPTIONS = [
   { value: 'journal', labelKey: 'calendar.options.openJournal' },
@@ -36,6 +42,7 @@ const OVERRIDE_OPTIONS = [
 
 export function CalendarSettingsSection() {
   const { t } = useT('settings')
+  const { t: tCalendar } = useT('calendar')
   const { settings, isLoading, updateSettings } = useCalendarPreferences()
 
   const handleGlobalChange = useCallback(
@@ -73,6 +80,23 @@ export function CalendarSettingsSection() {
     async (checked: boolean) => {
       const success = await updateSettings({ showNotesOnCalendar: checked })
       if (!success) toast.error(t('calendar.showNotesOnCalendar.error'))
+    },
+    [t, updateSettings]
+  )
+
+  const handleDefaultEventReminderChange = useCallback(
+    async (value: string) => {
+      const defaultEventReminderMinutes = value === NO_DEFAULT_REMINDER_VALUE ? null : Number(value)
+      const success = await updateSettings({ defaultEventReminderMinutes })
+      if (!success) toast.error(t('calendar.defaultEventReminder.error'))
+    },
+    [t, updateSettings]
+  )
+
+  const handleNotifyExternalEventsChange = useCallback(
+    async (checked: boolean) => {
+      const success = await updateSettings({ notifyExternalEvents: checked })
+      if (!success) toast.error(t('calendar.notifyExternalEvents.error'))
     },
     [t, updateSettings]
   )
@@ -171,6 +195,53 @@ export function CalendarSettingsSection() {
             checked={settings.showNotesOnCalendar}
             onCheckedChange={(...args) => void handleShowNotesChange(...args)}
             aria-label={t('calendar.showNotesOnCalendar.label')}
+            className={ACCENT_SWITCH}
+          />
+        </SettingRow>
+      </SettingsGroup>
+
+      <SettingsGroup label={t('calendar.v2.groups.notifications')}>
+        <SettingRow
+          label={t('calendar.defaultEventReminder.label')}
+          description={t('calendar.defaultEventReminder.description')}
+        >
+          <Select
+            value={
+              settings.defaultEventReminderMinutes === null
+                ? NO_DEFAULT_REMINDER_VALUE
+                : String(settings.defaultEventReminderMinutes)
+            }
+            onValueChange={(value) => void handleDefaultEventReminderChange(value)}
+          >
+            <SelectTrigger
+              data-testid="calendar-default-event-reminder"
+              aria-label={t('calendar.defaultEventReminder.label')}
+              className={COMPACT_SELECT}
+            >
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent align="end">
+              <SelectItem value={NO_DEFAULT_REMINDER_VALUE}>
+                {tCalendar('form.no-reminder')}
+              </SelectItem>
+              {CALENDAR_EVENT_REMINDER_PRESET_MINUTES.map((minutes) => (
+                <SelectItem key={minutes} value={String(minutes)}>
+                  {formatEventReminderOffset(minutes, tCalendar)}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </SettingRow>
+
+        <SettingRow
+          label={t('calendar.notifyExternalEvents.label')}
+          description={t('calendar.notifyExternalEvents.description')}
+        >
+          <Switch
+            data-testid="calendar-notify-external-events"
+            checked={settings.notifyExternalEvents}
+            onCheckedChange={(checked) => void handleNotifyExternalEventsChange(checked)}
+            aria-label={t('calendar.notifyExternalEvents.label')}
             className={ACCENT_SWITCH}
           />
         </SettingRow>

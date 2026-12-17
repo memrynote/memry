@@ -10,12 +10,15 @@ macro_rules! settings {
             crate::commands::settings::settings_get_group,
             crate::commands::settings::settings_get_local,
             crate::commands::settings::settings_get_path,
+            crate::commands::settings_reminders::settings_get_reminder_settings,
             crate::commands::settings::settings_reset_keyboard,
+            crate::commands::settings_reminders::settings_send_test_reminder_notification,
             crate::commands::settings::settings_set::<Wry>,
             crate::commands::settings::settings_set_ai::<Wry>,
             crate::commands::settings::settings_set_calendar_provider,
             crate::commands::settings::settings_set_group,
             crate::commands::settings::settings_set_local,
+            crate::commands::settings_reminders::settings_set_reminder_settings,
         ] $($chain)*)
     };
     (events $($chain:tt)*) => {

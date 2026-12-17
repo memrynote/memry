@@ -103,7 +103,7 @@ describe('segmentPattern', () => {
 })
 
 describe('workerBuild', () => {
-  it('runs cargo from crates/ so its .cargo/config.toml applies', () => {
+  it('runs cargo from crates/ (the workspace root) where repo-root .cargo/config.toml applies', () => {
     const crates = resolve(fileURLToPath(new URL('../../../crates', import.meta.url)))
     const build = workerBuild(['--features', 'native'])
     assert.equal(build.cwd, crates)

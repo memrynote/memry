@@ -11718,6 +11718,51 @@
                     "type": "null"
                   }
                 ]
+              },
+              "reminders": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "useDefault": {
+                        "type": "boolean"
+                      },
+                      "overrides": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "method": {
+                              "type": "string",
+                              "enum": [
+                                "email",
+                                "popup"
+                              ]
+                            },
+                            "minutes": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 40320
+                            }
+                          },
+                          "required": [
+                            "method",
+                            "minutes"
+                          ],
+                          "additionalProperties": false
+                        }
+                      }
+                    },
+                    "required": [
+                      "useDefault",
+                      "overrides"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               }
             },
             "required": [
@@ -11859,6 +11904,51 @@
                       "grape",
                       "graphite"
                     ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "reminders": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "useDefault": {
+                        "type": "boolean"
+                      },
+                      "overrides": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "method": {
+                              "type": "string",
+                              "enum": [
+                                "email",
+                                "popup"
+                              ]
+                            },
+                            "minutes": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 40320
+                            }
+                          },
+                          "required": [
+                            "method",
+                            "minutes"
+                          ],
+                          "additionalProperties": false
+                        }
+                      }
+                    },
+                    "required": [
+                      "useDefault",
+                      "overrides"
+                    ],
+                    "additionalProperties": false
                   },
                   {
                     "type": "null"
@@ -12990,6 +13080,23 @@
                 ]
               },
               "showNotesOnCalendar": {
+                "type": "boolean"
+              },
+              "defaultEventReminderMinutes": {
+                "default": null,
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 40320
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "notifyExternalEvents": {
+                "default": false,
                 "type": "boolean"
               }
             },

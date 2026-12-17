@@ -42,7 +42,7 @@ fn a_fresh_data_database_reaches_the_latest_version() {
     let version = db
         .call_blocking(|conn| user_version(conn))
         .expect("user_version");
-    assert_eq!(version, 54);
+    assert_eq!(version, 55);
 
     let names = table_names(&db);
     // Source of record, §A.2.
@@ -74,6 +74,7 @@ fn a_fresh_data_database_reaches_the_latest_version() {
         "calendar_bindings",
         "calendar_device_calendars",
         "calendar_device_sources",
+        "calendar_event_alerts",
         "calendar_events",
         "calendar_external_events",
         "calendar_local_events",
@@ -95,6 +96,7 @@ fn a_fresh_data_database_reaches_the_latest_version() {
         "projects",
         "property_definitions",
         "recently_opened",
+        "reminder_fire_repeats",
         "reminders",
         "saved_filter_expressions",
         "saved_filters",

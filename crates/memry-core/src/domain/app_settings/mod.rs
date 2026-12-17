@@ -122,6 +122,14 @@ pub fn value_ok(group: &str, field: &str, value: &Value) -> bool {
         .is_some_and(|spec| validate(group, field, value, spec_defaults(spec).get(field)).is_ok())
 }
 
+/// Reads one settings group (defaults + local blob + synced overlay) directly
+/// from an open connection without touching the keychain or writing anything.
+pub fn read_group_in(conn: &Connection, group: &str) -> Result<Value, StorageError> {
+    let spec = group_of(group)?;
+    let (map, _) = read_group(conn, spec)?;
+    Ok(visible(spec, map))
+}
+
 impl AppSettings {
     /// Built by [`crate::api::vault::Vault::app_settings`]. The device id is the
     /// one [`crate::api::settings::Settings`] ticks, so both write the same

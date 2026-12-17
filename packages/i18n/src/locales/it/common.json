@@ -186,6 +186,8 @@
     "filesHiddenInSidebar": "I file sono nascosti nella barra laterale. Per vederli, attiva “Mostra i file” nel menu di ordinamento delle Raccolte.",
     "moreRemindersDue": "{count, plural, one {# altro promemoria} other {Altri # promemoria}}",
     "moreRemindersDueHint": "Controlla il pannello dei promemoria per i dettagli",
+    "reminderView": "View",
+    "reminderSnooze15m": "Snooze 15m",
     "searchIndexRepaired": "Indice di ricerca riparato",
     "searchIndexRepairedHint": "Una parte dell'indice di ricerca era danneggiata, quindi Memry l'ha ricostruito. Le tue note non sono state modificate.",
     "folderMoveUndone": "Uno spostamento di cartella interrotto è stato annullato",
