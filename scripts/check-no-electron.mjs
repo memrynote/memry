@@ -77,15 +77,10 @@ const CONTENT_SKIP = [
   'pnpm-lock.yaml',
   'release-notes/**',
   'apps/ios/SpikeEvidence/**',
-  'docs/protocol/**',
-  'docs/improvement/**',
-  'docs/ideas/**',
   'packages/contracts/test-vectors/**',
   'apps/landing/src/lib/blog.ts',
   // Docs pages are not kept in step with the code.
-  'apps/docs/src/**',
-  // Applied patches stay as written.
-  'docs/agents/skill-patches/**'
+  'apps/docs/src/**'
 ].map(globRegex)
 
 // History in these trees stays: lines that mention `electron-final` or sit in

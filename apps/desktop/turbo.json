@@ -31,8 +31,7 @@
         "$TURBO_ROOT$/apps/sync-server/migrations/*.sql",
         "$TURBO_ROOT$/crates/memry-desktop/tests/fixtures/**",
         "!$TURBO_ROOT$/**/node_modules/**",
-        "!$TURBO_ROOT$/packages/**/.turbo/**",
-        "$TURBO_ROOT$/docs/protocol/**"
+        "!$TURBO_ROOT$/packages/**/.turbo/**"
       ]
     }
   }

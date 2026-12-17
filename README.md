@@ -67,7 +67,7 @@ Every build is also on [GitHub Releases](https://github.com/memrynote/memry/rele
 - The sync server stores ciphertext and the routing metadata it needs. It holds no keys, so it cannot read your notes or their titles. Tag names, folder paths and journal dates are readable, because they form item ids.
 - The agent reaches your vault through a server on `localhost`. Your notes go to a model provider only when you pick a cloud model.
 - Anonymous usage metrics are on by default. Settings > General > Privacy turns them off.
-- No independent audit has been done yet. The sync protocol is specified in [`docs/protocol/`](docs/protocol/).
+- No independent audit has been done yet.
 
 The [security white paper](https://docs.memrynote.com/architecture/security-white-paper) lists what the server can see and the known limits. Read more on the [security page](https://memrynote.com/security?utm_source=github&utm_medium=referral&utm_campaign=readme&utm_content=security) and in the [cryptography docs](https://docs.memrynote.com/architecture/cryptography).
 
@@ -93,7 +93,7 @@ I'm [Kaan](https://x.com/h4yfans). For years I bounced between four apps just to
 
 ## Build from source
 
-To run it locally, hack on it or contribute, start with [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) and [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md). The [architecture docs](https://docs.memrynote.com/architecture) explain how the app works.
+To run it locally, hack on it or contribute, start with the [contributing docs](https://docs.memrynote.com/contributing). The [architecture docs](https://docs.memrynote.com/architecture) explain how the app works.
 
 ## Roadmap
 

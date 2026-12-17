@@ -216,17 +216,6 @@ describe('markdown-convert class', () => {
     const file = loadVectorFile<VectorFile>('markdown-convert/grammar-corpus.json')
     const read = (path: string): string =>
       readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8')
-    // The protocol is the source of the rule ids: its index table (12.8.1), not
-    // the generator's list.
-    const chapter = read('../../docs/protocol/12-note-body-format.md')
-    const index = chapter.slice(
-      chapter.indexOf('### 12.8.1 Rule index of the conformance corpus'),
-      chapter.indexOf('\n## 12.9')
-    )
-    const rules = [...index.matchAll(/^\| `([a-z0-9-]+)`\s+\| §(12\.[678])\s+\|/gm)].map((m) => ({
-      id: m[1],
-      section: m[2]
-    }))
     const manifest = JSON.parse(read('test-vectors/markdown-convert/corpus/manifest.json')) as {
       id: string
       section: string
@@ -236,14 +225,16 @@ describe('markdown-convert class', () => {
       read(`test-vectors/markdown-convert/corpus/${name}`)
 
     it('indexes at least 200 rules, so at least 400 notes, in the three sections', () => {
-      expect(rules.length).toBeGreaterThanOrEqual(200)
-      expect(new Set(rules.map((rule) => rule.section))).toEqual(new Set(['12.6', '12.7', '12.8']))
-      expect(new Set(rules.map((rule) => rule.id)).size).toBe(rules.length)
+      expect(manifest.length).toBeGreaterThanOrEqual(200)
+      expect(new Set(manifest.map((rule) => rule.section))).toEqual(
+        new Set(['12.6', '12.7', '12.8'])
+      )
+      expect(new Set(manifest.map((rule) => rule.id)).size).toBe(manifest.length)
     })
 
-    it('has a positive and a negative note for every rule of the protocol index', () => {
+    it('has a positive and a negative note for every rule in the corpus manifest', () => {
       const problems: string[] = []
-      for (const { id } of rules) {
+      for (const { id } of manifest) {
         for (const kind of ['pos', 'neg']) {
           const body = bodies.get(`grammar-corpus/corpus-note/${id}.${kind}`)
           if (body === undefined) problems.push(`${id}.${kind}: no case`)
@@ -254,13 +245,12 @@ describe('markdown-convert class', () => {
       expect(problems).toEqual([])
     })
 
-    it('has no note and no manifest entry for a rule the protocol does not index', () => {
-      expect(manifest).toEqual(rules)
-      expect(file.cases).toHaveLength(rules.length * 2)
+    it('has no unindexed corpus notes outside the manifest', () => {
+      expect(file.cases).toHaveLength(manifest.length * 2)
     })
 
     it('has a negative note that differs from its positive one', () => {
-      const same = rules.filter(
+      const same = manifest.filter(
         ({ id }) =>
           bodies.get(`grammar-corpus/corpus-note/${id}.pos`) ===
           bodies.get(`grammar-corpus/corpus-note/${id}.neg`)
