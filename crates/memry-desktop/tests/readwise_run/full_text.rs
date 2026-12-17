@@ -93,7 +93,6 @@ fn with_the_switch_off_the_article_is_neither_asked_for_nor_written() {
 fn a_reader_article_is_retried_whole_after_local_image_staging_fails() {
     const CHILD: &str = "MEMRY_TEST_READER_STAGING_FAILURE";
     let Ok(failure) = std::env::var(CHILD) else {
-        // The tempfile override is process-wide. Isolate each fault from the other tests.
         let test = "full_text::a_reader_article_is_retried_whole_after_local_image_staging_fails";
         let failed: Vec<_> = ["create", "write"]
             .into_iter()
@@ -142,19 +141,22 @@ fn a_reader_article_is_retried_whole_after_local_image_staging_fails() {
     article["updated_at"] = json!("2030-01-01T10:00:00.000Z");
     v.docs.lock().unwrap().push(article);
 
-    let sandbox = tempfile::tempdir().unwrap();
-    let temp = sandbox.path().join("reader-temp");
-    tempfile::env::override_temp_dir(&temp).unwrap();
+    let staging = ImageStaging::new(v.e._dir.path());
+    let temp = staging.root();
     let fig = format!("{}.png", image_file_stem(&format!("{origin}/img/fig.png")));
     match failure.as_str() {
-        "create" => fs::write(&temp, "not a directory").unwrap(),
+        "create" => fs::write(temp, "not a directory").unwrap(),
         "write" => {
-            fs::create_dir(&temp).unwrap();
-            let temp = temp.clone();
+            let temp = temp.to_path_buf();
             let fig = fig.clone();
             *v.image.lock().unwrap() = Some(Box::new(move || {
                 // The real staging write hits a directory at the second image's file path.
-                let staging = fs::read_dir(&temp).unwrap().next().unwrap().unwrap().path();
+                let staging = fs::read_dir(&temp)
+                    .unwrap()
+                    .map(Result::unwrap)
+                    .find(|entry| entry.file_type().unwrap().is_dir())
+                    .unwrap()
+                    .path();
                 fs::create_dir_all(staging.join(&fig)).unwrap();
             }));
         }
@@ -173,8 +175,7 @@ fn a_reader_article_is_retried_whole_after_local_image_staging_fails() {
     assert_eq!(v.file(&prior), edited);
 
     if failure == "create" {
-        fs::remove_file(&temp).unwrap();
-        fs::create_dir(&temp).unwrap();
+        fs::remove_file(temp).unwrap();
     }
     *v.image.lock().unwrap() = None;
     let retry = v.run();

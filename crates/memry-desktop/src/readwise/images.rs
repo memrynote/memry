@@ -5,10 +5,10 @@
 use std::fs;
 
 use sha2::{Digest, Sha256};
-use tempfile::TempDir;
 use tokio_util::sync::CancellationToken;
 
 use super::client::cancellable;
+use super::image_staging::ImageJob;
 use super::library::Library;
 use super::types::SavedImages;
 use crate::attachments::{self, relative_ref};
@@ -26,7 +26,7 @@ pub fn image_file_stem(url: &str) -> String {
 /// removed with the value.
 #[derive(Default)]
 pub(crate) struct StagedImages {
-    dir: Option<TempDir>,
+    dir: Option<ImageJob>,
     files: Vec<(String, String)>,
     pub(super) storage_failed: bool,
 }
@@ -89,7 +89,7 @@ pub(crate) fn stage_images(
     if urls.is_empty() {
         return Some(staged);
     }
-    let dir = match tempfile::tempdir() {
+    let dir = match library.image_staging.start() {
         Ok(dir) => staged.dir.insert(dir),
         Err(error) => {
             tracing::warn!(
