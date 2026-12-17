@@ -1,6 +1,13 @@
+import { BlockNoteEditor } from '@blocknote/core'
 import { act, render } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { useBlockNoteSetup } from '@/components/note/content-area/hooks/use-block-note-setup'
+import { PortalAncestryContext } from '@/components/note/content-area/portal/portal-context'
+import {
+  descendPortalAncestry,
+  ROOT_PORTAL_ANCESTRY
+} from '@/components/note/content-area/portal/portal-state'
 import { TabIdentityProvider } from '@/contexts/tabs/tab-identity'
 import { publishActiveContext, runCommand, useEditorTarget, type EditorHandle } from '.'
 import { resetCommandStoreForTests } from './store'
@@ -37,6 +44,44 @@ function makeEditor(block: unknown = { id: 'block' }) {
 
 type TestEditor = ReturnType<typeof makeEditor>
 
+const mounted: BlockNoteEditor[] = []
+const SOURCE_ANCESTRY = descendPortalAncestry(ROOT_PORTAL_ANCESTRY, {
+  kind: 'note',
+  note: 'source',
+  hide: []
+})
+
+function mountNote(id: string) {
+  const editor = BlockNoteEditor.create({
+    initialContent: [{ id, type: 'paragraph', content: id }]
+  })
+  const container = document.createElement('div')
+  document.body.appendChild(container)
+  editor.mount(container)
+  mounted.push(editor)
+  return { editor, container }
+}
+
+/** The same registration hook used by both the host ContentArea and its portal. */
+function NoteTarget({
+  note,
+  portal = false
+}: {
+  note: ReturnType<typeof mountNote>
+  portal?: boolean
+}): ReactNode {
+  return (
+    <PortalAncestryContext.Provider value={portal ? SOURCE_ANCESTRY : ROOT_PORTAL_ANCESTRY}>
+      <NoteSetup note={note} />
+    </PortalAncestryContext.Provider>
+  )
+}
+
+function NoteSetup({ note }: { note: ReturnType<typeof mountNote> }): null {
+  useBlockNoteSetup({ editor: note.editor, editorContainerRef: { current: note.container } })
+  return null
+}
+
 function Editor({ editor }: { editor: TestEditor }): null {
   useEditorTarget(editor)
   return null
@@ -59,6 +104,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  for (const editor of mounted.splice(0)) editor.unmount()
   document.body.innerHTML = ''
   vi.restoreAllMocks()
 })
@@ -158,6 +204,93 @@ describe('editor commands target the active pane', () => {
     expect(bottom.toggleStyles).toHaveBeenCalledTimes(1)
   })
 
+  it('targets real note blocks on lazy portal mount, explicit focus, blur, and unmount', async () => {
+    const host = mountNote('host')
+    const source = mountNote('source')
+    const targets = (showPortal: boolean) => (
+      <>
+        <Owner />
+        {inTab(
+          'restored-tab',
+          <>
+            <NoteTarget note={host} />
+            {showPortal && <NoteTarget note={source} portal />}
+          </>
+        )}
+      </>
+    )
+    const { rerender } = render(targets(false))
+    act(() => publishActiveContext({ activeTabId: 'restored-tab', activeGroupId: 'g' }))
+    // Lazy mount after session restore: no editor has received focus yet.
+    rerender(targets(true))
+    expect(document.activeElement).toBe(document.body)
+    const run = async (
+      id: Parameters<typeof runCommand>[0],
+      trigger: Parameters<typeof runCommand>[1] = 'menu'
+    ) => {
+      await act(async () => {
+        await expect(runCommand(id, trigger)).resolves.toBe('ran')
+      })
+    }
+
+    await run('editor.heading1')
+    expect({
+      host: host.editor.getBlock('host'),
+      source: source.editor.getBlock('source')
+    }).toMatchObject({
+      host: { type: 'heading', props: { level: 1 } },
+      source: { type: 'paragraph' }
+    })
+
+    act(() => source.editor.focus())
+    expect(document.activeElement).toBe(source.editor.domElement)
+    await run('editor.insertCodeBlock', 'keyboard')
+    expect(source.editor.getBlock('source')?.type).toBe('codeBlock')
+    expect(host.editor.getBlock('host')).toMatchObject({ type: 'heading', props: { level: 1 } })
+
+    const elsewhere = document.createElement('button')
+    document.body.appendChild(elsewhere)
+    act(() => elsewhere.focus())
+    await run('editor.heading2')
+    expect(host.editor.getBlock('host')).toMatchObject({ type: 'heading', props: { level: 2 } })
+    expect(source.editor.getBlock('source')?.type).toBe('codeBlock')
+
+    act(() => source.editor.focus())
+    await run('editor.body')
+    expect(source.editor.getBlock('source')?.type).toBe('paragraph')
+    act(() => host.editor.focus())
+    await run('editor.heading3', 'keyboard')
+    expect(host.editor.getBlock('host')).toMatchObject({ type: 'heading', props: { level: 3 } })
+    expect(source.editor.getBlock('source')?.type).toBe('paragraph')
+
+    act(() => source.editor.focus())
+    rerender(targets(false))
+    await run('editor.heading4')
+    expect(host.editor.getBlock('host')).toMatchObject({ type: 'heading', props: { level: 4 } })
+    expect(source.editor.getBlock('source')?.type).toBe('paragraph')
+  })
+
+  it('does not enable the only portal target until it receives focus, or after blur', async () => {
+    const source = mountNote('source')
+    render(
+      <>
+        <Owner />
+        {inTab('tab-without-host-yet', <NoteTarget note={source} portal />)}
+      </>
+    )
+    act(() => publishActiveContext({ activeTabId: 'tab-without-host-yet', activeGroupId: 'g' }))
+    await expect(runCommand('editor.heading1', 'menu')).resolves.toBe('unavailable')
+    expect(source.editor.getBlock('source')?.type).toBe('paragraph')
+
+    act(() => source.editor.focus())
+    await expect(runCommand('editor.heading1', 'menu')).resolves.toBe('ran')
+    expect(source.editor.getBlock('source')).toMatchObject({ type: 'heading', props: { level: 1 } })
+
+    await act(async () => source.editor.domElement?.blur())
+    await expect(runCommand('editor.heading2', 'menu')).resolves.toBe('unavailable')
+    expect(source.editor.getBlock('source')).toMatchObject({ type: 'heading', props: { level: 1 } })
+  })
+
   it('is unavailable in a tab without an editor, and again once its editor unmounts', async () => {
     const editor = makeEditor()
     const { rerender } = render(
@@ -204,6 +337,28 @@ describe('undo and redo', () => {
     expect(editor.undo).toHaveBeenCalledTimes(1)
     await runCommand('editor.redo', 'menu')
     expect(editor.redo).toHaveBeenCalledTimes(1)
+  })
+
+  it('uses the innermost editor history when the outer DOM contains the focused portal', async () => {
+    const host = makeEditor()
+    const portal = makeEditor()
+    host.domElement.append(portal.domElement)
+    render(
+      <>
+        <Owner />
+        {inTab(
+          'nested-tab',
+          <>
+            <Editor editor={host} />
+            <Editor editor={portal} />
+          </>
+        )}
+      </>
+    )
+    act(() => portal.focusInside())
+    await runCommand('editor.undo', 'menu')
+    expect(portal.undo).toHaveBeenCalledTimes(1)
+    expect(host.undo).not.toHaveBeenCalled()
   })
 
   it('leaves the editor history alone when focus is outside it', async () => {

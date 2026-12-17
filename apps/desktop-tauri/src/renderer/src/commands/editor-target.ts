@@ -21,6 +21,8 @@ export interface EditorHandle {
 
 interface Entry {
   readonly editor: EditorHandle
+  /** A portal edits another note; it may be targeted only while it holds focus. */
+  readonly focusOnly: boolean
   /** Registration order; breaks ties between editors that were never focused. */
   readonly order: number
   focusedAt: number
@@ -31,8 +33,8 @@ const NO_TAB = ''
 
 /**
  * Editable editors by the tab they render in. A tab can hold several (the
- * journal shows one per day), so the target of a command is the one the user
- * focused last, and the most recently mounted one until they focus any.
+ * journal shows one per day). After the editor holding focus, only ordinary tab
+ * editors can be fallbacks: last focused, then most recently mounted.
  */
 const entries = new Map<string, Set<Entry>>()
 const listeners = new Set<() => void>()
@@ -42,9 +44,10 @@ function rank(entry: Entry): [number, number] {
   return [entry.focusedAt, entry.order]
 }
 
-function newest(candidates: Iterable<Entry>): Entry | undefined {
+function newestDefault(candidates: Iterable<Entry>): Entry | undefined {
   let best: Entry | undefined
   for (const entry of candidates) {
+    if (entry.focusOnly) continue
     if (!best) best = entry
     else {
       const [bestFocus, bestOrder] = rank(best)
@@ -59,34 +62,52 @@ function notify(): void {
   for (const listener of Array.from(listeners)) listener()
 }
 
-function onFocusIn(event: FocusEvent): void {
-  const target = event.target
-  if (!(target instanceof Node)) return
-  for (const tabEntries of entries.values()) {
-    for (const entry of tabEntries) {
-      if (entry.editor.domElement?.contains(target)) entry.focusedAt = ++clock
-    }
-  }
+function mountedEditors(): Entry[] {
+  return [...entries.values()].flatMap((tabEntries) => [...tabEntries])
 }
 
-/** The editor `tabId` would act on: last focused, else last mounted. */
+/** A portal's contenteditable can be a DOM descendant of its host editor. */
+function editorContaining(candidates: Iterable<Entry>, element: Element | null): Entry | undefined {
+  if (!element) return undefined
+  let closest: Entry | undefined
+  let closestRoot: HTMLElement | undefined
+  for (const entry of candidates) {
+    const root = entry.editor.domElement
+    if (root?.contains(element) && (!closestRoot || closestRoot.contains(root))) {
+      closest = entry
+      closestRoot = root
+    }
+  }
+  return closest
+}
+
+function onFocusIn(event: FocusEvent): void {
+  if (!(event.target instanceof Element)) return
+  const focused = editorContaining(mountedEditors(), event.target)
+  if (focused && !focused.focusOnly) focused.focusedAt = ++clock
+  notify()
+}
+
+function onFocusOut(): void {
+  // Blur can leave the page without a following focusin. Read the new active
+  // element after the browser finishes changing focus.
+  queueMicrotask(notify)
+}
+
+/** Focus in this tab wins. Without it, a portal is never the default editor. */
 export function getEditorTarget(tabId: string | null): EditorHandle | undefined {
   if (tabId === null) return undefined
-  return newest(entries.get(tabId) ?? [])?.editor
+  const candidates = entries.get(tabId)
+  if (!candidates) return undefined
+  return (editorContaining(candidates, document.activeElement) ?? newestDefault(candidates))?.editor
 }
 
-/** The editor that currently holds `element`, in any tab. Undo and redo follow focus, not the active tab. */
+/** The innermost editor holding the element, in any tab. Undo and redo follow current focus. */
 export function findEditorContaining(element: Element | null): EditorHandle | undefined {
-  if (!element) return undefined
-  for (const tabEntries of entries.values()) {
-    for (const entry of tabEntries) {
-      if (entry.editor.domElement?.contains(element)) return entry.editor
-    }
-  }
-  return undefined
+  return editorContaining(mountedEditors(), element)?.editor
 }
 
-function registerEditor(tabId: string, editor: EditorHandle): () => void {
+function registerEditor(tabId: string, editor: EditorHandle, focusOnly: boolean): () => void {
   let tabEntries = entries.get(tabId)
   if (!tabEntries) {
     tabEntries = new Set()
@@ -94,15 +115,19 @@ function registerEditor(tabId: string, editor: EditorHandle): () => void {
   }
   if (entries.size === 1 && tabEntries.size === 0) {
     document.addEventListener('focusin', onFocusIn, true)
+    document.addEventListener('focusout', onFocusOut, true)
   }
-  const entry: Entry = { editor, order: ++clock, focusedAt: 0 }
+  const entry: Entry = { editor, focusOnly, order: ++clock, focusedAt: 0 }
   tabEntries.add(entry)
   notify()
 
   return () => {
     tabEntries.delete(entry)
     if (tabEntries.size === 0 && entries.get(tabId) === tabEntries) entries.delete(tabId)
-    if (entries.size === 0) document.removeEventListener('focusin', onFocusIn, true)
+    if (entries.size === 0) {
+      document.removeEventListener('focusin', onFocusIn, true)
+      document.removeEventListener('focusout', onFocusOut, true)
+    }
     notify()
   }
 }
@@ -110,14 +135,18 @@ function registerEditor(tabId: string, editor: EditorHandle): () => void {
 /**
  * Register the editable editor of this subtree as an editor-command target for
  * the tab it renders in. Read-only editors (template preview) pass `null`.
+ * Nested editors of a different note opt out of being a fallback target.
  */
-export function useEditorTarget(editor: EditorHandle | null): void {
+export function useEditorTarget(
+  editor: EditorHandle | null,
+  { focusOnly = false }: { focusOnly?: boolean } = {}
+): void {
   const tabId = useTabIdentity()?.tabId ?? NO_TAB
 
   useEffect(() => {
     if (!editor) return undefined
-    return registerEditor(tabId, editor)
-  }, [editor, tabId])
+    return registerEditor(tabId, editor, focusOnly)
+  }, [editor, tabId, focusOnly])
 }
 
 function subscribe(listener: () => void): () => void {
@@ -133,13 +162,14 @@ export function useHasEditorTarget(tabId: string | null): boolean {
 }
 
 /**
- * E2E instrumentation: the editor of the active tab, else the newest mounted
- * one anywhere. Nothing in the app reads it; commands go through
+ * E2E instrumentation: the active tab target, else the focused or newest ordinary
+ * editor anywhere. Nothing in the app reads it; commands go through
  * `getEditorTarget`.
  */
 Object.defineProperty(window, '__memryActiveEditor', {
   configurable: true,
   get: () =>
     getEditorTarget(getActiveContext().activeTabId) ??
-    newest([...entries.values()].flatMap((tabEntries) => [...tabEntries]))?.editor
+    findEditorContaining(document.activeElement) ??
+    newestDefault(mountedEditors())?.editor
 })
