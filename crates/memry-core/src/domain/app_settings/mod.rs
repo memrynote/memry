@@ -32,6 +32,7 @@
 //! [`crate::api::settings::Settings`].
 
 mod defaults;
+mod electron;
 mod groups;
 mod local;
 mod reader;

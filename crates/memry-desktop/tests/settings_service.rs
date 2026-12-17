@@ -197,6 +197,45 @@ fn opening_a_vault_with_stored_preferences_seeds_the_settings_once() {
 }
 
 #[test]
+fn native_unmarked_preferences_are_not_electron_defaults() {
+    let w = world();
+    let vault = w.open("native");
+    std::fs::write(
+        config::config_path(&vault.path),
+        r#"{"preferences":{"openPagesInNewTab":true}}"#,
+    )
+    .unwrap();
+    vault
+        .vault
+        .db_handle()
+        .call_blocking(|conn| {
+            conn.execute(
+                "INSERT INTO local_settings (key, value, updated_at) VALUES ('features', ?1, 1)",
+                [r#"{"spatialCanvas":false}"#],
+            )
+            .unwrap();
+            Ok(())
+        })
+        .unwrap();
+    w.service.on_open(&vault).unwrap();
+    for (path, value) in [
+        ("general.openPagesInNewTab", true),
+        ("features.spatialCanvas", false),
+    ] {
+        assert_eq!(
+            w.service.get_path(&vault, path).unwrap(),
+            Some(json!(value))
+        );
+    }
+    for key in [
+        "general.openPagesInNewTabDefaultFlipped",
+        "features.spatialCanvasPromoted",
+    ] {
+        assert_eq!(w.service.get_local_text(Some(&vault), key).unwrap(), None);
+    }
+}
+
+#[test]
 fn flat_local_keys_and_resets() {
     let w = world();
     let vault = w.open("v3");

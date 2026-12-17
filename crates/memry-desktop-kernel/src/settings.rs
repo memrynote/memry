@@ -144,6 +144,42 @@ fn promote_stranded(settings: &AppSettings) {
     }
 }
 
+fn flip_legacy_tabs(vault: &OpenVault) {
+    let config = match config::read_checked(&vault.path) {
+        config::ConfigRead::Object(map) => map,
+        config::ConfigRead::Missing => return,
+        config::ConfigRead::Unusable(error) => {
+            tracing::warn!(
+                scope = "Settings",
+                "could not read legacy tab preference: {error}"
+            );
+            return;
+        }
+    };
+    if config
+        .get("preferences")
+        .and_then(|p| p.get("openPagesInNewTab"))
+        != Some(&Value::Bool(true))
+    {
+        return;
+    }
+    // Recheck under the config lock: a concurrent writer may have changed the field.
+    if let Err(error) = config::update(&vault.path, |map| {
+        if let Some(tab) = map
+            .get_mut("preferences")
+            .and_then(|p| p.get_mut("openPagesInNewTab"))
+            && *tab == Value::Bool(true)
+        {
+            *tab = Value::Bool(false);
+        }
+    }) {
+        tracing::warn!(
+            scope = "Settings",
+            "could not flip the legacy tab preference: {error}"
+        );
+    }
+}
+
 fn object(value: Value) -> Map<String, Value> {
     match value {
         Value::Object(map) => map,
@@ -376,6 +412,7 @@ impl SettingsService {
     /// account's own value and push this device's language to every device (#7438).
     pub fn on_open(&self, vault: &OpenVault) -> Result<(), SettingsError> {
         let settings = self.settings(vault)?;
+        let skip_tab_seed = settings.apply_electron_defaults(|| flip_legacy_tabs(vault))?;
         promote_stranded(&settings);
         let general_now = object(settings.get_group("general")?.value);
         let editor_now = object(settings.get_group("editor")?.value);
@@ -394,7 +431,11 @@ impl SettingsService {
             if untouched {
                 let general: Map<String, Value> = general
                     .into_iter()
-                    .filter(|(f, v)| f != "language" && general_defaults.get(f) != Some(v))
+                    .filter(|(f, v)| {
+                        f != "language"
+                            && !(skip_tab_seed && f == "openPagesInNewTab")
+                            && general_defaults.get(f) != Some(v)
+                    })
                     .collect();
                 let editor: Map<String, Value> = editor
                     .into_iter()
