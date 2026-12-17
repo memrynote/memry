@@ -77,10 +77,6 @@
     "updateReadOnlyVolume": "A frissítések nem telepíthetők, amíg a memrynote erről a helyről fut. Helyezze át a memrynote-ot az Alkalmazások mappába, és nyissa meg újra."
   },
   "startup": {
-    "installingUpdate": {
-      "title": "Frissítés telepítése…",
-      "subtitle": "A MemryNote automatikusan újraindul."
-    },
     "failed": {
       "title": "A MemryNote nem tudott elindulni",
       "body": "Ez akkor fordulhat elő, ha nagyon kevés a szabad lemezterület, vagy régebbi a grafikus illesztőprogram. Szabadítson fel egy kis lemezterületet, majd nyissa meg újra a MemryNote-ot. Ha továbbra is előfordul, az újratelepítés általában megoldja."

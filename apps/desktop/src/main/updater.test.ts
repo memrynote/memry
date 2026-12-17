@@ -85,6 +85,7 @@ const mocks = vi.hoisted(() => {
       debug: vi.fn()
     },
     autoUpdater: Object.assign(emitter, {
+      logger: { info: vi.fn<(message: string) => void>() },
       autoDownload: true,
       autoInstallOnAppQuit: false,
       checkForUpdates: vi.fn(),
@@ -189,8 +190,15 @@ async function flushAsyncWork(): Promise<void> {
   await new Promise((resolve) => setImmediate(resolve))
 }
 
+const realPlatform = process.platform
+
+function setPlatform(value: NodeJS.Platform): void {
+  Object.defineProperty(process, 'platform', { value, configurable: true })
+}
+
 describe('updater', () => {
   beforeEach(() => {
+    setPlatform('linux')
     vi.clearAllMocks()
     mocks.storeState.prefs = {}
     mocks.autoUpdater.removeAllListeners()
@@ -213,6 +221,8 @@ describe('updater', () => {
     })
     mocks.installHealth.reconcileUpdateInstallHealth.mockReturnValue(null)
   })
+
+  afterEach(() => setPlatform(realPlatform))
 
   it('keeps updater unavailable outside packaged builds', async () => {
     mocks.app.isPackaged = false
@@ -1027,6 +1037,19 @@ describe('updater', () => {
     expect(updater.getUpdateState().installFailed).toEqual({ version: 'v1.2.7' })
   })
 
+  it('keeps manual recovery available after the same update is prepared again', async () => {
+    const updater = await loadUpdater()
+    updater.noteFailedUpdateInstall('v1.2.7')
+    updater.initializeUpdater()
+
+    mocks.autoUpdater.emit('update-downloaded', { version: '1.2.7' })
+
+    expect(updater.getUpdateState()).toMatchObject({
+      status: 'downloaded',
+      installFailed: { version: 'v1.2.7' }
+    })
+  })
+
   it('records a failed install whose target version the marker never captured', async () => {
     const updater = await loadUpdater()
 
@@ -1049,12 +1072,6 @@ describe('updater', () => {
 })
 
 describe('session-end install guard (#1851)', () => {
-  const realPlatform = process.platform
-
-  function setPlatform(value: NodeJS.Platform): void {
-    Object.defineProperty(process, 'platform', { value, configurable: true })
-  }
-
   beforeEach(() => {
     mocks.app.removeAllListeners()
     mocks.windows[0].removeAllListeners()
@@ -1093,7 +1110,7 @@ describe('session-end install guard (#1851)', () => {
   })
 
   it('does not touch install-on-quit off Windows', async () => {
-    setPlatform('darwin')
+    setPlatform('linux')
     const updater = await loadUpdater()
     updater.initializeUpdater()
 

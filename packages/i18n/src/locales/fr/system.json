@@ -77,10 +77,6 @@
     "updateReadOnlyVolume": "Impossible d'installer les mises à jour lorsque memrynote est exécuté depuis cet emplacement. Déplacez memrynote dans votre dossier Applications, puis rouvrez-le."
   },
   "startup": {
-    "installingUpdate": {
-      "title": "Installation de la mise à jour…",
-      "subtitle": "MemryNote se rouvrira automatiquement."
-    },
     "failed": {
       "title": "MemryNote n'a pas pu terminer son démarrage",
       "body": "Cela peut arriver lorsqu'il reste très peu d'espace disque, ou avec d'anciens pilotes graphiques. Essayez de libérer de l'espace disque, puis rouvrez MemryNote. Si le problème persiste, une réinstallation suffit généralement à le résoudre."

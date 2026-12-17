@@ -77,10 +77,6 @@
     "updateReadOnlyVolume": "Nie można zainstalować aktualizacji, gdy memrynote działa z tej lokalizacji. Przenieś aplikację memrynote do folderu Programy i otwórz ją ponownie."
   },
   "startup": {
-    "installingUpdate": {
-      "title": "Instalowanie aktualizacji…",
-      "subtitle": "MemryNote uruchomi się ponownie automatycznie."
-    },
     "failed": {
       "title": "Nie udało się dokończyć uruchamiania aplikacji MemryNote",
       "body": "Może się to zdarzyć, gdy na dysku jest bardzo mało wolnego miejsca lub przy starszych sterownikach graficznych. Zwolnij trochę miejsca na dysku, a następnie otwórz ponownie aplikację MemryNote. Jeśli problem się powtarza, zwykle pomaga ponowna instalacja."

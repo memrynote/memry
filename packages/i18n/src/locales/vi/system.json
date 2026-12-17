@@ -77,10 +77,6 @@
     "updateReadOnlyVolume": "Không thể cài đặt bản cập nhật khi memrynote chạy từ vị trí này. Di chuyển memrynote vào thư mục Ứng dụng rồi mở lại."
   },
   "startup": {
-    "installingUpdate": {
-      "title": "Đang cài đặt bản cập nhật…",
-      "subtitle": "MemryNote sẽ tự mở lại."
-    },
     "failed": {
       "title": "MemryNote không thể khởi động xong",
       "body": "Điều này có thể xảy ra khi ổ đĩa còn rất ít dung lượng trống, hoặc với trình điều khiển đồ họa cũ. Hãy thử giải phóng dung lượng ổ đĩa rồi mở lại MemryNote. Nếu vẫn tiếp diễn, cài đặt lại thường sẽ khắc phục được."

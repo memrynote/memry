@@ -5,11 +5,18 @@ import type { AppUpdateState } from '@memry/contracts/ipc-updater'
 
 const mocks = vi.hoisted(() => ({
   state: {} as AppUpdateState,
-  checkForUpdates: vi.fn().mockResolvedValue(undefined)
+  checkForUpdates: vi.fn(),
+  downloadUpdate: vi.fn(),
+  quitAndInstall: vi.fn().mockResolvedValue(undefined)
 }))
 
 vi.mock('@/hooks/use-app-updater', () => ({
-  useAppUpdater: () => ({ state: mocks.state, checkForUpdates: mocks.checkForUpdates })
+  useAppUpdater: () => ({
+    state: mocks.state,
+    checkForUpdates: mocks.checkForUpdates,
+    downloadUpdate: mocks.downloadUpdate,
+    quitAndInstall: mocks.quitAndInstall
+  })
 }))
 
 import {
@@ -144,14 +151,42 @@ describe('UpdateInstallFailedDialog', () => {
     open.mockRestore()
   })
 
-  it('re-checks for updates from "Try again"', async () => {
+  it('retries downloading the update even when automatic downloads are off', async () => {
     mocks.state = state({ installFailed: { version: 'v1.2.7' } })
+    mocks.checkForUpdates.mockResolvedValue(
+      state({ status: 'available', availableVersion: 'v1.2.7' })
+    )
+    mocks.downloadUpdate.mockResolvedValue(
+      state({ status: 'downloaded', availableVersion: 'v1.2.7' })
+    )
 
-    render(<UpdateInstallFailedDialog />)
+    const view = render(<UpdateInstallFailedDialog />)
     await userEvent.click(screen.getByRole('button', { name: /try again/i }))
 
-    expect(mocks.checkForUpdates).toHaveBeenCalledTimes(1)
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(mocks.downloadUpdate).toHaveBeenCalledOnce()
+    expect(mocks.quitAndInstall).not.toHaveBeenCalled()
+    mocks.state = state({
+      status: 'downloaded',
+      availableVersion: 'v1.2.7',
+      installFailed: { version: 'v1.2.7' }
+    })
+    view.rerender(<UpdateInstallFailedDialog />)
+
+    expect(screen.getByRole('button', { name: /download v1\.2\.7 manually/i })).toBeVisible()
+    await userEvent.click(screen.getByRole('button', { name: /restart now/i }))
+    expect(mocks.quitAndInstall).toHaveBeenCalledOnce()
+  })
+
+  it('keeps manual recovery available after a retry fails', async () => {
+    mocks.state = state({ installFailed: { version: 'v1.2.7' } })
+    mocks.checkForUpdates.mockRejectedValueOnce(new Error('Could not check for updates'))
+    render(<UpdateInstallFailedDialog />)
+
+    await userEvent.click(screen.getByRole('button', { name: /try again/i }))
+
+    expect(screen.getByRole('button', { name: /try again/i })).toBeEnabled()
+    expect(screen.getByRole('button', { name: /download v1\.2\.7 manually/i })).toBeEnabled()
+    expect(mocks.downloadUpdate).not.toHaveBeenCalled()
   })
 
   it('copies the failure details for a bug report', async () => {

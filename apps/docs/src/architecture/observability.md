@@ -1285,15 +1285,18 @@ detail (stacks, operational messages) that a PostHog _event_ deliberately omits.
   releases with no signal of any kind (#1999). `apps/desktop/src/main/updater-install-health.ts`
   persists the streak in `update-install-health.json` under `userData`, keyed on the pair
   (running version, target version), and after three consecutive failed attempts sets
-  `installFailed` so the existing manual-download dialog appears. It counts _attempts_, not
-  launches: electron-updater re-serves an already-validated cached zip on every auto-check, so a
-  genuinely stuck install surfaces within ~30 minutes. The streak clears the moment the app boots as
+  `installFailed` so the manual-download dialog appears. It counts failed staging attempts, not
+  launches or repeated error events from one attempt. A check can retry staging the cached ZIP
+  after a failure. The streak clears the moment the app boots as
   a different build, which is the only honest evidence an install applied — display versions cannot
   be ordered, so "newer than the failing one" is not a test that can be written. Every field is
   re-validated on read and a corrupt file degrades to "no streak"; an install that has never failed
   has no file and behaves exactly as before.
   Both backends share this streak and the pending-install marker (`update-install-attempt.json`,
-  reported as `UPDATE_INSTALL_DID_NOT_APPLY`). On Velopack the marker is written before the hand-off
+  reported as `UPDATE_INSTALL_DID_NOT_APPLY`). On macOS, Restart is offered only after ShipIt
+  stages the update. If a Dock click opens the old build during the swap, that build exits before
+  opening a window and leaves the marker unread by telemetry. ShipIt can finish the swap and
+  reopen the app. On Velopack the marker is written before the hand-off
   to `Update.exe` and read on the next launch, and an `install`-phase failure advances the streak
   exactly as above. Velopack does no download-time staging, so it never produces the
   `downloaded`-phase attempts Squirrel.Mac does.

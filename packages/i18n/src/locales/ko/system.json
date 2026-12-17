@@ -77,10 +77,6 @@
     "updateReadOnlyVolume": "memrynote를 이 위치에서 실행하는 동안에는 업데이트를 설치할 수 없습니다. memrynote를 응용 프로그램 폴더로 옮긴 후 다시 여세요."
   },
   "startup": {
-    "installingUpdate": {
-      "title": "업데이트 설치 중…",
-      "subtitle": "MemryNote가 자동으로 다시 열립니다."
-    },
     "failed": {
       "title": "MemryNote를 시작하지 못했습니다",
       "body": "디스크 여유 공간이 매우 부족하거나 그래픽 드라이버가 오래된 경우에 발생할 수 있습니다. 디스크 공간을 확보한 다음 MemryNote를 다시 열어 보세요. 계속 발생한다면 대개 재설치로 해결됩니다."

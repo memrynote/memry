@@ -77,10 +77,6 @@
     "updateReadOnlyVolume": "Ažuriranja se ne mogu instalirati dok se aplikacija memrynote pokreće s ove lokacije. Premjestite aplikaciju memrynote u mapu Aplikacije i ponovno je otvorite."
   },
   "startup": {
-    "installingUpdate": {
-      "title": "Instaliranje ažuriranja…",
-      "subtitle": "MemryNote će se automatski ponovno otvoriti."
-    },
     "failed": {
       "title": "MemryNote nije uspio dovršiti pokretanje",
       "body": "To se može dogoditi kada na disku ima vrlo malo slobodnog prostora ili sa starijim grafičkim upravljačkim programima. Pokušajte osloboditi nešto prostora na disku, a zatim ponovno otvorite MemryNote. Ako se nastavi ponavljati, ponovna instalacija to obično riješi."

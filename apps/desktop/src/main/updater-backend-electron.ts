@@ -1,4 +1,4 @@
-import { app } from 'electron'
+import { app, autoUpdater as nativeAutoUpdater } from 'electron'
 import { autoUpdater, type UpdateInfo } from 'electron-updater'
 import { createLogger } from './lib/logger'
 import { formatAppVersionForDisplay } from './lib/app-version-display'
@@ -50,6 +50,10 @@ export function createElectronUpdaterBackend(
   options: { handoff?: InstallerHandoff } = {}
 ): UpdaterBackend {
   const { handoff } = options
+  const shipIt = process.platform === 'darwin' ? nativeAutoUpdater : null
+  let autoDownloading = false
+  let stagingUpdate: AvailableUpdate | null = null
+  let nativeFeedFailed = false
   /**
    * Retries still available for the in-flight check. electron-updater emits its
    * `error` event *before* checkForUpdates() rejects, so without this the first
@@ -60,7 +64,10 @@ export function createElectronUpdaterBackend(
   let signedAssetRetriesLeft = 0
 
   autoUpdater.logger = updaterLibraryLogger
-  autoUpdater.autoInstallOnAppQuit = true
+  // On macOS this flag starts a native check inside MacUpdater. Start it here
+  // instead so a failed setFeedURL cannot leave the library's download hanging.
+  // Once staged, Squirrel itself installs on quit regardless of this flag.
+  autoUpdater.autoInstallOnAppQuit = !shipIt
 
   autoUpdater.on('checking-for-update', () => {
     host.onChecking()
@@ -81,7 +88,36 @@ export function createElectronUpdaterBackend(
     host.onDownloadProgress(progress.percent)
   })
 
+  shipIt?.on('error', () => {
+    // MacUpdater calls native setFeedURL and emits ZIP-ready in the same turn.
+    // It forwards the setup error to the host before promising the ZIP.
+    nativeFeedFailed = true
+    queueMicrotask(() => {
+      nativeFeedFailed = false
+    })
+  })
+  shipIt?.on('update-downloaded', () => {
+    const update = stagingUpdate
+    stagingUpdate = null
+    if (update) host.onDownloaded(update)
+  })
+  shipIt?.on('update-not-available', () => {
+    if (!stagingUpdate) return
+    stagingUpdate = null
+    libraryLogger.warn('Native updater did not accept the downloaded ZIP')
+    host.onError(null, 'downloaded')
+  })
+
   autoUpdater.on('update-downloaded', (info) => {
+    if (shipIt) {
+      // MacUpdater has a ZIP to serve; only the native event says ShipIt has
+      // unpacked, verified and staged it. Restaging can delete the active copy.
+      if (nativeFeedFailed) return
+      stagingUpdate = toAvailableUpdate(info)
+      host.onDownloadProgress(100)
+      shipIt.checkForUpdates()
+      return
+    }
     if (!handoff) {
       host.onDownloaded(toAvailableUpdate(info))
       return
@@ -95,6 +131,11 @@ export function createElectronUpdaterBackend(
   })
 
   autoUpdater.on('error', (error) => {
+    if (stagingUpdate) {
+      stagingUpdate = null
+      host.onError(error, 'downloaded')
+      return
+    }
     const phase = host.currentPhase()
     // An expired signed release-asset URL is a token that aged out mid-redirect,
     // not a broken update. check() is about to ask GitHub again for a fresh one,
@@ -129,11 +170,39 @@ export function createElectronUpdaterBackend(
      * to the host; the rejection is rethrown without a second report.
      */
     async check(): Promise<void> {
+      const phase = host.currentPhase()
+      if (
+        shipIt &&
+        (autoDownloading ||
+          stagingUpdate ||
+          phase === 'download' ||
+          phase === 'downloaded' ||
+          phase === 'install')
+      ) {
+        return
+      }
       try {
         for (let attempt = 0; ; attempt += 1) {
           signedAssetRetriesLeft = SIGNED_ASSET_RETRY_ATTEMPTS - attempt
           try {
-            await autoUpdater.checkForUpdates()
+            const result = await autoUpdater.checkForUpdates()
+            const download = result?.downloadPromise
+            if (download) {
+              autoDownloading = true
+              void download.then(
+                () => {
+                  autoDownloading = false
+                },
+                (error: unknown) => {
+                  autoDownloading = false
+                  // The updater error event already reported the failure to the UI.
+                  libraryLogger.debug(
+                    'Automatic update download ended',
+                    describeUpdaterError(error, 'download')
+                  )
+                }
+              )
+            }
             return
           } catch (error) {
             if (signedAssetRetriesLeft <= 0 || !isExpiredSignedAssetError(error)) {
@@ -147,6 +216,7 @@ export function createElectronUpdaterBackend(
       }
     },
     async download(): Promise<void> {
+      if (stagingUpdate) return
       // No host.onError here either: a failed download raises the `error` event above.
       await autoUpdater.downloadUpdate()
     },
@@ -155,7 +225,7 @@ export function createElectronUpdaterBackend(
       autoUpdater.autoDownload = enabled
     },
     setInstallOnQuit(enabled: boolean): void {
-      autoUpdater.autoInstallOnAppQuit = enabled
+      if (!shipIt) autoUpdater.autoInstallOnAppQuit = enabled
     },
     // electron-updater installs from its own `quit` hook when autoInstallOnAppQuit
     // is on; `will-quit` runs first, so turning the flag off here once the hand-off
