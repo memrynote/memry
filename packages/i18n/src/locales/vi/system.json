@@ -61,11 +61,11 @@
       "testBody": "This is a test — your reminder notifications will look like this."
     },
     "calendarAlert": {
-      "startingNow": "Starting now",
-      "startsInMinutes": "Starts in {minutes, plural, one {# minute} other {# minutes}}",
-      "startsInHours": "Starts in {hours, plural, one {# hour} other {# hours}}",
-      "startsInDays": "Starts in {days, plural, one {# day} other {# days}}",
-      "allDay": "All-day event"
+      "startingNow": "Bắt đầu ngay bây giờ",
+      "startsInMinutes": "Bắt đầu sau {minutes, plural, other {# phút}}",
+      "startsInHours": "Bắt đầu sau {hours, plural, other {# giờ}}",
+      "startsInDays": "Bắt đầu sau {days, plural, other {# ngày}}",
+      "allDay": "Sự kiện cả ngày"
     }
   },
   "error": {
