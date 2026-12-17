@@ -56,6 +56,8 @@ struct VaultSettingsScope<Content: View>: View {
             let content = try vault.tasks(store: secureStore)
             let store = SettingsStore(core: settings)
             store.requestSync = { tasks.scheduleSync() }
+            store.notificationSettingsChanged = { ReminderScheduler.shared.scheduleRefill() }
+            ReminderScheduler.shared.attach(settings: store)
             let account = AccountModel(session: model.session, filler: model.filler)
             let billing = StoreKitBilling.shared
             billing.account = model.session.map { SessionBillingAccount(session: $0) }

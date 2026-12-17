@@ -20,6 +20,7 @@ struct CalendarEditorRequest: Identifiable, Equatable {
     var targetCalendarId: String?
     var color: String?
     var projectId: String?
+    var reminders: CalendarEventRemindersValue?
 
     /// `createDraftFromAnchor` / a grid selection.
     static func new(day: String, startMinute: Int, endMinute: Int, allDay: Bool, lastDay: String? = nil) -> Self {
@@ -38,7 +39,8 @@ struct CalendarEditorRequest: Identifiable, Equatable {
         return CalendarEditorRequest(
             eventId: record.id, title: record.title, notes: record.description ?? "",
             location: record.location, isAllDay: record.isAllDay, start: start, end: end,
-            targetCalendarId: record.targetCalendarId, color: record.color
+            targetCalendarId: record.targetCalendarId, color: record.color,
+            reminders: CalendarEventRemindersValue(json: record.remindersJson)
         )
     }
 
@@ -62,7 +64,9 @@ struct CalendarEventEditor: View {
     @State private var saving = false
     @State private var error: String?
     @State private var initialProject: String?
+    @State private var didPrefillReminders = false
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.settingsContext) private var settingsContext
     @FocusState private var titleFocused: Bool
 
     var body: some View {
@@ -107,6 +111,9 @@ struct CalendarEventEditor: View {
                 }
                 .tint(Tokens.Text.secondary.color)
                 Section {
+                    CalendarRemindersField(reminders: $request.reminders)
+                }
+                Section {
                     TextField(CalendarCopy.notesPlaceholder, text: $request.notes, axis: .vertical)
                         .lineLimit(3 ... 8)
                         .accessibilityIdentifier("calendar.editor.notes")
@@ -135,7 +142,10 @@ struct CalendarEventEditor: View {
             if request.title.isEmpty { titleFocused = true }
             initialProject = request.projectId
         }
-        .task { await loadProject() }
+        .task {
+            await loadProject()
+            await prefillDefaultReminderIfNeeded()
+        }
     }
 
     private var components: DatePickerComponents { request.isAllDay ? .date : [.date, .hourAndMinute] }
@@ -162,6 +172,18 @@ struct CalendarEventEditor: View {
         initialProject = request.projectId
     }
 
+    private func prefillDefaultReminderIfNeeded() async {
+        guard request.eventId == nil, !didPrefillReminders, request.reminders == nil else { return }
+        didPrefillReminders = true
+        if let minutes = settingsContext?.store.calendarNotifications.defaultEventReminderMinutes {
+            request.reminders = CalendarEventRemindersValue.singlePopup(minutes: Int(minutes))
+            return
+        }
+        if let minutes = store.defaultEventReminderMinutes {
+            request.reminders = CalendarEventRemindersValue.singlePopup(minutes: minutes)
+        }
+    }
+
     private func save() async {
         saving = true
         defer { saving = false }
@@ -179,7 +201,8 @@ struct CalendarEventEditor: View {
                 timezone: TimeZone.current.identifier,
                 isAllDay: draft.isAllDay,
                 targetCalendarId: draft.targetCalendarId.map { .set(value: $0) } ?? .clear,
-                color: draft.color.map { .set(value: $0) } ?? .clear
+                color: draft.color.map { .set(value: $0) } ?? .clear,
+                remindersJson: draft.reminders?.encodedJson.map { .set(value: $0) } ?? .clear
             )
             record = await store.write { try $0.updateEvent(id: id, changes: changes) }
             if record != nil { CalendarTelemetry.eventUpdated(changes) }
@@ -187,7 +210,8 @@ struct CalendarEventEditor: View {
             let create = CalendarEventDraft(
                 title: title, description: notes.isEmpty ? nil : notes, location: nil,
                 startAt: draft.startIso, endAt: draft.endIso, timezone: TimeZone.current.identifier,
-                isAllDay: draft.isAllDay, targetCalendarId: draft.targetCalendarId, color: draft.color
+                isAllDay: draft.isAllDay, targetCalendarId: draft.targetCalendarId, color: draft.color,
+                remindersJson: draft.reminders?.encodedJson
             )
             record = await store.write { try $0.createEvent(draft: create) }
             if record != nil { CalendarTelemetry.eventCreated() }

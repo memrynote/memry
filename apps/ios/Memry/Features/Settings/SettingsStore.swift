@@ -50,6 +50,10 @@ final class SettingsStore {
     private(set) var languageRaw: String?
     private(set) var journal = JournalTemplateSettings(defaultTemplate: nil, weekdayTemplates: Array(repeating: nil, count: 7))
     private(set) var review = ReviewReminderSettings(enabled: false, time: "18:00")
+    private(set) var reminderNotifications = ReminderNotificationSettings(notificationsEnabled: true, repeatIntervalMinutes: nil)
+    private(set) var calendarNotifications = CalendarNotificationSettings(defaultEventReminderMinutes: nil, notifyExternalEvents: false)
+    /// Triggered after notification settings change locally or via sync.
+    var notificationSettingsChanged: (@MainActor () -> Void)?
     /// What the pulling desktop reports about Readwise (#3477); read-only.
     private(set) var readwise: ReadwiseStatus?
     private(set) var failure: UserFacingError?
@@ -78,10 +82,14 @@ final class SettingsStore {
 
     func load() async {
         let core = core
+        let previousReminders = reminderNotifications
+        let previousCalendar = calendarNotifications
+        let firstLoad = !isLoaded
         do {
-            let (snapshot, journal, review, readwise, revision) = try await executor.run {
+            let (snapshot, journal, review, reminderNotif, calendarNotif, readwise, revision) = try await executor.run {
                 (
                     try core.snapshot(), try core.journalTemplates(), try core.reviewReminder(),
+                    try core.reminderNotifications(), try core.calendarNotifications(),
                     try core.readwiseStatus(), try core.revision()
                 )
             }
@@ -91,9 +99,14 @@ final class SettingsStore {
             LanguageOverride.apply(languageRaw)
             self.journal = journal
             self.review = review
+            self.reminderNotifications = reminderNotif
+            self.calendarNotifications = calendarNotif
             self.readwise = readwise
             self.revision = revision
             isLoaded = true
+            if firstLoad || reminderNotif != previousReminders || calendarNotif != previousCalendar {
+                notificationSettingsChanged?()
+            }
         } catch {
             report(error)
         }
@@ -231,6 +244,68 @@ final class SettingsStore {
             requestSync?()
         } catch {
             review = previous
+            report(error)
+        }
+    }
+
+    func setReminderNotifications(enabled: Bool, repeatIntervalMinutes: UInt32?) async {
+        let previous = reminderNotifications
+        let next = ReminderNotificationSettings(
+            notificationsEnabled: enabled,
+            repeatIntervalMinutes: repeatIntervalMinutes
+        )
+        guard previous != next else { return }
+        reminderNotifications = next
+        failure = nil
+        let core = core
+        do {
+            let saved = try await executor.run {
+                try core.setReminderNotifications(
+                    notificationsEnabled: enabled,
+                    repeatIntervalMinutes: repeatIntervalMinutes
+                )
+            }
+            reminderNotifications = saved
+            revision = (try? await executor.run { try core.revision() }) ?? revision
+            LocalSettings.trackChanged(
+                previous.notificationsEnabled != enabled ? "reminders.notificationsEnabled" : "reminders.repeatIntervalMinutes"
+            )
+            requestSync?()
+            notificationSettingsChanged?()
+        } catch {
+            reminderNotifications = previous
+            report(error)
+        }
+    }
+
+    func setCalendarNotifications(defaultEventReminderMinutes: UInt32?, notifyExternalEvents: Bool) async {
+        let previous = calendarNotifications
+        let next = CalendarNotificationSettings(
+            defaultEventReminderMinutes: defaultEventReminderMinutes,
+            notifyExternalEvents: notifyExternalEvents
+        )
+        guard previous != next else { return }
+        calendarNotifications = next
+        failure = nil
+        let core = core
+        do {
+            let saved = try await executor.run {
+                try core.setCalendarNotifications(
+                    defaultEventReminderMinutes: defaultEventReminderMinutes,
+                    notifyExternalEvents: notifyExternalEvents
+                )
+            }
+            calendarNotifications = saved
+            revision = (try? await executor.run { try core.revision() }) ?? revision
+            LocalSettings.trackChanged(
+                previous.defaultEventReminderMinutes != defaultEventReminderMinutes
+                    ? "calendar.defaultEventReminderMinutes"
+                    : "calendar.notifyExternalEvents"
+            )
+            requestSync?()
+            notificationSettingsChanged?()
+        } catch {
+            calendarNotifications = previous
             report(error)
         }
     }

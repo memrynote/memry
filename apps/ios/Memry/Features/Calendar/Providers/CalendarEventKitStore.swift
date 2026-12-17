@@ -115,6 +115,45 @@ final class CalendarEventKitStore {
         }
     }
 
+    /// Upcoming popup alerts from EventKit events whose alarms fire inside `(now, now + horizonMs]`.
+    func upcomingAlerts(now: Date, horizonMs: Int64, synced: [CalendarSourceRecord]) -> [UpcomingCalendarAlert] {
+        guard access == .allowed, isEnabled, horizonMs > 0 else { return [] }
+        let enabled = Self.shown(store.calendars(for: .event), defaults: defaults, synced: synced)
+        guard !enabled.isEmpty else { return [] }
+        let nowMs = Int64((now.timeIntervalSince1970 * 1000).rounded(.down))
+        let horizonEndMs = nowMs &+ horizonMs
+        let maxLeadSec = TimeInterval(CalendarEventRemindersValue.maxMinutes * 60)
+        let fetchEnd = now.addingTimeInterval(TimeInterval(horizonMs) / 1000 + maxLeadSec)
+        let predicate = store.predicateForEvents(withStart: now, end: fetchEnd, calendars: enabled)
+        var seen = Set<String>()
+        var alerts: [UpcomingCalendarAlert] = []
+        for event in store.events(matching: predicate) where event.status != .canceled {
+            let startMs = Int64((event.startDate.timeIntervalSince1970 * 1000).rounded(.down))
+            let endMs = max(Int64((event.endDate.timeIntervalSince1970 * 1000).rounded(.down)), startMs + 15 * 60_000)
+            guard endMs > nowMs else { continue }
+            let id = Self.itemId(event)
+            let minutesSet = Set((event.alarms ?? []).compactMap { alarm -> UInt32? in
+                guard alarm.absoluteDate == nil else { return nil }
+                let mins = Int((-alarm.relativeOffset / 60).rounded())
+                guard mins >= 0, mins <= CalendarEventRemindersValue.maxMinutes else { return nil }
+                return UInt32(mins)
+            })
+            for minutes in minutesSet.sorted() {
+                let fireAtMs = startMs - Int64(minutes) * 60_000
+                guard fireAtMs > nowMs, fireAtMs <= horizonEndMs else { continue }
+                let alertId = "external_event:\(id):\(startMs):\(minutes)"
+                guard seen.insert(alertId).inserted else { continue }
+                alerts.append(UpcomingCalendarAlert(
+                    alertId: alertId, sourceType: "external_event", eventId: id,
+                    title: event.title ?? "", startAt: CalendarDates.iso(event.startDate),
+                    startAtMs: startMs, endAtMs: endMs, fireAtMs: fireAtMs,
+                    isAllDay: event.isAllDay, minutesBefore: minutes
+                ))
+            }
+        }
+        return alerts
+    }
+
     /// The window's events for the widget snapshot, read off the main actor
     /// with the same switches as the Calendar page.
     nonisolated static func savedItems(

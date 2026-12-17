@@ -26,6 +26,7 @@ use crate::storage::repositories::{Change, sync_items};
 use crate::sync::clock::{self, VectorClock};
 use crate::sync::outbox;
 
+use super::alerts::parse_reminders_json;
 use super::colors::{color_id_for_event_color, event_color_from_id};
 use super::merge::{EVENT_SYNCABLE_FIELDS, field_clocks_or_seed};
 use super::projection::provider_supports_write;
@@ -44,6 +45,8 @@ pub struct NewEvent {
     pub target_calendar_id: Option<String>,
     /// An event colour name (`CalendarEventColor`), or none.
     pub color: Option<String>,
+    /// Serialised `CalendarEventRemindersSchema` JSON, or none.
+    pub reminders_json: Option<String>,
 }
 
 /// `UpdateCalendarEventSchema`: `None` = key absent; `Some(None)` = clear.
@@ -58,6 +61,7 @@ pub struct EventPatch {
     pub is_all_day: Option<bool>,
     pub target_calendar_id: Option<Option<String>>,
     pub color: Option<Option<String>>,
+    pub reminders_json: Option<Option<String>>,
 }
 
 /// `nanoid()` (desktop's `generateId`).
@@ -114,6 +118,10 @@ pub fn create_event(
     }
     valid_range(&input.start_at, input.end_at.as_deref())?;
     let color_id = valid_color(input.color.as_deref())?;
+    let reminders = match input.reminders_json.as_deref() {
+        Some(raw) => parse_reminders_json(raw)?,
+        None => Value::Null,
+    };
     let id = mint_id();
     let durable = outbox::commit(
         conn,
@@ -140,7 +148,7 @@ pub fn create_event(
                 "recurrenceRule": null,
                 "recurrenceExceptions": null,
                 "attendees": null,
-                "reminders": null,
+                "reminders": reminders,
                 "visibility": null,
                 "colorId": color_id,
                 "conferenceData": null,
@@ -224,6 +232,14 @@ pub fn update_event(
                     changes.push(("colorId", Change::Set(set(color_id))));
                     changed.push("colorId");
                 }
+            }
+            if let Some(reminders_patch) = &patch.reminders_json {
+                let next_value = match reminders_patch.as_deref() {
+                    Some(raw) => parse_reminders_json(raw)?,
+                    None => Value::Null,
+                };
+                changes.push(("reminders", Change::Set(next_value)));
+                changed.push("reminders");
             }
             let start = changes
                 .iter()

@@ -36,6 +36,8 @@ final class CalendarStore {
     private(set) var sources: [CalendarSourceRecord] = []
     private(set) var weekStartsOn = 1
     private(set) var showNotesOnCalendar = false
+    private(set) var defaultEventReminderMinutes: Int?
+    private(set) var notifyExternalEvents = false
     private(set) var hasLoaded = false
     private(set) var loading: Set<CalendarWindow> = []
     /// Bumped each time every cached window was re-read: after a load, a
@@ -203,12 +205,20 @@ final class CalendarStore {
                 (
                     try core.sources(),
                     try core.setting(path: "calendar.weekStartDay"),
-                    try core.setting(path: "calendar.showNotesOnCalendar")
+                    try core.setting(path: "calendar.showNotesOnCalendar"),
+                    try core.setting(path: "calendar.defaultEventReminderMinutes"),
+                    try core.setting(path: "calendar.notifyExternalEvents")
                 )
             }
             sources = loaded.0
             weekStartsOn = Self.weekStartsOn(setting: loaded.1)
             showNotesOnCalendar = loaded.2 == "true"
+            if let raw = loaded.3, let minutes = Int(raw), minutes >= 0, minutes <= CalendarEventRemindersValue.maxMinutes {
+                defaultEventReminderMinutes = minutes
+            } else {
+                defaultEventReminderMinutes = nil
+            }
+            notifyExternalEvents = loaded.4 == "true"
         } catch {
             report(error)
         }
@@ -295,6 +305,7 @@ final class CalendarStore {
             failure = nil
             await refreshSources()
             await refreshAllWindows()
+            ReminderScheduler.shared.scheduleRefill()
             scheduleSync()
             return value
         } catch {
@@ -345,6 +356,7 @@ final class CalendarStore {
         }
         await refreshSources()
         await refreshAllWindows()
+        ReminderScheduler.shared.scheduleRefill()
     }
 
     // MARK: Errors

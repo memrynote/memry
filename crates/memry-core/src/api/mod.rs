@@ -33,6 +33,7 @@ pub mod linking_approver;
 pub mod note_opens;
 pub mod notes;
 pub mod notes_write;
+pub mod notification_settings;
 pub mod projects;
 pub mod runtime;
 pub mod search;
