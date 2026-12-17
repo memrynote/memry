@@ -449,6 +449,73 @@ struct T165WiringTests {
             #expect(T165StubURLProtocol.captured.withLock { $0.isEmpty })
         }
 
+        @Test("a refused refresh reopens local data but does not create a missing account vault", arguments: [true, false])
+        @MainActor
+        func refusedRefreshKeepsTheExistingVault(downloaded: Bool) async throws {
+            T165StubURLProtocol.reset(
+                status: 401, body: #"{"error":{"code":"AUTH_TOKEN_EXPIRED","message":"expired"}}"#
+            )
+            let items = SeededKeychainItems(seed: [
+                "access-token": "old-access", "refresh-token": "old-refresh", "master-key": String(repeating: "k", count: 32)
+            ])
+            let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+            try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+            defer {
+                do { try FileManager.default.removeItem(at: root) }
+                catch { Issue.record("Could not remove the vault fixture: \(error)") }
+            }
+            let events = CoreEvents()
+            let files = VaultFiles(emitter: events.emitter, root: root)
+            let row = VaultSummary(id: UUID().uuidString.lowercased(), name: nil)
+            let store = Keychain(emitter: events.emitter, items: items)
+            if downloaded {
+                let previousLaunch = IdentityEnsuringOpener(
+                    inner: CoreVaultOpener(files: files, executor: .shared), secureStore: store, executor: .shared
+                )
+                let vault = try await previousLaunch.open(row.id)
+                _ = try vault.notesWriter(store: store).create(title: "Already on device", folderPath: nil)
+            }
+            let snapshot = isolatedSnapshot()
+            snapshot.vaultOpened(row)
+
+            let startup = AuthStartup(
+                emitter: events.emitter,
+                transportConfiguration: stubbedConfiguration(),
+                keychainItems: items,
+                vaultFiles: files
+            )
+            await startup.begin()
+            let session = try #require(startup.session)
+            #expect(session.state() == .registered)
+            let local = LocalVaultStore(defaults: try #require(UserDefaults(suiteName: UUID().uuidString)))
+            let selection = VaultSelectionViewModel(
+                registry: CoreVaultRegistry(session: session), opener: startup.vaultHandles,
+                session: session, snapshot: snapshot, local: local
+            )
+            await selection.load()
+
+            #expect(T165StubURLProtocol.captured.withLock { $0.contains { $0.url?.hasSuffix("/auth/refresh") == true } })
+            guard case let .ready(model) = startup.phase else {
+                Issue.record("The app root did not reach the core")
+                return
+            }
+            #expect(model.state == .sessionExpired)
+            #expect(startup.isAlreadyUnlocked())
+            #expect(selection.filler == nil)
+            if downloaded {
+                #expect(AuthRootView.shownVaults(selection, in: model.state) === selection)
+                #expect(selection.phase == .opened(row))
+                let vault = try #require(selection.vault)
+                #expect(try vault.notes().list().map(\.title) == ["Already on device"])
+                _ = try vault.notesWriter(store: store).create(title: "Written offline", folderPath: nil)
+                #expect(try Set(vault.notes().list().map(\.title)) == ["Already on device", "Written offline"])
+            } else {
+                #expect(AuthRootView.shownVaults(selection, in: model.state) == nil)
+                #expect(selection.vault == nil)
+                #expect(!startup.vaultHandles.hasLocalData(row.id))
+            }
+        }
+
         /// The other arm, and the one that keeps the two distinguishable: an empty
         /// store is `SignedOut`, and it is decided by the **same** read. A restore
         /// that returned `Registered` unconditionally would pass the test above.

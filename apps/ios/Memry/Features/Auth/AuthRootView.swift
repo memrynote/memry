@@ -35,6 +35,7 @@ struct AuthRootView: View {
     @AppStorage("localVault.id") private var localVaultId: String?
     /// The user asked to sign in from a screen that has something behind it.
     @State private var wantsSignIn = false
+    @State private var reconnecting = false
     /// This install has been signed in. Signed out again with no local vault,
     /// it opens on sign-in, not on the choice that starts a local vault: a
     /// returning user who took that choice ended up with a vault their plan
@@ -59,7 +60,9 @@ struct AuthRootView: View {
                 // screen instead of everything.
                 AccountShell(state: model.state, account: startup.account) {
                     if let vaults = Self.shownVaults(vaults, in: model.state) {
-                        VaultListView(model: vaults)
+                        VaultListView(model: vaults, reconnect: model.state == .sessionExpired ? {
+                            reconnecting = true
+                        } : nil)
                     } else if let setup {
                         AccountSetupView(
                             model: setup,
@@ -85,6 +88,9 @@ struct AuthRootView: View {
                     } else {
                         entry(model)
                     }
+                }
+                .sheet(isPresented: $reconnecting) {
+                    SignInView(model: model, onBack: { reconnecting = false })
                 }
                 .onChange(of: model.state, initial: true) { _, state in
                     route(for: state)
@@ -162,37 +168,36 @@ struct AuthRootView: View {
         }
     }
 
-    /// The signed-in vault list, only while the session is registered.
-    ///
-    /// `route(for:)` drops `vaults` in an `onChange`, one render after a
-    /// sign-out publishes its state. In that render `AccountShell` swaps its
-    /// branch, which rebuilt the vault shell: every store reopened against the
-    /// keychain the sign-out had just emptied (`auth.malformedToken`) and the
-    /// account screen called the server with no session.
+    /// Expiry retains an unlocked vault and its keys. Sign-out and revocation
+    /// must hide the vault in the very render in which those keys are gone.
     static func shownVaults(_ vaults: VaultSelectionViewModel?, in state: AuthState) -> VaultSelectionViewModel? {
-        state == .registered ? vaults : nil
+        if state == .registered { return vaults }
+        guard state == .sessionExpired, let vaults else { return nil }
+        switch vaults.phase {
+        case .loading, .opening, .opened, .failedToOpen: return vaults
+        case .choosing, .empty, .unreadable, .offline: return nil
+        }
     }
 
-    /// Which of the three screens this state means.
-    ///
-    /// Models are held rather than re-minted, because both of them own work in
-    /// progress: a phrase half-typed, a vault half-opened. The only two moments
-    /// that discard one are leaving `registered` — a sign-out or a revocation,
-    /// where keeping a vault list alive would be showing an account nobody is
-    /// signed into — and an unlock completing.
     private func route(for state: AuthState) {
         guard state == .registered else {
-            // "Sign in again" on an expired session signs out first. The
-            // sign-in form is what the user asked for, not the welcome pages
-            // or a local vault.
-            if state == .sessionExpired || (everSignedIn && localVaultId == nil) { wantsSignIn = true }
+            if state == .sessionExpired || reconnecting || (everSignedIn && localVaultId == nil) { wantsSignIn = true }
+            if state == .revoked { reconnecting = false }
             unlock = nil
             link = nil
-            vaults = nil
+            if state == .sessionExpired {
+                if vaults == nil, let localVaultId, LocalVaultStore().isUnattached(localVaultId) {
+                    vaults = startup.localVaultModel()
+                }
+                vaults?.pauseSync()
+            } else {
+                vaults = nil
+            }
             setup = nil
             setupSettled = false
             return
         }
+        reconnecting = false
         if unlock?.isUnlocked == true || link?.isLinked == true || startup.isAlreadyUnlocked() {
             unlock = nil
             link = nil

@@ -81,18 +81,8 @@ final class VaultSelectionViewModel {
     /// the local vault) and two overlapping calls would race those writes.
     private var registryReads: Task<Void, Never>?
 
-    /// The open handle, for the screens that read it (T156, T157), held in
-    /// ``opener`` through ``lease``. The connection closes once no holder is
-    /// left (#4934). See `VaultOpening.swift`.
+    /// The open handle stays alive while this model holds its lease.
     private(set) var vault: Vault?
-
-    /// T237. The read-only pull over the vault this screen opened.
-    ///
-    /// `nil` until a vault is open, and `nil` afterwards when no ``mint`` was
-    /// supplied. Held here rather than inside the browse screen because it is
-    /// per-vault and per-session: dropping this model on a sign-out drops the
-    /// filler, which drops the `VaultSync`, which drops its `Arc<AuthSession>`.
-    /// See `VaultFilling.swift`.
     private(set) var filler: (any VaultFilling)?
     @ObservationIgnored private var lease: VaultLease?
 
@@ -181,11 +171,7 @@ final class VaultSelectionViewModel {
 
     // MARK: - The list
 
-    /// Reads the registry and decides the screen.
-    ///
-    /// One network call, awaited directly rather than queued: it suspends, and
-    /// it cannot be cancelled (spec-defect 108), so the screen shows what is
-    /// happening and offers no button that would lie about stopping it.
+    /// Reads the registry unless the account session has already ended.
     func load() async {
         guard !isLoading else { return }
         isLoading = true
@@ -194,17 +180,19 @@ final class VaultSelectionViewModel {
         dismissRemovedVaultNotice()
         dropVault()
         phase = .loading
+        if session?.state() == .sessionExpired {
+            if !(await reopenAfterExpiry()) { phase = .unreadable(ErrorMapping.userFacing(AuthError.SessionExpired)) }
+            return
+        }
         let summaries: [VaultSummary]
         do {
             summaries = try await readRegistry()
         } catch {
             let mapped = ErrorMapping.userFacing(error)
             Log.sync.error("the vault registry could not be read", .code(mapped.code))
-            // Local first: the vault this device last opened is on disk, and
-            // its sync waits for the network (#5524). Only a transport or
-            // server fault says nothing about the account. A refusal (signed
-            // out, revoked, too old, too many devices) keeps its own screen:
-            // opening the vault over it would hide the action it asks for.
+            if session?.state() == .sessionExpired, await reopenAfterExpiry() { return }
+            // A network fault is not a refusal. Revocation, version gates and
+            // other account refusals still keep their own handling.
             if Self.localFirstCodes.contains(mapped.code), let last = snapshot.lastVaultSummary {
                 await open(registry.named(last), source: "auto")
                 if case .opened = phase { registryNotice = mapped }
@@ -232,6 +220,19 @@ final class VaultSelectionViewModel {
         await open(pick, source: "auto")
     }
 
+    /// The unlocked account can keep using an existing copy, even when its
+    /// server session cannot be refreshed. Never mint a new account vault here.
+    private func reopenAfterExpiry() async -> Bool {
+        if let last = snapshot.lastVaultSummary, opener.hasLocalData(last.id) {
+            await open(registry.named(last), source: "auto")
+        } else if let localVault = local.summary, !local.isAttached {
+            await open(localVault, source: "auto")
+        } else {
+            return false
+        }
+        return true
+    }
+
     private static let offlineCode: ErrorCode = "transport.offline"
 
     /// A registry failure that is the network or the server being away, not
@@ -250,7 +251,8 @@ final class VaultSelectionViewModel {
     /// through ``load()`` with ``removedVault`` set. Its files stay on
     /// disk, so nothing written offline is deleted.
     func registryReachable() async {
-        guard !isRecheckingRegistry, registryNotice != nil, case let .opened(open) = phase else { return }
+        guard session?.state() != .sessionExpired,
+              !isRecheckingRegistry, registryNotice != nil, case let .opened(open) = phase else { return }
         isRecheckingRegistry = true
         defer { isRecheckingRegistry = false }
         let generation = loadGeneration
@@ -328,10 +330,9 @@ final class VaultSelectionViewModel {
             // T237. The filler is taken before the screen says the vault is
             // open, so that a vault which cannot be **filled** is never
             // presented as a vault that can only be read.
-            let opened = try await opener.open(
-                summary.id, named: VaultLabel(summary).text, mint: syncable(summary.id) ? mint : nil
-            )
-            filler = opened.filler
+            let canSync = session?.state() != .sessionExpired && syncable(summary.id)
+            let opened = try await opener.open(summary.id, named: VaultLabel(summary).text, mint: canSync ? mint : nil)
+            filler = session?.state() == .sessionExpired ? nil : opened.filler
             // Before `vault` is published, so the shell built from it reads
             // this vault's saved tab and stacks.
             snapshot.vaultOpened(summary)
@@ -343,7 +344,7 @@ final class VaultSelectionViewModel {
             // at the vault it opens; the shell's vault is the one shown.
             if let images = opener.imagesDirectory(summary.id) { AttachmentPaths.imagesDirectory = images }
             phase = .opened(summary)
-            localPrompt = LocalVaultPrompt.of(opened: summary, local: local)
+            localPrompt = session?.state() == .sessionExpired ? nil : LocalVaultPrompt.of(opened: summary, local: local)
             Log.storage.notice("a vault was opened")
             Telemetry.shared.track(.vaultOpened, surface: .vault, action: "opened", source: source, result: .success)
             SyncTelemetry.vaultOpened(syncs: filler != nil)
@@ -355,26 +356,24 @@ final class VaultSelectionViewModel {
         }
     }
 
+    func pauseSync() {
+        filler = nil
+        localPrompt = nil
+    }
+
     /// The widget snapshot a vault change clears.
     @ObservationIgnored var widgetSnapshots = WidgetSnapshotStore.shared
 
-    /// Back to the list, from an opened vault or from a failed open.
-    ///
-    /// The previous handle is dropped, which closes its database. Nothing is
-    /// lost by that: the outbox is per vault because the database is per vault
-    /// (data-model §C.2), so rows queued for the vault being left stay in that
-    /// vault's own file and cannot be misattributed to the next one. Phase 4
-    /// writes nothing at all — the exported surface is the read slice — so
-    /// there is no flush to wait for here, and inventing one would be a
-    /// mechanism this build does not have.
+    /// Back to the list, or retry a vault that could not be opened.
     func chooseAgain() async {
-        // Leaving a vault, or one that failed to open, forgets it; a retry
-        // after an unreadable registry keeps it. Widgets stop showing it.
-        switch phase {
-        case .opened, .failedToOpen:
-            snapshot.vaultClosed()
-            WidgetSnapshots.clear(widgetSnapshots)
-        default: break
+        // Keep the only available vault selected when retrying offline.
+        if session?.state() != .sessionExpired {
+            switch phase {
+            case .opened, .failedToOpen:
+                snapshot.vaultClosed()
+                WidgetSnapshots.clear(widgetSnapshots)
+            default: break
+            }
         }
         dropVault()
         registryNotice = nil

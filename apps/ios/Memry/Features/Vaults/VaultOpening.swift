@@ -208,6 +208,12 @@ final class SharedVaultOpener {
         try? files?.vaultDirectory(vaultId).appendingPathComponent(VaultFiles.imagesDirectoryName, isDirectory: true)
     }
 
+    /// An offline account reopen must not create an empty replacement for missing data.
+    func hasLocalData(_ vaultId: String) -> Bool {
+        guard let directory = try? files?.vaultDirectory(vaultId) else { return false }
+        return FileManager.default.fileExists(atPath: directory.appendingPathComponent(VaultFiles.dataDatabaseName).path)
+    }
+
     /// Whether a handle for the vault is held or being opened.
     func holds(_ vaultId: String) -> Bool { entries[vaultId] != nil }
 

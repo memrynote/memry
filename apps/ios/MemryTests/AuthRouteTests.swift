@@ -80,7 +80,7 @@ struct AuthRouteTests {
     /// vault list still shown there was rebuilt: its stores reopened against
     /// the keychain the sign-out had just emptied (`auth.malformedToken`).
     @MainActor
-    @Test("the vault list is shown only while the session is registered")
+    @Test("sign-out and revocation immediately hide the vault list")
     func vaultsLeaveWithTheSession() {
         let vaults = VaultSelectionViewModel(
             registry: Unused(),
@@ -88,7 +88,7 @@ struct AuthRouteTests {
             snapshot: LaunchSnapshot(defaults: UserDefaults(suiteName: "auth-route-\(UUID().uuidString)")!)
         )
         #expect(AuthRootView.shownVaults(vaults, in: .registered) === vaults)
-        for state: AuthState in [.signedOut, .sessionExpired, .revoked] {
+        for state: AuthState in [.signedOut, .revoked] {
             #expect(AuthRootView.shownVaults(vaults, in: state) == nil, "\(state)")
         }
     }

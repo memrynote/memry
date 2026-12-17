@@ -20,6 +20,7 @@ import SwiftUI
 
 struct VaultListView: View {
     let model: VaultSelectionViewModel
+    var reconnect: (() -> Void)? = nil
 
     /// T156's hand-off, and the only edge out of this screen.
     ///
@@ -56,13 +57,23 @@ struct VaultListView: View {
                     .padding(.horizontal, Tokens.Space.screenInline)
                     .padding(.vertical, Tokens.Space.inset)
             }
-            if let notice = model.registryNotice {
+            if let reconnect {
+                VStack(alignment: .leading, spacing: Tokens.Space.small) {
+                    Text("Your session has expired.")
+                        .font(Tokens.Typography.supporting.font)
+                        .foregroundStyle(Tokens.Text.secondary.color)
+                    Button("Sign in again", action: reconnect).memrySecondaryAction()
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, Tokens.Space.screenInline)
+                .padding(.vertical, Tokens.Space.inset)
+            } else if let notice = model.registryNotice {
                 RegistryNotice(error: notice, isRechecking: model.isRecheckingRegistry) {
                     Task { await model.registryReachable() }
                 }
                 .transition(.opacity)
             }
-            if let filler = model.filler {
+            if reconnect == nil, let filler = model.filler {
                 VaultFillView(filler: filler) { browse(vault, summary, filler) }
             } else {
                 browse(vault, summary, nil)
@@ -96,7 +107,7 @@ struct VaultListView: View {
                     filler: filler
                 ) {
                     VaultTabsView(
-                        switchVault: model.isSwitchable ? { Task { await model.chooseAgain() } } : nil,
+                        switchVault: model.isSwitchable && reconnect == nil ? { Task { await model.chooseAgain() } } : nil,
                         vaultName: VaultLabel(summary).text,
                         settings: settings,
                         notes: {

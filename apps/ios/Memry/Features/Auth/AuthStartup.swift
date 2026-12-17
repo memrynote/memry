@@ -233,9 +233,7 @@ final class AuthStartup {
     /// once: every call failing on the same dead session lands here.
     private func sessionExpired() {
         guard let session, case let .ready(model) = phase, model.state == .registered else { return }
-        Log.auth.notice("the session expired, sign-in is required")
-        // The shell drops its vault model on leaving `registered`.
-        vaultHandles.releaseAll()
+        Log.auth.notice("the session expired, sync needs sign-in")
         publish(session.state())
     }
 
