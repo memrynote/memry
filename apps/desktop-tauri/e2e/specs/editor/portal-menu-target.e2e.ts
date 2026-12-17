@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { readOrNull } from '../../harness/attachment-sync'
 import { invokeTest } from '../../harness/invoke-test'
 import { NOTE_TITLE, createNote, openFromSidebar, vaultOpen } from '../../harness/notes'
+import { passOverDocument } from '../../harness/seeded-note'
 import { restart } from '../../harness/tauri-lifecycle'
 import { expect, test } from '../../harness/test'
 
@@ -12,9 +13,18 @@ const EDITOR = '.bn-editor[contenteditable="true"]'
 const WINDOW = '[data-portal-window]'
 const FENCE = '```memry-portal'
 // The two headerless rows get an empty Markdown header and one dash per empty column.
-const TABLE = /^\|   \|   \|\r?\n\| - \| - \|\r?\n\|   \|   \|\r?\n\|   \|   \|$/m
+const TABLE = ['|   |   |', '| - | - |', '|   |   |', '|   |   |']
 // Insertion gives a durable change even if the restored host's cursor block differs by platform.
 const INSERT_TABLE = 'editor.insertTable'
+
+// Only the inserted table contains pipes in these notes. Keep intervening lines so
+// a split table, an extra row or a second table cannot pass as a single insertion.
+function tableLines(markdown: string): string[] {
+  const lines = markdown.split(/\r?\n/)
+  const hasPipe = (line: string) => line.includes('|')
+  const first = lines.findIndex(hasPipe)
+  return first === -1 ? [] : lines.slice(first, lines.findLastIndex(hasPipe) + 1)
+}
 
 interface AppWindow {
   label: string
@@ -65,7 +75,7 @@ test('the restored tab menu edits the host, then the explicitly focused portal s
     content: [hostText, '', FENCE, JSON.stringify({ v: 1, note: source.id }), '```'].join('\n')
   })
   const body = (path: string) => readOrNull(join(testVaultPath, path)) ?? ''
-  const tableIn = (path: string) => TABLE.test(body(path))
+  const tableIn = (path: string) => tableLines(body(path))
   const activePane = page.locator(HOST)
   const portal = activePane.locator(WINDOW)
   const portalEditor = portal.locator(EDITOR)
@@ -76,6 +86,7 @@ test('the restored tab menu edits the host, then the explicitly focused portal s
       .toBe('main')
   const flush = async () => {
     expect(await invokeTest<boolean>(app, 'e2e_request_flush', { label: 'main' })).toBe(true)
+    await Promise.all([passOverDocument(app, host.id), passOverDocument(app, source.id)])
   }
   const activate = () => invokeTest(app, 'e2e_menu_activate', { id: INSERT_TABLE })
 
@@ -108,13 +119,13 @@ test('the restored tab menu edits the host, then the explicitly focused portal s
 
   const sourceBefore = body(source.path)
   expect(sourceBefore).toContain(sourceText)
-  expect([tableIn(host.path), tableIn(source.path)]).toEqual([false, false])
+  expect([tableIn(host.path), tableIn(source.path)]).toEqual([[], []])
   await activate()
-  await expect.poll(() => [tableIn(host.path), tableIn(source.path)], WAIT).toEqual([true, false])
+  await expect.poll(() => [tableIn(host.path), tableIn(source.path)], WAIT).toEqual([TABLE, []])
   await flush()
   expect(body(source.path)).toBe(sourceBefore)
   const hostWithTable = body(host.path)
-  expect(hostWithTable).toMatch(TABLE)
+  expect(tableLines(hostWithTable)).toEqual(TABLE)
   expect(hostWithTable).toContain(hostText)
   expect(hostWithTable).toContain(FENCE)
 
@@ -126,10 +137,10 @@ test('the restored tab menu edits the host, then the explicitly focused portal s
     .poll(() => portalEditor.evaluate((element) => element.contains(document.activeElement)), WAIT)
     .toBe(true)
   await activate()
-  await expect.poll(() => tableIn(source.path), WAIT).toBe(true)
+  await expect.poll(() => tableIn(source.path), WAIT).toEqual(TABLE)
   await flush()
   const sourceWithTable = body(source.path)
-  expect(sourceWithTable).toMatch(TABLE)
+  expect(tableLines(sourceWithTable)).toEqual(TABLE)
   expect(sourceWithTable).toContain(sourceText)
   expect(body(host.path)).toBe(hostWithTable)
 })
