@@ -7,7 +7,7 @@ Kaan owns this repo. MemryNote is a local-first, end-to-end encrypted notes app,
 - **Zero knowledge.** The server stores ciphertext and the metadata it needs to route it. It never sees plaintext or keys. Crypto is libsodium: XChaCha20-Poly1305, Ed25519 signatures, Argon2id. A feature that needs the server to read content is a redesign, not a server change.
 - **Local first.** Each device's SQLite databases and vault files hold the user's data, and the app reads and writes them offline. Sync catches up later. Sync merges note and journal bodies as Yjs CRDTs, and tasks and projects with field-level vector clocks. Item metadata lives in D1 and encrypted payloads in R2, which keeps payloads clear of D1's 1 MB row limit.
 - **Shipped formats are contracts.** Devices on different app versions share one vault and one server. Anything persisted or exchanged between builds accepts data from older and newer versions. See [Compatibility](#compatibility).
-- **One core, native shells.** The Rust core in `crates/memry-core` owns sync, crypto, CRDT, storage, markdown conversion and domain rules. The desktop app is a Tauri v2 shell over it (`apps/desktop-tauri`, `crates/memry-desktop`, `crates/memry-ml`); iOS is a SwiftUI shell over the same core. Until the cutover step of the Tauri epic deletes it, the Electron app in `apps/desktop` is frozen: only critical bug fixes land there. When two apps disagree on product behavior, desktop is right until Kaan says otherwise. The TypeScript and Rust implementations agree through `docs/protocol/` and the vectors in `packages/contracts/test-vectors/`, never by reading each other's code. [docs/adr/0001-desktop-on-tauri-v2.md](docs/adr/0001-desktop-on-tauri-v2.md) records the decision.
+- **One core, native shells.** The Rust core in `crates/memry-core` owns sync, crypto, CRDT, storage, markdown conversion and domain rules. The desktop app is a Tauri v2 shell over it (`apps/desktop-tauri`, `crates/memry-desktop`, `crates/memry-ml`); iOS is a SwiftUI shell over the same core. Until the cutover step of the Tauri epic deletes it, the Electron app in `apps/desktop` is frozen: only critical bug fixes land there. When two apps disagree on product behavior, desktop is right until Kaan says otherwise. The TypeScript and Rust implementations agree through `packages/contracts` and the conformance vectors in `packages/contracts/test-vectors/`, never by reading each other's code. Do not create or maintain a root `docs/` directory.
 - **One owner per responsibility.** Each decision and each piece of authoritative state has one owner. Callers use the owner's operations. Indexes and caches derive from the owner and can be rebuilt from it. Fix bad state where it is produced, not in every reader.
 
 ## Working agreement
@@ -64,7 +64,7 @@ These cross versions and must accept data written by older and newer builds:
 
 - Vault files on disk, including frontmatter and the `.memry/` folder.
 - The local SQLite databases. Migrations are hand-written and additive ([desktop databases](apps/desktop/AGENTS.md#databases)).
-- The sync protocol and its payloads, specified in `docs/protocol/` and implemented by desktop, the Rust core, and the sync server. The protocol has no negotiated version. Skew is handled only by the client header's version floor (chapter 11) and per-format version bytes (§0.2), so build on those.
+- The sync protocol and its payloads, defined in `packages/contracts` and `packages/contracts/test-vectors/` and implemented by desktop, the Rust core, and the sync server. The protocol has no negotiated version. Skew is handled only by the client header's version floor and per-format version bytes, so build on those.
 - The D1 schema, which is forward-only and additive ([sync server](apps/sync-server/AGENTS.md#compatibility)).
 - Settings shapes, local and synced.
 - Interfaces other programs call, such as the extension's loopback capture API, the Agent MCP tools, deep links, and the CLI's commands, flags, and output.
@@ -83,7 +83,7 @@ Renderer and main ship in one build, so an IPC contract change updates both side
 - oxlint caps JS/TS source files at 800 lines repo-wide (`max-lines`); `oxlint.config.mts` lists the exemptions (content, fixtures, and files with a TODO). `scripts/check-line-ceilings.mjs` caps Rust sources at 600 and iOS feature files at 400. Split a file at its ceiling before adding behavior to it.
 - Regenerate generated outputs, never hand-edit them. These pairs move together in one change:
   - `packages/contracts`, preload APIs, or main IPC handlers: run `pnpm ipc:generate`, then `pnpm ipc:check`.
-  - A format covered by conformance vectors: update the `docs/protocol/` chapter and regenerate that vector class ([crates guide](crates/AGENTS.md#conformance)).
+  - A format covered by conformance vectors: regenerate that vector class ([crates guide](crates/AGENTS.md#conformance)).
   - The UniFFI API of `crates/memry-core`: run `crates/memry-core/build-xcframework.sh` and commit the regenerated Swift bindings. CI rebuilds them and fails on any difference.
   - `packages/article-extract/src`: run `node scripts/generate-ios-article-extract.mjs` and commit the regenerated `apps/ios/Memry/Resources/article-extract.js`.
 
@@ -153,8 +153,7 @@ Read the matching guide in full before starting. Commands and details live there
 - iOS app: [apps/ios/AGENTS.md](apps/ios/AGENTS.md).
 - Rust core, UniFFI bindings, and conformance vectors: [crates/AGENTS.md](crates/AGENTS.md).
 - Sync server, D1, and R2: [apps/sync-server/AGENTS.md](apps/sync-server/AGENTS.md).
-- Why desktop moved to Tauri, and what was rejected: [docs/adr/](docs/adr/) (start with 0001).
-- Sync wire format: `docs/protocol/`. Every normative sentence cites `path:line`, and `packages/contracts` wins a disagreement until the chapter is amended.
+- Sync wire schemas and conformance vectors: `packages/contracts` and `packages/contracts/test-vectors/`.
 - CLI: [apps/cli/AGENTS.md](apps/cli/AGENTS.md).
 - Browser extension: [apps/extension/AGENTS.md](apps/extension/AGENTS.md).
 - Raycast extension: [apps/raycast/AGENTS.md](apps/raycast/AGENTS.md).
@@ -163,19 +162,17 @@ Read the matching guide in full before starting. Commands and details live there
 - Marketing emails: [apps/marketing-emails/AGENTS.md](apps/marketing-emails/AGENTS.md).
 - UI work in any app: [PRODUCT.md](PRODUCT.md) and [DESIGN.md](DESIGN.md). Product apps share the product register. `apps/landing` is the brand register, and neither borrows the other's typography, mascots, or CTA treatment. WCAG AA, reduced motion, and RTL apply everywhere.
 - Test suites, known gotchas, and desktop releases: `apps/docs/src/contribute/` (`testing.md`, `gotchas.md`, `releasing.md`).
-- Library, framework, SDK, or CLI documentation: [docs/agents/context7.md](docs/agents/context7.md).
-- Opening a PR: [docs/agents/contributing.md](docs/agents/contributing.md).
 
 ## Agent skills
 
 ### Issue tracker
 
-Issues live in GitHub Issues for `memrynote/memry` (via `gh`). See `docs/agents/issue-tracker.md`.
+Issues live in GitHub Issues for `memrynote/memry` (via `gh`).
 
 ### Triage labels
 
-Default labels: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`. See `docs/agents/triage-labels.md`.
+Default labels: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`.
 
 ### Domain docs
 
-Single-context: root `GLOSSARY.md` + `docs/adr/`. See `docs/agents/domain.md`.
+Single-context: root `GLOSSARY.md`.

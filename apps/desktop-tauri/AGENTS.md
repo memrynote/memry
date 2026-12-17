@@ -1,6 +1,6 @@
 # Tauri desktop guide
 
-This directory owns the Tauri v2 desktop app (`@memry/desktop-tauri`), the app that replaces the Electron app in `apps/desktop` at the cutover. [docs/adr/0001-desktop-on-tauri-v2.md](../../docs/adr/0001-desktop-on-tauri-v2.md) records the decision, and the epic is #3517. Read [crates/AGENTS.md](../../crates/AGENTS.md) before changing Rust.
+This directory owns the Tauri v2 desktop app (`@memry/desktop-tauri`), the app that replaces the Electron app in `apps/desktop` at the cutover (epic #3517). Read [crates/AGENTS.md](../../crates/AGENTS.md) before changing Rust.
 
 ## Ownership
 

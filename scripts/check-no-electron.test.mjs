@@ -184,7 +184,6 @@ test('skipped trees and history lines are not scanned for content', () => {
     scan({
       'pnpm-lock.yaml': line,
       'release-notes/v1.md': line,
-      'docs/protocol/01.md': line,
       'apps/docs/src/guide.md': line,
       'packages/contracts/test-vectors/x.json': line,
       'crates/memry-core/src/a.rs': '// ported from apps/desktop/src/main/sync.ts\n',

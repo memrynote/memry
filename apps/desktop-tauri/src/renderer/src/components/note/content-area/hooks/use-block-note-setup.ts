@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import { AIExtension } from '@blocknote/xl-ai'
+import { usePortalAncestry } from '../portal/portal-context'
 import type { HighlightInfo } from '../types'
 import { scrollToAnchor } from '../scroll-to-anchor'
 import { openClickedLink } from '../editor-links'
@@ -41,6 +42,7 @@ export function useBlockNoteSetup({
   initialAnchorId
 }: BlockNoteSetupParams): BlockNoteSetupResult {
   const [aiReady, setAiReady] = useState(false)
+  const portal = usePortalAncestry().frames.some((frame) => frame.kind === 'window')
 
   // AI extension registration
   useEffect(() => {
@@ -82,8 +84,9 @@ export function useBlockNoteSetup({
   }, [aiEnabled, editor])
 
   // Offer the editable editor to the Edit, Insert and Format commands of the
-  // tab it renders in. Read-only instances (template preview) never are one.
-  useEditorTarget(editor.isEditable ? editor : null)
+  // tab it renders in. A portal may still take commands with focus, but it edits
+  // the source note and must never replace the host as the tab's default.
+  useEditorTarget(editor.isEditable ? editor : null, { focusOnly: portal })
 
   // SpellCheck DOM sync
   useEffect(() => {

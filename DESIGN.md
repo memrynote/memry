@@ -79,7 +79,7 @@ For mobile work, also read:
 - `apps/ios/Memry/Features/` for the shipped screen structure.
 - The iOS Human Interface Guidelines for the version in `apps/ios/Memry.xcodeproj` (deployment target iOS 26).
 
-`docs/DESIGN_TOKENS.md` is the desktop implementation catalog. `base.css` remains the exact desktop code source. Mobile owns its exact values under `apps/ios/Memry/Design/`, but those values must implement the meanings in this file.
+`base.css` remains the exact desktop code source. Mobile owns its exact values under `apps/ios/Memry/Design/`, but those values must implement the meanings in this file.
 
 Do not begin from `apps/landing/src/index.css`, `assets/brand/memry/DESIGN.md`, a generic shadcn example, or a new visual framework.
 

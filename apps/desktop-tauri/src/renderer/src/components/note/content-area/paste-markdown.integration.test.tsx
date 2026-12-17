@@ -239,7 +239,8 @@ const CLAUDE_ANSWER = [
 
 describe('paste colors', () => {
   const html =
-    '<p><span style="color:rgb(1, 2, 3);background-color:#abc"><strong>10&nbsp;kg</strong></span> ' +
+    '<p><span style="color:rgb(1, 2, 3);background-color:#abc"><strong>10&nbsp;kg</strong></span>' +
+    '<span class="Apple-converted-space">&nbsp;</span>' +
     '<span style="color:purple;background-color:yellow">named</span></p>'
   const runs = [
     { type: 'text', text: '10\u00a0kg', styles: { bold: true } },
@@ -248,7 +249,7 @@ describe('paste colors', () => {
   ]
 
   it.each(['paragraph', 'cell'])(
-    'filters external inline colors in an existing %s',
+    'filters inline colors and normalizes WebKit spaces in an existing %s',
     async (target) => {
       const editor = mountEditor([
         target === 'paragraph'
