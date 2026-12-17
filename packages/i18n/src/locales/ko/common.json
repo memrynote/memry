@@ -186,6 +186,8 @@
     "filesHiddenInSidebar": "사이드바에서 파일이 숨겨져 있습니다. 파일을 보려면 컬렉션 정렬 메뉴에서 “파일 표시”를 켜세요.",
     "moreRemindersDue": "{count, plural, other {알릴 리마인더가 #개 더 있습니다}}",
     "moreRemindersDueHint": "자세한 내용은 리마인더 패널에서 확인하세요",
+    "reminderView": "View",
+    "reminderSnooze15m": "Snooze 15m",
     "searchIndexRepaired": "검색 인덱스를 복구했습니다",
     "searchIndexRepairedHint": "검색 인덱스 일부가 손상되어 Memry가 다시 만들었습니다. 노트는 변경되지 않았습니다.",
     "folderMoveUndone": "중단된 폴더 이동을 되돌렸습니다",

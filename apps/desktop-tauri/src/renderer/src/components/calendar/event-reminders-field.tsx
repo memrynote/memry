@@ -24,9 +24,9 @@ export function formatEventReminderOffset(minutes: number, t: CalendarTranslate)
 }
 
 export function defaultRemindersFromSetting(
-  defaultMinutes: number | null
+  defaultMinutes: number | null | undefined
 ): CalendarEventRemindersRecord | null {
-  if (defaultMinutes === null) return null
+  if (typeof defaultMinutes !== 'number' || !Number.isFinite(defaultMinutes)) return null
   return {
     useDefault: false,
     overrides: [{ method: 'popup', minutes: defaultMinutes }]

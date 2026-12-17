@@ -28,6 +28,8 @@ describe('EventRemindersField', () => {
 
   it('builds default reminders from settings', () => {
     expect(defaultRemindersFromSetting(null)).toBeNull()
+    expect(defaultRemindersFromSetting(undefined)).toBeNull()
+    expect(defaultRemindersFromSetting(Number.NaN)).toBeNull()
     expect(defaultRemindersFromSetting(15)).toEqual({
       useDefault: false,
       overrides: [{ method: 'popup', minutes: 15 }]

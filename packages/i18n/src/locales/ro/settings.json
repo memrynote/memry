@@ -97,7 +97,8 @@
       "privacy": "Confidențialitate",
       "startupWindows": "Pornire și ferestre",
       "newNotes": "Notițe noi",
-      "sticky": "Sticky"
+      "sticky": "Sticky",
+      "notifications": "Notifications"
     },
     "startup": {
       "launchAtLogin": {
@@ -197,6 +198,30 @@
         "label": "Rămâne în bara de meniu la închidere",
         "error": "Nu s-a putut actualiza minimizarea în zona de notificare"
       }
+    },
+    "notifications": {
+      "enabled": {
+        "label": "Desktop notifications",
+        "description": "Show system banners when reminders and calendar alerts are due."
+      },
+      "repeat": {
+        "label": "Repeat notifications",
+        "description": "Re-notify until you dismiss, snooze, or handle the item.",
+        "options": {
+          "off": "Off",
+          "minutes": "Every {minutes} minutes",
+          "hour": "Every hour"
+        }
+      },
+      "test": {
+        "label": "Test notification",
+        "description": "Send a sample reminder banner to check system permissions.",
+        "button": "Send test",
+        "sent": "Test notification sent",
+        "sentHint": "If you didn't see it, check your system notification settings.",
+        "unsupported": "Desktop notifications are not supported on this system."
+      },
+      "error": "Failed to update notification settings"
     },
     "fileCreation": {
       "createInSelectedFolder": {
@@ -699,6 +724,16 @@
       "description": "Afișează fiecare notiță în calendar ca element pe toată ziua, în ziua în care a fost creată",
       "error": "Nu s-a putut actualiza afișarea notițelor în calendar"
     },
+    "defaultEventReminder": {
+      "label": "Default event reminder",
+      "description": "Pre-filled alert for new calendar events.",
+      "error": "Failed to update default event reminder"
+    },
+    "notifyExternalEvents": {
+      "label": "External calendar alerts",
+      "description": "Show Memry notifications for events synced from external calendars.",
+      "error": "Failed to update external calendar alerts"
+    },
     "options": {
       "openJournal": "Deschide jurnalul",
       "openCalendar": "Deschide calendarul",
@@ -926,6 +961,7 @@
     "v2": {
       "groups": {
         "layout": "Aspect",
+        "notifications": "Notifications",
         "connected": "Calendare conectate"
       },
       "addCalendar": "Adaugă un calendar",
@@ -1370,10 +1406,10 @@
       "keySaveError": "Nu s-a putut salva cheia OpenAI"
     },
     "embedding": {
-      "load": "Încarcă modelul",
       "loaded": "Încărcat",
       "loading": "Se încarcă",
       "downloadLoad": "Descarcă și încarcă modelul",
+      "load": "Încarcă modelul",
       "downloadingModel": "Se descarcă modelul…",
       "loadingModel": "Se încarcă modelul…",
       "loadSuccess": "Modelul a fost încărcat cu succes",

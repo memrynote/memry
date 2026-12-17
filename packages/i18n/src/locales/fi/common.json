@@ -186,6 +186,8 @@
     "filesHiddenInSidebar": "Tiedostot on piilotettu sivupalkista. Näet ne ottamalla käyttöön valinnan ”Näytä tiedostot” Kokoelmat-osion lajitteluvalikosta.",
     "moreRemindersDue": "{count, plural, one {Vielä # erääntyvä muistutus} other {Vielä # erääntyvää muistutusta}}",
     "moreRemindersDueHint": "Katso lisätiedot muistutuspaneelista",
+    "reminderView": "View",
+    "reminderSnooze15m": "Snooze 15m",
     "searchIndexRepaired": "Hakuindeksi korjattu",
     "searchIndexRepairedHint": "Osa hakuindeksistä oli vioittunut, joten Memry rakensi sen uudelleen. Muistiinpanoihisi ei koskettu.",
     "folderMoveUndone": "Keskeytynyt kansion siirto peruttiin",

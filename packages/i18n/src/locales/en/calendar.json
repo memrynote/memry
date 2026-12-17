@@ -104,7 +104,6 @@
     "startsInDays": "Starts in {days, plural, one {# day} other {# days}}",
     "view": "View",
     "snooze": "Snooze",
-    "snooze15m": "Snooze 15m",
     "dismiss": "Dismiss"
   },
   "delete-dialog": {

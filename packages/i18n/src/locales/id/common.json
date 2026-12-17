@@ -186,6 +186,8 @@
     "filesHiddenInSidebar": "File disembunyikan di bilah samping. Aktifkan “Tampilkan file” di menu urutan Koleksi untuk melihatnya.",
     "moreRemindersDue": "{count, plural, other {# pengingat lain sudah tiba waktunya}}",
     "moreRemindersDueHint": "Lihat panel pengingat untuk detailnya",
+    "reminderView": "View",
+    "reminderSnooze15m": "Snooze 15m",
     "searchIndexRepaired": "Indeks pencarian diperbaiki",
     "searchIndexRepairedHint": "Sebagian indeks pencarian rusak, jadi Memry membangunnya ulang. Catatan Anda tidak terpengaruh.",
     "folderMoveUndone": "Pemindahan folder yang terputus telah dibatalkan",

@@ -168,7 +168,7 @@ const PERIOD_STEP: Record<
 
 function createDraftFromAnchor(
   anchorDate: string,
-  defaultEventReminderMinutes: number | null = null
+  defaultEventReminderMinutes: number | null | undefined = null
 ): CalendarEventDraft {
   return {
     title: '',
