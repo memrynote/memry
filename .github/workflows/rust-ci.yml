@@ -148,6 +148,7 @@ jobs:
             .github/actions/paths-changed/**
             .github/actions/setup-pnpm/**
             .github/actions/tesseract-sources/**
+            .github/actions/whisper-windows-arm64/**
           # The entries PRs restore. A push to feat/tauri-v2 runs the warm legs when one is missing
           # (evicted), so PRs are not cold until the next schedule (#7682).
           warm-keys: |
