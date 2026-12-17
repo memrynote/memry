@@ -15,6 +15,9 @@ use memry_core::storage::repositories::instants;
 use serde::{Deserialize, Deserializer};
 use serde_json::{Value, json};
 
+use super::alerts::reminders_value;
+pub use super::alerts::{CalendarEventReminderOverrideInput, CalendarEventRemindersInput};
+
 use super::series::{log_capped, now, series_zones};
 use super::views::{
     CalendarEventColor, CalendarEventSearchItemView, CalendarEventView, CalendarExternalEventView,
@@ -168,6 +171,8 @@ pub struct CalendarCreateEventInput {
     #[serde(default)]
     #[specta(type = Option<std::collections::HashMap<String, Value>>)]
     pub recurrence_rule: Option<Value>,
+    #[serde(default)]
+    pub reminders: Option<CalendarEventRemindersInput>,
 }
 
 /// `UpdateCalendarEventSchema`: an absent key keeps the field, `null` clears it.
@@ -202,6 +207,9 @@ pub struct CalendarUpdateEventInput {
     #[serde(default, deserialize_with = "present")]
     #[specta(type = Option<std::collections::HashMap<String, Value>>)]
     pub recurrence_rule: Option<Option<Value>>,
+    #[serde(default, deserialize_with = "present")]
+    #[specta(type = Option<CalendarEventRemindersInput>)]
+    pub reminders: Option<Option<CalendarEventRemindersInput>>,
 }
 
 impl CalendarUpdateEventInput {
@@ -243,6 +251,7 @@ impl CalendarUpdateEventInput {
             target_calendar_id: self.target_calendar_id,
             color: self.color.map(|c| c.map(CalendarEventColor::name)),
             recurrence_rule: self.recurrence_rule.map(repeat).transpose()?,
+            reminders: self.reminders.map(reminders_value).transpose()?,
             ..EventPatch::default()
         };
         Ok((self.id, patch))
@@ -410,6 +419,10 @@ impl CalendarService {
             target_calendar_id: input.target_calendar_id,
             color: input.color.map(CalendarEventColor::name),
             recurrence_rule: input.recurrence_rule.map(|r| repeat(Some(r))).transpose()?,
+            reminders: input
+                .reminders
+                .map(|r| reminders_value(Some(r)))
+                .transpose()?,
         };
         let created = self
             .calendar(open)?

@@ -85,7 +85,9 @@ pub(super) fn calendar() -> Value {
         "dayCellClickBehavior": "journal",
         "calendarPageClickOverride": "calendar",
         "weekStartDay": "monday",
-        "showNotesOnCalendar": false
+        "showNotesOnCalendar": false,
+        "defaultEventReminderMinutes": null,
+        "notifyExternalEvents": false
     })
 }
 
@@ -128,6 +130,13 @@ pub(super) fn inbox() -> Value {
         "reviewReminderTime": "18:00",
         "imageFilingMode": "embed",
         "imageFilingModeRemembered": false
+    })
+}
+
+pub(super) fn reminders() -> Value {
+    json!({
+        "notificationsEnabled": true,
+        "repeatIntervalMinutes": null
     })
 }
 

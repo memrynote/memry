@@ -27,7 +27,9 @@ fn each_calendar_group_reads_its_defaults_with_and_without_a_vault() {
                 "dayCellClickBehavior": "journal",
                 "calendarPageClickOverride": "calendar",
                 "weekStartDay": "monday",
-                "showNotesOnCalendar": false
+                "showNotesOnCalendar": false,
+                "defaultEventReminderMinutes": null,
+                "notifyExternalEvents": false
             }),
         ),
         (

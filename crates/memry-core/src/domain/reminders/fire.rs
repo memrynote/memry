@@ -38,6 +38,7 @@ use crate::storage::repositories::sync_items;
 use crate::sync::{calendar_push, outbox};
 
 use super::queries::{due_unless, failed, fire_instant};
+pub use super::repeat::{REPEAT_MAX_AGE_MS, due_repeats, mark_repeat_notified};
 use super::{DueReminder, STATUS_PENDING, STATUS_SNOOZED};
 
 /// Desktop's `inboxItemType.REMINDER`.
@@ -121,13 +122,24 @@ pub(crate) fn record_fire(
     fired_for_ms: i64,
     fired_at_ms: i64,
 ) -> Result<bool, StorageError> {
-    conn.execute(
-        "INSERT INTO reminder_fires (reminder_id, fired_for_ms, fired_at_ms) VALUES (?1, ?2, ?3)
-         ON CONFLICT (reminder_id, fired_for_ms) DO NOTHING",
-        params![reminder_id, fired_for_ms, fired_at_ms],
-    )
-    .map(|recorded| recorded > 0)
-    .map_err(failed)
+    let recorded = conn
+        .execute(
+            "INSERT INTO reminder_fires (reminder_id, fired_for_ms, fired_at_ms) VALUES (?1, ?2, ?3)
+             ON CONFLICT (reminder_id, fired_for_ms) DO NOTHING",
+            params![reminder_id, fired_for_ms, fired_at_ms],
+        )
+        .map(|count| count > 0)
+        .map_err(failed)?;
+    if recorded {
+        conn.execute(
+            "INSERT INTO reminder_fire_repeats (reminder_id, fired_for_ms, last_notified_at_ms)
+             VALUES (?1, ?2, ?3)
+             ON CONFLICT (reminder_id, fired_for_ms) DO NOTHING",
+            params![reminder_id, fired_for_ms, fired_at_ms],
+        )
+        .map_err(failed)?;
+    }
+    Ok(recorded)
 }
 
 /// Live `pending` and `snoozed` reminders not yet fired for their current
@@ -165,6 +177,11 @@ pub fn pending_count(conn: &Connection) -> Result<u32, StorageError> {
 pub(super) fn forget(tx: &Connection, reminder_id: &str) -> Result<(), StorageError> {
     tx.execute(
         "DELETE FROM reminder_fires WHERE reminder_id = ?1",
+        [reminder_id],
+    )
+    .map_err(failed)?;
+    tx.execute(
+        "DELETE FROM reminder_fire_repeats WHERE reminder_id = ?1",
         [reminder_id],
     )
     .map_err(failed)?;

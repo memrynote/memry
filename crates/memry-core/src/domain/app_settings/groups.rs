@@ -106,6 +106,12 @@ pub(super) const GROUPS: &[Group] = &[
         syncable: syncable::INBOX,
         maps: &[],
     },
+    Group {
+        name: "reminders",
+        defaults: defaults::reminders,
+        syncable: syncable::REMINDERS,
+        maps: &[],
+    },
     local("sticky", defaults::sticky),
     local("graph", defaults::graph),
     local("voiceTranscription", defaults::voice_transcription),
@@ -148,6 +154,12 @@ pub(super) fn shape(group: &str, field: &str) -> Option<fn(&Value) -> bool> {
     let check: fn(&Value) -> bool = match (group, field) {
         ("calendar", "weekStartDay") => |v| matches!(v.as_str(), Some("sunday" | "monday")),
         ("calendar", "showNotesOnCalendar") => Value::is_boolean,
+        ("calendar", "defaultEventReminderMinutes") => |v| v.is_null() || v.is_number(),
+        ("calendar", "notifyExternalEvents") => Value::is_boolean,
+        ("reminders", "notificationsEnabled") => Value::is_boolean,
+        ("reminders", "repeatIntervalMinutes") => {
+            |v| v.is_null() || matches!(v.as_i64(), Some(5 | 10 | 15 | 30 | 60))
+        }
         ("calendar", "defaultWriteTarget") => |v| {
             v.is_null()
                 || v.as_object().is_some_and(|target| {
