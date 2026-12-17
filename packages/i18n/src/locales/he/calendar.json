@@ -385,6 +385,37 @@
       "other": "חוזר"
     }
   },
+  "series": {
+    "repeat": "חזרה",
+    "customRule": "הוגדר באפליקציה אחרת. בחרו חזרה חדשה כדי להחליף אותו.",
+    "scope": {
+      "editTitle": "עריכת אירוע חוזר",
+      "moveTitle": "הזזת אירוע חוזר",
+      "deleteTitle": "מחיקת אירוע חוזר",
+      "editDescription": "החלת השינויים על",
+      "deleteDescription": "מחיקה",
+      "this": "אירוע זה",
+      "following": "אירוע זה והאירועים הבאים",
+      "all": "כל האירועים",
+      "thisUnavailable": {
+        "repeatChanged": "חזרה חדשה חלה על אירוע זה ועל האירועים הבאים, או על כולם.",
+        "provider": "אירוע זה נמצא ביומן Google או CalDAV, שאינו יכול לשנות אירוע בודד בסדרה. החילו את השינוי על אירוע זה ועל האירועים הבאים, או על כולם."
+      }
+    },
+    "errors": {
+      "saveFailed": "לא ניתן היה לשמור את האירוע החוזר. נסו שוב.",
+      "deleteFailed": "לא ניתן היה למחוק את האירוע החוזר. נסו שוב."
+    }
+  },
+  "taskOccurrence": {
+    "changeDateTime": "שינוי תאריך ושעת היעד: {when}",
+    "changeTime": "שינוי השעה: {when}",
+    "timeOnlyHint": "השעה חלה על כל חזרה של משימה זו.",
+    "undo": "תזמון מחדש של משימה חוזרת",
+    "errors": {
+      "couldNotSchedule": "לא ניתן היה לתזמן מחדש את המשימה החוזרת. נסו שוב."
+    }
+  },
   "providers": {
     "google": {
       "name": "Google Calendar"

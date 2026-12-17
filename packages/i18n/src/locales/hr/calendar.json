@@ -385,6 +385,37 @@
       "other": "Ponavlja se"
     }
   },
+  "series": {
+    "repeat": "Ponavljanje",
+    "customRule": "Postavljeno u drugoj aplikaciji. Odaberite novo ponavljanje da ga zamijenite.",
+    "scope": {
+      "editTitle": "Uredi ponavljajući događaj",
+      "moveTitle": "Premjesti ponavljajući događaj",
+      "deleteTitle": "Izbriši ponavljajući događaj",
+      "editDescription": "Primijeni promjene na",
+      "deleteDescription": "Izbriši",
+      "this": "Ovaj događaj",
+      "following": "Ovaj i sljedeći događaji",
+      "all": "Svi događaji",
+      "thisUnavailable": {
+        "repeatChanged": "Novo ponavljanje primjenjuje se na ovaj i sljedeće događaje ili na sve.",
+        "provider": "Ovaj događaj je u Google ili CalDAV kalendaru, koji ne može promijeniti jedan događaj u nizu. Primijenite promjenu na ovaj i sljedeće događaje ili na sve."
+      }
+    },
+    "errors": {
+      "saveFailed": "Ponavljajući događaj nije moguće spremiti. Pokušajte ponovno.",
+      "deleteFailed": "Ponavljajući događaj nije moguće izbrisati. Pokušajte ponovno."
+    }
+  },
+  "taskOccurrence": {
+    "changeDateTime": "Promijeni rok i vrijeme: {when}",
+    "changeTime": "Promijeni vrijeme: {when}",
+    "timeOnlyHint": "Vrijeme vrijedi za svako ponavljanje ovog zadatka.",
+    "undo": "Ponovno zakaži ponavljajući zadatak",
+    "errors": {
+      "couldNotSchedule": "Ponavljajući zadatak nije moguće ponovno zakazati. Pokušajte ponovno."
+    }
+  },
   "providers": {
     "google": {
       "name": "Google Calendar"

@@ -59,6 +59,7 @@ impl VaultCalendar {
             zones,
             None,
             push_enabled,
+            std::sync::Arc::default(),
         )
     }
 }

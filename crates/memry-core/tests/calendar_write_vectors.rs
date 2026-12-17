@@ -176,6 +176,7 @@ fn recurrence_lines_match_desktop() {
             &case["rule"],
             &case["exceptions"],
             case["timezone"].as_str().expect("tz"),
+            false,
             (&FixedZone(0), "UTC"),
             &named,
         );

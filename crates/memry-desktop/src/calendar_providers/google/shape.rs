@@ -140,12 +140,25 @@ pub fn is_event(value: &Value) -> bool {
     })
 }
 
-/// `GoogleCancelledEventStubSchema`: what a deletion needs when the rest is malformed.
-pub fn cancelled_id(value: &Value) -> Option<&str> {
+/// `GoogleCancelledEventStubSchema`: a cancelled item with no full event body, which a sync
+/// answer sends for a deletion. Google guarantees only `id`, plus `recurringEventId` and
+/// `originalStartTime` on an instance; the stub keeps those two when well formed, so the core
+/// still knows the instance's series (#7731). `None` when it is not a cancellation.
+pub fn cancelled_stub(value: &Value) -> Option<Value> {
     let o = object(value)?;
-    (o.get("status")?.as_str()? == "cancelled")
-        .then(|| o.get("id")?.as_str().filter(|id| !id.is_empty()))
-        .flatten()
+    if o.get("status")?.as_str()? != "cancelled" {
+        return None;
+    }
+    let id = o.get("id")?.as_str().filter(|id| !id.is_empty())?;
+    let mut stub =
+        serde_json::json!({ "id": id, "status": "cancelled", "start": { "date": "1970-01-01" } });
+    if let Some(series) = o.get("recurringEventId").filter(|v| non_empty(v)) {
+        stub["recurringEventId"] = series.clone();
+    }
+    if let Some(original) = o.get("originalStartTime").filter(|v| event_date(v)) {
+        stub["originalStartTime"] = original.clone();
+    }
+    Some(stub)
 }
 
 /// `GoogleCalendarListItemSchema`.
@@ -206,17 +219,38 @@ mod tests {
 
     #[test]
     fn a_cancelled_stub_needs_only_its_id() {
+        let stub =
+            |id: &str| json!({"id": id, "status": "cancelled", "start": {"date": "1970-01-01"}});
         assert_eq!(
-            cancelled_id(&json!({"id": "x", "status": "cancelled", "start": 5})),
-            Some("x")
+            cancelled_stub(&json!({"id": "x", "status": "cancelled", "start": 5})),
+            Some(stub("x"))
         );
         assert_eq!(
-            cancelled_id(&json!({"id": "x", "status": "confirmed"})),
+            cancelled_stub(&json!({"id": "x", "status": "confirmed"})),
             None
         );
         assert_eq!(
-            cancelled_id(&json!({"id": "", "status": "cancelled"})),
+            cancelled_stub(&json!({"id": "", "status": "cancelled"})),
             None
+        );
+    }
+
+    #[test]
+    fn a_minimal_cancelled_instance_keeps_its_series_and_original_start() {
+        let original =
+            json!({"dateTime": "2026-03-10T10:00:00+03:00", "timeZone": "Europe/Istanbul"});
+        let item = json!({"id": "s_20260310T070000Z", "status": "cancelled",
+            "recurringEventId": "s", "originalStartTime": original});
+        let mut want = json!({"id": "s_20260310T070000Z", "status": "cancelled",
+            "start": {"date": "1970-01-01"}});
+        want["recurringEventId"] = json!("s");
+        want["originalStartTime"] = original;
+        assert_eq!(cancelled_stub(&item), Some(want));
+        let broken = json!({"id": "x", "status": "cancelled", "recurringEventId": 5,
+            "originalStartTime": {"date": 5}});
+        assert_eq!(
+            cancelled_stub(&broken),
+            Some(json!({"id": "x", "status": "cancelled", "start": {"date": "1970-01-01"}}))
         );
     }
 

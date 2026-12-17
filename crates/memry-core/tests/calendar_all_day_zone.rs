@@ -65,6 +65,7 @@ fn local_day(calendar: &VaultCalendar, start_at: &str, end_at: &str) -> Vec<Proj
         local_timezone: "America/Chicago".into(),
         include_task_occurrences: false,
         now_ms: 0,
+        event_zones: None,
     };
     calendar.project(input, chicago()).expect("range")
 }

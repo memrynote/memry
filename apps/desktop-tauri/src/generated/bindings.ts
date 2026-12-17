@@ -1353,6 +1353,8 @@ export const commands = {
 	calendarCreateEvent: (input: CalendarCreateEventInput) => __TAURI_INVOKE<CalendarEventMutationView>("calendar_create_event", { input }),
 	/**  `calendar:delete-event`. */
 	calendarDeleteEvent: (id: string) => __TAURI_INVOKE<CalendarDeleteView>("calendar_delete_event", { id }),
+	/**  One occurrence of the repeating event `id` deleted in the scope the user picked. */
+	calendarDeleteOccurrence: (id: string, occurrence: CalendarOccurrenceInput) => __TAURI_INVOKE<CalendarDeleteView>("calendar_delete_occurrence", { id, occurrence }),
 	/**  `calendar:get-event`: `null` when there is no such event. */
 	calendarGetEvent: (id: string) => __TAURI_INVOKE<CalendarEventView | null>("calendar_get_event", { id }),
 	/**  `calendar:get-external-event`. */
@@ -1381,6 +1383,11 @@ export const commands = {
 	calendarSearchEvents: (input: CalendarSearchInput) => __TAURI_INVOKE<CalendarEventSearchView>("calendar_search_events", { input }),
 	/**  `calendar:update-event` (also move and resize). */
 	calendarUpdateEvent: (input: CalendarUpdateEventInput) => __TAURI_INVOKE<CalendarEventMutationView>("calendar_update_event", { input }),
+	/**
+	 *  One occurrence of a repeating event edited (also moved and resized) in the scope the user
+	 *  picked; `input.id` is the series. The answer is the row that now holds the occurrence.
+	 */
+	calendarUpdateOccurrence: (input: CalendarUpdateEventInput, occurrence: CalendarOccurrenceInput) => __TAURI_INVOKE<CalendarEventMutationView>("calendar_update_occurrence", { input, occurrence }),
 	/**  `calendar:update-source-selection`. It sends no calendar event, as the handler sent none. */
 	calendarUpdateSourceSelection: (input: CalendarSourceSelectionInput) => __TAURI_INVOKE<CalendarSourceMutationView>("calendar_update_source_selection", { input }),
 	/**
@@ -2720,10 +2727,7 @@ export type CalendarCounts = {
 	memryManaged: number,
 };
 
-/**
- *  `CreateCalendarEventSchema`. `recurrenceRule` and `recurrenceExceptions` are not taken:
- *  the core's event has no field for them, and no renderer path sends them.
- */
+/**  `CreateCalendarEventSchema`. `recurrenceExceptions` is not taken: a new series has none. */
 export type CalendarCreateEventInput = {
 	title: string,
 	description?: string | null,
@@ -2734,6 +2738,7 @@ export type CalendarCreateEventInput = {
 	isAllDay?: boolean | null,
 	targetCalendarId?: string | null,
 	color?: CalendarEventColor | null,
+	recurrenceRule?: { [key in string]: Value } | null,
 };
 
 /**  `CalendarDeleteResponse`. */
@@ -2763,6 +2768,17 @@ export type CalendarEventMutationView = {
 	success: boolean,
 	event: CalendarEventView | null,
 	error?: string | null,
+};
+
+/**  `CalendarProjectionItem.eventOccurrence`: what an occurrence edit or delete names. */
+export type CalendarEventOccurrenceView = {
+	seriesId: string,
+	originalStartTime: string,
+	/**
+	 *  The series goes out to Google or CalDAV: an edit or move reaches this and following
+	 *  occurrences or all of them, never this one alone.
+	 */
+	writesToProvider: boolean,
 };
 
 /**  `CalendarEventSearchItem`: native events carry no `kind`. */
@@ -2894,6 +2910,15 @@ export type CalendarListSourcesInput = {
 	selectedOnly?: boolean | null,
 };
 
+/**
+ *  One occurrence of a series (`item.eventOccurrence.originalStartTime`) and how far a write
+ *  reaches.
+ */
+export type CalendarOccurrenceInput = {
+	originalStartTime: string,
+	scope: CalendarSeriesScope,
+};
+
 /**  `CalendarProjectionItem`. The keys the contract marks optional are left out when unset. */
 export type CalendarProjectionItemView = {
 	projectionId: string,
@@ -2918,6 +2943,8 @@ export type CalendarProjectionItemView = {
 	displayColor?: string | null,
 	responseStatus?: CalendarResponseStatus | null,
 	task?: CalendarTaskMetaView | null,
+	/**  One occurrence of a repeating memrynote event: its series and original start. */
+	eventOccurrence?: CalendarEventOccurrenceView | null,
 };
 
 /**  `CalendarProjectionSourceType`. */
@@ -2958,6 +2985,9 @@ export type CalendarSearchInput = {
 	limit?: number | null,
 	includeExternal?: boolean | null,
 };
+
+/**  `CalendarSeriesScope`: "This event", "This and following events", "All events". */
+export type CalendarSeriesScope = "this" | "following" | "all";
 
 /**  `CalendarSourceKind`. */
 export type CalendarSourceKind = "account" | "calendar";
@@ -3029,6 +3059,8 @@ export type CalendarUpdateEventInput = {
 	isAllDay?: boolean | null,
 	targetCalendarId?: string | null,
 	color?: CalendarEventColor | null,
+	/**  `null` ends the repeat. `recurrenceExceptions` is not taken: the occurrence writes own it. */
+	recurrenceRule?: { [key in string]: Value } | null,
 };
 
 /**

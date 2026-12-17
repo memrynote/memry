@@ -385,6 +385,37 @@
       "other": "Se repetă"
     }
   },
+  "series": {
+    "repeat": "Repetare",
+    "customRule": "Setat într-o altă aplicație. Alege o repetare nouă pentru a-l înlocui.",
+    "scope": {
+      "editTitle": "Editează evenimentul recurent",
+      "moveTitle": "Mută evenimentul recurent",
+      "deleteTitle": "Șterge evenimentul recurent",
+      "editDescription": "Aplică modificările la",
+      "deleteDescription": "Șterge",
+      "this": "Acest eveniment",
+      "following": "Acest eveniment și următoarele",
+      "all": "Toate evenimentele",
+      "thisUnavailable": {
+        "repeatChanged": "O repetare nouă se aplică acestui eveniment și următoarelor sau tuturor evenimentelor.",
+        "provider": "Acest eveniment se află într-un calendar Google sau CalDAV, care nu poate modifica separat un singur eveniment dintr-o serie. Aplică modificarea acestui eveniment și următoarelor sau tuturor evenimentelor."
+      }
+    },
+    "errors": {
+      "saveFailed": "Evenimentul recurent nu a putut fi salvat. Încearcă din nou.",
+      "deleteFailed": "Evenimentul recurent nu a putut fi șters. Încearcă din nou."
+    }
+  },
+  "taskOccurrence": {
+    "changeDateTime": "Schimbă data și ora scadenței: {when}",
+    "changeTime": "Schimbă ora: {when}",
+    "timeOnlyHint": "Ora se aplică fiecărei repetări a acestei sarcini.",
+    "undo": "Reprogramează sarcina recurentă",
+    "errors": {
+      "couldNotSchedule": "Sarcina recurentă nu a putut fi reprogramată. Încearcă din nou."
+    }
+  },
   "providers": {
     "google": {
       "name": "Google Calendar"

@@ -3,6 +3,8 @@
 //! pull's answer applied. The shell makes the requests (Constitution I).
 
 use std::collections::HashMap;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use crate::api::calendar::VaultCalendar;
 use crate::api::calendar_providers::CalendarFeedZones;
@@ -11,7 +13,9 @@ use crate::api::errors::StorageError;
 use crate::domain::calendar_items::ical::IcalZones;
 use crate::domain::calendar_items::providers::{
     self, CALDAV, GOOGLE, Target, bindings, caldav, google, google_memry, ical_write,
+    series_recurrence,
 };
+use crate::domain::calendar_items::series_push;
 use crate::domain::calendar_items::write::mint_id;
 use crate::storage::repositories::instants;
 
@@ -162,11 +166,15 @@ impl VaultCalendar {
         zones: CalendarFeedZones,
         base: Option<CalendarCaldavObject>,
         memry_fallback: bool,
+        dropped: Arc<AtomicUsize>,
     ) -> Result<CalendarPushPlan, StorageError> {
         self.write(move |conn, _, now| {
             let route = providers::route(conn, &target)?;
             let provider = route.provider.clone();
             if provider != GOOGLE && provider != CALDAV {
+                return Ok(plan("none", &provider));
+            }
+            if target.source_type == "event" && series_push::stays_local(conn, &target.source_id)? {
                 return Ok(plan("none", &provider));
             }
             if !held.contains(&provider) {
@@ -291,6 +299,14 @@ impl VaultCalendar {
                     let body = match ical_write::patch_object(
                         &raw, &input, item_zone, device, occurrence, now,
                     ) {
+                        // An "All events" move leaves overrides on occurrences the master no
+                        // longer has (#7731): they go, and the shell logs how many.
+                        Ok(patched) if rid.is_none() => {
+                            let (body, gone) =
+                                series_recurrence::drop_unplaced_overrides(&patched, &ical_zones);
+                            dropped.store(gone, Ordering::Relaxed);
+                            body
+                        }
                         Ok(patched) => patched,
                         // A stored object that no longer parses: a whole
                         // series is rewritten, one occurrence is left alone.
@@ -355,7 +371,15 @@ impl VaultCalendar {
         zones: CalendarFeedZones,
         base: Option<CalendarCaldavObject>,
     ) -> Result<CalendarPushPlan, StorageError> {
-        self.plan_push(target(source_type, source_id), held, zones, base, false)
+        let dropped = Arc::default();
+        self.plan_push(
+            target(source_type, source_id),
+            held,
+            zones,
+            base,
+            false,
+            dropped,
+        )
     }
 
     /// A push landed: the binding records the remote (`body` is what was

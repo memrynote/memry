@@ -11,6 +11,8 @@ export interface CalendarEventDraft {
   /** Create mode only: project to link the event to once it has an id. */
   projectId: string | null
   color: CalendarEventColor | null
+  /** The RRULE body a repeating event carries (#7731); absent or null for a single event. */
+  recurrenceRule?: string | null
 }
 
 export interface AnchorRect {

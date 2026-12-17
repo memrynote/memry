@@ -20,9 +20,12 @@ use std::collections::HashMap;
 use rusqlite::{Connection, OptionalExtension, params};
 use serde_json::{Map, Value};
 
-use super::{GOOGLE, Target, bindings, google};
+use super::{GOOGLE, Target, bindings, google, series_recurrence};
 use crate::api::calendar_records::CalendarZone;
 use crate::api::errors::StorageError;
+use crate::domain::calendar_items::event_series::ZoneBook;
+use crate::domain::calendar_items::ical::IcalZones;
+use crate::domain::calendar_items::series_push;
 use crate::domain::calendar_items::write::{EventPatch, update_event};
 use crate::domain::calendar_items::zone::LocalZone;
 use crate::domain::notes::failed;
@@ -46,6 +49,7 @@ pub fn merge_remote(
     target: &Target,
     raw: &Value,
     posted: Option<&Value>,
+    zones: &IcalZones,
     device_id: &str,
     now_ms: i64,
 ) -> Result<Merged, StorageError> {
@@ -65,7 +69,17 @@ pub fn merge_remote(
                 Some(sent) => sent.as_object(),
                 None => base(binding.snapshot.as_ref()),
             };
-            let changed = |key: &str| changed(base, &remote, key);
+            let series = series_push::is_series(conn, &target.source_id)?
+                || base
+                    .and_then(|b| b.get("recurrence"))
+                    .and_then(Value::as_array)
+                    .is_some_and(|lines| !lines.is_empty());
+            // A series whose rule changed here keeps its start: they moved together (#7731).
+            let moved_here = series && rule_changed_here(conn, target, base, zones)?;
+            let changed = |key: &str| {
+                let when = ["startAt", "endAt", "timezone", "isAllDay"].contains(&key);
+                !(moved_here && when) && changed(base, &remote, key)
+            };
             let text = |key: &str| remote[key].as_str().map(str::to_owned);
             let patch = EventPatch {
                 title: text("title").filter(|_| changed("title")),
@@ -79,6 +93,13 @@ pub fn merge_remote(
             };
             update_event(conn, &target.source_id, &patch, device_id, now_ms)?;
             keep_remote = kept_in_google(base, &remote, raw);
+            if series {
+                // A memrynote series merges its repeat into the row, as a CalDAV one does, and
+                // the retry sends the row's: Google's lines would put back exceptions of the
+                // times a local move left (#7731).
+                keep_remote.remove("recurrence");
+                merge_series(conn, target, raw, base, zones, device_id, now_ms)?;
+            }
         }
     }
     let queued_at = conn
@@ -93,6 +114,57 @@ pub fn merge_remote(
         queued_at,
         keep_remote,
     })
+}
+
+/// Whether the series' rule changed here since Google's copy in `base` was pushed.
+fn rule_changed_here(
+    conn: &Connection,
+    target: &Target,
+    base: Option<&Map<String, Value>>,
+    zones: &IcalZones,
+) -> Result<bool, StorageError> {
+    let was = base
+        .and_then(|b| b.get("recurrence"))
+        .map(series_recurrence::object_of_lines);
+    let book = book(zones);
+    series_recurrence::rule_changed_here(conn, &target.source_id, was.as_deref(), zones, &book)
+}
+
+fn book(zones: &IcalZones) -> ZoneBook<'_> {
+    ZoneBook {
+        named: &zones.named,
+        device: &zones.local,
+        device_name: &zones.local.identifier,
+    }
+}
+
+/// Google's `recurrence` merged into the series row against the pushed one in `base`.
+fn merge_series(
+    conn: &Connection,
+    target: &Target,
+    raw: &Value,
+    base: Option<&Map<String, Value>>,
+    zones: &IcalZones,
+    device_id: &str,
+    now_ms: i64,
+) -> Result<(), StorageError> {
+    let book = book(zones);
+    let was = base
+        .and_then(|b| b.get("recurrence"))
+        .map(series_recurrence::object_of_lines);
+    let server = series_recurrence::object_of_lines(&raw["recurrence"]);
+    let patch = series_recurrence::merged_patch(
+        conn,
+        &target.source_id,
+        &server,
+        was.as_deref(),
+        zones,
+        &book,
+    )?;
+    if patch.recurrence_rule.is_some() || patch.recurrence_exceptions.is_some() {
+        update_event(conn, &target.source_id, &patch, device_id, now_ms)?;
+    }
+    Ok(())
 }
 
 /// A push Google refused for good: Google's copy of the bound event (`raw`) is written over the

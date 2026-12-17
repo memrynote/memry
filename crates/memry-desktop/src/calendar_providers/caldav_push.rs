@@ -33,7 +33,7 @@ use serde_json::{Map, Value, json};
 use super::caldav_dav::{self, DavError, Precondition};
 use super::caldav_sync::{CaldavSync, SyncError, blocking, live, now_ms};
 use super::caldav_transport::Transport;
-use super::zones::named_zones;
+use super::zones::feed_zones_with;
 use crate::session::OpenVault;
 use crate::settings::read_local;
 
@@ -202,14 +202,29 @@ impl CaldavSync {
         } else {
             None
         };
-        let zones = named_zones(event.map(|e| e.timezone), now_ms());
+        let zones = feed_zones_with(
+            base.as_ref().map_or("", |b| b.data.as_str()),
+            event.map(|e| e.timezone),
+            now_ms(),
+        );
         let (writer, t, id, held) = (
             pass.calendar.clone(),
             item.source_type.to_owned(),
             item.source_id.to_owned(),
             held.to_vec(),
         );
-        Ok(blocking(move || writer.push_plan(t, id, held, zones, base)).await??)
+        let (plan, dropped) =
+            blocking(move || writer.caldav_push_plan(t, id, held, zones, base)).await??;
+        if dropped > 0 {
+            tracing::warn!(
+                scope = SCOPE,
+                source_type = item.source_type,
+                source_id = item.source_id,
+                dropped,
+                "a repeating event's object had overrides on occurrences it no longer has; they were dropped"
+            );
+        }
+        Ok(plan)
     }
 
     async fn push_one(
@@ -384,7 +399,7 @@ impl CaldavSync {
         } else {
             None
         };
-        let zones = named_zones(event.map(|e| e.timezone), now_ms());
+        let zones = feed_zones_with(&body, event.map(|e| e.timezone), now_ms());
         let (writer, t, id, calendar_id, remote, queued_at) = (
             pass.calendar.clone(),
             item.source_type.to_owned(),

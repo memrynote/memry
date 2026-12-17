@@ -385,6 +385,37 @@
       "other": "Umuulit"
     }
   },
+  "series": {
+    "repeat": "Ulitin",
+    "customRule": "Itinakda sa ibang app. Pumili ng bagong pag-uulit para palitan ito.",
+    "scope": {
+      "editTitle": "I-edit ang umuulit na event",
+      "moveTitle": "Ilipat ang umuulit na event",
+      "deleteTitle": "Burahin ang umuulit na event",
+      "editDescription": "Ilapat ang mga pagbabago sa",
+      "deleteDescription": "Burahin",
+      "this": "Ang event na ito",
+      "following": "Ang event na ito at mga susunod na event",
+      "all": "Lahat ng event",
+      "thisUnavailable": {
+        "repeatChanged": "Ang bagong pag-uulit ay nalalapat sa event na ito at mga susunod na event, o sa lahat ng event.",
+        "provider": "Ang event na ito ay nasa Google o CalDAV calendar, na hindi makapagbago ng isang event lang sa serye. Ilapat ang pagbabago sa event na ito at mga susunod na event, o sa lahat ng event."
+      }
+    },
+    "errors": {
+      "saveFailed": "Hindi na-save ang umuulit na event. Subukan ulit.",
+      "deleteFailed": "Hindi nabura ang umuulit na event. Subukan ulit."
+    }
+  },
+  "taskOccurrence": {
+    "changeDateTime": "Baguhin ang due date at oras: {when}",
+    "changeTime": "Baguhin ang oras: {when}",
+    "timeOnlyHint": "Ang oras ay nalalapat sa bawat pag-uulit ng task na ito.",
+    "undo": "I-reschedule ang umuulit na task",
+    "errors": {
+      "couldNotSchedule": "Hindi na-reschedule ang umuulit na task. Subukan ulit."
+    }
+  },
   "providers": {
     "google": {
       "name": "Google Calendar"
