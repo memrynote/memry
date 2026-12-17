@@ -6,15 +6,31 @@ use super::*;
 
 #[test]
 fn a_partial_image_retry_recovers_the_article_cover() {
-    retry_article(None);
+    retry_article(Failure::Highlight, None);
 }
 
 #[test]
 fn a_partial_image_retry_keeps_the_users_cover() {
-    retry_article(Some("wash:sage"));
+    retry_article(Failure::Highlight, Some("wash:sage"));
 }
 
-fn retry_article(user_cover: Option<&str>) {
+#[test]
+fn retry_recovers_the_cover_after_highlight_staging_and_cover_copy_both_fail() {
+    retry_article(Failure::HighlightAndCoverCopy, None);
+}
+
+#[test]
+fn retry_keeps_a_cover_chosen_after_highlight_staging_and_cover_copy_both_fail() {
+    retry_article(Failure::HighlightAndCoverCopy, Some("wash:sage"));
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Failure {
+    Highlight,
+    HighlightAndCoverCopy,
+}
+
+fn retry_article(failure: Failure, user_cover: Option<&str>) {
     let v = vault(&[], Vec::new());
     let cover_url = format!("{}/img/cover.png", v.server_url);
     let figure_url = format!("{}/img/figure.png", v.server_url);
@@ -39,7 +55,9 @@ fn retry_article(user_cover: Option<&str>) {
 
     let staging = ImageStaging::new(v.e._dir.path());
     let (blocked, witness) = std::sync::mpsc::channel();
-    let editing = user_cover.is_some();
+    let editing = failure == Failure::Highlight && user_cover.is_some();
+    let store = v.library.store();
+    let attachment_root = v.e.vault.join("attachments");
     let path = v.e.vault.join("Readwise/Articles/Book 1.md");
     let staged_cover = cover.clone();
     let blocked_figure = figure.clone();
@@ -59,6 +77,13 @@ fn retry_article(user_cover: Option<&str>) {
                 fs::write(&path, format!("{edited}\nDuring download\n")).unwrap();
             }
             fs::create_dir(job.join(&blocked_figure)).unwrap();
+            if failure == Failure::HighlightAndCoverCopy {
+                // Block only the exact cover destination in this temporary vault.
+                let link = store.link_for_book(1, None).unwrap().unwrap();
+                let folder = attachment_root.join(link.note_id);
+                fs::create_dir_all(&folder).unwrap();
+                fs::create_dir(folder.join(&staged_cover)).unwrap();
+            }
             blocked.send(()).unwrap();
         }
     }));
@@ -74,11 +99,19 @@ fn retry_article(user_cover: Option<&str>) {
     assert!(ms(&v.state().cursor().unwrap().unwrap()) > ms(at));
 
     let note = v.note(1);
+    let attachments = v.e.vault.join("attachments").join(&note.id);
     assert!(!note.content.contains(&figure));
-    let mut fields = serde_json::Map::from_iter([("author".to_owned(), json!("My author"))]);
-    if let Some(chosen) = user_cover {
+    if failure == Failure::HighlightAndCoverCopy {
+        assert!(!note.frontmatter.contains_key("cover"));
+        fs::remove_dir(attachments.join(&cover)).unwrap();
+        assert!(v.attachment_files(&note.id).is_empty());
+    }
+    if editing {
         assert_eq!(note.frontmatter["cover"], "shelf.png");
         assert!(note.content.contains("During download"));
+    }
+    let mut fields = serde_json::Map::from_iter([("author".to_owned(), json!("My author"))]);
+    if let Some(chosen) = user_cover {
         fields.insert("cover".to_owned(), json!(chosen));
     }
     let edit = NoteUpdateInput {
@@ -108,7 +141,6 @@ fn retry_article(user_cover: Option<&str>) {
     let image = format!("![](../../attachments/{}/{figure})", note.id);
     assert_eq!(updated.content.matches(&image).count(), 1);
     assert!(!updated.content.contains("readwise.io/open/12"));
-    let attachments = v.e.vault.join("attachments").join(&note.id);
     assert_eq!(fs::read(attachments.join(&figure)).unwrap(), PNG);
     let imported = format!("../../attachments/{}/{cover}", note.id);
     assert_eq!(
