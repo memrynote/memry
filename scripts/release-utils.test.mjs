@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 
 import {
+  appVersionFromReleaseTag,
   buildDateReleaseVersion,
   buildHumanizeReleaseArgs,
   extractWorkflowRunId,
@@ -54,6 +55,13 @@ describe('release helpers', () => {
       releaseName: 'Memry v2026-05-08.3',
       tag: 'v2026-05-08.3'
     })
+  })
+
+  it('derives the app version from the shared release tag', () => {
+    assert.equal(appVersionFromReleaseTag('v2026-05-08'), '2026.508.1')
+    assert.equal(appVersionFromReleaseTag('v2026-12-11.2'), '2026.1211.2')
+    assert.throws(() => appVersionFromReleaseTag('v2026-02-29'), /Invalid calendar release tag/)
+    assert.throws(() => appVersionFromReleaseTag('v2026-12-11.1'), /Invalid calendar release tag/)
   })
 
   it('ignores the current draft tag when resolving the final publish tag', () => {

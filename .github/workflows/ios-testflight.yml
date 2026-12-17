@@ -5,9 +5,15 @@
 # key (cloud-managed distribution certificate), so no certificate or profile
 # lives in the repo or in secrets. The key needs the Admin role for that.
 name: iOS TestFlight
+run-name: iOS TestFlight · ${{ inputs.release_tag }}
 
 on:
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Final desktop release tag (e.g. v2026-12-11 or v2026-12-11.2)'
+        required: true
+        type: string
 
 concurrency:
   group: ios-testflight
@@ -28,6 +34,16 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v6
+
+      - name: Resolve app version from release tag
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          app_version=$(node --input-type=module -e '
+            import { appVersionFromReleaseTag } from "./scripts/release-utils.mjs"
+            console.log(appVersionFromReleaseTag(process.env.RELEASE_TAG))
+          ')
+          printf 'APP_VERSION=%s\n' "$app_version" >> "$GITHUB_ENV"
 
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@stable
@@ -96,6 +112,7 @@ jobs:
             -authenticationKeyPath "$ASC_KEY_PATH" \
             -authenticationKeyID "$ASC_KEY_ID" \
             -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
+            MARKETING_VERSION="$APP_VERSION" \
             CURRENT_PROJECT_VERSION=$((1000 + GITHUB_RUN_NUMBER))
 
       - name: Export and upload to TestFlight
