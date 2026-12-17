@@ -13,6 +13,8 @@ use crate::tasks::write_contract::TaskCreateInput;
 use crate::vault::hash::content_hash;
 use crate::vault::writeback::reconcile;
 
+mod interleaving;
+
 const OLD: &str = "---\nStatus: Not started\n---\nThe author's body.\n";
 
 /// Leave a real desktop task status pending without starting the background follower.
@@ -352,39 +354,47 @@ fn file_baseline(f: &Fixture, id: &str) -> serde_json::Value {
 // A peer has seen this note and changed its whole property map. Use the real document
 // resolver, then persist the same mark the desktop observer records after commit.
 fn winning_pull(f: &Fixture, id: &str, properties: &serde_json::Value) {
+    pull_note(f, id, "Note", properties);
+}
+
+fn pull_note(f: &Fixture, id: &str, title: &str, properties: &serde_json::Value) {
     use memry_core::storage::repositories::sync_items::{self, ApplyOutcome, InboundRecord};
     use memry_core::sync::apply::apply_inbound;
 
+    let files = f.vault.note_files();
+    let before = files.placed(id).unwrap().unwrap().title;
     f.vault
         .db_handle()
         .call_blocking(|db| {
             let local = sync_items::load(db, "note", id)?.unwrap();
             let mut payload: serde_json::Value =
                 serde_json::from_str(&local.payload.unwrap()).unwrap();
-            payload["clock"]["peer"] = json!(1);
+            let tick = payload["clock"]["peer"].as_u64().unwrap_or(0) + 1;
+            payload["clock"]["peer"] = json!(tick);
+            payload["title"] = json!(title);
             payload["properties"] = properties.clone();
             let record = InboundRecord {
                 item_type: "note".into(),
                 item_id: id.into(),
                 payload_json: payload.to_string(),
-                server_cursor: Some(7),
+                server_cursor: Some(local.server_cursor.unwrap_or(0) + 1),
                 signer_device_id: Some("peer".into()),
                 updated_at: local.updated_at + 1,
                 deleted_at: None,
             };
+            let tx = db.transaction().unwrap();
             assert_eq!(
-                apply_inbound(db, &record, record.updated_at)?,
+                apply_inbound(&tx, &record, record.updated_at)?,
                 ApplyOutcome::Applied
             );
+            tx.commit().unwrap();
             Ok(())
         })
         .unwrap();
-    let files = f.vault.note_files();
-    assert_eq!(
-        json!(files.placed(id).unwrap().unwrap().properties),
-        *properties
-    );
-    files.mark_pulled(id, Some("Note")).unwrap();
+    let placed = files.placed(id).unwrap().unwrap();
+    assert_eq!(placed.title, title);
+    assert_eq!(json!(placed.properties), *properties);
+    files.mark_pulled(id, Some(&before)).unwrap();
 }
 
 #[test]

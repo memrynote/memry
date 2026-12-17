@@ -4,14 +4,17 @@ use std::collections::HashSet;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
+use memry_core::api::errors::StorageError;
 use memry_core::api::vault::Vault;
 use memry_core::domain::app_settings::AppSettings;
-use memry_core::domain::note_files::StampMark;
+use memry_core::domain::note_files::{self, StampMark};
 use memry_core::domain::note_pulled_marks::PulledMark;
 use memry_core::domain::note_snapshots;
+use memry_core::domain::note_status::file_debt;
 use memry_core::domain::write_back::Fork;
 use memry_core::markdown::frontmatter::split_frontmatter_block;
 use memry_core::seams::secure_store::SecureStore;
+use memry_core::storage::nested_tx;
 
 use super::output::{Over, output_over};
 use super::place::{Found, PARKED, Patch, header_tags_of, moves, owed_aliases};
@@ -205,18 +208,34 @@ impl Pass {
         // A live day's file stands at its date's path (`day_place`, #5786).
         let day_place = self.place_day(&mut lane, &row);
         // A parked mark ([`PARKED`]) waits for the next pull.
-        let pulled = match held.clone().filter(|mark| mark.failed < PARKED) {
-            None => None,
-            Some(mark) => match self.vault.note_files().placed(note_id) {
-                Ok(Some(record)) => Some((mark, record)),
-                // No live record to place: a later local pass is never a pulled one.
-                Ok(None) => {
-                    self.forget_pulled(note_id, Some(&mark));
-                    None
-                }
-                Err(error) => return Outcome::Failed(format!("the pulled record: {error}")),
-            },
+        let mark = held.clone().filter(|mark| mark.failed < PARKED);
+        let snapshot = if mark.is_some() {
+            // A newer pull can remove the status during placement. Its debt must never
+            // authorize the earlier record's status through the unguarded patch.
+            self.vault.db_handle().read_blocking(|conn| {
+                let tx = nested_tx::begin(conn).map_err(|error| StorageError::Failed {
+                    what: format!("write-back snapshot: {error}"),
+                })?;
+                Ok((
+                    note_files::placed(&tx, note_id)?,
+                    file_debt::read(&tx, note_id)?,
+                    file_debt::conflict(&tx, note_id)?,
+                ))
+            })
+        } else {
+            let files = lane.files();
+            files
+                .owed_task_status(note_id)
+                .and_then(|pending| Ok((None, pending, files.conflicted_task_status(note_id)?)))
         };
+        let (record, pending, conflict) = match snapshot {
+            Ok(inputs) => inputs,
+            Err(error) => return Outcome::Failed(format!("write-back inputs: {error}")),
+        };
+        if record.is_none() {
+            self.forget_pulled(note_id, mark.as_ref());
+        }
+        let pulled = mark.zip(record);
         // The mark a pass that keeps the file leaves, so the pass after the wait (a body not
         // pulled yet, #5509) still gives the file the pulled change; a pass that wrote it
         // settles it, unless a failed move is to be tried again.
@@ -269,14 +288,6 @@ impl Pass {
             }
         }
         let pulled = pulled.as_ref().map(|(_, record)| record);
-        let pending = match lane.files().owed_task_status(note_id) {
-            Ok(value) => value,
-            Err(error) => return wait(waiting, move_again, Outcome::Failed(error.to_string())),
-        };
-        let conflict = match lane.files().conflicted_task_status(note_id) {
-            Ok(value) => value,
-            Err(error) => return wait(waiting, move_again, Outcome::Failed(error.to_string())),
-        };
         // A conflict always protects the file. Otherwise only a concrete task status
         // needs admission: a winning removal or retype belongs to the pulled patch.
         let preserve = conflict.or_else(|| {
