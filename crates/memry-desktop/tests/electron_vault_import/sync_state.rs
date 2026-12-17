@@ -566,6 +566,7 @@ fn bookkeeping_keys_alone_report_no_omission() {
         ("sync.binaryNoteRecordHeal:n-1", "1"),
         ("sync.reviveHeal:n-1", "healthy"),
         ("sync.reviveHealTried:n-1", "1767225600000"),
+        ("journal.fields:j-1", r#"{"tags":["a"],"properties":{}}"#),
         ("journalReplayTick:j-1", "ab"),
         ("binaryNoteTextBlobs", "[]"),
         ("bootstrapPending", "1"),

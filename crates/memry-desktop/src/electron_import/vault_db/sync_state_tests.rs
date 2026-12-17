@@ -145,7 +145,7 @@ fn each_key_electron_added_lands_under_its_rule() {
         (
             "journal.fields:j-1",
             r#"{"tags":[]}"#,
-            Some("journalFieldBases"),
+            Some("journal.fields:"),
         ),
         ("journalReplayTick:j-1", "ab", Some("journalReplayTick:")),
         ("binaryNoteTextBlobs", "[]", Some("binaryNoteTextBlobs")),

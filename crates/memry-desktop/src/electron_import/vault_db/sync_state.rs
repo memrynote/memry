@@ -258,14 +258,12 @@ pub const SYNC_STATE_KEYS: &[SyncStateKey] = &[
         "the order of Electron's revive heal retries; the core judges a note without a verdict \
          again",
     ),
-    omit(
+    skip(
         Prefix("journal.fields:"),
-        Omission {
-            report: "journalFieldBases",
-            holds: any_row,
-        },
-        "a journal day's last synced tags, properties and unit clocks (journal-fields.ts); \
-         reported until it is shown that the imported journal records make the base redundant",
+        "a journal day's last synced tags, properties and unit clocks, read only to stamp a push \
+         (journal-fields.ts localJournalFields): the core keeps the same base in the stored \
+         journal payload (sync/journal_merge.rs edit_stamp), and an imported unstamped payload \
+         syncs whole at its clock, as Electron syncs a day with no base",
     ),
     skip(
         Prefix("journalReplayTick:"),
