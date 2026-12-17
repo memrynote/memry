@@ -9,7 +9,7 @@ use serde_json::Map;
 use tokio_util::sync::CancellationToken;
 
 use super::highlights::{image_highlight_url, linked_highlight_ids};
-use super::images::resolve_images;
+use super::images::{STAGING_FAILED, resolve_images, resolve_or_partial};
 use super::library::Library;
 use super::plan_append::{PlanAppendOptions, plan_append};
 use super::plan_note::{BookPlan, NotePlan, PlanNoteOptions, plan_note};
@@ -368,8 +368,33 @@ impl Writer<'_> {
             .map_err(text)?;
         // Images need the note to exist (D14): write the section again with them, and an
         // article's cover through `frontmatter`, the key the cover band owns.
-        let Some(images) = self.images(&created, &plan.image_urls)? else {
-            return Ok(Outcome::Cancelled);
+        let images = match resolve_or_partial(
+            self.library,
+            &created.id,
+            &created.path,
+            &plan.image_urls,
+            self.cancel,
+        ) {
+            Ok(Some(images)) => images,
+            Ok(None) => return Ok(Outcome::Cancelled),
+            Err(staged) => {
+                // Retry only rewrites the section. Keep the staged article cover now,
+                // without replaying the body or replacing a user-selected cover.
+                let article = plan.frontmatter.iter().any(|(key, value)| {
+                    *key == "category"
+                        && matches!(value, FrontmatterValue::Text(c) if c == "articles")
+                });
+                if article
+                    && let Some(url) = &book.cover_image_url
+                    && let Some(cover) = staged.save_cover(self.library, &created.id, url)
+                {
+                    self.library
+                        .notes
+                        .set_initial_cover(&self.library.open, created.id, cover)
+                        .map_err(text)?;
+                }
+                return Err(STAGING_FAILED.to_owned());
+            }
         };
         if images.is_empty() {
             return Ok(Outcome::Created(created.id));

@@ -29,6 +29,9 @@ use memry_desktop::readwise::section::SectionRead;
 
 use super::*;
 
+#[path = "cover_retry.rs"]
+mod cover_retry;
+
 const DAY: &str = "2026-10-23";
 
 impl Vault {

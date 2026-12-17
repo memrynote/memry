@@ -15,6 +15,8 @@ use crate::attachments::{self, relative_ref};
 use crate::vault::layout::ATTACHMENTS_DIR;
 
 const SCOPE: &str = "ReadwiseImages";
+pub(super) const STAGING_FAILED: &str =
+    "Could not stage Readwise images. Check temporary storage and retry.";
 
 /// `imageFileStem`: `rw-` and the first 16 hex digits of the SHA-256 of the URL's UTF-8 bytes.
 pub fn image_file_stem(url: &str) -> String {
@@ -43,6 +45,18 @@ pub(crate) fn resolve_images(
     urls: &[String],
     cancel: &CancellationToken,
 ) -> Result<Option<SavedImages>, String> {
+    resolve_or_partial(library, note_id, note_path, urls, cancel)
+        .map_err(|_| STAGING_FAILED.to_owned())
+}
+
+/// Only creation can use a partially staged batch: an article cover is written once.
+pub(super) fn resolve_or_partial(
+    library: &Library,
+    note_id: &str,
+    note_path: &str,
+    urls: &[String],
+    cancel: &CancellationToken,
+) -> Result<Option<SavedImages>, StagedImages> {
     let mut resolved = SavedImages::new();
     if urls.is_empty() {
         return Ok(Some(resolved));
@@ -73,9 +87,7 @@ pub(crate) fn resolve_images(
         return Ok(None);
     };
     if staged.storage_failed {
-        return Err(
-            "Could not stage Readwise images. Check temporary storage and retry.".to_owned(),
-        );
+        return Err(staged);
     }
     resolved.extend(save_staged(library, note_id, staged));
     Ok(Some(resolved))
@@ -157,6 +169,18 @@ pub(crate) fn stage_images(
         }
     }
     Some(staged)
+}
+
+impl StagedImages {
+    pub(super) fn save_cover(
+        mut self,
+        library: &Library,
+        note_id: &str,
+        url: &str,
+    ) -> Option<String> {
+        self.files.retain(|(staged, _)| staged == url);
+        save_staged(library, note_id, self).remove(url)
+    }
 }
 
 /// Saves each staged image as an attachment of `note_id`, read back one at a time. One that
