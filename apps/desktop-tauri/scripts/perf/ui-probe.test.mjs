@@ -189,12 +189,28 @@ test('driver validation failures identify the command without returning earlier 
       runs: 1,
       reportValidation: true
     })
-    assert.equal(result.failedValidation, call.name)
-    assert.equal(result.notes_list, undefined)
+    assert.deepEqual(result, { failedValidation: call.name })
   }
 })
 
 const inboxArg = { text: 'capture', types: ['inbox'], limit: 50 }
+
+test('a rejected inbox search reports its row, not the underlying command, exception or samples', async () => {
+  let searches = 0
+  tauriPage((name) => {
+    if (name === 'search_query' && ++searches === 2) throw new Error('::error::private')
+    return {}
+  })
+  const result = await uiProbe({
+    step: 'commands',
+    calls: [HOT[0], { name: 'inbox_search', arg: inboxArg, expectedHits: 50 }],
+    warmup: 1,
+    runs: 1,
+    reportValidation: true
+  })
+  assert.deepEqual(result, { failedCommand: 'inbox_search' })
+})
+
 const inboxRun = (expectedHits) =>
   uiProbe({
     step: 'commands',

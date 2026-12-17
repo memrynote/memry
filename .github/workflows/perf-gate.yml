@@ -187,7 +187,11 @@ jobs:
             # The Velopack package holds the installed app's folder (`Memrynote.exe` beside
             # `resources/app.asar`); unpacking it skips the installer, which starts the app.
             Windows)
-              unzip -q "$dir"/*.nupkg -d "$dir/pkg"
+              packages=("$dir"/*.nupkg)
+              test "${#packages[@]}" -eq 1
+              test -f "${packages[0]}"
+              mkdir -p "$dir/pkg"
+              (cd "$dir/pkg" && cmake -E tar xf ../*.nupkg) >/dev/null 2>&1
               app=$(find "$dir/pkg" -iname memrynote.exe | head -n 1) ;;
             # Run with --appimage-extract-and-run (electron-launch-bench.mjs): no FUSE on runners.
             Linux)

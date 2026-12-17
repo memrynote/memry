@@ -545,23 +545,37 @@ async function commandRun(app, options, root) {
     await seed(page, options)
     await sleep(5_000)
     failureExit = UI_EXIT['hot-commands']
+    const calls = hotCommands(new Date(), {
+      tasks: options.tasks,
+      inbox: options.inbox,
+      notes: expected
+    })
     const samples = await page.evaluate(PROBE, {
       step: 'commands',
       reportValidation: true,
-      calls: hotCommands(new Date(), {
-        tasks: options.tasks,
-        inbox: options.inbox,
-        notes: expected
-      }),
+      calls,
       warmup: 3,
       runs: options.runs
     })
-    if ('failedValidation' in samples) {
-      if (samples.failedValidation === 'inbox_search') failureExit = UI_EXIT.inbox_search
-      if (samples.failedValidation === 'search_query') failureExit = UI_EXIT.search_query
-      throw new Error(samples.message)
+    if ('failedValidation' in samples || 'failedCommand' in samples) {
+      const invalid = 'failedValidation' in samples
+      const failed = invalid ? samples.failedValidation : samples.failedCommand
+      const name = calls.find((row) => row.name === failed)?.name
+      if (!name) throw new Error('Unknown hot command failure')
+      const label = invalid ? `${name}-validation` : `${name}-rejected`
+      // The two search validations already have dedicated exits.
+      failureExit = UI_EXIT[label] ?? UI_EXIT[name] ?? UI_EXIT['hot-commands']
+      throw new Error(label)
     }
-    return Object.fromEntries(Object.entries(samples).map(([name, s]) => [name, stats(s)]))
+    const commands = {}
+    for (const { name } of calls) {
+      failureExit = UI_EXIT[`${name}-reduction`] ?? UI_EXIT['hot-commands']
+      if (!Array.isArray(samples[name]) || samples[name].length !== options.runs) {
+        throw new Error('Incomplete command samples')
+      }
+      commands[name] = stats(samples[name])
+    }
+    return commands
   })
 }
 
@@ -583,7 +597,7 @@ export async function stopAll() {
   }
 }
 
-async function main(argv) {
+async function main(argv, gate) {
   const options = parseOptions(argv)
   Object.assign(options, checkInputs(options))
   const startedAt = new Date().toISOString()
@@ -618,7 +632,7 @@ async function main(argv) {
         const ui = await uiRun(app, options, root)
         const commands = await commandRun(app, options, root)
         results[app] = appReport({ ...ui, commands })
-        console.error(`${app}: ${JSON.stringify(results[app].metrics)}`)
+        if (!gate) console.error(`${app}: ${JSON.stringify(results[app].metrics)}`)
       }
     }
   } finally {
@@ -640,8 +654,8 @@ async function main(argv) {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const gate = process.argv[2] === '--gate-exit-codes'
-  main(process.argv.slice(gate ? 3 : 2)).catch((/** @type {unknown} */ error) => {
-    console.error(error)
+  main(process.argv.slice(gate ? 3 : 2), gate).catch((/** @type {unknown} */ error) => {
+    if (!gate || failureExit < UI_EXIT['hot-commands']) console.error(error)
     process.exit(gate ? failureExit : 1)
   })
 }

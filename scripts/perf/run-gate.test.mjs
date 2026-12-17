@@ -575,6 +575,9 @@ describe('perf:gate', () => {
         [77, 'hot-commands'],
         [78, 'inbox_search'],
         [79, 'search_query'],
+        [84, 'tasks_list-validation'],
+        [91, 'inbox_search-rejected'],
+        [95, 'calendar_get_range-reduction'],
         [99, 'unknown'],
         ['error', 'unknown'],
         [null, 'unknown']

@@ -245,92 +245,97 @@ export async function uiProbe(input) {
       const { calls, warmup, runs } = input
       // Driver exceptions lose structured fields. Return the failing command, never samples.
       const invalid = (name, message) => {
-        if (input.reportValidation) return { failedValidation: name, message }
+        if (input.reportValidation) return { failedValidation: name }
         throw new Error(message)
       }
       const samples = {}
       for (const { name, arg, total, expectedHits, expectedNotes } of calls) {
-        const command = name === 'inbox_search' ? 'search_query' : name
-        if (expectedNotes !== undefined) {
-          // These count live notes, not FTS rows. Check the actual hits after timing.
-          const status = await (tauri
-            ? tauri.invoke('vault_get_status')
-            : window.api.vault.getStatus())
-          const stats = await (tauri
-            ? tauri.invoke('search_get_stats')
-            : window.api.search.getStats())
-          if (
-            status.isOpen !== true ||
-            status.isIndexing !== false ||
-            status.error !== null ||
-            stats.totalNotes !== expectedNotes
-          ) {
-            return invalid(
-              name,
-              `search_query not ready: open=${status.isOpen}, indexing=${status.isIndexing}, error=${status.error !== null}, notes=${stats.totalNotes}/${expectedNotes}`
-            )
-          }
-        }
-        for (let i = 0; i < warmup; i++) await call(command, arg)
-        samples[name] = []
-        for (let i = 0; i < runs; i++) {
-          const start = performance.now()
-          const result = await call(command, arg)
-          samples[name].push(performance.now() - start)
-          if (total !== undefined) {
-            const field = { notes_list: 'notes', tasks_list: 'tasks', inbox_list: 'items' }[name]
-            const count = result[field]?.length
-            const expected = Math.min(total, arg.limit)
-            const hasMore = total > expected
-            if (count !== expected || result.total !== total || result.hasMore !== hasMore) {
+        try {
+          const command = name === 'inbox_search' ? 'search_query' : name
+          if (expectedNotes !== undefined) {
+            // These count live notes, not FTS rows. Check the actual hits after timing.
+            const status = await (tauri
+              ? tauri.invoke('vault_get_status')
+              : window.api.vault.getStatus())
+            const stats = await (tauri
+              ? tauri.invoke('search_get_stats')
+              : window.api.search.getStats())
+            if (
+              status.isOpen !== true ||
+              status.isIndexing !== false ||
+              status.error !== null ||
+              stats.totalNotes !== expectedNotes
+            ) {
               return invalid(
                 name,
-                `${name} expected ${expected} of ${total}, got ${count} of ${result.total}, hasMore=${result.hasMore}`
+                `search_query not ready: open=${status.isOpen}, indexing=${status.isIndexing}, error=${status.error !== null}, notes=${stats.totalNotes}/${expectedNotes}`
               )
             }
           }
-          if (expectedNotes !== undefined) {
-            const group = result.groups.find((g) => g.type === 'note')
-            // Alias matches can also be exact. Require the seeded word in the title or highlighted body.
-            const lexical = group?.results.some(
-              (hit) =>
-                hit.type === 'note' &&
-                hit.metadata?.type === 'note' &&
-                !hit.metadata.matchedName &&
-                hit.matchType === 'exact' &&
-                typeof hit.id === 'string' &&
-                hit.id.trim() &&
-                (/\bparagraph\b/i.test(hit.title) || /<mark>paragraph<\/mark>/i.test(hit.snippet))
-            )
-            if (
-              !lexical ||
-              group.totalInGroup !== group.results.length ||
-              !(result.totalCount >= group.totalInGroup)
-            ) {
-              return invalid(name, 'search_query expected a lexical note hit for "paragraph"')
-            }
-          }
-          if (name === 'inbox_search') {
-            // A title fallback can fill the page even when the FTS index is empty.
-            const hits = result.groups.find((group) => group.type === 'inbox')?.results ?? []
-            const ids = new Set()
-            for (const hit of hits) {
-              if (
-                hit.type === 'inbox' &&
-                hit.matchType === 'exact' &&
-                typeof hit.id === 'string' &&
-                hit.id
-              ) {
-                ids.add(hit.id)
+          for (let i = 0; i < warmup; i++) await call(command, arg)
+          samples[name] = []
+          for (let i = 0; i < runs; i++) {
+            const start = performance.now()
+            const result = await call(command, arg)
+            samples[name].push(performance.now() - start)
+            if (total !== undefined) {
+              const field = { notes_list: 'notes', tasks_list: 'tasks', inbox_list: 'items' }[name]
+              const count = result[field]?.length
+              const expected = Math.min(total, arg.limit)
+              const hasMore = total > expected
+              if (count !== expected || result.total !== total || result.hasMore !== hasMore) {
+                return invalid(
+                  name,
+                  `${name} expected ${expected} of ${total}, got ${count} of ${result.total}, hasMore=${result.hasMore}`
+                )
               }
             }
-            if (hits.length !== expectedHits || ids.size !== expectedHits) {
-              return invalid(
-                name,
-                `inbox_search expected ${expectedHits} distinct exact inbox hits, got ${ids.size} in ${hits.length} results`
+            if (expectedNotes !== undefined) {
+              const group = result.groups.find((g) => g.type === 'note')
+              // Alias matches can also be exact. Require the seeded word in the title or highlighted body.
+              const lexical = group?.results.some(
+                (hit) =>
+                  hit.type === 'note' &&
+                  hit.metadata?.type === 'note' &&
+                  !hit.metadata.matchedName &&
+                  hit.matchType === 'exact' &&
+                  typeof hit.id === 'string' &&
+                  hit.id.trim() &&
+                  (/\bparagraph\b/i.test(hit.title) || /<mark>paragraph<\/mark>/i.test(hit.snippet))
               )
+              if (
+                !lexical ||
+                group.totalInGroup !== group.results.length ||
+                !(result.totalCount >= group.totalInGroup)
+              ) {
+                return invalid(name, 'search_query expected a lexical note hit for "paragraph"')
+              }
+            }
+            if (name === 'inbox_search') {
+              // A title fallback can fill the page even when the FTS index is empty.
+              const hits = result.groups.find((group) => group.type === 'inbox')?.results ?? []
+              const ids = new Set()
+              for (const hit of hits) {
+                if (
+                  hit.type === 'inbox' &&
+                  hit.matchType === 'exact' &&
+                  typeof hit.id === 'string' &&
+                  hit.id
+                ) {
+                  ids.add(hit.id)
+                }
+              }
+              if (hits.length !== expectedHits || ids.size !== expectedHits) {
+                return invalid(
+                  name,
+                  `inbox_search expected ${expectedHits} distinct exact inbox hits, got ${ids.size} in ${hits.length} results`
+                )
+              }
             }
           }
+        } catch (error) {
+          if (!input.reportValidation) throw error
+          return { failedCommand: name }
         }
       }
       return samples
