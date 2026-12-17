@@ -77,10 +77,6 @@
     "updateReadOnlyVolume": "memrynote bu konumdan çalışırken güncellemeler yüklenemez. memrynote'u Uygulamalar klasörünüze taşıyın ve yeniden açın."
   },
   "startup": {
-    "installingUpdate": {
-      "title": "Güncelleme yükleniyor…",
-      "subtitle": "MemryNote otomatik olarak yeniden açılacak."
-    },
     "failed": {
       "title": "MemryNote başlatmayı tamamlayamadı",
       "body": "Bu, diskte çok az boş alan kaldığında veya eski ekran kartı sürücülerinde olabilir. Biraz disk alanı açmayı deneyin, ardından MemryNote'u yeniden açın. Sorun devam ederse yeniden kurmak genellikle çözer."

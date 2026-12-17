@@ -77,10 +77,6 @@
     "updateReadOnlyVolume": "memrynote 从当前位置运行时无法安装更新。请将 memrynote 移到“应用程序”文件夹后重新打开。"
   },
   "startup": {
-    "installingUpdate": {
-      "title": "正在安装更新…",
-      "subtitle": "MemryNote 将自动重新打开。"
-    },
     "failed": {
       "title": "MemryNote 未能完成启动",
       "body": "当磁盘可用空间非常少，或显卡驱动较旧时，可能会出现这种情况。请尝试释放一些磁盘空间，然后重新打开 MemryNote。如果问题持续出现，重新安装通常可以解决。"

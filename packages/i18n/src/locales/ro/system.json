@@ -77,10 +77,6 @@
     "updateReadOnlyVolume": "Actualizările nu pot fi instalate cât timp memrynote rulează din această locație. Mutați memrynote în dosarul Aplicații și deschideți-l din nou."
   },
   "startup": {
-    "installingUpdate": {
-      "title": "Se instalează actualizarea…",
-      "subtitle": "MemryNote se va redeschide automat."
-    },
     "failed": {
       "title": "MemryNote nu a putut porni complet",
       "body": "Acest lucru se poate întâmpla când discul are foarte puțin spațiu liber sau când driverele grafice sunt vechi. Încercați să eliberați spațiu pe disc, apoi redeschideți MemryNote. Dacă se repetă, reinstalarea rezolvă de obicei problema."

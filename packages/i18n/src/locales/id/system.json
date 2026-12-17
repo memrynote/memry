@@ -77,10 +77,6 @@
     "updateReadOnlyVolume": "Pembaruan tidak dapat diinstal saat memrynote dijalankan dari lokasi ini. Pindahkan memrynote ke folder Aplikasi, lalu buka kembali."
   },
   "startup": {
-    "installingUpdate": {
-      "title": "Menginstal pembaruan…",
-      "subtitle": "MemryNote akan terbuka kembali secara otomatis."
-    },
     "failed": {
       "title": "MemryNote tidak dapat dimulai sepenuhnya",
       "body": "Ini bisa terjadi saat ruang kosong disk sangat menipis, atau pada driver grafis versi lama. Coba kosongkan sebagian ruang disk, lalu buka kembali MemryNote. Jika terus terjadi, menginstal ulang biasanya mengatasinya."

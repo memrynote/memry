@@ -53,7 +53,7 @@ export function createElectronUpdaterBackend(
   const shipIt = process.platform === 'darwin' ? nativeAutoUpdater : null
   let autoDownloading = false
   let stagingUpdate: AvailableUpdate | null = null
-  let stageError: Error | undefined
+  let nativeFeedFailed = false
   /**
    * Retries still available for the in-flight check. electron-updater emits its
    * `error` event *before* checkForUpdates() rejects, so without this the first
@@ -64,7 +64,10 @@ export function createElectronUpdaterBackend(
   let signedAssetRetriesLeft = 0
 
   autoUpdater.logger = updaterLibraryLogger
-  autoUpdater.autoInstallOnAppQuit = true
+  // On macOS this flag starts a native check inside MacUpdater. Start it here
+  // instead so a failed setFeedURL cannot leave the library's download hanging.
+  // Once staged, Squirrel itself installs on quit regardless of this flag.
+  autoUpdater.autoInstallOnAppQuit = !shipIt
 
   autoUpdater.on('checking-for-update', () => {
     host.onChecking()
@@ -85,19 +88,34 @@ export function createElectronUpdaterBackend(
     host.onDownloadProgress(progress.percent)
   })
 
+  shipIt?.on('error', () => {
+    // MacUpdater calls native setFeedURL and emits ZIP-ready in the same turn.
+    // It forwards the setup error to the host before promising the ZIP.
+    nativeFeedFailed = true
+    queueMicrotask(() => {
+      nativeFeedFailed = false
+    })
+  })
   shipIt?.on('update-downloaded', () => {
     const update = stagingUpdate
     stagingUpdate = null
     if (update) host.onDownloaded(update)
+  })
+  shipIt?.on('update-not-available', () => {
+    if (!stagingUpdate) return
+    stagingUpdate = null
+    libraryLogger.warn('Native updater did not accept the downloaded ZIP')
+    host.onError(null, 'downloaded')
   })
 
   autoUpdater.on('update-downloaded', (info) => {
     if (shipIt) {
       // MacUpdater has a ZIP to serve; only the native event says ShipIt has
       // unpacked, verified and staged it. Restaging can delete the active copy.
-      stageError = undefined
+      if (nativeFeedFailed) return
       stagingUpdate = toAvailableUpdate(info)
       host.onDownloadProgress(100)
+      shipIt.checkForUpdates()
       return
     }
     if (!handoff) {
@@ -113,12 +131,8 @@ export function createElectronUpdaterBackend(
   })
 
   autoUpdater.on('error', (error) => {
-    // MacUpdater forwards the native error and can re-emit the same error
-    // when its download promise rejects. Count one failure per staging attempt.
-    if (error === stageError) return
     if (stagingUpdate) {
       stagingUpdate = null
-      stageError = error
       host.onError(error, 'downloaded')
       return
     }
@@ -211,7 +225,7 @@ export function createElectronUpdaterBackend(
       autoUpdater.autoDownload = enabled
     },
     setInstallOnQuit(enabled: boolean): void {
-      autoUpdater.autoInstallOnAppQuit = enabled
+      if (!shipIt) autoUpdater.autoInstallOnAppQuit = enabled
     },
     // electron-updater installs from its own `quit` hook when autoInstallOnAppQuit
     // is on; `will-quit` runs first, so turning the flag off here once the hand-off

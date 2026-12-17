@@ -77,10 +77,6 @@
     "updateReadOnlyVolume": "Päivityksiä ei voi asentaa, kun memrynote suoritetaan tästä sijainnista. Siirrä memrynote Ohjelmat-kansioon ja avaa se uudelleen."
   },
   "startup": {
-    "installingUpdate": {
-      "title": "Asennetaan päivitystä…",
-      "subtitle": "MemryNote avautuu automaattisesti uudelleen."
-    },
     "failed": {
       "title": "MemryNoten käynnistäminen epäonnistui",
       "body": "Näin voi käydä, kun levyllä on hyvin vähän vapaata tilaa tai kun näytönohjaimen ajurit ovat vanhat. Vapauta levytilaa ja avaa MemryNote uudelleen. Jos ongelma toistuu, uudelleenasennus yleensä auttaa."

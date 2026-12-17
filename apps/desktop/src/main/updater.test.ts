@@ -1037,6 +1037,19 @@ describe('updater', () => {
     expect(updater.getUpdateState().installFailed).toEqual({ version: 'v1.2.7' })
   })
 
+  it('keeps manual recovery available after the same update is prepared again', async () => {
+    const updater = await loadUpdater()
+    updater.noteFailedUpdateInstall('v1.2.7')
+    updater.initializeUpdater()
+
+    mocks.autoUpdater.emit('update-downloaded', { version: '1.2.7' })
+
+    expect(updater.getUpdateState()).toMatchObject({
+      status: 'downloaded',
+      installFailed: { version: 'v1.2.7' }
+    })
+  })
+
   it('records a failed install whose target version the marker never captured', async () => {
     const updater = await loadUpdater()
 

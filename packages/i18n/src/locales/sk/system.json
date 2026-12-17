@@ -77,10 +77,6 @@
     "updateReadOnlyVolume": "Aktualizácie nemožno inštalovať, kým sa aplikácia memrynote spúšťa z tohto umiestnenia. Presuňte ju do priečinka Aplikácie a otvorte ju znova."
   },
   "startup": {
-    "installingUpdate": {
-      "title": "Inštaluje sa aktualizácia…",
-      "subtitle": "MemryNote sa automaticky znova otvorí."
-    },
     "failed": {
       "title": "MemryNote sa nepodarilo úplne spustiť",
       "body": "Môže sa to stať, keď je na disku veľmi málo voľného miesta alebo pri starších grafických ovládačoch. Skúste uvoľniť miesto na disku a potom MemryNote znova otvorte. Ak to pretrváva, zvyčajne pomôže preinštalovanie."

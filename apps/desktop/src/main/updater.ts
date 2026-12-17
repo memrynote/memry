@@ -224,8 +224,7 @@ const host: UpdaterHost = {
       releaseNotes: update.releaseNotes,
       releaseNotesHtml: update.releaseNotesHtml,
       downloadProgressPercent: 100,
-      error: null,
-      installFailed: null
+      error: null
     })
     // No native dialog: the renderer surfaces the in-app "restart to install" modal
     // from the 'downloaded' state (Restart Now / Later).

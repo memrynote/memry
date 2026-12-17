@@ -77,10 +77,6 @@
     "updateReadOnlyVolume": "Updates können nicht installiert werden, solange memrynote von diesem Speicherort aus läuft. Verschiebe memrynote in den Ordner „Programme“ und öffne die App erneut."
   },
   "startup": {
-    "installingUpdate": {
-      "title": "Update wird installiert…",
-      "subtitle": "MemryNote wird automatisch neu geöffnet."
-    },
     "failed": {
       "title": "MemryNote konnte den Start nicht abschließen",
       "body": "Das kann passieren, wenn der freie Speicherplatz sehr knapp ist oder bei älteren Grafiktreibern. Gib etwas Speicherplatz frei und öffne MemryNote dann erneut. Wenn es weiterhin auftritt, hilft in der Regel eine Neuinstallation."

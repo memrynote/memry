@@ -81,6 +81,14 @@ describe('macOS update hand-off on startup', () => {
     expect(detectFailedUpdateInstall(fromVersion)).not.toBeNull()
   })
 
+  it('opens normally when a recent attempt has no ShipIt request left', () => {
+    markUpdateInstallStarted(fromVersion, 'v2026-12-17', 'electron-updater')
+    rmSync(join(mocks.home, 'Library/Caches/com.memrynote.memry.ShipIt/ShipItState.plist'))
+
+    expect(isPendingInstallInFlight()).toBe(false)
+    expect(mocks.execFileSync).not.toHaveBeenCalled()
+  })
+
   it('does not defer a normal launch or a stale attempt', () => {
     expect(isPendingInstallInFlight()).toBe(false)
     markUpdateInstallStarted(fromVersion, 'v2026-12-17', 'electron-updater')

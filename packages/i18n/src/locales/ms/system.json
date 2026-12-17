@@ -77,10 +77,6 @@
     "updateReadOnlyVolume": "Kemas kini tidak dapat dipasang semasa memrynote dijalankan dari lokasi ini. Alihkan memrynote ke folder Aplikasi anda dan bukanya semula."
   },
   "startup": {
-    "installingUpdate": {
-      "title": "Memasang kemas kini…",
-      "subtitle": "MemryNote akan dibuka semula secara automatik."
-    },
     "failed": {
       "title": "MemryNote tidak dapat dimulakan sepenuhnya",
       "body": "Ini boleh berlaku apabila cakera hampir kehabisan ruang kosong, atau dengan pemacu grafik yang lama. Cuba kosongkan sedikit ruang cakera, kemudian buka semula MemryNote. Jika ia berterusan, pemasangan semula biasanya menyelesaikannya."

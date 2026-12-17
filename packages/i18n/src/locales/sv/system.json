@@ -77,10 +77,6 @@
     "updateReadOnlyVolume": "Uppdateringar kan inte installeras när memrynote körs från den här platsen. Flytta memrynote till mappen Program och öppna appen igen."
   },
   "startup": {
-    "installingUpdate": {
-      "title": "Installerar uppdatering…",
-      "subtitle": "MemryNote startar om automatiskt."
-    },
     "failed": {
       "title": "MemryNote kunde inte slutföra starten",
       "body": "Det här kan hända när disken har mycket lite ledigt utrymme, eller med äldre grafikdrivrutiner. Försök frigöra diskutrymme och öppna sedan MemryNote igen. Om det fortsätter hända brukar en ominstallation lösa det."
