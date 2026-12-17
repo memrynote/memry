@@ -186,6 +186,8 @@
     "filesHiddenInSidebar": "Fail disembunyikan dalam bar sisi. Hidupkan “Tunjukkan fail” dalam menu isihan Koleksi untuk melihatnya.",
     "moreRemindersDue": "{count, plural, other {# lagi peringatan telah tiba masanya}}",
     "moreRemindersDueHint": "Semak panel peringatan untuk butiran",
+    "reminderView": "View",
+    "reminderSnooze15m": "Snooze 15m",
     "searchIndexRepaired": "Indeks carian dibaiki",
     "searchIndexRepairedHint": "Sebahagian indeks carian telah rosak, jadi Memry membinanya semula. Nota anda tidak terjejas.",
     "folderMoveUndone": "Pemindahan folder yang terganggu telah dibuat asal",

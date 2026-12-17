@@ -7,8 +7,8 @@
 // cmake on PATH the dev build leaves out the `ocr` feature the same way, and images and scanned
 // pages fail with the reason. whisper.cpp (`transcribe`, in `native`) lives in memry-ml, builds
 // with cmake and generates its bindings with bindgen, which loads libclang, so it needs all three;
-// without one, every local transcription fails with the reason. Cargo runs from `crates/`, so
-// `crates/.cargo/config.toml` (whisper.cpp's `[env]`) applies.
+// without one, every local transcription fails with the reason. Cargo runs from `crates/` (the
+// workspace root) and inherits repo-root `.cargo/config.toml` (including whisper.cpp's `[env]`).
 //
 //   node scripts/dev-worker.mjs
 import { spawnSync } from 'node:child_process'
@@ -29,7 +29,7 @@ export function workerFeatures(
   return ['--no-default-features', '--features', features.join(',')]
 }
 
-/** The worker's cargo build, run from `crates/` so its `.cargo/config.toml` applies. */
+/** The worker's cargo build, run from `crates/` (the workspace root) where repo-root `.cargo/config.toml` applies. */
 export function workerBuild(
   /** @type {string[]} */ features,
   /** @type {Record<string, string | undefined>} */ env = {}

@@ -79,6 +79,8 @@ export const SyncedSettingsSchema = z.object({
     .object({
       weekStartDay: z.enum(['sunday', 'monday']).optional(),
       showNotesOnCalendar: z.boolean().optional(),
+      defaultEventReminderMinutes: z.number().nullable().optional(),
+      notifyExternalEvents: z.boolean().optional(),
       // `null` = no cross-provider default (routing falls back to Google's).
       defaultWriteTarget: z
         .object({ provider: z.string(), remoteCalendarId: z.string() })
@@ -121,6 +123,13 @@ export const SyncedSettingsSchema = z.object({
       reviewReminderEnabled: z.boolean().optional(),
       reviewReminderTime: z.string().optional()
     })
+    .optional(),
+  reminders: z
+    .object({
+      notificationsEnabled: z.boolean().optional(),
+      repeatIntervalMinutes: z.number().nullable().optional()
+    })
+    .catchall(z.unknown())
     .optional(),
   journal: z
     .object({

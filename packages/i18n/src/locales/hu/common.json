@@ -186,6 +186,8 @@
     "filesHiddenInSidebar": "A fájlok el vannak rejtve az oldalsávon. A megjelenítésükhöz kapcsolja be a Gyűjtemények rendezési menüjében a „Fájlok megjelenítése” beállítást.",
     "moreRemindersDue": "{count, plural, one {Még # esedékes emlékeztető} other {Még # esedékes emlékeztető}}",
     "moreRemindersDueHint": "A részletekért nézze meg az emlékeztetőpanelt",
+    "reminderView": "View",
+    "reminderSnooze15m": "Snooze 15m",
     "searchIndexRepaired": "Keresési index javítva",
     "searchIndexRepairedHint": "A keresési index egy része megsérült, ezért a Memry újraépítette. A jegyzeteit ez nem érintette.",
     "folderMoveUndone": "Egy megszakadt mappaáthelyezést visszavontunk",

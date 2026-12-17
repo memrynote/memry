@@ -97,7 +97,8 @@
       "privacy": "ความเป็นส่วนตัว",
       "startupWindows": "การเริ่มต้นและหน้าต่าง",
       "newNotes": "โน้ตใหม่",
-      "sticky": "สติกกี้"
+      "sticky": "สติกกี้",
+      "notifications": "Notifications"
     },
     "startup": {
       "launchAtLogin": {
@@ -197,6 +198,30 @@
         "label": "ทำงานต่อในแถบเมนูเมื่อปิดหน้าต่าง",
         "error": "อัปเดตการตั้งค่าย่อไปที่ถาดระบบไม่สำเร็จ"
       }
+    },
+    "notifications": {
+      "enabled": {
+        "label": "Desktop notifications",
+        "description": "Show system banners when reminders and calendar alerts are due."
+      },
+      "repeat": {
+        "label": "Repeat notifications",
+        "description": "Re-notify until you dismiss, snooze, or handle the item.",
+        "options": {
+          "off": "Off",
+          "minutes": "Every {minutes} minutes",
+          "hour": "Every hour"
+        }
+      },
+      "test": {
+        "label": "Test notification",
+        "description": "Send a sample reminder banner to check system permissions.",
+        "button": "Send test",
+        "sent": "Test notification sent",
+        "sentHint": "If you didn't see it, check your system notification settings.",
+        "unsupported": "Desktop notifications are not supported on this system."
+      },
+      "error": "Failed to update notification settings"
     },
     "fileCreation": {
       "createInSelectedFolder": {
@@ -699,6 +724,16 @@
       "description": "แสดงทุกโน้ตบนปฏิทินเป็นรายการทั้งวันในวันที่สร้าง",
       "error": "อัปเดตการแสดงโน้ตบนปฏิทินไม่สำเร็จ"
     },
+    "defaultEventReminder": {
+      "label": "Default event reminder",
+      "description": "Pre-filled alert for new calendar events.",
+      "error": "Failed to update default event reminder"
+    },
+    "notifyExternalEvents": {
+      "label": "External calendar alerts",
+      "description": "Show Memry notifications for events synced from external calendars.",
+      "error": "Failed to update external calendar alerts"
+    },
     "options": {
       "openJournal": "เปิดบันทึกประจำวัน",
       "openCalendar": "เปิดปฏิทิน",
@@ -926,6 +961,7 @@
     "v2": {
       "groups": {
         "layout": "เค้าโครง",
+        "notifications": "Notifications",
         "connected": "ปฏิทินที่เชื่อมต่อ"
       },
       "addCalendar": "เพิ่มปฏิทิน",
@@ -1370,10 +1406,10 @@
       "keySaveError": "บันทึกคีย์ OpenAI ไม่สำเร็จ"
     },
     "embedding": {
-      "load": "โหลดโมเดล",
       "loaded": "โหลดแล้ว",
       "loading": "กำลังโหลด",
       "downloadLoad": "ดาวน์โหลดและโหลดโมเดล",
+      "load": "โหลดโมเดล",
       "downloadingModel": "กำลังดาวน์โหลดโมเดล…",
       "loadingModel": "กำลังโหลดโมเดล…",
       "loadSuccess": "โหลดโมเดลเรียบร้อยแล้ว",

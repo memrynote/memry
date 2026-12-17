@@ -29,6 +29,8 @@ pub(super) const GENERAL: &[&str] = &[
 
 pub(super) const INBOX: &[&str] = &["reviewReminderEnabled", "reviewReminderTime"];
 
+pub(super) const REMINDERS: &[&str] = &["notificationsEnabled", "repeatIntervalMinutes"];
+
 pub(super) const EDITOR: &[&str] = &[
     "convertChecklistsToTasks",
     "convertAgentChecklistsToTasks",
@@ -51,7 +53,13 @@ pub(super) const JOURNAL: &[&str] = &["defaultTemplate"];
 /// The calendar leaves desktop mirrors into settings sync
 /// (`calendar-settings-sync.ts`: `CALENDAR_KEYS`, plus the whole-value
 /// `calendar.defaultWriteTarget`). The two day-panel click fields stay local.
-pub(super) const CALENDAR: &[&str] = &["weekStartDay", "showNotesOnCalendar", "defaultWriteTarget"];
+pub(super) const CALENDAR: &[&str] = &[
+    "weekStartDay",
+    "showNotesOnCalendar",
+    "defaultWriteTarget",
+    "defaultEventReminderMinutes",
+    "notifyExternalEvents",
+];
 
 /// `calendar.google.<key>`: desktop's `GOOGLE_KEYS`.
 pub(super) const CALENDAR_GOOGLE: &[&str] = &[

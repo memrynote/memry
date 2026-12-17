@@ -186,6 +186,8 @@
     "filesHiddenInSidebar": "Datoteke su skrivene na bočnoj traci. Da biste ih vidjeli, uključite „Prikaži datoteke” u izborniku sortiranja odjeljka „Zbirke”.",
     "moreRemindersDue": "{count, plural, one {Još # podsjetnik na čekanju} few {Još # podsjetnika na čekanju} other {Još # podsjetnika na čekanju}}",
     "moreRemindersDueHint": "Pojedinosti potražite u panelu podsjetnika",
+    "reminderView": "View",
+    "reminderSnooze15m": "Snooze 15m",
     "searchIndexRepaired": "Indeks pretraživanja popravljen",
     "searchIndexRepairedHint": "Dio indeksa pretraživanja bio je oštećen pa ga je Memry ponovno izgradio. Vaše bilješke nisu mijenjane.",
     "folderMoveUndone": "Prekinuto premještanje mape je poništeno",

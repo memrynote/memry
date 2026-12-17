@@ -324,6 +324,11 @@ pub const DATA_MIGRATIONS: &[Migration] = &[
         name: "sync_items_live",
         sql: include_str!("migrations/data/0054_sync_items_live.sql"),
     },
+    Migration {
+        version: 55,
+        name: "reminder_repeat_and_event_alerts",
+        sql: include_str!("migrations/data/0055_reminder_repeat_and_event_alerts.sql"),
+    },
 ];
 
 /// `index.db`: the rebuildable search and link index.

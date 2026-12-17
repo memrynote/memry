@@ -1214,7 +1214,14 @@ describe('settings section coverage', () => {
       expect(mocks.editorSettings.updateSettings).toHaveBeenCalledWith({ width: 'full' })
     )
 
-    fireEvent.click(screen.getAllByRole('switch')[1])
+    fireEvent.click(screen.getByRole('switch', { name: 'calendar.notifyExternalEvents.label' }))
+    await waitFor(() =>
+      expect(mocks.calendarPreferences.updateSettings).toHaveBeenCalledWith({
+        notifyExternalEvents: true
+      })
+    )
+
+    fireEvent.click(screen.getByRole('switch', { name: 'editor.v2.toolbarMode' }))
     await waitFor(() =>
       expect(mocks.editorSettings.updateSettings).toHaveBeenCalledWith({
         toolbarMode: 'sticky'
@@ -1265,8 +1272,9 @@ describe('settings section coverage', () => {
       expect(mocks.journalSettings.updateSettings).toHaveBeenCalledWith({ allYearsView: true })
     )
 
-    // [5] is "Show in sidebar", then the two past-years switches; the footer switch follows.
-    fireEvent.click(screen.getAllByRole('switch')[8])
+    // The footer switch is the last switch rendered by JournalSettings.
+    const switches = screen.getAllByRole('switch')
+    fireEvent.click(switches[switches.length - 1])
     await waitFor(() =>
       expect(mocks.journalSettings.updateSettings).toHaveBeenCalledWith({
         showStatsFooter: false

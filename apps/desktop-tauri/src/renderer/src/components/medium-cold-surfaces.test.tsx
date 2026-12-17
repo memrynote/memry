@@ -16,6 +16,7 @@ const toastMock = vi.hoisted(() => ({
 }))
 const openTab = vi.hoisted(() => vi.fn())
 const dismissMutate = vi.hoisted(() => vi.fn())
+const snoozeMutate = vi.hoisted(() => vi.fn())
 const clipboardWrite = vi.fn()
 
 vi.mock('@memry/i18n/renderer', () => ({
@@ -52,7 +53,8 @@ vi.mock('@/contexts/tabs', () => ({
 }))
 
 vi.mock('@/hooks/use-reminders', () => ({
-  useDismissReminder: () => ({ mutate: dismissMutate })
+  useDismissReminder: () => ({ mutate: dismissMutate }),
+  useSnoozeReminder: () => ({ mutate: snoozeMutate })
 }))
 
 vi.mock('@/components/ui/dialog', () => ({
@@ -410,7 +412,12 @@ describe('medium cold renderer surfaces', () => {
         entityId: 'note-1'
       })
     )
-    expect(dismissMutate).toHaveBeenCalledWith('rem-1')
+    expect(snoozeMutate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: 'rem-1',
+        snoozeUntil: expect.any(String)
+      })
+    )
 
     // #2071: the OS-notification click opens the reminder's OWN day. The date
     // must ride `viewState.date` — the journal page reads it there and nowhere

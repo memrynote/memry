@@ -21,6 +21,7 @@ import { useGeneralSettings } from '@/hooks/use-general-settings'
 import { useTelemetrySettings } from '@/hooks/use-telemetry-settings'
 import { useReportIncident } from '@/components/diagnostics/incident-report-provider'
 import { OcrLanguagesRow } from './ocr-languages-row'
+import { ReminderNotificationsGroup } from './reminder-notifications-group'
 import { StickySettingsGroup } from './sticky-settings-group'
 import { useVault } from '@/hooks/use-vault'
 import { useTabs } from '@/contexts/tabs'
@@ -426,6 +427,8 @@ export function GeneralSettings() {
       </SettingsGroup>
 
       <StickySettingsGroup />
+
+      <ReminderNotificationsGroup />
 
       <SettingsGroup label={t('general.groups.newNotes')}>
         <SettingRow

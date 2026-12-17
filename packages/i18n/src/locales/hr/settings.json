@@ -97,7 +97,8 @@
       "privacy": "Privatnost",
       "startupWindows": "Pokretanje i prozori",
       "newNotes": "Nove bilješke",
-      "sticky": "Sticky"
+      "sticky": "Sticky",
+      "notifications": "Notifications"
     },
     "startup": {
       "launchAtLogin": {
@@ -197,6 +198,30 @@
         "label": "Nastavi rad u traci izbornika nakon zatvaranja",
         "error": "Ažuriranje postavke smanjivanja u područje obavijesti nije uspjelo"
       }
+    },
+    "notifications": {
+      "enabled": {
+        "label": "Desktop notifications",
+        "description": "Show system banners when reminders and calendar alerts are due."
+      },
+      "repeat": {
+        "label": "Repeat notifications",
+        "description": "Re-notify until you dismiss, snooze, or handle the item.",
+        "options": {
+          "off": "Off",
+          "minutes": "Every {minutes} minutes",
+          "hour": "Every hour"
+        }
+      },
+      "test": {
+        "label": "Test notification",
+        "description": "Send a sample reminder banner to check system permissions.",
+        "button": "Send test",
+        "sent": "Test notification sent",
+        "sentHint": "If you didn't see it, check your system notification settings.",
+        "unsupported": "Desktop notifications are not supported on this system."
+      },
+      "error": "Failed to update notification settings"
     },
     "fileCreation": {
       "createInSelectedFolder": {
@@ -699,6 +724,16 @@
       "description": "Prikazuje svaku bilješku u kalendaru kao cjelodnevnu stavku na dan kad je stvorena",
       "error": "Ažuriranje prikaza bilješki u kalendaru nije uspjelo"
     },
+    "defaultEventReminder": {
+      "label": "Default event reminder",
+      "description": "Pre-filled alert for new calendar events.",
+      "error": "Failed to update default event reminder"
+    },
+    "notifyExternalEvents": {
+      "label": "External calendar alerts",
+      "description": "Show Memry notifications for events synced from external calendars.",
+      "error": "Failed to update external calendar alerts"
+    },
     "options": {
       "openJournal": "Otvori dnevnik",
       "openCalendar": "Otvori kalendar",
@@ -926,6 +961,7 @@
     "v2": {
       "groups": {
         "layout": "Raspored",
+        "notifications": "Notifications",
         "connected": "Povezani kalendari"
       },
       "addCalendar": "Dodaj kalendar",
@@ -1370,10 +1406,10 @@
       "keySaveError": "Spremanje OpenAI ključa nije uspjelo"
     },
     "embedding": {
-      "load": "Učitaj model",
       "loaded": "Učitano",
       "loading": "Učitavanje",
       "downloadLoad": "Preuzmi i učitaj model",
+      "load": "Učitaj model",
       "downloadingModel": "Preuzimanje modela…",
       "loadingModel": "Učitavanje modela…",
       "loadSuccess": "Model je uspješno učitan",
