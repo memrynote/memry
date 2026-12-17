@@ -169,7 +169,9 @@ vi.mock('../database/queries/projects', () => ({
 }))
 
 vi.mock('../lib/reminders', () => ({
-  createReminder: (...args: unknown[]) => mockCreateReminder(...args)
+  createReminder: (...args: unknown[]) => mockCreateReminder(...args),
+  extractReminderIdFromInboxItem: () => null,
+  onReminderInboxItemResolved: vi.fn()
 }))
 
 import { getDatabase, requireDatabase, getIndexDatabase } from '../database'
