@@ -41,6 +41,8 @@ const SCRIPTS = dirname(fileURLToPath(import.meta.url))
 const REPO = resolve(SCRIPTS, '..')
 const WRAPPER = join(SCRIPTS, 'local-build-timing-rusage.py')
 const STATE = join(homedir(), '.local', 'state', 'memry-build-timing')
+const DEFAULT_COW_SCRIPT = join(homedir(), '.config', 'worktrunk', 'memry-cow.py')
+const SEED_UNAVAILABLE_RE = /no seed (?:needed|available)|unavailable|use the local build instead/i
 // A cold clippy of the workspace on a loaded machine takes most of an hour; four is a hang.
 const DEFAULT_TIMEOUT_MINUTES = 240
 // After the timeout's SIGTERM, the process group gets this long before SIGKILL.
@@ -65,7 +67,7 @@ export const COMMANDS = {
   xcframework: 'crates/memry-core/build-xcframework.sh'
 }
 
-// `seeded` (a target restored by the seed step) is reported unavailable until unit 5 of #7762.
+// `seeded` restores crates/target via memry-cow.py (or reports unavailable when no seed exists).
 export const SCENARIOS = ['cold', 'seeded', 'noop', 'edit-desktop', 'edit-core']
 const EDITS = {
   'edit-desktop': 'crates/memry-desktop-kernel/src/vault/mod.rs',
@@ -134,6 +136,13 @@ export function appendRow(file, columns, row) {
   const line = columns.map((c) => cell(row[c])).join('\t')
   appendFileSync(file, line + '\n')
   return line
+}
+
+export function seedProfiles(command) {
+  const profile = /(?:^|\s)--release(?:\s|$)/.test(command) ? 'release' : 'debug'
+  return command === COMMANDS.xcframework || command.includes('build-xcframework.sh')
+    ? [`aarch64-apple-ios-sim/${profile}`, profile]
+    : [profile]
 }
 
 export function resolveCommands(name) {
@@ -251,9 +260,27 @@ function cancel() {
 }
 
 // Wait for the entire group, even if the leader exits before its children.
-async function runGroup(argv, { cwd, env, timeoutMs }) {
-  if (interrupted) return { code: 130 }
-  const child = spawn(argv[0], argv.slice(1), { cwd, env, stdio: ['ignore', 2, 2], detached: true })
+async function runGroup(argv, { cwd, env, timeoutMs, capture = false }) {
+  if (interrupted) return { code: 130, output: '' }
+  const child = spawn(argv[0], argv.slice(1), {
+    cwd,
+    env,
+    stdio: capture ? ['ignore', 'pipe', 'pipe'] : ['ignore', 2, 2],
+    detached: true
+  })
+  let output = ''
+  const streamsClosed = capture
+    ? Promise.all(
+        [child.stdout, child.stderr].map((stream) => {
+          stream.on('data', (chunk) => {
+            const text = chunk.toString('utf8')
+            output += text
+            process.stderr.write(text)
+          })
+          return new Promise((done) => stream.once('close', done))
+        })
+      )
+    : undefined
   const pid = child.pid
   let timedOut = false
   let escalation
@@ -295,7 +322,8 @@ async function runGroup(argv, { cwd, env, timeoutMs }) {
         await delay(50)
       }
     }
-    return { code, timedOut }
+    if (streamsClosed) await streamsClosed
+    return { code, timedOut, output }
   } finally {
     clearTimeout(timer)
     clearTimeout(escalation)
@@ -304,7 +332,58 @@ async function runGroup(argv, { cwd, env, timeoutMs }) {
   }
 }
 
-async function measure({ command, scenario, worktree, timeoutMs }) {
+async function seedWorktree({ command, worktree, timeoutMs, identity }) {
+  const cowScript = process.env.MEMRY_COW_SCRIPT || DEFAULT_COW_SCRIPT
+  if (!existsSync(cowScript)) {
+    console.error(`local-build-timing: seed helper not found at ${cowScript}`)
+    return false
+  }
+  const target = join(worktree, 'crates', 'target')
+  const cleanupPartial = () => {
+    if (!identity || preserve) return
+    verifyOwner(worktree, identity)
+    if (
+      existsSync(target) &&
+      !lstatSync(target).isSymbolicLink() &&
+      realpathSync(target) === target
+    ) {
+      rmSync(target, { recursive: true })
+    }
+  }
+  for (const profile of seedProfiles(command)) {
+    let result
+    try {
+      result = await runGroup(['python3', cowScript, 'rust', profile], {
+        cwd: worktree,
+        env: process.env,
+        timeoutMs,
+        capture: true
+      })
+    } catch (error) {
+      if (preserve) throw error
+      console.error(`local-build-timing: seed helper failed for ${profile}: ${error.message}`)
+      cleanupPartial()
+      return false
+    }
+    if (preserve) throw new Error(`preserving artifacts after seeding ${profile}`)
+    if (interrupted) return false
+    const profileDir = join(target, ...profile.split('/'))
+    if (
+      result.code !== 0 ||
+      result.timedOut ||
+      SEED_UNAVAILABLE_RE.test(result.output) ||
+      !existsSync(target) ||
+      !existsSync(profileDir)
+    ) {
+      console.error(`local-build-timing: seed unavailable for ${profile}`)
+      cleanupPartial()
+      return false
+    }
+  }
+  return true
+}
+
+async function measure({ command, scenario, worktree, timeoutMs, identity }) {
   const row = {
     started_at: iso(new Date()),
     command,
@@ -312,7 +391,11 @@ async function measure({ command, scenario, worktree, timeoutMs }) {
     sha: headSha(worktree),
     jobs: process.env.CARGO_BUILD_JOBS ?? 'default'
   }
-  if (scenario === 'seeded') return { ...row, status: 'unavailable' }
+  if (scenario === 'seeded') {
+    const seeded = await seedWorktree({ command, worktree, timeoutMs, identity })
+    if (interrupted) return { ...row, status: 'interrupted', exit_code: 130 }
+    if (!seeded) return { ...row, status: 'unavailable' }
+  }
   const logs = mkdtempSync(join(tmpdir(), 'local-build-timing-'))
   const rustcLog = join(logs, 'rustc.jsonl')
   const outerLog = join(logs, 'outer.jsonl')
@@ -438,16 +521,41 @@ async function runPlan(opts) {
         if (interrupted) return 130
         if (identity) verifyOwner(worktree, identity)
         const target = join(worktree, 'crates', 'target')
-        if (scenario === 'cold' && existsSync(target)) {
+        const targetBackup = join(lock, 'target-backup')
+        let savedTarget = false
+        if ((scenario === 'cold' || scenario === 'seeded') && existsSync(target)) {
           if (!identity)
-            throw new Error(`cold needs no ${target}; this worktree is not a scratch one`)
+            throw new Error(`${scenario} needs no ${target}; this worktree is not a scratch one`)
           if (realpathSync(target) !== target) throw new Error(`unsafe target: ${target}`)
-          rmSync(target, { recursive: true })
+          if (scenario === 'seeded') {
+            renameSync(target, targetBackup)
+            savedTarget = true
+          } else {
+            rmSync(target, { recursive: true })
+          }
         }
         if ((scenario === 'noop' || EDITS[scenario]) && !existsSync(target)) {
           throw new Error(`${scenario} needs a built ${target}: run cold first`)
         }
-        const row = await measure({ command, scenario, worktree, timeoutMs: opts.timeoutMs })
+        let row
+        try {
+          row = await measure({
+            command,
+            scenario,
+            worktree,
+            timeoutMs: opts.timeoutMs,
+            identity
+          })
+        } finally {
+          if (savedTarget && existsSync(targetBackup) && !preserve) {
+            verifyOwner(worktree, identity)
+            if (row?.status === 'unavailable' && !existsSync(target)) {
+              renameSync(targetBackup, target)
+            } else {
+              rmSync(targetBackup, { recursive: true })
+            }
+          }
+        }
         console.log(appendRow(out, RUN_COLUMNS, row))
         if (interrupted) return 130
         if (!['ok', 'unavailable'].includes(row.status)) return 1
