@@ -31,7 +31,7 @@ impl WhisperEngine {
     /// with no backend, so a load writes no lines to the worker's stderr.
     pub fn load(model: &Path) -> Result<Self, MlError> {
         // ggml is built without `-march=native` for the x86 features below
-        // (`crates/.cargo/config.toml`): a CPU without them would die on an illegal instruction.
+        // (repo-root `.cargo/config.toml`): a CPU without them would die on an illegal instruction.
         #[cfg(target_arch = "x86_64")]
         if !(is_x86_feature_detected!("avx2")
             && is_x86_feature_detected!("fma")
