@@ -251,6 +251,11 @@ vi.mock('./lib/reminders', () => ({
   stopReminderScheduler: vi.fn()
 }))
 
+vi.mock('./calendar/event-alerts', () => ({
+  startCalendarEventAlertScheduler: vi.fn(),
+  stopCalendarEventAlertScheduler: vi.fn()
+}))
+
 vi.mock('./inbox/review-scheduler', () => ({
   startInboxReviewScheduler: vi.fn(),
   stopInboxReviewScheduler: vi.fn()

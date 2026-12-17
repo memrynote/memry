@@ -26,8 +26,13 @@ import {
   type CalendarProviderRequestSchema,
   type CheckProviderWriterCompatSchema,
   type DiscoverProviderCalendarsSchema,
+  type DismissCalendarEventAlertSchema,
+  type SnoozeCalendarEventAlertSchema,
   type CalendarChangedEvent,
   type CalendarWriteFailedEvent,
+  type CalendarEventAlert,
+  type CalendarEventAlertDueEvent,
+  type CalendarEventAlertClickedEvent,
   type CalendarDeleteResponse,
   type CalendarEventListResponse,
   type CalendarEventMutationResponse,
@@ -88,10 +93,15 @@ export type ListProviderCalendarsInput = z.input<typeof ListProviderCalendarsSch
 export type SetDefaultProviderCalendarInput = z.input<typeof SetDefaultProviderCalendarSchema>
 export type CheckProviderWriterCompatInput = z.input<typeof CheckProviderWriterCompatSchema>
 export type DiscoverProviderCalendarsInput = z.input<typeof DiscoverProviderCalendarsSchema>
+export type DismissCalendarEventAlertInput = z.input<typeof DismissCalendarEventAlertSchema>
+export type SnoozeCalendarEventAlertInput = z.input<typeof SnoozeCalendarEventAlertSchema>
 
 export type {
   CalendarChangedEvent,
   CalendarWriteFailedEvent,
+  CalendarEventAlert,
+  CalendarEventAlertDueEvent,
+  CalendarEventAlertClickedEvent,
   CalendarDeleteResponse,
   CalendarEventListResponse,
   CalendarEventMutationResponse,
@@ -308,12 +318,30 @@ export const calendarRpc = defineDomain({
     >({
       channel: CalendarChannels.invoke.UPDATE_ICS_CALENDAR,
       params: ['input']
+    }),
+    dismissEventAlert: defineMethod<
+      (input: DismissCalendarEventAlertInput) => Promise<{ success: boolean; error?: string }>
+    >({
+      channel: CalendarChannels.invoke.DISMISS_EVENT_ALERT,
+      params: ['input']
+    }),
+    snoozeEventAlert: defineMethod<
+      (input: SnoozeCalendarEventAlertInput) => Promise<{ success: boolean; error?: string }>
+    >({
+      channel: CalendarChannels.invoke.SNOOZE_EVENT_ALERT,
+      params: ['input']
     })
   },
   events: {
     onCalendarChanged: defineEvent<CalendarChangedEvent>(CalendarChannels.events.CHANGED),
     onCalendarWriteFailed: defineEvent<CalendarWriteFailedEvent>(
       CalendarChannels.events.WRITE_FAILED
+    ),
+    onCalendarEventAlertDue: defineEvent<CalendarEventAlertDueEvent>(
+      CalendarChannels.events.EVENT_ALERT_DUE
+    ),
+    onCalendarEventAlertClicked: defineEvent<CalendarEventAlertClickedEvent>(
+      CalendarChannels.events.EVENT_ALERT_CLICKED
     )
   }
 })

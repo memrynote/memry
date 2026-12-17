@@ -20,6 +20,7 @@ import { inboxItems, inboxItemTags } from '@memry/db-schema/schema/inbox'
 import { InboxChannels } from '@memry/contracts/ipc-channels'
 import type { InboxItem, InboxItemListItem } from '@memry/contracts/inbox-api'
 import { syncInboxUpdate } from './runtime-effects'
+import { extractReminderIdFromInboxItem, onReminderInboxItemSnoozed } from '../lib/reminders'
 import { trackMainError } from '../telemetry/diagnostics'
 import { trackMainEvent } from '../telemetry/track'
 
@@ -233,6 +234,11 @@ export function snoozeItem(input: SnoozeInput): SnoozeResult {
       id: itemId,
       snoozeUntil: snoozeUntil
     })
+
+    const reminderId = extractReminderIdFromInboxItem(existing)
+    if (reminderId) {
+      onReminderInboxItemSnoozed(reminderId)
+    }
 
     log.info(`Item ${itemId} snoozed until ${snoozeUntil}`)
 

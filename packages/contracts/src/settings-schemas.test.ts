@@ -40,6 +40,10 @@ import {
   CALENDAR_GOOGLE_SETTINGS_DEFAULTS,
   CalendarSettingsSchema,
   CALENDAR_SETTINGS_DEFAULTS,
+  CALENDAR_EVENT_REMINDER_PRESET_MINUTES,
+  ReminderSettingsSchema,
+  REMINDER_SETTINGS_DEFAULTS,
+  REMINDER_REPEAT_INTERVAL_OPTIONS,
   DEFAULT_ACCENT_COLOR
 } from './settings-schemas'
 
@@ -828,5 +832,86 @@ describe('CalendarGoogleSettingsSchema (M2)', () => {
       onboardingCompleted: 'yes'
     })
     expect(result.success).toBe(false)
+  })
+})
+
+describe('ReminderSettingsSchema', () => {
+  it('accepts the shipped default payload', () => {
+    const result = ReminderSettingsSchema.safeParse(REMINDER_SETTINGS_DEFAULTS)
+    expect(result.success).toBe(true)
+    expect(REMINDER_SETTINGS_DEFAULTS).toEqual({
+      notificationsEnabled: true,
+      repeatIntervalMinutes: null
+    })
+  })
+
+  it('accepts every allowed repeat interval option and null', () => {
+    for (const repeatIntervalMinutes of [...REMINDER_REPEAT_INTERVAL_OPTIONS, null]) {
+      const result = ReminderSettingsSchema.safeParse({
+        notificationsEnabled: true,
+        repeatIntervalMinutes
+      })
+      expect(result.success).toBe(true)
+    }
+  })
+
+  it('rejects unsupported repeat intervals', () => {
+    expect(
+      ReminderSettingsSchema.safeParse({
+        notificationsEnabled: true,
+        repeatIntervalMinutes: 7
+      }).success
+    ).toBe(false)
+    expect(
+      ReminderSettingsSchema.safeParse({
+        notificationsEnabled: true,
+        repeatIntervalMinutes: 0
+      }).success
+    ).toBe(false)
+  })
+})
+
+describe('CalendarSettingsSchema reminder fields compat', () => {
+  it('defaults defaultEventReminderMinutes and notifyExternalEvents for older blobs missing them', () => {
+    const parsed = CalendarSettingsSchema.parse({
+      dayCellClickBehavior: 'journal',
+      calendarPageClickOverride: 'calendar',
+      weekStartDay: 'monday',
+      showNotesOnCalendar: false
+    })
+    expect(parsed.defaultEventReminderMinutes).toBeNull()
+    expect(parsed.notifyExternalEvents).toBe(false)
+  })
+
+  it('accepts all preset reminder minutes and boundary values 0..40320', () => {
+    for (const minutes of [...CALENDAR_EVENT_REMINDER_PRESET_MINUTES, 40320, null]) {
+      const parsed = CalendarSettingsSchema.safeParse({
+        ...CALENDAR_SETTINGS_DEFAULTS,
+        defaultEventReminderMinutes: minutes,
+        notifyExternalEvents: true
+      })
+      expect(parsed.success).toBe(true)
+    }
+  })
+
+  it('rejects out-of-range or non-integer defaultEventReminderMinutes', () => {
+    expect(
+      CalendarSettingsSchema.safeParse({
+        ...CALENDAR_SETTINGS_DEFAULTS,
+        defaultEventReminderMinutes: -1
+      }).success
+    ).toBe(false)
+    expect(
+      CalendarSettingsSchema.safeParse({
+        ...CALENDAR_SETTINGS_DEFAULTS,
+        defaultEventReminderMinutes: 40321
+      }).success
+    ).toBe(false)
+    expect(
+      CalendarSettingsSchema.safeParse({
+        ...CALENDAR_SETTINGS_DEFAULTS,
+        defaultEventReminderMinutes: 15.5
+      }).success
+    ).toBe(false)
   })
 })

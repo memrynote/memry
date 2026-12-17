@@ -554,6 +554,12 @@ export const SettingsChannels = {
     GET_INBOX_SETTINGS: 'settings:getInboxSettings',
     /** Update inbox settings (partial merge) */
     SET_INBOX_SETTINGS: 'settings:setInboxSettings',
+    /** Get reminder notification settings (enabled toggle + repeat interval) */
+    GET_REMINDER_SETTINGS: 'settings:getReminderSettings',
+    /** Update reminder notification settings (partial merge) */
+    SET_REMINDER_SETTINGS: 'settings:setReminderSettings',
+    /** Fire a test reminder notification now, to verify OS delivery/permission */
+    SEND_TEST_REMINDER_NOTIFICATION: 'settings:sendTestReminderNotification',
     /** Get sticky preferences (default kind, tuck edge) */
     GET_STICKY_SETTINGS: 'settings:getStickySettings',
     /** Update sticky preferences (partial merge) */
@@ -867,6 +873,10 @@ export const CalendarChannels = {
     GET_EXTERNAL_EVENT: 'calendar:get-external-event',
     /** Notes whose relation properties link to one event, native or mirrored */
     LIST_LINKED_NOTES: 'calendar:list-linked-notes',
+    /** Dismiss an active calendar event alert (stops repeats & clears OS banner) */
+    DISMISS_EVENT_ALERT: 'calendar:dismiss-event-alert',
+    /** Snooze an active calendar event alert until a future ISO timestamp */
+    SNOOZE_EVENT_ALERT: 'calendar:snooze-event-alert',
     // ------------------------------------------------------------------------
     // Compatibility surface: the provider-specific channels below are kept as
     // permanent aliases of the generic ones above (#1392). During a partial
@@ -888,7 +898,9 @@ export const CalendarChannels = {
   },
   events: {
     CHANGED: 'calendar:changed',
-    WRITE_FAILED: 'calendar:write-failed'
+    WRITE_FAILED: 'calendar:write-failed',
+    EVENT_ALERT_DUE: 'calendar:event-alert-due',
+    EVENT_ALERT_CLICKED: 'calendar:event-alert-clicked'
   }
 } as const
 

@@ -9,6 +9,7 @@ import { deleteInboxAttachments } from './attachments'
 import { syncInboxDelete } from './runtime-effects'
 import { recordDeletedItemAssets } from '../sync/deleted-asset-release'
 import { createLogger } from '../lib/logger'
+import { extractReminderIdFromInboxItem, onReminderInboxItemResolved } from '../lib/reminders'
 import { trackMainError } from '../telemetry/diagnostics'
 
 const log = createLogger('Inbox:Crud')
@@ -108,6 +109,11 @@ export function createInboxCrudHandlers(deps: InboxCrudHandlerDeps): InboxCrudHa
 
       deps.emitInboxEvent(InboxChannels.events.ARCHIVED, { id })
       deps.syncInboxUpdate(id)
+
+      const reminderId = extractReminderIdFromInboxItem(existing)
+      if (reminderId) {
+        onReminderInboxItemResolved(reminderId)
+      }
 
       return { success: true }
     } catch (error) {
@@ -258,6 +264,11 @@ export function createInboxCrudHandlers(deps: InboxCrudHandlerDeps): InboxCrudHa
       const snapshot = JSON.stringify(existing)
       db.delete(inboxItems).where(eq(inboxItems.id, id)).run()
       syncInboxDelete(id, snapshot)
+
+      const reminderId = extractReminderIdFromInboxItem(existing)
+      if (reminderId) {
+        onReminderInboxItemResolved(reminderId)
+      }
 
       return { success: true }
     } catch (error) {

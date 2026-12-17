@@ -20,6 +20,8 @@ import {
   CalendarProviderRequestSchema,
   CheckProviderWriterCompatSchema,
   DiscoverProviderCalendarsSchema,
+  DismissCalendarEventAlertSchema,
+  SnoozeCalendarEventAlertSchema,
   UpdateCalendarEventSchema,
   type CalendarDeleteResponse,
   type CalendarEventListResponse,
@@ -77,6 +79,7 @@ import {
   deleteCalendarEvent,
   updateCalendarEvent
 } from '../calendar/calendar-event-writes'
+import { dismissCalendarEventAlert, snoozeCalendarEventAlert } from '../calendar/event-alerts'
 import { mapCalendarEvent } from '../calendar/calendar-event-record'
 import {
   registerCalendarEventSeriesHandlers,
@@ -549,6 +552,35 @@ export function registerCalendarHandlers(): void {
   )
 
   ipcMain.handle(
+    CalendarChannels.invoke.DISMISS_EVENT_ALERT,
+    createValidatedHandler(
+      DismissCalendarEventAlertSchema,
+      (input): { success: boolean; error?: string } => {
+        dismissCalendarEventAlert(input.alertKey)
+        return { success: true }
+      }
+    )
+  )
+
+  ipcMain.handle(
+    CalendarChannels.invoke.SNOOZE_EVENT_ALERT,
+    createValidatedHandler(
+      SnoozeCalendarEventAlertSchema,
+      (input): { success: boolean; error?: string } => {
+        try {
+          snoozeCalendarEventAlert(input.alertKey, input.snoozeUntil)
+          return { success: true }
+        } catch (error) {
+          return {
+            success: false,
+            error: error instanceof Error ? error.message : String(error)
+          }
+        }
+      }
+    )
+  )
+
+  ipcMain.handle(
     CalendarChannels.invoke.PROMOTE_EXTERNAL_EVENT,
     createValidatedHandler(
       PromoteExternalEventSchema,
@@ -604,4 +636,6 @@ export function unregisterCalendarHandlers(): void {
   ipcMain.removeHandler(CalendarChannels.invoke.GET_EXTERNAL_EVENT)
   ipcMain.removeHandler(CalendarChannels.invoke.LIST_LINKED_NOTES)
   ipcMain.removeHandler(CalendarChannels.invoke.DISCOVER_PROVIDER_CALENDARS)
+  ipcMain.removeHandler(CalendarChannels.invoke.DISMISS_EVENT_ALERT)
+  ipcMain.removeHandler(CalendarChannels.invoke.SNOOZE_EVENT_ALERT)
 }

@@ -42,6 +42,8 @@ const eventChannels = {
   "onSettingsOpenRequested": "settings:openSection",
   "onCalendarChanged": "calendar:changed",
   "onCalendarWriteFailed": "calendar:write-failed",
+  "onCalendarEventAlertDue": "calendar:event-alert-due",
+  "onCalendarEventAlertClicked": "calendar:event-alert-clicked",
   "onCanvasCreated": "canvas:created",
   "onCanvasUpdated": "canvas:updated",
   "onCanvasDeleted": "canvas:deleted",
@@ -577,6 +579,12 @@ export function createGeneratedRpcApi({
       // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the IPC invoke result type is wider than the public API contract; the cast pins the contract
       "setInboxSettings": ((settings) => invoke("settings:setInboxSettings", settings)) as GeneratedRpcApi["settings"]["setInboxSettings"],
       // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the IPC invoke result type is wider than the public API contract; the cast pins the contract
+      "getReminderSettings": (() => invoke("settings:getReminderSettings")) as GeneratedRpcApi["settings"]["getReminderSettings"],
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the IPC invoke result type is wider than the public API contract; the cast pins the contract
+      "setReminderSettings": ((settings) => invoke("settings:setReminderSettings", settings)) as GeneratedRpcApi["settings"]["setReminderSettings"],
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the IPC invoke result type is wider than the public API contract; the cast pins the contract
+      "sendTestReminderNotification": (() => invoke("settings:sendTestReminderNotification")) as GeneratedRpcApi["settings"]["sendTestReminderNotification"],
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the IPC invoke result type is wider than the public API contract; the cast pins the contract
       "getStickySettings": (() => invoke("settings:getStickySettings")) as GeneratedRpcApi["settings"]["getStickySettings"],
       // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the IPC invoke result type is wider than the public API contract; the cast pins the contract
       "setStickySettings": ((settings) => invoke("settings:setStickySettings", settings)) as GeneratedRpcApi["settings"]["setStickySettings"],
@@ -666,6 +674,10 @@ export function createGeneratedRpcApi({
       "refreshIcsCalendar": ((input) => invoke("calendar:refresh-ics", input)) as GeneratedRpcApi["calendar"]["refreshIcsCalendar"],
       // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the IPC invoke result type is wider than the public API contract; the cast pins the contract
       "updateIcsCalendar": ((input) => invoke("calendar:update-ics", input)) as GeneratedRpcApi["calendar"]["updateIcsCalendar"],
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the IPC invoke result type is wider than the public API contract; the cast pins the contract
+      "dismissEventAlert": ((input) => invoke("calendar:dismiss-event-alert", input)) as GeneratedRpcApi["calendar"]["dismissEventAlert"],
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the IPC invoke result type is wider than the public API contract; the cast pins the contract
+      "snoozeEventAlert": ((input) => invoke("calendar:snooze-event-alert", input)) as GeneratedRpcApi["calendar"]["snoozeEventAlert"],
     },
     "canvas": {
       // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the IPC invoke result type is wider than the public API contract; the cast pins the contract
