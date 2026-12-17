@@ -13,6 +13,8 @@ use std::path::{Path, PathBuf};
 
 use tempfile::Builder;
 
+use crate::vault::fs_atomic::exclusive_rename;
+
 const PREFIX: &str = "job-";
 const RANDOM_BYTES: usize = 12;
 const MARKER: &str = "memry-readwise-image-staging-v1";
@@ -55,30 +57,35 @@ impl ImageStaging {
     }
 
     pub(super) fn start(&self) -> io::Result<ImageJob> {
-        #[cfg(unix)]
-        let create = {
-            use std::os::unix::fs::DirBuilderExt;
-            let mut builder = fs::DirBuilder::new();
-            builder.mode(0o700);
-            builder
-        };
-        #[cfg(not(unix))]
-        let create = fs::DirBuilder::new();
-        let created = match create.create(&self.root) {
-            Ok(()) => true,
-            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => false,
-            Err(error) => return Err(error),
-        };
-        let lease = self.lease(created)?;
-        lease.try_lock_shared()?;
         let mut builder = Builder::new();
-        builder.prefix(PREFIX).rand_bytes(RANDOM_BYTES);
+        builder.rand_bytes(RANDOM_BYTES);
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
             builder.permissions(fs::Permissions::from_mode(0o700));
         }
-        let dir = builder.tempdir_in(&self.root)?.keep();
+        if let Err(error) = fs::symlink_metadata(&self.root) {
+            if error.kind() != io::ErrorKind::NotFound {
+                return Err(error);
+            }
+            // Publish the sentinel and its directory together. Never fall back to
+            // plain rename: on Unix that can replace an unrelated empty directory.
+            let profile = self
+                .root
+                .parent()
+                .expect("staging is a child of the profile");
+            let pending = builder.prefix(".rw-init-").tempdir_in(profile)?;
+            drop(Self::lease(pending.path(), true)?);
+            match exclusive_rename(pending.path(), &self.root) {
+                Ok(()) => drop(pending.keep()),
+                // A concurrent winner must pass the same checks as any existing root.
+                Err(_) if fs::symlink_metadata(&self.root).is_ok() => {}
+                Err(error) => return Err(error),
+            }
+        }
+        let lease = Self::lease(&self.root, false)?;
+        lease.try_lock_shared()?;
+        let dir = builder.prefix(PREFIX).tempdir_in(&self.root)?.keep();
         if let Err(error) = File::create_new(dir.join(MARKER)) {
             if let Err(cleanup) = fs::remove_dir(&dir) {
                 tracing::warn!(%cleanup, "could not remove unmarked Readwise staging directory");
@@ -88,15 +95,15 @@ impl ImageStaging {
         Ok(ImageJob { dir, _lease: lease })
     }
 
-    fn lease(&self, initialize: bool) -> io::Result<File> {
-        let root = fs::symlink_metadata(&self.root)?;
+    fn lease(directory: &Path, initialize: bool) -> io::Result<File> {
+        let root = fs::symlink_metadata(directory)?;
         if !root.is_dir() || !plain(&root) || !private(&root) {
             return Err(io::Error::new(
                 io::ErrorKind::PermissionDenied,
                 "Readwise staging root is not a private directory",
             ));
         }
-        let path = self.root.join(LEASE);
+        let path = directory.join(LEASE);
         let mut options = OpenOptions::new();
         options.read(true).write(true);
         #[cfg(unix)]
@@ -116,8 +123,6 @@ impl ImageStaging {
             options.custom_flags(FILE_FLAG_OPEN_REPARSE_POINT.0);
             options.share_mode(FILE_SHARE_READ.0 | FILE_SHARE_WRITE.0);
         }
-        // Only the directory creator may publish a lease. A racing opener that
-        // arrives before publication fails staging rather than adopting an unknown root.
         let lease = options.create_new(initialize).open(&path)?;
         let meta = lease.metadata()?;
         if !meta.is_file() || !plain(&meta) || !private(&meta) || meta.len() != 0 {
@@ -133,7 +138,7 @@ impl ImageStaging {
     /// Removes abandoned jobs without blocking an active process or preventing Readwise use.
     /// An unexpected path or an I/O failure is left alone.
     pub fn sweep(&self) -> io::Result<usize> {
-        let lease = match self.lease(false) {
+        let lease = match Self::lease(&self.root, false) {
             Ok(lease) => lease,
             Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(0),
             Err(error) => return Err(error),

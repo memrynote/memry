@@ -265,6 +265,58 @@ fn a_panicking_observer_leaves_the_engine_free() {
 }
 
 #[test]
+fn a_busy_image_lease_retries_the_linked_book_but_a_remote_miss_does_not() {
+    let v = vault(&[], Vec::new());
+    let image = |name: &str| format!("![]({}/img/{name}.png)", v.server_url);
+    *v.books.lock().unwrap() = vec![book(
+        1,
+        vec![highlight(11, &image("gone"), "2026-10-22T18:05:00.000Z")],
+    )];
+    *v.fail.lock().unwrap() = Some(("/img/gone.png", 404));
+    let remote = v.run();
+    assert_eq!((remote.counts.added, remote.counts.failed), (1, 0));
+    assert!(v.state().retry_list().unwrap().is_empty());
+    assert!(v.attachment_files(&v.note(1).id).is_empty());
+
+    let stage = ImageStaging::new(v.e._dir.path());
+    let lease = fs::File::options()
+        .read(true)
+        .write(true)
+        .open(stage.root().join("memry-readwise-image-lease-v1"))
+        .unwrap();
+    lease.try_lock().unwrap();
+    // A newer book moves the export cursor past book 2. Only retry-by-id
+    // can recover its image on the next pass.
+    *v.books.lock().unwrap() = vec![
+        book(
+            2,
+            vec![highlight(21, &image("local"), "2026-10-22T18:06:00.000Z")],
+        ),
+        book(3, vec![highlight(31, "later", "2026-10-22T18:07:00.000Z")]),
+    ];
+    let busy = v.run();
+    drop(lease);
+    assert_eq!(busy.counts.failed, 1);
+    assert!(ms(&v.state().cursor().unwrap().unwrap()) > ms("2026-10-22T18:06:00.000Z"));
+    let retry = v.state().retry_list().unwrap();
+    assert_eq!(retry.len(), 1);
+    assert_eq!(retry[0].readwise_book_id, 2);
+    let note = v.note(2);
+    let files = v.markdown_files();
+    assert!(v.attachment_files(&note.id).is_empty());
+
+    let recovered = v.run();
+    assert_eq!(recovered.counts.failed, 0);
+    assert!(v.state().retry_list().unwrap().is_empty());
+    let updated = v.note(2);
+    assert_eq!(updated.id, note.id);
+    let attachments = v.attachment_files(&note.id);
+    assert_eq!(attachments.len(), 1);
+    assert!(updated.content.contains(&attachments[0]));
+    assert_eq!(v.markdown_files(), files);
+}
+
+#[test]
 fn an_edit_during_an_image_download_is_not_written_over() {
     let v = vault(&[], two_highlights());
     v.run();

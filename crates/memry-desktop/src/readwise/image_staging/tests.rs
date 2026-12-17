@@ -173,6 +173,37 @@ fn a_sweep_never_initializes_an_unknown_root() {
     );
 }
 
+#[cfg(unix)]
+#[test]
+fn failed_first_lease_creation_does_not_strand_the_profile() {
+    let profile = tempfile::tempdir().unwrap();
+    let stage = ImageStaging::new(profile.path());
+    // The same directory via a longer spelling: mkdir fits, but opening the
+    // lease beneath it hits the OS path limit. Retry via the short spelling.
+    let padding = (libc::PATH_MAX as usize - stage.root().as_os_str().len() - 8) / 2;
+    let long = ImageStaging::new(&profile.path().join("./".repeat(padding)));
+    let error = long.start().err().expect("lease path exceeds PATH_MAX");
+    assert_eq!(error.raw_os_error(), Some(libc::ENAMETOOLONG));
+    let job = stage
+        .start()
+        .expect("a transient failure must be retryable");
+    assert!(job.path().join(MARKER).is_file());
+}
+
+#[test]
+fn an_empty_existing_root_is_not_replaced_or_initialized() {
+    let profile = tempfile::tempdir().unwrap();
+    let stage = ImageStaging::new(profile.path());
+    fs::create_dir(stage.root()).unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(stage.root(), fs::Permissions::from_mode(0o700)).unwrap();
+    }
+    assert!(stage.start().is_err());
+    assert!(fs::read_dir(stage.root()).unwrap().next().is_none());
+}
+
 #[test]
 fn concurrent_first_jobs_share_the_winning_lease() {
     let profile = tempfile::tempdir().unwrap();
@@ -186,15 +217,8 @@ fn concurrent_first_jobs_share_the_winning_lease() {
         let other = scope.spawn(start);
         (start(), other.join().unwrap())
     });
-    // A racing opener may see the directory before the creator publishes its lease.
-    let (winner, other) = match (first, second) {
-        (Ok(job), other) | (other, Ok(job)) => (job, other),
-        (Err(a), Err(b)) => panic!("neither job initialized staging: {a}, {b}"),
-    };
-    let other = other.unwrap_or_else(|error| {
-        assert_eq!(error.kind(), io::ErrorKind::NotFound);
-        stage.start().unwrap()
-    });
+    let winner = first.unwrap();
+    let other = second.unwrap();
     let stale = abandoned(&stage);
     assert_eq!(stage.sweep().unwrap(), 0);
     drop(winner);

@@ -35,17 +35,17 @@ pub(crate) struct StagedImages {
 /// `rw-<hash>.<ext>` (D14), reusing a file already there, so an unchanged book downloads
 /// nothing and a takeover finds the files that synced with the notes. A failed download leaves
 /// the URL out of the map and the planners leave it out of the note. `None` once `cancel`
-/// fires, with nothing saved.
+/// fires, with nothing saved. Local staging errors must reach the book retry list.
 pub(crate) fn resolve_images(
     library: &Library,
     note_id: &str,
     note_path: &str,
     urls: &[String],
     cancel: &CancellationToken,
-) -> Option<SavedImages> {
+) -> Result<Option<SavedImages>, String> {
     let mut resolved = SavedImages::new();
     if urls.is_empty() {
-        return Some(resolved);
+        return Ok(Some(resolved));
     }
     let existing = attachments::list(&library.open, note_id).unwrap_or_else(|error| {
         tracing::warn!(
@@ -69,9 +69,16 @@ pub(crate) fn resolve_images(
             None => missing.push(url.clone()),
         }
     }
-    let staged = stage_images(library, &missing, cancel, note_id)?;
+    let Some(staged) = stage_images(library, &missing, cancel, note_id) else {
+        return Ok(None);
+    };
+    if staged.storage_failed {
+        return Err(
+            "Could not stage Readwise images. Check temporary storage and retry.".to_owned(),
+        );
+    }
     resolved.extend(save_staged(library, note_id, staged));
-    Some(resolved)
+    Ok(Some(resolved))
 }
 
 /// The downloads of `resolveImages`: each `http(s)` URL, at most `MAX_REMOTE_BYTES`, into a

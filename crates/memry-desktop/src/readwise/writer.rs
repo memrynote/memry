@@ -253,7 +253,7 @@ impl Writer<'_> {
             ..
         } = &section
         {
-            let Some(images) = self.images(&note, &plan.image_urls) else {
+            let Some(images) = self.images(&note, &plan.image_urls)? else {
                 return Ok(Outcome::Cancelled);
             };
             let next = self.replan(book, plan, &images)?;
@@ -290,7 +290,7 @@ impl Writer<'_> {
     }
 
     /// `None` once [`Self::cancel`] fires.
-    fn images(&self, note: &NoteView, urls: &[String]) -> Option<SavedImages> {
+    fn images(&self, note: &NoteView, urls: &[String]) -> Result<Option<SavedImages>, String> {
         resolve_images(self.library, &note.id, &note.path, urls, self.cancel)
     }
 
@@ -368,7 +368,7 @@ impl Writer<'_> {
             .map_err(text)?;
         // Images need the note to exist (D14): write the section again with them, and an
         // article's cover through `frontmatter`, the key the cover band owns.
-        let Some(images) = self.images(&created, &plan.image_urls) else {
+        let Some(images) = self.images(&created, &plan.image_urls)? else {
             return Ok(Outcome::Cancelled);
         };
         if images.is_empty() {
@@ -403,7 +403,7 @@ impl Writer<'_> {
         note: &NoteView,
         options: UpsertOptions,
     ) -> Result<Outcome, String> {
-        let Some(images) = self.images(note, &plan.image_urls) else {
+        let Some(images) = self.images(note, &plan.image_urls)? else {
             return Ok(Outcome::Cancelled);
         };
         let next = self.replan(book, plan, &images)?;
@@ -456,7 +456,7 @@ impl Writer<'_> {
                 wanted.push(url);
             }
         }
-        let Some(images) = self.images(note, &wanted) else {
+        let Some(images) = self.images(note, &wanted)? else {
             return Ok(Outcome::Cancelled);
         };
         let created = iso_string(Some(note.created as f64)).map_err(text)?;
