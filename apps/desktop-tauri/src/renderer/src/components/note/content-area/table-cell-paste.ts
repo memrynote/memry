@@ -2,6 +2,7 @@
 
 import type { BlockNoteEditor } from '@blocknote/core'
 import { hidesOsFiles } from '@/lib/drop-stage'
+import { filterPasteColors } from './paste-colors'
 import { pasteWithNoteMarkdown } from './paste-markdown'
 import { insertUrlAsLink, readBareUrl } from './paste-url-link'
 
@@ -61,13 +62,14 @@ interface PasteContext {
  * `\r\n`. BlockNote's markdown parser splits on `\n` only, so every line keeps
  * a trailing `\r` and lists, numbered lists, and code fences stop matching:
  * the note shows `- item` and ```` ``` ```` as literal text. The clipboard of a
- * paste event is read-only, so its text reads are rewritten for the life of
- * this one event.
+ * paste event is read-only, so its reads are normalized for this one event.
+ * Filter external HTML before BlockNote turns its colors into marks and cell props.
  */
-function readTextWithUnixLineEndings(clipboard: DataTransfer): void {
+function normalizeClipboardReads(clipboard: DataTransfer): void {
   const getData = clipboard.getData.bind(clipboard)
   clipboard.getData = (format: string) => {
     const data = getData(format)
+    if (format === 'text/html') return filterPasteColors(data)
     return format === 'text/plain' || format === 'text/markdown'
       ? data.replace(/\r\n?/g, '\n')
       : data
@@ -124,7 +126,7 @@ export function handleEditorPaste({
     return true
   }
   if (clipboard) {
-    readTextWithUnixLineEndings(clipboard)
+    normalizeClipboardReads(clipboard)
     readImageFileOverImageOnlyHtml(clipboard)
   }
 
