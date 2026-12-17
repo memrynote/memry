@@ -23,6 +23,10 @@ use rusqlite::{OptionalExtension, params};
 use serde_json::{Map, Value};
 
 use crate::api::errors::{AuthError, StorageError};
+use crate::api::notification_settings::{
+    CalendarNotificationSettings, ReminderNotificationSettings, calendar_notifications_from,
+    reminder_notifications_from, write_calendar_notifications, write_reminder_notifications,
+};
 use crate::api::tasks::Tasks;
 use crate::api::tasks_write::now_ms;
 use crate::domain::settings::{self, SETTINGS_ITEM_TYPE};
@@ -111,7 +115,7 @@ impl Settings {
     }
 
     #[cfg(test)]
-    fn for_test(db: Db, device_id: &str) -> Self {
+    pub(crate) fn for_test(db: Db, device_id: &str) -> Self {
         Self {
             db,
             device_id: device_id.to_owned(),
@@ -328,6 +332,56 @@ impl Settings {
                 now,
             )?;
             Ok(review_from(&settings::all(conn)?))
+        })
+    }
+
+    // ---- reminders & calendar notifications ---------------------------------
+
+    pub fn reminder_notifications(&self) -> Result<ReminderNotificationSettings, StorageError> {
+        self.db
+            .call_blocking(|conn| Ok(reminder_notifications_from(&settings::all(conn)?)))
+    }
+
+    /// Writes `reminders.notificationsEnabled` and `reminders.repeatIntervalMinutes`
+    /// (`None` writes explicit `null` per §13.4).
+    pub fn set_reminder_notifications(
+        &self,
+        notifications_enabled: bool,
+        repeat_interval_minutes: Option<u32>,
+    ) -> Result<ReminderNotificationSettings, StorageError> {
+        let device = self.device_id.clone();
+        self.db.call_blocking(move |conn| {
+            write_reminder_notifications(
+                conn,
+                notifications_enabled,
+                repeat_interval_minutes,
+                &device,
+                now_ms(),
+            )
+        })
+    }
+
+    pub fn calendar_notifications(&self) -> Result<CalendarNotificationSettings, StorageError> {
+        self.db
+            .call_blocking(|conn| Ok(calendar_notifications_from(&settings::all(conn)?)))
+    }
+
+    /// Writes `calendar.defaultEventReminderMinutes` (`None` writes explicit `null`)
+    /// and `calendar.notifyExternalEvents`.
+    pub fn set_calendar_notifications(
+        &self,
+        default_event_reminder_minutes: Option<u32>,
+        notify_external_events: bool,
+    ) -> Result<CalendarNotificationSettings, StorageError> {
+        let device = self.device_id.clone();
+        self.db.call_blocking(move |conn| {
+            write_calendar_notifications(
+                conn,
+                default_event_reminder_minutes,
+                notify_external_events,
+                &device,
+                now_ms(),
+            )
         })
     }
 }

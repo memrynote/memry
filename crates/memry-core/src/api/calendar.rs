@@ -14,9 +14,11 @@ use serde_json::Value;
 use crate::api::calendar_records::{
     CalendarEventChanges, CalendarEventDraft, CalendarEventRecord, CalendarExternalEventRecord,
     CalendarItem, CalendarLinkedProject, CalendarRangeRequest, CalendarSourceRecord, CalendarZone,
+    UpcomingCalendarAlert,
 };
 use crate::api::errors::{AuthError, StorageError};
 use crate::crypto::keys;
+use crate::domain::calendar_items::alerts;
 use crate::domain::calendar_items::projection::{self, RangeInput};
 use crate::domain::calendar_items::reads;
 use crate::domain::calendar_items::selection::{self, SelectionRefusal};
@@ -182,6 +184,7 @@ impl VaultCalendar {
                     is_all_day: draft.is_all_day,
                     target_calendar_id: draft.target_calendar_id,
                     color: draft.color,
+                    reminders_json: draft.reminders_json,
                 },
                 device,
                 now,
@@ -208,6 +211,7 @@ impl VaultCalendar {
                 is_all_day: changes.is_all_day,
                 target_calendar_id: changes.target_calendar_id.into_patch(),
                 color: changes.color.into_patch(),
+                reminders_json: changes.reminders_json.into_patch(),
             };
             write::update_event(conn, &id, &patch, device, now)?;
             reads::event(conn, &id)?.ok_or_else(|| invalid("the event could not be read back"))
@@ -277,5 +281,17 @@ impl VaultCalendar {
         self.write(move |conn, device, now| {
             crate::domain::settings::set(conn, &path, value, device, now).map(|_| ())
         })
+    }
+
+    /// Upcoming popup alerts for native (and, when enabled, external) calendar
+    /// events over `(now_ms, now_ms + horizon_ms]`.
+    pub fn upcoming_alerts(
+        &self,
+        now_ms: i64,
+        horizon_ms: i64,
+        zone: CalendarZone,
+    ) -> Result<Vec<UpcomingCalendarAlert>, StorageError> {
+        self.db
+            .call_blocking(move |conn| alerts::upcoming_alerts(conn, now_ms, horizon_ms, &zone))
     }
 }

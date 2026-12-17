@@ -249,6 +249,8 @@ pub struct CalendarEventDraft {
     pub is_all_day: bool,
     pub target_calendar_id: Option<String>,
     pub color: Option<String>,
+    #[uniffi(default = None)]
+    pub reminders_json: Option<String>,
 }
 
 /// One optional-and-clearable text key of a patch.
@@ -281,6 +283,23 @@ pub struct CalendarEventChanges {
     pub is_all_day: Option<bool>,
     pub target_calendar_id: CalendarTextChange,
     pub color: CalendarTextChange,
+    pub reminders_json: CalendarTextChange,
+}
+
+/// One upcoming calendar event popup alert inside a scheduling horizon.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct UpcomingCalendarAlert {
+    pub alert_id: String,
+    /// `"event"` or `"external_event"`.
+    pub source_type: String,
+    pub event_id: String,
+    pub title: String,
+    pub start_at: String,
+    pub start_at_ms: i64,
+    pub end_at_ms: i64,
+    pub fire_at_ms: i64,
+    pub is_all_day: bool,
+    pub minutes_before: u32,
 }
 
 /// A project linking an event (`tasksService.listForItem('calendar_event')`).

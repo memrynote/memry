@@ -25,6 +25,7 @@ pub fn is_calendar_type(item_type: &str) -> bool {
     )
 }
 
+pub mod alerts;
 pub mod colors;
 pub mod ical;
 pub mod ics;

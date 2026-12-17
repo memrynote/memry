@@ -369,6 +369,7 @@ fn writes_section(section: &Value) -> Result<Value, StorageError> {
             is_all_day: create["isAllDay"].as_bool().unwrap_or(false),
             target_calendar_id: create["targetCalendarId"].as_str().map(str::to_owned),
             color: create["color"].as_str().map(str::to_owned),
+            reminders_json: None,
         };
         let created_id = write::create_event(conn, &draft, &device, now)?;
         let created = normalise(
@@ -404,6 +405,7 @@ fn writes_section(section: &Value) -> Result<Value, StorageError> {
                 is_all_day: input.get("isAllDay").and_then(Value::as_bool),
                 target_calendar_id: text_patch(input, "targetCalendarId"),
                 color: text_patch(input, "color"),
+                reminders_json: None,
             };
             write::update_event(conn, &scratch_id, &patch, &device, now)?;
             updates.push(normalise(
