@@ -257,3 +257,44 @@ pub(super) fn syncable(
 #[cfg(test)]
 #[path = "google_incremental_tests.rs"]
 mod tests;
+
+#[allow(clippy::too_many_arguments)]
+/// `syncGoogleCalendarSourceInner` after the list call: every event, then the source's cursor,
+/// status and time. A source disconnected or turned off meanwhile takes nothing (reread).
+pub fn apply_pull(
+    conn: &Connection,
+    source_id: &str,
+    calendar_id: &str,
+    raw_events: &[Value],
+    next_cursor: Option<&str>,
+    zone: &dyn LocalZone,
+    zone_id: &str,
+    named: &HashMap<String, CalendarZone>,
+    device_id: &str,
+    now_ms: i64,
+) -> Result<Pulled, StorageError> {
+    if !syncable(conn, source_id, true)? {
+        return Ok(Pulled::default());
+    }
+    let pulled = apply_events(
+        conn,
+        source_id,
+        calendar_id,
+        raw_events,
+        zone,
+        zone_id,
+        named,
+        device_id,
+        now_ms,
+    )?;
+    set_source_cursor(
+        conn,
+        source_id,
+        next_cursor,
+        "ok",
+        Some(None),
+        device_id,
+        now_ms,
+    )?;
+    Ok(pulled)
+}

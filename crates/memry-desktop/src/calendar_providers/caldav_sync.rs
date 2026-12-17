@@ -568,6 +568,9 @@ impl CaldavSync {
         let applied =
             blocking(move || writer.caldav_pull(id, url, objects, removed, full, cursor, zones))
                 .await??;
+        for note in &applied.notes {
+            tracing::warn!(scope = SCOPE, source = %source.id, "{note}");
+        }
         for id in applied.events {
             (self.on_changed)(CalendarChange::Event(id));
         }

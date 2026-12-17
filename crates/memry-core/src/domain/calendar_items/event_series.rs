@@ -35,6 +35,13 @@ pub fn rule_text(rule: &Value) -> Option<&str> {
         .filter(|r| !r.is_empty())
 }
 
+/// [`rule_text`] in SQL over `calendar_events`: a row that is not an override and whose rule
+/// has a non-blank string `rrule`. Any other rule (`{}`, `{"rrule": null}`, a number) is none.
+/// Never NULL, so `NOT` it is the single events.
+pub const IS_SERIES_SQL: &str = "(parent_event_id IS NULL
+    AND coalesce(json_type(recurrence_rule, '$.rrule'), '') = 'text'
+    AND trim(coalesce(json_extract(recurrence_rule, '$.rrule'), '')) != '')";
+
 /// Whether the expander reads `rrule`: a FREQ it knows, without the `RRULE:` prefix the stored
 /// shape leaves off.
 pub fn rule_reads(rrule: &str) -> bool {

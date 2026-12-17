@@ -25,29 +25,29 @@ use serde_json::{Value, json};
 
 use crate::http_fakes::FakeSecureStore;
 
-const EMAIL: &str = "me@example.com";
+pub(crate) const EMAIL: &str = "me@example.com";
 const DAV: &str = "https://dav.example/dav/";
-const WORK: &str = "https://dav.example/dav/calendars/work/";
-const IST: &str = "Europe/Istanbul";
+pub(crate) const WORK: &str = "https://dav.example/dav/calendars/work/";
+pub(crate) const IST: &str = "Europe/Istanbul";
 const HOUR: i64 = 3_600_000;
 
 #[derive(Clone, Copy, Debug)]
-enum Provider {
+pub(crate) enum Provider {
     Google,
     Caldav,
 }
 
 impl Provider {
-    const BOTH: [Provider; 2] = [Provider::Google, Provider::Caldav];
+    pub(crate) const BOTH: [Provider; 2] = [Provider::Google, Provider::Caldav];
 
-    fn name(self) -> &'static str {
+    pub(crate) fn name(self) -> &'static str {
         match self {
             Provider::Google => "google",
             Provider::Caldav => "caldav",
         }
     }
 
-    fn calendar(self) -> &'static str {
+    pub(crate) fn calendar(self) -> &'static str {
         match self {
             Provider::Google => EMAIL,
             Provider::Caldav => WORK,
@@ -55,7 +55,7 @@ impl Provider {
     }
 }
 
-fn istanbul() -> CalendarZone {
+pub(crate) fn istanbul() -> CalendarZone {
     CalendarZone {
         identifier: IST.into(),
         base_offset_ms: 3 * HOUR,
@@ -63,7 +63,7 @@ fn istanbul() -> CalendarZone {
     }
 }
 
-fn utc() -> CalendarZone {
+pub(crate) fn utc() -> CalendarZone {
     CalendarZone {
         identifier: "UTC".into(),
         base_offset_ms: 0,
@@ -71,14 +71,14 @@ fn utc() -> CalendarZone {
     }
 }
 
-fn feed_zones() -> CalendarFeedZones {
+pub(crate) fn feed_zones() -> CalendarFeedZones {
     CalendarFeedZones {
         named: vec![istanbul()],
         local: utc(),
     }
 }
 
-fn series_zones() -> SeriesZoneTables {
+pub(crate) fn series_zones() -> SeriesZoneTables {
     SeriesZoneTables {
         device: utc(),
         named: HashMap::from([(IST.to_owned(), istanbul())]),
@@ -86,7 +86,7 @@ fn series_zones() -> SeriesZoneTables {
 }
 
 /// A vault with a Google account and a CalDAV calendar connected.
-fn connected() -> Arc<VaultCalendar> {
+pub(crate) fn connected() -> Arc<VaultCalendar> {
     let dir = tempfile::Builder::new()
         .prefix("memry-cal-series-push-")
         .tempdir()
@@ -136,7 +136,7 @@ fn connected() -> Arc<VaultCalendar> {
 }
 
 /// Tuesdays 10:00 Istanbul (07:00Z) from 2026-03-03, an hour, on `provider`'s calendar.
-fn timed_series(calendar: &VaultCalendar, provider: Provider) -> String {
+pub(crate) fn timed_series(calendar: &VaultCalendar, provider: Provider) -> String {
     calendar
         .create_event_full(NewEvent {
             title: "Standup".into(),
@@ -151,7 +151,7 @@ fn timed_series(calendar: &VaultCalendar, provider: Provider) -> String {
         .id
 }
 
-fn plan(calendar: &VaultCalendar, provider: Provider, id: &str) -> CalendarPushPlan {
+pub(crate) fn plan(calendar: &VaultCalendar, provider: Provider, id: &str) -> CalendarPushPlan {
     calendar
         .push_plan(
             "event".into(),
@@ -164,7 +164,12 @@ fn plan(calendar: &VaultCalendar, provider: Provider, id: &str) -> CalendarPushP
 }
 
 /// The plan for `id`, sent and landed as `remote` (a Google id, or the plan's CalDAV href).
-fn push(calendar: &VaultCalendar, provider: Provider, id: &str, remote: &str) -> CalendarPushPlan {
+pub(crate) fn push(
+    calendar: &VaultCalendar,
+    provider: Provider,
+    id: &str,
+    remote: &str,
+) -> CalendarPushPlan {
     let planned = plan(calendar, provider, id);
     assert_eq!(planned.action, "upsert", "{provider:?}: {planned:?}");
     let queued = calendar
@@ -194,12 +199,12 @@ fn push(calendar: &VaultCalendar, provider: Provider, id: &str, remote: &str) ->
 }
 
 /// The lines of the object's VEVENT (its VTIMEZONE has DTSTARTs of its own).
-fn vevent(body: &str) -> impl Iterator<Item = &str> {
+pub(crate) fn vevent(body: &str) -> impl Iterator<Item = &str> {
     body.lines().skip_while(|line| *line != "BEGIN:VEVENT")
 }
 
 /// The recurrence lines a plan sends: Google's `recurrence`, or the object's RRULE/EXDATE lines.
-fn recurrence(provider: Provider, planned: &CalendarPushPlan) -> Vec<String> {
+pub(crate) fn recurrence(provider: Provider, planned: &CalendarPushPlan) -> Vec<String> {
     let body = planned.body.as_deref().expect("a body");
     match provider {
         Provider::Google => {
@@ -223,7 +228,7 @@ fn recurrence(provider: Provider, planned: &CalendarPushPlan) -> Vec<String> {
 }
 
 /// Google's start `dateTime`/`date` and zone, or the object's DTSTART line.
-fn start(provider: Provider, planned: &CalendarPushPlan) -> String {
+pub(crate) fn start(provider: Provider, planned: &CalendarPushPlan) -> String {
     let body = planned.body.as_deref().expect("a body");
     match provider {
         Provider::Google => {

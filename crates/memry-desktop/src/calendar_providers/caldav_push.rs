@@ -209,7 +209,18 @@ impl CaldavSync {
             item.source_id.to_owned(),
             held.to_vec(),
         );
-        Ok(blocking(move || writer.push_plan(t, id, held, zones, base)).await??)
+        let (plan, dropped) =
+            blocking(move || writer.caldav_push_plan(t, id, held, zones, base)).await??;
+        if dropped > 0 {
+            tracing::warn!(
+                scope = SCOPE,
+                source_type = item.source_type,
+                source_id = item.source_id,
+                dropped,
+                "a repeating event's object had overrides on occurrences it no longer has; they were dropped"
+            );
+        }
+        Ok(plan)
     }
 
     async fn push_one(

@@ -65,7 +65,8 @@ pub struct EventPatch {
     pub reminders: Option<Value>,
     pub visibility: Option<Option<String>>,
     /// `recurrenceRule` and `recurrenceExceptions` as stored. A remote `null` keeps the field
-    /// (`merge::EVENT_NULL_KEEPS`), so ending a repeat writes `{}` and no exceptions `[]`.
+    /// (`merge::EVENT_NULL_KEEPS`), so ending a repeat writes `{}` (any rule without a string
+    /// `rrule` reads as no repeat) and exceptions `[]`.
     pub recurrence_rule: Option<Value>,
     pub recurrence_exceptions: Option<Value>,
     /// An override's occurrence, re-keyed when its series moves. Routing, so no field clock.
@@ -277,9 +278,15 @@ pub fn update_event(
             if let Some(rule) = &patch.recurrence_rule {
                 valid_rule(rule)?;
             }
+            // Ending a repeat (a rule without a string `rrule`) empties its exceptions too: a
+            // synced `null` keeps the peer's value (§13.7.17), so both go out as values.
+            let exceptions = match &patch.recurrence_rule {
+                Some(rule) if super::event_series::rule_text(rule).is_none() => Some(json!([])),
+                _ => patch.recurrence_exceptions.clone(),
+            };
             for (field, value) in [
                 ("recurrenceRule", patch.recurrence_rule.clone()),
-                ("recurrenceExceptions", patch.recurrence_exceptions.clone()),
+                ("recurrenceExceptions", exceptions),
                 ("attendees", patch.attendees.clone()),
                 ("reminders", patch.reminders.clone()),
                 (

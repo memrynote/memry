@@ -151,6 +151,19 @@ describe('useTaskOccurrenceMoves', () => {
     expect(mocks.update).not.toHaveBeenCalled()
   })
 
+  it('writes nothing for a drop on a task-list target', async () => {
+    setup()
+    for (const target of [
+      { type: 'project', projectId: 'p-2' },
+      { type: 'section', sectionId: 'tomorrow', date: new Date(2026, 6, 17) },
+      { type: 'trash' }
+    ]) {
+      mocks.onDragEnd?.(dropEvent(item(), target))
+    }
+    await Promise.resolve()
+    expect(mocks.update).not.toHaveBeenCalled()
+  })
+
   it('shows a refusal and registers no undo', async () => {
     mocks.update.mockResolvedValue({ success: false, error: 'Series is archived' })
     const { result } = setup()

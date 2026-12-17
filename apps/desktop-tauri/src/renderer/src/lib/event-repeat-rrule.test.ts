@@ -95,5 +95,9 @@ describe('event repeat rules', () => {
     expect(rruleOf({ rrule: 'FREQ=DAILY' })).toBe('FREQ=DAILY')
     expect(rruleOf({})).toBeNull()
     expect(rruleOf(null)).toBeNull()
+    // A rule without a string `rrule` is no repeat, as the core reads it.
+    expect(rruleOf({ rrule: null })).toBeNull()
+    expect(rruleOf({ rrule: 7 })).toBeNull()
+    expect(rruleOf({ rrule: '  ' })).toBeNull()
   })
 })

@@ -7,19 +7,18 @@
 //! `recurringEventId`), so overrides stay in memrynote ([`stays_local`]) and a series that
 //! pushes refuses a new one ([`writes_to_provider`] gates "This event" edits).
 //!
-//! The pulls take nothing back into a pushed series ([`is_series`]): Google lists its instances
-//! (`singleEvents=true`) and a CalDAV pull reads its first occurrence in the window, and either,
-//! written back, would turn the series into one of its occurrences.
+//! The pulls take a pushed series' changes back as series changes, never as one occurrence
+//! written over the series: Google's instances (`singleEvents=true`) in
+//! [`super::providers::google_series`], a CalDAV object's master in
+//! [`super::providers::series_recurrence`].
 
 use rusqlite::{Connection, OptionalExtension, params};
 
 use crate::api::errors::StorageError;
 use crate::domain::notes::failed;
 
+use super::event_series::IS_SERIES_SQL as SERIES;
 use super::providers::{self, CALDAV, GOOGLE, Target, google_memry};
-
-const SERIES: &str = "parent_event_id IS NULL
-    AND trim(coalesce(json_extract(recurrence_rule, '$.rrule'), '')) != ''";
 
 /// Whether a write to the event goes out to a Google or CalDAV calendar: a binding, an event
 /// or default target there, or (Google push on) the default account's memrynote calendar the
@@ -76,20 +75,4 @@ pub fn is_series(conn: &Connection, id: &str) -> Result<bool, StorageError> {
         |row| row.get(0),
     )
     .map_err(failed)
-}
-
-/// An instance Google expanded (`singleEvents=true`) from a series memrynote pushed: the series
-/// row holds every occurrence already, so the pull neither mirrors nor writes it back.
-pub fn google_instance(
-    conn: &Connection,
-    calendar_id: &str,
-    event: &serde_json::Value,
-) -> Result<bool, StorageError> {
-    let Some(series) = event["recurringEventId"].as_str() else {
-        return Ok(false);
-    };
-    match providers::bindings::by_remote(conn, GOOGLE, calendar_id, series)? {
-        Some(target) if target.source_type == "event" => is_series(conn, &target.source_id),
-        _ => Ok(false),
-    }
 }

@@ -11,7 +11,7 @@ use crate::api::calendar::VaultCalendar;
 use crate::api::calendar_providers::CalendarFeedZones;
 use crate::api::calendar_records::CalendarZone;
 use crate::api::errors::StorageError;
-use crate::domain::calendar_items::providers::google::{self, Pulled};
+use crate::domain::calendar_items::providers::google::Pulled;
 use crate::domain::calendar_items::providers::google_incremental::{self, Listing};
 
 impl VaultCalendar {
@@ -81,7 +81,7 @@ impl VaultCalendar {
                 .map(|z| (z.identifier.clone(), z.clone()))
                 .collect();
             let Some((listing, selected_before)) = listing else {
-                return google::apply_pull(
+                return google_incremental::apply_pull(
                     conn,
                     &source_id,
                     &calendar_id,

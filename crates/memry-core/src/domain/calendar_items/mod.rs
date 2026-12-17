@@ -40,6 +40,7 @@ pub mod providers;
 pub mod reads;
 pub mod rows;
 pub mod selection;
+pub mod series_delete;
 pub mod series_push;
 pub mod series_write;
 mod task_occurrences;

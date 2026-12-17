@@ -8,6 +8,7 @@ use memry_core::api::calendar_records::{CalendarZone, CalendarZoneTransition};
 use memry_core::api::errors::StorageError;
 use memry_core::domain::calendar_items::event_series::ZoneBook;
 use memry_core::domain::calendar_items::projection::{self, RangeInput};
+use memry_core::domain::calendar_items::series_delete;
 use memry_core::domain::calendar_items::series_push;
 use memry_core::domain::calendar_items::series_write::{self, SeriesScope};
 use memry_core::domain::calendar_items::write::{self, EventPatch, NewEvent};
@@ -159,7 +160,7 @@ fn edit(db: &Db, series: &str, original: &str, scope: SeriesScope, patch: EventP
 fn delete(db: &Db, series: &str, original: &str, scope: SeriesScope) {
     let (series, original) = (series.to_owned(), original.to_owned());
     with(db, move |conn, book| {
-        series_write::delete_occurrence(conn, book, &series, &original, scope, DEVICE, NOW)
+        series_delete::delete_occurrence(conn, book, &series, &original, scope, DEVICE, NOW)
     });
 }
 
@@ -209,7 +210,7 @@ fn this_event_edit_makes_an_override_and_its_delete_keeps_the_occurrence_out() {
     // Deleting the override row keeps the original occurrence out.
     with(&db, {
         let id = id.clone();
-        move |conn, book| series_write::delete_event(conn, book, &id, DEVICE, NOW)
+        move |conn, book| series_delete::delete_event(conn, book, &id, DEVICE, NOW)
     });
     assert_eq!(starts(&db), [WEEK_ONE[0], WEEK_ONE[2], WEEK_ONE[3]]);
     assert_eq!(
@@ -495,4 +496,118 @@ fn an_unreadable_rule_is_refused() {
         )
     });
     assert!(matches!(refused, Err(StorageError::Invalid { .. })));
+}
+
+#[test]
+fn ending_a_repeat_writes_values_a_peer_applies() {
+    let db = db();
+    let series = weekly(&db, "FREQ=WEEKLY;BYDAY=TU,TH");
+    delete(&db, &series, WEEK_ONE[1], SeriesScope::This);
+    let id = series.clone();
+    with(&db, move |conn, _| {
+        let patch = EventPatch {
+            recurrence_rule: Some(json!({})),
+            ..EventPatch::default()
+        };
+        write::update_event(conn, &id, &patch, DEVICE, NOW)
+    });
+    // A synced `null` keeps the peer's value (§13.7.17): both fields go out as values.
+    let ended = row(&db, &series).expect("series");
+    assert_eq!(ended["recurrenceRule"], json!({}));
+    assert_eq!(ended["recurrenceExceptions"], json!([]));
+    assert_eq!(starts(&db), [WEEK_ONE[0]]);
+}
+
+#[test]
+fn a_rule_without_a_string_rrule_does_not_repeat() {
+    for rule in [json!({}), json!({ "rrule": null }), json!({ "rrule": 7 })] {
+        let db = db();
+        let id = with(&db, move |conn, _| {
+            write::create_event(
+                conn,
+                &NewEvent {
+                    title: "Once".into(),
+                    start_at: "2026-03-03T14:00:00.000Z".into(),
+                    end_at: Some("2026-03-03T15:00:00.000Z".into()),
+                    timezone: NY.into(),
+                    recurrence_rule: Some(rule),
+                    ..NewEvent::default()
+                },
+                DEVICE,
+                NOW,
+            )
+        });
+        assert_eq!(starts(&db), [WEEK_ONE[0]], "shown once");
+        let series = db
+            .call_blocking(move |conn| series_push::is_series(conn, &id))
+            .expect("the check");
+        assert!(!series);
+    }
+}
+
+#[test]
+fn all_events_with_the_repeat_off_keeps_the_edited_times() {
+    let db = db();
+    let series = weekly(&db, "FREQ=WEEKLY;BYDAY=TU,TH");
+    edit(
+        &db,
+        &series,
+        WEEK_ONE[1],
+        SeriesScope::This,
+        EventPatch {
+            title: Some("Moved".into()),
+            ..EventPatch::default()
+        },
+    );
+    // Thursday 12 March's occurrence, "Does not repeat", now 11:00-12:30 that day.
+    let patch = EventPatch {
+        recurrence_rule: Some(json!({})),
+        ..moved("2026-03-12T15:00:00.000Z", "2026-03-12T16:30:00.000Z")
+    };
+    let id = edit(&db, &series, WEEK_ONE[3], SeriesScope::All, patch);
+    assert_eq!(id, series);
+    let single = row(&db, &series).expect("the event");
+    assert_eq!(single["startAt"], json!("2026-03-12T15:00:00.000Z"));
+    assert_eq!(single["endAt"], json!("2026-03-12T16:30:00.000Z"));
+    assert_eq!(single["recurrenceRule"], json!({}));
+    assert_eq!(single["recurrenceExceptions"], json!([]));
+    assert!(children(&db, &series).is_empty(), "no override is left");
+    assert_eq!(starts(&db), ["2026-03-12T15:00:00.000Z"]);
+}
+
+#[test]
+fn does_not_repeat_as_all_events_lands_on_the_edited_occurrence_without_a_time_change() {
+    let db = db();
+    let series = weekly(&db, "FREQ=WEEKLY;BYDAY=TU,TH");
+    let patch = EventPatch {
+        recurrence_rule: Some(json!({})),
+        ..EventPatch::default()
+    };
+    edit(&db, &series, WEEK_ONE[3], SeriesScope::All, patch);
+    let single = row(&db, &series).expect("the event");
+    assert_eq!(single["startAt"], json!(WEEK_ONE[3]));
+    assert_eq!(single["endAt"], json!("2026-03-12T14:00:00.000Z"));
+    assert_eq!(starts(&db), [WEEK_ONE[3]]);
+}
+
+#[test]
+fn does_not_repeat_as_this_and_following_drops_the_exceptions() {
+    let db = db();
+    let series = weekly(&db, "FREQ=WEEKLY;BYDAY=TU,TH");
+    delete(&db, &series, WEEK_ONE[3], SeriesScope::This);
+    let patch = EventPatch {
+        recurrence_rule: Some(json!({})),
+        ..EventPatch::default()
+    };
+    let single = edit(&db, &series, WEEK_ONE[2], SeriesScope::Following, patch);
+    assert_ne!(single, series);
+    let row = row(&db, &single).expect("the single event");
+    assert_eq!(row["startAt"], json!(WEEK_ONE[2]));
+    assert_eq!(row["recurrenceRule"], json!({}));
+    assert_eq!(
+        row["recurrenceExceptions"],
+        json!([]),
+        "a later exception does not ride along"
+    );
+    assert_eq!(starts(&db), [WEEK_ONE[0], WEEK_ONE[1], WEEK_ONE[2]]);
 }

@@ -21,7 +21,9 @@ pub mod google_conflict;
 pub mod google_discover;
 pub mod google_incremental;
 pub mod google_memry;
+pub mod google_series;
 pub mod ical_write;
+pub mod series_recurrence;
 
 use std::collections::HashMap;
 
@@ -234,9 +236,10 @@ pub fn recurrence_lines(
     } else {
         named.get(timezone).map(|z| z as &dyn LocalZone)
     };
-    let Some(rrule) = rule.get("rrule").and_then(Value::as_str) else {
-        // `{}`: the repeat was ended here; a pushed series stops repeating.
-        return if rule.as_object().is_some_and(serde_json::Map::is_empty) {
+    let Some(rrule) = super::event_series::rule_text(rule) else {
+        // A rule without a string `rrule` (`{}` when the repeat was ended) does not repeat: a
+        // pushed series stops repeating, and no EXDATE goes out without an RRULE.
+        return if rule.is_object() {
             json!([])
         } else {
             Value::Null

@@ -308,6 +308,17 @@ pub fn source_supports_write(provider: &str, metadata: Option<&str>) -> bool {
         && !role.is_some_and(|role| READ_ONLY_ACCESS_ROLES.contains(&role.as_str()))
 }
 
+/// A Google instance (`recurringEventId`) of a memrynote event bound in its calendar: the event
+/// shows it already. An earlier pull mirrored those; the pull now archives them (#7731).
+const GOOGLE_INSTANCE_OF_OWN_EVENT: &str = "AND NOT (s.provider = 'google' AND EXISTS (
+    SELECT 1 FROM calendar_bindings b
+      JOIN calendar_events m ON m.id = b.source_id AND m.deleted_at IS NULL
+     WHERE b.provider = 'google' AND b.source_type = 'event'
+       AND b.archived_at IS NULL AND b.deleted_at IS NULL
+       AND b.remote_calendar_id = s.remote_id
+       AND b.remote_event_id = json_extract(
+             CASE WHEN json_valid(e.raw_payload) THEN e.raw_payload END, '$.recurringEventId')))";
+
 pub(crate) fn external_events(
     conn: &Connection,
     zone: &dyn LocalZone,
@@ -327,12 +338,13 @@ pub(crate) fn external_events(
                JOIN {sources} s ON s.id = e.source_id
               WHERE {live} s.deleted_at IS NULL AND s.archived_at IS NULL
                 AND e.start_at < ?1 AND coalesce(e.end_at, e.start_at) >= ?2
-                {selected}
+                {selected} {own_instance}
               ORDER BY e.start_at",
             color = if synced { "e.color_id" } else { "NULL" },
             sources = if synced { "calendar_sources" } else { ALL_SOURCES },
             live = if synced { "e.deleted_at IS NULL AND e.archived_at IS NULL AND" } else { "" },
             selected = if input.include_unselected_sources { "" } else { "AND s.is_selected = 1" },
+            own_instance = if synced { GOOGLE_INSTANCE_OF_OWN_EVENT } else { "" },
         );
         let mut stmt = conn.prepare(&sql).map_err(failed)?;
         let rows = stmt

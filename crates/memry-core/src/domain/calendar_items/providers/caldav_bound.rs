@@ -10,7 +10,7 @@ use rusqlite::{Connection, OptionalExtension, params};
 use serde_json::{Value, json};
 
 use super::caldav::Object;
-use super::{CALDAV, Target, bindings};
+use super::{CALDAV, Target, bindings, series_recurrence};
 use crate::api::calendar_records::CalendarZone;
 use crate::api::errors::StorageError;
 use crate::domain::calendar_items::colors::event_color_from_id;
@@ -34,6 +34,8 @@ pub struct Bound {
     pub changed: usize,
     /// The Memry events a remote edit was written onto or a remote delete removed.
     pub events: Vec<String>,
+    /// What a series could not take from its object, for the shell's log.
+    pub notes: Vec<String>,
 }
 
 pub(super) fn queued(conn: &Connection, target: &Target) -> Result<bool, StorageError> {
@@ -73,6 +75,7 @@ pub fn apply(
         handled: Vec::new(),
         changed: 0,
         events: Vec::new(),
+        notes: Vec::new(),
     };
     for (target, binding) in bindings::for_object(conn, calendar_url, &object.href)? {
         bound.handled.push(binding.remote_event_id.clone());
@@ -84,9 +87,26 @@ pub fn apply(
             continue;
         }
         let (_, rid) = bindings::caldav_parts(&binding.remote_event_id);
-        // A memrynote series holds its own occurrences: the instance read here is its first in
-        // the window, which would move the series onto it (#7731).
+        // A memrynote series takes the master's repeat back, never its first occurrence in the
+        // window, which would move the series onto it (#7731).
         if rid.is_none() && memry_series(conn, &target)? {
+            let book = series_recurrence::book(zones, device_zone, zone_id);
+            let (patch, note) =
+                series_recurrence::pulled_patch(conn, &target.source_id, root, zones, &book)?;
+            bound.notes.extend(note);
+            if patch.recurrence_rule.is_some() || patch.recurrence_exceptions.is_some() {
+                update_event(conn, &target.source_id, &patch, device_id, now_ms)?;
+                bound.events.push(target.source_id.clone());
+            }
+            let held = Held {
+                calendar_url,
+                object,
+                zone: device_zone,
+                zone_id,
+                named: &zones.named,
+            };
+            record(conn, &target, &binding, &held, device_id, now_ms)?;
+            bound.changed += 1;
             continue;
         }
         let instance = instance_for(&binding, object, root, instances, window, zones);
@@ -198,7 +218,29 @@ pub fn merge_remote(
     now_ms: i64,
 ) -> Result<Option<i64>, StorageError> {
     if target.source_type == "event"
-        && !memry_series(conn, target)?
+        && let Some(binding) = bindings::find(conn, CALDAV, target)?
+        && (memry_series(conn, target)?
+            || binding
+                .snapshot
+                .as_ref()
+                .and_then(|b| b.get("recurrence"))
+                .and_then(Value::as_array)
+                .is_some_and(|lines| !lines.is_empty()))
+    {
+        let stored = bindings::stored_object(conn, &binding)?;
+        let book = series_recurrence::book(zones, &zones.local, &zones.local.identifier);
+        let patch = series_recurrence::merged_patch(
+            conn,
+            &target.source_id,
+            &object.data,
+            stored.as_deref(),
+            zones,
+            &book,
+        )?;
+        if patch.recurrence_rule.is_some() || patch.recurrence_exceptions.is_some() {
+            update_event(conn, &target.source_id, &patch, device_id, now_ms)?;
+        }
+    } else if target.source_type == "event"
         && let Some(binding) = bindings::find(conn, CALDAV, target)?
         && let Some(remote) = instance_of(&binding, object, window, zones)
     {
@@ -286,12 +328,41 @@ fn write_back(
             write_text(conn, target, instance, device_id, now_ms)?;
         }
     }
-    if let Some(mut input) = super::upsert_input(conn, target, zone, zone_id, named)? {
-        input["caldavRaw"] = json!(object.data);
+    let held = Held {
+        calendar_url,
+        object,
+        zone,
+        zone_id,
+        named,
+    };
+    record(conn, target, binding, &held, device_id, now_ms)
+}
+
+/// The object a pull read, and the zones it reads in.
+struct Held<'a> {
+    calendar_url: &'a str,
+    object: &'a Object,
+    zone: &'a dyn LocalZone,
+    zone_id: &'a str,
+    named: &'a HashMap<String, CalendarZone>,
+}
+
+/// The binding records `held` as what the server holds and the item as in step with it.
+fn record(
+    conn: &Connection,
+    target: &Target,
+    binding: &bindings::Binding,
+    held: &Held<'_>,
+    device_id: &str,
+    now_ms: i64,
+) -> Result<(), StorageError> {
+    if let Some(mut input) = super::upsert_input(conn, target, held.zone, held.zone_id, held.named)?
+    {
+        input["caldavRaw"] = json!(held.object.data);
         let written = bindings::Written {
-            calendar_id: calendar_url.to_owned(),
+            calendar_id: held.calendar_url.to_owned(),
             event_id: binding.remote_event_id.clone(),
-            etag: object.etag.clone(),
+            etag: held.object.etag.clone(),
         };
         bindings::record_push(conn, CALDAV, target, &written, input, device_id, now_ms)?;
     }

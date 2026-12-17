@@ -50,6 +50,7 @@ const onGoogle: CalendarProjectionItem = {
 const mocks = vi.hoisted(() => ({
   items: [] as CalendarProjectionItem[],
   draftRule: null as string | null,
+  draftTimes: null as { startAt: string; endAt: string } | null,
   deleteMutateAsync: vi.fn(),
   deleteOccurrence: vi.fn(),
   getEvent: vi.fn(),
@@ -77,7 +78,8 @@ vi.mock('@/components/calendar', () => ({
           props.onPopoverDraftChange({
             ...props.popoverState.draft,
             title: 'Renamed',
-            recurrenceRule: mocks.draftRule
+            recurrenceRule: mocks.draftRule,
+            ...mocks.draftTimes
           })
         }
       >
@@ -155,6 +157,7 @@ beforeEach(() => {
   localStorage.clear()
   mocks.items = [occurrence]
   mocks.draftRule = 'FREQ=WEEKLY;BYDAY=TU'
+  mocks.draftTimes = null
   mocks.getEvent.mockResolvedValue({
     id: 'series-1',
     recurrenceRule: { rrule: 'FREQ=WEEKLY;BYDAY=TU' },
@@ -238,6 +241,43 @@ describe('calendar page: repeating event occurrences', () => {
     await waitFor(() => expect(mocks.updateOccurrence).toHaveBeenCalledTimes(1))
     expect(mocks.updateOccurrence.mock.calls[0][0]).toMatchObject({
       recurrenceRule: { rrule: 'FREQ=DAILY' }
+    })
+  })
+
+  it('sends the edited times with "Does not repeat" saved to all events', async () => {
+    mocks.draftRule = null
+    mocks.draftTimes = { startAt: '2026-05-12T14:00', endAt: '2026-05-12T15:30' }
+    render(<CalendarPageInDndContext />)
+    fireEvent.click(screen.getByText('select occurrence'))
+    await screen.findByTestId('popover-open')
+    fireEvent.click(screen.getByText('edit draft'))
+    fireEvent.click(screen.getByText('save popover'))
+    expect(thisRadio()).toBeDisabled()
+    pickScope('all')
+    await waitFor(() => expect(mocks.updateOccurrence).toHaveBeenCalledTimes(1))
+    const [input, target] = mocks.updateOccurrence.mock.calls[0]
+    // The core places the one event left at these times, not at the series' first date.
+    expect(input).toMatchObject({
+      recurrenceRule: null,
+      startAt: new Date('2026-05-12T14:00').toISOString(),
+      endAt: new Date('2026-05-12T15:30').toISOString()
+    })
+    expect(target).toEqual({ originalStartTime: ORIGINAL, scope: 'all' })
+  })
+
+  it('sends the occurrence\'s own times with "Does not repeat" and no time change', async () => {
+    mocks.draftRule = null
+    render(<CalendarPageInDndContext />)
+    fireEvent.click(screen.getByText('select occurrence'))
+    await screen.findByTestId('popover-open')
+    fireEvent.click(screen.getByText('edit draft'))
+    fireEvent.click(screen.getByText('save popover'))
+    pickScope('all')
+    await waitFor(() => expect(mocks.updateOccurrence).toHaveBeenCalledTimes(1))
+    expect(mocks.updateOccurrence.mock.calls[0][0]).toMatchObject({
+      recurrenceRule: null,
+      startAt: ORIGINAL,
+      endAt: occurrence.endAt
     })
   })
 

@@ -27,7 +27,7 @@ use crate::domain::calendar_items::providers;
 use crate::domain::calendar_items::reads;
 use crate::domain::calendar_items::rows;
 use crate::domain::calendar_items::selection::{self, SelectionRefusal};
-use crate::domain::calendar_items::series_write;
+use crate::domain::calendar_items::series_delete;
 use crate::domain::calendar_items::write::{self, EventPatch, NewEvent, PromoteRefusal};
 use crate::domain::calendar_items::zone::FixedZone;
 use crate::seams::secure_store::SecureStore;
@@ -355,7 +355,7 @@ impl VaultCalendar {
                 device: &FixedZone(0),
                 device_name: "UTC",
             };
-            series_write::delete_event(conn, &book, &id, device, now)
+            series_delete::delete_event(conn, &book, &id, device, now)
         })
     }
 

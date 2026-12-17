@@ -9,6 +9,7 @@ use crate::api::calendar_records::{CalendarEventRecord, CalendarZone};
 use crate::api::errors::StorageError;
 use crate::domain::calendar_items::event_series::ZoneBook;
 use crate::domain::calendar_items::reads;
+use crate::domain::calendar_items::series_delete;
 use crate::domain::calendar_items::series_write::{self, SeriesScope};
 use crate::domain::calendar_items::write::{self, EventPatch, NewEvent};
 
@@ -89,7 +90,7 @@ impl VaultCalendar {
         zones: SeriesZoneTables,
     ) -> Result<(), StorageError> {
         self.write(move |conn, device, now| {
-            series_write::delete_occurrence(
+            series_delete::delete_occurrence(
                 conn,
                 &zones.book(),
                 &series_id,
@@ -101,15 +102,15 @@ impl VaultCalendar {
         })
     }
 
-    /// `DELETE_EVENT` read in the shell's zones ([`series_write::delete_event`]).
+    /// `DELETE_EVENT` read in the shell's zones ([`series_delete::delete_event`]).
     pub fn delete_event_in(&self, id: String, zones: SeriesZoneTables) -> Result<(), StorageError> {
         self.write(move |conn, device, now| {
-            series_write::delete_event(conn, &zones.book(), &id, device, now)
+            series_delete::delete_event(conn, &zones.book(), &id, device, now)
         })
     }
 
     /// The time zones of live series, for the shell to resolve.
     pub fn series_timezones(&self) -> Result<Vec<String>, StorageError> {
-        self.db.read_blocking(series_write::series_timezones)
+        self.db.read_blocking(series_delete::series_timezones)
     }
 }

@@ -448,6 +448,7 @@ impl GoogleSync {
                 Err(error) if gone(&error) => json!({ "id": event_id, "status": "cancelled" }),
                 Err(error) => return Err(error.into()),
             };
+            let zones = self.zones(pass, item).await?;
             let (writer, t, id, text) = (
                 pass.calendar.clone(),
                 item.source_type.clone(),
@@ -455,7 +456,7 @@ impl GoogleSync {
                 remote.to_string(),
             );
             let merged =
-                blocking(move || writer.google_merge_conflict(t, id, text, None)).await??;
+                blocking(move || writer.google_merge_conflict(t, id, text, None, zones)).await??;
             self.event_changed(item);
             // Deleted in Google meanwhile: the item took the delete and left the queue.
             let Some(stamp) = merged.queued_at else {

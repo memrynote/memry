@@ -12,7 +12,7 @@ use crate::api::errors::StorageError;
 use crate::domain::notes::failed;
 
 use super::colors::display_hex;
-use super::event_series::{self, Series, SeriesClock, ZoneBook};
+use super::event_series::{self, IS_SERIES_SQL as IS_SERIES, Series, SeriesClock, ZoneBook};
 use super::projection::{
     Editability, EventOccurrence, ProjectionItem, RangeInput, bindings_by_source,
     description_preview, event_colors, iso, local_all_day_span, native_source, overlaps_range,
@@ -92,10 +92,6 @@ fn event_rows(
     .collect::<Result<_, _>>()
     .map_err(failed)
 }
-
-/// A repeating row's rule text: only a row that is not itself an override.
-const IS_SERIES: &str = "(parent_event_id IS NULL AND recurrence_rule IS NOT NULL
-    AND trim(coalesce(json_extract(recurrence_rule, '$.rrule'), '')) != '')";
 
 pub(super) fn memry_events(
     conn: &Connection,

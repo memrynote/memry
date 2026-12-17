@@ -9,12 +9,11 @@ use std::collections::HashMap;
 use rusqlite::Connection;
 use serde_json::{Map, Value, json};
 
-use super::bindings;
 pub use super::google_incremental::set_source_cursor;
 use super::{GOOGLE, Target};
+use super::{bindings, google_series};
 use crate::api::calendar_records::CalendarZone;
 use crate::api::errors::StorageError;
-use crate::domain::calendar_items::series_push;
 use crate::domain::calendar_items::write::{EventPatch, live_payload, update_event};
 use crate::domain::calendar_items::zone::{LocalZone, all_day_range};
 use crate::domain::calendar_items::{EXTERNAL_TYPE, SOURCE_TYPE};
@@ -172,7 +171,7 @@ pub fn remote_event(calendar_id: &str, raw: &Value) -> Value {
 
 /// `mapGoogleEventToExternalEventRecord` + the clock rule of the pull
 /// (existing rows keep and tick theirs, new rows get a first one).
-fn upsert_mirror(
+pub(super) fn upsert_mirror(
     tx: &Connection,
     source_id: &str,
     event: &Value,
@@ -329,47 +328,8 @@ pub(super) fn apply_remote_fields(
 pub struct Pulled {
     pub listed: usize,
     pub events: Vec<String>,
-}
-
-#[allow(clippy::too_many_arguments)]
-/// `syncGoogleCalendarSourceInner` after the list call: every event, then the source's cursor,
-/// status and time. A source disconnected or turned off meanwhile takes nothing (reread).
-pub fn apply_pull(
-    conn: &Connection,
-    source_id: &str,
-    calendar_id: &str,
-    raw_events: &[Value],
-    next_cursor: Option<&str>,
-    zone: &dyn LocalZone,
-    zone_id: &str,
-    named: &HashMap<String, CalendarZone>,
-    device_id: &str,
-    now_ms: i64,
-) -> Result<Pulled, StorageError> {
-    if !super::google_incremental::syncable(conn, source_id, true)? {
-        return Ok(Pulled::default());
-    }
-    let pulled = apply_events(
-        conn,
-        source_id,
-        calendar_id,
-        raw_events,
-        zone,
-        zone_id,
-        named,
-        device_id,
-        now_ms,
-    )?;
-    set_source_cursor(
-        conn,
-        source_id,
-        next_cursor,
-        "ok",
-        Some(None),
-        device_id,
-        now_ms,
-    )?;
-    Ok(pulled)
+    /// Instances of memrynote series the pull could not apply, for the shell's log.
+    pub notes: Vec<String>,
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -389,8 +349,11 @@ pub(super) fn apply_events(
     for raw in raw_events {
         let event = remote_event(calendar_id, raw);
         let remote_id = event["id"].as_str().unwrap_or("");
-        if series_push::google_instance(conn, calendar_id, &event)? {
+        let seen =
+            google_series::instance(conn, source_id, calendar_id, &event, device_id, now_ms)?;
+        if let Some(note) = seen {
             pulled.listed += 1;
+            pulled.notes.extend(note);
             continue;
         }
         if let Some(target) = bindings::by_remote(conn, GOOGLE, calendar_id, remote_id)? {
