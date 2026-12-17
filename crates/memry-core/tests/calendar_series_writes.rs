@@ -12,7 +12,9 @@ use memry_core::domain::calendar_items::series_delete;
 use memry_core::domain::calendar_items::series_push;
 use memry_core::domain::calendar_items::series_write::{self, SeriesScope};
 use memry_core::domain::calendar_items::write::{self, EventPatch, NewEvent};
+use memry_core::storage::repositories::sync_items::{self, InboundRecord};
 use memry_core::storage::{Db, open_data};
+use memry_core::sync::apply::apply_inbound;
 use rusqlite::Connection;
 use serde_json::{Value, json};
 
@@ -500,22 +502,69 @@ fn an_unreadable_rule_is_refused() {
 
 #[test]
 fn ending_a_repeat_writes_values_a_peer_applies() {
-    let db = db();
-    let series = weekly(&db, "FREQ=WEEKLY;BYDAY=TU,TH");
-    delete(&db, &series, WEEK_ONE[1], SeriesScope::This);
+    let device_a = db();
+    let peer = db();
+    let peer_concurrent = db();
+    let series = weekly(&device_a, "FREQ=WEEKLY;BYDAY=TU,TH");
+    delete(&device_a, &series, WEEK_ONE[1], SeriesScope::This);
+    let sync_to = |src: &Db, dst: &Db, id: &str, cursor: i64| {
+        let id_read = id.to_owned();
+        let payload_json = src
+            .call_blocking(move |conn| sync_items::push_payload(conn, "calendar_event", &id_read))
+            .expect("read push payload")
+            .expect("payload exists");
+        let record = InboundRecord {
+            item_type: "calendar_event".into(),
+            item_id: id.to_owned(),
+            payload_json,
+            server_cursor: Some(cursor),
+            signer_device_id: Some(DEVICE.into()),
+            updated_at: NOW + cursor,
+            deleted_at: None,
+        };
+        dst.call_blocking(move |conn| apply_inbound(conn, &record, NOW + cursor))
+            .expect("apply inbound");
+    };
+    sync_to(&device_a, &peer, &series, 1);
+    sync_to(&device_a, &peer_concurrent, &series, 1);
+    assert_eq!(starts(&peer), [WEEK_ONE[0], WEEK_ONE[2], WEEK_ONE[3]]);
+
+    // Concurrent edit on a second peer exercises per-field merge_event as well as wholesale apply.
+    let concurrent_id = series.clone();
+    with(&peer_concurrent, move |conn, _| {
+        write::update_event(
+            conn,
+            &concurrent_id,
+            &EventPatch {
+                title: Some("Renamed on peer".into()),
+                ..EventPatch::default()
+            },
+            "device-b",
+            NOW + 2,
+        )
+    });
+
     let id = series.clone();
-    with(&db, move |conn, _| {
+    with(&device_a, move |conn, _| {
         let patch = EventPatch {
             recurrence_rule: Some(json!({})),
             ..EventPatch::default()
         };
-        write::update_event(conn, &id, &patch, DEVICE, NOW)
+        write::update_event(conn, &id, &patch, DEVICE, NOW + 3)
     });
     // A synced `null` keeps the peer's value (§13.7.17): both fields go out as values.
-    let ended = row(&db, &series).expect("series");
-    assert_eq!(ended["recurrenceRule"], json!({}));
-    assert_eq!(ended["recurrenceExceptions"], json!([]));
-    assert_eq!(starts(&db), [WEEK_ONE[0]]);
+    sync_to(&device_a, &peer, &series, 4);
+    sync_to(&device_a, &peer_concurrent, &series, 4);
+    for target in [&device_a, &peer, &peer_concurrent] {
+        let ended = row(target, &series).expect("series");
+        assert_eq!(ended["recurrenceRule"], json!({}));
+        assert_eq!(ended["recurrenceExceptions"], json!([]));
+        assert_eq!(starts(target), [WEEK_ONE[0]]);
+    }
+    assert_eq!(
+        row(&peer_concurrent, &series).expect("series")["title"],
+        json!("Renamed on peer")
+    );
 }
 
 #[test]

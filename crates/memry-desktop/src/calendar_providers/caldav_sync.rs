@@ -27,7 +27,7 @@ use super::caldav_push::DrainSummary;
 use super::caldav_transport::{CaldavHttp, Transport};
 use super::calendar_change::{CalendarChange, OnCalendarChanged};
 use super::credentials::{CredentialError, ProviderCredentials, SecretKind};
-use super::zones::feed_zones;
+use super::zones::feed_zones_with;
 use crate::error::{CoreError, FailureKind};
 use crate::session::OpenVault;
 use crate::settings::read_local;
@@ -551,7 +551,9 @@ impl CaldavSync {
             .map(|o| o.data.as_str())
             .collect::<Vec<_>>()
             .join("\n");
-        let zones = feed_zones(&text, now_ms());
+        let series_reader = calendar.clone();
+        let extra = blocking(move || series_reader.series_timezones()).await??;
+        let zones = feed_zones_with(&text, extra, now_ms());
         let objects = objects
             .into_iter()
             .map(|o| CalendarCaldavObject {

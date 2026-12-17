@@ -11,7 +11,7 @@ use super::caldav_dav::{self, DavError, Precondition};
 use super::caldav_push::{Item, Outcome, Pass, dav_object};
 use super::caldav_sync::{CaldavSync, SyncError, blocking, now_ms};
 use super::caldav_transport::Transport;
-use super::zones::feed_zones;
+use super::zones::feed_zones_with;
 
 impl CaldavSync {
     pub(super) async fn update(
@@ -76,7 +76,16 @@ impl CaldavSync {
         let Some(object) = caldav_dav::get(transport, &href).await? else {
             return self.gone(pass, item, source, plan, &href).await;
         };
-        let zones = feed_zones(&object.data, now_ms());
+        let extra = if item.source_type == "event" {
+            let reader = pass.calendar.clone();
+            let id = item.source_id.to_owned();
+            blocking(move || reader.event(id))
+                .await??
+                .map(|e| e.timezone)
+        } else {
+            None
+        };
+        let zones = feed_zones_with(&object.data, extra, now_ms());
         let (writer, t, id, fresh) = (
             pass.calendar.clone(),
             item.source_type.to_owned(),
