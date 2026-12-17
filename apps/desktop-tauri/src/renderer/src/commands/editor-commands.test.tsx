@@ -4,7 +4,10 @@ import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useBlockNoteSetup } from '@/components/note/content-area/hooks/use-block-note-setup'
 import { PortalAncestryContext } from '@/components/note/content-area/portal/portal-context'
-import { ROOT_PORTAL_ANCESTRY } from '@/components/note/content-area/portal/portal-state'
+import {
+  descendPortalAncestry,
+  ROOT_PORTAL_ANCESTRY
+} from '@/components/note/content-area/portal/portal-state'
 import { TabIdentityProvider } from '@/contexts/tabs/tab-identity'
 import { publishActiveContext, runCommand, useEditorTarget, type EditorHandle } from '.'
 import { resetCommandStoreForTests } from './store'
@@ -42,6 +45,11 @@ function makeEditor(block: unknown = { id: 'block' }) {
 type TestEditor = ReturnType<typeof makeEditor>
 
 const mounted: BlockNoteEditor[] = []
+const SOURCE_ANCESTRY = descendPortalAncestry(ROOT_PORTAL_ANCESTRY, {
+  kind: 'note',
+  note: 'source',
+  hide: []
+})
 
 function mountNote(id: string) {
   const editor = BlockNoteEditor.create({
@@ -62,11 +70,8 @@ function NoteTarget({
   note: ReturnType<typeof mountNote>
   portal?: boolean
 }): ReactNode {
-  const ancestry = portal
-    ? { frames: [{ kind: 'window' as const, note: 'source' }] }
-    : ROOT_PORTAL_ANCESTRY
   return (
-    <PortalAncestryContext.Provider value={ancestry}>
+    <PortalAncestryContext.Provider value={portal ? SOURCE_ANCESTRY : ROOT_PORTAL_ANCESTRY}>
       <NoteSetup note={note} />
     </PortalAncestryContext.Provider>
   )

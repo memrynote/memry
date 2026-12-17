@@ -11,7 +11,8 @@ const HOST = '[data-pane-active="true"]'
 const EDITOR = '.bn-editor[contenteditable="true"]'
 const WINDOW = '[data-portal-window]'
 const FENCE = '```memry-portal'
-const TABLE = /^\|[ \t]*-{3,}[ \t]*\|[ \t]*-{3,}[ \t]*\|[ \t]*$/m
+// The two headerless rows get an empty Markdown header and one dash per empty column.
+const TABLE = /^\|   \|   \|\r?\n\| - \| - \|\r?\n\|   \|   \|\r?\n\|   \|   \|$/m
 // Insertion gives a durable change even if the restored host's cursor block differs by platform.
 const INSERT_TABLE = 'editor.insertTable'
 
@@ -113,6 +114,7 @@ test('the restored tab menu edits the host, then the explicitly focused portal s
   await flush()
   expect(body(source.path)).toBe(sourceBefore)
   const hostWithTable = body(host.path)
+  expect(hostWithTable).toMatch(TABLE)
   expect(hostWithTable).toContain(hostText)
   expect(hostWithTable).toContain(FENCE)
 
@@ -126,6 +128,8 @@ test('the restored tab menu edits the host, then the explicitly focused portal s
   await activate()
   await expect.poll(() => tableIn(source.path), WAIT).toBe(true)
   await flush()
-  expect(body(source.path)).toContain(sourceText)
+  const sourceWithTable = body(source.path)
+  expect(sourceWithTable).toMatch(TABLE)
+  expect(sourceWithTable).toContain(sourceText)
   expect(body(host.path)).toBe(hostWithTable)
 })
