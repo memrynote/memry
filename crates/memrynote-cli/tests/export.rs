@@ -1,6 +1,7 @@
 //! `notes export-html|export-pdf|export-markdown` beyond the golden scenarios: untrusted note
-//! markdown at any nesting on a 2 MiB stack, the reader's size cap, and the two places the
-//! output differs from the TypeScript CLI on purpose (`tests/golden/deliberate-differences/`).
+//! markdown at any nesting on a 2 MiB stack, the reader's size cap, the note files
+//! `export-markdown` refuses as the reader does, and the places the output differs from the
+//! TypeScript CLI on purpose (`tests/golden/deliberate-differences/`).
 
 use std::path::{Path, PathBuf};
 
@@ -226,7 +227,207 @@ fn an_export_does_not_copy_a_note_file_linked_out_of_the_vault() {
         "{}",
         io.err
     );
-    assert!(!target.exists());
+    assert!(
+        !target.parent().unwrap().exists(),
+        "a refused export made its folder"
+    );
     let (exit, _) = rig.run(&["notes", "export-markdown", &id, target.to_str().unwrap()]);
     assert_eq!(exit, 1, "refused every time");
+}
+
+/// A note file whose real location the reader cannot resolve is refused with the system's error,
+/// not copied without the out-of-vault check. Here a link to a file whose real path is longer
+/// than the system allows: `realpath` fails on it, while the kernel, walking one folder at a
+/// time through short links, still opens it.
+#[cfg(unix)]
+#[test]
+fn an_export_refuses_a_note_file_whose_real_path_cannot_be_resolved() {
+    let dir = tempfile::tempdir().unwrap();
+    let rig = Rig::new(dir.path());
+    let (id, file) = rig.create("Deep", "body");
+    // 22 folders of 200 bytes, over Linux's 4096-byte PATH_MAX, each reached through a link `h`.
+    let name = "d".repeat(200);
+    let mut deep = dir.path().join("deep");
+    std::fs::create_dir(&deep).unwrap();
+    for _ in 0..22 {
+        std::fs::create_dir(deep.join(&name)).unwrap();
+        std::os::unix::fs::symlink(&name, deep.join("h")).unwrap();
+        deep.push("h");
+    }
+    std::fs::write(deep.join("secret.md"), "outside").unwrap();
+    std::fs::remove_file(&file).unwrap();
+    std::os::unix::fs::symlink(deep.join("secret.md"), &file).unwrap();
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), "outside");
+    assert!(
+        std::fs::canonicalize(&file).is_err(),
+        "the real path resolved"
+    );
+    let target = dir.path().join("out").join("deep.md");
+    let (exit, io) = rig.run(&["notes", "export-markdown", &id, target.to_str().unwrap()]);
+    assert_eq!(exit, 1, "{}", io.out);
+    assert!(io.err.starts_with("File name too long"), "{}", io.err);
+    assert!(
+        io.err.ends_with(&format!(
+            ", copyfile '{}' -> '{}'",
+            file.display(),
+            target.display()
+        )),
+        "{}",
+        io.err
+    );
+    assert!(!target.parent().unwrap().exists());
+}
+
+/// The copy reads the note file through the reader's open, so a note file with a second hard
+/// link (here one outside the vault) is refused in the words `notes get` refuses it with.
+#[test]
+fn an_export_does_not_copy_a_note_file_with_another_hard_link() {
+    let dir = tempfile::tempdir().unwrap();
+    let rig = Rig::new(dir.path());
+    let (id, file) = rig.create("Linked", "body");
+    std::fs::hard_link(&file, dir.path().join("second.md")).unwrap();
+    let target = dir.path().join("out").join("linked.md");
+    let (exit, io) = rig.run(&["notes", "export-markdown", &id, target.to_str().unwrap()]);
+    assert_eq!(exit, 1, "{}", io.out);
+    let reason = "note file has another hard link, which MemryNote does not open; copy it to a new file to use it";
+    assert_eq!(
+        io.err,
+        format!(
+            "{reason}, copyfile '{}' -> '{}'",
+            file.display(),
+            target.display()
+        )
+    );
+    assert!(!target.parent().unwrap().exists());
+    let (exit, io) = rig.run(&["notes", "get", &id]);
+    assert_eq!(exit, 1);
+    assert!(
+        io.err.starts_with(&format!("{reason}, open '")),
+        "{}",
+        io.err
+    );
+}
+
+/// A missing file keeps the CLI's copyfile error without leaving a folder behind.
+#[test]
+fn an_export_of_a_missing_note_file_makes_no_folder() {
+    let dir = tempfile::tempdir().unwrap();
+    let rig = Rig::new(dir.path());
+    let (id, file) = rig.create("Gone", "body");
+    std::fs::remove_file(&file).unwrap();
+    let target = dir.path().join("out").join("gone.md");
+    let (exit, io) = rig.run(&["notes", "export-markdown", &id, target.to_str().unwrap()]);
+    assert_eq!(exit, 1, "{}", io.out);
+    assert_eq!(
+        io.err,
+        format!(
+            "ENOENT: no such file or directory, copyfile '{}' -> '{}'",
+            file.display(),
+            target.display()
+        )
+    );
+    assert!(!target.parent().unwrap().exists());
+}
+
+/// A note file inside the vault is copied byte for byte over whatever the target held, with its
+/// mode on Unix, as `fs.copyFile` copies it.
+#[test]
+fn an_export_copies_the_note_file_and_its_mode() {
+    let dir = tempfile::tempdir().unwrap();
+    let rig = Rig::new(dir.path());
+    let (id, file) = rig.create("Kept", "body\r\nline \u{1F600}");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o600)).unwrap();
+    }
+    let target = dir.path().join("out").join("kept.md");
+    std::fs::create_dir(target.parent().unwrap()).unwrap();
+    std::fs::write(&target, "x".repeat(4096)).unwrap();
+    let copied = rig.export("export-markdown", &id, "out/kept.md", &[]);
+    assert_eq!(copied.as_bytes(), std::fs::read(&file).unwrap());
+    let same = rig.export("export-markdown", &id, file.to_str().unwrap(), &[]);
+    assert_eq!(
+        same, copied,
+        "exporting onto the source must not truncate it"
+    );
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = std::fs::metadata(&target).unwrap().permissions().mode();
+        assert_eq!(mode & 0o777, 0o600);
+    }
+}
+
+/// Deny chmod only on the disposable target so a later correction cannot hide its creation mode.
+#[cfg(target_os = "macos")]
+#[test]
+fn markdown_export_creates_a_private_file_before_setting_permissions() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let dir = tempfile::tempdir().unwrap();
+    let rig = Rig::new(dir.path());
+    let (id, file) = rig.create("Private", "body");
+    std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o400)).unwrap();
+    let target = dir.path().canonicalize().unwrap().join("private.md");
+    let out = std::process::Command::new("/usr/bin/sandbox-exec")
+        .arg("-D")
+        .arg(format!("TARGET={}", target.display()))
+        .args([
+            "-p",
+            r#"(version 1)(allow default)(deny file-write-mode (literal (param "TARGET")))"#,
+        ])
+        .arg(env!("CARGO_BIN_EXE_memrynote-cli"))
+        .env("MEMRY_APP_DATA_DIR", dir.path().join("appdata"))
+        .env("MEMRY_ELECTRON_PROFILE_DIR", dir.path().join("profile"))
+        .arg("--vault")
+        .arg(&rig.vault)
+        .args(["notes", "export-markdown", &id])
+        .arg(&target)
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(1), "{out:?}");
+    assert!(
+        String::from_utf8_lossy(&out.stderr).contains("EPERM"),
+        "{out:?}"
+    );
+    assert_eq!(
+        target.metadata().unwrap().permissions().mode() & 0o777,
+        0o400
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn markdown_export_streams_to_a_fifo_without_changing_its_mode() {
+    use std::io::Read;
+    use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+
+    let dir = tempfile::tempdir().unwrap();
+    let rig = Rig::new(dir.path());
+    let (id, file) = rig.create("Pipe", "body");
+    let target = dir.path().join("output.fifo");
+    assert!(
+        std::process::Command::new("mkfifo")
+            .arg(&target)
+            .status()
+            .unwrap()
+            .success()
+    );
+    std::fs::set_permissions(&target, std::fs::Permissions::from_mode(0o600)).unwrap();
+    std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o400)).unwrap();
+    let mut reader = std::fs::File::options()
+        .read(true)
+        .custom_flags(libc::O_NONBLOCK)
+        .open(&target)
+        .unwrap();
+    let (exit, io) = rig.run(&["notes", "export-markdown", &id, target.to_str().unwrap()]);
+    assert_eq!(exit, 0, "{}", io.err);
+    let mut bytes = Vec::new();
+    reader.read_to_end(&mut bytes).unwrap();
+    assert_eq!(bytes, std::fs::read(file).unwrap());
+    assert_eq!(
+        target.metadata().unwrap().permissions().mode() & 0o777,
+        0o600
+    );
 }
