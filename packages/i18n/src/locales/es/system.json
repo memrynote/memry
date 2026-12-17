@@ -153,6 +153,14 @@
     "completedKept": {
       "body": "Tus notas, ajustes e inicio de sesión ya están en esta versión de MemryNote. Los datos de la app anterior siguen intactos en {path}.\n\n{count, plural, one {Esta bóveda conserva la copia que se movió antes, porque MemryNote ya la abrió:} many {Estas bóvedas conservan la copia que se movió antes, porque MemryNote ya las abrió:} other {Estas bóvedas conservan la copia que se movió antes, porque MemryNote ya las abrió:}}\n{vaults}\n\nLos cambios hechos después en la app anterior de MemryNote no se movieron. Siguen ahí: vuelve a hacerlos en MemryNote."
     },
+    "completedPartial": {
+      "omitted": "No se importaron algunos datos de estas categorías:\n{categories}",
+      "held": "Se importaron algunos lienzos, pero son demasiado grandes para sincronizarlos.",
+      "metadata": "Metadatos",
+      "calendar": "Calendario",
+      "navigation": "Navegación",
+      "settings": "Ajustes"
+    },
     "notice": {
       "title": "Cambios hechos en la app anterior",
       "body": "Una bóveda cambió en la app anterior de MemryNote después de pasar a esta versión. Esos cambios no están aquí: siguen en los datos de la app anterior, en {path}. Los cambios sincronizados llegan por la sincronización."
