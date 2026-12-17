@@ -337,7 +337,7 @@ test('a third failed install of the same release offers the manual installer', a
   await expect(page.getByRole('button', { name: `Download ${VERSION} manually` })).toBeVisible()
 })
 
-test('a build still running after its own install offers the manual installer', async ({
+test('a failed install can retry the download with automatic downloads off', async ({
   app,
   page
 }) => {
@@ -359,6 +359,24 @@ test('a build still running after its own install offers the manual installer', 
   await expect(page.getByText(`MemryNote couldn't finish installing ${VERSION}`)).toBeVisible()
   await expect(page.getByRole('button', { name: `Download ${VERSION} manually` })).toBeVisible()
   expect(existsSync(marker)).toBe(false)
+  expect((await state(page)).autoDownloadEnabled).toBe(false)
+
+  await script(app, page, [available])
+  const recovery = page.getByRole('dialog', {
+    name: `MemryNote couldn't finish installing ${VERSION}`
+  })
+  await recovery.getByRole('button', { name: 'Try again' }).click()
+
+  const restartNow = recovery.getByRole('button', { name: 'Restart now' })
+  await expect(restartNow).toBeVisible()
+  await expect(recovery.getByRole('button', { name: `Download ${VERSION} manually` })).toBeVisible()
+  expect((await state(page)).autoDownloadEnabled).toBe(false)
+  expect(applies(appDataDir)).toEqual([])
+
+  // The app can exit before WebDriver receives the click reply.
+  await restartNow.click().catch(() => undefined)
+  await waitForExit(app)
+  expect(applies(appDataDir)).toEqual([{ silent: true, restart: true }])
 })
 
 // An installer started while the OS session ends is killed after it removed the old install
