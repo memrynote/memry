@@ -83,6 +83,7 @@ export function watchAltMenu(
   let altDown = false
   let chord = false
   let barShown = false
+  let focusEpoch = 0
 
   const toggle = (): void => {
     void report
@@ -91,6 +92,16 @@ export function watchAltMenu(
         barShown = shown
       })
       .catch((error: unknown) => log.warn('the menu did not toggle', error))
+  }
+
+  // Bubble past the recorder and focused widgets, then let later window listeners
+  // (including rebound commands) claim the key before opening a native popup.
+  const onF10 = (raw: Event): void => {
+    if (!isBareKey(raw, 'F10')) return
+    const epoch = focusEpoch
+    setTimeout(() => {
+      if (epoch === focusEpoch && !raw.defaultPrevented) toggle()
+    }, 0)
   }
 
   const onKeyDown = (raw: Event): void => {
@@ -103,11 +114,6 @@ export function watchAltMenu(
       return
     }
     if (altDown) chord = true
-    if (report.toggleOnF10 && isBareKey(raw, 'F10')) {
-      raw.preventDefault()
-      toggle()
-      return
-    }
     const keys = report.shortcut
     const shortcut = keys && raw instanceof KeyboardEvent ? keys.of(raw) : null
     if (keys && shortcut) {
@@ -136,16 +142,20 @@ export function watchAltMenu(
     if (altDown) chord = true
   }
   const onBlur = (): void => {
+    focusEpoch++
     altDown = false
     barShown = false
   }
 
   host.addEventListener('keydown', onKeyDown, true)
+  if (report.toggleOnF10) host.addEventListener('keydown', onF10)
   host.addEventListener('keyup', onKeyUp, true)
   host.addEventListener('mousedown', cancel, true)
   host.addEventListener('blur', onBlur)
   return () => {
+    focusEpoch++
     host.removeEventListener('keydown', onKeyDown, true)
+    if (report.toggleOnF10) host.removeEventListener('keydown', onF10)
     host.removeEventListener('keyup', onKeyUp, true)
     host.removeEventListener('mousedown', cancel, true)
     host.removeEventListener('blur', onBlur)
