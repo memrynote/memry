@@ -88,6 +88,7 @@ final class DeviceLinkingViewModel {
     /// the screen or holds the camera. The scan keeps running and picks up
     /// when the camera is back; the screen says why and offers the code field.
     private(set) var cameraInterruption: CameraInterruption?
+    private(set) var preview: CameraPreview?
     /// What the user pastes when the camera cannot be used. First-class: the
     /// simulator and CI have no camera at all (research R13).
     var typedPayload = ""
@@ -99,6 +100,7 @@ final class DeviceLinkingViewModel {
     private let now: @Sendable () -> Date
     private let notifications: NotificationCenter
     private var pollTask: Task<Void, Never>?
+    private var cameraTask: Task<String, any Error>?
 
     init(
         link: any DeviceLinkProtocol,
@@ -114,6 +116,12 @@ final class DeviceLinkingViewModel {
         self.secureStore = secureStore
         self.executor = executor
         self.now = now
+        (capture as? QRCodeScanner)?.onPreview { [weak self] preview in
+            Task { @MainActor in
+                guard self?.phase == .scanning else { return }
+                self?.preview = preview
+            }
+        }
     }
 
     // MARK: - What the screens show
@@ -187,22 +195,28 @@ final class DeviceLinkingViewModel {
     func scanWithCamera() async {
         guard !isWorking, phase != .alreadyLinked else { return }
         error = nil
-        switch await capture.requestPermission() {
-        case .granted: break
-        case .restricted: return record(CaptureError.Restricted, phase: .idle)
-        case .denied, .notAsked: return record(CaptureError.NotPermitted, phase: .idle)
-        }
-        cameraInterruption = nil
         phase = .scanning
+        cameraInterruption = nil
         let observers = CameraInterruption.observe(in: notifications) { [weak self] in self?.cameraInterruption = $0 }
-        let scanned: Result<String, any Error>
-        do {
-            scanned = .success(try await capture.scan())
-        } catch {
-            scanned = .failure(error)
+        let task = Task { [capture] in
+            let permission = await capture.requestPermission()
+            guard !Task.isCancelled else { throw CaptureError.Cancelled }
+            switch permission {
+            case .granted: return try await capture.scan()
+            case .restricted: throw CaptureError.Restricted
+            case .denied, .notAsked: throw CaptureError.NotPermitted
+            }
         }
+        cameraTask = task
+        let scanned = await task.result
+        cameraTask = nil
         observers.forEach(notifications.removeObserver)
         cameraInterruption = nil
+        preview = nil
+        if task.isCancelled {
+            phase = .idle
+            return
+        }
         switch scanned {
         case let .success(payload): await submit(payload)
         case let .failure(error): record(error, phase: .idle)
@@ -214,6 +228,7 @@ final class DeviceLinkingViewModel {
     /// decision is not news.
     func stopScanning() {
         guard phase == .scanning else { return }
+        cameraTask?.cancel()
         capture.cancel()
     }
 

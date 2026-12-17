@@ -16,11 +16,6 @@ import SwiftUI
 // from "a profile controls this and you cannot"; neither can render as "no
 // code found", because the scan is never started.
 //
-// **There is no viewfinder, and that is a gap rather than a choice.** T146's
-// seam exposes `scan()` and nothing else — no `AVCaptureVideoPreviewLayer`,
-// no preview view — so this screen can say the camera is running but cannot
-// show what it sees. Reported to the orchestrator.
-//
 // Logical leading/trailing only, semantic fonts, every value from `Tokens`.
 
 struct QRLinkView: View {
@@ -41,6 +36,7 @@ struct QRLinkView: View {
         }
         .calmAnimation(.normal, value: model.phase)
         .task { model.begin() }
+        .onDisappear { model.stopScanning() }
     }
 
     private var scanScreen: some View {
@@ -98,6 +94,13 @@ struct QRLinkView: View {
         VStack(alignment: .leading, spacing: Tokens.Space.medium) {
             switch model.phase {
             case .scanning:
+                if let preview = model.preview {
+                    CameraViewfinder(preview: preview)
+                        .aspectRatio(1, contentMode: .fit)
+                        .frame(maxWidth: .infinity)
+                        .clipShape(RoundedRectangle(cornerRadius: Tokens.Radius.card))
+                        .accessibilityLabel("Camera viewfinder")
+                }
                 // Words, not a bare spinner, and a Stop that stops something
                 // real: this is the shell's own call, so cancelling it is
                 // honest. The core's `scan` is a different case — see below.
