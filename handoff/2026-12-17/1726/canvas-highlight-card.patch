@@ -1,0 +1,1052 @@
+diff --git a/apps/desktop-tauri/src/renderer/src/pages/canvas/canvas-editor.test.tsx b/apps/desktop-tauri/src/renderer/src/pages/canvas/canvas-editor.test.tsx
+index ca31ee0..f8be962 100644
+--- a/apps/desktop-tauri/src/renderer/src/pages/canvas/canvas-editor.test.tsx
++++ b/apps/desktop-tauri/src/renderer/src/pages/canvas/canvas-editor.test.tsx
+@@ -25,6 +25,13 @@ import { mindMapDestinations } from '@/components/note/mind-map/mind-map-destina
+ import { mintSnapshotElements } from '@/components/note/mind-map/mind-map-snapshot'
+ import type { MindMapBoxElement, MindMapElement } from '@/components/note/mind-map/mind-map-types'
+ import { CanvasEditor } from './canvas-editor'
++import { PdfWorkspaceContext } from '@/components/viewers/pdf-workspace-context'
++import {
++  createPdfAnnotationStore,
++  type PdfAnnotationApi
++} from '@/components/viewers/pdf-annotation-store'
++import { createPdfInsertHandoff } from '@/components/note/content-area/pdf-highlight-insert'
++import { makePdfHighlightCard } from './canvas-pdf-highlight-card'
+ import { clearCardTitleCache } from './canvas-link-target-title'
+ import { resetTooLargeNotices } from './canvas-too-large-notice'
+ 
+@@ -48,6 +55,31 @@ function installWindowApi(): void {
+   }
+ }
+ 
++const pdfAddress = {
++  sourceNoteId: 'pdf-0123456789abcdef0123456789abcdef',
++  highlightId: 'ph-abcdefghijklmnopqrstuvwxyz'
++}
++const pdfHref = `memry://note/${pdfAddress.sourceNoteId}#^${pdfAddress.highlightId}`
++
++function pdfWorkspace(resolve: PdfAnnotationApi['resolve']) {
++  const api: PdfAnnotationApi = {
++    resolve,
++    capture: vi.fn(),
++    read: vi.fn(),
++    forNote: vi.fn(),
++    create: vi.fn(),
++    recolor: vi.fn(),
++    delete: vi.fn()
++  }
++  const active = () => true
++  return {
++    api,
++    store: createPdfAnnotationStore(api, { active }),
++    handoff: createPdfInsertHandoff(api, active),
++    version: 0
++  }
++}
++
+ const mocks = vi.hoisted(() => ({
+   update: vi.fn(),
+   toastSuccess: vi.fn(),
+@@ -909,6 +941,52 @@ describe('CanvasEditor link opening', () => {
+     expect(mocks.toastError).toHaveBeenCalledWith('canvas.link.itemMissing')
+   })
+ 
++  it('routes the native PDF card link through the exact workspace resolver, then falls back if missing', async () => {
++    vi.stubEnv('VITE_MEMRY_E2E', '1')
++    const resolve = vi
++      .fn<PdfAnnotationApi['resolve']>()
++      .mockResolvedValueOnce({
++        target: { kind: 'note', noteId: 'verified-pdf-file' },
++        snapshot: {
++          sourceNoteId: pdfAddress.sourceNoteId,
++          revision: 'a'.repeat(64),
++          scope: 'fixture-scope',
++          byteLength: 50,
++          unresolved: [],
++          linkedNotes: [],
++          highlights: [
++            {
++              id: pdfAddress.highlightId,
++              color: 'yellow',
++              anchor: { page: 2, quote: 'target', prefix: '', suffix: '', rects: [] }
++            }
++          ]
++        }
++      })
++      .mockResolvedValueOnce(null)
++    try {
++      render(
++        <PdfWorkspaceContext.Provider value={pdfWorkspace(resolve)}>
++          <CanvasEditor canvasId="c1" initialSha256={null} initialUpdatedAt={1} initialScene="" />
++        </PdfWorkspaceContext.Provider>
++      )
++      expect(clickLink(pdfHref).defaultPrevented).toBe(true)
++      await act(async () => {})
++      expect(resolve).toHaveBeenCalledExactlyOnceWith(pdfAddress.sourceNoteId)
++      expect(mocks.openTab).toHaveBeenLastCalledWith(
++        expect.objectContaining({ type: 'file', entityId: 'verified-pdf-file' })
++      )
++      clickLink(pdfHref)
++      await act(async () => {})
++      expect(mocks.openTab).toHaveBeenLastCalledWith(
++        expect.objectContaining({ type: 'note', entityId: pdfAddress.sourceNoteId })
++      )
++      expect(mocks.noteGet).not.toHaveBeenCalled()
++    } finally {
++      vi.unstubAllEnvs()
++    }
++  })
++
+   it('moves the viewport to an element link instead of reloading the app', () => {
+     render(<CanvasEditor canvasId="c1" initialSha256={null} initialUpdatedAt={1} initialScene="" />)
+ 
+@@ -992,6 +1070,36 @@ describe('CanvasEditor link picker', () => {
+     expect(mocks.toastError).not.toHaveBeenCalled()
+   })
+ 
++  it('will not replace a PDF card identity even if it took over an open picker target', () => {
++    vi.stubEnv('VITE_MEMRY_E2E', '1')
++    try {
++      mocks.api.elements = [{ id: 'shape-1', type: 'rectangle' }]
++      mocks.api.selectedElementIds = { 'shape-1': true }
++      const { container } = render(
++        <PdfWorkspaceContext.Provider value={pdfWorkspace(async () => null)}>
++          <CanvasEditor canvasId="c1" initialSha256={null} initialUpdatedAt={1} initialScene="" />
++        </PdfWorkspaceContext.Provider>
++      )
++      pressShortcut(container)
++      expect(mocks.linkDialogProps.open).toBe(true)
++      mocks.api.elements = [
++        {
++          ...makePdfHighlightCard(pdfAddress, { x: 150, y: 76 }),
++          id: 'shape-1'
++        }
++      ]
++      act(() => {
++        const onPick = mocks.linkDialogProps.onPick
++        if (typeof onPick !== 'function') throw new Error('missing link picker')
++        onPick('memry://note/other')
++      })
++      expect(mocks.toastError).toHaveBeenCalledWith('canvas.link.cardsCannotLink')
++      expect(mocks.updateScene).not.toHaveBeenCalled()
++    } finally {
++      vi.unstubAllEnvs()
++    }
++  })
++
+   it('refuses to guess which of several selected shapes to link', () => {
+     mocks.api.elements = [
+       { id: 'shape-1', type: 'rectangle' },
+diff --git a/apps/desktop-tauri/src/renderer/src/pages/canvas/canvas-editor.tsx b/apps/desktop-tauri/src/renderer/src/pages/canvas/canvas-editor.tsx
+index 80ce4a4..75850d2 100644
+--- a/apps/desktop-tauri/src/renderer/src/pages/canvas/canvas-editor.tsx
++++ b/apps/desktop-tauri/src/renderer/src/pages/canvas/canvas-editor.tsx
+@@ -89,6 +89,11 @@ import { InsideCanvasSurfaceContext } from './canvas-surface-context'
+ import { CanvasClusterSuggest } from './canvas-cluster-suggest'
+ import { useAISettingsContext } from '@/contexts/ai-settings-context'
+ import { openLink } from '@/lib/external-link-guard'
++import { usePdfWorkspace } from '@/components/viewers/pdf-workspace-context'
++import { parsePdfHighlightHref } from '@/lib/pdf-highlight-link'
++import { followPdfHighlight } from '@/lib/pdf-highlight-navigation'
++import { hasPdfHighlightIdentity } from './canvas-pdf-highlight-card'
++import { CanvasPdfHighlightLayer } from './canvas-pdf-highlight-layer'
+ 
+ const log = createLogger('SpatialCanvas')
+ 
+@@ -174,6 +179,10 @@ export const CanvasEditor = ({
+   const { t } = useT('common')
+   const { resolvedTheme } = useTheme()
+   const { openTab } = useTabActions()
++  const annotationWorkspace = usePdfWorkspace()
++  const pdfWorkspace = import.meta.env.VITE_MEMRY_E2E === '1' ? annotationWorkspace : null
++  const pdfStore = pdfWorkspace?.store
++  const protectPdfCards = pdfStore !== undefined
+   const apiRef = useRef<ExcalidrawImperativeAPI | null>(null)
+   const wrapperRef = useRef<HTMLDivElement>(null)
+   const [api, setApi] = useState<ExcalidrawImperativeAPI | null>(null)
+@@ -181,6 +190,7 @@ export const CanvasEditor = ({
+   const [linkTargetId, setLinkTargetId] = useState<string | null>(null)
+   const [layoutOpen, setLayoutOpen] = useState(false)
+   const openAddCardRef = useRef<(() => void) | null>(null)
++  const notifyPdfCardMutation = useCallback(() => persisterRef.current?.notifyChange(), [])
+   /** Latched while Excalidraw's own link editor is being intercepted. */
+   const linkEditorHandledRef = useRef(false)
+   /** Card titles already resolved for the link bubble, so relabels are stable. */
+@@ -838,6 +848,12 @@ export const CanvasEditor = ({
+    */
+   const openMemryTarget = useCallback(
+     async (href: string): Promise<void> => {
++      if (
++        pdfStore &&
++        parsePdfHighlightHref(href) &&
++        (await followPdfHighlight(href, { store: pdfStore, open: openTab }))
++      )
++        return
+       const parsed = parseMemryHref(href)
+       if (!parsed) return
+ 
+@@ -865,7 +881,7 @@ export const CanvasEditor = ({
+ 
+       openTab(heading ? { ...tab, viewState: { ...tab.viewState, headingText: heading } } : tab)
+     },
+-    [openTab, t]
++    [openTab, pdfStore, t]
+   )
+ 
+   /**
+@@ -925,7 +941,7 @@ export const CanvasEditor = ({
+     const canvasApi = apiRef.current
+     if (!canvasApi) return
+ 
+-    const target = resolveLinkTarget(canvasApi)
++    const target = resolveLinkTarget(canvasApi, protectPdfCards)
+     if (target.kind !== 'shape') {
+       toast.error(
+         target.kind === 'card' ? t('canvas.link.cardsCannotLink') : t('canvas.link.selectOneShape')
+@@ -935,7 +951,7 @@ export const CanvasEditor = ({
+ 
+     setLinkTargetId(target.elementId)
+     setLinkPickerOpen(true)
+-  }, [t])
++  }, [protectPdfCards, t])
+ 
+   /** Writes the chosen item's href onto the shape the picker was opened for. */
+   const applyLink = useCallback(
+@@ -945,12 +961,18 @@ export const CanvasEditor = ({
+       if (!canvasApi || !targetId) return
+ 
+       const elements = canvasApi.getSceneElements()
+-      if (!elements.some((el) => el.id === targetId)) {
++      const target = elements.find((el) => el.id === targetId)
++      if (!target) {
+         // Deleted while the picker was open.
+         toast.error(t('canvas.link.elementMissing'))
+         return
+       }
+ 
++      // A taken-in scene can change a shape while the picker is open.
++      if (protectPdfCards && hasPdfHighlightIdentity(target)) {
++        toast.error(t('canvas.link.cardsCannotLink'))
++        return
++      }
+       canvasApi.updateScene({
+         elements: elements.map((el) => (el.id === targetId ? { ...el, link: href } : el)),
+         captureUpdate: CaptureUpdateAction.IMMEDIATELY
+@@ -960,7 +982,7 @@ export const CanvasEditor = ({
+       persisterRef.current?.notifyChange()
+       toast.success(t('canvas.link.linked'))
+     },
+-    [linkTargetId, t]
++    [linkTargetId, protectPdfCards, t]
+   )
+ 
+   /**
+@@ -1146,6 +1168,17 @@ export const CanvasEditor = ({
+                 where the library would paint a glyph on every one of them; this
+                 is the affordance they carry instead. */}
+             <CanvasNodeLinkLayer excalidrawAPI={api} wrapperRef={wrapperRef} onOpen={openHref} />
++            {!embedded && pdfWorkspace && (
++              <CanvasPdfHighlightLayer
++                api={api}
++                wrapperRef={wrapperRef}
++                resolve={pdfWorkspace.api.resolve}
++                projection={pdfWorkspace}
++                editable={!viewMode}
++                onOpen={openHref}
++                onSceneMutated={notifyPdfCardMutation}
++              />
++            )}
+             {embedded ? null : (
+               <CanvasCommandOwner
+                 openAddCardRef={openAddCardRef}
+diff --git a/apps/desktop-tauri/src/renderer/src/pages/canvas/canvas-link-target.test.ts b/apps/desktop-tauri/src/renderer/src/pages/canvas/canvas-link-target.test.ts
+index 38b2911..b58349b 100644
+--- a/apps/desktop-tauri/src/renderer/src/pages/canvas/canvas-link-target.test.ts
++++ b/apps/desktop-tauri/src/renderer/src/pages/canvas/canvas-link-target.test.ts
+@@ -1,10 +1,11 @@
+ import { describe, expect, it } from 'vitest'
+ import type { ExcalidrawImperativeAPI } from '@excalidraw/excalidraw/types'
+ import { resolveLinkTarget } from './canvas-link-target'
++import { makePdfHighlightCard } from './canvas-pdf-highlight-card'
+ 
+ function sceneWith(
+   selected: string[],
+-  elements: { id: string; customData?: { entityType?: string } }[]
++  elements: { id: string; customData?: Record<string, unknown> }[]
+ ): ExcalidrawImperativeAPI {
+   return {
+     getAppState: () => ({
+@@ -36,4 +37,26 @@ describe('resolveLinkTarget', () => {
+     const card = { id: 'c', customData: { entityType: 'note' } }
+     expect(resolveLinkTarget(sceneWith(['c'], [card]))).toEqual({ kind: 'card' })
+   })
++
++  it('blocks the test-only PDF card identity, but not an ordinary linked rectangle', () => {
++    const card = {
++      id: 'pdf',
++      ...makePdfHighlightCard(
++        {
++          sourceNoteId: 'pdf-ref',
++          highlightId: 'ph-abcdefghijklmnopqrstuvwxyz'
++        },
++        { x: 0, y: 0 }
++      )
++    }
++    expect(resolveLinkTarget(sceneWith(['pdf'], [card]), true)).toEqual({ kind: 'card' })
++    expect(resolveLinkTarget(sceneWith(['pdf'], [card]))).toEqual({
++      kind: 'shape',
++      elementId: 'pdf'
++    })
++    expect(resolveLinkTarget(sceneWith(['pdf'], [{ ...card, customData: {} }]), true)).toEqual({
++      kind: 'shape',
++      elementId: 'pdf'
++    })
++  })
+ })
+diff --git a/apps/desktop-tauri/src/renderer/src/pages/canvas/canvas-link-target.ts b/apps/desktop-tauri/src/renderer/src/pages/canvas/canvas-link-target.ts
+index 73f018a..96b828c 100644
+--- a/apps/desktop-tauri/src/renderer/src/pages/canvas/canvas-link-target.ts
++++ b/apps/desktop-tauri/src/renderer/src/pages/canvas/canvas-link-target.ts
+@@ -1,4 +1,5 @@
+ import type { ExcalidrawImperativeAPI } from '@excalidraw/excalidraw/types'
++import { hasPdfHighlightIdentity } from './canvas-pdf-highlight-card'
+ 
+ /** A scene element as this file reads it: cards carry `customData`. */
+ interface LinkableElement {
+@@ -21,17 +22,24 @@ export type LinkTarget =
+  * not look. Memry cards are excluded: a second, possibly different, link on
+  * one is a contradiction.
+  */
+-export function resolveLinkTarget(api: ExcalidrawImperativeAPI): LinkTarget {
++export function resolveLinkTarget(
++  api: ExcalidrawImperativeAPI,
++  protectPdfCards = false
++): LinkTarget {
+   const selectedIds = Object.entries(api.getAppState().selectedElementIds)
+     .filter(([, selected]) => selected)
+     .map(([id]) => id)
+   if (selectedIds.length !== 1) return { kind: 'none' }
+ 
++  const current = api.getSceneElements().find((el) => el.id === selectedIds[0])
+   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Excalidraw's element/appState types are wider than the structural subset this module reads, narrowed at the library boundary
+-  const element = api.getSceneElements().find((el) => el.id === selectedIds[0]) as
+-    | LinkableElement
+-    | undefined
++  const element = current as LinkableElement | undefined
+   if (!element) return { kind: 'none' }
+-  if (element.customData?.entityType) return { kind: 'card' }
++  if (
++    element.customData?.entityType ||
++    (protectPdfCards && current && hasPdfHighlightIdentity(current))
++  ) {
++    return { kind: 'card' }
++  }
+   return { kind: 'shape', elementId: element.id }
+ }
+diff --git a/apps/desktop-tauri/src/renderer/src/pages/canvas/canvas-pdf-highlight-card.test.ts b/apps/desktop-tauri/src/renderer/src/pages/canvas/canvas-pdf-highlight-card.test.ts
+new file mode 100644
+index 0000000..e070240
+--- /dev/null
++++ b/apps/desktop-tauri/src/renderer/src/pages/canvas/canvas-pdf-highlight-card.test.ts
+@@ -0,0 +1,81 @@
++import { describe, expect, it } from 'vitest'
++
++import { tabFromMemryHref } from '../../lib/memry-links'
++import { resolvePdfHighlightJump } from '../../lib/pdf-highlight-link'
++import { resolveCanvasLink } from './canvas-link-open'
++import { makePdfHighlightCard, readPdfHighlightCard } from './canvas-pdf-highlight-card'
++
++const address = {
++  sourceNoteId: 'pdf-0123456789abcdef0123456789abcdef',
++  highlightId: 'ph-abcdefghijklmnopqrstuvwxyz'
++}
++
++function placedCard() {
++  const skeleton = makePdfHighlightCard(address, { x: 150, y: 76 })
++  if (!skeleton) throw new Error('fixture address must be valid')
++  return { ...skeleton, id: 'element-1', angle: 0 }
++}
++
++describe('PDF highlight card scene reference', () => {
++  it('persists only the canonical link, a role marker and ordinary geometry', () => {
++    const card = placedCard()
++    const href = 'memry://note/pdf-0123456789abcdef0123456789abcdef#^ph-abcdefghijklmnopqrstuvwxyz'
++    expect(card.link).toBe(href)
++    expect(card.customData).toEqual({ memryCardRole: 'pdf-highlight' })
++    expect(card).toMatchObject({ type: 'rectangle', x: 0, y: 0, width: 300, height: 152 })
++    expect(card).not.toHaveProperty('quote')
++    expect(card).not.toHaveProperty('revision')
++    expect(card).not.toHaveProperty('scope')
++    expect(card.customData).not.toHaveProperty('entityType')
++
++    // A scene round-trip of the shape, not a mock claim that Excalidraw ran.
++    const roundTripped: typeof card = JSON.parse(JSON.stringify(card))
++    expect(readPdfHighlightCard(roundTripped)).toMatchObject({ address, href })
++    expect(resolveCanvasLink(href, 'tauri://localhost')).toEqual({ kind: 'memry', href })
++    expect(tabFromMemryHref(href)).toMatchObject({ type: 'note', entityId: address.sourceNoteId })
++  })
++
++  it('reads moved and rotated geometry without changing the highlight destination', () => {
++    const card = { ...placedCard(), x: 20, y: -8, width: 360, height: 200, angle: 0.5 }
++    expect(readPdfHighlightCard(card)).toMatchObject({
++      address,
++      elementId: 'element-1',
++      x: 20,
++      y: -8,
++      width: 360,
++      height: 200,
++      angle: 0.5
++    })
++  })
++
++  it('requires the shared live resolver before requesting a precise highlight jump', () => {
++    const ref = readPdfHighlightCard(placedCard())
++    if (!ref) throw new Error('fixture must produce a card reference')
++    expect(resolvePdfHighlightJump(ref.href, () => false, 1)).toBeNull()
++    expect(
++      resolvePdfHighlightJump(
++        ref.href,
++        (item) =>
++          item.sourceNoteId === address.sourceNoteId && item.highlightId === address.highlightId,
++        2
++      )
++    ).toEqual({ ...address, token: 2 })
++  })
++
++  it('leaves normal rectangles, unknown roles and deleted/invalid cards untouched', () => {
++    const card = placedCard()
++    expect(readPdfHighlightCard({ ...card, customData: undefined })).toBeNull()
++    expect(readPdfHighlightCard({ ...card, customData: { memryCardRole: 'other' } })).toBeNull()
++    expect(readPdfHighlightCard({ ...card, isDeleted: true })).toBeNull()
++    expect(readPdfHighlightCard({ ...card, type: 'diamond' })).toBeNull()
++    expect(readPdfHighlightCard({ ...card, width: 0 })).toBeNull()
++    expect(readPdfHighlightCard({ ...card, link: 'memry://note/ordinary' })).toBeNull()
++  })
++
++  it('does not create a card for a noncanonical anchor or nonfinite drop coordinates', () => {
++    expect(
++      makePdfHighlightCard({ ...address, highlightId: 'ordinary-block' }, { x: 0, y: 0 })
++    ).toBeNull()
++    expect(makePdfHighlightCard(address, { x: Number.POSITIVE_INFINITY, y: 0 })).toBeNull()
++  })
++})
+diff --git a/apps/desktop-tauri/src/renderer/src/pages/canvas/canvas-pdf-highlight-card.ts b/apps/desktop-tauri/src/renderer/src/pages/canvas/canvas-pdf-highlight-card.ts
+new file mode 100644
+index 0000000..de95cde
+--- /dev/null
++++ b/apps/desktop-tauri/src/renderer/src/pages/canvas/canvas-pdf-highlight-card.ts
+@@ -0,0 +1,122 @@
++import {
++  buildPdfHighlightHref,
++  parsePdfHighlightHref,
++  type PdfHighlightAddress
++} from '../../lib/pdf-highlight-link'
++
++export const PDF_HIGHLIGHT_DRAG_MIME = 'application/x-memry-pdf-highlight'
++const ROLE = 'pdf-highlight'
++const COLORS = ['yellow', 'green', 'blue', 'pink', 'purple'] as const
++const WIDTH = 300
++const HEIGHT = 152
++
++interface PdfHighlightRect {
++  x: number
++  y: number
++  width: number
++  height: number
++}
++
++interface CardIdentity {
++  type: string
++  isDeleted?: boolean
++  link?: string | null
++  customData?: Record<string, unknown> | null
++}
++
++interface SceneElement extends PdfHighlightRect, CardIdentity {
++  id: string
++  angle?: number
++}
++
++export type PdfHighlightCard = PdfHighlightRect & {
++  address: PdfHighlightAddress
++  elementId: string
++  href: string
++  angle: number
++}
++
++export function readHighlightDrop(href: string): PdfHighlightAddress | null {
++  if (href.length > 190) return null
++  const address = parsePdfHighlightHref(href)
++  return address && buildPdfHighlightHref(address) === href ? address : null
++}
++
++function cardAddress(shape: CardIdentity): PdfHighlightAddress | null {
++  return shape.type === 'rectangle' &&
++    !shape.isDeleted &&
++    shape.customData?.memryCardRole === ROLE &&
++    typeof shape.link === 'string'
++    ? readHighlightDrop(shape.link)
++    : null
++}
++
++export function hasPdfHighlightIdentity(shape: CardIdentity): boolean {
++  return cardAddress(shape) !== null
++}
++
++interface PreviewSnapshot {
++  sourceNoteId: string
++  unresolved: readonly string[]
++  highlights: readonly { id: string; color: string; anchor: { page: number; quote: string } }[]
++}
++
++/** Passive and display-only: a stale/missing/ambiguous anchor never finds a
++ * replacement. A click uses the existing independently verified navigator. */
++export function getCardPreview(
++  snapshot: PreviewSnapshot | null | undefined,
++  address: PdfHighlightAddress
++) {
++  if (
++    snapshot?.sourceNoteId !== address.sourceNoteId ||
++    snapshot.unresolved.includes(address.highlightId)
++  )
++    return null
++  const found = snapshot.highlights.find((highlight) => highlight.id === address.highlightId)
++  if (!found || !Number.isSafeInteger(found.anchor.page) || found.anchor.page < 1) return null
++  return {
++    page: found.anchor.page,
++    quote: found.anchor.quote.trim().slice(0, 600),
++    color: COLORS.find((color) => color === found.color)
++  }
++}
++
++/** Build an ordinary Excalidraw rectangle. The native link is the only stored
++ * identity; the role flag asks a current client to render a live preview. */
++export function makePdfHighlightCard(
++  address: PdfHighlightAddress,
++  center: { x: number; y: number }
++) {
++  const link = buildPdfHighlightHref(address)
++  if (!link || !Number.isFinite(center.x) || !Number.isFinite(center.y)) return null
++  return {
++    type: 'rectangle' as const,
++    x: center.x - WIDTH / 2,
++    y: center.y - HEIGHT / 2,
++    width: WIDTH,
++    height: HEIGHT,
++    strokeColor: '#ced4da',
++    backgroundColor: '#ffffff',
++    fillStyle: 'solid' as const,
++    strokeWidth: 1,
++    roughness: 0,
++    roundness: { type: 3 as const },
++    link,
++    customData: { memryCardRole: ROLE }
++  }
++}
++
++/** A syntactically valid candidate, not proof the source can be opened.
++ * The workspace resolver verifies the current vault and PDF on navigation. */
++export function readPdfHighlightCard(element: SceneElement): PdfHighlightCard | null {
++  const { x, y, width, height, angle = 0, link } = element
++  if (
++    ![x, y, width, height, angle].every(Number.isFinite) ||
++    width <= 0 ||
++    height <= 0 ||
++    typeof link !== 'string'
++  )
++    return null
++  const address = cardAddress(element)
++  return address ? { address, elementId: element.id, href: link, x, y, width, height, angle } : null
++}
+diff --git a/apps/desktop-tauri/src/renderer/src/pages/canvas/canvas-pdf-highlight-layer.test.tsx b/apps/desktop-tauri/src/renderer/src/pages/canvas/canvas-pdf-highlight-layer.test.tsx
+new file mode 100644
+index 0000000..f05524d
+--- /dev/null
++++ b/apps/desktop-tauri/src/renderer/src/pages/canvas/canvas-pdf-highlight-layer.test.tsx
+@@ -0,0 +1,191 @@
++import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
++import type { ExcalidrawImperativeAPI } from '@excalidraw/excalidraw/types'
++import { beforeEach, describe, expect, it, vi } from 'vitest'
++import type { PdfAnnotationApi, PdfSnapshot } from '@/components/viewers/pdf-annotation-store'
++import { CanvasPdfHighlightLayer } from './canvas-pdf-highlight-layer'
++import { makePdfHighlightCard, PDF_HIGHLIGHT_DRAG_MIME } from './canvas-pdf-highlight-card'
++
++vi.mock('@excalidraw/excalidraw', () => ({
++  CaptureUpdateAction: { IMMEDIATELY: 'IMMEDIATELY' },
++  convertToExcalidrawElements: (elements: object[]) =>
++    elements.map((element) => ({ ...element, id: 'placed-rectangle', angle: 0 })),
++  viewportCoordsToSceneCoords: (event: PointerEvent) => ({ x: event.clientX, y: event.clientY })
++}))
++vi.mock('@memry/i18n/renderer', () => ({
++  useT: () => ({ t: (key: string) => key })
++}))
++vi.mock('sonner', () => ({ toast: { error: vi.fn() } }))
++
++const sourceNoteId = 'pdf-0123456789abcdef0123456789abcdef'
++const highlightId = 'ph-abcdefghijklmnopqrstuvwxyz'
++const address = { sourceNoteId, highlightId }
++const href = `memry://note/${sourceNoteId}#^${highlightId}`
++const target = { kind: 'note' as const, noteId: 'fixture-note' }
++const snapshot: PdfSnapshot = {
++  sourceNoteId,
++  scope: 'fixture-open',
++  revision: 'a'.repeat(64),
++  byteLength: 50,
++  highlights: [
++    {
++      id: highlightId,
++      color: 'green',
++      anchor: {
++        page: 2,
++        quote: 'Exact repeated passage',
++        prefix: 'second ',
++        suffix: ' only',
++        rects: []
++      }
++    }
++  ],
++  unresolved: [],
++  linkedNotes: []
++}
++
++const wrapperRef = { current: document.createElement('div') }
++type Resolver = PdfAnnotationApi['resolve']
++
++function deferred() {
++  let deliver!: (value: Awaited<ReturnType<Resolver>>) => void
++  const promise = new Promise<Awaited<ReturnType<Resolver>>>((resolve) => {
++    deliver = resolve
++  })
++  return { promise, deliver }
++}
++
++function mountFixture(
++  resolve: Resolver = vi.fn(async () => ({ target, snapshot })),
++  existing = [] as object[]
++) {
++  const state = {
++    scrollX: 0,
++    scrollY: 0,
++    zoom: { value: 1 },
++    isLoading: false,
++    viewModeEnabled: false
++  }
++  const listeners = new Set<() => void>()
++  let elements = existing
++  const updateScene = vi.fn(({ elements: next }: { elements: object[] }) => {
++    elements = next
++    for (const listener of listeners) listener()
++  })
++  const api = {
++    updateScene,
++    getAppState: () => state,
++    getSceneElements: () => elements,
++    getSceneElementsIncludingDeleted: () => elements,
++    onChange(listener: () => void) {
++      listeners.add(listener)
++      return () => listeners.delete(listener)
++    }
++  } as unknown as ExcalidrawImperativeAPI
++  const onSceneMutated = vi.fn()
++  const onOpen = vi.fn()
++  const props = { api, wrapperRef, resolve, projection: {}, editable: true, onSceneMutated, onOpen }
++  const placed = render(<CanvasPdfHighlightLayer {...props} />, { container: wrapperRef.current })
++  function drop(text: string, type = PDF_HIGHLIGHT_DRAG_MIME) {
++    const event = new MouseEvent('drop', {
++      bubbles: true,
++      cancelable: true,
++      clientX: 150,
++      clientY: 76
++    })
++    Object.defineProperty(event, 'dataTransfer', {
++      value: { types: [type], getData: (candidate: string) => (candidate === type ? text : '') }
++    })
++    act(() => wrapperRef.current.dispatchEvent(event))
++    return event
++  }
++  return { ...placed, drop, props, state, updateScene, onSceneMutated, onOpen, listeners }
++}
++
++function existingCard(id = 'existing-card') {
++  const data = makePdfHighlightCard(address, { x: 150, y: 76 })
++  if (!data) throw new Error('invalid fixture')
++  return { ...data, id, angle: 0 }
++}
++
++beforeEach(() => {
++  document.body.appendChild(wrapperRef.current)
++})
++
++describe('test-only PDF highlight canvas layer', () => {
++  it('verifies a real drop request, persists only the reference in one undo step, and opens that URI', async () => {
++    const resolve = vi.fn<Resolver>(async () => ({ target, snapshot }))
++    const f = mountFixture(resolve, [{ id: 'old', isDeleted: true }])
++    expect(f.drop(href).defaultPrevented).toBe(true)
++    await waitFor(() => expect(f.updateScene).toHaveBeenCalledTimes(1))
++    const saved = f.updateScene.mock.calls[0][0]
++    expect(saved).toMatchObject({
++      captureUpdate: 'IMMEDIATELY',
++      elements: [
++        { id: 'old', isDeleted: true },
++        {
++          id: 'placed-rectangle',
++          type: 'rectangle',
++          link: href,
++          customData: { memryCardRole: 'pdf-highlight' }
++        }
++      ]
++    })
++    expect(JSON.stringify(saved)).not.toMatch(/Exact repeated passage|fixture-open|fixture-note/)
++    expect(f.onSceneMutated).toHaveBeenCalledTimes(1)
++    await screen.findByText('Exact repeated passage')
++    fireEvent.click(screen.getByTestId('canvas-pdf-highlight-open'))
++    expect(f.onOpen).toHaveBeenCalledExactlyOnceWith(href)
++    expect(resolve).toHaveBeenCalledWith(sourceNoteId)
++  })
++
++  it('ignores other drag payloads and rejects noncanonical and unresolved references', async () => {
++    const resolve = vi.fn<Resolver>(async () => ({
++      target,
++      snapshot: { ...snapshot, unresolved: [highlightId] }
++    }))
++    const f = mountFixture(resolve)
++    expect(f.drop(href, 'text/plain').defaultPrevented).toBe(false)
++    expect(f.drop(href.replace('#', '?label=fake#')).defaultPrevented).toBe(true)
++    expect(resolve).not.toHaveBeenCalled()
++    f.drop(href)
++    await act(async () => {})
++    expect(resolve).toHaveBeenCalledExactlyOnceWith(sourceNoteId)
++    expect(f.updateScene).not.toHaveBeenCalled()
++    expect(f.onSceneMutated).not.toHaveBeenCalled()
++  })
++
++  it('never writes an unresolved drop after view mode or after retirement', async () => {
++    const pending = deferred()
++    const f = mountFixture(() => pending.promise)
++    f.drop(href)
++    f.state.viewModeEnabled = true
++    await act(async () => pending.deliver({ target, snapshot }))
++    expect(f.updateScene).not.toHaveBeenCalled()
++
++    const closing = deferred()
++    f.state.viewModeEnabled = false
++    f.rerender(<CanvasPdfHighlightLayer {...f.props} resolve={() => closing.promise} />)
++    f.drop(href)
++    f.unmount()
++    await act(async () => closing.deliver({ target, snapshot }))
++    expect(f.listeners.size).toBe(0)
++    expect(f.updateScene).not.toHaveBeenCalled()
++  })
++
++  it('loads one source for sibling cards and hides a retired projection before late results', async () => {
++    const old = deferred()
++    const resolve = vi.fn<Resolver>(() => old.promise)
++    const f = mountFixture(resolve, [existingCard('a'), existingCard('b')])
++    await waitFor(() => expect(resolve).toHaveBeenCalledExactlyOnceWith(sourceNoteId))
++    const missing = vi.fn<Resolver>(async () => null)
++    f.rerender(<CanvasPdfHighlightLayer {...f.props} resolve={missing} projection={{}} />)
++    await waitFor(() =>
++      expect(screen.getAllByText('pdfAnnotations.passageUnavailable')).toHaveLength(2)
++    )
++    await act(async () => old.deliver({ target, snapshot }))
++    expect(screen.queryByText('Exact repeated passage')).toBeNull()
++    fireEvent.click(screen.getAllByTestId('canvas-pdf-highlight-open')[0])
++    expect(f.onOpen).toHaveBeenCalledExactlyOnceWith(href)
++    expect(f.updateScene).not.toHaveBeenCalled()
++  })
++})
+diff --git a/apps/desktop-tauri/src/renderer/src/pages/canvas/canvas-pdf-highlight-layer.tsx b/apps/desktop-tauri/src/renderer/src/pages/canvas/canvas-pdf-highlight-layer.tsx
+new file mode 100644
+index 0000000..4cf4e1f
+--- /dev/null
++++ b/apps/desktop-tauri/src/renderer/src/pages/canvas/canvas-pdf-highlight-layer.tsx
+@@ -0,0 +1,288 @@
++import { useEffect, useRef, useState, type RefObject } from 'react'
++import {
++  CaptureUpdateAction,
++  convertToExcalidrawElements,
++  viewportCoordsToSceneCoords
++} from '@excalidraw/excalidraw'
++import type { ExcalidrawImperativeAPI } from '@excalidraw/excalidraw/types'
++import { useT } from '@memry/i18n/renderer'
++import { toast } from 'sonner'
++import type { PdfAnnotationApi } from '@/components/viewers/pdf-annotation-store'
++import { getVaultSwitchState } from '@/lib/vault-switch-state'
++import { useVaultWorkspaceLifecycle } from '@/lib/vault-workspace-lifecycle'
++import { overlayTransform, viewportSceneRect } from './canvas-cards'
++import {
++  PDF_HIGHLIGHT_DRAG_MIME,
++  getCardPreview,
++  makePdfHighlightCard,
++  readHighlightDrop,
++  readPdfHighlightCard,
++  type PdfHighlightCard
++} from './canvas-pdf-highlight-card'
++
++const MAX_PREVIEWS = 12
++const MIN_PREVIEW_ZOOM = 0.4
++const MARK = {
++  yellow: 'bg-yellow-400',
++  green: 'bg-green-400',
++  blue: 'bg-blue-400',
++  pink: 'bg-pink-400',
++  purple: 'bg-purple-400'
++} as const
++
++interface Props {
++  api: ExcalidrawImperativeAPI
++  wrapperRef: RefObject<HTMLDivElement | null>
++  resolve: PdfAnnotationApi['resolve']
++  projection: object
++  editable: boolean
++  onOpen(href: string): void
++  onSceneMutated(): void
++}
++
++/** E2E-only sibling of the normal entity-card layer. No editor or PDF.js is
++ * mounted per card; the scene rectangle remains the only geometry owner. */
++export function CanvasPdfHighlightLayer({
++  api,
++  wrapperRef,
++  resolve,
++  projection,
++  editable,
++  onOpen,
++  onSceneMutated
++}: Props) {
++  const { t } = useT('notes')
++  const { t: common } = useT('common')
++  const lifecycle = useVaultWorkspaceLifecycle()
++  const clipRef = useRef<HTMLDivElement>(null)
++  const layerRef = useRef<HTMLDivElement>(null)
++  const [cards, setCards] = useState<readonly PdfHighlightCard[]>([])
++  const [previews, setPreviews] = useState<{
++    projection: object
++    referenceKey: string
++    byLink: ReadonlyMap<string, ReturnType<typeof getCardPreview>>
++  }>()
++  // Only canonical links participate; moving rectangles or showing two cards
++  // of one highlight doesn't request a fresh snapshot.
++  const referenceKey = [...new Set(cards.map((card) => card.href))].sort().join('\n')
++
++  useEffect(() => {
++    const clip = clipRef.current
++    const layer = layerRef.current
++    if (!clip || !layer) return
++    let frame: number | undefined
++    let signature = ''
++    let size: { width: number; height: number } | undefined
++    const sync = () => {
++      const state = api.getAppState()
++      layer.style.transform = overlayTransform(state)
++      if (frame !== undefined) return
++      frame = requestAnimationFrame(() => {
++        frame = undefined
++        const state = api.getAppState()
++        size ??= { width: clip.clientWidth, height: clip.clientHeight }
++        const viewport = viewportSceneRect(state, size)
++        const next: PdfHighlightCard[] = []
++        if (state.zoom.value >= MIN_PREVIEW_ZOOM && !state.isLoading) {
++          // Walk front to back. Stop at the small mount/IPC budget, even on a
++          // scene with thousands of resolved reference rectangles.
++          const elements = api.getSceneElements()
++          for (let i = elements.length - 1; i >= 0 && next.length < MAX_PREVIEWS; i--) {
++            const e = elements[i]
++            const reach = Math.max(e.width, e.height)
++            if (
++              e.x + e.width + reach < viewport.minX ||
++              e.x - reach > viewport.maxX ||
++              e.y + e.height + reach < viewport.minY ||
++              e.y - reach > viewport.maxY
++            )
++              continue
++            const card = readPdfHighlightCard(e)
++            if (card) next.push(card)
++          }
++        }
++        next.reverse()
++        // React is not the camera owner. A pan inside the same visible set
++        // changes only the transform written above, not these children.
++        const key = JSON.stringify(next)
++        if (signature !== key) {
++          signature = key
++          setCards(next)
++        }
++      })
++    }
++    const off = api.onChange(sync)
++    const resize =
++      typeof ResizeObserver === 'undefined'
++        ? null
++        : new ResizeObserver(() => {
++            size = undefined
++            sync()
++          })
++    resize?.observe(clip)
++    sync()
++    return () => {
++      resize?.disconnect()
++      off()
++      if (frame !== undefined) cancelAnimationFrame(frame)
++    }
++  }, [api])
++
++  useEffect(() => {
++    if (!referenceKey) return
++    let retired = false
++    const requests = new Map<string, ReturnType<PdfAnnotationApi['resolve']>>()
++    const reads = referenceKey.split('\n').flatMap((link) => {
++      const address = readHighlightDrop(link)
++      if (!address) return []
++      let request = requests.get(address.sourceNoteId)
++      if (!request) {
++        request = resolve(address.sourceNoteId).catch(() => null)
++        requests.set(address.sourceNoteId, request)
++      }
++      return [request.then((result) => [link, getCardPreview(result?.snapshot, address)] as const)]
++    })
++    void Promise.all(reads).then((rows) => {
++      if (!retired && !lifecycle?.hidden && getVaultSwitchState().pending === null) {
++        setPreviews({ projection, referenceKey, byLink: new Map(rows) })
++      }
++    })
++    return () => {
++      retired = true
++    }
++  }, [resolve, projection, referenceKey, lifecycle])
++
++  useEffect(() => {
++    const wrapper = wrapperRef.current
++    if (!wrapper || !editable) return
++    let retired = false
++    const canWrite = () => {
++      const state = api.getAppState()
++      return (
++        !retired &&
++        !lifecycle?.hidden &&
++        getVaultSwitchState().pending === null &&
++        !state.isLoading &&
++        !state.viewModeEnabled
++      )
++    }
++    const claim = (event: DragEvent) => {
++      if (!event.dataTransfer?.types.includes(PDF_HIGHLIGHT_DRAG_MIME)) return null
++      // A foreign payload with ordinary URLs cannot fall into Excalidraw's
++      // generic link/file drop just because this specialized value was refused.
++      event.preventDefault()
++      event.stopImmediatePropagation()
++      return event.dataTransfer
++    }
++    const over = (event: DragEvent) => {
++      const transfer = claim(event)
++      if (transfer) transfer.dropEffect = canWrite() ? 'copy' : 'none'
++    }
++    const drop = (event: DragEvent) => {
++      const transfer = claim(event)
++      if (!transfer || !canWrite()) return
++      const address = readHighlightDrop(transfer.getData(PDF_HIGHLIGHT_DRAG_MIME))
++      if (!address) return
++      const point = viewportCoordsToSceneCoords(event, api.getAppState())
++      const skeleton = makePdfHighlightCard(address, point)
++      if (!skeleton) return
++      void resolve(address.sourceNoteId).then(
++        (result) => {
++          if (!canWrite()) return
++          if (!getCardPreview(result?.snapshot, address)) {
++            toast.error(t('pdfAnnotations.unavailable'))
++            return
++          }
++          const added = convertToExcalidrawElements([skeleton])
++          if (added.length !== 1 || readPdfHighlightCard(added[0])?.href !== skeleton.link) {
++            toast.error(common('canvas.actionFailed'))
++            return
++          }
++          api.updateScene({
++            elements: [...api.getSceneElementsIncludingDeleted(), ...added],
++            captureUpdate: CaptureUpdateAction.IMMEDIATELY
++          })
++          onSceneMutated()
++        },
++        () => {
++          if (canWrite()) toast.error(t('pdfAnnotations.unavailable'))
++        }
++      )
++    }
++    wrapper.addEventListener('dragover', over, true)
++    wrapper.addEventListener('drop', drop, true)
++    return () => {
++      retired = true
++      wrapper.removeEventListener('dragover', over, true)
++      wrapper.removeEventListener('drop', drop, true)
++    }
++  }, [api, common, editable, lifecycle, onSceneMutated, resolve, t, wrapperRef])
++
++  const byLink =
++    !lifecycle?.hidden &&
++    previews?.projection === projection &&
++    previews.referenceKey === referenceKey
++      ? previews.byLink
++      : undefined
++
++  return (
++    <div
++      ref={clipRef}
++      className="pointer-events-none absolute inset-0 overflow-hidden"
++      data-testid="canvas-pdf-highlight-layer"
++    >
++      <div ref={layerRef} className="absolute origin-top-left">
++        {cards.map((card) => {
++          const preview = byLink?.get(card.href)
++          const title = preview?.quote || t('pdfAnnotations.areaHighlight')
++          const page = preview && t('pdfAnnotations.page', { page: preview.page })
++          if (!byLink?.has(card.href) || card.width <= 8 || card.height <= 8) return null
++          return (
++            <div
++              key={card.elementId}
++              data-testid="canvas-pdf-highlight-card"
++              className="absolute overflow-hidden rounded-md border border-border bg-card px-3 py-2 text-start text-xs text-foreground"
++              style={{
++                left: card.x + 2,
++                top: card.y + 2,
++                width: card.width - 4,
++                height: card.height - 4,
++                transform: `rotate(${card.angle}rad)`
++              }}
++            >
++              {preview ? (
++                <>
++                  <div className="flex items-center gap-2 text-muted-foreground">
++                    {preview.color && (
++                      <span
++                        aria-hidden="true"
++                        className={`size-2 shrink-0 rounded-full ${MARK[preview.color]}`}
++                      />
++                    )}
++                    {page}
++                  </div>
++                  <p className="mt-2 line-clamp-3 break-words">{title}</p>
++                </>
++              ) : (
++                <p className="line-clamp-2 text-muted-foreground">
++                  {t('pdfAnnotations.passageUnavailable')}
++                </p>
++              )}
++              <button
++                data-testid="canvas-pdf-highlight-open"
++                className="pointer-events-auto mt-2 rounded-sm px-1.5 py-1 underline"
++                type="button"
++                onPointerDown={(event) => event.stopPropagation()}
++                onClick={() => onOpen(card.href)}
++              >
++                {preview
++                  ? common('canvas.link.openTarget', { name: page || title })
++                  : common('searchPalette.actions.openNote')}
++              </button>
++            </div>
++          )
++        })}
++      </div>
++    </div>
++  )
++}

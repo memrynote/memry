@@ -1,0 +1,646 @@
+diff --git a/apps/desktop-tauri/src/renderer/src/components/note/content-area/pdf-preview.tsx b/apps/desktop-tauri/src/renderer/src/components/note/content-area/pdf-preview.tsx
+index 2d8ac7b..11aaeb4 100644
+--- a/apps/desktop-tauri/src/renderer/src/components/note/content-area/pdf-preview.tsx
++++ b/apps/desktop-tauri/src/renderer/src/components/note/content-area/pdf-preview.tsx
+@@ -18,6 +18,7 @@ import { toMediaUrl } from '@/lib/memry-file-url'
+ import { cn } from '@/lib/utils'
+ import { useT } from '@memry/i18n/renderer'
+ import { AnnotatedPdfPage } from '@/components/viewers/annotated-pdf-page'
++import { PdfAreaToggle, usePdfAreaMode } from '@/components/viewers/pdf-area-mode'
+ import { usePdfVerifiedDocument } from '@/components/viewers/pdf-verified-document'
+ import {
+   PdfHighlightsMenu,
+@@ -213,6 +214,7 @@ export function PdfPreview({
+   const candidate = usePdfAnnotations(target)
+   const media = usePdfVerifiedDocument(toMediaUrl(url), target, candidate)
+   const session = media.annotation?.session
++  const area = usePdfAreaMode(!!media.annotation, media.documentKey)
+   const { onLoaded, isCurrent, reject } = media
+   const reveal = useCallback(
+     (page: number, external: boolean) => {
+@@ -434,6 +436,7 @@ export function PdfPreview({
+                   >
+                     <AnnotatedPdfPage
+                       annotation={media.annotation}
++                      area={area}
+                       focusId={jump.focusId}
+                       onFocused={jump.onFocused}
+                       pageNumber={row.index + 1}
+@@ -461,6 +464,7 @@ export function PdfPreview({
+         {/* Alignment controls — hover reveal, top-inline-end */}
+         {!loading && !error && (
+           <div className="absolute top-2 end-2 z-10 flex items-center gap-px rounded-md border border-border bg-background/90 p-0.5 opacity-0 shadow-sm transition-opacity group-hover:opacity-100 focus-within:opacity-100">
++            <PdfAreaToggle {...area} />
+             <PdfHighlightsMenu session={session} onReveal={jump.choose} />
+             {PDF_ALIGN_VALUES.map((value) => {
+               const Icon = PDF_ALIGN_ICONS[value]
+diff --git a/apps/desktop-tauri/src/renderer/src/components/viewers/annotated-pdf-page.test.tsx b/apps/desktop-tauri/src/renderer/src/components/viewers/annotated-pdf-page.test.tsx
+index 6d0d406..12ecbe1 100644
+--- a/apps/desktop-tauri/src/renderer/src/components/viewers/annotated-pdf-page.test.tsx
++++ b/apps/desktop-tauri/src/renderer/src/components/viewers/annotated-pdf-page.test.tsx
+@@ -279,6 +279,7 @@ describe('desktop PDF annotations', () => {
+   })
+ 
+   it('binds inline readers to the owning note and raw vault ref, never the stream URL', async () => {
++    vi.stubEnv('VITE_MEMRY_E2E', '1')
+     const ref = '../attachments/owner/my file.pdf'
+     const add = vi.fn()
+     const open = vi.fn()
+@@ -310,6 +311,17 @@ describe('desktop PDF annotations', () => {
+     )
+     const { rerender } = render(preview(ref))
+     const mark = await screen.findByTestId('pdf-highlight')
++    expect(screen.getByTestId('pdf-embed-scroll')).toHaveAttribute(
++      'data-pdf-annotation-status',
++      'verified'
++    )
++    const mode = screen.getByTestId('pdf-area-mode')
++    fireEvent.click(mode)
++    expect(
++      screen.getAllByTestId('pdf-area-surface').some((surface) => surface.dataset.page === '1')
++    ).toBe(true)
++    fireEvent.click(mode)
++    expect(screen.queryByTestId('pdf-area-surface')).not.toBeInTheDocument()
+     expect(screen.queryByTestId('text-14')).not.toBeInTheDocument()
+     expect(store.subscribe).toHaveBeenCalledWith(
+       { kind: 'embed', noteId: 'host', ref },
+@@ -607,3 +619,108 @@ describe('native media witness for annotations', () => {
+     expect(screen.queryByTestId('pdf-highlight')).not.toBeInTheDocument()
+   })
+ })
++
++function areaPointer(surface: HTMLElement, type: string, clientX: number, clientY: number) {
++  const event = new MouseEvent(type, {
++    bubbles: true,
++    cancelable: true,
++    clientX,
++    clientY,
++    button: 0
++  })
++  fireEvent(surface, Object.assign(event, { pointerId: 1, isPrimary: true }))
++}
++
++function areaSurface(box: DOMRect) {
++  const surface = screen.getByTestId('pdf-area-surface')
++  vi.spyOn(surface, 'getBoundingClientRect').mockReturnValue(box)
++  const captured = new Set<number>()
++  Object.assign(surface, {
++    setPointerCapture: (id: number) => captured.add(id),
++    hasPointerCapture: (id: number) => captured.has(id),
++    releasePointerCapture: (id: number) => captured.delete(id)
++  })
++  return surface
++}
++
++describe('E2E-only PDF area mode', () => {
++  it('uses pre-existing v1 color save on a rotated, zoomed page with no text', async () => {
++    vi.stubEnv('VITE_MEMRY_E2E', '1')
++    const create = vi.fn().mockResolvedValue(undefined)
++    liveReader(session({ onCreate: create }))
++    const mode = await screen.findByTestId('pdf-area-mode')
++    expect(mode).toHaveAttribute('aria-pressed', 'false')
++    const input = screen.getByTestId('pdf-page-input')
++    fireEvent.change(input, { target: { value: '2' } })
++    fireEvent.blur(input)
++    expect(await screen.findByTestId('text-2')).toBeEmptyDOMElement()
++    fireEvent.click(screen.getByTitle(/Rotate/i))
++    fireEvent.click(screen.getByTitle(/Zoom in/i))
++    fireEvent.click(mode)
++    expect(mode).toHaveAttribute('aria-pressed', 'true')
++    const surface = areaSurface(new DOMRect(10, 20, 800, 400))
++    expect(surface).toHaveAttribute('data-page', '2')
++    areaPointer(surface, 'pointerdown', 110, 120)
++    areaPointer(surface, 'pointermove', 410, 320)
++    areaPointer(surface, 'pointerup', 410, 320)
++    expect(screen.queryByTestId('pdf-area-surface')).not.toBeInTheDocument()
++    expect(create).not.toHaveBeenCalled()
++    expect(await screen.findByRole('dialog', { name: 'Area highlight' })).toBeVisible()
++    fireEvent.click(screen.getByTestId('pdf-highlight-blue'))
++    expect(create).toHaveBeenCalledExactlyOnceWith(
++      {
++        page: 2,
++        quote: '',
++        prefix: '',
++        suffix: '',
++        rects: [[0.25, 0.5, 0.75, 0.875]]
++      },
++      'blue'
++    )
++  })
++
++  it('cancels a partial drag on Escape, view relocation and media revocation', async () => {
++    vi.stubEnv('VITE_MEMRY_E2E', '1')
++    const create = vi.fn().mockResolvedValue(undefined)
++    const data = session({ onCreate: create })
++    const view = liveReader(data)
++    const mode = await screen.findByTestId('pdf-area-mode')
++    fireEvent.click(mode)
++    const first = areaSurface(new DOMRect(10, 20, 800, 400))
++    areaPointer(first, 'pointerdown', 110, 120)
++    fireEvent.keyDown(document, { key: 'Escape' })
++    expect(mode).toHaveAttribute('aria-pressed', 'false')
++    areaPointer(first, 'pointerup', 410, 320)
++    expect(screen.queryByTestId('pdf-highlight-create')).not.toBeInTheDocument()
++
++    fireEvent.click(mode)
++    const second = areaSurface(new DOMRect(10, 20, 800, 400))
++    areaPointer(second, 'pointerdown', 110, 120)
++    vi.mocked(second.getBoundingClientRect).mockReturnValue(new DOMRect(30, 20, 800, 400))
++    areaPointer(second, 'pointerup', 410, 320)
++    expect(screen.queryByTestId('pdf-highlight-create')).not.toBeInTheDocument()
++
++    const live = areaSurface(new DOMRect(30, 20, 800, 400))
++    areaPointer(live, 'pointerdown', 110, 120)
++    view.publish({ ...data, media: undefined })
++    areaPointer(live, 'pointerup', 410, 320)
++    expect(screen.queryByTestId('pdf-area-mode')).not.toBeInTheDocument()
++    expect(screen.queryByTestId('pdf-highlight-create')).not.toBeInTheDocument()
++    expect(screen.getByTestId('text-1')).toBeVisible()
++    expect(create).not.toHaveBeenCalled()
++  })
++
++  it('keeps ordinary text selection, and has no mode without E2E and proof', async () => {
++    vi.stubEnv('VITE_MEMRY_E2E', '0')
++    const data = session()
++    const view = liveReader(data)
++    expect(await screen.findByTestId('pdf-highlight')).toBeVisible()
++    expect(screen.queryByTestId('pdf-area-mode')).not.toBeInTheDocument()
++    select()
++    expect(await screen.findByTestId('pdf-highlight-create')).toBeVisible()
++    view.publish({ ...data, media: undefined })
++    expect(screen.getByTestId('text-1')).toBeVisible()
++    expect(screen.queryByTestId('pdf-area-surface')).not.toBeInTheDocument()
++    expect(screen.queryByTestId('pdf-highlight-create')).not.toBeInTheDocument()
++  })
++})
+diff --git a/apps/desktop-tauri/src/renderer/src/components/viewers/annotated-pdf-page.tsx b/apps/desktop-tauri/src/renderer/src/components/viewers/annotated-pdf-page.tsx
+index 7114ac6..47f1697 100644
+--- a/apps/desktop-tauri/src/renderer/src/components/viewers/annotated-pdf-page.tsx
++++ b/apps/desktop-tauri/src/renderer/src/components/viewers/annotated-pdf-page.tsx
+@@ -22,10 +22,12 @@ import {
+   type PdfTextIndex
+ } from './pdf-selection'
+ 
++import { PdfAreaLayer, type AreaMode } from './pdf-area-mode'
+ import type { PdfAnnotationDocument } from './pdf-verified-document'
+ 
+ type PageBinding = {
+   annotation?: PdfAnnotationDocument
++  area?: Pick<AreaMode, 'active' | 'cancel'>
+   focusId?: string
+   onFocused: () => void
+ }
+@@ -35,7 +37,13 @@ type AnnotatedPageProps = Pick<PageProps, 'width' | 'scale' | 'rotate' | 'classN
+ 
+ /** Keep pdf.js in charge of the canvas, text selection, links and native annotations.
+  * This is a child of the same page, never another document or another canvas. */
+-export function AnnotatedPdfPage({ annotation, focusId, onFocused, ...props }: AnnotatedPageProps) {
++export function AnnotatedPdfPage({
++  annotation,
++  area,
++  focusId,
++  onFocused,
++  ...props
++}: AnnotatedPageProps) {
+   return (
+     <Page
+       {...props}
+@@ -50,6 +58,7 @@ export function AnnotatedPdfPage({ annotation, focusId, onFocused, ...props }: A
+             <VerifiedPageInk
+               key={`${annotation.session.sourceNoteId}:${annotation.session.revision}:${props.pageNumber}:${rotate}:${scale}`}
+               annotation={annotation}
++              area={area}
+               page={props.pageNumber}
+               rotation={rotate}
+               width={Math.floor(viewport.width)}
+@@ -104,7 +113,16 @@ type Action =
+   | { kind: 'text'; index: PdfTextIndex }
+   | { kind: 'invalid' }
+ 
+-function PageInk({ session, page, rotation, width, height, focusId, onFocused }: PageInkProps) {
++function PageInk({
++  session,
++  area,
++  page,
++  rotation,
++  width,
++  height,
++  focusId,
++  onFocused
++}: PageInkProps) {
+   const { t } = useT('notes')
+   const root = useRef<HTMLDivElement>(null)
+   const focus = useRef<HTMLButtonElement>(null)
+@@ -130,6 +148,7 @@ function PageInk({ session, page, rotation, width, height, focusId, onFocused }:
+   // The overlay never eats a drag, a link or a text cursor. A collapsed click
+   // over a painted rectangle opens it; nonempty text always wins instead.
+   useEffect(() => {
++    if (area?.active) return undefined
+     const container = root.current
+     const host = container?.parentElement
+     if (!container || !host) return undefined
+@@ -165,7 +184,7 @@ function PageInk({ session, page, rotation, width, height, focusId, onFocused }:
+       host.removeEventListener('mouseup', read)
+       host.removeEventListener('keyup', read)
+     }
+-  }, [page, rotation])
++  }, [page, rotation, area?.active])
+ 
+   const openKeyboard = () => {
+     const layer = root.current?.parentElement?.querySelector<HTMLElement>('.textLayer')
+@@ -201,7 +220,7 @@ function PageInk({ session, page, rotation, width, height, focusId, onFocused }:
+               data-pdf-rect={mark.id}
+               data-color={mark.color}
+               data-page={page}
+-              aria-label={`${t('pdfAnnotations.edit')}: ${mark.anchor.quote}`}
++              aria-label={`${t('pdfAnnotations.edit')}: ${mark.anchor.quote || t('pdfAnnotations.areaHighlight')}`}
+               className={cn('pointer-events-none border-0 p-0 focus-visible:outline-none', fill)}
+               style={position(rotatePdfRect(head, rotation))}
+               onClick={() => setAction({ kind: 'edit', id: mark.id })}
+@@ -217,17 +236,29 @@ function PageInk({ session, page, rotation, width, height, focusId, onFocused }:
+           </div>
+         )
+       })}
+-      <button
+-        ref={keyboard}
+-        data-testid="pdf-select-text"
+-        type="button"
+-        title={t('pdfAnnotations.selectText')}
+-        aria-label={t('pdfAnnotations.selectText') + ' · ' + t('pdfAnnotations.page', { page })}
+-        className="pointer-events-auto sr-only focus:not-sr-only focus:absolute focus:start-1 focus:top-1 focus:rounded focus:bg-background focus:p-1 focus:text-foreground focus:ring-2 focus:ring-foreground"
+-        onClick={openKeyboard}
+-      >
+-        <Pencil className="size-4" />
+-      </button>
++      {area?.active && (
++        <PdfAreaLayer
++          page={page}
++          rotation={rotation}
++          onSelect={(anchor) => {
++            setAction({ kind: 'create', anchor })
++            area.cancel()
++          }}
++        />
++      )}
++      {!area?.active && (
++        <button
++          ref={keyboard}
++          data-testid="pdf-select-text"
++          type="button"
++          title={t('pdfAnnotations.selectText')}
++          aria-label={t('pdfAnnotations.selectText') + ' · ' + t('pdfAnnotations.page', { page })}
++          className="pointer-events-auto sr-only focus:not-sr-only focus:absolute focus:start-1 focus:top-1 focus:rounded focus:bg-background focus:p-1 focus:text-foreground focus:ring-2 focus:ring-foreground"
++          onClick={openKeyboard}
++        >
++          <Pencil className="size-4" />
++        </button>
++      )}
+       <Popover
+         open={!!action && (action.kind !== 'edit' || !!current)}
+         onOpenChange={(open) => {
+@@ -242,7 +273,13 @@ function PageInk({ session, page, rotation, width, height, focusId, onFocused }:
+             className="w-auto max-w-[90vw] p-1"
+             side="top"
+             collisionPadding={8}
+-            aria-label={t(current ? 'pdfAnnotations.edit' : 'pdfAnnotations.create')}
++            aria-label={t(
++              current
++                ? 'pdfAnnotations.edit'
++                : action.kind === 'create' && !action.anchor.quote
++                  ? 'pdfAnnotations.areaHighlight'
++                  : 'pdfAnnotations.create'
++            )}
+             data-testid={current ? 'pdf-highlight-edit' : 'pdf-highlight-create'}
+             onCloseAutoFocus={(event) => {
+               event.preventDefault()
+diff --git a/apps/desktop-tauri/src/renderer/src/components/viewers/pdf-area-geometry.test.ts b/apps/desktop-tauri/src/renderer/src/components/viewers/pdf-area-geometry.test.ts
+new file mode 100644
+index 0000000..d1507a1
+--- /dev/null
++++ b/apps/desktop-tauri/src/renderer/src/components/viewers/pdf-area-geometry.test.ts
+@@ -0,0 +1,61 @@
++import { describe, expect, it } from 'vitest'
++import { pdfAreaFromDrag, samePdfPageBox } from './pdf-area-geometry'
++import { rotatePdfRect, type PdfRect } from './pdf-selection'
++
++const crop = { left: 100, top: 200, width: 400, height: 800 }
++const point = (x: number, y: number) => ({ x, y })
++const start = point(150, 400)
++const end = point(300, 600)
++const rect: PdfRect = [0.125, 0.25, 0.5, 0.5]
++const raster = { page: 3, quote: '', prefix: '', suffix: '', rects: [rect] }
++
++describe('normalized PDF areas', () => {
++  it('retains the v1 shape without a fabricated quote, regardless of drag direction', () => {
++    for (const [first, last] of [
++      [start, end],
++      [end, start],
++      [point(150, 600), point(300, 400)],
++      [point(300, 400), point(150, 600)]
++    ]) {
++      expect(pdfAreaFromDrag(3, 0, crop, first, last)).toEqual(raster)
++    }
++  })
++  it.each([0, 90, 180, 270, 450, -90])(
++    'uses same unrotated crop at %i° and every zoom',
++    (rotation) => {
++      const [a, b, c, d] = rotatePdfRect(rect, rotation)
++      const landscape = rotation % 180 !== 0
++      for (const scale of [1, 2, 4]) {
++        const box = {
++          left: -16,
++          top: 32,
++          width: (landscape ? 800 : 400) * scale,
++          height: (landscape ? 400 : 800) * scale
++        }
++        const at = (x: number, y: number) =>
++          point(box.left + x * box.width, box.top + y * box.height)
++        expect(pdfAreaFromDrag(3, rotation, box, at(a, b), at(c, d))).toEqual(raster)
++      }
++    }
++  )
++  it('clips to its starting crop and refuses an outside start', () => {
++    expect(pdfAreaFromDrag(3, 0, crop, start, point(900, 1600))?.rects).toEqual([
++      [0.125, 0.25, 1, 1]
++    ])
++    expect(pdfAreaFromDrag(3, 0, crop, point(95, 199), end)).toBeNull()
++  })
++  it('refuses tiny, empty or invalid rectangles and pages', () => {
++    expect(pdfAreaFromDrag(3, 0, crop, start, point(153, 600))).toBeNull()
++    expect(pdfAreaFromDrag(3, 0, crop, start, point(300, 403))).toBeNull()
++    expect(pdfAreaFromDrag(3, 0, crop, start, start)).toBeNull()
++    expect(pdfAreaFromDrag(0, 0, crop, start, end)).toBeNull()
++    expect(pdfAreaFromDrag(3, 45, crop, start, end)).toBeNull()
++    expect(pdfAreaFromDrag(3, 0, { ...crop, width: 0 }, start, end)).toBeNull()
++    expect(pdfAreaFromDrag(3, 0, crop, start, point(Infinity, 500))).toBeNull()
++  })
++  it('detects changes in scroll origin and canvas size', () => {
++    expect(samePdfPageBox(crop, { ...crop })).toBe(true)
++    expect(samePdfPageBox(crop, { ...crop, left: crop.left + 1 })).toBe(false)
++    expect(samePdfPageBox(crop, { ...crop, height: crop.height + 1 })).toBe(false)
++  })
++})
+diff --git a/apps/desktop-tauri/src/renderer/src/components/viewers/pdf-area-geometry.ts b/apps/desktop-tauri/src/renderer/src/components/viewers/pdf-area-geometry.ts
+new file mode 100644
+index 0000000..b9d4279
+--- /dev/null
++++ b/apps/desktop-tauri/src/renderer/src/components/viewers/pdf-area-geometry.ts
+@@ -0,0 +1,62 @@
++import { rotatePdfRect, type PdfTextAnchor } from './pdf-selection'
++
++export interface PdfPageBox {
++  readonly left: number
++  readonly top: number
++  readonly width: number
++  readonly height: number
++}
++
++export interface PdfAreaPoint {
++  readonly x: number
++  readonly y: number
++}
++
++/** Pointer pixels belong to the painted box, not the PDF text layer. */
++export function pdfAreaFromDrag(
++  page: number,
++  rotation: number,
++  { left, top, width, height }: PdfPageBox,
++  start: PdfAreaPoint,
++  end: PdfAreaPoint
++): PdfTextAnchor | null {
++  if (
++    !Number.isSafeInteger(page) ||
++    page < 1 ||
++    page > 0xffffffff ||
++    !Number.isInteger(rotation) ||
++    rotation % 90 !== 0 ||
++    ![left, top, width, height, start.x, start.y, end.x, end.y].every(Number.isFinite) ||
++    width <= 0 ||
++    height <= 0
++  )
++    return null
++  const x0 = start.x - left
++  const y0 = start.y - top
++  if (x0 < 0 || y0 < 0 || x0 > width || y0 > height) return null
++  const x1 = Math.max(0, Math.min(width, end.x - left))
++  const y1 = Math.max(0, Math.min(height, end.y - top))
++  // Reject clicks and thin accidental scrubs in CSS pixels, not PDF units.
++  if (Math.abs(x1 - x0) < 4 || Math.abs(y1 - y0) < 4) return null
++  return {
++    page,
++    quote: '',
++    prefix: '',
++    suffix: '',
++    rects: [
++      rotatePdfRect(
++        [
++          Math.min(x0, x1) / width,
++          Math.min(y0, y1) / height,
++          Math.max(x0, x1) / width,
++          Math.max(y0, y1) / height
++        ],
++        -rotation
++      )
++    ]
++  }
++}
++
++export function samePdfPageBox(a: PdfPageBox, b: PdfPageBox): boolean {
++  return a.left === b.left && a.top === b.top && a.width === b.width && a.height === b.height
++}
+diff --git a/apps/desktop-tauri/src/renderer/src/components/viewers/pdf-area-mode.tsx b/apps/desktop-tauri/src/renderer/src/components/viewers/pdf-area-mode.tsx
+new file mode 100644
+index 0000000..1f92012
+--- /dev/null
++++ b/apps/desktop-tauri/src/renderer/src/components/viewers/pdf-area-mode.tsx
+@@ -0,0 +1,154 @@
++import { useCallback, useEffect, useRef, useState, type PointerEvent } from 'react'
++import { useT } from '@memry/i18n/renderer'
++import { Button } from '@/components/ui/button'
++import { Crop } from '@/lib/icons'
++import { rotatePdfRect, type PdfRect, type PdfTextAnchor } from './pdf-selection'
++import {
++  pdfAreaFromDrag,
++  samePdfPageBox,
++  type PdfAreaPoint,
++  type PdfPageBox
++} from './pdf-area-geometry'
++
++export interface AreaMode {
++  available: boolean
++  active: boolean
++  toggle: () => void
++  cancel: () => void
++}
++
++/** Keep drafts local to one verified capture, never in a saved tab or host note. */
++export function usePdfAreaMode(verified: boolean, documentKey: string): AreaMode {
++  const available = verified && import.meta.env.VITE_MEMRY_E2E === '1'
++  const [modeKey, setModeKey] = useState<string | null>(null)
++  const active = available && modeKey === documentKey
++  const cancel = useCallback(() => setModeKey(null), [])
++  const toggle = () => {
++    if (available) setModeKey((previous) => (previous === documentKey ? null : documentKey))
++  }
++  useEffect(() => {
++    if (!active) return undefined
++    const escape = (event: KeyboardEvent) => {
++      if (event.key === 'Escape') cancel()
++    }
++    document.addEventListener('keydown', escape)
++    return () => document.removeEventListener('keydown', escape)
++  }, [active, cancel])
++  return { available, active, toggle, cancel }
++}
++
++export function PdfAreaToggle({ available, active, toggle }: AreaMode) {
++  const { t } = useT('notes')
++  const { t: common } = useT('common')
++  if (!available) return null
++  const label = t('pdfAnnotations.areaHighlight')
++  return (
++    <Button
++      type="button"
++      data-testid="pdf-area-mode"
++      aria-label={label}
++      aria-pressed={active}
++      title={active ? common('button.cancel') : label}
++      variant={active ? 'secondary' : 'ghost'}
++      size="icon-sm"
++      className="size-6 focus-visible:ring-foreground"
++      onPointerDown={(event) => event.stopPropagation()}
++      onClick={toggle}
++    >
++      <Crop className="size-4" />
++    </Button>
++  )
++}
++
++interface Gesture {
++  id: number
++  box: PdfPageBox
++  start: PdfAreaPoint
++}
++
++interface AreaLayerProps {
++  page: number
++  rotation: number
++  onSelect: (anchor: PdfTextAnchor) => void
++}
++
++const point = ({ clientX, clientY }: PointerEvent<HTMLDivElement>): PdfAreaPoint => ({
++  x: clientX,
++  y: clientY
++})
++
++/** Opt-in overlay: absent during ordinary reading and PDF.js text selection. */
++export function PdfAreaLayer({ page, rotation, onSelect }: AreaLayerProps) {
++  const drag = useRef<Gesture | null>(null)
++  const [preview, setPreview] = useState<PdfRect | null>(null)
++
++  const cancel = ({ pointerId, currentTarget }: PointerEvent<HTMLDivElement>) => {
++    if (drag.current?.id !== pointerId) return
++    drag.current = null
++    setPreview(null)
++    if (currentTarget.hasPointerCapture(pointerId)) currentTarget.releasePointerCapture(pointerId)
++  }
++  const start = (event: PointerEvent<HTMLDivElement>) => {
++    if (!event.isPrimary || event.button !== 0 || drag.current) return
++    event.preventDefault()
++    event.stopPropagation()
++    const box = event.currentTarget.getBoundingClientRect()
++    try {
++      event.currentTarget.setPointerCapture(event.pointerId)
++    } catch {
++      // A hidden or replaced page cannot own this pointer.
++      return
++    }
++    drag.current = { id: event.pointerId, box, start: point(event) }
++  }
++  const find = (event: PointerEvent<HTMLDivElement>, gesture: Gesture) =>
++    pdfAreaFromDrag(page, rotation, gesture.box, gesture.start, point(event))
++  const move = (event: PointerEvent<HTMLDivElement>) => {
++    const gesture = drag.current
++    if (!gesture || gesture.id !== event.pointerId) return
++    event.stopPropagation()
++    if (!samePdfPageBox(gesture.box, event.currentTarget.getBoundingClientRect())) {
++      cancel(event)
++      return
++    }
++    const rect = find(event, gesture)?.rects[0]
++    setPreview(rect ? rotatePdfRect(rect, rotation) : null)
++  }
++  const stop = (event: PointerEvent<HTMLDivElement>) => {
++    const gesture = drag.current
++    if (!gesture || gesture.id !== event.pointerId) return
++    event.preventDefault()
++    event.stopPropagation()
++    const anchor = samePdfPageBox(gesture.box, event.currentTarget.getBoundingClientRect())
++      ? find(event, gesture)
++      : null
++    cancel(event)
++    // This opens the existing color chooser, never commits a write by itself.
++    if (anchor) onSelect(anchor)
++  }
++  return (
++    <div
++      aria-hidden="true"
++      data-testid="pdf-area-surface"
++      data-page={page}
++      className="pointer-events-auto absolute inset-0 z-10 cursor-crosshair touch-none select-none"
++      onPointerDown={start}
++      onPointerMove={move}
++      onPointerUp={stop}
++      onPointerCancel={cancel}
++      onLostPointerCapture={cancel}
++    >
++      {preview && (
++        <span
++          className="pointer-events-none absolute border-2 border-blue-500 bg-blue-300/25"
++          style={{
++            left: `${preview[0] * 100}%`,
++            top: `${preview[1] * 100}%`,
++            width: `${(preview[2] - preview[0]) * 100}%`,
++            height: `${(preview[3] - preview[1]) * 100}%`
++          }}
++        />
++      )}
++    </div>
++  )
++}
+diff --git a/apps/desktop-tauri/src/renderer/src/components/viewers/pdf-viewer.tsx b/apps/desktop-tauri/src/renderer/src/components/viewers/pdf-viewer.tsx
+index 8bc97ee..b2deab9 100644
+--- a/apps/desktop-tauri/src/renderer/src/components/viewers/pdf-viewer.tsx
++++ b/apps/desktop-tauri/src/renderer/src/components/viewers/pdf-viewer.tsx
+@@ -71,6 +71,7 @@ import {
+ 
+ import { useT } from '@memry/i18n/renderer'
+ import { toMediaUrl } from '@/lib/memry-file-url'
++import { PdfAreaToggle, usePdfAreaMode } from './pdf-area-mode'
+ import { PdfPageField } from './pdf-page-field'
+ import { usePdfVerifiedDocument } from './pdf-verified-document'
+ import { AnnotatedPdfPage } from './annotated-pdf-page'
+@@ -261,6 +262,7 @@ export function PdfViewer({
+   const media = usePdfVerifiedDocument(toMediaUrl(src), annotationTarget, candidate)
+   const { onLoaded, isCurrent, reject } = media
+   const session = media.annotation?.session
++  const area = usePdfAreaMode(!!media.annotation, media.documentKey)
+   const { t: tPhaseF } = useT('notes')
+   const pageScrollRef = useRef<HTMLDivElement>(null)
+   const [numPages, setNumPages] = useState<number>(0)
+@@ -689,6 +691,7 @@ export function PdfViewer({
+ 
+         {/* End: what can be DONE with the file */}
+         <div className="flex flex-1 items-center justify-end gap-1">
++          <PdfAreaToggle {...area} />
+           <PdfHighlightsMenu session={session} onReveal={jump.choose} />
+           {actions}
+         </div>
+@@ -743,6 +746,7 @@ export function PdfViewer({
+                 <AnnotatedPdfPage
+                   key={page}
+                   annotation={media.annotation}
++                  area={area}
+                   focusId={jump.focusId}
+                   onFocused={jump.onFocused}
+                   pageNumber={page}

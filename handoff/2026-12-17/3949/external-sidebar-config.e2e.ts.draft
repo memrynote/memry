@@ -1,0 +1,63 @@
+// Draft only. Intended path apps/desktop-tauri/e2e/specs/notes/external-sidebar-config.e2e.ts.
+// This fixture owns its synthetic vault. Never run against a current user's vault.
+import { randomUUID } from 'node:crypto'
+import { renameSync, rmSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+
+import type { VaultConfig } from '@memry/contracts/vault-api'
+import { expandCollections, treeRow, vaultOpen } from '../../harness/notes'
+import { test, expect } from '../../harness/test'
+import { invoke } from '../../harness/vault-commands'
+
+const UI_TIMEOUT = 15_000
+const FILE_READ_TIMEOUT = 5_000
+
+// The fixture replaces its own config with allowlisted public settings only. No read of the
+// file's preferences, unknown keys or raw bytes, and no production IPC write.
+function externalSave(path: string, publicSettings: VaultConfig, sidebar: boolean): void {
+  const side = join(dirname(path), '.e2e-sidebar-' + randomUUID() + '.tmp')
+  const file = {
+    defaultNoteFolder: publicSettings.defaultNoteFolder,
+    journalFolder: publicSettings.journalFolder,
+    journalDateFormat: publicSettings.journalDateFormat,
+    attachmentsFolder: publicSettings.attachmentsFolder,
+    excludePatterns: publicSettings.excludePatterns,
+    journalShowInSidebar: sidebar
+  }
+  try {
+    writeFileSync(side, JSON.stringify(file), { mode: 0o600, flag: 'wx' })
+    renameSync(side, path)
+  } finally {
+    rmSync(side, { force: true })
+  }
+}
+
+test('outside config replacement updates the open Collections sidebar without reopening', async ({
+  page,
+  testVaultPath
+}) => {
+  await vaultOpen(page)
+  await expandCollections(page)
+  await expect(treeRow(page, 'folder-notes')).toBeVisible({ timeout: UI_TIMEOUT })
+
+  const readPublic = () => invoke<VaultConfig>(page, 'vault_get_config')
+  const initial = await readPublic()
+  expect(initial.journalShowInSidebar).toBe(false)
+  const journal = treeRow(page, 'folder-' + initial.journalFolder)
+  await expect(journal).toHaveCount(0)
+  const path = join(testVaultPath, '.memry', 'config.json')
+
+  externalSave(path, initial, true)
+  // A direct native read proves the physical external write was accepted by the parser. It
+  // intentionally does not set the renderer query cache or cause a window focus or reload.
+  await expect
+    .poll(async () => (await readPublic()).journalShowInSidebar, { timeout: FILE_READ_TIMEOUT })
+    .toBe(true)
+  await expect(journal).toBeVisible({ timeout: UI_TIMEOUT })
+
+  externalSave(path, initial, false)
+  await expect
+    .poll(async () => (await readPublic()).journalShowInSidebar, { timeout: FILE_READ_TIMEOUT })
+    .toBe(false)
+  await expect(journal).toHaveCount(0, { timeout: UI_TIMEOUT })
+})

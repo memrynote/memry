@@ -1,0 +1,99 @@
+//! Private optional Tauri shell seam, not registered in the product. No ordinary watcher,
+//! vault config write, layout migration, or effective exclude update is performed.
+
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
+
+use memry_desktop::session::{OpenVault, Session};
+use tauri::{AppHandle, Runtime};
+
+use super::sidebar_projection::SidebarProjection;
+
+/// Only this presentation value is offered to the renderer adapter. Do not emit an external
+/// file's complete VaultConfig as though it were the application's effective configuration.
+#[derive(Clone, Copy)]
+pub(super) struct SidebarVisibility {
+    pub(super) journal_show_in_sidebar: bool,
+}
+
+/// Retain this alongside the exact open's shell state. Its in-app caller must pass the
+/// normalized applied value and emit the existing event while the same ordering gate is held.
+#[derive(Clone)]
+pub(super) struct SidebarPublisher(Arc<Mutex<SidebarProjection>>);
+
+impl SidebarPublisher {
+    pub(super) fn native_publication(&self, effective: bool, emit: impl FnOnce()) {
+        let mut state = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        state.note_in_app_publication(effective);
+        emit();
+    }
+}
+
+/// Starts a narrow observer for an already opened vault. Called from shell setup, not from
+/// a background hook that the Session joins on close. The callbacks must not re-enter the
+/// publisher/private session lock.
+pub(super) fn spawn_for_open<R: Runtime>(
+    session: Session,
+    expected: &OpenVault,
+    app: AppHandle<R>,
+    effective_flag: bool,
+    emit: impl Fn(&AppHandle<R>, SidebarVisibility) + Send + Sync + 'static,
+) -> SidebarPublisher {
+    let held = SidebarPublisher(Arc::new(Mutex::new(SidebarProjection::seeded(
+        effective_flag,
+    ))));
+    let state = held.0.clone();
+    let root = expected.path.clone();
+    let epoch = Arc::downgrade(&expected.vault);
+    let emit = Arc::new(emit);
+    tauri::async_runtime::spawn(async move {
+        loop {
+            tokio::time::sleep(Duration::from_millis(750)).await;
+            let (session, root, epoch, state, app, emit) = (
+                session.clone(),
+                root.clone(),
+                epoch.clone(),
+                state.clone(),
+                app.clone(),
+                emit.clone(),
+            );
+            let keep_polling = tauri::async_runtime::spawn_blocking(move || {
+                let exact_open = || {
+                    session
+                        .current()
+                        .filter(|current| epoch.ptr_eq(&Arc::downgrade(&current.vault)))
+                };
+                if exact_open().is_none() {
+                    return false;
+                }
+                let ticket = state
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .ticket();
+                let next = memry_desktop::vault::config::observe_sidebar_visibility(&root);
+                // The file read must never keep a retired open alive, or hold the lifecycle lock.
+                let Some(open) = exact_open() else {
+                    return false;
+                };
+                session
+                    .with_open(&open, || {
+                        let mut state = state.lock().unwrap_or_else(PoisonError::into_inner);
+                        if let Some(visible) = state.observed(ticket, next) {
+                            emit(
+                                &app,
+                                SidebarVisibility {
+                                    journal_show_in_sidebar: visible,
+                                },
+                            );
+                        }
+                    })
+                    .is_some()
+            })
+            .await;
+            if !matches!(keep_polling, Ok(true)) {
+                break;
+            }
+        }
+    });
+    held
+}

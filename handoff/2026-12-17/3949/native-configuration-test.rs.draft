@@ -1,0 +1,44 @@
+// Scratch baseline characterization. Append inside the existing pinned
+// apps/desktop-tauri/src-tauri/tests/vault_config.rs module for a native run.
+// Once a real external config notifier is implemented, replace the negative assertion with
+// its expected typed signal and register the actual notifier in this Mocked fixture.
+#[test]
+fn outside_sidebar_config_changes_the_typed_getter_but_the_current_ipc_fixture_sends_no_push() {
+    let (mocked, heard) = opened();
+    let mut expected = mocked.invoke("vault_get_config", json!({})).unwrap();
+    assert_eq!(expected["journalShowInSidebar"], json!(false));
+    expected["journalShowInSidebar"] = json!(true);
+
+    // This is our synthetic fixture only. Serialize the already-typed settings return, never
+    // read or copy preferences (or any unrelated fields in config.json).
+    let parent = mocked.vault.join(".memry");
+    let staged = parent.join(".pending-sidebar-config");
+    fs::write(&staged, serde_json::to_vec(&expected).unwrap()).unwrap();
+    fs::rename(&staged, parent.join("config.json")).unwrap();
+    let read = mocked.invoke("vault_get_config", json!({})).unwrap();
+    assert_eq!(read, expected);
+
+    // Let a regular external filesystem event prove the vault tier is active without relying
+    // on polling sleeps alone; that ordinary note is not a config publication.
+    let open = mocked.session().current().unwrap();
+    fs::write(mocked.vault.join("Observation barrier.md"), "A test note.\n").unwrap();
+    crate::inbox::wait_until("unrelated file was indexed", || {
+        open.vault
+            .note_files()
+            .by_path("Observation barrier.md")
+            .unwrap()
+            .is_some()
+    });
+    assert!(heard.lock().unwrap().is_empty());
+
+    // Positive control for the typed event subscription in the same app and vault.
+    expected["journalShowInSidebar"] = json!(false);
+    let changed = mocked
+        .invoke(
+            "vault_update_config",
+            json!({ "config": { "journalShowInSidebar": false } }),
+        )
+        .unwrap();
+    assert_eq!(changed, expected);
+    assert_eq!(*heard.lock().unwrap(), [expected]);
+}

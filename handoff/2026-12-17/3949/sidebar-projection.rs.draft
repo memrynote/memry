@@ -1,0 +1,78 @@
+//! Isolated state for the allowlisted presentation flag. A caller owns one instance per
+//! exact vault open and must serialize emission with the normal in-app settings producer.
+
+#[derive(Clone, Copy)]
+pub(super) struct Ticket(u64);
+
+pub(super) struct SidebarProjection {
+    generation: u64,
+    published: bool,
+}
+
+impl SidebarProjection {
+    pub(super) fn seeded(effective: bool) -> Self {
+        Self {
+            generation: 0,
+            published: effective,
+        }
+    }
+
+    pub(super) fn ticket(&self) -> Ticket {
+        Ticket(self.generation)
+    }
+
+    // Call while serializing the normal, authoritatively applied in-app settings event.
+    // Even a no-change publication invalidates a previously queued file observation.
+    pub(super) fn note_in_app_publication(&mut self, effective: bool) {
+        self.advance(effective);
+    }
+
+    // Called only inside the native exact-open guard. Holding this state through emission
+    // prevents an old observation from following a later in-app publication in the same open.
+    pub(super) fn observed(&mut self, ticket: Ticket, sample: Option<bool>) -> Option<bool> {
+        let next = sample?;
+        if ticket.0 != self.generation || next == self.published {
+            return None;
+        }
+        self.advance(next);
+        Some(next)
+    }
+
+    fn advance(&mut self, next: bool) {
+        self.generation = self.generation.wrapping_add(1);
+        self.published = next;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn unknown_unavailable_and_equal_samples_do_not_publish() {
+        let mut state = SidebarProjection::seeded(true);
+        let valid = state.ticket();
+        assert_eq!(state.observed(valid, None), None);
+        assert_eq!(state.observed(valid, Some(true)), None);
+        assert_eq!(state.observed(valid, Some(false)), Some(false));
+        assert_eq!(state.observed(state.ticket(), Some(false)), None);
+    }
+
+    #[test]
+    fn an_observation_sampled_before_an_in_app_publication_cannot_win() {
+        let mut state = SidebarProjection::seeded(false);
+        let old = state.ticket();
+        state.note_in_app_publication(false);
+        assert_eq!(state.observed(old, Some(true)), None);
+        assert_eq!(state.observed(state.ticket(), Some(true)), Some(true));
+    }
+
+    #[test]
+    fn a_delayed_observation_cannot_follow_a_newer_observed_value() {
+        let mut state = SidebarProjection::seeded(false);
+        let old = state.ticket();
+        let newer = state.ticket();
+        assert_eq!(state.observed(newer, Some(true)), Some(true));
+        assert_eq!(state.observed(old, Some(false)), None);
+    }
+}

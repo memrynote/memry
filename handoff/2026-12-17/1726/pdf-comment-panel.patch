@@ -1,0 +1,509 @@
+diff --git a/apps/desktop-tauri/src/renderer/src/components/viewers/pdf-comment-panel.test.tsx b/apps/desktop-tauri/src/renderer/src/components/viewers/pdf-comment-panel.test.tsx
+new file mode 100644
+index 0000000..e33ca45
+--- /dev/null
++++ b/apps/desktop-tauri/src/renderer/src/components/viewers/pdf-comment-panel.test.tsx
+@@ -0,0 +1,200 @@
++import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
++import userEvent from '@testing-library/user-event'
++import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
++import { PdfCommentPanel, type PdfCommentAttempt, type PdfCommentRow } from './pdf-comment-panel'
++
++const scope = {
++  scope: 'vault-open-one',
++  sourceNoteId: 'pdf-' + 'a'.repeat(32),
++  revision: 'b'.repeat(64),
++  highlightId: 'ph-' + 'c'.repeat(26)
++}
++const saved: PdfCommentRow = {
++  id: 'pc-' + 'd'.repeat(26),
++  sourceNoteId: scope.sourceNoteId,
++  highlightId: scope.highlightId,
++  body: 'A saved observation'
++}
++
++const panel = (props: Partial<React.ComponentProps<typeof PdfCommentPanel>> = {}) => (
++  <PdfCommentPanel enabled scope={scope} state="active" comments={[]} {...props} />
++)
++const draft = (value: string) => {
++  const text = screen.getByRole('textbox', { name: 'Comment' })
++  fireEvent.change(text, { target: { value } })
++  return text
++}
++const button = (name: string) => screen.getByRole('button', { name })
++const openDraft = (value: string) => {
++  fireEvent.click(button('Comment'))
++  return draft(value)
++}
++const deferred = () => {
++  let settle: (result: 'saved' | 'not-saved') => void = () => {}
++  const promise = new Promise<'saved' | 'not-saved'>((resolve) => {
++    settle = resolve
++  })
++  return { promise, settle }
++}
++
++beforeEach(() => {
++  vi.stubEnv('VITE_MEMRY_E2E', '1')
++})
++afterEach(() => {
++  vi.unstubAllEnvs()
++})
++
++describe('isolated PDF comment panel', () => {
++  it('requires the E2E gate and explicit opt-in, and has no default writer', () => {
++    const create = vi.fn().mockResolvedValue('saved')
++    vi.stubEnv('VITE_MEMRY_E2E', '0')
++    const { rerender } = render(panel({ create, comments: [saved] }))
++    expect(screen.queryByRole('region', { name: 'Comments' })).not.toBeInTheDocument()
++    vi.stubEnv('VITE_MEMRY_E2E', '1')
++    rerender(panel({ create, enabled: false, comments: [saved] }))
++    expect(screen.queryByText(saved.body)).not.toBeInTheDocument()
++    rerender(panel({ comments: [saved] }))
++    expect(screen.getByText(saved.body)).toBeVisible()
++    expect(screen.queryByRole('button', { name: 'Comment' })).not.toBeInTheDocument()
++    expect(create).not.toHaveBeenCalled()
++  })
++
++  it('submits exact literal prose with a distinct scoped anchor and waits for durable acknowledgement', async () => {
++    const pending = deferred()
++    const create = vi
++      .fn<(attempt: PdfCommentAttempt) => Promise<'saved' | 'not-saved'>>()
++      .mockReturnValue(pending.promise)
++    const { rerender } = render(panel({ create }))
++    const value = '  Literal <em>markup</em> and [[note]]\n📚  '
++    const text = openDraft(value)
++    expect(text).toHaveFocus()
++    fireEvent.click(button('Save'))
++    expect(screen.getByRole('form', { name: 'Comments' })).toHaveAttribute('aria-busy', 'true')
++    expect(button('Save')).toBeDisabled()
++    expect(button('Cancel')).toBeDisabled()
++    expect(screen.getByRole('status')).toHaveTextContent('Saving')
++    expect(text).toHaveValue(value)
++    expect(screen.queryByRole('listitem')).not.toBeInTheDocument()
++    expect(create).toHaveBeenCalledOnce()
++    const input = create.mock.calls[0][0]
++    expect(input).toEqual({
++      ...scope,
++      commentId: expect.stringMatching(/^pc-[a-z2-7]{26}$/),
++      body: value
++    })
++    expect(input.commentId).not.toBe(scope.highlightId)
++    await act(async () => pending.settle('saved'))
++    expect(screen.queryByRole('textbox')).not.toBeInTheDocument()
++    await waitFor(() => expect(button('Comment')).toHaveFocus())
++    expect(screen.queryByRole('listitem')).not.toBeInTheDocument()
++    rerender(panel({ create, comments: [{ ...saved, id: input.commentId, body: value }] }))
++    const item = screen.getByRole('listitem')
++    expect(item).toHaveAttribute('data-comment-id', input.commentId)
++    expect(item).toHaveTextContent('Literal <em>markup</em> and [[note]]')
++    expect(item.querySelector('em, a')).toBeNull()
++  })
++
++  it('honors the explicit retry with the exact same anchor and content after an uncertain result', async () => {
++    const create = vi
++      .fn<(attempt: PdfCommentAttempt) => Promise<'saved' | 'not-saved'>>()
++      .mockRejectedValueOnce(new Error('native details must not appear'))
++      .mockResolvedValueOnce('saved')
++    render(panel({ create }))
++    const text = openDraft('Keep this text.')
++    fireEvent.click(button('Save'))
++    expect(await screen.findByRole('alert')).toHaveTextContent('Something went wrong')
++    expect(screen.queryByText(/native details/)).not.toBeInTheDocument()
++    expect(text).toHaveValue('Keep this text.')
++    expect(text).toHaveAttribute('readonly')
++    fireEvent.click(button('Retry'))
++    await waitFor(() => expect(screen.queryByRole('textbox')).not.toBeInTheDocument())
++    expect(create).toHaveBeenCalledTimes(2)
++    expect(create.mock.calls[1][0]).toBe(create.mock.calls[0][0])
++  })
++
++  it('keeps an editable draft after a definitive refusal and rejects excess UTF-8 data', async () => {
++    const create = vi.fn().mockResolvedValue('not-saved')
++    render(panel({ create }))
++    const text = openDraft('📚'.repeat(2049))
++    expect(button('Save')).toBeDisabled()
++    expect(text).toHaveAttribute('aria-invalid', 'true')
++    expect(create).not.toHaveBeenCalled()
++    draft('Retained')
++    fireEvent.click(button('Save'))
++    expect(await screen.findByRole('alert')).toBeVisible()
++    expect(text).toHaveValue('Retained')
++    expect(text).not.toHaveAttribute('readonly')
++    draft('Edited')
++    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
++    expect(button('Save')).toBeEnabled()
++  })
++
++  it('supports Escape and does not discard an unsaved draft without confirmation', async () => {
++    const user = userEvent.setup()
++    const create = vi.fn().mockResolvedValue('saved')
++    render(panel({ create }))
++    const text = openDraft('Do not discard quietly.')
++    await user.keyboard('{Escape}')
++    const dialog = await screen.findByRole('alertdialog', { name: 'Unsaved Changes' })
++    expect(dialog).toBeVisible()
++    expect(button('Cancel')).toHaveFocus()
++    await user.keyboard('{Enter}')
++    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
++    expect(text).toHaveFocus()
++    expect(text).toHaveValue('Do not discard quietly.')
++    await user.keyboard('{Escape}')
++    await user.click(button("Don't Save"))
++    expect(screen.queryByRole('textbox')).not.toBeInTheDocument()
++    expect(button('Comment')).toHaveFocus()
++    expect(create).not.toHaveBeenCalled()
++  })
++
++  it('retains authored prose and never writes a detached highlight', () => {
++    const create = vi.fn().mockResolvedValue('saved')
++    const view = render(panel({ create, comments: [saved] }))
++    const text = openDraft('This draft did not commit.')
++    view.rerender(panel({ create, comments: [saved], state: 'detached' }))
++    expect(screen.getByText(saved.body)).toBeVisible()
++    expect(screen.getByText('Passage unavailable')).toBeVisible()
++    expect(text).toHaveValue('This draft did not commit.')
++    expect(text).toHaveAttribute('readonly')
++    expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument()
++    expect(screen.queryByRole('button', { name: /Delete|Remove/ })).not.toBeInTheDocument()
++    expect(create).not.toHaveBeenCalled()
++  })
++
++  it('only displays independent, unambiguous anchors belonging to this source and highlight', () => {
++    const fork = { ...saved, id: 'pc-' + 'e'.repeat(26), body: 'An ambiguous duplicate' }
++    render(
++      panel({
++        state: 'detached',
++        comments: [
++          saved,
++          saved,
++          { ...saved, body: 'Wrong source body', sourceNoteId: 'pdf-' + 'f'.repeat(32) },
++          { ...saved, body: 'Wrong highlight body', highlightId: 'ph-' + 'f'.repeat(26) },
++          { ...saved, body: 'Unanchored body', id: 'temporary' },
++          fork,
++          { ...fork, body: 'The other duplicate' }
++        ]
++      })
++    )
++    expect(screen.getAllByRole('listitem')).toHaveLength(1)
++    expect(screen.getByRole('listitem')).toHaveTextContent(saved.body)
++    expect(screen.queryByText(/Wrong|Unanchored|duplicate/)).not.toBeInTheDocument()
++  })
++
++  it('never applies a late acknowledgement to a draft in another live vault scope', async () => {
++    const pending = deferred()
++    const create = vi.fn().mockReturnValue(pending.promise)
++    const view = render(panel({ create }))
++    openDraft('Old scope comment')
++    fireEvent.click(button('Save'))
++    view.rerender(panel({ create, scope: { ...scope, scope: 'vault-open-two' } }))
++    const current = openDraft('New scope comment')
++    await act(async () => pending.settle('saved'))
++    expect(current).toHaveValue('New scope comment')
++    expect(button('Save')).toBeEnabled()
++    expect(create).toHaveBeenCalledOnce()
++  })
++})
+diff --git a/apps/desktop-tauri/src/renderer/src/components/viewers/pdf-comment-panel.tsx b/apps/desktop-tauri/src/renderer/src/components/viewers/pdf-comment-panel.tsx
+new file mode 100644
+index 0000000..6a1f4bd
+--- /dev/null
++++ b/apps/desktop-tauri/src/renderer/src/components/viewers/pdf-comment-panel.tsx
+@@ -0,0 +1,297 @@
++import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
++import { useT } from '@memry/i18n/renderer'
++import {
++  AlertDialog,
++  AlertDialogAction,
++  AlertDialogCancel,
++  AlertDialogContent,
++  AlertDialogDescription,
++  AlertDialogFooter,
++  AlertDialogTitle
++} from '@/components/ui/alert-dialog'
++import { Button } from '@/components/ui/button'
++import { Textarea } from '@/components/ui/textarea'
++
++// Presentation contract only: not a persisted format, command, or sync DTO.
++export interface PdfCommentScope {
++  readonly scope: string
++  readonly sourceNoteId: string
++  readonly revision: string
++  readonly highlightId: string
++}
++
++export interface PdfCommentRow {
++  readonly id: string
++  readonly sourceNoteId: string
++  readonly highlightId: string
++  readonly body: string
++}
++
++export interface PdfCommentAttempt extends PdfCommentScope {
++  readonly commentId: string
++  readonly body: string
++}
++
++interface Props {
++  enabled: boolean
++  scope: PdfCommentScope
++  state: 'active' | 'detached'
++  comments: readonly PdfCommentRow[]
++  /**
++   * No default. The caller must revalidate scope and parent liveness and
++   * author the comment independently of the highlight. Resolve "saved" only
++   * after durable acknowledgement; "not-saved" means definitively no write.
++   * Rejection is uncertain; an explicit retry reuses the exact request.
++   */
++  create?: (attempt: PdfCommentAttempt) => Promise<'saved' | 'not-saved'>
++}
++
++const MAX_BODY_BYTES = 8 * 1024
++const SOURCE_ID = /^pdf-[a-f0-9]{32}$/
++const PASSAGE_ID = /^ph-[a-z2-7]{26}$/
++const COMMENT_ID = /^pc-[a-z2-7]{26}$/
++const REVISION = /^[a-f0-9]{64}$/
++
++function newCommentId(): string {
++  const alphabet = 'abcdefghijklmnopqrstuvwxyz234567'
++  const random = crypto.getRandomValues(new Uint8Array(26))
++  return 'pc-' + Array.from(random, (byte) => alphabet[byte & 31]).join('')
++}
++
++function visibleComments(rows: readonly PdfCommentRow[], scope: PdfCommentScope) {
++  const current = new Map<string, PdfCommentRow>()
++  const conflicted = new Set<string>()
++  for (const row of rows) {
++    if (
++      row.sourceNoteId !== scope.sourceNoteId ||
++      row.highlightId !== scope.highlightId ||
++      !COMMENT_ID.test(row.id)
++    )
++      continue
++    const previous = current.get(row.id)
++    if (previous && previous.body !== row.body) conflicted.add(row.id)
++    else current.set(row.id, row)
++  }
++  return [...current.values()].filter((row) => !conflicted.has(row.id))
++}
++
++type Save =
++  | { kind: 'idle' | 'refused' }
++  | { kind: 'pending' | 'unconfirmed'; attempt: PdfCommentAttempt }
++
++/**
++ * Isolated E2E presentation seam. No default writer, renderer session wiring,
++ * source-note codec, or permission to create PDF comments in production.
++ */
++export function PdfCommentPanel(props: Props) {
++  const { enabled, scope } = props
++  if (
++    !enabled ||
++    import.meta.env.VITE_MEMRY_E2E !== '1' ||
++    !scope.scope ||
++    !SOURCE_ID.test(scope.sourceNoteId) ||
++    !PASSAGE_ID.test(scope.highlightId) ||
++    !REVISION.test(scope.revision)
++  )
++    return null
++  // Drafts and late responses must not follow a different vault or passage.
++  return (
++    <Editor
++      key={JSON.stringify([scope.scope, scope.sourceNoteId, scope.revision, scope.highlightId])}
++      {...props}
++    />
++  )
++}
++
++function Editor({ scope, state, comments, create }: Props) {
++  const { t } = useT('notes')
++  const { t: common } = useT('common')
++  const { t: errors } = useT('errors')
++  const title = useId()
++  const textbox = useId()
++  const statusId = useId()
++  const input = useRef<HTMLTextAreaElement>(null)
++  const trigger = useRef<HTMLButtonElement>(null)
++  const mounted = useRef(false)
++  const inFlight = useRef(false)
++  const restoreFocus = useRef(false)
++  const [open, setOpen] = useState(false)
++  const [draft, setDraft] = useState('')
++  const [discard, setDiscard] = useState(false)
++  const [save, setSave] = useState<Save>({ kind: 'idle' })
++  const writable = state === 'active' && !!create
++  const busy = save.kind === 'pending'
++  const unconfirmed = save.kind === 'unconfirmed'
++  const readOnly = !writable || busy || unconfirmed
++  const tooLarge =
++    draft.length > MAX_BODY_BYTES || new TextEncoder().encode(draft).byteLength > MAX_BODY_BYTES
++  const invalid = tooLarge || draft.includes('\0')
++  const retryable = writable && !busy && !!draft.trim() && !invalid
++  const projected = visibleComments(comments, scope)
++  const failed = save.kind === 'refused' || unconfirmed || invalid
++
++  useEffect(() => {
++    mounted.current = true
++    return () => {
++      mounted.current = false
++    }
++  }, [])
++  useEffect(() => {
++    if (open && writable) input.current?.focus({ preventScroll: true })
++    if (!open && restoreFocus.current) {
++      restoreFocus.current = false
++      trigger.current?.focus({ preventScroll: true })
++    }
++  }, [open, writable])
++
++  const close = () => {
++    setDraft('')
++    setSave({ kind: 'idle' })
++    setDiscard(false)
++    restoreFocus.current = true
++    setOpen(false)
++  }
++  const cancel = () => {
++    if (inFlight.current) return
++    if (draft.length) setDiscard(true)
++    else close()
++  }
++  const submit = async (event: FormEvent<HTMLFormElement>) => {
++    event.preventDefault()
++    if (!create || !retryable || inFlight.current) return
++    const attempt =
++      save.kind === 'unconfirmed'
++        ? save.attempt
++        : Object.freeze({
++            ...scope,
++            commentId: newCommentId(),
++            body: draft
++          })
++    inFlight.current = true
++    setSave({ kind: 'pending', attempt })
++    try {
++      const result = await create(attempt)
++      if (!mounted.current) return
++      if (result === 'saved') close()
++      else if (result === 'not-saved') setSave({ kind: 'refused' })
++      else setSave({ kind: 'unconfirmed', attempt })
++    } catch {
++      if (mounted.current) setSave({ kind: 'unconfirmed', attempt })
++    } finally {
++      inFlight.current = false
++    }
++  }
++  const keyboard = (event: KeyboardEvent<HTMLTextAreaElement | HTMLButtonElement>) => {
++    if (event.key !== 'Escape' || event.defaultPrevented || discard) return
++    event.preventDefault()
++    event.stopPropagation()
++    cancel()
++  }
++
++  return (
++    <section aria-labelledby={title} data-testid="pdf-comment-panel">
++      <h3 id={title} className="text-sm font-semibold">
++        {t('comments.railAria')}
++      </h3>
++      {state === 'detached' && (
++        <p className="text-xs text-muted-foreground">{t('pdfAnnotations.passageUnavailable')}</p>
++      )}
++      {projected.length > 0 && (
++        <ul className="space-y-2 py-1">
++          {projected.map((row) => (
++            <li key={row.id} data-comment-id={row.id} className="rounded border p-2">
++              <p dir="auto" className="whitespace-pre-wrap break-words">
++                {row.body}
++              </p>
++            </li>
++          ))}
++        </ul>
++      )}
++      {writable && (
++        <Button
++          ref={trigger}
++          type="button"
++          size="sm"
++          variant="ghost"
++          disabled={open}
++          onClick={() => setOpen(true)}
++        >
++          {t('comments.toolbarComment')}
++        </Button>
++      )}
++      {open && (
++        <form
++          className="grid gap-2 pt-2"
++          aria-labelledby={title}
++          aria-busy={busy}
++          onSubmit={(event) => void submit(event)}
++        >
++          <label htmlFor={textbox} className="text-sm font-medium">
++            {t('comments.toolbarComment')}
++          </label>
++          <Textarea
++            id={textbox}
++            ref={input}
++            dir="auto"
++            onKeyDown={keyboard}
++            placeholder={t('comments.commentPlaceholder')}
++            value={draft}
++            readOnly={readOnly}
++            aria-invalid={invalid || undefined}
++            aria-describedby={failed ? statusId : undefined}
++            onChange={(event) => {
++              if (readOnly) return
++              setDraft(event.target.value.replace(/\r\n?/g, '\n'))
++              if (save.kind === 'refused') setSave({ kind: 'idle' })
++            }}
++          />
++          {failed && (
++            <p id={statusId} role="alert">
++              {errors('generic.somethingWentWrong')}
++            </p>
++          )}
++          <div className="flex justify-end gap-2">
++            <Button
++              type="button"
++              size="sm"
++              variant="outline"
++              disabled={busy}
++              onClick={cancel}
++              onKeyDown={keyboard}
++            >
++              {common('button.cancel')}
++            </Button>
++            {writable && (
++              <Button type="submit" size="sm" disabled={!retryable} onKeyDown={keyboard}>
++                {common(unconfirmed ? 'button.retry' : 'button.save')}
++              </Button>
++            )}
++          </div>
++        </form>
++      )}
++      {busy && <output>{common('state.saving')}</output>}
++      <AlertDialog open={discard} onOpenChange={setDiscard}>
++        <AlertDialogContent
++          onCloseAutoFocus={(event) => {
++            event.preventDefault()
++            if (input.current) input.current.focus({ preventScroll: true })
++            else trigger.current?.focus({ preventScroll: true })
++          }}
++        >
++          <AlertDialogTitle>
++            {common('phaseF.componentsTabsUnsavedChangesDialog.unsavedChanges')}
++          </AlertDialogTitle>
++          <AlertDialogDescription>
++            {common('phaseF.componentsTabsUnsavedChangesDialog.unsavedChangesBody', {
++              title: t('comments.toolbarComment')
++            })}
++          </AlertDialogDescription>
++          <AlertDialogFooter>
++            <AlertDialogCancel>{common('button.cancel')}</AlertDialogCancel>
++            <AlertDialogAction onClick={close}>{common('button.dontSave')}</AlertDialogAction>
++          </AlertDialogFooter>
++        </AlertDialogContent>
++      </AlertDialog>
++    </section>
++  )
++}

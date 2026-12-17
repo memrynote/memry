@@ -1,0 +1,67 @@
+diff --git a/crates/memry-desktop-kernel/src/vault/config/mod.rs b/crates/memry-desktop-kernel/src/vault/config/mod.rs
+--- a/crates/memry-desktop-kernel/src/vault/config/mod.rs
++++ b/crates/memry-desktop-kernel/src/vault/config/mod.rs
+@@ -44,7 +44,7 @@
+ };
+ pub use vault_config::{
+     VaultConfig, VaultConfigPatch, applied_exclude_patterns, invalidate_vault_config_cache,
+-    read_vault_config, read_vault_config_strict, write_vault_config,
++    observe_sidebar_visibility, read_vault_config, read_vault_config_strict, write_vault_config,
+ };
+ 
+ use super::fs_atomic::{self, WriteError};
+diff --git a/crates/memry-desktop-kernel/src/vault/config/vault_config.rs b/crates/memry-desktop-kernel/src/vault/config/vault_config.rs
+--- a/crates/memry-desktop-kernel/src/vault/config/vault_config.rs
++++ b/crates/memry-desktop-kernel/src/vault/config/vault_config.rs
+@@ -55,6 +55,7 @@
+ struct Parsed {
+     config: VaultConfig,
+     listed: bool,
++    observed_sidebar: Option<bool>,
+ }
+ 
+ impl VaultConfig {
+@@ -77,20 +78,22 @@
+                     .map(str::to_owned)
+                     .collect()
+             });
++        let observed_sidebar = match map.get("journalShowInSidebar") {
++            None => Some(default.journal_show_in_sidebar),
++            Some(value) => value.as_bool(),
++        };
+         let config = Self {
+             exclude_patterns: listed.clone().unwrap_or(default.exclude_patterns),
+             default_note_folder: text("defaultNoteFolder", default.default_note_folder),
+             journal_folder: text("journalFolder", default.journal_folder),
+             journal_date_format: text("journalDateFormat", default.journal_date_format),
+             attachments_folder: text("attachmentsFolder", default.attachments_folder),
+-            journal_show_in_sidebar: map
+-                .get("journalShowInSidebar")
+-                .and_then(Value::as_bool)
+-                .unwrap_or(default.journal_show_in_sidebar),
++            journal_show_in_sidebar: observed_sidebar.unwrap_or(default.journal_show_in_sidebar),
+         };
+         Parsed {
+             config,
+             listed: listed.is_some(),
++            observed_sidebar,
+         }
+     }
+ 
+@@ -234,6 +237,16 @@
+         Read::Missing => Ok(kept(&path, VaultConfig::default())),
+         Read::Parsed(parsed) => Ok(resolve(&path, parsed)),
+         Read::Unusable(message) => Err(message),
++    }
++}
++
++/// The externally edited, presentation-only flag. Invalid/unavailable data is not a
++/// setting change. This uses the contained, bounded, cached read, but never runs resolve
++/// or publishes/logs any other fields.
++pub fn observe_sidebar_visibility(vault: &Path) -> Option<bool> {
++    match read(vault) {
++        Read::Parsed(parsed) => parsed.observed_sidebar,
++        Read::Missing | Read::Unusable(_) => None,
+     }
+ }
+ 

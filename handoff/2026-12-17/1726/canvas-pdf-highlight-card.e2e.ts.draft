@@ -1,0 +1,77 @@
+import {
+  canvasSceneJson,
+  createCanvasFromSidebar,
+  openVault,
+  row,
+  expandCanvasSection,
+  setSpatialCanvasFlag
+} from '../../harness/canvas'
+import { openFromSidebar, vaultOpen } from '../../harness/notes'
+import { PDF_QUOTE } from '../../harness/pdf-annotation-fixture'
+import {
+  assertOriginalPdf,
+  EMBED,
+  highlightPassage,
+  openEmbeddedPdf,
+  verifyPassage,
+  VIEWER
+} from '../../harness/pdf-annotations'
+import { restart } from '../../harness/tauri-lifecycle'
+import { expect, test } from '../../harness/test'
+
+// This slice has no viewer drag producer yet. As other canvas specs do, send
+// HTML5 events to the real canvas surface without seeding its saved scene.
+test('a canvas reference saves no PDF text and reopens the exact repeated passage', async ({
+  app, page, testVaultPath
+}) => {
+  test.setTimeout(180_000)
+  await openVault(page)
+  await setSpatialCanvasFlag(page, true)
+  const host = await openEmbeddedPdf(page, testVaultPath)
+  const passage = await highlightPassage(page)
+  const canvasId = await createCanvasFromSidebar(page)
+  const canvas = page.locator('[data-canvas-editor]:visible')
+  await expect(canvas.getByTestId('canvas-pdf-highlight-layer')).toBeVisible()
+  await canvas.evaluate((el: HTMLElement, href: string) => {
+    const bounds = el.getBoundingClientRect()
+    const data = new DataTransfer()
+    data.setData('application/x-memry-pdf-highlight', href)
+    for (const type of ['dragover', 'drop']) {
+      el.dispatchEvent(new DragEvent(type, {
+        bubbles: true,
+        cancelable: true,
+        clientX: bounds.left + bounds.width / 2,
+        clientY: bounds.top + bounds.height / 2,
+        dataTransfer: data
+      }))
+    }
+  }, passage.link)
+  const card = canvas.getByTestId('canvas-pdf-highlight-card')
+  await expect(card).toContainText(PDF_QUOTE, { timeout: 30_000 })
+  await expect.poll(async () => await canvasSceneJson(page, canvasId) ?? '').toContain(passage.link)
+  const stored = await canvasSceneJson(page, canvasId)
+  expect(stored).not.toContain(PDF_QUOTE)
+  const scene: { elements: { type: string; link?: string; customData?: unknown }[] } = JSON.parse(stored ?? '{}')
+  expect(
+    scene.elements.filter((element) => element.link === passage.link).map(({ type, customData }) => ({
+      type, customData
+    }))
+  ).toEqual([{ type: 'rectangle', customData: { memryCardRole: 'pdf-highlight' } }])
+
+  await restart(app)
+  await vaultOpen(page)
+  // The saved tab may be background after restart; regain it from the tree row.
+  await expandCanvasSection(page)
+  await row(page, `canvas:${canvasId}`).click()
+  await expect(card).toContainText(PDF_QUOTE, { timeout: 30_000 })
+  await card.getByTestId('canvas-pdf-highlight-open').click()
+  const mark = await verifyPassage(page, VIEWER, passage, 'yellow')
+  await expect(mark).toBeFocused()
+  assertOriginalPdf(testVaultPath)
+
+  // The canonical source remains a single independently owned highlight.
+  await openFromSidebar(page, host)
+  await verifyPassage(page, EMBED, passage, 'yellow')
+  assertOriginalPdf(testVaultPath)
+})
+

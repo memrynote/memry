@@ -1,0 +1,90 @@
+diff --git a/crates/memry-desktop/tests/canvas_service.rs b/crates/memry-desktop/tests/canvas_service.rs
+index 1749db0..7c4fd1a 100644
+--- a/crates/memry-desktop/tests/canvas_service.rs
++++ b/crates/memry-desktop/tests/canvas_service.rs
+@@ -31,10 +31,13 @@ use memry_core::domain::canvas::canonical_scene;
+ use memry_core::domain::canvas::file_format::{
+     FileMeta, read_file_meta, strip_file_meta, with_file_meta,
+ };
++use memry_core::protocol::attachments::hex_sha256;
+ use memry_core::seams::secure_store::{SecureStore, SecureStoreKey};
+ use memry_core::storage::Db;
+ use memry_desktop::canvas::assets;
+-use memry_desktop::canvas::scene_file::{Expect, read_canvas_file, write_canvas_file};
++use memry_desktop::canvas::scene_file::{
++    CanvasDocument, Expect, read_canvas_file, write_canvas_file,
++};
+ use memry_desktop::canvas::service::{
+     CanvasCreateInput, CanvasService, CanvasUpdateInput, Trash, Update, Written,
+ };
+@@ -436,6 +439,24 @@ fn time<T>(f: impl FnOnce() -> T) -> (T, Duration) {
+     (out, start.elapsed())
+ }
+ 
++/// The save token names the canonical scene, not the pretty file with its sidecars.
++fn assert_profile_hashes(document: &CanvasDocument, token: Option<&str>, canonical: &str) {
++    assert_eq!(document.sha256, hex_sha256(document.text.as_bytes()));
++    let expected_token = hex_sha256(canonical.as_bytes());
++    assert_eq!(token, Some(expected_token.as_str()));
++    assert_ne!(document.sha256, expected_token);
++
++    // The fixture has no assets. Compare the persisted scene after removing both sidecars.
++    let mut file: serde_json::Value = serde_json::from_str(&document.text).unwrap();
++    let fields = file.as_object_mut().expect("scene object");
++    assert!(fields.remove("memry").is_some());
++    if let Some(assets) = fields.remove("memryAssets") {
++        assert_eq!(assets, serde_json::json!([]));
++    }
++    let expected: serde_json::Value = serde_json::from_str(canonical).unwrap();
++    assert_eq!(file, expected);
++}
++
+ /// Where a 1 MB canvas save spends its time (#3547's 40 ms row, measured by
+ /// `nav_perf_canvas_save_report`). Each sample times the public phases of
+ /// [`CanvasService::update`] on its scene, then the whole save; the remainder is what the save
+@@ -457,6 +478,7 @@ fn canvas_save_profile() {
+         scene: Some(big_scene(SCENE, 1)),
+         ..CanvasCreateInput::default()
+     };
++    let first_scene = canonical_scene(input.scene.as_deref().unwrap()).unwrap();
+     let created = w.canvases.create(&input, NOW).unwrap().canvas;
+     let (id, mut read) = (created.summary.id, created.sha256);
+     let path = "canvases/Big.excalidraw";
+@@ -476,6 +498,7 @@ fn canvas_save_profile() {
+         "remainder (settle + locate x2 + record + edges)",
+     ];
+     let mut samples: Vec<Vec<Duration>> = vec![Vec::with_capacity(SAMPLES); phases.len()];
++    let mut last_scene = None;
+     for n in 0..SAMPLES {
+         let sent = big_scene(SCENE, n + 2);
+         let (canonical, t_canonical) = time(|| canonical_scene(&sent).unwrap());
+@@ -498,7 +521,9 @@ fn canvas_save_profile() {
+             time(|| write_canvas_file(scratch.path(), path, &text, expect).unwrap());
+         scratch_sha256 = Some(written);
+         let (document, t_read) = time(|| read_canvas_file(&w.vault, path).unwrap().unwrap());
+-        assert_eq!(Some(&document.sha256), read.as_ref());
++        if n == 0 {
++            assert_profile_hashes(&document, read.as_deref(), &first_scene);
++        }
+         let (_, t_settle_parse) =
+             time(|| canonical_scene(&strip_file_meta(&document.text)).unwrap());
+ 
+@@ -517,6 +542,9 @@ fn canvas_save_profile() {
+             } => read = sha256,
+             other => panic!("save {n}: {other:?}"),
+         }
++        if n + 1 == SAMPLES {
++            last_scene = Some(canonical);
++        }
+         let measured = t_canonical + t_sidecar + t_meta + t_write;
+         let remainder = t_update.saturating_sub(measured);
+         let row = [
+@@ -534,6 +562,8 @@ fn canvas_save_profile() {
+         }
+     }
+ 
++    let final_document = read_canvas_file(&w.vault, path).unwrap().unwrap();
++    assert_profile_hashes(&final_document, read.as_deref(), &last_scene.unwrap());
+     println!("canvas save, 1 MB scene, {SAMPLES} samples (ms):");
+     println!("{:<50} {:>8} {:>8}", "phase", "p50", "p95");
+     for (name, mut taken) in phases.into_iter().zip(samples) {
