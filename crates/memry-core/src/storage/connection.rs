@@ -223,7 +223,7 @@ impl Db {
         self.lock_writer()
     }
 
-    fn lock_writer(&self) -> Result<MutexGuard<'_, Connection>, StorageError> {
+    pub(crate) fn lock_writer(&self) -> Result<MutexGuard<'_, Connection>, StorageError> {
         self.waiting.fetch_add(1, Ordering::SeqCst);
         let guard = lock(&self.writer);
         self.waiting.fetch_sub(1, Ordering::SeqCst);

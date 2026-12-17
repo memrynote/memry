@@ -1,0 +1,232 @@
+use std::sync::mpsc;
+use std::time::{Duration, Instant};
+
+use serde_json::{Map, json};
+
+use super::schedule::{WAIT, real};
+use super::{Fixture, Keep, Outcome, fixture};
+use crate::notes::property_definitions::{EnsuredType, PropertyDefinitions};
+use crate::tasks::contract::TaskUpdateInput;
+use crate::tasks::project_contract::ProjectCreateInput;
+use crate::tasks::service::TasksService;
+use crate::tasks::write_contract::TaskCreateInput;
+use crate::vault::hash::content_hash;
+use crate::vault::writeback::reconcile;
+
+const OLD: &str = "---\nStatus: Not started\n---\nThe author's body.\n";
+
+/// Leave a real desktop task status pending without starting the background follower.
+pub(super) fn pending() -> (Fixture, String, String, String) {
+    let mut f = fixture();
+    let types = f
+        .vault
+        .property_definition_records(f.store.clone())
+        .unwrap();
+    PropertyDefinitions::new(f.root.clone(), types, None)
+        .ensure("Status", EnsuredType::Status)
+        .unwrap();
+    let id = f.adopt("Plan.md", OLD);
+    let values = Map::from_iter([("Status".to_owned(), json!("Not started"))]);
+    f.writer.file_properties_taken(&id, None, values).unwrap();
+    let tasks = TasksService::new(f.vault.task_store(&f.store).unwrap());
+    let project = tasks
+        .create_project(ProjectCreateInput {
+            name: "Work".into(),
+            ..Default::default()
+        })
+        .unwrap()
+        .mutation
+        .project
+        .unwrap()
+        .project
+        .id;
+    let task = tasks
+        .create(TaskCreateInput {
+            title: "A".into(),
+            project_id: project.clone(),
+            status_id: Some(format!("{project}-in-progress")),
+            source_note_id: Some(id.clone()),
+            ..Default::default()
+        })
+        .unwrap()
+        .mutation
+        .task
+        .unwrap()
+        .task
+        .id;
+    let owed = f.vault.note_files().owed_task_status(&id).unwrap().unwrap();
+    assert_eq!(owed.value.as_deref(), Some("In Progress"));
+    assert_eq!(f.read("Plan.md"), OLD);
+    (f, id, project, task)
+}
+
+#[test]
+fn open_reconcile_recovers_a_header_with_no_body_change_and_the_next_open_is_quiet() {
+    let (mut f, id, _, _) = pending();
+    for first in [true, false] {
+        f = f.restart();
+        assert!(f.behind().is_empty(), "the body must not trigger a pass");
+        assert_eq!(f.vault.note_files().owes_task_status(&id).unwrap(), first);
+        let (writeback, mut failures) = real(&mut f);
+        reconcile(&f.pass, &writeback, &Default::default(), &|| false);
+        assert!(writeback.flush(WAIT));
+        writeback.stop();
+        assert!(failures.try_recv().is_err());
+        assert_eq!(f.read("Plan.md"), OLD.replace("Not started", "In Progress"));
+        assert!(!f.vault.note_files().owes_task_status(&id).unwrap());
+        assert_eq!(f.facts().is_empty(), !first);
+    }
+}
+
+#[test]
+fn status_projection_decides_after_the_other_file_writer_releases_the_lane() {
+    let (f, id, _, _) = pending();
+    let db = f.vault.db_handle();
+    let other_writer = f.rows.lane_of(f.pass.session).unwrap();
+    std::thread::scope(|scope| {
+        let (started, waiting) = mpsc::channel();
+        let pass = &f.pass;
+        let by_id = id.as_str();
+        let job = scope.spawn(move || {
+            started.send(()).unwrap();
+            pass.run(by_id)
+        });
+        waiting.recv().unwrap();
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while f.rows.waiting() == 0 {
+            assert!(
+                Instant::now() < deadline,
+                "writeback did not wait for the row lane"
+            );
+            std::thread::yield_now();
+        }
+        // The pass cannot inspect file or record until the row lane is available.
+        db.call_blocking(|db| {
+            memry_core::domain::properties::set(
+                db,
+                "note",
+                &id,
+                "Status",
+                json!("Done"),
+                "newer",
+                2,
+            )
+            .unwrap();
+            Ok(())
+        })
+        .unwrap();
+        drop(other_writer);
+        assert!(matches!(job.join().unwrap(), Outcome::Wrote { .. }));
+    });
+    assert_eq!(f.read("Plan.md"), OLD.replace("Not started", "Done"));
+    assert!(
+        f.vault
+            .note_files()
+            .owed_task_statuses()
+            .unwrap()
+            .is_empty()
+    );
+}
+
+#[test]
+fn a_new_generation_with_the_same_value_invalidates_the_staged_rename() {
+    let (f, id, project, task) = pending();
+    let tasks = TasksService::new(f.vault.task_store(&f.store).unwrap());
+    let files = f.vault.note_files();
+    let first = files.owed_task_status(&id).unwrap().unwrap();
+    let outcome = f.pass.run_checked(&id, &mut || {
+        // Both writes land after staging. A check of the value alone would accept stale work.
+        for status in ["todo", "in-progress"] {
+            let result = tasks
+                .update(TaskUpdateInput {
+                    id: task.clone(),
+                    status_id: Some(Some(format!("{project}-{status}"))),
+                    ..Default::default()
+                })
+                .unwrap();
+            assert!(result.mutation.success);
+        }
+    });
+    assert_eq!(outcome, Outcome::Kept(Keep::FileChanged));
+    assert_eq!(f.read("Plan.md"), OLD);
+    assert_eq!(f.hash_of("Plan.md"), Some(content_hash(OLD)));
+    let latest = files.owed_task_status(&id).unwrap().unwrap();
+    assert_eq!(latest.value, first.value);
+    assert_ne!(latest, first);
+    assert!(matches!(f.run(&id), Outcome::Wrote { .. }));
+    assert_eq!(f.read("Plan.md"), OLD.replace("Not started", "In Progress"));
+    assert!(!files.owes_task_status(&id).unwrap());
+}
+
+#[test]
+fn a_pull_updates_other_properties_but_keeps_a_disputed_status_in_the_file_and_baseline() {
+    let (f, id, _, _) = pending();
+    let files = f.vault.note_files();
+    let proposed = OLD.replace("Not started", "In Progress");
+    let owed = files.owed_task_status(&id).unwrap().unwrap();
+    assert!(
+        files
+            .prepare_task_status(
+                &id,
+                &owed,
+                (&content_hash(OLD), &content_hash(&proposed)),
+                Some(&json!("Not started"))
+            )
+            .unwrap()
+    );
+    f.writer
+        .set_property(id.clone(), "Status".into(), json!("Done").to_string())
+        .unwrap();
+    // An intervening edit leaves the intended status but different bytes on disk.
+    let authored = proposed.replace("In Progress", "In Progress\nExtra: local");
+    let hash = content_hash(&authored);
+    f.write("Plan.md", &authored);
+    f.writer
+        .observed_file_properties(
+            &id,
+            &hash,
+            None,
+            Map::from_iter([
+                ("Status".to_owned(), json!("In Progress")),
+                ("Extra".to_owned(), json!("local")),
+            ]),
+        )
+        .unwrap();
+    f.record(&id, "Plan.md", Some(hash));
+    assert_eq!(
+        files.conflicted_task_status(&id).unwrap().as_deref(),
+        Some("Status")
+    );
+    f.writer
+        .set_property(id.clone(), "Extra".into(), json!("remote").to_string())
+        .unwrap();
+    files.mark_pulled(&id, Some("Note")).unwrap();
+    let result = f.run(&id);
+    assert!(matches!(result, Outcome::Wrote { .. }), "{result:?}");
+    assert_eq!(
+        f.read("Plan.md"),
+        authored.replace("Extra: local", "Extra: remote")
+    );
+    let record = files.listed_by_id(&id).unwrap().unwrap();
+    assert_eq!(record.properties["Status"], json!("Done"));
+    assert_eq!(record.properties["Extra"], json!("remote"));
+    let baseline: String = f
+        .vault
+        .db_handle()
+        .read_blocking(|db| {
+            Ok(db
+                .query_row(
+                    "SELECT value FROM meta WHERE key = 'note.file_properties:' || ?1",
+                    [&id],
+                    |row| row.get(0),
+                )
+                .unwrap())
+        })
+        .unwrap();
+    let baseline: serde_json::Value = serde_json::from_str(&baseline).unwrap();
+    assert_eq!(baseline["Status"], json!("In Progress"));
+    assert_eq!(baseline["Extra"], json!("remote"));
+    assert!(files.pulled_mark(&id).unwrap().is_none());
+    assert!(files.owes_task_status(&id).unwrap());
+    assert_eq!(f.run(&id), Outcome::Unchanged);
+}

@@ -69,6 +69,10 @@ pub fn set(
     if set.changed && !locked {
         resume_after_unlock(open.clone(), notes.clone(), renamed);
         option_rename::run_after_unlock(open.clone(), notes.clone());
+        notes.tier.retry_task_status_after_unlock(
+            &open.vault,
+            matches!(kind, TargetKind::Note).then_some(target),
+        );
     }
     Ok(set)
 }

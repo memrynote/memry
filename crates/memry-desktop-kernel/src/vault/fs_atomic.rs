@@ -1,28 +1,17 @@
 //! Atomic file writes (`atomicWrite` and `withTransientFsRetry`, `vault/file-ops.ts`).
 //!
-//! The bytes go to a fresh `.<12 hex>.tmp` in the target's directory (created exclusively,
-//! mode 0600 on Unix, so a planted link is never followed), reach disk, then take the
-//! target's place. A crash leaves the old file or the new one, never half of either.
+//! Stage bytes in a fresh `.<12 hex>.tmp` beside the target, opened exclusively (0600 on Unix)
+//! to avoid following links. A checked writer holds its permit across the final rename.
 //!
-//! Two ways to take the place, and a writer picks by what it knows about the target:
-//! - [`atomic_write`] replaces the target (`rename`; on Windows std's rename with POSIX
-//!   semantics, which also replaces a file another process holds open). The successor keeps the
-//!   replaced file's permissions, owner and group, and on Unix its extended attributes (Finder tags,
-//!   quarantine flags), so a save does not quietly turn a 0644 note into 0600 or drop its tags.
-//!   Windows ACLs are not copied: the successor inherits the folder's, as a rename from the
-//!   Electron app did.
-//! - [`atomic_create`] makes a file that must not exist yet. It moves the finished temp file
-//!   into place without replacing ([`rename_no_replace`]'s exclusive rename), so a file another
-//!   process created after the caller looked is never overwritten: the call fails with
-//!   `AlreadyExists`. Only a Unix volume that refuses the exclusive rename gets a hard link
-//!   instead: on APFS, FSEvents reports nothing more for a file that once had a second link, so
-//!   a note created that way would lose its outside edits and deletes (#3912).
-//!   [`create_unique`] picks the first free `<name> N<ext>` that way, and
-//!   [`atomic_create_streamed`] creates a copy of another file that way, streamed instead of
-//!   held in memory.
-//!
-//! [`rename_no_replace`] moves a file or folder that is already whole into a name that must
-//! still be free, the same way as a create: `AlreadyExists` rather than a replace.
+//! - [`atomic_write`] replaces the target with `rename`, preserving permissions and, on Unix,
+//!   group and extended attributes such as Finder tags. Windows uses POSIX rename semantics
+//!   for open files and inherits the folder's ACLs, as Electron did.
+//! - [`atomic_create`] uses the exclusive rename of [`rename_no_replace`]. A file that appeared
+//!   since the caller looked produces `AlreadyExists`. Only fall back to hard links when the
+//!   volume refuses exclusive rename. APFS stops reporting edits and deletes via FSEvents
+//!   after a file has had a second link (#3912).
+//! - [`create_unique`] picks the first free `<name> N<ext>`. [`atomic_create_streamed`] copies
+//!   a file without holding it in memory. Both use the same exclusive create.
 //!
 //! After a replace or create the directory is synced (Unix), so the rename itself survives a
 //! power cut, not only the file's bytes. Windows has no directory sync; a create there is a
@@ -115,12 +104,12 @@ enum Commit {
 /// target's place. An error stops the write and removes the temp file.
 pub type BeforeCommit<'a> = &'a mut dyn FnMut() -> io::Result<()>;
 
-fn write_once(
+fn write_once<P>(
     dir: &Path,
     target: &Path,
     bytes: &[u8],
     commit: Commit,
-    before_commit: BeforeCommit<'_>,
+    before_commit: &mut dyn FnMut() -> io::Result<P>,
 ) -> io::Result<()> {
     // A fresh name per attempt, so a failed attempt cannot collide with its own leftovers.
     let temp = dir.join(temp_name());
@@ -137,11 +126,12 @@ fn write_once(
         if commit == Commit::Replace {
             carry_over_attributes(target, &temp);
         }
-        before_commit()?;
+        let permit = before_commit()?;
         match commit {
             Commit::Replace => replace_file(&temp, target)?,
             Commit::Create => create_file(&temp, target)?,
         }
+        drop(permit);
         if deferred {
             deferred::record(target);
         } else {
@@ -451,13 +441,13 @@ pub fn sync_dir(_dir: &Path) {
     // MOVEFILE_WRITE_THROUGH already waits for the move to reach disk.
 }
 
-fn run(
+fn run<P>(
     target: &Path,
     bytes: &[u8],
     delays: &[Duration],
     commit: Commit,
     create_dirs: bool,
-    before_commit: BeforeCommit<'_>,
+    before_commit: &mut dyn FnMut() -> io::Result<P>,
 ) -> Result<(), WriteError> {
     let fail = |source| WriteError {
         path: target.to_path_buf(),
@@ -501,6 +491,17 @@ pub fn atomic_replace_checked(
     bytes: &[u8],
     delays: &[Duration],
     before_commit: BeforeCommit<'_>,
+) -> Result<(), WriteError> {
+    atomic_replace_guarded(target, bytes, delays, before_commit)
+}
+
+/// The checked callback's permit is retained only through the atomic rename, not the
+/// sync of its directory or a retry delay.
+pub(super) fn atomic_replace_guarded<P>(
+    target: &Path,
+    bytes: &[u8],
+    delays: &[Duration],
+    before_commit: &mut dyn FnMut() -> io::Result<P>,
 ) -> Result<(), WriteError> {
     run(target, bytes, delays, Commit::Replace, false, before_commit)
 }

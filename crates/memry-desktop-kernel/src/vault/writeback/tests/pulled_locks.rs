@@ -5,11 +5,12 @@
 
 use std::sync::Arc;
 use std::thread::JoinHandle;
+use std::time::{Duration, Instant};
 
 use memry_core::domain::vault_locks::TargetKind;
 use memry_core::sync::driver::{AppliedOutcome, AppliedRecord, ApplyObserver};
 
-use super::{Fixture, Outcome, Pass, fixture};
+use super::{Fixture, Keep, Outcome, Pass, fixture};
 use crate::locks::Locks;
 use crate::sync::disk::DiskObserver;
 use crate::vault::consumer::VaultTier;
@@ -121,4 +122,38 @@ fn a_pulled_lock_during_a_write_back_protects_the_written_file() {
     assert!(read_only(&f), "the written file is not protected");
     let baseline = f.vault.locks().baseline(&id).unwrap().expect("a baseline");
     assert_eq!(baseline.content, written);
+}
+
+#[test]
+fn a_pulled_lock_after_staging_blocks_the_task_status_rename() {
+    let (f, id, _, _) = super::task_status::pending();
+    let original = f.read(FILE);
+    let (tier, pass) = tier_and_pass(&f);
+    let rows = tier.rows();
+    let mut pulled = None;
+    let outcome = pass.run_checked(&id, &mut || {
+        let handle = pull_lock(&f, &tier, &id, true);
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while rows.waiting() == 0 {
+            assert!(
+                !handle.is_finished() && Instant::now() < deadline,
+                "the sync observer did not wait on the write-back lane"
+            );
+            std::thread::yield_now();
+        }
+        pulled = Some(handle);
+    });
+    pulled.expect("a staged write").join().unwrap();
+    assert_eq!(outcome, Outcome::Kept(Keep::FileChanged));
+    assert_eq!(f.read(FILE), original);
+    assert!(read_only(&f));
+    assert_eq!(
+        f.vault.locks().baseline(&id).unwrap().unwrap().content,
+        original
+    );
+    assert!(f.vault.note_files().owes_task_status(&id).unwrap());
+    pull_lock(&f, &tier, &id, false).join().unwrap();
+    assert!(matches!(pass.run(&id), Outcome::Wrote { .. }));
+    assert_eq!(f.read(FILE), original.replace("Not started", "In Progress"));
+    assert!(!f.vault.note_files().owes_task_status(&id).unwrap());
 }

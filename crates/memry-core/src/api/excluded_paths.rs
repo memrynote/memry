@@ -9,7 +9,7 @@
 //! excluding what it excluded, instead of falling back to defaults that exclude less. An older
 //! build ignores the key.
 
-use std::sync::{Arc, PoisonError, RwLock};
+use std::sync::{Arc, PoisonError, RwLock, RwLockReadGuard};
 
 use rusqlite::{Connection, OptionalExtension as _, params};
 
@@ -25,10 +25,25 @@ type Rule = Arc<dyn Fn(&str) -> bool + Send + Sync>;
 #[derive(Clone, Default)]
 pub struct ExcludedPaths(Arc<RwLock<Option<Rule>>>);
 
+/// Holds the exclusion snapshot only across a checked rename.
+pub struct IncludedPath<'a> {
+    _rule: RwLockReadGuard<'a, Option<Rule>>,
+}
+
 impl ExcludedPaths {
     /// `covers` decides from now on.
     pub fn set(&self, covers: impl Fn(&str) -> bool + Send + Sync + 'static) {
         *self.0.write().unwrap_or_else(PoisonError::into_inner) = Some(Arc::new(covers));
+    }
+
+    /// Permit a checked commit and serialize it with the watcher's next rule installation.
+    pub fn permit_write(&self, path: &str) -> Option<IncludedPath<'_>> {
+        let rule = self.0.read().unwrap_or_else(PoisonError::into_inner);
+        if rule.as_ref().is_some_and(|covers| covers(path)) {
+            None
+        } else {
+            Some(IncludedPath { _rule: rule })
+        }
     }
 
     /// Whether the file at vault-relative `path` is excluded.

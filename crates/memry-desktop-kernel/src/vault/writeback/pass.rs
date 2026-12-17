@@ -17,6 +17,7 @@ use super::output::{Over, output_over};
 use super::place::{Found, PARKED, Patch, header_tags_of, moves, owed_aliases};
 use crate::attachments;
 use crate::locks::Locks;
+use crate::notes::properties::text_values;
 use crate::sync::attachments::place_after_write;
 use crate::vault::app_edit::OwnFiles;
 use crate::vault::consumer::rows::{RowError, RowOwner, RowSession, RowStat, now_ms};
@@ -25,6 +26,7 @@ use crate::vault::file_types::FileType;
 use crate::vault::hash::content_hash;
 use crate::vault::note_file::{
     NoteFileError, large_file_class, read_note, record_large_file, write_note_over_checked,
+    write_note_over_guarded,
 };
 use crate::vault::watch::EchoGuard;
 
@@ -267,9 +269,14 @@ impl Pass {
             }
         }
         let pulled = pulled.as_ref().map(|(_, record)| record);
+        let conflict = match lane.files().conflicted_task_status(note_id) {
+            Ok(value) => value,
+            Err(error) => return wait(waiting, move_again, Outcome::Failed(error.to_string())),
+        };
         let patch = pulled.map(|record| Patch {
             record,
             types: self.property_types(),
+            preserve_property: conflict.as_deref(),
         });
         let made = (&*self.vault, self.settings.as_ref(), self.root.as_path());
         let output = match output_over(made, note_id, &path, &file, Over::OnDisk, patch.as_ref()) {
@@ -279,17 +286,34 @@ impl Pass {
             },
             Err(outcome) => return wait(waiting, move_again, outcome),
         };
-        let output = match output {
+        let base_output = match output {
             Ok(output) => output,
             Err(why) => return wait(waiting, move_again, Outcome::Failed(why)),
         };
+        let task = match self.task_projection(note_id, &path, &file, &base_output) {
+            Ok(task) => task,
+            Err(error) => {
+                tracing::warn!(
+                    scope = "vault_writeback",
+                    note_id,
+                    "task-only projection kept: {error}"
+                );
+                None
+            }
+        };
+        let output = task
+            .as_ref()
+            .map_or(base_output.as_str(), |it| it.output.as_str());
         let patched = pulled.is_some()
-            && split_frontmatter_block(&file.raw).block != split_frontmatter_block(&output).block;
+            && split_frontmatter_block(&file.raw).block != split_frontmatter_block(output).block;
         // Electron's `applyUpsert` sends a `sync` `notes:updated` for every pulled place or
         // frontmatter it gives the file.
-        let source = match moved || patched {
-            true => ChangeSource::Sync,
-            false => ChangeSource::App,
+        let source = if moved || patched {
+            ChangeSource::Sync
+        } else if output != base_output {
+            ChangeSource::AppEdit
+        } else {
+            ChangeSource::App
         };
         if output == file.raw {
             let stat = RowStat {
@@ -307,6 +331,9 @@ impl Pass {
                     "the row was not stamped: {error}"
                 );
             }
+            if let Some(task) = task.as_ref() {
+                self.task_projected(note_id, &file.hash, task);
+            }
             if moved {
                 lane.publish(Applied::Changed {
                     note_id: note_id.to_owned(),
@@ -317,8 +344,14 @@ impl Pass {
             }
             return wait(waiting, move_again, Outcome::Unchanged);
         }
-        let hash = content_hash(&output);
-        let kept = self.keep_replaced(note_id, &file.raw, &file.hash, &output, patched);
+        let hash = content_hash(output);
+        let kept = self.keep_replaced(
+            note_id,
+            &file.raw,
+            &file.hash,
+            output,
+            patched || output != base_output,
+        );
         let (version_kept, replaced_outside) = match kept {
             Ok(kept) => kept,
             Err(error) => {
@@ -334,9 +367,25 @@ impl Pass {
         // A locked note's document takes only another device's edits (the core refuses local
         // ones), so its write-back goes through the lock, and its text becomes the baseline.
         let written = self.echo.writing(&path, &hash, || {
-            Locks::new(&self.root, &self.vault).write_through(&path, &output, || {
-                write_note_over_checked(&self.root, &path, &output, &file.hash, between)
-            })
+            if let Some(task) = task.as_ref().filter(|task| task.guarded) {
+                let files = self.vault.note_files();
+                let excluded = self.vault.excluded();
+                write_note_over_guarded(&self.root, &path, output, &file.hash, between, || {
+                    // Keep the writer and rule read guards until the checked rename finishes.
+                    let current = files
+                        .task_status_commit(note_id, &path, &task.owed, (&file.hash, &hash))
+                        .map_err(std::io::Error::other)?
+                        .ok_or(NoteFileError::ChangedUnderWrite)?;
+                    let allowed = excluded
+                        .permit_write(&path)
+                        .ok_or(NoteFileError::ChangedUnderWrite)?;
+                    Ok((current, allowed))
+                })
+            } else {
+                Locks::new(&self.root, &self.vault).write_through(&path, output, || {
+                    write_note_over_checked(&self.root, &path, output, &file.hash, between)
+                })
+            }
         });
         match written {
             // A writer of bytes the run did not write may still be writing the file replaced.
@@ -360,13 +409,13 @@ impl Pass {
             }
         }
         // An attachment rename the body carries moves the file on this device too (#1714).
-        attachments::reconcile_renames(&self.root, &self.vault, note_id, &file.raw, &output);
+        attachments::reconcile_renames(&self.root, &self.vault, note_id, &file.raw, output);
         // A download that landed before this body moves where the body links it.
         place_after_write(&self.root, &self.vault.db_handle(), note_id);
         // A body grown past the class (typed, merged) makes the note a large file: the editor
         // stops taking edits, as Electron's write-back degrades the note. Recorded before the
         // row, so a row write that fails leaves no large file the editor still takes edits of.
-        record_large_file(lane.files(), note_id, large_file_class(&output).is_some());
+        record_large_file(lane.files(), note_id, large_file_class(output).is_some());
         self.own_files.wrote_back(note_id, &hash);
         let stat = RowStat {
             file_type: FileType::Markdown,
@@ -385,7 +434,19 @@ impl Pass {
             );
         }
         if let Some(record) = pulled.filter(|_| patched) {
-            self.wrote_pulled(note_id, record);
+            let preserve = conflict.as_deref().map(|name| {
+                let value = patch
+                    .as_ref()
+                    .and_then(|patch| text_values(output, &patch.types))
+                    .and_then(|mut values| values.shift_remove(name));
+                (name, value)
+            });
+            self.wrote_pulled(note_id, record, preserve);
+        }
+        // A sync update can land in the record while a file is written. This acknowledgement
+        // never mirrors the status and only pays the exact generation/value that landed.
+        if let Some(task) = task.as_ref() {
+            self.task_projected(note_id, &hash, task);
         }
         lane.publish(Applied::Changed {
             note_id: note_id.to_owned(),

@@ -127,8 +127,15 @@ fn file_for(
     let edited = match &parsed.frontmatter {
         YamlValue::Map(map) => {
             let mut merged: YamlMap = (**map).clone();
-            let patched =
-                pulled.is_some_and(|pulled| patch(&mut merged, pulled.record, raw, &pulled.types));
+            let patched = pulled.is_some_and(|pulled| {
+                patch(
+                    &mut merged,
+                    pulled.record,
+                    raw,
+                    &pulled.types,
+                    pulled.preserve_property,
+                )
+            });
             let edited = merge_writing_yaml(&mut merged, writing) | patched;
             if edited {
                 if let Some(date) = file_date {

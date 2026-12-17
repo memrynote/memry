@@ -54,7 +54,9 @@ mod file;
 mod store;
 
 use file::file_changes;
-pub(crate) use file::forget as forget_file_baseline;
+pub(crate) use file::{
+    baseline as file_baseline, forget as forget_file_baseline, taken_without_projection,
+};
 pub use file::{retaken, taken, written as file_written};
 pub use store::read_values;
 use store::{failed, require, stored, write};
@@ -343,6 +345,7 @@ pub fn mirror_file(
     })?;
     if found {
         file::record(&tx, item_id, &after)?;
+        crate::domain::note_status::file_debt::author_edit(&tx, item_id, &before, &after)?;
     }
     tx.commit().map_err(failed)?;
     Ok(found)

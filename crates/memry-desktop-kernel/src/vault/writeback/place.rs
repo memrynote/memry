@@ -159,6 +159,7 @@ impl Pass {
 pub(crate) struct Patch<'a> {
     pub(super) record: &'a Unfiled,
     pub(super) types: HashMap<String, String>,
+    pub(super) preserve_property: Option<&'a str>,
 }
 
 /// The file `output` with its `aliases` key set to the record's list, as the in-app alias edit
@@ -283,9 +284,20 @@ impl Pass {
 
     /// The file holds the record's property values now: a later outside edit is measured
     /// against them, so it does not take an older value back into the record.
-    pub(super) fn wrote_pulled(&self, note_id: &str, record: &Unfiled) {
+    pub(super) fn wrote_pulled(
+        &self,
+        note_id: &str,
+        record: &Unfiled,
+        preserved: Option<(&str, Option<serde_json::Value>)>,
+    ) {
         let mut values = record.properties.clone();
         values.retain(|name, value| !is_reserved_key(name, value));
+        if let Some((name, value)) = preserved {
+            values.retain(|key, _| !key.eq_ignore_ascii_case(name));
+            if let Some(value) = value {
+                values.insert(name.to_owned(), value);
+            }
+        }
         if let Err(error) = self
             .vault
             .note_files()
@@ -327,6 +339,7 @@ pub(super) fn patch(
     record: &Unfiled,
     raw: &str,
     types: &HashMap<String, String>,
+    preserve_property: Option<&str>,
 ) -> bool {
     let mut changed = false;
     if folded(&header_tags(map)) != folded(&record.tags) {
@@ -351,15 +364,19 @@ pub(super) fn patch(
         is_reserved_key(name, value) || (record.date.is_some() && RESERVED_DAY_KEYS.contains(&name))
     };
     for (name, value) in &record.properties {
-        if !reserved(name, value) && held.get(name) != Some(value) {
+        if !preserve_property.is_some_and(|key| key.eq_ignore_ascii_case(name))
+            && !reserved(name, value)
+            && held.get(name) != Some(value)
+        {
             map.insert(name.clone(), json_to_yaml(value));
             changed = true;
         }
     }
-    for (name, _) in held
-        .iter()
-        .filter(|(name, value)| !record.properties.contains_key(*name) && !reserved(name, value))
-    {
+    for (name, _) in held.iter().filter(|(name, value)| {
+        !preserve_property.is_some_and(|key| key.eq_ignore_ascii_case(name))
+            && !record.properties.contains_key(*name)
+            && !reserved(name, value)
+    }) {
         map.remove(name);
         if let Some(YamlValue::Map(nested)) = map.get("properties") {
             let mut nested = (**nested).clone();
