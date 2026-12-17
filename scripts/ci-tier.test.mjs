@@ -355,6 +355,7 @@ describe('ci tier Linux arm64 worker leg', () => {
     'crates/Cargo.toml',
     'crates/Cargo.lock',
     'rust-toolchain.toml',
+    '.cargo/config.toml',
     'crates/.cargo/config.toml',
     'scripts/fetch-pdfium.mjs',
     'scripts/fetch-tesseract-sources.mjs',
@@ -701,6 +702,7 @@ describe('ci tier OS legs for a fast-tier PR', () => {
   it('adds every OS for build scripts, cargo config, the toolchain and the CI definitions a workflow uses', () => {
     for (const file of [
       'apps/desktop-tauri/src-tauri/build.rs',
+      '.cargo/config.toml',
       'crates/.cargo/config.toml',
       'rust-toolchain.toml',
       '.github/actions/ci-tier/tier.sh',
@@ -1474,6 +1476,7 @@ describe('ci tier and the workflow path gates agree', () => {
     for (const file of [
       'apps/desktop-tauri/src-tauri/build.rs',
       'apps/desktop-tauri/src-tauri/src/power/win.rs',
+      '.cargo/config.toml',
       'crates/.cargo/config.toml',
       'rust-toolchain.toml',
       'crates/Cargo.lock',
@@ -1688,6 +1691,7 @@ describe('ci tier after a merge into feat/tauri-v2', () => {
       'crates/memry-core/Cargo.toml',
       'apps/desktop-tauri/src-tauri/Cargo.toml',
       'rust-toolchain.toml',
+      '.cargo/config.toml',
       'crates/.cargo/config.toml',
       'pnpm-lock.yaml',
       'scripts/fetch-tesseract-sources.mjs',
