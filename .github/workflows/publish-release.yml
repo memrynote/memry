@@ -510,6 +510,9 @@ jobs:
           name: release-inputs-${{ env.VERSION }}
           path: ${{ runner.temp }}/release-inputs
 
+      - uses: ./.github/actions/whisper-windows-arm64
+        if: matrix.target == 'win-arm64'
+
       - name: Build the sidecars and fetch pdfium
         run: node apps/desktop-tauri/scripts/build-sidecars.mjs --target ${{ matrix.triple }}
 
