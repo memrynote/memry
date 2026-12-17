@@ -143,10 +143,16 @@ opt-level = 3
 # was about 70% of the object files of our own crates, and every feature set a
 # crate is built with keeps its own copy: nine target directories reached
 # 206 GB on one Mac. Panic messages keep file:line; backtrace frames show
-# function names only, and lldb cannot step through Rust. For a session that
-# needs a debugger: `CARGO_PROFILE_DEV_DEBUG=2 cargo build`.
+# function names only, and lldb cannot step through Rust.
 [profile.dev]
 debug = 0
+incremental = false
+
+# The bootstrap benchmark needs optimized code and the debug-only e2e controls.
+# Keep its app and sidecar together, outside the normal dev target directory.
+[profile.bootstrap]
+inherits = "dev"
+opt-level = 3
 
 # libsodium compiles from C source with the package's opt-level (`cc` reads
 # `OPT_LEVEL`), so the dev profile built it at -O0. A first sync verifies an
