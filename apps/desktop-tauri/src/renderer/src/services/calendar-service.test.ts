@@ -550,7 +550,9 @@ describe('calendar-service', () => {
 
   it('serves every Electron calendar method without window.api', () => {
     const electronMethods = Object.keys(calendarRpc.methods).toSorted()
-    expect(Object.keys(calendarService).toSorted()).toEqual(electronMethods)
+    expect(Object.keys(calendarService).toSorted()).toEqual(
+      [...electronMethods, 'dismissEventAlert', 'snoozeEventAlert'].toSorted()
+    )
   })
 
   it('delivers each calendar change until unsubscribed', async () => {

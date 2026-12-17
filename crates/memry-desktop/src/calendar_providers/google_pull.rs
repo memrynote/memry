@@ -12,9 +12,10 @@ use memry_core::domain::calendar_items::providers::google::Pulled;
 use memry_core::domain::calendar_items::providers::google_incremental::{self, Listing};
 use serde_json::Value;
 
+use super::calendar_change::CalendarChange;
 use super::google::client::{GoogleCalendarClient, ListEvents};
 use super::google_accounts::{GoogleAccountError, blocking};
-use super::google_sync::{CalendarChange, GoogleSync, SCOPE};
+use super::google_sync::{GoogleSync, SCOPE};
 use super::zones::named_zones;
 use crate::session::OpenVault;
 
@@ -133,10 +134,14 @@ impl GoogleSync {
             source.remote_id.clone(),
         );
         let (next, selected) = (page.next_sync_cursor, source.is_selected);
-        Ok(blocking(move || {
+        let pulled = blocking(move || {
             writer.google_pull_listed(id, remote, events, next, listing, selected, zones)
         })
-        .await??)
+        .await??;
+        for note in &pulled.notes {
+            tracing::warn!(scope = SCOPE, source = %source.id, "{note}");
+        }
+        Ok(pulled)
     }
 }
 
@@ -159,7 +164,8 @@ fn list(source: &CalendarSourceRecord, cursor: Option<String>) -> ListEvents {
 fn zone_ids(source: &CalendarSourceRecord, events: &[Value]) -> HashSet<String> {
     let mut ids: HashSet<String> = source.timezone.iter().cloned().collect();
     for event in events {
-        for edge in ["start", "end"] {
+        // `originalStartTime`: a cancelled instance of a series has no start of its own.
+        for edge in ["start", "end", "originalStartTime"] {
             if let Some(zone) = event[edge]["timeZone"].as_str() {
                 ids.insert(zone.to_owned());
             }

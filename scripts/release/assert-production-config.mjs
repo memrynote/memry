@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Production configuration guards of a release build.
 //   pre                 before the build: SYNC_SERVER_URL is the production sync origin
-//                       (PRODUCTION_SYNC_URL in crates/memry-desktop/src/config.rs)
+//                       (PRODUCTION_SYNC_URL in crates/memry-desktop-kernel/src/config.rs)
 //   post <payload-dir>  after the build: the executables of the payload carry the production sync
 //                       URL and update feed, and no staging sync URL or rehearsal feed
 // `build_env.rs` already refuses a production release build without the required values or with a
@@ -15,7 +15,7 @@ export const PRODUCTION_FEED = 'https://github.com/memrynote/memry'
 
 /**
  * Strings no production executable may hold. Not `localhost` or a bare `sync-staging`: every build
- * carries `http://localhost:8787` (the development default, `memry-desktop/src/config.rs`), the
+ * carries `http://localhost:8787` (the development default, `memry-desktop-kernel/src/config.rs`), the
  * `*.localhost` IPC origins and the `sync-staging.memrynote.com` TLS pin, so a localhost sync URL is
  * caught only by the `pre` check of `SYNC_SERVER_URL`. Not a bare `memry-update-rehearsal`: a build
  * in the rehearsal repo embeds its workspace path (`/home/runner/work/memry-update-rehearsal/...`),
@@ -28,7 +28,7 @@ export const FORBIDDEN = ['://sync-staging', 'memrynote/memry-update-rehearsal']
  * owns it.
  */
 export const PRODUCTION_SYNC_ORIGIN = (() => {
-  const configRs = path.join(import.meta.dirname, '../../crates/memry-desktop/src/config.rs')
+  const configRs = path.join(import.meta.dirname, '../../crates/memry-desktop-kernel/src/config.rs')
   const match = /pub const PRODUCTION_SYNC_URL: &str = "([^"]+)";/.exec(
     readFileSync(configRs, 'utf8')
   )

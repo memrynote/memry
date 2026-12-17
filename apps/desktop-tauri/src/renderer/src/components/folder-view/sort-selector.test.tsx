@@ -89,8 +89,8 @@ describe('SortSelector', () => {
     const searchInput = screen.getByPlaceholderText(/search/i)
     fireEvent.change(searchInput, { target: { value: 'status' } })
 
-    expect(screen.getByText('Status')).toBeDefined()
-    expect(screen.queryByText('Priority')).toBeFalsy()
+    expect(screen.getByText('status')).toBeDefined()
+    expect(screen.queryByText('priority')).toBeFalsy()
   })
 
   it('clears sort when clicking clear button', () => {

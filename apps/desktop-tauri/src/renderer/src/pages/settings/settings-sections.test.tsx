@@ -64,12 +64,7 @@ const mocks = vi.hoisted(() => ({
   pickerValueChange: null as null | ((value: string) => void),
   authState: { status: 'authenticated', email: 'kaan@example.com' } as Record<string, unknown>,
   logout: vi.fn(),
-  syncContext: {
-    // oxlint-disable-next-line typescript/no-unnecessary-type-assertion -- widens the mock field; tests assign other values later
-    linkingRequest: null as unknown,
-    clearLinkingRequest: vi.fn(),
-    triggerSync: vi.fn()
-  },
+  syncContext: { triggerSync: vi.fn() },
   syncStatus: {
     status: 'idle',
     dotColor: 'bg-green-500',
@@ -412,28 +407,6 @@ vi.mock('@/components/sync/qr-linking', () => ({
   )
 }))
 
-vi.mock('@/components/sync/linking-approval-dialog', () => ({
-  LinkingApprovalDialog: ({
-    open,
-    onApprove,
-    onReject
-  }: {
-    open: boolean
-    onApprove: () => void
-    onReject: () => void
-  }) =>
-    open ? (
-      <div>
-        <button type="button" onClick={onApprove}>
-          approve link
-        </button>
-        <button type="button" onClick={onReject}>
-          reject link
-        </button>
-      </div>
-    ) : null
-}))
-
 vi.mock('@/components/sync/device-list', () => ({
   DeviceList: ({ onLinkDevice }: { onLinkDevice: () => void }) => (
     <button type="button" onClick={onLinkDevice}>
@@ -616,7 +589,6 @@ describe('settings section coverage', () => {
     installBillingCommands()
     mocks.authState = { status: 'authenticated', email: 'kaan@example.com' }
     mocks.syncStatus.status = 'idle'
-    mocks.syncContext.linkingRequest = null
     mocks.syncContext.triggerSync.mockResolvedValue(undefined)
     mocks.generalSettings.isLoading = false
     mocks.generalSettings.settings.fontSizePx = 16
@@ -651,7 +623,6 @@ describe('settings section coverage', () => {
     expect(screen.getByRole('link', { name: 'account.community.star' })).toBeInTheDocument()
 
     mocks.authState = { status: 'authenticated', email: 'kaan@example.com' }
-    mocks.syncContext.linkingRequest = { code: '123456' }
     rerender(<AccountSettings />)
     expect(await screen.findByText('kaan@example.com')).toBeInTheDocument()
     expect((await screen.findAllByText('account.billing.plans.free')).length).toBeGreaterThan(0)
@@ -681,10 +652,27 @@ describe('settings section coverage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'devices.linkNew' }))
     expect(screen.getByText('devices.linkNeedsPlan.title')).toBeInTheDocument()
     expect(screen.queryByText('qr linking')).not.toBeInTheDocument()
+  })
 
-    fireEvent.click(screen.getByText('approve link'))
-    expect(mocks.syncContext.clearLinkingRequest).toHaveBeenCalled()
-    expect(toast.success).toHaveBeenCalledWith('account.toasts.deviceLinked')
+  it('closes the issuer QR when switching accounts and never reopens it after sign-in', async () => {
+    billing.accountGetBillingStatus.mockResolvedValue(PRO_MONTHLY)
+    mocks.authState = { status: 'authenticated', email: 'first@example.test', deviceId: 'first' }
+    const { rerender } = render(<AccountSettings />)
+    await screen.findAllByText('account.billing.plans.pro')
+    fireEvent.click(screen.getByRole('button', { name: 'devices.linkNew' }))
+    expect(screen.getByText('qr linking')).toBeInTheDocument()
+
+    mocks.authState = { status: 'authenticated', email: 'second@example.test', deviceId: 'second' }
+    rerender(<AccountSettings />)
+    expect(screen.queryByText('qr linking')).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'devices.linkNew' }))
+    expect(screen.getByText('qr linking')).toBeInTheDocument()
+    mocks.authState = { status: 'unauthenticated' }
+    rerender(<AccountSettings />)
+    mocks.authState = { status: 'authenticated', email: 'second@example.test', deviceId: 'second' }
+    rerender(<AccountSettings />)
+    expect(screen.queryByText('qr linking')).not.toBeInTheDocument()
   })
 
   it('starts checkout, refreshes billing, and opens Paddle portal from account settings', async () => {
@@ -797,7 +785,7 @@ describe('settings section coverage', () => {
 
   it('offers linking to a paid account whose open vault does not sync', async () => {
     // A local-only, undecided or foreign vault all reach the renderer as `local_only`
-    // (crates/memry-desktop/src/sync/status.rs: every NotStarted reason but Unavailable).
+    // (crates/memry-desktop-kernel/src/sync/status.rs: every NotStarted reason but Unavailable).
     billing.accountGetBillingStatus.mockResolvedValueOnce(PRO_MONTHLY)
     mocks.syncStatus.status = 'local_only'
     render(<AccountSettings />)
@@ -1226,7 +1214,14 @@ describe('settings section coverage', () => {
       expect(mocks.editorSettings.updateSettings).toHaveBeenCalledWith({ width: 'full' })
     )
 
-    fireEvent.click(screen.getAllByRole('switch')[1])
+    fireEvent.click(screen.getByRole('switch', { name: 'calendar.notifyExternalEvents.label' }))
+    await waitFor(() =>
+      expect(mocks.calendarPreferences.updateSettings).toHaveBeenCalledWith({
+        notifyExternalEvents: true
+      })
+    )
+
+    fireEvent.click(screen.getByRole('switch', { name: 'editor.v2.toolbarMode' }))
     await waitFor(() =>
       expect(mocks.editorSettings.updateSettings).toHaveBeenCalledWith({
         toolbarMode: 'sticky'
@@ -1277,8 +1272,9 @@ describe('settings section coverage', () => {
       expect(mocks.journalSettings.updateSettings).toHaveBeenCalledWith({ allYearsView: true })
     )
 
-    // [5] is "Show in sidebar", then the two past-years switches; the footer switch follows.
-    fireEvent.click(screen.getAllByRole('switch')[8])
+    // The footer switch is the last switch rendered by JournalSettings.
+    const switches = screen.getAllByRole('switch')
+    fireEvent.click(switches[switches.length - 1])
     await waitFor(() =>
       expect(mocks.journalSettings.updateSettings).toHaveBeenCalledWith({
         showStatsFooter: false

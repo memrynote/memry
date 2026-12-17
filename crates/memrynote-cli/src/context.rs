@@ -13,7 +13,10 @@ use std::sync::Arc;
 
 use memry_core::api::auth::LocalDevice;
 use memry_core::api::errors::StorageError;
+use memry_core::api::search::Search;
 use memry_core::api::vault::Vault;
+use memry_core::domain::search::LinkChanges;
+use memry_core::sync::attachments::queue::VaultFiles;
 use memry_desktop::electron_import::profile::locate_profile;
 use memry_desktop::notes::error::{NotesError, kept_is_retryable};
 use memry_desktop::seams::secure_store::{DevicePublicError, read_device_public};
@@ -21,6 +24,7 @@ use memry_desktop::session::{
     HeadlessDomain, HeadlessDomainOpen, HeadlessOpen, HeadlessWriter, HeadlessWriterError,
     HeadlessWriterOpen, open_headless, open_headless_domain, open_headless_writer,
 };
+use memry_desktop::sync::attachments::vault_files::DesktopVaultFiles;
 use memry_desktop::vault::config::{self, ConfigRead};
 
 use crate::registry::normalize;
@@ -56,6 +60,16 @@ pub struct VaultContext {
     pub cwd: PathBuf,
     /// The app data folder ([`CliDeps::data_dir`]), for what the app keeps beside the registry.
     pub data_dir: Option<PathBuf>,
+}
+
+impl VaultContext {
+    /// The vault's search over its index as the app keeps it
+    /// ([`Vault::search_keeping_index`]), which reads a note file the app has not fed through
+    /// the app's vault-file rule ([`DesktopVaultFiles`]).
+    pub fn search_keeping_index(&self) -> Result<Arc<Search>, StorageError> {
+        let files: Arc<dyn VaultFiles> = Arc::new(DesktopVaultFiles::new(self.root.clone()));
+        self.vault.search_keeping_index(Some(files))
+    }
 }
 
 /// The app-level guard. A profile search that fails blocks: the data it could not look at may
@@ -217,6 +231,37 @@ fn warn_config(root: &Path) {
     let _ = writeln!(std::io::stderr().lock(), "Warning: {warning}");
 }
 
+/// The search pass after a write of the app's note operations, so the text this process wrote to
+/// a file is findable before the app feeds it (#7697). The write has landed, so a pass that fails
+/// changes neither stdout nor the exit code: the app's next pass, which every open owes, catches
+/// up. A busy index is the app's pass running, which reaches this write; any other failure is a
+/// warning on stderr, as [`warn_config`]'s.
+///
+/// The pass stops after [`INDEX_WRITTEN_FOR`]: a full pass owed (no `index.db`, a version bump, an
+/// app pass cut short) can take a minute on a large vault, and the caller waits on this command.
+/// The batches it committed stand, and the next pass (the app's, `vault reindex`, the next write)
+/// goes on after them.
+pub fn index_written(vault: &VaultContext) {
+    let until = std::time::Instant::now() + INDEX_WRITTEN_FOR;
+    index_written_until(vault, &|| std::time::Instant::now() >= until);
+}
+
+/// How long a write command spends on the search pass after it.
+const INDEX_WRITTEN_FOR: std::time::Duration = std::time::Duration::from_secs(1);
+
+fn index_written_until(vault: &VaultContext, stop: &dyn Fn() -> bool) {
+    let indexed = (vault.search_keeping_index())
+        .and_then(|search| search.reindex_until(stop, &mut LinkChanges::default()));
+    if let Err(error) = indexed
+        && !error.is_busy()
+    {
+        let _ = writeln!(
+            std::io::stderr().lock(),
+            "Warning: the search index was not updated ({error}); MemryNote updates it when it opens."
+        );
+    }
+}
+
 fn create_dir(root: &Path) -> Result<(), CliError> {
     std::fs::create_dir_all(root).map_err(|error| CliError(format!("{}: {error}", root.display())))
 }
@@ -236,6 +281,7 @@ mod tests {
             cwd: dir.to_path_buf(),
             home: None,
             electron_profile: None,
+            version: String::new(),
         }
     }
 
@@ -269,6 +315,65 @@ mod tests {
         assert_eq!(domain.local_device.device_id(), published.device_id());
         assert!(Arc::ptr_eq(&vault.vault, &domain.open.vault));
         assert!(!vault.vault.has_editor());
+    }
+
+    struct Quiet;
+
+    impl crate::CliIo for Quiet {
+        fn out(&mut self, _: &str) {}
+        fn err(&mut self, _: &str) {}
+    }
+
+    /// The pass after a write ends when its deadline says so, even when a full pass is owed
+    /// (no `index.db`): the write stands and the next pass is the full one, which indexes the
+    /// note. A pass that runs out does the full pass, and the next one is incremental.
+    #[test]
+    fn the_pass_after_a_write_stops_at_its_deadline_and_leaves_the_rest_to_the_next_pass() {
+        let dir = tempfile::tempdir().unwrap();
+        publish_device(dir.path());
+        let deps = deps(dir.path());
+        let args: Vec<String> = [
+            "--vault",
+            "vault",
+            "notes",
+            "create",
+            "Stopped",
+            "--content",
+            "x",
+        ]
+        .map(String::from)
+        .to_vec();
+        assert_eq!(crate::run_cli(&args, &mut Quiet, &deps), 0);
+        // Drops `index.db` while no vault is open (an open holds it, and Windows deletes no file
+        // a process holds), then opens the writer, runs the pass after a write until `stop`,
+        // and answers what the next pass did.
+        let pass_then_next = |stop: &dyn Fn() -> bool| {
+            for name in ["index.db", "index.db-wal", "index.db-shm"] {
+                match std::fs::remove_file(dir.path().join("vault/.memry/core").join(name)) {
+                    Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
+                        panic!("{name}: {error}")
+                    }
+                    _ => {}
+                }
+            }
+            let (vault, _writer) = open_writer("vault", &deps).unwrap();
+            index_written_until(&vault, stop);
+            let search = vault.search_keeping_index().unwrap();
+            search.reindex_counts().unwrap()
+        };
+
+        let next = pass_then_next(&|| true);
+        assert!(
+            next.full,
+            "the stopped pass left the full pass owed: {next:?}"
+        );
+        assert_eq!(next.notes_indexed, 1, "and the note to it");
+
+        let next = pass_then_next(&|| false);
+        assert!(
+            !next.full,
+            "the pass that ran out did the full pass: {next:?}"
+        );
     }
 
     /// A domain write the app holds the database against past the busy timeout says the vault

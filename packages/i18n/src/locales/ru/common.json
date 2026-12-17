@@ -186,6 +186,8 @@
     "filesHiddenInSidebar": "Файлы скрыты на боковой панели. Чтобы их увидеть, включите «Показывать файлы» в меню сортировки коллекций.",
     "moreRemindersDue": "{count, plural, one {Ещё # напоминание} few {Ещё # напоминания} many {Ещё # напоминаний} other {Ещё # напоминания}}",
     "moreRemindersDueHint": "Подробности — на панели напоминаний",
+    "reminderView": "View",
+    "reminderSnooze15m": "Snooze 15m",
     "searchIndexRepaired": "Поисковый индекс восстановлен",
     "searchIndexRepairedHint": "Часть поискового индекса была повреждена, поэтому индекс перестроен. Ваши заметки не затронуты.",
     "folderMoveUndone": "Прерванное перемещение папки отменено",

@@ -32,6 +32,7 @@
 //! A pass that finds them moved answers [`Step::Stale`] and is planned again.
 
 use std::collections::{BTreeSet, HashMap};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use rusqlite::{Connection, OptionalExtension as _, params};
@@ -40,6 +41,7 @@ use serde::{Deserialize, Serialize};
 use crate::api::errors::StorageError;
 use crate::domain::wiki_target::{WikiNames, settle_name_keys};
 use crate::storage::nested_tx;
+use crate::sync::attachments::queue::VaultFiles;
 
 use super::failed;
 use super::links::LinkChanges;
@@ -170,12 +172,19 @@ pub struct ReindexPass {
     /// The first row that failed to index in this run of the pass.
     failure: Option<StorageError>,
     done: Reindexed,
+    /// The shell's vault files, which a note the app has not fed is read from (`unfed_file`).
+    files: Option<Arc<dyn VaultFiles>>,
 }
 
 impl ReindexPass {
     /// Plans a pass, or the rest of a stopped one: reads only, so `data` and `index` may be
-    /// readers and no writer waits on the walk of the vault's changes.
-    pub fn plan(data: &Connection, index: &Connection) -> Result<Self, StorageError> {
+    /// readers and no writer waits on the walk of the vault's changes. `files` is the shell's
+    /// vault, `None` where none is behind the database (iOS).
+    pub fn plan(
+        data: &Connection,
+        index: &Connection,
+        files: Option<Arc<dyn VaultFiles>>,
+    ) -> Result<Self, StorageError> {
         let version = user_version(data)?;
         let index_version = user_version(index)?;
         let expect = (
@@ -254,6 +263,7 @@ impl ReindexPass {
             expect,
             names: None,
             failure: None,
+            files,
         })
     }
 
@@ -326,8 +336,17 @@ impl ReindexPass {
                 }
                 let id = self.notes.ids[self.notes.next].clone();
                 let old = self.notes.rows.get(&id).cloned().unwrap_or_default();
+                let files = self.files.as_deref();
                 let indexed = replaced(&transaction, "fts_notes", &old, || {
-                    index_note(&data_tx, names, &transaction, &id, now_ms, &mut self.done)
+                    index_note(
+                        &data_tx,
+                        names,
+                        &transaction,
+                        files,
+                        &id,
+                        now_ms,
+                        &mut self.done,
+                    )
                 });
                 match indexed {
                     Ok(()) => {
@@ -466,7 +485,8 @@ fn replaced(
     written
 }
 
-/// Brings `index.db` up to date with `data.db`, incrementally where it can.
+/// Brings `index.db` up to date with `data.db`, incrementally where it can,
+/// reading no vault file ([`ReindexPass::plan`]'s `files`).
 ///
 /// Safe to call at any time and on any schedule: it is idempotent, and calling
 /// it against an empty `index.db` is the supported full rebuild.
@@ -475,7 +495,7 @@ pub fn reindex(
     index: &Connection,
     now_ms: i64,
 ) -> Result<Reindexed, StorageError> {
-    reindex_until(data, index, now_ms, &|| false).map(|done| done.unwrap_or_default())
+    reindex_until(data, index, None, now_ms, &|| false).map(|done| done.unwrap_or_default())
 }
 
 /// [`reindex`] that `stop` can end between two rows, on connections the caller holds for the
@@ -484,12 +504,13 @@ pub fn reindex(
 pub fn reindex_until(
     data: &Connection,
     index: &Connection,
+    files: Option<Arc<dyn VaultFiles>>,
     now_ms: i64,
     stop: &dyn Fn() -> bool,
 ) -> Result<Option<Reindexed>, StorageError> {
     let mut links = LinkChanges::default();
     loop {
-        let mut pass = ReindexPass::plan(data, index)?;
+        let mut pass = ReindexPass::plan(data, index, files.clone())?;
         loop {
             match pass.batch(data, index, now_ms, stop)? {
                 Step::More => {}

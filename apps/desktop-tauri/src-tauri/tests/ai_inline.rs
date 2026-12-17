@@ -18,7 +18,6 @@ use memry_desktop::locale::LocaleService;
 use memry_desktop::registry::{AppConfig, VaultRegistry};
 use memry_desktop::seams::secure_store::GenericSecrets;
 use memry_desktop::session::{OpenSource, Session};
-use memry_desktop::settings::SettingsService;
 use memry_tauri::binary;
 use memry_tauri::registry::dispatcher;
 use serde_json::{Value, json};
@@ -122,11 +121,11 @@ fn opened(provider: AiProvider) -> Fixture {
     std::fs::create_dir_all(&vault).unwrap();
     std::fs::create_dir_all(dir.path().join("app")).unwrap();
     let config = Arc::new(AppConfig::load(dir.path().join("app/memry-config.json")));
-    let session = Session::new(VaultRegistry::new(config.clone()));
+    let session = Session::new(VaultRegistry::new(config));
     session.open(&vault, OpenSource::Select).unwrap();
     let keychain = Arc::new(Keychain::default());
     let store = Arc::new(InlineAiStore::new(
-        SettingsService::new(Arc::new(DeviceKeys::default()), config),
+        Arc::new(DeviceKeys::default()),
         keychain.clone(),
         None,
     ));

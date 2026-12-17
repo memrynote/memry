@@ -170,10 +170,12 @@ impl Search {
     /// extracted text becomes searchable immediately without waiting for a
     /// full vault reindex.
     pub fn refresh_owner_fts(&self, owner: FileTextOwner) -> Result<(), StorageError> {
-        let index = self.index.clone();
+        let (index, files) = (self.index.clone(), self.files.clone());
         let now = now_ms();
         self.data.call_blocking(move |data| {
-            index.call_blocking(|index| domain_search::refresh_owner_fts(data, index, &owner, now))
+            index.call_blocking(|index| {
+                domain_search::refresh_owner_fts(data, index, files.as_deref(), &owner, now)
+            })
         })
     }
 

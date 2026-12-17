@@ -21,7 +21,7 @@ on:
       - 'turbo.json'
       - '.github/workflows/landing-ci.yml'
   # Pushes test only the branches that ship or integrate landing: main deploys it
-  # (deploy-landing.yml), feat/tauri-v2 is where the merge queue lands. Feature
+  # (deploy-landing.yml), feat/tauri-v2 is where the epic's PRs land. Feature
   # branches are covered by pull_request; testing their pushes too doubled the runs.
   push:
     branches:

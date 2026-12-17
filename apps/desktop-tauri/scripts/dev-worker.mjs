@@ -7,8 +7,8 @@
 // cmake on PATH the dev build leaves out the `ocr` feature the same way, and images and scanned
 // pages fail with the reason. whisper.cpp (`transcribe`, in `native`) lives in memry-ml, builds
 // with cmake and generates its bindings with bindgen, which loads libclang, so it needs all three;
-// without one, every local transcription fails with the reason. Cargo runs from `crates/`, so
-// `crates/.cargo/config.toml` (whisper.cpp's `[env]`) applies.
+// without one, every local transcription fails with the reason. Cargo runs from `crates/` (the
+// workspace root) and inherits repo-root `.cargo/config.toml` (including whisper.cpp's `[env]`).
 //
 //   node scripts/dev-worker.mjs
 import { spawnSync } from 'node:child_process'
@@ -29,11 +29,16 @@ export function workerFeatures(
   return ['--no-default-features', '--features', features.join(',')]
 }
 
-/** The worker's cargo build, run from `crates/` so its `.cargo/config.toml` applies. */
-export function workerBuild(/** @type {string[]} */ features) {
+/** The worker's cargo build, run from `crates/` (the workspace root) where repo-root `.cargo/config.toml` applies. */
+export function workerBuild(
+  /** @type {string[]} */ features,
+  /** @type {Record<string, string | undefined>} */ env = {}
+) {
+  const args = ['build', '-p', 'memry-ml-worker', '--bin', 'memry-ml-worker', ...features]
+  if (env.MEMRY_BOOTSTRAP_BENCH === '1') args.push('--profile', 'bootstrap')
   return {
     cwd: join(ROOT, 'crates'),
-    args: ['build', '-p', 'memry-ml-worker', '--bin', 'memry-ml-worker', ...features]
+    args
   }
 }
 
@@ -153,7 +158,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
         'dev. Install cmake and a C++ compiler (apps/desktop-tauri/AGENTS.md) to read them.'
     )
   }
-  const build = workerBuild(features)
+  const build = workerBuild(features, process.env)
   run('cargo', build.args, build.cwd)
   run(process.execPath, ['scripts/fetch-pdfium.mjs'])
 }

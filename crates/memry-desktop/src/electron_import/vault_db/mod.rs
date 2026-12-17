@@ -21,6 +21,7 @@ mod journal_day_merges;
 mod preflight;
 mod source;
 pub mod sync_state;
+mod sync_state_ledgers;
 pub mod tables;
 
 use std::collections::BTreeMap;

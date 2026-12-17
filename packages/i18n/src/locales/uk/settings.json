@@ -97,7 +97,8 @@
       "privacy": "Конфіденційність",
       "startupWindows": "Запуск і вікна",
       "newNotes": "Нові нотатки",
-      "sticky": "Стікер"
+      "sticky": "Стікер",
+      "notifications": "Notifications"
     },
     "startup": {
       "launchAtLogin": {
@@ -197,6 +198,30 @@
         "label": "Залишатися в рядку меню після закриття",
         "error": "Не вдалося змінити налаштування згортання в трей"
       }
+    },
+    "notifications": {
+      "enabled": {
+        "label": "Desktop notifications",
+        "description": "Show system banners when reminders and calendar alerts are due."
+      },
+      "repeat": {
+        "label": "Repeat notifications",
+        "description": "Re-notify until you dismiss, snooze, or handle the item.",
+        "options": {
+          "off": "Off",
+          "minutes": "Every {minutes} minutes",
+          "hour": "Every hour"
+        }
+      },
+      "test": {
+        "label": "Test notification",
+        "description": "Send a sample reminder banner to check system permissions.",
+        "button": "Send test",
+        "sent": "Test notification sent",
+        "sentHint": "If you didn't see it, check your system notification settings.",
+        "unsupported": "Desktop notifications are not supported on this system."
+      },
+      "error": "Failed to update notification settings"
     },
     "fileCreation": {
       "createInSelectedFolder": {
@@ -699,6 +724,16 @@
       "description": "Показувати кожну нотатку в календарі як подію на цілий день у день її створення",
       "error": "Не вдалося оновити показ нотаток у календарі"
     },
+    "defaultEventReminder": {
+      "label": "Default event reminder",
+      "description": "Pre-filled alert for new calendar events.",
+      "error": "Failed to update default event reminder"
+    },
+    "notifyExternalEvents": {
+      "label": "External calendar alerts",
+      "description": "Show Memry notifications for events synced from external calendars.",
+      "error": "Failed to update external calendar alerts"
+    },
     "options": {
       "openJournal": "Відкрити щоденник",
       "openCalendar": "Відкрити календар",
@@ -926,6 +961,7 @@
     "v2": {
       "groups": {
         "layout": "Макет",
+        "notifications": "Notifications",
         "connected": "Підключені календарі"
       },
       "addCalendar": "Додати календар",
@@ -1370,10 +1406,10 @@
       "keySaveError": "Не вдалося зберегти ключ OpenAI"
     },
     "embedding": {
-      "load": "Завантажити модель",
       "loaded": "Завантажено",
       "loading": "Завантаження",
       "downloadLoad": "Завантажити й запустити модель",
+      "load": "Завантажити модель",
       "downloadingModel": "Завантаження моделі…",
       "loadingModel": "Запуск моделі…",
       "loadSuccess": "Модель запущено",

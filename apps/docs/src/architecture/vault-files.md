@@ -1,6 +1,6 @@
 # Vault Files
 
-How the Tauri app (`apps/desktop-tauri`) keeps the Markdown files of a vault and the note documents in step. The code is in `crates/memry-desktop/src/vault/`. The Electron app does the same work in `apps/desktop/src/main/vault/` and `src/main/sync/crdt-writeback.ts`, described in [Local Storage](/architecture/local-storage) and [Markdown Write-Back](/architecture/crdt#markdown-write-back). How the app's own note, folder and journal operations use this tier is in [Notes and Folders](/architecture/notes-and-folders).
+How the Tauri app (`apps/desktop-tauri`) keeps the Markdown files of a vault and the note documents in step. The code is in `crates/memry-desktop-kernel/src/vault/`. The Electron app does the same work in `apps/desktop/src/main/vault/` and `src/main/sync/crdt-writeback.ts`, described in [Local Storage](/architecture/local-storage) and [Markdown Write-Back](/architecture/crdt#markdown-write-back). How the app's own note, folder and journal operations use this tier is in [Notes and Folders](/architecture/notes-and-folders).
 
 ## The problem
 
@@ -101,7 +101,7 @@ The write-back pass misses its 20 ms budget. About 30 ms of it is the Markdown c
 To measure again:
 
 ```bash
-cargo test -p memry-desktop --release writeback_perf -- --ignored --nocapture
+cargo test -p memry-desktop-kernel --release writeback_perf -- --ignored --nocapture
 pnpm seed1k --vault=/tmp/seed1k
 MEMRY_BENCH_VAULT=/tmp/seed1k cargo test -p memry-desktop --release --test watch_perf -- --ignored --nocapture
 ```

@@ -87,7 +87,24 @@
     "remove-from-project": "הסרה מ-{project}",
     "project-update-failed": "לא ניתן היה לעדכן את הפרויקט של האירוע",
     "color": "צבע",
-    "default-color": "צבע ברירת מחדל"
+    "default-color": "צבע ברירת מחדל",
+    "reminders": "Reminders",
+    "add-reminder": "Add reminder",
+    "remove-reminder": "Remove reminder",
+    "no-reminder": "No reminder",
+    "reminder-at-start": "At time of event",
+    "reminder-minutes-before": "{minutes, plural, one {# minute before} other {# minutes before}}",
+    "reminder-hours-before": "{hours, plural, one {# hour before} other {# hours before}}",
+    "reminder-days-before": "{days, plural, one {# day before} other {# days before}}"
+  },
+  "alert": {
+    "startingNow": "Starting now",
+    "startsInMinutes": "Starts in {minutes, plural, one {# minute} other {# minutes}}",
+    "startsInHours": "Starts in {hours, plural, one {# hour} other {# hours}}",
+    "startsInDays": "Starts in {days, plural, one {# day} other {# days}}",
+    "view": "View",
+    "snooze": "Snooze",
+    "dismiss": "Dismiss"
   },
   "delete-dialog": {
     "title": "למחוק את האירוע?",
@@ -182,7 +199,8 @@
       "couldNotEditThisEventTryAgain": "לא ניתן לערוך את האירוע הזה. אפשר לנסות שוב.",
       "failedToDeleteEvent": "מחיקת האירוע נכשלה",
       "couldNotUnsnoozeInboxItem": "לא ניתן היה לבטל את ההשהיה.",
-      "couldNotRescheduleInboxItem": "לא ניתן היה לתזמן מחדש."
+      "couldNotRescheduleInboxItem": "לא ניתן היה לתזמן מחדש.",
+      "writeNotSynced": "השינוי לא נשמר ביומן"
     },
     "inboxSnoozePopover": {
       "title": "פריט מושהה מתיבת הנכנסים",
@@ -382,6 +400,37 @@
       "monthly": "{count, plural, one {חוזר כל חודש} two {חוזר כל חודשיים} other {חוזר כל # חודשים}}",
       "yearly": "{count, plural, one {חוזר כל שנה} two {חוזר כל שנתיים} other {חוזר כל # שנים}}",
       "other": "חוזר"
+    }
+  },
+  "series": {
+    "repeat": "חזרה",
+    "customRule": "הוגדר באפליקציה אחרת. בחרו חזרה חדשה כדי להחליף אותו.",
+    "scope": {
+      "editTitle": "עריכת אירוע חוזר",
+      "moveTitle": "הזזת אירוע חוזר",
+      "deleteTitle": "מחיקת אירוע חוזר",
+      "editDescription": "החלת השינויים על",
+      "deleteDescription": "מחיקה",
+      "this": "אירוע זה",
+      "following": "אירוע זה והאירועים הבאים",
+      "all": "כל האירועים",
+      "thisUnavailable": {
+        "repeatChanged": "חזרה חדשה חלה על אירוע זה ועל האירועים הבאים, או על כולם.",
+        "provider": "אירוע זה נמצא ביומן Google או CalDAV, שאינו יכול לשנות אירוע בודד בסדרה. החילו את השינוי על אירוע זה ועל האירועים הבאים, או על כולם."
+      }
+    },
+    "errors": {
+      "saveFailed": "לא ניתן היה לשמור את האירוע החוזר. נסו שוב.",
+      "deleteFailed": "לא ניתן היה למחוק את האירוע החוזר. נסו שוב."
+    }
+  },
+  "taskOccurrence": {
+    "changeDateTime": "שינוי תאריך ושעת היעד: {when}",
+    "changeTime": "שינוי השעה: {when}",
+    "timeOnlyHint": "השעה חלה על כל חזרה של משימה זו.",
+    "undo": "תזמון מחדש של משימה חוזרת",
+    "errors": {
+      "couldNotSchedule": "לא ניתן היה לתזמן מחדש את המשימה החוזרת. נסו שוב."
     }
   },
   "providers": {

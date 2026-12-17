@@ -119,11 +119,13 @@ pub(crate) fn reminders(
                 snooze_offset_minutes: offset,
                 color: None,
                 display_color: None,
+                response_status: None,
                 note_id: None,
                 anchor_id: None,
                 is_triggered: None,
                 is_occurrence: false,
                 task: None,
+                occurrence: None,
             }
         })
         .collect())
@@ -178,6 +180,7 @@ pub(crate) fn note_date_reminders(
                 is_triggered: Some(row.is_fired() || row.status == "dismissed"),
                 is_occurrence: false,
                 task: None,
+                occurrence: None,
                 source_id: row.id,
                 title,
                 start_at: start,
@@ -191,6 +194,7 @@ pub(crate) fn note_date_reminders(
                 snooze_offset_minutes: offset,
                 color: None,
                 display_color: None,
+                response_status: None,
                 note_id: Some(row.target_id),
                 anchor_id: row.anchor_id,
             }
@@ -259,19 +263,61 @@ pub(crate) fn inbox_snoozes(
             snooze_offset_minutes: None,
             color: None,
             display_color: None,
+            response_status: None,
             note_id: None,
             anchor_id: None,
             is_triggered: None,
             is_occurrence: false,
             task: None,
+            occurrence: None,
         })
         .collect())
+}
+
+/// The user's reply to an invite (`projection.ts` `ownResponseStatus`): the
+/// attendee marked `self`. The organiser's own event is not an invite, so it
+/// has none, and neither has a row whose attendees are not a JSON array.
+pub(crate) fn own_response_status(attendees: Option<&str>) -> Option<String> {
+    let attendees: Vec<Value> = serde_json::from_str(attendees?).ok()?;
+    let me = attendees
+        .iter()
+        .find(|a| a.get("self").and_then(Value::as_bool) == Some(true))?;
+    if me.get("organizer").and_then(Value::as_bool) == Some(true) {
+        return None;
+    }
+    me.get("responseStatus")?.as_str().map(str::to_owned)
 }
 
 /// Providers with a write path (`provider/capabilities.ts` `supportsWrite`).
 pub fn provider_supports_write(provider: &str) -> bool {
     matches!(provider, "google" | "caldav")
 }
+
+/// Google's roles for a calendar the account can only read: one shared read-only, a subscribed
+/// or holiday calendar (#7367). Google refuses every write to it.
+const READ_ONLY_ACCESS_ROLES: [&str; 2] = ["reader", "freeBusyReader"];
+
+/// `sourceCapabilities(source).supportsWrite`: the provider writes and the calendar's synced
+/// `metadata` (its row's JSON text) records no read-only `accessRole`. Compat: a row without the
+/// key, written by an older build or the phone, stays writable.
+pub fn source_supports_write(provider: &str, metadata: Option<&str>) -> bool {
+    let role = metadata
+        .and_then(|text| serde_json::from_str::<Value>(text).ok())
+        .and_then(|m| m.get("accessRole")?.as_str().map(str::to_owned));
+    provider_supports_write(provider)
+        && !role.is_some_and(|role| READ_ONLY_ACCESS_ROLES.contains(&role.as_str()))
+}
+
+/// A Google instance (`recurringEventId`) of a memrynote event bound in its calendar: the event
+/// shows it already. An earlier pull mirrored those; the pull now archives them (#7731).
+const GOOGLE_INSTANCE_OF_OWN_EVENT: &str = "AND NOT (s.provider = 'google' AND EXISTS (
+    SELECT 1 FROM calendar_bindings b
+      JOIN calendar_events m ON m.id = b.source_id AND m.deleted_at IS NULL
+     WHERE b.provider = 'google' AND b.source_type = 'event'
+       AND b.archived_at IS NULL AND b.deleted_at IS NULL
+       AND b.remote_calendar_id = s.remote_id
+       AND b.remote_event_id = json_extract(
+             CASE WHEN json_valid(e.raw_payload) THEN e.raw_payload END, '$.recurringEventId')))";
 
 pub(crate) fn external_events(
     conn: &Connection,
@@ -287,17 +333,18 @@ pub(crate) fn external_events(
             format!(
             "SELECT e.id, e.title, e.description, e.start_at, e.end_at, e.is_all_day, e.timezone,
                     {color}, s.id, s.provider, s.title, s.color, s.kind, s.is_memry_managed,
-                    s.timezone
+                    s.timezone, e.attendees, s.metadata
                FROM {table} e
                JOIN {sources} s ON s.id = e.source_id
               WHERE {live} s.deleted_at IS NULL AND s.archived_at IS NULL
                 AND e.start_at < ?1 AND coalesce(e.end_at, e.start_at) >= ?2
-                {selected}
+                {selected} {own_instance}
               ORDER BY e.start_at",
             color = if synced { "e.color_id" } else { "NULL" },
             sources = if synced { "calendar_sources" } else { ALL_SOURCES },
             live = if synced { "e.deleted_at IS NULL AND e.archived_at IS NULL AND" } else { "" },
             selected = if input.include_unselected_sources { "" } else { "AND s.is_selected = 1" },
+            own_instance = if synced { GOOGLE_INSTANCE_OF_OWN_EVENT } else { "" },
         );
         let mut stmt = conn.prepare(&sql).map_err(failed)?;
         let rows = stmt
@@ -318,6 +365,8 @@ pub(crate) fn external_events(
                     row.get::<_, String>(12)?,
                     row.get::<_, i64>(13)? != 0,
                     row.get::<_, Option<String>>(14)?,
+                    row.get::<_, Option<String>>(15)?,
+                    row.get::<_, Option<String>>(16)?,
                 ))
             })
             .map_err(failed)?;
@@ -338,6 +387,8 @@ pub(crate) fn external_events(
                 kind,
                 managed,
                 source_tz,
+                attendees,
+                metadata,
             ) = row.map_err(failed)?;
             if let Some(providers) = &input.external_providers
                 && !providers.contains(&provider)
@@ -364,7 +415,7 @@ pub(crate) fn external_events(
                     .or(source_tz)
                     .unwrap_or_else(|| input.local_timezone.clone()),
                 visual_type: "external_event".to_owned(),
-                editability: if synced && provider_supports_write(&provider) {
+                editability: if synced && source_supports_write(&provider, metadata.as_deref()) {
                     Editability::ALL
                 } else {
                     Editability::NONE
@@ -381,11 +432,13 @@ pub(crate) fn external_events(
                 snooze_offset_minutes: None,
                 color,
                 display_color,
+                response_status: own_response_status(attendees.as_deref()),
                 note_id: None,
                 anchor_id: None,
                 is_triggered: None,
                 is_occurrence: false,
                 task: None,
+                occurrence: None,
             };
             if overlaps_range(&item, input) {
                 items.push(item);
@@ -471,11 +524,13 @@ pub(crate) fn note_items(
                 snooze_offset_minutes: None,
                 color: None,
                 display_color: None,
+                response_status: None,
                 note_id: None,
                 anchor_id: None,
                 is_triggered: None,
                 is_occurrence: false,
                 task: None,
+                occurrence: None,
             });
         }
     }
@@ -514,11 +569,13 @@ pub(crate) fn note_items(
                 snooze_offset_minutes: None,
                 color: None,
                 display_color: None,
+                response_status: None,
                 note_id: None,
                 anchor_id: None,
                 is_triggered: None,
                 is_occurrence: false,
                 task: None,
+                occurrence: None,
             });
         }
     }

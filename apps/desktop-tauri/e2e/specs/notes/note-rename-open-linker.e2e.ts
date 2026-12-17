@@ -3,7 +3,7 @@
 // the rewrite into the open document, `landSourceRewrite`). `graph/graph-links.e2e.ts` renames
 // through `notes_rename` with no editor open; here the linking note A sits in the left pane with
 // typing it has not saved yet, and B is renamed from its own title field in the right pane. A
-// linker whose document is ahead of its file at the rename (`crates/memry-desktop/src/notes/
+// linker whose document is ahead of its file at the rename (`crates/memry-desktop-kernel/src/notes/
 // link_rewrite.rs`, the turn's `Precondition::HeldOver`) must still end with the new link, in its
 // editor and in its file, and its next save must not write the old link back over it.
 import { readFileSync } from 'node:fs'

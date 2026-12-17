@@ -7,6 +7,7 @@
 //! variable, never a value.
 
 use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
 
 /// Variables compiled in, in the order of `memry_desktop::config::Compiled`.
 pub const NAMES: [&str; 5] = [
@@ -33,6 +34,16 @@ pub fn update_feed(inputs: &Inputs) -> Option<String> {
     (inputs.process_env)(UPDATE_FEED)
         .map(|feed| feed.trim().to_owned())
         .filter(|feed| !feed.is_empty())
+}
+
+/// The text of `<dir>/.env.<env>` and the path `build.rs` watches for it, both only when the file
+/// exists: cargo counts a watched path that does not exist as changed, so watching a missing file
+/// would rerun `build.rs` and recompile the crate on every cargo command (#7754). A file created
+/// after a build is read at the script's next run (`contribute/desktop-tauri.md`).
+pub fn read_env_file(dir: &Path, env: &str) -> (Option<String>, Option<PathBuf>) {
+    let path = dir.join(format!(".env.{env}"));
+    let watched = path.exists().then(|| path.clone());
+    (std::fs::read_to_string(&path).ok(), watched)
 }
 
 /// `KEY=VALUE` lines: `#` comments, an optional `export `, and one pair of matching quotes.

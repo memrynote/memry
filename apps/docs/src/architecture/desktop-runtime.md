@@ -58,8 +58,8 @@ Renderer code that still calls `window.api` reaches a proxy (`lib/not-ported.ts`
 
 Sync runs in the app process and only while a vault is open and the account is signed in.
 
-- `memry_desktop::sync::supervisor::SyncSupervisor` decides when sync runs. The session builds one per open vault at `OpenStage::SyncStart` and stops it on close, so a vault switch builds a new one (`crates/memry-desktop/src/session/sync.rs`). `src-tauri/src/shell/account_sync.rs` attaches it after sign-in.
-- The supervisor runs at most one pass at a time, backs off after errors and holds the vault's realtime socket (`crates/memry-desktop/src/sync/realtime.rs`), whose messages start passes.
+- `memry_desktop::sync::supervisor::SyncSupervisor` decides when sync runs. The session builds one per open vault at `OpenStage::SyncStart` and stops it on close, so a vault switch builds a new one (`crates/memry-desktop-kernel/src/session/sync.rs`). `src-tauri/src/shell/account_sync.rs` attaches it after sign-in.
+- The supervisor runs at most one pass at a time, backs off after errors and holds the vault's realtime socket (`crates/memry-desktop-kernel/src/sync/realtime.rs`), whose messages start passes.
 - `memry_core::sync::driver::SyncDriver` runs each pass. `SyncEngine::run_pass` in `crates/memry-core/src/sync/engine.rs` is the only entry for a pass: pull, apply, then push. The iPhone app uses the same engine through `VaultSync`, one call per pass.
 - The sync state is in the vault's `data.db`: `sync_items`, `outbox`, `sync_cursors`, and the note bodies' update log in `yjs_updates` and `yjs_snapshots`. The keys stay in the OS keychain.
 

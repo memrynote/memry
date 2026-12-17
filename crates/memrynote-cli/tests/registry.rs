@@ -47,6 +47,7 @@ fn use_and_remove_keep_every_key_they_do_not_own() {
         cwd: dir.path().to_path_buf(),
         home: None,
         electron_profile: None,
+        version: String::new(),
     };
 
     run(&deps, &["vault", "use", "b"]);
@@ -102,6 +103,7 @@ fn a_bad_registry_fails_the_command_and_is_left_for_the_app() {
         cwd: dir.path().to_path_buf(),
         home: None,
         electron_profile: None,
+        version: String::new(),
     };
     let run = |args: &[&str]| {
         let args: Vec<String> = args.iter().map(|arg| (*arg).to_owned()).collect();

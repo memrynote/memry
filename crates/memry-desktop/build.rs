@@ -129,7 +129,7 @@ fn main() {
     let root = manifest.join("../../packages/i18n/src/locales");
     let out_dir = PathBuf::from(env::var("OUT_DIR").expect("out dir"));
     bundle_help(&manifest, &out_dir);
-    println!("cargo:rerun-if-changed=build.rs");
+    println!("cargo:rerun-if-changed=../memry-desktop/build.rs");
     println!("cargo:rerun-if-changed={}", root.display());
 
     let mut locales: Vec<String> = fs::read_dir(&root)

@@ -1,8 +1,14 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { renderHook, waitFor } from '@testing-library/react'
+import { render, renderHook, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import type { ReactNode } from 'react'
 import { useReminderNotifications } from './use-reminder-notifications'
 
-const commands = vi.hoisted(() => ({ reminderGet: vi.fn() }))
+const commands = vi.hoisted(() => ({
+  reminderGet: vi.fn(),
+  calendarDismissEventAlert: vi.fn().mockResolvedValue(null),
+  calendarSnoozeEventAlert: vi.fn().mockResolvedValue(null)
+}))
 type Handler = (event: { payload: unknown }) => void
 const handlers = vi.hoisted(() => new Map<string, Handler>())
 const events = vi.hoisted(() => {
@@ -14,17 +20,28 @@ const events = vi.hoisted(() => {
       })
     })
   })
-  return { reminderDueEvent: event('due'), reminderClickedEvent: event('clicked') }
+  return {
+    reminderDueEvent: event('due'),
+    reminderClickedEvent: event('clicked'),
+    calendarEventAlertDueEvent: event('calendar-alert-due'),
+    calendarEventAlertClickedEvent: event('calendar-alert-clicked')
+  }
 })
 vi.mock('../../../generated/bindings', () => ({ commands, events }))
 
-const toast = vi.hoisted(() => Object.assign(vi.fn(), { info: vi.fn(), error: vi.fn() }))
+const toast = vi.hoisted(() =>
+  Object.assign(vi.fn(), { info: vi.fn(), error: vi.fn(), dismiss: vi.fn() })
+)
 vi.mock('sonner', () => ({ toast }))
-vi.mock('@/contexts/tabs', () => ({ useTabs: () => ({ openTab: vi.fn() }) }))
+const openTab = vi.hoisted(() => vi.fn())
+vi.mock('@/contexts/tabs', () => ({ useTabs: () => ({ openTab }) }))
 vi.mock('@memry/i18n/renderer', () => ({
   useT: () => ({
-    t: (key: string, args?: { date?: string }) =>
-      key === 'reminder.due' ? `Due ${args?.date}` : key
+    t: (key: string, args?: { date?: string; minutes?: number }) => {
+      if (key === 'reminder.due') return `Due ${args?.date}`
+      if (key === 'alert.startsInMinutes') return `Starts in ${args?.minutes} min`
+      return key
+    }
   })
 }))
 vi.mock('@/lib/format-task-due', () => ({
@@ -33,8 +50,12 @@ vi.mock('@/lib/format-task-due', () => ({
     isOverdue: false
   })
 }))
+const snoozeMutate = vi.hoisted(() => vi.fn())
 // A new mutation object on every render, as TanStack's `useMutation` returns.
-vi.mock('@/hooks/use-reminders', () => ({ useDismissReminder: () => ({ mutate: vi.fn() }) }))
+vi.mock('@/hooks/use-reminders', () => ({
+  useDismissReminder: () => ({ mutate: vi.fn() }),
+  useSnoozeReminder: () => ({ mutate: snoozeMutate })
+}))
 
 const view = {
   id: 'rem_1',
@@ -113,6 +134,107 @@ describe('useReminderNotifications', () => {
         'Pay rent',
         expect.objectContaining({ description: 'Due 2026-12-08 14:00 · Home · Heads up' })
       )
+    )
+  })
+
+  it('offers quick 15m snooze on reminder toast', async () => {
+    commands.reminderGet.mockResolvedValue(view)
+    renderHook(() => useReminderNotifications())
+    await waitFor(() => expect(handlers.has('due')).toBe(true))
+
+    handlers.get('due')?.({
+      payload: {
+        reminders: [{ id: 'rem_1', targetType: 'journal', targetId: '2026-03-20' }],
+        count: 1
+      }
+    })
+
+    await waitFor(() => expect(toast).toHaveBeenCalled())
+    const opts = toast.mock.calls[0][1] as {
+      id?: string
+      cancel?: { label: string; onClick: () => void }
+    }
+    expect(opts.id).toBe('reminder-rem_1')
+    expect(opts.cancel?.label).toBe('toast.reminderSnooze15m')
+    opts.cancel?.onClick()
+    expect(snoozeMutate).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'rem_1', snoozeUntil: expect.any(String) })
+    )
+  })
+
+  it('shows calendar event alert toast with View, Snooze, and Dismiss actions and navigates on click', async () => {
+    const user = userEvent.setup()
+    renderHook(() => useReminderNotifications())
+    await waitFor(() =>
+      expect(handlers.has('calendar-alert-due') && handlers.has('calendar-alert-clicked')).toBe(
+        true
+      )
+    )
+
+    handlers.get('calendar-alert-due')?.({
+      payload: {
+        alerts: [
+          {
+            alertKey: 'event:ev-1:2026-03-20T10:00:00.000Z:15',
+            sourceType: 'event',
+            eventId: 'ev-1',
+            title: 'Design review',
+            startAt: '2026-03-20T10:00:00.000Z',
+            endAt: '2026-03-20T11:00:00.000Z',
+            isAllDay: false,
+            location: 'Room 4',
+            minutesBefore: 15,
+            isRepeat: false
+          }
+        ]
+      }
+    })
+
+    await waitFor(() =>
+      expect(toast).toHaveBeenCalledWith(
+        'Design review',
+        expect.objectContaining({ id: 'calendar-alert-event:ev-1:2026-03-20T10:00:00.000Z:15' })
+      )
+    )
+
+    const opts = toast.mock.calls[0][1] as {
+      description: ReactNode
+      action: { label: string; onClick: () => void }
+    }
+    opts.action.onClick()
+    expect(openTab).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: 'calendar',
+        viewState: expect.objectContaining({ focusCalendarEventId: 'ev-1' })
+      })
+    )
+
+    const { getByRole } = render(<>{opts.description}</>)
+    await user.click(getByRole('button', { name: 'alert.snooze' }))
+    expect(commands.calendarSnoozeEventAlert).toHaveBeenCalledWith(
+      'event:ev-1:2026-03-20T10:00:00.000Z:15',
+      expect.any(Number)
+    )
+
+    await user.click(getByRole('button', { name: 'alert.dismiss' }))
+    expect(commands.calendarDismissEventAlert).toHaveBeenCalledWith(
+      'event:ev-1:2026-03-20T10:00:00.000Z:15'
+    )
+
+    openTab.mockClear()
+    handlers.get('calendar-alert-clicked')?.({
+      payload: {
+        alertKey: 'event:ev-2:2026-03-20T12:00:00.000Z:5',
+        sourceType: 'event',
+        eventId: 'ev-2',
+        startAt: '2026-03-20T12:00:00.000Z'
+      }
+    })
+    expect(openTab).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: 'calendar',
+        viewState: expect.objectContaining({ focusCalendarEventId: 'ev-2' })
+      })
     )
   })
 })

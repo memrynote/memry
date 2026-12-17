@@ -9,10 +9,14 @@ description = "Desktop services of MemryNote. Never depends on tauri."
 autotests = false
 
 [dependencies]
+# The kernel modules, re-exported from `lib.rs` (#7714).
+memry-desktop-kernel = { path = "../memry-desktop-kernel" }
 # The markdown converter is a desktop-only feature of the core; iOS keeps it off.
 memry-core = { path = "../memry-core", default-features = false, features = ["markdown", "vec"] }
 # The PDF worker's frames and supervisor only: the pdfium side is the sidecar binary, never linked.
 memry-ml-worker = { path = "../memry-ml-worker", default-features = false }
+# `web` and `uri`, re-exported from `lib.rs`.
+memry-web = { path = "../memry-web" }
 serde = { workspace = true }
 # `float_roundtrip`: Readwise payload numbers (`location`, `published_date`) parse correctly
 # rounded, as `JSON.parse` does, and the Electron import re-serialises JSON numbers as V8 parsed
@@ -184,20 +188,20 @@ windows-native-keyring-store = { version = "1.1.0", default-features = false }
 
 [features]
 # CI-only tests against the live OS secret store: tests/electron_secrets_live.rs.
-live-os-secrets = []
+live-os-secrets = ["memry-desktop-kernel/live-os-secrets"]
 # `KeyringStore::new` returns an in-memory store while `MEMRY_E2E=1`, so a headless CI box with no
 # keyring never hangs, and `AccountService::bootstrap_e2e_device`. Never part of a release build (the
 # e2e feature of memry-tauri).
-e2e = ["memry-core/e2e"]
+e2e = ["memry-core/e2e", "memry-desktop-kernel/e2e"]
 # The test hooks of the note services (`NotesService::move_checked`, the `fail_next_*_feed`): the
 # crate's own tests turn it on (the dev-dependency on itself below); no app build does.
-test-hooks = []
+test-hooks = ["memry-desktop-kernel/test-hooks"]
 # Tests against the real sync server on miniflare: tests/sync_harness.rs. Needs node and
 # `pnpm install` (tests/sync-harness).
-harness = []
+harness = ["memry-desktop-kernel/harness"]
 # Named crash points in the Electron vault import (`electron_import::vault_db::crash`): the
 # crate's own tests turn it on; no app build does.
-import-crash-points = []
+import-crash-points = ["memry-desktop-kernel/import-crash-points"]
 
 [dev-dependencies]
 memry-desktop = { path = ".", features = ["test-hooks", "import-crash-points"] }

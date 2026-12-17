@@ -677,7 +677,7 @@ fn tasks_reorder_refuses_lists_of_different_lengths_and_lists_each_reordered_id(
 #[test]
 fn a_reorder_writes_nothing_to_the_search_index_and_a_rename_still_does() {
     let f = Fixture::new();
-    let (search, _) = f.vault.search_reporting().unwrap();
+    let (search, _) = f.vault.search_reporting(None).unwrap();
     let ids: Vec<String> = (0..20)
         .map(|i| f.task(&format!("Plan {i}"), None, &[]))
         .collect();
@@ -714,7 +714,7 @@ fn a_reorder_writes_nothing_to_the_search_index_and_a_rename_still_does() {
 #[test]
 fn a_description_or_tag_edit_and_a_restore_each_reach_the_search_index() {
     let f = Fixture::new();
-    let (search, _) = f.vault.search_reporting().unwrap();
+    let (search, _) = f.vault.search_reporting(None).unwrap();
     let id = f.task("Plan", None, &[]);
     let found = |query: &str| -> Vec<String> {
         let groups = search.search(query.to_owned(), None, 10).unwrap();

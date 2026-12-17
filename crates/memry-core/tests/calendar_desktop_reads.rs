@@ -49,6 +49,7 @@ fn range_input(include_completed_tasks: bool) -> RangeInput {
         local_timezone: "UTC".into(),
         include_task_occurrences: false,
         now_ms: 0,
+        event_zones: None,
     }
 }
 

@@ -1,0 +1,90 @@
+[
+  {
+    "id": 49601789737,
+    "name": "Rust CI",
+    "status": "completed",
+    "conclusion": "success",
+    "head_sha": "04accd821c7f6ff1fef1b72a9f1b7b7a65c9f5d3",
+    "created_at": "2026-12-15T17:23:54Z",
+    "pull_requests": [
+      {
+        "number": 7662,
+        "base": {
+          "ref": "feat/tauri-v2"
+        }
+      }
+    ],
+    "run_attempt": 1
+  },
+  {
+    "id": 49600904577,
+    "name": "Rust CI",
+    "status": "completed",
+    "conclusion": "cancelled",
+    "head_sha": "7489e7d4767fe17810eedec1e5ca2330cca7ed68",
+    "created_at": "2026-12-15T17:19:48Z",
+    "pull_requests": [
+      {
+        "number": 7661,
+        "base": {
+          "ref": "feat/tauri-v2"
+        }
+      }
+    ],
+    "run_attempt": 1
+  },
+  {
+    "id": 49599379587,
+    "name": "Sync Server CI",
+    "status": "completed",
+    "conclusion": "success",
+    "head_sha": "36d9c9f5a929a814291e48e2eb31d15219f4bd7a",
+    "created_at": "2026-12-15T17:12:42Z",
+    "pull_requests": [
+      {
+        "number": 7650,
+        "base": {
+          "ref": "feat/tauri-v2"
+        }
+      }
+    ],
+    "run_attempt": 1
+  },
+  {
+    "id": 49635313128,
+    "name": "Editor & crypto gates",
+    "status": "completed",
+    "conclusion": "success",
+    "head_sha": "d1312cb6ed3bd363ece9c3ad80b35a0a3ddf38ff",
+    "created_at": "2026-12-15T20:06:09Z",
+    "pull_requests": [],
+    "run_attempt": 1
+  },
+  {
+    "id": 49062517093,
+    "name": "Rust CI",
+    "status": "completed",
+    "conclusion": "success",
+    "head_sha": "2bcd05aa64158ff0234d8cca5b412cddf33d50de",
+    "created_at": "2026-12-13T03:38:07Z",
+    "run_attempt": 2,
+    "pull_requests": []
+  },
+  {
+    "id": 49564032472,
+    "name": "Rust CI",
+    "status": "completed",
+    "conclusion": "success",
+    "head_sha": "51b7c8769a0d229a00d90b912bdf49790fb1ca0a",
+    "created_at": "2026-12-15T14:32:07Z",
+    "run_attempt": 1,
+    "pull_requests": [
+      {
+        "number": 7649,
+        "base": {
+          "ref": "feat/tauri-v2"
+        }
+      }
+    ]
+  }
+]

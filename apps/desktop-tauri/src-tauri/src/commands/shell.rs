@@ -36,6 +36,16 @@ pub fn deep_link_take_pending_section(app: AppHandle<Wry>) -> Option<String> {
         .and_then(|router| router.take_pending_section())
 }
 
+/// The note, task, canvas, journal or calendar link that arrived from outside before the main
+/// page listened (a cold start delivers it at first paint); `None` once taken. The page calls it
+/// when its listener goes live.
+#[tauri::command]
+#[specta::specta]
+pub fn deep_link_take_pending_link(app: AppHandle<Wry>) -> Option<String> {
+    app.try_state::<DeepLinkRouter>()
+        .and_then(|router| router.take_pending_link())
+}
+
 /// A liveness beat from the page, every 2 s.
 #[tauri::command]
 #[specta::specta]

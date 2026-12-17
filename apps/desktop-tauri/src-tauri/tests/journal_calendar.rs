@@ -305,7 +305,10 @@ fn the_apps_own_day_saves_send_no_outside_event() {
     // timing-bound: past the index's idle delay and the watcher's debounce.
     std::thread::sleep(Duration::from_millis(2500));
     let heard = heard.lock().unwrap();
-    let names: Vec<&str> = heard.iter().map(|(name, _, _)| *name).collect();
+    // Sorted: Tauri queues an emit that finds its Rust handlers busy and flushes it after the
+    // next one, so this listener can hear the update first. The webview hears them in order.
+    let mut names: Vec<&str> = heard.iter().map(|(name, _, _)| *name).collect();
+    names.sort_unstable();
     assert_eq!(
         names,
         [

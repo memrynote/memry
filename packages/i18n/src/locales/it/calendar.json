@@ -87,7 +87,24 @@
     "remove-from-project": "Rimuovi da {project}",
     "project-update-failed": "Impossibile aggiornare il progetto dell'evento",
     "color": "Colore",
-    "default-color": "Colore predefinito"
+    "default-color": "Colore predefinito",
+    "reminders": "Reminders",
+    "add-reminder": "Add reminder",
+    "remove-reminder": "Remove reminder",
+    "no-reminder": "No reminder",
+    "reminder-at-start": "At time of event",
+    "reminder-minutes-before": "{minutes, plural, one {# minute before} other {# minutes before}}",
+    "reminder-hours-before": "{hours, plural, one {# hour before} other {# hours before}}",
+    "reminder-days-before": "{days, plural, one {# day before} other {# days before}}"
+  },
+  "alert": {
+    "startingNow": "Starting now",
+    "startsInMinutes": "Starts in {minutes, plural, one {# minute} other {# minutes}}",
+    "startsInHours": "Starts in {hours, plural, one {# hour} other {# hours}}",
+    "startsInDays": "Starts in {days, plural, one {# day} other {# days}}",
+    "view": "View",
+    "snooze": "Snooze",
+    "dismiss": "Dismiss"
   },
   "delete-dialog": {
     "title": "Eliminare l'evento?",
@@ -182,7 +199,8 @@
       "couldNotEditThisEventTryAgain": "Impossibile modificare questo evento. Riprova.",
       "failedToDeleteEvent": "Impossibile eliminare l'evento",
       "couldNotUnsnoozeInboxItem": "Impossibile annullare il posticipo.",
-      "couldNotRescheduleInboxItem": "Impossibile riprogrammare."
+      "couldNotRescheduleInboxItem": "Impossibile riprogrammare.",
+      "writeNotSynced": "Modifica non salvata nel tuo calendario"
     },
     "inboxSnoozePopover": {
       "title": "Elemento posticipato della posta in arrivo",
@@ -382,6 +400,37 @@
       "monthly": "{count, plural, one {Si ripete ogni mese} other {Si ripete ogni # mesi}}",
       "yearly": "{count, plural, one {Si ripete ogni anno} other {Si ripete ogni # anni}}",
       "other": "Si ripete"
+    }
+  },
+  "series": {
+    "repeat": "Ripeti",
+    "customRule": "Impostato in un'altra app. Scegli una nuova ripetizione per sostituirlo.",
+    "scope": {
+      "editTitle": "Modifica evento ricorrente",
+      "moveTitle": "Sposta evento ricorrente",
+      "deleteTitle": "Elimina evento ricorrente",
+      "editDescription": "Applica le modifiche a",
+      "deleteDescription": "Elimina",
+      "this": "Solo questo evento",
+      "following": "Questo e i successivi eventi",
+      "all": "Tutti gli eventi",
+      "thisUnavailable": {
+        "repeatChanged": "Una nuova ripetizione si applica a questo e ai successivi eventi, oppure a tutti.",
+        "provider": "Questo evento si trova in un calendario Google o CalDAV, che non può modificare un solo evento di una serie. Applica la modifica a questo e ai successivi eventi, oppure a tutti."
+      }
+    },
+    "errors": {
+      "saveFailed": "Impossibile salvare l'evento ricorrente. Riprova.",
+      "deleteFailed": "Impossibile eliminare l'evento ricorrente. Riprova."
+    }
+  },
+  "taskOccurrence": {
+    "changeDateTime": "Cambia data e ora di scadenza: {when}",
+    "changeTime": "Cambia ora: {when}",
+    "timeOnlyHint": "L'ora si applica a ogni ripetizione di questa attività.",
+    "undo": "Riprogramma attività ricorrente",
+    "errors": {
+      "couldNotSchedule": "Impossibile riprogrammare l'attività ricorrente. Riprova."
     }
   },
   "providers": {

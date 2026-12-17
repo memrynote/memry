@@ -778,7 +778,7 @@ fn a_window_whose_channel_is_gone_is_answered_for_and_not_waited_for() {
     };
     env.host.open(&note, Some(&env.vault), gone).unwrap();
 
-    let (hold, lines) = logged("memry_desktop::editor::typing", || {
+    let (hold, lines) = logged("memry_desktop_kernel::editor::typing", || {
         env.host.hold_typing(&note, Duration::from_millis(50))
     });
     assert!(hold.is_some(), "the window has the note open");

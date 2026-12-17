@@ -34,10 +34,12 @@ export const RULES = [
     recursive: true
   },
   { dir: 'crates/memry-desktop/src', extension: '.rs', max: 600, recursive: true },
+  { dir: 'crates/memry-desktop-kernel/src', extension: '.rs', max: 600, recursive: true },
   { dir: 'crates/memry-media/src', extension: '.rs', max: 600, recursive: true },
   { dir: 'crates/memry-ml/src', extension: '.rs', max: 600, recursive: true },
   { dir: 'crates/memry-ml-worker/src', extension: '.rs', max: 600, recursive: true },
   { dir: 'crates/memry-test-kit/src', extension: '.rs', max: 600, recursive: true },
+  { dir: 'crates/memry-web/src', extension: '.rs', max: 600, recursive: true },
   { dir: 'crates/memrynote-cli/src', extension: '.rs', max: 600, recursive: true },
   { dir: 'crates/uniffi-bindgen-swift/src', extension: '.rs', max: 600, recursive: true },
   { dir: 'crates/xtask/src', extension: '.rs', max: 600, recursive: true },

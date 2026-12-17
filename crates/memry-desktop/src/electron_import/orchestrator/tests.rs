@@ -19,7 +19,7 @@ use crate::electron_import::tests::copy_dir;
 use crate::electron_import::vault_db::electron_db;
 use crate::electron_import::{HostOs, vault_db};
 use crate::registry::VaultRegistry;
-use crate::seams::secure_store::tests::fake::{Rig, rig};
+use crate::seams::secure_store::fake::{Rig, rig};
 use crate::session::{OpenSource, Session, SessionError};
 
 /// Electron's unfinished tag rename (`settings.rs` `TAG_RENAME_JOB`), which Step 36 refuses.

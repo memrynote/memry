@@ -84,6 +84,8 @@ fn export_html_perf_report() {
     let target = e._dir.path().join("Report.html");
     let export = HtmlExport {
         include_metadata: true,
+        include_properties: false,
+        include_comments: false,
         include_task_markers: false,
     };
 

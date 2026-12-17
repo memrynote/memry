@@ -136,9 +136,9 @@ including revoked ones, so that older signatures still verify (`listDeviceSignin
 
 Desktop stores the master key and the session tokens in the operating system's keychain: the macOS
 Keychain, the Windows Credential Manager or the Linux Secret Service (`KeyringStore` in
-`crates/memry-desktop/src/seams/secure_store/mod.rs:90`). They have no file fallback, so on Linux
+`crates/memry-desktop-kernel/src/seams/secure_store/mod.rs:90`). They have no file fallback, so on Linux
 without a Secret Service desktop cannot sign in. The device signing key lives in the same keychain
-(`DeviceIdentityStore` in `crates/memry-desktop/src/seams/secure_store/device_identity.rs`). On
+(`DeviceIdentityStore` in `crates/memry-desktop-kernel/src/seams/secure_store/device_identity.rs`). On
 Linux without a Secret Service, desktop keeps that key in a `device-key` file in its profile
 directory until a keychain appears, so the app can still write locally. A key in that file is
 never registered with the server ([Cryptography](/architecture/cryptography#secret-storage)). The

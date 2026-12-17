@@ -69,12 +69,14 @@ function leave<T>(
 /**
  * A Tauri event as the renderer subscribes to it: a synchronous unsubscribe. `onListening` runs
  * once main delivers the event to this page, and also when `listen` fails: a page that cannot
- * listen has no other way to see what changed, so it reads again either way.
+ * listen has no other way to see what changed, so it reads again either way. Pass
+ * `onListenFailed` when the operation must not start without a confirmed listener.
  */
 export function subscribeToEvent<T>(
   event: ListenableEvent<T>,
   callback: (payload: T) => void,
-  onListening?: () => void
+  onListening?: () => void,
+  onListenFailed?: () => void
 ): () => void {
   let active = true
   const deliver = (payload: T): void => {
@@ -87,9 +89,13 @@ export function subscribeToEvent<T>(
     },
     (error: unknown) => {
       log.warn('event subscription failed', error)
-      if (!active || !onListening) return
-      failedListens.add(onListening)
-      onListening()
+      if (!active) return
+      if (onListenFailed) {
+        onListenFailed()
+      } else if (onListening) {
+        failedListens.add(onListening)
+        onListening()
+      }
     }
   )
   return () => {

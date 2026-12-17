@@ -40,13 +40,13 @@ use memry_desktop::electron_import::progress::ProgressRecorder;
 use memry_desktop::electron_import::report::{REPORT_FILE, VaultStatus};
 use memry_desktop::electron_import::secrets::NoKeytar;
 use memry_desktop::electron_import::secrets_import::SecretsMode;
+use memry_desktop::electron_import::templates_legacy as legacy;
 use memry_desktop::electron_import::vault_db::crash;
 use memry_desktop::registry::{AppConfig, VaultRegistry};
 use memry_desktop::seams::secure_store::{
     DEADLINE, DeviceIdentityStore, KeyringStore, Store, StoreFactory,
 };
 use memry_desktop::session::{OpenSource, Session};
-use memry_desktop::templates::legacy;
 use memry_desktop::vault::activity::ActivityLog;
 use serde_json::json;
 use tempfile::TempDir;

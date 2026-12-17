@@ -1,7 +1,8 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { act, renderHook } from '@testing-library/react'
+import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query'
+import { act, renderHook, waitFor } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { CalendarChangedEvent } from '@/services/calendar-service'
 import { useCalendarChangeEvents } from './use-calendar-change-events'
 import { calendarRangeKeys } from './use-calendar-range'
 
@@ -12,11 +13,17 @@ const state = vi.hoisted(() => ({
     types: readonly string[] | 'all'
     callback: (items: SyncedItems) => void
   }>,
-  taskChange: null as null | (() => void)
+  taskChange: null as null | (() => void),
+  calendarChange: null as null | ((event: CalendarChangedEvent) => void)
 }))
 
 vi.mock('@/services/calendar-service', () => ({
-  onCalendarChanged: vi.fn(() => () => {})
+  onCalendarChanged: vi.fn((callback: (event: CalendarChangedEvent) => void) => {
+    state.calendarChange = callback
+    return () => {
+      state.calendarChange = null
+    }
+  })
 }))
 
 vi.mock('@/services/settings-service', () => ({
@@ -44,20 +51,78 @@ function pull(items: SyncedItems): void {
   }
 }
 
-function mount(): ReturnType<typeof vi.spyOn> {
-  const queryClient = new QueryClient()
-  const invalidate = vi.spyOn(queryClient, 'invalidateQueries')
+function mount() {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { staleTime: Infinity, retry: false } }
+  })
   const wrapper = ({ children }: { children: ReactNode }) => (
     <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
   )
   renderHook(() => useCalendarChangeEvents(), { wrapper })
-  invalidate.mockClear()
-  return invalidate
+  return { queryClient, wrapper }
+}
+
+const rangeKey = calendarRangeKeys.range({
+  startAt: '2026-04-12T00:00:00.000Z',
+  endAt: '2026-04-19T00:00:00.000Z'
+})
+
+function sourceChanged(): void {
+  state.calendarChange?.({ entityType: 'calendar_source', id: 'feed-1' })
 }
 
 describe('useCalendarChangeEvents', () => {
   beforeEach(() => {
     state.synced = []
+  })
+
+  it.each([
+    { name: 'source list', queryKey: ['calendar', 'sources'] },
+    { name: 'range', queryKey: rangeKey }
+  ])('keeps the latest $name result when older cold reads finish last', async ({ queryKey }) => {
+    const { queryClient, wrapper } = mount()
+    const first = Promise.withResolvers<string[]>()
+    const second = Promise.withResolvers<string[]>()
+    const queryFn = vi
+      .fn()
+      .mockReturnValueOnce(first.promise)
+      .mockReturnValueOnce(second.promise)
+      .mockResolvedValue(['latest'])
+    const { result } = renderHook(() => useQuery<string[]>({ queryKey, queryFn }), { wrapper })
+    expect(queryFn).toHaveBeenCalledTimes(1)
+
+    act(() => {
+      sourceChanged()
+      sourceChanged()
+    })
+
+    await waitFor(() => expect(result.current.data).toEqual(['latest']))
+    await act(async () => {
+      second.resolve(['older'])
+      first.resolve(['oldest'])
+    })
+    expect(result.current.data).toEqual(['latest'])
+    expect(queryClient.getQueryData(queryKey)).toEqual(['latest'])
+  })
+
+  it('leaves an inactive range idle and fetches fresh data when its tab reopens', async () => {
+    const { queryClient, wrapper } = mount()
+    const first = Promise.withResolvers<string[]>()
+    const queryFn = vi.fn().mockReturnValueOnce(first.promise).mockResolvedValue(['latest'])
+    const useRange = () => useQuery<string[]>({ queryKey: rangeKey, queryFn })
+    const tab = renderHook(useRange, { wrapper })
+    expect(queryFn).toHaveBeenCalledTimes(1)
+    tab.unmount()
+
+    act(sourceChanged)
+    await act(async () => {
+      first.resolve(['old'])
+    })
+    expect(queryFn).toHaveBeenCalledTimes(1)
+    expect(queryClient.getQueryData(rangeKey)).toBeUndefined()
+
+    const reopened = renderHook(useRange, { wrapper })
+    await waitFor(() => expect(reopened.result.current.data).toEqual(['latest']))
   })
 
   it.each([
@@ -67,7 +132,8 @@ describe('useCalendarChangeEvents', () => {
     'calendar_external_event',
     'task'
   ])('invalidates every calendar range when sync pulls a %s', (type) => {
-    const invalidate = mount()
+    const { queryClient } = mount()
+    const invalidate = vi.spyOn(queryClient, 'invalidateQueries')
 
     act(() => pull([{ itemId: 'item-1', type, itemOperation: 'update' }]))
 
@@ -75,7 +141,8 @@ describe('useCalendarChangeEvents', () => {
   })
 
   it('invalidates every calendar range when a local task write lands', () => {
-    const invalidate = mount()
+    const { queryClient } = mount()
+    const invalidate = vi.spyOn(queryClient, 'invalidateQueries')
 
     act(() => state.taskChange?.())
 
@@ -83,7 +150,8 @@ describe('useCalendarChangeEvents', () => {
   })
 
   it('leaves the calendar ranges cached when a pulled page holds only a tag definition', () => {
-    const invalidate = mount()
+    const { queryClient } = mount()
+    const invalidate = vi.spyOn(queryClient, 'invalidateQueries')
 
     act(() => pull([{ itemId: 'tag-1', type: 'tag_definition', itemOperation: 'update' }]))
 

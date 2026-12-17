@@ -118,7 +118,7 @@ mod vault;
 mod vault_admin;
 
 use std::ffi::OsString;
-use std::io::Write;
+use std::io::{Read, Write};
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -219,6 +219,12 @@ fn group(command: &str) -> Option<Opens> {
 pub trait CliIo {
     fn out(&mut self, line: &str);
     fn err(&mut self, line: &str);
+
+    /// The input of `--stdin-json`, asked for only when the command line has that flag. A run
+    /// of the process reads its stdin; a run that gives no input (a test) reads no bytes.
+    fn stdin(&mut self) -> Box<dyn Read + '_> {
+        Box::new(std::io::empty())
+    }
 }
 
 /// A failed command. The message is the whole stderr output, as `run.ts` prints only
@@ -251,18 +257,22 @@ pub struct CliDeps {
     pub home: Option<PathBuf>,
     /// Where an Electron profile would be, for the migration guard ([`context::check_app`]).
     pub electron_profile: Option<ProfileEnv>,
+    /// The version `version` prints: the app's (`package_info().version`, which `--version`
+    /// prints too), or the crate's in the `memrynote-cli` test binary.
+    pub version: String,
 }
 
 impl CliDeps {
     /// The process's surroundings under the launch switches `env` (the app's, after an e2e
     /// build overlaid its control file). `packaged` is the app's `!tauri::is_dev()`: it only
     /// changes the profile of the `dev` device (`memry_desktop::paths::profile_identifier`).
-    pub fn from_env(env: &LaunchEnv, packaged: bool) -> Self {
+    pub fn from_env(env: &LaunchEnv, packaged: bool, version: &str) -> Self {
         Self {
             data_dir: app_data_dir(env, packaged),
             cwd: std::env::current_dir().unwrap_or_default(),
             home: std::env::home_dir(),
             electron_profile: ProfileEnv::from_host(env),
+            version: version.to_owned(),
         }
     }
 
@@ -304,8 +314,8 @@ pub fn headless_args(argv: &[OsString]) -> Option<Vec<String>> {
 
 /// A `--cli` launch of the app binary (`runHeadlessCli`), which is what the `memrynote` terminal
 /// command runs (`shim`): `migrate-installer`, then `--version` and `--help`, then the command
-/// line. `version` is the app's own. The TypeScript CLI had no `--version` or `--help`; both are
-/// additions (#7590) and read no vault.
+/// line. `version` is the app's own, which the `version` command prints too (#4862). The
+/// TypeScript CLI had no `--version` or `--help`; both are additions (#7590) and read no vault.
 pub fn run_headless(args: Vec<String>, env: &LaunchEnv, packaged: bool, version: &str) -> i32 {
     match args.first().map(String::as_str) {
         Some("migrate-installer") => return migrate_installer::run(&args[1..], &mut ProcessIo),
@@ -319,7 +329,7 @@ pub fn run_headless(args: Vec<String>, env: &LaunchEnv, packaged: bool, version:
         }
         _ => {}
     }
-    run_process(args, &CliDeps::from_env(env, packaged))
+    run_process(args, &CliDeps::from_env(env, packaged, version))
 }
 
 /// Runs one command line against the process's stdout and stderr and returns the exit code.
@@ -329,10 +339,11 @@ pub fn run_process(args: Vec<String>, deps: &CliDeps) -> i32 {
     code
 }
 
-/// `runCli` of `run.ts`: 0 on success, 1 with the message on stderr on any failure.
+/// `runCli` of `run.ts`: 0 on success, 1 with the message on stderr on any failure, a bad
+/// `--stdin-json` input included.
 pub fn run_cli(args: &[String], io: &mut dyn CliIo, deps: &CliDeps) -> i32 {
-    let parsed = parse::parse_cli(args);
-    match run(&parsed, io, deps) {
+    let parsed = parse::parse_command_line(args, || io.stdin());
+    match parsed.and_then(|parsed| run(&parsed, io, deps)) {
         Ok(()) => 0,
         Err(CliError(message)) => {
             io.err(&message);
@@ -342,9 +353,7 @@ pub fn run_cli(args: &[String], io: &mut dyn CliIo, deps: &CliDeps) -> i32 {
 }
 
 fn run(parsed: &ParsedCli, io: &mut dyn CliIo, deps: &CliDeps) -> CliResult {
-    if parsed.command.as_deref() == Some("vault")
-        && registry::run_registry_command(parsed, io, deps)?
-    {
+    if registry::run_registry_command(parsed, io, deps)? {
         return Ok(());
     }
     context::check_app(deps)?;
@@ -363,7 +372,9 @@ fn run(parsed: &ParsedCli, io: &mut dyn CliIo, deps: &CliDeps) -> CliResult {
         Opener::Read(run) => run(parsed, io, &context::open(&vault, deps)?),
         Opener::Writer(run) => {
             let (vault, writer) = context::open_writer(&vault, deps)?;
-            run(parsed, io, &vault, &writer)
+            run(parsed, io, &vault, &writer)?;
+            context::index_written(&vault);
+            Ok(())
         }
         Opener::Domain(run) => {
             let (vault, domain) = context::open_domain(&vault, deps)?;
@@ -395,6 +406,10 @@ impl CliIo for ProcessIo {
 
     fn err(&mut self, line: &str) {
         let _ = writeln!(std::io::stderr().lock(), "{line}");
+    }
+
+    fn stdin(&mut self) -> Box<dyn Read + '_> {
+        Box::new(std::io::stdin().lock())
     }
 }
 

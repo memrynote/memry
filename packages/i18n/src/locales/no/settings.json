@@ -97,7 +97,8 @@
       "privacy": "Personvern",
       "startupWindows": "Oppstart og vinduer",
       "newNotes": "Nye notater",
-      "sticky": "Sticky"
+      "sticky": "Sticky",
+      "notifications": "Notifications"
     },
     "startup": {
       "launchAtLogin": {
@@ -197,6 +198,30 @@
         "label": "Fortsett å kjøre i menylinjen når vinduet lukkes",
         "error": "Kunne ikke oppdatere innstillingen for minimering til systemstatusfeltet"
       }
+    },
+    "notifications": {
+      "enabled": {
+        "label": "Desktop notifications",
+        "description": "Show system banners when reminders and calendar alerts are due."
+      },
+      "repeat": {
+        "label": "Repeat notifications",
+        "description": "Re-notify until you dismiss, snooze, or handle the item.",
+        "options": {
+          "off": "Off",
+          "minutes": "Every {minutes} minutes",
+          "hour": "Every hour"
+        }
+      },
+      "test": {
+        "label": "Test notification",
+        "description": "Send a sample reminder banner to check system permissions.",
+        "button": "Send test",
+        "sent": "Test notification sent",
+        "sentHint": "If you didn't see it, check your system notification settings.",
+        "unsupported": "Desktop notifications are not supported on this system."
+      },
+      "error": "Failed to update notification settings"
     },
     "fileCreation": {
       "createInSelectedFolder": {
@@ -699,6 +724,16 @@
       "description": "Vis hvert notat i kalenderen som et heldagselement på dagen det ble opprettet",
       "error": "Kunne ikke oppdatere innstillingen for notater i kalenderen"
     },
+    "defaultEventReminder": {
+      "label": "Default event reminder",
+      "description": "Pre-filled alert for new calendar events.",
+      "error": "Failed to update default event reminder"
+    },
+    "notifyExternalEvents": {
+      "label": "External calendar alerts",
+      "description": "Show Memry notifications for events synced from external calendars.",
+      "error": "Failed to update external calendar alerts"
+    },
     "options": {
       "openJournal": "Åpne dagbok",
       "openCalendar": "Åpne kalender",
@@ -926,6 +961,7 @@
     "v2": {
       "groups": {
         "layout": "Oppsett",
+        "notifications": "Notifications",
         "connected": "Tilkoblede kalendere"
       },
       "addCalendar": "Legg til kalender",
@@ -1370,10 +1406,10 @@
       "keySaveError": "Kunne ikke lagre OpenAI-nøkkelen"
     },
     "embedding": {
-      "load": "Last inn modell",
       "loaded": "Lastet inn",
       "loading": "Laster inn",
       "downloadLoad": "Last ned og last inn modell",
+      "load": "Last inn modell",
       "downloadingModel": "Laster ned modell …",
       "loadingModel": "Laster inn modell …",
       "loadSuccess": "Modellen er lastet inn",

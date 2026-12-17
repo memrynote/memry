@@ -3,8 +3,8 @@
 // 12-hour run on the Windows VM passes (`writeback-soak-vm.ts`).
 //
 // Every step knows what each note must hold after it, from the invariants of the write-back
-// (`crates/memry-desktop/src/vault/writeback/mod.rs`) and the feed
-// (`crates/memry-desktop/src/vault/consumer/mod.rs`), never "either may win":
+// (`crates/memry-desktop-kernel/src/vault/writeback/mod.rs`) and the feed
+// (`crates/memry-desktop-kernel/src/vault/consumer/mod.rs`), never "either may win":
 //
 // - An edit made in the app reaches the file: the pass writes a body that differs from a file
 //   its row still describes.

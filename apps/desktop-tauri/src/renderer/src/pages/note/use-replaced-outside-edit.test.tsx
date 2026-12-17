@@ -35,6 +35,24 @@ describe('useReplacedOutsideEdit', () => {
     expect(ids).toEqual(['outside-edit-replaced:n1', 'outside-edit-replaced:n1'])
   })
 
+  // The write-back of a note saved just before the editor moved on lands after it (#7749).
+  it('tells of a kept outside edit of a note it saved after it moved to another note', () => {
+    const { result, rerender } = renderHook(({ id }) => useReplacedOutsideEdit(id, id, vi.fn()), {
+      initialProps: { id: 'n1' }
+    })
+    result.current.saved('n1', 'typing', { success: true })
+    rerender({ id: 'n2' })
+
+    act(() => {
+      for (const handler of kept) handler({ id: 'n1' })
+      for (const handler of kept) handler({ id: 'n3' })
+    })
+
+    const ids = vi.mocked(toast).mock.calls.map(([, options]) => options?.id)
+    expect(ids).toEqual(['outside-edit-replaced:n1'])
+    expect(kept.size).toBe(1)
+  })
+
   // The core alone says whether the replaced text is a version (#4110), and which text it is
   // (#4137): a save sent before the editor heard of another editor's small save can land over it
   // with none, or keep another text.
@@ -110,6 +128,37 @@ describe('useReplacedOutsideEdit', () => {
       expect(toasted.description).toBe('Alpha')
       expect(show).not.toHaveBeenCalled()
       expect(openTab).toHaveBeenCalledWith(expect.objectContaining(openedWithVersions))
+    })
+
+    // A note tab reads no journal day: it showed the day as a deleted note, blank (#7732).
+    it('in the journal, on the day, after the journal moved to another day', () => {
+      const show = vi.fn()
+      const { result, rerender } = renderHook(({ id }) => useReplacedOutsideEdit(id, 'Day', show), {
+        initialProps: { id: 'j2026-12-12' }
+      })
+      rerender({ id: 'j2026-12-11' })
+      const edit = result.current
+      edit.held('j2026-12-12', 'outside')
+      act(() => {
+        edit.saved('j2026-12-12', 'typing', {
+          success: true,
+          keptReplacedHash: contentHash('outside')
+        })
+      })
+      const [, options] = vi.mocked(toast).mock.calls.at(-1)!
+      const action = options?.action as { onClick: () => void }
+
+      action.onClick()
+
+      expect(show).not.toHaveBeenCalled()
+      expect(openTab).toHaveBeenCalledWith(
+        expect.objectContaining({
+          type: 'journal',
+          path: '/journal',
+          viewState: { date: '2026-12-12', versionHistory: true }
+        })
+      )
+      expect(openTab.mock.calls[0][0]).not.toHaveProperty('entityId')
     })
 
     it('after the editor closed', () => {

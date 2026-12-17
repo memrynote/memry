@@ -9,7 +9,7 @@ The desktop app has one log file, `main.log`, and both halves of the app write t
 
 - **Rust code** logs with the `tracing` macros and names its area in a `scope` field:
   `tracing::warn!(scope = "Sync", "pull failed: {error}")`. `memry_desktop::logging::init`
-  (`crates/memry-desktop/src/logging/mod.rs`) installs the one subscriber at startup, from
+  (`crates/memry-desktop-kernel/src/logging/mod.rs`) installs the one subscriber at startup, from
   `init_logging` in `apps/desktop-tauri/src-tauri/src/lib.rs`.
 - **Renderer code** uses `createLogger(scope)` from `apps/desktop-tauri/src/renderer/src/lib/logger.ts`.
   Each record prints to the webview console and is also sent to the `log_write` command
@@ -21,14 +21,14 @@ The desktop app has one log file, `main.log`, and both halves of the app write t
 How the file behaves:
 
 - Every line reads `YYYY-MM-DD HH:MM:SS.mmm [level] [scope] text` in local time
-  (`crates/memry-desktop/src/logging/format.rs`).
+  (`crates/memry-desktop-kernel/src/logging/format.rs`).
 - The file rotates at 5 MiB into `main.1.log` (newest) through `main.4.log`, so five files are
-  kept (`crates/memry-desktop/src/logging/rotate.rs`). The live file is closed before the
+  kept (`crates/memry-desktop-kernel/src/logging/rotate.rs`). The live file is closed before the
   rename, because Windows cannot rename an open file. If the rename still fails, the app keeps
   appending to the live file rather than dropping lines, and prints the error to stderr.
 - A line identical to the one before it (same level, scope and text) is not written again. When a
   different line arrives, one `Previous line repeated N more times, the last at this time` line is
-  written first, stamped with the last repeat's time (`crates/memry-desktop/src/logging/dedupe.rs`).
+  written first, stamped with the last repeat's time (`crates/memry-desktop-kernel/src/logging/dedupe.rs`).
   One fault cannot fill the file and push the days before it out of the archives.
 - Lines go through a background writer thread. The writer's guard is dropped at exit
   (`shutdown::flush_log`), so the lines still queued reach the disk.
@@ -81,7 +81,7 @@ The app data directory holds the telemetry files named on this page (`telemetry.
 `session-marker.json`, the queue mirrors and `crash-dumps/`). Vault data stays in the vault:
 `<vault>/.memry/core/data.db` and `<vault>/.memry/core/index.db`, both in WAL mode.
 
-Two environment variables replace the defaults (`crates/memry-desktop/src/paths.rs`):
+Two environment variables replace the defaults (`crates/memry-desktop-kernel/src/paths.rs`):
 `MEMRY_APP_DATA_DIR` replaces the data directory and `MEMRY_TEST_LOG_DIR` replaces the log
 directory. A dev profile (`MEMRY_DEVICE`) changes the identifier itself to
 `com.memrynote.memry.<device>`, so its data and logs sit in their own directories.
@@ -101,7 +101,7 @@ not write to any of these paths.
 
 ### Launch Phase Timeline
 
-`crates/memry-desktop/src/launch_timeline.rs` stamps each startup milestone's offset (ms) from
+`crates/memry-desktop-kernel/src/launch_timeline.rs` stamps each startup milestone's offset (ms) from
 process start. When the main window is revealed, it logs them as **one** block, `launch timeline {`,
 which `scripts/launch-bench.mjs` parses. Each phase is also sent as an
 `app_launch_phase_completed` telemetry event. A phase stamped before the telemetry service starts
@@ -138,7 +138,7 @@ launches stay local.
 The timeline only reports at reveal, so a launch that blocks the main thread never writes it.
 `apps/desktop-tauri/src-tauri/src/guards/stall.rs` asks the main thread to acknowledge a tick
 every second. A separate watchdog thread, which a blocked main thread cannot stop, checks how old
-the last acknowledgement is (`crates/memry-desktop/src/shell/stall.rs`). An acknowledgement 3 s
+the last acknowledgement is (`crates/memry-desktop-kernel/src/shell/stall.rs`). An acknowledgement 3 s
 old or more means the main thread has been blocked about two seconds past its tick. The watchdog
 then logs `main thread stalled durationMs=<n> phase=<phase> count=<n>` at `warn` under the
 `MainThreadStall` scope. `phase` is the latest launch phase reached, or `startup` before the
@@ -149,7 +149,7 @@ never report, so sleep is not a stall.
 editing from one at launch.
 
 Tauri has no `unresponsive` event for a webview. The main window's page invokes a heartbeat every
-2 s, and the shell counts misses (`crates/memry-desktop/src/shell/heartbeat.rs`). After three
+2 s, and the shell counts misses (`crates/memry-desktop-kernel/src/shell/heartbeat.rs`). After three
 missed beats it logs `main window renderer unresponsive` at `warn`, and when beats resume it logs
 `main window renderer responsive again`. Together with the stall line, the two say whether a
 frozen window was the main thread or the renderer.
@@ -178,7 +178,7 @@ Telemetry is enabled by default in production builds and off by default in devel
 Users can turn it off via [Settings → General → Privacy](/user-guide/settings#general).
 
 The build channel is the environment the build was compiled for (`development`, `staging` or
-`production`, `crates/memry-desktop/src/config.rs`). A non-production build can be switched with
+`production`, `crates/memry-desktop-kernel/src/config.rs`). A non-production build can be switched with
 `MEMRY_ENV` at launch; a production build ignores it. A telemetry choice the user has already
 saved always wins over the channel default (`RuntimeConfig::telemetry_enabled`), and
 `MEMRY_TELEMETRY_ENABLED=false` turns telemetry off for a run.
@@ -254,11 +254,11 @@ as `Divorce settlement calculator` passes every one of those rules. Only an enum
 namespace can tell a bounded enum from arbitrary user or page content.
 
 Enforcement sits in `admit`, called by `Service::track`
-(`crates/memry-desktop/src/telemetry/service.rs`), the single chokepoint every event crosses before
+(`crates/memry-desktop-kernel/src/telemetry/service.rs`), the single chokepoint every event crosses before
 the durable queue and the network, whether it came from Rust code (`track_main_event`) or from the
 renderer through the `telemetry_track` command. `admit` drops an event whose name is not in the
 contract and runs `sanitize_dimensions` and `sanitize_failure`
-(`crates/memry-desktop/src/telemetry/events.rs`, a port of the contract's sanitizers). A new call
+(`crates/memry-desktop-kernel/src/telemetry/events.rs`, a port of the contract's sanitizers). A new call
 site cannot opt out by skipping a helper. The renderer wrapper
 (`apps/desktop-tauri/src/renderer/src/lib/telemetry.ts`) applies the contract's
 `sanitizeTelemetryDimensions` too, so the UI drops rejected dimensions before the command call.
@@ -305,14 +305,14 @@ and a sync-server on older contracts strips the unknown key rather than rejectin
 neither deploy order can 400 events from an already-shipped build.
 
 On the desktop the fields are assembled in one place —
-`sync_error_event` in `crates/memry-desktop/src/sync/telemetry.rs`, from the sync error's category,
+`sync_error_event` in `crates/memry-desktop-kernel/src/sync/telemetry.rs`, from the sync error's category,
 response status and server code, so a new `sync_error` call site cannot forward the category and
 forget the rest.
 
 Because `warn`/`error` log records ship too (Path A, see [What Ships](#what-ships) and
 [Error & Diagnostic Logs in PostHog](#error-diagnostic-logs-in-posthog)), the same rule applies to
 log lines and error messages in content-handling code. For example, the web metadata extractor
-(`crates/memry-desktop/src/web/extract/metadata/mod.rs`) logs a URL it cannot parse at `debug`,
+(`crates/memry-web/src/web/extract/metadata/mod.rs`) logs a URL it cannot parse at `debug`,
 below the ship floor.
 
 ## Tracking Pattern
@@ -339,7 +339,7 @@ fallback, and the probe records one `app_log_recorded` `warn` per session
 PostHog. The fallback is an expected device condition, never an `app_error_seen` exception.
 
 The GPU crash guard can cause this. After a launch saw the GPU process die, the next launch of the
-same version renders in software (`crates/memry-desktop/src/shell/gpu_guard.rs`, marker
+same version renders in software (`crates/memry-desktop-kernel/src/shell/gpu_guard.rs`, marker
 `gpu-crash-guard.json`). `apps/desktop-tauri/src-tauri/src/guards/gpu.rs` applies it before any
 webview exists: WebView2 browser arguments on Windows, the WebKitGTK compositing and DMA-BUF
 switches on Linux. macOS has no switch, so the guard never disables acceleration there. There is
@@ -363,12 +363,12 @@ and `Menu` stages (`apps/desktop-tauri/src-tauri/src/startup.rs`). Two kinds of 
 - The Windows WebView2 runtime check runs in `main`, before the Tauri runtime and logging exist
   (`apps/desktop-tauri/src-tauri/src/updater/webview2.rs`). A launch that ends there, with no
   runtime and no window, cannot start the service. `Service::queue_for_next_launch`
-  (`crates/memry-desktop/src/telemetry/service.rs`) appends its event to the queue mirror, and the
+  (`crates/memry-desktop-kernel/src/telemetry/service.rs`) appends its event to the queue mirror, and the
   next launch restores and sends it.
 
 A `warn` or `error` line logged before the service starts is written to `main.log` but not shipped:
 the log ship layer is installed with logging and keeps nothing until `logship::install` gives it a
-destination (`crates/memry-desktop/src/telemetry/logship.rs`).
+destination (`crates/memry-desktop-kernel/src/telemetry/logship.rs`).
 
 ### Shutdown Drain
 
@@ -436,8 +436,8 @@ but the desktop does not send it, so a desktop chart of finished runs or of late
 no data.
 
 A sync pass that fails sends `sync_error` (`sync_error_event` in
-`crates/memry-desktop/src/sync/telemetry.rs`, called from
-`crates/memry-desktop/src/sync/run_loop_pass.rs`):
+`crates/memry-desktop-kernel/src/sync/telemetry.rs`, called from
+`crates/memry-desktop-kernel/src/sync/run_loop_pass.rs`):
 
 | Field       | Value                                                                        |
 | ----------- | ---------------------------------------------------------------------------- |
@@ -456,7 +456,7 @@ A failure only the WebSocket saw sends `sync_error` with `source` = `ws` and the
 Pausing and resuming sync reuse `setting_changed`, because a new event name would fail the whole
 batch on an older server. The event carries `action` `paused` or `resumed`,
 `dimensions.setting` `sync_paused`, and a `source` naming what asked: `popover`, `settings` or
-`command_palette` (`SyncControlSurface` in `crates/memry-desktop/src/sync/ops.rs`). It fires only
+`command_palette` (`SyncControlSurface` in `crates/memry-desktop-kernel/src/sync/ops.rs`). It fires only
 when the flag changes.
 
 ## Crash & Unclean-Shutdown Detection
@@ -466,7 +466,7 @@ so the crash itself would never ship: the classic "it crashed and there are no l
 mechanisms fix that: a marker file that notices the crash, and a durable queue that keeps the
 resulting event alive long enough to send.
 
-The marker (`crates/memry-desktop/src/telemetry/crash.rs`, wired in
+The marker (`crates/memry-desktop-kernel/src/telemetry/crash.rs`, wired in
 `apps/desktop-tauri/src-tauri/src/shell/services.rs`):
 
 - `session-marker.json` is written into the app data directory at startup with `sessionId`,
@@ -518,7 +518,7 @@ batch of unrelated events.
 ### Shutdown Budget
 
 A quit runs as an ordered list of named steps under **one shared deadline**
-(`crates/memry-desktop/src/shell/shutdown/mod.rs`). `RunEvent::ExitRequested`, Cmd+Q and the other
+(`crates/memry-desktop-kernel/src/shell/shutdown/mod.rs`). `RunEvent::ExitRequested`, Cmd+Q and the other
 macOS quit paths (`apps/desktop-tauri/src-tauri/src/shutdown/mac_quit.rs`), and SIGINT/SIGTERM
 (`shutdown/signals.rs`) all start the same sequence (`apps/desktop-tauri/src-tauri/src/shutdown/mod.rs`).
 
@@ -560,7 +560,7 @@ when a teardown step is genuinely stuck.
 The marker only detects the crash: `app_crashed` still has to survive long enough to be sent, and
 both telemetry queues flush every 30 s. A second hard crash inside that window would otherwise
 take the crash report with it, so both queues mirror to the app data directory
-(`crates/memry-desktop/src/telemetry/journal.rs`, `ship_queue.rs`):
+(`crates/memry-desktop-kernel/src/telemetry/journal.rs`, `ship_queue.rs`):
 
 | Queue                                   | Mirror                       | Carries                                     |
 | --------------------------------------- | ---------------------------- | ------------------------------------------- |
@@ -599,7 +599,7 @@ A native crash, such as a segfault in a native library, kills the process before
 boot. The handler asks an out-of-process monitor, the same binary started with `--crash-monitor`,
 to write the minidump, because the crashed process cannot be trusted to write its own memory to
 disk. Dumps go to `crash-dumps/` in the app data directory
-(`crates/memry-desktop/src/shell/crash_dumps.rs`). A dump is written as `<uuid>.dmp.part` and
+(`crates/memry-desktop-kernel/src/shell/crash_dumps.rs`). A dump is written as `<uuid>.dmp.part` and
 renamed to `.dmp` once complete. Startup keeps the newest 20 dumps, deletes dumps older than 30
 days, and deletes partial dumps older than an hour.
 
@@ -743,7 +743,7 @@ No raw identifiers are stored: the install ID is HMAC-hashed server-side (`TELEM
 A client may attach its access token to `/telemetry/batch` and `/diagnostics/report` as an
 **optional** bearer. The iOS core attaches it to its batches (`crates/memry-core/src/api/telemetry.rs`).
 The desktop app sends both without one (`Sender::post` in
-`crates/memry-desktop/src/telemetry/service.rs`, `send_incident_report` in `report.rs`), so desktop
+`crates/memry-desktop-kernel/src/telemetry/service.rs`, `send_incident_report` in `report.rs`), so desktop
 telemetry and reports stay anonymous against the install hash. Neither route runs the auth
 middleware: `resolveTelemetryAccountHash`
 verifies the JWT if one is present and returns `undefined` for a missing, malformed or expired
@@ -849,7 +849,7 @@ a later retry.
 
 Every telemetry request (event batches, log batches, incident reports) goes through the app's
 pinned transport (`seams::transport`) with a 10 s request timeout (`REQUEST_TIMEOUT` in
-`crates/memry-desktop/src/telemetry/service.rs` and `report.rs`). A request that never answers
+`crates/memry-desktop-kernel/src/telemetry/service.rs` and `report.rs`). A request that never answers
 fails after 10 s, and its batch stays queued for the next flush, so one wedged request cannot stall
 the flush loop for the rest of the run.
 
@@ -1044,8 +1044,8 @@ throw or an object with throwing getters, every property read in this path (incl
 throw out of the diagnostics handler and destroy the report being built.
 
 **Rust errors** go through `track_main_error` and `track_main_warning`
-(`crates/memry-desktop/src/telemetry/main_warning.rs`), with the classification in
-`crates/memry-desktop/src/telemetry/diagnostics.rs`. A `Failure` carries an optional typed code
+(`crates/memry-desktop-kernel/src/telemetry/main_warning.rs`), with the classification in
+`crates/memry-desktop-kernel/src/telemetry/diagnostics.rs`. A `Failure` carries an optional typed code
 and a message. `errorCode` is the typed code when it passes the same enum-token rule, otherwise the
 literal `Error`. There is no cause-chain walk and no class name. A bare `Error` is left to
 PostHog's pattern hash (see [PostHog Event Capture](#posthog-event-capture)), so give a failure a
@@ -1054,7 +1054,7 @@ typed code if you want it grouped as its own issue. Rust errors carry no stack, 
 The free-form exception message can embed a note title, filename or content, so it ships only
 after redaction. Both sides cap it at 512 characters (`TelemetryErrorDetailSchema.message`) and
 run it through `redactText` (`packages/contracts/src/redact.ts` in the renderer,
-`crates/memry-desktop/src/redact/` in Rust); the server re-runs redaction in mask mode as a
+`crates/memry-desktop-kernel/src/redact/` in Rust); the server re-runs redaction in mask mode as a
 backstop. A Rust failure with no message ships
 `<errorCode> reported with no message at <site>` instead, so the issue title names where it came
 from. `redactText` strips known-sensitive shapes (secrets, tokens, emails, ids, home-directory
@@ -1078,14 +1078,14 @@ a fixed `kind` (`storage`, `crypto`, `auth`, `api`, `sync`, `crdt`, `recovery`, 
 the message text.
 
 A command adapter reports its failure with `log_failure(command, &error)` in its `map_err`. The
-report goes through `FailureReporter` (`crates/memry-desktop/src/command_failure.rs`), which
+report goes through `FailureReporter` (`crates/memry-desktop-kernel/src/command_failure.rs`), which
 forwards at most one failure per `<command>:<code>` key per 60 s window, in memory and reset on
 restart. The key includes the command so a recurring failure in one command cannot mask a
 different failure in another. The key set is bounded to 1,000 entries: past the cap, keys whose
 window has elapsed are swept, and if nothing has expired the oldest-inserted keys are dropped.
 Dropping a key only forfeits its throttle; the next failure for it is reported rather than lost.
 
-The telemetry sink (`crates/memry-desktop/src/telemetry/sink.rs`) logs the failure at `warn` with
+The telemetry sink (`crates/memry-desktop-kernel/src/telemetry/sink.rs`) logs the failure at `warn` with
 its command, kind, code and message (the log pipeline redacts the message before it ships), and
 sends a warn-level `app_log_recorded` event with `source: ipc`, the command name as the log
 action, and the code as `errorCode`. The message never goes into the event, because it can carry
@@ -1099,7 +1099,7 @@ corruption with the vault open) offers the user the database repair, once.
 A file write in the vault can fail for a moment when another program holds the file, such as an
 antivirus scanner or a cloud-sync client. The vault's file operations retry such a transient
 failure up to three times, after 50, 150 and 450 ms (`with_transient_retry` and `RETRY_DELAYS_MS`
-in `crates/memry-desktop/src/vault/fs_atomic.rs`). Each retry is logged at `warn` under the
+in `crates/memry-desktop-kernel/src/vault/fs_atomic.rs`). Each retry is logged at `warn` under the
 `fs_atomic` scope with the I/O error kind and the attempt number, never the path, so a slow or
 failed save is explainable from a user's log file even when telemetry is off.
 
@@ -1164,9 +1164,9 @@ detail (stacks, operational messages) that a PostHog _event_ deliberately omits.
   [Failure detail on a failed request](#failure-detail-on-a-failed-request)) — also empty string
   when absent, because `retryable: false` is a real answer and must not read as "not reported".
 - **Redacted diagnostic logs (`kind=log`, Path A, always-on)**: a `tracing` layer, `ShipLayer`
-  (`crates/memry-desktop/src/telemetry/logship.rs`), is installed with logging and takes every
+  (`crates/memry-desktop-kernel/src/telemetry/logship.rs`), is installed with logging and takes every
   `warn`/`error` record, from Rust code and from renderer records forwarded through `log_write`.
-  It redacts each one with `redact_log_line` (`crates/memry-desktop/src/redact/`) before anything
+  It redacts each one with `redact_log_line` (`crates/memry-desktop-kernel/src/redact/`) before anything
   leaves the device, using a per-install salt (`diagnosticsSalt`, persisted in `telemetry.json`)
   and the active vault root. Records from the pipeline's own scopes (`LogShip`, `Telemetry`,
   `TelemetryQueueStore`) are skipped, so a shipping failure cannot loop. Redacted lines batch
@@ -1189,7 +1189,7 @@ detail (stacks, operational messages) that a PostHog _event_ deliberately omits.
   the boundary shows the Send button and the consent dialog instead. The
   `diagnostics_preview_report` and `diagnostics_send_report` commands
   (`apps/desktop-tauri/src-tauri/src/commands/diagnostics.rs`) build a `DiagnosticReport` with the
-  same `build_incident_report` function (`crates/memry-desktop/src/telemetry/report.rs`): a
+  same `build_incident_report` function (`crates/memry-desktop-kernel/src/telemetry/report.rs`): a
   generated `incidentId` (`MEMRY-XXXXXXXX`, random base32), the last ≤200 redacted lines from the
   Path A ring (≤5 min), a redacted device/sync snapshot (app version, platform, locale, uptime,
   sync/auth state, queue depth, no content), and the triggering error's redacted stack (header line
@@ -1265,7 +1265,7 @@ detail (stacks, operational messages) that a PostHog _event_ deliberately omits.
   anything about the page (`apps/desktop-tauri/src-tauri/src/guards/process_gone.rs`). A dead page
   is frozen (WebKit) or blank (WebView2), so the app reloads it. After three reloads within a
   minute it gives up and shows the startup-error window instead
-  (`crates/memry-desktop/src/shell/web_crash.rs`). No reload happens while the app is quitting.
+  (`crates/memry-desktop-kernel/src/shell/web_crash.rs`). No reload happens while the app is quitting.
 - **ML worker**: PDF text extraction and the embedding model run in the `memry-ml-worker`
   sidecar, out of process (`apps/desktop-tauri/src-tauri/src/ml_worker.rs`). Its failures are
   logged under the `MlWorker` and `Embeddings` scopes.

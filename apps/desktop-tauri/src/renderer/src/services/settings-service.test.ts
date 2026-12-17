@@ -335,6 +335,7 @@ describe('settingsService', () => {
       'inbox',
       'journal',
       'keyboard',
+      'reminders',
       'sidebar'
     ])
     expect(seen).toContainEqual({ key: 'keyboard', value: keyboard })

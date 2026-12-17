@@ -97,7 +97,8 @@
       "privacy": "隱私",
       "startupWindows": "啟動與視窗",
       "newNotes": "新筆記",
-      "sticky": "便利貼"
+      "sticky": "便利貼",
+      "notifications": "Notifications"
     },
     "startup": {
       "launchAtLogin": {
@@ -197,6 +198,30 @@
         "label": "關閉後繼續在選單列中執行",
         "error": "無法更新最小化至系統匣的設定"
       }
+    },
+    "notifications": {
+      "enabled": {
+        "label": "Desktop notifications",
+        "description": "Show system banners when reminders and calendar alerts are due."
+      },
+      "repeat": {
+        "label": "Repeat notifications",
+        "description": "Re-notify until you dismiss, snooze, or handle the item.",
+        "options": {
+          "off": "Off",
+          "minutes": "Every {minutes} minutes",
+          "hour": "Every hour"
+        }
+      },
+      "test": {
+        "label": "Test notification",
+        "description": "Send a sample reminder banner to check system permissions.",
+        "button": "Send test",
+        "sent": "Test notification sent",
+        "sentHint": "If you didn't see it, check your system notification settings.",
+        "unsupported": "Desktop notifications are not supported on this system."
+      },
+      "error": "Failed to update notification settings"
     },
     "fileCreation": {
       "createInSelectedFolder": {
@@ -699,6 +724,16 @@
       "description": "在行事曆上，將每則筆記以全天項目顯示於其建立當天",
       "error": "無法更新「在行事曆上顯示筆記」設定"
     },
+    "defaultEventReminder": {
+      "label": "Default event reminder",
+      "description": "Pre-filled alert for new calendar events.",
+      "error": "Failed to update default event reminder"
+    },
+    "notifyExternalEvents": {
+      "label": "External calendar alerts",
+      "description": "Show Memry notifications for events synced from external calendars.",
+      "error": "Failed to update external calendar alerts"
+    },
     "options": {
       "openJournal": "開啟日誌",
       "openCalendar": "開啟行事曆",
@@ -926,6 +961,7 @@
     "v2": {
       "groups": {
         "layout": "版面配置",
+        "notifications": "Notifications",
         "connected": "已連結的行事曆"
       },
       "addCalendar": "新增行事曆",
@@ -1370,10 +1406,10 @@
       "keySaveError": "無法儲存 OpenAI 金鑰"
     },
     "embedding": {
-      "load": "載入模型",
       "loaded": "已載入",
       "loading": "載入中",
       "downloadLoad": "下載並載入模型",
+      "load": "載入模型",
       "downloadingModel": "正在下載模型…",
       "loadingModel": "正在載入模型…",
       "loadSuccess": "模型載入成功",

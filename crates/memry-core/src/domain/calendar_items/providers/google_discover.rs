@@ -5,7 +5,7 @@
 //! mirrors and its bindings (:163 walks only the listed ones).
 
 use rusqlite::Connection;
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 
 use super::GOOGLE;
 use super::google::{GoogleCalendar, upsert};
@@ -60,6 +60,7 @@ pub fn discover(
         if archived {
             fields["syncCursor"] = Value::Null;
         }
+        record_access_role(&mut fields, existing.as_ref(), calendar);
         let unchanged = existing.as_ref().is_some_and(|stored| {
             fields
                 .as_object()
@@ -90,4 +91,24 @@ pub(super) fn disconnected(conn: &Connection, email: &str) -> Result<bool, Stora
         )
         .map_err(failed)?;
     Ok(archived.unwrap_or(false))
+}
+
+/// The calendar's `accessRole` in its row's `metadata` (`discoverGoogleCalendarSources`), which
+/// decides whether its events can be edited (`source_supports_write`). The sync-token record and
+/// every other key ride along; a list that names no role leaves the record as it is.
+pub(super) fn record_access_role(
+    fields: &mut Value,
+    existing: Option<&Map<String, Value>>,
+    calendar: &GoogleCalendar,
+) {
+    let Some(role) = &calendar.access_role else {
+        return;
+    };
+    let mut metadata = existing
+        .and_then(|row| row.get("metadata"))
+        .and_then(Value::as_object)
+        .cloned()
+        .unwrap_or_default();
+    metadata.insert("accessRole".into(), json!(role));
+    fields["metadata"] = Value::Object(metadata);
 }

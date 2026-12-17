@@ -5,12 +5,17 @@
 use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::{Arc, Mutex};
 
+use memry_core::domain::calendar_items::alerts::CalendarEventAlert;
+use memry_core::domain::calendar_items::write::{NewEvent, create_event};
+use memry_core::domain::calendar_items::zone::FixedZone;
 use memry_core::domain::reminders::{DueReminder, Reminder};
+use memry_core::domain::settings;
 use memry_core::storage::repositories::instants;
 use memry_core::storage::repositories::sync_items::{self, InboundRecord};
 use memry_core::storage::{Db, open_data};
 use memry_desktop::tasks::reminders::{
-    self, ReminderScheduler, ReminderSink, TICK, TickReport, notice_text,
+    self, ReminderScheduler, ReminderSink, TICK, TickReport, calendar_alert_notice_text,
+    notice_text, test_reminder_notice_text,
 };
 use serde_json::json;
 use tokio::sync::mpsc;
@@ -144,7 +149,10 @@ fn an_idle_tick_reports_zero_and_files_nothing() {
         report,
         TickReport {
             fired: Vec::new(),
-            pending: 0
+            repeated: Vec::new(),
+            calendar_alerts: Vec::new(),
+            pending: 0,
+            notifications_enabled: true,
         }
     );
     // A future reminder is pending but not due.
@@ -281,4 +289,94 @@ fn two_ticks_at_the_same_instant_fire_once() {
     let total: usize = results.lock().expect("lock").iter().sum();
     assert_eq!(total, 1);
     assert_eq!(inbox_count(&db), 1);
+}
+
+#[test]
+fn tick_reads_reminder_settings_repeats_and_fires_calendar_alerts_with_zero_pending() {
+    let db = open("settings-and-calendar");
+    let created = ms("2026-03-20T08:00:00Z");
+    seed(&db, "rem_1", "2026-03-20T09:00:00.000Z");
+    db.call_blocking(move |conn| {
+        settings::set(
+            conn,
+            "reminders.notificationsEnabled",
+            json!(false),
+            "device-a",
+            created,
+        )?;
+        settings::set(
+            conn,
+            "reminders.repeatIntervalMinutes",
+            json!(15),
+            "device-a",
+            created,
+        )?;
+        create_event(
+            conn,
+            &NewEvent {
+                title: "Launch sync".to_owned(),
+                location: Some("Zoom".to_owned()),
+                start_at: "2026-03-20T10:00:00.000Z".to_owned(),
+                end_at: Some("2026-03-20T10:30:00.000Z".to_owned()),
+                timezone: "UTC".to_owned(),
+                reminders: Some(json!({
+                    "useDefault": false,
+                    "overrides": [{ "method": "popup", "minutes": 15 }]
+                })),
+                ..NewEvent::default()
+            },
+            "device-a",
+            created,
+        )?;
+        Ok(())
+    })
+    .expect("seed settings and event");
+
+    let zone = FixedZone(0);
+    let first = reminders::tick_in_zone(&db, ms("2026-03-20T09:00:00Z"), &zone, "UTC", None)
+        .expect("tick 1");
+    assert!(!first.notifications_enabled);
+    assert_eq!(fired_ids(&first), ["rem_1"]);
+    assert!(first.repeated.is_empty());
+    assert!(first.calendar_alerts.is_empty());
+
+    // 15 minutes later: reminder repeats without creating another inbox item.
+    let second = reminders::tick_in_zone(&db, ms("2026-03-20T09:15:00Z"), &zone, "UTC", None)
+        .expect("tick 2");
+    assert!(second.fired.is_empty());
+    assert_eq!(second.repeated.len(), 1);
+    assert_eq!(second.repeated[0].reminder.id, "rem_1");
+    assert_eq!(inbox_count(&db), 1);
+
+    // At 09:45 (with pending == 0): calendar event alert fires without creating an inbox item.
+    let third = reminders::tick_in_zone(&db, ms("2026-03-20T09:45:00Z"), &zone, "UTC", None)
+        .expect("tick 3");
+    assert_eq!(third.pending, 0);
+    assert_eq!(third.calendar_alerts.len(), 1);
+    assert_eq!(third.calendar_alerts[0].title, "Launch sync");
+    assert_eq!(inbox_count(&db), 1);
+}
+
+#[test]
+fn calendar_alert_and_test_notice_text_format_cleanly() {
+    let alert = CalendarEventAlert {
+        alert_key: "event:e1:2026-03-20T10:00:00.000Z:15".to_owned(),
+        source_type: "event".to_owned(),
+        event_id: "e1".to_owned(),
+        title: "Design review".to_owned(),
+        start_at: "2026-03-20T10:00:00.000Z".to_owned(),
+        end_at: Some("2026-03-20T11:00:00.000Z".to_owned()),
+        is_all_day: false,
+        location: Some("Room 4".to_owned()),
+        minutes_before: 15,
+        is_repeat: false,
+    };
+    let (title, body) = calendar_alert_notice_text("en", &alert);
+    assert_eq!(title, "\u{1F514} Design review");
+    assert!(body.contains("15 min"), "body={body}");
+    assert!(body.contains("Room 4"), "body={body}");
+
+    let (test_title, test_body) = test_reminder_notice_text("en");
+    assert!(!test_title.is_empty());
+    assert!(!test_body.is_empty());
 }

@@ -21,6 +21,13 @@
     "test": "crates/memrynote-cli/tests/properties.rs value_writes_keep_the_files_order, merge_and_rename_keep_an_edit_that_landed_while_they_waited, a_journal_days_values_are_refused"
   },
   {
+    "case": "`properties rename <id> <old> <reserved>`",
+    "typescript": "Replaced the source key with the target, then dropped the reserved target when writing frontmatter. The old key was lost (apps/cli/src/app-core/properties.ts:267-283 and note-properties.ts:63-73).",
+    "rust": "Exits 1 with `Cannot rename a property to reserved key: <reserved>` and leaves the note unchanged.",
+    "approval": "#7519 requests rejection before mutation rather than silent data loss.",
+    "test": "crates/memrynote-cli/tests/properties.rs rename_to_reserved_keys_leaves_the_note_unchanged"
+  },
+  {
     "case": "`properties option-rename <name> <old> <new>`",
     "typescript": "Renamed the option in the definition only, and a `new` the definition already listed was taken, listing the label twice (apps/cli/src/app-core/property-tools.ts:213-222).",
     "rust": "The app's rename (PropertyDefinitions::rename_option): a `new` the definition already lists exits 1 with `\"<new>\" is already an option of this property; pick another name`; otherwise the rename is queued so the notes holding the old option follow it when the app next opens the vault (#3517).",

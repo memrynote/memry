@@ -3,6 +3,7 @@ import { MotionConfig } from 'motion/react'
 import { useTabSessionPersistence } from '@/contexts/tabs/persistence'
 import { UpdateReleaseNotesTabOpener } from '@/components/updater/update-release-notes-tab-opener'
 import { TestTabOpeners } from '@/components/test-tab-openers'
+import { DeepLinkTabOpener } from '@/components/deep-link-tab-opener'
 import { useThemeSync } from '@/hooks/use-theme-sync'
 import { useClockFormatSync } from '@/hooks/use-clock-format-sync'
 import { useWeekStartSync } from '@/hooks/use-week-start-sync'
@@ -64,6 +65,7 @@ export function TabPersistenceManager({
           (and its one-shot stash already consumed). */}
       {!isRestoring && <UpdateReleaseNotesTabOpener />}
       {!isRestoring && <TestTabOpeners />}
+      {!isRestoring && <DeepLinkTabOpener />}
     </>
   )
 }

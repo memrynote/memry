@@ -85,9 +85,36 @@ pub fn register_stages() {
     startup::register(Stage::Plugins, "start notifications", init);
 }
 
+/// Runtime-agnostic handle for withdrawing a delivered OS notification by key.
+/// Registered on `Wry` during [`init`] so generic `<R: Runtime>` commands can
+/// withdraw banners without coupling to `Wry`.
+#[derive(Clone)]
+pub struct NotificationWithdrawer {
+    withdraw: Arc<dyn Fn(String) + Send + Sync>,
+}
+
+impl NotificationWithdrawer {
+    pub fn new(withdraw: Arc<dyn Fn(String) + Send + Sync>) -> Self {
+        Self { withdraw }
+    }
+
+    pub fn withdraw(&self, key: impl Into<String>) {
+        (self.withdraw)(key.into());
+    }
+}
+
 /// Registers the click handler. It runs in the `Plugins` stage, before any notification exists.
 fn init(app: &AppHandle<Wry>) -> Result<(), CommandError> {
     app.manage(NotificationService::default());
+    let handle = app.clone();
+    app.manage(NotificationWithdrawer::new(Arc::new(move |key| {
+        let app = handle.clone();
+        tauri::async_runtime::spawn(async move {
+            app.state::<NotificationService>()
+                .withdraw(&app, &key)
+                .await;
+        });
+    })));
     #[cfg(target_os = "macos")]
     {
         mac::init(app);

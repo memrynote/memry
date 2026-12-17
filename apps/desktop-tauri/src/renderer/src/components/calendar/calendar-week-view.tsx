@@ -407,6 +407,7 @@ export function CalendarWeekView({
                         <div key={item.projectionId} style={{ height: ALL_DAY_CHIP_HEIGHT }}>
                           <DraggableTaskChip
                             item={item}
+                            allowOccurrenceDrag
                             isSelected={item.sourceId === selectedItemId}
                             onClick={onSelectItem}
                             onDeleteItem={onDeleteItem}

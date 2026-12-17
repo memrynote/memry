@@ -97,7 +97,8 @@
       "privacy": "プライバシー",
       "startupWindows": "起動とウィンドウ",
       "newNotes": "新規ノート",
-      "sticky": "付箋"
+      "sticky": "付箋",
+      "notifications": "Notifications"
     },
     "startup": {
       "launchAtLogin": {
@@ -197,6 +198,30 @@
         "label": "閉じてもメニューバーに常駐",
         "error": "トレイへの最小化の設定を更新できませんでした"
       }
+    },
+    "notifications": {
+      "enabled": {
+        "label": "Desktop notifications",
+        "description": "Show system banners when reminders and calendar alerts are due."
+      },
+      "repeat": {
+        "label": "Repeat notifications",
+        "description": "Re-notify until you dismiss, snooze, or handle the item.",
+        "options": {
+          "off": "Off",
+          "minutes": "Every {minutes} minutes",
+          "hour": "Every hour"
+        }
+      },
+      "test": {
+        "label": "Test notification",
+        "description": "Send a sample reminder banner to check system permissions.",
+        "button": "Send test",
+        "sent": "Test notification sent",
+        "sentHint": "If you didn't see it, check your system notification settings.",
+        "unsupported": "Desktop notifications are not supported on this system."
+      },
+      "error": "Failed to update notification settings"
     },
     "fileCreation": {
       "createInSelectedFolder": {
@@ -699,6 +724,16 @@
       "description": "すべてのノートを、作成された日に終日の項目としてカレンダーに表示します",
       "error": "カレンダーへのノート表示を更新できませんでした"
     },
+    "defaultEventReminder": {
+      "label": "Default event reminder",
+      "description": "Pre-filled alert for new calendar events.",
+      "error": "Failed to update default event reminder"
+    },
+    "notifyExternalEvents": {
+      "label": "External calendar alerts",
+      "description": "Show Memry notifications for events synced from external calendars.",
+      "error": "Failed to update external calendar alerts"
+    },
     "options": {
       "openJournal": "ジャーナルを開く",
       "openCalendar": "カレンダーを開く",
@@ -926,6 +961,7 @@
     "v2": {
       "groups": {
         "layout": "レイアウト",
+        "notifications": "Notifications",
         "connected": "接続済みのカレンダー"
       },
       "addCalendar": "カレンダーを追加",
@@ -1370,10 +1406,10 @@
       "keySaveError": "OpenAI キーを保存できませんでした"
     },
     "embedding": {
-      "load": "モデルを読み込む",
       "loaded": "読み込み済み",
       "loading": "読み込み中",
       "downloadLoad": "モデルをダウンロードして読み込む",
+      "load": "モデルを読み込む",
       "downloadingModel": "モデルをダウンロード中…",
       "loadingModel": "モデルを読み込み中…",
       "loadSuccess": "モデルを読み込みました",

@@ -1086,6 +1086,8 @@
     "selectPageSize": "Pilih ukuran halaman",
     "options": "Opsi",
     "includeMetadata": "Sertakan metadata (tag, tanggal)",
+    "includeProperties": "Sertakan properti",
+    "includeComments": "Sertakan komentar",
     "exporting": "Mengekspor…",
     "exported": "Diekspor!",
     "export": "Ekspor",

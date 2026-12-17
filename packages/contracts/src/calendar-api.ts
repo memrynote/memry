@@ -34,6 +34,16 @@ export const CalendarChangeEntityTypeSchema = z.enum([
   'projection'
 ])
 
+export const CalendarEventReminderOverrideSchema = z.object({
+  method: z.enum(['email', 'popup']),
+  minutes: z.number().int().min(0).max(40320)
+})
+
+export const CalendarEventRemindersSchema = z.object({
+  useDefault: z.boolean(),
+  overrides: z.array(CalendarEventReminderOverrideSchema)
+})
+
 export const CreateCalendarEventSchema = z.object({
   title: z.string().min(1).max(200),
   description: z.string().max(5000).optional().nullable(),
@@ -45,7 +55,8 @@ export const CreateCalendarEventSchema = z.object({
   recurrenceRule: JsonRecordSchema.optional().nullable(),
   recurrenceExceptions: z.array(z.string()).optional().nullable(),
   targetCalendarId: z.string().nullable().optional(),
-  color: CalendarEventColorSchema.nullable().optional()
+  color: CalendarEventColorSchema.nullable().optional(),
+  reminders: CalendarEventRemindersSchema.optional().nullable()
 })
 
 export const UpdateCalendarEventSchema = z.object({
@@ -60,7 +71,8 @@ export const UpdateCalendarEventSchema = z.object({
   recurrenceRule: JsonRecordSchema.optional().nullable(),
   recurrenceExceptions: z.array(z.string()).optional().nullable(),
   targetCalendarId: z.string().nullable().optional(),
-  color: CalendarEventColorSchema.nullable().optional()
+  color: CalendarEventColorSchema.nullable().optional(),
+  reminders: CalendarEventRemindersSchema.optional().nullable()
 })
 
 export const PromoteExternalEventSchema = z.object({
@@ -571,6 +583,12 @@ export interface CalendarProjectionItem {
    * item-type colour.
    */
   displayColor?: string | null
+  /**
+   * For `event` and `external_event` items: the user's own reply to the
+   * invite, from the attendee the provider marks as `self`. Null when the user
+   * is not an attendee or organises the event. Undefined for other item types.
+   */
+  responseStatus?: CalendarEventAttendeeRecord['responseStatus']
   /**
    * For `task` items: the task's project and status, so a chip can offer the
    * project's own statuses, and whether it is done. Undefined for other types

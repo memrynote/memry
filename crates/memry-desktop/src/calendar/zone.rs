@@ -11,11 +11,15 @@ const PAD_MS: i64 = 2 * 86_400_000;
 
 /// The system zone's offsets over `[start_ms, end_ms]`, named by its IANA identifier.
 pub fn system_zone(start_ms: i64, end_ms: i64) -> CalendarZone {
-    let identifier = iana_time_zone::get_timezone().unwrap_or_else(|error| {
+    zone_over(system_name(), start_ms, end_ms, local_offset_ms)
+}
+
+/// The system zone's IANA identifier, `UTC` when it has none.
+pub fn system_name() -> String {
+    iana_time_zone::get_timezone().unwrap_or_else(|error| {
         tracing::warn!("the system time zone has no IANA name ({error}); naming it UTC");
         "UTC".to_owned()
-    });
-    zone_over(identifier, start_ms, end_ms, local_offset_ms)
+    })
 }
 
 fn local_offset_ms(utc_ms: i64) -> i64 {

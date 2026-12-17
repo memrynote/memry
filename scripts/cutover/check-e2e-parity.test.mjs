@@ -217,14 +217,15 @@ test('a hand edit that --write would format differently fails the check', () => 
 })
 
 // An Electron-spec-only change can make the ledger stale, so it must start the workflow that
-// checks it, on a PR, in the merge queue (both filter by the plan job's include regex) and on push.
+// checks it on a PR (the plan job's include regex filters it) and on the schedule.
 test('a change to an Electron spec starts Desktop Tauri CI', () => {
   const ci = readFileSync(
     fileURLToPath(new URL('../../.github/workflows/desktop-tauri-ci.yml', import.meta.url)),
     'utf8'
   )
   assert.match('apps/desktop/tests/e2e/inbox.e2e.ts', new RegExp(ci.match(/include: '([^']+)'/)[1]))
-  assert.ok(ci.includes("- 'apps/desktop/tests/e2e/**'"))
+  // The push filter needs no Electron spec: a push runs only the sccache writers (#7682), and the
+  // schedule runs every job.
 })
 
 // The CI parity step and the Step 43 --strict run used to exit 0 without checking anything when

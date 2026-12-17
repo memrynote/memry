@@ -5,6 +5,7 @@ use std::cell::Cell;
 
 use super::move_vault::{Quiet, stray_world};
 use super::*;
+use crate::session::SessionEvent;
 
 fn imports(w: &World) -> DeferredImports {
     let ctx = w.ctx(None);
@@ -26,7 +27,8 @@ fn session(imports: &DeferredImports, w: &World) -> Session {
 }
 
 /// Red with the open hook refusing the folder as `NotMigrated` (no `NotMoved` in the status):
-/// nothing is offered and the move is refused.
+/// nothing is offered and the move is refused. The vault existed under the previous app, so its
+/// open is a move, which the shell never reports as a creation (#3526).
 #[test]
 fn the_move_offered_for_a_refused_folder_imports_it_and_opens_it() {
     let w = stray_world();
@@ -44,11 +46,20 @@ fn the_move_offered_for_a_refused_folder_imports_it_and_opens_it() {
         Some("errors:vault.electronNotMoved")
     );
 
+    let events = session.subscribe();
     let opened = session
         .move_electron(&stray, |path| imports.move_vault(path))
         .unwrap();
 
     assert_eq!(opened.vault.path, stray);
+    let sources: Vec<_> = events
+        .try_iter()
+        .filter_map(|event| match event {
+            SessionEvent::Opened { source, .. } => Some(source),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(sources, [OpenSource::Move]);
     let status = session.status();
     assert!(status.is_open);
     assert_eq!((status.error, status.not_moved), (None, None));

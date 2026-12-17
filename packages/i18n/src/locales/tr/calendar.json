@@ -87,7 +87,24 @@
     "remove-from-project": "{project} projesinden çıkar",
     "project-update-failed": "Etkinliğin projesi güncellenemedi",
     "color": "Renk",
-    "default-color": "Varsayılan renk"
+    "default-color": "Varsayılan renk",
+    "reminders": "Hatırlatıcılar",
+    "add-reminder": "Hatırlatıcı ekle",
+    "remove-reminder": "Hatırlatıcıyı kaldır",
+    "no-reminder": "Hatırlatıcı yok",
+    "reminder-at-start": "Etkinlik saatinde",
+    "reminder-minutes-before": "{minutes, plural, one {# dakika önce} other {# dakika önce}}",
+    "reminder-hours-before": "{hours, plural, one {# saat önce} other {# saat önce}}",
+    "reminder-days-before": "{days, plural, one {# gün önce} other {# gün önce}}"
+  },
+  "alert": {
+    "startingNow": "Şimdi başlıyor",
+    "startsInMinutes": "{minutes, plural, one {# dakika içinde başlıyor} other {# dakika içinde başlıyor}}",
+    "startsInHours": "{hours, plural, one {# saat içinde başlıyor} other {# saat içinde başlıyor}}",
+    "startsInDays": "{days, plural, one {# gün içinde başlıyor} other {# gün içinde başlıyor}}",
+    "view": "Görüntüle",
+    "snooze": "Ertele",
+    "dismiss": "Kapat"
   },
   "delete-dialog": {
     "title": "Etkinlik silinsin mi?",
@@ -182,7 +199,8 @@
       "couldNotEditThisEventTryAgain": "Bu etkinlik düzenlenemedi. Tekrar deneyin.",
       "failedToDeleteEvent": "Etkinlik silinemedi",
       "couldNotUnsnoozeInboxItem": "Erteleme kaldırılamadı.",
-      "couldNotRescheduleInboxItem": "Yeniden planlanamadı."
+      "couldNotRescheduleInboxItem": "Yeniden planlanamadı.",
+      "writeNotSynced": "Değişiklik takviminize kaydedilmedi"
     },
     "inboxSnoozePopover": {
       "title": "Ertelenmiş gelen kutusu öğesi",
@@ -382,6 +400,37 @@
       "monthly": "{count, plural, one {Her ay tekrarlanır} other {# ayda bir tekrarlanır}}",
       "yearly": "{count, plural, one {Her yıl tekrarlanır} other {# yılda bir tekrarlanır}}",
       "other": "Tekrarlanır"
+    }
+  },
+  "series": {
+    "repeat": "Tekrarla",
+    "customRule": "Başka bir uygulamada ayarlanmış. Değiştirmek için yeni bir tekrar seçin.",
+    "scope": {
+      "editTitle": "Yinelenen etkinliği düzenle",
+      "moveTitle": "Yinelenen etkinliği taşı",
+      "deleteTitle": "Yinelenen etkinliği sil",
+      "editDescription": "Değişiklikleri şuna uygula",
+      "deleteDescription": "Silinecek",
+      "this": "Bu etkinlik",
+      "following": "Bu ve sonraki etkinlikler",
+      "all": "Tüm etkinlikler",
+      "thisUnavailable": {
+        "repeatChanged": "Yeni tekrar, bu ve sonraki etkinliklere ya da tüm etkinliklere uygulanır.",
+        "provider": "Bu etkinlik, serideki tek bir etkinliği ayrı olarak değiştiremeyen bir Google veya CalDAV takviminde. Değişikliği bu ve sonraki etkinliklere ya da tüm etkinliklere uygulayın."
+      }
+    },
+    "errors": {
+      "saveFailed": "Yinelenen etkinlik kaydedilemedi. Tekrar deneyin.",
+      "deleteFailed": "Yinelenen etkinlik silinemedi. Tekrar deneyin."
+    }
+  },
+  "taskOccurrence": {
+    "changeDateTime": "Bitiş tarihini ve saatini değiştir: {when}",
+    "changeTime": "Saati değiştir: {when}",
+    "timeOnlyHint": "Saat, bu görevin her tekrarına uygulanır.",
+    "undo": "Yinelenen görevi yeniden planla",
+    "errors": {
+      "couldNotSchedule": "Yinelenen görev yeniden planlanamadı. Tekrar deneyin."
     }
   },
   "providers": {

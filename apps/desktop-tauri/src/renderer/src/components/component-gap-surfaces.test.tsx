@@ -352,6 +352,8 @@ describe('major renderer gap surfaces', () => {
       expect(mocks.exportPdf).toHaveBeenCalledWith({
         noteId: 'note-1',
         includeMetadata: true,
+        includeProperties: false,
+        includeComments: false,
         pageSize: 'A4'
       })
     )
@@ -367,9 +369,16 @@ describe('major renderer gap surfaces', () => {
       <ExportDialog open onOpenChange={onOpenChange} noteId="note-1" noteTitle="Plan" />
     )
     await user.click(screen.getByRole('radio', { name: /html/ }))
+    await user.click(screen.getByLabelText('includeProperties'))
+    await user.click(screen.getByLabelText('includeComments'))
     await user.click(screen.getByRole('button', { name: 'export' }))
     await waitFor(() =>
-      expect(mocks.exportHtml).toHaveBeenCalledWith({ noteId: 'note-1', includeMetadata: true })
+      expect(mocks.exportHtml).toHaveBeenCalledWith({
+        noteId: 'note-1',
+        includeMetadata: true,
+        includeProperties: true,
+        includeComments: true
+      })
     )
     htmlDialog.unmount()
 

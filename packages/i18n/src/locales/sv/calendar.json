@@ -87,7 +87,24 @@
     "remove-from-project": "Ta bort från {project}",
     "project-update-failed": "Det gick inte att uppdatera händelsens projekt",
     "color": "Färg",
-    "default-color": "Standardfärg"
+    "default-color": "Standardfärg",
+    "reminders": "Reminders",
+    "add-reminder": "Add reminder",
+    "remove-reminder": "Remove reminder",
+    "no-reminder": "No reminder",
+    "reminder-at-start": "At time of event",
+    "reminder-minutes-before": "{minutes, plural, one {# minute before} other {# minutes before}}",
+    "reminder-hours-before": "{hours, plural, one {# hour before} other {# hours before}}",
+    "reminder-days-before": "{days, plural, one {# day before} other {# days before}}"
+  },
+  "alert": {
+    "startingNow": "Starting now",
+    "startsInMinutes": "Starts in {minutes, plural, one {# minute} other {# minutes}}",
+    "startsInHours": "Starts in {hours, plural, one {# hour} other {# hours}}",
+    "startsInDays": "Starts in {days, plural, one {# day} other {# days}}",
+    "view": "View",
+    "snooze": "Snooze",
+    "dismiss": "Dismiss"
   },
   "delete-dialog": {
     "title": "Radera händelsen?",
@@ -182,7 +199,8 @@
       "couldNotEditThisEventTryAgain": "Det gick inte att redigera händelsen. Försök igen.",
       "failedToDeleteEvent": "Det gick inte att radera händelsen",
       "couldNotUnsnoozeInboxItem": "Det gick inte att ta tillbaka objektet.",
-      "couldNotRescheduleInboxItem": "Det gick inte att planera om."
+      "couldNotRescheduleInboxItem": "Det gick inte att planera om.",
+      "writeNotSynced": "Ändringen sparades inte i din kalender"
     },
     "inboxSnoozePopover": {
       "title": "Uppskjutet inkorgsobjekt",
@@ -382,6 +400,37 @@
       "monthly": "{count, plural, one {Upprepas varje månad} =2 {Upprepas varannan månad} other {Upprepas var #:e månad}}",
       "yearly": "{count, plural, one {Upprepas varje år} =2 {Upprepas vartannat år} other {Upprepas vart #:e år}}",
       "other": "Upprepas"
+    }
+  },
+  "series": {
+    "repeat": "Upprepa",
+    "customRule": "Angivet i en annan app. Välj en ny upprepning för att ersätta den.",
+    "scope": {
+      "editTitle": "Redigera återkommande händelse",
+      "moveTitle": "Flytta återkommande händelse",
+      "deleteTitle": "Ta bort återkommande händelse",
+      "editDescription": "Använd ändringarna på",
+      "deleteDescription": "Ta bort",
+      "this": "Den här händelsen",
+      "following": "Den här och följande händelser",
+      "all": "Alla händelser",
+      "thisUnavailable": {
+        "repeatChanged": "En ny upprepning gäller den här och följande händelser, eller alla.",
+        "provider": "Den här händelsen finns i en Google- eller CalDAV-kalender, som inte kan ändra en enskild händelse i en serie. Använd ändringen på den här och följande händelser, eller på alla."
+      }
+    },
+    "errors": {
+      "saveFailed": "Det gick inte att spara den återkommande händelsen. Försök igen.",
+      "deleteFailed": "Det gick inte att ta bort den återkommande händelsen. Försök igen."
+    }
+  },
+  "taskOccurrence": {
+    "changeDateTime": "Ändra förfallodatum och tid: {when}",
+    "changeTime": "Ändra tid: {when}",
+    "timeOnlyHint": "Tiden gäller varje upprepning av den här uppgiften.",
+    "undo": "Boka om återkommande uppgift",
+    "errors": {
+      "couldNotSchedule": "Det gick inte att boka om den återkommande uppgiften. Försök igen."
     }
   },
   "providers": {
