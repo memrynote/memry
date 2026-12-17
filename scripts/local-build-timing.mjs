@@ -139,9 +139,10 @@ export function appendRow(file, columns, row) {
 }
 
 export function seedProfiles(command) {
+  const profile = /(?:^|\s)--release(?:\s|$)/.test(command) ? 'release' : 'debug'
   return command === COMMANDS.xcframework || command.includes('build-xcframework.sh')
-    ? ['aarch64-apple-ios-sim/debug', 'debug']
-    : ['debug']
+    ? [`aarch64-apple-ios-sim/${profile}`, profile]
+    : [profile]
 }
 
 export function resolveCommands(name) {
@@ -331,7 +332,7 @@ async function runGroup(argv, { cwd, env, timeoutMs, capture = false }) {
   }
 }
 
-async function seedWorktree({ command, worktree, timeoutMs }) {
+async function seedWorktree({ command, worktree, timeoutMs, identity }) {
   const cowScript = process.env.MEMRY_COW_SCRIPT || DEFAULT_COW_SCRIPT
   if (!existsSync(cowScript)) {
     console.error(`local-build-timing: seed helper not found at ${cowScript}`)
@@ -339,6 +340,8 @@ async function seedWorktree({ command, worktree, timeoutMs }) {
   }
   const target = join(worktree, 'crates', 'target')
   const cleanupPartial = () => {
+    if (!identity || preserve) return
+    verifyOwner(worktree, identity)
     if (
       existsSync(target) &&
       !lstatSync(target).isSymbolicLink() &&
@@ -357,10 +360,12 @@ async function seedWorktree({ command, worktree, timeoutMs }) {
         capture: true
       })
     } catch (error) {
+      if (preserve) throw error
       console.error(`local-build-timing: seed helper failed for ${profile}: ${error.message}`)
       cleanupPartial()
       return false
     }
+    if (preserve) throw new Error(`preserving artifacts after seeding ${profile}`)
     if (interrupted) return false
     const profileDir = join(target, ...profile.split('/'))
     if (
@@ -378,7 +383,7 @@ async function seedWorktree({ command, worktree, timeoutMs }) {
   return true
 }
 
-async function measure({ command, scenario, worktree, timeoutMs }) {
+async function measure({ command, scenario, worktree, timeoutMs, identity }) {
   const row = {
     started_at: iso(new Date()),
     command,
@@ -387,7 +392,7 @@ async function measure({ command, scenario, worktree, timeoutMs }) {
     jobs: process.env.CARGO_BUILD_JOBS ?? 'default'
   }
   if (scenario === 'seeded') {
-    const seeded = await seedWorktree({ command, worktree, timeoutMs })
+    const seeded = await seedWorktree({ command, worktree, timeoutMs, identity })
     if (interrupted) return { ...row, status: 'interrupted', exit_code: 130 }
     if (!seeded) return { ...row, status: 'unavailable' }
   }
@@ -516,16 +521,41 @@ async function runPlan(opts) {
         if (interrupted) return 130
         if (identity) verifyOwner(worktree, identity)
         const target = join(worktree, 'crates', 'target')
+        const targetBackup = join(lock, 'target-backup')
+        let savedTarget = false
         if ((scenario === 'cold' || scenario === 'seeded') && existsSync(target)) {
           if (!identity)
             throw new Error(`${scenario} needs no ${target}; this worktree is not a scratch one`)
           if (realpathSync(target) !== target) throw new Error(`unsafe target: ${target}`)
-          rmSync(target, { recursive: true })
+          if (scenario === 'seeded') {
+            renameSync(target, targetBackup)
+            savedTarget = true
+          } else {
+            rmSync(target, { recursive: true })
+          }
         }
         if ((scenario === 'noop' || EDITS[scenario]) && !existsSync(target)) {
           throw new Error(`${scenario} needs a built ${target}: run cold first`)
         }
-        const row = await measure({ command, scenario, worktree, timeoutMs: opts.timeoutMs })
+        let row
+        try {
+          row = await measure({
+            command,
+            scenario,
+            worktree,
+            timeoutMs: opts.timeoutMs,
+            identity
+          })
+        } finally {
+          if (savedTarget && existsSync(targetBackup) && !preserve) {
+            verifyOwner(worktree, identity)
+            if (row?.status === 'unavailable' && !existsSync(target)) {
+              renameSync(targetBackup, target)
+            } else {
+              rmSync(targetBackup, { recursive: true })
+            }
+          }
+        }
         console.log(appendRow(out, RUN_COLUMNS, row))
         if (interrupted) return 130
         if (!['ok', 'unavailable'].includes(row.status)) return 1
