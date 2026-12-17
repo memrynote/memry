@@ -1,4 +1,8 @@
 // The native application menu is built from the shared command table (inv09 #8).
+import { execFile } from 'node:child_process'
+import { once } from 'node:events'
+import { promisify } from 'node:util'
+
 import { test, expect } from '../../harness/test'
 import { invokeTest, sendTest } from '../../harness/invoke-test'
 import { isAlive } from '../../harness/app-process'
@@ -165,6 +169,90 @@ test('Windows: the SC_KEYMENU of a bare Alt leaves the main thread out of menu m
   await appReady(page)
   expect(await invokeTest<boolean>(app, 'e2e_bare_alt_menu_mode')).toBe(false)
 })
+
+// TrackPopupMenu runs a modal loop on the app thread. Observe the visible Win32 popup
+// out of process and dismiss it even if the assertion fails. Menu mode alone is also
+// true for the invisible system menu that used to swallow Alt.
+test('Windows: bare F10 shows the native application popup', async ({ app, page }) => {
+  test.skip(process.platform !== 'win32', 'only Windows pops up the application menu')
+  await appReady(page)
+  const probe = promisify(execFile)(
+    'powershell.exe',
+    ['-NoProfile', '-NonInteractive', '-Command', WINDOWS_POPUP],
+    { env: { ...process.env, MENU_APP_PID: String(app.pid) }, windowsHide: true, timeout: 30_000 }
+  )
+  const output = probe.child.stdout
+  if (!output) throw new Error('No stdout from the Windows menu probe')
+  await Promise.race([once(output, 'data'), probe])
+  const [{ stdout }] = await Promise.all([probe, page.keyboard.press('F10')])
+  const labels = stdout.trim().split(/\r?\n/)
+  for (const label of ['File', 'Edit', 'Help']) expect(labels).toContain(label)
+})
+
+const WINDOWS_POPUP = `
+$ErrorActionPreference = 'Stop'
+Add-Type -Name Popup -Namespace Win32 -MemberDefinition @'
+[StructLayout(LayoutKind.Sequential)]
+public struct MENUBARINFO {
+    public int size, left, top, right, bottom;
+    public IntPtr menu, submenu;
+    public int flags;
+}
+[DllImport("user32.dll", CharSet=CharSet.Unicode)]
+static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string cls, string title);
+[DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hwnd, out int pid);
+[DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr hwnd);
+[DllImport("user32.dll")] static extern bool GetMenuBarInfo(IntPtr hwnd, int obj, int item, ref MENUBARINFO info);
+[DllImport("user32.dll")] static extern int GetMenuItemCount(IntPtr menu);
+[DllImport("user32.dll", CharSet=CharSet.Unicode)]
+static extern int GetMenuString(IntPtr menu, int item, System.Text.StringBuilder text, int size, int flags);
+[DllImport("user32.dll")] public static extern bool PostMessage(IntPtr hwnd, int msg, IntPtr w, IntPtr l);
+
+public static IntPtr VisibleMenu(int pid) {
+    IntPtr hwnd = IntPtr.Zero;
+    while ((hwnd = FindWindowEx(IntPtr.Zero, hwnd, "#32768", null)) != IntPtr.Zero) {
+        int owner;
+        GetWindowThreadProcessId(hwnd, out owner);
+        if (owner != pid || !IsWindowVisible(hwnd)) continue;
+        MENUBARINFO info = new MENUBARINFO();
+        info.size = Marshal.SizeOf(info);
+        if (GetMenuBarInfo(hwnd, -4 /* OBJID_CLIENT */, 0, ref info)) return info.menu;
+    }
+    return IntPtr.Zero;
+}
+
+public static void PrintLabels(IntPtr menu) {
+    int count = GetMenuItemCount(menu);
+    for (int i = 0; i < count; i++) {
+        var text = new System.Text.StringBuilder(256);
+        GetMenuString(menu, i, text, text.Capacity, 0x400 /* MF_BYPOSITION */);
+        Console.WriteLine(text.ToString().Replace("&", ""));
+    }
+}
+'@
+$app = Get-Process -Id $env:MENU_APP_PID
+$main = $app.MainWindowHandle
+if ($main -eq [IntPtr]::Zero) { throw 'No visible app window' }
+if ([Win32.Popup]::VisibleMenu($app.Id) -ne [IntPtr]::Zero) { throw 'Menu already open before F10' }
+try {
+    [Console]::WriteLine('ready')
+    $timer = [Diagnostics.Stopwatch]::StartNew()
+    do {
+        $menu = [Win32.Popup]::VisibleMenu($app.Id)
+        if ($menu -ne [IntPtr]::Zero) {
+            [Win32.Popup]::PrintLabels($menu)
+            return
+        }
+        Start-Sleep -Milliseconds 25
+    } while ($timer.ElapsedMilliseconds -lt 10000)
+    throw 'No visible Win32 popup after F10'
+} finally {
+    # WM_CANCELMODE ends the menu loop without sending global input to a parallel worker.
+    if (![Win32.Popup]::PostMessage($main, 0x001F, [IntPtr]::Zero, [IntPtr]::Zero)) {
+        throw 'Could not cancel menu mode'
+    }
+}
+`
 
 // Windows' Exit role posted WM_QUIT, which ended the event loop without the quit sequence that
 // flushes unsaved edits, and GTK has no Quit role: the shell quits through the sequence.

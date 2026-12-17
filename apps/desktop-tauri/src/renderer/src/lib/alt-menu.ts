@@ -29,10 +29,10 @@ function keyOf(event: Event): KeyLike {
   return event instanceof KeyboardEvent ? event : { key: '' }
 }
 
-function isBareF1(event: Event): boolean {
+function isBareKey(event: Event, key: 'F1' | 'F10'): boolean {
   return (
     event instanceof KeyboardEvent &&
-    event.key === 'F1' &&
+    event.key === key &&
     !event.repeat &&
     !event.ctrlKey &&
     !event.shiftKey &&
@@ -72,6 +72,7 @@ export function watchAltMenu(
   report: {
     toggle: () => Promise<boolean>
     hide: () => Promise<unknown>
+    toggleOnF10?: boolean
     openDocs?: () => void
     shortcut?: {
       of: (event: KeyboardEvent) => MenuShortcut | null
@@ -83,6 +84,15 @@ export function watchAltMenu(
   let chord = false
   let barShown = false
 
+  const toggle = (): void => {
+    void report
+      .toggle()
+      .then((shown) => {
+        barShown = shown
+      })
+      .catch((error: unknown) => log.warn('the menu did not toggle', error))
+  }
+
   const onKeyDown = (raw: Event): void => {
     const event = keyOf(raw)
     if (event.key === 'Alt') {
@@ -93,6 +103,11 @@ export function watchAltMenu(
       return
     }
     if (altDown) chord = true
+    if (report.toggleOnF10 && isBareKey(raw, 'F10')) {
+      raw.preventDefault()
+      toggle()
+      return
+    }
     const keys = report.shortcut
     const shortcut = keys && raw instanceof KeyboardEvent ? keys.of(raw) : null
     if (keys && shortcut) {
@@ -100,7 +115,7 @@ export function watchAltMenu(
         if (!raw.defaultPrevented) keys.run(shortcut)
       }, 0)
     }
-    if (report.openDocs && isBareF1(raw)) {
+    if (report.openDocs && isBareKey(raw, 'F1')) {
       raw.preventDefault()
       report.openDocs()
       return
@@ -115,13 +130,7 @@ export function watchAltMenu(
     if (event.key !== 'Alt') return
     const bare = altDown && !chord
     altDown = false
-    if (!bare) return
-    void report
-      .toggle()
-      .then((shown) => {
-        barShown = shown
-      })
-      .catch(() => undefined)
+    if (bare) toggle()
   }
   const cancel = (): void => {
     if (altDown) chord = true
@@ -150,6 +159,7 @@ export function useAltMenuToggle(): void {
     return watchAltMenu(window, {
       toggle: () => commands.menuToggleAlt(),
       hide: () => commands.menuHideAlt(),
+      toggleOnF10: platform === 'win32',
       openDocs: platform === 'win32' ? () => openLink(DOCS_URL) : undefined,
       shortcut: {
         of: (event) => menuShortcutOf(event, platform),
