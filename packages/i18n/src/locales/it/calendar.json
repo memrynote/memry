@@ -385,6 +385,37 @@
       "other": "Si ripete"
     }
   },
+  "series": {
+    "repeat": "Ripeti",
+    "customRule": "Impostato in un'altra app. Scegli una nuova ripetizione per sostituirlo.",
+    "scope": {
+      "editTitle": "Modifica evento ricorrente",
+      "moveTitle": "Sposta evento ricorrente",
+      "deleteTitle": "Elimina evento ricorrente",
+      "editDescription": "Applica le modifiche a",
+      "deleteDescription": "Elimina",
+      "this": "Solo questo evento",
+      "following": "Questo e i successivi eventi",
+      "all": "Tutti gli eventi",
+      "thisUnavailable": {
+        "repeatChanged": "Una nuova ripetizione si applica a questo e ai successivi eventi, oppure a tutti.",
+        "provider": "Questo evento si trova in un calendario Google o CalDAV, che non può modificare un solo evento di una serie. Applica la modifica a questo e ai successivi eventi, oppure a tutti."
+      }
+    },
+    "errors": {
+      "saveFailed": "Impossibile salvare l'evento ricorrente. Riprova.",
+      "deleteFailed": "Impossibile eliminare l'evento ricorrente. Riprova."
+    }
+  },
+  "taskOccurrence": {
+    "changeDateTime": "Cambia data e ora di scadenza: {when}",
+    "changeTime": "Cambia ora: {when}",
+    "timeOnlyHint": "L'ora si applica a ogni ripetizione di questa attività.",
+    "undo": "Riprogramma attività ricorrente",
+    "errors": {
+      "couldNotSchedule": "Impossibile riprogrammare l'attività ricorrente. Riprova."
+    }
+  },
   "providers": {
     "google": {
       "name": "Google Calendar"

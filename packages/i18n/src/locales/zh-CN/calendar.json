@@ -385,6 +385,37 @@
       "other": "重复"
     }
   },
+  "series": {
+    "repeat": "重复",
+    "customRule": "已在其他应用中设置。选择新的重复规则即可替换。",
+    "scope": {
+      "editTitle": "编辑重复事件",
+      "moveTitle": "移动重复事件",
+      "deleteTitle": "删除重复事件",
+      "editDescription": "将更改应用于",
+      "deleteDescription": "删除",
+      "this": "此事件",
+      "following": "此事件及后续事件",
+      "all": "所有事件",
+      "thisUnavailable": {
+        "repeatChanged": "新的重复规则将应用于此事件及后续事件，或所有事件。",
+        "provider": "此事件位于 Google 或 CalDAV 日历中，无法单独更改系列中的某一个事件。请将更改应用于此事件及后续事件，或所有事件。"
+      }
+    },
+    "errors": {
+      "saveFailed": "无法保存重复事件。请重试。",
+      "deleteFailed": "无法删除重复事件。请重试。"
+    }
+  },
+  "taskOccurrence": {
+    "changeDateTime": "更改截止日期和时间：{when}",
+    "changeTime": "更改时间：{when}",
+    "timeOnlyHint": "该时间适用于此任务的每一次重复。",
+    "undo": "重新安排重复任务",
+    "errors": {
+      "couldNotSchedule": "无法重新安排重复任务。请重试。"
+    }
+  },
   "providers": {
     "google": {
       "name": "Google 日历"

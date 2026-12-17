@@ -385,6 +385,37 @@
       "other": "Gentages"
     }
   },
+  "series": {
+    "repeat": "Gentag",
+    "customRule": "Indstillet i en anden app. Vælg en ny gentagelse for at erstatte den.",
+    "scope": {
+      "editTitle": "Rediger tilbagevendende begivenhed",
+      "moveTitle": "Flyt tilbagevendende begivenhed",
+      "deleteTitle": "Slet tilbagevendende begivenhed",
+      "editDescription": "Anvend ændringerne på",
+      "deleteDescription": "Slet",
+      "this": "Denne begivenhed",
+      "following": "Denne og følgende begivenheder",
+      "all": "Alle begivenheder",
+      "thisUnavailable": {
+        "repeatChanged": "En ny gentagelse gælder for denne og følgende begivenheder eller for alle.",
+        "provider": "Denne begivenhed ligger i en Google- eller CalDAV-kalender, som ikke kan ændre en enkelt begivenhed i en serie. Anvend ændringen på denne og følgende begivenheder eller på alle."
+      }
+    },
+    "errors": {
+      "saveFailed": "Den tilbagevendende begivenhed kunne ikke gemmes. Prøv igen.",
+      "deleteFailed": "Den tilbagevendende begivenhed kunne ikke slettes. Prøv igen."
+    }
+  },
+  "taskOccurrence": {
+    "changeDateTime": "Skift forfaldsdato og -tid: {when}",
+    "changeTime": "Skift tidspunkt: {when}",
+    "timeOnlyHint": "Tidspunktet gælder for alle gentagelser af denne opgave.",
+    "undo": "Omplanlæg tilbagevendende opgave",
+    "errors": {
+      "couldNotSchedule": "Den tilbagevendende opgave kunne ikke omplanlægges. Prøv igen."
+    }
+  },
   "providers": {
     "google": {
       "name": "Google Calendar"

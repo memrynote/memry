@@ -10,6 +10,7 @@ use crate::api::calendar::VaultCalendar;
 use crate::api::calendar_providers::CalendarFeedZones;
 use crate::api::calendar_records::CalendarZone;
 use crate::api::errors::StorageError;
+use crate::domain::calendar_items::ical::IcalZones;
 use crate::domain::calendar_items::providers::Target;
 use crate::domain::calendar_items::providers::google_conflict::{self, Merged};
 
@@ -23,13 +24,14 @@ impl VaultCalendar {
     /// Merges `event_json`, Google's event resource for the item's binding, into the item
     /// ([`google_conflict::merge_remote`]): the queue stamp the retry's `push_done` takes, and the
     /// body keys the retry leaves out. `posted_json`, the body of a recovered create, is the merge
-    /// base in place of the binding's snapshot.
+    /// base in place of the binding's snapshot. `zones` read a series' exceptions.
     pub fn google_merge_conflict(
         &self,
         source_type: String,
         source_id: String,
         event_json: String,
         posted_json: Option<String>,
+        zones: CalendarFeedZones,
     ) -> Result<Merged, StorageError> {
         let raw = parse(&event_json)?;
         let posted = posted_json.as_deref().map(parse).transpose()?;
@@ -38,7 +40,9 @@ impl VaultCalendar {
             source_id,
         };
         self.write(move |conn, device, now| {
-            google_conflict::merge_remote(conn, &target, &raw, posted.as_ref(), device, now)
+            let zones: IcalZones = zones.into();
+            let posted = posted.as_ref();
+            google_conflict::merge_remote(conn, &target, &raw, posted, &zones, device, now)
         })
     }
 

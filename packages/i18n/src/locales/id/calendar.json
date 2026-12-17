@@ -385,6 +385,37 @@
       "other": "Berulang"
     }
   },
+  "series": {
+    "repeat": "Ulangi",
+    "customRule": "Diatur di aplikasi lain. Pilih pengulangan baru untuk menggantinya.",
+    "scope": {
+      "editTitle": "Edit acara berulang",
+      "moveTitle": "Pindahkan acara berulang",
+      "deleteTitle": "Hapus acara berulang",
+      "editDescription": "Terapkan perubahan ke",
+      "deleteDescription": "Hapus",
+      "this": "Acara ini",
+      "following": "Acara ini dan berikutnya",
+      "all": "Semua acara",
+      "thisUnavailable": {
+        "repeatChanged": "Pengulangan baru berlaku untuk acara ini dan berikutnya, atau semua acara.",
+        "provider": "Acara ini ada di kalender Google atau CalDAV, yang tidak dapat mengubah satu acara dalam seri secara terpisah. Terapkan perubahan ke acara ini dan berikutnya, atau semua acara."
+      }
+    },
+    "errors": {
+      "saveFailed": "Tidak dapat menyimpan acara berulang. Coba lagi.",
+      "deleteFailed": "Tidak dapat menghapus acara berulang. Coba lagi."
+    }
+  },
+  "taskOccurrence": {
+    "changeDateTime": "Ubah tanggal dan waktu tenggat: {when}",
+    "changeTime": "Ubah waktu: {when}",
+    "timeOnlyHint": "Waktu berlaku untuk setiap pengulangan tugas ini.",
+    "undo": "Jadwalkan ulang tugas berulang",
+    "errors": {
+      "couldNotSchedule": "Tidak dapat menjadwalkan ulang tugas berulang. Coba lagi."
+    }
+  },
   "providers": {
     "google": {
       "name": "Google Calendar"

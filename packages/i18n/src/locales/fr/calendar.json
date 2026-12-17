@@ -385,6 +385,37 @@
       "other": "Se répète"
     }
   },
+  "series": {
+    "repeat": "Répéter",
+    "customRule": "Défini dans une autre application. Choisissez une nouvelle répétition pour le remplacer.",
+    "scope": {
+      "editTitle": "Modifier l'événement récurrent",
+      "moveTitle": "Déplacer l'événement récurrent",
+      "deleteTitle": "Supprimer l'événement récurrent",
+      "editDescription": "Appliquer les modifications à",
+      "deleteDescription": "Supprimer",
+      "this": "Cet événement",
+      "following": "Cet événement et les suivants",
+      "all": "Tous les événements",
+      "thisUnavailable": {
+        "repeatChanged": "Une nouvelle répétition s'applique à cet événement et aux suivants, ou à tous.",
+        "provider": "Cet événement se trouve dans un agenda Google ou CalDAV, qui ne peut pas modifier un seul événement d'une série. Appliquez la modification à cet événement et aux suivants, ou à tous."
+      }
+    },
+    "errors": {
+      "saveFailed": "Impossible d'enregistrer l'événement récurrent. Réessayez.",
+      "deleteFailed": "Impossible de supprimer l'événement récurrent. Réessayez."
+    }
+  },
+  "taskOccurrence": {
+    "changeDateTime": "Modifier la date et l'heure d'échéance : {when}",
+    "changeTime": "Modifier l'heure : {when}",
+    "timeOnlyHint": "L'heure s'applique à chaque répétition de cette tâche.",
+    "undo": "Replanifier la tâche récurrente",
+    "errors": {
+      "couldNotSchedule": "Impossible de replanifier la tâche récurrente. Réessayez."
+    }
+  },
   "providers": {
     "google": {
       "name": "Google Calendar"

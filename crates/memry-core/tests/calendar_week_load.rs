@@ -62,6 +62,7 @@ fn a_week_with_200_items_reads_in_one_fast_query() {
         local_timezone: "UTC".into(),
         include_task_occurrences: false,
         now_ms: 0,
+        event_zones: None,
     };
     let mut count = 0;
     let mut statements = 0;

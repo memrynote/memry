@@ -1189,6 +1189,13 @@ use presence, and the stored field clocks are the remote's or seeded from its
 clock. A create ticks every field clock; an update ticks the changed fields only
 (never `targetCalendarId`), and re-saving the same colour is not a change.
 
+Ending a repeat writes `recurrenceRule: {}` (an object without `rrule`) and
+`recurrenceExceptions: []`, because the apply rule reads a `null` as "keep"; every reader
+treats a `recurrenceRule` without a string `rrule` as not repeating
+(`crates/memry-desktop/src/calendar/service.rs:103-109`,
+`crates/memry-core/src/domain/calendar_items/write.rs:281-286`,
+`crates/memry-core/src/domain/calendar_items/event_series.rs:31-36`).
+
 ### 13.7.18 `calendar_external_event` — `packages/contracts/src/sync-payloads.ts:578-602`
 
 `sourceId`, `remoteEventId`, `remoteEtag`, `remoteUpdatedAt`, `title`,

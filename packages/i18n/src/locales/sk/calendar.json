@@ -385,6 +385,37 @@
       "other": "Opakuje sa"
     }
   },
+  "series": {
+    "repeat": "Opakovanie",
+    "customRule": "Nastavené v inej aplikácii. Ak ho chcete nahradiť, vyberte nové opakovanie.",
+    "scope": {
+      "editTitle": "Upraviť opakujúcu sa udalosť",
+      "moveTitle": "Presunúť opakujúcu sa udalosť",
+      "deleteTitle": "Odstrániť opakujúcu sa udalosť",
+      "editDescription": "Použiť zmeny na",
+      "deleteDescription": "Odstrániť",
+      "this": "Táto udalosť",
+      "following": "Táto a nasledujúce udalosti",
+      "all": "Všetky udalosti",
+      "thisUnavailable": {
+        "repeatChanged": "Nové opakovanie platí pre túto a nasledujúce udalosti alebo pre všetky.",
+        "provider": "Táto udalosť je v kalendári Google alebo CalDAV, ktorý nevie zmeniť jednu udalosť série samostatne. Použite zmenu na túto a nasledujúce udalosti alebo na všetky."
+      }
+    },
+    "errors": {
+      "saveFailed": "Opakujúcu sa udalosť sa nepodarilo uložiť. Skúste to znova.",
+      "deleteFailed": "Opakujúcu sa udalosť sa nepodarilo odstrániť. Skúste to znova."
+    }
+  },
+  "taskOccurrence": {
+    "changeDateTime": "Zmeniť termín a čas: {when}",
+    "changeTime": "Zmeniť čas: {when}",
+    "timeOnlyHint": "Čas platí pre každé opakovanie tejto úlohy.",
+    "undo": "Presunúť opakujúcu sa úlohu",
+    "errors": {
+      "couldNotSchedule": "Opakujúcu sa úlohu sa nepodarilo presunúť. Skúste to znova."
+    }
+  },
   "providers": {
     "google": {
       "name": "Google Calendar"

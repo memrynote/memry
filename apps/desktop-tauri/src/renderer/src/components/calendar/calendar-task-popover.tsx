@@ -23,6 +23,7 @@ import { useTasksOptional } from '@/contexts/tasks'
 import { useSidebarNavigation } from '@/hooks/use-sidebar-navigation'
 import { tasksService } from '@/services/tasks-service'
 import { createLogger } from '@/lib/logger'
+import { formatDateKey } from '@/lib/task-utils'
 import { extractErrorMessage } from '@/lib/ipc-error'
 import type { SnoozeTarget } from '@/lib/snooze-options'
 import type { AnchorRect } from './types'
@@ -36,12 +37,19 @@ const TASK_POPOVER_WIDTH = 320
 export interface CalendarTaskPopoverProps {
   taskId: string
   anchorRect: AnchorRect
+  /**
+   * Local day ('YYYY-MM-DD') of a future occurrence of this repeating task.
+   * The popover then shows that day, and only the time can be edited: it is
+   * written to the series task.
+   */
+  occurrenceDate?: string | null
   onDismiss: () => void
 }
 
 export function CalendarTaskPopover({
   taskId,
   anchorRect,
+  occurrenceDate = null,
   onDismiss
 }: CalendarTaskPopoverProps): React.JSX.Element | null {
   const { data: task } = useTask(taskId)
@@ -180,6 +188,22 @@ export function CalendarTaskPopover({
         toast.error(message)
       })
   }, [task, onDismiss, t])
+
+  const handleDueChange = useCallback(
+    (patch: { dueDate: string } | { dueTime: string | null }): void => {
+      if (!task) return
+      const fallback = t('task-popover.errors.could-not-reschedule')
+      tasksService
+        .update({ id: task.id, ...patch })
+        .then((result) => landed(result, fallback))
+        .catch((err: unknown) => {
+          const message = extractErrorMessage(err, fallback)
+          log.error('due change failed:', message)
+          toast.error(message)
+        })
+    },
+    [task, t]
+  )
 
   const handleOpenTask = useCallback(() => {
     if (!task) return
@@ -338,13 +362,22 @@ export function CalendarTaskPopover({
             }
           />
           <CalendarTaskPopoverMeta
-            task={task}
+            task={occurrenceDate ? { ...task, dueDate: occurrenceDate } : task}
             statuses={taskProject?.statuses ?? []}
             tags={taskTags}
             repeatSummary={summarizeRepeat(task.repeatConfig, t)}
             description={task.description}
             isCompleted={isCompleted}
             onTagClick={handleTagClick}
+            dueEditor={
+              isCompleted
+                ? undefined
+                : {
+                    timeOnly: occurrenceDate !== null,
+                    onDateChange: (date) => handleDueChange({ dueDate: formatDateKey(date) }),
+                    onTimeChange: (dueTime) => handleDueChange({ dueTime })
+                  }
+            }
           />
           <CalendarTaskPopoverSubtasks subtasks={subtasks} onToggleSubtask={handleToggleSubtask} />
           {!isCompleted && (

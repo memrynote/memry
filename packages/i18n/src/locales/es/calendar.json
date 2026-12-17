@@ -385,6 +385,37 @@
       "other": "Se repite"
     }
   },
+  "series": {
+    "repeat": "Repetir",
+    "customRule": "Definido en otra app. Elige una nueva repetición para reemplazarlo.",
+    "scope": {
+      "editTitle": "Editar evento recurrente",
+      "moveTitle": "Mover evento recurrente",
+      "deleteTitle": "Eliminar evento recurrente",
+      "editDescription": "Aplicar los cambios a",
+      "deleteDescription": "Eliminar",
+      "this": "Solo este evento",
+      "following": "Este y los siguientes eventos",
+      "all": "Todos los eventos",
+      "thisUnavailable": {
+        "repeatChanged": "Una nueva repetición se aplica a este y los siguientes eventos, o a todos.",
+        "provider": "Este evento está en un calendario de Google o CalDAV, que no puede cambiar un solo evento de una serie. Aplica el cambio a este y los siguientes eventos, o a todos."
+      }
+    },
+    "errors": {
+      "saveFailed": "No se pudo guardar el evento recurrente. Inténtalo de nuevo.",
+      "deleteFailed": "No se pudo eliminar el evento recurrente. Inténtalo de nuevo."
+    }
+  },
+  "taskOccurrence": {
+    "changeDateTime": "Cambiar fecha y hora de vencimiento: {when}",
+    "changeTime": "Cambiar hora: {when}",
+    "timeOnlyHint": "La hora se aplica a todas las repeticiones de esta tarea.",
+    "undo": "Reprogramar tarea recurrente",
+    "errors": {
+      "couldNotSchedule": "No se pudo reprogramar la tarea recurrente. Inténtalo de nuevo."
+    }
+  },
   "providers": {
     "google": {
       "name": "Google Calendar"

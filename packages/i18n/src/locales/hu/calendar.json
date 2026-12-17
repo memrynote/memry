@@ -385,6 +385,37 @@
       "other": "Ismétlődik"
     }
   },
+  "series": {
+    "repeat": "Ismétlődés",
+    "customRule": "Másik alkalmazásban lett beállítva. Válasszon új ismétlődést a lecseréléséhez.",
+    "scope": {
+      "editTitle": "Ismétlődő esemény szerkesztése",
+      "moveTitle": "Ismétlődő esemény áthelyezése",
+      "deleteTitle": "Ismétlődő esemény törlése",
+      "editDescription": "A módosítások alkalmazása erre:",
+      "deleteDescription": "Törlés",
+      "this": "Ez az esemény",
+      "following": "Ez és a következő események",
+      "all": "Minden esemény",
+      "thisUnavailable": {
+        "repeatChanged": "Az új ismétlődés erre és a következő eseményekre, vagy az összesre vonatkozik.",
+        "provider": "Ez az esemény Google- vagy CalDAV-naptárban van, amely nem tudja egyetlen sorozatelemet külön módosítani. Alkalmazza a módosítást erre és a következő eseményekre, vagy az összesre."
+      }
+    },
+    "errors": {
+      "saveFailed": "Az ismétlődő eseményt nem sikerült menteni. Próbálja újra.",
+      "deleteFailed": "Az ismétlődő eseményt nem sikerült törölni. Próbálja újra."
+    }
+  },
+  "taskOccurrence": {
+    "changeDateTime": "Határidő és időpont módosítása: {when}",
+    "changeTime": "Időpont módosítása: {when}",
+    "timeOnlyHint": "Az időpont a feladat minden ismétlődésére vonatkozik.",
+    "undo": "Ismétlődő feladat átütemezése",
+    "errors": {
+      "couldNotSchedule": "Az ismétlődő feladatot nem sikerült átütemezni. Próbálja újra."
+    }
+  },
   "providers": {
     "google": {
       "name": "Google Calendar"
