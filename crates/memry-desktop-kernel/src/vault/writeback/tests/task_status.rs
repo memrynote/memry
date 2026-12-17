@@ -332,8 +332,176 @@ fn a_reverted_task_does_not_hide_a_later_authored_status() {
     );
 }
 
+fn file_baseline(f: &Fixture, id: &str) -> serde_json::Value {
+    let baseline: String = f
+        .vault
+        .db_handle()
+        .read_blocking(|db| {
+            Ok(db
+                .query_row(
+                    "SELECT value FROM meta WHERE key = 'note.file_properties:' || ?1",
+                    [id],
+                    |row| row.get(0),
+                )
+                .unwrap())
+        })
+        .unwrap();
+    serde_json::from_str(&baseline).unwrap()
+}
+
+// A peer has seen this note and changed its whole property map. Use the real document
+// resolver, then persist the same mark the desktop observer records after commit.
+fn winning_pull(f: &Fixture, id: &str, properties: &serde_json::Value) {
+    use memry_core::storage::repositories::sync_items::{self, ApplyOutcome, InboundRecord};
+    use memry_core::sync::apply::apply_inbound;
+
+    f.vault
+        .db_handle()
+        .call_blocking(|db| {
+            let local = sync_items::load(db, "note", id)?.unwrap();
+            let mut payload: serde_json::Value =
+                serde_json::from_str(&local.payload.unwrap()).unwrap();
+            payload["clock"]["peer"] = json!(1);
+            payload["properties"] = properties.clone();
+            let record = InboundRecord {
+                item_type: "note".into(),
+                item_id: id.into(),
+                payload_json: payload.to_string(),
+                server_cursor: Some(7),
+                signer_device_id: Some("peer".into()),
+                updated_at: local.updated_at + 1,
+                deleted_at: None,
+            };
+            assert_eq!(
+                apply_inbound(db, &record, record.updated_at)?,
+                ApplyOutcome::Applied
+            );
+            Ok(())
+        })
+        .unwrap();
+    let files = f.vault.note_files();
+    assert_eq!(
+        json!(files.placed(id).unwrap().unwrap().properties),
+        *properties
+    );
+    files.mark_pulled(id, Some("Note")).unwrap();
+}
+
 #[test]
-fn a_pull_updates_other_properties_but_keeps_a_disputed_status_in_the_file_and_baseline() {
+fn a_winning_pull_removes_a_superseded_status() {
+    superseding_pull(None);
+}
+
+#[test]
+fn a_winning_pull_replaces_a_retyped_status() {
+    superseding_pull(Some("Waiting"));
+}
+
+fn superseding_pull(retyped: Option<&str>) {
+    let (mut f, id, _, _) = pending();
+    let mut properties = json!({"Extra": "remote"});
+    let mut header = String::new();
+    if let Some(value) = retyped {
+        let records = f
+            .vault
+            .property_definition_records(f.store.clone())
+            .unwrap();
+        PropertyDefinitions::new(f.root.clone(), records, None)
+            .ensure("Status", EnsuredType::Select)
+            .unwrap();
+        properties["Status"] = json!(value);
+        header = format!("Status: {value}\n");
+    }
+    winning_pull(&f, &id, &properties);
+    let expected = OLD.replace("Status: Not started", &format!("{header}Extra: remote"));
+    for first in [true, false] {
+        f = f.restart();
+        let files = f.vault.note_files();
+        assert_eq!(files.pulled_mark(&id).unwrap().is_some(), first);
+        if first {
+            assert_eq!(files.owed_task_status(&id).unwrap().unwrap().value, None);
+            assert!(files.conflicted_task_status(&id).unwrap().is_none());
+        }
+        let (writeback, mut failures) = real(&mut f);
+        reconcile(&f.pass, &writeback, &Default::default(), &|| false);
+        assert!(writeback.flush(WAIT));
+        writeback.stop();
+        assert!(failures.try_recv().is_err());
+        assert_eq!(f.read("Plan.md"), expected);
+        assert_eq!(f.hash_of("Plan.md"), Some(content_hash(&expected)));
+        assert_eq!(file_baseline(&f, &id), properties);
+        assert_eq!(
+            json!(files.placed(&id).unwrap().unwrap().properties),
+            properties
+        );
+        assert!(files.pulled_mark(&id).unwrap().is_none());
+        assert!(!files.owes_task_status(&id).unwrap());
+        assert_eq!(f.facts().is_empty(), !first);
+    }
+}
+
+#[test]
+fn a_concrete_pulled_status_waits_for_admission_across_reopen() {
+    let (f, id, _, _) = pending();
+    let properties = json!({"Status": "Done", "Extra": "remote"});
+    winning_pull(&f, &id, &properties);
+    f.vault.excluded().set(|path| path == "Plan.md");
+    assert!(matches!(f.run(&id), Outcome::Wrote { .. }));
+    let held = OLD.replace("Not started", "Not started\nExtra: remote");
+    assert_eq!(f.read("Plan.md"), held);
+    assert_eq!(
+        file_baseline(&f, &id),
+        json!({"Status": "Not started", "Extra": "remote"})
+    );
+    let f = f.restart();
+    let files = f.vault.note_files();
+    assert!(files.pulled_mark(&id).unwrap().is_none());
+    let pending = files.owed_task_status(&id).unwrap().unwrap();
+    assert_eq!(pending.value.as_deref(), Some("Done"));
+    assert!(matches!(f.run(&id), Outcome::Wrote { .. }));
+    let f = f.restart();
+    assert_eq!(f.read("Plan.md"), held.replace("Not started", "Done"));
+    assert_eq!(file_baseline(&f, &id), properties);
+    assert!(!f.vault.note_files().owes_task_status(&id).unwrap());
+    assert_eq!(f.run(&id), Outcome::Unchanged);
+}
+
+#[test]
+fn a_winning_removal_does_not_erase_a_disputed_status() {
+    let (f, id, authored) = disputed_status();
+    winning_pull(&f, &id, &json!({"Extra": "remote"}));
+    let f = f.restart();
+    let files = f.vault.note_files();
+    assert_eq!(files.owed_task_status(&id).unwrap().unwrap().value, None);
+    assert!(matches!(f.run(&id), Outcome::Wrote { .. }));
+    let f = f.restart();
+    let files = f.vault.note_files();
+    assert_eq!(
+        f.read("Plan.md"),
+        authored.replace("Extra: local", "Extra: remote")
+    );
+    assert_eq!(
+        file_baseline(&f, &id),
+        json!({"Status": "In Progress", "Extra": "remote"})
+    );
+    assert!(
+        !files
+            .placed(&id)
+            .unwrap()
+            .unwrap()
+            .properties
+            .contains_key("Status")
+    );
+    assert_eq!(
+        files.conflicted_task_status(&id).unwrap().as_deref(),
+        Some("Status")
+    );
+    assert!(files.owes_task_status(&id).unwrap());
+    assert!(files.pulled_mark(&id).unwrap().is_none());
+    assert_eq!(f.run(&id), Outcome::Unchanged);
+}
+
+fn disputed_status() -> (Fixture, String, String) {
     let (f, id, _, _) = pending();
     let files = f.vault.note_files();
     let proposed = OLD.replace("Not started", "In Progress");
@@ -371,6 +539,13 @@ fn a_pull_updates_other_properties_but_keeps_a_disputed_status_in_the_file_and_b
         files.conflicted_task_status(&id).unwrap().as_deref(),
         Some("Status")
     );
+    (f, id, authored)
+}
+
+#[test]
+fn a_pull_updates_other_properties_but_keeps_a_disputed_status_in_the_file_and_baseline() {
+    let (f, id, authored) = disputed_status();
+    let files = f.vault.note_files();
     f.writer
         .set_property(id.clone(), "Extra".into(), json!("remote").to_string())
         .unwrap();
@@ -384,20 +559,7 @@ fn a_pull_updates_other_properties_but_keeps_a_disputed_status_in_the_file_and_b
     let record = files.listed_by_id(&id).unwrap().unwrap();
     assert_eq!(record.properties["Status"], json!("Done"));
     assert_eq!(record.properties["Extra"], json!("remote"));
-    let baseline: String = f
-        .vault
-        .db_handle()
-        .read_blocking(|db| {
-            Ok(db
-                .query_row(
-                    "SELECT value FROM meta WHERE key = 'note.file_properties:' || ?1",
-                    [&id],
-                    |row| row.get(0),
-                )
-                .unwrap())
-        })
-        .unwrap();
-    let baseline: serde_json::Value = serde_json::from_str(&baseline).unwrap();
+    let baseline = file_baseline(&f, &id);
     assert_eq!(baseline["Status"], json!("In Progress"));
     assert_eq!(baseline["Extra"], json!("remote"));
     assert!(files.pulled_mark(&id).unwrap().is_none());

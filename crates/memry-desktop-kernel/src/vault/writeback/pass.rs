@@ -269,8 +269,6 @@ impl Pass {
             }
         }
         let pulled = pulled.as_ref().map(|(_, record)| record);
-        // Only task_projection may put a pending status into the file. A pull can
-        // still patch unrelated properties while the task write is deferred.
         let pending = match lane.files().owed_task_status(note_id) {
             Ok(value) => value,
             Err(error) => return wait(waiting, move_again, Outcome::Failed(error.to_string())),
@@ -279,7 +277,14 @@ impl Pass {
             Ok(value) => value,
             Err(error) => return wait(waiting, move_again, Outcome::Failed(error.to_string())),
         };
-        let preserve = conflict.or_else(|| pending.as_ref().map(|owed| owed.name().to_owned()));
+        // A conflict always protects the file. Otherwise only a concrete task status
+        // needs admission: a winning removal or retype belongs to the pulled patch.
+        let preserve = conflict.or_else(|| {
+            pending
+                .as_ref()
+                .filter(|owed| owed.value.is_some())
+                .map(|owed| owed.name().to_owned())
+        });
         let patch = pulled.map(|record| Patch {
             record,
             types: self.property_types(),
