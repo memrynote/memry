@@ -72,7 +72,12 @@ fn every_synced_calendar_leaf_takes_its_own_clock_and_the_rest_stays_local() {
     let writes = [
         (
             "calendar",
-            json!({ "weekStartDay": "sunday", "showNotesOnCalendar": true }),
+            json!({
+                "weekStartDay": "sunday",
+                "showNotesOnCalendar": true,
+                "defaultEventReminderMinutes": 15,
+                "notifyExternalEvents": true
+            }),
         ),
         (
             "calendar.google",
@@ -355,5 +360,55 @@ fn a_stranded_leaf_whose_path_is_clocked_without_a_value_is_dropped_not_promoted
         blob(&app, "calendar"),
         Some(json!({ "dayCellClickBehavior": "calendar" })),
         "the drop-only rewrite"
+    );
+}
+
+#[test]
+fn reminders_group_syncs_its_leaves_and_rejects_invalid_repeat_intervals() {
+    let (app, _dir) = open("reminders-settings");
+    assert_eq!(
+        app.get_group("reminders").expect("read").value,
+        json!({ "notificationsEnabled": true, "repeatIntervalMinutes": null })
+    );
+
+    let queued = settings_outbox_rows(&app);
+    app.set_group(
+        "reminders",
+        patch(json!({ "notificationsEnabled": false, "repeatIntervalMinutes": 15 })),
+    )
+    .expect("write reminders");
+    assert_eq!(
+        synced(&app, "reminders.notificationsEnabled"),
+        Some(json!(false))
+    );
+    assert_eq!(
+        synced(&app, "reminders.repeatIntervalMinutes"),
+        Some(json!(15))
+    );
+    assert!(clocked(&app, "reminders.notificationsEnabled"));
+    assert!(clocked(&app, "reminders.repeatIntervalMinutes"));
+    assert_eq!(blob(&app, "reminders"), None);
+    assert!(settings_outbox_rows(&app) > queued);
+
+    app.set_group("reminders", patch(json!({ "repeatIntervalMinutes": null })))
+        .expect("clear repeat interval");
+    assert_eq!(
+        app.get_group("reminders").expect("read").value["repeatIntervalMinutes"],
+        Value::Null
+    );
+
+    for invalid in [json!(0), json!(7), json!(120), json!("15"), json!(true)] {
+        assert!(
+            app.set_group(
+                "reminders",
+                patch(json!({ "repeatIntervalMinutes": invalid }))
+            )
+            .is_err(),
+            "invalid repeatIntervalMinutes {invalid} must be rejected"
+        );
+    }
+    assert!(
+        app.set_group("reminders", patch(json!({ "notificationsEnabled": "yes" })))
+            .is_err()
     );
 }

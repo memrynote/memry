@@ -383,6 +383,7 @@ fn writes_section(section: &Value) -> Result<Value, StorageError> {
             target_calendar_id: create["targetCalendarId"].as_str().map(str::to_owned),
             color: create["color"].as_str().map(str::to_owned),
             recurrence_rule: None,
+            reminders: None,
         };
         let created_id = write::create_event(conn, &draft, &device, now)?;
         let created = normalise(

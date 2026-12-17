@@ -208,6 +208,7 @@ pub fn convert_to_event(
                 target_calendar_id: None,
                 color: None,
                 recurrence_rule: None,
+                reminders: None,
             },
             device_id,
             now_ms,

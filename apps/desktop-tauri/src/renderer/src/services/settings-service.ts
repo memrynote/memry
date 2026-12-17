@@ -18,8 +18,10 @@ import type {
 import type {
   CalendarGoogleSettings,
   CalendarProviderSettings,
+  CalendarSettings,
   GlobalCaptureResult,
   InboxSettings,
+  ReminderSettings,
   StickyShortcutResult
 } from '@memry/contracts/settings-schemas'
 import {
@@ -146,7 +148,7 @@ const tasks = group<TaskSettingsDTO>('tasks')
 const keyboard = group<KeyboardShortcutsDTO>('keyboard')
 const sync = group<SyncSettingsDTO>('sync')
 const backup = group<BackupSettingsDTO>('backup')
-const calendar = group<Record<string, unknown>>('calendar')
+const calendar = group<CalendarSettings>('calendar')
 const calendarGoogle = group<CalendarGoogleSettings>('calendar.google')
 const features = group<Record<string, unknown>>('features')
 const inbox = group<InboxSettings>('inbox')
@@ -215,6 +217,26 @@ export const settingsService = {
   setFeaturesSettings: features.set,
   getInboxSettings: inbox.get,
   setInboxSettings: inbox.set,
+  getReminderSettings: async (): Promise<ReminderSettings> => {
+    const view = await commands.settingsGetReminderSettings()
+    return {
+      notificationsEnabled: view.notificationsEnabled,
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- core validates repeatIntervalMinutes to the preset union or null
+      repeatIntervalMinutes: (view.repeatIntervalMinutes ??
+        null) as ReminderSettings['repeatIntervalMinutes']
+    }
+  },
+  setReminderSettings: async (patch: Partial<ReminderSettings>): Promise<Result> => {
+    try {
+      await commands.settingsSetReminderSettings(patch)
+      return { success: true }
+    } catch (error) {
+      log.warn('write of reminder settings failed', error)
+      return failure(error)
+    }
+  },
+  sendTestReminderNotification: (): Promise<{ supported: boolean }> =>
+    commands.settingsSendTestReminderNotification(),
   getStickySettings: sticky.get,
   setStickySettings: sticky.set,
   getGraphSettings: graph.get,
@@ -358,7 +380,16 @@ export interface SettingsChange {
  * rebinds live from this announcement. `tasks`, `notes`, `sync` and `readwise` stay silent, as
  * in Electron.
  */
-const PULLED_GROUPS = ['general', 'editor', 'calendar', 'keyboard', 'inbox', 'journal', 'sidebar']
+const PULLED_GROUPS = [
+  'general',
+  'editor',
+  'calendar',
+  'keyboard',
+  'inbox',
+  'reminders',
+  'journal',
+  'sidebar'
+]
 
 /**
  * Subscribes to settings writes. Rust announces `{ key, fields }` (names only); each listener

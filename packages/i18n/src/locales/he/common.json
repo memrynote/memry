@@ -186,6 +186,8 @@
     "filesHiddenInSidebar": "הקבצים מוסתרים בסרגל הצד. כדי לראות אותם, אפשר להפעיל את \"הצגת קבצים\" בתפריט המיון של האוספים.",
     "moreRemindersDue": "{count, plural, one {עוד תזכורת אחת שהגיע זמנה} other {עוד # תזכורות שהגיע זמנן}}",
     "moreRemindersDueHint": "הפרטים מופיעים בחלונית התזכורות",
+    "reminderView": "View",
+    "reminderSnooze15m": "Snooze 15m",
     "searchIndexRepaired": "אינדקס החיפוש תוקן",
     "searchIndexRepairedHint": "חלק מאינדקס החיפוש נפגם, ולכן Memry בנה אותו מחדש. הפתקים שלך לא שונו.",
     "folderMoveUndone": "העברת תיקייה שנקטעה בוטלה",

@@ -56,7 +56,16 @@
       "task": "Lời nhắc công việc",
       "fallback": "Đến giờ nhắc",
       "default": "Lời nhắc",
-      "due": "Đến hạn {date}"
+      "due": "Đến hạn {date}",
+      "testTitle": "Test reminder",
+      "testBody": "This is a test — your reminder notifications will look like this."
+    },
+    "calendarAlert": {
+      "startingNow": "Bắt đầu ngay bây giờ",
+      "startsInMinutes": "Bắt đầu sau {minutes, plural, other {# phút}}",
+      "startsInHours": "Bắt đầu sau {hours, plural, other {# giờ}}",
+      "startsInDays": "Bắt đầu sau {days, plural, other {# ngày}}",
+      "allDay": "Sự kiện cả ngày"
     }
   },
   "error": {

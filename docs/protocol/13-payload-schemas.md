@@ -979,14 +979,25 @@ already optional.
 (`packages/contracts/src/settings-sync.ts:113-116`; chapter 06 §6.9).
 
 **The `calendar` group** (spec 007 D3a) carries `weekStartDay`,
-`showNotesOnCalendar`, `defaultWriteTarget` (`{ provider, remoteCalendarId }`, or
-`null` for none), `google.{defaultTargetCalendarId, onboardingCompleted,
+`showNotesOnCalendar`, `defaultEventReminderMinutes` (integer minutes before
+event start, `0..=40320`, or `null` for no default), `notifyExternalEvents`
+(boolean, default `false`), `defaultWriteTarget` (`{ provider, remoteCalendarId }`,
+or `null` for none), `google.{defaultTargetCalendarId, onboardingCompleted,
 promoteConfirmDismissed, pushEventsToGoogle, agentReadEventsConsent}` and
 `<provider>.{agentReadEventsConsent, pushEventsToProvider}` for other providers,
 one field clock per leaf (`calendar.google.pushEventsToGoogle`). Every key is
 optional, and the group accepts provider keys it does not name. Device-local
 and never here: the desktop day-panel click settings, the `apple-eventkit`
 group, provider credentials and cursors.
+
+**The `reminders` group** carries `notificationsEnabled` (boolean, default
+`true`) and `repeatIntervalMinutes` (number in minutes, `5 | 10 | 15 | 30 | 60`
+on local write, or `null` for off, default `null`), one field clock per leaf
+(`reminders.notificationsEnabled`, `reminders.repeatIntervalMinutes`)
+(`packages/contracts/src/settings-sync.ts`, `packages/contracts/src/settings-schemas.ts`).
+Every key is optional and `catchall` preserves unknown keys written by newer
+builds. A build that predates the group strips it on parse and echoes the field
+clocks it received, so the merge keeps the newer device's values (§6.9.0).
 
 **The `features` group** carries the per-vault module toggles `home`, `inbox`,
 `journal`, `tasks`, `calendar`, `graph` and `spatialCanvas`, each a boolean with

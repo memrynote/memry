@@ -97,7 +97,8 @@
       "privacy": "Privacidade",
       "startupWindows": "Inicialização e janelas",
       "newNotes": "Novas notas",
-      "sticky": "Sticky"
+      "sticky": "Sticky",
+      "notifications": "Notifications"
     },
     "startup": {
       "launchAtLogin": {
@@ -197,6 +198,30 @@
         "label": "Continuar em execução na barra de menus ao fechar",
         "error": "Não foi possível atualizar a opção de minimizar para a bandeja"
       }
+    },
+    "notifications": {
+      "enabled": {
+        "label": "Desktop notifications",
+        "description": "Show system banners when reminders and calendar alerts are due."
+      },
+      "repeat": {
+        "label": "Repeat notifications",
+        "description": "Re-notify until you dismiss, snooze, or handle the item.",
+        "options": {
+          "off": "Off",
+          "minutes": "Every {minutes} minutes",
+          "hour": "Every hour"
+        }
+      },
+      "test": {
+        "label": "Test notification",
+        "description": "Send a sample reminder banner to check system permissions.",
+        "button": "Send test",
+        "sent": "Test notification sent",
+        "sentHint": "If you didn't see it, check your system notification settings.",
+        "unsupported": "Desktop notifications are not supported on this system."
+      },
+      "error": "Failed to update notification settings"
     },
     "fileCreation": {
       "createInSelectedFolder": {
@@ -699,6 +724,16 @@
       "description": "Mostrar todas as notas no calendário como um item de dia inteiro no dia em que foram criadas",
       "error": "Não foi possível atualizar a exibição de notas no calendário"
     },
+    "defaultEventReminder": {
+      "label": "Default event reminder",
+      "description": "Pre-filled alert for new calendar events.",
+      "error": "Failed to update default event reminder"
+    },
+    "notifyExternalEvents": {
+      "label": "External calendar alerts",
+      "description": "Show Memry notifications for events synced from external calendars.",
+      "error": "Failed to update external calendar alerts"
+    },
     "options": {
       "openJournal": "Abrir diário",
       "openCalendar": "Abrir calendário",
@@ -926,6 +961,7 @@
     "v2": {
       "groups": {
         "layout": "Layout",
+        "notifications": "Notifications",
         "connected": "Calendários conectados"
       },
       "addCalendar": "Adicionar calendário",
@@ -1370,10 +1406,10 @@
       "keySaveError": "Não foi possível salvar a chave da OpenAI"
     },
     "embedding": {
-      "load": "Carregar modelo",
       "loaded": "Carregado",
       "loading": "Carregando",
       "downloadLoad": "Baixar e carregar modelo",
+      "load": "Carregar modelo",
       "downloadingModel": "Baixando modelo…",
       "loadingModel": "Carregando modelo…",
       "loadSuccess": "Modelo carregado com sucesso",

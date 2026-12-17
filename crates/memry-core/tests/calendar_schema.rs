@@ -197,8 +197,17 @@ const DEVICE_CALENDARS: &str = "
     provider TEXT NOT NULL PK 1
     remote_id TEXT NOT NULL PK 2";
 
+const EVENT_ALERTS: &str = "
+    alert_key TEXT PK 1
+    event_id TEXT NOT NULL
+    source_type TEXT NOT NULL
+    first_fired_at_ms INTEGER NOT NULL
+    last_notified_at_ms INTEGER NOT NULL
+    snoozed_until_ms INTEGER
+    dismissed_at_ms INTEGER";
+
 #[test]
-fn a_fresh_data_db_holds_exactly_the_nine_calendar_tables() {
+fn a_fresh_data_db_holds_exactly_the_calendar_tables() {
     let dir = tempfile::Builder::new()
         .prefix("memry-calendar-schema-")
         .tempdir()
@@ -221,6 +230,7 @@ fn a_fresh_data_db_holds_exactly_the_nine_calendar_tables() {
         ("calendar_bindings", BINDINGS),
         ("calendar_device_calendars", DEVICE_CALENDARS),
         ("calendar_device_sources", DEVICE_SOURCES),
+        ("calendar_event_alerts", EVENT_ALERTS),
         ("calendar_events", EVENTS),
         ("calendar_external_events", EXTERNAL_EVENTS),
         ("calendar_local_events", LOCAL_EVENTS),

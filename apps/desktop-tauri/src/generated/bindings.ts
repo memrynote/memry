@@ -975,11 +975,15 @@ export const commands = {
 	settingsGetLocal: (key: string) => __TAURI_INVOKE<Value | null>("settings_get_local", { key }),
 	/**  One value by `<group>.<field>` or `<group>.<field>.<entry>`. */
 	settingsGetPath: (path: string) => __TAURI_INVOKE<Value | null>("settings_get_path", { path }),
+	/**  Reads the `reminders` settings group for the open vault, or defaults when none is open. */
+	settingsGetReminderSettings: () => __TAURI_INVOKE<ReminderSettingsView>("settings_get_reminder_settings"),
 	/**
 	 *  Restores the shortcut defaults. The folder shortcuts are entries the user added, not
 	 *  departures from a default, so they stay.
 	 */
 	settingsResetKeyboard: () => __TAURI_INVOKE<null>("settings_reset_keyboard"),
+	/**  Sends a real test OS notification for reminders (Settings > General > Notifications). */
+	settingsSendTestReminderNotification: () => __TAURI_INVOKE<InboxReviewTestResult>("settings_send_test_reminder_notification"),
 	/**
 	 *  `settings:set` (`settings-handlers.ts:582`): replaces a flat key's stored text, then
 	 *  `settings-changed` names the key and `setting_changed` is tracked for it. Refuses with no
@@ -1007,6 +1011,8 @@ export const commands = {
 	 */
 	settingsSetGroup: (group: string, patch: Value) => __TAURI_INVOKE<null>("settings_set_group", { group, patch }),
 	settingsSetLocal: (key: string, value: Value) => __TAURI_INVOKE<null>("settings_set_local", { key, value }),
+	/**  Updates the `reminders` settings group for the open vault and broadcasts `settings-changed`. */
+	settingsSetReminderSettings: (patch: ReminderSettingsPatch) => __TAURI_INVOKE<null>("settings_set_reminder_settings", { patch }),
 	/**  Clears the recovery phrase now if the clipboard still holds it. */
 	clipboardClearSensitive: () => __TAURI_INVOKE<null>("clipboard_clear_sensitive"),
 	/**
@@ -1355,6 +1361,8 @@ export const commands = {
 	calendarDeleteEvent: (id: string) => __TAURI_INVOKE<CalendarDeleteView>("calendar_delete_event", { id }),
 	/**  One occurrence of the repeating event `id` deleted in the scope the user picked. */
 	calendarDeleteOccurrence: (id: string, occurrence: CalendarOccurrenceInput) => __TAURI_INVOKE<CalendarDeleteView>("calendar_delete_occurrence", { id, occurrence }),
+	/**  Dismisses a calendar event alert so it will not repeat and withdraws its OS banner. */
+	calendarDismissEventAlert: (alertKey: string) => __TAURI_INVOKE<null>("calendar_dismiss_event_alert", { alertKey }),
 	/**  `calendar:get-event`: `null` when there is no such event. */
 	calendarGetEvent: (id: string) => __TAURI_INVOKE<CalendarEventView | null>("calendar_get_event", { id }),
 	/**  `calendar:get-external-event`. */
@@ -1381,6 +1389,8 @@ export const commands = {
 	calendarPromoteExternalEvent: (input: CalendarExternalEventInput) => __TAURI_INVOKE<CalendarPromoteView>("calendar_promote_external_event", { input }),
 	/**  `calendar:search-events`. */
 	calendarSearchEvents: (input: CalendarSearchInput) => __TAURI_INVOKE<CalendarEventSearchView>("calendar_search_events", { input }),
+	/**  Snoozes a calendar event alert until `snooze_until_ms` and withdraws its OS banner. */
+	calendarSnoozeEventAlert: (alertKey: string, snoozeUntilMs: number) => __TAURI_INVOKE<null>("calendar_snooze_event_alert", { alertKey, snoozeUntilMs }),
 	/**  `calendar:update-event` (also move and resize). */
 	calendarUpdateEvent: (input: CalendarUpdateEventInput) => __TAURI_INVOKE<CalendarEventMutationView>("calendar_update_event", { input }),
 	/**
@@ -1726,6 +1736,8 @@ export const events = {
 	bookmarkDeletedEvent: makeEvent<BookmarkDeletedEvent, BookmarkDeletedEvent>("bookmark-deleted-event"),
 	bookmarksReorderedEvent: makeEvent<BookmarksReorderedEvent, BookmarksReorderedEvent>("bookmarks-reordered-event"),
 	calendarChangedEvent: makeEvent<CalendarChangedEvent, CalendarChangedEvent>("calendar-changed-event"),
+	calendarEventAlertClickedEvent: makeEvent<CalendarEventAlertClickedEvent, CalendarEventAlertClickedEvent>("calendar-event-alert-clicked-event"),
+	calendarEventAlertDueEvent: makeEvent<CalendarEventAlertDueEvent, CalendarEventAlertDueEvent>("calendar-event-alert-due-event"),
 	calendarWriteFailedEvent: makeEvent<CalendarWriteFailedEvent, CalendarWriteFailedEvent>("calendar-write-failed-event"),
 	canvasCreatedEvent: makeEvent<CanvasCreatedEvent, CanvasCreatedEvent>("canvas-created-event"),
 	canvasDeletedEvent: makeEvent<CanvasDeletedEvent, CanvasDeletedEvent>("canvas-deleted-event"),
@@ -2739,6 +2751,7 @@ export type CalendarCreateEventInput = {
 	targetCalendarId?: string | null,
 	color?: CalendarEventColor | null,
 	recurrenceRule?: { [key in string]: Value } | null,
+	reminders?: CalendarEventRemindersInput | null,
 };
 
 /**  `CalendarDeleteResponse`. */
@@ -2753,6 +2766,33 @@ export type CalendarEditabilityView = {
 	canResize: boolean,
 	canEditText: boolean,
 	canDelete: boolean,
+};
+
+/**  The user clicked a calendar event alert desktop notification. */
+export type CalendarEventAlertClickedEvent = {
+	alertKey: string,
+	sourceType: string,
+	eventId: string,
+	startAt: string,
+};
+
+/**  One scheduler tick produced due or repeated calendar event alerts. */
+export type CalendarEventAlertDueEvent = {
+	alerts: CalendarEventAlertView[],
+};
+
+/**  One due or repeated calendar event alert sent to the renderer. */
+export type CalendarEventAlertView = {
+	alertKey: string,
+	sourceType: string,
+	eventId: string,
+	title: string,
+	startAt: string,
+	endAt: string | null,
+	isAllDay: boolean,
+	location: string | null,
+	minutesBefore: number,
+	isRepeat: boolean,
 };
 
 /**  `CalendarEventColor` (`calendar-colors.ts` `CALENDAR_EVENT_COLORS`). */
@@ -2779,6 +2819,18 @@ export type CalendarEventOccurrenceView = {
 	 *  occurrences or all of them, never this one alone.
 	 */
 	writesToProvider: boolean,
+};
+
+/**  `CalendarEventReminderOverrideSchema`. */
+export type CalendarEventReminderOverrideInput = {
+	method: string,
+	minutes: number,
+};
+
+/**  `CalendarEventRemindersSchema`. */
+export type CalendarEventRemindersInput = {
+	useDefault: boolean,
+	overrides: CalendarEventReminderOverrideInput[],
 };
 
 /**  `CalendarEventSearchItem`: native events carry no `kind`. */
@@ -3061,6 +3113,7 @@ export type CalendarUpdateEventInput = {
 	color?: CalendarEventColor | null,
 	/**  `null` ends the repeat. `recurrenceExceptions` is not taken: the occurrence writes own it. */
 	recurrenceRule?: { [key in string]: Value } | null,
+	reminders?: CalendarEventRemindersInput | null,
 };
 
 /**
@@ -6712,6 +6765,7 @@ export type ReminderDismissedEvent = {
 export type ReminderDueEvent = {
 	reminders: ReminderHint[],
 	count: number,
+	isRepeat?: boolean,
 };
 
 /**  The reminder an event is about. */
@@ -6738,6 +6792,18 @@ export type ReminderListView = {
 	reminders: ReminderWithTargetView[],
 	total: number,
 	hasMore: boolean,
+};
+
+/**  Partial update to reminder notification settings (`null` clears `repeatIntervalMinutes`). */
+export type ReminderSettingsPatch = {
+	notificationsEnabled?: boolean | null,
+	repeatIntervalMinutes?: number | null,
+};
+
+/**  Reminder notification settings (`reminders` synced group). */
+export type ReminderSettingsView = {
+	notificationsEnabled: boolean,
+	repeatIntervalMinutes: number | null,
 };
 
 /**  `SnoozeReminderSchema`. */
