@@ -208,19 +208,36 @@ fn a_pull_cannot_bypass_path_exclusion_for_pending_status() {
 }
 
 fn pull_with_deferred_status(locked: bool) {
-    use memry_core::domain::vault_locks::TargetKind;
+    use crate::locks::{Locks, TargetKind};
 
     let (f, id, _, _) = pending();
     let files = f.vault.note_files();
+    let read_only = || {
+        std::fs::metadata(f.root.join("Plan.md"))
+            .unwrap()
+            .permissions()
+            .readonly()
+    };
+    let set_lock = |locked| {
+        let change = Locks::new(&f.root, &f.vault)
+            .set(
+                &f.rows,
+                f.pass.session,
+                TargetKind::Note,
+                &id,
+                locked,
+                "device-b",
+            )
+            .unwrap();
+        assert!(change.changed);
+        assert_eq!(read_only(), locked);
+    };
     f.writer
         .set_property(id.clone(), "Extra".into(), json!("remote").to_string())
         .unwrap();
     files.mark_pulled(&id, Some("Note")).unwrap();
     if locked {
-        f.vault
-            .locks()
-            .set(TargetKind::Note, &id, true, "device-b")
-            .unwrap();
+        set_lock(true);
     } else {
         f.vault.excluded().set(|path| path == "Plan.md");
     }
@@ -230,28 +247,17 @@ fn pull_with_deferred_status(locked: bool) {
     assert_eq!(f.read("Plan.md"), held);
     assert!(files.pulled_mark(&id).unwrap().is_none());
     assert!(files.owes_task_status(&id).unwrap());
-    let state = || {
-        let locked = f.vault.locks().is_note_locked(&id, Some("Plan.md"));
-        let readonly =
-            std::fs::metadata(f.root.join("Plan.md")).map(|m| m.permissions().readonly());
-        (locked, readonly)
-    };
-    let before = state();
     if locked {
-        f.vault
-            .locks()
-            .set(TargetKind::Note, &id, false, "device-b")
-            .unwrap();
+        assert!(
+            read_only(),
+            "the pulled patch left the locked file writable"
+        );
+        set_lock(false);
     } else {
         f.vault.excluded().set(|_| false);
     }
-    let admitted = state();
     let outcome = f.run(&id);
-    assert!(
-        matches!(outcome, Outcome::Wrote { .. }),
-        "{outcome:?}; (locked, readonly) before={before:?}, admitted={admitted:?}, after={:?}",
-        state()
-    );
+    assert!(matches!(outcome, Outcome::Wrote { .. }), "{outcome:?}");
     assert_eq!(
         f.read("Plan.md"),
         held.replace("Not started", "In Progress")
