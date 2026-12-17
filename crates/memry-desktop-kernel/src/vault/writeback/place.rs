@@ -40,13 +40,16 @@
 use std::collections::{HashMap, HashSet};
 use std::fmt::Display;
 
+use memry_core::api::errors::StorageError;
 use memry_core::domain::note_files::Unfiled;
-use memry_core::domain::note_pulled_marks::PulledMark;
+use memry_core::domain::note_pulled_marks::{self, PulledMark};
 use memry_core::domain::note_stats::header_tags;
+use memry_core::domain::note_status::file_debt;
 use memry_core::domain::notes::app_move::AppMoved;
 use memry_core::domain::notes::names::normalize_aliases;
 use memry_core::domain::properties::RESERVED_DAY_KEYS;
 use memry_core::markdown::frontmatter::{YamlMap, YamlValue, json_to_yaml, parse_markdown_note};
+use memry_core::storage::nested_tx;
 
 use super::Pass;
 use crate::locks::Locks;
@@ -87,12 +90,27 @@ impl Pass {
     /// The pass gave the file the pull `mark` was read at: the mark goes, unless a later pull
     /// came in while the pass ran. A mark whose moves were given up is parked instead
     /// ([`PARKED`]): its failed tries go one past the limit.
-    pub(super) fn settle_pulled(&self, note_id: &str, mark: &PulledMark) {
-        let note_files = self.vault.note_files();
-        let settled = match moves(mark) {
-            true => note_files.settle_pulled(note_id, mark.pulls),
-            false => note_files.fail_pulled(note_id, mark.pulls).map(|_| ()),
-        };
+    pub(super) fn settle_pulled(&self, note_id: &str, mark: &PulledMark, protected_status: bool) {
+        let settled = self.vault.db_handle().call_blocking(|conn| {
+            let settle = |db: &rusqlite::Connection| match moves(mark) {
+                true => note_pulled_marks::settle_pulled(db, note_id, mark.pulls),
+                false => note_pulled_marks::fail_pulled(db, note_id, mark.pulls).map(drop),
+            };
+            if !protected_status {
+                return settle(conn);
+            }
+            // A definition edit does not advance the note's pull count. If the task
+            // can no longer project the skipped key, leave it for a fresh pulled patch.
+            let failed = |error: rusqlite::Error| StorageError::Failed {
+                what: format!("settling the pulled header: {error}"),
+            };
+            let tx = nested_tx::begin(conn).map_err(failed)?;
+            if file_debt::read(&tx, note_id)?.is_some_and(|owed| owed.value.is_none()) {
+                return Ok(());
+            }
+            settle(&tx)?;
+            tx.commit().map_err(failed)
+        });
         if let Err(error) = settled {
             tracing::warn!(
                 scope = SCOPE,

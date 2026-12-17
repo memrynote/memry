@@ -251,6 +251,14 @@ impl Pass {
         };
         let pays =
             owed.is_some() || (pulled.as_ref()).is_some_and(|(_, record)| record.aliases.is_some());
+        // A conflict always protects the file. Otherwise only a concrete task status
+        // needs admission: a winning removal or retype belongs to the pulled patch.
+        let task_status = pending
+            .as_ref()
+            .filter(|owed| owed.value.is_some())
+            .map(|owed| owed.name().to_owned());
+        let protected_status = conflict.is_none() && task_status.is_some();
+        let preserve = conflict.or(task_status);
         let wait = |waiting: Option<PulledMark>, move_again: bool, outcome: Outcome| {
             let wrote = matches!(outcome, Outcome::Wrote { .. } | Outcome::Unchanged);
             if wrote && pays {
@@ -260,7 +268,7 @@ impl Pass {
             if outcome == Outcome::Kept(Keep::NoNote) {
                 self.forget_pulled(note_id, held.as_ref());
             } else if let Some(mark) = waiting.filter(|_| wrote && !move_again) {
-                self.settle_pulled(note_id, &mark);
+                self.settle_pulled(note_id, &mark, protected_status);
             }
             outcome
         };
@@ -288,14 +296,6 @@ impl Pass {
             }
         }
         let pulled = pulled.as_ref().map(|(_, record)| record);
-        // A conflict always protects the file. Otherwise only a concrete task status
-        // needs admission: a winning removal or retype belongs to the pulled patch.
-        let preserve = conflict.or_else(|| {
-            pending
-                .as_ref()
-                .filter(|owed| owed.value.is_some())
-                .map(|owed| owed.name().to_owned())
-        });
         let patch = pulled.map(|record| Patch {
             record,
             types: self.property_types(),
