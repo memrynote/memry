@@ -27,12 +27,14 @@ const probes = {
   'apps/sync-server/src/index.ts': worker,
   'apps/sync-server/migrations/0001_baseline.sql': worker,
   // pretypecheck compares both generated tables. CI checks Rust bindings outside Turbo.
-  'crates/memry-desktop/src/shell/menu_table.generated.rs': ['@memry/desktop-tauri#typecheck'],
+  'crates/memry-desktop-kernel/src/shell/menu_table.generated.rs': [
+    '@memry/desktop-tauri#typecheck'
+  ],
   'crates/memry-desktop/src/services/ocr_languages/data.generated.rs': [
     '@memry/desktop-tauri#typecheck'
   ],
   'apps/desktop-tauri/src/generated/bindings.ts': ['@memry/desktop-tauri#typecheck'],
-  'crates/memry-desktop/src/shell/menu_spec.rs': ['@memry/desktop-tauri#test'],
+  'crates/memry-desktop-kernel/src/shell/menu_spec.rs': ['@memry/desktop-tauri#test'],
   'scripts/release/is-main.mjs': ['@memry/desktop-tauri#typecheck'],
   // vitest `shared` projects include tests of packages neither app declares.
   'packages/article-extract/src/index.ts': ['@memry/desktop#test', '@memry/desktop-tauri#test'],

@@ -75,6 +75,11 @@ fn src() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("src")
 }
 
+/// The kernel's sources: its own crate since #7714.
+fn kernel_src() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../memry-desktop-kernel/src")
+}
+
 /// Every source file of the module in `file`, with its module depth, found as rustc finds them:
 /// `mod x;` loads `x.rs` or `x/mod.rs` from the file's directory when it is a `mod.rs`, and from
 /// `<stem>/` beside any other file, or loads the `#[path]` it names; an inline `mod a { … }`
@@ -431,27 +436,31 @@ fn outside_kernel(name: &str) -> bool {
 
 #[test]
 fn every_top_level_module_is_kernel_or_feature() {
-    let lib = fs::read_to_string(src().join("lib.rs")).unwrap();
-    let mut declared = declared_modules(&lib);
-    declared.sort_unstable();
-    let mut listed: Vec<&str> = KERNEL.iter().chain(FEATURES).copied().collect();
-    listed.sort_unstable();
-    assert_eq!(
-        declared, listed,
-        "src/lib.rs and the KERNEL / FEATURES lists of tests/kernel_boundary.rs differ: put each \
-         top-level module in exactly one list"
-    );
+    for (root, list) in [(src(), FEATURES), (kernel_src(), KERNEL)] {
+        let lib = fs::read_to_string(root.join("lib.rs")).unwrap();
+        let mut declared = declared_modules(&lib);
+        declared.sort_unstable();
+        let mut listed = list.to_vec();
+        listed.sort_unstable();
+        assert_eq!(
+            declared,
+            listed,
+            "{}/lib.rs and its list in tests/kernel_boundary.rs differ: memry-desktop declares the \
+             FEATURES, memry-desktop-kernel the KERNEL; put each top-level module in exactly one list",
+            root.display()
+        );
+    }
 }
 
 #[test]
 fn no_kernel_module_references_a_feature_module() {
     let mut files = Vec::new();
     for module in KERNEL {
-        let file = src().join(format!("{module}.rs"));
+        let file = kernel_src().join(format!("{module}.rs"));
         let root = if file.exists() {
             file
         } else {
-            src().join(module).join("mod.rs")
+            kernel_src().join(module).join("mod.rs")
         };
         module_files(root, 1, &mut files);
     }
@@ -465,10 +474,10 @@ fn no_kernel_module_references_a_feature_module() {
         .iter()
         .flat_map(|(_, _, code)| exported_macros(code))
         .collect();
-    let reexported = reexported_modules(&fs::read_to_string(src().join("lib.rs")).unwrap());
+    let reexported = reexported_modules(&fs::read_to_string(kernel_src().join("lib.rs")).unwrap());
     let mut violations = Vec::new();
     for (path, depth, code) in &files {
-        let rel = path.strip_prefix(src()).unwrap_or(path);
+        let rel = path.strip_prefix(kernel_src()).unwrap_or(path);
         for (at, target) in root_refs(code, *depth) {
             if outside_kernel(&target) && !macros.contains(&target) && !reexported.contains(&target)
             {

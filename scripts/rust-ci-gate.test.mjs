@@ -1,6 +1,14 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { chmodSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  chmodSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, it } from 'node:test'
@@ -15,11 +23,10 @@ const listFilter = readFileSync(join(pathsAction, 'action.yml'), 'utf8').match(/
 const workflow = readFileSync(join(repo, '.github/workflows/rust-ci.yml'), 'utf8')
 // The plan job's `Detect changed paths` step is the first include in the file.
 const include = workflow.match(/include: '([^']+)'/)[1]
-const pushPaths = [
-  ...workflow
-    .match(/^ {2}push:\n[\s\S]*?^ {4}paths:\n((?: {6}(?:- '.*'|#.*)\n)+)/m)[1]
-    .matchAll(/^ {6}- '(.*)'$/gm)
-].map((m) => m[1])
+const pushPaths = workflow
+  .match(/^          push-paths: \|\n((?:            .*\n)+)/m)[1]
+  .trim()
+  .split(/\s+/)
 const jobs = workflow.slice(workflow.indexOf('\njobs:\n'))
 const gateStart = jobs.indexOf('\n  gate:\n')
 const gateEnd = jobs.slice(gateStart + 1).search(/\n {2}[a-z0-9-]+:\n/)
@@ -202,6 +209,10 @@ describe('Rust CI gate', () => {
       1
     )
     assert.equal(runGate({ ...scheduled, RUST_RESULTS: rustPassed, RESULTS: passed }), 0)
+    // A promoted push run (the push's full matrix, #7739) is held to the same rule.
+    const promoted = { ...scheduled, EVENT: 'push' }
+    assert.equal(runGate({ ...promoted, RUST_RESULTS: rustSkipped, RESULTS: skipped }), 1)
+    assert.equal(runGate({ ...promoted, RUST_RESULTS: rustPassed, RESULTS: passed }), 0)
     // An OS whose archive succeeded but whose partitions were skipped fails the gate.
     assert.equal(
       runGate({
@@ -223,6 +234,41 @@ describe('Rust CI gate', () => {
       assert.equal(runGate({ ...pr, RUST_RESULTS: rust, RESULTS: results }), 1, results)
       assert.equal(runGate({ ...scheduled, RUST_RESULTS: rust, RESULTS: results }), 1)
     }
+    // The sync harness runs in a lint-and-test leg of its own (#7745): its failure or cancellation is
+    // lint-and-test's result, and the plan job routes every leg without a `partition` there.
+    const prLegs = JSON.parse(
+      spawnSync(
+        'jq',
+        [
+          '-cn',
+          ...Object.entries({
+            full: 'false',
+            macos: 'false',
+            intel: 'false',
+            post_merge: 'false',
+            win: 'none',
+            mac: 'none',
+            event: 'pull_request',
+            base: 'feat/tauri-v2'
+          }).flatMap(([k, v]) => ['--arg', k, v]),
+          '-f',
+          join(repo, '.github/actions/ci-tier/rust-legs.jq')
+        ],
+        { encoding: 'utf8' }
+      ).stdout
+    )
+    assert.ok(prLegs.some((l) => l.part === 'harness' && l.harness && !l.partition))
+    assert.match(workflow, /legs=\$\(jq -c 'map\(select\(\.partition \| not\)\)' <<<"\$all"\)/)
+    for (const harness of ['failure', 'cancelled'])
+      assert.equal(
+        runGate({
+          ...pr,
+          RUST_RESULTS: `${harness} success`,
+          RESULTS: `success ${harness} success success success success`
+        }),
+        1,
+        harness
+      )
     const noPlan = 'failure skipped skipped skipped skipped skipped'
     assert.equal(
       runGate({
@@ -327,8 +373,10 @@ describe('Rust CI gate', () => {
       )
       assert.doesNotMatch(
         linux,
-        /nextest archive|archive-file|download-artifact|cargo (build|test)\b/
+        /nextest archive|archive-file|download-artifact|cargo build\b|cargo test\b(?! --doc)/
       )
+      // The doctests (#7755) run after the build, on what it built.
+      assert.ok(linux.indexOf('- name: Test\n') < linux.indexOf('- name: Doctests\n'))
       assert.match(linux, /^ {4}needs: plan$/m)
       // Every scheduled leg keeps its JUnit report for the flaky-report job, under the name the
       // archive partitions used.
@@ -404,6 +452,12 @@ describe('Rust CI gate', () => {
       )
     })
 
+    it('uploads scheduled seams reports after collecting them', () => {
+      const lastReport = lintAndTest.lastIndexOf('cp target/nextest/scheduled/junit.xml')
+      assert.ok(lastReport >= 0)
+      assert.ok(lintAndTest.indexOf('name: nextest-junit-') > lastReport)
+    })
+
     // The plan job's split of rust-legs.jq: lint-and-test gets the legs with no partition, Linux its
     // test legs, and each other OS its own partitions output.
     it('splits every tier into the legs, the Linux test legs and per-OS partitions', () => {
@@ -438,6 +492,7 @@ describe('Rust CI gate', () => {
         ['true', 'false', 'push', 'none', 'none', ''],
         ['true', 'false', 'pull_request', 'none', 'none', 'main'],
         ['true', 'false', 'pull_request', 'none', 'none', 'feat/tauri-v2'],
+        ['true', 'true', 'push', 'none', 'none', ''],
         ['true', 'true', 'schedule', 'none', 'none', '']
       ]) {
         const all = rustLegs(
@@ -477,7 +532,8 @@ describe('Rust CI gate', () => {
           )
         const oses = [...new Set(parts.map((p) => p.os))].filter((os) => os !== 'ubuntu-22.04')
         const splitMac =
-          event === 'pull_request' && base !== 'main' && (full === 'true' || mac === 'tests')
+          postMerge === 'true' ||
+          (event === 'pull_request' && base !== 'main' && (full === 'true' || mac === 'tests'))
         assert.equal(oses.includes('macos-15'), splitMac, where)
         assert.ok(!legs.some((l) => l.os === 'macos-15' && l.tests) || !splitMac, where)
         for (const os of oses) {
@@ -501,11 +557,11 @@ describe('Rust CI gate', () => {
       jobs.indexOf('\n  rust-tests-linux:\n')
     )
     const legs = readFileSync(join(repo, '.github/actions/ci-tier/rust-legs.jq'), 'utf8')
-    const groups = ['lint', 'seams', 'budget', 'tests', 'perf', 'models']
+    const groups = ['lint', 'seams', 'harness', 'budget', 'tests', 'perf', 'models']
     for (const group of groups) assert.match(legs, new RegExp(`\\b${group}: true\\b`), group)
     for (const [, cond] of lintAndTest.matchAll(/^ {8}if: (.*)$/gm)) {
       for (const [, field] of cond.matchAll(/matrix\.([a-z]+)/g))
-        assert.ok(['os', 'partition', ...groups].includes(field), cond)
+        assert.ok(['os', 'partition', 'writer', ...groups].includes(field), cond)
       assert.doesNotMatch(cond, /matrix\.part/, cond)
     }
     // The live seams and the release read-pool test skip a PR into feat/tauri-v2 only, and never on
@@ -540,6 +596,62 @@ describe('Rust CI gate', () => {
       // Only the live seams pick another profile; nothing pins `default` past the job env.
       for (const [run] of job.matchAll(/cargo nextest run[^\n']*/g))
         if (/--profile/.test(run)) assert.match(run, /--profile live /, run)
+    }
+  })
+
+  // The budget's run step runs the test binary its build step listed (#7745). It must fail on a
+  // missing binary, a renamed test and a run that passes nothing, not pass on them.
+  it('fails the calendar range budget closed', () => {
+    const step = workflow.match(
+      /- name: Calendar range budget \(memry-tauri, release\)\n(?: {8}.*\n)*? {8}run: \|\n((?: {10}.*\n)+)/
+    )
+    const script = step[1].replace(/^ {10}/gm, '')
+    const dir = mkdtempSync(join(tmpdir(), 'budget-'))
+    try {
+      const crates = join(dir, 'crates')
+      const deps = join(crates, 'target/release/deps')
+      spawnSync('mkdir', ['-p', deps, join(dir, 'apps/desktop-tauri/src-tauri'), join(dir, 'tmp')])
+      const binary = join(deps, 'calendar-0123abcd')
+      // A stand-in for the libtest binary: it runs the one test its arguments name exactly.
+      const test = (name, outcome = 'ok') => {
+        writeFileSync(
+          binary,
+          `#!/bin/sh\n[ "$1 $2" = "--exact ${name}" ] || { echo 'test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 8 filtered out'; exit 0; }\n` +
+            `[ "$(pwd -P)" = "${realpathSync(join(dir, 'apps/desktop-tauri/src-tauri'))}" ] || exit 3\n` +
+            `echo 'calendar_get_range, one month of 550 items: p50 9.9ms, p95 10.3ms (budget 50 ms x 3)'\n` +
+            (outcome === 'ok'
+              ? "echo 'test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 7 filtered out'\n"
+              : "echo 'test result: FAILED. 0 passed; 1 failed'; exit 101\n")
+        )
+        chmodSync(binary, 0o755)
+      }
+      const run = (log) => {
+        writeFileSync(join(dir, 'tmp/calendar-build.log'), log)
+        return spawnSync('bash', ['-eo', 'pipefail', '-c', script], {
+          cwd: crates,
+          env: { PATH: process.env.PATH, RUNNER_TEMP: join(dir, 'tmp') },
+          encoding: 'utf8'
+        })
+      }
+      const built =
+        '    Finished `release` profile [optimized] target(s) in 16m 10s\n' +
+        '  Executable tests/calendar.rs (target/release/deps/calendar-0123abcd)\n'
+      test('calendar_get_range_month_perf')
+      const passed = run(built)
+      assert.equal(passed.status, 0, passed.stdout + passed.stderr)
+      assert.match(passed.stdout, /binary: target\/release\/deps\/calendar-0123abcd/)
+      assert.match(passed.stdout, /p95 10\.3ms/)
+      // No binary listed, or the listed one is gone.
+      assert.equal(run('    Finished `release` profile\n').status, 1)
+      assert.equal(run(built.replace('0123abcd', 'ffff')).status, 1)
+      // The test was renamed: libtest runs nothing and reports ok.
+      test('calendar_get_range_month_perf_renamed')
+      assert.equal(run(built).status, 1)
+      // The budget was missed.
+      test('calendar_get_range_month_perf', 'failed')
+      assert.notEqual(run(built).status, 0)
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
     }
   })
 

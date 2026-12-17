@@ -9,7 +9,7 @@ import { menuShortcutOf, useAltMenuToggle, watchAltMenu, type AltMenuHost } from
 
 // The menu's Help > Documentation URL, which F1 on Windows must open too.
 const menuSpec = readFileSync(
-  join(process.cwd(), '../../crates/memry-desktop/src/shell/menu_spec.rs'),
+  join(process.cwd(), '../../crates/memry-desktop-kernel/src/shell/menu_spec.rs'),
   'utf8'
 )
 const menuDocsUrl = /^pub const DOCS_URL: &str = "([^"]+)";$/m.exec(menuSpec)?.[1]

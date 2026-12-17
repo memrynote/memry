@@ -305,7 +305,7 @@ as an error.** Concretely:
    and bodies passes (`crates/memry-core/src/sync/first_sync.rs:410-431`), and
    until then the desktop driver runs the first sync again on every pass
    (`crates/memry-core/src/sync/driver/mod.rs:407-414`,
-   `crates/memry-desktop/src/sync/run_loop_pass.rs:118-122`), which opens a
+   `crates/memry-desktop-kernel/src/sync/run_loop_pass.rs:118-122`), which opens a
    session (`crates/memry-core/src/sync/first_sync.rs:332-339`). A kill while
    pack-seeded docs settle therefore resumes elevated. The core's foreground
    drain of the bodies a first sync left owed opens a session for every round

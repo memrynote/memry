@@ -137,10 +137,7 @@ describe('IPC bindings scripts', () => {
   const { scripts } = tauriPackage
 
   it('keeps ipc:check the whole check: the tables, then the exporter diffed against the committed file', () => {
-    assert.equal(
-      scripts['ipc:check'],
-      'pnpm ipc:check:tables && cargo run --manifest-path ../../crates/Cargo.toml -p memry-tauri-bindings -- --check src/generated/bindings.ts'
-    )
+    assert.equal(scripts['ipc:check'], 'pnpm ipc:check:tables && node scripts/check-bindings.mjs')
     assert.equal(
       rootPackage.scripts['ipc:check'],
       'pnpm --filter @memry/desktop ipc:check && pnpm --filter @memry/desktop-tauri ipc:check'

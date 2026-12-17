@@ -286,7 +286,7 @@ fn a_deleted_name_a_hand_edit_put_back_stays_on_this_device() {
 const UNREAD_FIRST: &str =
     "---\nproperties:\n  aaa:\n    type: text\n  mood:\n    type: number\n---\n";
 
-const SEED: &str = "memry_desktop::notes::property_definitions::seed";
+const SEED: &str = "memry_desktop_kernel::notes::property_definitions::seed";
 
 /// The seed leaves `aaa` alone, without trying it, and seeds the rest.
 fn seeds_around_an_unread_record(f: &Fixture) {

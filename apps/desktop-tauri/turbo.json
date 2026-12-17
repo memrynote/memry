@@ -18,7 +18,7 @@
         "$TURBO_ROOT$/apps/sync-server/src/**",
         "$TURBO_ROOT$/apps/extension/src/**",
         "$TURBO_ROOT$/apps/landing/src/**",
-        "$TURBO_ROOT$/crates/memry-desktop/src/shell/menu_table.generated.rs",
+        "$TURBO_ROOT$/crates/memry-desktop-kernel/src/shell/menu_table.generated.rs",
         "$TURBO_ROOT$/crates/memry-desktop/src/services/ocr_languages/data.generated.rs",
         "!$TURBO_ROOT$/**/node_modules/**",
         "!$TURBO_ROOT$/packages/**/.turbo/**"
@@ -32,7 +32,7 @@
         "!$TURBO_ROOT$/packages/**/.turbo/**",
         "$TURBO_ROOT$/docs/protocol/**",
         "$TURBO_ROOT$/apps/desktop/src/main/crypto/**",
-        "$TURBO_ROOT$/crates/memry-desktop/src/shell/menu_spec.rs",
+        "$TURBO_ROOT$/crates/memry-desktop-kernel/src/shell/menu_spec.rs",
         "$TURBO_ROOT$/crates/memry-desktop/tests/fixtures/**",
         "$TURBO_ROOT$/crates/memry-ml-worker/tests/fixtures/voice/**"
       ]

@@ -68,7 +68,7 @@ export const COMMANDS = {
 // `seeded` (a target restored by the seed step) is reported unavailable until unit 5 of #7762.
 export const SCENARIOS = ['cold', 'seeded', 'noop', 'edit-desktop', 'edit-core']
 const EDITS = {
-  'edit-desktop': 'crates/memry-desktop/src/vault/mod.rs',
+  'edit-desktop': 'crates/memry-desktop-kernel/src/vault/mod.rs',
   'edit-core': 'crates/memry-core/src/lib.rs'
 }
 

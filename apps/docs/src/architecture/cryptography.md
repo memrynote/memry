@@ -82,10 +82,10 @@ offered key, and `check_verifier` (`crates/memry-core/src/domain/agent_records.r
 | Equal to the offered key's | The key is installed.                                     |
 | Different from the offered | The key is refused and not installed.                     |
 
-The desktop owner of that key is `crates/memry-desktop/src/session/at_rest_key.rs`. It derives the
+The desktop owner of that key is `crates/memry-desktop-kernel/src/session/at_rest_key.rs`. It derives the
 vault key from the keychain's master key and never mints one. When the keychain holds no master
 key, nothing is installed. When sync start finds the key refused, it reports the error to the
-account service (`crates/memry-desktop/src/sync/backend.rs:354`), which classifies it and raises the
+account service (`crates/memry-desktop-kernel/src/sync/backend.rs:354`), which classifies it and raises the
 vault recovery prompt (`raise_vault_recovery_needed`, `crates/memry-desktop/src/account/keys.rs:128`).
 The recovery phrase then restores the account's key.
 
@@ -102,7 +102,7 @@ the keychain answers again, the store moves to disk and writes what it kept in m
 ### Development keychain accounts
 
 The keychain account is suffixed per device profile (`account`,
-`crates/memry-desktop/src/seams/secure_store/account.rs:52`). Production uses the bare account
+`crates/memry-desktop-kernel/src/seams/secure_store/account.rs:52`). Production uses the bare account
 (`master-key`, `access-token`, and so on). A `MEMRY_DEVICE` profile such as `A`, `B` or `C` adds
 `-<device>`. Every per-checkout profile of a plain dev run (`dev-<8 hex>`) shares one `-dev` suffix,
 so a dev vault opened from a second worktree finds the master key that bound its verifier. The
@@ -112,24 +112,24 @@ suffix is a development aid and not part of the protocol.
 
 Secrets live in the OS keychain: the Keychain on macOS, Credential Manager on Windows, and the
 Secret Service on Linux. The backends are the `keyring-core` platform stores
-(`crates/memry-desktop/src/seams/secure_store/mod.rs`).
+(`crates/memry-desktop-kernel/src/seams/secure_store/mod.rs`).
 
 - **Sync secrets.** The master key, access token, refresh token and setup token live under the
-  service `com.memrynote.memry` (`SERVICE`, `crates/memry-desktop/src/seams/secure_store/account.rs:12`),
+  service `com.memrynote.memry` (`SERVICE`, `crates/memry-desktop-kernel/src/seams/secure_store/account.rs:12`),
   stored as standard base64 text.
 - **Device signing key.** It lives under the same service and has its own owner,
-  `DeviceIdentityStore` (`crates/memry-desktop/src/seams/secure_store/device_identity.rs`). It moves
+  `DeviceIdentityStore` (`crates/memry-desktop-kernel/src/seams/secure_store/device_identity.rs`). It moves
   the key once from the `<profile>/device-key` file of earlier builds, and never mints a new key
   over one that may exist.
 - **Other secrets.** AI provider keys and calendar and Readwise tokens live under
   `com.memrynote.memry.<feature>` (`GenericSecrets`,
-  `crates/memry-desktop/src/seams/secure_store/generic.rs`).
+  `crates/memry-desktop-kernel/src/seams/secure_store/generic.rs`).
 
 There is no file fallback on any OS. On Linux without a Secret Service, the app never writes a
 secret to disk.
 
 **One keychain thread.** Every OS keychain call runs on one thread, `memry-keyring`
-(`crates/memry-desktop/src/seams/secure_store/worker.rs`). A call waits at most 5 seconds
+(`crates/memry-desktop-kernel/src/seams/secure_store/worker.rs`). A call waits at most 5 seconds
 (`DEADLINE`, `worker.rs:31`).
 
 Problem: a keychain that never answers (no working Secret Service, a locked keyring whose prompt
@@ -142,7 +142,7 @@ fire, so sync can retry.
 
 **An unreadable secret is never reported as absent.** Only an entry the keychain confirms does not
 exist is `Ok(None)`. On Linux, a locked default collection hides its items, so "found nothing"
-there answers `Locked` too (`crates/memry-desktop/src/seams/secure_store/linux_absent.rs`). Callers
+there answers `Locked` too (`crates/memry-desktop-kernel/src/seams/secure_store/linux_absent.rs`). Callers
 that act on an absent key are destructive: they would mint a new key or tear down sync state.
 
 An `integrity` teardown, which the launch check runs when the master key is confirmed not the
@@ -205,13 +205,13 @@ lengths first. Both verifiers compare through it (`crates/memry-core/src/crypto/
 ## Certificate Pinning
 
 Release builds pin sync TLS certificates by hostname. The table is
-`crates/memry-desktop/src/seams/tls/pins.rs`. The default production sync host and the staging sync
+`crates/memry-desktop-kernel/src/seams/tls/pins.rs`. The default production sync host and the staging sync
 host each have their own SPKI hash set (a SPKI hash is the SHA-256 of a certificate's public key).
 Hosts without real pins get standard TLS. Debug builds keep pinning off so local sync servers and
-test certificates work (`crates/memry-desktop/src/seams/tls/mod.rs:53`).
+test certificates work (`crates/memry-desktop-kernel/src/seams/tls/mod.rs:53`).
 
 Every request to the sync server, the realtime socket included, goes through one pinned transport
-(`crates/memry-desktop/src/seams/transport/mod.rs`). It serves `memrynote.com` and its subdomains
+(`crates/memry-desktop-kernel/src/seams/transport/mod.rs`). It serves `memrynote.com` and its subdomains
 over `https` and `wss`, plus the loopback host of a local development or e2e sync server. A request
 to any other host is refused before it leaves, and so is a redirect to one. A development server
 elsewhere on the LAN is refused too.
@@ -287,7 +287,7 @@ generated by `pnpm ipc:generate`. The quick-capture and sticky windows hold the 
 their own window permission.
 
 Web permissions are deny by default. The decision is `memry_desktop::shell::permissions`
-(`crates/memry-desktop/src/shell/permissions.rs`): only the app's own pages (the `tauri://localhost`
+(`crates/memry-desktop-kernel/src/shell/permissions.rs`): only the app's own pages (the `tauri://localhost`
 or `tauri.localhost` origin, and the dev server in a dev run) are trusted, and only for the
 microphone (audio only, any camera request is denied), clipboard read and write, and notifications.
 Everything else, and every request from embedded content, is denied.
@@ -353,9 +353,11 @@ crates/memry-core/src/crypto/
 ├─ agent_payload.rs    # which agent payload keys are sealed at rest
 └─ vault_name.rs       # vault name and icon envelopes
 
-crates/memry-desktop/src/
+crates/memry-desktop-kernel/src/
 ├─ seams/secure_store/ # OS keychain, keychain thread, device signing key
 ├─ seams/tls/          # pin table, verifier, SPKI matching
-├─ session/at_rest_key.rs
+└─ session/at_rest_key.rs
+
+crates/memry-desktop/src/
 └─ account/keys.rs     # account key check, vault recovery prompt
 ```

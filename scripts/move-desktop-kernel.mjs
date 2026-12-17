@@ -412,9 +412,44 @@ export function guardAfterMove(text) {
 
 /**
  * Edits that need to know which side of the cut a path is on, or the shape of one file. Each is
- * `[path, before, after]`; a run where neither text is there stops (the file moved on: update).
+ * `[path, before, after]`, every `before` in the file replaced; a run where neither text is there
+ * stops (the file moved on: update).
  */
 const ANCHORED = [
+  // Host cargo check sees only one of these two definitions.
+  ...[
+    '#[cfg(unix)]\npub(crate) fn sync_dir(dir: &Path)',
+    '#[cfg(windows)]\npub(crate) fn sync_dir(_dir: &Path)'
+  ].map((signature) => [
+    `${KERNEL}/src/vault/fs_atomic.rs`,
+    signature,
+    signature.replace('pub(crate)', 'pub')
+  ]),
+  [
+    `${DESKTOP}/build.rs`,
+    'cargo:rerun-if-changed=build.rs',
+    'cargo:rerun-if-changed=../memry-desktop/build.rs'
+  ],
+  [
+    'apps/docs/src/architecture/crdt.md',
+    'Paths under `vault/`, `editor/` and `locks/` are in `crates/memry-desktop/src/`',
+    'Paths under `vault/`, `editor/` and `locks/` are in `crates/memry-desktop-kernel/src/`'
+  ],
+  [
+    'apps/docs/src/architecture/crdt.md',
+    'crates/memry-desktop/src/\n├─ editor/',
+    `${KERNEL}/src/\n├─ editor/`
+  ],
+  [
+    'apps/docs/src/architecture/cryptography.md',
+    'crates/memry-desktop/src/\n├─ seams/secure_store/',
+    `${KERNEL}/src/\n├─ seams/secure_store/`
+  ],
+  [
+    'apps/docs/src/architecture/cryptography.md',
+    '├─ session/at_rest_key.rs\n└─ account/keys.rs',
+    '└─ session/at_rest_key.rs\n\ncrates/memry-desktop/src/\n└─ account/keys.rs'
+  ],
   // Scans that read "every Rust file of the crate" read both crates now.
   [
     `${KERNEL}/src/vault/consumer/tests/lane.rs`,
@@ -449,6 +484,35 @@ const ANCHORED = [
     '(memry-core, memry-desktop,',
     `(memry-core, memry-desktop, ${CRATE},`
   ],
+  // The Linux `desktop` test group (#7742) runs the kernel's tests too, with the same features:
+  // the group definition, rust-ci.yml's fallback copy of it (every slice), and its docs.
+  ['.github/actions/ci-tier/rust-legs.jq', '"-p memry-desktop"', `"-p memry-desktop -p ${CRATE}"`],
+  [
+    'scripts/ci-tier.test.mjs',
+    "      'memry-desktop',\n      'memry-media',",
+    `      'memry-desktop',\n      '${CRATE}',\n      'memry-media',`
+  ],
+  [
+    'scripts/local-build-timing.test.mjs',
+    'find memry-desktop memry-core -name',
+    `find ${CRATE} memry-core -name`
+  ],
+  ['.github/workflows/rust-ci.yml', '"-p memry-desktop"', `"-p memry-desktop -p ${CRATE}"`],
+  [
+    'apps/docs/src/contribute/testing.md',
+    'over `memry-core`, `memry-desktop`, `memry-media`,',
+    `over \`memry-core\`, \`memry-desktop\`, \`${CRATE}\`, \`memry-media\`,`
+  ],
+  [
+    'apps/docs/src/contribute/testing.md',
+    'desktop (`memry-desktop`, in eight slices)',
+    `desktop (\`memry-desktop\` and \`${CRATE}\`, in eight slices)`
+  ],
+  [
+    'apps/docs/src/contribute/testing.md',
+    'Rust file under `crates/memry-desktop/src` or ',
+    `Rust file under \`crates/memry-desktop/src\`, \`${KERNEL}/src\` or `
+  ],
   [
     'crates/AGENTS.md',
     'CI runs memry-core, memry-desktop,',
@@ -466,14 +530,14 @@ const ANCHORED = [
   ]
 ]
 
-function patch(root, write, path, before, after) {
+export function patch(root, write, path, before, after) {
   const text = read(root, path)
   if (text.includes(after)) return
   if (!text.includes(before))
     throw new Error(
       `${path}: neither the text to replace nor its replacement is there:\n  ${before}`
     )
-  write(path, text.replace(before, after))
+  write(path, text.replaceAll(before, after))
 }
 
 /** The kernel's manifest: memry-desktop's dependency and feature tables as they are, so every

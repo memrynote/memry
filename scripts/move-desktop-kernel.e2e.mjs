@@ -94,6 +94,40 @@ describe('the kernel move on a scratch worktree of HEAD', () => {
     assert.match(read(`crates/${CRATE}/Cargo.toml`), new RegExp(`^name = "${CRATE}"$`, 'm'))
   })
 
+  it('exports sync_dir to desktop callers on both Unix and Windows', () => {
+    const source = read(`crates/${CRATE}/src/vault/fs_atomic.rs`)
+    for (const platform of ['unix', 'windows']) {
+      assert.ok(
+        source.includes(`#[cfg(${platform})]\npub fn sync_dir(`),
+        `${platform}: sync_dir is not public`
+      )
+    }
+  })
+
+  it('resolves the shared build script watch from both package roots', () => {
+    const script = 'crates/memry-desktop/build.rs'
+    const watch = read(script).match(/cargo:rerun-if-changed=([^"{}]*build\.rs)"/)
+    assert.ok(watch, 'shared build script watch')
+    for (const pkg of ['memry-desktop', CRATE]) {
+      assert.equal(join(root, 'crates', pkg, watch[1]), join(root, script))
+    }
+  })
+
+  it('keeps architecture maps rooted at the crate that owns each file', () => {
+    for (const page of ['crdt', 'cryptography']) {
+      const text = read(`apps/docs/src/architecture/${page}.md`)
+      const maps = [
+        ...text.matchAll(/^(crates\/memry-desktop(?:-kernel)?\/src\/)\n((?:[├└]─ .*\n)+)/gm)
+      ]
+      assert.ok(maps.length, `${page}: missing desktop map`)
+      for (const [, dir, entries] of maps) {
+        for (const [, path] of entries.matchAll(/^[├└]─ (\S+)/gm)) {
+          assert.ok(existsSync(join(root, dir, path)), `${page}: missing ${dir}${path}`)
+        }
+      }
+    }
+  })
+
   it('points the guard at the kernel crate: its lib.rs declares KERNEL, its files are scanned', () => {
     const guard = read('crates/memry-desktop/tests/kernel_boundary.rs')
     assert.match(guard, new RegExp(`join\\("\\.\\./${CRATE}/src"\\)`))
