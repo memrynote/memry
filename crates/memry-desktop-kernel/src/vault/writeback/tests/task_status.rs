@@ -159,6 +159,180 @@ fn a_new_generation_with_the_same_value_invalidates_the_staged_rename() {
 }
 
 #[test]
+fn an_external_replacement_while_the_status_writer_waits_survives() {
+    let (f, id, _, _) = pending();
+    let db = f.vault.db_handle();
+    let external = "A different note.\n";
+    let outcome = std::thread::scope(|scope| {
+        let (staged, ready) = mpsc::channel();
+        let (resume, blocked) = mpsc::channel();
+        let pass = &f.pass;
+        let note = id.as_str();
+        let job = scope.spawn(move || {
+            pass.run_checked(note, &mut || {
+                staged.send(()).unwrap();
+                blocked.recv_timeout(WAIT).unwrap();
+            })
+        });
+        ready.recv_timeout(WAIT).unwrap();
+        db.call_blocking(|_| {
+            resume.send(()).unwrap();
+            let deadline = Instant::now() + WAIT;
+            while db.writers_waiting() == 0 {
+                assert!(!job.is_finished() && Instant::now() < deadline);
+                std::thread::yield_now();
+            }
+            f.write("outside.md", external);
+            std::fs::rename(f.root.join("outside.md"), f.root.join("Plan.md")).unwrap();
+            Ok(())
+        })
+        .unwrap();
+        job.join().unwrap()
+    });
+    assert_eq!(f.read("Plan.md"), external);
+    assert_eq!(outcome, Outcome::Kept(Keep::FileChanged));
+    assert_eq!(f.hash_of("Plan.md"), Some(content_hash(OLD)));
+    assert!(f.vault.note_files().owes_task_status(&id).unwrap());
+}
+
+#[test]
+fn a_pull_cannot_bypass_a_note_lock_for_pending_status() {
+    pull_with_deferred_status(true);
+}
+
+#[test]
+fn a_pull_cannot_bypass_path_exclusion_for_pending_status() {
+    pull_with_deferred_status(false);
+}
+
+fn pull_with_deferred_status(locked: bool) {
+    use memry_core::domain::vault_locks::TargetKind;
+
+    let (f, id, _, _) = pending();
+    let files = f.vault.note_files();
+    f.writer
+        .set_property(id.clone(), "Extra".into(), json!("remote").to_string())
+        .unwrap();
+    files.mark_pulled(&id, Some("Note")).unwrap();
+    if locked {
+        f.vault
+            .locks()
+            .set(TargetKind::Note, &id, true, "device-b")
+            .unwrap();
+    } else {
+        f.vault.excluded().set(|path| path == "Plan.md");
+    }
+    let outcome = f.run(&id);
+    assert!(matches!(outcome, Outcome::Wrote { .. }), "{outcome:?}");
+    let held = OLD.replace("Not started", "Not started\nExtra: remote");
+    assert_eq!(f.read("Plan.md"), held);
+    assert!(files.pulled_mark(&id).unwrap().is_none());
+    assert!(files.owes_task_status(&id).unwrap());
+    if locked {
+        f.vault
+            .locks()
+            .set(TargetKind::Note, &id, false, "device-b")
+            .unwrap();
+    } else {
+        f.vault.excluded().set(|_| false);
+    }
+    assert!(matches!(f.run(&id), Outcome::Wrote { .. }));
+    assert_eq!(
+        f.read("Plan.md"),
+        held.replace("Not started", "In Progress")
+    );
+    assert!(!files.owes_task_status(&id).unwrap());
+}
+
+#[test]
+fn a_late_ack_cannot_retire_a_newer_intent_with_the_same_output() {
+    let (f, id, project, task) = pending();
+    let files = f.vault.note_files();
+    let first = files.owed_task_status(&id).unwrap().unwrap();
+    let before = content_hash(OLD);
+    let after = content_hash(&OLD.replace("Not started", "In Progress"));
+    let tasks = TasksService::new(f.vault.task_store(&f.store).unwrap());
+    for status in ["todo", "in-progress"] {
+        tasks
+            .update(TaskUpdateInput {
+                id: task.clone(),
+                status_id: Some(Some(format!("{project}-{status}"))),
+                ..Default::default()
+            })
+            .unwrap();
+    }
+    let newer = files.owed_task_status(&id).unwrap().unwrap();
+    assert_ne!(first, newer);
+    assert!(
+        files
+            .prepare_task_status(&id, &newer, (&before, &after), Some(&json!("Not started")))
+            .unwrap()
+    );
+    let values = Map::from_iter([("Status".to_owned(), json!("In Progress"))]);
+    assert!(
+        !files
+            .task_status_landed(&id, &first, &after, values)
+            .unwrap()
+    );
+    assert_eq!(files.owed_task_status(&id).unwrap(), Some(newer.clone()));
+    assert!(
+        files
+            .task_status_commit(&id, "Plan.md", &newer, (&before, &after))
+            .unwrap()
+            .is_some()
+    );
+}
+
+#[test]
+fn a_reverted_task_does_not_hide_a_later_authored_status() {
+    let (f, id, project, task) = pending();
+    let files = f.vault.note_files();
+    let intent_exists = || {
+        f.vault
+            .db_handle()
+            .read_blocking(|db| {
+                Ok(db.query_row(
+                "SELECT EXISTS(SELECT 1 FROM meta WHERE key = 'vault.task_status_write:' || ?1)",
+                [&id],
+                |row| row.get::<_, bool>(0),
+            ).unwrap())
+            })
+            .unwrap()
+    };
+    let outcome = f.pass.run_checked(&id, &mut || {
+        f.vault.excluded().set(|path| path == "Plan.md");
+    });
+    assert_eq!(outcome, Outcome::Kept(Keep::FileChanged));
+    assert!(intent_exists());
+    f.vault.excluded().set(|_| false);
+    TasksService::new(f.vault.task_store(&f.store).unwrap())
+        .update(TaskUpdateInput {
+            id: task,
+            status_id: Some(Some(format!("{project}-todo"))),
+            ..Default::default()
+        })
+        .unwrap();
+    assert_eq!(f.run(&id), Outcome::Unchanged);
+    assert!(!files.owes_task_status(&id).unwrap());
+    let stale = intent_exists();
+    let authored = OLD.replace("Not started", "In Progress");
+    f.write("Plan.md", &authored);
+    f.writer
+        .observed_file_properties(
+            &id,
+            &content_hash(&authored),
+            None,
+            Map::from_iter([("Status".to_owned(), json!("In Progress"))]),
+        )
+        .unwrap();
+    let record = files.listed_by_id(&id).unwrap().unwrap();
+    assert_eq!(
+        (stale, &record.properties["Status"]),
+        (false, &json!("In Progress"))
+    );
+}
+
+#[test]
 fn a_pull_updates_other_properties_but_keeps_a_disputed_status_in_the_file_and_baseline() {
     let (f, id, _, _) = pending();
     let files = f.vault.note_files();

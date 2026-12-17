@@ -29,9 +29,10 @@ impl Pass {
         path: &str,
         file: &NoteFile,
         output: &str,
+        pending: Option<OwedStatus>,
     ) -> Result<Option<TaskProjection>, String> {
         let files = self.vault.note_files();
-        let Some(owed) = files.owed_task_status(id).map_err(why)? else {
+        let Some(owed) = pending else {
             return Ok(None);
         };
         // These are the same current per-open note and path guards as AppEdit::read_only.

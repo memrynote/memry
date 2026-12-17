@@ -289,14 +289,13 @@ pub fn landed(
         return Ok(false);
     }
     properties::file_written(&tx, id, values)?;
-    if intent(&tx, id)?.is_some_and(|it| it.landed == hash) {
-        clear_intent(&tx, id)?;
-    }
     let current = read(&tx, id)?;
     let paid = current.as_ref().is_none_or(|it| it == owed);
     if paid {
-        tx.execute("DELETE FROM meta WHERE key = ?1", [format!("{PREFIX}{id}")])
-            .map_err(failed)?;
+        // A reversal can pay the current debt without renaming the earlier proposal.
+        clear(&tx, id)?;
+    } else if intent(&tx, id)?.is_some_and(|it| it.owed == *owed && it.landed == hash) {
+        clear_intent(&tx, id)?;
     }
     tx.commit().map_err(failed)?;
     Ok(paid)

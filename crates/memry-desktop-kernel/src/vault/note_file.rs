@@ -271,8 +271,7 @@ pub fn write_note_over_checked(
     write_note_over_guarded(vault, rel, output, read_hash, between, || Ok(()))
 }
 
-/// Acquires and retains a caller's policy permit only after the last containment/hash
-/// check and through the immediate rename.
+/// Hold the policy permit across the final containment and hash checks and the rename.
 pub(crate) fn write_note_over_guarded<P>(
     vault: &Path,
     rel: &str,
@@ -292,17 +291,20 @@ pub(crate) fn write_note_over_guarded<P>(
     };
     let mut replaced: Option<File> = None;
     let mut unreadable: Option<NoteFileError> = None;
-    let mut contained = still_contained(vault, rel, &path, aimed_at, between);
+    let mut nothing = || {};
+    let mut contained = still_contained(vault, rel, &path, aimed_at, &mut nothing);
     let mut check = || {
+        between();
+        let guard = permit().map_err(|error| {
+            let reason = std::io::Error::other(error.to_string());
+            unreadable = Some(error);
+            reason
+        })?;
         contained()?;
         match unchanged() {
             Ok(Some(file)) => {
                 replaced = holds_across_rename(&file).then_some(file);
-                permit().map_err(|error| {
-                    let reason = std::io::Error::other(error.to_string());
-                    unreadable = Some(error);
-                    reason
-                })
+                Ok(guard)
             }
             Ok(None) => Err(std::io::Error::other("the file changed under the write")),
             Err(error) => {

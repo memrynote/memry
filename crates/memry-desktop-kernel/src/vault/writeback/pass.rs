@@ -269,14 +269,21 @@ impl Pass {
             }
         }
         let pulled = pulled.as_ref().map(|(_, record)| record);
+        // Only task_projection may put a pending status into the file. A pull can
+        // still patch unrelated properties while the task write is deferred.
+        let pending = match lane.files().owed_task_status(note_id) {
+            Ok(value) => value,
+            Err(error) => return wait(waiting, move_again, Outcome::Failed(error.to_string())),
+        };
         let conflict = match lane.files().conflicted_task_status(note_id) {
             Ok(value) => value,
             Err(error) => return wait(waiting, move_again, Outcome::Failed(error.to_string())),
         };
+        let preserve = conflict.or_else(|| pending.as_ref().map(|owed| owed.name().to_owned()));
         let patch = pulled.map(|record| Patch {
             record,
             types: self.property_types(),
-            preserve_property: conflict.as_deref(),
+            preserve_property: preserve.as_deref(),
         });
         let made = (&*self.vault, self.settings.as_ref(), self.root.as_path());
         let output = match output_over(made, note_id, &path, &file, Over::OnDisk, patch.as_ref()) {
@@ -290,7 +297,7 @@ impl Pass {
             Ok(output) => output,
             Err(why) => return wait(waiting, move_again, Outcome::Failed(why)),
         };
-        let task = match self.task_projection(note_id, &path, &file, &base_output) {
+        let task = match self.task_projection(note_id, &path, &file, &base_output, pending) {
             Ok(task) => task,
             Err(error) => {
                 tracing::warn!(
@@ -434,7 +441,7 @@ impl Pass {
             );
         }
         if let Some(record) = pulled.filter(|_| patched) {
-            let preserve = conflict.as_deref().map(|name| {
+            let preserve = preserve.as_deref().map(|name| {
                 let value = patch
                     .as_ref()
                     .and_then(|patch| text_values(output, &patch.types))
