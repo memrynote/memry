@@ -231,7 +231,10 @@
       "could-not-reschedule": "No se pudo reprogramar la tarea",
       "could-not-remove-due-date": "No se pudo quitar la fecha de vencimiento",
       "could-not-open-note": "No se pudo abrir la nota"
-    }
+    },
+    "change-due": "Vence {due}. Cambiar la fecha o la hora",
+    "change-series-time": "Vence {due}. Cambiar la hora de todas las repeticiones",
+    "series-time-hint": "Esta es una repetición posterior. Su hora se aplica a todas las repeticiones de la tarea."
   },
   "eventNotes": {
     "heading": "Notas",
@@ -392,5 +395,16 @@
     "caldav": {
       "name": "CalDAV"
     }
+  },
+  "event-scope": {
+    "edit-title": "Editar evento recurrente",
+    "delete-title": "Eliminar evento recurrente",
+    "description": "Elige a qué repeticiones de este evento recurrente se aplica el cambio.",
+    "this": "Este evento",
+    "following": "Este evento y los siguientes",
+    "all": "Todos los eventos",
+    "confirm": "Aceptar",
+    "move-failed": "No se pudo mover el evento recurrente. No ha cambiado.",
+    "this-unavailable": "{provider} aún no puede guardar un cambio en una sola repetición."
   }
 }

@@ -231,7 +231,10 @@
       "could-not-reschedule": "작업 일정을 변경하지 못했습니다.",
       "could-not-remove-due-date": "마감일을 제거하지 못했습니다.",
       "could-not-open-note": "노트를 열지 못했습니다."
-    }
+    },
+    "change-due": "기한 {due}. 날짜 또는 시간 변경",
+    "change-series-time": "기한 {due}. 모든 반복 항목의 시간 변경",
+    "series-time-hint": "이후 반복 항목입니다. 이 시간은 작업의 모든 반복 항목에 적용됩니다."
   },
   "eventNotes": {
     "heading": "노트",
@@ -392,5 +395,16 @@
     "caldav": {
       "name": "CalDAV"
     }
+  },
+  "event-scope": {
+    "edit-title": "반복 일정 수정",
+    "delete-title": "반복 일정 삭제",
+    "description": "변경 사항을 이 반복 일정의 어느 항목에 적용할지 선택하세요.",
+    "this": "이 일정",
+    "following": "이 일정 및 이후 일정",
+    "all": "모든 일정",
+    "confirm": "확인",
+    "move-failed": "반복 일정을 이동할 수 없습니다. 변경되지 않았습니다.",
+    "this-unavailable": "{provider}은(는) 아직 반복 항목 하나만 변경하는 내용을 저장할 수 없습니다."
   }
 }

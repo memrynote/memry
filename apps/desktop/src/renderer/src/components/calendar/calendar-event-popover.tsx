@@ -41,6 +41,11 @@ interface CalendarEventPopoverProps {
 
 const EVENT_POPOVER_WIDTH = 320
 
+const isNestedOverlayInteraction = (target: HTMLElement | null): boolean =>
+  Boolean(
+    target?.closest('[data-radix-popper-content-wrapper], [role="alertdialog"], [role="dialog"]')
+  ) || document.querySelector('[role="alertdialog"]') !== null
+
 export function CalendarEventPopover({
   anchorRect,
   mode,
@@ -81,14 +86,14 @@ export function CalendarEventPopover({
           onPointerDownOutside={(e) => {
             // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- DOM event.target is typed EventTarget; handler only runs for element targets
             const target = e.target as HTMLElement | null
-            if (target?.closest('[data-radix-popper-content-wrapper]')) {
+            if (isNestedOverlayInteraction(target)) {
               e.preventDefault()
             }
           }}
           onInteractOutside={(e) => {
             // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- DOM event.target is typed EventTarget; handler only runs for element targets
             const target = e.target as HTMLElement | null
-            if (target?.closest('[data-radix-popper-content-wrapper]')) {
+            if (isNestedOverlayInteraction(target)) {
               e.preventDefault()
             }
           }}

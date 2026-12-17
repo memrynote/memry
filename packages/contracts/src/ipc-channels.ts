@@ -831,6 +831,12 @@ export const CalendarChannels = {
     GET_EVENT: 'calendar:get-event',
     UPDATE_EVENT: 'calendar:update-event',
     DELETE_EVENT: 'calendar:delete-event',
+    /** #7731: edit one occurrence, it and the following ones, or a whole repeating event */
+    UPDATE_EVENT_OCCURRENCE: 'calendar:update-event-occurrence',
+    /** #7731: delete one occurrence, it and the following ones, or a whole repeating event */
+    DELETE_EVENT_OCCURRENCE: 'calendar:delete-event-occurrence',
+    /** #7731: which edit scopes a repeating event allows */
+    GET_EVENT_SERIES_SCOPES: 'calendar:get-event-series-scopes',
     LIST_EVENTS: 'calendar:list-events',
     /** #869: title search across every event, for the canvas Add-card picker */
     SEARCH_EVENTS: 'calendar:search-events',

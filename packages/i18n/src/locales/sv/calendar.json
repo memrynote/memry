@@ -231,7 +231,10 @@
       "could-not-reschedule": "Det gick inte att planera om uppgiften",
       "could-not-remove-due-date": "Det gick inte att ta bort förfallodatumet",
       "could-not-open-note": "Det gick inte att öppna anteckningen"
-    }
+    },
+    "change-due": "Förfaller {due}. Ändra datum eller tid",
+    "change-series-time": "Förfaller {due}. Ändra tiden för alla förekomster",
+    "series-time-hint": "Det här är en senare förekomst. Tiden gäller för alla förekomster av uppgiften."
   },
   "eventNotes": {
     "heading": "Anteckningar",
@@ -392,5 +395,16 @@
     "caldav": {
       "name": "CalDAV"
     }
+  },
+  "event-scope": {
+    "edit-title": "Redigera återkommande händelse",
+    "delete-title": "Ta bort återkommande händelse",
+    "description": "Välj vilka förekomster av den här återkommande händelsen som ändringen gäller.",
+    "this": "Den här händelsen",
+    "following": "Den här och följande händelser",
+    "all": "Alla händelser",
+    "confirm": "OK",
+    "move-failed": "Det gick inte att flytta den återkommande händelsen. Den är oförändrad.",
+    "this-unavailable": "{provider} kan ännu inte spara en ändring för bara en förekomst."
   }
 }

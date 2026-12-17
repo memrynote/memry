@@ -284,6 +284,7 @@ export const useDragHandlers = ({
   // Handle dropping on a section (reschedule)
   const handleSectionDrop = useCallback(
     (taskIds: string[], targetDate: Date | null, sectionLabel: string) => {
+      if (taskIds.length === 0) return
       // Store previous dates for undo
       const previousDates = new Map<string, Date | null>()
       taskIds.forEach((id) => {
@@ -436,7 +437,12 @@ export const useDragHandlers = ({
 
   // Handle dropping on a date cell (calendar)
   const handleDateDrop = useCallback(
-    (taskIds: string[], targetDate: Date, options: DateDropOptions = {}) => {
+    (
+      taskIds: string[],
+      targetDate: Date,
+      options: DateDropOptions = {},
+      keptDateTaskId: string | null = null
+    ) => {
       const changesTime = 'dueTime' in options
 
       // Store previous dates (and times, when the drop changes them) for undo
@@ -458,7 +464,8 @@ export const useDragHandlers = ({
           options.durationIfUntimed
         )
 
-        let newDueDate = startOfDay(targetDate)
+        const day = id === keptDateTaskId && task?.dueDate ? task.dueDate : targetDate
+        let newDueDate = startOfDay(day)
         if (nextDueTime) {
           const [hours, minutes] = nextDueTime.split(':').map(Number)
           newDueDate = new Date(newDueDate)
@@ -553,8 +560,10 @@ export const useDragHandlers = ({
       overColumnId,
       overTask,
       overTaskEdge,
-      sectionDropPosition
+      sectionDropPosition,
+      keptDateTaskId
     }: {
+      keptDateTaskId: string | null
       taskIds: string[]
       sourceSectionId: string
       sourceSectionTaskIds?: string[]
@@ -592,6 +601,7 @@ export const useDragHandlers = ({
         }
 
         if (resolvedColumnDrop?.type === 'dueDate') {
+          if (id === keptDateTaskId) return
           previousTaskState.set(id, { dueDate: task.dueDate })
           onUpdateTask(id, { dueDate: resolvedColumnDrop.dueDate })
           message = {
@@ -689,7 +699,7 @@ export const useDragHandlers = ({
           return
         }
 
-        if (overTask?.dueDate) {
+        if (overTask?.dueDate && id !== keptDateTaskId) {
           previousTaskState.set(id, { dueDate: task.dueDate })
           onUpdateTask(id, { dueDate: overTask.dueDate })
           const label = formatDateShort(overTask.dueDate)
@@ -834,6 +844,12 @@ export const useDragHandlers = ({
         : eventOverData
       const overType = overData?.type
       const taskIds = dragState.activeIds
+      // A repeating task dragged by a future occurrence carries the series'
+      // time, never its date (#7731). Only that task: others selected with it
+      // reschedule as usual.
+      const keptDateTaskId =
+        event.active.data.current?.keepsDueDate === true ? dragState.activeId : null
+      const rescheduled = taskIds.filter((id) => id !== keptDateTaskId)
       const dropTaskEdge =
         overType === 'task'
           ? shouldPreferRowHoverTarget
@@ -898,7 +914,8 @@ export const useDragHandlers = ({
               // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- dnd-kit data.current is any; its shape is set by the draggable/droppable registrations
               overTask: overData?.task as Task | undefined,
               overTaskEdge: dropTaskEdge,
-              sectionDropPosition: dragState.sectionDropPosition
+              sectionDropPosition: dragState.sectionDropPosition,
+              keptDateTaskId
             })
           ) {
             break
@@ -910,7 +927,7 @@ export const useDragHandlers = ({
                   handlePriorityDrop(taskIds, result.priority)
                   break
                 case 'dueDate':
-                  handleSectionDrop(taskIds, result.dueDate, result.bucketLabel)
+                  handleSectionDrop(rescheduled, result.dueDate, result.bucketLabel)
                   break
                 case 'project':
                   handleProjectDrop(taskIds, result.projectId)
@@ -927,7 +944,7 @@ export const useDragHandlers = ({
             // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- dnd-kit data.current is any; its shape is set by the draggable/droppable registrations
             const overTask = overData?.task as Task | undefined
             if (overTask?.dueDate) {
-              handleSectionDrop(taskIds, overTask.dueDate, overSectionId)
+              handleSectionDrop(rescheduled, overTask.dueDate, overSectionId)
             }
           }
           break
@@ -938,7 +955,7 @@ export const useDragHandlers = ({
           const targetDate = overData?.date as Date | null
           // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- dnd-kit data.current is any; its shape is set by the draggable/droppable registrations
           const sectionLabel = overData?.label as string
-          handleSectionDrop(taskIds, targetDate, sectionLabel)
+          handleSectionDrop(rescheduled, targetDate, sectionLabel)
           break
         }
 
@@ -968,7 +985,8 @@ export const useDragHandlers = ({
               overId: null,
               overColumnId: targetColumnId,
               overTaskEdge: dragState.overTaskEdge,
-              sectionDropPosition: dragState.sectionDropPosition
+              sectionDropPosition: dragState.sectionDropPosition,
+              keptDateTaskId
             })
           ) {
             break
@@ -984,7 +1002,7 @@ export const useDragHandlers = ({
               handlePriorityDrop(taskIds, result.priority)
               break
             case 'dueDate':
-              handleSectionDrop(taskIds, result.dueDate, result.bucketLabel)
+              handleSectionDrop(rescheduled, result.dueDate, result.bucketLabel)
               break
             case 'project':
               handleProjectDrop(taskIds, result.projectId)
@@ -1005,16 +1023,16 @@ export const useDragHandlers = ({
           // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- dnd-kit data.current is any; its shape is set by the draggable/droppable registrations
           const weekdayLabel = overData?.label as string
           if (weekdayDate) {
-            handleSectionDrop(taskIds, weekdayDate, weekdayLabel)
+            handleSectionDrop(rescheduled, weekdayDate, weekdayLabel)
           }
           break
         }
 
         case 'date': {
           // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- dnd-kit data.current is any; its shape is set by the draggable/droppable registrations
-          const targetDate = overData?.date as Date
-          if (targetDate) {
-            handleDateDrop(taskIds, targetDate, resolveDropOptions(overData, event))
+          const droppedOn = overData?.date as Date
+          if (droppedOn) {
+            handleDateDrop(taskIds, droppedOn, resolveDropOptions(overData, event), keptDateTaskId)
           }
           break
         }

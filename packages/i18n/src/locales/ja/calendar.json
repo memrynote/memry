@@ -231,7 +231,10 @@
       "could-not-reschedule": "タスクを再スケジュールできませんでした",
       "could-not-remove-due-date": "期限を削除できませんでした",
       "could-not-open-note": "ノートを開けませんでした"
-    }
+    },
+    "change-due": "期限 {due}。日付または時刻を変更",
+    "change-series-time": "期限 {due}。すべての予定の時刻を変更",
+    "series-time-hint": "これは後の予定です。この時刻はタスクのすべての予定に適用されます。"
   },
   "eventNotes": {
     "heading": "ノート",
@@ -392,5 +395,16 @@
     "caldav": {
       "name": "CalDAV"
     }
+  },
+  "event-scope": {
+    "edit-title": "繰り返しイベントを編集",
+    "delete-title": "繰り返しイベントを削除",
+    "description": "この繰り返しイベントのどの予定に変更を適用するか選択してください。",
+    "this": "このイベント",
+    "following": "このイベントと今後のイベント",
+    "all": "すべてのイベント",
+    "confirm": "OK",
+    "move-failed": "繰り返しイベントを移動できませんでした。変更はされていません。",
+    "this-unavailable": "{provider} は、1 件の予定だけへの変更をまだ保存できません。"
   }
 }

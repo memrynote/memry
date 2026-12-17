@@ -231,7 +231,10 @@
       "could-not-reschedule": "Nije moguće promijeniti rok zadatka",
       "could-not-remove-due-date": "Nije moguće ukloniti rok",
       "could-not-open-note": "Nije moguće otvoriti bilješku"
-    }
+    },
+    "change-due": "Rok {due}. Promijeni datum ili vrijeme",
+    "change-series-time": "Rok {due}. Promijeni vrijeme svih ponavljanja",
+    "series-time-hint": "Ovo je kasnije ponavljanje. Njegovo vrijeme vrijedi za sva ponavljanja zadatka."
   },
   "eventNotes": {
     "heading": "Bilješke",
@@ -392,5 +395,16 @@
     "caldav": {
       "name": "CalDAV"
     }
+  },
+  "event-scope": {
+    "edit-title": "Uredi događaj koji se ponavlja",
+    "delete-title": "Izbriši događaj koji se ponavlja",
+    "description": "Odaberite na koja se ponavljanja ovog događaja promjena odnosi.",
+    "this": "Ovaj događaj",
+    "following": "Ovaj i sljedeći događaji",
+    "all": "Svi događaji",
+    "confirm": "U redu",
+    "move-failed": "Događaj koji se ponavlja nije moguće premjestiti. Nije promijenjen.",
+    "this-unavailable": "{provider} još ne može spremiti promjenu samo za jedno ponavljanje."
   }
 }

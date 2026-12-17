@@ -231,7 +231,10 @@
       "could-not-reschedule": "Tehtävän ajankohdan muuttaminen epäonnistui",
       "could-not-remove-due-date": "Eräpäivän poistaminen epäonnistui",
       "could-not-open-note": "Muistiinpanon avaaminen epäonnistui"
-    }
+    },
+    "change-due": "Määräaika {due}. Vaihda päivä tai aika",
+    "change-series-time": "Määräaika {due}. Vaihda kaikkien esiintymien aika",
+    "series-time-hint": "Tämä on myöhempi esiintymä. Sen aika koskee kaikkia tehtävän esiintymiä."
   },
   "eventNotes": {
     "heading": "Muistiinpanot",
@@ -392,5 +395,16 @@
     "caldav": {
       "name": "CalDAV"
     }
+  },
+  "event-scope": {
+    "edit-title": "Muokkaa toistuvaa tapahtumaa",
+    "delete-title": "Poista toistuva tapahtuma",
+    "description": "Valitse, mihin tämän toistuvan tapahtuman esiintymiin muutos vaikuttaa.",
+    "this": "Tämä tapahtuma",
+    "following": "Tämä ja seuraavat tapahtumat",
+    "all": "Kaikki tapahtumat",
+    "confirm": "OK",
+    "move-failed": "Toistuvaa tapahtumaa ei voitu siirtää. Se on ennallaan.",
+    "this-unavailable": "{provider} ei vielä voi tallentaa muutosta vain yhteen esiintymään."
   }
 }

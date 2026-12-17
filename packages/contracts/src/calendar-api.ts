@@ -63,6 +63,30 @@ export const UpdateCalendarEventSchema = z.object({
   color: CalendarEventColorSchema.nullable().optional()
 })
 
+/**
+ * #7731: which occurrences of a native repeating event an edit or delete
+ * reaches: the one occurrence, it and every later one, or the whole series.
+ */
+export const CalendarEventOccurrenceScopeSchema = z.enum(['this', 'following', 'all'])
+
+/** One occurrence of a series, named by the series id and its original start. */
+const CalendarEventOccurrenceRefSchema = z.object({
+  seriesId: z.string().min(1),
+  originalStartTime: z.iso.datetime(),
+  scope: CalendarEventOccurrenceScopeSchema
+})
+
+export const UpdateCalendarEventOccurrenceSchema = CalendarEventOccurrenceRefSchema.extend(
+  UpdateCalendarEventSchema.omit({ id: true }).shape
+)
+
+export const DeleteCalendarEventOccurrenceSchema = CalendarEventOccurrenceRefSchema
+
+/** #7731: which edit scopes one repeating event allows. */
+export const GetEventSeriesScopesSchema = z.object({
+  seriesId: z.string().min(1)
+})
+
 export const PromoteExternalEventSchema = z.object({
   externalEventId: z.string().min(1)
 })
@@ -402,6 +426,10 @@ export type CalendarChangeEntityType = z.infer<typeof CalendarChangeEntityTypeSc
 
 export type CreateCalendarEventInput = z.infer<typeof CreateCalendarEventSchema>
 export type UpdateCalendarEventInput = z.infer<typeof UpdateCalendarEventSchema>
+export type CalendarEventOccurrenceScope = z.infer<typeof CalendarEventOccurrenceScopeSchema>
+export type UpdateCalendarEventOccurrenceInput = z.infer<typeof UpdateCalendarEventOccurrenceSchema>
+export type DeleteCalendarEventOccurrenceInput = z.infer<typeof DeleteCalendarEventOccurrenceSchema>
+export type GetEventSeriesScopesInput = z.infer<typeof GetEventSeriesScopesSchema>
 export type ListCalendarEventsInput = z.infer<typeof ListCalendarEventsSchema>
 export type SearchCalendarEventsInput = z.infer<typeof SearchCalendarEventsSchema>
 export type ListLinkedNotesInput = z.infer<typeof ListLinkedNotesSchema>
@@ -589,9 +617,29 @@ export interface CalendarProjectionItem {
   }
   /**
    * For `task` items: a date a repeating task will be due on later, not the
-   * task row itself. It is read-only, and `sourceId` is the current task.
+   * task row itself. `sourceId` is the current task; moving it retimes the
+   * whole series and its date stays.
    */
   isOccurrence?: boolean
+  /**
+   * For `event` items: one occurrence of a native repeating event. `sourceId`
+   * is the series row; `originalStartTime` names this occurrence in the
+   * occurrence edit and delete operations. Undefined for single events and for
+   * a series' edited occurrences, which are events of their own.
+   */
+  recurrence?: {
+    seriesId: string
+    originalStartTime: string
+    rrule: string
+  }
+}
+
+export interface CalendarEventSeriesScopes {
+  /**
+   * The provider the series is written to when it cannot take an edit of one
+   * occurrence ("This event"), or null when it can. Deletes are never blocked.
+   */
+  editThisBlockedBy: string | null
 }
 
 export type CalendarProviderAccountConnectionStatus =

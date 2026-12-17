@@ -231,7 +231,10 @@
       "could-not-reschedule": "Tidak dapat menjadwalkan ulang tugas",
       "could-not-remove-due-date": "Tidak dapat menghapus tenggat",
       "could-not-open-note": "Tidak dapat membuka catatan"
-    }
+    },
+    "change-due": "Jatuh tempo {due}. Ubah tanggal atau waktu",
+    "change-series-time": "Jatuh tempo {due}. Ubah waktu semua kejadian",
+    "series-time-hint": "Ini adalah kejadian berikutnya. Waktunya berlaku untuk semua kejadian tugas."
   },
   "eventNotes": {
     "heading": "Catatan",
@@ -392,5 +395,16 @@
     "caldav": {
       "name": "CalDAV"
     }
+  },
+  "event-scope": {
+    "edit-title": "Edit acara berulang",
+    "delete-title": "Hapus acara berulang",
+    "description": "Pilih kejadian mana dari acara berulang ini yang terkena perubahan.",
+    "this": "Acara ini",
+    "following": "Acara ini dan berikutnya",
+    "all": "Semua acara",
+    "confirm": "OK",
+    "move-failed": "Acara berulang tidak dapat dipindahkan. Acara tidak berubah.",
+    "this-unavailable": "{provider} belum dapat menyimpan perubahan untuk satu kejadian saja."
   }
 }

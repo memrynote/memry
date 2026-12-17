@@ -917,6 +917,9 @@ the remote omits is read as the local value before `mergeFields`; a side with no
 use presence, and the stored field clocks are the remote's or seeded from its
 clock. A create ticks every field clock; an update ticks the changed fields only
 (never `targetCalendarId`), and re-saving the same colour is not a change.
+A `recurrenceRule` object without a string `rrule` means no recurrence, and
+because apply reads `null` as absent, clearing a repeat writes `recurrenceRule: {}`
+and `recurrenceExceptions: []` (`apps/desktop/src/main/calendar/calendar-event-writes.ts`).
 
 ### 13.7.18 `calendar_external_event` — `:447-470`
 

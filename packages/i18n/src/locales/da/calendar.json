@@ -231,7 +231,10 @@
       "could-not-reschedule": "Kunne ikke omplanlægge opgaven",
       "could-not-remove-due-date": "Kunne ikke fjerne forfaldsdatoen",
       "could-not-open-note": "Kunne ikke åbne noten"
-    }
+    },
+    "change-due": "Forfalder {due}. Skift dato eller tidspunkt",
+    "change-series-time": "Forfalder {due}. Skift tidspunktet for alle forekomster",
+    "series-time-hint": "Dette er en senere forekomst. Tidspunktet gælder for alle forekomster af opgaven."
   },
   "eventNotes": {
     "heading": "Noter",
@@ -392,5 +395,16 @@
     "caldav": {
       "name": "CalDAV"
     }
+  },
+  "event-scope": {
+    "edit-title": "Rediger tilbagevendende begivenhed",
+    "delete-title": "Slet tilbagevendende begivenhed",
+    "description": "Vælg, hvilke forekomster af denne tilbagevendende begivenhed ændringen gælder for.",
+    "this": "Denne begivenhed",
+    "following": "Denne og følgende begivenheder",
+    "all": "Alle begivenheder",
+    "confirm": "OK",
+    "move-failed": "Den tilbagevendende begivenhed kunne ikke flyttes. Den er uændret.",
+    "this-unavailable": "{provider} kan endnu ikke gemme en ændring for kun én forekomst."
   }
 }

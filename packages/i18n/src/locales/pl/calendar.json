@@ -231,7 +231,10 @@
       "could-not-reschedule": "Nie udało się zmienić terminu zadania",
       "could-not-remove-due-date": "Nie udało się usunąć terminu",
       "could-not-open-note": "Nie udało się otworzyć notatki"
-    }
+    },
+    "change-due": "Termin {due}. Zmień datę lub godzinę",
+    "change-series-time": "Termin {due}. Zmień godzinę wszystkich wystąpień",
+    "series-time-hint": "To późniejsze wystąpienie. Jego godzina dotyczy wszystkich wystąpień zadania."
   },
   "eventNotes": {
     "heading": "Notatki",
@@ -392,5 +395,16 @@
     "caldav": {
       "name": "CalDAV"
     }
+  },
+  "event-scope": {
+    "edit-title": "Edytuj wydarzenie cykliczne",
+    "delete-title": "Usuń wydarzenie cykliczne",
+    "description": "Wybierz, których wystąpień tego wydarzenia cyklicznego dotyczy zmiana.",
+    "this": "To wydarzenie",
+    "following": "To i następne wydarzenia",
+    "all": "Wszystkie wydarzenia",
+    "confirm": "OK",
+    "move-failed": "Nie udało się przenieść wydarzenia cyklicznego. Pozostało bez zmian.",
+    "this-unavailable": "{provider} nie może jeszcze zapisać zmiany tylko jednego wystąpienia."
   }
 }

@@ -13,7 +13,7 @@ import {
   icalToRemoteEvent,
   patchICalendar
 } from '../ical/ical-write'
-import type { ICalExpansionWindow } from '../ical/ical-events'
+import { parseICalendar, type ICalExpansionWindow } from '../ical/ical-events'
 import { ProviderConflictError, ProviderGoneError } from '../provider/errors'
 import { isProviderPushEnabled } from '../provider/provider-settings'
 import type { WriteRoute } from '../provider/write-routing'
@@ -348,6 +348,26 @@ export function boundObjectEtags(db: DataDb, source: CalendarSource): Map<string
 }
 
 /**
+ * Another client's edit to one occurrence of a Memry series is an override
+ * component Memry has no row for yet (#7731): it stays in the object, and is
+ * logged rather than dropped without a trace.
+ */
+function logUnappliedOverrides(binding: CalendarBinding, data: string): void {
+  if (binding.sourceType !== 'event' || recurrenceIdOf(binding.remoteEventId)) return
+  const recurrenceIds = parseICalendar(data)
+    .getAllSubcomponents('vevent')
+    .flatMap((vevent) => {
+      const value = vevent.getFirstPropertyValue('recurrence-id')
+      return value ? [String(value)] : []
+    })
+  if (recurrenceIds.length === 0) return
+  log.info('Edits to single occurrences of a repeating event are not applied', {
+    eventId: binding.sourceId,
+    recurrenceIds
+  })
+}
+
+/**
  * During a pull: an object a Memry item is bound to flows back into that
  * item instead of the mirror. Returns the instance ids it handled, so the
  * rest of a series still mirrors; a binding on the whole object handles all
@@ -380,6 +400,7 @@ export async function applyBoundCaldavObject(
     if (remote.status === 'cancelled') {
       await applyProviderDelete(db, CALDAV, binding, { actor: TaskActivityActors.SYNC })
     } else {
+      logUnappliedOverrides(binding, object.data)
       await applyProviderWriteback(db, CALDAV, binding, remote, {
         actor: TaskActivityActors.SYNC,
         snapshotExtras: { caldavRaw: object.data }

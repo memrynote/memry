@@ -231,7 +231,10 @@
       "could-not-reschedule": "Görev yeniden planlanamadı",
       "could-not-remove-due-date": "Son tarih kaldırılamadı",
       "could-not-open-note": "Not açılamadı"
-    }
+    },
+    "change-due": "Son tarih {due}. Tarihi veya saati değiştir",
+    "change-series-time": "Son tarih {due}. Tüm tekrarların saatini değiştir",
+    "series-time-hint": "Bu sonraki bir tekrar. Saati görevin tüm tekrarları için geçerlidir."
   },
   "eventNotes": {
     "heading": "Notlar",
@@ -392,5 +395,16 @@
     "caldav": {
       "name": "CalDAV"
     }
+  },
+  "event-scope": {
+    "edit-title": "Yinelenen etkinliği düzenle",
+    "delete-title": "Yinelenen etkinliği sil",
+    "description": "Değişikliğin bu yinelenen etkinliğin hangi tekrarlarına uygulanacağını seçin.",
+    "this": "Bu etkinlik",
+    "following": "Bu ve sonraki etkinlikler",
+    "all": "Tüm etkinlikler",
+    "confirm": "Tamam",
+    "move-failed": "Yinelenen etkinlik taşınamadı. Etkinlik değişmedi.",
+    "this-unavailable": "{provider} henüz yalnızca tek bir tekrarda yapılan değişikliği kaydedemiyor."
   }
 }

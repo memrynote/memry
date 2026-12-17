@@ -231,7 +231,10 @@
       "could-not-reschedule": "Impossible de replanifier la tâche",
       "could-not-remove-due-date": "Impossible de supprimer la date d'échéance",
       "could-not-open-note": "Impossible d'ouvrir la note"
-    }
+    },
+    "change-due": "Échéance {due}. Modifier la date ou l’heure",
+    "change-series-time": "Échéance {due}. Modifier l’heure de toutes les occurrences",
+    "series-time-hint": "Il s’agit d’une occurrence ultérieure. Son heure s’applique à toutes les occurrences de la tâche."
   },
   "eventNotes": {
     "heading": "Notes",
@@ -392,5 +395,16 @@
     "caldav": {
       "name": "CalDAV"
     }
+  },
+  "event-scope": {
+    "edit-title": "Modifier l’événement récurrent",
+    "delete-title": "Supprimer l’événement récurrent",
+    "description": "Choisissez à quelles occurrences de cet événement récurrent la modification s’applique.",
+    "this": "Cet événement",
+    "following": "Cet événement et les suivants",
+    "all": "Tous les événements",
+    "confirm": "OK",
+    "move-failed": "Impossible de déplacer l’événement récurrent. Il n’a pas été modifié.",
+    "this-unavailable": "{provider} ne peut pas encore enregistrer une modification d’une seule occurrence."
   }
 }

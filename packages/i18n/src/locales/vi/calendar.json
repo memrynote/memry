@@ -231,7 +231,10 @@
       "could-not-reschedule": "Không thể lên lịch lại công việc",
       "could-not-remove-due-date": "Không thể gỡ ngày đến hạn",
       "could-not-open-note": "Không thể mở ghi chú"
-    }
+    },
+    "change-due": "Hạn {due}. Đổi ngày hoặc giờ",
+    "change-series-time": "Hạn {due}. Đổi giờ của mọi lần lặp",
+    "series-time-hint": "Đây là một lần lặp về sau. Giờ này áp dụng cho mọi lần lặp của công việc."
   },
   "eventNotes": {
     "heading": "Ghi chú",
@@ -392,5 +395,16 @@
     "caldav": {
       "name": "CalDAV"
     }
+  },
+  "event-scope": {
+    "edit-title": "Chỉnh sửa sự kiện lặp lại",
+    "delete-title": "Xóa sự kiện lặp lại",
+    "description": "Chọn những lần lặp nào của sự kiện lặp lại này sẽ áp dụng thay đổi.",
+    "this": "Sự kiện này",
+    "following": "Sự kiện này và các sự kiện tiếp theo",
+    "all": "Tất cả sự kiện",
+    "confirm": "OK",
+    "move-failed": "Không thể di chuyển sự kiện lặp lại. Sự kiện không thay đổi.",
+    "this-unavailable": "{provider} chưa thể lưu thay đổi chỉ cho một lần lặp."
   }
 }
