@@ -87,7 +87,34 @@
     "remove-from-project": "{project} projesinden çıkar",
     "project-update-failed": "Etkinliğin projesi güncellenemedi",
     "color": "Renk",
-    "default-color": "Varsayılan renk"
+    "default-color": "Varsayılan renk",
+    "reminders": "Hatırlatıcılar",
+    "remindersAdd": "Hatırlatıcı ekle",
+    "remindersNone": "Hatırlatıcı yok",
+    "remindersRemove": "{label} hatırlatıcısını kaldır",
+    "reminderPreset": {
+      "0": "Etkinlik zamanında",
+      "5": "5 dk önce",
+      "10": "10 dk önce",
+      "15": "15 dk önce",
+      "30": "30 dk önce",
+      "60": "1 saat önce",
+      "1440": "1 gün önce"
+    },
+    "reminderCustomMinutes": "{minutes, plural, one {# dk önce} other {# dk önce}}",
+    "reminderCustomHours": "{hours, plural, one {# saat önce} other {# saat önce}}",
+    "reminderCustomDays": "{days, plural, one {# gün önce} other {# gün önce}}"
+  },
+  "alert": {
+    "startingNow": "Şimdi başlıyor",
+    "started": "Devam ediyor",
+    "startsInMinutes": "{minutes} dk içinde başlıyor",
+    "startsInHours": "{hours, plural, one {# saat içinde başlıyor} other {# saat içinde başlıyor}}",
+    "startsInDays": "{days, plural, one {# gün içinde başlıyor} other {# gün içinde başlıyor}}",
+    "allDayToday": "Bugün tüm gün",
+    "allDayUpcoming": "Tüm gün süren etkinlik",
+    "moreDue": "{count, plural, one {# takvim uyarısı daha} other {# takvim uyarısı daha}}",
+    "moreDueHint": "Yaklaşan etkinlikleri görmek için Takvim'i açın"
   },
   "delete-dialog": {
     "title": "Etkinlik silinsin mi?",

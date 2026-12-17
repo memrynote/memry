@@ -90,7 +90,7 @@ export function CalendarQuickCreateDialog({
       projectId: null,
       color: null,
       reminders:
-        defaultMinutes !== null
+        typeof defaultMinutes === 'number' && Number.isFinite(defaultMinutes)
           ? { useDefault: false, overrides: [{ method: 'popup', minutes: defaultMinutes }] }
           : null
     }

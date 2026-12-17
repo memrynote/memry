@@ -12,10 +12,12 @@ const toastMock = vi.hoisted(() => ({
   base: vi.fn(),
   success: vi.fn(),
   error: vi.fn(),
-  info: vi.fn()
+  info: vi.fn(),
+  dismiss: vi.fn()
 }))
 const openTab = vi.hoisted(() => vi.fn())
 const dismissMutate = vi.hoisted(() => vi.fn())
+const snoozeMutate = vi.hoisted(() => vi.fn())
 const clipboardWrite = vi.fn()
 
 vi.mock('@memry/i18n/renderer', () => ({
@@ -35,7 +37,8 @@ vi.mock('sonner', () => ({
   toast: Object.assign(toastMock.base, {
     success: toastMock.success,
     error: toastMock.error,
-    info: toastMock.info
+    info: toastMock.info,
+    dismiss: toastMock.dismiss
   })
 }))
 
@@ -52,7 +55,8 @@ vi.mock('@/contexts/tabs', () => ({
 }))
 
 vi.mock('@/hooks/use-reminders', () => ({
-  useDismissReminder: () => ({ mutate: dismissMutate })
+  useDismissReminder: () => ({ mutate: dismissMutate, isPending: false }),
+  useSnoozeReminder: () => ({ mutate: snoozeMutate, isPending: false })
 }))
 
 vi.mock('@/components/ui/dialog', () => ({
@@ -391,8 +395,8 @@ describe('medium cold renderer surfaces', () => {
     })
 
     const firstToastOptions = toastMock.base.mock.calls[0][1]
-    firstToastOptions.action.onClick()
-    firstToastOptions.cancel.onClick()
+    firstToastOptions.action.props.onView()
+    firstToastOptions.action.props.onDismiss()
     expect(openTab).toHaveBeenCalledWith(
       expect.objectContaining({
         type: 'note',
@@ -419,7 +423,7 @@ describe('medium cold renderer surfaces', () => {
 
     // The in-app toast's "View" is the same navigation, not a second one.
     openTab.mockClear()
-    toastMock.base.mock.calls[1][1].action.onClick()
+    toastMock.base.mock.calls[1][1].action.props.onView()
     expect(openTab).toHaveBeenCalledWith(
       expect.objectContaining({
         type: 'journal',

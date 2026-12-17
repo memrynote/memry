@@ -190,7 +190,6 @@
     "reminderDismiss": "Dismiss",
     "reminderSnooze5m": "Snooze 5m",
     "reminderSnooze15m": "Snooze 15m",
-    "reminderSnoozed": "Reminder snoozed",
     "reminderSnoozeFailed": "Could not snooze reminder",
     "reminderFallbackTitle": "Reminder",
     "reminderTypeNote": "Note reminder",

@@ -205,9 +205,10 @@ export function CalendarSettingsSection() {
         >
           <Select
             value={
-              settings.defaultEventReminderMinutes === null
-                ? NO_DEFAULT_REMINDER_VALUE
-                : String(settings.defaultEventReminderMinutes)
+              typeof settings.defaultEventReminderMinutes === 'number' &&
+              Number.isFinite(settings.defaultEventReminderMinutes)
+                ? String(settings.defaultEventReminderMinutes)
+                : NO_DEFAULT_REMINDER_VALUE
             }
             onValueChange={(value) => void handleDefaultReminderChange(value)}
           >

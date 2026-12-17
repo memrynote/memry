@@ -156,13 +156,17 @@ const PERIOD_STEP: Record<
   timeline: (date, direction, timelineZoom) => stepTimelineAnchor(date, timelineZoom, direction)
 }
 
-function defaultRemindersFromMinutes(minutes: number | null): CalendarEventDraft['reminders'] {
-  return minutes !== null ? { useDefault: false, overrides: [{ method: 'popup', minutes }] } : null
+function defaultRemindersFromMinutes(
+  minutes: number | null | undefined
+): CalendarEventDraft['reminders'] {
+  return typeof minutes === 'number' && Number.isFinite(minutes)
+    ? { useDefault: false, overrides: [{ method: 'popup', minutes }] }
+    : null
 }
 
 function createDraftFromAnchor(
   anchorDate: string,
-  defaultReminderMinutes: number | null = null
+  defaultReminderMinutes: number | null | undefined = null
 ): CalendarEventDraft {
   return {
     title: '',

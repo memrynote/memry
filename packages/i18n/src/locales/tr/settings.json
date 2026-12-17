@@ -96,6 +96,7 @@
       "languageRegion": "Dil ve bölge",
       "privacy": "Gizlilik",
       "startupWindows": "Başlangıç ve pencereler",
+      "notifications": "Bildirimler",
       "newNotes": "Yeni notlar",
       "sticky": "Sticky"
     },
@@ -252,6 +253,34 @@
         "left": "Sol kenar",
         "right": "Sağ kenar"
       }
+    },
+    "notifications": {
+      "enabled": {
+        "label": "Hatırlatıcı bildirimleri",
+        "description": "Hatırlatıcılar ve takvim uyarılarının zamanı geldiğinde masaüstü bildirimleri göster."
+      },
+      "repeat": {
+        "label": "Kaçırılan hatırlatıcıları yinele",
+        "description": "Hatırlatıcıyı kapatana veya erteleyene kadar bildirim göndermeye devam et.",
+        "options": {
+          "5": "Her 5 dakikada bir",
+          "10": "Her 10 dakikada bir",
+          "15": "Her 15 dakikada bir",
+          "30": "Her 30 dakikada bir",
+          "60": "Her 1 saatte bir",
+          "off": "Kapalı"
+        }
+      },
+      "test": {
+        "label": "Test bildirimi",
+        "description": "Sistem teslimatını doğrulamak için bir test bildirimi gönderin.",
+        "button": "Test gönder",
+        "sent": "Test bildirimi gönderildi.",
+        "sentHint": "Hiçbir şey görünmezse sistem ayarlarınızda MemryNote bildirimlerine izin verin.",
+        "unsupported": "Bu cihaz masaüstü bildirimlerini gösteremiyor."
+      },
+      "error": "Bildirim ayarları güncellenemedi",
+      "loadError": "Bildirim ayarları yüklenemedi"
     }
   },
   "appearance": {
@@ -698,6 +727,29 @@
       "label": "Notları takvimde göster",
       "description": "Her notu, oluşturulduğu gün takvimde tüm gün süren bir öğe olarak gösterir",
       "error": "Notları takvimde gösterme ayarı güncellenemedi"
+    },
+    "notifications": {
+      "group": "Bildirimler",
+      "defaultReminder": {
+        "label": "Varsayılan etkinlik hatırlatıcısı",
+        "description": "Yeni takvim etkinliklerine otomatik olarak uygulanır.",
+        "error": "Varsayılan etkinlik hatırlatıcısı güncellenemedi",
+        "options": {
+          "0": "Etkinlik zamanında",
+          "5": "5 dakika önce",
+          "10": "10 dakika önce",
+          "15": "15 dakika önce",
+          "30": "30 dakika önce",
+          "60": "1 saat önce",
+          "1440": "1 gün önce",
+          "none": "Yok"
+        }
+      },
+      "notifyExternalEvents": {
+        "label": "Harici takvim hatırlatıcıları",
+        "description": "Google Calendar, CalDAV ve Apple Takvim'den eşitlenen etkinlikler için bildirim gönder.",
+        "error": "Harici takvim hatırlatıcıları güncellenemedi"
+      }
     },
     "options": {
       "openJournal": "Günlüğü aç",
@@ -1369,10 +1421,10 @@
       "keySaveError": "OpenAI anahtarı kaydedilemedi"
     },
     "embedding": {
-      "load": "Modeli yükle",
       "loaded": "Yüklendi",
       "loading": "Yükleniyor",
       "downloadLoad": "Modeli indir ve yükle",
+      "load": "Modeli yükle",
       "downloadingModel": "Model indiriliyor…",
       "loadingModel": "Model yükleniyor…",
       "loadSuccess": "Model başarıyla yüklendi",

@@ -96,6 +96,7 @@
       "languageRegion": "언어 및 지역",
       "privacy": "개인 정보 보호",
       "startupWindows": "시작 및 창",
+      "notifications": "Notifications",
       "newNotes": "새 노트",
       "sticky": "스티키"
     },
@@ -252,6 +253,34 @@
         "left": "왼쪽 가장자리",
         "right": "오른쪽 가장자리"
       }
+    },
+    "notifications": {
+      "enabled": {
+        "label": "Reminder notifications",
+        "description": "Show desktop notifications when reminders and calendar alerts are due."
+      },
+      "repeat": {
+        "label": "Repeat missed reminders",
+        "description": "Keep notifying until you dismiss or snooze the reminder.",
+        "options": {
+          "5": "Every 5 minutes",
+          "10": "Every 10 minutes",
+          "15": "Every 15 minutes",
+          "30": "Every 30 minutes",
+          "60": "Every 1 hour",
+          "off": "Off"
+        }
+      },
+      "test": {
+        "label": "Test notification",
+        "description": "Send a test notification to verify system delivery.",
+        "button": "Send test",
+        "sent": "Test notification sent.",
+        "sentHint": "If nothing appears, allow notifications for MemryNote in your system settings.",
+        "unsupported": "This device can't show desktop notifications."
+      },
+      "error": "Failed to update notification settings",
+      "loadError": "Failed to load notification settings"
     }
   },
   "appearance": {
@@ -698,6 +727,29 @@
       "label": "캘린더에 노트 표시",
       "description": "모든 노트를 생성된 날짜에 종일 항목으로 캘린더에 표시",
       "error": "캘린더 노트 표시 설정을 업데이트하지 못했습니다."
+    },
+    "notifications": {
+      "group": "Notifications",
+      "defaultReminder": {
+        "label": "Default event reminder",
+        "description": "Applied automatically to new calendar events.",
+        "error": "Failed to update default event reminder",
+        "options": {
+          "0": "At time of event",
+          "5": "5 minutes before",
+          "10": "10 minutes before",
+          "15": "15 minutes before",
+          "30": "30 minutes before",
+          "60": "1 hour before",
+          "1440": "1 day before",
+          "none": "None"
+        }
+      },
+      "notifyExternalEvents": {
+        "label": "External calendar reminders",
+        "description": "Notify for events synced from Google Calendar, CalDAV, and Apple Calendar.",
+        "error": "Failed to update external calendar reminders"
+      }
     },
     "options": {
       "openJournal": "저널 열기",
@@ -1369,10 +1421,10 @@
       "keySaveError": "OpenAI 키를 저장하지 못했습니다."
     },
     "embedding": {
-      "load": "모델 불러오기",
       "loaded": "불러옴",
       "loading": "불러오는 중",
       "downloadLoad": "모델 다운로드 및 불러오기",
+      "load": "모델 불러오기",
       "downloadingModel": "모델 다운로드 중…",
       "loadingModel": "모델 불러오는 중…",
       "loadSuccess": "모델을 불러왔습니다.",
