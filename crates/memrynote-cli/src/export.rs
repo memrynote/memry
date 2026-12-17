@@ -119,16 +119,21 @@ fn export(
 /// Copy from the checked handle. A target naming the note itself must not truncate it.
 fn copy_markdown(input: &mut File, target: &Path) -> io::Result<()> {
     let permissions = input.metadata()?.permissions();
-    let mut output = File::options()
-        .write(true)
-        .create(true)
-        .truncate(false)
-        .open(target)?;
+    let mut options = File::options();
+    options.write(true).create(true).truncate(false);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+        options.mode(permissions.mode());
+    }
+    let mut output = options.open(target)?;
     if file_identity(input)?.0 == file_identity(&output)?.0 {
         return Ok(());
     }
-    output.set_len(0)?;
-    output.set_permissions(permissions)?;
+    if output.metadata()?.is_file() {
+        output.set_len(0)?;
+        output.set_permissions(permissions)?;
+    }
     io::copy(input, &mut output)?;
     Ok(())
 }

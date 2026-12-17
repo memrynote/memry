@@ -358,3 +358,76 @@ fn an_export_copies_the_note_file_and_its_mode() {
         assert_eq!(mode & 0o777, 0o600);
     }
 }
+
+/// Deny chmod only on the disposable target so a later correction cannot hide its creation mode.
+#[cfg(target_os = "macos")]
+#[test]
+fn markdown_export_creates_a_private_file_before_setting_permissions() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let dir = tempfile::tempdir().unwrap();
+    let rig = Rig::new(dir.path());
+    let (id, file) = rig.create("Private", "body");
+    std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o400)).unwrap();
+    let target = dir.path().canonicalize().unwrap().join("private.md");
+    let out = std::process::Command::new("/usr/bin/sandbox-exec")
+        .arg("-D")
+        .arg(format!("TARGET={}", target.display()))
+        .args([
+            "-p",
+            r#"(version 1)(allow default)(deny file-write-mode (literal (param "TARGET")))"#,
+        ])
+        .arg(env!("CARGO_BIN_EXE_memrynote-cli"))
+        .env("MEMRY_APP_DATA_DIR", dir.path().join("appdata"))
+        .env("MEMRY_ELECTRON_PROFILE_DIR", dir.path().join("profile"))
+        .arg("--vault")
+        .arg(&rig.vault)
+        .args(["notes", "export-markdown", &id])
+        .arg(&target)
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(1), "{out:?}");
+    assert!(
+        String::from_utf8_lossy(&out.stderr).contains("EPERM"),
+        "{out:?}"
+    );
+    assert_eq!(
+        target.metadata().unwrap().permissions().mode() & 0o777,
+        0o400
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn markdown_export_streams_to_a_fifo_without_changing_its_mode() {
+    use std::io::Read;
+    use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+
+    let dir = tempfile::tempdir().unwrap();
+    let rig = Rig::new(dir.path());
+    let (id, file) = rig.create("Pipe", "body");
+    let target = dir.path().join("output.fifo");
+    assert!(
+        std::process::Command::new("mkfifo")
+            .arg(&target)
+            .status()
+            .unwrap()
+            .success()
+    );
+    std::fs::set_permissions(&target, std::fs::Permissions::from_mode(0o600)).unwrap();
+    std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o400)).unwrap();
+    let mut reader = std::fs::File::options()
+        .read(true)
+        .custom_flags(libc::O_NONBLOCK)
+        .open(&target)
+        .unwrap();
+    let (exit, io) = rig.run(&["notes", "export-markdown", &id, target.to_str().unwrap()]);
+    assert_eq!(exit, 0, "{}", io.err);
+    let mut bytes = Vec::new();
+    reader.read_to_end(&mut bytes).unwrap();
+    assert_eq!(bytes, std::fs::read(file).unwrap());
+    assert_eq!(
+        target.metadata().unwrap().permissions().mode() & 0o777,
+        0o600
+    );
+}
