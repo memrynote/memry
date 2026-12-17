@@ -230,6 +230,13 @@ fn pull_with_deferred_status(locked: bool) {
     assert_eq!(f.read("Plan.md"), held);
     assert!(files.pulled_mark(&id).unwrap().is_none());
     assert!(files.owes_task_status(&id).unwrap());
+    let state = || {
+        let locked = f.vault.locks().is_note_locked(&id, Some("Plan.md"));
+        let readonly =
+            std::fs::metadata(f.root.join("Plan.md")).map(|m| m.permissions().readonly());
+        (locked, readonly)
+    };
+    let before = state();
     if locked {
         f.vault
             .locks()
@@ -238,7 +245,13 @@ fn pull_with_deferred_status(locked: bool) {
     } else {
         f.vault.excluded().set(|_| false);
     }
-    assert!(matches!(f.run(&id), Outcome::Wrote { .. }));
+    let admitted = state();
+    let outcome = f.run(&id);
+    assert!(
+        matches!(outcome, Outcome::Wrote { .. }),
+        "{outcome:?}; (locked, readonly) before={before:?}, admitted={admitted:?}, after={:?}",
+        state()
+    );
     assert_eq!(
         f.read("Plan.md"),
         held.replace("Not started", "In Progress")
