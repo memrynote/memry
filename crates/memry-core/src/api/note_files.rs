@@ -8,8 +8,10 @@
 //! `spawn_blocking`.
 
 use std::collections::{BTreeMap, BTreeSet, HashSet};
+#[cfg(feature = "markdown")]
 use std::sync::MutexGuard;
 
+#[cfg(feature = "markdown")]
 use rusqlite::Connection;
 
 use serde_json::{Map, Value};
@@ -27,6 +29,7 @@ use crate::domain::{owed_file_aliases, owed_file_body};
 use crate::storage::{Db, nested_tx};
 
 /// A task projection's checked commit holds the writer until its rename finishes.
+#[cfg(feature = "markdown")]
 pub struct TaskStatusCommit<'a> {
     _writer: MutexGuard<'a, Connection>,
 }
@@ -230,6 +233,7 @@ impl NoteFiles {
 
     /// Check under the SQLite writer at the last possible moment and keep that writer until
     /// rename. Same-vault local locks also share the file lane; synced lock rows share this writer.
+    #[cfg(feature = "markdown")]
     pub fn task_status_commit(
         &self,
         id: &str,

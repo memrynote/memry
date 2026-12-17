@@ -176,6 +176,7 @@ pub fn conflict(conn: &Connection, id: &str) -> Result<Option<String>, StorageEr
 }
 
 /// Rechecks the prepared generation and both hashes at the checked file commit.
+#[cfg(feature = "markdown")]
 pub fn still_prepared(
     conn: &Connection,
     id: &str,

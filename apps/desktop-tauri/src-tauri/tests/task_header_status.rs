@@ -528,7 +528,7 @@ fn indistinguishable_status_histories_preserve_both_sides_until_a_fresh_edit() {
         // The unrelated property may enqueue an ordinary note update. Its source payload
         // still has Done; there is no queued override carrying the ambiguous file status.
         let db = open.vault.db_handle();
-        let (source, stale): (String, u64) = db
+        let (source, stale): (String, i64) = db
             .read_blocking(|db| {
                 let status = db
                     .query_row(
@@ -632,7 +632,7 @@ fn an_exclusion_installed_between_staging_and_rename_refuses_then_rewatch_retrie
         tier.own_files(),
         f.mocked.store.clone(),
     );
-    let outbox = || -> u64 {
+    let outbox = || -> i64 {
         open.vault
             .db_handle()
             .read_blocking(|db| {
