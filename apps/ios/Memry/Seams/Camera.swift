@@ -35,14 +35,19 @@ final class QRCodeScanner: CodeCapture {
     /// "which session to stop" cannot drift apart: taking this out of the mutex
     /// is the latch, and the taker is the only caller that resumes.
     private struct Scan: Sendable {
-        let resume: @Sendable (Result<String, CaptureError>) -> Void
+        let continuation: CheckedContinuation<String, any Error>
         let session: any QRCaptureSession
+    }
+
+    private struct CaptureState: Sendable {
+        var generation = 0
+        var active: Scan?
     }
 
     private let emitter: CoreEventEmitter
     private let authorization: any CaptureAuthorizing
     private let makeSession: @Sendable () -> any QRCaptureSession
-    private let inFlight = Mutex<Scan?>(nil)
+    private let inFlight = Mutex(CaptureState())
     private let previewSink = Mutex<(@Sendable (CameraPreview) -> Void)?>(nil)
 
     func onPreview(_ sink: @escaping @Sendable (CameraPreview) -> Void) {
@@ -126,6 +131,7 @@ final class QRCodeScanner: CodeCapture {
     /// reported as the typed error for what it is, and the camera is not
     /// touched at all.
     func scan() async throws -> String {
+        let generation = inFlight.withLock { $0.generation }
         switch await permission() {
         case .granted: break
         case .restricted: throw CaptureError.Restricted
@@ -141,32 +147,22 @@ final class QRCodeScanner: CodeCapture {
         // in the seam, so that a test can assert it as a history.
         try session.addCameraInput()
         try session.addMetadataOutput { [weak self] payload in
-            self?.decoded(payload)
+            self?.decoded(payload, generation: generation)
         }
         try session.setMetadataObjectTypes([.qr])
 
-        Log.capture.info("qr scan started")
         return try await withCheckedThrowingContinuation { continuation in
-            let accepted = inFlight.withLock { current -> Bool in
-                guard current == nil else { return false }
-                current = Scan(
-                    resume: { result in
-                        switch result {
-                        case let .success(payload): continuation.resume(returning: payload)
-                        case let .failure(error): continuation.resume(throwing: error)
-                        }
-                    },
-                    session: session
-                )
-                return true
+            let failure = inFlight.withLock { state -> CaptureError? in
+                guard !Task.isCancelled, state.generation == generation else { return .Cancelled }
+                guard state.active == nil else { return .Failed(what: "a scan is already running") }
+                state.active = Scan(continuation: continuation, session: session)
+                return nil
             }
-            guard accepted else {
-                // Two scans at once is a caller error, not a camera failure,
-                // and starting a second session would fight the first for the
-                // device. The running scan is left alone.
-                continuation.resume(throwing: CaptureError.Failed(what: "a scan is already running"))
+            if let failure {
+                continuation.resume(throwing: failure)
                 return
             }
+            Log.capture.info("qr scan started")
             if let session = session.previewSession, let sink = previewSink.withLock({ $0 }) {
                 sink(CameraPreview(session: session))
             }
@@ -197,9 +193,9 @@ final class QRCodeScanner: CodeCapture {
     /// not resolve, and resolving it as an empty payload would hand the core an
     /// empty linking code to authenticate. The scan keeps running, which is
     /// what a user pointing a camera at a code expects.
-    private func decoded(_ payload: String?) {
+    private func decoded(_ payload: String?, generation: Int) {
         guard let payload, !payload.isEmpty else { return }
-        finish(.success(payload))
+        finish(.success(payload), generation: generation)
     }
 
     /// The latch. Whoever takes the scan out is the one that stops the session
@@ -208,11 +204,13 @@ final class QRCodeScanner: CodeCapture {
     /// `stopRunning` happens here rather than in the caller so that every way a
     /// scan can end — a hit, a cancel — stops the camera, and so that it cannot
     /// be stopped twice.
-    private func finish(_ result: Result<String, CaptureError>) {
-        let claimed = inFlight.withLock { current -> Scan? in
-            let scan = current
-            current = nil
-            return scan
+    private func finish(_ result: Result<String, CaptureError>, generation: Int? = nil) {
+        let claimed = inFlight.withLock { state -> Scan? in
+            if let generation, generation != state.generation || state.active == nil { return nil }
+            // Stop also invalidates a scan still configuring, before it can install its continuation.
+            state.generation += 1
+            defer { state.active = nil }
+            return state.active
         }
         guard let claimed else { return }
         claimed.session.stopRunning()
@@ -220,7 +218,7 @@ final class QRCodeScanner: CodeCapture {
         case .success: Log.capture.info("qr scan resolved")
         case .failure: Log.capture.notice("qr scan ended without a code")
         }
-        claimed.resume(result)
+        claimed.continuation.resume(with: result)
     }
 }
 

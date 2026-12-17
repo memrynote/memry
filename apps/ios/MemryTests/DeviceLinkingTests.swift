@@ -70,6 +70,7 @@ private final class ScriptedDeviceLink: DeviceLinkProtocol, @unchecked Sendable 
 private final class ScriptedCapture: CodeCapture, @unchecked Sendable {
     let scanCount = Mutex<Int>(0)
     let cancels = Mutex<Int>(0)
+    var beforePermission: (@Sendable () async -> Void)?
     private let granted: CapturePermission
     private let payload: Result<String, CaptureError>
 
@@ -79,7 +80,10 @@ private final class ScriptedCapture: CodeCapture, @unchecked Sendable {
     }
 
     func permission() async -> CapturePermission { granted }
-    func requestPermission() async -> CapturePermission { granted }
+    func requestPermission() async -> CapturePermission {
+        await beforePermission?()
+        return granted
+    }
 
     func scan() async throws -> String {
         scanCount.withLock { $0 += 1 }
@@ -321,6 +325,39 @@ struct DeviceLinkingTests {
     }
 
     // MARK: - The camera, and the fallback that is not one
+
+    @Test("leaving the QR screen during permission cannot start a scan", .timeLimit(.minutes(1)))
+    @MainActor
+    func dismissedDuringPermission() async {
+        let requested = AsyncGate()
+        let grant = AsyncGate()
+        let capture = ScriptedCapture()
+        capture.beforePermission = {
+            requested.open()
+            await grant.wait()
+        }
+        let link = ScriptedDeviceLink()
+        let model = makeModel(link: link, capture: capture)
+        let host = UIHostingController(rootView: AnyView(QRLinkView(model: model, onUsePhrase: {})))
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 400, height: 800))
+        window.rootViewController = host
+        window.isHidden = false
+        defer { window.isHidden = true }
+        window.layoutIfNeeded()
+
+        let scan = Task { await model.scanWithCamera() }
+        await requested.wait()
+        host.rootView = AnyView(EmptyView())
+        host.view.setNeedsLayout()
+        host.view.layoutIfNeeded()
+        grant.open()
+        await scan.value
+
+        #expect(capture.scanCount.withLock { $0 } == 0)
+        #expect(link.scans.withLock(\.count) == 0)
+        #expect(model.phase == .idle)
+        #expect(model.error == nil)
+    }
 
     /// The seam's `scan()` never prompts, so the flow asks first. A camera
     /// that cannot be used must render as *why* — never as "no code found",

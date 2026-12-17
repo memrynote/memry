@@ -100,6 +100,7 @@ final class DeviceLinkingViewModel {
     private let now: @Sendable () -> Date
     private let notifications: NotificationCenter
     private var pollTask: Task<Void, Never>?
+    private var cameraTask: Task<String, any Error>?
 
     init(
         link: any DeviceLinkProtocol,
@@ -194,23 +195,28 @@ final class DeviceLinkingViewModel {
     func scanWithCamera() async {
         guard !isWorking, phase != .alreadyLinked else { return }
         error = nil
-        switch await capture.requestPermission() {
-        case .granted: break
-        case .restricted: return record(CaptureError.Restricted, phase: .idle)
-        case .denied, .notAsked: return record(CaptureError.NotPermitted, phase: .idle)
-        }
-        cameraInterruption = nil
         phase = .scanning
+        cameraInterruption = nil
         let observers = CameraInterruption.observe(in: notifications) { [weak self] in self?.cameraInterruption = $0 }
-        let scanned: Result<String, any Error>
-        do {
-            scanned = .success(try await capture.scan())
-        } catch {
-            scanned = .failure(error)
+        let task = Task { [capture] in
+            let permission = await capture.requestPermission()
+            guard !Task.isCancelled else { throw CaptureError.Cancelled }
+            switch permission {
+            case .granted: return try await capture.scan()
+            case .restricted: throw CaptureError.Restricted
+            case .denied, .notAsked: throw CaptureError.NotPermitted
+            }
         }
+        cameraTask = task
+        let scanned = await task.result
+        cameraTask = nil
         observers.forEach(notifications.removeObserver)
         cameraInterruption = nil
         preview = nil
+        if task.isCancelled {
+            phase = .idle
+            return
+        }
         switch scanned {
         case let .success(payload): await submit(payload)
         case let .failure(error): record(error, phase: .idle)
@@ -222,6 +228,7 @@ final class DeviceLinkingViewModel {
     /// decision is not news.
     func stopScanning() {
         guard phase == .scanning else { return }
+        cameraTask?.cancel()
         capture.cancel()
     }
 
