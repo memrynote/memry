@@ -25,6 +25,7 @@
 //! ## Blob that is JSON but not an object
 //!
 //! Only a JSON **parse failure** resets a blob (row deleted, `corrupt_reset`).
+//! Imported Electron features are the exception: defaults are read without deleting the row.
 //! Valid JSON of another shape (a newer build's format) reads as defaults and is
 //! left on disk; a write to that group replaces it, since it cannot be merged into.
 //!
@@ -61,6 +62,7 @@ use crate::seams::secure_store::SecureStore;
 use crate::storage::Db;
 use crate::storage::repositories::Change;
 
+pub use electron::ElectronDefaults;
 use groups::Group;
 pub use local::LocalRead;
 pub(crate) use local::{drop_local_in, local_text_in, put_local_text_in};
@@ -162,7 +164,15 @@ impl AppSettings {
     /// One group: defaults, then the local blob, then the synced fields.
     pub fn get_group(&self, group: &str) -> Result<GroupRead, StorageError> {
         let spec = group_of(group)?;
-        let (map, corrupt) = self.db.read_blocking(|conn| read_group(conn, spec))?;
+        let (map, corrupt) = self.db.read_blocking(|conn| {
+            let (map, corrupt) = read_group(conn, spec)?;
+            // Electron leaves an unreadable features row intact. A renderer read
+            // immediately after the import must not undo that preservation.
+            if corrupt.is_some() && spec.name == "features" && electron::imported(conn)? {
+                return Ok((map, None));
+            }
+            Ok((map, corrupt))
+        })?;
         if let Some(bad) = &corrupt {
             // Only the exact value that failed: a newer write must survive.
             self.db.call_blocking(|conn| {
@@ -483,8 +493,7 @@ fn read_group(
     Ok((map, corrupt))
 }
 
-/// Merges `patch` into the group's blob. An unreadable blob is replaced: the
-/// caller is writing a new value, and a read would have reset it anyway.
+/// A nonempty local patch replaces an unreadable blob that cannot be merged.
 fn write_local(
     conn: &Connection,
     group: &str,

@@ -1,17 +1,26 @@
+use std::fs;
 use std::sync::Arc;
 
 use memry_core::domain::settings;
 use memry_desktop::registry::AppConfig;
+use memry_desktop::session::OpenVault;
 use memry_desktop::settings::SettingsService;
 use memry_desktop::vault::config;
 use serde_json::json;
 
-use super::{import_and_open, seed};
+use super::{Opened, import_and_open, seed};
 
 const TAB: &str = "general.openPagesInNewTab";
 const CANVAS: &str = "features.spatialCanvas";
 const FLIPPED: &str = "general.openPagesInNewTabDefaultFlipped";
 const PROMOTED: &str = "features.spatialCanvasPromoted";
+
+fn settings_service(o: &Opened) -> SettingsService {
+    SettingsService::new(
+        o.store.clone(),
+        Arc::new(AppConfig::load(o.e._dir.path().join("settings.json"))),
+    )
+}
 
 #[test]
 fn electron_defaults_run_before_seeding_and_only_once() {
@@ -33,10 +42,7 @@ fn electron_defaults_run_before_seeding_and_only_once() {
                 seed(conn, key, "1");
             }
         });
-        let service = SettingsService::new(
-            o.store.clone(),
-            Arc::new(AppConfig::load(o.e._dir.path().join("settings.json"))),
-        );
+        let service = settings_service(&o);
         let vault = o.e.session.current().unwrap();
         let db = vault.vault.db_handle();
         let clock = |path: &str| {
@@ -80,6 +86,126 @@ fn electron_defaults_run_before_seeding_and_only_once() {
 }
 
 #[test]
+fn failed_tab_flip_retries_after_restart_without_seeding_or_undoing_canvas() {
+    const OLD: &str = r#"{"preferences":{"openPagesInNewTab":true,"fontSizePx":20,"future":42}}"#;
+    for unreadable in [false, true] {
+        let o = import_and_open(&[], |conn, _| {
+            seed(conn, "features", r#"{"spatialCanvas":false}"#);
+        });
+        let file = config::config_path(&o.e.vault);
+        let original = if unreadable { "{" } else { OLD };
+        fs::write(&file, original).unwrap();
+        let lock = (!unreadable).then(|| {
+            let held = fs::File::options()
+                .create(true)
+                .truncate(false)
+                .write(true)
+                .open(file.with_extension("json.lock"))
+                .unwrap();
+            held.lock().unwrap();
+            held
+        });
+        let service = settings_service(&o);
+        let check = |vault: &OpenVault, done: bool| {
+            service.on_open(vault).unwrap();
+            if !unreadable || done {
+                assert_eq!(
+                    service.get_path(vault, "general.fontSizePx").unwrap(),
+                    Some(json!(20))
+                );
+            }
+            assert_eq!(
+                service
+                    .get_local_text(Some(vault), PROMOTED)
+                    .unwrap()
+                    .as_deref(),
+                Some("1")
+            );
+            assert_eq!(service.get_path(vault, CANVAS).unwrap(), Some(json!(true)));
+            assert_eq!(
+                service
+                    .get_local_text(Some(vault), FLIPPED)
+                    .unwrap()
+                    .as_deref(),
+                done.then_some("1")
+            );
+            vault
+                .vault
+                .db_handle()
+                .read_blocking(|conn| {
+                    for path in [TAB, CANVAS] {
+                        assert_eq!(settings::field_clock(conn, path)?, None);
+                        assert_eq!(settings::read(conn, path)?, None);
+                    }
+                    Ok(())
+                })
+                .unwrap();
+        };
+        check(&o.e.session.current().unwrap(), false);
+        assert_eq!(fs::read_to_string(&file).unwrap(), original);
+        drop(lock);
+        if unreadable {
+            fs::write(&file, OLD).unwrap();
+        }
+        let mut restarted = o.e.restart(|_| None);
+        restarted.open();
+        check(&restarted.session.current().unwrap(), true);
+        assert_eq!(
+            config::read_map(&restarted.vault).unwrap()["preferences"],
+            json!({"openPagesInNewTab": false, "fontSizePx": 20, "future": 42})
+        );
+    }
+}
+
+#[test]
+fn malformed_features_warn_once_without_logging_or_discarding_the_blob() {
+    const BAD: &str = r#"{"spatialCanvas":false,"private-canary":"#;
+    let o = import_and_open(&[], |conn, _| seed(conn, "features", BAD));
+    let service = settings_service(&o);
+    let vault = o.e.session.current().unwrap();
+    let log = o.e._dir.path().join("warnings.log");
+    let subscriber = tracing_subscriber::fmt()
+        .with_writer(fs::File::create(&log).unwrap())
+        .with_max_level(tracing::Level::WARN)
+        .with_ansi(false)
+        .finish();
+    tracing::subscriber::with_default(subscriber, || {
+        for _ in 0..2 {
+            service.on_open(&vault).unwrap();
+            let features = service.read_group(Some(&vault), "features").unwrap();
+            assert_eq!(features.value["spatialCanvas"], true);
+            assert!(!features.corrupt_reset);
+            assert_eq!(
+                service
+                    .get_local_text(Some(&vault), PROMOTED)
+                    .unwrap()
+                    .as_deref(),
+                Some("1")
+            );
+            vault
+                .vault
+                .db_handle()
+                .read_blocking(|conn| {
+                    let raw: String = conn
+                        .query_row(
+                            "SELECT value FROM local_settings WHERE key='features'",
+                            [],
+                            |row| row.get(0),
+                        )
+                        .unwrap();
+                    assert!(raw == BAD);
+                    assert_eq!(settings::field_clock(conn, CANVAS)?, None);
+                    Ok(())
+                })
+                .unwrap();
+        }
+    });
+    let warnings = fs::read_to_string(log).unwrap();
+    assert_eq!(warnings.matches("unreadable Electron features").count(), 1);
+    assert!(!warnings.contains("private-canary"));
+}
+
+#[test]
 fn peer_choices_and_clocked_removals_beat_stale_electron_defaults() {
     // A stored default without a clock is still a value, not an invitation to seed.
     for (tab, clocked) in [(Some(true), true), (None, true), (Some(false), false)] {
@@ -109,10 +235,7 @@ fn peer_choices_and_clocked_removals_beat_stale_electron_defaults() {
                 );
             }
         });
-        let service = SettingsService::new(
-            o.store.clone(),
-            Arc::new(AppConfig::load(o.e._dir.path().join("settings.json"))),
-        );
+        let service = settings_service(&o);
         let vault = o.e.session.current().unwrap();
         for _ in 0..2 {
             service.on_open(&vault).unwrap();

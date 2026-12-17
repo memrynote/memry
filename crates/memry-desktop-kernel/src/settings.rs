@@ -144,16 +144,16 @@ fn promote_stranded(settings: &AppSettings) {
     }
 }
 
-fn flip_legacy_tabs(vault: &OpenVault) {
+fn flip_legacy_tabs(vault: &OpenVault) -> bool {
     let config = match config::read_checked(&vault.path) {
         config::ConfigRead::Object(map) => map,
-        config::ConfigRead::Missing => return,
+        config::ConfigRead::Missing => return true,
         config::ConfigRead::Unusable(error) => {
             tracing::warn!(
                 scope = "Settings",
                 "could not read legacy tab preference: {error}"
             );
-            return;
+            return false;
         }
     };
     if config
@@ -161,7 +161,7 @@ fn flip_legacy_tabs(vault: &OpenVault) {
         .and_then(|p| p.get("openPagesInNewTab"))
         != Some(&Value::Bool(true))
     {
-        return;
+        return true;
     }
     // Recheck under the config lock: a concurrent writer may have changed the field.
     if let Err(error) = config::update(&vault.path, |map| {
@@ -177,7 +177,9 @@ fn flip_legacy_tabs(vault: &OpenVault) {
             scope = "Settings",
             "could not flip the legacy tab preference: {error}"
         );
+        return false;
     }
+    true
 }
 
 fn object(value: Value) -> Map<String, Value> {
@@ -412,7 +414,13 @@ impl SettingsService {
     /// account's own value and push this device's language to every device (#7438).
     pub fn on_open(&self, vault: &OpenVault) -> Result<(), SettingsError> {
         let settings = self.settings(vault)?;
-        let skip_tab_seed = settings.apply_electron_defaults(|| flip_legacy_tabs(vault))?;
+        let defaults = settings.apply_electron_defaults(|| flip_legacy_tabs(vault))?;
+        if defaults.unreadable_features {
+            tracing::warn!(
+                scope = "Settings",
+                "unreadable Electron features; kept the original row and skipped canvas promotion"
+            );
+        }
         promote_stranded(&settings);
         let general_now = object(settings.get_group("general")?.value);
         let editor_now = object(settings.get_group("editor")?.value);
@@ -433,7 +441,7 @@ impl SettingsService {
                     .into_iter()
                     .filter(|(f, v)| {
                         f != "language"
-                            && !(skip_tab_seed && f == "openPagesInNewTab")
+                            && !(defaults.skip_tab_seed && f == "openPagesInNewTab")
                             && general_defaults.get(f) != Some(v)
                     })
                     .collect();
