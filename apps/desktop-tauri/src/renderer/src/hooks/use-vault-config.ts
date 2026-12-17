@@ -22,6 +22,8 @@ export function useVaultConfig(): VaultConfig | null {
 
   useEffect(() => {
     const unsubConfig = onVaultConfigChanged((config) => {
+      // setQueryData alone lets an outstanding read replace this newer snapshot.
+      void queryClient.cancelQueries({ queryKey: vaultConfigKey })
       queryClient.setQueryData(vaultConfigKey, config)
       void queryClient.invalidateQueries({ queryKey: notesKeys.folders() })
     })
