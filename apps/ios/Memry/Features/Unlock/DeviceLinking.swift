@@ -88,6 +88,7 @@ final class DeviceLinkingViewModel {
     /// the screen or holds the camera. The scan keeps running and picks up
     /// when the camera is back; the screen says why and offers the code field.
     private(set) var cameraInterruption: CameraInterruption?
+    private(set) var preview: CameraPreview?
     /// What the user pastes when the camera cannot be used. First-class: the
     /// simulator and CI have no camera at all (research R13).
     var typedPayload = ""
@@ -114,6 +115,12 @@ final class DeviceLinkingViewModel {
         self.secureStore = secureStore
         self.executor = executor
         self.now = now
+        (capture as? QRCodeScanner)?.onPreview { [weak self] preview in
+            Task { @MainActor in
+                guard self?.phase == .scanning else { return }
+                self?.preview = preview
+            }
+        }
     }
 
     // MARK: - What the screens show
@@ -203,6 +210,7 @@ final class DeviceLinkingViewModel {
         }
         observers.forEach(notifications.removeObserver)
         cameraInterruption = nil
+        preview = nil
         switch scanned {
         case let .success(payload): await submit(payload)
         case let .failure(error): record(error, phase: .idle)

@@ -1,7 +1,10 @@
+import AVFoundation
 import Foundation
 import MemryCore
 import Synchronization
+import SwiftUI
 import Testing
+import UIKit
 
 @testable import Memry
 
@@ -114,7 +117,7 @@ private final class MemoryStore: SecureStore, @unchecked Sendable {
 @MainActor
 private func makeModel(
     link: ScriptedDeviceLink = ScriptedDeviceLink(),
-    capture: ScriptedCapture = ScriptedCapture(),
+    capture: any CodeCapture = ScriptedCapture(),
     store: MemoryStore = MemoryStore(),
     now: @escaping @Sendable () -> Date = { Date(timeIntervalSince1970: 4_102_444_500) }
 ) -> DeviceLinkingViewModel {
@@ -390,5 +393,39 @@ struct DeviceLinkingTests {
 
         #expect(model.error == nil)
         #expect(model.phase == .idle)
+    }
+}
+
+extension KeyWindowSuites {
+    @Suite("QR camera preview")
+    @MainActor
+    struct CameraViewfinderTests {
+        @Test("the QR screen shows the scanner session only while scanning", .timeLimit(.minutes(1)))
+        func cameraViewfinderTracksScan() async throws {
+            let session = AVCaptureSession()
+            let model = makeModel(capture: previewScanner(session: session))
+
+            let scene = try #require(UIApplication.shared.connectedScenes.first as? UIWindowScene)
+            let window = UIWindow(windowScene: scene)
+            window.rootViewController = UIHostingController(rootView: QRLinkView(model: model, onUsePhrase: {}))
+            window.makeKeyAndVisible()
+            defer { window.isHidden = true }
+            func viewfinder(_ view: UIView) -> AVCaptureVideoPreviewLayer? {
+                if let layer = view.layer as? AVCaptureVideoPreviewLayer { return layer }
+                return view.subviews.lazy.compactMap(viewfinder).first
+            }
+
+            let scan = Task { await model.scanWithCamera() }
+            await waitUntil { viewfinder(window)?.bounds.isEmpty == false }
+            let layer = viewfinder(window)
+            #expect(layer?.session === session)
+            #expect(layer?.bounds.isEmpty == false)
+
+            model.stopScanning()
+            await scan.value
+            await waitUntil { viewfinder(window) == nil }
+            #expect(viewfinder(window) == nil)
+            #expect(layer?.session == nil)
+        }
     }
 }

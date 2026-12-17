@@ -39,6 +39,7 @@ private enum SessionFailure {
 
 private final class RecordingSession: QRCaptureSession, @unchecked Sendable {
     let steps = Mutex<[SessionStep]>([])
+    var previewSession: AVCaptureSession?
     /// Delivered synchronously from `startRunning()`, in order.
     var payloads: [String?] = []
     var failing: SessionFailure?
@@ -133,6 +134,14 @@ private func captureError(_ body: () async throws -> String) async -> CaptureErr
         return error
     } catch {
         return .Failed(what: "an error that is not a CaptureError")
+    }
+}
+
+func previewScanner(session: AVCaptureSession) -> QRCodeScanner {
+    let recording = RecordingSession()
+    recording.previewSession = session
+    return QRCodeScanner(emitter: EventRecorder().emitter, authorization: FakeAuthorization(.authorized)) {
+        recording
     }
 }
 
