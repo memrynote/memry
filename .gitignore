@@ -122,3 +122,13 @@ buildServer.json
 # Built by apps/desktop/scripts/build-eventkit-helper.mjs on macOS only (#1405).
 apps/desktop/native/eventkit/bin/
 .reddit
+
+# Android Gradle caches, APK/AAR outputs and machine-local SDK location.
+apps/android/.gradle/
+apps/android/.kotlin/
+apps/android/**/build/
+apps/android/local.properties
+packages/kotlin/MemryCore/build/
+
+# Built by crates/memry-core/build-android.sh; the Kotlin sources are tracked.
+packages/kotlin/MemryCore/src/main/jniLibs/
