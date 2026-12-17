@@ -1,5 +1,5 @@
 //! The one write path from a Readwise book into the vault (`note-writer.ts`, D5, D6). Never
-//! rewrites text the user may have touched, never writes frontmatter after creation (D4), and
+//! rewrites text the user may have touched, writes frontmatter only to finish creation (D4), and
 //! writes nothing when the bytes would not change. A failure never stops a run: the book goes
 //! on the retry list and the outcome says why.
 
@@ -9,7 +9,7 @@ use serde_json::Map;
 use tokio_util::sync::CancellationToken;
 
 use super::highlights::{image_highlight_url, linked_highlight_ids};
-use super::images::{STAGING_FAILED, resolve_images, resolve_or_partial};
+use super::images::{InitialCover, resolve_with_cover};
 use super::library::Library;
 use super::plan_append::{PlanAppendOptions, plan_append};
 use super::plan_note::{BookPlan, NotePlan, PlanNoteOptions, plan_note};
@@ -26,7 +26,7 @@ use crate::notes::create::NewNoteFile;
 use crate::notes::update::NoteUpdateInput;
 use crate::notes::view::NoteView;
 use crate::web::extract::utils::date::iso_string;
-use crate::web::extract::utils::js::is_js_whitespace;
+use crate::web::extract::utils::js::{is_js_whitespace, trim as js_trim};
 
 const SCOPE: &str = "ReadwiseWriter";
 
@@ -253,7 +253,7 @@ impl Writer<'_> {
             ..
         } = &section
         {
-            let Some(images) = self.images(&note, &plan.image_urls)? else {
+            let Some(images) = self.images(book, &note, &plan.image_urls, false)? else {
                 return Ok(Outcome::Cancelled);
             };
             let next = self.replan(book, plan, &images)?;
@@ -290,8 +290,32 @@ impl Writer<'_> {
     }
 
     /// `None` once [`Self::cancel`] fires.
-    fn images(&self, note: &NoteView, urls: &[String]) -> Result<Option<SavedImages>, String> {
-        resolve_images(self.library, &note.id, &note.path, urls, self.cancel)
+    fn images(
+        &self,
+        book: &ReadwiseBook,
+        note: &NoteView,
+        urls: &[String],
+        creating: bool,
+    ) -> Result<Option<SavedImages>, String> {
+        let category = js_trim(book.category.as_deref().unwrap_or_default());
+        let url = book
+            .cover_image_url
+            .as_deref()
+            .filter(|url| !url.is_empty() && category.eq_ignore_ascii_case("articles"));
+        let cover = if creating {
+            url.map(InitialCover::OnPartial)
+        } else if url.is_some()
+            && !note.frontmatter.contains_key("cover")
+            && self
+                .state
+                .owes_cover(book.user_book_id, &note.id)
+                .map_err(text)?
+        {
+            url.map(InitialCover::Retry)
+        } else {
+            None
+        };
+        resolve_with_cover(self.library, &note.id, &note.path, urls, self.cancel, cover)
     }
 
     fn replan(
@@ -368,33 +392,8 @@ impl Writer<'_> {
             .map_err(text)?;
         // Images need the note to exist (D14): write the section again with them, and an
         // article's cover through `frontmatter`, the key the cover band owns.
-        let images = match resolve_or_partial(
-            self.library,
-            &created.id,
-            &created.path,
-            &plan.image_urls,
-            self.cancel,
-        ) {
-            Ok(Some(images)) => images,
-            Ok(None) => return Ok(Outcome::Cancelled),
-            Err(staged) => {
-                // Retry only rewrites the section. Keep the staged article cover now,
-                // without replaying the body or replacing a user-selected cover.
-                let article = plan.frontmatter.iter().any(|(key, value)| {
-                    *key == "category"
-                        && matches!(value, FrontmatterValue::Text(c) if c == "articles")
-                });
-                if article
-                    && let Some(url) = &book.cover_image_url
-                    && let Some(cover) = staged.save_cover(self.library, &created.id, url)
-                {
-                    self.library
-                        .notes
-                        .set_initial_cover(&self.library.open, created.id, cover)
-                        .map_err(text)?;
-                }
-                return Err(STAGING_FAILED.to_owned());
-            }
+        let Some(images) = self.images(book, &created, &plan.image_urls, true)? else {
+            return Ok(Outcome::Cancelled);
         };
         if images.is_empty() {
             return Ok(Outcome::Created(created.id));
@@ -428,7 +427,7 @@ impl Writer<'_> {
         note: &NoteView,
         options: UpsertOptions,
     ) -> Result<Outcome, String> {
-        let Some(images) = self.images(note, &plan.image_urls)? else {
+        let Some(images) = self.images(book, note, &plan.image_urls, false)? else {
             return Ok(Outcome::Cancelled);
         };
         let next = self.replan(book, plan, &images)?;
@@ -481,7 +480,7 @@ impl Writer<'_> {
                 wanted.push(url);
             }
         }
-        let Some(images) = self.images(note, &wanted)? else {
+        let Some(images) = self.images(book, note, &wanted, false)? else {
             return Ok(Outcome::Cancelled);
         };
         let created = iso_string(Some(note.created as f64)).map_err(text)?;

@@ -392,6 +392,9 @@ impl NotesService {
             precondition,
             source,
             |text| {
+                if edit.initial_cover.is_some() && open.vault.note_files().has_cover_decision(id)? {
+                    return Ok(None);
+                }
                 let listed = open
                     .vault
                     .note_files()

@@ -6,22 +6,27 @@ use super::*;
 
 #[test]
 fn a_partial_image_retry_recovers_the_article_cover() {
-    retry_article(Failure::Highlight, None);
+    retry_article(Failure::Highlight, CoverEdit::None);
 }
 
 #[test]
 fn a_partial_image_retry_keeps_the_users_cover() {
-    retry_article(Failure::Highlight, Some("wash:sage"));
+    retry_article(Failure::Highlight, CoverEdit::Choose);
 }
 
 #[test]
 fn retry_recovers_the_cover_after_highlight_staging_and_cover_copy_both_fail() {
-    retry_article(Failure::HighlightAndCoverCopy, None);
+    retry_article(Failure::HighlightAndCoverCopy, CoverEdit::None);
 }
 
 #[test]
 fn retry_keeps_a_cover_chosen_after_highlight_staging_and_cover_copy_both_fail() {
-    retry_article(Failure::HighlightAndCoverCopy, Some("wash:sage"));
+    retry_article(Failure::HighlightAndCoverCopy, CoverEdit::Choose);
+}
+
+#[test]
+fn retry_respects_a_cover_chosen_then_removed_while_the_copy_was_pending() {
+    retry_article(Failure::HighlightAndCoverCopy, CoverEdit::ChooseThenRemove);
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -30,7 +35,15 @@ enum Failure {
     HighlightAndCoverCopy,
 }
 
-fn retry_article(failure: Failure, user_cover: Option<&str>) {
+#[derive(PartialEq, Eq)]
+enum CoverEdit {
+    None,
+    Choose,
+    ChooseThenRemove,
+}
+
+fn retry_article(failure: Failure, edit_cover: CoverEdit) {
+    let user_cover = (edit_cover != CoverEdit::None).then_some("wash:sage");
     let v = vault(&[], Vec::new());
     let cover_url = format!("{}/img/cover.png", v.server_url);
     let figure_url = format!("{}/img/figure.png", v.server_url);
@@ -103,6 +116,16 @@ fn retry_article(failure: Failure, user_cover: Option<&str>) {
     assert!(!note.content.contains(&figure));
     if failure == Failure::HighlightAndCoverCopy {
         assert!(!note.frontmatter.contains_key("cover"));
+        if user_cover.is_none() {
+            let cancel = CancellationToken::new();
+            let stop = cancel.clone();
+            *v.image.lock().unwrap() = Some(Box::new(move || stop.cancel()));
+            assert!(v.run_with(&Unobserved, &cancel).cancelled);
+            *v.image.lock().unwrap() = None;
+            assert!(!v.note(1).frontmatter.contains_key("cover"));
+            assert_eq!(v.run().counts.failed, 1);
+            assert_eq!(v.state().retry_list().unwrap()[0].readwise_book_id, 1);
+        }
         fs::remove_dir(attachments.join(&cover)).unwrap();
         assert!(v.attachment_files(&note.id).is_empty());
     }
@@ -121,6 +144,20 @@ fn retry_article(failure: Failure, user_cover: Option<&str>) {
         ..NoteUpdateInput::default()
     };
     v.library.notes.update(&v.library.open, edit).unwrap();
+
+    if edit_cover == CoverEdit::ChooseThenRemove {
+        assert_eq!(v.note(1).frontmatter["cover"], "wash:sage");
+        let removal = NoteUpdateInput {
+            id: note.id.clone(),
+            frontmatter: Some(serde_json::Map::from_iter([(
+                "cover".to_owned(),
+                Value::Null,
+            )])),
+            ..NoteUpdateInput::default()
+        };
+        v.library.notes.update(&v.library.open, removal).unwrap();
+        assert!(!v.note(1).frontmatter.contains_key("cover"));
+    }
 
     let before = v._server.seen().len();
     let recovered = v.run();
@@ -142,6 +179,10 @@ fn retry_article(failure: Failure, user_cover: Option<&str>) {
     assert_eq!(updated.content.matches(&image).count(), 1);
     assert!(!updated.content.contains("readwise.io/open/12"));
     assert_eq!(fs::read(attachments.join(&figure)).unwrap(), PNG);
+    if edit_cover == CoverEdit::ChooseThenRemove {
+        assert!(!updated.frontmatter.contains_key("cover"));
+        return;
+    }
     let imported = format!("../../attachments/{}/{cover}", note.id);
     assert_eq!(
         updated.frontmatter.get("cover").and_then(Value::as_str),

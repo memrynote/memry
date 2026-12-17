@@ -22,6 +22,12 @@ pub(crate) const JOURNAL_PENDING: &str = "journalPending";
 
 const SCOPE: &str = "ReadwiseState";
 
+const COVER_COPY_FAILED: &str = "Could not copy the initial Readwise cover for note ";
+
+pub(super) fn cover_copy_failed(note_id: &str) -> String {
+    format!("{COVER_COPY_FAILED}{note_id}")
+}
+
 /// A book the next run fetches by id (`RetryEntry`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -162,7 +168,15 @@ impl RunState {
         })
     }
 
-    /// `addRetry`: lists the book, or bumps its attempts and reason when it is listed.
+    pub(super) fn owes_cover(&self, book_id: i64, note_id: &str) -> Result<bool, StorageError> {
+        Ok(self.retry_list()?.iter().any(|entry| {
+            entry.readwise_book_id == book_id
+                && entry.reason.strip_prefix(COVER_COPY_FAILED) == Some(note_id)
+        }))
+    }
+
+    /// A later cancellation, busy note or staging error must not erase the original
+    /// copy failure. Only that reason authorizes finishing creation on the same note.
     pub fn add_retry(&self, book_id: i64, reason: &str) -> Result<(), StorageError> {
         let mut list = self.retry_list()?;
         match list
@@ -170,7 +184,11 @@ impl RunState {
             .find(|entry| entry.readwise_book_id == book_id)
         {
             Some(entry) => {
-                entry.reason = reason.to_owned();
+                if !entry.reason.starts_with(COVER_COPY_FAILED)
+                    || reason.starts_with(COVER_COPY_FAILED)
+                {
+                    entry.reason = reason.to_owned();
+                }
                 entry.attempts = entry.attempts.saturating_add(1);
             }
             None => list.push(RetryEntry {

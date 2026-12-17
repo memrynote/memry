@@ -10,13 +10,13 @@ use tokio_util::sync::CancellationToken;
 use super::client::cancellable;
 use super::image_staging::ImageJob;
 use super::library::Library;
+use super::run_state::cover_copy_failed;
 use super::types::SavedImages;
 use crate::attachments::{self, relative_ref};
 use crate::vault::layout::ATTACHMENTS_DIR;
 
 const SCOPE: &str = "ReadwiseImages";
-pub(super) const STAGING_FAILED: &str =
-    "Could not stage Readwise images. Check temporary storage and retry.";
+const STAGING_FAILED: &str = "Could not stage Readwise images. Check temporary storage and retry.";
 
 /// `imageFileStem`: `rw-` and the first 16 hex digits of the SHA-256 of the URL's UTF-8 bytes.
 pub fn image_file_stem(url: &str) -> String {
@@ -45,20 +45,29 @@ pub(crate) fn resolve_images(
     urls: &[String],
     cancel: &CancellationToken,
 ) -> Result<Option<SavedImages>, String> {
-    resolve_or_partial(library, note_id, note_path, urls, cancel)
-        .map_err(|_| STAGING_FAILED.to_owned())
+    resolve_with_cover(library, note_id, note_path, urls, cancel, None)
 }
 
-/// Only creation can use a partially staged batch: an article cover is written once.
-pub(super) fn resolve_or_partial(
+pub(super) enum InitialCover<'a> {
+    OnPartial(&'a str),
+    Retry(&'a str),
+}
+
+pub(super) fn resolve_with_cover(
     library: &Library,
     note_id: &str,
     note_path: &str,
     urls: &[String],
     cancel: &CancellationToken,
-) -> Result<Option<SavedImages>, StagedImages> {
+    cover: Option<InitialCover<'_>>,
+) -> Result<Option<SavedImages>, String> {
     let mut resolved = SavedImages::new();
-    if urls.is_empty() {
+    // An append normally downloads only new highlights, not the book's cover.
+    let extra = match cover {
+        Some(InitialCover::Retry(url)) if !urls.iter().any(|u| u == url) => Some(url.to_owned()),
+        _ => None,
+    };
+    if urls.is_empty() && extra.is_none() {
         return Ok(Some(resolved));
     }
     let existing = attachments::list(&library.open, note_id).unwrap_or_else(|error| {
@@ -70,7 +79,7 @@ pub(super) fn resolve_or_partial(
         Vec::new()
     });
     let mut missing = Vec::new();
-    for url in urls {
+    for url in urls.iter().chain(&extra) {
         let prefix = format!("{}.", image_file_stem(url));
         match existing
             .iter()
@@ -83,11 +92,47 @@ pub(super) fn resolve_or_partial(
             None => missing.push(url.clone()),
         }
     }
-    let Some(staged) = stage_images(library, &missing, cancel, note_id) else {
+    let Some(mut staged) = stage_images(library, &missing, cancel, note_id) else {
         return Ok(None);
     };
+    if cancel.is_cancelled() {
+        return Ok(None);
+    }
+    // A partial creation can still keep its cover. On retry, wait for the
+    // whole batch so another staging failure leaves the note alone.
+    let initial = match cover {
+        Some(InitialCover::OnPartial(url)) if staged.storage_failed => Some(url),
+        Some(InitialCover::Retry(url)) if !staged.storage_failed => Some(url),
+        _ => None,
+    };
+    if let Some(url) = initial {
+        if let Some(index) = staged.files.iter().position(|(file, _)| file == url) {
+            let (url, name) = staged.files.remove(index);
+            let path = staged.save_one(library, note_id, &name).map_err(|reason| {
+                tracing::warn!(
+                    scope = SCOPE,
+                    note_id,
+                    "could not copy the staged cover: {reason}"
+                );
+                cover_copy_failed(note_id)
+            })?;
+            resolved.insert(url, path);
+        }
+        if let Some(path) = resolved.get(url) {
+            if cancel.is_cancelled() {
+                return Ok(None);
+            }
+            if matches!(cover, Some(InitialCover::Retry(_))) && library.busy(note_id, false) {
+                return Err("note-open".to_owned());
+            }
+            library
+                .notes
+                .set_initial_cover(&library.open, note_id.to_owned(), path.clone())
+                .map_err(|error| error.to_string())?;
+        }
+    }
     if staged.storage_failed {
-        return Err(staged);
+        return Err(STAGING_FAILED.to_owned());
     }
     resolved.extend(save_staged(library, note_id, staged));
     Ok(Some(resolved))
@@ -172,14 +217,16 @@ pub(crate) fn stage_images(
 }
 
 impl StagedImages {
-    pub(super) fn save_cover(
-        mut self,
-        library: &Library,
-        note_id: &str,
-        url: &str,
-    ) -> Option<String> {
-        self.files.retain(|(staged, _)| staged == url);
-        save_staged(library, note_id, self).remove(url)
+    fn save_one(&self, library: &Library, note_id: &str, name: &str) -> Result<String, String> {
+        let dir = self.dir.as_ref().ok_or(STAGING_FAILED)?;
+        let bytes = fs::read(dir.path().join(name)).map_err(|error| error.to_string())?;
+        let note_path = attachments::writable_note(&library.open, note_id)
+            .map_err(|error| error.to_string())?
+            .ok_or_else(|| "the note has no file".to_owned())?;
+        let saved =
+            attachments::save_exact(&library.open.path, note_id, Some(&note_path), name, &bytes)
+                .map_err(|error| error.to_string())?;
+        Ok(saved.path)
     }
 }
 
@@ -187,12 +234,8 @@ impl StagedImages {
 /// cannot be saved is logged and left out of the map.
 pub(crate) fn save_staged(library: &Library, note_id: &str, staged: StagedImages) -> SavedImages {
     let mut saved = SavedImages::new();
-    let Some(dir) = &staged.dir else {
-        return saved;
-    };
     for (url, name) in &staged.files {
-        let bytes = fs::read(dir.path().join(name)).map_err(|error| error.to_string());
-        match bytes.and_then(|bytes| save_image(library, note_id, name, &bytes)) {
+        match staged.save_one(library, note_id, name) {
             Ok(path) => {
                 saved.insert(url.clone(), path);
             }
@@ -204,18 +247,4 @@ pub(crate) fn save_staged(library: &Library, note_id: &str, staged: StagedImages
         }
     }
     saved
-}
-
-fn save_image(
-    library: &Library,
-    note_id: &str,
-    name: &str,
-    bytes: &[u8],
-) -> Result<String, String> {
-    let note_path = attachments::writable_note(&library.open, note_id)
-        .map_err(|error| error.to_string())?
-        .ok_or_else(|| "the note has no file".to_owned())?;
-    let saved = attachments::save_exact(&library.open.path, note_id, Some(&note_path), name, bytes)
-        .map_err(|error| error.to_string())?;
-    Ok(saved.path)
 }
