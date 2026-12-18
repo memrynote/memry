@@ -1,0 +1,411 @@
+name: A7 Electron service diagnostic only
+on:
+  push:
+    branches: [proof/a7-electron-diag-7f4d833e-0e0dbf90]
+permissions:
+  contents: read
+jobs:
+  service:
+    if: github.repository == 'memrynote/memry' && github.event.created && !github.event.deleted && !github.event.forced && github.run_attempt == 1
+    runs-on: macos-15
+    timeout-minutes: 110
+    env:
+      PIN: 7f4d833eefd2c21aff4d692dd01f8b4c64211908
+      SKIP_ELECTRON_REBUILD: '1'
+      ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+      pnpm_config_verify_deps_before_run: 'false'
+    steps:
+      - name: Require public repository and GitHub-hosted runner before checkout
+        shell: bash
+        run: |
+          test '${{ runner.environment }}' = github-hosted
+          test '${{ github.event.repository.visibility }}' = public
+      - uses: actions/checkout@v6
+        with:
+          ref: 7f4d833eefd2c21aff4d692dd01f8b4c64211908
+          persist-credentials: false
+      - name: Require fresh GitHub ARM64 runner
+        shell: bash
+        run: |
+          test "$RUNNER_OS:$RUNNER_ARCH" = macOS:ARM64
+          test "$(git rev-parse HEAD)" = "$PIN"
+          test "$(uname -m)" = arm64
+          test "$(sw_vers -productVersion | cut -d. -f1)" = 15
+          for p in "$HOME/Library/Application Support/"{memrynote,@memry/desktop,com.memrynote.memry} "$HOME/Documents/Memry"; do
+            [[ ! -e "$p" && ! -L "$p" ]] || exit 1
+          done
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - uses: ./.github/actions/setup-pnpm
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: '1.98.1'
+      - name: Public dependencies and Node ABI (no Electron or Keytar)
+        shell: bash
+        run: |
+          set -eu
+          exec 2>/dev/null
+          trap 'printf "::error::A7 failed at %s\n" "$stage"' ERR
+          stage="install"
+          test "$(pnpm --version)" = 11.5.2
+          pnpm install --frozen-lockfile --ignore-scripts >/dev/null 2>&1
+          stage="node-abi"
+          test "$(node -p 'process.versions.node.split(".")[0]')" = 24
+          test "$(node -p 'process.arch')" = arm64
+          headers=$(node -p 'require("node:path").resolve(process.execPath,"../..")')
+          test -f "$headers/include/node/node.h"
+          gyp="$PWD/node_modules/.pnpm/node-gyp@12.2.0/node_modules/node-gyp/bin/node-gyp.js"
+          cache="apps/desktop/node_modules/.native-cache/darwin-arm64-node-abi$(node -p 'process.versions.modules')"
+          test ! -e "$cache"
+          test -f "$gyp"
+          test "$(node -p 'process.versions.modules')" = 137
+          for id in better-sqlite3@12.11.1 classic-level@1.4.1 classic-level@3.0.0; do
+            stage="build-$id"
+            dir="node_modules/.pnpm/$id/node_modules/${id%@*}"
+            test -f "$dir/binding.gyp"
+            (cd "$dir" && node "$gyp" rebuild --nodedir="$headers") >/dev/null
+            mkdir -p "$cache/$dir"
+            cp "$dir"/build/Release/*.node "$cache/$dir/"
+          done
+          touch "$cache/.complete"
+          stage=seed-tool
+          (cd crates && cargo build --locked --release -p xtask) >/dev/null
+          git diff --quiet HEAD
+      - name: Verify overlay and diagnose one isolated Electron producer
+        shell: bash
+        run: |
+          set -euo pipefail
+          exec 2>/dev/null
+          stage="sandbox-setup"
+          d=''
+          finish() {
+            status=$?
+            if [[ $status != 0 ]]; then printf "::error::A7 failed at %s\n" "$stage"; fi
+            if [[ -n "$d" ]]; then rm -rf -- "$d" || exit 1; fi
+            exit "$status"
+          }
+          trap finish EXIT
+          umask 077
+          d=$(mktemp -d "$RUNNER_TEMP/a7.XXXXXXXX")
+          mkdir "$d/home" "$d/tmp" "$d/data" "$d/profile"
+          stage=overlay
+          mkdir "$d/trust"
+          base64 -D > "$d/trust/overlay.patch" <<'PATCH'
+          ZGlmZiAtLWdpdCBhL2FwcHMvZGVza3RvcC9zcmMvbWFpbi9zeW5jL2ZpcnN0LXN5bmMtcGVyZi5p
+          bnRlZ3JhdGlvbi50ZXN0LnRzIGIvYXBwcy9kZXNrdG9wL3NyYy9tYWluL3N5bmMvZmlyc3Qtc3lu
+          Yy1wZXJmLmludGVncmF0aW9uLnRlc3QudHMKaW5kZXggOTg0MjczOTAwYTg1NzRjODYyZmVlNmU5
+          M2EzNzkzNWVjZGRlYzZjMS4uODYwMmJlZWY4ZGRmNWEwN2ZjM2FjNGE4NzAzZWJiMmQ2YmFkY2Ex
+          NiAxMDA2NDQKLS0tIGEvYXBwcy9kZXNrdG9wL3NyYy9tYWluL3N5bmMvZmlyc3Qtc3luYy1wZXJm
+          LmludGVncmF0aW9uLnRlc3QudHMKKysrIGIvYXBwcy9kZXNrdG9wL3NyYy9tYWluL3N5bmMvZmly
+          c3Qtc3luYy1wZXJmLmludGVncmF0aW9uLnRlc3QudHMKQEAgLTIzMyw2ICsyMzMsMTIgQEAgaW1w
+          b3J0IHsgYWRvcHRWYXVsdExvY2FsbHkgfSBmcm9tICcuL3ZhdWx0LWFkb3B0aW9uJwogCiB0eXBl
+          IERldmljZSA9IHsgZGV2aWNlSWQ6IHN0cmluZzsgc2lnbmluZzogeyBwdWJsaWNLZXk6IFVpbnQ4
+          QXJyYXk7IHByaXZhdGVLZXk6IFVpbnQ4QXJyYXkgfSB9CiAKK2NvbnN0IGRpYWc6IHsKKyAgYXQo
+          bGFiZWw6IHN0cmluZyk6IHZvaWQKKyAgZmFpbChsYWJlbD86IHN0cmluZyk6IHZvaWQKKyAgZ3Vh
+          cmQod29yazogKCkgPT4gUHJvbWlzZTx2b2lkPik6ICgpID0+IFByb21pc2U8dm9pZD4KK30gPSBj
+          cmVhdGVSZXF1aXJlKGltcG9ydC5tZXRhLnVybCkoJy4uLy4uLy4uLy4uLy4uL3NjcmlwdHMvcGVy
+          Zi9hNy1kaWFnLmNqcycpCisKIGNvbnN0IFJVTlMgPSAzCiBjb25zdCBFWFBFQ1RFRF9OT1RFUyA9
+          IDEwMDAKIGNvbnN0IFBPTExfTVMgPSAxMDAKQEAgLTI0OSw3ICsyNTUsMTAgQEAgY29uc3QgV09S
+          S0VSUyA9IHsgJ3N5bmMtd29ya2VyJzogJ3dvcmtlci50cycsICdjb252ZXJ0ZXItd29ya2VyJzog
+          J2NvbnZlcnRlci13b3IKIGFmdGVyQWxsKGFzeW5jICgpID0+IHsKICAgaWYgKHNhdmVkVXJsID09
+          PSB1bmRlZmluZWQpIGRlbGV0ZSBwcm9jZXNzLmVudi5TWU5DX1NFUlZFUl9VUkwKICAgZWxzZSBw
+          cm9jZXNzLmVudi5TWU5DX1NFUlZFUl9VUkwgPSBzYXZlZFVybAotICBpZiAoYmVuY2gucm9vdCkg
+          YXdhaXQgcm0oYmVuY2gucm9vdCwgeyByZWN1cnNpdmU6IHRydWUsIGZvcmNlOiB0cnVlIH0pCisg
+          IGlmIChiZW5jaC5yb290KSBhd2FpdCBybShiZW5jaC5yb290LCB7IHJlY3Vyc2l2ZTogdHJ1ZSwg
+          Zm9yY2U6IHRydWUgfSkuY2F0Y2goKGVycm9yKSA9PiB7CisgICAgZGlhZy5mYWlsKCdiZW5jaC1j
+          bGVhbnVwJykKKyAgICB0aHJvdyBlcnJvcgorICB9KQogfSkKIAogLyoqIEVhY2ggd29ya2VyIGFz
+          IG9uZSBDb21tb25KUyBmaWxlLCBpdHMgZGVwZW5kZW5jaWVzIGJ1bmRsZWQgaW4sIGFzIHRoZSBh
+          cHAgYnVpbGQgbWFrZXMgaXQuICovCkBAIC00MTQsMTIgKzQyMywxNSBAQCBmdW5jdGlvbiBzZXR0
+          bGVkKCk6IGJvb2xlYW4gewogfQogCiBhc3luYyBmdW5jdGlvbiBwdXNoQmVuY2hWYXVsdCgpOiBQ
+          cm9taXNlPHZvaWQ+IHsKKyAgZGlhZy5hdCgnYS1pbmRleCcpCiAgIGF3YWl0IHVudGlsKAogICAg
+          ICdBIGluZGV4aW5nIHRoZSBiZW5jaCB2YXVsdCcsCiAgICAgUFVTSF9ERUFETElORV9NUywKICAg
+          ICAoKSA9PiBtYXJrZG93bk5vdGVzKCkgPT09IEVYUEVDVEVEX05PVEVTCiAgICkKKyAgZGlhZy5h
+          dCgnYS1zdGFydCcpCiAgIGF3YWl0IHN0YXJ0U3luY1J1bnRpbWUoKQorICBkaWFnLmF0KCdhLWRy
+          YWluJykKICAgYXdhaXQgdW50aWwoCiAgICAgJ0EgY29uZmlybWluZyBhbGwgcmVjb3JkIGFuZCBi
+          b2R5IHB1c2hlcycsCiAgICAgUFVTSF9ERUFETElORV9NUywKQEAgLTQ1OSw4ICs0NzEsOSBAQCBm
+          dW5jdGlvbiBiZWdpbkRldmljZSgpOiB2b2lkIHsKICAgYmVuY2guZWxldmF0ZWQgPSBmYWxzZQog
+          fQogCi1mdW5jdGlvbiB2ZXJpZnlXb3JrZXJzKCk6IHZvaWQgeworZnVuY3Rpb24gdmVyaWZ5V29y
+          a2VycyhkZXZpY2U/OiAnYScgfCAnYicpOiB2b2lkIHsKICAgZm9yIChjb25zdCBlbnRyeSBvZiBP
+          YmplY3Qua2V5cyhXT1JLRVJTKSkgeworICAgIGlmIChkZXZpY2UpIGRpYWcuYXQoYCR7ZGV2aWNl
+          fS0ke2VudHJ5ID09PSAnc3luYy13b3JrZXInID8gJ3N5bmMnIDogJ2NvbnZlcnRlcid9YCkKICAg
+          ICBpZiAoIWJlbmNoLnJlYWR5LmhhcyhgJHtlbnRyeX0uanNgKSkgdGhyb3cgbmV3IEVycm9yKGAk
+          e2VudHJ5fSB1bmF2YWlsYWJsZSBmb3IgdGhpcyBkZXZpY2VgKQogICB9CiB9CkBAIC01MTYsNyAr
+          NTI5LDggQEAgaXQuc2tpcElmKHByb2Nlc3MuZW52Lk1FTVJZX1BFUkZfU1lOQyA9PT0gJzEnKSgK
+          IGRlc2NyaWJlLnNraXBJZihwcm9jZXNzLmVudi5NRU1SWV9QRVJGX1NZTkMgIT09ICcxJykoCiAg
+          ICdmaXJzdCBzeW5jIG9mIHRoZSBiZW5jaCB2YXVsdCwgRWxlY3Ryb24nLAogICAoKSA9PiB7Ci0g
+          ICAgaXQoJ3dyaXRlcyB0aGUgbWVkaWFuIG9mIHRocmVlIGZyZXNoLWRldmljZSBmaXJzdCBzeW5j
+          cycsIGFzeW5jICgpID0+IHsKKyAgICBpdCgnd3JpdGVzIHRoZSBtZWRpYW4gb2YgdGhyZWUgZnJl
+          c2gtZGV2aWNlIGZpcnN0IHN5bmNzJywgZGlhZy5ndWFyZChhc3luYyAoKSA9PiB7CisgICAgICBk
+          aWFnLmF0KCdiZW5jaC1zZXR1cCcpCiAgICAgICBjb25zdCBiZW5jaFZhdWx0ID0gcHJvY2Vzcy5l
+          bnYuTUVNUllfQkVOQ0hfVkFVTFQKICAgICAgIGNvbnN0IG91dCA9IHByb2Nlc3MuZW52Lk1FTVJZ
+          X1NZTkNfUEFTU19PVVQKICAgICAgIGlmICghYmVuY2hWYXVsdCB8fCAhb3V0KSB0aHJvdyBuZXcg
+          RXJyb3IoJ3NldCBNRU1SWV9CRU5DSF9WQVVMVCBhbmQgTUVNUllfU1lOQ19QQVNTX09VVCcpCkBA
+          IC01MjgsMTYgKzU0MiwyMCBAQCBkZXNjcmliZS5za2lwSWYocHJvY2Vzcy5lbnYuTUVNUllfUEVS
+          Rl9TWU5DICE9PSAnMScpKAogICAgICAgLy8gb3hsaW50LWRpc2FibGUtbmV4dC1saW5lIGltcG9y
+          dC9uby1uYW1lZC1hcy1kZWZhdWx0LW1lbWJlciAtLSBsaWJzb2RpdW0gYXR0YWNoZXMgaXRzIEFQ
+          SSB0byB0aGUgZGVmYXVsdCBleHBvcnQKICAgICAgIGF3YWl0IHNvZGl1bS5yZWFkeQogICAgICAg
+          YmVuY2gucm9vdCA9IGF3YWl0IG1rZHRlbXAocGF0aC5qb2luKG9zLnRtcGRpcigpLCAnbWVtcnkt
+          c3luYy1wYXNzLScpKQorICAgICAgZGlhZy5hdCgnd29ya2VyLWJ1bmRsZScpCiAgICAgICBhd2Fp
+          dCBidWlsZFdvcmtlcnMoKQorICAgICAgZGlhZy5hdCgnc2VydmVyLXN0YXJ0JykKICAgICAgIGNv
+          bnN0IG1vZCA9IGF3YWl0IGltcG9ydCgnQG1lbXJ5L3N5bmMtaGFybmVzcy9zaW11bGF0ZWQtc2Vy
+          dmVyJykKIAogICAgICAgY29uc3QgcnVuczogQXJyYXk8eyBwYXNzTXM6IG51bWJlcjsgbm90ZXNQ
+          cmVzZW50OiBudW1iZXIgfT4gPSBbXQogICAgICAgZm9yIChsZXQgcnVuID0gMTsgcnVuIDw9IFJV
+          TlM7IHJ1biArPSAxKSB7CisgICAgICAgIGRpYWcuYXQoJ3NlcnZlci1zdGFydCcpCiAgICAgICAg
+          IGNvbnN0IHNlcnZlciA9IG5ldyBtb2QuU2ltdWxhdGVkU2VydmVyKCkKICAgICAgICAgLy8gUHJv
+          ZHVjdGlvbiBjb25maWd1cmVzIGJvb3RzdHJhcCBzZXNzaW9ucywgdGhlIGZyZXNoIGRldmljZSdz
+          IHdpZGVyIHJhdGUgY2VpbGluZ3MuCiAgICAgICAgIGF3YWl0IHNlcnZlci5zdGFydCh7IGJpbmRp
+          bmdzOiB7IEJPT1RTVFJBUF9TRVNTSU9OX0hNQUNfS0VZOiBCT09UU1RSQVBfS0VZIH0gfSkKICAg
+          ICAgICAgcHJvY2Vzcy5lbnYuU1lOQ19TRVJWRVJfVVJMID0gKGF3YWl0IHNlcnZlci5nZXREaXJl
+          Y3RVcmwoKSkub3JpZ2luCiAgICAgICAgIHRyeSB7CisgICAgICAgICAgZGlhZy5hdCgnYS1zZXR1
+          cCcpCiAgICAgICAgICAgY29uc3QgdXNlcklkID0gYXdhaXQgc2VlZFVzZXIoc2VydmVyKQogICAg
+          ICAgICAgIGNvbnN0IG1hc3RlcktleSA9IHNvZGl1bS5yYW5kb21ieXRlc19idWYoMzIpCiAKQEAg
+          LTU1MiwxMyArNTcwLDE4IEBAIGRlc2NyaWJlLnNraXBJZihwcm9jZXNzLmVudi5NRU1SWV9QRVJG
+          X1NZTkMgIT09ICcxJykoCiAgICAgICAgICAgYXdhaXQgc2lnbkluKHNlcnZlciwgdXNlcklkLCBh
+          d2FpdCBzZWVkRGV2aWNlKHNlcnZlciwgdXNlcklkLCAnYScpLCBtYXN0ZXJLZXkpCiAgICAgICAg
+          ICAgYmVnaW5EZXZpY2UoKQogICAgICAgICAgIGF3YWl0IHB1c2hCZW5jaFZhdWx0KCkKKyAgICAg
+          ICAgICBkaWFnLmF0KCdhLWJyaWRnZScpCiAgICAgICAgICAgZXhwZWN0KGdldEFjdGl2ZVJ1bnRp
+          bWUoKT8ud29ya2VyQnJpZGdlLmlzUnVubmluZykudG9CZSh0cnVlKQotICAgICAgICAgIHZlcmlm
+          eVdvcmtlcnMoKQorICAgICAgICAgIHZlcmlmeVdvcmtlcnMoJ2EnKQorICAgICAgICAgIGRpYWcu
+          YXQoJ2EtYm9keScpCiAgICAgICAgICAgY29uc3Qgc291cmNlID0gYXdhaXQgY29udGVudHMoKQog
+          ICAgICAgICAgIGNvbnNvbGUubG9nKGBBIHB1c2hlZCBhbmQgdmVyaWZpZWQgJHtzb3VyY2Uuc2l6
+          ZX0gbm90ZXNgKQorICAgICAgICAgIGRpYWcuYXQoJ2EtY2xvc2UnKQogICAgICAgICAgIGF3YWl0
+          IGNsb3NlVmF1bHQoKQogCisgICAgICAgICAgZGlhZy5hdCgnYS1zbmFwc2hvdHMnKQogICAgICAg
+          ICAgIGV4cGVjdChhd2FpdCBzZXJ2ZXIuc25hcHNob3R0ZWROb3Rlcyh1c2VySWQsIHZhdWx0SWQp
+          KS50b0VxdWFsKFsuLi5zb3VyY2Uua2V5cygpXSkKKyAgICAgICAgICBkaWFnLmF0KCdiLXNldHVw
+          JykKICAgICAgICAgICBjb25zdCB2YXVsdEIgPSBwYXRoLmpvaW4oYmVuY2gucm9vdCwgYHJ1bi0k
+          e3J1bn1gLCAnYicpCiAgICAgICAgICAgYXdhaXQgbWtkaXIodmF1bHRCLCB7IHJlY3Vyc2l2ZTog
+          dHJ1ZSB9KQogICAgICAgICAgIGF3YWl0IG9wZW5TaWduZWRPdXQodmF1bHRCKQpAQCAtNTY2LDEz
+          ICs1ODksMTggQEAgZGVzY3JpYmUuc2tpcElmKHByb2Nlc3MuZW52Lk1FTVJZX1BFUkZfU1lOQyAh
+          PT0gJzEnKSgKICAgICAgICAgICBhd2FpdCBzaWduSW4oc2VydmVyLCB1c2VySWQsIGF3YWl0IHNl
+          ZWREZXZpY2Uoc2VydmVyLCB1c2VySWQsICdiJyksIG1hc3RlcktleSkKIAogICAgICAgICAgIGJl
+          Z2luRGV2aWNlKCkKKyAgICAgICAgICBkaWFnLmF0KCdiLXN0YXJ0JykKICAgICAgICAgICBjb25z
+          dCBzdGFydGVkID0gcGVyZm9ybWFuY2Uubm93KCkKICAgICAgICAgICBhd2FpdCBzdGFydFN5bmNS
+          dW50aW1lKCkKKyAgICAgICAgICBkaWFnLmF0KCdiLWlkbGUnKQogICAgICAgICAgIGF3YWl0IHVu
+          dGlsKCdCIGFwcGx5aW5nIHRoZSBiZW5jaCB2YXVsdCBhbmQgZHJhaW5pbmcgcHVzaGVzJywgUFVM
+          TF9ERUFETElORV9NUywgc2V0dGxlZCkKICAgICAgICAgICBjb25zdCBwYXNzTXMgPSBwZXJmb3Jt
+          YW5jZS5ub3coKSAtIHN0YXJ0ZWQKKyAgICAgICAgICBkaWFnLmF0KCdiLWJvb3RzdHJhcCcpCiAg
+          ICAgICAgICAgZXhwZWN0KGJlbmNoLmVsZXZhdGVkKS50b0JlKHRydWUpCisgICAgICAgICAgZGlh
+          Zy5hdCgnYi1icmlkZ2UnKQogICAgICAgICAgIGV4cGVjdChnZXRBY3RpdmVSdW50aW1lKCk/Lndv
+          cmtlckJyaWRnZS5pc1J1bm5pbmcpLnRvQmUodHJ1ZSkKLSAgICAgICAgICB2ZXJpZnlXb3JrZXJz
+          KCkKKyAgICAgICAgICB2ZXJpZnlXb3JrZXJzKCdiJykKKyAgICAgICAgICBkaWFnLmF0KCdiLWJv
+          ZHknKQogICAgICAgICAgIGNvbnN0IHJlY2VpdmVkID0gYXdhaXQgY29udGVudHMoKQogICAgICAg
+          ICAgIGZvciAoY29uc3QgW2lkLCBib2R5XSBvZiBzb3VyY2UpIHsKICAgICAgICAgICAgIGNvbnN0
+          IGNvcHkgPSByZWNlaXZlZC5nZXQoaWQpCkBAIC01ODAsNiArNjA4LDcgQEAgZGVzY3JpYmUuc2tp
+          cElmKHByb2Nlc3MuZW52Lk1FTVJZX1BFUkZfU1lOQyAhPT0gJzEnKSgKICAgICAgICAgICAgICAg
+          dGhyb3cgbmV3IEVycm9yKCdSZWNlaXZlZCBub3RlIGlkZW50aXR5LCBwYXRoIG9yIGJvZHkgZGlm
+          ZmVycycpCiAgICAgICAgICAgICB9CiAgICAgICAgICAgfQorICAgICAgICAgIGRpYWcuYXQoJ2It
+          ZGlzaycpCiAgICAgICAgICAgZm9yIChjb25zdCBmaWxlIG9mIGV4cGVjdGVkLmtleXMoKSkgewog
+          ICAgICAgICAgICAgY29uc3QgdGV4dCA9IGF3YWl0IHJlYWRGaWxlKHBhdGguam9pbih2YXVsdEIs
+          IGZpbGUpLCAndXRmOCcpCiAgICAgICAgICAgICBleHBlY3QodGV4dC5yZXBsYWNlKC9eLS0tXHI/
+          XG5bXHNcU10qP1xyP1xuLS0tXHI/XG4/LywgJycpLnRyaW0oKSkubm90LnRvQmUoJycpCkBAIC01
+          ODksMTUgKzYxOCwyNCBAQCBkZXNjcmliZS5za2lwSWYocHJvY2Vzcy5lbnYuTUVNUllfUEVSRl9T
+          WU5DICE9PSAnMScpKAogICAgICAgICAgIGNvbnNvbGUubG9nKAogICAgICAgICAgICAgYEIncyBm
+          aXJzdCBzeW5jLCBydW4gJHtydW59OiAke25vdGVzUHJlc2VudH0gbm90ZXMgaW4gJHtwYXNzTXMu
+          dG9GaXhlZCgwKX0gbXNgCiAgICAgICAgICAgKQorICAgICAgICB9IGNhdGNoIChlcnJvcikgewor
+          ICAgICAgICAgIGRpYWcuZmFpbCgpCisgICAgICAgICAgdGhyb3cgZXJyb3IKICAgICAgICAgfSBm
+          aW5hbGx5IHsKICAgICAgICAgICB0cnkgeworICAgICAgICAgICAgZGlhZy5hdCgndmF1bHQtY2xv
+          c2UnKQogICAgICAgICAgICAgYXdhaXQgY2xvc2VWYXVsdCgpCisgICAgICAgICAgfSBjYXRjaCAo
+          ZXJyb3IpIHsKKyAgICAgICAgICAgIGRpYWcuZmFpbCgpCisgICAgICAgICAgICB0aHJvdyBlcnJv
+          cgogICAgICAgICAgIH0gZmluYWxseSB7CisgICAgICAgICAgICBkaWFnLmF0KCdzZXJ2ZXItc3Rv
+          cCcpCiAgICAgICAgICAgICBhd2FpdCBzZXJ2ZXIuc3RvcCgpCiAgICAgICAgICAgfQogICAgICAg
+          ICB9CiAgICAgICB9CiAKKyAgICAgIGRpYWcuYXQoJ3JlcG9ydC13cml0ZScpCiAgICAgICBjb25z
+          dCByZXBvcnQgPSB7CiAgICAgICAgIHByb2R1Y2VyOiAnc3luYy1wYXNzJywKICAgICAgICAgc2lk
+          ZTogJ2VsZWN0cm9uJywKQEAgLTYwNyw2ICs2NDUsNiBAQCBkZXNjcmliZS5za2lwSWYocHJvY2Vz
+          cy5lbnYuTUVNUllfUEVSRl9TWU5DICE9PSAnMScpKAogICAgICAgfQogICAgICAgYXdhaXQgbWtk
+          aXIocGF0aC5kaXJuYW1lKHBhdGgucmVzb2x2ZShvdXQpKSwgeyByZWN1cnNpdmU6IHRydWUgfSkK
+          ICAgICAgIGF3YWl0IHdyaXRlRmlsZShvdXQsIGAke0pTT04uc3RyaW5naWZ5KHJlcG9ydCwgbnVs
+          bCwgMil9XG5gKQotICAgIH0sIDNfNDgwXzAwMCkKKyAgICB9KSwgM180ODBfMDAwKQogICB9CiAp
+          CmRpZmYgLS1naXQgYS9zY3JpcHRzL3BlcmYvYTctZGlhZy5janMgYi9zY3JpcHRzL3BlcmYvYTct
+          ZGlhZy5janMKbmV3IGZpbGUgbW9kZSAxMDA2NDQKaW5kZXggMDAwMDAwMDAwMDAwMDAwMDAwMDAw
+          MDAwMDAwMDAwMDAwMDAwMDAwMC4uNmQ1N2RhOGY3NTY2NjNiOTQ5NmRiNzA2YTM0ZWU3OWQ5YmQ4
+          M2NkZAotLS0gL2Rldi9udWxsCisrKyBiL3NjcmlwdHMvcGVyZi9hNy1kaWFnLmNqcwpAQCAtMCww
+          ICsxLDc5IEBACisndXNlIHN0cmljdCcKK2NvbnN0IGZzID0gcmVxdWlyZSgnbm9kZTpmcycpCitj
+          b25zdCBsYWJlbHMgPSBuZXcgU2V0KFsKKyAgJ2dyb3VwLWNsZWFudXAnLAorICAnc2VlZCcsCisg
+          ICdhYmktcHJlcGFyZScsCisgICd2aXRlc3QtY2hpbGQnLAorICAncmVwb3J0LWNoZWNrJywKKyAg
+          J3JlcG9ydC1wdWJsaXNoJywKKyAgJ3NjcmF0Y2gtY2xlYW51cCcsCisgICdiZW5jaC1jbGVhbnVw
+          JywKKyAgJ2EtaW5kZXgnLAorICAnYS1zdGFydCcsCisgICdhLWRyYWluJywKKyAgJ2JlbmNoLXNl
+          dHVwJywKKyAgJ3dvcmtlci1idW5kbGUnLAorICAnc2VydmVyLXN0YXJ0JywKKyAgJ2Etc2V0dXAn
+          LAorICAnYS1icmlkZ2UnLAorICAnYS1zeW5jJywKKyAgJ2EtY29udmVydGVyJywKKyAgJ2EtYm9k
+          eScsCisgICdhLWNsb3NlJywKKyAgJ2Etc25hcHNob3RzJywKKyAgJ2Itc2V0dXAnLAorICAnYi1z
+          dGFydCcsCisgICdiLWlkbGUnLAorICAnYi1ib290c3RyYXAnLAorICAnYi1icmlkZ2UnLAorICAn
+          Yi1zeW5jJywKKyAgJ2ItY29udmVydGVyJywKKyAgJ2ItYm9keScsCisgICdiLWRpc2snLAorICAn
+          dmF1bHQtY2xvc2UnLAorICAnc2VydmVyLXN0b3AnLAorICAncmVwb3J0LXdyaXRlJworXSkKK2Nv
+          bnN0IGZpbGUgPSBwcm9jZXNzLmVudi5BN19SRUNFSVBUCitsZXQgcGhhc2UgPSAndW5rbm93bicK
+          K2Z1bmN0aW9uIGZhaWwobGFiZWwgPSBwaGFzZSkgeworICBpZiAoIWZpbGUpIHJldHVybgorICB0
+          cnkgeworICAgIGZzLndyaXRlRmlsZVN5bmMoZmlsZSwgbGFiZWxzLmhhcyhsYWJlbCkgPyBsYWJl
+          bCA6ICd1bmtub3duJywgeyBmbGFnOiAnd3gnLCBtb2RlOiAwbzYwMCB9KQorICB9IGNhdGNoIChl
+          cnJvcikgeworICAgIGlmIChlcnJvci5jb2RlICE9PSAnRUVYSVNUJykgcHJvY2Vzcy5leGl0Q29k
+          ZSA9IDEKKyAgfQorfQorbW9kdWxlLmV4cG9ydHMgPSB7CisgIGF0KGxhYmVsKSB7IHBoYXNlID0g
+          bGFiZWwgfSwKKyAgZmFpbCwKKyAgZ3VhcmQod29yaykgeworICAgIHJldHVybiBhc3luYyAoKSA9
+          PiB7CisgICAgICB0cnkgeyBhd2FpdCB3b3JrKCkgfQorICAgICAgY2F0Y2ggKGVycm9yKSB7IGZh
+          aWwoKTsgdGhyb3cgZXJyb3IgfQorICAgIH0KKyAgfQorfQorCitmdW5jdGlvbiByZWFkTGFiZWwo
+          KSB7CisgIGNvbnN0IHsgT19SRE9OTFksIE9fTk9GT0xMT1csIE9fTk9OQkxPQ0sgfSA9IGZzLmNv
+          bnN0YW50cworICBjb25zdCBmZCA9IGZzLm9wZW5TeW5jKGZpbGUsIE9fUkRPTkxZIHwgT19OT0ZP
+          TExPVyB8IE9fTk9OQkxPQ0spCisgIHRyeSB7CisgICAgY29uc3Qgc3RhdCA9IGZzLmZzdGF0U3lu
+          YyhmZCkKKyAgICBpZiAoIXN0YXQuaXNGaWxlKCkgfHwgc3RhdC5ubGluayAhPT0gMSB8fCBzdGF0
+          LnNpemUgPiAzMikgcmV0dXJuICd1bmtub3duJworICAgIGNvbnN0IGJ5dGVzID0gQnVmZmVyLmFs
+          bG9jKDMzKQorICAgIGNvbnN0IG4gPSBmcy5yZWFkU3luYyhmZCwgYnl0ZXMsIDAsIGJ5dGVzLmxl
+          bmd0aCwgMCkKKyAgICBjb25zdCBsYWJlbCA9IGJ5dGVzLnRvU3RyaW5nKCdsYXRpbjEnLCAwLCBu
+          KQorICAgIHJldHVybiBuID09PSBzdGF0LnNpemUgJiYgbGFiZWxzLmhhcyhsYWJlbCkgPyBsYWJl
+          bCA6ICd1bmtub3duJworICB9IGZpbmFsbHkgeworICAgIGZzLmNsb3NlU3luYyhmZCkKKyAgfQor
+          fQorCitpZiAocmVxdWlyZS5tYWluID09PSBtb2R1bGUpIHsKKyAgbGV0IGxhYmVsID0gJ3Vua25v
+          d24nCisgIHRyeSB7IGxhYmVsID0gcmVhZExhYmVsKCkgfQorICBjYXRjaCB7IHByb2Nlc3MuZXhp
+          dENvZGUgPSAxIH0KKyAgcHJvY2Vzcy5zdGRvdXQud3JpdGUobGFiZWwgKyAnXG4nKQorfQpkaWZm
+          IC0tZ2l0IGEvc2NyaXB0cy9wZXJmL3J1bi1zeW5jLXBhc3MubWpzIGIvc2NyaXB0cy9wZXJmL3J1
+          bi1zeW5jLXBhc3MubWpzCmluZGV4IGNkODU4YThlOTg2ZGRhMDc3NjgwOGU4YzNhNGQwNGU0MDcz
+          ZDg0NTQuLmI4MDkzZGJhY2I3MDQ4NjIxZTQyYmZiZGQwMGQ1NmE2YmJkMWU0MTAgMTAwNjQ0Ci0t
+          LSBhL3NjcmlwdHMvcGVyZi9ydW4tc3luYy1wYXNzLm1qcworKysgYi9zY3JpcHRzL3BlcmYvcnVu
+          LXN5bmMtcGFzcy5tanMKQEAgLTE3LDYgKzE3LDcgQEAgaW1wb3J0IHBhdGggZnJvbSAnbm9kZTpw
+          YXRoJwogaW1wb3J0IHsgZmlsZVVSTFRvUGF0aCB9IGZyb20gJ25vZGU6dXJsJwogaW1wb3J0IHsg
+          cGFyc2VBcmdzIH0gZnJvbSAnbm9kZTp1dGlsJwogCitpbXBvcnQgZGlhZyBmcm9tICcuL2E3LWRp
+          YWcuY2pzJwogaW1wb3J0IHsgY2hlY2tCZW5jaFZhdWx0IH0gZnJvbSAnLi4vbGF1bmNoLWJlbmNo
+          LXByaW1lLm1qcycKIGltcG9ydCB7IHJlYWRJbnB1dHMgfSBmcm9tICcuL2NvbXBhcmUubWpzJwog
+          aW1wb3J0IHsgc2VlZE5vdGVzIH0gZnJvbSAnLi9zeW5jLXNlZWQubWpzJwpAQCAtOTksNiArMTAw
+          LDcgQEAgZnVuY3Rpb24gcnVuKGNvbW1hbmQsIGFyZ3MsIGN3ZCwgZW52LCBkZWFkbGluZSkgewog
+          ICAgICAgfSBjYXRjaCAoZXJyb3IpIHsKICAgICAgICAgZGlzcG9zZSgpCiAgICAgICAgIGNoaWxk
+          LnVucmVmKCkKKyAgICAgICAgZGlhZy5mYWlsKCdncm91cC1jbGVhbnVwJykKICAgICAgICAgcmVq
+          ZWN0KGVycm9yIGluc3RhbmNlb2YgRXJyb3IgPyBlcnJvciA6IG5ldyBFcnJvcihTdHJpbmcoZXJy
+          b3IpKSkKICAgICAgICAgcmV0dXJuIGZhbHNlCiAgICAgICB9CkBAIC0xMjksNiArMTMxLDcgQEAg
+          ZXhwb3J0IGFzeW5jIGZ1bmN0aW9uIHJ1blN5bmNQYXNzKGFyZ3YpIHsKICAgaWYgKCF2YWx1ZXMu
+          b3V0IHx8ICFbJ3RhdXJpJywgJ2VsZWN0cm9uJ10uaW5jbHVkZXModmFsdWVzLnNpZGUpKSB0aHJv
+          dyBuZXcgRXJyb3IoVVNBR0UpCiAgIGNvbnN0IGRlYWRsaW5lID0gcGVyZm9ybWFuY2Uubm93KCkg
+          KyA1OSAqIDYwXzAwMAogICBjb25zdCBvdXQgPSBwYXRoLnJlc29sdmUodmFsdWVzLm91dCkKKyAg
+          ZGlhZy5hdCgnc2VlZCcpCiAgIGNvbnN0IHNjcmF0Y2ggPSBta2R0ZW1wU3luYyhwYXRoLmpvaW4o
+          dG1wZGlyKCksICdtZW1yeS1zeW5jLXBhc3MtJykpCiAgIHRyeSB7CiAgICAgY29uc3QgdmF1bHQg
+          PSBwYXRoLmpvaW4oc2NyYXRjaCwgJ3NlZWQnKQpAQCAtMTcyLDcgKzE3NSw5IEBAIGV4cG9ydCBh
+          c3luYyBmdW5jdGlvbiBydW5TeW5jUGFzcyhhcmd2KSB7CiAgICAgICApCiAgICAgfSBlbHNlIHsK
+          ICAgICAgIGNvbnN0IHByZWxvYWQgPSBuZXcgVVJMKCcuL3N5bmMtbmF0aXZlLm1qcycsIGltcG9y
+          dC5tZXRhLnVybCkKKyAgICAgIGRpYWcuYXQoJ2FiaS1wcmVwYXJlJykKICAgICAgIGF3YWl0IHJ1
+          bihwcm9jZXNzLmV4ZWNQYXRoLCBbZmlsZVVSTFRvUGF0aChwcmVsb2FkKV0sIERFU0tUT1AsIGVu
+          diwgZGVhZGxpbmUpCisgICAgICBkaWFnLmF0KCd2aXRlc3QtY2hpbGQnKQogICAgICAgYXdhaXQg
+          cnVuKAogICAgICAgICBwcm9jZXNzLmV4ZWNQYXRoLAogICAgICAgICBbCkBAIC0xODksOCArMTk0
+          LDEwIEBAIGV4cG9ydCBhc3luYyBmdW5jdGlvbiBydW5TeW5jUGFzcyhhcmd2KSB7CiAgICAgICAg
+          IGRlYWRsaW5lCiAgICAgICApCiAgICAgfQorICAgIGRpYWcuYXQoJ3JlcG9ydC1jaGVjaycpCiAg
+          ICAgY29uc3QgcGFzcyA9IHJlYWRJbnB1dHMoeyAnc3luYy1wYXNzJzogcmVwb3J0IH0sIHZhbHVl
+          cy5zaWRlKVsnc3luYy1wYXNzJ10uZ2V0KCdzeW5jX3Bhc3NfbXMnKQogICAgIGlmICghTnVtYmVy
+          LmlzRmluaXRlKHBhc3MpKSB0aHJvdyBuZXcgRXJyb3IoYCR7b3V0fTogJHtwYXNzfWApCisgICAg
+          ZGlhZy5hdCgncmVwb3J0LXB1Ymxpc2gnKQogICAgIG1rZGlyU3luYyhwYXRoLmRpcm5hbWUob3V0
+          KSwgeyByZWN1cnNpdmU6IHRydWUgfSkKICAgICBjb25zdCBwdWJsaXNoID0gbWtkdGVtcFN5bmMo
+          cGF0aC5qb2luKHBhdGguZGlybmFtZShvdXQpLCAnLnN5bmMtcGFzcy0nKSkKICAgICB0cnkgewpA
+          QCAtMjAxLDcgKzIwOCwxMSBAQCBleHBvcnQgYXN5bmMgZnVuY3Rpb24gcnVuU3luY1Bhc3MoYXJn
+          dikgewogICAgICAgcm1TeW5jKHB1Ymxpc2gsIHsgcmVjdXJzaXZlOiB0cnVlLCBmb3JjZTogdHJ1
+          ZSB9KQogICAgIH0KICAgICBjb25zb2xlLmxvZyhgc3luYyBwYXNzOiAke3ZhbHVlcy5zaWRlfSBt
+          ZWRpYW4gJHtwYXNzfSBtcywgcmVwb3J0ICR7b3V0fWApCisgIH0gY2F0Y2ggKGVycm9yKSB7Cisg
+          ICAgZGlhZy5mYWlsKCkKKyAgICB0aHJvdyBlcnJvcgogICB9IGZpbmFsbHkgeworICAgIGRpYWcu
+          YXQoJ3NjcmF0Y2gtY2xlYW51cCcpCiAgICAgcm1TeW5jKHNjcmF0Y2gsIHsgcmVjdXJzaXZlOiB0
+          cnVlLCBmb3JjZTogdHJ1ZSB9KQogICB9CiAgIHJldHVybiAwCkBAIC0yMTAsOCArMjIxLDggQEAg
+          ZXhwb3J0IGFzeW5jIGZ1bmN0aW9uIHJ1blN5bmNQYXNzKGFyZ3YpIHsKIGlmIChwcm9jZXNzLmFy
+          Z3ZbMV0gJiYgcGF0aC5yZXNvbHZlKHByb2Nlc3MuYXJndlsxXSkgPT09IGZpbGVVUkxUb1BhdGgo
+          aW1wb3J0Lm1ldGEudXJsKSkgewogICB0cnkgewogICAgIHByb2Nlc3MuZXhpdENvZGUgPSBhd2Fp
+          dCBydW5TeW5jUGFzcyhwcm9jZXNzLmFyZ3Yuc2xpY2UoMikpCi0gIH0gY2F0Y2ggKGVycm9yKSB7
+          Ci0gICAgY29uc29sZS5lcnJvcihgc3luYyBwYXNzOiAke2Vycm9yIGluc3RhbmNlb2YgRXJyb3Ig
+          PyBlcnJvci5tZXNzYWdlIDogU3RyaW5nKGVycm9yKX1gKQorICB9IGNhdGNoIHsKKyAgICBkaWFn
+          LmZhaWwoKQogICAgIHByb2Nlc3MuZXhpdENvZGUgPSAxCiAgIH0KIH0K
+          PATCH
+          digest() {
+            shasum -a 256 "$1" | cut -d' ' -f1
+          }
+          test "$(digest "$d/trust/overlay.patch")" = 0e0dbf90dd700527465c8d47acdc281a1300ac64631d040fe4b20102471ef35f
+          git apply --whitespace=error "$d/trust/overlay.patch"
+          A7_TRUSTED_READER="$d/trust/reader.cjs"
+          cp scripts/perf/a7-diag.cjs "$A7_TRUSTED_READER"
+          verify_diagnostic_overlay() {
+            test "$(git rev-parse HEAD)" = "$PIN" &&
+            git diff --quiet HEAD -- . ':!scripts/perf/run-sync-pass.mjs' ':!apps/desktop/src/main/sync/first-sync-perf.integration.test.ts' &&
+            test "$(git hash-object --no-filters scripts/perf/run-sync-pass.mjs)" = b8093dbacb7048621e42bfbdd00d56a6bbd1e410 &&
+            test "$(git hash-object --no-filters apps/desktop/src/main/sync/first-sync-perf.integration.test.ts)" = 8602beef8ddf5a07fc3ac4a8703ebb2d6badca16 &&
+            test "$(digest scripts/perf/a7-diag.cjs)" = 2378e8b9ba5273a840f2797c134b6c00acb417e801de787ad874b2efb4d2cb87 &&
+            test "$(digest "$A7_TRUSTED_READER")" = 2378e8b9ba5273a840f2797c134b6c00acb417e801de787ad874b2efb4d2cb87
+          }
+          verify_diagnostic_overlay
+          echo "A7 Electron diagnostic only: $PIN + scratch patch 0e0dbf90dd700527465c8d47acdc281a1300ac64631d040fe4b20102471ef35f"
+          cat >"$d/local.sb" <<'SB'
+          (version 1)
+          (allow default)
+          (deny file-write* (subpath (param "TRUST")) (subpath (param "GIT")))
+          (deny network-outbound (remote ip))
+          (allow network-outbound (remote ip "localhost:*"))
+          (deny file-read* (regex #"/keytar[.]node$"))
+          (deny mach-lookup (global-name "com.apple.securityd"))
+          (deny file-read* file-write* (subpath (param "SUPPORT")) (subpath (param "VAULTS")) (subpath (param "KEYS")))
+          SB
+          isolated() {
+            env -i PATH="$PATH" HOME="$d/home" TMPDIR="$d/tmp" CI=true LANG=en_US.UTF-8 \
+              MEMRY_E2E=1 MEMRY_APP_DATA_DIR="$d/data" MEMRY_ELECTRON_PROFILE_DIR="$d/profile" \
+              KEYCHAIN_E2E=0 CLOUDFLARE_CF_FETCH_ENABLED=false \
+              /usr/bin/sandbox-exec -D "TRUST=$d/trust" -D "GIT=$PWD/.git" \
+              -D "SUPPORT=$HOME/Library/Application Support" -D "VAULTS=$HOME/Documents/Memry" \
+              -D "KEYS=$HOME/Library/Keychains" -f "$d/local.sb" "$@" >/dev/null 2>&1
+          }
+          stage="sandbox-probe"
+          isolated node --input-type=module <<'PROBE'
+          import {createSocket} from 'node:dgram'
+          import {connect,createServer} from 'node:net'
+          import {once} from 'node:events'
+          import {readFileSync,writeFileSync} from 'node:fs'
+          try { writeFileSync(process.env.TMPDIR+'/../trust/probe','probe'); throw Error() } catch(e) { if(e.code!=='EPERM') throw e }
+          const file=process.env.TMPDIR+'/keytar.node'
+          writeFileSync(file,'probe')
+          try { readFileSync(file); throw Error() } catch(e) { if(e.code!=='EPERM') throw e }
+          const server=createServer(s=>s.end()).listen(0,'127.0.0.1')
+          await once(server,'listening')
+          const client=connect(server.address().port,'127.0.0.1')
+          client.resume()
+          await once(client,'end')
+          const udp=createSocket('udp4')
+          try {
+            udp.connect(443,'192.0.2.1')
+            await once(udp,'connect')
+            throw Error()
+          } catch(e) { if(e.code!=='EPERM') throw e } finally { udp.close() }
+          server.close()
+          try {
+            await once(connect({host:'192.0.2.1',port:443,signal:AbortSignal.timeout(2000)}),'connect')
+            throw Error()
+          } catch(e) { if(e.code!=='EPERM') throw e }
+          PROBE
+          for id in better-sqlite3@12.11.1 classic-level@1.4.1 classic-level@3.0.0; do
+            stage="abi-$id"
+            isolated node --import ./scripts/perf/sync-native.mjs --input-type=module - "$id" <<'ABI'
+          import {createRequire} from 'node:module'
+          import path from 'node:path'
+          import assert from 'node:assert/strict'
+          const id=process.argv[2], name=id.split('@')[0]
+          const relative='node_modules/.pnpm/'+id+'/node_modules/'+name
+          const cache=path.resolve('apps/desktop/node_modules/.native-cache/darwin-arm64-node-abi137',relative)
+          const mod=createRequire(import.meta.url)(path.resolve(relative))
+          if(name==='better-sqlite3'){
+            const db=new mod(':memory:')
+            try { assert.equal(db.prepare('select 1').pluck().get(),1) } finally { db.close() }
+          } else {
+            const db=new mod.ClassicLevel(path.join(process.env.TMPDIR,id))
+            try { await db.put('check','ok'); assert.equal(await db.get('check'),'ok') } finally { await db.close() }
+          }
+          assert(process.report.getReport().sharedObjects.some(p=>path.dirname(p)===cache && p.endsWith('.node')))
+          ABI
+          done
+          stage=optional-native-tools
+          test -x node_modules/.pnpm/@esbuild+darwin-arm64@0.28.1/node_modules/@esbuild/darwin-arm64/bin/esbuild
+          for bin in node_modules/.pnpm/@cloudflare+workerd-darwin-arm64@*/node_modules/@cloudflare/workerd-darwin-arm64/bin/workerd; do
+            test -x "$bin"
+          done
+          stage=seed
+          isolated crates/target/release/xtask seed bench --count 1000 --seed 42 --vault "$d/seed"
+          stage="service-electron"
+          test ! -e "$d/receipt" && test ! -L "$d/receipt" || exit 1
+          if isolated /usr/bin/env A7_RECEIPT="$d/receipt" node scripts/perf/run-sync-pass.mjs \
+              --side electron --vault "$d/seed" --out "$d/electron.json"; then
+            test ! -e "$d/receipt" && test ! -L "$d/receipt" || exit 1
+            stage="diagnostic-integrity"
+            # Parent-provided check against the exact reviewed overlay, not a clean PIN claim.
+            verify_diagnostic_overlay >/dev/null 2>&1
+            printf '%s\n' 'A7 diagnostic only: electron completed; no comparison'
+          else
+            status=$?
+            verify_diagnostic_overlay >/dev/null 2>&1 || { echo 'A7 diagnostic only: overlay drift'; exit "$status"; }
+            label=$(env -i PATH="$PATH" HOME="$d/home" TMPDIR="$d/tmp" A7_RECEIPT="$d/receipt" \
+              node "$A7_TRUSTED_READER" 2>/dev/null) || label=unknown
+            printf 'A7 diagnostic only: %s\n' "$label"
+            exit "$status"
+          fi
