@@ -257,30 +257,35 @@ const fn bpf_jump(code: u16, k: u32, jt: u8, jf: u8) -> SockFilter {
 }
 
 fn denied_syscalls() -> Vec<u32> {
-    vec![
-        libc::SYS_socket as u32,
-        libc::SYS_socketpair as u32,
-        libc::SYS_connect as u32,
-        libc::SYS_bind as u32,
-        libc::SYS_listen as u32,
-        libc::SYS_accept as u32,
-        libc::SYS_accept4 as u32,
-        libc::SYS_sendto as u32,
-        libc::SYS_setsockopt as u32,
-        libc::SYS_getsockopt as u32,
-        libc::SYS_execve as u32,
-        libc::SYS_execveat as u32,
-        libc::SYS_ptrace as u32,
-        libc::SYS_mount as u32,
-        libc::SYS_umount2 as u32,
-        libc::SYS_bpf as u32,
-        libc::SYS_io_uring_setup as u32,
-        libc::SYS_userfaultfd as u32,
-        #[cfg(target_arch = "x86_64")]
-        libc::SYS_fork as u32,
-        #[cfg(target_arch = "x86_64")]
-        libc::SYS_vfork as u32,
+    #[cfg(target_arch = "x86_64")]
+    const EXTRA: &[u32] = &[libc::SYS_fork as u32, libc::SYS_vfork as u32];
+    #[cfg(not(target_arch = "x86_64"))]
+    const EXTRA: &[u32] = &[];
+
+    [
+        &[
+            libc::SYS_socket as u32,
+            libc::SYS_socketpair as u32,
+            libc::SYS_connect as u32,
+            libc::SYS_bind as u32,
+            libc::SYS_listen as u32,
+            libc::SYS_accept as u32,
+            libc::SYS_accept4 as u32,
+            libc::SYS_sendto as u32,
+            libc::SYS_setsockopt as u32,
+            libc::SYS_getsockopt as u32,
+            libc::SYS_execve as u32,
+            libc::SYS_execveat as u32,
+            libc::SYS_ptrace as u32,
+            libc::SYS_mount as u32,
+            libc::SYS_umount2 as u32,
+            libc::SYS_bpf as u32,
+            libc::SYS_io_uring_setup as u32,
+            libc::SYS_userfaultfd as u32,
+        ][..],
+        EXTRA,
     ]
+    .concat()
 }
 
 fn apply_seccomp() -> Result<(), String> {
