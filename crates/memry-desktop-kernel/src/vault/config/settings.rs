@@ -71,9 +71,10 @@ use memry_core::api::vault::Vault;
 use memry_core::domain::notes::app_move::BeginError;
 use memry_core::domain::notes::journal_change::{JournalSetting, PendingJournalChange};
 
+use super::vault_config::{read_for_update, watched_patterns, write_checked};
 use super::{
-    ConfigError, VaultConfig, VaultConfigPatch, read_vault_config, read_vault_config_strict,
-    unreadable, write_vault_config,
+    ConfigError, VaultConfig, VaultConfigPatch, config_path, read_vault_config, unreadable,
+    write_vault_config,
 };
 use crate::journal::folder_follow::{Follow, follow_moved_journal};
 use crate::locks::Refused;
@@ -217,16 +218,21 @@ pub fn update_vault_settings_checked(
     if let Some((vault, tier)) = days {
         finish_journal_change(JournalVault { root, vault, tier }, &held);
     }
-    let current = strict(root)?;
+    let (stored, listed) = read_for_update(root).map_err(|message| unreadable(root, message))?;
+    let stored = normalized(stored);
+    let current = presentation::current(root).unwrap_or_else(|| stored.clone());
     patch.journal_folder = patch
         .journal_folder
         .take()
         .map(|f| normalize_journal_folder(&f))
         .filter(|folder| *folder != current.journal_folder);
-    patch.exclude_patterns = patch
+    let rewatch = patch
         .exclude_patterns
-        .take()
-        .filter(|patterns| *patterns != current.exclude_patterns);
+        .as_ref()
+        .is_some_and(|patterns| *patterns != current.exclude_patterns);
+    if listed && !rewatch && patch.exclude_patterns.as_ref() == Some(&stored.exclude_patterns) {
+        patch.exclude_patterns = None;
+    }
     patch.journal_date_format = patch
         .journal_date_format
         .take()
@@ -247,14 +253,35 @@ pub fn update_vault_settings_checked(
             .unwrap_or(&current.journal_folder),
         format: (patch.journal_date_format.as_deref()).unwrap_or(&current.journal_date_format),
     };
+    let conflict = || ConfigError::Write {
+        path: config_path(root).display().to_string(),
+        message: "Journal settings changed outside the app. Reopen the vault before changing them."
+            .into(),
+    };
     let moved = if moves_days {
+        if (patch.journal_folder.is_none() && stored.journal_folder != to.folder)
+            || (patch.journal_date_format.is_none() && stored.journal_date_format != to.format)
+        {
+            return Err(conflict().into());
+        }
         let (vault, tier) = days.ok_or(SettingsError::NoTier)?;
         let at = JournalVault { root, vault, tier };
         Some(moved_for(at, &current, to, step)?)
     } else {
         None
     };
-    let written = write_vault_config(root, &patch).inspect_err(|_| {
+    // A writer can change the pair while days move. Check again under the config lock.
+    let mut written = write_checked(root, &patch, |disk| {
+        if moves_days
+            && (normalize_journal_folder(&disk.journal_folder) != stored.journal_folder
+                || normalize_journal_date_format(&disk.journal_date_format)
+                    != stored.journal_date_format)
+        {
+            return Err(conflict());
+        }
+        Ok(())
+    })
+    .inspect_err(|_| {
         if let Some(moved) = &moved {
             moved.put_back(step);
         }
@@ -263,12 +290,12 @@ pub fn update_vault_settings_checked(
     if let Some(moved) = &moved {
         forget_change(&moved.writer, &moved.change);
     }
-    let unwatched = days
-        .filter(|_| patch.exclude_patterns.is_some())
-        .and_then(|(vault, tier)| {
-            tier.rewatch(vault, &mut || step(ChangeStep::Unwatched))
-                .err()
-        });
+    let unwatched = days.filter(|_| rewatch).and_then(|(vault, tier)| {
+        let result = tier.rewatch(vault, &mut || step(ChangeStep::Unwatched));
+        // Rewatch may have installed a replacement file's list, not the patch we wrote.
+        written.exclude_patterns = watched_patterns(root);
+        result.err()
+    });
     let settings = presentation::saved(root, patch, written);
     announce(&settings);
     match unwatched {
@@ -282,13 +309,6 @@ pub fn update_vault_settings_checked(
         }
         None => Ok(settings),
     }
-}
-
-/// Refuse an unreadable file even with a snapshot. Moves and watcher restarts compare
-/// against what this open applied, not a matching but unapplied edit on disk.
-fn strict(root: &Path) -> Result<VaultConfig, SettingsError> {
-    let stored = read_vault_config_strict(root).map_err(|message| unreadable(root, message))?;
-    Ok(presentation::current(root).unwrap_or_else(|| normalized(stored)))
 }
 
 /// The days a change moved, and its record.

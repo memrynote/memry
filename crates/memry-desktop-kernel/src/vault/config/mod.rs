@@ -194,6 +194,13 @@ pub fn update<R>(
     vault: &Path,
     change: impl FnOnce(&mut Map<String, Value>) -> R,
 ) -> Result<R, ConfigError> {
+    try_update(vault, |map| Ok(change(map)))
+}
+
+fn try_update<R>(
+    vault: &Path,
+    change: impl FnOnce(&mut Map<String, Value>) -> Result<R, ConfigError>,
+) -> Result<R, ConfigError> {
     let _guard = WRITE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let _held = hold_across_processes(vault)?;
     let mut map = match load(vault) {
@@ -201,7 +208,7 @@ pub fn update<R>(
         Stored::Object(map) => map,
         Stored::Unusable(message) => return Err(unreadable(vault, message)),
     };
-    let result = change(&mut map);
+    let result = change(&mut map)?;
     write_map(vault, &map)?;
     vault_config::invalidate_path(&config_path(vault));
     Ok(result)

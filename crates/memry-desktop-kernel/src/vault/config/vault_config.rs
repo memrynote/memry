@@ -20,7 +20,7 @@ use std::sync::{LazyLock, Mutex};
 use memry_core::api::vault::Vault;
 use serde_json::{Map, Value};
 
-use super::{ConfigError, Stamp, config_path, open_config, read_object, update};
+use super::{ConfigError, Stamp, config_path, open_config, read_object, try_update};
 use crate::vault::layout::DEFAULT_EXCLUDE_PATTERNS;
 
 /// The vault settings, in the `VaultConfig` shape of `packages/contracts/src/vault-api.ts`.
@@ -235,12 +235,26 @@ pub fn read_vault_config(vault: &Path) -> VaultConfig {
 /// [`read_vault_config`] that tells an unusable file (`Err`, with why) from a missing one (the
 /// defaults), for a caller that must not act on defaults standing in for the user's settings.
 pub fn read_vault_config_strict(vault: &Path) -> Result<VaultConfig, String> {
-    let path = config_path(vault);
+    read_for_update(vault).map(|(settings, _)| settings)
+}
+
+/// An explicit save must persist even a matching fallback when the file has no list.
+pub(super) fn read_for_update(vault: &Path) -> Result<(VaultConfig, bool), String> {
     match read(vault) {
-        Read::Missing => Ok(kept(&path, VaultConfig::default())),
-        Read::Parsed(parsed) => Ok(resolve(vault, parsed)),
+        Read::Missing => Ok((kept(&config_path(vault), VaultConfig::default()), false)),
+        Read::Parsed(parsed) => {
+            let listed = parsed.listed;
+            Ok((resolve(vault, parsed), listed))
+        }
         Read::Unusable(message) => Err(message),
     }
+}
+
+pub(super) fn watched_patterns(vault: &Path) -> Vec<String> {
+    known_excludes()
+        .get(&config_path(vault))
+        .cloned()
+        .unwrap_or_else(|| VaultConfig::default().exclude_patterns)
 }
 
 /// Seed the snapshot with the excludes already applied at open, not a new disk list.
@@ -356,7 +370,16 @@ pub fn write_vault_config(
     vault: &Path,
     patch: &VaultConfigPatch,
 ) -> Result<VaultConfig, ConfigError> {
-    let parsed = update(vault, |map| {
+    write_checked(vault, patch, |_| Ok(()))
+}
+
+pub(super) fn write_checked(
+    vault: &Path,
+    patch: &VaultConfigPatch,
+    check: impl FnOnce(&VaultConfig) -> Result<(), ConfigError>,
+) -> Result<VaultConfig, ConfigError> {
+    let parsed = try_update(vault, |map| {
+        check(&VaultConfig::from_map(map).config)?;
         let mut set = |key: &str, value: Value| {
             map.insert(key.to_owned(), value);
         };
@@ -378,7 +401,7 @@ pub fn write_vault_config(
         if let Some(v) = patch.journal_show_in_sidebar {
             set("journalShowInSidebar", v.into());
         }
-        VaultConfig::from_map(map)
+        Ok(VaultConfig::from_map(map))
     })?;
     Ok(resolve(vault, parsed))
 }

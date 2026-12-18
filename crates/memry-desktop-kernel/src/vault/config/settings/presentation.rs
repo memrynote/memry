@@ -16,7 +16,22 @@ use crate::vault::watch::{EventSink, VaultEvent};
 struct Snapshot {
     root: PathBuf,
     vault: Weak<Vault>,
-    effective: Arc<VaultConfig>,
+    effective: Arc<Published>,
+}
+
+pub(in crate::vault::config) struct Published {
+    settings: VaultConfig,
+    // Order live reads against the final hint without holding OPEN during file I/O.
+    exposed_change: Mutex<bool>,
+}
+
+impl Published {
+    fn new(settings: VaultConfig) -> Arc<Self> {
+        Arc::new(Self {
+            settings,
+            exposed_change: Mutex::new(false),
+        })
+    }
 }
 
 // Folder follows and settings writes both know the root, including those outside a command.
@@ -37,7 +52,7 @@ pub fn subscribe(session: &Session, tier: &VaultTier) -> broadcast::Receiver<Con
             lock(&OPEN).push(Snapshot {
                 root: open.path.clone(),
                 vault: Arc::downgrade(&open.vault),
-                effective: Arc::new(effective),
+                effective: Published::new(effective),
             });
             Ok(())
         }),
@@ -69,7 +84,7 @@ pub(crate) fn route(
     })
 }
 
-pub(in crate::vault::config) fn applied(root: &Path) -> Option<Arc<VaultConfig>> {
+pub(in crate::vault::config) fn applied(root: &Path) -> Option<Arc<Published>> {
     lock(&OPEN)
         .iter()
         .rev()
@@ -77,10 +92,13 @@ pub(in crate::vault::config) fn applied(root: &Path) -> Option<Arc<VaultConfig>>
         .map(|s| s.effective.clone())
 }
 
-/// Reads can precede debounce. Show a valid edit without consuming the watcher's announcement.
+/// A transient edit can disappear before debounce without ever producing an announcement.
 pub(super) fn current(root: &Path) -> Option<VaultConfig> {
-    let mut settings = (*applied(root)?).clone();
+    let published = applied(root)?;
+    let mut settings = published.settings.clone();
+    let mut changed = lock(&published.exposed_change);
     if let Some(visible) = observe_sidebar(root) {
+        *changed |= visible != settings.journal_show_in_sidebar;
         settings.journal_show_in_sidebar = visible;
     }
     Some(settings)
@@ -93,7 +111,11 @@ pub(super) fn saved(root: &Path, patch: VaultConfigPatch, written: VaultConfig) 
         return normalized(written);
     };
     let settings = normalized(VaultConfig {
-        exclude_patterns: patch.exclude_patterns.unwrap_or(current.exclude_patterns),
+        exclude_patterns: if patch.exclude_patterns.is_some() {
+            written.exclude_patterns
+        } else {
+            current.exclude_patterns
+        },
         default_note_folder: patch
             .default_note_folder
             .unwrap_or(current.default_note_folder),
@@ -109,7 +131,7 @@ pub(super) fn saved(root: &Path, patch: VaultConfigPatch, written: VaultConfig) 
             .unwrap_or(current.journal_show_in_sidebar),
     });
     if let Some(snapshot) = lock(&OPEN).iter_mut().rev().find(|s| s.root == root) {
-        snapshot.effective = Arc::new(settings.clone());
+        snapshot.effective = Published::new(settings.clone());
     }
     settings
 }
@@ -131,8 +153,15 @@ impl ConfigHint {
             (snapshot.root.clone(), snapshot.effective.clone())
         };
         // No lifecycle or settings lock during file I/O.
-        let visible = observe_sidebar(&root)?;
-        (visible != before.journal_show_in_sidebar).then_some(Observation {
+        let visible = {
+            let changed = lock(&before.exposed_change);
+            let visible = observe_sidebar(&root)?;
+            if !*changed && visible == before.settings.journal_show_in_sidebar {
+                return None;
+            }
+            visible
+        };
+        Some(Observation {
             vault: self.0,
             before,
             visible,
@@ -142,7 +171,7 @@ impl ConfigHint {
 
 struct Observation {
     vault: Weak<Vault>,
-    before: Arc<VaultConfig>,
+    before: Arc<Published>,
     visible: bool,
 }
 
@@ -162,9 +191,9 @@ impl Observation {
                 if !Arc::ptr_eq(&snapshot.effective, &self.before) {
                     return;
                 }
-                let mut next = (*self.before).clone();
+                let mut next = self.before.settings.clone();
                 next.journal_show_in_sidebar = self.visible;
-                snapshot.effective = Arc::new(next.clone());
+                snapshot.effective = Published::new(next.clone());
                 next
             };
             announce(settings);
@@ -177,9 +206,10 @@ mod tests {
     use std::fs;
 
     use super::*;
+    use crate::notes::folders;
     use crate::registry::{AppConfig, VaultRegistry};
     use crate::session::OpenSource;
-    use crate::vault::config::settings::update_vault_settings;
+    use crate::vault::config::settings::{update_vault_settings, vault_settings};
     use crate::vault::config::{VaultConfigPatch, config_path, read_vault_config};
     use crate::vault::consumer::test_device::with_device_key;
 
@@ -225,6 +255,40 @@ mod tests {
         refresh();
         assert_eq!(heard, [true, false]);
         session.close();
+    }
+
+    #[test]
+    fn restoring_visibility_before_the_hint_does_not_strand_a_reader() {
+        let (_dir, session, root, hint) = opened();
+        let path = config_path(&root);
+        let shown = r#"{"journalShowInSidebar":true}"#;
+        fs::create_dir_all(root.join("journal")).unwrap();
+        fs::write(&path, shown).unwrap();
+        let mut visible = false;
+        hint.clone()
+            .refresh(&session, |s| visible = s.journal_show_in_sidebar);
+        assert!(visible);
+        let listed = || {
+            folders::list(&session.current().unwrap())
+                .unwrap()
+                .iter()
+                .any(|f| f.path == "journal")
+        };
+        assert!(listed());
+
+        fs::write(&path, "{}").unwrap();
+        let mut reader = (
+            vault_settings(Some(&root)).journal_show_in_sidebar,
+            listed(),
+        );
+        fs::write(path, shown).unwrap();
+        let mut correction = None;
+        hint.refresh(&session, |s| correction = Some(s.journal_show_in_sidebar));
+        if let Some(shown) = correction {
+            reader = (shown, listed());
+        }
+        session.close();
+        assert_eq!(reader, (true, true));
     }
 
     #[test]
