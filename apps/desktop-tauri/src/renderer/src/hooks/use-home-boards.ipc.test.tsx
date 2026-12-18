@@ -20,6 +20,7 @@ vi.mock('@tauri-apps/api/core', async (importOriginal) => ({
 vi.mock('@tauri-apps/api/event', () => ({ listen: vi.fn() }))
 
 const pullEvent = 'sync-item-synced-event'
+const seedCommand = 'home_pages_seed_if_empty'
 const first = { id: 'b1', name: 'Home', position: 0, widgets: [] } satisfies HomePageView
 const second = { id: 'b2', name: 'Work', position: 1, widgets: [] } satisfies HomePageView
 
@@ -55,6 +56,11 @@ beforeEach(() => {
     .mockReset()
     .mockImplementation(async (cmd) => {
       if (cmd === 'home_pages_list') return listBoards()
+      if (cmd === seedCommand) {
+        if (boards.length) return null
+        boards = [{ ...first, id: 'default' }]
+        return 'default'
+      }
       if (cmd === 'home_pages_create') {
         const created = { ...first, id: 'default' }
         boards = [...boards, created]
@@ -108,12 +114,13 @@ function HomeTitle() {
   return <output data-testid="home-tab-title">{title}</output>
 }
 
-function mountHome() {
+function mountHome(split = false) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   const tree = (home: boolean) => (
     <QueryClientProvider client={client}>
       <TabProvider>
         {home && <HomePage />}
+        {home && split && <HomePage />}
         <HomeTabTitleSync />
         <HomeTitle />
       </TabProvider>
@@ -156,6 +163,7 @@ describe('mounted Home boards at the renderer IPC boundary', () => {
         settings.lastSyncAt = 1
         view.showHome()
       })
+      expect(commandsCalled(seedCommand)).toHaveLength(0)
       expect(commandsCalled('home_pages_create')).toHaveLength(0)
       await act(async () => {
         await vi.advanceTimersByTimeAsync(150)
@@ -192,26 +200,123 @@ describe('mounted Home boards at the renderer IPC boundary', () => {
       listBoards = () => boards
       await act(async () => committed.resolve([]))
 
-      const expectedUpdates = enabled
-        ? [
-            {
-              input: {
-                id: 'default',
-                widgets: [{ type: 'recently-edited' }, { type: 'bookmarks' }]
-              }
-            }
-          ]
-        : []
-      await waitFor(() =>
-        expect(commandsCalled('home_pages_update').map(([, args]) => args)).toMatchObject(
-          expectedUpdates
-        )
+      expect(commandsCalled(seedCommand).map(([, args]) => args)).toMatchObject(
+        enabled
+          ? [{ name: 'Home', widgets: [{ type: 'recently-edited' }, { type: 'bookmarks' }] }]
+          : []
       )
-      expect(commandsCalled('home_pages_create')).toHaveLength(enabled ? 1 : 0)
+      expect(commandsCalled('home_pages_create')).toHaveLength(0)
+      expect(commandsCalled('home_pages_update')).toHaveLength(0)
       expect(boards.map(({ id }) => id)).toEqual(enabled ? ['default'] : [])
       expect(Boolean(screen.queryByTestId('home-page'))).toBe(enabled)
     }
   )
+
+  it.each(['preflight', 'write'])(
+    'retries a failed seed %s only after a successful empty refresh without remounting',
+    async (failure) => {
+      boards = []
+      const view = mountHome()
+      await waitFor(() =>
+        expect(commandsCalled('home_pages_list').length).toBeGreaterThanOrEqual(2)
+      )
+
+      const check = Promise.withResolvers<HomePageView[]>()
+      listBoards = () => check.promise
+      vi.mocked(core.invoke).mockClear()
+      settings.lastSyncAt = 1
+      view.showHome()
+      await waitFor(() => expect(commandsCalled('home_pages_list')).toHaveLength(1))
+      const locked = new Error('temporarily locked')
+      await act(async () => {
+        if (failure === 'preflight') check.reject(locked)
+        else {
+          vi.mocked(core.invoke).mockRejectedValueOnce(locked)
+          check.resolve([])
+        }
+      })
+      view.showHome()
+      expect(commandsCalled('home_pages_list')).toHaveLength(1)
+      expect(commandsCalled(seedCommand)).toHaveLength(failure === 'preflight' ? 0 : 1)
+      expect(commandsCalled('home_pages_create')).toHaveLength(0)
+      expect(boards).toEqual([])
+
+      const refresh = Promise.withResolvers<HomePageView[]>()
+      listBoards = () => refresh.promise
+      vi.mocked(core.invoke).mockClear()
+      await deliverPull(['b2', 'delete'])
+      expect(commandsCalled('home_pages_list')).toHaveLength(1)
+      expect(boards).toEqual([])
+      listBoards = () => boards
+      await act(async () => refresh.resolve([]))
+      await waitFor(() => {
+        expect(boards.map(({ name }) => name)).toEqual(['Home'])
+        expect(screen.getByTestId('home-layout-switcher')).toHaveTextContent(/^Home$/)
+      })
+    }
+  )
+
+  it.each([
+    { race: 'two Home panes see the same empty list', split: true, expected: ['Home'] },
+    { race: 'a peer commits after the empty snapshot', split: false, expected: ['Work'] }
+  ])('keeps only the winning board when $race', async ({ split, expected }) => {
+    boards = []
+    const view = mountHome(split)
+    await waitFor(() => expect(commandsCalled('home_pages_list').length).toBeGreaterThanOrEqual(2))
+
+    const snapshot = Promise.withResolvers<HomePageView[]>()
+    listBoards = () => snapshot.promise
+    vi.mocked(core.invoke).mockClear()
+    settings.lastSyncAt = 1
+    view.showHome()
+    await waitFor(() => expect(commandsCalled('home_pages_list').length).toBeGreaterThan(0))
+    expect(commandsCalled('home_pages_create')).toHaveLength(0)
+
+    // Hold the empty replies until every pane has rendered with the gate open.
+    if (!split) boards = [second]
+    listBoards = () => boards
+    await act(async () => snapshot.resolve([]))
+    expect(boards.map(({ name }) => name)).toEqual(expected)
+    expect(commandsCalled(seedCommand)).toHaveLength(split ? 2 : 1)
+    expect(commandsCalled('home_pages_create')).toHaveLength(0)
+    expect(commandsCalled('home_pages_update')).toHaveLength(0)
+    await waitFor(() =>
+      expect(screen.getAllByTestId('home-layout-switcher').map((el) => el.textContent)).toEqual(
+        split ? ['Home', 'Home'] : ['Work']
+      )
+    )
+  })
+
+  it('refreshes cold Home and its tab title once and ignores late empty replies', async () => {
+    boards = []
+    const stale = Promise.withResolvers<HomePageView[]>()
+    listBoards = () => stale.promise
+    mountHome()
+    await waitFor(() => expect(commandsCalled('home_pages_list').length).toBeGreaterThanOrEqual(2))
+    expect(isListening(pullEvent)).toBe(true)
+    expect(screen.getByTestId('home-board-loading')).toBeInTheDocument()
+
+    boards = [second]
+    listBoards = () => boards
+    vi.mocked(core.invoke).mockClear()
+    await deliverPull(['b2', 'create'])
+    expect(commandsCalled('home_pages_list')).toHaveLength(1)
+    await waitFor(() => {
+      expect(screen.getByTestId('home-layout-switcher')).toHaveTextContent('Work')
+      expect(screen.getByTestId('home-tab-title')).toHaveTextContent('Work')
+    })
+    vi.useFakeTimers()
+    try {
+      await act(async () => {
+        stale.resolve([])
+        await vi.advanceTimersByTimeAsync(1)
+      })
+    } finally {
+      vi.useRealTimers()
+    }
+    expect(screen.getByTestId('home-layout-switcher')).toHaveTextContent('Work')
+    expect(screen.getByTestId('home-tab-title')).toHaveTextContent('Work')
+  })
 
   it('reads once per pull for Home and its tab title, even after Home unmounts', async () => {
     const view = mountHome()

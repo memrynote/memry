@@ -11,6 +11,7 @@ macro_rules! home_pages {
             crate::commands::home_pages::home_pages_materialize_cover::<Wry>,
             crate::commands::home_pages::home_pages_remove_cover::<Wry>,
             crate::commands::home_pages::home_pages_reorder::<Wry>,
+            crate::commands::home_pages::home_pages_seed_if_empty::<Wry>,
             crate::commands::home_pages::home_pages_set_cover::<Wry>,
             crate::commands::home_pages::home_pages_set_cover_framing::<Wry>,
             crate::commands::home_pages::home_pages_update::<Wry>,

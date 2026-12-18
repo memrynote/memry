@@ -14,6 +14,7 @@ use memry_desktop::home::cover_bytes::sync_cover_bytes;
 use memry_desktop::home::covers::{CoverFailure, CoverImage, SetCoverOutcome};
 use memry_desktop::home::{
     CoverFramingInput, HomeBoards, HomePageCreateInput, HomePageUpdateInput, HomePageView,
+    WidgetInput,
 };
 use memry_desktop::notes::unsplash::{Unsplash, UnsplashPhoto};
 use memry_desktop::seams::secure_store::DeviceIdentityStore;
@@ -125,6 +126,23 @@ pub async fn home_pages_create<R: Runtime>(
             },
         );
         Ok(page)
+    })
+    .await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn home_pages_seed_if_empty<R: Runtime>(
+    app: AppHandle<R>,
+    name: String,
+    widgets: Vec<WidgetInput>,
+) -> Result<Option<String>, CommandError> {
+    blocking("home_pages_seed_if_empty", move || {
+        let created = core(boards(&app)?.seed_if_empty(name, &widgets))?;
+        if let Some(id) = &created {
+            broadcast(&app, HomePageCreatedEvent { id: id.clone() });
+        }
+        Ok(created)
     })
     .await
 }

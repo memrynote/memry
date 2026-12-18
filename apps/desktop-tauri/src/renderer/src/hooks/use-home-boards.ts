@@ -1,5 +1,11 @@
 import { useEffect, useSyncExternalStore } from 'react'
-import { useQuery, useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query'
+import {
+  replaceEqualDeep,
+  useQuery,
+  useMutation,
+  useQueryClient,
+  type QueryClient
+} from '@tanstack/react-query'
 import type { HomePage, WidgetInstance } from '@memry/contracts/home-page-api'
 import { createLogger } from '@/lib/logger'
 import { trackTelemetry } from '@/lib/telemetry'
@@ -67,9 +73,16 @@ const settled = (write: Promise<unknown>): Promise<void> =>
 
 export function useHomeBoards() {
   const qc = useQueryClient()
-  const { data: boards = [], isLoading } = useQuery({
+  const {
+    data: boards = [],
+    isLoading,
+    isSuccess
+  } = useQuery({
     queryKey: homeBoardsKey,
-    queryFn: () => homePagesService.list()
+    queryFn: () => homePagesService.list(),
+    // A new empty snapshot lets Home retry a failed seed check, even for [] → [].
+    structuralSharing: (previous, next) =>
+      Array.isArray(next) && next.length === 0 ? next : replaceEqualDeep(previous, next)
   })
 
   const activeBoardId = useSyncExternalStore(subscribeActiveBoardId, getStoredActiveBoardId)
@@ -161,6 +174,17 @@ export function useHomeBoards() {
     activeBoardId: resolvedActiveId,
     setActiveBoardId: setStoredActiveBoardId,
     isLoading,
+    isSuccess,
+    seedBoard: async (name: string, widgets: WidgetInstance[]): Promise<string | null> => {
+      const id = await homePagesService.seedIfEmpty(name, widgets)
+      // A peer or another pane may have won without our listener seeing the event.
+      void invalidate()
+      if (id) {
+        trackBoardCustomized('create')
+        trackBoardCustomized('widgets', widgets.length)
+      }
+      return id
+    },
     /** Resolves null when the create failed; the failure is already logged. */
     createBoard: (name: string): Promise<HomePage | null> =>
       createMut.mutateAsync(name).catch(() => null),

@@ -80,6 +80,8 @@ export default function HomePage(): React.JSX.Element {
     activeBoardId,
     setActiveBoardId,
     isLoading,
+    isSuccess,
+    seedBoard,
     createBoard,
     renameBoard,
     deleteBoard,
@@ -98,19 +100,21 @@ export default function HomePage(): React.JSX.Element {
   // Home disabled would seed a board and push it to every other device.
   const seeded = useRef(false)
   const seedDefault = useEffectEvent(async () => {
-    if (!flags.home || !seedAllowed || boards.length > 0) return
+    if (!flags.home || !seedAllowed || !isSuccess || boards.length > 0 || seeded.current) return
     seeded.current = true
-    const board = await createBoard(t('home.board.defaultName'))
-    if (!board) return
-    // Accumulate so each seeded widget stacks below the previous one.
-    const seed: ReturnType<typeof makeWidget>[] = []
-    for (const type of DEFAULT_WIDGETS) seed.push(makeWidget(type, seed))
-    await updateWidgets(board.id, seed)
-    setActiveBoardId(board.id)
+    try {
+      const widgets: ReturnType<typeof makeWidget>[] = []
+      for (const type of DEFAULT_WIDGETS) widgets.push(makeWidget(type, widgets))
+      const id = await seedBoard(t('home.board.defaultName'), widgets)
+      if (id) setActiveBoardId(id)
+    } catch (error) {
+      seeded.current = false
+      log.error('Could not seed the first Home board', error)
+    }
   })
 
   useEffect(() => {
-    if (!flags.home || !seedAllowed || isLoading || boards.length > 0 || seeded.current) {
+    if (!flags.home || !seedAllowed || !isSuccess || boards.length > 0 || seeded.current) {
       return undefined
     }
 
@@ -126,7 +130,7 @@ export default function HomePage(): React.JSX.Element {
     return () => {
       active = false
     }
-  }, [flags.home, seedAllowed, isLoading, boards.length])
+  }, [flags.home, seedAllowed, isSuccess, boards])
 
   if (!flags.home) {
     return <HomeDisabledLauncher onCreateNote={() => void handleCreateNote()} />
