@@ -1,8 +1,13 @@
 import { signInDevice } from '../../fixtures/sync-auth-fixtures'
 import { expect, test } from '../../fixtures/sync-proxy-fixtures'
 import { serverChunks, uploadQueue } from '../../harness/attachment-sync'
-import { seedNoteWithFileBlock } from '../../harness/attachments'
 import { goOffline, goOnline, waitForSyncOffline } from '../../harness/network-control'
+import { createNote, openFromSidebar } from '../../harness/notes'
+
+interface SavedAttachment {
+  path: string
+  size: number
+}
 
 test('the mounted file block shows encrypting 100% while PUTs are held, then uploading 50% after the first ack', async ({
   app,
@@ -15,14 +20,38 @@ test('the mounted file block shows encrypting 100% while PUTs are held, then upl
   await goOffline(app)
   await waitForSyncOffline(page)
   const name = 'progress.txt'
-  await seedNoteWithFileBlock(page, 'Upload progress', {
-    name,
-    bytes: new Uint8Array(8 * 1024 * 1024 + 1).fill(65),
-    mimeType: 'text/plain',
-    rendered: '.file-attachment'
+  const size = 8 * 1024 * 1024 + 1
+  const host = await createNote(page, {
+    title: 'Upload progress host',
+    content: 'host',
+    folder: 'notes'
   })
+  // Allocate the 8 MiB + 1 payload inside the WebView so it never crosses WebDriver's 2 MiB JSON body cap.
+  const saved = await page.evaluate(
+    ([id, fileName, byteLength]: [string, string, number]) => {
+      const body = new Uint8Array(byteLength).fill(65)
+      return window.__TAURI__.core.invoke('notes_upload_attachment', body, {
+        headers: {
+          'x-memry-meta': JSON.stringify({ noteId: id, fileName, size: body.length })
+        }
+      }) as Promise<SavedAttachment>
+    },
+    [host.id, name, size] as [string, string, number]
+  )
+  const marker = `<!-- file:${JSON.stringify({
+    url: saved.path,
+    name,
+    size: saved.size,
+    mimeType: 'text/plain'
+  })} -->`
+  const note = await createNote(page, {
+    title: 'Upload progress',
+    content: marker,
+    folder: 'notes'
+  })
+  await openFromSidebar(page, note)
   const block = page.locator('.file-attachment').filter({ hasText: name })
-  await expect(block).toBeVisible()
+  await expect(block).toBeVisible({ timeout: 20_000 })
   expect(await serverChunks(syncBootstrap)).toBe(0)
 
   // Hold both concurrent chunk PUTs first so we prove encryption 100% is labeled
