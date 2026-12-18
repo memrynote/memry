@@ -4,6 +4,10 @@ use memry_desktop::readwise::images::image_file_stem;
 
 use super::*;
 
+#[cfg(unix)]
+#[path = "../on_warning/mod.rs"]
+mod on_warning;
+
 #[test]
 fn a_partial_image_retry_recovers_the_article_cover() {
     retry_article(Failure::Highlight, CoverEdit::None);
@@ -29,10 +33,29 @@ fn retry_respects_a_cover_chosen_then_removed_while_the_copy_was_pending() {
     retry_article(Failure::HighlightAndCoverCopy, CoverEdit::ChooseThenRemove);
 }
 
+#[cfg(unix)]
+#[test]
+fn cancelling_after_the_first_cover_copy_retries_its_assignment_on_the_same_note() {
+    // Root can open the directory despite its mode.
+    // SAFETY: geteuid has no preconditions.
+    if unsafe { libc::geteuid() } == 0 {
+        return;
+    }
+    retry_article(Failure::CancelAfterCopy, CoverEdit::None);
+}
+
+#[test]
+fn a_removed_cover_with_a_still_blocked_destination_does_not_block_highlights() {
+    retry_article(Failure::CoverStaysBlocked, CoverEdit::ChooseThenRemove);
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Failure {
     Highlight,
     HighlightAndCoverCopy,
+    CoverStaysBlocked,
+    #[cfg(unix)]
+    CancelAfterCopy,
 }
 
 #[derive(PartialEq, Eq)]
@@ -67,7 +90,8 @@ fn retry_article(failure: Failure, edit_cover: CoverEdit) {
     *v.books.lock().unwrap() = vec![article, later];
 
     let staging = ImageStaging::new(v.e._dir.path());
-    let (blocked, witness) = std::sync::mpsc::channel();
+    let witness = Arc::new(std::sync::OnceLock::new());
+    let blocked = Arc::clone(&witness);
     let editing = failure == Failure::Highlight && user_cover.is_some();
     let store = v.library.store();
     let attachment_root = v.e.vault.join("attachments");
@@ -90,30 +114,78 @@ fn retry_article(failure: Failure, edit_cover: CoverEdit) {
                 fs::write(&path, format!("{edited}\nDuring download\n")).unwrap();
             }
             fs::create_dir(job.join(&blocked_figure)).unwrap();
-            if failure == Failure::HighlightAndCoverCopy {
-                // Block only the exact cover destination in this temporary vault.
-                let link = store.link_for_book(1, None).unwrap().unwrap();
-                let folder = attachment_root.join(link.note_id);
-                fs::create_dir_all(&folder).unwrap();
-                fs::create_dir(folder.join(&staged_cover)).unwrap();
+            let link = store.link_for_book(1, None).unwrap().unwrap();
+            let folder = attachment_root.join(link.note_id);
+            match failure {
+                Failure::Highlight => {}
+                Failure::HighlightAndCoverCopy | Failure::CoverStaysBlocked => {
+                    fs::create_dir_all(&folder).unwrap();
+                    fs::create_dir(folder.join(&staged_cover)).unwrap();
+                }
+                #[cfg(unix)]
+                Failure::CancelAfterCopy => {
+                    use std::os::unix::fs::PermissionsExt;
+                    // Write/search allows the rename, but opening the directory to
+                    // sync it warns synchronously after the PNG takes its name.
+                    fs::create_dir_all(&folder).unwrap();
+                    fs::set_permissions(&folder, fs::Permissions::from_mode(0o300)).unwrap();
+                }
             }
-            blocked.send(()).unwrap();
+            blocked.set(folder.join(&staged_cover)).unwrap();
         }
     }));
-    let first = v.run();
+    match failure {
+        #[cfg(unix)]
+        Failure::CancelAfterCopy => {
+            use on_warning::{TRANSIENT_RETRY, on_warnings};
+            use std::os::unix::fs::PermissionsExt;
+
+            assert!(v.state().retry_list().unwrap().is_empty());
+            let cancel = CancellationToken::new();
+            let stop = cancel.clone();
+            let target = Arc::clone(&witness);
+            let (first, _) = on_warnings(
+                TRANSIENT_RETRY,
+                move |_| {
+                    if let Some(path) = target.get()
+                        && path.is_file()
+                    {
+                        assert_eq!(fs::read(path).unwrap(), PNG);
+                        stop.cancel();
+                    }
+                },
+                || v.run_with(&Unobserved, &cancel),
+            );
+            let path = witness.get().expect("the highlight was obstructed");
+            fs::set_permissions(path.parent().unwrap(), fs::Permissions::from_mode(0o700)).unwrap();
+            assert!(cancel.is_cancelled(), "the copy did not trigger the stop");
+            assert!(first.cancelled);
+            assert!(v.state().cursor().unwrap().is_none());
+            assert_eq!(fs::read(path).unwrap(), PNG);
+            assert!(!v.note(1).frontmatter.contains_key("cover"));
+        }
+        Failure::Highlight | Failure::HighlightAndCoverCopy | Failure::CoverStaysBlocked => {
+            let first = v.run();
+            assert_eq!(first.counts.failed, 1);
+            assert!(ms(&v.state().cursor().unwrap().unwrap()) > ms(at));
+        }
+    }
     *v.image.lock().unwrap() = None;
-    witness
-        .try_recv()
+    let destination = witness
+        .get()
         .expect("cover staged before the local failure");
-    assert_eq!(first.counts.failed, 1);
     let retry = v.state().retry_list().unwrap();
     assert_eq!(retry.len(), 1);
     assert_eq!(retry[0].readwise_book_id, 1);
-    assert!(ms(&v.state().cursor().unwrap().unwrap()) > ms(at));
 
     let note = v.note(1);
     let attachments = v.e.vault.join("attachments").join(&note.id);
+    assert_eq!(destination, &attachments.join(&cover));
     assert!(!note.content.contains(&figure));
+    if failure == Failure::CoverStaysBlocked {
+        assert!(destination.is_dir());
+        assert!(!note.frontmatter.contains_key("cover"));
+    }
     if failure == Failure::HighlightAndCoverCopy {
         assert!(!note.frontmatter.contains_key("cover"));
         if user_cover.is_none() {
@@ -179,6 +251,12 @@ fn retry_article(failure: Failure, edit_cover: CoverEdit) {
     assert_eq!(updated.content.matches(&image).count(), 1);
     assert!(!updated.content.contains("readwise.io/open/12"));
     assert_eq!(fs::read(attachments.join(&figure)).unwrap(), PNG);
+    if failure == Failure::CoverStaysBlocked {
+        assert!(
+            destination.is_dir(),
+            "retry must leave the obstruction alone"
+        );
+    }
     if edit_cover == CoverEdit::ChooseThenRemove {
         assert!(!updated.frontmatter.contains_key("cover"));
         return;

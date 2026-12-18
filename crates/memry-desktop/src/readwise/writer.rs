@@ -13,7 +13,7 @@ use super::images::{InitialCover, resolve_with_cover};
 use super::library::Library;
 use super::plan_append::{PlanAppendOptions, plan_append};
 use super::plan_note::{BookPlan, NotePlan, PlanNoteOptions, plan_note};
-use super::run_state::RunState;
+use super::run_state::{COVER_COPY_FAILED, RunState};
 use super::section::{
     EndMarker, SectionProblem, SectionRead, hash_section_body, read_section, strip_stray_markers,
     write_end_marker,
@@ -131,7 +131,7 @@ impl Writer<'_> {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         let id = book.user_book_id;
-        let outcome = self.upsert_now(book, plan, options);
+        let mut outcome = self.upsert_now(book, plan, options);
         let kept = match &outcome {
             Ok(Outcome::NeedsFull) => Ok(()),
             Ok(Outcome::Cancelled) => {
@@ -148,6 +148,11 @@ impl Writer<'_> {
                 ..
             }) => self.state.add_retry(id, "note-open"),
             Ok(_) => self.state.remove_retry(id),
+            Err(reason) if self.cancel.is_cancelled() && reason.starts_with(COVER_COPY_FAILED) => {
+                let retry = self.state.add_retry(id, reason);
+                outcome = Ok(Outcome::Cancelled);
+                retry
+            }
             Err(reason) => {
                 tracing::warn!(
                     scope = SCOPE,
@@ -309,6 +314,10 @@ impl Writer<'_> {
             && self
                 .state
                 .owes_cover(book.user_book_id, &note.id)
+                .map_err(text)?
+            && !(self.library.open.vault)
+                .note_files()
+                .has_cover_decision(&note.id)
                 .map_err(text)?
         {
             url.map(InitialCover::Retry)

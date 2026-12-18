@@ -29,7 +29,7 @@ pub fn image_file_stem(url: &str) -> String {
 #[derive(Default)]
 pub(crate) struct StagedImages {
     dir: Option<ImageJob>,
-    files: Vec<(String, String)>,
+    entries: Vec<(String, String)>,
     pub(super) storage_failed: bool,
 }
 
@@ -106,8 +106,8 @@ pub(super) fn resolve_with_cover(
         _ => None,
     };
     if let Some(url) = initial {
-        if let Some(index) = staged.files.iter().position(|(file, _)| file == url) {
-            let (url, name) = staged.files.remove(index);
+        if let Some(index) = staged.entries.iter().position(|(file, _)| file == url) {
+            let (url, name) = staged.entries.remove(index);
             let path = staged.save_one(library, note_id, &name).map_err(|reason| {
                 tracing::warn!(
                     scope = SCOPE,
@@ -120,7 +120,8 @@ pub(super) fn resolve_with_cover(
         }
         if let Some(path) = resolved.get(url) {
             if cancel.is_cancelled() {
-                return Ok(None);
+                // The attachment exists, but its assignment is still owed on this note.
+                return Err(cover_copy_failed(note_id));
             }
             if matches!(cover, Some(InitialCover::Retry(_))) && library.busy(note_id, false) {
                 return Err("note-open".to_owned());
@@ -166,7 +167,7 @@ pub(crate) fn stage_images(
         }
     };
     for (done, url) in urls.iter().enumerate() {
-        if staged.files.iter().any(|(seen, _)| seen == url) {
+        if staged.entries.iter().any(|(seen, _)| seen == url) {
             continue;
         }
         let lower = url.get(..8).unwrap_or(url).to_ascii_lowercase();
@@ -202,7 +203,7 @@ pub(crate) fn stage_images(
         let extension = attachments::extension(&fetched.filename);
         let name = format!("{}.{extension}", image_file_stem(url));
         match fs::write(dir.path().join(&name), &fetched.bytes) {
-            Ok(()) => staged.files.push((url.clone(), name)),
+            Ok(()) => staged.entries.push((url.clone(), name)),
             Err(error) => {
                 tracing::warn!(
                     scope = SCOPE,
@@ -234,7 +235,7 @@ impl StagedImages {
 /// cannot be saved is logged and left out of the map.
 pub(crate) fn save_staged(library: &Library, note_id: &str, staged: StagedImages) -> SavedImages {
     let mut saved = SavedImages::new();
-    for (url, name) in &staged.files {
+    for (url, name) in &staged.entries {
         match staged.save_one(library, note_id, name) {
             Ok(path) => {
                 saved.insert(url.clone(), path);

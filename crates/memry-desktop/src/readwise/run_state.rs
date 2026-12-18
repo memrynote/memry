@@ -22,7 +22,7 @@ pub(crate) const JOURNAL_PENDING: &str = "journalPending";
 
 const SCOPE: &str = "ReadwiseState";
 
-const COVER_COPY_FAILED: &str = "Could not copy the initial Readwise cover for note ";
+pub(super) const COVER_COPY_FAILED: &str = "Could not copy the initial Readwise cover for note ";
 
 pub(super) fn cover_copy_failed(note_id: &str) -> String {
     format!("{COVER_COPY_FAILED}{note_id}")
