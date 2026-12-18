@@ -460,7 +460,7 @@ extension KeyWindowSuites {
 
             model.stopScanning()
             await scan.value
-            await waitUntil { viewfinder(window) == nil }
+            await waitUntil { viewfinder(window) == nil && layer?.session == nil }
             #expect(viewfinder(window) == nil)
             #expect(layer?.session == nil)
         }
