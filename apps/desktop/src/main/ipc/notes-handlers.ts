@@ -190,6 +190,7 @@ async function renderNoteForExport(
       title: note.title,
       content: note.content,
       emoji: note.emoji,
+      iconColor: note.iconColor,
       tags: note.tags,
       created: note.created,
       modified: note.modified
@@ -353,6 +354,7 @@ export function registerNotesHandlers(): void {
         id: result.id,
         title: result.title,
         emoji: result.emoji ?? null,
+        iconColor: result.iconColor ?? null,
         snippet: result.snippet ? cleanCachedSnippet(result.snippet) : null,
         tags: tags.map((t) => ({ name: t, color: colorMap.get(t) ?? 'stone' })),
         createdAt: result.createdAt,
@@ -1002,16 +1004,23 @@ export function registerNotesHandlers(): void {
       // Merge those back from disk so a template/icon write never wipes them.
       // Icon is preserved when the key is absent; explicit null clears it.
       const current = (await readFolderConfig(input.folderPath)) ?? {}
-      const icon = 'icon' in input.config ? (input.config.icon ?? null) : (current.icon ?? null)
+      const icon = input.config.icon !== undefined ? input.config.icon : (current.icon ?? null)
+      const iconColor =
+        input.config.iconColor !== undefined
+          ? input.config.iconColor
+          : input.config.icon === null
+            ? null
+            : (current.iconColor ?? null)
       await writeFolderConfig(input.folderPath, {
         ...input.config,
         icon,
+        iconColor,
         views: current.views,
         formulas: current.formulas,
         properties: current.properties,
         summaries: current.summaries
       })
-      syncFolderConfigSet(input.folderPath, icon)
+      syncFolderConfigSet(input.folderPath, icon, iconColor)
       return { success: true as const }
     },
     'errors:folder.setConfigFailed'

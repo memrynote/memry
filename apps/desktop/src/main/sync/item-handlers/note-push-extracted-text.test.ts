@@ -82,6 +82,7 @@ describe('note push payloads and extracted text', () => {
       'emoji',
       'fileType',
       'folderPath',
+      'iconColor',
       'mimeType',
       'modifiedAt',
       'title'

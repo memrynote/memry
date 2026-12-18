@@ -132,6 +132,7 @@ function buildGraphSpec(data: GraphDataResponse, options: BuildGraphOptions): Gr
       wordCount: node.wordCount,
       connectionCount: node.connectionCount,
       emoji: node.emoji,
+      iconColor: node.iconColor ?? null,
       isOrphan: node.isOrphan,
       isUnresolved: node.isUnresolved
     })
@@ -177,6 +178,7 @@ function buildGraphSpec(data: GraphDataResponse, options: BuildGraphOptions): Gr
             wordCount: 0,
             connectionCount: 0,
             emoji: null,
+            iconColor: null,
             isOrphan: false,
             isUnresolved: false
           })
@@ -284,6 +286,7 @@ function collapseGroups(spec: GraphSpec, groups: CollapsedGraphGroup[]): GraphSp
       wordCount: 0,
       connectionCount: 0,
       emoji: null,
+      iconColor: null,
       isOrphan: false,
       isUnresolved: false
     })

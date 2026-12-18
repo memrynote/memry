@@ -114,4 +114,26 @@ describe('FolderEmojiChip', () => {
 
     expect(screen.queryByTestId('emoji-picker')).toBeFalsy()
   })
+
+  it('renders tinted badge and keeps picker open after icon pick when onColorChange is supplied', () => {
+    const onIconChange = vi.fn()
+    const onColorChange = vi.fn()
+    const { container } = render(
+      <FolderEmojiChip
+        icon="🎯"
+        iconColor="emerald"
+        onIconChange={onIconChange}
+        onColorChange={onColorChange}
+      />
+    )
+
+    const badge = container.querySelector('[data-icon-badge]')
+    expect(badge?.getAttribute('data-icon-color')).toBe('emerald')
+
+    fireEvent.click(screen.getByRole('button'))
+    fireEvent.click(screen.getByText('Select 🎯'))
+
+    expect(onIconChange).toHaveBeenCalledWith('🎯')
+    expect(screen.getByTestId('emoji-picker')).toBeInTheDocument()
+  })
 })

@@ -14,6 +14,7 @@ export interface MarkdownNoteProjection {
   snippet: string | null
   date: string | null
   emoji: string | null
+  iconColor?: string | null
   /**
    * Raw `cover` frontmatter value, null when the note has none. Undefined when
    * the frontmatter was not read (tier 0, large-file tier): the indexed cover stays.

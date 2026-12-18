@@ -95,6 +95,7 @@ export function listNotes(options: NoteListOptions = {}): NoteListResponse {
     wordCount: c.wordCount ?? null,
     ...(treeShape ? {} : { snippet: c.snippet ?? undefined }),
     emoji: c.emoji,
+    iconColor: c.iconColor,
     ...(c.taskIds && { taskIds: c.taskIds }),
     localOnly: c.localOnly ?? false,
     ...(c.date ? { journalDate: c.date } : {}),
@@ -116,7 +117,8 @@ export function noteToListItem(note: Note): NoteListItem {
     tags: note.tags,
     wordCount: note.wordCount,
     snippet: createSnippet(note.content),
-    emoji: note.emoji
+    emoji: note.emoji,
+    iconColor: note.iconColor ?? null
   }
 }
 

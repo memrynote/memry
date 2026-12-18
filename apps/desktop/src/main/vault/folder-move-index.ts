@@ -160,7 +160,8 @@ export async function moveIndexedNotesWithFolder(
           modifiedAt: cached.modifiedAt,
           fileSize: cached.fileSize ?? 0,
           localOnly: cached.localOnly ?? false,
-          emoji: cached.emoji ?? null
+          emoji: cached.emoji ?? null,
+          iconColor: cached.iconColor ?? null
         }
       })
     }

@@ -193,8 +193,12 @@ interface VirtualizedNotesTreeProps {
   folderTemplateNames?: Map<string, string>
   /** Callback when setting folder icon */
   onSetFolderIcon?: (folderPath: string, icon: string | null) => void
+  /** Callback when setting folder icon color */
+  onSetFolderIconColor?: (folderPath: string, iconColor: string | null) => void
   /** Callback when setting a note's icon (emoji) */
   onSetNoteIcon?: (noteId: string, icon: string | null) => void
+  /** Callback when setting a note's icon color */
+  onSetNoteIconColor?: (noteId: string, iconColor: string | null) => void
   /** Map of note IDs to notes for quick lookup */
   noteMap: Map<string, NoteListItem>
   /** Whether drag operations are disabled */
@@ -311,7 +315,7 @@ interface FolderRowProps {
   /** Open or close this folder and every folder below it. */
   onSetSubtreeExpanded: (folderPath: string, expanded: boolean) => void
   onSelect: (folderId: string, event: React.MouseEvent) => void
-  onOpenFolderView?: (folderPath: string, icon?: string | null) => void
+  onOpenFolderView?: (folderPath: string, icon?: string | null, iconColor?: string | null) => void
   onCreateNote?: (folderPath: string) => void
   onCreateFolder?: (folderPath: string) => void
   onRenameFolder?: (folderPath: string) => void
@@ -326,6 +330,7 @@ interface FolderRowProps {
   onSetFolderTemplate?: (folderPath: string) => void
   onClearFolderTemplate?: (folderPath: string) => void
   onSetFolderIcon?: (folderPath: string, icon: string | null) => void
+  onSetFolderIconColor?: (folderPath: string, iconColor: string | null) => void
   iconPickerFolderPath?: string | null
   onIconPickerOpenChange?: (folderPath: string | null) => void
   onRevealFolderInFinder?: (folderPath: string) => void
@@ -339,6 +344,7 @@ interface FolderRowProps {
   /** Opens the note paired onto this row (Enter). */
   onOpenNote: (note: NoteListItem) => void
   onSetNoteIcon?: (noteId: string, icon: string | null) => void
+  onSetNoteIconColor?: (noteId: string, iconColor: string | null) => void
   pairedNoteMenu: NoteMenuActions
 }
 
@@ -369,6 +375,7 @@ function FolderRow({
   onSetFolderTemplate,
   onClearFolderTemplate,
   onSetFolderIcon,
+  onSetFolderIconColor,
   iconPickerFolderPath,
   onIconPickerOpenChange,
   onRevealFolderInFinder,
@@ -381,6 +388,7 @@ function FolderRow({
   folderTemplateName,
   onOpenNote,
   onSetNoteIcon,
+  onSetNoteIconColor,
   pairedNoteMenu
 }: FolderRowProps) {
   const { t } = useT('notes')
@@ -428,11 +436,20 @@ function FolderRow({
       if (e.button !== 1 || isBeingRenamed) return
       e.preventDefault()
       openInNewTab(
-        pairedNote ? noteTabData(pairedNote) : folderTabData(item.folder.path, item.folder.icon),
+        pairedNote
+          ? noteTabData(pairedNote)
+          : folderTabData(item.folder.path, item.folder.icon, item.folder.iconColor),
         { background: true }
       )
     },
-    [isBeingRenamed, item.folder.path, item.folder.icon, pairedNote, openInNewTab]
+    [
+      isBeingRenamed,
+      item.folder.path,
+      item.folder.icon,
+      item.folder.iconColor,
+      pairedNote,
+      openInNewTab
+    ]
   )
 
   const _handleExpandClick = useCallback(
@@ -465,9 +482,9 @@ function FolderRow({
   const handleOpenFolderViewClick = useCallback(
     (e: React.MouseEvent) => {
       e.stopPropagation()
-      onOpenFolderView?.(item.folder.path, item.folder.icon)
+      onOpenFolderView?.(item.folder.path, item.folder.icon, item.folder.iconColor)
     },
-    [item.folder.path, item.folder.icon, onOpenFolderView]
+    [item.folder.path, item.folder.icon, item.folder.iconColor, onOpenFolderView]
   )
 
   const handleDragStart = useCallback(
@@ -556,6 +573,9 @@ function FolderRow({
               hasChildren={item.hasChildren}
               onToggleExpand={() => onToggleExpand(item.id)}
               onIconChange={(icon) => onSetNoteIcon?.(pairedNote.id, icon)}
+              onColorChange={
+                onSetNoteIconColor ? (color) => onSetNoteIconColor(pairedNote.id, color) : undefined
+              }
               pickerOpen={iconPickerFolderPath === item.folder.path}
               onPickerOpenChange={(open) =>
                 onIconPickerOpenChange?.(open ? item.folder.path : null)
@@ -564,9 +584,15 @@ function FolderRow({
           ) : (
             <FolderIconButton
               icon={item.folder.icon ?? null}
+              iconColor={item.folder.iconColor ?? null}
               isExpanded={item.isExpanded}
               hasChildren={item.hasChildren}
               onIconChange={(icon) => onSetFolderIcon?.(item.folder.path, icon)}
+              onColorChange={
+                onSetFolderIconColor
+                  ? (color) => onSetFolderIconColor(item.folder.path, color)
+                  : undefined
+              }
               onToggleExpand={() => onToggleExpand(item.id)}
               pickerOpen={iconPickerFolderPath === item.folder.path}
               onPickerOpenChange={(open) =>
@@ -653,7 +679,9 @@ function FolderRow({
         ) : (
           // Single item actions
           <>
-            <OpenTargetMenuItems tab={folderTabData(item.folder.path, item.folder.icon)} />
+            <OpenTargetMenuItems
+              tab={folderTabData(item.folder.path, item.folder.icon, item.folder.iconColor)}
+            />
             <ShowTasksMenuItem location={{ folderPath: item.folder.path }} />
             <ContextMenuSeparator />
             <ContextMenuItem onClick={() => onCreateNote?.(item.folder.path)}>
@@ -749,6 +777,7 @@ interface NoteRowProps {
   onOpenExternal?: (note: NoteListItem) => void
   onRevealInFinder?: (note: NoteListItem) => void
   onSetNoteIcon?: (noteId: string, icon: string | null) => void
+  onSetNoteIconColor?: (noteId: string, iconColor: string | null) => void
   iconPickerNoteId?: string | null
   onIconPickerOpenChange?: (noteId: string | null) => void
   selectionActions: TreeSelectionActions
@@ -763,7 +792,7 @@ const NOTE_ICON_SPACER = <div className="h-4 w-4" />
 
 type NoteRowIconProps = Pick<
   NoteRowProps,
-  'onSetNoteIcon' | 'iconPickerNoteId' | 'onIconPickerOpenChange'
+  'onSetNoteIcon' | 'onSetNoteIconColor' | 'iconPickerNoteId' | 'onIconPickerOpenChange'
 > & { note: NoteListItem }
 
 /**
@@ -774,6 +803,7 @@ type NoteRowIconProps = Pick<
 function NoteRowIcon({
   note,
   onSetNoteIcon,
+  onSetNoteIconColor,
   iconPickerNoteId,
   onIconPickerOpenChange
 }: NoteRowIconProps) {
@@ -793,6 +823,10 @@ function NoteRowIcon({
       leading={NOTE_ICON_SPACER}
       hasIcon={!!note.emoji}
       onIconChange={(icon) => onSetNoteIcon?.(note.id, icon)}
+      allowColor={Boolean(onSetNoteIconColor)}
+      currentIcon={note.emoji}
+      iconColor={note.iconColor}
+      onColorChange={onSetNoteIconColor ? (color) => onSetNoteIconColor(note.id, color) : undefined}
       ariaLabel={t('tree.actions.setIcon')}
       pickerOpen={iconPickerNoteId === note.id}
       onPickerOpenChange={(open) => onIconPickerOpenChange?.(open ? note.id : null)}
@@ -878,6 +912,7 @@ function NoteRow({
   onOpenExternal,
   onRevealInFinder,
   onSetNoteIcon,
+  onSetNoteIconColor,
   iconPickerNoteId,
   onIconPickerOpenChange,
   selectionActions,
@@ -1002,6 +1037,7 @@ function NoteRow({
           <NoteRowIcon
             note={item.note}
             onSetNoteIcon={onSetNoteIcon}
+            onSetNoteIconColor={onSetNoteIconColor}
             iconPickerNoteId={iconPickerNoteId}
             onIconPickerOpenChange={onIconPickerOpenChange}
           />
@@ -1141,7 +1177,9 @@ export function VirtualizedNotesTree({
   onClearFolderTemplate,
   folderTemplateNames,
   onSetFolderIcon,
+  onSetFolderIconColor,
   onSetNoteIcon,
+  onSetNoteIconColor,
   noteMap,
   isDragDisabled = false,
   fileDropFolder = null,
@@ -1440,8 +1478,8 @@ export function VirtualizedNotesTree({
 
   // Handle opening folder view from hover icon
   const handleOpenFolderView = useCallback(
-    (folderPath: string, icon?: string | null) => {
-      openPage(folderTabData(folderPath, icon))
+    (folderPath: string, icon?: string | null, iconColor?: string | null) => {
+      openPage(folderTabData(folderPath, icon, iconColor))
     },
     [openPage]
   )
@@ -1770,6 +1808,7 @@ export function VirtualizedNotesTree({
                   onSetFolderTemplate={onSetFolderTemplate}
                   onClearFolderTemplate={onClearFolderTemplate}
                   onSetFolderIcon={(path, icon) => onSetFolderIcon?.(path, icon)}
+                  onSetFolderIconColor={onSetFolderIconColor}
                   iconPickerFolderPath={iconPickerFolderPath}
                   onIconPickerOpenChange={setIconPickerFolderPath}
                   selectionActions={selectionActions}
@@ -1781,6 +1820,7 @@ export function VirtualizedNotesTree({
                   folderTemplateName={folderTemplateNames?.get(item.folder.path)}
                   onOpenNote={handleNoteDoubleClick}
                   onSetNoteIcon={onSetNoteIcon}
+                  onSetNoteIconColor={onSetNoteIconColor}
                   pairedNoteMenu={pairedNoteMenu}
                 />
               ) : (
@@ -1809,6 +1849,7 @@ export function VirtualizedNotesTree({
                   onOpenExternal={onOpenExternal}
                   onRevealInFinder={onRevealInFinder}
                   onSetNoteIcon={onSetNoteIcon}
+                  onSetNoteIconColor={onSetNoteIconColor}
                   iconPickerNoteId={iconPickerNoteId}
                   onIconPickerOpenChange={setIconPickerNoteId}
                   selectionActions={selectionActions}

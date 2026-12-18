@@ -98,15 +98,15 @@ describe('syncFolderConfigRename', () => {
     expect(paths().toSorted()).toEqual(['Work', 'Work/2026/Q1'])
   })
 
-  it('keeps the icon when the watcher already recorded the moved folder', () => {
+  it('keeps the icon and iconColor when the watcher already recorded the moved folder', () => {
     syncFolderConfigCreate('Projects')
-    testDb.db.update(folderConfigs).set({ icon: 'star' }).run()
+    testDb.db.update(folderConfigs).set({ icon: 'star', iconColor: 'amber' }).run()
     syncFolderConfigCreate('Work')
 
     syncFolderConfigRename('Projects', 'Work')
 
     const rows = testDb.db.select().from(folderConfigs).all()
-    expect(rows.map((r) => [r.path, r.icon])).toEqual([['Work', 'star']])
+    expect(rows.map((r) => [r.path, r.icon, r.iconColor])).toEqual([['Work', 'star', 'amber']])
   })
 })
 

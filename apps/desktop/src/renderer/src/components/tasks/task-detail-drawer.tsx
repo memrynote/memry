@@ -590,7 +590,8 @@ export const TaskDetailDrawer = memo(function TaskDetailDrawer({
                             rememberRelatedItem(item, {
                               kind: 'canvas',
                               title: item.title,
-                              icon: item.icon
+                              icon: item.icon,
+                              iconColor: item.iconColor
                             })
                           } else {
                             onUpdateTask?.(task.id, {
@@ -600,6 +601,7 @@ export const TaskDetailDrawer = memo(function TaskDetailDrawer({
                               kind: 'note',
                               title: item.title,
                               emoji: item.emoji,
+                              iconColor: item.iconColor,
                               fileType: item.fileType
                             })
                           }

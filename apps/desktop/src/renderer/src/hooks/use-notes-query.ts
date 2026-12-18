@@ -37,6 +37,7 @@ import {
 import { onVaultIndexProgress } from '@/services/vault-service'
 import { onCanvasCreated, onCanvasDeleted, onCanvasUpdated } from '@/services/canvas-service'
 import { tagsService } from '@/services/tags-service'
+import { useTabActionsOptional } from '@/contexts/tabs'
 import { createLogger } from '@/lib/logger'
 
 /**
@@ -561,6 +562,7 @@ export function useNoteTagsQuery(options: { enabled?: boolean } = {}) {
 export function useNoteFoldersQuery(options: { enabled?: boolean } = {}) {
   const { enabled = true } = options
   const queryClient = useQueryClient()
+  const tabActions = useTabActionsOptional()
 
   const query = useQuery({
     queryKey: notesKeys.folders(),
@@ -595,26 +597,54 @@ export function useNoteFoldersQuery(options: { enabled?: boolean } = {}) {
     [createFolderMutation]
   )
 
-  const setFolderIconMutation = useMutation({
-    mutationFn: async ({ folderPath, icon }: { folderPath: string; icon: string | null }) => {
+  const updateFolderAppearanceMutation = useMutation({
+    mutationFn: async ({
+      folderPath,
+      patch
+    }: {
+      folderPath: string
+      patch: { icon?: string | null; iconColor?: string | null }
+    }) => {
       const existing = await notesService.getFolderConfig(folderPath)
-      return notesService.setFolderConfig(folderPath, { ...existing, icon })
+      return notesService.setFolderConfig(folderPath, { ...existing, ...patch })
     },
-    onSuccess: () => {
+    onSuccess: (result, { folderPath, patch }) => {
       void queryClient.invalidateQueries({ queryKey: notesKeys.folders() })
+      if (result.success) {
+        tabActions?.updateTabIconByEntityId(folderPath, {
+          ...('icon' in patch ? { emoji: patch.icon } : {}),
+          ...('iconColor' in patch ? { iconColor: patch.iconColor } : {})
+        })
+      }
     }
   })
 
   const setFolderIcon = useCallback(
     async (folderPath: string, icon: string | null): Promise<boolean> => {
       try {
-        const result = await setFolderIconMutation.mutateAsync({ folderPath, icon })
+        const patch = icon === null ? { icon: null, iconColor: null } : { icon }
+        const result = await updateFolderAppearanceMutation.mutateAsync({ folderPath, patch })
         return result.success
       } catch {
         return false
       }
     },
-    [setFolderIconMutation]
+    [updateFolderAppearanceMutation]
+  )
+
+  const setFolderIconColor = useCallback(
+    async (folderPath: string, iconColor: string | null): Promise<boolean> => {
+      try {
+        const result = await updateFolderAppearanceMutation.mutateAsync({
+          folderPath,
+          patch: { iconColor }
+        })
+        return result.success
+      } catch {
+        return false
+      }
+    },
+    [updateFolderAppearanceMutation]
   )
 
   // Memoize folders to avoid recreating array reference
@@ -626,7 +656,8 @@ export function useNoteFoldersQuery(options: { enabled?: boolean } = {}) {
     error: query.error,
     refetch: query.refetch,
     createFolder,
-    setFolderIcon
+    setFolderIcon,
+    setFolderIconColor
   }
 }
 

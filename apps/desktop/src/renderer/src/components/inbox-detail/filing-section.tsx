@@ -99,7 +99,8 @@ export const FilingSection = ({
             parent: normalizedPath.includes('/')
               ? normalizedPath.split('/').slice(0, -1).join('/')
               : undefined,
-            icon: fi.icon ?? null
+            icon: fi.icon ?? null,
+            iconColor: fi.iconColor ?? null
           })
         }
       }
@@ -139,6 +140,7 @@ export const FilingSection = ({
             name: path.split('/').pop() || path || t('detail.notesRoot'),
             path: path,
             icon: vaultMatch?.icon ?? null,
+            iconColor: vaultMatch?.iconColor ?? null,
             aiConfidence: s.confidence,
             aiReason: s.reason
           }
@@ -193,6 +195,10 @@ export const FilingSection = ({
         ...selectedFolder,
         icon:
           selectedFolder.icon ?? vaultFolders.find((f) => f.id === selectedFolder.id)?.icon ?? null,
+        iconColor:
+          selectedFolder.iconColor ??
+          vaultFolders.find((f) => f.id === selectedFolder.id)?.iconColor ??
+          null,
         aiConfidence: undefined
       })
     : (suggestedFolders[0] ?? null)
@@ -363,7 +369,12 @@ export const FilingSection = ({
                 className="flex h-8 w-full min-w-0 items-center gap-2.5 rounded-md px-2 text-start text-[13px] leading-[18px] transition-colors hover:bg-surface-active/60 focus-visible:bg-surface-active/60 focus-visible:outline-none data-[state=open]:bg-surface-active/60"
               >
                 {displayFolder?.icon ? (
-                  <NoteIconDisplay value={displayFolder.icon} className="size-3.5 shrink-0" />
+                  <NoteIconDisplay
+                    value={displayFolder.icon}
+                    badge
+                    iconColor={displayFolder.iconColor}
+                    badgeClassName="size-[18px] rounded-[5px] text-[11px]"
+                  />
                 ) : (
                   <Folder className="size-3.5 shrink-0 text-text-tertiary" aria-hidden="true" />
                 )}
@@ -435,7 +446,12 @@ export const FilingSection = ({
                           )}
                         >
                           {folder.icon ? (
-                            <NoteIconDisplay value={folder.icon} className="size-3.5 shrink-0" />
+                            <NoteIconDisplay
+                              value={folder.icon}
+                              badge
+                              iconColor={folder.iconColor}
+                              badgeClassName="size-[18px] rounded-[5px] text-[11px]"
+                            />
                           ) : (
                             <Folder className="size-3.5 shrink-0 text-[var(--tint)]" />
                           )}
@@ -498,7 +514,12 @@ export const FilingSection = ({
                           )}
                         >
                           {folder.icon ? (
-                            <NoteIconDisplay value={folder.icon} className="size-3.5 shrink-0" />
+                            <NoteIconDisplay
+                              value={folder.icon}
+                              badge
+                              iconColor={folder.iconColor}
+                              badgeClassName="size-[18px] rounded-[5px] text-[11px]"
+                            />
                           ) : (
                             <Folder className="size-3.5 shrink-0 text-muted-foreground" />
                           )}

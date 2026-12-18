@@ -1035,7 +1035,8 @@ async function writebackExisting(
       createdAt: cached.createdAt,
       modifiedAt,
       localOnly: cached.localOnly ?? false,
-      emoji: cached.emoji ?? null
+      emoji: cached.emoji ?? null,
+      iconColor: cached.iconColor ?? null
     },
     { isNew: false, source: 'sync' }
   )
@@ -1147,7 +1148,8 @@ async function writebackJournal(
       createdAt: cached.createdAt,
       modifiedAt,
       localOnly: cached.localOnly ?? false,
-      emoji: cached.emoji ?? null
+      emoji: cached.emoji ?? null,
+      iconColor: cached.iconColor ?? null
     },
     { isNew: false, source: 'sync' }
   )

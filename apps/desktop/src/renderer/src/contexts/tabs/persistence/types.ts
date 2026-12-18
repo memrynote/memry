@@ -90,6 +90,8 @@ export interface PersistedTab {
   icon: string
   /** Emoji icon (overrides icon for notes) */
   emoji?: string | null
+  /** Pastel background color ID for note/folder/canvas icons */
+  iconColor?: string | null
   /** Route path */
   path: string
   /** Entity ID (for notes, projects, etc.) */

@@ -170,6 +170,14 @@ interface TabActionsContextType {
   updateTabTitleByEntityId: (entityId: string, title: string) => void
 
   /**
+   * Update a tab's emoji and/or iconColor by entity ID (searches all groups)
+   */
+  updateTabIconByEntityId: (
+    entityId: string,
+    icon: { emoji?: string | null; iconColor?: string | null }
+  ) => void
+
+  /**
    * Attach an entity id + path to an existing tab (draft → saved transition)
    */
   setTabEntity: (tabId: string, entityId: string, path: string, groupId?: string) => void
@@ -646,6 +654,29 @@ export const TabProvider = ({
     }
   }, [])
 
+  const updateTabIconByEntityId = useCallback(
+    (entityId: string, icon: { emoji?: string | null; iconColor?: string | null }) => {
+      for (const [groupId, group] of Object.entries(tabGroupsRef.current)) {
+        for (const tab of group.tabs) {
+          if (tab.entityId !== entityId) continue
+          const nextEmoji = 'emoji' in icon ? icon.emoji : tab.emoji
+          const nextIconColor = 'iconColor' in icon ? icon.iconColor : tab.iconColor
+          if (tab.emoji === nextEmoji && tab.iconColor === nextIconColor) continue
+          dispatch({
+            type: 'UPDATE_TAB_ICON',
+            payload: {
+              tabId: tab.id,
+              groupId,
+              ...('emoji' in icon ? { emoji: icon.emoji } : {}),
+              ...('iconColor' in icon ? { iconColor: icon.iconColor } : {})
+            }
+          })
+        }
+      }
+    },
+    []
+  )
+
   const setTabEntity = useCallback(
     (tabId: string, entityId: string, path: string, groupId?: string) => {
       const actualGroupId = groupId ?? activeGroupIdRef.current
@@ -847,6 +878,7 @@ export const TabProvider = ({
       setTabDeleted,
       updateTabTitle,
       updateTabTitleByEntityId,
+      updateTabIconByEntityId,
       setTabEntity,
       reorderTabs,
       moveTabToGroup,
@@ -884,6 +916,7 @@ export const TabProvider = ({
       setTabDeleted,
       updateTabTitle,
       updateTabTitleByEntityId,
+      updateTabIconByEntityId,
       setTabEntity,
       reorderTabs,
       moveTabToGroup,

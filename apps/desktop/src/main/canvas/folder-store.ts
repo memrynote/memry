@@ -83,6 +83,7 @@ function deleteSnapshot(row: CanvasFolderRow): string {
     vaultId: row.vaultId,
     path: row.path,
     icon: row.icon ?? null,
+    iconColor: row.iconColor ?? null,
     clock: row.clock ?? {},
     deletedAt: row.deletedAt ?? null
   })
@@ -93,6 +94,7 @@ function toFolder(row: CanvasFolderRow): CanvasFolder {
     id: row.id,
     path: row.path,
     icon: row.icon ?? null,
+    iconColor: row.iconColor ?? null,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt
   }
@@ -156,6 +158,7 @@ function upsertFolderRow(
     vaultId: string
     path: string
     icon: string | null
+    iconColor: string | null
     createdAt: number
     updatedAt: number
   }
@@ -167,6 +170,7 @@ function upsertFolderRow(
       vaultId: values.vaultId,
       path: values.path,
       icon: values.icon,
+      iconColor: values.iconColor,
       createdAt: values.createdAt,
       updatedAt: values.updatedAt,
       deletedAt: null
@@ -177,6 +181,7 @@ function upsertFolderRow(
         vaultId: values.vaultId,
         path: values.path,
         icon: values.icon,
+        iconColor: values.iconColor,
         updatedAt: values.updatedAt,
         deletedAt: null
       }
@@ -219,6 +224,7 @@ function insertFolderRowIfAbsent(
       vaultId: values.vaultId,
       path: values.path,
       icon: null,
+      iconColor: null,
       createdAt: values.createdAt,
       updatedAt: values.updatedAt,
       deletedAt: values.deletedAt
@@ -359,6 +365,7 @@ export function createCanvasFolder(
         vaultId,
         path: canonical,
         icon: null,
+        iconColor: null,
         createdAt: now,
         updatedAt: now
       }),
@@ -498,6 +505,7 @@ function relocateFolder(
           // cannot; losing it on a rename would look like the folder was
           // recreated.
           icon: folder.icon ?? null,
+          iconColor: folder.iconColor ?? null,
           createdAt: folder.createdAt,
           updatedAt: now
         })
@@ -613,12 +621,13 @@ export function moveCanvasFolder(
   return relocateFolder(db, vaultPath, vaultId, row, joinFolder(storedFolderPath(db, parent), leaf))
 }
 
-/** Sets (or clears, with null) a folder's icon. No disk work: icons are index-only. */
+/** Sets (or clears, with null) a folder's icon and/or iconColor. No disk work: icons are index-only. */
 export function setCanvasFolderIcon(
   db: DataDb,
   vaultId: string,
   folderPath: string,
-  icon: string | null
+  icon: string | null | undefined,
+  iconColor?: string | null
 ): CanvasFolder | null {
   const canonical = portableCanvasFolder(folderPath)
   if (!canonical) return null
@@ -626,12 +635,18 @@ export function setCanvasFolderIcon(
   const row = liveFolderRow(db, canonical)
   if (!row || row.vaultId !== vaultId) return null
 
+  const nextIcon = icon !== undefined ? icon : row.icon
+  const nextIconColor = iconColor !== undefined ? iconColor : icon === null ? null : row.iconColor
+
   const now = Date.now()
-  db.update(canvasFolders).set({ icon, updatedAt: now }).where(eq(canvasFolders.id, row.id)).run()
-  // The icon is the only thing this table carries that the directory cannot, so
-  // it is the one folder edit that reaches other devices through sync alone.
+  db.update(canvasFolders)
+    .set({ icon: nextIcon, iconColor: nextIconColor, updatedAt: now })
+    .where(eq(canvasFolders.id, row.id))
+    .run()
+  // The icon and iconColor are index-only state, so this edit reaches other
+  // devices through sync alone.
   enqueueLocalSyncUpdate('canvas_folder', row.id)
-  return toFolder({ ...row, icon, updatedAt: now })
+  return toFolder({ ...row, icon: nextIcon, iconColor: nextIconColor, updatedAt: now })
 }
 
 /**

@@ -94,7 +94,8 @@ async function leaveCaseTwinFile(
         createdAt: cached?.createdAt ?? existing.created.toISOString(),
         modifiedAt: now,
         localOnly: cached?.localOnly ?? false,
-        emoji: cached?.emoji ?? null
+        emoji: cached?.emoji ?? null,
+        iconColor: cached?.iconColor ?? null
       },
       { isNew: false }
     ).publish
@@ -170,7 +171,8 @@ export async function renameNote(id: string, newTitle: string): Promise<Note> {
         createdAt: cached?.createdAt ?? existing.created.toISOString(),
         modifiedAt: now,
         localOnly: cached?.localOnly ?? false,
-        emoji: cached?.emoji ?? null
+        emoji: cached?.emoji ?? null,
+        iconColor: cached?.iconColor ?? null
       },
       { isNew: false }
     )
@@ -316,7 +318,8 @@ export async function moveNote(id: string, newFolder: string): Promise<Note> {
         createdAt: cached?.createdAt ?? existing.created.toISOString(),
         modifiedAt: now,
         localOnly: cached?.localOnly ?? false,
-        emoji: cached?.emoji ?? null
+        emoji: cached?.emoji ?? null,
+        iconColor: cached?.iconColor ?? null
       },
       { isNew: false }
     )

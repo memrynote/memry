@@ -17,6 +17,7 @@ export const noteMetadata = sqliteTable(
     path: text('path').notNull().unique(),
     title: text('title').notNull(),
     emoji: text('emoji'),
+    iconColor: text('icon_color'),
     fileType: text('file_type').$type<FileType>().notNull().default('markdown'),
     mimeType: text('mime_type'),
     fileSize: integer('file_size'),

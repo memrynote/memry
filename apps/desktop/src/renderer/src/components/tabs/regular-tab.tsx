@@ -135,6 +135,7 @@ const RegularTabComponent = ({
         type={tab.type}
         icon={tab.icon}
         emoji={tab.emoji}
+        iconColor={tab.iconColor}
         entityId={tab.entityId}
         className={cn(
           'w-4 h-4 flex-shrink-0 transition-colors duration-150',
@@ -211,6 +212,7 @@ export const RegularTab = memo(RegularTabComponent, (prevProps, nextProps) => {
   if (prevTab.type !== nextTab.type) return false
   if (prevTab.icon !== nextTab.icon) return false
   if (prevTab.emoji !== nextTab.emoji) return false
+  if (prevTab.iconColor !== nextTab.iconColor) return false
   if (prevTab.isPreview !== nextTab.isPreview) return false
   if (prevTab.isModified !== nextTab.isModified) return false
   if (prevTab.isPinned !== nextTab.isPinned) return false

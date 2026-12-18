@@ -174,6 +174,7 @@ function persistMarkdownNote(
             path: note.path,
             title: note.title,
             emoji: note.emoji,
+            iconColor: note.iconColor,
             cover: note.cover,
             frontmatterHash: note.frontmatterHash,
             taskIds: scanTaskIds(note.parsedContent ?? ''),
@@ -192,6 +193,7 @@ function persistMarkdownNote(
       path: note.path,
       title: note.title,
       emoji: note.emoji,
+      iconColor: note.iconColor ?? null,
       cover: note.cover ?? null,
       frontmatterHash: note.frontmatterHash ?? null,
       taskIds: note.parsedContent === null ? null : scanTaskIds(note.parsedContent),
@@ -283,6 +285,7 @@ function persistFileNote(note: Extract<NoteProjectionRecord, { kind: 'file' }>):
       characterCount: null,
       snippet: null,
       emoji: null,
+      iconColor: null,
       date: null,
       createdAt: note.createdAt,
       modifiedAt: note.modifiedAt

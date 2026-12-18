@@ -122,7 +122,7 @@ export function FolderListView({
             )}
           >
             {note.emoji ? (
-              <NoteIconDisplay value={note.emoji} className="shrink-0 text-sm leading-none" />
+              <NoteIconDisplay value={note.emoji} badge iconColor={note.iconColor} />
             ) : (
               <FileText className="size-[15px] shrink-0 text-muted-foreground/70" />
             )}

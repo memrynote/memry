@@ -14,6 +14,7 @@ import { maskMarkdownCode, replaceMarkdownComments } from '@memry/shared/markdow
 import { scanFootnotes } from '@memry/shared/footnotes'
 import type { CustomIconRow } from '@memry/db-schema/schema/custom-icons'
 import { sanitizeSvgBytes } from '@memry/shared/sanitize-svg'
+import { resolveIconColor } from '@memry/contracts/icon-colors'
 
 // ============================================================================
 // Types
@@ -25,6 +26,8 @@ export interface NoteExportData {
   content: string
   /** The stored note icon: a bare emoji, `icon:<Name>` or `custom:<id>`. */
   emoji?: string | null
+  /** Optional icon badge color id from `@memry/contracts/icon-colors`. */
+  iconColor?: string | null
   tags: string[]
   created: Date
   modified: Date
@@ -225,19 +228,24 @@ function libraryIconSvg(icon: ExportLibraryIcon): string {
  */
 function renderNoteIcon(
   value: string | null | undefined,
+  iconColor: string | null | undefined,
   { findCustomIcon, findLibraryIcon }: RenderOptions
 ): string {
   if (!value) return ''
+  let inner = ''
   if (value.startsWith(LIBRARY_ICON_PREFIX)) {
     const icon = findLibraryIcon?.(value.slice(LIBRARY_ICON_PREFIX.length))
-    return icon ? libraryIconSvg(icon) : ''
-  }
-  if (value.startsWith(CUSTOM_ICON_PREFIX)) {
+    inner = icon ? libraryIconSvg(icon) : ''
+  } else if (value.startsWith(CUSTOM_ICON_PREFIX)) {
     const icon = findCustomIcon?.(value.slice(CUSTOM_ICON_PREFIX.length))
     const src = icon ? customIconDataUri(icon) : null
-    return src ? `<img class="note-emoji" src="${escapeHtml(src)}" alt="">` : ''
+    inner = src ? `<img class="note-emoji" src="${escapeHtml(src)}" alt="">` : ''
+  } else {
+    inner = `<span class="note-emoji">${escapeHtml(value)}</span>`
   }
-  return `<span class="note-emoji">${escapeHtml(value)}</span>`
+  if (!inner) return ''
+  const tone = resolveIconColor(iconColor).light
+  return `<span class="note-emoji-badge" style="background-color:${tone.bg};border-color:${tone.border};color:${tone.fg}">${inner}</span>`
 }
 
 /**
@@ -285,20 +293,32 @@ export function getEmbeddedStyles(): string {
       border-bottom: 1px solid #e5e5e5;
     }
 
-    .note-emoji {
-      font-size: 48px;
-      line-height: 1;
+    .note-emoji-badge {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 64px;
+      height: 64px;
+      border-radius: 14px;
+      border: 1px solid;
       margin-bottom: 16px;
+      print-color-adjust: exact;
+      -webkit-print-color-adjust: exact;
+    }
+
+    .note-emoji {
+      font-size: 36px;
+      line-height: 1;
       display: block;
     }
 
     img.note-emoji,
     svg.note-emoji {
-      width: 48px;
-      height: 48px;
+      width: 36px;
+      height: 36px;
       object-fit: contain;
-      margin: 0 0 16px 0;
-      border-radius: 0;
+      margin: 0;
+      border-radius: 6px;
     }
 
     .note-title {
@@ -592,7 +612,7 @@ export function renderNoteAsHtml(note: NoteExportData, options: RenderOptions = 
 <body>
   <article>
     <header class="note-header">
-      ${renderNoteIcon(note.emoji, options)}
+      ${renderNoteIcon(note.emoji, note.iconColor, options)}
       <h1 class="note-title">${escapeHtml(note.title)}</h1>
       ${metadataSection}
     </header>

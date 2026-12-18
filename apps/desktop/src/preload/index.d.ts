@@ -848,6 +848,7 @@ export interface Bookmark {
 export interface BookmarkItemMeta {
   path?: string
   emoji?: string
+  iconColor?: string
   tags?: string[]
 }
 
@@ -946,6 +947,7 @@ export interface TagNoteItem {
   isPinned: boolean
   pinnedAt: string | null
   emoji?: string | null
+  iconColor?: string | null
 }
 
 export interface GetNotesByTagResponse {
@@ -1168,6 +1170,7 @@ export interface GraphClientAPI {
       wordCount: number
       connectionCount: number
       emoji: string | null
+      iconColor?: string | null
       color: string
       isOrphan: boolean
       isUnresolved: boolean
@@ -1189,6 +1192,7 @@ export interface GraphClientAPI {
       wordCount: number
       connectionCount: number
       emoji: string | null
+      iconColor?: string | null
       color: string
       isOrphan: boolean
       isUnresolved: boolean

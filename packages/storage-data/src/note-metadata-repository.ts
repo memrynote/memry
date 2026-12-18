@@ -137,6 +137,7 @@ export function upsertNoteMetadata(db: NoteMetadataDb, metadata: NewNoteMetadata
         path: metadata.path,
         title: metadata.title,
         emoji: metadata.emoji,
+        iconColor: metadata.iconColor,
         fileType: metadata.fileType,
         mimeType: metadata.mimeType,
         fileSize: metadata.fileSize,

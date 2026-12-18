@@ -94,7 +94,8 @@ async function writeNoteCommand(input: NoteUpdateInput): Promise<NoteUpdateOutco
     headerTagChange !== null ||
     input.frontmatter !== undefined ||
     input.aliases !== undefined ||
-    input.emoji !== undefined
+    input.emoji !== undefined ||
+    input.iconColor !== undefined
 
   if (hasMetadataChanges) {
     syncNoteUpdate(input.id, input.title)

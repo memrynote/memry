@@ -254,6 +254,7 @@ export interface SuggestedNote {
   title: string
   snippet: string
   emoji?: string | null
+  iconColor?: string | null
 }
 
 export interface FilingSuggestion {

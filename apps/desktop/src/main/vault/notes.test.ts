@@ -705,6 +705,39 @@ describe('notes operations', () => {
       expect(updated.emoji).toBe('📝')
     })
 
+    it('persists iconColor as sidecar-only state and clears it when emoji is cleared', async () => {
+      const created = await notes.createNote({
+        title: 'Colored Note',
+        content: 'Body.',
+        emoji: 'icon:UserIcon',
+        iconColor: 'orange'
+      })
+
+      expect(created.emoji).toBe('icon:UserIcon')
+      expect(created.iconColor).toBe('orange')
+
+      const filePath = path.join(tempVault.path, created.path)
+      expect(fs.readFileSync(filePath, 'utf-8')).not.toContain('iconColor')
+
+      const reloaded = await notes.getNoteById(created.id)
+      expect(reloaded?.iconColor).toBe('orange')
+
+      const { note: recolored } = await notes.updateNote({
+        id: created.id,
+        iconColor: 'cobalt'
+      })
+      expect(recolored.emoji).toBe('icon:UserIcon')
+      expect(recolored.iconColor).toBe('cobalt')
+      expect(fs.readFileSync(filePath, 'utf-8')).not.toContain('iconColor')
+
+      const { note: cleared } = await notes.updateNote({
+        id: created.id,
+        emoji: null
+      })
+      expect(cleared.emoji).toBeNull()
+      expect(cleared.iconColor).toBeNull()
+    })
+
     it('T363: updates properties', async () => {
       const created = await notes.createNote({
         title: 'Properties Test',

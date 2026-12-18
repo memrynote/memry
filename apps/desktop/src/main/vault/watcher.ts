@@ -151,6 +151,8 @@ interface NoteListItem {
   /** Null until the tier-1 backfill has measured the body. */
   wordCount: number | null
   snippet?: string | null
+  emoji?: string | null
+  iconColor?: string | null
   localOnly?: boolean
 }
 
@@ -925,7 +927,8 @@ export class VaultWatcher {
           fileSize: stats.size,
           // The canonical row owns both; the index row can lag behind it.
           localOnly: claimed.localOnly,
-          emoji: claimed.emoji
+          emoji: claimed.emoji,
+          iconColor: claimed.iconColor
         },
         { isNew: false }
       )
@@ -1038,7 +1041,7 @@ export class VaultWatcher {
     absolutePath: string,
     relativePath: string,
     db: ReturnType<typeof getIndexDatabase>,
-    claimed: { id: string; createdAt: string } | null
+    claimed: CanonicalNoteRef | null
   ): Promise<string | null> {
     const vaultPath = this.vaultPath
     if (!vaultPath) return null
@@ -1083,7 +1086,10 @@ export class VaultWatcher {
         title,
         createdAt,
         modifiedAt,
-        fileSize: stats.size
+        fileSize: stats.size,
+        ...(claimed
+          ? { localOnly: claimed.localOnly, emoji: claimed.emoji, iconColor: claimed.iconColor }
+          : {})
       },
       { isNew: claimed === null }
     )
@@ -1099,7 +1105,9 @@ export class VaultWatcher {
       // Null, not zero: the body has not been read, so the count is unknown
       // rather than empty. The backfill's UPDATED event replaces it.
       wordCount: null,
-      localOnly: false
+      emoji: claimed?.emoji ?? null,
+      iconColor: claimed?.iconColor ?? null,
+      localOnly: claimed?.localOnly ?? false
     }
 
     // No sync item and no Y.Doc here. Both are gated on the file's size class,
@@ -1211,7 +1219,8 @@ export class VaultWatcher {
         modifiedAt: stats.mtime.toISOString(),
         fileSize: stats.size,
         localOnly: cached?.localOnly ?? false,
-        emoji: cached?.emoji ?? null
+        emoji: cached?.emoji ?? null,
+        iconColor: cached?.iconColor ?? null
       },
       { isNew: false }
     )
@@ -1452,7 +1461,8 @@ export class VaultWatcher {
         createdAt: cached.createdAt,
         modifiedAt: parsed.modified,
         localOnly: cached.localOnly ?? false,
-        emoji: cached.emoji ?? null
+        emoji: cached.emoji ?? null,
+        iconColor: cached.iconColor ?? null
       },
       { isNew: false }
     )

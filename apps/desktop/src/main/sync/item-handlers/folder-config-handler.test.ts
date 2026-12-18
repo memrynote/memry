@@ -116,7 +116,10 @@ describe('folderConfigHandler', () => {
       expect(row!.clock).toEqual({ 'device-B': 1 })
 
       await vi.waitFor(() => {
-        expect(mockWriteFolderConfig).toHaveBeenCalledWith('projects/active', { icon: '🎉' })
+        expect(mockWriteFolderConfig).toHaveBeenCalledWith('projects/active', {
+          icon: '🎉',
+          iconColor: null
+        })
       })
       expect(ctx.emit as ReturnType<typeof vi.fn>).toHaveBeenCalledWith(
         'notes:folder-config-updated',
@@ -153,6 +156,7 @@ describe('folderConfigHandler', () => {
       await vi.waitFor(() => {
         expect(mockWriteFolderConfig).toHaveBeenCalledWith('docs', {
           icon: '📚',
+          iconColor: null,
           template: 'tpl-1',
           views,
           formulas: { total: 'wordCount * 2' }
@@ -234,6 +238,51 @@ describe('folderConfigHandler', () => {
       expect(row!.icon).toBe('🔥')
       expect(row!.clock).toEqual({ 'device-A': 2, 'device-B': 3 })
     })
+
+    it.each([
+      { label: 'absent (older peer)', payload: { icon: '📚' }, expected: 'orange' },
+      { label: 'explicit null', payload: { icon: '📚', iconColor: null }, expected: null },
+      { label: 'known color', payload: { icon: '📚', iconColor: 'teal' }, expected: 'teal' },
+      {
+        label: 'unknown future color',
+        payload: { icon: '📚', iconColor: 'future-ultraviolet' },
+        expected: 'future-ultraviolet'
+      }
+    ])(
+      '#given existing folder with iconColor #when remote upsert has iconColor $label #then stores and mirrors $expected',
+      async ({ payload, expected }) => {
+        testDb.db
+          .insert(folderConfigs)
+          .values({
+            path: 'docs',
+            icon: '📄',
+            iconColor: 'orange',
+            clock: { 'device-A': 1 },
+            createdAt: '2026-04-10T00:00:00.000Z',
+            modifiedAt: '2026-04-10T00:00:00.000Z'
+          })
+          .run()
+
+        const result = folderConfigHandler.applyUpsert(ctx, 'docs', payload, {
+          'device-A': 1,
+          'device-B': 2
+        })
+
+        expect(result).toBe('applied')
+        const row = testDb.db
+          .select()
+          .from(folderConfigs)
+          .where(eq(folderConfigs.path, 'docs'))
+          .get()
+        expect(row!.iconColor).toBe(expected)
+        await vi.waitFor(() => {
+          expect(mockWriteFolderConfig).toHaveBeenCalledWith('docs', {
+            icon: '📚',
+            iconColor: expected
+          })
+        })
+      }
+    )
   })
 
   // The .folder.md mirror is fire-and-forget, so a rejection there used to
@@ -379,7 +428,10 @@ describe('folderConfigHandler', () => {
       expect(row).toBeUndefined()
 
       await vi.waitFor(() => {
-        expect(mockWriteFolderConfig).toHaveBeenCalledWith('old-folder', { icon: null })
+        expect(mockWriteFolderConfig).toHaveBeenCalledWith('old-folder', {
+          icon: null,
+          iconColor: null
+        })
       })
       expect(ctx.emit as ReturnType<typeof vi.fn>).toHaveBeenCalledWith(
         'notes:folder-config-updated',
@@ -409,7 +461,11 @@ describe('folderConfigHandler', () => {
 
       expect(result).toBe('applied')
       await vi.waitFor(() => {
-        expect(mockWriteFolderConfig).toHaveBeenCalledWith('old-folder', { icon: null, views })
+        expect(mockWriteFolderConfig).toHaveBeenCalledWith('old-folder', {
+          icon: null,
+          iconColor: null,
+          views
+        })
       })
     })
 
@@ -511,8 +567,26 @@ describe('folderConfigHandler', () => {
       expect(payload).not.toBeNull()
       const parsed = JSON.parse(payload!)
       expect(parsed.icon).toBe('📄')
+      expect(parsed.iconColor).toBeNull()
       expect(parsed.clock).toEqual({ 'device-A': 1 })
       expect(parsed.createdAt).toBe('2026-04-10T00:00:00.000Z')
+    })
+
+    it('#given row with iconColor #when building payload #then includes iconColor', () => {
+      testDb.db
+        .insert(folderConfigs)
+        .values({
+          path: 'docs',
+          icon: '📄',
+          iconColor: 'cobalt',
+          clock: { 'device-A': 1 },
+          createdAt: '2026-04-10T00:00:00.000Z',
+          modifiedAt: '2026-04-10T00:00:00.000Z'
+        })
+        .run()
+
+      const payload = folderConfigHandler.buildPushPayload(testDb.db, 'docs', 'device-A', 'update')
+      expect(JSON.parse(payload!)).toMatchObject({ icon: '📄', iconColor: 'cobalt' })
     })
 
     it('#given no row #when building payload #then returns null', () => {

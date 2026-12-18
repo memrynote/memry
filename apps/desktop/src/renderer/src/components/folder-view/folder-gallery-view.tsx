@@ -187,7 +187,9 @@ export function FolderGalleryView({
                 {note.emoji ? (
                   <NoteIconDisplay
                     value={note.emoji}
-                    className="size-[34px] text-[34px] leading-none"
+                    badge
+                    iconColor={note.iconColor}
+                    badgeClassName="size-12 rounded-xl text-[26px]"
                   />
                 ) : (
                   <span className="text-[34px] leading-none">📄</span>

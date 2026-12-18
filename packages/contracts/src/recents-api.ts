@@ -42,6 +42,7 @@ export interface RecentlyOpenedItem {
    * Carries the canvas `icon` column for canvas rows.
    */
   emoji: string | null
+  iconColor?: string | null
   /** Note file type ('markdown', 'pdf', …), or 'canvas' for a canvas row. */
   fileType: string
 }

@@ -98,6 +98,8 @@ interface TitleCellProps {
   title: string
   /** Emoji icon (optional) */
   emoji?: string | null
+  /** Pastel badge color ID (optional) */
+  iconColor?: string | null
   noteId?: string
   viaTag?: string
   /** Click handler (opens note) */
@@ -789,10 +791,20 @@ export const RelationCell = memo(function RelationCell({
             : t('properties.relation.deleted')
 
         // A note's own emoji stands in for the generic kind icon.
+        const isBadgeRef = ref.targetType === 'note' || ref.targetType === 'canvas'
         const glyph = ref.emoji ? (
-          <span className="size-3 shrink-0 leading-none text-[11px]" aria-hidden>
-            <NoteIconDisplay value={ref.emoji} />
-          </span>
+          isBadgeRef ? (
+            <NoteIconDisplay
+              value={ref.emoji}
+              badge
+              iconColor={ref.iconColor}
+              badgeClassName="size-4 rounded-[4px] text-[10px]"
+            />
+          ) : (
+            <span className="size-3 shrink-0 leading-none text-[11px]" aria-hidden>
+              <NoteIconDisplay value={ref.emoji} />
+            </span>
+          )
         ) : (
           <Icon className="size-3 shrink-0" aria-hidden />
         )
@@ -1003,6 +1015,7 @@ function ObjectRowIcon({
 export const TitleCell = memo(function TitleCell({
   title,
   emoji,
+  iconColor,
   noteId,
   viaTag,
   onClick,
@@ -1025,7 +1038,7 @@ export const TitleCell = memo(function TitleCell({
     >
       <span className="flex size-5 flex-shrink-0 items-center justify-center leading-none">
         {emoji ? (
-          <NoteIconDisplay value={emoji} className="size-5 text-sm" />
+          <NoteIconDisplay value={emoji} badge iconColor={iconColor} />
         ) : (
           <ObjectRowIcon
             noteId={noteId}

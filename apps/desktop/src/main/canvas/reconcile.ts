@@ -559,6 +559,7 @@ export async function reconcileCanvasFiles(
         // canvas's folder, and the path segments are already the on-disk
         // canonical ones.
         folder: folderOfCanvasPath(filePath),
+        iconColor: null,
         snapshotCiphertext: '',
         vectorClock: {},
         createdAt: meta?.createdAt ?? now,
@@ -708,6 +709,7 @@ export async function reconcileCanvasFiles(
         vaultId,
         path: folder,
         icon: null,
+        iconColor: null,
         createdAt: now,
         updatedAt: now,
         deletedAt: null,

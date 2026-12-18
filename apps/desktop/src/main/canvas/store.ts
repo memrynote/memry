@@ -74,6 +74,7 @@ export interface CanvasCreateInput {
    */
   folder?: string | null
   icon?: string | null
+  iconColor?: string | null
   /** The note whose inline whiteboard block owns this canvas. Null/absent is free-standing. */
   ownerNoteId?: string | null
 }
@@ -84,6 +85,7 @@ export interface CanvasUpdateInput {
   /** Move the canvas. Null moves it to the root; absent leaves it where it is. */
   folder?: string | null
   icon?: string | null
+  iconColor?: string | null
   entityRefs?: CanvasEntityRef[]
   /** Optimistic guard — see CanvasUpdateSchema. */
   expectedUpdatedAt?: number
@@ -96,7 +98,7 @@ export type CanvasUpdateResult =
 function toSummary(
   row: Pick<
     CanvasRow,
-    'id' | 'title' | 'folder' | 'icon' | 'ownerNoteId' | 'createdAt' | 'updatedAt'
+    'id' | 'title' | 'folder' | 'icon' | 'iconColor' | 'ownerNoteId' | 'createdAt' | 'updatedAt'
   >
 ): CanvasSummary {
   return {
@@ -104,6 +106,7 @@ function toSummary(
     title: row.title,
     folder: row.folder ?? null,
     icon: row.icon ?? null,
+    iconColor: row.iconColor ?? null,
     ownerNoteId: row.ownerNoteId ?? null,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt
@@ -197,6 +200,7 @@ export function createCanvas(
   // point the index at a directory that does not exist.
   const folder = folderOfCanvasPath(filePath)
   const icon = input.icon ?? null
+  const iconColor = icon === null ? null : (input.iconColor ?? null)
   const ownerNoteId = input.ownerNoteId ?? null
 
   writeCanvasScene(vaultPath, filePath, id, scene, now, now)
@@ -209,6 +213,7 @@ export function createCanvas(
       filePath,
       folder,
       icon,
+      iconColor,
       ownerNoteId,
       snapshotCiphertext: '',
       vectorClock: {},
@@ -226,6 +231,7 @@ export function createCanvas(
     title: input.title ?? null,
     folder,
     icon,
+    iconColor,
     ownerNoteId,
     createdAt: now,
     updatedAt: now,
@@ -287,6 +293,7 @@ export function duplicateCanvas(
     title: copyTitle,
     folder,
     icon: row.icon,
+    iconColor: row.iconColor,
     ownerNoteId: null,
     scene
   })
@@ -367,6 +374,11 @@ export function updateCanvas(
     // Drizzle wants an explicit null in .set(); undefined would be dropped and
     // "clear the icon" would silently become "leave the icon alone".
     if (input.icon !== undefined) changes.icon = input.icon ?? null
+    if (input.iconColor !== undefined) {
+      changes.iconColor = input.iconColor ?? null
+    } else if (input.icon === null) {
+      changes.iconColor = null
+    }
     if (input.folder !== undefined) changes.folder = nextFolder
 
     // Keep the file tracking the title AND the placement, the way a renamed
@@ -441,6 +453,7 @@ export function updateCanvas(
         // `??` would be wrong here: null is a real value (root / no icon).
         folder: changes.folder !== undefined ? changes.folder : row.folder,
         icon: changes.icon !== undefined ? changes.icon : row.icon,
+        iconColor: changes.iconColor !== undefined ? changes.iconColor : row.iconColor,
         updatedAt: now
       })
     } as const
@@ -556,6 +569,7 @@ export function listCanvases(db: DataDb, vaultId: string): CanvasSummary[] {
       title: canvases.title,
       folder: canvases.folder,
       icon: canvases.icon,
+      iconColor: canvases.iconColor,
       ownerNoteId: canvases.ownerNoteId,
       createdAt: canvases.createdAt,
       updatedAt: canvases.updatedAt
@@ -580,6 +594,7 @@ export function listCanvasesWithCounts(db: DataDb, vaultId: string): CanvasSumma
       title: canvases.title,
       folder: canvases.folder,
       icon: canvases.icon,
+      iconColor: canvases.iconColor,
       ownerNoteId: canvases.ownerNoteId,
       createdAt: canvases.createdAt,
       updatedAt: canvases.updatedAt,

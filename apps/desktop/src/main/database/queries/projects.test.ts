@@ -500,7 +500,14 @@ describe('projects queries', () => {
       const contents = getProjectContents(db, 'p-hub')
 
       expect(contents.notes).toEqual([
-        { id: 'n1', title: 'Spec', emoji: null, modifiedAt: expect.any(String), pinned: true }
+        {
+          id: 'n1',
+          title: 'Spec',
+          emoji: null,
+          iconColor: null,
+          modifiedAt: expect.any(String),
+          pinned: true
+        }
       ])
       expect(contents.files[0]).toMatchObject({
         id: 'f1',

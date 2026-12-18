@@ -209,6 +209,7 @@ export class CanvasHandler extends BaseItemHandler<CanvasSyncPayload> {
             // folder is always the on-disk-canonical one.
             folder: folderOfCanvasPath(filePath),
             icon: data.icon ?? null,
+            iconColor: data.iconColor ?? null,
             ownerNoteId: data.ownerNoteId ?? null,
             snapshotCiphertext: '',
             vectorClock: {},
@@ -223,7 +224,16 @@ export class CanvasHandler extends BaseItemHandler<CanvasSyncPayload> {
         // M5: ingest the asset sidecar so this device gets dedup/GC rows.
         recordSceneAssets(tx, vaultId, itemId, descriptors)
         ctx.emit(CanvasChannels.events.CREATED, {
-          canvas: { id: itemId, title: data.title ?? null, createdAt: now, updatedAt: now }
+          canvas: {
+            id: itemId,
+            title: data.title ?? null,
+            folder: folderOfCanvasPath(filePath),
+            icon: data.icon ?? null,
+            iconColor: data.iconColor ?? null,
+            ownerNoteId: data.ownerNoteId ?? null,
+            createdAt: now,
+            updatedAt: now
+          }
         })
         return 'applied'
       }
@@ -300,6 +310,12 @@ export class CanvasHandler extends BaseItemHandler<CanvasSyncPayload> {
       }
       writeCanvasScene(vaultPath, filePath, itemId, scene, existing.createdAt, now)
 
+      const nextIcon = data.icon !== undefined ? data.icon : existing.icon
+      const nextIconColor = data.iconColor !== undefined ? data.iconColor : existing.iconColor
+      const nextOwnerNoteId =
+        data.ownerNoteId !== undefined ? data.ownerNoteId : existing.ownerNoteId
+      const storedFolder = folderOfCanvasPath(filePath)
+
       tx.update(canvases)
         .set({
           title: nextTitle,
@@ -309,11 +325,12 @@ export class CanvasHandler extends BaseItemHandler<CanvasSyncPayload> {
           // refused keeps the old path, and the stored folder has to describe
           // where the document actually is or every later lookup by folder
           // misses it. Reading it back canonicalizes too (`CON` → `CON canvas`).
-          folder: folderOfCanvasPath(filePath),
-          icon: data.icon !== undefined ? data.icon : existing.icon,
+          folder: storedFolder,
+          icon: nextIcon,
+          iconColor: nextIconColor,
           // Absent is an older client that never heard of owners, not a
           // request to free the canvas: keep ours. Null is a real clear.
-          ownerNoteId: data.ownerNoteId !== undefined ? data.ownerNoteId : existing.ownerNoteId,
+          ownerNoteId: nextOwnerNoteId,
           snapshotCiphertext: '',
           clock: resolution.mergedClock,
           updatedAt: now,
@@ -338,7 +355,16 @@ export class CanvasHandler extends BaseItemHandler<CanvasSyncPayload> {
       recordSceneAssets(tx, existing.vaultId, itemId, descriptors)
 
       ctx.emit(CanvasChannels.events.UPDATED, {
-        canvas: { id: itemId, title: nextTitle, createdAt: existing.createdAt, updatedAt: now }
+        canvas: {
+          id: itemId,
+          title: nextTitle,
+          folder: storedFolder,
+          icon: nextIcon ?? null,
+          iconColor: nextIconColor ?? null,
+          ownerNoteId: nextOwnerNoteId ?? null,
+          createdAt: existing.createdAt,
+          updatedAt: now
+        }
       })
       return madeCopy ? 'conflict' : 'applied'
     })
@@ -449,6 +475,7 @@ export class CanvasHandler extends BaseItemHandler<CanvasSyncPayload> {
       ),
       folder: row.folder ?? null,
       icon: row.icon ?? null,
+      iconColor: row.iconColor ?? null,
       // Always stated, null included: a present key beats any stale capture of
       // it in sync_unknown_fields, and tells the receiver "free-standing".
       ownerNoteId: row.ownerNoteId ?? null,
@@ -529,6 +556,8 @@ export class CanvasHandler extends BaseItemHandler<CanvasSyncPayload> {
         // Read back off the allocated path, the same invariant every other
         // placement write in this module holds to.
         folder: folderOfCanvasPath(copyPath),
+        icon: null,
+        iconColor: null,
         // Kept: the copy is a fork of that note's whiteboard, and surfacing it
         // in the sidebar would promote a note-internal board to a top-level
         // canvas the user never made. It stays findable via `[[`/@, and its

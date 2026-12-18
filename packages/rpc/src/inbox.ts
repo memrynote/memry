@@ -147,6 +147,7 @@ export interface InboxFilingSuggestion {
     title: string
     snippet: string
     emoji?: string | null
+    iconColor?: string | null
   }
 }
 
