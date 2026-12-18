@@ -261,7 +261,9 @@
     "trashUnavailable": "Hindi mailipat sa basurahan ang folder na ito. Hindi binura ang anumang nasa loob pa nito.",
     "deleteCaseTwins": "Iisang folder sa disk ang folder na ito at ang folder na may parehong pangalan pero iba ang pagkakasulat, gaya ng ibang malaki at maliit na titik, kaya kapag binura ito, mabubura rin ang mga tala sa dalawa. Burahin na lang isa-isa ang mga talang hindi mo kailangan.",
     "deleteWindowsName": "Nagtatapos sa tuldok o espasyo ang pangalan ng folder na ito, na hindi pinapansin ng Windows, kaya kapag binura ito, puwedeng mabura rin ang ibang folder. Burahin na lang isa-isa ang mga tala sa loob nito.",
-    "setConfigFailed": "Hindi maitakda ang config ng folder"
+    "setConfigFailed": "Hindi maitakda ang config ng folder",
+    "recoveryUnresolved": "Hindi ma-verify ang folder na ito sa lokasyon ng pagbawi nito. Walang binura.",
+    "recoveryExpired": "Hindi na wasto ang kumpirmasyong ito sa pagbawi ng folder. Subukang burahin muli ang folder."
   },
   "folderView": {
     "setConfigFailed": "Hindi maitakda ang config",

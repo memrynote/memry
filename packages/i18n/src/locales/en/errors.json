@@ -261,7 +261,9 @@
     "trashUnavailable": "This folder couldn't be moved to the trash. Anything still in it wasn't deleted.",
     "deleteCaseTwins": "This folder and a folder with the same name spelled differently, such as in another case, are one folder on disk, so deleting it would delete the notes in both. Delete the notes you don't need one by one instead.",
     "deleteWindowsName": "This folder's name ends in a dot or a space, which Windows ignores, so deleting it could delete another folder too. Delete the notes in it one by one instead.",
-    "setConfigFailed": "Failed to set folder config"
+    "setConfigFailed": "Failed to set folder config",
+    "recoveryUnresolved": "This folder couldn't be verified in its recovery location. Nothing was deleted.",
+    "recoveryExpired": "This folder recovery confirmation is no longer valid. Try deleting the folder again."
   },
   "folderView": {
     "setConfigFailed": "Failed to set config",

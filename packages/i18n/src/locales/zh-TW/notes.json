@@ -2310,5 +2310,16 @@
     "unreadable": "已移動「{title}」，但 Memry 無法編輯其檔案，因此其指向圖片和檔案的連結仍指向原資料夾。請手動更新。",
     "several": "{count, plural, other {已移動 # 則筆記，但其指向圖片和檔案的連結仍指向原資料夾。請在各則筆記中檢查。}}",
     "severalUnreadable": "{count, plural, other {已移動 # 則筆記，但其指向圖片和檔案的連結仍指向原資料夾。Memry 無法編輯其中部分檔案。請手動更新。}}"
+  },
+  "folderRecovery": {
+    "title": "無法將資料夾移至垃圾桶",
+    "description": "無法將「{folder}」移至垃圾桶。要改為將整個資料夾移至 {recoveryRoot} 嗎？Memry 絕不會自動刪除復原資料夾。",
+    "keep": "保留資料夾",
+    "confirm": "移至復原資料夾",
+    "kept": "已保留該資料夾。無法將其移至垃圾桶。",
+    "moved": "已將「{folder}」移至 {path}",
+    "retained": "「{folder}」已保留於 {path}，但刪除尚未完成。",
+    "displaced": "在 {path} 發現未預期的檔案。未刪除任何內容。",
+    "reveal": "顯示位置"
   }
 }

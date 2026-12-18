@@ -2310,5 +2310,16 @@
     "unreadable": "Notatka „{title}” została przeniesiona, ale Memry nie może edytować jej pliku, więc jej linki do obrazów i plików nadal wskazują stary folder. Zaktualizuj je ręcznie.",
     "several": "{count, plural, one {# notatka została przeniesiona, ale jej linki do obrazów i plików nadal wskazują stary folder. Sprawdź je w notatce.} few {# notatki zostały przeniesione, ale ich linki do obrazów i plików nadal wskazują stare foldery. Sprawdź je w każdej notatce.} many {# notatek zostało przeniesionych, ale ich linki do obrazów i plików nadal wskazują stare foldery. Sprawdź je w każdej notatce.} other {# notatki zostało przeniesione, ale ich linki do obrazów i plików nadal wskazują stare foldery. Sprawdź je w każdej notatce.}}",
     "severalUnreadable": "{count, plural, one {# notatka została przeniesiona, ale jej linki do obrazów i plików nadal wskazują stary folder. Memry nie może edytować niektórych ich plików. Zaktualizuj je ręcznie.} few {# notatki zostały przeniesione, ale ich linki do obrazów i plików nadal wskazują stare foldery. Memry nie może edytować niektórych ich plików. Zaktualizuj je ręcznie.} many {# notatek zostało przeniesionych, ale ich linki do obrazów i plików nadal wskazują stare foldery. Memry nie może edytować niektórych ich plików. Zaktualizuj je ręcznie.} other {# notatki zostało przeniesione, ale ich linki do obrazów i plików nadal wskazują stare foldery. Memry nie może edytować niektórych ich plików. Zaktualizuj je ręcznie.}}"
+  },
+  "folderRecovery": {
+    "title": "Nie można przenieść folderu do kosza",
+    "description": "Nie można przenieść folderu „{folder}” do kosza. Czy przenieść cały folder do {recoveryRoot}? Memry nigdy nie usuwa automatycznie folderów odzyskiwania.",
+    "keep": "Zachowaj folder",
+    "confirm": "Przenieś do folderu odzyskiwania",
+    "kept": "Folder został zachowany. Nie udało się go przenieść do kosza.",
+    "moved": "Przeniesiono „{folder}” do {path}",
+    "retained": "Folder „{folder}” pozostał w {path}, ale usuwanie nie zostało ukończone.",
+    "displaced": "W lokalizacji {path} znaleziono nieoczekiwane pliki. Nic nie zostało usunięte.",
+    "reveal": "Pokaż lokalizację"
   }
 }

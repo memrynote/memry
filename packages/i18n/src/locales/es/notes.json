@@ -2310,5 +2310,16 @@
     "unreadable": "“{title}” se movió, pero Memry no puede editar su archivo, así que sus enlaces a imágenes y archivos siguen apuntando a su carpeta anterior. Actualízalos a mano.",
     "several": "{count, plural, one {Se movió # nota, pero sus enlaces a imágenes y archivos siguen apuntando a su carpeta anterior. Revísalos en la nota.} many {Se movieron # notas, pero sus enlaces a imágenes y archivos siguen apuntando a sus carpetas anteriores. Revísalos en cada nota.} other {Se movieron # notas, pero sus enlaces a imágenes y archivos siguen apuntando a sus carpetas anteriores. Revísalos en cada nota.}}",
     "severalUnreadable": "{count, plural, one {Se movió # nota, pero sus enlaces a imágenes y archivos siguen apuntando a su carpeta anterior. Memry no puede editar algunos de sus archivos. Actualízalos a mano.} many {Se movieron # notas, pero sus enlaces a imágenes y archivos siguen apuntando a sus carpetas anteriores. Memry no puede editar algunos de sus archivos. Actualízalos a mano.} other {Se movieron # notas, pero sus enlaces a imágenes y archivos siguen apuntando a sus carpetas anteriores. Memry no puede editar algunos de sus archivos. Actualízalos a mano.}}"
+  },
+  "folderRecovery": {
+    "title": "No se puede mover la carpeta a la papelera",
+    "description": "No se puede mover «{folder}» a la papelera. ¿Quieres mover toda la carpeta a {recoveryRoot} en su lugar? Memry nunca elimina automáticamente las carpetas de recuperación.",
+    "keep": "Conservar carpeta",
+    "confirm": "Mover a la carpeta de recuperación",
+    "kept": "Se conservó la carpeta. No se pudo mover a la papelera.",
+    "moved": "Se movió «{folder}» a {path}",
+    "retained": "Se conservó «{folder}» en {path}, pero no se completó la eliminación.",
+    "displaced": "Se encontraron archivos inesperados en {path}. No se eliminó nada.",
+    "reveal": "Mostrar ubicación"
   }
 }

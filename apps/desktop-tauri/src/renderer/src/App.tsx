@@ -112,6 +112,7 @@ import { UpdatingScreen } from '@/components/updating-screen'
 import { UpdateInstallFailedDialog } from '@/components/updater/update-install-failed-dialog'
 import { KeptRemovalsDialog } from '@/components/kept-removals-dialog'
 import { ExternalLinkOfferDialog } from '@/components/external-link-offer-dialog'
+import { FolderRecoveryConfirm } from '@/components/note/folder-recovery-confirm'
 import { PermanentDeleteConfirm } from '@/components/note/permanent-delete-confirm'
 import { ReleaseNotesDevTrigger } from '@/components/updater/release-notes-dev-trigger'
 import { IosBetaLaunchPrompt } from '@/components/ios-beta/ios-beta-entry-points'
@@ -951,6 +952,7 @@ function AppScreen(): React.JSX.Element {
     >
       <VaultStack activePath={vaultPath} />
       <KeptRemovalsDialog />
+      <FolderRecoveryConfirm />
       <PermanentDeleteConfirm />
       <UpdateInstallFailedDialog />
       <ExternalLinkOfferDialog />

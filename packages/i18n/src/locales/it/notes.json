@@ -2310,5 +2310,16 @@
     "unreadable": "“{title}” è stata spostata, ma Memry non può modificarne il file, quindi i suoi link a immagini e file puntano ancora alla vecchia cartella. Aggiornali a mano.",
     "several": "{count, plural, one {# nota è stata spostata, ma i suoi link a immagini e file puntano ancora alla vecchia cartella. Controllali nella nota.} many {# note sono state spostate, ma i loro link a immagini e file puntano ancora alle vecchie cartelle. Controllali in ogni nota.} other {# note sono state spostate, ma i loro link a immagini e file puntano ancora alle vecchie cartelle. Controllali in ogni nota.}}",
     "severalUnreadable": "{count, plural, one {# nota è stata spostata, ma i suoi link a immagini e file puntano ancora alla vecchia cartella. Memry non può modificare alcuni dei loro file. Aggiornali a mano.} many {# note sono state spostate, ma i loro link a immagini e file puntano ancora alle vecchie cartelle. Memry non può modificare alcuni dei loro file. Aggiornali a mano.} other {# note sono state spostate, ma i loro link a immagini e file puntano ancora alle vecchie cartelle. Memry non può modificare alcuni dei loro file. Aggiornali a mano.}}"
+  },
+  "folderRecovery": {
+    "title": "Impossibile spostare la cartella nel cestino",
+    "description": "Impossibile spostare «{folder}» nel cestino. Vuoi spostare l'intera cartella in {recoveryRoot}? Memry non elimina mai automaticamente le cartelle di ripristino.",
+    "keep": "Mantieni cartella",
+    "confirm": "Sposta nella cartella di ripristino",
+    "kept": "La cartella è stata mantenuta. Non è stato possibile spostarla nel cestino.",
+    "moved": "Spostata «{folder}» in {path}",
+    "retained": "«{folder}» è stata mantenuta in {path}, ma l'eliminazione non è stata completata.",
+    "displaced": "Sono stati trovati file imprevisti in {path}. Non è stato eliminato nulla.",
+    "reveal": "Mostra posizione"
   }
 }

@@ -164,6 +164,13 @@ pub enum NotesError {
          followed by “(incomplete move)”, beside it"
     )]
     FolderMoveIncomplete,
+    /// A confirmed folder recovery move left the folder in an unverified location; nothing was
+    /// settled and no path can be offered.
+    #[error("the folder recovery move could not be verified")]
+    FolderRecoveryUnresolved,
+    /// The one-use folder recovery offer was already used, cancelled, or expired.
+    #[error("the folder recovery confirmation is no longer valid")]
+    FolderRecoveryExpired,
     #[error("template not found: {0}")]
     TemplateNotFound(String),
     /// A tag rename is running now.
@@ -408,6 +415,8 @@ impl CoreError for NotesError {
             Self::JournalChangeWaits => (FailureKind::Invalid, "journal_change_waits"),
             Self::JournalFolderHeld => (FailureKind::Invalid, "journal_folder_held"),
             Self::FolderMoveIncomplete => (FailureKind::Storage, "folder_move_incomplete"),
+            Self::FolderRecoveryUnresolved => (FailureKind::Storage, "folder_recovery_unresolved"),
+            Self::FolderRecoveryExpired => (FailureKind::Invalid, "folder_recovery_expired"),
             Self::FolderFile(FolderFileError::Unreadable { .. }) => {
                 (FailureKind::Invalid, "folder_file_unreadable")
             }

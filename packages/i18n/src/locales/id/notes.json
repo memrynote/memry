@@ -2310,5 +2310,16 @@
     "unreadable": "“{title}” telah dipindahkan, tetapi Memry tidak dapat mengedit filenya, jadi tautannya ke gambar dan file masih mengarah ke folder lamanya. Perbarui secara manual.",
     "several": "{count, plural, other {# catatan telah dipindahkan, tetapi tautannya ke gambar dan file masih mengarah ke folder lama. Periksa di setiap catatan.}}",
     "severalUnreadable": "{count, plural, other {# catatan telah dipindahkan, tetapi tautannya ke gambar dan file masih mengarah ke folder lama. Memry tidak dapat mengedit sebagian filenya. Perbarui secara manual.}}"
+  },
+  "folderRecovery": {
+    "title": "Tidak dapat memindahkan folder ke sampah",
+    "description": "“{folder}” tidak dapat dipindahkan ke sampah. Pindahkan seluruh folder ke {recoveryRoot} saja? Memry tidak pernah menghapus folder pemulihan secara otomatis.",
+    "keep": "Pertahankan folder",
+    "confirm": "Pindahkan ke folder pemulihan",
+    "kept": "Folder dipertahankan. Folder tidak dapat dipindahkan ke sampah.",
+    "moved": "Memindahkan “{folder}” ke {path}",
+    "retained": "“{folder}” dipertahankan di {path}, tetapi penghapusan belum selesai.",
+    "displaced": "File tak terduga ditemukan di {path}. Tidak ada yang dihapus.",
+    "reveal": "Tampilkan lokasi"
   }
 }

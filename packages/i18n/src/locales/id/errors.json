@@ -261,7 +261,9 @@
     "trashUnavailable": "Folder ini tidak dapat dipindahkan ke tempat sampah. Apa pun yang masih ada di dalamnya tidak dihapus.",
     "deleteCaseTwins": "Folder ini dan folder dengan nama yang sama tetapi ditulis berbeda, misalnya dengan huruf besar dan kecil yang lain, adalah satu folder di disk, jadi menghapusnya akan menghapus catatan di keduanya. Sebagai gantinya, hapus satu per satu catatan yang tidak Anda perlukan.",
     "deleteWindowsName": "Nama folder ini diakhiri titik atau spasi, yang diabaikan Windows, jadi menghapusnya bisa ikut menghapus folder lain. Sebagai gantinya, hapus catatan di dalamnya satu per satu.",
-    "setConfigFailed": "Gagal menyetel konfigurasi folder"
+    "setConfigFailed": "Gagal menyetel konfigurasi folder",
+    "recoveryUnresolved": "Folder ini tidak dapat diverifikasi di lokasi pemulihannya. Tidak ada yang dihapus.",
+    "recoveryExpired": "Konfirmasi pemulihan folder ini tidak lagi berlaku. Coba hapus folder lagi."
   },
   "folderView": {
     "setConfigFailed": "Gagal menyetel konfigurasi",

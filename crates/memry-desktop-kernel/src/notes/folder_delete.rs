@@ -51,8 +51,11 @@
 //! spelling, and a case- or normalization-blind disk would trash those notes' files with it. Not
 //! here yet: the confirmed permanent delete 13f offers a note the trash refuses (#3813).
 
+mod offer;
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 mod recovery;
+pub(crate) use offer::PendingRecoveries;
+pub use offer::{FolderDeleteOutcome, FolderRecoveryOutcome};
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 pub use recovery::{FolderRecovery, FolderRecoveryError};
 
@@ -85,6 +88,17 @@ impl NotesService {
         self.delete_folder_checked(open, path, &mut || Ok(()))
     }
 
+    /// Interactive folder delete: tries the OS trash first, and when the trash refuses without
+    /// taking any part of the folder, offers a one-use recoverable move into
+    /// `.memry/folder-recovery` if the folder is safe to move.
+    pub fn delete_folder_with_recovery(
+        &self,
+        open: &OpenVault,
+        path: &str,
+    ) -> Result<FolderDeleteOutcome, NotesError> {
+        self.delete_folder_inner(open, path, true, &mut || Ok(()))
+    }
+
     /// The refusal a delete of `path` would meet from its place, its locks and its spelling,
     /// with nothing changed (Electron's `checkFolderDelete`): the sidebar asks before it deletes
     /// the notes that go with the folder, so a refusal leaves them.
@@ -107,6 +121,17 @@ impl NotesService {
         path: &str,
         after_disk: &mut dyn FnMut() -> Result<(), NotesError>,
     ) -> Result<(), NotesError> {
+        self.delete_folder_inner(open, path, false, after_disk)
+            .map(|_| ())
+    }
+
+    fn delete_folder_inner(
+        &self,
+        open: &OpenVault,
+        path: &str,
+        offer_recovery: bool,
+        after_disk: &mut dyn FnMut() -> Result<(), NotesError>,
+    ) -> Result<FolderDeleteOutcome, NotesError> {
         let root = open.path.as_path();
         let folder = vault_folder(root, path)?;
         // A journal folder moved outside the app has its setting follow first, so the folder
@@ -146,6 +171,22 @@ impl NotesService {
         if gone.iter().any(|(_, at)| open.vault.excluded().covers(at)) {
             return Err(NotesError::Locked(Refused::Excluded));
         }
+        // Capture the clean tree before writing kept copies or trying OS trash; if inspect
+        // refuses (symlinks, special files, cross-mount, limits), recovery is never offered.
+        #[cfg(any(target_os = "linux", target_os = "macos"))]
+        let recovery_plan = if offer_recovery {
+            FolderRecovery::inspect(open, &folder).ok()
+        } else {
+            None
+        };
+        #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+        let _ = offer_recovery;
+        // Record which notes exist on disk before kept copies are written, so a kept note whose
+        // file was already absent is not miscounted as partially trashed after `take_back`.
+        let present_before: Vec<bool> = gone
+            .iter()
+            .map(|(_, at)| fs::symlink_metadata(on_disk(root, at)).is_ok())
+            .collect();
         // A kept note's text goes to the trash with the folder, written in it first
         // (`notes::kept`); one that cannot be written refuses the delete, naming why.
         let mut copies = Vec::new();
@@ -179,7 +220,8 @@ impl NotesService {
             .and_then(|()| (self.trash)(&on_disk(root, &folder)));
         if let Err(why) = trashed {
             take_back(&self.tier.echo(), root, &copies);
-            if let Err(error) = lane.forget_folder_delete(&writer, &folder) {
+            let forgotten = lane.forget_folder_delete(&writer, &folder);
+            if let Err(error) = &forgotten {
                 tracing::warn!(
                     scope = SCOPE,
                     "the record of a refused folder delete waits for the next open: {error}"
@@ -188,7 +230,14 @@ impl NotesService {
             // What the trash took is gone from the vault, and the watcher reports it so.
             let went = gone
                 .iter()
-                .filter(|(_, at)| matches!(fs::symlink_metadata(on_disk(root, at)), Err(error) if error.kind() == ErrorKind::NotFound))
+                .zip(&present_before)
+                .filter(|((_, at), was_present)| {
+                    **was_present
+                        && matches!(
+                            fs::symlink_metadata(on_disk(root, at)),
+                            Err(error) if error.kind() == ErrorKind::NotFound
+                        )
+                })
                 .count();
             if went > 0 {
                 tracing::warn!(
@@ -200,6 +249,24 @@ impl NotesService {
                     "{why}; part of the folder went to the trash ({went} of {} notes)",
                     gone.len()
                 )));
+            }
+            #[cfg(any(target_os = "linux", target_os = "macos"))]
+            if forgotten.is_ok()
+                && let Some(mut plan) = recovery_plan
+            {
+                let rechecked = if copies.is_empty() {
+                    plan.recheck(open)
+                } else {
+                    plan.recheck_after_kept_takeback(open)
+                };
+                if rechecked.is_ok() {
+                    let token = self.folder_recoveries.insert(plan);
+                    return Ok(FolderDeleteOutcome::NeedsRecovery {
+                        token,
+                        folder,
+                        recovery_root: offer::RECOVERY_ROOT.to_owned(),
+                    });
+                }
             }
             return Err(NotesError::TrashUnavailable(why));
         }
@@ -218,7 +285,7 @@ impl NotesService {
                 source: ChangeSource::App,
             });
         }
-        Ok(())
+        Ok(FolderDeleteOutcome::Deleted)
     }
 }
 

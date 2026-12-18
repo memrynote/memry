@@ -465,6 +465,8 @@ mod notes_folder_delete_case_twins;
 mod notes_folder_move;
 #[path = "notes_folder_move_spelling.rs"]
 mod notes_folder_move_spelling;
+#[path = "notes_folder_recovery.rs"]
+mod notes_folder_recovery;
 #[path = "notes_folders.rs"]
 mod notes_folders;
 #[path = "notes_found_dates.rs"]

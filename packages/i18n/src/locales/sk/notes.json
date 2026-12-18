@@ -2310,5 +2310,16 @@
     "unreadable": "Poznámka „{title}“ bola presunutá, ale Memry nemôže upraviť jej súbor, takže jej odkazy na obrázky a súbory stále smerujú do pôvodného priečinka. Upravte ich ručne.",
     "several": "{count, plural, one {# poznámka bola presunutá, ale jej odkazy na obrázky a súbory stále smerujú do pôvodného priečinka. Skontrolujte ich v poznámke.} few {# poznámky boli presunuté, ale ich odkazy na obrázky a súbory stále smerujú do pôvodných priečinkov. Skontrolujte ich v každej poznámke.} many {# poznámky bolo presunutých, ale ich odkazy na obrázky a súbory stále smerujú do pôvodných priečinkov. Skontrolujte ich v každej poznámke.} other {# poznámok bolo presunutých, ale ich odkazy na obrázky a súbory stále smerujú do pôvodných priečinkov. Skontrolujte ich v každej poznámke.}}",
     "severalUnreadable": "{count, plural, one {# poznámka bola presunutá, ale jej odkazy na obrázky a súbory stále smerujú do pôvodného priečinka. Memry nemôže upraviť niektoré ich súbory. Upravte ich ručne.} few {# poznámky boli presunuté, ale ich odkazy na obrázky a súbory stále smerujú do pôvodných priečinkov. Memry nemôže upraviť niektoré ich súbory. Upravte ich ručne.} many {# poznámky bolo presunutých, ale ich odkazy na obrázky a súbory stále smerujú do pôvodných priečinkov. Memry nemôže upraviť niektoré ich súbory. Upravte ich ručne.} other {# poznámok bolo presunutých, ale ich odkazy na obrázky a súbory stále smerujú do pôvodných priečinkov. Memry nemôže upraviť niektoré ich súbory. Upravte ich ručne.}}"
+  },
+  "folderRecovery": {
+    "title": "Priečinok nemožno presunúť do koša",
+    "description": "Priečinok „{folder}“ nemožno presunúť do koša. Presunúť namiesto toho celý priečinok do {recoveryRoot}? Memry nikdy automaticky nemaže priečinky obnovenia.",
+    "keep": "Ponechať priečinok",
+    "confirm": "Presunúť do priečinka obnovenia",
+    "kept": "Priečinok bol ponechaný. Nepodarilo sa ho presunúť do koša.",
+    "moved": "Priečinok „{folder}“ bol presunutý do {path}",
+    "retained": "Priečinok „{folder}“ zostal v {path}, ale vymazanie sa nedokončilo.",
+    "displaced": "Na mieste {path} sa našli neočakávané súbory. Nič nebolo vymazané.",
+    "reveal": "Zobraziť umiestnenie"
   }
 }

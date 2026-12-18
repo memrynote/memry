@@ -2310,5 +2310,16 @@
     "unreadable": "„{title}” át lett helyezve, de a Memry nem tudja szerkeszteni a fájlját, ezért a képekre és fájlokra mutató hivatkozásai még a régi mappára mutatnak. Frissítsd őket kézzel.",
     "several": "{count, plural, one {# jegyzet át lett helyezve, de a képekre és fájlokra mutató hivatkozásai még a régi mappára mutatnak. Ellenőrizd őket a jegyzetben.} other {# jegyzet át lett helyezve, de a képekre és fájlokra mutató hivatkozásaik még a régi mappákra mutatnak. Ellenőrizd őket minden jegyzetben.}}",
     "severalUnreadable": "{count, plural, one {# jegyzet át lett helyezve, de a képekre és fájlokra mutató hivatkozásai még a régi mappára mutatnak. A Memry néhány fájljukat nem tudja szerkeszteni. Frissítsd őket kézzel.} other {# jegyzet át lett helyezve, de a képekre és fájlokra mutató hivatkozásaik még a régi mappákra mutatnak. A Memry néhány fájljukat nem tudja szerkeszteni. Frissítsd őket kézzel.}}"
+  },
+  "folderRecovery": {
+    "title": "A mappa nem helyezhető a kukába",
+    "description": "A(z) „{folder}” mappa nem helyezhető a kukába. Áthelyezi inkább a teljes mappát a(z) {recoveryRoot} helyre? A Memry soha nem törli automatikusan a helyreállítási mappákat.",
+    "keep": "Mappa megtartása",
+    "confirm": "Áthelyezés a helyreállítási mappába",
+    "kept": "A mappa megmaradt. Nem sikerült a kukába helyezni.",
+    "moved": "A(z) „{folder}” áthelyezve ide: {path}",
+    "retained": "A(z) „{folder}” megmaradt itt: {path}, de a törlés nem fejeződött be.",
+    "displaced": "Váratlan fájlok találhatók itt: {path}. Semmi nem lett törölve.",
+    "reveal": "Hely megnyitása"
   }
 }

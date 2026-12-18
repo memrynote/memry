@@ -2310,5 +2310,16 @@
     "unreadable": "Nailipat ang “{title}”, pero hindi ma-edit ng Memry ang file nito, kaya nakaturo pa rin sa lumang folder ang mga link nito sa mga larawan at file. I-update ang mga ito nang mano-mano.",
     "several": "{count, plural, one {Nailipat ang # note, pero nakaturo pa rin sa lumang folder ang mga link nito sa mga larawan at file. Tingnan ang mga ito sa note.} other {Nailipat ang # na note, pero nakaturo pa rin sa mga lumang folder ang mga link nila sa mga larawan at file. Tingnan ang mga ito sa bawat note.}}",
     "severalUnreadable": "{count, plural, one {Nailipat ang # note, pero nakaturo pa rin sa lumang folder ang mga link nito sa mga larawan at file. Hindi ma-edit ng Memry ang ilan sa mga file nila. I-update ang mga ito nang mano-mano.} other {Nailipat ang # na note, pero nakaturo pa rin sa mga lumang folder ang mga link nila sa mga larawan at file. Hindi ma-edit ng Memry ang ilan sa mga file nila. I-update ang mga ito nang mano-mano.}}"
+  },
+  "folderRecovery": {
+    "title": "Hindi mailipat ang folder sa trash",
+    "description": "Hindi mailipat ang “{folder}” sa trash. Ilipat na lang ang buong folder sa {recoveryRoot}? Hindi kailanman awtomatikong binubura ng Memry ang mga recovery folder.",
+    "keep": "Panatilihin ang folder",
+    "confirm": "Ilipat sa recovery folder",
+    "kept": "Pinanatili ang folder. Hindi ito nailipat sa trash.",
+    "moved": "Inilipat ang “{folder}” sa {path}",
+    "retained": "Pinanatili ang “{folder}” sa {path}, ngunit hindi natapos ang pagbura.",
+    "displaced": "May nakitang hindi inaasahang mga file sa {path}. Walang binura.",
+    "reveal": "Ipakita ang lokasyon"
   }
 }

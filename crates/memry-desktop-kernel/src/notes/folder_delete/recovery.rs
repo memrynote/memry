@@ -77,6 +77,10 @@ impl From<io::Error> for FolderRecoveryError {
 }
 
 impl FolderRecovery {
+    pub(super) fn folder(&self) -> &str {
+        &self.folder
+    }
+
     pub fn inspect(open: &OpenVault, path: &str) -> Result<Self, NotesError> {
         let folder = plain_folder(path)?;
         if folder.is_empty() || folder != path || folder.split('/').any(|s| s.starts_with('.')) {
@@ -111,6 +115,32 @@ impl FolderRecovery {
         {
             return Err(changed().into());
         }
+        Ok(())
+    }
+
+    /// Rechecks after writing and taking back temporary kept-note copies inside the folder,
+    /// which bumps directory timestamps without changing any file or directory identity.
+    pub(super) fn recheck_after_kept_takeback(
+        &mut self,
+        open: &OpenVault,
+    ) -> Result<(), NotesError> {
+        if self.root != open.path {
+            return Err(changed().into());
+        }
+        let root = vault_root(&open.path)?;
+        let parent = parent_of(&root, &self.folder)?;
+        let source = directory(&parent, name_of(&self.folder))?;
+        if !same(&self.vault_root, &root)?
+            || !same(&self.parent, &parent)?
+            || !same(&self.source, &source)?
+        {
+            return Err(changed().into());
+        }
+        let fresh = protected_tree(open, &self.folder, &root, &source)?;
+        if !self.tree.same_ignoring_dir_times(&fresh) {
+            return Err(changed().into());
+        }
+        self.tree = fresh;
         Ok(())
     }
 

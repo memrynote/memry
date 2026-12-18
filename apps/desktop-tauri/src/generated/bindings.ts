@@ -630,19 +630,29 @@ export const commands = {
 	 *  where the save dialog says. Like the HTML export it takes no path from the webview.
 	 */
 	notesExportPdf: (input: ExportNoteInput) => __TAURI_INVOKE<ExportResult>("notes_export_pdf", { input }),
+	/**  `notes:cancel-folder-recovery`: drops a pending folder recovery receipt without touching disk. */
+	notesCancelFolderRecovery: (token: string) => __TAURI_INVOKE<null>("notes_cancel_folder_recovery", { token }),
 	/**
 	 *  `notes:check-folder-delete`: the refusal a delete of the folder would meet, with nothing
 	 *  deleted (`NotesService::check_folder_delete`), asked before the notes that go with it.
 	 */
 	notesCheckFolderDelete: (path: string) => __TAURI_INVOKE<null>("notes_check_folder_delete", { path }),
+	/**
+	 *  `notes:confirm-folder-recovery`: consumes the one-use receipt after explicit user consent,
+	 *  moves the whole folder into `.memry/folder-recovery`, preserves kept notes, and settles the
+	 *  database once verified.
+	 */
+	notesConfirmFolderRecovery: (token: string) => __TAURI_INVOKE<FolderRecoveryOutcome>("notes_confirm_folder_recovery", { token }),
 	/**  `notes:create-folder`: the folder (vault-relative, `/`-separated) and the parents it needs. */
 	notesCreateFolder: (path: string) => __TAURI_INVOKE<null>("notes_create_folder", { path }),
 	/**
 	 *  `notes:delete-folder`: the folder to the OS trash with everything in it, and its notes and
-	 *  records deleted (`notes::folder_delete`). A journal setting that followed a journal folder
-	 *  moved outside the app first is heard by every window ([`announce_followed`]).
+	 *  records deleted (`notes::folder_delete`). When the OS trash refuses without taking any part of
+	 *  the folder, returns `NeedsRecovery` with a one-use token for a confirmed move into
+	 *  `.memry/folder-recovery`. A journal setting that followed a journal folder moved outside the
+	 *  app first is heard by every window ([`announce_followed`]).
 	 */
-	notesDeleteFolder: (path: string) => __TAURI_INVOKE<null>("notes_delete_folder", { path }),
+	notesDeleteFolder: (path: string) => __TAURI_INVOKE<FolderDeleteOutcome>("notes_delete_folder", { path }),
 	/**
 	 *  `notes:get-folder-config`: the folder's `.folder.md`, `null` when it has none or it cannot
 	 *  be read.
@@ -664,6 +674,8 @@ export const commands = {
 	notesRenameFolder: (oldPath: string, newPath: string) => __TAURI_INVOKE<null>("notes_rename_folder", { oldPath, newPath }),
 	/**  `notes:reveal-folder-in-finder`: the folder itself, selected in its parent. */
 	notesRevealFolderInFinder: (folderPath: string) => __TAURI_INVOKE<null>("notes_reveal_folder_in_finder", { folderPath }),
+	/**  `notes:reveal-folder-recovery`: reveals a verified recovery folder path in the OS file manager. */
+	notesRevealFolderRecovery: (path: string) => __TAURI_INVOKE<null>("notes_reveal_folder_recovery", { path }),
 	/**  `notes:set-folder-config`: the icon, template and `inherit`; the folder's views stay. */
 	notesSetFolderConfig: (folderPath: string, config: FolderConfigInput) => __TAURI_INVOKE<null>("notes_set_folder_config", { folderPath, config }),
 	/**  `notes:create`, from a template when one is named or a tag names one. */
@@ -4234,12 +4246,26 @@ export type FolderConfigView = {
 	summaries?: Value | null,
 };
 
+/**
+ *  The result of deleting a folder interactively in the app: either `Deleted` (trashed and
+ *  settled) or `NeedsRecovery` (OS trash refused without partial loss; a one-use recovery move
+ *  into `recovery_root` is available under `token`).
+ */
+export type FolderDeleteOutcome = { status: "deleted" } | { status: "needsRecovery"; token: string; folder: string; recoveryRoot: string };
+
 /**  One `note_positions` row as Electron's `getNotesInFolder` answers it (`NotePosition`). */
 export type FolderPosition = {
 	path: string,
 	folderPath: string,
 	position: number,
 };
+
+/**
+ *  The result of confirming a recoverable folder move: `Moved` (verified and settled), `Retained`
+ *  (verified at `path` but rollback/kept-copy/settlement failed; nothing settled), or `Displaced`
+ *  (unapproved entry observed at `path`; nothing settled).
+ */
+export type FolderRecoveryOutcome = { status: "moved"; path: string } | { status: "retained"; path: string; reason: string } | { status: "displaced"; path: string };
 
 /**  `FolderSuggestion` of `folder-view:get-folder-suggestions`. */
 export type FolderSuggestionView = {
