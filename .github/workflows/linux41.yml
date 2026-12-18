@@ -1,0 +1,29 @@
+name: Step 41 Linux installed behavior only
+on:
+  push:
+    branches: ['proof/linux41-48be211b-r5']
+permissions:
+  actions: read
+  contents: read
+jobs:
+  proof:
+    if: github.repository == 'memrynote/memry' && github.event.created && github.ref_type == 'branch' && github.ref_name != github.event.repository.default_branch && github.run_attempt == '1'
+    runs-on: ubuntu-22.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        route: [clean, upgrade]
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Stage and isolate
+        env:
+          HOST_KIND: ${{ runner.environment }}
+          GH_TOKEN: ${{ github.token }}
+          DRAFT_ID: '488233757'
+          RC_HASH: '04d13d49687d5fd7712fa3545f9d4f560e6e6cef3c350f4199803f2ad7637e9b'
+          OLD_HASH: '7e9534b20398f71331a6a294ef6ac21ee983f53a51448cb6f9e13a17f68f3754'
+        run: bash .github/linux41/host.sh ${{ matrix.route }}
