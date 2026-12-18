@@ -1334,6 +1334,8 @@
       "alignLeft": "Tasaa vasemmalle",
       "alignCenter": "Keskitä",
       "alignRight": "Tasaa oikealle",
+      "hashProgress": "Vahvistetaan... {percent}%",
+      "encryptProgress": "Salataan... {percent}%",
       "uploadProgress": "Lähetetään {percent} %",
       "downloadProgress": "Ladataan {percent} %",
       "uploadDone": "Lähetetty",

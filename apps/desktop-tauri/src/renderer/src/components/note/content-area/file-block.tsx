@@ -564,7 +564,11 @@ function SyncProgressOverlay({
       : status === 'failed'
         ? t('phaseF.componentsNoteContentAreaFileBlock.transferFailed')
         : upload
-          ? t('phaseF.componentsNoteContentAreaFileBlock.uploadProgress', { percent: progress })
+          ? status === 'encrypting'
+            ? t('phaseF.componentsNoteContentAreaFileBlock.encryptProgress', { percent: progress })
+            : status === 'hashing'
+              ? t('phaseF.componentsNoteContentAreaFileBlock.hashProgress', { percent: progress })
+              : t('phaseF.componentsNoteContentAreaFileBlock.uploadProgress', { percent: progress })
           : t('phaseF.componentsNoteContentAreaFileBlock.downloadProgress', { percent: progress })
 
   return (

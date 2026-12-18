@@ -1334,6 +1334,8 @@
       "alignLeft": "Ihanay sa kaliwa",
       "alignCenter": "Ihanay sa gitna",
       "alignRight": "Ihanay sa kanan",
+      "hashProgress": "Bineberipika... {percent}%",
+      "encryptProgress": "Ine-encrypt... {percent}%",
       "uploadProgress": "Ina-upload {percent}%",
       "downloadProgress": "Dina-download {percent}%",
       "uploadDone": "Na-upload",

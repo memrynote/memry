@@ -1334,6 +1334,8 @@
       "alignLeft": "Jajarkan ke kiri",
       "alignCenter": "Jajarkan ke tengah",
       "alignRight": "Jajarkan ke kanan",
+      "hashProgress": "Mengesahkan... {percent}%",
+      "encryptProgress": "Menyulitkan... {percent}%",
       "uploadProgress": "Memuat naik {percent}%",
       "downloadProgress": "Memuat turun {percent}%",
       "uploadDone": "Dimuat naik",

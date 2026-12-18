@@ -1334,6 +1334,8 @@
       "alignLeft": "左对齐",
       "alignCenter": "居中对齐",
       "alignRight": "右对齐",
+      "hashProgress": "正在验证... {percent}%",
+      "encryptProgress": "正在加密... {percent}%",
       "uploadProgress": "正在上传 {percent}%",
       "downloadProgress": "正在下载 {percent}%",
       "uploadDone": "已上传",

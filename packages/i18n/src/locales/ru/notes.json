@@ -1334,6 +1334,8 @@
       "alignLeft": "Выровнять по левому краю",
       "alignCenter": "Выровнять по центру",
       "alignRight": "Выровнять по правому краю",
+      "hashProgress": "Проверка... {percent}%",
+      "encryptProgress": "Шифрование... {percent}%",
       "uploadProgress": "Загрузка: {percent}%",
       "downloadProgress": "Скачивание: {percent}%",
       "uploadDone": "Загружено",

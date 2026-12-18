@@ -1334,6 +1334,8 @@
       "alignLeft": "Align left",
       "alignCenter": "Align center",
       "alignRight": "Align right",
+      "hashProgress": "Verifying... {percent}%",
+      "encryptProgress": "Encrypting... {percent}%",
       "uploadProgress": "Uploading... {percent}%",
       "downloadProgress": "Downloading... {percent}%",
       "uploadDone": "Uploaded",

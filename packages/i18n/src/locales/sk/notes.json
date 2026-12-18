@@ -1334,6 +1334,8 @@
       "alignLeft": "Zarovnať doľava",
       "alignCenter": "Zarovnať na stred",
       "alignRight": "Zarovnať doprava",
+      "hashProgress": "Overovanie... {percent}%",
+      "encryptProgress": "Šifrovanie... {percent}%",
       "uploadProgress": "Nahráva sa {percent} %",
       "downloadProgress": "Sťahuje sa {percent} %",
       "uploadDone": "Nahrané",

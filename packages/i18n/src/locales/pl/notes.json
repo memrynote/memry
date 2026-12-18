@@ -1334,6 +1334,8 @@
       "alignLeft": "Wyrównaj do lewej",
       "alignCenter": "Wyrównaj do środka",
       "alignRight": "Wyrównaj do prawej",
+      "hashProgress": "Weryfikowanie... {percent}%",
+      "encryptProgress": "Szyfrowanie... {percent}%",
       "uploadProgress": "Przesyłanie {percent}%",
       "downloadProgress": "Pobieranie {percent}%",
       "uploadDone": "Przesłano",
