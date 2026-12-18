@@ -1676,6 +1676,7 @@
     }
   },
   "vaultNotice": {
+    "missingQuarantine": "Karantänfilen saknas och det finns ingen motsvarande återställningspost.",
     "configUnreadable": "Memry kan inte läsa inställningarna för det här valvet",
     "configUnreadableHint": "Tills .memry/config.json är åtgärdad kan Memry inte göra filer till anteckningar eller följa flyttar. Åtgärda filen och starta sedan om Memry. Dina anteckningar är säkra.",
     "watchLimit": "Ändringar från andra appar dyker upp sent",

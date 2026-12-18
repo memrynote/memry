@@ -26,6 +26,7 @@ use crate::vault::config::{applied_exclude_patterns, invalidate_vault_config_cac
 use crate::vault::init::{CountLimits, count_markdown_files, init_vault, is_vault_initialized};
 use crate::vault::kept_copies::show_ownerless as show_kept_copies;
 use crate::vault::move_journal::sweep as sweep_moves;
+use crate::vault::notices::VaultNotice;
 
 /// Settled `data.db.corrupt-*` quarantines kept. Core decides which are settled
 /// ([`prune_settled`]); this only says how many of those to keep.
@@ -119,12 +120,13 @@ impl Session {
         let path_text = path.to_string_lossy().into_owned();
 
         let data_db = core.join("data.db");
+        let mut missing = None;
         let vault = Vault::open_reporting(
             core.to_string_lossy().into_owned(),
             OpenOptions {
                 verify_integrity: true,
             },
-            |message| self.emit(SessionEvent::Error { message }),
+            |warning| missing = Some(warning),
         )
         .map_err(|error| match error {
             StorageError::Corrupt { .. } => SessionError::Corrupt {
@@ -198,6 +200,7 @@ impl Session {
                 tracing::error!(%error, "the vault registry was not updated");
                 self.emit(SessionEvent::Error {
                     message: format!("The vault list could not be saved: {error}"),
+                    on_board: false,
                 });
                 (None, false)
             }
@@ -236,6 +239,22 @@ impl Session {
         );
 
         self.run_open_hooks(&view, |stage| stage.before_open());
+        if let Some(warning) = missing {
+            let board = lock(&self.inner.hooks).notices.clone();
+            let on_board = board.is_some_and(|board| {
+                board.raise(
+                    path,
+                    VaultNotice::MissingQuarantine {
+                        name: warning.name().to_owned(),
+                    },
+                )
+            });
+            self.emit(SessionEvent::Error {
+                message: warning.to_string(),
+                on_board,
+            });
+            warning.acknowledge();
+        }
         {
             let mut state = lock(&self.inner.state);
             state.error = None;

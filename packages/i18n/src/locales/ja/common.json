@@ -1676,6 +1676,7 @@
     }
   },
   "vaultNotice": {
+    "missingQuarantine": "隔離ファイルが見つからず、対応する復旧記録もありません。",
     "configUnreadable": "Memry がこの保管庫の設定を読み込めません",
     "configUnreadableHint": ".memry/config.json が修正されるまで、Memry はファイルをノートにしたり、移動を追跡したりできません。ファイルを修正してから、Memry を再起動してください。ノートは安全です。",
     "watchLimit": "他のアプリでの変更の反映が遅れます",

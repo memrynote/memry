@@ -1676,6 +1676,7 @@
     }
   },
   "vaultNotice": {
+    "missingQuarantine": "Manca il file in quarantena e non risulta alcun ripristino corrispondente.",
     "configUnreadable": "Memry non riesce a leggere le impostazioni di questo vault",
     "configUnreadableHint": "Finché .memry/config.json non sarà corretto, Memry non può trasformare i file in note né seguirne gli spostamenti. Correggi il file, poi riavvia Memry. Le tue note sono al sicuro.",
     "watchLimit": "Le modifiche da altre app arrivano in ritardo",

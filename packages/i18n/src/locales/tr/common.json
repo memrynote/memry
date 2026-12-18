@@ -1676,6 +1676,7 @@
     }
   },
   "vaultNotice": {
+    "missingQuarantine": "Karantina dosyası bulunamadı ve eşleşen bir kurtarma kaydı yok.",
     "configUnreadable": "Memry bu kasanın ayarlarını okuyamıyor",
     "configUnreadableHint": ".memry/config.json düzeltilene kadar Memry dosyaları nota dönüştüremez ve taşımaları izleyemez. Dosyayı düzelt, ardından Memry'yi yeniden başlat. Notların güvende.",
     "watchLimit": "Diğer uygulamalardaki değişiklikler geç görünüyor",

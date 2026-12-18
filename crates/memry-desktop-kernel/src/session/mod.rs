@@ -67,6 +67,7 @@ use crate::registry::create::create_vault_folder;
 use crate::registry::vault_icon::{self, IconError};
 use crate::registry::{GetVaultsResponse, SandboxInfo, StoredVault, VaultRegistry};
 use crate::sync::first_sync_running::FirstSyncRunning;
+use crate::vault::notices::VaultNotices;
 
 /// The Electron projection drain default, per hook.
 pub const HOOK_DEADLINE: Duration = Duration::from_secs(5);
@@ -101,6 +102,8 @@ pub enum SessionEvent {
     StatusChanged(SessionStatus),
     Error {
         message: String,
+        /// The renderer reads this warning from the open vault’s notice board instead.
+        on_board: bool,
     },
     /// `index.db` was missing, damaged or newer than this build and was rebuilt empty: the
     /// index content is owed a rebuild from the vault files (Step 12).
@@ -302,6 +305,10 @@ impl Session {
     /// Runs before every open creates `.memry/core` ([`VaultMigrator`]).
     pub fn set_vault_migrator(&self, migrate: VaultMigrator) {
         lock(&self.inner.hooks).migrate = Some(migrate);
+    }
+
+    pub(crate) fn set_notice_board(&self, board: Arc<VaultNotices>) {
+        lock(&self.inner.hooks).notices = Some(board);
     }
 
     fn vault_migrator(&self) -> Option<VaultMigrator> {

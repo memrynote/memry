@@ -2,6 +2,7 @@ use memry_core::storage::recovery::{marker_path, quarantine_and_rebuild};
 use memry_core::storage::recovery_prune::prune_settled;
 
 use super::fixture::*;
+use crate::vault::notices::VaultNotices;
 
 #[test]
 fn corrupt_data_db_is_reported_untouched_then_repaired_on_request() {
@@ -119,7 +120,7 @@ fn reopen_live(f: &Fixture, vault: &Path, id: &str, log: &[LogRow]) -> Vec<Strin
     events
         .into_iter()
         .filter_map(|event| match event {
-            SessionEvent::Error { message } => Some(message),
+            SessionEvent::Error { message, .. } => Some(message),
             SessionEvent::StatusChanged(status) => status.error,
             _ => None,
         })
@@ -276,6 +277,86 @@ fn missing_quarantine_with_an_unrelated_log_still_warns() {
     std::fs::write(marker_path(&path), other.display().to_string()).expect("unrelated marker");
 
     assert_warns_once(&f, &vault, &id, &log);
+}
+
+#[test]
+fn missing_quarantine_reaches_a_late_startup_notice_reader() {
+    for (recorded, matching) in [(false, false), (true, false), (true, true)] {
+        let f = fixture();
+        let (vault, _) = seeded_vault(&f);
+        let path = data_db(&vault);
+        let recovered = recorded.then(|| complete_and_prune(&path));
+        let gone = if matching {
+            recovered.expect("matching quarantine")
+        } else {
+            path.with_file_name("data.db.corrupt-1")
+        };
+        std::fs::write(marker_path(&path), gone.display().to_string()).expect("marker");
+        let board = VaultNotices::new();
+        board.register(&f.session);
+        for attempt in 0..2 {
+            let events = f.session.subscribe();
+            assert!(matches!(
+                f.session
+                    .open_startup(&crate::launch_env::LaunchEnv::default()),
+                StartupOutcome::Opened(_)
+            ));
+            let _listener = board.subscribe();
+            let notices = serde_json::to_value(board.read().notices).expect("wire notices");
+            let expected = if attempt == 0 && !matching {
+                serde_json::json!([{"kind": "missingQuarantine", "name": "data.db.corrupt-1"}])
+            } else {
+                serde_json::json!([])
+            };
+            assert_eq!(
+                notices, expected,
+                "recorded={recorded}, matching={matching}, attempt={attempt}"
+            );
+            let errors: Vec<_> = drain(&events)
+                .into_iter()
+                .filter_map(|event| match event {
+                    SessionEvent::Error { message, on_board } => Some((message, on_board)),
+                    _ => None,
+                })
+                .collect();
+            if attempt == 0 && !matching {
+                assert_eq!(errors, [(MISSING_QUARANTINE.to_owned(), true)]);
+            } else {
+                assert!(errors.is_empty());
+            }
+            f.session.close();
+            assert!(board.read().notices.is_empty());
+        }
+    }
+}
+
+#[test]
+fn missing_quarantine_survives_an_open_that_fails_after_storage() {
+    let f = fixture();
+    let (vault, id) = seeded_vault(&f);
+    let path = data_db(&vault);
+    let marker = marker_path(&path);
+    let gone = path.with_file_name("data.db.corrupt-1");
+    std::fs::write(&marker, gone.display().to_string()).expect("marker");
+    let set_id = |value: &str| {
+        let db = rusqlite::Connection::open(&path).expect("live database");
+        assert_eq!(
+            db.execute("UPDATE meta SET value = ?1 WHERE key = 'vault.id'", [value])
+                .expect("change id"),
+            1
+        );
+    };
+    set_id("invalid");
+    assert!(matches!(
+        f.session.open(&vault, OpenSource::Startup),
+        Err(SessionError::Storage(StorageError::Failed { what })) if what.contains("vault.id")
+    ));
+    assert_eq!(
+        std::fs::read_to_string(marker).expect("keep marker"),
+        gone.to_string_lossy()
+    );
+    set_id(&id);
+    assert_warns_once(&f, &vault, &id, &[]);
 }
 
 #[test]

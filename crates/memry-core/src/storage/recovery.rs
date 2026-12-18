@@ -165,7 +165,7 @@ pub(super) enum Marker {
     /// An unfinished recovery: the quarantine is on disk and unrecorded.
     Pending(PathBuf),
     Recorded,
-    Missing(String),
+    Missing(MissingQuarantine),
 }
 
 pub(super) fn marker_state(path: &Path) -> Result<Marker, StorageError> {
@@ -195,20 +195,56 @@ pub(super) fn marker_state(path: &Path) -> Result<Marker, StorageError> {
     if on_disk {
         return Ok(Marker::Pending(quarantined));
     }
-    let name = quarantined
-        .file_name()
-        .unwrap_or_default()
-        .to_string_lossy();
-    let warning = format!("Quarantine {name} is missing and has no matching recovery record.");
-    if !path
-        .try_exists()
-        .map_err(|err| io_failure("the database", path, &err))?
-    {
-        return Err(StorageError::Failed {
-            what: format!("{warning} Cannot open the vault because data.db is also missing."),
-        });
+    Ok(Marker::Missing(MissingQuarantine {
+        database: path.to_owned(),
+        quarantined,
+    }))
+}
+
+/// A marker with neither a quarantine nor proof of salvage. An open that fails
+/// before it reports the warning must leave the marker for the next attempt.
+pub struct MissingQuarantine {
+    database: PathBuf,
+    quarantined: PathBuf,
+}
+
+impl MissingQuarantine {
+    pub fn name(&self) -> &str {
+        self.quarantined
+            .file_name()
+            .and_then(|name| name.to_str())
+            .unwrap_or_default()
     }
-    Ok(Marker::Missing(warning))
+
+    pub fn acknowledge(self) {
+        let marker = marker_path(&self.database);
+        match std::fs::read_to_string(&marker) {
+            Ok(target) if Path::new(target.trim()) == self.quarantined => {
+                remove_marker(&self.database)
+            }
+            Ok(_) => {}
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => {}
+            Err(err) => eprintln!(
+                "memry recovery: could not check {}: {err}",
+                marker.display()
+            ),
+        }
+    }
+
+    pub(crate) fn report(self) {
+        eprintln!("memry recovery: {self}");
+        self.acknowledge();
+    }
+}
+
+impl std::fmt::Display for MissingQuarantine {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "Quarantine {} is missing and has no matching recovery record.",
+            self.name()
+        )
+    }
 }
 
 /// The quarantined file of a recovery that has not finished: a marker beside

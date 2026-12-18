@@ -5,6 +5,7 @@ use super::Vault;
 use crate::api::errors::StorageError;
 use crate::api::task_store::StatusFollow;
 use crate::crypto::agent_envelope::AtRestKey;
+use crate::storage::recovery::MissingQuarantine;
 use crate::storage::{OpenOptions, open_data_reporting};
 
 impl Vault {
@@ -16,16 +17,14 @@ impl Vault {
     /// [`crate::storage::vault_identity`]), not a caller-supplied label, so it does not
     /// change when the folder moves.
     pub fn open_with(directory: String, options: OpenOptions) -> Result<Self, StorageError> {
-        Self::open_reporting(directory, options, |message| {
-            eprintln!("memry recovery: {message}")
-        })
+        Self::open_reporting(directory, options, MissingQuarantine::report)
     }
 
     /// Reports a missing quarantine to the shell opening the vault.
     pub fn open_reporting(
         directory: String,
         options: OpenOptions,
-        warn: impl FnOnce(String),
+        warn: impl FnOnce(MissingQuarantine),
     ) -> Result<Self, StorageError> {
         let db = open_data_reporting(&Path::new(&directory).join("data.db"), options, warn)?;
         let id = db.call_blocking(crate::storage::vault_identity::resolve)?;

@@ -82,15 +82,13 @@ pub fn open_data(path: &Path) -> Result<Db, StorageError> {
 
 /// [`open_data`] with explicit [`OpenOptions`].
 pub fn open_data_with(path: &Path, options: OpenOptions) -> Result<Db, StorageError> {
-    open_data_reporting(path, options, |message| {
-        eprintln!("memry recovery: {message}")
-    })
+    open_data_reporting(path, options, recovery::MissingQuarantine::report)
 }
 
 pub(crate) fn open_data_reporting(
     path: &Path,
     options: OpenOptions,
-    warn: impl FnOnce(String),
+    warn: impl FnOnce(recovery::MissingQuarantine),
 ) -> Result<Db, StorageError> {
     guard::refuse_foreign_schema(path)?;
     let corrupt = || StorageError::Corrupt {
@@ -110,7 +108,20 @@ pub(crate) fn open_data_reporting(
             }
         }
         recovery::Marker::Recorded => recovery::remove_marker(path),
-        recovery::Marker::Absent | recovery::Marker::Missing(_) => {}
+        recovery::Marker::Missing(warning) => {
+            let refuse = |reason: &str| StorageError::Failed {
+                what: format!("{warning} Cannot open the vault because data.db is {reason}."),
+            };
+            match std::fs::metadata(path) {
+                Ok(meta) if meta.len() == 0 => return Err(refuse("empty")),
+                Ok(_) => {}
+                Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
+                    return Err(refuse("also missing"));
+                }
+                Err(err) => return Err(recovery::io_failure("the database", path, &err)),
+            }
+        }
+        recovery::Marker::Absent => {}
     }
     if options.verify_integrity {
         guard::check_integrity(path)?;
@@ -135,9 +146,8 @@ pub(crate) fn open_data_reporting(
     .map_err(map)?;
     db.call_blocking(|conn| migrations::run_data(conn).map(drop))
         .map_err(map)?;
-    if let recovery::Marker::Missing(message) = marker {
-        recovery::remove_marker(path);
-        warn(message);
+    if let recovery::Marker::Missing(warning) = marker {
+        warn(warning);
     }
     Ok(db)
 }
