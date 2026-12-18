@@ -275,8 +275,10 @@ export const commands = {
 	canvasFolderMove: (path: string, parent: string | null) => __TAURI_INVOKE<CanvasFolderMutationResponse>("canvas_folder_move", { path, parent }),
 	/**  `canvasFolder:rename`: a new name under the same parent. */
 	canvasFolderRename: (path: string, name: string) => __TAURI_INVOKE<CanvasFolderMutationResponse>("canvas_folder_rename", { path, name }),
-	/**  `canvasFolder:set-icon`: `null` clears it. */
+	/**  `canvasFolder:set-icon`: `null` clears it (and resets `iconColor`). */
 	canvasFolderSetIcon: (path: string, icon: string | null) => __TAURI_INVOKE<CanvasFolderMutationResponse>("canvas_folder_set_icon", { path, icon }),
+	/**  `canvasFolder:set-icon-color`: `null` resets the badge background color to default. */
+	canvasFolderSetIconColor: (path: string, iconColor: string | null) => __TAURI_INVOKE<CanvasFolderMutationResponse>("canvas_folder_set_icon_color", { path, iconColor }),
 	/**  The calling window closed its editor of `note_id`. */
 	crdtCloseDoc: (noteId: string) => __TAURI_INVOKE<null>("crdt_close_doc", { noteId }),
 	crdtGetHealth: () => __TAURI_INVOKE<CrdtHealth>("crdt_get_health"),
@@ -2569,6 +2571,7 @@ export type BookmarkItemInput = {
 export type BookmarkItemMetaView = {
 	path?: string | null,
 	emoji?: string | null,
+	iconColor?: string | null,
 	tags?: string[] | null,
 };
 
@@ -2935,6 +2938,7 @@ export type CalendarLinkedNoteView = {
 	id: string,
 	title: string,
 	emoji: string | null,
+	iconColor: string | null,
 };
 
 /**  `ListLinkedNotesSchema`. */
@@ -3139,6 +3143,7 @@ export type CanvasCreateInput = {
 	scene?: string | null,
 	folder?: string | null,
 	icon?: string | null,
+	iconColor?: string | null,
 	ownerNoteId?: string | null,
 };
 
@@ -3193,6 +3198,7 @@ export type CanvasFolderView = {
 	id: string,
 	path: string,
 	icon: string | null,
+	iconColor: string | null,
 	createdAt: number,
 	updatedAt: number,
 };
@@ -3237,6 +3243,7 @@ export type CanvasSummaryView = {
 	title: string | null,
 	folder: string | null,
 	icon: string | null,
+	iconColor: string | null,
 	ownerNoteId: string | null,
 	createdAt: number,
 	updatedAt: number,
@@ -3260,6 +3267,7 @@ export type CanvasUpdateInput = {
 	scene?: string | null,
 	folder?: string | null,
 	icon?: string | null,
+	iconColor?: string | null,
 	expectedUpdatedAt?: number | null,
 	/**
 	 *  The `sha256` of the [`CanvasView`] the scene was drawn over; absent or `null` when the
@@ -3295,9 +3303,9 @@ export type CanvasUploadAssetInput = {
 export type CanvasView = {
 	scene: string,
 	/**
-	 *  The sha256 of the document's scene this reader got ([`files::read_token`]), `null` when it got
-	 *  none. The reader sends it back as `expectedSha256`, so its save never replaces a scene it
-	 *  did not see.
+	 *  The sha256 of the document's scene this reader got ([`super::files::read_token`]), `null`
+	 *  when it got none. The reader sends it back as `expectedSha256`, so its save never replaces
+	 *  a scene it did not see.
 	 */
 	sha256: string | null,
 	unreadable?: boolean | null,
@@ -4199,6 +4207,8 @@ export type FoldToken = {
 export type FolderConfigInput = {
 	/**  Absent: the file's icon stays; `null`: none. */
 	icon?: string | null,
+	/**  Absent: the file's icon color stays; `null`: default. */
+	iconColor?: string | null,
 	template?: string | null,
 	/**  `z.boolean().optional().default(true)`. */
 	inherit?: boolean | null,
@@ -4215,6 +4225,7 @@ export type FolderConfigUpdatedEvent = {
 /**  A folder's settings as the renderer reads them (`FolderConfig` of `@memry/rpc/notes`). */
 export type FolderConfigView = {
 	icon?: string | null,
+	iconColor?: string | null,
 	template?: string | null,
 	inherit: boolean,
 	views?: Value | null,
@@ -4247,6 +4258,7 @@ export type FolderSuggestionsResponse = {
 export type FolderView = {
 	path: string,
 	icon: string | null,
+	iconColor: string | null,
 };
 
 /**  Chapter 02 §2.3.4: `None` is unknown and the device list falls back to `platform`. */
@@ -5570,6 +5582,8 @@ export type NoteCreateInput = {
 	template?: string | null,
 	/**  Absent: the template's icon, if any; `null`: no icon. */
 	emoji?: string | null,
+	/**  Absent or `null`: default icon background color. */
+	iconColor?: string | null,
 	/**  The body's checkbox lines stay checklists (`NewNoteFile::plain_checklists`). */
 	plainChecklists?: boolean | null,
 };
@@ -5656,6 +5670,7 @@ export type NoteListItemView = {
 	tags: string[],
 	wordCount: number | null,
 	emoji: string | null,
+	iconColor: string | null,
 	/**
 	 *  The ids of the note's task lines in body order, from the note index; absent until the
 	 *  index measured the file (`note_cache.task_ids`, `listNotesFromCache`).
@@ -5741,6 +5756,7 @@ export type NoteResultMetadata = {
 	path: string,
 	tags: string[],
 	emoji: string | null,
+	iconColor: string | null,
 	wordCount: number | null,
 	createdAt: string | null,
 	fileType: string,
@@ -5789,6 +5805,8 @@ export type NoteUpdateInput = {
 	headerTags?: HeaderTagEditInput | null,
 	/**  Absent leaves the icon; `null` clears it. */
 	emoji?: string | null,
+	/**  Absent leaves the icon color; `null` resets it to default. */
+	iconColor?: string | null,
 	/**  Frontmatter keys to set, a `null` one removed; the rest keep their lines. */
 	frontmatter?: { [key in string]: Value } | null,
 	/**
@@ -5852,6 +5870,7 @@ export type NoteView = {
 	wordCount: number,
 	properties: { [key in string]: Value },
 	emoji: string | null,
+	iconColor: string | null,
 	/**  The note's changes and body never leave this device (`note_files.local_only`). */
 	localOnly: boolean,
 	sizeClass: SizeClass,
@@ -6437,6 +6456,7 @@ export type PropertyNoteUsageView = {
 	title: string,
 	path: string,
 	emoji: string | null,
+	iconColor: string | null,
 	mismatch: boolean,
 };
 
@@ -6675,6 +6695,7 @@ export type RecentlyOpenedView = {
 	path: string,
 	/**  A bare emoji, or an `icon:` or `custom:` reference. */
 	emoji: string | null,
+	iconColor: string | null,
 	/**  The note's file type (`markdown`, `pdf`, ...), or `canvas`. */
 	fileType: string,
 };
@@ -6982,6 +7003,8 @@ export type ResolvedRelationRefView = {
 	fileType?: string,
 	/**  Note targets with an icon; chips show it instead of the kind icon. */
 	emoji?: string,
+	/**  Note targets with a custom icon background color. */
+	iconColor?: string,
 	/**  Task targets in a project; scopes the tasks list when a chip navigates. */
 	projectId?: string,
 	/**  Event targets: the calendar moves its range to it before it focuses the event. */
@@ -7046,6 +7069,7 @@ export type RowView = {
 	path: string,
 	title: string,
 	emoji: string | null,
+	iconColor: string | null,
 	cover?: string | null,
 	folder: string,
 	tags: string[],
@@ -7373,6 +7397,7 @@ export type SimilarNoteItem = {
 	title: string,
 	path: string,
 	emoji: string | null,
+	iconColor: string | null,
 	snippet: string | null,
 	similarity: number | null,
 };
@@ -7646,6 +7671,7 @@ export type SuggestedNoteView = {
 	title: string,
 	snippet: string,
 	emoji: string | null,
+	iconColor: string | null,
 };
 
 /**  `FilingSuggestion.destination`: a folder carries `path`, a note `noteId` and `noteTitle`. */
@@ -7926,6 +7952,7 @@ export type TagNoteItemView = {
 	isPinned: boolean,
 	pinnedAt: string | null,
 	emoji: string | null,
+	iconColor: string | null,
 };
 
 /**
@@ -9013,6 +9040,7 @@ export type WikiLinkPreviewView = {
 	id: string,
 	title: string,
 	emoji: string | null,
+	iconColor: string | null,
 	snippet: string | null,
 	tags: PreviewTagView[],
 	/**  ISO 8601. */

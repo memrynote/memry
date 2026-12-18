@@ -33,6 +33,7 @@ pub struct Opened {
     pub path: String,
     /// A bare emoji, or an `icon:` or `custom:` reference.
     pub emoji: Option<String>,
+    pub icon_color: Option<String>,
     /// The note's file type (`markdown`, `pdf`, ...), or `canvas`.
     pub file_type: String,
 }
@@ -106,7 +107,7 @@ pub fn list(conn: &Connection, limit: u32) -> Result<Vec<Opened>, StorageError> 
             "canvas" => resolve_canvas(conn, &item_id)?,
             _ => resolve_note(conn, &item_id)?,
         };
-        if let Some((title, path, emoji, file_type)) = resolved {
+        if let Some((title, path, emoji, icon_color, file_type)) = resolved {
             items.push(Opened {
                 item_type,
                 item_id,
@@ -114,6 +115,7 @@ pub fn list(conn: &Connection, limit: u32) -> Result<Vec<Opened>, StorageError> 
                 title,
                 path,
                 emoji,
+                icon_color,
                 file_type,
             });
         }
@@ -121,13 +123,15 @@ pub fn list(conn: &Connection, limit: u32) -> Result<Vec<Opened>, StorageError> 
     Ok(items)
 }
 
-type Resolution = (String, String, Option<String>, String);
+type Resolution = (String, String, Option<String>, Option<String>, String);
 
 fn resolve_note(conn: &Connection, id: &str) -> Result<Option<Resolution>, StorageError> {
     let found = conn
         .query_row(
-            "SELECT n.title, n.folder_path, n.emoji, f.path, COALESCE(f.file_type, n.file_type)
-               FROM notes n LEFT JOIN note_files f ON f.note_id = n.id
+            "SELECT n.title, n.folder_path, n.emoji, ic.icon_color, f.path, COALESCE(f.file_type, n.file_type)
+               FROM notes n
+               LEFT JOIN item_icon_colors ic ON ic.item_type = 'note' AND ic.item_id = n.id
+               LEFT JOIN note_files f ON f.note_id = n.id
               WHERE n.id = ?1 AND n.deleted_at IS NULL",
             params![id],
             |row| {
@@ -137,22 +141,26 @@ fn resolve_note(conn: &Connection, id: &str) -> Result<Option<Resolution>, Stora
                     row.get::<_, Option<String>>(2)?,
                     row.get::<_, Option<String>>(3)?,
                     row.get::<_, Option<String>>(4)?,
+                    row.get::<_, Option<String>>(5)?,
                 ))
             },
         )
         .optional()
         .map_err(failed)?;
-    Ok(found.map(|(title, folder, emoji, path, file_type)| {
-        // A note this device has not written a file for yet shows where its
-        // file will go.
-        let path = path.unwrap_or_else(|| note_path(folder.as_deref(), &title));
-        (
-            title,
-            path,
-            emoji.filter(|emoji| !emoji.is_empty()),
-            file_type.unwrap_or_else(|| "markdown".to_owned()),
-        )
-    }))
+    Ok(
+        found.map(|(title, folder, emoji, icon_color, path, file_type)| {
+            // A note this device has not written a file for yet shows where its
+            // file will go.
+            let path = path.unwrap_or_else(|| note_path(folder.as_deref(), &title));
+            (
+                title,
+                path,
+                emoji.filter(|emoji| !emoji.is_empty()),
+                icon_color.filter(|color| !color.is_empty()),
+                file_type.unwrap_or_else(|| "markdown".to_owned()),
+            )
+        }),
+    )
 }
 
 /// A live canvas's title, its `icon`, and the path Electron's `canvasPath`
@@ -179,7 +187,13 @@ fn resolve_canvas(conn: &Connection, id: &str) -> Result<Option<Resolution>, Sto
         .copied()
         .collect::<Vec<_>>()
         .join("/");
-    Ok(Some((title, path, text("icon"), "canvas".to_owned())))
+    Ok(Some((
+        title,
+        path,
+        text("icon"),
+        found.icon_color.or_else(|| text("iconColor")),
+        "canvas".to_owned(),
+    )))
 }
 
 #[cfg(test)]
@@ -274,6 +288,7 @@ mod tests {
                     title: "Scan".to_owned(),
                     path: "files/Scan.pdf".to_owned(),
                     emoji: Some("📄".to_owned()),
+                    icon_color: None,
                     file_type: "pdf".to_owned(),
                 }
             );

@@ -37,6 +37,7 @@ pub struct CanvasFolder {
     /// Forward-slashed, relative to `canvases/`.
     pub path: String,
     pub icon: Option<String>,
+    pub icon_color: Option<String>,
     pub created_at: i64,
     pub updated_at: i64,
 }
@@ -69,8 +70,22 @@ pub fn upsert(
     device_id: &str,
     now_ms: i64,
 ) -> Result<CanvasFolder, StorageError> {
+    upsert_with_color(conn, vault_id, path, icon, None, device_id, now_ms)
+}
+
+/// [`upsert`] with an optional `icon_color` update. Clearing `icon` (`Some(None)`)
+/// without an explicit `icon_color` clears `iconColor` to `null` as well.
+pub fn upsert_with_color(
+    conn: &Connection,
+    vault_id: &str,
+    path: &str,
+    icon: Option<Option<&str>>,
+    icon_color: Option<Option<&str>>,
+    device_id: &str,
+    now_ms: i64,
+) -> Result<CanvasFolder, StorageError> {
     let tx = nested_tx::begin(conn).map_err(failed)?;
-    let folder = upsert_in(&tx, vault_id, path, icon, device_id, now_ms)?;
+    let folder = upsert_in_with_color(&tx, vault_id, path, icon, icon_color, device_id, now_ms)?;
     tx.commit().map_err(failed)?;
     Ok(folder)
 }
@@ -84,16 +99,36 @@ pub(crate) fn upsert_in(
     device_id: &str,
     now_ms: i64,
 ) -> Result<CanvasFolder, StorageError> {
+    upsert_in_with_color(tx, vault_id, path, icon, None, device_id, now_ms)
+}
+
+pub(crate) fn upsert_in_with_color(
+    tx: &Connection,
+    vault_id: &str,
+    path: &str,
+    icon: Option<Option<&str>>,
+    icon_color: Option<Option<&str>>,
+    device_id: &str,
+    now_ms: i64,
+) -> Result<CanvasFolder, StorageError> {
     if path.is_empty() {
         return Err(StorageError::Invalid {
             what: "a canvas folder needs a path".to_owned(),
         });
     }
     let id = sync_id(path);
+    let normalized_color = icon_color.map(|c| c.filter(|v| !v.is_empty()));
+    let clearing_color = icon == Some(None) && normalized_color.is_none();
     let current = get_any(tx, &id)?;
     if let Some(folder) = current.as_ref().filter(|(_, deleted)| !deleted) {
         let folder = &folder.0;
-        if icon.is_none_or(|icon| icon == folder.icon.as_deref()) {
+        let icon_unchanged = icon.is_none_or(|icon| icon == folder.icon.as_deref());
+        let color_unchanged = if clearing_color {
+            folder.icon_color.is_none()
+        } else {
+            normalized_color.is_none_or(|color| color == folder.icon_color.as_deref())
+        };
+        if icon_unchanged && color_unchanged {
             return Ok(folder.clone());
         }
     }
@@ -104,15 +139,26 @@ pub(crate) fn upsert_in(
         let mut changes = vec![("deletedAt", Change::Set(Value::Null))];
         if let Some(icon) = icon {
             changes.push(("icon", Change::Set(json!(icon))));
+            if clearing_color {
+                changes.push(("iconColor", Change::Set(Value::Null)));
+            }
+        }
+        if let Some(color) = normalized_color {
+            changes.push(("iconColor", Change::Set(json!(color))));
         }
         desktop_records::edit(tx, ITEM_TYPE, &id, &stored, changes, device_id, now_ms)?;
     } else {
         let vault = RecordVault::read(tx, vault_id)?;
+        let initial_color = if clearing_color {
+            None
+        } else {
+            normalized_color.flatten()
+        };
         write_over_tombstone(
             tx,
             ITEM_TYPE,
             &id,
-            new_payload(&id, vault.stamp(), path, icon.flatten()),
+            new_payload(&id, vault.stamp(), path, icon.flatten(), initial_color),
             device_id,
             now_ms,
         )?;
@@ -141,7 +187,7 @@ pub(crate) fn insert_if_absent_in(
         tx,
         ITEM_TYPE,
         &id,
-        new_payload(&id, vault.stamp(), path, None),
+        new_payload(&id, vault.stamp(), path, None, None),
         device_id,
         now_ms,
     )?;
@@ -172,15 +218,20 @@ fn new_payload(
     vault_id: &str,
     path: &str,
     icon: Option<&str>,
+    icon_color: Option<&str>,
 ) -> crate::storage::repositories::schema::Object {
-    object(json!({
+    let mut payload = object(json!({
         "id": id,
         "vaultId": vault_id,
         "path": path,
         "icon": icon,
         "clock": Value::Null,
         "deletedAt": null,
-    }))
+    }));
+    if let Some(color) = icon_color.filter(|c| !c.is_empty()) {
+        payload.insert("iconColor".to_owned(), json!(color));
+    }
+    payload
 }
 
 /// Deletes the folder at `path` and queues the delete. `false` when there was
@@ -213,7 +264,7 @@ pub fn get(conn: &Connection, path: &str) -> Result<Option<CanvasFolder>, Storag
 pub fn list(conn: &Connection) -> Result<Vec<CanvasFolder>, StorageError> {
     let mut statement = conn
         .prepare_cached(&format!(
-            "{SELECT} WHERE deleted_at IS NULL ORDER BY path, id"
+            "{SELECT} WHERE cf.deleted_at IS NULL ORDER BY cf.path, cf.id"
         ))
         .map_err(failed)?;
     statement
@@ -223,13 +274,14 @@ pub fn list(conn: &Connection) -> Result<Vec<CanvasFolder>, StorageError> {
         .map_err(failed)
 }
 
-const SELECT: &str =
-    "SELECT id, path, icon, created_at, updated_at, deleted_at IS NOT NULL FROM canvas_folders";
+const SELECT: &str = "SELECT cf.id, cf.path, cf.icon, ic.icon_color, cf.created_at, cf.updated_at, \
+     cf.deleted_at IS NOT NULL FROM canvas_folders cf \
+     LEFT JOIN item_icon_colors ic ON ic.item_type = 'canvas_folder' AND ic.item_id = cf.id";
 
 /// The folder's projection row and whether it is deleted.
 fn get_any(conn: &Connection, id: &str) -> Result<Option<(CanvasFolder, bool)>, StorageError> {
     let mut statement = conn
-        .prepare_cached(&format!("{SELECT} WHERE id = ?1"))
+        .prepare_cached(&format!("{SELECT} WHERE cf.id = ?1"))
         .map_err(failed)?;
     let mut rows = statement.query(params![id]).map_err(failed)?;
     rows.next()
@@ -245,10 +297,11 @@ fn read_row(row: &Row<'_>) -> rusqlite::Result<(CanvasFolder, bool)> {
             id: row.get(0)?,
             path: row.get(1)?,
             icon: row.get(2)?,
-            created_at: row.get(3)?,
-            updated_at: row.get(4)?,
+            icon_color: row.get(3)?,
+            created_at: row.get(4)?,
+            updated_at: row.get(5)?,
         },
-        row.get(5)?,
+        row.get(6)?,
     ))
 }
 

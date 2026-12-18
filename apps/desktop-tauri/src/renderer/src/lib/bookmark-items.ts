@@ -53,6 +53,7 @@ export const bookmarkSidebarItem = (
   type: TAB_TYPE_BY_ITEM_TYPE[bookmark.itemType] ?? 'note',
   title: bookmark.itemTitle || untitledLabel,
   emoji: bookmark.itemMeta?.emoji,
+  iconColor: bookmark.itemMeta?.iconColor,
   path: bookmarkPath(bookmark),
   entityId: bookmark.itemId
 })

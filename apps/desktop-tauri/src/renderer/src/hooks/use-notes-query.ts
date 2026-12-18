@@ -45,6 +45,7 @@ import { subscribeToEvents } from '@/services/tauri-event'
 import { unwrapIpcResult } from '@/lib/ipc-error'
 import { onCanvasCreated, onCanvasDeleted, onCanvasUpdated } from '@/services/canvas-service'
 import { tagsService } from '@/services/tags-service'
+import { useTabActionsOptional } from '@/contexts/tabs'
 import { createLogger } from '@/lib/logger'
 import type { NoteEventSource } from '../../../generated/bindings'
 
@@ -619,6 +620,27 @@ export function useNoteTagsQuery(options: { enabled?: boolean } = {}) {
 // useNoteFolders Hook - Folders with Caching
 // =============================================================================
 
+// Serialize per-folder read-modify-write config updates so rapid two-step
+// icon -> color changes never overwrite each other with a stale getFolderConfig read.
+const folderAppearanceQueues = new Map<string, Promise<unknown>>()
+
+function enqueueFolderAppearance<T>(folderPath: string, task: () => Promise<T>): Promise<T> {
+  const prev = folderAppearanceQueues.get(folderPath) ?? Promise.resolve()
+  const next = prev.then(task)
+  const tracked = next
+    .then(
+      () => undefined,
+      () => undefined
+    )
+    .finally(() => {
+      if (folderAppearanceQueues.get(folderPath) === tracked) {
+        folderAppearanceQueues.delete(folderPath)
+      }
+    })
+  folderAppearanceQueues.set(folderPath, tracked)
+  return next
+}
+
 /**
  * Fetch all folders with TanStack Query caching. `useNoteMetadataEvents` (mounted once in App)
  * owns the events that refresh it.
@@ -626,6 +648,7 @@ export function useNoteTagsQuery(options: { enabled?: boolean } = {}) {
 export function useNoteFoldersQuery(options: { enabled?: boolean } = {}) {
   const { enabled = true } = options
   const queryClient = useQueryClient()
+  const tabActions = useTabActionsOptional()
 
   const query = useQuery({
     queryKey: notesKeys.folders(),
@@ -655,13 +678,27 @@ export function useNoteFoldersQuery(options: { enabled?: boolean } = {}) {
     [createFolderMutation]
   )
 
-  const setFolderIconMutation = useMutation({
-    mutationFn: async ({ folderPath, icon }: { folderPath: string; icon: string | null }) => {
-      const existing = await notesService.getFolderConfig(folderPath)
-      return notesService.setFolderConfig(folderPath, { ...existing, icon })
-    },
-    onSuccess: () => {
+  const updateFolderAppearanceMutation = useMutation({
+    mutationFn: ({
+      folderPath,
+      patch
+    }: {
+      folderPath: string
+      patch: { icon?: string | null; iconColor?: string | null }
+    }) =>
+      enqueueFolderAppearance(folderPath, async () => {
+        const existing = await notesService.getFolderConfig(folderPath)
+        const { icon: _icon, iconColor: _iconColor, ...rest } = existing ?? {}
+        return notesService.setFolderConfig(folderPath, { ...rest, ...patch })
+      }),
+    onSuccess: (result, { folderPath, patch }) => {
       void queryClient.invalidateQueries({ queryKey: notesKeys.folders() })
+      if (result.success) {
+        tabActions?.updateTabIconByEntityId(folderPath, 'folder', {
+          ...('icon' in patch ? { emoji: patch.icon } : {}),
+          ...('iconColor' in patch ? { iconColor: patch.iconColor } : {})
+        })
+      }
     }
   })
 
@@ -669,7 +706,8 @@ export function useNoteFoldersQuery(options: { enabled?: boolean } = {}) {
   const setFolderIcon = useCallback(
     async (folderPath: string, icon: string | null): Promise<boolean> => {
       try {
-        const result = await setFolderIconMutation.mutateAsync({ folderPath, icon })
+        const patch = icon === null ? { icon: null, iconColor: null } : { icon }
+        const result = await updateFolderAppearanceMutation.mutateAsync({ folderPath, patch })
         if (result.success) return true
         log.warn('Folder icon write refused', { folderPath, error: result.error })
       } catch (err) {
@@ -678,7 +716,25 @@ export function useNoteFoldersQuery(options: { enabled?: boolean } = {}) {
       toast.error(getI18n().getFixedT(null, 'notes')('phaseI.toasts.failedToUpdateIcon'))
       return false
     },
-    [setFolderIconMutation]
+    [updateFolderAppearanceMutation]
+  )
+
+  const setFolderIconColor = useCallback(
+    async (folderPath: string, iconColor: string | null): Promise<boolean> => {
+      try {
+        const result = await updateFolderAppearanceMutation.mutateAsync({
+          folderPath,
+          patch: { iconColor }
+        })
+        if (result.success) return true
+        log.warn('Folder icon color write refused', { folderPath, error: result.error })
+      } catch (err) {
+        log.error('Folder icon color write failed', { folderPath, err })
+      }
+      toast.error(getI18n().getFixedT(null, 'notes')('phaseI.toasts.failedToUpdateIcon'))
+      return false
+    },
+    [updateFolderAppearanceMutation]
   )
 
   // Memoize folders to avoid recreating array reference
@@ -690,7 +746,8 @@ export function useNoteFoldersQuery(options: { enabled?: boolean } = {}) {
     error: query.error,
     refetch: query.refetch,
     createFolder,
-    setFolderIcon
+    setFolderIcon,
+    setFolderIconColor
   }
 }
 

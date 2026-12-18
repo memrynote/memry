@@ -30,6 +30,7 @@ pub struct ListedNote {
     pub path: String,
     pub title: String,
     pub emoji: Option<String>,
+    pub icon_color: Option<String>,
     /// Epoch milliseconds; `None` when the record carries no such instant.
     pub created_at: Option<i64>,
     pub modified_at: Option<i64>,
@@ -77,6 +78,9 @@ pub struct NoteListPage {
 
 const COLUMNS: &str = "n.id, f.path, n.title, n.emoji, n.created_at, n.modified_at, n.aliases, \
      f.file_type, f.mime_type, f.file_size, f.local_only, n.properties";
+
+const ICON_COLOR_COLUMN: &str = "(SELECT ic.icon_color FROM item_icon_colors ic \
+     WHERE ic.item_type = 'note' AND ic.item_id = n.id)";
 
 /// The listed items with `include_journals`: the notes and the days, in the notes' columns. A
 /// day's title is its file's name without `.md` (`extractTitleFromPath`): the name is what
@@ -152,7 +156,7 @@ fn statements(query: &NoteListQuery) -> (String, String, Vec<SqlValue>) {
     // One past the page tells whether more follow.
     let fetch = i64::from(query.limit) + 1;
     let page = format!(
-        "SELECT {COLUMNS}, {TAGS_COLUMN}, {date} {from} ORDER BY {order} {direction}, n.id \
+        "SELECT {COLUMNS}, {TAGS_COLUMN}, {date}, {ICON_COLOR_COLUMN} {from} ORDER BY {order} {direction}, n.id \
          LIMIT {fetch} OFFSET {}",
         query.offset
     );
@@ -243,7 +247,7 @@ fn one_sql(include_journals: bool, filter: &str) -> String {
         ("notes", "NULL")
     };
     format!(
-        "SELECT {COLUMNS}, {TAGS_COLUMN}, {date} FROM {items} n JOIN note_files f \
+        "SELECT {COLUMNS}, {TAGS_COLUMN}, {date}, {ICON_COLOR_COLUMN} FROM {items} n JOIN note_files f \
          ON f.note_id = n.id WHERE n.deleted_at IS NULL AND {filter}"
     )
 }
@@ -257,6 +261,7 @@ fn read(row: &Row<'_>) -> rusqlite::Result<ListedNote> {
         path: row.get(1)?,
         title: row.get(2)?,
         emoji: row.get(3)?,
+        icon_color: row.get(14)?,
         created_at: row.get(4)?,
         modified_at: row.get(5)?,
         // A stored list that does not parse lists no aliases rather than failing the list.

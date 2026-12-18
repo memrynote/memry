@@ -134,7 +134,7 @@ export const ProjectPage = ({ projectId, className }: ProjectPageProps): React.J
     (noteId: string, icon: string | null) => {
       const failed = getI18n().getFixedT(null, 'notes')('phaseI.toasts.failedToUpdateIcon')
       void notesService
-        .update({ id: noteId, emoji: icon })
+        .update({ id: noteId, emoji: icon, ...(icon === null ? { iconColor: null } : {}) })
         .then((result) => {
           unwrapIpcResult(result, failed)
           hub.refresh()
@@ -142,6 +142,24 @@ export const ProjectPage = ({ projectId, className }: ProjectPageProps): React.J
         .catch((error: unknown) => {
           const message = extractErrorMessage(error, failed)
           log.error('Failed to set note icon', message)
+          toast.error(message)
+        })
+    },
+    [hub]
+  )
+
+  const handleNoteIconColorChange = useCallback(
+    (noteId: string, iconColor: string | null) => {
+      const failed = getI18n().getFixedT(null, 'notes')('phaseI.toasts.failedToUpdateIcon')
+      void notesService
+        .update({ id: noteId, iconColor })
+        .then((result) => {
+          unwrapIpcResult(result, failed)
+          hub.refresh()
+        })
+        .catch((error: unknown) => {
+          const message = extractErrorMessage(error, failed)
+          log.error('Failed to set note icon color', message)
           toast.error(message)
         })
     },
@@ -310,6 +328,7 @@ export const ProjectPage = ({ projectId, className }: ProjectPageProps): React.J
       onPriorityChange: (taskId, priority) => void updateTask(taskId, { priority }),
       onOpenNote: handleOpenNote,
       onNoteIconChange: handleNoteIconChange,
+      onNoteIconColorChange: handleNoteIconColorChange,
       onOpenFile: handleOpenNote,
       onOpenEvent: handleOpenEvent,
       onAddTask: focusCapture,
@@ -326,6 +345,7 @@ export const ProjectPage = ({ projectId, className }: ProjectPageProps): React.J
       undoable,
       handleOpenNote,
       handleNoteIconChange,
+      handleNoteIconColorChange,
       handleOpenEvent,
       handleAddNote,
       handleAddEvent
@@ -452,6 +472,7 @@ export const ProjectPage = ({ projectId, className }: ProjectPageProps): React.J
             counts={hub.counts}
             onOpenNote={handleOpenNote}
             onNoteIconChange={handleNoteIconChange}
+            onNoteIconColorChange={handleNoteIconColorChange}
             onChanged={hub.refresh}
           />
         ) : null}

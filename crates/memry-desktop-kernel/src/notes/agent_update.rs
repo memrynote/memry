@@ -80,6 +80,7 @@ impl NotesService {
             content: Some(markdown),
             header_tags: None,
             emoji: None,
+            icon_color: None,
             frontmatter: None,
             keep_replaced: false,
             editor: None,

@@ -9,6 +9,7 @@ type ModifyAction = Extract<
       | 'SET_TAB_MODIFIED'
       | 'SET_TAB_DELETED'
       | 'UPDATE_TAB_TITLE'
+      | 'UPDATE_TAB_ICON'
       | 'SET_TAB_ENTITY'
   }
 >
@@ -114,6 +115,34 @@ export function tabModifyReducer(state: TabSystemState, action: ModifyAction): T
           [groupId]: {
             ...group,
             tabs: group.tabs.map((t) => (t.id === tabId ? { ...t, title } : t))
+          }
+        }
+      }
+    }
+
+    case 'UPDATE_TAB_ICON': {
+      const { tabId, groupId } = action.payload
+      const group = state.tabGroups[groupId]
+      if (!group) return state
+
+      const target = group.tabs.find((t) => t.id === tabId)
+      if (!target) return state
+
+      const nextEmoji = 'emoji' in action.payload ? action.payload.emoji : target.emoji
+      const nextIconColor =
+        'iconColor' in action.payload ? action.payload.iconColor : target.iconColor
+
+      if (target.emoji === nextEmoji && target.iconColor === nextIconColor) return state
+
+      return {
+        ...state,
+        tabGroups: {
+          ...state.tabGroups,
+          [groupId]: {
+            ...group,
+            tabs: group.tabs.map((t) =>
+              t.id === tabId ? { ...t, emoji: nextEmoji, iconColor: nextIconColor } : t
+            )
           }
         }
       }

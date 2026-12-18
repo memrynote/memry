@@ -45,6 +45,9 @@ pub struct NotesService {
     pub(crate) tier: Arc<VaultTier>,
     pub(crate) store: Arc<dyn SecureStore>,
     pub(crate) order: WriteOrder,
+    /// One config write per folder at a time (`notes::folders`), so concurrent
+    /// icon + iconColor updates never interleave stale `recorded_appearance` reads.
+    pub(crate) folder_order: WriteOrder,
     pub(crate) trash: Trash,
     /// The files this run wrote for its notes, which a save replaces with no version: set by a
     /// create ([`super::create`]), kept by the saves ([`super::update`]).
@@ -129,6 +132,7 @@ impl NotesService {
             tier,
             store,
             order: WriteOrder::default(),
+            folder_order: WriteOrder::default(),
             trash,
             own_files,
             undos: Undos::default(),

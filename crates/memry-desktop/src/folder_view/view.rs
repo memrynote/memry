@@ -76,6 +76,7 @@ pub struct RowView {
     pub path: String,
     pub title: String,
     pub emoji: Option<String>,
+    pub icon_color: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     #[specta(optional)]
     pub cover: Option<String>,
@@ -105,6 +106,7 @@ impl From<Row> for RowView {
             path: row.path,
             title: row.title,
             emoji: row.emoji,
+            icon_color: row.icon_color,
             cover: row.cover,
             folder: row.folder,
             tags: row.tags,

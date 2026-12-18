@@ -42,6 +42,7 @@ type NoteSuggestion = {
   id: string
   title: string
   emoji?: string | null
+  iconColor?: string | null
   modified?: Date | string
 }
 
@@ -115,6 +116,7 @@ export function useMentionSuggestions(
               id: note.id,
               title: note.title,
               emoji: note.emoji,
+              iconColor: note.iconColor,
               modified: note.modified
             })),
             fetchedAt: now
@@ -153,6 +155,7 @@ export function useMentionSuggestions(
         id: note.id,
         title: note.title,
         emoji: note.emoji,
+        iconColor: note.iconColor,
         lastEdited: note.modified instanceof Date ? note.modified.toISOString() : note.modified
       }))
       const canvasItems: MentionSuggestionItem[] = visibleCanvases.map((canvas) => ({

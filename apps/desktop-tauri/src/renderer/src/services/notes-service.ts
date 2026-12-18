@@ -306,6 +306,7 @@ const ported = {
         template: input.template,
         // Left out, the template's icon; `null`, none.
         emoji: input.emoji,
+        iconColor: input.iconColor,
         plainChecklists: input.plainChecklists
       })
       return { success: true, note: toNote(note) }
@@ -341,13 +342,14 @@ const ported = {
   update: async (input: NoteSaveInput): Promise<NoteSaveResponse> => {
     if (input.title !== undefined) throw new NotPortedError('notes.update({ title })')
     try {
-      const { id, content, headerTags, emoji, frontmatter, keepReplaced, editor } = input
+      const { id, content, headerTags, emoji, iconColor, frontmatter, keepReplaced, editor } = input
       const { note, tagTemplate, keptOutsideEdit, keptReplacedHash, savedContent } =
         await commands.notesUpdate({
           id,
           content,
           headerTags,
           emoji,
+          iconColor,
           keepReplaced,
           editor,
           // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- frontmatter values are the JSON the command carries as is

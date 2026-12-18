@@ -31,6 +31,7 @@ use crate::domain::desktop_records::{self, Kept};
 use crate::domain::notes::clock_in;
 use crate::domain::task_merge;
 use crate::domain::tasks::Inbound;
+use crate::storage::repositories::schema::Object;
 use crate::storage::repositories::sync_items::InboundRecord;
 use crate::storage::repositories::{Change, StoredPayload};
 use crate::sync::server_vault;
@@ -41,7 +42,8 @@ pub(crate) const KEPT: Kept = Kept {
     not_null: &["id", "vaultId", "path", "clock"],
     coalesce: &["path"],
     when_absent: &["icon"],
-    // `vaultId` is [`server_vault::merged_vault_id`]'s, passed as an extra change.
+    // `vaultId` is [`server_vault::merged_vault_id`]'s, and `iconColor` is kept only while the
+    // resulting folder still has an icon; both are passed as extra changes.
     local: &[],
 };
 
@@ -88,6 +90,31 @@ pub fn apply_remote(
         let extra = vault_id(&live)?;
         return desktop_records::apply_kept(conn, record, &live, Some(&live), extra, now_ms);
     }
-    let extra = vault_id(&remote)?;
+    let mut extra = vault_id(&remote)?;
+    if let Some(local) = &local
+        && let Some(color) = kept_icon_color(local.object(), remote.object())
+    {
+        extra.push(("iconColor", Change::Set(color)));
+    }
     desktop_records::apply_kept(conn, record, &remote, local.as_ref(), extra, now_ms)
+}
+
+/// §13.4: an absent `iconColor` keeps the local color only when the resulting folder still has an
+/// icon; an older peer clearing `icon: null` without sending `iconColor` clears the color too.
+fn kept_icon_color(local: &Object, remote: &Object) -> Option<Value> {
+    if remote.contains_key("iconColor") {
+        return None;
+    }
+    let effective_icon = match remote.get("icon") {
+        Some(value) => value.as_str().filter(|icon| !icon.is_empty()),
+        None => local
+            .get("icon")
+            .and_then(Value::as_str)
+            .filter(|icon| !icon.is_empty()),
+    };
+    effective_icon?;
+    local
+        .get("iconColor")
+        .filter(|value| !value.is_null())
+        .cloned()
 }

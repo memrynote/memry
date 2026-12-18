@@ -107,7 +107,8 @@ function mentionIconFromAttrs(attrs: Record<string, unknown>): MentionIconSpec {
     case 'note':
       return {
         kind: 'note',
-        emoji: typeof attrs.emoji === 'string' ? attrs.emoji : null
+        emoji: typeof attrs.emoji === 'string' ? attrs.emoji : null,
+        iconColor: typeof attrs.iconColor === 'string' ? attrs.iconColor : null
       }
     case 'current_note':
       return { kind: 'current_note' }
@@ -136,11 +137,13 @@ function mentionAttrs(attachment: MentionAttachment): Record<string, string | nu
     refId: attachment.ref_id,
     label: attachment.label,
     emoji: null,
+    iconColor: null,
     itemType: null
   }
 
   if (attachment.icon.kind === 'note') {
     attrs.emoji = attachment.icon.emoji ?? null
+    attrs.iconColor = attachment.icon.iconColor ?? null
   }
   if (attachment.icon.kind === 'inbox') {
     attrs.itemType = attachment.icon.itemType ?? null
@@ -209,6 +212,12 @@ const AgentMention = Node.create({
         default: null,
         parseHTML: (element) => element.getAttribute('data-emoji'),
         renderHTML: (attributes) => (attributes.emoji ? { 'data-emoji': attributes.emoji } : {})
+      },
+      iconColor: {
+        default: null,
+        parseHTML: (element) => element.getAttribute('data-icon-color'),
+        renderHTML: (attributes) =>
+          attributes.iconColor ? { 'data-icon-color': attributes.iconColor } : {}
       },
       itemType: {
         default: null,

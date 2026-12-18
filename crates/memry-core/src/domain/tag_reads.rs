@@ -56,6 +56,7 @@ pub struct TaggedNote {
     /// A journal day's is its date, as Electron's index titles a day's file.
     pub title: String,
     pub emoji: Option<String>,
+    pub icon_color: Option<String>,
     pub created_at: Option<i64>,
     pub modified_at: Option<i64>,
     pub tags: Vec<String>,
@@ -145,11 +146,12 @@ fn filed_read(
     };
     let mut statement = data
         .prepare(&format!(
-            "SELECT f.note_id, f.path, COALESCE(n.title, j.date), n.emoji,
+            "SELECT f.note_id, f.path, COALESCE(n.title, j.date), n.emoji, ic.icon_color,
                     COALESCE(n.created_at, j.created_at), COALESCE(n.modified_at, j.modified_at),
                     h.file_hash, j.id IS NOT NULL
                FROM note_files f
                LEFT JOIN notes n ON n.id = f.note_id AND n.deleted_at IS NULL
+               LEFT JOIN item_icon_colors ic ON ic.item_type = 'note' AND ic.item_id = n.id
                LEFT JOIN journal_entries j ON j.id = f.note_id AND j.deleted_at IS NULL
                LEFT JOIN note_file_hashes h ON h.note_id = f.note_id
               WHERE (n.id IS NOT NULL OR j.id IS NOT NULL){one_file}"
@@ -162,16 +164,17 @@ fn filed_read(
                 path: row.get(1)?,
                 title: row.get(2)?,
                 emoji: row.get(3)?,
-                created_at: row.get(4)?,
-                modified_at: row.get(5)?,
+                icon_color: row.get(4)?,
+                created_at: row.get(5)?,
+                modified_at: row.get(6)?,
                 tags: Vec::new(),
                 word_count: 0,
                 pinned_at: None,
             };
             Ok((
                 note,
-                row.get::<_, Option<String>>(6)?,
-                row.get::<_, bool>(7)?,
+                row.get::<_, Option<String>>(7)?,
+                row.get::<_, bool>(8)?,
             ))
         })
         .map_err(failed)?;

@@ -99,8 +99,12 @@ impl NotesIdentity {
                 );
                 continue;
             }
-            let icon = file_icon(ctx.root, &folder);
-            if !writer.record_found_folder(&folder, icon.as_deref())? {
+            let (icon, icon_color) = file_appearance(ctx.root, &folder);
+            if !writer.record_found_folder_with_color(
+                &folder,
+                icon.as_deref(),
+                icon_color.as_deref(),
+            )? {
                 tracing::info!(
                     scope = SCOPE,
                     "a found folder whose record was deleted gets no record"
@@ -214,10 +218,10 @@ pub fn record_unrecorded_folders(
     if missing.is_empty() {
         return Ok(0);
     }
-    let found: Vec<(String, Option<String>)> = (missing.into_iter())
+    let found: Vec<(String, Option<String>, Option<String>)> = (missing.into_iter())
         .map(|folder| {
-            let icon = file_icon(root, &folder);
-            (folder, icon)
+            let (icon, icon_color) = file_appearance(root, &folder);
+            (folder, icon, icon_color)
         })
         .collect();
     let session = rows.session_for(&open.vault)?;
@@ -235,14 +239,14 @@ pub fn record_unrecorded_folders(
             break;
         }
         let recorded = Recorded::read(root, &open.vault)?;
-        let chunk: Vec<(String, Option<String>)> = (chunk.iter())
-            .filter(|(folder, _)| {
+        let chunk: Vec<(String, Option<String>, Option<String>)> = (chunk.iter())
+            .filter(|(folder, _, _)| {
                 !recorded.names(folder)
                     && fs::symlink_metadata(on_disk(root, folder)).is_ok_and(|meta| meta.is_dir())
             })
             .cloned()
             .collect();
-        let answers = writer.record_found_folders(&chunk)?;
+        let answers = writer.record_found_folders_with_color(&chunk)?;
         let created = answers.iter().filter(|created| **created).count();
         written += created;
         deleted += answers.len() - created;
@@ -374,8 +378,8 @@ fn folders_from(root: &Path, path: &str) -> Vec<String> {
     found
 }
 
-/// The icon of `folder`'s `.folder.md`; a file that cannot be read gives none (logged).
-fn file_icon(root: &Path, folder: &str) -> Option<String> {
+/// The `(icon, iconColor)` of `folder`'s `.folder.md`; an unread file gives `(None, None)` (logged).
+fn file_appearance(root: &Path, folder: &str) -> (Option<String>, Option<String>) {
     folder_file::read(root, folder)
         .inspect_err(|error| {
             tracing::warn!(
@@ -385,5 +389,10 @@ fn file_icon(root: &Path, folder: &str) -> Option<String> {
         })
         .ok()
         .flatten()
-        .and_then(|file| file.icon().map(str::to_owned))
+        .map_or((None, None), |file| {
+            (
+                file.icon().map(str::to_owned),
+                file.icon_color().map(str::to_owned),
+            )
+        })
 }

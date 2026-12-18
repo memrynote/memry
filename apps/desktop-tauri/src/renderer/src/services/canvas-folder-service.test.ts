@@ -8,6 +8,7 @@ const commands = vi.hoisted(() => ({
   canvasFolderRename: vi.fn(),
   canvasFolderMove: vi.fn(),
   canvasFolderSetIcon: vi.fn(),
+  canvasFolderSetIconColor: vi.fn(),
   canvasFolderDelete: vi.fn()
 }))
 const listen = vi.hoisted(() => ({ created: vi.fn(), updated: vi.fn(), deleted: vi.fn() }))
@@ -21,7 +22,14 @@ vi.mock('../../../generated/bindings', () => ({
   }
 }))
 
-const folder = { id: 'f1', path: 'work/plans', icon: null, createdAt: 1, updatedAt: 2 }
+const folder = {
+  id: 'f1',
+  path: 'work/plans',
+  icon: null,
+  iconColor: null,
+  createdAt: 1,
+  updatedAt: 2
+}
 
 beforeEach(() => {
   for (const command of Object.values(commands)) command.mockReset()
@@ -43,6 +51,9 @@ describe('canvas-folder-service', () => {
     commands.canvasFolderRename.mockResolvedValue({ folder: null })
     commands.canvasFolderMove.mockResolvedValue({ folder })
     commands.canvasFolderSetIcon.mockResolvedValue({ folder })
+    commands.canvasFolderSetIconColor.mockResolvedValue({
+      folder: { ...folder, iconColor: 'orange' }
+    })
     commands.canvasFolderDelete.mockResolvedValue({ success: true, deletedCanvasIds: ['c1'] })
     commands.canvasFolderList.mockResolvedValue({ folders: [folder] })
 
@@ -51,6 +62,9 @@ describe('canvas-folder-service', () => {
     })
     await canvasFolderService.move({ path: 'work/plans', parent: null })
     await canvasFolderService.setIcon({ path: 'work/plans', icon: null })
+    await expect(
+      canvasFolderService.setIconColor({ path: 'work/plans', iconColor: 'orange' })
+    ).resolves.toEqual({ folder: { ...folder, iconColor: 'orange' } })
     await expect(canvasFolderService.delete({ path: 'work' })).resolves.toEqual({
       success: true,
       deletedCanvasIds: ['c1']
@@ -60,6 +74,7 @@ describe('canvas-folder-service', () => {
     expect(commands.canvasFolderRename).toHaveBeenCalledWith('work', 'job')
     expect(commands.canvasFolderMove).toHaveBeenCalledWith('work/plans', null)
     expect(commands.canvasFolderSetIcon).toHaveBeenCalledWith('work/plans', null)
+    expect(commands.canvasFolderSetIconColor).toHaveBeenCalledWith('work/plans', 'orange')
     expect(commands.canvasFolderDelete).toHaveBeenCalledWith('work')
   })
 

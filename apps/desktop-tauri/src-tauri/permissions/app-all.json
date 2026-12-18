@@ -115,6 +115,7 @@
           "canvas_folder_move",
           "canvas_folder_rename",
           "canvas_folder_set_icon",
+          "canvas_folder_set_icon_color",
           "canvas_get",
           "canvas_get_asset",
           "canvas_library_list",

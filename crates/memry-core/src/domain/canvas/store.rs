@@ -68,6 +68,7 @@ pub struct CanvasEdit<'a> {
     /// root.
     pub folder: Option<Option<&'a str>>,
     pub icon: Option<Option<&'a str>>,
+    pub icon_color: Option<Option<&'a str>>,
     pub scene: Option<&'a str>,
     /// Refuse the edit when the canvas changed since this `updated_at` was read.
     pub expected_updated_at: Option<i64>,
@@ -103,11 +104,12 @@ pub fn get(conn: &Connection, canvas_id: &str) -> Result<Option<Canvas>, Storage
         .query_row(
             &format!(
                 "SELECT {COLUMNS}, s.payload FROM canvases c
+                 LEFT JOIN item_icon_colors ic ON ic.item_type = 'canvas' AND ic.item_id = c.id
                  JOIN sync_items s ON s.item_type = ?1 AND s.item_id = c.id
                  WHERE c.id = ?2 AND c.deleted_at IS NULL AND s.deleted_at IS NULL"
             ),
             params![ITEM_TYPE, canvas_id],
-            |row| Ok((read_row(row)?, row.get::<_, Option<String>>(7)?)),
+            |row| Ok((read_row(row)?, row.get::<_, Option<String>>(8)?)),
         )
         .optional()
         .map_err(failed)?;
@@ -132,6 +134,7 @@ pub fn list(conn: &Connection, vault_id: &str) -> Result<Vec<Canvas>, StorageErr
     let mut statement = conn
         .prepare_cached(&format!(
             "SELECT {COLUMNS} FROM canvases c
+             LEFT JOIN item_icon_colors ic ON ic.item_type = 'canvas' AND ic.item_id = c.id
              WHERE (?3 OR c.vault_id IN (?1, ?2, '')) AND c.deleted_at IS NULL
              ORDER BY c.updated_at DESC, c.id"
         ))
@@ -166,7 +169,7 @@ pub fn create(
     let folder = normalize_folder(canvas.folder)?;
     let scene = canonical_scene(canvas.scene.unwrap_or(""))?;
     let vault = RecordVault::read(conn, vault_id)?;
-    let payload = object(json!({
+    let mut payload = object(json!({
         "id": id,
         "vaultId": vault.stamp(),
         "title": canvas.title,
@@ -177,6 +180,9 @@ pub fn create(
         "clock": next_clock(&Object::new(), device_id)?,
         "deletedAt": null,
     }));
+    if let Some(icon_color) = canvas.icon_color.filter(|c| !c.is_empty()) {
+        payload.insert("iconColor".to_owned(), json!(icon_color));
+    }
     let tx = nested_tx::begin(conn).map_err(failed)?;
     insert_local(&tx, ITEM_TYPE, &id, payload, now_ms)?;
     record_scene_assets(&tx, vault_id, &id, &scene, now_ms)?;
@@ -216,6 +222,15 @@ pub fn update(
     }
     if let Some(icon) = edit.icon {
         changes.push(("icon", Change::Set(json!(icon))));
+        if icon.is_none() && edit.icon_color.is_none() {
+            changes.push(("iconColor", Change::Set(Value::Null)));
+        }
+    }
+    if let Some(icon_color) = edit.icon_color {
+        changes.push((
+            "iconColor",
+            Change::Set(json!(icon_color.filter(|c| !c.is_empty()))),
+        ));
     }
     if let Some(scene) = &scene {
         changes.push(("scene", Change::set(scene.clone())));
@@ -274,7 +289,7 @@ pub fn duplicate(
     };
     let scene = scene.unwrap_or(source.scene);
     let vault = RecordVault::read(conn, vault_id)?;
-    let payload = object(json!({
+    let mut payload = object(json!({
         "id": id,
         "vaultId": vault.stamp(),
         "title": copy.title,
@@ -285,6 +300,9 @@ pub fn duplicate(
         "clock": next_clock(&Object::new(), device_id)?,
         "deletedAt": null,
     }));
+    if let Some(icon_color) = source.icon_color.as_deref().filter(|c| !c.is_empty()) {
+        payload.insert("iconColor".to_owned(), json!(icon_color));
+    }
     let tx = nested_tx::begin(conn).map_err(failed)?;
     insert_local(&tx, ITEM_TYPE, &id, payload, now_ms)?;
     tx.execute(
@@ -419,7 +437,7 @@ fn commit(
     Ok(Saved { canvas, sync })
 }
 
-const COLUMNS: &str = "c.id, c.title, c.folder, c.icon, c.owner_note_id,
+const COLUMNS: &str = "c.id, c.title, c.folder, c.icon, ic.icon_color, c.owner_note_id,
      COALESCE(c.created_at, 0), COALESCE(c.updated_at, 0)";
 
 fn read_row(row: &Row<'_>) -> rusqlite::Result<Canvas> {
@@ -428,9 +446,10 @@ fn read_row(row: &Row<'_>) -> rusqlite::Result<Canvas> {
         title: row.get(1)?,
         folder: row.get(2)?,
         icon: row.get(3)?,
-        owner_note_id: row.get(4)?,
-        created_at: row.get(5)?,
-        updated_at: row.get(6)?,
+        icon_color: row.get(4)?,
+        owner_note_id: row.get(5)?,
+        created_at: row.get(6)?,
+        updated_at: row.get(7)?,
         scene: String::new(),
     })
 }

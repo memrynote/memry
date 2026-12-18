@@ -115,6 +115,7 @@ impl NotesService {
                 title: &note.title,
                 content: &note.content,
                 icon: note.emoji.as_deref(),
+                icon_color: note.icon_color.as_deref(),
                 tags: &note.tags,
                 created: local_date(note.created),
                 modified: local_date(note.modified),

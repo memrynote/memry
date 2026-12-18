@@ -66,7 +66,7 @@ use super::scene_assets::record_scene_assets;
 const NOT_NULL: [&str; 4] = ["id", "vaultId", "scene", "clock"];
 
 /// The keys an older client may leave out, which then keep the local value.
-const KEPT_WHEN_ABSENT: [&str; 4] = ["title", "folder", "icon", "ownerNoteId"];
+const KEPT_WHEN_ABSENT: [&str; 5] = ["title", "folder", "icon", "iconColor", "ownerNoteId"];
 
 /// Applies one inbound `canvas` record. `clock_device` is this device's clock
 /// id, which only a conflict copy needs.
@@ -147,9 +147,20 @@ fn kept_changes(
     vault_id: Option<Value>,
     merged_clock: Option<&VectorClock>,
 ) -> Result<Vec<(&'static str, Change)>, StorageError> {
+    // §13.4: an absent `iconColor` keeps the local value only when the merged canvas still has an
+    // icon. When an older peer explicitly clears `icon: null` without sending `iconColor`, let
+    // `iconColor` clear rather than staying orphaned on an iconless canvas.
+    let effective_icon = match remote.get("icon") {
+        Some(value) => value.as_str().filter(|icon| !icon.is_empty()),
+        None => local
+            .get("icon")
+            .and_then(Value::as_str)
+            .filter(|icon| !icon.is_empty()),
+    };
     let mut changes: Vec<(&'static str, Change)> = KEPT_WHEN_ABSENT
         .into_iter()
         .filter(|key| !remote.contains_key(*key))
+        .filter(|key| !(*key == "iconColor" && effective_icon.is_none()))
         .filter_map(|key| Some((key, Change::Set(local.get(key)?.clone()))))
         .collect();
     if let Some(vault_id) = vault_id

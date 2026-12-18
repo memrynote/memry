@@ -25,6 +25,7 @@ pub struct PropertyNoteUsageView {
     pub title: String,
     pub path: String,
     pub emoji: Option<String>,
+    pub icon_color: Option<String>,
     pub mismatch: bool,
 }
 
@@ -57,6 +58,7 @@ pub fn notes_with_property(
             title: note.title,
             path: note.path,
             emoji: note.emoji,
+            icon_color: note.icon_color,
             mismatch: note.mismatch,
         })
         .collect();

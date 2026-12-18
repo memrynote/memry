@@ -36,19 +36,23 @@ use crate::vault::empty_folder::{self, Quiet, Removal};
 use crate::vault::folder_file;
 
 impl NotesService {
-    /// A pulled `folder_config` upsert of the folder at `path`, its icon `icon`.
+    /// A pulled `folder_config` upsert of the folder at `path`, its `icon` and `icon_color`.
     pub fn apply_remote_folder(
         &self,
         open: &OpenVault,
         path: &str,
         icon: Option<&str>,
+        icon_color: Option<&str>,
     ) -> Result<(), NotesError> {
         let root = open.path.as_path();
         let Some(folder) = remote_folder(root, path)? else {
             return Ok(());
         };
         fs::create_dir_all(on_disk(root, &folder))?;
-        folder_file::update(root, &folder, |file| file.set_icon(icon))?;
+        folder_file::update(root, &folder, |file| {
+            file.set_icon(icon);
+            file.set_icon_color(icon_color);
+        })?;
         Ok(())
     }
 
@@ -65,7 +69,10 @@ impl NotesService {
         };
         if fs::symlink_metadata(on_disk(root, &folder)).is_ok_and(|meta| meta.is_dir()) {
             // The folder goes whatever its file says: a file that cannot be read keeps its icon.
-            if let Err(error) = folder_file::update(root, &folder, |file| file.set_icon(None)) {
+            if let Err(error) = folder_file::update(root, &folder, |file| {
+                file.set_icon(None);
+                file.set_icon_color(None);
+            }) {
                 tracing::warn!(
                     scope = SCOPE,
                     "a deleted folder's file keeps its icon: {error}"

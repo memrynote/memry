@@ -43,8 +43,14 @@ use super::notes::{self, failed, iso, object, stamp, tombstone_local};
 use super::recreate::write_over_tombstone;
 use serde_json::json;
 
+pub(crate) mod merge;
 mod outside;
-pub use outside::{create_all_unless_deleted, create_unless_deleted, delete_unless_held};
+mod write;
+pub use outside::{
+    create_all_unless_deleted, create_all_unless_deleted_with_color, create_unless_deleted,
+    create_unless_deleted_with_color, delete_unless_held,
+};
+pub use write::{create_with_color, set_icon_and_color};
 
 /// The `(type, _)` half of every key this module writes.
 pub const ITEM_TYPE: &str = "folder_config";
@@ -79,30 +85,16 @@ pub fn create(
     device_id: &str,
     now_ms: i64,
 ) -> Result<Durable<String>, StorageError> {
-    let path = valid_path(path)?.to_owned();
-    outbox::commit(
-        conn,
-        &outbox::Change::upsert(ITEM_TYPE, &path),
-        now_ms,
-        |tx| {
-            let at = iso(now_ms)?;
-            let payload = object(json!({
-                "icon": icon,
-                "createdAt": at,
-                "modifiedAt": at,
-            }));
-            // A path deleted before is created over its tombstone (#2409).
-            write_over_tombstone(tx, ITEM_TYPE, &path, payload, device_id, now_ms)
-        },
-    )
+    create_with_color(conn, path, icon, None, device_id, now_ms)
 }
 
 /// Sets or clears a folder's icon.
 ///
 /// A folder that holds notes exists on desktop with no `folder_config`, so a
 /// folder without a live row gets one created here, carrying the icon. A
-/// folder with a row is edited in place: only `icon` and `modifiedAt` change,
-/// so a key this build does not model survives (FR-033).
+/// folder with a row is edited in place: only `icon` and `modifiedAt` change
+/// (plus `iconColor: null` when clearing the icon), so a key this build does
+/// not model survives (FR-033).
 ///
 /// `None` writes an explicit **`null`**, never an absent key (§13.7.10, §13.4):
 /// an absent key reads as "this sender does not know", not "cleared".
@@ -113,33 +105,7 @@ pub fn set_icon(
     device_id: &str,
     now_ms: i64,
 ) -> Result<Durable<String>, StorageError> {
-    let path = valid_path(path)?;
-    let exists = conn
-        .query_row(
-            "SELECT 1 FROM folders WHERE path = ?1 AND deleted_at IS NULL",
-            [path],
-            |_| Ok(()),
-        )
-        .map(|()| true)
-        .or_else(|error| match error {
-            rusqlite::Error::QueryReturnedNoRows => Ok(false),
-            other => Err(failed(other)),
-        })?;
-    if !exists {
-        return create(conn, path, icon, device_id, now_ms);
-    }
-    let value = match icon {
-        Some(icon) => Change::set(icon),
-        None => Change::Set(serde_json::Value::Null),
-    };
-    notes::edit(
-        conn,
-        ITEM_TYPE,
-        path,
-        vec![("icon", value), ("modifiedAt", Change::set(iso(now_ms)?))],
-        device_id,
-        now_ms,
-    )
+    set_icon_and_color(conn, path, Some(icon), None, device_id, now_ms)
 }
 
 /// Renames a folder in place, keeping its parent.

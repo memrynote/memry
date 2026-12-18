@@ -34,9 +34,7 @@ use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 
 use memry_core::domain::body_tags;
-use memry_core::domain::header_tags::{
-    self, EditSource, Existing, HeaderTagEdit, HeaderTagRename, Update,
-};
+use memry_core::domain::header_tags::{self, Existing, HeaderTagEdit, Update};
 use memry_core::domain::note_stats::header_tags as file_header_tags;
 use memry_core::domain::tags::{fold, tag_key};
 use memry_core::markdown::frontmatter::{
@@ -44,7 +42,6 @@ use memry_core::markdown::frontmatter::{
     serialize_updated_note, split_frontmatter_block,
 };
 use memry_core::markdown::shared::cover_image::cover_sync;
-use serde::{Deserialize, Deserializer};
 use serde_json::{Map, Value};
 
 use super::agent_update::BodyMerge;
@@ -54,47 +51,14 @@ use super::properties::{EditedValues, edited_values, mirror_properties};
 use super::read;
 use super::service::NotesService;
 use super::tag_template::TagTemplateOutcome;
+pub use super::update_input::{
+    HeaderTagEditInput, HeaderTagRenameInput, HeaderTagSource, NoteUpdateInput,
+};
 use super::view::NoteView;
 use super::write_order::NoteTurn;
 use crate::session::OpenVault;
 use crate::vault::app_edit::{Edited, Precondition};
 use crate::vault::consumer::ChangeSource;
-
-/// `HeaderTagEditSchema`: at most 50 names per list, each 1 to 50 UTF-16 units once trimmed.
-const MAX_EDIT_TAGS: usize = 50;
-const MAX_TAG_UNITS: usize = 50;
-
-/// `NoteUpdateSchema`, the fields this step writes.
-#[derive(Debug, Clone, Default, Deserialize, specta::Type)]
-#[serde(rename_all = "camelCase")]
-pub struct NoteUpdateInput {
-    pub id: String,
-    #[serde(default)]
-    #[specta(optional)]
-    pub content: Option<String>,
-    #[serde(default)]
-    #[specta(optional)]
-    pub header_tags: Option<HeaderTagEditInput>,
-    /// Absent leaves the icon; `null` clears it.
-    #[serde(default, deserialize_with = "present")]
-    #[specta(optional, type = Option<String>)]
-    pub emoji: Option<Option<String>>,
-    /// Frontmatter keys to set, a `null` one removed; the rest keep their lines.
-    #[serde(default)]
-    #[specta(optional)]
-    pub frontmatter: Option<Map<String, Value>>,
-    /// The editor's typing held off an outside edit it never showed: the file the save replaces
-    /// is kept as a version, the run's own and under ten words too (#4088).
-    #[serde(default)]
-    #[specta(optional)]
-    pub keep_replaced: bool,
-    /// The editor that saves, an id it keeps while it lives: a file another editor saved is
-    /// not this one's own, so a save over it keeps it as a version (#4137). Absent: a save for
-    /// no editor.
-    #[serde(default)]
-    #[specta(optional)]
-    pub editor: Option<String>,
-}
 
 /// The frontmatter keys an update may not name, each with the edit that owns it. `writing` is
 /// the note document's: a frontmatter-only save feeds no body, so the document would disagree
@@ -105,77 +69,6 @@ const MANAGED_KEYS: [(&str, &str); 4] = [
     ("properties", "properties_*"),
     ("writing", "the note's editor"),
 ];
-
-/// `HeaderTagEditSchema`.
-#[derive(Debug, Clone, Default, Deserialize, specta::Type)]
-#[serde(rename_all = "camelCase")]
-pub struct HeaderTagEditInput {
-    #[serde(default)]
-    #[specta(optional)]
-    pub add: Option<Vec<String>>,
-    #[serde(default)]
-    #[specta(optional)]
-    pub remove: Option<Vec<String>>,
-    #[serde(default)]
-    #[specta(optional)]
-    pub rename: Option<Vec<HeaderTagRenameInput>>,
-    #[serde(default)]
-    #[specta(optional)]
-    pub source: Option<HeaderTagSource>,
-}
-
-#[derive(Debug, Clone, Deserialize, specta::Type)]
-pub struct HeaderTagRenameInput {
-    pub from: String,
-    pub to: String,
-}
-
-#[derive(Debug, Clone, Copy, Deserialize, specta::Type)]
-#[serde(rename_all = "lowercase")]
-pub enum HeaderTagSource {
-    Inline,
-}
-
-/// A field that is present, `null` included; `#[serde(default)]` makes an absent one `None`.
-fn present<'de, D: Deserializer<'de>>(d: D) -> Result<Option<Option<String>>, D::Error> {
-    Option::<String>::deserialize(d).map(Some)
-}
-
-impl HeaderTagEditInput {
-    fn checked(self) -> Result<HeaderTagEdit, NotesError> {
-        let name = |tag: &String| {
-            let units = tag.trim().encode_utf16().count();
-            (1..=MAX_TAG_UNITS).contains(&units)
-        };
-        let (add, remove, rename) = (
-            self.add.unwrap_or_default(),
-            self.remove.unwrap_or_default(),
-            self.rename.unwrap_or_default(),
-        );
-        let fits = add.len() <= MAX_EDIT_TAGS
-            && remove.len() <= MAX_EDIT_TAGS
-            && rename.len() <= MAX_EDIT_TAGS
-            && add.iter().chain(&remove).all(name)
-            && rename.iter().all(|r| name(&r.from) && name(&r.to));
-        if !fits {
-            return Err(NotesError::InvalidTags);
-        }
-        Ok(HeaderTagEdit {
-            add,
-            remove,
-            rename: rename
-                .into_iter()
-                .map(|r| HeaderTagRename {
-                    from: r.from,
-                    to: r.to,
-                })
-                .collect(),
-            source: self
-                .source
-                .map(|HeaderTagSource::Inline| EditSource::Inline),
-        })
-    }
-}
 
 /// What an update came to.
 #[derive(Debug)]
@@ -215,6 +108,7 @@ pub(super) struct Edit {
     pub(super) content: Option<String>,
     pub(super) header_tags: Option<HeaderTagEdit>,
     pub(super) emoji: Option<Option<String>>,
+    pub(super) icon_color: Option<Option<String>>,
     pub(super) frontmatter: Option<Map<String, Value>>,
     pub(super) keep_replaced: bool,
     pub(super) editor: Option<String>,
@@ -280,6 +174,7 @@ impl NotesService {
             id: input.id,
             content: input.content,
             emoji: input.emoji,
+            icon_color: input.icon_color,
             frontmatter: input.frontmatter,
             keep_replaced: input.keep_replaced,
             editor: input.editor,
@@ -394,7 +289,13 @@ impl NotesService {
                     .note_files()
                     .listed_by_id(id)?
                     .ok_or_else(|| NotesError::NotFound(id.to_owned()))?;
-                let (output, plan) = next_text(text, edit, &with_fields, types, listed.emoji)?;
+                let (output, plan) = next_text(
+                    text,
+                    edit,
+                    &with_fields,
+                    types,
+                    (listed.emoji, listed.icon_color),
+                )?;
                 *planned.borrow_mut() = Some(plan);
                 Ok(Some(output))
             },
@@ -403,8 +304,12 @@ impl NotesService {
                 let Some(plan) = plan.as_ref() else {
                     return Ok::<_, NotesError>(false);
                 };
-                if let Some(emoji) = &plan.emoji {
-                    writer.set_icon(id.to_owned(), emoji.clone())?;
+                if plan.emoji.is_some() || plan.icon_color.is_some() {
+                    writer.set_icon_and_color(
+                        id.to_owned(),
+                        plan.emoji.clone(),
+                        plan.icon_color.clone(),
+                    )?;
                 }
                 if let Some(tags) = &plan.tags {
                     writer.set_tags(id.to_owned(), tags.clone())?;
@@ -430,7 +335,7 @@ impl NotesService {
                         "the edit's time was not recorded: {error}"
                     );
                 }
-                Ok(plan.emoji.is_some())
+                Ok(plan.emoji.is_some() || plan.icon_color.is_some())
             },
             between,
         )?;
@@ -475,6 +380,8 @@ impl NotesService {
 struct Plan {
     /// The new icon, when it is not the record's.
     emoji: Option<Option<String>>,
+    /// The new icon color, when it is not the record's.
+    icon_color: Option<Option<String>>,
     /// The new header tags, when the list changed.
     tags: Option<Vec<String>>,
     /// The file's property values before and after, when the frontmatter edit changed any.
@@ -497,7 +404,7 @@ fn next_text(
     edit: &Edit,
     with_fields: &HashSet<String>,
     types: &HashMap<String, String>,
-    emoji: Option<String>,
+    (emoji, icon_color): (Option<String>, Option<String>),
 ) -> Result<(String, Plan), NotesError> {
     let parsed = parse_markdown_note(text)?;
     let frontmatter = match &parsed.frontmatter {
@@ -564,6 +471,11 @@ fn next_text(
     let output = serialize_updated_note(parsed, &frontmatter, next, &body, writes_keys)?;
     let plan = Plan {
         emoji: edit.emoji.clone().filter(|next| *next != emoji),
+        icon_color: edit
+            .icon_color
+            .clone()
+            .map(|c| c.filter(|v| !v.is_empty()))
+            .filter(|next| *next != icon_color),
         tags: tags_edited.then_some(tags),
         properties,
         cover,

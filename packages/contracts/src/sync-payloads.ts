@@ -196,6 +196,7 @@ export const CanvasSyncPayloadSchema = z.object({
    */
   folder: z.string().nullable().optional(),
   icon: z.string().nullable().optional(),
+  iconColor: z.string().nullable().optional(),
   /**
    * The note that owns this canvas (`CanvasSummary.ownerNoteId`). Absent means
    * "not stated" — an older client's payload — and the apply side keeps what it
@@ -220,6 +221,7 @@ export const CanvasFolderSyncPayloadSchema = z.object({
   vaultId: z.string().optional(),
   path: z.string().optional(),
   icon: z.string().nullable().optional(),
+  iconColor: z.string().nullable().optional(),
   clock: VectorClockSchema.optional(),
   deletedAt: z.number().nullable().optional()
 })
@@ -347,6 +349,7 @@ export const NoteSyncPayloadSchema = z.object({
   tags: z.array(z.string()).optional(),
   pinnedTags: z.array(z.string()).optional(),
   emoji: z.string().nullable().optional(),
+  iconColor: z.string().nullable().optional(),
   properties: z.record(z.string(), z.unknown()).nullable().optional(),
   aliases: z.array(z.string()).nullable().optional(),
   fileType: z.enum(['markdown', 'pdf', 'image', 'audio', 'video']).optional(),
@@ -457,6 +460,7 @@ export const TagCategorySyncPayloadSchema = z.object({
 
 export const FolderConfigSyncPayloadSchema = z.object({
   icon: z.string().nullable(),
+  iconColor: z.string().nullable().optional(),
   clock: VectorClockSchema.optional(),
   createdAt: z.string().optional(),
   modifiedAt: z.string().optional()

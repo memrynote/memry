@@ -38,6 +38,8 @@ export interface BulkActionRow {
   kind?: 'note' | 'task' | 'inbox'
   /** The row's current icon, so the picker can offer Remove. */
   emoji?: string | null
+  /** The row's current icon badge color. */
+  iconColor?: string | null
 }
 
 interface BulkActionBarProps {
@@ -58,6 +60,8 @@ interface BulkActionBarProps {
   onAddTag: (tag: string) => void
   /** Apply one icon to every selected note, or remove it with `null` */
   onSetIcon: (icon: string | null) => void
+  /** Apply one icon background color to every selected note, or reset with `null` */
+  onSetIconColor?: (iconColor: string | null) => void
   onExport: () => void
   onDelete: () => void
   onClear: () => void
@@ -113,6 +117,7 @@ export function BulkActionBar({
   onCopyLinks,
   onAddTag,
   onSetIcon,
+  onSetIconColor,
   onExport,
   onDelete,
   onClear,
@@ -129,9 +134,8 @@ export function BulkActionBar({
     [selectedRows]
   )
   const hasNonNoteRow = noteRowIds.length < selectedRows.length
-  const selectionHasIcon = selectedRows.some(
-    (row) => (row.kind ?? 'note') === 'note' && !!row.emoji
-  )
+  const firstIconRow = selectedRows.find((row) => (row.kind ?? 'note') === 'note' && !!row.emoji)
+  const selectionHasIcon = Boolean(firstIconRow)
 
   const handlePinSelected = async (): Promise<void> => {
     if (scope?.kind !== 'tag' || noteRowIds.length === 0) return
@@ -211,6 +215,10 @@ export function BulkActionBar({
               onSelect={(icon) => onSetIcon(icon)}
               onRemove={() => onSetIcon(null)}
               hasEmoji={selectionHasIcon}
+              allowColor={Boolean(onSetIconColor)}
+              currentIcon={firstIconRow?.emoji ?? null}
+              iconColor={firstIconRow?.iconColor ?? null}
+              onColorChange={onSetIconColor}
             />
           </Suspense>
         </PopoverContent>

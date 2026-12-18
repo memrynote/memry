@@ -42,7 +42,7 @@ fn a_fresh_data_database_reaches_the_latest_version() {
     let version = db
         .call_blocking(|conn| user_version(conn))
         .expect("user_version");
-    assert_eq!(version, 55);
+    assert_eq!(version, 56);
 
     let names = table_names(&db);
     // Source of record, §A.2.
@@ -87,6 +87,7 @@ fn a_fresh_data_database_reaches_the_latest_version() {
         "inbox_jobs",
         "inbox_item_tags",
         "inbox_items",
+        "item_icon_colors",
         "journal_aliases",
         "journal_entries",
         "note_tags",

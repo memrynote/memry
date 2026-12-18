@@ -21,6 +21,7 @@ export interface FolderNode {
   name: string
   path: string
   icon?: string | null
+  iconColor?: string | null
   children: FolderNode[]
   notes: NoteListItem[]
   /**

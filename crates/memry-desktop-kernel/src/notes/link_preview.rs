@@ -38,6 +38,7 @@ pub struct WikiLinkPreviewView {
     pub id: String,
     pub title: String,
     pub emoji: Option<String>,
+    pub icon_color: Option<String>,
     pub snippet: Option<String>,
     pub tags: Vec<PreviewTagView>,
     /// ISO 8601.
@@ -98,6 +99,7 @@ pub fn preview_by_title(
         id: note.id,
         title: note.title,
         emoji: note.emoji,
+        icon_color: note.icon_color,
         snippet: (!snippet.is_empty()).then_some(snippet),
         tags,
         created_at: to_iso8601(note.created).unwrap_or_default(),

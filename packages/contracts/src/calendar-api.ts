@@ -685,6 +685,7 @@ export interface CalendarLinkedNote {
   id: string
   title: string
   emoji: string | null
+  iconColor?: string | null
 }
 
 export interface CalendarLinkedNotesResponse {

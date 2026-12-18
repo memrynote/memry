@@ -20,6 +20,7 @@ interface RailOverviewProps {
   pinnedNotes: ProjectLinkedNote[]
   onOpenNote: (noteId: string) => void
   onNoteIconChange: (noteId: string, icon: string | null) => void
+  onNoteIconColorChange?: (noteId: string, iconColor: string | null) => void
   onChanged: () => void
 }
 
@@ -30,6 +31,7 @@ export const RailOverview = ({
   pinnedNotes,
   onOpenNote,
   onNoteIconChange,
+  onNoteIconColorChange,
   onChanged
 }: RailOverviewProps): React.JSX.Element => {
   const { t } = useT('tasks')
@@ -114,6 +116,7 @@ export const RailOverview = ({
               note={note}
               onOpen={onOpenNote}
               onIconChange={onNoteIconChange}
+              onColorChange={onNoteIconColorChange}
               onUnpin={(noteId) => void handleUnpin(noteId)}
             />
           ))}

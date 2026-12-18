@@ -120,6 +120,7 @@ export interface PropertyNoteUsage {
   title: string
   path: string
   emoji: string | null
+  iconColor?: string | null
   mismatch: boolean
 }
 
@@ -138,6 +139,8 @@ export interface ResolvedRelationRef {
   fileType?: string
   /** Note targets only, and only markdown ones — chips show it instead of the kind icon. */
   emoji?: string
+  /** Icon badge background color id for note targets. */
+  iconColor?: string | null
   /** Task targets only. Scopes the tasks list when a chip navigates. */
   projectId?: string
   /** Event targets only. The calendar needs the date to move its range before it can focus the event. */

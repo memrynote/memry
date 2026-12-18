@@ -7,6 +7,8 @@
 //! the queries and the rule they all obey: **an empty list means empty, never
 //! "could not tell"**. The doc comments that matter are there.
 
+use std::collections::HashMap;
+
 use crate::api::errors::StorageError;
 use crate::crdt::blocks::{Block, TableContent};
 use crate::crdt::comments::ReviewComment;
@@ -39,6 +41,34 @@ impl Notes {
     /// the database it reads.
     pub(crate) fn over(db: Db) -> Self {
         Self { db }
+    }
+
+    /// Desktop-only (not on UniFFI): every live folder's `iconColor`, keyed by path.
+    pub fn folder_icon_colors(&self) -> Result<HashMap<String, String>, StorageError> {
+        self.db.read_blocking(|conn| {
+            let mut stmt = conn
+                .prepare(
+                    "SELECT f.path, ic.icon_color
+                       FROM folders f
+                       JOIN item_icon_colors ic
+                         ON ic.item_type = 'folder_config' AND ic.item_id = f.path
+                      WHERE f.deleted_at IS NULL",
+                )
+                .map_err(|err| StorageError::Failed {
+                    what: err.to_string(),
+                })?;
+            let rows = stmt
+                .query_map([], |row| {
+                    Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+                })
+                .map_err(|err| StorageError::Failed {
+                    what: err.to_string(),
+                })?;
+            rows.collect::<Result<_, _>>()
+                .map_err(|err| StorageError::Failed {
+                    what: err.to_string(),
+                })
+        })
     }
 }
 
