@@ -93,9 +93,8 @@ fn with_the_switch_off_the_article_is_neither_asked_for_nor_written() {
 fn a_reader_article_is_retried_whole_after_local_image_staging_fails() {
     const CHILD: &str = "MEMRY_TEST_READER_STAGING_FAILURE";
     let Ok(failure) = std::env::var(CHILD) else {
-        // The tempfile override is process-wide. Isolate each fault from the other tests.
         let test = "full_text::a_reader_article_is_retried_whole_after_local_image_staging_fails";
-        let failed: Vec<_> = ["create", "write"]
+        let failed: Vec<_> = ["create", "write", "busy"]
             .into_iter()
             .filter(|failure| {
                 let child = std::process::Command::new(std::env::current_exe().unwrap())
@@ -142,25 +141,62 @@ fn a_reader_article_is_retried_whole_after_local_image_staging_fails() {
     article["updated_at"] = json!("2030-01-01T10:00:00.000Z");
     v.docs.lock().unwrap().push(article);
 
-    let sandbox = tempfile::tempdir().unwrap();
-    let temp = sandbox.path().join("reader-temp");
-    tempfile::env::override_temp_dir(&temp).unwrap();
+    let staging = ImageStaging::new(v.e._dir.path());
+    let temp = staging.root();
     let fig = format!("{}.png", image_file_stem(&format!("{origin}/img/fig.png")));
+    let mut exclusive = None;
     match failure.as_str() {
-        "create" => fs::write(&temp, "not a directory").unwrap(),
+        "busy" => {
+            let cancel = CancellationToken::new();
+            let stop = cancel.clone();
+            *v.image.lock().unwrap() = Some(Box::new(move || stop.cancel()));
+            let cancelled = v.run_with(&Unobserved, &cancel);
+            assert!(cancelled.cancelled, "{cancelled:?}");
+            assert_eq!(v.state().reader_cursor().unwrap(), held);
+            assert!(store.link_by_reader_document("doc1").unwrap().is_none());
+            *v.image.lock().unwrap() = None;
+
+            let lease = fs::File::options()
+                .read(true)
+                .write(true)
+                .open(temp.join("memry-readwise-image-lease-v1"))
+                .unwrap();
+            lease.try_lock().unwrap();
+            exclusive = Some(lease);
+        }
+        "create" => fs::write(temp, "not a directory").unwrap(),
         "write" => {
-            fs::create_dir(&temp).unwrap();
-            let temp = temp.clone();
+            let temp = temp.to_path_buf();
             let fig = fig.clone();
             *v.image.lock().unwrap() = Some(Box::new(move || {
                 // The real staging write hits a directory at the second image's file path.
-                let staging = fs::read_dir(&temp).unwrap().next().unwrap().unwrap().path();
+                let staging = fs::read_dir(&temp)
+                    .unwrap()
+                    .map(Result::unwrap)
+                    .find(|entry| entry.file_type().unwrap().is_dir())
+                    .unwrap()
+                    .path();
                 fs::create_dir_all(staging.join(&fig)).unwrap();
             }));
         }
         _ => unreachable!(),
     }
-    let run = v.run();
+    let run = if let Some(lease) = exclusive {
+        // Release even if a regression blocks the importer. A late success would
+        // commit the article instead of reporting the staging failure below.
+        let (release, wait) = std::sync::mpsc::channel::<()>();
+        std::thread::scope(|scope| {
+            scope.spawn(move || {
+                let _ = wait.recv_timeout(WAIT);
+                drop(lease);
+            });
+            let run = v.run();
+            drop(release);
+            run
+        })
+    } else {
+        v.run()
+    };
     assert_eq!(
         (run.documents, run.counts.failed, run.cancelled),
         (0, 1, false)
@@ -173,8 +209,7 @@ fn a_reader_article_is_retried_whole_after_local_image_staging_fails() {
     assert_eq!(v.file(&prior), edited);
 
     if failure == "create" {
-        fs::remove_file(&temp).unwrap();
-        fs::create_dir(&temp).unwrap();
+        fs::remove_file(temp).unwrap();
     }
     *v.image.lock().unwrap() = None;
     let retry = v.run();

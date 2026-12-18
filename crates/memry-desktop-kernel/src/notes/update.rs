@@ -210,12 +210,14 @@ struct Saved {
 }
 
 /// An update, checked.
+#[derive(Default)]
 pub(super) struct Edit {
     pub(super) id: String,
     pub(super) content: Option<String>,
     pub(super) header_tags: Option<HeaderTagEdit>,
     pub(super) emoji: Option<Option<String>>,
     pub(super) frontmatter: Option<Map<String, Value>>,
+    pub(super) initial_cover: Option<String>,
     pub(super) keep_replaced: bool,
     pub(super) editor: Option<String>,
     pub(super) ignore_inline_tags: bool,
@@ -281,6 +283,7 @@ impl NotesService {
             content: input.content,
             emoji: input.emoji,
             frontmatter: input.frontmatter,
+            initial_cover: None,
             keep_replaced: input.keep_replaced,
             editor: input.editor,
             merge,
@@ -389,6 +392,9 @@ impl NotesService {
             precondition,
             source,
             |text| {
+                if edit.initial_cover.is_some() && open.vault.note_files().has_cover_decision(id)? {
+                    return Ok(None);
+                }
                 let listed = open
                     .vault
                     .note_files()
@@ -534,6 +540,11 @@ fn next_text(
                 patched.insert(name.clone(), json_to_yaml(value));
             }
         }
+    }
+    if let Some(cover) = &edit.initial_cover
+        && frontmatter.get("cover").is_none()
+    {
+        patched.insert("cover".to_owned(), YamlValue::String(cover.clone()));
     }
     let keys_changed = !deep_strict_equal(
         &YamlValue::map(frontmatter.clone()),
