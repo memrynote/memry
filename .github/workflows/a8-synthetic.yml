@@ -1,0 +1,31 @@
+name: A8 synthetic AppImage lifecycle
+on:
+  push:
+    branches: [proof/step41-a8-ljlpvlr5]
+permissions:
+  contents: read
+
+jobs:
+  synthetic:
+    if: github.repository == 'memrynote/memry' && github.event.created && github.run_attempt == 1
+    runs-on: ubuntu-22.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.16.0'
+      - name: Exercise namespace shutdown with fixtures only
+        working-directory: .github/a8-synthetic
+        run: |
+          set -eu
+          umask 077
+          test "$(id -u)" -ne 0
+          test -x ./fake.AppImage
+          uname -srm
+          /usr/bin/unshare --version
+          /usr/bin/python3 --version
+          node --version
+          node check.mjs --ubuntu
