@@ -78,14 +78,8 @@ impl NotesService {
         let edit = Edit {
             id: id.to_owned(),
             content: Some(markdown),
-            header_tags: None,
-            emoji: None,
-            icon_color: None,
-            frontmatter: None,
-            keep_replaced: false,
-            editor: None,
-            ignore_inline_tags: false,
             merge: Some(merge),
+            ..Edit::default()
         };
         let (updated, sent) = self.apply(open, &edit, &HashMap::new(), &mut || {})?;
         Ok((updated, sent.unwrap_or_default()))

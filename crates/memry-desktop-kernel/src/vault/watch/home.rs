@@ -132,17 +132,22 @@ impl Reconciler {
     /// one of them: on a case-sensitive volume `Note.md` and `note.md` are two files, and the
     /// unlink of one is never the delete of the other (whose copy would then pair as its move).
     pub(super) fn homes_gone_at(&mut self, rel: &str) -> Result<Vec<Home>, StorageError> {
-        match self.home_at(rel)? {
-            Some(home) if home.path != rel && spelling_listed(&self.root, &home.path) => Ok(self
-                .files
-                .by_path(rel)?
-                .and_then(|row| home_of_row(&self.reported, &row))
-                .filter(|home| home.path == rel)
-                .into_iter()
-                .collect()),
-            Some(home) => Ok(vec![home]),
-            None => self.homes_under(rel),
+        let Some(home) = self.home_at(rel)? else {
+            return self.homes_under(rel);
+        };
+        if home.path != rel {
+            // Both spellings may already be gone. A real respell moves the row's home too.
+            if let Some(row) = self.files.by_path(rel)?
+                && let Some(exact) = home_of_row(&self.reported, &row)
+                && exact.path == rel
+            {
+                return Ok(vec![exact]);
+            }
+            if spelling_listed(&self.root, &home.path) {
+                return Ok(Vec::new());
+            }
         }
+        Ok(vec![home])
     }
 
     /// The notes whose home is below the folder `rel`.

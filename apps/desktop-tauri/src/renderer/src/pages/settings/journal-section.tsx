@@ -60,16 +60,22 @@ export function JournalSettings() {
   // a collapsed row.
   const [perDayOverride, setPerDayOverride] = useState<boolean | null>(null)
 
+  const savedFolder = config?.journalFolder
+  const savedFormat = config?.journalDateFormat
   const [journalFolder, setJournalFolder] = useState('')
   const [journalDateFormat, setJournalDateFormat] = useState('')
 
-  // Sync editable copies whenever the persisted vault config loads or changes.
   useEffect(() => {
-    if (!config) return
-    // oxlint-disable-next-line react/set-state-in-effect -- editable drafts resync from the persisted vault config, which loads asynchronously from main
-    setJournalFolder(config.journalFolder)
-    setJournalDateFormat(config.journalDateFormat)
-  }, [config])
+    if (savedFolder === undefined) return
+    // oxlint-disable-next-line react/set-state-in-effect -- only a saved folder change replaces this editable draft
+    setJournalFolder(savedFolder)
+  }, [savedFolder])
+
+  useEffect(() => {
+    if (savedFormat === undefined) return
+    // oxlint-disable-next-line react/set-state-in-effect -- keep the draft through unrelated config events until blur
+    setJournalDateFormat(savedFormat)
+  }, [savedFormat])
 
   // A refused change (a folder the days cannot live in or move into) keeps the saved folder,
   // so the field goes back to it, as the date format's does. Electron saves every folder.

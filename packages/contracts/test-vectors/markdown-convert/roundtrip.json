@@ -4,7 +4,7 @@
     "oracle": "apps/desktop/scripts/markdown-oracle (Electron converter run in place; gray-matter 4.0.3, js-yaml 3.15.1)",
     "note": "Markdown seeded into a Y.Doc and read back: yDocToMarkdown (bytes and SourceRestoreOutcome), yDocToCanonicalMarkdown, serializeNoteBody (body and writing frontmatter) and findUnrepresentableNodes. markdown is compared byte for byte; it is the contract for what lands in users vault files.",
     "yamlJsonEncoding": "Numbers that JSON cannot carry are {\"$num\": \"NaN\"|\"Infinity\"|\"-Infinity\"|\"-0\"}, a Date is {\"$date\": ISO}, a Buffer is {\"$bin\": base64}, a map with a \"$\"-prefixed key is wrapped as {\"$map\": {...}}. Key order is Object.keys order.",
-    "caseCount": 948
+    "caseCount": 949
   },
   "cases": [
     {
@@ -23824,6 +23824,31 @@
               ]
             },
             "outcome": "source"
+          },
+          "unrepresentable": []
+        }
+      }
+    },
+    {
+      "id": "roundtrip/doc-serialize/legacy-rgb-colors",
+      "op": "doc-serialize",
+      "input": {
+        "markdown": "<!-- colors:{\"textColor\":\"rgb(1,2,3)\"} -->\n<span style=\"color:rgb(4,5,6);background-color:rgb(7,8,9)\">legacy</span>\n\n<!-- table-colors:{\"0:0\":{\"textColor\":\"rgb(10,11,12)\"},\"1:0\":{\"backgroundColor\":\"rgb(13,14,15)\"}} -->\n| H |\n| - |\n| B |"
+      },
+      "expected": {
+        "status": "ok",
+        "output": {
+          "seeded": true,
+          "markdown": "<!-- colors:{\"textColor\":\"rgb(1,2,3)\"} -->\n<span style=\"color:rgb(4,5,6);background-color:rgb(7,8,9)\">legacy</span>\n\n<!-- table-colors:{\"0:0\":{\"textColor\":\"rgb(10,11,12)\"},\"1:0\":{\"backgroundColor\":\"rgb(13,14,15)\"}} -->\n| H |\n| - |\n| B |",
+          "outcome": "no-record",
+          "canonical": "<!-- colors:{\"textColor\":\"rgb(1,2,3)\"} -->\n<span style=\"color:rgb(4,5,6);background-color:rgb(7,8,9)\">legacy</span>\n\n<!-- table-colors:{\"0:0\":{\"textColor\":\"rgb(10,11,12)\"},\"1:0\":{\"backgroundColor\":\"rgb(13,14,15)\"}} -->\n| H |\n| - |\n| B |",
+          "noteBody": {
+            "markdown": "<!-- colors:{\"textColor\":\"rgb(1,2,3)\"} -->\n<span style=\"color:rgb(4,5,6);background-color:rgb(7,8,9)\">legacy</span>\n\n<!-- table-colors:{\"0:0\":{\"textColor\":\"rgb(10,11,12)\"},\"1:0\":{\"backgroundColor\":\"rgb(13,14,15)\"}} -->\n| H |\n| - |\n| B |",
+            "writing": {
+              "alternatives": {},
+              "overflow": []
+            },
+            "outcome": "no-record"
           },
           "unrepresentable": []
         }

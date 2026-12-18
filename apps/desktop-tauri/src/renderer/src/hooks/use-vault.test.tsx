@@ -284,6 +284,43 @@ describe('useVault during a vault switch', () => {
     api.onVaultIndexRecovered.mockReturnValue(() => {})
   })
 
+  it.each([
+    ['switching to B', '/b'],
+    ['closing and reopening A', '/a']
+  ])('ignores a late sidebar setting read from the first open of A after %s', async (_, path) => {
+    const { vault } = vaultApi()
+    const first = Promise.withResolvers<{ journalShowInSidebar: boolean }>()
+    vault.getConfig
+      .mockReturnValueOnce(first.promise)
+      .mockResolvedValue({ journalShowInSidebar: true })
+    const opened = { success: true, vault: { path } }
+    const { result } = renderHook(() => useVault())
+    await waitFor(() => expect(result.current.vaultPath).toBe('/a'))
+    expect(result.current.config).toBeNull()
+
+    await act(async () => {
+      if (path === '/a') {
+        await result.current.closeVault()
+        statusHandler({ isOpen: false, path: null })
+        vault.select.mockResolvedValueOnce(opened)
+        await result.current.selectVault(path)
+      } else {
+        vault.switch.mockResolvedValueOnce(opened)
+        await result.current.switchVault(path)
+      }
+      statusHandler({ isOpen: true, path })
+    })
+    expect(result.current.vaultPath).toBe(path)
+    expect(result.current.config?.journalShowInSidebar).toBe(true)
+
+    await act(async () => {
+      first.resolve({ journalShowInSidebar: false })
+      await first.promise
+    })
+    expect(result.current.vaultPath).toBe(path)
+    expect(result.current.config?.journalShowInSidebar).toBe(true)
+  })
+
   it('holds the closed gap back while the switch runs', async () => {
     const { result } = renderHook(() => useVault())
     await waitFor(() => expect(result.current.vaultPath).toBe('/a'))
