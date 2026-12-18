@@ -453,25 +453,37 @@ describe('TreeProvider and tree primitives', () => {
     })
   })
 
-  it('lets a file dragged in from the OS reach the sidebar instead of swallowing it', () => {
-    // #given — the row's drop handler runs in the capture phase, so stopping
-    // propagation there cancels the bubble phase and the sidebar importer with it
+  it.each([
+    ['OS file', ['Files'], ''],
+    ['WebKitGTK file', ['text/uri-list', 'text/html'], ''],
+    ['web link', ['text/uri-list', 'text/html'], 'https://example.com/']
+  ] as const)('leaves a %s to the sidebar and link guard', (_, types, uriList) => {
     const { onMove } = renderTree()
+    const folder = screen.getByText('Child A')
+    const transfer = {
+      ...dataTransfer([...types], {
+        'text/uri-list': uriList,
+        'text/html': '<a href="#">file</a>'
+      }),
+      files: [],
+      items: []
+    }
     const sidebarDrop = vi.fn()
-    const childB = screen.getByText('Child B').closest('[data-tree-node-id]') as HTMLElement
     document.body.addEventListener('drop', sidebarDrop)
+    try {
+      const over = createEvent.dragOver(folder, { dataTransfer: transfer })
+      fireEvent(folder, over)
+      const drop = createEvent.drop(folder, { dataTransfer: transfer })
+      fireEvent(folder, drop)
 
-    const transfer = dataTransfer(['Files'])
-
-    // #when
-    fireEvent.dragOver(childB, { dataTransfer: transfer, clientY: 20 })
-    fireEvent.drop(childB, { dataTransfer: transfer })
-
-    // #then — no reorder claimed, and the event still bubbles out of the tree
-    expect(onMove).not.toHaveBeenCalled()
-    expect(sidebarDrop).toHaveBeenCalled()
-
-    document.body.removeEventListener('drop', sidebarDrop)
+      expect(sidebarDrop).toHaveBeenCalledOnce()
+      expect(over.defaultPrevented).toBe(false)
+      expect(transfer.dropEffect).not.toBe('move')
+      expect(drop.defaultPrevented).toBe(false)
+      expect(onMove).not.toHaveBeenCalled()
+    } finally {
+      document.body.removeEventListener('drop', sidebarDrop)
+    }
   })
 
   it('supports controlled selection, disabled selection, hidden chrome, and outside-context errors', () => {

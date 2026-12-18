@@ -1,5 +1,6 @@
 import { useState, useCallback, useRef } from 'react'
 import { isSupported, getExtension, getAllSupportedExtensions } from '@memry/shared/file-types'
+import { mayCarryFiles } from '@/lib/drag-mime'
 import { createLogger } from '@/lib/logger'
 import { toast } from 'sonner'
 import {
@@ -40,16 +41,6 @@ interface UseFileDropReturn {
     onDragOver: (e: React.DragEvent) => void
     onDrop: (e: React.DragEvent) => void
   }
-}
-
-/**
- * Whether a drag may carry files from the OS. WebKitGTK offers a file drag as `text/uri-list`
- * alone, and the list is unreadable until the drop, so a dragged web link counts here too; the
- * drop then reads the list and leaves a link alone.
- */
-function mayCarryFiles(e: React.DragEvent): boolean {
-  const { types } = e.dataTransfer
-  return types.includes('Files') || types.includes('text/uri-list')
 }
 
 /**
@@ -98,7 +89,7 @@ export function useFileDrop({ onDrop }: UseFileDropOptions): UseFileDropReturn {
   const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   const handleDragOver = useCallback((e: React.DragEvent) => {
-    if (!mayCarryFiles(e)) return
+    if (!mayCarryFiles(e.dataTransfer)) return
     e.preventDefault()
     e.stopPropagation()
     e.dataTransfer.dropEffect = 'copy'
