@@ -29,7 +29,7 @@ pub(super) struct Dirty {
     rows: &'static str,
     modified: &'static str,
     /// `enqueueCreateOrRecoveredUpdate`: a never-synced row goes out as a create, which ticks its
-    /// clock. Without it every dirty row is a recovered update at its stored clock.
+    /// clock. A stamped outside journal edit ticks as an update instead.
     create_never_synced: bool,
     /// Rows with no clock are swept too, and minted their first clock: `recoverDirtyTasks` has no
     /// clock filter, and the core has no seed for these types to leave them to.
@@ -217,9 +217,17 @@ pub(super) fn plan_dirty(
             })?,
         false => "1".to_owned(),
     };
+    // `recoverDirtyJournals`: the WHERE clause already requires a stamped row to have
+    // changed since sync. Without a source era, no edit is known to postdate ack stamping.
+    let reclock = if dirty.item_type == "journal" {
+        "synced_at IS NOT NULL AND EXISTS (SELECT 1 FROM sync_state \
+         WHERE key = 'journalClockEra' AND note_metadata.modified_at >= value)"
+    } else {
+        "0"
+    };
     let sql = format!(
         "SELECT rowid, {id} AS id, clock, {field_clocks} AS field_clocks, \
-         synced_at IS NULL AS never FROM {table} WHERE {clocked} AND {rows} AND {retained} \
+         synced_at IS NULL AS never, {reclock} AS reclock FROM {table} WHERE {clocked} AND {rows} AND {retained} \
          AND (synced_at IS NULL OR {modified} > synced_at) ORDER BY rowid",
         id = dirty.id,
         table = dirty.table,
@@ -274,7 +282,10 @@ pub(super) fn plan_dirty(
                 .iter()
                 .flat_map(BTreeMap::values)
                 .any(names_offline);
-        let Some(device_id) = device_id else {
+        let reclock: bool = row
+            .get("reclock")
+            .map_err(|e| source_error(SourceDb::Data, e))?;
+        let Some(device_id) = device_id.or(reclock.then_some(OFFLINE_CLOCK_DEVICE_ID)) else {
             // A row with no clock is never pushed without one, and minting one needs a device.
             if stored.is_none() {
                 return Err(ImportError::ClockWithoutDevice);
@@ -290,18 +301,21 @@ pub(super) fn plan_dirty(
         };
         let rebind = !dirty.fields.is_empty()
             && (stored.as_ref().is_some_and(names_offline) || offline_fields);
-        let unclocked = stored.is_none();
+        let tick = create || stored.is_none() || reclock;
+        let stored = stored.unwrap_or_default();
         let mint = Mint {
-            // `recoverPendingChange` rebinds `_offline` ticks, then `applyLocalChange` ticks.
-            base: clock::rebind_clock_device(&stored.unwrap_or_default(), device_id),
-            tick: create || unclocked,
+            base: if device_id == OFFLINE_CLOCK_DEVICE_ID {
+                stored
+            } else {
+                clock::rebind_clock_device(&stored, device_id)
+            },
+            tick,
             fields: dirty.fields,
             field_clocks,
             op,
             provider_push: true,
         };
         if mint.tick || rebind {
-            // A create, or `enqueueRecoveredUpdate` with the rebound clocks, unticked.
             push_minted(plan, dirty.item_type, id, mint, device_id, writer, now_ms)
         } else {
             // `enqueueRecoveredUpdate` at the stored clock.
