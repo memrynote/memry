@@ -4,7 +4,18 @@
 // recorded; the import (`notes_import_files`, Step 32h1) copies them into the vault, and the copies
 // are deleted when the import settles.
 import { createHash } from 'node:crypto'
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  createReadStream,
+  existsSync,
+  linkSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  statSync,
+  writeFileSync
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -12,6 +23,7 @@ import { pathToFileURL } from 'node:url'
 import { appReady } from '../../harness/app-ready'
 import { invokeTest } from '../../harness/invoke-test'
 import { invoke } from '../../harness/vault-commands'
+import { createNote, expandCollections, treeRow } from '../../harness/notes'
 import type { Page } from '../../harness/pw-compat/page'
 import { test, expect } from '../../harness/test'
 
@@ -20,6 +32,12 @@ interface AppInfo {
 }
 
 const CHUNK = 4 * 1024 * 1024
+
+async function sha256(path: string): Promise<string> {
+  const hash = createHash('sha256')
+  for await (const chunk of createReadStream(path)) hash.update(chunk)
+  return hash.digest('hex')
+}
 
 /** The vault-relative paths of the vault's files, outside `.memry`. */
 function vaultFiles(vault: string): string[] {
@@ -40,13 +58,13 @@ async function landed(vault: string, name: string): Promise<string> {
 }
 
 /**
- * Drops on the sidebar's root zone what WebKitGTK hands the page for an OS file drag: a URI list
+ * Drops on the sidebar's folder zone what WebKitGTK hands the page for an OS file drag: a URI list
  * that reads empty, HTML, and no `File` objects. The event carries a stand-in `DataTransfer`, so
  * every engine sees exactly that form.
  */
-async function dropHiddenFileList(page: Page): Promise<void> {
-  await page.evaluate(() => {
-    const zone = document.querySelector('[data-file-drop-folder=""]')
+async function dropHiddenFileList(page: Page, folder = ''): Promise<void> {
+  await page.evaluate((target) => {
+    const zone = document.querySelector(`[data-file-drop-folder="${target}"]`)
     if (!zone) throw new Error('the sidebar drop zone is missing')
     const transfer = {
       types: ['text/uri-list', 'text/html'],
@@ -60,7 +78,7 @@ async function dropHiddenFileList(page: Page): Promise<void> {
       Object.defineProperty(event, 'dataTransfer', { value: transfer })
       zone.dispatchEvent(event)
     }
-  })
+  }, folder)
 }
 
 test('a dropped file is staged and imported into the vault with its bytes, then deleted', async ({
@@ -127,12 +145,14 @@ test('a WebKitGTK file drop is staged from the OS drag the shell recorded and im
   rmSync(outside, { recursive: true, force: true })
 })
 
-test('a 120 MB file stages through the binary commands byte for byte, bounded in the page', async ({
+test('a 120 MiB file stages through binary commands and imports once via a nested sidebar drop', async ({
   app,
-  page
+  page,
+  testVaultPath
 }) => {
   await appReady(page)
-  const staging = join((await invokeTest<AppInfo>(app, 'e2e_app_info')).appDataDir, 'drop-staging')
+  const { appDataDir } = await invokeTest<AppInfo>(app, 'e2e_app_info')
+  const staging = join(appDataDir, 'drop-staging')
   const total = 120 * 1024 * 1024
 
   const result = await page.evaluate(
@@ -147,6 +167,7 @@ test('a 120 MB file stages through the binary commands byte for byte, bounded in
       const started = performance.now()
       const id = (await invokeRaw('drop_stage_begin', { name: 'big.bin', size })) as string
       for (let offset = 0; offset < size; offset += chunkBytes) {
+        chunk[0] = offset / chunkBytes
         const part = chunk.subarray(0, Math.min(chunkBytes, size - offset))
         await invokeRaw('drop_stage_chunk', part, {
           headers: { 'x-memry-meta': JSON.stringify({ id, offset }) }
@@ -165,16 +186,16 @@ test('a 120 MB file stages through the binary commands byte for byte, bounded in
   )
 
   expect(result.path.startsWith(staging)).toBe(true)
-  const bytes = readFileSync(result.path)
-  expect(bytes.length).toBe(total)
+  expect(statSync(result.path).size).toBe(total)
   const expected = createHash('sha256')
   const pattern = Buffer.alloc(CHUNK)
   for (let i = 0; i < CHUNK; i++) pattern[i] = (i * 31 + 7) & 255
   for (let offset = 0; offset < total; offset += CHUNK) {
+    pattern[0] = offset / CHUNK
     expected.update(pattern.subarray(0, Math.min(CHUNK, total - offset)))
   }
-  const actual = createHash('sha256').update(bytes).digest('hex')
-  expect(actual).toBe(expected.digest('hex'))
+  const digest = expected.digest('hex')
+  expect(await sha256(result.path)).toBe(digest)
   if (result.growth !== null) expect(result.growth).toBeLessThan(32 * 1024 * 1024)
   // Reported, not asserted: a debug build on a hosted runner is not the bench machine.
   console.log(
@@ -183,8 +204,40 @@ test('a 120 MB file stages through the binary commands byte for byte, bounded in
     )} MB/s)`
   )
 
+  // Reuse the verified bytes outside staging, on the same filesystem as the isolated profile.
+  const name = 'Quarterly report.pdf'
+  const source = join(appDataDir, name)
+  linkSync(result.path, source)
   await invoke(page, 'drop_stage_release', { ids: [result.id] })
   expect(existsSync(result.path)).toBe(false)
+
+  const folder = 'notes/Reports'
+  mkdirSync(join(testVaultPath, folder), { recursive: true })
+  await createNote(page, { title: 'Report index', folder })
+  await expandCollections(page)
+  const parent = treeRow(page, 'folder-notes')
+  await expect(parent).toBeVisible({ timeout: 15_000 })
+  const expand = parent.getByRole('button', { name: 'Expand folder' })
+  if (await expand.isVisible()) await expand.click()
+  await expect(treeRow(page, `folder-${folder}`)).toBeVisible({ timeout: 15_000 })
+
+  const before = new Set(vaultFiles(testVaultPath))
+  await invokeTest(app, 'e2e_os_drag', { uris: [pathToFileURL(source).href], dropped: true })
+  await dropHiddenFileList(page, folder)
+  const success = page.locator('[data-sonner-toast][data-type="success"]')
+  await expect(success.getByText('Imported 1 file', { exact: true })).toBeVisible({
+    timeout: 30_000
+  })
+
+  // The sidebar releases its own stage before showing success, without a test-side release.
+  expect(readdirSync(staging)).toEqual([])
+  expect(vaultFiles(testVaultPath).filter((path) => !before.has(path))).toEqual([
+    `${folder}/${name}`
+  ])
+  const imported = join(testVaultPath, folder, name)
+  expect(statSync(imported).size).toBe(total)
+  expect(await sha256(imported)).toBe(digest)
+  expect(existsSync(source)).toBe(true)
 })
 
 test('the staging commands refuse an oversize file, a chunk out of order and files not dropped', async ({
