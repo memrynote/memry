@@ -188,6 +188,25 @@ fn sidebar_unrelated_save_does_not_adopt_the_external_excludes() {
 }
 
 #[test]
+fn sidebar_explicit_change_applies_even_when_the_file_already_lists_the_new_patterns() {
+    let (mocked, heard, mut expected) = mixed_edit();
+    let saved = mocked
+        .invoke(
+            "vault_update_config",
+            json!({ "config": { "excludePatterns": [] } }),
+        )
+        .unwrap();
+    expected["excludePatterns"] = json!([]);
+    let open = mocked.session().current().unwrap();
+    assert!(!open.vault.excluded().covers("Private/x.md"));
+    assert!(listed(&mocked, "Private"));
+    assert_eq!(saved, expected);
+    assert_eq!(heard.lock().unwrap()[1], expected);
+    assert_eq!(mocked.invoke("vault_get_config", json!({})).unwrap(), saved);
+    mocked.session().close();
+}
+
+#[test]
 fn sidebar_refetch_keeps_visibility_until_a_valid_object_removes_the_key() {
     let (mocked, heard) = observed(r#"{"journalFolder":"Daily"}"#);
     let shown = json!({"journalFolder": "Daily", "journalShowInSidebar": true});

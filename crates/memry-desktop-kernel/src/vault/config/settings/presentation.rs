@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex, Weak};
 use memry_core::api::vault::Vault;
 use tokio::sync::broadcast;
 
-use super::{JournalFollow, VaultConfig, normalized};
+use super::{JournalFollow, VaultConfig, VaultConfigPatch, normalized};
 use crate::session::{OpenStage, OpenVault, Session, lock};
 use crate::vault::config::vault_config::{observe_sidebar, presentation_base};
 use crate::vault::consumer::VaultTier;
@@ -69,12 +69,49 @@ pub(crate) fn route(
     })
 }
 
-/// Called under the settings write lock, before announcement. Even an equal write
-/// supersedes an observation of the file it replaced.
-pub(super) fn saved(root: &Path, settings: &VaultConfig) {
-    for snapshot in lock(&OPEN).iter_mut().filter(|s| s.root == root) {
+pub(in crate::vault::config) fn applied(root: &Path) -> Option<Arc<VaultConfig>> {
+    lock(&OPEN)
+        .iter()
+        .rev()
+        .find(|s| s.root == root && s.vault.strong_count() != 0)
+        .map(|s| s.effective.clone())
+}
+
+/// Reads can precede debounce. Show a valid edit without consuming the watcher's announcement.
+pub(super) fn current(root: &Path) -> Option<VaultConfig> {
+    let mut settings = (*applied(root)?).clone();
+    if let Some(visible) = observe_sidebar(root) {
+        settings.journal_show_in_sidebar = visible;
+    }
+    Some(settings)
+}
+
+/// The disk write preserves unrelated edits. Only the patch and live visibility belong
+/// in this open. Replace the snapshot even on an equal save to retire pending observations.
+pub(super) fn saved(root: &Path, patch: VaultConfigPatch, written: VaultConfig) -> VaultConfig {
+    let Some(current) = current(root) else {
+        return normalized(written);
+    };
+    let settings = normalized(VaultConfig {
+        exclude_patterns: patch.exclude_patterns.unwrap_or(current.exclude_patterns),
+        default_note_folder: patch
+            .default_note_folder
+            .unwrap_or(current.default_note_folder),
+        journal_folder: patch.journal_folder.unwrap_or(current.journal_folder),
+        journal_date_format: patch
+            .journal_date_format
+            .unwrap_or(current.journal_date_format),
+        attachments_folder: patch
+            .attachments_folder
+            .unwrap_or(current.attachments_folder),
+        journal_show_in_sidebar: patch
+            .journal_show_in_sidebar
+            .unwrap_or(current.journal_show_in_sidebar),
+    });
+    if let Some(snapshot) = lock(&OPEN).iter_mut().rev().find(|s| s.root == root) {
         snapshot.effective = Arc::new(settings.clone());
     }
+    settings
 }
 
 impl ConfigHint {

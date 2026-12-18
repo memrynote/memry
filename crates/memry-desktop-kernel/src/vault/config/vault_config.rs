@@ -205,13 +205,16 @@ fn kept(path: &Path, mut config: VaultConfig) -> VaultConfig {
     config
 }
 
-/// The config of the parsed file at `path`: its patterns when it lists them, and they are
-/// known from now on; else the kept ones.
-fn resolve(path: &Path, parsed: Parsed) -> VaultConfig {
+/// While the desktop watches a vault, only open and rewatch can replace the fallback.
+/// A strict read or a write of another field can also see an unapplied external list.
+fn resolve(vault: &Path, parsed: Parsed) -> VaultConfig {
+    let path = config_path(vault);
     if !parsed.listed {
-        return kept(path, parsed.config);
+        return kept(&path, parsed.config);
     }
-    known_excludes().insert(path.to_path_buf(), parsed.config.exclude_patterns.clone());
+    if super::settings::presentation::applied(vault).is_none() {
+        known_excludes().insert(path, parsed.config.exclude_patterns.clone());
+    }
     parsed.config
 }
 
@@ -221,7 +224,7 @@ pub fn read_vault_config(vault: &Path) -> VaultConfig {
     let path = config_path(vault);
     match read(vault) {
         Read::Missing => kept(&path, VaultConfig::default()),
-        Read::Parsed(parsed) => resolve(&path, parsed),
+        Read::Parsed(parsed) => resolve(vault, parsed),
         Read::Unusable(message) => {
             warn_once(&path, &message);
             kept(&path, VaultConfig::default())
@@ -235,7 +238,7 @@ pub fn read_vault_config_strict(vault: &Path) -> Result<VaultConfig, String> {
     let path = config_path(vault);
     match read(vault) {
         Read::Missing => Ok(kept(&path, VaultConfig::default())),
-        Read::Parsed(parsed) => Ok(resolve(&path, parsed)),
+        Read::Parsed(parsed) => Ok(resolve(vault, parsed)),
         Read::Unusable(message) => Err(message),
     }
 }
@@ -279,7 +282,9 @@ pub fn applied_exclude_patterns(vault: &Path, core: &Vault) -> Vec<String> {
                      to the ones remembered before"
                 );
             }
-            resolve(&path, parsed).exclude_patterns
+            let patterns = parsed.config.exclude_patterns;
+            known_excludes().insert(path, patterns.clone());
+            patterns
         }
         read => {
             if let Read::Unusable(message) = &read {
@@ -375,5 +380,5 @@ pub fn write_vault_config(
         }
         VaultConfig::from_map(map)
     })?;
-    Ok(resolve(&config_path(vault), parsed))
+    Ok(resolve(vault, parsed))
 }

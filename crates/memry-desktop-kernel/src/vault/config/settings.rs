@@ -164,7 +164,7 @@ pub fn vault_settings(root: Option<&Path>) -> VaultConfig {
             ..VaultConfig::default()
         };
     };
-    normalized(read_vault_config(root))
+    presentation::current(root).unwrap_or_else(|| normalized(read_vault_config(root)))
 }
 
 fn normalized(config: VaultConfig) -> VaultConfig {
@@ -269,8 +269,7 @@ pub fn update_vault_settings_checked(
             tier.rewatch(vault, &mut || step(ChangeStep::Unwatched))
                 .err()
         });
-    let settings = normalized(written);
-    presentation::saved(root, &settings);
+    let settings = presentation::saved(root, patch, written);
     announce(&settings);
     match unwatched {
         // Saved and announced either way; the next change or open starts the watcher again.
@@ -285,12 +284,11 @@ pub fn update_vault_settings_checked(
     }
 }
 
-/// The settings as stored, read strictly: one that cannot be read names no folder or format
-/// to move days from.
+/// Refuse an unreadable file even with a snapshot. Moves and watcher restarts compare
+/// against what this open applied, not a matching but unapplied edit on disk.
 fn strict(root: &Path) -> Result<VaultConfig, SettingsError> {
-    Ok(normalized(
-        read_vault_config_strict(root).map_err(|message| unreadable(root, message))?,
-    ))
+    let stored = read_vault_config_strict(root).map_err(|message| unreadable(root, message))?;
+    Ok(presentation::current(root).unwrap_or_else(|| normalized(stored)))
 }
 
 /// The days a change moved, and its record.
@@ -441,8 +439,7 @@ impl JournalFollow {
             journal_folder: Some(folder.to_owned()),
             ..VaultConfigPatch::default()
         };
-        write_vault_config(root, &patch)
-            .map(normalized)
-            .inspect(|settings| presentation::saved(root, settings))
+        let written = write_vault_config(root, &patch)?;
+        Ok(presentation::saved(root, patch, written))
     }
 }
