@@ -55,13 +55,7 @@ impl GoogleSync {
         open: &OpenVault,
         account_id: Option<&str>,
     ) -> Result<usize, GoogleAccountError> {
-        let ids = match self.accounts.disconnect_ids(open, account_id).await {
-            Ok(ids) => ids,
-            Err(error) => {
-                self.stop_push(account_id).await;
-                return Err(error);
-            }
-        };
+        let ids = self.accounts.disconnect_ids(open, account_id).await?;
         let held = self.disconnecting.enter(&ids).await;
         let sync = self.clone();
         let account = account_id.map(str::to_owned);

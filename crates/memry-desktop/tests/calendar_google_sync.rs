@@ -1682,21 +1682,27 @@ mod push_channels {
             let all = runner.disconnect(&open, None);
             tokio::pin!(all);
             let single = runner.disconnect(&open, Some(EMAIL));
-            let (failed, count) = tokio::select! {
+            let (failed, count, took_watch) = tokio::select! {
                 failed = &mut all => {
+                    assert!(rig.fake.seen(STOP).is_empty());
+                    assert!(!calls(&server).contains(&delete));
+                    assert!(rig.fake.secret("refresh-token").is_some());
                     drop(release);
-                    (failed, single.await)
+                    (failed, single.await, false)
                 }
                 () = stopped.notified() => {
-                    // The failed lookup extracted the channel. Race it while Google
-                    // has not yet acknowledged the stop.
-                    let count = single.await;
-                    drop(release);
-                    (all.await, count)
+                    // Start the competing request, but release Google on the same
+                    // poll even if the single disconnect queues behind the first.
+                    let (count, failed) = tokio::join!(biased; single, async {
+                        drop(release);
+                        all.await
+                    });
+                    (failed, count, true)
                 }
             };
             assert!(matches!(failed, Err(GoogleAccountError::Storage(_))));
             assert_eq!(count.unwrap(), 1);
+            assert!(!took_watch, "failed account listing started a channel stop");
         })
         .await
         .expect("concurrent disconnects did not settle");
