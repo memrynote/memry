@@ -167,7 +167,7 @@ fn records_carry_the_payload_electron_pushes_with_its_kept_keys() {
         &conn,
         "folder_config",
         "Projects",
-        r#"{"color":"red","icon":"old"}"#,
+        r#"{"color":"red","icon":"old","iconColor":"stale"}"#,
     );
     seed_unknown(&conn, "task", "gone", r#"{"x":1}"#);
     seed_unknown(&conn, "tag_definition", "home", "not json");
@@ -250,7 +250,7 @@ fn records_carry_the_payload_electron_pushes_with_its_kept_keys() {
             "folder_config",
             "Projects",
             format!(
-                r#"{{"color":"red","icon":"star","clock":{{"dev-B":1}},"createdAt":"{CREATED}","modifiedAt":"{MODIFIED}"}}"#
+                r#"{{"color":"red","icon":"star","iconColor":null,"clock":{{"dev-B":1}},"createdAt":"{CREATED}","modifiedAt":"{MODIFIED}"}}"#
             ),
         ),
     ] {

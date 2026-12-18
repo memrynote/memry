@@ -64,16 +64,16 @@ builders! {
     CanvasAssets "data.db" "canvas_assets" { vault_id: String, canvas_id: String, content_hash: String, attachment_id: String, file_id: String, filename: String, mime_type: String, size_bytes: i64, chunk_hashes: String, created_at: i64 }
     CanvasEntityEdges "data.db" "canvas_entity_edges" { canvas_id: String, arrow_id: String, source_type: String, source_id: String, target_type: String, target_id: String }
     CanvasEntityRefs "data.db" "canvas_entity_refs" { canvas_id: String, entity_type: String, entity_id: String }
-    CanvasFolders "data.db" "canvas_folders" { id: String, vault_id: String, path: String, icon: String, created_at: i64, updated_at: i64, deleted_at: i64, clock: String, synced_at: i64 }
+    CanvasFolders "data.db" "canvas_folders" { id: String, vault_id: String, path: String, icon: String, created_at: i64, updated_at: i64, deleted_at: i64, clock: String, synced_at: i64, icon_color: String }
     CanvasLibraryItems "data.db" "canvas_library_items" { id: String, vault_id: String, item_ciphertext: String, vector_clock: String, created_at: i64, updated_at: i64, deleted_at: i64, last_synced_at: i64, clock: String }
-    Canvases "data.db" "canvases" { id: String, vault_id: String, title: String, snapshot_ciphertext: String, vector_clock: String, created_at: i64, updated_at: i64, deleted_at: i64, last_synced_at: i64, clock: String, file_path: String, folder: String, icon: String, owner_note_id: String }
+    Canvases "data.db" "canvases" { id: String, vault_id: String, title: String, snapshot_ciphertext: String, vector_clock: String, created_at: i64, updated_at: i64, deleted_at: i64, last_synced_at: i64, clock: String, file_path: String, folder: String, icon: String, owner_note_id: String, icon_color: String }
     CrdtBodyDebts "data.db" "crdt_body_debts" { note_id: String, reason: String, lowest_cursor: i64, generation: i64, failures: i64, last_failed_at: i64, needs_walk: i64, created_at: i64, updated_at: i64 }
     CrdtBodyWithheld "data.db" "crdt_body_withheld" { note_id: String, created_at: i64 }
     CrdtOwedFileBodies "data.db" "crdt_owed_file_bodies" { note_id: String, created_at: i64 }
     CustomIcons "data.db" "custom_icons" { id: String, name: String, ext: String, data: String, created_at: String, updated_at: String, clock: String, synced_at: String }
     DeletedAssetReleases "data.db" "deleted_asset_releases" { item_type: String, item_id: String, deleted_at: i64, attachment_ids: String }
     FilingHistory "data.db" "filing_history" { id: String, item_type: String, item_content: String, filed_to: String, filed_action: String, tags: String, filed_at: String }
-    FolderConfigs "data.db" "folder_configs" { path: String, icon: String, clock: String, created_at: String, modified_at: String }
+    FolderConfigs "data.db" "folder_configs" { path: String, icon: String, clock: String, created_at: String, modified_at: String, icon_color: String }
     HomePages "data.db" "home_pages" { id: String, name: String, icon: String, position: i64, widgets: String, created_at: String, updated_at: String, clock: String, synced_at: String, cover: String }
     InboxAttachmentUploads "data.db" "inbox_attachment_uploads" { item_id: String, created_at: i64 }
     InboxItemTags "data.db" "inbox_item_tags" { id: String, item_id: String, tag: String, created_at: String }
@@ -81,7 +81,7 @@ builders! {
     InboxJobs "data.db" "inbox_jobs" { id: String, item_id: String, r#type: String, status: String, run_at: String, attempts: i64, max_attempts: i64, payload: String, result: String, last_error: String, started_at: String, completed_at: String, created_at: String, updated_at: String }
     InboxStats "data.db" "inbox_stats" { id: String, date: String, capture_count_link: i64, capture_count_note: i64, capture_count_image: i64, capture_count_voice: i64, capture_count_clip: i64, capture_count_pdf: i64, capture_count_social: i64, processed_count: i64, archived_count: i64, capture_count_reminder: i64 }
     NoteBodySync "data.db" "note_body_sync" { note_id: String, last_sent_at: i64, last_confirmed_at: i64, last_failed_at: i64, last_rejected_at: i64, updated_at: i64, last_snapshot_at: i64, pushed_state_vector: String }
-    NoteMetadata "data.db" "note_metadata" { id: String, path: String, title: String, emoji: String, file_type: String, mime_type: String, file_size: i64, attachment_id: String, attachment_references: String, local_only: i64, sync_policy: String, journal_date: String, property_definition_names: String, clock: String, synced_at: String, created_at: String, modified_at: String, stored_at: String }
+    NoteMetadata "data.db" "note_metadata" { id: String, path: String, title: String, emoji: String, file_type: String, mime_type: String, file_size: i64, attachment_id: String, attachment_references: String, local_only: i64, sync_policy: String, journal_date: String, property_definition_names: String, clock: String, synced_at: String, created_at: String, modified_at: String, stored_at: String, icon_color: String }
     NotePositions "data.db" "note_positions" { path: String, folder_path: String, position: i64 }
     NotesCreatedHere "data.db" "notes_created_here" { note_id: String, created_at: i64 }
     ProjectLinks "data.db" "project_links" { id: String, project_id: String, item_type: String, item_id: String, position: i64, created_at: String, pinned: i64 }
@@ -122,7 +122,7 @@ builders! {
     FileTextJobs "index.db" "file_text_jobs" { note_id: String, source: String, signature: String, status: String, page_count: i64, error: String, app_version: String, updated_at: String, ocr_languages: String }
     GraphLayouts "index.db" "graph_layouts" { view_key: String, positions: String, updated_at: String }
     ImageEmbeddingState "index.db" "image_embedding_state" { note_id: String, source: String, signature: String, input_version: i64 }
-    NoteCache "index.db" "note_cache" { id: String, path: String, title: String, file_type: String, mime_type: String, file_size: i64, attachment_id: String, emoji: String, local_only: i64, content_hash: String, word_count: i64, character_count: i64, snippet: String, date: String, clock: String, synced_at: String, created_at: String, modified_at: String, indexed_at: String, cover: String, task_ids: String, task_checks: String, pending_write_hash: String, frontmatter_hash: String }
+    NoteCache "index.db" "note_cache" { id: String, path: String, title: String, file_type: String, mime_type: String, file_size: i64, attachment_id: String, emoji: String, local_only: i64, content_hash: String, word_count: i64, character_count: i64, snippet: String, date: String, clock: String, synced_at: String, created_at: String, modified_at: String, indexed_at: String, cover: String, task_ids: String, task_checks: String, pending_write_hash: String, frontmatter_hash: String, icon_color: String }
     NoteEmbeddingState "index.db" "note_embedding_state" { note_id: String, input_version: i64, chunk_count: i64, input_hash: String }
     NoteFoldChunks "index.db" "note_fold_chunks" { chunk_hash: String, language: String, model_id: String, payload: String, created_at: i64 }
     NoteLinks "index.db" "note_links" { source_id: String, target_id: String, target_title: String, target_key: String }

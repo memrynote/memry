@@ -350,10 +350,7 @@ fn a_source_at_another_migration_aborts_before_any_write() {
     let vault = Vault::new();
     vault
         .data_conn()
-        .execute_batch(
-            "DELETE FROM __drizzle_migrations
-             WHERE created_at = (SELECT max(created_at) FROM __drizzle_migrations)",
-        )
+        .execute_batch("DELETE FROM __drizzle_migrations WHERE created_at >= 1794238491237")
         .unwrap();
     assert_refused(&vault, |e| {
         matches!(
