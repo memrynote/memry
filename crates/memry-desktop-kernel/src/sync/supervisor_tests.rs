@@ -12,6 +12,7 @@ use memry_core::sync::push::CrdtFlushPacing;
 use memry_core::sync::state::PassTrigger;
 use tokio::time::sleep;
 
+use super::super::error_category::SyncErrorCategory;
 use super::super::gate::{Entitlement, VaultBinding};
 use super::super::note_body_flush::NoteBodyFlush;
 use super::super::result::SyncNowBlockedReason;
@@ -32,14 +33,10 @@ async fn the_gate_decides_whether_a_pass_runs_and_a_change_starts_one() {
     assert_eq!(rig.backend.opens(), 1);
     assert_eq!(*lock(&rig.backend.driver.entitled), Some(true));
 
-    let closes = rig.backend.closes.load(Ordering::SeqCst);
+    let closes = rig.closes();
     rig.gate.set_entitlement(Entitlement::Unentitled);
     settle().await;
-    assert_eq!(
-        rig.backend.closes.load(Ordering::SeqCst),
-        closes + 1,
-        "the driver is closed"
-    );
+    assert_eq!(rig.closes(), closes + 1, "the driver is closed");
     assert_eq!(supervisor.status().status, SyncStatusValue::LocalOnly);
 }
 
@@ -56,11 +53,48 @@ async fn a_repeated_paid_verdict_reaches_a_driver_a_402_demoted() {
     settle().await;
 
     assert_eq!(*lock(&rig.backend.driver.entitled), Some(true));
+    assert_eq!(rig.passes(), passes, "no start pass when not blocked");
+}
+
+async fn assert_entitled_recovers(rig: &Rig, supervisor: &super::SyncSupervisor) {
+    let passes = rig.passes();
+    rig.gate.set_entitlement(Entitlement::Entitled);
+    settle().await;
+    assert_eq!(*lock(&rig.backend.driver.entitled), Some(true));
+    assert_eq!(rig.passes(), passes + 1);
+    assert_eq!(supervisor.status().status, SyncStatusValue::Idle);
+    assert_eq!(supervisor.status().error_category, None);
+}
+
+#[tokio::test(start_paused = true)]
+async fn entitled_verdict_recovers_after_reactive_402_unentitled_state() {
+    let rig = Rig::new();
+    let supervisor = rig.start().await;
+    sleep(Duration::from_secs(1)).await;
+    rig.backend.driver.unentitled.store(true, Ordering::SeqCst);
+    *lock(&rig.backend.driver.entitled) = Some(false);
+    supervisor.request_push();
+    settle().await;
+    assert_eq!(supervisor.status().status, SyncStatusValue::LocalOnly);
+    assert_entitled_recovers(&rig, &supervisor).await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn entitled_verdict_recovers_after_reactive_402_payment_required_error() {
+    let rig = Rig::new();
+    let source = ApiError::PaymentRequired {
+        code: Some("SYNC_PAYMENT_REQUIRED".into()),
+        message: "paid plan required".into(),
+    };
+    lock(&rig.backend.driver.errors).push(SyncError::Api { source });
+    let supervisor = rig.start().await;
+    let status = supervisor.status();
+    assert_eq!(status.status, SyncStatusValue::Error);
     assert_eq!(
-        rig.passes(),
-        passes,
-        "the gate did not change, so no start pass"
+        status.error_category,
+        Some(SyncErrorCategory::SyncPaymentRequired)
     );
+    assert_entitled_recovers(&rig, &supervisor).await;
 }
 
 /// The body flushes among the passes the fake ran.
@@ -234,10 +268,7 @@ async fn a_429_backs_off_and_sync_now_says_when_it_resumes() {
     assert_eq!(rig.passes(), 1);
     let status = supervisor.status();
     assert_eq!(status.status, SyncStatusValue::Error);
-    assert_eq!(
-        status.error_category,
-        Some(super::super::error_category::SyncErrorCategory::RateLimited)
-    );
+    assert_eq!(status.error_category, Some(SyncErrorCategory::RateLimited));
 
     let refused = supervisor.sync_now().await;
     assert_eq!(refused.reason, Some(SyncNowBlockedReason::Failed));
@@ -421,10 +452,7 @@ async fn a_refused_pass_is_a_failure() {
     let status = supervisor.status();
     assert_eq!(status.last_sync_at, None);
     assert_eq!(status.status, SyncStatusValue::Error);
-    assert_eq!(
-        status.error_category,
-        Some(super::super::error_category::SyncErrorCategory::ServerError)
-    );
+    assert_eq!(status.error_category, Some(SyncErrorCategory::ServerError));
 }
 
 /// A non-2xx with no JSON body, as `HttpApiClient` builds it from `parse_error_body`.
@@ -450,10 +478,7 @@ async fn a_bodyless_server_error_on_a_pass_reads_as_electron() {
     let status = supervisor.status();
     assert_eq!(status.status, SyncStatusValue::Error);
     assert_eq!(status.error.as_deref(), Some("Server returned 500"));
-    assert_eq!(
-        status.error_category,
-        Some(super::super::error_category::SyncErrorCategory::ServerError)
-    );
+    assert_eq!(status.error_category, Some(SyncErrorCategory::ServerError));
 }
 
 /// The same text when the open is what the bodyless 5xx refused.
@@ -466,10 +491,7 @@ async fn a_bodyless_server_error_at_open_reads_as_electron() {
     assert_eq!(rig.backend.opens(), 1);
     let status = supervisor.status();
     assert_eq!(status.error.as_deref(), Some("Server returned 503"));
-    assert_eq!(
-        status.error_category,
-        Some(super::super::error_category::SyncErrorCategory::ServerError)
-    );
+    assert_eq!(status.error_category, Some(SyncErrorCategory::ServerError));
 }
 
 /// Sync Now answers a failed pass with the status text, as Electron's `syncNowResult` passes
@@ -568,9 +590,5 @@ async fn a_status_read_counts_the_writes_queued_while_offline() {
     let status = supervisor.status_now().await;
     assert_eq!(status.status, SyncStatusValue::Offline);
     assert_eq!(status.pending_count, 2);
-    assert_eq!(
-        rig.passes(),
-        passes,
-        "reading the status runs no pass offline"
-    );
+    assert_eq!(rig.passes(), passes, "reading status runs no pass offline");
 }
