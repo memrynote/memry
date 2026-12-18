@@ -48,7 +48,7 @@ const DIGESTS: Record<string, string> = {
   'markdown-convert/md-to-html.json':
     '18f0613aa149d1e524ccc14d020af05398a1bc389abf34bd214930f89074e7e5',
   'markdown-convert/html-to-blocks.json':
-    'b39a1b2d5d7c7bed129af2869dacdaee988cd347fa8304b2a63e2fe4c12b2709',
+    'ee739dde4bbd3479ef7380dc5fcdd76e8dc0862bb611663bd9cc2ac5b0329554',
   'markdown-convert/parse.json': '4f4832759684aa922fc7bcc3b132b594b872e98eef34aa212014ef766ec6a8f7',
   'markdown-convert/memry-parse.json':
     '8e26422ca5c05c252082c0a468626d12214eb1e3c9a27189b2d062c996805d3c',
@@ -69,7 +69,7 @@ const DIGESTS: Record<string, string> = {
   'markdown-convert/seed-doc.json':
     '22ac7772a04389bcb7d44f6dbbbf079bf9b1d1bc59db28686fca442e154bf472',
   'markdown-convert/roundtrip.json':
-    'b3b72b6d7ea77d2f13c6215a39a959543ed8420bcc261a8051682f17f7ec2fa0',
+    'be03745b11cf1182647cd93a394d01389ba153394b75ac813c6d276b479591d7',
   'markdown-convert/blocks.json':
     'e70cb394c732721dfc8cb981226d338fc9aa892f450529863671ec762dfebd7c',
   'markdown-convert/serialize-doc.json':
@@ -91,7 +91,7 @@ const OPS_PER_FILE: Record<string, Record<string, number>> = {
   'markdown-convert/pm-schema.json': { schema: 1, 'match-sweep': 13, 'find-wrapping': 13 },
   'markdown-convert/yxml.json': { 'yxml-read': 93, 'yxml-roundtrip': 93 },
   'markdown-convert/md-to-html.json': { 'md-to-html': 1025 },
-  'markdown-convert/html-to-blocks.json': { 'html-to-blocks': 220 },
+  'markdown-convert/html-to-blocks.json': { 'html-to-blocks': 221 },
   'markdown-convert/parse.json': { 'bn-parse': 1025 },
   'markdown-convert/memry-parse.json': { 'memry-parse': 933 },
   'markdown-convert/serialize.json': { 'serialize-blocks': 189, 'serialize-seed': 933 },
@@ -102,7 +102,7 @@ const OPS_PER_FILE: Record<string, Record<string, number>> = {
   'markdown-convert/grammar-corpus.json': { 'corpus-note': 454 },
   'markdown-convert/seed-corpus.json': { 'corpus-note': 250 },
   'markdown-convert/seed-doc.json': { 'doc-seed': 948 },
-  'markdown-convert/roundtrip.json': { 'doc-serialize': 948 },
+  'markdown-convert/roundtrip.json': { 'doc-serialize': 949 },
   'markdown-convert/blocks.json': { 'doc-blocks': 1041 },
   'markdown-convert/serialize-doc.json': { 'doc-serialize': 587, 'doc-repair-ids': 1 },
   'markdown-convert/replace-body.json': { 'doc-replace': 44 }
