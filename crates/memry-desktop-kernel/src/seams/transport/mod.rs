@@ -130,9 +130,19 @@ fn warn_r2_failure(host: &str, result: &Result<HttpResponse, TransportError>) {
     );
 }
 
+/// Desktop downloads can observe cumulative bytes of a successful response before EOF.
+#[async_trait::async_trait]
+pub trait DesktopTransport: Transport {
+    async fn send_with_progress(
+        &self,
+        request: HttpRequest,
+        progress: &mut (dyn FnMut(u64) + Send),
+    ) -> Result<HttpResponse, TransportError>;
+}
+
 /// The app's one transport to the sync server, as managed state: telemetry, log shipping,
 /// feedback and incident reports, then sync (Step 17, #3534).
-pub type SyncTransport = Arc<dyn Transport>;
+pub type SyncTransport = Arc<dyn DesktopTransport>;
 
 /// The OAuth init (Step 19, #3536): one request whose 3xx comes back as a response with its
 /// `location`, never followed, over the same hosts and TLS stack as the app's transport.
@@ -146,7 +156,10 @@ pub type NoRedirectTransport = Arc<dyn NoRedirect>;
 
 /// The pinned transport over the memry hosts and `loopback_hosts`. When the TLS stack cannot
 /// start, the app still opens (local first) and every send fails with the reason.
-pub fn app_transport(loopback_hosts: &[String], sink: Arc<dyn PinFailureSink>) -> SyncTransport {
+pub fn app_transport(
+    loopback_hosts: &[String],
+    sink: Arc<dyn PinFailureSink>,
+) -> Arc<dyn Transport> {
     app_transports(loopback_hosts, sink).0
 }
 
@@ -190,6 +203,17 @@ impl Transport for Unavailable {
         Err(TransportError::Failed {
             what: self.0.clone(),
         })
+    }
+}
+
+#[async_trait::async_trait]
+impl DesktopTransport for Unavailable {
+    async fn send_with_progress(
+        &self,
+        request: HttpRequest,
+        _progress: &mut (dyn FnMut(u64) + Send),
+    ) -> Result<HttpResponse, TransportError> {
+        self.send(request).await
     }
 }
 
@@ -244,7 +268,7 @@ impl NativeTransport {
 
     /// The same over a loopback server, with no pin sink. For the tests of other modules.
     #[doc(hidden)]
-    pub fn loopback() -> Arc<dyn Transport> {
+    pub fn loopback() -> SyncTransport {
         struct Quiet;
         impl PinFailureSink for Quiet {
             fn pin_failed(&self, _failure: PinFailure) {}
@@ -322,20 +346,41 @@ impl NativeTransport {
 impl NoRedirect for NativeTransport {
     async fn send_no_redirect(&self, request: HttpRequest) -> Result<HttpResponse, TransportError> {
         self.hosts.check_str(&request.url)?;
-        http::send(&self.no_redirect, request).await
+        http::send(&self.no_redirect, request, |_| {}).await
+    }
+}
+
+impl NativeTransport {
+    async fn send_http(
+        &self,
+        request: HttpRequest,
+        progress: impl FnMut(u64),
+    ) -> Result<HttpResponse, TransportError> {
+        self.hosts.check_str(&request.url)?;
+        let r2 = r2_host(&request.url);
+        let result = http::send(&self.http, request, progress).await;
+        if let Some(host) = r2 {
+            warn_r2_failure(&host, &result);
+        }
+        result
+    }
+}
+
+#[async_trait::async_trait]
+impl DesktopTransport for NativeTransport {
+    async fn send_with_progress(
+        &self,
+        request: HttpRequest,
+        progress: &mut (dyn FnMut(u64) + Send),
+    ) -> Result<HttpResponse, TransportError> {
+        self.send_http(request, progress).await
     }
 }
 
 #[async_trait::async_trait]
 impl Transport for NativeTransport {
     async fn send(&self, request: HttpRequest) -> Result<HttpResponse, TransportError> {
-        self.hosts.check_str(&request.url)?;
-        let r2 = r2_host(&request.url);
-        let result = http::send(&self.http, request).await;
-        if let Some(host) = r2 {
-            warn_r2_failure(&host, &result);
-        }
-        result
+        self.send_http(request, |_| {}).await
     }
 
     fn open_socket(
