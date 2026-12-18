@@ -18,17 +18,15 @@ use memry_desktop::services::ocr_languages::{
 use sha2::{Digest, Sha256};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
+use tokio::sync::Notify;
 
 use OcrLanguage::{Deu, Eng, Fra};
 
 /// What the server answers for one language.
 #[derive(Clone)]
 enum Reply {
-    /// 200 with the body, written in `pieces` writes.
-    Body {
-        bytes: Vec<u8>,
-        pieces: usize,
-    },
+    /// A gated response holds the second half until the test releases it.
+    Body(Vec<u8>, Option<Arc<Notify>>),
     Status(u16),
     /// Headers and one byte, then nothing until the client goes away.
     Stall,
@@ -95,18 +93,21 @@ async fn answer(
         .to_owned();
     let reply = replies.lock().expect("replies").get(&lang).cloned();
     match reply {
-        Some(Reply::Body { bytes, pieces }) => {
+        Some(Reply::Body(bytes, resume)) => {
             let head = format!(
                 "HTTP/1.1 200 OK\r\ncontent-length: {}\r\nconnection: close\r\n\r\n",
                 bytes.len()
             );
             let _ = socket.write_all(head.as_bytes()).await;
-            for piece in bytes.chunks(bytes.len().div_ceil(pieces).max(1)) {
-                let _ = socket.write_all(piece).await;
-                let _ = socket.flush().await;
-                // Pacing only, so the client reads the pieces as separate chunks.
-                tokio::time::sleep(Duration::from_millis(20)).await;
-            }
+            let body = if let Some(resume) = resume {
+                let (first, rest) = bytes.split_at(bytes.len() / 2);
+                socket.write_all(first).await.expect("first half");
+                resume.notified().await;
+                rest
+            } else {
+                &bytes[..]
+            };
+            let _ = socket.write_all(body).await;
         }
         Some(Reply::Status(status)) => {
             let head =
@@ -154,20 +155,8 @@ impl Fixture {
         let server = Server::start().await;
         let deu = gzip("German model bytes");
         let fra = gzip("French model bytes");
-        server.reply(
-            "deu",
-            Reply::Body {
-                bytes: deu.clone(),
-                pieces: 1,
-            },
-        );
-        server.reply(
-            "fra",
-            Reply::Body {
-                bytes: fra.clone(),
-                pieces: 1,
-            },
-        );
+        server.reply("deu", Reply::Body(deu.clone(), None));
+        server.reply("fra", Reply::Body(fra.clone(), None));
         let dir = tempfile::tempdir().expect("tmp");
         let pins = Box::leak(vec![(Deu, pin_of(&deu)), (Fra, pin_of(&fra))].into_boxed_slice());
         Self {
@@ -286,24 +275,66 @@ async fn a_download_that_matches_its_pin_is_kept_under_its_name() {
     );
 }
 
+async fn download_in_halves(fx: &Fixture, body: Vec<u8>, total: u64) -> Arc<OcrLanguages> {
+    let resume = Arc::new(Notify::new());
+    fx.server
+        .reply("deu", Reply::Body(body, Some(resume.clone())));
+    let ocr = fx.service();
+    ocr.set(&[Deu]).expect("set");
+
+    wait_until(|| {
+        fx.states.lock().expect("states").iter().any(|state| {
+            matches!(state.statuses[&Deu], OcrLanguageStatus::Downloading {
+                received_bytes, total_bytes,
+            } if total_bytes == total && received_bytes > 0 && received_bytes <= total / 2)
+        })
+    })
+    .await;
+    assert_eq!(ocr.ready(), [Eng]);
+    assert!(!fx.data_dir().join("deu.traineddata").exists());
+
+    resume.notify_one();
+    ocr.sync().await;
+    ocr
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn download_progress_is_published_before_the_body_finishes() {
+    let fx = Fixture::new().await;
+    let ocr = download_in_halves(&fx, fx.deu.clone(), fx.deu.len() as u64).await;
+    let pack = fx.data_dir().join("deu.traineddata");
+    assert_eq!(ocr.state().statuses[&Deu], OcrLanguageStatus::Ready);
+    assert_eq!(std::fs::read(pack).expect("pack"), fx.deu);
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_download_whose_sha256_differs_from_the_pin_is_refused() {
     let fx = Fixture::new().await;
     let mut tampered = fx.deu.clone();
     *tampered.last_mut().expect("byte") ^= 0xff;
-    fx.server.reply(
-        "deu",
-        Reply::Body {
-            bytes: tampered,
-            pieces: 1,
-        },
-    );
-    let ocr = fx.service();
+    let ocr = download_in_halves(&fx, tampered, fx.deu.len() as u64).await;
+    assert_corrupt(&fx, &ocr);
+}
 
-    ocr.set(&[Eng, Deu]).expect("set");
-    ocr.sync().await;
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_download_with_the_right_hash_but_wrong_size_is_refused() {
+    let mut fx = Fixture::new().await;
+    let mut pin = pin_of(&fx.deu);
+    pin.bytes += 1;
+    fx.pins = Box::leak(Box::new([(Deu, pin)]));
+    let ocr = download_in_halves(&fx, fx.deu.clone(), pin.bytes).await;
+    assert_corrupt(&fx, &ocr);
+}
 
+fn assert_corrupt(fx: &Fixture, ocr: &OcrLanguages) {
     assert_eq!(ocr.state().statuses[&Deu], failed("corrupt"));
+    assert!(
+        fx.states
+            .lock()
+            .expect("states")
+            .iter()
+            .all(|state| state.statuses[&Deu] != OcrLanguageStatus::Ready)
+    );
     assert_eq!(ocr.ready(), [Eng]);
     assert_eq!(names(&fx.data_dir()), Vec::<String>::new());
     assert!(ocr.datapath(&[Deu]).is_err());
@@ -320,13 +351,7 @@ async fn a_failed_download_keeps_the_others_and_retries_when_asked() {
     assert_eq!(ocr.state().statuses[&Fra], failed("unreachable"));
     assert_eq!(ocr.ready(), [Eng, Deu]);
 
-    fx.server.reply(
-        "fra",
-        Reply::Body {
-            bytes: fx.fra.clone(),
-            pieces: 1,
-        },
-    );
+    fx.server.reply("fra", Reply::Body(fx.fra.clone(), None));
     ocr.sync().await;
     assert_eq!(ocr.ready(), [Eng, Deu]);
 
