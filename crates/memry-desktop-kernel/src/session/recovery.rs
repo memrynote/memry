@@ -98,11 +98,43 @@ fn recovery_log(path: &Path) -> Vec<LogRow> {
     .expect("log rows")
 }
 
-fn mentions_recovery(message: &str) -> bool {
+fn reports_missing_quarantine(message: &str) -> bool {
+    let message = message.to_lowercase().replace('_', " ");
+    let has = |terms: &[&str]| terms.iter().any(|&term| message.contains(term));
+    has(&["quarantine", "data.db.corrupt-"])
+        && has(&["missing", "gone", "not found", "no longer exists"])
+        && has(&["record", "recovery log", "log entry"])
+        && !has(&[
+            "recovery succeeded",
+            "successfully recovered",
+            "recovery successful",
+        ])
+        && has(&[
+            "no recovery",
+            "no matching",
+            "no corresponding",
+            "no record",
+            "no log",
+            "without a record",
+            "not recorded",
+            "unrecorded",
+        ])
+}
+
+fn refuses_open(message: &str) -> bool {
     let message = message.to_lowercase();
-    message.contains("recover")
-        || message.contains("quarantine")
-        || message.contains("data.db.corrupt-")
+    message.contains("open")
+        && [
+            "refus",
+            "cannot open",
+            "can't open",
+            "not open",
+            "won't open",
+            "unable to open",
+            "blocked",
+        ]
+        .into_iter()
+        .any(|term| message.contains(term))
 }
 
 fn reopen_live(f: &Fixture, vault: &Path, id: &str, log: &[LogRow]) -> Vec<String> {
@@ -133,7 +165,7 @@ fn reopen_live(f: &Fixture, vault: &Path, id: &str, log: &[LogRow]) -> Vec<Strin
 fn assert_warns_once(f: &Fixture, vault: &Path, id: &str, log: &[LogRow]) {
     let notices = reopen_live(f, vault, id, log);
     assert!(
-        matches!(notices.as_slice(), [message] if mentions_recovery(message)),
+        matches!(notices.as_slice(), [message] if reports_missing_quarantine(message) && !refuses_open(message)),
         "expected exactly one missing quarantine warning: {notices:?}"
     );
     let next = reopen_live(f, vault, id, log);
@@ -153,6 +185,13 @@ fn missing_quarantine_warns_once_without_resalvaging_or_moving_the_live_db() {
 
 #[test]
 fn missing_quarantine_without_a_live_db_refuses_every_open() {
+    struct NoRepair;
+    impl prompt::Asker for NoRepair {
+        fn confirm_repair(&self, _: &Path) -> bool {
+            panic!("a missing database must not trigger a repair offer")
+        }
+    }
+
     let f = fixture();
     let (vault, id) = seeded_vault(&f);
     let path = data_db(&vault);
@@ -163,14 +202,18 @@ fn missing_quarantine_without_a_live_db_refuses_every_open() {
 
     for _ in 0..2 {
         let rx = f.session.subscribe();
-        let result = response::open_response(f.session.open(&vault, OpenSource::Select));
+        let prompt = prompt::RecoveryPrompt::default();
+        let result =
+            response::open_response(prompt.open_with_offer(&f.session, &NoRepair, &vault, || {
+                f.session.replace(&vault, OpenSource::Select)
+            }));
         assert!(
             !path.try_exists().expect("stat"),
             "created an empty data.db"
         );
         assert!(!result.success && !f.session.status().is_open);
         assert!(
-            result.error.as_deref().is_some_and(mentions_recovery),
+            result.error.as_deref().is_some_and(|message| reports_missing_quarantine(message) && refuses_open(message)),
             "{result:?}"
         );
         assert!(
