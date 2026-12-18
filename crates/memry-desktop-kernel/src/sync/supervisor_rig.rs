@@ -48,6 +48,8 @@ pub struct FakeDriver {
     pub skew_ms: Mutex<Option<i64>>,
     /// Passes end `Refused` with no error, as a non-envelope pull body does.
     pub refuse: AtomicBool,
+    /// Passes end `Unentitled`, as a reactive `402` demotion does.
+    pub unentitled: AtomicBool,
     /// The next pass panics.
     pub panic_next: AtomicBool,
     /// Passes stop at the page cap with more on the server.
@@ -158,7 +160,9 @@ impl SyncPasses for FakeDriver {
         Some(PassReport {
             trigger,
             transitions: vec![SyncState::Pulling, SyncState::Applying, SyncState::Idle],
-            final_state: if failed {
+            final_state: if self.unentitled.load(Ordering::SeqCst) {
+                SyncState::Unentitled
+            } else if failed {
                 SyncState::Failed
             } else if self.refuse.load(Ordering::SeqCst) {
                 SyncState::Refused
@@ -255,6 +259,9 @@ impl SyncPasses for FakeDriver {
     }
     fn set_entitled(&self, entitled: bool) {
         *lock(&self.entitled) = Some(entitled);
+        if entitled {
+            self.unentitled.store(false, Ordering::SeqCst);
+        }
     }
     fn server_clock(&self) -> Option<ServerClock> {
         *lock(&self.clock)

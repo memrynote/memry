@@ -1334,6 +1334,8 @@
       "alignLeft": "Poravnaj lijevo",
       "alignCenter": "Poravnaj po sredini",
       "alignRight": "Poravnaj desno",
+      "hashProgress": "Provjera... {percent}%",
+      "encryptProgress": "Šifriranje... {percent}%",
       "uploadProgress": "Prijenos {percent} %",
       "downloadProgress": "Preuzimanje {percent} %",
       "uploadDone": "Preneseno",

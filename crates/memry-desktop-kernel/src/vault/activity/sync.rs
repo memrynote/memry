@@ -40,15 +40,17 @@ impl ActivityLog {
         self.record_in(&mut state, &root, input)
     }
 
-    /// `recordAttachmentDownloadFailure` (`sync-activity.ts:69-79`): an attachment that did not
-    /// download is one `failed` entry in the open vault's log, named by where it was going and
-    /// carrying the error. Every other event records nothing; `false` then, as for a repeat of
-    /// that path inside the window or no open vault.
+    /// `recordAttachmentUploadFailure` (`sync-activity.ts:35-49`) and
+    /// `recordAttachmentDownloadFailure` (`sync-activity.ts:67-77`): an attachment that did not
+    /// upload or download is one `failed` entry in the open vault's log, named by its vault path
+    /// and carrying the error. Every other event records nothing; `false` then, as for a repeat
+    /// inside the window or no open vault.
     pub fn record_sync_event(&self, event: &SyncEvent) -> bool {
         let SyncEvent::AttachmentFailed {
             disk_path,
             error,
-            direction: AttachmentDirection::Download,
+            direction,
+            category,
             ..
         } = event
         else {
@@ -58,14 +60,26 @@ impl ActivityLog {
         let Some(root) = state.log.as_ref().map(|log| log.root.clone()) else {
             return false;
         };
+        let (reason, dedupe) = match direction {
+            AttachmentDirection::Download => (
+                "attachment-download-failed",
+                format!("sync-download:{disk_path}"),
+            ),
+            AttachmentDirection::Upload => {
+                let reason = if *category == Some(SyncErrorCategory::FileTooLarge) {
+                    "file-too-large"
+                } else {
+                    "attachment-upload-failed"
+                };
+                let cat = category.map_or("unknown", SyncErrorCategory::as_str);
+                (reason, format!("sync-upload:{disk_path}:{cat}"))
+            }
+        };
         let input = ActivityInput::new(ActivityKind::Failed, ActivitySource::Sync)
             .path(activity_path(&root, disk_path))
-            .reason("attachment-download-failed")
+            .reason(reason)
             .message(error.as_str())
-            .dedupe(
-                format!("sync-download:{disk_path}"),
-                SYNC_ACTIVITY_DEDUPE_MS,
-            );
+            .dedupe(dedupe, SYNC_ACTIVITY_DEDUPE_MS);
         self.record_in(&mut state, &root, input)
     }
 }
@@ -315,5 +329,73 @@ mod tests {
             })
             .collect();
         assert_eq!(paths, ["report.pdf", "elsewhere.wav"]);
+    }
+
+    fn upload_failed(
+        disk_path: &str,
+        category: Option<SyncErrorCategory>,
+        error: &str,
+    ) -> SyncEvent {
+        SyncEvent::AttachmentFailed {
+            note_id: "note-1".into(),
+            disk_path: disk_path.into(),
+            error: error.into(),
+            direction: AttachmentDirection::Upload,
+            category,
+            reason: None,
+        }
+    }
+
+    /// A file over the plan limit (`runners.rs:142-153`) is one `file-too-large` entry in
+    /// Problems with its vault-relative path, and retries inside the window do not duplicate it.
+    #[test]
+    fn a_file_too_large_upload_is_one_failed_sync_entry_deduped_across_retries() {
+        let f = Fixture::new();
+        let rel = "attachments/note-1/big.bin";
+        let event = upload_failed(
+            rel,
+            Some(SyncErrorCategory::FileTooLarge),
+            "the file is larger than the plan allows",
+        );
+        assert!(f.log.record_sync_event(&event));
+        f.clock
+            .store(NOW + SYNC_ACTIVITY_DEDUPE_MS - 1, Ordering::SeqCst);
+        assert!(
+            !f.log.record_sync_event(&event),
+            "a retry inside the 6h window must not duplicate the Problems row"
+        );
+
+        let lines = f.lines();
+        let [(line, id, at)] = lines.as_slice() else {
+            panic!("{lines:?}")
+        };
+        assert_eq!(
+            line,
+            &format!(
+                r#"{{"v":1,"id":"{id}","at":"{at}","kind":"failed","source":"sync","path":"{rel}","reason":"file-too-large","message":"the file is larger than the plan allows"}}"#
+            )
+        );
+    }
+
+    /// An upload failure without `FileTooLarge` (such as a local size cap or stuck upload) keeps
+    /// `attachment-upload-failed` and its own dedupe key.
+    #[test]
+    fn a_generic_upload_failure_records_attachment_upload_failed() {
+        let f = Fixture::new();
+        let rel = "attachments/note-1/huge.bin";
+        let event = upload_failed(rel, None, "file exceeds 500 MiB limit");
+        assert!(f.log.record_sync_event(&event));
+        assert!(!f.log.record_sync_event(&event));
+
+        let lines = f.lines();
+        let [(line, id, at)] = lines.as_slice() else {
+            panic!("{lines:?}")
+        };
+        assert_eq!(
+            line,
+            &format!(
+                r#"{{"v":1,"id":"{id}","at":"{at}","kind":"failed","source":"sync","path":"{rel}","reason":"attachment-upload-failed","message":"file exceeds 500 MiB limit"}}"#
+            )
+        );
     }
 }

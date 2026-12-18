@@ -1334,6 +1334,8 @@
       "alignLeft": "Rata kiri",
       "alignCenter": "Rata tengah",
       "alignRight": "Rata kanan",
+      "hashProgress": "Memverifikasi... {percent}%",
+      "encryptProgress": "Mengenkripsi... {percent}%",
       "uploadProgress": "Mengunggah {percent}%",
       "downloadProgress": "Mengunduh {percent}%",
       "uploadDone": "Diunggah",

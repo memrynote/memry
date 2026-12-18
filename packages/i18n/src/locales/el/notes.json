@@ -1334,6 +1334,8 @@
       "alignLeft": "Στοίχιση αριστερά",
       "alignCenter": "Στοίχιση στο κέντρο",
       "alignRight": "Στοίχιση δεξιά",
+      "hashProgress": "Επαλήθευση... {percent}%",
+      "encryptProgress": "Κρυπτογράφηση... {percent}%",
       "uploadProgress": "Μεταφόρτωση {percent}%",
       "downloadProgress": "Λήψη {percent}%",
       "uploadDone": "Έγινε μεταφόρτωση",

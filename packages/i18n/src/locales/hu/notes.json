@@ -1334,6 +1334,8 @@
       "alignLeft": "Balra igazítás",
       "alignCenter": "Középre igazítás",
       "alignRight": "Jobbra igazítás",
+      "hashProgress": "Ellenőrzés... {percent}%",
+      "encryptProgress": "Titkosítás... {percent}%",
       "uploadProgress": "Feltöltés: {percent}%",
       "downloadProgress": "Letöltés: {percent}%",
       "uploadDone": "Feltöltve",

@@ -1334,6 +1334,8 @@
       "alignLeft": "왼쪽 정렬",
       "alignCenter": "가운데 정렬",
       "alignRight": "오른쪽 정렬",
+      "hashProgress": "확인 중... {percent}%",
+      "encryptProgress": "암호화 중... {percent}%",
       "uploadProgress": "업로드 중 {percent}%",
       "downloadProgress": "다운로드 중 {percent}%",
       "uploadDone": "업로드됨",

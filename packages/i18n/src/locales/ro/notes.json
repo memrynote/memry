@@ -1334,6 +1334,8 @@
       "alignLeft": "Aliniază la stânga",
       "alignCenter": "Aliniază la centru",
       "alignRight": "Aliniază la dreapta",
+      "hashProgress": "Se verifică... {percent}%",
+      "encryptProgress": "Se criptează... {percent}%",
       "uploadProgress": "Se încarcă {percent}%",
       "downloadProgress": "Se descarcă {percent}%",
       "uploadDone": "Încărcat",

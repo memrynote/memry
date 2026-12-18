@@ -1334,6 +1334,8 @@
       "alignLeft": "Căn trái",
       "alignCenter": "Căn giữa",
       "alignRight": "Căn phải",
+      "hashProgress": "Đang xác minh... {percent}%",
+      "encryptProgress": "Đang mã hóa... {percent}%",
       "uploadProgress": "Đang tải lên {percent}%",
       "downloadProgress": "Đang tải xuống {percent}%",
       "uploadDone": "Đã tải lên",

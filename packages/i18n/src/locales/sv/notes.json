@@ -1334,6 +1334,8 @@
       "alignLeft": "Vänsterjustera",
       "alignCenter": "Centrera",
       "alignRight": "Högerjustera",
+      "hashProgress": "Verifierar... {percent}%",
+      "encryptProgress": "Krypterar... {percent}%",
       "uploadProgress": "Laddar upp {percent} %",
       "downloadProgress": "Laddar ner {percent} %",
       "uploadDone": "Uppladdad",

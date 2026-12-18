@@ -1334,6 +1334,8 @@
       "alignLeft": "Sola hizala",
       "alignCenter": "Ortaya hizala",
       "alignRight": "Sağa hizala",
+      "hashProgress": "Doğrulanıyor... {percent}%",
+      "encryptProgress": "Şifreleniyor... {percent}%",
       "uploadProgress": "Yükleniyor %{percent}",
       "downloadProgress": "İndiriliyor %{percent}",
       "uploadDone": "Yüklendi",

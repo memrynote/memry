@@ -373,12 +373,24 @@ impl Loop {
             self.close_driver();
             return;
         }
+        let entitled = self.gate.entitlement() == Entitlement::Entitled;
         if let Some(driver) = &self.driver
-            && self.gate.entitlement() == Entitlement::Entitled
+            && entitled
         {
             driver.set_entitled(true);
         }
-        if was != GateDecision::Start {
+        // A reactive 402 leaves the gate at `Start` while the engine or last error holds
+        // payment-required state (#3537). Billing's next `Entitled` verdict must clear backoff
+        // and kick a start pass rather than waiting for a manual trigger.
+        let payment_blocked = self.engine == Some(SyncState::Unentitled)
+            || self
+                .last_error
+                .as_ref()
+                .is_some_and(|(_, category)| *category == SyncErrorCategory::SyncPaymentRequired);
+        if entitled && payment_blocked {
+            self.backoff_until = None;
+        }
+        if was != GateDecision::Start || (entitled && payment_blocked) {
             self.request(Trigger::Start);
         }
     }

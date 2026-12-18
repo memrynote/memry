@@ -1334,6 +1334,8 @@
       "alignLeft": "จัดชิดซ้าย",
       "alignCenter": "จัดกึ่งกลาง",
       "alignRight": "จัดชิดขวา",
+      "hashProgress": "กำลังตรวจสอบ... {percent}%",
+      "encryptProgress": "กำลังเข้ารหัส... {percent}%",
       "uploadProgress": "กำลังอัปโหลด {percent}%",
       "downloadProgress": "กำลังดาวน์โหลด {percent}%",
       "uploadDone": "อัปโหลดแล้ว",

@@ -1334,6 +1334,8 @@
       "alignLeft": "Links uitlijnen",
       "alignCenter": "Centreren",
       "alignRight": "Rechts uitlijnen",
+      "hashProgress": "Verifiëren... {percent}%",
+      "encryptProgress": "Versleutelen... {percent}%",
       "uploadProgress": "{percent}% geüpload",
       "downloadProgress": "{percent}% gedownload",
       "uploadDone": "Geüpload",

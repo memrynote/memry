@@ -1334,6 +1334,8 @@
       "alignLeft": "Justér til venstre",
       "alignCenter": "Justér til midten",
       "alignRight": "Justér til højre",
+      "hashProgress": "Bekræfter... {percent}%",
+      "encryptProgress": "Krypterer... {percent}%",
       "uploadProgress": "Uploader {percent} %",
       "downloadProgress": "Henter {percent} %",
       "uploadDone": "Uploadet",

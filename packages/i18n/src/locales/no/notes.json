@@ -1334,6 +1334,8 @@
       "alignLeft": "Venstrejuster",
       "alignCenter": "Midtstill",
       "alignRight": "Høyrejuster",
+      "hashProgress": "Bekrefter... {percent}%",
+      "encryptProgress": "Krypterer... {percent}%",
       "uploadProgress": "Laster opp {percent} %",
       "downloadProgress": "Laster ned {percent} %",
       "uploadDone": "Lastet opp",
