@@ -4,7 +4,7 @@
     "oracle": "apps/desktop/scripts/markdown-oracle (Electron converter run in place; gray-matter 4.0.3, js-yaml 3.15.1)",
     "note": "BlockNote HTMLToBlocks on the memry schema: nestedListsToBlockNoteStructure, whitespace normalisation, the ProseMirror DOMParser with the rules of all 39 node types and 8 marks, and nodeToBlock. Blocks are canonical JSON: ids dropped, props sorted, null and undefined props omitted.",
     "yamlJsonEncoding": "Numbers that JSON cannot carry are {\"$num\": \"NaN\"|\"Infinity\"|\"-Infinity\"|\"-0\"}, a Date is {\"$date\": ISO}, a Buffer is {\"$bin\": base64}, a map with a \"$\"-prefixed key is wrapped as {\"$map\": {...}}. Key order is Object.keys order.",
-    "caseCount": 220
+    "caseCount": 221
   },
   "cases": [
     {
@@ -772,6 +772,103 @@
                 "type": "text"
               }
             ],
+            "children": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "html-blocks/html-to-blocks/inline-and-cell-colors",
+      "op": "html-to-blocks",
+      "input": {
+        "html": "<p><span style=\"color:red;background-color:rgb(1, 2, 3)\">one</span><span style=\"color:rgb(4, 5, 6);background-color:blue\">two</span></p><table><tr><th style=\"color:red;background-color:rgb(1, 2, 3)\">H</th></tr><tr><td style=\"color:rgb(4, 5, 6);background-color:blue\">B</td></tr></table>"
+      },
+      "expected": {
+        "status": "ok",
+        "output": [
+          {
+            "type": "paragraph",
+            "props": {
+              "backgroundColor": "default",
+              "textAlignment": "left",
+              "textColor": "default"
+            },
+            "content": [
+              {
+                "styles": {
+                  "backgroundColor": "rgb(1, 2, 3)",
+                  "textColor": "red"
+                },
+                "text": "one",
+                "type": "text"
+              },
+              {
+                "styles": {
+                  "backgroundColor": "blue",
+                  "textColor": "rgb(4, 5, 6)"
+                },
+                "text": "two",
+                "type": "text"
+              }
+            ],
+            "children": []
+          },
+          {
+            "type": "table",
+            "props": {
+              "textColor": "default"
+            },
+            "content": {
+              "columnWidths": [
+                null
+              ],
+              "headerRows": 1,
+              "rows": [
+                {
+                  "cells": [
+                    {
+                      "content": [
+                        {
+                          "styles": {},
+                          "text": "H",
+                          "type": "text"
+                        }
+                      ],
+                      "props": {
+                        "backgroundColor": "rgb(1, 2, 3)",
+                        "colspan": 1,
+                        "rowspan": 1,
+                        "textAlignment": "left",
+                        "textColor": "red"
+                      },
+                      "type": "tableCell"
+                    }
+                  ]
+                },
+                {
+                  "cells": [
+                    {
+                      "content": [
+                        {
+                          "styles": {},
+                          "text": "B",
+                          "type": "text"
+                        }
+                      ],
+                      "props": {
+                        "backgroundColor": "blue",
+                        "colspan": 1,
+                        "rowspan": 1,
+                        "textAlignment": "left",
+                        "textColor": "rgb(4, 5, 6)"
+                      },
+                      "type": "tableCell"
+                    }
+                  ]
+                }
+              ],
+              "type": "tableContent"
+            },
             "children": []
           }
         ]
