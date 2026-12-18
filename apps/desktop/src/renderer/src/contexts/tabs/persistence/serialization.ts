@@ -50,6 +50,7 @@ export const serializeTabState = (state: TabSystemState): PersistedTabState => {
         title: tab.title,
         icon: tab.icon,
         emoji: tab.emoji,
+        iconColor: tab.iconColor,
         path: tab.path,
         entityId: tab.entityId,
         isPinned: tab.isPinned,

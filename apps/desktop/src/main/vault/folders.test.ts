@@ -286,6 +286,20 @@ summaries:
       const config = await readFolderConfig('projects')
       expect(config!.views).toHaveLength(1)
     })
+
+    it('round-trips icon and iconColor through .folder.md and deletes the file when both clear', async () => {
+      await writeFolderConfig('projects', { icon: 'icon:UserIcon', iconColor: 'orange' })
+
+      const filePath = path.join(tempVault.path, 'projects', '.folder.md')
+      expect(fs.readFileSync(filePath, 'utf-8')).toContain('iconColor: orange')
+
+      const config = await readFolderConfig('projects')
+      expect(config?.icon).toBe('icon:UserIcon')
+      expect(config?.iconColor).toBe('orange')
+
+      await writeFolderConfig('projects', { icon: null, iconColor: null })
+      expect(fs.existsSync(filePath)).toBe(false)
+    })
   })
 
   describe('getFolderTemplate', () => {

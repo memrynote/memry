@@ -56,7 +56,7 @@ export function FolderContextMenuItems({
 
   return (
     <>
-      <OpenTargetMenuItems tab={folderTabData(folder.path, folder.icon)} />
+      <OpenTargetMenuItems tab={folderTabData(folder.path, folder.icon, folder.iconColor)} />
       <ShowTasksMenuItem location={{ folderPath: folder.path }} />
       <ContextMenuSeparator />
       <ContextMenuItem onClick={() => onCreateNote(folder.path)}>

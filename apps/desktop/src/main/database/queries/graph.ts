@@ -61,6 +61,7 @@ function createNoteNode(
     date: string | null
     wordCount: number | null
     emoji: string | null
+    iconColor: string | null
   },
   tags: string[]
 ): GraphNode {
@@ -73,6 +74,7 @@ function createNoteNode(
     wordCount: row.wordCount ?? 0,
     connectionCount: 0,
     emoji: row.emoji ?? null,
+    iconColor: row.iconColor ?? null,
     color: NODE_COLORS[type],
     isOrphan: false,
     isUnresolved: false
@@ -135,7 +137,8 @@ export function getGraphData(indexDb: IndexDb, dataDb: DataDb): GraphDataRespons
       title: noteCache.title,
       date: noteCache.date,
       wordCount: noteCache.wordCount,
-      emoji: noteCache.emoji
+      emoji: noteCache.emoji,
+      iconColor: noteCache.iconColor
     })
     .from(noteCache)
     .where(eq(noteCache.fileType, 'markdown'))
@@ -374,7 +377,8 @@ function resolveNodes(
         title: noteCache.title,
         date: noteCache.date,
         wordCount: noteCache.wordCount,
-        emoji: noteCache.emoji
+        emoji: noteCache.emoji,
+        iconColor: noteCache.iconColor
       })
       .from(noteCache)
       .where(and(eq(noteCache.fileType, 'markdown'), inArray(noteCache.id, batch)))

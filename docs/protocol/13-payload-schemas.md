@@ -206,6 +206,7 @@ optional on every type; `fieldClocks` appears only where §13.9 says so.
 | `tags`                                                           | string[]?                                     | see chapter 12 §12.5.2 for the unresolved two-writer case                                                                                           |
 | `pinnedTags`                                                     | string[]?                                     |                                                                                                                                                     |
 | `emoji`                                                          | string, nullable?                             |                                                                                                                                                     |
+| `iconColor`                                                      | string, nullable?                             | **absent keeps the receiver's color, `null` clears it; unknown strings are stored verbatim** (§13.4; palette in `@memry/contracts/icon-colors`)     |
 | `properties`                                                     | record, nullable?                             | **free-form: values only, never definitions** (`property_definition` carries those)                                                                 |
 | `aliases`                                                        | string[], nullable?                           | see §13.7.1.2; **absent or `null` keeps the receiver's list, `[]` clears it**                                                                       |
 | `fileType`                                                       | `markdown \| pdf \| image \| audio \| video`? | **binary types have no CRDT body**                                                                                                                  |
@@ -639,10 +640,14 @@ against the value **already stored on that note**, which is the only typing
 claim the payload actually makes. An explicit `null` is §13.4's clear and claims
 no type; a property with no value yet claims none either.
 
-### 13.7.10 `folder_config` — `:341-346`
+### 13.7.10 `folder_config` — `packages/contracts/src/sync-payloads.ts:461-467`
 
-**`icon` is `z.string().nullable()`** (`:342`). Plus `clock`, `createdAt`,
+**`icon` is `z.string().nullable()`**, **`iconColor` is `z.string().nullable().optional()`**. Plus `clock`, `createdAt`,
 `modifiedAt`.
+
+`iconColor` follows §13.4: absent keeps the receiver's local color (an older
+sender predates the field), `null` clears it, and any string value is stored
+verbatim (forward-tolerant) and mirrored to `.folder.md`.
 
 `icon` is nullable rather than optional: the key is always present and its value
 may be `null`. That is a narrower claim than an earlier draft's "the only
@@ -984,12 +989,12 @@ to a live row, `folder` by path and `tag` by name, and hides anything else,
 as desktop's sidebar does (`resolveBookmarkItem`). This client reads
 bookmarks and does not write them.
 
-### 13.7.21 `canvas` — `:198-218`
+### 13.7.21 `canvas` — `packages/contracts/src/sync-payloads.ts:187-208`
 
-`id`, `vaultId`, `title`, `scene`, `folder`, `icon`, `ownerNoteId`, `clock`,
-`deletedAt`, every one optional on the wire. Desktop's push states all nine,
-`ownerNoteId: null` included
-(`apps/desktop/src/main/sync/item-handlers/canvas-handler.ts:404-442`),
+`id`, `vaultId`, `title`, `scene`, `folder`, `icon`, `iconColor`, `ownerNoteId`,
+`clock`, `deletedAt`, every one optional on the wire. Desktop's push states all
+ten, `ownerNoteId: null` and `iconColor: null` included
+(`apps/desktop/src/main/sync/item-handlers/canvas-handler.ts`),
 and a client that writes a canvas MUST do the same: an absent key is read as
 "not stated" by every receiver.
 
@@ -1017,11 +1022,12 @@ document-level resolver (§13.9) with five additions:
 3. on a **concurrent** clock, when the local row is live and its scene text
    differs from the remote's, the client first writes the local scene as a new
    canvas: a fresh nanoid, title `<local title, or "Canvas"> (conflict copy)`,
-   the local `vaultId`, `folder` and `ownerNoteId`, `icon: null`, a clock of
+   the local `vaultId`, `folder` and `ownerNoteId`, `icon: null`, `iconColor: null`, a clock of
    `{<this device>: 1}`, queued for push. The remote then applies under the
    merged clock. Identical scene text merges the clocks and creates nothing;
-4. `title`, `folder`, `icon` and `ownerNoteId` absent from the remote keep the
-   local value, and `null` clears it. `vaultId` keeps the local value;
+4. `title`, `folder`, `icon`, `iconColor` and `ownerNoteId` absent from the remote keep the
+   local value, and `null` clears it. Unknown `iconColor` strings are stored
+   verbatim. `vaultId` keeps the local value;
 5. the copy and the overwrite are one transaction.
 
 A delete follows chapter 05 §5.8 unchanged: a canvas survives a tombstone only
@@ -1175,3 +1181,16 @@ the type is a leaf in the reference graph, and a client that does not subscribe
 to it orphans nothing.
 
 This feature does not subscribe to `sticky_draft` (§13.1).
+
+## 13.14 `canvas_folder`
+
+A `canvas_folder` is a directory under `<vault>/canvases`
+(`CanvasFolderSyncPayloadSchema`, `packages/contracts/src/sync-payloads.ts:219-227`).
+Its payload carries `id`, `vaultId`, `path`, `icon`, `iconColor`, `clock`, and
+`deletedAt`, all optional on the wire.
+
+`icon` and `iconColor` follow §13.4: absent keeps the receiver's local value,
+`null` clears it, and any string `iconColor` is stored verbatim for
+forward-tolerance across versions.
+
+This feature does not subscribe to `canvas_folder` (§13.1).

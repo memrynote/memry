@@ -13,6 +13,7 @@ interface NameHitRow {
   path: string
   date: string | null
   emoji: string | null
+  iconColor: string | null
   fileType: NoteResultMetadata['fileType'] | null
   wordCount: number | null
   createdAt: string
@@ -42,6 +43,7 @@ export function searchNoteNames(
       nc.path,
       nc.date,
       nc.emoji,
+      nc.icon_color as iconColor,
       nc.file_type as fileType,
       nc.word_count as wordCount,
       nc.created_at as createdAt,
@@ -78,6 +80,7 @@ export function searchNoteNames(
             path: row.path,
             tags: [],
             emoji: row.emoji,
+            iconColor: row.iconColor,
             fileType: row.fileType ?? undefined,
             wordCount: row.wordCount,
             createdAt: row.createdAt,

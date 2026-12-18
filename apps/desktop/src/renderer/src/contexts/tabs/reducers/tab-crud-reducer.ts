@@ -41,6 +41,7 @@ const snapshotClosedTab = (tab: Tab, groupId: string, index: number): ClosedTabE
     title: tab.title,
     icon: tab.icon,
     emoji: tab.emoji,
+    iconColor: tab.iconColor,
     path: tab.path,
     entityId: tab.entityId,
     isPinned: tab.isPinned,

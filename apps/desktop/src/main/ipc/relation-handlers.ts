@@ -73,7 +73,8 @@ export async function resolveRefs(
           id: noteCache.id,
           title: noteCache.title,
           fileType: noteCache.fileType,
-          emoji: noteCache.emoji
+          emoji: noteCache.emoji,
+          iconColor: noteCache.iconColor
         })
         .from(noteCache)
         .where(inArray(noteCache.id, idsByKind.note))
@@ -157,7 +158,8 @@ export async function resolveRefs(
         title: note.title,
         exists: true,
         ...(note.fileType !== 'markdown' ? { fileType: note.fileType } : {}),
-        ...(note.emoji ? { emoji: note.emoji } : {})
+        ...(note.emoji ? { emoji: note.emoji } : {}),
+        ...(note.iconColor ? { iconColor: note.iconColor } : {})
       }
     }
 

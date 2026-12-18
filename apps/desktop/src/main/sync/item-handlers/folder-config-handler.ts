@@ -24,9 +24,13 @@ const log = createLogger('FolderConfigHandler')
  * Merge the icon into the existing on-disk config so applying a remote folder
  * config never wipes them.
  */
-async function writeMergedFolderConfig(folderPath: string, icon: string | null): Promise<void> {
+async function writeMergedFolderConfig(
+  folderPath: string,
+  icon: string | null,
+  iconColor: string | null
+): Promise<void> {
   const current = (await readFolderConfig(folderPath)) ?? {}
-  await writeFolderConfig(folderPath, { ...current, icon })
+  await writeFolderConfig(folderPath, { ...current, icon, iconColor })
 }
 
 /**
@@ -46,8 +50,12 @@ async function writeMergedFolderConfig(folderPath: string, icon: string | null):
  * vault open) but not a fault worth drowning error telemetry in. Everything
  * else is a genuine write failure and is logged at error with the itemId.
  */
-function mirrorFolderConfigToVault(itemId: string, icon: string | null): void {
-  void writeMergedFolderConfig(itemId, icon).catch((error: unknown) =>
+function mirrorFolderConfigToVault(
+  itemId: string,
+  icon: string | null,
+  iconColor: string | null
+): void {
+  void writeMergedFolderConfig(itemId, icon, iconColor).catch((error: unknown) =>
     logMirrorFailure(itemId, error)
   )
 }
@@ -73,7 +81,7 @@ function logMirrorFailure(itemId: string, error: unknown): void {
  */
 function applyDeletedFolderToVault(db: DrizzleDb, itemId: string): void {
   void (async () => {
-    if (folderExists(itemId)) await writeMergedFolderConfig(itemId, null)
+    if (folderExists(itemId)) await writeMergedFolderConfig(itemId, null, null)
   })()
     .catch((error: unknown) => logMirrorFailure(itemId, error))
     .then(() => scheduleDeletedFolderPrune(db, itemId, { folderConfigDeleted: true }))
@@ -111,32 +119,48 @@ class FolderConfigHandler extends BaseItemHandler<FolderConfigSyncPayload> {
           log.warn('Concurrent folder config edit, using last-write-wins', { itemId })
         }
 
+        const resolvedIcon = data.icon ?? existing.icon
+        const resolvedIconColor = data.iconColor !== undefined ? data.iconColor : existing.iconColor
+
         tx.update(folderConfigs)
           .set({
-            icon: data.icon ?? existing.icon,
+            icon: resolvedIcon,
+            iconColor: resolvedIconColor,
             clock: resolution.mergedClock,
             modifiedAt: data.modifiedAt ?? now
           })
           .where(eq(folderConfigs.path, itemId))
           .run()
 
-        mirrorFolderConfigToVault(itemId, data.icon ?? existing.icon)
-        ctx.emit(NotesChannels.events.FOLDER_CONFIG_UPDATED, { path: itemId })
+        mirrorFolderConfigToVault(itemId, resolvedIcon, resolvedIconColor)
+        ctx.emit(NotesChannels.events.FOLDER_CONFIG_UPDATED, {
+          path: itemId,
+          icon: resolvedIcon,
+          iconColor: resolvedIconColor
+        })
         return resolution.action === 'merge' ? 'conflict' : 'applied'
       }
+
+      const resolvedIcon = data.icon ?? null
+      const resolvedIconColor = data.iconColor ?? null
 
       tx.insert(folderConfigs)
         .values({
           path: itemId,
-          icon: data.icon ?? null,
+          icon: resolvedIcon,
+          iconColor: resolvedIconColor,
           clock: remoteClock,
           createdAt: data.createdAt ?? now,
           modifiedAt: data.modifiedAt ?? now
         })
         .run()
 
-      mirrorFolderConfigToVault(itemId, data.icon ?? null)
-      ctx.emit(NotesChannels.events.FOLDER_CONFIG_UPDATED, { path: itemId })
+      mirrorFolderConfigToVault(itemId, resolvedIcon, resolvedIconColor)
+      ctx.emit(NotesChannels.events.FOLDER_CONFIG_UPDATED, {
+        path: itemId,
+        icon: resolvedIcon,
+        iconColor: resolvedIconColor
+      })
       return 'applied'
     })
   }
@@ -165,7 +189,11 @@ class FolderConfigHandler extends BaseItemHandler<FolderConfigSyncPayload> {
 
     ctx.db.delete(folderConfigs).where(eq(folderConfigs.path, itemId)).run()
     applyDeletedFolderToVault(ctx.db, itemId)
-    ctx.emit(NotesChannels.events.FOLDER_CONFIG_UPDATED, { path: itemId })
+    ctx.emit(NotesChannels.events.FOLDER_CONFIG_UPDATED, {
+      path: itemId,
+      icon: null,
+      iconColor: null
+    })
     return 'applied'
   }
 
@@ -183,6 +211,7 @@ class FolderConfigHandler extends BaseItemHandler<FolderConfigSyncPayload> {
     if (!row) return null
     const payload: FolderConfigSyncPayload = {
       icon: row.icon ?? null,
+      iconColor: row.iconColor ?? null,
       // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- clock column is a JSON blob typed loosely by the schema; it is always a VectorClock or null
       clock: (row.clock as VectorClock) ?? undefined,
       createdAt: row.createdAt,

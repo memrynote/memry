@@ -268,11 +268,16 @@ function AppSidebarInner({ currentPage: _currentPage, viewCounts, ...props }: Ap
 
   // Open a canvas in a tab (entityId dedupe keeps it to one tab per canvas)
   const handleCanvasOpen = useCallback(
-    (canvas: Pick<CanvasSummary, 'id' | 'title'>) => {
+    (
+      canvas: Pick<CanvasSummary, 'id' | 'title'> &
+        Partial<Pick<CanvasSummary, 'icon' | 'iconColor'>>
+    ) => {
       openPage({
         type: 'canvas',
         title: canvas.title || tPhaseF('canvas.untitled'),
         icon: 'pen-tool',
+        emoji: canvas.icon ?? undefined,
+        iconColor: canvas.iconColor ?? undefined,
         path: `/canvas/${canvas.id}`,
         entityId: canvas.id,
         isPinned: false,

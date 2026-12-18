@@ -273,6 +273,7 @@ function beginNoteCanvasRestore(canvasId: string, noteId: string, now: number): 
         title: row.title,
         folder: row.folder,
         icon: row.icon,
+        iconColor: row.iconColor,
         ownerNoteId: noteId,
         scene: stripCanvasMeta(content)
       },

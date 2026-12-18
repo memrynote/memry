@@ -101,6 +101,7 @@ export function listRecentlyOpened(
             title: noteCache.title,
             path: noteCache.path,
             emoji: noteCache.emoji,
+            iconColor: noteCache.iconColor,
             fileType: noteCache.fileType
           })
           .from(noteCache)
@@ -118,7 +119,8 @@ export function listRecentlyOpened(
             title: canvases.title,
             filePath: canvases.filePath,
             folder: canvases.folder,
-            icon: canvases.icon
+            icon: canvases.icon,
+            iconColor: canvases.iconColor
           })
           .from(canvases)
           // Tombstoned canvases stay in the table for sync; they are gone as
@@ -143,6 +145,7 @@ export function listRecentlyOpened(
         title,
         path: canvasPath({ filePath: canvas.filePath, folder: canvas.folder, title }),
         emoji: canvas.icon ?? null,
+        iconColor: canvas.iconColor ?? null,
         fileType: 'canvas'
       })
     } else {
@@ -155,6 +158,7 @@ export function listRecentlyOpened(
         title: note.title,
         path: note.path,
         emoji: note.emoji ?? null,
+        iconColor: note.iconColor ?? null,
         fileType: note.fileType ?? 'markdown'
       })
     }

@@ -258,6 +258,7 @@ export const createTabFromSidebarItem = (
     title: item.title,
     icon: item.icon || getTabIcon(item.type),
     emoji: item.emoji,
+    iconColor: item.iconColor,
     path: item.path,
     entityId: item.entityId,
     viewState: item.viewState,

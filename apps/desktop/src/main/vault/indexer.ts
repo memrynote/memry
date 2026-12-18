@@ -258,7 +258,8 @@ async function rekeyCaseVariantRow(
         createdAt: claimed.createdAt,
         modifiedAt: claimed.modifiedAt,
         localOnly: claimed.localOnly,
-        emoji: claimed.emoji
+        emoji: claimed.emoji,
+        iconColor: claimed.iconColor
       },
       { isNew: false }
     )
@@ -352,11 +353,11 @@ async function indexMarkdownFile(
         frontmatter: parsed.frontmatter,
         parsedContent: parsed.content,
         title: parsed.title,
-        // Emoji is DB-only sidecar state (never written to the file); adopt it
-        // from note_metadata by path so index rebuilds preserve the note icon,
-        // mirroring the canonical-id adoption above. Without this the cache row
-        // is written with emoji=null and the note falls back to the default icon.
+        // Emoji and iconColor are DB-only sidecar state (never written to the
+        // file); adopt them from note_metadata by path so index rebuilds
+        // preserve the note icon and color, mirroring canonical-id adoption.
         emoji: canonical?.emoji,
+        iconColor: canonical?.iconColor,
         createdAt: parsed.created,
         modifiedAt: parsed.modified
       },

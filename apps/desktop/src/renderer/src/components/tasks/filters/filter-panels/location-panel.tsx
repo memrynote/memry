@@ -90,7 +90,11 @@ export function LocationPanel({
   const folderIcons = useMemo(
     () =>
       new Map(
-        folders.flatMap((folder) => (folder.icon ? [[folder.path, folder.icon] as const] : []))
+        folders.flatMap((folder) =>
+          folder.icon
+            ? [[folder.path, { icon: folder.icon, iconColor: folder.iconColor ?? null }] as const]
+            : []
+        )
       ),
     [folders]
   )
@@ -118,10 +122,12 @@ export function LocationPanel({
           </span>
         )}
         {options.map((option) => {
-          const customIcon =
-            option.kind === 'note'
-              ? noteIndex?.get(option.value)?.icon
-              : folderIcons.get(option.value)
+          const noteInfo = option.kind === 'note' ? noteIndex?.get(option.value) : undefined
+          const folderAppearance =
+            option.kind === 'folder' ? folderIcons.get(option.value) : undefined
+          const customIcon = option.kind === 'note' ? noteInfo?.icon : folderAppearance?.icon
+          const customIconColor =
+            option.kind === 'note' ? noteInfo?.iconColor : folderAppearance?.iconColor
           const checked =
             option.kind === 'folder'
               ? selectedFolderPaths.includes(option.value)
@@ -141,13 +147,12 @@ export function LocationPanel({
               )}
             >
               {customIcon ? (
-                <span className="flex size-3.5 shrink-0 items-center justify-center">
-                  <NoteIconDisplay
-                    value={customIcon}
-                    className="text-[12px] leading-none"
-                    customIconClassName="size-3.5"
-                  />
-                </span>
+                <NoteIconDisplay
+                  value={customIcon}
+                  badge
+                  iconColor={customIconColor}
+                  badgeClassName="size-[18px] rounded-[5px] text-[11px]"
+                />
               ) : option.kind === 'note' ? (
                 <NoteIcon />
               ) : (

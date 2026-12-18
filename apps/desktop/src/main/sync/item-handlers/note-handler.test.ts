@@ -530,6 +530,66 @@ describe('noteHandler.applyUpsert — path collision', () => {
     })
   })
 
+  it.each([
+    { label: 'absent (older peer)', patch: {}, expected: 'orange', emitted: false },
+    { label: 'explicit null', patch: { iconColor: null }, expected: null, emitted: true },
+    { label: 'known color', patch: { iconColor: 'teal' }, expected: 'teal', emitted: true },
+    {
+      label: 'unknown future color',
+      patch: { iconColor: 'future-indigo' },
+      expected: 'future-indigo',
+      emitted: true
+    }
+  ])(
+    'honors §13.4 for note iconColor when remote payload has iconColor $label',
+    ({ patch, expected, emitted }) => {
+      mockGetNoteMetadataById.mockReturnValue({
+        id: 'note-1',
+        title: 'a1',
+        path: path.join('a1', 'a1.md'),
+        emoji: 'icon:UserIcon',
+        iconColor: 'orange',
+        fileType: 'markdown',
+        mimeType: null,
+        fileSize: null,
+        attachmentId: null,
+        clock: { dev1: 1 },
+        createdAt: '2024-01-01T00:00:00.000Z',
+        modifiedAt: '2024-01-01T00:00:00.000Z'
+      })
+
+      const result = noteHandler.applyUpsert(
+        ctx,
+        'note-1',
+        makeNotePayload({
+          title: 'a1',
+          emoji: 'icon:UserIcon',
+          ...patch
+        }),
+        { dev1: 2 }
+      )
+
+      expect(result).toBe('applied')
+      expect(updateNoteCache).toHaveBeenCalledWith(
+        {},
+        'note-1',
+        expect.objectContaining({ iconColor: expected })
+      )
+      expect(mockUpdateNoteMetadata).toHaveBeenCalledWith(
+        ctx.db,
+        'note-1',
+        expect.objectContaining({ iconColor: expected })
+      )
+      const updatedCall = vi
+        .mocked(ctx.emit)
+        .mock.calls.find(([channel]) => channel === NotesChannels.events.UPDATED)
+      const changes = (updatedCall?.[1] as { changes: Record<string, unknown> } | undefined)
+        ?.changes
+      expect('iconColor' in (changes ?? {})).toBe(emitted)
+      expect(changes?.iconColor).toBe(emitted ? expected : undefined)
+    }
+  )
+
   it('skips an existing markdown note when the local clock is newer', () => {
     // #given
     mockGetNoteMetadataById.mockReturnValue({

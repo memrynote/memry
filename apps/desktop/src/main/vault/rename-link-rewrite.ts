@@ -272,7 +272,8 @@ async function writeSourceRewrite(
       createdAt: toIso(cached.createdAt),
       modifiedAt: now,
       localOnly: cached.localOnly ?? false,
-      emoji: cached.emoji ?? null
+      emoji: cached.emoji ?? null,
+      iconColor: cached.iconColor ?? null
     },
     { isNew: false }
   )

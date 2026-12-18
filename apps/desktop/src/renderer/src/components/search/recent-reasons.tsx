@@ -58,7 +58,13 @@ export function RecentReasons({
                   reason.itemIcon ? (
                     <NoteIconDisplay
                       value={reason.itemIcon}
-                      className="flex size-3.5 items-center justify-center text-sm leading-none"
+                      badge={reason.itemType === 'note'}
+                      badgeClassName="size-[18px] rounded-[5px] text-[11px]"
+                      className={
+                        reason.itemType === 'note'
+                          ? undefined
+                          : 'flex size-3.5 items-center justify-center text-sm leading-none'
+                      }
                     />
                   ) : (
                     <Icon />

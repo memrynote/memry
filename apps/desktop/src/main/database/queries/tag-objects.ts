@@ -59,6 +59,7 @@ export interface NoteSummaryRow {
   title: string
   path: string
   emoji: string | null
+  iconColor: string | null
   date: string | null
   snippet: string | null
   fileType: FileType
@@ -74,6 +75,7 @@ export function listNoteSummaries(db: IndexDb, noteIds: readonly string[]): Note
       title: noteCache.title,
       path: noteCache.path,
       emoji: noteCache.emoji,
+      iconColor: noteCache.iconColor,
       date: noteCache.date,
       snippet: noteCache.snippet,
       fileType: noteCache.fileType,

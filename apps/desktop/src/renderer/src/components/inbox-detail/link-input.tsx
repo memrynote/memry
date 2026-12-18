@@ -34,7 +34,12 @@ const LinkedNoteRow = ({ note, onRemove }: LinkedNoteRowProps): React.JSX.Elemen
     // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- ARIA list/listbox pattern on styled rows; native ul/li/select would change layout and behavior
     <div role="listitem" className={cn(DRAWER_ROW, 'group')}>
       {note.emoji ? (
-        <NoteIconDisplay value={note.emoji} className="size-3.5 shrink-0" />
+        <NoteIconDisplay
+          value={note.emoji}
+          badge
+          iconColor={note.iconColor}
+          badgeClassName="size-[18px] rounded-[5px] text-[11px]"
+        />
       ) : (
         <Icon className="size-3.5 shrink-0 text-text-tertiary" aria-hidden="true" />
       )}
@@ -90,7 +95,12 @@ const SearchResultItem = ({
       aria-selected={isHighlighted}
     >
       {note.emoji ? (
-        <NoteIconDisplay value={note.emoji} className="size-3.5 shrink-0" />
+        <NoteIconDisplay
+          value={note.emoji}
+          badge
+          iconColor={note.iconColor}
+          badgeClassName="size-[18px] rounded-[5px] text-[11px]"
+        />
       ) : (
         <Icon className="size-3.5 text-muted-foreground shrink-0" aria-hidden="true" />
       )}
@@ -145,7 +155,8 @@ export const LinkInput = ({
           id: note.id,
           title: note.title,
           type: 'note' as const,
-          emoji: note.emoji
+          emoji: note.emoji,
+          iconColor: note.iconColor
         }))
     },
     enabled: debouncedQuery.length >= 2

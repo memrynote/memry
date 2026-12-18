@@ -65,6 +65,7 @@ export interface Note {
   wordCount: number
   properties: Record<string, unknown>
   emoji?: string | null
+  iconColor?: string | null
   /**
    * Absent on notes from older app versions, which is read as `'note'`.
    * `'large-file'` opens read-only instead of in the editor.
@@ -92,6 +93,7 @@ export interface NoteListItem {
   wordCount: number | null
   snippet?: string | null
   emoji?: string | null
+  iconColor?: string | null
   /** Ids of the note's task lines in document order; absent until the body is read. */
   taskIds?: string[]
   localOnly?: boolean
@@ -148,6 +150,7 @@ export interface WikiLinkPreview {
   id: string
   title: string
   emoji: string | null
+  iconColor?: string | null
   snippet: string | null
   tags: Array<{ name: string; color: string }>
   createdAt: string
@@ -236,6 +239,7 @@ export type {
 
 export interface FolderConfig {
   icon?: string | null
+  iconColor?: string | null
   template?: string
   inherit?: boolean
 }
@@ -243,6 +247,7 @@ export interface FolderConfig {
 export interface FolderInfo {
   path: string
   icon?: string | null
+  iconColor?: string | null
 }
 
 export interface ExportNoteInput {
@@ -288,6 +293,7 @@ export interface NoteCreateInput extends PlainChecklistsOption {
   template?: string
   properties?: Record<string, unknown>
   emoji?: string | null
+  iconColor?: string | null
 }
 
 export interface NoteUpdateInput {
@@ -297,6 +303,7 @@ export interface NoteUpdateInput {
   headerTags?: HeaderTagEdit
   frontmatter?: Record<string, unknown>
   emoji?: string | null
+  iconColor?: string | null
 }
 
 export interface ApplyTemplateInput extends PlainChecklistsOption {
@@ -439,6 +446,12 @@ export interface NoteExternalChangeEvent {
   id: string
   path: string
   type: 'modified' | 'deleted'
+}
+
+export interface FolderConfigUpdatedEvent {
+  path: string
+  icon?: string | null
+  iconColor?: string | null
 }
 
 export interface ImportFilesResponse {
@@ -864,7 +877,9 @@ export const notesRpc = defineDomain({
     ),
     onTagsChanged: defineEvent<void>('notes:tags-changed'),
     onLinksChanged: defineEvent<NoteLinksChangedEvent>(NotesChannels.events.LINKS_CHANGED),
-    onFolderConfigUpdated: defineEvent<{ path: string }>(NotesChannels.events.FOLDER_CONFIG_UPDATED)
+    onFolderConfigUpdated: defineEvent<FolderConfigUpdatedEvent>(
+      NotesChannels.events.FOLDER_CONFIG_UPDATED
+    )
   }
 })
 

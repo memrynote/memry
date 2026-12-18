@@ -227,6 +227,31 @@ describe('syncNoteToCache', () => {
     )
   })
 
+  it('forwards explicit iconColor and leaves omitted iconColor undefined so partial callers do not clear it', () => {
+    vi.mocked(saveCanonicalNote).mockClear()
+    vi.mocked(publishProjectionEvent).mockClear()
+
+    syncNoteToCache(
+      createMockDb(),
+      { ...buildInput(), emoji: '🚀', iconColor: 'blue' },
+      { isNew: false }
+    )
+    expect(saveCanonicalNote).toHaveBeenLastCalledWith(
+      expect.anything(),
+      expect.objectContaining({ emoji: '🚀', iconColor: 'blue' })
+    )
+    expect(publishProjectionEvent).toHaveBeenLastCalledWith(
+      expect.objectContaining({ note: expect.objectContaining({ iconColor: 'blue' }) })
+    )
+
+    syncNoteToCache(createMockDb(), { ...buildInput(), emoji: '🚀' }, { isNew: false })
+    expect(vi.mocked(saveCanonicalNote).mock.calls.at(-1)?.[1].iconColor).toBeUndefined()
+    const lastEvent = vi.mocked(publishProjectionEvent).mock.calls.at(-1)?.[0] as
+      | { note: { iconColor?: string | null } }
+      | undefined
+    expect(lastEvent?.note.iconColor).toBeUndefined()
+  })
+
   it('publishes projection event with parsed content for search indexing', () => {
     const db = createMockDb()
     const input = buildInput({
@@ -257,6 +282,7 @@ describe('isRemoteApplySpelling', () => {
     modifiedAt: FIXED_ISO,
     fileSize: 1,
     emoji: null,
+    iconColor: null,
     localOnly: false
   }
 

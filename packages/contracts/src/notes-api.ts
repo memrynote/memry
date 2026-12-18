@@ -62,6 +62,7 @@ export interface Note {
   aliases: string[]
   wordCount: number
   emoji?: string | null // Emoji icon for visual identification
+  iconColor?: string | null
   /**
    * Absent on notes written by older app versions, which is read as `'note'`.
    * `'large-file'` means the file is too big, or holds too large a single block,
@@ -106,6 +107,7 @@ export interface NoteListItem {
   wordCount: number | null
   snippet?: string | null // First 200 chars of content — omitted when fields: 'tree'
   emoji?: string | null // Emoji icon for visual identification
+  iconColor?: string | null
   localOnly?: boolean
   /** Set on journal entries, which only `includeJournals` lists return. */
   journalDate?: string | null
@@ -181,6 +183,7 @@ export const NoteCreateSchema = z.object({
   template: z.string().optional(), // Template ID to use
   properties: z.record(z.string(), z.unknown()).optional(),
   emoji: z.string().nullable().optional(),
+  iconColor: z.string().nullable().optional(),
   ...PlainChecklistsOptionSchema.shape
 })
 
@@ -219,7 +222,8 @@ export const NoteUpdateSchema = z.object({
    */
   tags: z.array(z.string().max(50)).max(50).optional(),
   frontmatter: z.record(z.string(), z.unknown()).optional(), // Custom frontmatter fields; never `tags`
-  emoji: z.string().nullable().optional() // Emoji icon for visual identification
+  emoji: z.string().nullable().optional(), // Emoji icon for visual identification
+  iconColor: z.string().nullable().optional()
 })
 
 const PROPERTY_TYPE_ENUM = z.enum([
@@ -715,6 +719,7 @@ export interface SimilarNoteItem {
   title: string
   path: string
   emoji: string | null
+  iconColor?: string | null
   snippet: string | null
   /** Cosine similarity to the source note, 0..1. */
   similarity: number

@@ -17,8 +17,10 @@ export interface LinkCandidate {
   title: string
   /** Second line: a path, a project, a day — whatever identifies this one. */
   subtitle: string
-  /** The item's own icon, when it has one (notes only today). */
+  /** The item's own icon, when it has one (notes and folders). */
   emoji?: string | null
+  /** Background color id for the icon badge, when set. */
+  iconColor?: string | null
   /** Built up front so selecting a row never has to re-derive the link. */
   href: string
   /** For inbox rows, the item type that picks the row icon. */
@@ -65,7 +67,8 @@ export function candidatesFromSearch(results: readonly SearchResultItem[]): Link
         id: result.id,
         title: result.title,
         subtitle: metadata.path,
-        emoji: metadata.emoji
+        emoji: metadata.emoji,
+        iconColor: metadata.iconColor ?? null
       })
       if (candidate) out.push(candidate)
       continue
@@ -163,6 +166,7 @@ export function candidatesFromProjects(
 export interface FolderLike {
   path: string
   icon?: string | null
+  iconColor?: string | null
 }
 
 export function candidatesFromFolders(
@@ -183,7 +187,8 @@ export function candidatesFromFolders(
       // The leaf is the title, so the full path is what disambiguates two
       // folders that share a name.
       subtitle: folder.path,
-      emoji: folder.icon
+      emoji: folder.icon,
+      iconColor: folder.iconColor ?? null
     })
     if (candidate) out.push(candidate)
   }

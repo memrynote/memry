@@ -26,6 +26,7 @@ export interface TagItem {
   kind: 'note' | 'task' | 'inbox'
   title: string
   emoji: string | null
+  iconColor: string | null
   path: string | null
   tags: string[]
   container: string | null
@@ -61,6 +62,7 @@ function listNoteItems(indexDb: IndexDb, normalizedTag: string): TagItem[] {
       id: noteCache.id,
       title: noteCache.title,
       emoji: noteCache.emoji,
+      iconColor: noteCache.iconColor,
       path: noteCache.path,
       createdAt: noteCache.createdAt,
       modifiedAt: noteCache.modifiedAt,
@@ -88,6 +90,7 @@ function listNoteItems(indexDb: IndexDb, normalizedTag: string): TagItem[] {
     kind: 'note' as const,
     title: note.title,
     emoji: note.emoji ?? null,
+    iconColor: note.iconColor ?? null,
     path: note.path,
     tags: tagsByNoteId.get(note.id) ?? [],
     container: folderOf(note.path),
@@ -141,6 +144,7 @@ function listTaskItems(dataDb: DataDb, normalizedTag: string): TagItem[] {
     kind: 'task' as const,
     title: row.title,
     emoji: null,
+    iconColor: null,
     path: null,
     tags: tagsByTaskId.get(row.id) ?? [],
     container: row.projectName ?? null,
@@ -192,6 +196,7 @@ function listInboxItemsForTag(dataDb: DataDb, normalizedTag: string): TagItem[] 
     kind: 'inbox' as const,
     title: row.title,
     emoji: null,
+    iconColor: null,
     path: null,
     tags: tagsByItemId.get(row.id) ?? [],
     container: null,

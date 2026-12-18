@@ -75,7 +75,7 @@ export function useProjectWidgetHandlers({
     (noteId: string, icon: string | null) => {
       const failed = getI18n().getFixedT(null, 'notes')('phaseI.toasts.failedToUpdateIcon')
       void notesService
-        .update({ id: noteId, emoji: icon })
+        .update({ id: noteId, emoji: icon, ...(icon === null ? { iconColor: null } : {}) })
         .then((result) => {
           unwrapIpcResult(result, failed)
           hub.refresh()
@@ -83,6 +83,24 @@ export function useProjectWidgetHandlers({
         .catch((error: unknown) => {
           const message = extractErrorMessage(error, failed)
           log.error('Failed to set note icon', message)
+          toast.error(message)
+        })
+    },
+    [hub]
+  )
+
+  const handleNoteIconColorChange = useCallback(
+    (noteId: string, iconColor: string | null) => {
+      const failed = getI18n().getFixedT(null, 'notes')('phaseI.toasts.failedToUpdateIcon')
+      void notesService
+        .update({ id: noteId, iconColor })
+        .then((result) => {
+          unwrapIpcResult(result, failed)
+          hub.refresh()
+        })
+        .catch((error: unknown) => {
+          const message = extractErrorMessage(error, failed)
+          log.error('Failed to set note icon color', message)
           toast.error(message)
         })
     },
@@ -171,6 +189,7 @@ export function useProjectWidgetHandlers({
       onPriorityChange: (taskId, priority) => void updateTask(taskId, { priority }),
       onOpenNote: handleOpenNote,
       onNoteIconChange: handleNoteIconChange,
+      onNoteIconColorChange: handleNoteIconColorChange,
       onOpenFile: handleOpenNote,
       onOpenEvent: handleOpenEvent,
       onAddTask: () => onOpenProjectPage('tasks'),
@@ -186,6 +205,7 @@ export function useProjectWidgetHandlers({
       handleToggleComplete,
       handleOpenNote,
       handleNoteIconChange,
+      handleNoteIconColorChange,
       handleOpenEvent,
       handleAddNote,
       handleAddEvent

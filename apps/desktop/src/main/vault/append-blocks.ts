@@ -132,7 +132,8 @@ export async function appendBlocksToNote(
       createdAt: toIso(target.createdAt),
       modifiedAt: now,
       localOnly: target.localOnly ?? false,
-      emoji: target.emoji ?? null
+      emoji: target.emoji ?? null,
+      iconColor: target.iconColor ?? null
     },
     { isNew: false }
   )

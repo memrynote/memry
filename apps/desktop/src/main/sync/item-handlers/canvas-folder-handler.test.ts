@@ -329,12 +329,82 @@ describe('canvasFolderHandler', () => {
     expect(row('cvf_gone')?.clock).toBeNull()
   })
 
-  it('builds a push payload carrying path and icon', () => {
-    seedRow({ id: 'cvf_work', path: 'Work', icon: '🎨', clock: { deviceA: 1 } })
+  it('builds a push payload carrying path, icon, and iconColor', () => {
+    seedRow({
+      id: 'cvf_work',
+      path: 'Work',
+      icon: '🎨',
+      iconColor: 'emerald',
+      clock: { deviceA: 1 }
+    })
 
     const json = canvasFolderHandler.buildPushPayload(db, 'cvf_work', 'deviceA', 'update')
 
     expect(json).not.toBeNull()
-    expect(JSON.parse(json!)).toMatchObject({ path: 'Work', icon: '🎨', vaultId: VAULT_ID })
+    expect(JSON.parse(json!)).toMatchObject({
+      path: 'Work',
+      icon: '🎨',
+      iconColor: 'emerald',
+      vaultId: VAULT_ID
+    })
+  })
+
+  it.each([
+    { label: 'absent (older peer)', patch: {}, expected: 'orange' },
+    { label: 'explicit null', patch: { iconColor: null }, expected: null },
+    { label: 'known color', patch: { iconColor: 'blue' }, expected: 'blue' },
+    {
+      label: 'unknown future color',
+      patch: { iconColor: 'future-ultraviolet' },
+      expected: 'future-ultraviolet'
+    }
+  ])(
+    'honors §13.4 for iconColor when remote update has iconColor $label',
+    ({ patch, expected }) => {
+      seedRow({
+        id: 'cvf_work',
+        path: 'Work',
+        icon: '📁',
+        iconColor: 'orange',
+        clock: { deviceA: 1 }
+      })
+
+      const result = canvasFolderHandler.applyUpsert(
+        ctx(),
+        'cvf_work',
+        { vaultId: VAULT_ID, path: 'Work', icon: '🎨', ...patch },
+        { deviceA: 2 }
+      )
+
+      expect(result).toBe('applied')
+      expect(row('cvf_work')?.iconColor).toBe(expected)
+    }
+  )
+
+  it('clears iconColor when a remote update explicitly clears icon to null without iconColor', () => {
+    seedRow({
+      id: 'cvf_work',
+      path: 'Work',
+      icon: '📁',
+      iconColor: 'orange',
+      clock: { deviceA: 1 }
+    })
+
+    const result = canvasFolderHandler.applyUpsert(
+      ctx(),
+      'cvf_work',
+      { vaultId: VAULT_ID, path: 'Work', icon: null },
+      { deviceA: 2 }
+    )
+
+    expect(result).toBe('applied')
+    expect(row('cvf_work')?.icon).toBeNull()
+    expect(row('cvf_work')?.iconColor).toBeNull()
+    expect(emit).toHaveBeenCalledWith(
+      'canvasFolder:updated',
+      expect.objectContaining({
+        folder: expect.objectContaining({ id: 'cvf_work', icon: null, iconColor: null })
+      })
+    )
   })
 })

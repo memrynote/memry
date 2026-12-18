@@ -116,6 +116,8 @@ export interface Tab {
   icon: string
   /** Emoji icon (overrides icon for notes) */
   emoji?: string | null
+  /** Pastel background color ID for note/folder/canvas icons */
+  iconColor?: string | null
   /** Route/path for navigation */
   path: string
   /** ID of note/project/journal if applicable */
@@ -167,6 +169,7 @@ export type TabContentSnapshot = Pick<
   | 'title'
   | 'icon'
   | 'emoji'
+  | 'iconColor'
   | 'path'
   | 'entityId'
   | 'scrollPosition'
@@ -359,6 +362,10 @@ export type TabAction =
   | { type: 'SET_TAB_DELETED'; payload: { tabId: string; groupId: string; isDeleted: boolean } }
   | { type: 'UPDATE_TAB_TITLE'; payload: { tabId: string; groupId: string; title: string } }
   | {
+      type: 'UPDATE_TAB_ICON'
+      payload: { tabId: string; groupId: string; emoji?: string | null; iconColor?: string | null }
+    }
+  | {
       type: 'SET_TAB_ENTITY'
       payload: { tabId: string; groupId: string; entityId: string; path: string }
     }
@@ -456,6 +463,8 @@ export interface SidebarItem {
   icon?: string
   /** Emoji icon (overrides icon for notes) */
   emoji?: string | null
+  /** Pastel background color ID for note/folder/canvas icons */
+  iconColor?: string | null
   /** Route/path for navigation */
   path: string
   /** Entity ID for notes/projects/journals */

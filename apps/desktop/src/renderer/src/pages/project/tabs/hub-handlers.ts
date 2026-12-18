@@ -15,6 +15,7 @@ export interface HubHandlers {
   onPriorityChange: (taskId: string, priority: Priority) => void
   onOpenNote: (noteId: string) => void
   onNoteIconChange: (noteId: string, icon: string | null) => void
+  onNoteIconColorChange?: (noteId: string, iconColor: string | null) => void
   onOpenFile: (fileId: string) => void
   onOpenEvent: (event: ProjectLinkedEvent) => void
   onAddTask: () => void

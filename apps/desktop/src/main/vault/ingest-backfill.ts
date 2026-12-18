@@ -234,7 +234,8 @@ async function backfillNote(
       createdAt: cached.createdAt,
       modifiedAt: parsed.modified,
       localOnly: cached.localOnly ?? false,
-      emoji: cached.emoji ?? null
+      emoji: cached.emoji ?? null,
+      iconColor: cached.iconColor ?? null
     },
     { isNew: false }
   )
@@ -337,6 +338,7 @@ async function backfillLargeFile(
     modifiedAt: modifiedAt.toISOString(),
     localOnly: cached.localOnly ?? false,
     emoji: cached.emoji ?? null,
+    iconColor: cached.iconColor ?? null,
     wordCount: scan.wordCount,
     characterCount: scan.characterCount,
     contentHash: baselineAfterRead(cached, scan.contentHash),

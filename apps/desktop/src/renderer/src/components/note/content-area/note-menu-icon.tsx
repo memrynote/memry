@@ -10,17 +10,22 @@ import { NoteIconDisplay } from '@/lib/render-note-icon'
  */
 export function NoteMenuIcon({
   icon,
+  iconColor,
   className
 }: {
   icon?: string | null
+  iconColor?: string | null
   className?: string
 }): ReactNode {
   const box = cn('size-[18px] shrink-0', className)
   if (icon) {
     return (
-      <span className={cn(box, 'inline-flex items-center justify-center text-base leading-none')}>
-        <NoteIconDisplay value={icon} />
-      </span>
+      <NoteIconDisplay
+        value={icon}
+        badge
+        iconColor={iconColor}
+        badgeClassName={cn('size-[18px] rounded-[5px] text-[11px]', className)}
+      />
     )
   }
   return <FileText className={cn(box, 'text-text-secondary')} aria-hidden />

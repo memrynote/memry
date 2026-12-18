@@ -184,6 +184,7 @@ export function getSimilarNotes(
           title: noteCache.title,
           path: noteCache.path,
           emoji: noteCache.emoji,
+          iconColor: noteCache.iconColor,
           snippet: noteCache.snippet
         })
         .from(noteCache)
@@ -207,6 +208,7 @@ export function getSimilarNotes(
         title: row.title,
         path: row.path,
         emoji: row.emoji ?? null,
+        iconColor: row.iconColor ?? null,
         snippet: row.snippet ?? null,
         similarity: Math.min(1, hit.similarity)
       })

@@ -149,7 +149,7 @@ export function registerCanvasFolderHandlers(): void {
       async (input): Promise<CanvasFolderMutationResponse> => {
         const { db, vaultId } = getCanvasContext()
         const folder = await withTranslatedFolderError(() =>
-          setCanvasFolderIcon(db, vaultId, input.path, input.icon)
+          setCanvasFolderIcon(db, vaultId, input.path, input.icon, input.iconColor)
         )
         if (!folder) return { folder: null }
         broadcastToAllWindows(CanvasFolderChannels.events.UPDATED, { folder })

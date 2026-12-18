@@ -77,6 +77,7 @@ export interface CanvasRowProps {
   onRename: (canvas: CanvasSummary) => void
   onDuplicate: (canvas: CanvasSummary) => void
   onSetIcon: (canvas: CanvasSummary, icon: string | null) => void
+  onSetIconColor?: (canvas: CanvasSummary, iconColor: string | null) => void
   onMove: (canvas: CanvasSummary, folder: string | null) => void
   onOpenExternal: (canvas: CanvasSummary) => void
   onRevealInFinder: (canvas: CanvasSummary) => void
@@ -97,6 +98,7 @@ export function CanvasRow({
   onRename,
   onDuplicate,
   onSetIcon,
+  onSetIconColor,
   onMove,
   onOpenExternal,
   onRevealInFinder,
@@ -306,12 +308,16 @@ export function CanvasRow({
               leading={CANVAS_ICON_SPACER}
               hasIcon={!!canvas.icon}
               onIconChange={(icon) => onSetIcon(canvas, icon)}
+              allowColor={Boolean(onSetIconColor)}
+              currentIcon={canvas.icon}
+              iconColor={canvas.iconColor}
+              onColorChange={onSetIconColor ? (color) => onSetIconColor(canvas, color) : undefined}
               ariaLabel={t('canvas.actions.setIcon')}
               pickerOpen={menus.pickerOpen}
               onPickerOpenChange={menus.setPickerOpen}
             >
               {canvas.icon ? (
-                <NoteIconDisplay value={canvas.icon} />
+                <NoteIconDisplay value={canvas.icon} badge iconColor={canvas.iconColor} />
               ) : (
                 <PenTool className="h-4 w-4 text-sidebar-foreground" />
               )}

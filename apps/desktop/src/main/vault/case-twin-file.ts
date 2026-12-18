@@ -364,7 +364,8 @@ function planLeave(
         createdAt: cached.createdAt,
         modifiedAt: cached.modifiedAt,
         localOnly: cached.localOnly ?? false,
-        emoji: cached.emoji ?? null
+        emoji: cached.emoji ?? null,
+        iconColor: cached.iconColor ?? null
       },
       { isNew: false, source: 'sync' }
     )

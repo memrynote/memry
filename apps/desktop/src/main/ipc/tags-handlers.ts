@@ -117,6 +117,7 @@ function toTagNoteItem(
     isPinned: boolean
     pinnedAt: string | null
     emoji?: string | null
+    iconColor?: string | null
   },
   tags: string[]
 ): TagNoteItem {
@@ -130,7 +131,8 @@ function toTagNoteItem(
     wordCount: note.wordCount ?? 0,
     isPinned: note.isPinned,
     pinnedAt: note.pinnedAt,
-    emoji: note.emoji
+    emoji: note.emoji,
+    iconColor: note.iconColor
   }
 }
 

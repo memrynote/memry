@@ -170,9 +170,12 @@ export function CalendarEventNotes({
                 className="flex w-full min-w-0 items-center gap-2 rounded-md px-1.5 py-1 text-start text-[13px]/5 text-foreground outline-none hover:bg-accent focus-visible:ring-1 focus-visible:ring-(--tint-ring)"
               >
                 {note.emoji ? (
-                  <span className="size-3.5 shrink-0 text-xs leading-none" aria-hidden>
-                    <NoteIconDisplay value={note.emoji} />
-                  </span>
+                  <NoteIconDisplay
+                    value={note.emoji}
+                    badge
+                    iconColor={note.iconColor}
+                    badgeClassName="size-[18px] rounded-[5px] text-[11px]"
+                  />
                 ) : (
                   <FileText className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
                 )}

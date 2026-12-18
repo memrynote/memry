@@ -11,7 +11,7 @@ reach, with each argument's type, whether it is required, the values it takes, a
 with the reply a running Memry gave. It is written for agents and the people who set them up, so an
 agent never has to read the app's own files to find out how to call it.
 
-**Describes Memry `2026.1217.1`.** A version ending in `+main` means the reference
+**Describes Memry `2026.1217.1+main`.** A version ending in `+main` means the reference
 was regenerated from the source after that release, and the next release ships it. The reference
 is generated from the schemas Memry checks every call against, the same schemas behind
 `vault_desktop_describe` and the `VALIDATION` errors, and is regenerated for each release.
@@ -10495,6 +10495,7 @@ Create a note from markdown, in a folder, with tags and properties.
 | `input.template`        | `string`              | no       |                                  |                                                                                                              |
 | `input.properties`      | `Record<string, any>` | no       |                                  |                                                                                                              |
 | `input.emoji`           | `string \| null`      | no       |                                  |                                                                                                              |
+| `input.iconColor`       | `string \| null`      | no       |                                  |                                                                                                              |
 | `input.plainChecklists` | `boolean`             | no       |                                  | Set by memrynote on every agent call from the owner's agent checklist setting; a value you pass is replaced. |
 
 Example call:
@@ -10562,6 +10563,7 @@ Change a note’s title, content, tags, properties or emoji.
 | `input.tags`                     | `string[]`            | no       | max items `50`                   |
 | `input.frontmatter`              | `Record<string, any>` | no       |                                  |
 | `input.emoji`                    | `string \| null`      | no       |                                  |
+| `input.iconColor`                | `string \| null`      | no       |                                  |
 
 Example call:
 
@@ -11320,13 +11322,14 @@ Change a folder’s settings, such as its icon and default template.
 
 `notes.setFolderConfig(folderPath, config)` through `vault_desktop_write`; needs approval.
 
-| Argument          | Type             | Required | Allowed values |
-| ----------------- | ---------------- | -------- | -------------- |
-| `folderPath`      | `string`         | yes      |                |
-| `config`          | `object`         | yes      |                |
-| `config.icon`     | `string \| null` | no       |                |
-| `config.template` | `string`         | no       |                |
-| `config.inherit`  | `boolean`        | no       | default `true` |
+| Argument           | Type             | Required | Allowed values |
+| ------------------ | ---------------- | -------- | -------------- |
+| `folderPath`       | `string`         | yes      |                |
+| `config`           | `object`         | yes      |                |
+| `config.icon`      | `string \| null` | no       |                |
+| `config.iconColor` | `string \| null` | no       |                |
+| `config.template`  | `string`         | no       |                |
+| `config.inherit`   | `boolean`        | no       | default `true` |
 
 Example call:
 
@@ -18829,6 +18832,7 @@ Create an empty canvas.
 | `input.scene`       | `string`         | no       |                |
 | `input.folder`      | `string \| null` | no       |                |
 | `input.icon`        | `string \| null` | no       |                |
+| `input.iconColor`   | `string \| null` | no       |                |
 | `input.ownerNoteId` | `string \| null` | no       |                |
 
 Example call:

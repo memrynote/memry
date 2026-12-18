@@ -14,6 +14,8 @@ const LazyEmojiPicker = lazy(async () => ({
 export interface NoteTitleProps {
   noteId?: string
   emoji: string | null
+  /** Pastel background color ID for the note's icon badge */
+  iconColor?: string | null
   title: string
   placeholder?: string
   onTitleChange: (title: string) => void
@@ -27,6 +29,8 @@ export interface NoteTitleProps {
    * show nothing — the note page never offers a default placeholder glyph.
    */
   onIconChange?: (icon: string | null) => void
+  /** Persist a new pastel badge color ID, or `null` for default gray. */
+  onIconColorChange?: (color: string | null) => void
   /** See `TitleInput`'s `fresh`. */
   fresh?: boolean
   onFreshEnd?: () => void
@@ -35,6 +39,7 @@ export interface NoteTitleProps {
 export function NoteTitle({
   noteId,
   emoji,
+  iconColor,
   title,
   placeholder,
   onTitleChange,
@@ -42,19 +47,23 @@ export function NoteTitle({
   disabled = false,
   inputRef,
   onIconChange,
+  onIconColorChange,
   fresh,
   onFreshEnd
 }: NoteTitleProps) {
   const { t } = useT('notes')
   const [pickerOpen, setPickerOpen] = useState(false)
   const identity = useOptionalObjectIdentity(noteId)
+  const allowColor = Boolean(onIconColorChange)
 
   const handleIconSelect = useCallback(
     (value: string) => {
       onIconChange?.(value)
-      setPickerOpen(false)
+      if (!allowColor) {
+        setPickerOpen(false)
+      }
     },
-    [onIconChange]
+    [allowColor, onIconChange]
   )
 
   const handleIconRemove = useCallback(() => {
@@ -62,15 +71,15 @@ export function NoteTitle({
     setPickerOpen(false)
   }, [onIconChange])
 
-  // No resting fill: emoji and library icons render bare, and a custom image
-  // fills the whole tile, clipped to its squircle.
   const iconBoxClass =
     'flex items-center justify-center shrink-0 size-14 rounded-xl overflow-hidden'
   const icon = emoji ? (
     <NoteIconDisplay
       value={emoji}
-      className="text-[28px] leading-8"
-      customIconClassName="size-14 object-cover"
+      badge
+      iconColor={iconColor}
+      badgeClassName="size-14 rounded-xl text-[32px]"
+      customIconClassName="size-10 object-contain"
     />
   ) : null
 
@@ -106,6 +115,10 @@ export function NoteTitle({
                   onSelect={handleIconSelect}
                   onRemove={handleIconRemove}
                   hasEmoji
+                  allowColor={allowColor}
+                  currentIcon={emoji}
+                  iconColor={iconColor}
+                  onColorChange={onIconColorChange}
                 />
               </Suspense>
             </PopoverContent>

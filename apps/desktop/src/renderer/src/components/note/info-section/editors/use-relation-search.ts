@@ -21,6 +21,10 @@ export interface RelationSearchResult {
   title: string
   /** Overrides the group's kind: the events group mixes native and external events. */
   kind?: RelationKind
+  /** Note or canvas custom icon/emoji, if set. */
+  icon?: string | null
+  /** Background color id for the icon badge, if set. */
+  iconColor?: string | null
   /** Events only. A recurring event's occurrences share a title, so the picker shows the date. */
   startAt?: string
   /** Journals only: a day nobody has written yet, offered as a ghost. */
@@ -90,9 +94,18 @@ export function useRelationSearch(query: string): RelationSearchState {
         ([response, dayMatch]) => {
           if (cancelled) return
           setNotes(
-            response.results
-              .filter((r) => r.metadata.type === 'note')
-              .map((r) => ({ id: r.id, title: r.title }))
+            response.results.flatMap((r) =>
+              r.metadata.type === 'note'
+                ? [
+                    {
+                      id: r.id,
+                      title: r.title,
+                      icon: r.metadata.emoji ?? null,
+                      iconColor: r.metadata.iconColor ?? null
+                    }
+                  ]
+                : []
+            )
           )
           setTasks(
             response.results
@@ -159,7 +172,12 @@ export function useRelationSearch(query: string): RelationSearchState {
               response.canvases
                 .filter((c) => (c.title ?? '').toLowerCase().includes(lowered))
                 .slice(0, CANVAS_RESULT_LIMIT)
-                .map((c) => ({ id: c.id, title: c.title ?? '' }))
+                .map((c) => ({
+                  id: c.id,
+                  title: c.title ?? '',
+                  icon: c.icon ?? null,
+                  iconColor: c.iconColor ?? null
+                }))
             )
           },
           (err: unknown) => {

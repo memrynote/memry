@@ -44,6 +44,7 @@ export interface CanvasSummary {
   /** Path relative to `canvases/`, forward-slashed. Null means the root. */
   folder: string | null
   icon: string | null
+  iconColor?: string | null
   /**
    * The document could not be read — a pre-file legacy row whose encrypted
    * snapshot this device holds no key for, or a file moved/deleted outside the
@@ -96,6 +97,7 @@ export const CanvasCreateSchema = z.object({
   /** Path relative to `canvases/`, forward-slashed. Null/absent is the root. */
   folder: z.string().nullable().optional(),
   icon: z.string().nullable().optional(),
+  iconColor: z.string().nullable().optional(),
   /** See `CanvasSummary.ownerNoteId`. Absent/null creates a free-standing canvas. */
   ownerNoteId: z.string().min(1).nullable().optional()
 })
@@ -111,6 +113,7 @@ export const CanvasUpdateSchema = z.object({
    */
   folder: z.string().nullable().optional(),
   icon: z.string().nullable().optional(),
+  iconColor: z.string().nullable().optional(),
   entityRefs: z.array(CanvasEntityRefSchema).optional(),
   /**
    * Optimistic concurrency guard. When present the store compares it against

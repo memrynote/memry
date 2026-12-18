@@ -294,9 +294,30 @@ describe('property usage across notes', () => {
       ])
     )
     expect(listNotesWithProperty(db, 'rating')).toEqual([
-      { id: 'movie', title: 'Arrival', path: 'notes/movie.md', emoji: null, mismatch: true },
-      { id: 'empty', title: 'Draft', path: 'notes/empty.md', emoji: null, mismatch: false },
-      { id: 'book', title: 'Dune', path: 'notes/book.md', emoji: null, mismatch: false }
+      {
+        id: 'movie',
+        title: 'Arrival',
+        path: 'notes/movie.md',
+        emoji: null,
+        iconColor: null,
+        mismatch: true
+      },
+      {
+        id: 'empty',
+        title: 'Draft',
+        path: 'notes/empty.md',
+        emoji: null,
+        iconColor: null,
+        mismatch: false
+      },
+      {
+        id: 'book',
+        title: 'Dune',
+        path: 'notes/book.md',
+        emoji: null,
+        iconColor: null,
+        mismatch: false
+      }
     ])
   })
 

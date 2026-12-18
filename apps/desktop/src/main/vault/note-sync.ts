@@ -123,6 +123,7 @@ export interface CanonicalNoteRef {
    */
   sharesFile: boolean
   emoji: string | null
+  iconColor: string | null
   localOnly: boolean
 }
 
@@ -206,6 +207,7 @@ export function findCanonicalNoteForFile(
         modifiedAt: row.modifiedAt,
         fileSize: row.fileSize,
         emoji: row.emoji,
+        iconColor: row.iconColor,
         localOnly: row.localOnly
       }
     : null
@@ -296,6 +298,8 @@ export interface NoteSyncInput {
   localOnly?: boolean
   /** Emoji icon (sidecar-only state) */
   emoji?: string | null
+  /** Icon badge background color id (sidecar-only state) */
+  iconColor?: string | null
 }
 
 /**
@@ -323,6 +327,8 @@ export interface NoteMetadata {
   date: string | null
   /** Emoji icon from frontmatter */
   emoji: string | null
+  /** Icon badge background color id (sidecar-only state; undefined preserves existing) */
+  iconColor?: string | null
   /** Raw `cover` frontmatter value when it is a cover, else null */
   cover: string | null
   /** Hash of the parsed frontmatter, `note_cache.frontmatter_hash` */
@@ -370,6 +376,7 @@ export function extractNoteMetadata(input: NoteSyncInput): NoteMetadata {
   const contentHash = input.contentHash ?? generateContentHash(fileContent)
   const date = extractDateFromPath(path)
   const emoji = input.emoji ?? null
+  const iconColor = input.iconColor
   const rawCover = frontmatter[COVER_FRONTMATTER_KEY]
   const cover = isCoverValue(rawCover) ? rawCover : null
   // What the file parses to, not the caller's object: a writer can hand over a
@@ -392,6 +399,7 @@ export function extractNoteMetadata(input: NoteSyncInput): NoteMetadata {
     contentHash,
     date,
     emoji,
+    iconColor,
     cover,
     frontmatterHash
   }
@@ -437,6 +445,7 @@ export function persistNoteToCache(
     contentHash,
     date,
     emoji,
+    iconColor,
     cover,
     frontmatterHash
   } = metadata
@@ -447,6 +456,7 @@ export function persistNoteToCache(
       path,
       title,
       emoji,
+      iconColor,
       localOnly: localOnly ?? false,
       journalDate: date,
       properties,
@@ -469,6 +479,7 @@ export function persistNoteToCache(
     snippet,
     date,
     emoji,
+    iconColor,
     cover,
     frontmatterHash,
     createdAt,
@@ -508,6 +519,7 @@ export interface NoteStatSyncInput {
   fileSize: number
   localOnly?: boolean
   emoji?: string | null
+  iconColor?: string | null
 }
 
 export interface NoteStatSyncOptions {
@@ -536,6 +548,7 @@ function persistNoteStat(
   const { id, path, title, createdAt, modifiedAt, fileSize } = input
   const localOnly = input.localOnly ?? false
   const emoji = input.emoji ?? null
+  const iconColor = input.iconColor
   const date = extractDateFromPath(path)
 
   if (options.isNew) {
@@ -544,6 +557,7 @@ function persistNoteStat(
       path,
       title,
       emoji,
+      iconColor,
       localOnly,
       journalDate: date,
       createdAt,
@@ -569,6 +583,7 @@ function persistNoteStat(
     snippet: null,
     date,
     emoji,
+    iconColor,
     createdAt,
     modifiedAt,
     parsedContent: null,
@@ -633,6 +648,7 @@ export interface LargeFileBodySyncInput {
   modifiedAt: string
   localOnly?: boolean
   emoji?: string | null
+  iconColor?: string | null
   wordCount: number
   characterCount: number
   contentHash: string
@@ -643,6 +659,7 @@ export function syncLargeFileBodyToCache(_db: IndexDb, input: LargeFileBodySyncI
   const { id, path, title, createdAt, modifiedAt, wordCount, characterCount, contentHash } = input
   const localOnly = input.localOnly ?? false
   const emoji = input.emoji ?? null
+  const iconColor = input.iconColor
   const date = extractDateFromPath(path)
 
   syncCanonicalMetadata({
@@ -650,6 +667,7 @@ export function syncLargeFileBodyToCache(_db: IndexDb, input: LargeFileBodySyncI
     path,
     title,
     emoji,
+    iconColor,
     localOnly,
     journalDate: date,
     createdAt,
@@ -669,6 +687,7 @@ export function syncLargeFileBodyToCache(_db: IndexDb, input: LargeFileBodySyncI
     snippet: createSnippet(input.indexedHead),
     date,
     emoji,
+    iconColor,
     createdAt,
     modifiedAt,
     parsedContent: input.indexedHead,
