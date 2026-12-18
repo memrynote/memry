@@ -20,7 +20,7 @@ use std::sync::{LazyLock, Mutex};
 use memry_core::api::vault::Vault;
 use serde_json::{Map, Value};
 
-use super::{ConfigError, Stamp, config_path, open_config, read_object, update};
+use super::{ConfigError, Stamp, config_path, open_config, read_object, try_update};
 use crate::vault::layout::DEFAULT_EXCLUDE_PATTERNS;
 
 /// The vault settings, in the `VaultConfig` shape of `packages/contracts/src/vault-api.ts`.
@@ -55,6 +55,7 @@ impl Default for VaultConfig {
 struct Parsed {
     config: VaultConfig,
     listed: bool,
+    observed_sidebar: Option<bool>,
 }
 
 impl VaultConfig {
@@ -77,20 +78,22 @@ impl VaultConfig {
                     .map(str::to_owned)
                     .collect()
             });
+        let observed_sidebar = match map.get("journalShowInSidebar") {
+            None => Some(default.journal_show_in_sidebar),
+            Some(value) => value.as_bool(),
+        };
         let config = Self {
             exclude_patterns: listed.clone().unwrap_or(default.exclude_patterns),
             default_note_folder: text("defaultNoteFolder", default.default_note_folder),
             journal_folder: text("journalFolder", default.journal_folder),
             journal_date_format: text("journalDateFormat", default.journal_date_format),
             attachments_folder: text("attachmentsFolder", default.attachments_folder),
-            journal_show_in_sidebar: map
-                .get("journalShowInSidebar")
-                .and_then(Value::as_bool)
-                .unwrap_or(default.journal_show_in_sidebar),
+            journal_show_in_sidebar: observed_sidebar.unwrap_or(default.journal_show_in_sidebar),
         };
         Parsed {
             config,
             listed: listed.is_some(),
+            observed_sidebar,
         }
     }
 
@@ -202,13 +205,16 @@ fn kept(path: &Path, mut config: VaultConfig) -> VaultConfig {
     config
 }
 
-/// The config of the parsed file at `path`: its patterns when it lists them, and they are
-/// known from now on; else the kept ones.
-fn resolve(path: &Path, parsed: Parsed) -> VaultConfig {
+/// While the desktop watches a vault, only open and rewatch can replace the fallback.
+/// A strict read or a write of another field can also see an unapplied external list.
+fn resolve(vault: &Path, parsed: Parsed) -> VaultConfig {
+    let path = config_path(vault);
     if !parsed.listed {
-        return kept(path, parsed.config);
+        return kept(&path, parsed.config);
     }
-    known_excludes().insert(path.to_path_buf(), parsed.config.exclude_patterns.clone());
+    if super::settings::presentation::applied(vault).is_none() {
+        known_excludes().insert(path, parsed.config.exclude_patterns.clone());
+    }
     parsed.config
 }
 
@@ -218,7 +224,7 @@ pub fn read_vault_config(vault: &Path) -> VaultConfig {
     let path = config_path(vault);
     match read(vault) {
         Read::Missing => kept(&path, VaultConfig::default()),
-        Read::Parsed(parsed) => resolve(&path, parsed),
+        Read::Parsed(parsed) => resolve(vault, parsed),
         Read::Unusable(message) => {
             warn_once(&path, &message);
             kept(&path, VaultConfig::default())
@@ -229,11 +235,47 @@ pub fn read_vault_config(vault: &Path) -> VaultConfig {
 /// [`read_vault_config`] that tells an unusable file (`Err`, with why) from a missing one (the
 /// defaults), for a caller that must not act on defaults standing in for the user's settings.
 pub fn read_vault_config_strict(vault: &Path) -> Result<VaultConfig, String> {
-    let path = config_path(vault);
+    read_for_update(vault).map(|(settings, _)| settings)
+}
+
+/// An explicit save must persist even a matching fallback when the file has no list.
+pub(super) fn read_for_update(vault: &Path) -> Result<(VaultConfig, bool), String> {
     match read(vault) {
-        Read::Missing => Ok(kept(&path, VaultConfig::default())),
-        Read::Parsed(parsed) => Ok(resolve(&path, parsed)),
+        Read::Missing => Ok((kept(&config_path(vault), VaultConfig::default()), false)),
+        Read::Parsed(parsed) => {
+            let listed = parsed.listed;
+            Ok((resolve(vault, parsed), listed))
+        }
         Read::Unusable(message) => Err(message),
+    }
+}
+
+pub(super) fn watched_patterns(vault: &Path) -> Vec<String> {
+    known_excludes()
+        .get(&config_path(vault))
+        .cloned()
+        .unwrap_or_else(|| VaultConfig::default().exclude_patterns)
+}
+
+/// Seed the snapshot with the excludes already applied at open, not a new disk list.
+pub(super) fn presentation_base(vault: &Path) -> VaultConfig {
+    let config = match read(vault) {
+        Read::Parsed(parsed) => parsed.config,
+        Read::Missing | Read::Unusable(_) => VaultConfig::default(),
+    };
+    kept(&config_path(vault), config)
+}
+
+/// An observation never calls `resolve`: an external list is not an instruction to change
+/// the open vault's remembered excludes. Only a valid object can reset a removed key.
+pub(super) fn observe_sidebar(vault: &Path) -> Option<bool> {
+    match read(vault) {
+        Read::Parsed(parsed) => parsed.observed_sidebar,
+        Read::Missing => None,
+        Read::Unusable(_) => {
+            tracing::warn!(scope = "vault", "ignoring an unreadable sidebar config");
+            None
+        }
     }
 }
 
@@ -254,7 +296,9 @@ pub fn applied_exclude_patterns(vault: &Path, core: &Vault) -> Vec<String> {
                      to the ones remembered before"
                 );
             }
-            resolve(&path, parsed).exclude_patterns
+            let patterns = parsed.config.exclude_patterns;
+            known_excludes().insert(path, patterns.clone());
+            patterns
         }
         read => {
             if let Read::Unusable(message) = &read {
@@ -326,7 +370,16 @@ pub fn write_vault_config(
     vault: &Path,
     patch: &VaultConfigPatch,
 ) -> Result<VaultConfig, ConfigError> {
-    let parsed = update(vault, |map| {
+    write_checked(vault, patch, |_| Ok(()))
+}
+
+pub(super) fn write_checked(
+    vault: &Path,
+    patch: &VaultConfigPatch,
+    check: impl FnOnce(&VaultConfig) -> Result<(), ConfigError>,
+) -> Result<VaultConfig, ConfigError> {
+    let parsed = try_update(vault, |map| {
+        check(&VaultConfig::from_map(map).config)?;
         let mut set = |key: &str, value: Value| {
             map.insert(key.to_owned(), value);
         };
@@ -348,7 +401,7 @@ pub fn write_vault_config(
         if let Some(v) = patch.journal_show_in_sidebar {
             set("journalShowInSidebar", v.into());
         }
-        VaultConfig::from_map(map)
+        Ok(VaultConfig::from_map(map))
     })?;
-    Ok(resolve(&config_path(vault), parsed))
+    Ok(resolve(vault, parsed))
 }

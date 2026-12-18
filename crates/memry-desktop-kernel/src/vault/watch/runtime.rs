@@ -30,6 +30,7 @@ use super::gone::is_vault_reachable;
 use super::handle::{Gate, Msg, NewFiles, WatchHandle};
 use super::reconcile::Reconciler;
 use super::safety::{SafetyNet, Tuning};
+use crate::vault::config::CONFIG_REL;
 
 /// Messages queued between the OS callback and the worker.
 pub const CHANNEL_CAPACITY: usize = 65_536;
@@ -485,7 +486,11 @@ impl Worker {
             {
                 self.rescan(true);
             }
-            let due = debounce.due(now);
+            let mut due = debounce.due(now);
+            if let Some(i) = due.iter().position(|p| p == CONFIG_REL) {
+                due.remove(i);
+                (self.sink)(VaultEvent::ConfigTouched);
+            }
             if !due.is_empty() {
                 self.reconciler.batch(due, now);
             }

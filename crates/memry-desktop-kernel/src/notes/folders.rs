@@ -33,7 +33,7 @@ use super::service::NotesService;
 use crate::locks::Locks;
 use crate::session::OpenVault;
 use crate::shell::file_open::Resolution;
-use crate::vault::config::read_vault_config;
+use crate::vault::config::settings::vault_settings;
 use crate::vault::folder_file::{self, FolderConfigView, FolderFile, FolderFileError};
 use crate::vault::layout::{ATTACHMENTS_DIR, CANVAS_DIR};
 use crate::vault::path_key::folded_key;
@@ -115,7 +115,7 @@ fn recorded_icon(open: &OpenVault, folder: &str) -> Result<Option<Option<String>
 /// of each exclude pattern by their first segment, and the journal folder's subtree unless the
 /// journal is shown in the sidebar.
 pub(super) fn tree_filter(root: &Path) -> impl Fn(&str) -> bool {
-    let config = read_vault_config(root);
+    let config = vault_settings(Some(root));
     let hidden: Vec<String> = [ATTACHMENTS_DIR.to_owned(), CANVAS_DIR.to_owned()]
         .into_iter()
         .chain(config.exclude_patterns)

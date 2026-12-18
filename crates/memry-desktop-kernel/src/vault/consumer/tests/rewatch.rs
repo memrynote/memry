@@ -2,15 +2,73 @@
 //! Step 13m-7b-3) against the close of its vault: a close never leaves an open behind, and a
 //! restart that could not start the watcher is tried again by the next.
 
+use std::fs;
 use std::time::Duration;
 
 use super::late_close::{Gate, WAIT, eventually, two_with};
 use crate::session::OpenSource;
 #[cfg(unix)]
 use crate::vault::config::settings::{SettingsError, update_vault_settings};
-#[cfg(unix)]
-use crate::vault::config::{VaultConfigPatch, read_vault_config};
+use crate::vault::config::settings::{presentation, update_vault_settings_checked, vault_settings};
+use crate::vault::config::{VaultConfigPatch, config_path, read_vault_config};
 use crate::vault::consumer::{Applied, Hold};
+use crate::vault::journal_rename::ChangeStep;
+
+#[test]
+fn replacement_during_rewatch_keeps_readers_on_the_applied_excludes() {
+    let t = two_with(WAIT);
+    let _changes = presentation::subscribe(&t.session, &t.tier);
+    fs::create_dir_all(t.b.join(".memry")).unwrap();
+    fs::create_dir(t.b.join("Private")).unwrap();
+    let path = config_path(&t.b);
+    fs::write(&path, r#"{"excludePatterns":["Archive"]}"#).unwrap();
+    let opened = t.session.open(&t.b, OpenSource::Select).unwrap();
+    let vault = &opened.vault.vault;
+    assert_eq!(vault_settings(Some(&t.b)).exclude_patterns, ["Archive"]);
+    let mut heard = None;
+    let saved = update_vault_settings_checked(
+        &t.b,
+        Some((vault, &t.tier)),
+        VaultConfigPatch {
+            exclude_patterns: Some(vec![]),
+            ..VaultConfigPatch::default()
+        },
+        |s| heard = Some(s.exclude_patterns.clone()),
+        &mut |step| {
+            if step == ChangeStep::Unwatched {
+                let pending = path.with_file_name(".pending-config");
+                fs::write(&pending, r#"{"excludePatterns":["Private"]}"#).unwrap();
+                fs::rename(pending, &path).unwrap();
+            }
+        },
+    )
+    .unwrap();
+    let disk: serde_json::Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    assert_eq!(disk["excludePatterns"], serde_json::json!(["Private"]));
+    let excluded = vault.excluded().covers("Private/x.md");
+    let applied = if excluded {
+        vec!["Private".to_owned()]
+    } else {
+        vec![]
+    };
+    assert!(!vault.excluded().covers("Archive/x.md"));
+    let listed = crate::notes::folders::list(&opened.vault)
+        .unwrap()
+        .iter()
+        .any(|f| f.path == "Private");
+    let read = vault_settings(Some(&t.b));
+    fs::remove_file(path).unwrap();
+    let fallback = read_vault_config(&t.b);
+    let remembered = vault.remembered_exclude_patterns().unwrap().unwrap();
+    drop(opened);
+    t.session.close();
+    assert_eq!(saved.exclude_patterns, applied);
+    assert_eq!(heard.unwrap(), applied);
+    assert_eq!(read.exclude_patterns, applied);
+    assert_eq!(listed, !excluded);
+    assert_eq!(fallback.exclude_patterns, applied);
+    assert_eq!(remembered, applied);
+}
 
 /// A close that arrives while a restart is between its stop and its start waits for the
 /// restart, then stops what it started: nothing keeps the vault, which opens again at once.
