@@ -10,11 +10,13 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use memry_core::storage::import::DATA_FILE;
+use memry_desktop::electron_import::ImportError;
 use rusqlite::Connection;
 use rusqlite::types::Value;
 use sha2::{Digest, Sha256};
 
-use super::{Vault, electron_db, import};
+use super::replay::{item, outbox, owned};
+use super::{Vault, assert_refused, electron_db, import};
 
 const PLAN: &str = "-0QKFMSbJ-18";
 const IDEA: &str = "NvXCU8_x4cv9";
@@ -390,6 +392,109 @@ fn notes_and_journal_days_import_as_electron_pushes_them() {
             "2026-01-03 00:00:00".into()
         )]
     );
+}
+
+/// Electron's `recoverDirtyJournals` re-clocks outside edits only once push acks were
+/// stamped. Without a source era, these edits predate the first sweep.
+#[test]
+fn dirty_journal_import_reclocks_only_stamped_edits_in_the_era() {
+    const SYNCED: &str = "2026-01-05T08:00:00.000Z";
+    const BEFORE: &str = "2026-01-05T08:59:59.999Z";
+    const ERA: &str = "2026-01-05T09:00:00.000Z";
+    const AFTER: &str = "2026-01-05T09:00:00.001Z";
+    const STORED: &str = r#"{"dev-A":5,"device-electron":2}"#;
+    const TICKED: &str = r#"{"dev-A":5,"device-electron":3}"#;
+
+    for (era, edited_clock) in [(None, STORED), (Some(ERA), TICKED)] {
+        let vault = Vault::new();
+        let data = vault.data_conn();
+        if era.is_some() {
+            electron_db::seed(
+                &data,
+                "sync_state",
+                &[("key", text(Some("journalClockEra"))), ("value", text(era))],
+            );
+        }
+        let days = [
+            ("2026-01-01", Some(SYNCED), BEFORE, STORED),
+            ("2026-01-02", None, AFTER, STORED),
+            ("2026-01-03", Some(AFTER), AFTER, STORED),
+            ("2026-01-04", Some(SYNCED), ERA, edited_clock),
+            ("2026-01-05", Some(ERA), AFTER, edited_clock),
+        ];
+        for (date, synced, modified, _) in days {
+            let path = format!("journal/{date}.md");
+            seed_note(
+                &data,
+                &note(&format!("j{date}"), &path, date, Some(STORED)),
+                &[
+                    ("journal_date", text(Some(date))),
+                    ("synced_at", text(synced)),
+                    ("modified_at", text(Some(modified))),
+                ],
+            );
+            write_file(&vault, &path, DAY_FILE);
+        }
+        drop(data);
+
+        let report = import(&vault);
+        if era.is_some() {
+            assert_eq!(report.dropped["journalClockEra"], 1);
+            assert_eq!(report.tables["data.db/sync_state"].target_count, 0);
+        }
+        let core = installed(&vault);
+        assert_eq!(
+            outbox(&core),
+            owned(&[
+                ("journal", "j2026-01-01", "upsert"),
+                ("journal", "j2026-01-02", "upsert"),
+                ("journal", "j2026-01-04", "upsert"),
+                ("journal", "j2026-01-05", "upsert"),
+            ])
+        );
+        for (date, _, _, expected) in days {
+            let (payload, clock, _) = item(&core, "journal", &format!("j{date}"));
+            let payload: serde_json::Value = serde_json::from_str(&payload).unwrap();
+            assert_eq!(payload["tags"], serde_json::json!(["daily"]), "{date}");
+            assert_eq!(clock.as_deref(), Some(expected), "{date}, era {era:?}");
+            assert_eq!(
+                payload["clock"],
+                serde_json::from_str::<serde_json::Value>(expected).unwrap(),
+                "{date}, era {era:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn dirty_journal_with_json_null_clock_without_a_device_is_refused_even_in_the_era() {
+    const ERA: &str = "2026-01-05T09:00:00.000Z";
+    const PATH: &str = "journal/2026-01-05.md";
+
+    for era in [None, Some(ERA)] {
+        let mut vault = Vault::new();
+        vault.device_id = None;
+        let data = vault.data_conn();
+        if era.is_some() {
+            electron_db::seed(
+                &data,
+                "sync_state",
+                &[("key", text(Some("journalClockEra"))), ("value", text(era))],
+            );
+        }
+        seed_note(
+            &data,
+            &note(DAY, PATH, "2026-01-05", Some("null")),
+            &[
+                ("journal_date", text(Some("2026-01-05"))),
+                ("synced_at", text(Some("2026-01-05T08:00:00.000Z"))),
+                ("modified_at", text(Some(ERA))),
+            ],
+        );
+        drop(data);
+        write_file(&vault, PATH, DAY_FILE);
+        assert_refused(&vault, |e| matches!(e, ImportError::ClockWithoutDevice));
+    }
 }
 
 /// The file guards: a frontmatter that does not parse keeps the body (`parseNote`), a tag list
