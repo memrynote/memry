@@ -11,8 +11,9 @@ use crate::api::auth::LocalDevice;
 use crate::api::errors::{AuthError, StorageError};
 use crate::domain::home_page::cover::{self, FramingChanges};
 use crate::domain::home_page::{self, HomePage, HomePagePatch, NewHomePage};
+use crate::domain::notes::failed;
 use crate::seams::secure_store::SecureStore;
-use crate::storage::Db;
+use crate::storage::{Db, nested_tx};
 
 /// What [`HomePages::update`] changes; `None` keeps a field. `cover:
 /// Some(None)` removes the cover.
@@ -86,6 +87,32 @@ impl HomePages {
                 cover: None,
             };
             home_page::create(conn, &board, &device_id, now_ms())
+        })
+    }
+
+    /// Only the pane that creates the first live board receives an id.
+    pub fn seed_if_empty(
+        &self,
+        name: String,
+        widgets: String,
+    ) -> Result<Option<String>, StorageError> {
+        self.db.call_blocking(|conn| {
+            // Lock before reading. Create's outbox commit nests under this transaction.
+            let tx = nested_tx::begin(conn).map_err(failed)?;
+            let created = if home_page::list(&tx)?.is_empty() {
+                let board = NewHomePage {
+                    name: &name,
+                    icon: None,
+                    position: 0.0,
+                    widgets: &widgets,
+                    cover: None,
+                };
+                Some(home_page::create(&tx, &board, &self.device_id, now_ms())?.id)
+            } else {
+                None
+            };
+            tx.commit().map_err(failed)?;
+            Ok(created)
         })
     }
 

@@ -1,19 +1,22 @@
 import { useEffect, useSyncExternalStore } from 'react'
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import {
+  replaceEqualDeep,
+  useQuery,
+  useMutation,
+  useQueryClient,
+  type QueryClient
+} from '@tanstack/react-query'
 import type { HomePage, WidgetInstance } from '@memry/contracts/home-page-api'
+import { useVaultScope } from '@/contexts/vault-scope'
 import { createLogger } from '@/lib/logger'
 import { trackTelemetry } from '@/lib/telemetry'
-import {
-  homePagesService,
-  onHomePageCreated,
-  onHomePageDeleted,
-  onHomePageUpdated
-} from '@/services/home-pages-service'
+import { homePagesService, onHomePagesChanged } from '@/services/home-pages-service'
 
 const log = createLogger('Hook:HomeBoards')
 
 const ACTIVE_KEY = 'memry-home-active-board'
 const homeBoardsKey = ['home-boards'] as const
+const boardSubscriptions = new WeakMap<QueryClient, { users: number; stop: () => void }>()
 
 /**
  * The active board id is shared between hook instances, not private to one.
@@ -71,28 +74,49 @@ const settled = (write: Promise<unknown>): Promise<void> =>
 
 export function useHomeBoards() {
   const qc = useQueryClient()
-  const { data: boards = [], isLoading } = useQuery({
+  const vaultPath = useVaultScope()
+  const {
+    data: boards = [],
+    isLoading,
+    isSuccess
+  } = useQuery({
     queryKey: homeBoardsKey,
-    queryFn: () => homePagesService.list()
+    queryFn: () => homePagesService.list(),
+    // A new empty snapshot lets Home retry a failed seed check, even for [] → [].
+    structuralSharing: (previous, next) =>
+      Array.isArray(next) && next.length === 0 ? next : replaceEqualDeep(previous, next)
   })
 
   const activeBoardId = useSyncExternalStore(subscribeActiveBoardId, getStoredActiveBoardId)
 
   const invalidate = () => qc.invalidateQueries({ queryKey: homeBoardsKey })
 
-  // Boards sync, so a peer's create/rename/drag/delete arrives as a main-process
-  // event rather than a local mutation. Refetch on each of the three.
   useEffect(() => {
-    const refetch = (): void => {
-      void qc.invalidateQueries({ queryKey: homeBoardsKey })
+    let subscription = boardSubscriptions.get(qc)
+    if (!subscription) {
+      const filter = { queryKey: homeBoardsKey }
+      const refresh = async (): Promise<void> => {
+        const state = qc.getQueryState(homeBoardsKey)
+        // Invalidation alone reuses an in-flight first read, even if it took its
+        // snapshot before the change. Discard that read before asking again.
+        if (state && state.data === undefined && state.fetchStatus !== 'idle') {
+          await qc.cancelQueries(filter)
+        }
+        await qc.invalidateQueries(filter)
+      }
+      const refetch = (): void => {
+        void refresh()
+      }
+      subscription = { users: 0, stop: onHomePagesChanged(refetch, refetch) }
+      boardSubscriptions.set(qc, subscription)
     }
-    const unsubscribers = [
-      onHomePageCreated(refetch),
-      onHomePageUpdated(refetch),
-      onHomePageDeleted(refetch)
-    ]
+    subscription.users += 1
     return () => {
-      for (const unsubscribe of unsubscribers) unsubscribe()
+      subscription.users -= 1
+      if (subscription.users === 0) {
+        subscription.stop()
+        boardSubscriptions.delete(qc)
+      }
     }
   }, [qc])
 
@@ -152,6 +176,18 @@ export function useHomeBoards() {
     activeBoardId: resolvedActiveId,
     setActiveBoardId: setStoredActiveBoardId,
     isLoading,
+    isSuccess,
+    seedBoard: async (name: string, widgets: WidgetInstance[]): Promise<string | null> => {
+      if (!vaultPath) throw new Error('Cannot seed Home outside a vault workspace')
+      const id = await homePagesService.seedIfEmpty(vaultPath, name, widgets)
+      // A peer or another pane may have won without our listener seeing the event.
+      void invalidate()
+      if (id) {
+        trackBoardCustomized('create')
+        trackBoardCustomized('widgets', widgets.length)
+      }
+      return id
+    },
     /** Resolves null when the create failed; the failure is already logged. */
     createBoard: (name: string): Promise<HomePage | null> =>
       createMut.mutateAsync(name).catch(() => null),

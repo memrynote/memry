@@ -382,6 +382,7 @@ export const commands = {
 	homePagesRemoveCover: (id: string) => __TAURI_INVOKE<HomePageView>("home_pages_remove_cover", { id }),
 	/**  Puts the boards in the order of `ids`. */
 	homePagesReorder: (ids: string[]) => __TAURI_INVOKE<null>("home_pages_reorder", { ids }),
+	homePagesSeedIfEmpty: (vaultPath: string, name: string, widgets: WidgetInput[]) => __TAURI_INVOKE<string | null>("home_pages_seed_if_empty", { vaultPath, name, widgets }),
 	/**
 	 *  A board's new banner from a wash, a link, Unsplash or an image already in the vault. Every
 	 *  image is copied into the board's own folder and the board saved in the same call.

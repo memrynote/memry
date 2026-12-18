@@ -182,6 +182,7 @@
           "home_pages_materialize_cover",
           "home_pages_remove_cover",
           "home_pages_reorder",
+          "home_pages_seed_if_empty",
           "home_pages_set_cover",
           "home_pages_set_cover_framing",
           "home_pages_set_cover_upload",

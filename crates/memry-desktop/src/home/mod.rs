@@ -303,6 +303,14 @@ impl HomeBoards {
             .map(view)
     }
 
+    pub fn seed_if_empty(
+        &self,
+        name: String,
+        widgets: &[WidgetInput],
+    ) -> Result<Option<String>, StorageError> {
+        self.boards.seed_if_empty(name, widgets_text(widgets)?)
+    }
+
     /// `home-pages:update`.
     pub fn update(&self, input: HomePageUpdateInput) -> Result<HomePageView, StorageError> {
         let widgets = input.widgets.as_deref().map(widgets_text).transpose()?;
