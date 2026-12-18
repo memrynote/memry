@@ -1676,6 +1676,7 @@
     }
   },
   "vaultNotice": {
+    "missingQuarantine": "A karanténba helyezett fájl hiányzik, és nincs hozzá tartozó helyreállítási bejegyzés.",
     "configUnreadable": "A Memry nem tudja olvasni ennek a széfnek a beállításait",
     "configUnreadableHint": "Amíg a .memry/config.json nincs kijavítva, a Memry nem tud jegyzetet készíteni a fájlokból, és nem követi az áthelyezéseket. Javítsd ki a fájlt, majd indítsd újra a Memryt. A jegyzeteid biztonságban vannak.",
     "watchLimit": "A más alkalmazásokban végzett módosítások késve jelennek meg",

@@ -532,7 +532,11 @@ fn forward_events(app: AppHandle<Wry>, events: Receiver<SessionEvent>) {
                         crate::autostart::on_vault_opened(&app);
                     }
                 }
-                SessionEvent::Error { message } => broadcast(&app, VaultErrorEvent { message }),
+                SessionEvent::Error { message, on_board } => {
+                    if !on_board {
+                        broadcast(&app, VaultErrorEvent { message });
+                    }
+                }
                 SessionEvent::IndexRecovered { reason } => broadcast(
                     &app,
                     VaultIndexRecoveredEvent {

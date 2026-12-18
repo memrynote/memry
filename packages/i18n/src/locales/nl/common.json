@@ -1676,6 +1676,7 @@
     }
   },
   "vaultNotice": {
+    "missingQuarantine": "Het quarantainebestand ontbreekt en er is geen bijbehorende herstelregistratie.",
     "configUnreadable": "Memry kan de instellingen van deze kluis niet lezen",
     "configUnreadableHint": "Zolang .memry/config.json niet is hersteld, kan Memry geen notities van bestanden maken of verplaatsingen volgen. Herstel het bestand en start Memry daarna opnieuw. Je notities zijn veilig.",
     "watchLimit": "Wijzigingen uit andere apps komen later binnen",

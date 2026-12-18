@@ -1676,6 +1676,7 @@
     }
   },
   "vaultNotice": {
+    "missingQuarantine": "Nawawala ang file sa quarantine at walang katugmang tala ng pagbawi.",
     "configUnreadable": "Hindi mabasa ng Memry ang mga setting ng vault na ito",
     "configUnreadableHint": "Hangga't hindi naaayos ang .memry/config.json, hindi magagawang tala ng Memry ang mga file o masusundan ang mga paglipat. Ayusin ang file, pagkatapos ay i-restart ang Memry. Ligtas ang iyong mga tala.",
     "watchLimit": "Huling lumalabas ang mga pagbabago mula sa ibang app",

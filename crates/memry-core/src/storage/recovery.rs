@@ -26,6 +26,7 @@
 //!   which would bring back rows deleted since.
 //! - marker, no log row, quarantine gone (a shell pruned it, or the app died
 //!   before the move): the live `data.db` is opened as it is, never moved aside.
+//!   If the live database is gone too, refuse the open and keep the marker.
 //!   Shells must not prune the quarantine a marker names while no log row
 //!   records it.
 //!
@@ -158,19 +159,16 @@ fn completed(path: &Path, quarantined: &Path) -> Result<bool, StorageError> {
 }
 
 /// What the marker beside a database says.
-enum Marker {
+pub(super) enum Marker {
     /// No marker, or one that is not a file (nothing to act on).
     Absent,
     /// An unfinished recovery: the quarantine is on disk and unrecorded.
     Pending(PathBuf),
-    /// The salvage is recorded (`recorded`), or the quarantine is gone.
-    Stale {
-        quarantined: PathBuf,
-        recorded: bool,
-    },
+    Recorded,
+    Missing(MissingQuarantine),
 }
 
-fn marker_state(path: &Path) -> Result<Marker, StorageError> {
+pub(super) fn marker_state(path: &Path) -> Result<Marker, StorageError> {
     let marker = marker_path(path);
     // A directory is not a marker (and Windows reports reading one as "access
     // denied", which would read as an undecidable marker).
@@ -191,15 +189,62 @@ fn marker_state(path: &Path) -> Result<Marker, StorageError> {
     let on_disk = quarantined
         .try_exists()
         .map_err(|err| io_failure("the quarantine", &quarantined, &err))?;
-    let recorded = completed(path, &quarantined)?;
-    Ok(if on_disk && !recorded {
-        Marker::Pending(quarantined)
-    } else {
-        Marker::Stale {
-            quarantined,
-            recorded,
+    if completed(path, &quarantined)? {
+        return Ok(Marker::Recorded);
+    }
+    if on_disk {
+        return Ok(Marker::Pending(quarantined));
+    }
+    Ok(Marker::Missing(MissingQuarantine {
+        database: path.to_owned(),
+        quarantined,
+    }))
+}
+
+/// A marker with neither a quarantine nor proof of salvage. An open that fails
+/// before it reports the warning must leave the marker for the next attempt.
+pub struct MissingQuarantine {
+    database: PathBuf,
+    quarantined: PathBuf,
+}
+
+impl MissingQuarantine {
+    pub fn name(&self) -> &str {
+        self.quarantined
+            .file_name()
+            .and_then(|name| name.to_str())
+            .unwrap_or_default()
+    }
+
+    pub fn acknowledge(self) {
+        let marker = marker_path(&self.database);
+        match std::fs::read_to_string(&marker) {
+            Ok(target) if Path::new(target.trim()) == self.quarantined => {
+                remove_marker(&self.database)
+            }
+            Ok(_) => {}
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => {}
+            Err(err) => eprintln!(
+                "memry recovery: could not check {}: {err}",
+                marker.display()
+            ),
         }
-    })
+    }
+
+    pub(crate) fn report(self) {
+        eprintln!("memry recovery: {self}");
+        self.acknowledge();
+    }
+}
+
+impl std::fmt::Display for MissingQuarantine {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "Quarantine {} is missing and has no matching recovery record.",
+            self.name()
+        )
+    }
 }
 
 /// The quarantined file of a recovery that has not finished: a marker beside
@@ -228,7 +273,7 @@ fn write_marker(path: &Path, quarantined: &Path) -> Result<(), StorageError> {
 
 /// Removes the marker. A marker that stays is harmless (see the module docs), so
 /// a failure is logged and never fails an open or a finished recovery.
-fn remove_marker(path: &Path) {
+pub(super) fn remove_marker(path: &Path) {
     let marker = marker_path(path);
     if let Err(err) = std::fs::remove_file(&marker)
         && err.kind() != std::io::ErrorKind::NotFound
@@ -238,27 +283,6 @@ fn remove_marker(path: &Path) {
             marker.display()
         );
     }
-}
-
-/// Drops a marker that no longer means anything: its salvage is recorded, or its
-/// quarantine is gone. Never moves or salvages the live database.
-pub(crate) fn clear_settled_marker(path: &Path) -> Result<(), StorageError> {
-    if let Marker::Stale {
-        quarantined,
-        recorded,
-    } = marker_state(path)?
-    {
-        if !recorded {
-            eprintln!(
-                "memry recovery: the quarantine {} named by the marker is gone and no \
-                 recovery_log row records it; opening {} as it is",
-                quarantined.display(),
-                path.display()
-            );
-        }
-        remove_marker(path);
-    }
-    Ok(())
 }
 
 /// Moves the database at `path` aside, creates a fresh migrated one in its

@@ -1676,6 +1676,7 @@
     }
   },
   "vaultNotice": {
+    "missingQuarantine": "File karantina hilang dan tidak ada catatan pemulihan yang cocok.",
     "configUnreadable": "Memry tidak dapat membaca pengaturan brankas ini",
     "configUnreadableHint": "Sampai .memry/config.json diperbaiki, Memry tidak dapat menjadikan file sebagai catatan atau mengikuti perpindahannya. Perbaiki file tersebut, lalu mulai ulang Memry. Catatan Anda aman.",
     "watchLimit": "Perubahan dari aplikasi lain muncul terlambat",

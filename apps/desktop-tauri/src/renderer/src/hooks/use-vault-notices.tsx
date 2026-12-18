@@ -114,6 +114,12 @@ export function useVaultNotices(): void {
         }
       }
       switch (notice.kind) {
+        case 'missingQuarantine':
+          toast.warning(t('vaultNotice.missingQuarantine'), {
+            ...sticky,
+            description: <bdi className="break-all">{notice.name}</bdi>
+          })
+          return
         case 'fieldRenameStopped':
           toast.warning(t('errors:property.renameFailed'), {
             ...sticky,

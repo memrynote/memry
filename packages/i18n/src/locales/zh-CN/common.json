@@ -1676,6 +1676,7 @@
     }
   },
   "vaultNotice": {
+    "missingQuarantine": "隔离文件缺失，且没有匹配的恢复记录。",
     "configUnreadable": "Memry 无法读取此仓库的设置",
     "configUnreadableHint": "在 .memry/config.json 修复之前，Memry 无法把文件变成笔记，也无法跟踪移动。请修复该文件，然后重启 Memry。你的笔记是安全的。",
     "watchLimit": "其他应用中的更改显示较慢",

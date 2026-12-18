@@ -1676,6 +1676,7 @@
     }
   },
   "vaultNotice": {
+    "missingQuarantine": "Nedostaje datoteka u karanteni i nema odgovarajućeg zapisa o oporavku.",
     "configUnreadable": "Memry ne može pročitati postavke ovog trezora",
     "configUnreadableHint": "Dok se .memry/config.json ne popravi, Memry ne može pretvarati datoteke u bilješke ni pratiti premještanja. Popravite datoteku, a zatim ponovno pokrenite Memry. Vaše bilješke su sigurne.",
     "watchLimit": "Promjene iz drugih aplikacija pojavljuju se sa zakašnjenjem",

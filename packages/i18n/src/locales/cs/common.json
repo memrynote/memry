@@ -1676,6 +1676,7 @@
     }
   },
   "vaultNotice": {
+    "missingQuarantine": "Soubor v karanténě chybí a neexistuje odpovídající záznam o obnovení.",
     "configUnreadable": "Memry nemůže přečíst nastavení tohoto trezoru",
     "configUnreadableHint": "Dokud nebude soubor .memry/config.json opraven, Memry nemůže ze souborů vytvářet poznámky ani sledovat jejich přesuny. Opravte soubor a pak Memry restartujte. Vaše poznámky jsou v bezpečí.",
     "watchLimit": "Změny z jiných aplikací se zobrazují se zpožděním",

@@ -1676,6 +1676,7 @@
     }
   },
   "vaultNotice": {
+    "missingQuarantine": "Fail kuarantin tiada dan tiada rekod pemulihan yang sepadan.",
     "configUnreadable": "Memry tidak dapat membaca tetapan bilik kebal ini",
     "configUnreadableHint": "Sehingga .memry/config.json dibetulkan, Memry tidak dapat menjadikan fail sebagai nota atau menjejak pengalihan. Betulkan fail itu, kemudian mulakan semula Memry. Nota anda selamat.",
     "watchLimit": "Perubahan daripada apl lain muncul lewat",

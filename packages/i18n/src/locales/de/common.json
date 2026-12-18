@@ -1676,6 +1676,7 @@
     }
   },
   "vaultNotice": {
+    "missingQuarantine": "Die Quarantänedatei fehlt. Es gibt keinen passenden Wiederherstellungseintrag.",
     "configUnreadable": "Memry kann die Einstellungen dieses Tresors nicht lesen",
     "configUnreadableHint": "Solange .memry/config.json nicht repariert ist, kann Memry keine Dateien zu Notizen machen und Verschiebungen nicht verfolgen. Repariere die Datei und starte Memry dann neu. Deine Notizen sind sicher.",
     "watchLimit": "Änderungen aus anderen Apps erscheinen verzögert",
