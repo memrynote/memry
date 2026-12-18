@@ -214,7 +214,7 @@ test('closing the main window while another stays open keeps the last edit once'
 
 async function pauseClose<T>(
   app: TauriApp,
-  phase: 'after-snapshots' | 'during-flush' | 'before-close-version',
+  phase: 'after-snapshots' | 'before-close-version',
   whileHeld: () => Promise<T>
 ): Promise<T> {
   const gate = join(app.dirs.appDataDir, `${phase}.gate`)
@@ -302,9 +302,29 @@ test('a switch during the main flush keeps the closing edit in A and leaves B al
   await app.executor.execute('window.__memryE2eHoldEdit(arguments[0])', 'main save')
   await app.executor.switchToWindow(second)
 
-  await pauseClose(app, 'during-flush', async () => {
+  const duringFlushGate = join(app.dirs.appDataDir, 'during-flush.gate')
+  const duringFlushState = join(app.dirs.appDataDir, 'during-flush.state')
+  const beforeCloseGate = join(app.dirs.appDataDir, 'before-close-version.gate')
+  const beforeCloseState = join(app.dirs.appDataDir, 'before-close-version.state')
+  writeFileSync(duringFlushGate, '')
+  writeFileSync(beforeCloseGate, '')
+  try {
+    await invokeTest(app, 'e2e_close_window', { label: 'main' })
+    await expect
+      .poll(() => existsSync(duringFlushState) && readFileSync(duringFlushState, 'utf8'), {
+        intervals: [10]
+      })
+      .toBe('entered')
+    // Switch during the 2s flush window, then release during-flush immediately so renderer
+    // reload work and opening B's doc happen behind before-close-version (which has no flush
+    // deadline) rather than running out FlushService's 2s timeout.
     await switchVault(vaultPathB)
-    // Switching clears subscriptions: hold B's document again before releasing the flush.
+    rmSync(duringFlushGate, { force: true })
+
+    await expect
+      .poll(() => existsSync(beforeCloseState) && readFileSync(beforeCloseState, 'utf8'))
+      .toBe('entered')
+    // Switching clears subscriptions: hold B's document again before close.finish() runs.
     await page.evaluate(
       async ({ noteId, vaultPath }: { noteId: string; vaultPath: string }) => {
         const core = window.__TAURI__.core
@@ -319,7 +339,14 @@ test('a switch during the main flush keeps the closing edit in A and leaves B al
       { noteId: other.id, vaultPath: vaultPathB }
     )
     expect(await getCrdtDocBodyById(app, other.id)).not.toBeNull()
-  })
+    expect((await windows(app)).map(({ label }) => label)).toContain('main')
+  } finally {
+    rmSync(duringFlushGate, { force: true })
+    rmSync(beforeCloseGate, { force: true })
+  }
+  await mainClosed(app)
+  expect(readFileSync(duringFlushState, 'utf8')).toBe('released')
+  expect(readFileSync(beforeCloseState, 'utf8')).toBe('released')
   expect(readFileSync(join(app.dirs.appDataDir, 'e2e-held-edit.txt'), 'utf8')).toBe('main save')
   const b = {
     bytes: readFileSync(join(vaultPathB, other.path), 'utf8'),
