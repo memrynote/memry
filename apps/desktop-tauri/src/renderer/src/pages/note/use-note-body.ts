@@ -411,10 +411,11 @@ export function useNoteBody(noteId: string | undefined, options: NoteBodyOptions
       const pending = pendingMarkdownRef.current
       if (pending !== null) {
         pendingMarkdownRef.current = null
-        await saveText(pending, (result) => {
+        const response = await saveText(pending, (result) => {
           // A refused save leaves the typing to the next save, unless newer typing replaced it.
           if (!result.success) pendingMarkdownRef.current ??= pending
         })
+        if (!response.success) throw new Error(response.error ?? 'Note save refused')
       }
     }
     registerPendingSave(registryKey, flush)

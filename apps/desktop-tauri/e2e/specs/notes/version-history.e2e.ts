@@ -161,9 +161,11 @@ async function closeBodies(page: Page, noteId: string) {
   return details.map((detail) => detail?.fileContent)
 }
 
+const WINDOW_NOTE_TITLE = 'Window close history'
+
 async function twoWindows(app: TauriApp, page: Page) {
   await vaultOpen(page)
-  const note = await createNote(page, { title: 'Window close history', content: FIRST })
+  const note = await createNote(page, { title: WINDOW_NOTE_TITLE, content: FIRST })
   const second = await invokeTest<string>(app, 'e2e_create_secondary_window')
   await expect
     .poll(async () => (await windows(app)).find(({ label }) => label === second)?.answersFlush)
@@ -278,6 +280,16 @@ test('a switch during the main flush keeps the closing edit in A and leaves B al
   page,
   testVaultPath
 }) => {
+  await vaultOpen(page)
+  const switchVault = async (path: string) => {
+    expect((await invoke<SelectResponse>(page, 'vault_switch', { path })).success).toBe(true)
+  }
+  await switchVault(vaultPathB)
+  const other = await createNote(page, { title: WINDOW_NOTE_TITLE, content: SECOND })
+  expect(readFileSync(join(vaultPathB, other.path), 'utf8')).toBe(`${SECOND}\n`)
+  expect(await versions(page, other.id)).toEqual([])
+  await switchVault(testVaultPath)
+
   const { note, second, editor } = await twoWindows(app, page)
   const edited = `${FIRST} in A`
   await editor.click()
@@ -287,12 +299,9 @@ test('a switch during the main flush keeps the closing edit in A and leaves B al
   await app.executor.execute('window.__memryE2eHoldEdit(arguments[0])', 'main save')
   await app.executor.switchToWindow(second)
 
-  const other = await pauseClose(app, 'during-flush', async () => {
-    expect((await invoke<SelectResponse>(page, 'vault_switch', { path: vaultPathB })).success).toBe(
-      true
-    )
-    const target = await createNote(page, { title: note.title, content: SECOND })
-    // Hold a real B document without waiting for the sidebar to render during the flush.
+  await pauseClose(app, 'during-flush', async () => {
+    await switchVault(vaultPathB)
+    // Switching clears subscriptions: hold B's document again before releasing the flush.
     await page.evaluate(
       async ({ noteId, vaultPath }: { noteId: string; vaultPath: string }) => {
         const core = window.__TAURI__.core
@@ -304,12 +313,9 @@ test('a switch during the main flush keeps the closing edit in A and leaves B al
           onUpdate: Reflect.construct(core.Channel, [])
         })
       },
-      { noteId: target.id, vaultPath: vaultPathB }
+      { noteId: other.id, vaultPath: vaultPathB }
     )
-    expect(await getCrdtDocBodyById(app, target.id)).not.toBeNull()
-    expect(readFileSync(join(vaultPathB, target.path), 'utf8')).toBe(`${SECOND}\n`)
-    expect(await versions(page, target.id)).toEqual([])
-    return target
+    expect(await getCrdtDocBodyById(app, other.id)).not.toBeNull()
   })
   expect(readFileSync(join(app.dirs.appDataDir, 'e2e-held-edit.txt'), 'utf8')).toBe('main save')
   const b = {
@@ -317,9 +323,7 @@ test('a switch during the main flush keeps the closing edit in A and leaves B al
     versions: await versions(page, other.id)
   }
   const bytes = readFileSync(join(testVaultPath, note.path), 'utf8')
-  expect(
-    (await invoke<SelectResponse>(page, 'vault_switch', { path: testVaultPath })).success
-  ).toBe(true)
+  await switchVault(testVaultPath)
   expect({ a: { bytes, close: await closeBodies(page, note.id) }, b }).toEqual({
     a: { bytes: `${edited}\n`, close: [`${edited}\n`] },
     b: { bytes: `${SECOND}\n`, versions: [] }

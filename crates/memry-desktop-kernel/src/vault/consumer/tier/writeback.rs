@@ -160,6 +160,14 @@ impl VaultTier {
             .is_none_or(|open| open.writeback.flush(timeout))
     }
 
+    /// The notes whose write-back is scheduled or running ([`WriteBack::pending`]); none while no
+    /// vault is open.
+    pub fn pending_writebacks(&self) -> HashSet<String> {
+        self.current()
+            .map(|open| open.writeback.pending())
+            .unwrap_or_default()
+    }
+
     /// Take both handles from one slot read, before the renderer can switch vaults.
     pub fn window_close(&self) -> Option<WindowClose> {
         let open = self.current()?;
