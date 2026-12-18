@@ -1,0 +1,58 @@
+name: A7 isolated runtime preflight only
+on:
+  push:
+    branches: ['proof/a7-runtime-preflight-f015b7e0']
+permissions:
+  contents: read
+jobs:
+  pair:
+    if: github.repository == 'memrynote/memry' && github.event.created && github.run_attempt == 1 && github.ref_name != github.event.repository.default_branch
+    runs-on: ubuntu-22.04
+    timeout-minutes: 10
+    env:
+      PIN: f015b7e0ca0e5aa46adc3e145673a1dbcc5166f9
+      PIN_TREE: 2b095696d36859ccb7f441cd64e48b50376db470
+      A7_DISPOSABLE_LINUX: '1'
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Frozen candidate
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ env.PIN }}
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/marketing/**
+      - name: Proof inputs at event commit
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ github.sha }}
+          path: a7-input
+          fetch-depth: 2
+          persist-credentials: false
+          sparse-checkout: .github/a7
+      - name: Require one proof commit directly on the pin
+        run: |
+          test "$(git rev-parse HEAD)" = "$PIN"
+          test "$(git rev-parse 'HEAD^{tree}')" = "$PIN_TREE"
+          cd a7-input
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git show -s --format=%P HEAD)" = "$PIN"
+          git diff --exit-code --quiet "$PIN" HEAD -- . ':!.github/a7/' ':!.github/workflows/a7-runtime-preflight.yml'
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - name: Disposable runtime inputs
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb xauth gnome-keyring dbus-x11 python3-gi gir1.2-gtk-3.0 iproute2 libglib2.0-bin
+      - name: Nested loopback runtime before build
+        timeout-minutes: 3
+        env:
+          A7_RUNNER: ${{ runner.environment }}
+        run: |
+          test "$A7_RUNNER" = github-hosted
+          bash a7-input/.github/a7/run.sh preflight
