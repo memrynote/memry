@@ -98,7 +98,8 @@ fn snapshot(root: &Path) -> BTreeMap<PathBuf, (SystemTime, Option<Vec<u8>>)> {
     for entry in fs::read_dir(root).unwrap() {
         let entry = entry.unwrap();
         let path = entry.path();
-        let meta = entry.metadata().unwrap();
+        // Query MFT metadata directly; Windows FindNextFile caches stale child dir mtimes.
+        let meta = fs::metadata(&path).unwrap();
         let bytes = if meta.is_dir() {
             tree.extend(snapshot(&path));
             None
