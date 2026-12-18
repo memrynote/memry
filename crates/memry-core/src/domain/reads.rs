@@ -72,6 +72,8 @@ pub struct FolderSummary {
     pub parent_path: Option<String>,
     pub name: String,
     pub icon: Option<String>,
+    #[uniffi(default = None)]
+    pub icon_color: Option<String>,
 }
 
 /// One row of the `notes` projection.
@@ -85,6 +87,8 @@ pub struct NoteSummary {
     /// `None` is the vault root (chapter 13 §13.4's explicit null).
     pub folder_path: Option<String>,
     pub emoji: Option<String>,
+    #[uniffi(default = None)]
+    pub icon_color: Option<String>,
     /// Epoch milliseconds (data-model §A.6). `None` means the payload carried
     /// no such instant, never "zero".
     pub created_at: Option<i64>,
@@ -128,9 +132,10 @@ fn failed(error: rusqlite::Error) -> StorageError {
 pub fn folders(conn: &Connection) -> Result<Vec<FolderSummary>, StorageError> {
     let mut statement = conn
         .prepare(
-            "SELECT path, parent_path, name, icon FROM folders \
-             WHERE deleted_at IS NULL \
-             ORDER BY path",
+            "SELECT f.path, f.parent_path, f.name, f.icon, ic.icon_color FROM folders f \
+             LEFT JOIN item_icon_colors ic ON ic.item_type = 'folder_config' AND ic.item_id = f.path \
+             WHERE f.deleted_at IS NULL \
+             ORDER BY f.path",
         )
         .map_err(failed)?;
     let rows = statement
@@ -140,6 +145,7 @@ pub fn folders(conn: &Connection) -> Result<Vec<FolderSummary>, StorageError> {
                 parent_path: row.get(1)?,
                 name: row.get(2)?,
                 icon: row.get(3)?,
+                icon_color: row.get(4)?,
             })
         })
         .map_err(failed)?;
@@ -147,19 +153,15 @@ pub fn folders(conn: &Connection) -> Result<Vec<FolderSummary>, StorageError> {
 }
 
 /// Every live note, newest first.
-///
-/// **There is no folder filter, deliberately.** The obvious signature is
-/// `notes(folder: Option<String>)`, and it has no honest reading: `None` is
-/// both "every folder" and "the vault root", and the root is a real folder
-/// holding real notes (§13.4). A shell filters on `folder_path`, where the two
-/// are different values rather than the same absent one.
 pub fn notes(conn: &Connection) -> Result<Vec<NoteSummary>, StorageError> {
     let mut statement = conn
         .prepare(&format!(
-            "SELECT id, title, folder_path, emoji, created_at, modified_at, aliases FROM notes \
-             WHERE deleted_at IS NULL AND {} \
-             ORDER BY COALESCE(modified_at, created_at, 0) DESC, id",
-            crate::domain::journal::not_a_journal_day("id")
+            "SELECT n.id, n.title, n.folder_path, n.emoji, ic.icon_color, n.created_at, n.modified_at, n.aliases \
+             FROM notes n \
+             LEFT JOIN item_icon_colors ic ON ic.item_type = 'note' AND ic.item_id = n.id \
+             WHERE n.deleted_at IS NULL AND {} \
+             ORDER BY COALESCE(n.modified_at, n.created_at, 0) DESC, n.id",
+            crate::domain::journal::not_a_journal_day("n.id")
         ))
         .map_err(failed)?;
     let rows = statement.query_map([], read_summary).map_err(failed)?;
@@ -224,8 +226,10 @@ pub fn tags(conn: &Connection) -> Result<Vec<TagSummary>, StorageError> {
 pub fn notes_tagged(conn: &Connection, tag: &str) -> Result<Vec<NoteSummary>, StorageError> {
     let mut statement = conn
         .prepare(&format!(
-            "SELECT n.id, n.title, n.folder_path, n.emoji, n.created_at, n.modified_at, n.aliases \
-             FROM notes n WHERE n.deleted_at IS NULL AND {} AND EXISTS (SELECT 1 FROM \
+            "SELECT n.id, n.title, n.folder_path, n.emoji, ic.icon_color, n.created_at, n.modified_at, n.aliases \
+             FROM notes n \
+             LEFT JOIN item_icon_colors ic ON ic.item_type = 'note' AND ic.item_id = n.id \
+             WHERE n.deleted_at IS NULL AND {} AND EXISTS (SELECT 1 FROM \
              {ALL_NOTE_TAGS} t WHERE t.note_id = n.id AND tag_fold(t.tag) = tag_fold(?1)) \
              ORDER BY COALESCE(n.modified_at, n.created_at, 0) DESC, n.id",
             crate::domain::journal::not_a_journal_day("n.id")
@@ -236,15 +240,10 @@ pub fn notes_tagged(conn: &Connection, tag: &str) -> Result<Vec<NoteSummary>, St
 }
 
 /// The live journal days carrying one tag, as summaries titled by their date.
-///
-/// A day's tags sit in `note_tags` under the day's record id, beside the
-/// notes' own, so [`notes_tagged`] never sees them: it joins `notes`. Desktop
-/// lists a tagged day in a tag view as one more row titled `YYYY-MM-DD`,
-/// which is what this gives a view block. Matched with the same fold.
 pub fn journals_tagged(conn: &Connection, tag: &str) -> Result<Vec<NoteSummary>, StorageError> {
     let mut statement = conn
         .prepare(&format!(
-            "SELECT j.id, j.date, NULL, NULL, j.created_at, j.modified_at, a.aliases \
+            "SELECT j.id, j.date, NULL, NULL, NULL, j.created_at, j.modified_at, a.aliases \
              FROM journal_entries j LEFT JOIN journal_aliases a ON a.journal_id = j.id \
              WHERE j.deleted_at IS NULL AND EXISTS (SELECT 1 FROM \
              {ALL_NOTE_TAGS} t WHERE t.note_id = j.id AND tag_fold(t.tag) = tag_fold(?1)) \
@@ -454,10 +453,11 @@ fn read_summary(row: &Row<'_>) -> Result<NoteSummary, rusqlite::Error> {
         title: row.get(1)?,
         folder_path: row.get(2)?,
         emoji: row.get(3)?,
-        created_at: row.get(4)?,
-        modified_at: row.get(5)?,
-        aliases: parse_stored(row.get(6)?).map_err(|error| {
-            rusqlite::Error::FromSqlConversionFailure(6, rusqlite::types::Type::Text, error.into())
+        icon_color: row.get(4)?,
+        created_at: row.get(5)?,
+        modified_at: row.get(6)?,
+        aliases: parse_stored(row.get(7)?).map_err(|error| {
+            rusqlite::Error::FromSqlConversionFailure(7, rusqlite::types::Type::Text, error.into())
         })?,
     })
 }
@@ -502,8 +502,10 @@ pub fn document_exists(conn: &Connection, id: &str) -> bool {
 pub fn note(conn: &Connection, id: &str) -> Result<Option<NoteDetail>, CrdtError> {
     let summary = conn
         .query_row(
-            "SELECT id, title, folder_path, emoji, created_at, modified_at, aliases FROM notes \
-             WHERE id = ?1 AND deleted_at IS NULL",
+            "SELECT n.id, n.title, n.folder_path, n.emoji, ic.icon_color, n.created_at, n.modified_at, n.aliases \
+             FROM notes n \
+             LEFT JOIN item_icon_colors ic ON ic.item_type = 'note' AND ic.item_id = n.id \
+             WHERE n.id = ?1 AND n.deleted_at IS NULL",
             rusqlite::params![id],
             read_summary,
         )

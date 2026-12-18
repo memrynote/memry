@@ -103,6 +103,7 @@ fn the_empty_query_lists_recent_notes_and_files_newest_first() {
             title: "New note".to_owned(),
             folder_path: Some("Work".to_owned()),
             emoji: None,
+            icon_color: None,
             file_type: "markdown".to_owned(),
             modified_at: Some(NOW + 3 * 60_000),
             journal_date: None,

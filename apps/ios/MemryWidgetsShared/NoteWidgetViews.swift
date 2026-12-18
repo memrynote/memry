@@ -111,8 +111,14 @@ private struct NoteCardIcon: View {
 
     var body: some View {
         Group {
-            if let emoji = card.emoji {
-                Text(emoji).privacySensitive()
+            if StoredIconKind.parse(card.emoji).isRenderable {
+                StoredIconView(
+                    value: card.emoji,
+                    badge: true,
+                    iconColor: card.iconColor,
+                    badgeSize: 24
+                )
+                .privacySensitive()
             } else {
                 Image(systemName: BookmarkDisplay.symbol(for: "note"))
                     .foregroundStyle(Tokens.Text.tint.color)

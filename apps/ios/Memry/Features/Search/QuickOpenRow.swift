@@ -11,13 +11,19 @@ struct QuickOpenRow: View {
     var body: some View {
         let text = SearchRowText(hit: hit)
         HStack(alignment: .firstTextBaseline, spacing: Tokens.Space.medium) {
-            Image(systemName: symbol)
-                .font(.body)
-                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-                .foregroundStyle(Tokens.Text.secondary.color)
-                .frame(width: 24)
+            StoredIconView(
+                value: hit.kind == "note" ? hit.emoji : nil,
+                fallback: symbol,
+                badge: hit.kind == "note",
+                iconColor: hit.iconColor,
+                badgeSize: 24
+            )
+            .font(.body)
+            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+            .foregroundStyle(Tokens.Text.secondary.color)
+            .frame(width: 24)
             VStack(alignment: .leading, spacing: 2) {
-                Text(matchingTitle(text.title))
+                Text(matchingTitle(text.plainTitle))
                     .font(.body)
                     .foregroundStyle(Tokens.Text.primary.color)
                     .lineLimit(typeSize.isAccessibilitySize ? 2 : 1)

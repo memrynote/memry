@@ -26,6 +26,7 @@ use super::{
 /// types, and §13.7.10 says the per-type section wins.
 const FOLDER_CONFIG_FIELDS: &[Field] = &[
     Field::req_null("icon", Kind::Text),
+    Field::opt_null("iconColor", Kind::Text),
     Field::opt_null("clock", Kind::Clock),
     Field::opt_null("createdAt", Kind::Text),
     Field::opt_null("modifiedAt", Kind::Text),
@@ -142,6 +143,14 @@ pub fn project_folder_config(
         ],
     )
     .map_err(failed)?;
+    super::project_icon_color(
+        conn,
+        "folder_config",
+        item.item_id,
+        "icon",
+        item.deleted_at,
+        view,
+    )?;
     Ok(())
 }
 

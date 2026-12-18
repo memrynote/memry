@@ -150,8 +150,7 @@ pub fn project(
         "calendar_external_event" => calendar::project_external_event(conn, item, view),
         "calendar_binding" => calendar::project_binding(conn, item, view),
         "bookmark" => bookmarks::project_bookmark(conn, item, view),
-        // No table by design; see `canvas`'s module comment.
-        "canvas" => Ok(()),
+        "canvas" => canvas::project_canvas(conn, item, view),
         // Unreachable: `read` refused the type before the caller got here.
         other => Err(StorageError::Failed {
             what: format!("no projector for item type `{other}`"),
@@ -204,6 +203,68 @@ pub fn delete(
     if item_type == "note" {
         // A deleted note wants none of its pictures (#5675).
         crate::domain::attachment_refs::merge_note_references(conn, item_id, Some(&[]))?;
+    }
+    if matches!(
+        item_type,
+        "note" | "folder_config" | "canvas" | "canvas_folder"
+    ) {
+        conn.execute(
+            "DELETE FROM item_icon_colors WHERE item_type = ?1 AND item_id = ?2",
+            params![item_type, item_id],
+        )
+        .map_err(failed)?;
+    }
+    Ok(())
+}
+
+/// Projects `iconColor` into `item_icon_colors` per protocol §13.4:
+/// - string: store verbatim (empty clears)
+/// - explicit `null`: delete row (clears to default gray)
+/// - absent: if `icon_key` is explicit `null`, delete row; otherwise keep local row
+/// - tombstoned item (`deleted_at.is_some()`): delete row
+pub(super) fn project_icon_color(
+    conn: &Connection,
+    item_type: &str,
+    item_id: &str,
+    icon_key: &str,
+    deleted_at: Option<i64>,
+    view: &Object,
+) -> Result<(), StorageError> {
+    if deleted_at.is_some() {
+        conn.execute(
+            "DELETE FROM item_icon_colors WHERE item_type = ?1 AND item_id = ?2",
+            params![item_type, item_id],
+        )
+        .map_err(failed)?;
+        return Ok(());
+    }
+    match view.get("iconColor") {
+        Some(serde_json::Value::String(color)) if !color.is_empty() => {
+            conn.execute(
+                "INSERT INTO item_icon_colors (item_type, item_id, icon_color)
+                 VALUES (?1, ?2, ?3)
+                 ON CONFLICT(item_type, item_id) DO UPDATE SET icon_color = excluded.icon_color",
+                params![item_type, item_id, color],
+            )
+            .map_err(failed)?;
+        }
+        Some(serde_json::Value::Null) | Some(serde_json::Value::String(_)) => {
+            conn.execute(
+                "DELETE FROM item_icon_colors WHERE item_type = ?1 AND item_id = ?2",
+                params![item_type, item_id],
+            )
+            .map_err(failed)?;
+        }
+        None => {
+            if matches!(view.get(icon_key), Some(serde_json::Value::Null)) {
+                conn.execute(
+                    "DELETE FROM item_icon_colors WHERE item_type = ?1 AND item_id = ?2",
+                    params![item_type, item_id],
+                )
+                .map_err(failed)?;
+            }
+        }
+        Some(_) => {}
     }
     Ok(())
 }

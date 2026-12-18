@@ -41,7 +41,12 @@ struct NotesWidgetExporter: WidgetSnapshotExporter {
             favorites: Array(favorites.prefix(limit).map(\.0)), favoriteCount: favorites.count,
             folders: showContent
                 ? folders.map {
-                    NotesSnapshot.Folder(path: $0.path, name: $0.name, icon: ProjectIconValue.emoji($0.icon))
+                    NotesSnapshot.Folder(
+                        path: $0.path,
+                        name: $0.name,
+                        icon: Self.widgetIcon($0.icon),
+                        iconColor: $0.iconColor
+                    )
                 }
                 : nil,
             tags: showContent ? tags.map { NotesSnapshot.Tag(name: $0.name, color: $0.color) } : nil,
@@ -55,7 +60,11 @@ struct NotesWidgetExporter: WidgetSnapshotExporter {
                 referenced.append(note)
             } else {
                 bookmarked[favorite.id] = NotesSnapshot.Note(
-                    title: entry.title, emoji: ProjectIconValue.emoji(entry.emoji), folder: nil, modifiedAt: nil
+                    title: entry.title,
+                    emoji: Self.widgetIcon(entry.emoji),
+                    iconColor: entry.iconColor,
+                    folder: nil,
+                    modifiedAt: nil
                 )
             }
         }
@@ -99,7 +108,8 @@ struct NotesWidgetExporter: WidgetSnapshotExporter {
         for note in referenced {
             file.notes[note.id] = NotesSnapshot.Note(
                 title: showContent ? note.title : nil,
-                emoji: showContent ? ProjectIconValue.emoji(note.emoji) : nil,
+                emoji: showContent ? Self.widgetIcon(note.emoji) : nil,
+                iconColor: showContent ? note.iconColor : nil,
                 folder: showContent ? note.folderPath.flatMap { folderNames[$0] } : nil,
                 modifiedAt: note.modifiedAt.map { Date(timeIntervalSince1970: TimeInterval($0) / 1000) }
             )
@@ -118,6 +128,13 @@ struct NotesWidgetExporter: WidgetSnapshotExporter {
         if kind == .journal, entry.journalDate == nil { return nil }
         let title = kind == .task ? entry.title : nil
         return (NotesSnapshot.Favorite(kind: kind, id: entry.itemId, title: title, date: entry.journalDate), entry)
+    }
+
+    static func widgetIcon(_ raw: String?) -> String? {
+        switch StoredIconKind.parse(raw) {
+        case .emoji, .hugeIcon: raw
+        case .custom, .none: nil
+        }
     }
 }
 

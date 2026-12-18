@@ -93,6 +93,7 @@ fn hit(id: &str) -> SearchHit {
         title: id.into(),
         kind: HitKind::Note {
             emoji: None,
+            icon_color: None,
             folder_path: None,
         },
         score: -1.0,

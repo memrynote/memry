@@ -29,7 +29,14 @@ struct BrowseRow: Identifiable, Equatable, Sendable {
         /// it sits beside. `icon` is the stored `folder_config` icon, drawn
         /// only when it is an emoji; `hasContents` decides whether the row
         /// gets a disclosure chevron, as desktop's tree does.
-        case folder(path: String, icon: String?, noteCount: Int, hasContents: Bool, isExpanded: Bool)
+        case folder(
+            path: String,
+            icon: String?,
+            iconColor: String?,
+            noteCount: Int,
+            hasContents: Bool,
+            isExpanded: Bool
+        )
         case note(NoteSummary)
     }
 
@@ -43,7 +50,7 @@ struct BrowseRow: Identifiable, Equatable, Sendable {
 
     var id: String {
         switch kind {
-        case let .folder(path, _, _, _, _): "folder:\(path)"
+        case let .folder(path, _, _, _, _, _): "folder:\(path)"
         case let .note(note): "note:\(note.id)"
         }
     }
@@ -159,6 +166,7 @@ extension VaultOutline {
                 kind: .folder(
                     path: node.folder.path,
                     icon: node.folder.icon,
+                    iconColor: node.folder.iconColor,
                     noteCount: node.notes.count,
                     hasContents: !node.children.isEmpty || !node.notes.isEmpty,
                     isExpanded: isExpanded

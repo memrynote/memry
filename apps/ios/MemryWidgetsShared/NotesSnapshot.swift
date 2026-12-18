@@ -32,6 +32,7 @@ struct NotesSnapshot: WidgetSnapshotFile, Equatable {
         /// The note's emoji, never a desktop `icon:` or `custom:` value.
         /// Absent with the content switch off.
         var emoji: String?
+        var iconColor: String?
         /// The name of the note's folder. Absent at the vault root and with
         /// the content switch off.
         var folder: String?
@@ -60,8 +61,9 @@ struct NotesSnapshot: WidgetSnapshotFile, Equatable {
     struct Folder: Codable, Equatable, Sendable {
         var path: String
         var name: String
-        /// The folder's emoji.
+        /// The folder's emoji or `icon:<HugeIconsName>`.
         var icon: String?
+        var iconColor: String?
     }
 
     /// A tag the edit sheet offers.

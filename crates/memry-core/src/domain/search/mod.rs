@@ -141,6 +141,7 @@ pub enum HitKind {
     /// string reads as `None`.
     Note {
         emoji: Option<String>,
+        icon_color: Option<String>,
         folder_path: Option<String>,
     },
     /// Journals live in `fts_notes` beside notes and are told apart by the
@@ -418,14 +419,17 @@ fn note_kind(data: &Connection, id: &str) -> Result<Option<HitKind>, StorageErro
         if !is_live(data, "note", id)? {
             return Ok(None);
         }
-        let (emoji, folder_path) = data
+        let (emoji, icon_color, folder_path) = data
             .query_row(
-                "SELECT emoji, folder_path FROM notes WHERE id = ?1",
+                "SELECT n.emoji, ic.icon_color, n.folder_path FROM notes n \
+                 LEFT JOIN item_icon_colors ic ON ic.item_type = 'note' AND ic.item_id = n.id \
+                 WHERE n.id = ?1",
                 params![id],
                 |row| {
                     Ok((
                         row.get::<_, Option<String>>(0)?,
                         row.get::<_, Option<String>>(1)?,
+                        row.get::<_, Option<String>>(2)?,
                     ))
                 },
             )
@@ -435,6 +439,7 @@ fn note_kind(data: &Connection, id: &str) -> Result<Option<HitKind>, StorageErro
         let present = |value: Option<String>| value.filter(|value| !value.is_empty());
         return Ok(Some(HitKind::Note {
             emoji: present(emoji),
+            icon_color: present(icon_color),
             folder_path: present(folder_path),
         }));
     }

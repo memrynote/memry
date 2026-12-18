@@ -33,6 +33,7 @@ const NOTE_FIELDS: &[Field] = &[
     Field::opt_null("tags", Kind::TextArray),
     Field::opt_null("pinnedTags", Kind::TextArray),
     Field::opt_null("emoji", Kind::Text),
+    Field::opt_null("iconColor", Kind::Text),
     // Free-form: values only, never definitions. `property_definition` carries
     // those.
     Field::opt_null("properties", Kind::Object),
@@ -70,6 +71,7 @@ const JOURNAL_FIELDS: &[Field] = &[
     Field::opt_null("tags", Kind::TextArray),
     Field::opt_null("pinnedTags", Kind::TextArray),
     Field::opt_null("emoji", Kind::Text),
+    Field::opt_null("iconColor", Kind::Text),
     Field::opt_null("properties", Kind::Object),
     Field::opt_null("aliases", Kind::TextArray),
     Field::opt_null("clock", Kind::Clock),
@@ -136,6 +138,7 @@ pub fn project_note(
     })
     .map_err(failed)?;
 
+    super::project_icon_color(conn, "note", item.item_id, "emoji", item.deleted_at, view)?;
     project_tags(conn, item, view)
 }
 

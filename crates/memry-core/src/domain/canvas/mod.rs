@@ -52,6 +52,10 @@ pub struct Canvas {
     /// The note whose whiteboard block embeds this canvas, or `None` for a
     /// free-standing one.
     pub owner_note_id: Option<String>,
+    /// Stored icon value (`emoji` or `icon:<Name>`), if set.
+    pub icon: Option<String>,
+    /// Icon background color (`iconColor`, §13.4).
+    pub icon_color: Option<String>,
     /// Excalidraw JSON, as stored. Empty when the payload carries no scene.
     pub scene: String,
 }
@@ -144,6 +148,7 @@ pub fn create(
                 "scene": scene,
                 "folder": null,
                 "icon": null,
+                "iconColor": null,
                 "ownerNoteId": canvas.owner_note_id,
                 "clock": next_clock(&Object::new(), device_id)?,
                 "deletedAt": null,
@@ -208,6 +213,71 @@ pub fn set_scene_expecting(
     outbox::enqueue(&tx, &outbox::Change::upsert(ITEM_TYPE, canvas_id), now_ms)?;
     tx.commit().map_err(failed)?;
     Ok(SceneWrite::Written(written))
+}
+
+/// Replaces a canvas's icon and background color and ticks its clock.
+pub fn set_icon_and_color(
+    conn: &Connection,
+    canvas_id: &str,
+    icon: Option<&str>,
+    icon_color: Option<&str>,
+    device_id: &str,
+    now_ms: i64,
+) -> Result<Durable<Canvas>, StorageError> {
+    outbox::commit(
+        conn,
+        &outbox::Change::upsert(ITEM_TYPE, canvas_id),
+        now_ms,
+        |tx| {
+            let stored = live_payload(tx, canvas_id)?;
+            let clock = next_clock(stored.object(), device_id)?;
+            let changes = match icon {
+                Some(icon) => vec![
+                    ("icon", Change::set(icon)),
+                    (
+                        "iconColor",
+                        Change::Set(super::notes::icon_color_value(icon_color)),
+                    ),
+                    ("clock", Change::Set(clock)),
+                ],
+                None => vec![
+                    ("icon", Change::Set(Value::Null)),
+                    ("iconColor", Change::Set(Value::Null)),
+                    ("clock", Change::Set(clock)),
+                ],
+            };
+            sync_items::apply_local_edit_in(tx, ITEM_TYPE, canvas_id, &changes, now_ms)?;
+            read_back(tx, canvas_id)
+        },
+    )
+}
+
+/// Replaces a canvas's icon background color and ticks its clock.
+pub fn set_icon_color(
+    conn: &Connection,
+    canvas_id: &str,
+    icon_color: Option<&str>,
+    device_id: &str,
+    now_ms: i64,
+) -> Result<Durable<Canvas>, StorageError> {
+    outbox::commit(
+        conn,
+        &outbox::Change::upsert(ITEM_TYPE, canvas_id),
+        now_ms,
+        |tx| {
+            let stored = live_payload(tx, canvas_id)?;
+            let clock = next_clock(stored.object(), device_id)?;
+            let changes = [
+                (
+                    "iconColor",
+                    Change::Set(super::notes::icon_color_value(icon_color)),
+                ),
+                ("clock", Change::Set(clock)),
+            ];
+            sync_items::apply_local_edit_in(tx, ITEM_TYPE, canvas_id, &changes, now_ms)?;
+            read_back(tx, canvas_id)
+        },
+    )
 }
 
 /// Tombstones a canvas and queues its delete. Fails with `NotFound` for a
@@ -296,12 +366,27 @@ fn write_scene(
 }
 
 fn read(canvas_id: &str, payload: &Object) -> Canvas {
-    let text = |key: &str| payload.get(key).and_then(Value::as_str).map(str::to_owned);
+    let text = |key: &str| {
+        payload
+            .get(key)
+            .and_then(Value::as_str)
+            .filter(|value| !value.is_empty())
+            .map(str::to_owned)
+    };
     Canvas {
         id: canvas_id.to_owned(),
-        title: text("title"),
+        title: payload
+            .get("title")
+            .and_then(Value::as_str)
+            .map(str::to_owned),
         owner_note_id: text("ownerNoteId"),
-        scene: text("scene").unwrap_or_default(),
+        icon: text("icon"),
+        icon_color: text("iconColor"),
+        scene: payload
+            .get("scene")
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_owned(),
     }
 }
 

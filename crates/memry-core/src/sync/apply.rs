@@ -476,6 +476,8 @@ fn apply_document(
 ) -> Result<Inbound, StorageError> {
     let kept = crate::domain::note_file::keep_own_file(conn, record)?;
     let record = kept.as_ref().unwrap_or(record);
+    let kept_color = preserve_absent_icon_color(conn, record)?;
+    let record = kept_color.as_ref().unwrap_or(record);
     // A day's pictures merge id by id, and the merge may owe a push (#5800).
     if record.item_type == notes::ITEM_TYPE && day_picture_refs::is_day_note(&record.item_id) {
         return day_picture_refs::apply_remote(conn, record, now_ms, clock_device);
@@ -496,6 +498,60 @@ fn apply_document(
             task_merge::wholesale(conn, &merged, now_ms)
         }
     }
+}
+
+/// Protocol §13.4 for `iconColor` on `note` and `folder_config`:
+/// - absent `iconColor` preserves local `iconColor`
+/// - clearing `emoji`/`icon` (`null`) without explicit `iconColor` clears `iconColor` too
+fn preserve_absent_icon_color(
+    conn: &Connection,
+    record: &InboundRecord,
+) -> Result<Option<InboundRecord>, StorageError> {
+    let icon_key = match record.item_type.as_str() {
+        "note" => "emoji",
+        "folder_config" => "icon",
+        _ => return Ok(None),
+    };
+    if record.deleted_at.is_some() {
+        return Ok(None);
+    }
+    let Ok(remote) = crate::storage::repositories::StoredPayload::parse(&record.payload_json)
+    else {
+        return Ok(None);
+    };
+    if remote.object().contains_key("iconColor") {
+        return Ok(None);
+    }
+    if matches!(remote.object().get(icon_key), Some(serde_json::Value::Null)) {
+        return Ok(Some(InboundRecord {
+            payload_json: remote.merge(&[(
+                "iconColor",
+                crate::storage::repositories::Change::Set(serde_json::Value::Null),
+            )]),
+            ..record.clone()
+        }));
+    }
+    let Some(row) = sync_items::load(conn, &record.item_type, &record.item_id)? else {
+        return Ok(None);
+    };
+    let local = match (row.deleted_at, row.payload.as_deref()) {
+        (None, Some(raw)) => crate::storage::repositories::StoredPayload::parse(raw).ok(),
+        _ => None,
+    };
+    let Some(color) = local
+        .as_ref()
+        .and_then(|stored| stored.object().get("iconColor"))
+        .filter(|value| value.is_string())
+    else {
+        return Ok(None);
+    };
+    Ok(Some(InboundRecord {
+        payload_json: remote.merge(&[(
+            "iconColor",
+            crate::storage::repositories::Change::Set(color.clone()),
+        )]),
+        ..record.clone()
+    }))
 }
 
 /// The merge's own vocabulary, in the pull's.
