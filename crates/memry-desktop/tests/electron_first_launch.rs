@@ -3,6 +3,8 @@
 //! the secrets into keyring-core's in-memory mock. Its own binary: a crash point panics through
 //! `catch_unwind` and arms Step 36's process-wide install hook.
 
+#[path = "electron_first_launch/d01a.rs"]
+mod d01a;
 #[path = "support/electron_db.rs"]
 mod electron_db;
 #[path = "support/electron_owed.rs"]
