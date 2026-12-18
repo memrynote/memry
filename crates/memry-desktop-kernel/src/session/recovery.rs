@@ -146,10 +146,24 @@ fn missing_quarantine_warns_once_without_resalvaging_or_moving_the_live_db() {
 
 #[test]
 fn missing_quarantine_without_a_live_db_refuses_every_open() {
+    assert_selection_refused(LiveDb::Missing);
+}
+
+#[test]
+fn missing_quarantine_with_a_zero_byte_live_db_refuses_every_open() {
+    assert_selection_refused(LiveDb::Empty);
+}
+
+enum LiveDb {
+    Missing,
+    Empty,
+}
+
+fn assert_selection_refused(live: LiveDb) {
     struct NoRepair;
     impl prompt::Asker for NoRepair {
         fn confirm_repair(&self, _: &Path) -> bool {
-            panic!("a missing database must not trigger a repair offer")
+            panic!("a missing or empty database must not trigger a repair offer")
         }
     }
 
@@ -159,7 +173,28 @@ fn missing_quarantine_without_a_live_db_refuses_every_open() {
     let marker = marker_path(&path);
     let gone = path.with_file_name("data.db.corrupt-1");
     std::fs::write(&marker, gone.display().to_string()).expect("marker");
-    std::fs::remove_file(&path).expect("lose the only database");
+    let registered_uuid = || {
+        f.session
+            .registry()
+            .get(&vault.to_string_lossy())
+            .expect("registered vault")
+            .vault_uuid
+    };
+    assert_eq!(registered_uuid().as_deref(), Some(id.as_str()));
+    let reason = match live {
+        LiveDb::Missing => {
+            std::fs::remove_file(&path).expect("lose the only database");
+            "also missing"
+        }
+        LiveDb::Empty => {
+            std::fs::OpenOptions::new()
+                .write(true)
+                .truncate(true)
+                .open(&path)
+                .expect("truncate existing data.db");
+            "empty"
+        }
+    };
 
     for _ in 0..2 {
         let rx = f.session.subscribe();
@@ -168,15 +203,22 @@ fn missing_quarantine_without_a_live_db_refuses_every_open() {
             response::open_response(prompt.open_with_offer(&f.session, &NoRepair, &vault, || {
                 f.session.replace(&vault, OpenSource::Select)
             }));
-        assert!(
-            !path.try_exists().expect("stat"),
-            "created an empty data.db"
-        );
+        match live {
+            LiveDb::Missing => assert!(
+                !path.try_exists().expect("stat"),
+                "created an empty data.db"
+            ),
+            LiveDb::Empty => assert_eq!(
+                std::fs::metadata(&path).expect("keep data.db").len(),
+                0,
+                "migrated a zero-byte data.db"
+            ),
+        }
         assert!(!result.success && !f.session.status().is_open);
         assert_eq!(
             result.error,
             Some(format!(
-                "storage failure: {MISSING_QUARANTINE} Cannot open the vault because data.db is also missing."
+                "storage failure: {MISSING_QUARANTINE} Cannot open the vault because data.db is {reason}."
             ))
         );
         assert!(
@@ -189,12 +231,7 @@ fn missing_quarantine_without_a_live_db_refuses_every_open() {
             gone.to_string_lossy()
         );
         assert_no_quarantine(&vault);
-        let stored = f
-            .session
-            .registry()
-            .get(&vault.to_string_lossy())
-            .expect("still registered");
-        assert_eq!(stored.vault_uuid.as_deref(), Some(id.as_str()));
+        assert_eq!(registered_uuid().as_deref(), Some(id.as_str()));
     }
 }
 
