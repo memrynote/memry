@@ -98,6 +98,7 @@ export const stickyService = {
       ({ requestId }) => callback(requestId),
       onListening
     ),
-  flushDone: (requestId: string): Promise<null> => commands.flushDone(requestId),
+  // Sticky flushes its own draft, not the main page's save registry.
+  flushDone: (requestId: string): Promise<null> => commands.flushDone(requestId, false),
   flushReady: (): Promise<null> => commands.flushReady()
 }

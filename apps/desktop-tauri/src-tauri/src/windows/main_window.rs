@@ -272,6 +272,11 @@ fn isolate_webview_profile<'a, R: Runtime, M: Manager<R>>(
 /// again when it was closed.
 #[cfg(target_os = "macos")]
 pub fn reopen(app: &AppHandle<Wry>) {
+    super::close::activate(app, reopen_on_main_thread);
+}
+
+#[cfg(target_os = "macos")]
+fn reopen_on_main_thread(app: &AppHandle<Wry>) {
     if let Some(window) = super::registry::WindowRegistry::main_window(app) {
         let shown = window
             .unminimize()

@@ -76,6 +76,10 @@ fn on_close_requested(window: &Window<Wry>, api: &CloseRequestApi) {
 /// Shows the main window the way the tray does: shown, restored, focused and back in the
 /// taskbar. Every "bring the app forward" path calls it.
 pub fn show_main_window<R: Runtime>(app: &AppHandle<R>) {
+    crate::windows::close::activate(app, show_main);
+}
+
+fn show_main<R: Runtime>(app: &AppHandle<R>) {
     let Some(window) = WindowRegistry::main_window(app) else {
         return;
     };

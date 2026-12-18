@@ -23,7 +23,7 @@ const host = vi.hoisted(() => ({
   docs: new Map<string, unknown>(),
   listenForFlush: vi.fn(async (_listener: FlushListener) => vi.fn()),
   flushReady: vi.fn(async () => null),
-  replies: [] as { requestId: string; texts: string[] }[],
+  replies: [] as { requestId: string; registryFailed: boolean; texts: string[] }[],
   beforeApply: undefined as (() => Promise<void>) | undefined,
   channels: new Map<string, TestChannel>(),
   /** What reached the host, in order: `open <note>`, `apply <note>` (an edit), `close <note>`. */
@@ -74,8 +74,8 @@ vi.mock('@tauri-apps/api/core', async () => {
 vi.mock('../../../../../generated/bindings', () => ({
   commands: {
     flushReady: host.flushReady,
-    flushDone: async (requestId: string) => {
-      host.replies.push({ requestId, texts: storedTexts('note-1') })
+    flushDone: async (requestId: string, registryFailed: boolean) => {
+      host.replies.push({ requestId, registryFailed, texts: storedTexts('note-1') })
       return null
     },
     crdtCloseDoc: async (noteId: string) => {
@@ -115,6 +115,7 @@ vi.mock('@/lib/url-metadata', () => ({
 
 import { CRDT_FRAGMENT_NAME } from '@memry/contracts/ipc-crdt'
 import { useFlushOnQuit } from '@/hooks/use-flush-on-quit'
+import { flushAllPendingSaves } from '@/lib/save-registry'
 import { typingHoldOf } from '@/sync/typing-hold'
 import { useYjsCollaboration } from '@/sync/use-yjs-collaboration'
 import { withCollaborationIfLive } from './collaboration-options'
@@ -287,6 +288,38 @@ describe('typing held when its note closes', () => {
     again.unmount()
   })
 
+  it('acknowledges a close only after the host recovers and stores the queued edit', async () => {
+    const { view } = await openNote()
+    renderHook(() => useFlushOnQuit())
+    await waitFor(() => expect(host.flushReady).toHaveBeenCalled())
+    const listener = host.listenForFlush.mock.calls.at(-1)?.[0]
+    if (!listener) throw new Error('the window did not register for flush requests')
+
+    vi.useFakeTimers()
+    host.beforeApply = vi.fn().mockRejectedValue(new Error('disk full'))
+    try {
+      typeAfter(view, 'Alpha line.', ['!'])
+      listener({ payload: { requestId: 'close-main' } })
+      await vi.advanceTimersByTimeAsync(1500)
+      listener({ payload: { requestId: 'close-final' } })
+      await expect(flushAllPendingSaves()).resolves.toBe(1)
+      expect(storedTexts('note-1')).toEqual(['Alpha line.', 'Bravo line.'])
+
+      host.beforeApply = undefined
+      await vi.advanceTimersByTimeAsync(5000)
+      listener({ payload: { requestId: 'close-retry' } })
+      await vi.advanceTimersByTimeAsync(0)
+      expect(host.replies).toEqual([
+        { requestId: 'close-main', registryFailed: true, texts: ['Alpha line.', 'Bravo line.'] },
+        { requestId: 'close-final', registryFailed: true, texts: ['Alpha line.', 'Bravo line.'] },
+        { requestId: 'close-retry', registryFailed: false, texts: ['Alpha line.!', 'Bravo line.'] }
+      ])
+    } finally {
+      host.beforeApply = undefined
+      vi.useRealTimers()
+    }
+  })
+
   it('answers main’s close request only after typing during the flush reaches the host', async () => {
     const { doc, view } = await openNote()
     renderHook(() => useFlushOnQuit())
@@ -316,6 +349,7 @@ describe('typing held when its note closes', () => {
       expect(host.replies).toEqual([
         {
           requestId: 'close-main',
+          registryFailed: false,
           texts: ['Alpha line.! late', 'Bravo line.', 'Added by an agent.']
         }
       ])

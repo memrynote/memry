@@ -4,7 +4,7 @@
 // (exactly that version goes, the file stays as it is), and a restart keeps what is left. The
 // versions come from outside writes, as in `note-outside-edit.e2e.ts`: each one keeps the body it
 // replaced.
-import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, rmdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { SELECTORS } from '../../harness/app-helpers'
@@ -150,7 +150,10 @@ test('version history lists, previews, restores and deletes versions of a note',
 })
 
 const windows = (app: TauriApp) =>
-  invokeTest<{ label: string; visible: boolean; answersFlush: boolean }[]>(app, 'e2e_windows')
+  invokeTest<{ label: string; visible: boolean; focused: boolean; answersFlush: boolean }[]>(
+    app,
+    'e2e_windows'
+  )
 
 async function closeBodies(page: Page, noteId: string) {
   const close = (await versions(page, noteId)).filter(({ reason }) => reason === 'close')
@@ -209,7 +212,7 @@ test('closing the main window while another stays open keeps the last edit once'
 
 async function pauseClose<T>(
   app: TauriApp,
-  phase: 'after-snapshots' | 'during-flush',
+  phase: 'after-snapshots' | 'during-flush' | 'before-close-version',
   whileHeld: () => Promise<T>
 ): Promise<T> {
   const gate = join(app.dirs.appDataDir, `${phase}.gate`)
@@ -228,6 +231,22 @@ async function pauseClose<T>(
   expect(readFileSync(state, 'utf8')).toBe('released')
   return result
 }
+
+test('a deep link cannot reactivate main after its final flush', async ({ app, page }) => {
+  const { note, second, editor } = await twoWindows(app, page)
+  await editor.click()
+  await page.keyboard.press('End')
+  await page.keyboard.insertText(' saved')
+  await expect(editor).toContainText(`${FIRST} saved`)
+  await app.executor.switchToWindow(second)
+  const main = async () => (await windows(app)).find((window) => window.label === 'main')
+  await pauseClose(app, 'before-close-version', async () => {
+    await expect.poll(main).toMatchObject({ visible: false, focused: false })
+    await invokeTest(app, 'e2e_trigger_deep_link', { url: 'memry://open' })
+    expect(await main()).toMatchObject({ visible: false, focused: false })
+  })
+  expect(await closeBodies(page, note.id)).toEqual([`${FIRST} saved\n`])
+})
 
 test('an edit accepted by main during the last close hook reaches its one close version', async ({
   app,
@@ -305,6 +324,35 @@ test('a switch during the main flush keeps the closing edit in A and leaves B al
     a: { bytes: `${edited}\n`, close: [`${edited}\n`] },
     b: { bytes: `${SECOND}\n`, versions: [] }
   })
+})
+
+test('a failed save leaves main open until a fresh close saves the edit', async ({ app, page }) => {
+  const { note, second, editor } = await twoWindows(app, page)
+  const path = join(app.dirs.appDataDir, 'e2e-held-edit.txt')
+  const log = () => readFileSync(join(app.dirs.logDir, 'main.log'), 'utf8')
+  await app.executor.execute('window.__memryE2eHoldEdit(arguments[0])', 'pending save')
+  await app.executor.switchToWindow(second)
+  mkdirSync(path)
+  try {
+    await invokeTest(app, 'e2e_close_window', { label: 'main' })
+    await expect.poll(log).toContain('window close flush failed')
+    expect(log()).not.toContain('flush of window main timed out')
+    expect((await windows(app)).find((window) => window.label === 'main')?.visible).toBe(true)
+    expect(await closeBodies(page, note.id)).toEqual([])
+  } finally {
+    rmdirSync(path)
+  }
+
+  await app.executor.switchToWindow('main')
+  await editor.click()
+  await page.keyboard.press('End')
+  await page.keyboard.insertText(' retry')
+  await expect(editor).toContainText(`${FIRST} retry`)
+  await app.executor.switchToWindow(second)
+  await invokeTest(app, 'e2e_close_window', { label: 'main' })
+  await expect.poll(async () => (await windows(app)).map((w) => w.label)).not.toContain('main')
+  expect(readFileSync(path, 'utf8')).toBe('pending save')
+  expect(await closeBodies(page, note.id)).toEqual([`${FIRST} retry\n`])
 })
 
 for (const phase of ['first', 'final']) {

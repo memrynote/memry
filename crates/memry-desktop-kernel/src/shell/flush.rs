@@ -27,7 +27,7 @@ pub struct FlushTable {
 #[derive(Default)]
 struct TableState {
     /// Request id to the asked window's label and the waiter.
-    pending: HashMap<String, (String, oneshot::Sender<()>)>,
+    pending: HashMap<String, (String, oneshot::Sender<bool>)>,
     /// Windows whose page subscribed to flush requests.
     listening: HashSet<String>,
 }
@@ -36,7 +36,8 @@ struct TableState {
 /// window's page lost its process before answering.
 pub struct FlushTicket {
     pub id: String,
-    pub reply: oneshot::Receiver<()>,
+    /// True if the page answered but its save registry reported failure.
+    pub reply: oneshot::Receiver<bool>,
 }
 
 impl FlushTable {
@@ -54,7 +55,7 @@ impl FlushTable {
     }
 
     /// Settles request `id` when `from` is the window it was sent to. Returns whether it did.
-    pub fn complete(&self, from: &str, id: &str) -> bool {
+    pub fn complete(&self, from: &str, id: &str, registry_failed: bool) -> bool {
         let mut state = self.lock();
         match state.pending.get(id) {
             Some((label, _)) if label == from => {}
@@ -62,7 +63,7 @@ impl FlushTable {
         }
         state.pending.remove(id).is_some_and(|(_, sender)| {
             // The waiter may have timed out already; the reply is then moot, not wrong.
-            let _ = sender.send(());
+            let _ = sender.send(registry_failed);
             true
         })
     }
@@ -164,9 +165,11 @@ mod tests {
     #[tokio::test]
     async fn a_reply_from_the_asked_window_releases_the_wait() {
         let table = listening(&["main"]);
-        let ticket = table.begin("main").unwrap();
-        assert!(table.complete("main", &ticket.id));
-        assert!(ticket.reply.await.is_ok());
+        for failed in [true, false] {
+            let ticket = table.begin("main").unwrap();
+            assert!(table.complete("main", &ticket.id, failed));
+            assert_eq!(ticket.reply.await, Ok(failed));
+        }
         assert!(table.is_empty());
     }
 
@@ -174,8 +177,8 @@ mod tests {
     fn a_reply_from_another_window_or_with_a_wrong_id_is_ignored() {
         let table = listening(&["main", "sticky"]);
         let ticket = table.begin("main").unwrap();
-        assert!(!table.complete("sticky", &ticket.id));
-        assert!(!table.complete("main", "not-an-id"));
+        assert!(!table.complete("sticky", &ticket.id, false));
+        assert!(!table.complete("main", "not-an-id", false));
         assert_eq!(table.len(), 1);
     }
 
@@ -183,8 +186,8 @@ mod tests {
     fn a_reply_settles_a_request_once() {
         let table = listening(&["main"]);
         let ticket = table.begin("main").unwrap();
-        assert!(table.complete("main", &ticket.id));
-        assert!(!table.complete("main", &ticket.id));
+        assert!(table.complete("main", &ticket.id, false));
+        assert!(!table.complete("main", &ticket.id, false));
     }
 
     #[test]
@@ -192,7 +195,7 @@ mod tests {
         let table = listening(&["main"]);
         let ticket = table.begin("main").unwrap();
         table.cancel(&ticket.id);
-        assert!(!table.complete("main", &ticket.id));
+        assert!(!table.complete("main", &ticket.id, false));
     }
 
     #[test]
@@ -208,8 +211,8 @@ mod tests {
         assert_eq!(second.reply.try_recv(), Err(TryRecvError::Closed));
         // Another window's request still waits for its own answer.
         assert_eq!(other.reply.try_recv(), Err(TryRecvError::Empty));
-        assert!(table.complete("sticky", &other.id));
-        assert_eq!(other.reply.try_recv(), Ok(()));
+        assert!(table.complete("sticky", &other.id, false));
+        assert_eq!(other.reply.try_recv(), Ok(false));
     }
 
     #[test]

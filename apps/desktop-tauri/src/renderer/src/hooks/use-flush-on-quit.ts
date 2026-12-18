@@ -13,9 +13,14 @@ export function useFlushOnQuit(): void {
       ({ requestId }) => {
         log.info('flush requested by main process')
         void flushAllPendingSaves()
-          .catch((error: unknown) => log.error('flush failed, answering anyway', error))
-          // Answered even after a failure: main waits on this reply and would only time out.
-          .then(() => commands.flushDone(requestId))
+          .then(
+            (failed) => failed !== 0,
+            (error: unknown) => {
+              log.error('flush failed', error)
+              return true
+            }
+          )
+          .then((registryFailed) => commands.flushDone(requestId, registryFailed))
           .then(() => log.info('flush complete, main notified'))
           .catch((error: unknown) => log.warn('could not notify main of the flush', error))
       },

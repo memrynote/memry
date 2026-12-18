@@ -327,7 +327,7 @@ export const commands = {
 	 *  The window finished the flush `request_id` asked for. Counts only from the window that was
 	 *  asked, with the id that was issued.
 	 */
-	flushDone: (requestId: string) => __TAURI_INVOKE<null>("flush_done", { requestId }),
+	flushDone: (requestId: string, registryFailed: boolean) => __TAURI_INVOKE<null>("flush_done", { requestId, registryFailed }),
 	/**  The calling window's page subscribed to flush requests: from now on a quit or a close asks it. */
 	flushReady: () => __TAURI_INVOKE<null>("flush_ready"),
 	/**

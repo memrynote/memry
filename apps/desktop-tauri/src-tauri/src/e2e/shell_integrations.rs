@@ -54,6 +54,7 @@ pub async fn e2e_request_flush(app: AppHandle<Wry>, label: String) -> bool {
     app.state::<FlushService>()
         .request(&app, &label, Deadline::after(FLUSH_WINDOW_TIMEOUT))
         .await
+        != crate::flush::FlushOutcome::Unanswered
 }
 
 /// Only the disposable profile can arm these gates. A timeout never writes the release receipt.
@@ -72,6 +73,18 @@ async fn close_gate(gate: PathBuf) -> Result<(), String> {
     .await
     .map_err(|_| format!("close gate timed out: {}", gate.display()))?
     .map_err(|error| error.to_string())
+}
+
+pub(crate) async fn before_close_version(app: &AppHandle<Wry>) -> Result<(), String> {
+    let env = app.state::<memry_desktop::launch_env::LaunchEnv>();
+    if !memry_desktop::e2e::E2eGate::from_env(&env).is_open() {
+        return Ok(());
+    }
+    let gate = app
+        .state::<AppPaths>()
+        .data_dir
+        .join("before-close-version.gate");
+    close_gate(gate).await
 }
 
 /// Closes `label` the way its close button does, through `CloseRequested`.
@@ -327,7 +340,7 @@ pub async fn e2e_flush_after_browser_exit(app: AppHandle<Wry>) -> Result<(), Com
                     Deadline::after(FLUSH_WINDOW_TIMEOUT),
                 ));
                 let elapsed = started.elapsed();
-                // `request` is false both for a dead page and for a timeout; only the time tells
+                // `request` is unanswered for both a dead page and a timeout; only the time tells
                 // them apart.
                 tracing::info!(
                     scope = "e2e",

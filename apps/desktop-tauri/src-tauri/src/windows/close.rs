@@ -11,16 +11,45 @@ use memry_desktop::shell::flush::FLUSH_WINDOW_TIMEOUT;
 use memry_desktop::shell::shutdown::Deadline;
 use memry_desktop::telemetry::diagnostics::Failure;
 use memry_desktop::vault::consumer::VaultTier;
-use tauri::{AppHandle, CloseRequestApi, Manager, Window, Wry};
+use tauri::{AppHandle, CloseRequestApi, Manager, Runtime, Window, Wry};
 
 use super::registry::WindowKind;
 use crate::commands::error::CommandError;
-use crate::flush::FlushService;
+use crate::flush::{FlushOutcome, FlushService};
 use crate::startup::{self, Stage};
 
 /// A flush-and-close of the main window is in progress: a second request waits for it.
 #[derive(Default)]
 struct Closing(AtomicBool);
+
+/// Serialize activation with CloseRequested on the UI thread. A background caller must
+/// not queue a show behind the close's hide after checking the flag on another thread.
+pub(crate) fn activate<R: Runtime>(
+    app: &AppHandle<R>,
+    show: impl FnOnce(&AppHandle<R>) + Send + 'static,
+) {
+    let handle = app.clone();
+    if let Err(error) = app.run_on_main_thread(move || {
+        if handle
+            .try_state::<Closing>()
+            .is_none_or(|closing| !closing.0.load(Ordering::SeqCst))
+        {
+            show(&handle);
+        }
+    }) {
+        tracing::warn!(
+            scope = "Window",
+            "could not schedule main window activation: {error}"
+        );
+    }
+}
+
+/// Destroy is queued. Only the Destroyed event or a failed close releases the guard.
+pub(super) fn finished(app: &AppHandle<Wry>) {
+    if let Some(closing) = app.try_state::<Closing>() {
+        closing.0.store(false, Ordering::SeqCst);
+    }
+}
 
 pub fn register_stages() {
     startup::register(Stage::Handlers, "register main window close", register);
@@ -51,13 +80,16 @@ fn on_close_requested(window: &Window<Wry>, api: &CloseRequestApi) {
     tauri::async_runtime::spawn(async move {
         let deadline = Deadline::after(FLUSH_WINDOW_TIMEOUT);
         let flush = app.state::<FlushService>();
-        let flushed = flush.request(&app, window.label(), deadline).await;
-        // A live page can still finish its pending saves and retry. A page that
-        // never subscribed or lost its process has no editor to recover.
-        let mut restore = !flushed && flush.is_listening(window.label());
+        let first = flush.request(&app, window.label(), deadline).await;
+        let mut restore = match first {
+            FlushOutcome::Saved => false,
+            FlushOutcome::SaveFailed => true,
+            // A page that never subscribed or lost its process has no editor to recover.
+            FlushOutcome::Unanswered => flush.is_listening(window.label()),
+        };
         let mut failures = app.state::<CloseHooks>().run_all().await;
-        if !flushed {
-            failures.push("the window did not answer the flush request".to_owned());
+        if let Some(error) = first.failure() {
+            failures.push(error.to_owned());
         }
         if !restore && let Some(close) = close {
             // Stop input before draining edits accepted while the hooks ran. A switch
@@ -65,14 +97,23 @@ fn on_close_requested(window: &Window<Wry>, api: &CloseRequestApi) {
             if let Err(error) = window.hide() {
                 failures.push(format!("could not hide the closing window: {error}"));
                 restore = true;
-            } else if flushed
+            } else if first == FlushOutcome::Saved
                 && close.still_current(&app.state::<Session>())
-                && !flush.request(&app, window.label(), deadline).await
+                && let Some(error) = flush
+                    .request(&app, window.label(), deadline)
+                    .await
+                    .failure()
             {
-                failures.push("the window did not answer the final flush request".to_owned());
+                failures.push(format!("final flush: {error}"));
                 restore = true;
-            } else if let Err(error) = close.finish().await {
-                failures.push(error);
+            } else {
+                #[cfg(feature = "e2e")]
+                if let Err(error) = crate::e2e::before_close_version(&app).await {
+                    failures.push(error);
+                }
+                if let Err(error) = close.finish().await {
+                    failures.push(error);
+                }
             }
         }
         if !failures.is_empty() {
@@ -90,15 +131,16 @@ fn on_close_requested(window: &Window<Wry>, api: &CloseRequestApi) {
             tracing::error!(scope = "Shell", "could not destroy the window: {error}");
             restore = true;
         }
-        app.state::<Closing>().0.store(false, Ordering::SeqCst);
-        if restore
-            && !startup::shutdown_started()
-            && let Err(error) = window.show().and_then(|()| window.set_focus())
-        {
-            tracing::error!(
-                scope = "Shell",
-                "could not restore the main window: {error}"
-            );
+        if restore {
+            if !startup::shutdown_started()
+                && let Err(error) = window.show().and_then(|()| window.set_focus())
+            {
+                tracing::error!(
+                    scope = "Shell",
+                    "could not restore the main window: {error}"
+                );
+            }
+            finished(&app);
         }
     });
 }
