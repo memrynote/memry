@@ -230,9 +230,10 @@ impl NotesService {
                 .filter(|_| row.file_type == FileType::Markdown.as_str()),
         });
         if let Some(file) = &file {
-            file.forward(&mut lane, &writer, note_id, moved)?;
+            file.forward(&mut lane, &writer, note_id, moved.at(root), &open.vault)?;
         }
-        let followed = after_file().and_then(|()| Ok(lane.move_by_app(&writer, note_id, moved)?));
+        let followed =
+            after_file().and_then(|()| Ok(lane.move_by_app(&writer, note_id, moved.at(root))?));
         if let Err(error) = followed {
             if let Some(file) = &file {
                 file.back(&mut lane, &writer, note_id);

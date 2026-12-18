@@ -20,6 +20,8 @@
 #[allow(unused_imports)]
 use crate::note_identity_support;
 
+use std::path::Path;
+
 use memry_core::api::errors::StorageError;
 use memry_core::domain::note_files;
 use memry_core::domain::notes::app_move::{self, AppMoved, BeginError, PendingMove, Recorded};
@@ -56,7 +58,7 @@ fn a_rename_takes_the_given_title_and_keeps_the_slot() {
         keeps_kind: true,
     };
     run(&db, |conn| {
-        app_move::moved_by_app(conn, "n1", &moved, DEVICE, NOW + 1)
+        app_move::moved_by_app(conn, "n1", moved.at(Path::new(".")), DEVICE, NOW + 1)
     });
 
     let stored = payload(&db, "n1");
@@ -87,7 +89,7 @@ fn a_move_keeps_the_title_and_tops_the_new_folder() {
         keeps_kind: true,
     };
     run(&db, |conn| {
-        app_move::moved_by_app(conn, "n1", &moved, DEVICE, NOW + 1)
+        app_move::moved_by_app(conn, "n1", moved.at(Path::new(".")), DEVICE, NOW + 1)
     });
 
     let stored = payload(&db, "n1");
@@ -116,7 +118,7 @@ fn a_move_that_changes_what_the_file_is_leaves_the_record_owed() {
         keeps_kind: false,
     };
     run(&db, |conn| {
-        app_move::moved_by_app(conn, "n1", &moved, DEVICE, NOW + 1)
+        app_move::moved_by_app(conn, "n1", moved.at(Path::new(".")), DEVICE, NOW + 1)
     });
 
     let stored = payload(&db, "n1");
@@ -149,8 +151,9 @@ fn a_move_whose_row_cannot_move_changes_nothing() {
         title: Some("Renamed"),
         keeps_kind: true,
     };
-    let refused =
-        db.call_blocking(|conn| app_move::moved_by_app(conn, "n1", &moved, DEVICE, NOW + 1));
+    let refused = db.call_blocking(|conn| {
+        app_move::moved_by_app(conn, "n1", moved.at(Path::new(".")), DEVICE, NOW + 1)
+    });
 
     assert!(refused.is_err());
     let stored = payload(&db, "n1");
@@ -175,7 +178,7 @@ fn a_move_the_record_was_owed_is_settled() {
         keeps_kind: true,
     };
     run(&db, |conn| {
-        app_move::moved_by_app(conn, "n1", &moved, DEVICE, NOW + 1)
+        app_move::moved_by_app(conn, "n1", moved.at(Path::new(".")), DEVICE, NOW + 1)
     });
 
     assert!(owed(&db).is_empty());
@@ -227,7 +230,7 @@ fn a_recorded_move_reads_back_until_its_transaction_forgets_it() {
     assert_eq!(pending(&db), [("n1".to_owned(), Recorded::Move(recorded))]);
 
     run(&db, |conn| {
-        app_move::moved_by_app(conn, "n1", &plan, DEVICE, NOW + 1)
+        app_move::moved_by_app(conn, "n1", plan.at(Path::new(".")), DEVICE, NOW + 1)
     });
     assert_eq!(pending(&db), []);
 }
@@ -241,8 +244,9 @@ fn a_move_whose_transaction_fails_keeps_its_record_and_abandon_forgets_it() {
     give_row(&db, "n2", "Taken.md");
     let taken = moved("Plan.md", "Taken.md", None);
     begin(&db, "n1", &taken).unwrap();
-    let refused =
-        db.call_blocking(|conn| app_move::moved_by_app(conn, "n1", &taken, DEVICE, NOW + 1));
+    let refused = db.call_blocking(|conn| {
+        app_move::moved_by_app(conn, "n1", taken.at(Path::new(".")), DEVICE, NOW + 1)
+    });
     assert!(refused.is_err());
     assert_eq!(pending(&db).len(), 1);
 
@@ -270,8 +274,9 @@ fn a_move_whose_record_cannot_be_forgotten_moves_nothing() {
         Ok(())
     });
 
-    let refused =
-        db.call_blocking(|conn| app_move::moved_by_app(conn, "n1", &plan, DEVICE, NOW + 1));
+    let refused = db.call_blocking(|conn| {
+        app_move::moved_by_app(conn, "n1", plan.at(Path::new(".")), DEVICE, NOW + 1)
+    });
     assert!(refused.is_err());
     assert_eq!(row_path(&db, "n1").as_deref(), Some("Plan.md"));
     assert_eq!(payload(&db, "n1")["title"], json!("Plan"));
@@ -299,7 +304,7 @@ fn each_notes_move_is_recorded_and_forgotten_apart() {
     ));
 
     run(&db, |conn| {
-        app_move::moved_by_app(conn, "n1", &plan, DEVICE, NOW + 1)
+        app_move::moved_by_app(conn, "n1", plan.at(Path::new(".")), DEVICE, NOW + 1)
     });
     assert!(!run(&db, |conn| app_move::abandon(
         conn, "n2", "Idea.md", "Other.md"
@@ -398,7 +403,7 @@ fn a_record_this_build_cannot_read_is_never_replaced_or_deleted() {
             app_move::moved_by_app(
                 conn,
                 "n1",
-                &moved("Plan.md", "Plan.md", Some(&title)),
+                moved("Plan.md", "Plan.md", Some(&title)).at(Path::new(".")),
                 DEVICE,
                 NOW + 1,
             )
@@ -409,7 +414,7 @@ fn a_record_this_build_cannot_read_is_never_replaced_or_deleted() {
         let idea = moved("Idea.md", "Idea.md", Some("Idea"));
         begin(&db, "n2", &idea).unwrap();
         run(&db, |conn| {
-            app_move::moved_by_app(conn, "n2", &idea, DEVICE, NOW + 1)
+            app_move::moved_by_app(conn, "n2", idea.at(Path::new(".")), DEVICE, NOW + 1)
         });
         assert_eq!(raw_record(&db, "n2"), None);
     }
