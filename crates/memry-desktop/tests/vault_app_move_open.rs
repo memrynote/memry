@@ -207,25 +207,37 @@ fn a_recorded_move_of_a_file_note_is_finished_when_the_vault_opens() {
 
 #[test]
 fn a_conflicting_attachment_rolls_back_the_interrupted_move_before_the_walk() {
-    let (mut e, store, id) = landed_pdf();
-    let original = title(&e, &id);
-    begin(&e, &store, &id, "scan.pdf", "Receipt.pdf", "Receipt");
-    e.core()
-        .db_handle()
-        .call_blocking(|conn| files::record(conn, &id, "Receipt.pdf", "other", None, 2))
-        .unwrap();
-
-    reopen(&mut e, true, |e| rename(e, "scan.pdf", "Receipt.pdf"));
-    check_pdf(&e, &id, "scan.pdf", &original);
-    assert!(!e.vault.join("Receipt.pdf").try_exists().unwrap());
-    assert_eq!(
+    for (new, requested) in [("Receipt.pdf", "Receipt"), ("SCAN.pdf", "SCAN")] {
+        let (mut e, store, id) = landed_pdf();
+        let original = title(&e, &id);
+        begin(&e, &store, &id, "scan.pdf", new, requested);
         e.core()
             .db_handle()
-            .read_blocking(|conn| files::path_of(conn, &id, "other"))
-            .unwrap()
-            .as_deref(),
-        Some("Receipt.pdf")
-    );
+            .call_blocking(|conn| files::record(conn, &id, new, "other", None, 2))
+            .unwrap();
+
+        // Both paths can resolve to one file. Only the directory entry tells its spelling.
+        let listed = |e: &Env, name: &str| {
+            fs::read_dir(&e.vault)
+                .unwrap()
+                .any(|entry| entry.unwrap().file_name() == name)
+        };
+        reopen(&mut e, true, |e| {
+            rename(e, "scan.pdf", new);
+            assert!(listed(e, new));
+        });
+        assert!(listed(&e, "scan.pdf"), "did not roll back {new}");
+        assert!(!listed(&e, new));
+        check_pdf(&e, &id, "scan.pdf", &original);
+        assert_eq!(
+            e.core()
+                .db_handle()
+                .read_blocking(|conn| files::path_of(conn, &id, "other"))
+                .unwrap()
+                .as_deref(),
+            Some(new)
+        );
+    }
 }
 
 fn upload_path(e: &Env, path: &str, absolute: bool) -> String {

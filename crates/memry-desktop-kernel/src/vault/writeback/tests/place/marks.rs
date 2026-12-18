@@ -186,22 +186,105 @@ fn a_row_of_another_kind_drops_the_mark() {
 }
 
 fn pulled_pdf() -> (Fixture, String) {
+    pulled_pdf_at("Scan.pdf")
+}
+
+fn pulled_pdf_at(path: &str) -> (Fixture, String) {
     let f = fixture();
-    let id = f.writer.create("Receipt".into(), None).unwrap();
-    f.write("Scan.pdf", "%PDF-1.4\n");
-    f.record_as(&id, "Scan.pdf", FileType::Pdf, None);
+    let folder = path.rsplit_once('/').map(|(folder, _)| folder.to_owned());
+    let id = f.writer.create("Receipt".into(), folder).unwrap();
+    f.write(path, "%PDF-1.4\n");
+    f.record_as(&id, path, FileType::Pdf, None);
     f.sql(
         "UPDATE notes SET file_type = 'pdf', attachment_id = 'own' WHERE id = ?1",
         &id,
     );
-    let metadata = std::fs::metadata(f.root.join("Scan.pdf")).unwrap();
+    let metadata = std::fs::metadata(f.root.join(path)).unwrap();
     let stamp = files::stamp(&metadata).unwrap();
     f.vault
         .db_handle()
-        .call_blocking(|conn| files::record(conn, &id, "Scan.pdf", "own", Some(&stamp), 1))
+        .call_blocking(|conn| files::record(conn, &id, path, "own", Some(&stamp), 1))
         .unwrap();
     mark(&f, &id, Some("Scan"));
     (f, id)
+}
+
+fn replay_on_open(f: &mut Fixture) {
+    use super::super::schedule::{WAIT, real};
+    use crate::vault::writeback::reconcile;
+
+    let (writeback, mut failures) = real(f);
+    reconcile(&f.pass, &writeback, &Default::default(), &|| false);
+    assert!(writeback.flush(WAIT));
+    writeback.stop();
+    assert!(failures.try_recv().is_err());
+}
+
+#[test]
+fn a_reverse_pull_before_replay_uses_the_committed_binary_name() {
+    let (f, id) = pulled_pdf();
+    let title = f.vault.write_back().title(&id).unwrap().unwrap();
+    let attachment = f.vault.note_files().own_file(&id).unwrap().unwrap();
+    {
+        // Stop exactly where place_landed_file regains control after the move commits.
+        let mut lane = f.rows.lane_of(f.pass.session).unwrap();
+        let row = lane.files().by_id(&id).unwrap().unwrap();
+        let moved = f
+            .pass
+            .place(&mut lane, &row, "", Some(&title), Some(&attachment));
+        assert_eq!(moved.unwrap().as_deref(), Some("Receipt.pdf"));
+    }
+    check_pdf(&f, &id, "Receipt.pdf");
+    assert!(!f.root.join("Scan.pdf").try_exists().unwrap());
+
+    let mut f = f.restart();
+    let before = f.vault.write_back().title(&id).unwrap().unwrap();
+    assert_eq!(before, "Receipt");
+    f.writer.rename(id.clone(), "Scan".into()).unwrap();
+    mark(&f, &id, Some(&before));
+    assert_eq!(marked(&f), std::slice::from_ref(&id));
+    replay_on_open(&mut f);
+    assert_eq!(
+        f.vault.write_back().title(&id).unwrap().as_deref(),
+        Some("Scan")
+    );
+    check_pdf(&f, &id, "Scan.pdf");
+    assert!(!f.root.join("Receipt.pdf").try_exists().unwrap());
+    assert!(marked(&f).is_empty());
+}
+
+#[cfg(unix)]
+#[test]
+fn a_binary_target_refused_through_a_link_retries_in_the_restored_folder_on_reopen() {
+    use std::fs;
+    use std::os::unix::fs::symlink;
+
+    let old = "Scans/Scan.pdf";
+    let new = "Scans/Receipt.pdf";
+    let (f, id) = pulled_pdf_at(old);
+    let folder = f.root.join("Scans");
+    let parked = f.root.join("Parked");
+    fs::rename(&folder, &parked).unwrap();
+    symlink(&parked, &folder).unwrap();
+    // The same stamped source is readable, but free_target refuses a linked folder.
+    assert!(
+        crate::vault::paths::open_vault_file(&f.root, old)
+            .unwrap()
+            .is_some()
+    );
+    f.run(&id);
+    check_pdf(&f, &id, old);
+    assert!(!f.root.join(new).try_exists().unwrap());
+
+    fs::remove_file(&folder).unwrap();
+    fs::rename(&parked, &folder).unwrap();
+    let mut f = f.restart();
+    let waiting = marked(&f);
+    replay_on_open(&mut f);
+    assert_eq!(row_path(&f, &id), new, "pending at reopen: {waiting:?}");
+    check_pdf(&f, &id, new);
+    assert!(!f.root.join(old).try_exists().unwrap());
+    assert!(marked(&f).is_empty());
 }
 
 #[test]
