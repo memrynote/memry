@@ -7,18 +7,25 @@
 //! | Test                                                      | Electron                    |
 //! | --------------------------------------------------------- | --------------------------- |
 //! | a file note pulled on a fresh device lands one file        | `note-handler.ts:734-797`   |
+//! | a peer rename keeps the file, its identity and local edits | `note-handler.ts:310-413`   |
 //! | a replacement leaves the note's folder empty               | `note-handler.ts:309-425`   |
 //! | opening a replaced file note asks only for its file        | `owedNoteDownloads`         |
 
+use std::fs;
+use std::sync::Arc;
 use std::time::Duration;
 
 use memry_core::domain::notes;
-use memry_core::sync::attachments::store::files;
+use memry_core::sync::attachments::backfill::backfill;
+use memry_core::sync::attachments::store::{files, upload_queue};
+use memry_desktop::sync::attachments::vault_files::DesktopVaultFiles;
 use memry_desktop::sync::attachments::{DownloadNoteFilesResult, download_note_files};
+use same_file::Handle;
 use serde_json::json;
 
 use super::fresh::{FILE, Fresh, files_under};
 use super::replace::{NOTE, Online, edit, online, upload};
+use super::vault_env::WAIT;
 use super::{Device, MIB, Server, content};
 
 /// A, online, with `NOTE` created in `Scans` and naming no file yet.
@@ -101,6 +108,138 @@ async fn a_file_note_pulled_on_a_fresh_device_lands_one_file() {
     b.until_holds(FILE, &bytes).await;
     b.until_recorded().await;
     no_folder_copy(&b).await;
+}
+
+/// #6175: the second pull changes only the title, after B has both the row and the bytes.
+#[tokio::test(flavor = "multi_thread")]
+async fn peer_rename_moves_the_landed_pdf_without_another_upload() {
+    let server = Server::start();
+    let a = Device::new(&server, 0);
+    let online_a = a_creates(&a).await;
+    let bytes = content(4096, 117);
+    let attachment = a_names(&a, &online_a, &bytes, &mut Vec::new()).await;
+    let occupied = "Scans/Final.pdf";
+    let outside = content(2048, 119);
+    let loose = "Scans/Loose.pdf";
+    let local = content(3072, 120);
+    let b = Fresh::new(&server, &[(occupied, &outside), (loose, &local)]).await;
+    b.pass().await;
+    b.until_holds(FILE, &bytes).await;
+    b.until_recorded().await;
+    assert!(b.env.tier.flush(WAIT));
+
+    let rows = b.core().note_files();
+    let db = b.core().db_handle();
+    let root = &b.env.vault;
+    assert_eq!(rows.by_id(NOTE).unwrap().unwrap().path, FILE);
+    let neighbor = rows.by_path(occupied).unwrap().unwrap().note_id;
+    let landed = Handle::from_path(root.join(FILE)).unwrap();
+    let mut old = FILE.to_owned();
+    for (title, now) in [("Receipt", 3), ("Final", 4), ("Loose", 5)] {
+        let clock = a.clock_id.clone();
+        a.db.call(move |conn| notes::rename(conn, NOTE, title, &clock, now).map(drop))
+            .await
+            .unwrap();
+        online_a.pass().await;
+        if title == "Loose" {
+            // Drop the reconciled path from both indexes without racing the PDF watcher.
+            let owner = b.env.tier.rows();
+            let session = owner.session_for(&b.core()).unwrap();
+            let id = rows.by_path(loose).unwrap().unwrap().note_id;
+            assert!(owner.remove(session, &id).unwrap());
+            assert!(rows.by_path(loose).unwrap().is_none());
+            assert!(fs::read(root.join(loose)).unwrap() == local);
+        }
+
+        let mut first_path = None;
+        for _ in 0..2 {
+            b.pass().await;
+            assert!(b.env.tier.flush(WAIT));
+
+            let note = rows.listed_by_id(NOTE).unwrap().unwrap();
+            assert_eq!(note.title, title, "B applied the peer title");
+            if title == "Receipt" {
+                assert_eq!(note.path, "Scans/Receipt.pdf");
+            }
+            if let Some(path) = &first_path {
+                assert_eq!(&note.path, path);
+            }
+            assert_eq!(rows.by_path(&note.path).unwrap().unwrap().note_id, NOTE);
+            assert_eq!(Handle::from_path(root.join(&note.path)).unwrap(), landed);
+            assert_eq!(note.file_type, "pdf");
+            assert_eq!(rows.own_file(NOTE).unwrap().as_ref(), Some(&attachment));
+            if note.path != old {
+                assert!(rows.by_path(&old).unwrap().is_none());
+                assert!(!root.join(&old).try_exists().unwrap());
+            }
+            assert!(fs::read(root.join(&note.path)).unwrap() == bytes);
+            assert_eq!(rows.by_path(occupied).unwrap().unwrap().note_id, neighbor);
+            assert!(fs::read(root.join(occupied)).unwrap() == outside);
+            assert!(fs::read(root.join(loose)).unwrap() == local);
+            if title == "Loose" {
+                assert!(rows.by_path(loose).unwrap().is_none());
+            }
+            assert_eq!(files_under(&root.join("Scans")).len(), 3);
+            assert!(files_under(&root.join("attachments")).is_empty());
+            assert_eq!(
+                db.read_blocking(|conn| files::records(conn, NOTE)).unwrap(),
+                [files::StoredFile {
+                    path: note.path.clone(),
+                    attachment_id: Some(attachment.clone()),
+                }]
+            );
+            let vault = Arc::new(DesktopVaultFiles::new(root.clone()));
+            let report = backfill(&db, vault).await.unwrap();
+            assert!(report.errors.is_empty(), "{report:?}");
+            assert!(
+                !db.read_blocking(|conn| upload_queue::owner_has_pending(conn, NOTE))
+                    .unwrap()
+            );
+            let refs = db
+                .read_blocking(|conn| notes::read_attachment_references(conn, NOTE))
+                .unwrap();
+            assert_eq!(refs, std::slice::from_ref(&attachment));
+            first_path = Some(note.path);
+        }
+        old = first_path.unwrap();
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn peer_rename_preserves_an_unsent_edit_to_the_pdf() {
+    let server = Server::start();
+    let a = Device::new(&server, 0);
+    let online_a = a_creates(&a).await;
+    let bytes = content(4096, 121);
+    a_names(&a, &online_a, &bytes, &mut Vec::new()).await;
+    let b = Fresh::new(&server, &[]).await;
+    b.pass().await;
+    b.until_holds(FILE, &bytes).await;
+    b.until_recorded().await;
+    assert!(b.env.tier.flush(WAIT));
+
+    let edited = content(8192, 123);
+    fs::write(b.env.vault.join(FILE), &edited).unwrap();
+    edit(&a, NOTE, vec![("title", json!("Receipt"))]).await;
+    online_a.pass().await;
+    b.pass().await;
+    assert!(b.env.tier.flush(WAIT));
+
+    let note = b.core().note_files().listed_by_id(NOTE).unwrap().unwrap();
+    assert_eq!(note.title, "Receipt");
+    assert!(fs::read(b.env.vault.join(&note.path)).unwrap() == edited);
+    assert_eq!(files_under(&b.env.vault.join("Scans")).len(), 1);
+
+    // Inspect the next upload round before its drain: the edit, once, at the surviving path.
+    b.attachments.stop();
+    let db = b.core().db_handle();
+    let vault = Arc::new(DesktopVaultFiles::new(b.env.vault.clone()));
+    let report = backfill(&db, vault).await.unwrap();
+    assert!(report.errors.is_empty(), "{report:?}");
+    assert_eq!(
+        db.read_blocking(upload_queue::list_all).unwrap(),
+        [(NOTE.to_owned(), note.path)]
+    );
 }
 
 /// Red without the fix: once v2 re-points the record of the note's file, v1 (or v2 before it
