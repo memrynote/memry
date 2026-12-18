@@ -17,7 +17,10 @@ use std::time::Duration;
 
 use memry_core::domain::notes;
 use memry_core::sync::attachments::backfill::backfill;
+use memry_core::sync::attachments::outbox::drain_uploads;
 use memry_core::sync::attachments::store::{files, upload_queue};
+use memry_core::sync::state::SyncState;
+use memry_desktop::notes::identity::NotesIdentity;
 use memry_desktop::sync::attachments::vault_files::DesktopVaultFiles;
 use memry_desktop::sync::attachments::{DownloadNoteFilesResult, download_note_files};
 use same_file::Handle;
@@ -110,6 +113,14 @@ async fn a_file_note_pulled_on_a_fresh_device_lands_one_file() {
     no_folder_copy(&b).await;
 }
 
+async fn pull_to_head(b: &Fresh) {
+    let pass = b.pass().await;
+    assert!(pass.transitions.contains(&SyncState::Pulling), "{pass:?}");
+    assert!(pass.error().is_none(), "{pass:?}");
+    assert!(!pass.pull.refused && !pass.pull.has_more, "{pass:?}");
+    assert!(b.env.tier.flush(WAIT));
+}
+
 /// #6175: the second pull changes only the title, after B has both the row and the bytes.
 #[tokio::test(flavor = "multi_thread")]
 async fn peer_rename_moves_the_landed_pdf_without_another_upload() {
@@ -123,7 +134,7 @@ async fn peer_rename_moves_the_landed_pdf_without_another_upload() {
     let loose = "Scans/Loose.pdf";
     let local = content(3072, 120);
     let b = Fresh::new(&server, &[(occupied, &outside), (loose, &local)]).await;
-    b.pass().await;
+    pull_to_head(&b).await;
     b.until_holds(FILE, &bytes).await;
     b.until_recorded().await;
     assert!(b.env.tier.flush(WAIT));
@@ -134,8 +145,12 @@ async fn peer_rename_moves_the_landed_pdf_without_another_upload() {
     assert_eq!(rows.by_id(NOTE).unwrap().unwrap().path, FILE);
     let neighbor = rows.by_path(occupied).unwrap().unwrap().note_id;
     let landed = Handle::from_path(root.join(FILE)).unwrap();
-    let mut old = FILE.to_owned();
-    for (title, now) in [("Receipt", 3), ("Final", 4), ("Loose", 5)] {
+    let mut old = FILE;
+    for (title, now, expected) in [
+        ("Receipt", 3, "Scans/Receipt.pdf"),
+        ("Final", 4, "Scans/Final 1.pdf"),
+        ("Loose", 5, "Scans/Loose 1.pdf"),
+    ] {
         let clock = a.clock_id.clone();
         a.db.call(move |conn| notes::rename(conn, NOTE, title, &clock, now).map(drop))
             .await
@@ -151,27 +166,17 @@ async fn peer_rename_moves_the_landed_pdf_without_another_upload() {
             assert!(fs::read(root.join(loose)).unwrap() == local);
         }
 
-        let mut first_path = None;
         for _ in 0..2 {
-            b.pass().await;
-            assert!(b.env.tier.flush(WAIT));
-
+            pull_to_head(&b).await;
             let note = rows.listed_by_id(NOTE).unwrap().unwrap();
             assert_eq!(note.title, title, "B applied the peer title");
-            if title == "Receipt" {
-                assert_eq!(note.path, "Scans/Receipt.pdf");
-            }
-            if let Some(path) = &first_path {
-                assert_eq!(&note.path, path);
-            }
+            assert_eq!(note.path, expected);
             assert_eq!(rows.by_path(&note.path).unwrap().unwrap().note_id, NOTE);
             assert_eq!(Handle::from_path(root.join(&note.path)).unwrap(), landed);
             assert_eq!(note.file_type, "pdf");
             assert_eq!(rows.own_file(NOTE).unwrap().as_ref(), Some(&attachment));
-            if note.path != old {
-                assert!(rows.by_path(&old).unwrap().is_none());
-                assert!(!root.join(&old).try_exists().unwrap());
-            }
+            assert!(rows.by_path(old).unwrap().is_none());
+            assert!(!root.join(old).try_exists().unwrap());
             assert!(fs::read(root.join(&note.path)).unwrap() == bytes);
             assert_eq!(rows.by_path(occupied).unwrap().unwrap().note_id, neighbor);
             assert!(fs::read(root.join(occupied)).unwrap() == outside);
@@ -199,9 +204,8 @@ async fn peer_rename_moves_the_landed_pdf_without_another_upload() {
                 .read_blocking(|conn| notes::read_attachment_references(conn, NOTE))
                 .unwrap();
             assert_eq!(refs, std::slice::from_ref(&attachment));
-            first_path = Some(note.path);
         }
-        old = first_path.unwrap();
+        old = expected;
     }
 }
 
@@ -211,34 +215,100 @@ async fn peer_rename_preserves_an_unsent_edit_to_the_pdf() {
     let a = Device::new(&server, 0);
     let online_a = a_creates(&a).await;
     let bytes = content(4096, 121);
-    a_names(&a, &online_a, &bytes, &mut Vec::new()).await;
+    let original = a_names(&a, &online_a, &bytes, &mut Vec::new()).await;
     let b = Fresh::new(&server, &[]).await;
-    b.pass().await;
+    pull_to_head(&b).await;
     b.until_holds(FILE, &bytes).await;
     b.until_recorded().await;
-    assert!(b.env.tier.flush(WAIT));
 
+    // Stop the attachment drain, not the sync driver. Backfill must see a real local edit.
+    b.attachments.stop();
     let edited = content(8192, 123);
-    fs::write(b.env.vault.join(FILE), &edited).unwrap();
+    let root = &b.env.vault;
+    let landed = Handle::from_path(root.join(FILE)).unwrap();
+    fs::write(root.join(FILE), &edited).unwrap();
+    let db = b.core().db_handle();
+    let vault = Arc::new(DesktopVaultFiles::new(root.clone()));
+    let report = backfill(&db, vault.clone()).await.unwrap();
+    assert!(report.errors.is_empty(), "{report:?}");
+    let pending = || {
+        db.read_blocking(|conn| upload_queue::list_pending(conn, 2))
+            .unwrap()
+    };
+    assert_eq!(report.queued, 1);
+    let queued = pending();
+    assert_eq!(queued.len(), 1);
+    assert_eq!(queued[0].owner_id, NOTE);
+    assert_eq!(queued[0].disk_path, FILE);
+
     edit(&a, NOTE, vec![("title", json!("Receipt"))]).await;
     online_a.pass().await;
-    b.pass().await;
-    assert!(b.env.tier.flush(WAIT));
+    for _ in 0..2 {
+        pull_to_head(&b).await;
+        let rows = b.core().note_files();
+        let note = rows.listed_by_id(NOTE).unwrap().unwrap();
+        assert_eq!(note.title, "Receipt");
+        assert_eq!(note.path, FILE);
+        assert_eq!(rows.own_file(NOTE).unwrap().as_ref(), Some(&original));
+        assert_eq!(Handle::from_path(root.join(FILE)).unwrap(), landed);
+        assert!(fs::read(root.join(FILE)).unwrap() == edited);
+        assert_eq!(files_under(&root.join("Scans")).len(), 1);
+        assert_eq!(pending(), queued);
+    }
 
-    let note = b.core().note_files().listed_by_id(NOTE).unwrap().unwrap();
-    assert_eq!(note.title, "Receipt");
-    assert!(fs::read(b.env.vault.join(&note.path)).unwrap() == edited);
-    assert_eq!(files_under(&b.env.vault.join("Scans")).len(), 1);
+    // Drain B's real queue against the harness server with B's signing identity.
+    let signer = Device::new(&server, 1);
+    let drain = drain_uploads(
+        db.clone(),
+        Arc::new(signer.transfer().await),
+        vault.clone(),
+        signer.clock_id.into(),
+        None,
+    )
+    .await
+    .unwrap();
+    assert_eq!(drain.uploaded, 1, "{drain:?}");
+    assert!(pending().is_empty());
+    let uploaded = b.core().note_files().own_file(NOTE).unwrap().unwrap();
+    assert_ne!(uploaded, original);
 
-    // Inspect the next upload round before its drain: the edit, once, at the surviving path.
-    b.attachments.stop();
-    let db = b.core().db_handle();
-    let vault = Arc::new(DesktopVaultFiles::new(b.env.vault.clone()));
+    // Another upload of this owner must not block the deferred move on the next open.
+    let other = format!("attachments/{NOTE}/other.pdf");
+    fs::create_dir_all(root.join("attachments").join(NOTE)).unwrap();
+    fs::write(root.join(&other), content(2048, 125)).unwrap();
     let report = backfill(&db, vault).await.unwrap();
     assert!(report.errors.is_empty(), "{report:?}");
+    let unrelated = pending();
+    assert_eq!(unrelated.len(), 1);
+    assert_eq!(unrelated[0].owner_id, NOTE);
+    assert_eq!(unrelated[0].disk_path, other);
+    drop(db);
+    let mut env = b
+        .into_env()
+        .restart(|store| Some(NotesIdentity::new(store)));
+    env.open();
+    env.after_reconcile();
+    assert!(env.tier.flush(WAIT));
+    let rows = env.core().note_files();
+    let receipt = "Scans/Receipt.pdf";
+    assert_eq!(rows.by_id(NOTE).unwrap().unwrap().path, receipt);
+    assert!(rows.by_path(FILE).unwrap().is_none());
+    assert!(!env.vault.join(FILE).try_exists().unwrap());
+    assert_eq!(Handle::from_path(env.vault.join(receipt)).unwrap(), landed);
+    assert!(fs::read(env.vault.join(receipt)).unwrap() == edited);
+    assert_eq!(files_under(&env.vault.join("Scans")).len(), 1);
+    let db = env.core().db_handle();
     assert_eq!(
-        db.read_blocking(upload_queue::list_all).unwrap(),
-        [(NOTE.to_owned(), note.path)]
+        db.read_blocking(|conn| files::path_of(conn, NOTE, &uploaded))
+            .unwrap()
+            .as_deref(),
+        Some(receipt)
+    );
+    assert_eq!(rows.own_file(NOTE).unwrap(), Some(uploaded));
+    assert_eq!(
+        db.read_blocking(|conn| upload_queue::list_pending(conn, 2))
+            .unwrap(),
+        unrelated
     );
 }
 

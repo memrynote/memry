@@ -23,6 +23,7 @@ use memry_core::domain::notes;
 use memry_core::protocol::auth::DevicePlatform;
 use memry_core::seams::secure_store::{SecureStore, SecureStoreKey};
 use memry_core::sync::attachments::store::files;
+use memry_core::sync::engine::PassReport;
 use memry_core::sync::state::PassTrigger;
 use memry_desktop::notes::identity::NotesIdentity;
 use memry_desktop::seams::transport::app_transport;
@@ -145,11 +146,16 @@ impl Fresh {
         self.auto.store(on, Ordering::SeqCst);
     }
 
-    pub(super) async fn pass(&self) {
+    pub(super) async fn pass(&self) -> PassReport {
         self.driver
             .run_pass(PassTrigger::Explicit)
             .await
-            .expect("an unpaused pass");
+            .expect("an unpaused pass")
+    }
+
+    /// Drop the driver before restarting the same vault.
+    pub(super) fn into_env(self) -> Env {
+        self.env
     }
 
     pub(super) fn core(&self) -> Arc<Vault> {
