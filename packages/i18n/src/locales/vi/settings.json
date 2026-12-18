@@ -97,7 +97,8 @@
       "privacy": "Quyền riêng tư",
       "startupWindows": "Khởi động và cửa sổ",
       "newNotes": "Ghi chú mới",
-      "sticky": "Sticky"
+      "sticky": "Sticky",
+      "notifications": "Notifications"
     },
     "startup": {
       "launchAtLogin": {
@@ -197,6 +198,30 @@
         "label": "Tiếp tục chạy trên thanh menu khi đóng",
         "error": "Không thể cập nhật cài đặt thu nhỏ xuống khay"
       }
+    },
+    "notifications": {
+      "enabled": {
+        "label": "Desktop notifications",
+        "description": "Show system banners when reminders and calendar alerts are due."
+      },
+      "repeat": {
+        "label": "Repeat notifications",
+        "description": "Re-notify until you dismiss, snooze, or handle the item.",
+        "options": {
+          "off": "Off",
+          "minutes": "Every {minutes} minutes",
+          "hour": "Every hour"
+        }
+      },
+      "test": {
+        "label": "Test notification",
+        "description": "Send a sample reminder banner to check system permissions.",
+        "button": "Send test",
+        "sent": "Test notification sent",
+        "sentHint": "If you didn't see it, check your system notification settings.",
+        "unsupported": "Desktop notifications are not supported on this system."
+      },
+      "error": "Failed to update notification settings"
     },
     "fileCreation": {
       "createInSelectedFolder": {
@@ -699,6 +724,16 @@
       "description": "Hiện mọi ghi chú trên lịch dưới dạng mục cả ngày vào ngày tạo ghi chú",
       "error": "Không thể cập nhật cài đặt hiện ghi chú trên lịch"
     },
+    "defaultEventReminder": {
+      "label": "Default event reminder",
+      "description": "Pre-filled alert for new calendar events.",
+      "error": "Failed to update default event reminder"
+    },
+    "notifyExternalEvents": {
+      "label": "External calendar alerts",
+      "description": "Show Memry notifications for events synced from external calendars.",
+      "error": "Failed to update external calendar alerts"
+    },
     "options": {
       "openJournal": "Mở nhật ký",
       "openCalendar": "Mở lịch",
@@ -926,6 +961,7 @@
     "v2": {
       "groups": {
         "layout": "Bố cục",
+        "notifications": "Notifications",
         "connected": "Lịch đã kết nối"
       },
       "addCalendar": "Thêm lịch",
@@ -1370,10 +1406,10 @@
       "keySaveError": "Không thể lưu khóa OpenAI"
     },
     "embedding": {
-      "load": "Tải mô hình",
       "loaded": "Đã tải",
       "loading": "Đang tải",
       "downloadLoad": "Tải xuống và tải mô hình",
+      "load": "Tải mô hình",
       "downloadingModel": "Đang tải xuống mô hình…",
       "loadingModel": "Đang tải mô hình…",
       "loadSuccess": "Đã tải mô hình",

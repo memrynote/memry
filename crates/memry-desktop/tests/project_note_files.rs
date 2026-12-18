@@ -10,6 +10,9 @@ use crate::index_support;
 #[allow(unused_imports)]
 use crate::vault_env;
 
+#[path = "project_note_files/rename_order.rs"]
+mod rename_order;
+
 use std::sync::Arc;
 
 use index_support::until;
@@ -389,7 +392,7 @@ impl Captured {
 impl<S: tracing::Subscriber> tracing_subscriber::Layer<S> for Captured {
     fn on_event(&self, event: &tracing::Event<'_>, _: tracing_subscriber::layer::Context<'_, S>) {
         let meta = event.metadata();
-        if meta.target() != "memry_desktop::tasks::project_notes" {
+        if meta.target() != "memry_desktop_kernel::tasks::project_notes" {
             return;
         }
         let thread = std::thread::current();

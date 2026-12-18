@@ -4,7 +4,8 @@
 //! the working directory, its folder made first. A note that is not found is a result, not an
 //! error: `{"success":false,"error":"Note not found: <id>"}`.
 
-use std::io::ErrorKind;
+use std::fs::File;
+use std::io::{self, ErrorKind};
 use std::path::Path;
 use std::sync::LazyLock;
 
@@ -12,7 +13,8 @@ use memry_core::domain::note_list::ListedNote;
 use memry_core::markdown::schema::html_export::mask_raw_html_for_export;
 use memry_core::markdown::shared::task_block::strip_task_block_suffixes;
 use memry_desktop::export::{escape_html, render_markdown};
-use memry_desktop::shell::file_open::{Resolution, resolve_under_root};
+use memry_desktop::shell::file_open::{OpenError, file_identity};
+use memry_desktop::vault::paths::open_vault_file;
 use regex::Regex;
 use serde_json::{Value, json};
 
@@ -85,22 +87,24 @@ fn export(
                 .map_err(|error| open_error(&error, target, &file))?;
         }
         None => {
-            make_parent(target, &file)?;
             let source = vault.root.join(&row.path);
-            // The file the reader would open: a note linked out of the vault is not copied,
-            // as `notes get` and the other exports do not read it.
-            let source = match resolve_under_root(&vault.root, &row.path) {
-                Ok(Resolution::Inside(real)) => real,
-                Ok(Resolution::Outside) => {
-                    return Err(CliError(format!(
-                        "{OUTSIDE_VAULT}, copyfile '{}' -> '{target}'",
-                        source.display()
-                    )));
-                }
-                Ok(Resolution::Missing) | Err(_) => source,
-            };
+            let mut input = open_vault_file(&vault.root, &row.path)
+                .map_err(|error| match error {
+                    OpenError::Io(error) => error,
+                    OpenError::Outside => io::Error::other(OUTSIDE_VAULT),
+                    OpenError::HardLinked => io::Error::other(
+                        "note file has another hard link, which MemryNote does not open; copy it to a new file to use it",
+                    ),
+                    other => io::Error::other(other),
+                })
+                .and_then(|file| file.ok_or_else(|| ErrorKind::NotFound.into()))
+                .map_err(|error| {
+                    let message = node_error(&error, "copyfile", &source).0;
+                    CliError(format!("{message} -> '{target}'"))
+                })?;
+            make_parent(target, &file)?;
             no_empty_target(target)
-                .and_then(|()| std::fs::copy(&source, &file))
+                .and_then(|()| copy_markdown(&mut input, &file))
                 .map_err(|error| copy_error(&error, &source, target, &file))?;
         }
     }
@@ -109,6 +113,28 @@ fn export(
         parsed.json,
         Some(&json!({ "success": true, "path": target })),
     );
+    Ok(())
+}
+
+/// Copy from the checked handle. A target naming the note itself must not truncate it.
+fn copy_markdown(input: &mut File, target: &Path) -> io::Result<()> {
+    let permissions = input.metadata()?.permissions();
+    let mut options = File::options();
+    options.write(true).create(true).truncate(false);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+        options.mode(permissions.mode());
+    }
+    let mut output = options.open(target)?;
+    if file_identity(input)?.0 == file_identity(&output)?.0 {
+        return Ok(());
+    }
+    if output.metadata()?.is_file() {
+        output.set_len(0)?;
+        output.set_permissions(permissions)?;
+    }
+    io::copy(input, &mut output)?;
     Ok(())
 }
 

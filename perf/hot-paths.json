@@ -73,8 +73,8 @@
       "parity": "inv01#8",
       "ownerStep": 12,
       "ownerIssue": 3529,
-      "corpus": "a 12 KB note (crates/memry-desktop/src/vault/writeback/tests/perf.rs)",
-      "harness": "cargo test -p memry-desktop --release writeback_perf -- --ignored --nocapture",
+      "corpus": "a 12 KB note (crates/memry-desktop-kernel/src/vault/writeback/tests/perf.rs)",
+      "harness": "cargo test -p memry-desktop-kernel --release writeback_perf -- --ignored --nocapture",
       "harnessGap": "no Electron producer for the same pass yet (#3558 stage 41b)",
       "budgets": [
         {
@@ -964,8 +964,8 @@
       "ownerStep": 10,
       "ownerIssue": 3527,
       "corpus": "a 5 MB image and a 200 MB video",
-      "harness": null,
-      "harnessGap": "no producer times memry-file serving yet (#3558 stage 41b)",
+      "harness": "cargo test -p memry-desktop --release --lib shell::file_service::tests::perf::memry_file_streaming -- --exact --ignored --nocapture",
+      "harnessGap": "Native Tauri service through the complete scheme body, warm filesystem cache, fixed video range. No webview or loopback transport. Electron baseline and paired results pending (#3558).",
       "budgets": [
         {
           "kind": "absolute",

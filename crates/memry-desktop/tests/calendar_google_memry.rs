@@ -13,8 +13,9 @@ use std::sync::{Arc, Mutex};
 
 use memry_core::api::calendar::VaultCalendar;
 use memry_core::api::calendar_records::{CalendarEventDraft, CalendarSourceRecord};
+use memry_desktop::calendar_providers::calendar_change::CalendarChange;
 use memry_desktop::calendar_providers::google_accounts::GoogleAccounts;
-use memry_desktop::calendar_providers::google_sync::{CalendarChange, GoogleSync};
+use memry_desktop::calendar_providers::google_sync::GoogleSync;
 use memry_desktop::registry::{AppConfig, VaultRegistry};
 use memry_desktop::session::{OpenSource, OpenVault, Session};
 use serde_json::{Value, json};

@@ -162,6 +162,7 @@
   },
   "googleCalendar": {
     "requestRejected": "Google menolak item ini. Semak tarikh dan masanya, kemudian cuba lagi.",
+    "calendarReadOnly": "Kalendar Google ini baca sahaja untuk akaun anda, jadi Google tidak menerima perubahan itu.",
     "connectFailed": "Tidak dapat menyambung ke Google Calendar. Sila cuba lagi sebentar.",
     "reconnectNeeded": "Sambungan Google Calendar anda telah tamat tempoh. Sila putuskan sambungan dan sambung semula.",
     "misconfigured": "Google Calendar tidak dikonfigurasikan dengan betul. Sila hubungi sokongan jika ini berterusan.",

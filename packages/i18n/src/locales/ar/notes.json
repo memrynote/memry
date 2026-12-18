@@ -1086,6 +1086,8 @@
     "selectPageSize": "اختيار حجم الصفحة",
     "options": "الخيارات",
     "includeMetadata": "تضمين البيانات الوصفية (الوسوم والتواريخ)",
+    "includeProperties": "تضمين الخصائص",
+    "includeComments": "تضمين التعليقات",
     "exporting": "جارٍ التصدير…",
     "exported": "تم التصدير!",
     "export": "تصدير",

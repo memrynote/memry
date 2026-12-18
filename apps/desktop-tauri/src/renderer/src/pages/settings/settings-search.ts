@@ -55,6 +55,11 @@ export const SETTINGS_SEARCH_INDEX: SettingsSearchEntry[] = [
     ['general.sticky.defaultKind.label'],
     ['general.sticky.tuckEdge.label']
   ]),
+  ...group('general', 'general.groups.notifications', [
+    ['general.notifications.enabled.label', ['general.notifications.enabled.description']],
+    ['general.notifications.repeat.label', ['general.notifications.repeat.description']],
+    ['general.notifications.test.label']
+  ]),
   ...group('general', 'general.groups.newNotes', [
     ['general.fileCreation.defaultNoteFolder.label'],
     ['general.fileCreation.createInSelectedFolder.label']
@@ -132,6 +137,10 @@ export const SETTINGS_SEARCH_INDEX: SettingsSearchEntry[] = [
     ['calendar.defaultBehavior.label'],
     ['calendar.pageOverride.label'],
     ['calendar.showNotesOnCalendar.label']
+  ]),
+  ...group('calendar', 'calendar.v2.groups.notifications', [
+    ['calendar.defaultEventReminder.label', ['calendar.defaultEventReminder.description']],
+    ['calendar.notifyExternalEvents.label', ['calendar.notifyExternalEvents.description']]
   ]),
   ...group('account', 'account.groups.sync', [['account.sync.attachmentAutoDownload.label']]),
   {

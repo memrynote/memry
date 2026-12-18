@@ -64,7 +64,7 @@ async function walkFolders(
 
 /**
  * Whether each segment is an entry of its parent under exactly that name, as Tauri's
- * `spelled_on_disk` (crates/memry-desktop/src/notes/folder_delete.rs) checks. A case- or
+ * `spelled_on_disk` (crates/memry-desktop-kernel/src/notes/folder_delete.rs) checks. A case- or
  * Unicode-form-blind disk (macOS, Windows) resolves another spelling to the same folder.
  */
 async function spelledOnDisk(root: string, segments: string[]): Promise<boolean> {

@@ -87,7 +87,24 @@
     "remove-from-project": "Odstrániť z projektu {project}",
     "project-update-failed": "Nepodarilo sa aktualizovať projekt udalosti",
     "color": "Farba",
-    "default-color": "Predvolená farba"
+    "default-color": "Predvolená farba",
+    "reminders": "Reminders",
+    "add-reminder": "Add reminder",
+    "remove-reminder": "Remove reminder",
+    "no-reminder": "No reminder",
+    "reminder-at-start": "At time of event",
+    "reminder-minutes-before": "{minutes, plural, one {# minute before} other {# minutes before}}",
+    "reminder-hours-before": "{hours, plural, one {# hour before} other {# hours before}}",
+    "reminder-days-before": "{days, plural, one {# day before} other {# days before}}"
+  },
+  "alert": {
+    "startingNow": "Starting now",
+    "startsInMinutes": "Starts in {minutes, plural, one {# minute} other {# minutes}}",
+    "startsInHours": "Starts in {hours, plural, one {# hour} other {# hours}}",
+    "startsInDays": "Starts in {days, plural, one {# day} other {# days}}",
+    "view": "View",
+    "snooze": "Snooze",
+    "dismiss": "Dismiss"
   },
   "delete-dialog": {
     "title": "Odstrániť udalosť?",
@@ -182,7 +199,8 @@
       "couldNotEditThisEventTryAgain": "Nepodarilo sa upraviť túto udalosť. Skúste to znova.",
       "failedToDeleteEvent": "Nepodarilo sa odstrániť udalosť",
       "couldNotUnsnoozeInboxItem": "Nepodarilo sa zrušiť odloženie.",
-      "couldNotRescheduleInboxItem": "Nepodarilo sa preplánovať."
+      "couldNotRescheduleInboxItem": "Nepodarilo sa preplánovať.",
+      "writeNotSynced": "Zmena sa do kalendára neuložila"
     },
     "inboxSnoozePopover": {
       "title": "Odložená položka z Prijatých",
@@ -382,6 +400,37 @@
       "monthly": "{count, plural, one {Opakuje sa každý mesiac} few {Opakuje sa každé # mesiace} other {Opakuje sa každých # mesiacov}}",
       "yearly": "{count, plural, one {Opakuje sa každý rok} few {Opakuje sa každé # roky} other {Opakuje sa každých # rokov}}",
       "other": "Opakuje sa"
+    }
+  },
+  "series": {
+    "repeat": "Opakovanie",
+    "customRule": "Nastavené v inej aplikácii. Ak ho chcete nahradiť, vyberte nové opakovanie.",
+    "scope": {
+      "editTitle": "Upraviť opakujúcu sa udalosť",
+      "moveTitle": "Presunúť opakujúcu sa udalosť",
+      "deleteTitle": "Odstrániť opakujúcu sa udalosť",
+      "editDescription": "Použiť zmeny na",
+      "deleteDescription": "Odstrániť",
+      "this": "Táto udalosť",
+      "following": "Táto a nasledujúce udalosti",
+      "all": "Všetky udalosti",
+      "thisUnavailable": {
+        "repeatChanged": "Nové opakovanie platí pre túto a nasledujúce udalosti alebo pre všetky.",
+        "provider": "Táto udalosť je v kalendári Google alebo CalDAV, ktorý nevie zmeniť jednu udalosť série samostatne. Použite zmenu na túto a nasledujúce udalosti alebo na všetky."
+      }
+    },
+    "errors": {
+      "saveFailed": "Opakujúcu sa udalosť sa nepodarilo uložiť. Skúste to znova.",
+      "deleteFailed": "Opakujúcu sa udalosť sa nepodarilo odstrániť. Skúste to znova."
+    }
+  },
+  "taskOccurrence": {
+    "changeDateTime": "Zmeniť termín a čas: {when}",
+    "changeTime": "Zmeniť čas: {when}",
+    "timeOnlyHint": "Čas platí pre každé opakovanie tejto úlohy.",
+    "undo": "Presunúť opakujúcu sa úlohu",
+    "errors": {
+      "couldNotSchedule": "Opakujúcu sa úlohu sa nepodarilo presunúť. Skúste to znova."
     }
   },
   "providers": {

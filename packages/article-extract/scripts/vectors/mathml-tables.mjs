@@ -12,7 +12,7 @@ import { repoRoot } from './paths.mjs'
 
 export const tablesTarget = join(
   repoRoot,
-  'crates/memry-desktop/src/web/extract/elements/math/mathml/tables.json'
+  'crates/memry-web/src/web/extract/elements/math/mathml/tables.json'
 )
 
 const require = createRequire(join(dist, 'x.js'))

@@ -472,3 +472,31 @@ async fn a_refused_handshake_reports_its_status() {
             .map(|error| format!("error:{error}"))
     );
 }
+
+#[test]
+fn the_dependency_tree_has_no_aws_lc_rs() {
+    let manifest = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("Cargo.toml");
+    let output = std::process::Command::new(env!("CARGO"))
+        .args([
+            "tree",
+            "--locked",
+            "--offline",
+            "-p",
+            "memry-cli",
+            "--all-features",
+            "-e",
+            "features",
+            "-i",
+            "aws-lc-rs",
+            "--manifest-path",
+        ])
+        .arg(manifest)
+        .output()
+        .expect("cargo tree runs");
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        !output.status.success() && stderr.contains("did not match any packages"),
+        "aws-lc-rs is in the tree.\nstdout: {}\nstderr: {stderr}",
+        String::from_utf8_lossy(&output.stdout)
+    );
+}

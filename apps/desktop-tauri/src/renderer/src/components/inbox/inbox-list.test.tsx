@@ -5,7 +5,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { render, screen, fireEvent } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { ReactNode } from 'react'
 import { InboxListSection, InboxListItem, ItemThumbnail, TypeIcon } from './inbox-list'
@@ -617,6 +617,34 @@ describe('InboxListItem - rename', () => {
 
     expect(screen.queryByRole('button', { name: 'Rename' })).not.toBeInTheDocument()
   })
+
+  it('starts inline rename on unmodified F2 for renameable inbox items', async () => {
+    const user = userEvent.setup()
+    const onRename = vi.fn()
+    const item = createInboxItem('link', { id: 'link-1', title: 'Spec draft' })
+    renderWithContext(item, { onRename })
+
+    const row = screen.getByRole('listitem')
+    fireEvent.keyDown(row, { key: 'F2', metaKey: true })
+    expect(screen.queryByRole('textbox', { name: 'Rename item' })).not.toBeInTheDocument()
+
+    fireEvent.keyDown(row, { key: 'F2' })
+    const input = screen.getByRole('textbox', { name: 'Rename item' })
+    await user.clear(input)
+    await user.type(input, 'Final spec{Enter}')
+
+    expect(onRename).toHaveBeenCalledWith('link-1', 'Final spec')
+  })
+
+  it.each(['reminder', 'note'] as const)(
+    'ignores F2 on %s rows whose title cannot be renamed',
+    (type) => {
+      renderWithContext(createInboxItem(type, { title: 'Derived title' }), { onRename: vi.fn() })
+
+      fireEvent.keyDown(screen.getByRole('listitem'), { key: 'F2' })
+      expect(screen.queryByRole('textbox', { name: 'Rename item' })).not.toBeInTheDocument()
+    }
+  )
 })
 
 describe('InboxListItem - snooze pill', () => {

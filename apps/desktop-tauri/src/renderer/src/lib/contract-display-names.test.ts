@@ -30,9 +30,11 @@ describe('getColumnLabel', () => {
     expect(getColumnLabel('wordCount')).toBe('Word count')
   })
 
-  it('formats a property or formula id with no built-in mapping', () => {
+  it('translates the project link but keeps custom property spelling', () => {
+    expect(getColumnLabel('project')).toBe('Project')
+    expect(getColumnLabel('pROJECT')).toBe('pROJECT')
     expect(getColumnLabel('ISBN')).toBe('ISBN')
-    expect(getColumnLabel('dueDate')).toBe('Due Date')
+    expect(getColumnLabel('dueDate')).toBe('dueDate')
     expect(getColumnLabel('formula.x')).toBe('Formula.x')
   })
 

@@ -1,4 +1,5 @@
 import { Calendar, Repeat, AlertTriangle } from '@/lib/icons'
+import { CalendarTaskDuePill } from './calendar-task-popover-due'
 import { formatTaskDue } from '@/lib/format-task-due'
 import { TagChip, type Tag } from '@/components/note/tags-row'
 import { PriorityIcon } from '@/components/tasks/task-icons'
@@ -26,6 +27,16 @@ export interface CalendarTaskPopoverMetaProps {
   now?: Date
   isCompleted: boolean
   onTagClick?: (tag: Tag) => void
+  /**
+   * Makes the due pill a date + time picker. Without it the pill is a plain
+   * label. `timeOnly` is set on a repeating task's future occurrence, where only
+   * the time can change.
+   */
+  dueEditor?: {
+    timeOnly: boolean
+    onDateChange: (date: Date) => void
+    onTimeChange: (time: string | null) => void
+  }
 }
 
 const MAX_VISIBLE_TAGS = 3
@@ -49,7 +60,8 @@ export function CalendarTaskPopoverMeta({
   description,
   now,
   isCompleted,
-  onTagClick
+  onTagClick,
+  dueEditor
 }: CalendarTaskPopoverMetaProps): React.JSX.Element | null {
   if (!task.dueDate) return null
 
@@ -70,17 +82,30 @@ export function CalendarTaskPopoverMeta({
   return (
     <div className="flex flex-col gap-2.5 pb-3.5 ps-[42px] pe-3.5">
       <div className="flex flex-wrap items-center gap-1.5">
-        <span
-          data-testid="due-row"
-          className={cn(
-            PILL_CLASS,
-            'tabular-nums',
-            due.isOverdue && 'border-destructive/40 text-destructive'
-          )}
-        >
-          {due.isOverdue ? <AlertTriangle /> : <Calendar className="text-muted-foreground" />}
-          <span>{due.label}</span>
-        </span>
+        {dueEditor ? (
+          <CalendarTaskDuePill
+            dueDate={task.dueDate}
+            dueTime={task.dueTime}
+            label={due.label}
+            isOverdue={due.isOverdue}
+            timeOnly={dueEditor.timeOnly}
+            pillClassName={PILL_CLASS}
+            onDateChange={dueEditor.onDateChange}
+            onTimeChange={dueEditor.onTimeChange}
+          />
+        ) : (
+          <span
+            data-testid="due-row"
+            className={cn(
+              PILL_CLASS,
+              'tabular-nums',
+              due.isOverdue && 'border-destructive/40 text-destructive'
+            )}
+          >
+            {due.isOverdue ? <AlertTriangle /> : <Calendar className="text-muted-foreground" />}
+            <span>{due.label}</span>
+          </span>
+        )}
 
         {repeatSummary && (
           <span data-testid="recurrence-row" className={PILL_CLASS}>

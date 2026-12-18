@@ -9,6 +9,7 @@ import { prefersReducedMotion } from '@/lib/scroll-behavior'
 import { STAR_PROMPT_EVENT, STAR_PROMPT_KEY } from './star-prompt'
 import { recordOnboarded, TOUR_KEY } from './onboarding-record'
 import { notesService } from '@/services/notes-service'
+import { settingsService } from '@/services/settings-service'
 
 const log = createLogger('FirstRunTour')
 
@@ -21,7 +22,7 @@ const log = createLogger('FirstRunTour')
  * outlives the next localStorage loss.
  */
 async function wasOnboarded(): Promise<boolean> {
-  const { onboardingCompleted } = await window.api.settings.getGeneralSettings()
+  const { onboardingCompleted } = await settingsService.getGeneralSettings()
   if (onboardingCompleted) return true
   const returning =
     localStorage.getItem(TOUR_KEY) !== null ||

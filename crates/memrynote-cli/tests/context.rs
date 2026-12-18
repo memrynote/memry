@@ -49,6 +49,7 @@ impl Rig {
                 override_dir: Some(dir.path().join("profile")),
                 host: HostOs::current(),
             }),
+            version: "1.2.3".into(),
         };
         Self { dir, deps }
     }
@@ -118,6 +119,31 @@ fn an_unmigrated_app_fails_every_vault_command_and_creates_nothing() {
     write(&rig.path("appdata/electron-import.json"), b"{}");
     assert_eq!(rig.vault_status().0, 0);
     assert!(vault.join(".memry/core/data.db").is_file());
+}
+
+/// `version` reads no registry and opens no vault, so it answers where every vault command fails:
+/// with no registry and before the Electron import ran (#4862). The binary prints its crate's
+/// version, the app binary its own (`run_headless`).
+#[test]
+fn version_answers_with_no_registry_before_the_import() {
+    let rig = Rig::new();
+    write(&rig.path("profile/memry-config.json"), b"{}");
+    assert_eq!(rig.run(&["notes", "list"]).2, NOT_MIGRATED);
+
+    assert_eq!(
+        rig.run(&["--json", "version"]),
+        (0, "{\"version\":\"1.2.3\"}\n".into(), String::new())
+    );
+    assert_eq!(
+        rig.run(&["version", "--vault", "/missing"]),
+        (0, "1.2.3\n".into(), String::new())
+    );
+    let version = env!("CARGO_PKG_VERSION");
+    assert_eq!(
+        rig.run_binary(&["version", "--json"]),
+        (0, format!("{{\"version\":\"{version}\"}}\n"), String::new())
+    );
+    assert!(!rig.path("appdata/memry-config.json").exists());
 }
 
 #[test]

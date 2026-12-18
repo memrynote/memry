@@ -1086,6 +1086,8 @@
     "selectPageSize": "ページサイズを選択してください",
     "options": "オプション",
     "includeMetadata": "メタデータ（タグ、日付）を含める",
+    "includeProperties": "プロパティを含める",
+    "includeComments": "コメントを含める",
     "exporting": "エクスポート中…",
     "exported": "エクスポートしました",
     "export": "エクスポート",

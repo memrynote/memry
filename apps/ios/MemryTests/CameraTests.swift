@@ -39,9 +39,11 @@ private enum SessionFailure {
 
 private final class RecordingSession: QRCaptureSession, @unchecked Sendable {
     let steps = Mutex<[SessionStep]>([])
+    var previewSession: AVCaptureSession?
     /// Delivered synchronously from `startRunning()`, in order.
     var payloads: [String?] = []
     var failing: SessionFailure?
+    var onConfigure: (@Sendable () -> Void)?
     /// Runs after the payloads, while the scan is in flight. This is how a
     /// cancel is made to arrive at a defined moment rather than in a race.
     var onStart: (@Sendable () -> Void)?
@@ -60,6 +62,12 @@ private final class RecordingSession: QRCaptureSession, @unchecked Sendable {
         steps.withLock { $0.append(.addMetadataOutput) }
         if failing == .output { throw CaptureError.Failed(what: "no output") }
         self.sink.withLock { $0 = sink }
+        onConfigure?()
+    }
+
+    func deliver(_ payload: String?) {
+        let receiver = sink.withLock { $0 }
+        receiver?(payload)
     }
 
     func setMetadataObjectTypes(_ types: [AVMetadataObject.ObjectType]) throws {
@@ -69,9 +77,8 @@ private final class RecordingSession: QRCaptureSession, @unchecked Sendable {
 
     func startRunning() {
         steps.withLock { $0.append(.startRunning) }
-        let deliver = sink.withLock { $0 }
         for payload in payloads {
-            deliver?(payload)
+            deliver(payload)
         }
         onStart?()
     }
@@ -133,6 +140,14 @@ private func captureError(_ body: () async throws -> String) async -> CaptureErr
         return error
     } catch {
         return .Failed(what: "an error that is not a CaptureError")
+    }
+}
+
+func previewScanner(session: AVCaptureSession) -> QRCodeScanner {
+    let recording = RecordingSession()
+    recording.previewSession = session
+    return QRCodeScanner(emitter: EventRecorder().emitter, authorization: FakeAuthorization(.authorized)) {
+        recording
     }
 }
 
@@ -293,6 +308,40 @@ struct QRCodeScannerTests {
 
         #expect(error == .Cancelled)
         #expect(session.history.last == .stopRunning)
+    }
+
+    @Test("Stop during configuration prevents camera startup", .timeLimit(.minutes(1)))
+    func stopDuringConfiguration() async {
+        let session = RecordingSession()
+        let scanner = scanner(FakeAuthorization(.authorized), session)
+        session.onConfigure = { [weak scanner] in scanner?.cancel() }
+        session.payloads = ["unexpected"]
+
+        let error = await captureError { try await scanner.scan() }
+
+        #expect(error == .Cancelled)
+        #expect(!session.history.contains(.startRunning))
+    }
+
+    @Test("metadata queued by a cancelled scan cannot finish the next scan", .timeLimit(.minutes(1)))
+    func lateFrameAfterRestart() async throws {
+        let first = RecordingSession()
+        let second = RecordingSession()
+        let sessions = Mutex([first, second])
+        let scanner = QRCodeScanner(emitter: EventRecorder().emitter, authorization: FakeAuthorization(.authorized)) {
+            sessions.withLock { $0.removeFirst() }
+        }
+        first.onStart = { [weak scanner] in scanner?.cancel() }
+        let cancelled = await captureError { try await scanner.scan() }
+        #expect(cancelled == .Cancelled)
+
+        second.onStart = { [weak second] in
+            first.deliver("old")
+            #expect(second?.history.contains(.stopRunning) == false)
+            second?.deliver("current")
+        }
+        #expect(try await scanner.scan() == "current")
+        #expect(second.history.last == .stopRunning)
     }
 
     /// The latch, from the other side: a cancel after the code was read finds

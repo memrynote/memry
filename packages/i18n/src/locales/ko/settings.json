@@ -97,7 +97,8 @@
       "privacy": "개인 정보 보호",
       "startupWindows": "시작 및 창",
       "newNotes": "새 노트",
-      "sticky": "스티키"
+      "sticky": "스티키",
+      "notifications": "Notifications"
     },
     "startup": {
       "launchAtLogin": {
@@ -197,6 +198,30 @@
         "label": "창을 닫아도 메뉴 막대에서 계속 실행",
         "error": "트레이로 최소화 설정을 업데이트하지 못했습니다."
       }
+    },
+    "notifications": {
+      "enabled": {
+        "label": "Desktop notifications",
+        "description": "Show system banners when reminders and calendar alerts are due."
+      },
+      "repeat": {
+        "label": "Repeat notifications",
+        "description": "Re-notify until you dismiss, snooze, or handle the item.",
+        "options": {
+          "off": "Off",
+          "minutes": "Every {minutes} minutes",
+          "hour": "Every hour"
+        }
+      },
+      "test": {
+        "label": "Test notification",
+        "description": "Send a sample reminder banner to check system permissions.",
+        "button": "Send test",
+        "sent": "Test notification sent",
+        "sentHint": "If you didn't see it, check your system notification settings.",
+        "unsupported": "Desktop notifications are not supported on this system."
+      },
+      "error": "Failed to update notification settings"
     },
     "fileCreation": {
       "createInSelectedFolder": {
@@ -699,6 +724,16 @@
       "description": "모든 노트를 생성된 날짜에 종일 항목으로 캘린더에 표시",
       "error": "캘린더 노트 표시 설정을 업데이트하지 못했습니다."
     },
+    "defaultEventReminder": {
+      "label": "Default event reminder",
+      "description": "Pre-filled alert for new calendar events.",
+      "error": "Failed to update default event reminder"
+    },
+    "notifyExternalEvents": {
+      "label": "External calendar alerts",
+      "description": "Show Memry notifications for events synced from external calendars.",
+      "error": "Failed to update external calendar alerts"
+    },
     "options": {
       "openJournal": "저널 열기",
       "openCalendar": "캘린더 열기",
@@ -926,6 +961,7 @@
     "v2": {
       "groups": {
         "layout": "레이아웃",
+        "notifications": "Notifications",
         "connected": "연결된 캘린더"
       },
       "addCalendar": "캘린더 추가",
@@ -1370,10 +1406,10 @@
       "keySaveError": "OpenAI 키를 저장하지 못했습니다."
     },
     "embedding": {
-      "load": "모델 불러오기",
       "loaded": "불러옴",
       "loading": "불러오는 중",
       "downloadLoad": "모델 다운로드 및 불러오기",
+      "load": "모델 불러오기",
       "downloadingModel": "모델 다운로드 중…",
       "loadingModel": "모델 불러오는 중…",
       "loadSuccess": "모델을 불러왔습니다.",

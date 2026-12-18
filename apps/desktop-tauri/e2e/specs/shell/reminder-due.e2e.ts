@@ -1,5 +1,5 @@
 // A reminder that comes due while the app is closed fires when the vault next opens: the
-// scheduler ticks once at open (crates/memry-desktop/src/tasks/reminders.rs:4-5), marks the
+// scheduler ticks once at open (crates/memry-desktop-kernel/src/tasks/reminders.rs:4-5), marks the
 // reminder fired and files a `reminder` inbox item. This drives that item as a user does: the
 // inbox lists it, the reminders panel shows it under Past, and its detail
 // (components/inbox-detail/reminder-detail.tsx) snoozes it for an hour or archives it.

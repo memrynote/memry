@@ -56,7 +56,16 @@
       "task": "Peringatan tugas",
       "fallback": "Masa peringatan",
       "default": "Peringatan",
-      "due": "Tarikh akhir {date}"
+      "due": "Tarikh akhir {date}",
+      "testTitle": "Test reminder",
+      "testBody": "This is a test — your reminder notifications will look like this."
+    },
+    "calendarAlert": {
+      "startingNow": "Starting now",
+      "startsInMinutes": "Starts in {minutes, plural, one {# minute} other {# minutes}}",
+      "startsInHours": "Starts in {hours, plural, one {# hour} other {# hours}}",
+      "startsInDays": "Starts in {days, plural, one {# day} other {# days}}",
+      "allDay": "All-day event"
     }
   },
   "error": {
@@ -143,6 +152,14 @@
     },
     "completedKept": {
       "body": "Nota, tetapan dan log masuk anda kini berada dalam versi MemryNote ini. Data apl sebelumnya kekal tidak disentuh di {path}.\n\n{count, plural, other {Bilik kebal berikut menyimpan salinan yang dipindahkan sebelum ini, kerana MemryNote sudah membukanya:}}\n{vaults}\n\nPerubahan yang dibuat selepas itu dalam apl MemryNote sebelumnya tidak dipindahkan. Ia masih ada di sana: buat semula dalam MemryNote."
+    },
+    "completedPartial": {
+      "omitted": "Sesetengah data dalam kategori ini tidak diimport:\n{categories}",
+      "held": "Beberapa kanvas telah diimport, tetapi terlalu besar untuk disegerakkan.",
+      "metadata": "Metadata",
+      "calendar": "Kalendar",
+      "navigation": "Navigasi",
+      "settings": "Tetapan"
     },
     "notice": {
       "title": "Perubahan dalam apl sebelumnya",

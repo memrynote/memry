@@ -4,10 +4,12 @@ members = [
     "memry-core",
     "memry-cli",
     "memry-desktop",
+    "memry-desktop-kernel",
     "memry-media",
     "memry-ml",
     "memry-ml-worker",
     "memry-test-kit",
+    "memry-web",
     "memrynote-cli",
     "uniffi-bindgen-swift",
     "xtask",
@@ -135,6 +137,21 @@ opt-level = 3
 opt-level = 3
 # iOS's semantic search (memry-core `semantic`) tokenizes every query.
 [profile.release.package.tokenizers]
+opt-level = 3
+
+# Dev and test builds carry no debug info. With Cargo's default (full), DWARF
+# was about 70% of the object files of our own crates, and every feature set a
+# crate is built with keeps its own copy: nine target directories reached
+# 206 GB on one Mac. Panic messages keep file:line; backtrace frames show
+# function names only, and lldb cannot step through Rust.
+[profile.dev]
+debug = 0
+incremental = false
+
+# The bootstrap benchmark needs optimized code and the debug-only e2e controls.
+# Keep its app and sidecar together, outside the normal dev target directory.
+[profile.bootstrap]
+inherits = "dev"
 opt-level = 3
 
 # libsodium compiles from C source with the package's opt-level (`cc` reads

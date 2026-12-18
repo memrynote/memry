@@ -126,10 +126,24 @@
     "test": "crates/memrynote-cli/tests/export.rs an_export_to_an_unknown_page_size_is_refused_in_words"
   },
   {
-    "case": "`notes export-markdown` of a note whose file is a link that resolves outside the vault",
-    "typescript": "fs.copyFile followed the link and copied the file it pointed at (apps/cli/src/app-core/note-files.ts:660).",
-    "rust": "Exits 1 with `note file resolves outside the vault, which MemryNote does not open; move the file into the vault to use it, copyfile '<file>' -> '<target>'` and copies nothing, as `notes get`, `export-html` and `export-pdf` refuse to read that file (note_record::read_raw). A file inside the vault is copied byte for byte.",
-    "approval": "Review checklist item 12 (never build a path from untrusted input without validating it): the note path comes from the vault index, which sync and imports fill; recorded on the Step 35 EXPORT PR (#3552) for Kaan's review.",
-    "test": "crates/memrynote-cli/tests/export.rs an_export_does_not_copy_a_note_file_linked_out_of_the_vault"
+    "case": "`notes export-markdown` of a note whose file the app's reader refuses: a link that resolves outside the vault, a file with a second hard link, or a path whose real location cannot be resolved",
+    "typescript": "fs.copyFile followed any link and copied the file it pointed at, with any number of hard links (apps/cli/src/app-core/note-files.ts:660).",
+    "rust": "The note file is opened as the reader opens it (memry_desktop::vault::paths::open_vault_file) and the copy reads that open file, so the export refuses what `notes get`, `export-html` and `export-pdf` refuse to read (note_record::read_raw). Exits 1 with `note file resolves outside the vault, which MemryNote does not open; move the file into the vault to use it, copyfile '<file>' -> '<target>'`, `note file has another hard link, which MemryNote does not open; copy it to a new file to use it, copyfile '<file>' -> '<target>'`, or the system's error for a path it cannot resolve (`File name too long (os error <n>), copyfile '<file>' -> '<target>'`), and makes nothing at the target. A file inside the vault is copied byte for byte.",
+    "approval": "Review checklist item 12 (never build a path from untrusted input without validating it): the note path comes from the vault index, which sync and imports fill; recorded on the Step 35 EXPORT PR (#3552) for Kaan's review. Hard links and unresolved paths: #7520 (REVIEW-7479 L2 and L4).",
+    "test": "crates/memrynote-cli/tests/export.rs an_export_does_not_copy_a_note_file_linked_out_of_the_vault, an_export_does_not_copy_a_note_file_with_another_hard_link, an_export_refuses_a_note_file_whose_real_path_cannot_be_resolved"
+  },
+  {
+    "case": "`notes export-markdown` of a note whose file is missing or refused",
+    "typescript": "notes.get reads the file before mkdir (apps/cli/src/app-core/note-files.ts:657-659, notes.ts:334-337,117). A missing file fails at open; a readable link passes through to fs.copyFile.",
+    "rust": "The note file is opened before anything is made at the target: the export exits 1 with the copyfile error (`ENOENT: no such file or directory, copyfile '<file>' -> '<target>'` for a missing file) and makes no folder. When the folder could not be made either, the note file's error is printed.",
+    "approval": "#7520 (REVIEW-7479 L1) and #7639 M05: validate the export source before the destination is created.",
+    "test": "crates/memrynote-cli/tests/export.rs an_export_of_a_missing_note_file_makes_no_folder"
+  },
+  {
+    "case": "`notes update <note> --append <text>` (and the embed `notes attach` appends) on a note whose body starts with white space, or on an empty note",
+    "typescript": "`${parsed.content}\\n${input.append}`.trim() (apps/cli/src/app-core/notes.ts:367): both ends of the joined body were trimmed, so a body starting with an indented line (an indented code block, a nested list) lost that indentation on every append, and text appended to an empty note lost its own.",
+    "rust": "An append changes only the end of the note: the text goes on a line of its own after a body that is not all white space (otherwise the text alone is the body), and only the end of the result is trimmed (BodyMerge::Line, joined in the note's write turn to the body that turn reads, #7733). `    code block line\\n` + `x` reads `    code block line\\n\\nx\\n`. A body with no leading white space reads as in the TypeScript.",
+    "approval": "#7727 (found by REVIEW-7726 on Raycast Step 08, epic #4861): an append silently rewrote the start of the user's text.",
+    "test": "crates/memrynote-cli/tests/notes_write.rs an_append_keeps_the_start_of_the_note; crates/memrynote-cli/tests/append.rs; crates/memry-desktop/tests/append_in_turn.rs a_note_save_that_lands_before_the_line_append_stays"
   }
 ]

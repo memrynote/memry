@@ -92,6 +92,7 @@ fn subscribe_refresh_fail_and_unsubscribe() {
                     local_timezone: "UTC".into(),
                     include_task_occurrences: false,
                     now_ms: 0,
+                    event_zones: None,
                 },
             )
         })

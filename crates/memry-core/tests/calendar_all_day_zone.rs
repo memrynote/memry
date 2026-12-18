@@ -65,6 +65,7 @@ fn local_day(calendar: &VaultCalendar, start_at: &str, end_at: &str) -> Vec<Proj
         local_timezone: "America/Chicago".into(),
         include_task_occurrences: false,
         now_ms: 0,
+        event_zones: None,
     };
     calendar.project(input, chicago()).expect("range")
 }
@@ -82,6 +83,7 @@ fn a_google_all_day_event_shows_and_saves_on_its_own_day_west_of_utc() {
                 timezone: None,
                 color: None,
                 is_primary: true,
+                access_role: None,
             },
             vec![],
             "America/Chicago".into(),

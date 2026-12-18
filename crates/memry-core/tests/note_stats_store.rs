@@ -246,7 +246,7 @@ fn a_newer_index_is_set_aside_and_rebuilt() {
         .expect("a newer build wrote this");
 
     let vault = open_vault(dir.path());
-    let (search, reason) = vault.search_reporting().expect("index.db");
+    let (search, reason) = vault.search_reporting(None).expect("index.db");
     assert!(reason.is_some_and(|reason| reason.contains("newer")));
     let set_aside = std::fs::read_dir(dir.path())
         .expect("list")
@@ -274,7 +274,7 @@ fn a_version_3_index_migrates_in_place_to_note_stats() {
         .expect("back to version 3");
 
     let vault = open_vault(dir.path());
-    let (search, reason) = vault.search_reporting().expect("index.db");
+    let (search, reason) = vault.search_reporting(None).expect("index.db");
     assert_eq!(reason, None, "migrated in place, not rebuilt");
     let version: u32 = index_db(dir.path())
         .query_row("PRAGMA user_version", [], |row| row.get(0))

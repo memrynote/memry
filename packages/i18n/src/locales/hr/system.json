@@ -56,7 +56,16 @@
       "task": "Podsjetnik za zadatak",
       "fallback": "Vrijeme za podsjetnik",
       "default": "Podsjetnik",
-      "due": "Rok: {date}"
+      "due": "Rok: {date}",
+      "testTitle": "Test reminder",
+      "testBody": "This is a test — your reminder notifications will look like this."
+    },
+    "calendarAlert": {
+      "startingNow": "Starting now",
+      "startsInMinutes": "Starts in {minutes, plural, one {# minute} other {# minutes}}",
+      "startsInHours": "Starts in {hours, plural, one {# hour} other {# hours}}",
+      "startsInDays": "Starts in {days, plural, one {# day} other {# days}}",
+      "allDay": "All-day event"
     }
   },
   "error": {
@@ -143,6 +152,14 @@
     },
     "completedKept": {
       "body": "Vaše bilješke, postavke i prijava sada su u ovoj verziji MemryNotea. Podaci prethodne aplikacije ostaju netaknuti u {path}.\n\n{count, plural, one {Ovaj trezor zadržava ranije premještenu kopiju jer ga je MemryNote već otvorio:} few {Ovi trezori zadržavaju ranije premještenu kopiju jer ih je MemryNote već otvorio:} other {Ovi trezori zadržavaju ranije premještenu kopiju jer ih je MemryNote već otvorio:}}\n{vaults}\n\nPromjene napravljene nakon toga u prethodnoj aplikaciji MemryNote nisu premještene. I dalje su ondje: napravite ih ponovno u aplikaciji MemryNote."
+    },
+    "completedPartial": {
+      "omitted": "Neki podaci iz ovih kategorija nisu uvezeni:\n{categories}",
+      "held": "Neka su platna uvezena, ali su prevelika za sinkronizaciju.",
+      "metadata": "Metapodaci",
+      "calendar": "Kalendar",
+      "navigation": "Navigacija",
+      "settings": "Postavke"
     },
     "notice": {
       "title": "Promjene u prethodnoj aplikaciji",

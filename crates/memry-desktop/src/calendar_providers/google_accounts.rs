@@ -124,6 +124,8 @@ impl GoogleAccounts {
             timezone: primary.timezone,
             color: primary.color,
             is_primary: primary.is_primary,
+            // The account's own calendar: the calendar list of the first pass records `owner`.
+            access_role: None,
         };
         let calendars: Vec<CalendarGoogleCalendar> = calendars.into_iter().map(listed).collect();
         let count = calendars.len();
@@ -377,6 +379,7 @@ fn listed(c: CalendarDescriptor) -> CalendarGoogleCalendar {
         timezone: c.timezone,
         color: c.color,
         is_primary: c.is_primary,
+        access_role: c.access_role,
     }
 }
 

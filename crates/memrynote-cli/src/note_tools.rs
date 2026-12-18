@@ -181,7 +181,6 @@ pub fn existing(vault: &VaultContext, id_or_path: &str) -> Result<ListedNote, Cl
 /// The vault's search; its index file is kept as it is.
 pub fn search(vault: &VaultContext) -> Result<Arc<Search>, CliError> {
     vault
-        .vault
         .search_keeping_index()
         .map_err(|error| CliError(error.to_string()))
 }

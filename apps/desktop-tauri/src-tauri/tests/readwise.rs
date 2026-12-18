@@ -189,6 +189,7 @@ pub(crate) fn fixture_at(origin: url::Url) -> Fixture {
     let library = Library::new(
         open.clone(),
         notes,
+        mocked.store.clone(),
         editor,
         Arc::new(RemoteImages::new(memry_desktop::http::builder().no_proxy()).unwrap()),
         Arc::new(|| false),

@@ -87,7 +87,24 @@
     "remove-from-project": "Poista projektista {project}",
     "project-update-failed": "Tapahtuman projektin päivittäminen epäonnistui",
     "color": "Väri",
-    "default-color": "Oletusväri"
+    "default-color": "Oletusväri",
+    "reminders": "Reminders",
+    "add-reminder": "Add reminder",
+    "remove-reminder": "Remove reminder",
+    "no-reminder": "No reminder",
+    "reminder-at-start": "At time of event",
+    "reminder-minutes-before": "{minutes, plural, one {# minute before} other {# minutes before}}",
+    "reminder-hours-before": "{hours, plural, one {# hour before} other {# hours before}}",
+    "reminder-days-before": "{days, plural, one {# day before} other {# days before}}"
+  },
+  "alert": {
+    "startingNow": "Starting now",
+    "startsInMinutes": "Starts in {minutes, plural, one {# minute} other {# minutes}}",
+    "startsInHours": "Starts in {hours, plural, one {# hour} other {# hours}}",
+    "startsInDays": "Starts in {days, plural, one {# day} other {# days}}",
+    "view": "View",
+    "snooze": "Snooze",
+    "dismiss": "Dismiss"
   },
   "delete-dialog": {
     "title": "Poistetaanko tapahtuma?",
@@ -182,7 +199,8 @@
       "couldNotEditThisEventTryAgain": "Tapahtuman muokkaaminen epäonnistui. Yritä uudelleen.",
       "failedToDeleteEvent": "Tapahtuman poistaminen epäonnistui",
       "couldNotUnsnoozeInboxItem": "Torkutuksen poistaminen epäonnistui.",
-      "couldNotRescheduleInboxItem": "Ajankohdan muuttaminen epäonnistui."
+      "couldNotRescheduleInboxItem": "Ajankohdan muuttaminen epäonnistui.",
+      "writeNotSynced": "Muutosta ei tallennettu kalenteriisi"
     },
     "inboxSnoozePopover": {
       "title": "Torkutettu Saapuneiden kohde",
@@ -382,6 +400,37 @@
       "monthly": "{count, plural, one {Toistuu joka kuukausi} other {Toistuu # kuukauden välein}}",
       "yearly": "{count, plural, one {Toistuu joka vuosi} other {Toistuu # vuoden välein}}",
       "other": "Toistuu"
+    }
+  },
+  "series": {
+    "repeat": "Toisto",
+    "customRule": "Asetettu toisessa sovelluksessa. Korvaa se valitsemalla uusi toisto.",
+    "scope": {
+      "editTitle": "Muokkaa toistuvaa tapahtumaa",
+      "moveTitle": "Siirrä toistuva tapahtuma",
+      "deleteTitle": "Poista toistuva tapahtuma",
+      "editDescription": "Käytä muutokset kohteisiin",
+      "deleteDescription": "Poista",
+      "this": "Tämä tapahtuma",
+      "following": "Tämä ja seuraavat tapahtumat",
+      "all": "Kaikki tapahtumat",
+      "thisUnavailable": {
+        "repeatChanged": "Uusi toisto koskee tätä ja seuraavia tapahtumia tai kaikkia tapahtumia.",
+        "provider": "Tämä tapahtuma on Google- tai CalDAV-kalenterissa, joka ei voi muuttaa yksittäistä sarjan tapahtumaa erikseen. Käytä muutosta tähän ja seuraaviin tapahtumiin tai kaikkiin tapahtumiin."
+      }
+    },
+    "errors": {
+      "saveFailed": "Toistuvaa tapahtumaa ei voitu tallentaa. Yritä uudelleen.",
+      "deleteFailed": "Toistuvaa tapahtumaa ei voitu poistaa. Yritä uudelleen."
+    }
+  },
+  "taskOccurrence": {
+    "changeDateTime": "Muuta määräpäivää ja aikaa: {when}",
+    "changeTime": "Muuta aikaa: {when}",
+    "timeOnlyHint": "Aika koskee tämän tehtävän jokaista toistoa.",
+    "undo": "Aikatauluta toistuva tehtävä uudelleen",
+    "errors": {
+      "couldNotSchedule": "Toistuvaa tehtävää ei voitu aikatauluttaa uudelleen. Yritä uudelleen."
     }
   },
   "providers": {

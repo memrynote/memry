@@ -3,6 +3,15 @@ import { act, renderHook } from '@testing-library/react'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { GENERAL_SETTINGS_DEFAULTS } from '@memry/contracts/settings-schemas'
 import type * as DriverModule from 'driver.js'
+import { commands } from '../../../../generated/bindings'
+
+vi.mock('../../../../generated/bindings', () => ({
+  commands: {
+    settingsGetGroup: vi.fn(),
+    settingsSetGroup: vi.fn(),
+    notesList: vi.fn()
+  }
+}))
 
 const driveSpy = vi.fn()
 const destroySpy = vi.fn()
@@ -61,17 +70,19 @@ describe('useFirstRunTour', () => {
   beforeEach(() => {
     localStorage.clear()
     vault = { onboardingCompleted: false, noteTotal: 0 }
-    window.api.settings.getGeneralSettings = vi.fn(async () => ({
-      ...GENERAL_SETTINGS_DEFAULTS,
-      onboardingCompleted: vault.onboardingCompleted
-    }))
-    window.api.settings.setGeneralSettings = vi.fn(async (updates) => {
-      if (updates.onboardingCompleted !== undefined) {
-        vault.onboardingCompleted = updates.onboardingCompleted
-      }
-      return { success: true }
+    const api: Partial<Window['api']> = window.api
+    delete api.settings
+    vi.mocked(commands.settingsGetGroup).mockImplementation(async (group) => {
+      if (group !== 'general') throw new Error(`Unexpected settings group: ${group}`)
+      return { ...GENERAL_SETTINGS_DEFAULTS, onboardingCompleted: vault.onboardingCompleted }
     })
-    window.api.notes.list = vi.fn(async () => ({
+    vi.mocked(commands.settingsSetGroup).mockImplementation(async (group, patch) => {
+      if (group === 'general' && typeof patch === 'object' && patch && !Array.isArray(patch)) {
+        vault.onboardingCompleted = patch.onboardingCompleted === true
+      }
+      return null
+    })
+    vi.mocked(commands.notesList).mockImplementation(async () => ({
       notes: [],
       total: vault.noteTotal,
       hasMore: vault.noteTotal > 0
@@ -95,10 +106,9 @@ describe('useFirstRunTour', () => {
     })
   })
 
-  it('starts the tour when the flag is unset', async () => {
+  it('starts the tour for a fresh vault without the legacy bridge', async () => {
     renderHook(() => useFirstRunTour())
-    await settle()
-    expect(driveSpy).toHaveBeenCalledTimes(1)
+    await vi.waitFor(() => expect(driveSpy).toHaveBeenCalledTimes(1))
   })
 
   it('sets the flag when the tour is destroyed (finish or skip)', async () => {
@@ -231,12 +241,13 @@ describe('useFirstRunTour', () => {
 
       expect(driveSpy).not.toHaveBeenCalled()
       expect(vault.onboardingCompleted).toBe(true)
+      expect(commands.settingsSetGroup).toHaveBeenCalledWith('general', {
+        onboardingCompleted: true
+      })
     })
 
     it('still records the tour locally and arms the star prompt when the vault write fails', async () => {
-      window.api.settings.setGeneralSettings = vi.fn(async () => {
-        throw new Error('vault closed')
-      })
+      vi.mocked(commands.settingsSetGroup).mockRejectedValueOnce(new Error('vault closed'))
 
       renderHook(() => useFirstRunTour())
       await settle()
@@ -249,9 +260,7 @@ describe('useFirstRunTour', () => {
     })
 
     it('holds the tour back when the onboarding record cannot be read', async () => {
-      window.api.settings.getGeneralSettings = vi.fn(async () => {
-        throw new Error('no vault open')
-      })
+      vi.mocked(commands.settingsGetGroup).mockRejectedValueOnce(new Error('no vault open'))
 
       renderHook(() => useFirstRunTour())
       await settle()

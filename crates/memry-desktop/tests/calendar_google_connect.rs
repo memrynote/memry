@@ -371,6 +371,7 @@ async fn other_devices_account(open: &OpenVault) {
         timezone: Some("UTC".into()),
         color: None,
         is_primary: true,
+        access_role: None,
     };
     tokio::task::spawn_blocking(move || {
         calendar.google_connect(OTHER.into(), None, primary, Vec::new(), "UTC".into())

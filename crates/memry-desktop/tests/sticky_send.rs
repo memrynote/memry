@@ -82,6 +82,7 @@ impl World {
     fn flow(&self) -> StickySend<'_> {
         StickySend {
             notes: &self.notes,
+            store: self.store.clone(),
             open: &self.open,
             settings: &self.settings,
             drafts: &self.drafts,

@@ -56,7 +56,16 @@
       "task": "Lời nhắc công việc",
       "fallback": "Đến giờ nhắc",
       "default": "Lời nhắc",
-      "due": "Đến hạn {date}"
+      "due": "Đến hạn {date}",
+      "testTitle": "Test reminder",
+      "testBody": "This is a test — your reminder notifications will look like this."
+    },
+    "calendarAlert": {
+      "startingNow": "Bắt đầu ngay bây giờ",
+      "startsInMinutes": "Bắt đầu sau {minutes, plural, other {# phút}}",
+      "startsInHours": "Bắt đầu sau {hours, plural, other {# giờ}}",
+      "startsInDays": "Bắt đầu sau {days, plural, other {# ngày}}",
+      "allDay": "Sự kiện cả ngày"
     }
   },
   "error": {
@@ -143,6 +152,14 @@
     },
     "completedKept": {
       "body": "Ghi chú, cài đặt và đăng nhập của bạn giờ nằm trong phiên bản MemryNote này. Dữ liệu của ứng dụng trước vẫn nguyên vẹn tại {path}.\n\n{count, plural, other {Các kho sau giữ bản sao đã chuyển trước đó, vì MemryNote đã mở chúng:}}\n{vaults}\n\nNhững thay đổi thực hiện sau đó trong ứng dụng MemryNote trước không được chuyển. Chúng vẫn còn ở đó: hãy thực hiện lại trong MemryNote."
+    },
+    "completedPartial": {
+      "omitted": "Một số dữ liệu trong các danh mục sau không được nhập:\n{categories}",
+      "held": "Một số bảng vẽ đã được nhập nhưng quá lớn để đồng bộ hóa.",
+      "metadata": "Siêu dữ liệu",
+      "calendar": "Lịch",
+      "navigation": "Điều hướng",
+      "settings": "Cài đặt"
     },
     "notice": {
       "title": "Thay đổi trong ứng dụng trước",

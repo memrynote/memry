@@ -7,18 +7,17 @@ import { test } from 'node:test'
 import { parseQuarantine, validate } from './check-quarantine.mjs'
 import {
   alarmBody,
-  baseFromRef,
   alarmMarker,
   collectFlaky,
   commentBody,
   exhaustedTests,
   flakyTests,
-  prFromRef,
+  passedTests,
   repeatOffenders,
   runMarker
 } from './report-flaky-tests.mjs'
 
-// Written by cargo-nextest 0.9.150 under the merge-queue profile (retries = 2): one test passes,
+// Written by cargo-nextest 0.9.150 under the scheduled profile (retries = 2): one test passes,
 // one fails once then passes, one fails all three attempts.
 const fixture = new URL('./fixtures/nextest-junit-flaky.xml', import.meta.url)
 
@@ -103,27 +102,17 @@ test('one test flaky on two legs is one entry naming both legs; artifacts withou
   const body = commentBody(byTest, {
     runId: '43814693425',
     runUrl: 'https://github.com/memrynote/memry/actions/runs/43814693425',
-    pr: '4746'
+    sha: '0a25cafab7c9e0d1f2a3b4c5d6e7f8a9b0c1d2e3'
   })
   assert.ok(body.startsWith(runMarker('43814693425')))
   assert.match(
     body,
-    /for #4746, run https:\/\/github\.com\/memrynote\/memry\/actions\/runs\/43814693425/
+    /of 0a25cafab7c9e0d1f2a3b4c5d6e7f8a9b0c1d2e3, run https:\/\/github\.com\/memrynote\/memry\/actions\/runs\/43814693425/
   )
   assert.match(
     body,
     /- `memry-tauri::ml_embedding_lane a_vault_close_stops_the_model` \(ubuntu-22\.04, failed 1x before passing; windows-2022, failed 1x before passing\)/
   )
-})
-
-test('the PR number comes from the merge-group ref', () => {
-  assert.equal(
-    prFromRef(
-      'refs/heads/gh-readonly-queue/feat/tauri-v2/pr-4746-0a25cafab7c9e0d1f2a3b4c5d6e7f8a9b0c1d2e3'
-    ),
-    '4746'
-  )
-  assert.equal(prFromRef('refs/heads/feat/tauri-v2'), '')
 })
 
 test('a test that failed every attempt is exhausted; a pass and a pass on retry are not', () => {
@@ -132,18 +121,19 @@ test('a test that failed every attempt is exhausted; a pass and a pass on retry 
   ])
 })
 
-test('the alarm fires for a test exhausted in two PRs, not for one PR twice or a run without a PR', () => {
-  const run = (id, pr, tests) => ({
+test('the alarm fires for a test exhausted on two SHAs with a pass between, not for one SHA twice or a run without a SHA', () => {
+  // A rerun of a failed scheduled run tests the same SHA: its second failure is not a second commit.
+  const run = (id, sha, tests, passed = []) => ({
     id,
     url: `https://example.test/runs/${id}`,
-    pr,
-    onBranch: true,
-    tests
+    sha,
+    tests,
+    passed
   })
   const offenders = repeatOffenders([
-    run(1, '10', ['c a', 'c b', 'c a']),
-    run(2, '10', ['c b']),
-    run(3, '11', ['c a']),
+    run(1, 'aaa111', ['c a', 'c b', 'c a']),
+    run(2, 'aaa111', ['c b'], ['c a']),
+    run(3, 'bbb222', ['c a']),
     run(4, '', ['c b'])
   ])
   assert.deepEqual(
@@ -152,24 +142,36 @@ test('the alarm fires for a test exhausted in two PRs, not for one PR twice or a
   )
 })
 
-test('groups stacked on a failed group do not count as other PRs', () => {
-  // The nested_tx wave of 25 Nov: #5793's group was built on the branch, #5795's on #5793's group
-  // commit, #5799's on #5795's. #5793's own guard failed in all three.
-  const test_ =
-    'memry-core storage::nested_tx::tests::no_core_write_opens_a_transaction_that_cannot_nest'
-  const runs = [
-    ['pr-5793-5a0a61d1', true],
-    ['pr-5795-3886b10d', false],
-    ['pr-5799-c6ea17f4', false]
-  ].map(([ref, onBranch], id) => ({
-    id,
-    url: `https://example.test/runs/${id}`,
-    pr: prFromRef(`refs/heads/gh-readonly-queue/feat/tauri-v2/${ref}`),
-    onBranch,
-    tests: [test_]
-  }))
-  assert.deepEqual(repeatOffenders(runs), [])
-  assert.equal(baseFromRef('gh-readonly-queue/feat/tauri-v2/pr-5795-3886b10d'), '3886b10d')
+test('the alarm leaves a steady regression alone: failing, failing is no flake; failing, passing, failing is', () => {
+  const run = (id, sha, tests, passed = []) => ({ id, url: `u/${id}`, sha, tests, passed })
+  const regression = 'memry-core::integration windows_only_regression'
+  const offenders = (runs) => repeatOffenders(runs).map(({ test: name }) => name)
+  assert.deepEqual(offenders([run(1, 'a1', [regression]), run(2, 'b2', [regression])]), [])
+  // A pass before the first failure or after the last is the test before the break, or its fix.
+  assert.deepEqual(
+    offenders([
+      run(1, 'a0', [], [regression]),
+      run(2, 'a1', [regression]),
+      run(3, 'b2', [regression]),
+      run(4, 'c3', [], [regression])
+    ]),
+    []
+  )
+  assert.deepEqual(
+    offenders([
+      run(1, 'a1', [regression]),
+      run(2, 'b2', [], [regression]),
+      run(3, 'c3', [regression])
+    ]),
+    [regression]
+  )
+})
+
+test('a test that passed at once or on retry has passed; a failure on every attempt has not', () => {
+  assert.deepEqual(passedTests(readFileSync(fixture, 'utf8')).toSorted(), [
+    'memry-tauri::ml_embedding_lane a_vault_close_stops_the_model',
+    'memry-tauri::ml_embedding_lane steady'
+  ])
 })
 
 test('the alarm issue carries a quarantine entry the checker accepts once an owner is set', () => {
@@ -178,7 +180,7 @@ test('the alarm issue carries a quarantine entry the checker accepts once an own
   const issue = 'https://github.com/memrynote/memry/issues/5900'
   const body = alarmBody(
     name,
-    [{ id: 7, url: 'https://example.test/runs/7', pr: '10' }],
+    [{ id: 7, url: 'https://example.test/runs/7', sha: 'aaa111' }],
     issue,
     today
   )

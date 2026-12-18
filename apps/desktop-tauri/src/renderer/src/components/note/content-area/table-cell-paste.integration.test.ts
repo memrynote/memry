@@ -156,6 +156,66 @@ function tableCells(editor: BlockNoteEditor): string[][] {
   )
 }
 
+describe('pasting WebKit-converted spaces', () => {
+  const paragraphText = (blocks: BlockNoteEditor['document']): string => {
+    const content = blocks.find((block) => block.type === 'paragraph')?.content
+    return Array.isArray(content)
+      ? content.map((inline) => (inline.type === 'text' ? inline.text : '')).join('')
+      : ''
+  }
+
+  it('pastes external HTML with ordinary spaces by inline marks and keeps an intentional NBSP on save', async () => {
+    const editor = mountEditor()
+    placeCursorAfter(editor, 'Intro')
+    const data = new FakeDataTransfer()
+    const space = '<span class="Apple-converted-space">&nbsp;</span>'
+    data.setData(
+      'text/html',
+      `<p>Alpha${space}<strong>Beta</strong>${space}Gamma and 10&nbsp;kg</p>`
+    )
+    data.setData('text/plain', 'fallback is not selected')
+
+    dispatchClipboardEvent(editor, 'paste', data)
+
+    const expected = 'IntroAlpha Beta Gamma and 10\u00a0kg'
+    expect(paragraphText(editor.document)).toBe(expected)
+    expect(editor.document.find((block) => block.type === 'paragraph')?.content).toEqual(
+      expect.arrayContaining([{ type: 'text', text: 'Beta', styles: { bold: true } }])
+    )
+    const markdown = await serializeBlocksPreservingBlanks(editor, editor.document)
+    expect(paragraphText(await parseMarkdownPreservingBlanks(editor, markdown))).toBe(expected)
+  })
+
+  it('normalizes external HTML in a cell without changing an unmarked NBSP or surrounding cells', () => {
+    const editor = mountEditor()
+    placeCursorAfter(editor, 'Kaan')
+    const data = new FakeDataTransfer()
+    data.setData(
+      'text/html',
+      '<p>X<span class="extra Apple-converted-space">&#160;</span>Y&nbsp;Z</p>'
+    )
+
+    dispatchClipboardEvent(editor, 'paste', data)
+
+    expect(tableCells(editor)).toEqual([
+      ['Task', 'Owner'],
+      ['Ship it', 'KaanX Y\u00a0Z'],
+      ['Review', 'Nobody']
+    ])
+  })
+
+  it('does not normalize literal NBSP in the plain-text clipboard flavour', async () => {
+    const editor = mountEditor()
+    placeCursorAfter(editor, 'Intro')
+
+    pastePlainText(editor, 'Keep 10\u00a0kg together')
+
+    await vi.waitFor(() =>
+      expect(paragraphText(editor.document)).toBe('IntroKeep 10\u00a0kg together')
+    )
+  })
+})
+
 describe('pasting markdown with Windows line endings', () => {
   // A markdown document copied from Claude or bolt.new on Windows carries
   // `\r\n` line endings. It has to land as the same blocks as its `\n` twin,

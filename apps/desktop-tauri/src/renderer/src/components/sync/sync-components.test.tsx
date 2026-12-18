@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { LinkingRequestEvent } from '@memry/contracts/ipc-events'
 
 import { DeviceList } from './device-list'
 import { DeviceRevokedDialog } from './device-revoked-dialog'
@@ -51,20 +52,22 @@ const mocks = vi.hoisted(() => ({
     setFilter: vi.fn(),
     loadMore: vi.fn()
   },
-  countdown: {
-    formattedTime: '00:30',
-    isExpired: false
-  },
+  scanListeners: new Set<(event: { payload: LinkingRequestEvent }) => void>(),
+  listenForScans: vi.fn(async (listener: (event: { payload: LinkingRequestEvent }) => void) => {
+    mocks.scanListeners.add(listener)
+    return () => {
+      mocks.scanListeners.delete(listener)
+    }
+  }),
   clipboardWrite: vi.fn(),
   selectCallbacks: [] as Array<(value: string) => void>
 }))
 
-vi.mock('@memry/i18n/renderer', () => ({
-  useT: () => ({
-    t: (key: string, values?: Record<string, unknown>) =>
-      `${key}${values ? JSON.stringify(values) : ''}`
-  })
-}))
+vi.mock('@memry/i18n/renderer', () => {
+  const t = (key: string, values?: Record<string, unknown>) =>
+    `${key}${values ? JSON.stringify(values) : ''}`
+  return { useT: () => ({ t }) }
+})
 
 vi.mock('sonner', () => ({
   toast: mocks.toast
@@ -94,8 +97,9 @@ vi.mock('@/hooks/use-sync-history', () => ({
   useSyncHistory: () => mocks.syncHistory
 }))
 
-vi.mock('@/hooks/use-countdown', () => ({
-  useCountdown: () => mocks.countdown
+vi.mock('../../../../generated/bindings', () => ({
+  commands: {},
+  events: { syncLinkingRequestedEvent: { listen: mocks.listenForScans } }
 }))
 
 vi.mock('@/lib/logger', () => ({
@@ -361,8 +365,6 @@ describe('sync components coverage', () => {
       hasMore: false,
       filter: { type: 'all', period: 'all' }
     })
-    mocks.countdown.formattedTime = '00:30'
-    mocks.countdown.isExpired = false
     mocks.clipboardWrite.mockResolvedValue(undefined)
     Object.defineProperty(window.navigator, 'clipboard', {
       configurable: true,
@@ -372,12 +374,13 @@ describe('sync components coverage', () => {
       generateLinkingQr: vi.fn().mockResolvedValue({
         qrData: JSON.stringify({ sessionId: 'session-1', ephemeralPublicKey: 'pub' }),
         sessionId: 'session-1',
-        expiresAt: Date.now() + 30_000
+        expiresAt: Math.floor(Date.now() / 1000) + 30
       }),
       linkViaQr: vi.fn().mockResolvedValue({
         success: true,
         verificationCode: '654321'
       }),
+      cancelLinkingQr: vi.fn().mockResolvedValue(undefined),
       getLinkingSas: vi.fn().mockResolvedValue({ verificationCode: '123456' }),
       approveLinking: vi.fn().mockResolvedValue({ success: true })
     })
@@ -592,7 +595,7 @@ describe('sync components coverage', () => {
   it('generates QR linking sessions, copies codes, and cancels', async () => {
     vi.useFakeTimers()
     const onCancel = vi.fn()
-    render(<QrLinking onCancel={onCancel} />)
+    const { unmount } = render(<QrLinking onCancel={onCancel} />)
 
     expect(screen.getByRole('status', { name: 'qrLinking.generatingAria' })).toBeInTheDocument()
     void act(() => vi.runOnlyPendingTimers())
@@ -605,7 +608,102 @@ describe('sync components coverage', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'button.cancel' }))
     expect(onCancel).toHaveBeenCalledTimes(1)
+    unmount()
+    expect(linking.cancelLinkingQr).toHaveBeenCalledWith('session-1')
     vi.useRealTimers()
+  })
+
+  it('waits for a fresh listener after a refused listen or failed QR generation', async () => {
+    const registration = Promise.withResolvers<void>()
+    mocks.listenForScans.mockRejectedValueOnce(new Error('listen refused'))
+    render(<QrLinking onCancel={vi.fn()} />)
+    await act(async () => {})
+    expect(linking.generateLinkingQr).not.toHaveBeenCalled()
+
+    mocks.listenForScans.mockImplementationOnce(async (listener) => {
+      await registration.promise
+      mocks.scanListeners.add(listener)
+      return () => {
+        mocks.scanListeners.delete(listener)
+      }
+    })
+    linking.generateLinkingQr.mockRejectedValueOnce(new Error('generate refused'))
+    fireEvent.click(screen.getByRole('button', { name: 'qrLinking.tryAgain' }))
+    expect(mocks.listenForScans).toHaveBeenCalledTimes(2)
+    expect(linking.generateLinkingQr).not.toHaveBeenCalled()
+    expect(screen.queryByRole('img')).not.toBeInTheDocument()
+    await act(async () => registration.resolve())
+    expect(screen.getByText('generate refused')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'qrLinking.tryAgain' }))
+    expect(await screen.findByRole('img')).toBeInTheDocument()
+    expect(mocks.listenForScans).toHaveBeenCalledTimes(3)
+    expect(mocks.scanListeners.size).toBe(1)
+  })
+
+  it('removes a listener that finishes registering after unmount without issuing a QR', async () => {
+    const registration = Promise.withResolvers<() => void>()
+    mocks.listenForScans.mockReturnValueOnce(registration.promise)
+    const { unmount } = render(<QrLinking onCancel={vi.fn()} />)
+    unmount()
+    const unlisten = vi.fn()
+    await act(async () => registration.resolve(unlisten))
+    expect(unlisten).toHaveBeenCalledTimes(1)
+    expect(linking.generateLinkingQr).not.toHaveBeenCalled()
+  })
+
+  it('only displays approval for the shown, unexpired QR', async () => {
+    vi.useFakeTimers()
+    try {
+      const scan = (sessionId: string) => {
+        act(() => {
+          for (const listener of mocks.scanListeners) {
+            listener({
+              payload: { sessionId, newDeviceName: sessionId, newDevicePlatform: 'mobile' }
+            })
+          }
+        })
+      }
+      const onCancel = vi.fn()
+      const approval = Promise.withResolvers<{ success: true }>()
+      linking.approveLinking.mockReturnValueOnce(approval.promise)
+      const { unmount } = render(<QrLinking onCancel={onCancel} />)
+      await act(() => vi.advanceTimersByTimeAsync(0))
+      scan('session-1')
+      await act(() => vi.advanceTimersByTimeAsync(0))
+      expect(screen.getByText('123 456')).toBeInTheDocument()
+      fireEvent.click(screen.getByRole('button', { name: 'linkingApproval.approve' }))
+
+      await act(() => vi.advanceTimersByTimeAsync(31_000))
+      expect(screen.queryByText('123 456')).not.toBeInTheDocument()
+
+      linking.generateLinkingQr.mockResolvedValueOnce({
+        qrData: 'new-qr',
+        sessionId: 'session-2',
+        expiresAt: Math.floor(Date.now() / 1000) + 30
+      })
+      fireEvent.click(screen.getByRole('button', { name: 'qrLinking.generateNew' }))
+      await act(() => vi.advanceTimersByTimeAsync(0))
+      scan('session-2')
+      await act(() => vi.advanceTimersByTimeAsync(0))
+      scan('session-1')
+      await act(async () => approval.resolve({ success: true }))
+      expect(onCancel).not.toHaveBeenCalled()
+      expect(screen.getByText('session-2')).toBeInTheDocument()
+      expect(screen.getByText('123 456')).toBeInTheDocument()
+
+      fireEvent.click(screen.getByRole('button', { name: 'linkingApproval.approve' }))
+      await act(() => vi.advanceTimersByTimeAsync(0))
+      expect(onCancel).toHaveBeenCalledTimes(1)
+      expect(mocks.toast.success).toHaveBeenCalledWith('account.toasts.deviceLinked')
+
+      unmount()
+      await act(async () => {})
+      expect(mocks.scanListeners.size).toBe(0)
+      expect(linking.cancelLinkingQr).toHaveBeenCalledWith('session-2')
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('links devices from pasted QR data and reports failures', async () => {
@@ -674,5 +772,24 @@ describe('sync components coverage', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'linkingApproval.reject' }))
     expect(onReject).toHaveBeenCalledTimes(1)
+    expect(linking.cancelLinkingQr).toHaveBeenCalledWith('session-5')
+
+    linking.getLinkingSas.mockResolvedValueOnce({ error: 'unavailable' })
+    rerender(
+      <LinkingApprovalDialog
+        open
+        event={{ ...event, sessionId: 'session-6' }}
+        onApprove={onApprove}
+        onReject={onReject}
+      />
+    )
+    await waitFor(() => expect(screen.getByText('linkingApproval.unavailable')).toBeInTheDocument())
+    expect(screen.queryByText('123 456')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'linkingApproval.approve' })).toBeDisabled()
+
+    linking.getLinkingSas.mockResolvedValueOnce({ verificationCode: '246810' })
+    fireEvent.click(screen.getByRole('button', { name: 'qrLinking.tryAgain' }))
+    expect(await screen.findByText('246 810')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'linkingApproval.approve' })).toBeEnabled()
   })
 })

@@ -97,7 +97,8 @@
       "privacy": "Απόρρητο",
       "startupWindows": "Εκκίνηση και παράθυρα",
       "newNotes": "Νέες σημειώσεις",
-      "sticky": "Sticky"
+      "sticky": "Sticky",
+      "notifications": "Notifications"
     },
     "startup": {
       "launchAtLogin": {
@@ -197,6 +198,30 @@
         "label": "Παραμονή στη γραμμή μενού μετά το κλείσιμο",
         "error": "Αποτυχία ενημέρωσης της ρύθμισης παραμονής στη γραμμή μενού"
       }
+    },
+    "notifications": {
+      "enabled": {
+        "label": "Desktop notifications",
+        "description": "Show system banners when reminders and calendar alerts are due."
+      },
+      "repeat": {
+        "label": "Repeat notifications",
+        "description": "Re-notify until you dismiss, snooze, or handle the item.",
+        "options": {
+          "off": "Off",
+          "minutes": "Every {minutes} minutes",
+          "hour": "Every hour"
+        }
+      },
+      "test": {
+        "label": "Test notification",
+        "description": "Send a sample reminder banner to check system permissions.",
+        "button": "Send test",
+        "sent": "Test notification sent",
+        "sentHint": "If you didn't see it, check your system notification settings.",
+        "unsupported": "Desktop notifications are not supported on this system."
+      },
+      "error": "Failed to update notification settings"
     },
     "fileCreation": {
       "createInSelectedFolder": {
@@ -699,6 +724,16 @@
       "description": "Εμφάνιση κάθε σημείωσης στο ημερολόγιο ως ολοήμερο στοιχείο την ημέρα που δημιουργήθηκε",
       "error": "Αποτυχία ενημέρωσης εμφάνισης σημειώσεων στο ημερολόγιο"
     },
+    "defaultEventReminder": {
+      "label": "Default event reminder",
+      "description": "Pre-filled alert for new calendar events.",
+      "error": "Failed to update default event reminder"
+    },
+    "notifyExternalEvents": {
+      "label": "External calendar alerts",
+      "description": "Show Memry notifications for events synced from external calendars.",
+      "error": "Failed to update external calendar alerts"
+    },
     "options": {
       "openJournal": "Άνοιγμα ημερολογίου γραφής",
       "openCalendar": "Άνοιγμα ημερολογίου",
@@ -926,6 +961,7 @@
     "v2": {
       "groups": {
         "layout": "Διάταξη",
+        "notifications": "Notifications",
         "connected": "Συνδεδεμένα ημερολόγια"
       },
       "addCalendar": "Προσθήκη ημερολογίου",
@@ -1370,10 +1406,10 @@
       "keySaveError": "Αποτυχία αποθήκευσης του κλειδιού OpenAI"
     },
     "embedding": {
-      "load": "Φόρτωση μοντέλου",
       "loaded": "Φορτωμένο",
       "loading": "Φόρτωση",
       "downloadLoad": "Λήψη και φόρτωση μοντέλου",
+      "load": "Φόρτωση μοντέλου",
       "downloadingModel": "Λήψη μοντέλου…",
       "loadingModel": "Φόρτωση μοντέλου…",
       "loadSuccess": "Το μοντέλο φορτώθηκε με επιτυχία",

@@ -3,6 +3,7 @@ import { LINK_FAILURE_SETUP_SESSION_EXPIRED } from '@memry/contracts/ipc-devices
 import { envelope } from './auth-service'
 import { commands } from '../../../generated/bindings'
 import { extractErrorMessage } from '@/lib/ipc-error'
+import { trackRendererError } from '@/lib/telemetry-diagnostics'
 
 /** `completeLinkingQr`'s answer while the approver has not approved yet; the poll goes on. */
 export const LINK_NOT_APPROVED = 'Session not yet approved'
@@ -14,6 +15,11 @@ export const LINK_NOT_APPROVED = 'Session not yet approved'
 export const linkingService = {
   /** Throws when the code cannot be made, as Electron's handler does. */
   generateLinkingQr: () => commands.syncGenerateLinkingQr(),
+
+  cancelLinkingQr: (sessionId: string) =>
+    commands.syncCancelLinkingQr(sessionId).catch(() => {
+      trackRendererError('linking_qr_cancel_failed', new Error('Could not cancel linking QR'))
+    }),
 
   linkViaQr: (input: { qrData: string }) =>
     envelope(

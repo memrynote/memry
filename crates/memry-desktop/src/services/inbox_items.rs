@@ -3,7 +3,7 @@
 //! core's; this module checks desktop's request schemas (`CaptureTextSchema`, `InboxListSchema`)
 //! and shapes each row as desktop's `toInboxItem` / `toListItem` (`inbox/domain.ts`).
 
-use std::path::{Component, Path, PathBuf};
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use chrono::{DateTime, SecondsFormat};
@@ -20,7 +20,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::session::OpenVault;
-use crate::vault::embeds::memry_file_url;
+pub use crate::vault::embeds::file_url;
 
 /// `inbox.staleThresholdDays` (`inbox/stats.ts`), a device-local setting as on Electron, read on
 /// every row as desktop's `isStale`.
@@ -211,17 +211,6 @@ pub(crate) fn iso(ms: i64) -> String {
     DateTime::from_timestamp_millis(ms)
         .map(|at| at.to_rfc3339_opts(SecondsFormat::Millis, true))
         .unwrap_or_default()
-}
-
-/// `resolveAttachmentUrl`: the URL of a vault-relative file that exists. The path is synced
-/// from peers, so one that leaves the vault (`..`, absolute) has no URL.
-pub fn file_url(vault: &Path, relative: &str) -> Option<String> {
-    let relative = Path::new(relative);
-    let inside = relative
-        .components()
-        .all(|part| matches!(part, Component::Normal(_) | Component::CurDir));
-    let path = vault.join(relative);
-    (inside && path.exists()).then(|| memry_file_url(&path, cfg!(windows)))
 }
 
 fn status(status: Option<String>) -> String {

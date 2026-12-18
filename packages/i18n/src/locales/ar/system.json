@@ -56,7 +56,16 @@
       "task": "تذكير بمهمة",
       "fallback": "حان موعد التذكير",
       "default": "تذكير",
-      "due": "الاستحقاق: {date}"
+      "due": "الاستحقاق: {date}",
+      "testTitle": "Test reminder",
+      "testBody": "This is a test — your reminder notifications will look like this."
+    },
+    "calendarAlert": {
+      "startingNow": "Starting now",
+      "startsInMinutes": "Starts in {minutes, plural, one {# minute} other {# minutes}}",
+      "startsInHours": "Starts in {hours, plural, one {# hour} other {# hours}}",
+      "startsInDays": "Starts in {days, plural, one {# day} other {# days}}",
+      "allDay": "All-day event"
     }
   },
   "error": {
@@ -143,6 +152,14 @@
     },
     "completedKept": {
       "body": "أصبحت ملاحظاتك وإعداداتك وتسجيل دخولك في هذا الإصدار من MemryNote. تبقى بيانات التطبيق السابق كما هي في {path}.\n\n{count, plural, zero {تحتفظ هذه الخزائن بالنسخة التي نُقلت سابقًا، لأن MemryNote فتحها بالفعل:} one {تحتفظ هذه الخزنة بالنسخة التي نُقلت سابقًا، لأن MemryNote فتحها بالفعل:} two {تحتفظ هاتان الخزنتان بالنسخة التي نُقلت سابقًا، لأن MemryNote فتحهما بالفعل:} few {تحتفظ هذه الخزائن بالنسخة التي نُقلت سابقًا، لأن MemryNote فتحها بالفعل:} many {تحتفظ هذه الخزائن بالنسخة التي نُقلت سابقًا، لأن MemryNote فتحها بالفعل:} other {تحتفظ هذه الخزائن بالنسخة التي نُقلت سابقًا، لأن MemryNote فتحها بالفعل:}}\n{vaults}\n\nالتغييرات التي أُجريت بعد ذلك في تطبيق MemryNote السابق لم تُنقل. لا تزال هناك: أجرِها مرة أخرى في MemryNote."
+    },
+    "completedPartial": {
+      "omitted": "لم تُستورد بعض البيانات في هذه الفئات:\n{categories}",
+      "held": "تم استيراد بعض اللوحات، لكن حجمها أكبر من أن تتم مزامنتها.",
+      "metadata": "البيانات الوصفية",
+      "calendar": "التقويم",
+      "navigation": "التنقل",
+      "settings": "الإعدادات"
     },
     "notice": {
       "title": "تغييرات في التطبيق السابق",

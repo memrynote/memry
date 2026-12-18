@@ -34,6 +34,7 @@ import {
   type CanvasMenuSubItem
 } from './canvas-row-menu'
 import { CanvasRowNameInput, type CanvasRowEdit } from './canvas-row-name-input'
+import { isF2RenameEvent } from '@/lib/inline-rename-focus'
 
 export interface CanvasFolderRowProps {
   node: CanvasTreeFolderNode
@@ -207,7 +208,7 @@ export function CanvasFolderRow({
    */
   const handleKeyDown = (event: React.KeyboardEvent): void => {
     if (event.defaultPrevented || menus.anyOpen || edit) return
-    if (event.key === 'F2') {
+    if (isF2RenameEvent(event)) {
       event.preventDefault()
       onRename(node)
       return

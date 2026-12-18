@@ -3,7 +3,7 @@
 //! the RECURRENCE-ID or EXDATE line that names it in the value type the
 //! series uses, since clients match occurrences by that value.
 
-use super::parse::{Component, TimeZoneRef, time_of};
+use super::parse::{Component, IcalTime, TimeZoneRef, time_of};
 use super::vtimezone;
 use super::{IcalZones, Resolver};
 use crate::domain::calendar::CivilDate;
@@ -28,6 +28,12 @@ impl<'a> ObjectTimes<'a> {
                     .collect(),
             },
         }
+    }
+
+    /// The instant `time` (an EXDATE or RECURRENCE-ID value of this object) names; a DATE is
+    /// its UTC midnight.
+    pub fn instant_ms(&self, time: &IcalTime) -> i64 {
+        self.resolver.instant_ms(time, None)
     }
 
     /// Whether `vevent` is the override for the occurrence at `rid_ms`.

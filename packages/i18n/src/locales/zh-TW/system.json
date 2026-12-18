@@ -56,7 +56,16 @@
       "task": "任務提醒",
       "fallback": "提醒到期",
       "default": "提醒",
-      "due": "{date} 到期"
+      "due": "{date} 到期",
+      "testTitle": "Test reminder",
+      "testBody": "This is a test — your reminder notifications will look like this."
+    },
+    "calendarAlert": {
+      "startingNow": "Starting now",
+      "startsInMinutes": "Starts in {minutes, plural, one {# minute} other {# minutes}}",
+      "startsInHours": "Starts in {hours, plural, one {# hour} other {# hours}}",
+      "startsInDays": "Starts in {days, plural, one {# day} other {# days}}",
+      "allDay": "All-day event"
     }
   },
   "error": {
@@ -143,6 +152,14 @@
     },
     "completedKept": {
       "body": "你的筆記、設定和登入現在都在此版本的 MemryNote 中。先前應用程式的資料完整保留在 {path}。\n\n{count, plural, other {以下儲存庫已在 MemryNote 中開啟過，因此保留先前移轉的副本：}}\n{vaults}\n\n之後在先前的 MemryNote 應用程式中所做的變更沒有移轉。這些變更仍在那裡：請在 MemryNote 中重新進行。"
+    },
+    "completedPartial": {
+      "omitted": "下列類別中的部分資料未匯入：\n{categories}",
+      "held": "部分畫布已匯入，但因檔案過大而無法同步。",
+      "metadata": "中繼資料",
+      "calendar": "行事曆",
+      "navigation": "導覽",
+      "settings": "設定"
     },
     "notice": {
       "title": "在先前應用程式中所做的變更",

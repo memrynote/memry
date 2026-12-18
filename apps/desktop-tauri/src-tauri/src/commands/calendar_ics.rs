@@ -8,7 +8,7 @@
 use std::sync::Arc;
 
 use memry_desktop::calendar_providers::feeds::{
-    FeedSummary, FeedsError, IcsFeeds, OnChanged, still_open,
+    FeedChange, FeedSummary, FeedsError, IcsFeeds, OnChanged, still_open,
 };
 use memry_desktop::calendar_providers::ics_fetch::{self, IcsFeedCode, IcsFetcher};
 use memry_desktop::calendar_providers::runner::{self, CalendarRunner};
@@ -20,6 +20,7 @@ use tauri::{AppHandle, Manager, Wry};
 
 use super::error::{CommandError, ErrorKind, log_failure};
 use super::notes::open_vault;
+use crate::events::{CalendarChangeEntityType, CalendarChangedEvent, broadcast};
 use crate::shutdown::ShutdownService;
 
 const SCOPE: &str = "calendar_ics";
@@ -111,10 +112,18 @@ pub fn register(app: &AppHandle<Wry>, session: &Session) {
             return;
         }
     };
-    // #4894 (29b) adds `CalendarChangedEvent`; this sink broadcasts it (`calendar_source` and
-    // `projection`, as Electron's `emitCalendarChanged`) once that lands on this branch.
-    let on_changed: OnChanged = Arc::new(|change| {
-        tracing::debug!(scope = SCOPE, ?change, "calendar feed changed");
+    let emitter = app.clone();
+    let on_changed: OnChanged = Arc::new(move |change| {
+        // Every projection change is paired with a source change, which refreshes both caches.
+        if let FeedChange::Source(id) = change {
+            broadcast(
+                &emitter,
+                CalendarChangedEvent {
+                    entity_type: CalendarChangeEntityType::CalendarSource,
+                    id,
+                },
+            );
+        }
     });
     let feeds = Arc::new(IcsFeeds::new(
         fetcher,

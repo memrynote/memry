@@ -41,7 +41,7 @@ pub fn publish_run_status(
         return Ok(());
     }
     let settings = (library.open.vault)
-        .settings(library.notes.store.clone())
+        .settings(library.store.clone())
         .map_err(|e| e.to_string())?;
     if changed {
         let at = Value::String(iso(now).map_err(|e| e.to_string())?);

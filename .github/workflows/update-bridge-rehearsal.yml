@@ -120,6 +120,8 @@ jobs:
       - uses: ./.github/actions/tesseract-sources
         with:
           save: ${{ github.ref == 'refs/heads/feat/tauri-v2' }}
+      - uses: ./.github/actions/whisper-windows-arm64
+        if: matrix.target == 'win-arm64'
       - name: Build the sidecars and fetch pdfium
         timeout-minutes: 50
         run: node apps/desktop-tauri/scripts/build-sidecars.mjs --target ${{ matrix.triple }}

@@ -110,7 +110,7 @@ impl Search {
     pub(super) fn plan_reindex(&self) -> Result<search::ReindexPass, StorageError> {
         self.data.read_blocking(|data| {
             self.index
-                .read_blocking(|index| search::ReindexPass::plan(data, index))
+                .read_blocking(|index| search::ReindexPass::plan(data, index, self.files.clone()))
         })
     }
 

@@ -542,7 +542,7 @@ export const commands = {
 	 *  that followed its folder first, as a day create does, is heard by every window
 	 *  ([`announce_followed`]).
 	 */
-	journalUpdateEntry: (input: JournalUpdateInput) => __TAURI_INVOKE<JournalEntryView>("journal_update_entry", { input }),
+	journalUpdateEntry: (input: JournalUpdateInput) => __TAURI_INVOKE<JournalUpdatedView>("journal_update_entry", { input }),
 	/**  Logs `renderer launch marks {json}`, the line the launch bench parses. */
 	launchReportRendererMarks: (marks: RendererLaunchMarks) => __TAURI_INVOKE<null>("launch_report_renderer_marks", { marks }),
 	localeGet: () => __TAURI_INVOKE<string>("locale_get"),
@@ -557,6 +557,8 @@ export const commands = {
 	 *  Google Calendar tokens to the device.
 	 */
 	syncApproveLinking: (sessionId: string) => __TAURI_INVOKE<null>("sync_approve_linking", { sessionId }),
+	/**  Retires this device's code and stops its scan watch. */
+	syncCancelLinkingQr: (sessionId: string) => __TAURI_INVOKE<void>("sync_cancel_linking_qr", { sessionId }),
 	/**  `sync:complete-linking-qr`, one poll (the renderer polls every 3 s). */
 	syncCompleteLinkingQr: (sessionId: string) => __TAURI_INVOKE<LinkPollView>("sync_complete_linking_qr", { sessionId }),
 	/**
@@ -973,11 +975,15 @@ export const commands = {
 	settingsGetLocal: (key: string) => __TAURI_INVOKE<Value | null>("settings_get_local", { key }),
 	/**  One value by `<group>.<field>` or `<group>.<field>.<entry>`. */
 	settingsGetPath: (path: string) => __TAURI_INVOKE<Value | null>("settings_get_path", { path }),
+	/**  Reads the `reminders` settings group for the open vault, or defaults when none is open. */
+	settingsGetReminderSettings: () => __TAURI_INVOKE<ReminderSettingsView>("settings_get_reminder_settings"),
 	/**
 	 *  Restores the shortcut defaults. The folder shortcuts are entries the user added, not
 	 *  departures from a default, so they stay.
 	 */
 	settingsResetKeyboard: () => __TAURI_INVOKE<null>("settings_reset_keyboard"),
+	/**  Sends a real test OS notification for reminders (Settings > General > Notifications). */
+	settingsSendTestReminderNotification: () => __TAURI_INVOKE<InboxReviewTestResult>("settings_send_test_reminder_notification"),
 	/**
 	 *  `settings:set` (`settings-handlers.ts:582`): replaces a flat key's stored text, then
 	 *  `settings-changed` names the key and `setting_changed` is tracked for it. Refuses with no
@@ -1005,6 +1011,8 @@ export const commands = {
 	 */
 	settingsSetGroup: (group: string, patch: Value) => __TAURI_INVOKE<null>("settings_set_group", { group, patch }),
 	settingsSetLocal: (key: string, value: Value) => __TAURI_INVOKE<null>("settings_set_local", { key, value }),
+	/**  Updates the `reminders` settings group for the open vault and broadcasts `settings-changed`. */
+	settingsSetReminderSettings: (patch: ReminderSettingsPatch) => __TAURI_INVOKE<null>("settings_set_reminder_settings", { patch }),
 	/**  Clears the recovery phrase now if the clipboard still holds it. */
 	clipboardClearSensitive: () => __TAURI_INVOKE<null>("clipboard_clear_sensitive"),
 	/**
@@ -1012,6 +1020,12 @@ export const commands = {
 	 *  copied something else.
 	 */
 	clipboardWriteSensitive: (text: string) => __TAURI_INVOKE<null>("clipboard_write_sensitive", { text }),
+	/**
+	 *  The note, task, canvas, journal or calendar link that arrived from outside before the main
+	 *  page listened (a cold start delivers it at first paint); `None` once taken. The page calls it
+	 *  when its listener goes live.
+	 */
+	deepLinkTakePendingLink: () => __TAURI_INVOKE<string | null>("deep_link_take_pending_link"),
 	/**
 	 *  The settings section a `memry://` link opened before the main page listened (a cold start
 	 *  delivers it at first paint); `None` once taken. The page calls it when its listener goes live.
@@ -1345,6 +1359,10 @@ export const commands = {
 	calendarCreateEvent: (input: CalendarCreateEventInput) => __TAURI_INVOKE<CalendarEventMutationView>("calendar_create_event", { input }),
 	/**  `calendar:delete-event`. */
 	calendarDeleteEvent: (id: string) => __TAURI_INVOKE<CalendarDeleteView>("calendar_delete_event", { id }),
+	/**  One occurrence of the repeating event `id` deleted in the scope the user picked. */
+	calendarDeleteOccurrence: (id: string, occurrence: CalendarOccurrenceInput) => __TAURI_INVOKE<CalendarDeleteView>("calendar_delete_occurrence", { id, occurrence }),
+	/**  Dismisses a calendar event alert so it will not repeat and withdraws its OS banner. */
+	calendarDismissEventAlert: (alertKey: string) => __TAURI_INVOKE<null>("calendar_dismiss_event_alert", { alertKey }),
 	/**  `calendar:get-event`: `null` when there is no such event. */
 	calendarGetEvent: (id: string) => __TAURI_INVOKE<CalendarEventView | null>("calendar_get_event", { id }),
 	/**  `calendar:get-external-event`. */
@@ -1371,8 +1389,15 @@ export const commands = {
 	calendarPromoteExternalEvent: (input: CalendarExternalEventInput) => __TAURI_INVOKE<CalendarPromoteView>("calendar_promote_external_event", { input }),
 	/**  `calendar:search-events`. */
 	calendarSearchEvents: (input: CalendarSearchInput) => __TAURI_INVOKE<CalendarEventSearchView>("calendar_search_events", { input }),
+	/**  Snoozes a calendar event alert until `snooze_until_ms` and withdraws its OS banner. */
+	calendarSnoozeEventAlert: (alertKey: string, snoozeUntilMs: number) => __TAURI_INVOKE<null>("calendar_snooze_event_alert", { alertKey, snoozeUntilMs }),
 	/**  `calendar:update-event` (also move and resize). */
 	calendarUpdateEvent: (input: CalendarUpdateEventInput) => __TAURI_INVOKE<CalendarEventMutationView>("calendar_update_event", { input }),
+	/**
+	 *  One occurrence of a repeating event edited (also moved and resized) in the scope the user
+	 *  picked; `input.id` is the series. The answer is the row that now holds the occurrence.
+	 */
+	calendarUpdateOccurrence: (input: CalendarUpdateEventInput, occurrence: CalendarOccurrenceInput) => __TAURI_INVOKE<CalendarEventMutationView>("calendar_update_occurrence", { input, occurrence }),
 	/**  `calendar:update-source-selection`. It sends no calendar event, as the handler sent none. */
 	calendarUpdateSourceSelection: (input: CalendarSourceSelectionInput) => __TAURI_INVOKE<CalendarSourceMutationView>("calendar_update_source_selection", { input }),
 	/**
@@ -1711,6 +1736,9 @@ export const events = {
 	bookmarkDeletedEvent: makeEvent<BookmarkDeletedEvent, BookmarkDeletedEvent>("bookmark-deleted-event"),
 	bookmarksReorderedEvent: makeEvent<BookmarksReorderedEvent, BookmarksReorderedEvent>("bookmarks-reordered-event"),
 	calendarChangedEvent: makeEvent<CalendarChangedEvent, CalendarChangedEvent>("calendar-changed-event"),
+	calendarEventAlertClickedEvent: makeEvent<CalendarEventAlertClickedEvent, CalendarEventAlertClickedEvent>("calendar-event-alert-clicked-event"),
+	calendarEventAlertDueEvent: makeEvent<CalendarEventAlertDueEvent, CalendarEventAlertDueEvent>("calendar-event-alert-due-event"),
+	calendarWriteFailedEvent: makeEvent<CalendarWriteFailedEvent, CalendarWriteFailedEvent>("calendar-write-failed-event"),
 	canvasCreatedEvent: makeEvent<CanvasCreatedEvent, CanvasCreatedEvent>("canvas-created-event"),
 	canvasDeletedEvent: makeEvent<CanvasDeletedEvent, CanvasDeletedEvent>("canvas-deleted-event"),
 	canvasFolderCreatedEvent: makeEvent<CanvasFolderCreatedEvent, CanvasFolderCreatedEvent>("canvas-folder-created-event"),
@@ -1722,6 +1750,7 @@ export const events = {
 	crdtProviderResetEvent: makeEvent<CrdtProviderResetEvent, CrdtProviderResetEvent>("crdt-provider-reset-event"),
 	crdtWriteBackFailedEvent: makeEvent<CrdtWriteBackFailedEvent, CrdtWriteBackFailedEvent>("crdt-write-back-failed-event"),
 	customIconsUpdatedEvent: makeEvent<CustomIconsUpdatedEvent, CustomIconsUpdatedEvent>("custom-icons-updated-event"),
+	deepLinkOpenRequestedEvent: makeEvent<DeepLinkOpenRequestedEvent, DeepLinkOpenRequestedEvent>("deep-link-open-requested-event"),
 	externalLinkOfferedEvent: makeEvent<ExternalLinkOfferedEvent, ExternalLinkOfferedEvent>("external-link-offered-event"),
 	flushRequestedEvent: makeEvent<FlushRequestedEvent, FlushRequestedEvent>("flush-requested-event"),
 	folderConfigUpdatedEvent: makeEvent<FolderConfigUpdatedEvent, FolderConfigUpdatedEvent>("folder-config-updated-event"),
@@ -2710,10 +2739,7 @@ export type CalendarCounts = {
 	memryManaged: number,
 };
 
-/**
- *  `CreateCalendarEventSchema`. `recurrenceRule` and `recurrenceExceptions` are not taken:
- *  the core's event has no field for them, and no renderer path sends them.
- */
+/**  `CreateCalendarEventSchema`. `recurrenceExceptions` is not taken: a new series has none. */
 export type CalendarCreateEventInput = {
 	title: string,
 	description?: string | null,
@@ -2724,6 +2750,8 @@ export type CalendarCreateEventInput = {
 	isAllDay?: boolean | null,
 	targetCalendarId?: string | null,
 	color?: CalendarEventColor | null,
+	recurrenceRule?: { [key in string]: Value } | null,
+	reminders?: CalendarEventRemindersInput | null,
 };
 
 /**  `CalendarDeleteResponse`. */
@@ -2740,6 +2768,33 @@ export type CalendarEditabilityView = {
 	canDelete: boolean,
 };
 
+/**  The user clicked a calendar event alert desktop notification. */
+export type CalendarEventAlertClickedEvent = {
+	alertKey: string,
+	sourceType: string,
+	eventId: string,
+	startAt: string,
+};
+
+/**  One scheduler tick produced due or repeated calendar event alerts. */
+export type CalendarEventAlertDueEvent = {
+	alerts: CalendarEventAlertView[],
+};
+
+/**  One due or repeated calendar event alert sent to the renderer. */
+export type CalendarEventAlertView = {
+	alertKey: string,
+	sourceType: string,
+	eventId: string,
+	title: string,
+	startAt: string,
+	endAt: string | null,
+	isAllDay: boolean,
+	location: string | null,
+	minutesBefore: number,
+	isRepeat: boolean,
+};
+
 /**  `CalendarEventColor` (`calendar-colors.ts` `CALENDAR_EVENT_COLORS`). */
 export type CalendarEventColor = "tomato" | "flamingo" | "tangerine" | "banana" | "sage" | "basil" | "peacock" | "blueberry" | "lavender" | "grape" | "graphite";
 
@@ -2753,6 +2808,29 @@ export type CalendarEventMutationView = {
 	success: boolean,
 	event: CalendarEventView | null,
 	error?: string | null,
+};
+
+/**  `CalendarProjectionItem.eventOccurrence`: what an occurrence edit or delete names. */
+export type CalendarEventOccurrenceView = {
+	seriesId: string,
+	originalStartTime: string,
+	/**
+	 *  The series goes out to Google or CalDAV: an edit or move reaches this and following
+	 *  occurrences or all of them, never this one alone.
+	 */
+	writesToProvider: boolean,
+};
+
+/**  `CalendarEventReminderOverrideSchema`. */
+export type CalendarEventReminderOverrideInput = {
+	method: string,
+	minutes: number,
+};
+
+/**  `CalendarEventRemindersSchema`. */
+export type CalendarEventRemindersInput = {
+	useDefault: boolean,
+	overrides: CalendarEventReminderOverrideInput[],
 };
 
 /**  `CalendarEventSearchItem`: native events carry no `kind`. */
@@ -2884,6 +2962,15 @@ export type CalendarListSourcesInput = {
 	selectedOnly?: boolean | null,
 };
 
+/**
+ *  One occurrence of a series (`item.eventOccurrence.originalStartTime`) and how far a write
+ *  reaches.
+ */
+export type CalendarOccurrenceInput = {
+	originalStartTime: string,
+	scope: CalendarSeriesScope,
+};
+
 /**  `CalendarProjectionItem`. The keys the contract marks optional are left out when unset. */
 export type CalendarProjectionItemView = {
 	projectionId: string,
@@ -2906,7 +2993,10 @@ export type CalendarProjectionItemView = {
 	isOccurrence?: boolean | null,
 	color?: CalendarEventColor | null,
 	displayColor?: string | null,
+	responseStatus?: CalendarResponseStatus | null,
 	task?: CalendarTaskMetaView | null,
+	/**  One occurrence of a repeating memrynote event: its series and original start. */
+	eventOccurrence?: CalendarEventOccurrenceView | null,
 };
 
 /**  `CalendarProjectionSourceType`. */
@@ -2938,12 +3028,18 @@ export type CalendarRangeView = {
 	items: CalendarProjectionItemView[],
 };
 
+/**  The user's reply to an invite (`CalendarEventAttendeeRecord.responseStatus`). */
+export type CalendarResponseStatus = "needsAction" | "declined" | "tentative" | "accepted";
+
 /**  `SearchCalendarEventsSchema`. */
 export type CalendarSearchInput = {
 	query: string,
 	limit?: number | null,
 	includeExternal?: boolean | null,
 };
+
+/**  `CalendarSeriesScope`: "This event", "This and following events", "All events". */
+export type CalendarSeriesScope = "this" | "following" | "all";
 
 /**  `CalendarSourceKind`. */
 export type CalendarSourceKind = "account" | "calendar";
@@ -3015,6 +3111,20 @@ export type CalendarUpdateEventInput = {
 	isAllDay?: boolean | null,
 	targetCalendarId?: string | null,
 	color?: CalendarEventColor | null,
+	/**  `null` ends the repeat. `recurrenceExceptions` is not taken: the occurrence writes own it. */
+	recurrenceRule?: { [key in string]: Value } | null,
+	reminders?: CalendarEventRemindersInput | null,
+};
+
+/**
+ *  A calendar provider refused a write for good (`calendar:write-failed`, #7367), such as one to a
+ *  calendar the account can only read: the renderer tells the user, with `message` in the app's
+ *  locale.
+ */
+export type CalendarWriteFailedEvent = {
+	sourceType: string,
+	sourceId: string,
+	message: string,
 };
 
 /**  `CanvasCanUploadAssetResponse`. */
@@ -3534,6 +3644,15 @@ export type DayTaskView = {
 	isOverdue: boolean,
 };
 
+/**
+ *  A `memry://` link to a note, task, canvas, journal day or calendar event arrived from outside
+ *  the app while a vault is open (`deep_link::DeepLinkRouter`). The main page opens `url` as a
+ *  click on it does; it is untrusted input and only navigates.
+ */
+export type DeepLinkOpenRequestedEvent = {
+	url: string,
+};
+
 /**  `CreatePropertyDefinitionSchema`, and `UpdatePropertyDefinitionSchema` with `type` left out. */
 export type DefinitionInput = {
 	name: string,
@@ -3728,6 +3847,8 @@ export type ExportNoteInput = {
 	noteId: string,
 	/**  On when absent. */
 	includeMetadata?: boolean | null,
+	includeProperties?: boolean | null,
+	includeComments?: boolean | null,
 	/**  The PDF page; the HTML export ignores it. */
 	pageSize?: PageSize | null,
 	/**  Off when absent. */
@@ -4972,6 +5093,20 @@ export type JournalUpdateInput = {
 	inlineTags?: JournalInlineTags | null,
 	properties?: { [key in string]: Value } | null,
 };
+
+/**
+ *  `journal:updateEntry`'s answer: the day's entry, and whether the save kept an outside edit it
+ *  replaced as a version, as `NoteUpdatedView` says for a note (#7732).
+ */
+export type JournalUpdatedView = {
+	/**  The save went over an outside edit the editor never had an event for, kept as a version. */
+	keptOutsideEdit: boolean,
+	/**
+	 *  The content hash of the replaced file's text as the entry reads it (trimmed), when that
+	 *  file is a version: the editor compares it with the outside text it held back.
+	 */
+	keptReplacedHash?: string | null,
+} & JournalEntryView;
 
 /**  A note or day a merge or delete could not write, named by its file's name. */
 export type KeptNoteView = {
@@ -6630,6 +6765,7 @@ export type ReminderDismissedEvent = {
 export type ReminderDueEvent = {
 	reminders: ReminderHint[],
 	count: number,
+	isRepeat?: boolean,
 };
 
 /**  The reminder an event is about. */
@@ -6656,6 +6792,18 @@ export type ReminderListView = {
 	reminders: ReminderWithTargetView[],
 	total: number,
 	hasMore: boolean,
+};
+
+/**  Partial update to reminder notification settings (`null` clears `repeatIntervalMinutes`). */
+export type ReminderSettingsPatch = {
+	notificationsEnabled?: boolean | null,
+	repeatIntervalMinutes?: number | null,
+};
+
+/**  Reminder notification settings (`reminders` synced group). */
+export type ReminderSettingsView = {
+	notificationsEnabled: boolean,
+	repeatIntervalMinutes: number | null,
 };
 
 /**  `SnoozeReminderSchema`. */
@@ -8695,7 +8843,7 @@ export type VaultMergeTarget = {
  *    the user made or queued there, which a re-import would hide, so it offers none.
  *  - `more` says a list notice had more items than [`LISTED`].
  */
-export type VaultNotice = { kind: "configUnreadable"; path: string } | { kind: "watchLimit" } | { kind: "undecidedFiles"; paths: string[]; more: boolean } | { kind: "keptRemovals"; notes: KeptRemoval[]; more: boolean } | { kind: "journalDaysHeld"; folders: string[] } | { kind: "journalChangeWaits"; from: string; to: string; holds: ChangeHold } | { kind: "movesWait"; notes: WaitingMove[]; more: boolean } | { kind: "journalDaysRenamed"; days: RenamedDay[]; more: boolean } | { kind: "electronNotImported"; createdHere: boolean };
+export type VaultNotice = { kind: "configUnreadable"; path: string } | { kind: "fieldRenameStopped"; from: string; to: string } | { kind: "watchLimit" } | { kind: "undecidedFiles"; paths: string[]; more: boolean } | { kind: "keptRemovals"; notes: KeptRemoval[]; more: boolean } | { kind: "journalDaysHeld"; folders: string[] } | { kind: "journalChangeWaits"; from: string; to: string; holds: ChangeHold } | { kind: "movesWait"; notes: WaitingMove[]; more: boolean } | { kind: "journalDaysRenamed"; days: RenamedDay[]; more: boolean } | { kind: "electronNotImported"; createdHere: boolean };
 
 /**  The open vault's notices, as a window reads them. */
 export type VaultNoticeList = {

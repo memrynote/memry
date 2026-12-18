@@ -35,7 +35,7 @@ fn task_titles(search: &Arc<Search>, text: &str) -> Vec<String> {
 fn a_pulled_task_is_found_once_applied_and_gone_once_its_tombstone_applies() {
     let dir = tempfile::tempdir().expect("scratch");
     let vault = Vault::open("vault-1".to_owned(), dir.path().display().to_string()).expect("open");
-    let (search, _) = vault.search_reporting().expect("index.db");
+    let (search, _) = vault.search_reporting(None).expect("index.db");
     let db = vault.db_handle();
 
     let pulled = record(

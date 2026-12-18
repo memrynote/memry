@@ -1086,6 +1086,8 @@
     "selectPageSize": "페이지 크기 선택",
     "options": "옵션",
     "includeMetadata": "메타데이터(태그, 날짜) 포함",
+    "includeProperties": "속성 포함",
+    "includeComments": "댓글 포함",
     "exporting": "내보내는 중…",
     "exported": "내보냈습니다!",
     "export": "내보내기",

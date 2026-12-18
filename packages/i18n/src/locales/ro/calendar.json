@@ -87,7 +87,24 @@
     "remove-from-project": "Elimină din {project}",
     "project-update-failed": "Nu s-a putut actualiza proiectul evenimentului",
     "color": "Culoare",
-    "default-color": "Culoare implicită"
+    "default-color": "Culoare implicită",
+    "reminders": "Reminders",
+    "add-reminder": "Add reminder",
+    "remove-reminder": "Remove reminder",
+    "no-reminder": "No reminder",
+    "reminder-at-start": "At time of event",
+    "reminder-minutes-before": "{minutes, plural, one {# minute before} other {# minutes before}}",
+    "reminder-hours-before": "{hours, plural, one {# hour before} other {# hours before}}",
+    "reminder-days-before": "{days, plural, one {# day before} other {# days before}}"
+  },
+  "alert": {
+    "startingNow": "Starting now",
+    "startsInMinutes": "Starts in {minutes, plural, one {# minute} other {# minutes}}",
+    "startsInHours": "Starts in {hours, plural, one {# hour} other {# hours}}",
+    "startsInDays": "Starts in {days, plural, one {# day} other {# days}}",
+    "view": "View",
+    "snooze": "Snooze",
+    "dismiss": "Dismiss"
   },
   "delete-dialog": {
     "title": "Ștergeți evenimentul?",
@@ -182,7 +199,8 @@
       "couldNotEditThisEventTryAgain": "Nu s-a putut edita acest eveniment. Încercați din nou.",
       "failedToDeleteEvent": "Nu s-a putut șterge evenimentul",
       "couldNotUnsnoozeInboxItem": "Nu s-a putut anula amânarea.",
-      "couldNotRescheduleInboxItem": "Nu s-a putut reprograma."
+      "couldNotRescheduleInboxItem": "Nu s-a putut reprograma.",
+      "writeNotSynced": "Modificarea nu a fost salvată în calendar"
     },
     "inboxSnoozePopover": {
       "title": "Element amânat din inbox",
@@ -382,6 +400,37 @@
       "monthly": "{count, plural, one {Se repetă lunar} few {Se repetă la fiecare # luni} other {Se repetă la fiecare # de luni}}",
       "yearly": "{count, plural, one {Se repetă anual} few {Se repetă la fiecare # ani} other {Se repetă la fiecare # de ani}}",
       "other": "Se repetă"
+    }
+  },
+  "series": {
+    "repeat": "Repetare",
+    "customRule": "Setat într-o altă aplicație. Alege o repetare nouă pentru a-l înlocui.",
+    "scope": {
+      "editTitle": "Editează evenimentul recurent",
+      "moveTitle": "Mută evenimentul recurent",
+      "deleteTitle": "Șterge evenimentul recurent",
+      "editDescription": "Aplică modificările la",
+      "deleteDescription": "Șterge",
+      "this": "Acest eveniment",
+      "following": "Acest eveniment și următoarele",
+      "all": "Toate evenimentele",
+      "thisUnavailable": {
+        "repeatChanged": "O repetare nouă se aplică acestui eveniment și următoarelor sau tuturor evenimentelor.",
+        "provider": "Acest eveniment se află într-un calendar Google sau CalDAV, care nu poate modifica separat un singur eveniment dintr-o serie. Aplică modificarea acestui eveniment și următoarelor sau tuturor evenimentelor."
+      }
+    },
+    "errors": {
+      "saveFailed": "Evenimentul recurent nu a putut fi salvat. Încearcă din nou.",
+      "deleteFailed": "Evenimentul recurent nu a putut fi șters. Încearcă din nou."
+    }
+  },
+  "taskOccurrence": {
+    "changeDateTime": "Schimbă data și ora scadenței: {when}",
+    "changeTime": "Schimbă ora: {when}",
+    "timeOnlyHint": "Ora se aplică fiecărei repetări a acestei sarcini.",
+    "undo": "Reprogramează sarcina recurentă",
+    "errors": {
+      "couldNotSchedule": "Sarcina recurentă nu a putut fi reprogramată. Încearcă din nou."
     }
   },
   "providers": {

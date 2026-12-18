@@ -7,7 +7,6 @@ use memry_desktop::ai::settings::InlineAiStore;
 use memry_desktop::e2e::ai_inline::{self, KeyState};
 use memry_desktop::seams::secure_store::KeyringStore;
 use memry_desktop::session::{OpenVault, Session};
-use memry_desktop::settings::SettingsService;
 use serde_json::{Map, Value};
 use tauri::{AppHandle, Manager, Wry};
 
@@ -29,7 +28,7 @@ pub fn e2e_ai_inline_seed_row(
     app: AppHandle<Wry>,
     patch: Map<String, Value>,
 ) -> Result<(), CommandError> {
-    ai_inline::seed_row(&app.state::<SettingsService>(), &open(&app)?, patch)
+    ai_inline::seed_row(&app.state::<Arc<InlineAiStore>>(), &open(&app)?, patch)
         .map_err(|error| failed("e2e_ai_inline_seed_row", error))
 }
 
@@ -41,7 +40,6 @@ pub fn e2e_ai_inline_key_state(
 ) -> Result<KeyState, CommandError> {
     ai_inline::key_state(
         &app.state::<Arc<InlineAiStore>>(),
-        &app.state::<SettingsService>(),
         app.state::<Arc<KeyringStore>>().as_ref(),
         &open(&app)?,
         &expected,

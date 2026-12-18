@@ -85,6 +85,7 @@ pub fn import_google_event(
         timezone: Some(zone.identifier.clone()),
         color: Some("#2563eb".to_owned()),
         is_primary: true,
+        access_role: None,
     };
     calendar
         .google_connect(

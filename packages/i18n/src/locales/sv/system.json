@@ -56,7 +56,16 @@
       "task": "Uppgiftspåminnelse",
       "fallback": "Dags för påminnelse",
       "default": "Påminnelse",
-      "due": "Förfaller {date}"
+      "due": "Förfaller {date}",
+      "testTitle": "Test reminder",
+      "testBody": "This is a test — your reminder notifications will look like this."
+    },
+    "calendarAlert": {
+      "startingNow": "Starting now",
+      "startsInMinutes": "Starts in {minutes, plural, one {# minute} other {# minutes}}",
+      "startsInHours": "Starts in {hours, plural, one {# hour} other {# hours}}",
+      "startsInDays": "Starts in {days, plural, one {# day} other {# days}}",
+      "allDay": "All-day event"
     }
   },
   "error": {
@@ -143,6 +152,14 @@
     },
     "completedKept": {
       "body": "Dina anteckningar, inställningar och din inloggning finns nu i den här versionen av MemryNote. Den tidigare appens data ligger orörda i {path}.\n\n{count, plural, one {Det här valvet behåller kopian som flyttades tidigare, eftersom MemryNote redan har öppnat det:} other {De här valven behåller kopian som flyttades tidigare, eftersom MemryNote redan har öppnat dem:}}\n{vaults}\n\nÄndringar som gjordes i den tidigare MemryNote-appen efter det flyttades inte. De finns kvar där: gör dem igen i MemryNote."
+    },
+    "completedPartial": {
+      "omitted": "Vissa data i de här kategorierna importerades inte:\n{categories}",
+      "held": "Vissa arbetsytor importerades, men är för stora för att synkronisera.",
+      "metadata": "Metadata",
+      "calendar": "Kalender",
+      "navigation": "Navigering",
+      "settings": "Inställningar"
     },
     "notice": {
       "title": "Ändringar i den tidigare appen",

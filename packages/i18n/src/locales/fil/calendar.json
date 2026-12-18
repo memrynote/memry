@@ -87,7 +87,24 @@
     "remove-from-project": "Alisin sa {project}",
     "project-update-failed": "Hindi ma-update ang proyekto ng kaganapan",
     "color": "Kulay",
-    "default-color": "Default na kulay"
+    "default-color": "Default na kulay",
+    "reminders": "Reminders",
+    "add-reminder": "Add reminder",
+    "remove-reminder": "Remove reminder",
+    "no-reminder": "No reminder",
+    "reminder-at-start": "At time of event",
+    "reminder-minutes-before": "{minutes, plural, one {# minute before} other {# minutes before}}",
+    "reminder-hours-before": "{hours, plural, one {# hour before} other {# hours before}}",
+    "reminder-days-before": "{days, plural, one {# day before} other {# days before}}"
+  },
+  "alert": {
+    "startingNow": "Starting now",
+    "startsInMinutes": "Starts in {minutes, plural, one {# minute} other {# minutes}}",
+    "startsInHours": "Starts in {hours, plural, one {# hour} other {# hours}}",
+    "startsInDays": "Starts in {days, plural, one {# day} other {# days}}",
+    "view": "View",
+    "snooze": "Snooze",
+    "dismiss": "Dismiss"
   },
   "delete-dialog": {
     "title": "Tanggalin ang kaganapan?",
@@ -182,7 +199,8 @@
       "couldNotEditThisEventTryAgain": "Hindi ma-edit ang kaganapang ito. Subukan ulit.",
       "failedToDeleteEvent": "Hindi matanggal ang kaganapan",
       "couldNotUnsnoozeInboxItem": "Hindi ma-unsnooze.",
-      "couldNotRescheduleInboxItem": "Hindi ma-reschedule."
+      "couldNotRescheduleInboxItem": "Hindi ma-reschedule.",
+      "writeNotSynced": "Hindi na-save ang pagbabago sa calendar mo"
     },
     "inboxSnoozePopover": {
       "title": "Naka-snooze na item sa inbox",
@@ -382,6 +400,37 @@
       "monthly": "{count, plural, =1 {Umuulit buwan-buwan} one {Umuulit tuwing # buwan} other {Umuulit tuwing # buwan}}",
       "yearly": "{count, plural, =1 {Umuulit taun-taon} one {Umuulit tuwing # taon} other {Umuulit tuwing # taon}}",
       "other": "Umuulit"
+    }
+  },
+  "series": {
+    "repeat": "Ulitin",
+    "customRule": "Itinakda sa ibang app. Pumili ng bagong pag-uulit para palitan ito.",
+    "scope": {
+      "editTitle": "I-edit ang umuulit na event",
+      "moveTitle": "Ilipat ang umuulit na event",
+      "deleteTitle": "Burahin ang umuulit na event",
+      "editDescription": "Ilapat ang mga pagbabago sa",
+      "deleteDescription": "Burahin",
+      "this": "Ang event na ito",
+      "following": "Ang event na ito at mga susunod na event",
+      "all": "Lahat ng event",
+      "thisUnavailable": {
+        "repeatChanged": "Ang bagong pag-uulit ay nalalapat sa event na ito at mga susunod na event, o sa lahat ng event.",
+        "provider": "Ang event na ito ay nasa Google o CalDAV calendar, na hindi makapagbago ng isang event lang sa serye. Ilapat ang pagbabago sa event na ito at mga susunod na event, o sa lahat ng event."
+      }
+    },
+    "errors": {
+      "saveFailed": "Hindi na-save ang umuulit na event. Subukan ulit.",
+      "deleteFailed": "Hindi nabura ang umuulit na event. Subukan ulit."
+    }
+  },
+  "taskOccurrence": {
+    "changeDateTime": "Baguhin ang due date at oras: {when}",
+    "changeTime": "Baguhin ang oras: {when}",
+    "timeOnlyHint": "Ang oras ay nalalapat sa bawat pag-uulit ng task na ito.",
+    "undo": "I-reschedule ang umuulit na task",
+    "errors": {
+      "couldNotSchedule": "Hindi na-reschedule ang umuulit na task. Subukan ulit."
     }
   },
   "providers": {

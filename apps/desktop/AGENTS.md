@@ -2,7 +2,7 @@
 
 This directory owns the Electron app (`@memry/desktop`), the reference implementation until the cutover. Most shared packages in `packages/` run their tests here too, so read this guide before changing them.
 
-**Frozen.** This app is being replaced by `apps/desktop-tauri` (see [docs/adr/0001-desktop-on-tauri-v2.md](../../docs/adr/0001-desktop-on-tauri-v2.md)). Only critical bug fixes land here. A critical fix that touches the renderer lands in both `apps/desktop/src/renderer` and `apps/desktop-tauri/src/renderer` in the same PR, and the PR body names both paths, until the cutover step deletes this app. A new feature, refactor or dependency bump goes to the Tauri app or to a shared package, not here.
+**Frozen.** This app is being replaced by `apps/desktop-tauri`. Only critical bug fixes land here. A critical fix that touches the renderer lands in both `apps/desktop/src/renderer` and `apps/desktop-tauri/src/renderer` in the same PR, and the PR body names both paths, until the cutover step deletes this app. A new feature, refactor or dependency bump goes to the Tauri app or to a shared package, not here.
 
 ## Ownership
 
@@ -40,7 +40,7 @@ This directory owns the Electron app (`@memry/desktop`), the reference implement
 
 ## Renderer and UI
 
-- Read `DESIGN.md` before a UI change. Live token values are in `src/renderer/src/assets/base.css`, and `docs/DESIGN_TOKENS.md` catalogs them.
+- Read `DESIGN.md` before a UI change. Live token values are in `src/renderer/src/assets/base.css`.
 - Every user-visible string goes through i18n. Add keys to `packages/i18n/src/locales/en/<namespace>.json`, and other locales fall back to English. The oxlint i18n plugin (`scripts/i18n/oxlint/`) rejects literal JSX text, user-facing attribute strings, toast strings, and `extractErrorMessage` fallbacks. `pnpm --filter @memry/desktop i18n:check` must pass.
 - Show errors with `extractErrorMessage(err, fallback)` from `@/lib/ipc-error`, using a translated fallback.
 - Log with `createLogger('Scope')` from `@/lib/logger`.

@@ -87,7 +87,24 @@
     "remove-from-project": "Gỡ khỏi {project}",
     "project-update-failed": "Không thể cập nhật dự án của sự kiện",
     "color": "Màu",
-    "default-color": "Màu mặc định"
+    "default-color": "Màu mặc định",
+    "reminders": "Reminders",
+    "add-reminder": "Add reminder",
+    "remove-reminder": "Remove reminder",
+    "no-reminder": "No reminder",
+    "reminder-at-start": "At time of event",
+    "reminder-minutes-before": "{minutes, plural, one {# minute before} other {# minutes before}}",
+    "reminder-hours-before": "{hours, plural, one {# hour before} other {# hours before}}",
+    "reminder-days-before": "{days, plural, one {# day before} other {# days before}}"
+  },
+  "alert": {
+    "startingNow": "Starting now",
+    "startsInMinutes": "Starts in {minutes, plural, one {# minute} other {# minutes}}",
+    "startsInHours": "Starts in {hours, plural, one {# hour} other {# hours}}",
+    "startsInDays": "Starts in {days, plural, one {# day} other {# days}}",
+    "view": "View",
+    "snooze": "Snooze",
+    "dismiss": "Dismiss"
   },
   "delete-dialog": {
     "title": "Xóa sự kiện?",
@@ -182,7 +199,8 @@
       "couldNotEditThisEventTryAgain": "Không thể chỉnh sửa sự kiện này. Thử lại.",
       "failedToDeleteEvent": "Không thể xóa sự kiện",
       "couldNotUnsnoozeInboxItem": "Không thể bỏ tạm ẩn.",
-      "couldNotRescheduleInboxItem": "Không thể lên lịch lại."
+      "couldNotRescheduleInboxItem": "Không thể lên lịch lại.",
+      "writeNotSynced": "Thay đổi chưa được lưu vào lịch của bạn"
     },
     "inboxSnoozePopover": {
       "title": "Mục hộp thư đến đã tạm ẩn",
@@ -382,6 +400,37 @@
       "monthly": "{count, plural, =1 {Lặp lại hằng tháng} other {Lặp lại mỗi # tháng}}",
       "yearly": "{count, plural, =1 {Lặp lại hằng năm} other {Lặp lại mỗi # năm}}",
       "other": "Lặp lại"
+    }
+  },
+  "series": {
+    "repeat": "Lặp lại",
+    "customRule": "Được đặt trong ứng dụng khác. Chọn kiểu lặp mới để thay thế.",
+    "scope": {
+      "editTitle": "Sửa sự kiện lặp lại",
+      "moveTitle": "Di chuyển sự kiện lặp lại",
+      "deleteTitle": "Xóa sự kiện lặp lại",
+      "editDescription": "Áp dụng thay đổi cho",
+      "deleteDescription": "Xóa",
+      "this": "Sự kiện này",
+      "following": "Sự kiện này và các sự kiện sau",
+      "all": "Tất cả sự kiện",
+      "thisUnavailable": {
+        "repeatChanged": "Kiểu lặp mới áp dụng cho sự kiện này và các sự kiện sau, hoặc cho tất cả sự kiện.",
+        "provider": "Sự kiện này nằm trong lịch Google hoặc CalDAV, không thể đổi riêng một sự kiện trong chuỗi. Hãy áp dụng thay đổi cho sự kiện này và các sự kiện sau, hoặc cho tất cả sự kiện."
+      }
+    },
+    "errors": {
+      "saveFailed": "Không thể lưu sự kiện lặp lại. Hãy thử lại.",
+      "deleteFailed": "Không thể xóa sự kiện lặp lại. Hãy thử lại."
+    }
+  },
+  "taskOccurrence": {
+    "changeDateTime": "Đổi ngày và giờ đến hạn: {when}",
+    "changeTime": "Đổi giờ: {when}",
+    "timeOnlyHint": "Giờ áp dụng cho mọi lần lặp của công việc này.",
+    "undo": "Lên lịch lại công việc lặp lại",
+    "errors": {
+      "couldNotSchedule": "Không thể lên lịch lại công việc lặp lại. Hãy thử lại."
     }
   },
   "providers": {

@@ -370,7 +370,7 @@ fn manage_settings(app: &AppHandle<Wry>) -> Result<(), CommandError> {
     app.manage(local_agent);
     app.manage(local_provider);
     app.manage(Arc::new(InlineAiStore::new(
-        settings.clone(),
+        identity.clone(),
         keychain.clone(),
         device,
     )));

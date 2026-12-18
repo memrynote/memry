@@ -3,6 +3,7 @@ import type { FocusEvent, KeyboardEvent } from 'react'
 
 import {
   handleInlineRenameBlur,
+  isF2RenameEvent,
   isMenuFocusSteal,
   stopInlineRenameKeyPropagation
 } from './inline-rename-focus'
@@ -99,5 +100,61 @@ describe('stopInlineRenameKeyPropagation', () => {
   it('lets app chords reach the window shortcut listeners', () => {
     expect(press({ key: 'w', metaKey: true })).not.toHaveBeenCalled()
     expect(press({ key: 'n', ctrlKey: true })).not.toHaveBeenCalled()
+  })
+})
+
+describe('isF2RenameEvent', () => {
+  const f2 = (
+    overrides: Partial<{
+      defaultPrevented: boolean
+      key: string
+      metaKey: boolean
+      ctrlKey: boolean
+      altKey: boolean
+      shiftKey: boolean
+      target: EventTarget | null
+    }> = {}
+  ) =>
+    isF2RenameEvent({
+      defaultPrevented: false,
+      key: 'F2',
+      metaKey: false,
+      ctrlKey: false,
+      altKey: false,
+      shiftKey: false,
+      target: document.createElement('button'),
+      ...overrides
+    })
+
+  it('matches unmodified F2 on an ordinary interactive target', () => {
+    expect(f2()).toBe(true)
+  })
+
+  it('rejects non-F2 keys, defaultPrevented events, and modified F2 chords', () => {
+    expect(f2({ key: 'Enter' })).toBe(false)
+    expect(f2({ defaultPrevented: true })).toBe(false)
+    expect(f2({ metaKey: true })).toBe(false)
+    expect(f2({ ctrlKey: true })).toBe(false)
+    expect(f2({ altKey: true })).toBe(false)
+    expect(f2({ shiftKey: true })).toBe(false)
+  })
+
+  it('rejects editable targets and targets inside menus or dialogs', () => {
+    expect(f2({ target: document.createElement('input') })).toBe(false)
+    expect(f2({ target: document.createElement('textarea') })).toBe(false)
+
+    const editable = document.createElement('div')
+    Object.defineProperty(editable, 'isContentEditable', { value: true, configurable: true })
+    expect(f2({ target: editable })).toBe(false)
+
+    for (const role of ['menu', 'dialog', 'alertdialog']) {
+      const container = document.createElement('div')
+      container.setAttribute('role', role)
+      const child = document.createElement('button')
+      container.appendChild(child)
+      document.body.appendChild(container)
+      expect(f2({ target: child })).toBe(false)
+      container.remove()
+    }
   })
 })

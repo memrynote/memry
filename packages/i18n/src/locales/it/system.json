@@ -56,7 +56,16 @@
       "task": "Promemoria dell'attività",
       "fallback": "Promemoria",
       "default": "Promemoria",
-      "due": "Scade {date}"
+      "due": "Scade {date}",
+      "testTitle": "Test reminder",
+      "testBody": "This is a test — your reminder notifications will look like this."
+    },
+    "calendarAlert": {
+      "startingNow": "Starting now",
+      "startsInMinutes": "Starts in {minutes, plural, one {# minute} other {# minutes}}",
+      "startsInHours": "Starts in {hours, plural, one {# hour} other {# hours}}",
+      "startsInDays": "Starts in {days, plural, one {# day} other {# days}}",
+      "allDay": "All-day event"
     }
   },
   "error": {
@@ -143,6 +152,14 @@
     },
     "completedKept": {
       "body": "Le tue note, le impostazioni e l'accesso ora si trovano in questa versione di MemryNote. I dati della precedente app restano intatti in {path}.\n\n{count, plural, one {Questo vault mantiene la copia trasferita in precedenza, perché MemryNote l'ha già aperto:} many {Questi vault mantengono la copia trasferita in precedenza, perché MemryNote li ha già aperti:} other {Questi vault mantengono la copia trasferita in precedenza, perché MemryNote li ha già aperti:}}\n{vaults}\n\nLe modifiche fatte in seguito nella precedente app MemryNote non sono state trasferite. Sono ancora lì: rifalle in MemryNote."
+    },
+    "completedPartial": {
+      "omitted": "Alcuni dati in queste categorie non sono stati importati:\n{categories}",
+      "held": "Alcune lavagne sono state importate, ma sono troppo grandi per essere sincronizzate.",
+      "metadata": "Metadati",
+      "calendar": "Calendario",
+      "navigation": "Navigazione",
+      "settings": "Impostazioni"
     },
     "notice": {
       "title": "Modifiche fatte nella precedente app",

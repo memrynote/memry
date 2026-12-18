@@ -12,6 +12,8 @@ pub enum GoogleMessage {
     ReconnectNeeded,
     Misconfigured,
     ScopeMissing,
+    /// A write to a calendar the account can only read (#7367).
+    CalendarReadOnly,
     AccessDenied,
     TemporarilyUnavailable,
     RequestRejected,
@@ -26,6 +28,7 @@ impl GoogleMessage {
             Self::ReconnectNeeded => "errors:googleCalendar.reconnectNeeded",
             Self::Misconfigured => "errors:googleCalendar.misconfigured",
             Self::ScopeMissing => "errors:googleCalendar.scopeMissing",
+            Self::CalendarReadOnly => "errors:googleCalendar.calendarReadOnly",
             Self::AccessDenied => "errors:googleCalendar.accessDenied",
             Self::TemporarilyUnavailable => "errors:googleCalendar.temporarilyUnavailable",
             Self::RequestRejected => "errors:googleCalendar.requestRejected",
@@ -65,10 +68,18 @@ impl GoogleMessage {
         }
     }
 
-    /// `userMessageForCalendarApiError`.
-    pub fn for_api(status: u16, api_status: Option<&str>) -> Self {
+    /// `userMessageForCalendarApiError`. Google names a write to a calendar the account can only
+    /// read with these 403 reasons; a missing scope names `insufficientPermissions`.
+    pub fn for_api(status: u16, api_status: Option<&str>, api_reason: Option<&str>) -> Self {
         match status {
             401 => Self::ReconnectNeeded,
+            403 if matches!(
+                api_reason,
+                Some("requiredAccessLevel" | "virtualCalendarManipulation")
+            ) =>
+            {
+                Self::CalendarReadOnly
+            }
             403 => Self::ScopeMissing,
             _ if api_status == Some("PERMISSION_DENIED") => Self::ScopeMissing,
             400 => Self::RequestRejected,
@@ -172,15 +183,35 @@ mod tests {
 
     #[test]
     fn api_errors_map_as_electron() {
-        assert_eq!(GoogleMessage::for_api(401, None), ReconnectNeeded);
-        assert_eq!(GoogleMessage::for_api(403, None), ScopeMissing);
+        assert_eq!(GoogleMessage::for_api(401, None, None), ReconnectNeeded);
+        assert_eq!(GoogleMessage::for_api(403, None, None), ScopeMissing);
         assert_eq!(
-            GoogleMessage::for_api(400, Some("PERMISSION_DENIED")),
+            GoogleMessage::for_api(400, Some("PERMISSION_DENIED"), None),
             ScopeMissing
         );
-        assert_eq!(GoogleMessage::for_api(400, None), RequestRejected);
-        assert_eq!(GoogleMessage::for_api(502, None), TemporarilyUnavailable);
-        assert_eq!(GoogleMessage::for_api(404, None), ConnectFailed);
+        assert_eq!(GoogleMessage::for_api(400, None, None), RequestRejected);
+        assert_eq!(
+            GoogleMessage::for_api(502, None, None),
+            TemporarilyUnavailable
+        );
+        assert_eq!(GoogleMessage::for_api(404, None, None), ConnectFailed);
+    }
+
+    /// #7367: a write to a calendar the account can only read says so, and a missing scope still
+    /// asks for the consent again.
+    #[test]
+    fn a_403_on_a_read_only_calendar_says_the_calendar_is_read_only() {
+        for reason in ["requiredAccessLevel", "virtualCalendarManipulation"] {
+            assert_eq!(
+                GoogleMessage::for_api(403, None, Some(reason)),
+                CalendarReadOnly,
+                "{reason}"
+            );
+        }
+        assert_eq!(
+            GoogleMessage::for_api(403, None, Some("insufficientPermissions")),
+            ScopeMissing
+        );
     }
 
     #[test]
@@ -194,6 +225,7 @@ mod tests {
             ConnectFailed,
             Misconfigured,
             ScopeMissing,
+            CalendarReadOnly,
             AccessDenied,
             TemporarilyUnavailable,
             RequestRejected,

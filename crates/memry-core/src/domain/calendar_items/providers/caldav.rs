@@ -409,6 +409,8 @@ pub struct Pull {
 pub struct Applied {
     pub changed: usize,
     pub events: Vec<String>,
+    /// What bound series could not take from their objects, for the shell's log.
+    pub notes: Vec<String>,
 }
 
 /// `syncCaldavSource` after the requests. Objects Memry wrote (a binding on
@@ -428,6 +430,7 @@ pub fn apply_pull(
 ) -> Result<Applied, StorageError> {
     let mut changed = 0;
     let mut events = Vec::new();
+    let mut notes = Vec::new();
     let mut seen: Vec<String> = Vec::new();
     for object in &pull.objects {
         seen.push(object.href.clone());
@@ -468,6 +471,7 @@ pub fn apply_pull(
         )?;
         changed += bound.changed;
         events.extend(bound.events);
+        notes.extend(bound.notes);
         if bound.whole {
             continue;
         }
@@ -517,7 +521,11 @@ pub fn apply_pull(
         device_id,
         now_ms,
     )?;
-    Ok(Applied { changed, events })
+    Ok(Applied {
+        changed,
+        events,
+        notes,
+    })
 }
 
 #[cfg(test)]

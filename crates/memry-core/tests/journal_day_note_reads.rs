@@ -451,6 +451,7 @@ async fn the_calendar_does_not_show_the_day_as_a_note() {
         local_timezone: "UTC".to_owned(),
         include_task_occurrences: false,
         now_ms: 0,
+        event_zones: None,
     };
     let items = vault
         .db_handle()

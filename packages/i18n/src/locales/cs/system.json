@@ -56,7 +56,16 @@
       "task": "Připomenutí úkolu",
       "fallback": "Připomenutí",
       "default": "Připomenutí",
-      "due": "Termín: {date}"
+      "due": "Termín: {date}",
+      "testTitle": "Test reminder",
+      "testBody": "This is a test — your reminder notifications will look like this."
+    },
+    "calendarAlert": {
+      "startingNow": "Starting now",
+      "startsInMinutes": "Starts in {minutes, plural, one {# minute} other {# minutes}}",
+      "startsInHours": "Starts in {hours, plural, one {# hour} other {# hours}}",
+      "startsInDays": "Starts in {days, plural, one {# day} other {# days}}",
+      "allDay": "All-day event"
     }
   },
   "error": {
@@ -143,6 +152,14 @@
     },
     "completedKept": {
       "body": "Vaše poznámky, nastavení a přihlášení jsou teď v této verzi MemryNote. Data předchozí aplikace zůstávají nedotčená v {path}.\n\n{count, plural, one {Tento trezor si ponechává dříve přesunutou kopii, protože ho MemryNote už otevřel:} few {Tyto trezory si ponechávají dříve přesunutou kopii, protože je MemryNote už otevřel:} many {Tyto trezory si ponechávají dříve přesunutou kopii, protože je MemryNote už otevřel:} other {Tyto trezory si ponechávají dříve přesunutou kopii, protože je MemryNote už otevřel:}}\n{vaults}\n\nZměny provedené potom v předchozí aplikaci MemryNote se nepřesunuly. Pořád tam jsou: proveďte je znovu v MemryNote."
+    },
+    "completedPartial": {
+      "omitted": "Některá data v těchto kategoriích se neimportovala:\n{categories}",
+      "held": "Některá plátna se importovala, ale jsou příliš velká pro synchronizaci.",
+      "metadata": "Metadata",
+      "calendar": "Kalendář",
+      "navigation": "Navigace",
+      "settings": "Nastavení"
     },
     "notice": {
       "title": "Změny v předchozí aplikaci",
