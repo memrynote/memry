@@ -5,7 +5,7 @@
 use std::collections::HashMap;
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
 use memry_desktop::locale::LocaleService;
@@ -18,17 +18,22 @@ use memry_desktop::services::ocr_languages::{
 use sha2::{Digest, Sha256};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
+use tokio::sync::Notify;
 
 use OcrLanguage::{Deu, Eng, Fra};
+
+struct BodyGate {
+    states: Arc<Mutex<Vec<OcrLanguagesState>>>,
+    written: OnceLock<(usize, u64)>,
+    resume: Notify,
+    omit_length: bool,
+}
 
 /// What the server answers for one language.
 #[derive(Clone)]
 enum Reply {
-    /// 200 with the body, written in `pieces` writes.
-    Body {
-        bytes: Vec<u8>,
-        pieces: usize,
-    },
+    /// A gated response holds the second half until the test releases it.
+    Body(Vec<u8>, Option<Arc<BodyGate>>),
     Status(u16),
     /// Headers and one byte, then nothing until the client goes away.
     Stall,
@@ -65,10 +70,6 @@ impl Server {
             .expect("replies")
             .insert(lang.to_owned(), reply);
     }
-
-    fn fetched(&self) -> Vec<String> {
-        self.fetched.lock().expect("fetched").clone()
-    }
 }
 
 async fn answer(
@@ -95,18 +96,25 @@ async fn answer(
         .to_owned();
     let reply = replies.lock().expect("replies").get(&lang).cloned();
     match reply {
-        Some(Reply::Body { bytes, pieces }) => {
-            let head = format!(
-                "HTTP/1.1 200 OK\r\ncontent-length: {}\r\nconnection: close\r\n\r\n",
-                bytes.len()
-            );
+        Some(Reply::Body(bytes, gate)) => {
+            let length = if gate.as_ref().is_some_and(|g| g.omit_length) {
+                String::new()
+            } else {
+                format!("content-length: {}\r\n", bytes.len())
+            };
+            let head = format!("HTTP/1.1 200 OK\r\n{length}connection: close\r\n\r\n");
             let _ = socket.write_all(head.as_bytes()).await;
-            for piece in bytes.chunks(bytes.len().div_ceil(pieces).max(1)) {
-                let _ = socket.write_all(piece).await;
-                let _ = socket.flush().await;
-                // Pacing only, so the client reads the pieces as separate chunks.
-                tokio::time::sleep(Duration::from_millis(20)).await;
-            }
+            let body = if let Some(gate) = gate {
+                let (first, rest) = bytes.split_at(bytes.len() / 2);
+                let start = gate.states.lock().expect("states").len();
+                socket.write_all(first).await.expect("first half");
+                gate.written.set((start, first.len() as u64)).expect("once");
+                gate.resume.notified().await;
+                rest
+            } else {
+                &bytes[..]
+            };
+            let _ = socket.write_all(body).await;
         }
         Some(Reply::Status(status)) => {
             let head =
@@ -154,20 +162,8 @@ impl Fixture {
         let server = Server::start().await;
         let deu = gzip("German model bytes");
         let fra = gzip("French model bytes");
-        server.reply(
-            "deu",
-            Reply::Body {
-                bytes: deu.clone(),
-                pieces: 1,
-            },
-        );
-        server.reply(
-            "fra",
-            Reply::Body {
-                bytes: fra.clone(),
-                pieces: 1,
-            },
-        );
+        server.reply("deu", Reply::Body(deu.clone(), None));
+        server.reply("fra", Reply::Body(fra.clone(), None));
         let dir = tempfile::tempdir().expect("tmp");
         let pins = Box::leak(vec![(Deu, pin_of(&deu)), (Fra, pin_of(&fra))].into_boxed_slice());
         Self {
@@ -206,19 +202,19 @@ impl Fixture {
     }
 
     fn fetched_langs(&self) -> Vec<String> {
-        self.server.fetched()
+        self.server.fetched.lock().expect("fetched").clone()
     }
 }
 
 /// Polls `done` until it holds; the work under test runs on the service's own tasks.
-async fn wait_until(done: impl Fn() -> bool) {
+async fn wait_until(done: impl Fn() -> bool) -> bool {
     for _ in 0..2000 {
         if done() {
-            return;
+            return true;
         }
         tokio::time::sleep(Duration::from_millis(10)).await;
     }
-    panic!("the condition never held");
+    false
 }
 
 fn names(dir: &Path) -> Vec<String> {
@@ -286,24 +282,81 @@ async fn a_download_that_matches_its_pin_is_kept_under_its_name() {
     );
 }
 
+async fn download_in_halves(fx: &Fixture, body: Vec<u8>, total: u64) -> Arc<OcrLanguages> {
+    let gate = Arc::new(BodyGate {
+        states: fx.states.clone(),
+        written: OnceLock::new(),
+        resume: Notify::new(),
+        // A short pack must reach EOF, not fail a Content-Length preflight.
+        omit_length: body.len() as u64 != total,
+    });
+    fx.server
+        .reply("deu", Reply::Body(body, Some(gate.clone())));
+    let ocr = fx.service();
+    ocr.set(&[Deu]).expect("set");
+
+    let observed = wait_until(|| {
+        gate.written.get().is_some_and(|&(start, delivered)| {
+            assert!(delivered > 0 && delivered < total);
+            fx.states.lock().expect("states")[start..].iter().any(|s| {
+                matches!(s.statuses[&Deu], OcrLanguageStatus::Downloading {
+                    received_bytes, total_bytes,
+                } if received_bytes == delivered && total_bytes == total)
+            })
+        })
+    })
+    .await;
+    if !observed {
+        let &(start, sent) = gate.written.get().expect("server never wrote first half");
+        let states = fx.states.lock().expect("states");
+        let recent = &states[states.len().saturating_sub(8)..];
+        panic!("sent {sent}/{total}, rest gated; {start} prior events; recent: {recent:?}");
+    }
+    assert_eq!(ocr.ready(), [Eng]);
+    assert!(!fx.data_dir().join("deu.traineddata").exists());
+
+    gate.resume.notify_one();
+    ocr.sync().await;
+    ocr
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn download_progress_is_published_before_the_body_finishes() {
+    let fx = Fixture::new().await;
+    let ocr = download_in_halves(&fx, fx.deu.clone(), fx.deu.len() as u64).await;
+    let pack = fx.data_dir().join("deu.traineddata");
+    assert_eq!(ocr.state().statuses[&Deu], OcrLanguageStatus::Ready);
+    assert_eq!(std::fs::read(pack).expect("pack"), fx.deu);
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_download_whose_sha256_differs_from_the_pin_is_refused() {
     let fx = Fixture::new().await;
     let mut tampered = fx.deu.clone();
     *tampered.last_mut().expect("byte") ^= 0xff;
-    fx.server.reply(
-        "deu",
-        Reply::Body {
-            bytes: tampered,
-            pieces: 1,
-        },
-    );
-    let ocr = fx.service();
+    let ocr = download_in_halves(&fx, tampered, fx.deu.len() as u64).await;
+    assert_corrupt(&fx, &ocr);
+}
 
-    ocr.set(&[Eng, Deu]).expect("set");
-    ocr.sync().await;
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_download_with_the_right_hash_but_wrong_size_is_refused() {
+    let mut fx = Fixture::new().await;
+    let mut pin = pin_of(&fx.deu);
+    pin.bytes += 1;
+    fx.pins = Box::leak(Box::new([(Deu, pin)]));
+    let ocr = download_in_halves(&fx, fx.deu.clone(), pin.bytes).await;
+    assert_corrupt(&fx, &ocr);
+}
 
+fn assert_corrupt(fx: &Fixture, ocr: &OcrLanguages) {
     assert_eq!(ocr.state().statuses[&Deu], failed("corrupt"));
+    assert!(
+        fx.states
+            .lock()
+            .expect("states")
+            .iter()
+            .all(|state| state.statuses[&Deu] != OcrLanguageStatus::Ready)
+    );
     assert_eq!(ocr.ready(), [Eng]);
     assert_eq!(names(&fx.data_dir()), Vec::<String>::new());
     assert!(ocr.datapath(&[Deu]).is_err());
@@ -320,13 +373,7 @@ async fn a_failed_download_keeps_the_others_and_retries_when_asked() {
     assert_eq!(ocr.state().statuses[&Fra], failed("unreachable"));
     assert_eq!(ocr.ready(), [Eng, Deu]);
 
-    fx.server.reply(
-        "fra",
-        Reply::Body {
-            bytes: fx.fra.clone(),
-            pieces: 1,
-        },
-    );
+    fx.server.reply("fra", Reply::Body(fx.fra.clone(), None));
     ocr.sync().await;
     assert_eq!(ocr.ready(), [Eng, Deu]);
 
@@ -421,7 +468,7 @@ async fn a_locale_change_downloads_the_new_app_language_when_nothing_was_chosen(
     fx.locale.switch("fr");
     ocr.locale_changed();
     // No `sync` here: the locale change alone starts the pass.
-    wait_until(|| ocr.ready() == [Eng, Fra]).await;
+    assert!(wait_until(|| ocr.ready() == [Eng, Fra]).await);
     assert_eq!(fx.fetched_langs(), ["/ocr/v1/fra.traineddata.gz"]);
     assert_eq!(
         fx.states
@@ -440,7 +487,7 @@ async fn a_download_cancelled_by_removing_its_language_leaves_nothing() {
     let ocr = fx.service_with(Duration::from_secs(3600));
 
     ocr.set(&[Deu]).expect("set");
-    wait_until(|| !fx.fetched_langs().is_empty()).await;
+    assert!(wait_until(|| !fx.fetched_langs().is_empty()).await);
     ocr.set(&[]).expect("set");
     // timing-bound: an unstopped download would hold the pass for its hour-long deadline.
     tokio::time::timeout(Duration::from_secs(30), ocr.sync())
