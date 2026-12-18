@@ -40,6 +40,9 @@ use super::service::Network;
 use super::vault_env::{Creates, Env, creates, env};
 use super::{Device, MASTER_KEY, MIB, Server, VAULT_ID, content};
 
+#[path = "identity_retry.rs"]
+mod identity_retry;
+
 const FOLDER: &str = "Scans";
 pub(super) const FILE: &str = "Scans/Scan.pdf";
 /// A file note an older Windows build made of an attachment file (#5607).
@@ -72,7 +75,7 @@ impl Fresh {
         }
         env.open();
         env.after_reconcile();
-        Self::wired(server, env, store).await
+        Self::wired(server, env, store, Vec::new()).await
     }
 
     /// B with its open walk parked inside the offer of `held.md`, the rows' lane held
@@ -91,7 +94,7 @@ impl Fresh {
         for _ in 0..600 {
             if held.offered.lock().unwrap().iter().any(|p| p == "held.md") {
                 let store = held.store.clone();
-                return (Self::wired(server, env, store).await, held);
+                return (Self::wired(server, env, store, Vec::new()).await, held);
             }
             tokio::time::sleep(Duration::from_millis(50)).await;
         }
@@ -99,7 +102,12 @@ impl Fresh {
     }
 
     /// The opened B synced by a driver with attachment sync.
-    async fn wired(server: &Server, env: Env, store: Arc<dyn SecureStore>) -> Self {
+    async fn wired(
+        server: &Server,
+        env: Env,
+        store: Arc<dyn SecureStore>,
+        observers: Vec<Arc<dyn memry_core::sync::driver::ApplyObserver>>,
+    ) -> Self {
         let core = env.core();
         core.bind_server_vault(VAULT_ID).unwrap();
         let session = session(server, 1, &store);
@@ -130,7 +138,7 @@ impl Fresh {
         )
         .with_attachments(attachments.clone())
         .with_observer(Arc::new(disk));
-        let driver = backend.open(Vec::new()).await.unwrap();
+        let driver = backend.open(observers).await.unwrap();
         Self {
             env,
             driver,
@@ -254,7 +262,11 @@ async fn a_creates(
         ("attachmentId", json!(id)),
     ];
     edit(a, note, file).await;
-    online_a.pass().await;
+    let report = online_a.pass().await;
+    assert!(
+        report.error().is_none() && !report.pull.refused,
+        "A: {report:?}"
+    );
     id
 }
 
