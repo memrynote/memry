@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { afterEach, test } from 'node:test'
 
-import { hotCommands } from '../../../../scripts/perf/run-ui-probe.mjs'
+import { hotCommands, seed } from '../../../../scripts/perf/run-ui-probe.mjs'
 import { uiProbe } from './ui-probe.js'
 
 afterEach(() => {
@@ -86,8 +86,34 @@ test('Electron: the same text calls the preload functions with the same input', 
   ])
 })
 
+for (const tasks of [5000, 0]) {
+  test(`tasks_list counts only the ${tasks} tasks in the seeded project`, async () => {
+    const rows = [{ projectId: 'unrelated' }]
+    const invoked = tauriPage((name, { input }) => {
+      if (name === 'tasks_project_create') return { project: { id: 'fresh' } }
+      if (name === 'tasks_create') {
+        rows.push(input)
+        return { success: true }
+      }
+      const matches = rows.filter((row) => !input.projectId || row.projectId === input.projectId)
+      return {
+        tasks: matches.slice(0, input.limit),
+        total: matches.length,
+        hasMore: matches.length > input.limit
+      }
+    })
+    const options = { tasks, inbox: 0, notes: 1000 }
+    const projectId = await seed({ evaluate: (_, input) => uiProbe(input) }, options)
+    const calls = hotCommands(new Date(), { ...options, projectId }).filter(
+      (row) => row.name === 'tasks_list'
+    )
+    await uiProbe({ step: 'commands', calls, warmup: 0, runs: 1 })
+    assert.deepEqual(invoked.at(-1), ['tasks_list', { input: { limit: 1000, projectId: 'fresh' } }])
+  })
+}
+
 test('a short page or wrong corpus cannot produce a task timing', async () => {
-  const calls = [{ name: 'tasks_list', arg: { limit: 1000 }, total: 5000 }]
+  const calls = [{ name: 'tasks_list', arg: { limit: 1000, projectId: 'fresh' }, total: 5000 }]
   for (const [length, total, hasMore] of [
     [100, 5000, true],
     [1000, 2000, true],

@@ -209,13 +209,13 @@ export function typingNoteMarkdown() {
 }
 
 /** The hot commands and their inputs, the rows of `perf/hot-paths.json` this probe measures. */
-export function hotCommands(now, { tasks, inbox, notes }) {
+export function hotCommands(now, { tasks, inbox, notes, projectId }) {
   const start = new Date(now.getFullYear(), now.getMonth(), 1)
   const end = new Date(now.getFullYear(), now.getMonth() + 1, 1)
   const inboxQuery = { text: 'capture', types: ['inbox'], limit: 50 }
   return [
     { name: 'notes_list', arg: { limit: 100 }, total: notes },
-    { name: 'tasks_list', arg: { limit: 1000 }, total: tasks },
+    { name: 'tasks_list', arg: { limit: 1000, projectId }, total: tasks },
     { name: 'inbox_list', arg: { limit: 100 }, total: inbox },
     {
       name: 'calendar_get_range',
@@ -542,10 +542,11 @@ async function commandRun(app, options, root) {
     failureExit = UI_EXIT.index
     await waitForIndex(page, expected)
     failureExit = UI_EXIT.seed
-    await seed(page, options)
+    const projectId = await seed(page, options)
     await sleep(5_000)
     failureExit = UI_EXIT['hot-commands']
     const calls = hotCommands(new Date(), {
+      projectId,
       tasks: options.tasks,
       inbox: options.inbox,
       notes: expected
