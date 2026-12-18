@@ -257,7 +257,7 @@ const fn bpf_jump(code: u16, k: u32, jt: u8, jf: u8) -> SockFilter {
 }
 
 fn denied_syscalls() -> Vec<u32> {
-    let mut list = vec![
+    vec![
         libc::SYS_socket as u32,
         libc::SYS_socketpair as u32,
         libc::SYS_connect as u32,
@@ -276,13 +276,11 @@ fn denied_syscalls() -> Vec<u32> {
         libc::SYS_bpf as u32,
         libc::SYS_io_uring_setup as u32,
         libc::SYS_userfaultfd as u32,
-    ];
-    #[cfg(target_arch = "x86_64")]
-    {
-        list.push(libc::SYS_fork as u32);
-        list.push(libc::SYS_vfork as u32);
-    }
-    list
+        #[cfg(target_arch = "x86_64")]
+        libc::SYS_fork as u32,
+        #[cfg(target_arch = "x86_64")]
+        libc::SYS_vfork as u32,
+    ]
 }
 
 fn apply_seccomp() -> Result<(), String> {

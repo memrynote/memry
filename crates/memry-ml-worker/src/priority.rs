@@ -9,7 +9,7 @@
 //! entirely while other work fills the machine, so its timeouts read its state
 //! ([`BackgroundDeadline`]).
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 use std::process::Child;
 use std::time::Duration;
 
@@ -20,17 +20,9 @@ const MAX_EXTENSIONS: u32 = 8;
 const MIN_PROGRESS: Duration = Duration::from_millis(100);
 
 /// Lowers the child's priority and, for `background`, puts it in macOS background QoS.
-#[cfg(test)]
+#[cfg(all(test, unix))]
 pub fn lower(child: &Child, background: bool) -> std::io::Result<()> {
-    #[cfg(windows)]
-    {
-        use std::os::windows::io::AsRawHandle;
-        lower_raw(child.id(), child.as_raw_handle(), background)
-    }
-    #[cfg(not(windows))]
-    {
-        lower_raw(child.id(), background)
-    }
+    lower_raw(child.id(), background)
 }
 
 /// Same as [`lower`] for any process id (and raw process handle on Windows).
