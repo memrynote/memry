@@ -1633,6 +1633,85 @@ mod push_channels {
         );
     }
 
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn failed_account_listing_cannot_take_the_watch_from_a_concurrent_disconnect() {
+        use memry_desktop::calendar_providers::google_accounts::GoogleAccountError;
+
+        let rig = Rig::new().await;
+        let server = Arc::new(sync_server().await);
+        let (open, channel) = watching(&rig, &server).await;
+        // Only disconnect-all lists sources. Make the temporary account row unreadable
+        // as a String; a disconnect with the explicit account id can still proceed.
+        let changed = open
+            .vault
+            .db_handle()
+            .call_blocking(|conn| {
+                Ok(conn
+                    .execute(
+                        "UPDATE calendar_sources SET title = x'ff' WHERE kind = 'account' AND account_id = ?1",
+                        [EMAIL],
+                    )
+                    .unwrap())
+            })
+            .unwrap();
+        assert_eq!(changed, 1);
+
+        let stopped = Arc::new(tokio::sync::Notify::new());
+        let entered = stopped.clone();
+        let (release, wait) = mpsc::channel::<()>();
+        let wait = Mutex::new(wait);
+        rig.hook(move |path| {
+            if path == STOP {
+                entered.notify_one();
+                let _ = wait.lock().unwrap().recv();
+            }
+        });
+        let delete = format!("DELETE /calendar/channels/{channel}");
+        let before_delete = Arc::new(AtomicBool::new(false));
+        let early = before_delete.clone();
+        let log = server.clone();
+        let expected = delete.clone();
+        on_forget(&rig, move || {
+            if !calls(&log).contains(&expected) {
+                early.store(true, Ordering::SeqCst);
+            }
+        });
+
+        let runner = rig.runner(Duration::from_secs(3600));
+        tokio::time::timeout(Duration::from_secs(30), async {
+            let all = runner.disconnect(&open, None);
+            tokio::pin!(all);
+            let single = runner.disconnect(&open, Some(EMAIL));
+            let (failed, count) = tokio::select! {
+                failed = &mut all => {
+                    drop(release);
+                    (failed, single.await)
+                }
+                () = stopped.notified() => {
+                    // The failed lookup extracted the channel. Race it while Google
+                    // has not yet acknowledged the stop.
+                    let count = single.await;
+                    drop(release);
+                    (all.await, count)
+                }
+            };
+            assert!(matches!(failed, Err(GoogleAccountError::Storage(_))));
+            assert_eq!(count.unwrap(), 1);
+        })
+        .await
+        .expect("concurrent disconnects did not settle");
+
+        let stops = rig.fake.seen(STOP);
+        assert_eq!(stops.len(), 1);
+        assert_eq!(body(&stops[0])["id"], channel.as_str());
+        assert!(calls(&server).contains(&delete));
+        assert_eq!(rig.fake.secret("refresh-token"), None);
+        assert!(
+            !before_delete.load(Ordering::SeqCst),
+            "tokens deleted before channel cleanup"
+        );
+    }
+
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn disconnect_and_sign_out_stop_the_channels_before_the_auth_is_deleted() {
         for case in ["one account", "every account", "sign-out"] {
