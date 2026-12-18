@@ -479,8 +479,7 @@ async fn mark_unsupported(
 }
 
 impl GoogleSync {
-    pub(in crate::calendar_providers) async fn push_epoch(&self) -> Option<u64> {
-        let _idle = self.disconnecting.lock().await;
+    pub(in crate::calendar_providers) fn push_epoch(&self) -> Option<u64> {
         self.push.get().map(|push| push.live().epoch)
     }
 

@@ -16,6 +16,8 @@
 //! for a pass now (`triggerGoogleCalendarSyncNow`), within Electron's cooldowns. A local change
 //! asks it for the push alone (`scheduleGoogleCalendarSourceSync`), with no cooldown.
 
+mod disconnect;
+
 use std::collections::HashSet;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, RecvTimeoutError, TryRecvError};
@@ -47,7 +49,7 @@ pub struct GoogleSync {
     /// manual pass asked during a push runs after it.
     running: tokio::sync::Mutex<()>,
     /// A new pass must not read the post-stop epoch with pre-disconnect tokens.
-    pub(super) disconnecting: tokio::sync::Mutex<()>,
+    disconnecting: disconnect::Disconnects,
     /// One pass or push sends at a time, so no queued item is written to Google twice.
     pub(super) sending: tokio::sync::Mutex<()>,
     on_changed: OnCalendarChanged,
@@ -60,7 +62,7 @@ impl GoogleSync {
         Arc::new(Self {
             accounts,
             running: tokio::sync::Mutex::new(()),
-            disconnecting: tokio::sync::Mutex::new(()),
+            disconnecting: disconnect::Disconnects::default(),
             sending: tokio::sync::Mutex::new(()),
             on_changed,
             push: OnceLock::new(),
@@ -107,11 +109,11 @@ impl GoogleSync {
 
     /// `syncGoogleCalendarNow`: the first calendar's failure is returned after the pass.
     pub async fn sync_now(&self, open: &OpenVault) -> Result<(), GoogleAccountError> {
+        let epoch = self.pass_epoch(open).await;
         let Ok(running) = self.running.try_lock() else {
             return Ok(());
         };
         let sending = self.sending.lock().await;
-        let epoch = self.push_epoch().await;
         let local = self.accounts.local_accounts(open).await?;
         if local.is_empty() {
             return Ok(());
@@ -549,12 +551,11 @@ impl GoogleRunner {
                 "the Google Calendar runner did not stop: {error}"
             );
         }
-        let _disconnect = self.sync.disconnecting.lock().await;
-        self.sync.stop_push(None).await;
         let Some(open) = self.session.current() else {
+            self.sync.stop_push(None).await;
             return;
         };
-        if let Err(error) = self.sync.accounts.disconnect(&open, None).await {
+        if let Err(error) = self.sync.disconnect_accounts(&open, None).await {
             tracing::warn!(scope = SCOPE, "Google Calendar sign-out failed: {error}");
         }
         self.start(&open);
@@ -573,9 +574,7 @@ impl GoogleRunner {
             let runner = self.clone();
             blocking(move || runner.halt(STOP_WAIT)).await?;
         }
-        let _disconnect = self.sync.disconnecting.lock().await;
-        self.sync.stop_push(account_id).await;
-        self.sync.accounts.disconnect(open, account_id).await
+        self.sync.disconnect_accounts(open, account_id).await
     }
 
     /// A task is polling (it has not ended on its own).
