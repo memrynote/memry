@@ -20,6 +20,7 @@ pub mod perf;
 mod reveal;
 mod shell;
 mod shell_integrations;
+pub(crate) use shell_integrations::before_close_version;
 pub mod sticky;
 mod sync;
 pub mod terminal_command;

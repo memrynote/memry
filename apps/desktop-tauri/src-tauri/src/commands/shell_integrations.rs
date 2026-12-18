@@ -14,8 +14,9 @@ pub fn flush_done(
     flush: State<'_, FlushService>,
     window: WebviewWindow<Wry>,
     request_id: String,
+    registry_failed: bool,
 ) -> Result<(), CommandError> {
-    if !flush.done(window.label(), &request_id) {
+    if !flush.done(window.label(), &request_id, registry_failed) {
         tracing::warn!(
             scope = "Shutdown",
             "ignored a flush reply from {} for an unknown request",

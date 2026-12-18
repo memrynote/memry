@@ -53,7 +53,7 @@ async function flushRegistered(): Promise<number> {
 
   const keys = entries.map(([k]) => k)
   log.info('flushAll: flushing', { keys })
-  const results = await Promise.allSettled(entries.map(([, fn]) => Promise.resolve(fn())))
+  const results = await Promise.allSettled(entries.map(async ([, fn]) => fn()))
   const failed = results.filter((r) => r.status === 'rejected')
   if (failed.length > 0) {
     log.error('flushAll: some flushes failed', { failed: failed.length })

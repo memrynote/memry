@@ -87,6 +87,9 @@ pub fn dispatch(window: &Window<Wry>, event: &WindowEvent) {
             }
         }
         WindowEvent::Destroyed => {
+            if is_main {
+                super::close::finished(app);
+            }
             crate::commands::editor::forget_window(app, window.label());
             crate::shutdown::on_window_destroyed(app, window.label());
         }

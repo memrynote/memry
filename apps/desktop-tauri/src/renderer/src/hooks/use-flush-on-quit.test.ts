@@ -39,7 +39,7 @@ describe('useFlushOnQuit', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     mocks.listener = undefined
-    mocks.flushAllPendingSaves.mockResolvedValue(undefined)
+    mocks.flushAllPendingSaves.mockResolvedValue(0)
     mocks.flushDone.mockResolvedValue(null)
     mocks.flushReady.mockResolvedValue(null)
     mocks.hasPendingSaves.mockReturnValue(false)
@@ -64,7 +64,7 @@ describe('useFlushOnQuit', () => {
     mocks.listener?.({ payload: { requestId: 'flush-1' } })
     await flushed()
     expect(mocks.flushAllPendingSaves).toHaveBeenCalledTimes(1)
-    expect(mocks.flushDone).toHaveBeenCalledWith('flush-1')
+    expect(mocks.flushDone).toHaveBeenCalledWith('flush-1', false)
   })
 
   it('answers even when the flush fails, so main does not wait out its timeout', async () => {
@@ -73,7 +73,7 @@ describe('useFlushOnQuit', () => {
     await vi.waitFor(() => expect(mocks.listener).toBeDefined())
     mocks.listener?.({ payload: { requestId: 'flush-2' } })
     await flushed()
-    expect(mocks.flushDone).toHaveBeenCalledWith('flush-2')
+    expect(mocks.flushDone).toHaveBeenCalledWith('flush-2', true)
   })
 
   it('flushes on beforeunload only when saves are pending', () => {

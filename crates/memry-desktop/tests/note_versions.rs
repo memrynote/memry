@@ -353,6 +353,27 @@ fn a_delete_takes_that_version_alone_and_leaves_the_note() {
     assert_eq!(e.body(&id), "First text");
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn a_window_close_keeps_released_notes_but_not_a_file_behind_its_document() {
+    let (e, _notes, store) = opened(&[("Plan.md", PLAN), ("Other.md", PLAN)]);
+    let open = e.session.current().unwrap();
+    let editor = open.vault.editor(store.clone()).unwrap();
+    let plan = id_at(&e, "Plan.md");
+    let other = id_at(&e, "Other.md");
+    editor.open(&plan, "main").unwrap();
+    editor.open(&other, "main").unwrap();
+    let close = e.tier.window_close().unwrap();
+    editor.release_holder("main");
+    assert!(editor.open_note_ids().is_empty());
+
+    // A durable edit with no scheduled pass: an idle queue is not proof of a current file.
+    e.edit_in_app(&store, &plan, "Not on disk");
+    assert_eq!(e.read("Plan.md"), PLAN);
+    assert!(close.finish().await.is_err());
+    assert!(files(&e, &plan).is_empty());
+    assert_eq!(files(&e, &other), [PLAN]);
+}
+
 #[test]
 fn the_quit_keeps_the_file_of_every_open_note_once() {
     let (e, _notes, store) = opened(&[("Plan.md", PLAN), ("Closed.md", PLAN)]);
