@@ -10,12 +10,13 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use memry_core::storage::import::DATA_FILE;
+use memry_desktop::electron_import::ImportError;
 use rusqlite::Connection;
 use rusqlite::types::Value;
 use sha2::{Digest, Sha256};
 
 use super::replay::{item, outbox, owned};
-use super::{Vault, electron_db, import};
+use super::{Vault, assert_refused, electron_db, import};
 
 const PLAN: &str = "-0QKFMSbJ-18";
 const IDEA: &str = "NvXCU8_x4cv9";
@@ -462,6 +463,37 @@ fn dirty_journal_import_reclocks_only_stamped_edits_in_the_era() {
                 "{date}, era {era:?}"
             );
         }
+    }
+}
+
+#[test]
+fn dirty_journal_with_json_null_clock_without_a_device_is_refused_even_in_the_era() {
+    const ERA: &str = "2026-01-05T09:00:00.000Z";
+    const PATH: &str = "journal/2026-01-05.md";
+
+    for era in [None, Some(ERA)] {
+        let mut vault = Vault::new();
+        vault.device_id = None;
+        let data = vault.data_conn();
+        if era.is_some() {
+            electron_db::seed(
+                &data,
+                "sync_state",
+                &[("key", text(Some("journalClockEra"))), ("value", text(era))],
+            );
+        }
+        seed_note(
+            &data,
+            &note(DAY, PATH, "2026-01-05", Some("null")),
+            &[
+                ("journal_date", text(Some("2026-01-05"))),
+                ("synced_at", text(Some("2026-01-05T08:00:00.000Z"))),
+                ("modified_at", text(Some(ERA))),
+            ],
+        );
+        drop(data);
+        write_file(&vault, PATH, DAY_FILE);
+        assert_refused(&vault, |e| matches!(e, ImportError::ClockWithoutDevice));
     }
 }
 
