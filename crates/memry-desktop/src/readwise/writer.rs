@@ -1,5 +1,5 @@
 //! The one write path from a Readwise book into the vault (`note-writer.ts`, D5, D6). Never
-//! rewrites text the user may have touched, never writes frontmatter after creation (D4), and
+//! rewrites text the user may have touched, writes frontmatter only to finish creation (D4), and
 //! writes nothing when the bytes would not change. A failure never stops a run: the book goes
 //! on the retry list and the outcome says why.
 
@@ -9,11 +9,11 @@ use serde_json::Map;
 use tokio_util::sync::CancellationToken;
 
 use super::highlights::{image_highlight_url, linked_highlight_ids};
-use super::images::resolve_images;
+use super::images::{InitialCover, resolve_with_cover};
 use super::library::Library;
 use super::plan_append::{PlanAppendOptions, plan_append};
 use super::plan_note::{BookPlan, NotePlan, PlanNoteOptions, plan_note};
-use super::run_state::RunState;
+use super::run_state::{COVER_COPY_FAILED, RunState};
 use super::section::{
     EndMarker, SectionProblem, SectionRead, hash_section_body, read_section, strip_stray_markers,
     write_end_marker,
@@ -26,7 +26,7 @@ use crate::notes::create::NewNoteFile;
 use crate::notes::update::NoteUpdateInput;
 use crate::notes::view::NoteView;
 use crate::web::extract::utils::date::iso_string;
-use crate::web::extract::utils::js::is_js_whitespace;
+use crate::web::extract::utils::js::{is_js_whitespace, trim as js_trim};
 
 const SCOPE: &str = "ReadwiseWriter";
 
@@ -131,7 +131,7 @@ impl Writer<'_> {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         let id = book.user_book_id;
-        let outcome = self.upsert_now(book, plan, options);
+        let mut outcome = self.upsert_now(book, plan, options);
         let kept = match &outcome {
             Ok(Outcome::NeedsFull) => Ok(()),
             Ok(Outcome::Cancelled) => {
@@ -148,6 +148,11 @@ impl Writer<'_> {
                 ..
             }) => self.state.add_retry(id, "note-open"),
             Ok(_) => self.state.remove_retry(id),
+            Err(reason) if self.cancel.is_cancelled() && reason.starts_with(COVER_COPY_FAILED) => {
+                let retry = self.state.add_retry(id, reason);
+                outcome = Ok(Outcome::Cancelled);
+                retry
+            }
             Err(reason) => {
                 tracing::warn!(
                     scope = SCOPE,
@@ -253,7 +258,7 @@ impl Writer<'_> {
             ..
         } = &section
         {
-            let Some(images) = self.images(&note, &plan.image_urls) else {
+            let Some(images) = self.images(book, &note, &plan.image_urls, false)? else {
                 return Ok(Outcome::Cancelled);
             };
             let next = self.replan(book, plan, &images)?;
@@ -290,8 +295,36 @@ impl Writer<'_> {
     }
 
     /// `None` once [`Self::cancel`] fires.
-    fn images(&self, note: &NoteView, urls: &[String]) -> Option<SavedImages> {
-        resolve_images(self.library, &note.id, &note.path, urls, self.cancel)
+    fn images(
+        &self,
+        book: &ReadwiseBook,
+        note: &NoteView,
+        urls: &[String],
+        creating: bool,
+    ) -> Result<Option<SavedImages>, String> {
+        let category = js_trim(book.category.as_deref().unwrap_or_default());
+        let url = book
+            .cover_image_url
+            .as_deref()
+            .filter(|url| !url.is_empty() && category.eq_ignore_ascii_case("articles"));
+        let cover = if creating {
+            url.map(InitialCover::OnPartial)
+        } else if url.is_some()
+            && !note.frontmatter.contains_key("cover")
+            && self
+                .state
+                .owes_cover(book.user_book_id, &note.id)
+                .map_err(text)?
+            && !(self.library.open.vault)
+                .note_files()
+                .has_cover_decision(&note.id)
+                .map_err(text)?
+        {
+            url.map(InitialCover::Retry)
+        } else {
+            None
+        };
+        resolve_with_cover(self.library, &note.id, &note.path, urls, self.cancel, cover)
     }
 
     fn replan(
@@ -368,7 +401,7 @@ impl Writer<'_> {
             .map_err(text)?;
         // Images need the note to exist (D14): write the section again with them, and an
         // article's cover through `frontmatter`, the key the cover band owns.
-        let Some(images) = self.images(&created, &plan.image_urls) else {
+        let Some(images) = self.images(book, &created, &plan.image_urls, true)? else {
             return Ok(Outcome::Cancelled);
         };
         if images.is_empty() {
@@ -403,7 +436,7 @@ impl Writer<'_> {
         note: &NoteView,
         options: UpsertOptions,
     ) -> Result<Outcome, String> {
-        let Some(images) = self.images(note, &plan.image_urls) else {
+        let Some(images) = self.images(book, note, &plan.image_urls, false)? else {
             return Ok(Outcome::Cancelled);
         };
         let next = self.replan(book, plan, &images)?;
@@ -456,7 +489,7 @@ impl Writer<'_> {
                 wanted.push(url);
             }
         }
-        let Some(images) = self.images(note, &wanted) else {
+        let Some(images) = self.images(book, note, &wanted, false)? else {
             return Ok(Outcome::Cancelled);
         };
         let created = iso_string(Some(note.created as f64)).map_err(text)?;

@@ -70,6 +70,8 @@ export interface TemplateListItem {
 export interface FolderConfig {
   /** Emoji or icon identifier (raw emoji "🎉" or prefixed "icon:StarIcon") */
   icon?: string | null
+  /** Icon badge background color id (null or 'default' for default neutral badge) */
+  iconColor?: string | null
   /** Default template ID for new notes in this folder */
   template?: string
   /** Whether to inherit template from parent folder (default: true) */
@@ -93,6 +95,7 @@ export interface FolderConfig {
 export interface FolderInfo {
   path: string
   icon?: string | null
+  iconColor?: string | null
 }
 
 // ============================================================================
@@ -142,6 +145,7 @@ export const TemplateDuplicateSchema = z.object({
 
 export const FolderConfigSchema = z.object({
   icon: z.string().nullable().optional(),
+  iconColor: z.string().nullable().optional(),
   template: z.string().optional(),
   inherit: z.boolean().optional().default(true)
 })

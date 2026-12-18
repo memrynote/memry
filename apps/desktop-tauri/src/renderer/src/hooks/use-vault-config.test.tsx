@@ -41,6 +41,34 @@ describe('useVaultConfig', () => {
     expect(invalidate).toHaveBeenCalledWith({ queryKey: notesKeys.folders() })
   })
 
+  it('keeps a newer in-app sidebar change when an earlier config read finishes last', async () => {
+    const read = Promise.withResolvers<VaultConfig>()
+    const saved = { ...config, journalShowInSidebar: true }
+    vi.mocked(window.api.vault.getStatus).mockResolvedValueOnce({
+      isOpen: true,
+      path: '/vault/a',
+      isIndexing: false,
+      indexProgress: 0,
+      error: null
+    })
+    vi.mocked(window.api.vault.getConfig).mockReturnValueOnce(read.promise).mockResolvedValue(saved)
+    const { result, queryClient, rerender } = renderConfig()
+    await waitFor(() => expect(queryClient.isFetching()).toBe(1))
+    expect(result.current).toBeNull()
+
+    const [publish] = vi.mocked(window.api.onVaultConfigChanged).mock.calls[0]
+    act(() => publish(saved))
+    await waitFor(() => expect(result.current?.journalShowInSidebar).toBe(true))
+
+    await act(async () => {
+      read.resolve({ ...config, journalShowInSidebar: false })
+      await read.promise
+    })
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0))
+    rerender()
+    expect(result.current?.journalShowInSidebar).toBe(true)
+  })
+
   it('refetches only when the open vault changes, not on every status beat', async () => {
     vi.mocked(window.api.vault.getConfig).mockResolvedValue(config)
     let status: (next: { path: string | null }) => void = () => {}

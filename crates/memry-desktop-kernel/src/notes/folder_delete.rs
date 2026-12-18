@@ -51,6 +51,11 @@
 //! spelling, and a case- or normalization-blind disk would trash those notes' files with it. Not
 //! here yet: the confirmed permanent delete 13f offers a note the trash refuses (#3813).
 
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+mod recovery;
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+pub use recovery::{FolderRecovery, FolderRecoveryError};
+
 use std::fs;
 use std::io::ErrorKind;
 use std::path::Path;

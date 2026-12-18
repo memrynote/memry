@@ -314,10 +314,22 @@ export function onVaultError(callback: (error: string) => void): () => void {
   return subscribe(events.vaultErrorEvent, (event) => callback(event.message))
 }
 
-/**
- * Subscribe to config changes of the open vault: an in-app write from any window.
- * Returns unsubscribe function.
- */
+// A successful replacement can report the same path with no closed status in between.
+// All mounted readers in this window share the picker's post-open read.
+type OpenReader = (path: string, read: Promise<VaultConfig>) => Promise<void>
+const openReaders = new Set<OpenReader>()
+
+export function onVaultOpened(reader: OpenReader): () => void {
+  openReaders.add(reader)
+  return () => openReaders.delete(reader)
+}
+
+export async function refreshOpenedVault(path: string): Promise<void> {
+  const read = vaultService.getConfig()
+  await Promise.all([read, ...Array.from(openReaders, (reader) => reader(path, read))])
+}
+
+/** Settings saved in any window or changed by the open vault's watcher. */
 export function onVaultConfigChanged(callback: (config: VaultConfig) => void): () => void {
   return subscribe(events.vaultConfigChangedEvent, callback)
 }

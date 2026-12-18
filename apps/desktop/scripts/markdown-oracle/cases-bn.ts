@@ -339,6 +339,12 @@ const HTML: Record<string, string> = {
   'text-color-attr': '<p><span data-style-type="textColor" data-value="red">r</span></p>',
   'background-color-attr':
     '<p><span data-style-type="backgroundColor" data-value="blue">b</span></p>',
+  // Raw conversion has no clipboard provenance. Only the renderer filters external pastes.
+  'inline-and-cell-colors':
+    '<p><span style="color:red;background-color:rgb(1, 2, 3)">one</span>' +
+    '<span style="color:rgb(4, 5, 6);background-color:blue">two</span></p>' +
+    '<table><tr><th style="color:red;background-color:rgb(1, 2, 3)">H</th></tr>' +
+    '<tr><td style="color:rgb(4, 5, 6);background-color:blue">B</td></tr></table>',
   'block-style-color-unnamed':
     '<h2 style="caret-color: rgb(0, 0, 0); color: rgb(0, 0, 0); background-color: rgba(0, 0, 0, 0)">h</h2><p style="color: #123456; background-color: inherit">p</p><blockquote style="color: rgb(1, 2, 3)">q</blockquote>',
   // The tiptap attribute of a data-* prop reads it as is, so only styles are filtered.

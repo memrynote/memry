@@ -219,6 +219,7 @@ pub struct NoteWithProperty {
     pub title: String,
     pub path: String,
     pub emoji: Option<String>,
+    pub icon_color: Option<String>,
     /// Its value is one the property's type cannot show.
     pub mismatch: bool,
 }
@@ -249,14 +250,19 @@ pub fn named(
     })?;
     let mut statement = data
         .prepare(
-            "SELECT f.note_id, f.path, n.title, n.emoji FROM note_files f \
+            "SELECT f.note_id, f.path, n.title, n.emoji, ic.icon_color FROM note_files f \
              LEFT JOIN notes n ON n.id = f.note_id AND n.deleted_at IS NULL \
+             LEFT JOIN item_icon_colors ic ON ic.item_type = 'note' AND ic.item_id = n.id \
              WHERE f.note_id IN (SELECT value FROM json_each(?1))",
         )
         .map_err(failed)?;
-    let mut files: HashMap<String, (String, Option<String>, Option<String>)> = statement
+    type FileMeta = (String, Option<String>, Option<String>, Option<String>);
+    let mut files: HashMap<String, FileMeta> = statement
         .query_map(params![ids], |row| {
-            Ok((row.get(0)?, (row.get(1)?, row.get(2)?, row.get(3)?)))
+            Ok((
+                row.get(0)?,
+                (row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?),
+            ))
         })
         .map_err(failed)?
         .collect::<Result<_, _>>()
@@ -264,7 +270,7 @@ pub fn named(
     Ok(rows
         .into_iter()
         .filter_map(|(id, mismatch)| {
-            let (path, title, emoji) = files.remove(&id)?;
+            let (path, title, emoji, icon_color) = files.remove(&id)?;
             let title = title.unwrap_or_else(|| {
                 Path::new(&path)
                     .file_stem()
@@ -275,6 +281,7 @@ pub fn named(
                 title,
                 path,
                 emoji,
+                icon_color,
                 mismatch,
             })
         })

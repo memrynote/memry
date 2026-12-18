@@ -1676,6 +1676,7 @@
     }
   },
   "vaultNotice": {
+    "missingQuarantine": "Falta o arquivo em quarentena e não há registro de recuperação correspondente.",
     "configUnreadable": "O Memry não consegue ler as configurações deste cofre",
     "configUnreadableHint": "Até que .memry/config.json seja corrigido, o Memry não consegue transformar arquivos em notas nem acompanhar movimentações. Corrija o arquivo e reinicie o Memry. Suas notas estão seguras.",
     "watchLimit": "Alterações feitas em outros apps aparecem com atraso",

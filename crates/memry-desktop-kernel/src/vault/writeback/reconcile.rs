@@ -7,6 +7,8 @@
 
 use std::collections::BTreeSet;
 
+use memry_core::api::note_files::NoteFiles;
+
 use super::place::PARKED;
 use super::{Pass, WriteBack};
 use crate::vault::trash::move_to_trash;
@@ -97,22 +99,46 @@ pub(crate) fn reconcile(
         ),
     }
     // A pulled place or frontmatter a quit left before its pass (`place`, #5309).
-    match pass.vault.note_files().pulled_notes(PARKED) {
-        Ok(notes) => {
-            if !notes.is_empty() {
-                tracing::info!(
-                    scope = SCOPE,
-                    count = notes.len(),
-                    "pulled places reach their files"
-                );
-            }
-            for note_id in &notes {
-                writeback.schedule(note_id);
-            }
-        }
-        Err(error) => tracing::error!(
+    let notes = pulled_notes(&pass.vault.note_files());
+    if !notes.is_empty() {
+        tracing::info!(
+            scope = SCOPE,
+            count = notes.len(),
+            "pulled places reach their files"
+        );
+    }
+    for note_id in &notes {
+        writeback.schedule(note_id);
+    }
+}
+
+fn pulled_notes(files: &NoteFiles) -> Vec<String> {
+    files.pulled_notes(PARKED).unwrap_or_else(|error| {
+        tracing::error!(
             scope = SCOPE,
             "the pulled notes could not be listed, so they wait for the next open: {error}"
-        ),
+        );
+        Vec::new()
+    })
+}
+
+impl WriteBack {
+    /// A first placement kept for the walk leaves its pull mark. Do not retry moves
+    /// of already filed notes when the last identity finally gets its row.
+    pub(crate) fn schedule_unfiled_pulls(&self, files: &NoteFiles, stopped: &dyn Fn() -> bool) {
+        for note_id in pulled_notes(files) {
+            if stopped() {
+                break;
+            }
+            match files.by_id(&note_id) {
+                Ok(None) => self.schedule(&note_id),
+                Ok(Some(_)) => {}
+                Err(error) => tracing::error!(
+                    scope = SCOPE,
+                    note_id,
+                    "the pulled note's row could not be checked: {error}"
+                ),
+            }
+        }
     }
 }

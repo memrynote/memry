@@ -468,6 +468,9 @@ export interface NoteWithProperties {
   /** Emoji icon (if set) */
   emoji: string | null
 
+  /** Icon badge background color id */
+  iconColor?: string | null
+
   /**
    * Raw `cover` frontmatter value (an image ref or `wash:<id>`), parse with
    * `parseCoverValue`. Absent on rows that do not carry it, such as tag scope.

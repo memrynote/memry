@@ -1168,6 +1168,28 @@ export function NotePage({ noteId }: NotePageProps) {
     [noteId, isDeleted, refetchNote]
   )
 
+  const handleIconColorChange = useCallback(
+    async (iconColor: string | null) => {
+      if (!noteId || isDeleted) return
+      try {
+        const result = await notesService.update({ id: noteId, iconColor })
+        if (!result.success) {
+          throw new Error(result.error ?? 'Failed to update icon color')
+        }
+        refetchNote()
+      } catch (err) {
+        log.error('Failed to update note icon color:', err)
+        toast.error(
+          extractErrorMessage(
+            err,
+            getI18n().getFixedT(null, 'notes')('phaseI.toasts.failedToUpdateIcon')
+          )
+        )
+      }
+    },
+    [noteId, isDeleted, refetchNote]
+  )
+
   const handleToggleFullWidth = useCallback(
     async (value: boolean) => {
       if (!noteId || isDeleted) return
@@ -1913,9 +1935,11 @@ export function NotePage({ noteId }: NotePageProps) {
             disabled={fieldsReadOnly}
             noteId={note.id}
             emoji={note.emoji ?? null}
+            iconColor={note.iconColor ?? null}
             title={note.title}
             onTitleChange={handleTitleChange}
             onIconChange={(icon) => void handleIconChange(icon)}
+            onIconColorChange={(color) => void handleIconColorChange(color)}
             placeholder={isFreshTitle ? NEW_NOTE_TITLE : t('editor.title.untitled')}
             inputRef={titleInputRef}
             fresh={isFreshTitle}

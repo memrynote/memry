@@ -34,6 +34,7 @@ use memry_desktop::notes::identity::NotesIdentity;
 use memry_desktop::notes::index::NoteIndex;
 use memry_desktop::notes::service::NotesService;
 use memry_desktop::readwise::engine::Engine;
+use memry_desktop::readwise::image_staging::ImageStaging;
 use memry_desktop::readwise::library::Library;
 use memry_desktop::readwise::limiter::RequestLimiter;
 use memry_desktop::readwise::run_types::{RunResult, Ungated, Unobserved};
@@ -241,6 +242,7 @@ fn vault(books: Vec<Value>) -> Vault {
         store.clone(),
         Arc::clone(&host),
         Arc::new(images),
+        ImageStaging::new(e._dir.path()),
         Arc::new(|| false),
         rt.handle().clone(),
         activity,

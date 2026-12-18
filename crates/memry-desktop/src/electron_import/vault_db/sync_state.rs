@@ -225,8 +225,8 @@ pub const SYNC_STATE_KEYS: &[SyncStateKey] = &[
     ),
     skip(
         Exact("journalClockEra"),
-        "the core keeps no clock era; the import's journal dirty sweep replays a dirty day at its \
-         stored clock, and re-clocking a day edited since the era is #7757",
+        "the import's dirty sweep reads the era to re-clock stamped journal edits; the core \
+         keeps no clock era",
     ),
     case_twin(Exact("caseTwinHeldChanges"), held_changes),
     case_twin(Exact("caseTwinLandedHashes"), landed_hashes),

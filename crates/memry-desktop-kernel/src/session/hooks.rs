@@ -7,6 +7,7 @@ use std::time::{Duration, Instant};
 
 use super::projection::CancelToken;
 use super::{OpenVault, SessionError};
+use crate::vault::notices::VaultNotices;
 
 /// Where an open hook runs, in the order of `vault/index.ts:613-968`. Hooks of one stage run
 /// in registration order.
@@ -50,6 +51,7 @@ pub(super) struct Hooks {
     /// The background index build (Step 13), spawned after the vault is open.
     pub background: Vec<(String, BackgroundHook)>,
     pub migrate: Option<VaultMigrator>,
+    pub notices: Option<Arc<VaultNotices>>,
 }
 
 impl Hooks {
@@ -59,6 +61,7 @@ impl Hooks {
             close: Vec::new(),
             background: Vec::new(),
             migrate: None,
+            notices: None,
         }
     }
 }

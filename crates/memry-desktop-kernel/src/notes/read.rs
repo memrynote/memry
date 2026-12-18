@@ -330,6 +330,7 @@ fn note_of(
         aliases: fields.aliases,
         properties: fields.properties,
         emoji: listed.emoji,
+        icon_color: listed.icon_color,
         local_only: listed.local_only,
         size_class: SizeClass::Note,
         large_file: None,
@@ -376,6 +377,7 @@ fn large_note(listed: ListedNote, large_file: LargeFileInfo) -> NoteView {
         // The record's, as Electron reads the index's: the file is never parsed.
         properties: listed.properties,
         emoji: listed.emoji,
+        icon_color: listed.icon_color,
         local_only: listed.local_only,
         size_class: SizeClass::LargeFile,
         large_file: Some(large_file),

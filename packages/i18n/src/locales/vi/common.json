@@ -1676,6 +1676,7 @@
     }
   },
   "vaultNotice": {
+    "missingQuarantine": "Thiếu tệp cách ly và không có bản ghi khôi phục tương ứng.",
     "configUnreadable": "Memry không đọc được cài đặt của kho này",
     "configUnreadableHint": "Cho đến khi .memry/config.json được sửa, Memry không thể biến tệp thành ghi chú hay theo dõi việc di chuyển. Hãy sửa tệp, rồi khởi động lại Memry. Ghi chú của bạn vẫn an toàn.",
     "watchLimit": "Thay đổi từ ứng dụng khác hiển thị chậm",

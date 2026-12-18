@@ -48,6 +48,8 @@ pub mod vector_db;
 
 use std::path::Path;
 
+use rusqlite::OpenFlags;
+
 pub use connection::Db;
 pub use index_db::OpenedIndex;
 
@@ -80,13 +82,22 @@ pub fn open_data(path: &Path) -> Result<Db, StorageError> {
 
 /// [`open_data`] with explicit [`OpenOptions`].
 pub fn open_data_with(path: &Path, options: OpenOptions) -> Result<Db, StorageError> {
+    open_data_reporting(path, options, recovery::MissingQuarantine::report)
+}
+
+pub(crate) fn open_data_reporting(
+    path: &Path,
+    options: OpenOptions,
+    warn: impl FnOnce(recovery::MissingQuarantine),
+) -> Result<Db, StorageError> {
     guard::refuse_foreign_schema(path)?;
-    if !options.verify_integrity {
-        // A recovery that never finished leaves `data.db` missing or empty.
-        // Finish it before handing the database out: the user must not write
-        // beside a salvage that is still to come. A transient failure is an
-        // error, not an empty vault; the marker stays for the next launch.
-        if recovery::pending_recovery(path)?.is_some() {
+    let corrupt = || StorageError::Corrupt {
+        path: path.display().to_string(),
+    };
+    let marker = recovery::marker_state(path)?;
+    match &marker {
+        recovery::Marker::Pending(_) if options.verify_integrity => return Err(corrupt()),
+        recovery::Marker::Pending(_) => {
             let report = recovery::quarantine_and_rebuild(path)?;
             if let Some(problems) = report.problems() {
                 eprintln!(
@@ -95,26 +106,49 @@ pub fn open_data_with(path: &Path, options: OpenOptions) -> Result<Db, StorageEr
                     report.quarantined.display()
                 );
             }
-        } else {
-            recovery::clear_settled_marker(path)?;
         }
-        return open_data_unchecked(path);
+        recovery::Marker::Recorded => recovery::remove_marker(path),
+        recovery::Marker::Missing(warning) => {
+            let refuse = |reason: &str| StorageError::Failed {
+                what: format!("{warning} Cannot open the vault because data.db is {reason}."),
+            };
+            match std::fs::metadata(path) {
+                Ok(meta) if meta.len() == 0 => return Err(refuse("empty")),
+                Ok(_) => {}
+                Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
+                    return Err(refuse("also missing"));
+                }
+                Err(err) => return Err(recovery::io_failure("the database", path, &err)),
+            }
+        }
+        recovery::Marker::Absent => {}
     }
-
-    let corrupt = || StorageError::Corrupt {
-        path: path.display().to_string(),
+    if options.verify_integrity {
+        guard::check_integrity(path)?;
+    }
+    let map = |err: StorageError| {
+        if options.verify_integrity && err.is_corrupt() {
+            corrupt()
+        } else {
+            err
+        }
     };
-    if recovery::pending_recovery(path)?.is_some() {
-        // An unfinished recovery: the file here is not the user's data.
-        return Err(corrupt());
+    // A disappearing live file must not turn into a new vault between probe and open.
+    let db = if matches!(marker, recovery::Marker::Missing(_)) {
+        Db::open_flags(
+            path,
+            connection::Profile::Data,
+            OpenFlags::default() - OpenFlags::SQLITE_OPEN_CREATE,
+        )
+    } else {
+        Db::open(path)
     }
-    recovery::clear_settled_marker(path)?;
-    // Before the file is opened for writing: a corrupt file stays as found.
-    guard::check_integrity(path)?;
-    let map = |err: StorageError| if err.is_corrupt() { corrupt() } else { err };
-    let db = Db::open(path).map_err(map)?;
+    .map_err(map)?;
     db.call_blocking(|conn| migrations::run_data(conn).map(drop))
         .map_err(map)?;
+    if let recovery::Marker::Missing(warning) = marker {
+        warn(warning);
+    }
     Ok(db)
 }
 

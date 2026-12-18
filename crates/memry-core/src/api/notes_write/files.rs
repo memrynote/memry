@@ -5,7 +5,7 @@
 use super::{NotesWriter, now_ms};
 use crate::api::errors::StorageError;
 use crate::crdt::errors::CrdtError;
-use crate::domain::notes::app_move::{self, AppMoved, BeginError, FolderRecorded, Recorded};
+use crate::domain::notes::app_move::{self, AppMoved, BeginError, FolderRecorded, Placement};
 use crate::domain::notes::binary_files::{self, BinaryFile};
 use crate::domain::notes::file_tags;
 use crate::domain::notes::folder_delete::{self, FolderDeleteRecorded};
@@ -259,10 +259,10 @@ impl NotesWriter {
     /// The app moved the note's file: record, row and slot follow in one transaction
     /// ([`app_move::moved_by_app`]). Writes `note_files`, so only the vault tier's rows' lane
     /// calls it.
-    pub fn moved_by_app(&self, note_id: &str, moved: AppMoved<'_>) -> Result<(), StorageError> {
+    pub fn moved_by_app(&self, note_id: &str, moved: Placement<'_>) -> Result<(), StorageError> {
         let device_id = self.device_id.clone();
         self.db.call_blocking(move |conn| {
-            app_move::moved_by_app(conn, note_id, &moved, &device_id, now_ms())
+            app_move::moved_by_app(conn, note_id, moved, &device_id, now_ms())
         })
     }
 
@@ -406,7 +406,7 @@ impl NotesWriter {
 
     /// Every note's record of an app move never finished or forgotten
     /// ([`app_move::pending`]).
-    pub fn pending_app_moves(&self) -> Result<Vec<(String, Recorded)>, StorageError> {
+    pub fn pending_app_moves(&self) -> Result<Vec<(String, app_move::Recorded)>, StorageError> {
         self.db.read_blocking(app_move::pending)
     }
 

@@ -14,9 +14,10 @@ use memry_desktop::editor::EditorHost;
 use memry_desktop::launch_env::LaunchEnv;
 use memry_desktop::notes::index::NoteIndex;
 use memry_desktop::notes::service::NotesService;
-use memry_desktop::paths::DEVICE_VAR;
+use memry_desktop::paths::{AppPaths, DEVICE_VAR};
 use memry_desktop::readwise::client::ReadwiseClient;
 use memry_desktop::readwise::engine::Engine;
+use memry_desktop::readwise::image_staging::ImageStaging;
 use memry_desktop::readwise::library::Library;
 use memry_desktop::readwise::pull_gate::{PullGate, SyncView};
 use memry_desktop::readwise::run_types::{RunGate, system_time_zone};
@@ -48,6 +49,12 @@ pub fn register_stages() {
 
 /// After the account stage, which manages the reachability this reads.
 fn start(app: &AppHandle<Wry>) -> Result<(), CommandError> {
+    let staging = ImageStaging::new(&app.state::<AppPaths>().data_dir);
+    tauri::async_runtime::spawn_blocking(move || {
+        if let Err(error) = staging.sweep() {
+            tracing::warn!(scope = SCOPE, %error, "Readwise image staging could not be swept");
+        }
+    });
     let slot = Arc::new(ReadwiseSlot::default());
     let session = app.state::<Session>().inner().clone();
     let builder = app.clone();
@@ -129,6 +136,7 @@ fn build(app: &AppHandle<Wry>, open: &OpenVault) -> Result<Arc<ReadwiseRuns>, St
         managed::<Arc<DeviceIdentityStore>>(app, "device identity")?,
         managed::<Arc<EditorHost>>(app, "editor host")?,
         managed::<Arc<RemoteImages>>(app, "remote images")?,
+        ImageStaging::new(&app.state::<AppPaths>().data_dir),
         Arc::new(move || indexed.indexing().is_some()),
         runtime.clone(),
         managed::<Arc<ActivityLog>>(app, "activity log")?,

@@ -171,8 +171,8 @@ fn a_folder_created_and_set_through_the_ipc_reads_back() {
     assert_eq!(
         f.invoke("notes_get_folders", json!({})),
         Ok(json!([
-            { "path": "Work", "icon": "lucide:book" },
-            { "path": "Work/Plans", "icon": null },
+            { "path": "Work", "icon": "lucide:book", "iconColor": null },
+            { "path": "Work/Plans", "icon": null, "iconColor": null },
         ]))
     );
     assert_eq!(
@@ -360,6 +360,7 @@ fn a_pulled_folder_reaches_the_vault_and_the_renderer_hears_of_it() {
         f.app.clone(),
         "Remote/Plans".to_owned(),
         Some("lucide:book".to_owned()),
+        None,
     ));
     assert_eq!(heard(), [r#"{"path":"Remote/Plans"}"#]);
     assert_eq!(

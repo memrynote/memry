@@ -17,7 +17,7 @@ use memry_core::seams::secure_store::SecureStore;
 use memry_core::storage::nested_tx;
 
 use super::output::{Over, output_over};
-use super::place::{Found, PARKED, Patch, header_tags_of, moves, owed_aliases};
+use super::place::{PARKED, Patch, header_tags_of, moves, owed_aliases};
 use crate::attachments;
 use crate::locks::Locks;
 use crate::notes::properties::text_values;
@@ -177,12 +177,8 @@ impl Pass {
             }
             Err(error) => return Outcome::Failed(format!("note_files: {error}")),
         };
-        // No file to place, or one never placed: a mark kept would make a later local pass a
-        // pulled one. A row not read yet keeps it, as a file changed since its hash does: the
-        // pass after the read places the file.
         if row.file_type != FileType::Markdown.as_str() {
-            self.forget_pulled(note_id, held.as_ref());
-            return Outcome::Kept(Keep::NotMarkdown);
+            return self.place_landed_file(&mut lane, &row, held.as_ref());
         }
         // A large file owing its record's aliases gets its `aliases` key alone (`owed`).
         if row.content_hash.is_none()
@@ -280,12 +276,10 @@ impl Pass {
             .zip(waiting.as_mut())
             .filter(|((mark, record), _)| record.date.is_none() && moves(mark));
         if let Some(((mark, record), waiting)) = places {
-            let found = Found {
-                path: &row.path,
-                file_hash: row.file_hash.as_deref(),
-            };
-            let title_before = mark.title_before.as_deref();
-            match self.place(&mut lane, note_id, &found, (record, title_before)) {
+            let folder = record.folder_path.as_deref().unwrap_or("");
+            let title = record.title.as_str();
+            let rename = (mark.title_before.as_deref() != Some(title)).then_some(title);
+            match self.place(&mut lane, &row, folder, rename, None) {
                 Ok(Some(new)) => (path, moved) = (new, true),
                 Ok(None) => {}
                 // The file and its row stay where they were, and the body is written there: a

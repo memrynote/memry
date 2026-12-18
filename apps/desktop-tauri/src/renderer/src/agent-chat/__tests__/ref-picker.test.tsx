@@ -176,7 +176,7 @@ describe('RefPicker', () => {
         kind: 'note',
         ref_id: 'note-1',
         label: 'Star Wars Movies',
-        icon: { kind: 'note', emoji: '🎬' }
+        icon: { kind: 'note', emoji: '🎬', iconColor: null }
       },
       {
         kind: 'calendar_event',
@@ -403,7 +403,7 @@ describe('RefPicker', () => {
           kind: 'note',
           ref_id: 'note-new',
           label: 'Newest note',
-          icon: { kind: 'note', emoji: null }
+          icon: { kind: 'note', emoji: null, iconColor: null }
         }
       ])
     } finally {

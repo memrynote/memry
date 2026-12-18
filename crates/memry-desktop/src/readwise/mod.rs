@@ -43,6 +43,7 @@ pub mod connection;
 pub mod cursor;
 pub mod engine;
 pub mod highlights;
+pub mod image_staging;
 pub mod images;
 pub mod importer;
 pub mod journal;

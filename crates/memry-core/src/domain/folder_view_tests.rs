@@ -6,6 +6,7 @@ fn item(id: &str, kind: ItemKind, tags: &[&str]) -> TagItem {
         kind,
         title: id.to_owned(),
         emoji: None,
+        icon_color: None,
         path: (kind == ItemKind::Note).then(|| format!("a/{id}.md")),
         tags: tags.iter().map(|t| (*t).to_owned()).collect(),
         container: None,

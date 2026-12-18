@@ -17,9 +17,7 @@ import { HomeTabTitleSync } from './home-tab-title-sync'
 
 const service = vi.hoisted(() => ({
   homePagesService: { list: vi.fn() },
-  onHomePageCreated: vi.fn(),
-  onHomePageUpdated: vi.fn(),
-  onHomePageDeleted: vi.fn()
+  onHomePagesChanged: vi.fn()
 }))
 vi.mock('@/services/home-pages-service', () => service)
 const listMock = service.homePagesService.list
@@ -142,12 +140,10 @@ beforeEach(() => {
 
   window.api.onSettingsChanged = vi.fn(() => vi.fn())
   listMock.mockImplementation(() => listBoards())
-  service.onHomePageCreated.mockImplementation(() => () => {})
-  service.onHomePageUpdated.mockImplementation((callback: (event: { id: string }) => void) => {
-    emitHomePageUpdated = () => callback({ id: 'b1' })
+  service.onHomePagesChanged.mockImplementation((callback: () => void) => {
+    emitHomePageUpdated = callback
     return () => {}
   })
-  service.onHomePageDeleted.mockImplementation(() => () => {})
 })
 
 describe('HomeTabTitleSync', () => {

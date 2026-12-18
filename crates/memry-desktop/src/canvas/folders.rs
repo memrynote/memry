@@ -34,6 +34,7 @@ pub struct CanvasFolderView {
     pub id: String,
     pub path: String,
     pub icon: Option<String>,
+    pub icon_color: Option<String>,
     pub created_at: i64,
     pub updated_at: i64,
 }
@@ -44,6 +45,7 @@ impl From<CanvasFolder> for CanvasFolderView {
             id: folder.id,
             path: folder.path,
             icon: folder.icon,
+            icon_color: folder.icon_color,
             created_at: folder.created_at,
             updated_at: folder.updated_at,
         }
@@ -281,6 +283,29 @@ impl CanvasService {
                 self.canvases.vault_id(),
                 &canonical,
                 icon,
+                self.canvases.device_id(),
+                now_ms,
+            )?;
+            Ok(folder.map(CanvasFolderView::from))
+        })
+    }
+
+    /// Sets or clears a live canvas folder's icon badge color (`None` resets to default).
+    pub fn set_folder_icon_color(
+        &self,
+        path: &str,
+        icon_color: Option<&str>,
+        now_ms: i64,
+    ) -> Result<Option<CanvasFolderView>, FolderError> {
+        self.write::<_, FolderError>(|conn| {
+            let Some(canonical) = portable_canvas_folder(Some(path))? else {
+                return Ok(None);
+            };
+            let folder = folders::set_icon_color(
+                conn,
+                self.canvases.vault_id(),
+                &canonical,
+                icon_color,
                 self.canvases.device_id(),
                 now_ms,
             )?;

@@ -262,34 +262,9 @@ pub(crate) fn create_dated_in(
     aliases: Option<&[String]>,
     device_id: &str,
     now_ms: i64,
-    (created_ms, modified_ms): (i64, i64),
+    dates: (i64, i64),
 ) -> Result<String, StorageError> {
-    valid_document_id(note.id)?;
-    let mut payload = object(json!({
-        "title": note.title,
-        "content": note.content,
-        "fileType": "markdown",
-        "folderPath": note.folder_path,
-        "clock": next_clock(&Object::new(), device_id)?,
-        "createdAt": iso(created_ms)?,
-        "modifiedAt": iso(modified_ms)?,
-    }));
-    if !note.tags.is_empty() {
-        payload.insert("tags".to_owned(), json!(note.tags));
-    }
-    if let Some(aliases) = aliases {
-        let aliases = names::normalize_aliases(note.title, aliases);
-        payload.insert("aliases".to_owned(), json!(aliases));
-    }
-    if let Some(properties) = note.properties.filter(|values| !values.is_empty()) {
-        payload.insert("properties".to_owned(), Value::Object(properties.clone()));
-    }
-    if let Some(emoji) = note.emoji {
-        payload.insert("emoji".to_owned(), json!(emoji));
-    }
-    let stored = insert_local(tx, ITEM_TYPE, note.id, payload, now_ms)?;
-    seed_body(tx, note.id, note.content, now_ms)?;
-    Ok(stored)
+    metadata::create_dated_in_with_icon_color(tx, note, None, aliases, device_id, now_ms, dates)
 }
 
 /// A local edit to one row: stamp it, merge it, queue it, commit once.

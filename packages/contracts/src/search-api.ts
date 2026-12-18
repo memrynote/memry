@@ -39,6 +39,7 @@ export interface NoteResultMetadata {
   path: string
   tags: string[]
   emoji?: string | null
+  iconColor?: string | null
   wordCount?: number | null
   /** Index-row creation time. Absent in responses from older main processes. */
   createdAt?: string | null

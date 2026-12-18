@@ -26,6 +26,7 @@ fn render(content: &str) -> String {
         title: "T",
         content,
         icon: None,
+        icon_color: None,
         tags: &[],
         created: date,
         modified: date,

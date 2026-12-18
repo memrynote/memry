@@ -10495,6 +10495,7 @@ Create a note from markdown, in a folder, with tags and properties.
 | `input.template`        | `string`              | no       |                                  |                                                                                                              |
 | `input.properties`      | `Record<string, any>` | no       |                                  |                                                                                                              |
 | `input.emoji`           | `string \| null`      | no       |                                  |                                                                                                              |
+| `input.iconColor`       | `string \| null`      | no       |                                  |                                                                                                              |
 | `input.plainChecklists` | `boolean`             | no       |                                  | Set by memrynote on every agent call from the owner's agent checklist setting; a value you pass is replaced. |
 
 Example call:
@@ -10562,6 +10563,7 @@ Change a note’s title, content, tags, properties or emoji.
 | `input.tags`                     | `string[]`            | no       | max items `50`                   |
 | `input.frontmatter`              | `Record<string, any>` | no       |                                  |
 | `input.emoji`                    | `string \| null`      | no       |                                  |
+| `input.iconColor`                | `string \| null`      | no       |                                  |
 
 Example call:
 
@@ -11320,13 +11322,14 @@ Change a folder’s settings, such as its icon and default template.
 
 `notes.setFolderConfig(folderPath, config)` through `vault_desktop_write`; needs approval.
 
-| Argument          | Type             | Required | Allowed values |
-| ----------------- | ---------------- | -------- | -------------- |
-| `folderPath`      | `string`         | yes      |                |
-| `config`          | `object`         | yes      |                |
-| `config.icon`     | `string \| null` | no       |                |
-| `config.template` | `string`         | no       |                |
-| `config.inherit`  | `boolean`        | no       | default `true` |
+| Argument           | Type             | Required | Allowed values |
+| ------------------ | ---------------- | -------- | -------------- |
+| `folderPath`       | `string`         | yes      |                |
+| `config`           | `object`         | yes      |                |
+| `config.icon`      | `string \| null` | no       |                |
+| `config.iconColor` | `string \| null` | no       |                |
+| `config.template`  | `string`         | no       |                |
+| `config.inherit`   | `boolean`        | no       | default `true` |
 
 Example call:
 
@@ -18833,6 +18836,7 @@ Create an empty canvas.
 | `input.scene`       | `string`         | no       |                |
 | `input.folder`      | `string \| null` | no       |                |
 | `input.icon`        | `string \| null` | no       |                |
+| `input.iconColor`   | `string \| null` | no       |                |
 | `input.ownerNoteId` | `string \| null` | no       |                |
 
 Example call:

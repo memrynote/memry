@@ -23,6 +23,7 @@ use memry_core::domain::notes;
 use memry_core::protocol::auth::DevicePlatform;
 use memry_core::seams::secure_store::{SecureStore, SecureStoreKey};
 use memry_core::sync::attachments::store::files;
+use memry_core::sync::engine::PassReport;
 use memry_core::sync::state::PassTrigger;
 use memry_desktop::notes::identity::NotesIdentity;
 use memry_desktop::seams::transport::app_transport;
@@ -39,6 +40,9 @@ use super::replace::{NOTE, edit, online, upload};
 use super::service::Network;
 use super::vault_env::{Creates, Env, creates, env};
 use super::{Device, MASTER_KEY, MIB, Server, VAULT_ID, content};
+
+#[path = "identity_retry.rs"]
+mod identity_retry;
 
 const FOLDER: &str = "Scans";
 pub(super) const FILE: &str = "Scans/Scan.pdf";
@@ -72,7 +76,7 @@ impl Fresh {
         }
         env.open();
         env.after_reconcile();
-        Self::wired(server, env, store).await
+        Self::wired(server, env, store, Vec::new()).await
     }
 
     /// B with its open walk parked inside the offer of `held.md`, the rows' lane held
@@ -91,7 +95,7 @@ impl Fresh {
         for _ in 0..600 {
             if held.offered.lock().unwrap().iter().any(|p| p == "held.md") {
                 let store = held.store.clone();
-                return (Self::wired(server, env, store).await, held);
+                return (Self::wired(server, env, store, Vec::new()).await, held);
             }
             tokio::time::sleep(Duration::from_millis(50)).await;
         }
@@ -99,7 +103,12 @@ impl Fresh {
     }
 
     /// The opened B synced by a driver with attachment sync.
-    async fn wired(server: &Server, env: Env, store: Arc<dyn SecureStore>) -> Self {
+    async fn wired(
+        server: &Server,
+        env: Env,
+        store: Arc<dyn SecureStore>,
+        observers: Vec<Arc<dyn memry_core::sync::driver::ApplyObserver>>,
+    ) -> Self {
         let core = env.core();
         core.bind_server_vault(VAULT_ID).unwrap();
         let session = session(server, 1, &store);
@@ -130,7 +139,7 @@ impl Fresh {
         )
         .with_attachments(attachments.clone())
         .with_observer(Arc::new(disk));
-        let driver = backend.open(Vec::new()).await.unwrap();
+        let driver = backend.open(observers).await.unwrap();
         Self {
             env,
             driver,
@@ -145,11 +154,16 @@ impl Fresh {
         self.auto.store(on, Ordering::SeqCst);
     }
 
-    pub(super) async fn pass(&self) {
+    pub(super) async fn pass(&self) -> PassReport {
         self.driver
             .run_pass(PassTrigger::Explicit)
             .await
-            .expect("an unpaused pass");
+            .expect("an unpaused pass")
+    }
+
+    /// Drop the driver before restarting the same vault.
+    pub(super) fn into_env(self) -> Env {
+        self.env
     }
 
     pub(super) fn core(&self) -> Arc<Vault> {
@@ -254,7 +268,11 @@ async fn a_creates(
         ("attachmentId", json!(id)),
     ];
     edit(a, note, file).await;
-    online_a.pass().await;
+    let report = online_a.pass().await;
+    assert!(
+        report.error().is_none() && !report.pull.refused,
+        "A: {report:?}"
+    );
     id
 }
 

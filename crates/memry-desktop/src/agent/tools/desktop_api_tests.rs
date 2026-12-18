@@ -165,6 +165,7 @@ fn row(id: &str, file_type: &str) -> ListedNote {
         path: format!("files/{id}"),
         title: id.to_owned(),
         emoji: None,
+        icon_color: None,
         created_at: Some(0),
         modified_at: Some(1_000),
         aliases: Vec::new(),

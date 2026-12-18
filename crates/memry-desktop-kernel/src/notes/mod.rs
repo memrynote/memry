@@ -43,5 +43,6 @@ pub mod tag_retag;
 pub mod tag_template;
 pub mod unsplash;
 pub mod update;
+mod update_input;
 pub mod view;
 pub mod write_order;

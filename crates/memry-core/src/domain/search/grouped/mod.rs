@@ -79,6 +79,7 @@ pub enum ItemMeta {
         /// The vault-relative path, `None` for a note this device holds no file of.
         path: Option<String>,
         emoji: Option<String>,
+        icon_color: Option<String>,
         /// `markdown` when the row has none.
         file_type: String,
         word_count: Option<i64>,

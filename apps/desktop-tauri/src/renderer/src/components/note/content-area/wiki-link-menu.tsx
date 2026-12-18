@@ -24,6 +24,7 @@ interface SuggestionBase {
 interface NoteFields {
   /** The note's own icon: an emoji, `icon:<Name>` or `custom:<id>`. */
   emoji?: string | null
+  iconColor?: string | null
   lastEdited?: string
   fileType?: WikiLinkFileType
   mimeType?: string | null
@@ -283,7 +284,7 @@ export function WikiLinkMenu({
               <PenTool className="h-4 w-4 shrink-0 opacity-70" aria-hidden />
             ) : null}
             {item.type === 'note' || item.type === 'noteName' ? (
-              <NoteMenuIcon icon={item.emoji} className="size-4" />
+              <NoteMenuIcon icon={item.emoji} iconColor={item.iconColor} className="size-4" />
             ) : null}
             <div className="flex min-w-0 flex-1 flex-col gap-0.5 text-start">
               {item.type === 'create' ? (

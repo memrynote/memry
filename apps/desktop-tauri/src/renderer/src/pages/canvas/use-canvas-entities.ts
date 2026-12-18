@@ -39,7 +39,14 @@ const log = createLogger('SpatialCanvas')
 export type CanvasEntityState =
   | { status: 'loading' }
   | { status: 'dangling' }
-  | { status: 'ready'; kind: 'note'; title: string; emoji: string | null; body: string }
+  | {
+      status: 'ready'
+      kind: 'note'
+      title: string
+      emoji: string | null
+      iconColor?: string | null
+      body: string
+    }
   | { status: 'ready'; kind: 'task'; title: string; completed: boolean; dueDate: string | null }
   | {
       status: 'ready'
@@ -132,6 +139,7 @@ async function loadEntity(
         kind: 'note',
         title: note.title,
         emoji: note.emoji ?? null,
+        iconColor: note.iconColor ?? null,
         body: note.content
       }
     }

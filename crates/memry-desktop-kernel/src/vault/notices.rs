@@ -69,6 +69,9 @@ use crate::session::{OpenStage, Session};
     rename_all_fields = "camelCase"
 )]
 pub enum VaultNotice {
+    MissingQuarantine {
+        name: String,
+    },
     ConfigUnreadable {
         path: String,
     },
@@ -227,6 +230,7 @@ impl VaultNotices {
 
     /// Opens the board with every open and empties it with every close.
     pub fn register(self: &Arc<Self>, session: &Session) {
+        session.set_notice_board(self.clone());
         let board = self.clone();
         session.on_open(
             "vault-notices",
@@ -418,7 +422,8 @@ fn listed_kind(notice: &VaultNotice) -> Option<ListKind> {
         VaultNotice::KeptRemovals { .. } => Some(ListKind::Kept),
         VaultNotice::MovesWait { .. } => Some(ListKind::Moving),
         VaultNotice::JournalDaysRenamed { .. } => Some(ListKind::Renamed),
-        VaultNotice::ConfigUnreadable { .. }
+        VaultNotice::MissingQuarantine { .. }
+        | VaultNotice::ConfigUnreadable { .. }
         | VaultNotice::FieldRenameStopped { .. }
         | VaultNotice::WatchLimit
         | VaultNotice::JournalDaysHeld { .. }

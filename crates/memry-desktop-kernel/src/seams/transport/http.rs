@@ -14,6 +14,7 @@ pub const MAX_RESPONSE_BYTES: usize = 64 * 1024 * 1024;
 pub async fn send(
     client: &reqwest::Client,
     request: HttpRequest,
+    mut progress: impl FnMut(u64),
 ) -> Result<HttpResponse, TransportError> {
     let timeout_ms = request.timeout_ms;
     let method = reqwest::Method::from_bytes(request.method.as_bytes()).map_err(|error| {
@@ -73,6 +74,9 @@ pub async fn send(
             return Err(too_large());
         }
         body.extend_from_slice(&chunk);
+        if (200..300).contains(&status) {
+            progress(body.len() as u64);
+        }
     }
     Ok(HttpResponse {
         status,

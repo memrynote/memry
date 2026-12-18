@@ -23,6 +23,8 @@ use crate::sync::attachments::store::download_failures;
 use crate::sync::hardening::requeue;
 
 const REFERENCES: &str = "attachmentReferences";
+const EMOJI: &str = "emoji";
+const ICON_COLOR: &str = "iconColor";
 
 pub(crate) fn apply_remote(
     conn: &Connection,
@@ -38,11 +40,18 @@ pub(crate) fn apply_remote(
             ) else {
                 return task_merge::wholesale(conn, record, now_ms);
             };
-            let Some(union) = union(conn, record, local.object(), remote.object()) else {
+            let mut changes = Vec::new();
+            if let Some(union) = union(conn, record, local.object(), remote.object()) {
+                changes.push((REFERENCES, Change::set(union)));
+            }
+            if let Some(color) = kept_icon_color(record, local.object(), remote.object()) {
+                changes.push((ICON_COLOR, Change::Set(color)));
+            }
+            if changes.is_empty() {
                 return task_merge::wholesale(conn, record, now_ms);
-            };
+            }
             let merged = InboundRecord {
-                payload_json: remote.merge(&[(REFERENCES, Change::set(union))]),
+                payload_json: remote.merge(&changes),
                 ..record.clone()
             };
             task_merge::wholesale(conn, &merged, now_ms)
@@ -52,7 +61,7 @@ pub(crate) fn apply_remote(
             remote,
             merged_clock,
         } => {
-            // `task_merge::with_clock`'s write, with the union beside it.
+            // `task_merge::with_clock`'s write, with the union and kept §13.4 keys beside it.
             let clock =
                 serde_json::to_value(&merged_clock).map_err(|error| StorageError::Failed {
                     what: error.to_string(),
@@ -60,6 +69,9 @@ pub(crate) fn apply_remote(
             let mut changes = vec![("clock", Change::Set(clock))];
             if let Some(union) = union(conn, record, local.object(), remote.object()) {
                 changes.push((REFERENCES, Change::set(union)));
+            }
+            if let Some(color) = kept_icon_color(record, local.object(), remote.object()) {
+                changes.push((ICON_COLOR, Change::Set(color)));
             }
             let merged = InboundRecord {
                 payload_json: remote.merge(&changes),
@@ -127,6 +139,27 @@ fn union(
         ),
     }
     Some(merged)
+}
+
+/// §13.4: an absent `iconColor` means the sender predates the field and keeps the local value,
+/// unless the remote cleared `emoji` (or omits it, which projects `emoji = NULL`) so a cleared
+/// icon never leaves an orphaned `iconColor`. An explicit `iconColor: null` in `remote` always
+/// clears it (since `contains_key` is true).
+fn kept_icon_color(record: &InboundRecord, local: &Object, remote: &Object) -> Option<Value> {
+    if record.deleted_at.is_some() || remote.contains_key(ICON_COLOR) {
+        return None;
+    }
+    let remote_has_emoji = remote
+        .get(EMOJI)
+        .and_then(Value::as_str)
+        .is_some_and(|emoji| !emoji.is_empty());
+    if !remote_has_emoji {
+        return None;
+    }
+    local
+        .get(ICON_COLOR)
+        .filter(|value| !value.is_null())
+        .cloned()
 }
 
 fn strings(value: &Value) -> Option<Vec<String>> {

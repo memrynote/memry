@@ -444,7 +444,10 @@ extension KeyWindowSuites {
 
             let scene = try #require(UIApplication.shared.connectedScenes.first as? UIWindowScene)
             let window = UIWindow(windowScene: scene)
-            window.rootViewController = UIHostingController(rootView: QRLinkView(model: model, onUsePhrase: {}))
+            let screen = QRLinkView(model: model, onUsePhrase: {})
+                .transaction { $0.disablesAnimations = true }
+            let host = UIHostingController(rootView: screen)
+            window.rootViewController = host
             window.makeKeyAndVisible()
             defer { window.isHidden = true }
             func viewfinder(_ view: UIView) -> AVCaptureVideoPreviewLayer? {
@@ -460,7 +463,9 @@ extension KeyWindowSuites {
 
             model.stopScanning()
             await scan.value
-            await waitUntil { viewfinder(window) == nil }
+            host.view.setNeedsLayout()
+            host.view.layoutIfNeeded()
+            await waitUntil { viewfinder(window) == nil && layer?.session == nil }
             #expect(viewfinder(window) == nil)
             #expect(layer?.session == nil)
         }

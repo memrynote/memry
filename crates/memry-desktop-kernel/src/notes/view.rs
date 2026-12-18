@@ -37,6 +37,10 @@ pub struct NoteCreateInput {
     #[serde(default, deserialize_with = "crate::templates::present")]
     #[specta(optional, type = Option<String>)]
     pub emoji: Option<Option<String>>,
+    /// Absent or `null`: default icon background color.
+    #[serde(default, deserialize_with = "crate::templates::present")]
+    #[specta(optional, type = Option<String>)]
+    pub icon_color: Option<Option<String>>,
     /// The body's checkbox lines stay checklists (`NewNoteFile::plain_checklists`).
     #[serde(default)]
     pub plain_checklists: Option<bool>,
@@ -65,6 +69,7 @@ impl NoteCreateInput {
             tags,
             properties: self.properties.unwrap_or_default(),
             emoji: self.emoji,
+            icon_color: self.icon_color,
             template: self.template,
             plain_checklists: self.plain_checklists.unwrap_or(false),
             ..NewNoteFile::default()
@@ -118,6 +123,7 @@ pub struct NoteView {
     pub word_count: u32,
     pub properties: Map<String, Value>,
     pub emoji: Option<String>,
+    pub icon_color: Option<String>,
     /// The note's changes and body never leave this device (`note_files.local_only`).
     pub local_only: bool,
     pub size_class: SizeClass,
@@ -180,6 +186,7 @@ pub struct NoteListItemView {
     pub tags: Vec<String>,
     pub word_count: Option<u32>,
     pub emoji: Option<String>,
+    pub icon_color: Option<String>,
     /// The ids of the note's task lines in body order, from the note index; absent until the
     /// index measured the file (`note_cache.task_ids`, `listNotesFromCache`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -218,6 +225,7 @@ impl NoteListItemView {
             tags: note.tags,
             word_count: None,
             emoji: note.emoji,
+            icon_color: note.icon_color,
             task_ids: None,
             local_only: note.local_only,
             file_type: FileType::of_stored(&note.file_type),
@@ -387,6 +395,7 @@ mod tests {
             word_count: 0,
             properties: Map::new(),
             emoji: None,
+            icon_color: None,
             local_only: false,
             size_class: SizeClass::Note,
             large_file: None,

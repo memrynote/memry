@@ -288,6 +288,7 @@ impl InboxItems {
             tags: merged_tags(&item.tags, tags),
             properties: filed_note::properties(item),
             emoji: None,
+            icon_color: None,
             template: None,
             plain_checklists,
             file_values: YamlMap::new(),

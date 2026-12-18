@@ -73,6 +73,7 @@ pub struct Canvas {
     /// Forward-slashed, relative to `canvases/`; `None` is the root.
     pub folder: Option<String>,
     pub icon: Option<String>,
+    pub icon_color: Option<String>,
     /// The note whose whiteboard block embeds this canvas, or `None` for a
     /// free-standing one.
     pub owner_note_id: Option<String>,
@@ -96,6 +97,7 @@ pub struct NewCanvas<'a> {
     /// cap ([`folder_paths::normalize_folder`]).
     pub folder: Option<&'a str>,
     pub icon: Option<&'a str>,
+    pub icon_color: Option<&'a str>,
 }
 
 /// Desktop's `JSON.stringify(canonicalize(JSON.parse(scene), null))`: the head

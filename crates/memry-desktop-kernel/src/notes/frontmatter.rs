@@ -4,6 +4,7 @@
 //! values are theirs (`isReservedFrontmatterKey`).
 
 use std::cell::Cell;
+use std::collections::HashMap;
 
 use memry_core::domain::note_stats::header_tags;
 use memry_core::domain::property_values::expands_within_alias_budget;
@@ -18,6 +19,31 @@ use memry_core::markdown::shared::writing_tools::{
 };
 use memry_core::storage::repositories::instants::to_iso8601;
 use serde_json::{Map, Value};
+
+use super::error::NotesError;
+use super::service::NotesService;
+use super::update::Edit;
+use crate::session::OpenVault;
+
+impl NotesService {
+    /// A late import cover must not replace a key added during the download.
+    /// The note's write turn checks the key and keeps the current body.
+    pub fn set_initial_cover(
+        &self,
+        open: &OpenVault,
+        id: String,
+        cover: String,
+    ) -> Result<(), NotesError> {
+        let edit = Edit {
+            id,
+            initial_cover: Some(cover),
+            ignore_inline_tags: true,
+            ..Edit::default()
+        };
+        self.apply(open, &edit, &HashMap::new(), &mut || {})
+            .map(drop)
+    }
+}
 
 /// `isReservedFrontmatterKey`.
 pub fn is_reserved_key(name: &str, value: &Value) -> bool {

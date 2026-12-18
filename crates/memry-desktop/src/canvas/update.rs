@@ -181,6 +181,7 @@ impl CanvasService {
                 title: (input.title.is_some() || moved).then_some(title.as_deref()),
                 folder: (input.folder.is_some() || moved).then_some(folder.as_deref()),
                 icon: input.icon.as_ref().map(Option::as_deref),
+                icon_color: input.icon_color.as_ref().map(Option::as_deref),
                 scene: scene.as_deref(),
                 // Checked above; a settle since has moved `updated_at` on.
                 expected_updated_at: input.expected_updated_at.filter(|_| !stale),
@@ -199,7 +200,7 @@ impl CanvasService {
             let outcome = Update::Saved {
                 too_large: held_bytes(saved.sync),
                 sha256: token,
-                summary: summary(saved.canvas),
+                summary: Box::new(summary(saved.canvas)),
                 conflict_copy,
             };
             Ok((outcome, settled))
@@ -239,6 +240,7 @@ impl CanvasService {
                 scene: Some(&scene),
                 folder: canvas.folder.as_deref(),
                 icon: canvas.icon.as_deref(),
+                icon_color: canvas.icon_color.as_deref(),
                 ..NewCanvas::default()
             },
             now_ms,

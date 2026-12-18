@@ -28,7 +28,11 @@ import { createLogger } from '@/lib/logger'
 import { trackWorkspaceLoad } from '@/lib/workspace-load-tracker'
 import { useVaultScope } from '@/contexts/vault-scope'
 import { getCachedVaultStatus } from '@/lib/vault-status-cache'
-import { getVaultSwitchState } from '@/lib/vault-switch-state'
+import {
+  getVaultSwitchState,
+  isVaultRevealHeld,
+  useVaultSwitchState
+} from '@/lib/vault-switch-state'
 import type {
   BookmarkWithItem,
   BookmarkListResponse,
@@ -99,7 +103,31 @@ export function useBookmarks(options: UseBookmarksOptions = {}): UseBookmarksRet
     autoLoad = true
   } = options
 
-  // State
+  const vaultPath = useVaultScope()
+  const { pending, arrival } = useVaultSwitchState()
+  // On reveal the outgoing subscriber can cache its old path after App's update.
+  // A later folder pick changes the open path without replacing that arrival.
+  const openPath = isVaultRevealHeld() ? null : getCachedVaultStatus()?.path
+  const target = pending?.path ?? openPath ?? arrival?.path
+  const active =
+    vaultPath === null ||
+    target === undefined ||
+    target === vaultPath ||
+    (!pending && arrival?.path === vaultPath)
+  const reader = useRef<{
+    path: string | null
+    read: symbol | null
+    published: symbol | null
+  } | null>(null)
+
+  useLayoutEffect(() => {
+    if (!active) return undefined
+    reader.current = { path: vaultPath, read: null, published: null }
+    return () => {
+      reader.current = null
+    }
+  }, [active, vaultPath])
+
   const [bookmarks, setBookmarks] = useState<BookmarkWithItem[]>([])
   const [total, setTotal] = useState(0)
   const [hasMore, setHasMore] = useState(false)
@@ -119,20 +147,54 @@ export function useBookmarks(options: UseBookmarksOptions = {}): UseBookmarksRet
     offset: 0
   })
 
-  /**
-   * Load bookmarks with optional filters.
-   */
-  const loadBookmarks = useCallback(
-    async (loadOptions?: {
-      itemType?: string
-      sortBy?: 'position' | 'createdAt'
-      sortOrder?: 'asc' | 'desc'
-      limit?: number
-      offset?: number
-    }): Promise<BookmarkListResponse> => {
-      if (!hasLoadedRef.current) setIsLoading(true)
+  // A pull can overtake the first read or a page. Only the latest read of this
+  // mounted list may publish rows, an error or the end of loading.
+  const readPage = useCallback(
+    async (
+      opts: typeof currentOptionsRef.current,
+      mode: 'replace' | 'append'
+    ): Promise<BookmarkListResponse> => {
+      const owner = reader.current
+      if (!owner || owner.path !== vaultPath) return { bookmarks: [], total: 0, hasMore: false }
+      const append = mode === 'append'
+      if (!append) currentOptionsRef.current = opts
+      const read = Symbol()
+      owner.read = read
+      const current = () => reader.current?.read === read
+      if (append || !hasLoadedRef.current) setIsLoading(true)
       setError(null)
 
+      try {
+        const request = bookmarksService.list(opts)
+        const result = await (append ? request : trackWorkspaceLoad(request))
+        if (!current()) return { bookmarks: [], total: 0, hasMore: false }
+        owner.published = read
+        hasLoadedRef.current = true
+        setBookmarks((prev) => (append ? [...prev, ...result.bookmarks] : result.bookmarks))
+        setTotal(result.total)
+        setHasMore(result.hasMore)
+        return result
+      } catch (err) {
+        if (current()) {
+          const t = getI18n().getFixedT(null, 'notes')
+          const fallback = append
+            ? t('phaseI.errors.failedToLoadMoreBookmarks')
+            : t('phaseF.componentsSidebarSidebarBookmarkList.failedToLoadBookmarks')
+          setError(extractErrorMessage(err, fallback))
+        }
+        return { bookmarks: [], total: 0, hasMore: false }
+      } finally {
+        if (current()) {
+          owner.read = null
+          setIsLoading(false)
+        }
+      }
+    },
+    [vaultPath]
+  )
+
+  const loadBookmarks = useCallback<UseBookmarksReturn['loadBookmarks']>(
+    (loadOptions) => {
       const opts = {
         itemType: loadOptions?.itemType ?? initialItemType,
         sortBy: loadOptions?.sortBy ?? initialSortBy,
@@ -140,63 +202,15 @@ export function useBookmarks(options: UseBookmarksOptions = {}): UseBookmarksRet
         limit: loadOptions?.limit ?? initialLimit,
         offset: loadOptions?.offset ?? 0
       }
-
-      // Store for loadMore
-      currentOptionsRef.current = opts
-
-      try {
-        const result = await trackWorkspaceLoad(bookmarksService.list(opts))
-        hasLoadedRef.current = true
-        setBookmarks(result.bookmarks)
-        setTotal(result.total)
-        setHasMore(result.hasMore)
-        return result
-      } catch (err) {
-        const message = extractErrorMessage(
-          err,
-          getI18n().getFixedT(
-            null,
-            'notes'
-          )('phaseF.componentsSidebarSidebarBookmarkList.failedToLoadBookmarks')
-        )
-        setError(message)
-        return { bookmarks: [], total: 0, hasMore: false }
-      } finally {
-        setIsLoading(false)
-      }
+      return readPage(opts, 'replace')
     },
-    [initialItemType, initialSortBy, initialSortOrder, initialLimit]
+    [initialItemType, initialSortBy, initialSortOrder, initialLimit, readPage]
   )
 
-  /**
-   * Load more bookmarks (pagination).
-   */
   const loadMore = useCallback(async (): Promise<void> => {
-    if (!hasMore || isLoading) return
-
-    setIsLoading(true)
-    setError(null)
-
-    const opts = {
-      ...currentOptionsRef.current,
-      offset: bookmarks.length
-    }
-
-    try {
-      const result = await bookmarksService.list(opts)
-      setBookmarks((prev) => [...prev, ...result.bookmarks])
-      setTotal(result.total)
-      setHasMore(result.hasMore)
-    } catch (err) {
-      const message = extractErrorMessage(
-        err,
-        getI18n().getFixedT(null, 'notes')('phaseI.errors.failedToLoadMoreBookmarks')
-      )
-      setError(message)
-    } finally {
-      setIsLoading(false)
-    }
-  }, [hasMore, isLoading, bookmarks.length])
+    if (!hasMore || isLoading || reader.current?.read) return
+    await readPage({ ...currentOptionsRef.current, offset: bookmarks.length }, 'append')
+  }, [hasMore, isLoading, bookmarks.length, readPage])
 
   /**
    * Refresh the current bookmarks list.
@@ -210,10 +224,13 @@ export function useBookmarks(options: UseBookmarksOptions = {}): UseBookmarksRet
    */
   const toggleBookmark = useCallback(
     async (itemType: string, itemId: string): Promise<BookmarkToggleResponse> => {
+      const owner = reader.current
+      if (!owner) return { success: false, isBookmarked: false, bookmark: null }
       setError(null)
 
       try {
         const result = await bookmarksService.toggle({ itemType, itemId })
+        if (reader.current !== owner) return result
 
         if (!result.success) {
           setError(
@@ -240,7 +257,7 @@ export function useBookmarks(options: UseBookmarksOptions = {}): UseBookmarksRet
           err,
           getI18n().getFixedT(null, 'notes')('phaseI.errors.failedToToggleBookmark')
         )
-        setError(message)
+        if (reader.current === owner) setError(message)
         return { success: false, isBookmarked: false, bookmark: null, error: message }
       }
     },
@@ -250,36 +267,48 @@ export function useBookmarks(options: UseBookmarksOptions = {}): UseBookmarksRet
   /**
    * Remove a bookmark by ID.
    */
-  const removeBookmark = useCallback(async (id: string): Promise<boolean> => {
-    setError(null)
+  const removeBookmark = useCallback(
+    async (id: string): Promise<boolean> => {
+      const owner = reader.current
+      if (!owner) return false
+      const snapshot = owner.published
+      setError(null)
 
-    try {
-      const result = await bookmarksService.delete(id)
+      try {
+        const result = await bookmarksService.delete(id)
+        if (reader.current !== owner) return result.success
 
-      if (!result.success) {
-        setError(
-          extractErrorMessage(
-            result.error,
-            getI18n().getFixedT(null, 'notes')('phaseI.errors.failedToRemoveBookmark')
+        if (!result.success) {
+          setError(
+            extractErrorMessage(
+              result.error,
+              getI18n().getFixedT(null, 'notes')('phaseI.errors.failedToRemoveBookmark')
+            )
           )
+          return false
+        }
+
+        // Re-creating the same bookmark reuses its ID. The receipt cannot tell
+        // whether a newer list contains the original row or its replacement.
+        if (owner.published !== snapshot) {
+          await refresh()
+          return true
+        }
+        setBookmarks((prev) => prev.filter((b) => b.id !== id))
+        setTotal((prev) => Math.max(0, prev - 1))
+
+        return true
+      } catch (err) {
+        const message = extractErrorMessage(
+          err,
+          getI18n().getFixedT(null, 'notes')('phaseI.errors.failedToRemoveBookmark')
         )
+        if (reader.current === owner) setError(message)
         return false
       }
-
-      // Remove from local state
-      setBookmarks((prev) => prev.filter((b) => b.id !== id))
-      setTotal((prev) => Math.max(0, prev - 1))
-
-      return true
-    } catch (err) {
-      const message = extractErrorMessage(
-        err,
-        getI18n().getFixedT(null, 'notes')('phaseI.errors.failedToRemoveBookmark')
-      )
-      setError(message)
-      return false
-    }
-  }, [])
+    },
+    [refresh]
+  )
 
   /**
    * Check if an item is bookmarked.
@@ -299,22 +328,18 @@ export function useBookmarks(options: UseBookmarksOptions = {}): UseBookmarksRet
    * Reorder bookmarks.
    */
   const reorderBookmarks = useCallback(async (bookmarkIds: string[]): Promise<boolean> => {
-    setError(null)
+    const owner = reader.current
+    if (!owner) return false
+    const snapshot = owner.published
 
     try {
       const result = await bookmarksService.reorder(bookmarkIds)
+      if (reader.current !== owner) return result.success
 
-      if (!result.success) {
-        setError(
-          extractErrorMessage(
-            result.error,
-            getI18n().getFixedT(null, 'notes')('phaseI.errors.failedToReorderBookmarks')
-          )
-        )
-        return false
-      }
+      if (!result.success) throw new Error(result.error)
 
-      // Reorder local state to match
+      // The submitted IDs describe the old list, not a pull published since then.
+      if (owner.published !== snapshot) return true
       setBookmarks((prev) => {
         const bookmarkMap = new Map(prev.map((b) => [b.id, b]))
         // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- filter(Boolean) drops the undefined misses, which the type cannot express
@@ -327,7 +352,7 @@ export function useBookmarks(options: UseBookmarksOptions = {}): UseBookmarksRet
         err,
         getI18n().getFixedT(null, 'notes')('phaseI.errors.failedToReorderBookmarks')
       )
-      setError(message)
+      if (reader.current === owner) toast.error(message)
       return false
     }
   }, [])
@@ -339,49 +364,31 @@ export function useBookmarks(options: UseBookmarksOptions = {}): UseBookmarksRet
     setError(null)
   }, [])
 
-  // Load initial bookmarks
   useEffect(() => {
-    if (!autoLoad) return undefined
-    let cancelled = false
-    void (async () => {
-      await loadBookmarks()
-      if (cancelled) return
-    })()
-    return () => {
-      cancelled = true
-    }
-  }, [autoLoad, loadBookmarks])
+    if (!active) return undefined
+    // oxlint-disable-next-line react/set-state-in-effect -- start the initial IPC read without waiting for native registration
+    if (autoLoad) void loadBookmarks()
 
-  // Subscribe to bookmark events
-  useEffect(() => {
-    const unsubCreated = onBookmarkCreated(() => {
-      // Refresh to get the full bookmark with resolved item
-      void refresh()
-    })
-
-    // A bookmark created, reordered or deleted on another device arrives as a
-    // pulled record; refresh to pick up the list and its order.
-    const unsubSynced = onSyncedRecords(['bookmark'], () => {
-      void refresh()
-    })
-
+    const reload = () => void refresh()
+    const unsubCreated = onBookmarkCreated(reload)
+    const unsubReordered = onBookmarksReordered(reload)
     const unsubDeleted = onBookmarkDeleted((event) => {
       setBookmarks((prev) => prev.filter((b) => b.id !== event.id))
       setTotal((prev) => Math.max(0, prev - 1))
+      // A pending read can still contain the deleted row and other new rows.
+      if (reader.current?.read) reload()
     })
 
-    const unsubReordered = onBookmarksReordered(() => {
-      // Refresh to get new order
-      void refresh()
-    })
-
+    // A page committed before the shared native listener went live was not
+    // delivered. Read again on readiness without waiting for another pull.
+    const unsubSynced = onSyncedRecords(['bookmark'], reload, autoLoad ? reload : undefined)
     return () => {
       unsubCreated()
       unsubSynced()
       unsubDeleted()
       unsubReordered()
     }
-  }, [refresh])
+  }, [active, autoLoad, loadBookmarks, refresh])
 
   return {
     // State

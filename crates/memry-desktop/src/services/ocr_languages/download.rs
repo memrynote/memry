@@ -3,11 +3,11 @@
 //!
 //! The request goes through the pinned sync transport, as everything sent to the sync server does
 //! (`tests/sync_host_clients.rs`), so it inherits the transport's host policy and its direct
-//! (proxy-free) route to a loopback server (#4450). The transport reads a body whole, so the
-//! settings row sees a download start and end, not Electron's progress in between.
+//! (proxy-free) route to a loopback server (#4450).
 
 use std::collections::HashMap;
 use std::path::PathBuf;
+use std::time::{Duration, Instant};
 
 use memry_core::seams::transport::HttpRequest;
 use sha2::{Digest, Sha256};
@@ -88,9 +88,25 @@ impl OcrLanguages {
             body: None,
             timeout_ms: u64::try_from(self.download_timeout.as_millis()).unwrap_or(u64::MAX),
         };
+        let mut last_update: Option<Instant> = None;
         let response = self
             .transport
-            .send(request)
+            .send_with_progress(request, &mut |received_bytes| {
+                if received_bytes == 0 || received_bytes >= pin.bytes {
+                    return;
+                }
+                if last_update.is_some_and(|at| at.elapsed() < Duration::from_millis(250)) {
+                    return;
+                }
+                last_update = Some(Instant::now());
+                self.set_status(
+                    lang,
+                    Some(OcrLanguageStatus::Downloading {
+                        received_bytes,
+                        total_bytes: pin.bytes,
+                    }),
+                );
+            })
             .await
             .map_err(|error| failed(lang, Failure::Unreachable, error))?;
         match response.status {

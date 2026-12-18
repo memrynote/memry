@@ -184,7 +184,7 @@ pub async fn canvas_update<R: Runtime>(
                 too_large,
                 sha256,
                 conflict_copy,
-            } => (summary, too_large, sha256, conflict_copy),
+            } => (*summary, too_large, sha256, conflict_copy),
             Update::Conflict => {
                 return Err(CommandError::new(
                     ErrorKind::Invalid,

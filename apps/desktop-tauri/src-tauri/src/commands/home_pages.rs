@@ -14,9 +14,11 @@ use memry_desktop::home::cover_bytes::sync_cover_bytes;
 use memry_desktop::home::covers::{CoverFailure, CoverImage, SetCoverOutcome};
 use memry_desktop::home::{
     CoverFramingInput, HomeBoards, HomePageCreateInput, HomePageUpdateInput, HomePageView,
+    WidgetInput,
 };
 use memry_desktop::notes::unsplash::{Unsplash, UnsplashPhoto};
 use memry_desktop::seams::secure_store::DeviceIdentityStore;
+use memry_desktop::session::OpenVault;
 use serde::Deserialize;
 use tauri::ipc::Request;
 use tauri::{AppHandle, Manager, Runtime};
@@ -55,9 +57,15 @@ struct UploadMeta {
 }
 
 fn boards<R: Runtime>(app: &AppHandle<R>) -> Result<HomeBoards, CommandError> {
-    let open = open_vault(app)?;
+    boards_for(app, &open_vault(app)?)
+}
+
+fn boards_for<R: Runtime>(
+    app: &AppHandle<R>,
+    open: &OpenVault,
+) -> Result<HomeBoards, CommandError> {
     let store = app.state::<Arc<DeviceIdentityStore>>().inner().clone();
-    HomeBoards::open(&open, store).map_err(|error| CommandError::from_core(&error))
+    core(HomeBoards::open(open, store))
 }
 
 fn updated<R: Runtime>(app: &AppHandle<R>, id: String) {
@@ -125,6 +133,33 @@ pub async fn home_pages_create<R: Runtime>(
             },
         );
         Ok(page)
+    })
+    .await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn home_pages_seed_if_empty<R: Runtime>(
+    app: AppHandle<R>,
+    vault_path: String,
+    name: String,
+    widgets: Vec<WidgetInput>,
+) -> Result<Option<String>, CommandError> {
+    blocking("home_pages_seed_if_empty", move || {
+        // The outgoing workspace can finish its preflight after a vault switch.
+        let open = open_vault(&app)?;
+        if open.path.to_str() != Some(vault_path.as_str()) {
+            return Err(CommandError::new(
+                ErrorKind::Invalid,
+                "vault_changed",
+                "The Home workspace is no longer open",
+            ));
+        }
+        let created = core(boards_for(&app, &open)?.seed_if_empty(name, &widgets))?;
+        if let Some(id) = &created {
+            broadcast(&app, HomePageCreatedEvent { id: id.clone() });
+        }
+        Ok(created)
     })
     .await
 }
