@@ -41,7 +41,7 @@ use std::collections::{HashMap, HashSet};
 use std::fmt::Display;
 
 use memry_core::api::errors::StorageError;
-use memry_core::domain::note_files::Unfiled;
+use memry_core::domain::note_files::{NoteFile, Unfiled};
 use memry_core::domain::note_pulled_marks::{self, PulledMark};
 use memry_core::domain::note_stats::header_tags;
 use memry_core::domain::note_status::file_debt;
@@ -50,6 +50,7 @@ use memry_core::domain::notes::names::normalize_aliases;
 use memry_core::domain::properties::RESERVED_DAY_KEYS;
 use memry_core::markdown::frontmatter::{YamlMap, YamlValue, json_to_yaml, parse_markdown_note};
 use memry_core::storage::nested_tx;
+use memry_core::sync::attachments::store::upload_queue;
 
 use super::Pass;
 use crate::locks::Locks;
@@ -63,6 +64,7 @@ use crate::vault::config::read_vault_config_strict;
 use crate::vault::consumer::rows::Lane;
 use crate::vault::consumer::{Applied, MoveKind};
 use crate::vault::device::Device;
+use crate::vault::file_types::FileType;
 use crate::vault::journal_format::JournalDays;
 
 const SCOPE: &str = "vault_writeback";
@@ -209,30 +211,22 @@ fn folded(tags: &[String]) -> HashSet<String> {
     tags.iter().map(|tag| tag.to_lowercase()).collect()
 }
 
-/// The note's file as the pass found it: its path, and the hash its row names.
-pub(super) struct Found<'a> {
-    pub path: &'a str,
-    pub file_hash: Option<&'a str>,
-}
-
 impl Pass {
     /// Moves the note's file to the place its record names; the new path, `None` when the file
     /// stays. `Err` with why when the move failed: the file and its row are where they were.
     pub(super) fn place(
         &self,
         lane: &mut Lane<'_>,
-        note_id: &str,
-        found: &Found<'_>,
-        (record, title_before): (&Unfiled, Option<&str>),
+        row: &NoteFile,
+        folder: &str,
+        rename: Option<&str>,
     ) -> Result<Option<String>, String> {
         let root = self.root.as_path();
-        let old = found.path;
+        let note_id = row.note_id.as_str();
+        let old = row.path.as_str();
         let (old_folder, name) = old.rsplit_once('/').unwrap_or(("", old));
-        let new_name = match title_before == Some(record.title.as_str()) {
-            true => name.to_owned(),
-            false => name_for(name, &record.title),
-        };
-        let target = plain_folder(record.folder_path.as_deref().unwrap_or(""))
+        let new_name = rename.map_or_else(|| name.to_owned(), |title| name_for(name, title));
+        let target = plain_folder(folder)
             .and_then(|folder| free_target(lane, root, note_id, old, &folder, &new_name));
         let new = match target {
             Ok(new) if new == old => return Ok(None),
@@ -256,6 +250,24 @@ impl Pass {
         {
             return Ok(kept_in_place(note_id, error));
         }
+        let binary = row.file_type != FileType::Markdown.as_str();
+        if binary {
+            let pending = self
+                .vault
+                .db_handle()
+                .call_blocking(|conn| {
+                    Ok(upload_queue::has_pending(conn, note_id, &new)?
+                        || upload_queue::has_pending(
+                            conn,
+                            note_id,
+                            &root.join(&new).to_string_lossy(),
+                        )?)
+                })
+                .map_err(|error| format!("file note target: {error}"))?;
+            if pending {
+                return Err("the target of the file note move has a pending upload".to_owned());
+            }
+        }
         let writer = self
             .vault
             .notes_writer(self.store.clone())
@@ -271,7 +283,7 @@ impl Pass {
             root,
             old,
             new: &new,
-            hash: found.file_hash,
+            hash: row.file_hash.as_deref().filter(|_| !binary),
         };
         file.forward(lane, &writer, note_id, moved)
             .map_err(|error| format!("the note's file did not move: {error}"))?;

@@ -21,7 +21,11 @@
 //!   pass runs. Under the rows' lane, and not before the open walk ends: a file on disk may be
 //!   the note's and have no row yet.
 
-use memry_core::sync::attachments::store::download_failures;
+use memry_core::domain::note_files::NoteFile;
+use memry_core::domain::note_files::attachment_store::is_attachment_store_row;
+use memry_core::domain::note_pulled_marks::PulledMark;
+use memry_core::domain::notes::app_move;
+use memry_core::sync::attachments::store::{download_failures, files, upload_queue};
 
 use super::{Keep, Outcome, Pass};
 use crate::notes::create::free_path;
@@ -30,10 +34,71 @@ use crate::vault::consumer::rows::{Lane, RowStat, now_ms};
 use crate::vault::consumer::{Applied, ChangeSource};
 use crate::vault::file_types::{FileType, extension_for};
 use crate::vault::layout::ATTACHMENTS_DIR;
+use crate::vault::paths::open_vault_file;
 
 const SCOPE: &str = "vault_writeback";
 
 impl Pass {
+    /// A title-only pull moves a landed binary without rewriting its bytes. An upload
+    /// still owns its path: leave the pull marked for the next pass or open.
+    pub(super) fn place_landed_file(
+        &self,
+        lane: &mut Lane<'_>,
+        row: &NoteFile,
+        held: Option<&PulledMark>,
+    ) -> Outcome {
+        let id = row.note_id.as_str();
+        let old = row.path.as_str();
+        let kept = Outcome::Kept(Keep::NotMarkdown);
+        let Some(before) = held.and_then(|mark| mark.title_before.as_deref()) else {
+            self.forget_pulled(id, held);
+            return kept;
+        };
+        if FileType::of_stored(&row.file_type).is_none()
+            || is_attachment_store_row(&row.file_type, old)
+        {
+            self.forget_pulled(id, held);
+            return kept;
+        }
+        let title = match self.vault.write_back().title(id) {
+            Ok(Some(title)) if title != before => title,
+            Ok(_) => {
+                self.forget_pulled(id, held);
+                return kept;
+            }
+            Err(error) => return Outcome::Failed(format!("file note title: {error}")),
+        };
+        let metadata = match open_vault_file(&self.root, old) {
+            Ok(Some(file)) => match file.metadata() {
+                Ok(metadata) => metadata,
+                Err(error) => return Outcome::Failed(format!("file note metadata: {error}")),
+            },
+            Ok(None) => return Outcome::Kept(Keep::NoFile),
+            Err(error) => return Outcome::Failed(format!("file note open: {error}")),
+        };
+        let folder = old.rsplit_once('/').map_or("", |(folder, _)| folder);
+        let ready = self.vault.db_handle().call_blocking(|conn| {
+            let Some((current, parent)) = app_move::landed_place(conn, id, old)? else {
+                return Ok(false);
+            };
+            Ok(current == title
+                && parent.as_deref().unwrap_or("") == folder
+                && !upload_queue::has_pending(conn, id, old)?
+                && !upload_queue::has_pending(conn, id, &self.root.join(old).to_string_lossy())?
+                && files::holds_recorded(conn, id, old, Some(&metadata))? == Some(true))
+        });
+        match ready {
+            Ok(false) => return Outcome::Kept(Keep::FileAhead),
+            Err(error) => return Outcome::Failed(format!("file note placement: {error}")),
+            Ok(true) => {}
+        }
+        if let Err(why) = self.place(lane, row, folder, Some(&title)) {
+            return Outcome::Failed(why);
+        }
+        self.forget_pulled(id, held);
+        kept
+    }
+
     /// Records the row of the pulled file note `note_id` when none names it, for the attachment
     /// sync before it asks for the note's own file.
     pub(crate) fn place_file_note(&self, note_id: &str) {

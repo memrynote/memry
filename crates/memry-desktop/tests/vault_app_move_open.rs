@@ -15,8 +15,10 @@ use std::sync::{Arc, Mutex};
 
 use memry_core::api::notes_write::NotesWriter;
 use memry_core::domain::note_files::NoteFileStat;
+use memry_core::domain::notes;
 use memry_core::domain::notes::app_move::{AppMoved, record_key};
 use memry_core::seams::secure_store::SecureStore;
+use memry_core::sync::attachments::store::files;
 use memry_desktop::notes::identity::NotesIdentity;
 use memry_desktop::vault::consumer::Applied;
 use rusqlite::OptionalExtension as _;
@@ -46,27 +48,6 @@ fn markdown_note(e: &mut Env, rel: &str) -> String {
         unreachable!()
     };
     note_id.clone()
-}
-
-/// A file note (no step makes one yet; attachments will): a record and a row with no hash, as
-/// a PDF's row is. The tier learns the row at the next open.
-fn file_note(e: &Env, store: &Arc<dyn SecureStore>, rel: &str, title: &str) -> String {
-    fs::write(e.vault.join(rel), "%PDF-1.4\n").unwrap();
-    let id = writer(e, store).create(title.into(), None).unwrap();
-    e.core()
-        .note_files()
-        .upsert_stat(NoteFileStat {
-            note_id: id.clone(),
-            path: rel.into(),
-            file_type: "pdf".into(),
-            mime_type: Some("application/pdf".into()),
-            file_size: Some(9),
-            content_hash: None,
-            file_hash: None,
-            indexed_at: 0,
-        })
-        .unwrap();
-    id
 }
 
 fn begin(e: &Env, store: &Arc<dyn SecureStore>, id: &str, old: &str, new: &str, title: &str) {
@@ -165,8 +146,24 @@ fn interrupted_moves_of_several_notes_each_converge_when_the_vault_opens() {
 #[test]
 fn a_recorded_move_of_a_file_note_is_finished_when_the_vault_opens() {
     let (mut e, store) = opened();
-    let id = file_note(&e, &store, "scan.pdf", "scan");
+    e.write("scan.pdf", "%PDF-1.4\n");
+    let facts =
+        e.facts_until(|fact| matches!(fact, Applied::Added { path, .. } if path == "scan.pdf"));
+    let Some(Applied::Added { note_id, .. }) = facts.last() else {
+        unreachable!()
+    };
+    let id = note_id.clone();
     reopen(&mut e, true, |_| {});
+    let metadata = fs::metadata(e.vault.join("scan.pdf")).unwrap();
+    let stamp = files::stamp(&metadata).unwrap();
+    let device = writer(&e, &store).device_id();
+    e.core()
+        .db_handle()
+        .call_blocking(|conn| {
+            notes::record_own_file(conn, &id, "own", &device, 1)?;
+            files::record(conn, &id, "scan.pdf", "own", Some(&stamp), 1)
+        })
+        .unwrap();
     begin(&e, &store, &id, "scan.pdf", "Scan March.pdf", "Scan: March");
 
     reopen(&mut e, true, |e| rename(e, "scan.pdf", "Scan March.pdf"));
@@ -174,6 +171,22 @@ fn a_recorded_move_of_a_file_note_is_finished_when_the_vault_opens() {
     assert_eq!(row(&e, &id).as_deref(), Some("Scan March.pdf"));
     assert_eq!(title(&e, &id), "Scan: March");
     assert_eq!(record(&e, &id), None);
+    let current = fs::metadata(e.vault.join("Scan March.pdf")).unwrap();
+    e.core()
+        .db_handle()
+        .read_blocking(|conn| {
+            assert_eq!(
+                files::path_of(conn, &id, "own")?.as_deref(),
+                Some("Scan March.pdf")
+            );
+            assert_eq!(
+                files::holds_recorded(conn, &id, "Scan March.pdf", Some(&current))?,
+                Some(true)
+            );
+            assert!(files::recorded_id(conn, &id, "scan.pdf")?.is_none());
+            Ok(())
+        })
+        .unwrap();
 }
 
 /// On a volume that folds case both spellings name the file, so the open looks for the exact

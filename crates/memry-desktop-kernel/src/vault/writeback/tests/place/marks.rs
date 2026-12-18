@@ -2,6 +2,8 @@
 //! before its pass, a pass settles only the pull it read, and a mark whose tries are spent keeps
 //! the title its file carries until the next pull.
 
+use memry_core::sync::attachments::store::{files, upload_queue};
+
 use super::*;
 
 /// A pulled rename outlives a quit before its pass (#5309): the next run's reconcile lists the
@@ -181,6 +183,113 @@ fn a_row_of_another_kind_drops_the_mark() {
     mark(&f, &id, Some("Picture"));
     assert_eq!(f.run(&id), Outcome::Kept(Keep::NotMarkdown));
     assert!(marked(&f).is_empty());
+}
+
+fn pulled_pdf() -> (Fixture, String) {
+    let f = fixture();
+    let id = f.writer.create("Receipt".into(), None).unwrap();
+    f.write("Scan.pdf", "%PDF-1.4\n");
+    f.record_as(&id, "Scan.pdf", FileType::Pdf, None);
+    f.sql(
+        "UPDATE notes SET file_type = 'pdf', attachment_id = 'own' WHERE id = ?1",
+        &id,
+    );
+    let metadata = std::fs::metadata(f.root.join("Scan.pdf")).unwrap();
+    let stamp = files::stamp(&metadata).unwrap();
+    f.vault
+        .db_handle()
+        .call_blocking(|conn| files::record(conn, &id, "Scan.pdf", "own", Some(&stamp), 1))
+        .unwrap();
+    mark(&f, &id, Some("Scan"));
+    (f, id)
+}
+
+#[test]
+fn a_matching_upload_holds_even_an_unchanged_binary_at_its_path() {
+    for absolute in [false, true] {
+        let (f, id) = pulled_pdf();
+        let path = if absolute {
+            f.root.join("Scan.pdf").to_string_lossy().into_owned()
+        } else {
+            "Scan.pdf".to_owned()
+        };
+        let db = f.vault.db_handle();
+        db.call_blocking(|conn| upload_queue::enqueue(conn, &id, &path, 1))
+            .unwrap();
+        assert_eq!(f.run(&id), Outcome::Kept(Keep::FileAhead));
+        assert_eq!(row_path(&f, &id), "Scan.pdf");
+        assert_eq!(f.read("Scan.pdf"), "%PDF-1.4\n");
+        assert_eq!(marked(&f), std::slice::from_ref(&id));
+        assert_eq!(
+            db.read_blocking(upload_queue::list_all).unwrap(),
+            [(id, path)]
+        );
+    }
+}
+
+/// A stamp failure happens after the disk rename and both path updates. The
+/// transaction rolls back and the original pull still places the file on reopen.
+#[test]
+fn a_failed_binary_stamp_move_rolls_back_and_replays() {
+    let (f, id) = pulled_pdf();
+    f.exec(
+        "CREATE TEMP TRIGGER fail_stamp AFTER UPDATE OF path ON attachment_file_stamps
+            BEGIN SELECT RAISE(ABORT, 'stamp move refused'); END",
+    );
+
+    let check = |f: &Fixture, path: &str| {
+        assert_eq!(row_path(f, &id), path);
+        assert_eq!(f.read(path), "%PDF-1.4\n");
+        let current = std::fs::metadata(f.root.join(path)).unwrap();
+        f.vault
+            .db_handle()
+            .read_blocking(|conn| {
+                assert_eq!(files::path_of(conn, &id, "own")?.as_deref(), Some(path));
+                assert_eq!(
+                    files::holds_recorded(conn, &id, path, Some(&current))?,
+                    Some(true)
+                );
+                Ok(())
+            })
+            .unwrap();
+        assert!(f.writer.pending_app_moves().unwrap().is_empty());
+    };
+    let outcome = f.run(&id);
+    assert!(
+        matches!(&outcome, Outcome::Failed(why) if why.contains("stamp move refused")),
+        "{outcome:?}"
+    );
+    check(&f, "Scan.pdf");
+    assert!(!f.root.join("Receipt.pdf").try_exists().unwrap());
+    assert_eq!(marked(&f), std::slice::from_ref(&id));
+
+    let f = f.restart();
+    f.run(&id);
+    check(&f, "Receipt.pdf");
+    assert!(!f.root.join("Scan.pdf").try_exists().unwrap());
+    assert!(marked(&f).is_empty());
+}
+
+#[test]
+fn a_free_disk_path_does_not_let_a_move_replace_another_attachment_record() {
+    let (f, id) = pulled_pdf();
+    f.vault
+        .db_handle()
+        .call_blocking(|conn| files::record(conn, &id, "Receipt.pdf", "unrelated", None, 2))
+        .unwrap();
+    assert!(matches!(f.run(&id), Outcome::Failed(_)));
+    assert_eq!(row_path(&f, &id), "Scan.pdf");
+    assert_eq!(f.read("Scan.pdf"), "%PDF-1.4\n");
+    assert!(!f.root.join("Receipt.pdf").try_exists().unwrap());
+    assert_eq!(
+        f.vault
+            .db_handle()
+            .read_blocking(|conn| files::path_of(conn, &id, "unrelated"))
+            .unwrap()
+            .as_deref(),
+        Some("Receipt.pdf")
+    );
+    assert_eq!(marked(&f), std::slice::from_ref(&id));
 }
 
 /// A pulled note's first file takes the record's place: its pass drops the mark (#5357 Low 1).
