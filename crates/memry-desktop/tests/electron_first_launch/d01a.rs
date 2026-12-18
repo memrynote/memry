@@ -212,8 +212,8 @@ fn check(inputs: &[(Leaf, Option<u64>)], expected: Option<Leaf>, alternatives: &
     );
     let marker = Marker::read(data).unwrap().unwrap();
     assert_eq!(
-        marker.electron_profile,
-        parent.join(winner.dir).to_string_lossy()
+        PathBuf::from(&marker.electron_profile),
+        parent.join(winner.dir)
     );
     assert!(marker.vaults.is_empty());
     let saved = VerificationReport::parse(&fs::read(data.join(REPORT_FILE)).unwrap()).unwrap();
