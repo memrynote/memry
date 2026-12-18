@@ -19,7 +19,9 @@
           "description": "The main window's permissions for the second windows of e2e specs",
           "windows": ["e2e-*"],
           "permissions": [
-            "core:default",
+            "core:event:default",
+            "core:window:default",
+            "core:webview:default",
             "core:window:allow-start-dragging",
             "core:window:allow-toggle-maximize",
             "app-all"
