@@ -38,7 +38,8 @@ const QUEUE: &str = "sync_queue";
 const TOMBSTONES: &str = "sync_tombstone_clocks";
 
 /// Notes and journals share `note_metadata`, so a queued note may be a journal day now.
-pub(super) const NOTE_TYPES: [&str; 2] = ["note", "journal"];
+/// Prefer `"journal"` when a day also carries a companion `"note"` record (#7781).
+pub(super) const NOTE_TYPES: [&str; 2] = ["journal", "note"];
 
 /// `sync_tombstone_clocks`: copied, merged per id. Electron files notes and journals under one
 /// `note` family; the core reads each type's own row, so a `note` row is written for both.

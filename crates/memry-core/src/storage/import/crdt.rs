@@ -272,10 +272,12 @@ fn body_item_type(conn: &Connection, doc_id: &str) -> Result<&'static str, Stora
 fn body_owner(conn: &Connection, doc_id: &str) -> Result<Option<&'static str>, StorageError> {
     let found: Option<String> = conn
         .query_row(
-            "SELECT 'note' FROM notes WHERE id = ?1 AND deleted_at IS NULL
-             UNION ALL SELECT 'journal' FROM journal_entries WHERE id = ?1 AND deleted_at IS NULL
-             UNION ALL SELECT item_type FROM sync_items
-                        WHERE item_id = ?1 AND item_type IN ('note', 'journal')
+            "SELECT 'journal' FROM journal_entries WHERE id = ?1 AND deleted_at IS NULL
+             UNION ALL SELECT 'note' FROM notes WHERE id = ?1 AND deleted_at IS NULL
+             UNION ALL SELECT 'journal' FROM sync_items
+                        WHERE item_id = ?1 AND item_type = 'journal'
+             UNION ALL SELECT 'note' FROM sync_items
+                        WHERE item_id = ?1 AND item_type = 'note'
              LIMIT 1",
             params![doc_id],
             |row| row.get(0),

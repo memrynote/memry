@@ -14,6 +14,9 @@ use rusqlite::types::Value;
 
 use super::{Vault, electron_db, import};
 
+#[path = "journal_pictures.rs"]
+mod journal_pictures;
+
 const NOTE: &str = "-0QKFMSbJ-18";
 const T: i64 = 1_790_000_000_000;
 const DAY_MS: i64 = 24 * 60 * 60 * 1000;
