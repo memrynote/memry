@@ -285,11 +285,11 @@ pub(super) fn plan_dirty(
         let reclock: bool = row
             .get("reclock")
             .map_err(|e| source_error(SourceDb::Data, e))?;
+        // JSON null passes SQL's IS NOT NULL. An offline edit needs a clock to advance.
+        if device_id.is_none() && stored.is_none() {
+            return Err(ImportError::ClockWithoutDevice);
+        }
         let Some(device_id) = device_id.or(reclock.then_some(OFFLINE_CLOCK_DEVICE_ID)) else {
-            // A row with no clock is never pushed without one, and minting one needs a device.
-            if stored.is_none() {
-                return Err(ImportError::ClockWithoutDevice);
-            }
             // Queued at the stored clocks, `_offline` ticks and all, as Electron wrote them: the
             // core push moves them onto the device it signs under (`sync/push/offline.rs`), as
             // Electron's registration does (`offline-queue-rebind.ts:82-89`). A never-synced
