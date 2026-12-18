@@ -924,6 +924,56 @@ fn a_pass_due_earlier_still_reports_after_the_pass_before_it() {
 
 #[cfg(not(windows))]
 #[test]
+fn unlinking_both_case_variants_in_one_batch_removes_each_note_once() {
+    use memry_desktop::vault::watch::debounce::{Debouncer, QUIET};
+    use memry_desktop::vault::watch::rename::RENAME_WINDOW;
+
+    let f = fixture_in(Some(CaseSensitiveVolume::new()));
+    f.index("n1", "Note.md", "one");
+    f.index("n2", "note.md", "two");
+    for warm in [false, true] {
+        let mut r = f.reconciler();
+        f.write("Note.md", "one");
+        f.write("note.md", "two");
+        if warm {
+            f.write("note.md", "two edited");
+            f.touch(&mut r, &["note.md"], 1);
+            let events = f.take();
+            assert!(
+                matches!(events.as_slice(), [VaultEvent::Changed { note_id, path, .. }]
+                    if note_id == "n2" && path == "note.md"),
+                "{events:?}"
+            );
+        }
+
+        let mut debounce = Debouncer::standard();
+        let at = f.t0 + Duration::from_secs(20);
+        for path in ["Note.md", "note.md"] {
+            fs::remove_file(f.root.join(path)).unwrap();
+            debounce.touch(path.into(), at);
+        }
+        let due = at + QUIET;
+        r.batch(debounce.due(due), due);
+        r.settle_expired(due + RENAME_WINDOW / 2);
+        assert!(f.take().is_empty(), "early removal, warm={warm}");
+        r.settle_expired(due.max(Instant::now()) + RENAME_WINDOW);
+
+        let events = f.take();
+        assert_eq!(events.len(), 2, "warm={warm}: {events:?}");
+        for (id, rel) in [("n1", "Note.md"), ("n2", "note.md")] {
+            assert!(
+                events.contains(&VaultEvent::Removed {
+                    note_id: id.into(),
+                    path: rel.into(),
+                }),
+                "missing {id} at {rel}, warm={warm}: {events:?}"
+            );
+        }
+    }
+}
+
+#[cfg(not(windows))]
+#[test]
 fn an_unlinked_name_beside_its_other_case_is_that_note_and_a_copy_of_the_other_is_new() {
     // `Note.md` (n1) and `note.md` (n2) are two files. Unlinking `Note.md` is n1's delete,
     // never a delete of n2 that a copy of `note.md` could then claim as a move.
