@@ -12,6 +12,7 @@ import {
   findSharedDirs,
   isEnvFileName,
   planAction,
+  resolveLinkTarget,
   resolveSource
 } from './link-env.mjs'
 
@@ -180,7 +181,18 @@ describe('findSharedDirs', () => {
   })
 
   it('carries the repo skill set, so a worktree agent session is not skill-less', () => {
+    assert.ok(SHARED_DIRS.includes('.agents'))
     assert.ok(SHARED_DIRS.includes('.claude/skills'))
+  })
+
+  it('unwraps a symlinked source directory so worktree links match direct dotfiles links', () => {
+    const root = tmp()
+    const target = path.join(root, 'dotfiles-agents')
+    const sourceLink = path.join(root, '.agents')
+    mkdirSync(target)
+    symlinkSync(target, sourceLink, 'dir')
+    assert.equal(resolveLinkTarget(sourceLink), target)
+    assert.equal(resolveLinkTarget(target), target)
   })
 
   it('shares only skills, never the whole gitignored .claude directory', () => {
