@@ -289,6 +289,8 @@ test('a switch during the main flush keeps the closing edit in A and leaves B al
   expect(readFileSync(join(vaultPathB, other.path), 'utf8')).toBe(`${SECOND}\n`)
   expect(await versions(page, other.id)).toEqual([])
   await switchVault(testVaultPath)
+  // Wait for SidebarVaultPager's vault-switch transition to unmount the outgoing sidebar copy.
+  await expect(page.locator('#section-header-collections')).toHaveCount(1)
 
   const { note, second, editor } = await twoWindows(app, page)
   const edited = `${FIRST} in A`
