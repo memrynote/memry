@@ -331,7 +331,6 @@ export function useBookmarks(options: UseBookmarksOptions = {}): UseBookmarksRet
     const owner = reader.current
     if (!owner) return false
     const snapshot = owner.published
-    setError(null)
 
     try {
       const result = await bookmarksService.reorder(bookmarkIds)
@@ -353,9 +352,7 @@ export function useBookmarks(options: UseBookmarksOptions = {}): UseBookmarksRet
         err,
         getI18n().getFixedT(null, 'notes')('phaseI.errors.failedToReorderBookmarks')
       )
-      if (reader.current !== owner) return false
-      if (owner.published !== snapshot) toast.error(message)
-      else setError(message)
+      if (reader.current === owner) toast.error(message)
       return false
     }
   }, [])

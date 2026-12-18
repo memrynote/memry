@@ -365,6 +365,46 @@ describe('mounted sidebar bookmarks after a pull', () => {
     expect(previous.rows()).toEqual(['Atlas', 'Birch'])
   })
 
+  it('reports one reorder refusal during a pull without hiding the incoming rows', async () => {
+    const feedback = vi.spyOn(toast, 'error')
+    const { rows, pull } = await mountList()
+    await act(async () => render(<BookmarksWidget config={{}} size="M" />))
+
+    // Give the keyboard sensor two adjacent drop targets in jsdom.
+    const targets = document.querySelectorAll<HTMLElement>('[data-sidebar="menu-item"]')
+    targets.forEach((row, index) => {
+      vi.spyOn(row, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, index * 25, 160, 25))
+    })
+    const reply = Promise.withResolvers<null>()
+    transport.invoke.mockReturnValueOnce(reply.promise)
+    fireEvent.keyDown(targets[0], { code: 'Space' })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0)
+    })
+    fireEvent.keyDown(targets[0], { code: 'ArrowDown' })
+    fireEvent.keyDown(targets[0], { code: 'Space' })
+    expect(transport.invoke).toHaveBeenLastCalledWith('bookmarks_reorder', {
+      bookmarkIds: ['bmk_note_Birch', 'bmk_note_Atlas']
+    })
+
+    const read = Promise.withResolvers<BookmarkListView>()
+    transport.invoke.mockReturnValueOnce(read.promise)
+    const incoming = list('Cedar', 'Atlas', 'Birch')
+    await pull(incoming, change('Cedar', 'create'))
+    expect(rows()).toEqual(['Atlas', 'Birch'])
+    expect(screen.getByText('Cedar')).toBeVisible()
+
+    await act(async () => reply.reject(new Error('Reorder refused')))
+    await act(async () => read.resolve(incoming))
+    expect(rows()).toEqual(['Cedar', 'Atlas', 'Birch'])
+    expect(screen.getAllByTestId('bookmark-item').map((row) => row.dataset.itemId)).toEqual([
+      'Cedar',
+      'Atlas',
+      'Birch'
+    ])
+    expect(feedback).toHaveBeenCalledExactlyOnceWith('Reorder refused')
+  })
+
   it('keeps a restored bookmark in the sidebar and widget when the delete reply arrives', async () => {
     const { rows, deleted, pull } = await mountList()
     await act(async () => render(<BookmarksWidget config={{}} size="M" />))
