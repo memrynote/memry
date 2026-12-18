@@ -107,6 +107,13 @@ fn kept_changes(
         .filter(|key| !remote.contains_key(*key))
         .filter_map(|key| Some((key, Change::Set(local.get(key)?.clone()))))
         .collect();
+    if !remote.contains_key("iconColor") {
+        if matches!(remote.get("icon"), Some(Value::Null)) {
+            changes.push(("iconColor", Change::Set(Value::Null)));
+        } else if let Some(color) = local.get("iconColor") {
+            changes.push(("iconColor", Change::Set(color.clone())));
+        }
+    }
     if let Some(vault_id) = local.get("vaultId").filter(|value| value.is_string())
         && remote.get("vaultId") != Some(vault_id)
     {
@@ -140,6 +147,7 @@ fn write_conflict_copy(
         "scene": local.get("scene"),
         "folder": local.get("folder"),
         "icon": null,
+        "iconColor": null,
         "ownerNoteId": local.get("ownerNoteId"),
         "clock": next_clock(&Object::new(), device_id)?,
         "deletedAt": null,

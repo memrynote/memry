@@ -90,8 +90,14 @@ struct NotesWidgetRow: View {
     }
 
     @ViewBuilder private var icon: some View {
-        if let emoji = row.emoji {
-            Text(emoji).font(Tokens.Typography.caption.font).privacySensitive()
+        if StoredIconKind.parse(row.emoji).isRenderable {
+            StoredIconView(
+                value: row.emoji,
+                badge: true,
+                iconColor: row.iconColor,
+                badgeSize: lane
+            )
+            .privacySensitive()
         } else {
             Image(systemName: row.symbol)
                 .font(Tokens.Typography.caption.font)
@@ -165,8 +171,15 @@ struct NotesWidgetTitle: View {
 
     var body: some View {
         HStack(spacing: Tokens.Space.tight) {
-            if let emoji = page.emoji {
-                Text(emoji).privacySensitive().accessibilityHidden(true)
+            if StoredIconKind.parse(page.emoji).isRenderable {
+                StoredIconView(
+                    value: page.emoji,
+                    badge: true,
+                    iconColor: page.iconColor,
+                    badgeSize: 18
+                )
+                .privacySensitive()
+                .accessibilityHidden(true)
             } else {
                 Image(systemName: Self.symbol(page.source))
                     .foregroundStyle(Tokens.Text.tint.color)

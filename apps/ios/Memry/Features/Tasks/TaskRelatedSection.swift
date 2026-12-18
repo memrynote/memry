@@ -141,11 +141,18 @@ struct TaskRelatedRow: View {
 struct TaskRelatedIcon: View {
     let kind: String
     let emoji: String?
+    var iconColor: String?
 
     var body: some View {
         Group {
-            StoredIconView(value: emoji, fallback: symbol)
-                .foregroundStyle(kind == "note" ? Tokens.Task.tokenNote.color : Tokens.Text.tertiary.color)
+            StoredIconView(
+                value: emoji,
+                fallback: symbol,
+                badge: kind == "note" || kind == "canvas",
+                iconColor: iconColor,
+                badgeSize: 20
+            )
+            .foregroundStyle(kind == "note" ? Tokens.Task.tokenNote.color : Tokens.Text.tertiary.color)
         }
         .font(Tokens.Typography.body.font)
         .accessibilityLabel(TasksCopy.Detail.relatedKind(kind))

@@ -3,12 +3,21 @@
 #[allow(unused_imports)]
 use super::*;
 
+/// Normalizes a local iconColor write per `@memry/contracts/icon-colors`:
+/// `None`, empty, or `"default"` writes an explicit JSON `null` (§13.4).
+pub(crate) fn icon_color_value(icon_color: Option<&str>) -> Value {
+    match icon_color.filter(|c| !c.is_empty() && *c != "default") {
+        Some(color) => Value::String(color.to_owned()),
+        None => Value::Null,
+    }
+}
+
 /// Sets or clears a note's icon, which the payload spells `emoji` (N701).
 ///
 /// `None` writes an explicit **`null`**, never an absent key: §13.4 is
 /// explicit that an absent key means "this sender does not know", so removing
 /// the key would tell every other device that nothing changed rather than
-/// that the user cleared the icon.
+/// that the user cleared the icon. Clearing the icon also clears `iconColor`.
 pub fn set_icon(
     conn: &Connection,
     note_id: &str,
@@ -16,18 +25,58 @@ pub fn set_icon(
     device_id: &str,
     now_ms: i64,
 ) -> Result<Durable<String>, StorageError> {
-    let change = match icon {
-        Some(icon) => Change::set(icon),
-        None => Change::Set(Value::Null),
-    };
+    let mut changes = vec![(
+        "emoji",
+        match icon {
+            Some(icon) => Change::set(icon),
+            None => Change::Set(Value::Null),
+        },
+    )];
+    if icon.is_none() {
+        changes.push(("iconColor", Change::Set(Value::Null)));
+    }
+    edit(conn, ITEM_TYPE, note_id, changes, device_id, now_ms)
+}
+
+/// Sets or clears a note's icon background color (`iconColor`, §13.4).
+pub fn set_icon_color(
+    conn: &Connection,
+    note_id: &str,
+    icon_color: Option<&str>,
+    device_id: &str,
+    now_ms: i64,
+) -> Result<Durable<String>, StorageError> {
     edit(
         conn,
         ITEM_TYPE,
         note_id,
-        vec![("emoji", change)],
+        vec![("iconColor", Change::Set(icon_color_value(icon_color)))],
         device_id,
         now_ms,
     )
+}
+
+/// Atomically sets or clears a note's icon and background color in one edit.
+/// Clearing `icon` (`None`) always clears `iconColor` to explicit `null`.
+pub fn set_icon_and_color(
+    conn: &Connection,
+    note_id: &str,
+    icon: Option<&str>,
+    icon_color: Option<&str>,
+    device_id: &str,
+    now_ms: i64,
+) -> Result<Durable<String>, StorageError> {
+    let changes = match icon {
+        Some(icon) => vec![
+            ("emoji", Change::set(icon)),
+            ("iconColor", Change::Set(icon_color_value(icon_color))),
+        ],
+        None => vec![
+            ("emoji", Change::Set(Value::Null)),
+            ("iconColor", Change::Set(Value::Null)),
+        ],
+    };
+    edit(conn, ITEM_TYPE, note_id, changes, device_id, now_ms)
 }
 
 /// Sets or clears a note's cover (N703), in desktop's `cover` field

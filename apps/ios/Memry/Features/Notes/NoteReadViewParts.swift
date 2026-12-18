@@ -25,10 +25,15 @@ struct NoteHeader: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Tokens.Space.small) {
-            if let emoji = summary.emoji, !emoji.isEmpty {
-                StoredIconView(value: emoji)
-                    .font(Tokens.Typography.screenTitle.font)
-                    .accessibilityHidden(true)
+            if let emoji = summary.emoji, !emoji.isEmpty, StoredIconKind.parse(emoji).isRenderable {
+                StoredIconView(
+                    value: emoji,
+                    badge: true,
+                    iconColor: summary.iconColor,
+                    badgeSize: 36,
+                    cornerRadius: 10
+                )
+                .accessibilityHidden(true)
             }
             Text(title)
                 .font(Tokens.Typography.screenTitle.font)

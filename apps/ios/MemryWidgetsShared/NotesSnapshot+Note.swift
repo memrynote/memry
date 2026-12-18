@@ -25,8 +25,9 @@ extension NotesSnapshot {
         /// Absent with the content switch off and for a missing note; empty
         /// for an untitled note.
         var title: String?
-        /// The note's emoji. Absent with the content switch off.
+        /// The note's emoji or `icon:<HugeIconsName>`. Absent with the content switch off.
         var emoji: String?
+        var iconColor: String?
         /// The name of the note's folder. Absent at the vault root and with
         /// the content switch off.
         var folder: String?

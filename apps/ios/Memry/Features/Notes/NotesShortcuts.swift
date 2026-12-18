@@ -195,7 +195,8 @@ struct BookmarkRow: View {
         return TreeRowLabel(
             depth: 0,
             disclosure: nil,
-            emoji: ProjectIconValue.emoji(bookmark.emoji),
+            emoji: bookmark.emoji,
+            iconColor: bookmark.iconColor,
             symbol: BookmarkDisplay.symbol(for: bookmark.itemType),
             symbolTint: Tokens.Text.tertiary.color,
             title: title.isEmpty ? String(localized: "Untitled") : title,

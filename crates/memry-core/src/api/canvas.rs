@@ -20,6 +20,10 @@ pub struct CanvasRecord {
     pub title: Option<String>,
     /// The note whose whiteboard block embeds this canvas.
     pub owner_note_id: Option<String>,
+    #[uniffi(default = None)]
+    pub icon: Option<String>,
+    #[uniffi(default = None)]
+    pub icon_color: Option<String>,
     /// Excalidraw JSON in desktop's canonical form.
     pub scene: String,
 }
@@ -30,6 +34,8 @@ impl From<canvas::Canvas> for CanvasRecord {
             id: canvas.id,
             title: canvas.title,
             owner_note_id: canvas.owner_note_id,
+            icon: canvas.icon,
+            icon_color: canvas.icon_color,
             scene: canvas.scene,
         }
     }
@@ -157,6 +163,44 @@ impl Canvases {
                 .into_iter()
                 .map(CanvasRecord::from)
                 .collect())
+        })
+    }
+
+    /// Sets or clears a canvas's icon and background color.
+    pub fn set_icon(
+        &self,
+        id: String,
+        icon: Option<String>,
+        icon_color: Option<String>,
+    ) -> Result<CanvasRecord, StorageError> {
+        let device_id = self.device_id.clone();
+        self.db.call_blocking(move |conn| {
+            Ok(canvas::set_icon_and_color(
+                conn,
+                &id,
+                icon.as_deref(),
+                icon_color.as_deref(),
+                &device_id,
+                now_ms(),
+            )?
+            .acknowledge()
+            .into())
+        })
+    }
+
+    /// Sets or clears a canvas's icon background color.
+    pub fn set_icon_color(
+        &self,
+        id: String,
+        icon_color: Option<String>,
+    ) -> Result<CanvasRecord, StorageError> {
+        let device_id = self.device_id.clone();
+        self.db.call_blocking(move |conn| {
+            Ok(
+                canvas::set_icon_color(conn, &id, icon_color.as_deref(), &device_id, now_ms())?
+                    .acknowledge()
+                    .into(),
+            )
         })
     }
 

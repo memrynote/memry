@@ -183,6 +183,7 @@ mod tests {
                         },
                         HitKind::Note {
                             emoji: None,
+                            icon_color: None,
                             folder_path: None
                         },
                     ]

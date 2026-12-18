@@ -74,7 +74,23 @@ pub fn create(
     device_id: &str,
     now_ms: i64,
 ) -> Result<Durable<String>, StorageError> {
+    create_with_color(conn, path, icon, None, device_id, now_ms)
+}
+
+pub fn create_with_color(
+    conn: &Connection,
+    path: &str,
+    icon: Option<&str>,
+    icon_color: Option<&str>,
+    device_id: &str,
+    now_ms: i64,
+) -> Result<Durable<String>, StorageError> {
     let path = valid_path(path)?.to_owned();
+    let color = if icon.is_some() {
+        notes::icon_color_value(icon_color)
+    } else {
+        serde_json::Value::Null
+    };
     outbox::commit(
         conn,
         &outbox::Change::upsert(ITEM_TYPE, &path),
@@ -83,6 +99,7 @@ pub fn create(
             let at = iso(now_ms)?;
             let payload = object(json!({
                 "icon": icon,
+                "iconColor": color,
                 "createdAt": at,
                 "modifiedAt": at,
             }));
@@ -92,15 +109,7 @@ pub fn create(
     )
 }
 
-/// Sets or clears a folder's icon.
-///
-/// A folder that holds notes exists on desktop with no `folder_config`, so a
-/// folder without a live row gets one created here, carrying the icon. A
-/// folder with a row is edited in place: only `icon` and `modifiedAt` change,
-/// so a key this build does not model survives (FR-033).
-///
-/// `None` writes an explicit **`null`**, never an absent key (§13.7.10, §13.4):
-/// an absent key reads as "this sender does not know", not "cleared".
+/// Sets or clears a folder's icon. Clearing the icon also clears `iconColor`.
 pub fn set_icon(
     conn: &Connection,
     path: &str,
@@ -109,32 +118,95 @@ pub fn set_icon(
     now_ms: i64,
 ) -> Result<Durable<String>, StorageError> {
     let path = valid_path(path)?;
-    let exists = conn
-        .query_row(
-            "SELECT 1 FROM folders WHERE path = ?1 AND deleted_at IS NULL",
-            [path],
-            |_| Ok(()),
-        )
-        .map(|()| true)
-        .or_else(|error| match error {
-            rusqlite::Error::QueryReturnedNoRows => Ok(false),
-            other => Err(failed(other)),
-        })?;
-    if !exists {
+    if !folder_row_exists(conn, path)? {
         return create(conn, path, icon, device_id, now_ms);
     }
-    let value = match icon {
-        Some(icon) => Change::set(icon),
-        None => Change::Set(serde_json::Value::Null),
-    };
+    let mut changes = vec![
+        (
+            "icon",
+            match icon {
+                Some(icon) => Change::set(icon),
+                None => Change::Set(serde_json::Value::Null),
+            },
+        ),
+        ("modifiedAt", Change::set(iso(now_ms)?)),
+    ];
+    if icon.is_none() {
+        changes.push(("iconColor", Change::Set(serde_json::Value::Null)));
+    }
+    notes::edit(conn, ITEM_TYPE, path, changes, device_id, now_ms)
+}
+
+/// Sets or clears a folder's icon background color (`iconColor`, §13.4).
+pub fn set_icon_color(
+    conn: &Connection,
+    path: &str,
+    icon_color: Option<&str>,
+    device_id: &str,
+    now_ms: i64,
+) -> Result<Durable<String>, StorageError> {
+    let path = valid_path(path)?;
+    if !folder_row_exists(conn, path)? {
+        return create_with_color(conn, path, None, icon_color, device_id, now_ms);
+    }
     notes::edit(
         conn,
         ITEM_TYPE,
         path,
-        vec![("icon", value), ("modifiedAt", Change::set(iso(now_ms)?))],
+        vec![
+            (
+                "iconColor",
+                Change::Set(notes::icon_color_value(icon_color)),
+            ),
+            ("modifiedAt", Change::set(iso(now_ms)?)),
+        ],
         device_id,
         now_ms,
     )
+}
+
+/// Atomically sets or clears a folder's icon and background color.
+pub fn set_icon_and_color(
+    conn: &Connection,
+    path: &str,
+    icon: Option<&str>,
+    icon_color: Option<&str>,
+    device_id: &str,
+    now_ms: i64,
+) -> Result<Durable<String>, StorageError> {
+    let path = valid_path(path)?;
+    if !folder_row_exists(conn, path)? {
+        return create_with_color(conn, path, icon, icon_color, device_id, now_ms);
+    }
+    let changes = match icon {
+        Some(icon) => vec![
+            ("icon", Change::set(icon)),
+            (
+                "iconColor",
+                Change::Set(notes::icon_color_value(icon_color)),
+            ),
+            ("modifiedAt", Change::set(iso(now_ms)?)),
+        ],
+        None => vec![
+            ("icon", Change::Set(serde_json::Value::Null)),
+            ("iconColor", Change::Set(serde_json::Value::Null)),
+            ("modifiedAt", Change::set(iso(now_ms)?)),
+        ],
+    };
+    notes::edit(conn, ITEM_TYPE, path, changes, device_id, now_ms)
+}
+
+fn folder_row_exists(conn: &Connection, path: &str) -> Result<bool, StorageError> {
+    conn.query_row(
+        "SELECT 1 FROM folders WHERE path = ?1 AND deleted_at IS NULL",
+        [path],
+        |_| Ok(()),
+    )
+    .map(|()| true)
+    .or_else(|error| match error {
+        rusqlite::Error::QueryReturnedNoRows => Ok(false),
+        other => Err(failed(other)),
+    })
 }
 
 /// Renames a folder in place, keeping its parent.

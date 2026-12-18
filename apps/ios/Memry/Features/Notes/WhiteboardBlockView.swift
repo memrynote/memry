@@ -22,6 +22,13 @@ protocol WhiteboardBoards: Sendable {
     func save(_ id: String, scene: String, expected: String) async throws -> CanvasSceneWrite
     /// The note's live canvases: its whiteboards and their conflict copies.
     func boards(ownedBy noteId: String) async throws -> [CanvasRecord]
+    func setIcon(_ id: String, icon: String?, iconColor: String?) async throws -> CanvasRecord
+}
+
+extension WhiteboardBoards {
+    func setIcon(_ id: String, icon: String?, iconColor: String?) async throws -> CanvasRecord {
+        throw NoteMetadataWriteUnsupported()
+    }
 }
 
 /// The production surface: the core's `Canvases`, over the shell's one
@@ -57,6 +64,10 @@ struct CoreWhiteboardBoards: WhiteboardBoards {
 
     func boards(ownedBy noteId: String) async throws -> [CanvasRecord] {
         try await executor.run { try canvases().list(ownerNoteId: noteId) }
+    }
+
+    func setIcon(_ id: String, icon: String?, iconColor: String?) async throws -> CanvasRecord {
+        try await executor.run { try canvases().setIcon(id: id, icon: icon, iconColor: iconColor) }
     }
 }
 
@@ -100,7 +111,7 @@ enum WhiteboardBoard: Equatable {
     case failed
     /// The canvas is here but its scene is not an Excalidraw document.
     case unreadable(title: String?)
-    case ready(title: String?, scene: WhiteboardScene)
+    case ready(title: String?, icon: String?, iconColor: String?, scene: WhiteboardScene)
 }
 
 struct WhiteboardBlockView: View {
@@ -113,7 +124,9 @@ struct WhiteboardBlockView: View {
 
     @Environment(\.whiteboards) private var boards
     @Environment(\.vaultSyncPasses) private var syncPasses
+    @Environment(\.requestVaultSync) private var requestSync
     @State private var board: WhiteboardBoard = .loading
+    @State private var pickingIcon = false
 
     var body: some View {
         content
@@ -128,8 +141,9 @@ struct WhiteboardBlockView: View {
                 board = .missing
                 return
             }
-            board = WhiteboardScene(json: record.scene).map { .ready(title: record.title, scene: $0) }
-                ?? .unreadable(title: record.title)
+            board = WhiteboardScene(json: record.scene).map {
+                .ready(title: record.title, icon: record.icon, iconColor: record.iconColor, scene: $0)
+            } ?? .unreadable(title: record.title)
         } catch {
             // A sync pass restarts this `.task`; cancelled is not failed.
             if Task.isCancelled { return }
@@ -155,16 +169,51 @@ struct WhiteboardBlockView: View {
                     title: title ?? WhiteboardCopy.unreadableTitle,
                     message: title == nil ? WhiteboardCopy.unreadableBody : WhiteboardCopy.unreadableFull
                 )
-            case let .ready(title, scene):
+            case let .ready(title, icon, iconColor, scene):
                 let name = title.flatMap { $0.isEmpty ? nil : $0 } ?? WhiteboardCopy.untitled
-                if let edit {
-                    Button { edit(WhiteboardEditRequest(canvasId: canvasId, title: name, ink: scene.opensAsInk)) } label: { WhiteboardCard(title: name, scene: scene) }
+                Group {
+                    if let edit {
+                        Button {
+                            edit(WhiteboardEditRequest(canvasId: canvasId, title: name, ink: scene.opensAsInk))
+                        } label: {
+                            WhiteboardCard(title: name, icon: icon, iconColor: iconColor, scene: scene)
+                        }
                         .buttonStyle(.plain)
                         .accessibilityHint("Opens the board to draw")
-                } else {
-                    WhiteboardCard(title: name, scene: scene)
+                        .contextMenu {
+                            Button(String(localized: "Set icon"), systemImage: "face.smiling") {
+                                pickingIcon = true
+                            }
+                            if icon != nil {
+                                Button(String(localized: "Remove icon"), systemImage: "xmark") {
+                                    Task { await updateIcon(nil, color: nil) }
+                                }
+                            }
+                        }
+                    } else {
+                        WhiteboardCard(title: name, icon: icon, iconColor: iconColor, scene: scene)
+                    }
+                }
+                .sheet(isPresented: $pickingIcon) {
+                    EmojiPickerSheet(current: icon, currentColor: iconColor) { chosen, chosenColor in
+                        pickingIcon = false
+                        Task { await updateIcon(chosen, color: chosenColor) }
+                    }
                 }
             }
+        }
+    }
+
+    private func updateIcon(_ icon: String?, color: String?) async {
+        guard let boards else { return }
+        do {
+            let record = try await boards.setIcon(canvasId, icon: icon, iconColor: color)
+            board = WhiteboardScene(json: record.scene).map {
+                .ready(title: record.title, icon: record.icon, iconColor: record.iconColor, scene: $0)
+            } ?? .unreadable(title: record.title)
+            requestSync?()
+        } catch {
+            Log.interface.error("whiteboard icon could not be updated")
         }
     }
 }
@@ -172,12 +221,23 @@ struct WhiteboardBlockView: View {
 /// The board's title over its picture.
 private struct WhiteboardCard: View {
     let title: String
+    let icon: String?
+    let iconColor: String?
     let scene: WhiteboardScene
 
     var body: some View {
         VStack(alignment: .leading, spacing: Tokens.Space.small) {
-            Label(title, systemImage: "pencil.and.scribble")
-                .font(Tokens.Typography.supporting.font)
+            HStack(spacing: Tokens.Space.tight) {
+                StoredIconView(
+                    value: icon,
+                    fallback: "pencil.and.scribble",
+                    badge: true,
+                    iconColor: iconColor,
+                    badgeSize: 22
+                )
+                Text(title)
+            }
+            .font(Tokens.Typography.supporting.font)
                 .foregroundStyle(Tokens.Text.secondary.color)
                 .lineLimit(1)
             WhiteboardPicture(scene: scene)

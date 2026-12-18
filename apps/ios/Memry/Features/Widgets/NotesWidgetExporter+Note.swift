@@ -36,7 +36,9 @@ extension NotesWidgetExporter {
         for id in ids.sorted() {
             var entry = read(id, reader: reader, live: byId[id], showContent: showContent)
             entry.folder = entry.folder.flatMap { folderNames[$0] }
-            if !showContent { (entry.title, entry.emoji, entry.folder, entry.excerpt) = (nil, nil, nil, nil) }
+            if !showContent {
+                (entry.title, entry.emoji, entry.iconColor, entry.folder, entry.excerpt) = (nil, nil, nil, nil, nil)
+            }
             pinned[id] = entry
         }
         return pinned
@@ -50,7 +52,8 @@ extension NotesWidgetExporter {
             _ state: NotesSnapshot.PinState, _ note: NoteSummary?, excerpt: String? = nil
         ) -> NotesSnapshot.Pinned {
             NotesSnapshot.Pinned(
-                state: state, title: note?.title, emoji: ProjectIconValue.emoji(note?.emoji), folder: note?.folderPath,
+                state: state, title: note?.title, emoji: Self.widgetIcon(note?.emoji),
+                iconColor: note?.iconColor, folder: note?.folderPath,
                 modifiedAt: note?.modifiedAt.map { Date(timeIntervalSince1970: TimeInterval($0) / 1000) },
                 excerpt: excerpt
             )

@@ -14,6 +14,8 @@ struct SearchRowText: Equatable {
     }
 
     let title: String
+    /// Title without the inline emoji prefix, for rows that render `StoredIconView` beside the title.
+    let plainTitle: String
     let caption: Caption?
     /// "also: <alias>" when the query matched an alias the title does not
     /// hold.
@@ -32,16 +34,19 @@ struct SearchRowText: Equatable {
         case "journal":
             let date = hit.journalDate.flatMap { $0.isEmpty ? nil : $0 }
             title = date.map { SearchDayLabel.text($0, now: now, calendar: calendar, locale: locale) } ?? hit.title
+            plainTitle = title
             caption = .journal
             let spoken = date.map { SearchDayLabel.spoken($0, now: now, calendar: calendar, locale: locale) } ?? hit.title
             let kind = String(localized: "Journal", comment: "Search result kind: journal day")
             accessibilityLabel = Self.joined([kind, spoken, spokenAlias, snippet])
         case "task":
             title = hit.title.isEmpty ? TasksCopy.untitledTask : hit.title
+            plainTitle = title
             caption = nil
             accessibilityLabel = Self.joined([title, snippet])
         case "inbox":
             title = hit.title.isEmpty ? InboxCopy.untitled : hit.title
+            plainTitle = title
             caption = nil
             accessibilityLabel = Self.joined([InboxCopy.title, title, snippet])
         default:
@@ -49,11 +54,13 @@ struct SearchRowText: Equatable {
             let emoji = ProjectIconValue.emoji(hit.emoji)
             let folder = hit.folderPath.map(SearchFolderPath.segments).flatMap { $0.isEmpty ? nil : $0.joined(separator: "/") }
             title = emoji.map { "\($0) \(name)" } ?? name
+            plainTitle = name
             caption = folder.map(Caption.folder)
             let spokenFolder = folder.map {
                 String(localized: "Folder \($0)", comment: "VoiceOver: the note's folder path")
             } ?? ""
-            accessibilityLabel = Self.joined([emoji ?? "", name, spokenAlias, spokenFolder, snippet])
+            let spokenIcon = StoredIconKind.parse(hit.emoji).accessibilityLabel ?? ""
+            accessibilityLabel = Self.joined([spokenIcon, name, spokenAlias, spokenFolder, snippet])
         }
     }
 

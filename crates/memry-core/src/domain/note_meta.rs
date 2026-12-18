@@ -69,6 +69,9 @@ pub struct NoteMetadata {
     /// symbol name in it. `None` covers both an absent key and an explicit
     /// `null`, which mean the same thing for a value nobody has set.
     pub icon: Option<String>,
+    /// The note's icon background color (`iconColor`, §13.4).
+    #[uniffi(default = None)]
+    pub icon_color: Option<String>,
     /// The note's cover, as JSON text in desktop's shape (§13.7.1.1):
     /// `{"ref": ..., "focus"?: 0-100, "credit"?: ..., "creditUrl"?: ...}`.
     ///
@@ -128,6 +131,12 @@ pub fn metadata(conn: &Connection, id: &str) -> Result<Option<NoteMetadata>, Sto
             .as_ref()
             .and_then(|object| object.get("emoji"))
             .and_then(|value| value.as_str())
+            .map(str::to_owned),
+        icon_color: payload
+            .as_ref()
+            .and_then(|object| object.get("iconColor"))
+            .and_then(|value| value.as_str())
+            .filter(|value| !value.is_empty())
             .map(str::to_owned),
         cover_json: payload
             .as_ref()

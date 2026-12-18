@@ -2101,6 +2101,16 @@ public protocol CanvasesProtocol: AnyObject, Sendable {
     func list(ownerNoteId: String) throws  -> [CanvasRecord]
     
     /**
+     * Sets or clears a canvas's icon and background color.
+     */
+    func setIcon(id: String, icon: String?, iconColor: String?) throws  -> CanvasRecord
+    
+    /**
+     * Sets or clears a canvas's icon background color.
+     */
+    func setIconColor(id: String, iconColor: String?) throws  -> CanvasRecord
+    
+    /**
      * Replaces a canvas's scene. Fails with `NotFound` for a deleted canvas.
      */
     func setScene(id: String, scene: String) throws  -> CanvasRecord
@@ -2224,6 +2234,35 @@ open func list(ownerNoteId: String)throws  -> [CanvasRecord]  {
     uniffi_memry_core_fn_method_canvases_list(
             self.uniffiCloneHandle(),
         FfiConverterString.lower(ownerNoteId),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Sets or clears a canvas's icon and background color.
+     */
+open func setIcon(id: String, icon: String?, iconColor: String?)throws  -> CanvasRecord  {
+    return try  FfiConverterTypeCanvasRecord_lift(try rustCallWithError(FfiConverterTypeStorageError_lift) {
+        uniffiCallStatus in
+    uniffi_memry_core_fn_method_canvases_set_icon(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),
+        FfiConverterOptionString.lower(icon),
+        FfiConverterOptionString.lower(iconColor),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Sets or clears a canvas's icon background color.
+     */
+open func setIconColor(id: String, iconColor: String?)throws  -> CanvasRecord  {
+    return try  FfiConverterTypeCanvasRecord_lift(try rustCallWithError(FfiConverterTypeStorageError_lift) {
+        uniffiCallStatus in
+    uniffi_memry_core_fn_method_canvases_set_icon_color(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),
+        FfiConverterOptionString.lower(iconColor),uniffiCallStatus
     )
 })
 }
@@ -6888,6 +6927,28 @@ public protocol NotesWriterProtocol: AnyObject, Sendable {
      */
     func setFolderIcon(path: String, icon: String?) throws 
     
+    /**
+     * Sets or clears a folder's icon background color (`iconColor`, §13.4).
+     */
+    func setFolderIconColor(path: String, iconColor: String?) throws 
+    
+    /**
+     * Sets or clears a folder's icon and background color in one edit.
+     */
+    func setFolderIconWithColor(path: String, icon: String?, iconColor: String?) throws 
+    
+    /**
+     * Sets or clears a note's icon background color (`iconColor`, §13.4).
+     * `nil` or `"default"` writes an explicit `null`.
+     */
+    func setIconColor(id: String, iconColor: String?) throws 
+    
+    /**
+     * Sets or clears a note's icon and background color in one edit.
+     * Clearing `icon` (`nil`) clears `iconColor` too.
+     */
+    func setIconWithColor(id: String, icon: String?, iconColor: String?) throws 
+    
     func snoozeReminder(id: String, until: String) throws 
     
 }
@@ -7455,6 +7516,62 @@ open func setFolderIcon(path: String, icon: String?)throws   {try rustCallWithEr
             self.uniffiCloneHandle(),
         FfiConverterString.lower(path),
         FfiConverterOptionString.lower(icon),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Sets or clears a folder's icon background color (`iconColor`, §13.4).
+     */
+open func setFolderIconColor(path: String, iconColor: String?)throws   {try rustCallWithError(FfiConverterTypeStorageError_lift) {
+        uniffiCallStatus in
+    uniffi_memry_core_fn_method_noteswriter_set_folder_icon_color(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(path),
+        FfiConverterOptionString.lower(iconColor),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Sets or clears a folder's icon and background color in one edit.
+     */
+open func setFolderIconWithColor(path: String, icon: String?, iconColor: String?)throws   {try rustCallWithError(FfiConverterTypeStorageError_lift) {
+        uniffiCallStatus in
+    uniffi_memry_core_fn_method_noteswriter_set_folder_icon_with_color(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(path),
+        FfiConverterOptionString.lower(icon),
+        FfiConverterOptionString.lower(iconColor),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Sets or clears a note's icon background color (`iconColor`, §13.4).
+     * `nil` or `"default"` writes an explicit `null`.
+     */
+open func setIconColor(id: String, iconColor: String?)throws   {try rustCallWithError(FfiConverterTypeStorageError_lift) {
+        uniffiCallStatus in
+    uniffi_memry_core_fn_method_noteswriter_set_icon_color(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),
+        FfiConverterOptionString.lower(iconColor),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Sets or clears a note's icon and background color in one edit.
+     * Clearing `icon` (`nil`) clears `iconColor` too.
+     */
+open func setIconWithColor(id: String, icon: String?, iconColor: String?)throws   {try rustCallWithError(FfiConverterTypeStorageError_lift) {
+        uniffiCallStatus in
+    uniffi_memry_core_fn_method_noteswriter_set_icon_with_color(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),
+        FfiConverterOptionString.lower(icon),
+        FfiConverterOptionString.lower(iconColor),uniffiCallStatus
     )
 }
 }
@@ -16924,6 +17041,7 @@ public struct BookmarkEntry: Equatable, Hashable {
      */
     public var title: String?
     public var emoji: String?
+    public var iconColor: String?
     /**
      * A journal day's `YYYY-MM-DD`: the key the journal is addressed by,
      * since days written by older desktops carry other ids.
@@ -16947,7 +17065,7 @@ public struct BookmarkEntry: Equatable, Hashable {
         /**
          * The note's or task's title, the folder's last path segment, or the tag
          * name. `None` for a journal day, which the shell names by its date.
-         */title: String?, emoji: String?, 
+         */title: String?, emoji: String?, iconColor: String? = nil, 
         /**
          * A journal day's `YYYY-MM-DD`: the key the journal is addressed by,
          * since days written by older desktops carry other ids.
@@ -16957,6 +17075,7 @@ public struct BookmarkEntry: Equatable, Hashable {
         self.itemId = itemId
         self.title = title
         self.emoji = emoji
+        self.iconColor = iconColor
         self.journalDate = journalDate
         self.position = position
     }
@@ -16982,6 +17101,7 @@ public struct FfiConverterTypeBookmarkEntry: FfiConverterRustBuffer {
                 itemId: FfiConverterString.read(from: &buf), 
                 title: FfiConverterOptionString.read(from: &buf), 
                 emoji: FfiConverterOptionString.read(from: &buf), 
+                iconColor: FfiConverterOptionString.read(from: &buf), 
                 journalDate: FfiConverterOptionString.read(from: &buf), 
                 position: FfiConverterInt64.read(from: &buf)
         )
@@ -16993,6 +17113,7 @@ public struct FfiConverterTypeBookmarkEntry: FfiConverterRustBuffer {
         FfiConverterString.write(value.itemId, into: &buf)
         FfiConverterOptionString.write(value.title, into: &buf)
         FfiConverterOptionString.write(value.emoji, into: &buf)
+        FfiConverterOptionString.write(value.iconColor, into: &buf)
         FfiConverterOptionString.write(value.journalDate, into: &buf)
         FfiConverterInt64.write(value.position, into: &buf)
     }
@@ -19168,6 +19289,8 @@ public struct CanvasRecord: Equatable, Hashable {
      * The note whose whiteboard block embeds this canvas.
      */
     public var ownerNoteId: String?
+    public var icon: String?
+    public var iconColor: String?
     /**
      * Excalidraw JSON in desktop's canonical form.
      */
@@ -19178,13 +19301,15 @@ public struct CanvasRecord: Equatable, Hashable {
     public init(id: String, title: String?, 
         /**
          * The note whose whiteboard block embeds this canvas.
-         */ownerNoteId: String?, 
+         */ownerNoteId: String?, icon: String? = nil, iconColor: String? = nil, 
         /**
          * Excalidraw JSON in desktop's canonical form.
          */scene: String) {
         self.id = id
         self.title = title
         self.ownerNoteId = ownerNoteId
+        self.icon = icon
+        self.iconColor = iconColor
         self.scene = scene
     }
 
@@ -19207,6 +19332,8 @@ public struct FfiConverterTypeCanvasRecord: FfiConverterRustBuffer {
                 id: FfiConverterString.read(from: &buf), 
                 title: FfiConverterOptionString.read(from: &buf), 
                 ownerNoteId: FfiConverterOptionString.read(from: &buf), 
+                icon: FfiConverterOptionString.read(from: &buf), 
+                iconColor: FfiConverterOptionString.read(from: &buf), 
                 scene: FfiConverterString.read(from: &buf)
         )
     }
@@ -19215,6 +19342,8 @@ public struct FfiConverterTypeCanvasRecord: FfiConverterRustBuffer {
         FfiConverterString.write(value.id, into: &buf)
         FfiConverterOptionString.write(value.title, into: &buf)
         FfiConverterOptionString.write(value.ownerNoteId, into: &buf)
+        FfiConverterOptionString.write(value.icon, into: &buf)
+        FfiConverterOptionString.write(value.iconColor, into: &buf)
         FfiConverterString.write(value.scene, into: &buf)
     }
 }
@@ -19879,17 +20008,19 @@ public struct FolderSummary: Equatable, Hashable {
     public var parentPath: String?
     public var name: String
     public var icon: String?
+    public var iconColor: String?
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
     public init(path: String, 
         /**
          * `None` is a folder at the vault root.
-         */parentPath: String?, name: String, icon: String?) {
+         */parentPath: String?, name: String, icon: String?, iconColor: String? = nil) {
         self.path = path
         self.parentPath = parentPath
         self.name = name
         self.icon = icon
+        self.iconColor = iconColor
     }
 
     
@@ -19911,7 +20042,8 @@ public struct FfiConverterTypeFolderSummary: FfiConverterRustBuffer {
                 path: FfiConverterString.read(from: &buf), 
                 parentPath: FfiConverterOptionString.read(from: &buf), 
                 name: FfiConverterString.read(from: &buf), 
-                icon: FfiConverterOptionString.read(from: &buf)
+                icon: FfiConverterOptionString.read(from: &buf), 
+                iconColor: FfiConverterOptionString.read(from: &buf)
         )
     }
 
@@ -19920,6 +20052,7 @@ public struct FfiConverterTypeFolderSummary: FfiConverterRustBuffer {
         FfiConverterOptionString.write(value.parentPath, into: &buf)
         FfiConverterString.write(value.name, into: &buf)
         FfiConverterOptionString.write(value.icon, into: &buf)
+        FfiConverterOptionString.write(value.iconColor, into: &buf)
     }
 }
 
@@ -23440,6 +23573,10 @@ public struct NoteMetadata: Equatable, Hashable {
      */
     public var icon: String?
     /**
+     * The note's icon background color (`iconColor`, §13.4).
+     */
+    public var iconColor: String?
+    /**
      * The note's cover, as JSON text in desktop's shape (§13.7.1.1):
      * `{"ref": ..., "focus"?: 0-100, "credit"?: ..., "creditUrl"?: ...}`.
      *
@@ -23486,6 +23623,9 @@ public struct NoteMetadata: Equatable, Hashable {
          * `null`, which mean the same thing for a value nobody has set.
          */icon: String?, 
         /**
+         * The note's icon background color (`iconColor`, §13.4).
+         */iconColor: String? = nil, 
+        /**
          * The note's cover, as JSON text in desktop's shape (§13.7.1.1):
          * `{"ref": ..., "focus"?: 0-100, "credit"?: ..., "creditUrl"?: ...}`.
          *
@@ -23510,6 +23650,7 @@ public struct NoteMetadata: Equatable, Hashable {
         self.properties = properties
         self.aliases = aliases
         self.icon = icon
+        self.iconColor = iconColor
         self.coverJson = coverJson
         self.tagFields = tagFields
     }
@@ -23534,6 +23675,7 @@ public struct FfiConverterTypeNoteMetadata: FfiConverterRustBuffer {
                 properties: FfiConverterSequenceTypeNoteProperty.read(from: &buf), 
                 aliases: FfiConverterSequenceString.read(from: &buf), 
                 icon: FfiConverterOptionString.read(from: &buf), 
+                iconColor: FfiConverterOptionString.read(from: &buf), 
                 coverJson: FfiConverterOptionString.read(from: &buf), 
                 tagFields: FfiConverterSequenceTypeTagFieldGroup.read(from: &buf)
         )
@@ -23544,6 +23686,7 @@ public struct FfiConverterTypeNoteMetadata: FfiConverterRustBuffer {
         FfiConverterSequenceTypeNoteProperty.write(value.properties, into: &buf)
         FfiConverterSequenceString.write(value.aliases, into: &buf)
         FfiConverterOptionString.write(value.icon, into: &buf)
+        FfiConverterOptionString.write(value.iconColor, into: &buf)
         FfiConverterOptionString.write(value.coverJson, into: &buf)
         FfiConverterSequenceTypeTagFieldGroup.write(value.tagFields, into: &buf)
     }
@@ -23745,6 +23888,7 @@ public struct NoteSummary: Equatable, Hashable {
      */
     public var folderPath: String?
     public var emoji: String?
+    public var iconColor: String?
     /**
      * Epoch milliseconds (data-model §A.6). `None` means the payload carried
      * no such instant, never "zero".
@@ -23761,7 +23905,7 @@ public struct NoteSummary: Equatable, Hashable {
     public init(id: String, title: String, 
         /**
          * `None` is the vault root (chapter 13 §13.4's explicit null).
-         */folderPath: String?, emoji: String?, 
+         */folderPath: String?, emoji: String?, iconColor: String? = nil, 
         /**
          * Epoch milliseconds (data-model §A.6). `None` means the payload carried
          * no such instant, never "zero".
@@ -23773,6 +23917,7 @@ public struct NoteSummary: Equatable, Hashable {
         self.title = title
         self.folderPath = folderPath
         self.emoji = emoji
+        self.iconColor = iconColor
         self.createdAt = createdAt
         self.modifiedAt = modifiedAt
         self.aliases = aliases
@@ -23798,6 +23943,7 @@ public struct FfiConverterTypeNoteSummary: FfiConverterRustBuffer {
                 title: FfiConverterString.read(from: &buf), 
                 folderPath: FfiConverterOptionString.read(from: &buf), 
                 emoji: FfiConverterOptionString.read(from: &buf), 
+                iconColor: FfiConverterOptionString.read(from: &buf), 
                 createdAt: FfiConverterOptionInt64.read(from: &buf), 
                 modifiedAt: FfiConverterOptionInt64.read(from: &buf), 
                 aliases: FfiConverterSequenceString.read(from: &buf)
@@ -23809,6 +23955,7 @@ public struct FfiConverterTypeNoteSummary: FfiConverterRustBuffer {
         FfiConverterString.write(value.title, into: &buf)
         FfiConverterOptionString.write(value.folderPath, into: &buf)
         FfiConverterOptionString.write(value.emoji, into: &buf)
+        FfiConverterOptionString.write(value.iconColor, into: &buf)
         FfiConverterOptionInt64.write(value.createdAt, into: &buf)
         FfiConverterOptionInt64.write(value.modifiedAt, into: &buf)
         FfiConverterSequenceString.write(value.aliases, into: &buf)
@@ -24927,18 +25074,20 @@ public struct RelatedItemRecord: Equatable, Hashable {
     public var title: String
     public var folderPath: String?
     public var emoji: String?
+    public var iconColor: String?
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
     public init(
         /**
          * `note`, `file`, `journal` or `canvas`.
-         */kind: String, id: String, title: String, folderPath: String?, emoji: String?) {
+         */kind: String, id: String, title: String, folderPath: String?, emoji: String?, iconColor: String? = nil) {
         self.kind = kind
         self.id = id
         self.title = title
         self.folderPath = folderPath
         self.emoji = emoji
+        self.iconColor = iconColor
     }
 
     
@@ -24961,7 +25110,8 @@ public struct FfiConverterTypeRelatedItemRecord: FfiConverterRustBuffer {
                 id: FfiConverterString.read(from: &buf), 
                 title: FfiConverterString.read(from: &buf), 
                 folderPath: FfiConverterOptionString.read(from: &buf), 
-                emoji: FfiConverterOptionString.read(from: &buf)
+                emoji: FfiConverterOptionString.read(from: &buf), 
+                iconColor: FfiConverterOptionString.read(from: &buf)
         )
     }
 
@@ -24971,6 +25121,7 @@ public struct FfiConverterTypeRelatedItemRecord: FfiConverterRustBuffer {
         FfiConverterString.write(value.title, into: &buf)
         FfiConverterOptionString.write(value.folderPath, into: &buf)
         FfiConverterOptionString.write(value.emoji, into: &buf)
+        FfiConverterOptionString.write(value.iconColor, into: &buf)
     }
 }
 
@@ -26066,6 +26217,11 @@ public struct SearchResult: Equatable, Hashable {
      */
     public var emoji: String?
     /**
+     * The note's icon background color (`iconColor`, §13.4), and `None` for
+     * everything else.
+     */
+    public var iconColor: String?
+    /**
      * The note's vault folder (`Work/Accounts`), `None` at the vault root and
      * for everything that is not a note.
      */
@@ -26110,6 +26266,10 @@ public struct SearchResult: Equatable, Hashable {
          * reference the shell may not draw), and `None` for everything else.
          */emoji: String?, 
         /**
+         * The note's icon background color (`iconColor`, §13.4), and `None` for
+         * everything else.
+         */iconColor: String? = nil, 
+        /**
          * The note's vault folder (`Work/Accounts`), `None` at the vault root and
          * for everything that is not a note.
          */folderPath: String?, 
@@ -26138,6 +26298,7 @@ public struct SearchResult: Equatable, Hashable {
         self.kind = kind
         self.journalDate = journalDate
         self.emoji = emoji
+        self.iconColor = iconColor
         self.folderPath = folderPath
         self.score = score
         self.snippet = snippet
@@ -26166,6 +26327,7 @@ public struct FfiConverterTypeSearchResult: FfiConverterRustBuffer {
                 kind: FfiConverterString.read(from: &buf), 
                 journalDate: FfiConverterOptionString.read(from: &buf), 
                 emoji: FfiConverterOptionString.read(from: &buf), 
+                iconColor: FfiConverterOptionString.read(from: &buf), 
                 folderPath: FfiConverterOptionString.read(from: &buf), 
                 score: FfiConverterDouble.read(from: &buf), 
                 snippet: FfiConverterSequenceTypeSnippetSegment.read(from: &buf), 
@@ -26180,6 +26342,7 @@ public struct FfiConverterTypeSearchResult: FfiConverterRustBuffer {
         FfiConverterString.write(value.kind, into: &buf)
         FfiConverterOptionString.write(value.journalDate, into: &buf)
         FfiConverterOptionString.write(value.emoji, into: &buf)
+        FfiConverterOptionString.write(value.iconColor, into: &buf)
         FfiConverterOptionString.write(value.folderPath, into: &buf)
         FfiConverterDouble.write(value.score, into: &buf)
         FfiConverterSequenceTypeSnippetSegment.write(value.snippet, into: &buf)
@@ -41221,6 +41384,12 @@ private let initializationResult: InitializationResult = {
     if (uniffi_memry_core_checksum_method_canvases_list() != 54789) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_memry_core_checksum_method_canvases_set_icon() != 61567) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_memry_core_checksum_method_canvases_set_icon_color() != 54959) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_memry_core_checksum_method_canvases_set_scene() != 42908) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -41642,6 +41811,18 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_memry_core_checksum_method_noteswriter_set_folder_icon() != 57214) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_memry_core_checksum_method_noteswriter_set_folder_icon_color() != 42377) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_memry_core_checksum_method_noteswriter_set_folder_icon_with_color() != 984) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_memry_core_checksum_method_noteswriter_set_icon_color() != 10088) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_memry_core_checksum_method_noteswriter_set_icon_with_color() != 42082) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_memry_core_checksum_method_noteswriter_snooze_reminder() != 4913) {

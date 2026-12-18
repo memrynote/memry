@@ -51,7 +51,7 @@ struct BrowseRowsTests {
         let rows = Self.outline.browseRows(expanded: [], sort: .nameAscending)
         // `Ghost` has no config row and is derived from its note's path.
         #expect(rows.map(\.id) == ["folder:Ghost", "folder:Work", "note:n3"])
-        guard case let .folder(_, _, noteCount, hasContents, isExpanded) = rows[1].kind else {
+        guard case let .folder(_, _, _, noteCount, hasContents, isExpanded) = rows[1].kind else {
             Issue.record("first row is not a folder")
             return
         }

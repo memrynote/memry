@@ -93,6 +93,7 @@ struct NoteCard: Equatable {
     /// Nil with the content switch off; empty for an untitled note.
     let title: String?
     let emoji: String?
+    var iconColor: String?
     let folder: String?
     let modifiedAt: Date?
     let excerpt: String?
@@ -186,7 +187,9 @@ enum NoteTimeline {
             // older file holds.
             NoteCard(
                 noteId: noteId, status: status, title: showContent ? pinned?.title : nil,
-                emoji: showContent ? pinned?.emoji : nil, folder: showContent ? pinned?.folder : nil,
+                emoji: showContent ? pinned?.emoji : nil,
+                iconColor: showContent ? pinned?.iconColor : nil,
+                folder: showContent ? pinned?.folder : nil,
                 modifiedAt: pinned?.modifiedAt, excerpt: showContent ? pinned?.excerpt : nil,
                 vaultId: file.vaultId, showContent: showContent
             )

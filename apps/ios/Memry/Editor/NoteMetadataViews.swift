@@ -88,9 +88,11 @@ struct NoteTitleEditor: View {
     let noteId: String
     let title: String
     let icon: String?
+    var iconColor: String?
     let canEdit: Bool
     let rename: (String) -> Void
     let setIcon: (String?) -> Void
+    var setIconWithColor: ((String?, String?) -> Void)?
     /// Return in the title moves the caret into the body, as on desktop,
     /// with the way to take the keys the title holds for it meanwhile.
     var returnToBody: ((@escaping TitleBurst.Take) -> Void)?
@@ -353,16 +355,21 @@ struct NoteTitleEditor: View {
         HStack(alignment: .firstTextBaseline, spacing: Tokens.Space.small) {
             // No icon draws nothing, as on desktop; the page menu's
             // "Change icon" adds one.
-            if let icon, !icon.isEmpty {
+            if let icon, !icon.isEmpty, StoredIconKind.parse(icon).isRenderable {
                 Button {
                     pickingIcon = true
                 } label: {
-                    StoredIconView(value: icon)
-                        .font(Tokens.Typography.sectionTitle.font)
+                    StoredIconView(
+                        value: icon,
+                        badge: true,
+                        iconColor: iconColor,
+                        badgeSize: 36,
+                        cornerRadius: 10
+                    )
                 }
                 .disabled(!canEdit)
                 .accessibilityLabel(
-                    ProjectIconValue.emoji(icon).map { String(localized: "Icon, \($0)") }
+                    StoredIconKind.parse(icon).accessibilityLabel.map { String(localized: "Icon, \($0)") }
                         ?? String(localized: "Icon")
                 )
             }
@@ -574,8 +581,12 @@ struct NoteTitleEditor: View {
             }
         }
         .sheet(isPresented: $pickingIcon) {
-            EmojiPickerSheet(current: icon) { chosen in
-                setIcon(chosen)
+            EmojiPickerSheet(current: icon, currentColor: iconColor) { chosen, chosenColor in
+                if let setIconWithColor {
+                    setIconWithColor(chosen, chosenColor)
+                } else {
+                    setIcon(chosen)
+                }
                 pickingIcon = false
             }
         }

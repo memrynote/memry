@@ -196,6 +196,8 @@ pub struct RelatedItemRecord {
     pub title: String,
     pub folder_path: Option<String>,
     pub emoji: Option<String>,
+    #[uniffi(default = None)]
+    pub icon_color: Option<String>,
 }
 
 impl From<RelatedItem> for RelatedItemRecord {
@@ -212,6 +214,7 @@ impl From<RelatedItem> for RelatedItemRecord {
             title: item.title,
             folder_path: item.folder_path,
             emoji: item.emoji,
+            icon_color: item.icon_color,
         }
     }
 }

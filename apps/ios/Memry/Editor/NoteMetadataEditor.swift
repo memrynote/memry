@@ -17,6 +17,7 @@ protocol NoteMetadataWriting: Sendable {
     /// `nil` clears the icon, which writes an explicit null rather than
     /// removing the key (§13.4).
     func setIcon(id: String, icon: String?) async throws
+    func setIcon(id: String, icon: String?, iconColor: String?) async throws
     func setTags(id: String, tags: [String]) async throws
     /// Sets or clears a note's cover (N703). `nil` clears.
     func setCover(id: String, url: String?, offsetY: Double) async throws
@@ -43,6 +44,10 @@ protocol NoteMetadataWriting: Sendable {
 struct NoteMetadataWriteUnsupported: Error {}
 
 extension NoteMetadataWriting {
+    func setIcon(id: String, icon: String?, iconColor: String?) async throws {
+        try await setIcon(id: id, icon: icon)
+    }
+
     func renameProperty(id: String, from: String, to: String) async throws {
         throw NoteMetadataWriteUnsupported()
     }
@@ -81,6 +86,11 @@ struct CoreNoteMetadataWriter: NoteMetadataWriting {
 
     func setIcon(id: String, icon: String?) async throws {
         try await executor.run { try writer().setIcon(id: id, icon: icon) }
+        NotesTelemetry.noteUpdated(id)
+    }
+
+    func setIcon(id: String, icon: String?, iconColor: String?) async throws {
+        try await executor.run { try writer().setIconWithColor(id: id, icon: icon, iconColor: iconColor) }
         NotesTelemetry.noteUpdated(id)
     }
 
@@ -679,6 +689,12 @@ final class NoteMetadataViewModel {
     func setIcon(_ icon: String?) async {
         guard let writer else { return }
         await run { try await writer.setIcon(id: noteId, icon: icon) }
+    }
+
+    /// Sets or clears the icon and background color together.
+    func setIcon(_ icon: String?, iconColor: String?) async {
+        guard let writer else { return }
+        await run { try await writer.setIcon(id: noteId, icon: icon, iconColor: iconColor) }
     }
 
     /// Adds a tag by writing the whole list back, which is the shape of the

@@ -40,6 +40,7 @@ struct NotesPage: Equatable {
         /// Nil with the content switch off; empty for an untitled item.
         let title: String?
         let emoji: String?
+        var iconColor: String?
         /// The note's folder name.
         let folder: String?
         let modifiedAt: Date?
@@ -68,8 +69,9 @@ struct NotesPage: Equatable {
     /// The folder's or tag's name; nil for Recent and Bookmarks, with the
     /// content switch off, and once it is gone.
     let name: String?
-    /// The folder's emoji.
+    /// The folder's emoji or `icon:<HugeIconsName>`.
     let emoji: String?
+    var iconColor: String?
     let availability: Availability
     /// How many items the source holds.
     let count: Int
@@ -145,10 +147,11 @@ enum NotesTimeline {
 
     static func page(_ source: NoteSource, file: NotesSnapshot, showContent: Bool) -> NotesPage {
         func make(_ list: NotesSnapshot.List, _ availability: NotesPage.Availability, name: String? = nil,
-                  emoji: String? = nil) -> NotesPage {
+                  emoji: String? = nil, iconColor: String? = nil) -> NotesPage {
             NotesPage(
-                source: source, name: name, emoji: emoji, availability: availability, count: list.count,
-                rows: list.ids.compactMap { noteRow($0, file) }, vaultId: file.vaultId, showContent: showContent
+                source: source, name: name, emoji: emoji, iconColor: iconColor, availability: availability,
+                count: list.count, rows: list.ids.compactMap { noteRow($0, file) }, vaultId: file.vaultId,
+                showContent: showContent
             )
         }
         switch source {
@@ -166,7 +169,7 @@ enum NotesTimeline {
             guard let list = file.lists[source.id] else { return make(.empty, .notLoaded) }
             if case .folder = source {
                 let folder = file.folders?.first { $0.path == path }
-                return make(list, .listed, name: folder?.name, emoji: folder?.icon)
+                return make(list, .listed, name: folder?.name, emoji: folder?.icon, iconColor: folder?.iconColor)
             }
             // The core names a tag by one of the spellings its notes use
             // (`Work`, `work`); the widget keeps the one it was set to.
@@ -177,8 +180,8 @@ enum NotesTimeline {
     private static func noteRow(_ id: String, _ file: NotesSnapshot) -> NotesPage.Row? {
         file.notes[id].map {
             NotesPage.Row(
-                id: "note:\(id)", target: .note(id: id), title: $0.title, emoji: $0.emoji, folder: $0.folder,
-                modifiedAt: $0.modifiedAt
+                id: "note:\(id)", target: .note(id: id), title: $0.title, emoji: $0.emoji,
+                iconColor: $0.iconColor, folder: $0.folder, modifiedAt: $0.modifiedAt
             )
         }
     }

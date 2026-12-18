@@ -267,7 +267,7 @@ fn a_concurrent_edit_over_a_different_scene_keeps_both_drawings() {
             stored(conn, copy_id),
             json!({
                 "id": copy_id, "vaultId": VAULT_ID, "title": "My Canvas (conflict copy)",
-                "scene": scene_with("note-local"), "folder": null, "icon": null,
+                "scene": scene_with("note-local"), "folder": null, "icon": null, "iconColor": null,
                 "ownerNoteId": "note-1", "clock": { LOCAL_DEVICE: 1 }, "deletedAt": null,
             })
         );
@@ -429,7 +429,7 @@ fn a_local_create_writes_desktops_push_shape_and_queues_it() {
         assert_eq!(
             raw,
             format!(
-                r#"{{"id":"{}","vaultId":"vault-1","title":"MB live board","scene":"{{\"type\":\"excalidraw\",\"version\":2,\"source\":\"memry\",\"elements\":[],\"appState\":{{}},\"files\":{{}}}}","folder":null,"icon":null,"ownerNoteId":"note-1","clock":{{"device-LOCAL":1}},"deletedAt":null}}"#,
+                r#"{{"id":"{}","vaultId":"vault-1","title":"MB live board","scene":"{{\"type\":\"excalidraw\",\"version\":2,\"source\":\"memry\",\"elements\":[],\"appState\":{{}},\"files\":{{}}}}","folder":null,"icon":null,"iconColor":null,"ownerNoteId":"note-1","clock":{{"device-LOCAL":1}},"deletedAt":null}}"#,
                 canvas.id
             )
         );
