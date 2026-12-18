@@ -55,6 +55,7 @@ impl Default for VaultConfig {
 struct Parsed {
     config: VaultConfig,
     listed: bool,
+    observed_sidebar: Option<bool>,
 }
 
 impl VaultConfig {
@@ -77,20 +78,22 @@ impl VaultConfig {
                     .map(str::to_owned)
                     .collect()
             });
+        let observed_sidebar = match map.get("journalShowInSidebar") {
+            None => Some(default.journal_show_in_sidebar),
+            Some(value) => value.as_bool(),
+        };
         let config = Self {
             exclude_patterns: listed.clone().unwrap_or(default.exclude_patterns),
             default_note_folder: text("defaultNoteFolder", default.default_note_folder),
             journal_folder: text("journalFolder", default.journal_folder),
             journal_date_format: text("journalDateFormat", default.journal_date_format),
             attachments_folder: text("attachmentsFolder", default.attachments_folder),
-            journal_show_in_sidebar: map
-                .get("journalShowInSidebar")
-                .and_then(Value::as_bool)
-                .unwrap_or(default.journal_show_in_sidebar),
+            journal_show_in_sidebar: observed_sidebar.unwrap_or(default.journal_show_in_sidebar),
         };
         Parsed {
             config,
             listed: listed.is_some(),
+            observed_sidebar,
         }
     }
 
@@ -234,6 +237,28 @@ pub fn read_vault_config_strict(vault: &Path) -> Result<VaultConfig, String> {
         Read::Missing => Ok(kept(&path, VaultConfig::default())),
         Read::Parsed(parsed) => Ok(resolve(&path, parsed)),
         Read::Unusable(message) => Err(message),
+    }
+}
+
+/// Seed the snapshot with the excludes already applied at open, not a new disk list.
+pub(super) fn presentation_base(vault: &Path) -> VaultConfig {
+    let config = match read(vault) {
+        Read::Parsed(parsed) => parsed.config,
+        Read::Missing | Read::Unusable(_) => VaultConfig::default(),
+    };
+    kept(&config_path(vault), config)
+}
+
+/// An observation never calls `resolve`: an external list is not an instruction to change
+/// the open vault's remembered excludes. Only a valid object can reset a removed key.
+pub(super) fn observe_sidebar(vault: &Path) -> Option<bool> {
+    match read(vault) {
+        Read::Parsed(parsed) => parsed.observed_sidebar,
+        Read::Missing => None,
+        Read::Unusable(_) => {
+            tracing::warn!(scope = "vault", "ignoring an unreadable sidebar config");
+            None
+        }
     }
 }
 

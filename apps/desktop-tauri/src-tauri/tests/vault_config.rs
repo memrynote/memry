@@ -8,10 +8,12 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use crate::support::Mocked;
+use memry_desktop::vault::consumer::VaultTier;
 use memry_tauri::events::VaultConfigChangedEvent;
+use memry_tauri::shell::vault_boot::forward_config_changes;
 use serde_json::{Value, json};
-use tauri::Listener;
 use tauri::test::MockRuntime;
+use tauri::{Listener, Manager};
 use tauri_specta::Event;
 use tauri_specta::{ErrorHandlingMode, collect_commands};
 
@@ -71,6 +73,68 @@ fn a_write_answers_the_settings_and_every_window_hears_them() {
         serde_json::from_slice(&fs::read(mocked.vault.join(".memry/config.json")).unwrap())
             .unwrap();
     assert_eq!(file["preferences"], json!({ "theme": "dark" }));
+}
+
+#[test]
+fn atomic_replacements_publish_only_sidebar_changes_over_the_last_app_settings() {
+    let (mocked, heard) = opened();
+    let app = mocked.webview.app_handle();
+    forward_config_changes(
+        app.clone(),
+        &mocked.session(),
+        &app.state::<Arc<VaultTier>>(),
+    );
+    let mut expected = mocked.invoke("vault_get_config", json!({})).unwrap();
+    assert_eq!(expected["journalFolder"], "Daily");
+    let config = mocked.vault.join(".memry/config.json");
+    let replace = |visible: bool| {
+        let staged = config.with_file_name(".pending-config");
+        let other = json!({
+            "journalShowInSidebar": visible,
+            "journalFolder": "Other",
+            "journalDateFormat": "YYYY",
+            "excludePatterns": ["Daily"],
+            "defaultNoteFolder": "External",
+            "attachmentsFolder": "Elsewhere"
+        });
+        fs::write(&staged, other.to_string()).unwrap();
+        fs::rename(staged, &config).unwrap();
+    };
+    replace(true);
+    crate::inbox::wait_until("external sidebar enabled", || {
+        !heard.lock().unwrap().is_empty()
+    });
+    expected["journalShowInSidebar"] = json!(true);
+    assert_eq!(
+        heard.lock().unwrap().as_slice(),
+        std::slice::from_ref(&expected)
+    );
+    let open = mocked.session().current().unwrap();
+    assert!(!open.vault.excluded().covers("Daily/2025-01-02.md"));
+    drop(open);
+
+    fs::write(&config, expected.to_string()).unwrap();
+    let written = mocked
+        .invoke(
+            "vault_update_config",
+            json!({ "config": { "journalShowInSidebar": false, "defaultNoteFolder": "inbox" } }),
+        )
+        .unwrap();
+    replace(true);
+    crate::inbox::wait_until("external change after app write", || {
+        heard.lock().unwrap().len() >= 3
+    });
+    let mut shown = written.clone();
+    shown["journalShowInSidebar"] = json!(true);
+    replace(false);
+    crate::inbox::wait_until("external sidebar disabled", || {
+        heard.lock().unwrap().len() >= 4
+    });
+    assert_eq!(
+        *heard.lock().unwrap(),
+        [expected, written.clone(), shown, written]
+    );
+    mocked.session().close();
 }
 
 /// A new journal folder moves the days into it before it is saved, and every window hears it.

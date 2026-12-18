@@ -89,6 +89,8 @@ use crate::vault::notices::{ChangeHold, VaultNotice};
 use crate::vault::path_key::folded_key;
 use crate::vault::paths::safe_join;
 
+pub mod presentation;
+
 const SCOPE: &str = "vault_settings";
 
 /// One update at a time, from its first read to its announcement, as Electron's main thread
@@ -268,6 +270,7 @@ pub fn update_vault_settings_checked(
                 .err()
         });
     let settings = normalized(written);
+    presentation::saved(root, &settings);
     announce(&settings);
     match unwatched {
         // Saved and announced either way; the next change or open starts the watcher again.
@@ -438,6 +441,8 @@ impl JournalFollow {
             journal_folder: Some(folder.to_owned()),
             ..VaultConfigPatch::default()
         };
-        write_vault_config(root, &patch).map(normalized)
+        write_vault_config(root, &patch)
+            .map(normalized)
+            .inspect(|settings| presentation::saved(root, settings))
     }
 }

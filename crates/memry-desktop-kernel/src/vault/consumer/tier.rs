@@ -21,7 +21,7 @@ use crate::vault::activity::ActivityLog;
 use crate::vault::app_edit::OwnFiles;
 use crate::vault::app_move::{finish_interrupted, follow_interrupted};
 use crate::vault::config::applied_exclude_patterns;
-use crate::vault::config::settings::JournalFollow;
+use crate::vault::config::settings::{JournalFollow, presentation};
 use crate::vault::device::Device;
 use crate::vault::journal_rename::{JournalVault, finish_journal_change};
 #[cfg(test)]
@@ -65,6 +65,7 @@ pub struct VaultTier {
     canvas_gone: Mutex<Option<CanvasGone>>,
     /// Every session's failed write-backs, for the notice.
     failures: broadcast::Sender<WriteBackFailed>,
+    pub(crate) config_changes: broadcast::Sender<presentation::ConfigHint>,
     /// The open vault's handles. A close stops the watcher and the consumer first and leaves
     /// the handle here, so an edit scheduled meanwhile still reaches the write-back, which runs
     /// it before the close ends.
@@ -158,6 +159,7 @@ impl VaultTier {
             identity: Mutex::new(Arc::new(DeferIdentity)),
             canvas_gone: Mutex::new(None),
             failures: broadcast::channel(64).0,
+            config_changes: broadcast::channel(1).0,
             open: Mutex::new(None),
             echo: Mutex::new(None),
             own_files: Arc::default(),
@@ -476,7 +478,7 @@ impl VaultTier {
             exclude.clone(),
             vault.vault.note_files(),
             echo.clone(),
-            sink,
+            presentation::route(&self.config_changes, vault, sink),
             new_files,
         )
         .map_err(|error| error.to_string())?;

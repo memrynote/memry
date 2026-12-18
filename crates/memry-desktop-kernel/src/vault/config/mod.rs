@@ -63,7 +63,7 @@ pub const PERMISSION_DENIED_KEY: &str = "errors:vault.permissionDenied";
 pub const MAX_CONFIG_BYTES: u64 = 4 * 1024 * 1024;
 
 /// `<vault>/.memry/config.json`, vault-relative with `/` separators.
-const CONFIG_REL: &str = ".memry/config.json";
+pub(crate) const CONFIG_REL: &str = ".memry/config.json";
 
 #[derive(Debug, thiserror::Error)]
 pub enum ConfigError {
