@@ -24,8 +24,7 @@ export const NoteRow = ({
 }: NoteRowProps): React.JSX.Element => {
   const { t, i18n } = useT('tasks')
   const relative = useRelativeTime(note.modifiedAt, i18n.language)
-  const noteIconColor =
-    'iconColor' in note && typeof note.iconColor === 'string' ? note.iconColor : null
+  const noteIconColor = note.iconColor ?? null
 
   return (
     <HubRow

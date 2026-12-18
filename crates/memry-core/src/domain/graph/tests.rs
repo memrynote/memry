@@ -562,3 +562,38 @@ fn a_layout_write_refuses_what_the_contract_refuses() {
         assert!(layouts::save(data, "global", &nan, 1).is_err());
     });
 }
+
+#[test]
+fn graph_and_local_graph_include_note_icon_colors() {
+    let vault = Vault::new("graph-icon-colors");
+    vault.with(|data, index| {
+        note(data, index, "c1", "Colored", Some("🚀"), 10);
+        note(data, index, "c2", "Plain", Some("📝"), 10);
+        data.execute(
+            "INSERT INTO item_icon_colors (item_type, item_id, icon_color) VALUES ('note', 'c1', 'orange')",
+            [],
+        )
+        .expect("icon color");
+        link(index, "c1", "Plain", Some("c2"));
+    });
+    for graph in [vault.graph(), vault.local("c1", 1)] {
+        let colored = graph.nodes.iter().find(|n| n.id == "c1").expect("c1");
+        let plain = graph.nodes.iter().find(|n| n.id == "c2").expect("c2");
+        assert_eq!(colored.icon_color.as_deref(), Some("orange"));
+        assert_eq!(plain.icon_color, None);
+        let serialized = serde_json::to_value(&graph).expect("json");
+        let nodes = serialized["nodes"].as_array().expect("nodes");
+        assert_eq!(
+            nodes.iter().find(|n| n["id"] == "c1").expect("c1")["iconColor"],
+            "orange"
+        );
+        assert!(
+            nodes
+                .iter()
+                .find(|n| n["id"] == "c2")
+                .expect("c2")
+                .get("iconColor")
+                .is_none()
+        );
+    }
+}

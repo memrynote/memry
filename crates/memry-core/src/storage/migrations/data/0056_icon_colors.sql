@@ -21,4 +21,12 @@ SELECT item_type, item_id, json_extract(payload, '$.iconColor')
    AND json_valid(payload)
    AND json_extract(payload, '$.deletedAt') IS NULL
    AND json_type(payload, '$.iconColor') = 'text'
-   AND length(json_extract(payload, '$.iconColor')) > 0;
+   AND length(json_extract(payload, '$.iconColor')) > 0
+   AND (
+     (item_type = 'note'
+       AND json_type(payload, '$.emoji') = 'text'
+       AND length(json_extract(payload, '$.emoji')) > 0)
+     OR (item_type IN ('folder_config', 'canvas', 'canvas_folder')
+       AND json_type(payload, '$.icon') = 'text'
+       AND length(json_extract(payload, '$.icon')) > 0)
+   );

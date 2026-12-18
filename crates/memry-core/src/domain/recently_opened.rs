@@ -191,7 +191,7 @@ fn resolve_canvas(conn: &Connection, id: &str) -> Result<Option<Resolution>, Sto
         title,
         path,
         text("icon"),
-        found.icon_color.or_else(|| text("iconColor")),
+        found.icon_color,
         "canvas".to_owned(),
     )))
 }
@@ -321,6 +321,40 @@ mod tests {
             assert_eq!(items[0].path, "canvases/plans/Board");
             assert_eq!(items[0].emoji.as_deref(), Some("icon:shapes"));
             assert_eq!(items[0].file_type, "canvas");
+            Ok(())
+        });
+    }
+
+    #[test]
+    fn a_canvas_only_resolves_projected_icon_color_when_it_has_an_icon() {
+        with_db(|conn| {
+            for (id, payload, opened_at) in [
+                (
+                    "c-orphan-color",
+                    r#"{"title":"Plain","icon":null,"iconColor":"orange","scene":""}"#,
+                    1,
+                ),
+                (
+                    "c-colored",
+                    r#"{"title":"Colored","icon":"🎨","iconColor":"teal","scene":""}"#,
+                    2,
+                ),
+            ] {
+                conn.execute(
+                    "INSERT INTO sync_items (item_type, item_id, payload, payload_state, updated_at)
+                     VALUES ('canvas', ?1, ?2, 'full', 1)",
+                    params![id, payload],
+                )
+                .map_err(failed)?;
+                record(conn, "canvas", id, opened_at)?;
+            }
+            sync_items::heal_projections(conn)?;
+            let items = list(conn, 50)?;
+            assert_eq!(items.len(), 2);
+            assert_eq!(items[0].item_id, "c-colored");
+            assert_eq!(items[0].icon_color.as_deref(), Some("teal"));
+            assert_eq!(items[1].item_id, "c-orphan-color");
+            assert_eq!(items[1].icon_color, None);
             Ok(())
         });
     }

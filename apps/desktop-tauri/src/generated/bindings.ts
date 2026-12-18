@@ -6319,6 +6319,7 @@ export type ProjectLinkedNoteView = {
 	id: string,
 	title: string,
 	emoji: string | null,
+	iconColor: string | null,
 	modifiedAt: string,
 	pinned: boolean,
 };

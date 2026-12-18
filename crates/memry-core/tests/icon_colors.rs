@@ -6,7 +6,7 @@ use std::collections::HashMap;
 
 use memry_core::api::errors::StorageError;
 use memry_core::domain::canvas::{self, CanvasEdit, NewCanvas};
-use memry_core::domain::{canvas_folder, folders, notes};
+use memry_core::domain::{canvas_folder, folders, notes, projects};
 use memry_core::storage::Db;
 use memry_core::storage::migrations::{DATA_MIGRATIONS, run, user_version};
 use memry_core::storage::repositories::sync_items::{self, ApplyOutcome, InboundRecord};
@@ -74,13 +74,25 @@ fn migration_0056_backfills_icon_colors_from_sync_items_for_all_four_types() {
                 r#"{"title":"A","emoji":"🚀","iconColor":"orange"}"#,
                 None,
             ),
+            (
+                "note",
+                "n-no-emoji",
+                r#"{"title":"NoEmoji","iconColor":"orange"}"#,
+                None,
+            ),
+            (
+                "note",
+                "n-empty-emoji",
+                r#"{"title":"EmptyEmoji","emoji":"","iconColor":"orange"}"#,
+                None,
+            ),
             ("note", "n-null", r#"{"title":"B","iconColor":null}"#, None),
             ("note", "n-empty", r#"{"title":"C","iconColor":""}"#, None),
             ("note", "n-num", r#"{"title":"D","iconColor":42}"#, None),
             (
                 "note",
                 "n-del",
-                r#"{"title":"E","iconColor":"red"}"#,
+                r#"{"title":"E","emoji":"🔥","iconColor":"red"}"#,
                 Some(NOW),
             ),
             (
@@ -90,15 +102,33 @@ fn migration_0056_backfills_icon_colors_from_sync_items_for_all_four_types() {
                 None,
             ),
             (
+                "folder_config",
+                "PlainFolder",
+                r#"{"icon":null,"iconColor":"teal"}"#,
+                None,
+            ),
+            (
                 "canvas",
                 "c1",
                 r#"{"id":"c1","icon":"🎨","iconColor":"purple"}"#,
                 None,
             ),
             (
+                "canvas",
+                "c-no-icon",
+                r#"{"id":"c-no-icon","icon":"","iconColor":"purple"}"#,
+                None,
+            ),
+            (
                 "canvas_folder",
                 "cvf_work",
-                r#"{"id":"cvf_work","path":"Work","iconColor":"blue"}"#,
+                r#"{"id":"cvf_work","path":"Work","icon":"icon:FolderIcon","iconColor":"blue"}"#,
+                None,
+            ),
+            (
+                "canvas_folder",
+                "cvf_plain",
+                r#"{"id":"cvf_plain","path":"Plain","iconColor":"blue"}"#,
                 None,
             ),
             (
@@ -796,4 +826,82 @@ fn older_peer_clearing_icon_without_icon_color_clears_color_across_all_four_type
         Ok(())
     })
     .expect("older peer clear icon tests");
+}
+
+#[test]
+fn project_contents_returns_icon_color_for_colored_linked_notes() {
+    let db = open_db();
+    db.call_blocking(|conn| {
+        let project_id = projects::create(
+            conn,
+            &projects::NewProject {
+                id: Some("proj-colors"),
+                name: "Color Hub",
+                description: None,
+                color: None,
+                icon: None,
+                statuses: None,
+            },
+            DEVICE_A,
+            NOW,
+        )?
+        .acknowledge();
+
+        let colored = notes::NewNote {
+            id: "n-colored",
+            title: "Alpha",
+            folder_path: Some("Work"),
+            content: "",
+            tags: &[],
+            properties: None,
+            emoji: Some("🚀"),
+        };
+        notes::create_dated_with_icon_color(
+            conn,
+            &colored,
+            Some("orange"),
+            DEVICE_A,
+            NOW,
+            (NOW, NOW),
+        )?;
+
+        let plain = notes::NewNote {
+            id: "n-plain",
+            title: "Beta",
+            folder_path: Some("Work"),
+            content: "",
+            tags: &[],
+            properties: None,
+            emoji: Some("📝"),
+        };
+        notes::create_dated_with_icon_color(conn, &plain, None, DEVICE_A, NOW, (NOW, NOW))?;
+
+        projects::link(
+            conn,
+            &project_id,
+            projects::LinkItemType::Note,
+            "n-colored",
+            DEVICE_A,
+            NOW + 1,
+        )?;
+        projects::link(
+            conn,
+            &project_id,
+            projects::LinkItemType::Note,
+            "n-plain",
+            DEVICE_A,
+            NOW + 2,
+        )?;
+
+        let contents = projects::contents(conn, &project_id)?;
+        let by_id: HashMap<&str, Option<&str>> = contents
+            .notes
+            .iter()
+            .map(|note| (note.id.as_str(), note.icon_color.as_deref()))
+            .collect();
+        assert_eq!(by_id.get("n-colored"), Some(&Some("orange")));
+        assert_eq!(by_id.get("n-plain"), Some(&None));
+        Ok(())
+    })
+    .expect("project contents iconColor test");
 }

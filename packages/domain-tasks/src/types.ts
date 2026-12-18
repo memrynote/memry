@@ -176,6 +176,7 @@ export interface ProjectLinkedNote {
   id: string
   title: string
   emoji: string | null
+  iconColor?: string | null
   modifiedAt: string
   pinned: boolean
 }

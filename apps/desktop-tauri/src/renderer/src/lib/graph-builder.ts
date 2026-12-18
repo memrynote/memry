@@ -132,7 +132,7 @@ function buildGraphSpec(data: GraphDataResponse, options: BuildGraphOptions): Gr
       wordCount: node.wordCount,
       connectionCount: node.connectionCount,
       emoji: node.emoji,
-      iconColor: 'iconColor' in node && typeof node.iconColor === 'string' ? node.iconColor : null,
+      iconColor: node.iconColor ?? null,
       isOrphan: node.isOrphan,
       isUnresolved: node.isUnresolved
     })

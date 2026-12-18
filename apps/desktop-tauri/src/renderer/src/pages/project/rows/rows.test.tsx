@@ -180,6 +180,23 @@ describe('NoteRow', () => {
     await userEvent.click(screen.getByRole('button', { name: /set icon for/i }))
     expect(onOpen).not.toHaveBeenCalled()
   })
+
+  it('renders the note icon badge with its saved iconColor', () => {
+    const { container } = render(
+      <ul>
+        <NoteRow
+          note={{ ...note, emoji: '🚀', iconColor: 'teal' }}
+          onOpen={noop}
+          onIconChange={noop}
+          onColorChange={noop}
+        />
+      </ul>
+    )
+
+    const badge = container.querySelector('[data-icon-badge]')
+    expect(badge).toBeInTheDocument()
+    expect(badge).toHaveAttribute('data-icon-color', 'teal')
+  })
 })
 
 describe('FileRow', () => {
