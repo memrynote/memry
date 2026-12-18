@@ -1,0 +1,24 @@
+name: A8 isolated original AppImage diagnostic
+on:
+  push:
+    branches: [diag/step41-a8-original-ved8uiyf]
+permissions:
+  contents: read
+jobs:
+  observe:
+    if: github.repository == 'memrynote/memry' && github.event.created && github.run_attempt == '1'
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.16.0'
+      - name: Isolate and observe
+        env:
+          A8_RUNNER: ${{ runner.environment }}
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/a8/driver.sh

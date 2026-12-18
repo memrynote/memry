@@ -1,0 +1,32 @@
+#!/usr/bin/env node
+const {spawn} = require('node:child_process')
+const fs = require('node:fs')
+const env = process.env
+const args = process.argv.slice(2)
+const port = Number(args[0].split('=')[1])
+if (env.APPIMAGE_EXTRACT_AND_RUN !== '1' || env.MEMRY_DEVICE !== 'launch-bench-a8' ||
+    args.length !== 3 || args[0] !== '--remote-debugging-port='+port ||
+    args[1] !== '--remote-allow-origins=*' || args[2] !== '--user-data-dir='+env.HOME+'/profile')
+  process.exit(91)
+const ledger = env.HOME+'/starts'
+fs.appendFileSync(ledger,port+'\n')
+const run = fs.readFileSync(ledger,'utf8').trim().split('\n').length
+const mode = run === 1 && !env.SINGLE ? 'child' : env.CASE
+if (mode === 'foreign') {
+  fs.writeFileSync(env.HOME+'/ready',String(port))
+  setTimeout(()=>process.exit(95),10000)
+  return
+}
+if (mode === 'adopt' || mode === 'adopt17') {
+  const result = require('node:child_process').spawnSync(process.execPath,[__dirname+'/orphan.cjs','fork',port,mode],{stdio:'ignore'})
+  if(result.status!==0) process.exit(96)
+}
+const child = spawn(process.execPath,[__dirname+'/listener.cjs',port,mode],{
+  detached:mode !== 'child',stdio:['ignore','ignore','inherit','ipc']
+})
+if (mode === 'original') process.on('SIGTERM',()=>process.exit(17))
+if (process.send) {
+  process.on('message',()=>child.kill('SIGTERM'))
+  process.on('disconnect',()=>child.kill('SIGKILL'))
+}
+child.on('exit',code=>process.exit(mode === 'bad' ? 17 : code ?? 98))
