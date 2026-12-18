@@ -11,7 +11,7 @@ use tokio::sync::broadcast;
 use memry_core::api::vault::Vault;
 
 use super::{OwedFiles, Taken, VaultTier};
-use crate::editor::versions::close_step;
+use crate::editor::versions::{WindowClose, close_step};
 use crate::session::Session;
 use crate::shell::shutdown::{StepFn, writeback_flush_timeout};
 use crate::vault::consumer::AfterWalk;
@@ -160,21 +160,17 @@ impl VaultTier {
             .is_none_or(|open| open.writeback.flush(timeout))
     }
 
-    /// The notes whose write-back is scheduled or running ([`WriteBack::pending`]); none while no
-    /// vault is open.
-    pub fn pending_writebacks(&self) -> HashSet<String> {
-        self.current()
-            .map(|open| open.writeback.pending())
-            .unwrap_or_default()
+    /// Take both handles from one slot read, before the renderer can switch vaults.
+    pub fn window_close(&self) -> Option<WindowClose> {
+        let open = self.current()?;
+        Some(WindowClose::new(open.view.clone(), open.writeback.clone()))
     }
 
-    /// Runs `job` once the open vault's write-back has no pass left ([`WriteBack::after_passes`]):
-    /// at the latest in the vault close, while its databases are open. Dropped while no vault is
-    /// open: nothing is left to write.
-    pub fn after_writebacks(&self, job: impl FnOnce() + Send + 'static) {
-        if let Some(open) = self.current() {
-            open.writeback.after_passes(job);
-        }
+    /// Pins the write-back for a snapshot's vault, never the worker from a later open.
+    pub(crate) fn writeback_for(&self, vault: &Arc<Vault>) -> Option<Arc<WriteBack>> {
+        self.current()
+            .filter(|open| Arc::ptr_eq(&open.view.vault, vault))
+            .map(|open| open.writeback.clone())
     }
 
     /// The quit steps of the vault the shell registers, by step name: `flush-writebacks`

@@ -1,5 +1,9 @@
+use std::path::PathBuf;
 use std::sync::Arc;
+use std::time::Duration;
 
+use memry_desktop::paths::AppPaths;
+use memry_desktop::shell::close::CloseHooks;
 use memry_desktop::shell::flush::FLUSH_WINDOW_TIMEOUT;
 use memry_desktop::shell::shutdown::Deadline;
 use tauri::{AppHandle, Manager, Wry};
@@ -52,12 +56,41 @@ pub async fn e2e_request_flush(app: AppHandle<Wry>, label: String) -> bool {
         .await
 }
 
+/// Only the disposable profile can arm these gates. A timeout never writes the release receipt.
+async fn close_gate(gate: PathBuf) -> Result<(), String> {
+    if !gate.try_exists().map_err(|error| error.to_string())? {
+        return Ok(());
+    }
+    let receipt = gate.with_extension("state");
+    std::fs::write(&receipt, "entered").map_err(|error| error.to_string())?;
+    tokio::time::timeout(Duration::from_secs(30), async {
+        while gate.try_exists()? {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        std::fs::write(receipt, "released")
+    })
+    .await
+    .map_err(|_| format!("close gate timed out: {}", gate.display()))?
+    .map_err(|error| error.to_string())
+}
+
 /// Closes `label` the way its close button does, through `CloseRequested`.
 #[tauri::command]
 pub fn e2e_close_window(app: AppHandle<Wry>, label: String) -> Result<(), CommandError> {
     let window = app
         .get_webview_window(&label)
         .ok_or_else(|| invalid("e2e_window", format!("no window {label}")))?;
+    // A slow last hook leaves the real window alive after the version hook has run.
+    let gate = app
+        .state::<AppPaths>()
+        .data_dir
+        .join("after-snapshots.gate");
+    if label == "main" && gate.is_file() {
+        app.state::<CloseHooks>().register(
+            "e2e-after-snapshots",
+            Arc::new(move || Box::pin(close_gate(gate.clone()))),
+        );
+    }
     window
         .close()
         .map_err(|error| CommandError::new(ErrorKind::Internal, "e2e_window", error.to_string()))
@@ -333,10 +366,12 @@ pub async fn e2e_flush_after_browser_exit(app: AppHandle<Wry>) -> Result<(), Com
 /// page's unsaved markdown reaches main only then.
 #[tauri::command]
 pub async fn e2e_save_held_edit(app: AppHandle<Wry>, text: String) -> Result<(), CommandError> {
-    let path = app
-        .state::<memry_desktop::paths::AppPaths>()
-        .data_dir
-        .join("e2e-held-edit.txt");
+    let paths = app.state::<AppPaths>();
+    // The renderer awaits this save before sending the real flush_done reply.
+    close_gate(paths.data_dir.join("during-flush.gate"))
+        .await
+        .map_err(|error| invalid("e2e_flush_gate", error))?;
+    let path = paths.data_dir.join("e2e-held-edit.txt");
     tauri::async_runtime::spawn_blocking(move || -> std::io::Result<()> {
         let mut file = std::fs::File::create(&path)?;
         std::io::Write::write_all(&mut file, text.as_bytes())?;

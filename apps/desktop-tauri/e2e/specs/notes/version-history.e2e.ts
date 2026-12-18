@@ -4,19 +4,22 @@
 // (exactly that version goes, the file stays as it is), and a restart keeps what is left. The
 // versions come from outside writes, as in `note-outside-edit.e2e.ts`: each one keeps the body it
 // replaced.
-import { readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { SELECTORS } from '../../harness/app-helpers'
 import { invokeTest } from '../../harness/invoke-test'
+import { getCrdtDocBodyById } from '../../harness/note-sync-helpers'
 import { chooseFromNoteMenu, createNote, openFromSidebar, vaultOpen } from '../../harness/notes'
 import type { Page } from '../../harness/pw-compat/page'
-import { restart } from '../../harness/tauri-lifecycle'
+import { waitForWritebackToSettle } from '../../harness/seeded-note'
+import { restart, type TauriApp } from '../../harness/tauri-lifecycle'
 import { test, expect } from '../../harness/test'
-import { invoke } from '../../harness/vault-commands'
+import { invoke, type SelectResponse } from '../../harness/vault-commands'
 
 interface Version {
   id: string
+  reason: string
   wordCount: number
   outsideWrite: boolean
 }
@@ -145,3 +148,226 @@ test('version history lists, previews, restores and deletes versions of a note',
   expect(remaining.filter((id) => !afterRestart.includes(id))).toEqual([])
   expect(afterRestart).not.toContain(restored[1].id)
 })
+
+const windows = (app: TauriApp) =>
+  invokeTest<{ label: string; visible: boolean; answersFlush: boolean }[]>(app, 'e2e_windows')
+
+async function closeBodies(page: Page, noteId: string) {
+  const close = (await versions(page, noteId)).filter(({ reason }) => reason === 'close')
+  const details = await Promise.all(close.map(({ id }) => versionDetail(page, id)))
+  return details.map((detail) => detail?.fileContent)
+}
+
+async function twoWindows(app: TauriApp, page: Page) {
+  await vaultOpen(page)
+  const note = await createNote(page, { title: 'Window close history', content: FIRST })
+  const second = await invokeTest<string>(app, 'e2e_create_secondary_window')
+  await expect
+    .poll(async () => (await windows(app)).find(({ label }) => label === second)?.answersFlush)
+    .toBe(true)
+  await app.executor.switchToWindow('main')
+  await openFromSidebar(page, note)
+  const editor = page.locator(SELECTORS.noteEditor).first()
+  await expect(editor).toContainText(FIRST)
+  return { note, second, editor }
+}
+
+async function mainClosed(app: TauriApp) {
+  await expect
+    .poll(async () => (await windows(app)).map(({ label }) => label))
+    .not.toContain('main')
+  const log = readFileSync(join(app.dirs.logDir, 'main.log'), 'utf8')
+  expect(log).not.toContain('flush of window main timed out')
+  expect(log).not.toContain('window close flush failed')
+}
+
+test('closing the main window while another stays open keeps the last edit once', async ({
+  app,
+  page
+}) => {
+  const { note, second, editor } = await twoWindows(app, page)
+  await editor.click()
+  await page.keyboard.press('End')
+  await page.keyboard.insertText(' before window close')
+  const edited = `${FIRST} before window close`
+  await expect(editor).toContainText(edited)
+
+  await app.executor.switchToWindow(second)
+  await invokeTest(app, 'e2e_close_window', { label: 'main' })
+  await mainClosed(app)
+
+  // Read history through the remaining window, before a quit could create the version.
+  await expect.poll(() => closeBodies(page, note.id)).toEqual([`${edited}\n`])
+  await openFromSidebar(page, note)
+  await expect(editor).toContainText(edited)
+
+  await restart(app)
+  await vaultOpen(page)
+  expect(await closeBodies(page, note.id)).toEqual([`${edited}\n`])
+  expect((await versionBodies(page, note.id)).filter((body) => body === edited)).toEqual([edited])
+})
+
+async function pauseClose<T>(
+  app: TauriApp,
+  phase: 'after-snapshots' | 'during-flush',
+  whileHeld: () => Promise<T>
+): Promise<T> {
+  const gate = join(app.dirs.appDataDir, `${phase}.gate`)
+  const state = join(app.dirs.appDataDir, `${phase}.state`)
+  let result: T
+  writeFileSync(gate, '')
+  try {
+    await invokeTest(app, 'e2e_close_window', { label: 'main' })
+    await expect.poll(() => existsSync(state) && readFileSync(state, 'utf8')).toBe('entered')
+    result = await whileHeld()
+    expect((await windows(app)).map(({ label }) => label)).toContain('main')
+  } finally {
+    rmSync(gate, { force: true })
+  }
+  await mainClosed(app)
+  expect(readFileSync(state, 'utf8')).toBe('released')
+  return result
+}
+
+test('an edit accepted by main during the last close hook reaches its one close version', async ({
+  app,
+  page,
+  testVaultPath
+}) => {
+  const { note, second, editor } = await twoWindows(app, page)
+  const edited = `${FIRST} late`
+  await app.executor.switchToWindow(second)
+  await pauseClose(app, 'after-snapshots', async () => {
+    await app.executor.switchToWindow('main')
+    await editor.click()
+    await page.keyboard.press('End')
+    await page.keyboard.insertText(' late')
+    await expect(editor).toContainText(edited)
+    // The native document, not just the DOM, must have accepted this edit before release.
+    await expect.poll(() => getCrdtDocBodyById(app, note.id)).toBe(edited)
+    await app.executor.switchToWindow(second)
+  })
+
+  await waitForWritebackToSettle(app, note.id)
+  expect(readFileSync(join(testVaultPath, note.path), 'utf8')).toBe(`${edited}\n`)
+  expect(await closeBodies(page, note.id)).toEqual([`${edited}\n`])
+})
+
+test('a switch during the main flush keeps the closing edit in A and leaves B alone', async ({
+  vaultPathB,
+  app,
+  page,
+  testVaultPath
+}) => {
+  const { note, second, editor } = await twoWindows(app, page)
+  const edited = `${FIRST} in A`
+  await editor.click()
+  await page.keyboard.press('End')
+  await page.keyboard.insertText(' in A')
+  await expect.poll(() => getCrdtDocBodyById(app, note.id)).toBe(edited)
+  await app.executor.execute('window.__memryE2eHoldEdit(arguments[0])', 'main save')
+  await app.executor.switchToWindow(second)
+
+  const other = await pauseClose(app, 'during-flush', async () => {
+    expect((await invoke<SelectResponse>(page, 'vault_switch', { path: vaultPathB })).success).toBe(
+      true
+    )
+    const target = await createNote(page, { title: note.title, content: SECOND })
+    // Hold a real B document without waiting for the sidebar to render during the flush.
+    await page.evaluate(
+      async ({ noteId, vaultPath }: { noteId: string; vaultPath: string }) => {
+        const core = window.__TAURI__.core
+        if (!('Channel' in core) || typeof core.Channel !== 'function')
+          throw new Error('Missing Tauri Channel')
+        await core.invoke('crdt_open_doc', {
+          noteId,
+          vaultPath,
+          onUpdate: Reflect.construct(core.Channel, [])
+        })
+      },
+      { noteId: target.id, vaultPath: vaultPathB }
+    )
+    expect(await getCrdtDocBodyById(app, target.id)).not.toBeNull()
+    expect(readFileSync(join(vaultPathB, target.path), 'utf8')).toBe(`${SECOND}\n`)
+    expect(await versions(page, target.id)).toEqual([])
+    return target
+  })
+  expect(readFileSync(join(app.dirs.appDataDir, 'e2e-held-edit.txt'), 'utf8')).toBe('main save')
+  const b = {
+    bytes: readFileSync(join(vaultPathB, other.path), 'utf8'),
+    versions: await versions(page, other.id)
+  }
+  const bytes = readFileSync(join(testVaultPath, note.path), 'utf8')
+  expect(
+    (await invoke<SelectResponse>(page, 'vault_switch', { path: testVaultPath })).success
+  ).toBe(true)
+  expect({ a: { bytes, close: await closeBodies(page, note.id) }, b }).toEqual({
+    a: { bytes: `${edited}\n`, close: [`${edited}\n`] },
+    b: { bytes: `${SECOND}\n`, versions: [] }
+  })
+})
+
+for (const phase of ['first', 'final']) {
+  test(`a missed ${phase} flush restores the main editor and permits a fresh close`, async ({
+    app,
+    page,
+    testVaultPath
+  }) => {
+    const { note, second, editor } = await twoWindows(app, page)
+    const file = (name: string) => join(app.dirs.appDataDir, name)
+    const hook = file('after-snapshots.gate')
+    const flush = file('during-flush.gate')
+    const receipt = (name: string) => existsSync(file(name)) && readFileSync(file(name), 'utf8')
+    const mainVisible = async () => (await windows(app)).find((w) => w.label === 'main')?.visible
+    const log = () => readFileSync(join(app.dirs.logDir, 'main.log'), 'utf8')
+    const edited = `${FIRST} late`
+
+    try {
+      if (phase === 'final') {
+        writeFileSync(hook, '')
+        await app.executor.switchToWindow(second)
+        await invokeTest(app, 'e2e_close_window', { label: 'main' })
+        await expect.poll(() => receipt('after-snapshots.state')).toBe('entered')
+        await app.executor.switchToWindow('main')
+      }
+      await editor.click()
+      await page.keyboard.press('End')
+      await page.keyboard.insertText(' late')
+      await expect.poll(() => getCrdtDocBodyById(app, note.id)).toBe(edited)
+      await app.executor.execute('window.__memryE2eHoldEdit(arguments[0])', `${phase} save`)
+      await app.executor.switchToWindow(second)
+      writeFileSync(flush, '')
+      if (phase === 'first') {
+        await invokeTest(app, 'e2e_close_window', { label: 'main' })
+      } else {
+        rmSync(hook)
+      }
+      await expect.poll(() => receipt('during-flush.state')).toBe('entered')
+      expect(await mainVisible()).toBe(phase === 'first')
+      await expect.poll(log).toContain('flush of window main timed out')
+      await expect.poll(log).toContain('window close flush failed')
+      await expect.poll(async () => (await mainVisible()) !== false).toBe(true)
+      expect(await mainVisible()).toBe(true)
+      expect(await closeBodies(page, note.id)).toEqual([])
+    } finally {
+      rmSync(hook, { force: true })
+      rmSync(flush, { force: true })
+    }
+    await expect.poll(() => receipt('e2e-held-edit.txt')).toBe(`${phase} save`)
+    await app.executor.switchToWindow('main')
+    await expect(editor).toContainText(edited)
+    await editor.click()
+    await page.keyboard.press('End')
+    await page.keyboard.insertText(' retry')
+    const retried = `${edited} retry`
+    await expect.poll(() => getCrdtDocBodyById(app, note.id)).toBe(retried)
+    await app.executor.switchToWindow(second)
+    const beforeRetry = log().length
+    await invokeTest(app, 'e2e_close_window', { label: 'main' })
+    await expect.poll(mainVisible).toBe(undefined)
+    expect(log().slice(beforeRetry)).not.toContain('timed out')
+    expect(log().slice(beforeRetry)).not.toContain('window close flush failed')
+    expect(readFileSync(join(testVaultPath, note.path), 'utf8')).toBe(`${retried}\n`)
+    expect(await closeBodies(page, note.id)).toEqual([`${retried}\n`])
+  })
+}

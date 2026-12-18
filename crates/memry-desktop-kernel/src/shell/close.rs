@@ -1,5 +1,5 @@
 //! Work other steps hang on the closing of the main window, after the renderer flushed and
-//! before the window is destroyed (Step 14 (#3531) registers the per-note close snapshots).
+//! before the final drain and close snapshots.
 
 use std::sync::{Arc, Mutex, PoisonError};
 
