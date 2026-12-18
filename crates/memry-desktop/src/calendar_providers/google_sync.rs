@@ -48,7 +48,7 @@ pub struct GoogleSync {
     /// skipped. A push alone does not hold it (`local-sync-effects.ts:21-24` takes no key), so a
     /// manual pass asked during a push runs after it.
     running: tokio::sync::Mutex<()>,
-    /// A new pass must not read the post-stop epoch with pre-disconnect tokens.
+    /// Google tokens belong to the device account, not the open vault.
     disconnecting: disconnect::Disconnects,
     /// One pass or push sends at a time, so no queued item is written to Google twice.
     pub(super) sending: tokio::sync::Mutex<()>,
@@ -109,12 +109,12 @@ impl GoogleSync {
 
     /// `syncGoogleCalendarNow`: the first calendar's failure is returned after the pass.
     pub async fn sync_now(&self, open: &OpenVault) -> Result<(), GoogleAccountError> {
-        let epoch = self.pass_epoch(open).await;
         let Ok(running) = self.running.try_lock() else {
             return Ok(());
         };
         let sending = self.sending.lock().await;
-        let local = self.accounts.local_accounts(open).await?;
+        let epoch = self.push_epoch();
+        let local = self.pass_accounts(open).await?;
         if local.is_empty() {
             return Ok(());
         }
