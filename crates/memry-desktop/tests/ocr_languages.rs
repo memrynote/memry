@@ -5,7 +5,7 @@
 use std::collections::HashMap;
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
 use memry_desktop::locale::LocaleService;
@@ -22,11 +22,18 @@ use tokio::sync::Notify;
 
 use OcrLanguage::{Deu, Eng, Fra};
 
+struct BodyGate {
+    states: Arc<Mutex<Vec<OcrLanguagesState>>>,
+    written: OnceLock<(usize, u64)>,
+    resume: Notify,
+    omit_length: bool,
+}
+
 /// What the server answers for one language.
 #[derive(Clone)]
 enum Reply {
     /// A gated response holds the second half until the test releases it.
-    Body(Vec<u8>, Option<Arc<Notify>>),
+    Body(Vec<u8>, Option<Arc<BodyGate>>),
     Status(u16),
     /// Headers and one byte, then nothing until the client goes away.
     Stall,
@@ -63,10 +70,6 @@ impl Server {
             .expect("replies")
             .insert(lang.to_owned(), reply);
     }
-
-    fn fetched(&self) -> Vec<String> {
-        self.fetched.lock().expect("fetched").clone()
-    }
 }
 
 async fn answer(
@@ -93,16 +96,20 @@ async fn answer(
         .to_owned();
     let reply = replies.lock().expect("replies").get(&lang).cloned();
     match reply {
-        Some(Reply::Body(bytes, resume)) => {
-            let head = format!(
-                "HTTP/1.1 200 OK\r\ncontent-length: {}\r\nconnection: close\r\n\r\n",
-                bytes.len()
-            );
+        Some(Reply::Body(bytes, gate)) => {
+            let length = if gate.as_ref().is_some_and(|g| g.omit_length) {
+                String::new()
+            } else {
+                format!("content-length: {}\r\n", bytes.len())
+            };
+            let head = format!("HTTP/1.1 200 OK\r\n{length}connection: close\r\n\r\n");
             let _ = socket.write_all(head.as_bytes()).await;
-            let body = if let Some(resume) = resume {
+            let body = if let Some(gate) = gate {
                 let (first, rest) = bytes.split_at(bytes.len() / 2);
+                let start = gate.states.lock().expect("states").len();
                 socket.write_all(first).await.expect("first half");
-                resume.notified().await;
+                gate.written.set((start, first.len() as u64)).expect("once");
+                gate.resume.notified().await;
                 rest
             } else {
                 &bytes[..]
@@ -195,19 +202,19 @@ impl Fixture {
     }
 
     fn fetched_langs(&self) -> Vec<String> {
-        self.server.fetched()
+        self.server.fetched.lock().expect("fetched").clone()
     }
 }
 
 /// Polls `done` until it holds; the work under test runs on the service's own tasks.
-async fn wait_until(done: impl Fn() -> bool) {
+async fn wait_until(done: impl Fn() -> bool) -> bool {
     for _ in 0..2000 {
         if done() {
-            return;
+            return true;
         }
         tokio::time::sleep(Duration::from_millis(10)).await;
     }
-    panic!("the condition never held");
+    false
 }
 
 fn names(dir: &Path) -> Vec<String> {
@@ -276,24 +283,39 @@ async fn a_download_that_matches_its_pin_is_kept_under_its_name() {
 }
 
 async fn download_in_halves(fx: &Fixture, body: Vec<u8>, total: u64) -> Arc<OcrLanguages> {
-    let resume = Arc::new(Notify::new());
+    let gate = Arc::new(BodyGate {
+        states: fx.states.clone(),
+        written: OnceLock::new(),
+        resume: Notify::new(),
+        // A short pack must reach EOF, not fail a Content-Length preflight.
+        omit_length: body.len() as u64 != total,
+    });
     fx.server
-        .reply("deu", Reply::Body(body, Some(resume.clone())));
+        .reply("deu", Reply::Body(body, Some(gate.clone())));
     let ocr = fx.service();
     ocr.set(&[Deu]).expect("set");
 
-    wait_until(|| {
-        fx.states.lock().expect("states").iter().any(|state| {
-            matches!(state.statuses[&Deu], OcrLanguageStatus::Downloading {
-                received_bytes, total_bytes,
-            } if total_bytes == total && received_bytes > 0 && received_bytes <= total / 2)
+    let observed = wait_until(|| {
+        gate.written.get().is_some_and(|&(start, delivered)| {
+            assert!(delivered > 0 && delivered < total);
+            fx.states.lock().expect("states")[start..].iter().any(|s| {
+                matches!(s.statuses[&Deu], OcrLanguageStatus::Downloading {
+                    received_bytes, total_bytes,
+                } if received_bytes == delivered && total_bytes == total)
+            })
         })
     })
     .await;
+    if !observed {
+        let &(start, sent) = gate.written.get().expect("server never wrote first half");
+        let states = fx.states.lock().expect("states");
+        let recent = &states[states.len().saturating_sub(8)..];
+        panic!("sent {sent}/{total}, rest gated; {start} prior events; recent: {recent:?}");
+    }
     assert_eq!(ocr.ready(), [Eng]);
     assert!(!fx.data_dir().join("deu.traineddata").exists());
 
-    resume.notify_one();
+    gate.resume.notify_one();
     ocr.sync().await;
     ocr
 }
@@ -446,7 +468,7 @@ async fn a_locale_change_downloads_the_new_app_language_when_nothing_was_chosen(
     fx.locale.switch("fr");
     ocr.locale_changed();
     // No `sync` here: the locale change alone starts the pass.
-    wait_until(|| ocr.ready() == [Eng, Fra]).await;
+    assert!(wait_until(|| ocr.ready() == [Eng, Fra]).await);
     assert_eq!(fx.fetched_langs(), ["/ocr/v1/fra.traineddata.gz"]);
     assert_eq!(
         fx.states
@@ -465,7 +487,7 @@ async fn a_download_cancelled_by_removing_its_language_leaves_nothing() {
     let ocr = fx.service_with(Duration::from_secs(3600));
 
     ocr.set(&[Deu]).expect("set");
-    wait_until(|| !fx.fetched_langs().is_empty()).await;
+    assert!(wait_until(|| !fx.fetched_langs().is_empty()).await);
     ocr.set(&[]).expect("set");
     // timing-bound: an unstopped download would hold the pass for its hour-long deadline.
     tokio::time::timeout(Duration::from_secs(30), ocr.sync())
