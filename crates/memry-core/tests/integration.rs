@@ -732,6 +732,8 @@ mod sync_revive_heal;
 #[cfg(feature = "markdown")]
 #[path = "sync_task_conflicts.rs"]
 mod sync_task_conflicts;
+#[path = "tag_definition_sync.rs"]
+mod tag_definition_sync;
 #[path = "tag_fields.rs"]
 mod tag_fields;
 #[path = "tag_fold_vectors.rs"]
