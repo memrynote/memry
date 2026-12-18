@@ -9,6 +9,7 @@
 //! entirely while other work fills the machine, so its timeouts read its state
 //! ([`BackgroundDeadline`]).
 
+#[cfg(test)]
 use std::process::Child;
 use std::time::Duration;
 
@@ -19,34 +20,59 @@ const MAX_EXTENSIONS: u32 = 8;
 const MIN_PROGRESS: Duration = Duration::from_millis(100);
 
 /// Lowers the child's priority and, for `background`, puts it in macOS background QoS.
+#[cfg(test)]
 pub fn lower(child: &Child, background: bool) -> std::io::Result<()> {
-    let qos = if background {
-        set_background(child.id(), true)
-    } else {
-        Ok(())
-    };
-    nice(child).and(qos)
-}
-
-fn nice(child: &Child) -> std::io::Result<()> {
-    #[cfg(unix)]
-    {
-        // SAFETY: plain FFI call on a child process this process owns; it returns 0 or -1.
-        let code =
-            unsafe { libc::setpriority(libc::PRIO_PROCESS, child.id() as libc::id_t, NICE_LOW) };
-        if code != 0 {
-            return Err(std::io::Error::last_os_error());
-        }
-    }
     #[cfg(windows)]
     {
         use std::os::windows::io::AsRawHandle;
-        use windows::Win32::Foundation::HANDLE;
-        use windows::Win32::System::Threading::{IDLE_PRIORITY_CLASS, SetPriorityClass};
-        // SAFETY: `child` owns this process handle, which stays open for the call.
-        unsafe { SetPriorityClass(HANDLE(child.as_raw_handle()), IDLE_PRIORITY_CLASS) }
-            .map_err(std::io::Error::other)?;
+        lower_raw(child.id(), child.as_raw_handle(), background)
     }
+    #[cfg(not(windows))]
+    {
+        lower_raw(child.id(), background)
+    }
+}
+
+/// Same as [`lower`] for any process id (and raw process handle on Windows).
+pub(crate) fn lower_raw(
+    pid: u32,
+    #[cfg(windows)] handle: *mut std::ffi::c_void,
+    background: bool,
+) -> std::io::Result<()> {
+    let qos = if background {
+        set_background(pid, true)
+    } else {
+        Ok(())
+    };
+    #[cfg(windows)]
+    let niced = nice_raw(handle);
+    #[cfg(not(windows))]
+    let niced = nice_raw(pid);
+    niced.and(qos)
+}
+
+#[cfg(unix)]
+fn nice_raw(pid: u32) -> std::io::Result<()> {
+    // SAFETY: plain FFI call on a child process this process owns; it returns 0 or -1.
+    let code = unsafe { libc::setpriority(libc::PRIO_PROCESS, pid as libc::id_t, NICE_LOW) };
+    if code != 0 {
+        return Err(std::io::Error::last_os_error());
+    }
+    Ok(())
+}
+
+#[cfg(windows)]
+fn nice_raw(handle: *mut std::ffi::c_void) -> std::io::Result<()> {
+    use windows::Win32::Foundation::HANDLE;
+    use windows::Win32::System::Threading::{IDLE_PRIORITY_CLASS, SetPriorityClass};
+    // SAFETY: caller owns this process handle, which stays open for the call.
+    unsafe { SetPriorityClass(HANDLE(handle), IDLE_PRIORITY_CLASS) }
+        .map_err(std::io::Error::other)?;
+    Ok(())
+}
+
+#[cfg(not(any(unix, windows)))]
+fn nice_raw(_pid: u32) -> std::io::Result<()> {
     Ok(())
 }
 

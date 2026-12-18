@@ -18,22 +18,25 @@
 
 mod background;
 mod child;
+mod spawn;
 
 use std::collections::HashMap;
 use std::ffi::OsString;
+use std::fs::File;
+use std::io::Write;
 use std::path::PathBuf;
-use std::process::{Child, ChildStdin, Command, ExitStatus, Stdio};
+use std::process::ExitStatus;
 use std::sync::mpsc::{self, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 use std::thread;
 use std::time::{Duration, Instant};
 
 use self::background::wait;
-use self::child::{forward_stderr, read_replies, report_exit, watch_idle};
+use self::child::{report_exit, watch_idle};
+use self::spawn::{WorkerProcess, spawn};
 use crate::frame::{FrameError, write_frame};
 use crate::op::{Request, Response};
-use crate::serve::READY_ID;
-use crate::{lifetime, priority};
+use crate::sandbox::Confinement;
 /// The child parses untrusted files, so it gets none of the app's environment but these. Windows
 /// loads system DLLs through `SystemRoot`.
 const INHERITED_ENV: &[&str] = if cfg!(windows) { &["SystemRoot"] } else { &[] };
@@ -153,6 +156,8 @@ struct Shared {
     limits: Limits,
     clock: Arc<dyn Clock>,
     exits: Option<ExitObserver>,
+    /// OS confinement applied to each spawned child.
+    confinement: Confinement,
     /// [`Supervisor::in_background`].
     background: bool,
     /// Held by the one call in progress (module doc).
@@ -172,8 +177,10 @@ struct State {
 }
 
 struct Running {
-    child: Child,
-    stdin: Arc<Mutex<ChildStdin>>,
+    child: WorkerProcess,
+    stdin: Arc<Mutex<Box<dyn Write + Send>>>,
+    #[cfg(unix)]
+    fd_channel: Option<Arc<Mutex<std::os::fd::OwnedFd>>>,
     pending: Pending,
     generation: u64,
     last_used: Instant,
@@ -217,6 +224,7 @@ impl Supervisor {
                 limits,
                 clock,
                 exits: None,
+                confinement: Confinement::None,
                 background: false,
                 turn: Mutex::new(()),
                 state: Mutex::new(State::default()),
@@ -232,16 +240,36 @@ impl Supervisor {
         self
     }
 
+    /// Configures fail-closed OS confinement for every child spawned by this supervisor.
+    pub fn with_confinement(mut self, confinement: Confinement) -> Self {
+        Arc::get_mut(&mut self.shared)
+            .expect("no lease or thread holds a supervisor before its first call")
+            .confinement = confinement;
+        self
+    }
+
+    pub(crate) fn is_confined_pdf(&self) -> bool {
+        self.shared.confinement.is_pdf()
+    }
+
     /// Sends `request` and waits for its answer, starting the child first when none runs.
     pub fn call(&self, request: &Request) -> Result<Response, WorkerError> {
-        self.send(request, None, false)
+        self.send(request, None, false, None)
             .map(|(response, _)| response)
     }
 
     /// [`Supervisor::call`] for a request that opens a handle in the child: the answer comes
     /// with the handle's [`Lease`], taken when the request is sent.
     pub fn call_leasing(&self, request: &Request) -> Result<(Response, Lease), WorkerError> {
-        let (response, lease) = self.send(request, None, true)?;
+        let (response, lease) = self.send(request, None, true, None)?;
+        Ok((response, lease.expect("leased on send")))
+    }
+
+    /// Transfers `file` read-only to a confined PDF child via `PdfOpenHandle` and returns its
+    /// [`Lease`].
+    pub(crate) fn call_leasing_file(&self, file: &File) -> Result<(Response, Lease), WorkerError> {
+        let placeholder = Request::PdfOpenHandle { handle: 0 };
+        let (response, lease) = self.send(&placeholder, None, true, Some(file))?;
         Ok((response, lease.expect("leased on send")))
     }
 
@@ -250,7 +278,7 @@ impl Supervisor {
         if !std::ptr::eq(lease.shared.as_ptr(), Arc::as_ptr(&self.shared)) {
             return Err(WorkerError::NotOpen);
         }
-        self.send(request, Some(lease.generation), false)
+        self.send(request, Some(lease.generation), false, None)
             .map(|(response, _)| response)
     }
 
@@ -259,12 +287,19 @@ impl Supervisor {
         request: &Request,
         pinned: Option<u64>,
         leasing: bool,
+        file: Option<&File>,
     ) -> Result<(Response, Option<Lease>), WorkerError> {
         let shared = &self.shared;
         let _turn = lock(&shared.turn);
         if pinned.is_none() {
             start_if_needed(shared)?;
         }
+        #[cfg(unix)]
+        let fd_channel;
+        #[cfg(windows)]
+        let mut handle_override = None;
+        #[cfg(not(windows))]
+        let handle_override: Option<u64> = None;
         let (reply, id, generation, pid, stdin, pending, lease) = {
             let mut state = lock(&shared.state);
             let now = shared.clock.now();
@@ -284,6 +319,18 @@ impl Supervisor {
             if current(&mut state, generation).is_none() {
                 return Err(WorkerError::NotOpen);
             }
+            #[cfg(windows)]
+            if let Some(file) = file {
+                let running = current(&mut state, generation).expect("current above");
+                let dup = crate::sandbox::fd_pass::duplicate_read_only(
+                    file,
+                    running.child.raw_process_handle(),
+                )
+                .map_err(|error| {
+                    WorkerError::Failed(format!("could not transfer PDF handle: {error}"))
+                })?;
+                handle_override = Some(dup);
+            }
             state.next_id = state.next_id.checked_add(1).unwrap_or(1);
             let id = state.next_id;
             let running = current(&mut state, generation).expect("current above");
@@ -297,6 +344,10 @@ impl Supervisor {
                     generation: running.generation,
                 }
             });
+            #[cfg(unix)]
+            {
+                fd_channel = running.fd_channel.clone();
+            }
             let stdin = running.stdin.clone();
             (
                 rx,
@@ -308,9 +359,33 @@ impl Supervisor {
                 lease,
             )
         };
+
+        #[cfg(unix)]
+        if let Some(file) = file {
+            use std::os::fd::AsFd;
+            let Some(channel) = fd_channel else {
+                lock(&pending).remove(&id);
+                return Err(WorkerError::Failed(
+                    "confined PDF worker has no fd channel".into(),
+                ));
+            };
+            if let Err(error) = crate::sandbox::fd_pass::send_file(lock(&channel).as_fd(), file) {
+                lock(&pending).remove(&id);
+                return Err(fail_dead_child(shared, generation, error.to_string()));
+            }
+        }
+
+        let wire_request;
+        let frame_request = match handle_override {
+            Some(handle) => {
+                wire_request = Request::PdfOpenHandle { handle };
+                &wire_request
+            }
+            None => request,
+        };
         // Outside the state lock: a stop or a timeout kill of this child ends a blocked write.
         // The stdin guard ends with this statement, before any lock the error path takes.
-        let written = write_frame(&mut *lock(&stdin), &request.to_frame(id));
+        let written = write_frame(&mut *lock(&stdin), &frame_request.to_frame(id));
         if let Err(error) = written {
             lock(&pending).remove(&id);
             // The codec refused the request before it wrote a byte: the child is healthy and
@@ -320,24 +395,7 @@ impl Supervisor {
                     "the request of {len} bytes is over the frame cap"
                 )));
             }
-            // The child is gone. Forget it now, unless it was already stopped, so the next call
-            // starts a new one instead of writing to it again; its stdout reader then finds it
-            // is not current.
-            let error = WorkerError::Exited(error.to_string());
-            let dead = {
-                let mut state = lock(&shared.state);
-                let dead = current(&mut state, generation).is_some();
-                if dead {
-                    record_crash(shared, &mut state);
-                }
-                state.running.take_if(|_| dead)
-            };
-            if let Some(dead) = dead {
-                fail_all(&dead.pending, &error);
-                let status = reap(dead.child);
-                report_exit(shared, ExitPhase::InFlight, status);
-            }
-            return Err(error);
+            return Err(fail_dead_child(shared, generation, error.to_string()));
         }
         let outcome = match wait(shared, &reply, shared.limits.timeout_of(request), pid) {
             Ok(reply) => reply,
@@ -456,80 +514,23 @@ fn start_if_needed(shared: &Arc<Shared>) -> Result<(), WorkerError> {
     Err(error)
 }
 
-/// Spawns a child and puts it in the state before its `Ready`; the receiver gets the `Ready`.
-fn spawn(
-    shared: &Arc<Shared>,
-    state: &mut State,
-) -> Result<(u64, u32, mpsc::Receiver<Reply>), WorkerError> {
-    let mut command = Command::new(&shared.program);
-    command
-        .args(&shared.args)
-        .env_clear()
-        .envs(
-            INHERITED_ENV
-                .iter()
-                .filter_map(|key| Some((key, std::env::var_os(key)?))),
-        )
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
-    // The app's install dir, never the app's cwd, which Windows searches for DLLs at load.
-    if let Some(dir) = shared
-        .program
-        .parent()
-        .filter(|d| !d.as_os_str().is_empty())
-    {
-        command.current_dir(dir);
+/// Marks the child of `generation` dead, reaps it, fails pending waiters, and returns `Exited`.
+fn fail_dead_child(shared: &Shared, generation: u64, detail: String) -> WorkerError {
+    let error = WorkerError::Exited(detail);
+    let dead = {
+        let mut state = lock(&shared.state);
+        let dead = current(&mut state, generation).is_some();
+        if dead {
+            record_crash(shared, &mut state);
+        }
+        state.running.take_if(|_| dead)
+    };
+    if let Some(dead) = dead {
+        fail_all(&dead.pending, &error);
+        let status = reap(dead.child);
+        report_exit(shared, ExitPhase::InFlight, status);
     }
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        command.creation_flags(windows::Win32::System::Threading::CREATE_NO_WINDOW.0);
-    }
-    let mut child = command
-        .spawn()
-        .map_err(|error| WorkerError::Start(format!("{}: {error}", shared.program.display())))?;
-    if let Err(error) = lifetime::bind_to_app(&child) {
-        tracing::warn!(
-            scope = "MlWorker",
-            "could not tie the worker to the app's lifetime: {error}"
-        );
-    }
-    if let Err(error) = priority::lower(&child, shared.background && state.lifted == 0) {
-        tracing::debug!(
-            scope = "MlWorker",
-            "could not lower the worker's priority: {error}"
-        );
-    }
-    state.generation += 1;
-    let generation = state.generation;
-    let stdin = child.stdin.take().expect("piped");
-    let stdout = child.stdout.take().expect("piped");
-    let stderr = child.stderr.take().expect("piped");
-    let pending: Pending = Arc::default();
-    let (ready_tx, ready_rx) = mpsc::channel();
-    lock(&pending).insert(READY_ID, ready_tx);
-    let weak = Arc::downgrade(shared);
-    let reader_pending = pending.clone();
-    thread::Builder::new()
-        .name("ml-worker-stdout".into())
-        .spawn(move || read_replies(weak, stdout, reader_pending, generation))
-        .map_err(|error| WorkerError::Start(error.to_string()))?;
-    thread::Builder::new()
-        .name("ml-worker-stderr".into())
-        .spawn(move || forward_stderr(stderr))
-        .map_err(|error| WorkerError::Start(error.to_string()))?;
-
-    let pid = child.id();
-    state.running = Some(Running {
-        child,
-        stdin: Arc::new(Mutex::new(stdin)),
-        pending,
-        generation,
-        last_used: shared.clock.now(),
-        leases: 0,
-    });
-    Ok((generation, pid, ready_rx))
+    error
 }
 
 /// Kills the running child when it is `generation` (any child for `None`) and fails its calls.
@@ -575,7 +576,7 @@ fn fail_all(pending: &Pending, error: &WorkerError) {
 }
 
 /// Kills the child unless it has exited, and waits for it.
-fn reap(mut child: Child) -> Option<ExitStatus> {
+fn reap(mut child: WorkerProcess) -> Option<ExitStatus> {
     let _ = child.kill();
     child.wait().ok()
 }

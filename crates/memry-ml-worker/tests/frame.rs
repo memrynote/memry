@@ -333,6 +333,7 @@ fn a_failed_message_is_capped() {
 fn request() -> impl Strategy<Value = Request> {
     prop_oneof![
         ".{0,64}".prop_map(|path| Request::PdfOpen { path }),
+        any::<u64>().prop_map(|handle| Request::PdfOpenHandle { handle }),
         (any::<u32>(), any::<u32>()).prop_map(|(doc, page)| Request::PdfPageText { doc, page }),
         (any::<u32>(), any::<u32>(), any::<u32>()).prop_map(|(doc, page, max_edge)| {
             Request::PdfRenderPage {
