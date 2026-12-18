@@ -267,39 +267,48 @@ export function useBookmarks(options: UseBookmarksOptions = {}): UseBookmarksRet
   /**
    * Remove a bookmark by ID.
    */
-  const removeBookmark = useCallback(async (id: string): Promise<boolean> => {
-    const owner = reader.current
-    if (!owner) return false
-    setError(null)
+  const removeBookmark = useCallback(
+    async (id: string): Promise<boolean> => {
+      const owner = reader.current
+      if (!owner) return false
+      const snapshot = owner.published
+      setError(null)
 
-    try {
-      const result = await bookmarksService.delete(id)
-      if (reader.current !== owner) return result.success
+      try {
+        const result = await bookmarksService.delete(id)
+        if (reader.current !== owner) return result.success
 
-      if (!result.success) {
-        setError(
-          extractErrorMessage(
-            result.error,
-            getI18n().getFixedT(null, 'notes')('phaseI.errors.failedToRemoveBookmark')
+        if (!result.success) {
+          setError(
+            extractErrorMessage(
+              result.error,
+              getI18n().getFixedT(null, 'notes')('phaseI.errors.failedToRemoveBookmark')
+            )
           )
+          return false
+        }
+
+        // Re-creating the same bookmark reuses its ID. The receipt cannot tell
+        // whether a newer list contains the original row or its replacement.
+        if (owner.published !== snapshot) {
+          await refresh()
+          return true
+        }
+        setBookmarks((prev) => prev.filter((b) => b.id !== id))
+        setTotal((prev) => Math.max(0, prev - 1))
+
+        return true
+      } catch (err) {
+        const message = extractErrorMessage(
+          err,
+          getI18n().getFixedT(null, 'notes')('phaseI.errors.failedToRemoveBookmark')
         )
+        if (reader.current === owner) setError(message)
         return false
       }
-
-      // Remove from local state
-      setBookmarks((prev) => prev.filter((b) => b.id !== id))
-      setTotal((prev) => Math.max(0, prev - 1))
-
-      return true
-    } catch (err) {
-      const message = extractErrorMessage(
-        err,
-        getI18n().getFixedT(null, 'notes')('phaseI.errors.failedToRemoveBookmark')
-      )
-      if (reader.current === owner) setError(message)
-      return false
-    }
-  }, [])
+    },
+    [refresh]
+  )
 
   /**
    * Check if an item is bookmarked.
@@ -328,15 +337,7 @@ export function useBookmarks(options: UseBookmarksOptions = {}): UseBookmarksRet
       const result = await bookmarksService.reorder(bookmarkIds)
       if (reader.current !== owner) return result.success
 
-      if (!result.success) {
-        setError(
-          extractErrorMessage(
-            result.error,
-            getI18n().getFixedT(null, 'notes')('phaseI.errors.failedToReorderBookmarks')
-          )
-        )
-        return false
-      }
+      if (!result.success) throw new Error(result.error)
 
       // The submitted IDs describe the old list, not a pull published since then.
       if (owner.published !== snapshot) return true
@@ -352,7 +353,9 @@ export function useBookmarks(options: UseBookmarksOptions = {}): UseBookmarksRet
         err,
         getI18n().getFixedT(null, 'notes')('phaseI.errors.failedToReorderBookmarks')
       )
-      if (reader.current === owner) setError(message)
+      if (reader.current !== owner) return false
+      if (owner.published !== snapshot) toast.error(message)
+      else setError(message)
       return false
     }
   }, [])

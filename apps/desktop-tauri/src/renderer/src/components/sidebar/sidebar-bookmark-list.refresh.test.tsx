@@ -1,5 +1,6 @@
 import { DndContext } from '@dnd-kit/core'
 import { Activity } from 'react'
+import { toast } from 'sonner'
 import { act, fireEvent, render, renderHook, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type {
@@ -9,6 +10,7 @@ import type {
   SyncItemSyncedEvent,
   VaultStatus
 } from '../../../../generated/bindings'
+import { BookmarksWidget } from '@/components/home/widgets/bookmarks-widget'
 import { SidebarProvider } from '@/components/ui/sidebar'
 import { VaultScopeProvider } from '@/contexts/vault-scope'
 import { useBookmarks } from '@/hooks/use-bookmarks'
@@ -363,27 +365,59 @@ describe('mounted sidebar bookmarks after a pull', () => {
     expect(previous.rows()).toEqual(['Atlas', 'Birch'])
   })
 
-  it('keeps the pulled membership and order when a local reorder answers last', async () => {
-    const { pull } = await mountList()
-    const { result } = await act(async () => renderHook(() => useBookmarks()))
-    const titles = () => result.current.bookmarks.map((row) => row.itemTitle)
-    expect(titles()).toEqual(['Atlas', 'Birch'])
+  it('keeps a restored bookmark in the sidebar and widget when the delete reply arrives', async () => {
+    const { rows, deleted, pull } = await mountList()
+    await act(async () => render(<BookmarksWidget config={{}} size="M" />))
+    const widgetRows = () => screen.getAllByTestId('bookmark-item').map((row) => row.dataset.itemId)
+    expect(widgetRows()).toEqual(['Atlas', 'Birch'])
 
     const reply = Promise.withResolvers<null>()
     transport.invoke.mockReturnValueOnce(reply.promise)
-    const { reorder } = await act(async () => ({
-      reorder: result.current.reorderBookmarks(['bmk_note_Birch', 'bmk_note_Atlas'])
-    }))
-    expect(transport.invoke).toHaveBeenLastCalledWith('bookmarks_reorder', expect.anything())
-    await pull(list('Cedar', 'Atlas', 'Birch'), change('Cedar', 'create'))
-    expect(titles()).toEqual(['Cedar', 'Atlas', 'Birch'])
+    fireEvent.pointerDown(screen.getAllByText('More options')[1], { button: 0, ctrlKey: false })
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Remove' }))
+    expect(transport.invoke).toHaveBeenCalledWith('bookmarks_delete', { id: 'bmk_note_Birch' })
+    await deleted(list('Atlas'), { id: 'bmk_note_Birch', itemId: 'Birch', itemType: 'note' })
+    expect(rows()).toEqual(['Atlas'])
+    expect(widgetRows()).toEqual(['Atlas'])
 
-    await act(async () => {
-      reply.resolve(null)
-      expect(await reorder).toBe(true)
-    })
-    expect(titles()).toEqual(['Cedar', 'Atlas', 'Birch'])
+    await pull(list('Birch', 'Atlas'), change('Birch', 'create'))
+    expect(rows()).toEqual(['Birch', 'Atlas'])
+    await act(async () => reply.resolve(null))
+    expect(widgetRows()).toEqual(['Birch', 'Atlas'])
+    expect(rows()).toEqual(['Birch', 'Atlas'])
   })
+
+  it.each([
+    { success: true, messages: [] },
+    { success: false, messages: ['Reorder refused'] }
+  ])(
+    'keeps pulled rows and reports late reorder failures separately (success: $success)',
+    async ({ success, messages }) => {
+      const feedback = vi.spyOn(toast, 'error')
+      const { pull } = await mountList()
+      const { result } = await act(async () => renderHook(() => useBookmarks()))
+      const titles = () => result.current.bookmarks.map((row) => row.itemTitle)
+      expect(titles()).toEqual(['Atlas', 'Birch'])
+
+      const reply = Promise.withResolvers<null>()
+      transport.invoke.mockReturnValueOnce(reply.promise)
+      const { reorder } = await act(async () => ({
+        reorder: result.current.reorderBookmarks(['bmk_note_Birch', 'bmk_note_Atlas'])
+      }))
+      expect(transport.invoke).toHaveBeenLastCalledWith('bookmarks_reorder', expect.anything())
+      await pull(list('Cedar', 'Atlas', 'Birch'), change('Cedar', 'create'))
+      expect(titles()).toEqual(['Cedar', 'Atlas', 'Birch'])
+
+      await act(async () => {
+        if (success) reply.resolve(null)
+        else reply.reject(new Error('Reorder refused'))
+        expect(await reorder).toBe(success)
+      })
+      expect(titles()).toEqual(['Cedar', 'Atlas', 'Birch'])
+      expect(result.current.error).toBeNull()
+      expect(feedback.mock.calls.map(([message]) => message)).toEqual(messages)
+    }
+  )
 
   it('keeps the outgoing vault intact while the next vault awaits reveal', async () => {
     const { rows, pull } = await mountList()
