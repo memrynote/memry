@@ -51,7 +51,7 @@ use serde::Deserialize;
 use serde_json::{Map, Value};
 
 use super::attachments::get;
-use super::records::{parse_clock, text};
+use super::records::{color_column, insert_color, parse_clock, text};
 use super::{SourceDb, TableStats, js_json};
 use crate::canvas::files::scene_sha256;
 use crate::canvas::scene_file::{
@@ -153,9 +153,9 @@ fn read(source: &Connection, vault: &Path) -> Result<Vec<Canvas>, ImportError> {
     let mut unnamed = None;
     let mut stmt = source
         .prepare(
-            "SELECT rowid, id, vault_id, title, file_path, folder, icon, owner_note_id, deleted_at,
+            &format!("SELECT rowid{}, id, vault_id, title, file_path, folder, icon, owner_note_id, deleted_at,
                     clock, last_synced_at
-               FROM canvases ORDER BY rowid",
+               FROM canvases ORDER BY rowid", color_column(source)?),
         )
         .map_err(|e| source_error(SourceDb::Data, e))?;
     let mut rows = stmt
@@ -219,6 +219,7 @@ fn read(source: &Connection, vault: &Path) -> Result<Vec<Canvas>, ImportError> {
         }
         payload.insert("folder".into(), Value::from(folder));
         payload.insert("icon".into(), Value::from(text(row, "icon")?));
+        insert_color(&mut payload, row)?;
         payload.insert(
             "ownerNoteId".into(),
             Value::from(text(row, "owner_note_id")?),

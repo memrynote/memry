@@ -37,6 +37,15 @@ fn the_full_pair_imports_with_every_check_and_only_once() {
             [],
         )
         .unwrap();
+    vault
+        .data_conn()
+        .execute_batch(
+            "UPDATE note_metadata SET icon_color = 'blue';
+         UPDATE folder_configs SET icon_color = 'emerald';
+         UPDATE canvas_folders SET icon_color = 'orange';
+         UPDATE canvases SET icon_color = 'future-ultraviolet';",
+        )
+        .unwrap();
     let hashes = || {
         (
             electron_hashes(&vault.pair.data),
@@ -73,6 +82,21 @@ fn the_full_pair_imports_with_every_check_and_only_once() {
         assert!(!ledger, "{name} carries no drizzle ledger");
     }
 
+    {
+        let core = Connection::open(vault.core().join(DATA_FILE)).unwrap();
+        for (kind, id, expected) in [
+            ("note", electron_full::NOTE, "blue"),
+            ("folder_config", "Projects", "emerald"),
+            ("canvas_folder", "cfolder-1", "orange"),
+            ("canvas", "canvas-1", "future-ultraviolet"),
+        ] {
+            let color: String = core.query_row(
+                "SELECT json_extract(payload, '$.iconColor') FROM sync_items WHERE item_type = ?1 AND item_id = ?2",
+                [kind, id], |row| row.get(0),
+            ).unwrap();
+            assert_eq!(color, expected, "{kind}");
+        }
+    }
     let installed = std::fs::read(vault.core().join(DATA_FILE)).unwrap();
     assert!(matches!(
         stage_vault_import(input(&vault)).unwrap(),

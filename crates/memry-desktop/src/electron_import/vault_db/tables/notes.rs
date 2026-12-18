@@ -20,7 +20,7 @@ use serde_json::{Map, Value};
 
 use super::js_json;
 use super::note_file::{journal_fields, note_fields};
-use super::records::{malformed, parse_clock, records, text};
+use super::records::{color_column, insert_color, malformed, parse_clock, records, text};
 use super::row_dumps::{column, json_column, synced_at};
 use super::{SourceDb, TableStats};
 use crate::electron_import::vault_db::source::source_error;
@@ -51,9 +51,12 @@ pub fn note_metadata(ctx: &mut TableCtx<'_>) -> Result<TableStats, ImportError> 
     let mut strays = 0u64;
     let mut stats = records(
         ctx,
-        "SELECT rowid, id, path, title, emoji, file_type, mime_type, file_size, attachment_id, \
+        &format!(
+            "SELECT rowid{}, id, path, title, emoji, file_type, mime_type, file_size, attachment_id, \
          attachment_references, local_only, journal_date, clock, synced_at, created_at, \
          modified_at FROM note_metadata",
+            color_column(data)?
+        ),
         |row, rowid| {
             let local_only = match column(row, "local_only", TABLE, rowid)? {
                 Value::Number(n) => n.as_i64() != Some(0),
@@ -158,6 +161,7 @@ fn binary_payload(
     let mut payload = Map::new();
     payload.insert("title".into(), Value::from(note.title.clone()));
     payload.insert("emoji".into(), column(row, "emoji", TABLE, rowid)?);
+    insert_color(&mut payload, row)?;
     payload.insert("fileType".into(), Value::from(note.file_type.clone()));
     payload.insert("mimeType".into(), column(row, "mime_type", TABLE, rowid)?);
     payload.insert(
@@ -201,6 +205,7 @@ fn note_payload(
         Value::from(pinned_tags(index, &note.id)?),
     );
     payload.insert("emoji".into(), column(row, "emoji", TABLE, rowid)?);
+    insert_color(&mut payload, row)?;
     payload.insert("fileType".into(), Value::from(note.file_type.clone()));
     payload.insert("folderPath".into(), folder_path(&note.path));
     // `cached.attachmentReferences?.length`: a list with items.
