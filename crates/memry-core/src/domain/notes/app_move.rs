@@ -47,7 +47,7 @@ use serde::{Deserialize, Serialize};
 use super::failed;
 use super::identity::{folder_of, follow, live_place, owe_in, settle_place};
 use crate::api::errors::StorageError;
-use crate::domain::{folders, note_files, note_positions};
+use crate::domain::{folders, note_files, note_positions, note_pulled_marks};
 use crate::storage::nested_tx;
 use crate::sync::attachments::store::files;
 
@@ -442,6 +442,9 @@ pub fn moved_by_app(
     })?;
     if carry_file {
         files::move_record(&tx, note_id, old, new, now_ms)?;
+        if let Some(pulled) = placement.pulled {
+            note_pulled_marks::settle_pulled(&tx, note_id, pulled.pulls)?;
+        }
     }
     tx.commit().map_err(failed)
 }

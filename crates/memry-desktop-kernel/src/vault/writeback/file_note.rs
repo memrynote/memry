@@ -50,7 +50,10 @@ impl Pass {
         let id = row.note_id.as_str();
         let old = row.path.as_str();
         let kept = Outcome::Kept(Keep::NotMarkdown);
-        let Some(before) = held.and_then(|mark| mark.title_before.as_deref()) else {
+        let Some(mark) = held else {
+            return kept;
+        };
+        let Some(before) = mark.title_before.as_deref() else {
             self.forget_pulled(id, held);
             return kept;
         };
@@ -91,10 +94,17 @@ impl Pass {
             Err(error) => return Outcome::Failed(format!("file note placement: {error}")),
             Ok(Some(attachment)) => attachment,
         };
-        if let Err(why) = self.place(lane, row, folder, Some(&title), Some(&attachment)) {
-            return Outcome::Failed(why);
+        let pulled = app_move::PulledFile {
+            title: &title,
+            attachment: &attachment,
+            pulls: mark.pulls,
+        };
+        match self.place(lane, row, folder, None, Some(pulled)) {
+            // A committed move already settled its mark. A new pull can restart at one.
+            Ok(Some(_)) => {}
+            Ok(None) => self.forget_pulled(id, held),
+            Err(why) => return Outcome::Failed(why),
         }
-        self.forget_pulled(id, held);
         kept
     }
 

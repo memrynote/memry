@@ -219,20 +219,14 @@ impl Pass {
         row: &NoteFile,
         folder: &str,
         rename: Option<&str>,
-        attachment: Option<&str>,
+        pulled: Option<PulledFile<'_>>,
     ) -> Result<Option<String>, String> {
         let root = self.root.as_path();
         let note_id = row.note_id.as_str();
         let old = row.path.as_str();
         let (old_folder, name) = old.rsplit_once('/').unwrap_or(("", old));
+        let rename = pulled.map(|file| file.title).or(rename);
         let new_name = rename.map_or_else(|| name.to_owned(), |title| name_for(name, title));
-        let target = plain_folder(folder)
-            .and_then(|folder| free_target(lane, root, note_id, old, &folder, &new_name));
-        let new = match target {
-            Ok(new) if new == old => return Ok(None),
-            Ok(new) => new,
-            Err(error) => return Ok(kept_in_place(note_id, error)),
-        };
         let binary = row.file_type != FileType::Markdown.as_str();
         let refused = |why: String| {
             if binary {
@@ -240,6 +234,13 @@ impl Pass {
             } else {
                 Ok(kept_in_place(note_id, why))
             }
+        };
+        let target = plain_folder(folder)
+            .and_then(|folder| free_target(lane, root, note_id, old, &folder, &new_name));
+        let new = match target {
+            Ok(new) if new == old => return Ok(None),
+            Ok(new) => new,
+            Err(error) => return refused(error.to_string()),
         };
         let config = match read_vault_config_strict(root) {
             Ok(config) => config,
@@ -274,9 +275,7 @@ impl Pass {
             hash: row.file_hash.as_deref().filter(|_| !binary),
         };
         let mut placement = moved.at(root);
-        placement.pulled = rename
-            .zip(attachment)
-            .map(|(title, attachment)| PulledFile { title, attachment });
+        placement.pulled = pulled;
         file.forward(lane, &writer, note_id, placement, &self.vault)
             .map_err(|error| format!("the note's file did not move: {error}"))?;
         if let Err(error) = lane.move_by_app(&writer, note_id, placement) {

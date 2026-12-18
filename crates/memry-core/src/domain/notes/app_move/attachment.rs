@@ -4,6 +4,7 @@ use rusqlite::Connection;
 
 use super::{AppMoved, folder_of, live_place};
 use crate::api::errors::StorageError;
+use crate::domain::note_pulled_marks;
 use crate::sync::attachments::records;
 use crate::sync::attachments::store::{files, upload_queue};
 
@@ -40,6 +41,7 @@ pub struct Placement<'a> {
 pub struct PulledFile<'a> {
     pub title: &'a str,
     pub attachment: &'a str,
+    pub pulls: i64,
 }
 
 impl<'a> AppMoved<'a> {
@@ -91,7 +93,9 @@ impl Placement<'_> {
         }
         let recorded = files::recorded_id(conn, note_id, old)?;
         if let Some(expected) = self.pulled {
-            if recorded.as_deref() != Some(expected.attachment)
+            if note_pulled_marks::pulled_mark(conn, note_id)?.map(|mark| mark.pulls)
+                != Some(expected.pulls)
+                || recorded.as_deref() != Some(expected.attachment)
                 || !live_place(conn, note_id)?.is_some_and(|(title, folder)| {
                     title == expected.title && folder.as_deref().unwrap_or("") == folder_of(new)
                 })

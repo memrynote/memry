@@ -51,7 +51,7 @@ use unicode_normalization::UnicodeNormalization;
 use super::config::{VaultConfig, read_vault_config_strict};
 use super::consumer::identity::{IdentityCtx, NoteIdentity};
 use super::consumer::rows::Lane;
-use super::file_move::{FileMove, FileMoveError};
+use super::file_move::{FileMove, FileMoveError, is_respelling};
 use super::journal_format::JournalDays;
 use super::notices::Listed;
 use super::path_key::folded_key;
@@ -487,16 +487,26 @@ fn settle(
                         files::holds_recorded(conn, note_id, old, Some(&metadata))
                     })
                     .map_err(|error| error.to_string())?;
-                if matches != Some(true)
-                    || !matches!(resolve_vault_file(ctx.root, old), Ok(Resolution::Missing))
-                {
+                if matches != Some(true) {
                     return Err(error.to_string());
                 }
+                let source = on_disk(ctx.root, new);
+                let target = on_disk(ctx.root, old);
+                let case_only = match resolve_vault_file(ctx.root, old) {
+                    Ok(Resolution::Missing) => false,
+                    Ok(Resolution::Inside(_))
+                        if folded_key(old) == folded_key(new)
+                            && is_respelling(&source, &target) =>
+                    {
+                        true
+                    }
+                    _ => return Err(error.to_string()),
+                };
                 FileMove {
-                    source: &on_disk(ctx.root, new),
-                    target: &on_disk(ctx.root, old),
+                    source: &source,
+                    target: &target,
                     source_rel: new,
-                    case_only: false,
+                    case_only,
                 }
                 .run(&EchoGuard::default())
                 .map_err(|error| error.to_string())?;

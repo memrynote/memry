@@ -2,6 +2,10 @@
 //! before its pass, a pass settles only the pull it read, and a mark whose tries are spent keeps
 //! the title its file carries until the next pull.
 
+use memry_core::domain::notes::app_move::PulledFile;
+use memry_core::domain::notes::binary_files::BinaryFile;
+use memry_core::domain::notes::identity::Adopted;
+use memry_core::sync::attachments::records;
 use memry_core::sync::attachments::store::{files, upload_queue};
 
 use super::*;
@@ -191,19 +195,38 @@ fn pulled_pdf() -> (Fixture, String) {
 
 fn pulled_pdf_at(path: &str) -> (Fixture, String) {
     let f = fixture();
-    let folder = path.rsplit_once('/').map(|(folder, _)| folder.to_owned());
-    let id = f.writer.create("Receipt".into(), folder).unwrap();
+    let file = BinaryFile {
+        title: "Receipt",
+        folder_path: path.rsplit_once('/').map(|(folder, _)| folder),
+        file_type: "pdf",
+        mime_type: Some("application/pdf"),
+        created_ms: 1,
+        modified_ms: 1,
+        electron_db_beside: false,
+    };
+    let Adopted::Created(id) = f.writer.adopt_binary_file(file).unwrap() else {
+        panic!("expected a new PDF note");
+    };
     f.write(path, "%PDF-1.4\n");
     f.record_as(&id, path, FileType::Pdf, None);
-    f.sql(
-        "UPDATE notes SET file_type = 'pdf', attachment_id = 'own' WHERE id = ?1",
-        &id,
-    );
     let metadata = std::fs::metadata(f.root.join(path)).unwrap();
     let stamp = files::stamp(&metadata).unwrap();
     f.vault
         .db_handle()
-        .call_blocking(|conn| files::record(conn, &id, path, "own", Some(&stamp), 1))
+        .call_blocking(|conn| {
+            let own = records::own_file(conn, &id, path)?.unwrap();
+            records::record_uploaded(
+                conn,
+                &id,
+                path,
+                path,
+                "own",
+                Some(&own),
+                Some(&stamp),
+                "device-a",
+                2,
+            )
+        })
         .unwrap();
     mark(&f, &id, Some("Scan"));
     (f, id)
@@ -229,9 +252,12 @@ fn a_reverse_pull_before_replay_uses_the_committed_binary_name() {
         // Stop exactly where place_landed_file regains control after the move commits.
         let mut lane = f.rows.lane_of(f.pass.session).unwrap();
         let row = lane.files().by_id(&id).unwrap().unwrap();
-        let moved = f
-            .pass
-            .place(&mut lane, &row, "", Some(&title), Some(&attachment));
+        let pulled = PulledFile {
+            title: &title,
+            attachment: &attachment,
+            pulls: f.pass.held_mark(&id).unwrap().unwrap().pulls,
+        };
+        let moved = f.pass.place(&mut lane, &row, "", None, Some(pulled));
         assert_eq!(moved.unwrap().as_deref(), Some("Receipt.pdf"));
     }
     check_pdf(&f, &id, "Receipt.pdf");
