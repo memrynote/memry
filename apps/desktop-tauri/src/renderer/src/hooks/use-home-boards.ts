@@ -7,6 +7,7 @@ import {
   type QueryClient
 } from '@tanstack/react-query'
 import type { HomePage, WidgetInstance } from '@memry/contracts/home-page-api'
+import { useVaultScope } from '@/contexts/vault-scope'
 import { createLogger } from '@/lib/logger'
 import { trackTelemetry } from '@/lib/telemetry'
 import { homePagesService, onHomePagesChanged } from '@/services/home-pages-service'
@@ -73,6 +74,7 @@ const settled = (write: Promise<unknown>): Promise<void> =>
 
 export function useHomeBoards() {
   const qc = useQueryClient()
+  const vaultPath = useVaultScope()
   const {
     data: boards = [],
     isLoading,
@@ -176,7 +178,8 @@ export function useHomeBoards() {
     isLoading,
     isSuccess,
     seedBoard: async (name: string, widgets: WidgetInstance[]): Promise<string | null> => {
-      const id = await homePagesService.seedIfEmpty(name, widgets)
+      if (!vaultPath) throw new Error('Cannot seed Home outside a vault workspace')
+      const id = await homePagesService.seedIfEmpty(vaultPath, name, widgets)
       // A peer or another pane may have won without our listener seeing the event.
       void invalidate()
       if (id) {

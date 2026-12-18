@@ -74,8 +74,12 @@ export const homePagesService = {
   },
   create: async (input: HomePageCreateInput): Promise<HomePage> =>
     toPage(await commands.homePagesCreate({ ...input, widgets: toWidgets(input.widgets) })),
-  seedIfEmpty: (name: string, widgets: WidgetInstance[]): Promise<string | null> =>
-    commands.homePagesSeedIfEmpty(name, toWidgets(widgets) ?? []),
+  seedIfEmpty: (
+    vaultPath: string,
+    name: string,
+    widgets: WidgetInstance[]
+  ): Promise<string | null> =>
+    commands.homePagesSeedIfEmpty(vaultPath, name, toWidgets(widgets) ?? []),
   update: async (input: HomePageUpdateInput): Promise<HomePage> =>
     toPage(await commands.homePagesUpdate({ ...input, widgets: toWidgets(input.widgets) })),
   delete: async (id: string): Promise<{ success: boolean }> => ({

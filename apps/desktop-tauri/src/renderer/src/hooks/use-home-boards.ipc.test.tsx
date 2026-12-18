@@ -7,8 +7,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { HomePageView, SyncedItem, SyncItemSyncedEvent } from '../../../generated/bindings'
 import { HomeTabTitleSync } from '@/components/tabs/home-tab-title-sync'
 import { TabProvider, useTabs } from '@/contexts/tabs/context'
+import { VaultScopeProvider } from '@/contexts/vault-scope'
+import { holdVaultReveal, resetVaultSwitchState } from '@/lib/vault-switch-state'
 import HomePage from '@/pages/home'
 import { useHomeBoards } from './use-home-boards'
+import { useVault } from './use-vault'
 
 // The renderer suite normally replaces the generated bindings in its shared setup.
 vi.hoisted(() => vi.resetModules())
@@ -24,12 +27,15 @@ const seedCommand = 'home_pages_seed_if_empty'
 const first = { id: 'b1', name: 'Home', position: 0, widgets: [] } satisfies HomePageView
 const second = { id: 'b2', name: 'Work', position: 1, widgets: [] } satisfies HomePageView
 
-const settings = vi.hoisted((): { lastSyncAt: number | null; home: boolean } => ({
-  lastSyncAt: null,
-  home: true
-}))
+const settings = vi.hoisted(
+  (): { lastSyncAt: number | null; home: boolean; signedIn: boolean } => ({
+    signedIn: true,
+    lastSyncAt: null,
+    home: true
+  })
+)
 vi.mock('@/contexts/auth-context', () => ({
-  useAuth: () => ({ state: { status: 'authenticated' } })
+  useAuth: () => ({ state: { status: settings.signedIn ? 'authenticated' : 'unauthenticated' } })
 }))
 vi.mock('@/contexts/sync-context', () => ({
   useSync: () => ({ state: { status: 'idle', lastSyncAt: settings.lastSyncAt } })
@@ -51,6 +57,7 @@ beforeEach(() => {
   listBoards = () => boards
   settings.lastSyncAt = null
   settings.home = true
+  settings.signedIn = true
   pullReady = Promise.resolve()
   vi.mocked(core.invoke)
     .mockReset()
@@ -118,12 +125,14 @@ function mountHome(split = false) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   const tree = (home: boolean) => (
     <QueryClientProvider client={client}>
-      <TabProvider>
-        {home && <HomePage />}
-        {home && split && <HomePage />}
-        <HomeTabTitleSync />
-        <HomeTitle />
-      </TabProvider>
+      <VaultScopeProvider vaultPath="/vault/a">
+        <TabProvider>
+          {home && <HomePage />}
+          {home && split && <HomePage />}
+          <HomeTabTitleSync />
+          <HomeTitle />
+        </TabProvider>
+      </VaultScopeProvider>
     </QueryClientProvider>
   )
   const view = render(tree(true))
@@ -211,6 +220,62 @@ describe('mounted Home boards at the renderer IPC boundary', () => {
       expect(Boolean(screen.queryByTestId('home-page'))).toBe(enabled)
     }
   )
+
+  it('keeps the leaving workspace on a retry released before the pager reveals B', async () => {
+    settings.signedIn = false
+    const ready = Promise.withResolvers<void>()
+    pullReady = ready.promise
+    const retry = Promise.withResolvers<HomePageView[]>()
+    let path = '/vault/a'
+    boards = []
+    vi.mocked(core.invoke).mockImplementation(async (cmd) => {
+      if (cmd === 'vault_get_status') return { isOpen: true, path, revision: 1 }
+      if (cmd === 'vault_get_config') return {}
+      if (cmd === 'vault_switch') {
+        path = '/vault/b'
+        emit('vault-status-changed-event', { isOpen: true, path, revision: 2 })
+        return { success: true, vault: null }
+      }
+      if (cmd === 'home_pages_list') return listBoards()
+      if (cmd === seedCommand) throw new Error('write refused')
+      throw new Error(`Unexpected command: ${cmd}`)
+    })
+    const { result } = renderHook(useVault)
+    await waitFor(() => expect(result.current.vaultPath).toBe('/vault/a'))
+    mountHome()
+    await waitFor(() => expect(commandsCalled(seedCommand)).toHaveLength(1))
+    // Listener catch-up publishes a fresh empty list, then Home rechecks directly.
+    const recheck = vi.fn(() => retry.promise)
+    listBoards = () => {
+      listBoards = recheck
+      return []
+    }
+    await act(async () => ready.resolve())
+    await waitFor(() => expect(recheck).toHaveBeenCalledOnce())
+
+    expect(commandsCalled(seedCommand)).toHaveLength(1)
+    const release = holdVaultReveal()
+    try {
+      await act(async () => {
+        expect((await result.current.switchVault('/vault/b', { direction: 'next' })).success).toBe(
+          true
+        )
+      })
+      expect(path).toBe('/vault/b')
+      expect(result.current.vaultPath).toBe('/vault/a')
+      await act(async () => retry.resolve([]))
+      expect(commandsCalled(seedCommand).map(([, args]) => args)).toMatchObject([
+        { vaultPath: '/vault/a' },
+        { vaultPath: '/vault/a' }
+      ])
+    } finally {
+      act(() => {
+        release()
+        resetVaultSwitchState()
+      })
+    }
+    expect(result.current.vaultPath).toBe('/vault/b')
+  })
 
   it.each(['preflight', 'write'])(
     'retries a failed seed %s only after a successful empty refresh without remounting',
