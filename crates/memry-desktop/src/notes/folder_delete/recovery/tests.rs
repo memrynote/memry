@@ -1,13 +1,22 @@
+use std::cell::Cell;
 use std::fs;
 
-use super::*;
+use memry_core::api::auth::LocalDevice;
 
-fn fixture() -> (tempfile::TempDir, FolderRecovery) {
+use super::*;
+use crate::session::{HeadlessDomainOpen, open_headless_domain};
+
+fn vault() -> (tempfile::TempDir, PathBuf) {
     let tmp = tempfile::tempdir().unwrap();
     let root = tmp.path().canonicalize().unwrap();
     fs::create_dir(root.join(".memry")).unwrap();
     fs::create_dir_all(root.join("Projects/Work")).unwrap();
     fs::write(root.join("Projects/Work/data.bin"), b"original").unwrap();
+    (tmp, root)
+}
+
+fn fixture() -> (tempfile::TempDir, FolderRecovery) {
+    let (tmp, root) = vault();
     let vault_root = vault_root(&root).unwrap();
     let parent = directory(&vault_root, "Projects").unwrap();
     let source = directory(&parent, "Work").unwrap();
@@ -45,6 +54,47 @@ fn source_swapped_after_preflight_is_never_confirmed_or_blindly_restored() {
     assert!(!original.exists());
     assert_eq!(fs::read(path.join("data.bin")).unwrap(), b"not authorized");
     assert_eq!(fs::read(parked.join("data.bin")).unwrap(), b"original");
+}
+
+thread_local! {
+    static SWAP_ON_ROLLBACK: Cell<bool> = const { Cell::new(false) };
+}
+
+pub(super) fn edit_before_verification(staged: &StagedMove<'_>) {
+    if SWAP_ON_ROLLBACK.get() {
+        fs::write(staged.path().join("late.bin"), b"late edit").unwrap();
+    }
+}
+
+pub(super) fn swap_before_rollback(staged: &StagedMove<'_>) {
+    if SWAP_ON_ROLLBACK.replace(false) {
+        let path = staged.path();
+        fs::rename(&path, staged.receipt.root.join(".parked")).unwrap();
+        fs::create_dir(&path).unwrap();
+        fs::write(path.join("data.bin"), b"replacement").unwrap();
+    }
+}
+
+#[test]
+fn rollback_source_swapped_after_check_reports_the_displaced_entry() {
+    let (_tmp, root) = vault();
+    let device = LocalDevice::from_public_key(&[7; 32]).unwrap();
+    let HeadlessDomainOpen::Opened(domain) = open_headless_domain(&root, device).unwrap() else {
+        panic!("could not open the disposable vault");
+    };
+    let plan = FolderRecovery::inspect(&domain.open, "Projects/Work").unwrap();
+    SWAP_ON_ROLLBACK.set(true);
+    let result = plan.confirm(&domain.open);
+
+    let parked = root.join(".parked");
+    assert_eq!(fs::read(parked.join("data.bin")).unwrap(), b"original");
+    assert_eq!(fs::read(parked.join("late.bin")).unwrap(), b"late edit");
+    let live = root.join("Projects/Work");
+    assert_eq!(fs::read(live.join("data.bin")).unwrap(), b"replacement");
+    let Err(FolderRecoveryError::Displaced { path }) = result else {
+        panic!("rollback moved the replacement without reporting its location: {result:?}");
+    };
+    assert_eq!(path, live);
 }
 
 #[test]

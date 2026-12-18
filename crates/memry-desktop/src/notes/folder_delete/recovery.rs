@@ -58,7 +58,7 @@ pub enum FolderRecoveryError {
     },
     /// An unapproved entry was observed after rename at this verified pathname. This is not the
     /// authorized tree or proof that the observed entry was the one renamed. It may be a link.
-    #[error("an unapproved entry was observed in the recovery slot")]
+    #[error("an unapproved entry was observed after the folder rename")]
     Displaced { path: PathBuf },
     /// Neither restoration nor the expected recovery location could be verified. No path may
     /// be offered to the user as a verified location, and no delete may be settled.
@@ -119,6 +119,8 @@ impl FolderRecovery {
     pub fn confirm(self, open: &OpenVault) -> Result<PathBuf, FolderRecoveryError> {
         self.recheck(open)?;
         let moved = self.stage()?;
+        #[cfg(test)]
+        tests::edit_before_verification(&moved);
         let checked = moved.verify_contents();
         moved.finish(checked)
     }
@@ -205,12 +207,7 @@ impl<'a> ReadyMove<'a> {
                 return Ok(true);
             }
             let live = statat(staged.live_slot()?, name, AtFlags::SYMLINK_NOFOLLOW)?;
-            if observed.st_dev == live.st_dev
-                && observed.st_ino == live.st_ino
-                && observed.st_mode == live.st_mode
-                && observed.st_ctime == live.st_ctime
-                && observed.st_ctime_nsec == live.st_ctime_nsec
-            {
+            if same_entry(&observed, &live) {
                 return Ok(false);
             }
             Err(changed())
@@ -227,6 +224,19 @@ impl<'a> ReadyMove<'a> {
             }),
         }
     }
+}
+
+fn same_entry(observed: &rustix::fs::Stat, live: &rustix::fs::Stat) -> bool {
+    observed.st_dev == live.st_dev
+        && observed.st_ino == live.st_ino
+        && observed.st_mode == live.st_mode
+        && observed.st_ctime == live.st_ctime
+        && observed.st_ctime_nsec == live.st_ctime_nsec
+}
+
+enum Rollback {
+    Restored,
+    Displaced,
 }
 
 struct StagedMove<'a> {
@@ -303,7 +313,10 @@ impl StagedMove<'_> {
             Err(error) => error,
         };
         match self.rollback() {
-            Ok(()) => Err(why.into()),
+            Ok(Rollback::Restored) => Err(why.into()),
+            Ok(Rollback::Displaced) => Err(FolderRecoveryError::Displaced {
+                path: self.receipt.root.join(&self.receipt.folder),
+            }),
             Err(rollback) => Err(match self.retained_path() {
                 Ok(path) => FolderRecoveryError::Retained {
                     path,
@@ -319,11 +332,13 @@ impl StagedMove<'_> {
         }
     }
 
-    fn rollback(&self) -> io::Result<()> {
+    fn rollback(&self) -> io::Result<Rollback> {
         if !same(&self.receipt.source, &directory(&self.slot, self.name)?)? {
             return Err(changed());
         }
         let parent = self.receipt.live_parent()?;
+        #[cfg(test)]
+        tests::swap_before_rollback(self);
         renameat_with(
             &self.slot,
             self.name,
@@ -331,13 +346,23 @@ impl StagedMove<'_> {
             self.name,
             RenameFlags::NOREPLACE,
         )?;
+        // NOREPLACE guards the destination, not the entry taken from the slot.
+        let observed = statat(&parent, self.name, AtFlags::SYMLINK_NOFOLLOW)?;
         parent.sync_all()?;
         self.slot.sync_all()?;
         let live_parent = self.receipt.live_parent()?;
+        let live = statat(&live_parent, self.name, AtFlags::SYMLINK_NOFOLLOW)?;
+        if !same_entry(&observed, &live) {
+            return Err(changed());
+        }
+        let source = fstat(&self.receipt.source)?;
+        if live.st_dev != source.st_dev || live.st_ino != source.st_ino {
+            return Ok(Rollback::Displaced);
+        }
         if !same(&self.receipt.source, &directory(&live_parent, self.name)?)? {
             return Err(changed());
         }
-        Ok(())
+        Ok(Rollback::Restored)
     }
 }
 
