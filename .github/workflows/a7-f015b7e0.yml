@@ -1,0 +1,88 @@
+name: A7 pinned two-device proof
+on:
+  push:
+    branches: ['proof/a7-f015b7e0-avtmjlmc']
+permissions:
+  contents: read
+jobs:
+  pair:
+    if: github.repository == 'memrynote/memry' && github.event.deleted == false && github.ref_name != github.event.repository.default_branch
+    runs-on: ubuntu-22.04
+    timeout-minutes: 135
+    env:
+      PIN: f015b7e0ca0e5aa46adc3e145673a1dbcc5166f9
+      CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER: clang
+      CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS: -C link-arg=-fuse-ld=mold
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_INCREMENTAL: '0'
+      RUSTUP_TOOLCHAIN: '1.98.1'
+      MEMRY_ENV: development
+      SYNC_SERVER_URL: http://127.0.0.1:1
+      VITE_MEMRY_DEV_API_PROXY: '1'
+      VITE_MEMRY_E2E: '1'
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Frozen candidate
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ env.PIN }}
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/marketing/**
+      - name: Proof inputs at event commit
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ github.sha }}
+          path: a7-input
+          fetch-depth: 2
+          persist-credentials: false
+          sparse-checkout: .github/a7
+      - name: Require one proof commit directly on the pin
+        run: |
+          test "$(git rev-parse HEAD)" = "$PIN"
+          test "$(git rev-parse 'HEAD^{tree}')" = 2b095696d36859ccb7f441cd64e48b50376db470
+          cd a7-input
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git show -s --format=%P HEAD)" = "$PIN"
+          git diff --exit-code --quiet "$PIN" HEAD -- . ':!.github/a7/' ':!.github/workflows/a7-f015b7e0.yml'
+      - uses: ./.github/actions/free-disk
+      - uses: ./.github/actions/setup-pnpm
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - name: Public build inputs
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libwebkit2gtk-4.1-dev libsoup-3.0-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev libxdo-dev libsecret-1-dev libfontconfig1-dev patchelf xvfb xauth gnome-keyring dbus-x11 python3-gi iproute2
+          rustup toolchain install 1.98.1 --profile minimal
+          pnpm install --frozen-lockfile --ignore-scripts --filter . --filter '@memry/desktop-tauri...' --filter '@memry/sync-server...'
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: mold
+      - name: Build and package driver app
+        run: |
+          git diff --exit-code --quiet HEAD
+          node scripts/release/version-config.mjs 2026.1218.1 "$RUNNER_TEMP/version.conf.json"
+          pnpm --filter @memry/desktop-tauri exec tauri build --debug --no-bundle --features e2e --config src-tauri/tauri.e2e.conf.json --config "$RUNNER_TEMP/version.conf.json" --target x86_64-unknown-linux-gnu
+          (cd crates && cargo build --locked -p memry-ml-worker --bin memry-ml-worker --no-default-features --features pdf --target x86_64-unknown-linux-gnu)
+          node scripts/fetch-pdfium.mjs --target linux-x64
+          git diff --exit-code --quiet HEAD -- crates/Cargo.lock pnpm-lock.yaml
+          pkg="$RUNNER_TEMP/a7-pkg"
+          mkdir -p "$pkg/resources"
+          cp crates/target/x86_64-unknown-linux-gnu/debug/{memrynote,memry-ml-worker} "$pkg/"
+          cp -R apps/desktop-tauri/src-tauri/resources/{pdfium,tessdata} "$pkg/resources/"
+          grep -aqF '2026.1218.1' "$pkg/memrynote"
+          tar -C "$pkg" -cf "$RUNNER_TEMP/a7-linux-x64.tar" .
+      - name: Frozen harness type gate
+        run: |
+          cp a7-input/.github/a7/*.ts apps/desktop-tauri/e2e/specs/two-device/
+          cd apps/desktop-tauri
+          node ../../scripts/typecheck.mjs tsconfig.e2e.json
+      - name: Isolated A and B
+        timeout-minutes: 25
+        run: |
+          bash a7-input/.github/a7/run.sh
