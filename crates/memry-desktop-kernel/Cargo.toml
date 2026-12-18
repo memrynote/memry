@@ -169,6 +169,7 @@ comrak = { version = "=0.57.0", default-features = false }
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
+rustix = { version = "1.1.4", features = ["fs"] }
 # Copies a replaced file's extended attributes (Finder tags, quarantine) onto its successor.
 xattr = "1.6"
 
