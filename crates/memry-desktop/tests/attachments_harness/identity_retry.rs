@@ -1,6 +1,7 @@
 //! A pull after Indexed but before the last open-walk identity retry (#6179).
 //! Neither the pull's write-backs nor the PDF's eager placement may be left racing the retry.
 
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
 use std::sync::{Arc, Mutex};
@@ -8,6 +9,7 @@ use std::sync::{Arc, Mutex};
 use memry_core::crdt::body_edit::BlockEdit;
 use memry_core::sync::attachments::store::{files as attachments, upload_queue};
 use memry_core::sync::driver::{ApplyObserver, AttachmentDownload};
+use memry_core::sync::state::SyncState;
 use memry_desktop::notes::identity::NotesIdentity;
 use memry_desktop::vault::consumer::Applied;
 use memry_desktop::vault::consumer::identity::{
@@ -19,7 +21,7 @@ use rusqlite::trace::{TraceEvent, TraceEventCodes};
 use tokio::sync::{Notify, Semaphore};
 use tokio::time::timeout;
 
-use super::{FILE, FOLDER, Fresh, PassTrigger, a_creates_a_pdf_note};
+use super::{FILE, FOLDER, Fresh, PassTrigger, a_creates_a_pdf_note, files_under};
 use crate::device_key::without_device_key;
 use crate::replace::NOTE;
 use crate::vault_env::{WAIT, env, indexed};
@@ -198,8 +200,14 @@ async fn pull_pair(retry: bool) {
         .await
         .expect("an unpaused pass");
     assert!(
-        report.error().is_none() && !report.pull.refused,
-        "B: {report:?}"
+        report.error().is_none()
+            && report.final_state == SyncState::Idle
+            && report.pull.pages > 0
+            && report.pull.applied >= 2
+            && !report.pull.refused
+            && !report.pull.has_more
+            && !report.bodies_left,
+        "B did not finish pulling both notes: {report:?}"
     );
     let requested = requests.count.load(Ordering::Relaxed);
     assert!(requested > 0, "the pull requested the PDF's own file");
@@ -313,4 +321,43 @@ async fn pull_pair(retry: bool) {
         keep.note_id
     );
     assert_eq!(b.env.read("Keep.md"), "untouched\n");
+
+    let expected = [
+        (keep.note_id.as_str(), "Keep.md"),
+        (local.note_id.as_str(), LOCAL),
+        (id.as_str(), MARKDOWN),
+        (NOTE, FILE),
+    ];
+    assert_eq!(
+        b.env.rows(),
+        expected.map(|(note, path)| (note.to_owned(), path.to_owned())),
+        "exactly one file row per note"
+    );
+    let mut ids = expected.map(|(note, _)| note);
+    ids.sort_unstable();
+    let live = db
+        .read_blocking(|conn| {
+            let mut query = conn
+                .prepare("SELECT id FROM notes WHERE deleted_at IS NULL ORDER BY id")
+                .unwrap();
+            Ok(query
+                .query_map([], |row| row.get::<_, String>(0))
+                .unwrap()
+                .collect::<Result<Vec<_>, _>>()
+                .unwrap())
+        })
+        .unwrap();
+    assert_eq!(live, ids, "no extra unfiled notes");
+
+    let mut disk: Vec<_> = files_under(&b.env.vault)
+        .into_iter()
+        .map(PathBuf::from)
+        .filter(|path| !path.starts_with(b.env.vault.join(".memry")))
+        .collect();
+    disk.sort();
+    assert_eq!(
+        disk,
+        expected.map(|(_, path)| b.env.vault.join(path)),
+        "no numbered copies or stray files"
+    );
 }

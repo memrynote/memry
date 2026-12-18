@@ -302,7 +302,14 @@ impl Run {
         let stopped = || self.stopped();
         let lane = (self.applier.rows).lane_owed(self.applier.session, "the walk's mark", &stopped);
         if let Ok(lane) = lane {
-            lane.set_walked(self.walk_clean && self.retries.owes_no_file());
+            let walked = self.walk_clean && self.retries.owes_no_file();
+            let finished = walked && !self.applier.rows.walked(&self.applier.vault);
+            lane.set_walked(walked);
+            drop(lane);
+            // The open reconcile already ran while the last identity was still owed.
+            if finished && let Some(writeback) = &self.applier.writeback {
+                writeback.schedule_unfiled_pulls(&self.applier.vault.note_files(), &stopped);
+            }
         }
     }
 
