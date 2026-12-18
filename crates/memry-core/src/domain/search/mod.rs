@@ -419,23 +419,34 @@ fn note_kind(data: &Connection, id: &str) -> Result<Option<HitKind>, StorageErro
         if !is_live(data, "note", id)? {
             return Ok(None);
         }
-        let (emoji, icon_color, folder_path) = data
+        let (emoji, folder_path) = data
             .query_row(
-                "SELECT n.emoji, ic.icon_color, n.folder_path FROM notes n \
-                 LEFT JOIN item_icon_colors ic ON ic.item_type = 'note' AND ic.item_id = n.id \
-                 WHERE n.id = ?1",
+                "SELECT emoji, folder_path FROM notes WHERE id = ?1",
                 params![id],
                 |row| {
                     Ok((
                         row.get::<_, Option<String>>(0)?,
                         row.get::<_, Option<String>>(1)?,
-                        row.get::<_, Option<String>>(2)?,
                     ))
                 },
             )
             .optional()
             .map_err(failed)?
             .unwrap_or_default();
+        let icon_color = match data.query_row(
+            "SELECT icon_color FROM item_icon_colors WHERE item_type = 'note' AND item_id = ?1",
+            params![id],
+            |row| row.get::<_, String>(0),
+        ) {
+            Ok(color) => Some(color),
+            Err(rusqlite::Error::QueryReturnedNoRows) => None,
+            Err(rusqlite::Error::SqliteFailure(_, Some(ref msg)))
+                if msg.contains("no such table") =>
+            {
+                None
+            }
+            Err(error) => return Err(failed(error)),
+        };
         let present = |value: Option<String>| value.filter(|value| !value.is_empty());
         return Ok(Some(HitKind::Note {
             emoji: present(emoji),
