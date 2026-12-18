@@ -225,6 +225,7 @@ fn exported_html_matches_electron() {
             title: note["title"].as_str().expect("title"),
             content: note["content"].as_str().expect("content"),
             icon: note["emoji"].as_str(),
+            icon_color: None,
             tags: &tags,
             created: date(&note["created"]),
             modified: date(&note["modified"]),

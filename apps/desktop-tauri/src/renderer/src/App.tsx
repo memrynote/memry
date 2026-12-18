@@ -132,6 +132,7 @@ import { useAgentMcpDesktopApiResponder } from '@/agent-mcp/desktop-api-handler'
 import { useAgentMcpCanvasWriteResponder } from '@/agent-mcp/canvas-write-handler'
 import { CanvasTabTitleSync } from '@/components/tabs/canvas-tab-title-sync'
 import { HomeTabTitleSync } from '@/components/tabs/home-tab-title-sync'
+import { TabIconSync } from '@/components/tabs/tab-icon-sync'
 
 const log = createLogger('App')
 const startupTheme = getStartupTheme()
@@ -355,6 +356,7 @@ const AppContent = (): React.JSX.Element => {
       <AgentTabTitleSync />
       <CanvasTabTitleSync />
       <HomeTabTitleSync />
+      <TabIconSync />
       {/* No background: the workspace card's ::before draws the surface below the title
           row (main.css); a fill here would cover the title row and the rounded corner.
           Settings takes the workspace while open. The panes stay mounted (hidden) so

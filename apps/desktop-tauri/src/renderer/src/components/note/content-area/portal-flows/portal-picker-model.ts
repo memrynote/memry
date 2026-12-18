@@ -17,6 +17,7 @@ export interface PortalPickerNote {
   title: string
   path: string
   emoji?: string | null
+  iconColor?: string | null
 }
 
 export interface PortalPickerBlock {
@@ -38,6 +39,7 @@ export type PortalPickerItem =
       title: string
       folder: string
       emoji: string | null
+      iconColor?: string | null
     }
   | {
       kind: 'block'
@@ -93,7 +95,8 @@ export function buildPortalPickerList(input: {
       noteId: note.noteId,
       title: note.title,
       folder: folderLabel(note.path),
-      emoji: note.emoji ?? null
+      emoji: note.emoji ?? null,
+      iconColor: note.iconColor ?? null
     })
   }
 

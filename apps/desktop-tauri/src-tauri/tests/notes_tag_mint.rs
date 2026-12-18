@@ -112,6 +112,7 @@ fn a_new_tag_is_defined_before_notes_tags_changed() {
         tags: Some(vec!["Plan".into()]),
         properties: None,
         emoji: None,
+        icon_color: None,
         template: None,
         plain_checklists: None,
     };

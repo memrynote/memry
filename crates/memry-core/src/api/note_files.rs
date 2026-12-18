@@ -329,6 +329,15 @@ impl NoteFiles {
             .read_blocking(move |conn| note_files::unfiled_file(conn, &id))
     }
 
+    /// A recorded null is a deliberate removal, not an invitation to import a cover.
+    pub fn has_cover_decision(&self, id: &str) -> Result<bool, StorageError> {
+        let id = id.to_owned();
+        self.db.read_blocking(move |conn| {
+            let payload = crate::domain::note_meta::note_payload(conn, &id)?;
+            Ok(payload.is_some_and(|p| p.contains_key("cover") || p.contains_key("coverImage")))
+        })
+    }
+
     /// The live markdown note or journal day `id` as its record reads now
     /// ([`note_files::placed`]).
     pub fn placed(&self, id: &str) -> Result<Option<note_files::Unfiled>, StorageError> {

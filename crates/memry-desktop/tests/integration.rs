@@ -263,6 +263,8 @@ mod home_covers;
 mod http;
 #[path = "i18n_vectors.rs"]
 mod i18n_vectors;
+#[path = "icon_colors.rs"]
+mod icon_colors;
 #[path = "icons.rs"]
 mod icons;
 #[path = "image_embedding_lane.rs"]

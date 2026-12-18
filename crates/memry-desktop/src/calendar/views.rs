@@ -532,6 +532,7 @@ pub struct CalendarLinkedNoteView {
     pub id: String,
     pub title: String,
     pub emoji: Option<String>,
+    pub icon_color: Option<String>,
 }
 
 impl From<LinkedNote> for CalendarLinkedNoteView {
@@ -540,6 +541,7 @@ impl From<LinkedNote> for CalendarLinkedNoteView {
             id: n.id,
             title: n.title,
             emoji: n.emoji,
+            icon_color: n.icon_color,
         }
     }
 }

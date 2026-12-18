@@ -46,6 +46,7 @@ pub struct RecentlyOpenedView {
     pub path: String,
     /// A bare emoji, or an `icon:` or `custom:` reference.
     pub emoji: Option<String>,
+    pub icon_color: Option<String>,
     /// The note's file type (`markdown`, `pdf`, ...), or `canvas`.
     pub file_type: String,
 }
@@ -65,6 +66,7 @@ impl RecentlyOpenedView {
             title: item.title,
             path: item.path,
             emoji: item.emoji,
+            icon_color: item.icon_color,
             file_type: item.file_type,
         })
     }

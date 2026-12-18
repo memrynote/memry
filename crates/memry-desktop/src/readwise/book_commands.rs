@@ -266,6 +266,7 @@ impl ReadwiseRuns {
                 std::slice::from_ref(cover),
                 self.closing(),
             )
+            .map_err(Sentence::Raw)?
             .ok_or_else(cancelled)?;
             plan = full_plan(&base, &book, &images)?;
         }

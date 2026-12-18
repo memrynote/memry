@@ -35,6 +35,7 @@ pub struct Row {
     pub path: String,
     pub title: String,
     pub emoji: Option<String>,
+    pub icon_color: Option<String>,
     pub cover: Option<String>,
     /// A folder's row: its folder relative to the viewed one (`/`, `/2024`). A tag's row: the
     /// note's folder, the task's project, or empty.
@@ -114,6 +115,7 @@ pub struct TagItem {
     pub kind: ItemKind,
     pub title: String,
     pub emoji: Option<String>,
+    pub icon_color: Option<String>,
     /// A note's vault path; `None` for a task or an inbox item.
     pub path: Option<String>,
     pub tags: Vec<String>,
@@ -146,6 +148,7 @@ impl TagItem {
             path,
             title: self.title,
             emoji: self.emoji,
+            icon_color: self.icon_color,
             cover: None,
             folder: self.container.unwrap_or_default(),
             tags: self.tags,
@@ -194,6 +197,7 @@ pub fn tasks_and_inbox(data: &Connection) -> Result<Vec<TagItem>, StorageError> 
                 kind: ItemKind::Task,
                 title: row.get(1)?,
                 emoji: None,
+                icon_color: None,
                 path: None,
                 // A list that does not parse carries no tags rather than failing the view.
                 tags: serde_json::from_str(&tags).unwrap_or_default(),
@@ -222,6 +226,7 @@ pub fn tasks_and_inbox(data: &Connection) -> Result<Vec<TagItem>, StorageError> 
                 kind: ItemKind::Inbox,
                 title: row.get(1)?,
                 emoji: None,
+                icon_color: None,
                 path: None,
                 tags: serde_json::from_str(&tags).unwrap_or_default(),
                 container: None,

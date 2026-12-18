@@ -30,6 +30,7 @@ const tabActions = {
   closeTab: vi.fn(),
   closeTabsByEntityId: vi.fn(),
   updateTabTitleByEntityId: vi.fn(),
+  updateTabIconByEntityId: vi.fn(),
   setActiveTab: vi.fn(),
   setActiveGroup: vi.fn(),
   splitView: vi.fn(),
@@ -137,6 +138,7 @@ vi.mock('@/lib/startup-theme', () => ({
 vi.mock('@/lib/logger', () => ({
   createLogger: () => ({
     info: vi.fn(),
+    warn: vi.fn(),
     error: vi.fn()
   })
 }))
@@ -165,8 +167,11 @@ vi.mock('@/services/tasks-service', () => ({
 
 vi.mock('@/services/notes-service', () => ({
   notesService: {
-    create: (...args: unknown[]) => createNote(...args)
-  }
+    create: (...args: unknown[]) => createNote(...args),
+    getFolderConfig: vi.fn().mockResolvedValue(null)
+  },
+  onNoteUpdated: () => () => {},
+  onFolderConfigUpdated: () => () => {}
 }))
 
 vi.mock('@/services/sticky-service', () => ({

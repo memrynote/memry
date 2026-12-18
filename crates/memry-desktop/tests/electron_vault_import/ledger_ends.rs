@@ -1,6 +1,4 @@
-//! The index.db ledger ends this build reads. 0037 is the release v2026-11-23, 0039 the releases
-//! v2026-11-26 to v2026-12-02 and 0040 every release since v2026-12-07 (#7484); 0038 comes from
-//! main builds between them. `TABLE_MAP` reads all four alike.
+//! Replay the published ledger ends as well as main’s icon-color migrations.
 
 use rusqlite::Connection;
 
@@ -27,11 +25,39 @@ fn an_index_at_each_known_ledger_end_imports() {
         "0038_note_property_yaml_string",
         "0039_note_embedding_input_hash",
         "0040_note_frontmatter_hash",
+        "0041_note_icon_color",
     ] {
         let vault = Vault::new();
         index_at(&vault, tag);
         import(&vault);
     }
+}
+
+#[test]
+fn published_data_before_icon_colors_still_imports() {
+    let vault = Vault::new();
+    index_at(&vault, "0040_note_frontmatter_hash");
+    let dir = electron_db::DATA_DIR;
+    let upto = electron_db::journal(dir)
+        .iter()
+        .position(|(tag, _)| tag == "0084_notes_created_here")
+        .unwrap()
+        + 1;
+    std::fs::remove_file(&vault.pair.data).unwrap();
+    {
+        let conn = Connection::open(&vault.pair.data).unwrap();
+        conn.pragma_update(None, "journal_mode", "WAL").unwrap();
+        electron_db::replay(&conn, dir, Some(upto));
+        for ddl in electron_db::DATA_CODE_DDL {
+            conn.execute_batch(ddl).unwrap();
+        }
+        conn.execute(
+            "INSERT INTO folder_configs (path, icon) VALUES ('Projects', 'star')",
+            [],
+        )
+        .unwrap();
+    }
+    import(&vault);
 }
 
 /// An index.db a newer Electron build migrated past the frozen journal is refused, not read in

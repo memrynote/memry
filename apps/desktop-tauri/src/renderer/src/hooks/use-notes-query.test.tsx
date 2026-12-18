@@ -770,6 +770,53 @@ describe('use-notes-query', () => {
     expect(toast.error).toHaveBeenCalledTimes(2)
   })
 
+  it('serializes rapid folder icon and color updates per folder without clobbering', async () => {
+    const { result } = renderHook(() => useNoteFoldersQuery(), { wrapper })
+    await waitFor(() => expect(result.current.folders[0]?.name).toBe('Work'))
+
+    let resolveFirstWrite: (value: { success: boolean }) => void = () => {}
+    mocks.notesService.getFolderConfig
+      .mockResolvedValueOnce({ template: 'weekly', inherit: false, icon: '📌', iconColor: 'rose' })
+      .mockResolvedValueOnce({ template: 'weekly', inherit: false, icon: '📚', iconColor: 'rose' })
+    mocks.notesService.setFolderConfig
+      .mockImplementationOnce(
+        () =>
+          new Promise<{ success: boolean }>((resolve) => {
+            resolveFirstWrite = resolve
+          })
+      )
+      .mockResolvedValueOnce({ success: true })
+
+    let iconPromise!: Promise<boolean>
+    let colorPromise!: Promise<boolean>
+    act(() => {
+      iconPromise = result.current.setFolderIcon('Work', '📚')
+      colorPromise = result.current.setFolderIconColor('Work', 'sage')
+    })
+
+    await waitFor(() => expect(mocks.notesService.setFolderConfig).toHaveBeenCalledTimes(1))
+    // Second update must wait for the first write to settle before reading config.
+    expect(mocks.notesService.getFolderConfig).toHaveBeenCalledTimes(1)
+    expect(mocks.notesService.setFolderConfig).toHaveBeenNthCalledWith(1, 'Work', {
+      template: 'weekly',
+      inherit: false,
+      icon: '📚'
+    })
+
+    await act(async () => {
+      resolveFirstWrite({ success: true })
+      expect(await iconPromise).toBe(true)
+      expect(await colorPromise).toBe(true)
+    })
+
+    expect(mocks.notesService.getFolderConfig).toHaveBeenCalledTimes(2)
+    expect(mocks.notesService.setFolderConfig).toHaveBeenNthCalledWith(2, 'Work', {
+      template: 'weekly',
+      inherit: false,
+      iconColor: 'sage'
+    })
+  })
+
   it('refetches links when a note is created, so an unresolved outgoing link resolves', async () => {
     mocks.notesService.getLinks.mockResolvedValueOnce({
       outgoing: [{ sourceId: 'n1', targetId: null, targetTitle: 'Later' }],

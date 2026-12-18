@@ -3430,6 +3430,16 @@
                   }
                 ]
               },
+              "iconColor": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
               "plainChecklists": {
                 "description": "Set by memrynote on every agent call from the owner's agent checklist setting; a value you pass is replaced.",
                 "type": "boolean"
@@ -3543,6 +3553,16 @@
                 "additionalProperties": {}
               },
               "emoji": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "iconColor": {
                 "anyOf": [
                   {
                     "type": "string"
@@ -4261,6 +4281,16 @@
             "type": "object",
             "properties": {
               "icon": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "iconColor": {
                 "anyOf": [
                   {
                     "type": "string"
@@ -13729,6 +13759,16 @@
                         ]
                       },
                       "icon": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "iconColor": {
                         "anyOf": [
                           {
                             "type": "string"

@@ -21,7 +21,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use memry_core::api::calendar_records::CalendarSourceRecord;
 use memry_core::api::errors::TransportError;
-use memry_core::seams::transport::HttpRequest;
+use memry_core::seams::transport::{HttpRequest, Transport};
 use serde_json::{Value, json};
 use tokio::runtime::Handle;
 use tokio::sync::Notify;
@@ -33,7 +33,6 @@ use crate::calendar_providers::google_accounts::{GoogleAccountError, GoogleAccou
 use crate::calendar_providers::google_sync::GoogleSync;
 use crate::config::{MemryEnv, RuntimeConfig};
 use crate::launch_env::LaunchEnv;
-use crate::seams::transport::SyncTransport;
 use crate::session::OpenVault;
 use crate::settings::read_local;
 
@@ -93,16 +92,16 @@ pub enum ChannelError {
 
 /// The sync server's `/calendar/channels`, through the pinned transport.
 pub struct ChannelServer {
-    transport: SyncTransport,
+    transport: Arc<dyn Transport>,
     base_url: String,
     session: Arc<dyn MemrySession>,
 }
 
 impl ChannelServer {
-    pub fn new(transport: SyncTransport, base_url: &str, session: Arc<dyn MemrySession>) -> Self {
+    pub fn new(transport: Arc<dyn Transport>, base: &str, session: Arc<dyn MemrySession>) -> Self {
         Self {
             transport,
-            base_url: base_url.trim_end_matches('/').to_owned(),
+            base_url: base.trim_end_matches('/').to_owned(),
             session,
         }
     }
@@ -479,25 +478,22 @@ async fn mark_unsupported(
 }
 
 impl GoogleSync {
-    /// Turns push channels on for every later pass (`getOrInitGooglePushRuntime`); the first call
-    /// wins.
-    pub fn enable_push(&self, channels: GoogleChannels) {
-        if self.push.set(Arc::new(channels)).is_err() {
-            tracing::warn!(scope = SCOPE, "Google push channels were already on");
-        }
+    pub(in crate::calendar_providers) fn push_epoch(&self) -> Option<u64> {
+        self.push.get().map(|push| push.live().epoch)
     }
 
     /// After a pass, off its path (`void ensureForSelectedSources`): the channels of the
-    /// calendars it pulled. A stop from now on ends the check.
+    /// calendars it pulled. A stop since the pass began invalidates the check.
     pub(in crate::calendar_providers) fn watch_pulled(
         &self,
         open: &OpenVault,
         sources: Vec<CalendarSourceRecord>,
+        epoch: Option<u64>,
     ) {
-        let Some(push) = self.push.get().cloned() else {
+        let (Some(push), Some(epoch)) = (self.push.get().cloned(), epoch) else {
             return;
         };
-        let (open, accounts, epoch) = (open.clone(), self.accounts().clone(), push.live().epoch);
+        let (open, accounts) = (open.clone(), self.accounts().clone());
         push.pending.fetch_add(1, Ordering::SeqCst);
         tokio::spawn(async move {
             push.ensure(epoch, &open, &accounts, &sources).await;

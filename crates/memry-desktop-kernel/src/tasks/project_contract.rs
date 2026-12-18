@@ -249,6 +249,7 @@ pub struct ProjectLinkedNoteView {
     pub id: String,
     pub title: String,
     pub emoji: Option<String>,
+    pub icon_color: Option<String>,
     pub modified_at: String,
     pub pinned: bool,
 }
@@ -315,6 +316,7 @@ fn note(note: LinkedNote) -> ProjectLinkedNoteView {
         id: note.id,
         title: note.title,
         emoji: note.emoji,
+        icon_color: note.icon_color,
         modified_at: note.modified_at.unwrap_or_default(),
         pinned: note.pinned,
     }

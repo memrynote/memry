@@ -51,6 +51,10 @@ pub struct ResolvedRelationRefView {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[specta(optional, type = String)]
     pub emoji: Option<String>,
+    /// Note targets with a custom icon background color.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[specta(optional, type = String)]
+    pub icon_color: Option<String>,
     /// Task targets in a project; scopes the tasks list when a chip navigates.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[specta(optional, type = String)]
@@ -79,6 +83,7 @@ impl ResolvedRelationRefView {
             exists: false,
             file_type: None,
             emoji: None,
+            icon_color: None,
             project_id: None,
             start_at: None,
             calendar_item_id: None,
@@ -150,6 +155,7 @@ fn read_ref(
             Some(note) => ResolvedRelationRefView {
                 file_type: (note.file_type != "markdown").then_some(note.file_type),
                 emoji: note.emoji.filter(|emoji| !emoji.is_empty()),
+                icon_color: note.icon_color.filter(|color| !color.is_empty()),
                 ..found(note.title)
             },
         },

@@ -155,7 +155,7 @@ fn a_remote_icon_reaches_the_folder_file_and_keeps_its_views() {
     fs::write(e.vault.join("Work/.folder.md"), WITH_VIEWS).unwrap();
 
     notes
-        .apply_remote_folder(&open, "Work", Some("lucide:star"))
+        .apply_remote_folder(&open, "Work", Some("lucide:star"), None)
         .unwrap();
 
     let file = folder_file::read(&e.vault, "Work").unwrap().unwrap();
@@ -173,13 +173,13 @@ fn a_remote_folder_missing_here_is_made() {
     let (e, notes) = opened();
     let open = e.session.current().unwrap();
     notes
-        .apply_remote_folder(&open, "Remote/Empty", None)
+        .apply_remote_folder(&open, "Remote/Empty", None, None)
         .unwrap();
     assert!(e.vault.join("Remote/Empty").is_dir());
     assert!(!e.vault.join("Remote/Empty/.folder.md").exists());
 
     notes
-        .apply_remote_folder(&open, "Iconic", Some("lucide:book"))
+        .apply_remote_folder(&open, "Iconic", Some("lucide:book"), None)
         .unwrap();
     let file = folder_file::read(&e.vault, "Iconic").unwrap().unwrap();
     assert_eq!(file.icon(), Some("lucide:book"));
@@ -192,7 +192,7 @@ fn a_folder_file_that_cannot_be_read_stays_as_it_is() {
     fs::create_dir(e.vault.join("Odd")).unwrap();
     let broken = "---\n- a list\n- not a map\n---\n";
     fs::write(e.vault.join("Odd/.folder.md"), broken).unwrap();
-    let refused = notes.apply_remote_folder(&open, "Odd", Some("lucide:star"));
+    let refused = notes.apply_remote_folder(&open, "Odd", Some("lucide:star"), None);
     assert!(
         matches!(refused, Err(NotesError::FolderFile(_))),
         "{refused:?}"
@@ -254,7 +254,7 @@ fn a_folder_a_link_leads_to_is_never_pruned() {
         matches!(refused, Err(NotesError::InvalidFolder)),
         "{refused:?}"
     );
-    let refused = notes.apply_remote_folder(&open, "Link/Sub", None);
+    let refused = notes.apply_remote_folder(&open, "Link/Sub", None, None);
     assert!(
         matches!(refused, Err(NotesError::InvalidFolder)),
         "{refused:?}"
@@ -329,7 +329,7 @@ fn another_spelling_of_a_live_folder_is_never_touched() {
         Vec::<String>::new()
     );
     notes
-        .apply_remote_folder(&open, "work", Some("lucide:star"))
+        .apply_remote_folder(&open, "work", Some("lucide:star"), None)
         .unwrap();
 
     assert_eq!(
@@ -366,7 +366,7 @@ fn a_folder_sync_may_not_reach_is_never_touched() {
         "journal/2026",
     ] {
         notes
-            .apply_remote_folder(&open, path, Some("lucide:x"))
+            .apply_remote_folder(&open, path, Some("lucide:x"), None)
             .unwrap();
         let removed = notes
             .prune_deleted_folders_checked(&open, path, true, NOW, &mut |_| {})

@@ -493,6 +493,12 @@ export const NotesTree = forwardRef<NotesTreeActions, NotesTreeProps>(function N
               onIconChange={(icon) =>
                 void data.mutations.updateNote.mutateAsync({ id: note.id, emoji: icon })
               }
+              allowColor
+              currentIcon={note.emoji}
+              iconColor={note.iconColor}
+              onColorChange={(color) =>
+                void data.mutations.updateNote.mutateAsync({ id: note.id, iconColor: color })
+              }
               ariaLabel={t('tree.actions.setIcon')}
               pickerOpen={actions.iconPickerNoteId === note.id}
               onPickerOpenChange={(open) => actions.setIconPickerNoteId(open ? note.id : null)}
@@ -581,7 +587,9 @@ export const NotesTree = forwardRef<NotesTreeActions, NotesTreeProps>(function N
         <TreeNodeTrigger
           {...{ [FILE_DROP_FOLDER_ATTR]: folder.path }}
           onMouseDown={middleClickOpen(
-            pairedNote ? noteTabData(pairedNote) : folderTabData(folder.path, folder.icon)
+            pairedNote
+              ? noteTabData(pairedNote)
+              : folderTabData(folder.path, folder.icon, folder.iconColor)
           )}
           toggleOnClick={!pairedNote}
           getSubtreeNodeIds={() => getSubtreeIds(folder.path)}
@@ -620,6 +628,12 @@ export const NotesTree = forwardRef<NotesTreeActions, NotesTreeProps>(function N
               onIconChange={(icon) =>
                 void data.mutations.updateNote.mutateAsync({ id: pairedNote.id, emoji: icon })
               }
+              onColorChange={(color) =>
+                void data.mutations.updateNote.mutateAsync({
+                  id: pairedNote.id,
+                  iconColor: color
+                })
+              }
               pickerOpen={actions.iconPickerFolderPath === folder.path}
               onPickerOpenChange={(open) =>
                 actions.setIconPickerFolderPath(open ? folder.path : null)
@@ -629,8 +643,10 @@ export const NotesTree = forwardRef<NotesTreeActions, NotesTreeProps>(function N
             <TreeFolderIcon
               nodeId={`folder-${folder.path}`}
               icon={folder.icon ?? null}
+              iconColor={folder.iconColor ?? null}
               hasChildren={hasChildren}
               onIconChange={(icon) => void data.setFolderIcon(folder.path, icon)}
+              onColorChange={(color) => void data.setFolderIconColor(folder.path, color)}
               pickerOpen={actions.iconPickerFolderPath === folder.path}
               onPickerOpenChange={(open) =>
                 actions.setIconPickerFolderPath(open ? folder.path : null)
@@ -672,7 +688,7 @@ export const NotesTree = forwardRef<NotesTreeActions, NotesTreeProps>(function N
                   type="button"
                   onClick={(e) => {
                     e.stopPropagation()
-                    actions.handleOpenFolderView(folder.path, folder.icon)
+                    actions.handleOpenFolderView(folder.path, folder.icon, folder.iconColor)
                   }}
                   className="p-1 cursor-pointer rounded"
                   aria-label={t('tree.aria.openFolderView')}
@@ -757,9 +773,13 @@ export const NotesTree = forwardRef<NotesTreeActions, NotesTreeProps>(function N
           onClearFolderTemplate={(...args) => void actions.handleClearFolderTemplate(...args)}
           folderTemplateNames={data.folderTemplateNames}
           onSetFolderIcon={(path, icon) => void data.setFolderIcon(path, icon)}
+          onSetFolderIconColor={(path, color) => void data.setFolderIconColor(path, color)}
           onRevealFolderInFinder={(path) => void actions.handleRevealFolderInFinder(path)}
           onSetNoteIcon={(id, icon) =>
             void data.mutations.updateNote.mutateAsync({ id, emoji: icon })
+          }
+          onSetNoteIconColor={(id, color) =>
+            void data.mutations.updateNote.mutateAsync({ id, iconColor: color })
           }
           noteMap={data.noteMap}
           isDragDisabled={

@@ -114,6 +114,7 @@ export interface Folder {
   path: string // Full path like "Work / Project Alpha"
   parent?: string // Parent folder name for hierarchy
   icon?: string | null
+  iconColor?: string | null
 }
 
 export interface LinkedNote {
@@ -121,6 +122,7 @@ export interface LinkedNote {
   title: string
   type: 'note' | 'folder'
   emoji?: string | null
+  iconColor?: string | null
   /**
    * Staged in the filing picker but not written yet (#807). The note is created
    * when the item is filed, so `id` here is a local placeholder, never a real

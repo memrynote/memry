@@ -15,17 +15,23 @@ use crate::commands::error::CommandError;
 use crate::commands::notes::{open_vault, service};
 use crate::events::{FolderConfigUpdatedEvent, broadcast};
 
-/// A pulled `folder_config` upsert: `icon` into the folder's `.folder.md`, the folder made when
-/// it is not here.
+/// A pulled `folder_config` upsert: `icon` and `icon_color` into the folder's `.folder.md`,
+/// the folder made when it is not here.
 pub async fn remote_folder_applied<R: Runtime>(
     app: AppHandle<R>,
     path: String,
     icon: Option<String>,
+    icon_color: Option<String>,
 ) {
     let (handle, folder) = (app.clone(), path.clone());
     let _ = blocking("remote_folder_applied", move || {
         service(&handle)?
-            .apply_remote_folder(&open_vault(&handle)?, &folder, icon.as_deref())
+            .apply_remote_folder(
+                &open_vault(&handle)?,
+                &folder,
+                icon.as_deref(),
+                icon_color.as_deref(),
+            )
             .map_err(|error| CommandError::from_core(&error))
     })
     .await;

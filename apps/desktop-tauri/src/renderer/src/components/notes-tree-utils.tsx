@@ -202,8 +202,10 @@ export function buildTreeFromNotes(
   const rootNotes: NoteListItem[] = []
 
   const folderIconMap = new Map<string, string | null>()
+  const folderIconColorMap = new Map<string, string | null>()
   for (const f of folders) {
     folderIconMap.set(f.path, f.icon ?? null)
+    folderIconColorMap.set(f.path, f.iconColor ?? null)
   }
 
   const ensureFolderInMap = (folderPath: string): FolderNode => {
@@ -223,6 +225,7 @@ export function buildTreeFromNotes(
           name: part,
           path: currentPath,
           icon: folderIconMap.get(currentPath) ?? null,
+          iconColor: folderIconColorMap.get(currentPath) ?? null,
           children: [],
           notes: []
         }
@@ -441,7 +444,7 @@ export function getFileExtensionLabel(note: NoteListItem): string | null {
 
 export function getFileIcon(note: NoteListItem): React.ReactElement {
   if (note.emoji) {
-    return <NoteIconDisplay value={note.emoji} className="shrink-0" />
+    return <NoteIconDisplay value={note.emoji} badge iconColor={note.iconColor} />
   }
 
   const fileType = note.fileType ?? 'markdown'

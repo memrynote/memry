@@ -16,7 +16,7 @@ use crate::api::errors::StorageError;
 use crate::domain::canvas::folder_paths::normalize_stored_folder;
 
 use super::super::schema::{Field, Kind, Object, ProjectionError, read_fields};
-use super::{ItemContext, clock_text, failed, number, text, text_or_default};
+use super::{ItemContext, clock_text, failed, number, project_icon_color, text, text_or_default};
 
 const CANVAS_FIELDS: &[Field] = &[
     Field::opt_null("id", Kind::Text),
@@ -25,6 +25,7 @@ const CANVAS_FIELDS: &[Field] = &[
     Field::opt_null("scene", Kind::Text),
     Field::opt_null("folder", Kind::Text),
     Field::opt_null("icon", Kind::Text),
+    Field::opt_null("iconColor", Kind::Text),
     Field::opt_null("ownerNoteId", Kind::Text),
     Field::opt_null("clock", Kind::Clock),
     Field::opt_null("deletedAt", Kind::Number),
@@ -68,5 +69,5 @@ pub fn project_canvas(
         ],
     )
     .map_err(failed)?;
-    Ok(())
+    project_icon_color(conn, "canvas", item, view)
 }

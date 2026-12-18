@@ -40,6 +40,8 @@ pub enum VaultEvent {
         new_path: String,
         content_hash: Option<String>,
     },
+    /// The config path was touched. A hint to reread, not a note or an activity.
+    ConfigTouched,
     /// A canvas document under `canvases/`, or a folder of them, is gone for good: the rename
     /// window closed, the vault is there and the path is not on disk. The canvas service decides
     /// which canvas, if any, that deletes (`canvas::watch`).
@@ -96,6 +98,7 @@ impl VaultEvent {
             Self::Changed { .. } => "changed",
             Self::Removed { .. } => "removed",
             Self::Renamed { .. } => "renamed",
+            Self::ConfigTouched => "config_touched",
             Self::CanvasGone { .. } => "canvas_gone",
             Self::FolderFound { .. } => "folder_found",
             Self::FolderGone { .. } => "folder_gone",

@@ -8,6 +8,7 @@ use std::sync::Arc;
 
 use memry_desktop::i18n;
 use memry_desktop::locale::LocaleService;
+use memry_desktop::notes::error::NotesError;
 use memry_desktop::vault::obsidian_copy::{Choice, CopyTarget, resolve_obsidian_open};
 
 use memry_desktop::registry::GetVaultsResponse;
@@ -315,9 +316,8 @@ fn icon_error(error: IconError) -> CommandError {
 #[tauri::command]
 #[specta::specta]
 pub async fn vault_get_config<R: Runtime>(app: AppHandle<R>) -> Result<VaultConfig, CommandError> {
-    let root = app.state::<Session>().current().map(|open| open.path);
     blocking("vault_get_config", move || {
-        Ok(vault_settings(root.as_deref()))
+        Ok(app.state::<Session>().exclusive(vault_settings))
     })
     .await
 }
@@ -344,18 +344,23 @@ pub async fn vault_update_config<R: Runtime>(
         .map(|tier| tier.inner().clone());
     let announcer = app.clone();
     blocking("vault_update_config", move || {
-        let days = tier.as_deref().map(|tier| (&open.vault, tier));
-        let before = vault_settings(Some(&open.path));
-        let announced = Cell::new(false);
-        let updated = update_vault_settings(&open.path, days, config, |settings| {
-            announced.set(true);
-            broadcast(&announcer, VaultConfigChangedEvent(settings.clone()));
-        });
-        // A journal folder moved outside the app is followed first, whatever the update does.
-        if !announced.get() {
-            announce_followed(&announcer, &open.path, &before);
-        }
-        Ok(updated)
+        announcer
+            .state::<Session>()
+            .with_open(&open, || {
+                let days = tier.as_deref().map(|tier| (&open.vault, tier));
+                let before = vault_settings(Some(&open.path));
+                let announced = Cell::new(false);
+                let updated = update_vault_settings(&open.path, days, config, |settings| {
+                    announced.set(true);
+                    broadcast(&announcer, VaultConfigChangedEvent(settings.clone()));
+                });
+                // A journal folder moved outside the app is followed first, whatever the update does.
+                if !announced.get() {
+                    announce_followed(&announcer, &open.path, &before);
+                }
+                updated
+            })
+            .ok_or_else(|| CommandError::from_core(&NotesError::Closed))
     })
     .await?
     .map_err(|error| settings_failed(&app, error))

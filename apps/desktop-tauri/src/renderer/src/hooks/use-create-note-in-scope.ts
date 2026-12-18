@@ -35,6 +35,7 @@ export function useCreateNoteInScope(scope: ViewScope): () => Promise<void> {
           title: result.note.title,
           icon: 'file-text',
           emoji: result.note.emoji,
+          iconColor: result.note.iconColor,
           path: `/notes/${result.note.id}`,
           entityId: result.note.id,
           isPinned: false,

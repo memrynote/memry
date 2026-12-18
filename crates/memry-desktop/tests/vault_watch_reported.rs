@@ -491,6 +491,19 @@ fn a_case_only_rename_is_a_rename_not_a_new_note() {
         matches!(events.as_slice(), [e] if renamed("n1", "Note.md", "note.md")(e)),
         "{events:?}"
     );
+
+    // An unlink under the old spelling must not revive the stale row's path.
+    fs::remove_file(f.root.join("note.md")).unwrap();
+    let at = f.t0 + Duration::from_secs(20);
+    r.batch(vec!["Note.md".into()], at);
+    r.settle_expired(at.max(Instant::now()) + memry_desktop::vault::watch::rename::RENAME_WINDOW);
+    assert_eq!(
+        f.take(),
+        [VaultEvent::Removed {
+            note_id: "n1".into(),
+            path: "note.md".into(),
+        }]
+    );
 }
 
 #[test]
@@ -920,6 +933,56 @@ fn a_pass_due_earlier_still_reports_after_the_pass_before_it() {
     );
     r.settle_expired(t0 + Duration::from_millis(700));
     assert_eq!(kinds(&f.take()), ["rescanned", "rescanned"]);
+}
+
+#[cfg(not(windows))]
+#[test]
+fn unlinking_both_case_variants_in_one_batch_removes_each_note_once() {
+    use memry_desktop::vault::watch::debounce::{Debouncer, QUIET};
+    use memry_desktop::vault::watch::rename::RENAME_WINDOW;
+
+    let f = fixture_in(Some(CaseSensitiveVolume::new()));
+    f.index("n1", "Note.md", "one");
+    f.index("n2", "note.md", "two");
+    for warm in [false, true] {
+        let mut r = f.reconciler();
+        f.write("Note.md", "one");
+        f.write("note.md", "two");
+        if warm {
+            f.write("note.md", "two edited");
+            f.touch(&mut r, &["note.md"], 1);
+            let events = f.take();
+            assert!(
+                matches!(events.as_slice(), [VaultEvent::Changed { note_id, path, .. }]
+                    if note_id == "n2" && path == "note.md"),
+                "{events:?}"
+            );
+        }
+
+        let mut debounce = Debouncer::standard();
+        let at = f.t0 + Duration::from_secs(20);
+        for path in ["Note.md", "note.md"] {
+            fs::remove_file(f.root.join(path)).unwrap();
+            debounce.touch(path.into(), at);
+        }
+        let due = at + QUIET;
+        r.batch(debounce.due(due), due);
+        r.settle_expired(due + RENAME_WINDOW / 2);
+        assert!(f.take().is_empty(), "early removal, warm={warm}");
+        r.settle_expired(due.max(Instant::now()) + RENAME_WINDOW);
+
+        let events = f.take();
+        assert_eq!(events.len(), 2, "warm={warm}: {events:?}");
+        for (id, rel) in [("n1", "Note.md"), ("n2", "note.md")] {
+            assert!(
+                events.contains(&VaultEvent::Removed {
+                    note_id: id.into(),
+                    path: rel.into(),
+                }),
+                "missing {id} at {rel}, warm={warm}: {events:?}"
+            );
+        }
+    }
 }
 
 #[cfg(not(windows))]

@@ -66,6 +66,7 @@ export function useCreateNewNote(): (options?: CreateNewNoteOptions) => Promise<
             title: result.note.title,
             icon: 'file-text',
             emoji: result.note.emoji,
+            iconColor: result.note.iconColor,
             path: `/note/${result.note.id}`,
             entityId: result.note.id,
             isPinned: false,

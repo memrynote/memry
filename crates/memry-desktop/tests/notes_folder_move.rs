@@ -252,6 +252,7 @@ pub(crate) fn work_with(trash: Trash) -> Work {
     });
     let icon = FolderConfigInput {
         icon: Some(Some("lucide:book".into())),
+        icon_color: None,
         template: None,
         inherit: None,
     };

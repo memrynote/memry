@@ -11,6 +11,7 @@ export const snapshotTabContent = (tab: Tab): TabContentSnapshot => ({
   title: tab.title,
   icon: tab.icon,
   emoji: tab.emoji,
+  iconColor: tab.iconColor,
   path: tab.path,
   entityId: tab.entityId,
   scrollPosition: tab.scrollPosition,

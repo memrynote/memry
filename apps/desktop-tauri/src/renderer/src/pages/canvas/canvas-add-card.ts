@@ -21,6 +21,7 @@ export type AddCardDetail =
       type: 'note'
       /** Emoji or hugeicon token from the note itself; null falls back to the type icon. */
       emoji: string | null
+      iconColor?: string | null
       path: string
       createdAt: string | null
     }
@@ -88,6 +89,7 @@ export function candidatesFromSearch(results: readonly SearchResultItem[]): AddC
         detail: {
           type: 'note',
           emoji: result.metadata.emoji ?? null,
+          iconColor: result.metadata.iconColor ?? null,
           path: result.metadata.path,
           createdAt: result.metadata.createdAt ?? null
         },

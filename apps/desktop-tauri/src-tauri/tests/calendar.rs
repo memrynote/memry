@@ -473,7 +473,8 @@ fn an_imported_event_reads_promotes_and_keeps_its_linked_notes() {
         )["notes"]
             .clone()
     };
-    let expected = json!([{ "id": note_id, "title": "Meeting notes", "emoji": null }]);
+    let expected =
+        json!([{ "id": note_id, "title": "Meeting notes", "emoji": null, "iconColor": null }]);
     assert_eq!(linked("external_event", &json!("ext-1")), expected);
 
     let promoted = cal.ok(

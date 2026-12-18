@@ -17,7 +17,8 @@ use crate::api::errors::StorageError;
 
 use super::super::schema::{Field, Kind, Object, ProjectionError, read_fields};
 use super::{
-    ItemContext, clock_text, failed, flag, instant, number_or_default, text, text_or_default,
+    ItemContext, clock_text, failed, flag, instant, number_or_default, project_icon_color, text,
+    text_or_default,
 };
 
 /// §13.7.10. `icon` is `z.string().nullable()`: the key is always present and
@@ -26,6 +27,7 @@ use super::{
 /// types, and §13.7.10 says the per-type section wins.
 const FOLDER_CONFIG_FIELDS: &[Field] = &[
     Field::req_null("icon", Kind::Text),
+    Field::opt_null("iconColor", Kind::Text),
     Field::opt_null("clock", Kind::Clock),
     Field::opt_null("createdAt", Kind::Text),
     Field::opt_null("modifiedAt", Kind::Text),
@@ -142,7 +144,7 @@ pub fn project_folder_config(
         ],
     )
     .map_err(failed)?;
-    Ok(())
+    project_icon_color(conn, "folder_config", item, view)
 }
 
 pub fn project_tag_definition(

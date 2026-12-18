@@ -136,7 +136,7 @@ export function PortalPicker({
         onClick={() => onItemClick?.(item)}
       >
         {item.kind === 'note' ? (
-          <NoteMenuIcon icon={item.emoji} className="size-3.5" />
+          <NoteMenuIcon icon={item.emoji} iconColor={item.iconColor} className="size-3.5" />
         ) : item.kind === 'create' ? (
           <Plus className="size-3.5 shrink-0" aria-hidden />
         ) : (

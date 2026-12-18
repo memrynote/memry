@@ -290,7 +290,7 @@ pub fn rename_no_replace(from: &Path, to: &Path) -> io::Result<()> {
 }
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]
-fn exclusive_rename(from: &Path, to: &Path) -> io::Result<()> {
+pub fn exclusive_rename(from: &Path, to: &Path) -> io::Result<()> {
     use std::ffi::CString;
     use std::os::unix::ffi::OsStrExt;
     let c = |p: &Path| {
@@ -320,12 +320,12 @@ fn exclusive_rename(from: &Path, to: &Path) -> io::Result<()> {
 }
 
 #[cfg(windows)]
-fn exclusive_rename(from: &Path, to: &Path) -> io::Result<()> {
+pub fn exclusive_rename(from: &Path, to: &Path) -> io::Result<()> {
     move_file_no_replace(from, to)
 }
 
 #[cfg(not(any(target_os = "macos", target_os = "linux", windows)))]
-fn exclusive_rename(_from: &Path, _to: &Path) -> io::Result<()> {
+pub fn exclusive_rename(_from: &Path, _to: &Path) -> io::Result<()> {
     Err(io::Error::from(io::ErrorKind::Unsupported))
 }
 

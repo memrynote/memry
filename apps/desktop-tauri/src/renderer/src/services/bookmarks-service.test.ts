@@ -51,6 +51,7 @@ describe('bookmarks-service', () => {
     expect(listed.bookmarks[0].itemMeta).toEqual({
       path: 'Plan.md',
       emoji: undefined,
+      iconColor: undefined,
       tags: undefined
     })
     expect(listed.bookmarks[1]).not.toHaveProperty('itemMeta')

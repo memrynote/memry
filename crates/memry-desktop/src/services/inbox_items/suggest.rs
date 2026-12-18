@@ -44,11 +44,13 @@ pub struct SuggestionDestination {
 
 /// `SuggestedNote`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
 pub struct SuggestedNoteView {
     pub id: String,
     pub title: String,
     pub snippet: String,
     pub emoji: Option<String>,
+    pub icon_color: Option<String>,
 }
 
 /// `FilingSuggestion`.
@@ -81,6 +83,7 @@ impl From<InboxSuggestion> for FilingSuggestionView {
                 title: n.title,
                 snippet: n.snippet,
                 emoji: n.emoji,
+                icon_color: None,
             }),
         }
     }
@@ -212,12 +215,26 @@ impl InboxItems {
             );
             self.inbox.suggestions(item_id.to_owned(), index)
         });
-        InboxSuggestionsResponse {
-            suggestions: or_empty("the ranking", answer)
-                .into_iter()
-                .map(FilingSuggestionView::from)
-                .collect(),
+        let mut suggestions: Vec<FilingSuggestionView> = or_empty("the ranking", answer)
+            .into_iter()
+            .map(FilingSuggestionView::from)
+            .collect();
+        let note_ids: Vec<String> = suggestions
+            .iter()
+            .filter_map(|s| s.suggested_note.as_ref().map(|n| n.id.clone()))
+            .collect();
+        if !note_ids.is_empty()
+            && let Ok(notes_map) = self.search.similarity_notes(&note_ids)
+        {
+            for suggestion in &mut suggestions {
+                if let Some(note) = &mut suggestion.suggested_note
+                    && let Some(info) = notes_map.get(&note.id)
+                {
+                    note.icon_color = info.icon_color.clone();
+                }
+            }
         }
+        InboxSuggestionsResponse { suggestions }
     }
 
     /// `getNoteFolderSuggestions` with local AI on: the folders to move `note` to, ranked by the

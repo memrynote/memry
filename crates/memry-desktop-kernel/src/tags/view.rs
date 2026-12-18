@@ -96,6 +96,7 @@ pub struct TagNoteItemView {
     pub is_pinned: bool,
     pub pinned_at: Option<String>,
     pub emoji: Option<String>,
+    pub icon_color: Option<String>,
 }
 
 fn iso(ms: Option<i64>) -> Option<String> {
@@ -118,6 +119,7 @@ impl From<TaggedNote> for TagNoteItemView {
             tags: note.tags,
             word_count: note.word_count,
             emoji: note.emoji,
+            icon_color: note.icon_color,
         }
     }
 }
@@ -209,6 +211,7 @@ mod tests {
             path: format!("{id}.md"),
             title: id.to_owned(),
             emoji: None,
+            icon_color: None,
             created_at,
             modified_at: Some(0),
             tags: vec!["work".to_owned()],
@@ -258,6 +261,7 @@ mod tests {
             path: "a/n.md".to_owned(),
             title: "N".to_owned(),
             emoji: Some("📚".to_owned()),
+            icon_color: None,
             created_at: Some(1_000),
             modified_at: None,
             tags: vec!["work".to_owned(), "plan".to_owned()],
@@ -271,7 +275,7 @@ mod tests {
                 "id": "n", "path": "a/n.md", "title": "N",
                 "created": "1970-01-01T00:00:01.000Z", "modified": "1970-01-01T00:00:01.000Z",
                 "tags": ["work", "plan"], "wordCount": 7, "isPinned": false, "pinnedAt": null,
-                "emoji": "📚",
+                "emoji": "📚", "iconColor": null,
             })
         );
     }
