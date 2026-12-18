@@ -202,8 +202,9 @@ test('Windows: bare F10 shows the native application popup', async ({ app, page 
   mark('waiting for app')
   await appReady(page)
   mark('app ready, starting PowerShell')
+  // PowerShell 7 compiles in-process. Legacy Add-Type exceeded the probe deadline on Windows ARM64.
   const probe = promisify(execFile)(
-    'powershell.exe',
+    'pwsh.exe',
     ['-NoProfile', '-NonInteractive', '-Command', WINDOWS_POPUP],
     { env: { ...process.env, MENU_APP_PID: String(app.pid) }, windowsHide: true, timeout: 30_000 }
   )
