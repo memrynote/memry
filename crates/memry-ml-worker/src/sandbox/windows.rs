@@ -24,16 +24,14 @@ use std::process::ExitStatus;
 use std::ptr;
 
 use windows::Win32::Foundation::{
-    CloseHandle, ERROR_ACCESS_DENIED, ERROR_ALREADY_EXISTS, ERROR_SUCCESS, HANDLE,
-    HANDLE_FLAG_INHERIT, HLOCAL, LocalFree, SetHandleInformation, WAIT_OBJECT_0,
+    CloseHandle, ERROR_ACCESS_DENIED, ERROR_SUCCESS, HANDLE, HANDLE_FLAG_INHERIT, HLOCAL,
+    LocalFree, SetHandleInformation, WAIT_OBJECT_0,
 };
 use windows::Win32::Security::Authorization::{
     EXPLICIT_ACCESS_W, GRANT_ACCESS, GetNamedSecurityInfoW, SE_FILE_OBJECT, SetEntriesInAclW,
     SetNamedSecurityInfoW, TRUSTEE_IS_SID, TRUSTEE_IS_UNKNOWN, TRUSTEE_W,
 };
-use windows::Win32::Security::Isolation::{
-    CreateAppContainerProfile, DeriveAppContainerSidFromAppContainerName,
-};
+use windows::Win32::Security::Isolation::DeriveAppContainerSidFromAppContainerName;
 use windows::Win32::Security::{
     ACL, DACL_SECURITY_INFORMATION, FreeSid, GetTokenInformation, NO_INHERITANCE,
     PSECURITY_DESCRIPTOR, PSID, SECURITY_CAPABILITIES, SUB_CONTAINERS_AND_OBJECTS_INHERIT,
@@ -62,8 +60,10 @@ use windows::Win32::System::Threading::{
 use windows::core::{PCWSTR, PWSTR};
 
 const APP_CONTAINER_NAME: &str = "MemryNote.PdfWorker";
-const APP_CONTAINER_DISPLAY: &str = "MemryNote PDF Worker";
-const APP_CONTAINER_DESC: &str = "Sandboxed PDF parsing worker";
+
+fn win_err(step: &str, error: impl std::fmt::Display) -> io::Error {
+    io::Error::other(format!("{step}: {error}"))
+}
 
 /// Live confined child process and its dedicated hardened Job Object.
 pub struct WindowsConfinedChild {
@@ -84,7 +84,7 @@ impl WindowsConfinedChild {
     pub fn kill(&mut self) -> io::Result<()> {
         // SAFETY: `self.process` is a valid open process handle.
         unsafe { TerminateProcess(HANDLE(self.process.as_raw_handle()), 1) }
-            .map_err(io::Error::other)
+            .map_err(|error| win_err("TerminateProcess", error))
     }
 
     pub fn try_wait(&mut self) -> io::Result<Option<ExitStatus>> {
@@ -95,7 +95,8 @@ impl WindowsConfinedChild {
         }
         let mut code = 0u32;
         // SAFETY: `handle` has exited and is still open.
-        unsafe { GetExitCodeProcess(handle, &mut code) }.map_err(io::Error::other)?;
+        unsafe { GetExitCodeProcess(handle, &mut code) }
+            .map_err(|error| win_err("GetExitCodeProcess", error))?;
         Ok(Some(ExitStatus::from_raw(code)))
     }
 
@@ -109,7 +110,8 @@ impl WindowsConfinedChild {
         }
         let mut code = 0u32;
         // SAFETY: `handle` has exited and is still open.
-        unsafe { GetExitCodeProcess(handle, &mut code) }.map_err(io::Error::other)?;
+        unsafe { GetExitCodeProcess(handle, &mut code) }
+            .map_err(|error| win_err("GetExitCodeProcess", error))?;
         Ok(ExitStatus::from_raw(code))
     }
 }
@@ -150,10 +152,13 @@ pub fn spawn_confined(
     pdfium_dir: &Path,
     inherited_env: &[(&str, OsString)],
 ) -> io::Result<(WindowsConfinedChild, File, File, File)> {
-    let sid = ensure_app_container_sid()?;
-    grant_read_execute(program, sid.0);
+    let sid = derive_app_container_sid()?;
+    grant_read_execute(program, sid.0, false);
+    if let Some(dir) = program.parent().filter(|d| !d.as_os_str().is_empty()) {
+        grant_read_execute(dir, sid.0, false);
+    }
     if pdfium_dir.exists() {
-        grant_read_execute(pdfium_dir, sid.0);
+        grant_read_execute(pdfium_dir, sid.0, true);
     }
 
     let (stdin_r, stdin_w) = create_pipe(true)?;
@@ -227,7 +232,7 @@ pub fn spawn_confined(
     drop(stdin_r);
     drop(stdout_w);
     drop(stderr_w);
-    created.map_err(io::Error::other)?;
+    created.map_err(|error| win_err("CreateProcessW", error))?;
 
     // SAFETY: `CreateProcessW` succeeded and returned owned process and primary thread handles.
     let process = unsafe { OwnedHandle::from_raw_handle(pi.hProcess.0) };
@@ -248,7 +253,7 @@ pub fn spawn_confined(
         let error = io::Error::last_os_error();
         // SAFETY: fail-closed termination if resuming fails.
         let _ = unsafe { TerminateProcess(HANDLE(process.as_raw_handle()), 4) };
-        return Err(error);
+        return Err(win_err("ResumeThread", error));
     }
     drop(thread);
 
@@ -269,42 +274,29 @@ struct AppContainerSid(PSID);
 impl Drop for AppContainerSid {
     fn drop(&mut self) {
         if !self.0.0.is_null() {
-            // SAFETY: SID was allocated by `CreateAppContainerProfile` or
-            // `DeriveAppContainerSidFromAppContainerName`.
+            // SAFETY: SID was allocated by `DeriveAppContainerSidFromAppContainerName`.
             unsafe { FreeSid(self.0) };
         }
     }
 }
 
-fn ensure_app_container_sid() -> io::Result<AppContainerSid> {
+fn derive_app_container_sid() -> io::Result<AppContainerSid> {
     let name = to_wide(OsStr::new(APP_CONTAINER_NAME));
-    let display = to_wide(OsStr::new(APP_CONTAINER_DISPLAY));
-    let desc = to_wide(OsStr::new(APP_CONTAINER_DESC));
-    // SAFETY: all wide strings are NUL-terminated; zero capabilities passed (`None`).
-    match unsafe {
-        CreateAppContainerProfile(
-            PCWSTR(name.as_ptr()),
-            PCWSTR(display.as_ptr()),
-            PCWSTR(desc.as_ptr()),
-            None,
-        )
-    } {
-        Ok(sid) => Ok(AppContainerSid(sid)),
-        Err(error) if error.code() == ERROR_ALREADY_EXISTS.to_hresult() => {
-            // SAFETY: `name` is NUL-terminated.
-            let sid = unsafe { DeriveAppContainerSidFromAppContainerName(PCWSTR(name.as_ptr())) }
-                .map_err(io::Error::other)?;
-            Ok(AppContainerSid(sid))
-        }
-        Err(error) => Err(io::Error::other(error)),
-    }
+    // SAFETY: `name` is NUL-terminated. Deriving the deterministic SID directly avoids
+    // `CreateAppContainerProfile`, which touches the user profile hive and fails with
+    // `ERROR_ENVVAR_NOT_FOUND` (0x800700CB) on non-interactive/CI Windows runners. A
+    // zero-capability PDF worker does not need a writable AppContainer profile directory.
+    let sid = unsafe { DeriveAppContainerSidFromAppContainerName(PCWSTR(name.as_ptr())) }
+        .map_err(|error| win_err("DeriveAppContainerSidFromAppContainerName", error))?;
+    Ok(AppContainerSid(sid))
 }
 
-/// Grants `FILE_GENERIC_READ | FILE_GENERIC_EXECUTE` on `path` (worker exe or `pdfium_dir` only,
-/// never user files) to the AppContainer SID so dev/CI/per-user install directories can launch the
-/// AppContainer binary and load `pdfium.dll`. Ignores `ERROR_ACCESS_DENIED` on read-only system
-/// install dirs where `ALL APPLICATION PACKAGES` already grants RX.
-fn grant_read_execute(path: &Path, sid: PSID) {
+/// Grants `FILE_GENERIC_READ | FILE_GENERIC_EXECUTE` on `path` (worker exe, its parent dir for
+/// CWD, or `pdfium_dir` only — never user files) to the AppContainer SID so dev/CI/per-user
+/// install directories can launch the AppContainer binary and load `pdfium.dll`. Ignores
+/// `ERROR_ACCESS_DENIED` on read-only system install dirs where `ALL APPLICATION PACKAGES` already
+/// grants RX.
+fn grant_read_execute(path: &Path, sid: PSID, inherit_children: bool) {
     let wide = to_wide(path.as_os_str());
     let mut old_dacl: *mut ACL = ptr::null_mut();
     let mut sd = PSECURITY_DESCRIPTOR::default();
@@ -336,7 +328,7 @@ fn grant_read_execute(path: &Path, sid: PSID) {
     let ea = EXPLICIT_ACCESS_W {
         grfAccessPermissions: (FILE_GENERIC_READ | FILE_GENERIC_EXECUTE).0,
         grfAccessMode: GRANT_ACCESS,
-        grfInheritance: if path.is_dir() {
+        grfInheritance: if inherit_children && path.is_dir() {
             SUB_CONTAINERS_AND_OBJECTS_INHERIT
         } else {
             NO_INHERITANCE
@@ -384,7 +376,8 @@ fn grant_read_execute(path: &Path, sid: PSID) {
 
 fn create_and_assign_hardened_job(process: HANDLE) -> io::Result<OwnedHandle> {
     // SAFETY: creates an anonymous Job Object owned by this process.
-    let job = unsafe { CreateJobObjectW(None, PCWSTR::null()) }.map_err(io::Error::other)?;
+    let job = unsafe { CreateJobObjectW(None, PCWSTR::null()) }
+        .map_err(|error| win_err("CreateJobObjectW", error))?;
     // SAFETY: `job` is a freshly created valid handle.
     let job = unsafe { OwnedHandle::from_raw_handle(job.0) };
     let raw = HANDLE(job.as_raw_handle());
@@ -403,7 +396,7 @@ fn create_and_assign_hardened_job(process: HANDLE) -> io::Result<OwnedHandle> {
             std::mem::size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32,
         )
     }
-    .map_err(io::Error::other)?;
+    .map_err(|error| win_err("SetInformationJobObject(ExtendedLimit)", error))?;
 
     let ui = JOBOBJECT_BASIC_UI_RESTRICTIONS {
         UIRestrictionsClass: JOB_OBJECT_UILIMIT_DESKTOP
@@ -424,10 +417,11 @@ fn create_and_assign_hardened_job(process: HANDLE) -> io::Result<OwnedHandle> {
             std::mem::size_of::<JOBOBJECT_BASIC_UI_RESTRICTIONS>() as u32,
         )
     }
-    .map_err(io::Error::other)?;
+    .map_err(|error| win_err("SetInformationJobObject(BasicUIRestrictions)", error))?;
 
     // SAFETY: assigns the suspended child process to the hardened job.
-    unsafe { AssignProcessToJobObject(raw, process) }.map_err(io::Error::other)?;
+    unsafe { AssignProcessToJobObject(raw, process) }
+        .map_err(|error| win_err("AssignProcessToJobObject", error))?;
     Ok(job)
 }
 
@@ -436,7 +430,8 @@ fn create_pipe(inherit_read: bool) -> io::Result<(OwnedHandle, OwnedHandle)> {
     let mut read = HANDLE::default();
     let mut write = HANDLE::default();
     // SAFETY: creates an anonymous pipe pair.
-    unsafe { CreatePipe(&mut read, &mut write, None, 0) }.map_err(io::Error::other)?;
+    unsafe { CreatePipe(&mut read, &mut write, None, 0) }
+        .map_err(|error| win_err("CreatePipe", error))?;
     // SAFETY: both handles were just created by `CreatePipe`.
     let read_owned = unsafe { OwnedHandle::from_raw_handle(read.0) };
     // SAFETY: both handles were just created by `CreatePipe`.
@@ -449,7 +444,7 @@ fn create_pipe(inherit_read: bool) -> io::Result<(OwnedHandle, OwnedHandle)> {
     };
     // SAFETY: marks only the child's pipe end as inheritable.
     unsafe { SetHandleInformation(child_end, HANDLE_FLAG_INHERIT.0, HANDLE_FLAG_INHERIT) }
-        .map_err(io::Error::other)?;
+        .map_err(|error| win_err("SetHandleInformation", error))?;
     Ok((read_owned, write_owned))
 }
 
@@ -463,13 +458,16 @@ impl ProcThreadAttrList {
         // SAFETY: size query call; expected to return ERROR_INSUFFICIENT_BUFFER and populate `size`.
         let _ = unsafe { InitializeProcThreadAttributeList(None, count, None, &mut size) };
         if size == 0 {
-            return Err(io::Error::last_os_error());
+            return Err(win_err(
+                "InitializeProcThreadAttributeList(size)",
+                io::Error::last_os_error(),
+            ));
         }
         let mut buf = vec![0u8; size];
         let raw = LPPROC_THREAD_ATTRIBUTE_LIST(buf.as_mut_ptr().cast());
         // SAFETY: `buf` has the exact size requested by Windows.
         unsafe { InitializeProcThreadAttributeList(Some(raw), count, None, &mut size) }
-            .map_err(io::Error::other)?;
+            .map_err(|error| win_err("InitializeProcThreadAttributeList", error))?;
         Ok(Self { buf })
     }
 
@@ -482,7 +480,7 @@ impl ProcThreadAttrList {
         // SAFETY: `raw` is initialized and `value` points to `size` valid bytes that outlive the
         // `CreateProcessW` call.
         unsafe { UpdateProcThreadAttribute(raw, 0, attribute, Some(value), size, None, None) }
-            .map_err(io::Error::other)
+            .map_err(|error| win_err(&format!("UpdateProcThreadAttribute({attribute:#x})"), error))
     }
 }
 
@@ -544,8 +542,11 @@ fn push_quoted_arg(out: &mut Vec<u16>, arg: &OsStr) {
 }
 
 fn build_env_block(vars: &[(&str, OsString)]) -> Vec<u16> {
+    let mut sorted: Vec<(&str, &OsStr)> = vars.iter().map(|(k, v)| (*k, v.as_os_str())).collect();
+    // `CreateProcessW` requires Unicode environment blocks to be sorted case-insensitively by key.
+    sorted.sort_by(|(a, _), (b, _)| a.to_ascii_uppercase().cmp(&b.to_ascii_uppercase()));
     let mut out = Vec::new();
-    for (key, value) in vars {
+    for (key, value) in sorted {
         out.extend(key.encode_utf16());
         out.push(b'=' as u16);
         out.extend(value.encode_wide());
