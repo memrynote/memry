@@ -289,10 +289,9 @@ test('a switch during the main flush keeps the closing edit in A and leaves B al
   expect(readFileSync(join(vaultPathB, other.path), 'utf8')).toBe(`${SECOND}\n`)
   expect(await versions(page, other.id)).toEqual([])
   await switchVault(testVaultPath)
-  // Forget B from the sidebar list (leaves B's folder and DB intact on disk) so
-  // SidebarVaultPager keeps a single #section-header-collections for openFromSidebar.
-  await invoke(page, 'vault_remove', { path: vaultPathB })
-  await expect(page.locator('#section-header-collections')).toHaveCount(1)
+  // Restart after preparing B so VaultStack starts with only vault A mounted (avoiding a hidden
+  // <Activity> duplicate of #section-header-collections in openFromSidebar) while B stays seeded.
+  await restart(app)
 
   const { note, second, editor } = await twoWindows(app, page)
   const edited = `${FIRST} in A`
