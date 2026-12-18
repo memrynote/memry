@@ -161,33 +161,27 @@ fn sidebar_folder_reads_keep_the_applied_excludes_and_journal_path() {
 }
 
 #[test]
-fn sidebar_unrelated_save_does_not_adopt_the_external_excludes() {
-    let (mocked, heard, mut expected) = mixed_edit();
-    let saved = mocked
-        .invoke(
-            "vault_update_config",
-            json!({ "config": { "defaultNoteFolder": "inbox" } }),
-        )
-        .unwrap();
+fn external_folder_settings_refresh_without_reopen_while_operational_fields_stay_pinned() {
+    let (mocked, heard) = observed(r#"{"journalFolder":"Daily","excludePatterns":["Private"]}"#);
+    let mut expected = mocked.invoke("vault_get_config", json!({})).unwrap();
+    replace_config(
+        &mocked,
+        &json!({
+            "defaultNoteFolder": "inbox",
+            "attachmentsFolder": "assets",
+            "excludePatterns": [],
+            "journalFolder": "Other"
+        }),
+    );
+    crate::inbox::wait_until("external folder settings refreshed", || {
+        !heard.lock().unwrap().is_empty()
+    });
     expected["defaultNoteFolder"] = json!("inbox");
-    let file = mocked.vault.join(".memry/config.json");
-    let disk: Value = serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
-    assert_eq!(disk["defaultNoteFolder"], "inbox");
-    assert_eq!(disk["journalFolder"], "Other");
-    assert_eq!(disk["excludePatterns"], json!([]));
-    let open = mocked.session().current().unwrap();
-    assert!(open.vault.excluded().covers("Private/x.md"));
-    drop(open);
+    expected["attachmentsFolder"] = json!("assets");
     let read = mocked.invoke("vault_get_config", json!({})).unwrap();
-    let private_visible = listed(&mocked, "Private");
-    fs::remove_file(file).unwrap();
-    let fallback = read_vault_config(&mocked.vault);
-    mocked.session().close();
-    assert_eq!(saved, expected);
-    assert_eq!(heard.lock().unwrap()[1], expected);
+    assert_eq!(*heard.lock().unwrap(), [expected.clone()]);
     assert_eq!(read, expected);
-    assert!(!private_visible);
-    assert_eq!(fallback.exclude_patterns, ["Private"]);
+    mocked.session().close();
 }
 
 #[test]
@@ -228,7 +222,7 @@ fn sidebar_refetch_keeps_visibility_until_a_valid_object_removes_the_key() {
 }
 
 #[test]
-fn atomic_replacements_publish_only_sidebar_changes_over_the_last_app_settings() {
+fn atomic_replacements_publish_presentation_changes_over_the_last_app_settings() {
     let (mocked, heard) = observed(INITIAL);
     let mut expected = mocked.invoke("vault_get_config", json!({})).unwrap();
     assert_eq!(expected["journalFolder"], "Daily");
@@ -245,10 +239,12 @@ fn atomic_replacements_publish_only_sidebar_changes_over_the_last_app_settings()
         replace_config(&mocked, &other);
     };
     replace(true);
-    crate::inbox::wait_until("external sidebar enabled", || {
+    crate::inbox::wait_until("external presentation enabled", || {
         !heard.lock().unwrap().is_empty()
     });
     expected["journalShowInSidebar"] = json!(true);
+    expected["defaultNoteFolder"] = json!("External");
+    expected["attachmentsFolder"] = json!("Elsewhere");
     assert_eq!(
         heard.lock().unwrap().as_slice(),
         std::slice::from_ref(&expected)
@@ -270,14 +266,14 @@ fn atomic_replacements_publish_only_sidebar_changes_over_the_last_app_settings()
     });
     let mut shown = written.clone();
     shown["journalShowInSidebar"] = json!(true);
+    shown["defaultNoteFolder"] = json!("External");
     replace(false);
     crate::inbox::wait_until("external sidebar disabled", || {
         heard.lock().unwrap().len() >= 4
     });
-    assert_eq!(
-        *heard.lock().unwrap(),
-        [expected, written.clone(), shown, written]
-    );
+    let mut hidden = shown.clone();
+    hidden["journalShowInSidebar"] = json!(false);
+    assert_eq!(*heard.lock().unwrap(), [expected, written, shown, hidden]);
     mocked.session().close();
 }
 

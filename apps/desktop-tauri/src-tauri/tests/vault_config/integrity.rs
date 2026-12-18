@@ -1,9 +1,40 @@
 use std::fs;
 
 use memry_desktop::session::OpenSource;
+use memry_desktop::vault::config::read_vault_config;
 use serde_json::{Value, json};
 
 use super::{listed, mixed_edit, observed, replace_config};
+
+#[test]
+fn sidebar_unrelated_save_does_not_adopt_the_external_excludes() {
+    let (mocked, heard, mut expected) = mixed_edit();
+    let saved = mocked
+        .invoke(
+            "vault_update_config",
+            json!({ "config": { "defaultNoteFolder": "inbox" } }),
+        )
+        .unwrap();
+    expected["defaultNoteFolder"] = json!("inbox");
+    let file = mocked.vault.join(".memry/config.json");
+    let disk: Value = serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
+    assert_eq!(disk["defaultNoteFolder"], "inbox");
+    assert_eq!(disk["journalFolder"], "Other");
+    assert_eq!(disk["excludePatterns"], json!([]));
+    let open = mocked.session().current().unwrap();
+    assert!(open.vault.excluded().covers("Private/x.md"));
+    drop(open);
+    let read = mocked.invoke("vault_get_config", json!({})).unwrap();
+    let private_visible = listed(&mocked, "Private");
+    fs::remove_file(file).unwrap();
+    let fallback = read_vault_config(&mocked.vault);
+    mocked.session().close();
+    assert_eq!(saved, expected);
+    assert_eq!(heard.lock().unwrap()[1], expected);
+    assert_eq!(read, expected);
+    assert!(!private_visible);
+    assert_eq!(fallback.exclude_patterns, ["Private"]);
+}
 
 #[test]
 fn explicit_excludes_matching_disk_apply_now_and_after_reopen() {

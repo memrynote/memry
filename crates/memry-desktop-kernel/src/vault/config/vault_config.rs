@@ -49,13 +49,22 @@ impl Default for VaultConfig {
     }
 }
 
+/// Non-operational presentation fields observed directly from a valid `config.json` object.
+/// Missing keys yield their default; present keys with the wrong JSON type yield `None`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct ObservedPresentation {
+    pub journal_show_in_sidebar: Option<bool>,
+    pub default_note_folder: Option<String>,
+    pub attachments_folder: Option<String>,
+}
+
 /// A parsed file's config, and whether its `excludePatterns` is a list: the user's patterns.
 /// When it is not, the kept patterns stand in for the defaults it holds (module doc).
 #[derive(Clone)]
 struct Parsed {
     config: VaultConfig,
     listed: bool,
-    observed_sidebar: Option<bool>,
+    observed: ObservedPresentation,
 }
 
 impl VaultConfig {
@@ -78,22 +87,38 @@ impl VaultConfig {
                     .map(str::to_owned)
                     .collect()
             });
-        let observed_sidebar = match map.get("journalShowInSidebar") {
-            None => Some(default.journal_show_in_sidebar),
-            Some(value) => value.as_bool(),
+        let observed_text = |key: &str, fallback: &str| match map.get(key) {
+            None => Some(fallback.to_owned()),
+            Some(value) => value.as_str().map(str::to_owned),
+        };
+        let observed = ObservedPresentation {
+            journal_show_in_sidebar: match map.get("journalShowInSidebar") {
+                None => Some(default.journal_show_in_sidebar),
+                Some(value) => value.as_bool(),
+            },
+            default_note_folder: observed_text("defaultNoteFolder", &default.default_note_folder),
+            attachments_folder: observed_text("attachmentsFolder", &default.attachments_folder),
         };
         let config = Self {
             exclude_patterns: listed.clone().unwrap_or(default.exclude_patterns),
-            default_note_folder: text("defaultNoteFolder", default.default_note_folder),
+            default_note_folder: observed
+                .default_note_folder
+                .clone()
+                .unwrap_or(default.default_note_folder),
             journal_folder: text("journalFolder", default.journal_folder),
             journal_date_format: text("journalDateFormat", default.journal_date_format),
-            attachments_folder: text("attachmentsFolder", default.attachments_folder),
-            journal_show_in_sidebar: observed_sidebar.unwrap_or(default.journal_show_in_sidebar),
+            attachments_folder: observed
+                .attachments_folder
+                .clone()
+                .unwrap_or(default.attachments_folder),
+            journal_show_in_sidebar: observed
+                .journal_show_in_sidebar
+                .unwrap_or(default.journal_show_in_sidebar),
         };
         Parsed {
             config,
             listed: listed.is_some(),
-            observed_sidebar,
+            observed,
         }
     }
 
@@ -268,12 +293,12 @@ pub(super) fn presentation_base(vault: &Path) -> VaultConfig {
 
 /// An observation never calls `resolve`: an external list is not an instruction to change
 /// the open vault's remembered excludes. Only a valid object can reset a removed key.
-pub(super) fn observe_sidebar(vault: &Path) -> Option<bool> {
+pub(super) fn observe_presentation(vault: &Path) -> Option<ObservedPresentation> {
     match read(vault) {
-        Read::Parsed(parsed) => parsed.observed_sidebar,
+        Read::Parsed(parsed) => Some(parsed.observed),
         Read::Missing => None,
         Read::Unusable(_) => {
-            tracing::warn!(scope = "vault", "ignoring an unreadable sidebar config");
+            tracing::warn!(scope = "vault", "ignoring an unreadable vault config");
             None
         }
     }
