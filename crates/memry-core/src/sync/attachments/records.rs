@@ -100,6 +100,10 @@ pub fn record_uploaded(
     now_ms: i64,
 ) -> Result<Recorded, StorageError> {
     let named = live_note_names(conn, owner_id)?;
+    if started.is_some() && super::case_twin::has_active_own_download_debt(conn, owner_id)? {
+        upload_queue::clear(conn, owner_id, queued)?;
+        return Ok(Recorded::Replaced);
+    }
     if started.is_some()
         && matches!(&named, Some(Some(named)) if named != attachment_id)
         && files::recorded_id(conn, owner_id, path)?.as_deref() == Some(attachment_id)

@@ -192,6 +192,12 @@ fn reupload(
     let queue = nested_tx::begin(conn).map_err(failed)?;
     let mut queued = 0;
     for file in &plan.reupload {
+        if !note.markdown
+            && note.path.as_deref() == Some(file.as_str())
+            && super::case_twin::own_file_held(&queue, vault, &note.id, file)?
+        {
+            continue;
+        }
         if upload_queue::queue_if_absent(&queue, vault, &refusals, &note.id, file, now)? {
             queued += 1;
         }

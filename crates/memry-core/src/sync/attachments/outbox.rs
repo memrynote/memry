@@ -14,6 +14,7 @@ use sha2::{Digest as _, Sha256};
 use tokio::sync::Semaphore;
 use tokio::task::JoinSet;
 
+use super::case_twin;
 use super::download::blocking;
 use super::queue::{VaultFiles, relative};
 use super::records::{self, Recorded, record_uploaded};
@@ -155,11 +156,22 @@ async fn upload_row(
     let Some(rel) = relative(vault.as_ref(), &row.disk_path) else {
         return drop_row(db, row, "the file is outside the vault".to_owned()).await;
     };
-    let (owner, path) = (row.owner_id.clone(), rel.clone());
-    let (reusable, own_file) = db
+    let (owner, path, queued, check_vault) = (
+        row.owner_id.clone(),
+        rel.clone(),
+        row.disk_path.clone(),
+        vault.clone(),
+    );
+    let (reusable, own_file, held) = db
         .call(move |conn| {
-            let mut reusable = read_attachment_references(conn, &owner)?;
             let own_file = records::own_file(conn, &owner, &path)?;
+            if own_file.is_some()
+                && case_twin::own_file_held(conn, check_vault.as_ref(), &owner, &path)?
+            {
+                upload_queue::clear(conn, &owner, &queued)?;
+                return Ok((Vec::new(), own_file, true));
+            }
+            let mut reusable = read_attachment_references(conn, &owner)?;
             // An own file's recorded attachment comes first: bytes equal to it
             // reuse it, so `record_uploaded` sees them unchanged.
             if own_file.is_some()
@@ -168,9 +180,16 @@ async fn upload_row(
                 reusable.retain(|id| *id != recorded);
                 reusable.insert(0, recorded);
             }
-            Ok((reusable, own_file))
+            Ok((reusable, own_file, false))
         })
         .await?;
+    if held {
+        eprintln!(
+            "memry-core: attachment upload of {} held off: own file shares disk file with a case twin or owes a download",
+            row.owner_id
+        );
+        return Ok(Settled::KeptOff);
+    }
     let name = rel.rsplit('/').next().unwrap_or(&rel).to_owned();
     let own = own_file.is_some();
     let full = vault.root().join(&rel);
@@ -210,8 +229,15 @@ async fn upload_row(
         Ok((attachment_id, recorded_at, file_stamp)) => {
             let (owner, path, device) = (row.owner_id.clone(), rel.clone(), device_id.to_owned());
             let queued = row.disk_path.clone();
+            let check_vault = vault.clone();
             let recorded = db
                 .call(move |conn| {
+                    if own_file.is_some()
+                        && case_twin::own_file_held(conn, check_vault.as_ref(), &owner, &path)?
+                    {
+                        upload_queue::clear(conn, &owner, &queued)?;
+                        return Ok(None);
+                    }
                     record_uploaded(
                         conn,
                         &owner,
@@ -223,19 +249,27 @@ async fn upload_row(
                         &device,
                         recorded_at,
                     )
+                    .map(Some)
                 })
                 .await?;
             match recorded {
-                Recorded::Referenced => Ok(Settled::Uploaded),
-                Recorded::NoNote => {
+                None => {
+                    eprintln!(
+                        "memry-core: an upload of {}'s file is kept off: own file shares disk file with a case twin or owes a download",
+                        row.owner_id
+                    );
+                    Ok(Settled::KeptOff)
+                }
+                Some(Recorded::Referenced) => Ok(Settled::Uploaded),
+                Some(Recorded::NoNote) => {
                     eprintln!(
                         "memry-core: uploaded attachment of {} has no live note to reference it",
                         row.owner_id
                     );
                     Ok(Settled::Uploaded)
                 }
-                Recorded::Unchanged => Ok(Settled::KeptOff),
-                Recorded::Replaced => {
+                Some(Recorded::Unchanged) => Ok(Settled::KeptOff),
+                Some(Recorded::Replaced) => {
                     eprintln!(
                         "memry-core: an upload of {}'s file is kept off the note a peer replaced meanwhile",
                         row.owner_id
