@@ -1334,6 +1334,8 @@
       "alignLeft": "Linksbündig ausrichten",
       "alignCenter": "Zentriert ausrichten",
       "alignRight": "Rechtsbündig ausrichten",
+      "hashProgress": "Wird überprüft... {percent}%",
+      "encryptProgress": "Wird verschlüsselt... {percent}%",
       "uploadProgress": "Wird hochgeladen: {percent} %",
       "downloadProgress": "Wird heruntergeladen: {percent} %",
       "uploadDone": "Hochgeladen",

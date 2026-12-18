@@ -1334,6 +1334,8 @@
       "alignLeft": "Вирівняти ліворуч",
       "alignCenter": "Вирівняти по центру",
       "alignRight": "Вирівняти праворуч",
+      "hashProgress": "Перевірка... {percent}%",
+      "encryptProgress": "Шифрування... {percent}%",
       "uploadProgress": "Вивантаження {percent}%",
       "downloadProgress": "Завантаження {percent}%",
       "uploadDone": "Вивантажено",

@@ -1334,6 +1334,8 @@
       "alignLeft": "Alinhar à esquerda",
       "alignCenter": "Alinhar ao centro",
       "alignRight": "Alinhar à direita",
+      "hashProgress": "Verificando... {percent}%",
+      "encryptProgress": "Criptografando... {percent}%",
       "uploadProgress": "Enviando {percent}%",
       "downloadProgress": "Baixando {percent}%",
       "uploadDone": "Enviado",

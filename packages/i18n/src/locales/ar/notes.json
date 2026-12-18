@@ -1334,6 +1334,8 @@
       "alignLeft": "محاذاة لليسار",
       "alignCenter": "محاذاة للوسط",
       "alignRight": "محاذاة لليمين",
+      "hashProgress": "جارٍ التحقق... {percent}%",
+      "encryptProgress": "جارٍ التشفير... {percent}%",
       "uploadProgress": "جارٍ الرفع {percent}%",
       "downloadProgress": "جارٍ التنزيل {percent}%",
       "uploadDone": "تم الرفع",

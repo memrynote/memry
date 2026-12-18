@@ -1334,6 +1334,8 @@
       "alignLeft": "יישור לשמאל",
       "alignCenter": "יישור למרכז",
       "alignRight": "יישור לימין",
+      "hashProgress": "מאמת... {percent}%",
+      "encryptProgress": "מצפין... {percent}%",
       "uploadProgress": "מעלה {percent}%",
       "downloadProgress": "מוריד {percent}%",
       "uploadDone": "הועלה",
