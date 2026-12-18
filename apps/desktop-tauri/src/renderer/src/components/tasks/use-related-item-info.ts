@@ -18,8 +18,14 @@ const log = createLogger('TaskRelatedItems')
 export type RelatedRef = { kind: 'note'; id: string } | { kind: 'canvas'; id: string }
 
 export type RelatedItemInfo =
-  | { kind: 'note'; title: string; emoji?: string | null; fileType: FileType }
-  | { kind: 'canvas'; title: string; icon: string | null }
+  | {
+      kind: 'note'
+      title: string
+      emoji?: string | null
+      iconColor?: string | null
+      fileType: FileType
+    }
+  | { kind: 'canvas'; title: string; icon: string | null; iconColor?: string | null }
 
 export type RelatedItemKey = `${RelatedRef['kind']}:${string}`
 export type RelatedItemInfoByKey = Partial<Record<RelatedItemKey, RelatedItemInfo>>
@@ -76,7 +82,13 @@ export function useRelatedItemInfo(
           if (file) {
             return [
               relatedItemKey({ kind: 'note', id }),
-              { kind: 'note' as const, title: file.title, emoji: null, fileType: file.fileType }
+              {
+                kind: 'note' as const,
+                title: file.title,
+                emoji: null,
+                iconColor: null,
+                fileType: file.fileType
+              }
             ] as const
           }
 
@@ -88,6 +100,7 @@ export function useRelatedItemInfo(
                   kind: 'note' as const,
                   title: note.title,
                   emoji: note.emoji,
+                  iconColor: note.iconColor ?? null,
                   fileType: 'markdown' as const
                 }
               ] as const)
@@ -121,7 +134,8 @@ export function useRelatedItemInfo(
           names[relatedItemKey({ kind: 'canvas', id: canvas.id })] = {
             kind: 'canvas',
             title: canvas.title || untitledCanvasLabel,
-            icon: canvas.icon
+            icon: canvas.icon,
+            iconColor: canvas.iconColor ?? null
           }
         }
         setCanvasNames(names)

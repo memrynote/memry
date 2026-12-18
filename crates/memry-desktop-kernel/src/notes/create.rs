@@ -94,6 +94,8 @@ pub struct NewNoteFile {
     pub properties: Map<String, Value>,
     /// `None`: the template's icon, if any; `Some(None)`: no icon.
     pub emoji: Option<Option<String>>,
+    /// `None` or `Some(None)`: default icon background color.
+    pub icon_color: Option<Option<String>>,
     /// The template to make the note from; a tag's template when `None`.
     pub template: Option<String>,
     /// The body's checkbox lines stay checklists (`plainChecklists`, Step 32h1): each gets the
@@ -231,13 +233,14 @@ impl NotesService {
         let output = write_markdown_note(&frontmatter, &note.content)?;
         let hash = content_hash(&output);
         let properties = (!note.properties.is_empty()).then_some(&note.properties);
-        let id = writer.create_with_id(
+        let id = writer.create_with_id_and_color(
             note.id.clone().unwrap_or_else(NotesWriter::new_note_id),
             &note.title,
             folder,
             &note.tags,
             properties,
             note.emoji.as_ref().and_then(Option::as_deref),
+            note.icon_color.as_ref().and_then(Option::as_deref),
             dates(&note),
         )?;
         let unseeded = RowStat {
@@ -362,6 +365,7 @@ fn new_note_view(id: String, path: String, note: NewNoteFile, output: &str) -> N
         aliases: Vec::new(),
         properties: note.properties,
         emoji: note.emoji.flatten(),
+        icon_color: note.icon_color.flatten().filter(|c| !c.is_empty()),
         // A new row carries no flag: a note is made local-only afterwards.
         local_only: false,
         size_class: SizeClass::LargeFile,

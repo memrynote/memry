@@ -14,6 +14,7 @@ pub struct LinkedNote {
     pub id: String,
     pub title: String,
     pub emoji: Option<String>,
+    pub icon_color: Option<String>,
 }
 
 /// The live notes and journal days whose relations name `source_id`, by title. A native
@@ -66,10 +67,11 @@ pub fn linked_notes(
     // A note's title and emoji, a day's date (`note_cache` holds both in desktop).
     let mut stmt = data
         .prepare(
-            "SELECT id, title, emoji FROM notes
-              WHERE deleted_at IS NULL AND id IN (SELECT value FROM json_each(?1))
+            "SELECT n.id, n.title, n.emoji, ic.icon_color FROM notes n
+               LEFT JOIN item_icon_colors ic ON ic.item_type = 'note' AND ic.item_id = n.id
+              WHERE n.deleted_at IS NULL AND n.id IN (SELECT value FROM json_each(?1))
              UNION ALL
-             SELECT id, date, NULL FROM journal_entries
+             SELECT id, date, NULL, NULL FROM journal_entries
               WHERE deleted_at IS NULL AND id IN (SELECT value FROM json_each(?1))
                 AND id NOT IN (SELECT id FROM notes WHERE deleted_at IS NULL)
              ORDER BY 2",
@@ -80,6 +82,7 @@ pub fn linked_notes(
             id: row.get(0)?,
             title: row.get(1)?,
             emoji: row.get(2)?,
+            icon_color: row.get(3)?,
         })
     })
     .map_err(failed)?

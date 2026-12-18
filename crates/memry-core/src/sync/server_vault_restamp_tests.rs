@@ -32,6 +32,7 @@ fn new_canvas(conn: &Connection, id: &str) -> Result<(), StorageError> {
         scene: None,
         folder: None,
         icon: None,
+        icon_color: None,
     };
     canvas::create(conn, &new, LOCAL, DEVICE, NOW).map(drop)
 }
@@ -201,6 +202,7 @@ fn canvas_written_by_restamper(conn: &Connection) -> Result<(), StorageError> {
         scene: None,
         folder: None,
         icon: None,
+        icon_color: None,
     };
     canvas::create(conn, &new, LOCAL, RESTAMPER, NOW).map(drop)
 }
@@ -210,6 +212,7 @@ fn scene_edit(scene: &str) -> CanvasEdit<'_> {
         title: None,
         folder: None,
         icon: None,
+        icon_color: None,
         scene: Some(scene),
         expected_updated_at: None,
     }

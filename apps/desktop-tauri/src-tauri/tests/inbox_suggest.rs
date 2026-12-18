@@ -125,7 +125,7 @@ fn expected(roadmap: &str, snippet: &Value) -> Value {
             "confidence": 1.0,
             "reason": "Similar content (100% match)",
             "suggestedTags": [],
-            "suggestedNote": { "id": roadmap, "title": "roadmap", "snippet": snippet, "emoji": null },
+            "suggestedNote": { "id": roadmap, "title": "roadmap", "snippet": snippet, "emoji": null, "iconColor": null },
         },
     ] })
 }

@@ -21,6 +21,7 @@ export interface CanvasFolder {
   /** Path relative to `canvases/`, forward-slashed. Never null: root is not a row. */
   path: string
   icon: string | null
+  iconColor?: string | null
   createdAt: number
   updatedAt: number
 }
@@ -44,7 +45,8 @@ export const CanvasFolderMoveSchema = z.object({
 
 export const CanvasFolderSetIconSchema = z.object({
   path: z.string().min(1),
-  icon: z.string().nullable()
+  icon: z.string().nullable(),
+  iconColor: z.string().nullable().optional()
 })
 
 export const CanvasFolderDeleteSchema = z.object({

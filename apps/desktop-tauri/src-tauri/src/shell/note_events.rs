@@ -165,10 +165,13 @@ fn updated(note: &NoteView, source: NoteEventSource) -> NoteUpdatedEvent {
         NoteEventSource::Internal => {
             changes.insert("headerTags".into(), json!(note.header_tags));
             changes.insert("emoji".into(), json!(note.emoji));
+            changes.insert("iconColor".into(), json!(note.icon_color));
         }
         NoteEventSource::Sync => {
             changes.remove("content");
             changes.remove("snippet");
+            changes.insert("emoji".into(), json!(note.emoji));
+            changes.insert("iconColor".into(), json!(note.icon_color));
         }
         NoteEventSource::External => {}
     }
@@ -415,6 +418,7 @@ mod tests {
             word_count: 2,
             properties: Default::default(),
             emoji: None,
+            icon_color: None,
             local_only: false,
             size_class: memry_desktop::notes::view::SizeClass::Note,
             large_file: None,

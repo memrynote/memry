@@ -34,6 +34,8 @@ pub struct NoteExport<'a> {
     pub content: &'a str,
     /// The stored note icon: a bare emoji, `icon:<Name>` or `custom:<id>`.
     pub icon: Option<&'a str>,
+    /// Optional icon badge background color id (`@memry/contracts/icon-colors`).
+    pub icon_color: Option<&'a str>,
     pub tags: &'a [String],
     /// Local calendar dates, as `toLocaleDateString` printed them.
     pub created: NaiveDate,
@@ -129,7 +131,7 @@ pub(crate) fn render_document(
 </body>
 </html>",
         styles = embedded_styles(),
-        icon = header::render_note_icon(note.icon, options.find_custom_icon),
+        icon = header::render_note_icon(note.icon, note.icon_color, options.find_custom_icon),
     )
 }
 

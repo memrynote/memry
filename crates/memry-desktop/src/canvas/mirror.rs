@@ -294,6 +294,7 @@ impl CanvasService {
                 title: Some(file_stem(&path)),
                 folder: folder_of_canvas_path(&path),
                 icon: None,
+                icon_color: None,
                 owner_note_id: None,
                 created_at: now_ms,
                 updated_at: now_ms,

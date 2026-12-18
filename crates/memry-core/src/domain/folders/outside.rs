@@ -8,7 +8,8 @@ use std::collections::HashSet;
 use rusqlite::Connection;
 
 use super::{
-    ITEM_TYPE, Removal, create, delete_tree_in, failed, notes_within_but_days, valid_path,
+    ITEM_TYPE, Removal, create_with_color, delete_tree_in, failed, notes_within_but_days,
+    valid_path,
 };
 use crate::api::errors::StorageError;
 use crate::domain::canvas::folder_paths::canvas_path_key as folded;
@@ -24,8 +25,24 @@ pub fn create_unless_deleted(
     device_id: &str,
     now_ms: i64,
 ) -> Result<bool, StorageError> {
-    let found = [(path.to_owned(), icon.map(str::to_owned))];
-    Ok(create_all_unless_deleted(conn, &found, device_id, now_ms)? == [true])
+    create_unless_deleted_with_color(conn, path, icon, None, device_id, now_ms)
+}
+
+/// [`create_unless_deleted`] carrying an optional `iconColor` from `.folder.md`.
+pub fn create_unless_deleted_with_color(
+    conn: &Connection,
+    path: &str,
+    icon: Option<&str>,
+    icon_color: Option<&str>,
+    device_id: &str,
+    now_ms: i64,
+) -> Result<bool, StorageError> {
+    let found = [(
+        path.to_owned(),
+        icon.map(str::to_owned),
+        icon_color.map(str::to_owned),
+    )];
+    Ok(create_all_unless_deleted_with_color(conn, &found, device_id, now_ms)? == [true])
 }
 
 /// [`create_unless_deleted`] for each of `found` in order, as `(path, icon)`, in one transaction
@@ -40,7 +57,21 @@ pub fn create_all_unless_deleted(
     device_id: &str,
     now_ms: i64,
 ) -> Result<Vec<bool>, StorageError> {
-    for (path, _) in found {
+    let items: Vec<(String, Option<String>, Option<String>)> = found
+        .iter()
+        .map(|(path, icon)| (path.clone(), icon.clone(), None))
+        .collect();
+    create_all_unless_deleted_with_color(conn, &items, device_id, now_ms)
+}
+
+/// [`create_all_unless_deleted`] carrying `(path, icon, icon_color)` tuples.
+pub fn create_all_unless_deleted_with_color(
+    conn: &Connection,
+    found: &[(String, Option<String>, Option<String>)],
+    device_id: &str,
+    now_ms: i64,
+) -> Result<Vec<bool>, StorageError> {
+    for (path, _, _) in found {
         valid_path(path)?;
     }
     let tx = nested_tx::begin(conn).map_err(failed)?;
@@ -48,14 +79,22 @@ pub fn create_all_unless_deleted(
     let mut live_keys: HashSet<String> = live.iter().map(|at| folded(at)).collect();
     let deleted_keys: HashSet<String> = (deleted_ids(&tx)?.iter()).map(|id| folded(id)).collect();
     let mut written = Vec::with_capacity(found.len());
-    for (path, icon) in found {
+    for (path, icon, icon_color) in found {
         let key = folded(path);
         let deleted = !live_keys.contains(&key) && deleted_keys.contains(&key);
         if live.contains(path) || deleted {
             written.push(false);
             continue;
         }
-        create(&tx, path, icon.as_deref(), device_id, now_ms)?.acknowledge();
+        create_with_color(
+            &tx,
+            path,
+            icon.as_deref(),
+            icon_color.as_deref(),
+            device_id,
+            now_ms,
+        )?
+        .acknowledge();
         live.insert(path.clone());
         live_keys.insert(key);
         written.push(true);

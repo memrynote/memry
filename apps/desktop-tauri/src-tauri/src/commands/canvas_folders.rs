@@ -135,7 +135,7 @@ pub async fn canvas_folder_move<R: Runtime>(
     .await
 }
 
-/// `canvasFolder:set-icon`: `null` clears it.
+/// `canvasFolder:set-icon`: `null` clears it (and resets `iconColor`).
 #[tauri::command]
 #[specta::specta]
 pub async fn canvas_folder_set_icon<R: Runtime>(
@@ -146,6 +146,23 @@ pub async fn canvas_folder_set_icon<R: Runtime>(
     blocking("canvas_folder_set_icon", move || {
         let folder = canvases(&app)?
             .set_folder_icon(&path, icon.as_deref(), now_ms())
+            .map_err(failed)?;
+        Ok(announce_updated(&app, folder, None))
+    })
+    .await
+}
+
+/// `canvasFolder:set-icon-color`: `null` resets the badge background color to default.
+#[tauri::command]
+#[specta::specta]
+pub async fn canvas_folder_set_icon_color<R: Runtime>(
+    app: AppHandle<R>,
+    path: String,
+    icon_color: Option<String>,
+) -> Result<CanvasFolderMutationResponse, CommandError> {
+    blocking("canvas_folder_set_icon_color", move || {
+        let folder = canvases(&app)?
+            .set_folder_icon_color(&path, icon_color.as_deref(), now_ms())
             .map_err(failed)?;
         Ok(announce_updated(&app, folder, None))
     })

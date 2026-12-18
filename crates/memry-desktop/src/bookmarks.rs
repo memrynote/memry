@@ -58,6 +58,9 @@ pub struct BookmarkItemMetaView {
     pub emoji: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     #[specta(optional)]
+    pub icon_color: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
     pub tags: Option<Vec<String>>,
 }
 
@@ -86,12 +89,16 @@ impl BookmarkWithItemView {
             None => (None, None),
             Some(item) => {
                 let tags = (!item.tags.is_empty()).then_some(item.tags);
-                let meta = (item.path.is_some() || item.emoji.is_some() || tags.is_some())
-                    .then_some(BookmarkItemMetaView {
-                        path: item.path,
-                        emoji: item.emoji,
-                        tags,
-                    });
+                let meta = (item.path.is_some()
+                    || item.emoji.is_some()
+                    || item.icon_color.is_some()
+                    || tags.is_some())
+                .then_some(BookmarkItemMetaView {
+                    path: item.path,
+                    emoji: item.emoji,
+                    icon_color: item.icon_color,
+                    tags,
+                });
                 (Some(item.title), meta)
             }
         };

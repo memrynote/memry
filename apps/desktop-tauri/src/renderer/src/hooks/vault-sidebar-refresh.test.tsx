@@ -27,8 +27,8 @@ const hidden: VaultConfig = {
   attachmentsFolder: 'attachments'
 }
 const shown = { ...hidden, journalShowInSidebar: true }
-const notes = { path: 'Notes', icon: null }
-const daily = { path: 'Daily', icon: null }
+const notes = { path: 'Notes', icon: null, iconColor: null }
+const daily = { path: 'Daily', icon: null, iconColor: null }
 
 beforeEach(() => {
   vi.clearAllMocks()
@@ -98,6 +98,7 @@ it('drops a late first folder listing after a hide event removes the journal day
       tags: [],
       wordCount: 0,
       emoji: null,
+      iconColor: null,
       localOnly: false
     }
     return { notes: includeJournals ? [day] : [], total: includeJournals ? 1 : 0, hasMore: false }

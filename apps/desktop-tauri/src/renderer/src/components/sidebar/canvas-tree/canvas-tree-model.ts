@@ -76,6 +76,7 @@ export interface CanvasTreeFolderNode {
   /** Last segment of `path`, as stored. */
   name: string
   icon: string | null
+  iconColor: string | null
   depth: number
   /**
    * Canvases anywhere BENEATH this folder, not just its direct children.
@@ -110,6 +111,7 @@ interface BuildFolder {
   path: string
   name: string
   icon: string | null
+  iconColor: string | null
   /** Flipped on by the folder-row pass; drives `materialized` on the node. */
   hasRow: boolean
   folders: Map<string, BuildFolder>
@@ -136,6 +138,7 @@ function ensureFolder(roots: Map<string, BuildFolder>, segments: string[]): Buil
         path: parent ? `${parent.path}/${name}` : name,
         name,
         icon: null,
+        iconColor: null,
         hasRow: false,
         folders: new Map(),
         canvases: []
@@ -204,6 +207,7 @@ function toNodes(
         path: folder.path,
         name: folder.name,
         icon: folder.icon,
+        iconColor: folder.iconColor,
         depth,
         canvasCount: countCanvasNodes(children),
         materialized: !folder.hasRow,
@@ -242,6 +246,7 @@ export function buildCanvasTree(
     const node = ensureFolder(roots, folderSegments(row.path))
     if (node) {
       node.icon = row.icon
+      node.iconColor = row.iconColor ?? null
       node.hasRow = true
     }
   }

@@ -74,6 +74,8 @@ pub struct GraphNode {
     pub word_count: i64,
     pub connection_count: u32,
     pub emoji: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub icon_color: Option<String>,
     /// The CSS variable the renderer paints the node with.
     pub color: &'static str,
     pub is_orphan: bool,
@@ -116,6 +118,7 @@ fn node(id: String, kind: NodeKind, label: String, emoji: Option<String>) -> Gra
         word_count: 0,
         connection_count: 0,
         emoji,
+        icon_color: None,
         color: color(kind),
         is_orphan: false,
         is_unresolved: false,
@@ -139,6 +142,7 @@ fn note_node(row: NoteRow, tags: Vec<String>, word_count: i64) -> GraphNode {
     GraphNode {
         tags,
         word_count,
+        icon_color: row.icon_color,
         ..node(row.id, kind, or_untitled(row.title, "Untitled"), row.emoji)
     }
 }

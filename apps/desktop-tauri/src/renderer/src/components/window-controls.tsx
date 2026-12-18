@@ -132,6 +132,7 @@ export function WindowControls({ className }: WindowControlsProps): React.JSX.El
                     type={e.tab.type}
                     icon={e.tab.icon}
                     emoji={e.tab.emoji}
+                    iconColor={e.tab.iconColor}
                     className="size-4 me-2"
                   />
                   <span className="truncate">{e.tab.title}</span>
@@ -170,6 +171,7 @@ export function WindowControls({ className }: WindowControlsProps): React.JSX.El
                     type={e.tab.type}
                     icon={e.tab.icon}
                     emoji={e.tab.emoji}
+                    iconColor={e.tab.iconColor}
                     className="size-4 me-2"
                   />
                   <span className="truncate">{e.tab.title}</span>

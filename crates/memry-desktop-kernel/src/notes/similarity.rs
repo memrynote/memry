@@ -54,6 +54,7 @@ pub struct SimilarNoteItem {
     pub title: String,
     pub path: String,
     pub emoji: Option<String>,
+    pub icon_color: Option<String>,
     pub snippet: Option<String>,
     pub similarity: f64,
 }
@@ -182,6 +183,7 @@ pub fn similar(
                     title: note.info.title,
                     path: note.info.path,
                     emoji: note.info.emoji,
+                    icon_color: note.info.icon_color,
                     snippet: note.info.snippet,
                     similarity: note.similarity,
                 })

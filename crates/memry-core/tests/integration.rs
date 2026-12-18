@@ -423,6 +423,8 @@ mod header_tags;
 mod header_tags_untrusted;
 #[path = "http_client.rs"]
 mod http_client;
+#[path = "icon_colors.rs"]
+mod icon_colors;
 #[path = "inbox_seed_sync.rs"]
 mod inbox_seed_sync;
 #[path = "inbox_suggest_vectors.rs"]

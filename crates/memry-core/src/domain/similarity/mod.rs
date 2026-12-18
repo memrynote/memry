@@ -84,6 +84,7 @@ pub struct NoteInfo {
     /// Vault-relative path of the note's file.
     pub path: String,
     pub emoji: Option<String>,
+    pub icon_color: Option<String>,
     pub snippet: Option<String>,
 }
 

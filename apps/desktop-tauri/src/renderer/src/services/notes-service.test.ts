@@ -372,9 +372,9 @@ describe('notes-service', () => {
       emoji: null
     })
     // Plain checklists reach the command (Step 32h1).
-    await notesService.create({ title: 'T', plainChecklists: true })
+    await notesService.create({ title: 'T', plainChecklists: true, emoji: '🔥', iconColor: 'sage' })
     expect(commands.notesCreate).toHaveBeenLastCalledWith(
-      expect.objectContaining({ title: 'T', plainChecklists: true })
+      expect.objectContaining({ title: 'T', plainChecklists: true, emoji: '🔥', iconColor: 'sage' })
     )
     expect(commands.notesCreate).toHaveBeenCalledTimes(3)
     // A failure answers as Electron's handler does, with the command's message.
@@ -712,7 +712,13 @@ describe('notes-service', () => {
     commands.notesUpdate.mockResolvedValue({ note: view })
     const headerTags = { add: ['idea'], source: 'inline' as const }
     await expect(
-      notesService.update({ id: 'note-1', content: 'Body', headerTags, emoji: null })
+      notesService.update({
+        id: 'note-1',
+        content: 'Body',
+        headerTags,
+        emoji: null,
+        iconColor: null
+      })
     ).resolves.toEqual({
       success: true,
       note: { ...view, created: new Date(CREATED), modified: new Date(MODIFIED) }
@@ -721,7 +727,8 @@ describe('notes-service', () => {
       id: 'note-1',
       content: 'Body',
       headerTags,
-      emoji: null
+      emoji: null,
+      iconColor: null
     })
 
     commands.notesUpdate.mockRejectedValue({

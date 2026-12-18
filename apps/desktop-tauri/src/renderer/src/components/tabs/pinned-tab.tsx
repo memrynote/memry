@@ -86,6 +86,7 @@ export const PinnedTab = ({
             type={tab.type}
             icon={tab.icon}
             emoji={tab.emoji}
+            iconColor={tab.iconColor}
             entityId={tab.entityId}
             className={cn(
               'w-4 h-4 transition-colors duration-150',

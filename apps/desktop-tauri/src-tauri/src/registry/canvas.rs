@@ -10,6 +10,7 @@ macro_rules! canvas_folders {
             crate::commands::canvas_folders::canvas_folder_move::<Wry>,
             crate::commands::canvas_folders::canvas_folder_rename::<Wry>,
             crate::commands::canvas_folders::canvas_folder_set_icon::<Wry>,
+            crate::commands::canvas_folders::canvas_folder_set_icon_color::<Wry>,
         ] $($chain)*)
     };
     (events $($chain:tt)*) => {

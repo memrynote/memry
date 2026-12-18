@@ -59,6 +59,7 @@ fn record_icon(open: &OpenVault, path: &str) -> Option<Option<String>> {
 fn input(icon: Option<Option<&str>>, template: Option<&str>, inherit: bool) -> FolderConfigInput {
     FolderConfigInput {
         icon: icon.map(|icon| icon.map(str::to_owned)),
+        icon_color: None,
         template: template.map(str::to_owned),
         inherit: Some(inherit),
     }
@@ -140,11 +141,13 @@ fn a_folders_icon_is_its_records_else_its_files() {
         [
             FolderView {
                 path: "Made outside".into(),
-                icon: Some("emoji:⭐".into())
+                icon: Some("emoji:⭐".into()),
+                icon_color: None,
             },
             FolderView {
                 path: "Recorded".into(),
-                icon: None
+                icon: None,
+                icon_color: None,
             },
         ]
     );

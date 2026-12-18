@@ -5,12 +5,80 @@ use super::*;
 use crate::domain::owed_file_aliases;
 use crate::storage::nested_tx;
 
+/// [`create_dated`] with an optional `iconColor` written into the new note's payload.
+pub fn create_dated_with_icon_color(
+    conn: &Connection,
+    note: &NewNote<'_>,
+    icon_color: Option<&str>,
+    device_id: &str,
+    now_ms: i64,
+    dates: (i64, i64),
+) -> Result<Durable<String>, StorageError> {
+    outbox::commit(
+        conn,
+        &outbox::Change::upsert(ITEM_TYPE, note.id),
+        now_ms,
+        |tx| {
+            create_dated_in_with_icon_color(
+                tx,
+                note,
+                icon_color,
+                Some(&[]),
+                device_id,
+                now_ms,
+                dates,
+            )
+        },
+    )
+}
+
+pub(crate) fn create_dated_in_with_icon_color(
+    tx: &Connection,
+    note: &NewNote<'_>,
+    icon_color: Option<&str>,
+    aliases: Option<&[String]>,
+    device_id: &str,
+    now_ms: i64,
+    (created_ms, modified_ms): (i64, i64),
+) -> Result<String, StorageError> {
+    valid_document_id(note.id)?;
+    let mut payload = object(json!({
+        "title": note.title,
+        "content": note.content,
+        "fileType": "markdown",
+        "folderPath": note.folder_path,
+        "clock": next_clock(&Object::new(), device_id)?,
+        "createdAt": iso(created_ms)?,
+        "modifiedAt": iso(modified_ms)?,
+    }));
+    if !note.tags.is_empty() {
+        payload.insert("tags".to_owned(), json!(note.tags));
+    }
+    if let Some(aliases) = aliases {
+        let aliases = names::normalize_aliases(note.title, aliases);
+        payload.insert("aliases".to_owned(), json!(aliases));
+    }
+    if let Some(properties) = note.properties.filter(|values| !values.is_empty()) {
+        payload.insert("properties".to_owned(), Value::Object(properties.clone()));
+    }
+    if let Some(emoji) = note.emoji {
+        payload.insert("emoji".to_owned(), json!(emoji));
+    }
+    if let Some(icon_color) = icon_color.filter(|c| !c.is_empty()) {
+        payload.insert("iconColor".to_owned(), json!(icon_color));
+    }
+    let stored = insert_local(tx, ITEM_TYPE, note.id, payload, now_ms)?;
+    seed_body(tx, note.id, note.content, now_ms)?;
+    Ok(stored)
+}
+
 /// Sets or clears a note's icon, which the payload spells `emoji` (N701).
 ///
 /// `None` writes an explicit **`null`**, never an absent key: §13.4 is
 /// explicit that an absent key means "this sender does not know", so removing
 /// the key would tell every other device that nothing changed rather than
-/// that the user cleared the icon.
+/// that the user cleared the icon. Clearing the icon also clears `iconColor`
+/// to an explicit `null`.
 pub fn set_icon(
     conn: &Connection,
     note_id: &str,
@@ -18,18 +86,51 @@ pub fn set_icon(
     device_id: &str,
     now_ms: i64,
 ) -> Result<Durable<String>, StorageError> {
-    let change = match icon {
-        Some(icon) => Change::set(icon),
-        None => Change::Set(Value::Null),
-    };
-    edit(
-        conn,
-        ITEM_TYPE,
-        note_id,
-        vec![("emoji", change)],
-        device_id,
-        now_ms,
-    )
+    set_icon_and_color(conn, note_id, Some(icon), None, device_id, now_ms)
+}
+
+/// Sets or clears a note's `iconColor` badge background color without touching `emoji`.
+/// `None` writes an explicit `null` (§13.4).
+pub fn set_icon_color(
+    conn: &Connection,
+    note_id: &str,
+    icon_color: Option<&str>,
+    device_id: &str,
+    now_ms: i64,
+) -> Result<Durable<String>, StorageError> {
+    set_icon_and_color(conn, note_id, None, Some(icon_color), device_id, now_ms)
+}
+
+/// Sets or clears a note's `emoji` and/or `iconColor` in one transaction and clock tick.
+/// Clearing `emoji` (`Some(None)`) without an explicit `icon_color` also writes
+/// `iconColor: null` so removing an icon resets its badge color.
+pub fn set_icon_and_color(
+    conn: &Connection,
+    note_id: &str,
+    icon: Option<Option<&str>>,
+    icon_color: Option<Option<&str>>,
+    device_id: &str,
+    now_ms: i64,
+) -> Result<Durable<String>, StorageError> {
+    let mut changes = Vec::new();
+    if let Some(icon) = icon {
+        match icon {
+            Some(icon) => changes.push(("emoji", Change::set(icon))),
+            None => {
+                changes.push(("emoji", Change::Set(Value::Null)));
+                if icon_color.is_none() {
+                    changes.push(("iconColor", Change::Set(Value::Null)));
+                }
+            }
+        }
+    }
+    if let Some(icon_color) = icon_color {
+        match icon_color.filter(|c| !c.is_empty()) {
+            Some(color) => changes.push(("iconColor", Change::set(color))),
+            None => changes.push(("iconColor", Change::Set(Value::Null))),
+        }
+    }
+    edit(conn, ITEM_TYPE, note_id, changes, device_id, now_ms)
 }
 
 /// A body edit moves the note's `modifiedAt` to `now_ms` with no clock tick and no outbox row

@@ -46,6 +46,7 @@ use crate::vault::watch::filter::WatchFilter;
 pub struct FolderView {
     pub path: String,
     pub icon: Option<String>,
+    pub icon_color: Option<String>,
 }
 
 /// `notes:set-folder-config`'s config, as `FolderConfigSchema` parses it.
@@ -56,6 +57,10 @@ pub struct FolderConfigInput {
     #[serde(default, deserialize_with = "crate::templates::present")]
     #[specta(optional, type = Option<String>)]
     pub icon: Option<Option<String>>,
+    /// Absent: the file's icon color stays; `null`: default.
+    #[serde(default, deserialize_with = "crate::templates::present")]
+    #[specta(optional, type = Option<String>)]
+    pub icon_color: Option<Option<String>>,
     #[serde(default)]
     #[specta(optional)]
     pub template: Option<String>,
@@ -65,8 +70,8 @@ pub struct FolderConfigInput {
     pub inherit: Option<bool>,
 }
 
-/// `getFolders`: every folder of the vault the tree lists, each with its icon: the record's
-/// when the folder has one, else its file's.
+/// `getFolders`: every folder of the vault the tree lists, each with its icon and color: the
+/// record's when the folder has one, else its file's.
 pub fn list(open: &OpenVault) -> Result<Vec<FolderView>, NotesError> {
     let root = open.path.as_path();
     let shown = tree_filter(root);
@@ -77,12 +82,20 @@ pub fn list(open: &OpenVault) -> Result<Vec<FolderView>, NotesError> {
         .into_iter()
         .map(|folder| (folder.path, folder.icon))
         .collect();
+    let colors = open.vault.notes().folder_icon_colors()?;
     Ok(directories(root)?
         .into_iter()
         .filter(|path| shown(path))
         .map(|path| {
-            let icon = shown_icon(icons.get(&path).cloned(), || file_icon(root, &path));
-            FolderView { path, icon }
+            let (icon, icon_color) = match icons.get(&path) {
+                Some(recorded_icon) => (recorded_icon.clone(), colors.get(&path).cloned()),
+                None => file_appearance(root, &path),
+            };
+            FolderView {
+                path,
+                icon,
+                icon_color,
+            }
         })
         .collect())
 }
@@ -96,19 +109,35 @@ fn shown_icon(
     recorded.unwrap_or_else(file_icon)
 }
 
-fn file_icon(root: &Path, folder: &str) -> Option<String> {
-    file_of(root, folder).and_then(|file| file.icon().map(str::to_owned))
+fn file_appearance(root: &Path, folder: &str) -> (Option<String>, Option<String>) {
+    match file_of(root, folder) {
+        Some(file) => (
+            file.icon().map(str::to_owned),
+            file.icon_color().map(str::to_owned),
+        ),
+        None => (None, None),
+    }
 }
 
-/// `folder`'s record icon: `None` when it has no record.
-fn recorded_icon(open: &OpenVault, folder: &str) -> Result<Option<Option<String>>, NotesError> {
-    Ok(open
-        .vault
-        .notes()
-        .folders()?
-        .into_iter()
-        .find(|row| row.path == folder)
-        .map(|row| row.icon))
+/// `folder`'s record icon & icon color: `None` in each slot when it has no record.
+struct RecordedAppearance {
+    icon: Option<Option<String>>,
+    icon_color: Option<Option<String>>,
+}
+
+fn recorded_appearance(open: &OpenVault, folder: &str) -> Result<RecordedAppearance, NotesError> {
+    let notes = open.vault.notes();
+    let Some(row) = notes.folders()?.into_iter().find(|row| row.path == folder) else {
+        return Ok(RecordedAppearance {
+            icon: None,
+            icon_color: None,
+        });
+    };
+    let color = notes.folder_icon_colors()?.remove(folder);
+    Ok(RecordedAppearance {
+        icon: Some(row.icon),
+        icon_color: Some(color),
+    })
 }
 
 /// `createTreeFolderFilter`: hides the attachments and canvases folders and the first folder
@@ -328,9 +357,9 @@ pub fn config(open: &OpenVault, folder: &str) -> Result<Option<FolderConfigView>
         return Ok(None);
     };
     let mut config = file.config();
-    config.icon = shown_icon(recorded_icon(open, &folder)?, || {
-        file.icon().map(str::to_owned)
-    });
+    let recorded = recorded_appearance(open, &folder)?;
+    config.icon = shown_icon(recorded.icon, || file.icon().map(str::to_owned));
+    config.icon_color = shown_icon(recorded.icon_color, || file.icon_color().map(str::to_owned));
     Ok(Some(config))
 }
 
@@ -384,12 +413,12 @@ impl NotesService {
             );
             return Ok(());
         }
-        if recorded_icon(open, &folder)?.is_none() {
-            let icon = file_icon(root, &folder);
+        if recorded_appearance(open, &folder)?.icon.is_none() {
+            let (icon, icon_color) = file_appearance(root, &folder);
             self.tier
                 .device()
                 .notes_writer(&open.vault)?
-                .create_folder(folder, icon)?;
+                .create_folder_with_color(folder, icon, icon_color)?;
         }
         Ok(())
     }
@@ -419,6 +448,7 @@ impl NotesService {
     ) -> Result<(), NotesError> {
         let input = FolderConfigInput {
             icon: None,
+            icon_color: None,
             template,
             inherit: None,
         };
@@ -434,24 +464,41 @@ impl NotesService {
     ) -> Result<(), NotesError> {
         let root = open.path.as_path();
         let folder = vault_folder(root, folder)?;
-        let recorded = recorded_icon(open, &folder)?;
-        let mut icon = None;
-        folder_file::update(root, &folder, |file| {
-            icon = match &input.icon {
-                Some(given) => given.clone(),
-                None => shown_icon(recorded, || file.icon().map(str::to_owned)),
-            };
-            let inherit = inherit(file);
-            file.set(icon.as_deref(), input.template.as_deref(), inherit);
-        })?;
-        if folder.is_empty() || valid_path(&folder).is_err() {
-            return Ok(());
-        }
-        self.tier
-            .device()
-            .notes_writer(&open.vault)?
-            .set_folder_icon(folder, icon)?;
-        Ok(())
+        self.folder_order.run(&folded_key(&folder), |_| {
+            let recorded = recorded_appearance(open, &folder)?;
+            let mut icon = None;
+            let mut icon_color = None;
+            folder_file::update(root, &folder, |file| {
+                icon = match &input.icon {
+                    Some(given) => given.clone(),
+                    None => shown_icon(recorded.icon, || file.icon().map(str::to_owned)),
+                };
+                icon_color = match &input.icon_color {
+                    Some(given) => given.clone().filter(|c| !c.is_empty()),
+                    None if input.icon == Some(None) => None,
+                    None => {
+                        shown_icon(recorded.icon_color, || file.icon_color().map(str::to_owned))
+                    }
+                };
+                let inherit = inherit(file);
+                file.set_with_color(
+                    icon.as_deref(),
+                    icon_color.as_deref(),
+                    input.template.as_deref(),
+                    inherit,
+                );
+            })?;
+            if folder.is_empty() || valid_path(&folder).is_err() {
+                return Ok(());
+            }
+            let next_color =
+                (input.icon_color.is_some() || icon_color.is_some()).then_some(icon_color);
+            self.tier
+                .device()
+                .notes_writer(&open.vault)?
+                .set_folder_icon_and_color(folder, Some(icon), next_color)?;
+            Ok(())
+        })
     }
 }
 
