@@ -491,6 +491,19 @@ fn a_case_only_rename_is_a_rename_not_a_new_note() {
         matches!(events.as_slice(), [e] if renamed("n1", "Note.md", "note.md")(e)),
         "{events:?}"
     );
+
+    // An unlink under the old spelling must not revive the stale row's path.
+    fs::remove_file(f.root.join("note.md")).unwrap();
+    let at = f.t0 + Duration::from_secs(20);
+    r.batch(vec!["Note.md".into()], at);
+    r.settle_expired(at.max(Instant::now()) + memry_desktop::vault::watch::rename::RENAME_WINDOW);
+    assert_eq!(
+        f.take(),
+        [VaultEvent::Removed {
+            note_id: "n1".into(),
+            path: "note.md".into(),
+        }]
+    );
 }
 
 #[test]
