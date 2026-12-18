@@ -1428,11 +1428,44 @@ mod push_channels {
         (open, watched_id(rig, 0))
     }
 
+    // An admitted pass starts with a blocking device-key read; a pass queued behind
+    // disconnect starts no work. Isolate just that first poll. Hold the worker until
+    // the poll returns, then join it before inspecting the flag, even on a slow host.
+    fn first_poll<F: Future>(pass: std::pin::Pin<&mut F>) -> (std::task::Poll<F::Output>, bool) {
+        use std::task::{Context, Waker};
+
+        tokio::task::block_in_place(|| {
+            let started = Arc::new(Mutex::new(false));
+            let worker = started.clone();
+            let runtime = tokio::runtime::Builder::new_current_thread()
+                .on_thread_start(move || *worker.lock().unwrap() = true)
+                .build()
+                .unwrap();
+            let held = started.lock().unwrap();
+            let entered = runtime.enter();
+            let result = pass.poll(&mut Context::from_waker(Waker::noop()));
+            drop(entered);
+            drop(held);
+            drop(runtime);
+            (result, *started.lock().unwrap())
+        })
+    }
+
     #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
     async fn sync_now_during_disconnect_cannot_replace_the_stopped_watch() {
         let rig = Rig::new().await;
         let server = sync_server().await;
-        let (open, channel) = watching(&rig, &server).await;
+        let open = rig.connected().await;
+        rig.sync
+            .enable_push(channels(&server, Signed(Some("memry-session")), TTL));
+        // Control: never mistake an ordinary pass's first pending I/O for serialization.
+        let initial = rig.sync.sync_now(&open);
+        tokio::pin!(initial);
+        let (result, started) = first_poll(initial.as_mut());
+        assert!(result.is_pending() && started, "expected calendar work");
+        initial.await.unwrap();
+        rig.sync.push_settled().await;
+        let channel = watched_id(&rig, 0);
         let calendar = open.vault.calendar(with_device_key()).unwrap();
         let account = calendar
             .sources()
@@ -1443,31 +1476,47 @@ mod push_channels {
 
         // Pause the first delete while both tokens are still readable (#7482).
         let (entered, deleting) = tokio::sync::oneshot::channel();
-        let (release, wait) = mpsc::channel();
+        let (release, wait) = mpsc::channel::<()>();
         let first = Mutex::new(Some((entered, wait)));
         on_forget(&rig, move || {
             let gate = first.lock().unwrap().take();
-            if let Some((entered, wait)) = gate {
-                entered.send(()).unwrap();
-                wait.recv().unwrap();
+            if let Some((entered, wait)) = gate
+                && entered.send(()).is_ok()
+            {
+                // Dropping the sole sender also releases deletion on panic or cancellation.
+                let _ = wait.recv();
             }
         });
         let runner = rig.runner(Duration::from_secs(3600));
         let disconnect = runner.disconnect(&open, Some(EMAIL));
         tokio::pin!(disconnect);
-        tokio::select! {
-            reached = deleting => reached.unwrap(),
-            result = &mut disconnect => panic!("disconnect skipped credential deletion: {result:?}"),
-        }
-
-        let pass = rig.sync.sync_now(&open).await;
-        rig.sync.push_settled().await;
-        // A pull can update the calendar's sync time and cursor metadata. Disconnect cannot.
-        let mine = calendar_source(&open, "Mine");
-        release.send(()).unwrap();
-        assert_eq!(disconnect.await.unwrap(), 1);
-        pass.unwrap();
-        rig.sync.push_settled().await;
+        let mine = tokio::time::timeout(Duration::from_secs(30), async {
+            tokio::select! {
+                reached = deleting => reached.unwrap(),
+                result = &mut disconnect => panic!("disconnect skipped credential deletion: {result:?}"),
+            }
+            let pass = rig.sync.sync_now(&open);
+            tokio::pin!(pass);
+            let (result, started) = first_poll(pass.as_mut());
+            let queued = result.is_pending() && !started;
+            if let std::task::Poll::Ready(done) = result {
+                done.unwrap();
+            } else if started {
+                pass.as_mut().await.unwrap();
+            }
+            rig.sync.push_settled().await;
+            // A pull can update the calendar's sync time and cursor metadata. Disconnect cannot.
+            let mine = calendar_source(&open, "Mine");
+            drop(release);
+            assert_eq!(disconnect.await.unwrap(), 1);
+            if queued {
+                pass.await.unwrap();
+            }
+            rig.sync.push_settled().await;
+            mine
+        })
+        .await
+        .expect("calendar pass and disconnect did not settle");
 
         assert_eq!(
             rig.fake.seen(PRIMARY_WATCH).len(),

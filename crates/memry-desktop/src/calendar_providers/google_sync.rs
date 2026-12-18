@@ -46,6 +46,8 @@ pub struct GoogleSync {
     /// skipped. A push alone does not hold it (`local-sync-effects.ts:21-24` takes no key), so a
     /// manual pass asked during a push runs after it.
     running: tokio::sync::Mutex<()>,
+    /// A new pass must not read the post-stop epoch with pre-disconnect tokens.
+    pub(super) disconnecting: tokio::sync::Mutex<()>,
     /// One pass or push sends at a time, so no queued item is written to Google twice.
     pub(super) sending: tokio::sync::Mutex<()>,
     on_changed: OnCalendarChanged,
@@ -58,10 +60,19 @@ impl GoogleSync {
         Arc::new(Self {
             accounts,
             running: tokio::sync::Mutex::new(()),
+            disconnecting: tokio::sync::Mutex::new(()),
             sending: tokio::sync::Mutex::new(()),
             on_changed,
             push: OnceLock::new(),
         })
+    }
+
+    /// Turns push channels on for every later pass (`getOrInitGooglePushRuntime`); the first call
+    /// wins.
+    pub fn enable_push(&self, channels: GoogleChannels) {
+        if self.push.set(Arc::new(channels)).is_err() {
+            tracing::warn!(scope = SCOPE, "Google push channels were already on");
+        }
     }
 
     pub(super) fn accounts(&self) -> &Arc<GoogleAccounts> {
@@ -100,6 +111,7 @@ impl GoogleSync {
             return Ok(());
         };
         let sending = self.sending.lock().await;
+        let epoch = self.push_epoch().await;
         let local = self.accounts.local_accounts(open).await?;
         if local.is_empty() {
             return Ok(());
@@ -160,6 +172,7 @@ impl GoogleSync {
         self.watch_pulled(
             open,
             sources.into_iter().filter(|s| pulled(s, &local)).collect(),
+            epoch,
         );
         first.map_or(Ok(()), Err)
     }
@@ -536,6 +549,7 @@ impl GoogleRunner {
                 "the Google Calendar runner did not stop: {error}"
             );
         }
+        let _disconnect = self.sync.disconnecting.lock().await;
         self.sync.stop_push(None).await;
         let Some(open) = self.session.current() else {
             return;
@@ -559,7 +573,7 @@ impl GoogleRunner {
             let runner = self.clone();
             blocking(move || runner.halt(STOP_WAIT)).await?;
         }
-        // Their channels stop while the tokens still work.
+        let _disconnect = self.sync.disconnecting.lock().await;
         self.sync.stop_push(account_id).await;
         self.sync.accounts.disconnect(open, account_id).await
     }

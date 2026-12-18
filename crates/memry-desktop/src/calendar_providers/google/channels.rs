@@ -479,25 +479,23 @@ async fn mark_unsupported(
 }
 
 impl GoogleSync {
-    /// Turns push channels on for every later pass (`getOrInitGooglePushRuntime`); the first call
-    /// wins.
-    pub fn enable_push(&self, channels: GoogleChannels) {
-        if self.push.set(Arc::new(channels)).is_err() {
-            tracing::warn!(scope = SCOPE, "Google push channels were already on");
-        }
+    pub(in crate::calendar_providers) async fn push_epoch(&self) -> Option<u64> {
+        let _idle = self.disconnecting.lock().await;
+        self.push.get().map(|push| push.live().epoch)
     }
 
     /// After a pass, off its path (`void ensureForSelectedSources`): the channels of the
-    /// calendars it pulled. A stop from now on ends the check.
+    /// calendars it pulled. A stop since the pass began invalidates the check.
     pub(in crate::calendar_providers) fn watch_pulled(
         &self,
         open: &OpenVault,
         sources: Vec<CalendarSourceRecord>,
+        epoch: Option<u64>,
     ) {
-        let Some(push) = self.push.get().cloned() else {
+        let (Some(push), Some(epoch)) = (self.push.get().cloned(), epoch) else {
             return;
         };
-        let (open, accounts, epoch) = (open.clone(), self.accounts().clone(), push.live().epoch);
+        let (open, accounts) = (open.clone(), self.accounts().clone());
         push.pending.fetch_add(1, Ordering::SeqCst);
         tokio::spawn(async move {
             push.ensure(epoch, &open, &accounts, &sources).await;
