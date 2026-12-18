@@ -119,11 +119,12 @@ impl Session {
         let path_text = path.to_string_lossy().into_owned();
 
         let data_db = core.join("data.db");
-        let vault = Vault::open_with(
+        let vault = Vault::open_reporting(
             core.to_string_lossy().into_owned(),
             OpenOptions {
                 verify_integrity: true,
             },
+            |message| self.emit(SessionEvent::Error { message }),
         )
         .map_err(|error| match error {
             StorageError::Corrupt { .. } => SessionError::Corrupt {

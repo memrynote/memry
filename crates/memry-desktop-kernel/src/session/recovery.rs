@@ -98,44 +98,8 @@ fn recovery_log(path: &Path) -> Vec<LogRow> {
     .expect("log rows")
 }
 
-fn reports_missing_quarantine(message: &str) -> bool {
-    let message = message.to_lowercase().replace('_', " ");
-    let has = |terms: &[&str]| terms.iter().any(|&term| message.contains(term));
-    has(&["quarantine", "data.db.corrupt-"])
-        && has(&["missing", "gone", "not found", "no longer exists"])
-        && has(&["record", "recovery log", "log entry"])
-        && !has(&[
-            "recovery succeeded",
-            "successfully recovered",
-            "recovery successful",
-        ])
-        && has(&[
-            "no recovery",
-            "no matching",
-            "no corresponding",
-            "no record",
-            "no log",
-            "without a record",
-            "not recorded",
-            "unrecorded",
-        ])
-}
-
-fn refuses_open(message: &str) -> bool {
-    let message = message.to_lowercase();
-    message.contains("open")
-        && [
-            "refus",
-            "cannot open",
-            "can't open",
-            "not open",
-            "won't open",
-            "unable to open",
-            "blocked",
-        ]
-        .into_iter()
-        .any(|term| message.contains(term))
-}
+const MISSING_QUARANTINE: &str =
+    "Quarantine data.db.corrupt-1 is missing and has no matching recovery record.";
 
 fn reopen_live(f: &Fixture, vault: &Path, id: &str, log: &[LogRow]) -> Vec<String> {
     let rx = f.session.subscribe();
@@ -164,10 +128,7 @@ fn reopen_live(f: &Fixture, vault: &Path, id: &str, log: &[LogRow]) -> Vec<Strin
 
 fn assert_warns_once(f: &Fixture, vault: &Path, id: &str, log: &[LogRow]) {
     let notices = reopen_live(f, vault, id, log);
-    assert!(
-        matches!(notices.as_slice(), [message] if reports_missing_quarantine(message) && !refuses_open(message)),
-        "expected exactly one missing quarantine warning: {notices:?}"
-    );
+    assert_eq!(notices, [MISSING_QUARANTINE]);
     let next = reopen_live(f, vault, id, log);
     assert!(next.is_empty(), "unexpected second-open notices: {next:?}");
 }
@@ -212,9 +173,11 @@ fn missing_quarantine_without_a_live_db_refuses_every_open() {
             "created an empty data.db"
         );
         assert!(!result.success && !f.session.status().is_open);
-        assert!(
-            result.error.as_deref().is_some_and(|message| reports_missing_quarantine(message) && refuses_open(message)),
-            "{result:?}"
+        assert_eq!(
+            result.error,
+            Some(format!(
+                "storage failure: {MISSING_QUARANTINE} Cannot open the vault because data.db is also missing."
+            ))
         );
         assert!(
             !drain(&rx)

@@ -139,6 +139,7 @@ fn a_quarantine_that_cannot_be_statted_is_an_error_not_gone() {
     use std::os::unix::fs::PermissionsExt;
     let dir = temp_dir("recovery-stat");
     let path = dir.path().join("data.db");
+    drop(open_data(&path).expect("live database"));
     let sealed = dir.path().join("sealed");
     std::fs::create_dir(&sealed).expect("dir");
     let parked = sealed.join("data.db.corrupt-1");
@@ -147,7 +148,7 @@ fn a_quarantine_that_cannot_be_statted_is_an_error_not_gone() {
     std::fs::set_permissions(&sealed, std::fs::Permissions::from_mode(0o000)).expect("chmod");
     let readable = std::fs::metadata(&parked).is_ok();
 
-    let outcome = clear_settled_marker(&path);
+    let outcome = open_data(&path);
 
     std::fs::set_permissions(&sealed, std::fs::Permissions::from_mode(0o755)).expect("chmod");
     if readable {
