@@ -17,6 +17,7 @@ use memry_core::sync::attachments::upload::MAX_ATTACHMENT_SIZE;
 use memry_desktop::sync::attachments::AttachmentSync;
 use memry_desktop::sync::error_category::SyncErrorCategory;
 use memry_desktop::sync::events::{AttachmentDirection, OnSyncEvent, SyncEvent};
+use memry_desktop::vault::activity::{ActivityFilter, ActivityKind, ActivityLog, ActivitySource};
 
 use memry_core::domain::notes;
 
@@ -104,18 +105,25 @@ async fn a_failed_download_tells_its_note_and_where_it_was_going() {
     );
 }
 
-/// Queues `REL` for upload on `a` and starts its drivers, telling `told`.
-async fn queue_and_start(a: &Device) -> (AttachmentSync, Told, String) {
+/// Queues `REL` and records events in the vault before notifying the listener, as in account_sync.
+async fn queue_and_start(a: &Device) -> (AttachmentSync, Told, Arc<ActivityLog>) {
     create_note(a, "note-1").await;
-    let queued = REL.to_owned();
-    let row = queued.clone();
-    a.db.call(move |conn| upload_queue::enqueue(conn, "note-1", &row, 2))
+    a.db.call(|conn| upload_queue::enqueue(conn, "note-1", REL, 2))
         .await
         .unwrap();
+    let activity = ActivityLog::new();
+    activity.open(&a.vault);
+    let log = Arc::clone(&activity);
     let (told, on_event) = listener();
-    let sync = sync_told(a, on_event);
+    let sync = sync_told(
+        a,
+        Arc::new(move |event| {
+            log.record_sync_event(event);
+            on_event(event);
+        }),
+    );
     start(a, &sync).await;
-    (sync, told, queued)
+    (sync, told, activity)
 }
 
 fn failures(told: &Told) -> Vec<(String, String, Option<SyncErrorCategory>)> {
@@ -164,13 +172,16 @@ async fn a_file_over_the_size_cap_tells_its_note_and_file() {
         .unwrap()
         .set_len(MAX_ATTACHMENT_SIZE + 1)
         .unwrap();
-    let (_sync, told, queued) = queue_and_start(&a).await;
+    let (_sync, told, _) = queue_and_start(&a).await;
 
     heard(&told, |event| {
         matches!(event, SyncEvent::AttachmentFailed { .. }).then_some(())
     })
     .await;
-    assert_eq!(failures(&told), [("note-1".to_owned(), queued, None)]);
+    assert_eq!(
+        failures(&told),
+        [("note-1".to_owned(), REL.to_owned(), None)]
+    );
 }
 
 /// The server's plan limit is told on the first failure, with `file_too_large` so the renderer
@@ -181,7 +192,7 @@ async fn a_file_over_the_plan_is_told_on_its_first_failure() {
     server.file_limit(MIB as u64);
     let a = Device::new(&server, 0);
     a.write(REL, &content(2 * MIB, 5));
-    let (_sync, told, queued) = queue_and_start(&a).await;
+    let (_sync, told, activity) = queue_and_start(&a).await;
 
     heard(&told, |event| {
         matches!(event, SyncEvent::AttachmentFailed { .. }).then_some(())
@@ -191,7 +202,7 @@ async fn a_file_over_the_plan_is_told_on_its_first_failure() {
         failures(&told),
         [(
             "note-1".to_owned(),
-            queued,
+            REL.to_owned(),
             Some(SyncErrorCategory::FileTooLarge)
         )]
     );
@@ -203,6 +214,18 @@ async fn a_file_over_the_plan_is_told_on_its_first_failure() {
         attempts.iter().map(|row| row.attempts).collect::<Vec<_>>(),
         [1]
     );
+
+    activity.flush().unwrap();
+    let reopened = ActivityLog::new();
+    reopened.open(&a.vault);
+    let problems = reopened.list(10, ActivityFilter::Problems).entries;
+    let [entry] = problems.as_slice() else {
+        panic!("expected one upload problem for {REL}, got {problems:?}");
+    };
+    assert_eq!(entry.kind, ActivityKind::Failed);
+    assert_eq!(entry.source, ActivitySource::Sync);
+    assert_eq!(entry.reason.as_deref(), Some("file-too-large"));
+    assert_eq!(entry.path.as_deref(), Some(REL));
 }
 
 /// A media file that holds text (`attachments.ts:521-522`, #5415) is refused before a request
