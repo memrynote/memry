@@ -159,6 +159,30 @@ import { createLogger } from '../lib/logger'
 
 const logger = createLogger('NotesHandlers')
 
+const folderConfigWrites = new Map<string, Promise<unknown>>()
+
+const SetFolderConfigPatchSchema = SetFolderConfigSchema.extend({
+  config: SetFolderConfigSchema.shape.config.extend({
+    inherit: z.boolean().optional()
+  })
+})
+
+function normalizeFolderConfigKey(folderPath: string): string {
+  const normalized = folderPath.replace(/\\/g, '/').replace(/^\/+|\/+$/g, '')
+  return normalized === '.' ? '' : normalized
+}
+
+function writeFolderConfigInOrder<T>(folderPath: string, write: () => Promise<T>): Promise<T> {
+  const key = normalizeFolderConfigKey(folderPath)
+  const run = (folderConfigWrites.get(key) ?? Promise.resolve()).then(write)
+  const settled = run.catch(() => {})
+  folderConfigWrites.set(key, settled)
+  void settled.then(() => {
+    if (folderConfigWrites.get(key) === settled) folderConfigWrites.delete(key)
+  })
+  return run
+}
+
 function stringifyDefaultValue(value: unknown): string {
   if (typeof value === 'string') return value
   if (typeof value === 'number' || typeof value === 'boolean' || typeof value === 'bigint') {
@@ -997,32 +1021,44 @@ export function registerNotesHandlers(): void {
   // notes:set-folder-config - Set folder config
   registerCommand(
     NotesChannels.invoke.SET_FOLDER_CONFIG,
-    SetFolderConfigSchema,
-    async (input) => {
-      // FolderConfigSchema only carries icon/template/inherit, but .folder.md
-      // also stores view configuration (views/formulas/properties/summaries).
-      // Merge those back from disk so a template/icon write never wipes them.
-      // Icon is preserved when the key is absent; explicit null clears it.
-      const current = (await readFolderConfig(input.folderPath)) ?? {}
-      const icon = input.config.icon !== undefined ? input.config.icon : (current.icon ?? null)
-      const iconColor =
-        input.config.iconColor !== undefined
-          ? input.config.iconColor
-          : input.config.icon === null
-            ? null
-            : (current.iconColor ?? null)
-      await writeFolderConfig(input.folderPath, {
-        ...input.config,
-        icon,
-        iconColor,
-        views: current.views,
-        formulas: current.formulas,
-        properties: current.properties,
-        summaries: current.summaries
-      })
-      syncFolderConfigSet(input.folderPath, icon, iconColor)
-      return { success: true as const }
-    },
+    SetFolderConfigPatchSchema,
+    async (input) =>
+      writeFolderConfigInOrder(input.folderPath, async () => {
+        // FolderConfigSchema only carries icon/iconColor/template/inherit, but
+        // .folder.md also stores view configuration (views/formulas/properties/summaries).
+        // Serialize per folder path and merge omitted fields against the latest
+        // on-disk config so concurrent icon/color writes never clobber each other
+        // or wipe saved views/templates. Explicit `icon: null` clears icon + color;
+        // explicit `inherit` without `template` preserves the clear-template contract.
+        const current = (await readFolderConfig(input.folderPath)) ?? {}
+        const icon = input.config.icon !== undefined ? input.config.icon : (current.icon ?? null)
+        const iconColor =
+          input.config.iconColor !== undefined
+            ? input.config.iconColor
+            : input.config.icon === null
+              ? null
+              : (current.iconColor ?? null)
+        const inherit =
+          input.config.inherit !== undefined ? input.config.inherit : (current.inherit ?? true)
+        const template =
+          input.config.template !== undefined
+            ? input.config.template
+            : input.config.inherit !== undefined
+              ? undefined
+              : current.template
+        await writeFolderConfig(input.folderPath, {
+          icon,
+          iconColor,
+          template,
+          inherit,
+          views: current.views,
+          formulas: current.formulas,
+          properties: current.properties,
+          summaries: current.summaries
+        })
+        syncFolderConfigSet(input.folderPath, icon, iconColor)
+        return { success: true as const }
+      }),
     'errors:folder.setConfigFailed'
   )
 

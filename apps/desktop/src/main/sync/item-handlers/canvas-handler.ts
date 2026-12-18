@@ -311,7 +311,12 @@ export class CanvasHandler extends BaseItemHandler<CanvasSyncPayload> {
       writeCanvasScene(vaultPath, filePath, itemId, scene, existing.createdAt, now)
 
       const nextIcon = data.icon !== undefined ? data.icon : existing.icon
-      const nextIconColor = data.iconColor !== undefined ? data.iconColor : existing.iconColor
+      const nextIconColor =
+        data.iconColor !== undefined
+          ? data.iconColor
+          : nextIcon === null
+            ? null
+            : existing.iconColor
       const nextOwnerNoteId =
         data.ownerNoteId !== undefined ? data.ownerNoteId : existing.ownerNoteId
       const storedFolder = folderOfCanvasPath(filePath)

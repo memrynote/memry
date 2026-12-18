@@ -133,7 +133,11 @@ class FolderConfigHandler extends BaseItemHandler<FolderConfigSyncPayload> {
           .run()
 
         mirrorFolderConfigToVault(itemId, resolvedIcon, resolvedIconColor)
-        ctx.emit(NotesChannels.events.FOLDER_CONFIG_UPDATED, { path: itemId })
+        ctx.emit(NotesChannels.events.FOLDER_CONFIG_UPDATED, {
+          path: itemId,
+          icon: resolvedIcon,
+          iconColor: resolvedIconColor
+        })
         return resolution.action === 'merge' ? 'conflict' : 'applied'
       }
 
@@ -152,7 +156,11 @@ class FolderConfigHandler extends BaseItemHandler<FolderConfigSyncPayload> {
         .run()
 
       mirrorFolderConfigToVault(itemId, resolvedIcon, resolvedIconColor)
-      ctx.emit(NotesChannels.events.FOLDER_CONFIG_UPDATED, { path: itemId })
+      ctx.emit(NotesChannels.events.FOLDER_CONFIG_UPDATED, {
+        path: itemId,
+        icon: resolvedIcon,
+        iconColor: resolvedIconColor
+      })
       return 'applied'
     })
   }
@@ -181,7 +189,11 @@ class FolderConfigHandler extends BaseItemHandler<FolderConfigSyncPayload> {
 
     ctx.db.delete(folderConfigs).where(eq(folderConfigs.path, itemId)).run()
     applyDeletedFolderToVault(ctx.db, itemId)
-    ctx.emit(NotesChannels.events.FOLDER_CONFIG_UPDATED, { path: itemId })
+    ctx.emit(NotesChannels.events.FOLDER_CONFIG_UPDATED, {
+      path: itemId,
+      icon: null,
+      iconColor: null
+    })
     return 'applied'
   }
 

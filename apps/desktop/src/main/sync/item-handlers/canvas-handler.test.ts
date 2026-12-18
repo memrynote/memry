@@ -1242,6 +1242,28 @@ describe('canvasHandler', () => {
       }
     )
 
+    it('#given a colored canvas #when a remote update clears icon to null without iconColor #then clears iconColor too', () => {
+      seedCanvas(db, 'c1', sceneWith('note-old'), { A: 1 }, { icon: '🎨', iconColor: 'orange' })
+      const data: CanvasSyncPayload = {
+        id: 'c1',
+        vaultId: VAULT_ID,
+        scene: sceneWith('note-new'),
+        icon: null,
+        clock: { A: 1, B: 2 }
+      }
+
+      expect(canvasHandler.applyUpsert(ctx, 'c1', data, { A: 1, B: 2 })).toBe('applied')
+      const updated = db.select().from(canvases).where(eq(canvases.id, 'c1')).get()
+      expect(updated?.icon).toBeNull()
+      expect(updated?.iconColor).toBeNull()
+      expect(ctx.emit).toHaveBeenCalledWith(
+        'canvas:updated',
+        expect.objectContaining({
+          canvas: expect.objectContaining({ id: 'c1', icon: null, iconColor: null })
+        })
+      )
+    })
+
     it('#given colored and default canvases #then push emits iconColor including explicit null', () => {
       seedCanvas(db, 'c1', sceneWith('note-1'), { A: 1 }, { icon: '🎨', iconColor: 'blue' })
       seedCanvas(db, 'c2', sceneWith('note-1'), { A: 1 }, { icon: '🎨' })

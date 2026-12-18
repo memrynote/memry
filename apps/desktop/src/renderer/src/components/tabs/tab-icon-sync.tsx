@@ -38,13 +38,13 @@ export function TabIconSync(): null {
         patch.iconColor = null
       }
 
-      updateTabIconByEntityId(event.id, patch)
+      updateTabIconByEntityId(event.id, 'note', patch)
     })
 
     const unsubCanvas = onCanvasUpdated((event) => {
       const canvas = event?.canvas
       if (!canvas?.id) return
-      updateTabIconByEntityId(canvas.id, {
+      updateTabIconByEntityId(canvas.id, 'canvas', {
         emoji: canvas.icon ?? null,
         iconColor: canvas.iconColor ?? null
       })
@@ -52,10 +52,23 @@ export function TabIconSync(): null {
 
     const unsubFolder = onFolderConfigUpdated((event) => {
       if (!event?.path) return
+      if (event.icon !== undefined || event.iconColor !== undefined) {
+        const patch: { emoji?: string | null; iconColor?: string | null } = {}
+        if (event.icon !== undefined) {
+          patch.emoji = event.icon
+        }
+        if (event.iconColor !== undefined) {
+          patch.iconColor = event.iconColor
+        } else if (event.icon === null) {
+          patch.iconColor = null
+        }
+        updateTabIconByEntityId(event.path, 'folder', patch)
+        return
+      }
       void notesService
         .getFolderConfig(event.path)
         .then((config) => {
-          updateTabIconByEntityId(event.path, {
+          updateTabIconByEntityId(event.path, 'folder', {
             emoji: config?.icon ?? null,
             iconColor: config?.iconColor ?? null
           })

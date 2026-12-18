@@ -348,6 +348,7 @@ export type NoteDeletedEvent = NotesRpc.NoteDeletedEvent
 export type NoteRenamedEvent = NotesRpc.NoteRenamedEvent
 export type NoteMovedEvent = NotesRpc.NoteMovedEvent
 export type NoteExternalChangeEvent = NotesRpc.NoteExternalChangeEvent
+export type FolderConfigUpdatedEvent = NotesRpc.FolderConfigUpdatedEvent
 
 export interface IndexRecoveredEvent {
   /** Mirrors main's `IndexHealth`. 'missing' is the ordinary first-open case. */

@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { eq } from 'drizzle-orm'
 import { folderConfigs } from '@memry/db-schema/schema/folder-configs'
 import { markRecordsPulled, resetSyncDecision } from '@memry/sync-client/sync-eligibility'
 import { createTestDataDb, type TestDatabaseResult } from '@tests/utils/test-db'
@@ -30,7 +31,8 @@ import {
   syncFolderConfigCreate,
   syncFolderConfigDiscovered,
   syncFolderConfigDelete,
-  syncFolderConfigRename
+  syncFolderConfigRename,
+  syncFolderConfigSet
 } from './folder-config-effects'
 
 let testDb: TestDatabaseResult
@@ -71,6 +73,31 @@ describe('syncFolderConfigCreate', () => {
 
     expect(paths()).toEqual([])
     expect(mocks.enqueueLocalSyncCreate).not.toHaveBeenCalled()
+  })
+})
+
+describe('syncFolderConfigSet', () => {
+  it('clears iconColor when icon is cleared via undefined or null without an explicit iconColor', () => {
+    syncFolderConfigSet('Projects', '📁', 'amber')
+    expect(
+      testDb.db.select().from(folderConfigs).where(eq(folderConfigs.path, 'Projects')).get()
+    ).toMatchObject({ icon: '📁', iconColor: 'amber' })
+
+    syncFolderConfigSet('Projects', undefined)
+    expect(
+      testDb.db.select().from(folderConfigs).where(eq(folderConfigs.path, 'Projects')).get()
+    ).toMatchObject({ icon: null, iconColor: null })
+
+    syncFolderConfigSet('Projects', '🚀', 'teal')
+    syncFolderConfigSet('Projects', '🔥')
+    expect(
+      testDb.db.select().from(folderConfigs).where(eq(folderConfigs.path, 'Projects')).get()
+    ).toMatchObject({ icon: '🔥', iconColor: 'teal' })
+
+    syncFolderConfigSet('Projects', null)
+    expect(
+      testDb.db.select().from(folderConfigs).where(eq(folderConfigs.path, 'Projects')).get()
+    ).toMatchObject({ icon: null, iconColor: null })
   })
 })
 

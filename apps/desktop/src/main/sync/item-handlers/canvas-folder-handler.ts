@@ -72,12 +72,19 @@ class CanvasFolderHandler extends BaseItemHandler<CanvasFolderSyncPayload> {
           log.warn('Concurrent canvas folder edit, using last-write-wins', { itemId })
         }
 
+        // An explicit null is the user CLEARING the icon; `?? existing.icon`
+        // would read that as "absent" and never propagate the clear.
+        const nextIcon = data.icon !== undefined ? data.icon : existing.icon
+        const nextIconColor =
+          data.iconColor !== undefined
+            ? data.iconColor
+            : nextIcon === null
+              ? null
+              : existing.iconColor
         const next = {
           path: data.path ?? existing.path,
-          // An explicit null is the user CLEARING the icon; `?? existing.icon`
-          // would read that as "absent" and never propagate the clear.
-          icon: data.icon !== undefined ? data.icon : existing.icon,
-          iconColor: data.iconColor !== undefined ? data.iconColor : existing.iconColor,
+          icon: nextIcon,
+          iconColor: nextIconColor,
           deletedAt: data.deletedAt ?? null
         }
         tx.update(canvasFolders)

@@ -448,6 +448,12 @@ export interface NoteExternalChangeEvent {
   type: 'modified' | 'deleted'
 }
 
+export interface FolderConfigUpdatedEvent {
+  path: string
+  icon?: string | null
+  iconColor?: string | null
+}
+
 export interface ImportFilesResponse {
   success: boolean
   imported: number
@@ -871,7 +877,9 @@ export const notesRpc = defineDomain({
     ),
     onTagsChanged: defineEvent<void>('notes:tags-changed'),
     onLinksChanged: defineEvent<NoteLinksChangedEvent>(NotesChannels.events.LINKS_CHANGED),
-    onFolderConfigUpdated: defineEvent<{ path: string }>(NotesChannels.events.FOLDER_CONFIG_UPDATED)
+    onFolderConfigUpdated: defineEvent<FolderConfigUpdatedEvent>(
+      NotesChannels.events.FOLDER_CONFIG_UPDATED
+    )
   }
 })
 

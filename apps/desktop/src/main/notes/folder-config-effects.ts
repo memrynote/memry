@@ -72,7 +72,11 @@ export function syncFolderConfigSet(
   const now = utcNow()
   const resolvedIcon = icon ?? null
   const resolvedIconColor =
-    iconColor !== undefined ? iconColor : icon === null ? null : (existing?.iconColor ?? null)
+    iconColor !== undefined
+      ? iconColor
+      : resolvedIcon === null
+        ? null
+        : (existing?.iconColor ?? null)
 
   if (existing) {
     db.update(folderConfigs)

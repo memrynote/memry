@@ -51,6 +51,7 @@ export function useFolderNoteIcons({
           (note) =>
             ids.has(note.id) &&
             isMetadataEditableRow(note) &&
+            Boolean(note.emoji) &&
             (note.iconColor ?? null) !== iconColor
         )
         .map((note) => ({ noteId: note.id, iconColor }))

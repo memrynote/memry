@@ -866,6 +866,88 @@ describe('notes-handlers', () => {
       )
     })
 
+    it('SET_FOLDER_CONFIG serializes concurrent icon and iconColor updates per normalized folder path and preserves omitted fields', async () => {
+      const views = [{ name: 'All', type: 'table' }]
+      let onDisk: Record<string, unknown> = {
+        template: 'meeting-notes',
+        inherit: false,
+        views
+      }
+      let releaseFirstWrite: (() => void) | null = null
+      let writeCount = 0
+
+      ;(foldersVault.readFolderConfig as Mock).mockImplementation(async () => ({ ...onDisk }))
+      ;(foldersVault.writeFolderConfig as Mock).mockImplementation(
+        async (_folderPath: string, next: Record<string, unknown>) => {
+          writeCount += 1
+          if (writeCount === 1) {
+            await new Promise<void>((resolve) => {
+              releaseFirstWrite = resolve
+            })
+          }
+          onDisk = { ...next }
+        }
+      )
+
+      const first = invokeHandler(NotesChannels.invoke.SET_FOLDER_CONFIG, {
+        folderPath: 'projects',
+        config: { icon: '🔥' }
+      })
+      const second = invokeHandler(NotesChannels.invoke.SET_FOLDER_CONFIG, {
+        folderPath: 'projects/',
+        config: { iconColor: 'blue' }
+      })
+
+      await vi.waitFor(() => {
+        expect(releaseFirstWrite).not.toBeNull()
+      })
+      releaseFirstWrite!()
+
+      const [r1, r2] = await Promise.all([first, second])
+      expect(r1).toEqual({ success: true })
+      expect(r2).toEqual({ success: true })
+      expect(onDisk).toEqual(
+        expect.objectContaining({
+          icon: '🔥',
+          iconColor: 'blue',
+          template: 'meeting-notes',
+          inherit: false,
+          views
+        })
+      )
+      expect(folderConfigEffects.syncFolderConfigSet).toHaveBeenLastCalledWith(
+        'projects/',
+        '🔥',
+        'blue'
+      )
+    })
+
+    it('SET_FOLDER_CONFIG clears template when inherit is explicitly sent without template', async () => {
+      ;(foldersVault.readFolderConfig as Mock).mockResolvedValue({
+        icon: '📁',
+        iconColor: 'amber',
+        template: 'old-tpl',
+        inherit: false
+      })
+      ;(foldersVault.writeFolderConfig as Mock).mockResolvedValue(undefined)
+
+      const result = await invokeHandler(NotesChannels.invoke.SET_FOLDER_CONFIG, {
+        folderPath: 'projects',
+        config: { icon: '📁', inherit: true }
+      })
+
+      expect(result).toEqual({ success: true })
+      expect(foldersVault.writeFolderConfig).toHaveBeenCalledWith(
+        'projects',
+        expect.objectContaining({
+          icon: '📁',
+          iconColor: 'amber',
+          template: undefined,
+          inherit: true
+        })
+      )
+    })
+
     it('GET_FOLDER_TEMPLATE should get resolved template', async () => {
       const mockTemplate = { id: 'template1', name: 'Project Note' }
       ;(foldersVault.getFolderTemplate as Mock).mockResolvedValue(mockTemplate)

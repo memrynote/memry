@@ -380,4 +380,31 @@ describe('canvasFolderHandler', () => {
       expect(row('cvf_work')?.iconColor).toBe(expected)
     }
   )
+
+  it('clears iconColor when a remote update explicitly clears icon to null without iconColor', () => {
+    seedRow({
+      id: 'cvf_work',
+      path: 'Work',
+      icon: '📁',
+      iconColor: 'orange',
+      clock: { deviceA: 1 }
+    })
+
+    const result = canvasFolderHandler.applyUpsert(
+      ctx(),
+      'cvf_work',
+      { vaultId: VAULT_ID, path: 'Work', icon: null },
+      { deviceA: 2 }
+    )
+
+    expect(result).toBe('applied')
+    expect(row('cvf_work')?.icon).toBeNull()
+    expect(row('cvf_work')?.iconColor).toBeNull()
+    expect(emit).toHaveBeenCalledWith(
+      'canvasFolder:updated',
+      expect.objectContaining({
+        folder: expect.objectContaining({ id: 'cvf_work', icon: null, iconColor: null })
+      })
+    )
+  })
 })

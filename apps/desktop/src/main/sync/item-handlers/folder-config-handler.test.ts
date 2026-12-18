@@ -123,7 +123,7 @@ describe('folderConfigHandler', () => {
       })
       expect(ctx.emit as ReturnType<typeof vi.fn>).toHaveBeenCalledWith(
         'notes:folder-config-updated',
-        { path: 'projects/active' }
+        { path: 'projects/active', icon: '🎉', iconColor: null }
       )
     })
 
@@ -281,6 +281,10 @@ describe('folderConfigHandler', () => {
             iconColor: expected
           })
         })
+        expect(ctx.emit as ReturnType<typeof vi.fn>).toHaveBeenCalledWith(
+          'notes:folder-config-updated',
+          { path: 'docs', icon: '📚', iconColor: expected }
+        )
       }
     )
   })
@@ -307,7 +311,7 @@ describe('folderConfigHandler', () => {
       expect(row!.icon).toBe('📁')
       expect(ctx.emit as ReturnType<typeof vi.fn>).toHaveBeenCalledWith(
         'notes:folder-config-updated',
-        { path: 'docs' }
+        { path: 'docs', icon: '📁', iconColor: null }
       )
       expect(logger.warn).toHaveBeenCalledWith(
         'Skipped folder config file write, no vault is open',
@@ -372,7 +376,7 @@ describe('folderConfigHandler', () => {
       expect(rejections).toEqual([])
       expect(ctx.emit as ReturnType<typeof vi.fn>).toHaveBeenCalledWith(
         'notes:folder-config-updated',
-        { path: 'folder_config-registry-probe' }
+        { path: 'folder_config-registry-probe', icon: null, iconColor: null }
       )
       expect(logger.warn).toHaveBeenCalledWith(
         'Skipped folder config file write, no vault is open',
@@ -435,7 +439,7 @@ describe('folderConfigHandler', () => {
       })
       expect(ctx.emit as ReturnType<typeof vi.fn>).toHaveBeenCalledWith(
         'notes:folder-config-updated',
-        { path: 'old-folder' }
+        { path: 'old-folder', icon: null, iconColor: null }
       )
     })
 

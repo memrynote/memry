@@ -556,6 +556,24 @@ export function useNoteTagsQuery(options: { enabled?: boolean } = {}) {
 // useNoteFolders Hook - Folders with Caching
 // =============================================================================
 
+const folderAppearanceWrites = new Map<string, Promise<unknown>>()
+
+function normalizeFolderAppearanceKey(folderPath: string): string {
+  const normalized = folderPath.replace(/\\/g, '/').replace(/^\/+|\/+$/g, '')
+  return normalized === '.' ? '' : normalized
+}
+
+function runFolderAppearanceInOrder<T>(folderPath: string, run: () => Promise<T>): Promise<T> {
+  const key = normalizeFolderAppearanceKey(folderPath)
+  const next = (folderAppearanceWrites.get(key) ?? Promise.resolve()).then(run)
+  const settled = next.catch(() => {})
+  folderAppearanceWrites.set(key, settled)
+  void settled.then(() => {
+    if (folderAppearanceWrites.get(key) === settled) folderAppearanceWrites.delete(key)
+  })
+  return next
+}
+
 /**
  * Fetch all folders with TanStack Query caching.
  */
@@ -598,20 +616,21 @@ export function useNoteFoldersQuery(options: { enabled?: boolean } = {}) {
   )
 
   const updateFolderAppearanceMutation = useMutation({
-    mutationFn: async ({
+    mutationFn: ({
       folderPath,
       patch
     }: {
       folderPath: string
       patch: { icon?: string | null; iconColor?: string | null }
-    }) => {
-      const existing = await notesService.getFolderConfig(folderPath)
-      return notesService.setFolderConfig(folderPath, { ...existing, ...patch })
-    },
+    }) =>
+      runFolderAppearanceInOrder(folderPath, async () => {
+        const existing = await notesService.getFolderConfig(folderPath)
+        return notesService.setFolderConfig(folderPath, { ...existing, ...patch })
+      }),
     onSuccess: (result, { folderPath, patch }) => {
       void queryClient.invalidateQueries({ queryKey: notesKeys.folders() })
       if (result.success) {
-        tabActions?.updateTabIconByEntityId(folderPath, {
+        tabActions?.updateTabIconByEntityId(folderPath, 'folder', {
           ...('icon' in patch ? { emoji: patch.icon } : {}),
           ...('iconColor' in patch ? { iconColor: patch.iconColor } : {})
         })
