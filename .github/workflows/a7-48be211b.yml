@@ -1,0 +1,106 @@
+name: A7 pinned two-device proof
+on:
+  push:
+    branches: ['proof/a7-48be211b-hnox8u53']
+permissions:
+  contents: read
+jobs:
+  pair:
+    if: github.repository == 'memrynote/memry' && github.event.created && github.run_attempt == 1 && github.ref_name != github.event.repository.default_branch
+    runs-on: ubuntu-22.04
+    timeout-minutes: 135
+    env:
+      PIN: 48be211b689ae9f2f9fdeac9a94d37e86c0973b3
+      PIN_TREE: 9921ae75f7d84f7bd8c33b89f28a7088893d91fe
+      A7_DISPOSABLE_LINUX: '1'
+      CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER: clang
+      CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS: -C link-arg=-fuse-ld=mold
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_INCREMENTAL: '0'
+      RUSTUP_TOOLCHAIN: '1.98.1'
+      MEMRY_ENV: development
+      SYNC_SERVER_URL: http://127.0.0.1:1
+      VITE_MEMRY_DEV_API_PROXY: '1'
+      VITE_MEMRY_E2E: '1'
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Frozen candidate
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ env.PIN }}
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/marketing/**
+      - name: Proof inputs at event commit
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ github.sha }}
+          path: a7-input
+          fetch-depth: 2
+          persist-credentials: false
+          sparse-checkout: .github/a7
+      - name: Require one proof commit directly on the pin
+        run: |
+          test "$(git rev-parse HEAD)" = "$PIN"
+          test "$(git rev-parse 'HEAD^{tree}')" = "$PIN_TREE"
+          cd a7-input
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git show -s --format=%P HEAD)" = "$PIN"
+          git diff --name-only --no-renames "$PIN" HEAD > "$RUNNER_TEMP/a7-delta"
+          printf '%s\n' .github/a7/{a7-link.ts,a7-transport.ts,a7.e2e.ts,pair.sh,receipt.py,run.sh} \
+            .github/workflows/a7-48be211b.yml | cmp -s - "$RUNNER_TEMP/a7-delta"
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - name: Disposable runtime inputs
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb xauth gnome-keyring dbus-x11 python3-gi gir1.2-gtk-3.0 iproute2 libglib2.0-bin
+      - name: Nested loopback runtime before build
+        timeout-minutes: 3
+        env:
+          A7_RUNNER: ${{ runner.environment }}
+        run: |
+          test "$A7_RUNNER" = github-hosted
+          bash a7-input/.github/a7/run.sh preflight
+      - uses: ./.github/actions/free-disk
+      - uses: ./.github/actions/setup-pnpm
+      - name: Public build inputs
+        run: |
+          sudo apt-get install -y -qq libwebkit2gtk-4.1-dev libsoup-3.0-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev libxdo-dev libsecret-1-dev libfontconfig1-dev patchelf
+          rustup toolchain install 1.98.1 --profile minimal
+          pnpm install --frozen-lockfile --ignore-scripts --filter . --filter '@memry/desktop-tauri...' --filter '@memry/sync-server...'
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: mold
+      - name: Build and package driver app
+        run: |
+          git diff --exit-code --quiet HEAD
+          node scripts/release/version-config.mjs 2026.1218.1 "$RUNNER_TEMP/version.conf.json"
+          pnpm --filter @memry/desktop-tauri exec tauri build --debug --no-bundle --features e2e --config src-tauri/tauri.e2e.conf.json --config "$RUNNER_TEMP/version.conf.json" --target x86_64-unknown-linux-gnu
+          (cd crates && cargo build --locked -p memry-ml-worker --bin memry-ml-worker --no-default-features --features pdf --target x86_64-unknown-linux-gnu)
+          node scripts/fetch-pdfium.mjs --target linux-x64
+          git diff --exit-code --quiet HEAD -- crates/Cargo.lock pnpm-lock.yaml
+          pkg="$RUNNER_TEMP/a7-pkg"
+          mkdir "$pkg"
+          mkdir -p "$pkg/resources"/{pdfium,tessdata}
+          cp crates/target/x86_64-unknown-linux-gnu/debug/{memrynote,memry-ml-worker} "$pkg/"
+          resources=apps/desktop-tauri/src-tauri/resources
+          cp "$resources/pdfium/libpdfium.so" "$pkg/resources/pdfium/"
+          cp "$resources/tessdata/eng.traineddata.gz" "$pkg/resources/tessdata/"
+          grep -aqF '2026.1218.1' "$pkg/memrynote"
+          tar -C "$pkg" -cf "$RUNNER_TEMP/a7-linux-x64.tar" memrynote memry-ml-worker \
+            resources/pdfium/libpdfium.so resources/tessdata/eng.traineddata.gz
+      - name: Frozen harness type gate
+        run: |
+          cp a7-input/.github/a7/*.ts apps/desktop-tauri/e2e/specs/two-device/
+          cd apps/desktop-tauri
+          node ../../scripts/typecheck.mjs tsconfig.e2e.json
+      - name: Isolated A and B
+        timeout-minutes: 25
+        run: |
+          bash a7-input/.github/a7/run.sh pair
