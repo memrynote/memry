@@ -98,7 +98,11 @@ test('a note seeks and presents new frames from a 200 MB local video', async ({
     const landed = video.currentTime
     await video.play()
     const after = await frame()
-    const next = await frame()
+    let next = await frame()
+    // WebKit can deliver the second rVFC callback before currentTime ticks past landed.
+    for (let i = 0; i < 24 && video.currentTime <= landed; i++) {
+      next = await frame()
+    }
     video.pause()
     return {
       local: video.currentSrc === video.src,
