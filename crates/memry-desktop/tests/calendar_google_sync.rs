@@ -1428,6 +1428,73 @@ mod push_channels {
         (open, watched_id(rig, 0))
     }
 
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn sync_now_during_disconnect_cannot_replace_the_stopped_watch() {
+        let rig = Rig::new().await;
+        let server = sync_server().await;
+        let (open, channel) = watching(&rig, &server).await;
+        let calendar = open.vault.calendar(with_device_key()).unwrap();
+        let account = calendar
+            .sources()
+            .unwrap()
+            .into_iter()
+            .find(|s| s.provider == "google" && s.kind == "account")
+            .unwrap();
+
+        // Pause the first delete while both tokens are still readable (#7482).
+        let (entered, deleting) = tokio::sync::oneshot::channel();
+        let (release, wait) = mpsc::channel();
+        let first = Mutex::new(Some((entered, wait)));
+        on_forget(&rig, move || {
+            let gate = first.lock().unwrap().take();
+            if let Some((entered, wait)) = gate {
+                entered.send(()).unwrap();
+                wait.recv().unwrap();
+            }
+        });
+        let runner = rig.runner(Duration::from_secs(3600));
+        let disconnect = runner.disconnect(&open, Some(EMAIL));
+        tokio::pin!(disconnect);
+        tokio::select! {
+            reached = deleting => reached.unwrap(),
+            result = &mut disconnect => panic!("disconnect skipped credential deletion: {result:?}"),
+        }
+
+        let pass = rig.sync.sync_now(&open).await;
+        rig.sync.push_settled().await;
+        // A pull can update the calendar's sync time and cursor metadata. Disconnect cannot.
+        let mine = calendar_source(&open, "Mine");
+        release.send(()).unwrap();
+        assert_eq!(disconnect.await.unwrap(), 1);
+        pass.unwrap();
+        rig.sync.push_settled().await;
+
+        assert_eq!(
+            rig.fake.seen(PRIMARY_WATCH).len(),
+            1,
+            "no replacement watch"
+        );
+        let stopped = rig.fake.seen(STOP);
+        assert_eq!(stopped.len(), 1);
+        assert_eq!(
+            body(&stopped[0]),
+            json!({"id": channel, "resourceId": "res-mine"})
+        );
+        assert_eq!(
+            calls(&server),
+            [
+                "POST /calendar/channels".to_owned(),
+                format!("PATCH /calendar/channels/{channel}"),
+                format!("DELETE /calendar/channels/{channel}"),
+            ]
+        );
+        assert_eq!(rig.fake.secret("access-token"), None);
+        assert_eq!(rig.fake.secret("refresh-token"), None);
+        assert!(rig.fake.seen("/revoke").is_empty());
+        assert!(calendar.sources().unwrap().contains(&account));
+        assert_eq!(calendar_source(&open, "Mine"), mine);
+    }
+
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn disconnect_and_sign_out_stop_the_channels_before_the_auth_is_deleted() {
         for case in ["one account", "every account", "sign-out"] {
