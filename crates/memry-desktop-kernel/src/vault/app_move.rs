@@ -37,11 +37,15 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
+use memry_core::api::errors::StorageError;
 use memry_core::api::notes_write::NotesWriter;
+use memry_core::api::vault::Vault;
 use memry_core::domain::notes::app_move::{
-    AppMoved, BeginError, FolderRecorded, PendingFolderMove, PendingMove, Recorded,
+    AppMoved, AttachmentMove, BeginError, FolderRecorded, PendingFolderMove, PendingMove,
+    Placement, Recorded,
 };
 use memry_core::domain::notes::folder_delete::FolderDeleteRecorded;
+use memry_core::sync::attachments::store::files;
 use unicode_normalization::UnicodeNormalization;
 
 use super::config::{VaultConfig, read_vault_config_strict};
@@ -51,10 +55,11 @@ use super::file_move::{FileMove, FileMoveError};
 use super::journal_format::JournalDays;
 use super::notices::Listed;
 use super::path_key::folded_key;
+use super::paths::{open_vault_file, resolve_vault_file};
 use super::watch::EchoGuard;
 use crate::journal::folder_follow::followed_journal_folder;
 use crate::notes::owed_moves::{keeps_kind_followed, settle_followed};
-use crate::shell::file_open::is_plain_relative;
+use crate::shell::file_open::{Resolution, is_plain_relative};
 
 mod follow;
 
@@ -105,9 +110,17 @@ impl NoteFileMove<'_> {
         lane: &mut Lane<'_>,
         writer: &NotesWriter,
         note_id: &str,
-        moved: AppMoved<'_>,
+        placement: Placement<'_>,
+        vault: &Vault,
     ) -> Result<(), MoveError> {
-        lane.begin_move(writer, note_id, moved)?;
+        let decision = vault
+            .db_handle()
+            .call_blocking(|conn| placement.attachment(conn, note_id))
+            .map_err(BeginError::from)?;
+        if let AttachmentMove::Refused(why) = decision {
+            return Err(BeginError::Storage(StorageError::Failed { what: why.into() }).into());
+        }
+        lane.begin_move(writer, note_id, placement.moved)?;
         let (source, target) = (on_disk(self.root, self.old), on_disk(self.root, self.new));
         let file_move = || self.file_move(&source, &target, self.old).run(self.echo);
         let moved = match self.hash {
@@ -451,8 +464,46 @@ fn settle(
                 title: pending.title.as_deref().filter(|_| keeps_kind),
                 keeps_kind,
             };
-            lane.move_by_app(writer, note_id, moved)
+            let placement = moved.at(ctx.root);
+            if let Err(error) = lane.move_by_app(writer, note_id, placement) {
+                // Only undo a refused binary placement, never a failed DB write
+                // or a move whose destination may have been replaced since the crash.
+                let db = ctx.vault.db_handle();
+                let decision = db
+                    .call_blocking(|conn| placement.attachment(conn, note_id))
+                    .map_err(|error| error.to_string())?;
+                if !matches!(decision, AttachmentMove::Refused(_)) {
+                    return Err(error.to_string());
+                }
+                lane.check(note_id, new)
+                    .map_err(|error| error.to_string())?;
+                let metadata = open_vault_file(ctx.root, new)
+                    .map_err(|error| error.to_string())?
+                    .ok_or_else(|| error.to_string())?
+                    .metadata()
+                    .map_err(|error| error.to_string())?;
+                let matches = db
+                    .call_blocking(|conn| {
+                        files::holds_recorded(conn, note_id, old, Some(&metadata))
+                    })
+                    .map_err(|error| error.to_string())?;
+                if matches != Some(true)
+                    || !matches!(resolve_vault_file(ctx.root, old), Ok(Resolution::Missing))
+                {
+                    return Err(error.to_string());
+                }
+                FileMove {
+                    source: &on_disk(ctx.root, new),
+                    target: &on_disk(ctx.root, old),
+                    source_rel: new,
+                    case_only: false,
+                }
+                .run(&EchoGuard::default())
                 .map_err(|error| error.to_string())?;
+                lane.forget_move(writer, note_id, old, new)
+                    .map_err(|error| error.to_string())?;
+                return Ok("rolled back a refused file note move");
+            }
             Ok("finished an interrupted app move")
         }
         Found::NotMoved => {

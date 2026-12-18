@@ -492,7 +492,10 @@ impl Undo<'_, '_> {
                 title: None,
                 keeps_kind,
             };
-            match self.lane.move_by_app(self.writer, &note.note_id, moved) {
+            match self
+                .lane
+                .move_by_app(self.writer, &note.note_id, moved.at(self.root))
+            {
                 Ok(()) => self.lane.publish(Applied::Renamed {
                     note_id: note.note_id.clone(),
                     old_path: note.old.clone(),

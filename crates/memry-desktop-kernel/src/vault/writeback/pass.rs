@@ -279,7 +279,7 @@ impl Pass {
             let folder = record.folder_path.as_deref().unwrap_or("");
             let title = record.title.as_str();
             let rename = (mark.title_before.as_deref() != Some(title)).then_some(title);
-            match self.place(&mut lane, &row, folder, rename) {
+            match self.place(&mut lane, &row, folder, rename, None) {
                 Ok(Some(new)) => (path, moved) = (new, true),
                 Ok(None) => {}
                 // The file and its row stay where they were, and the body is written there: a

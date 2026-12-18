@@ -18,8 +18,10 @@ use memry_core::domain::note_files::NoteFileStat;
 use memry_core::domain::notes;
 use memry_core::domain::notes::app_move::{AppMoved, record_key};
 use memry_core::seams::secure_store::SecureStore;
-use memry_core::sync::attachments::store::files;
+use memry_core::sync::attachments::store::{files, upload_queue};
 use memry_desktop::notes::identity::NotesIdentity;
+use memry_desktop::notes::moves::MoveTo;
+use memry_desktop::notes::service::NotesService;
 use memry_desktop::vault::consumer::Applied;
 use rusqlite::OptionalExtension as _;
 use vault_env::{Env, env, indexed};
@@ -142,9 +144,7 @@ fn interrupted_moves_of_several_notes_each_converge_when_the_vault_opens() {
     }
 }
 
-/// A file note's row has no hash, so only the record pairs its moved file with it.
-#[test]
-fn a_recorded_move_of_a_file_note_is_finished_when_the_vault_opens() {
+fn landed_pdf() -> (Env, Arc<dyn SecureStore>, String) {
     let (mut e, store) = opened();
     e.write("scan.pdf", "%PDF-1.4\n");
     let facts =
@@ -164,29 +164,148 @@ fn a_recorded_move_of_a_file_note_is_finished_when_the_vault_opens() {
             files::record(conn, &id, "scan.pdf", "own", Some(&stamp), 1)
         })
         .unwrap();
+    (e, store, id)
+}
+
+fn check_pdf(e: &Env, id: &str, path: &str, expected_title: &str) {
+    assert_eq!(e.rows(), [(id.to_owned(), path.to_owned())]);
+    assert_eq!(title(e, id), expected_title);
+    assert_eq!(record(e, id), None);
+    assert_eq!(e.read(path), "%PDF-1.4\n");
+    let current = fs::metadata(e.vault.join(path)).unwrap();
+    e.core()
+        .db_handle()
+        .read_blocking(|conn| {
+            assert_eq!(notes::own_file(conn, id)?.as_deref(), Some("own"));
+            assert_eq!(files::path_of(conn, id, "own")?.as_deref(), Some(path));
+            assert_eq!(
+                files::holds_recorded(conn, id, path, Some(&current))?,
+                Some(true)
+            );
+            Ok(())
+        })
+        .unwrap();
+}
+
+/// A file note's row has no hash, so only the record pairs its moved file with it.
+#[test]
+fn a_recorded_move_of_a_file_note_is_finished_when_the_vault_opens() {
+    let (mut e, store, id) = landed_pdf();
     begin(&e, &store, &id, "scan.pdf", "Scan March.pdf", "Scan: March");
 
     reopen(&mut e, true, |e| rename(e, "scan.pdf", "Scan March.pdf"));
 
-    assert_eq!(row(&e, &id).as_deref(), Some("Scan March.pdf"));
-    assert_eq!(title(&e, &id), "Scan: March");
-    assert_eq!(record(&e, &id), None);
-    let current = fs::metadata(e.vault.join("Scan March.pdf")).unwrap();
+    check_pdf(&e, &id, "Scan March.pdf", "Scan: March");
+    assert!(
+        e.core()
+            .db_handle()
+            .read_blocking(|conn| files::recorded_id(conn, &id, "scan.pdf"))
+            .unwrap()
+            .is_none()
+    );
+}
+
+#[test]
+fn a_conflicting_attachment_rolls_back_the_interrupted_move_before_the_walk() {
+    let (mut e, store, id) = landed_pdf();
+    let original = title(&e, &id);
+    begin(&e, &store, &id, "scan.pdf", "Receipt.pdf", "Receipt");
     e.core()
         .db_handle()
-        .read_blocking(|conn| {
-            assert_eq!(
-                files::path_of(conn, &id, "own")?.as_deref(),
-                Some("Scan March.pdf")
-            );
-            assert_eq!(
-                files::holds_recorded(conn, &id, "Scan March.pdf", Some(&current))?,
-                Some(true)
-            );
-            assert!(files::recorded_id(conn, &id, "scan.pdf")?.is_none());
-            Ok(())
-        })
+        .call_blocking(|conn| files::record(conn, &id, "Receipt.pdf", "other", None, 2))
         .unwrap();
+
+    reopen(&mut e, true, |e| rename(e, "scan.pdf", "Receipt.pdf"));
+    check_pdf(&e, &id, "scan.pdf", &original);
+    assert!(!e.vault.join("Receipt.pdf").try_exists().unwrap());
+    assert_eq!(
+        e.core()
+            .db_handle()
+            .read_blocking(|conn| files::path_of(conn, &id, "other"))
+            .unwrap()
+            .as_deref(),
+        Some("Receipt.pdf")
+    );
+}
+
+fn upload_path(e: &Env, path: &str, absolute: bool) -> String {
+    if absolute {
+        e.session
+            .current()
+            .unwrap()
+            .path
+            .join(path)
+            .to_string_lossy()
+            .into_owned()
+    } else {
+        path.to_owned()
+    }
+}
+
+#[test]
+fn uploads_at_either_endpoint_hold_a_local_rename_until_settlement() {
+    for absolute in [true, false] {
+        for endpoint in ["scan.pdf", "Receipt.pdf"] {
+            let (e, store, id) = landed_pdf();
+            let original = title(&e, &id);
+            let notes = NotesService::new(e.tier.clone(), store);
+            let open = e.session.current().unwrap();
+            let path = upload_path(&e, endpoint, absolute);
+            let db = e.core().db_handle();
+            let result = notes.move_checked(&open, &id, MoveTo::Title("Receipt"), &mut || {
+                db.call_blocking(|conn| upload_queue::enqueue(conn, &id, &path, 1))
+                    .unwrap();
+                Ok(())
+            });
+            assert!(result.is_err(), "{path}");
+            assert!(notes.rename(&open, &id, "Receipt").is_err());
+            check_pdf(&e, &id, "scan.pdf", &original);
+            assert!(!e.vault.join("Receipt.pdf").try_exists().unwrap());
+            db.call_blocking(|conn| {
+                assert!(upload_queue::has_pending(conn, &id, &path)?);
+                upload_queue::clear(conn, &id, &path)?;
+                upload_queue::enqueue(conn, &id, "other.pdf", 2)
+            })
+            .unwrap();
+            notes.rename(&open, &id, "Receipt").unwrap();
+            check_pdf(&e, &id, "Receipt.pdf", "Receipt");
+            assert_eq!(
+                db.read_blocking(upload_queue::list_all).unwrap(),
+                [(id, "other.pdf".to_owned())]
+            );
+        }
+    }
+}
+
+#[test]
+fn uploads_at_either_endpoint_hold_an_interrupted_rename_on_reopen() {
+    for absolute in [true, false] {
+        for endpoint in ["scan.pdf", "Receipt.pdf", "other.pdf"] {
+            let (mut e, store, id) = landed_pdf();
+            let original = title(&e, &id);
+            begin(&e, &store, &id, "scan.pdf", "Receipt.pdf", "Receipt");
+            let path = upload_path(&e, endpoint, absolute);
+            e.core()
+                .db_handle()
+                .call_blocking(|conn| upload_queue::enqueue(conn, &id, &path, 1))
+                .unwrap();
+            reopen(&mut e, true, |e| rename(e, "scan.pdf", "Receipt.pdf"));
+            if endpoint == "other.pdf" {
+                check_pdf(&e, &id, "Receipt.pdf", "Receipt");
+                assert!(!e.vault.join("scan.pdf").try_exists().unwrap());
+            } else {
+                check_pdf(&e, &id, "scan.pdf", &original);
+                assert!(!e.vault.join("Receipt.pdf").try_exists().unwrap());
+            }
+            assert_eq!(
+                e.core()
+                    .db_handle()
+                    .read_blocking(upload_queue::list_all)
+                    .unwrap(),
+                [(id, path)]
+            );
+        }
+    }
 }
 
 /// On a volume that folds case both spellings name the file, so the open looks for the exact

@@ -45,12 +45,11 @@ use memry_core::domain::note_files::{NoteFile, Unfiled};
 use memry_core::domain::note_pulled_marks::{self, PulledMark};
 use memry_core::domain::note_stats::header_tags;
 use memry_core::domain::note_status::file_debt;
-use memry_core::domain::notes::app_move::AppMoved;
+use memry_core::domain::notes::app_move::{AppMoved, PulledFile};
 use memry_core::domain::notes::names::normalize_aliases;
 use memry_core::domain::properties::RESERVED_DAY_KEYS;
 use memry_core::markdown::frontmatter::{YamlMap, YamlValue, json_to_yaml, parse_markdown_note};
 use memry_core::storage::nested_tx;
-use memry_core::sync::attachments::store::upload_queue;
 
 use super::Pass;
 use crate::locks::Locks;
@@ -220,6 +219,7 @@ impl Pass {
         row: &NoteFile,
         folder: &str,
         rename: Option<&str>,
+        attachment: Option<&str>,
     ) -> Result<Option<String>, String> {
         let root = self.root.as_path();
         let note_id = row.note_id.as_str();
@@ -233,11 +233,17 @@ impl Pass {
             Ok(new) => new,
             Err(error) => return Ok(kept_in_place(note_id, error)),
         };
-        let Ok(config) = read_vault_config_strict(root) else {
-            return Ok(kept_in_place(
-                note_id,
-                "the vault's settings cannot be read",
-            ));
+        let binary = row.file_type != FileType::Markdown.as_str();
+        let refused = |why: String| {
+            if binary {
+                Err(why)
+            } else {
+                Ok(kept_in_place(note_id, why))
+            }
+        };
+        let config = match read_vault_config_strict(root) {
+            Ok(config) => config,
+            Err(error) => return refused(error),
         };
         let days = JournalDays::new(&config.journal_folder, &config.journal_date_format);
         if days.day_of(&new).is_some() {
@@ -248,25 +254,7 @@ impl Pass {
             .refuse_note(note_id, old)
             .and_then(|()| locks.refuse_folder(folder_of(&new)))
         {
-            return Ok(kept_in_place(note_id, error));
-        }
-        let binary = row.file_type != FileType::Markdown.as_str();
-        if binary {
-            let pending = self
-                .vault
-                .db_handle()
-                .call_blocking(|conn| {
-                    Ok(upload_queue::has_pending(conn, note_id, &new)?
-                        || upload_queue::has_pending(
-                            conn,
-                            note_id,
-                            &root.join(&new).to_string_lossy(),
-                        )?)
-                })
-                .map_err(|error| format!("file note target: {error}"))?;
-            if pending {
-                return Err("the target of the file note move has a pending upload".to_owned());
-            }
+            return refused(error.to_string());
         }
         let writer = self
             .vault
@@ -285,9 +273,13 @@ impl Pass {
             new: &new,
             hash: row.file_hash.as_deref().filter(|_| !binary),
         };
-        file.forward(lane, &writer, note_id, moved)
+        let mut placement = moved.at(root);
+        placement.pulled = rename
+            .zip(attachment)
+            .map(|(title, attachment)| PulledFile { title, attachment });
+        file.forward(lane, &writer, note_id, placement, &self.vault)
             .map_err(|error| format!("the note's file did not move: {error}"))?;
-        if let Err(error) = lane.move_by_app(&writer, note_id, moved) {
+        if let Err(error) = lane.move_by_app(&writer, note_id, placement) {
             file.back(lane, &writer, note_id);
             return Err(format!("the note's row did not follow its file: {error}"));
         }

@@ -78,21 +78,20 @@ impl Pass {
         };
         let folder = old.rsplit_once('/').map_or("", |(folder, _)| folder);
         let ready = self.vault.db_handle().call_blocking(|conn| {
-            let Some((current, parent)) = app_move::landed_place(conn, id, old)? else {
-                return Ok(false);
+            let Some(attachment) = app_move::landed_attachment(conn, id, old, &title)? else {
+                return Ok(None);
             };
-            Ok(current == title
-                && parent.as_deref().unwrap_or("") == folder
-                && !upload_queue::has_pending(conn, id, old)?
+            let ready = !upload_queue::has_pending(conn, id, old)?
                 && !upload_queue::has_pending(conn, id, &self.root.join(old).to_string_lossy())?
-                && files::holds_recorded(conn, id, old, Some(&metadata))? == Some(true))
+                && files::holds_recorded(conn, id, old, Some(&metadata))? == Some(true);
+            Ok(ready.then_some(attachment))
         });
-        match ready {
-            Ok(false) => return Outcome::Kept(Keep::FileAhead),
+        let attachment = match ready {
+            Ok(None) => return Outcome::Kept(Keep::FileAhead),
             Err(error) => return Outcome::Failed(format!("file note placement: {error}")),
-            Ok(true) => {}
-        }
-        if let Err(why) = self.place(lane, row, folder, Some(&title)) {
+            Ok(Some(attachment)) => attachment,
+        };
+        if let Err(why) = self.place(lane, row, folder, Some(&title), Some(&attachment)) {
             return Outcome::Failed(why);
         }
         self.forget_pulled(id, held);

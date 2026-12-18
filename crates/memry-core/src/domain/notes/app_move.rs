@@ -49,8 +49,10 @@ use super::identity::{folder_of, follow, live_place, owe_in, settle_place};
 use crate::api::errors::StorageError;
 use crate::domain::{folders, note_files, note_positions};
 use crate::storage::nested_tx;
-use crate::sync::attachments::records;
-use crate::sync::attachments::store::{files, upload_queue};
+use crate::sync::attachments::store::files;
+
+mod attachment;
+pub use attachment::{AttachmentMove, Placement, PulledFile, landed_attachment};
 
 /// Where the app moved a note's file.
 #[derive(Debug, Clone, Copy)]
@@ -407,78 +409,28 @@ pub fn abandon_folder(conn: &Connection, from: &str, to: &str) -> Result<bool, S
     Ok(names_it)
 }
 
-/// A pulled title can move only the file that landed for this note, never a
-/// replacement still on its way or an embed that happens to share its name.
-pub fn landed_place(
-    conn: &Connection,
-    note_id: &str,
-    path: &str,
-) -> Result<Option<(String, Option<String>)>, StorageError> {
-    let Some(id) = records::own_file(conn, note_id, path)?.and_then(|file| file.named) else {
-        return Ok(None);
-    };
-    if files::recorded_id(conn, note_id, path)?.as_ref() != Some(&id) {
-        return Ok(None);
-    }
-    live_place(conn, note_id)
-}
-
 /// The record, row, manual slot and matching own attachment (including its stamp)
 /// follow the file in the transaction that forgets the move ([`begin`], [`abandon`]).
 /// An `Err` leaves all of it as it was.
 pub fn moved_by_app(
     conn: &Connection,
     note_id: &str,
-    moved: &AppMoved<'_>,
+    placement: Placement<'_>,
     device_id: &str,
     now_ms: i64,
 ) -> Result<(), StorageError> {
+    let moved = &placement.moved;
     debug_assert!(
         moved.keeps_kind || moved.title.is_none(),
         "a move that changes what the file is keeps the record's title"
     );
     let tx = nested_tx::begin(conn).map_err(failed)?;
     let (old, new) = (moved.old_path, moved.new_path);
-    let mut carry_file = false;
-    if old != new
-        && moved.keeps_kind
-        && let Some(own) = records::own_file(&tx, note_id, old)?
-    {
-        // The uploader keeps its original path until settlement. Recheck under
-        // the writer even when write-back already checked before the disk move.
-        if upload_queue::has_pending(&tx, note_id, old)?
-            || upload_queue::has_pending(&tx, note_id, new)?
-        {
-            return Err(StorageError::Failed {
-                what: format!("file note {note_id} has a pending upload at a move path"),
-            });
-        }
-        if moved.title.is_none()
-            && folder_of(old) == folder_of(new)
-            && live_place(&tx, note_id)?
-                .is_some_and(|(_, folder)| folder.as_deref().unwrap_or("") != folder_of(new))
-        {
-            return Err(StorageError::Failed {
-                what: format!("file note {note_id} changed folders during its rename"),
-            });
-        }
-        if let Some(id) = files::recorded_id(&tx, note_id, old)? {
-            // move_record takes over a stale destination. A note move cannot
-            // assume a destination record (even one without an id) is stale.
-            if own.named.as_ref() != Some(&id)
-                || files::records(&tx, note_id)?
-                    .iter()
-                    .any(|file| file.path == new)
-            {
-                return Err(StorageError::Failed {
-                    what: format!(
-                        "attachment records conflict with the move of file note {note_id}"
-                    ),
-                });
-            }
-            carry_file = true;
-        }
-    }
+    let carry_file = match placement.attachment(&tx, note_id)? {
+        AttachmentMove::None => false,
+        AttachmentMove::Carry => true,
+        AttachmentMove::Refused(why) => return Err(StorageError::Failed { what: why.into() }),
+    };
     follow_file(&tx, note_id, moved, device_id, now_ms, |tx| {
         let (old_folder, new_folder) = (folder_of(moved.old_path), folder_of(moved.new_path));
         if old_folder == new_folder {

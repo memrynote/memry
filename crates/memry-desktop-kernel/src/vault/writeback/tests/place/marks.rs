@@ -227,6 +227,81 @@ fn a_matching_upload_holds_even_an_unchanged_binary_at_its_path() {
     }
 }
 
+fn check_pdf(f: &Fixture, id: &str, path: &str) {
+    assert_eq!(row_path(f, id), path);
+    assert_eq!(f.read(path), "%PDF-1.4\n");
+    let current = std::fs::metadata(f.root.join(path)).unwrap();
+    f.vault
+        .db_handle()
+        .read_blocking(|conn| {
+            let own = memry_core::domain::notes::own_file(conn, id)?;
+            assert_eq!(own.as_deref(), Some("own"));
+            assert_eq!(files::path_of(conn, id, "own")?.as_deref(), Some(path));
+            assert_eq!(
+                files::holds_recorded(conn, id, path, Some(&current))?,
+                Some(true)
+            );
+            Ok(())
+        })
+        .unwrap();
+    assert!(f.writer.pending_app_moves().unwrap().is_empty());
+}
+
+#[test]
+fn a_second_pull_back_to_scan_during_binary_placement_wins() {
+    let (f, id) = pulled_pdf();
+    // The binary pass has already selected Receipt when it journals the move.
+    // Commit the second pull's title and mark with that intent, before the row follows.
+    let key = memry_core::domain::notes::app_move::record_key(&id);
+    f.vault
+        .db_handle()
+        .call_blocking(|conn| {
+            conn.execute_batch(&format!(
+                "CREATE TEMP TRIGGER second_pull AFTER INSERT ON meta
+                 WHEN NEW.key = '{key}'
+                 BEGIN
+                    UPDATE notes SET title = 'Scan' WHERE id = '{id}' AND title = 'Receipt';
+                    UPDATE note_pulled_marks SET pulls = pulls + 1 WHERE note_id = '{id}';
+                 END"
+            ))
+            .unwrap();
+            Ok(())
+        })
+        .unwrap();
+
+    f.run(&id);
+    assert_eq!(marked(&f), std::slice::from_ref(&id));
+    check_pdf(&f, &id, "Scan.pdf");
+    let f = f.restart();
+    f.run(&id);
+    assert_eq!(
+        f.vault.write_back().title(&id).unwrap().as_deref(),
+        Some("Scan")
+    );
+    check_pdf(&f, &id, "Scan.pdf");
+    assert!(!f.root.join("Receipt.pdf").try_exists().unwrap());
+    assert!(marked(&f).is_empty());
+}
+
+#[test]
+fn a_locked_binary_retries_the_same_pulled_rename_after_unlock() {
+    use memry_core::domain::vault_locks::TargetKind;
+
+    let (f, id) = pulled_pdf();
+    let locks = f.vault.locks();
+    locks.set(TargetKind::Note, &id, true, "device-a").unwrap();
+    f.run(&id);
+    check_pdf(&f, &id, "Scan.pdf");
+    assert!(!f.root.join("Receipt.pdf").try_exists().unwrap());
+    assert_eq!(marked(&f), std::slice::from_ref(&id));
+
+    locks.set(TargetKind::Note, &id, false, "device-a").unwrap();
+    f.run(&id);
+    check_pdf(&f, &id, "Receipt.pdf");
+    assert!(!f.root.join("Scan.pdf").try_exists().unwrap());
+    assert!(marked(&f).is_empty());
+}
+
 /// A stamp failure happens after the disk rename and both path updates. The
 /// transaction rolls back and the original pull still places the file on reopen.
 #[test]
@@ -237,35 +312,18 @@ fn a_failed_binary_stamp_move_rolls_back_and_replays() {
             BEGIN SELECT RAISE(ABORT, 'stamp move refused'); END",
     );
 
-    let check = |f: &Fixture, path: &str| {
-        assert_eq!(row_path(f, &id), path);
-        assert_eq!(f.read(path), "%PDF-1.4\n");
-        let current = std::fs::metadata(f.root.join(path)).unwrap();
-        f.vault
-            .db_handle()
-            .read_blocking(|conn| {
-                assert_eq!(files::path_of(conn, &id, "own")?.as_deref(), Some(path));
-                assert_eq!(
-                    files::holds_recorded(conn, &id, path, Some(&current))?,
-                    Some(true)
-                );
-                Ok(())
-            })
-            .unwrap();
-        assert!(f.writer.pending_app_moves().unwrap().is_empty());
-    };
     let outcome = f.run(&id);
     assert!(
         matches!(&outcome, Outcome::Failed(why) if why.contains("stamp move refused")),
         "{outcome:?}"
     );
-    check(&f, "Scan.pdf");
+    check_pdf(&f, &id, "Scan.pdf");
     assert!(!f.root.join("Receipt.pdf").try_exists().unwrap());
     assert_eq!(marked(&f), std::slice::from_ref(&id));
 
     let f = f.restart();
     f.run(&id);
-    check(&f, "Receipt.pdf");
+    check_pdf(&f, &id, "Receipt.pdf");
     assert!(!f.root.join("Scan.pdf").try_exists().unwrap());
     assert!(marked(&f).is_empty());
 }

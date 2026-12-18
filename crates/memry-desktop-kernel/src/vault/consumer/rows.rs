@@ -41,7 +41,7 @@ use memry_core::api::note_files::NoteFiles;
 use memry_core::api::notes_write::NotesWriter;
 use memry_core::api::vault::Vault;
 use memry_core::domain::note_files::{NoteFile as Row, NoteFileStat, StampMark};
-use memry_core::domain::notes::app_move::{AppMoved, BeginError};
+use memry_core::domain::notes::app_move::{AppMoved, BeginError, Placement};
 use tokio::sync::broadcast;
 
 pub(crate) use self::cross::tries;
@@ -518,12 +518,13 @@ impl Lane<'_> {
         &mut self,
         writer: &NotesWriter,
         note_id: &str,
-        moved: AppMoved<'_>,
+        placement: Placement<'_>,
     ) -> Result<(), RowError> {
         let state = self.state_mut();
-        state.index.check(note_id, moved.new_path)?;
-        writer.moved_by_app(note_id, moved)?;
-        state.index.insert(note_id, moved.new_path);
+        let path = placement.moved.new_path;
+        state.index.check(note_id, path)?;
+        writer.moved_by_app(note_id, placement)?;
+        state.index.insert(note_id, path);
         Ok(())
     }
 
