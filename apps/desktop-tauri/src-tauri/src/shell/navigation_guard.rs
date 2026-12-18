@@ -4,7 +4,9 @@
 //! The main frame is decided before it commits a document, so no page outside the app ever runs
 //! in the window. A page that ran could cancel the way back with `window.stop()`, chain
 //! `location.replace` hops that each reach the OS browser, or open windows. Per engine:
-//! - WebView2 reports top-level navigations only, so [`on_navigation`] decides them.
+//! - WebView2 reports top-level navigations only, so [`on_navigation`] decides them;
+//!   `windows::install` answers refused main-frame document requests with `204 No Content` in
+//!   `WebResourceRequested` so no HTTP GET leaves the machine before the cancel takes effect.
 //! - WKWebView reports every frame's navigation, and wry hands its handler the URL alone.
 //!   `macos::install` decides the main frame's navigations ahead of wry, from the navigation
 //!   action's target frame, before the request is made.
@@ -23,6 +25,8 @@
 mod linux;
 #[cfg(target_os = "macos")]
 mod macos;
+#[cfg(target_os = "windows")]
+mod windows;
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -130,13 +134,16 @@ fn main_frame_may_load(app: &AppHandle<Wry>, raw: &str) -> bool {
     decision == Navigation::Allow
 }
 
-/// Decides the main frame before it commits, where the navigation handler cannot (macOS, Linux).
+/// Decides the main frame before it commits, where the navigation handler cannot (macOS, Linux),
+/// and keeps refused main-frame requests off the network on Windows.
 pub fn install(app: &AppHandle<Wry>, window: &WebviewWindow<Wry>) {
     #[cfg(target_os = "macos")]
     macos::install(app, window);
     #[cfg(target_os = "linux")]
     linux::install(app, window);
-    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
+    #[cfg(target_os = "windows")]
+    windows::install(app, window);
+    #[cfg(not(any(target_os = "macos", target_os = "linux", target_os = "windows")))]
     let _ = (app, window);
 }
 
