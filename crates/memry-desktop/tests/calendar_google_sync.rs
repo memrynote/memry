@@ -1544,6 +1544,66 @@ mod push_channels {
         assert_eq!(calendar_source(&open, "Mine"), mine);
     }
 
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn another_vault_cannot_rewatch_the_same_google_account_during_disconnect() {
+        for account in [Some(EMAIL), None] {
+            let rig = Rig::new().await;
+            let server = sync_server().await;
+            let other = rig.open("other").await;
+            let opened = Opened::default();
+            rig.accounts
+                .connect(&rig.session, &other, &*browser(&opened, Some("code=c")))
+                .await
+                .unwrap();
+            drop(other);
+            let (open, channel) = watching(&rig, &server).await;
+
+            // Switch vaults after the watch stops but before the shared device tokens go.
+            let (entered, deleting) = tokio::sync::oneshot::channel();
+            let (release, wait) = mpsc::channel::<()>();
+            let first = Mutex::new(Some((entered, wait)));
+            on_forget(&rig, move || {
+                let gate = first.lock().unwrap().take();
+                if let Some((entered, wait)) = gate
+                    && entered.send(()).is_ok()
+                {
+                    let _ = wait.recv();
+                }
+            });
+            let runner = rig.runner(Duration::from_secs(3600));
+            let disconnect = runner.disconnect(&open, account);
+            tokio::pin!(disconnect);
+            tokio::time::timeout(Duration::from_secs(30), async {
+                tokio::select! {
+                    reached = deleting => reached.unwrap(),
+                    result = &mut disconnect => panic!("skipped credential deletion: {result:?}"),
+                }
+                let other = rig.open("other").await;
+                assert_ne!(other.vault_id, open.vault_id);
+                assert!(calendar_source(&other, "Mine").is_selected);
+                assert!(rig.sync.connected(&other).await.unwrap());
+                rig.sync.sync_now(&other).await.unwrap();
+                rig.sync.push_settled().await;
+                drop(release);
+                assert_eq!(disconnect.await.unwrap(), 1);
+                assert!(!rig.sync.connected(&other).await.unwrap());
+            })
+            .await
+            .expect("cross-vault pass and disconnect did not settle");
+
+            assert_eq!(rig.fake.seen(PRIMARY_WATCH).len(), 1, "cross-vault rewatch");
+            assert_eq!(rig.fake.seen(STOP).len(), 1);
+            assert_eq!(
+                calls(&server),
+                [
+                    "POST /calendar/channels".to_owned(),
+                    format!("PATCH /calendar/channels/{channel}"),
+                    format!("DELETE /calendar/channels/{channel}"),
+                ]
+            );
+        }
+    }
+
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn disconnect_and_sign_out_stop_the_channels_before_the_auth_is_deleted() {
         for case in ["one account", "every account", "sign-out"] {

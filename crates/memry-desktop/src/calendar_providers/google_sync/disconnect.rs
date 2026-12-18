@@ -1,9 +1,9 @@
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex, Weak};
+use std::sync::{Arc, Mutex, PoisonError, Weak};
 
 use tokio::sync::{Mutex as AsyncMutex, OwnedMutexGuard};
 
-use super::{GoogleAccountError, GoogleSync, OpenVault, lock};
+use super::{GoogleAccountError, GoogleSync, OpenVault};
 
 /// A sign-out can still be deleting tokens when the next vault starts polling.
 #[derive(Default)]
@@ -12,7 +12,7 @@ pub(super) struct Disconnects(Mutex<HashMap<String, Weak<AsyncMutex<()>>>>);
 impl Disconnects {
     async fn enter(&self, open: &OpenVault) -> OwnedMutexGuard<()> {
         let gate = {
-            let mut gates = lock(&self.0);
+            let mut gates = self.0.lock().unwrap_or_else(PoisonError::into_inner);
             gates.retain(|_, gate| gate.strong_count() > 0);
             if let Some(gate) = gates.get(&open.vault_id).and_then(Weak::upgrade) {
                 gate
