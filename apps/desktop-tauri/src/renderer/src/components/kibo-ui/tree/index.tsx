@@ -29,7 +29,7 @@ import { IconPicker, getIconByName } from '@/components/icon-picker'
 import { setFoldersExpanded } from '@/components/notes-tree-utils'
 import { resolveDropPosition, type DropPosition } from '@/lib/tree-drop-position'
 import { CANVAS_ITEM_DRAG_MIME, canvasDragPayload } from '@/pages/canvas/canvas-cards'
-import { MEMRY_NOTE_DRAG_MIME, setTabDragData } from '@/lib/drag-mime'
+import { mayCarryFiles, MEMRY_NOTE_DRAG_MIME, setTabDragData } from '@/lib/drag-mime'
 import type { OpenTargetTab } from '@/hooks/use-open-target'
 import { useT } from '@memry/i18n/renderer'
 
@@ -767,10 +767,7 @@ export const TreeNodeTrigger = ({
 
   const handleDragOver = useCallback(
     (e: React.DragEvent) => {
-      // A file coming from outside the app is not a reorder. Leaving it alone
-      // keeps the before/after/inside indicator off and lets the sidebar's file
-      // drop zone claim the event on the way up.
-      if (e.dataTransfer.types.includes('Files')) return
+      if (mayCarryFiles(e.dataTransfer)) return
       // Read the ref, not state: `dragstart` may not have committed yet, and a
       // stale `null` here let a row register itself as its own drop target.
       if (!draggable || dragStateRef.current.draggedId === nodeId) return
@@ -804,10 +801,7 @@ export const TreeNodeTrigger = ({
 
   const handleDropEvent = useCallback(
     (e: React.DragEvent) => {
-      // This runs in the capture phase, so stopping propagation here cancels the
-      // bubble phase outright. For an external file that silently swallowed the
-      // drop before the sidebar's importer ever saw it — let those through.
-      if (e.dataTransfer.types.includes('Files')) return
+      if (mayCarryFiles(e.dataTransfer)) return
 
       e.preventDefault()
       e.stopPropagation()
