@@ -8,6 +8,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use crate::support::Mocked;
+use memry_desktop::vault::config::read_vault_config;
 use memry_desktop::vault::consumer::VaultTier;
 use memry_tauri::events::VaultConfigChangedEvent;
 use memry_tauri::shell::vault_boot::forward_config_changes;
@@ -17,8 +18,14 @@ use tauri::{Listener, Manager};
 use tauri_specta::Event;
 use tauri_specta::{ErrorHandlingMode, collect_commands};
 
-/// A vault whose config names its journal folder, and every config event its app sends.
-fn opened() -> (Mocked, Arc<Mutex<Vec<Value>>>) {
+const INITIAL: &str = r#"{"journalFolder":"/Daily/","preferences":{"theme":"dark"}}"#;
+type ConfigEvents = Arc<Mutex<Vec<Value>>>;
+
+fn opened() -> (Mocked, ConfigEvents) {
+    opened_with(INITIAL)
+}
+
+fn opened_with(config: &str) -> (Mocked, ConfigEvents) {
     // As `registry::builder` lists them, with its error handling.
     let commands = tauri_specta::Builder::<MockRuntime>::new()
         .error_handling(ErrorHandlingMode::Throw)
@@ -27,20 +34,18 @@ fn opened() -> (Mocked, Arc<Mutex<Vec<Value>>>) {
             memry_tauri::commands::vault::vault_update_config::<MockRuntime>,
             memry_tauri::commands::journal::journal_create_entry::<MockRuntime>,
             memry_tauri::commands::journal::journal_update_entry::<MockRuntime>,
+            memry_tauri::commands::folders::notes_get_folders::<MockRuntime>,
             memry_tauri::commands::folders::notes_rename_folder::<MockRuntime>,
             memry_tauri::commands::folders::notes_delete_folder::<MockRuntime>,
         ]);
     let mocked = Mocked::open(
         &[
-            (
-                ".memry/config.json",
-                r#"{"journalFolder":"/Daily/","preferences":{"theme":"dark"}}"#,
-            ),
+            (".memry/config.json", config),
             ("Daily/2025-01-02.md", "A day.\n"),
         ],
         commands,
     );
-    let heard: Arc<Mutex<Vec<Value>>> = Arc::default();
+    let heard = ConfigEvents::default();
     let sink = heard.clone();
     mocked
         .webview
@@ -75,20 +80,157 @@ fn a_write_answers_the_settings_and_every_window_hears_them() {
     assert_eq!(file["preferences"], json!({ "theme": "dark" }));
 }
 
-#[test]
-fn atomic_replacements_publish_only_sidebar_changes_over_the_last_app_settings() {
-    let (mocked, heard) = opened();
+fn observed(config: &str) -> (Mocked, ConfigEvents) {
+    let (mocked, heard) = opened_with(config);
     let app = mocked.webview.app_handle();
     forward_config_changes(
         app.clone(),
         &mocked.session(),
         &app.state::<Arc<VaultTier>>(),
     );
+    (mocked, heard)
+}
+
+fn replace_config(mocked: &Mocked, value: &Value) {
+    let config = mocked.vault.join(".memry/config.json");
+    let staged = config.with_file_name(".pending-config");
+    fs::write(&staged, value.to_string()).unwrap();
+    fs::rename(staged, config).unwrap();
+}
+
+fn listed(mocked: &Mocked, path: &str) -> bool {
+    let folders = mocked.invoke("notes_get_folders", json!({})).unwrap();
+    folders
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|f| f["path"] == path)
+}
+
+fn mixed_edit() -> (Mocked, ConfigEvents, Value) {
+    let (mocked, heard) = observed(r#"{"journalFolder":"Daily","excludePatterns":["Private"]}"#);
+    fs::create_dir(mocked.vault.join("Private")).unwrap();
+    fs::create_dir(mocked.vault.join("Other")).unwrap();
+    let mut expected = mocked.invoke("vault_get_config", json!({})).unwrap();
+    assert_eq!(expected["excludePatterns"], json!(["Private"]));
+    assert!(!listed(&mocked, "Private"));
+    assert!(!listed(&mocked, "Daily"));
+    assert!(listed(&mocked, "Other"));
+
+    replace_config(
+        &mocked,
+        &json!({"journalShowInSidebar": true, "journalFolder": "Other", "excludePatterns": []}),
+    );
+    crate::inbox::wait_until("external sidebar enabled", || {
+        !heard.lock().unwrap().is_empty()
+    });
+    expected["journalShowInSidebar"] = json!(true);
+    assert_eq!(heard.lock().unwrap()[0], expected);
+    (mocked, heard, expected)
+}
+
+#[test]
+fn sidebar_folder_reads_keep_the_applied_excludes_and_journal_path() {
+    let (mocked, heard, _) = mixed_edit();
+    let private_visible = listed(&mocked, "Private");
+    assert!(listed(&mocked, "Daily"));
+    replace_config(
+        &mocked,
+        &json!({"journalShowInSidebar": false, "journalFolder": "Other", "excludePatterns": []}),
+    );
+    crate::inbox::wait_until("external sidebar hidden", || {
+        heard.lock().unwrap().len() >= 2
+    });
+    let daily_visible = listed(&mocked, "Daily");
+    let other_visible = listed(&mocked, "Other");
+    fs::remove_file(mocked.vault.join(".memry/config.json")).unwrap();
+    let fallback = read_vault_config(&mocked.vault);
+    mocked.session().close();
+    assert_eq!(
+        (
+            private_visible,
+            daily_visible,
+            other_visible,
+            fallback.exclude_patterns
+        ),
+        (false, false, true, vec!["Private".to_owned()])
+    );
+}
+
+#[test]
+fn sidebar_unrelated_save_does_not_adopt_the_external_excludes() {
+    let (mocked, heard, mut expected) = mixed_edit();
+    let saved = mocked
+        .invoke(
+            "vault_update_config",
+            json!({ "config": { "defaultNoteFolder": "inbox" } }),
+        )
+        .unwrap();
+    expected["defaultNoteFolder"] = json!("inbox");
+    let file = mocked.vault.join(".memry/config.json");
+    let disk: Value = serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
+    assert_eq!(disk["defaultNoteFolder"], "inbox");
+    assert_eq!(disk["journalFolder"], "Other");
+    assert_eq!(disk["excludePatterns"], json!([]));
+    let open = mocked.session().current().unwrap();
+    assert!(open.vault.excluded().covers("Private/x.md"));
+    drop(open);
+    let read = mocked.invoke("vault_get_config", json!({})).unwrap();
+    let private_visible = listed(&mocked, "Private");
+    fs::remove_file(file).unwrap();
+    let fallback = read_vault_config(&mocked.vault);
+    mocked.session().close();
+    assert_eq!(saved, expected);
+    assert_eq!(heard.lock().unwrap()[1], expected);
+    assert_eq!(read, expected);
+    assert!(!private_visible);
+    assert_eq!(fallback.exclude_patterns, ["Private"]);
+}
+
+#[test]
+fn sidebar_refetch_keeps_visibility_until_a_valid_object_removes_the_key() {
+    let (mocked, heard) = observed(r#"{"journalFolder":"Daily"}"#);
+    let shown = json!({"journalFolder": "Daily", "journalShowInSidebar": true});
+    replace_config(&mocked, &shown);
+    crate::inbox::wait_until("external sidebar enabled", || {
+        !heard.lock().unwrap().is_empty()
+    });
+    let expected = heard.lock().unwrap()[0].clone();
+    assert_eq!(expected["journalShowInSidebar"], true);
+    let file = mocked.vault.join(".memry/config.json");
+    let read = || mocked.invoke("vault_get_config", json!({})).unwrap();
+    fs::remove_file(&file).unwrap();
+    let missing = read();
+    assert!(!file.exists());
+    replace_config(&mocked, &shown);
+    let restored = read();
+    fs::write(&file, "{").unwrap();
+    let malformed = read();
+    assert_eq!(fs::read_to_string(&file).unwrap(), "{");
+    replace_config(&mocked, &shown);
+    let repaired = read();
+
+    replace_config(&mocked, &json!({"journalFolder": "Daily"}));
+    crate::inbox::wait_until("valid config without the key hides the journal", || {
+        heard.lock().unwrap().len() >= 2
+    });
+    let hidden = read();
+    mocked.session().close();
+    assert_eq!(hidden["journalShowInSidebar"], false);
+    assert_eq!(*heard.lock().unwrap(), [expected.clone(), hidden]);
+    assert_eq!(missing, expected, "missing config");
+    assert_eq!(restored, expected, "restored after deletion");
+    assert_eq!(malformed, expected, "malformed config");
+    assert_eq!(repaired, expected, "restored after malformed config");
+}
+
+#[test]
+fn atomic_replacements_publish_only_sidebar_changes_over_the_last_app_settings() {
+    let (mocked, heard) = observed(INITIAL);
     let mut expected = mocked.invoke("vault_get_config", json!({})).unwrap();
     assert_eq!(expected["journalFolder"], "Daily");
     let config = mocked.vault.join(".memry/config.json");
     let replace = |visible: bool| {
-        let staged = config.with_file_name(".pending-config");
         let other = json!({
             "journalShowInSidebar": visible,
             "journalFolder": "Other",
@@ -97,8 +239,7 @@ fn atomic_replacements_publish_only_sidebar_changes_over_the_last_app_settings()
             "defaultNoteFolder": "External",
             "attachmentsFolder": "Elsewhere"
         });
-        fs::write(&staged, other.to_string()).unwrap();
-        fs::rename(staged, &config).unwrap();
+        replace_config(&mocked, &other);
     };
     replace(true);
     crate::inbox::wait_until("external sidebar enabled", || {
