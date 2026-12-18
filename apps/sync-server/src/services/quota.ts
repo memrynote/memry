@@ -13,6 +13,13 @@ export async function checkQuota(
   }
 }
 
+// NULL distinguishes an inactive/missing grant from an active limit of zero.
+export const activeStorageLimitSql = `(
+  SELECT e.storage_limit FROM sync_entitlements e
+  WHERE e.user_id = users.id AND e.plan != 'free' AND e.status = 'active'
+    AND (e.expires_at IS NULL OR e.expires_at > ?)
+)`
+
 export async function reserveStorage(
   db: D1Database,
   userId: string,
@@ -26,14 +33,7 @@ export async function reserveStorage(
       `UPDATE users
        SET storage_used = storage_used + ?, updated_at = ?
        WHERE id = ?
-         AND storage_used + ? <= (
-           SELECT COALESCE(e.storage_limit, 0)
-           FROM sync_entitlements e
-           WHERE e.user_id = users.id
-             AND e.plan != 'free'
-             AND e.status = 'active'
-             AND (e.expires_at IS NULL OR e.expires_at > ?)
-         )`
+         AND storage_used + ? <= ${activeStorageLimitSql}`
     )
     .bind(additionalBytes, now, userId, additionalBytes, now)
     .run()

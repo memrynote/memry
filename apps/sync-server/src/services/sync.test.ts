@@ -11,11 +11,6 @@ vi.mock('./blob', async (importOriginal) => ({
   getBlob: vi.fn()
 }))
 
-vi.mock('./quota', () => ({
-  adjustStorageUsed: vi.fn().mockResolvedValue(undefined),
-  reserveStorage: vi.fn().mockResolvedValue(undefined)
-}))
-
 vi.mock('./device', () => ({
   getDevice: vi.fn()
 }))
@@ -55,29 +50,16 @@ import {
 } from './sync'
 import { getDevice } from './device'
 import { getBlob, putBlob } from './blob'
-import { adjustStorageUsed, reserveStorage } from './quota'
 
 const mockedSafeBase64Decode = vi.mocked(safeBase64Decode)
 const mockedVerifyEd25519 = vi.mocked(verifyEd25519)
 const mockedGetDevice = vi.mocked(getDevice)
 const mockedEncodeSignaturePayload = vi.mocked(encodeSignaturePayload)
-const mockedReserveStorage = vi.mocked(reserveStorage)
-const mockedAdjustStorageUsed = vi.mocked(adjustStorageUsed)
 let cursorSequenceTop = 41
 const armCursorSequence = (start = 42): void => {
   cursorSequenceTop = start - 1
 }
-const answerCursorReservation = (binds: unknown[]) => {
-  cursorSequenceTop += binds[0] as number
-  return { success: true, results: [{ current_cursor: cursorSequenceTop }] }
-}
-const isCursorReservation = (sql: string): boolean => sql.includes('UPDATE server_cursor_sequence')
-
-const reservedCursorCounts = (batches: RecordedPushStatement[][]): number[] =>
-  batches
-    .flat()
-    .filter((stmt) => isCursorReservation(stmt.sql))
-    .map((stmt) => stmt.binds[0] as number)
+const insertedRecord = (sql: string): boolean => sql.includes('INSERT INTO sync_items')
 
 // ============================================================================
 // D1 mock helpers
@@ -130,6 +112,8 @@ const createPushDb = (
       | ((binds: unknown[]) => Array<Record<string, unknown>>)
     lookupError?: unknown
     writeError?: unknown
+    quotaRejectedIds?: string[]
+    activeStorageLimit?: number | null
   } = {}
 ) => {
   const batches: RecordedPushStatement[][] = []
@@ -155,6 +139,17 @@ const createPushDb = (
   const batch = vi.fn(async (statements: Array<{ sql: string; binds: unknown[] }>) => {
     batches.push(statements.map((stmt) => ({ sql: stmt.sql, binds: stmt.binds })))
     return statements.map((stmt) => {
+      if (stmt.sql.includes('AS storage_limit FROM users')) {
+        return {
+          success: true,
+          results: [
+            {
+              storage_limit:
+                options.activeStorageLimit === undefined ? 100000 : options.activeStorageLimit
+            }
+          ]
+        }
+      }
       if (stmt.sql.trimStart().startsWith('SELECT')) {
         // oxlint-disable-next-line typescript/only-throw-error -- the test deliberately throws a non-Error to exercise the handler's fallback
         if (options.lookupError) throw options.lookupError
@@ -166,7 +161,12 @@ const createPushDb = (
       }
       // oxlint-disable-next-line typescript/only-throw-error -- the test deliberately throws a non-Error to exercise the handler's fallback
       if (options.writeError) throw options.writeError
-      if (isCursorReservation(stmt.sql)) return answerCursorReservation(stmt.binds)
+      if (
+        insertedRecord(stmt.sql) &&
+        !options.quotaRejectedIds?.some((id) => id === stmt.binds[4])
+      ) {
+        return { success: true, results: [{ server_cursor: ++cursorSequenceTop }] }
+      }
       return { success: true, results: [] }
     })
   })
@@ -1797,8 +1797,6 @@ describe('processRecordPushBatch', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     armCursorSequence(42)
-    mockedReserveStorage.mockResolvedValue(undefined)
-    mockedAdjustStorageUsed.mockResolvedValue(undefined)
     mockedVerifyEd25519.mockResolvedValue(true)
     vi.mocked(putBlob).mockResolvedValue({ etag: 'etag-1' } as unknown as R2Object)
     mockedGetDevice.mockResolvedValue({
@@ -1903,8 +1901,8 @@ describe('processRecordPushBatch', () => {
       items
     )
 
-    // #then — one allocation for the whole batch, not one per item
-    expect(reservedCursorCounts(batches)).toEqual([3])
+    // One transaction publishes the wave in request order.
+    expect(upsertStatements([batches[1]])).toHaveLength(3)
     expect(result.outcomes.map((outcome) => outcome.serverCursor)).toEqual([42, 43, 44])
     expect(result.maxCursor).toBe(44)
   })
@@ -2001,68 +1999,10 @@ describe('processRecordPushBatch', () => {
       { id: 'item-a', reason: 'INTERNAL_ERROR' },
       { id: 'item-b', reason: 'INTERNAL_ERROR' }
     ])
-    expect(reservedCursorCounts(batches)).toEqual([])
+    expect(upsertStatements(batches)).toEqual([])
   })
 
-  it('should reserve storage ONCE with the summed growth of the batch', async () => {
-    // #given
-    const { db } = createPushDb()
-    const items = [
-      createValidPushItem({ id: 'item-a' }),
-      createValidPushItem({ id: 'item-b' }),
-      createValidPushItem({ id: 'item-c' })
-    ]
-    const totalBytes = items.reduce((sum, item) => sum + payloadBytesOf(item), 0)
-
-    // #when
-    await processRecordPushBatch(
-      db as unknown as D1Database,
-      {} as R2Bucket,
-      'user-1',
-      'device-1',
-      items
-    )
-
-    // #then
-    expect(mockedReserveStorage).toHaveBeenCalledTimes(1)
-    expect(mockedReserveStorage).toHaveBeenCalledWith(db, 'user-1', totalBytes)
-  })
-
-  it('should fall back to per-item reservation on quota breach so outcomes match the serial code', async () => {
-    // #given — the summed reservation fails, then per item: a fits, b does not, c fits
-    const quotaError = new AppError(
-      ErrorCodes.STORAGE_QUOTA_EXCEEDED,
-      'Storage quota exceeded',
-      413
-    )
-    mockedReserveStorage
-      .mockRejectedValueOnce(quotaError)
-      .mockResolvedValueOnce(undefined)
-      .mockRejectedValueOnce(quotaError)
-      .mockResolvedValueOnce(undefined)
-    const { db, batches } = createPushDb()
-
-    // #when
-    const result = await processRecordPushBatch(
-      db as unknown as D1Database,
-      {} as R2Bucket,
-      'user-1',
-      'device-1',
-      [
-        createValidPushItem({ id: 'item-a' }),
-        createValidPushItem({ id: 'item-b' }),
-        createValidPushItem({ id: 'item-c' })
-      ]
-    )
-
-    // #then — exactly the per-item outcomes the old serial loop produced
-    expect(result.accepted).toEqual(['item-a', 'item-c'])
-    expect(result.rejected).toEqual([{ id: 'item-b', reason: 'STORAGE_QUOTA_EXCEEDED' }])
-    expect(reservedCursorCounts(batches)).toEqual([2])
-    expect(result.outcomes.map((outcome) => outcome.serverCursor)).toEqual([42, undefined, 43])
-  })
-
-  it('should reject only the item whose R2 put failed and refund its reservation', async () => {
+  it('should reject only the item whose R2 put failed', async () => {
     // #given
     vi.mocked(putBlob).mockImplementation(async (_storage, key: string) => {
       if (key.includes('item-b')) {
@@ -2089,15 +2029,13 @@ describe('processRecordPushBatch', () => {
     // #then
     expect(result.accepted).toEqual(['item-a', 'item-c'])
     expect(result.rejected).toEqual([{ id: 'item-b', reason: 'STORAGE_UPLOAD_FAILED' }])
-    expect(reservedCursorCounts(batches)).toEqual([2])
-    expect(mockedAdjustStorageUsed).toHaveBeenCalledWith(db, 'user-1', -payloadBytesOf(items[1]))
+    expect(upsertStatements(batches).map(({ binds }) => binds[4])).toEqual(['item-a', 'item-c'])
   })
 
-  it('should reject every item of a failed write batch and refund the whole reservation', async () => {
+  it('should reject every item when the commit acknowledgement fails', async () => {
     // #given
     const { db } = createPushDb({ writeError: new Error('D1_ERROR: Network connection lost.') })
     const items = [createValidPushItem({ id: 'item-a' }), createValidPushItem({ id: 'item-b' })]
-    const totalBytes = items.reduce((sum, item) => sum + payloadBytesOf(item), 0)
 
     // #when
     const result = await processRecordPushBatch(
@@ -2114,7 +2052,6 @@ describe('processRecordPushBatch', () => {
       { id: 'item-a', reason: 'INTERNAL_ERROR' },
       { id: 'item-b', reason: 'INTERNAL_ERROR' }
     ])
-    expect(mockedAdjustStorageUsed).toHaveBeenCalledWith(db, 'user-1', -totalBytes)
   })
 
   it('should process duplicate (type, id) pushes in waves that see each other, like the serial loop', async () => {
@@ -2123,7 +2060,7 @@ describe('processRecordPushBatch', () => {
     let lookupCalls = 0
     const { db, batches } = createPushDb({
       existing: () =>
-        lookupCalls++ === 0
+        lookupCalls++ < 2
           ? []
           : [
               {
@@ -2156,7 +2093,7 @@ describe('processRecordPushBatch', () => {
     expect(upserts).toHaveLength(2)
     expect(upserts.map((stmt) => stmt.binds[8])).toEqual([1, 2])
     // The second wave preserves the created_at the first wave's row carries.
-    expect(upserts[1].binds[17]).toBe(111)
+    expect(upserts[1].binds[16]).toBe(111)
   })
 })
 
@@ -2192,8 +2129,6 @@ describe('processPushItem', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     armCursorSequence(42)
-    mockedReserveStorage.mockResolvedValue(undefined)
-    mockedAdjustStorageUsed.mockResolvedValue(undefined)
     mockedVerifyEd25519.mockResolvedValue(true)
     vi.mocked(putBlob).mockResolvedValue({ etag: 'etag-1' } as unknown as R2Object)
     mockedGetDevice.mockResolvedValue({
@@ -2213,11 +2148,7 @@ describe('processPushItem', () => {
   })
 
   it('should reject push when storage quota would be exceeded', async () => {
-    mockedReserveStorage.mockRejectedValue(
-      new AppError(ErrorCodes.STORAGE_QUOTA_EXCEEDED, 'Storage quota exceeded', 413)
-    )
-
-    const { db } = createPushDb()
+    const { db } = createPushDb({ quotaRejectedIds: ['550e8400-e29b-41d4-a716-446655440000'] })
 
     // #when
     const result = await processPushItem(
@@ -2259,7 +2190,6 @@ describe('processPushItem', () => {
 
     // #then — accepted without reserving extra storage
     expect(result.accepted).toBe(true)
-    expect(mockedReserveStorage).not.toHaveBeenCalled()
   })
 
   it('should preserve existing created_at when upserting an existing row', async () => {
@@ -2286,7 +2216,7 @@ describe('processPushItem', () => {
 
     expect(result.accepted).toBe(true)
     const [upsert] = upsertStatements(batches)
-    expect(upsert.binds[17]).toBe(123456)
+    expect(upsert.binds[16]).toBe(123456)
     expect(upsert.binds[8]).toBe(4)
   })
 
@@ -2318,10 +2248,8 @@ describe('processPushItem', () => {
 
     // Keys are content-addressed since items-v3, so assert the type-scoped
     // prefix and cross-type disjointness rather than a literal full key.
-    expect(projectKey).toMatch(/^user-1\/vaults\/vault-1\/items-v3\/project\/inbox\/[0-9a-f]{64}$/)
-    expect(tagKey).toMatch(
-      /^user-1\/vaults\/vault-1\/items-v3\/tag_definition\/inbox\/[0-9a-f]{64}$/
-    )
+    expect(projectKey).toMatch(/^user-1\/vaults\/vault-1\/items-v3\/project\/inbox\//)
+    expect(tagKey).toMatch(/^user-1\/vaults\/vault-1\/items-v3\/tag_definition\/inbox\//)
     expect(projectKey).not.toBe(tagKey)
   })
 
@@ -2348,12 +2276,9 @@ describe('processPushItem', () => {
     expect(result.accepted).toBe(true)
     expect(db.batch).toHaveBeenCalledTimes(2)
     const writeBatch = batches[1]
-    expect(writeBatch).toHaveLength(4)
-    expect(writeBatch[0].sql).toContain('INSERT INTO server_cursor_sequence')
-    expect(writeBatch[1].sql).toContain('UPDATE server_cursor_sequence')
-    expect(writeBatch[2].sql).toContain('INSERT INTO sync_items')
-    expect(writeBatch[3].sql).toContain('MAX(0, storage_used + ?)')
-    expect(writeBatch[3].binds).toEqual([payloadBytesOf(item) - 50000, 'user-1'])
+    expect(writeBatch.find(({ sql }) => insertedRecord(sql))).toBeDefined()
+    const usage = writeBatch.find(({ sql }) => sql.includes('MAX(0, storage_used + ?)'))
+    expect(usage?.binds[0]).toBe(payloadBytesOf(item) - 50000)
   })
 
   it('should accept settings updates without top-level clock even if legacy rows have a stored clock', async () => {
@@ -2416,15 +2341,11 @@ describe('processPushItem', () => {
     ).resolves.toEqual({ accepted: false, reason: ErrorCodes.VALIDATION_ERROR })
   })
 
-  it('should reject when reserving storage fails for a growing payload', async () => {
-    mockedReserveStorage.mockRejectedValue(
-      new AppError(ErrorCodes.AUTH_INVALID_TOKEN, 'Invalid token', 401)
-    )
-    const selectStmt = createMockStatement()
-    selectStmt.first.mockResolvedValue(null)
-    const db = createMockDb()
-    db.prepare.mockReturnValue(selectStmt)
-
+  it('should reject a growing payload when the paid grant became inactive', async () => {
+    const { db } = createPushDb({
+      activeStorageLimit: null,
+      quotaRejectedIds: ['550e8400-e29b-41d4-a716-446655440000']
+    })
     const result = await processPushItem(
       db as unknown as D1Database,
       {} as R2Bucket,
@@ -2432,8 +2353,7 @@ describe('processPushItem', () => {
       'device-1',
       createValidPushItem()
     )
-
-    expect(result).toEqual({ accepted: false, reason: ErrorCodes.AUTH_INVALID_TOKEN })
+    expect(result).toEqual({ accepted: false, reason: ErrorCodes.SYNC_PAYMENT_REQUIRED })
   })
 
   it('should accept existing object clocks and existing rows without size metadata', async () => {
@@ -2459,7 +2379,7 @@ describe('processPushItem', () => {
 
     expect(result.accepted).toBe(true)
     const [upsert] = upsertStatements(batches)
-    expect(upsert.binds[17]).toBe(987)
+    expect(upsert.binds[16]).toBe(987)
     expect(upsert.binds[8]).toBe(2)
   })
 
@@ -2476,7 +2396,7 @@ describe('processPushItem', () => {
 
     expect(result.accepted).toBe(true)
     const [upsert] = upsertStatements(batches)
-    expect(upsert.binds[19]).toEqual(expect.any(Number))
+    expect(upsert.binds[18]).toEqual(expect.any(Number))
   })
 
   it('should reject a concurrent write that would resurrect a tombstoned row', async () => {
@@ -2531,7 +2451,7 @@ describe('processPushItem', () => {
 
     expect(result.accepted).toBe(true)
     const [upsert] = upsertStatements(batches)
-    expect(upsert.binds[19]).toBeNull()
+    expect(upsert.binds[18]).toBeNull()
   })
 
   it('should still resurrect an unclocked legacy tombstone so old rows never wedge', async () => {
@@ -2547,7 +2467,7 @@ describe('processPushItem', () => {
 
     expect(result.accepted).toBe(true)
     const [upsert] = upsertStatements(batches)
-    expect(upsert.binds[19]).toBeNull()
+    expect(upsert.binds[18]).toBeNull()
   })
 
   it('should return AppError and unknown error codes from failed processing', async () => {
@@ -2712,7 +2632,6 @@ describe('concurrent same-item pushes (torn blob regression)', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     armCursorSequence(42)
-    mockedReserveStorage.mockResolvedValue(undefined)
     mockedVerifyEd25519.mockResolvedValue(true)
     mockedGetDevice.mockResolvedValue({
       id: 'device-1',
@@ -2764,16 +2683,16 @@ describe('concurrent same-item pushes (torn blob regression)', () => {
       const batch = vi.fn(async (statements: Array<{ sql: string; binds: unknown[] }>) => {
         // The existing-row lookup runs ungated; only the row WRITE stalls, so
         // the interleaving below is putBlob(A), putBlob(B), upsert(B), upsert(A).
-        if (statements[0]?.sql.trimStart().startsWith('SELECT')) {
+        if (!statements.some(({ sql }) => insertedRecord(sql))) {
           return statements.map(() => ({ success: true, results: [] }))
         }
         await new Promise<void>((resolve) => gates.push(resolve))
         const upsert = statements.find((stmt) => stmt.sql.includes('INSERT INTO sync_items'))
         finalRow.blobKey = upsert?.binds[5] as string
-        finalRow.signature = upsert?.binds[14] as string
+        finalRow.signature = upsert?.binds[13] as string
         return statements.map((stmt) =>
-          isCursorReservation(stmt.sql)
-            ? answerCursorReservation(stmt.binds)
+          insertedRecord(stmt.sql)
+            ? { success: true, results: [{ server_cursor: ++cursorSequenceTop }] }
             : { success: true, results: [] }
         )
       })
@@ -2849,7 +2768,6 @@ describe('processPushItem replaced blob cleanup', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     armCursorSequence(42)
-    mockedReserveStorage.mockResolvedValue(undefined)
     mockedVerifyEd25519.mockResolvedValue(true)
     mockedGetDevice.mockResolvedValue({
       id: 'device-1',
@@ -3004,8 +2922,6 @@ describe('processRecordPushBatch committedItems', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     armCursorSequence(42)
-    mockedReserveStorage.mockResolvedValue(undefined)
-    mockedAdjustStorageUsed.mockResolvedValue(undefined)
     mockedVerifyEd25519.mockResolvedValue(true)
     vi.mocked(putBlob).mockResolvedValue({ etag: 'etag-1' } as unknown as R2Object)
     mockedGetDevice.mockResolvedValue({
@@ -3035,7 +2951,7 @@ describe('processRecordPushBatch committedItems', () => {
     const head = upsert.binds.slice(0, 11)
     // After the cursor: signer, signature, state vector, clock, created,
     // updated, deleted, platform, version, committed ms, delete attestation.
-    const tail = upsert.binds.slice(-11)
+    const tail = upsert.binds.slice(12, 23)
     const row = {
       item_type: head[3],
       item_id: head[4],
@@ -3268,7 +3184,6 @@ describe('processRecordPushBatch committedItems', () => {
     expect(result.accepted).toEqual(['item-a'])
     expect(result.rejected).toEqual([])
     expect(result.committedItems).toEqual([])
-    expect(mockedAdjustStorageUsed).not.toHaveBeenCalled()
     parseSpy.mockRestore()
   })
 })

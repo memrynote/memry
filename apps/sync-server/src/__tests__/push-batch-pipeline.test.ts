@@ -12,14 +12,7 @@ import {
   storeSnapshotBatch,
   storeUpdates
 } from '../services/crdt'
-import { generateItemBlobKey } from '../services/blob'
-import {
-  computeContentHash,
-  getChanges,
-  processRecordPushBatch,
-  pullItems,
-  serializePayload
-} from '../services/sync'
+import { getChanges, processRecordPushBatch, pullItems, serializePayload } from '../services/sync'
 
 /**
  * The batched push pipeline against the REAL migration ledger. The mocked
@@ -622,17 +615,8 @@ describe('old-client compat matrix', () => {
     // The final row's blob holds exactly the bytes the final signature covers.
     const blob = await storage.get(rows[0].blob_key as string)
     expect(Buffer.from(await blob!.arrayBuffer()).toString()).toBe(serializePayload(v2))
-    // The replaced wave-1 blob was cleaned up: v1's content-addressed object
-    // is gone while v2's remains.
-    const v1Hash = await computeContentHash({
-      dataNonce: v1.dataNonce,
-      encryptedData: v1.encryptedData,
-      encryptedKey: v1.encryptedKey,
-      keyNonce: v1.keyNonce
-    })
-    const v1BlobKey = generateItemBlobKey(USER_ID, 'task', 'dup-1', 'default', v1Hash)
-    expect(await storage.get(v1BlobKey)).toBeNull()
-    expect(rows[0].blob_key).not.toBe(v1BlobKey)
+    // Only the winning wave's object remains.
+    expect((await storage.list()).objects.map(({ key }) => key)).toEqual([rows[0].blob_key])
     // Storage accounting settled on the final payload only.
     expect(storageUsed()).toBe(payloadBytes(v2))
   })

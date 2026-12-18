@@ -21,6 +21,43 @@ export interface CursorReservation {
   cursorAt(results: D1Result[], position: number): number
 }
 
+const initCursorSequence = (db: D1Database, userId: string): D1PreparedStatement =>
+  db
+    .prepare(
+      'INSERT INTO server_cursor_sequence (user_id, current_cursor) VALUES (?, 0) ON CONFLICT (user_id) DO NOTHING'
+    )
+    .bind(userId)
+
+/**
+ * A conditional wave compares every base before admitting any item for quota.
+ * Inside one batch, -cursor-1 marks an admitted wave and encodes its current
+ * cursor. A failed predicate flips it back before any writes run. Finish
+ * decodes the cursor before commit; no negative cursor is visible to readers
+ * or other writers. On rollback D1 restores the original sequence.
+ */
+export const conditionalCursorWave = (db: D1Database, userId: string) => {
+  const flip = 'UPDATE server_cursor_sequence SET current_cursor = -current_cursor - 1'
+  return {
+    start: [initCursorSequence(db, userId), db.prepare(`${flip} WHERE user_id = ?`).bind(userId)],
+    rejectUnless: (predicate: string, binds: readonly unknown[]) =>
+      db
+        .prepare(
+          `${flip} WHERE user_id = ? AND current_cursor < 0 AND NOT (${predicate}) RETURNING current_cursor`
+        )
+        .bind(userId, ...binds),
+    nextSql: '(SELECT -current_cursor FROM server_cursor_sequence WHERE user_id = ?)',
+    admittedSql: '(SELECT current_cursor < 0 FROM server_cursor_sequence WHERE user_id = ?)',
+    advance: (receiptSql: string, binds: readonly unknown[]) =>
+      db
+        .prepare(
+          `UPDATE server_cursor_sequence SET current_cursor = current_cursor - 1
+         WHERE user_id = ? AND current_cursor < 0 AND ${receiptSql}`
+        )
+        .bind(userId, ...binds),
+    finish: db.prepare(`${flip} WHERE user_id = ? AND current_cursor < 0`).bind(userId)
+  }
+}
+
 export const reserveCursors = (
   db: D1Database,
   userId: string,
@@ -31,11 +68,7 @@ export const reserveCursors = (
   }
   const offsetFromTop = (position: number): number => count - 1 - position
   const reservation = [
-    db
-      .prepare(
-        'INSERT INTO server_cursor_sequence (user_id, current_cursor) VALUES (?, 0) ON CONFLICT (user_id) DO NOTHING'
-      )
-      .bind(userId),
+    initCursorSequence(db, userId),
     db
       .prepare(
         'UPDATE server_cursor_sequence SET current_cursor = current_cursor + ? WHERE user_id = ? RETURNING current_cursor'

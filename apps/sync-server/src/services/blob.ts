@@ -11,25 +11,23 @@ export const generateBlobKey = (userId: string, itemId: string, vaultId = 'defau
 // is silently destroyed ('items-v2' fixed that; folder_config ids may contain
 // slashes, so nesting types under 'items/' could still collide with an old key).
 //
-// Keys must ALSO include the content hash: a mutable per-item key let two
+// A key must also identify immutable bytes: a mutable per-item key let two
 // concurrent pushes of the same item id tear the row apart — putBlob(A),
 // putBlob(B), upsert(B), upsert(A) leaves A's signature on the D1 row with B's
 // bytes in R2, and the item fails Ed25519 verification on every pull until
 // someone re-pushes it. External calendar events made this real: their ids are
 // deterministic, so every device pushes the same ids independently. With the
-// hash in the key ('items-v3') each push writes its own immutable object and
-// the row always points at exactly the bytes its signature covers; the loser
-// of an upsert race leaks one bounded orphan object instead of poisoning the
-// item. Reads are unaffected: every consumer reads the per-row stored
-// blob_key, never re-derives it, so v2 and legacy untyped rows keep resolving
-// to their old objects.
+// old content hash in the key ('items-v3'), different payloads used separate
+// objects but two writes of the same payload could still share one. New puts
+// use a private object name in that same namespace. Readers on all versions
+// resolve the stored blob_key; the payload hash still lives in D1.
 export const generateItemBlobKey = (
   userId: string,
   itemType: string,
   itemId: string,
   vaultId = 'default',
-  contentHash: string
-): string => `${userId}/vaults/${vaultId}/items-v3/${itemType}/${itemId}/${contentHash}`
+  objectName: string
+): string => `${userId}/vaults/${vaultId}/items-v3/${itemType}/${itemId}/${objectName}`
 
 export const generateCrdtKey = (userId: string, noteId: string, vaultId = 'default'): string =>
   `${userId}/vaults/${vaultId}/crdt/${noteId}/snapshot`

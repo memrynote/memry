@@ -240,10 +240,8 @@ const UNSHED_GUARD = `id = ? AND server_cursor = ? AND blob_key <> '' AND id IN 
  * so a later tick sheds the row once no object that held it remains, and no
  * replaced object a reader may still download inside its grace.
  *
- * Known gap: a push that read the unshed tombstone (size S) in its Stage 3 and
- * commits after this shed refunds S again through its size delta, so the
- * user's `storage_used` can undercount by S. Bounded, in the user's favour,
- * and needs a push of that exact expired tombstone inside the shed's window.
+ * A competing push compares the blob and size as well as the cursor before
+ * debiting or crediting bytes, since this shed does not advance the cursor.
  */
 export const cleanupExpiredTombstones = async (
   db: D1Database,
