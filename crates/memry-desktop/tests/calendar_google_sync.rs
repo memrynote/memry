@@ -1428,6 +1428,296 @@ mod push_channels {
         (open, watched_id(rig, 0))
     }
 
+    // An admitted pass starts with a blocking device-key read; a pass queued behind
+    // disconnect starts no work. Isolate just that first poll. Hold the worker until
+    // the poll returns, then join it before inspecting the flag, even on a slow host.
+    fn first_poll<F: Future>(pass: std::pin::Pin<&mut F>) -> (std::task::Poll<F::Output>, bool) {
+        use std::task::{Context, Waker};
+
+        tokio::task::block_in_place(|| {
+            let started = Arc::new(Mutex::new(false));
+            let worker = started.clone();
+            let runtime = tokio::runtime::Builder::new_current_thread()
+                .on_thread_start(move || *worker.lock().unwrap() = true)
+                .build()
+                .unwrap();
+            let held = started.lock().unwrap();
+            let entered = runtime.enter();
+            let result = pass.poll(&mut Context::from_waker(Waker::noop()));
+            drop(entered);
+            drop(held);
+            drop(runtime);
+            (result, *started.lock().unwrap())
+        })
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn sync_now_during_disconnect_cannot_replace_the_stopped_watch() {
+        let rig = Rig::new().await;
+        let server = sync_server().await;
+        let open = rig.connected().await;
+        rig.sync
+            .enable_push(channels(&server, Signed(Some("memry-session")), TTL));
+        // Control: never mistake an ordinary pass's first pending I/O for serialization.
+        let initial = rig.sync.sync_now(&open);
+        tokio::pin!(initial);
+        let (result, started) = first_poll(initial.as_mut());
+        assert!(result.is_pending() && started, "expected calendar work");
+        initial.await.unwrap();
+        rig.sync.push_settled().await;
+        let channel = watched_id(&rig, 0);
+        let calendar = open.vault.calendar(with_device_key()).unwrap();
+        let account = calendar
+            .sources()
+            .unwrap()
+            .into_iter()
+            .find(|s| s.provider == "google" && s.kind == "account")
+            .unwrap();
+
+        // Pause the first delete while both tokens are still readable (#7482).
+        let (entered, deleting) = tokio::sync::oneshot::channel();
+        let (release, wait) = mpsc::channel::<()>();
+        let first = Mutex::new(Some((entered, wait)));
+        on_forget(&rig, move || {
+            let gate = first.lock().unwrap().take();
+            if let Some((entered, wait)) = gate
+                && entered.send(()).is_ok()
+            {
+                // Dropping the sole sender also releases deletion on panic or cancellation.
+                let _ = wait.recv();
+            }
+        });
+        let runner = rig.runner(Duration::from_secs(3600));
+        let disconnect = runner.disconnect(&open, Some(EMAIL));
+        tokio::pin!(disconnect);
+        let mine = tokio::time::timeout(Duration::from_secs(30), async {
+            tokio::select! {
+                reached = deleting => reached.unwrap(),
+                result = &mut disconnect => panic!("disconnect skipped credential deletion: {result:?}"),
+            }
+            let pass = rig.sync.sync_now(&open);
+            tokio::pin!(pass);
+            let (result, started) = first_poll(pass.as_mut());
+            let queued = result.is_pending() && !started;
+            if let std::task::Poll::Ready(done) = result {
+                done.unwrap();
+            } else if started {
+                pass.as_mut().await.unwrap();
+            }
+            rig.sync.push_settled().await;
+            // A pull can update the calendar's sync time and cursor metadata. Disconnect cannot.
+            let mine = calendar_source(&open, "Mine");
+            drop(release);
+            assert_eq!(disconnect.await.unwrap(), 1);
+            if queued {
+                pass.await.unwrap();
+            }
+            rig.sync.push_settled().await;
+            mine
+        })
+        .await
+        .expect("calendar pass and disconnect did not settle");
+
+        assert_eq!(
+            rig.fake.seen(PRIMARY_WATCH).len(),
+            1,
+            "no replacement watch"
+        );
+        let stopped = rig.fake.seen(STOP);
+        assert_eq!(stopped.len(), 1);
+        assert_eq!(
+            body(&stopped[0]),
+            json!({"id": channel, "resourceId": "res-mine"})
+        );
+        assert_eq!(
+            calls(&server),
+            [
+                "POST /calendar/channels".to_owned(),
+                format!("PATCH /calendar/channels/{channel}"),
+                format!("DELETE /calendar/channels/{channel}"),
+            ]
+        );
+        assert_eq!(rig.fake.secret("access-token"), None);
+        assert_eq!(rig.fake.secret("refresh-token"), None);
+        assert!(rig.fake.seen("/revoke").is_empty());
+        assert!(calendar.sources().unwrap().contains(&account));
+        assert_eq!(calendar_source(&open, "Mine"), mine);
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn another_vault_cannot_rewatch_the_same_google_account_during_disconnect() {
+        cross_vault_disconnect(Some(EMAIL)).await;
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn another_vault_cannot_rewatch_the_same_google_account_during_disconnect_all() {
+        cross_vault_disconnect(None).await;
+    }
+
+    async fn cross_vault_disconnect(account: Option<&str>) {
+        let rig = Rig::new().await;
+        let server = sync_server().await;
+        let other = rig.open("other").await;
+        let opened = Opened::default();
+        rig.accounts
+            .connect(&rig.session, &other, &*browser(&opened, Some("code=c")))
+            .await
+            .unwrap();
+        drop(other);
+        let open = rig.connected().await;
+        rig.sync
+            .enable_push(channels(&server, Signed(Some("memry-session")), TTL));
+        // Control: never mistake an ordinary pass's first pending I/O for serialization.
+        let initial = rig.sync.sync_now(&open);
+        tokio::pin!(initial);
+        let (result, started) = first_poll(initial.as_mut());
+        assert!(result.is_pending() && started, "expected calendar work");
+        initial.await.unwrap();
+        rig.sync.push_settled().await;
+        let channel = watched_id(&rig, 0);
+
+        // Switch vaults after the watch stops but before the shared device tokens go.
+        let (entered, deleting) = tokio::sync::oneshot::channel();
+        let (release, wait) = mpsc::channel::<()>();
+        let first = Mutex::new(Some((entered, wait)));
+        on_forget(&rig, move || {
+            let gate = first.lock().unwrap().take();
+            if let Some((entered, wait)) = gate
+                && entered.send(()).is_ok()
+            {
+                let _ = wait.recv();
+            }
+        });
+        let runner = rig.runner(Duration::from_secs(3600));
+        let disconnect = runner.disconnect(&open, account);
+        tokio::pin!(disconnect);
+        tokio::time::timeout(Duration::from_secs(30), async {
+            tokio::select! {
+                reached = deleting => reached.unwrap(),
+                result = &mut disconnect => panic!("skipped credential deletion: {result:?}"),
+            }
+            let other = rig.open("other").await;
+            assert_ne!(other.vault_id, open.vault_id);
+            assert!(calendar_source(&other, "Mine").is_selected);
+            assert!(rig.sync.connected(&other).await.unwrap());
+            let pass = rig.sync.sync_now(&other);
+            tokio::pin!(pass);
+            let (result, started) = first_poll(pass.as_mut());
+            let queued = result.is_pending() && !started;
+            if let std::task::Poll::Ready(done) = result {
+                done.unwrap();
+            } else if started {
+                pass.as_mut().await.unwrap();
+            }
+            rig.sync.push_settled().await;
+            drop(release);
+            assert_eq!(disconnect.await.unwrap(), 1);
+            if queued {
+                pass.await.unwrap();
+            }
+            rig.sync.push_settled().await;
+            assert!(!rig.sync.connected(&other).await.unwrap());
+        })
+        .await
+        .expect("cross-vault pass and disconnect did not settle");
+
+        assert_eq!(rig.fake.seen(PRIMARY_WATCH).len(), 1, "cross-vault rewatch");
+        assert_eq!(rig.fake.seen(STOP).len(), 1);
+        assert_eq!(
+            calls(&server),
+            [
+                "POST /calendar/channels".to_owned(),
+                format!("PATCH /calendar/channels/{channel}"),
+                format!("DELETE /calendar/channels/{channel}"),
+            ]
+        );
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn failed_account_listing_cannot_take_the_watch_from_a_concurrent_disconnect() {
+        use memry_desktop::calendar_providers::google_accounts::GoogleAccountError;
+
+        let rig = Rig::new().await;
+        let server = Arc::new(sync_server().await);
+        let (open, channel) = watching(&rig, &server).await;
+        // Only disconnect-all lists sources. Make the temporary account row unreadable
+        // as a String; a disconnect with the explicit account id can still proceed.
+        let changed = open
+            .vault
+            .db_handle()
+            .call_blocking(|conn| {
+                Ok(conn
+                    .execute(
+                        "UPDATE calendar_sources SET title = x'ff' WHERE kind = 'account' AND account_id = ?1",
+                        [EMAIL],
+                    )
+                    .unwrap())
+            })
+            .unwrap();
+        assert_eq!(changed, 1);
+
+        let stopped = Arc::new(tokio::sync::Notify::new());
+        let entered = stopped.clone();
+        let (release, wait) = mpsc::channel::<()>();
+        let wait = Mutex::new(wait);
+        rig.hook(move |path| {
+            if path == STOP {
+                entered.notify_one();
+                let _ = wait.lock().unwrap().recv();
+            }
+        });
+        let delete = format!("DELETE /calendar/channels/{channel}");
+        let before_delete = Arc::new(AtomicBool::new(false));
+        let early = before_delete.clone();
+        let log = server.clone();
+        let expected = delete.clone();
+        on_forget(&rig, move || {
+            if !calls(&log).contains(&expected) {
+                early.store(true, Ordering::SeqCst);
+            }
+        });
+
+        let runner = rig.runner(Duration::from_secs(3600));
+        tokio::time::timeout(Duration::from_secs(30), async {
+            let all = runner.disconnect(&open, None);
+            tokio::pin!(all);
+            let single = runner.disconnect(&open, Some(EMAIL));
+            let (failed, count, took_watch) = tokio::select! {
+                failed = &mut all => {
+                    assert!(rig.fake.seen(STOP).is_empty());
+                    assert!(!calls(&server).contains(&delete));
+                    assert!(rig.fake.secret("refresh-token").is_some());
+                    drop(release);
+                    (failed, single.await, false)
+                }
+                () = stopped.notified() => {
+                    // Start the competing request, but release Google on the same
+                    // poll even if the single disconnect queues behind the first.
+                    let (count, failed) = tokio::join!(biased; single, async {
+                        drop(release);
+                        all.await
+                    });
+                    (failed, count, true)
+                }
+            };
+            assert!(matches!(failed, Err(GoogleAccountError::Storage(_))));
+            assert_eq!(count.unwrap(), 1);
+            assert!(!took_watch, "failed account listing started a channel stop");
+        })
+        .await
+        .expect("concurrent disconnects did not settle");
+
+        let stops = rig.fake.seen(STOP);
+        assert_eq!(stops.len(), 1);
+        assert_eq!(body(&stops[0])["id"], channel.as_str());
+        assert!(calls(&server).contains(&delete));
+        assert_eq!(rig.fake.secret("refresh-token"), None);
+        assert!(
+            !before_delete.load(Ordering::SeqCst),
+            "tokens deleted before channel cleanup"
+        );
+    }
+
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn disconnect_and_sign_out_stop_the_channels_before_the_auth_is_deleted() {
         for case in ["one account", "every account", "sign-out"] {

@@ -16,6 +16,8 @@
 //! for a pass now (`triggerGoogleCalendarSyncNow`), within Electron's cooldowns. A local change
 //! asks it for the push alone (`scheduleGoogleCalendarSourceSync`), with no cooldown.
 
+mod disconnect;
+
 use std::collections::HashSet;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, RecvTimeoutError, TryRecvError};
@@ -46,6 +48,8 @@ pub struct GoogleSync {
     /// skipped. A push alone does not hold it (`local-sync-effects.ts:21-24` takes no key), so a
     /// manual pass asked during a push runs after it.
     running: tokio::sync::Mutex<()>,
+    /// Google tokens belong to the device account, not the open vault.
+    disconnecting: disconnect::Disconnects,
     /// One pass or push sends at a time, so no queued item is written to Google twice.
     pub(super) sending: tokio::sync::Mutex<()>,
     on_changed: OnCalendarChanged,
@@ -58,10 +62,19 @@ impl GoogleSync {
         Arc::new(Self {
             accounts,
             running: tokio::sync::Mutex::new(()),
+            disconnecting: disconnect::Disconnects::default(),
             sending: tokio::sync::Mutex::new(()),
             on_changed,
             push: OnceLock::new(),
         })
+    }
+
+    /// Turns push channels on for every later pass (`getOrInitGooglePushRuntime`); the first call
+    /// wins.
+    pub fn enable_push(&self, channels: GoogleChannels) {
+        if self.push.set(Arc::new(channels)).is_err() {
+            tracing::warn!(scope = SCOPE, "Google push channels were already on");
+        }
     }
 
     pub(super) fn accounts(&self) -> &Arc<GoogleAccounts> {
@@ -100,7 +113,8 @@ impl GoogleSync {
             return Ok(());
         };
         let sending = self.sending.lock().await;
-        let local = self.accounts.local_accounts(open).await?;
+        let epoch = self.push_epoch();
+        let local = self.pass_accounts(open).await?;
         if local.is_empty() {
             return Ok(());
         }
@@ -160,6 +174,7 @@ impl GoogleSync {
         self.watch_pulled(
             open,
             sources.into_iter().filter(|s| pulled(s, &local)).collect(),
+            epoch,
         );
         first.map_or(Ok(()), Err)
     }
@@ -536,11 +551,11 @@ impl GoogleRunner {
                 "the Google Calendar runner did not stop: {error}"
             );
         }
-        self.sync.stop_push(None).await;
         let Some(open) = self.session.current() else {
+            self.sync.stop_push(None).await;
             return;
         };
-        if let Err(error) = self.sync.accounts.disconnect(&open, None).await {
+        if let Err(error) = self.sync.disconnect_accounts(&open, None).await {
             tracing::warn!(scope = SCOPE, "Google Calendar sign-out failed: {error}");
         }
         self.start(&open);
@@ -559,9 +574,7 @@ impl GoogleRunner {
             let runner = self.clone();
             blocking(move || runner.halt(STOP_WAIT)).await?;
         }
-        // Their channels stop while the tokens still work.
-        self.sync.stop_push(account_id).await;
-        self.sync.accounts.disconnect(open, account_id).await
+        self.sync.disconnect_accounts(open, account_id).await
     }
 
     /// A task is polling (it has not ended on its own).
