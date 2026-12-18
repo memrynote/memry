@@ -100,7 +100,7 @@ fn on_close_requested(window: &Window<Wry>, api: &CloseRequestApi) {
             } else if first == FlushOutcome::Saved
                 && close.still_current(&app.state::<Session>())
                 && let Some(error) = flush
-                    .request(&app, window.label(), deadline)
+                    .request(&app, window.label(), Deadline::after(FLUSH_WINDOW_TIMEOUT))
                     .await
                     .failure()
             {

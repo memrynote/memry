@@ -315,15 +315,50 @@ test('a switch during the main flush keeps the closing edit in A and leaves B al
         intervals: [10]
       })
       .toBe('entered')
-    // Switch during the 2s flush window, then release during-flush immediately so renderer
-    // reload work and opening B's doc happen behind before-close-version (which has no flush
+    // Kick off vault_switch during the 2s flush window and wait only until Session drops vault A
+    // (first line of close_locked), then release during-flush immediately so vault B's full open,
+    // renderer reload, and crdt_open_doc happen behind before-close-version (30s gate, no flush
     // deadline) rather than running out FlushService's 2s timeout.
-    await switchVault(vaultPathB)
+    type SwitchOutcome = { ok: true; value: SelectResponse } | { ok: false; error: string }
+    await page.evaluate(async (target: string) => {
+      const g = window as Window & { __memryE2eSwitch?: Promise<SwitchOutcome> }
+      const before = (await window.__TAURI__.core.invoke('vault_get_status')) as {
+        path: string | null
+      }
+      if (!before.path) throw new Error('Expected vault A to be open before vault_switch')
+      let settled = false
+      g.__memryE2eSwitch = window.__TAURI__.core.invoke('vault_switch', { path: target }).then(
+        (value) => {
+          settled = true
+          return { ok: true as const, value: value as SelectResponse }
+        },
+        (error: unknown) => {
+          settled = true
+          return { ok: false as const, error: String(error) }
+        }
+      )
+      for (;;) {
+        const status = (await window.__TAURI__.core.invoke('vault_get_status')) as {
+          path: string | null
+        }
+        if (status.path !== before.path || settled) return
+        await new Promise((resolve) => setTimeout(resolve, 10))
+      }
+    }, vaultPathB)
     rmSync(duringFlushGate, { force: true })
 
     await expect
       .poll(() => existsSync(beforeCloseState) && readFileSync(beforeCloseState, 'utf8'))
       .toBe('entered')
+    const switched = await page.evaluate(async () => {
+      const g = window as Window & { __memryE2eSwitch?: Promise<SwitchOutcome> }
+      const pending = g.__memryE2eSwitch
+      delete g.__memryE2eSwitch
+      if (!pending) throw new Error('Missing in-flight vault_switch promise')
+      return await pending
+    })
+    if (!switched.ok) throw new Error(`vault_switch failed: ${switched.error}`)
+    expect(switched.value.success).toBe(true)
     // Switching clears subscriptions: hold B's document again before close.finish() runs.
     await page.evaluate(
       async ({ noteId, vaultPath }: { noteId: string; vaultPath: string }) => {
