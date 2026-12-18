@@ -487,6 +487,104 @@ fn a_move_the_disk_refuses_halfway_rolls_back_and_records_nothing() {
     assert_eq!(row_facts(&mut e), []);
 }
 
+/// Even with delete sharing, a file that follows the move into staging can keep Windows
+/// from renaming the staging folder (#3957). Either the whole move lands or it can be retried.
+#[cfg(windows)]
+#[test]
+fn a_file_sharing_delete_keeps_a_folder_rename_atomic_and_retryable() {
+    use crate::move_tree::{Tree, is_staging, tree};
+    use std::os::windows::fs::OpenOptionsExt;
+
+    const SHARE_READ_WRITE_DELETE: u32 = 0x7;
+    const HELD_BYTES: &str = "keep these bytes\r\n";
+    let Work {
+        e,
+        notes,
+        store,
+        plan,
+        deep,
+        doc,
+    } = work();
+    let open = e.session.current().unwrap();
+    e.write("Work/Sub/held.txt", HELD_BYTES);
+    let before = tree(&e.vault);
+    let writer = e.core().notes_writer(store).unwrap();
+    let settled = |folder: &str| {
+        let expected = before
+            .iter()
+            .map(|(path, bytes)| (path.replacen("Work", folder, 1), bytes.clone()))
+            .collect::<Tree>();
+        assert_eq!(tree(&e.vault), expected);
+        let mut files = vec![
+            (plan.clone(), format!("{folder}/Plan.md")),
+            (deep.clone(), format!("{folder}/Sub/Deep.md")),
+            (doc.clone(), format!("{folder}/Doc.pdf")),
+        ];
+        files.sort();
+        assert_eq!(rows(&e), files);
+        let mut records = vec![
+            (plan.clone(), Some(folder.to_owned())),
+            (deep.clone(), Some(format!("{folder}/Sub"))),
+            (doc.clone(), Some(folder.to_owned())),
+        ];
+        records.sort();
+        assert_eq!(folders_of_notes(&e), records);
+        assert_eq!(
+            live_folder_records(&e),
+            [
+                (folder.to_owned(), Some("lucide:book".to_owned())),
+                (format!("{folder}/Sub"), None),
+            ]
+        );
+        assert!(writer.pending_app_moves().unwrap().is_empty());
+        assert!(writer.pending_folder_moves().unwrap().is_empty());
+        let journal = e.vault.join(".memry/moves");
+        if journal.try_exists().unwrap() {
+            assert!(fs::read_dir(journal).unwrap().next().is_none());
+        }
+    };
+
+    let held = fs::OpenOptions::new()
+        .read(true)
+        .share_mode(SHARE_READ_WRITE_DELETE)
+        .open(e.vault.join("Work/Sub/held.txt"))
+        .unwrap();
+    let mut witnessed_in_staging = false;
+    let mut observe = |step: Step<'_>| {
+        if let Step::Entry { from, .. } = step
+            && is_staging(from)
+        {
+            assert_eq!(
+                fs::read(from.join("Sub/held.txt")).unwrap(),
+                HELD_BYTES.as_bytes()
+            );
+            assert!(!e.vault.join("Work/Sub/held.txt").try_exists().unwrap());
+            witnessed_in_staging = true;
+        }
+        Ok(())
+    };
+    let first =
+        notes.rename_folder_checked(&open, "Work", "Projects", |_| {}, &mut observe, &mut || {
+            Ok(())
+        });
+    if let Err(error) = first {
+        assert!(
+            witnessed_in_staging,
+            "expected Sub/held.txt in staging before error 5 rollback"
+        );
+        assert!(
+            matches!(&error, NotesError::Io(io_err) if io_err.raw_os_error() == Some(5)),
+            "{error:?}"
+        );
+        settled("Work");
+        drop(held);
+        notes
+            .rename_folder(&open, "Work", "Projects", |_| {})
+            .unwrap();
+    }
+    settled("Projects");
+}
+
 #[test]
 fn a_rename_that_changes_only_case_respells_the_folder() {
     let (mut e, notes, _) = opened();
