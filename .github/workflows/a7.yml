@@ -1,0 +1,162 @@
+name: A7 isolated service comparison
+on:
+  push:
+    branches: [proof/a7-7618-7f4d833e]
+permissions:
+  contents: read
+jobs:
+  service:
+    if: github.repository == 'memrynote/memry' && github.event.created && github.run_attempt == 1
+    runs-on: macos-15
+    timeout-minutes: 180
+    env:
+      PIN: 7f4d833eefd2c21aff4d692dd01f8b4c64211908
+      SKIP_ELECTRON_REBUILD: '1'
+      ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+      pnpm_config_verify_deps_before_run: 'false'
+    steps:
+      - name: Require public repository and GitHub-hosted runner before checkout
+        shell: bash
+        run: |
+          test '${{ runner.environment }}' = github-hosted
+          test '${{ github.event.repository.visibility }}' = public
+      - uses: actions/checkout@v6
+        with:
+          ref: 7f4d833eefd2c21aff4d692dd01f8b4c64211908
+          persist-credentials: false
+      - name: Require fresh GitHub ARM64 runner
+        shell: bash
+        run: |
+          test "$RUNNER_OS:$RUNNER_ARCH" = macOS:ARM64
+          test "$(git rev-parse HEAD)" = "$PIN"
+          test "$(uname -m)" = arm64
+          test "$(sw_vers -productVersion | cut -d. -f1)" = 15
+          for p in "$HOME/Library/Application Support/"{memrynote,@memry/desktop,com.memrynote.memry} "$HOME/Documents/Memry"; do
+            [[ ! -e "$p" && ! -L "$p" ]] || exit 1
+          done
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - uses: ./.github/actions/setup-pnpm
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: '1.98.1'
+      - name: Frozen dependencies and Node ABI only
+        shell: bash
+        run: |
+          trap 'printf "::error::A7 failed at %s\n" "$stage" >&2' ERR
+          stage="install"
+          test "$(pnpm --version)" = 11.5.2
+          pnpm install --frozen-lockfile --ignore-scripts >/dev/null 2>&1
+          stage="node-abi"
+          test "$(node -p 'process.versions.node.split(".")[0]')" = 24
+          test "$(node -p 'process.arch')" = arm64
+          headers=$(node -p 'require("node:path").resolve(process.execPath,"../..")')
+          test -f "$headers/include/node/node.h"
+          gyp="$PWD/node_modules/.pnpm/node-gyp@12.2.0/node_modules/node-gyp/bin/node-gyp.js"
+          cache="apps/desktop/node_modules/.native-cache/darwin-arm64-node-abi$(node -p 'process.versions.modules')"
+          test ! -e "$cache"
+          stage="native-rebuild"
+          for dir in node_modules/.pnpm/{better-sqlite3@*/node_modules/better-sqlite3,classic-level@1.4.1/node_modules/classic-level,classic-level@3.0.0/node_modules/classic-level,keytar@*/node_modules/keytar}; do
+            (cd "$dir" && node "$gyp" rebuild --nodedir="$headers") >/dev/null 2>&1
+            mkdir -p "$cache/$dir"
+            cp "$dir"/build/Release/*.node "$cache/$dir/"
+          done
+          touch "$cache/.complete"
+      - name: Build only seed tool and release service test
+        shell: bash
+        working-directory: crates
+        run: |
+          trap 'printf "::error::A7 failed at %s\n" "$stage" >&2' ERR
+          stage="build-seed"
+          cargo build --locked --release -p xtask >/dev/null 2>&1
+          stage="build-service"
+          cargo test --locked --release -p memry-desktop --test perf_sync --no-run >/dev/null 2>&1
+          git diff --quiet HEAD
+      - name: Single seed and two serial service producers
+        shell: bash
+        run: |
+          stage="sandbox-setup"
+          d=''
+          finish() {
+            status=$?
+            if [[ $status != 0 ]]; then printf "::error::A7 failed at %s\n" "$stage" >&2; fi
+            if [[ -n "$d" ]]; then rm -rf -- "$d"; fi
+            exit "$status"
+          }
+          trap finish EXIT
+          umask 077
+          d=$(mktemp -d "$RUNNER_TEMP/a7.XXXXXXXX")
+          mkdir "$d/home" "$d/tmp" "$d/data" "$d/profile"
+          cat >"$d/local.sb" <<'SB'
+          (version 1)
+          (allow default)
+          (deny network-outbound (remote ip))
+          (allow network-outbound (remote ip "localhost:*"))
+          (deny file-read* (regex #"/keytar[.]node$"))
+          (deny mach-lookup (global-name "com.apple.securityd"))
+          (deny file-read* file-write* (subpath (param "SUPPORT")) (subpath (param "VAULTS")) (subpath (param "KEYS")))
+          SB
+          isolated() {
+            env -i PATH="$PATH" HOME="$d/home" TMPDIR="$d/tmp" CI=true LANG=en_US.UTF-8 \
+              CARGO_HOME="${CARGO_HOME:-$HOME/.cargo}" RUSTUP_HOME="${RUSTUP_HOME:-$HOME/.rustup}" CARGO_NET_OFFLINE=true \
+              MEMRY_E2E=1 MEMRY_APP_DATA_DIR="$d/data" MEMRY_ELECTRON_PROFILE_DIR="$d/profile" \
+              KEYCHAIN_E2E=0 CLOUDFLARE_CF_FETCH_ENABLED=false \
+              /usr/bin/sandbox-exec -D "SUPPORT=$HOME/Library/Application Support" -D "VAULTS=$HOME/Documents/Memry" \
+              -D "KEYS=$HOME/Library/Keychains" -f "$d/local.sb" "$@" >/dev/null 2>&1
+          }
+          stage="sandbox-probe"
+          isolated node --input-type=module <<'PROBE'
+          import {createSocket} from 'node:dgram'
+          import {connect,createServer} from 'node:net'
+          import {once} from 'node:events'
+          import {readFileSync,writeFileSync} from 'node:fs'
+          const file=process.env.TMPDIR+'/keytar.node'
+          writeFileSync(file,'probe')
+          try { readFileSync(file); throw Error() } catch(e) { if(e.code!=='EPERM') throw e }
+          const server=createServer(s=>s.end()).listen(0,'127.0.0.1')
+          await once(server,'listening')
+          const client=connect(server.address().port,'127.0.0.1')
+          client.resume()
+          await once(client,'end')
+          const udp=createSocket('udp4')
+          try {
+            udp.connect(443,'192.0.2.1')
+            await once(udp,'connect')
+            throw Error()
+          } catch(e) { if(e.code!=='EPERM') throw e } finally { udp.close() }
+          server.close()
+          try {
+            await once(connect({host:'192.0.2.1',port:443,signal:AbortSignal.timeout(2000)}),'connect')
+            throw Error()
+          } catch(e) { if(e.code!=='EPERM') throw e }
+          PROBE
+          stage="seed"
+          isolated crates/target/release/xtask seed bench --count 1000 --seed 42 --vault "$d/seed"
+          for side in tauri electron; do
+            stage="service-$side"
+            echo "Running $side service"
+            isolated node scripts/perf/run-sync-pass.mjs --side "$side" --vault "$d/seed" --out "$d/$side.json"
+          done
+          stage="integrity"
+          git diff --quiet HEAD
+          stage="report"
+          env -i PATH="$PATH" HOME="$d/home" TMPDIR="$d/tmp" node --input-type=module - "$d" "$PIN" 2>/dev/null <<'REPORT'
+          import {readFileSync} from 'node:fs'
+          import {readInputs} from './scripts/perf/compare.mjs'
+          const summary={commit:process.argv[3],method:'ci-macos15-arm64-service-first-sync-seed42',notes:1000,n:3}
+          for(const side of ['tauri','electron']) {
+            const file=process.argv[2]+'/'+side+'.json'
+            const medianMs=readInputs({'sync-pass':file},side)['sync-pass'].get('sync_pass_ms')
+            const report=JSON.parse(readFileSync(file,'utf8'))
+            if(Object.keys(report).sort().join()!=='expectedNotes,level,producer,runs,side') throw Error()
+            const ms=report.runs.map(r=>{
+              if(Object.keys(r).sort().join()!=='notesPresent,passMs'||!Number.isSafeInteger(r.passMs)||r.passMs<=0||r.notesPresent!==1000) throw Error()
+              return r.passMs
+            }).sort((a,b)=>a-b)
+            if(ms.length!==3||ms[1]!==medianMs) throw Error()
+            summary[side]={medianMs,minMs:ms[0],maxMs:ms[2]}
+          }
+          console.log(JSON.stringify(summary))
+          if(summary.tauri.medianMs>summary.electron.medianMs) process.exitCode=1
+          REPORT
