@@ -29,7 +29,12 @@ pub const RECORD_TABLES: &[(&str, &str, &str, &str)] = &[
     ("tag_definitions", "name", "tag_definition", "1"),
     ("templates", "id", "template", "1"),
     ("custom_icons", "id", "custom_icon", "1"),
-    ("note_metadata", "id", "note", "journal_date IS NULL"),
+    (
+        "note_metadata",
+        "id",
+        "note",
+        "journal_date IS NULL OR (json_valid(attachment_references) AND json_type(attachment_references) = 'array' AND json_array_length(attachment_references) > 0)",
+    ),
     ("note_metadata", "id", "journal", "journal_date IS NOT NULL"),
     ("vault_locks", "id", "vault_lock", "1"),
     ("canvas_folders", "id", "canvas_folder", "1"),

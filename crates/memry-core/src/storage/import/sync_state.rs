@@ -269,9 +269,9 @@ fn live_bodies(conn: &Connection) -> Result<Vec<String>, StorageError> {
         .map_err(failed)
 }
 
-/// Every live note with an attachment file or attachment references. Electron's
-/// `queueKeyChangeRecheck` (`note-attachment-revival.ts:87-104`) also queues journal days, whose
-/// pictures the import does not carry yet (#7781).
+/// Every live note with an attachment file or attachment references, including journal days
+/// whose companion `note` record carries their picture references (#7781), matching Electron's
+/// `queueKeyChangeRecheck` (`note-attachment-revival.ts:87-104`).
 fn notes_with_attachments(conn: &Connection) -> Result<Vec<String>, StorageError> {
     let mut stmt = conn
         .prepare(
