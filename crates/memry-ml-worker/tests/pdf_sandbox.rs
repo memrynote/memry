@@ -150,11 +150,16 @@ fn sandbox_probe_denies_unrelated_reads_writes_network_and_spawn() {
         "denied write must not create the file"
     );
 
-    let bind_res = probe(&probe_worker, "net-bind".into());
-    assert!(
-        bind_res.starts_with("err:"),
-        "TCP bind must be denied by OS, got {bind_res}"
-    );
+    // macOS Seatbelt and Linux seccomp-bpf deny socket/bind outright; Windows zero-cap
+    // AppContainer enforces network capabilities in WFP on outbound connect() (verified below).
+    #[cfg(unix)]
+    {
+        let bind_res = probe(&probe_worker, "net-bind".into());
+        assert!(
+            bind_res.starts_with("err:"),
+            "TCP bind must be denied by OS, got {bind_res}"
+        );
+    }
 
     let connect_res = probe(&probe_worker, format!("net-connect:{addr}"));
     assert!(
