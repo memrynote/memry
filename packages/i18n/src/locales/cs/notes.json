@@ -2312,5 +2312,16 @@
     "unreadable": "„{title}“ byla přesunuta, ale Memry nemůže upravit její soubor, takže její odkazy na obrázky a soubory stále míří do původní složky. Upravte je ručně.",
     "several": "{count, plural, one {# poznámka byla přesunuta, ale její odkazy na obrázky a soubory stále míří do původní složky. Zkontrolujte je v poznámce.} few {# poznámky byly přesunuty, ale jejich odkazy na obrázky a soubory stále míří do původních složek. Zkontrolujte je v každé poznámce.} many {# poznámky bylo přesunuto, ale jejich odkazy na obrázky a soubory stále míří do původních složek. Zkontrolujte je v každé poznámce.} other {# poznámek bylo přesunuto, ale jejich odkazy na obrázky a soubory stále míří do původních složek. Zkontrolujte je v každé poznámce.}}",
     "severalUnreadable": "{count, plural, one {# poznámka byla přesunuta, ale její odkazy na obrázky a soubory stále míří do původní složky. Memry nemůže upravit některé jejich soubory. Upravte je ručně.} few {# poznámky byly přesunuty, ale jejich odkazy na obrázky a soubory stále míří do původních složek. Memry nemůže upravit některé jejich soubory. Upravte je ručně.} many {# poznámky bylo přesunuto, ale jejich odkazy na obrázky a soubory stále míří do původních složek. Memry nemůže upravit některé jejich soubory. Upravte je ručně.} other {# poznámek bylo přesunuto, ale jejich odkazy na obrázky a soubory stále míří do původních složek. Memry nemůže upravit některé jejich soubory. Upravte je ručně.}}"
+  },
+  "folderRecovery": {
+    "title": "Složku nelze přesunout do koše",
+    "description": "Složku „{folder}“ nelze přesunout do koše. Přesunout celou složku místo toho do {recoveryRoot}? Memry složky pro obnovení nikdy automaticky nemaže.",
+    "keep": "Ponechat složku",
+    "confirm": "Přesunout do složky pro obnovení",
+    "kept": "Složka byla ponechána. Nepodařilo se ji přesunout do koše.",
+    "moved": "Složka „{folder}“ byla přesunuta do {path}",
+    "retained": "Složka „{folder}“ zůstala v {path}, ale smazání se nedokončilo.",
+    "displaced": "V umístění {path} byly nalezeny neočekávané soubory. Nic nebylo smazáno.",
+    "reveal": "Zobrazit umístění"
   }
 }

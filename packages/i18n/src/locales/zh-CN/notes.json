@@ -2312,5 +2312,16 @@
     "unreadable": "已移动“{title}”，但 Memry 无法编辑其文件，因此其指向图片和文件的链接仍指向原文件夹。请手动更新。",
     "several": "{count, plural, other {已移动 # 条笔记，但其指向图片和文件的链接仍指向原文件夹。请在各条笔记中检查。}}",
     "severalUnreadable": "{count, plural, other {已移动 # 条笔记，但其指向图片和文件的链接仍指向原文件夹。Memry 无法编辑其中部分文件。请手动更新。}}"
+  },
+  "folderRecovery": {
+    "title": "无法将文件夹移至废纸篓",
+    "description": "无法将“{folder}”移至废纸篓。改为将整个文件夹移至 {recoveryRoot} 吗？Memry 绝不会自动删除恢复文件夹。",
+    "keep": "保留文件夹",
+    "confirm": "移至恢复文件夹",
+    "kept": "已保留该文件夹。无法将其移至废纸篓。",
+    "moved": "已将“{folder}”移至 {path}",
+    "retained": "“{folder}”已保留在 {path}，但删除未完成。",
+    "displaced": "在 {path} 发现了意外文件。未删除任何内容。",
+    "reveal": "显示位置"
   }
 }

@@ -73,11 +73,20 @@ struct Queued {
 }
 
 impl NotesService {
-    /// Every open and close hook the service owns: the tag rename's resume and the task status
-    /// follower.
+    /// Every open and close hook the service owns: the tag rename's resume, the task status
+    /// follower, and clearing pending folder recovery receipts on vault close.
     pub fn register(self: &Arc<Self>, session: &Session) {
         self.register_resume(session);
         self.register_task_status(session);
+        let notes = Arc::downgrade(self);
+        session.on_close(
+            "folder-recovery",
+            Arc::new(move |_| {
+                if let Some(service) = notes.upgrade() {
+                    service.clear_folder_recoveries();
+                }
+            }),
+        );
     }
 
     /// On every open, before its watcher's walk, the vault's task writes start handing this

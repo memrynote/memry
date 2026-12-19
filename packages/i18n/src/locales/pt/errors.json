@@ -261,7 +261,9 @@
     "trashUnavailable": "Não foi possível mover esta pasta para a lixeira. O que ainda está nela não foi excluído.",
     "deleteCaseTwins": "Esta pasta e uma pasta com o mesmo nome escrito de outra forma, por exemplo com outras maiúsculas e minúsculas, são uma única pasta no disco, então excluí-la excluiria as notas de ambas. Em vez disso, exclua uma a uma as notas de que você não precisa.",
     "deleteWindowsName": "O nome desta pasta termina em um ponto ou um espaço, que o Windows ignora, então excluí-la poderia excluir também outra pasta. Em vez disso, exclua uma a uma as notas que ela contém.",
-    "setConfigFailed": "Não foi possível definir a configuração da pasta"
+    "setConfigFailed": "Não foi possível definir a configuração da pasta",
+    "recoveryUnresolved": "Não foi possível verificar esta pasta no local de recuperação. Nada foi excluído.",
+    "recoveryExpired": "Esta confirmação de recuperação de pasta não é mais válida. Tente excluir a pasta novamente."
   },
   "folderView": {
     "setConfigFailed": "Não foi possível definir a configuração",

@@ -261,7 +261,9 @@
     "trashUnavailable": "Dieser Ordner konnte nicht in den Papierkorb verschoben werden. Was noch darin ist, wurde nicht gelöscht.",
     "deleteCaseTwins": "Dieser Ordner und ein Ordner mit demselben, anders geschriebenen Namen, etwa in anderer Groß- und Kleinschreibung, sind auf der Festplatte ein Ordner. Wenn du ihn löschst, werden die Notizen in beiden gelöscht. Lösche stattdessen die Notizen, die du nicht brauchst, einzeln.",
     "deleteWindowsName": "Der Name dieses Ordners endet auf einen Punkt oder ein Leerzeichen, das Windows ignoriert. Wenn du ihn löschst, könnte deshalb auch ein anderer Ordner gelöscht werden. Lösche stattdessen die Notizen darin einzeln.",
-    "setConfigFailed": "Die Ordnerkonfiguration konnte nicht gespeichert werden"
+    "setConfigFailed": "Die Ordnerkonfiguration konnte nicht gespeichert werden",
+    "recoveryUnresolved": "Dieser Ordner konnte am Wiederherstellungsort nicht überprüft werden. Nichts wurde gelöscht.",
+    "recoveryExpired": "Diese Bestätigung zur Ordnerwiederherstellung ist nicht mehr gültig. Versuche erneut, den Ordner zu löschen."
   },
   "folderView": {
     "setConfigFailed": "Die Konfiguration konnte nicht gespeichert werden",

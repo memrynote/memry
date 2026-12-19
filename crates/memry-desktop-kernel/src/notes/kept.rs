@@ -295,7 +295,11 @@ impl NotesService {
     }
 
     /// The file text of the kept note `row` from its document, and the tags it says.
-    fn kept_text(&self, open: &OpenVault, row: &Row) -> Result<(String, Vec<String>), NotesError> {
+    pub(super) fn kept_text(
+        &self,
+        open: &OpenVault,
+        row: &Row,
+    ) -> Result<(String, Vec<String>), NotesError> {
         let note_id = row.note_id.as_str();
         let recorded = self
             .recorded(open, note_id)?

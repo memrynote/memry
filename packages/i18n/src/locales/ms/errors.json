@@ -261,7 +261,9 @@
     "trashUnavailable": "Folder ini tidak dapat dialihkan ke tong sampah. Apa-apa yang masih ada di dalamnya tidak dipadam.",
     "deleteCaseTwins": "Folder ini dan folder dengan nama yang sama tetapi ditulis secara berbeza, contohnya dengan huruf besar dan kecil yang lain, ialah satu folder pada cakera, jadi memadamkannya akan memadamkan nota dalam kedua-duanya. Sebaliknya, padamkan nota yang tidak anda perlukan satu demi satu.",
     "deleteWindowsName": "Nama folder ini berakhir dengan titik atau ruang, yang diabaikan oleh Windows, jadi memadamkannya boleh turut memadamkan folder lain. Sebaliknya, padamkan nota di dalamnya satu demi satu.",
-    "setConfigFailed": "Gagal menetapkan konfigurasi folder"
+    "setConfigFailed": "Gagal menetapkan konfigurasi folder",
+    "recoveryUnresolved": "Folder ini tidak dapat disahkan di lokasi pemulihannya. Tiada apa-apa yang dipadamkan.",
+    "recoveryExpired": "Pengesahan pemulihan folder ini tidak lagi sah. Cuba padamkan folder itu semula."
   },
   "folderView": {
     "setConfigFailed": "Gagal menetapkan konfigurasi",

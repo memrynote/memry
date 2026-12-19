@@ -9,6 +9,7 @@ use std::sync::Arc;
 use memry_desktop::i18n::{self, Args};
 use memry_desktop::locale::LocaleService;
 use memry_desktop::notes::error::NotesError;
+use memry_desktop::notes::folder_delete::{FolderDeleteOutcome, FolderRecoveryOutcome};
 use memry_desktop::notes::folders::{self, FolderConfigInput, FolderView};
 use memry_desktop::vault::config::VaultConfig;
 use memry_desktop::vault::config::settings::vault_settings;
@@ -168,22 +169,72 @@ pub async fn notes_check_folder_delete<R: Runtime>(
 }
 
 /// `notes:delete-folder`: the folder to the OS trash with everything in it, and its notes and
-/// records deleted (`notes::folder_delete`). A journal setting that followed a journal folder
-/// moved outside the app first is heard by every window ([`announce_followed`]).
+/// records deleted (`notes::folder_delete`). When the OS trash refuses without taking any part of
+/// the folder, returns `NeedsRecovery` with a one-use token for a confirmed move into
+/// `.memry/folder-recovery`. A journal setting that followed a journal folder moved outside the
+/// app first is heard by every window ([`announce_followed`]).
 #[tauri::command]
 #[specta::specta]
 pub async fn notes_delete_folder<R: Runtime>(
     app: AppHandle<R>,
     path: String,
-) -> Result<(), CommandError> {
+) -> Result<FolderDeleteOutcome, CommandError> {
     blocking("notes_delete_folder", move || {
         let open = open_vault(&app)?;
         let before = vault_settings(Some(&open.path));
         let deleted = service(&app)?
-            .delete_folder(&open, &path)
+            .delete_folder_with_recovery(&open, &path)
             .map_err(|error| settings_or_failed(&app, &error, Refused::FolderDelete));
         announce_followed(&app, &open.path, &before);
         deleted
+    })
+    .await
+}
+
+/// `notes:confirm-folder-recovery`: consumes the one-use receipt after explicit user consent,
+/// moves the whole folder into `.memry/folder-recovery`, preserves kept notes, and settles the
+/// database once verified.
+#[tauri::command]
+#[specta::specta]
+pub async fn notes_confirm_folder_recovery<R: Runtime>(
+    app: AppHandle<R>,
+    token: String,
+) -> Result<FolderRecoveryOutcome, CommandError> {
+    blocking("notes_confirm_folder_recovery", move || {
+        let open = open_vault(&app)?;
+        let before = vault_settings(Some(&open.path));
+        let outcome = service(&app)?
+            .confirm_folder_recovery(&open, &token)
+            .map_err(|error| settings_or_failed(&app, &error, Refused::FolderDelete));
+        announce_followed(&app, &open.path, &before);
+        outcome
+    })
+    .await
+}
+
+/// `notes:cancel-folder-recovery`: drops a pending folder recovery receipt without touching disk.
+#[tauri::command]
+#[specta::specta]
+pub async fn notes_cancel_folder_recovery<R: Runtime>(
+    app: AppHandle<R>,
+    token: String,
+) -> Result<(), CommandError> {
+    blocking("notes_cancel_folder_recovery", move || {
+        service(&app)?.cancel_folder_recovery(&token);
+        Ok(())
+    })
+    .await
+}
+
+/// `notes:reveal-folder-recovery`: reveals a verified recovery folder path in the OS file manager.
+#[tauri::command]
+#[specta::specta]
+pub async fn notes_reveal_folder_recovery(
+    app: AppHandle<Wry>,
+    path: String,
+) -> Result<(), CommandError> {
+    blocking("notes_reveal_folder_recovery", move || {
+        external::reveal_path(&app, &path)
     })
     .await
 }

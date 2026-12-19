@@ -2312,5 +2312,16 @@
     "unreadable": "“{title}” siirrettiin, mutta Memry ei voi muokata sen tiedostoa, joten sen linkit kuviin ja tiedostoihin osoittavat yhä vanhaan kansioon. Päivitä ne käsin.",
     "several": "{count, plural, one {# muistiinpano siirrettiin, mutta sen linkit kuviin ja tiedostoihin osoittavat yhä vanhaan kansioon. Tarkista ne muistiinpanosta.} other {# muistiinpanoa siirrettiin, mutta niiden linkit kuviin ja tiedostoihin osoittavat yhä vanhoihin kansioihin. Tarkista ne jokaisesta muistiinpanosta.}}",
     "severalUnreadable": "{count, plural, one {# muistiinpano siirrettiin, mutta sen linkit kuviin ja tiedostoihin osoittavat yhä vanhaan kansioon. Memry ei voi muokata osaa tiedostoista. Päivitä ne käsin.} other {# muistiinpanoa siirrettiin, mutta niiden linkit kuviin ja tiedostoihin osoittavat yhä vanhoihin kansioihin. Memry ei voi muokata osaa tiedostoista. Päivitä ne käsin.}}"
+  },
+  "folderRecovery": {
+    "title": "Kansiota ei voi siirtää roskakoriin",
+    "description": "Kansiota ”{folder}” ei voi siirtää roskakoriin. Siirretäänkö koko kansio sen sijaan sijaintiin {recoveryRoot}? Memry ei koskaan poista palautuskansioita automaattisesti.",
+    "keep": "Säilytä kansio",
+    "confirm": "Siirrä palautuskansioon",
+    "kept": "Kansio säilytettiin. Sitä ei voitu siirtää roskakoriin.",
+    "moved": "Siirrettiin ”{folder}” sijaintiin {path}",
+    "retained": "”{folder}” säilytettiin sijainnissa {path}, mutta poisto ei valmistunut.",
+    "displaced": "Sijainnista {path} löytyi odottamattomia tiedostoja. Mitään ei poistettu.",
+    "reveal": "Näytä sijainti"
   }
 }

@@ -261,7 +261,9 @@
     "trashUnavailable": "Acest dosar nu a putut fi mutat în coșul de gunoi. Ce se află încă în el nu a fost șters.",
     "deleteCaseTwins": "Acest folder și un folder cu același nume scris altfel, de exemplu cu alte majuscule și minuscule, sunt un singur folder pe disc, așa că ștergerea lui ar șterge notițele din amândouă. Șterge în schimb, pe rând, notițele de care nu ai nevoie.",
     "deleteWindowsName": "Numele acestui folder se termină cu un punct sau un spațiu, pe care Windows le ignoră, așa că ștergerea lui ar putea șterge și alt folder. Șterge în schimb, pe rând, notițele din el.",
-    "setConfigFailed": "Nu s-a putut seta configurația dosarului"
+    "setConfigFailed": "Nu s-a putut seta configurația dosarului",
+    "recoveryUnresolved": "Acest folder nu a putut fi verificat în locația sa de recuperare. Nimic nu a fost șters.",
+    "recoveryExpired": "Această confirmare de recuperare a folderului nu mai este validă. Încercați din nou să ștergeți folderul."
   },
   "folderView": {
     "setConfigFailed": "Nu s-a putut seta configurația",

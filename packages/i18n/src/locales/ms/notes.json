@@ -2312,5 +2312,16 @@
     "unreadable": "“{title}” telah dialihkan, tetapi Memry tidak dapat mengedit failnya, jadi pautannya ke imej dan fail masih menghala ke folder lamanya. Kemas kini secara manual.",
     "several": "{count, plural, other {# nota telah dialihkan, tetapi pautannya ke imej dan fail masih menghala ke folder lama. Semak dalam setiap nota.}}",
     "severalUnreadable": "{count, plural, other {# nota telah dialihkan, tetapi pautannya ke imej dan fail masih menghala ke folder lama. Memry tidak dapat mengedit sebahagian failnya. Kemas kini secara manual.}}"
+  },
+  "folderRecovery": {
+    "title": "Tidak dapat memindahkan folder ke sampah",
+    "description": "“{folder}” tidak dapat dipindahkan ke sampah. Pindahkan keseluruhan folder ke {recoveryRoot} sebaliknya? Memry tidak pernah memadamkan folder pemulihan secara automatik.",
+    "keep": "Simpan folder",
+    "confirm": "Pindahkan ke folder pemulihan",
+    "kept": "Folder disimpan. Ia tidak dapat dipindahkan ke sampah.",
+    "moved": "Memindahkan “{folder}” ke {path}",
+    "retained": "“{folder}” disimpan di {path}, tetapi pemadaman tidak selesai.",
+    "displaced": "Fail tidak dijangka ditemui di {path}. Tiada apa-apa yang dipadamkan.",
+    "reveal": "Tunjukkan lokasi"
   }
 }

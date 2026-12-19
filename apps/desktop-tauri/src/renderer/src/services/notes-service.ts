@@ -74,6 +74,7 @@ import {
   type VersionView
 } from '../../../generated/bindings'
 import { invokeBinary } from '../lib/ipc-binary'
+import { askFolderRecovery } from '../lib/folder-recovery-question'
 import { askPermanentDelete } from '../lib/permanent-delete-question'
 import { commandErrorCode, extractErrorMessage } from '../lib/ipc-error'
 import { createLogger } from '../lib/logger'
@@ -195,7 +196,9 @@ const FOLDER_DELETE_REASONS = new Map([
   ['folder_kept_not_pulled', 'errors:folder.keptNotPulled'],
   ['folder_kept_unwritable', 'errors:folder.keptUnwritable'],
   ['note_trash_unavailable', 'errors:folder.trashUnavailable'],
-  ['folder_case_twins', 'errors:folder.deleteCaseTwins']
+  ['folder_case_twins', 'errors:folder.deleteCaseTwins'],
+  ['folder_recovery_unresolved', 'errors:folder.recoveryUnresolved'],
+  ['folder_recovery_expired', 'errors:folder.recoveryExpired']
 ])
 
 /** What a refused or failed folder delete (or its check) tells the user. */
@@ -637,12 +640,50 @@ const ported = {
     }
   },
   deleteFolder: async (path: string) => {
+    let outcome: Awaited<ReturnType<typeof commands.notesDeleteFolder>>
     try {
-      await commands.notesDeleteFolder(path)
-      return { success: true }
+      outcome = await commands.notesDeleteFolder(path)
     } catch (error) {
       return folderDeleteFailure(path, error)
     }
+    if (outcome.status === 'deleted') return { success: true }
+    const confirmed = await askFolderRecovery(outcome.folder, outcome.recoveryRoot)
+    if (!confirmed) {
+      await commands.notesCancelFolderRecovery(outcome.token).catch((cancelError: unknown) => {
+        log.warn('a folder recovery offer was not cancelled', cancelError)
+      })
+      return { success: false, error: getI18n().t('notes:folderRecovery.kept') }
+    }
+    let recovery: Awaited<ReturnType<typeof commands.notesConfirmFolderRecovery>>
+    try {
+      recovery = await commands.notesConfirmFolderRecovery(outcome.token)
+    } catch (error) {
+      return folderDeleteFailure(path, error)
+    }
+    const tNotes = getI18n().getFixedT(null, 'notes')
+    const revealAction = {
+      label: tNotes('folderRecovery.reveal'),
+      onClick: () => {
+        void commands.notesRevealFolderRecovery(recovery.path).catch((revealError: unknown) => {
+          log.warn('a recovery folder could not be revealed', revealError)
+        })
+      }
+    }
+    if (recovery.status === 'moved') {
+      toast.success(
+        tNotes('folderRecovery.moved', { folder: outcome.folder, path: recovery.path }),
+        {
+          action: revealAction
+        }
+      )
+      return { success: true }
+    }
+    const message =
+      recovery.status === 'retained'
+        ? tNotes('folderRecovery.retained', { folder: outcome.folder, path: recovery.path })
+        : tNotes('folderRecovery.displaced', { path: recovery.path })
+    toast.error(message, { action: revealAction })
+    return { success: false, error: message }
   },
   revealFolderInFinder: async (folderPath: string): Promise<void> => {
     await commands.notesRevealFolderInFinder(folderPath)

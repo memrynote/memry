@@ -2312,5 +2312,16 @@
     "unreadable": "Đã di chuyển “{title}”, nhưng Memry không thể chỉnh sửa tệp của ghi chú nên các liên kết tới hình ảnh và tệp vẫn trỏ về thư mục cũ. Hãy cập nhật thủ công.",
     "several": "{count, plural, other {Đã di chuyển # ghi chú, nhưng các liên kết tới hình ảnh và tệp vẫn trỏ về thư mục cũ. Hãy kiểm tra trong từng ghi chú.}}",
     "severalUnreadable": "{count, plural, other {Đã di chuyển # ghi chú, nhưng các liên kết tới hình ảnh và tệp vẫn trỏ về thư mục cũ. Memry không thể chỉnh sửa một số tệp. Hãy cập nhật thủ công.}}"
+  },
+  "folderRecovery": {
+    "title": "Không thể chuyển thư mục vào thùng rác",
+    "description": "Không thể chuyển “{folder}” vào thùng rác. Chuyển toàn bộ thư mục sang {recoveryRoot} thay thế? Memry không bao giờ tự động xóa thư mục khôi phục.",
+    "keep": "Giữ lại thư mục",
+    "confirm": "Chuyển vào thư mục khôi phục",
+    "kept": "Thư mục đã được giữ lại. Không thể chuyển vào thùng rác.",
+    "moved": "Đã chuyển “{folder}” tới {path}",
+    "retained": "“{folder}” được giữ tại {path}, nhưng quá trình xóa chưa hoàn tất.",
+    "displaced": "Phát hiện tệp không mong muốn tại {path}. Không có gì bị xóa.",
+    "reveal": "Hiển thị vị trí"
   }
 }

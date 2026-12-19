@@ -24,6 +24,7 @@ use memry_core::domain::body_tags;
 use memry_core::seams::secure_store::SecureStore;
 
 use super::error::{NotesError, SCOPE};
+use super::folder_delete::PendingRecoveries;
 use super::option_rename::{UnfinishedSink, Written};
 use super::properties::task_status::StatusQueue;
 use super::tag_template::Undos;
@@ -72,6 +73,9 @@ pub struct NotesService {
     pub(crate) day_file_lands: Mutex<Option<Box<dyn FnOnce() + Send>>>,
     /// The rows of new files whose syncs wait for a batch ([`super::held_rows`]).
     pub(crate) held_rows: Mutex<Vec<super::held_rows::HeldRow>>,
+    /// One-use receipts for folders whose OS trash refused and that wait for user confirmation
+    /// ([`super::folder_delete`]).
+    pub(crate) folder_recoveries: PendingRecoveries,
     /// Test hook: runs once inside the next tag rename's edit of a file, after its new text is
     /// written aside and before it lands ([`Self::before_next_rename_lands`]).
     #[cfg(feature = "test-hooks")]
@@ -143,6 +147,7 @@ impl NotesService {
             task_status: StatusQueue::default(),
             day_file_lands: Mutex::new(None),
             held_rows: Mutex::new(Vec::new()),
+            folder_recoveries: PendingRecoveries::default(),
             #[cfg(feature = "test-hooks")]
             rename_lands: Mutex::new(None),
             #[cfg(feature = "test-hooks")]

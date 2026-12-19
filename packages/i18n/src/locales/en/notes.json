@@ -2312,5 +2312,16 @@
     "unreadable": "“{title}” moved, but Memry can't edit its file, so its links to images and files still point to its old folder. Update them by hand.",
     "several": "{count, plural, one {# note moved, but its links to images and files still point to its old folder. Check them in the note.} other {# notes moved, but their links to images and files still point to their old folders. Check them in each note.}}",
     "severalUnreadable": "{count, plural, one {# note moved, but its links to images and files still point to its old folder. Memry can't edit some of their files. Update them by hand.} other {# notes moved, but their links to images and files still point to their old folders. Memry can't edit some of their files. Update them by hand.}}"
+  },
+  "folderRecovery": {
+    "title": "Can't move folder to trash",
+    "description": "“{folder}” can't be moved to the trash. Move the whole folder to {recoveryRoot} instead? Memry never deletes recovery folders automatically.",
+    "keep": "Keep folder",
+    "confirm": "Move to recovery folder",
+    "kept": "The folder was kept. It could not be moved to the trash.",
+    "moved": "Moved “{folder}” to {path}",
+    "retained": "“{folder}” was kept at {path}, but the delete did not finish.",
+    "displaced": "Unexpected files were found at {path}. Nothing was deleted.",
+    "reveal": "Show location"
   }
 }

@@ -2312,5 +2312,16 @@
     "unreadable": "„{title}“ wurde verschoben, aber Memry kann die Datei nicht bearbeiten, daher zeigen die Links auf Bilder und Dateien noch auf den alten Ordner. Passe sie manuell an.",
     "several": "{count, plural, one {# Notiz wurde verschoben, aber ihre Links auf Bilder und Dateien zeigen noch auf den alten Ordner. Prüfe sie in der Notiz.} other {# Notizen wurden verschoben, aber ihre Links auf Bilder und Dateien zeigen noch auf ihre alten Ordner. Prüfe sie in jeder Notiz.}}",
     "severalUnreadable": "{count, plural, one {# Notiz wurde verschoben, aber ihre Links auf Bilder und Dateien zeigen noch auf den alten Ordner. Memry kann einige ihrer Dateien nicht bearbeiten. Passe sie manuell an.} other {# Notizen wurden verschoben, aber ihre Links auf Bilder und Dateien zeigen noch auf ihre alten Ordner. Memry kann einige ihrer Dateien nicht bearbeiten. Passe sie manuell an.}}"
+  },
+  "folderRecovery": {
+    "title": "Ordner kann nicht in den Papierkorb verschoben werden",
+    "description": "„{folder}“ kann nicht in den Papierkorb verschoben werden. Stattdessen den gesamten Ordner nach {recoveryRoot} verschieben? Memry löscht Wiederherstellungsordner niemals automatisch.",
+    "keep": "Ordner behalten",
+    "confirm": "In Wiederherstellungsordner verschieben",
+    "kept": "Der Ordner wurde behalten. Er konnte nicht in den Papierkorb verschoben werden.",
+    "moved": "„{folder}“ nach {path} verschoben",
+    "retained": "„{folder}“ wurde unter {path} behalten, aber das Löschen wurde nicht abgeschlossen.",
+    "displaced": "Unter {path} wurden unerwartete Dateien gefunden. Nichts wurde gelöscht.",
+    "reveal": "Speicherort anzeigen"
   }
 }

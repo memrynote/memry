@@ -2312,5 +2312,16 @@
     "unreadable": "”{title}” flyttades, men Memry kan inte redigera filen, så dess länkar till bilder och filer pekar fortfarande på den gamla mappen. Uppdatera dem manuellt.",
     "several": "{count, plural, one {# anteckning flyttades, men dess länkar till bilder och filer pekar fortfarande på den gamla mappen. Kontrollera dem i anteckningen.} other {# anteckningar flyttades, men deras länkar till bilder och filer pekar fortfarande på de gamla mapparna. Kontrollera dem i varje anteckning.}}",
     "severalUnreadable": "{count, plural, one {# anteckning flyttades, men dess länkar till bilder och filer pekar fortfarande på den gamla mappen. Memry kan inte redigera vissa av filerna. Uppdatera dem manuellt.} other {# anteckningar flyttades, men deras länkar till bilder och filer pekar fortfarande på de gamla mapparna. Memry kan inte redigera vissa av filerna. Uppdatera dem manuellt.}}"
+  },
+  "folderRecovery": {
+    "title": "Kan inte flytta mappen till papperskorgen",
+    "description": "”{folder}” kan inte flyttas till papperskorgen. Vill du flytta hela mappen till {recoveryRoot} i stället? Memry raderar aldrig återställningsmappar automatiskt.",
+    "keep": "Behåll mapp",
+    "confirm": "Flytta till återställningsmapp",
+    "kept": "Mappen behölls. Den kunde inte flyttas till papperskorgen.",
+    "moved": "Flyttade ”{folder}” till {path}",
+    "retained": "”{folder}” behölls på {path}, men borttagningen slutfördes inte.",
+    "displaced": "Oväntade filer hittades på {path}. Ingenting togs bort.",
+    "reveal": "Visa plats"
   }
 }

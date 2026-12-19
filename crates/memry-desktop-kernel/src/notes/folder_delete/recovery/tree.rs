@@ -77,6 +77,31 @@ impl Tree {
         self.entries.keys().map(String::as_str)
     }
 
+    /// True when `other` holds the exact same tree entries, file stamps and content hashes, and
+    /// directory inodes/modes, ignoring only directory `mtime`/`ctime` bumped by writing and
+    /// taking back temporary kept-note copies inside the folder.
+    pub(super) fn same_ignoring_dir_times(&self, other: &Self) -> bool {
+        if self.bytes != other.bytes
+            || self.root_mode != other.root_mode
+            || self.entries.len() != other.entries.len()
+        {
+            return false;
+        }
+        self.entries
+            .iter()
+            .zip(&other.entries)
+            .all(|((kp, a), (op, b))| {
+                if kp != op || a.body != b.body {
+                    return false;
+                }
+                if a.body.is_some() {
+                    a.stamp == b.stamp
+                } else {
+                    a.stamp.inode == b.stamp.inode && a.stamp.mode == b.stamp.mode
+                }
+            })
+    }
+
     fn scan(root: &File, device: u64, hash_files: bool) -> io::Result<Self> {
         let meta = root.metadata()?;
         let mut tree = Self {
