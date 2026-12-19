@@ -167,7 +167,7 @@ impl CanvasService {
             };
             // An edit made on disk reaches the record before the document is served as read.
             let found = self.locate(conn, id)?;
-            let (settled, kept) = self.settle_in(conn, &canvas, found, now_ms)?;
+            let (settled, kept) = self.settle_in(conn, &canvas, found, now_ms, true)?;
             let canvas = match settled.scene_changed() {
                 true => canvas::get(conn, id)?.unwrap_or(canvas),
                 false => canvas,

@@ -112,7 +112,7 @@ impl CanvasService {
             let (settled, kept_found) = match &prepared {
                 Some(_) => {
                     let (settled, kept) =
-                        self.settle_in(conn, &canvas, self.locate(conn, id)?, now_ms)?;
+                        self.settle_in(conn, &canvas, self.locate(conn, id)?, now_ms, false)?;
                     (Some(settled), kept)
                 }
                 None => (None, None),

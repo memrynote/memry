@@ -66,12 +66,18 @@ impl CanvasService {
     /// Settles live `canvas` against its document `found` ([`CanvasService::locate`]), inside the
     /// caller's writer call. Returns `Some(found)` when the document on disk was left untouched so
     /// the caller can reuse it without reading the file a second time.
+    ///
+    /// When `verify_when_unchanged` is `false` (used by `update`, which is about to overwrite the
+    /// file), the fast path skips re-parsing the on-disk document when neither the file hash nor
+    /// the record hash changed. `reconcile`, `get`, and `mirror` pass `true` so an Electron-
+    /// imported file whose sidecar differs from the record still settles.
     pub(super) fn settle_in(
         &self,
         conn: &Connection,
         canvas: &Canvas,
         found: Found,
         now_ms: i64,
+        verify_when_unchanged: bool,
     ) -> Result<(Settled, Option<Found>), CanvasError> {
         let (path, document) = match found {
             Found::File { path, document } => (path, document),
@@ -101,9 +107,9 @@ impl CanvasService {
             record_sha256: Some(record_sha256),
         };
 
-        // Fast path: neither the file bytes nor the record's scene changed since the last
-        // agreement, so skip parsing the document just to re-prove equality.
-        if !file_changed && !record_changed {
+        // Fast path for `update`: neither the file bytes nor the record's scene changed since the
+        // last agreement, so skip parsing the document just to re-prove equality before overwrite.
+        if !verify_when_unchanged && !file_changed && !record_changed {
             let row = agree(document.sha256.clone(), record_sha256);
             if agreed.as_ref() != Some(&row) {
                 files::put(conn, id, &row, now_ms)?;
