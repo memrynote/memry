@@ -145,4 +145,5 @@ test('peer bookmark add, reorder and delete update the mounted manual sidebar', 
   }
   console.log('[bookmarks] native observations', JSON.stringify(report))
   expect(report.localA).toEqual({ created: 1, reordered: 1, deleted: 1 })
+  expect(report.remoteB).toEqual({ created: 1, reordered: 1, deleted: 1 })
 })

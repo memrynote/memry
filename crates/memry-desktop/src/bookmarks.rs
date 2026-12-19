@@ -243,6 +243,18 @@ pub fn get(open: &OpenVault, id: String) -> Result<Option<BookmarkView>, Storage
     Ok(open.vault.bookmarks().get(id)?.map(BookmarkView::from))
 }
 
+/// Every live bookmark id in position order, for sync reorder broadcasts.
+pub fn ordered_ids(open: &OpenVault) -> Result<Vec<String>, StorageError> {
+    let page = open.vault.bookmarks().page(PageQuery {
+        item_type: None,
+        sort_by: SortBy::Position,
+        descending: false,
+        limit: u32::MAX,
+        offset: 0,
+    })?;
+    Ok(page.bookmarks.into_iter().map(|(row, _)| row.id).collect())
+}
+
 /// `bookmarks:get-by-item`.
 pub fn get_by_item(
     open: &OpenVault,
