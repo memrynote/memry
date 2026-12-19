@@ -204,7 +204,7 @@ impl CanvasService {
             None => false,
         };
         let found = self.locate(conn, id)?;
-        let settled = self.settle_in(conn, canvas, found, now_ms)?;
+        let (settled, _) = self.settle_in(conn, canvas, found, now_ms)?;
         let scene = match created || settled.scene_changed() {
             true => canvas::get(conn, id)?.map(|canvas| canvas.scene),
             false => None,

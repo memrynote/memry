@@ -151,6 +151,109 @@ pub fn entity_edges(scene: &str) -> Vec<CanvasEntityEdge> {
     entity_edges_counted(scene, &mut 0)
 }
 
+/// Extracts both entity refs and entity edges in a single parse of `elements`.
+pub fn refs_and_edges(scene: &str) -> (Vec<CanvasEntityRef>, Vec<CanvasEntityEdge>) {
+    let elements = scene_elements(scene);
+    refs_and_edges_from_maps(&elements)
+}
+
+/// Extracts entity refs and entity edges directly from an already-parsed
+/// `elements` array, avoiding any JSON re-parse.
+pub fn refs_and_edges_from_elements(
+    elements: &[Value],
+) -> (Vec<CanvasEntityRef>, Vec<CanvasEntityEdge>) {
+    let mut seen_refs = HashSet::new();
+    let mut refs = Vec::new();
+    let mut cards: HashMap<&str, CanvasEntityRef> = HashMap::new();
+    for element in elements {
+        let Some(element) = element.as_object() else {
+            continue;
+        };
+        if is_deleted(element) {
+            continue;
+        }
+        if let Some(card) = card_ref(element) {
+            if seen_refs.insert(card.clone()) {
+                refs.push(card.clone());
+            }
+            if let Some(id) = element.get("id").and_then(Value::as_str) {
+                cards.insert(id, card);
+            }
+        }
+    }
+    if cards.len() < 2 {
+        return (refs, Vec::new());
+    }
+    let edges = collect_edges(elements.iter().filter_map(Value::as_object), &cards);
+    (refs, edges)
+}
+
+fn refs_and_edges_from_maps(
+    elements: &[Map<String, Value>],
+) -> (Vec<CanvasEntityRef>, Vec<CanvasEntityEdge>) {
+    let mut seen_refs = HashSet::new();
+    let mut refs = Vec::new();
+    let mut cards: HashMap<&str, CanvasEntityRef> = HashMap::new();
+    for element in elements {
+        if is_deleted(element) {
+            continue;
+        }
+        if let Some(card) = card_ref(element) {
+            if seen_refs.insert(card.clone()) {
+                refs.push(card.clone());
+            }
+            if let Some(id) = element.get("id").and_then(Value::as_str) {
+                cards.insert(id, card);
+            }
+        }
+    }
+    if cards.len() < 2 {
+        return (refs, Vec::new());
+    }
+    let edges = collect_edges(elements.iter(), &cards);
+    (refs, edges)
+}
+
+fn collect_edges<'a>(
+    elements: impl Iterator<Item = &'a Map<String, Value>>,
+    cards: &HashMap<&str, CanvasEntityRef>,
+) -> Vec<CanvasEntityEdge> {
+    let mut seen_arrows = HashSet::new();
+    let mut edges = Vec::new();
+    for element in elements {
+        if element.get("type").and_then(Value::as_str) != Some("arrow") || is_deleted(element) {
+            continue;
+        }
+        let Some(arrow_id) = non_empty(element.get("id")) else {
+            continue;
+        };
+        if seen_arrows.contains(arrow_id) {
+            continue;
+        }
+        let end = |key: &str| bound_element_id(element.get(key)).and_then(|id| cards.get(id));
+        let (Some(start), Some(finish)) = (end("startBinding"), end("endBinding")) else {
+            continue;
+        };
+        if start == finish {
+            continue;
+        }
+        let head = |key: &str| element.get(key).is_some_and(|head| !head.is_null());
+        let reversed = head("startArrowhead") && !head("endArrowhead");
+        seen_arrows.insert(arrow_id);
+        let (source, target) = if reversed {
+            (finish, start)
+        } else {
+            (start, finish)
+        };
+        edges.push(CanvasEntityEdge {
+            arrow_id: arrow_id.to_owned(),
+            source: source.clone(),
+            target: target.clone(),
+        });
+    }
+    edges
+}
+
 /// `summarizeScene`.
 pub fn summarize(scene: &str) -> CanvasSceneSummary {
     summarize_counted(scene, &mut 0)

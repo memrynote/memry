@@ -6,7 +6,7 @@
 use std::path::Path;
 
 use memry_core::api::errors::StorageError;
-use memry_core::domain::canvas::file_format::strip_file_meta;
+use memry_core::domain::canvas::file_format::{format_compact_object, strip_file_meta};
 use rusqlite::{Connection, OptionalExtension, params};
 use serde_json::Value;
 use sha2::{Digest as _, Sha256};
@@ -55,8 +55,8 @@ pub(crate) fn read_token(text: &str) -> String {
 pub(crate) fn scene_token(scene: &str) -> String {
     match serde_json::from_str::<Value>(scene) {
         Ok(Value::Object(mut parsed)) if parsed.contains_key("memryAssets") => {
-            parsed.remove("memryAssets");
-            scene_sha256(&Value::Object(parsed).to_string())
+            parsed.shift_remove("memryAssets");
+            scene_sha256(&format_compact_object(&parsed, scene.len()))
         }
         _ => scene_sha256(scene),
     }

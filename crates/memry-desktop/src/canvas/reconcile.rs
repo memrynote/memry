@@ -177,7 +177,7 @@ impl CanvasService {
                 }
                 _ => None,
             };
-            let settled = self.settle_in(conn, &canvas, found, now_ms)?;
+            let (settled, _) = self.settle_in(conn, &canvas, found, now_ms)?;
             let scene = match &settled {
                 Settled::Absorbed => disk_scene,
                 Settled::InSync | Settled::FileWritten | Settled::ConflictCopy(_) => {
@@ -231,7 +231,7 @@ impl CanvasService {
                 path: path.to_owned(),
                 document,
             };
-            self.settle_in(conn, &canvas, found, now_ms)?;
+            let _ = self.settle_in(conn, &canvas, found, now_ms)?;
             return Ok(Some(Adopted::Repointed));
         }
 

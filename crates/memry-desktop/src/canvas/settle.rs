@@ -64,18 +64,19 @@ impl Settled {
 
 impl CanvasService {
     /// Settles live `canvas` against its document `found` ([`CanvasService::locate`]), inside the
-    /// caller's writer call.
+    /// caller's writer call. Returns `Some(found)` when the document on disk was left untouched so
+    /// the caller can reuse it without reading the file a second time.
     pub(super) fn settle_in(
         &self,
         conn: &Connection,
         canvas: &Canvas,
         found: Found,
         now_ms: i64,
-    ) -> Result<Settled, CanvasError> {
+    ) -> Result<(Settled, Option<Found>), CanvasError> {
         let (path, document) = match found {
             Found::File { path, document } => (path, document),
-            Found::Outside => return Ok(Settled::Outside),
-            Found::None => return Ok(Settled::Missing),
+            Found::Outside => return Ok((Settled::Outside, Some(Found::Outside))),
+            Found::None => return Ok((Settled::Missing, Some(Found::None))),
         };
         let id = canvas.id.as_str();
         // Wherever the document is found: a move outside the app keeps its bytes.
@@ -86,7 +87,6 @@ impl CanvasService {
             .is_none_or(|row| row.sha256 != document.sha256);
         let record_changed = agreed.as_ref().and_then(|row| row.record_sha256.as_deref())
             != Some(record_sha256.as_str());
-        let on_disk = canonical_scene(&strip_file_meta(&document.text)).ok();
         let folder = folder_of_canvas_path(&path);
         let filed_elsewhere = agreed
             .as_ref()
@@ -101,22 +101,40 @@ impl CanvasService {
             record_sha256: Some(record_sha256),
         };
 
-        let settled = if on_disk.as_deref() == Some(canvas.scene.as_str()) {
+        // Fast path: neither the file bytes nor the record's scene changed since the last
+        // agreement, so skip parsing the document just to re-prove equality.
+        if !file_changed && !record_changed {
             let row = agree(document.sha256.clone(), record_sha256);
             if agreed.as_ref() != Some(&row) {
                 files::put(conn, id, &row, now_ms)?;
             }
-            Settled::InSync
+            if moved {
+                let edit = CanvasEdit {
+                    folder: refile,
+                    ..CanvasEdit::default()
+                };
+                canvas::update(conn, id, &edit, self.canvases.device_id(), now_ms)?;
+            }
+            return Ok((Settled::InSync, Some(Found::File { path, document })));
+        }
+
+        let on_disk = canonical_scene(&strip_file_meta(&document.text)).ok();
+        let (settled, kept) = if on_disk.as_deref() == Some(canvas.scene.as_str()) {
+            let row = agree(document.sha256.clone(), record_sha256);
+            if agreed.as_ref() != Some(&row) {
+                files::put(conn, id, &row, now_ms)?;
+            }
+            (Settled::InSync, Some(Found::File { path, document }))
         } else if !file_changed {
             let sha256 = self.write_record_scene(canvas, &path, &document.sha256)?;
             files::put(conn, id, &agree(sha256, record_sha256), now_ms)?;
-            Settled::FileWritten
+            (Settled::FileWritten, None)
         } else if let Some(scene) = on_disk {
             if record_changed {
                 let copy = self.conflict_copy(conn, canvas, &document, now_ms)?;
                 let sha256 = self.write_record_scene(canvas, &path, &document.sha256)?;
                 files::put(conn, id, &agree(sha256, record_sha256), now_ms)?;
-                Settled::ConflictCopy(Box::new(copy))
+                (Settled::ConflictCopy(Box::new(copy)), None)
             } else {
                 let edit = CanvasEdit {
                     scene: Some(&scene),
@@ -126,14 +144,14 @@ impl CanvasService {
                 canvas::update(conn, id, &edit, self.canvases.device_id(), now_ms)?;
                 let row = agree(document.sha256.clone(), files::scene_sha256(&scene));
                 files::put(conn, id, &row, now_ms)?;
-                return Ok(Settled::Absorbed);
+                return Ok((Settled::Absorbed, None));
             }
         } else {
             tracing::warn!(
                 scope = "CanvasReconcile",
                 "a canvas document is not a drawing; leaving it and its record as they are"
             );
-            return Ok(Settled::NotADrawing);
+            return Ok((Settled::NotADrawing, Some(Found::File { path, document })));
         };
         if moved {
             let edit = CanvasEdit {
@@ -142,7 +160,7 @@ impl CanvasService {
             };
             canvas::update(conn, id, &edit, self.canvases.device_id(), now_ms)?;
         }
-        Ok(settled)
+        Ok((settled, kept))
     }
 
     /// Indexes the edges of the conflict copy a settle made, if it made one.

@@ -238,6 +238,29 @@ pub fn apply_local_edit_in(
     merge_local_edit_in(tx, item_type, item_id, changes, now_ms, None)
 }
 
+/// [`apply_local_edit_in`] when the caller already parsed the live row's
+/// [`StoredPayload`], avoiding a second SQLite read and JSON parse.
+pub(crate) fn apply_local_edit_with_stored_in(
+    tx: &Connection,
+    item_type: &str,
+    item_id: &str,
+    stored: StoredPayload,
+    row_deleted_at: Option<i64>,
+    changes: &[(&str, Change)],
+    now_ms: i64,
+) -> Result<String, StorageError> {
+    if tx.is_autocommit() {
+        return Err(StorageError::Failed {
+            what: "a local edit must be merged in the same transaction as its outbox row \
+                   (FR-030, data-model §A.2, chapter 13 §13.2)"
+                .to_owned(),
+        });
+    }
+    journal_day_merge::note_local_edit(tx, item_type, item_id, stored.raw())?;
+    let deleted_at = shown_deleted_at(tx, item_type, item_id, row_deleted_at)?;
+    apply_merged_local_edit_in(tx, item_type, item_id, stored, changes, now_ms, deleted_at)
+}
+
 /// The local edit that decides whether the item is shown: a delete
 /// (`Some(deleted_at)`, already written to the row) or a re-create (`None`,
 /// the row's tombstone already cleared). Every other edit is
@@ -287,18 +310,31 @@ fn merge_local_edit_in(
     };
 
     let stored = StoredPayload::parse(&stored).map_err(refuse(item_type, item_id))?;
-    let mut merged = stored.merge(changes);
-    if item_type == "journal" {
+    apply_merged_local_edit_in(
+        conn, item_type, item_id, stored, changes, now_ms, deleted_at,
+    )
+}
+
+fn apply_merged_local_edit_in(
+    transaction: &Connection,
+    item_type: &str,
+    item_id: &str,
+    stored: StoredPayload,
+    changes: &[(&str, Change)],
+    now_ms: i64,
+    deleted_at: Option<i64>,
+) -> Result<String, StorageError> {
+    let (merged, merged_object) = if item_type == "journal" {
         // Chapter 06 §6.12.2: every journal edit restamps its unit clocks.
+        let merged = stored.merge(changes);
         let edited = StoredPayload::parse(&merged).map_err(refuse(item_type, item_id))?;
         let stamp = journal_merge::local_edit_changes(stored.object(), edited.object())?;
-        merged = edited.merge(&stamp);
-    }
-    let reparsed = StoredPayload::parse(&merged).map_err(refuse(item_type, item_id))?;
-    let view =
-        projectors::read(item_type, reparsed.object()).map_err(refuse(item_type, item_id))?;
+        edited.into_merged(&stamp)
+    } else {
+        stored.into_merged(changes)
+    };
+    let view = projectors::read(item_type, &merged_object).map_err(refuse(item_type, item_id))?;
 
-    let transaction = conn;
     transaction
         .execute(
             "UPDATE sync_items SET
