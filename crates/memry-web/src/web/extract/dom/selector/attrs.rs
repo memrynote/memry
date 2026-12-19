@@ -1,5 +1,7 @@
 //! Port of css-select 5.2.2 `attributes.js`: the attribute selector rules.
 
+use std::borrow::Cow;
+
 use super::parse::{AttributeAction, IgnoreCase};
 use crate::web::extract::utils::js::{is_js_whitespace, utf16_len, utf16_slice};
 
@@ -192,13 +194,13 @@ impl AttrRule {
 
 /// `new RegExp('(?:^|\\s)' + escape(value) + '(?:$|\\s)', ic ? 'i' : '').test(attr)`.
 fn contains_word(attr: &str, value: &str, ic: bool) -> bool {
-    let (attr, value) = if ic {
-        (attr.to_lowercase(), value.to_string())
+    let attr: Cow<'_, str> = if ic {
+        Cow::Owned(attr.to_lowercase())
     } else {
-        (attr.to_string(), value.to_string())
+        Cow::Borrowed(attr)
     };
     let mut from = 0usize;
-    while let Some(rel) = attr[from..].find(value.as_str()) {
+    while let Some(rel) = attr[from..].find(value) {
         let start = from + rel;
         let end = start + value.len();
         let before_ok = start == 0

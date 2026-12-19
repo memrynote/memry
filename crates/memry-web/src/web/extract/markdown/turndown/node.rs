@@ -96,7 +96,26 @@ impl Dom {
     }
 
     pub fn is_name(&self, id: NodeId, name: &str) -> bool {
-        self.node_name(id) == name
+        match &self.doc.node(id).kind {
+            NodeKind::Element(e) if e.svg => e.name == name,
+            NodeKind::Element(e) => e.name.eq_ignore_ascii_case(name),
+            NodeKind::Text(_) => name == "#text",
+            NodeKind::CData(_) => name == "#cdata-section",
+            NodeKind::Comment(_) => name == "#comment",
+            NodeKind::Document => name == "#document",
+            NodeKind::Fragment => name == "#document-fragment",
+            NodeKind::Doctype(d) => d.name == name,
+        }
+    }
+
+    pub fn is_lower_name_in(&self, id: NodeId, names: &[&str]) -> bool {
+        match &self.doc.node(id).kind {
+            NodeKind::Element(e) if !e.svg => names.iter().any(|n| e.name.eq_ignore_ascii_case(n)),
+            _ => {
+                let lower = self.lower_name(id);
+                names.contains(&lower.as_str())
+            }
+        }
     }
 
     pub fn is_element(&self, id: NodeId) -> bool {
@@ -137,7 +156,25 @@ impl Dom {
 
     /// `root.querySelector('a, b')` for type selectors.
     pub fn query_name(&self, root: NodeId, names: &[&str]) -> Option<NodeId> {
-        self.query_names(root, names).into_iter().next()
+        let mut stack: Vec<NodeId> = Vec::new();
+        let mut child = self.doc.last_child(root);
+        while let Some(c) = child {
+            stack.push(c);
+            child = self.doc.previous_sibling(c);
+        }
+        while let Some(node) = stack.pop() {
+            if let Some(e) = self.doc.element(node)
+                && names.contains(&e.name.as_str())
+            {
+                return Some(node);
+            }
+            let mut c = self.doc.last_child(node);
+            while let Some(child_id) = c {
+                stack.push(child_id);
+                c = self.doc.previous_sibling(child_id);
+            }
+        }
+        None
     }
 
     /// `root.querySelectorAll('.name')`: zest's `~=` on the raw `class` value, which separates
@@ -186,19 +223,77 @@ impl Dom {
         if context.svg {
             return false;
         }
-        self.doc.descendants(id).into_iter().any(|d| {
-            self.doc
-                .element(d)
-                .is_some_and(|e| !e.svg && tags.iter().any(|t| e.name == t.to_ascii_lowercase()))
-        })
+        let mut stack: Vec<NodeId> = Vec::new();
+        let mut child = self.doc.last_child(id);
+        while let Some(c) = child {
+            stack.push(c);
+            child = self.doc.previous_sibling(c);
+        }
+        while let Some(node) = stack.pop() {
+            if let Some(e) = self.doc.element(node)
+                && !e.svg
+                && tags.iter().any(|t| e.name.eq_ignore_ascii_case(t))
+            {
+                return true;
+            }
+            let mut c = self.doc.last_child(node);
+            while let Some(child_id) = c {
+                stack.push(child_id);
+                c = self.doc.previous_sibling(child_id);
+            }
+        }
+        false
+    }
+
+    fn is_upper_name_in(&self, id: NodeId, tags: &[&str]) -> bool {
+        match &self.doc.node(id).kind {
+            NodeKind::Element(e) if !e.svg => tags.iter().any(|t| e.name.eq_ignore_ascii_case(t)),
+            NodeKind::Element(e) => tags.contains(&e.name.as_str()),
+            _ => false,
+        }
+    }
+
+    fn is_all_whitespace_text(&self, id: NodeId) -> bool {
+        match &self.doc.node(id).kind {
+            NodeKind::Text(t) | NodeKind::Comment(t) | NodeKind::CData(t) => {
+                t.chars().all(is_js_whitespace)
+            }
+            NodeKind::Element(_) => {
+                let mut stack: Vec<NodeId> = Vec::new();
+                let mut child = self.doc.last_child(id);
+                while let Some(c) = child {
+                    stack.push(c);
+                    child = self.doc.previous_sibling(c);
+                }
+                while let Some(node) = stack.pop() {
+                    match &self.doc.node(node).kind {
+                        NodeKind::Text(t) | NodeKind::CData(t) => {
+                            if !t.chars().all(is_js_whitespace) {
+                                return false;
+                            }
+                        }
+                        NodeKind::Element(_) => {
+                            let mut c = self.doc.last_child(node);
+                            while let Some(child_id) = c {
+                                stack.push(child_id);
+                                c = self.doc.previous_sibling(child_id);
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+                true
+            }
+            _ => true,
+        }
     }
 
     pub fn is_block(&self, id: NodeId) -> bool {
-        BLOCK_ELEMENTS.contains(&self.node_name(id).as_str())
+        self.is_upper_name_in(id, BLOCK_ELEMENTS)
     }
 
     fn is_void(&self, id: NodeId) -> bool {
-        VOID_ELEMENTS.contains(&self.node_name(id).as_str())
+        self.is_upper_name_in(id, VOID_ELEMENTS)
     }
 
     pub fn is_void_node(&self, id: NodeId) -> bool {
@@ -207,8 +302,8 @@ impl Dom {
 
     fn is_blank(&self, id: NodeId) -> bool {
         !self.is_void(id)
-            && !MEANINGFUL_WHEN_BLANK.contains(&self.node_name(id).as_str())
-            && self.text(id).chars().all(is_js_whitespace)
+            && !self.is_upper_name_in(id, MEANINGFUL_WHEN_BLANK)
+            && self.is_all_whitespace_text(id)
             && !self.has_any(id, VOID_ELEMENTS)
             && !self.has_any(id, MEANINGFUL_WHEN_BLANK)
     }

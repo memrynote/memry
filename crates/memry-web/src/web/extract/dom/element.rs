@@ -58,7 +58,14 @@ impl Document {
         let element = self.element(id)?;
         if name == "class" {
             return Some(match element.attrs.iter().find(|a| a.name == "class") {
-                Some(attr) => Cow::Owned(class_tokens(&attr.value).join(" ")),
+                Some(attr) => {
+                    let trimmed = attr.value.trim_matches(is_js_whitespace);
+                    if trimmed.is_empty() || !trimmed.chars().any(is_js_whitespace) {
+                        Cow::Borrowed(trimmed)
+                    } else {
+                        Cow::Owned(class_tokens(trimmed).join(" "))
+                    }
+                }
                 None => Cow::Borrowed(""),
             });
         }
@@ -192,21 +199,31 @@ impl Document {
     /// `getElementsByTagName(tag)`: matches the stored name or its upper-cased form, so both
     /// `div` and `DIV` work and `*` matches nothing.
     pub fn get_elements_by_tag_name(&self, root: NodeId, tag: &str) -> Vec<NodeId> {
-        self.descendants(root)
-            .into_iter()
-            .filter(|&n| {
-                self.element(n)
-                    .is_some_and(|e| e.name == tag || e.name.to_uppercase() == tag)
-            })
-            .collect()
+        let mut out = Vec::new();
+        let has_upper_or_non_ascii = tag.bytes().any(|b| b >= 0x80 || b.is_ascii_uppercase());
+        self.walk(root, false, &mut |n| {
+            if let Some(e) = self.element(n)
+                && (e.name == tag || (has_upper_or_non_ascii && e.name.to_uppercase() == tag))
+            {
+                out.push(n);
+            }
+        });
+        out
     }
 
     /// `getElementById(id)` on a document or fragment. `element.id` is `""` for an element
     /// without one, so an empty `id` finds the first element.
     pub fn get_element_by_id(&self, root: NodeId, id: &str) -> Option<NodeId> {
-        self.descendants(root)
-            .into_iter()
-            .find(|&n| self.is_element(n) && self.id_attr(n) == id)
+        let mut found = None;
+        self.walk_until(root, false, &mut |n| {
+            if self.is_element(n) && self.id_attr(n) == id {
+                found = Some(n);
+                true
+            } else {
+                false
+            }
+        });
+        found
     }
 
     /// `textContent`: `None` for documents, fragments and doctypes, which linkedom gives `null`.

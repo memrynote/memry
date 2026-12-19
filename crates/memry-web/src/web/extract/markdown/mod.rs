@@ -26,6 +26,9 @@ static EXTRA_NEWLINES: LazyLock<Regex> =
 /// `markdown.replace(/\n*(?<!!)\[]\([^)]+\)\n*/g, '')`: an empty link and the newlines around
 /// it. The lookbehind only bites when no newline precedes the `[`, so a `![](x)` image stays.
 fn remove_empty_links(markdown: &str) -> String {
+    if !markdown.contains("[](") {
+        return markdown.to_string();
+    }
     let chars: Vec<char> = markdown.chars().collect();
     let mut out = String::with_capacity(markdown.len());
     let mut i = 0;
@@ -67,6 +70,9 @@ fn empty_link_end(chars: &[char], at: usize) -> Option<usize> {
 
 /// `markdown.replace(/!(?=!\[|\[!\[)/g, '! ')`: a space between `!` and image syntax.
 fn space_before_images(markdown: &str) -> String {
+    if !markdown.contains("!![") && !markdown.contains("![![") {
+        return markdown.to_string();
+    }
     let mut out = String::with_capacity(markdown.len());
     for (i, c) in markdown.char_indices() {
         out.push(c);
@@ -82,7 +88,15 @@ fn space_before_images(markdown: &str) -> String {
 /// ([`ExtractError::TooLarge`]); every other failure becomes JS's partial-conversion notice.
 pub fn create_markdown_content(content: &str) -> Result<String, ExtractError> {
     // <wbr> hints are invisible in browsers but would insert spaces during conversion.
-    let content = WBR.replace_all(content, "");
+    let content = if content
+        .as_bytes()
+        .windows(4)
+        .any(|w| w.eq_ignore_ascii_case(b"<wbr"))
+    {
+        WBR.replace_all(content, "")
+    } else {
+        std::borrow::Cow::Borrowed(content)
+    };
     let mut markdown = match turndown::turndown(&content) {
         Ok(markdown) => markdown,
         Err(error @ ExtractError::TooLarge(_)) => return Err(error),
@@ -100,6 +114,10 @@ pub fn create_markdown_content(content: &str) -> Result<String, ExtractError> {
     }
     let markdown = remove_empty_links(&markdown);
     let markdown = space_before_images(&markdown);
-    let markdown = EXTRA_NEWLINES.replace_all(&markdown, "\n\n");
+    let markdown = if markdown.contains("\n\n\n") {
+        EXTRA_NEWLINES.replace_all(&markdown, "\n\n")
+    } else {
+        std::borrow::Cow::Borrowed(markdown.as_str())
+    };
     Ok(trim(&markdown).to_string())
 }

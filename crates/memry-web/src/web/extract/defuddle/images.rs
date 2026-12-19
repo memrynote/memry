@@ -2,7 +2,7 @@
 //! promotion before the scripts go, duplicate removal after URLs are resolved, and the cover
 //! image that the metadata already holds.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::sync::LazyLock;
 
 use regex::Regex;
@@ -19,6 +19,19 @@ fn attr(doc: &Document, el: NodeId, name: &str) -> String {
 
 fn is_real_src(src: &str) -> bool {
     !src.is_empty() && !src.starts_with("data:")
+}
+
+fn has_ancestor_tag(doc: &Document, el: NodeId, tags: &[&str]) -> bool {
+    let mut cur = Some(el);
+    while let Some(node) = cur {
+        if let Some(name) = doc.local_name(node)
+            && tags.iter().any(|t| name.eq_ignore_ascii_case(t))
+        {
+            return true;
+        }
+        cur = doc.parent_element(node);
+    }
+    false
 }
 
 /// `_normalizeAttributes(body)`: React SSR writes `srcSet`, which linkedom keeps verbatim.
@@ -38,6 +51,7 @@ pub(super) fn resolve_noscript_images(
     doc: &mut Document,
     body: NodeId,
 ) -> Result<(), ExtractError> {
+    let mut lazy_imgs_of: HashMap<NodeId, HashMap<String, VecDeque<NodeId>>> = HashMap::new();
     for noscript in doc.query_selector_all(body, "noscript")? {
         let mut noscript_img = doc.query_selector(noscript, "img")?;
         if noscript_img.is_none() {
@@ -65,25 +79,36 @@ pub(super) fn resolve_noscript_images(
             continue;
         };
 
+        // A non-empty alt text must match, or unrelated images would be swapped.
         let mut matched = false;
-        for img in doc.query_selector_all(parent, ":scope > img")? {
-            if !attr(doc, img, "src").starts_with("data:") {
-                continue;
+        if let Some(alt) = alt.as_deref().filter(|a| !a.is_empty()) {
+            let by_alt = lazy_imgs_of.entry(parent).or_insert_with(|| {
+                let mut map: HashMap<String, VecDeque<NodeId>> = HashMap::new();
+                let mut child = doc.first_child(parent);
+                while let Some(c) = child {
+                    if doc
+                        .local_name(c)
+                        .is_some_and(|n| n.eq_ignore_ascii_case("img"))
+                        && doc
+                            .get_attribute(c, "src")
+                            .is_some_and(|s| s.starts_with("data:"))
+                        && let Some(img_alt) = doc.get_attribute(c, "alt")
+                        && !img_alt.is_empty()
+                    {
+                        map.entry(img_alt.into_owned()).or_default().push_back(c);
+                    }
+                    child = doc.next_sibling(c);
+                }
+                map
+            });
+            if let Some(img) = by_alt.get_mut(alt).and_then(VecDeque::pop_front) {
+                doc.set_attribute(img, "src", &real_src);
+                let srcset = attr(doc, noscript_img, "srcset");
+                if !srcset.is_empty() {
+                    doc.set_attribute(img, "srcset", &srcset);
+                }
+                matched = true;
             }
-            // A non-empty alt text must match, or unrelated images would be swapped.
-            let Some(alt) = alt.as_deref().filter(|a| !a.is_empty()) else {
-                continue;
-            };
-            if doc.get_attribute(img, "alt").as_deref() != Some(alt) {
-                continue;
-            }
-            doc.set_attribute(img, "src", &real_src);
-            let srcset = attr(doc, noscript_img, "srcset");
-            if !srcset.is_empty() {
-                doc.set_attribute(img, "srcset", &srcset);
-            }
-            matched = true;
-            break;
         }
 
         // No sibling to fix: promote the noscript image, but only in a lazy-loading wrapper
@@ -92,7 +117,7 @@ pub(super) fn resolve_noscript_images(
             let container = doc.closest(noscript, "figure")?.unwrap_or(parent);
             let mut has_real = false;
             for img in doc.query_selector_all(container, "img")? {
-                if doc.closest(img, "noscript")?.is_some() {
+                if has_ancestor_tag(doc, img, &["noscript"]) {
                     continue;
                 }
                 if is_real_src(&attr(doc, img, "src")) {
@@ -216,7 +241,7 @@ pub(super) fn deduplicate_images(doc: &mut Document, body: NodeId) -> Result<(),
     for figure in doc.query_selector_all(body, "figure")? {
         let mut figure_imgs = Vec::new();
         for img in doc.query_selector_all(figure, "img")? {
-            if doc.closest(img, "noscript")?.is_none() && doc.parent_element(img).is_some() {
+            if !has_ancestor_tag(doc, img, &["noscript"]) && doc.parent_element(img).is_some() {
                 figure_imgs.push(img);
             }
         }
@@ -258,9 +283,7 @@ pub(super) fn deduplicate_images(doc: &mut Document, body: NodeId) -> Result<(),
     let imgs = doc.query_selector_all(body, "img")?;
     for i in 0..imgs.len().saturating_sub(1) {
         let img = imgs[i];
-        if doc.parent_element(img).is_none()
-            || doc.closest(img, "noscript")?.is_some()
-            || doc.closest(img, "figure")?.is_some()
+        if doc.parent_element(img).is_none() || has_ancestor_tag(doc, img, &["noscript", "figure"])
         {
             continue;
         }
@@ -271,8 +294,7 @@ pub(super) fn deduplicate_images(doc: &mut Document, body: NodeId) -> Result<(),
         }
         let other = imgs[i + 1];
         if doc.parent_element(other).is_none()
-            || doc.closest(other, "noscript")?.is_some()
-            || doc.closest(other, "figure")?.is_some()
+            || has_ancestor_tag(doc, other, &["noscript", "figure"])
             || trim(&attr(doc, other, "alt")) != alt
         {
             continue;
@@ -293,7 +315,7 @@ pub(super) fn deduplicate_images(doc: &mut Document, body: NodeId) -> Result<(),
         let Some(parent) = doc.parent_element(img) else {
             continue;
         };
-        if doc.closest(img, "a, figure, noscript")?.is_some() {
+        if has_ancestor_tag(doc, img, &["a", "figure", "noscript"]) {
             continue;
         }
         let src = attr(doc, img, "src");

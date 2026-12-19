@@ -24,41 +24,34 @@ static HIDDEN_STYLE: LazyLock<Regex> = LazyLock::new(|| {
 pub fn remove_hidden_elements(doc: &mut Document, root: NodeId) -> Result<(), ExtractError> {
     let mut to_remove: Vec<NodeId> = Vec::new();
     for element in doc.query_selector_all(root, "*")? {
+        let mut is_hidden = doc
+            .get_attribute(element, "style")
+            .is_some_and(|style| !style.is_empty() && HIDDEN_STYLE.is_match(&style));
+        if !is_hidden
+            && let Some(class_name) = doc.get_attribute(element, "class")
+            && !class_name.is_empty()
+            && !has_responsive_show_class(&class_name)
+        {
+            is_hidden = class_name.split(is_js_whitespace).any(|token| {
+                // Tailwind arbitrary variants contain "[" and are conditional, not unconditional.
+                let exact = token == "hidden" || token == "invisible";
+                let variant = !token.contains('[')
+                    && (token.ends_with(":hidden") || token.ends_with(":invisible"));
+                exact || variant
+            });
+        }
+        if !is_hidden {
+            continue;
+        }
         // Wikipedia wraps MathML in display:none spans; math extraction needs them.
-        if doc
-            .query_selector(element, "math, [data-mathml], .katex-mathml")?
-            .is_some()
-            || doc.tag_name(element).as_deref() == Some("MATH")
+        if doc.tag_name(element).as_deref() == Some("MATH")
+            || doc
+                .query_selector(element, "math, [data-mathml], .katex-mathml")?
+                .is_some()
         {
             continue;
         }
-        if let Some(style) = doc.get_attribute(element, "style")
-            && !style.is_empty()
-            && HIDDEN_STYLE.is_match(&style)
-        {
-            to_remove.push(element);
-            continue;
-        }
-        let class_name = doc
-            .get_attribute(element, "class")
-            .map(|c| c.into_owned())
-            .unwrap_or_default();
-        if class_name.is_empty() {
-            continue;
-        }
-        if has_responsive_show_class(&class_name) {
-            continue;
-        }
-        for token in class_name.split(is_js_whitespace) {
-            // Tailwind arbitrary variants contain "[" and are conditional, not unconditional.
-            let exact = token == "hidden" || token == "invisible";
-            let variant = !token.contains('[')
-                && (token.ends_with(":hidden") || token.ends_with(":invisible"));
-            if exact || variant {
-                to_remove.push(element);
-                break;
-            }
-        }
+        to_remove.push(element);
     }
     for element in to_remove {
         doc.remove(element);

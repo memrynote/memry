@@ -1,6 +1,8 @@
 //! Finding the content element (`findMainContent` and its helpers, `dist/defuddle.js:979-1170`),
 //! the schema.org text lookup and the selector Defuddle builds for a retry.
 
+use std::sync::LazyLock;
+
 use crate::web::extract::constants::{
     BLOCK_ELEMENTS_SELECTOR, ENTRY_POINT_ELEMENTS, HIDDEN_EXACT_SKIP_SELECTOR,
 };
@@ -37,17 +39,22 @@ impl Defuddle {
         &mut self,
         root: NodeId,
     ) -> Result<Option<NodeId>, ExtractError> {
+        static ENTRY_POINT_JOINED: LazyLock<String> =
+            LazyLock::new(|| ENTRY_POINT_ELEMENTS.join(", "));
         let doc = &self.doc;
+        let matched = doc.query_selector_all(root, &ENTRY_POINT_JOINED)?;
         let mut candidates: Vec<Candidate> = Vec::new();
         for (index, selector) in ENTRY_POINT_ELEMENTS.iter().enumerate() {
-            for element in doc.query_selector_all(root, selector)? {
-                // Earlier selectors rank higher, then the content analysis adds its score.
-                let base = ((ENTRY_POINT_ELEMENTS.len() - index) * 40) as f64;
-                candidates.push(Candidate {
-                    element,
-                    score: base + score_element(doc, element)?,
-                    selector_index: index,
-                });
+            for &element in &matched {
+                if doc.matches(element, selector)? {
+                    // Earlier selectors rank higher, then the content analysis adds its score.
+                    let base = ((ENTRY_POINT_ELEMENTS.len() - index) * 40) as f64;
+                    candidates.push(Candidate {
+                        element,
+                        score: base + score_element(doc, element)?,
+                        selector_index: index,
+                    });
+                }
             }
         }
         if candidates.is_empty() {

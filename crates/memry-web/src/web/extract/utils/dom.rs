@@ -13,7 +13,17 @@ pub fn tag_lower(doc: &Document, el: NodeId) -> String {
 /// `isSVGElement(el)` of `dist/utils.js`: inside an `<svg>` (or one itself), or an SVG-namespace
 /// element.
 pub fn is_svg_element(doc: &Document, el: NodeId) -> Result<bool, ExtractError> {
-    Ok(doc.closest(el, "svg")?.is_some() || doc.element(el).is_some_and(|e| e.svg))
+    let mut cur = Some(el);
+    while let Some(c) = cur {
+        if doc
+            .element(c)
+            .is_some_and(|e| e.svg || e.name.eq_ignore_ascii_case("svg"))
+        {
+            return Ok(true);
+        }
+        cur = doc.parent_element(c);
+    }
+    Ok(false)
 }
 
 /// `transferContent(source, target)`: empties `target`, then moves every child of `source` into
@@ -119,6 +129,45 @@ pub fn document_title(doc: &mut Document, root: NodeId) -> String {
         .first()
         .and_then(|&t| doc.text_content(t))
         .unwrap_or_default()
+}
+
+/// Counts `<p>`, `<img>`, `<table>` descendants and total UTF-16 length of text inside `<a>`
+/// descendants in one tree walk.
+pub fn collect_element_stats(doc: &Document, root: NodeId) -> (usize, usize, usize, usize) {
+    let (mut p, mut img, mut table, mut link_utf16) = (0usize, 0usize, 0usize, 0usize);
+    let mut stack: Vec<(NodeId, usize)> = Vec::new();
+    let mut child = doc.last_child(root);
+    while let Some(c) = child {
+        stack.push((c, 0));
+        child = doc.previous_sibling(c);
+    }
+    while let Some((node, link_depth)) = stack.pop() {
+        match &doc.node(node).kind {
+            crate::web::extract::dom::node::NodeKind::Element(el) => {
+                let mut next_depth = link_depth;
+                match el.name.as_str() {
+                    "p" => p += 1,
+                    "img" => img += 1,
+                    "table" => table += 1,
+                    "a" => next_depth += 1,
+                    _ => {}
+                }
+                let mut c = doc.last_child(node);
+                while let Some(child_id) = c {
+                    stack.push((child_id, next_depth));
+                    c = doc.previous_sibling(child_id);
+                }
+            }
+            crate::web::extract::dom::node::NodeKind::Text(t)
+            | crate::web::extract::dom::node::NodeKind::CData(t)
+                if link_depth > 0 =>
+            {
+                link_utf16 += link_depth * crate::web::extract::utils::js::utf16_len(t);
+            }
+            _ => {}
+        }
+    }
+    (p, img, table, link_utf16)
 }
 
 #[cfg(test)]

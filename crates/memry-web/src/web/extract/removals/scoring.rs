@@ -10,6 +10,7 @@ use crate::web::extract::constants::{
 };
 use crate::web::extract::dom::{Document, NodeId};
 use crate::web::extract::error::ExtractError;
+use crate::web::extract::utils::dom::collect_element_stats;
 use crate::web::extract::utils::js::{WS, WS_BODY, parse_int, to_lower, trim, utf16_len};
 use crate::web::extract::utils::text::count_words;
 
@@ -236,13 +237,13 @@ pub fn score_element(doc: &Document, element: NodeId) -> Result<f64, ExtractErro
     let text = text_of(doc, element);
     let words = count_words(&text);
     let mut score = words as f64;
+    let (p_count, img_count, table_count, link_text_utf16) = collect_element_stats(doc, element);
 
-    score += (count_tag(doc, element, "p") * 10) as f64;
+    score += (p_count * 10) as f64;
     score += commas(&text);
 
     // Penalize high image density.
-    let images = count_tag(doc, element, "img");
-    let image_density = images as f64 / words.max(1) as f64;
+    let image_density = img_count as f64 / words.max(1) as f64;
     score -= image_density * 3.0;
 
     let style = attr_or_empty(doc, element, "style");
@@ -279,7 +280,7 @@ pub fn score_element(doc: &Document, element: NodeId) -> Result<f64, ExtractErro
         score += 10.0;
     }
 
-    score -= (count_tag(doc, element, "table") * 5) as f64;
+    score -= (table_count * 5) as f64;
 
     if doc.tag_name(element).as_deref() == Some("TD")
         && let Some(table) = doc.closest(element, "table")?
@@ -305,12 +306,8 @@ pub fn score_element(doc: &Document, element: NodeId) -> Result<f64, ExtractErro
     }
 
     // Link density scales the score down, capped at half.
-    let mut link_text_length = 0usize;
-    for link in doc.get_elements_by_tag_name(element, "a") {
-        link_text_length += utf16_len(&text_of(doc, link));
-    }
     let text_length = utf16_len(&text).max(1);
-    let link_density = (link_text_length as f64 / text_length as f64).min(0.5);
+    let link_density = (link_text_utf16 as f64 / text_length as f64).min(0.5);
     score *= 1.0 - link_density;
     Ok(score)
 }

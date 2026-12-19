@@ -14,6 +14,37 @@ use crate::web::extract::utils::js::{is_js_whitespace, to_lower, trim};
 
 const HEADING_SELECTOR: &str = "h1, h2, h3, h4, h5, h6";
 
+fn has_code_ancestor(doc: &Document, el: NodeId) -> bool {
+    let mut cur = Some(el);
+    while let Some(node) = cur {
+        if doc
+            .local_name(node)
+            .is_some_and(|n| n.eq_ignore_ascii_case("code") || n.eq_ignore_ascii_case("pre"))
+        {
+            return true;
+        }
+        cur = doc.parent_element(node);
+    }
+    false
+}
+
+fn has_defuddle_or_code_ancestor(doc: &Document, el: NodeId) -> bool {
+    let mut cur = Some(el);
+    while let Some(node) = cur {
+        if doc.has_attribute(node, "data-defuddle") {
+            return true;
+        }
+        if doc
+            .local_name(node)
+            .is_some_and(|n| n.eq_ignore_ascii_case("code") || n.eq_ignore_ascii_case("pre"))
+        {
+            return true;
+        }
+        cur = doc.parent_element(node);
+    }
+    false
+}
+
 /// `removeBySelector(doc, debug, removeExact, removePartial, mainContent, _, skipHiddenExact)`.
 pub fn remove_by_selector(
     doc: &mut Document,
@@ -42,7 +73,7 @@ pub fn remove_by_selector(
                 }
             }
             // Syntax highlighting spans.
-            if doc.closest(el, "pre, code")?.is_some() {
+            if has_code_ancestor(doc, el) {
                 continue;
             }
             // "hidden sm:flex": visible at some breakpoints.
@@ -69,20 +100,15 @@ pub fn remove_by_selector(
             if !seen.insert(el) || marked.contains(&el) {
                 continue;
             }
-            if doc.closest(el, "[data-defuddle]")?.is_some() {
-                continue;
-            }
             // Code: class names there name a language or a syntax token, not page structure.
-            let tag = doc.tag_name(el).unwrap_or_default();
-            if tag == "CODE"
-                || tag == "PRE"
-                || doc.query_selector(el, "pre")?.is_some()
-                || doc.closest(el, "code, pre")?.is_some()
-            {
+            if has_defuddle_or_code_ancestor(doc, el) {
                 continue;
             }
             // Heading ids are auto-slugs and data-testid values cause false positives.
-            let is_heading = matches!(tag.as_bytes(), [b'H', b'1'..=b'6']);
+            let is_heading = doc.local_name(el).is_some_and(|n| {
+                let b = n.as_bytes();
+                b.len() == 2 && b[0].eq_ignore_ascii_case(&b'h') && (b'1'..=b'6').contains(&b[1])
+            });
             let attr = |name: &str| doc.get_attribute(el, name).unwrap_or_default().into_owned();
             let attrs = if is_heading {
                 doc.class_name(el)
@@ -123,7 +149,10 @@ pub fn remove_by_selector(
             } else {
                 partial_selectors_anchored_match(&id)
             };
-            if (attrs_match || id_match) && marked.insert(el) {
+            if (attrs_match || id_match)
+                && doc.query_selector(el, "pre")?.is_none()
+                && marked.insert(el)
+            {
                 to_remove.push(el);
             }
         }

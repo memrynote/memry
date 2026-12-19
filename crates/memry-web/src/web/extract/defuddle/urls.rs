@@ -24,10 +24,6 @@ static SRCSET_ENTRY: LazyLock<Regex> = LazyLock::new(|| {
     ))
     .expect("static pattern")
 });
-static LEADING_QUOTES: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r#"^\\?["']+"#).expect("static pattern"));
-static TRAILING_QUOTES: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r#"\\?["']+$"#).expect("static pattern"));
 
 /// `_stripUnsafeElements(body)`: dangerous elements, event handlers, `srcdoc` and dangerous
 /// URIs. Iframes stay (their attributes are cleaned here); math scripts stay for LaTeX.
@@ -65,28 +61,44 @@ pub(super) fn strip_unsafe_elements(
     Ok(())
 }
 
+/// Strips `^\\?["']+` and `\\?["']+$` without running regexes on the common unquoted case.
+fn strip_url_quotes(s: &str) -> &str {
+    let mut s = s;
+    if let Some(after_bs) = s.strip_prefix('\\') {
+        if after_bs.starts_with(['"', '\'']) {
+            s = after_bs.trim_start_matches(['"', '\'']);
+        }
+    } else if s.starts_with(['"', '\'']) {
+        s = s.trim_start_matches(['"', '\'']);
+    }
+    if s.ends_with(['"', '\'']) {
+        let trimmed = s.trim_end_matches(['"', '\'']);
+        s = trimmed.strip_suffix('\\').unwrap_or(trimmed);
+    }
+    s
+}
+
 /// The `resolve` closure of `resolveRelativeUrls`.
-fn resolve(url: &str, base: &str) -> String {
+fn resolve(url: &str, base: Option<&Url>) -> String {
     let trimmed = trim(url);
-    let leading = LEADING_QUOTES.replace(trimmed, "");
-    let normalized = TRAILING_QUOTES.replace(&leading, "").into_owned();
+    let normalized = strip_url_quotes(trimmed);
     // Fragment-only hrefs point into the same document.
     if normalized.starts_with('#') {
-        return normalized;
+        return normalized.to_string();
     }
-    match Url::parse(base).and_then(|b| b.join(&normalized)) {
-        Ok(resolved) => resolved.to_string(),
-        Err(_) => {
+    match base.and_then(|b| b.join(normalized).ok()) {
+        Some(resolved) => resolved.to_string(),
+        None => {
             if normalized.is_empty() {
                 url.to_string()
             } else {
-                normalized
+                normalized.to_string()
             }
         }
     }
 }
 
-fn resolve_srcset(srcset: &str, base: &str) -> String {
+fn resolve_srcset(srcset: &str, base: Option<&Url>) -> String {
     let mut entries = Vec::new();
     let mut last_end = 0;
     for entry in SRCSET_ENTRY.captures_iter(srcset) {
@@ -124,7 +136,7 @@ impl Defuddle {
         if self.url.is_empty() {
             return Ok(());
         }
-        let mut base = self.url.clone();
+        let mut base = Url::parse(&self.url).ok();
         if let Some(base_el) = self.doc.query_selector(self.root, "base[href]")? {
             let href = self
                 .doc
@@ -132,31 +144,26 @@ impl Defuddle {
                 .map(|v| v.into_owned())
                 .unwrap_or_default();
             if !href.is_empty()
-                && let Ok(joined) = Url::parse(&self.url).and_then(|b| b.join(&href))
+                && let Some(joined) = base.as_ref().and_then(|b| b.join(&href).ok())
             {
-                base = joined.to_string();
+                base = Some(joined);
             }
         }
-        for (selector, name) in [("[href]", "href"), ("[src]", "src")] {
-            for el in self.doc.query_selector_all(element, selector)? {
+        let base_ref = base.as_ref();
+        for el in self
+            .doc
+            .query_selector_all(element, "[href], [src], [srcset], [poster]")?
+        {
+            for name in ["href", "src", "poster"] {
                 let value = self.doc.get_attribute(el, name).map(|v| v.into_owned());
                 if let Some(value) = value.filter(|v| !v.is_empty()) {
-                    self.doc.set_attribute(el, name, &resolve(&value, &base));
+                    self.doc.set_attribute(el, name, &resolve(&value, base_ref));
                 }
             }
-        }
-        for el in self.doc.query_selector_all(element, "[srcset]")? {
-            let value = self.doc.get_attribute(el, "srcset").map(|v| v.into_owned());
-            if let Some(value) = value.filter(|v| !v.is_empty()) {
+            let srcset = self.doc.get_attribute(el, "srcset").map(|v| v.into_owned());
+            if let Some(value) = srcset.filter(|v| !v.is_empty()) {
                 self.doc
-                    .set_attribute(el, "srcset", &resolve_srcset(&value, &base));
-            }
-        }
-        for el in self.doc.query_selector_all(element, "[poster]")? {
-            let value = self.doc.get_attribute(el, "poster").map(|v| v.into_owned());
-            if let Some(value) = value.filter(|v| !v.is_empty()) {
-                self.doc
-                    .set_attribute(el, "poster", &resolve(&value, &base));
+                    .set_attribute(el, "srcset", &resolve_srcset(&value, base_ref));
             }
         }
         Ok(())
@@ -194,7 +201,8 @@ mod tests {
 
     #[test]
     fn resolves_like_new_url() {
-        let base = "https://a.com/dir/page";
+        let base = Url::parse("https://a.com/dir/page").ok();
+        let base = base.as_ref();
         assert_eq!(resolve("img.png", base), "https://a.com/dir/img.png");
         assert_eq!(resolve("#top", base), "#top");
         assert_eq!(resolve("\\\"mailto:x@y.z\\\"", base), "mailto:x@y.z");
@@ -204,7 +212,8 @@ mod tests {
 
     #[test]
     fn srcset_entries_end_at_descriptors() {
-        let base = "https://a.com/";
+        let base = Url::parse("https://a.com/").ok();
+        let base = base.as_ref();
         assert_eq!(
             resolve_srcset("a.jpg 1x, /b,w_2/c.jpg 2x", base),
             "https://a.com/a.jpg 1x, https://a.com/b,w_2/c.jpg 2x"

@@ -496,26 +496,39 @@ impl Document {
     /// `parent.normalize()`: merges adjacent text nodes and drops empty ones.
     pub fn normalize(&mut self, parent: NodeId) {
         for id in self.descendants(parent) {
-            if !matches!(self.node(id).kind, NodeKind::Text(_)) {
-                continue;
+            self.normalize_text_node(id);
+        }
+    }
+
+    /// Merges adjacent direct text children of `parent` and drops empty ones.
+    pub fn normalize_children(&mut self, parent: NodeId) {
+        let mut next = self.first_child(parent);
+        while let Some(id) = next {
+            next = self.next_sibling(id);
+            self.normalize_text_node(id);
+        }
+    }
+
+    fn normalize_text_node(&mut self, id: NodeId) {
+        if !matches!(self.node(id).kind, NodeKind::Text(_)) {
+            return;
+        }
+        let empty = matches!(&self.node(id).kind, NodeKind::Text(t) if t.is_empty());
+        if empty {
+            self.remove(id);
+            return;
+        }
+        if let Some(prev) = self.node(id).prev
+            && matches!(self.node(prev).kind, NodeKind::Text(_))
+        {
+            let tail = match &self.node(id).kind {
+                NodeKind::Text(t) => t.clone(),
+                _ => unreachable!("checked above"),
+            };
+            if let NodeKind::Text(t) = &mut self.node_mut(prev).kind {
+                t.push_str(&tail);
             }
-            let empty = matches!(&self.node(id).kind, NodeKind::Text(t) if t.is_empty());
-            if empty {
-                self.remove(id);
-                continue;
-            }
-            if let Some(prev) = self.node(id).prev
-                && matches!(self.node(prev).kind, NodeKind::Text(_))
-            {
-                let tail = match &self.node(id).kind {
-                    NodeKind::Text(t) => t.clone(),
-                    _ => unreachable!("checked above"),
-                };
-                if let NodeKind::Text(t) = &mut self.node_mut(prev).kind {
-                    t.push_str(&tail);
-                }
-                self.remove(id);
-            }
+            self.remove(id);
         }
     }
 }
