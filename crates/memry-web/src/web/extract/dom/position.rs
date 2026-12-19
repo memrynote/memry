@@ -24,20 +24,6 @@ impl Document {
         count
     }
 
-    /// `node.childNodes.indexOf(child)` for a child of `node`.
-    fn child_index(&self, node: NodeId, child: NodeId) -> Option<usize> {
-        let mut index = 0;
-        let mut next = self.first_child(node);
-        while let Some(c) = next {
-            if c == child {
-                return Some(index);
-            }
-            index += 1;
-            next = self.next_sibling(c);
-        }
-        None
-    }
-
     /// `this.compareDocumentPosition(target)`.
     pub fn compare_document_position(&self, this: NodeId, target: NodeId) -> u8 {
         if this == target {
@@ -60,11 +46,23 @@ impl Document {
             // Same depth: the index of `target` in *this* node's parent, which is -1 when the
             // parents differ, so a node in another branch always reads as preceding.
             let parent = self.parent_node(this).expect("depth is non-zero");
-            let this_index = self.child_index(parent, this);
-            let target_index = self.child_index(parent, target);
-            let before = match (this_index, target_index) {
-                (Some(a), Some(b)) => a < b,
-                _ => false,
+            let before = if self.parent_node(target) != Some(parent) {
+                false
+            } else {
+                let mut found = false;
+                let mut next = self.first_child(parent);
+                while let Some(c) = next {
+                    if c == target {
+                        found = false;
+                        break;
+                    }
+                    if c == this {
+                        found = true;
+                        break;
+                    }
+                    next = self.next_sibling(c);
+                }
+                found
             };
             result += if before {
                 POSITION_FOLLOWING

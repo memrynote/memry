@@ -38,7 +38,7 @@ pub struct Rule {
 impl Rule {
     fn matches(&self, dom: &Dom, node: NodeId) -> bool {
         match &self.filter {
-            Filter::Tags(tags) => tags.contains(&dom.lower_name(node).as_str()),
+            Filter::Tags(tags) => dom.is_lower_name_in(node, tags),
             Filter::Predicate(test) => test(dom, node),
         }
     }
@@ -62,11 +62,10 @@ fn replacement_for(dom: &Dom, node: NodeId, info: &NodeInfo) -> Replacement {
             return rule.replacement;
         }
     }
-    let name = dom.lower_name(node);
-    if KEEP.contains(&name.as_str()) {
+    if dom.is_lower_name_in(node, KEEP) {
         return defaults::keep;
     }
-    if REMOVE.contains(&name.as_str()) {
+    if dom.is_lower_name_in(node, REMOVE) {
         return defaults::remove;
     }
     defaults::fallback
