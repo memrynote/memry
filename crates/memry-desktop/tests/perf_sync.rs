@@ -1,35 +1,18 @@
-//! What an idle sync pass costs over the `pnpm seed1k` bench vault, against the real Worker on
-//! miniflare (#3534 Acceptance, "Performance"). A measurement, ignored by default because its
-//! numbers mean something in a release build only:
-//!
-//! ```text
-//! pnpm seed1k --vault=/tmp/seed1k
-//! MEMRY_BENCH_VAULT=/tmp/seed1k cargo test --release -p memry-desktop --test perf_sync \
-//!   -- --ignored --nocapture
-//! ```
-//!
-//! Device A takes every note of the bench vault (title, folder and body, as the indexer feeds
-//! a vault's files) and pushes them; device B, fresh, syncs them all (printed as the first
-//! sync, whose Electron comparison is a separate run). Then B runs [`IDLE_PASSES`] timed
-//! `SyncDriver::run_pass` calls with no remote change: budget median 300 ms
-//! (`perf/hot-paths.json` `first-sync-bulk-apply`). The test prints p50, p95 and max and only
-//! reports a miss; `MEMRY_PERF_ENFORCE=1` turns a miss into a failure, `MEMRY_PERF_FACTOR`
-//! scales the budget.
-//!
-//! Last, B's supervisor runs idle with its socket open for `MEMRY_PERF_IDLE_SECS` (default 440
-//! s) while its transport logs every request. The 60 s tick pulls when the socket was not held
-//! since the previous tick (the first tick: the socket opened after the start) or the last pull
-//! is 300 s old (`triggers::tick_pulls`), so the first quiet pull falls on the 420 s tick. Every
-//! HTTP request must belong to a tick's pass (its tick at most [`TICK_SLACK`] earlier) and be one
-//! an idle pass sends or the 300 s status poll; the socket does not reopen and carries only the
-//! 25 s `ping`.
+//! Release measurements on miniflare. Only the idle probe takes MEMRY_BENCH_VAULT directly.
+//! #3558: run-sync-pass.mjs times B per SYNC_PASS_SHAPE in scripts/perf/compare.mjs.
+//! #3534: perf_sync_idle_pass times unchanged passes (300 ms median, enforced with
+//! MEMRY_PERF_ENFORCE=1, scaled by MEMRY_PERF_FACTOR), then checks idle traffic.
 
 #[path = "device_key/mod.rs"]
 mod device_key;
+#[path = "perf_sync/first.rs"]
+mod first;
 #[path = "harness_server/mod.rs"]
 mod harness_server;
+#[path = "vault_env/mod.rs"]
+mod vault_env;
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
@@ -43,6 +26,8 @@ use memry_core::api::errors::{StorageError, TransportError};
 use memry_core::api::vault::Vault;
 use memry_core::crypto::keys::derive_vault_key;
 use memry_core::domain::external_feed::{FeedInput, FeedOutcome};
+use memry_core::domain::write_back::BodyRead;
+use memry_core::markdown::convert::NoEmbeds;
 use memry_core::markdown::convert::api::Converter;
 use memry_core::markdown::frontmatter::split_frontmatter_block;
 use memry_core::markdown::schema::callout_types::CalloutTypes;
@@ -55,7 +40,7 @@ use memry_core::sync::driver::{DriverConfig, SyncDriver};
 use memry_core::sync::engine::{PassReport, PassSeed};
 use memry_core::sync::policy::STATUS_PATH;
 use memry_core::sync::socket::KEEPALIVE_FRAME;
-use memry_core::sync::state::PassTrigger;
+use memry_core::sync::state::{PassTrigger, SyncState};
 use memry_desktop::notes::property_definitions::{DefinitionsSeed, PropertyDefinitions};
 use memry_desktop::seams::transport::app_transport;
 use memry_desktop::session::at_rest_key::AtRestKeys;
@@ -69,6 +54,7 @@ use zeroize::Zeroizing;
 const MASTER_KEY: [u8; 32] = [9u8; 32];
 const VAULT: &str = "harness-vault";
 const IDLE_PASSES: usize = 30;
+const FIRST_SYNC_RUNS: usize = 3;
 const BUDGET_MS: f64 = 300.0;
 /// How long after its tick a tick pass's request may start on a loaded machine.
 const TICK_SLACK: Duration = Duration::from_secs(15);
@@ -171,7 +157,6 @@ impl SocketHandle for Frames {
 /// One desktop vault bound to [`VAULT`], signed in as the server's device `at`, every request
 /// through a [`Recording`] transport.
 struct Device {
-    _dir: tempfile::TempDir,
     core: Arc<Vault>,
     store: Arc<dyn SecureStore>,
     definitions: Arc<PropertyDefinitions>,
@@ -180,9 +165,19 @@ struct Device {
 }
 
 impl Device {
-    fn new(server: &Server, at: usize) -> Self {
-        let boot: &Value = &server.devices[at];
+    fn new(server: &Server, at: usize, dir: &Path) -> Self {
+        let vault = dir.join("vault");
+        let data = vault.join(".memry").join("core");
+        std::fs::create_dir_all(&data).unwrap();
+        let core = Vault::open("harness".into(), data.to_string_lossy().into_owned()).unwrap();
         let store = device_key::with_device_key();
+        Self::sign_in(server, at, &store);
+        Self::on(server, at, vault, Arc::new(core), store)
+    }
+
+    fn sign_in(server: &Server, at: usize, store: &Arc<dyn SecureStore>) {
+        assert!(server.url.starts_with("http://127.0.0.1:"));
+        let boot: &Value = &server.devices[at];
         let secret = BASE64
             .decode(boot["signingSecretKey"].as_str().unwrap())
             .unwrap();
@@ -192,12 +187,15 @@ impl Device {
         store
             .set(SecureStoreKey::MasterKey, MASTER_KEY.to_vec())
             .unwrap();
+    }
 
-        let dir = tempfile::tempdir().unwrap();
-        let vault: PathBuf = dir.path().join("vault");
-        let data = vault.join(".memry").join("core");
-        std::fs::create_dir_all(&data).unwrap();
-        let core = Vault::open("harness".into(), data.to_string_lossy().into_owned()).unwrap();
+    fn on(
+        server: &Server,
+        at: usize,
+        vault: PathBuf,
+        core: Arc<Vault>,
+        store: Arc<dyn SecureStore>,
+    ) -> Self {
         let vault_key: [u8; 32] = derive_vault_key(&MASTER_KEY)
             .unwrap()
             .as_slice()
@@ -237,8 +235,7 @@ impl Device {
             .unwrap(),
         );
         Self {
-            _dir: dir,
-            core: Arc::new(core),
+            core,
             store,
             definitions,
             session,
@@ -292,22 +289,19 @@ impl Device {
 
     /// Every Markdown file of the bench vault as a note with its folder and its body, fed the
     /// way the indexer feeds a vault's files. Returns how many.
-    fn take_bench_vault(&self, bench: &Path) -> usize {
+    fn seed(&self, files: &[(PathBuf, String)]) -> usize {
         let writer = self.core.notes_writer(self.store.clone()).unwrap();
         let feed = self.core.external_feed(self.store.clone()).unwrap();
         let converter = Converter::new(CalloutTypes::new(Vec::new()));
-        let files = markdown_files(bench);
-        for file in &files {
-            let relative = file.strip_prefix(bench).unwrap();
+        for (relative, text) in files {
             let path = relative.to_string_lossy().replace('\\', "/");
-            let title = file.file_stem().unwrap().to_string_lossy().into_owned();
+            let title = relative.file_stem().unwrap().to_string_lossy().into_owned();
             let folder = relative
                 .parent()
                 .map(|p| p.to_string_lossy().replace('\\', "/"))
                 .filter(|p| !p.is_empty());
-            let text = std::fs::read_to_string(file).unwrap();
             let id = writer.create(title, folder).unwrap();
-            let split = split_frontmatter_block(&text);
+            let split = split_frontmatter_block(text);
             let input = FeedInput {
                 note_id: &id,
                 markdown: split.body,
@@ -328,6 +322,25 @@ impl Device {
         )
     }
 
+    fn contents(&self) -> BTreeMap<String, (String, String)> {
+        let converter = Converter::new(CalloutTypes::new(Vec::new()));
+        let reader = self.core.write_back();
+        let mut bodies = BTreeMap::new();
+        for note in self.core.notes().list().unwrap() {
+            let folder = note.folder_path.map_or(String::new(), |f| format!("{f}/"));
+            let path = format!("{folder}{}.md", note.title);
+            let read = reader
+                .body(&converter, &note.id, &path, None, &NoEmbeds)
+                .unwrap();
+            let BodyRead::Body(body) = read else {
+                panic!("missing or unreadable note body");
+            };
+            assert!(!body.markdown.trim().is_empty());
+            bodies.insert(note.id, (path, body.markdown));
+        }
+        bodies
+    }
+
     fn outbox(&self) -> i64 {
         self.count("SELECT COUNT(*) FROM outbox")
     }
@@ -346,7 +359,7 @@ impl Device {
 }
 
 /// The vault's `.md` files, sorted, outside its dot folders (`.memry`).
-fn markdown_files(root: &Path) -> Vec<PathBuf> {
+fn idle_seed(root: &Path) -> Vec<(PathBuf, String)> {
     let mut files = Vec::new();
     let mut dirs = vec![root.to_path_buf()];
     while let Some(dir) = dirs.pop() {
@@ -361,7 +374,8 @@ fn markdown_files(root: &Path) -> Vec<PathBuf> {
             if path.is_dir() {
                 dirs.push(path);
             } else if path.extension().is_some_and(|e| e == "md") {
-                files.push(path);
+                let text = std::fs::read_to_string(&path).unwrap();
+                files.push((path.strip_prefix(root).unwrap().to_owned(), text));
             }
         }
     }
@@ -374,6 +388,38 @@ async fn pass(driver: &SyncDriver) -> PassReport {
         .run_pass(PassTrigger::Explicit)
         .await
         .expect("not paused")
+}
+
+/// A's passes until its outbox is empty: the bench vault is on the server.
+async fn push_all(a: &Device, driver_a: &SyncDriver) {
+    let pushing = Instant::now();
+    for _ in 0..500 {
+        let report = pass(driver_a).await;
+        assert_eq!(report.error(), None, "A's push: {report:?}");
+        assert_eq!(report.final_state, SyncState::Idle);
+        if a.outbox() == 0 && !report.bodies_left && !report.pull.has_more {
+            println!("A pushed in {:?}", pushing.elapsed());
+            return;
+        }
+    }
+    panic!("A never drained its pushes");
+}
+
+/// Stop at the first caught-up idle pass, not a further no-change pass.
+async fn catch_up_for_idle(driver_b: &SyncDriver, b: &Device, notes: usize) -> usize {
+    let mut passes = 0;
+    loop {
+        let report = pass(driver_b).await;
+        assert_eq!(report.error(), None, "B's first sync: {report:?}");
+        passes += 1;
+        assert_eq!(report.final_state, SyncState::Idle);
+        assert_eq!(report.pull.corrupt, 0);
+        let settled = !report.pull.has_more && !report.bodies_left && b.outbox() == 0;
+        if settled && b.notes() == notes as i64 {
+            return passes;
+        }
+        assert!(passes < 500, "B's first sync never settled: {report:?}");
+    }
 }
 
 async fn until(what: &str, done: impl Fn() -> bool) {
@@ -407,44 +453,30 @@ async fn perf_sync_idle_pass() {
             .unwrap_or(440),
     );
     let server = Server::start();
-    let a = Device::new(&server, 0);
-    let b = Device::new(&server, 1);
+    let dir_a = tempfile::tempdir().unwrap();
+    let dir_b = tempfile::tempdir().unwrap();
+    let a = Device::new(&server, 0, dir_a.path());
+    let b = Device::new(&server, 1, dir_b.path());
 
     let seeded = Instant::now();
-    let notes = a.take_bench_vault(&bench);
+    let notes = a.seed(&idle_seed(&bench));
     println!(
         "A took {notes} notes in {:?}; outbox {}",
         seeded.elapsed(),
         a.outbox()
     );
-    let driver_a = a.driver().await;
-    let pushing = Instant::now();
-    for _ in 0..500 {
-        let report = pass(&driver_a).await;
-        assert_eq!(report.error(), None, "A's push: {report:?}");
-        if a.outbox() == 0 {
-            break;
-        }
-    }
-    assert_eq!(a.outbox(), 0, "A pushed the bench vault");
-    println!("A pushed in {:?}", pushing.elapsed());
+    push_all(&a, &a.driver().await).await;
 
     let driver_b = b.driver().await;
     let first = Instant::now();
-    let mut passes = 0;
-    loop {
-        let report = pass(&driver_b).await;
-        assert_eq!(report.error(), None, "B's first sync: {report:?}");
-        passes += 1;
-        let settled = report.pull.applied == 0 && !report.pull.has_more && !report.bodies_left;
-        if settled && b.notes() == notes as i64 {
-            break;
-        }
-        assert!(passes < 500, "B's first sync never settled: {report:?}");
-    }
+    let passes = catch_up_for_idle(&driver_b, &b, notes).await;
+    let idle = pass(&driver_b).await;
+    assert_eq!(idle.error(), None);
+    assert!(idle.pull.applied == 0 && !idle.pull.has_more && !idle.bodies_left);
     println!(
-        "B's first sync: {notes} notes in {:?} over {passes} passes",
-        first.elapsed()
+        "B's first sync: {notes} notes in {:?} over {} passes",
+        first.elapsed(),
+        passes + 1
     );
 
     // The idle pass: no remote change, nothing local to push.
@@ -536,4 +568,26 @@ async fn perf_sync_idle_pass() {
     assert_eq!(opens, 0, "the socket stayed up: no reconnect");
     assert_eq!(frames, 0, "the socket sent only ping");
     assert!(pings > 0, "the socket pinged");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "a measurement on the seed1k vault in a release build; see the module docs"]
+async fn perf_sync_first_sync() {
+    let bench = first::checked_seed();
+    let mut runs = Vec::with_capacity(FIRST_SYNC_RUNS);
+    for run in 1..=FIRST_SYNC_RUNS {
+        runs.push(first::sample(&bench, run).await);
+    }
+    let report = serde_json::json!({
+        "producer": "sync-pass",
+        "side": "tauri",
+        "level": "service",
+        "expectedNotes": 1000,
+        "runs": runs,
+    });
+    if let Some(out) = std::env::var_os("MEMRY_SYNC_PASS_OUT") {
+        let out = PathBuf::from(out);
+        std::fs::write(&out, format!("{report:#}\n")).unwrap();
+        println!("sync-pass report: {}", out.display());
+    }
 }

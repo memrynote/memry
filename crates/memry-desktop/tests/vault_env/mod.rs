@@ -136,7 +136,14 @@ pub fn env_named(
     name: &str,
     identity: impl FnOnce(Arc<dyn SecureStore>) -> Option<Arc<dyn NoteIdentity>>,
 ) -> Env {
-    let dir = tempfile::tempdir().unwrap();
+    env_in_dir(tempfile::tempdir().unwrap(), name, identity)
+}
+
+pub fn env_in_dir(
+    dir: tempfile::TempDir,
+    name: &str,
+    identity: impl FnOnce(Arc<dyn SecureStore>) -> Option<Arc<dyn NoteIdentity>>,
+) -> Env {
     let vault = dir.path().join(name);
     fs::create_dir_all(&vault).unwrap();
     fs::create_dir_all(dir.path().join("app")).unwrap();

@@ -24,9 +24,15 @@ pub struct Server {
 
 impl Server {
     pub fn start() -> Self {
+        Self::start_with_env(&[])
+    }
+
+    /// [`Server::start`] with `env` set for `serve.ts`, such as `MEMRY_PERF_SYNC`.
+    pub fn start_with_env(env: &[(&str, &str)]) -> Self {
         let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/sync-harness");
         let mut child = Command::new(dir.join("node_modules/.bin/tsx"))
             .arg("scripts/serve.ts")
+            .envs(env.iter().copied())
             .current_dir(&dir)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -143,6 +149,14 @@ impl Server {
     pub fn advance_cursor(&mut self, to: u64) {
         let reply = self.command(&format!("cursor {to}"));
         assert_eq!(reply["harnessCursor"], true, "{reply}");
+    }
+
+    #[allow(dead_code)] // Only the first-sync bench examines the fixture.
+    pub fn snapshotted_notes(&mut self, vault: &str) -> Vec<String> {
+        serde_json::from_value(
+            self.command(&format!("snapshots {vault}"))["harnessSnapshots"].take(),
+        )
+        .expect("snapshotted note ids")
     }
 
     fn command(&mut self, line: &str) -> Value {

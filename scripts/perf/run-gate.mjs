@@ -19,7 +19,8 @@
 // the Electron side is `apps.electron` of `ui-probe.json`), `electron-launch-bench.mjs --app
 // [--vault] --runs 5` printing its report path as the last stdout line like `launch-bench.mjs`,
 // `measure-memory [--scenario note] [--electron]`, and `run-sync-pass.mjs --side tauri|electron
-// [--vault] --out <file>` (not on feat yet; SYNC_PASS_SHAPE in compare.mjs).
+// [--vault] --out <file>` (a service-level bench on miniflare, so it needs no app; its Electron
+// side runs with `--electron-app` like the others; SYNC_PASS_SHAPE in compare.mjs).
 // Electron's two vault_queries rows come from `pnpm --filter @memry/desktop bench:list-100`.
 //
 // Electron numbers, in order: `--electron`; the `electron-*` files of the run directory;

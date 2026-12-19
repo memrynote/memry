@@ -3,6 +3,9 @@
  * client outside Node, such as the Rust core's harness tests
  * (`crates/memry-desktop/tests/sync_harness.rs`).
  *
+ * With `MEMRY_PERF_SYNC=1`, the Worker serves bootstrap sessions (chapter 10), as
+ * production does.
+ *
  * It registers one user with `DEVICES` devices (default 2), prints one JSON line on stdout,
  * `{ url, userId, devices: [{ deviceId, accessToken, signingSecretKey }] }` (the key as
  * base64, libsodium's 64-byte form), and serves until stdin closes.
@@ -53,7 +56,11 @@ import { createTestDevice } from '../src/test-auth.js'
 
 const count = Number(process.env.DEVICES ?? '2')
 const server = new SimulatedServer()
-await server.start()
+await server.start(
+  process.env.MEMRY_PERF_SYNC === '1'
+    ? { bindings: { BOOTSTRAP_SESSION_HMAC_KEY: 'perf-sync-pass-bootstrap-key' } }
+    : undefined
+)
 
 const userId = crypto.randomUUID()
 const register = async (at: number) => {
@@ -199,6 +206,11 @@ const cursor = async (to: string): Promise<void> => {
 const commands = createInterface({ input: process.stdin })
 commands.on('line', (line) => {
   const [command, ...args] = line.trim().split(/\s+/)
+  if (command === 'snapshots' && args.length === 1) {
+    void server.snapshottedNotes(userId, args[0]).then((ids) => {
+      process.stdout.write(`${JSON.stringify({ harnessSnapshots: ids })}\n`)
+    })
+  }
   if (command === 'purge') void purge()
   if (command === 'otp' && args.length === 2) void otp(args[0], args[1])
   if (command === 'entitle' && args.length === 1) void entitle(args[0])
