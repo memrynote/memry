@@ -1,5 +1,7 @@
-//! The renderer hears an external sidebar edit over the settings this open applied. A
-//! watcher hint carries no settings and keeps neither the database nor the open alive.
+//! The renderer hears external presentation edits (`journalShowInSidebar`, `defaultNoteFolder`,
+//! `attachmentsFolder`) over the settings this open applied, while operational fields
+//! (`excludePatterns`, `journalFolder`, `journalDateFormat`) stay pinned until reopen. A watcher
+//! hint carries no settings and keeps neither the database nor the open alive.
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, Weak};
@@ -9,7 +11,9 @@ use tokio::sync::broadcast;
 
 use super::{JournalFollow, VaultConfig, VaultConfigPatch, normalized};
 use crate::session::{OpenStage, OpenVault, Session, lock};
-use crate::vault::config::vault_config::{observe_sidebar, presentation_base};
+use crate::vault::config::vault_config::{
+    ObservedPresentation, observe_presentation, presentation_base,
+};
 use crate::vault::consumer::VaultTier;
 use crate::vault::watch::{EventSink, VaultEvent};
 
@@ -92,19 +96,35 @@ pub(in crate::vault::config) fn applied(root: &Path) -> Option<Arc<Published>> {
         .map(|s| s.effective.clone())
 }
 
+fn apply_observed(settings: &mut VaultConfig, observed: &ObservedPresentation) -> bool {
+    let mut changed = false;
+    if let Some(visible) = observed.journal_show_in_sidebar {
+        changed |= visible != settings.journal_show_in_sidebar;
+        settings.journal_show_in_sidebar = visible;
+    }
+    if let Some(folder) = &observed.default_note_folder {
+        changed |= *folder != settings.default_note_folder;
+        settings.default_note_folder.clone_from(folder);
+    }
+    if let Some(folder) = &observed.attachments_folder {
+        changed |= *folder != settings.attachments_folder;
+        settings.attachments_folder.clone_from(folder);
+    }
+    changed
+}
+
 /// A transient edit can disappear before debounce without ever producing an announcement.
 pub(super) fn current(root: &Path) -> Option<VaultConfig> {
     let published = applied(root)?;
     let mut settings = published.settings.clone();
     let mut changed = lock(&published.exposed_change);
-    if let Some(visible) = observe_sidebar(root) {
-        *changed |= visible != settings.journal_show_in_sidebar;
-        settings.journal_show_in_sidebar = visible;
+    if let Some(observed) = observe_presentation(root) {
+        *changed |= apply_observed(&mut settings, &observed);
     }
     Some(settings)
 }
 
-/// The disk write preserves unrelated edits. Only the patch and live visibility belong
+/// The disk write preserves unrelated edits. Only the patch and live presentation fields belong
 /// in this open. Replace the snapshot even on an equal save to retire pending observations.
 pub(super) fn saved(root: &Path, patch: VaultConfigPatch, written: VaultConfig) -> VaultConfig {
     let Some(current) = current(root) else {
@@ -153,18 +173,19 @@ impl ConfigHint {
             (snapshot.root.clone(), snapshot.effective.clone())
         };
         // No lifecycle or settings lock during file I/O.
-        let visible = {
+        let observed = {
             let changed = lock(&before.exposed_change);
-            let visible = observe_sidebar(&root)?;
-            if !*changed && visible == before.settings.journal_show_in_sidebar {
+            let observed = observe_presentation(&root)?;
+            let mut next = before.settings.clone();
+            if !apply_observed(&mut next, &observed) && !*changed {
                 return None;
             }
-            visible
+            observed
         };
         Some(Observation {
             vault: self.0,
             before,
-            visible,
+            observed,
         })
     }
 }
@@ -172,7 +193,7 @@ impl ConfigHint {
 struct Observation {
     vault: Weak<Vault>,
     before: Arc<Published>,
-    visible: bool,
+    observed: ObservedPresentation,
 }
 
 impl Observation {
@@ -192,7 +213,7 @@ impl Observation {
                     return;
                 }
                 let mut next = self.before.settings.clone();
-                next.journal_show_in_sidebar = self.visible;
+                apply_observed(&mut next, &self.observed);
                 snapshot.effective = Published::new(next.clone());
                 next
             };
@@ -330,6 +351,94 @@ mod tests {
         ConfigHint(Arc::downgrade(&current.vault.vault))
             .refresh(&session, |s| heard.push(s.journal_show_in_sidebar));
         assert_eq!(heard, [true]);
+        session.close();
+    }
+
+    #[test]
+    fn external_folder_fields_refresh_without_adopting_operational_fields() {
+        let (_dir, session, root, hint) = opened();
+        let path = config_path(&root);
+        let initial = vault_settings(Some(&root));
+        fs::write(
+            &path,
+            r#"{
+                "defaultNoteFolder": "inbox",
+                "attachmentsFolder": "assets",
+                "excludePatterns": [],
+                "journalFolder": "Other",
+                "journalDateFormat": "YYYY"
+            }"#,
+        )
+        .unwrap();
+
+        let live = vault_settings(Some(&root));
+        assert_eq!(live.default_note_folder, "inbox");
+        assert_eq!(live.attachments_folder, "assets");
+        assert_eq!(live.exclude_patterns, ["private"]);
+        assert_eq!(live.journal_folder, initial.journal_folder);
+        assert_eq!(live.journal_date_format, initial.journal_date_format);
+
+        let mut heard = Vec::new();
+        hint.clone().refresh(&session, |s| heard.push(s));
+        hint.refresh(&session, |s| heard.push(s));
+        assert_eq!(heard, [live]);
+        fs::remove_file(&path).unwrap();
+        assert_eq!(read_vault_config(&root).exclude_patterns, ["private"]);
+        session.close();
+    }
+
+    #[test]
+    fn mistyped_and_missing_folder_fields_preserve_last_valid_values() {
+        let (_dir, session, root, hint) = opened();
+        let path = config_path(&root);
+        let mut heard = Vec::new();
+        let mut refresh = || {
+            hint.clone().refresh(&session, |s| {
+                heard.push((s.default_note_folder, s.attachments_folder))
+            })
+        };
+
+        fs::write(
+            &path,
+            r#"{"defaultNoteFolder":"inbox","attachmentsFolder":"assets"}"#,
+        )
+        .unwrap();
+        refresh();
+
+        fs::remove_file(&path).unwrap();
+        refresh();
+        for invalid in [
+            "{",
+            "[]",
+            r#"{"defaultNoteFolder":123,"attachmentsFolder":true}"#,
+        ] {
+            fs::write(&path, invalid).unwrap();
+            refresh();
+        }
+        let current = vault_settings(Some(&root));
+        assert_eq!(
+            (current.default_note_folder, current.attachments_folder),
+            ("inbox".to_owned(), "assets".to_owned())
+        );
+
+        fs::write(
+            &path,
+            r#"{"defaultNoteFolder":"notes","attachmentsFolder":false}"#,
+        )
+        .unwrap();
+        refresh();
+
+        fs::write(&path, "{}").unwrap();
+        refresh();
+
+        assert_eq!(
+            heard,
+            [
+                ("inbox".to_owned(), "assets".to_owned()),
+                ("notes".to_owned(), "assets".to_owned()),
+                (String::new(), "attachments".to_owned()),
+            ]
+        );
         session.close();
     }
 }

@@ -188,3 +188,23 @@ it.each([
     )
   }
 )
+
+it('updates defaultNoteFolder and attachmentsFolder when onVaultConfigChanged fires', async () => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  const wrapper = ({ children }: { children: ReactNode }) => (
+    <QueryClientProvider client={client}>{children}</QueryClientProvider>
+  )
+  const picker = renderHook(() => useVault())
+  const config = renderHook(() => useVaultConfig(), { wrapper })
+  await waitFor(() => expect(config.result.current).toEqual(hidden))
+  await waitFor(() => expect(picker.result.current.config).toEqual(hidden))
+  const updated: VaultConfig = {
+    ...hidden,
+    defaultNoteFolder: 'inbox',
+    attachmentsFolder: 'assets'
+  }
+  act(() => publish(updated))
+  await waitFor(() => expect(config.result.current?.defaultNoteFolder).toBe('inbox'))
+  expect(config.result.current?.attachmentsFolder).toBe('assets')
+  expect(picker.result.current.config).toEqual(updated)
+})
