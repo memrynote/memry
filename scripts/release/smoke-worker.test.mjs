@@ -30,13 +30,15 @@ const workerSrc = path.resolve(
 )
 const rust = (file) => readFileSync(path.join(workerSrc, file), 'utf8')
 
-/** Every `const NAME: u8 = 0x..;` in op.rs, by name. */
+/** Every `const NAME: u8 = 0x..;` in op.rs and op/response.rs, by name. */
 function rustOps() {
   const ops = {}
-  for (const [, name, hex] of rust('op.rs').matchAll(
-    /^\s*(?:pub(?:\([a-z]+\))?\s+)?const\s+([A-Z_]+):\s*u8\s*=\s*0x([0-9a-fA-F]+);/gm
-  )) {
-    ops[name] = Number.parseInt(hex, 16)
+  for (const file of ['op.rs', 'op/response.rs']) {
+    for (const [, name, hex] of rust(file).matchAll(
+      /^\s*(?:pub(?:\([a-z]+\))?\s+)?const\s+([A-Z_]+):\s*u8\s*=\s*0x([0-9a-fA-F]+);/gm
+    )) {
+      ops[name] = Number.parseInt(hex, 16)
+    }
   }
   return ops
 }

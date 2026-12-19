@@ -43,16 +43,21 @@ fn bin_dir() -> PathBuf {
 }
 
 fn worker(program: &str, pdfium_dir: PathBuf) -> std::sync::Arc<WorkerHandle> {
-    let program = bin_dir().join(format!("{program}{}", std::env::consts::EXE_SUFFIX));
+    let bin = bin_dir().join(format!("{program}{}", std::env::consts::EXE_SUFFIX));
     assert!(
-        program.is_file(),
-        "{} is missing: run `cargo build -p memry-ml-worker --bins`",
-        program.display()
+        bin.is_file(),
+        "{} is missing: build worker bins",
+        bin.display()
     );
-    WorkerHandle::new(WorkerPaths {
-        program,
+    let paths = WorkerPaths {
+        program: bin,
         pdfium_dir,
-    })
+    };
+    if program == "memry-ml-worker-stub" {
+        WorkerHandle::new_for_stub(paths)
+    } else {
+        WorkerHandle::new(paths)
+    }
 }
 
 fn pdfium_dir() -> PathBuf {

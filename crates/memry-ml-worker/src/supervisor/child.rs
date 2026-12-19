@@ -2,7 +2,7 @@
 //! report of its exits.
 
 use std::io::{BufRead, BufReader, Read};
-use std::process::{ChildStderr, ChildStdout, ExitStatus};
+use std::process::ExitStatus;
 use std::sync::Weak;
 use std::thread;
 use std::time::{Duration, Instant};
@@ -21,7 +21,7 @@ const SHUTDOWN_GRACE: Duration = Duration::from_secs(5);
 /// protocol; either way every waiting call fails and the child is taken down.
 pub(super) fn read_replies(
     shared: Weak<Shared>,
-    stdout: ChildStdout,
+    stdout: Box<dyn Read + Send>,
     pending: Pending,
     generation: u64,
 ) {
@@ -78,7 +78,7 @@ pub(super) fn read_replies(
     }
 }
 
-pub(super) fn forward_stderr(stderr: ChildStderr) {
+pub(super) fn forward_stderr(stderr: Box<dyn Read + Send>) {
     let mut reader = BufReader::new(stderr);
     let mut line = Vec::new();
     // Inside an overlong line: its rest is dropped, a chunk at a time.

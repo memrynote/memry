@@ -21,21 +21,26 @@ pub struct Pdfs {
     pdfium: Option<&'static Pdfium>,
     docs: HashMap<u32, PdfDocument<'static>>,
     next_doc: u32,
+    #[cfg(unix)]
+    fd_channel: Option<std::os::fd::OwnedFd>,
 }
 
 impl Pdfs {
-    pub fn new(dir: PathBuf) -> Self {
+    pub fn new(dir: PathBuf, #[cfg(unix)] fd_channel: Option<std::os::fd::OwnedFd>) -> Self {
         Self {
             dir,
             pdfium: None,
             docs: HashMap::new(),
             next_doc: 0,
+            #[cfg(unix)]
+            fd_channel,
         }
     }
 
     pub fn handle(&mut self, request: Request) -> Response {
         let outcome = match request {
             Request::PdfOpen { path } => self.open(&path),
+            Request::PdfOpenHandle { handle } => self.open_handle(handle),
             Request::PdfPageText { doc, page } => self.page_text(doc, page),
             Request::PdfRenderPage {
                 doc,
@@ -73,13 +78,46 @@ impl Pdfs {
         let document = pdfium
             .load_pdf_from_file(path, None)
             .map_err(|error| format!("the PDF could not be opened: {error}"))?;
+        Ok(self.register(document))
+    }
+
+    fn open_handle(&mut self, handle: u64) -> Result<Response, String> {
+        // Adopt/receive the OS file handle before loading pdfium so the handle is always drained
+        // and closed even if pdfium is missing.
+        #[cfg(unix)]
+        let file = {
+            use std::os::fd::AsFd;
+            let _ = handle;
+            let channel = self
+                .fd_channel
+                .as_ref()
+                .ok_or_else(|| "pdf-open-handle requires --fd-channel".to_owned())?;
+            memry_ml_worker::sandbox::fd_pass::recv_file(channel.as_fd())
+                .map_err(|error| format!("the PDF could not be opened: {error}"))?
+        };
+        #[cfg(windows)]
+        let file = memry_ml_worker::sandbox::fd_pass::adopt_handle(handle)?;
+        #[cfg(not(any(unix, windows)))]
+        let file: std::fs::File = {
+            let _ = handle;
+            return Err("pdf-open-handle is not supported on this platform".into());
+        };
+
+        let pdfium = self.pdfium()?;
+        let document = pdfium
+            .load_pdf_from_reader(file, None)
+            .map_err(|error| format!("the PDF could not be opened: {error}"))?;
+        Ok(self.register(document))
+    }
+
+    fn register(&mut self, document: PdfDocument<'static>) -> Response {
         let page_count = u32::try_from(document.pages().len()).unwrap_or(0);
         self.next_doc = self.next_doc.wrapping_add(1);
         self.docs.insert(self.next_doc, document);
-        Ok(Response::PdfOpened {
+        Response::PdfOpened {
             doc: self.next_doc,
             page_count,
-        })
+        }
     }
 
     fn document(&self, doc: u32) -> Result<&PdfDocument<'static>, String> {

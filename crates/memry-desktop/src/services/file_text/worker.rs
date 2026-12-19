@@ -14,7 +14,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use memry_ml_worker::{Limits, PdfDocument, Supervisor, SystemClock, WorkerError};
+use memry_ml_worker::{Confinement, Limits, PdfDocument, Supervisor, SystemClock, WorkerError};
 
 /// Where the sidecar and the pdfium library are; the shell resolves both.
 #[derive(Debug, Clone)]
@@ -36,25 +36,63 @@ impl WorkerPaths {
 }
 
 pub struct WorkerHandle {
-    supervisor: Supervisor,
+    pdf: Supervisor,
+    ocr: Supervisor,
 }
 
 impl WorkerHandle {
-    /// Starts nothing: the child starts on the first call.
+    /// Starts nothing: each child starts on its first call. The PDF worker runs under fail-closed
+    /// OS confinement (`Confinement::Pdf`) with `--role pdf`; OCR runs in a separate `--role ocr`
+    /// child so Tesseract never shares a process with pdfium (#4655).
     pub fn new(paths: WorkerPaths) -> Arc<Self> {
-        Arc::new(Self {
-            supervisor: Supervisor::new(
-                paths.program,
-                vec!["--pdfium-dir".into(), paths.pdfium_dir.into()],
-                Limits::default(),
-                Arc::new(SystemClock),
-            )
-            .in_background(),
+        let pdf = Supervisor::new(
+            paths.program.clone(),
+            vec![
+                "--role".into(),
+                "pdf".into(),
+                "--pdfium-dir".into(),
+                paths.pdfium_dir.clone().into(),
+            ],
+            Limits::default(),
+            Arc::new(SystemClock),
+        )
+        .with_confinement(Confinement::Pdf {
+            pdfium_dir: paths.pdfium_dir,
         })
+        .in_background();
+        let ocr = Supervisor::new(
+            paths.program,
+            vec!["--role".into(), "ocr".into()],
+            Limits::default(),
+            Arc::new(SystemClock),
+        )
+        .in_background();
+        Arc::new(Self { pdf, ocr })
+    }
+
+    /// Unconfined handle strictly for `memry-ml-worker-stub` tests that write/delete crash marker
+    /// files in `--pdfium-dir`. Production code must always use [`Self::new`].
+    pub fn new_for_stub(paths: WorkerPaths) -> Arc<Self> {
+        let args = vec!["--pdfium-dir".into(), paths.pdfium_dir.into()];
+        let pdf = Supervisor::new(
+            paths.program.clone(),
+            args.clone(),
+            Limits::default(),
+            Arc::new(SystemClock),
+        )
+        .in_background();
+        let ocr = Supervisor::new(
+            paths.program,
+            args,
+            Limits::default(),
+            Arc::new(SystemClock),
+        )
+        .in_background();
+        Arc::new(Self { pdf, ocr })
     }
 
     pub fn open_pdf(&self, path: &Path) -> Result<PdfDocument<'_>, WorkerError> {
-        self.supervisor.open_pdf(path)
+        self.pdf.open_pdf(path)
     }
 
     /// Tesseract's text in `png`, a prepared image ([`super::ocr::to_ocr_png`]), with the
@@ -65,12 +103,13 @@ impl WorkerHandle {
         languages: &[String],
         png: Vec<u8>,
     ) -> Result<String, WorkerError> {
-        self.supervisor.recognize(datapath, languages, png)
+        self.ocr.recognize(datapath, languages, png)
     }
 
-    /// Kills the child, if one runs, and fails the calls waiting on it.
+    /// Kills both children, if either runs, and fails the calls waiting on them.
     pub fn stop(&self) {
-        self.supervisor.stop();
+        self.pdf.stop();
+        self.ocr.stop();
     }
 }
 
@@ -108,7 +147,7 @@ impl PdfReader for WorkerHandle {
     }
 
     fn foreground(&self, on: bool) {
-        self.supervisor.foreground(on);
+        self.pdf.foreground(on);
     }
 }
 

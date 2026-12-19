@@ -16,6 +16,7 @@ mod ocr_client;
 pub mod op;
 mod pdf_client;
 mod priority;
+pub mod sandbox;
 pub mod serve;
 pub mod supervisor;
 mod transcribe_client;
@@ -30,6 +31,7 @@ pub use op::{
 };
 pub use pdf_client::{PdfDocument, RenderedPage};
 pub use priority::BackgroundDeadline;
+pub use sandbox::{Confinement, WorkerRole, apply_child_sandbox};
 pub use supervisor::{
     Clock, ExitObserver, ExitPhase, Lease, Limits, Supervisor, SystemClock, WorkerError,
 };
