@@ -100,4 +100,5 @@ test('a peer rename reaches the same visible Home board without reopening it', a
   ])
   console.log('[home-rename] native observations', JSON.stringify({ localA, remoteB }))
   expect(localA?.updated).toBe(1)
+  expect(remoteB?.updated).toBe(1)
 })

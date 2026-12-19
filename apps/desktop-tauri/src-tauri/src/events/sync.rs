@@ -3,10 +3,11 @@
 
 use std::sync::Arc;
 
+use memry_desktop::bookmarks;
 use memry_desktop::i18n::{self, Args};
 use memry_desktop::locale::LocaleService;
-use memry_desktop::session::Session;
 use memry_desktop::session::projection::{ProjectionEvent, feed};
+use memry_desktop::session::{OpenVault, Session};
 use memry_desktop::sync::error_category::SyncErrorCategory;
 use memry_desktop::sync::events::{
     AttachmentDirection, InitialSyncPhase as Phase, ItemOperation, PulledItem, SyncEvent,
@@ -17,8 +18,10 @@ use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager, Runtime};
 
 use super::{
-    InboxArchivedEvent, InboxCapturedEvent, InboxItemChanges, InboxUpdatedEvent,
-    StickyDraftsChangedEvent, TaskActivityCreatedEvent, broadcast,
+    BookmarkCreatedEvent, BookmarkDeletedEvent, BookmarksReorderedEvent, HomePageCreatedEvent,
+    HomePageDeletedEvent, HomePageUpdatedEvent, InboxArchivedEvent, InboxCapturedEvent,
+    InboxItemChanges, InboxUpdatedEvent, StickyDraftsChangedEvent, TaskActivityCreatedEvent,
+    broadcast,
 };
 use crate::commands::inbox::opened;
 use crate::commands::inbox_crud::calendar_effects;
@@ -46,6 +49,8 @@ pub fn broadcast_sync_event<R: Runtime>(app: &AppHandle<R>, event: &SyncEvent) {
                 },
             );
             broadcast_inbox(app, items);
+            broadcast_home_pages(app, items);
+            broadcast_bookmarks(app, items);
             if pulls_sticky_drafts(event) {
                 broadcast(app, StickyDraftsChangedEvent);
             }
@@ -256,6 +261,77 @@ fn broadcast_inbox<R: Runtime>(app: &AppHandle<R>, items: &[PulledItem]) {
                 }
                 broadcast(app, InboxArchivedEvent { id });
             }
+        }
+    }
+}
+
+/// Each pulled Home board tells every window, one event per record in the page's order.
+fn broadcast_home_pages<R: Runtime>(app: &AppHandle<R>, items: &[PulledItem]) {
+    for item in items.iter().filter(|item| item.item_type == "home_page") {
+        let id = item.item_id.clone();
+        match item.operation {
+            ItemOperation::Create => broadcast(app, HomePageCreatedEvent { id }),
+            ItemOperation::Update => broadcast(app, HomePageUpdatedEvent { id }),
+            ItemOperation::Delete => broadcast(app, HomePageDeletedEvent { id }),
+        }
+    }
+}
+
+fn open_vault<R: Runtime>(app: &AppHandle<R>) -> Result<OpenVault, &'static str> {
+    app.try_state::<Session>()
+        .and_then(|session| session.current())
+        .ok_or("no vault open")
+}
+
+/// Each pulled bookmark tells every window: a create emits the live row, a delete emits its id,
+/// and any number of updates in the page coalesce into one reorder event in DB position order.
+fn broadcast_bookmarks<R: Runtime>(app: &AppHandle<R>, items: &[PulledItem]) {
+    let mut vault = None;
+    let mut reordered = false;
+    for item in items.iter().filter(|item| item.item_type == "bookmark") {
+        let id = item.item_id.clone();
+        match item.operation {
+            ItemOperation::Create => {
+                let found = match vault.get_or_insert_with(|| open_vault(app)) {
+                    Ok(open) => bookmarks::get(open, id).map_err(|error| error.to_string()),
+                    Err(error) => Err((*error).to_owned()),
+                };
+                match found {
+                    Ok(Some(bookmark)) => broadcast(app, BookmarkCreatedEvent { bookmark }),
+                    // Deleted again since its page committed: that delete is told as deleted.
+                    Ok(None) => {}
+                    Err(error) => tracing::warn!(
+                        scope = "Bookmarks",
+                        %error,
+                        "a pulled bookmark landed but its event was not sent"
+                    ),
+                }
+            }
+            ItemOperation::Update => {
+                reordered = true;
+            }
+            ItemOperation::Delete => broadcast(
+                app,
+                BookmarkDeletedEvent {
+                    id,
+                    item_type: String::new(),
+                    item_id: String::new(),
+                },
+            ),
+        }
+    }
+    if reordered {
+        let ids = match vault.get_or_insert_with(|| open_vault(app)) {
+            Ok(open) => bookmarks::ordered_ids(open).map_err(|error| error.to_string()),
+            Err(error) => Err((*error).to_owned()),
+        };
+        match ids {
+            Ok(bookmark_ids) => broadcast(app, BookmarksReorderedEvent { bookmark_ids }),
+            Err(error) => tracing::warn!(
+                scope = "Bookmarks",
+                %error,
+                "a pulled bookmark reorder landed but its event was not sent"
+            ),
         }
     }
 }
