@@ -9,13 +9,24 @@
 //! keys keep JavaScript's order (array-index keys first, ascending), `-0`
 //! prints `0`, and numbers print the way `Number#toString` does.
 
+use std::borrow::Cow;
+use std::fmt::Write as _;
+
+use serde::de::{Deserialize, Deserializer, IgnoredAny, MapAccess, Visitor};
 use serde_json::{Map, Value};
 
+use crate::api::errors::StorageError;
 use crate::markdown::frontmatter::js::number_to_string;
 use crate::markdown::shared::block_colors::js_value::{js_parse, order_keys};
 
 /// The top-level key of Electron's sidecar inside a canvas file.
 const FILE_META_KEY: &str = "memry";
+/// Largest integer magnitude exact in IEEE 754 `f64` (2^53), printed directly
+/// as decimal digits without exponential notation in JavaScript.
+const MAX_SAFE_INT: i64 = 1_i64 << 53;
+const MAX_SAFE_UINT: u64 = 1_u64 << 53;
+/// Precomputed `\n` + 32 spaces (covers up to depth 16 in one `push_str`).
+const INDENT: &str = "\n                                ";
 
 /// Electron's `CanvasFileMeta`: the sidecar that makes one copied file
 /// self-describing. Instants are epoch milliseconds.
@@ -36,8 +47,89 @@ pub fn with_file_meta(scene: &str, meta: &FileMeta) -> String {
     } else {
         js_parse(scene)
     };
-    let mut out = String::new();
+    let mut out = String::with_capacity(scene.len().saturating_mul(2).saturating_add(256));
     write_pretty(&canonicalize(parsed, Some(meta)), 0, &mut out);
+    out
+}
+
+/// Parses `scene` once into a canonicalized JS-ordered top-level object map
+/// with `memry` stripped. Blank text yields the canonical empty board map;
+/// non-object JSON is refused.
+pub fn parse_canonical_scene(scene: &str) -> Result<Map<String, Value>, StorageError> {
+    if scene.trim().is_empty() {
+        return Ok(canonicalize_map(Map::new(), None));
+    }
+    let Some(Value::Object(parsed)) = js_parse(scene) else {
+        return Err(StorageError::Invalid {
+            what: "a canvas scene is a JSON object".to_owned(),
+        });
+    };
+    Ok(canonicalize_map(parsed, None))
+}
+
+/// Re-canonicalizes a top-level map (preserving head key order, UTF-16 sort of
+/// extra keys, and JS array-index key order).
+pub fn recanonicalize_map(map: Map<String, Value>) -> Map<String, Value> {
+    canonicalize_map(map, None)
+}
+
+/// Whether `key` (not a head key, not an array index) belongs at the very end
+/// of a canonicalized top-level scene map.
+pub fn extra_key_goes_last(map: &Map<String, Value>, key: &str) -> bool {
+    const HEAD: [&str; 6] = ["type", "version", "source", "elements", "appState", "files"];
+    map.keys().all(|existing| {
+        HEAD.contains(&existing.as_str()) || existing.encode_utf16().lt(key.encode_utf16())
+    })
+}
+
+/// Formats a JS-ordered object map compactly with JS number formatting.
+pub fn format_compact_object(map: &Map<String, Value>, capacity_hint: usize) -> String {
+    let mut out = String::with_capacity(capacity_hint);
+    write_compact_map(map, &mut out);
+    out
+}
+
+/// Formats an already-canonicalized top-level scene `map` as a pretty-printed
+/// `.excalidraw` file with `meta` embedded immediately after `"source"`.
+pub fn format_file_with_meta(
+    map: &Map<String, Value>,
+    meta: &FileMeta,
+    compact_len_hint: usize,
+) -> String {
+    let mut out = String::with_capacity(compact_len_hint.saturating_mul(2).saturating_add(256));
+    out.push('{');
+    let mut first = true;
+    for (key, item) in map {
+        if !first {
+            out.push(',');
+        }
+        first = false;
+        newline(1, &mut out);
+        write_string(key, &mut out);
+        out.push_str(": ");
+        write_pretty(item, 1, &mut out);
+        if key == "source" {
+            out.push(',');
+            newline(1, &mut out);
+            write_string(FILE_META_KEY, &mut out);
+            out.push_str(": {");
+            newline(2, &mut out);
+            out.push_str("\"id\": ");
+            write_string(&meta.id, &mut out);
+            out.push(',');
+            newline(2, &mut out);
+            out.push_str("\"createdAt\": ");
+            write_i64(meta.created_at, &mut out);
+            out.push(',');
+            newline(2, &mut out);
+            out.push_str("\"updatedAt\": ");
+            write_i64(meta.updated_at, &mut out);
+            newline(1, &mut out);
+            out.push('}');
+        }
+    }
+    newline(0, &mut out);
+    out.push('}');
     out
 }
 
@@ -50,7 +142,7 @@ pub fn strip_file_meta(content: &str) -> String {
     }
     match js_parse(content) {
         Some(parsed) => {
-            let mut out = String::new();
+            let mut out = String::with_capacity(content.len());
             write_compact(&canonicalize(Some(parsed), None), &mut out);
             out
         }
@@ -58,11 +150,42 @@ pub fn strip_file_meta(content: &str) -> String {
     }
 }
 
+/// Deserializes only the top-level `"memry"` field from a canvas file,
+/// skipping every other top-level key (`elements`, `files`, ...) without
+/// allocating a `Value` tree. Duplicate `"memry"` keys keep the last value.
+struct FileMetaEnvelope {
+    memry: Option<Value>,
+}
+
+impl<'de> Deserialize<'de> for FileMetaEnvelope {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        struct EnvelopeVisitor;
+        impl<'de> Visitor<'de> for EnvelopeVisitor {
+            type Value = FileMetaEnvelope;
+            fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                f.write_str("a canvas JSON object")
+            }
+            fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Self::Value, A::Error> {
+                let mut memry = None;
+                while let Some(key) = map.next_key::<Cow<'de, str>>()? {
+                    if key == FILE_META_KEY {
+                        memry = Some(map.next_value::<Value>()?);
+                    } else {
+                        let _ = map.next_value::<IgnoredAny>()?;
+                    }
+                }
+                Ok(FileMetaEnvelope { memry })
+            }
+        }
+        deserializer.deserialize_map(EnvelopeVisitor)
+    }
+}
+
 /// `readCanvasMeta`: the sidecar, or `None` when the text is not JSON or has
 /// no non-empty string id. A missing or non-numeric instant reads as `now_ms`.
 pub fn read_file_meta(content: &str, now_ms: i64) -> Option<FileMeta> {
-    let parsed: Value = serde_json::from_str(content).ok()?;
-    let meta = parsed.get(FILE_META_KEY)?;
+    let envelope: FileMetaEnvelope = serde_json::from_str(content).ok()?;
+    let meta = envelope.memry?;
     let id = meta.get("id")?.as_str().filter(|id| !id.is_empty())?;
     let instant = |key: &str| {
         meta.get(key)
@@ -121,7 +244,7 @@ fn js_key_order(value: &mut Value) {
 /// destructures to nothing, as in JavaScript; `null` (which JavaScript cannot
 /// destructure) is the empty board.
 fn canonicalize(parsed: Option<Value>, meta: Option<&FileMeta>) -> Value {
-    let mut parsed = match parsed {
+    let parsed = match parsed {
         Some(Value::Object(map)) => map,
         Some(Value::Array(items)) => items
             .into_iter()
@@ -130,6 +253,10 @@ fn canonicalize(parsed: Option<Value>, meta: Option<&FileMeta>) -> Value {
             .collect(),
         _ => Map::new(),
     };
+    Value::Object(canonicalize_map(parsed, meta))
+}
+
+fn canonicalize_map(mut parsed: Map<String, Value>, meta: Option<&FileMeta>) -> Map<String, Value> {
     let mut take = |key: &str, default: Value| {
         parsed
             .remove(key)
@@ -163,7 +290,7 @@ fn canonicalize(parsed: Option<Value>, meta: Option<&FileMeta>) -> Value {
     // An array-index key such as "0" goes first in JavaScript whatever the
     // insertion order.
     order_keys(&mut out);
-    Value::Object(out)
+    out
 }
 
 fn write_compact(value: &Value, out: &mut String) {
@@ -178,20 +305,22 @@ fn write_compact(value: &Value, out: &mut String) {
             }
             out.push(']');
         }
-        Value::Object(map) => {
-            out.push('{');
-            for (index, (key, item)) in map.iter().enumerate() {
-                if index > 0 {
-                    out.push(',');
-                }
-                write_string(key, out);
-                out.push(':');
-                write_compact(item, out);
-            }
-            out.push('}');
-        }
+        Value::Object(map) => write_compact_map(map, out),
         scalar => write_scalar(scalar, out),
     }
+}
+
+fn write_compact_map(map: &Map<String, Value>, out: &mut String) {
+    out.push('{');
+    for (index, (key, item)) in map.iter().enumerate() {
+        if index > 0 {
+            out.push(',');
+        }
+        write_string(key, out);
+        out.push(':');
+        write_compact(item, out);
+    }
+    out.push('}');
 }
 
 fn write_pretty(value: &Value, depth: usize, out: &mut String) {
@@ -227,9 +356,22 @@ fn write_pretty(value: &Value, depth: usize, out: &mut String) {
 }
 
 fn newline(depth: usize, out: &mut String) {
-    out.push('\n');
-    for _ in 0..depth {
-        out.push_str("  ");
+    let len = depth * 2 + 1;
+    if len <= INDENT.len() {
+        out.push_str(&INDENT[..len]);
+    } else {
+        out.push('\n');
+        for _ in 0..depth {
+            out.push_str("  ");
+        }
+    }
+}
+
+fn write_i64(n: i64, out: &mut String) {
+    if (-MAX_SAFE_INT..=MAX_SAFE_INT).contains(&n) {
+        let _ = write!(out, "{n}");
+    } else {
+        out.push_str(&number_to_string(n as f64));
     }
 }
 
@@ -237,10 +379,21 @@ fn write_scalar(value: &Value, out: &mut String) {
     match value {
         Value::Null => out.push_str("null"),
         Value::Bool(flag) => out.push_str(if *flag { "true" } else { "false" }),
-        Value::Number(number) => match number.as_f64() {
-            Some(x) if x.is_finite() => out.push_str(&number_to_string(x)),
-            _ => out.push_str("null"),
-        },
+        Value::Number(number) => {
+            if let Some(n) = number.as_u64().filter(|&n| n <= MAX_SAFE_UINT) {
+                let _ = write!(out, "{n}");
+            } else if let Some(n) = number
+                .as_i64()
+                .filter(|&n| (-MAX_SAFE_INT..=MAX_SAFE_INT).contains(&n))
+            {
+                let _ = write!(out, "{n}");
+            } else {
+                match number.as_f64() {
+                    Some(x) if x.is_finite() => out.push_str(&number_to_string(x)),
+                    _ => out.push_str("null"),
+                }
+            }
+        }
         Value::String(text) => write_string(text, out),
         Value::Array(_) | Value::Object(_) => unreachable!("containers are written by the caller"),
     }
@@ -248,9 +401,39 @@ fn write_scalar(value: &Value, out: &mut String) {
 
 /// `JSON.stringify` of a string: `"` and `\` escaped, the five short control
 /// escapes, every other control character as `\u00xx` in lower-case hex.
-/// serde_json escapes exactly that set.
 fn write_string(text: &str, out: &mut String) {
-    out.push_str(&serde_json::to_string(text).unwrap_or_else(|_| "\"\"".to_owned()));
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    out.push('"');
+    let bytes = text.as_bytes();
+    let mut start = 0;
+    for (i, &b) in bytes.iter().enumerate() {
+        let escape = match b {
+            b'"' => Some("\\\""),
+            b'\\' => Some("\\\\"),
+            0x08 => Some("\\b"),
+            0x0c => Some("\\f"),
+            b'\n' => Some("\\n"),
+            b'\r' => Some("\\r"),
+            b'\t' => Some("\\t"),
+            0x00..=0x1f => None,
+            _ => continue,
+        };
+        if i > start {
+            out.push_str(&text[start..i]);
+        }
+        if let Some(esc) = escape {
+            out.push_str(esc);
+        } else {
+            out.push_str("\\u00");
+            out.push(HEX[(b >> 4) as usize] as char);
+            out.push(HEX[(b & 0x0f) as usize] as char);
+        }
+        start = i + 1;
+    }
+    if start < bytes.len() {
+        out.push_str(&text[start..]);
+    }
+    out.push('"');
 }
 
 #[cfg(test)]

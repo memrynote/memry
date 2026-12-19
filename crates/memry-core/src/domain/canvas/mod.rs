@@ -41,7 +41,7 @@ use crate::storage::nested_tx;
 
 pub use store::{
     CanvasCopy, CanvasEdit, Saved, SyncHold, Updated, create, delete, duplicate, get, list, new_id,
-    sync_hold, update,
+    sync_hold, update, update_canonical,
 };
 
 use super::notes::failed;

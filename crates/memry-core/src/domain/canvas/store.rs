@@ -186,7 +186,7 @@ pub fn create(
     let tx = nested_tx::begin(conn).map_err(failed)?;
     insert_local(&tx, ITEM_TYPE, &id, payload, now_ms)?;
     record_scene_assets(&tx, vault_id, &id, &scene, now_ms)?;
-    commit(tx, &id, &scene, now_ms)
+    commit(tx, &id, scene, now_ms)
 }
 
 /// Edits a live canvas and ticks its clock; `NotFound` for a deleted one.
@@ -197,8 +197,32 @@ pub fn update(
     device_id: &str,
     now_ms: i64,
 ) -> Result<Updated, StorageError> {
-    let folder = edit.folder.map(normalize_folder).transpose()?;
     let scene = edit.scene.map(canonical_scene).transpose()?;
+    update_with_scene(conn, canvas_id, edit, scene, device_id, now_ms)
+}
+
+/// [`update`] when `edit.scene` is already canonical, skipping a redundant
+/// parse and re-serialization.
+pub fn update_canonical(
+    conn: &Connection,
+    canvas_id: &str,
+    edit: &CanvasEdit<'_>,
+    device_id: &str,
+    now_ms: i64,
+) -> Result<Updated, StorageError> {
+    let scene = edit.scene.map(str::to_owned);
+    update_with_scene(conn, canvas_id, edit, scene, device_id, now_ms)
+}
+
+fn update_with_scene(
+    conn: &Connection,
+    canvas_id: &str,
+    edit: &CanvasEdit<'_>,
+    scene: Option<String>,
+    device_id: &str,
+    now_ms: i64,
+) -> Result<Updated, StorageError> {
+    let folder = edit.folder.map(normalize_folder).transpose()?;
     let tx = nested_tx::begin(conn).map_err(failed)?;
     let stored = live(&tx, ITEM_TYPE, canvas_id, "canvas")?;
     if let Some(expected) = edit.expected_updated_at {
@@ -232,16 +256,21 @@ pub fn update(
             Change::Set(json!(icon_color.filter(|c| !c.is_empty()))),
         ));
     }
-    if let Some(scene) = &scene {
-        changes.push(("scene", Change::set(scene.clone())));
-    }
+    let final_scene = match scene {
+        Some(scene) => {
+            changes.push(("scene", Change::set(scene.clone())));
+            scene
+        }
+        None => scene_of(stored.object()).to_owned(),
+    };
     changes.push((
         "clock",
         Change::Set(next_clock(stored.object(), device_id)?),
     ));
-    sync_items::apply_local_edit_in(&tx, ITEM_TYPE, canvas_id, &changes, now_ms)?;
-    let final_scene = scene.unwrap_or_else(|| scene_of(stored.object()).to_owned());
-    commit(tx, canvas_id, &final_scene, now_ms).map(Updated::Saved)
+    sync_items::apply_local_edit_with_stored_in(
+        &tx, ITEM_TYPE, canvas_id, stored, None, &changes, now_ms,
+    )?;
+    commit(tx, canvas_id, final_scene, now_ms).map(Updated::Saved)
 }
 
 /// Tombstones a live canvas and queues the delete; `false` when there was
@@ -316,7 +345,7 @@ pub fn duplicate(
         params![source_id, id],
     )
     .map_err(failed)?;
-    commit(tx, &id, &scene, now_ms).map(Some)
+    commit(tx, &id, scene, now_ms).map(Some)
 }
 
 /// The id the shell picked, or a new one.
@@ -419,22 +448,40 @@ pub(crate) fn placements(
         .map_err(failed)
 }
 
-/// Queues the canvas when `scene` fits the cap, commits, and reads it back.
+/// Queues the canvas when `scene` fits the cap, commits, and reads its metadata
+/// back without re-reading or re-parsing `sync_items.payload`.
 fn commit(
     tx: nested_tx::NestedTx<'_>,
     canvas_id: &str,
-    scene: &str,
+    scene: String,
     now_ms: i64,
 ) -> Result<Saved, StorageError> {
-    let sync = sync_hold(scene);
+    let sync = sync_hold(&scene);
     if sync == SyncHold::Queued {
         outbox::enqueue(&tx, &outbox::Change::upsert(ITEM_TYPE, canvas_id), now_ms)?;
     }
-    let canvas = get(&tx, canvas_id)?.ok_or_else(|| StorageError::Failed {
+    let mut canvas = get_meta(&tx, canvas_id)?.ok_or_else(|| StorageError::Failed {
         what: format!("canvas {canvas_id} did not read back"),
     })?;
+    canvas.scene = scene;
     tx.commit().map_err(failed)?;
     Ok(Saved { canvas, sync })
+}
+
+/// Reads a live canvas's metadata columns without fetching `sync_items.payload`.
+fn get_meta(conn: &Connection, canvas_id: &str) -> Result<Option<Canvas>, StorageError> {
+    conn.query_row(
+        &format!(
+            "SELECT {COLUMNS} FROM canvases c
+             LEFT JOIN item_icon_colors ic ON ic.item_type = 'canvas' AND ic.item_id = c.id
+             JOIN sync_items s ON s.item_type = ?1 AND s.item_id = c.id
+             WHERE c.id = ?2 AND c.deleted_at IS NULL AND s.deleted_at IS NULL"
+        ),
+        params![ITEM_TYPE, canvas_id],
+        read_row,
+    )
+    .optional()
+    .map_err(failed)
 }
 
 const COLUMNS: &str = "c.id, c.title, c.folder, c.icon, ic.icon_color, c.owner_note_id,
