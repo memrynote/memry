@@ -1,0 +1,28 @@
+// Private producer-to-gate protocol. Only these labels may appear in CI evidence.
+export const UI_EXIT = {
+  setup: 70,
+  launch: 71,
+  typing: 72,
+  switch: 73,
+  echo: 74,
+  index: 75,
+  seed: 76,
+  'hot-commands': 77,
+  inbox_search: 78,
+  search_query: 79,
+  'notes_list-validation': 83,
+  'tasks_list-validation': 84,
+  'inbox_list-validation': 85,
+  'notes_list-rejected': 86,
+  'tasks_list-rejected': 87,
+  'inbox_list-rejected': 88,
+  'calendar_get_range-rejected': 89,
+  'search_query-rejected': 90,
+  'inbox_search-rejected': 91,
+  'notes_list-reduction': 92,
+  'tasks_list-reduction': 93,
+  'inbox_list-reduction': 94,
+  'calendar_get_range-reduction': 95,
+  'search_query-reduction': 96,
+  'inbox_search-reduction': 97
+}

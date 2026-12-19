@@ -60,8 +60,10 @@ import { median } from '../launch-bench.mjs'
 import { quit } from '../launch-bench-app.mjs'
 import { checkBenchVault } from '../launch-bench-prime.mjs'
 import { electronLaunch, freePort, resolveElectronExecutable } from './electron-launch-bench.mjs'
+import { UI_EXIT } from './ui-probe-exits.mjs'
 
 const PROBE = String(uiProbe)
+let failureExit = UI_EXIT.setup
 // The Electron device: `benchDevice` refuses any other name, so no signed-in profile is touched.
 export const ELECTRON_DEVICE = 'launch-bench-uiprobe'
 const READY_TIMEOUT_MS = 120_000
@@ -207,13 +209,13 @@ export function typingNoteMarkdown() {
 }
 
 /** The hot commands and their inputs, the rows of `perf/hot-paths.json` this probe measures. */
-export function hotCommands(now, { tasks, inbox, notes }) {
+export function hotCommands(now, { tasks, inbox, notes, projectId }) {
   const start = new Date(now.getFullYear(), now.getMonth(), 1)
   const end = new Date(now.getFullYear(), now.getMonth() + 1, 1)
   const inboxQuery = { text: 'capture', types: ['inbox'], limit: 50 }
   return [
     { name: 'notes_list', arg: { limit: 100 }, total: notes },
-    { name: 'tasks_list', arg: { limit: 1000 }, total: tasks },
+    { name: 'tasks_list', arg: { limit: 1000, projectId }, total: tasks },
     { name: 'inbox_list', arg: { limit: 100 }, total: inbox },
     {
       name: 'calendar_get_range',
@@ -396,10 +398,13 @@ async function launchElectron(options, vault, root) {
 }
 
 async function withApp(app, options, vault, root, run) {
+  failureExit = UI_EXIT.launch
   const launch = app === 'tauri' ? launchTauri : launchElectron
   const { page, stop } = await launch(options, vault, join(root, `${app}-${randomUUID()}`))
   try {
-    return await run(page)
+    const result = await run(page)
+    failureExit = UI_EXIT.setup
+    return result
   } finally {
     page.close()
     await stop()
@@ -461,9 +466,11 @@ async function uiRun(app, options, root) {
   const vault = uiVault(root)
   return withApp(app, options, vault, root, async (page) => {
     const titles = [TYPING_NOTE.title, ...SWITCH_NOTES.map((note) => note.title)]
+    failureExit = UI_EXIT.index
     const ids = await poll('the UI vault index', () =>
       page.evaluate(PROBE, { step: 'note-ids', titles })
     )
+    failureExit = UI_EXIT.typing
     const first = block(0)
     await page.evaluate(PROBE, {
       step: 'open-note',
@@ -481,6 +488,7 @@ async function uiRun(app, options, root) {
         throw new Error(`${app}: typed ${count} keys, the line grew ${typed.grew}`)
       latencies.push(...typed.latencies)
     }
+    failureExit = UI_EXIT.switch
     const notes = SWITCH_NOTES.map((note) => ({ ...note, id: ids[note.title] }))
     await page.evaluate(PROBE, {
       step: 'prepare-switch',
@@ -493,17 +501,19 @@ async function uiRun(app, options, root) {
       warmup: options.switchWarmup,
       gap: SWITCH_GAP_MS
     })
+    failureExit = UI_EXIT.echo
     const echo = await page.evaluate(PROBE, {
       step: 'echo',
       warmup: options.echoWarmup,
       calls: options.echoCalls,
       payload: ECHO_PAYLOAD
     })
-    return {
-      typing: stats(latencies),
-      switches: { ...stats(switches.samples), warmup: switches.warmup },
-      echo: echo === null ? null : stats(echo)
-    }
+    failureExit = UI_EXIT.typing
+    const typing = stats(latencies)
+    failureExit = UI_EXIT.switch
+    const switchStats = { ...stats(switches.samples), warmup: switches.warmup }
+    failureExit = UI_EXIT.echo
+    return { typing, switches: switchStats, echo: echo === null ? null : stats(echo) }
   })
 }
 
@@ -529,20 +539,44 @@ async function commandRun(app, options, root) {
   const expected = countNotes(options.vault)
   return withApp(app, options, options.vault, root, async (page) => {
     // Times start once the app has indexed every note of the corpus.
+    failureExit = UI_EXIT.index
     await waitForIndex(page, expected)
-    await seed(page, options)
+    failureExit = UI_EXIT.seed
+    const projectId = await seed(page, options)
     await sleep(5_000)
+    failureExit = UI_EXIT['hot-commands']
+    const calls = hotCommands(new Date(), {
+      projectId,
+      tasks: options.tasks,
+      inbox: options.inbox,
+      notes: expected
+    })
     const samples = await page.evaluate(PROBE, {
       step: 'commands',
-      calls: hotCommands(new Date(), {
-        tasks: options.tasks,
-        inbox: options.inbox,
-        notes: expected
-      }),
+      reportValidation: true,
+      calls,
       warmup: 3,
       runs: options.runs
     })
-    return Object.fromEntries(Object.entries(samples).map(([name, s]) => [name, stats(s)]))
+    if ('failedValidation' in samples || 'failedCommand' in samples) {
+      const invalid = 'failedValidation' in samples
+      const failed = invalid ? samples.failedValidation : samples.failedCommand
+      const name = calls.find((row) => row.name === failed)?.name
+      if (!name) throw new Error('Unknown hot command failure')
+      const label = invalid ? `${name}-validation` : `${name}-rejected`
+      // The two search validations already have dedicated exits.
+      failureExit = UI_EXIT[label] ?? UI_EXIT[name] ?? UI_EXIT['hot-commands']
+      throw new Error(label)
+    }
+    const commands = {}
+    for (const { name } of calls) {
+      failureExit = UI_EXIT[`${name}-reduction`] ?? UI_EXIT['hot-commands']
+      if (!Array.isArray(samples[name]) || samples[name].length !== options.runs) {
+        throw new Error('Incomplete command samples')
+      }
+      commands[name] = stats(samples[name])
+    }
+    return commands
   })
 }
 
@@ -564,8 +598,8 @@ export async function stopAll() {
   }
 }
 
-async function main() {
-  const options = parseOptions(process.argv.slice(2))
+async function main(argv, gate) {
+  const options = parseOptions(argv)
   Object.assign(options, checkInputs(options))
   const startedAt = new Date().toISOString()
   const root = mkdtempSync(join(tmpdir(), 'memry-ui-probe-'))
@@ -599,7 +633,7 @@ async function main() {
         const ui = await uiRun(app, options, root)
         const commands = await commandRun(app, options, root)
         results[app] = appReport({ ...ui, commands })
-        console.error(`${app}: ${JSON.stringify(results[app].metrics)}`)
+        if (!gate) console.error(`${app}: ${JSON.stringify(results[app].metrics)}`)
       }
     }
   } finally {
@@ -620,8 +654,9 @@ async function main() {
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  main().catch((/** @type {unknown} */ error) => {
-    console.error(error)
-    process.exit(1)
+  const gate = process.argv[2] === '--gate-exit-codes'
+  main(process.argv.slice(gate ? 3 : 2), gate).catch((/** @type {unknown} */ error) => {
+    if (!gate || failureExit < UI_EXIT['hot-commands']) console.error(error)
+    process.exit(gate ? failureExit : 1)
   })
 }

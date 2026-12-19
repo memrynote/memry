@@ -9,6 +9,10 @@ description: >-
   SODIUM_DIST_DIR, which build.rs reads in place of the download. build.rs still verifies each
   archive's minisign signature against the key compiled into the crate, so a bad or swapped archive
   fails the build.
+inputs:
+  save-cache:
+    description: Allow cache writes on trusted refs and schedules
+    default: 'true'
 runs:
   using: composite
   steps:
@@ -36,7 +40,7 @@ runs:
     # every other ref restores with actions/cache/restore and writes nothing. The two steps are exclusive and take the same
     # path and key, so exactly one of them sets cache-hit.
     - name: Restore and save the libsodium archives
-      if: runner.os == 'Windows' && (github.event_name == 'schedule' || (github.event_name == 'push' && (github.ref == 'refs/heads/feat/tauri-v2' || github.ref == 'refs/heads/main')))
+      if: runner.os == 'Windows' && inputs.save-cache == 'true' && (github.event_name == 'schedule' || (github.event_name == 'push' && (github.ref == 'refs/heads/feat/tauri-v2' || github.ref == 'refs/heads/main')))
       id: cache-save
       uses: actions/cache@v4
       with:
@@ -44,7 +48,7 @@ runs:
         key: libsodium-dist-${{ steps.crate.outputs.version }}-${{ hashFiles('.github/actions/libsodium-dist/action.yml') }}
 
     - name: Restore the libsodium archives
-      if: runner.os == 'Windows' && !(github.event_name == 'schedule' || (github.event_name == 'push' && (github.ref == 'refs/heads/feat/tauri-v2' || github.ref == 'refs/heads/main')))
+      if: runner.os == 'Windows' && !(inputs.save-cache == 'true' && (github.event_name == 'schedule' || (github.event_name == 'push' && (github.ref == 'refs/heads/feat/tauri-v2' || github.ref == 'refs/heads/main'))))
       id: cache-restore
       uses: actions/cache/restore@v4
       with:

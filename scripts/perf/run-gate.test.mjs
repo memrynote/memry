@@ -1,13 +1,21 @@
 import assert from 'node:assert/strict'
-import { spawnSync } from 'node:child_process'
+import childProcess, { spawnSync } from 'node:child_process'
+import { syncBuiltinESMExports } from 'node:module'
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { after, describe, it } from 'node:test'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 
-import { FAST_QUERIES, FAST_RUN, fixtures, probeApp, stats } from './fixtures.test-helper.mjs'
-import { runProducer } from './run-gate.mjs'
+import {
+  ELECTRON_VALUES,
+  FAST_QUERIES,
+  FAST_RUN,
+  fixtures,
+  probeApp,
+  stats
+} from './fixtures.test-helper.mjs'
+import { runGate, runProducer } from './run-gate.mjs'
 
 const RUN_GATE = fileURLToPath(new URL('./run-gate.mjs', import.meta.url))
 const root = mkdtempSync(path.join(tmpdir(), 'perf-run-gate-test-'))
@@ -16,12 +24,12 @@ after(() => rmSync(root, { recursive: true, force: true }))
 // What launch-bench.mjs writes for an e2e build: `classifyBuild` tags every MEMRY_E2E=1 run `debug`.
 const E2E_RUN = { ...FAST_RUN, tier: 'debug', renderer: { noteReadableMs: 1650 } }
 const ELECTRON_RUN = { ...FAST_RUN, renderer: { noteReadableMs: 1600 } }
+const fiveRuns = (sample) => Array.from({ length: 5 }, () => ({ ...sample }))
 
 /** A run directory as the producers leave it; `skip` drops outputs, `over` replaces fields. */
 function runDir(name, { skip = [], electronTyping = stats(300, 8, 12) } = {}) {
   const dir = path.join(root, name)
   const make = fixtures(dir)
-  const fiveRuns = (sample) => Array.from({ length: 5 }, () => ({ ...sample }))
   const outputs = {
     launch: () => make.launch('launch', fiveRuns(FAST_RUN)),
     'launch-e2e': () => make.launch('launch-e2e', fiveRuns(E2E_RUN)),
@@ -233,6 +241,452 @@ describe('perf:gate', () => {
     assert.match(result.stderr, /cannot be compared with Electron: no --electron values/)
   })
 
+  const bootstrap = [
+    '--ci',
+    'ubuntu-22.04',
+    '--ci-baselines',
+    path.join(root, 'none'),
+    '--report-unbaselined'
+  ]
+
+  it('publishes only budgeted numbers and safe tables, even when a measurement fails', () => {
+    const dir = runDir('private-path')
+    const probe = probeApp({ typing: stats(300, 7.123456789, 12) })
+    probe.metrics['private-title'] = 987654321
+    const electron = probeApp()
+    electron.metrics['private-title'] = 987654321
+    fixtures(dir).probe('ui-probe', { tauri: probe, electron })
+    const args = [...bootstrap, '--ci-evidence', '--electron-app', 'private-app']
+    const result = gate(dir, ...args)
+    assert.equal(result.status, 0, result.stderr)
+    const read = (file) => readFileSync(path.join(dir, 'reports', file), 'utf8')
+    const json = read('ci-values.json')
+    const summary = read('ci-summary.md')
+    assert.doesNotMatch(json + summary, /private-|987654321|\.json|\.app|run directory|chip:/)
+    const { tauri, electron: live } = JSON.parse(json)
+    assert.doesNotMatch(summary, /UI probe failure:/)
+    assert.equal(tauri.values['ui-probe'].typing_p50_ms, 7.123456789)
+    assert.equal(tauri.values.vault_queries['search: two words'], 9.1)
+    assert.equal(tauri.values['launch-bench'].app_ready_ms, 120)
+    assert.equal(live.values['launch-bench'].renderer_note_readable_ms, 1600)
+    assert.equal(live.values['ui-probe'].typing_p50_ms, 8)
+    assert.match(summary, /memory-home webview_mib .*210 MiB .*230 MiB .*20 MiB/)
+    assert.match(summary, /launch-bench renderer_note_readable_ms .*1500 ms .*1650 ms .*150 ms/)
+
+    const baselines = path.join(root, 'published')
+    fixtures(baselines).values('ubuntu-22.04', tauri.values)
+    fixtures(baselines).values('electron-ubuntu-22.04', live.values)
+    const replay = runDir('published-replay', {
+      skip: ['electron-launch-bench', 'electron-memory-home', 'electron-memory-note']
+    })
+    fixtures(replay).probe('ui-probe', { tauri: probe })
+    const enforced = gate(replay, '--ci', 'ubuntu-22.04', '--ci-baselines', baselines)
+    assert.equal(enforced.status, 0, enforced.stderr)
+
+    const runs = fiveRuns(FAST_RUN)
+    runs[0].timeline = { ...FAST_RUN.timeline, appReadyMs: 'private-value' }
+    fixtures(dir).launch('launch', runs)
+    const failed = gate(dir, ...args)
+    assert.equal(failed.status, 1)
+    assert.match(read('ci-summary.md'), /app_ready_ms .*absent/)
+    assert.doesNotMatch(read('ci-values.json') + read('ci-summary.md'), /private-|987654321|null/)
+
+    const invalid = runDir('invalid-probe')
+    probe.metrics.typing_p50_ms = 'private-value'
+    fixtures(invalid).probe('ui-probe', { tauri: probe, electron })
+    const rejected = gate(invalid, ...args)
+    assert.equal(rejected.status, 1)
+    assert.match(rejected.stderr, /apps\.tauri\.typing\.p50 .*match metrics\.typing_p50_ms/)
+    assert.doesNotMatch(rejected.stderr, /private-value/)
+    assert.equal(existsSync(path.join(invalid, 'reports', 'ci-values.json')), false)
+    assert.equal(existsSync(path.join(invalid, 'reports', 'ci-summary.md')), false)
+  })
+
+  it('reports a complete over-limit bootstrap but rejects partial launch and query results', () => {
+    const dir = runDir('bootstrap', { electronTyping: stats(300, 7, 12) })
+    const complete = gate(dir, ...bootstrap)
+    assert.equal(complete.status, 0, complete.stderr)
+    assert.match(complete.report, /typing_p50_ms .*over its budget/)
+
+    const make = fixtures(dir)
+    const partial = fiveRuns(FAST_RUN)
+    partial[0].renderer = {}
+    make.launch('launch', partial)
+    const missingMark = gate(dir, ...bootstrap)
+    assert.equal(missingMark.status, 1)
+    assert.match(missingMark.report, /renderer_note_readable_ms .*missing from 1 of 5 runs/)
+
+    make.launch('launch', fiveRuns(FAST_RUN))
+    make.queries('queries', { 'search: one word': 8 })
+    const truncated = gate(dir, ...bootstrap)
+    assert.equal(truncated.status, 1)
+    assert.match(truncated.report, /query-search-two-words@ci-baseline .*absent/)
+  })
+
+  it('requires both comparison outputs even without a runner baseline', () => {
+    for (const file of ['launch-e2e', 'memory-home-e2e']) {
+      const result = gate(runDir('missing-' + file, { skip: [file] }), ...bootstrap)
+      assert.equal(result.status, 1)
+      assert.match(result.stderr, /incomplete e2e vs release/)
+    }
+  })
+
+  it('allows missing Electron references only for a no-install bootstrap', () => {
+    const dir = runDir('no-install', {
+      skip: ['electron-launch-bench', 'electron-memory-home', 'electron-memory-note']
+    })
+    const skipped = gate(dir, ...bootstrap)
+    assert.equal(skipped.status, 0, skipped.stderr)
+    assert.match(skipped.report, /no electron/)
+    const saved = path.join(root, 'saved-electron')
+    fixtures(saved).values('electron-ubuntu-22.04', ELECTRON_VALUES)
+    const legacy = gate(dir, '--ci', 'ubuntu-22.04', '--ci-baselines', saved, '--ci-evidence')
+    assert.equal(legacy.status, 0, legacy.stderr)
+    assert.match(legacy.report, /- electron: .*electron-ubuntu-22\.04\.json/)
+    const evidence = JSON.parse(readFileSync(path.join(dir, 'reports', 'ci-values.json'), 'utf8'))
+    assert.equal(evidence.electron, undefined)
+    const live = gate(dir, ...bootstrap, '--ci-baselines', saved, '--electron-app', 'expected-live')
+    assert.equal(live.status, 1)
+    assert.match(live.stderr, /total_mib \(memory-home\) cannot be compared with Electron/)
+
+    const partial = runDir('partial-live', { skip: ['electron-memory-note'] })
+    const result = gate(partial, ...bootstrap, '--electron-app', 'expected-live')
+    assert.equal(result.status, 1)
+    assert.match(result.stderr, /total_mib \(memory-note\) cannot be compared with Electron/)
+  })
+
+  it('keeps hosted preparation failures distinct without forwarding tool output or exit codes', () => {
+    const fake = path.join(root, 'hostile-tools.mjs')
+    writeFileSync(
+      fake,
+      `
+      import childProcess from 'node:child_process'
+      import { syncBuiltinESMExports } from 'node:module'
+      childProcess.spawnSync = (command, args) => {
+        const hostile = '::error::/private-path 987654321'
+        if (command === 'rustc') {
+          if (process.env.FAIL === 'rustc') return { status: 82, stderr: hostile }
+          const host = process.env.FAIL === 'host' ? hostile : 'x86_64-unknown-linux-gnu'
+          return { status: 0, stdout: 'host: ' + host, stderr: hostile }
+        }
+        if (command === 'cargo' && args.includes('--no-run')) {
+          return { status: 80, stdout: hostile, stderr: hostile }
+        }
+        process.exit(99)
+      }
+      syncBuiltinESMExports()
+    `
+    )
+    for (const [failure, code] of [
+      ['runner', 80],
+      ['rustc', 81],
+      ['host', 81],
+      ['build', 82]
+    ]) {
+      const dir = path.join(root, 'hostile-' + failure)
+      const reports = path.join(dir, 'reports')
+      const args = [
+        '--import',
+        pathToFileURL(fake).href,
+        RUN_GATE,
+        ...bootstrap,
+        '--ci-evidence',
+        '--app',
+        'private-path',
+        '--e2e-app',
+        'probe',
+        '--query-target',
+        'x86_64-unknown-linux-gnu',
+        '--out',
+        dir,
+        '--reports',
+        reports
+      ]
+      const result = spawnSync(process.execPath, args, {
+        encoding: 'utf8',
+        env: {
+          ...process.env,
+          PATH: '',
+          RUNNER_ENVIRONMENT: 'github-hosted',
+          RUNNER_OS: 'Linux',
+          RUNNER_ARCH: failure === 'runner' ? 'ARM64' : 'X64',
+          FAIL: failure
+        }
+      })
+      assert.equal(result.status, code, failure)
+      assert.doesNotMatch(result.stdout + result.stderr, /private-path|987654321|::error::/)
+      assert.equal(existsSync(reports), false)
+      assert.deepEqual(readdirSync(dir), [])
+    }
+  })
+
+  it('builds only the native hosted query bench before sampling and executes it once', (t) => {
+    t.mock.method(console, 'log', () => {})
+    t.mock.method(console, 'error', () => {})
+    const source = runDir('native-inputs')
+    const env = process.env
+    const calls = []
+    let host
+    let buildStatus = 0
+    const spawn = t.mock.method(childProcess, 'spawnSync', (command, args, options) => {
+      calls.push({ command, args: [...args], cwd: options.cwd })
+      if (command === 'rustc') return { status: 0, stdout: `rustc 1.98.1\r\nhost: ${host}\r\n` }
+      if (args.includes('--no-run')) return { status: buildStatus }
+      if (args.includes('bench')) {
+        return { status: 0, stdout: readFileSync(path.join(source, 'queries.txt'), 'utf8') }
+      }
+      if (args.includes('--json') || args.includes('--out')) {
+        const out = args.at(-1)
+        writeFileSync(out, readFileSync(path.join(source, path.basename(out))))
+        return { status: 0 }
+      }
+      return {
+        status: 0,
+        stdout: path.join(source, args.includes('probe') ? 'launch-e2e.json' : 'launch.json')
+      }
+    })
+    syncBuiltinESMExports()
+    const bench = ['bench', '-p', 'memry-desktop', '--bench', 'vault_queries']
+    const fresh = (runner, name) => [
+      ...bootstrap,
+      '--ci',
+      runner,
+      '--app',
+      'release',
+      '--e2e-app',
+      'probe',
+      '--out',
+      path.join(root, name),
+      '--reports',
+      path.join(root, name, 'reports')
+    ]
+    try {
+      for (const [runner, os, arch, triple] of [
+        ['macos-15', 'macOS', 'ARM64', 'aarch64-apple-darwin'],
+        ['windows-2022', 'Windows', 'X64', 'x86_64-pc-windows-msvc'],
+        ['ubuntu-22.04', 'Linux', 'X64', 'x86_64-unknown-linux-gnu'],
+        ['windows-11-arm', 'Windows', 'ARM64', 'aarch64-pc-windows-msvc']
+      ]) {
+        process.env = {
+          ...env,
+          RUNNER_ENVIRONMENT: 'github-hosted',
+          RUNNER_OS: os,
+          RUNNER_ARCH: arch
+        }
+        host = triple
+        calls.length = 0
+        for (const live of runner === 'windows-11-arm' ? [false] : [false, true]) {
+          const name = live ? runner + '-live' : runner
+          const args = [...fresh(runner, name), '--query-target', triple, '--ci-evidence']
+          if (live) args.push('--electron-app', 'electron')
+          assert.equal(runGate(args), 0)
+          const evidence = JSON.parse(
+            readFileSync(path.join(root, name, 'reports', 'ci-values.json'), 'utf8')
+          )
+          assert.equal(Boolean(evidence.electron), live)
+          assert.equal(calls.filter((c) => c.args.includes('--electron')).length, live ? 2 : 0)
+          const measured = [...bench, '--target', triple]
+          assert.deepEqual(
+            calls.filter((c) => c.command === 'cargo' && c.args[0] === 'bench').map((c) => c.args),
+            [[...measured, '--no-run'], measured]
+          )
+          assert.deepEqual(calls[1].args, [...measured, '--no-run'])
+          assert.ok(
+            calls
+              .filter((c) => c.args.includes('--target'))
+              .every(
+                (c) =>
+                  c.command === 'cargo' &&
+                  c.args[0] === 'bench' &&
+                  path.basename(c.cwd) === 'crates'
+              )
+          )
+          calls.length = 0
+          assert.equal(runGate([...args, '--from', path.join(root, name)]), 0)
+          assert.deepEqual(calls, [])
+        }
+      }
+      calls.length = 0
+      assert.equal(runGate(fresh('ubuntu-22.04', 'ordinary')), 0)
+      assert.deepEqual(
+        calls.filter((c) => c.args[0] === 'bench').map((c) => c.args),
+        [bench]
+      )
+      calls.length = 0
+      process.env.RUNNER_OS = 'Windows'
+      process.env.RUNNER_ARCH = 'ARM64'
+      const armArgs = [...fresh('windows-11-arm', 'arm'), '--query-target']
+      const arm = [...armArgs, 'aarch64-pc-windows-msvc']
+      host = 'x86_64-pc-windows-msvc'
+      assert.throws(() => runGate([...armArgs, host]), /native/)
+      assert.throws(() => runGate(arm), /native/)
+      host = 'aarch64-pc-windows-msvc'
+      process.env.RUNNER_ARCH = 'X64'
+      assert.throws(() => runGate(arm), /native/)
+      process.env.RUNNER_ARCH = 'ARM64'
+      process.env.RUNNER_ENVIRONMENT = 'self-hosted'
+      assert.throws(() => runGate(arm), /native/)
+      assert.ok(calls.every((c) => c.command === 'rustc'))
+      process.env.RUNNER_ENVIRONMENT = 'github-hosted'
+      calls.length = 0
+      buildStatus = 1
+      assert.throws(() => runGate(arm), /precompile/)
+      assert.deepEqual(
+        calls.map((c) => c.command),
+        ['rustc', 'cargo']
+      )
+    } finally {
+      process.env = env
+      spawn.mock.restore()
+      syncBuiltinESMExports()
+    }
+  })
+
+  it('publishes only the failed UI phase, never producer text or discarded samples', (t) => {
+    t.mock.method(console, 'log', () => {})
+    t.mock.method(console, 'error', () => {})
+    const realSpawn = childProcess.spawnSync
+    const hostile = '::error::/private-path/inbox_search 987654321'
+    const partial = JSON.stringify({ apps: { tauri: probeApp() } })
+    const fake = `import { writeFileSync } from 'node:fs'
+      console.error(${JSON.stringify(hostile)})
+      console.log(${JSON.stringify(hostile)})
+      writeFileSync(process.argv[1], ${JSON.stringify(partial)})
+      process.exit(Number(process.argv[2]))`
+    let exit
+    const spawn = t.mock.method(childProcess, 'spawnSync', (cmd, args, options) => {
+      if (args[0] !== path.join(path.dirname(RUN_GATE), 'run-ui-probe.mjs')) return { status: 1 }
+      if (exit === 'error') return { status: 78, error: new Error(hostile) }
+      if (exit === null) return { status: null, signal: 'SIGTERM' }
+      const childArgs =
+        exit === 70 ? args : ['--input-type=module', '-e', fake, args.at(-1), String(exit)]
+      return realSpawn(cmd, childArgs, { ...options, stdio: 'ignore' })
+    })
+    syncBuiltinESMExports()
+    try {
+      for (const [code, label] of [
+        [70, 'setup'],
+        [71, 'launch'],
+        [72, 'typing'],
+        [73, 'switch'],
+        [74, 'echo'],
+        [75, 'index'],
+        [76, 'seed'],
+        [77, 'hot-commands'],
+        [78, 'inbox_search'],
+        [79, 'search_query'],
+        [84, 'tasks_list-validation'],
+        [91, 'inbox_search-rejected'],
+        [95, 'calendar_get_range-reduction'],
+        [99, 'unknown'],
+        ['error', 'unknown'],
+        [null, 'unknown']
+      ]) {
+        exit = code
+        const dir = path.join(root, 'phase-' + code)
+        const reports = path.join(dir, 'reports')
+        const status = runGate([
+          ...bootstrap,
+          '--ci-evidence',
+          '--app',
+          'private-path',
+          '--e2e-app',
+          'private-path',
+          '--out',
+          dir,
+          '--reports',
+          reports
+        ])
+        assert.equal(status, 1)
+        const summary = readFileSync(path.join(reports, 'ci-summary.md'), 'utf8')
+        const values = readFileSync(path.join(reports, 'ci-values.json'), 'utf8')
+        assert.equal(
+          summary.split('\n').find((line) => line.startsWith('UI probe failure:')),
+          `UI probe failure: ${label}`
+        )
+        assert.doesNotMatch(summary + values, /private-path|987654321|::error::|SIGTERM/)
+        assert.equal(JSON.parse(values).tauri.values['ui-probe'], undefined)
+        assert.equal(existsSync(path.join(dir, 'ui-probe.json')), false)
+        assert.equal(existsSync(path.join(dir, 'pending', 'ui-probe.json')), false)
+      }
+    } finally {
+      spawn.mock.restore()
+      syncBuiltinESMExports()
+    }
+  })
+
+  it('replays a timed-out live A/B run without substituting saved Electron numbers', (t) => {
+    const dir = path.join(root, 'timed-out')
+    const source = runDir('producer-inputs')
+    const saved = path.join(root, 'historical')
+    const reference = fixtures(saved).values('electron-ubuntu-22.04', ELECTRON_VALUES)
+    const args = ['--ci', 'ubuntu-22.04', '--ci-baselines', saved]
+    const late = []
+    const spawn = t.mock.method(childProcess, 'spawnSync', (_, argv) => {
+      const out = argv.at(-1)
+      if (
+        argv.includes('--electron') ||
+        (argv.includes('live-electron') && !argv.includes('--json'))
+      ) {
+        if (argv.includes('--out')) late.push(out)
+        return { status: null, error: new Error('ETIMEDOUT') }
+      }
+      if (argv.includes('--json') || argv.includes('--out')) {
+        writeFileSync(out, readFileSync(path.join(source, path.basename(out))))
+        return { status: 0 }
+      }
+      if (argv.includes('bench'))
+        return { status: 0, stdout: readFileSync(path.join(source, 'queries.txt'), 'utf8') }
+      return {
+        status: 0,
+        stdout: path.join(source, argv.includes('probe') ? 'launch-e2e.json' : 'launch.json')
+      }
+    })
+    syncBuiltinESMExports()
+    try {
+      assert.equal(
+        runGate([
+          ...args,
+          '--app',
+          'release',
+          '--e2e-app',
+          'probe',
+          '--electron-app',
+          'live-electron',
+          '--out',
+          dir,
+          '--reports',
+          path.join(dir, 'reports')
+        ]),
+        1
+      )
+    } finally {
+      spawn.mock.restore()
+      syncBuiltinESMExports()
+    }
+    const report = readFileSync(
+      path.join(dir, 'reports', readdirSync(path.join(dir, 'reports'))[0]),
+      'utf8'
+    )
+    assert.match(report, /electron-memory-home.json: ETIMEDOUT, output discarded/)
+    fixtures(dir).values('electron-values', ELECTRON_VALUES)
+    const replay = gate(dir, ...args)
+    assert.equal(replay.status, 1, replay.stderr)
+    assert.match(replay.stderr, /total_mib \(memory-home\) cannot be compared with Electron/)
+    assert.ok(late.length > 0)
+    for (const file of late) {
+      writeFileSync(file, readFileSync(path.join(source, path.basename(file))))
+    }
+    const afterLateWrite = gate(dir, ...args, '--report-unbaselined')
+    assert.equal(afterLateWrite.status, 1)
+    assert.match(
+      afterLateWrite.stderr,
+      /total_mib \(memory-home\) cannot be compared with Electron/
+    )
+    const explicit = gate(dir, ...args, '--electron', reference)
+    assert.equal(explicit.status, 0, explicit.stderr)
+  })
+
   it('on a runner, gates against its baseline only once the baseline is committed', () => {
     const dir = runDir('runner')
     const baselines = fixtures(path.join(root, 'ci-baselines'))
@@ -250,7 +704,8 @@ describe('perf:gate', () => {
       '--ci',
       'ubuntu-22.04',
       '--ci-baselines',
-      path.join(root, 'ci-baselines')
+      path.join(root, 'ci-baselines'),
+      '--report-unbaselined'
     )
     assert.equal(result.status, 1)
     assert.match(
@@ -307,10 +762,10 @@ describe('perf:gate', () => {
       runProducer({ ...node, script: probe, file: 'ui-probe.json', output: 'out' }, dir),
       runProducer({ ...node, script: launch, file: 'launch.json', output: 'printed' }, dir)
     ]
-    assert.deepEqual(lines, [
-      'ui-probe.json: exit 1, output discarded',
-      'launch.json: exit 1, output discarded'
-    ])
+    assert.deepEqual(
+      lines.map(({ line }) => line),
+      ['ui-probe.json: exit 1, output discarded', 'launch.json: exit 1, output discarded']
+    )
     const result = gate(dir)
     assert.equal(result.status, 1)
     assert.match(result.stderr, /typing_p50_ms \(ui-probe\) was not checked: no --ui-probe input/)
