@@ -22,7 +22,6 @@ use memry_desktop::notes::error::NotesError;
 use memry_desktop::session::OpenVault;
 use memry_desktop::tags::{self, view::JournalTagCount};
 use memry_desktop::telemetry::Service;
-use memry_desktop::telemetry::time::now_ms;
 use memry_desktop::vault::config::VaultConfig;
 use memry_desktop::vault::config::settings::vault_settings;
 use serde::{Deserialize, Serialize};
@@ -425,7 +424,7 @@ pub async fn journal_get_streak<R: Runtime>(app: AppHandle<R>) -> Result<StreakV
         let journal = notes::service(&app)?
             .journal(&open)
             .map_err(|error| failed(&error))?;
-        calendar::streak(&journal, now_ms()).map_err(|error| failed(&error))
+        calendar::streak(&journal).map_err(|error| failed(&error))
     })
     .await
 }

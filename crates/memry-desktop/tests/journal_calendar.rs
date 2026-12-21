@@ -13,6 +13,7 @@ use crate::vault_env;
 
 use std::sync::{Arc, Mutex};
 
+use chrono::DateTime;
 use index_support::until;
 use memry_core::api::projects::ProjectDraft;
 use memry_core::api::tasks_write::NewTaskInput;
@@ -129,30 +130,26 @@ fn the_calendar_lists_live_days_measured_from_their_files_or_their_text() {
     );
     assert_eq!(calendar::year_stats(&open, &journal, 2024).unwrap(), []);
 
-    // The run 3rd-5th, counted from the UTC date of the instant: on its last day and the day
-    // after it is current, from two days after it is not. The deleted 6th does not extend it.
-    const MARCH_6: u64 = 1_741_219_200_000;
-    const DAY: u64 = 86_400_000;
-    let streak = |now| {
-        let streak = calendar::streak(&journal, now).unwrap();
+    // The run stays current through local March 6, even though the deleted 6th does not extend it.
+    for (now, current) in [
+        ("2025-03-05T00:00:00+00:00", 3),
+        ("2025-03-06T23:59:59.999-08:00", 3), // Already March 7 UTC.
+        ("2025-03-07T00:00:00-08:00", 0),
+        ("2025-03-06T23:59:59.999+09:00", 3),
+        ("2025-03-07T00:00:00+09:00", 0), // Still March 6 UTC.
+    ] {
+        let streak =
+            calendar::streak_at(&journal, DateTime::parse_from_rfc3339(now).unwrap()).unwrap();
         assert_eq!(
-            (streak.longest_streak, streak.last_entry_date.as_deref()),
-            (3, Some("2025-03-05"))
+            (
+                streak.current_streak,
+                streak.longest_streak,
+                streak.last_entry_date.as_deref()
+            ),
+            (current, 3, Some("2025-03-05")),
+            "{now}"
         );
-        streak.current_streak
-    };
-    assert_eq!(streak(MARCH_6 - DAY), 3, "the 5th, at midnight");
-    assert_eq!(
-        streak(MARCH_6 - 1),
-        3,
-        "the 5th, a millisecond before midnight"
-    );
-    assert_eq!(
-        streak(MARCH_6 + DAY - 1),
-        3,
-        "the 6th, a millisecond before midnight"
-    );
-    assert_eq!(streak(MARCH_6 + DAY), 0, "the 7th, at midnight");
+    }
 
     // `GetHeatmapInputSchema`'s 1970-2100 and a month 1-12.
     for year in [1970, 2100] {
