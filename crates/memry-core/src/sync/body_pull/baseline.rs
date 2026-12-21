@@ -10,6 +10,7 @@ use std::sync::Arc;
 use super::{BodyPull, BodyPullError, BodyPullReport, PackedUpdate, RetryPolicy};
 use crate::crdt::epoch::Epoch;
 use crate::crdt::update_log;
+use crate::seams::diagnostics::{DiagnosticItemType, UnopenedCause};
 use crate::sync::crdt_wire::SnapshotMeta;
 use crate::sync::crypto_batch::off_runtime;
 
@@ -39,7 +40,11 @@ impl BodyPull {
             return Ok(false);
         };
         let Ok(packed) = BASE64.decode(encoded) else {
-            report.stopped.push(doc_id.to_owned());
+            report.stop(
+                doc_id,
+                DiagnosticItemType::BodySnapshot,
+                UnopenedCause::InvalidBase64,
+            );
             return Ok(false);
         };
         let sequence_num = body
@@ -55,16 +60,21 @@ impl BodyPull {
         let cipher = Arc::clone(&self.cipher);
         let doc = doc_id.to_owned();
         let opened = off_runtime("opening a body snapshot", move || {
-            cipher.open(&PackedUpdate {
-                doc_id: &doc,
-                signer_device_id: signer.as_deref(),
-                packed: &packed,
-            })
+            cipher
+                .open(&PackedUpdate {
+                    doc_id: &doc,
+                    signer_device_id: signer.as_deref(),
+                    packed: &packed,
+                })
+                .map_err(|error| UnopenedCause::body(error, signer.as_deref()))
         })
         .await?;
-        let Ok(snapshot) = opened else {
-            report.stopped.push(doc_id.to_owned());
-            return Ok(false);
+        let snapshot = match opened {
+            Ok(snapshot) => snapshot,
+            Err(cause) => {
+                report.stop(doc_id, DiagnosticItemType::BodySnapshot, cause);
+                return Ok(false);
+            }
         };
         let revision = body
             .get("revision")

@@ -351,6 +351,7 @@ impl FirstSync {
             completed: 1,
             total: Some(1),
         });
+        super::unopened::report(&self.db, &self.diagnostics, &report.bodies);
         Ok(report)
     }
 

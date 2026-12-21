@@ -68,6 +68,7 @@ use crate::protocol::http::{
     ApiRequest, Auth, HttpClient, RetryPolicy, SYNC_TYPES_HEADER, VAULT_ID_HEADER,
 };
 use crate::protocol::types::Declaration;
+use crate::seams::diagnostics::{DiagnosticItemType, UnopenedCause};
 use crate::storage::Db;
 
 use super::bootstrap::BootstrapClient;
@@ -81,6 +82,7 @@ mod manifest;
 mod pack_seed;
 mod probe;
 mod rate_limit;
+mod report;
 mod server_body;
 use probe::ProbeAnswer;
 
@@ -90,6 +92,9 @@ pub use pack_seed::{PACK_SEED_CHUNK, PackEntrySeed, PackSeed, PackUpdateSeed};
 pub(super) use probe::Probed;
 pub use rate_limit::{MAX_RATE_LIMIT_PAUSE_S, MAX_RATE_LIMIT_PAUSES};
 pub(super) use rate_limit::{RateLimitPauses, ceil_ms};
+pub use report::BodyPullReport;
+
+type OpenedUpdate = (UpdateEntry, Option<Result<Vec<u8>, UnopenedCause>>);
 
 /// §7.3: the client's own page size for a sweep, matching the reference's
 /// `CRDT_UPDATES_PAGE_LIMIT`.
@@ -153,62 +158,6 @@ pub enum BodyPullError {
         #[from]
         source: StorageError,
     },
-}
-
-/// What one body pull did. A per-document stop is **not** an error: it is an
-/// entry in `stopped`, and the next pass retries it.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct BodyPullReport {
-    pub documents: usize,
-    /// Documents that took a snapshot baseline (§7.8).
-    pub baselines: usize,
-    /// Updates stored, each already durable with its cursor.
-    pub updates: usize,
-    /// Updates at or below the cursor, skipped as replays (§7.9).
-    pub replays: usize,
-    /// Documents whose pull stopped at an update this client could not open
-    /// (§7.9). The cursor did **not** advance past it.
-    pub stopped: Vec<String>,
-    /// Documents whose durable log gained at least one update on this pull, so
-    /// a **resident** `Document` for one of these is now behind its own log.
-    ///
-    /// The storage tier cannot fix that itself: it holds no
-    /// [`crate::crdt::registry::DocumentRegistry`], and an update lands in
-    /// `yjs_updates` rather than in whatever `Doc` a shell is currently
-    /// showing. Without this list the divergence is invisible — the next
-    /// `load_plan` replay quietly repairs it, so a shell that never reloads
-    /// shows a note that stopped receiving remote edits and reports nothing.
-    ///
-    /// The same shape as [`crate::sync::pull::PullReport::purged_documents`]:
-    /// name the ids, let the caller that owns the registry act.
-    pub advanced_documents: Vec<String>,
-    /// Documents whose pull yielded at [`MAX_PAGES_PER_DOCUMENT`] with the
-    /// server still reporting `hasMore`. Nothing was skipped, but the log does
-    /// not reach the server's head yet, so a body debt is not settled. Also
-    /// documents purged mid-pull (#5356): what was fetched was the purged
-    /// body's and is dropped, and the next pass pulls the new one.
-    pub incomplete: Vec<String>,
-    /// Requests this pull sent, so a caller can hold a per-pass budget.
-    pub requests: usize,
-}
-
-impl BodyPullReport {
-    pub fn absorb(&mut self, other: BodyPullReport) {
-        self.documents += other.documents;
-        self.baselines += other.baselines;
-        self.updates += other.updates;
-        self.replays += other.replays;
-        self.stopped.extend(other.stopped);
-        self.advanced_documents.extend(other.advanced_documents);
-        self.incomplete.extend(other.incomplete);
-        self.requests += other.requests;
-    }
-
-    /// Whether every document this report covers reached the server's head
-    /// and stored everything on the way: the only pull that settles a debt.
-    pub fn merged(&self) -> bool {
-        self.stopped.is_empty() && self.incomplete.is_empty()
-    }
 }
 
 /// The body pull. One per vault.
@@ -458,18 +407,18 @@ impl BodyPull {
             for (entry, opened) in self.open_page(doc_id, cursor, page.updates).await? {
                 // §7.9: a replay, already applied.
                 let last = opened_page.last().map_or(cursor, |(seq, _)| *seq);
-                if entry.sequence_num <= last {
+                let Some(opened) = opened.filter(|_| entry.sequence_num > last) else {
                     report.replays += 1;
                     continue;
-                }
-                let Some(update) = opened else {
-                    // §7.9's stop-at-gap. The watermark stays where it is and
-                    // a later pass retries from here; advancing past the gap
-                    // is the one behaviour under which an update can be lost
-                    // permanently.
-                    report.stopped.push(doc_id.to_owned());
-                    stopped = true;
-                    break;
+                };
+                let update = match opened {
+                    Ok(update) => update,
+                    Err(cause) => {
+                        // §7.9: do not advance the watermark past the gap.
+                        report.stop(doc_id, DiagnosticItemType::BodyUpdate, cause);
+                        stopped = true;
+                        break;
+                    }
                 };
                 opened_page.push((entry.sequence_num, update));
             }
@@ -513,25 +462,27 @@ impl BodyPull {
         doc_id: &str,
         cursor: i64,
         updates: Vec<UpdateEntry>,
-    ) -> Result<Vec<(UpdateEntry, Option<Vec<u8>>)>, BodyPullError> {
+    ) -> Result<Vec<OpenedUpdate>, BodyPullError> {
         let cipher = Arc::clone(&self.cipher);
         let doc_id = doc_id.to_owned();
         let open = move || {
             let open_one = |entry: &UpdateEntry| {
-                let packed = BASE64.decode(&entry.data).ok()?;
-                let update = PackedUpdate {
-                    doc_id: &doc_id,
-                    signer_device_id: entry.signer_device_id.as_deref(),
-                    packed: &packed,
-                };
-                cipher.open(&update).ok()
+                let packed = BASE64
+                    .decode(&entry.data)
+                    .map_err(|_| UnopenedCause::InvalidBase64)?;
+                let signer = entry.signer_device_id.as_deref();
+                cipher
+                    .open(&PackedUpdate {
+                        doc_id: &doc_id,
+                        signer_device_id: signer,
+                        packed: &packed,
+                    })
+                    .map_err(|error| UnopenedCause::body(error, signer))
             };
             updates
                 .into_iter()
                 .map(|entry| {
-                    let opened = (entry.sequence_num > cursor)
-                        .then(|| open_one(&entry))
-                        .flatten();
+                    let opened = (entry.sequence_num > cursor).then(|| open_one(&entry));
                     (entry, opened)
                 })
                 .collect()

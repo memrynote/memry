@@ -88,14 +88,6 @@ struct VaultFillView<Content: View>: View {
             SyncFailureNotice(error: error) { Task { await model.retry() } }
                 .padding(.horizontal, Tokens.Space.screenInline)
                 .padding(.vertical, Tokens.Space.inset)
-        case let .incomplete(sentence):
-            Text(sentence)
-                .font(Tokens.Typography.supporting.font)
-                .foregroundStyle(Tokens.Text.secondary.color)
-                .multilineTextAlignment(.leading)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, Tokens.Space.screenInline)
-                .padding(.vertical, Tokens.Space.inset)
         }
     }
 }
