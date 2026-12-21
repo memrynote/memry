@@ -13,11 +13,10 @@ use serde_json::{Value, json};
 /// The public half of the key `device-id.pub` names (the golden scenarios' device).
 const DEVICE_PUBLIC: &str = "11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo=\n";
 
-fn run(app_data: &Path, vault: &Path, args: &[&str]) -> Output {
+fn run_raw(app_data: &Path, vault: &Path, args: &[&str]) -> Output {
     Command::new(env!("CARGO_BIN_EXE_memrynote-cli"))
         .arg("--vault")
         .arg(vault)
-        .arg("--json")
         .args(args)
         .env("MEMRY_APP_DATA_DIR", app_data)
         .env(
@@ -26,6 +25,13 @@ fn run(app_data: &Path, vault: &Path, args: &[&str]) -> Output {
         )
         .output()
         .expect("run memrynote-cli")
+}
+
+fn run(app_data: &Path, vault: &Path, args: &[&str]) -> Output {
+    let mut full = Vec::with_capacity(args.len() + 1);
+    full.push("--json");
+    full.extend_from_slice(args);
+    run_raw(app_data, vault, &full)
 }
 
 fn cli(app_data: &Path, vault: &Path, args: &[&str]) -> Value {
@@ -152,17 +158,108 @@ fn templates_keep_names_unique_and_write_under_the_public_device() {
     );
 
     let taken = refused(&app_data, &vault, &["templates", "create", " B "]);
-    assert_eq!(taken, "a template named `B` already exists");
+    assert_eq!(
+        taken,
+        "A template named \"B\" already exists. Choose a different name."
+    );
     let rename = ["templates", "update", id, "--name", "c"];
     assert_eq!(
         refused(&app_data, &vault, &rename),
-        "a template named `c` already exists"
+        "A template named \"c\" already exists. Choose a different name."
     );
     let copy = cli(&app_data, &vault, &["templates", "duplicate", id, "b"]);
     assert_eq!(copy["name"], json!("b 2"));
 
     let listed = cli(&app_data, &vault, &["templates", "list"]);
     assert_eq!(names(&listed), ["b", "b 2", "C"]);
+}
+
+/// Collision diagnostics, exit code, stdout/stderr shape in human and `--json` modes, built-in
+/// name reservation, self-rename allowance, duplicate numbering (`Name 2`, `Name 3`), and
+/// `localeCompare` list ordering.
+#[test]
+fn templates_collision_diagnostics_suffixes_and_ordering_match_cli_contract() {
+    let (_tmp, app_data, vault) = setup();
+    let standup = cli(&app_data, &vault, &["templates", "create", "Standup"]);
+    let standup_id = standup["id"].as_str().unwrap();
+
+    // Create collision: custom name, trimmed and case-folded, in both human and --json modes.
+    for prefix in [&[][..], &["--json"][..]] {
+        let mut args = prefix.to_vec();
+        args.extend(["templates", "create", "  standup "]);
+        let out = run_raw(&app_data, &vault, &args);
+        assert_eq!(out.status.code(), Some(1), "{args:?}");
+        assert!(out.stdout.is_empty(), "stdout must stay empty on error");
+        assert_eq!(
+            String::from_utf8_lossy(&out.stderr),
+            "A template named \"standup\" already exists. Choose a different name.\n"
+        );
+    }
+
+    // Create collision against a built-in (collapsed whitespace + case-folded).
+    let built_in = run_raw(
+        &app_data,
+        &vault,
+        &["templates", "create", "meeting   NOTES"],
+    );
+    assert_eq!(built_in.status.code(), Some(1));
+    assert!(built_in.stdout.is_empty());
+    assert_eq!(
+        String::from_utf8_lossy(&built_in.stderr),
+        "A template named \"meeting   NOTES\" already exists. Choose a different name.\n"
+    );
+
+    // Rename collision against custom and built-in, plus self-rename allowed.
+    let retro = cli(&app_data, &vault, &["templates", "create", "Retro"]);
+    let retro_id = retro["id"].as_str().unwrap();
+    for prefix in [&[][..], &["--json"][..]] {
+        let mut args = prefix.to_vec();
+        args.extend(["templates", "update", retro_id, "--name", "  STANDUP "]);
+        let out = run_raw(&app_data, &vault, &args);
+        assert_eq!(out.status.code(), Some(1), "{args:?}");
+        assert!(out.stdout.is_empty());
+        assert_eq!(
+            String::from_utf8_lossy(&out.stderr),
+            "A template named \"STANDUP\" already exists. Choose a different name.\n"
+        );
+    }
+    assert_eq!(
+        refused(
+            &app_data,
+            &vault,
+            &["templates", "update", retro_id, "--name", "Weekly Review"]
+        ),
+        "A template named \"Weekly Review\" already exists. Choose a different name."
+    );
+    let recased = cli(
+        &app_data,
+        &vault,
+        &["templates", "update", retro_id, "--name", "retro"],
+    );
+    assert_eq!(recased["name"], json!("retro"));
+
+    // Duplicate numbering past custom and built-in taken names.
+    for expected in ["standup 2", "standup 3"] {
+        let copy = cli(
+            &app_data,
+            &vault,
+            &["templates", "duplicate", standup_id, " standup "],
+        );
+        assert_eq!(copy["name"], json!(expected));
+    }
+    let built_in_copy = cli(
+        &app_data,
+        &vault,
+        &["templates", "duplicate", standup_id, "Blank Note"],
+    );
+    assert_eq!(built_in_copy["name"], json!("Blank Note 2"));
+
+    // Documented `localeCompare` ordering: `retro` comes before `Standup` (unlike byte order).
+    let listed = cli(&app_data, &vault, &["templates", "list"]);
+    assert_eq!(
+        names(&listed),
+        ["Blank Note 2", "retro", "Standup", "standup 2", "standup 3"]
+    );
 }
 
 /// The TypeScript's writes needed no device. A template is a synced record whose clock ticks
