@@ -42,7 +42,7 @@ extension CalendarStore {
                     CalendarTelemetry.eventUpdated(revert)
                 }
             }
-        case "task":
+        case "task" where item.isCompletableTask:
             let time = String(format: "%02d:%02d", start / 60, start % 60)
             await taskWrite(item.sourceId, message: CalendarCopy.taskRescheduled) { core, id in
                 try core.setDue(id: id, date: day, time: time)
@@ -97,7 +97,7 @@ extension CalendarStore {
 
     /// Completes a task from its chip or sheet, with Undo.
     func completeTask(_ item: CalendarItem) async {
-        guard let tasks else { return }
+        guard item.isCompletableTask, let tasks else { return }
         let now = tasks.localNow()
         await taskWrite(item.sourceId, message: CalendarCopy.taskCompleted) { core, id in
             try core.complete(id: id, localNow: now).change

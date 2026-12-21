@@ -91,10 +91,27 @@ fn range_input(request: CalendarRangeRequest, zone: &CalendarZone) -> RangeInput
         enabled_property_names: request.enabled_property_names,
         show_notes_by_created: request.show_notes_by_created,
         local_timezone: zone.identifier.clone(),
-        // iOS task actions do not read editability yet (#6760).
         include_task_occurrences: false,
         now_ms: now_ms(),
         event_zones: None,
+    }
+}
+
+impl VaultCalendar {
+    fn read_range(
+        &self,
+        request: CalendarRangeRequest,
+        zone: CalendarZone,
+        include_task_occurrences: bool,
+    ) -> Result<Vec<CalendarItem>, StorageError> {
+        self.db.read_blocking(move |conn| {
+            let mut input = range_input(request, &zone);
+            input.include_task_occurrences = include_task_occurrences;
+            Ok(projection::range(conn, &zone, &input)?
+                .into_iter()
+                .map(CalendarItem::from)
+                .collect())
+        })
     }
 }
 
@@ -267,13 +284,16 @@ impl VaultCalendar {
         request: CalendarRangeRequest,
         zone: CalendarZone,
     ) -> Result<Vec<CalendarItem>, StorageError> {
-        self.db.read_blocking(move |conn| {
-            let input = range_input(request, &zone);
-            Ok(projection::range(conn, &zone, &input)?
-                .into_iter()
-                .map(CalendarItem::from)
-                .collect())
-        })
+        self.read_range(request, zone, false)
+    }
+
+    /// Calendar display windows include read-only previews of later task due dates.
+    pub fn range_with_task_occurrences(
+        &self,
+        request: CalendarRangeRequest,
+        zone: CalendarZone,
+    ) -> Result<Vec<CalendarItem>, StorageError> {
+        self.read_range(request, zone, true)
     }
 
     /// `CalendarSearch`: the range (unselected sources included) filtered by

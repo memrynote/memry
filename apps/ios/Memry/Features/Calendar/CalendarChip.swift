@@ -140,7 +140,7 @@ struct CalendarChip: View {
 
     @ViewBuilder
     private func checkbox(_ hue: Tokens.Calendar.Hue) -> some View {
-        if item.visualType == "task", onComplete != nil {
+        if item.isCompletableTask, onComplete != nil {
             Button {
                 onComplete?()
             } label: {
@@ -163,7 +163,7 @@ private struct CalendarItemMenu: ViewModifier {
     let item: CalendarItem
 
     func body(content: Content) -> some View {
-        if let menu {
+        if let menu, !item.isOccurrence {
             content.contextMenu { menu(item) }
         } else {
             content
@@ -172,6 +172,21 @@ private struct CalendarItemMenu: ViewModifier {
 }
 
 extension View {
+    @ViewBuilder
+    func calendarChipOpen(_ item: CalendarItem, action: @escaping (CalendarItem) -> Void) -> some View {
+        let labeled = accessibilityElement(children: .ignore)
+            .accessibilityLabel(CalendarItemStyle.accessibilityLabel(item))
+        if item.isOccurrence {
+            labeled.accessibilityAddTraits(.isStaticText)
+        } else {
+            labeled
+                .pointerHover(.card(radius: Tokens.Calendar.chipRadius))
+                .onTapGesture { action(item) }
+                .accessibilityAddTraits(.isButton)
+                .accessibilityAction { action(item) }
+        }
+    }
+
     func calendarItemMenu(_ menu: ((CalendarItem) -> AnyView)?, item: CalendarItem) -> some View {
         modifier(CalendarItemMenu(menu: menu, item: item))
     }
