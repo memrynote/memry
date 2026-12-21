@@ -1,17 +1,18 @@
 //! The note export on a mock app over a real vault, vault tier and note index (#3551 stage B):
-//! the headless `export_html_to` (in process only) writes a file that keeps its image after it
-//! moves (Electron's `note-export-images.e2e.ts`), the schema's defaults, and a missing note or
-//! a failed write resolving with its `code`, as Electron's handler resolves them, and a custom
-//! icon read with no device key. The command itself takes no path: a call carrying `outputPath`
-//! is rejected and writes nothing. Its save dialog needs a native dialog; the e2e build's dialog
-//! queue drives it.
+//! `notes_export_html` and `export_pdf_with` always ask through the save dialog (driven by the
+//! test `DialogQueue`), write a self-contained file that keeps its image after it moves, honor the
+//! schema's defaults, resolve a cancel, missing note or failed write with its `code`, and read a
+//! custom icon with no device key. A call carrying `outputPath` is rejected and writes nothing.
 
 use std::fs;
 use std::path::Path;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use crate::support::Mocked;
 use memry_core::seams::secure_store::SecureStoreKey;
-use memry_tauri::commands::export::{ExportNoteInput, export_html_to};
+use memry_desktop::e2e::dialog_queue::{DialogKind, DialogQueue};
+use memry_tauri::commands::export::{ExportNoteInput, export_pdf_with};
 use serde_json::{Value, json};
 use tauri::Manager;
 use tauri_specta::collect_commands;
@@ -31,6 +32,7 @@ const NOTE: &str = "---\ntags: [trip]\nEnergy: Очень хорошо\nMood: Ca
 
 struct Fixture {
     mocked: Mocked,
+    dialogs: Arc<DialogQueue>,
     id: String,
     out: tempfile::TempDir,
 }
@@ -44,6 +46,8 @@ fn opened() -> Fixture {
             memry_tauri::commands::notes::notes_create::<tauri::test::MockRuntime>,
         ]);
     let mocked = Mocked::open(&[("Trips/Lisbon.md", NOTE)], commands);
+    let dialogs = Arc::new(DialogQueue::default());
+    mocked.webview.manage(dialogs.clone());
     fs::create_dir_all(mocked.vault.join("attachments")).unwrap();
     fs::write(mocked.vault.join("attachments/dot.png"), PNG).unwrap();
     let id = mocked
@@ -58,17 +62,21 @@ fn opened() -> Fixture {
         .note_id;
     Fixture {
         mocked,
+        dialogs,
         id,
         out: tempfile::tempdir().unwrap(),
     }
 }
 
 impl Fixture {
-    /// The headless export of `input` to `target`, as the result a webview would see.
+    /// Drives `notes_export_html` through its real IPC boundary with the save dialog answering
+    /// `target`.
     fn export(&self, input: Value, target: &Path) -> Value {
-        let input: ExportNoteInput = serde_json::from_value(input).unwrap();
-        let app = self.mocked.webview.app_handle();
-        serde_json::to_value(export_html_to(app, input, target)).unwrap()
+        self.dialogs
+            .push(DialogKind::SaveFile, vec![target.to_path_buf()]);
+        self.mocked
+            .invoke("notes_export_html", json!({ "input": input }))
+            .unwrap()
     }
 }
 
@@ -306,4 +314,62 @@ fn a_call_carrying_an_output_path_is_rejected_and_writes_nothing() {
 
     assert!(answer.is_err(), "{answer:?}");
     assert!(!target.exists());
+}
+
+#[test]
+fn cancelling_the_save_dialog_resolves_cancelled_and_writes_nothing() {
+    let f = opened();
+    f.dialogs.push(DialogKind::SaveFile, vec![]);
+
+    let result = f
+        .mocked
+        .invoke("notes_export_html", json!({ "input": { "noteId": f.id } }))
+        .unwrap();
+
+    assert_eq!(
+        result,
+        json!({ "success": false, "code": "cancelled", "error": "Export cancelled" })
+    );
+    assert_eq!(fs::read_dir(f.out.path()).unwrap().count(), 0);
+}
+
+#[test]
+fn pdf_export_asks_the_save_dialog_and_skips_printing_on_cancel() {
+    let f = opened();
+    let app = f.mocked.webview.app_handle().clone();
+    let prints = Arc::new(AtomicUsize::new(0));
+
+    // Cancelled save dialog: printer is never invoked, nothing written.
+    f.dialogs.push(DialogKind::SaveFile, vec![]);
+    let input: ExportNoteInput = serde_json::from_value(json!({ "noteId": f.id })).unwrap();
+    let count = prints.clone();
+    let cancelled = tauri::async_runtime::block_on(export_pdf_with(&app, input, move |_, _| {
+        count.fetch_add(1, Ordering::SeqCst);
+        async { Ok(b"%PDF-1.4\n".to_vec()) }
+    }));
+    assert_eq!(
+        serde_json::to_value(cancelled).unwrap(),
+        json!({ "success": false, "code": "cancelled", "error": "Export cancelled" })
+    );
+    assert_eq!(prints.load(Ordering::SeqCst), 0);
+
+    // Accepted save dialog: prints and writes the chosen path.
+    let target = f.out.path().join("Lisbon.pdf");
+    f.dialogs.push(DialogKind::SaveFile, vec![target.clone()]);
+    let input: ExportNoteInput =
+        serde_json::from_value(json!({ "noteId": f.id, "pageSize": "Letter" })).unwrap();
+    let count = prints.clone();
+    let saved = tauri::async_runtime::block_on(export_pdf_with(&app, input, move |html, _| {
+        count.fetch_add(1, Ordering::SeqCst);
+        async move {
+            assert!(html.contains("Lisbon"));
+            Ok(b"%PDF-1.4\n%stub\n".to_vec())
+        }
+    }));
+    assert_eq!(
+        serde_json::to_value(saved).unwrap(),
+        json!({ "success": true, "path": target.to_string_lossy() })
+    );
+    assert_eq!(prints.load(Ordering::SeqCst), 1);
+    assert_eq!(fs::read(&target).unwrap(), b"%PDF-1.4\n%stub\n");
 }

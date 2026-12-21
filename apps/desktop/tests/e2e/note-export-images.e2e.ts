@@ -7,16 +7,17 @@
  * `printToPDF` broken. HTML export only looked right while the file sat next to
  * the attachments folder.
  *
- * Export is driven through `window.api.notes.export*` with an explicit
- * `outputPath`. That is the same handler the note menu invokes; the menu path
- * itself opens a native save dialog, which Playwright cannot answer.
+ * Export is driven through `window.api.notes.export*`, the handler the note
+ * menu invokes. Playwright cannot answer the native save dialog, so main's
+ * `dialog.showSaveDialog` is stubbed to return the test's file (#7292 removed
+ * the caller-supplied `outputPath`).
  */
 
 import fs from 'fs'
 import os from 'os'
 import path from 'path'
 import zlib from 'zlib'
-import type { Page } from '@playwright/test'
+import type { ElectronApplication, Page } from '@playwright/test'
 import { test, expect } from './fixtures'
 import { waitForAppReady, waitForVaultReady } from './utils/electron-helpers'
 
@@ -114,6 +115,12 @@ async function seedNoteWithImage(
   )
 }
 
+async function answerSaveDialogWith(electronApp: ElectronApplication, filePath: string) {
+  await electronApp.evaluate(({ dialog }, target) => {
+    dialog.showSaveDialog = async () => ({ canceled: false, filePath: target })
+  }, filePath)
+}
+
 test.describe('Note export keeps embedded images', () => {
   let exportDir: string
   let movedDir: string
@@ -130,16 +137,17 @@ test.describe('Note export keeps embedded images', () => {
     fs.rmSync(movedDir, { recursive: true, force: true })
   })
 
-  test('exported HTML carries the image after the file is moved', async ({ page }) => {
+  test('exported HTML carries the image after the file is moved', async ({ page, electronApp }) => {
     const seeded = await seedNoteWithImage(page, 'Export html images')
     expect(seeded.ref).toContain('attachments/')
 
     const outputPath = path.join(exportDir, 'note.html')
+    await answerSaveDialogWith(electronApp, outputPath)
     const result = await page.evaluate(
-      async ({ noteId, out }) =>
-        window.api.notes.exportHtml({ noteId, includeMetadata: false, outputPath: out }),
-      { noteId: seeded.noteId, out: outputPath }
+      async (noteId) => window.api.notes.exportHtml({ noteId, includeMetadata: false }),
+      seeded.noteId
     )
+    expect(result.path).toBe(outputPath)
     expect(result.success, result.error ?? 'export failed').toBe(true)
 
     const movedPath = path.join(movedDir, 'note.html')
@@ -152,19 +160,18 @@ test.describe('Note export keeps embedded images', () => {
     expect(html).not.toContain('attachments/')
   })
 
-  test('exported PDF embeds the image rather than a broken reference', async ({ page }) => {
+  test('exported PDF embeds the image rather than a broken reference', async ({
+    page,
+    electronApp
+  }) => {
     const seeded = await seedNoteWithImage(page, 'Export pdf images')
 
     const outputPath = path.join(exportDir, 'note.pdf')
+    await answerSaveDialogWith(electronApp, outputPath)
     const result = await page.evaluate(
-      async ({ noteId, out }) =>
-        window.api.notes.exportPdf({
-          noteId,
-          includeMetadata: false,
-          pageSize: 'A4',
-          outputPath: out
-        }),
-      { noteId: seeded.noteId, out: outputPath }
+      async (noteId) =>
+        window.api.notes.exportPdf({ noteId, includeMetadata: false, pageSize: 'A4' }),
+      seeded.noteId
     )
     expect(result.success, result.error ?? 'export failed').toBe(true)
 
@@ -175,21 +182,20 @@ test.describe('Note export keeps embedded images', () => {
     expect(widest, `widest embedded image was ${widest}px`).toBeGreaterThan(64)
   })
 
-  test('exported PDF embeds an image far larger than the URL length ceiling', async ({ page }) => {
+  test('exported PDF embeds an image far larger than the URL length ceiling', async ({
+    page,
+    electronApp
+  }) => {
     const png = makePng(900, 0)
     expect(png.byteLength).toBeGreaterThan(2 * 1024 * 1024)
     const seeded = await seedNoteWithImage(page, 'Export big pdf images', png)
 
     const outputPath = path.join(exportDir, 'big.pdf')
+    await answerSaveDialogWith(electronApp, outputPath)
     const result = await page.evaluate(
-      async ({ noteId, out }) =>
-        window.api.notes.exportPdf({
-          noteId,
-          includeMetadata: false,
-          pageSize: 'A4',
-          outputPath: out
-        }),
-      { noteId: seeded.noteId, out: outputPath }
+      async (noteId) =>
+        window.api.notes.exportPdf({ noteId, includeMetadata: false, pageSize: 'A4' }),
+      seeded.noteId
     )
     expect(result.success, result.error ?? 'export failed').toBe(true)
 

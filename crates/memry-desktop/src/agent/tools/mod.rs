@@ -55,8 +55,7 @@ use crate::session::{OpenVault, Session};
 use crate::sync::ops::sync_eligible;
 
 pub use desktop_export::{
-    ExportFormat, ExportReply, ExportRequest, FILE_EXPORTS, NoteExports, export_request,
-    file_export, vault_roots,
+    ExportFormat, ExportReply, FILE_EXPORTS, NoteExports, export_input, file_export,
 };
 pub use read_canvas::CANVAS_DISABLED;
 pub use view_file::FileViewer;
@@ -74,8 +73,8 @@ pub struct DesktopToolHost {
     identity: Arc<dyn SecureStore>,
     viewer: Option<FileViewer>,
     note_writes: Option<NoteWrites>,
-    /// The note exports and the app's data folder they never write into.
-    exports: Option<(Arc<dyn NoteExports>, std::path::PathBuf)>,
+    /// The note exports, over the app's save-dialog export.
+    exports: Option<Arc<dyn NoteExports>>,
     renderer: Option<Arc<dyn RendererRpc>>,
     task_events: Option<Arc<dyn TaskWriteEvents>>,
     inbox_events: Option<Arc<dyn InboxWriteEvents>>,

@@ -4629,10 +4629,6 @@
               "includeTaskMarkers": {
                 "default": false,
                 "type": "boolean"
-              },
-              "outputPath": {
-                "type": "string",
-                "minLength": 1
               }
             },
             "required": [
@@ -4645,7 +4641,7 @@
         "maxItems": 1
       },
       "checks": [],
-      "summary": "Export a note to a PDF file at outputPath; without outputPath the user picks the file."
+      "summary": "Export a note to a PDF file the user picks in a save dialog."
     },
     {
       "operation": "notes.exportHtml",
@@ -4684,10 +4680,6 @@
               "includeTaskMarkers": {
                 "default": false,
                 "type": "boolean"
-              },
-              "outputPath": {
-                "type": "string",
-                "minLength": 1
               }
             },
             "required": [
@@ -4700,7 +4692,7 @@
         "maxItems": 1
       },
       "checks": [],
-      "summary": "Export a note to an HTML file at outputPath; without outputPath the user picks the file."
+      "summary": "Export a note to an HTML file the user picks in a save dialog."
     },
     {
       "operation": "tasks.create",

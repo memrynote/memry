@@ -11647,7 +11647,7 @@ Reply:
 
 #### notes.exportPdf
 
-Export a note to a PDF file at outputPath; without outputPath the user picks the file.
+Export a note to a PDF file the user picks in a save dialog.
 
 `notes.exportPdf(input)` through `vault_desktop_write`; needs approval.
 
@@ -11658,7 +11658,6 @@ Export a note to a PDF file at outputPath; without outputPath the user picks the
 | `input.includeMetadata`    | `boolean`                     | no       | default `true`                                |
 | `input.pageSize`           | `"A4" \| "Letter" \| "Legal"` | no       | `"A4"`, `"Letter"`, `"Legal"`; default `"A4"` |
 | `input.includeTaskMarkers` | `boolean`                     | no       | default `false`                               |
-| `input.outputPath`         | `string`                      | no       | min length `1`                                |
 
 Example call:
 
@@ -11670,8 +11669,7 @@ Example call:
     "args": [
       {
         "noteId": "<noteId>",
-        "pageSize": "A4",
-        "outputPath": "/Users/me/Downloads/export/plan.pdf"
+        "pageSize": "A4"
       }
     ]
   }
@@ -11689,7 +11687,7 @@ Reply:
 
 #### notes.exportHtml
 
-Export a note to an HTML file at outputPath; without outputPath the user picks the file.
+Export a note to an HTML file the user picks in a save dialog.
 
 `notes.exportHtml(input)` through `vault_desktop_write`; needs approval.
 
@@ -11700,7 +11698,6 @@ Export a note to an HTML file at outputPath; without outputPath the user picks t
 | `input.includeMetadata`    | `boolean`                     | no       | default `true`                                |
 | `input.pageSize`           | `"A4" \| "Letter" \| "Legal"` | no       | `"A4"`, `"Letter"`, `"Legal"`; default `"A4"` |
 | `input.includeTaskMarkers` | `boolean`                     | no       | default `false`                               |
-| `input.outputPath`         | `string`                      | no       | min length `1`                                |
 
 Example call:
 
@@ -11711,8 +11708,7 @@ Example call:
     "operation": "notes.exportHtml",
     "args": [
       {
-        "noteId": "<noteId>",
-        "outputPath": "/Users/me/Downloads/export/plan.html"
+        "noteId": "<noteId>"
       }
     ]
   }

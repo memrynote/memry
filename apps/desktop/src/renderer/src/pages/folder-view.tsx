@@ -945,7 +945,7 @@ export function FolderViewPage({ scope }: FolderViewPageProps): React.JSX.Elemen
   )
 
   // ponytail: per-note native save dialog (cancel aborts the run). A single-folder
-  // bulk export needs a directory-picker IPC + ExportNoteInput.outputPath — add then.
+  // bulk export needs a directory-picker IPC that confines its writes (#7292) — add then.
   const handleBulkExport = useCallback(async () => {
     for (const id of Array.from(selectedRowIds)) {
       const result = await notesService.exportHtml({ noteId: id })

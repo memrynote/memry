@@ -1,16 +1,19 @@
 //! Note export (`notes:export-html` of `ipc/notes-handlers.ts:1066-1112`) through
 //! `NotesService::export_html`, and `notes:export-pdf` (`:983-1064`) through the print window
-//! (`windows::pdf_print`). Every outcome after the input parses resolves as an
-//! [`ExportResult`], as Electron's `withErrorHandler` resolves a throw as `{ success: false }`;
-//! the renderer tells a cancel from a failure by `code`, never by the localized text.
+//! (`windows::pdf_print`). Every export — from a webview or from an agent — asks the user where
+//! to write through the native save dialog and refuses a caller-supplied `outputPath` (#7292).
+//! Every outcome after the input parses resolves as an [`ExportResult`], as Electron's
+//! `withErrorHandler` resolves a throw as `{ success: false }`; the renderer tells a cancel from
+//! a failure by `code`, never by the localized text.
 
-use std::path::{Path, PathBuf};
+use std::future::Future;
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use memry_desktop::export::export_file_name;
 use memry_desktop::i18n::{self, Args};
 use memry_desktop::locale::LocaleService;
-use memry_desktop::notes::export::{ExportWrite, HtmlExport};
+use memry_desktop::notes::export::HtmlExport;
 use memry_desktop::notes::print::print_document;
 use memry_desktop::notes::read;
 use memry_desktop::paths::AppPaths;
@@ -24,11 +27,9 @@ use crate::shell::pdf::Paper;
 use crate::shell::{dialogs, services};
 use crate::windows::pdf_print::{self, PdfError};
 
-/// `ExportNoteSchema` (`packages/contracts/src/notes-api.ts`) without its `outputPath`: a
-/// webview never names the file to write, so the command always asks the user through the save
-/// dialog. `deny_unknown_fields` rejects a call that still carries one (a departure from
-/// Electron, whose handler writes to the renderer's `outputPath`). The headless exports are
-/// [`export_html_to`] and [`export_pdf_to`], reachable in process only.
+/// `ExportNoteSchema` (`packages/contracts/src/notes-api.ts`): neither a webview nor an agent
+/// names the file to write, so export always asks the user through the save dialog.
+/// `deny_unknown_fields` rejects a call that still carries the retired `outputPath` (#7292).
 #[derive(Debug, Clone, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ExportNoteInput {
@@ -126,34 +127,18 @@ pub async fn notes_export_html<R: Runtime>(
     input: ExportNoteInput,
 ) -> Result<ExportResult, CommandError> {
     blocking("notes_export_html", move || {
-        let replace = ExportWrite::Replace;
-        Ok(resolve(export_html(&app, input, replace, |title| {
-            dialogs::save_file(
-                &app,
-                &text(&app, "system:dialog.exportHtml.title"),
-                &export_file_name(title, "html"),
-                (
-                    &text(&app, "system:dialog.exportHtml.filterName"),
-                    &["html", "htm"],
-                ),
-            )
-        })))
+        Ok(export_html_with_dialog(&app, input))
     })
     .await
 }
 
-/// The headless export: the note at `target`, with no dialog. In-process only (tests and the
-/// agent API, `shell::agent_tools`); it is not a command, so no webview reaches it. Nothing asked
-/// the user about replacing, so `target` is created only, never replaced (#3551).
-pub fn export_html_to<R: Runtime>(
+/// Runs the HTML export through the save dialog. Shared by [`notes_export_html`] and the agent's
+/// `notes.exportHtml` (`shell::agent_tools`).
+pub fn export_html_with_dialog<R: Runtime>(
     app: &AppHandle<R>,
     input: ExportNoteInput,
-    target: &Path,
 ) -> ExportResult {
-    let create = ExportWrite::CreateNew;
-    resolve(export_html(app, input, create, |_| {
-        Some(target.to_path_buf())
-    }))
+    resolve(export_html(app, input))
 }
 
 fn resolve(outcome: Result<ExportResult, CommandError>) -> ExportResult {
@@ -163,13 +148,9 @@ fn resolve(outcome: Result<ExportResult, CommandError>) -> ExportResult {
     })
 }
 
-/// `choose` names the file from the note's title, or `None` for a cancel; `write` says how it
-/// lands.
 fn export_html<R: Runtime>(
     app: &AppHandle<R>,
     input: ExportNoteInput,
-    write: ExportWrite,
-    choose: impl FnOnce(&str) -> Option<PathBuf>,
 ) -> Result<ExportResult, CommandError> {
     // The open vault is not held across the save dialog: a reopen of the same vault meanwhile
     // would fail while this call kept it.
@@ -192,7 +173,15 @@ fn export_html<R: Runtime>(
             text(app, "system:error.noteNotFound"),
         ));
     };
-    let Some(target) = choose(&note.title) else {
+    let Some(target) = dialogs::save_file(
+        app,
+        &text(app, "system:dialog.exportHtml.title"),
+        &export_file_name(&note.title, "html"),
+        (
+            &text(app, "system:dialog.exportHtml.filterName"),
+            &["html", "htm"],
+        ),
+    ) else {
         return Ok(ExportResult::failed(
             ExportFailure::Cancelled,
             text(app, "system:dialog.exportCancelled"),
@@ -208,7 +197,7 @@ fn export_html<R: Runtime>(
     }
     let paths = app.state::<AppPaths>();
     service(app)?
-        .export_html(&open, &note, export, &paths.data_dir, &target, write)
+        .export_html(&open, &note, export, &paths.data_dir, &target)
         .map_err(|error| {
             CommandError::new(ErrorKind::Internal, "export_failed", error.to_string())
         })?;
@@ -220,40 +209,34 @@ fn export_html<R: Runtime>(
 const PDF_FAILED: &str = "errors:note.exportPdfFailed";
 
 /// `notes:export-pdf`: the note printed in a hidden window with the page size asked for, written
-/// where the save dialog says. Like the HTML export it takes no path from the webview.
+/// where the save dialog says. Neither a webview nor an agent supplies a path.
 #[tauri::command]
 #[specta::specta]
 pub async fn notes_export_pdf(
     app: AppHandle<Wry>,
     input: ExportNoteInput,
 ) -> Result<ExportResult, CommandError> {
-    let dialog = app.clone();
-    let choose = move |title: &str| {
-        dialogs::save_file(
-            &dialog,
-            &text(&dialog, "system:dialog.exportPdf.title"),
-            &export_file_name(title, "pdf"),
-            (
-                &text(&dialog, "system:dialog.exportPdf.filterName"),
-                &["pdf"],
-            ),
-        )
-    };
-    Ok(resolve_pdf(
-        export_pdf(&app, input, ExportWrite::Replace, choose).await,
-    ))
+    let printer = app.clone();
+    Ok(export_pdf_with(&app, input, move |html, paper| async move {
+        pdf_print::print_to_pdf(&printer, html, paper).await
+    })
+    .await)
 }
 
-/// The headless PDF export: the note printed to `target`, with no dialog. In-process only and
-/// created only, as [`export_html_to`] is.
-pub async fn export_pdf_to(
-    app: &AppHandle<Wry>,
+/// Runs the PDF export through the save dialog, printing the rendered document with `print` only
+/// after the user picks a destination. Shared by [`notes_export_pdf`] and the agent's
+/// `notes.exportPdf` (`shell::agent_tools`).
+pub async fn export_pdf_with<R, F, Fut>(
+    app: &AppHandle<R>,
     input: ExportNoteInput,
-    target: &Path,
-) -> ExportResult {
-    let target = target.to_path_buf();
-    let create = ExportWrite::CreateNew;
-    resolve_pdf(export_pdf(app, input, create, move |_| Some(target)).await)
+    print: F,
+) -> ExportResult
+where
+    R: Runtime,
+    F: FnOnce(String, Paper) -> Fut,
+    Fut: Future<Output = Result<Vec<u8>, PdfError>>,
+{
+    resolve_pdf(export_pdf(app, input, print).await)
 }
 
 fn resolve_pdf(outcome: Result<ExportResult, CommandError>) -> ExportResult {
@@ -263,14 +246,16 @@ fn resolve_pdf(outcome: Result<ExportResult, CommandError>) -> ExportResult {
     })
 }
 
-/// `choose` names the file from the note's title, or `None` for a cancel; `write` says how it
-/// lands.
-async fn export_pdf(
-    app: &AppHandle<Wry>,
+async fn export_pdf<R, F, Fut>(
+    app: &AppHandle<R>,
     input: ExportNoteInput,
-    write: ExportWrite,
-    choose: impl FnOnce(&str) -> Option<PathBuf> + Send + 'static,
-) -> Result<ExportResult, CommandError> {
+    print: F,
+) -> Result<ExportResult, CommandError>
+where
+    R: Runtime,
+    F: FnOnce(String, Paper) -> Fut,
+    Fut: Future<Output = Result<Vec<u8>, PdfError>>,
+{
     let paper = match input.page_size.unwrap_or(PageSize::A4) {
         PageSize::A4 => Paper::A4,
         PageSize::Letter => Paper::Letter,
@@ -278,13 +263,13 @@ async fn export_pdf(
     };
     let document = {
         let app = app.clone();
-        off_thread(move || pdf_document(&app, input, choose)).await?
+        off_thread(move || pdf_document(&app, input)).await?
     };
     let (html, target) = match document {
         Ok(document) => document,
         Err(answer) => return Ok(answer),
     };
-    let bytes = match pdf_print::print_to_pdf(app, html, paper).await {
+    let bytes = match print(html, paper).await {
         Ok(bytes) => bytes,
         // The engine's text is for the log; the user reads a sentence in their language.
         Err(PdfError(reason)) => {
@@ -300,7 +285,7 @@ async fn export_pdf(
     };
     let written = target.clone();
     off_thread(move || {
-        write.write(&written, &bytes).map_err(|error| {
+        std::fs::write(&written, &bytes).map_err(|error| {
             CommandError::new(ErrorKind::Internal, "export_failed", error.to_string())
         })
     })
@@ -318,12 +303,12 @@ async fn off_thread<T: Send + 'static>(
         .map_err(|error| CommandError::new(ErrorKind::Internal, "task_failed", error.to_string()))?
 }
 
-/// The note's print document and the file it goes to, or the answer that ends the export
-/// (not found, cancelled, vault changed), as `notes:export-pdf` decides them before printing.
-fn pdf_document(
-    app: &AppHandle<Wry>,
+/// The note's print document and the file it goes to (picked through the save dialog), or the
+/// answer that ends the export (not found, cancelled, vault changed), as `notes:export-pdf`
+/// decides them before printing.
+fn pdf_document<R: Runtime>(
+    app: &AppHandle<R>,
     input: ExportNoteInput,
-    choose: impl FnOnce(&str) -> Option<PathBuf>,
 ) -> Result<Result<(String, PathBuf), ExportResult>, CommandError> {
     let (vault_id, note) = {
         let open = open_vault(app)?;
@@ -344,7 +329,12 @@ fn pdf_document(
             text(app, "system:error.noteNotFound"),
         )));
     };
-    let Some(target) = choose(&note.title) else {
+    let Some(target) = dialogs::save_file(
+        app,
+        &text(app, "system:dialog.exportPdf.title"),
+        &export_file_name(&note.title, "pdf"),
+        (&text(app, "system:dialog.exportPdf.filterName"), &["pdf"]),
+    ) else {
         return Ok(Err(ExportResult::failed(
             ExportFailure::Cancelled,
             text(app, "system:dialog.exportCancelled"),

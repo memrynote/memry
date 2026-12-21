@@ -4660,6 +4660,7 @@ dependencies = [
  "memry-core",
  "memry-desktop",
  "memry-ml",
+ "memry-tauri",
  "memrynote-cli",
  "minidumper",
  "objc2",

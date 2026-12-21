@@ -13519,10 +13519,6 @@
             "includeTaskMarkers": {
               "default": false,
               "type": "boolean"
-            },
-            "outputPath": {
-              "type": "string",
-              "minLength": 1
             }
           },
           "required": ["noteId"],
@@ -13532,7 +13528,7 @@
       "minItems": 1,
       "maxItems": 1,
       "x-memry-kind": "desktop-operation",
-      "x-memry-summary": "Export a note to a PDF file at outputPath; without outputPath the user picks the file.",
+      "x-memry-summary": "Export a note to a PDF file the user picks in a save dialog.",
       "x-memry-tool": "vault_desktop_write",
       "x-memry-call": "notes.exportPdf(input)",
       "x-memry-params": [
@@ -13546,8 +13542,7 @@
         "args": [
           {
             "noteId": "<noteId>",
-            "pageSize": "A4",
-            "outputPath": "/Users/me/Downloads/export/plan.pdf"
+            "pageSize": "A4"
           }
         ],
         "reply": {
@@ -13579,10 +13574,6 @@
             "includeTaskMarkers": {
               "default": false,
               "type": "boolean"
-            },
-            "outputPath": {
-              "type": "string",
-              "minLength": 1
             }
           },
           "required": ["noteId"],
@@ -13592,7 +13583,7 @@
       "minItems": 1,
       "maxItems": 1,
       "x-memry-kind": "desktop-operation",
-      "x-memry-summary": "Export a note to an HTML file at outputPath; without outputPath the user picks the file.",
+      "x-memry-summary": "Export a note to an HTML file the user picks in a save dialog.",
       "x-memry-tool": "vault_desktop_write",
       "x-memry-call": "notes.exportHtml(input)",
       "x-memry-params": [
@@ -13605,8 +13596,7 @@
       "x-memry-example": {
         "args": [
           {
-            "noteId": "<noteId>",
-            "outputPath": "/Users/me/Downloads/export/plan.html"
+            "noteId": "<noteId>"
           }
         ],
         "reply": {
