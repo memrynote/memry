@@ -13,6 +13,7 @@ homepage='https://github.com/memrynote/memry'
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 dpkg-deb -R "$in" "$work/root"
+"$(dirname "$0")/normalize-linux-desktop.sh" "$work/root"
 control="$work/root/DEBIAN/control"
 
 # Replace Package, Depends and Homepage with their continuation lines; add the ones Tauri left out.

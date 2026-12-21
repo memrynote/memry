@@ -250,3 +250,12 @@ describe('velopack-smoke.yml', { skip }, () => {
     })
   }
 })
+
+describe('Linux AppDir desktop entry normalization', () => {
+  for (const file of ['publish-release.yml', 'update-bridge-rehearsal.yml', 'release-size.yml']) {
+    it(`${file} normalizes MemryNote.desktop to memrynote.desktop in Extract AppDir`, () => {
+      const script = stepRun(workflow(file), 'Extract AppDir')
+      assert.match(script, /scripts\/release\/normalize-linux-desktop\.sh MemryNote\.AppDir/)
+    })
+  }
+})
