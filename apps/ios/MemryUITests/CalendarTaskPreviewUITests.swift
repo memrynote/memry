@@ -1,12 +1,15 @@
 import XCTest
 
-/// Runs signed out on a private simulator, against the local fixture vault.
+/// Opt in with `MEMRY_WIDGET_SIMULATOR=1` on a fresh, tagged, signed-out simulator.
 @MainActor
 final class CalendarTaskPreviewUITests: XCTestCase {
     private let app = XCUIApplication()
     private let title = "Fixture stretch"
 
     func testRecurringPreviewIsReadOnlyAcrossCalendarViews() throws {
+        guard ProcessInfo.processInfo.environment["MEMRY_WIDGET_SIMULATOR"] == "1" else {
+            throw XCTSkip("MEMRY_WIDGET_SIMULATOR=1 is not set; calendar fixtures run only on a tagged simulator")
+        }
         continueAfterFailure = false
         app.launchArguments = ["-MEMRY_WIDGET_FIXTURE", "YES", "-MEMRY_HIDE_TIPS", "YES"]
         app.launch()
