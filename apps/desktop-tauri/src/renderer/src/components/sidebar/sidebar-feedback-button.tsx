@@ -1,4 +1,4 @@
-import { useCallback, useId, useState } from 'react'
+import { useCallback, useId, useState, useSyncExternalStore } from 'react'
 import { toast } from 'sonner'
 
 import { ArrowUpRight, Bug, Lightbulb, MessageCircle, MessageSquare, Star } from '@/lib/icons'
@@ -38,6 +38,19 @@ const BUG_URL = `${REPO_URL}/issues/new?template=bug.yml`
 const FEATURE_URL = `${REPO_URL}/issues/new?template=feature.yml`
 const RELEASES_URL = `${REPO_URL}/releases/latest`
 const REPLY_EMAIL_KEY = 'memry:feedback-reply-email'
+const replyEmailChanges = new EventTarget()
+
+function subscribeToReplyEmail(onChange: () => void) {
+  const onStorage = (event: StorageEvent) => {
+    if (event.key === REPLY_EMAIL_KEY || event.key === null) onChange()
+  }
+  replyEmailChanges.addEventListener('change', onChange)
+  window.addEventListener('storage', onStorage)
+  return () => {
+    replyEmailChanges.removeEventListener('change', onChange)
+    window.removeEventListener('storage', onStorage)
+  }
+}
 
 // Official brand glyphs from simple-icons (CC0), 24x24 viewBox, same as the landing footer.
 const COMMUNITY_ITEMS = [
@@ -79,7 +92,15 @@ export function SidebarFeedbackButton() {
   const [open, setOpen] = useState(false)
   const [iosBetaOpen, setIosBetaOpen] = useState(false)
   const [message, setMessage] = useState('')
-  const [replyEmail, setReplyEmail] = useState(() => {
+  const [replyEmailDraft, setReplyEmailDraft] = useState<string | null>(null)
+  const [submitting, setSubmitting] = useState(false)
+  const replyExplanationId = useId()
+
+  const signedIn = authState.status === 'authenticated'
+  const signedOut = authState.status === 'unauthenticated'
+  const signedInEmail = signedIn ? authState.email : null
+  const savedReplyEmail = useSyncExternalStore(subscribeToReplyEmail, () => {
+    if (!open || !signedOut || replyEmailDraft !== null) return ''
     try {
       return localStorage.getItem(REPLY_EMAIL_KEY) ?? ''
     } catch {
@@ -87,40 +108,36 @@ export function SidebarFeedbackButton() {
       return ''
     }
   })
-  const [submitting, setSubmitting] = useState(false)
-  const replyExplanationId = useId()
-
-  const signedIn = authState.status === 'authenticated'
-  const signedInEmail = signedIn ? authState.email : null
+  const replyEmail = replyEmailDraft ?? savedReplyEmail
   const label = t('phaseF.componentsAppSidebar.feedbackButton')
   const helpLabel = t('sidebarHelp.label')
 
   const handleSubmit = useCallback(async () => {
     const trimmed = message.trim()
-    if (!trimmed || submitting) return
+    if (!trimmed || submitting || (!signedIn && !signedOut)) return
 
     setSubmitting(true)
+    if (signedOut) setReplyEmailDraft(replyEmail)
     try {
-      const email = (signedIn ? signedInEmail : replyEmail.trim()) || undefined
-      const result = await commands.feedbackSubmit({
-        message: trimmed,
-        email,
-        appVersion,
-        platform: navigator.platform || undefined
-      })
+      const email = signedOut ? replyEmail.trim() || undefined : undefined
+      const result = await commands.feedbackSubmit(
+        { message: trimmed, email, appVersion, platform: navigator.platform || undefined },
+        signedOut ? 'signedOut' : 'signedIn'
+      )
 
       if (result.success) {
         toast.success(t('phaseF.componentsAppSidebar.feedbackSuccess'))
         setMessage('')
         setOpen(false)
-        if (!signedIn) {
-          setReplyEmail(email ?? '')
+        if (signedOut && result.mode === 'signedOut') {
           try {
             if (email) localStorage.setItem(REPLY_EMAIL_KEY, email)
             else localStorage.removeItem(REPLY_EMAIL_KEY)
+            replyEmailChanges.dispatchEvent(new Event('change'))
           } catch {
             log.warn('could not update the saved feedback reply address')
           }
+          setReplyEmailDraft(null)
         }
       } else {
         trackRendererError('feedback_submit_failed', result.error)
@@ -133,7 +150,7 @@ export function SidebarFeedbackButton() {
     } finally {
       setSubmitting(false)
     }
-  }, [message, replyEmail, signedIn, signedInEmail, submitting, appVersion, t])
+  }, [message, replyEmail, signedIn, signedOut, submitting, appVersion, t])
 
   return (
     <>
@@ -194,8 +211,16 @@ export function SidebarFeedbackButton() {
 
       <IosBetaDialog open={iosBetaOpen} onOpenChange={setIosBetaOpen} source="help_menu" />
 
-      <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="sm:max-w-md">
+      <Dialog open={open} onOpenChange={(next) => !submitting && setOpen(next)}>
+        <DialogContent
+          className="sm:max-w-md"
+          onEscapeKeyDown={(event) => {
+            if (submitting) event.preventDefault()
+          }}
+          onInteractOutside={(event) => {
+            if (submitting) event.preventDefault()
+          }}
+        >
           <DialogHeader>
             <DialogTitle>{t('phaseF.componentsAppSidebar.feedbackTitle')}</DialogTitle>
             <DialogDescription>
@@ -207,6 +232,7 @@ export function SidebarFeedbackButton() {
             <Textarea
               // oxlint-disable-next-line jsx-a11y/no-autofocus -- deliberate: focus moves here when this field/dialog appears (keyboard users land on the primary input)
               autoFocus
+              disabled={submitting}
               value={message}
               onChange={(e) => setMessage(e.target.value)}
               placeholder={t('phaseF.componentsAppSidebar.feedbackPlaceholder')}
@@ -214,12 +240,13 @@ export function SidebarFeedbackButton() {
               className="min-h-[120px] resize-none"
             />
 
-            {!signedIn && (
+            {signedOut && (
               <div className="flex flex-col gap-1.5">
                 <Input
                   type="email"
+                  disabled={submitting}
                   value={replyEmail}
-                  onChange={(e) => setReplyEmail(e.target.value)}
+                  onChange={(e) => setReplyEmailDraft(e.target.value)}
                   aria-label={t('phaseF.componentsAppSidebar.feedbackEmailLabel')}
                   aria-describedby={replyExplanationId}
                   placeholder={t('phaseF.componentsAppSidebar.feedbackEmailLabel')}
@@ -244,7 +271,7 @@ export function SidebarFeedbackButton() {
                     })}
                   </li>
                 )}
-                {!signedIn && (
+                {signedOut && (
                   <li>{t('phaseF.componentsAppSidebar.feedbackPrivacyEmailOptional')}</li>
                 )}
                 <li>{t('phaseF.componentsAppSidebar.feedbackPrivacyVersion')}</li>
@@ -258,7 +285,7 @@ export function SidebarFeedbackButton() {
             <Button
               type="button"
               onClick={() => void handleSubmit()}
-              disabled={!message.trim() || submitting}
+              disabled={!message.trim() || submitting || (!signedIn && !signedOut)}
             >
               {submitting
                 ? t('phaseF.componentsAppSidebar.feedbackSending')

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ReactNode } from 'react'
 
@@ -71,8 +71,10 @@ beforeEach(() => {
   vi.clearAllMocks()
   localStorage.clear()
   mocks.auth = { status: 'unauthenticated', email: 'unverified@example.com' }
-  mocks.invoke.mockReset().mockImplementation(async (command: string) => {
-    if (command === 'feedback_submit') return { success: true, error: null }
+  mocks.invoke.mockReset().mockImplementation(async (command, args) => {
+    if (command === 'feedback_submit' && typeof args === 'object' && args && 'mode' in args) {
+      return { success: true, error: null, mode: args.mode }
+    }
     if (command === 'shell_open_link') return null
     throw new Error(`Unexpected command: ${command}`)
   })
@@ -115,7 +117,8 @@ describe('SidebarFeedbackButton', () => {
         message: 'great app',
         email: 'me@example.com',
         appVersion: '1.2.3'
-      })
+      }),
+      mode: 'signedOut'
     })
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
     first.unmount()
@@ -128,7 +131,8 @@ describe('SidebarFeedbackButton', () => {
     enterMessage('anonymous report')
     sendFeedback()
     expect(mocks.invoke).toHaveBeenLastCalledWith('feedback_submit', {
-      input: expect.objectContaining({ message: 'anonymous report', email: undefined })
+      input: expect.objectContaining({ message: 'anonymous report', email: undefined }),
+      mode: 'signedOut'
     })
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
     second.unmount()
@@ -149,7 +153,8 @@ describe('SidebarFeedbackButton', () => {
     sendFeedback()
 
     expect(mocks.invoke).toHaveBeenCalledWith('feedback_submit', {
-      input: expect.objectContaining({ email: 'not-an-email' })
+      input: expect.objectContaining({ email: 'not-an-email' }),
+      mode: 'signedOut'
     })
     await waitFor(() => expect(mocks.toastError).toHaveBeenCalled())
     expect(screen.getByPlaceholderText('feedbackPlaceholder')).toHaveValue('report to retry')
@@ -169,6 +174,86 @@ describe('SidebarFeedbackButton', () => {
     expect(emailField()).toHaveValue('saved@example.com')
   })
 
+  it.each(['idle', 'checking', 'authenticating', 'error'])(
+    'keeps the saved address and Send unavailable while auth is %s',
+    (status) => {
+      localStorage.setItem(replyEmailKey, 'saved@example.com')
+      mocks.auth.status = status
+      const view = render(<SidebarFeedbackButton />)
+      openFeedback()
+      expect(screen.queryByRole('textbox', { name: /feedbackEmail/ })).not.toBeInTheDocument()
+      enterMessage('draft')
+      expect(screen.getByRole('button', { name: 'feedbackSend' })).toBeDisabled()
+      sendFeedback()
+      expect(mocks.invoke).not.toHaveBeenCalled()
+      mocks.auth.status = 'unauthenticated'
+      view.rerender(<SidebarFeedbackButton />)
+      expect(emailField()).toHaveValue('saved@example.com')
+      expect(screen.getByRole('button', { name: 'feedbackSend' })).toBeEnabled()
+    }
+  )
+
+  it('does not save a reply address without native confirmation of signed-out delivery', async () => {
+    mocks.invoke.mockResolvedValueOnce({ success: true, error: null, mode: 'signedIn' })
+    render(<SidebarFeedbackButton />)
+    openFeedback()
+    enterMessage('report')
+    fireEvent.change(emailField(), { target: { value: 'guest@example.com' } })
+    sendFeedback()
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(localStorage.getItem(replyEmailKey)).toBeNull()
+  })
+
+  it('locks draft editing and keyboard dismissal until the submitted draft settles', async () => {
+    const delivery = Promise.withResolvers<unknown>()
+    mocks.invoke.mockReturnValueOnce(delivery.promise)
+    render(<SidebarFeedbackButton />)
+    openFeedback()
+    enterMessage('pending report')
+    sendFeedback()
+
+    expect(screen.getByPlaceholderText('feedbackPlaceholder')).toBeDisabled()
+    expect(emailField()).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'feedbackSending' })).toBeDisabled()
+    fireEvent.keyDown(document, { key: 'Escape' })
+    fireEvent.click(screen.getByRole('button', { name: 'close' }))
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+    expect(mocks.invoke).toHaveBeenCalledTimes(1)
+
+    await act(async () => delivery.resolve({ success: false, error: 'UNAVAILABLE', mode: null }))
+    expect(screen.getByPlaceholderText('feedbackPlaceholder')).toHaveValue('pending report')
+    expect(emailField()).toBeEnabled()
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it('reads the latest saved address across mounted workspaces without replacing an unsent edit', async () => {
+    localStorage.setItem(replyEmailKey, 'saved@example.com')
+    const first = render(<SidebarFeedbackButton />)
+    const second = render(<SidebarFeedbackButton />)
+    const openWorkspace = (container: HTMLElement) =>
+      fireEvent.click(within(container).getByRole('menuitem', { name: 'feedbackButton' }))
+    const close = () => fireEvent.click(screen.getByRole('button', { name: 'close' }))
+
+    openWorkspace(first.container)
+    fireEvent.change(emailField(), { target: { value: '' } })
+    enterMessage('clear saved address')
+    sendFeedback()
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+
+    openWorkspace(second.container)
+    expect(emailField()).toHaveValue('')
+    fireEvent.change(emailField(), { target: { value: 'unsent@example.com' } })
+    close()
+    openWorkspace(first.container)
+    fireEvent.change(emailField(), { target: { value: 'new@example.com' } })
+    enterMessage('new saved address')
+    sendFeedback()
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    openWorkspace(second.container)
+    expect(emailField()).toHaveValue('unsent@example.com')
+  })
+
   it('never exposes or overwrites the saved address in a signed-in submission', async () => {
     localStorage.setItem(replyEmailKey, 'saved@example.com')
     mocks.auth = { status: 'authenticated', email: 'account@example.com' }
@@ -180,7 +265,8 @@ describe('SidebarFeedbackButton', () => {
     sendFeedback()
 
     expect(mocks.invoke).toHaveBeenCalledWith('feedback_submit', {
-      input: expect.objectContaining({ message: 'account report', email: 'account@example.com' })
+      input: expect.objectContaining({ message: 'account report', email: undefined }),
+      mode: 'signedIn'
     })
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
 

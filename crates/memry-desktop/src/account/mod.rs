@@ -13,6 +13,7 @@ pub mod device;
 mod devices;
 #[cfg(feature = "e2e")]
 pub mod e2e_bootstrap;
+pub mod feedback;
 mod keys;
 mod linking;
 mod linking_issuer;
