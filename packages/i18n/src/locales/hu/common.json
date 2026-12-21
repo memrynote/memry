@@ -186,6 +186,8 @@
     "filesHiddenInSidebar": "A fájlok el vannak rejtve az oldalsávon. A megjelenítésükhöz kapcsolja be a Gyűjtemények rendezési menüjében a „Fájlok megjelenítése” beállítást.",
     "moreRemindersDue": "{count, plural, one {Még # esedékes emlékeztető} other {Még # esedékes emlékeztető}}",
     "moreRemindersDueHint": "A részletekért nézze meg az emlékeztetőpanelt",
+    "reminderView": "View",
+    "reminderSnooze15m": "Snooze 15m",
     "searchIndexRepaired": "Keresési index javítva",
     "searchIndexRepairedHint": "A keresési index egy része megsérült, ezért a Memry újraépítette. A jegyzeteit ez nem érintette.",
     "folderMoveUndone": "Egy megszakadt mappaáthelyezést visszavontunk",
@@ -1674,6 +1676,7 @@
     }
   },
   "vaultNotice": {
+    "missingQuarantine": "A karanténba helyezett fájl hiányzik, és nincs hozzá tartozó helyreállítási bejegyzés.",
     "configUnreadable": "A Memry nem tudja olvasni ennek a széfnek a beállításait",
     "configUnreadableHint": "Amíg a .memry/config.json nincs kijavítva, a Memry nem tud jegyzetet készíteni a fájlokból, és nem követi az áthelyezéseket. Javítsd ki a fájlt, majd indítsd újra a Memryt. A jegyzeteid biztonságban vannak.",
     "watchLimit": "A más alkalmazásokban végzett módosítások késve jelennek meg",

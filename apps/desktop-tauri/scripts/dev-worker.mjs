@@ -7,8 +7,8 @@
 // cmake on PATH the dev build leaves out the `ocr` feature the same way, and images and scanned
 // pages fail with the reason. whisper.cpp (`transcribe`, in `native`) lives in memry-ml, builds
 // with cmake and generates its bindings with bindgen, which loads libclang, so it needs all three;
-// without one, every local transcription fails with the reason. Cargo runs from `crates/`, so
-// `crates/.cargo/config.toml` (whisper.cpp's `[env]`) applies.
+// without one, every local transcription fails with the reason. Cargo runs from `crates/` (the
+// workspace root) and inherits repo-root `.cargo/config.toml` (including whisper.cpp's `[env]`).
 //
 //   node scripts/dev-worker.mjs
 import { spawnSync } from 'node:child_process'
@@ -20,20 +20,28 @@ const ROOT = resolve(fileURLToPath(new URL('../../..', import.meta.url)))
 
 /** The cargo feature arguments: the whole worker (transcription included) when ONNX Runtime can link, cmake runs and bindgen finds libclang, else PDFs plus what can build. */
 export function workerFeatures(
-  /** @type {{ platform: string, arch: string, env: Record<string, string | undefined>, cmake: boolean, libclang: boolean }} */ host
+  /** @type {{ platform: string, arch: string, env: Record<string, string | undefined>, cmake: boolean, libclang: boolean, windowsArm64Whisper?: boolean }} */ host
 ) {
   const ort =
     Boolean(host.env.ORT_LIB_LOCATION) || (host.platform === 'darwin' && host.arch === 'arm64')
-  if (ort && host.cmake && host.libclang) return ['--features', 'native']
+  const windowsArm64 = host.platform === 'win32' && host.arch === 'arm64'
+  if (ort && host.cmake && host.libclang && (!windowsArm64 || host.windowsArm64Whisper)) {
+    return ['--features', 'native']
+  }
   const features = ['pdf', host.cmake && 'ocr', ort && 'embed'].filter(Boolean)
   return ['--no-default-features', '--features', features.join(',')]
 }
 
-/** The worker's cargo build, run from `crates/` so its `.cargo/config.toml` applies. */
-export function workerBuild(/** @type {string[]} */ features) {
+/** The worker's cargo build, run from `crates/` (the workspace root) where repo-root `.cargo/config.toml` applies. */
+export function workerBuild(
+  /** @type {string[]} */ features,
+  /** @type {Record<string, string | undefined>} */ env = {}
+) {
+  const args = ['build', '-p', 'memry-ml-worker', '--bin', 'memry-ml-worker', ...features]
+  if (env.MEMRY_BOOTSTRAP_BENCH === '1') args.push('--profile', 'bootstrap')
   return {
     cwd: join(ROOT, 'crates'),
-    args: ['build', '-p', 'memry-ml-worker', '--bin', 'memry-ml-worker', ...features]
+    args
   }
 }
 
@@ -115,21 +123,40 @@ function hasCmake() {
   return spawnSync('cmake', ['--version'], { stdio: 'ignore' }).status === 0
 }
 
-function run(/** @type {string} */ command, /** @type {string[]} */ args, cwd = ROOT) {
-  const result = spawnSync(command, args, { cwd, stdio: 'inherit' })
+function run(
+  /** @type {string} */ command,
+  /** @type {string[]} */ args,
+  cwd = ROOT,
+  env = process.env
+) {
+  const result = spawnSync(command, args, { cwd, env, stdio: 'inherit' })
   if (result.status !== 0) process.exit(result.status ?? 1)
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const cmake = hasCmake()
   const libclang = hasLibclang({ platform: process.platform, env: process.env, llvmPrefix })
+  const windowsArm64 = process.platform === 'win32' && process.arch === 'arm64'
+  const windowsArm64Whisper =
+    windowsArm64 &&
+    spawnSync('ninja', ['--version'], { stdio: 'ignore' }).status === 0 &&
+    /^Target: aarch64.*windows-msvc/m.test(
+      spawnSync('clang-cl', ['--version'], { encoding: 'utf8' }).stdout ?? ''
+    )
   const features = workerFeatures({
     platform: process.platform,
     arch: process.arch,
     env: process.env,
     cmake,
-    libclang
+    libclang,
+    windowsArm64Whisper
   })
+  if (windowsArm64 && !windowsArm64Whisper) {
+    console.warn(
+      'Building without local transcription: on Windows ARM64, put Ninja and native ARM64 ' +
+        'LLVM (clang-cl.exe) on PATH (crates/AGENTS.md, whisper.cpp).'
+    )
+  }
   const built = features.at(-1) ?? ''
   if (!built.includes('embed') && built !== 'native') {
     console.warn(
@@ -153,7 +180,16 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
         'dev. Install cmake and a C++ compiler (apps/desktop-tauri/AGENTS.md) to read them.'
     )
   }
-  const build = workerBuild(features)
-  run('cargo', build.args, build.cwd)
+  const build = workerBuild(features, process.env)
+  const env =
+    windowsArm64Whisper && built === 'native'
+      ? {
+          ...process.env,
+          CMAKE_GENERATOR: 'Ninja',
+          CMAKE_C_COMPILER: 'clang-cl',
+          CMAKE_CXX_COMPILER: 'clang-cl'
+        }
+      : process.env
+  run('cargo', build.args, build.cwd, env)
   run(process.execPath, ['scripts/fetch-pdfium.mjs'])
 }

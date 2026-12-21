@@ -276,6 +276,15 @@
   font-size: 0.875em;
 }
 
+/* Reserve the 8px inset and 30px toolbar before hover, plus 6px of clearance. */
+.bn-block-content[data-content-type='codeBlock']:not(
+    [data-language='memry-view'],
+    [data-language='memry-portal']
+  )
+  > pre {
+  padding-block-start: 44px;
+}
+
 /* Code block toolbar: one pill in the block's block-start / inline-end corner,
    holding the language picker and the copy button. Placed from the DOM by
    code-block-toolbar.tsx, hence `fixed` with no inset here. */

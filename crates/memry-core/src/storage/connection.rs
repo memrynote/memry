@@ -30,7 +30,7 @@ use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError, Weak};
 
-use rusqlite::Connection;
+use rusqlite::{Connection, OpenFlags};
 
 use crate::api::errors::StorageError;
 use crate::crdt::body_writes::{self, BodyObserver};
@@ -90,14 +90,22 @@ impl Db {
 
     /// As [`Db::open`], for a database with another [`Profile`] (`index.db`).
     pub fn open_with(path: &Path, profile: Profile) -> Result<Self, StorageError> {
-        let conn = Connection::open(path).map_err(|err| StorageError::Failed {
-            what: format!("could not open {}: {err}", path.display()),
-        })?;
+        Self::open_flags(path, profile, OpenFlags::default())
+    }
+
+    pub(super) fn open_flags(
+        path: &Path,
+        profile: Profile,
+        flags: OpenFlags,
+    ) -> Result<Self, StorageError> {
+        let conn =
+            Connection::open_with_flags(path, flags).map_err(|err| StorageError::Failed {
+                what: format!("could not open {}: {err}", path.display()),
+            })?;
         pragmas::configure_writer(&conn, profile)?;
         // The record apply reuses its hot statements through `prepare_cached`
         // (#5231); rusqlite's default of 16 would evict them between items.
         conn.set_prepared_statement_cache_capacity(STATEMENT_CACHE_CAPACITY);
-        // The writer has created the file and persisted WAL by now.
         let readers = ReaderPool::open(path, profile)?;
         let writer = Arc::new(Shared {
             conn: Mutex::new(conn),
@@ -223,7 +231,7 @@ impl Db {
         self.lock_writer()
     }
 
-    fn lock_writer(&self) -> Result<MutexGuard<'_, Connection>, StorageError> {
+    pub(crate) fn lock_writer(&self) -> Result<MutexGuard<'_, Connection>, StorageError> {
         self.waiting.fetch_add(1, Ordering::SeqCst);
         let guard = lock(&self.writer);
         self.waiting.fetch_sub(1, Ordering::SeqCst);

@@ -26,6 +26,7 @@ impl Store {
             title: id.to_owned(),
             path: path.to_owned(),
             emoji: None,
+            icon_color: None,
             snippet: None,
         };
         self.notes.push(Note {

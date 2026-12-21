@@ -7,6 +7,7 @@
 
 import { useEffect, type ReactNode } from 'react'
 import { toast } from 'sonner'
+import { PROJECT_PROPERTY_KEY } from '@memry/contracts/property-types'
 import { useT } from '@memry/i18n/renderer'
 import type { VaultNotice } from '../../../generated/bindings'
 import { commands } from '../../../generated/bindings'
@@ -113,6 +114,25 @@ export function useVaultNotices(): void {
         }
       }
       switch (notice.kind) {
+        case 'missingQuarantine':
+          toast.warning(t('vaultNotice.missingQuarantine'), {
+            ...sticky,
+            description: <bdi className="break-all">{notice.name}</bdi>
+          })
+          return
+        case 'fieldRenameStopped':
+          toast.warning(t('errors:property.renameFailed'), {
+            ...sticky,
+            description: (
+              <>
+                {t('errors:tagFields.reservedName', { name: PROJECT_PROPERTY_KEY })}
+                <bdi dir="ltr" className="mt-1 block break-all">
+                  <bdi>{notice.from}</bdi> → <bdi>{notice.to}</bdi>
+                </bdi>
+              </>
+            )
+          })
+          return
         case 'configUnreadable':
           toast.warning(t('vaultNotice.configUnreadable'), {
             ...sticky,

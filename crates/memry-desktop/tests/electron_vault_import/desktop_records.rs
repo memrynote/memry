@@ -332,7 +332,7 @@ fn drafts_home_pages_and_canvas_folders_import_as_electron_pushes_them() {
     assert_eq!(clock, None);
     assert_eq!(
         staged(&core, "canvas_folder", "f-1").0,
-        r#"{"id":"f-1","vaultId":"vault-1","path":"Boards","icon":null,"clock":{"dev":4},"deletedAt":30}"#
+        r#"{"id":"f-1","vaultId":"vault-1","path":"Boards","icon":null,"iconColor":null,"clock":{"dev":4},"deletedAt":30}"#
     );
     let deleted: Option<i64> = core
         .query_row(

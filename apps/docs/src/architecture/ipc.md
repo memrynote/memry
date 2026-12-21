@@ -128,7 +128,7 @@ The redundant work is removed at the value instead. `onSettingsChanged` (`servic
 
 ## Response Shape Narrowing
 
-The sidebar tree asks for every note in the vault (`useNoteTreeData`, up to 10,000 rows), refetches on each note change, and draws only a few fields. `notes_list` therefore takes an optional `fields` option (`NoteListOptions` in `crates/memry-desktop/src/notes/view.rs`). With `fields: 'tree'` a row leaves out `aliases`, `mimeType` and `fileSize` (`NoteListItemView::of`).
+The sidebar tree asks for every note in the vault (`useNoteTreeData`, up to 10,000 rows), refetches on each note change, and draws only a few fields. `notes_list` therefore takes an optional `fields` option (`NoteListOptions` in `crates/memry-desktop-kernel/src/notes/view.rs`). With `fields: 'tree'` a row leaves out `aliases`, `mimeType` and `fileSize` (`NoteListItemView::of`).
 
 Two rules make such a flag safe to add to a shipped command:
 

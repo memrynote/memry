@@ -17,7 +17,7 @@ use crate::api::errors::StorageError;
 use crate::domain::notes::failed;
 use crate::storage::nested_tx;
 
-use super::scene_refs::{CanvasEntityRef, entity_edges, entity_refs};
+use super::scene_refs::{CanvasEntityEdge, CanvasEntityRef, refs_and_edges};
 
 /// One connection: an arrow between two cards on a live canvas.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -30,9 +30,20 @@ pub struct CanvasEdge {
 
 /// Replaces the canvas's refs and edges with those its scene draws.
 pub fn rewrite(index: &Connection, canvas_id: &str, scene: &str) -> Result<(), StorageError> {
+    let (refs, edges) = refs_and_edges(scene);
+    rewrite_extracted(index, canvas_id, &refs, &edges)
+}
+
+/// Replaces the canvas's refs and edges with pre-extracted `refs` and `edges`.
+pub fn rewrite_extracted(
+    index: &Connection,
+    canvas_id: &str,
+    refs: &[CanvasEntityRef],
+    edges: &[CanvasEntityEdge],
+) -> Result<(), StorageError> {
     let tx = nested_tx::begin(index).map_err(failed)?;
     clear_in(&tx, canvas_id)?;
-    for card in entity_refs(scene) {
+    for card in refs {
         tx.execute(
             "INSERT OR IGNORE INTO canvas_entity_refs (canvas_id, entity_type, entity_id)
              VALUES (?1, ?2, ?3)",
@@ -40,7 +51,7 @@ pub fn rewrite(index: &Connection, canvas_id: &str, scene: &str) -> Result<(), S
         )
         .map_err(failed)?;
     }
-    for edge in entity_edges(scene) {
+    for edge in edges {
         tx.execute(
             "INSERT OR IGNORE INTO canvas_entity_edges
                  (canvas_id, arrow_id, source_type, source_id, target_type, target_id)

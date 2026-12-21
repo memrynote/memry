@@ -186,6 +186,8 @@
     "filesHiddenInSidebar": "ไฟล์ซ่อนอยู่ในแถบด้านข้าง เปิด “แสดงไฟล์” ในเมนูเรียงลำดับของคอลเลกชันเพื่อดูไฟล์",
     "moreRemindersDue": "{count, plural, other {การเตือนครบกำหนดอีก # รายการ}}",
     "moreRemindersDueHint": "ดูรายละเอียดในแผงการเตือน",
+    "reminderView": "View",
+    "reminderSnooze15m": "Snooze 15m",
     "searchIndexRepaired": "ซ่อมแซมดัชนีการค้นหาแล้ว",
     "searchIndexRepairedHint": "ดัชนีการค้นหาบางส่วนเสียหาย Memry จึงสร้างขึ้นใหม่ โน้ตไม่ได้รับผลกระทบ",
     "folderMoveUndone": "ยกเลิกการย้ายโฟลเดอร์ที่ถูกขัดจังหวะแล้ว",
@@ -1674,6 +1676,7 @@
     }
   },
   "vaultNotice": {
+    "missingQuarantine": "ไม่พบไฟล์ในเขตกักกันและไม่มีบันทึกการกู้คืนที่ตรงกัน",
     "configUnreadable": "Memry อ่านการตั้งค่าของคลังข้อมูลนี้ไม่ได้",
     "configUnreadableHint": "จนกว่าจะแก้ไข .memry/config.json Memry จะเปลี่ยนไฟล์เป็นโน้ตหรือติดตามการย้ายไฟล์ไม่ได้ แก้ไขไฟล์ แล้วเริ่ม Memry ใหม่ โน้ตของคุณปลอดภัย",
     "watchLimit": "การเปลี่ยนแปลงจากแอปอื่นแสดงช้า",

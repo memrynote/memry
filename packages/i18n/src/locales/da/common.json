@@ -186,6 +186,8 @@
     "filesHiddenInSidebar": "Filer er skjult i sidebjælken. Slå »Vis filer« til i sorteringsmenuen for Samlinger for at se dem.",
     "moreRemindersDue": "{count, plural, one {# påmindelse mere forfalder} other {# påmindelser mere forfalder}}",
     "moreRemindersDueHint": "Se detaljer i påmindelsespanelet",
+    "reminderView": "View",
+    "reminderSnooze15m": "Snooze 15m",
     "searchIndexRepaired": "Søgeindeks repareret",
     "searchIndexRepairedHint": "En del af søgeindekset var beskadiget, så Memry genopbyggede det. Dine noter blev ikke berørt.",
     "folderMoveUndone": "En afbrudt flytning af en mappe blev fortrudt",
@@ -1674,6 +1676,7 @@
     }
   },
   "vaultNotice": {
+    "missingQuarantine": "Karantænefilen mangler, og der er ingen tilsvarende gendannelsespost.",
     "configUnreadable": "Memry kan ikke læse denne boks' indstillinger",
     "configUnreadableHint": "Indtil .memry/config.json er rettet, kan Memry ikke gøre filer til noter eller følge flytninger. Ret filen, og genstart derefter Memry. Dine noter er i sikkerhed.",
     "watchLimit": "Ændringer fra andre apps vises sent",

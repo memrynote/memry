@@ -6,8 +6,10 @@ use crate::markdown::shared::empty_lines::is_table_row_line;
 use crate::markdown::shared::markdown_fences::FenceTracker;
 
 mod block_lines;
+mod review;
 pub(crate) mod ticked_fence;
 mod ticks;
+pub use review::review_mask;
 
 use block_lines::{is_container_start, is_html_block_comment};
 
@@ -29,6 +31,9 @@ pub struct LegacyReading {
 
 /// What the pass does with each construct it recognises.
 pub(crate) trait Visitor {
+    fn reviews(&self) -> bool {
+        false
+    }
     /// A line of a fenced or indented code block.
     fn code_line(&mut self, line: &str) -> String;
     fn code_span(&mut self, source: &str) -> String;
@@ -204,7 +209,13 @@ struct CommentForm {
     prose_only: bool,
 }
 
-const COMMENT_FORMS: [CommentForm; 2] = [
+const REVIEW: CommentForm = CommentForm {
+    open: "{>>",
+    close: "<<}",
+    prose_only: false,
+};
+
+const COMMENT_FORMS: [CommentForm; 3] = [
     CommentForm {
         open: "<!--",
         close: "-->",
@@ -215,6 +226,7 @@ const COMMENT_FORMS: [CommentForm; 2] = [
         close: "%%",
         prose_only: true,
     },
+    REVIEW,
 ];
 
 #[derive(Clone, Copy)]
@@ -271,7 +283,9 @@ fn find_later_close(
 ) -> Later {
     let mut fence = FenceTracker::new();
     for (next, line) in lines.iter().enumerate().skip(index + 1) {
-        if fence.consume_ticked(without_cr(line), opens_ticked_fence(lines, next, None)) {
+        if form.open != REVIEW.open
+            && fence.consume_ticked(without_cr(line), opens_ticked_fence(lines, next, None))
+        {
             if form.prose_only {
                 continue;
             }
@@ -299,14 +313,14 @@ fn find_later_close(
 /// passes it, and a miss stands for good, so the line is read once per form.
 struct CommentOpens<'a> {
     line: &'a str,
-    found: [Option<Option<usize>>; 2],
+    found: [Option<Option<usize>>; 3],
 }
 
 impl<'a> CommentOpens<'a> {
-    fn new(line: &'a str) -> Self {
+    fn new(line: &'a str, reviews: bool) -> Self {
         Self {
             line,
-            found: [None, None],
+            found: [None, None, (!reviews).then_some(None)],
         }
     }
 
@@ -438,7 +452,7 @@ fn walk_markdown(markdown: &str, legacy: LegacyReading, visit: &mut dyn Visitor)
         }
 
         let table_row = is_table_row_line(line);
-        let mut opens = CommentOpens::new(line);
+        let mut opens = CommentOpens::new(line, visit.reviews());
         let mut ticks: Option<TickRuns> = None;
         let mut i = 0;
         while i < line.len() {
@@ -454,7 +468,10 @@ fn walk_markdown(markdown: &str, legacy: LegacyReading, visit: &mut dyn Visitor)
                     .map(|n| at + form.open.len() + n);
                 // GFM splits a row into cells before it reads inline syntax, so a
                 // comment in a cell ends in that cell or is text (BBF-51).
-                if table_row && close.is_none_or(|c| c > cell_pipe(line, at, legacy)) {
+                if form.open != REVIEW.open
+                    && table_row
+                    && close.is_none_or(|c| c > cell_pipe(line, at, legacy))
+                {
                     result.push_str(&line[i..at]);
                     result.push_str(&visit.text_open(form.open));
                     i = at + form.open.len();
@@ -480,7 +497,10 @@ fn walk_markdown(markdown: &str, legacy: LegacyReading, visit: &mut dyn Visitor)
                 let inline = closes_comment || !js_trim(&line[..at]).is_empty();
                 // An HTML block ends on the line holding its `-->`, so a `<!--` after
                 // that close is block text and cannot reach a later line (BBF-78).
-                let reopened = html_block && !form.prose_only && (closes_comment || i > 0);
+                let reopened = form.open != REVIEW.open
+                    && html_block
+                    && !form.prose_only
+                    && (closes_comment || i > 0);
                 let later = if reopened {
                     Later::Text
                 } else {

@@ -2,7 +2,7 @@
 
 ## What this project does
 
-Memry is a local-first, end-to-end encrypted notes, journal, and tasks app. Each device keeps its data in SQLite plus vault files and syncs through a Cloudflare Worker (`apps/sync-server`) that stores only ciphertext (metadata in D1, encrypted payloads in R2). Crypto is libsodium: XChaCha20-Poly1305, Ed25519 signatures, Argon2id. The desktop app (Electron, TypeScript, `apps/desktop`) is the reference implementation; the iOS app is a SwiftUI shell over the Rust core (`crates/memry-core`). The wire format is specified in `docs/protocol/`, with conformance vectors in `packages/contracts/test-vectors/`.
+Memry is a local-first, end-to-end encrypted notes, journal, and tasks app. Each device keeps its data in SQLite plus vault files and syncs through a Cloudflare Worker (`apps/sync-server`) that stores only ciphertext (metadata in D1, encrypted payloads in R2). Crypto is libsodium: XChaCha20-Poly1305, Ed25519 signatures, Argon2id. The desktop app (Electron, TypeScript, `apps/desktop`) is the reference implementation; the iOS app is a SwiftUI shell over the Rust core (`crates/memry-core`). The wire schemas live in `packages/contracts`, with conformance vectors in `packages/contracts/test-vectors/`.
 
 ## Security goals (the invariants that matter)
 
@@ -15,7 +15,7 @@ Memry is a local-first, end-to-end encrypted notes, journal, and tasks app. Each
 
 - **Sync server HTTP/WebSocket** (`apps/sync-server/src/routes/`, `durable-objects/`, `middleware/`): unauthenticated routes in `auth.ts` (OTP, OAuth, recovery, refresh) and `linking.ts` (`/scan`, `/complete`), authenticated sync, blob, device, and billing routes, and payment webhooks (`webhooks.ts`). Assume an attacker holds a valid account and wants other users' data.
 - **Payloads from other devices or a malicious server**: envelope/CBOR/pack/compression/Yjs decoding in `packages/sync-client/src/pull/`, `apps/desktop/src/main/crypto/`, `apps/desktop/src/main/sync/`, and `crates/memry-core/src/{protocol,sync,crdt,crypto}/`. Treat the server as untrusted here: a malicious server must not be able to make a client accept forged, replayed, or cross-vault records, crash it, or exhaust its memory.
-- **Device linking and recovery**: `docs/protocol/01-identity-and-keys.md`, `03-device-linking.md`, `apps/desktop/src/main/crypto/`, `crates/memry-core/src/crypto/`.
+- **Device linking and recovery**: `packages/contracts/test-vectors/device-linking.json`, `apps/desktop/src/main/crypto/`, `crates/memry-core/src/crypto/`.
 - **Electron shell**: IPC handlers (`apps/desktop/src/main/ipc/`, `src/preload/`), custom protocols (`memry-html`, `memry-file`), CSP, window-open handler, HTML attachment embedding (`main/vault/html-embed-protocol.ts`), and `memry://` deep links (`main/deeplink-utils.ts`). Note content is attacker-controlled when a note was imported, clipped, or shared.
 - **Local servers**: extension capture server (`apps/desktop/src/main/capture/`, port 7849) and MCP agent server (`apps/desktop/src/main/agent/mcp/`). A malicious web page in the user's browser is the attacker.
 - **Importers and extraction**: `packages/*-import`, `packages/importers`, `apps/desktop/src/main/import/`, `packages/article-extract`. Input files and web pages are untrusted.
@@ -47,4 +47,4 @@ The image has dependencies installed and the Rust core built. Everything runs of
 
 ## Reports and patches
 
-Include a reproducer that runs against the in-image tests where possible (a Vitest case for the sync server, a `cargo test` for the Rust core). Patches should fix the owning module, keep the wire format compatible with older clients (`docs/protocol/`), and include a regression test.
+Include a reproducer that runs against the in-image tests where possible (a Vitest case for the sync server, a `cargo test` for the Rust core). Patches should fix the owning module, keep the wire format compatible with older clients (`packages/contracts/test-vectors/`), and include a regression test.

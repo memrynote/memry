@@ -707,6 +707,57 @@ describe('FileBlock sync progress (#3535)', () => {
     ).toBeInTheDocument()
   })
 
+  it('distinguishes encrypting from uploading across the upload phase transition', async () => {
+    const key = 'attachments/note1/abc123-manual.txt'
+    mocks.syncState.uploadProgress = {
+      [key]: { progress: 0, status: 'hashing' }
+    }
+    const { rerender } = renderBlock(true)
+    const Render = (createFileBlock as any).render
+    const block = {
+      props: { url: RELATIVE, name: 'manual.txt', size: 2048, mimeType: 'text/plain' }
+    }
+    const rerenderBlock = () =>
+      rerender(
+        <NoteFileUrlProvider resolveFileUrl={async (url) => url} noteId="note1">
+          <Render editor={{ updateBlock: vi.fn() }} block={block} />
+        </NoteFileUrlProvider>
+      )
+
+    expect(
+      await screen.findByText(
+        'phaseF.componentsNoteContentAreaFileBlock.hashProgress {"percent":0}'
+      )
+    ).toBeInTheDocument()
+    expect(screen.queryByText(/uploadProgress/)).not.toBeInTheDocument()
+
+    mocks.syncState.uploadProgress = {
+      [key]: { progress: 100, status: 'encrypting' }
+    }
+    rerenderBlock()
+    expect(
+      screen.getByText('phaseF.componentsNoteContentAreaFileBlock.encryptProgress {"percent":100}')
+    ).toBeInTheDocument()
+    expect(screen.queryByText(/uploadProgress/)).not.toBeInTheDocument()
+
+    mocks.syncState.uploadProgress = {
+      [key]: { progress: 50, status: 'uploading' }
+    }
+    rerenderBlock()
+    expect(
+      screen.getByText('phaseF.componentsNoteContentAreaFileBlock.uploadProgress {"percent":50}')
+    ).toBeInTheDocument()
+    expect(screen.queryByText(/encryptProgress/)).not.toBeInTheDocument()
+
+    mocks.syncState.uploadProgress = {
+      [key]: { progress: 100, status: 'completed' }
+    }
+    rerenderBlock()
+    expect(
+      screen.queryByText(/uploadProgress|encryptProgress|hashProgress/)
+    ).not.toBeInTheDocument()
+  })
+
   it('shows the download of its file over the not-yet-here card', async () => {
     mocks.syncState.downloadProgress = {
       'attachments/note1/abc123-manual.txt': { progress: 60, status: 'decrypting' }

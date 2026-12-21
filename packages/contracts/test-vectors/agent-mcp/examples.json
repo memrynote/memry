@@ -14658,7 +14658,7 @@
       "valid": false,
       "error": {
         "code": "VALIDATION",
-        "message": "notes.create arguments do not match its schema: input: expected { title: string, content?: string, folder?: string, tags?: string[], template?: string, properties?: Record<string, any>, emoji?: string | null, plainChecklists?: boolean }, got an array. Nothing was run. vault_desktop_describe with operation \"notes.create\" returns the full argument schema.",
+        "message": "notes.create arguments do not match its schema: input: expected { title: string, content?: string, folder?: string, tags?: string[], template?: string, properties?: Record<string, any>, emoji?: string | null, iconColor?: string | null, plainChecklists?: boolean }, got an array. Nothing was run. vault_desktop_describe with operation \"notes.create\" returns the full argument schema.",
         "details": {
           "operation": "notes.create",
           "params": [
@@ -14667,7 +14667,7 @@
           "issues": [
             {
               "field": "input",
-              "expected": "{ title: string, content?: string, folder?: string, tags?: string[], template?: string, properties?: Record<string, any>, emoji?: string | null, plainChecklists?: boolean }",
+              "expected": "{ title: string, content?: string, folder?: string, tags?: string[], template?: string, properties?: Record<string, any>, emoji?: string | null, iconColor?: string | null, plainChecklists?: boolean }",
               "received": "an array"
             }
           ]
@@ -14749,7 +14749,7 @@
       "valid": false,
       "error": {
         "code": "VALIDATION",
-        "message": "notes.update arguments do not match its schema: input: expected { id: string, title?: string, content?: string, headerTags?: { add?: string[], remove?: string[], rename?: object[], source?: \"inline\" }, tags?: string[], frontmatter?: Record<string, any>, emoji?: string | null }, got an array. Nothing was run. vault_desktop_describe with operation \"notes.update\" returns the full argument schema.",
+        "message": "notes.update arguments do not match its schema: input: expected { id: string, title?: string, content?: string, headerTags?: { add?: string[], remove?: string[], rename?: object[], source?: \"inline\" }, tags?: string[], frontmatter?: Record<string, any>, emoji?: string | null, iconColor?: string | null }, got an array. Nothing was run. vault_desktop_describe with operation \"notes.update\" returns the full argument schema.",
         "details": {
           "operation": "notes.update",
           "params": [
@@ -14758,7 +14758,7 @@
           "issues": [
             {
               "field": "input",
-              "expected": "{ id: string, title?: string, content?: string, headerTags?: { add?: string[], remove?: string[], rename?: object[], source?: \"inline\" }, tags?: string[], frontmatter?: Record<string, any>, emoji?: string | null }",
+              "expected": "{ id: string, title?: string, content?: string, headerTags?: { add?: string[], remove?: string[], rename?: object[], source?: \"inline\" }, tags?: string[], frontmatter?: Record<string, any>, emoji?: string | null, iconColor?: string | null }",
               "received": "an array"
             }
           ]
@@ -27556,7 +27556,7 @@
       "valid": false,
       "error": {
         "code": "VALIDATION",
-        "message": "settings.setCalendarSettings arguments do not match its schema: settings: expected { dayCellClickBehavior?: \"journal\" | \"calendar\", calendarPageClickOverride?: \"inherit\" | \"journal\" | \"calendar\", weekStartDay?: \"sunday\" | \"monday\", showNotesOnCalendar?: boolean }, got an array. Nothing was run. vault_desktop_describe with operation \"settings.setCalendarSettings\" returns the full argument schema.",
+        "message": "settings.setCalendarSettings arguments do not match its schema: settings: expected { dayCellClickBehavior?: \"journal\" | \"calendar\", calendarPageClickOverride?: \"inherit\" | \"journal\" | \"calendar\", weekStartDay?: \"sunday\" | \"monday\", showNotesOnCalendar?: boolean, defaultEventReminderMinutes?: integer | null, notifyExternalEvents?: boolean }, got an array. Nothing was run. vault_desktop_describe with operation \"settings.setCalendarSettings\" returns the full argument schema.",
         "details": {
           "operation": "settings.setCalendarSettings",
           "params": [
@@ -27565,7 +27565,7 @@
           "issues": [
             {
               "field": "settings",
-              "expected": "{ dayCellClickBehavior?: \"journal\" | \"calendar\", calendarPageClickOverride?: \"inherit\" | \"journal\" | \"calendar\", weekStartDay?: \"sunday\" | \"monday\", showNotesOnCalendar?: boolean }",
+              "expected": "{ dayCellClickBehavior?: \"journal\" | \"calendar\", calendarPageClickOverride?: \"inherit\" | \"journal\" | \"calendar\", weekStartDay?: \"sunday\" | \"monday\", showNotesOnCalendar?: boolean, defaultEventReminderMinutes?: integer | null, notifyExternalEvents?: boolean }",
               "received": "an array"
             }
           ]
@@ -28461,7 +28461,7 @@
       "valid": false,
       "error": {
         "code": "VALIDATION",
-        "message": "canvas.create arguments do not match its schema: input: expected { title?: string | null, scene?: string, folder?: string | null, icon?: string | null, ownerNoteId?: string | null } | null, got an array. Nothing was run. vault_desktop_describe with operation \"canvas.create\" returns the full argument schema.",
+        "message": "canvas.create arguments do not match its schema: input: expected { title?: string | null, scene?: string, folder?: string | null, icon?: string | null, iconColor?: string | null, ownerNoteId?: string | null } | null, got an array. Nothing was run. vault_desktop_describe with operation \"canvas.create\" returns the full argument schema.",
         "details": {
           "operation": "canvas.create",
           "params": [
@@ -28470,7 +28470,7 @@
           "issues": [
             {
               "field": "input",
-              "expected": "{ title?: string | null, scene?: string, folder?: string | null, icon?: string | null, ownerNoteId?: string | null } | null",
+              "expected": "{ title?: string | null, scene?: string, folder?: string | null, icon?: string | null, iconColor?: string | null, ownerNoteId?: string | null } | null",
               "received": "an array"
             }
           ]

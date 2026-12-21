@@ -140,7 +140,10 @@ pub fn relocate(
             respell(&tx, folder, next, device_id, now_ms)?
         } else {
             let icon = Some(folder.icon.as_deref());
-            canvas_folder::upsert_in(&tx, vault_id, next, icon, device_id, now_ms)?
+            let icon_color = Some(folder.icon_color.as_deref());
+            canvas_folder::upsert_in_with_color(
+                &tx, vault_id, next, icon, icon_color, device_id, now_ms,
+            )?
         };
         if folder.id == from.id {
             target = Some(written);
@@ -166,6 +169,31 @@ pub fn set_icon(
         return Ok(None);
     };
     canvas_folder::upsert(conn, vault_id, &folder.path, Some(icon), device_id, now_ms).map(Some)
+}
+
+/// Sets or clears a live canvas folder's `iconColor` without touching its `icon`.
+/// Returns `None` when no live folder has that path.
+pub fn set_icon_color(
+    conn: &Connection,
+    vault_id: &str,
+    canonical: &str,
+    icon_color: Option<&str>,
+    device_id: &str,
+    now_ms: i64,
+) -> Result<Option<CanvasFolder>, StorageError> {
+    let Some(folder) = canvas_folder::get(conn, canonical)? else {
+        return Ok(None);
+    };
+    canvas_folder::upsert_with_color(
+        conn,
+        vault_id,
+        &folder.path,
+        None,
+        Some(icon_color),
+        device_id,
+        now_ms,
+    )
+    .map(Some)
 }
 
 /// `deleteCanvasFolder`: deletes every canvas and folder at or beneath

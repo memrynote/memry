@@ -186,6 +186,8 @@
     "filesHiddenInSidebar": "サイドバーではファイルが非表示になっています。表示するには、コレクションの並べ替えメニューで「ファイルを表示」をオンにしてください。",
     "moreRemindersDue": "{count, plural, other {ほかにもリマインダーが # 件あります}}",
     "moreRemindersDueHint": "詳細はリマインダーパネルを確認してください",
+    "reminderView": "View",
+    "reminderSnooze15m": "Snooze 15m",
     "searchIndexRepaired": "検索インデックスを修復しました",
     "searchIndexRepairedHint": "検索インデックスの一部が破損していたため、Memry が再構築しました。ノートは変更されていません。",
     "folderMoveUndone": "中断されたフォルダの移動を元に戻しました",
@@ -1674,6 +1676,7 @@
     }
   },
   "vaultNotice": {
+    "missingQuarantine": "隔離ファイルが見つからず、対応する復旧記録もありません。",
     "configUnreadable": "Memry がこの保管庫の設定を読み込めません",
     "configUnreadableHint": ".memry/config.json が修正されるまで、Memry はファイルをノートにしたり、移動を追跡したりできません。ファイルを修正してから、Memry を再起動してください。ノートは安全です。",
     "watchLimit": "他のアプリでの変更の反映が遅れます",

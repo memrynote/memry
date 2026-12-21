@@ -88,3 +88,148 @@ fn with_the_switch_off_the_article_is_neither_asked_for_nor_written() {
     assert!(!file.contains("Why notes compound"), "{file}");
     assert!(file.trim_end().ends_with("-->"), "{file}");
 }
+
+#[test]
+fn a_reader_article_is_retried_whole_after_local_image_staging_fails() {
+    const CHILD: &str = "MEMRY_TEST_READER_STAGING_FAILURE";
+    let Ok(failure) = std::env::var(CHILD) else {
+        let test = "full_text::a_reader_article_is_retried_whole_after_local_image_staging_fails";
+        let failed: Vec<_> = ["create", "write", "busy"]
+            .into_iter()
+            .filter(|failure| {
+                let child = std::process::Command::new(std::env::current_exe().unwrap())
+                    .args(["--exact", test])
+                    .env(CHILD, failure)
+                    .output()
+                    .unwrap();
+                let stdout = String::from_utf8_lossy(&child.stdout);
+                let passed = child.status.success() && stdout.contains("1 passed");
+                if !passed {
+                    eprintln!(
+                        "{failure}: {stdout}{}",
+                        String::from_utf8_lossy(&child.stderr)
+                    );
+                }
+                !passed
+            })
+            .collect();
+        assert!(failed.is_empty(), "staging scenarios failed: {failed:?}");
+        return;
+    };
+
+    let (v, origin) = article_vault(true);
+    let article = std::mem::replace(
+        &mut v.docs.lock().unwrap()[0],
+        json!({"id": "prior", "title": "Earlier article", "category": "article",
+               "updated_at": "2026-10-22T10:00:00.000Z"}),
+    );
+    assert_eq!(v.run().documents, 1);
+    let store = v.library.store();
+    let prior_id = store
+        .link_by_reader_document("prior")
+        .unwrap()
+        .unwrap()
+        .note_id;
+    let prior = read::get(&v.library.open, &prior_id, None)
+        .unwrap()
+        .unwrap();
+    v.edit(&prior, "My edits".to_owned());
+    let edited = v.file(&prior);
+
+    let held = v.state().reader_cursor().unwrap();
+    let mut article = article;
+    article["updated_at"] = json!("2030-01-01T10:00:00.000Z");
+    v.docs.lock().unwrap().push(article);
+
+    let staging = ImageStaging::new(v.e._dir.path());
+    let temp = staging.root();
+    let fig = format!("{}.png", image_file_stem(&format!("{origin}/img/fig.png")));
+    let mut exclusive = None;
+    match failure.as_str() {
+        "busy" => {
+            let cancel = CancellationToken::new();
+            let stop = cancel.clone();
+            *v.image.lock().unwrap() = Some(Box::new(move || stop.cancel()));
+            let cancelled = v.run_with(&Unobserved, &cancel);
+            assert!(cancelled.cancelled, "{cancelled:?}");
+            assert_eq!(v.state().reader_cursor().unwrap(), held);
+            assert!(store.link_by_reader_document("doc1").unwrap().is_none());
+            *v.image.lock().unwrap() = None;
+
+            let lease = fs::File::options()
+                .read(true)
+                .write(true)
+                .open(temp.join("memry-readwise-image-lease-v1"))
+                .unwrap();
+            lease.try_lock().unwrap();
+            exclusive = Some(lease);
+        }
+        "create" => fs::write(temp, "not a directory").unwrap(),
+        "write" => {
+            let temp = temp.to_path_buf();
+            let fig = fig.clone();
+            *v.image.lock().unwrap() = Some(Box::new(move || {
+                // The real staging write hits a directory at the second image's file path.
+                let staging = fs::read_dir(&temp)
+                    .unwrap()
+                    .map(Result::unwrap)
+                    .find(|entry| entry.file_type().unwrap().is_dir())
+                    .unwrap()
+                    .path();
+                fs::create_dir_all(staging.join(&fig)).unwrap();
+            }));
+        }
+        _ => unreachable!(),
+    }
+    let run = if let Some(lease) = exclusive {
+        // Release even if a regression blocks the importer. A late success would
+        // commit the article instead of reporting the staging failure below.
+        let (release, wait) = std::sync::mpsc::channel::<()>();
+        std::thread::scope(|scope| {
+            scope.spawn(move || {
+                let _ = wait.recv_timeout(WAIT);
+                drop(lease);
+            });
+            let run = v.run();
+            drop(release);
+            run
+        })
+    } else {
+        v.run()
+    };
+    assert_eq!(
+        (run.documents, run.counts.failed, run.cancelled),
+        (0, 1, false)
+    );
+    let status = v.state().last_run().unwrap().unwrap();
+    assert_eq!(status.counts.unwrap().failed, 1);
+    assert_eq!(v.state().reader_cursor().unwrap(), held);
+    assert!(store.link_by_reader_document("doc1").unwrap().is_none());
+    assert_eq!(v.markdown_files(), 2);
+    assert_eq!(v.file(&prior), edited);
+
+    if failure == "create" {
+        fs::remove_file(temp).unwrap();
+    }
+    *v.image.lock().unwrap() = None;
+    let retry = v.run();
+    assert_eq!((retry.documents, retry.counts.failed), (1, 0));
+    assert_ne!(v.state().reader_cursor().unwrap(), held);
+    let text = reader_note(&v);
+    let hero = format!("{}.png", image_file_stem(&format!("{origin}/img/hero.png")));
+    assert!(text.contains(&hero) && text.contains(&fig), "{text}");
+    let id = store
+        .link_by_reader_document("doc1")
+        .unwrap()
+        .unwrap()
+        .note_id;
+    for name in [hero, fig] {
+        assert_eq!(
+            fs::read(v.e.vault.join("attachments").join(&id).join(name)).unwrap(),
+            PNG
+        );
+    }
+    assert_eq!(v.run().documents, 0);
+    assert_eq!(v.markdown_files(), 3);
+    assert_eq!(v.file(&prior), edited);
+}

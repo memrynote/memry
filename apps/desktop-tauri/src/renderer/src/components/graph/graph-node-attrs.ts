@@ -10,6 +10,7 @@ export interface GraphNodeAttrs {
   isOrphan: boolean
   isUnresolved: boolean
   emoji: string | null
+  iconColor?: string | null
   connectionCount: number
   memberCount: number
   categoryId: string

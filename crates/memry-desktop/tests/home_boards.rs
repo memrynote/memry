@@ -21,7 +21,10 @@ use memry_core::api::auth::ensure_device_identity;
 use memry_core::api::errors::{SecureStoreError, StorageError};
 use memry_core::api::home_pages::{BoardChanges, HomePages};
 use memry_core::api::vault::Vault;
+use memry_core::domain::home_page::{ITEM_TYPE, merge};
+use memry_core::domain::tasks::Inbound;
 use memry_core::seams::secure_store::{SecureStore, SecureStoreKey};
+use memry_core::storage::repositories::InboundRecord;
 use memry_desktop::attachments::MAX_FILE_SIZE;
 use memry_desktop::home::covers::{CoverFailure, CoverImage, SetCoverOutcome};
 use memry_desktop::home::{
@@ -134,6 +137,83 @@ pub(crate) fn set_ref(env: &Env, id: &str, cover: Value) {
         ..BoardChanges::default()
     };
     env.core.update(id.into(), changes).expect("cover");
+}
+
+fn queued_boards(conn: &rusqlite::Connection) -> Vec<String> {
+    conn.prepare("SELECT item_id FROM outbox WHERE item_type = 'home_page'")
+        .unwrap()
+        .query_map([], |row| row.get(0))
+        .unwrap()
+        .collect::<Result<_, _>>()
+        .unwrap()
+}
+
+#[test]
+fn two_empty_snapshots_seed_one_complete_board_and_manual_create_still_adds_another() {
+    let env = env();
+    let conn = rusqlite::Connection::open(env.vault.join(".memry/core/data.db")).unwrap();
+    let widgets = ["recently-edited", "bookmarks"].map(|kind| WidgetInput {
+        id: format!("w-{kind}"),
+        kind: kind.into(),
+        x: 0,
+        y: if kind == "bookmarks" { 2 } else { 0 },
+        w: 4,
+        h: 2,
+        config: Map::new(),
+    });
+    assert!(env.boards.list().unwrap().is_empty());
+    assert!(env.core.list().unwrap().is_empty());
+
+    let id = env
+        .boards
+        .seed_if_empty("Home".into(), &widgets)
+        .unwrap()
+        .expect("first pane wins");
+    assert_eq!(env.boards.seed_if_empty("Other".into(), &[]).unwrap(), None);
+    let pages = env.boards.list().unwrap();
+    assert_eq!(pages.len(), 1);
+    assert_eq!(pages[0].id, id);
+    assert_eq!(pages[0].name, "Home");
+    assert_eq!(
+        stored_widgets(&env, &id),
+        serde_json::to_string(&widgets).unwrap()
+    );
+    assert_eq!(pages[0].widgets.len(), 2);
+    assert_eq!(pages[0].widgets[0].kind, "recently-edited");
+    assert_eq!(pages[0].widgets[1].kind, "bookmarks");
+    assert_eq!(queued_boards(&conn), vec![id]);
+
+    create(&env, "Home");
+    assert_eq!(env.boards.list().unwrap().len(), 2);
+}
+
+#[test]
+fn a_peer_winning_after_the_empty_read_keeps_its_board_and_queues_nothing() {
+    let env = env();
+    let conn = rusqlite::Connection::open(env.vault.join(".memry/core/data.db")).unwrap();
+    assert!(env.boards.list().unwrap().is_empty());
+    let remote = InboundRecord {
+        item_type: ITEM_TYPE.into(),
+        item_id: "peer-board".into(),
+        payload_json: json!({
+            "name": "Work", "position": 2, "clock": {"peer": 1}, "widgets": "[]"
+        })
+        .to_string(),
+        server_cursor: Some(1),
+        signer_device_id: Some("peer".into()),
+        updated_at: 1_776_297_600_000,
+        deleted_at: None,
+    };
+    assert_eq!(
+        merge::apply_remote(&conn, &remote, remote.updated_at).unwrap(),
+        Inbound::Applied
+    );
+    let before = env.core.list().unwrap();
+    assert_eq!(before[0].name, "Work");
+
+    assert_eq!(env.boards.seed_if_empty("Home".into(), &[]).unwrap(), None);
+    assert_eq!(env.core.list().unwrap(), before);
+    assert!(queued_boards(&conn).is_empty());
 }
 
 #[test]

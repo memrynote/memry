@@ -6,11 +6,18 @@ import type { AppUpdateState } from '@memry/contracts/ipc-updater'
 
 const mocks = vi.hoisted(() => ({
   state: {} as AppUpdateState,
-  checkForUpdates: vi.fn().mockResolvedValue(undefined)
+  checkForUpdates: vi.fn<() => Promise<AppUpdateState>>(),
+  downloadUpdate: vi.fn<() => Promise<AppUpdateState>>(),
+  quitAndInstall: vi.fn<() => Promise<void>>()
 }))
 
 vi.mock('@/hooks/use-app-updater', () => ({
-  useAppUpdater: () => ({ state: mocks.state, checkForUpdates: mocks.checkForUpdates })
+  useAppUpdater: () => ({
+    state: mocks.state,
+    checkForUpdates: mocks.checkForUpdates,
+    downloadUpdate: mocks.downloadUpdate,
+    quitAndInstall: mocks.quitAndInstall
+  })
 }))
 
 import {
@@ -143,14 +150,19 @@ describe('UpdateInstallFailedDialog', () => {
     open.mockRestore()
   })
 
-  it('re-checks for updates from "Try again"', async () => {
+  it('keeps an update that is already ready when the user clicks "Try again"', async () => {
     mocks.state = state({ installFailed: { version: 'v1.2.7' } })
+    mocks.checkForUpdates.mockResolvedValue(
+      state({ status: 'downloaded', availableVersion: 'v1.2.7' })
+    )
 
     render(<UpdateInstallFailedDialog />)
     await userEvent.click(screen.getByRole('button', { name: /try again/i }))
 
-    expect(mocks.checkForUpdates).toHaveBeenCalledTimes(1)
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(mocks.checkForUpdates).toHaveBeenCalledOnce()
+    expect(mocks.downloadUpdate).not.toHaveBeenCalled()
+    expect(mocks.quitAndInstall).not.toHaveBeenCalled()
+    expect(screen.getByRole('dialog')).toBeVisible()
   })
 
   it('copies the failure details for a bug report', async () => {

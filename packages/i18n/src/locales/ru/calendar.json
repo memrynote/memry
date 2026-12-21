@@ -87,7 +87,24 @@
     "remove-from-project": "Убрать из проекта «{project}»",
     "project-update-failed": "Не удалось изменить проект события",
     "color": "Цвет",
-    "default-color": "Цвет по умолчанию"
+    "default-color": "Цвет по умолчанию",
+    "reminders": "Reminders",
+    "add-reminder": "Add reminder",
+    "remove-reminder": "Remove reminder",
+    "no-reminder": "No reminder",
+    "reminder-at-start": "At time of event",
+    "reminder-minutes-before": "{minutes, plural, one {# minute before} other {# minutes before}}",
+    "reminder-hours-before": "{hours, plural, one {# hour before} other {# hours before}}",
+    "reminder-days-before": "{days, plural, one {# day before} other {# days before}}"
+  },
+  "alert": {
+    "startingNow": "Starting now",
+    "startsInMinutes": "Starts in {minutes, plural, one {# minute} other {# minutes}}",
+    "startsInHours": "Starts in {hours, plural, one {# hour} other {# hours}}",
+    "startsInDays": "Starts in {days, plural, one {# day} other {# days}}",
+    "view": "View",
+    "snooze": "Snooze",
+    "dismiss": "Dismiss"
   },
   "delete-dialog": {
     "title": "Удалить событие?",
@@ -182,7 +199,8 @@
       "couldNotEditThisEventTryAgain": "Не удалось изменить это событие. Попробуйте ещё раз.",
       "failedToDeleteEvent": "Не удалось удалить событие",
       "couldNotUnsnoozeInboxItem": "Не удалось вернуть элемент во входящие.",
-      "couldNotRescheduleInboxItem": "Не удалось перенести."
+      "couldNotRescheduleInboxItem": "Не удалось перенести.",
+      "writeNotSynced": "Изменение не сохранено в календаре"
     },
     "inboxSnoozePopover": {
       "title": "Отложенный элемент во входящих",
@@ -382,6 +400,37 @@
       "monthly": "{count, plural, =1 {Повторяется каждый месяц} one {Повторяется каждый # месяц} few {Повторяется каждые # месяца} many {Повторяется каждые # месяцев} other {Повторяется каждые # месяца}}",
       "yearly": "{count, plural, =1 {Повторяется каждый год} one {Повторяется каждый # год} few {Повторяется каждые # года} many {Повторяется каждые # лет} other {Повторяется каждые # года}}",
       "other": "Повторяется"
+    }
+  },
+  "series": {
+    "repeat": "Повтор",
+    "customRule": "Задано в другом приложении. Выберите новый повтор, чтобы заменить его.",
+    "scope": {
+      "editTitle": "Изменить повторяющееся событие",
+      "moveTitle": "Переместить повторяющееся событие",
+      "deleteTitle": "Удалить повторяющееся событие",
+      "editDescription": "Применить изменения к",
+      "deleteDescription": "Удалить",
+      "this": "Это событие",
+      "following": "Это и последующие события",
+      "all": "Все события",
+      "thisUnavailable": {
+        "repeatChanged": "Новый повтор применяется к этому и последующим событиям или ко всем событиям.",
+        "provider": "Это событие находится в календаре Google или CalDAV, который не может изменить одно событие серии отдельно. Примените изменение к этому и последующим событиям или ко всем событиям."
+      }
+    },
+    "errors": {
+      "saveFailed": "Не удалось сохранить повторяющееся событие. Попробуйте ещё раз.",
+      "deleteFailed": "Не удалось удалить повторяющееся событие. Попробуйте ещё раз."
+    }
+  },
+  "taskOccurrence": {
+    "changeDateTime": "Изменить срок и время: {when}",
+    "changeTime": "Изменить время: {when}",
+    "timeOnlyHint": "Время применяется к каждому повтору этой задачи.",
+    "undo": "Перенести повторяющуюся задачу",
+    "errors": {
+      "couldNotSchedule": "Не удалось перенести повторяющуюся задачу. Попробуйте ещё раз."
     }
   },
   "providers": {

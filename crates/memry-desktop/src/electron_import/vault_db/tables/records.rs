@@ -5,7 +5,7 @@
 
 use memry_core::storage::import::ImportRecord;
 use memry_core::storage::repositories::instants::to_epoch_ms;
-use rusqlite::Row;
+use rusqlite::{Connection, Row};
 use serde_json::{Map, Value};
 
 use super::{SourceDb, TableStats};
@@ -45,6 +45,34 @@ pub fn parse_clock(
 
 pub(super) fn text(row: &Row<'_>, column: &str) -> Result<Option<String>, ImportError> {
     row.get(column).map_err(|e| source_error(SourceDb::Data, e))
+}
+
+/// Preflight already validated the ledger. Only 0084 lacks this column; for 0085
+/// select it by name so a damaged schema fails instead of silently losing colors.
+pub(super) fn color_column(data: &Connection) -> Result<&'static str, ImportError> {
+    let end: i64 = data
+        .query_row(
+            "SELECT max(CAST(created_at AS INTEGER)) FROM __drizzle_migrations",
+            [],
+            |row| row.get(0),
+        )
+        .map_err(|e| source_error(SourceDb::Data, e))?;
+    Ok(if end == super::ELECTRON_DATA_LEDGER_ENDS[0] {
+        ""
+    } else {
+        ", icon_color"
+    })
+}
+
+pub(super) fn insert_color(
+    payload: &mut Map<String, Value>,
+    row: &Row<'_>,
+) -> Result<(), ImportError> {
+    // Missing on 0084 preserves unknown fields; explicit null on 0085 clears stale colors.
+    if row.as_ref().column_index("icon_color").is_ok() {
+        payload.insert("iconColor".into(), Value::from(text(row, "icon_color")?));
+    }
+    Ok(())
 }
 
 /// Reads every row of `sql` (which selects `rowid`) through `build` and writes the records,
@@ -141,10 +169,14 @@ pub fn folder_configs(ctx: &mut TableCtx<'_>) -> Result<TableStats, ImportError>
     const TABLE: &str = "folder_configs";
     records(
         ctx,
-        "SELECT rowid, path, icon, clock, created_at, modified_at FROM folder_configs",
+        &format!(
+            "SELECT rowid{}, path, icon, clock, created_at, modified_at FROM folder_configs",
+            color_column(ctx.source)?
+        ),
         |row, rowid| {
             let mut payload = Map::new();
             payload.insert("icon".into(), Value::from(text(row, "icon")?));
+            insert_color(&mut payload, row)?;
             insert_clock(&mut payload, row, TABLE, rowid)?;
             payload.insert("createdAt".into(), Value::from(text(row, "created_at")?));
             payload.insert("modifiedAt".into(), Value::from(text(row, "modified_at")?));
@@ -202,7 +234,10 @@ pub fn canvas_folders(ctx: &mut TableCtx<'_>) -> Result<TableStats, ImportError>
     const TABLE: &str = "canvas_folders";
     records(
         ctx,
-        "SELECT rowid, id, vault_id, path, icon, deleted_at, clock, synced_at FROM canvas_folders",
+        &format!(
+            "SELECT rowid{}, id, vault_id, path, icon, deleted_at, clock, synced_at FROM canvas_folders",
+            color_column(ctx.source)?
+        ),
         |row, rowid| {
             let id = read_source_id(row, SourceDb::Data, TABLE, "id")?;
             let mut payload = Map::new();
@@ -210,6 +245,7 @@ pub fn canvas_folders(ctx: &mut TableCtx<'_>) -> Result<TableStats, ImportError>
             payload.insert("vaultId".into(), Value::from(text(row, "vault_id")?));
             payload.insert("path".into(), Value::from(text(row, "path")?));
             payload.insert("icon".into(), Value::from(text(row, "icon")?));
+            insert_color(&mut payload, row)?;
             insert_clock(&mut payload, row, TABLE, rowid)?;
             let deleted_at: Option<i64> = row
                 .get("deleted_at")

@@ -162,6 +162,7 @@
   },
   "googleCalendar": {
     "requestRejected": "Google afviste dette element. Tjek dets dato og klokkeslæt, og prøv igen.",
+    "calendarReadOnly": "Denne Google-kalender er skrivebeskyttet for din konto, så Google tog ikke imod ændringen.",
     "connectFailed": "Kunne ikke oprette forbindelse til Google Calendar. Prøv igen om et øjeblik.",
     "reconnectNeeded": "Din forbindelse til Google Calendar er udløbet. Afbryd forbindelsen, og forbind igen.",
     "misconfigured": "Google Calendar er ikke konfigureret korrekt. Kontakt support, hvis det bliver ved med at ske.",
@@ -260,7 +261,9 @@
     "trashUnavailable": "Mappen kunne ikke flyttes til papirkurven. Det, der stadig er i den, blev ikke slettet.",
     "deleteCaseTwins": "Denne mappe og en mappe med samme navn stavet anderledes, f.eks. med andre store og små bogstaver, er én mappe på disken, så hvis du sletter den, slettes noterne i begge. Slet i stedet de noter, du ikke har brug for, én ad gangen.",
     "deleteWindowsName": "Denne mappes navn slutter med et punktum eller et mellemrum, som Windows ignorerer, så hvis du sletter den, kan en anden mappe også blive slettet. Slet i stedet noterne i den én ad gangen.",
-    "setConfigFailed": "Kunne ikke gemme mappeindstillingerne"
+    "setConfigFailed": "Kunne ikke gemme mappeindstillingerne",
+    "recoveryUnresolved": "Denne mappe kunne ikke verificeres på sin gendannelsesplacering. Intet blev slettet.",
+    "recoveryExpired": "Denne bekræftelse for mappegendannelse er ikke længere gyldig. Prøv at slette mappen igen."
   },
   "folderView": {
     "setConfigFailed": "Kunne ikke gemme konfigurationen",

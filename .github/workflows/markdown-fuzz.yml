@@ -54,6 +54,14 @@ jobs:
       - name: Install
         run: pnpm install --frozen-lockfile --ignore-scripts
 
+      - name: Install native build dependencies
+        uses: ./.github/actions/apt-install
+        with:
+          packages: libsecret-1-dev
+
+      - name: Prepare native modules for the Electron sandbox
+        run: bash apps/desktop/scripts/ensure-native.sh electron
+
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@stable
         with:
@@ -64,8 +72,9 @@ jobs:
         with:
           workspaces: crates
           key: ubuntu-22.04
-          # Saves only on feat/tauri-v2, where the schedule runs; a dispatch on another ref restores.
-          save-if: ${{ github.ref == 'refs/heads/feat/tauri-v2' }}
+          # Saves nothing: nobody waits on this nightly run, and its five entries (2.9 GB) evicted the
+          # ones every PR restores (#7682). It restores an entry an earlier run saved while one is left.
+          save-if: false
 
       - name: Differential, 20000 inputs
         working-directory: crates
@@ -117,6 +126,9 @@ jobs:
     name: cargo-fuzz (${{ matrix.target }})
     runs-on: ubuntu-22.04
     timeout-minutes: 30
+    # rust-cache probes rustc at the checkout root, where the pin beats rustup default.
+    env:
+      RUSTUP_TOOLCHAIN: nightly-2026-10-25
     strategy:
       fail-fast: false
       matrix:
@@ -128,8 +140,7 @@ jobs:
       - name: Setup Rust (nightly, fuzz only)
         uses: dtolnay/rust-toolchain@master
         with:
-          # The same date as crates/memry-core/fuzz/rust-toolchain.toml.
-          toolchain: nightly-2026-10-25
+          toolchain: ${{ env.RUSTUP_TOOLCHAIN }}
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -139,20 +150,21 @@ jobs:
       - name: Seed the corpus from the committed vectors
         run: node scripts/markdown-fuzz-seeds.mjs
 
-      # crates/rust-toolchain.toml pins stable for everything under crates/, so
-      # cargo would ignore the nightly installed above (and its -Z flags fail).
       - name: Install cargo-fuzz
-        env:
-          RUSTUP_TOOLCHAIN: nightly-2026-10-25
         run: cargo install cargo-fuzz --version 0.13.2 --locked
+
+      - name: Check the cache probe uses nightly
+        run: |
+          rustc -vV | grep '^release: .*nightly'
 
       - name: Cache cargo
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: crates/memry-core/fuzz
           key: ubuntu-22.04
-          # Saves only on feat/tauri-v2, where the schedule runs; a dispatch on another ref restores.
-          save-if: ${{ github.ref == 'refs/heads/feat/tauri-v2' }}
+          # Saves nothing: nobody waits on this nightly run, and its five entries (2.9 GB) evicted the
+          # ones every PR restores (#7682). It restores an entry an earlier run saved while one is left.
+          save-if: false
 
       # No AddressSanitizer: memry-core is also a cdylib, and its ASan build
       # does not link (rust-lld: relocation R_X86_64_PC32 against
@@ -160,8 +172,6 @@ jobs:
       # unsafe; libFuzzer still catches panics, OOMs and timeouts.
       - name: Fuzz, 10 minutes
         working-directory: crates/memry-core
-        env:
-          RUSTUP_TOOLCHAIN: nightly-2026-10-25
         run: |
           cargo fuzz run --sanitizer none ${{ matrix.target }} -- -max_total_time=600 -len_control=10 2>&1 | tee fuzz.log
           echo "### cargo-fuzz ${{ matrix.target }}" >> "$GITHUB_STEP_SUMMARY"
@@ -197,8 +207,9 @@ jobs:
         with:
           workspaces: crates
           key: ${{ matrix.os }}
-          # Saves only on feat/tauri-v2, where the schedule runs; a dispatch on another ref restores.
-          save-if: ${{ github.ref == 'refs/heads/feat/tauri-v2' }}
+          # Saves nothing: nobody waits on this nightly run, and its five entries (2.9 GB) evicted the
+          # ones every PR restores (#7682). It restores an entry an earlier run saved while one is left.
+          save-if: false
 
       - name: libsodium archives
         uses: ./.github/actions/libsodium-dist

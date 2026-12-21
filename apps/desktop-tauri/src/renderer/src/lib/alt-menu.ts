@@ -10,7 +10,7 @@ const log = createLogger('AltMenu')
 const MENU_PLATFORMS = new Set(['win32', 'linux'])
 
 /**
- * Help > Documentation, a copy of `DOCS_URL` in `crates/memry-desktop/src/shell/menu_spec.rs`.
+ * Help > Documentation, a copy of `DOCS_URL` in `crates/memry-desktop-kernel/src/shell/menu_spec.rs`.
  * alt-menu.test.ts ("opens the menu_spec.rs DOCS_URL ... on F1 on Windows") fails when they differ.
  */
 const DOCS_URL = 'https://docs.memrynote.com'
@@ -29,10 +29,10 @@ function keyOf(event: Event): KeyLike {
   return event instanceof KeyboardEvent ? event : { key: '' }
 }
 
-function isBareF1(event: Event): boolean {
+function isBareKey(event: Event, key: 'F1' | 'F10'): boolean {
   return (
     event instanceof KeyboardEvent &&
-    event.key === 'F1' &&
+    event.key === key &&
     !event.repeat &&
     !event.ctrlKey &&
     !event.shiftKey &&
@@ -72,6 +72,7 @@ export function watchAltMenu(
   report: {
     toggle: () => Promise<boolean>
     hide: () => Promise<unknown>
+    toggleOnF10?: boolean
     openDocs?: () => void
     shortcut?: {
       of: (event: KeyboardEvent) => MenuShortcut | null
@@ -82,6 +83,26 @@ export function watchAltMenu(
   let altDown = false
   let chord = false
   let barShown = false
+  let focusEpoch = 0
+
+  const toggle = (): void => {
+    void report
+      .toggle()
+      .then((shown) => {
+        barShown = shown
+      })
+      .catch((error: unknown) => log.warn('the menu did not toggle', error))
+  }
+
+  // Bubble past the recorder and focused widgets, then let later window listeners
+  // (including rebound commands) claim the key before opening a native popup.
+  const onF10 = (raw: Event): void => {
+    if (!isBareKey(raw, 'F10')) return
+    const epoch = focusEpoch
+    setTimeout(() => {
+      if (epoch === focusEpoch && !raw.defaultPrevented) toggle()
+    }, 0)
+  }
 
   const onKeyDown = (raw: Event): void => {
     const event = keyOf(raw)
@@ -100,7 +121,7 @@ export function watchAltMenu(
         if (!raw.defaultPrevented) keys.run(shortcut)
       }, 0)
     }
-    if (report.openDocs && isBareF1(raw)) {
+    if (report.openDocs && isBareKey(raw, 'F1')) {
       raw.preventDefault()
       report.openDocs()
       return
@@ -115,28 +136,26 @@ export function watchAltMenu(
     if (event.key !== 'Alt') return
     const bare = altDown && !chord
     altDown = false
-    if (!bare) return
-    void report
-      .toggle()
-      .then((shown) => {
-        barShown = shown
-      })
-      .catch(() => undefined)
+    if (bare) toggle()
   }
   const cancel = (): void => {
     if (altDown) chord = true
   }
   const onBlur = (): void => {
+    focusEpoch++
     altDown = false
     barShown = false
   }
 
   host.addEventListener('keydown', onKeyDown, true)
+  if (report.toggleOnF10) host.addEventListener('keydown', onF10)
   host.addEventListener('keyup', onKeyUp, true)
   host.addEventListener('mousedown', cancel, true)
   host.addEventListener('blur', onBlur)
   return () => {
+    focusEpoch++
     host.removeEventListener('keydown', onKeyDown, true)
+    if (report.toggleOnF10) host.removeEventListener('keydown', onF10)
     host.removeEventListener('keyup', onKeyUp, true)
     host.removeEventListener('mousedown', cancel, true)
     host.removeEventListener('blur', onBlur)
@@ -150,6 +169,7 @@ export function useAltMenuToggle(): void {
     return watchAltMenu(window, {
       toggle: () => commands.menuToggleAlt(),
       hide: () => commands.menuHideAlt(),
+      toggleOnF10: platform === 'win32',
       openDocs: platform === 'win32' ? () => openLink(DOCS_URL) : undefined,
       shortcut: {
         of: (event) => menuShortcutOf(event, platform),

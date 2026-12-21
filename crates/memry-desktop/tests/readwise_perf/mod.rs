@@ -34,6 +34,7 @@ use memry_desktop::notes::identity::NotesIdentity;
 use memry_desktop::notes::index::NoteIndex;
 use memry_desktop::notes::service::NotesService;
 use memry_desktop::readwise::engine::Engine;
+use memry_desktop::readwise::image_staging::ImageStaging;
 use memry_desktop::readwise::library::Library;
 use memry_desktop::readwise::limiter::RequestLimiter;
 use memry_desktop::readwise::run_types::{RunResult, Ungated, Unobserved};
@@ -229,7 +230,7 @@ fn vault(books: Vec<Value>) -> Vault {
     NoteIndex::new(e.tier.clone(), |_| {}, |_| {}, |_| {}).register(&e.session);
     e.open();
     e.facts_until(indexed);
-    let notes = NotesService::new(e.tier.clone(), store);
+    let notes = NotesService::new(e.tier.clone(), store.clone());
     let server = rt.block_on(Server::start(move |seen, _| serve(&books, seen)));
     let images = RemoteImages::new(memry_desktop::http::builder().no_proxy()).unwrap();
     let activity = ActivityLog::new();
@@ -238,8 +239,10 @@ fn vault(books: Vec<Value>) -> Vault {
     let library = Library::new(
         open,
         notes,
+        store.clone(),
         Arc::clone(&host),
         Arc::new(images),
+        ImageStaging::new(e._dir.path()),
         Arc::new(|| false),
         rt.handle().clone(),
         activity,

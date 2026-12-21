@@ -56,7 +56,16 @@
       "task": "Paalala sa gawain",
       "fallback": "Oras na ng paalala",
       "default": "Paalala",
-      "due": "Takda: {date}"
+      "due": "Takda: {date}",
+      "testTitle": "Test reminder",
+      "testBody": "This is a test — your reminder notifications will look like this."
+    },
+    "calendarAlert": {
+      "startingNow": "Starting now",
+      "startsInMinutes": "Starts in {minutes, plural, one {# minute} other {# minutes}}",
+      "startsInHours": "Starts in {hours, plural, one {# hour} other {# hours}}",
+      "startsInDays": "Starts in {days, plural, one {# day} other {# days}}",
+      "allDay": "All-day event"
     }
   },
   "error": {
@@ -143,6 +152,14 @@
     },
     "completedKept": {
       "body": "Nasa bersyong ito ng MemryNote na ang iyong mga tala, setting at pag-sign in. Nananatiling buo ang data ng dating app sa {path}.\n\n{count, plural, one {Pinapanatili ng vault na ito ang kopyang nailipat dati, dahil nabuksan na ito ng MemryNote:} other {Pinapanatili ng mga vault na ito ang kopyang nailipat dati, dahil nabuksan na ang mga ito ng MemryNote:}}\n{vaults}\n\nHindi nailipat ang mga pagbabagong ginawa pagkatapos noon sa dating MemryNote app. Nandoon pa rin ang mga ito: gawin ulit ang mga ito sa MemryNote."
+    },
+    "completedPartial": {
+      "omitted": "Hindi na-import ang ilang data sa mga kategoryang ito:\n{categories}",
+      "held": "Na-import ang ilang canvas, pero masyadong malaki ang mga ito para i-sync.",
+      "metadata": "Metadata",
+      "calendar": "Kalendaryo",
+      "navigation": "Nabigasyon",
+      "settings": "Mga setting"
     },
     "notice": {
       "title": "Mga pagbabago sa dating app",

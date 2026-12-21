@@ -87,6 +87,10 @@ export default defineConfig({
     '**/.output/**',
     // Swift app: the JS under it is generated bundles (editor, article-extract).
     'apps/ios/**',
+    // apps/raycast is its own npm package; its `@raycast/api` types resolve only after `npm ci` in
+    // that folder, and type-aware rules misfire on the unresolved types (#7720). Raycast CI lints it
+    // with this config, after `npm ci`, under OXLINT_RAYCAST=1.
+    ...(process.env.OXLINT_RAYCAST === '1' ? [] : ['apps/raycast/**']),
     // Static assets served verbatim (e.g. the Excalidraw asset-path shim)
     'apps/desktop/src/renderer/public/**',
     'apps/desktop-tauri/src/renderer/public/**',

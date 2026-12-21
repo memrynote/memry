@@ -15,23 +15,20 @@ use std::path::Path;
 use crate::MlError;
 
 /// The threads one transcription uses: at most four, so the app keeps cores for itself.
-#[cfg(not(all(windows, target_arch = "aarch64")))]
 fn threads() -> i32 {
     std::thread::available_parallelism().map_or(1, |n| n.get().min(4)) as i32
 }
 
-#[cfg(not(all(windows, target_arch = "aarch64")))]
 pub struct WhisperEngine {
     context: whisper_rs::WhisperContext,
 }
 
-#[cfg(not(all(windows, target_arch = "aarch64")))]
 impl WhisperEngine {
     /// Loads the ggml model at `model`. whisper.cpp logs nothing: its log hooks are installed
     /// with no backend, so a load writes no lines to the worker's stderr.
     pub fn load(model: &Path) -> Result<Self, MlError> {
         // ggml is built without `-march=native` for the x86 features below
-        // (`crates/.cargo/config.toml`): a CPU without them would die on an illegal instruction.
+        // (repo-root `.cargo/config.toml`): a CPU without them would die on an illegal instruction.
         #[cfg(target_arch = "x86_64")]
         if !(is_x86_feature_detected!("avx2")
             && is_x86_feature_detected!("fma")
@@ -91,28 +88,5 @@ impl WhisperEngine {
             text.push_str(&segment.to_str_lossy().map_err(inference)?);
         }
         Ok(text.trim().to_owned())
-    }
-}
-
-/// Windows ARM64 builds no whisper.cpp yet: ggml's ARM CPU code needs clang, and its MSVC build
-/// stops there. Every load fails with the reason, so the app shows it.
-#[cfg(all(windows, target_arch = "aarch64"))]
-pub enum WhisperEngine {}
-
-#[cfg(all(windows, target_arch = "aarch64"))]
-impl WhisperEngine {
-    pub fn load(_model: &Path) -> Result<Self, MlError> {
-        Err(MlError::Load(
-            "local transcription is not available on Windows ARM64 yet".into(),
-        ))
-    }
-
-    /// No language loads here; the load's reason is the one the app shows.
-    pub fn check_language(_language: &str) -> Result<(), MlError> {
-        Ok(())
-    }
-
-    pub fn transcribe(&self, _samples: &[f32], _language: &str) -> Result<String, MlError> {
-        match *self {}
     }
 }

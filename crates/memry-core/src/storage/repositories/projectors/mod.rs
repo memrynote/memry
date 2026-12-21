@@ -227,6 +227,14 @@ pub fn delete(
         // A deleted note wants none of its pictures (#5675).
         crate::domain::attachment_refs::merge_note_references(conn, item_id, Some(&[]))?;
     }
+    if matches!(
+        item_type,
+        "note" | "folder_config" | "canvas" | "canvas_folder"
+    ) {
+        conn.prepare_cached("DELETE FROM item_icon_colors WHERE item_type = ?1 AND item_id = ?2")
+            .and_then(|mut statement| statement.execute(params![item_type, item_id]))
+            .map_err(failed)?;
+    }
     Ok(())
 }
 
@@ -371,6 +379,38 @@ pub(crate) fn clock_text(view: &Object) -> Option<String> {
 /// The `field_clocks` column, on the two field-merged types only (§13.9).
 pub(crate) fn field_clocks_text(view: &Object) -> Option<String> {
     json(view, "fieldClocks")
+}
+
+/// Caches `iconColor` in `item_icon_colors` for `note`, `folder_config`, `canvas`, and
+/// `canvas_folder` items, deleting the row when the item is deleted, has no icon, or
+/// `iconColor` is absent, null, or empty.
+pub(crate) fn project_icon_color(
+    conn: &Connection,
+    item_type: &str,
+    item: ItemContext<'_>,
+    view: &Object,
+) -> Result<(), StorageError> {
+    let deleted = item.deleted_at.is_some() || number(view, "deletedAt").is_some();
+    let icon_key = if item_type == "note" { "emoji" } else { "icon" };
+    let has_icon = text(view, icon_key).is_some_and(|icon| !icon.is_empty());
+    let color = (!deleted && has_icon)
+        .then(|| text(view, "iconColor").filter(|color| !color.is_empty()))
+        .flatten();
+    match color {
+        Some(color) => conn
+            .prepare_cached(
+                "INSERT INTO item_icon_colors (item_type, item_id, icon_color)
+                 VALUES (?1, ?2, ?3)
+                 ON CONFLICT(item_type, item_id) DO UPDATE SET icon_color = excluded.icon_color",
+            )
+            .and_then(|mut statement| statement.execute(params![item_type, item.item_id, color]))
+            .map_err(failed)?,
+        None => conn
+            .prepare_cached("DELETE FROM item_icon_colors WHERE item_type = ?1 AND item_id = ?2")
+            .and_then(|mut statement| statement.execute(params![item_type, item.item_id]))
+            .map_err(failed)?,
+    };
+    Ok(())
 }
 
 #[cfg(test)]

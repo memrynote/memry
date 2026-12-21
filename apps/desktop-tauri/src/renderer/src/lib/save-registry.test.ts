@@ -45,6 +45,17 @@ describe('save-registry', () => {
     expect(fn2).toHaveBeenCalledOnce()
   })
 
+  it('counts a synchronous failure and still flushes the other saves', async () => {
+    const saved = vi.fn()
+    registerPendingSave('a', () => {
+      throw new Error('disk full')
+    })
+    registerPendingSave('b', saved)
+
+    expect(await flushAllPendingSaves()).toBe(1)
+    expect(saved).toHaveBeenCalledOnce()
+  })
+
   it('flushAll resolves even if a flush fn throws', async () => {
     const fn1 = vi.fn().mockRejectedValue(new Error('disk full'))
     const fn2 = vi.fn()

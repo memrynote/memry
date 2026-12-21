@@ -106,6 +106,38 @@ fn a_cli_write_lands_once_and_the_next_app_open_takes_it_once() {
     assert_eq!(e.rows(), [(id, "Alpha.md".to_owned())], "one note, once");
 }
 
+/// `--append` changes only the end of a note (#7727): an indented first line keeps its
+/// indentation, and on an empty note the appended text keeps its own.
+#[test]
+fn an_append_keeps_the_start_of_the_note() {
+    let mut e = vault_env::env(identity);
+    e.open();
+    e.after_reconcile();
+    e.close();
+    let app_data = e.vault.with_extension("appdata");
+    publish_device(&app_data);
+    let append = |title: &str, content: &str, text: &str| {
+        let created = cli(
+            &app_data,
+            &e.vault,
+            &["notes", "create", title, "--content", content],
+        );
+        let id = created["id"].as_str().expect("id").to_owned();
+        cli(
+            &app_data,
+            &e.vault,
+            &["notes", "update", &id, "--append", text],
+        )["content"]
+            .clone()
+    };
+
+    assert_eq!(
+        append("Code", "    code block line\n", "x"),
+        "    code block line\n\nx\n"
+    );
+    assert_eq!(append("Empty", "", "    y"), "    y");
+}
+
 /// A journal day deleted through the command line goes as the app deletes one: the file, the
 /// day's journal record (a tombstone for the other devices) and the row together, exit 0. The
 /// app's next open finds no day and makes none again.
@@ -164,6 +196,7 @@ fn deps(tmp: &Path, app_data: &Path) -> CliDeps {
         cwd: tmp.to_path_buf(),
         home: Some(tmp.join("home")),
         electron_profile: None,
+        version: String::new(),
     }
 }
 

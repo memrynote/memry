@@ -186,6 +186,8 @@
     "filesHiddenInSidebar": "Nakatago ang mga file sa sidebar. I-on ang “Ipakita ang mga file” sa menu ng pagkakasunod ng Mga koleksyon para makita ang mga ito.",
     "moreRemindersDue": "{count, plural, one {Takda na rin ang # iba pang paalala} other {Takda na rin ang # iba pang paalala}}",
     "moreRemindersDueHint": "Tingnan ang panel ng mga paalala para sa mga detalye",
+    "reminderView": "View",
+    "reminderSnooze15m": "Snooze 15m",
     "searchIndexRepaired": "Naayos ang index ng paghahanap",
     "searchIndexRepairedHint": "Nasira ang bahagi ng index ng paghahanap, kaya binuo ito ulit ng Memry. Hindi ginalaw ang mga tala mo.",
     "folderMoveUndone": "Binawi ang naantalang paglipat ng folder",
@@ -1674,6 +1676,7 @@
     }
   },
   "vaultNotice": {
+    "missingQuarantine": "Nawawala ang file sa quarantine at walang katugmang tala ng pagbawi.",
     "configUnreadable": "Hindi mabasa ng Memry ang mga setting ng vault na ito",
     "configUnreadableHint": "Hangga't hindi naaayos ang .memry/config.json, hindi magagawang tala ng Memry ang mga file o masusundan ang mga paglipat. Ayusin ang file, pagkatapos ay i-restart ang Memry. Ligtas ang iyong mga tala.",
     "watchLimit": "Huling lumalabas ang mga pagbabago mula sa ibang app",

@@ -186,6 +186,8 @@
     "filesHiddenInSidebar": "Dosyalar kenar çubuğunda gizli. Görmek için Koleksiyonlar sıralama menüsünde “Dosyaları göster” seçeneğini açın.",
     "moreRemindersDue": "{count, plural, one {Zamanı gelen # hatırlatıcı daha var} other {Zamanı gelen # hatırlatıcı daha var}}",
     "moreRemindersDueHint": "Ayrıntılar için hatırlatıcılar paneline bakın",
+    "reminderView": "Görüntüle",
+    "reminderSnooze15m": "15 dk ertele",
     "searchIndexRepaired": "Arama dizini onarıldı",
     "searchIndexRepairedHint": "Arama dizininin bir kısmı bozulmuştu, bu yüzden Memry dizini yeniden oluşturdu. Notlarınıza dokunulmadı.",
     "folderMoveUndone": "Yarıda kalan bir klasör taşıma işlemi geri alındı",
@@ -1674,6 +1676,7 @@
     }
   },
   "vaultNotice": {
+    "missingQuarantine": "Karantina dosyası bulunamadı ve eşleşen bir kurtarma kaydı yok.",
     "configUnreadable": "Memry bu kasanın ayarlarını okuyamıyor",
     "configUnreadableHint": ".memry/config.json düzeltilene kadar Memry dosyaları nota dönüştüremez ve taşımaları izleyemez. Dosyayı düzelt, ardından Memry'yi yeniden başlat. Notların güvende.",
     "watchLimit": "Diğer uygulamalardaki değişiklikler geç görünüyor",

@@ -40,6 +40,7 @@ use memry_desktop::notes::service::NotesService;
 use memry_desktop::notes::update::NoteUpdateInput;
 use memry_desktop::notes::view::NoteView;
 use memry_desktop::readwise::engine::Engine;
+use memry_desktop::readwise::image_staging::ImageStaging;
 use memry_desktop::readwise::library::{BUSY_WINDOW, Library};
 use memry_desktop::readwise::plan_note::BookPlan;
 use memry_desktop::readwise::run_state::{RunCounts, RunState};
@@ -269,8 +270,10 @@ fn vault_named(name: &str, files: &[(&str, &str)], books: Vec<Value>) -> Vault {
     let library = Library::new(
         open,
         notes,
+        store.clone(),
         Arc::clone(&host),
         Arc::new(images),
+        ImageStaging::new(e._dir.path()),
         Arc::new(move || is_indexing.load(Ordering::SeqCst)),
         rt.handle().clone(),
         Arc::clone(&activity),

@@ -23,17 +23,28 @@ pub struct PdfDocument<'a> {
 
 impl Supervisor {
     pub fn open_pdf(&self, path: &Path) -> Result<PdfDocument<'_>, WorkerError> {
-        let path = path
-            .to_str()
-            .ok_or_else(|| WorkerError::Failed(format!("{} is not valid UTF-8", path.display())))?;
-        match self.call_leasing(&Request::PdfOpen { path: path.into() })? {
-            (Response::PdfOpened { doc, page_count }, lease) => Ok(PdfDocument {
+        let (response, lease) = if self.is_confined_pdf() {
+            let file = std::fs::File::open(path).map_err(|error| {
+                WorkerError::Failed(format!(
+                    "the PDF {} could not be opened: {error}",
+                    path.display()
+                ))
+            })?;
+            self.call_leasing_file(&file)?
+        } else {
+            let path = path.to_str().ok_or_else(|| {
+                WorkerError::Failed(format!("{} is not valid UTF-8", path.display()))
+            })?;
+            self.call_leasing(&Request::PdfOpen { path: path.into() })?
+        };
+        match response {
+            Response::PdfOpened { doc, page_count } => Ok(PdfDocument {
                 worker: self,
                 lease,
                 doc,
                 page_count,
             }),
-            (other, _) => Err(unexpected(&other)),
+            other => Err(unexpected(&other)),
         }
     }
 }

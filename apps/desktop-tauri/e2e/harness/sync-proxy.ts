@@ -85,6 +85,8 @@ export interface FaultRule {
   afterBytes?: number
   /** Hold the request this long before forwarding it. */
   delayMs?: number
+  /** Forward the real request when the spec releases it (receives 1-based hit index when a function). */
+  holdUntil?: Promise<void> | ((hit: number) => Promise<void>)
   /**
    * Destroy the connection without an answer, as a network that is down does. The upstream is
    * not called; the request is still recorded, with status 0.
@@ -232,6 +234,7 @@ export async function startSyncProxy(
         ? fault
         : null
     if (rule) hits += 1
+    const hit = hits
     const severing = rule?.afterBytes !== undefined
 
     if (rule?.refuse) {
@@ -305,7 +308,13 @@ export async function startSyncProxy(
       res.destroy()
     })
     req.on('error', () => upstream.destroy())
-    if (rule?.delayMs) {
+    if (rule?.holdUntil) {
+      const gate = typeof rule.holdUntil === 'function' ? rule.holdUntil(hit) : rule.holdUntil
+      void gate.then(
+        () => req.pipe(upstream),
+        () => upstream.destroy()
+      )
+    } else if (rule?.delayMs) {
       record.delayedMs = rule.delayMs
       setTimeout(() => req.pipe(upstream), rule.delayMs)
     } else {

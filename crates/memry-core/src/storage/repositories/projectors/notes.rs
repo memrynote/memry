@@ -23,7 +23,10 @@ use rusqlite::{Connection, params};
 use crate::api::errors::StorageError;
 
 use super::super::schema::{Field, Kind, Object, ProjectionError, read_fields};
-use super::{ItemContext, clock_text, failed, instant, json, strings, text, text_or_default};
+use super::{
+    ItemContext, clock_text, failed, instant, json, project_icon_color, strings, text,
+    text_or_default,
+};
 
 /// §13.7.1. `markdown | pdf | image | audio | video`; a binary type has no CRDT
 /// body.
@@ -35,6 +38,7 @@ const NOTE_FIELDS: &[Field] = &[
     Field::opt_null("tags", Kind::TextArray),
     Field::opt_null("pinnedTags", Kind::TextArray),
     Field::opt_null("emoji", Kind::Text),
+    Field::opt_null("iconColor", Kind::Text),
     // Free-form: values only, never definitions. `property_definition` carries
     // those.
     Field::opt_null("properties", Kind::Object),
@@ -148,6 +152,7 @@ pub fn project_note(
     })
     .map_err(failed)?;
 
+    project_icon_color(conn, "note", item, view)?;
     project_tags(conn, item, view)
 }
 

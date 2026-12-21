@@ -35,6 +35,7 @@
     "./folder-view-api": "./src/folder-view-api.ts",
     "./font-size": "./src/font-size.ts",
     "./graph-api": "./src/graph-api.ts",
+    "./icon-colors": "./src/icon-colors.ts",
     "./inbox-api": "./src/inbox-api.ts",
     "./ipc-attachments": "./src/ipc-attachments.ts",
     "./ipc-auth": "./src/ipc-auth.ts",
@@ -133,8 +134,7 @@
     "test": "vitest run",
     "typecheck": "node ../../scripts/typecheck.mjs",
     "vectors:generate": "tsx scripts/gen-crypto-vectors.ts && tsx scripts/gen-protocol-vectors.ts",
-    "vectors:check": "tsx scripts/gen-protocol-vectors.ts --check",
-    "vectors:digest": "tsx scripts/print-chapter-digest.ts"
+    "vectors:check": "tsx scripts/gen-protocol-vectors.ts --check"
   },
   "devDependencies": {
     "@memry/editor-schema": "workspace:*",

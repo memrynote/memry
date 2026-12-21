@@ -1144,4 +1144,51 @@ describe('VirtualizedNotesTree', () => {
       expect(mocks.scrollToIndex).toHaveBeenCalledWith(0, { align: 'center' })
     })
   })
+
+  describe('F2 rename', () => {
+    const row = (label: string) =>
+      screen.getByText(label).closest('[role="treeitem"]') as HTMLElement
+
+    it('renames the focused note and focused folder with unmodified F2', () => {
+      const props = renderTree()
+
+      fireEvent.keyDown(row('Alpha'), { key: 'F2' })
+      expect(props.onRenameNote).toHaveBeenCalledWith(workNote)
+
+      fireEvent.keyDown(row('Work'), { key: 'F2' })
+      expect(props.onRenameFolder).toHaveBeenCalledWith('Work')
+    })
+
+    it('falls back to a single selection when F2 lands on the tree container', () => {
+      const props = renderTree({ selectedIds: ['note-root'] })
+
+      fireEvent.keyDown(screen.getByRole('tree'), { key: 'F2' })
+      expect(props.onRenameNote).toHaveBeenCalledWith(rootNote)
+    })
+
+    it('ignores F2 when multiple items are selected', () => {
+      const props = renderTree({ selectedIds: ['note-work', 'note-root'] })
+      fireEvent.keyDown(row('Alpha'), { key: 'F2' })
+      expect(props.onRenameNote).not.toHaveBeenCalled()
+    })
+
+    it('ignores modified F2 chords', () => {
+      const props = renderTree({ selectedIds: ['note-work'] })
+      fireEvent.keyDown(row('Alpha'), { key: 'F2', metaKey: true })
+      fireEvent.keyDown(row('Alpha'), { key: 'F2', ctrlKey: true })
+      fireEvent.keyDown(row('Alpha'), { key: 'F2', shiftKey: true })
+      fireEvent.keyDown(row('Alpha'), { key: 'F2', altKey: true })
+      expect(props.onRenameNote).not.toHaveBeenCalled()
+    })
+
+    it('ignores F2 while another item is already renaming', () => {
+      const props = renderTree({
+        selectedIds: ['note-work'],
+        renamingFolderPath: 'Work',
+        folderRenameValue: 'Work'
+      })
+      fireEvent.keyDown(row('Alpha'), { key: 'F2' })
+      expect(props.onRenameNote).not.toHaveBeenCalled()
+    })
+  })
 })

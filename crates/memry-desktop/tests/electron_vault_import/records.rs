@@ -128,7 +128,7 @@ fn records_and_the_vault_id_import_byte_for_byte() {
         .unwrap();
     assert_eq!(
         payload,
-        r#"{"icon":"star","clock":{"dev-B":1,"a":1},"createdAt":"2026-01-02T03:04:05.000Z","modifiedAt":"2026-01-03T03:04:05.000Z"}"#
+        r#"{"icon":"star","iconColor":null,"clock":{"dev-B":1,"a":1},"createdAt":"2026-01-02T03:04:05.000Z","modifiedAt":"2026-01-03T03:04:05.000Z"}"#
     );
     assert_eq!(clock, r#"{"dev-B":1,"a":1}"#);
     let (payload, synced_at): (String, i64) = core
@@ -159,7 +159,7 @@ fn records_and_the_vault_id_import_byte_for_byte() {
     for (item_type, expected) in [
         (
             "folder_config",
-            r#"{"icon":"star","createdAt":"2026-01-02T03:04:05.000Z","modifiedAt":"2026-01-03T03:04:05.000Z"}"#,
+            r#"{"icon":"star","iconColor":null,"createdAt":"2026-01-02T03:04:05.000Z","modifiedAt":"2026-01-03T03:04:05.000Z"}"#,
         ),
         (
             "property_definition",

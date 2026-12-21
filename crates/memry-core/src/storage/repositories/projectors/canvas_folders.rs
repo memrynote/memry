@@ -15,13 +15,14 @@ use rusqlite::{Connection, params};
 use crate::api::errors::StorageError;
 
 use super::super::schema::{Field, Kind, Object, ProjectionError, read_fields};
-use super::{ItemContext, failed, number, text, text_or_default};
+use super::{ItemContext, failed, number, project_icon_color, text, text_or_default};
 
 const CANVAS_FOLDER_FIELDS: &[Field] = &[
     Field::opt_null("id", Kind::Text),
     Field::opt_null("vaultId", Kind::Text),
     Field::opt_null("path", Kind::Text),
     Field::opt_null("icon", Kind::Text),
+    Field::opt_null("iconColor", Kind::Text),
     Field::opt_null("clock", Kind::Clock),
     Field::opt_null("deletedAt", Kind::Number),
 ];
@@ -57,5 +58,5 @@ pub fn project_canvas_folder(
         ],
     )
     .map_err(failed)?;
-    Ok(())
+    project_icon_color(conn, "canvas_folder", item, view)
 }

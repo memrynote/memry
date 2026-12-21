@@ -56,7 +56,16 @@
       "task": "Rappel de tâche",
       "fallback": "Rappel arrivé à échéance",
       "default": "Rappel",
-      "due": "Échéance : {date}"
+      "due": "Échéance : {date}",
+      "testTitle": "Test reminder",
+      "testBody": "This is a test — your reminder notifications will look like this."
+    },
+    "calendarAlert": {
+      "startingNow": "Starting now",
+      "startsInMinutes": "Starts in {minutes, plural, one {# minute} other {# minutes}}",
+      "startsInHours": "Starts in {hours, plural, one {# hour} other {# hours}}",
+      "startsInDays": "Starts in {days, plural, one {# day} other {# days}}",
+      "allDay": "All-day event"
     }
   },
   "error": {
@@ -143,6 +152,14 @@
     },
     "completedKept": {
       "body": "Vos notes, réglages et connexion se trouvent maintenant dans cette version de MemryNote. Les données de l'ancienne app restent intactes dans {path}.\n\n{count, plural, one {Ce coffre garde la copie transférée plus tôt, car MemryNote l'a déjà ouvert :} many {Ces coffres gardent la copie transférée plus tôt, car MemryNote les a déjà ouverts :} other {Ces coffres gardent la copie transférée plus tôt, car MemryNote les a déjà ouverts :}}\n{vaults}\n\nLes modifications faites ensuite dans l'ancienne app MemryNote n'ont pas été transférées. Elles y sont toujours : refaites-les dans MemryNote."
+    },
+    "completedPartial": {
+      "omitted": "Certaines données de ces catégories n’ont pas été importées :\n{categories}",
+      "held": "Certains canevas ont été importés, mais sont trop volumineux pour être synchronisés.",
+      "metadata": "Métadonnées",
+      "calendar": "Calendrier",
+      "navigation": "Navigation",
+      "settings": "Paramètres"
     },
     "notice": {
       "title": "Modifications faites dans l'ancienne app",

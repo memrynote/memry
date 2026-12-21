@@ -5,7 +5,7 @@
     "encoding": "hex unless the field name says otherwise; *Base64/*B64 are standard base64 with padding",
     "class": "settings-groups",
     "implementation": "crates/memry-core/src/domain/app_settings",
-    "groupCount": 21
+    "groupCount": 22
   },
   "ranges": {
     "general.fontSizePx": {
@@ -160,12 +160,16 @@
         "dayCellClickBehavior": "journal",
         "calendarPageClickOverride": "calendar",
         "weekStartDay": "monday",
-        "showNotesOnCalendar": false
+        "showNotesOnCalendar": false,
+        "defaultEventReminderMinutes": null,
+        "notifyExternalEvents": false
       },
       "syncable": [
         "weekStartDay",
         "showNotesOnCalendar",
-        "defaultWriteTarget"
+        "defaultWriteTarget",
+        "defaultEventReminderMinutes",
+        "notifyExternalEvents"
       ],
       "maps": [],
       "source": "apps/desktop/src/main/calendar/calendar-settings-sync.ts"
@@ -251,6 +255,18 @@
       "syncable": [
         "reviewReminderEnabled",
         "reviewReminderTime"
+      ],
+      "maps": [],
+      "source": "packages/contracts/src/settings-schemas.ts"
+    },
+    "reminders": {
+      "defaults": {
+        "notificationsEnabled": true,
+        "repeatIntervalMinutes": null
+      },
+      "syncable": [
+        "notificationsEnabled",
+        "repeatIntervalMinutes"
       ],
       "maps": [],
       "source": "packages/contracts/src/settings-schemas.ts"
@@ -440,6 +456,56 @@
     },
     {
       "path": "calendar.showNotesOnCalendar",
+      "value": null,
+      "accepted": false
+    },
+    {
+      "path": "calendar.defaultEventReminderMinutes",
+      "value": 0,
+      "accepted": true
+    },
+    {
+      "path": "calendar.defaultEventReminderMinutes",
+      "value": 15,
+      "accepted": true
+    },
+    {
+      "path": "calendar.defaultEventReminderMinutes",
+      "value": 1440,
+      "accepted": true
+    },
+    {
+      "path": "calendar.defaultEventReminderMinutes",
+      "value": null,
+      "accepted": true
+    },
+    {
+      "path": "calendar.defaultEventReminderMinutes",
+      "value": "15",
+      "accepted": false
+    },
+    {
+      "path": "calendar.defaultEventReminderMinutes",
+      "value": true,
+      "accepted": false
+    },
+    {
+      "path": "calendar.notifyExternalEvents",
+      "value": true,
+      "accepted": true
+    },
+    {
+      "path": "calendar.notifyExternalEvents",
+      "value": false,
+      "accepted": true
+    },
+    {
+      "path": "calendar.notifyExternalEvents",
+      "value": "true",
+      "accepted": false
+    },
+    {
+      "path": "calendar.notifyExternalEvents",
       "value": null,
       "accepted": false
     },

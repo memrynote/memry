@@ -10,6 +10,7 @@ import type {
   CanvasFolder,
   CanvasFolderClientAPI,
   CanvasFolderCreatedEvent,
+  CanvasFolderMutationResponse,
   CanvasFolderUpdatedEvent,
   CanvasFolderDeletedEvent
 } from '@memry/rpc/canvas-folder'
@@ -18,12 +19,26 @@ import { subscribeToEvent } from './tauri-event'
 
 export type { CanvasFolder }
 
-export const canvasFolderService: CanvasFolderClientAPI = {
+export type CanvasFolderService = CanvasFolderClientAPI & {
+  setIconColor: (input: {
+    path: string
+    iconColor: string | null
+  }) => Promise<CanvasFolderMutationResponse>
+}
+
+export const canvasFolderService: CanvasFolderService = {
   list: () => commands.canvasFolderList(),
   create: ({ parent, name }) => commands.canvasFolderCreate(parent ?? null, name),
   rename: ({ path, name }) => commands.canvasFolderRename(path, name),
   move: ({ path, parent }) => commands.canvasFolderMove(path, parent),
-  setIcon: ({ path, icon }) => commands.canvasFolderSetIcon(path, icon),
+  setIcon: async ({ path, icon, iconColor }) => {
+    const res = await commands.canvasFolderSetIcon(path, icon)
+    if (icon !== null && iconColor !== undefined) {
+      return commands.canvasFolderSetIconColor(path, iconColor)
+    }
+    return res
+  },
+  setIconColor: ({ path, iconColor }) => commands.canvasFolderSetIconColor(path, iconColor),
   delete: ({ path }) => commands.canvasFolderDelete(path)
 }
 

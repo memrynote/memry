@@ -250,6 +250,42 @@ fn value_writes_keep_the_files_order() {
     );
 }
 
+#[test]
+fn rename_to_reserved_keys_leaves_the_note_unchanged() {
+    let (_tmp, app_data, vault) = setup();
+    let note = cli(
+        &app_data,
+        &vault,
+        &[
+            "notes",
+            "create",
+            "Ada",
+            "--properties",
+            r#"{"owner":"Ada"}"#,
+        ],
+    );
+    let id = note["id"].as_str().unwrap();
+    let file = vault.join("Ada.md");
+    let before = std::fs::read(&file).unwrap();
+
+    for target in ["tags", "aliases", "properties"] {
+        let args = ["properties", "rename", id, "owner", target];
+        let after = run(&app_data, &vault, &args);
+        assert_eq!(
+            std::fs::read(&file).unwrap(),
+            before,
+            "renaming to {target} changed the note (exit status: {})",
+            after.status
+        );
+        assert_eq!(after.status.code(), Some(1), "{args:?}");
+        assert!(after.stdout.is_empty(), "{args:?}");
+        assert_eq!(
+            String::from_utf8_lossy(&after.stderr).trim(),
+            format!("Cannot rename a property to reserved key: {target}")
+        );
+    }
+}
+
 /// An option renamed onto a label the definition lists already is refused, as the app refuses
 /// it; the TypeScript listed the label twice.
 #[test]

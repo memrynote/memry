@@ -15,12 +15,13 @@ use crate::support::{LOCAL_ORIGIN, Mocked, WAIT};
 use memry_core::crypto::sodium;
 use memry_core::seams::secure_store::{SecureStore, SecureStoreKey};
 use memry_desktop::seams::secure_store::{DeviceIdentityStore, KeyringStore, Store, StoreFactory};
+use memry_tauri::events::HomePageCreatedEvent;
 use serde_json::{Value, json};
-use tauri::Manager;
 use tauri::ipc::{CallbackFn, InvokeBody, InvokeResponseBody};
 use tauri::test::{INVOKE_KEY, MockRuntime, get_ipc_response};
 use tauri::webview::InvokeRequest;
-use tauri_specta::{ErrorHandlingMode, collect_commands};
+use tauri::{Listener, Manager};
+use tauri_specta::{ErrorHandlingMode, Event, collect_commands};
 
 const NOTES: usize = 1000;
 const CALLS: usize = 500;
@@ -117,6 +118,86 @@ impl StoreFactory for Keychain {
     }
 }
 
+fn manage_identity(mocked: &Mocked) -> tempfile::TempDir {
+    let keys = tempfile::tempdir().unwrap();
+    let keychain = Keychain(keyring_core::mock::Store::new().unwrap());
+    let keyring = Arc::new(KeyringStore::with_factory(keychain, None, WAIT));
+    let store = Arc::new(DeviceIdentityStore::with_probe(
+        &keyring,
+        keys.path(),
+        || false,
+    ));
+    let (_, secret) = sodium::sign_seed_keypair(&[9u8; 32]).unwrap();
+    store
+        .set(SecureStoreKey::DeviceSigningKey, secret.to_vec())
+        .unwrap();
+    mocked.webview.app_handle().manage(store);
+    keys
+}
+
+#[test]
+fn delayed_home_seed_cannot_write_to_the_next_vault() {
+    let commands = tauri_specta::Builder::<MockRuntime>::new()
+        .error_handling(ErrorHandlingMode::Throw)
+        .commands(collect_commands![
+            memry_tauri::commands::home_pages::home_pages_list::<MockRuntime>,
+            memry_tauri::commands::home_pages::home_pages_seed_if_empty::<MockRuntime>,
+        ]);
+    let mocked = Mocked::open(&[], commands);
+    let _keys = manage_identity(&mocked);
+    let session = mocked.session();
+    let seed = |path: &str| {
+        mocked.invoke(
+            "home_pages_seed_if_empty",
+            json!({ "vaultPath": path, "name": "Home", "widgets": [
+                { "id": "recent", "type": "recently-edited", "x": 0, "y": 0, "w": 4, "h": 4 },
+                { "id": "marks", "type": "bookmarks", "x": 0, "y": 4, "w": 4, "h": 4 }
+            ] }),
+        )
+    };
+    let origin = session.status().path.unwrap();
+    let list = || mocked.invoke("home_pages_list", json!({})).unwrap();
+    let held = list();
+
+    let next = tempfile::tempdir().unwrap();
+    session.switch(next.path()).unwrap();
+    let current = session.status().path.unwrap();
+    assert_ne!(origin, current);
+    let db = rusqlite::Connection::open(next.path().join(".memry/core/data.db")).unwrap();
+    let (tx, rx) = std::sync::mpsc::channel();
+    mocked
+        .webview
+        .app_handle()
+        .listen_any(HomePageCreatedEvent::NAME, move |event| {
+            tx.send(serde_json::from_str::<Value>(event.payload()).unwrap())
+                .unwrap();
+        });
+    let effects = || {
+        let queued: i64 = db
+            .query_row(
+                "SELECT count(*) FROM outbox WHERE item_type = 'home_page'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        (list(), queued, rx.try_iter().collect::<Vec<_>>())
+    };
+
+    // The leaving workspace receives its preflight reply after the switch.
+    assert_eq!(held, json!([]));
+    let stale = seed(&origin);
+    assert_eq!(effects(), (json!([]), 0, vec![]));
+    assert_eq!(stale.unwrap_err()["code"], "vault_changed");
+
+    let id = seed(&current).unwrap();
+    assert!(id.is_string());
+    let (boards, queued, events) = effects();
+    assert_eq!(boards[0]["id"], id);
+    assert_eq!(queued, 1);
+    assert_eq!(events, [json!({ "id": id })]);
+    session.close();
+}
+
 /// The Step 30 reads a window makes on navigation, over 1000 notes of two wiki links each,
 /// 200 canvases, 50 bookmarks and 30 recents. The folder view commands take `AppHandle<Wry>`
 /// and cannot run on the mock runtime; `memry-desktop`'s `nav_perf` times their call.
@@ -154,19 +235,7 @@ fn the_step_30_commands_round_trip() {
             memry_tauri::commands::recents::recents_record::<MockRuntime>,
         ]);
     let mocked = Mocked::open(&files, commands);
-    let keys = tempfile::tempdir().unwrap();
-    let keychain = Keychain(keyring_core::mock::Store::new().unwrap());
-    let keyring = Arc::new(KeyringStore::with_factory(keychain, None, WAIT));
-    let store = Arc::new(DeviceIdentityStore::with_probe(
-        &keyring,
-        keys.path(),
-        || false,
-    ));
-    let (_, secret) = sodium::sign_seed_keypair(&[9u8; 32]).unwrap();
-    store
-        .set(SecureStoreKey::DeviceSigningKey, secret.to_vec())
-        .unwrap();
-    mocked.webview.app_handle().manage(store);
+    let _keys = manage_identity(&mocked);
 
     for i in 0..CANVASES {
         mocked

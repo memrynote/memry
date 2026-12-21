@@ -37,7 +37,7 @@ pub fn run(parsed: &ParsedCli, io: &mut dyn CliIo, vault: &VaultContext) -> CliR
 /// aside under a running app: that is the app's open ([`memry_core::api::vault::Vault::search_keeping_index`]).
 fn reindex(parsed: &ParsedCli, io: &mut dyn CliIo, vault: &VaultContext) -> CliResult {
     let started = Instant::now();
-    let search = vault.vault.search_keeping_index().map_err(|error| {
+    let search = vault.search_keeping_index().map_err(|error| {
         reindex_error(
             &error,
             "cannot be updated here",

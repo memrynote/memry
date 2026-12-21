@@ -186,6 +186,8 @@
     "filesHiddenInSidebar": "Fail disembunyikan dalam bar sisi. Hidupkan “Tunjukkan fail” dalam menu isihan Koleksi untuk melihatnya.",
     "moreRemindersDue": "{count, plural, other {# lagi peringatan telah tiba masanya}}",
     "moreRemindersDueHint": "Semak panel peringatan untuk butiran",
+    "reminderView": "View",
+    "reminderSnooze15m": "Snooze 15m",
     "searchIndexRepaired": "Indeks carian dibaiki",
     "searchIndexRepairedHint": "Sebahagian indeks carian telah rosak, jadi Memry membinanya semula. Nota anda tidak terjejas.",
     "folderMoveUndone": "Pemindahan folder yang terganggu telah dibuat asal",
@@ -1674,6 +1676,7 @@
     }
   },
   "vaultNotice": {
+    "missingQuarantine": "Fail kuarantin tiada dan tiada rekod pemulihan yang sepadan.",
     "configUnreadable": "Memry tidak dapat membaca tetapan bilik kebal ini",
     "configUnreadableHint": "Sehingga .memry/config.json dibetulkan, Memry tidak dapat menjadikan fail sebagai nota atau menjejak pengalihan. Betulkan fail itu, kemudian mulakan semula Memry. Nota anda selamat.",
     "watchLimit": "Perubahan daripada apl lain muncul lewat",

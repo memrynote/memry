@@ -56,7 +56,16 @@
       "task": "Opgavepåmindelse",
       "fallback": "Påmindelse forfalder",
       "default": "Påmindelse",
-      "due": "Forfalder {date}"
+      "due": "Forfalder {date}",
+      "testTitle": "Test reminder",
+      "testBody": "This is a test — your reminder notifications will look like this."
+    },
+    "calendarAlert": {
+      "startingNow": "Starting now",
+      "startsInMinutes": "Starts in {minutes, plural, one {# minute} other {# minutes}}",
+      "startsInHours": "Starts in {hours, plural, one {# hour} other {# hours}}",
+      "startsInDays": "Starts in {days, plural, one {# day} other {# days}}",
+      "allDay": "All-day event"
     }
   },
   "error": {
@@ -143,6 +152,14 @@
     },
     "completedKept": {
       "body": "Dine noter, indstillinger og dit login er nu i denne version af MemryNote. Den tidligere apps data ligger urørt i {path}.\n\n{count, plural, one {Denne boks beholder kopien, der blev flyttet tidligere, fordi MemryNote allerede har åbnet den:} other {Disse bokse beholder kopien, der blev flyttet tidligere, fordi MemryNote allerede har åbnet dem:}}\n{vaults}\n\nÆndringer, der blev lavet i den tidligere MemryNote-app efter det, blev ikke flyttet. De ligger der stadig: lav dem igen i MemryNote."
+    },
+    "completedPartial": {
+      "omitted": "Nogle data i disse kategorier blev ikke importeret:\n{categories}",
+      "held": "Nogle lærreder blev importeret, men er for store til at synkronisere.",
+      "metadata": "Metadata",
+      "calendar": "Kalender",
+      "navigation": "Navigation",
+      "settings": "Indstillinger"
     },
     "notice": {
       "title": "Ændringer i den tidligere app",

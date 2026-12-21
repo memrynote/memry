@@ -55,6 +55,8 @@ export function RecentlyEditedWidget({ size }: WidgetComponentProps): React.JSX.
                   type: 'note',
                   title: n.title,
                   icon: 'file-text',
+                  emoji: n.emoji,
+                  iconColor: n.iconColor,
                   path: `/notes/${n.id}`,
                   entityId: n.id,
                   isPinned: false,
@@ -65,7 +67,7 @@ export function RecentlyEditedWidget({ size }: WidgetComponentProps): React.JSX.
               }
             >
               {n.emoji ? (
-                <NoteIconDisplay value={n.emoji} className="shrink-0 text-base leading-none" />
+                <NoteIconDisplay value={n.emoji} badge iconColor={n.iconColor} />
               ) : n.fileType === 'image' ? (
                 <FileImage className="size-4 shrink-0 text-muted-foreground/70" />
               ) : (

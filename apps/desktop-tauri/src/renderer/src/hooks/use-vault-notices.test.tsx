@@ -84,6 +84,36 @@ beforeEach(() => {
 })
 
 describe('useVaultNotices (#3531 14l)', () => {
+  it('shows the missing quarantine from the first read and keeps it dismissed on refetch', async () => {
+    const missing = { kind: 'missingQuarantine', name: 'data.db.corrupt-17' }
+    mocks.vaultNoticesList.mockResolvedValue(listOf([missing]))
+    renderHook(() => useVaultNotices())
+    await waitFor(() => expect(mocks.toast.warning).toHaveBeenCalledTimes(1))
+    expect(mocks.toast.warning).toHaveBeenCalledWith(
+      'The quarantine file is missing and has no matching recovery record.',
+      expect.objectContaining({ duration: Infinity, closeButton: true })
+    )
+    expect(render(<>{lastOptions().description}</>).getByText(missing.name)).toBeVisible()
+    lastOptions().onDismiss?.()
+    await changeTo([missing])
+    expect(mocks.toast.warning).toHaveBeenCalledTimes(1)
+    await changeTo([])
+  })
+
+  it('names both keys when an interrupted project rename is set aside', async () => {
+    mocks.vaultNoticesList.mockResolvedValue(
+      listOf([{ kind: 'fieldRenameStopped', from: 'project', to: 'Client' }])
+    )
+    renderHook(() => useVaultNotices())
+    await waitFor(() => expect(mocks.toast.warning).toHaveBeenCalledTimes(1))
+    expect(lastOptions()).toMatchObject({ duration: Infinity, closeButton: true })
+    const hint = render(<>{lastOptions().description}</>)
+    expect(hint.getByText('project')).toBeVisible()
+    expect(hint.getByText('Client')).toBeVisible()
+    expect(hint.container).toHaveTextContent(/reserved/)
+    await changeTo([])
+  })
+
   it('shows the open vault’s notice once it subscribes, and reveals the config file', async () => {
     // The open raised it before the window existed: no event reached it, the list holds it.
     mocks.vaultNoticesList.mockResolvedValue(listOf([CONFIG]))

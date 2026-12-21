@@ -43,7 +43,7 @@ pub fn journal_switch(library: &Library, switch_on: bool) -> JournalSwitch {
     if !switch_on {
         return JournalSwitch::Off;
     }
-    let store = library.notes.store.clone();
+    let store = library.store.clone();
     let features = library
         .open
         .vault
@@ -164,7 +164,7 @@ enum DayWrite {
 /// The day's entry id (`resolveJournalEntryId`): the stored record's, else `j<date>`.
 fn entry_id(library: &Library, date: &str) -> Result<String, String> {
     let journal = (library.open.vault)
-        .journal(library.notes.store.clone())
+        .journal(library.store.clone())
         .map_err(|error| error.to_string())?;
     let stamp = journal.stamp(date).map_err(|error| error.to_string())?;
     Ok(stamp.map_or_else(|| format!("j{date}"), |stamp| stamp.id))
@@ -173,7 +173,7 @@ fn entry_id(library: &Library, date: &str) -> Result<String, String> {
 /// `readJournalEntry`.
 fn read_entry(library: &Library, date: &str) -> Result<Option<JournalEntryView>, String> {
     let journal = (library.open.vault)
-        .journal(library.notes.store.clone())
+        .journal(library.store.clone())
         .map_err(|error| error.to_string())?;
     entry(&library.open, &journal, date).map_err(|error| error.to_string())
 }

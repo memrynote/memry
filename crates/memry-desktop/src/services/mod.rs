@@ -7,4 +7,4 @@ pub mod inbox_items;
 pub mod inbox_jobs;
 pub mod ocr_languages;
 pub mod voice;
-pub mod web_fetch;
+pub use crate::web_fetch;

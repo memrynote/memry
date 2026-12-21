@@ -27,6 +27,9 @@ use super::settings::seed;
 use super::vault_env::{Env, WAIT, env, indexed};
 use super::{ELECTRON_DEVICE, NOW_MS, electron_db, electron_profile, staged};
 
+#[path = "legacy_defaults.rs"]
+mod legacy_defaults;
+
 struct Opened {
     e: Env,
     notes: Arc<NotesService>,

@@ -186,6 +186,8 @@
     "filesHiddenInSidebar": "Pliki są ukryte na pasku bocznym. Aby je zobaczyć, włącz opcję „Pokaż pliki” w menu sortowania kolekcji.",
     "moreRemindersDue": "{count, plural, one {Jeszcze # przypomnienie} few {Jeszcze # przypomnienia} many {Jeszcze # przypomnień} other {Jeszcze # przypomnienia}}",
     "moreRemindersDueHint": "Szczegóły znajdziesz w panelu przypomnień",
+    "reminderView": "View",
+    "reminderSnooze15m": "Snooze 15m",
     "searchIndexRepaired": "Naprawiono indeks wyszukiwania",
     "searchIndexRepairedHint": "Część indeksu wyszukiwania była uszkodzona, więc aplikacja Memry go odbudowała. Twoje notatki pozostały nietknięte.",
     "folderMoveUndone": "Przerwane przenoszenie folderu zostało cofnięte",
@@ -1674,6 +1676,7 @@
     }
   },
   "vaultNotice": {
+    "missingQuarantine": "Brakuje pliku w kwarantannie i odpowiadającego mu wpisu odzyskiwania.",
     "configUnreadable": "Memry nie może odczytać ustawień tego sejfu",
     "configUnreadableHint": "Dopóki plik .memry/config.json nie zostanie naprawiony, Memry nie może zamieniać plików w notatki ani śledzić ich przenoszenia. Napraw plik, a potem uruchom ponownie Memry. Twoje notatki są bezpieczne.",
     "watchLimit": "Zmiany z innych aplikacji pojawiają się z opóźnieniem",

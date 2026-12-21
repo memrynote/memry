@@ -186,6 +186,8 @@
     "filesHiddenInSidebar": "Súbory sú v bočnom paneli skryté. Ak ich chcete vidieť, zapnite v ponuke zoradenia Kolekcií možnosť Zobraziť súbory.",
     "moreRemindersDue": "{count, plural, one {Čas na # ďalšiu pripomienku} few {Čas na # ďalšie pripomienky} other {Čas na # ďalších pripomienok}}",
     "moreRemindersDueHint": "Podrobnosti nájdete na paneli pripomienok",
+    "reminderView": "View",
+    "reminderSnooze15m": "Snooze 15m",
     "searchIndexRepaired": "Index vyhľadávania opravený",
     "searchIndexRepairedHint": "Časť indexu vyhľadávania bola poškodená, preto ho aplikácia Memry znova vytvorila. Vašich poznámok sa to nedotklo.",
     "folderMoveUndone": "Prerušený presun priečinka sa vrátil späť",
@@ -1674,6 +1676,7 @@
     }
   },
   "vaultNotice": {
+    "missingQuarantine": "Súbor v karanténe chýba a neexistuje zodpovedajúci záznam o obnovení.",
     "configUnreadable": "Memry nemôže prečítať nastavenia tohto trezoru",
     "configUnreadableHint": "Kým sa súbor .memry/config.json neopraví, Memry nemôže zo súborov vytvárať poznámky ani sledovať ich presuny. Opravte súbor a potom Memry reštartujte. Vaše poznámky sú v bezpečí.",
     "watchLimit": "Zmeny z iných aplikácií sa zobrazujú s oneskorením",

@@ -167,7 +167,8 @@
     "scopeMissing": "We couldn't access your Google Calendar because Calendar permission wasn't granted. Please try again and make sure the Calendar checkbox stays ticked on the Google consent screen.",
     "accessDenied": "Google Calendar access was declined. You can connect again whenever you are ready.",
     "temporarilyUnavailable": "Google Calendar is temporarily unavailable. Please try again shortly.",
-    "requestRejected": "Google rejected this item. Check its date and time, then try again."
+    "requestRejected": "Google rejected this item. Check its date and time, then try again.",
+    "calendarReadOnly": "This Google calendar is read-only for your account, so Google did not take the change."
   },
   "agent": {
     "runtimeStarting": "Agent runtime is starting. Try again.",
@@ -260,7 +261,9 @@
     "trashUnavailable": "This folder couldn't be moved to the trash. Anything still in it wasn't deleted.",
     "deleteCaseTwins": "This folder and a folder with the same name spelled differently, such as in another case, are one folder on disk, so deleting it would delete the notes in both. Delete the notes you don't need one by one instead.",
     "deleteWindowsName": "This folder's name ends in a dot or a space, which Windows ignores, so deleting it could delete another folder too. Delete the notes in it one by one instead.",
-    "setConfigFailed": "Failed to set folder config"
+    "setConfigFailed": "Failed to set folder config",
+    "recoveryUnresolved": "This folder couldn't be verified in its recovery location. Nothing was deleted.",
+    "recoveryExpired": "This folder recovery confirmation is no longer valid. Try deleting the folder again."
   },
   "folderView": {
     "setConfigFailed": "Failed to set config",

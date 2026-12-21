@@ -186,6 +186,8 @@
     "filesHiddenInSidebar": "Dateien sind in der Seitenleiste ausgeblendet. Aktiviere „Dateien anzeigen“ im Sortiermenü der Sammlungen, um sie zu sehen.",
     "moreRemindersDue": "{count, plural, one {# weitere Erinnerung fällig} other {# weitere Erinnerungen fällig}}",
     "moreRemindersDueHint": "Details findest du im Erinnerungsbereich",
+    "reminderView": "View",
+    "reminderSnooze15m": "Snooze 15m",
     "searchIndexRepaired": "Suchindex repariert",
     "searchIndexRepairedHint": "Ein Teil des Suchindex war beschädigt, deshalb hat Memry ihn neu aufgebaut. Deine Notizen wurden nicht verändert.",
     "folderMoveUndone": "Ein unterbrochenes Verschieben eines Ordners wurde rückgängig gemacht",
@@ -1674,6 +1676,7 @@
     }
   },
   "vaultNotice": {
+    "missingQuarantine": "Die Quarantänedatei fehlt. Es gibt keinen passenden Wiederherstellungseintrag.",
     "configUnreadable": "Memry kann die Einstellungen dieses Tresors nicht lesen",
     "configUnreadableHint": "Solange .memry/config.json nicht repariert ist, kann Memry keine Dateien zu Notizen machen und Verschiebungen nicht verfolgen. Repariere die Datei und starte Memry dann neu. Deine Notizen sind sicher.",
     "watchLimit": "Änderungen aus anderen Apps erscheinen verzögert",

@@ -56,7 +56,16 @@
       "task": "Memento pentru sarcină",
       "fallback": "A sosit un memento",
       "default": "Memento",
-      "due": "Termen: {date}"
+      "due": "Termen: {date}",
+      "testTitle": "Test reminder",
+      "testBody": "This is a test — your reminder notifications will look like this."
+    },
+    "calendarAlert": {
+      "startingNow": "Starting now",
+      "startsInMinutes": "Starts in {minutes, plural, one {# minute} other {# minutes}}",
+      "startsInHours": "Starts in {hours, plural, one {# hour} other {# hours}}",
+      "startsInDays": "Starts in {days, plural, one {# day} other {# days}}",
+      "allDay": "All-day event"
     }
   },
   "error": {
@@ -143,6 +152,14 @@
     },
     "completedKept": {
       "body": "Notițele, setările și conectarea ta sunt acum în această versiune MemryNote. Datele aplicației anterioare rămân neatinse în {path}.\n\n{count, plural, one {Acest seif păstrează copia mutată mai devreme, pentru că MemryNote l-a deschis deja:} few {Aceste seifuri păstrează copia mutată mai devreme, pentru că MemryNote le-a deschis deja:} other {Aceste seifuri păstrează copia mutată mai devreme, pentru că MemryNote le-a deschis deja:}}\n{vaults}\n\nModificările făcute după aceea în aplicația MemryNote anterioară nu au fost mutate. Sunt încă acolo: fă-le din nou în MemryNote."
+    },
+    "completedPartial": {
+      "omitted": "Unele date din aceste categorii nu au fost importate:\n{categories}",
+      "held": "Unele planșe au fost importate, dar sunt prea mari pentru sincronizare.",
+      "metadata": "Metadate",
+      "calendar": "Calendar",
+      "navigation": "Navigare",
+      "settings": "Setări"
     },
     "notice": {
       "title": "Modificări făcute în aplicația anterioară",

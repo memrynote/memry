@@ -1,6 +1,6 @@
 # Notes and Folders
 
-How the desktop app (`apps/desktop-tauri`) creates, edits, renames, moves and deletes notes, folders and journal days. The services are in `crates/memry-desktop/src/notes/`, `journal/`, `templates/` and `tags/`, and the Tauri commands that call them are in `apps/desktop-tauri/src-tauri/src/commands/`. This page builds on [Vault Files](/architecture/vault-files), which covers the watcher, the consumer and the write-back. [Local Storage](/architecture/local-storage) describes the databases.
+How the desktop app (`apps/desktop-tauri`) creates, edits, renames, moves and deletes notes, folders and journal days. The services are in `crates/memry-desktop-kernel/src/notes/`, `journal/`, `templates/` and `tags/`, and the Tauri commands that call them are in `apps/desktop-tauri/src-tauri/src/commands/`. This page builds on [Vault Files](/architecture/vault-files), which covers the watcher, the consumer and the write-back. [Local Storage](/architecture/local-storage) describes the databases.
 
 ## The problem
 
@@ -151,7 +151,7 @@ A new note's template is the one named, else the one a tag names, else the one i
 
 - **Apply to a note** (`notes/apply_template.rs`). `body` replaces the body. `full` also merges the template's tags, fills property names the note does not hold, and sets the icon when the note has none. The edit goes through the app-edit seam with `Replace`, so a version of the old file is kept first. A note whose file holds an edit the document has not read, or whose document is ahead of its file (typing the write-back has not written yet), is refused, and you apply again.
 - **A tag's template** (`notes/tag_template.rs`). When a header tag is added to a note that is not a journal day, the first added tag whose schema names a template fills the note's empty body, or is offered when the body has text or the document is ahead of its file. The undo is held in memory for the 100 latest notes, and empties the body only while it still hashes to what the tag put there.
-- **Older vaults** (`templates/legacy.rs`). The template files of older builds, `.memry/templates/<id>.md`, are imported into records once per vault as it opens. The files stay on disk for older builds. Deleting a template also removes its file. In a vault the previous desktop app used, the first-launch migration carries the templates over, and the files wait until it has run.
+- **Older vaults** (`electron_import/templates_legacy.rs`). The template files of older builds, `.memry/templates/<id>.md`, are imported into records once per vault as it opens. The files stay on disk for older builds. Deleting a template also removes its file. In a vault the previous desktop app used, the first-launch migration carries the templates over, and the files wait until it has run.
 
 ## Tags and properties
 

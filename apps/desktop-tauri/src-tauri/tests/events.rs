@@ -1,7 +1,9 @@
 use std::sync::{Arc, Mutex};
 
+use memry_desktop::bookmarks::{BookmarkItemInput, BookmarkWrites};
 use memry_desktop::locale::LocaleService;
 use memry_desktop::notes::index::LinkChanges;
+use memry_desktop::seams::secure_store::DeviceIdentityStore;
 use memry_desktop::sync::events::{
     AttachmentDirection, ItemOperation, PulledItem, SyncEvent, TransferPhase, TransferStep,
 };
@@ -9,13 +11,14 @@ use memry_desktop::tasks::service::{TaskEvent, TaskWritten};
 use memry_tauri::commands::sticky_send;
 use memry_tauri::commands::tasks::announce;
 use memry_tauri::events::{
-    CalendarChangedEvent, InboxArchivedEvent, InboxCapturedEvent, InboxUpdatedEvent,
-    NoteLinksChangedEvent, NoteTagsChangedEvent, PortalsUsageChangedEvent, ProjectCreatedEvent,
-    ProjectDeletedEvent, ProjectUpdatedEvent, StickyDraftsChangedEvent,
-    SyncAttachmentUploadFailedEvent, SyncDownloadProgressEvent, SyncItemSyncedEvent,
-    SyncUploadProgressEvent, TaskActivityCreatedEvent, TaskCompletedEvent, TaskCreatedEvent,
-    TaskDeletedEvent, TaskMovedEvent, TaskReorderedEvent, TaskUpdatedEvent, announce_links,
-    broadcast, broadcast_sync_event, send_to,
+    BookmarkCreatedEvent, BookmarkDeletedEvent, BookmarksReorderedEvent, CalendarChangedEvent,
+    HomePageCreatedEvent, HomePageDeletedEvent, HomePageUpdatedEvent, InboxArchivedEvent,
+    InboxCapturedEvent, InboxUpdatedEvent, NoteLinksChangedEvent, NoteTagsChangedEvent,
+    PortalsUsageChangedEvent, ProjectCreatedEvent, ProjectDeletedEvent, ProjectUpdatedEvent,
+    StickyDraftsChangedEvent, SyncAttachmentUploadFailedEvent, SyncDownloadProgressEvent,
+    SyncItemSyncedEvent, SyncUploadProgressEvent, TaskActivityCreatedEvent, TaskCompletedEvent,
+    TaskCreatedEvent, TaskDeletedEvent, TaskMovedEvent, TaskReorderedEvent, TaskUpdatedEvent,
+    announce_links, broadcast, broadcast_sync_event, send_to,
 };
 use serde::{Deserialize, Serialize};
 use tauri::test::{MockRuntime, mock_app};
@@ -613,5 +616,139 @@ fn a_project_write_reaches_the_renderer_before_the_tasks_it_took() {
             (ProjectUpdatedEvent::NAME, serde_json::json!({ "id": "p2" })),
         ],
         "the project's event, then each task's, in the write's order; a refusal sends nothing"
+    );
+}
+
+#[test]
+fn a_pulled_page_tells_the_renderer_each_home_page_it_created_updated_or_deleted() {
+    let app = mock_app();
+    let heard = hear(
+        app.handle(),
+        &[
+            HomePageCreatedEvent::NAME,
+            HomePageUpdatedEvent::NAME,
+            HomePageDeletedEvent::NAME,
+        ],
+    );
+    let item = |item_type: &str, item_id: &str, operation| PulledItem {
+        item_type: item_type.into(),
+        item_id: item_id.into(),
+        operation,
+    };
+
+    broadcast_sync_event(
+        app.handle(),
+        &SyncEvent::Pulled(vec![
+            item("task", "t1", ItemOperation::Create),
+            item("project", "p1", ItemOperation::Update),
+        ]),
+    );
+    assert!(heard.lock().expect("lock").is_empty());
+
+    broadcast_sync_event(
+        app.handle(),
+        &SyncEvent::Pulled(vec![
+            item("home_page", "hp1", ItemOperation::Create),
+            item("task", "t1", ItemOperation::Update),
+            item("home_page", "hp2", ItemOperation::Update),
+            item("home_page", "hp3", ItemOperation::Delete),
+        ]),
+    );
+
+    assert_eq!(
+        *heard.lock().expect("lock"),
+        [
+            (
+                HomePageCreatedEvent::NAME,
+                serde_json::json!({ "id": "hp1" })
+            ),
+            (
+                HomePageUpdatedEvent::NAME,
+                serde_json::json!({ "id": "hp2" })
+            ),
+            (
+                HomePageDeletedEvent::NAME,
+                serde_json::json!({ "id": "hp3" })
+            ),
+        ]
+    );
+}
+
+#[test]
+fn a_pulled_page_tells_the_renderer_bookmark_creates_coalesced_reorders_and_deletes() {
+    let fixture = crate::inbox::opened();
+    let app = fixture.mocked.webview.app_handle();
+    let open = fixture.mocked.session().current().expect("open vault");
+    let store = app.state::<Arc<DeviceIdentityStore>>().inner().clone();
+    let writes = BookmarkWrites::open(&open, store).expect("bookmark writes");
+    let first = writes
+        .create(BookmarkItemInput {
+            item_type: "note".into(),
+            item_id: "n1".into(),
+        })
+        .expect("create first")
+        .expect("first bookmark");
+    let second = writes
+        .create(BookmarkItemInput {
+            item_type: "note".into(),
+            item_id: "n2".into(),
+        })
+        .expect("create second")
+        .expect("second bookmark");
+    writes
+        .reorder(vec![second.id.clone(), first.id.clone()])
+        .expect("reorder");
+
+    let heard = hear(
+        app,
+        &[
+            BookmarkCreatedEvent::NAME,
+            BookmarksReorderedEvent::NAME,
+            BookmarkDeletedEvent::NAME,
+        ],
+    );
+    let item = |item_type: &str, item_id: &str, operation| PulledItem {
+        item_type: item_type.into(),
+        item_id: item_id.into(),
+        operation,
+    };
+
+    broadcast_sync_event(
+        app,
+        &SyncEvent::Pulled(vec![item("task", "t1", ItemOperation::Update)]),
+    );
+    assert!(heard.lock().expect("lock").is_empty());
+
+    broadcast_sync_event(
+        app,
+        &SyncEvent::Pulled(vec![
+            item("bookmark", &first.id, ItemOperation::Create),
+            item("bookmark", "missing-bookmark", ItemOperation::Create),
+            item("bookmark", &second.id, ItemOperation::Update),
+            item("bookmark", &first.id, ItemOperation::Update),
+            item("bookmark", "gone", ItemOperation::Delete),
+        ]),
+    );
+
+    let heard = heard.lock().expect("lock");
+    let names: Vec<&str> = heard.iter().map(|(name, _)| *name).collect();
+    assert_eq!(
+        names,
+        [
+            BookmarkCreatedEvent::NAME,
+            BookmarkDeletedEvent::NAME,
+            BookmarksReorderedEvent::NAME,
+        ],
+        "missing create skipped, multiple updates coalesced into one reorder: {heard:?}"
+    );
+    assert_eq!(heard[0].1["bookmark"]["id"], first.id.as_str());
+    assert_eq!(heard[0].1["bookmark"]["itemId"], "n1");
+    assert_eq!(
+        heard[1].1,
+        serde_json::json!({ "id": "gone", "itemType": "", "itemId": "" })
+    );
+    assert_eq!(
+        heard[2].1,
+        serde_json::json!({ "bookmarkIds": [second.id, first.id] })
     );
 }

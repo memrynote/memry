@@ -56,7 +56,16 @@
       "task": "Tehtävämuistutus",
       "fallback": "Muistutus erääntyy",
       "default": "Muistutus",
-      "due": "Erääntyy {date}"
+      "due": "Erääntyy {date}",
+      "testTitle": "Test reminder",
+      "testBody": "This is a test — your reminder notifications will look like this."
+    },
+    "calendarAlert": {
+      "startingNow": "Starting now",
+      "startsInMinutes": "Starts in {minutes, plural, one {# minute} other {# minutes}}",
+      "startsInHours": "Starts in {hours, plural, one {# hour} other {# hours}}",
+      "startsInDays": "Starts in {days, plural, one {# day} other {# days}}",
+      "allDay": "All-day event"
     }
   },
   "error": {
@@ -143,6 +152,14 @@
     },
     "completedKept": {
       "body": "Muistiinpanosi, asetuksesi ja kirjautumisesi ovat nyt tässä MemryNote-versiossa. Aiemman sovelluksen tiedot säilyvät koskemattomina kohteessa {path}.\n\n{count, plural, one {Tämä holvi säilyttää aiemmin siirretyn kopion, koska MemryNote on jo avannut sen:} other {Nämä holvit säilyttävät aiemmin siirretyn kopion, koska MemryNote on jo avannut ne:}}\n{vaults}\n\nAiemmassa MemryNote-sovelluksessa sen jälkeen tehtyjä muutoksia ei siirretty. Ne ovat yhä siellä: tee ne uudelleen MemryNotessa."
+    },
+    "completedPartial": {
+      "omitted": "Osaa näiden luokkien tiedoista ei tuotu:\n{categories}",
+      "held": "Osa piirtoalueista tuotiin, mutta ne ovat liian suuria synkronoitaviksi.",
+      "metadata": "Metatiedot",
+      "calendar": "Kalenteri",
+      "navigation": "Siirtyminen",
+      "settings": "Asetukset"
     },
     "notice": {
       "title": "Muutokset aiemmassa sovelluksessa",

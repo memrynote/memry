@@ -87,7 +87,24 @@
     "remove-from-project": "{project} から削除",
     "project-update-failed": "予定のプロジェクトを更新できませんでした",
     "color": "色",
-    "default-color": "デフォルトの色"
+    "default-color": "デフォルトの色",
+    "reminders": "Reminders",
+    "add-reminder": "Add reminder",
+    "remove-reminder": "Remove reminder",
+    "no-reminder": "No reminder",
+    "reminder-at-start": "At time of event",
+    "reminder-minutes-before": "{minutes, plural, one {# minute before} other {# minutes before}}",
+    "reminder-hours-before": "{hours, plural, one {# hour before} other {# hours before}}",
+    "reminder-days-before": "{days, plural, one {# day before} other {# days before}}"
+  },
+  "alert": {
+    "startingNow": "Starting now",
+    "startsInMinutes": "Starts in {minutes, plural, one {# minute} other {# minutes}}",
+    "startsInHours": "Starts in {hours, plural, one {# hour} other {# hours}}",
+    "startsInDays": "Starts in {days, plural, one {# day} other {# days}}",
+    "view": "View",
+    "snooze": "Snooze",
+    "dismiss": "Dismiss"
   },
   "delete-dialog": {
     "title": "予定を削除しますか？",
@@ -182,7 +199,8 @@
       "couldNotEditThisEventTryAgain": "この予定を編集できませんでした。もう一度お試しください。",
       "failedToDeleteEvent": "予定を削除できませんでした",
       "couldNotUnsnoozeInboxItem": "スヌーズを解除できませんでした。",
-      "couldNotRescheduleInboxItem": "日程を変更できませんでした。"
+      "couldNotRescheduleInboxItem": "日程を変更できませんでした。",
+      "writeNotSynced": "変更はカレンダーに保存されませんでした"
     },
     "inboxSnoozePopover": {
       "title": "スヌーズ中のインボックス項目",
@@ -382,6 +400,37 @@
       "monthly": "{count, plural, =1 {毎月繰り返し} other {# か月ごとに繰り返し}}",
       "yearly": "{count, plural, =1 {毎年繰り返し} other {# 年ごとに繰り返し}}",
       "other": "繰り返し"
+    }
+  },
+  "series": {
+    "repeat": "繰り返し",
+    "customRule": "別のアプリで設定されています。置き換えるには新しい繰り返しを選択してください。",
+    "scope": {
+      "editTitle": "繰り返しイベントを編集",
+      "moveTitle": "繰り返しイベントを移動",
+      "deleteTitle": "繰り返しイベントを削除",
+      "editDescription": "変更の適用範囲",
+      "deleteDescription": "削除の対象",
+      "this": "このイベントのみ",
+      "following": "このイベント以降のすべて",
+      "all": "すべてのイベント",
+      "thisUnavailable": {
+        "repeatChanged": "新しい繰り返しは、このイベント以降のすべて、またはすべてのイベントに適用されます。",
+        "provider": "このイベントは Google カレンダーまたは CalDAV カレンダーにあり、シリーズ内の 1 件だけを変更することはできません。このイベント以降のすべて、またはすべてのイベントに変更を適用してください。"
+      }
+    },
+    "errors": {
+      "saveFailed": "繰り返しイベントを保存できませんでした。もう一度お試しください。",
+      "deleteFailed": "繰り返しイベントを削除できませんでした。もう一度お試しください。"
+    }
+  },
+  "taskOccurrence": {
+    "changeDateTime": "期限の日時を変更: {when}",
+    "changeTime": "時刻を変更: {when}",
+    "timeOnlyHint": "時刻はこのタスクのすべての繰り返しに適用されます。",
+    "undo": "繰り返しタスクを再スケジュール",
+    "errors": {
+      "couldNotSchedule": "繰り返しタスクを再スケジュールできませんでした。もう一度お試しください。"
     }
   },
   "providers": {

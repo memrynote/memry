@@ -305,7 +305,7 @@ fn a_failed_link_logs_its_host_and_not_its_url() {
         .enable_all()
         .build()
         .unwrap();
-    let (outcome, lines) = logged("memry_desktop::attachments::remote", || {
+    let (outcome, lines) = logged("memry_desktop_kernel::attachments::remote", || {
         runtime.block_on(async {
             let server = serve(|_| Reply::Hangup).await;
             let remote = RemoteImages::new(server.builder()).unwrap();

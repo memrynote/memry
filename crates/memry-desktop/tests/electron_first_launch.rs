@@ -3,6 +3,8 @@
 //! the secrets into keyring-core's in-memory mock. Its own binary: a crash point panics through
 //! `catch_unwind` and arms Step 36's process-wide install hook.
 
+#[path = "electron_first_launch/d01a.rs"]
+mod d01a;
 #[path = "support/electron_db.rs"]
 mod electron_db;
 #[path = "support/electron_owed.rs"]
@@ -40,13 +42,13 @@ use memry_desktop::electron_import::progress::ProgressRecorder;
 use memry_desktop::electron_import::report::{REPORT_FILE, VaultStatus};
 use memry_desktop::electron_import::secrets::NoKeytar;
 use memry_desktop::electron_import::secrets_import::SecretsMode;
+use memry_desktop::electron_import::templates_legacy as legacy;
 use memry_desktop::electron_import::vault_db::crash;
 use memry_desktop::registry::{AppConfig, VaultRegistry};
 use memry_desktop::seams::secure_store::{
     DEADLINE, DeviceIdentityStore, KeyringStore, Store, StoreFactory,
 };
 use memry_desktop::session::{OpenSource, Session};
-use memry_desktop::templates::legacy;
 use memry_desktop::vault::activity::ActivityLog;
 use serde_json::json;
 use tempfile::TempDir;

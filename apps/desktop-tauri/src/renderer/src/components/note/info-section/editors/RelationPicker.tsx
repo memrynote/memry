@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { cn } from '@/lib/utils'
 import { formatRelationUri, type RelationKind } from '@memry/contracts/relation-uri'
 import { FileText, CheckSquare, Calendar, PenTool, BookOpen, type AppIcon } from '@/lib/icons'
+import { NoteIconDisplay } from '@/lib/render-note-icon'
 import { FilterSearchHeader } from '@/components/ui/filter-search-header'
 import { Picker } from '@/components/ui/picker'
 import { useT } from '@memry/i18n/renderer'
@@ -78,13 +79,22 @@ function AnyRelationPicker({ onSelect }: { onSelect: (uri: string) => void }): R
             onClick={() => onSelect(formatRelationUri(item.kind ?? kind, item.id))}
             className="flex w-full items-center gap-2 rounded-[5px] px-2 py-1.5 text-start transition-colors hover:bg-accent focus:outline-none focus-visible:bg-accent"
           >
-            <Icon
-              className={cn(
-                'size-3.5 shrink-0 text-muted-foreground',
-                item.unwritten && 'opacity-60'
-              )}
-              aria-hidden
-            />
+            {item.icon ? (
+              <NoteIconDisplay
+                value={item.icon}
+                badge
+                iconColor={item.iconColor}
+                badgeClassName="size-[18px] rounded-[5px] text-[11px]"
+              />
+            ) : (
+              <Icon
+                className={cn(
+                  'size-3.5 shrink-0 text-muted-foreground',
+                  item.unwritten && 'opacity-60'
+                )}
+                aria-hidden
+              />
+            )}
             <span
               className={cn(
                 'truncate',

@@ -186,6 +186,8 @@
     "filesHiddenInSidebar": "Files are hidden in the sidebar. Turn on Show files in the Collections sort menu to see them.",
     "moreRemindersDue": "{count, plural, one {# more reminder due} other {# more reminders due}}",
     "moreRemindersDueHint": "Check the reminders panel for details",
+    "reminderView": "View",
+    "reminderSnooze15m": "Snooze 15m",
     "searchIndexRepaired": "Search index repaired",
     "searchIndexRepairedHint": "Part of the search index was damaged, so Memry rebuilt it. Your notes were not touched.",
     "folderMoveUndone": "An interrupted folder move was undone",
@@ -1674,6 +1676,7 @@
     }
   },
   "vaultNotice": {
+    "missingQuarantine": "The quarantine file is missing and has no matching recovery record.",
     "configUnreadable": "Memry can't read this vault's settings",
     "configUnreadableHint": "Until .memry/config.json is fixed, Memry can't turn files into notes or follow moves. Fix the file, then restart Memry. Your notes are safe.",
     "watchLimit": "Changes from other apps show up late",

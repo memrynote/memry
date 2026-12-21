@@ -162,6 +162,7 @@
   },
   "googleCalendar": {
     "requestRejected": "Google a respins acest element. Verificați data și ora acestuia, apoi încercați din nou.",
+    "calendarReadOnly": "Acest calendar Google este doar pentru citire pentru contul dvs., așa că Google nu a acceptat modificarea.",
     "connectFailed": "Conectarea la Google Calendar nu a reușit. Vă rugăm să încercați din nou peste puțin timp.",
     "reconnectNeeded": "Conexiunea la Google Calendar a expirat. Vă rugăm să îl deconectați și să îl conectați din nou.",
     "misconfigured": "Google Calendar nu este configurat corect. Vă rugăm să contactați asistența dacă se repetă.",
@@ -260,7 +261,9 @@
     "trashUnavailable": "Acest dosar nu a putut fi mutat în coșul de gunoi. Ce se află încă în el nu a fost șters.",
     "deleteCaseTwins": "Acest folder și un folder cu același nume scris altfel, de exemplu cu alte majuscule și minuscule, sunt un singur folder pe disc, așa că ștergerea lui ar șterge notițele din amândouă. Șterge în schimb, pe rând, notițele de care nu ai nevoie.",
     "deleteWindowsName": "Numele acestui folder se termină cu un punct sau un spațiu, pe care Windows le ignoră, așa că ștergerea lui ar putea șterge și alt folder. Șterge în schimb, pe rând, notițele din el.",
-    "setConfigFailed": "Nu s-a putut seta configurația dosarului"
+    "setConfigFailed": "Nu s-a putut seta configurația dosarului",
+    "recoveryUnresolved": "Acest folder nu a putut fi verificat în locația sa de recuperare. Nimic nu a fost șters.",
+    "recoveryExpired": "Această confirmare de recuperare a folderului nu mai este validă. Încercați din nou să ștergeți folderul."
   },
   "folderView": {
     "setConfigFailed": "Nu s-a putut seta configurația",

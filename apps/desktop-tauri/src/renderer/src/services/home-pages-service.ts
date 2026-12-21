@@ -17,12 +17,11 @@ import {
   events,
   type HomePageView,
   type SetCoverOutcome,
-  type SyncItemOperation,
   type WidgetInput
 } from '../../../generated/bindings'
 import { invokeBinary } from '../lib/ipc-binary'
-import { withSyncedRecords } from './sync-service'
-import { subscribeToEvent } from './tauri-event'
+import { onSyncedRecords } from './sync-service'
+import { subscribeToEvent, subscribeToEvents } from './tauri-event'
 
 interface HomePageCreateInput {
   name: string
@@ -75,6 +74,12 @@ export const homePagesService = {
   },
   create: async (input: HomePageCreateInput): Promise<HomePage> =>
     toPage(await commands.homePagesCreate({ ...input, widgets: toWidgets(input.widgets) })),
+  seedIfEmpty: (
+    vaultPath: string,
+    name: string,
+    widgets: WidgetInstance[]
+  ): Promise<string | null> =>
+    commands.homePagesSeedIfEmpty(vaultPath, name, toWidgets(widgets) ?? []),
   update: async (input: HomePageUpdateInput): Promise<HomePage> =>
     toPage(await commands.homePagesUpdate({ ...input, widgets: toWidgets(input.widgets) })),
   delete: async (id: string): Promise<{ success: boolean }> => ({
@@ -95,35 +100,15 @@ export const homePagesService = {
   }
 }
 
-/**
- * A local command's event, or a board sync pulled with this operation (Electron's
- * `home-page-handler.ts` sent the same three events when it applied a pulled board).
- */
-function onHomePage(
-  event: Parameters<typeof subscribeToEvent<{ id: string }>>[0],
-  operation: SyncItemOperation,
-  callback: (event: { id: string }) => void
-): () => void {
-  return withSyncedRecords(
-    (live) => subscribeToEvent(event, callback, live),
-    ['home_page'],
-    (items) => {
-      for (const item of items) {
-        if (item.itemOperation === operation) callback({ id: item.itemId })
-      }
-    }
+/** The board list reads the committed state for either a local write or a pulled batch. */
+export function onHomePagesChanged(callback: () => void, onListening: () => void): () => void {
+  return subscribeToEvents(
+    [
+      (live) => subscribeToEvent(events.homePageCreatedEvent, callback, live),
+      (live) => subscribeToEvent(events.homePageUpdatedEvent, callback, live),
+      (live) => subscribeToEvent(events.homePageDeletedEvent, callback, live),
+      (live) => onSyncedRecords(['home_page'], callback, live)
+    ],
+    onListening
   )
-}
-
-// Event listeners: each carries the board's id; the board list refetches.
-export function onHomePageCreated(callback: (event: { id: string }) => void): () => void {
-  return onHomePage(events.homePageCreatedEvent, 'create', callback)
-}
-
-export function onHomePageUpdated(callback: (event: { id: string }) => void): () => void {
-  return onHomePage(events.homePageUpdatedEvent, 'update', callback)
-}
-
-export function onHomePageDeleted(callback: (event: { id: string }) => void): () => void {
-  return onHomePage(events.homePageDeletedEvent, 'delete', callback)
 }

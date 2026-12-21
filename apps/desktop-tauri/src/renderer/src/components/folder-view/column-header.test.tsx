@@ -78,21 +78,21 @@ describe('ColumnHeader components', () => {
       </table>
     )
 
-    fireEvent.click(screen.getByText('Created At'))
+    fireEvent.click(screen.getByText('createdAt'))
     expect(header.column.toggleSorting).toHaveBeenCalledWith(undefined, true)
 
-    fireEvent.doubleClick(screen.getByText('Created At'))
-    const input = screen.getByDisplayValue('Created At')
+    fireEvent.doubleClick(screen.getByText('createdAt'))
+    const input = screen.getByDisplayValue('createdAt')
     fireEvent.change(input, { target: { value: 'Created' } })
     fireEvent.keyDown(input, { key: 'Enter' })
     expect(onDisplayNameChange).toHaveBeenCalledWith('createdAt', 'Created')
 
-    fireEvent.doubleClick(screen.getByText('Created At'))
-    fireEvent.keyDown(screen.getByDisplayValue('Created At'), { key: 'Escape' })
-    expect(screen.queryByDisplayValue('Created At')).not.toBeInTheDocument()
+    fireEvent.doubleClick(screen.getByText('createdAt'))
+    fireEvent.keyDown(screen.getByDisplayValue('createdAt'), { key: 'Escape' })
+    expect(screen.queryByDisplayValue('createdAt')).not.toBeInTheDocument()
 
     header.column.getSize.mockReturnValueOnce(120).mockReturnValue(160)
-    fireEvent.mouseDown(screen.getByText('Created At').closest('th')!.querySelector('.w-1')!)
+    fireEvent.mouseDown(screen.getByText('createdAt').closest('th')!.querySelector('.w-1')!)
     fireEvent.mouseUp(document)
     expect(onWidthChange).toHaveBeenCalledWith('createdAt', 160)
   })
@@ -209,31 +209,31 @@ describe('ColumnHeader components', () => {
       </table>
     )
 
-    fireEvent.click(screen.getByText('Custom Name'))
+    fireEvent.click(screen.getByText('customName'))
     expect(header.column.toggleSorting).toHaveBeenCalledWith(undefined, true)
 
-    fireEvent.doubleClick(screen.getByText('Custom Name'))
-    fireEvent.click(screen.getByDisplayValue('Custom Name'))
+    fireEvent.doubleClick(screen.getByText('customName'))
+    fireEvent.click(screen.getByDisplayValue('customName'))
     expect(header.column.toggleSorting).toHaveBeenCalledTimes(1)
 
-    const blankInput = screen.getByDisplayValue('Custom Name')
+    const blankInput = screen.getByDisplayValue('customName')
     fireEvent.change(blankInput, { target: { value: '   ' } })
     fireEvent.keyDown(blankInput, { key: 'Enter' })
     expect(onDisplayNameChange).not.toHaveBeenCalled()
 
-    fireEvent.doubleClick(screen.getByText('Custom Name'))
-    fireEvent.change(screen.getByDisplayValue('Custom Name'), { target: { value: 'Custom Name' } })
-    fireEvent.blur(screen.getByDisplayValue('Custom Name'))
+    fireEvent.doubleClick(screen.getByText('customName'))
+    fireEvent.change(screen.getByDisplayValue('customName'), { target: { value: 'customName' } })
+    fireEvent.blur(screen.getByDisplayValue('customName'))
     expect(onDisplayNameChange).not.toHaveBeenCalled()
 
-    fireEvent.doubleClick(screen.getByText('Custom Name'))
-    fireEvent.keyDown(screen.getByDisplayValue('Custom Name'), { key: 'Escape' })
-    expect(screen.queryByDisplayValue('Custom Name')).not.toBeInTheDocument()
+    fireEvent.doubleClick(screen.getByText('customName'))
+    fireEvent.keyDown(screen.getByDisplayValue('customName'), { key: 'Escape' })
+    expect(screen.queryByDisplayValue('customName')).not.toBeInTheDocument()
 
     // The drag handle announces the same resolved display name the visible label
-    // shows ("Custom Name"), not the raw column id.
+    // shows ("customName"), including its original spelling.
     const dragHandle = screen.getByLabelText(
-      'folderView.columnHeader.dragToReorder(name=Custom Name)'
+      'folderView.columnHeader.dragToReorder(name=customName)'
     )
     fireEvent.click(dragHandle)
     fireEvent.keyDown(dragHandle, { key: 'Enter' })

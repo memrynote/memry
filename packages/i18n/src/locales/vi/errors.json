@@ -162,6 +162,7 @@
   },
   "googleCalendar": {
     "requestRejected": "Google đã từ chối mục này. Kiểm tra ngày và giờ của mục đó, rồi thử lại.",
+    "calendarReadOnly": "Lịch Google này chỉ cho phép tài khoản của bạn xem, nên Google không nhận thay đổi.",
     "connectFailed": "Không thể kết nối với Google Calendar. Vui lòng thử lại sau giây lát.",
     "reconnectNeeded": "Kết nối Google Calendar của bạn đã hết hạn. Vui lòng ngắt kết nối rồi kết nối lại.",
     "misconfigured": "Google Calendar chưa được cấu hình đúng. Vui lòng liên hệ hỗ trợ nếu việc này tiếp diễn.",
@@ -260,7 +261,9 @@
     "trashUnavailable": "Không thể chuyển thư mục này vào thùng rác. Những gì còn trong thư mục chưa bị xóa.",
     "deleteCaseTwins": "Thư mục này và một thư mục cùng tên nhưng viết khác, ví dụ khác chữ hoa và chữ thường, là cùng một thư mục trên ổ đĩa, nên xóa nó sẽ xóa ghi chú trong cả hai. Thay vào đó, hãy xóa từng ghi chú mà bạn không cần.",
     "deleteWindowsName": "Tên thư mục này kết thúc bằng dấu chấm hoặc dấu cách, vốn bị Windows bỏ qua, nên xóa nó có thể xóa luôn một thư mục khác. Thay vào đó, hãy xóa từng ghi chú trong thư mục.",
-    "setConfigFailed": "Không thể đặt cấu hình thư mục"
+    "setConfigFailed": "Không thể đặt cấu hình thư mục",
+    "recoveryUnresolved": "Không thể xác minh thư mục này tại vị trí khôi phục. Không có gì bị xóa.",
+    "recoveryExpired": "Xác nhận khôi phục thư mục này không còn hợp lệ. Hãy thử xóa lại thư mục."
   },
   "folderView": {
     "setConfigFailed": "Không thể đặt cấu hình",

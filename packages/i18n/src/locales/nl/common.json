@@ -186,6 +186,8 @@
     "filesHiddenInSidebar": "Bestanden zijn verborgen in de zijbalk. Schakel “Bestanden tonen” in via het sorteermenu van Collecties om ze te zien.",
     "moreRemindersDue": "{count, plural, one {Nog # herinnering} other {Nog # herinneringen}}",
     "moreRemindersDueHint": "Bekijk het herinneringenpaneel voor details",
+    "reminderView": "View",
+    "reminderSnooze15m": "Snooze 15m",
     "searchIndexRepaired": "Zoekindex hersteld",
     "searchIndexRepairedHint": "Een deel van de zoekindex was beschadigd, dus Memry heeft die opnieuw opgebouwd. Je notities zijn niet gewijzigd.",
     "folderMoveUndone": "Een onderbroken mapverplaatsing is ongedaan gemaakt",
@@ -1674,6 +1676,7 @@
     }
   },
   "vaultNotice": {
+    "missingQuarantine": "Het quarantainebestand ontbreekt en er is geen bijbehorende herstelregistratie.",
     "configUnreadable": "Memry kan de instellingen van deze kluis niet lezen",
     "configUnreadableHint": "Zolang .memry/config.json niet is hersteld, kan Memry geen notities van bestanden maken of verplaatsingen volgen. Herstel het bestand en start Memry daarna opnieuw. Je notities zijn veilig.",
     "watchLimit": "Wijzigingen uit andere apps komen later binnen",

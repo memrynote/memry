@@ -85,6 +85,7 @@ pub struct NoteResultMetadata {
     pub path: String,
     pub tags: Vec<String>,
     pub emoji: Option<String>,
+    pub icon_color: Option<String>,
     pub word_count: Option<i64>,
     pub created_at: Option<String>,
     pub file_type: String,
@@ -242,6 +243,7 @@ pub fn item(found: GroupedItem, tags: &Tags) -> SearchResultItem {
         ItemMeta::Note {
             path,
             emoji,
+            icon_color,
             file_type,
             word_count,
             created_at,
@@ -250,6 +252,7 @@ pub fn item(found: GroupedItem, tags: &Tags) -> SearchResultItem {
             path: path.unwrap_or_default(),
             tags: tags_of(&found.id),
             emoji,
+            icon_color,
             word_count,
             created_at: iso(created_at),
             file_type,

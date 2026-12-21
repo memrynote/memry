@@ -346,6 +346,9 @@ fn own_file_unsent(
     note: &NoteRow,
     path: &str,
 ) -> Result<bool, StorageError> {
+    if super::case_twin::own_file_held(conn, vault, &note.id, path)? {
+        return Ok(false);
+    }
     let Ok(file) = vault.open(path) else {
         return Ok(false);
     };

@@ -125,7 +125,7 @@ fn start(app: &AppHandle<Wry>) -> Result<(), CommandError> {
             broadcast(&status_app, SyncStatusChangedEvent(status.clone()));
         }),
         on_event: Arc::new(move |event| {
-            // `sync-attachment-handlers.ts:997`: the activity log keeps a failed download.
+            // `sync-attachment-handlers.ts:756,997`: the activity log keeps failed transfers.
             if let Some(activity) = &event_activity {
                 activity.record_sync_event(event);
             }

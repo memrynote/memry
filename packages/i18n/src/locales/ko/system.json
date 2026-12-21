@@ -56,7 +56,16 @@
       "task": "작업 리마인더",
       "fallback": "리마인더 시간입니다",
       "default": "리마인더",
-      "due": "마감: {date}"
+      "due": "마감: {date}",
+      "testTitle": "Test reminder",
+      "testBody": "This is a test — your reminder notifications will look like this."
+    },
+    "calendarAlert": {
+      "startingNow": "Starting now",
+      "startsInMinutes": "Starts in {minutes, plural, one {# minute} other {# minutes}}",
+      "startsInHours": "Starts in {hours, plural, one {# hour} other {# hours}}",
+      "startsInDays": "Starts in {days, plural, one {# day} other {# days}}",
+      "allDay": "All-day event"
     }
   },
   "error": {
@@ -143,6 +152,14 @@
     },
     "completedKept": {
       "body": "메모, 설정, 로그인이 이제 이 버전의 MemryNote에 있습니다. 이전 앱의 데이터는 {path}에 그대로 남아 있습니다.\n\n{count, plural, other {다음 볼트는 MemryNote에서 이미 열었기 때문에 이전에 옮긴 사본을 유지합니다:}}\n{vaults}\n\n그 이후 이전 MemryNote 앱에서 한 변경 사항은 옮겨지지 않았습니다. 변경 사항은 그곳에 그대로 있으니 MemryNote에서 다시 적용하세요."
+    },
+    "completedPartial": {
+      "omitted": "다음 범주의 일부 데이터를 가져오지 못했습니다:\n{categories}",
+      "held": "일부 캔버스는 가져왔지만 크기가 너무 커서 동기화할 수 없습니다.",
+      "metadata": "메타데이터",
+      "calendar": "캘린더",
+      "navigation": "이동",
+      "settings": "설정"
     },
     "notice": {
       "title": "이전 앱에서 생긴 변경 사항",

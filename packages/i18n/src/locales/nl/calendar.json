@@ -87,7 +87,24 @@
     "remove-from-project": "Verwijderen uit {project}",
     "project-update-failed": "Kan het project van de afspraak niet bijwerken",
     "color": "Kleur",
-    "default-color": "Standaardkleur"
+    "default-color": "Standaardkleur",
+    "reminders": "Reminders",
+    "add-reminder": "Add reminder",
+    "remove-reminder": "Remove reminder",
+    "no-reminder": "No reminder",
+    "reminder-at-start": "At time of event",
+    "reminder-minutes-before": "{minutes, plural, one {# minute before} other {# minutes before}}",
+    "reminder-hours-before": "{hours, plural, one {# hour before} other {# hours before}}",
+    "reminder-days-before": "{days, plural, one {# day before} other {# days before}}"
+  },
+  "alert": {
+    "startingNow": "Starting now",
+    "startsInMinutes": "Starts in {minutes, plural, one {# minute} other {# minutes}}",
+    "startsInHours": "Starts in {hours, plural, one {# hour} other {# hours}}",
+    "startsInDays": "Starts in {days, plural, one {# day} other {# days}}",
+    "view": "View",
+    "snooze": "Snooze",
+    "dismiss": "Dismiss"
   },
   "delete-dialog": {
     "title": "Afspraak verwijderen?",
@@ -182,7 +199,8 @@
       "couldNotEditThisEventTryAgain": "Kan deze afspraak niet bewerken. Probeer het opnieuw.",
       "failedToDeleteEvent": "Kan afspraak niet verwijderen",
       "couldNotUnsnoozeInboxItem": "Kan uitstel niet opheffen.",
-      "couldNotRescheduleInboxItem": "Kan niet opnieuw plannen."
+      "couldNotRescheduleInboxItem": "Kan niet opnieuw plannen.",
+      "writeNotSynced": "Wijziging niet opgeslagen in je agenda"
     },
     "inboxSnoozePopover": {
       "title": "Uitgesteld inboxitem",
@@ -382,6 +400,37 @@
       "monthly": "{count, plural, one {Wordt elke maand herhaald} other {Wordt om de # maanden herhaald}}",
       "yearly": "{count, plural, one {Wordt elk jaar herhaald} other {Wordt om de # jaar herhaald}}",
       "other": "Wordt herhaald"
+    }
+  },
+  "series": {
+    "repeat": "Herhalen",
+    "customRule": "Ingesteld in een andere app. Kies een nieuwe herhaling om deze te vervangen.",
+    "scope": {
+      "editTitle": "Herhalende afspraak bewerken",
+      "moveTitle": "Herhalende afspraak verplaatsen",
+      "deleteTitle": "Herhalende afspraak verwijderen",
+      "editDescription": "Wijzigingen toepassen op",
+      "deleteDescription": "Verwijderen",
+      "this": "Deze afspraak",
+      "following": "Deze en volgende afspraken",
+      "all": "Alle afspraken",
+      "thisUnavailable": {
+        "repeatChanged": "Een nieuwe herhaling geldt voor deze en volgende afspraken, of voor alle afspraken.",
+        "provider": "Deze afspraak staat in een Google- of CalDAV-agenda, die niet één afspraak van een reeks los kan wijzigen. Pas de wijziging toe op deze en volgende afspraken, of op alle afspraken."
+      }
+    },
+    "errors": {
+      "saveFailed": "De herhalende afspraak kon niet worden opgeslagen. Probeer het opnieuw.",
+      "deleteFailed": "De herhalende afspraak kon niet worden verwijderd. Probeer het opnieuw."
+    }
+  },
+  "taskOccurrence": {
+    "changeDateTime": "Vervaldatum en -tijd wijzigen: {when}",
+    "changeTime": "Tijd wijzigen: {when}",
+    "timeOnlyHint": "De tijd geldt voor elke herhaling van deze taak.",
+    "undo": "Herhalende taak opnieuw plannen",
+    "errors": {
+      "couldNotSchedule": "De herhalende taak kon niet opnieuw worden gepland. Probeer het opnieuw."
     }
   },
   "providers": {

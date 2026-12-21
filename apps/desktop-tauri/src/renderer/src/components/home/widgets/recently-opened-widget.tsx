@@ -67,11 +67,21 @@ export function RecentlyOpenedWidget({ size }: WidgetComponentProps): React.JSX.
               onClick={() =>
                 openTab(
                   isCanvas
-                    ? canvasTabData({ id: item.itemId, title: item.title }, t('canvas.untitled'))
+                    ? canvasTabData(
+                        {
+                          id: item.itemId,
+                          title: item.title,
+                          icon: item.emoji,
+                          iconColor: item.iconColor
+                        },
+                        t('canvas.untitled')
+                      )
                     : {
                         type: 'note',
                         title: item.title,
                         icon: 'file-text',
+                        emoji: item.emoji,
+                        iconColor: item.iconColor,
                         path: `/notes/${item.itemId}`,
                         entityId: item.itemId,
                         isPinned: false,
@@ -86,7 +96,7 @@ export function RecentlyOpenedWidget({ size }: WidgetComponentProps): React.JSX.
                 // Icons are not always bare emoji: a note or canvas can carry an
                 // `icon:`/`custom:` reference, which reads as literal text if
                 // rendered raw.
-                <NoteIconDisplay value={item.emoji} className="shrink-0 text-base leading-none" />
+                <NoteIconDisplay value={item.emoji} badge iconColor={item.iconColor} />
               ) : isCanvas ? (
                 <PenTool className="size-4 shrink-0 text-muted-foreground/70" />
               ) : item.fileType === 'image' ? (

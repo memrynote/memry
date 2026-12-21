@@ -226,6 +226,30 @@ fn a_file_the_note_has_not_taken_is_refused_and_left_as_it_is() {
 }
 
 #[test]
+fn renames_cannot_remove_or_manufacture_project_membership() {
+    let linked = "---\nproject: [Work]\n---\nBody\n";
+    let custom = "---\nProject: Work\n---\nBody\n";
+    let (e, notes, _) = opened(&[("Linked.md", linked), ("Custom.md", custom)]);
+    let open = e.session.current().unwrap();
+    for (path, before, from, to) in [
+        ("Linked.md", linked, "project", "Project"),
+        ("Custom.md", custom, "Project", "project"),
+    ] {
+        let id = id_at(&e, path);
+        let record = synced(&e, &id);
+        let result = notes.rename_property(&open, &id, from.into(), to.into());
+        assert!(matches!(result, Err(NotesError::ManagedKey { .. })));
+        assert_eq!(e.read(path), before);
+        assert_eq!(synced(&e, &id), record);
+    }
+    let id = id_at(&e, "Custom.md");
+    notes
+        .rename_property(&open, &id, "Project".into(), "clientID".into())
+        .unwrap();
+    assert_eq!(synced(&e, &id), json!({"clientID": "Work"}));
+}
+
+#[test]
 fn a_merge_and_a_rename_keep_every_other_line() {
     let (e, notes, _) = opened(&[("Plan.md", NOTE)]);
     let open = e.session.current().unwrap();

@@ -18,10 +18,11 @@ use memry_core::seams::secure_store::{SecureStore, SecureStoreKey};
 use memry_core::sync::store::mark_deleted;
 use memry_desktop::locale::LocaleService;
 use memry_desktop::notes::identity::NotesIdentity;
-use memry_desktop::notes::service::NotesService;
+use memry_desktop::notes::service::{NotesService, Trash};
 use memry_desktop::registry::{AppConfig, VaultRegistry};
 use memry_desktop::session::{OpenSource, Session};
 use memry_desktop::vault::consumer::{Applied, VaultTier};
+use memry_desktop::vault::trash::move_to_trash;
 use memry_tauri::events::{
     FolderConfigUpdatedEvent, SettingsChangedEvent, VaultConfigChangedEvent,
 };
@@ -77,6 +78,10 @@ struct Fixture {
 /// An empty vault, opened with its first walk done, and a webview whose IPC routes the folder
 /// commands a mock runtime can run.
 fn opened() -> Fixture {
+    opened_with_trash(move_to_trash)
+}
+
+fn opened_with_trash(trash: Trash) -> Fixture {
     let dir = tempfile::tempdir().unwrap();
     let vault = dir.path().join("vault");
     fs::create_dir_all(&vault).unwrap();
@@ -103,6 +108,8 @@ fn opened() -> Fixture {
     let commands = tauri_specta::Builder::<MockRuntime>::new()
         .error_handling(ErrorHandlingMode::Throw)
         .commands(collect_commands![
+            memry_tauri::commands::folders::notes_cancel_folder_recovery::<MockRuntime>,
+            memry_tauri::commands::folders::notes_confirm_folder_recovery::<MockRuntime>,
             memry_tauri::commands::folders::notes_create_folder::<MockRuntime>,
             memry_tauri::commands::folders::notes_delete_folder::<MockRuntime>,
             memry_tauri::commands::folders::notes_get_folder_config::<MockRuntime>,
@@ -117,8 +124,10 @@ fn opened() -> Fixture {
         .invoke_handler(commands.invoke_handler())
         .build(mock_context(noop_assets()))
         .unwrap();
+    let notes = NotesService::with_trash(tier, store.clone(), trash);
+    notes.register(&session);
     app.manage(session);
-    app.manage(NotesService::new(tier, store.clone()));
+    app.manage(notes);
     app.manage(Arc::new(LocaleService::new("en")));
     let webview = WebviewWindowBuilder::new(&app, "main", WebviewUrl::default())
         .build()
@@ -171,8 +180,8 @@ fn a_folder_created_and_set_through_the_ipc_reads_back() {
     assert_eq!(
         f.invoke("notes_get_folders", json!({})),
         Ok(json!([
-            { "path": "Work", "icon": "lucide:book" },
-            { "path": "Work/Plans", "icon": null },
+            { "path": "Work", "icon": "lucide:book", "iconColor": null },
+            { "path": "Work/Plans", "icon": null, "iconColor": null },
         ]))
     );
     assert_eq!(
@@ -360,6 +369,7 @@ fn a_pulled_folder_reaches_the_vault_and_the_renderer_hears_of_it() {
         f.app.clone(),
         "Remote/Plans".to_owned(),
         Some("lucide:book".to_owned()),
+        None,
     ));
     assert_eq!(heard(), [r#"{"path":"Remote/Plans"}"#]);
     assert_eq!(
@@ -398,4 +408,48 @@ fn a_pulled_folder_reaches_the_vault_and_the_renderer_hears_of_it() {
     ));
     assert_eq!(heard(), [r#"{"path":"Remote/Unknown"}"#]);
     assert!(!f.vault.join("Remote/Unknown").exists());
+}
+
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[test]
+fn folder_recovery_commands_offer_cancel_and_confirm_through_ipc() {
+    fn no_bin(_: &std::path::Path) -> Result<(), String> {
+        Err("no bin".to_owned())
+    }
+
+    let f = opened_with_trash(no_bin);
+    f.invoke("notes_create_folder", json!({ "path": "Work" }))
+        .unwrap();
+    fs::write(f.vault.join("Work/extra.bin"), b"keep").unwrap();
+
+    // 1. Delete returns NeedsRecovery; cancel keeps the folder and expires the token.
+    let offer = f
+        .invoke("notes_delete_folder", json!({ "path": "Work" }))
+        .unwrap();
+    assert_eq!(offer["status"], "needsRecovery");
+    assert_eq!(offer["folder"], "Work");
+    assert_eq!(offer["recoveryRoot"], ".memry/folder-recovery");
+    let token = offer["token"].as_str().unwrap().to_owned();
+
+    assert_eq!(
+        f.invoke("notes_cancel_folder_recovery", json!({ "token": token })),
+        Ok(Value::Null)
+    );
+    assert!(f.vault.join("Work/extra.bin").is_file());
+    assert!(!f.vault.join(".memry/folder-recovery").exists());
+    let expired = f.invoke("notes_confirm_folder_recovery", json!({ "token": token }));
+    assert_eq!(expired.unwrap_err()["code"], "folder_recovery_expired");
+
+    // 2. Second delete -> confirm moves whole tree and settles cleanly.
+    let offer2 = f
+        .invoke("notes_delete_folder", json!({ "path": "Work" }))
+        .unwrap();
+    let token2 = offer2["token"].as_str().unwrap().to_owned();
+    let moved = f
+        .invoke("notes_confirm_folder_recovery", json!({ "token": token2 }))
+        .unwrap();
+    assert_eq!(moved["status"], "moved");
+    let moved_path = PathBuf::from(moved["path"].as_str().unwrap());
+    assert!(!f.vault.join("Work").exists());
+    assert_eq!(fs::read(moved_path.join("extra.bin")).unwrap(), b"keep");
 }

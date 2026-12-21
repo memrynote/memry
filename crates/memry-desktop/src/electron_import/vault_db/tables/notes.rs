@@ -20,7 +20,7 @@ use serde_json::{Map, Value};
 
 use super::js_json;
 use super::note_file::{journal_fields, note_fields};
-use super::records::{malformed, parse_clock, records, text};
+use super::records::{color_column, insert_color, malformed, parse_clock, text};
 use super::row_dumps::{column, json_column, synced_at};
 use super::{SourceDb, TableStats};
 use crate::electron_import::vault_db::source::source_error;
@@ -49,12 +49,25 @@ pub fn note_metadata(ctx: &mut TableCtx<'_>) -> Result<TableStats, ImportError> 
     let mut pins = Vec::new();
     let mut unread = 0u64;
     let mut strays = 0u64;
-    let mut stats = records(
-        ctx,
-        "SELECT rowid, id, path, title, emoji, file_type, mime_type, file_size, attachment_id, \
+    let mut written = 0u64;
+    let sql = format!(
+        "SELECT rowid{}, id, path, title, emoji, file_type, mime_type, file_size, attachment_id, \
          attachment_references, local_only, journal_date, clock, synced_at, created_at, \
          modified_at FROM note_metadata",
-        |row, rowid| {
+        color_column(data)?
+    );
+    let to_write = {
+        let mut stmt = data
+            .prepare(&sql)
+            .map_err(|e| source_error(SourceDb::Data, e))?;
+        let mut rows = stmt
+            .query([])
+            .map_err(|e| source_error(SourceDb::Data, e))?;
+        let mut to_write = Vec::new();
+        while let Some(row) = rows.next().map_err(|e| source_error(SourceDb::Data, e))? {
+            let rowid: i64 = row
+                .get("rowid")
+                .map_err(|e| source_error(SourceDb::Data, e))?;
             let local_only = match column(row, "local_only", TABLE, rowid)? {
                 Value::Number(n) => n.as_i64() != Some(0),
                 _ => return Err(malformed(TABLE, rowid, "local_only is not an integer")),
@@ -91,6 +104,37 @@ pub fn note_metadata(ctx: &mut TableCtx<'_>) -> Result<TableStats, ImportError> 
             } else {
                 files.push(file);
             }
+            // `clock: cached.clock ?? {}`. An unclocked row keeps no clock (a departure), so
+            // the seed of unclocked notes finds it as Electron's `seedUnclockedNotes` does.
+            let clock = parse_clock(text(row, "clock")?.as_deref(), TABLE, rowid)?;
+            let created_at = column(row, "created_at", TABLE, rowid)?;
+            let modified_at = column(row, "modified_at", TABLE, rowid)?;
+            let synced = synced_at(row, TABLE, rowid)?;
+            // #7781: a journal day's picture references live on a companion `note` record under
+            // the same id, written before the `journal` record so `project_journal` runs last
+            // and keeps the day's tags.
+            if let Some(date) = &note.journal_date
+                && let Some(references) = attachment_references(row, rowid)?
+            {
+                let mut companion = Map::new();
+                companion.insert("title".into(), Value::from(date.as_str()));
+                companion.insert("fileType".into(), Value::from(note.file_type.clone()));
+                companion.insert("folderPath".into(), folder_path(&note.path));
+                companion.insert("attachmentReferences".into(), references);
+                if let Some(clock) = clock.clone() {
+                    companion.insert("clock".into(), clock);
+                }
+                companion.insert("createdAt".into(), created_at.clone());
+                companion.insert("modifiedAt".into(), modified_at.clone());
+                let mut record = ImportRecord {
+                    item_type: "note",
+                    item_id: note.id.clone(),
+                    payload: js_json::stringify(&Value::Object(companion)),
+                    synced_at: synced,
+                };
+                super::unknown_fields::merge_into(data, &mut record)?;
+                to_write.push(record);
+            }
             let (item_type, mut payload) = match &note.journal_date {
                 Some(date) => ("journal", journal_payload(vault, &note, date, &mut unread)?),
                 None if note.file_type != "markdown" => {
@@ -104,26 +148,30 @@ pub fn note_metadata(ctx: &mut TableCtx<'_>) -> Result<TableStats, ImportError> 
                     )
                 }
             };
-            // `clock: cached.clock ?? {}`. An unclocked row keeps no clock (a departure), so
-            // the seed of unclocked notes finds it as Electron's `seedUnclockedNotes` does.
-            if let Some(clock) = parse_clock(text(row, "clock")?.as_deref(), TABLE, rowid)? {
+            if let Some(clock) = clock {
                 payload.insert("clock".into(), clock);
             }
-            payload.insert("createdAt".into(), column(row, "created_at", TABLE, rowid)?);
-            payload.insert(
-                "modifiedAt".into(),
-                column(row, "modified_at", TABLE, rowid)?,
-            );
-            Ok(ImportRecord {
+            payload.insert("createdAt".into(), created_at);
+            payload.insert("modifiedAt".into(), modified_at);
+            let mut record = ImportRecord {
                 item_type,
                 item_id: note.id,
                 payload: js_json::stringify(&Value::Object(payload)),
-                synced_at: synced_at(row, TABLE, rowid)?,
-            })
-        },
-    )?;
+                synced_at: synced,
+            };
+            super::unknown_fields::merge_into(data, &mut record)?;
+            to_write.push(record);
+            written += 1;
+        }
+        to_write
+    };
+    ctx.writer.put_records(&to_write, ctx.now_ms)?;
     ctx.writer.put_note_files(&files, ctx.now_ms)?;
     ctx.writer.put_pinned_at(&pins)?;
+    let mut stats = TableStats {
+        written,
+        ..TableStats::default()
+    };
     if unread > 0 {
         stats.notices.push(("unreadNoteFiles", unread));
     }
@@ -131,6 +179,15 @@ pub fn note_metadata(ctx: &mut TableCtx<'_>) -> Result<TableStats, ImportError> 
         stats.notices.push(("attachmentStoreRows", strays));
     }
     Ok(stats)
+}
+
+/// `cached.attachmentReferences?.length`: a list with items.
+fn attachment_references(row: &Row<'_>, rowid: i64) -> Result<Option<Value>, ImportError> {
+    match json_column(row, "attachment_references", TABLE, rowid)? {
+        Value::Array(items) if items.is_empty() => Ok(None),
+        Value::Null => Ok(None),
+        references => Ok(Some(references)),
+    }
 }
 
 fn required_text(row: &Row<'_>, name: &str, rowid: i64) -> Result<String, ImportError> {
@@ -158,6 +215,7 @@ fn binary_payload(
     let mut payload = Map::new();
     payload.insert("title".into(), Value::from(note.title.clone()));
     payload.insert("emoji".into(), column(row, "emoji", TABLE, rowid)?);
+    insert_color(&mut payload, row)?;
     payload.insert("fileType".into(), Value::from(note.file_type.clone()));
     payload.insert("mimeType".into(), column(row, "mime_type", TABLE, rowid)?);
     payload.insert(
@@ -201,15 +259,11 @@ fn note_payload(
         Value::from(pinned_tags(index, &note.id)?),
     );
     payload.insert("emoji".into(), column(row, "emoji", TABLE, rowid)?);
+    insert_color(&mut payload, row)?;
     payload.insert("fileType".into(), Value::from(note.file_type.clone()));
     payload.insert("folderPath".into(), folder_path(&note.path));
-    // `cached.attachmentReferences?.length`: a list with items.
-    match json_column(row, "attachment_references", TABLE, rowid)? {
-        Value::Array(items) if items.is_empty() => {}
-        Value::Null => {}
-        references => {
-            payload.insert("attachmentReferences".into(), references);
-        }
+    if let Some(references) = attachment_references(row, rowid)? {
+        payload.insert("attachmentReferences".into(), references);
     }
     // `noteCoverForPush`, only for a file that was read. Its marker writes are not repeated:
     // the core keeps no marker, so the sync state import skips the `note-cover:` rows.

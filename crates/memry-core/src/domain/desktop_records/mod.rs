@@ -25,7 +25,7 @@ use rusqlite::{Connection, params};
 use serde_json::Value;
 
 use crate::api::errors::StorageError;
-use crate::domain::notes::{clock_in, failed, next_clock, require_payload};
+use crate::domain::notes::{clock_in, failed, next_clock};
 use crate::domain::task_merge::{self, Gate};
 use crate::domain::tasks::Inbound;
 use crate::domain::{canvas_folder, home_page, sticky_draft};
@@ -192,13 +192,24 @@ pub(crate) fn live(
     item_id: &str,
     what: &str,
 ) -> Result<StoredPayload, StorageError> {
-    let row = sync_items::load(tx, item_type, item_id)?;
-    if row.as_ref().is_none_or(|row| row.deleted_at.is_some()) {
+    let Some(row) = sync_items::load(tx, item_type, item_id)? else {
+        return Err(StorageError::NotFound {
+            what: format!("no {what} {item_id}"),
+        });
+    };
+    if row.deleted_at.is_some() {
         return Err(StorageError::NotFound {
             what: format!("no {what} {item_id}"),
         });
     }
-    require_payload(tx, item_type, item_id)
+    let Some(raw) = row.payload else {
+        return Err(StorageError::Failed {
+            what: format!("{item_type}/{item_id} has no payload"),
+        });
+    };
+    StoredPayload::parse(&raw).map_err(|error| StorageError::Failed {
+        what: format!("{item_type}/{item_id}: {error}"),
+    })
 }
 
 /// Merges `changes` into the stored payload under this device's next tick.

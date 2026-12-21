@@ -50,6 +50,8 @@ use serde_json::Value;
 mod files;
 mod folders;
 #[cfg(feature = "markdown")]
+mod icon_colors;
+#[cfg(feature = "markdown")]
 mod portal;
 
 /// The write surface over one opened vault.

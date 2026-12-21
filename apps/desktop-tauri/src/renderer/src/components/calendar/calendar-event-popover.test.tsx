@@ -316,4 +316,31 @@ describe('CalendarEventPopover', () => {
     fireEvent.keyDown(screen.getByPlaceholderText('form.new-event-placeholder'), { key: 'Enter' })
     expect(onSave).not.toHaveBeenCalled()
   })
+
+  it('stays open when focus moves into a sibling scope alertdialog or custom repeat dialog', () => {
+    const onDismiss = vi.fn()
+
+    render(
+      <>
+        <CalendarEventPopover
+          anchorRect={{ x: 100, y: 120, width: 40, height: 20 }}
+          mode="edit"
+          draft={baseDraft}
+          isSaving={false}
+          onOpenNote={vi.fn()}
+          onDraftChange={vi.fn()}
+          onSave={vi.fn()}
+          onDismiss={onDismiss}
+        />
+        <dialog open>
+          <button type="button">custom repeat</button>
+        </dialog>
+      </>
+    )
+
+    const dialogButton = screen.getByRole('button', { name: 'custom repeat' })
+    fireEvent.focusIn(dialogButton)
+    fireEvent.pointerDown(dialogButton)
+    expect(onDismiss).not.toHaveBeenCalled()
+  })
 })

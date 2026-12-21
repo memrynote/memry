@@ -13,7 +13,7 @@ import {
 } from '@memry/contracts/calendar-colors'
 import { useGeneralSettings } from '@/hooks/use-general-settings'
 import { inkOnCalendarColor } from '@/lib/calendar-colors'
-import { AlignLeft, Calendar2, Check, Folder, Palette } from '@/lib/icons'
+import { AlignLeft, Bell, Calendar2, Check, Folder, Palette, RefreshCw } from '@/lib/icons'
 import { extractErrorMessage } from '@/lib/ipc-error'
 import { type ClockFormat, formatTimeString } from '@/lib/time-format'
 import { cn } from '@/lib/utils'
@@ -22,6 +22,8 @@ import { toLocalDateString } from './date-utils'
 import { CalendarPicker, type CalendarPickerGroup } from './calendar-picker'
 import { CalendarEventMetadata } from './calendar-event-metadata'
 import { EventProjectField } from './event-project-field'
+import { EventRemindersField } from './event-reminders-field'
+import { EventRepeatField } from './event-repeat-field'
 import {
   CalendarCardAction,
   CalendarCardActionBar,
@@ -373,6 +375,24 @@ export function CalendarEventForm({
           </DetailRow>
         )}
 
+        <DetailRow icon={<RefreshCw />} align="start">
+          <EventRepeatField
+            value={draft.recurrenceRule ?? null}
+            onChange={(recurrenceRule) => onDraftChange({ ...draft, recurrenceRule })}
+            startDate={draftValueToDate(draft.startAt, draft.isAllDay)}
+            isAllDay={draft.isAllDay}
+            disabled={isSaving}
+          />
+        </DetailRow>
+
+        <DetailRow icon={<Bell />} align="start">
+          <EventRemindersField
+            value={draft.reminders ?? null}
+            onChange={(reminders) => onDraftChange({ ...draft, reminders })}
+            disabled={isSaving}
+          />
+        </DetailRow>
+
         <TargetCalendarField
           value={draft.targetCalendarId}
           onChange={(next) => onDraftChange({ ...draft, targetCalendarId: next })}
@@ -399,7 +419,9 @@ export function CalendarEventForm({
         </DetailRow>
       </CalendarCardSection>
 
-      {readOnlyMetadata && mode === 'edit' && <CalendarEventMetadata {...readOnlyMetadata} />}
+      {readOnlyMetadata && mode === 'edit' && (
+        <CalendarEventMetadata {...readOnlyMetadata} reminders={null} />
+      )}
 
       {errorMessage && (
         <p

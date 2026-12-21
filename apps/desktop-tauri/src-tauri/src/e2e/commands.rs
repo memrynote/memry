@@ -62,6 +62,7 @@ e2e_commands! {
         e2e_spell_ready,
         e2e_tray_probe,
         e2e_request_flush,
+        e2e_trigger_deep_link,
         e2e_trigger_shutdown_overrun
     ],
     shell => [

@@ -43,9 +43,22 @@ pub fn taken(
     now_ms: i64,
 ) -> Result<bool, StorageError> {
     let tx = nested_tx::begin(conn).map_err(failed)?;
-    let found = take_in(&tx, id, indexed, after, device_id, now_ms)?;
+    let found = take_in(&tx, id, indexed, after, device_id, now_ms, None)?;
     tx.commit().map_err(failed)?;
     Ok(found)
+}
+
+/// Reconciles an interrupted app projection without mirroring its status to the record.
+pub(crate) fn taken_without_projection(
+    conn: &Connection,
+    id: &str,
+    indexed: Option<Map<String, Value>>,
+    after: Map<String, Value>,
+    device_id: &str,
+    now_ms: i64,
+    projected: &str,
+) -> Result<bool, StorageError> {
+    take_in(conn, id, indexed, after, device_id, now_ms, Some(projected))
 }
 
 fn take_in(
@@ -55,17 +68,28 @@ fn take_in(
     after: Map<String, Value>,
     device_id: &str,
     now_ms: i64,
+    projected: Option<&str>,
 ) -> Result<bool, StorageError> {
     let after = own(tx, id, after)?;
     let indexed = indexed.map(|indexed| own(tx, id, indexed)).transpose()?;
     let found = match baseline(tx, id)?.or(indexed) {
         Some(before) => {
-            let (changed, removed) = file_changes(&before, &after);
+            let (mut changed, mut removed) = file_changes(&before, &after);
+            if let Some(projected) = projected {
+                changed.remove(projected);
+                removed.retain(|name| name != projected);
+            }
             edit_file(tx, id, device_id, now_ms, |next| {
                 mirrored(next, changed, &removed);
             })?
         }
-        None => fill_file(tx, id, after.clone(), device_id, now_ms)?,
+        None => {
+            let mut values = after.clone();
+            if let Some(projected) = projected {
+                values.remove(projected);
+            }
+            fill_file(tx, id, values, device_id, now_ms)?
+        }
     };
     if found {
         record(tx, id, &after)?;
@@ -89,6 +113,11 @@ pub fn retaken(
     let Some(before) = baseline(&tx, id)? else {
         return Ok(None);
     };
+    // This path has no verified file hash. Defer to the ordinary hash-bearing file feed
+    // instead of accepting or suppressing any values while a task rename may be incomplete.
+    if crate::domain::note_status::file_debt::has_intent(&tx, id)? {
+        return Ok(None);
+    }
     let (changed, removed) = file_changes(&before, &after);
     let found = edit_file(&tx, id, device_id, now_ms, |next| {
         mirrored(next, changed, &removed);
@@ -131,7 +160,10 @@ pub(super) fn file_changes(
     (changed, removed)
 }
 
-fn baseline(conn: &Connection, id: &str) -> Result<Option<Map<String, Value>>, StorageError> {
+pub(crate) fn baseline(
+    conn: &Connection,
+    id: &str,
+) -> Result<Option<Map<String, Value>>, StorageError> {
     let raw: Option<String> = conn
         .query_row(
             "SELECT value FROM meta WHERE key = ?1",

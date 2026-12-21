@@ -45,10 +45,14 @@ use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 
 use super::failed;
-use super::identity::{folder_of, follow, owe_in, settle_place};
+use super::identity::{folder_of, follow, live_place, owe_in, settle_place};
 use crate::api::errors::StorageError;
-use crate::domain::{folders, note_files, note_positions};
+use crate::domain::{folders, note_files, note_positions, note_pulled_marks};
 use crate::storage::nested_tx;
+use crate::sync::attachments::store::files;
+
+mod attachment;
+pub use attachment::{AttachmentMove, Placement, PulledFile, landed_attachment};
 
 /// Where the app moved a note's file.
 #[derive(Debug, Clone, Copy)]
@@ -405,21 +409,28 @@ pub fn abandon_folder(conn: &Connection, from: &str, to: &str) -> Result<bool, S
     Ok(names_it)
 }
 
-/// The note's file is at `moved.new_path` now: record, row and slot follow it in one
-/// transaction, which also forgets the note's record of this move ([`begin`], [`abandon`]).
+/// The record, row, manual slot and matching own attachment (including its stamp)
+/// follow the file in the transaction that forgets the move ([`begin`], [`abandon`]).
 /// An `Err` leaves all of it as it was.
 pub fn moved_by_app(
     conn: &Connection,
     note_id: &str,
-    moved: &AppMoved<'_>,
+    placement: Placement<'_>,
     device_id: &str,
     now_ms: i64,
 ) -> Result<(), StorageError> {
+    let moved = &placement.moved;
     debug_assert!(
         moved.keeps_kind || moved.title.is_none(),
         "a move that changes what the file is keeps the record's title"
     );
     let tx = nested_tx::begin(conn).map_err(failed)?;
+    let (old, new) = (moved.old_path, moved.new_path);
+    let carry_file = match placement.attachment(&tx, note_id)? {
+        AttachmentMove::None => false,
+        AttachmentMove::Carry => true,
+        AttachmentMove::Refused(why) => return Err(StorageError::Failed { what: why.into() }),
+    };
     follow_file(&tx, note_id, moved, device_id, now_ms, |tx| {
         let (old_folder, new_folder) = (folder_of(moved.old_path), folder_of(moved.new_path));
         if old_folder == new_folder {
@@ -429,6 +440,12 @@ pub fn moved_by_app(
             note_positions::place_at_top(tx, moved.new_path, new_folder)
         }
     })?;
+    if carry_file {
+        files::move_record(&tx, note_id, old, new, now_ms)?;
+        if let Some(pulled) = placement.pulled {
+            note_pulled_marks::settle_pulled(&tx, note_id, pulled.pulls)?;
+        }
+    }
     tx.commit().map_err(failed)
 }
 

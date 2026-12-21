@@ -8,6 +8,11 @@
 //! `spawn_blocking`.
 
 use std::collections::{BTreeMap, BTreeSet, HashSet};
+#[cfg(feature = "markdown")]
+use std::sync::MutexGuard;
+
+#[cfg(feature = "markdown")]
+use rusqlite::Connection;
 
 use serde_json::{Map, Value};
 
@@ -16,11 +21,18 @@ use crate::domain::inbox::queries::FiledVoice;
 use crate::domain::note_files::{self, FiledTextFile, NoteFile, NoteFileStat, StampMark};
 use crate::domain::note_list::{self, ListedNote, NoteListPage, NoteListQuery};
 use crate::domain::note_pulled_marks;
+use crate::domain::note_status::file_debt::{self, OwedStatus};
 use crate::domain::notes;
 use crate::domain::notes::local_only::{self, LocalOnlyChange};
 use crate::domain::properties;
 use crate::domain::{owed_file_aliases, owed_file_body};
 use crate::storage::{Db, nested_tx};
+
+/// A task projection's checked commit holds the writer until its rename finishes.
+#[cfg(feature = "markdown")]
+pub struct TaskStatusCommit<'a> {
+    _writer: MutexGuard<'a, Connection>,
+}
 
 pub struct NoteFiles {
     db: Db,
@@ -186,6 +198,70 @@ impl NoteFiles {
             .call_blocking(move |conn| owed_file_body::clear(conn, &note_id))
     }
 
+    /// Markdown notes whose files still owe a task-derived header status.
+    pub fn owed_task_statuses(&self) -> Result<Vec<String>, StorageError> {
+        self.db.read_blocking(file_debt::list)
+    }
+
+    /// Whether this specific note needs a task-only header pass.
+    pub fn owes_task_status(&self, id: &str) -> Result<bool, StorageError> {
+        self.db.read_blocking(move |conn| file_debt::owes(conn, id))
+    }
+
+    /// The value the record currently holds for this pending task status.
+    pub fn owed_task_status(&self, id: &str) -> Result<Option<OwedStatus>, StorageError> {
+        self.db.read_blocking(move |conn| file_debt::read(conn, id))
+    }
+
+    /// Persists a guarded intent if both the file origin and the current task debt still match.
+    pub fn prepare_task_status(
+        &self,
+        id: &str,
+        owed: &OwedStatus,
+        hashes: (&str, &str),
+        seen: Option<&Value>,
+    ) -> Result<bool, StorageError> {
+        self.db
+            .call_blocking(move |conn| file_debt::prepare(conn, id, owed, hashes, seen))
+    }
+
+    /// Disputed header properties are not projected from either task or pulled records.
+    pub fn conflicted_task_status(&self, id: &str) -> Result<Option<String>, StorageError> {
+        self.db
+            .read_blocking(move |conn| file_debt::conflict(conn, id))
+    }
+
+    /// Check under the SQLite writer at the last possible moment and keep that writer until
+    /// rename. Same-vault local locks also share the file lane; synced lock rows share this writer.
+    #[cfg(feature = "markdown")]
+    pub fn task_status_commit(
+        &self,
+        id: &str,
+        path: &str,
+        owed: &OwedStatus,
+        hashes: (&str, &str),
+    ) -> Result<Option<TaskStatusCommit<'_>>, StorageError> {
+        let writer = self.db.lock_writer()?;
+        if crate::domain::vault_locks::is_note_locked(&writer, id, Some(path))?
+            || !file_debt::still_prepared(&writer, id, owed, hashes)?
+        {
+            return Ok(None);
+        }
+        Ok(Some(TaskStatusCommit { _writer: writer }))
+    }
+
+    /// Mark only the status the file actually took as paid; never publish a record change.
+    pub fn task_status_landed(
+        &self,
+        id: &str,
+        owed: &OwedStatus,
+        hash: &str,
+        values: Map<String, Value>,
+    ) -> Result<bool, StorageError> {
+        self.db
+            .call_blocking(move |conn| file_debt::landed(conn, id, owed, hash, values))
+    }
+
     /// Whether the note's file owes its record's aliases ([`owed_file_aliases`]).
     pub fn owes_file_aliases(&self, note_id: &str) -> Result<bool, StorageError> {
         let note_id = note_id.to_owned();
@@ -251,6 +327,15 @@ impl NoteFiles {
         let id = id.to_owned();
         self.db
             .read_blocking(move |conn| note_files::unfiled_file(conn, &id))
+    }
+
+    /// A recorded null is a deliberate removal, not an invitation to import a cover.
+    pub fn has_cover_decision(&self, id: &str) -> Result<bool, StorageError> {
+        let id = id.to_owned();
+        self.db.read_blocking(move |conn| {
+            let payload = crate::domain::note_meta::note_payload(conn, &id)?;
+            Ok(payload.is_some_and(|p| p.contains_key("cover") || p.contains_key("coverImage")))
+        })
     }
 
     /// The live markdown note or journal day `id` as its record reads now

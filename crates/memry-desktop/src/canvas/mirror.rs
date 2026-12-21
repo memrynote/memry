@@ -204,7 +204,7 @@ impl CanvasService {
             None => false,
         };
         let found = self.locate(conn, id)?;
-        let settled = self.settle_in(conn, canvas, found, now_ms)?;
+        let (settled, _) = self.settle_in(conn, canvas, found, now_ms, true)?;
         let scene = match created || settled.scene_changed() {
             true => canvas::get(conn, id)?.map(|canvas| canvas.scene),
             false => None,
@@ -294,6 +294,7 @@ impl CanvasService {
                 title: Some(file_stem(&path)),
                 folder: folder_of_canvas_path(&path),
                 icon: None,
+                icon_color: None,
                 owner_note_id: None,
                 created_at: now_ms,
                 updated_at: now_ms,

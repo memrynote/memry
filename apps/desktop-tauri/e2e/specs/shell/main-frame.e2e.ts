@@ -74,8 +74,7 @@ async function startSite(): Promise<Site> {
     close: () =>
       new Promise((resolve) => {
         server.close(() => resolve())
-        // WebView2 requests a page before the guard cancels its navigation and leaves the sockets
-        // open; without this, `close` waits for Node's headers timeout (about 100 s).
+        // Close idle keep-alive sockets (e.g. from /slow) so server.close() resolves immediately.
         server.closeAllConnections()
       })
   }
@@ -149,8 +148,12 @@ test('a page that would stop, chain, redirect or open windows never runs, and op
     await page.waitForTimeout(SETTLE_MS)
 
     // Each navigation reached the OS once, no page ran a line of script, and the app document
-    // stayed where it was.
+    // stayed where it was. On macOS (WKWebView) and Windows (WebView2, #3833) the request is
+    // stopped before any HTTP GET leaves the machine; WebKitGTK refuses at response policy.
     expect(await opens(app)).toEqual(expected)
+    if (process.platform !== 'linux') {
+      expect(site.hits).toEqual([])
+    }
     expect(site.hits.filter((path) => path.startsWith('/beacon/'))).toEqual([])
     expect(
       site.hits.filter((path) => path.startsWith('/chain-') || path.startsWith('/opened'))
@@ -536,6 +539,9 @@ test('back, forward and reload keep the app', async ({ app, page }) => {
     expect(await page.evaluate(() => location.origin)).toBe(origin)
     expect(await page.evaluate(() => typeof window.__MEMRY_SHELL__)).toBe('object')
     expect(await opens(app)).toHaveLength(1)
+    if (process.platform !== 'linux') {
+      expect(site.hits).toEqual([])
+    }
     expect(site.hits.filter((path) => path.startsWith('/beacon/'))).toEqual([])
   } finally {
     await site.close()

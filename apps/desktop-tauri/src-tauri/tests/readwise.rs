@@ -21,6 +21,7 @@ use memry_desktop::notes::service::NotesService;
 use memry_desktop::readwise::claim::{Claim, clear_claim, write_claim};
 use memry_desktop::readwise::client::ReadwiseClient;
 use memry_desktop::readwise::engine::Engine;
+use memry_desktop::readwise::image_staging::ImageStaging;
 use memry_desktop::readwise::library::Library;
 use memry_desktop::readwise::pull_gate::{PullEnv, PullGate, SyncView};
 use memry_desktop::readwise::run_types::{RunGate, system_time_zone};
@@ -189,8 +190,10 @@ pub(crate) fn fixture_at(origin: url::Url) -> Fixture {
     let library = Library::new(
         open.clone(),
         notes,
+        mocked.store.clone(),
         editor,
         Arc::new(RemoteImages::new(memry_desktop::http::builder().no_proxy()).unwrap()),
+        ImageStaging::new(mocked.vault.parent().unwrap()),
         Arc::new(|| false),
         runtime,
         ActivityLog::new(),

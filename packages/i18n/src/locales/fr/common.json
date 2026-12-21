@@ -186,6 +186,8 @@
     "filesHiddenInSidebar": "Les fichiers sont masqués dans la barre latérale. Activez « Afficher les fichiers » dans le menu de tri des collections pour les voir.",
     "moreRemindersDue": "{count, plural, one {# autre rappel arrivé à échéance} other {# autres rappels arrivés à échéance}}",
     "moreRemindersDueHint": "Consultez le panneau des rappels pour en savoir plus",
+    "reminderView": "View",
+    "reminderSnooze15m": "Snooze 15m",
     "searchIndexRepaired": "Index de recherche réparé",
     "searchIndexRepairedHint": "Une partie de l'index de recherche était endommagée, Memry l'a donc reconstruit. Vos notes n'ont pas été modifiées.",
     "folderMoveUndone": "Un déplacement de dossier interrompu a été annulé",
@@ -1674,6 +1676,7 @@
     }
   },
   "vaultNotice": {
+    "missingQuarantine": "Le fichier en quarantaine est introuvable et aucune récupération correspondante n’est enregistrée.",
     "configUnreadable": "Memry ne peut pas lire les réglages de ce coffre",
     "configUnreadableHint": "Tant que .memry/config.json n'est pas corrigé, Memry ne peut pas transformer les fichiers en notes ni suivre leurs déplacements. Corrigez le fichier, puis redémarrez Memry. Vos notes sont en sécurité.",
     "watchLimit": "Les modifications faites dans d'autres apps arrivent en retard",

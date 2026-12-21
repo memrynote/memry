@@ -24,6 +24,7 @@ pub(super) struct NoteRow {
     pub title: String,
     pub journal: bool,
     pub emoji: Option<String>,
+    pub icon_color: Option<String>,
 }
 
 pub(super) struct TaskRow {
@@ -73,11 +74,12 @@ fn collect<T>(
 /// wins an id it shares with a day, as `journal_ops::links::live_items` answers it.
 pub(super) fn notes(data: &Connection, among: Among<'_>) -> Result<Vec<NoteRow>, StorageError> {
     let sql = format!(
-        "SELECT id, title, emoji, 0 FROM notes \
-         WHERE deleted_at IS NULL AND file_type = 'markdown'{} \
+        "SELECT n.id, n.title, n.emoji, ic.icon_color, 0 FROM notes n \
+         LEFT JOIN item_icon_colors ic ON ic.item_type = 'note' AND ic.item_id = n.id \
+         WHERE n.deleted_at IS NULL AND n.file_type = 'markdown'{} \
          UNION ALL \
-         SELECT id, date, NULL, 1 FROM journal_entries WHERE deleted_at IS NULL{}",
-        filter("id", among),
+         SELECT id, date, NULL, NULL, 1 FROM journal_entries WHERE deleted_at IS NULL{}",
+        filter("n.id", among),
         filter("id", among)
     );
     let mut rows = collect(data, &sql, among, |row| {
@@ -85,7 +87,10 @@ pub(super) fn notes(data: &Connection, among: Among<'_>) -> Result<Vec<NoteRow>,
             id: row.get(0)?,
             title: row.get(1)?,
             emoji: row.get(2)?,
-            journal: row.get(3)?,
+            icon_color: row
+                .get::<_, Option<String>>(3)?
+                .filter(|color| !color.is_empty()),
+            journal: row.get(4)?,
         })
     })?;
     let mut seen = std::collections::HashSet::new();

@@ -5,7 +5,6 @@ all of them.
 
 The design record is
 [`specs/002-native-foundation-ios/contracts/conformance-vectors.md`](../../../specs/002-native-foundation-ios/contracts/conformance-vectors.md).
-The protocol they pin is [`docs/protocol/`](../../../docs/protocol/).
 
 ## The three rules
 
@@ -21,18 +20,15 @@ The protocol they pin is [`docs/protocol/`](../../../docs/protocol/).
    the generator drift together; a verifier-only gate passes when a committed
    vector is stale in a way the implementation happens to still satisfy. Both
    halves are required.
-3. **A change to a covered format updates the chapter and the vectors in the
-   same change.** `vectors:check` is what makes that a red build rather than a
-   review note, and `protocol-chapters.test.ts` is what makes the chapter's own
-   fact tables fail when a constant moves under them (FR-008).
+3. **A change to a covered format updates the vectors in the same change.**
+   `vectors:check` is what makes that a red build rather than a review note.
 
 ## Commands
 
 ```bash
 pnpm --filter @memry/contracts vectors:check       # CI runs THIS; it writes nothing
 pnpm --filter @memry/contracts vectors:generate    # rewrites the committed files
-pnpm --filter @memry/contracts test                # the eleven verifiers
-pnpm --filter @memry/contracts vectors:digest      # the FR-008 chapter digest
+pnpm --filter @memry/contracts test                # the verifiers
 ```
 
 `vectors:check` regenerates every class into a temporary directory and diffs
@@ -103,7 +99,7 @@ one-class change reviewable.
 | `markdown-convert/yxml.json`             |                                  186 | same                                                                                           | same + Rust `markdown_yxml_vectors.rs`                                               |
 | `markdown-convert/blocknote-0.47.1.json` |                                   37 | `apps/desktop/scripts/markdown-oracle/blocknote-history.mts`, run in a worktree at v2026-09-19 | input of the `bn-0.47.1-*` cases; Rust `markdown_yxml_vectors.rs` checks its schema  |
 | `markdown-convert/md-to-html.json`       |                                  833 | same                                                                                           | same + Rust `markdown_md_to_html_vectors.rs`                                         |
-| `markdown-convert/html-to-blocks.json`   |                                  216 | same                                                                                           | same + Rust `markdown_bn_parse_vectors.rs`                                           |
+| `markdown-convert/html-to-blocks.json`   |                                  221 | same                                                                                           | same + Rust `markdown_bn_parse_vectors.rs`                                           |
 | `markdown-convert/parse.json`            |                                  833 | same                                                                                           | same + Rust `markdown_bn_parse_vectors.rs`                                           |
 | `markdown-convert/memry-parse.json`      |                                  736 | same                                                                                           | same + Rust `markdown_memry_parse_vectors.rs`                                        |
 | `markdown-convert/serialize.json`        |                                  925 | same                                                                                           | same + Rust `markdown_serialize_vectors.rs`                                          |
@@ -114,7 +110,7 @@ one-class change reviewable.
 | `markdown-convert/seed-corpus.json`      |                                  250 | same                                                                                           | same + Rust `markdown_seed_corpus_vectors.rs`                                        |
 | `markdown-convert/grammar-corpus.json`   |                                  454 | same                                                                                           | same + Rust `markdown_seed_corpus_vectors.rs`                                        |
 | `markdown-convert/seed-doc.json`         |                                  751 | same                                                                                           | same + Rust `markdown_doc_vectors.rs`                                                |
-| `markdown-convert/roundtrip.json`        |                                  751 | same                                                                                           | same + Rust `markdown_doc_vectors.rs`                                                |
+| `markdown-convert/roundtrip.json`        |                                  949 | same                                                                                           | same + Rust `markdown_doc_vectors.rs`                                                |
 | `markdown-convert/blocks.json`           |                                  844 | same                                                                                           | same + Rust `markdown_doc_vectors.rs`                                                |
 | `markdown-convert/serialize-doc.json`    |                                  537 | same                                                                                           | same + Rust `markdown_doc_edit_vectors.rs`                                           |
 | `markdown-convert/replace-body.json`     |                                   44 | same                                                                                           | same + Rust `markdown_doc_edit_vectors.rs`                                           |
@@ -477,11 +473,8 @@ following it literally would have broken something.
    |    +2 | `field-merge.json`              | `totals-equal-local-offline-zero-tick` pins that the `_offline` tie-break is a KEY-PRESENCE test — `{_offline: 0}` still wins — which no other case reaches; `float-accumulation` pins that `0.1 + 0.2` and `0.3` differ, the other half of the number-formatting case |
    |    +1 | `markdown-roundtrip/cases.json` | A sixth out-of-band case carrying a **foreign root no client knows**. Without it the class only proves that roots someone remembered to list survive, which is strictly weaker than the claim FR-033 makes                                                             |
 
-## Two things a reviewer should check before trusting a change here
+## What a reviewer should check before trusting a change here
 
-- **Did the chapter change too?** A vector diff with no `docs/protocol/` diff is
-  either a bug in the generator or a format change that skipped its
-  specification. Both are rule 3 failures.
 - **Does the negative control still fail?** Several verifiers assert that a
   wrong implementation fails — that pushing a projection back loses an unknown
   key, that rebuilding a Y.Doc through named accessors drops a foreign root,

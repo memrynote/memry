@@ -87,7 +87,24 @@
     "remove-from-project": "Alih keluar daripada {project}",
     "project-update-failed": "Tidak dapat mengemas kini projek acara ini",
     "color": "Warna",
-    "default-color": "Warna lalai"
+    "default-color": "Warna lalai",
+    "reminders": "Reminders",
+    "add-reminder": "Add reminder",
+    "remove-reminder": "Remove reminder",
+    "no-reminder": "No reminder",
+    "reminder-at-start": "At time of event",
+    "reminder-minutes-before": "{minutes, plural, one {# minute before} other {# minutes before}}",
+    "reminder-hours-before": "{hours, plural, one {# hour before} other {# hours before}}",
+    "reminder-days-before": "{days, plural, one {# day before} other {# days before}}"
+  },
+  "alert": {
+    "startingNow": "Starting now",
+    "startsInMinutes": "Starts in {minutes, plural, one {# minute} other {# minutes}}",
+    "startsInHours": "Starts in {hours, plural, one {# hour} other {# hours}}",
+    "startsInDays": "Starts in {days, plural, one {# day} other {# days}}",
+    "view": "View",
+    "snooze": "Snooze",
+    "dismiss": "Dismiss"
   },
   "delete-dialog": {
     "title": "Padam acara?",
@@ -182,7 +199,8 @@
       "couldNotEditThisEventTryAgain": "Tidak dapat mengedit acara ini. Cuba lagi.",
       "failedToDeleteEvent": "Gagal memadam acara",
       "couldNotUnsnoozeInboxItem": "Tidak dapat menyahtunda.",
-      "couldNotRescheduleInboxItem": "Tidak dapat menjadualkan semula."
+      "couldNotRescheduleInboxItem": "Tidak dapat menjadualkan semula.",
+      "writeNotSynced": "Perubahan tidak disimpan ke kalendar anda"
     },
     "inboxSnoozePopover": {
       "title": "Item peti masuk yang ditunda",
@@ -382,6 +400,37 @@
       "monthly": "{count, plural, =1 {Berulang setiap bulan} other {Berulang setiap # bulan}}",
       "yearly": "{count, plural, =1 {Berulang setiap tahun} other {Berulang setiap # tahun}}",
       "other": "Berulang"
+    }
+  },
+  "series": {
+    "repeat": "Ulang",
+    "customRule": "Ditetapkan dalam apl lain. Pilih ulangan baharu untuk menggantikannya.",
+    "scope": {
+      "editTitle": "Edit acara berulang",
+      "moveTitle": "Alihkan acara berulang",
+      "deleteTitle": "Padam acara berulang",
+      "editDescription": "Gunakan perubahan pada",
+      "deleteDescription": "Padam",
+      "this": "Acara ini",
+      "following": "Acara ini dan acara seterusnya",
+      "all": "Semua acara",
+      "thisUnavailable": {
+        "repeatChanged": "Ulangan baharu digunakan pada acara ini dan acara seterusnya, atau semua acara.",
+        "provider": "Acara ini berada dalam kalendar Google atau CalDAV, yang tidak boleh mengubah satu acara dalam siri secara berasingan. Gunakan perubahan pada acara ini dan acara seterusnya, atau semua acara."
+      }
+    },
+    "errors": {
+      "saveFailed": "Tidak dapat menyimpan acara berulang. Cuba lagi.",
+      "deleteFailed": "Tidak dapat memadam acara berulang. Cuba lagi."
+    }
+  },
+  "taskOccurrence": {
+    "changeDateTime": "Tukar tarikh dan masa akhir: {when}",
+    "changeTime": "Tukar masa: {when}",
+    "timeOnlyHint": "Masa digunakan pada setiap ulangan tugasan ini.",
+    "undo": "Jadual semula tugasan berulang",
+    "errors": {
+      "couldNotSchedule": "Tidak dapat menjadual semula tugasan berulang. Cuba lagi."
     }
   },
   "providers": {

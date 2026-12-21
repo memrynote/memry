@@ -131,11 +131,23 @@ export function seedDocCases(external: MarkdownSource[]): OracleCase[] {
 }
 
 export function roundtripCases(external: MarkdownSource[]): OracleCase[] {
-  return parseInputs(external).map((c) => ({
+  const cases = parseInputs(external).map((c) => ({
     id: reid(c, 'roundtrip', 'doc-serialize'),
     op: 'doc-serialize',
     input: c.input
   }))
+  cases.push({
+    id: 'roundtrip/doc-serialize/legacy-rgb-colors',
+    op: 'doc-serialize',
+    input: {
+      markdown:
+        '<!-- colors:{"textColor":"rgb(1,2,3)"} -->\n' +
+        '<span style="color:rgb(4,5,6);background-color:rgb(7,8,9)">legacy</span>\n\n' +
+        '<!-- table-colors:{"0:0":{"textColor":"rgb(10,11,12)"},"1:0":{"backgroundColor":"rgb(13,14,15)"}} -->\n' +
+        '| H |\n| - |\n| B |'
+    }
+  })
+  return cases
 }
 
 export function blocksCases(external: MarkdownSource[]): OracleCase[] {

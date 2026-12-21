@@ -1,6 +1,10 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { createMockApi } from '@tests/setup-dom'
 import { answer, current } from '@/lib/permanent-delete-question'
+import {
+  answer as answerFolderRecovery,
+  current as currentFolderRecovery
+} from '@/lib/folder-recovery-question'
 import { getI18n } from 'react-i18next'
 import { VAULT_LOCKED_FOLDER_MESSAGE } from '@memry/contracts/vault-locks-api'
 
@@ -47,6 +51,9 @@ const commands = vi.hoisted(() => ({
   notesRenameFolder: vi.fn(),
   notesCheckFolderDelete: vi.fn(),
   notesDeleteFolder: vi.fn(),
+  notesConfirmFolderRecovery: vi.fn(),
+  notesCancelFolderRecovery: vi.fn(),
+  notesRevealFolderRecovery: vi.fn(),
   notesGetFolderConfig: vi.fn(),
   notesSetFolderConfig: vi.fn(),
   notesGetFolderTemplate: vi.fn(),
@@ -93,7 +100,7 @@ const pulled = vi.hoisted(() => new Set<(event: { payload: unknown }) => void>()
 vi.mock('../../../generated/bindings', () => ({ commands, events }))
 const invokeBinary = vi.hoisted(() => vi.fn())
 vi.mock('../lib/ipc-binary', () => ({ invokeBinary }))
-const toast = vi.hoisted(() => ({ warning: vi.fn() }))
+const toast = vi.hoisted(() => ({ warning: vi.fn(), success: vi.fn(), error: vi.fn() }))
 vi.mock('sonner', () => ({ toast }))
 
 import {
@@ -119,6 +126,9 @@ describe('notes-service', () => {
     ;(window as Window & { api: unknown }).api = api
     for (const command of Object.values(commands)) command.mockReset()
     invokeBinary.mockReset()
+    toast.warning.mockReset()
+    toast.success.mockReset()
+    toast.error.mockReset()
   })
 
   it('reads notes through the notes commands, with dates as Electron sends them', async () => {
@@ -372,9 +382,9 @@ describe('notes-service', () => {
       emoji: null
     })
     // Plain checklists reach the command (Step 32h1).
-    await notesService.create({ title: 'T', plainChecklists: true })
+    await notesService.create({ title: 'T', plainChecklists: true, emoji: '🔥', iconColor: 'sage' })
     expect(commands.notesCreate).toHaveBeenLastCalledWith(
-      expect.objectContaining({ title: 'T', plainChecklists: true })
+      expect.objectContaining({ title: 'T', plainChecklists: true, emoji: '🔥', iconColor: 'sage' })
     )
     expect(commands.notesCreate).toHaveBeenCalledTimes(3)
     // A failure answers as Electron's handler does, with the command's message.
@@ -613,7 +623,7 @@ describe('notes-service', () => {
       error: 'the journal'
     })
 
-    commands.notesDeleteFolder.mockResolvedValueOnce(null)
+    commands.notesDeleteFolder.mockResolvedValueOnce({ status: 'deleted' })
     await expect(notesService.deleteFolder('Work')).resolves.toEqual({ success: true })
     expect(commands.notesDeleteFolder).toHaveBeenCalledWith('Work')
     // Electron's text for any other failed folder delete; the command's reason stays in the log.
@@ -712,7 +722,13 @@ describe('notes-service', () => {
     commands.notesUpdate.mockResolvedValue({ note: view })
     const headerTags = { add: ['idea'], source: 'inline' as const }
     await expect(
-      notesService.update({ id: 'note-1', content: 'Body', headerTags, emoji: null })
+      notesService.update({
+        id: 'note-1',
+        content: 'Body',
+        headerTags,
+        emoji: null,
+        iconColor: null
+      })
     ).resolves.toEqual({
       success: true,
       note: { ...view, created: new Date(CREATED), modified: new Date(MODIFIED) }
@@ -721,7 +737,8 @@ describe('notes-service', () => {
       id: 'note-1',
       content: 'Body',
       headerTags,
-      emoji: null
+      emoji: null,
+      iconColor: null
     })
 
     commands.notesUpdate.mockRejectedValue({
@@ -1468,6 +1485,157 @@ describe('notes-service', () => {
         success: false,
         error: 'No vault is open'
       })
+    })
+  })
+
+  describe('folder recovery confirmation (#3813)', () => {
+    it('cancels a recovery offer without confirming or toasting', async () => {
+      commands.notesDeleteFolder.mockResolvedValueOnce({
+        status: 'needsRecovery',
+        token: 'tok-cancel',
+        folder: 'Work',
+        recoveryRoot: '.memry/folder-recovery'
+      })
+      commands.notesCancelFolderRecovery.mockResolvedValueOnce(null)
+
+      const pending = notesService.deleteFolder('Work')
+      await vi.waitFor(() => expect(currentFolderRecovery()?.folder).toBe('Work'))
+      answerFolderRecovery(currentFolderRecovery(), false)
+
+      await expect(pending).resolves.toEqual({
+        success: false,
+        error: getI18n().t('notes:folderRecovery.kept')
+      })
+      expect(commands.notesCancelFolderRecovery).toHaveBeenCalledWith('tok-cancel')
+      expect(commands.notesConfirmFolderRecovery).not.toHaveBeenCalled()
+      expect(toast.success).not.toHaveBeenCalled()
+      expect(toast.error).not.toHaveBeenCalled()
+    })
+
+    it('confirms a recovery move, shows the exact path, and reveals on click', async () => {
+      const movedPath = '/vault/.memry/folder-recovery/abc/Work'
+      commands.notesDeleteFolder.mockResolvedValueOnce({
+        status: 'needsRecovery',
+        token: 'tok-move',
+        folder: 'Work',
+        recoveryRoot: '.memry/folder-recovery'
+      })
+      commands.notesConfirmFolderRecovery.mockResolvedValueOnce({
+        status: 'moved',
+        path: movedPath
+      })
+      commands.notesRevealFolderRecovery.mockResolvedValueOnce(null)
+
+      const pending = notesService.deleteFolder('Work')
+      await vi.waitFor(() => expect(currentFolderRecovery()?.folder).toBe('Work'))
+      answerFolderRecovery(currentFolderRecovery(), true)
+
+      await expect(pending).resolves.toEqual({ success: true })
+      expect(commands.notesConfirmFolderRecovery).toHaveBeenCalledWith('tok-move')
+      expect(toast.success).toHaveBeenCalledTimes(1)
+      const [message, options] = toast.success.mock.calls[0] as [
+        string,
+        { action: { label: string; onClick: () => void } }
+      ]
+      expect(message).toContain(movedPath)
+      options.action.onClick()
+      expect(commands.notesRevealFolderRecovery).toHaveBeenCalledWith(movedPath)
+    })
+
+    it('reports retained and displaced outcomes with path and reveal, returning success: false', async () => {
+      const retainedPath = '/vault/.memry/folder-recovery/r1/Work'
+      commands.notesDeleteFolder.mockResolvedValueOnce({
+        status: 'needsRecovery',
+        token: 'tok-retained',
+        folder: 'Work',
+        recoveryRoot: '.memry/folder-recovery'
+      })
+      commands.notesConfirmFolderRecovery.mockResolvedValueOnce({
+        status: 'retained',
+        path: retainedPath,
+        reason: 'db busy'
+      })
+      commands.notesRevealFolderRecovery.mockResolvedValueOnce(null)
+
+      const retainedRun = notesService.deleteFolder('Work')
+      await vi.waitFor(() => expect(currentFolderRecovery()?.folder).toBe('Work'))
+      answerFolderRecovery(currentFolderRecovery(), true)
+      const retainedRes = await retainedRun
+      expect(retainedRes.success).toBe(false)
+      expect(retainedRes.error).toContain(retainedPath)
+      expect(toast.error).toHaveBeenCalledTimes(1)
+      const [, retainedOpts] = toast.error.mock.calls[0] as [
+        string,
+        { action: { onClick: () => void } }
+      ]
+      retainedOpts.action.onClick()
+      expect(commands.notesRevealFolderRecovery).toHaveBeenCalledWith(retainedPath)
+
+      const displacedPath = '/vault/.memry/folder-recovery/d1/Work'
+      commands.notesDeleteFolder.mockResolvedValueOnce({
+        status: 'needsRecovery',
+        token: 'tok-displaced',
+        folder: 'Work',
+        recoveryRoot: '.memry/folder-recovery'
+      })
+      commands.notesConfirmFolderRecovery.mockResolvedValueOnce({
+        status: 'displaced',
+        path: displacedPath
+      })
+
+      const displacedRun = notesService.deleteFolder('Work')
+      await vi.waitFor(() => expect(currentFolderRecovery()?.folder).toBe('Work'))
+      answerFolderRecovery(currentFolderRecovery(), true)
+      const displacedRes = await displacedRun
+      expect(displacedRes.success).toBe(false)
+      expect(displacedRes.error).toContain(displacedPath)
+      expect(toast.error).toHaveBeenCalledTimes(2)
+    })
+
+    it('maps unresolved and expired errors without offering a path or reveal', async () => {
+      for (const [code, key] of [
+        ['folder_recovery_unresolved', 'errors:folder.recoveryUnresolved'],
+        ['folder_recovery_expired', 'errors:folder.recoveryExpired']
+      ]) {
+        commands.notesDeleteFolder.mockResolvedValueOnce({
+          status: 'needsRecovery',
+          token: `tok-${code}`,
+          folder: 'Work',
+          recoveryRoot: '.memry/folder-recovery'
+        })
+        commands.notesConfirmFolderRecovery.mockRejectedValueOnce({
+          kind: 'storage',
+          code,
+          message: 'failed'
+        })
+
+        const pending = notesService.deleteFolder('Work')
+        await vi.waitFor(() => expect(currentFolderRecovery()?.folder).toBe('Work'))
+        answerFolderRecovery(currentFolderRecovery(), true)
+
+        await expect(pending).resolves.toEqual({
+          success: false,
+          error: getI18n().t(key)
+        })
+      }
+      expect(toast.success).not.toHaveBeenCalled()
+      expect(toast.error).not.toHaveBeenCalled()
+      expect(commands.notesRevealFolderRecovery).not.toHaveBeenCalled()
+    })
+
+    it('keeps individual note permanent-delete fallback untouched', async () => {
+      commands.notesDelete
+        .mockRejectedValueOnce({ kind: 'storage', code: 'note_trash_unavailable', message: 'no' })
+        .mockResolvedValueOnce(null)
+      commands.notesGet.mockResolvedValueOnce({ id: 'n1', title: 'Big Note' })
+
+      const pending = notesService.delete('n1')
+      await vi.waitFor(() => expect(current()?.noteId).toBe('n1'))
+      answer(current(), true)
+
+      await expect(pending).resolves.toEqual({ success: true })
+      expect(commands.notesDelete).toHaveBeenNthCalledWith(1, 'n1', null)
+      expect(commands.notesDelete).toHaveBeenNthCalledWith(2, 'n1', true)
     })
   })
 })

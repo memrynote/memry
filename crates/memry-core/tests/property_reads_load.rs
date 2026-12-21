@@ -96,6 +96,7 @@ fn notes_with_a_property_cost_the_same_statements_for_one_note_or_hundreds() {
                 title: "2026-11-05".into(),
                 path: "journal/2026-11-05.md".into(),
                 emoji: None,
+                icon_color: None,
                 mismatch: false,
             },
             NoteWithProperty {
@@ -103,6 +104,7 @@ fn notes_with_a_property_cost_the_same_statements_for_one_note_or_hundreds() {
                 title: "Note 0".into(),
                 path: "Note 0.md".into(),
                 emoji: Some("🌱".into()),
+                icon_color: None,
                 mismatch: true,
             },
         ]

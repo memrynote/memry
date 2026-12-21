@@ -6,9 +6,12 @@
 //! The command adapter that tells the windows is `commands/sticky_send.rs` of
 //! `apps/desktop-tauri`.
 
+use std::sync::Arc;
+
 use memry_core::api::errors::{AuthError, StorageError};
 use memry_core::domain::calendar::LocalDateTime;
 use memry_core::domain::task_parse::quick_add::QuickAddProject;
+use memry_core::seams::secure_store::SecureStore;
 use serde_json::{Map, Value, json};
 
 use super::drafts::{StickyDraft, StickyKind, StickyStore};
@@ -139,6 +142,8 @@ pub fn local_now() -> LocalDateTime {
 /// One send or undo over the open vault.
 pub struct StickySend<'a> {
     pub notes: &'a NotesService,
+    /// The device identity the task writes are signed with.
+    pub store: Arc<dyn SecureStore>,
     pub open: &'a OpenVault,
     pub settings: &'a SettingsService,
     pub drafts: &'a StickyStore,
@@ -213,7 +218,7 @@ impl StickySend<'_> {
         };
         let removed = match undo.kind {
             // `tasks:delete`'s own write: a task already gone still answers `tasks:deleted`.
-            StickyKind::Task => TasksService::open(self.open, self.notes.store.clone())
+            StickyKind::Task => TasksService::open(self.open, self.store.clone())
                 .map_err(SendError::from)
                 .and_then(|tasks| Ok(tasks.delete(&undo.target_id, TaskSubtasks::Delete)?))
                 .map(|written| written.events),
@@ -325,7 +330,7 @@ impl StickySend<'_> {
     /// live, else the inbox; a project the vault does not hold refuses it, as
     /// `PROJECT_MISSING_ERROR` does.
     fn task(&self, content: &str, now: LocalDateTime) -> Result<(Sent, Vec<TaskEvent>), SendError> {
-        let tasks = self.open.vault.tasks(self.notes.store.clone())?;
+        let tasks = self.open.vault.tasks(self.store.clone())?;
         let live = tasks.projects(false)?;
         let projects: Vec<QuickAddProject> = live
             .iter()

@@ -15,7 +15,7 @@ Splitting them buys three properties:
 
 ## The Tauri app
 
-The Tauri app keeps the same split, but the databases belong to the Rust core, `crates/memry-core`, and have the core's schema. The iPhone app uses the same schema. One owner opens a vault: `memry_desktop::session::Session` (`crates/memry-desktop/src/session/mod.rs`).
+The Tauri app keeps the same split, but the databases belong to the Rust core, `crates/memry-core`, and have the core's schema. The iPhone app uses the same schema. One owner opens a vault: `memry_desktop::session::Session` (`crates/memry-desktop-kernel/src/session/mod.rs`).
 
 ### Databases
 
@@ -54,7 +54,7 @@ The Electron app's `<vault>/.memry/data.db` and `index.db` stay on disk. The fir
    └─ index.db            # the Electron app's index, never opened
 ```
 
-Most names are constants in `crates/memry-desktop/src/vault/layout.rs`, shared with the Electron app. In the same crate, `config.json` is in `vault/config/mod.rs`, `activity.jsonl` in `vault/activity/disk.rs`, and `core` in `electron_import/vault_db/mod.rs`. `vault::init::init_vault` creates `.memry/config.json`, `journal/` and `attachments/` when a folder becomes a vault. [Vault Files](/architecture/vault-files) describes how the watcher and the write-back keep the Markdown files and the databases in step.
+Most names are constants in `crates/memry-desktop-kernel/src/vault/layout.rs`, shared with the Electron app. In the same crate, `config.json` is in `vault/config/mod.rs`, `activity.jsonl` in `vault/activity/disk.rs`, and `core` in `electron_import/vault_db/mod.rs`. `vault::init::init_vault` creates `.memry/config.json`, `journal/` and `attachments/` when a folder becomes a vault. [Vault Files](/architecture/vault-files) describes how the watcher and the write-back keep the Markdown files and the databases in step.
 
 ### App data folder
 
@@ -66,11 +66,11 @@ State that is not part of one vault lives in Tauri's `app_data_dir()` for the id
 | Windows | `%APPDATA%\com.memrynote.memry`                                                       | `%LOCALAPPDATA%\com.memrynote.memry\logs`                                                       |
 | Linux   | `$XDG_DATA_HOME/com.memrynote.memry`, by default `~/.local/share/com.memrynote.memry` | `$XDG_DATA_HOME/com.memrynote.memry/logs`, by default `~/.local/share/com.memrynote.memry/logs` |
 
-`MEMRY_APP_DATA_DIR` replaces the app data folder and `MEMRY_TEST_LOG_DIR` replaces the log folder (`crates/memry-desktop/src/paths.rs`). A device profile (`MEMRY_DEVICE`) adds `.<device>` to the identifier, so each profile has its own folders.
+`MEMRY_APP_DATA_DIR` replaces the app data folder and `MEMRY_TEST_LOG_DIR` replaces the log folder (`crates/memry-desktop-kernel/src/paths.rs`). A device profile (`MEMRY_DEVICE`) adds `.<device>` to the identifier, so each profile has its own folders.
 
 The app data folder holds:
 
-- `memry-config.json`: the known vaults, the current vault, the startup theme and zoom, and the window bounds. It has the shape of the Electron file of the same name (`crates/memry-desktop/src/registry/config.rs`).
+- `memry-config.json`: the known vaults, the current vault, the startup theme and zoom, and the window bounds. It has the shape of the Electron file of the same name (`crates/memry-desktop-kernel/src/registry/config.rs`).
 - `telemetry.json`, `telemetry-event-queue.json`, `telemetry-log-queue.json` and `session-marker.json`: telemetry settings, queues and the crash marker.
 - `crash-dumps/`: minidumps from the crash monitor. They never upload.
 - `models/transformers/` and `models/voice-transcription/`: the downloaded embedding and Whisper models.
@@ -82,7 +82,7 @@ The app data folder holds:
 
 ### OS keychain
 
-Secrets never go into a database or a file. `memry_desktop::seams::secure_store` (`crates/memry-desktop/src/seams/secure_store/mod.rs`) stores them in the OS keychain:
+Secrets never go into a database or a file. `memry_desktop::seams::secure_store` (`crates/memry-desktop-kernel/src/seams/secure_store/mod.rs`) stores them in the OS keychain:
 
 | OS      | Store                                     |
 | ------- | ----------------------------------------- |
@@ -109,7 +109,7 @@ no user keys has no YAML block at all.
   preserves note identity.
 - **The Tauri app** keeps the same file format with other tables. A note's path, size and
   hash live in `note_files` in `<vault>/.memry/core/data.db`, and its id, title and folder in
-  the core record, never in `note_metadata`. Its watcher is `crates/memry-desktop/src/vault/watch/`,
+  the core record, never in `note_metadata`. Its watcher is `crates/memry-desktop-kernel/src/vault/watch/`,
   and its note, folder and journal operations are in [Notes and Folders](/architecture/notes-and-folders).
   [Vault Files](/architecture/vault-files#the-watcher) describes how the watcher matches an
   external rename by content hash, and why a vault that goes away (its `.memry/core/data.db`
@@ -216,7 +216,7 @@ first-launch import copies the Electron file as it is.
 
 Every write rewrites the **whole** file atomically (temp file, fsync, rename) under one lock,
 so writers in this and other processes never interleave, and a key the build does not know
-round-trips untouched (`crates/memry-desktop/src/registry/config.rs`). That makes the file
+round-trips untouched (`crates/memry-desktop-kernel/src/registry/config.rs`). That makes the file
 cheap to read but expensive to write, so high-frequency writers must batch.
 
 ### Window Geometry

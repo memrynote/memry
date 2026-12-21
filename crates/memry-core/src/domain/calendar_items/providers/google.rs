@@ -6,12 +6,12 @@
 
 use std::collections::HashMap;
 
-use rusqlite::{Connection, params};
+use rusqlite::Connection;
 use serde_json::{Map, Value, json};
 
-use super::bindings;
 pub use super::google_incremental::set_source_cursor;
 use super::{GOOGLE, Target};
+use super::{bindings, google_series};
 use crate::api::calendar_records::CalendarZone;
 use crate::api::errors::StorageError;
 use crate::domain::calendar_items::write::{EventPatch, live_payload, update_event};
@@ -69,7 +69,8 @@ pub fn event_body(input: &Value, zone: &dyn LocalZone) -> Value {
 /// reminders, visibility and colour, as `toGoogleEventPayload` sends them.
 pub fn extras(input: &Value) -> Map<String, Value> {
     let mut body = Map::new();
-    if let Some(lines) = input["recurrence"].as_array().filter(|l| !l.is_empty()) {
+    // `[]` ends a pushed series' repeat (`recurrence_lines`).
+    if let Some(lines) = input["recurrence"].as_array() {
         body.insert("recurrence".into(), json!(lines));
     }
     if let Some(attendees) = input["attendees"].as_array().filter(|a| !a.is_empty()) {
@@ -170,7 +171,7 @@ pub fn remote_event(calendar_id: &str, raw: &Value) -> Value {
 
 /// `mapGoogleEventToExternalEventRecord` + the clock rule of the pull
 /// (existing rows keep and tick theirs, new rows get a first one).
-fn upsert_mirror(
+pub(super) fn upsert_mirror(
     tx: &Connection,
     source_id: &str,
     event: &Value,
@@ -327,47 +328,8 @@ pub(super) fn apply_remote_fields(
 pub struct Pulled {
     pub listed: usize,
     pub events: Vec<String>,
-}
-
-#[allow(clippy::too_many_arguments)]
-/// `syncGoogleCalendarSourceInner` after the list call: every event, then the source's cursor,
-/// status and time. A source disconnected or turned off meanwhile takes nothing (reread).
-pub fn apply_pull(
-    conn: &Connection,
-    source_id: &str,
-    calendar_id: &str,
-    raw_events: &[Value],
-    next_cursor: Option<&str>,
-    zone: &dyn LocalZone,
-    zone_id: &str,
-    named: &HashMap<String, CalendarZone>,
-    device_id: &str,
-    now_ms: i64,
-) -> Result<Pulled, StorageError> {
-    if !syncable(conn, source_id, true)? {
-        return Ok(Pulled::default());
-    }
-    let pulled = apply_events(
-        conn,
-        source_id,
-        calendar_id,
-        raw_events,
-        zone,
-        zone_id,
-        named,
-        device_id,
-        now_ms,
-    )?;
-    set_source_cursor(
-        conn,
-        source_id,
-        next_cursor,
-        "ok",
-        Some(None),
-        device_id,
-        now_ms,
-    )?;
-    Ok(pulled)
+    /// Instances of memrynote series the pull could not apply, for the shell's log.
+    pub notes: Vec<String>,
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -387,6 +349,13 @@ pub(super) fn apply_events(
     for raw in raw_events {
         let event = remote_event(calendar_id, raw);
         let remote_id = event["id"].as_str().unwrap_or("");
+        let seen =
+            google_series::instance(conn, source_id, calendar_id, &event, device_id, now_ms)?;
+        if let Some(note) = seen {
+            pulled.listed += 1;
+            pulled.notes.extend(note);
+            continue;
+        }
         if let Some(target) = bindings::by_remote(conn, GOOGLE, calendar_id, remote_id)? {
             if event["status"].as_str() == Some("cancelled") {
                 // Deleted in Google: the item follows (`applyProviderDelete`).
@@ -414,20 +383,6 @@ pub(super) fn apply_events(
     Ok(pulled)
 }
 
-/// `rereadSyncableSource`: still here and, if selected before the pull, still selected.
-pub(super) fn syncable(
-    conn: &Connection,
-    source_id: &str,
-    selected_before: bool,
-) -> Result<bool, StorageError> {
-    conn.query_row(
-        "SELECT EXISTS(SELECT 1 FROM calendar_sources WHERE id = ?1 AND archived_at IS NULL AND deleted_at IS NULL AND (is_selected = 1 OR ?2 = 0))",
-        params![source_id, selected_before],
-        |row| row.get(0),
-    )
-    .map_err(failed)
-}
-
 /// A Google calendar `calendarList` returned.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GoogleCalendar {
@@ -436,6 +391,8 @@ pub struct GoogleCalendar {
     pub timezone: Option<String>,
     pub color: Option<String>,
     pub is_primary: bool,
+    /// Google's `accessRole` for the account (`owner`, `writer`, `reader`, `freeBusyReader`).
+    pub access_role: Option<String>,
 }
 
 /// `connectGoogle` + `discoverGoogleCalendarSources`: the synced account
@@ -503,6 +460,7 @@ pub fn connect(
         if archived || calendar.id == primary.id {
             fields["syncCursor"] = Value::Null;
         }
+        super::google_discover::record_access_role(&mut fields, existing.as_ref(), calendar);
         upsert(
             &tx,
             &id,

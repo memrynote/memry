@@ -92,6 +92,16 @@ pub enum CalendarEventColor {
     Graphite,
 }
 
+/// The user's reply to an invite (`CalendarEventAttendeeRecord.responseStatus`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub enum CalendarResponseStatus {
+    NeedsAction,
+    Declined,
+    Tentative,
+    Accepted,
+}
+
 impl CalendarEventColor {
     pub fn name(self) -> String {
         serde_json::to_value(self)
@@ -181,7 +191,25 @@ pub struct CalendarProjectionItemView {
     pub display_color: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     #[specta(optional)]
+    pub response_status: Option<CalendarResponseStatus>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
     pub task: Option<CalendarTaskMetaView>,
+    /// One occurrence of a repeating memrynote event: its series and original start.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub event_occurrence: Option<CalendarEventOccurrenceView>,
+}
+
+/// `CalendarProjectionItem.eventOccurrence`: what an occurrence edit or delete names.
+#[derive(Debug, Clone, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct CalendarEventOccurrenceView {
+    pub series_id: String,
+    pub original_start_time: String,
+    /// The series goes out to Google or CalDAV: an edit or move reaches this and following
+    /// occurrences or all of them, never this one alone.
+    pub writes_to_provider: bool,
 }
 
 impl CalendarProjectionItemView {
@@ -237,10 +265,16 @@ impl CalendarProjectionItemView {
             is_occurrence: item.is_occurrence.then_some(true),
             color: item.color.as_deref().and_then(parse),
             display_color: item.display_color,
+            response_status: item.response_status.as_deref().and_then(parse),
             task: item.task.map(|t| CalendarTaskMetaView {
                 project_id: t.project_id,
                 status_id: t.status_id,
                 is_completed: t.is_completed,
+            }),
+            event_occurrence: item.occurrence.map(|o| CalendarEventOccurrenceView {
+                series_id: o.series_id,
+                original_start_time: o.original_start_time,
+                writes_to_provider: o.writes_to_provider,
             }),
         })
     }
@@ -498,6 +532,7 @@ pub struct CalendarLinkedNoteView {
     pub id: String,
     pub title: String,
     pub emoji: Option<String>,
+    pub icon_color: Option<String>,
 }
 
 impl From<LinkedNote> for CalendarLinkedNoteView {
@@ -506,6 +541,7 @@ impl From<LinkedNote> for CalendarLinkedNoteView {
             id: n.id,
             title: n.title,
             emoji: n.emoji,
+            icon_color: n.icon_color,
         }
     }
 }

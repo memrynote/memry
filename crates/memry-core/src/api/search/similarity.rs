@@ -106,14 +106,15 @@ impl Search {
         let mut out: HashMap<String, NoteInfo> = self.data.read_blocking(move |data| {
             let mut statement = data
                 .prepare(
-                    "SELECT n.id, n.title, f.path, n.emoji, 0 FROM notes n \
+                    "SELECT n.id, n.title, f.path, n.emoji, ic.icon_color, 0 FROM notes n \
                      JOIN note_files f ON f.note_id = n.id \
+                     LEFT JOIN item_icon_colors ic ON ic.item_type = 'note' AND ic.item_id = n.id \
                      WHERE n.deleted_at IS NULL AND n.id IN (SELECT value FROM json_each(?1)) \
                      UNION ALL \
-                     SELECT j.id, j.date, f.path, NULL, 1 FROM journal_entries j \
+                     SELECT j.id, j.date, f.path, NULL, NULL, 1 FROM journal_entries j \
                      JOIN note_files f ON f.note_id = j.id \
                      WHERE j.deleted_at IS NULL AND j.id IN (SELECT value FROM json_each(?1)) \
-                     ORDER BY 5",
+                     ORDER BY 6",
                 )
                 .map_err(failed)?;
             let rows = statement
@@ -124,6 +125,7 @@ impl Search {
                             title: row.get(1)?,
                             path: row.get(2)?,
                             emoji: row.get(3)?,
+                            icon_color: row.get(4)?,
                             snippet: None,
                         },
                     ))

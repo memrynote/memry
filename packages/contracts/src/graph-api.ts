@@ -8,6 +8,7 @@ export const GraphNodeSchema = z.object({
   wordCount: z.number().int().min(0),
   connectionCount: z.number().int().min(0),
   emoji: z.string().nullable(),
+  iconColor: z.string().nullable().optional(),
   color: z.string(),
   isOrphan: z.boolean(),
   isUnresolved: z.boolean()

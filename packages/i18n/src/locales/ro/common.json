@@ -186,6 +186,8 @@
     "filesHiddenInSidebar": "Fișierele sunt ascunse în bara laterală. Activați „Afișează fișierele” în meniul de sortare din Colecții pentru a le vedea.",
     "moreRemindersDue": "{count, plural, one {Încă # memento} few {Încă # mementouri} other {Încă # de mementouri}}",
     "moreRemindersDueHint": "Consultați panoul de mementouri pentru detalii",
+    "reminderView": "View",
+    "reminderSnooze15m": "Snooze 15m",
     "searchIndexRepaired": "Index de căutare reparat",
     "searchIndexRepairedHint": "O parte din indexul de căutare era deteriorată, așa că Memry l-a reconstruit. Notițele nu au fost afectate.",
     "folderMoveUndone": "O mutare întreruptă a unui dosar a fost anulată",
@@ -1674,6 +1676,7 @@
     }
   },
   "vaultNotice": {
+    "missingQuarantine": "Fișierul din carantină lipsește și nu există o înregistrare de recuperare corespunzătoare.",
     "configUnreadable": "Memry nu poate citi setările acestui seif",
     "configUnreadableHint": "Până când .memry/config.json nu este reparat, Memry nu poate transforma fișierele în note și nici nu poate urmări mutările. Repară fișierul, apoi repornește Memry. Notele tale sunt în siguranță.",
     "watchLimit": "Modificările din alte aplicații apar cu întârziere",

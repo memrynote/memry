@@ -1,10 +1,21 @@
-//! The grammar of `parseCli` (`apps/cli/src/cli-support.ts:62-101`).
+//! The grammar of `parseCli` (`apps/cli/src/cli-support.ts:62-101`), and the `--stdin-json` input
+//! merged into it ([`stdin_json`], #4862).
+
+mod stdin_json;
+
+use std::io::Read;
+
+use crate::CliError;
+
+pub use stdin_json::MAX_BYTES as STDIN_JSON_MAX_BYTES;
 
 /// One parsed command line.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ParsedCli {
     pub vault_path: Option<String>,
     pub json: bool,
+    /// `--stdin-json` was given: [`parse_command_line`] merges stdin into this command line.
+    pub stdin_json: bool,
     pub command: Option<String>,
     pub subcommand: Option<String>,
     pub positionals: Vec<String>,
@@ -41,8 +52,22 @@ impl Flags {
     }
 }
 
-/// `--vault` takes the next token wherever it appears and `--json` is dropped; the first two
-/// remaining tokens are the command and subcommand. A `--flag` takes the next token unless it
+/// The command line a run reads: [`parse_cli`], then the `--stdin-json` input merged in.
+/// `stdin` is called only when the command line has `--stdin-json`, so without the flag nothing
+/// reads stdin.
+pub fn parse_command_line<R: Read>(
+    args: &[String],
+    stdin: impl FnOnce() -> R,
+) -> Result<ParsedCli, CliError> {
+    let mut parsed = parse_cli(args);
+    if parsed.stdin_json {
+        stdin_json::merge(&mut parsed, stdin())?;
+    }
+    Ok(parsed)
+}
+
+/// `--vault` takes the next token wherever it appears, and `--json` and `--stdin-json` (an
+/// addition, #4862) are dropped; the first two remaining tokens are the command and subcommand. A `--flag` takes the next token unless it
 /// is missing or a flag, and is `true` otherwise; an empty token is a value. When the next token
 /// is the word `true`, the TypeScript compares the value and not the token, so the word is also
 /// kept as a positional; that quirk is part of the contract.
@@ -50,6 +75,7 @@ pub fn parse_cli(args: &[String]) -> ParsedCli {
     let mut globals = Vec::new();
     let mut vault_path = None;
     let mut json = false;
+    let mut stdin_json = false;
     let mut index = 0;
     while index < args.len() {
         match args[index].as_str() {
@@ -58,6 +84,7 @@ pub fn parse_cli(args: &[String]) -> ParsedCli {
                 index += 1;
             }
             "--json" => json = true,
+            "--stdin-json" => stdin_json = true,
             _ => globals.push(args[index].clone()),
         }
         index += 1;
@@ -92,6 +119,7 @@ pub fn parse_cli(args: &[String]) -> ParsedCli {
     ParsedCli {
         vault_path,
         json,
+        stdin_json,
         command,
         subcommand,
         positionals,
@@ -271,6 +299,44 @@ mod tests {
         assert_eq!(parsed.flags.get("abcdefghijklmnopqr"), Some("true"));
         assert_eq!(parsed.flags.get("abcdefghijklmnopqrst"), Some("x"));
         assert!(parsed.positionals.is_empty());
+    }
+
+    fn parse_input(args: &[&str], input: &str) -> Result<ParsedCli, CliError> {
+        let args: Vec<String> = args.iter().map(|a| (*a).to_owned()).collect();
+        parse_command_line(&args, || input.as_bytes())
+    }
+
+    #[test]
+    fn stdin_json_is_dropped_wherever_it_appears_and_reads_the_input() {
+        let input = r#"{"positionals":["--json is a flag"]}"#;
+        for args in [
+            &["--stdin-json", "inbox", "capture"][..],
+            &["inbox", "--stdin-json", "capture"],
+            &["inbox", "capture", "--stdin-json"],
+        ] {
+            let parsed = parse_input(args, input).unwrap();
+            assert!(parsed.stdin_json, "{args:?}");
+            assert_eq!(parsed.command.as_deref(), Some("inbox"), "{args:?}");
+            assert_eq!(parsed.subcommand.as_deref(), Some("capture"), "{args:?}");
+            assert_eq!(parsed.positionals, ["--json is a flag"], "{args:?}");
+            assert!(!parsed.flags.has("stdin-json"), "{args:?}");
+        }
+        let CliError(message) = parse_input(&["--stdin-json", "inbox", "list"], "{").unwrap_err();
+        assert_eq!(
+            message,
+            "Invalid --stdin-json input: EOF while parsing an object at line 1 column 1"
+        );
+    }
+
+    #[test]
+    fn without_stdin_json_stdin_is_never_read() {
+        let args: Vec<String> = ["--json", "inbox", "capture", "text", "--stdin", "json"]
+            .iter()
+            .map(|a| (*a).to_owned())
+            .collect();
+        let parsed = parse_command_line(&args, || -> &[u8] { panic!("stdin was read") }).unwrap();
+        assert_eq!(parsed, parse_cli(&args));
+        assert!(!parsed.stdin_json);
     }
 
     #[test]

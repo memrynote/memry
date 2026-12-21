@@ -1,14 +1,11 @@
-//! [`NotesWriter`]'s answers to the desktop vault tier about the note or journal
-//! day a vault file is (Steps 13d, 13m): [`crate::domain::notes::identity`] and
-//! [`crate::domain::notes::journal_day`], and the desktop app's own create of a
-//! note it writes a file for (Step 13f). Not exported over UniFFI: iOS keeps no
-//! vault files. Every method blocks; the shell runs them on the tier's consumer
-//! thread or in `spawn_blocking`.
+//! [`NotesWriter`] identifies and creates desktop vault files for notes and journal days
+//! (Steps 13d, 13m, 13f). iOS keeps no vault files, so these methods stay outside UniFFI.
+//! The shell runs these blocking calls on the vault consumer thread or in `spawn_blocking`.
 
 use super::{NotesWriter, now_ms};
 use crate::api::errors::StorageError;
 use crate::crdt::errors::CrdtError;
-use crate::domain::notes::app_move::{self, AppMoved, BeginError, FolderRecorded, Recorded};
+use crate::domain::notes::app_move::{self, AppMoved, BeginError, FolderRecorded, Placement};
 use crate::domain::notes::binary_files::{self, BinaryFile};
 use crate::domain::notes::file_tags;
 use crate::domain::notes::folder_delete::{self, FolderDeleteRecorded};
@@ -262,10 +259,10 @@ impl NotesWriter {
     /// The app moved the note's file: record, row and slot follow in one transaction
     /// ([`app_move::moved_by_app`]). Writes `note_files`, so only the vault tier's rows' lane
     /// calls it.
-    pub fn moved_by_app(&self, note_id: &str, moved: AppMoved<'_>) -> Result<(), StorageError> {
+    pub fn moved_by_app(&self, note_id: &str, moved: Placement<'_>) -> Result<(), StorageError> {
         let device_id = self.device_id.clone();
         self.db.call_blocking(move |conn| {
-            app_move::moved_by_app(conn, note_id, &moved, &device_id, now_ms())
+            app_move::moved_by_app(conn, note_id, moved, &device_id, now_ms())
         })
     }
 
@@ -409,7 +406,7 @@ impl NotesWriter {
 
     /// Every note's record of an app move never finished or forgotten
     /// ([`app_move::pending`]).
-    pub fn pending_app_moves(&self) -> Result<Vec<(String, Recorded)>, StorageError> {
+    pub fn pending_app_moves(&self) -> Result<Vec<(String, app_move::Recorded)>, StorageError> {
         self.db.read_blocking(app_move::pending)
     }
 
@@ -455,9 +452,8 @@ impl NotesWriter {
         self.db.call_blocking(|conn| identity::held_places(conn))
     }
 
-    /// An app edit took the note's or journal day's file from the property values `before` to
-    /// `after`: the record takes the keys it set and dropped and keeps every other
-    /// ([`properties::mirror_file`]). `false` when no note or day has that id.
+    /// Mirror only keys changed by the app edit ([`properties::mirror_file`]).
+    /// Returns `false` if the note or day is missing.
     pub fn file_properties(
         &self,
         id: &str,
@@ -470,10 +466,8 @@ impl NotesWriter {
         })
     }
 
-    /// The status a status property the user just added, still empty, takes from the tasks the
-    /// note holds (desktop `fillHeaderStatus`): its name and value, or `None` when it holds a
-    /// value or nothing is to be written ([`note_status::implied`]). The caller writes it into
-    /// the note's file, which the record then mirrors ([`Self::file_properties`]).
+    /// Pick a task status for a new empty property ([`note_status::implied`]). The caller
+    /// writes any result to the file and mirrors it through [`Self::file_properties`].
     pub fn header_status_fill(
         &self,
         note_id: &str,
@@ -482,10 +476,8 @@ impl NotesWriter {
             .call_blocking(move |conn| note_status::implied(conn, note_id, None, true))
     }
 
-    /// An edit outside the app, or a file the tier named, left the note's or journal day's
-    /// file holding the property values `after`; `indexed` is the index's reading of the file
-    /// it replaced. The record takes what the file changed since it last took it
-    /// ([`properties::taken`]). `false` when no note or day has that id.
+    /// Take external changes since the prior baseline or indexed file ([`properties::taken`]).
+    /// Returns `false` if the note or day is missing.
     pub fn file_properties_taken(
         &self,
         id: &str,
@@ -498,8 +490,21 @@ impl NotesWriter {
         })
     }
 
-    /// [`Self::file_properties_taken`] of a note or day with a baseline only
-    /// ([`properties::retaken`]): `None` when it has none, and nothing is written.
+    /// Check the file hash so a replayed task status cannot re-enter the sync outbox.
+    pub fn observed_file_properties(
+        &self,
+        id: &str,
+        hash: &str,
+        indexed: Option<Object>,
+        after: Object,
+    ) -> Result<bool, StorageError> {
+        let device_id = self.device_id.clone();
+        self.db.call_blocking(move |conn| {
+            note_status::file_debt::observe(conn, id, hash, indexed, after, &device_id, now_ms())
+        })
+    }
+
+    /// [`properties::retaken`] writes only with a baseline and returns `None` without one.
     pub fn file_properties_retaken(
         &self,
         id: &str,

@@ -216,30 +216,34 @@ fn load(
         SearchType::Note => {
             let row = data
                 .query_row(
-                    "SELECT n.title, n.emoji, n.file_type, n.created_at, n.modified_at, f.path
-                     FROM notes n LEFT JOIN note_files f ON f.note_id = n.id WHERE n.id = ?1",
+                    "SELECT n.title, n.emoji, ic.icon_color, n.file_type, n.created_at, n.modified_at, f.path
+                     FROM notes n
+                     LEFT JOIN item_icon_colors ic ON ic.item_type = 'note' AND ic.item_id = n.id
+                     LEFT JOIN note_files f ON f.note_id = n.id WHERE n.id = ?1",
                     params![id],
                     |row| {
                         Ok((
                             row.get::<_, Option<String>>(0)?,
                             row.get::<_, Option<String>>(1)?,
                             row.get::<_, Option<String>>(2)?,
-                            row.get::<_, Option<i64>>(3)?,
+                            row.get::<_, Option<String>>(3)?,
                             row.get::<_, Option<i64>>(4)?,
-                            row.get::<_, Option<String>>(5)?,
+                            row.get::<_, Option<i64>>(5)?,
+                            row.get::<_, Option<String>>(6)?,
                         ))
                     },
                 )
                 .optional()
                 .map_err(failed)?
                 .unwrap_or_default();
-            let (title, emoji, file_type, created_at, modified_at, path) = row;
+            let (title, emoji, icon_color, file_type, created_at, modified_at, path) = row;
             Ok(Loaded {
                 title,
                 modified_at,
                 meta: ItemMeta::Note {
                     path,
                     emoji: emoji.filter(|emoji| !emoji.is_empty()),
+                    icon_color: icon_color.filter(|color| !color.is_empty()),
                     file_type: file_type.unwrap_or_else(|| "markdown".to_owned()),
                     word_count: word_count(index, id)?,
                     created_at,

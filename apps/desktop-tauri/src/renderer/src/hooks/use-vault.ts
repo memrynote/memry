@@ -17,6 +17,8 @@ import {
   onVaultError,
   onVaultIndexRecovered,
   onVaultConfigChanged,
+  onVaultOpened,
+  refreshOpenedVault,
   onVaultListChanged
 } from '../services/vault-service'
 import { getI18n } from 'react-i18next'
@@ -102,6 +104,14 @@ export function useVault() {
   const [error, setError] = useState<string | null>(null)
   const [recoveryInfo, setRecoveryInfo] = useState<IndexRecoveredEvent | null>(null)
   const latestStatusRef = useRef<VaultStatus | null>(null)
+  // A path alone cannot distinguish two opens of the same vault.
+  const configRevision = useRef(0)
+
+  const readConfig = useCallback(async (read: Promise<VaultConfig>) => {
+    const revision = ++configRevision.current
+    const next = await read
+    if (revision === configRevision.current) setConfig(next)
+  }, [])
 
   const setStatus = useCallback((next: VaultStatus) => {
     setCachedVaultStatus(next)
@@ -123,14 +133,25 @@ export function useVault() {
   const applyStatus = useCallback(
     (next: VaultStatus) => {
       if (scope !== null && next.path !== scope) return
+      const previous = latestStatusRef.current
       latestStatusRef.current = next
+      if (previous && previous.path !== next.path) {
+        if (next.isOpen) {
+          void readConfig(vaultService.getConfig()).catch((err: unknown) =>
+            log.warn('Failed to read the newly opened vault config', err)
+          )
+        } else {
+          configRevision.current++
+          setConfig(null)
+        }
+      }
       if (!next.isOpen && getVaultSwitchState().pending) return
       // The pager is still settling: the incoming vault is revealed once it is
       // done, with whatever status is latest by then.
       if (isVaultRevealHeld()) return
       setStatus(next)
     },
-    [scope, setStatus]
+    [scope, setStatus, readConfig]
   )
 
   useEffect(
@@ -146,28 +167,33 @@ export function useVault() {
 
   // Load initial status and config
   useEffect(() => {
+    let active = true
+    const loadStatus = async () => {
+      const vaultStatus = await vaultService.getStatus()
+      if (!active) return
+      applyStatus(vaultStatus)
+      setError(extractErrorMessage(vaultStatus.error, ''))
+    }
     const loadInitialState = async () => {
       try {
-        const [vaultStatus, vaultConfig] = await Promise.all([
-          vaultService.getStatus(),
-          vaultService.getConfig()
-        ])
-        applyStatus(vaultStatus)
-        setConfig(vaultConfig)
-        setError(extractErrorMessage(vaultStatus.error, ''))
+        await Promise.all([loadStatus(), readConfig(vaultService.getConfig())])
       } catch (err) {
+        if (!active) return
         const message = extractErrorMessage(
           err,
           getI18n().getFixedT(null, 'settings')('phaseI.errors.failedToLoadVaultStatus')
         )
         setError(message)
       } finally {
-        setIsLoading(false)
+        if (active) setIsLoading(false)
       }
     }
 
     void loadInitialState()
-  }, [applyStatus])
+    return () => {
+      active = false
+    }
+  }, [applyStatus, readConfig])
 
   // Subscribe to vault events
   useEffect(() => {
@@ -187,8 +213,14 @@ export function useVault() {
       setError(extractErrorMessage(errorMsg, ''))
     })
 
-    // Another window's settings save, or main following a renamed journal folder.
-    const unsubConfig = onVaultConfigChanged(setConfig)
+    const unsubOpen = onVaultOpened(async (path, read) => {
+      if (scope === null || scope === path) await readConfig(read)
+      else configRevision.current++
+    })
+    const unsubConfig = onVaultConfigChanged((next) => {
+      configRevision.current++
+      setConfig(next)
+    })
 
     let recoveryClearTimer: ReturnType<typeof setTimeout> | undefined
 
@@ -203,11 +235,12 @@ export function useVault() {
       unsubStatus()
       unsubProgress()
       unsubError()
+      unsubOpen()
       unsubConfig()
       unsubRecovered()
       clearTimeout(recoveryClearTimer)
     }
-  }, [applyStatus])
+  }, [applyStatus, readConfig, scope])
 
   /**
    * Select a vault folder. Shows folder picker if no path provided.
@@ -227,10 +260,8 @@ export function useVault() {
             getI18n().getFixedT(null, 'settings')('phaseI.errors.failedToSelectVault')
           )
         )
-      } else {
-        // Refresh config after vault selection
-        const newConfig = await vaultService.getConfig()
-        setConfig(newConfig)
+      } else if (result.vault) {
+        await refreshOpenedVault(result.vault.path)
       }
 
       return result
@@ -256,6 +287,7 @@ export function useVault() {
     try {
       await flushVaultBeforeLeaving()
       await vaultService.close()
+      configRevision.current++
       setConfig(null)
     } catch (err) {
       const message = extractErrorMessage(
@@ -323,9 +355,8 @@ export function useVault() {
               getI18n().getFixedT(null, 'settings')('phaseI.errors.failedToSwitchVault')
             )
           )
-        } else {
-          const newConfig = await vaultService.getConfig()
-          setConfig(newConfig)
+        } else if (result.vault) {
+          await refreshOpenedVault(result.vault.path)
         }
 
         return result
@@ -407,8 +438,12 @@ export function useVault() {
   const updateConfig = useCallback(
     async (updates: Partial<VaultConfig>): Promise<string | null> => {
       try {
+        const revision = configRevision.current
         const newConfig = await vaultService.updateConfig(updates)
-        setConfig(newConfig)
+        if (revision === configRevision.current) {
+          configRevision.current++
+          setConfig(newConfig)
+        }
         return null
       } catch (err) {
         const message = extractErrorMessage(

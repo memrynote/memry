@@ -56,7 +56,16 @@
       "task": "Oppgavepåminnelse",
       "fallback": "Påminnelse forfaller",
       "default": "Påminnelse",
-      "due": "Forfaller {date}"
+      "due": "Forfaller {date}",
+      "testTitle": "Test reminder",
+      "testBody": "This is a test — your reminder notifications will look like this."
+    },
+    "calendarAlert": {
+      "startingNow": "Starting now",
+      "startsInMinutes": "Starts in {minutes, plural, one {# minute} other {# minutes}}",
+      "startsInHours": "Starts in {hours, plural, one {# hour} other {# hours}}",
+      "startsInDays": "Starts in {days, plural, one {# day} other {# days}}",
+      "allDay": "All-day event"
     }
   },
   "error": {
@@ -143,6 +152,14 @@
     },
     "completedKept": {
       "body": "Notatene, innstillingene og påloggingen din er nå i denne versjonen av MemryNote. Dataene til den forrige appen ligger urørt i {path}.\n\n{count, plural, one {Dette hvelvet beholder kopien som ble flyttet tidligere, fordi MemryNote allerede har åpnet det:} other {Disse hvelvene beholder kopien som ble flyttet tidligere, fordi MemryNote allerede har åpnet dem:}}\n{vaults}\n\nEndringer som ble gjort i den forrige MemryNote-appen etter det, ble ikke flyttet. De ligger der fortsatt: gjør dem på nytt i MemryNote."
+    },
+    "completedPartial": {
+      "omitted": "Noen data i disse kategoriene ble ikke importert:\n{categories}",
+      "held": "Noen lerreter ble importert, men er for store til å synkroniseres.",
+      "metadata": "Metadata",
+      "calendar": "Kalender",
+      "navigation": "Navigasjon",
+      "settings": "Innstillinger"
     },
     "notice": {
       "title": "Endringer i den forrige appen",

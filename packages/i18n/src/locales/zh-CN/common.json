@@ -186,6 +186,8 @@
     "filesHiddenInSidebar": "文件已在侧边栏中隐藏。在集合的排序菜单中开启“显示文件”即可查看。",
     "moreRemindersDue": "{count, plural, other {另有 # 个提醒到期}}",
     "moreRemindersDueHint": "在提醒面板中查看详情",
+    "reminderView": "View",
+    "reminderSnooze15m": "Snooze 15m",
     "searchIndexRepaired": "搜索索引已修复",
     "searchIndexRepairedHint": "部分搜索索引已损坏，Memry 已将其重建。笔记未受影响。",
     "folderMoveUndone": "已撤销一次中断的文件夹移动",
@@ -1674,6 +1676,7 @@
     }
   },
   "vaultNotice": {
+    "missingQuarantine": "隔离文件缺失，且没有匹配的恢复记录。",
     "configUnreadable": "Memry 无法读取此仓库的设置",
     "configUnreadableHint": "在 .memry/config.json 修复之前，Memry 无法把文件变成笔记，也无法跟踪移动。请修复该文件，然后重启 Memry。你的笔记是安全的。",
     "watchLimit": "其他应用中的更改显示较慢",

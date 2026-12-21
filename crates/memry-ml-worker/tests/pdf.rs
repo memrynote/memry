@@ -5,7 +5,8 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use memry_ml_worker::{
-    Limits, MAX_RENDER_EDGE, PdfDocument, RenderedPage, Supervisor, SystemClock, WorkerError,
+    Confinement, Limits, MAX_RENDER_EDGE, PdfDocument, RenderedPage, Supervisor, SystemClock,
+    WorkerError,
 };
 
 fn pdfium_dir() -> PathBuf {
@@ -27,10 +28,18 @@ fn pdfium_dir() -> PathBuf {
 fn worker_with(pdfium: &Path) -> Supervisor {
     Supervisor::new(
         PathBuf::from(env!("CARGO_BIN_EXE_memry-ml-worker")),
-        vec!["--pdfium-dir".into(), pdfium.into()],
+        vec![
+            "--role".into(),
+            "pdf".into(),
+            "--pdfium-dir".into(),
+            pdfium.into(),
+        ],
         Limits::default(),
         Arc::new(SystemClock),
     )
+    .with_confinement(Confinement::Pdf {
+        pdfium_dir: pdfium.to_path_buf(),
+    })
 }
 
 fn worker() -> Supervisor {

@@ -8,6 +8,7 @@ import { act, renderHook, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { useNoteBody } from '@/pages/note/use-note-body'
+import { useFlushOnQuit } from './use-flush-on-quit'
 import { useJournalEntry } from './use-journal-entry'
 import { useNotesList } from './use-notes-query'
 
@@ -24,7 +25,8 @@ const tauri = vi.hoisted(() => {
     day: null as Record<string, unknown> | null,
     /** A note read waits for this before it answers. */
     noteRead: Promise.resolve(),
-    /** The saves main was asked for; none of them answers. */
+    flushes: [] as unknown[],
+    update: vi.fn((): Promise<unknown> => new Promise(() => undefined)),
     updates: [] as Array<Record<string, unknown>>,
     /** Main's emit: only the listeners it has registered hear it. */
     emit(name: string, payload: unknown) {
@@ -65,7 +67,12 @@ vi.mock('@tauri-apps/api/core', () => ({
     switch (command) {
       case 'notes_update':
         tauri.updates.push(args?.input ?? {})
-        return new Promise(() => undefined)
+        return tauri.update()
+      case 'flush_ready':
+        return null
+      case 'flush_done':
+        tauri.flushes.push(args)
+        return null
       case 'notes_list':
         return { notes: tauri.notes, total: tauri.notes.length, hasMore: false }
       case 'notes_get': {
@@ -133,7 +140,7 @@ const dayView = (content: string) => ({
   modifiedAt: '2026-05-10T08:00:00.000Z'
 })
 
-describe('a change made before the page listens', () => {
+describe('page listeners over Tauri', () => {
   let queryClient: QueryClient
   const wrapper = ({ children }: { children: ReactNode }) => (
     <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
@@ -144,7 +151,44 @@ describe('a change made before the page listens', () => {
     tauri.pending.length = 0
     tauri.noteRead = Promise.resolve()
     tauri.updates.length = 0
+    tauri.flushes.length = 0
+    tauri.update.mockReset()
     queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  })
+
+  it('reports both refused close flushes and retries the newest Markdown', async () => {
+    tauri.note = noteView('Original')
+    const first = Promise.withResolvers<never>()
+    const refusal = { kind: 'io', code: 'write_failed', message: 'Disk full' }
+    tauri.update
+      .mockReturnValueOnce(first.promise)
+      .mockRejectedValueOnce(refusal)
+      .mockResolvedValueOnce({ note: noteView('Latest'), keptOutsideEdit: false })
+    const { result } = renderHook(
+      () => {
+        useFlushOnQuit()
+        return useNoteBody('n1', { surface: 'note-page', showVersionHistory: () => undefined })
+      },
+      { wrapper }
+    )
+    await waitFor(() => expect(result.current.content).toBe('Original'))
+    await act(async () => tauri.goLive())
+
+    const request = (requestId: string) => tauri.emit('flush-requested-event', { requestId })
+    act(() => result.current.onMarkdownChange('Draft'))
+    await act(async () => request('first'))
+    expect(tauri.updates).toHaveLength(1)
+    act(() => result.current.onMarkdownChange('Latest'))
+    await act(async () => first.reject(refusal))
+    await act(async () => request('final'))
+    await act(async () => request('retry'))
+
+    expect(tauri.updates.map(({ content }) => content)).toEqual(['Draft', 'Latest', 'Latest'])
+    expect(tauri.flushes).toEqual([
+      { requestId: 'first', registryFailed: true },
+      { requestId: 'final', registryFailed: true },
+      { requestId: 'retry', registryFailed: false }
+    ])
   })
 
   it('an outside edit of the open note reaches its editor once the note listens', async () => {

@@ -186,6 +186,8 @@
     "filesHiddenInSidebar": "側邊欄目前隱藏了檔案。請在「集合」的排序選單中開啟「顯示檔案」以查看。",
     "moreRemindersDue": "{count, plural, other {還有 # 項提醒到期}}",
     "moreRemindersDueHint": "請到提醒面板查看詳情",
+    "reminderView": "View",
+    "reminderSnooze15m": "Snooze 15m",
     "searchIndexRepaired": "搜尋索引已修復",
     "searchIndexRepairedHint": "部分搜尋索引已損壞，Memry 已將其重建。筆記內容未受任何影響。",
     "folderMoveUndone": "已還原一次中斷的資料夾移動",
@@ -1674,6 +1676,7 @@
     }
   },
   "vaultNotice": {
+    "missingQuarantine": "隔離檔案遺失，且沒有相符的復原記錄。",
     "configUnreadable": "Memry 無法讀取此儲存庫的設定",
     "configUnreadableHint": "在 .memry/config.json 修正之前，Memry 無法將檔案變成筆記，也無法追蹤移動。請修正該檔案，然後重新啟動 Memry。你的筆記是安全的。",
     "watchLimit": "其他應用程式中的變更顯示較慢",

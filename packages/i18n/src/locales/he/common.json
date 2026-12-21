@@ -186,6 +186,8 @@
     "filesHiddenInSidebar": "הקבצים מוסתרים בסרגל הצד. כדי לראות אותם, אפשר להפעיל את \"הצגת קבצים\" בתפריט המיון של האוספים.",
     "moreRemindersDue": "{count, plural, one {עוד תזכורת אחת שהגיע זמנה} other {עוד # תזכורות שהגיע זמנן}}",
     "moreRemindersDueHint": "הפרטים מופיעים בחלונית התזכורות",
+    "reminderView": "View",
+    "reminderSnooze15m": "Snooze 15m",
     "searchIndexRepaired": "אינדקס החיפוש תוקן",
     "searchIndexRepairedHint": "חלק מאינדקס החיפוש נפגם, ולכן Memry בנה אותו מחדש. הפתקים שלך לא שונו.",
     "folderMoveUndone": "העברת תיקייה שנקטעה בוטלה",
@@ -1674,6 +1676,7 @@
     }
   },
   "vaultNotice": {
+    "missingQuarantine": "קובץ ההסגר חסר ואין רשומת שחזור תואמת.",
     "configUnreadable": "‏Memry לא יכולה לקרוא את ההגדרות של הכספת הזו",
     "configUnreadableHint": "עד שהקובץ ⁦.memry/config.json⁩ יתוקן, ‏Memry לא יכולה להפוך קבצים לפתקים או לעקוב אחרי העברות. תקנו את הקובץ ואז הפעילו מחדש את Memry. הפתקים שלך בטוחים.",
     "watchLimit": "שינויים מאפליקציות אחרות מופיעים באיחור",

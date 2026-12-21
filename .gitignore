@@ -70,7 +70,6 @@ Thumbs.db
 !.pi/multi-pass.json
 !.pi/settings.json
 
-!docs/agents/
 .env*.local
 
 .feedback

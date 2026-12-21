@@ -58,6 +58,9 @@ pub struct BookmarkItemMetaView {
     pub emoji: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     #[specta(optional)]
+    pub icon_color: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
     pub tags: Option<Vec<String>>,
 }
 
@@ -86,12 +89,16 @@ impl BookmarkWithItemView {
             None => (None, None),
             Some(item) => {
                 let tags = (!item.tags.is_empty()).then_some(item.tags);
-                let meta = (item.path.is_some() || item.emoji.is_some() || tags.is_some())
-                    .then_some(BookmarkItemMetaView {
-                        path: item.path,
-                        emoji: item.emoji,
-                        tags,
-                    });
+                let meta = (item.path.is_some()
+                    || item.emoji.is_some()
+                    || item.icon_color.is_some()
+                    || tags.is_some())
+                .then_some(BookmarkItemMetaView {
+                    path: item.path,
+                    emoji: item.emoji,
+                    icon_color: item.icon_color,
+                    tags,
+                });
                 (Some(item.title), meta)
             }
         };
@@ -234,6 +241,18 @@ fn with_file_tags(open: &OpenVault, mut page: Page) -> Result<Page, StorageError
 /// `bookmarks:get`.
 pub fn get(open: &OpenVault, id: String) -> Result<Option<BookmarkView>, StorageError> {
     Ok(open.vault.bookmarks().get(id)?.map(BookmarkView::from))
+}
+
+/// Every live bookmark id in position order, for sync reorder broadcasts.
+pub fn ordered_ids(open: &OpenVault) -> Result<Vec<String>, StorageError> {
+    let page = open.vault.bookmarks().page(PageQuery {
+        item_type: None,
+        sort_by: SortBy::Position,
+        descending: false,
+        limit: u32::MAX,
+        offset: 0,
+    })?;
+    Ok(page.bookmarks.into_iter().map(|(row, _)| row.id).collect())
 }
 
 /// `bookmarks:get-by-item`.

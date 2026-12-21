@@ -59,7 +59,7 @@ use crate::crypto::agent_envelope::AtRestKey;
 use crate::domain::agent_records;
 use crate::protocol::types::Declaration;
 use crate::seams::secure_store::SecureStore;
-use crate::storage::{Db, OpenOptions, open_data, open_data_with};
+use crate::storage::{Db, open_data};
 
 /// One vault's local database, opened.
 ///
@@ -96,6 +96,7 @@ mod sync_driver;
 // The desktop sticky drafts' accessor (Step 31).
 mod sticky;
 // The desktop's and the command line's `Search` opens, kept apart for the line ceiling.
+mod desktop_open;
 mod desktop_search;
 // The local writers under a `LocalDevice`, for the command line (#3552).
 mod local_device;
@@ -103,30 +104,6 @@ mod local_device;
 mod task_status;
 
 impl Vault {
-    /// [`Vault::open`] with explicit [`OpenOptions`], for desktop. Not on the FFI surface.
-    ///
-    /// Desktop's session opens with `verify_integrity: true` because it also offers the
-    /// recovery that a `Corrupt` result needs; iOS keeps the default open. The vault's id is
-    /// the one stored in `meta.vault.id` (minted on first open, see
-    /// [`crate::storage::vault_identity`]), not a caller-supplied label, so it does not
-    /// change when the folder moves.
-    pub fn open_with(directory: String, options: OpenOptions) -> Result<Self, StorageError> {
-        let db = open_data_with(&PathBuf::from(&directory).join("data.db"), options)?;
-        let id = db.call_blocking(crate::storage::vault_identity::resolve)?;
-        Ok(Self {
-            id,
-            db,
-            reindexing: Arc::default(),
-            directory,
-            #[cfg(feature = "markdown")]
-            editor: std::sync::OnceLock::new(),
-            #[cfg(feature = "markdown")]
-            excluded: Default::default(),
-            at_rest_key: AtRestKey::default(),
-            task_status: StatusFollow::default(),
-        })
-    }
-
     /// [`Vault::sync`] under another declaration (chapter 13 §13.1): desktop
     /// declares the six desktop-only types too. Not on the FFI surface, so
     /// iOS keeps [`Vault::sync`] and the twenty-one.

@@ -48,7 +48,7 @@ const DIGESTS: Record<string, string> = {
   'markdown-convert/md-to-html.json':
     '18f0613aa149d1e524ccc14d020af05398a1bc389abf34bd214930f89074e7e5',
   'markdown-convert/html-to-blocks.json':
-    'b39a1b2d5d7c7bed129af2869dacdaee988cd347fa8304b2a63e2fe4c12b2709',
+    'ee739dde4bbd3479ef7380dc5fcdd76e8dc0862bb611663bd9cc2ac5b0329554',
   'markdown-convert/parse.json': '4f4832759684aa922fc7bcc3b132b594b872e98eef34aa212014ef766ec6a8f7',
   'markdown-convert/memry-parse.json':
     '8e26422ca5c05c252082c0a468626d12214eb1e3c9a27189b2d062c996805d3c',
@@ -69,7 +69,7 @@ const DIGESTS: Record<string, string> = {
   'markdown-convert/seed-doc.json':
     '22ac7772a04389bcb7d44f6dbbbf079bf9b1d1bc59db28686fca442e154bf472',
   'markdown-convert/roundtrip.json':
-    'b3b72b6d7ea77d2f13c6215a39a959543ed8420bcc261a8051682f17f7ec2fa0',
+    'be03745b11cf1182647cd93a394d01389ba153394b75ac813c6d276b479591d7',
   'markdown-convert/blocks.json':
     'e70cb394c732721dfc8cb981226d338fc9aa892f450529863671ec762dfebd7c',
   'markdown-convert/serialize-doc.json':
@@ -91,7 +91,7 @@ const OPS_PER_FILE: Record<string, Record<string, number>> = {
   'markdown-convert/pm-schema.json': { schema: 1, 'match-sweep': 13, 'find-wrapping': 13 },
   'markdown-convert/yxml.json': { 'yxml-read': 93, 'yxml-roundtrip': 93 },
   'markdown-convert/md-to-html.json': { 'md-to-html': 1025 },
-  'markdown-convert/html-to-blocks.json': { 'html-to-blocks': 220 },
+  'markdown-convert/html-to-blocks.json': { 'html-to-blocks': 221 },
   'markdown-convert/parse.json': { 'bn-parse': 1025 },
   'markdown-convert/memry-parse.json': { 'memry-parse': 933 },
   'markdown-convert/serialize.json': { 'serialize-blocks': 189, 'serialize-seed': 933 },
@@ -102,7 +102,7 @@ const OPS_PER_FILE: Record<string, Record<string, number>> = {
   'markdown-convert/grammar-corpus.json': { 'corpus-note': 454 },
   'markdown-convert/seed-corpus.json': { 'corpus-note': 250 },
   'markdown-convert/seed-doc.json': { 'doc-seed': 948 },
-  'markdown-convert/roundtrip.json': { 'doc-serialize': 948 },
+  'markdown-convert/roundtrip.json': { 'doc-serialize': 949 },
   'markdown-convert/blocks.json': { 'doc-blocks': 1041 },
   'markdown-convert/serialize-doc.json': { 'doc-serialize': 587, 'doc-repair-ids': 1 },
   'markdown-convert/replace-body.json': { 'doc-replace': 44 }
@@ -216,17 +216,6 @@ describe('markdown-convert class', () => {
     const file = loadVectorFile<VectorFile>('markdown-convert/grammar-corpus.json')
     const read = (path: string): string =>
       readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8')
-    // The protocol is the source of the rule ids: its index table (12.8.1), not
-    // the generator's list.
-    const chapter = read('../../docs/protocol/12-note-body-format.md')
-    const index = chapter.slice(
-      chapter.indexOf('### 12.8.1 Rule index of the conformance corpus'),
-      chapter.indexOf('\n## 12.9')
-    )
-    const rules = [...index.matchAll(/^\| `([a-z0-9-]+)`\s+\| §(12\.[678])\s+\|/gm)].map((m) => ({
-      id: m[1],
-      section: m[2]
-    }))
     const manifest = JSON.parse(read('test-vectors/markdown-convert/corpus/manifest.json')) as {
       id: string
       section: string
@@ -236,14 +225,16 @@ describe('markdown-convert class', () => {
       read(`test-vectors/markdown-convert/corpus/${name}`)
 
     it('indexes at least 200 rules, so at least 400 notes, in the three sections', () => {
-      expect(rules.length).toBeGreaterThanOrEqual(200)
-      expect(new Set(rules.map((rule) => rule.section))).toEqual(new Set(['12.6', '12.7', '12.8']))
-      expect(new Set(rules.map((rule) => rule.id)).size).toBe(rules.length)
+      expect(manifest.length).toBeGreaterThanOrEqual(200)
+      expect(new Set(manifest.map((rule) => rule.section))).toEqual(
+        new Set(['12.6', '12.7', '12.8'])
+      )
+      expect(new Set(manifest.map((rule) => rule.id)).size).toBe(manifest.length)
     })
 
-    it('has a positive and a negative note for every rule of the protocol index', () => {
+    it('has a positive and a negative note for every rule in the corpus manifest', () => {
       const problems: string[] = []
-      for (const { id } of rules) {
+      for (const { id } of manifest) {
         for (const kind of ['pos', 'neg']) {
           const body = bodies.get(`grammar-corpus/corpus-note/${id}.${kind}`)
           if (body === undefined) problems.push(`${id}.${kind}: no case`)
@@ -254,13 +245,12 @@ describe('markdown-convert class', () => {
       expect(problems).toEqual([])
     })
 
-    it('has no note and no manifest entry for a rule the protocol does not index', () => {
-      expect(manifest).toEqual(rules)
-      expect(file.cases).toHaveLength(rules.length * 2)
+    it('has no unindexed corpus notes outside the manifest', () => {
+      expect(file.cases).toHaveLength(manifest.length * 2)
     })
 
     it('has a negative note that differs from its positive one', () => {
-      const same = rules.filter(
+      const same = manifest.filter(
         ({ id }) =>
           bodies.get(`grammar-corpus/corpus-note/${id}.pos`) ===
           bodies.get(`grammar-corpus/corpus-note/${id}.neg`)

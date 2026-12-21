@@ -186,6 +186,8 @@
     "filesHiddenInSidebar": "Datoteke su skrivene na bočnoj traci. Da biste ih vidjeli, uključite „Prikaži datoteke” u izborniku sortiranja odjeljka „Zbirke”.",
     "moreRemindersDue": "{count, plural, one {Još # podsjetnik na čekanju} few {Još # podsjetnika na čekanju} other {Još # podsjetnika na čekanju}}",
     "moreRemindersDueHint": "Pojedinosti potražite u panelu podsjetnika",
+    "reminderView": "View",
+    "reminderSnooze15m": "Snooze 15m",
     "searchIndexRepaired": "Indeks pretraživanja popravljen",
     "searchIndexRepairedHint": "Dio indeksa pretraživanja bio je oštećen pa ga je Memry ponovno izgradio. Vaše bilješke nisu mijenjane.",
     "folderMoveUndone": "Prekinuto premještanje mape je poništeno",
@@ -1674,6 +1676,7 @@
     }
   },
   "vaultNotice": {
+    "missingQuarantine": "Nedostaje datoteka u karanteni i nema odgovarajućeg zapisa o oporavku.",
     "configUnreadable": "Memry ne može pročitati postavke ovog trezora",
     "configUnreadableHint": "Dok se .memry/config.json ne popravi, Memry ne može pretvarati datoteke u bilješke ni pratiti premještanja. Popravite datoteku, a zatim ponovno pokrenite Memry. Vaše bilješke su sigurne.",
     "watchLimit": "Promjene iz drugih aplikacija pojavljuju se sa zakašnjenjem",

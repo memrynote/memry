@@ -1,8 +1,12 @@
 //! The CalDAV pull applied for the desktop shell, which also needs the Memry events a remote delete
-//! removed (`applyProviderDelete`'s `emitCalendarChanged({ entityType: 'calendar_event' })`). Not
-//! exported: the phone keeps `caldav_apply_pull`.
+//! removed (`applyProviderDelete`'s `emitCalendarChanged({ entityType: 'calendar_event' })`), and
+//! its push plan with what the plan dropped. Not exported: the phone keeps `caldav_apply_pull`
+//! and `push_plan`.
 
-use super::CalendarCaldavObject;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+
+use super::{CalendarCaldavObject, CalendarPushPlan};
 use crate::api::calendar::VaultCalendar;
 use crate::api::calendar_providers::CalendarFeedZones;
 use crate::api::errors::StorageError;
@@ -55,5 +59,21 @@ impl VaultCalendar {
                 now,
             )
         })
+    }
+
+    /// [`Self::push_plan`] for the desktop CalDAV drain, which also logs how many overrides the
+    /// plan dropped from a series' object because its master no longer has their occurrence.
+    pub fn caldav_push_plan(
+        &self,
+        source_type: String,
+        source_id: String,
+        held: Vec<String>,
+        zones: CalendarFeedZones,
+        base: Option<CalendarCaldavObject>,
+    ) -> Result<(CalendarPushPlan, usize), StorageError> {
+        let dropped = Arc::new(AtomicUsize::new(0));
+        let target = super::target(source_type, source_id);
+        let plan = self.plan_push(target, held, zones, base, false, Arc::clone(&dropped))?;
+        Ok((plan, dropped.load(Ordering::Relaxed)))
     }
 }

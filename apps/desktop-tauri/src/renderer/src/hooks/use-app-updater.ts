@@ -88,6 +88,15 @@ function publishState(state: AppUpdateState): void {
   emit({ state: withOverride(state), isLoading: false, error: null })
 }
 
+// State events own the snapshot. A reply still goes to its caller, but must not
+// replace a state that arrived while the command was in flight.
+async function invokeWithSnapshot(invoke: () => Promise<AppUpdateState>): Promise<AppUpdateState> {
+  const before = baseState
+  const reply = await invoke()
+  if (baseState === before) publishState(reply)
+  return reply
+}
+
 function publishError(message: string): void {
   emit({ ...snapshot, isLoading: false, error: message })
 }
@@ -252,9 +261,7 @@ export function useAppUpdater(): UseAppUpdaterResult {
 
   const checkForUpdates = useCallback(async (): Promise<AppUpdateState> => {
     try {
-      const nextState = await commands.updaterCheckForUpdates()
-      publishState(nextState)
-      return nextState
+      return await invokeWithSnapshot(() => commands.updaterCheckForUpdates())
     } catch (err) {
       const message = extractErrorMessage(
         err,
@@ -267,9 +274,7 @@ export function useAppUpdater(): UseAppUpdaterResult {
 
   const downloadUpdate = useCallback(async (): Promise<AppUpdateState> => {
     try {
-      const nextState = await commands.updaterDownloadUpdate()
-      publishState(nextState)
-      return nextState
+      return await invokeWithSnapshot(() => commands.updaterDownloadUpdate())
     } catch (err) {
       const message = extractErrorMessage(
         err,
@@ -297,9 +302,7 @@ export function useAppUpdater(): UseAppUpdaterResult {
 
   const skipVersion = useCallback(async (version: string): Promise<AppUpdateState> => {
     try {
-      const nextState = await commands.updaterSkipVersion(version)
-      publishState(nextState)
-      return nextState
+      return await invokeWithSnapshot(() => commands.updaterSkipVersion(version))
     } catch (err) {
       const message = extractErrorMessage(
         err,
@@ -312,9 +315,7 @@ export function useAppUpdater(): UseAppUpdaterResult {
 
   const setAutoDownload = useCallback(async (enabled: boolean): Promise<AppUpdateState> => {
     try {
-      const nextState = await commands.updaterSetAutoDownload(enabled)
-      publishState(nextState)
-      return nextState
+      return await invokeWithSnapshot(() => commands.updaterSetAutoDownload(enabled))
     } catch (err) {
       const message = extractErrorMessage(
         err,
@@ -327,9 +328,7 @@ export function useAppUpdater(): UseAppUpdaterResult {
 
   const setAutoCheck = useCallback(async (enabled: boolean): Promise<AppUpdateState> => {
     try {
-      const nextState = await commands.updaterSetAutoCheck(enabled)
-      publishState(nextState)
-      return nextState
+      return await invokeWithSnapshot(() => commands.updaterSetAutoCheck(enabled))
     } catch (err) {
       const message = extractErrorMessage(
         err,

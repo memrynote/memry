@@ -8,6 +8,7 @@
 //! `run_first_launch`; an e2e build can script one with `MEMRY_E2E_MIGRATION`
 //! (`crate::e2e::migration`).
 
+mod completion;
 pub mod electron;
 pub mod local_storage;
 pub mod status;
@@ -18,7 +19,7 @@ use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 use memry_desktop::electron_import::orchestrator::RunError;
 use memry_desktop::electron_import::progress::{ProgressSink, ProgressUpdate};
-use memry_desktop::electron_import::report::{REPORT_FILE, VaultStatus, VerificationReport};
+use memry_desktop::electron_import::report::REPORT_FILE;
 use memry_desktop::electron_import::secrets_import::SecretsMode;
 use memry_desktop::i18n::{self, Arg, Args};
 use memry_desktop::locale::LocaleService;
@@ -28,7 +29,7 @@ use memry_desktop::telemetry::events::TelemetryEvent;
 use memry_desktop::telemetry::logship;
 use memry_desktop::telemetry::service::{FlushReason, Service};
 use tauri::{AppHandle, Manager, Wry};
-use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
+use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 
 use crate::commands::error::{CommandError, ErrorKind};
 use crate::startup::{self, Stage};
@@ -365,7 +366,7 @@ fn resume_on_main_thread(app: AppHandle<Wry>, backup: PathBuf) -> impl Fn() + Se
 fn resume(app: &AppHandle<Wry>, backup: &Path) {
     let locale = relocalize(app);
     let report = app.state::<AppPaths>().data_dir.join(REPORT_FILE);
-    let body = completed_body(locale, &report, backup);
+    let completion::Completion { body, show_report } = completion::message(locale, &report, backup);
     let result = startup::resume_boot(app);
     let preboot = app.get_webview_window(&WindowKind::Preboot.label(0));
     if let Err(failure) = result {
@@ -380,48 +381,27 @@ fn resume(app: &AppHandle<Wry>, backup: &Path) {
         if let Some(window) = preboot {
             let _ = window.close();
         }
-        tell(&shown, locale, "system:migration.completed.title", &body);
+        let title = "system:migration.completed.title";
+        if show_report {
+            let details = i18n::t(locale, "system:migration.showDetails", &Args::new());
+            let close = i18n::t(locale, "menu:window.close", &Args::new());
+            let dialog = migration_dialog(&shown, locale, title, &body, MessageDialogKind::Warning)
+                .buttons(MessageDialogButtons::OkCancelCustom(details, close));
+            dialog.show(move |open_report| {
+                if open_report
+                    && let Err(error) = crate::commands::migration::migration_open_report(shown)
+                {
+                    tracing::warn!(
+                        scope = "Migration",
+                        code = error.code,
+                        "report not revealed"
+                    );
+                }
+            });
+        } else {
+            tell(&shown, locale, title, &body);
+        }
     });
-}
-
-/// The completion message: everything moved, unless the run's `report` holds a vault it kept
-/// ([`VaultStatus::Kept`]: an earlier import this app opened since, then written by the previous
-/// app). Those are named, with the section's `detail` in the user's language: the previous app's
-/// later changes to them did not move.
-fn completed_body(locale: &str, report: &Path, backup: &Path) -> String {
-    let kept = kept_vaults(report);
-    let mut args = path_args(backup);
-    if kept.is_empty() {
-        return i18n::t(locale, "system:migration.completed.body", &args);
-    }
-    let count = i64::try_from(kept.len()).unwrap_or(i64::MAX);
-    args.insert("count".to_owned(), Arg::from(count));
-    args.insert("vaults".to_owned(), Arg::from(kept.join("\n").as_str()));
-    i18n::t(locale, "system:migration.completedKept.body", &args)
-}
-
-/// The paths of the report's kept vaults. A run that read no profile writes no report.
-fn kept_vaults(report: &Path) -> Vec<String> {
-    let bytes = match std::fs::read(report) {
-        Ok(bytes) => bytes,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Vec::new(),
-        Err(error) => {
-            tracing::warn!(scope = "Migration", "import report not read: {error}");
-            return Vec::new();
-        }
-    };
-    match VerificationReport::parse(&bytes) {
-        Ok(parsed) => parsed
-            .vaults
-            .into_iter()
-            .filter(|vault| vault.status == VaultStatus::Kept)
-            .map(|vault| vault.path)
-            .collect(),
-        Err(error) => {
-            tracing::warn!(scope = "Migration", "import report not read: {error}");
-            Vec::new()
-        }
-    }
 }
 
 fn path_args(backup: &Path) -> Args {
@@ -461,16 +441,27 @@ fn locale_after_import(
 /// On macOS it is a sheet of the main window: without a parent, rfd picks the app's first
 /// window, which can be a hidden one, and nobody sees the message.
 fn tell(app: &AppHandle<Wry>, locale: &str, title: &str, body: &str) {
+    migration_dialog(app, locale, title, body, MessageDialogKind::Info)
+        .show(|_| tracing::info!(scope = "Migration", "message closed"));
+    tracing::info!(scope = "Migration", title, "message shown");
+}
+
+fn migration_dialog(
+    app: &AppHandle<Wry>,
+    locale: &str,
+    title: &str,
+    body: &str,
+    kind: MessageDialogKind,
+) -> tauri_plugin_dialog::MessageDialogBuilder<Wry> {
     let mut dialog = app
         .dialog()
         .message(body)
         .title(i18n::t(locale, title, &Args::new()))
-        .kind(MessageDialogKind::Info);
+        .kind(kind);
     if let Some(main) = app.get_webview_window(&WindowKind::Main.label(0)) {
         dialog = dialog.parent(&main);
     }
-    dialog.show(|_| tracing::info!(scope = "Migration", "message closed"));
-    tracing::info!(scope = "Migration", title, "message shown");
+    dialog
 }
 
 /// `memryMigration.update(status)` on the migration page. `<` is escaped, so no string closes
@@ -492,5 +483,7 @@ fn show_on_page(app: &AppHandle<Wry>, status: &MigrationStatus) {
     }
 }
 
+#[cfg(test)]
+mod completion_notice_tests;
 #[cfg(test)]
 mod tests;

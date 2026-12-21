@@ -95,6 +95,7 @@ pub mod sticky_draft;
 pub mod tag_admin;
 pub mod tag_body_rename;
 pub mod tag_categories;
+pub(crate) mod tag_definition_merge;
 pub mod tag_fields;
 pub mod tag_identity;
 pub mod tag_mint;

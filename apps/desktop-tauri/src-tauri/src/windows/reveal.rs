@@ -81,6 +81,10 @@ fn elapsed_ms(origin: Instant) -> u64 {
 
 /// Shows the main window once.
 pub fn show(app: &AppHandle<Wry>, reason: RevealReason) {
+    super::close::activate(app, move |app| reveal_once(app, reason));
+}
+
+fn reveal_once(app: &AppHandle<Wry>, reason: RevealReason) {
     let reveal = state(app);
     if reveal.shown.swap(true, Ordering::SeqCst) {
         return;

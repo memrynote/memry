@@ -109,6 +109,7 @@ impl GoogleSync {
         }
         let mut keep_remote = Map::new();
         if let Some(posted) = posted {
+            let zones = self.zones(pass, item).await?;
             let (writer, t, id, text, posted) = (
                 pass.calendar.clone(),
                 item.source_type.clone(),
@@ -117,7 +118,8 @@ impl GoogleSync {
                 posted.to_string(),
             );
             let merged =
-                blocking(move || writer.google_merge_conflict(t, id, text, Some(posted))).await??;
+                blocking(move || writer.google_merge_conflict(t, id, text, Some(posted), zones))
+                    .await??;
             self.event_changed(item);
             // Cancelled in Google meanwhile: the item took the delete and left the queue.
             let Some(stamp) = merged.queued_at else {

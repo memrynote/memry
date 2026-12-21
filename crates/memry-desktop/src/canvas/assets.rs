@@ -172,13 +172,25 @@ pub fn with_sidecar(
     let Ok(Value::Object(mut parsed)) = serde_json::from_str::<Value>(scene) else {
         return Ok(scene.to_owned());
     };
-    let shown = shown_hashes(&parsed);
-    let descriptors: Vec<_> = rows(conn, canvas_id)?
-        .into_iter()
-        .filter(|row| shown.contains(&row.content_hash))
-        .collect();
+    let descriptors = descriptors_for_scene(conn, canvas_id, &parsed)?;
     parsed.insert(SIDECAR_KEY.to_owned(), serde_json::json!(descriptors));
     canonical_scene(&Value::Object(parsed).to_string())
+}
+
+/// The descriptors for the canvas assets referenced by an already-parsed scene map.
+pub(super) fn descriptors_for_scene(
+    conn: &Connection,
+    canvas_id: &str,
+    scene: &serde_json::Map<String, Value>,
+) -> Result<Vec<MemryAssetDescriptor>, StorageError> {
+    let shown = shown_hashes(scene);
+    if shown.is_empty() {
+        return Ok(Vec::new());
+    }
+    Ok(rows(conn, canvas_id)?
+        .into_iter()
+        .filter(|row| shown.contains(&row.content_hash))
+        .collect())
 }
 
 /// `extractSceneFileRefs` + `contentHashFromRef`: the content hash of each `files` entry whose

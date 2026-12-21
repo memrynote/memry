@@ -223,6 +223,7 @@ mod tests {
             title: None,
             folder: None,
             icon: None,
+            icon_color: None,
             owner_note_id: None,
             created_at: 0,
             updated_at: 0,

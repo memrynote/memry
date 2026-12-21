@@ -162,6 +162,7 @@
   },
   "googleCalendar": {
     "requestRejected": "Google heeft dit item geweigerd. Controleer de datum en tijd en probeer het opnieuw.",
+    "calendarReadOnly": "Deze Google-agenda is alleen-lezen voor je account, dus Google heeft de wijziging niet overgenomen.",
     "connectFailed": "Kan geen verbinding maken met Google Calendar. Probeer het zo meteen opnieuw.",
     "reconnectNeeded": "Je verbinding met Google Calendar is verlopen. Verbreek de verbinding en maak opnieuw verbinding.",
     "misconfigured": "Google Calendar is niet juist geconfigureerd. Neem contact op met support als dit blijft gebeuren.",
@@ -260,7 +261,9 @@
     "trashUnavailable": "Deze map kon niet naar de prullenbak worden verplaatst. Wat er nog in zit, is niet verwijderd.",
     "deleteCaseTwins": "Deze map en een map met dezelfde naam die anders is gespeld, bijvoorbeeld met andere hoofdletters en kleine letters, zijn op de schijf één map, dus als je hem verwijdert, worden de notities in beide verwijderd. Verwijder in plaats daarvan de notities die je niet nodig hebt een voor een.",
     "deleteWindowsName": "De naam van deze map eindigt op een punt of een spatie, die Windows negeert, dus als je hem verwijdert, kan er ook een andere map worden verwijderd. Verwijder in plaats daarvan de notities erin een voor een.",
-    "setConfigFailed": "Kan de mapinstellingen niet opslaan"
+    "setConfigFailed": "Kan de mapinstellingen niet opslaan",
+    "recoveryUnresolved": "Deze map kon niet op de herstellocatie worden geverifieerd. Er is niets verwijderd.",
+    "recoveryExpired": "Deze bevestiging voor mapherstel is niet langer geldig. Probeer de map opnieuw te verwijderen."
   },
   "folderView": {
     "setConfigFailed": "Kan de configuratie niet opslaan",

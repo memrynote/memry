@@ -162,6 +162,7 @@
   },
   "googleCalendar": {
     "requestRejected": "Google ha rechazado este elemento. Comprueba su fecha y hora y vuelve a intentarlo.",
+    "calendarReadOnly": "Este calendario de Google es de solo lectura para tu cuenta, así que Google no aceptó el cambio.",
     "connectFailed": "No se pudo conectar con Google Calendar. Inténtalo de nuevo en un momento.",
     "reconnectNeeded": "Tu conexión con Google Calendar ha caducado. Desconéctala y vuelve a conectarla.",
     "misconfigured": "Google Calendar no está configurado correctamente. Contacta con soporte si esto sigue ocurriendo.",
@@ -260,7 +261,9 @@
     "trashUnavailable": "No se pudo mover esta carpeta a la papelera. Lo que aún contiene no se eliminó.",
     "deleteCaseTwins": "Esta carpeta y otra con el mismo nombre escrito de otra forma, por ejemplo con otras mayúsculas y minúsculas, son una sola carpeta en el disco, así que eliminarla eliminaría las notas de ambas. Elimina una a una las notas que no necesites.",
     "deleteWindowsName": "El nombre de esta carpeta termina en un punto o un espacio, que Windows ignora, así que eliminarla podría eliminar también otra carpeta. Elimina una a una las notas que contiene.",
-    "setConfigFailed": "No se pudo guardar la configuración de la carpeta"
+    "setConfigFailed": "No se pudo guardar la configuración de la carpeta",
+    "recoveryUnresolved": "No se pudo verificar esta carpeta en su ubicación de recuperación. No se eliminó nada.",
+    "recoveryExpired": "Esta confirmación de recuperación de carpeta ya no es válida. Intenta eliminar la carpeta de nuevo."
   },
   "folderView": {
     "setConfigFailed": "No se pudo guardar la configuración",

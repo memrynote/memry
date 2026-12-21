@@ -81,6 +81,7 @@ fn run(
                 title: nullable(parsed, "title"),
                 folder: nullable(parsed, "folder"),
                 icon: nullable(parsed, "icon"),
+                icon_color: nullable(parsed, "icon-color"),
                 scene,
                 owner_note_id: None,
             };

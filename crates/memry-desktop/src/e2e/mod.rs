@@ -10,11 +10,10 @@ pub mod control;
 pub mod crdt_body;
 pub mod debug;
 pub mod dialog_queue;
-mod gate;
 #[cfg(any(test, feature = "e2e"))]
 pub mod pdf_inspect;
 pub mod sync_pull;
 #[cfg(feature = "e2e")]
 pub mod vault;
 
-pub use gate::{E2E_VAR, E2eGate};
+pub use crate::launch_env::{E2E_VAR, E2eGate};

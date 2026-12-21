@@ -56,7 +56,16 @@
       "task": "การเตือนงาน",
       "fallback": "การเตือนครบกำหนด",
       "default": "การเตือน",
-      "due": "ครบกำหนด {date}"
+      "due": "ครบกำหนด {date}",
+      "testTitle": "Test reminder",
+      "testBody": "This is a test — your reminder notifications will look like this."
+    },
+    "calendarAlert": {
+      "startingNow": "Starting now",
+      "startsInMinutes": "Starts in {minutes, plural, one {# minute} other {# minutes}}",
+      "startsInHours": "Starts in {hours, plural, one {# hour} other {# hours}}",
+      "startsInDays": "Starts in {days, plural, one {# day} other {# days}}",
+      "allDay": "All-day event"
     }
   },
   "error": {
@@ -143,6 +152,14 @@
     },
     "completedKept": {
       "body": "โน้ต การตั้งค่า และการลงชื่อเข้าใช้ของคุณอยู่ใน MemryNote เวอร์ชันนี้แล้ว ข้อมูลของแอปเดิมยังอยู่ครบที่ {path}\n\n{count, plural, other {คลังข้อมูลต่อไปนี้เก็บสำเนาที่ย้ายไว้ก่อนหน้า เพราะ MemryNote เปิดไปแล้ว:}}\n{vaults}\n\nการเปลี่ยนแปลงที่ทำในแอป MemryNote เดิมหลังจากนั้นไม่ได้ถูกย้าย การเปลี่ยนแปลงยังอยู่ที่นั่น ให้ทำอีกครั้งใน MemryNote"
+    },
+    "completedPartial": {
+      "omitted": "ข้อมูลบางส่วนในหมวดหมู่ต่อไปนี้ไม่ถูกนำเข้า:\n{categories}",
+      "held": "นำเข้าแคนวาสบางรายการแล้ว แต่มีขนาดใหญ่เกินกว่าจะซิงค์ได้",
+      "metadata": "ข้อมูลเมตา",
+      "calendar": "ปฏิทิน",
+      "navigation": "การนำทาง",
+      "settings": "การตั้งค่า"
     },
     "notice": {
       "title": "การเปลี่ยนแปลงในแอปเดิม",

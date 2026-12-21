@@ -48,15 +48,37 @@ pub fn attachment_files(ctx: &mut TableCtx<'_>) -> Result<TableStats, ImportErro
             })
         },
     )?;
-    let read = rows.len();
-    let rows: Vec<_> = rows
-        .into_iter()
-        .filter(|r| r.path == COUNTED_EMPTY || is_plain_relative(&r.path))
-        .collect();
-    ctx.writer.put_attachment_files(&rows)?;
-    let mut stats = written(rows.len());
-    drop_count(&mut stats, "attachmentFilesOutsideVault", read - rows.len());
+    let live_days: HashSet<String> = read(
+        ctx,
+        "SELECT rowid, id FROM note_metadata WHERE journal_date IS NOT NULL",
+        |row, _| read_source_id(row, SourceDb::Data, "note_metadata", "id"),
+    )?
+    .into_iter()
+    .collect();
+    let (mut outside, mut without_day) = (0, 0);
+    let mut kept = Vec::with_capacity(rows.len());
+    for row in rows {
+        if row.path != COUNTED_EMPTY && !is_plain_relative(&row.path) {
+            outside += 1;
+            continue;
+        }
+        if is_journal_day_id(&row.note_id) && !live_days.contains(&row.note_id) {
+            without_day += 1;
+            continue;
+        }
+        kept.push(row);
+    }
+    ctx.writer.put_attachment_files(&kept)?;
+    let mut stats = written(kept.len());
+    drop_count(&mut stats, "attachmentFilesOutsideVault", outside);
+    drop_count(&mut stats, "attachmentFilesWithoutJournalDay", without_day);
     Ok(stats)
+}
+
+fn is_journal_day_id(note_id: &str) -> bool {
+    note_id
+        .strip_prefix('j')
+        .is_some_and(|date| memry_core::domain::journal::valid_date(date).is_ok())
 }
 
 pub fn attachment_upload_queue(ctx: &mut TableCtx<'_>) -> Result<TableStats, ImportError> {

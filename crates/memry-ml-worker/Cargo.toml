@@ -23,7 +23,7 @@ memry-ml = { path = "../memry-ml", optional = true }
 libc = "0.2"
 
 [target.'cfg(windows)'.dependencies]
-windows = { version = "0.62.2", features = ["Win32_Foundation", "Win32_Security", "Win32_System_JobObjects", "Win32_System_LibraryLoader", "Win32_System_Threading"] }
+windows = { version = "0.62.2", features = ["Win32_Foundation", "Win32_Security", "Win32_Security_Authorization", "Win32_Security_Isolation", "Win32_Storage_FileSystem", "Win32_System_JobObjects", "Win32_System_LibraryLoader", "Win32_System_Pipes", "Win32_System_Threading"] }
 
 [features]
 default = ["native"]
@@ -58,6 +58,15 @@ path = "src/bin/stub.rs"
 test = false
 doc = false
 
+# Test-only binary that applies the exact same PDF worker OS sandbox and attempts forbidden
+# filesystem, network, and process-spawn operations so `tests/pdf_sandbox.rs` can assert OS-level
+# denial. Never bundled.
+[[bin]]
+name = "memry-ml-worker-sandbox-probe"
+path = "src/bin/sandbox_probe.rs"
+test = false
+doc = false
+
 [[test]]
 name = "frame"
 path = "tests/frame.rs"
@@ -74,6 +83,11 @@ path = "tests/embed_worker.rs"
 name = "pdf"
 path = "tests/pdf.rs"
 required-features = ["pdf", "ocr"]
+
+[[test]]
+name = "pdf_sandbox"
+path = "tests/pdf_sandbox.rs"
+required-features = ["pdf"]
 
 [[test]]
 name = "embed"

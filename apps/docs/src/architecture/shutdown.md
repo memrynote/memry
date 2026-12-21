@@ -24,7 +24,7 @@ Every way to quit runs the same ordered sequence under one shared budget of 8 se
 | `close-vault`            | Closes the vault and its databases                                                     |
 | `flush-telemetry`        | Sends queued telemetry for at most 1 second                                            |
 
-A step that nobody registered is skipped. The names are a contract: they become the crash-marker step and the telemetry code `SHUTDOWN_TIMEOUT_<STEP>`. The code is in `crates/memry-desktop/src/shell/shutdown/`.
+A step that nobody registered is skipped. The names are a contract: they become the crash-marker step and the telemetry code `SHUTDOWN_TIMEOUT_<STEP>`. The code is in `crates/memry-desktop-kernel/src/shell/shutdown/`.
 
 ## What starts it
 

@@ -364,7 +364,7 @@ describe('ProjectOverviewNote', () => {
       )
 
       await act(async () => {
-        await registeredFlush('project-overview:n1')()
+        await expect(registeredFlush('project-overview:n1')()).rejects.toThrow('The file changed')
       })
       expect(mocks.notesUpdate).toHaveBeenCalledTimes(2)
       expect(saves().at(-1)).toEqual({ id: 'n1', content: '# Changed' })

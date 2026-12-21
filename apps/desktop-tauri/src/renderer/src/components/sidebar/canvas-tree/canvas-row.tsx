@@ -51,8 +51,57 @@ import { CanvasRowNameInput, type CanvasRowEdit } from './canvas-row-name-input'
 import { canvasTabData } from '@/lib/sidebar-tab-data'
 import { setTabDragData } from '@/lib/drag-mime'
 import { useOpenTarget } from '@/hooks/use-open-target'
+import { isF2RenameEvent } from '@/lib/inline-rename-focus'
 
 const CANVAS_ICON_SPACER = <div className="h-4 w-4" />
+
+interface CanvasRowIconProps {
+  canvas: CanvasSummary
+  unreadable: boolean
+  ariaLabel: string
+  pickerOpen: boolean
+  onPickerOpenChange: (open: boolean) => void
+  onSetIcon: (canvas: CanvasSummary, icon: string | null) => void
+  onSetIconColor?: (canvas: CanvasSummary, iconColor: string | null) => void
+}
+
+function CanvasRowIcon({
+  canvas,
+  unreadable,
+  ariaLabel,
+  pickerOpen,
+  onPickerOpenChange,
+  onSetIcon,
+  onSetIconColor
+}: CanvasRowIconProps): React.JSX.Element {
+  if (unreadable) {
+    return (
+      <span className="flex h-5 w-5 shrink-0 items-center justify-center">
+        <AlertTriangle className="h-4 w-4 text-destructive" aria-hidden="true" />
+      </span>
+    )
+  }
+  return (
+    <IconPickerButton
+      leading={CANVAS_ICON_SPACER}
+      hasIcon={!!canvas.icon}
+      onIconChange={(icon) => onSetIcon(canvas, icon)}
+      allowColor={Boolean(onSetIconColor)}
+      currentIcon={canvas.icon}
+      iconColor={canvas.iconColor}
+      onColorChange={onSetIconColor ? (color) => onSetIconColor(canvas, color) : undefined}
+      ariaLabel={ariaLabel}
+      pickerOpen={pickerOpen}
+      onPickerOpenChange={onPickerOpenChange}
+    >
+      {canvas.icon ? (
+        <NoteIconDisplay value={canvas.icon} badge iconColor={canvas.iconColor} />
+      ) : (
+        <PenTool className="h-4 w-4 text-sidebar-foreground" />
+      )}
+    </IconPickerButton>
+  )
+}
 
 export interface CanvasRowProps {
   canvas: CanvasSummary
@@ -76,6 +125,7 @@ export interface CanvasRowProps {
   onRename: (canvas: CanvasSummary) => void
   onDuplicate: (canvas: CanvasSummary) => void
   onSetIcon: (canvas: CanvasSummary, icon: string | null) => void
+  onSetIconColor?: (canvas: CanvasSummary, iconColor: string | null) => void
   onMove: (canvas: CanvasSummary, folder: string | null) => void
   onOpenExternal: (canvas: CanvasSummary) => void
   onRevealInFinder: (canvas: CanvasSummary) => void
@@ -96,6 +146,7 @@ export function CanvasRow({
   onRename,
   onDuplicate,
   onSetIcon,
+  onSetIconColor,
   onMove,
   onOpenExternal,
   onRevealInFinder,
@@ -260,7 +311,7 @@ export function CanvasRow({
    */
   const handleKeyDown = (event: React.KeyboardEvent): void => {
     if (event.defaultPrevented || menus.anyOpen || edit) return
-    if (event.key === 'F2') {
+    if (isF2RenameEvent(event)) {
       if (unreadable) return
       event.preventDefault()
       onRename(canvas)
@@ -296,26 +347,15 @@ export function CanvasRow({
           }}
           onDragEnd={onDragEnd}
         >
-          {unreadable ? (
-            <span className="flex h-5 w-5 shrink-0 items-center justify-center">
-              <AlertTriangle className="h-4 w-4 text-destructive" aria-hidden="true" />
-            </span>
-          ) : (
-            <IconPickerButton
-              leading={CANVAS_ICON_SPACER}
-              hasIcon={!!canvas.icon}
-              onIconChange={(icon) => onSetIcon(canvas, icon)}
-              ariaLabel={t('canvas.actions.setIcon')}
-              pickerOpen={menus.pickerOpen}
-              onPickerOpenChange={menus.setPickerOpen}
-            >
-              {canvas.icon ? (
-                <NoteIconDisplay value={canvas.icon} />
-              ) : (
-                <PenTool className="h-4 w-4 text-sidebar-foreground" />
-              )}
-            </IconPickerButton>
-          )}
+          <CanvasRowIcon
+            canvas={canvas}
+            unreadable={unreadable}
+            ariaLabel={t('canvas.actions.setIcon')}
+            pickerOpen={menus.pickerOpen}
+            onPickerOpenChange={menus.setPickerOpen}
+            onSetIcon={onSetIcon}
+            onSetIconColor={onSetIconColor}
+          />
 
           {/* The field REPLACES the label button rather than sitting inside it:
               an <input> nested in a <button> is invalid, and the button would

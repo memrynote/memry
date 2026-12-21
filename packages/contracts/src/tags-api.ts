@@ -26,6 +26,7 @@ export interface TagNoteItem {
   isPinned: boolean
   pinnedAt: string | null
   emoji?: string | null
+  iconColor?: string | null
 }
 
 export interface TagDetail {

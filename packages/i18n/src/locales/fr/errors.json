@@ -162,6 +162,7 @@
   },
   "googleCalendar": {
     "requestRejected": "Google a refusé cet élément. Vérifiez sa date et son heure, puis réessayez.",
+    "calendarReadOnly": "Ce calendrier Google est en lecture seule pour votre compte : Google n'a donc pas accepté la modification.",
     "connectFailed": "Impossible de se connecter à Google Calendar. Réessayez dans un instant.",
     "reconnectNeeded": "Votre connexion à Google Calendar a expiré. Déconnectez Google Calendar, puis connectez-le à nouveau.",
     "misconfigured": "Google Calendar n'est pas configuré correctement. Contactez l'assistance si cela se reproduit.",
@@ -260,7 +261,9 @@
     "trashUnavailable": "Ce dossier n'a pas pu être déplacé vers la corbeille. Ce qu'il contient encore n'a pas été supprimé.",
     "deleteCaseTwins": "Ce dossier et un dossier portant le même nom écrit autrement, par exemple avec une autre casse, ne forment qu’un seul dossier sur le disque, donc le supprimer supprimerait les notes des deux. Supprimez plutôt une à une les notes dont vous n’avez pas besoin.",
     "deleteWindowsName": "Le nom de ce dossier se termine par un point ou un espace, que Windows ignore, donc le supprimer pourrait aussi supprimer un autre dossier. Supprimez plutôt une à une les notes qu’il contient.",
-    "setConfigFailed": "Impossible d'enregistrer la configuration du dossier"
+    "setConfigFailed": "Impossible d'enregistrer la configuration du dossier",
+    "recoveryUnresolved": "Impossible de vérifier ce dossier à son emplacement de récupération. Rien n'a été supprimé.",
+    "recoveryExpired": "Cette confirmation de récupération de dossier n'est plus valide. Réessayez de supprimer le dossier."
   },
   "folderView": {
     "setConfigFailed": "Impossible d'enregistrer la configuration",

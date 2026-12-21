@@ -262,6 +262,7 @@ fn the_page_resolves_each_type_and_answers_orphans_unresolved() {
                 title: "Roadmap".to_owned(),
                 path: Some("notes/Roadmap.md".to_owned()),
                 emoji: Some("🌱".to_owned()),
+                icon_color: None,
                 tags: vec!["work".to_owned()],
             })
         );

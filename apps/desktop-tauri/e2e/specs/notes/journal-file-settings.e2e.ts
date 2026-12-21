@@ -4,7 +4,7 @@
 // `vault_update_config`, a folder the journal cannot live in is refused with a toast and the
 // field goes back, the preview names the file the next day lands in, and the default template
 // is the body a new day starts from. Moving the existing days is the vault's
-// (`memry-desktop/src/vault/config/settings.rs` `moved_for`); here no day file may be lost or
+// (`memry-desktop-kernel/src/vault/config/settings.rs` `moved_for`); here no day file may be lost or
 // doubled. Electron has no e2e for this section.
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join, relative } from 'node:path'

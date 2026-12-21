@@ -18,9 +18,9 @@
 //!   the next save writes a new document) where Electron reports it unreadable.
 //! - a scene that is not a JSON object is refused, not written as an empty board.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use memry_core::api::canvas::Canvases;
 use memry_core::api::errors::{AuthError, StorageError};
@@ -29,13 +29,13 @@ use memry_core::domain::canvas::file_format::{
 };
 use memry_core::domain::canvas::folder_paths::CanvasFolderError;
 use memry_core::domain::canvas::folders::{self, FolderWriteError};
+use memry_core::domain::canvas::scene_refs::{CanvasEntityEdge, CanvasEntityRef};
 use memry_core::domain::canvas::{
     self, Canvas, CanvasCopy, NewCanvas, SyncHold, canonical_scene, edges,
 };
 use memry_core::seams::secure_store::SecureStore;
 use memry_core::storage::Db;
 use rusqlite::Connection;
-use serde::{Deserialize, Serialize};
 
 use super::files::{self, FileRow};
 use super::reconcile::now_ms;
@@ -44,8 +44,10 @@ use super::scene_file::{
     list_canvas_files, portable_canvas_folder, read_canvas_file, resolve_canvas_file,
     write_canvas_file,
 };
+pub use super::views::{
+    CanvasCreateInput, CanvasSummaryView, CanvasUpdateInput, CanvasView, Update, Written,
+};
 use crate::session::OpenVault;
-use crate::templates::present;
 use crate::vault::layout::CANVAS_FILE_EXT;
 
 /// Sends a file or folder to the OS trash ([`crate::vault::trash::move_to_trash`]).
@@ -68,110 +70,6 @@ pub enum CanvasError {
     ChangedUnreadable,
 }
 
-/// `CanvasSummary`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, specta::Type)]
-#[serde(rename_all = "camelCase")]
-pub struct CanvasSummaryView {
-    pub id: String,
-    pub title: Option<String>,
-    pub folder: Option<String>,
-    pub icon: Option<String>,
-    pub owner_note_id: Option<String>,
-    pub created_at: i64,
-    pub updated_at: i64,
-}
-
-/// `Canvas`: the summary and the scene without the file's sidecar. `unreadable` when the
-/// document links outside the vault; its scene is then empty and never saved over.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, specta::Type)]
-#[serde(rename_all = "camelCase")]
-pub struct CanvasView {
-    #[serde(flatten)]
-    pub summary: CanvasSummaryView,
-    pub scene: String,
-    /// The sha256 of the document's scene this reader got ([`files::read_token`]), `null` when it got
-    /// none. The reader sends it back as `expectedSha256`, so its save never replaces a scene it
-    /// did not see.
-    pub sha256: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[specta(optional)]
-    pub unreadable: Option<bool>,
-}
-
-/// `CanvasCreateSchema`.
-#[derive(Debug, Clone, Default, Deserialize, specta::Type)]
-#[serde(rename_all = "camelCase")]
-pub struct CanvasCreateInput {
-    #[serde(default)]
-    #[specta(optional)]
-    pub title: Option<String>,
-    #[serde(default)]
-    #[specta(optional)]
-    pub scene: Option<String>,
-    #[serde(default)]
-    #[specta(optional)]
-    pub folder: Option<String>,
-    #[serde(default)]
-    #[specta(optional)]
-    pub icon: Option<String>,
-    #[serde(default)]
-    #[specta(optional)]
-    pub owner_note_id: Option<String>,
-}
-
-/// `CanvasUpdateSchema`. Absent leaves a field; `null` clears it (the root, for `folder`).
-/// `entityRefs` is not read: the refs are derived from the scene.
-#[derive(Debug, Clone, Default, Deserialize, specta::Type)]
-#[serde(rename_all = "camelCase")]
-pub struct CanvasUpdateInput {
-    pub id: String,
-    #[serde(default, deserialize_with = "present")]
-    #[specta(optional, type = Option<String>)]
-    pub title: Option<Option<String>>,
-    #[serde(default)]
-    #[specta(optional)]
-    pub scene: Option<String>,
-    #[serde(default, deserialize_with = "present")]
-    #[specta(optional, type = Option<String>)]
-    pub folder: Option<Option<String>>,
-    #[serde(default, deserialize_with = "present")]
-    #[specta(optional, type = Option<String>)]
-    pub icon: Option<Option<String>>,
-    #[serde(default)]
-    #[specta(optional)]
-    pub expected_updated_at: Option<i64>,
-    /// The `sha256` of the [`CanvasView`] the scene was drawn over; absent or `null` when the
-    /// reader got no document. A scene saved over another one first keeps it as a copy.
-    #[serde(default)]
-    #[specta(optional)]
-    pub expected_sha256: Option<String>,
-}
-
-/// A canvas written: `too_large` is its scene's byte count when it is saved here and held back
-/// from sync.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Written {
-    pub canvas: CanvasView,
-    pub too_large: Option<usize>,
-}
-
-/// The outcome of [`CanvasService::update`].
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Update {
-    Saved {
-        summary: CanvasSummaryView,
-        /// As [`Written::too_large`].
-        too_large: Option<usize>,
-        /// The [`files::read_token`] of the document now on disk, the saver's next `expected_sha256`.
-        sha256: Option<String>,
-        /// The drawing found edited on disk, filed as a new canvas before the save.
-        conflict_copy: Option<Box<Written>>,
-    },
-    NotFound,
-    /// `expected_updated_at` no longer matches; nothing was written.
-    Conflict,
-}
-
 /// Where a canvas's document is.
 pub(super) enum Found {
     File {
@@ -189,6 +87,9 @@ pub struct CanvasService {
     pub(super) canvases: Arc<Canvases>,
     pub(super) index: Db,
     pub(super) trash: Trash,
+    /// Maps `canvas_id -> (file_sha256, read_token)` so saves over an unchanged file skip
+    /// re-parsing the on-disk `.excalidraw` JSON to recompute `read_token`.
+    token_cache: Mutex<HashMap<String, (String, String)>>,
 }
 
 impl CanvasService {
@@ -198,7 +99,29 @@ impl CanvasService {
             canvases,
             index,
             trash,
+            token_cache: Mutex::new(HashMap::new()),
         }
+    }
+
+    pub(super) fn cached_token(&self, canvas_id: &str, file_sha256: &str) -> Option<String> {
+        let guard = self.token_cache.lock().unwrap_or_else(|e| e.into_inner());
+        guard
+            .get(canvas_id)
+            .filter(|(sha, _)| sha == file_sha256)
+            .map(|(_, token)| token.clone())
+    }
+
+    pub(super) fn cache_token(&self, canvas_id: &str, file_sha256: &str, token: &str) {
+        let mut guard = self.token_cache.lock().unwrap_or_else(|e| e.into_inner());
+        guard.insert(
+            canvas_id.to_owned(),
+            (file_sha256.to_owned(), token.to_owned()),
+        );
+    }
+
+    pub(super) fn invalidate_token(&self, canvas_id: &str) {
+        let mut guard = self.token_cache.lock().unwrap_or_else(|e| e.into_inner());
+        guard.remove(canvas_id);
     }
 
     /// The canvases of `open`, written under the device identity in `store`.
@@ -244,15 +167,20 @@ impl CanvasService {
             };
             // An edit made on disk reaches the record before the document is served as read.
             let found = self.locate(conn, id)?;
-            let settled = self.settle_in(conn, &canvas, found, now_ms)?;
+            let (settled, kept) = self.settle_in(conn, &canvas, found, now_ms, true)?;
             let canvas = match settled.scene_changed() {
                 true => canvas::get(conn, id)?.unwrap_or(canvas),
                 false => canvas,
             };
-            let (scene, sha256, unreadable) = match self.locate(conn, id)? {
+            let current = match kept {
+                Some(found) => found,
+                None => self.locate(conn, id)?,
+            };
+            let (scene, sha256, unreadable) = match current {
                 Found::File { document, .. } => {
                     let scene = strip_file_meta(&document.text);
                     let token = files::scene_token(&scene);
+                    self.cache_token(id, &document.sha256, &token);
                     (scene, Some(token), None)
                 }
                 Found::Outside => {
@@ -293,6 +221,7 @@ impl CanvasService {
                     scene: input.scene.as_deref(),
                     folder: folder.as_deref(),
                     icon: input.icon.as_deref(),
+                    icon_color: input.icon_color.as_deref(),
                     owner_note_id: input.owner_note_id.as_deref(),
                     ..NewCanvas::default()
                 },
@@ -339,11 +268,15 @@ impl CanvasService {
         .inspect_err(|_| self.discard(&path, &sha256))?;
         let row = FileRow {
             path,
-            sha256,
+            sha256: sha256.clone(),
             record_sha256: Some(files::scene_sha256(&saved.canvas.scene)),
         };
         files::put(conn, &id, &row, now_ms)?;
-        Ok(written(saved.canvas, strip_file_meta(&text), saved.sync))
+        let out = written(saved.canvas, strip_file_meta(&text), saved.sync);
+        if let Some(token) = out.canvas.sha256.as_deref() {
+            self.cache_token(&id, &sha256, token);
+        }
+        Ok(out)
     }
 
     /// Removes a document this call just wrote, when its record could not be written.
@@ -407,15 +340,15 @@ impl CanvasService {
             };
             let row = FileRow {
                 path,
-                sha256,
+                sha256: sha256.clone(),
                 record_sha256: Some(files::scene_sha256(&saved.canvas.scene)),
             };
             files::put(conn, &copy_id, &row, now_ms)?;
-            Ok(Some(written(
-                saved.canvas,
-                strip_file_meta(&text),
-                saved.sync,
-            )))
+            let out = written(saved.canvas, strip_file_meta(&text), saved.sync);
+            if let Some(token) = out.canvas.sha256.as_deref() {
+                self.cache_token(&copy_id, &sha256, token);
+            }
+            Ok(Some(out))
         })?;
         if let Some(copy) = &copy {
             self.rewrite_edges(&copy.canvas.summary.id, &copy.canvas.scene)?;
@@ -438,6 +371,7 @@ impl CanvasService {
             return Ok(false);
         };
         self.index.call_blocking(|index| edges::clear(index, id))?;
+        self.invalidate_token(id);
         if let Some(path) = path {
             self.remove_document(&path);
         }
@@ -521,6 +455,17 @@ impl CanvasService {
             .index
             .call_blocking(|index| edges::rewrite(index, id, scene))?)
     }
+
+    pub(super) fn rewrite_edges_extracted(
+        &self,
+        id: &str,
+        refs: &[CanvasEntityRef],
+        edges_list: &[CanvasEntityEdge],
+    ) -> Result<(), CanvasError> {
+        Ok(self
+            .index
+            .call_blocking(|index| edges::rewrite_extracted(index, id, refs, edges_list))?)
+    }
 }
 
 /// A document whose sidecar names another canvas is not this one's.
@@ -570,6 +515,7 @@ pub(super) fn summary(canvas: Canvas) -> CanvasSummaryView {
         title: canvas.title,
         folder: canvas.folder,
         icon: canvas.icon,
+        icon_color: canvas.icon_color,
         owner_note_id: canvas.owner_note_id,
         created_at: canvas.created_at,
         updated_at: canvas.updated_at,

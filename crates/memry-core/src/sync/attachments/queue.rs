@@ -36,9 +36,11 @@ pub const SMALL_FILE_BYTES: u64 = 5 * 1024 * 1024;
 /// The 429 pause when the server sent no `retry-after`.
 const DEFAULT_RETRY_AFTER_S: u64 = 60;
 
-/// The vault the runners read and upload from. The shell implements it over
-/// its vault-root checks (`memry_desktop::vault::paths::open_vault_file`), so
-/// core never opens a path that leaves the vault.
+/// The vault the runners read and upload from, and the search index reads a
+/// note file the app has not fed from (`domain::search::unfed_file`). The shell
+/// implements it over its vault-root checks
+/// (`memry_desktop::vault::paths::open_vault_file`), so core never opens a path
+/// that leaves the vault.
 pub trait VaultFiles: Send + Sync {
     /// The vault root, absolute.
     fn root(&self) -> &Path;

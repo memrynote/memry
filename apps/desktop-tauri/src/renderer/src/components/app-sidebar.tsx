@@ -60,6 +60,7 @@ import { useFeatureFlags } from '@/hooks/use-feature-flags'
 import { useKeyboardShortcuts, type KeyboardShortcut } from '@/hooks/use-keyboard-shortcuts-base'
 import { useModifierHeld } from '@/hooks/use-modifier-held'
 import { newItemViewState } from '@/contexts/tabs/helpers'
+import { useTabActions } from '@/contexts/tabs'
 import { useSettingsModal } from '@/contexts/settings-modal-context'
 import { notesService } from '@/services/notes-service'
 import { canvasService, type CanvasSummary } from '@/services/canvas-service'
@@ -188,6 +189,7 @@ function AppSidebarInner({ currentPage: _currentPage, viewCounts, ...props }: Ap
 
   // Tab navigation hook
   const { openSidebarItem, isActiveItem } = useSidebarNavigation()
+  const { updateTabTitleByEntityId } = useTabActions()
   // Plain opens/creations honour the "clicking a page opens a new tab"
   // preference (#1644); openSidebarItem carries it internally for its rows.
   const { openPage } = useOpenPage()
@@ -273,11 +275,16 @@ function AppSidebarInner({ currentPage: _currentPage, viewCounts, ...props }: Ap
 
   // Open a canvas in a tab (entityId dedupe keeps it to one tab per canvas)
   const handleCanvasOpen = useCallback(
-    (canvas: Pick<CanvasSummary, 'id' | 'title'>) => {
+    (
+      canvas: Pick<CanvasSummary, 'id' | 'title'> &
+        Partial<Pick<CanvasSummary, 'icon' | 'iconColor'>>
+    ) => {
       openPage({
         type: 'canvas',
         title: canvas.title || tPhaseF('canvas.untitled'),
         icon: 'pen-tool',
+        emoji: canvas.icon ?? undefined,
+        iconColor: canvas.iconColor ?? undefined,
         path: `/canvas/${canvas.id}`,
         entityId: canvas.id,
         isPinned: false,
@@ -392,6 +399,20 @@ function AppSidebarInner({ currentPage: _currentPage, viewCounts, ...props }: Ap
       }
     },
     [tasksContext, editingProject, tTasks]
+  )
+
+  const handleRenameProject = useCallback(
+    async (projectId: string, name: string) => {
+      if (!tasksContext) return
+      try {
+        await tasksContext.updateProject(projectId, { name })
+        updateTabTitleByEntityId(projectId, name)
+      } catch (error) {
+        log.error('Failed to rename project:', error)
+        toast.error(extractErrorMessage(error, tTasks('toasts.projectSaveError')))
+      }
+    },
+    [tasksContext, updateTabTitleByEntityId, tTasks]
   )
 
   const handleDeleteProject = useCallback(() => {
@@ -543,6 +564,7 @@ function AppSidebarInner({ currentPage: _currentPage, viewCounts, ...props }: Ap
           activeProjectId={null}
           onProjectClick={handleProjectClick}
           onProjectEdit={handleEditProject}
+          onProjectRename={handleRenameProject}
           onProjectArchive={noopProjectAction}
           onProjectDelete={noopProjectAction}
           onProjectsReorder={noopProjectAction}

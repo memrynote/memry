@@ -87,7 +87,24 @@
     "remove-from-project": "Αφαίρεση από το «{project}»",
     "project-update-failed": "Δεν ήταν δυνατή η ενημέρωση του έργου του συμβάντος",
     "color": "Χρώμα",
-    "default-color": "Προεπιλεγμένο χρώμα"
+    "default-color": "Προεπιλεγμένο χρώμα",
+    "reminders": "Reminders",
+    "add-reminder": "Add reminder",
+    "remove-reminder": "Remove reminder",
+    "no-reminder": "No reminder",
+    "reminder-at-start": "At time of event",
+    "reminder-minutes-before": "{minutes, plural, one {# minute before} other {# minutes before}}",
+    "reminder-hours-before": "{hours, plural, one {# hour before} other {# hours before}}",
+    "reminder-days-before": "{days, plural, one {# day before} other {# days before}}"
+  },
+  "alert": {
+    "startingNow": "Starting now",
+    "startsInMinutes": "Starts in {minutes, plural, one {# minute} other {# minutes}}",
+    "startsInHours": "Starts in {hours, plural, one {# hour} other {# hours}}",
+    "startsInDays": "Starts in {days, plural, one {# day} other {# days}}",
+    "view": "View",
+    "snooze": "Snooze",
+    "dismiss": "Dismiss"
   },
   "delete-dialog": {
     "title": "Διαγραφή συμβάντος;",
@@ -182,7 +199,8 @@
       "couldNotEditThisEventTryAgain": "Δεν ήταν δυνατή η επεξεργασία αυτού του συμβάντος. Δοκιμάστε ξανά.",
       "failedToDeleteEvent": "Αποτυχία διαγραφής συμβάντος",
       "couldNotUnsnoozeInboxItem": "Δεν ήταν δυνατή η αναίρεση της αναβολής.",
-      "couldNotRescheduleInboxItem": "Δεν ήταν δυνατός ο επαναπρογραμματισμός."
+      "couldNotRescheduleInboxItem": "Δεν ήταν δυνατός ο επαναπρογραμματισμός.",
+      "writeNotSynced": "Η αλλαγή δεν αποθηκεύτηκε στο ημερολόγιό σας"
     },
     "inboxSnoozePopover": {
       "title": "Στοιχείο εισερχομένων σε αναβολή",
@@ -382,6 +400,37 @@
       "monthly": "{count, plural, one {Επαναλαμβάνεται κάθε μήνα} other {Επαναλαμβάνεται κάθε # μήνες}}",
       "yearly": "{count, plural, one {Επαναλαμβάνεται κάθε χρόνο} other {Επαναλαμβάνεται κάθε # χρόνια}}",
       "other": "Επαναλαμβάνεται"
+    }
+  },
+  "series": {
+    "repeat": "Επανάληψη",
+    "customRule": "Ορίστηκε σε άλλη εφαρμογή. Επιλέξτε νέα επανάληψη για να την αντικαταστήσετε.",
+    "scope": {
+      "editTitle": "Επεξεργασία επαναλαμβανόμενου συμβάντος",
+      "moveTitle": "Μετακίνηση επαναλαμβανόμενου συμβάντος",
+      "deleteTitle": "Διαγραφή επαναλαμβανόμενου συμβάντος",
+      "editDescription": "Εφαρμογή των αλλαγών σε",
+      "deleteDescription": "Διαγραφή",
+      "this": "Αυτό το συμβάν",
+      "following": "Αυτό και τα επόμενα συμβάντα",
+      "all": "Όλα τα συμβάντα",
+      "thisUnavailable": {
+        "repeatChanged": "Η νέα επανάληψη ισχύει για αυτό και τα επόμενα συμβάντα ή για όλα.",
+        "provider": "Αυτό το συμβάν βρίσκεται σε ημερολόγιο Google ή CalDAV, το οποίο δεν μπορεί να αλλάξει ένα μεμονωμένο συμβάν μιας σειράς. Εφαρμόστε την αλλαγή σε αυτό και στα επόμενα συμβάντα ή σε όλα."
+      }
+    },
+    "errors": {
+      "saveFailed": "Δεν ήταν δυνατή η αποθήκευση του επαναλαμβανόμενου συμβάντος. Δοκιμάστε ξανά.",
+      "deleteFailed": "Δεν ήταν δυνατή η διαγραφή του επαναλαμβανόμενου συμβάντος. Δοκιμάστε ξανά."
+    }
+  },
+  "taskOccurrence": {
+    "changeDateTime": "Αλλαγή ημερομηνίας και ώρας προθεσμίας: {when}",
+    "changeTime": "Αλλαγή ώρας: {when}",
+    "timeOnlyHint": "Η ώρα ισχύει για κάθε επανάληψη αυτής της εργασίας.",
+    "undo": "Αναπρογραμματισμός επαναλαμβανόμενης εργασίας",
+    "errors": {
+      "couldNotSchedule": "Δεν ήταν δυνατός ο αναπρογραμματισμός της επαναλαμβανόμενης εργασίας. Δοκιμάστε ξανά."
     }
   },
   "providers": {

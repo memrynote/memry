@@ -1,6 +1,6 @@
 # Glossary
 
-Terms for the Tauri v2 desktop epic (#3517). Decisions live in [docs/adr/0001-desktop-on-tauri-v2.md](docs/adr/0001-desktop-on-tauri-v2.md).
+Terms for the Tauri v2 desktop epic (#3517).
 
 - **Vault**: the folder of notes, journal files and attachments a user opens, with its `.memry/` folder. Owner: `crates/memry-core`.
 - **Core** (`memry-core`): the Rust crate that owns sync, crypto, CRDT, storage, markdown conversion and domain rules, shared by iOS and desktop. Owner: `crates/memry-core`.

@@ -4,7 +4,10 @@
 
 use serde_json::Value;
 
-use super::{FileMeta, library_text, read_file_meta, strip_file_meta, with_file_meta};
+use super::{
+    FileMeta, format_compact_object, format_file_with_meta, library_text, parse_canonical_scene,
+    read_file_meta, strip_file_meta, with_file_meta,
+};
 
 const SCENE_FILE: &str = include_str!("scene_file.json");
 const LIBRARY_ITEMS: &str = include_str!("library_items.json");
@@ -103,4 +106,48 @@ fn read_file_meta_matches_electron() {
 fn library_text_writes_electrons_library_file() {
     let items: Vec<Value> = serde_json::from_str(LIBRARY_ITEMS).expect("items");
     assert_eq!(library_text(&items), LIBRARY_FILE);
+}
+
+#[test]
+fn single_parse_formatters_match_with_and_strip_file_meta_byte_for_byte() {
+    let fixture = fixture();
+    let meta = meta_of(&fixture["meta"]);
+    for case in fixture["cases"].as_array().expect("cases") {
+        let scene = case["scene"].as_str().expect("scene");
+        let Ok(map) = parse_canonical_scene(scene) else {
+            continue;
+        };
+        let expected_compact = if scene.trim().is_empty() {
+            crate::domain::canvas::EMPTY_SCENE
+        } else {
+            case["strippedScene"].as_str().expect("strippedScene")
+        };
+        assert_eq!(
+            format_compact_object(&map, scene.len()),
+            expected_compact,
+            "compact case {}",
+            case["name"]
+        );
+        assert_eq!(
+            format_file_with_meta(&map, &meta, scene.len()),
+            case["file"].as_str().expect("file"),
+            "pretty case {}",
+            case["name"]
+        );
+    }
+}
+
+#[test]
+fn read_file_meta_handles_duplicate_keys_and_trailing_invalid_json() {
+    let dup = r#"{"memry":{"id":"first","createdAt":1,"updatedAt":2},"elements":[],"memry":{"id":"second","createdAt":3,"updatedAt":4}}"#;
+    assert_eq!(
+        read_file_meta(dup, 99),
+        Some(FileMeta {
+            id: "second".to_owned(),
+            created_at: 3,
+            updated_at: 4,
+        })
+    );
+    let broken = r#"{"memry":{"id":"ok","createdAt":1,"updatedAt":2},"elements":[1,2"#;
+    assert_eq!(read_file_meta(broken, 99), None);
 }

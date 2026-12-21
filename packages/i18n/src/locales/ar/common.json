@@ -186,6 +186,8 @@
     "filesHiddenInSidebar": "الملفات مخفية في الشريط الجانبي. فعّل «إظهار الملفات» في قائمة ترتيب المجموعات لرؤيتها.",
     "moreRemindersDue": "{count, plural, zero {لا توجد تذكيرات أخرى مستحقة} one {تذكير آخر مستحق} two {تذكيران آخران مستحقان} few {# تذكيرات أخرى مستحقة} many {# تذكيرًا آخر مستحقًا} other {# تذكير آخر مستحق}}",
     "moreRemindersDueHint": "راجع لوحة التذكيرات للاطلاع على التفاصيل",
+    "reminderView": "View",
+    "reminderSnooze15m": "Snooze 15m",
     "searchIndexRepaired": "تم إصلاح فهرس البحث",
     "searchIndexRepairedHint": "تلف جزء من فهرس البحث، لذا أعاد Memry إنشاءه. لم تتأثر ملاحظاتك.",
     "folderMoveUndone": "تم التراجع عن نقل مجلد تمت مقاطعته",
@@ -1674,6 +1676,7 @@
     }
   },
   "vaultNotice": {
+    "missingQuarantine": "ملف الحجر مفقود ولا يوجد سجل استرداد مطابق.",
     "configUnreadable": "يتعذّر على Memry قراءة إعدادات هذه الخزنة",
     "configUnreadableHint": "إلى أن يُصلَح ملف ⁦.memry/config.json⁩، لا يستطيع Memry تحويل الملفات إلى ملاحظات أو تتبّع نقلها. أصلِح الملف، ثم أعد تشغيل Memry. ملاحظاتك في أمان.",
     "watchLimit": "تظهر التغييرات من التطبيقات الأخرى متأخرة",

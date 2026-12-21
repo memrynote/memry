@@ -13,17 +13,38 @@ pub struct FlushService {
     table: FlushTable,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum FlushOutcome {
+    Saved,
+    SaveFailed,
+    Unanswered,
+}
+
+impl FlushOutcome {
+    pub fn failure(self) -> Option<&'static str> {
+        match self {
+            Self::Saved => None,
+            Self::SaveFailed => Some("the window reported a failed save"),
+            Self::Unanswered => Some("the window did not answer the flush request"),
+        }
+    }
+}
+
 impl FlushService {
     /// Asks the window labelled `label` to flush and waits for its reply, for at most the
-    /// per-window ceiling or what `deadline` leaves. False on a timeout, and at once when the
-    /// window's page does not listen: it is still loading, or it lost its process.
-    pub async fn request(&self, app: &AppHandle<Wry>, label: &str, deadline: Deadline) -> bool {
+    /// per-window ceiling or what `deadline` leaves. Quit only waits; window close needs the result.
+    pub async fn request(
+        &self,
+        app: &AppHandle<Wry>,
+        label: &str,
+        deadline: Deadline,
+    ) -> FlushOutcome {
         let Some(ticket) = self.table.begin(label) else {
             tracing::info!(
                 scope = "Shutdown",
                 "the page of window {label} does not listen for flushes; its flush is skipped"
             );
-            return false;
+            return FlushOutcome::Unanswered;
         };
         send_to(
             app,
@@ -33,25 +54,26 @@ impl FlushService {
             },
         );
         match tokio::time::timeout(wait_for(deadline.remaining()), ticket.reply).await {
-            Ok(Ok(())) => true,
+            Ok(Ok(false)) => FlushOutcome::Saved,
+            Ok(Ok(true)) => FlushOutcome::SaveFailed,
             Ok(Err(_)) => {
                 tracing::warn!(
                     scope = "Shutdown",
                     "the page of window {label} lost its process before its flush answered"
                 );
-                false
+                FlushOutcome::Unanswered
             }
             Err(_) => {
                 self.table.cancel(&ticket.id);
                 tracing::warn!(scope = "Shutdown", "flush of window {label} timed out");
-                false
+                FlushOutcome::Unanswered
             }
         }
     }
 
     /// The renderer's reply. True when `from` is the window the request went to.
-    pub fn done(&self, from: &str, request_id: &str) -> bool {
-        self.table.complete(from, request_id)
+    pub fn done(&self, from: &str, request_id: &str, registry_failed: bool) -> bool {
+        self.table.complete(from, request_id, registry_failed)
     }
 
     /// The page of window `label` lost its process or its document: the waits on it end now.

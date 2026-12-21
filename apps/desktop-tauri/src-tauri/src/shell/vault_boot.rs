@@ -26,19 +26,20 @@ use memry_desktop::session::response::index_recovery_reason;
 use memry_desktop::session::{OpenSource, Session, SessionEvent, StartupOutcome};
 use memry_desktop::settings::SettingsService;
 use memry_desktop::telemetry::service::Service;
+use memry_desktop::vault::config::settings::presentation;
 use memry_desktop::vault::consumer::VaultTier;
 use memry_desktop::vault::notices::VaultNotices;
 use memry_desktop::vault::writeback::{Failure, WriteBackFailed};
-use tauri::{AppHandle, Manager, Wry};
+use tauri::{AppHandle, Manager, Runtime, Wry};
 use tokio::sync::broadcast::error::RecvError;
 
 use crate::commands::error::{CommandError, ErrorKind};
 use crate::commands::vault_index::{send_indexing_status, send_status};
 use crate::events::{
     CrdtWriteBackFailedEvent, NoteFoldUpdatedEvent, NoteTagsChangedEvent,
-    VaultActivityChangedEvent, VaultErrorEvent, VaultIndexProgressEvent, VaultIndexRecoveredEvent,
-    VaultListChangedEvent, VaultNoticesChangedEvent, WriteBackFailureReason,
-    announce_canvas_deleted, announce_links, broadcast,
+    VaultActivityChangedEvent, VaultConfigChangedEvent, VaultErrorEvent, VaultIndexProgressEvent,
+    VaultIndexRecoveredEvent, VaultListChangedEvent, VaultNoticesChangedEvent,
+    WriteBackFailureReason, announce_canvas_deleted, announce_links, broadcast,
 };
 use crate::shell::{dialogs, editor_boot, services};
 use crate::shutdown::ShutdownService;
@@ -139,6 +140,7 @@ fn register_vault_watcher(app: &AppHandle<Wry>, session: &Session) {
         notices.clone(),
     ));
     tier.register(session);
+    forward_config_changes(app.clone(), session, &tier);
     notices.register(session);
     memry_desktop::electron_import::orchestrator::reimport::register_notice(&notices, session);
     forward_notice_changes(app.clone(), notices.subscribe());
@@ -168,7 +170,11 @@ fn register_vault_watcher(app: &AppHandle<Wry>, session: &Session) {
     register_flushes(app, &tier, session);
     forward_writeback_failures(app.clone(), tier.subscribe_failures());
     forward_activity_changes(app.clone(), tier.activity().subscribe());
-    memry_desktop::templates::legacy::register(session, store.inner().clone(), tier.activity());
+    memry_desktop::electron_import::templates_legacy::register(
+        session,
+        store.inner().clone(),
+        tier.activity(),
+    );
     app.manage(tier.activity());
     let notes = NotesService::new(tier.clone(), store.inner().clone());
     notes.register(session);
@@ -217,6 +223,7 @@ fn register_fold(
     let updated = app.clone();
     let fold = FoldService::new(
         notes.clone(),
+        tier.store(),
         settings.inner().clone(),
         agents.inner().clone(),
         tauri::async_runtime::handle().inner().clone(),
@@ -305,6 +312,24 @@ fn register_flushes(app: &AppHandle<Wry>, tier: &Arc<VaultTier>, session: &Sessi
             tracing::error!(scope = "vault_writeback", "{error}");
         }
     }
+}
+
+/// A settings write can stop and join the watcher. Never wait for its publication lock
+/// on the watcher's thread. A lagged receiver still gets the latest reread request.
+pub fn forward_config_changes<R: Runtime>(app: AppHandle<R>, session: &Session, tier: &VaultTier) {
+    let mut changes = presentation::subscribe(session, tier);
+    let session = session.clone();
+    std::thread::spawn(move || {
+        loop {
+            match changes.blocking_recv() {
+                Ok(hint) => hint.refresh(&session, |settings| {
+                    broadcast(&app, VaultConfigChangedEvent(settings));
+                }),
+                Err(RecvError::Lagged(_)) => continue,
+                Err(RecvError::Closed) => break,
+            }
+        }
+    });
 }
 
 /// A missed notice is one refetch fewer: the next one refetches everything.
@@ -507,7 +532,11 @@ fn forward_events(app: AppHandle<Wry>, events: Receiver<SessionEvent>) {
                         crate::autostart::on_vault_opened(&app);
                     }
                 }
-                SessionEvent::Error { message } => broadcast(&app, VaultErrorEvent { message }),
+                SessionEvent::Error { message, on_board } => {
+                    if !on_board {
+                        broadcast(&app, VaultErrorEvent { message });
+                    }
+                }
                 SessionEvent::IndexRecovered { reason } => broadcast(
                     &app,
                     VaultIndexRecoveredEvent {
@@ -516,10 +545,17 @@ fn forward_events(app: AppHandle<Wry>, events: Receiver<SessionEvent>) {
                     },
                 ),
                 SessionEvent::ListChanged => broadcast(&app, VaultListChangedEvent),
-                SessionEvent::Opened { source, path } => {
+                SessionEvent::Opened {
+                    source,
+                    path,
+                    newly_registered,
+                } => {
                     services::set_vault_root(&app, Some(path));
                     if let Some(open) = app.state::<Session>().current() {
                         crate::shell::lock_events::opened(&app, &open);
+                    }
+                    if source == OpenSource::Select && newly_registered {
+                        track_vault(&app, "vault_created", "created", "select");
                     }
                     // The launch's own open is not a user action.
                     if let Some(source) = source_name(source) {
@@ -539,7 +575,7 @@ fn forward_events(app: AppHandle<Wry>, events: Receiver<SessionEvent>) {
 fn source_name(source: OpenSource) -> Option<&'static str> {
     match source {
         OpenSource::Startup => None,
-        OpenSource::Select => Some("select"),
+        OpenSource::Select | OpenSource::Move => Some("select"),
         OpenSource::Switch => Some("switch"),
         OpenSource::Create => Some("create"),
     }

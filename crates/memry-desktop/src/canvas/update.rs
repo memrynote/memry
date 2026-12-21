@@ -3,9 +3,15 @@
 
 use std::collections::HashSet;
 
-use memry_core::domain::canvas::file_format::{strip_file_meta, with_file_meta};
+use memry_core::api::errors::StorageError;
+use memry_core::domain::canvas::file_format::{
+    extra_key_goes_last, format_compact_object, format_file_with_meta, parse_canonical_scene,
+    recanonicalize_map, strip_file_meta, with_file_meta,
+};
+use memry_core::domain::canvas::scene_refs::refs_and_edges_from_elements;
 use memry_core::domain::canvas::{self, Canvas, CanvasEdit, NewCanvas, Updated, canonical_scene};
 use rusqlite::Connection;
+use serde_json::{Map, Value};
 
 use super::assets;
 use super::files::{self, FileRow, read_token};
@@ -19,6 +25,13 @@ use super::service::{
 };
 use super::settle::Settled;
 
+struct PreparedScene {
+    map: Map<String, Value>,
+    compact: String,
+    token: String,
+    inject_sidecar: bool,
+}
+
 impl CanvasService {
     /// `updateCanvas`: the title, placement, icon and scene. A title or folder change moves the
     /// document and the title follows a renumbered file name. A scene saved over a document whose
@@ -26,18 +39,32 @@ impl CanvasService {
     /// drawing as a conflict-copy canvas, anything else as a file beside it, so the save then
     /// writes a new document. A move rewrites only the file meta, which the token leaves out.
     pub fn update(&self, input: &CanvasUpdateInput, now_ms: i64) -> Result<Update, CanvasError> {
-        let scene = input.scene.as_deref().map(canonical_scene).transpose()?;
+        let (prepared, extracted_edges) = match input.scene.as_deref() {
+            Some(raw) => {
+                let mut map = parse_canonical_scene(raw)?;
+                let extracted = match map.get("elements").and_then(Value::as_array) {
+                    Some(elements) => refs_and_edges_from_elements(elements),
+                    None => (Vec::new(), Vec::new()),
+                };
+                map.shift_remove("memryAssets");
+                let compact = format_compact_object(&map, raw.len() + 64);
+                let token = files::scene_sha256(&compact);
+                (
+                    Some(PreparedScene {
+                        map,
+                        compact,
+                        token,
+                        inject_sidecar: !raw.is_empty(),
+                    }),
+                    Some(extracted),
+                )
+            }
+            None => (None, None),
+        };
         let id = input.id.as_str();
         let (outcome, settled) = self.write::<_, CanvasError>(|conn| {
             let Some(canvas) = canvas::get(conn, id)? else {
                 return Ok((Update::NotFound, None));
-            };
-            // `injectSceneAssetSidecar` (`canvas-handlers.ts:139`); an empty save stays empty.
-            let scene = match (&scene, input.scene.as_deref()) {
-                (Some(scene), Some(sent)) if !sent.is_empty() => {
-                    Some(assets::with_sidecar(conn, id, scene)?)
-                }
-                _ => scene.clone(),
             };
             if input
                 .expected_updated_at
@@ -45,19 +72,61 @@ impl CanvasService {
             {
                 return Ok((Update::Conflict, None));
             }
+            // `injectSceneAssetSidecar` (`canvas-handlers.ts:139`); an empty save stays empty.
+            let prepared = match prepared {
+                Some(mut prep) if prep.inject_sidecar => {
+                    let descriptors = assets::descriptors_for_scene(conn, id, &prep.map)?;
+                    let descriptors_json =
+                        serde_json::to_string(&descriptors).map_err(|error| {
+                            StorageError::Failed {
+                                what: format!("canvas_assets: {error}"),
+                            }
+                        })?;
+                    let descriptors_value =
+                        serde_json::to_value(&descriptors).map_err(|error| {
+                            StorageError::Failed {
+                                what: format!("canvas_assets: {error}"),
+                            }
+                        })?;
+                    if extra_key_goes_last(&prep.map, "memryAssets") {
+                        prep.compact.pop();
+                        prep.compact.push_str(r#","memryAssets":"#);
+                        prep.compact.push_str(&descriptors_json);
+                        prep.compact.push('}');
+                        prep.map.insert("memryAssets".to_owned(), descriptors_value);
+                    } else {
+                        prep.map.insert("memryAssets".to_owned(), descriptors_value);
+                        prep.map = recanonicalize_map(prep.map);
+                        prep.compact = format_compact_object(
+                            &prep.map,
+                            prep.compact.len() + descriptors_json.len() + 32,
+                        );
+                    }
+                    Some(prep)
+                }
+                other => other,
+            };
             // A scene that reached the record or the document without passing through the
             // reader (a synced edit, an edit on disk) is settled first, so the save cannot
             // overwrite it unseen: it is kept as a conflict copy below.
-            let settled = match &scene {
-                Some(_) => Some(self.settle_in(conn, &canvas, self.locate(conn, id)?, now_ms)?),
-                None => None,
+            let (settled, kept_found) = match &prepared {
+                Some(_) => {
+                    let (settled, kept) =
+                        self.settle_in(conn, &canvas, self.locate(conn, id)?, now_ms, false)?;
+                    (Some(settled), kept)
+                }
+                None => (None, None),
             };
             let stale = settled.as_ref().is_some_and(Settled::scene_changed);
             let canvas = match stale {
                 true => canvas::get(conn, id)?.unwrap_or(canvas),
                 false => canvas,
             };
-            let found = match self.locate(conn, id)? {
+            let located = match kept_found {
+                Some(found) => found,
+                None => self.locate(conn, id)?,
+            };
+            let found = match located {
                 Found::Outside => return Err(ReadError::Outside.into()),
                 Found::File { path, document } => Some((path, document)),
                 Found::None => None,
@@ -65,23 +134,28 @@ impl CanvasService {
             let mut conflict_copy = None;
             // `None` once the document at the path was set aside: the save writes a new one.
             let mut expected = found.as_ref().map(|(_, document)| document.sha256.clone());
-            if let (Some(_), Some((path, document))) = (&scene, &found)
-                && (stale || input.expected_sha256 != Some(read_token(&document.text)))
-            {
-                match canonical_scene(&strip_file_meta(&document.text)) {
-                    // The save writes the scene the document holds (only its sidecars moved on:
-                    // the file meta a rename refreshes, the asset list a save injects): nothing
-                    // to keep.
-                    Ok(on_disk)
-                        if Some(&assets::with_sidecar(conn, id, &on_disk)?) == scene.as_ref() => {}
-                    Ok(_) => {
-                        conflict_copy = Some(Box::new(
-                            self.conflict_copy(conn, &canvas, document, now_ms)?,
-                        ));
-                    }
-                    Err(_) => {
-                        self.set_aside(&canvas, path)?;
-                        expected = None;
+            if let (Some(prep), Some((path, document))) = (&prepared, &found) {
+                let current_token = self.cached_token(id, &document.sha256).unwrap_or_else(|| {
+                    let token = read_token(&document.text);
+                    self.cache_token(id, &document.sha256, &token);
+                    token
+                });
+                if stale || input.expected_sha256 != Some(current_token) {
+                    match canonical_scene(&strip_file_meta(&document.text)) {
+                        // The save writes the scene the document holds (only its sidecars moved on:
+                        // the file meta a rename refreshes, the asset list a save injects): nothing
+                        // to keep.
+                        Ok(on_disk)
+                            if assets::with_sidecar(conn, id, &on_disk)? == prep.compact => {}
+                        Ok(_) => {
+                            conflict_copy = Some(Box::new(
+                                self.conflict_copy(conn, &canvas, document, now_ms)?,
+                            ));
+                        }
+                        Err(_) => {
+                            self.set_aside(&canvas, path)?;
+                            expected = None;
+                        }
                     }
                 }
             }
@@ -121,17 +195,22 @@ impl CanvasService {
             // The token of the document now on disk (the saver's next `expected_sha256`), and
             // the agreement point to record, if this save moved it.
             let agreed = files::get(conn, id)?;
-            let (token, stamp) = match (&scene, file) {
-                (Some(scene), Some((path, _))) => {
-                    let text = with_file_meta(scene, &meta(id, canvas.created_at, now_ms));
+            let (token, stamp) = match (&prepared, file) {
+                (Some(prep), Some((path, _))) => {
+                    let text = format_file_with_meta(
+                        &prep.map,
+                        &meta(id, canvas.created_at, now_ms),
+                        prep.compact.len(),
+                    );
                     let expect = expected.as_deref().map_or(Expect::New, Expect::Unchanged);
                     let sha256 = write_canvas_file(&self.vault, &path, &text, expect)?;
+                    self.cache_token(id, &sha256, &prep.token);
                     (
-                        Some(read_token(&text)),
+                        Some(prep.token.clone()),
                         Some(FileRow::unmarked(path, sha256)),
                     )
                 }
-                (Some(scene), None) => {
+                (Some(prep), None) => {
                     let path = allocate_canvas_path(
                         &self.vault,
                         title.as_deref(),
@@ -140,10 +219,15 @@ impl CanvasService {
                         folder.as_deref(),
                     )?;
                     folder = folder_of_canvas_path(&path);
-                    let text = with_file_meta(scene, &meta(id, canvas.created_at, now_ms));
+                    let text = format_file_with_meta(
+                        &prep.map,
+                        &meta(id, canvas.created_at, now_ms),
+                        prep.compact.len(),
+                    );
                     let sha256 = write_canvas_file(&self.vault, &path, &text, Expect::New)?;
+                    self.cache_token(id, &sha256, &prep.token);
                     (
-                        Some(read_token(&text)),
+                        Some(prep.token.clone()),
                         Some(FileRow::unmarked(path, sha256)),
                     )
                 }
@@ -181,17 +265,20 @@ impl CanvasService {
                 title: (input.title.is_some() || moved).then_some(title.as_deref()),
                 folder: (input.folder.is_some() || moved).then_some(folder.as_deref()),
                 icon: input.icon.as_ref().map(Option::as_deref),
-                scene: scene.as_deref(),
+                icon_color: input.icon_color.as_ref().map(Option::as_deref),
+                scene: prepared.as_ref().map(|prep| prep.compact.as_str()),
                 // Checked above; a settle since has moved `updated_at` on.
                 expected_updated_at: input.expected_updated_at.filter(|_| !stale),
             };
-            let saved = match canvas::update(conn, id, &edit, self.canvases.device_id(), now_ms)? {
-                Updated::Saved(saved) => saved,
-                Updated::Conflict => return Ok((Update::Conflict, settled)),
-            };
+            let saved =
+                match canvas::update_canonical(conn, id, &edit, self.canvases.device_id(), now_ms)?
+                {
+                    Updated::Saved(saved) => saved,
+                    Updated::Conflict => return Ok((Update::Conflict, settled)),
+                };
             if let Some(mut row) = stamp {
                 // A scene saved: the document and the record now hold the same one.
-                if scene.is_some() {
+                if prepared.is_some() {
                     row.record_sha256 = Some(files::scene_sha256(&saved.canvas.scene));
                 }
                 files::put(conn, id, &row, now_ms)?;
@@ -199,7 +286,7 @@ impl CanvasService {
             let outcome = Update::Saved {
                 too_large: held_bytes(saved.sync),
                 sha256: token,
-                summary: summary(saved.canvas),
+                summary: Box::new(summary(saved.canvas)),
                 conflict_copy,
             };
             Ok((outcome, settled))
@@ -208,8 +295,8 @@ impl CanvasService {
             self.index_settled_copy(settled)?;
         }
         if let Update::Saved { conflict_copy, .. } = &outcome {
-            if let Some(scene) = &scene {
-                self.rewrite_edges(id, scene)?;
+            if let Some((refs, edges)) = &extracted_edges {
+                self.rewrite_edges_extracted(id, refs, edges)?;
             }
             if let Some(copy) = conflict_copy {
                 self.rewrite_edges(&copy.canvas.summary.id, &copy.canvas.scene)?;
@@ -239,6 +326,7 @@ impl CanvasService {
                 scene: Some(&scene),
                 folder: canvas.folder.as_deref(),
                 icon: canvas.icon.as_deref(),
+                icon_color: canvas.icon_color.as_deref(),
                 ..NewCanvas::default()
             },
             now_ms,

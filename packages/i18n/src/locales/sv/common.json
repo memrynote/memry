@@ -186,6 +186,8 @@
     "filesHiddenInSidebar": "Filer är dolda i sidofältet. Slå på ”Visa filer” i sorteringsmenyn för Samlingar för att se dem.",
     "moreRemindersDue": "{count, plural, one {Ytterligare # påminnelse väntar} other {Ytterligare # påminnelser väntar}}",
     "moreRemindersDueHint": "Se påminnelsepanelen för mer information",
+    "reminderView": "View",
+    "reminderSnooze15m": "Snooze 15m",
     "searchIndexRepaired": "Sökindexet har reparerats",
     "searchIndexRepairedHint": "En del av sökindexet var skadat, så Memry byggde om det. Dina anteckningar har inte påverkats.",
     "folderMoveUndone": "En avbruten mappflytt ångrades",
@@ -1674,6 +1676,7 @@
     }
   },
   "vaultNotice": {
+    "missingQuarantine": "Karantänfilen saknas och det finns ingen motsvarande återställningspost.",
     "configUnreadable": "Memry kan inte läsa inställningarna för det här valvet",
     "configUnreadableHint": "Tills .memry/config.json är åtgärdad kan Memry inte göra filer till anteckningar eller följa flyttar. Åtgärda filen och starta sedan om Memry. Dina anteckningar är säkra.",
     "watchLimit": "Ändringar från andra appar dyker upp sent",

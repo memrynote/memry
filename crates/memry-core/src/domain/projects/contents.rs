@@ -23,6 +23,7 @@ pub struct LinkedNote {
     pub id: String,
     pub title: String,
     pub emoji: Option<String>,
+    pub icon_color: Option<String>,
     /// ISO 8601; `None` when the note carries no readable `modifiedAt`.
     pub modified_at: Option<String>,
     pub pinned: bool,
@@ -107,6 +108,7 @@ pub fn contents(conn: &Connection, project_id: &str) -> Result<ProjectContents, 
                 id: row.id,
                 title: row.title,
                 emoji: row.emoji,
+                icon_color: row.icon_color,
                 modified_at: row.modified_at,
                 pinned,
             });
@@ -163,6 +165,7 @@ struct NoteRow {
     id: String,
     title: String,
     emoji: Option<String>,
+    icon_color: Option<String>,
     file_type: String,
     mime_type: Option<String>,
     file_size: Option<i64>,
@@ -171,8 +174,9 @@ struct NoteRow {
 
 fn note_row(conn: &Connection, note_id: &str) -> Result<Option<NoteRow>, StorageError> {
     conn.prepare_cached(
-        "SELECT n.id, n.title, n.emoji, n.file_type, n.mime_type, f.file_size, n.modified_at
+        "SELECT n.id, n.title, n.emoji, ic.icon_color, n.file_type, n.mime_type, f.file_size, n.modified_at
            FROM notes n
+           LEFT JOIN item_icon_colors ic ON ic.item_type = 'note' AND ic.item_id = n.id
            LEFT JOIN note_files f ON f.note_id = n.id
           WHERE n.id = ?1 AND n.deleted_at IS NULL",
     )
@@ -182,10 +186,11 @@ fn note_row(conn: &Connection, note_id: &str) -> Result<Option<NoteRow>, Storage
             id: row.get(0)?,
             title: row.get(1)?,
             emoji: row.get(2)?,
-            file_type: row.get(3)?,
-            mime_type: row.get(4)?,
-            file_size: row.get(5)?,
-            modified_at: row.get::<_, Option<i64>>(6)?.and_then(instants::to_iso8601),
+            icon_color: row.get::<_, Option<String>>(3)?.filter(|color| !color.is_empty()),
+            file_type: row.get(4)?,
+            mime_type: row.get(5)?,
+            file_size: row.get(6)?,
+            modified_at: row.get::<_, Option<i64>>(7)?.and_then(instants::to_iso8601),
         })
     })
     .optional()

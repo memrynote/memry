@@ -87,7 +87,24 @@
     "remove-from-project": "Fjern fra {project}",
     "project-update-failed": "Kunne ikke opdatere begivenhedens projekt",
     "color": "Farve",
-    "default-color": "Standardfarve"
+    "default-color": "Standardfarve",
+    "reminders": "Reminders",
+    "add-reminder": "Add reminder",
+    "remove-reminder": "Remove reminder",
+    "no-reminder": "No reminder",
+    "reminder-at-start": "At time of event",
+    "reminder-minutes-before": "{minutes, plural, one {# minute before} other {# minutes before}}",
+    "reminder-hours-before": "{hours, plural, one {# hour before} other {# hours before}}",
+    "reminder-days-before": "{days, plural, one {# day before} other {# days before}}"
+  },
+  "alert": {
+    "startingNow": "Starting now",
+    "startsInMinutes": "Starts in {minutes, plural, one {# minute} other {# minutes}}",
+    "startsInHours": "Starts in {hours, plural, one {# hour} other {# hours}}",
+    "startsInDays": "Starts in {days, plural, one {# day} other {# days}}",
+    "view": "View",
+    "snooze": "Snooze",
+    "dismiss": "Dismiss"
   },
   "delete-dialog": {
     "title": "Vil du slette begivenheden?",
@@ -182,7 +199,8 @@
       "couldNotEditThisEventTryAgain": "Kunne ikke redigere begivenheden. Prøv igen.",
       "failedToDeleteEvent": "Kunne ikke slette begivenheden",
       "couldNotUnsnoozeInboxItem": "Kunne ikke annullere udsættelsen.",
-      "couldNotRescheduleInboxItem": "Kunne ikke omplanlægge."
+      "couldNotRescheduleInboxItem": "Kunne ikke omplanlægge.",
+      "writeNotSynced": "Ændringen blev ikke gemt i din kalender"
     },
     "inboxSnoozePopover": {
       "title": "Udsat indbakkeelement",
@@ -382,6 +400,37 @@
       "monthly": "{count, plural, one {Gentages hver måned} other {Gentages hver #. måned}}",
       "yearly": "{count, plural, one {Gentages hvert år} other {Gentages hvert #. år}}",
       "other": "Gentages"
+    }
+  },
+  "series": {
+    "repeat": "Gentag",
+    "customRule": "Indstillet i en anden app. Vælg en ny gentagelse for at erstatte den.",
+    "scope": {
+      "editTitle": "Rediger tilbagevendende begivenhed",
+      "moveTitle": "Flyt tilbagevendende begivenhed",
+      "deleteTitle": "Slet tilbagevendende begivenhed",
+      "editDescription": "Anvend ændringerne på",
+      "deleteDescription": "Slet",
+      "this": "Denne begivenhed",
+      "following": "Denne og følgende begivenheder",
+      "all": "Alle begivenheder",
+      "thisUnavailable": {
+        "repeatChanged": "En ny gentagelse gælder for denne og følgende begivenheder eller for alle.",
+        "provider": "Denne begivenhed ligger i en Google- eller CalDAV-kalender, som ikke kan ændre en enkelt begivenhed i en serie. Anvend ændringen på denne og følgende begivenheder eller på alle."
+      }
+    },
+    "errors": {
+      "saveFailed": "Den tilbagevendende begivenhed kunne ikke gemmes. Prøv igen.",
+      "deleteFailed": "Den tilbagevendende begivenhed kunne ikke slettes. Prøv igen."
+    }
+  },
+  "taskOccurrence": {
+    "changeDateTime": "Skift forfaldsdato og -tid: {when}",
+    "changeTime": "Skift tidspunkt: {when}",
+    "timeOnlyHint": "Tidspunktet gælder for alle gentagelser af denne opgave.",
+    "undo": "Omplanlæg tilbagevendende opgave",
+    "errors": {
+      "couldNotSchedule": "Den tilbagevendende opgave kunne ikke omplanlægges. Prøv igen."
     }
   },
   "providers": {

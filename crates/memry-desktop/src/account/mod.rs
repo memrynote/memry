@@ -15,6 +15,7 @@ mod devices;
 pub mod e2e_bootstrap;
 mod keys;
 mod linking;
+mod linking_issuer;
 mod linking_refusal;
 mod oauth;
 pub mod otp_clipboard;

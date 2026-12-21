@@ -56,7 +56,16 @@
       "task": "Görev hatırlatıcısı",
       "fallback": "Hatırlatma zamanı",
       "default": "Hatırlatıcı",
-      "due": "Son tarih: {date}"
+      "due": "Son tarih: {date}",
+      "testTitle": "Test hatırlatıcısı",
+      "testBody": "Bu bir testtir — hatırlatıcı bildirimleriniz böyle görünecek."
+    },
+    "calendarAlert": {
+      "startingNow": "Şimdi başlıyor",
+      "startsInMinutes": "{minutes, plural, one {# dakika içinde başlıyor} other {# dakika içinde başlıyor}}",
+      "startsInHours": "{hours, plural, one {# saat içinde başlıyor} other {# saat içinde başlıyor}}",
+      "startsInDays": "{days, plural, one {# gün içinde başlıyor} other {# gün içinde başlıyor}}",
+      "allDay": "Tüm gün süren etkinlik"
     }
   },
   "error": {
@@ -143,6 +152,14 @@
     },
     "completedKept": {
       "body": "Notlarınız, ayarlarınız ve oturumunuz artık MemryNote'un bu sürümünde. Önceki uygulamanın verileri {path} konumunda olduğu gibi duruyor.\n\n{count, plural, one {Bu kasa, MemryNote onu zaten açtığı için daha önce taşınan kopyayı koruyor:} other {Bu kasalar, MemryNote onları zaten açtığı için daha önce taşınan kopyayı koruyor:}}\n{vaults}\n\nBundan sonra önceki MemryNote uygulamasında yapılan değişiklikler taşınmadı. Hâlâ orada duruyorlar: bunları MemryNote'ta yeniden yapın."
+    },
+    "completedPartial": {
+      "omitted": "Şu kategorilerdeki bazı veriler içe aktarılmadı:\n{categories}",
+      "held": "Bazı tuvaller içe aktarıldı ancak eşitlenemeyecek kadar büyük.",
+      "metadata": "Meta veriler",
+      "calendar": "Takvim",
+      "navigation": "Gezinme",
+      "settings": "Ayarlar"
     },
     "notice": {
       "title": "Önceki uygulamada yapılan değişiklikler",

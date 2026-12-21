@@ -28,6 +28,7 @@ export interface RelatedNoteItem {
   id: string
   title: string
   emoji: string | null
+  iconColor?: string | null
   fileType: FileType
 }
 
@@ -36,6 +37,7 @@ export interface RelatedCanvasItem {
   id: string
   title: string
   icon: string | null
+  iconColor?: string | null
 }
 
 /**
@@ -83,6 +85,7 @@ export function useRelatedItemSearch(
                   id: note.id,
                   title: note.title,
                   emoji: note.emoji ?? null,
+                  iconColor: note.iconColor ?? null,
                   fileType: note.fileType ?? 'markdown'
                 }))
               )
@@ -108,6 +111,7 @@ export function useRelatedItemSearch(
                       id: result.id,
                       title: result.title,
                       emoji: metadata?.emoji ?? null,
+                      iconColor: metadata?.iconColor ?? null,
                       fileType: metadata?.fileType ?? 'markdown'
                     }
                   })
@@ -136,7 +140,8 @@ export function useRelatedItemSearch(
                 kind: 'canvas',
                 id: canvas.id,
                 title: canvas.title || untitledCanvasLabel,
-                icon: canvas.icon
+                icon: canvas.icon,
+                iconColor: canvas.iconColor ?? null
               }))
               .filter((canvas) => canvas.title.toLowerCase().includes(needle))
           )

@@ -87,7 +87,24 @@
     "remove-from-project": "Remove from {project}",
     "project-update-failed": "Could not update the event's project",
     "color": "Color",
-    "default-color": "Default color"
+    "default-color": "Default color",
+    "reminders": "Reminders",
+    "add-reminder": "Add reminder",
+    "remove-reminder": "Remove reminder",
+    "no-reminder": "No reminder",
+    "reminder-at-start": "At time of event",
+    "reminder-minutes-before": "{minutes, plural, one {# minute before} other {# minutes before}}",
+    "reminder-hours-before": "{hours, plural, one {# hour before} other {# hours before}}",
+    "reminder-days-before": "{days, plural, one {# day before} other {# days before}}"
+  },
+  "alert": {
+    "startingNow": "Starting now",
+    "startsInMinutes": "Starts in {minutes, plural, one {# minute} other {# minutes}}",
+    "startsInHours": "Starts in {hours, plural, one {# hour} other {# hours}}",
+    "startsInDays": "Starts in {days, plural, one {# day} other {# days}}",
+    "view": "View",
+    "snooze": "Snooze",
+    "dismiss": "Dismiss"
   },
   "delete-dialog": {
     "title": "Delete event?",
@@ -182,7 +199,8 @@
       "couldNotEditThisEventTryAgain": "Could not edit this event. Try again.",
       "failedToDeleteEvent": "Failed to delete event",
       "couldNotUnsnoozeInboxItem": "Could not unsnooze.",
-      "couldNotRescheduleInboxItem": "Could not reschedule."
+      "couldNotRescheduleInboxItem": "Could not reschedule.",
+      "writeNotSynced": "Change not saved to your calendar"
     },
     "inboxSnoozePopover": {
       "title": "Snoozed inbox item",
@@ -382,6 +400,37 @@
       "monthly": "{count, plural, one {Repeats every month} other {Repeats every # months}}",
       "yearly": "{count, plural, one {Repeats every year} other {Repeats every # years}}",
       "other": "Repeats"
+    }
+  },
+  "series": {
+    "repeat": "Repeat",
+    "customRule": "Set in another app. Pick a new repeat to replace it.",
+    "scope": {
+      "editTitle": "Edit repeating event",
+      "moveTitle": "Move repeating event",
+      "deleteTitle": "Delete repeating event",
+      "editDescription": "Apply your changes to",
+      "deleteDescription": "Delete",
+      "this": "This event",
+      "following": "This and following events",
+      "all": "All events",
+      "thisUnavailable": {
+        "repeatChanged": "A new repeat applies to this and following events, or to all of them.",
+        "provider": "This event is in a Google or CalDAV calendar, which cannot change one event of a series on its own. Apply the change to this and following events, or to all of them."
+      }
+    },
+    "errors": {
+      "saveFailed": "Could not save the repeating event. Try again.",
+      "deleteFailed": "Could not delete the repeating event. Try again."
+    }
+  },
+  "taskOccurrence": {
+    "changeDateTime": "Change due date and time: {when}",
+    "changeTime": "Change time: {when}",
+    "timeOnlyHint": "The time applies to every repeat of this task.",
+    "undo": "Reschedule repeating task",
+    "errors": {
+      "couldNotSchedule": "Could not reschedule the repeating task. Try again."
     }
   },
   "providers": {

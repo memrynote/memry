@@ -186,6 +186,8 @@
     "filesHiddenInSidebar": "Tiedostot on piilotettu sivupalkista. Näet ne ottamalla käyttöön valinnan ”Näytä tiedostot” Kokoelmat-osion lajitteluvalikosta.",
     "moreRemindersDue": "{count, plural, one {Vielä # erääntyvä muistutus} other {Vielä # erääntyvää muistutusta}}",
     "moreRemindersDueHint": "Katso lisätiedot muistutuspaneelista",
+    "reminderView": "View",
+    "reminderSnooze15m": "Snooze 15m",
     "searchIndexRepaired": "Hakuindeksi korjattu",
     "searchIndexRepairedHint": "Osa hakuindeksistä oli vioittunut, joten Memry rakensi sen uudelleen. Muistiinpanoihisi ei koskettu.",
     "folderMoveUndone": "Keskeytynyt kansion siirto peruttiin",
@@ -1674,6 +1676,7 @@
     }
   },
   "vaultNotice": {
+    "missingQuarantine": "Karanteenitiedosto puuttuu, eikä sitä vastaavaa palautustietuetta ole.",
     "configUnreadable": "Memry ei voi lukea tämän holvin asetuksia",
     "configUnreadableHint": "Ennen kuin .memry/config.json on korjattu, Memry ei voi tehdä tiedostoista muistiinpanoja eikä seurata siirtoja. Korjaa tiedosto ja käynnistä Memry sitten uudelleen. Muistiinpanosi ovat turvassa.",
     "watchLimit": "Muiden sovellusten muutokset näkyvät viiveellä",

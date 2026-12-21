@@ -7,6 +7,9 @@
 //! note names is not offered again, nor one whose modification time is ahead of the clock. A file
 //! note the vault tier adds while sync runs goes up at once, not at the re-drive's tick.
 
+#[path = "case_twins.rs"]
+mod case_twins;
+
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 

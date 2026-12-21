@@ -30,6 +30,8 @@ import {
   INBOX_SETTINGS_DEFAULTS,
   INBOX_SYNCABLE_FIELDS,
   KEYBOARD_SHORTCUTS_DEFAULTS,
+  REMINDER_SETTINGS_DEFAULTS,
+  REMINDERS_SYNCABLE_FIELDS,
   STICKY_SETTINGS_DEFAULTS,
   SYNC_SETTINGS_DEFAULTS,
   TASK_SETTINGS_DEFAULTS,
@@ -115,7 +117,13 @@ const GROUPS: Record<string, GroupSpec> = {
   },
   calendar: {
     defaults: { ...CALENDAR_SETTINGS_DEFAULTS },
-    syncable: ['weekStartDay', 'showNotesOnCalendar', 'defaultWriteTarget'],
+    syncable: [
+      'weekStartDay',
+      'showNotesOnCalendar',
+      'defaultWriteTarget',
+      'defaultEventReminderMinutes',
+      'notifyExternalEvents'
+    ],
     maps: [],
     source: CALENDAR_SYNC
   },
@@ -159,6 +167,12 @@ const GROUPS: Record<string, GroupSpec> = {
   inbox: {
     defaults: { ...INBOX_SETTINGS_DEFAULTS },
     syncable: INBOX_SYNCABLE_FIELDS,
+    maps: [],
+    source: SETTINGS_SCHEMAS
+  },
+  reminders: {
+    defaults: { ...REMINDER_SETTINGS_DEFAULTS },
+    syncable: REMINDERS_SYNCABLE_FIELDS,
     maps: [],
     source: SETTINGS_SCHEMAS
   },
@@ -252,6 +266,8 @@ const TARGET = { provider: 'google', remoteCalendarId: 'primary' }
 const CALENDAR_LEAF_PROBES: Array<[string, unknown[]]> = [
   ['calendar.weekStartDay', ['sunday', 'monday', 'tuesday', 'Sunday', null, 0]],
   ['calendar.showNotesOnCalendar', [true, false, 'true', null]],
+  ['calendar.defaultEventReminderMinutes', [0, 15, 1440, null, '15', true]],
+  ['calendar.notifyExternalEvents', [true, false, 'true', null]],
   [
     'calendar.defaultWriteTarget',
     [TARGET, null, 'garbage', {}, { provider: 'google' }, { ...TARGET, provider: 1 }]

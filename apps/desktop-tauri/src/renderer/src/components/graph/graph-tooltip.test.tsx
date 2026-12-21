@@ -28,4 +28,23 @@ describe('GraphTooltip', () => {
     expect(container.textContent).not.toContain('Folder')
     expect(container.querySelector('svg')).toBeInTheDocument()
   })
+
+  it("renders a note node's icon badge with its saved iconColor", () => {
+    const graph = new Graph()
+    graph.addNode('note-1', {
+      label: 'Launch Plan',
+      nodeType: 'note',
+      tags: [],
+      connectionCount: 2,
+      emoji: '🚀',
+      iconColor: 'orange',
+      isUnresolved: false
+    })
+
+    const { container } = render(<GraphTooltip nodeId="note-1" graph={graph} x={0} y={0} />)
+    const badge = container.querySelector('[data-icon-badge]')
+
+    expect(badge).toBeInTheDocument()
+    expect(badge).toHaveAttribute('data-icon-color', 'orange')
+  })
 })

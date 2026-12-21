@@ -124,6 +124,8 @@ impl GoogleAccounts {
             timezone: primary.timezone,
             color: primary.color,
             is_primary: primary.is_primary,
+            // The account's own calendar: the calendar list of the first pass records `owner`.
+            access_role: None,
         };
         let calendars: Vec<CalendarGoogleCalendar> = calendars.into_iter().map(listed).collect();
         let count = calendars.len();
@@ -215,17 +217,29 @@ impl GoogleAccounts {
         open: &OpenVault,
         account_id: Option<&str>,
     ) -> Result<usize, GoogleAccountError> {
+        let ids = self.disconnect_ids(open, account_id).await?;
+        Ok(self.forget_accounts(&ids).await)
+    }
+
+    pub(super) async fn disconnect_ids(
+        &self,
+        open: &OpenVault,
+        account_id: Option<&str>,
+    ) -> Result<Vec<String>, GoogleAccountError> {
         let calendar = self.calendar(open).await?;
-        let ids = match account_id {
-            Some(id) => vec![id.to_owned()],
-            None => self.account_ids(&calendar).await?,
-        };
-        for id in &ids {
+        match account_id {
+            Some(id) => Ok(vec![id.to_owned()]),
+            None => self.account_ids(&calendar).await,
+        }
+    }
+
+    pub(super) async fn forget_accounts(&self, ids: &[String]) -> usize {
+        for id in ids {
             if let Err(error) = self.auth.clear(id).await {
                 tracing::warn!(scope = SCOPE, "Google Calendar disconnect failed: {error}");
             }
         }
-        Ok(ids.len())
+        ids.len()
     }
 
     /// `buildProviderStatus(db, 'google')`: an account is connected while this device holds its
@@ -234,7 +248,7 @@ impl GoogleAccounts {
         let calendar = self.calendar(open).await?;
         let reader = calendar.clone();
         let sources = blocking(move || reader.sources()).await??;
-        let local = local_auth(&self.auth, &sources).await;
+        let local = local_auth(&self.auth, live_accounts(&sources)).await;
         let no_token =
             |account: &str| (!local.contains(account)).then_some(ReconnectReason::Missing);
         Ok(provider_status::build(PROVIDER, &sources, Some(&no_token)))
@@ -259,9 +273,17 @@ impl GoogleAccounts {
         &self,
         open: &OpenVault,
     ) -> Result<HashSet<String>, GoogleAccountError> {
-        let calendar = self.calendar(open).await?;
-        let sources = blocking(move || calendar.sources()).await??;
-        Ok(local_auth(&self.auth, &sources).await)
+        self.local_accounts_except(open, &HashSet::new()).await
+    }
+
+    pub(super) async fn local_accounts_except(
+        &self,
+        open: &OpenVault,
+        excluded: &HashSet<String>,
+    ) -> Result<HashSet<String>, GoogleAccountError> {
+        let mut ids = self.live_account_ids(open).await?;
+        ids.retain(|id| !excluded.contains(id));
+        Ok(local_auth(&self.auth, ids).await)
     }
 
     /// The source listing as this device shows it: [`provider_status::flag_google_without_local_auth`].
@@ -284,7 +306,7 @@ impl GoogleAccounts {
         .and_then(|rows| rows);
         match rows {
             Ok(rows) => {
-                let local = local_auth(&self.auth, &rows).await;
+                let local = local_auth(&self.auth, live_accounts(&rows)).await;
                 provider_status::flag_google_without_local_auth(sources, &local);
             }
             Err(error) => tracing::warn!(
@@ -334,12 +356,9 @@ impl GoogleAccounts {
 }
 
 /// The live accounts whose refresh token is on this device; an unreadable one is logged.
-async fn local_auth(
-    auth: &GoogleAuth,
-    sources: &[memry_core::api::calendar_records::CalendarSourceRecord],
-) -> HashSet<String> {
+async fn local_auth(auth: &GoogleAuth, ids: Vec<String>) -> HashSet<String> {
     let mut local = HashSet::new();
-    for id in live_accounts(sources) {
+    for id in ids {
         match auth.has_local_auth(&id).await {
             Ok(true) => {
                 local.insert(id);
@@ -377,6 +396,7 @@ fn listed(c: CalendarDescriptor) -> CalendarGoogleCalendar {
         timezone: c.timezone,
         color: c.color,
         is_primary: c.is_primary,
+        access_role: c.access_role,
     }
 }
 

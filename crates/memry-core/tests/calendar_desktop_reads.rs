@@ -49,6 +49,7 @@ fn range_input(include_completed_tasks: bool) -> RangeInput {
         local_timezone: "UTC".into(),
         include_task_occurrences: false,
         now_ms: 0,
+        event_zones: None,
     }
 }
 
@@ -310,11 +311,13 @@ fn linked_notes_count_links_to_the_mirror_a_native_event_was_promoted_from() {
                 id: "note-b".into(),
                 title: "Alpha".into(),
                 emoji: Some("📅".into()),
+                icon_color: None,
             },
             LinkedNote {
                 id: "note-a".into(),
                 title: "Beta".into(),
                 emoji: None,
+                icon_color: None,
             },
         ]
     );

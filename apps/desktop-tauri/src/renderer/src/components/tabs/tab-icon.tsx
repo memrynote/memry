@@ -46,6 +46,8 @@ interface TabIconProps {
   icon?: string
   /** Optional emoji (overrides icon) */
   emoji?: string | null
+  /** Pastel background color ID for note/folder/canvas icons */
+  iconColor?: string | null
   /** Entity the tab points at — project tabs resolve their icon/color from it */
   entityId?: string
   /** CSS classes */
@@ -171,6 +173,7 @@ const TabIconComponent = ({
   type,
   icon,
   emoji,
+  iconColor,
   entityId,
   className
 }: TabIconProps): React.JSX.Element => {
@@ -179,6 +182,17 @@ const TabIconComponent = ({
   }
 
   if (emoji) {
+    const isBadgeTab = type === 'note' || type === 'folder' || type === 'canvas'
+    if (isBadgeTab) {
+      return (
+        <NoteIconDisplay
+          value={emoji}
+          badge
+          iconColor={iconColor}
+          badgeClassName="size-[18px] rounded-[5px] text-[11px]"
+        />
+      )
+    }
     return (
       <NoteIconDisplay
         value={emoji}

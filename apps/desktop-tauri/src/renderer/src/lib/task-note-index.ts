@@ -19,6 +19,8 @@ export interface TaskNoteInfo {
   folderPath: string
   /** The note's icon (emoji, library icon or custom image), if set. */
   icon: string | null
+  /** Background color id for the note's icon badge, if set. */
+  iconColor?: string | null
   /** Ids of the note's task lines in document order. Empty until indexed. */
   taskIds: readonly string[]
 }
@@ -26,7 +28,9 @@ export interface TaskNoteInfo {
 export type TaskNoteIndex = Map<string, TaskNoteInfo>
 
 export const buildTaskNoteIndex = (
-  notes: Pick<NoteListItem, 'id' | 'path' | 'title' | 'emoji' | 'taskIds'>[]
+  notes: (Pick<NoteListItem, 'id' | 'path' | 'title' | 'emoji' | 'taskIds'> & {
+    iconColor?: string | null
+  })[]
 ): TaskNoteIndex =>
   new Map(
     notes.map((note) => [
@@ -36,6 +40,7 @@ export const buildTaskNoteIndex = (
         title: note.title?.trim() || getDisplayName(note.path),
         folderPath: extractFolderFromPath(note.path),
         icon: note.emoji ?? null,
+        iconColor: note.iconColor ?? null,
         taskIds: note.taskIds ?? []
       }
     ])

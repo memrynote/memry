@@ -5,8 +5,10 @@
 //! share, and a vault closed during the consent takes no write. Google is the
 //! local fake of `calendar_google.rs`; the keychain is a fake. No real account is used.
 
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::time::Duration;
 
 use memry_core::api::calendar_provider_sync::CalendarGoogleCalendar;
 use memry_core::api::calendar_records::CalendarSourceRecord;
@@ -21,12 +23,14 @@ use memry_desktop::calendar_providers::provider_status::AccountConnection;
 use memry_desktop::registry::{AppConfig, VaultRegistry};
 use memry_desktop::session::{OpenSource, OpenVault, Session};
 use serde_json::{Value, json};
+use url::Url;
 
 use crate::caldav_server::{Reply, Seen};
 use crate::calendar_google::{
     EMAIL, Fake, GRANTED, Opened, SERVICE, browser, google, reply, tokens, url_of,
 };
 use crate::device_key::with_device_key;
+use crate::oauth_loopback::get;
 
 /// [`google`], plus the account's calendar list (`calendarList`), or `list` as a status.
 fn account(list: Result<Value, u16>) -> impl Fn(&Seen) -> Reply + Send + Sync + 'static {
@@ -251,6 +255,69 @@ async fn a_token_lost_on_this_device_reads_reconnect_required() {
     );
 }
 
+#[tokio::test(start_paused = true)]
+async fn a_late_calendar_callback_cannot_show_success_and_a_timely_retry_connects() {
+    let rig = Rig::new(Ok(two_calendars())).await;
+    let open = rig.open("vault").await;
+    let callback = async |opened: &Opened| {
+        let consent = Url::parse(&opened.lock().unwrap()[0]).unwrap();
+        let params: HashMap<_, _> = consent.query_pairs().into_owned().collect();
+        let redirect = &params["redirect_uri"];
+        assert!(redirect.starts_with("http://127.0.0.1:"));
+        let state = &params["state"];
+        get(&format!("{redirect}?code=c&state={state}")).await
+    };
+
+    let opened = Opened::default();
+    let started = tokio::time::Instant::now();
+    let error = rig
+        .accounts
+        .connect(&rig.session, &open, &*browser(&opened, None))
+        .await
+        .unwrap_err();
+    assert!(matches!(
+        error,
+        GoogleAccountError::Google(GoogleError::TimedOut)
+    ));
+    assert_eq!(started.elapsed(), Duration::from_secs(600));
+    tokio::time::resume();
+
+    match callback(&opened).await {
+        Err(error) => assert_eq!(error.kind(), std::io::ErrorKind::ConnectionRefused),
+        Ok((status, body)) => {
+            assert_ne!(status, 200);
+            assert!(!body.contains("Google Calendar connected"));
+        }
+    }
+    assert!(rig.fake.seen("/token").is_empty());
+    assert_eq!(rig.fake.secrets.len(), 0);
+    let status = rig.accounts.status(&open).await.unwrap();
+    assert!(!status.connected && status.accounts.is_empty());
+    assert_eq!(status.calendars.total, 0);
+
+    let retry = Opened::default();
+    let browser = browser(&retry, None);
+    tokio::time::pause();
+    let (result, response) = tokio::join!(
+        rig.accounts.connect(&rig.session, &open, &*browser),
+        async {
+            tokio::time::sleep(Duration::from_secs(9 * 60)).await;
+            // Don't let the paused clock skip past expiry during loopback I/O.
+            tokio::time::resume();
+            callback(&retry).await
+        }
+    );
+    let (status, body) = response.unwrap();
+    assert_eq!(status, 200);
+    assert!(body.contains("Google Calendar connected"));
+    assert_eq!(result.unwrap(), EMAIL);
+    assert_eq!(rig.fake.seen("/token").len(), 1);
+    let status = rig.accounts.status(&open).await.unwrap();
+    assert_eq!(status.accounts.len(), 1);
+    assert_eq!(status.accounts[0].email, EMAIL);
+    assert_eq!(status.accounts[0].status, AccountConnection::Connected);
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_declined_consent_writes_nothing() {
     let rig = Rig::new(Ok(two_calendars())).await;
@@ -371,6 +438,7 @@ async fn other_devices_account(open: &OpenVault) {
         timezone: Some("UTC".into()),
         color: None,
         is_primary: true,
+        access_role: None,
     };
     tokio::task::spawn_blocking(move || {
         calendar.google_connect(OTHER.into(), None, primary, Vec::new(), "UTC".into())

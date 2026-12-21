@@ -88,6 +88,7 @@ import { onOpenSettingsRequested } from '@/lib/settings-navigation'
 import { useFolderViewEvents } from '@/hooks/use-folder-view-events'
 import { useNoteMetadataEvents } from '@/hooks/use-note-metadata-events'
 import { useCalendarChangeEvents } from '@/hooks/use-calendar-change-events'
+import { useCalendarWriteFailures } from '@/hooks/use-calendar-write-failures'
 import { useJournalChangeEvents } from '@/hooks/use-journal-change-events'
 import { useIndexRecoveryNotice } from '@/hooks/use-index-recovery-notice'
 import { useFolderMoveRecoveryNotice } from '@/hooks/use-folder-move-recovery-notice'
@@ -111,6 +112,7 @@ import { UpdatingScreen } from '@/components/updating-screen'
 import { UpdateInstallFailedDialog } from '@/components/updater/update-install-failed-dialog'
 import { KeptRemovalsDialog } from '@/components/kept-removals-dialog'
 import { ExternalLinkOfferDialog } from '@/components/external-link-offer-dialog'
+import { FolderRecoveryConfirm } from '@/components/note/folder-recovery-confirm'
 import { PermanentDeleteConfirm } from '@/components/note/permanent-delete-confirm'
 import { ReleaseNotesDevTrigger } from '@/components/updater/release-notes-dev-trigger'
 import { IosBetaLaunchPrompt } from '@/components/ios-beta/ios-beta-entry-points'
@@ -131,6 +133,7 @@ import { useAgentMcpDesktopApiResponder } from '@/agent-mcp/desktop-api-handler'
 import { useAgentMcpCanvasWriteResponder } from '@/agent-mcp/canvas-write-handler'
 import { CanvasTabTitleSync } from '@/components/tabs/canvas-tab-title-sync'
 import { HomeTabTitleSync } from '@/components/tabs/home-tab-title-sync'
+import { TabIconSync } from '@/components/tabs/tab-icon-sync'
 
 const log = createLogger('App')
 const startupTheme = getStartupTheme()
@@ -290,6 +293,7 @@ const AppContent = (): React.JSX.Element => {
   useFolderViewEvents() // Global cache invalidation for folder-view tabs
   useNoteMetadataEvents() // The one owner of the tag, folder and tag-category list refreshes
   useCalendarChangeEvents() // Global cache invalidation for calendar ranges in background tabs
+  useCalendarWriteFailures() // Says so when a calendar provider refused a change
   useJournalChangeEvents() // Global cache invalidation for journal entries/heatmaps in background tabs
   useCloseTabsOnEntityDelete() // A deleted canvas takes its tabs with it, in every group
   useStickyOpenTarget() // The sticky's Open shows what a send created
@@ -353,6 +357,7 @@ const AppContent = (): React.JSX.Element => {
       <AgentTabTitleSync />
       <CanvasTabTitleSync />
       <HomeTabTitleSync />
+      <TabIconSync />
       {/* No background: the workspace card's ::before draws the surface below the title
           row (main.css); a fill here would cover the title row and the rounded corner.
           Settings takes the workspace while open. The panes stay mounted (hidden) so
@@ -947,6 +952,7 @@ function AppScreen(): React.JSX.Element {
     >
       <VaultStack activePath={vaultPath} />
       <KeptRemovalsDialog />
+      <FolderRecoveryConfirm />
       <PermanentDeleteConfirm />
       <UpdateInstallFailedDialog />
       <ExternalLinkOfferDialog />

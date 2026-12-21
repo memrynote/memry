@@ -136,6 +136,7 @@ pub struct Resolved {
     /// A note's or journal day's vault-relative file, or a folder's path.
     pub path: Option<String>,
     pub emoji: Option<String>,
+    pub icon_color: Option<String>,
     /// A note's, journal day's or task's tags.
     pub tags: Vec<String>,
 }
@@ -264,8 +265,10 @@ pub fn resolve(
         "note" | "journal" => {
             let found = conn
                 .query_row(
-                    "SELECT COALESCE(n.title, j.date), n.emoji, f.path FROM (SELECT ?1 AS id) k \
+                    "SELECT COALESCE(n.title, j.date), n.emoji, ic.icon_color, f.path \
+                     FROM (SELECT ?1 AS id) k \
                      LEFT JOIN notes n ON n.id = k.id AND n.deleted_at IS NULL \
+                     LEFT JOIN item_icon_colors ic ON ic.item_type = 'note' AND ic.item_id = n.id \
                      LEFT JOIN journal_entries j ON j.id = k.id AND j.deleted_at IS NULL \
                      LEFT JOIN note_files f ON f.note_id = k.id \
                      WHERE n.id IS NOT NULL OR j.id IS NOT NULL",
@@ -275,18 +278,20 @@ pub fn resolve(
                             row.get::<_, Option<String>>(0)?,
                             row.get::<_, Option<String>>(1)?,
                             row.get::<_, Option<String>>(2)?,
+                            row.get::<_, Option<String>>(3)?,
                         ))
                     },
                 )
                 .optional()
                 .map_err(failed)?;
-            let Some((title, emoji, path)) = found else {
+            let Some((title, emoji, icon_color, path)) = found else {
                 return Ok(None);
             };
             Resolved {
                 title: title.unwrap_or_default(),
                 path: present(path),
                 emoji: present(emoji),
+                icon_color: present(icon_color),
                 tags: note_tags(conn, item_id)?,
             }
         }

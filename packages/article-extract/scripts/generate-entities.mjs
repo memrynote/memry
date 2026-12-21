@@ -9,7 +9,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 const here = dirname(fileURLToPath(import.meta.url))
 const target = join(
   here,
-  '../../../crates/memry-desktop/src/web/extract/dom/parse/html_decode_tree.bin'
+  '../../../crates/memry-web/src/web/extract/dom/parse/html_decode_tree.bin'
 )
 
 // Follow the dependency chain linkedom -> htmlparser2 -> entities, so that the copy htmlparser2

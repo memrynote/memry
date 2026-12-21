@@ -2445,7 +2445,9 @@ describe('NotePage', () => {
 
     act(() => mocks.onMarkdownChange?.('Flushed'))
     const flush = mocks.registerPendingSave.mock.calls.at(-1)?.[1] as () => Promise<void>
-    await act(async () => flush())
+    await act(async () => {
+      await expect(flush()).rejects.toThrow('changed')
+    })
     // The editor says the same text again: it is still not the file's.
     act(() => mocks.onMarkdownChange?.('Flushed'))
     await waitFor(() => expect(mocks.updateNote).toHaveBeenCalledTimes(2), { timeout: 3000 })
@@ -2458,7 +2460,9 @@ describe('NotePage', () => {
 
     act(() => mocks.onMarkdownChange?.('Flushed'))
     const flush = mocks.registerPendingSave.mock.calls.at(-1)?.[1] as () => Promise<void>
-    await act(async () => flush())
+    await act(async () => {
+      await expect(flush()).rejects.toThrow('changed')
+    })
     await act(async () => flush())
 
     expect(mocks.updateNote).toHaveBeenCalledTimes(2)

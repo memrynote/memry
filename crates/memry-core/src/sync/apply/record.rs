@@ -8,8 +8,9 @@ use crate::crypto::agent_envelope::AtRestKey;
 use crate::domain::task_merge::{self, Gate};
 use crate::domain::tasks::Inbound;
 use crate::domain::{
-    agent_conversation, agent_message, calendar_items, canvas, canvas_folder, home_page, inbox,
-    journal, notes, projects, settings, sticky_draft, task_activity, tasks,
+    agent_conversation, agent_message, calendar_items, canvas, canvas_folder, folders, home_page,
+    inbox, journal, notes, projects, settings, sticky_draft, tag_definition_merge, task_activity,
+    tasks,
 };
 // Desktop only, like the locks themselves: iOS never declares `vault_lock`.
 #[cfg(feature = "markdown")]
@@ -97,6 +98,8 @@ pub(super) fn apply_record(
         projects::ITEM_TYPE => projects::apply_remote(conn, record, now_ms),
         // §6.3.1, then §6.8.1's union of `attachmentReferences` (note-handler.ts).
         notes::ITEM_TYPE => apply_note(conn, record, now_ms, clock_device),
+        // §6.3.1, keeping local `iconColor` when absent from remote (§13.4).
+        folders::ITEM_TYPE => folders::merge::apply_remote(conn, record, now_ms),
         settings::SETTINGS_ITEM_TYPE => settings_merge::apply_remote_merged(conn, record, now_ms),
         // `tags` and `properties` per unit, the rest by §6.3.1 (§6.12, #5508).
         journal::ITEM_TYPE => journal_merge::apply_remote(conn, record, now_ms, clock_device),
@@ -124,9 +127,10 @@ pub(super) fn apply_record(
         agent_message::ITEM_TYPE => {
             agent_message::merge::apply_remote(conn, record, at_rest, now_ms)
         }
-        // §6.3.1's document gate, then §6.11's join of the versioned `schema`.
+        // §6.3.1's document gate, tag-definition colour/field preservation,
+        // and §6.11's join of the versioned `schema`.
         t if t == TAG_SCHEMA.item_type => {
-            apply_versioned(conn, record, &TAG_SCHEMA, now_ms, clock_device)
+            apply_tag_definition(conn, record, &TAG_SCHEMA, now_ms, clock_device)
         }
         _ => apply_document(conn, record, now_ms),
     };
@@ -195,9 +199,9 @@ fn apply_document(
     }
 }
 
-/// [`apply_document`], then the join of `key` over whatever it kept, and the
-/// heal §6.11.4 owes when the remote is behind.
-fn apply_versioned(
+/// [`tag_definition_merge::apply_remote`], then the join of `key` over
+/// whatever it kept, and the heal §6.11.4 owes when the remote is behind.
+fn apply_tag_definition(
     conn: &Connection,
     record: &InboundRecord,
     key: &VersionedKey,
@@ -205,7 +209,7 @@ fn apply_versioned(
     clock_device: Option<&str>,
 ) -> Result<Inbound, StorageError> {
     let local = key.local(conn, record)?;
-    let inbound = apply_document(conn, record, now_ms)?;
+    let inbound = tag_definition_merge::apply_remote(conn, record, now_ms)?;
     key.join_after_apply(conn, record, local, &inbound, clock_device, now_ms)?;
     Ok(inbound)
 }

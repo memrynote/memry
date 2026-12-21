@@ -67,10 +67,10 @@ describe('GroupBySelector', () => {
     expect(screen.getByText('Folder')).toBeInTheDocument()
     expect(screen.getByText('Created')).toBeInTheDocument()
     expect(screen.queryByText('Title')).not.toBeInTheDocument()
-    expect(screen.getByText('Priority')).toBeInTheDocument()
-    expect(screen.queryByText('Body')).not.toBeInTheDocument()
+    expect(screen.getByText('priority')).toBeInTheDocument()
+    expect(screen.queryByText('body')).not.toBeInTheDocument()
 
-    fireEvent.click(screen.getByText('Priority'))
+    fireEvent.click(screen.getByText('priority'))
     expect(onGroupByChange).toHaveBeenCalledWith({
       property: 'priority',
       direction: 'asc',

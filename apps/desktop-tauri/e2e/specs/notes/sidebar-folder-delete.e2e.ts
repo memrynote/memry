@@ -2,7 +2,7 @@
 // `handleDeleteFolderClick` and `handleDeleteConfirm`, Electron
 // `apps/desktop/src/renderer/src/hooks/use-note-tree-actions.ts:732,805`). The confirm asks
 // `notes_check_folder_delete` first, then `notes_delete_folder` sends the folder and everything in
-// it to the OS trash and deletes its notes' records (`memry-desktop/src/notes/folder_delete.rs`).
+// it to the OS trash and deletes its notes' records (`memry-desktop-kernel/src/notes/folder_delete.rs`).
 // The journal folder is refused (`folder_holds_journal`): the refusal is a toast, and the folder
 // and its day files stay. Electron has no e2e for the folder delete.
 import { existsSync, mkdirSync, readFileSync } from 'node:fs'

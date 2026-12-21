@@ -222,11 +222,11 @@ fn canvases_import_as_electron_pushes_them_and_the_first_reconcile_finds_them_se
         payloads,
         vec![
             json!({"id": "c-del", "vaultId": "vault-1", "title": "c-del", "folder": null,
-                   "icon": null, "ownerNoteId": "n-1", "clock": {"dev-A": 2},
+                   "icon": null, "iconColor": null, "ownerNoteId": "n-1", "clock": {"dev-A": 2},
                    "deletedAt": SYNCED - 3})
             .to_string(),
             json!({"id": "c-live", "vaultId": "vault-1", "title": "Board", "scene": PUSHED,
-                   "folder": "Work", "icon": "pen", "ownerNoteId": null,
+                   "folder": "Work", "icon": "pen", "iconColor": null, "ownerNoteId": null,
                    "clock": {"dev-A": 2}, "deletedAt": null})
             .to_string(),
         ]
@@ -412,7 +412,7 @@ fn a_canvas_whose_document_moved_imports_from_where_it_is_now() {
         ),
         vec![
             json!({"id": "c-moved", "vaultId": "vault-1", "title": "c-moved", "scene": scene,
-                   "folder": "Work", "icon": "pen", "ownerNoteId": "n-1",
+                   "folder": "Work", "icon": "pen", "iconColor": null, "ownerNoteId": "n-1",
                    "clock": {"dev-A": 2}, "deletedAt": null})
             .to_string()
         ]
@@ -504,7 +504,7 @@ fn a_hard_linked_canvas_imports_and_no_reconcile_recreates_it_once_the_link_goes
     let scene = canonical_scene(DRAWN).unwrap();
     let pushed = vec![
         json!({"id": "c-linked", "vaultId": "vault-1", "title": "c-linked", "scene": scene,
-               "folder": null, "icon": "pen", "ownerNoteId": "n-1",
+               "folder": null, "icon": "pen", "iconColor": null, "ownerNoteId": "n-1",
                "clock": {"dev-A": 2}, "deletedAt": null})
         .to_string(),
     ];

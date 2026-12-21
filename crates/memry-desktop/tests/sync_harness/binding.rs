@@ -367,6 +367,7 @@ async fn a_merge_restamps_the_canvases_made_before_it_once_and_never_a_deleted_o
                     scene: None,
                     folder: None,
                     icon: None,
+                    icon_color: None,
                 };
                 canvas::create(conn, &new, &local, &device, 1)?;
             }
@@ -467,6 +468,7 @@ async fn a_start_restamps_a_vault_bound_before_the_restamp_once() {
                 scene: None,
                 folder: None,
                 icon: None,
+                icon_color: None,
             };
             canvas::create(conn, &new, &local, &device, 1)?;
             conn.execute("DELETE FROM outbox", []).unwrap();

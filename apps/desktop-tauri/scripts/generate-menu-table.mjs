@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Regenerates `crates/memry-desktop/src/shell/menu_table.generated.rs`: the commands the native
+ * Regenerates `crates/memry-desktop-kernel/src/shell/menu_table.generated.rs`: the commands the native
  * menu lists (`menu: true`) or shows an accelerator for (`keyboard.menuAccelerator`), with that
  * default binding, read from `packages/contracts/src/commands`.
  *
@@ -17,7 +17,7 @@ import { isMain } from '../../../scripts/release/is-main.mjs'
 
 const outputPath = resolve(
   dirname(fileURLToPath(import.meta.url)),
-  '../../../crates/memry-desktop/src/shell/menu_table.generated.rs'
+  '../../../crates/memry-desktop-kernel/src/shell/menu_table.generated.rs'
 )
 
 const str = (value) => JSON.stringify(value)

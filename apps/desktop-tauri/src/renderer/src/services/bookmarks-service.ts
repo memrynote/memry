@@ -33,6 +33,7 @@ function toItem({ itemMeta, ...row }: BookmarkWithItemView): BookmarkWithItem {
     itemMeta: {
       path: itemMeta.path ?? undefined,
       emoji: itemMeta.emoji ?? undefined,
+      iconColor: itemMeta.iconColor ?? undefined,
       tags: itemMeta.tags ?? undefined
     }
   }

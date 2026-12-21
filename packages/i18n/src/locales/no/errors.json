@@ -162,6 +162,7 @@
   },
   "googleCalendar": {
     "requestRejected": "Google avviste dette elementet. Sjekk datoen og klokkeslettet, og prøv igjen.",
+    "calendarReadOnly": "Denne Google-kalenderen er skrivebeskyttet for kontoen din, så Google tok ikke imot endringen.",
     "connectFailed": "Kunne ikke koble til Google Calendar. Prøv igjen om litt.",
     "reconnectNeeded": "Tilkoblingen til Google Calendar er utløpt. Koble fra og koble til igjen.",
     "misconfigured": "Google Calendar er ikke satt opp riktig. Kontakt kundestøtte hvis dette fortsetter.",
@@ -260,7 +261,9 @@
     "trashUnavailable": "Mappen kunne ikke flyttes til papirkurven. Det som fortsatt ligger i den, ble ikke slettet.",
     "deleteCaseTwins": "Denne mappen og en mappe med samme navn stavet annerledes, for eksempel med andre store og små bokstaver, er én mappe på disken, så hvis du sletter den, slettes notatene i begge. Slett heller notatene du ikke trenger, ett om gangen.",
     "deleteWindowsName": "Navnet på denne mappen slutter med et punktum eller et mellomrom, som Windows ignorerer, så hvis du sletter den, kan en annen mappe også bli slettet. Slett heller notatene i den ett om gangen.",
-    "setConfigFailed": "Kunne ikke lagre mappeoppsettet"
+    "setConfigFailed": "Kunne ikke lagre mappeoppsettet",
+    "recoveryUnresolved": "Denne mappen kunne ikke bekreftes på gjenopprettingsplasseringen. Ingenting ble slettet.",
+    "recoveryExpired": "Denne bekreftelsen for mappegjenoppretting er ikke lenger gyldig. Prøv å slette mappen på nytt."
   },
   "folderView": {
     "setConfigFailed": "Kunne ikke lagre oppsettet",

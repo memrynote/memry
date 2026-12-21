@@ -218,9 +218,9 @@ fn a_tag_definition_with_every_widened_field_null_still_projects() {
             )
             .expect("the tag row");
         assert_eq!(sort_order, 0, "the column default");
-        // §13.7.7: a `colorAuthored` this reader cannot resolve is "cannot
-        // tell", and the receiver honours the colour.
-        assert_eq!(color_authored, 1);
+        // §13.7.7: a legacy/null `colorAuthored` honours the colour on apply
+        // without claiming authorship, matching the column default (`0`).
+        assert_eq!(color_authored, 0);
         Ok(())
     })
     .expect("read back");

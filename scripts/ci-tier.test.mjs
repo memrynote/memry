@@ -144,9 +144,10 @@ function tier({
   patches,
   listed = true,
   sourceRoot = source,
-  queueTested = false,
   scheduleTested = false,
-  postMerge = true
+  postMerge = true,
+  cacheMissing = false,
+  fullDue = false
 }) {
   let patchPath = join(scratch, 'missing.jsonl')
   if (patches) {
@@ -169,9 +170,10 @@ function tier({
       LISTED: String(listed),
       PATCHES: patchPath,
       SOURCE_ROOT: sourceRoot,
-      QUEUE_TESTED: String(queueTested),
       SCHEDULE_TESTED: String(scheduleTested),
-      POST_MERGE: String(postMerge)
+      POST_MERGE: String(postMerge),
+      CACHE_MISSING: String(cacheMissing),
+      FULL_DUE: String(fullDue)
     },
     encoding: 'utf8'
   })
@@ -235,7 +237,8 @@ describe('ci tier for a PR into feat/tauri-v2', () => {
       e2e_only: false,
       post_merge: false,
       e2e_models: false,
-      rust_budget: false
+      rust_budget: false,
+      warm: false
     })
   })
 
@@ -257,14 +260,6 @@ describe('ci tier for a PR into feat/tauri-v2', () => {
         patches: {}
       }).e2e_only,
       false
-    )
-    assert.equal(
-      tier({
-        event: 'merge_group',
-        base: '',
-        files: ['apps/desktop-tauri/e2e/specs/tasks/tasks.e2e.ts']
-      }).e2e_only,
-      true
     )
     assert.equal(
       tier({
@@ -298,7 +293,8 @@ describe('ci tier for a PR into feat/tauri-v2', () => {
   it('builds the Tauri app when its code, a bundled package or the lockfile changes', () => {
     for (const file of [
       'apps/desktop-tauri/src/renderer/src/App.tsx',
-      'crates/memry-desktop/src/vault/mod.rs',
+      'crates/memry-desktop-kernel/src/vault/mod.rs',
+      'crates/memry-web/src/uri.rs',
       'packages/sync-core/src/index.ts',
       'pnpm-lock.yaml',
       '.github/workflows/rust-ci.yml'
@@ -308,7 +304,7 @@ describe('ci tier for a PR into feat/tauri-v2', () => {
   })
 
   it('leaves the Tauri build to the article-extraction gates for an extractor-only change', () => {
-    assert.equal(tier({ files: ['crates/memry-desktop/src/web/extract/score.rs'] }).tauri, false)
+    assert.equal(tier({ files: ['crates/memry-web/src/web/extract/score.rs'] }).tauri, false)
   })
 
   it('checks the Swift bindings when memry-core or the iOS app changes', () => {
@@ -358,7 +354,8 @@ describe('ci tier Linux arm64 worker leg', () => {
     'crates/memry-media/src/lib.rs',
     'crates/Cargo.toml',
     'crates/Cargo.lock',
-    'crates/rust-toolchain.toml',
+    'rust-toolchain.toml',
+    '.cargo/config.toml',
     'crates/.cargo/config.toml',
     'scripts/fetch-pdfium.mjs',
     'scripts/fetch-tesseract-sources.mjs',
@@ -393,16 +390,20 @@ describe('ci tier Linux arm64 worker leg', () => {
     }
   })
 
-  it('runs on every full run, the merge queue included', () => {
+  it('runs on every full run, the schedule included', () => {
     const docs = ['apps/docs/x.md']
     assert.equal(tier({ labels: 'full-ci', files: docs }).rust_linux_arm64, true)
     assert.equal(tier({ listed: false, files: [] }).rust_linux_arm64, true)
     assert.equal(
-      tier({ event: 'push', ref: 'refs/heads/feat/tauri-v2', base: '', files: docs })
-        .rust_linux_arm64,
+      tier({
+        event: 'schedule',
+        ref: 'refs/heads/feat/tauri-v2',
+        base: '',
+        files: [],
+        listed: false
+      }).rust_linux_arm64,
       true
     )
-    assert.equal(tier({ event: 'merge_group', base: '', files: docs }).rust_linux_arm64, true)
   })
 
   it('starts Rust CI for every file that adds the leg', () => {
@@ -460,21 +461,22 @@ describe('ci tier e2e model leg', () => {
     'apps/desktop-tauri/src/renderer/src/components/tasks/task-row.tsx',
     'apps/desktop-tauri/e2e/specs/tasks/tasks.e2e.ts',
     'apps/desktop-tauri/e2e/harness/tasks.ts',
-    'crates/memry-desktop/src/tasks/mod.rs',
+    'crates/memry-desktop-kernel/src/tasks/mod.rs',
     'apps/docs/src/contribute/testing.md'
   ]
 
-  it('runs in the merge queue only for a diff that can change search, embeddings or voice', () => {
-    for (const file of touching) {
-      assert.equal(tier({ event: 'merge_group', base: '', files: [file] }).e2e_models, true, file)
+  // The schedule runs the leg on the branch HEAD (#7681), so a fast-tier PR adds it only for a diff
+  // it can change.
+  it('runs on an e2e-only fast-tier PR only for a diff that can change search, embeddings or voice', () => {
+    for (const file of touching.filter((f) => f.startsWith('apps/desktop-tauri/e2e/'))) {
+      assert.equal(tier({ files: [file], patches: {} }).e2e_models, true, file)
     }
     for (const file of unrelated) {
       assert.equal(tier({ files: [file], patches: {} }).e2e_models, false, file)
-      assert.equal(tier({ event: 'merge_group', base: '', files: [file] }).e2e_models, false, file)
     }
   })
 
-  // A fast-tier PR runs no e2e leg unless its diff is e2e-only (#3517): the queue runs the rest.
+  // A fast-tier PR runs no e2e leg unless its diff is e2e-only (#3517): the schedule runs the rest.
   it('runs on a fast-tier PR only for an e2e-only diff that can change what its specs read', () => {
     for (const file of touching) {
       const e2eOnly = file.startsWith('apps/desktop-tauri/e2e/')
@@ -494,7 +496,7 @@ describe('ci tier e2e model leg', () => {
     assert.equal(tier({ ...schedule, listed: false }).e2e_models, true)
     assert.equal(tier({ ...schedule, listed: false, scheduleTested: true }).e2e_models, false)
     const push = { event: 'push', ref: 'refs/heads/feat/tauri-v2', base: '', files: [file] }
-    assert.equal(tier({ ...push, queueTested: true }).e2e_models, false)
+    assert.equal(tier(push).e2e_models, false)
   })
 
   it('starts Desktop Tauri CI for every file that adds the leg', () => {
@@ -506,7 +508,7 @@ describe('ci tier e2e model leg', () => {
 
 describe('ci tier for a PR stacked on another PR', () => {
   it('tiers a PR into a stacked branch like a PR into feat/tauri-v2', () => {
-    const files = ['crates/memry-desktop/src/vault/mod.rs']
+    const files = ['crates/memry-desktop-kernel/src/vault/mod.rs']
     const patches = { [files[0]]: hunk('+    let b = 2;') }
     const stacked = tier({ base: 'feat/3542-b-images', files, patches })
     assert.deepEqual(stacked, tier({ files, patches }))
@@ -524,7 +526,7 @@ describe('ci tier for a PR stacked on another PR', () => {
 
 describe('ci tier OS legs for a fast-tier PR', () => {
   const core = 'crates/memry-core/src/paths.rs'
-  const shell = 'crates/memry-desktop/src/shell/paths.rs'
+  const shell = 'crates/memry-desktop-kernel/src/shell/paths.rs'
 
   it('runs a plain Rust change on Linux only', () => {
     assert.deepEqual(legsOf(shell, '-    let b = 1;', '+    let b = 2;'), noOsLegs)
@@ -700,8 +702,9 @@ describe('ci tier OS legs for a fast-tier PR', () => {
   it('adds every OS for build scripts, cargo config, the toolchain and the CI definitions a workflow uses', () => {
     for (const file of [
       'apps/desktop-tauri/src-tauri/build.rs',
+      '.cargo/config.toml',
       'crates/.cargo/config.toml',
-      'crates/rust-toolchain.toml',
+      'rust-toolchain.toml',
       '.github/actions/ci-tier/tier.sh',
       '.github/actions/libsodium-dist/action.yml',
       '.github/actions/setup-pnpm/action.yml'
@@ -904,7 +907,8 @@ function rustLegEntries(out, warm = false) {
   return JSON.parse(result.stdout)
 }
 
-const legName = (l) => `${l.os} ${l.part}${l.partition ? ` ${l.partition}` : ''}`
+const legName = (l) =>
+  `${l.os} ${l.part}${l.group ? ` ${l.group}` : ''}${l.partition ? ` ${l.partition}` : ''}`
 const rustLegs = (out, warm = false) => rustLegEntries(out, warm).map(legName)
 // The jobs that run the ML model steps (`models: true`).
 const modelLegs = (out) =>
@@ -912,7 +916,7 @@ const modelLegs = (out) =>
     .filter((l) => l.models)
     .map(legName)
 
-function tauriMatrix(out, queue = false) {
+function tauriMatrix(out) {
   const result = spawnSync(
     'jq',
     [
@@ -927,9 +931,6 @@ function tauriMatrix(out, queue = false) {
       'intel',
       String(out.intel),
       '--arg',
-      'queue',
-      String(queue),
-      '--arg',
       'post_merge',
       String(out.post_merge),
       '--arg',
@@ -941,6 +942,9 @@ function tauriMatrix(out, queue = false) {
       '--arg',
       'mac',
       out.tauri_macos,
+      '--arg',
+      'event',
+      out.event,
       '-f',
       join(tierDir, 'tauri-builds.jq')
     ],
@@ -950,8 +954,8 @@ function tauriMatrix(out, queue = false) {
   return result.stdout
 }
 
-const tauriBuilds = (out, queue = false) =>
-  JSON.parse(tauriMatrix(out, queue)).include.map(
+const tauriBuilds = (out) =>
+  JSON.parse(tauriMatrix(out)).include.map(
     (b) =>
       `${b.platform} ${b.variant}${b.multi ? ` multi ${b.multi}` : b.shard ? ` ${b.shard}` : ''}`
   )
@@ -969,17 +973,17 @@ function tauriSplit(matrix) {
 const linuxRust = [
   'ubuntu-22.04 lint',
   'ubuntu-22.04 seams',
+  // The sync harness, out of seams (#7745).
+  'ubuntu-22.04 harness',
   'ubuntu-22.04 budget',
-  'ubuntu-22.04 tests 1/6',
-  'ubuntu-22.04 tests 2/6',
-  'ubuntu-22.04 tests 3/6',
-  'ubuntu-22.04 tests 4/6',
-  'ubuntu-22.04 tests 5/6',
-  'ubuntu-22.04 tests 6/6'
+  // One job per package group, building and testing it (#7683): core, desktop in eight slices, app.
+  'ubuntu-22.04 tests core 1/1',
+  ...[1, 2, 3, 4, 5, 6, 7, 8].map((n) => `ubuntu-22.04 tests desktop ${n}/8`),
+  'ubuntu-22.04 tests app 1/1'
 ]
 // A fast-tier PR whose diff does not touch what the calendar range budget times (tier.sh rust_budget).
 const fastLinuxRust = linuxRust.filter((leg) => leg !== 'ubuntu-22.04 budget')
-// windows-2022 splits its suite in ten partitions, every other OS in six (rust-legs.jq).
+// windows-2022 splits its suite in ten partitions, windows-11-arm in six (rust-legs.jq).
 const windowsRust = [
   'windows-2022 lint',
   'windows-2022 seams',
@@ -994,7 +998,7 @@ const macRust = [
   'macos-15 tests 3/4',
   'macos-15 tests 4/4'
 ]
-// Off the PR and merge-queue path: the post-merge schedule, pushes and dispatch.
+// Off the fast-tier PR path: the 6-hourly schedule, PRs into main, `full-ci` and dispatch.
 const perfRust = ['ubuntu-22.04 perf']
 const armRust = [
   'windows-11-arm lint',
@@ -1007,20 +1011,124 @@ const armRust = [
   'windows-11-arm tests 6/6',
   'windows-11-arm models'
 ]
-// linux-x64 and windows-x64 run their e2e specs in eight LPT-balanced shards, macos-arm64 in four, windows-arm64 in three,
-// each platform plus parallel multi legs: two, and one on windows-arm64.
-const e2eShards = (platform, shards = 8, multis = 2) => [
+// Every platform runs its e2e specs in eight LPT-balanced shards, plus parallel multi legs: four,
+// and one on windows-arm64.
+const e2eShards = (platform, shards = 8, multis = 4) => [
   ...Array.from({ length: shards }, (_, i) => `${platform} e2e ${i + 1}`),
   ...Array.from({ length: multis }, (_, i) => `${platform} e2e multi ${i + 1}`)
 ]
-const macE2e = e2eShards('macos-arm64', 4)
+const macE2e = e2eShards('macos-arm64')
 const linuxTauri = ['linux-x64 debug', ...e2eShards('linux-x64')]
+// Every Tauri leg but Intel: the full tier of feat/tauri-v2 (`full-ci`, the schedule).
+const fullTauri = [
+  'macos-arm64 debug',
+  ...macE2e,
+  'windows-x64 debug',
+  ...e2eShards('windows-x64'),
+  'windows-arm64 debug',
+  ...e2eShards('windows-arm64', 8, 1),
+  ...linuxTauri,
+  'linux-arm64 debug',
+  'linux-arm64 e2e'
+]
+// The 6-hourly run of feat/tauri-v2 (#7681): the full matrix on HEAD, `covered` once a scheduled
+// run passed the SHA.
+const scheduled = (scheduleTested = false) =>
+  tier({
+    event: 'schedule',
+    ref: 'refs/heads/feat/tauri-v2',
+    base: '',
+    files: [],
+    listed: false,
+    scheduleTested
+  })
+const scheduledRust = [
+  ...linuxRust,
+  'ubuntu-22.04 models',
+  ...macRust,
+  ...windowsRust,
+  'windows-2022 models',
+  ...armRust,
+  ...perfRust
+]
+// The cache-warm legs (rust-legs.jq warm_legs): the writers of the three Linux entries PRs restore,
+// and of the windows-2022 and macos-15 checks entries and (partition 1 brings in their test-archive
+// job) archive entries (#7734).
+const warmed = [
+  'ubuntu-22.04 seams',
+  'ubuntu-22.04 budget',
+  'ubuntu-22.04 tests app 1/1',
+  'windows-2022 seams',
+  'macos-15 seams',
+  'windows-2022 tests 1/10',
+  'macos-15 tests 1/4'
+]
+
+function assertWarmFull(out) {
+  const entries = rustLegEntries(out, true)
+  assert.deepEqual(entries.map(legName), [
+    ...scheduledRust,
+    ...warmed.filter((name) => !name.startsWith('macos-15 '))
+  ])
+  const mac = entries.filter((leg) => leg.os === 'macos-15')
+  assert.deepEqual(mac.filter((leg) => leg.writer).map(legName), [
+    'macos-15 seams',
+    'macos-15 tests 1/4'
+  ])
+  assert.deepEqual(mac.filter((leg) => leg.models).map(legName), ['macos-15 seams'])
+}
 
 describe('ci matrices', () => {
-  const shell = 'crates/memry-desktop/src/shell/paths.rs'
+  const shell = 'crates/memry-desktop-kernel/src/shell/paths.rs'
   const pr = (...lines) => tier({ files: [shell], patches: { [shell]: hunk(...lines) } })
 
-  it('runs the model steps in their own job on Linux/Windows and path-gates them in the merge queue', () => {
+  // Slice 1 covers every former lint crate once, plus media for the core build’s feature set.
+  it('runs each Linux doctest crate in one group leg', () => {
+    const prLegs = rustLegEntries(tier({ files: [shell], patches: {} }))
+    const doc = prLegs.filter((l) => l.doc)
+    assert.deepEqual(doc.map(legName), [
+      'ubuntu-22.04 tests core 1/1',
+      'ubuntu-22.04 tests desktop 1/8',
+      'ubuntu-22.04 tests app 1/1'
+    ])
+    const crates = doc.flatMap((l) => l.doc.split(/\s*-p\s+/).filter(Boolean))
+    assert.deepEqual(crates.toSorted(), [
+      'memry-core',
+      'memry-desktop',
+      'memry-desktop-kernel',
+      'memry-media',
+      'memry-tauri',
+      'memry-web'
+    ])
+    for (const l of doc)
+      for (const crate of l.doc.split(/\s*-p\s+/).filter(Boolean))
+        assert.ok(l.packages.split(/\s+/).includes(crate), `${legName(l)} ${crate}`)
+  })
+
+  // The sync harness left `seams` for a leg of its own (#7745): every run that has a seams leg on an
+  // OS that ran the harness (Linux) has a harness leg, and no other OS gets one.
+  it('runs the harness leg wherever the Linux seams leg runs', () => {
+    const shapes = [
+      tier({ files: [shell], patches: {} }),
+      tier({ labels: 'full-ci', files: [shell], patches: {} }),
+      tier({ base: 'main', files: [shell], patches: {} }),
+      { ...tier({ files: [shell], patches: {} }), rust_windows: 'tests', rust_macos: 'tests' },
+      { ...tier({ files: [shell], patches: {} }), rust_windows: 'checks', rust_macos: 'checks' },
+      tier({ event: 'push', ref: 'refs/heads/main', base: '', listed: false, files: [] }),
+      scheduled(),
+      scheduled(true)
+    ]
+    for (const out of shapes)
+      for (const warm of [false, true]) {
+        const run = rustLegEntries(out, warm)
+        const seams = run.filter((l) => l.os === 'ubuntu-22.04' && l.seams)
+        const harness = run.filter((l) => l.harness)
+        assert.equal(seams.length > 0, harness.length > 0, JSON.stringify(run.map(legName)))
+        assert.ok(harness.every((l) => l.os === 'ubuntu-22.04' && !l.partition))
+      }
+  })
+
+  it('runs the model steps in their own job on Linux/Windows on every full run, the schedule included', () => {
     const out = tier({ event: 'push', ref: 'refs/heads/main', base: '', listed: false, files: [] })
     assert.deepEqual(modelLegs(out), [
       'ubuntu-22.04 models',
@@ -1029,10 +1137,12 @@ describe('ci matrices', () => {
       'windows-2022 models',
       'windows-11-arm models'
     ])
-    const queue = tier({ event: 'merge_group', base: '', files: [shell] })
-    assert.deepEqual(modelLegs(queue), [])
-    const queueMl = tier({ event: 'merge_group', base: '', files: ['crates/memry-ml/src/lib.rs'] })
-    assert.deepEqual(modelLegs(queueMl), ['ubuntu-22.04 models', 'windows-2022 models'])
+    assert.deepEqual(modelLegs(scheduled()), [
+      'ubuntu-22.04 models',
+      'macos-15 seams',
+      'windows-2022 models',
+      'windows-11-arm models'
+    ])
   })
 
   it('runs no model steps on the fast tier', () => {
@@ -1071,13 +1181,13 @@ describe('ci matrices', () => {
     ])
   })
 
-  // The merge queue runs the Linux and Windows e2e matrix on every group, so a fast-tier PR repeated
-  // it while runners queued (#3517). It runs no macOS job, so a PR whose diff can break macOS keeps
-  // its macOS e2e (#7001). A PR that changes only e2e files still runs them: its new spec must not
-  // reach the queue untried.
+  // The 6-hourly schedule runs the Linux and Windows e2e matrix on the branch HEAD (#7681); the PR
+  // run once repeated it while runners queued (#3517). A PR whose diff can break macOS keeps its macOS
+  // e2e (#7001). A PR that changes only e2e files still runs them: its new spec must not merge
+  // untried.
   it('runs no Linux or Windows e2e leg on a fast-tier PR unless its diff is e2e-only', () => {
-    const e2eLegs = (out, queue = false) => {
-      const split = tauriSplit(tauriMatrix(out, queue))
+    const e2eLegs = (out) => {
+      const split = tauriSplit(tauriMatrix(out))
       return [split.e2e_linux_any, split.e2e_windows_any, split.e2e_macos_any]
     }
     // No macOS trigger (plain code, or an OS cfg without tests): no e2e at all.
@@ -1113,8 +1223,8 @@ describe('ci matrices', () => {
       ...e2eShards('windows-x64'),
       ...linuxTauri
     ])
-    // Mixed with app code, a spec waits for the queue (macOS e2e only when the code triggers macOS);
-    // `full-ci` and the queue run every e2e leg.
+    // Mixed with app code, a spec waits for the schedule (macOS e2e only when the code triggers
+    // macOS); `full-ci` and the schedule run every e2e leg.
     const spec = 'apps/desktop-tauri/e2e/specs/tasks/tasks.e2e.ts'
     const mixed = tier({ files: [spec, shell], patches: { [shell]: hunk('+    let b = 2;') } })
     assert.deepEqual(e2eLegs(mixed), [false, false, false])
@@ -1125,58 +1235,28 @@ describe('ci matrices', () => {
       true,
       true
     ])
-    assert.deepEqual(e2eLegs(tier({ event: 'merge_group', base: '', files: [shell] }), true), [
-      true,
-      true,
-      false
-    ])
+    assert.deepEqual(e2eLegs(scheduled()), [true, true, true])
   })
 
-  const fullTauri = [
-    'macos-arm64 debug',
-    ...macE2e,
-    'windows-x64 debug',
-    ...e2eShards('windows-x64'),
-    'windows-arm64 debug',
-    ...e2eShards('windows-arm64', 3, 1),
-    ...linuxTauri,
-    'linux-arm64 debug',
-    'linux-arm64 e2e'
-  ]
-
-  it('builds everything but Intel for a full-ci PR and a push to feat/tauri-v2', () => {
+  it('builds everything but Intel for a full-ci PR and the schedule', () => {
     const fullCi = tier({ labels: 'full-ci', files: [shell], patches: {} })
-    const push = tier({ event: 'push', ref: 'refs/heads/feat/tauri-v2', base: '', files: [shell] })
-    // Only the merge queue drops windows-11-arm and the perf budgets; `full-ci` asks for every leg.
-    // The PR splits its Apple Silicon leg; the push keeps it one job.
-    for (const [out, mac] of [
-      [fullCi, macRust],
-      [push, ['macos-15 all']]
-    ]) {
-      assert.deepEqual(rustLegs(out), [
-        ...linuxRust,
-        'ubuntu-22.04 models',
-        ...mac,
-        ...windowsRust,
-        'windows-2022 models',
-        ...armRust,
-        ...perfRust
-      ])
+    for (const out of [fullCi, scheduled()]) {
+      assert.deepEqual(rustLegs(out), scheduledRust)
       assert.deepEqual(tauriBuilds(out), fullTauri)
     }
   })
 
   it('runs the steps of the Apple Silicon `all` job in its split legs, the suite once', () => {
     const fullCi = tier({ labels: 'full-ci', files: [shell], patches: {} })
-    const push = tier({ event: 'push', ref: 'refs/heads/feat/tauri-v2', base: '', files: [shell] })
+    const schedule = scheduled()
     const mac = (out) => rustLegEntries(out).filter((l) => l.os === 'macos-15')
     const groups = (ls) =>
       ['lint', 'seams', 'tests', 'models'].filter((g) => ls.some((l) => l[g])).join(' ')
     const fast = pr('+#[cfg(windows)]', '+#[test]')
-    // The same step groups as the one job: the full tier's (push) with the model steps, the fast
-    // tier's without.
-    assert.equal(groups(mac(push)), 'lint seams tests models')
-    assert.equal(groups(mac(fullCi)), groups(mac(push)))
+    // The same step groups as the one job: the full tier's (the schedule) with the model steps, the
+    // fast tier's without.
+    assert.equal(groups(mac(schedule)), 'lint seams tests models')
+    assert.equal(groups(mac(fullCi)), groups(mac(schedule)))
     assert.equal(groups(mac(fast)), 'lint seams tests')
     for (const split of [mac(fullCi), mac(fast)]) {
       const tests = split.filter((l) => l.tests)
@@ -1203,16 +1283,17 @@ describe('ci matrices', () => {
     ])
   })
 
-  it('builds no Mac, no windows-11-arm Rust leg and no windows-arm64 legs in the merge queue', () => {
-    const out = tier({ event: 'merge_group', base: '', files: [shell] })
-    assert.deepEqual(rustLegs(out), [...linuxRust, ...windowsRust])
-    assert.deepEqual(tauriBuilds(out, true), [
-      'windows-x64 debug',
-      ...e2eShards('windows-x64'),
-      ...linuxTauri,
-      'linux-arm64 debug',
-      'linux-arm64 e2e'
-    ])
+  // A push to feat/tauri-v2 tests nothing (#7681); Desktop Tauri CI builds only its sccache writer.
+  it('builds no Rust leg on a push to feat/tauri-v2, only the warm legs for a cache-key change', () => {
+    const push = (files) =>
+      tier({ event: 'push', ref: 'refs/heads/feat/tauri-v2', base: '', files })
+    const out = push([shell])
+    assert.equal(out.warm, false)
+    assert.deepEqual(rustLegs(out, out.warm), [])
+    assert.deepEqual(tauriBuilds(out), ['linux-x64 debug'])
+    const key = push([shell, 'crates/Cargo.lock'])
+    assert.equal(key.warm, true)
+    assert.deepEqual(rustLegs(key, key.warm), warmed)
   })
 
   it('adds Intel on a push to main', () => {
@@ -1264,14 +1345,14 @@ describe('ci matrices', () => {
   })
 
   // The budget leg times calendar_get_range in release. A fast-tier PR runs it only for a diff that
-  // can change that time; the merge queue and every other full run keep it before the merge.
+  // can change that time; the schedule and every other full run keep it.
   it('runs the calendar range budget on a fast-tier PR only for a diff it times', () => {
     const budget = (out) => rustLegs(out).includes('ubuntu-22.04 budget')
     for (const file of [
       'apps/desktop-tauri/src-tauri/src/commands/calendar.rs',
       'apps/desktop-tauri/src-tauri/tests/calendar.rs',
       'crates/memry-desktop/src/calendar/service.rs',
-      'crates/memry-desktop/src/settings.rs',
+      'crates/memry-desktop-kernel/src/settings.rs',
       'crates/memry-core/src/domain/calendar_items/projection.rs',
       'crates/memry-core/src/storage/pragmas.rs',
       'crates/Cargo.lock',
@@ -1283,12 +1364,12 @@ describe('ci matrices', () => {
       assert.equal(budget(tier({ files: [file], patches: {} })), false, file)
     }
     assert.equal(budget(tier({ labels: 'full-ci', files: [shell], patches: {} })), true)
-    assert.equal(budget(tier({ event: 'merge_group', base: '', files: [shell] })), true)
+    assert.equal(budget(scheduled()), true)
     assert.equal(budget(tier({ base: 'main', files: [shell], patches: {} })), true)
   })
 })
 
-// CodeQL is not a required check anywhere. It skips the merge queue and PRs into any base but main
+// CodeQL is not a required check anywhere. It skips PRs into any base but main
 // (feat/tauri-v2 and PRs stacked on it); the weekly schedule and a dispatch analyse feat/tauri-v2.
 describe('ci CodeQL triggers', () => {
   it('analyses PRs into main, pushes, the schedule and dispatch only', () => {
@@ -1303,12 +1384,11 @@ describe('ci CodeQL triggers', () => {
         runs('pull_request', 'main'),
         runs('pull_request', 'feat/tauri-v2'),
         runs('pull_request', 'feat/1-stacked'),
-        runs('merge_group'),
         runs('push'),
         runs('schedule'),
         runs('workflow_dispatch')
       ],
-      [true, false, false, false, true, true, true]
+      [true, false, false, true, true, true]
     )
   })
 })
@@ -1327,6 +1407,18 @@ describe('ci tier and the workflow path gates agree', () => {
     Object.entries(text).map(([k, t]) => [k, new RegExp(t.match(/include: '([^']+)'/)[1])])
   )
 
+  for (const [key, workflow] of Object.entries(text)) {
+    it(`admits every base push to the ${key} clock`, () => {
+      const trigger = workflow.match(/^  push:\n((?:    .*\n)+)/m)[1]
+      assert.match(trigger, /^      - feat\/tauri-v2$/m)
+      assert.doesNotMatch(trigger, /^    paths(?:-ignore)?:/m)
+      assert.equal(trigger.includes('- main'), key === 'rust')
+      const record = workflow.match(/- name: Record full post-merge matrix\n((?:        .*\n)+)/)[1]
+      assert.match(record, /if: steps\.tier\.outputs\.post_merge == 'true'/)
+      assert.match(record, /name: \$\{\{ steps\.tier\.outputs\.marker \}\}/)
+    })
+  }
+
   it('starts each workflow for a change to every composite action it uses', () => {
     for (const [k, t] of Object.entries(text)) {
       for (const [, action] of t.matchAll(/uses: \.\/\.github\/actions\/([a-z0-9-]+)/g)) {
@@ -1335,10 +1427,14 @@ describe('ci tier and the workflow path gates agree', () => {
           include[k],
           `${workflows[k]}: ${action}`
         )
-        assert.ok(
-          t.includes(`- '.github/actions/${action}/**'`),
-          `${workflows[k]} push paths: ${action}`
-        )
+        // Desktop Tauri CI's push runs only the sccache writers (#7682): its push paths list
+        // their Rust inputs, not every action.
+        if (k === 'rust') {
+          assert.ok(
+            t.includes(`            .github/actions/${action}/**\n`),
+            `${workflows[k]} push paths: ${action}`
+          )
+        }
       }
     }
   })
@@ -1351,6 +1447,8 @@ describe('ci tier and the workflow path gates agree', () => {
       'apps/desktop-tauri/src-tauri/src/main.rs',
       'apps/desktop-tauri/src-tauri/tauri.conf.json',
       'apps/desktop-tauri/src-tauri/Cargo.toml',
+      'apps/desktop-tauri/rust-toolchain',
+      'apps/desktop-tauri/rust-toolchain.toml',
       'apps/desktop-tauri/scripts/generate-menu-table.mjs'
     ]
     const tsSide = [
@@ -1369,17 +1467,18 @@ describe('ci tier and the workflow path gates agree', () => {
       assert.equal(changed([file], 'rust'), 'false', file)
       assert.equal(changed([file], 'tauri'), 'true', file)
     }
-    assert.ok(text.rust.includes("- 'apps/desktop-tauri/src-tauri/**'"))
-    assert.ok(text.rust.includes("- 'apps/desktop-tauri/scripts/**'"))
-    assert.ok(!text.rust.includes("- 'apps/desktop-tauri/**'"))
+    assert.ok(text.rust.includes('            apps/desktop-tauri/src-tauri/**\n'))
+    assert.ok(text.rust.includes('            apps/desktop-tauri/scripts/**\n'))
+    assert.ok(!text.rust.includes('            apps/desktop-tauri/**\n'))
   })
 
   it('starts the workflow for every file that adds one of its OS legs', () => {
     for (const file of [
       'apps/desktop-tauri/src-tauri/build.rs',
       'apps/desktop-tauri/src-tauri/src/power/win.rs',
+      '.cargo/config.toml',
       'crates/.cargo/config.toml',
-      'crates/rust-toolchain.toml',
+      'rust-toolchain.toml',
       'crates/Cargo.lock',
       'crates/memry-core/src/paths.rs',
       '.github/actions/ci-tier/tier.sh',
@@ -1423,120 +1522,52 @@ describe('paths-changed', () => {
     assert.equal(pathsChanged(largeDiff('apps/docs/x.md'), '^crates/'), 'false')
   })
 
-  it('diffs a merge group from its merge base with the base branch, counts renames and fails open on errors', () => {
-    const bare = join(scratch, 'mq-origin.git')
-    const work = join(scratch, 'mq-work')
-    const clone = join(scratch, 'mq-clone')
-    const git = (cwd, args) => {
-      const r = spawnSync('git', args, { cwd, encoding: 'utf8' })
-      assert.equal(r.status, 0, `git ${args.join(' ')}: ${r.stderr}`)
-      return r.stdout.trim()
-    }
-    const commit = (tree, message) => {
-      writeTree(work, tree)
-      git(work, ['add', '.'])
-      git(work, ['commit', '-m', message])
-      return git(work, ['rev-parse', 'HEAD'])
-    }
-    const feat = 'refs/heads/feat/tauri-v2'
-    git(scratch, ['init', '--bare', bare])
-    git(bare, ['config', 'uploadpack.allowFilter', 'true'])
-    git(bare, ['config', 'uploadpack.allowAnySHA1InWant', 'true'])
-    git(scratch, ['clone', bare, work])
-    git(work, ['config', 'user.email', 'ci@example.com'])
-    git(work, ['config', 'user.name', 'CI'])
-
-    commit(
-      { 'apps/docs/readme.md': 'v1\n', 'crates/memry-core/src/lib.rs': 'pub fn a() {}\n' },
-      'base'
-    )
-    git(work, ['push', 'origin', `HEAD:${feat}`])
-    // The queue: group 1 merges a crates PR; group 2 stacks a docs-only PR on it, so its
-    // merge_group.base_sha is group 1's head and base_sha..head_sha is docs only.
-    const crates = commit({ 'crates/memry-core/src/lib.rs': 'pub fn b() {}\n' }, 'crates PR')
-    const stacked = commit({ 'apps/docs/readme.md': 'v2\n' }, 'docs PR')
-    // A group 60 commits deep, past group-base.sh's first 50-commit fetch.
-    for (let i = 0; i < 60; i++) git(work, ['commit', '--allow-empty', '-m', `queued ${i}`])
-    const deep = git(work, ['rev-parse', 'HEAD'])
-    git(work, ['push', 'origin', 'HEAD:refs/heads/gh-readonly-queue/feat/tauri-v2/pr-2'])
-    // A docs-only group first in the queue, and one that renames a file out of crates/.
-    git(work, ['checkout', '-q', '-b', 'alone', `origin/feat/tauri-v2`])
-    const docsAlone = commit({ 'apps/docs/readme.md': 'v3\n' }, 'docs PR alone')
-    git(work, ['mv', 'crates/memry-core/src/lib.rs', 'apps/docs/old-lib.rs'])
-    git(work, ['commit', '-m', 'rename out of crates'])
-    const rename = git(work, ['rev-parse', 'HEAD'])
-    git(work, ['push', 'origin', 'HEAD:refs/heads/gh-readonly-queue/feat/tauri-v2/pr-3'])
-
-    // Shallow sparse clone, mirroring actions/checkout@v6 sparse-checkout: .github
-    git(scratch, ['clone', '--depth=1', '--filter=blob:none', `file://${bare}`, clone])
-
-    const runRange = (env) => {
-      const r = spawnSync('bash', [join(pathsAction, 'range.sh')], {
-        cwd: clone,
-        env: { PATH: process.env.PATH, INCLUDE: '^crates/', EXCLUDE: '^$', ...env },
+  // The action's run block, run as the step runs it. A stray merge_group (no workflow listens to one
+  // since #7681) and every other event but a pull request fail open: the gated jobs run.
+  it('outputs true for every event but a pull request, a stray merge_group included', () => {
+    const action = readFileSync(join(pathsAction, 'action.yml'), 'utf8')
+    const script = action.match(/ {6}run: \|\n([\s\S]*)$/)[1].replace(/^ {8}/gm, '')
+    for (const event of ['merge_group', 'push', 'schedule', 'workflow_dispatch']) {
+      const output = join(scratch, `paths-${event}`)
+      const result = spawnSync('bash', ['-c', script], {
+        env: { PATH: process.env.PATH, EVENT: event, GITHUB_OUTPUT: output, INCLUDE: '^crates/' },
         encoding: 'utf8'
       })
-      assert.equal(r.status, 0, r.stderr)
-      return r.stdout.trim()
+      assert.equal(result.status, 0, result.stderr)
+      assert.equal(readFileSync(output, 'utf8'), 'changed=true\n', event)
     }
-
-    assert.equal(runRange({ MQ_BASE_REF: feat, MQ_HEAD_SHA: docsAlone }), 'false')
-    assert.equal(
-      runRange({ MQ_BASE_REF: feat, MQ_HEAD_SHA: docsAlone, INCLUDE: '.', EXCLUDE: '^apps/docs/' }),
-      'false'
-    )
-    assert.equal(runRange({ MQ_BASE_REF: feat, MQ_HEAD_SHA: rename }), 'true')
-    // The stacked docs-only group runs the crates jobs: it merges the crates PR too.
-    assert.equal(runRange({ MQ_BASE_REF: feat, MQ_HEAD_SHA: stacked }), 'true')
-    assert.equal(runRange({ MQ_BASE_REF: feat, MQ_HEAD_SHA: deep }), 'true')
-    // Once group 1 has merged, group 2's diff is its own docs commit.
-    git(work, ['push', 'origin', `${crates}:${feat}`])
-    assert.equal(runRange({ MQ_BASE_REF: feat, MQ_HEAD_SHA: stacked }), 'false')
-    // Missing or unknown values fail open.
-    assert.equal(runRange({ MQ_BASE_REF: '', MQ_HEAD_SHA: stacked }), 'true')
-    assert.equal(runRange({ MQ_BASE_REF: feat, MQ_HEAD_SHA: '' }), 'true')
-    assert.equal(
-      runRange({ MQ_BASE_REF: feat, MQ_HEAD_SHA: '0000000000000000000000000000000000000000' }),
-      'true'
-    )
-    assert.equal(runRange({ MQ_BASE_REF: 'refs/heads/gone', MQ_HEAD_SHA: stacked }), 'true')
-    assert.equal(
-      runRange({ MQ_BASE_REF: feat, MQ_HEAD_SHA: 'deadbeefdeadbeefdeadbeefdeadbeefdeadbeef' }),
-      'true'
-    )
   })
 
-  // merge_group.base_sha is the previous group's head for every group behind the first (#3517).
-  it('never diffs a merge group from merge_group.base_sha', () => {
-    const files = spawnSync('git', ['ls-files', '.github'], { cwd: repo, encoding: 'utf8' })
+  // The merge queue is gone (#7681): no workflow listens to merge_group and no action reads its
+  // payload, so nothing can depend on a run that never comes.
+  it('leaves no merge_group trigger or payload read in the workflows and actions', () => {
+    const files = spawnSync('git', ['ls-files', '.github/workflows', '.github/actions'], {
+      cwd: repo,
+      encoding: 'utf8'
+    })
       .stdout.split('\n')
       .filter(Boolean)
     for (const file of files) {
-      assert.ok(!readFileSync(join(repo, file), 'utf8').includes('merge_group.base_sha'), file)
-    }
-    for (const file of [
-      '.github/actions/ci-tier/action.yml',
-      '.github/actions/paths-changed/action.yml',
-      '.github/workflows/security-ci.yml'
-    ]) {
       const text = readFileSync(join(repo, file), 'utf8')
-      assert.ok(text.includes('MQ_BASE_REF: ${{ github.event.merge_group.base_ref }}'), file)
+      assert.doesNotMatch(text, /^\s*merge_group:/m, file)
+      assert.doesNotMatch(text, /github\.event\.merge_group|event_name == 'merge_group'/, file)
     }
-    assert.ok(
-      readFileSync(join(repo, '.github/actions/ci-tier/action.yml'), 'utf8').includes(
-        'paths-changed/group-base.sh'
-      )
-    )
+    for (const gone of ['range.sh', 'group-base.sh']) {
+      assert.equal(existsSync(join(pathsAction, gone)), false, gone)
+    }
   })
 })
 
 describe('ci tier outside PRs into feat/tauri-v2', () => {
-  it('runs the full matrix in the merge queue, without macOS', () => {
+  // No workflow listens to merge_group (#7681). Were one to fire, it is an untiered event: every leg.
+  it('runs a stray merge_group as a full untiered run', () => {
     const out = tier({ event: 'merge_group', base: '', files: ['apps/docs/x.md'] })
     assert.equal(out.full, true)
-    assert.equal(out.macos, false)
-    assert.equal(out.intel, false)
+    assert.equal(out.macos, true)
+    assert.equal(out.intel, true)
     assert.equal(out.electron, false)
+    assert.equal(out.post_merge, false)
+    assert.equal(out.warm, false)
   })
 
   it('keeps Intel Macs on a push to main', () => {
@@ -1554,109 +1585,152 @@ describe('ci tier outside PRs into feat/tauri-v2', () => {
       e2e_only: false,
       post_merge: false,
       e2e_models: true,
-      rust_budget: true
+      rust_budget: true,
+      warm: false
     })
   })
 })
 
-// A merge-queue merge fast-forwards feat/tauri-v2 to the SHA the queue tested, so the push that follows
-// runs nothing, and the legs the queue skips run on the 6-hourly schedule (#5035). Losing a leg here
-// would leave it untested everywhere.
+// The PR run is the only gate before a merge (#7681). The push that follows tests nothing, and the
+// 6-hourly schedule runs the full matrix on HEAD once per SHA, every leg a fast-tier PR skips. Losing a
+// leg here would leave it untested everywhere.
 describe('ci tier after a merge into feat/tauri-v2', () => {
-  const push = (files, queueTested = true, listed = true) =>
-    tier({ event: 'push', ref: 'refs/heads/feat/tauri-v2', base: '', files, queueTested, listed })
-  const scheduled = (scheduleTested = false) =>
-    tier({
-      event: 'schedule',
-      ref: 'refs/heads/feat/tauri-v2',
-      base: '',
-      files: [],
-      listed: false,
-      scheduleTested
-    })
-  const code = ['crates/memry-desktop/src/shell/paths.rs', 'apps/desktop-tauri/src/app.tsx']
+  const push = (files, listed = true) =>
+    tier({ event: 'push', ref: 'refs/heads/feat/tauri-v2', base: '', files, listed })
+  const code = ['crates/memry-desktop-kernel/src/shell/paths.rs', 'apps/desktop-tauri/src/app.tsx']
 
-  it('runs no leg on a push the queue passed', () => {
+  // Build debug (linux-x64) writes the sccache objects PRs read, with IPC bindings (#7682, #7701).
+  it('runs no test leg on a push, only the sccache writer build', () => {
     const out = push(code)
     assert.equal(out.post_merge, 'covered')
+    assert.equal(out.warm, false)
     assert.equal(out.macos, false)
     assert.equal(out.swift, false)
     assert.equal(out.rust_linux_arm64, false)
-    assert.deepEqual(rustLegs(out), [])
-    assert.deepEqual(tauriBuilds(out), [])
+    assert.deepEqual(rustLegs(out, out.warm), [])
+    assert.deepEqual(tauriBuilds(out), ['linux-x64 debug'])
+    assert.equal(tauriSplit(tauriMatrix(out)).e2e_linux_any, false)
   })
 
-  it('runs the legs the merge queue skips on the schedule, once per SHA', () => {
+  it('runs the full matrix on the schedule, once per SHA', () => {
     const out = scheduled()
     assert.equal(out.post_merge, true)
     assert.equal(out.macos, true)
     assert.equal(out.swift, true)
     assert.equal(out.intel, false)
-    assert.equal(out.rust_linux_arm64, false)
-    assert.deepEqual(rustLegs(out), [
-      'macos-15 all',
-      ...armRust,
-      'ubuntu-22.04 models',
-      'windows-2022 models',
-      ...perfRust
-    ])
+    assert.equal(out.rust_linux_arm64, true)
+    assert.equal(out.rust_budget, true)
+    assert.equal(out.e2e_models, true)
+    assert.deepEqual(rustLegs(out), scheduledRust)
     assert.deepEqual(modelLegs(out), [
-      'macos-15 all',
-      'windows-11-arm models',
       'ubuntu-22.04 models',
-      'windows-2022 models'
+      'macos-15 seams',
+      'windows-2022 models',
+      'windows-11-arm models'
     ])
-    assert.deepEqual(tauriBuilds(out), [
-      'macos-arm64 debug',
-      ...macE2e,
-      'windows-arm64 debug',
-      ...e2eShards('windows-arm64', 3, 1)
-    ])
+    assert.deepEqual(tauriBuilds(out), fullTauri)
     const again = scheduled(true)
     assert.equal(again.post_merge, 'covered')
     assert.deepEqual(rustLegs(again), [])
     assert.deepEqual(tauriBuilds(again), [])
   })
 
-  it('covers every leg of a full push between the merge queue and the schedule', () => {
-    const full = push(code, false)
-    const queue = tier({ event: 'merge_group', base: '', files: code })
-    const sorted = (names) => [...new Set(names)].toSorted((a, b) => a.localeCompare(b))
-    assert.deepEqual(sorted([...rustLegs(queue), ...rustLegs(scheduled())]), sorted(rustLegs(full)))
-    assert.deepEqual(
-      sorted([...tauriBuilds(queue, true), ...tauriBuilds(scheduled())]),
-      sorted(tauriBuilds(full))
-    )
-    assert.equal(queue.rust_linux_arm64, true)
-    assert.equal(queue.swift, true)
+  it('runs every leg of the full tier on the schedule', () => {
+    const fullCi = tier({ labels: 'full-ci', files: code, patches: {} })
+    assert.deepEqual(rustLegEntries(fullCi), rustLegEntries(scheduled()))
+    assert.deepEqual(tauriBuilds(scheduled()), tauriBuilds(fullCi))
+    for (const key of ['swift', 'rust_linux_arm64', 'rust_models', 'rust_budget', 'e2e_models']) {
+      assert.equal(scheduled()[key], fullCi[key], key)
+    }
   })
 
-  it('runs every leg for a SHA the queue did not pass, an unreadable list or a cache-key input', () => {
+  // The push is the clock (#7739): a push that finds no full-matrix run started in the last 6 hours
+  // (post-merge.sh FULL_DUE) runs exactly the schedule's legs, as a post_merge=true run.
+  it("runs the schedule's full matrix on a push that is due one", () => {
+    const due = tier({
+      event: 'push',
+      ref: 'refs/heads/feat/tauri-v2',
+      base: '',
+      files: code,
+      fullDue: true
+    })
+    assert.equal(due.post_merge, true)
+    assert.equal(due.warm, false)
+    assert.deepEqual(rustLegs(due), scheduledRust)
+    assert.deepEqual(rustLegs(due), rustLegs(scheduled()))
+    assert.deepEqual(tauriBuilds(due), fullTauri)
+    assert.deepEqual(tauriBuilds(due), tauriBuilds(scheduled()))
+    // Every other output but `electron`, which only Desktop CI reads, from the push's own file list.
+    const others = ({ warm: _warm, electron: _electron, ...rest }) => rest
+    assert.deepEqual(others(due), others(scheduled()))
+    // A promoted push keeps its own cache-warm legs.
+    const dueWarm = tier({
+      event: 'push',
+      ref: 'refs/heads/feat/tauri-v2',
+      base: '',
+      files: [...code, 'crates/Cargo.lock'],
+      fullDue: true
+    })
+    assert.equal(dueWarm.post_merge, true)
+    assert.equal(dueWarm.warm, true)
+    assertWarmFull(dueWarm)
+    // Read on a push to feat/tauri-v2 only.
+    for (const args of [
+      { files: code, patches: {} },
+      { event: 'push', ref: 'refs/heads/main', base: '', files: code },
+      { event: 'schedule', ref: 'refs/heads/feat/tauri-v2', base: '', files: [], listed: false },
+      { event: 'push', ref: 'refs/heads/feat/tauri-v2', base: '', files: code, postMerge: false }
+    ]) {
+      assert.deepEqual(tier({ ...args, fullDue: true }), tier(args))
+    }
+  })
+
+  it('runs the warm legs on a push that changes a cache-key input or cannot be listed', () => {
     const cacheInputs = [
       'crates/Cargo.lock',
       'crates/memry-core/Cargo.toml',
       'apps/desktop-tauri/src-tauri/Cargo.toml',
-      'crates/rust-toolchain.toml',
+      'rust-toolchain.toml',
+      '.cargo/config.toml',
       'crates/.cargo/config.toml',
       'pnpm-lock.yaml',
       'scripts/fetch-tesseract-sources.mjs',
       'crates/memry-ml-worker/build.rs',
       '.github/actions/libsodium-dist/action.yml',
       '.github/actions/setup-pnpm/action.yml',
-      '.github/workflows/rust-ci.yml',
-      '.github/workflows/desktop-tauri-ci.yml'
+      '.github/workflows/rust-ci.yml'
     ]
-    const outs = [
-      push(code, false),
-      push(code, true, false),
-      ...cacheInputs.map((file) => push([...code, file]))
-    ]
-    for (const out of outs) {
-      assert.equal(out.post_merge, false)
+    for (const out of [push(code, false), ...cacheInputs.map((file) => push([...code, file]))]) {
+      assert.equal(out.post_merge, 'covered')
+      assert.equal(out.warm, true)
       assert.equal(out.full, true)
-      assert.equal(out.macos, true)
-      assert.equal(out.rust_linux_arm64, true)
-      assert.ok(rustLegs(out).includes('macos-15 all'))
+      assert.deepEqual(rustLegs(out, out.warm), warmed)
+      assert.deepEqual(tauriBuilds(out), ['linux-x64 debug'])
+    }
+    // Desktop Tauri CI saves no cargo entry: its own definitions are no Rust CI cache-key input.
+    assert.equal(push([...code, '.github/workflows/desktop-tauri-ci.yml']).warm, false)
+  })
+
+  // An evicted entry: no run saves it again until a schedule fires, 6-24 h later (#7682).
+  it('runs the warm legs on a push that finds a Linux cache entry missing', () => {
+    const out = tier({
+      event: 'push',
+      ref: 'refs/heads/feat/tauri-v2',
+      base: '',
+      files: code,
+      cacheMissing: true
+    })
+    assert.equal(out.post_merge, 'covered')
+    assert.equal(out.warm, true)
+    assert.deepEqual(rustLegs(out, out.warm), warmed)
+    assert.equal(push(code).warm, false)
+    // Read on a push to feat/tauri-v2 only.
+    for (const args of [
+      { files: code, patches: {} },
+      { event: 'push', ref: 'refs/heads/main', base: '', files: code },
+      { event: 'schedule', ref: 'refs/heads/feat/tauri-v2', base: '', files: [], listed: false }
+    ]) {
+      assert.deepEqual(tier({ ...args, cacheMissing: true }), tier(args))
     }
   })
 
@@ -1667,12 +1741,11 @@ describe('ci tier after a merge into feat/tauri-v2', () => {
       { event: 'push', ref: 'refs/heads/feat/tauri-v2', base: '', files: electronFiles },
       { event: 'push', ref: 'refs/heads/feat/tauri-v2', base: '', files: code },
       { event: 'schedule', ref: 'refs/heads/feat/tauri-v2', base: '', files: [], listed: false },
-      { event: 'merge_group', base: '', files: electronFiles },
       { files: electronFiles, patches: {} }
     ]) {
       const before = tier(args).electron
-      assert.equal(tier({ ...args, queueTested: true }).electron, before)
       assert.equal(tier({ ...args, scheduleTested: true }).electron, before)
+      assert.equal(tier({ ...args, postMerge: false }).electron, before)
     }
     assert.equal(push(['apps/desktop/src/main/index.ts', ...code]).electron, true)
   })
@@ -1696,8 +1769,15 @@ describe('ci tier after a merge into feat/tauri-v2', () => {
 
   it('applies to pushes and schedules of feat/tauri-v2 only', () => {
     for (const out of [
-      tier({ event: 'merge_group', base: '', files: code, queueTested: true }),
-      tier({ event: 'push', ref: 'refs/heads/main', base: '', files: code, queueTested: true }),
+      tier({ event: 'merge_group', base: '', files: code }),
+      tier({ event: 'push', ref: 'refs/heads/main', base: '', files: code }),
+      tier({
+        event: 'push',
+        ref: 'refs/heads/feat/tauri-v2',
+        base: '',
+        files: code,
+        postMerge: false
+      }),
       tier({
         event: 'schedule',
         ref: 'refs/heads/feat/tauri-v2',
@@ -1706,16 +1786,22 @@ describe('ci tier after a merge into feat/tauri-v2', () => {
         listed: false,
         postMerge: false
       }),
-      tier({ files: code, patches: {}, queueTested: true })
+      tier({ files: code, patches: {} })
     ]) {
       assert.equal(out.post_merge, false)
+      assert.equal(out.warm, false)
     }
   })
 })
 
 // post-merge.sh asks the GitHub API through `gh`. The stub answers from canned responses, each a
 // substring of the URL and the JSON body, applies the `--jq` filter, and fails like an API error for
-// a URL with no response. A lookup that cannot prove the queue passed must run every leg.
+// a URL with no response. A lookup that cannot prove a scheduled run passed must run every leg, and
+// one that cannot find a push run starts the range at the push's `before`.
+// The lookups' clock (post-merge.sh NOW): 16 Dec 12:00 UTC.
+const now = Date.parse('2026-12-16T12:00:00Z') / 1000
+const hoursAgo = (h) => new Date((now - h * 3600) * 1000).toISOString().replace('.000', '')
+
 function lookUp(env, responses) {
   const dir = mkdtempSync(join(scratch, 'gh-'))
   writeFileSync(join(dir, 'responses.json'), JSON.stringify(responses))
@@ -1725,6 +1811,8 @@ function lookUp(env, responses) {
 echo "$2" >> '${dir}/calls'
 body=$(jq -c --arg u "$2" 'first(.[] | select(.[0] as $s | $u | contains($s)) | .[1]) // empty' '${dir}/responses.json')
 [ -n "$body" ] || exit 1
+s=$(jq -r 'objects | .sleep // empty' <<<"$body")
+[ -z "$s" ] || exec sleep "$s"
 jq -r "$4" <<<"$body"
 `,
     { mode: 0o755 }
@@ -1737,13 +1825,16 @@ jq -r "$4" <<<"$body"
       REPO: 'memrynote/memry',
       POST_MERGE: 'true',
       WORKFLOW_REF: 'memrynote/memry/.github/workflows/rust-ci.yml@refs/heads/feat/tauri-v2',
-      WORKFLOW_NAME: 'Rust CI',
       SHA: 'merged',
       RUN_ID: '500',
       RUN_ATTEMPT: '1',
+      MARKER: 'full-matrix-rust-ci.yml',
+      NOW: String(now),
       ...env
     },
-    encoding: 'utf8'
+    encoding: 'utf8',
+    // Fails a lookup that hangs past post-merge.sh's own time limit.
+    timeout: 120_000
   })
   assert.equal(result.status, 0, result.stderr)
   const out = Object.fromEntries(
@@ -1753,32 +1844,39 @@ jq -r "$4" <<<"$body"
       .map((line) => line.split('='))
   )
   const calls = join(dir, 'calls')
-  return { ...out, calls: existsSync(calls) ? readFileSync(calls, 'utf8').trim().split('\n') : [] }
+  return {
+    ...out,
+    stderr: result.stderr,
+    calls: existsSync(calls) ? readFileSync(calls, 'utf8').trim().split('\n') : []
+  }
 }
 
+const plan = (id, attempt, full) => [
+  `actions/runs/${id}/attempts/${attempt}/jobs`,
+  {
+    jobs: [
+      {
+        name: 'CI tier',
+        run_attempt: attempt,
+        conclusion: 'success',
+        steps: [{ name: 'Record full post-merge matrix', conclusion: full ? 'success' : 'skipped' }]
+      }
+    ]
+  }
+]
+const rustRun = (id, conclusion, event = 'schedule') => ({
+  id,
+  path: '.github/workflows/rust-ci.yml',
+  event,
+  conclusion,
+  run_attempt: 1,
+  head_branch: 'feat/tauri-v2',
+  head_sha: 'merged',
+  repository: { full_name: 'memrynote/memry' },
+  head_repository: { full_name: 'memrynote/memry' }
+})
+
 describe('ci tier post-merge lookup', () => {
-  const queueRuns = [
-    'event=merge_group',
-    {
-      workflow_runs: [
-        { id: 41, path: '.github/workflows/rust-ci.yml' },
-        { id: 42, path: '.github/workflows/desktop-tauri-ci.yml' }
-      ]
-    }
-  ]
-  const gate = (conclusion) => [
-    'runs/41/jobs',
-    {
-      jobs: [
-        { name: 'Rust CI gate', conclusion },
-        { name: 'Report flaky tests', conclusion: null }
-      ]
-    }
-  ]
-  const otherGate = [
-    'runs/42/jobs',
-    { jobs: [{ name: 'Desktop Tauri CI gate', conclusion: 'success' }] }
-  ]
   const pushRuns = (...runs) => ['workflows/rust-ci.yml/runs', { workflow_runs: runs }]
   const earlier = pushRuns(
     { id: 600, head_sha: 'later', conclusion: 'success' },
@@ -1787,44 +1885,137 @@ describe('ci tier post-merge lookup', () => {
     { id: 497, head_sha: 'older', conclusion: 'success' }
   )
 
-  it('finds the passed gate of a merge_group run that is still reporting', () => {
-    const out = lookUp({}, [queueRuns, gate('success'), otherGate, earlier])
-    assert.equal(out.queue_tested, 'true')
-    assert.equal(out.from, 'base')
+  // 4353682765 changed Cargo.lock but its writers did not finish. aced80d202
+  // touches only the renderer; 4265348a7a then changes Rust without changing a key.
+  for (const workflow of ['rust-ci', 'desktop-tauri-ci']) {
+    it(`carries unfinished Cargo warm work through a renderer push in ${workflow}`, () => {
+      const dir = mkdtempSync(join(scratch, 'push-'))
+      const action = readFileSync(join(tierDir, 'action.yml'), 'utf8')
+        .split('      run: |\n')[1]
+        .replace(/^        /gm, '')
+      const yaml = readFileSync(join(repo, `.github/workflows/${workflow}.yml`), 'utf8')
+      const paths = yaml
+        .match(/^          push-paths: \|\n((?:            .*\n)+)/m)[1]
+        .trim()
+        .split(/\s+/)
+      const run = (saved, before, head) => {
+        const output = join(dir, head)
+        writeFileSync(output, '')
+        const result = spawnSync('bash', ['-c', action], {
+          env: {
+            PATH: `${dir}:${process.env.PATH}`,
+            GITHUB_ACTION_PATH: tierDir,
+            GITHUB_OUTPUT: output,
+            RUNNER_TEMP: dir,
+            REPO: 'memrynote/memry',
+            EVENT: 'push',
+            REF: 'refs/heads/feat/tauri-v2',
+            WORKFLOW_REF: `memrynote/memry/.github/workflows/${workflow}.yml@refs/heads/feat/tauri-v2`,
+            RUN_ID: '500',
+            RUN_ATTEMPT: '1',
+            POST_MERGE: 'true',
+            WARM_KEYS: 'cache-',
+            SAVED: saved,
+            PUSH_BEFORE: before,
+            PUSH_AFTER: head,
+            PUSH_PATHS: paths.join('\n')
+          },
+          encoding: 'utf8'
+        })
+        assert.equal(result.status, 0, result.stderr)
+        const out = readFileSync(output, 'utf8')
+        assert.match(out, /^post_merge=covered$/m)
+        return { eligible: !out.includes('push_paths=false'), warm: out.includes('warm=true') }
+      }
+      writeFileSync(
+        join(dir, 'gh'),
+        `#!/bin/bash
+case "$2" in
+  *workflows/*) echo "$SAVED" ;;
+  *caches*) echo 1 ;;
+  *artifacts*) printf '300\\tfull\\n' ;;
+  *runs/300) printf '1\\tcompleted\\tsuccess\\n' ;;
+  *) exit 1 ;;
+esac
+`,
+        { mode: 0o755 }
+      )
+      writeFileSync(
+        join(dir, 'git'),
+        `#!/bin/bash
+case "$1" in
+  fetch|cat-file) exit 0 ;;
+  diff)
+    files=()
+    if [ "$4" = 7dc18abe27 ]; then files+=(crates/Cargo.lock); fi
+    if [ "$4" != aced80d202 ]; then files+=(apps/desktop-tauri/src/renderer/onboarding.ts); fi
+    if [ "$5" = 4265348a7a ]; then files+=(crates/memrynote-cli/src/properties.rs); fi
+    if [ "$2" = --name-only ]; then printf '%s\\n' "\${files[@]}"; exit 0; fi
+    for file in "\${files[@]}"; do
+      for path in "\${@:7}"; do [[ "$file" == \${path#:(glob)} ]] && exit 1; done
+    done ;;
+  *) exit 2 ;;
+esac
+exit 0
+`,
+        { mode: 0o755 }
+      )
+      assert.deepEqual(run('7dc18abe27', '4353682765', 'aced80d202'), {
+        eligible: true,
+        warm: true
+      })
+      assert.deepEqual(run('7dc18abe27', 'aced80d202', '4265348a7a'), {
+        eligible: true,
+        warm: true
+      })
+      assert.deepEqual(run('aced80d202', 'aced80d202', '4265348a7a'), {
+        eligible: true,
+        warm: false
+      })
+      assert.deepEqual(run('4353682765', '4353682765', 'aced80d202'), {
+        eligible: false,
+        warm: false
+      })
+      assert.deepEqual(run('', '4353682765', 'aced80d202'), { eligible: true, warm: true })
+    })
+  }
+
+  it('starts a push range at the newest earlier push run that passed', () => {
+    // A failed push run may have failed before its warm legs saved the caches.
+    const out = lookUp({}, [earlier])
+    assert.equal(out.from, 'older')
+    assert.equal(out.schedule_tested, 'false')
+    assert.equal(out.queue_tested, undefined)
   })
 
-  it('runs every leg unless this workflow gate passed and a push run was not cancelled', () => {
+  it('leaves the range at `before` when no earlier push run passed or the lookup fails', () => {
     for (const responses of [
-      [queueRuns, gate('failure'), otherGate, earlier],
-      [queueRuns, gate(null), otherGate, earlier],
-      [
-        ['event=merge_group', { workflow_runs: [queueRuns[1].workflow_runs[1]] }],
-        otherGate,
-        earlier
-      ],
-      [
-        queueRuns,
-        gate('success'),
-        pushRuns({ id: 499, head_sha: 'superseded', conclusion: 'cancelled' })
-      ],
-      [gate('success'), earlier],
-      [queueRuns, earlier],
-      [queueRuns, gate('success')]
+      [pushRuns({ id: 499, head_sha: 'superseded', conclusion: 'cancelled' })],
+      [pushRuns({ id: 498, head_sha: 'base', conclusion: 'failure' })],
+      [pushRuns({ id: 600, head_sha: 'later', conclusion: 'success' })],
+      [pushRuns()],
+      []
     ]) {
-      const out = lookUp({}, responses)
-      assert.equal(out.queue_tested, 'false', JSON.stringify(responses))
-      assert.equal(out.from, '')
+      assert.equal(lookUp({}, responses).from, '', JSON.stringify(responses))
     }
   })
 
   // A failed scheduled run re-run with "Re-run all jobs" must test again: a later run on the SHA that
   // skipped its legs, or one that failed, does not cover it.
-  const scheduleRuns = (...runs) => ['event=schedule', { workflow_runs: runs }]
-  const rustRun = (id, conclusion) => ({ id, path: '.github/workflows/rust-ci.yml', conclusion })
-  const scheduled = (env, responses) => lookUp({ EVENT: 'schedule', ...env }, responses)
+  const scheduleRuns = (...runs) => ['runs?head_sha=merged', { workflow_runs: runs }]
+
+  const lookUpScheduled = (env, responses) =>
+    lookUp({ EVENT: 'schedule', ...env }, [
+      ...responses,
+      ['artifacts?name=', { artifacts: [] }],
+      plan(400, 1, true)
+    ])
 
   it('covers a scheduled run only when an earlier scheduled run passed the SHA', () => {
-    assert.equal(scheduled({}, [scheduleRuns(rustRun(400, 'success'))]).schedule_tested, 'true')
+    assert.equal(
+      lookUpScheduled({}, [scheduleRuns(rustRun(400, 'success'))]).schedule_tested,
+      'true'
+    )
     for (const responses of [
       [scheduleRuns(rustRun(400, 'failure'))],
       [scheduleRuns(rustRun(400, 'cancelled'))],
@@ -1838,20 +2029,78 @@ describe('ci tier post-merge lookup', () => {
       ],
       []
     ]) {
-      assert.equal(scheduled({}, responses).schedule_tested, 'false', JSON.stringify(responses))
+      assert.equal(
+        lookUpScheduled({}, responses).schedule_tested,
+        'false',
+        JSON.stringify(responses)
+      )
     }
   })
 
   it('runs the legs again on a re-run attempt', () => {
-    const out = scheduled({ RUN_ATTEMPT: '2' }, [
+    const out = lookUpScheduled({ RUN_ATTEMPT: '2' }, [
       scheduleRuns(rustRun(400, 'success'), rustRun(600, 'success'))
     ])
     assert.equal(out.schedule_tested, 'false')
     assert.deepEqual(out.calls, [])
   })
 
+  // rust-ci.yml's warm-keys: the two Linux entries PRs restore (#7682).
+  const archive = 'v0-rust-ubuntu-22.04-tests-groups-Linux-x64-'
+  const checks = 'v0-rust-ubuntu-22.04-checks-lint-lint-and-test-Linux-x64-'
+  const warmKeys = { WARM_KEYS: `${archive}\n${checks}\n` }
+  const entries = (key, count) => [
+    `caches?ref=refs/heads/feat/tauri-v2&key=${key}`,
+    { total_count: count }
+  ]
+
+  it('finds a Linux cache entry missing on a push only when feat/tauri-v2 holds none of its prefix', () => {
+    const present = lookUp(warmKeys, [earlier, entries(archive, 1), entries(checks, 2)])
+    assert.equal(present.cache_missing, 'false')
+    assert.equal(present.from, 'older')
+    assert.deepEqual(
+      present.calls.filter((call) => call.includes('/caches?')),
+      [archive, checks].map(
+        (key) => `repos/memrynote/memry/actions/caches?ref=refs/heads/feat/tauri-v2&key=${key}`
+      )
+    )
+    for (const responses of [
+      [earlier, entries(archive, 0), entries(checks, 2)],
+      [earlier, entries(archive, 1), entries(checks, 0)]
+    ]) {
+      const out = lookUp(warmKeys, responses)
+      assert.equal(out.cache_missing, 'true', JSON.stringify(responses))
+      assert.match(out.stderr, /^::warning::post-merge: no cache entry /m)
+    }
+  })
+
+  it('counts a hung cache lookup as a missing entry', () => {
+    // The stub sleeps past post-merge.sh's 30 s limit; the plan job's 5-minute timeout must not fire.
+    const out = lookUp(warmKeys, [earlier, entries(archive, 1), [`key=${checks}`, { sleep: 600 }]])
+    assert.equal(out.cache_missing, 'true')
+  })
+
+  it('counts a failed cache lookup as a missing entry', () => {
+    // No response for the checks prefix: the stub fails like an API error.
+    assert.equal(lookUp(warmKeys, [earlier, entries(archive, 1)]).cache_missing, 'true')
+    assert.equal(lookUp(warmKeys, []).cache_missing, 'true')
+    // A count that is not a number.
+    assert.equal(
+      lookUp(warmKeys, [earlier, entries(archive, 1), entries(checks, null)]).cache_missing,
+      'true'
+    )
+  })
+
+  it('asks for no cache entry without warm-keys', () => {
+    const out = lookUp({}, [earlier])
+    assert.equal(out.cache_missing, 'false')
+    assert.ok(
+      out.calls.every((call) => !call.includes('/caches?')),
+      out.calls.join('\n')
+    )
+  })
+
   it('asks nothing outside an opted-in push to feat/tauri-v2', () => {
-    const all = [queueRuns, gate('success'), otherGate, earlier]
     for (const env of [
       { POST_MERGE: 'false' },
       { EVENT: 'merge_group' },
@@ -1860,16 +2109,246 @@ describe('ci tier post-merge lookup', () => {
       { EVENT: 'schedule', REF: 'refs/heads/main' },
       { EVENT: 'schedule', POST_MERGE: 'false' }
     ]) {
-      const out = lookUp(env, [...all, scheduleRuns(rustRun(400, 'success'))])
-      assert.equal(out.queue_tested, 'false')
+      const out = lookUp({ ...warmKeys, ...env }, [earlier, scheduleRuns(rustRun(400, 'success'))])
+      assert.equal(out.from, '')
       assert.equal(out.schedule_tested, 'false')
+      assert.equal(out.cache_missing, 'false')
+      assert.equal(out.full_due, 'false')
       assert.deepEqual(out.calls, [])
     }
   })
 })
 
+// The push is the clock (#7739). A full-matrix run uploads the artifact `full-matrix-<workflow file>`
+// from its plan job (ci-tier), and a push runs the full matrix when no such run of feat/tauri-v2
+// started in the last 6 hours and is still open or ended in success or failure.
+describe('ci tier full-matrix clock', () => {
+  // An artifact as the API lists it, with its run.
+  const marker = (runId, age, fields = {}) => ({
+    name: 'full-matrix-rust-ci.yml',
+    expired: false,
+    created_at: hoursAgo(age),
+    workflow_run: {
+      id: runId,
+      repository_id: 1,
+      head_repository_id: 1,
+      head_branch: 'feat/tauri-v2',
+      head_sha: `sha-${runId}`
+    },
+    ...fields
+  })
+  const artifacts = (...list) => ['artifacts?name=full-matrix-rust-ci.yml', { artifacts: list }]
+  const run = (id, status, conclusion = null, fields = {}) => [
+    `actions/runs/${id}`,
+    { ...rustRun(id, conclusion, 'push'), status, head_sha: `sha-${id}`, ...fields }
+  ]
+  const due = (responses, env = {}) => lookUp(env, responses).full_due
+
+  it('keeps a push as it is when the last full run is under 6 hours old', () => {
+    assert.equal(due([artifacts(marker(400, 5)), run(400, 'completed', 'success')]), 'false')
+  })
+
+  it('runs the full matrix when the last full run is older than 6 hours, or there is none', () => {
+    assert.equal(due([artifacts(marker(400, 7)), run(400, 'completed', 'success')]), 'true')
+    assert.equal(due([artifacts()]), 'true')
+    // Expired, another branch, or a fork's branch of the same name: no full run of feat/tauri-v2.
+    for (const other of [
+      marker(400, 1, { expired: true }),
+      marker(400, 1, { workflow_run: { ...marker(400, 1).workflow_run, head_branch: 'ci/x' } }),
+      marker(400, 1, { workflow_run: { ...marker(400, 1).workflow_run, head_repository_id: 2 } })
+    ]) {
+      assert.equal(due([artifacts(other), run(400, 'completed', 'success')]), 'true')
+    }
+  })
+
+  it('runs the full matrix when the lookup fails or hangs, with a warning', () => {
+    for (const responses of [
+      [],
+      [['artifacts?name=', { sleep: 600 }]],
+      // The run behind a marker cannot be read.
+      [artifacts(marker(400, 1))],
+      [artifacts(marker(400, 1)), ['actions/runs/400', { sleep: 600 }]]
+    ]) {
+      const out = lookUp({}, responses)
+      assert.equal(out.full_due, 'true', JSON.stringify(responses))
+      assert.match(out.stderr, /^::warning::post-merge: could not read /m)
+    }
+  })
+
+  // Push A is the full run; push B, 2 minutes later, finds A's marker while A runs.
+  it('does not promote two pushes in a row, also while the first still runs', () => {
+    assert.equal(due([artifacts()], { RUN_ID: '400' }), 'true')
+    for (const status of ['queued', 'in_progress']) {
+      assert.equal(due([artifacts(marker(400, 2 / 60)), run(400, status)]), 'false', status)
+    }
+    assert.equal(due([artifacts(marker(400, 2 / 60)), run(400, 'completed', 'success')]), 'false')
+  })
+
+  // A failed full run counts on the clock: its report job opens the post-merge-ci issue (#5173), and
+  // re-promoting every push while the branch is red would run the full matrix on every merge. A
+  // cancelled one ran no full matrix: the next push is the full run, unless an older one counts.
+  it('counts a failed full run on the clock and skips a cancelled one', () => {
+    assert.equal(due([artifacts(marker(400, 1)), run(400, 'completed', 'failure')]), 'false')
+    assert.equal(due([artifacts(marker(400, 1)), run(400, 'completed', 'cancelled')]), 'true')
+    assert.equal(
+      due([
+        artifacts(marker(300, 4), marker(400, 1)),
+        run(400, 'completed', 'cancelled'),
+        run(300, 'completed', 'success')
+      ]),
+      'false'
+    )
+  })
+
+  it('keeps a seven-hour-old promotion on rerun-all despite a newer failed schedule', () => {
+    const newer = run(600, 'completed', 'failure', { event: 'schedule', head_sha: 'merged' })
+    const sameSha = (id, age) =>
+      marker(id, age, { workflow_run: { ...marker(id, age).workflow_run, head_sha: 'merged' } })
+    assert.equal(
+      due(
+        [
+          ['runs/500/artifacts', { artifacts: [sameSha(500, 7)] }],
+          artifacts(sameSha(600, 1)),
+          newer
+        ],
+        { RUN_ATTEMPT: '2' }
+      ),
+      'true'
+    )
+  })
+
+  it('does not promote a warm rerun when a different run holds the clock', () => {
+    assert.equal(
+      due(
+        [
+          ['runs/500/artifacts', { artifacts: [] }],
+          artifacts(marker(400, 1)),
+          run(400, 'completed', 'success')
+        ],
+        { RUN_ATTEMPT: '2' }
+      ),
+      'false'
+    )
+  })
+
+  it('rejects foreign marker origins for the clock and SHA coverage', () => {
+    const m = marker(400, 1)
+    for (const fields of [
+      { path: '.github/workflows/other.yml' },
+      { event: 'workflow_dispatch' },
+      { event: 'pull_request' },
+      { head_branch: 'main' },
+      { head_sha: 'other' },
+      { repository: { full_name: 'other/repo' } },
+      { head_repository: { full_name: 'fork/repo' } }
+    ]) {
+      const candidate = run(400, 'completed', 'success', fields)
+      const responses = [
+        artifacts(m),
+        plan(400, 1, true),
+        candidate,
+        ['runs?head_sha=', { workflow_runs: [candidate[1]] }]
+      ]
+      assert.equal(due(responses), 'true', JSON.stringify(fields))
+      assert.equal(
+        lookUp({ EVENT: 'schedule', SHA: 'sha-400' }, responses).schedule_tested,
+        'false',
+        JSON.stringify(fields)
+      )
+    }
+  })
+
+  it('requires the successful attempt’s full plan, including a reused plan on rerun-failed-jobs', () => {
+    const candidate = run(400, 'completed', 'success', { run_attempt: 2 })
+    const responses = [
+      artifacts(marker(400, 1)),
+      candidate,
+      ['runs?head_sha=', { workflow_runs: [candidate[1]] }]
+    ]
+    const tested = (...jobs) =>
+      lookUp({ EVENT: 'schedule', SHA: 'sha-400' }, [...jobs, ...responses]).schedule_tested
+    assert.equal(tested(plan(400, 2, false)), 'false')
+    assert.equal(tested(plan(400, 1, true)), 'false')
+    assert.equal(tested(plan(400, 2, true)), 'true')
+    assert.equal(due([plan(400, 2, false), ...responses]), 'true')
+  })
+
+  // "Re-run all jobs" on a promoted run finds its own marker from the first attempt.
+  it('keeps a re-run of a promoted push run promoted', () => {
+    assert.equal(
+      due([artifacts(marker(500, 1)), run(500, 'in_progress')], { RUN_ATTEMPT: '2' }),
+      'true'
+    )
+  })
+
+  // The schedule skips a SHA a full run already passed, whichever trigger ran it.
+  it('counts a promoted push run that passed the SHA as tested for the schedule', () => {
+    const tested = (responses) =>
+      lookUp({ EVENT: 'schedule' }, [...responses, plan(400, 1, true)]).schedule_tested
+    const pushRun = (id, conclusion) => rustRun(id, conclusion, 'push')
+    const onSha = (id) =>
+      marker(id, 1, { workflow_run: { ...marker(id, 1).workflow_run, head_sha: 'merged' } })
+    const runs = (...list) => ['runs?head_sha=merged', { workflow_runs: list }]
+    assert.equal(tested([artifacts(onSha(400)), runs(pushRun(400, 'success'))]), 'true')
+    // Failed, or a push run without the marker (one that only warmed the caches), or the markers
+    // cannot be read: not tested.
+    assert.equal(tested([artifacts(onSha(400)), runs(pushRun(400, 'failure'))]), 'false')
+    assert.equal(tested([artifacts(marker(400, 1)), runs(pushRun(400, 'success'))]), 'false')
+    assert.equal(tested([runs(pushRun(400, 'success'))]), 'false')
+  })
+})
+
+// A failed promoted push run is as visible as a failed scheduled run: the report job opens or
+// comments on the post-merge-ci issue (#5173) for both, and for no other run.
+describe('ci report of a failed full-matrix run', () => {
+  const reports = (workflow, { event_name, post_merge, failed }) => {
+    const job = readFileSync(join(repo, workflow), 'utf8').match(
+      /^ {2}report:\n((?: {4}.*\n)+)/m
+    )[1]
+    assert.match(job, /^ {4}needs: \[plan, /m)
+    const expression = job
+      .match(/^ {4}if: \$\{\{(.+)\}\}$/m)[1]
+      .replaceAll('needs.*.result', 'results')
+    const result = failed ? 'failure' : 'success'
+    return runInNewContext(expression, {
+      github: { event_name },
+      needs: { plan: { outputs: { post_merge } }, gate: { result } },
+      results: ['success', result],
+      always: () => true,
+      contains: (list, item) => list.includes(item)
+    })
+  }
+  for (const workflow of [
+    '.github/workflows/rust-ci.yml',
+    '.github/workflows/desktop-tauri-ci.yml'
+  ]) {
+    it(`reports a failed scheduled or promoted push run (${workflow})`, () => {
+      assert.equal(
+        reports(workflow, { event_name: 'push', post_merge: 'true', failed: true }),
+        true
+      )
+      assert.equal(
+        reports(workflow, { event_name: 'schedule', post_merge: 'true', failed: true }),
+        true
+      )
+      assert.equal(
+        reports(workflow, { event_name: 'push', post_merge: 'true', failed: false }),
+        false
+      )
+      assert.equal(
+        reports(workflow, { event_name: 'push', post_merge: 'covered', failed: true }),
+        false
+      )
+      assert.equal(
+        reports(workflow, { event_name: 'pull_request', post_merge: 'false', failed: true }),
+        false
+      )
+    })
+  }
+})
+
 // A feat/tauri-v2 push run finishes: post-merge.sh starts the next push's cache-key range at the last
-// push run that was not cancelled, so a cancelled full run made the next push run every leg (#5035).
+// push run that passed, so a cancelled full run made the next push run every leg (#5035).
 // Every other event keeps the cancel behavior #3649 set. The expression is GitHub's, evaluated as JS:
 // it uses only ==, !=, &&, || and ! on strings.
 describe('ci concurrency of the feat/tauri-v2 push runs', () => {
@@ -1884,25 +2363,71 @@ describe('ci concurrency of the feat/tauri-v2 push runs', () => {
     pushFeat: ['push', 'refs/heads/feat/tauri-v2'],
     pushMain: ['push', 'refs/heads/main'],
     pr: ['pull_request', 'refs/pull/1/merge'],
-    queue: ['merge_group', 'refs/heads/gh-readonly-queue/feat/tauri-v2/pr-1-abc'],
     schedule: ['schedule', 'refs/heads/feat/tauri-v2'],
     dispatch: ['workflow_dispatch', 'refs/heads/feat/tauri-v2']
   }
-  const table = (workflow) =>
-    Object.fromEntries(Object.entries(events).map(([k, e]) => [k, cancels(workflow, e)]))
+  const table = (workflow, names = Object.keys(events)) =>
+    Object.fromEntries(names.map((k) => [k, cancels(workflow, events[k])]))
 
   it('lets a feat/tauri-v2 push run finish and cancels as before everywhere else', () => {
-    const others = { pr: true, queue: true, schedule: true, dispatch: true }
+    const others = { pr: true, schedule: true, dispatch: true }
     assert.deepEqual(table('.github/workflows/rust-ci.yml'), {
       pushFeat: false,
       pushMain: true,
       ...others
     })
-    assert.deepEqual(table('.github/workflows/desktop-tauri-ci.yml'), {
-      pushFeat: false,
-      pushMain: false,
-      ...others
+    // Desktop Tauri CI runs on pushes to feat/tauri-v2 only (its sccache writers, #7682).
+    assert.deepEqual(
+      table('.github/workflows/desktop-tauri-ci.yml', ['pushFeat', ...Object.keys(others)]),
+      { pushFeat: false, ...others }
+    )
+  })
+
+  const group = (workflow, github) => {
+    const expression = readFileSync(join(repo, workflow), 'utf8')
+      .match(/^ {2}group: (.+)$/m)[1]
+      .replaceAll('labels.*.name', 'labelNames')
+      .replace(/\$\{\{(.+?)\}\}/g, (_, e) => `\${${e}}`)
+    return runInNewContext(`\`${expression}\``, {
+      github: {
+        workflow: 'W',
+        run_id: '1',
+        base_ref: '',
+        event: { pull_request: { labelNames: [] } },
+        ...github
+      },
+      format: (f, ...args) => f.replace(/\{(\d+)\}/g, (_, i) => args[i]),
+      contains: (list, item) => list.includes(item)
     })
+  }
+
+  it('isolates a main Cargo push from the following Electron-only push before path filtering', () => {
+    const main = (run_id) =>
+      group('.github/workflows/rust-ci.yml', { event_name: 'push', ref: 'refs/heads/main', run_id })
+    assert.notEqual(main('bbbabc24e0'), main('a8ff776351'))
+  })
+
+  // Push A is the promoted full run; push B lands 2 minutes later. B joins A's group and waits as its
+  // one pending run (a later push C replaces B, never A), so A is not cancelled; the schedule keeps
+  // its own group (#7739).
+  it('does not cancel a promoted push run for the next push', () => {
+    for (const workflow of [
+      '.github/workflows/rust-ci.yml',
+      '.github/workflows/desktop-tauri-ci.yml'
+    ]) {
+      const push = (run_id) =>
+        group(workflow, { event_name: 'push', ref: 'refs/heads/feat/tauri-v2', run_id })
+      assert.equal(push('101'), push('102'), workflow)
+      assert.notEqual(
+        group(workflow, {
+          event_name: 'schedule',
+          ref: 'refs/heads/feat/tauri-v2',
+          event: { schedule: '41 */6 * * *' }
+        }),
+        push('101')
+      )
+      assert.equal(cancels(workflow, events.pushFeat), false)
+    }
   })
 })
 
@@ -1975,83 +2500,64 @@ describe('ci rust-cache saves', () => {
   })
 })
 
-// The daily cache-warm run of rust-ci.yml adds the `seams` leg of each OS the merge queue runs (and the
-// Linux `budget` and windows-2022 `lint` legs, which save their own entries, and the ubuntu-22.04 and
-// windows-2022 partitions of the queue and the macos-15 partitions of a PR, whose test-archive jobs
-// save each OS's suite build), with the
-// steps the queue gives it: the entry it saves is the one the queue's checks legs restore, and a leg
-// with fewer steps would save an entry that lacks what the queue builds (an exact hit saves nothing).
+// The daily cache-warm run of rust-ci.yml, a warm dispatch and a push to feat/tauri-v2 that changes a
+// cache-key input or finds an entry missing add the Linux `seams` leg and the Linux `app` test leg
+// (#7682, #7683), with the steps a fast-tier PR gives them: the entry a warm leg saves is the one the
+// PR's legs restore, and a leg with fewer steps would save an entry that lacks what the PR builds (an
+// exact hit saves nothing). The app leg is the tests entry's writer and also builds the core and
+// desktop groups (`fill`), so its entry serves all ten Linux test legs.
 describe('ci tier cache-warm legs', () => {
-  const scheduled = (scheduleTested) =>
-    tier({
-      event: 'schedule',
-      ref: 'refs/heads/feat/tauri-v2',
-      base: '',
-      files: [],
-      listed: false,
-      scheduleTested
-    })
-  const queue = tier({ event: 'merge_group', base: '', files: ['crates/memry-core/src/lib.rs'] })
-  const warmed = [
-    'ubuntu-22.04 seams',
-    'ubuntu-22.04 budget',
-    ...linuxRust.filter((leg) => leg.includes(' tests ')),
-    'windows-2022 lint',
-    'windows-2022 seams',
-    ...windowsRust.filter((leg) => leg.includes(' tests ')),
-    'macos-15 tests 1/4',
-    'macos-15 tests 2/4',
-    'macos-15 tests 3/4',
-    'macos-15 tests 4/4'
-  ]
-
-  it('runs the warm legs on a scheduled SHA that already passed, and beside the macOS leg otherwise', () => {
+  it('runs the warm legs on a scheduled SHA that already passed, and beside the full matrix otherwise', () => {
     const covered = scheduled(true)
     assert.equal(covered.post_merge, 'covered')
     assert.deepEqual(rustLegs(covered, true), warmed)
-    assert.deepEqual(rustLegs(scheduled(false), true), [
-      'macos-15 all',
-      ...armRust,
-      'ubuntu-22.04 models',
-      'windows-2022 models',
-      ...perfRust,
-      ...warmed
-    ])
+    assertWarmFull(scheduled(false))
   })
 
-  it('gives each warm leg exactly the queue or PR leg it warms', () => {
-    const queueChecks = rustLegEntries(queue).filter(
-      (leg) =>
-        leg.part === 'seams' ||
-        leg.part === 'budget' ||
-        (leg.part === 'lint' && leg.os === 'windows-2022') ||
-        leg.partition
-    )
-    const macPr = {
-      ...queue,
+  it('gives each warm leg exactly the fast-tier PR leg it warms', () => {
+    const shell = 'crates/memry-desktop-kernel/src/shell/paths.rs'
+    const pr = {
+      ...tier({ files: [shell], patches: {} }),
       event: 'pull_request',
       base: 'feat/tauri-v2',
-      full: false,
-      post_merge: 'false',
-      rust_windows: 'none',
-      rust_macos: 'tests'
+      rust_windows: 'tests',
+      rust_macos: 'tests',
+      rust_budget: true
     }
-    const macPartitions = rustLegEntries(macPr).filter(
-      (leg) => leg.partition && leg.os === 'macos-15'
-    )
-    assert.ok(macPartitions.length > 0)
-    assert.deepEqual(rustLegEntries(scheduled(true), true), [...queueChecks, ...macPartitions])
+    const prLegs = rustLegEntries(pr).filter((leg) => leg.os === 'ubuntu-22.04')
+    const prLeg = (name) => prLegs.find((leg) => legName(leg) === name)
+    const [seams, budget, app, ...others] = rustLegEntries(scheduled(true), true)
+    // windows-2022 and macos-15: the PR's own seams leg and partition 1, marked `writer` (#7734).
+    const all = rustLegEntries(pr)
+    for (const { writer: otherWriter, ...leg } of others) {
+      assert.equal(otherWriter, true)
+      assert.deepEqual(
+        leg,
+        all.find((l) => legName(l) === legName(leg)),
+        legName(leg)
+      )
+    }
+    // The checks entry serves the harness leg too, so its writer runs the harness steps.
+    const { writer: seamsWriter, harness, ...seamsLeg } = seams
+    assert.equal(seamsWriter, true)
+    assert.equal(harness, true)
+    assert.deepEqual(seamsLeg, prLeg('ubuntu-22.04 seams'))
+    const { writer: budgetWriter, ...budgetLeg } = budget
+    assert.equal(budgetWriter, true)
+    assert.deepEqual(budgetLeg, prLeg('ubuntu-22.04 budget'))
+    const { writer, fill, ...appLeg } = app
+    assert.equal(writer, true)
+    assert.deepEqual(appLeg, prLeg('ubuntu-22.04 tests app 1/1'))
+    // `fill`: every other group's packages and features, as their PR legs run them.
+    const groups = prLegs.filter((leg) => leg.group && leg.group !== 'app')
+    assert.deepEqual(fill, [
+      ...new Set(groups.map((leg) => `${leg.packages} --features ${leg.features}`))
+    ])
   })
 
   it('adds nothing to a run that is not the warm run', () => {
     assert.deepEqual(rustLegs(scheduled(true)), [])
-    assert.deepEqual(rustLegs(scheduled(false)), [
-      'macos-15 all',
-      ...armRust,
-      'ubuntu-22.04 models',
-      'windows-2022 models',
-      ...perfRust
-    ])
+    assert.deepEqual(rustLegs(scheduled(false)), scheduledRust)
   })
 
   it('names a cron that rust-ci.yml schedules', () => {
@@ -2066,19 +2572,19 @@ describe('ci tier cache-warm legs', () => {
 })
 
 describe('tauri e2e split', () => {
-  const shell = 'crates/memry-desktop/src/shell/paths.rs'
+  const shell = 'crates/memry-desktop-kernel/src/shell/paths.rs'
   const key = (b) => `${b.platform} ${b.variant}`
   const tiers = {
     'full-ci PR': [tier({ labels: 'full-ci', files: [shell], patches: {} })],
-    'merge queue': [tier({ event: 'merge_group', base: '', files: [shell] }), true],
+    schedule: [scheduled()],
     'main push': [
       tier({ event: 'push', ref: 'refs/heads/main', base: '', listed: false, files: [] })
     ]
   }
 
-  for (const [name, [out, queue]] of Object.entries(tiers)) {
+  for (const [name, [out]] of Object.entries(tiers)) {
     it(`puts every leg of a ${name} in build or per-OS e2e_build once, and runs each shard and multi once`, () => {
-      const matrix = tauriMatrix(out, queue)
+      const matrix = tauriMatrix(out)
       const split = tauriSplit(matrix)
       const byName = (a, b) => a.localeCompare(b)
       const planned = [...new Set(JSON.parse(matrix).include.map(key))].toSorted(byName)
@@ -2103,12 +2609,11 @@ describe('tauri e2e split', () => {
       )
       assert.equal(split.e2e_linux_any, true)
       assert.equal(split.e2e_windows_any, true)
-      // The merge queue skips windows-arm64; every other tier here shards it.
-      assert.equal(split.e2e_windows_arm64_any, !queue)
-      assert.equal(split.e2e_build_windows_arm64.include.length, queue ? 0 : 1)
-      // The merge queue skips Apple Silicon (macos=false); every other tier here shards it.
-      assert.equal(split.e2e_macos_any, !queue)
-      assert.equal(split.e2e_build_macos.include.length, queue ? 0 : 1)
+      // Every full tier shards windows-arm64 and Apple Silicon.
+      assert.equal(split.e2e_windows_arm64_any, true)
+      assert.equal(split.e2e_build_windows_arm64.include.length, 1)
+      assert.equal(split.e2e_macos_any, true)
+      assert.equal(split.e2e_build_macos.include.length, 1)
       for (const b of e2eBuilds) {
         assert.equal(b.shard, undefined)
         const platformLegs = e2eRuns.filter((e) => e.platform === b.platform)
@@ -2173,10 +2678,10 @@ describe('tauri e2e split', () => {
     const out = tier({ labels: 'full-ci', files: [shell], patches: {} })
     const split = tauriSplit(tauriMatrix(out))
     const mac = { platform: 'macos-arm64', os: 'macos-15', triple: 'aarch64-apple-darwin' }
-    assert.deepEqual(split.e2e_build_macos.include, [{ ...mac, variant: 'e2e', shards: 4 }])
+    assert.deepEqual(split.e2e_build_macos.include, [{ ...mac, variant: 'e2e', shards: 8 }])
     assert.deepEqual(split.e2e_macos.include, [
-      ...[1, 2, 3, 4].map((shard) => ({ ...mac, variant: 'e2e', shards: 4, shard })),
-      ...[1, 2].map((multi) => ({ ...mac, variant: 'e2e', shards: 4, multis: 2, multi }))
+      ...[1, 2, 3, 4, 5, 6, 7, 8].map((shard) => ({ ...mac, variant: 'e2e', shards: 8, shard })),
+      ...[1, 2, 3, 4].map((multi) => ({ ...mac, variant: 'e2e', shards: 8, multis: 4, multi }))
     ])
     assert.equal(split.e2e_macos_any, true)
     assert.deepEqual(
@@ -2185,7 +2690,7 @@ describe('tauri e2e split', () => {
     )
   })
 
-  it('builds the windows-arm64 e2e app once in e2e_build_windows_arm64 and runs its 3 shards in e2e_windows_arm64', () => {
+  it('builds the windows-arm64 e2e app once in e2e_build_windows_arm64 and runs its 8 shards in e2e_windows_arm64', () => {
     const out = tier({ labels: 'full-ci', files: [shell], patches: {} })
     const split = tauriSplit(tauriMatrix(out))
     const arm = {
@@ -2193,10 +2698,10 @@ describe('tauri e2e split', () => {
       os: 'windows-11-arm',
       triple: 'aarch64-pc-windows-msvc'
     }
-    assert.deepEqual(split.e2e_build_windows_arm64.include, [{ ...arm, variant: 'e2e', shards: 3 }])
+    assert.deepEqual(split.e2e_build_windows_arm64.include, [{ ...arm, variant: 'e2e', shards: 8 }])
     assert.deepEqual(split.e2e_windows_arm64.include, [
-      ...[1, 2, 3].map((shard) => ({ ...arm, variant: 'e2e', shards: 3, shard })),
-      { ...arm, variant: 'e2e', shards: 3, multis: 1, multi: 1 }
+      ...[1, 2, 3, 4, 5, 6, 7, 8].map((shard) => ({ ...arm, variant: 'e2e', shards: 8, shard })),
+      { ...arm, variant: 'e2e', shards: 8, multis: 1, multi: 1 }
     ])
     assert.equal(split.e2e_windows_arm64_any, true)
     assert.deepEqual(
@@ -2267,10 +2772,16 @@ describe('ci tier runs the i18n check for every diff that can change its result'
   ].map(([, root]) => root)
 
   // Desktop CI's Static checks run when the tier says `electron`; Desktop Tauri CI's when its
-  // paths gate fires (true on every non-PR event, the merge queue included).
+  // paths gate fires (true on every non-PR event, the schedule included).
   function runsI18nCheck(files) {
     const pr = tier({ files, patches: {} })
-    const queue = tier({ event: 'merge_group', base: '', files })
+    const schedule = tier({
+      event: 'schedule',
+      ref: 'refs/heads/feat/tauri-v2',
+      base: '',
+      files,
+      listed: false
+    })
     const desktop = electron.steps.includes(check)
     const desktopTauri =
       tauri.steps.includes(check) &&
@@ -2278,7 +2789,7 @@ describe('ci tier runs the i18n check for every diff that can change its result'
       pathsChanged(files, tauriInclude) === 'true'
     return {
       pr: (pr.electron && desktop) || desktopTauri,
-      queue: (queue.electron && desktop) || desktopTauri
+      schedule: (schedule.electron && desktop) || desktopTauri
     }
   }
 
@@ -2289,9 +2800,9 @@ describe('ci tier runs the i18n check for every diff that can change its result'
       'apps/desktop-tauri/src/renderer/src/lib/task-utils/task-view-helpers.ts'
     ]
     assert.equal(tier({ files: renderer, patches: {} }).electron, false)
-    assert.deepEqual(runsI18nCheck(renderer), { pr: true, queue: true })
+    assert.deepEqual(runsI18nCheck(renderer), { pr: true, schedule: true })
     const withStrings = [...renderer, 'packages/i18n/src/locales/en/notes.json']
-    assert.deepEqual(runsI18nCheck(withStrings), { pr: true, queue: true })
+    assert.deepEqual(runsI18nCheck(withStrings), { pr: true, schedule: true })
   })
 
   it('runs it for a change under every root the check reads', () => {
@@ -2303,6 +2814,6 @@ describe('ci tier runs the i18n check for every diff that can change its result'
       'apps/desktop/scripts/i18n/scan-source.mjs'
     ]
     for (const file of files)
-      assert.deepEqual(runsI18nCheck([file]), { pr: true, queue: true }, file)
+      assert.deepEqual(runsI18nCheck([file]), { pr: true, schedule: true }, file)
   })
 })

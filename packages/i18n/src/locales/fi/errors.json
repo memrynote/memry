@@ -162,6 +162,7 @@
   },
   "googleCalendar": {
     "requestRejected": "Google hylkäsi tämän kohteen. Tarkista sen päivämäärä ja kellonaika ja yritä uudelleen.",
+    "calendarReadOnly": "Tämä Google-kalenteri on tilillesi vain luku -tilassa, joten Google ei hyväksynyt muutosta.",
     "connectFailed": "Yhteyden muodostaminen Google Calendariin epäonnistui. Yritä hetken kuluttua uudelleen.",
     "reconnectNeeded": "Google Calendar -yhteytesi on vanhentunut. Katkaise yhteys ja yhdistä uudelleen.",
     "misconfigured": "Google Calendaria ei ole määritetty oikein. Ota yhteyttä tukeen, jos tämä toistuu.",
@@ -260,7 +261,9 @@
     "trashUnavailable": "Tätä kansiota ei voitu siirtää roskakoriin. Mitään siinä vielä olevaa ei poistettu.",
     "deleteCaseTwins": "Tämä kansio ja kansio, jonka nimi on sama mutta kirjoitettu eri tavalla, esimerkiksi eri kirjainkoolla, ovat levyllä sama kansio, joten sen poistaminen poistaisi molempien muistiinpanot. Poista sen sijaan tarpeettomat muistiinpanot yksi kerrallaan.",
     "deleteWindowsName": "Tämän kansion nimi päättyy pisteeseen tai välilyöntiin, jonka Windows jättää huomiotta, joten sen poistaminen voisi poistaa myös toisen kansion. Poista sen sijaan sen muistiinpanot yksi kerrallaan.",
-    "setConfigFailed": "Kansion asetusten tallentaminen epäonnistui"
+    "setConfigFailed": "Kansion asetusten tallentaminen epäonnistui",
+    "recoveryUnresolved": "Tätä kansiota ei voitu varmistaa sen palautussijainnissa. Mitään ei poistettu.",
+    "recoveryExpired": "Tämä kansion palautusvahvistus ei ole enää voimassa. Yritä poistaa kansio uudelleen."
   },
   "folderView": {
     "setConfigFailed": "Asetusten tallentaminen epäonnistui",
