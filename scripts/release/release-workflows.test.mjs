@@ -74,16 +74,22 @@ describe('the packed-bundle check', { skip }, () => {
     ['publish-release.yml', 'Check the packed bundle'],
     ['update-bridge-rehearsal.yml', 'Entitlements and Info.plist of the packed bundle']
   ]
-  // `granted` is the one sidecar codesign reports an entitlement for.
-  const runStep = (file, name, granted) =>
-    bash(stepRun(workflow(file), name).replaceAll(/\$\{\{ matrix\.\w+ \}\}/g, 'arm64'), {
+  // `granted` is the one binary codesign reports an entitlement for.
+  const runStep = (file, name, granted, { omitShipIt = false } = {}) => {
+    const extractStub = omitShipIt
+      ? ':'
+      : 'mkdir -p inspect/MemryNote.app/Contents/Frameworks/Squirrel.framework/Resources && touch inspect/MemryNote.app/Contents/Frameworks/Squirrel.framework/Resources/ShipIt && chmod +x inspect/MemryNote.app/Contents/Frameworks/Squirrel.framework/Resources/ShipIt'
+    return bash(stepRun(workflow(file), name).replaceAll(/\$\{\{ matrix\.\w+ \}\}/g, 'arm64'), {
       stubs: {
         codesign: `case "$*" in *--xml*/${granted}) echo '<dict><key>com.apple.security.cs.allow-jit</key><true/></dict>' ;; *--xml*) echo '<dict></dict>' ;; esac`,
         lipo: 'echo arm64',
         spctl: "echo 'source=Notarized Developer ID'",
-        ...Object.fromEntries(['ditto', 'unzip', 'node', 'plutil', 'xcrun'].map((t) => [t, ':']))
+        ditto: extractStub,
+        unzip: extractStub,
+        ...Object.fromEntries(['node', 'plutil', 'xcrun'].map((t) => [t, ':']))
       }
     })
+  }
 
   it('signs the worker with no entitlements', () => {
     assert.deepEqual(noGrantSidecars.toSorted(), ['memry-ml-worker'])
@@ -102,6 +108,18 @@ describe('the packed-bundle check', { skip }, () => {
         assert.match(result.stdout, new RegExp(`::error::the packed ${sidecar} has entitlements`))
       })
     }
+
+    it(`${file} fails when the Squirrel relaunch shim is missing`, () => {
+      const result = runStep(file, name, 'none', { omitShipIt: true })
+      assert.notEqual(result.status, 0)
+      assert.match(result.stdout, /::error::the packed bundle lacks the Squirrel relaunch shim/)
+    })
+
+    it(`${file} fails when the Squirrel relaunch shim carries entitlements`, () => {
+      const result = runStep(file, name, 'ShipIt')
+      assert.notEqual(result.status, 0)
+      assert.match(result.stdout, /::error::the packed Squirrel relaunch shim has entitlements/)
+    })
   }
 })
 
@@ -147,6 +165,15 @@ for (const file of ['update-bridge-rehearsal.yml', 'publish-release.yml']) {
     const { executables, resources } = manifest.platforms.windows
     const dlls = resources.filter((name) => name.endsWith('.dll'))
     assert.deepEqual(new Set(checked), new Set([...executables, ...dlls]))
+  })
+  it(`${file} stages the macOS Squirrel relaunch shim before signing and verifies it after pack`, () => {
+    const text = workflow(file)
+    const signStep = stepRun(text, 'Sign nested code and the bundle')
+    const shimIdx = signStep.indexOf('scripts/release/stage-squirrel-relaunch-shim.sh')
+    const signIdx = signStep.indexOf('scripts/release/sign-macos-bundle.sh')
+    assert.ok(shimIdx !== -1, `${file} does not stage the Squirrel relaunch shim`)
+    assert.ok(shimIdx < signIdx, `${file} must stage the Squirrel relaunch shim before signing`)
+    assert.match(text, /Contents\/Frameworks\/Squirrel\.framework\/Resources\/ShipIt/)
   })
 }
 

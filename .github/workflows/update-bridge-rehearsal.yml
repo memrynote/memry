@@ -236,6 +236,7 @@ jobs:
       - name: Sign nested code and the bundle
         run: |
           app="$(ls -d crates/target/${{ matrix.triple }}/release/bundle/macos/*.app)"
+          scripts/release/stage-squirrel-relaunch-shim.sh "$app" "${{ matrix.triple }}"
           scripts/release/sign-macos-bundle.sh "$app" "$IDENTITY" apps/desktop-tauri/src-tauri/entitlements.mac.plist "$KEYCHAIN"
           mkdir -p pack && rm -rf pack/MemryNote.app && cp -R "$app" pack/MemryNote.app
       - name: Check the payload
@@ -294,6 +295,10 @@ jobs:
             entitlements="$(codesign -d --entitlements - --xml "inspect/MemryNote.app/Contents/MacOS/$sidecar")"
             if [[ "$entitlements" == *'<key>'* ]]; then echo "::error::the packed $sidecar has entitlements"; exit 1; fi
           done
+          shipit="inspect/MemryNote.app/Contents/Frameworks/Squirrel.framework/Resources/ShipIt"
+          [ -x "$shipit" ] || { echo "::error::the packed bundle lacks the Squirrel relaunch shim ($shipit)"; exit 1; }
+          shipit_entitlements="$(codesign -d --entitlements - --xml "$shipit")"
+          if [[ "$shipit_entitlements" == *'<key>'* ]]; then echo "::error::the packed Squirrel relaunch shim has entitlements"; exit 1; fi
           node scripts/release/assert-eventkit-signature.mjs inspect/MemryNote.app
           plutil -p inspect/MemryNote.app/Contents/Info.plist
           lipo -archs inspect/MemryNote.app/Contents/MacOS/MemryNote
