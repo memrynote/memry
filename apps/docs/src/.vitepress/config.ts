@@ -162,6 +162,7 @@ function unifiedSidebar() {
             { text: 'Scanning on iPhone & iPad', link: '/user-guide/lens' },
             { text: 'Command Palette', link: '/user-guide/command-palette' },
             { text: 'Command Line', link: '/user-guide/cli' },
+            { text: 'Raycast', link: '/user-guide/raycast' },
             { text: 'Templates', link: '/user-guide/templates' },
             { text: 'Sticky', link: '/user-guide/sticky' },
             { text: 'Tabs & Split View', link: '/user-guide/tabs-split-view' },

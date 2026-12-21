@@ -1,5 +1,7 @@
 # Command Line
 
+On macOS, the [Raycast extension](/user-guide/raycast) uses the command line inside MemryNote. You don't need to install the terminal command for Raycast.
+
 ::: tip
 Looking for every flag at a glance? See the [CLI Reference](/user-guide/cli-reference) for a flat list of all commands, flags, and positionals.
 :::
