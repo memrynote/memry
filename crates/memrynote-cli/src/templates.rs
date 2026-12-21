@@ -136,8 +136,10 @@ fn named(name: &str) -> Result<&str, CliError> {
 
 fn write_error(error: TemplateWriteError) -> CliError {
     match error {
+        TemplateWriteError::NameTaken { name } => CliError(format!(
+            "A template named \"{name}\" already exists. Choose a different name."
+        )),
         TemplateWriteError::Storage(error) => storage_error(error),
-        error => CliError(error.to_string()),
     }
 }
 
@@ -297,5 +299,17 @@ mod tests {
                 "{line}"
             );
         }
+    }
+
+    #[test]
+    fn name_taken_error_formats_the_cli_diagnostic() {
+        assert_eq!(
+            write_error(TemplateWriteError::NameTaken {
+                name: "standup".to_owned(),
+            }),
+            CliError(
+                "A template named \"standup\" already exists. Choose a different name.".to_owned()
+            )
+        );
     }
 }
