@@ -21,7 +21,8 @@ use memry_core::api::vault::Vault;
 use memry_core::crypto::sodium;
 use memry_core::protocol::auth::DevicePlatform;
 use memry_core::seams::diagnostics::{
-    BootstrapOutcome, CoreDiagnostic, DiagnosticPhase, DiagnosticsSink,
+    BootstrapOutcome, CoreDiagnostic, DiagnosticItemType, DiagnosticPhase, DiagnosticsSink,
+    UnopenedCause,
 };
 use memry_core::seams::secure_store::{SecureStore as _, SecureStoreKey};
 use memry_core::seams::transport::HttpResponse;
@@ -181,8 +182,13 @@ async fn the_registered_sink_hears_a_first_sync_and_a_drain_round_and_counts_onl
     let sink = Arc::new(Captured::default());
     set_diagnostics_sink(sink.clone());
 
-    // An empty vault's first sync: the device directory and the bootstrap
-    // open and close are the session's, and are not counted.
+    // Interrupt the first sync after its refs are durable. On retry the
+    // two outstanding metadata items arrive, but neither can be opened.
+    let unopened = ["abc123def456", "def456abc789"];
+    let refs = unopened.map(|id| {
+        json!({"id": id, "type": "note", "version": 1, "modifiedAt": 1_760_000_000_000i64, "size": 12})
+    });
+    let incomplete = unopened.map(|id| json!({"id": id, "type": "note"}));
     let transport = FakeTransport::new(vec![]);
     let (vault, _side, session) = vault_with_side("first", transport.clone());
     for answer in [
@@ -194,8 +200,38 @@ async fn the_registered_sink_hears_a_first_sync_and_a_drain_round_and_counts_onl
         ),
         response(
             200,
-            &json!({"items": [], "deleted": [], "hasMore": false, "nextCursor": 10}).to_string(),
+            &json!({"items": refs, "deleted": [], "hasMore": false, "nextCursor": 10}).to_string(),
         ),
+        Err(TransportError::Cancelled),
+        response(200, &json!({"success": true}).to_string()),
+    ] {
+        transport.push(answer);
+    }
+    let sync = vault.sync(session);
+    assert!(
+        sync.first_sync(None).await.is_err(),
+        "a failed metadata request must still fail first sync"
+    );
+    assert!(!sync.is_first_sync_complete().expect("no fill marker"));
+    let failed_events = sink.take();
+    assert!(
+        !failed_events
+            .iter()
+            .any(|event| matches!(event, CoreDiagnostic::UnopenedItems { .. }))
+    );
+    assert_eq!(
+        finished_requests(&failed_events, DiagnosticPhase::RecordPacks),
+        1
+    );
+
+    for answer in [
+        devices(),
+        granted(),
+        response(
+            200,
+            r#"{"items":[],"deleted":[],"hasMore":false,"nextCursor":10}"#,
+        ),
+        response(200, &json!({"items": incomplete}).to_string()),
         response(
             404,
             r#"{"error":{"code":"NOT_FOUND","message":"no pack route"}}"#,
@@ -204,13 +240,42 @@ async fn the_registered_sink_hears_a_first_sync_and_a_drain_round_and_counts_onl
     ] {
         transport.push(answer);
     }
-    vault
-        .sync(session)
+    let report = sync
         .first_sync(None)
         .await
-        .expect("the first sync");
+        .expect("the continued first sync");
+    let refs = transport
+        .calls()
+        .into_iter()
+        .filter(|request| request.url.contains("/sync/changes?"))
+        .collect::<Vec<_>>();
+    assert_eq!(refs.len(), 2);
+    assert!(
+        refs[1].url.ends_with("&cursor=10"),
+        "the retry starts from the committed cursor"
+    );
+    assert_eq!(report.metadata_corrupt, 2);
+    assert!(sync.is_first_sync_complete().expect("durable fill marker"));
 
     let events = sink.take();
+    let unopened: Vec<_> = events
+        .iter()
+        .copied()
+        .filter(|event| {
+            matches!(
+                event,
+                CoreDiagnostic::UnopenedItems { .. } | CoreDiagnostic::UnopenedInventoryFailed
+            )
+        })
+        .collect();
+    assert_eq!(
+        unopened,
+        [CoreDiagnostic::UnopenedItems {
+            cause: UnopenedCause::MalformedEnvelope,
+            item_type: DiagnosticItemType::Note,
+            count: 2,
+        }]
+    );
     assert_eq!(
         events[0],
         CoreDiagnostic::BootstrapOpened {
@@ -219,7 +284,6 @@ async fn the_registered_sink_hears_a_first_sync_and_a_drain_round_and_counts_onl
         },
         "{events:?}"
     );
-    assert_eq!(finished_requests(&events, DiagnosticPhase::RecordPacks), 1);
     assert_eq!(finished_requests(&events, DiagnosticPhase::Refs), 1);
     assert_eq!(finished_requests(&events, DiagnosticPhase::BodyPacks), 1);
 

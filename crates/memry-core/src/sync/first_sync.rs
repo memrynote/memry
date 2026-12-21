@@ -346,6 +346,7 @@ impl FirstSync {
         let passes = self.passes(now_ms, &mut report).await;
         session.close().await;
         passes?;
+        super::unopened::report(&self.db, &self.diagnostics, &report.bodies).await;
         self.progress.progress(FirstSyncProgress {
             phase: FirstSyncPhase::Done,
             completed: 1,

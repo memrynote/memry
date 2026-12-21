@@ -18,6 +18,10 @@ final class CoreDiagnostics: DiagnosticsSink {
 
     func record(event: CoreDiagnostic) {
         switch event {
+        case let .unopenedItems(cause, itemType, count):
+            recordUnopened(cause: cause, itemType: itemType, count: count)
+        case .unopenedInventoryFailed:
+            log.error("first sync unopened inventory failed")
         case let .bootstrapOpened(outcome, status):
             log.notice(Self.message(for: outcome), .status(Int(status)))
         case let .bodyPassStarted(elevated, concurrency, documents, upToDate):
@@ -67,6 +71,69 @@ final class CoreDiagnostics: DiagnosticsSink {
             } else {
                 log.notice("core refs deletes left open", counts.0, counts.1)
             }
+        }
+    }
+
+    private func recordUnopened(cause: UnopenedCause, itemType: DiagnosticItemType, count: UInt32) {
+        let code = Self.reason(cause)
+        let kind = Self.kind(itemType)
+        log.notice("first sync unopened", .code(code), .metric(kind, UInt64(count)))
+        Telemetry.shared.track(
+            .syncBootstrap, surface: .sync, action: "unopened_items", source: "vault_download",
+            result: .skipped, errorCode: code, dimension: (.itemType, kind.description),
+            metrics: TelemetryMetrics(itemCount: Double(count))
+        )
+    }
+
+    // Exhaustive mappings restrict logs and telemetry to fixed tokens.
+    // swiftlint:disable:next cyclomatic_complexity
+    private static func reason(_ cause: UnopenedCause) -> ErrorCode {
+        switch cause {
+        case .unknownSigner: "unknown_signer"
+        case .malformedEnvelope: "malformed_envelope"
+        case .undeclaredType: "undeclared_type"
+        case .notUtf8: "not_utf8"
+        case .signatureInvalid: "signature_invalid"
+        case .vaultMismatch: "vault_mismatch"
+        case .tooLarge: "too_large"
+        case .decrypt: "decrypt"
+        case .decompress: "decompress"
+        case .invalidBase64: "invalid_base64"
+        case .missingSigner: "missing_signer"
+        case .invalidJson: "invalid_json"
+        case .missingField: "missing_field"
+        case .wrongType: "wrong_type"
+        case .other: "other"
+        }
+    }
+
+    // swiftlint:disable:next cyclomatic_complexity
+    private static func kind(_ type: DiagnosticItemType) -> MetricName {
+        switch type {
+        case .note: "note"
+        case .journal: "journal"
+        case .folderConfig: "folder_config"
+        case .customIcon: "custom_icon"
+        case .tagDefinition: "tag_definition"
+        case .tagCategory: "tag_category"
+        case .propertyDefinition: "property_definition"
+        case .template: "template"
+        case .task: "task"
+        case .project: "project"
+        case .taskActivity: "task_activity"
+        case .reminder: "reminder"
+        case .settings: "settings"
+        case .filter: "filter"
+        case .inbox: "inbox"
+        case .calendarSource: "calendar_source"
+        case .calendarEvent: "calendar_event"
+        case .calendarExternalEvent: "calendar_external_event"
+        case .calendarBinding: "calendar_binding"
+        case .bookmark: "bookmark"
+        case .canvas: "canvas"
+        case .bodySnapshot: "body_snapshot"
+        case .bodyUpdate: "body_update"
+        case .other: "other"
         }
     }
 

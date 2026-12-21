@@ -1,5 +1,6 @@
 import Foundation
 import MemryCore
+import SwiftUI
 import Synchronization
 import Testing
 
@@ -278,7 +279,7 @@ struct VaultFillTests {
         // The run finished, so the last thing the screen holds is `.filled` —
         // the ticks are asserted on the way through by the guard test below.
         #expect(fill.phase == .filled)
-        #expect(fill.incomplete == nil)
+        #expect(fill.banner == .none)
     }
 
     /// **The failure must not read as an empty vault.** The notes that landed
@@ -289,7 +290,7 @@ struct VaultFillTests {
         let browse = VaultBrowseViewModel(reader: StoreNotes(store: store))
         let filler = StoreFiller(
             store: store, fills: 40,
-            failure: SyncError.Api(source: .Status(status: 503, code: nil, message: "")),
+            failure: SyncError.Api(source: .Transport(source: .Timeout(elapsedMs: 10_000))),
             summary: .none
         )
 
@@ -302,7 +303,13 @@ struct VaultFillTests {
         }
         #expect(error.code != ErrorMapping.unrecognised.code)
         #expect(fill.banner == .failure(error))
+        #expect(error.recourse == .retry)
         #expect(!fill.isPending, "a stopped run holds no pass back")
+        try recordFill(fill, named: "retryable-failure")
+
+        await fill.retry()
+        #expect(filler.history == [.gate, .first, .first])
+        #expect(fill.banner == .failure(error), "the retry also failed and must remain visible")
 
         // The forty that arrived are real and are still listed.
         await browse.loadIfNeeded()
@@ -350,34 +357,38 @@ struct VaultFillTests {
         #expect(filler.history == [.gate, .first, .drain])
     }
 
-    /// `metadataCorrupt` and `bodiesStopped` are not failures and the core's
-    /// own doc says they must not be hidden.
-    @Test("items this device could not open are said, not swallowed")
-    func corruptItemsAreSaid() async throws {
-        let filler = StoreFiller(store: VaultStore(), fills: 2, summary: .applied(2, corrupt: 3))
+    @Test("a successful fill with unopened items shows no banner", arguments: [
+        FirstSyncSummary.applied(2, corrupt: 1),
+        FirstSyncSummary.applied(2, stopped: 1)
+    ])
+    func unopenedItemsDoNotShowABanner(summary: FirstSyncSummary) async throws {
+        let filler = StoreFiller(store: VaultStore(), fills: 2, summary: summary)
         let fill = VaultFillViewModel(filler: filler)
         await fill.begin()
         #expect(fill.phase == .filled)
-        let sentence = try #require(fill.incomplete)
-        #expect(fill.banner == .incomplete(sentence))
+        #expect(fill.banner == .none)
+        #expect(filler.history == [.gate, .first, .drain])
+        if summary.metadataCorrupt > 0 { try recordFill(fill, named: "unopened") }
     }
 
-    /// #5247: an item the device could not open may be one the reconcile kept
-    /// and never pulls again, so its sentence promises no retry. A stopped
-    /// body pull keeps its cursor, so the next sync does retry it.
-    @Test("only a stopped body pull is promised a retry")
-    func onlyStoppedBodiesArePromisedARetry() async throws {
-        let corrupt = StoreFiller(store: VaultStore(), fills: 2, summary: .applied(2, corrupt: 1, stopped: 1))
-        let corruptFill = VaultFillViewModel(filler: corrupt)
-        await corruptFill.begin()
-        let unopened = try #require(corruptFill.incomplete)
-        #expect(!unopened.contains("try those again"))
-
-        let stopped = StoreFiller(store: VaultStore(), fills: 2, summary: .applied(2, stopped: 1))
-        let stoppedFill = VaultFillViewModel(filler: stopped)
-        await stoppedFill.begin()
-        let retried = try #require(stoppedFill.incomplete)
-        #expect(retried.contains("try those again"))
+    private func recordFill(_ model: VaultFillViewModel, named name: String) throws {
+        for (variant, scheme, size, direction) in [
+            ("light", ColorScheme.light, DynamicTypeSize.large, LayoutDirection.leftToRight),
+            ("dark", .dark, .large, .leftToRight),
+            ("largest-rtl", .light, .accessibility5, .rightToLeft)
+        ] {
+            let view = VaultFillView(model: model) {
+                Text("Fixture note").frame(maxWidth: .infinity, alignment: .leading).padding()
+            }
+            .environment(\.colorScheme, scheme)
+            .environment(\.dynamicTypeSize, size)
+            .environment(\.layoutDirection, direction)
+            let renderer = ImageRenderer(content: view)
+            renderer.proposedSize = ProposedViewSize(width: 402, height: nil)
+            renderer.scale = 2
+            let png = try #require(renderer.uiImage?.pngData())
+            Attachment.record(png, named: "first-sync-\(name)-\(variant).png")
+        }
     }
 
     /// The incident this exists for: a first sync that ran for a day showed a

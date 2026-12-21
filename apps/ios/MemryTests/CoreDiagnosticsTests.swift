@@ -27,6 +27,18 @@ private final class Lines: @unchecked Sendable {
 
 @Suite("CoreDiagnostics")
 struct CoreDiagnosticsTests {
+    @Test("feedback reports only fixed causes, item kinds and their counts")
+    func unopened() {
+        let lines = Lines()
+        let sink = lines.sink()
+        sink.record(event: .unopenedItems(cause: .unknownSigner, itemType: .note, count: 3))
+        sink.record(event: .unopenedItems(cause: .invalidBase64, itemType: .bodySnapshot, count: 1))
+        #expect(lines.texts == [
+            "first sync unopened [code=unknown_signer note=3]",
+            "first sync unopened [code=invalid_base64 body_snapshot=1]"
+        ])
+    }
+
     @Test("a body pass reports its concurrency and window, and the skipped documents only when measured")
     func bodyPass() {
         let lines = Lines()
