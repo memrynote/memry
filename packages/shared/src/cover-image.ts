@@ -124,6 +124,19 @@ export function isCoverCreditUrlValue(value: unknown): value is string {
   return typeof value === 'string' && /^https?:\/\//i.test(value)
 }
 
+/** Name Unsplash only for its own host or a subdomain, not text elsewhere in the URL. */
+export function isUnsplashCreditUrl(url: string): boolean {
+  try {
+    const { hostname, protocol } = new URL(url)
+    return (
+      (protocol === 'https:' || protocol === 'http:') &&
+      (hostname === 'unsplash.com' || hostname.endsWith('.unsplash.com'))
+    )
+  } catch {
+    return false
+  }
+}
+
 /** Read `coverFocus` or `coverFocusX` off frontmatter, falling back to the centre. */
 export function parseCoverFocus(value: unknown): number {
   return isCoverFocusValue(value) ? clampCoverFocus(value) : DEFAULT_COVER_FOCUS

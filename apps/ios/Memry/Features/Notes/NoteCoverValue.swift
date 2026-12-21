@@ -80,6 +80,15 @@ struct NoteCoverValue: Equatable, Sendable {
     let credit: String?
     let creditUrl: URL?
 
+    var creditLine: String? {
+        guard let credit, let creditUrl else { return nil }
+        let host = creditUrl.host(percentEncoded: false)?.lowercased()
+        if host == "unsplash.com" || host?.hasSuffix(".unsplash.com") == true {
+            return String(localized: "Photo by \(credit) on Unsplash")
+        }
+        return String(localized: "Photo by \(credit)")
+    }
+
     /// The centre, desktop's `DEFAULT_COVER_FOCUS`.
     static let defaultFocus = 50
 
