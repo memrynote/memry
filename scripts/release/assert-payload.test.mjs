@@ -4,8 +4,15 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { describe, it } from 'node:test'
 
-import { checkPayload, MANIFEST, manifestDrift, readPlist } from './assert-payload.mjs'
-import { mergePatch, PLATFORMS, readReleaseConfig } from './tauri-config.mjs'
+import {
+  checkPayload,
+  LINUX_ICON_SIZES,
+  MANIFEST,
+  manifestDrift,
+  readPlist,
+  readPngHeader
+} from './assert-payload.mjs'
+import { mergePatch, PLATFORMS, readReleaseConfig, TAURI_DIR } from './tauri-config.mjs'
 
 const LINKS = {
   windows: 'kernel32.dll\nntdll.dll',
@@ -20,15 +27,54 @@ const INFO_PLIST = {
   CFBundleURLTypes: [{ CFBundleURLName: 'com.memry.app', CFBundleURLSchemes: ['memry'] }]
 }
 
+const LINUX_DESKTOP = [
+  '[Desktop Entry]',
+  'Categories=Utility;',
+  'Comment=Local-first, encrypted notes app',
+  'Exec=memrynote %U',
+  'StartupWMClass=memrynote',
+  'Icon=memrynote',
+  'Name=MemryNote',
+  'Terminal=false',
+  'Type=Application',
+  'MimeType=x-scheme-handler/memry;',
+  ''
+].join('\n')
+
+function fakePng(width, height) {
+  const buf = Buffer.alloc(29)
+  Buffer.from('89504e470d0a1a0a', 'hex').copy(buf, 0)
+  buf.writeUInt32BE(13, 8)
+  buf.write('IHDR', 12, 'ascii')
+  buf.writeUInt32BE(width, 16)
+  buf.writeUInt32BE(height, 20)
+  buf[24] = 8
+  buf[25] = 6 // RGBA
+  return buf
+}
+
 /** A payload dir holding every file the manifest lists for `platform`, plus `extra`. */
 function payload(platform, extra = {}) {
   const root = mkdtempSync(path.join(tmpdir(), 'assert-payload-'))
   const entry = MANIFEST.platforms[platform]
+  const linuxExtras =
+    platform === 'linux'
+      ? {
+          'usr/share/applications/memrynote.desktop': LINUX_DESKTOP,
+          ...Object.fromEntries(
+            LINUX_ICON_SIZES.map((size) => [
+              `usr/share/icons/hicolor/${size}x${size}/apps/memrynote.png`,
+              fakePng(size, size)
+            ])
+          )
+        }
+      : {}
   const files = {
     ...Object.fromEntries(entry.executables.map((n) => [path.posix.join(entry.binDir, n), 'exe'])),
     ...Object.fromEntries(
       entry.resources.map((r) => [path.posix.join(entry.resourceDir, r), 'data'])
     ),
+    ...linuxExtras,
     ...extra
   }
   for (const [rel, body] of Object.entries(files)) {
@@ -197,6 +243,116 @@ describe('checkPayload', () => {
       'Memrynote.exe: the link listing names no system C library',
       'memry-ml-worker.exe: the link listing names no system C library'
     ])
+  })
+
+  it('passes a normalized Linux AppDir with root memrynote.desktop and .DirIcon', () => {
+    const root = payload('linux', {
+      AppRun: '#!/bin/sh\n',
+      'memrynote.desktop': LINUX_DESKTOP,
+      '.DirIcon': fakePng(256, 256)
+    })
+    assert.deepEqual(check('linux', root), [])
+  })
+
+  it('fails a Linux payload with an unnormalized MemryNote.desktop filename', () => {
+    const root = payload('linux', {
+      'usr/share/applications/memrynote.desktop': null,
+      'usr/share/applications/MemryNote.desktop': LINUX_DESKTOP
+    })
+    assert.deepEqual(check('linux', root), [
+      'usr/share/applications/MemryNote.desktop must be renamed to usr/share/applications/memrynote.desktop to match Wayland app_id and Electron upgrades',
+      'missing usr/share/applications/memrynote.desktop'
+    ])
+  })
+
+  it('fails a Linux desktop entry with mismatched StartupWMClass, missing %U, or bad MimeType', () => {
+    const bad = [
+      '[Desktop Entry]',
+      'Categories=Utility;',
+      'Exec=memrynote',
+      'StartupWMClass=MemryNote',
+      'Icon=MemryNote',
+      'Name=MemryNote',
+      'Type=Application',
+      'MimeType=x-scheme-handler/memry',
+      ''
+    ].join('\n')
+    const root = payload('linux', { 'usr/share/applications/memrynote.desktop': bad })
+    assert.deepEqual(check('linux', root), [
+      'usr/share/applications/memrynote.desktop has StartupWMClass=MemryNote, expected memrynote',
+      'usr/share/applications/memrynote.desktop has Icon=MemryNote, expected memrynote',
+      'usr/share/applications/memrynote.desktop has Exec=memrynote, expected "memrynote %U"',
+      'usr/share/applications/memrynote.desktop has MimeType=x-scheme-handler/memry, expected x-scheme-handler/memry;'
+    ])
+  })
+
+  it('fails a Linux AppDir missing root memrynote.desktop or .DirIcon', () => {
+    const root = payload('linux', {
+      AppRun: '#!/bin/sh\n',
+      'MemryNote.desktop': LINUX_DESKTOP
+    })
+    assert.deepEqual(check('linux', root), [
+      'MemryNote.desktop must be renamed to memrynote.desktop at the AppDir root',
+      'missing memrynote.desktop at the AppDir root',
+      'missing .DirIcon at the AppDir root'
+    ])
+  })
+
+  it('fails a Linux payload missing a hicolor size or placing a half-res PNG in a @2 slot', () => {
+    const root = payload('linux', {
+      'usr/share/icons/hicolor/48x48/apps/memrynote.png': null,
+      'usr/share/icons/hicolor/256x256@2/apps/memrynote.png': fakePng(256, 256)
+    })
+    assert.deepEqual(check('linux', root), [
+      'missing usr/share/icons/hicolor/48x48/apps/memrynote.png',
+      'usr/share/icons/hicolor/256x256@2/apps/memrynote.png is 256x256, expected 512x512 for its hicolor slot'
+    ])
+  })
+})
+
+describe('Linux Tauri config launcher and icon invariants', () => {
+  it('bundles all standard hicolor RGBA PNG sizes without @2x and puts a >=256px PNG first for _NET_WM_ICON', () => {
+    const config = readReleaseConfig('linux')
+    const pngs = config.bundle.icon.filter((entry) => entry.endsWith('.png'))
+    assert.ok(pngs.length > 0, 'bundle.icon has no PNG entries')
+    const sizes = new Map()
+    for (const rel of pngs) {
+      // tauri-bundler maps `@2x` filenames to `<W>x<H>@2` using the PNG's pixel width (e.g. a
+      // 256x256 PNG into `256x256@2`), which GTK3 treats as 512px and renders at half resolution.
+      assert.ok(!rel.includes('@2x'), `${rel} must not use @2x in bundle.icon`)
+      const header = readPngHeader(readFileSync(path.join(TAURI_DIR, rel)))
+      assert.ok(header, `${rel} is not a valid PNG`)
+      assert.equal(header.width, header.height, `${rel} must be square`)
+      assert.equal(header.colorType, 6, `${rel} must be 8-bit RGBA for tauri-codegen`)
+      assert.equal(header.bitDepth, 8, `${rel} must be 8-bit RGBA`)
+      sizes.set(header.width, rel)
+    }
+    const first = readPngHeader(readFileSync(path.join(TAURI_DIR, pngs[0])))
+    assert.ok(
+      first.width >= 256,
+      `first PNG in bundle.icon (${pngs[0]}) is ${first.width}px; tauri-codegen embeds it as Linux _NET_WM_ICON`
+    )
+    for (const size of LINUX_ICON_SIZES) {
+      assert.ok(sizes.has(size), `bundle.icon lacks ${size}x${size} PNG for hicolor`)
+    }
+  })
+
+  it('ships a Linux desktop template with StartupWMClass, Icon, %U deep-link arg and MimeType', () => {
+    const config = readReleaseConfig('linux')
+    assert.equal(config.mainBinaryName, 'memrynote')
+    assert.equal(config.bundle.category, 'Utility')
+    assert.ok(
+      typeof config.bundle.shortDescription === 'string' &&
+        config.bundle.shortDescription.trim().length > 0,
+      'bundle.shortDescription should be set so Comment= is user-facing'
+    )
+    const templateRel = config.bundle.linux?.deb?.desktopTemplate
+    assert.ok(templateRel, 'tauri.linux.conf.json must set bundle.linux.deb.desktopTemplate')
+    const template = readFileSync(path.join(TAURI_DIR, templateRel), 'utf8')
+    assert.match(template, /^Exec=\{\{exec\}\} %U$/m)
+    assert.match(template, /^StartupWMClass=\{\{exec\}\}$/m)
+    assert.match(template, /^Icon=\{\{icon\}\}$/m)
+    assert.match(template, /^MimeType=\{\{mime_type\}\};$/m)
   })
 })
 

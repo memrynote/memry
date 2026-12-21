@@ -8,6 +8,7 @@ import {
   lstatSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   readlinkSync,
   realpathSync,
@@ -95,14 +96,57 @@ describe('check-glibc.sh', () => {
     }))
 })
 
+describe('normalize-linux-desktop.sh', () => {
+  it('renames MemryNote.desktop to memrynote.desktop in usr/share/applications and AppDir root', () =>
+    inTemp((dir) => {
+      const root = path.join(dir, 'MemryNote.AppDir')
+      mkdirSync(path.join(root, 'usr/share/applications'), { recursive: true })
+      writeFileSync(
+        path.join(root, 'usr/share/applications/MemryNote.desktop'),
+        '[Desktop Entry]\nName=MemryNote\n'
+      )
+      writeFileSync(
+        path.join(root, 'MemryNote.desktop'),
+        '[Desktop Entry]\nName=MemryNote\nX-AppImage-Version=1.0.0\n'
+      )
+      const result = run('normalize-linux-desktop.sh', [root])
+      assert.equal(result.status, 0, result.stderr)
+      assert.deepEqual(readdirSync(path.join(root, 'usr/share/applications')), [
+        'memrynote.desktop'
+      ])
+      assert.ok(!readdirSync(root).includes('MemryNote.desktop'))
+      assert.ok(readdirSync(root).includes('memrynote.desktop'))
+      // Idempotent on an already normalized directory.
+      const again = run('normalize-linux-desktop.sh', [root])
+      assert.equal(again.status, 0, again.stderr)
+      assert.deepEqual(readdirSync(path.join(root, 'usr/share/applications')), [
+        'memrynote.desktop'
+      ])
+    }))
+
+  it('fails when neither MemryNote.desktop nor memrynote.desktop exists', () =>
+    inTemp((dir) => {
+      const root = path.join(dir, 'empty')
+      mkdirSync(root)
+      const result = run('normalize-linux-desktop.sh', [root])
+      assert.equal(result.status, 1)
+      assert.match(result.stderr, /missing .*memrynote\.desktop/)
+    }))
+})
+
 describe('repack-deb.sh', { skip: !has('dpkg-deb') && 'needs dpkg-deb' }, () => {
-  it('renames the package, sets Depends and Homepage and keeps the payload', () =>
+  it('renames the package, normalizes the desktop entry, sets Depends and Homepage and keeps the payload', () =>
     inTemp((dir) => {
       const root = path.join(dir, 'root')
       mkdirSync(path.join(root, 'DEBIAN'), { recursive: true })
       mkdirSync(path.join(root, 'usr/bin'), { recursive: true })
+      mkdirSync(path.join(root, 'usr/share/applications'), { recursive: true })
       writeFileSync(path.join(root, 'usr/bin/memrynote'), '#!/bin/sh\n')
       chmodSync(path.join(root, 'usr/bin/memrynote'), 0o755)
+      writeFileSync(
+        path.join(root, 'usr/share/applications/MemryNote.desktop'),
+        '[Desktop Entry]\nName=MemryNote\nStartupWMClass=memrynote\n'
+      )
       // The control file tauri-bundler 2 writes.
       writeFileSync(
         path.join(root, 'DEBIAN/control'),
@@ -137,6 +181,8 @@ describe('repack-deb.sh', { skip: !has('dpkg-deb') && 'needs dpkg-deb' }, () => 
       assert.equal(field('Description'), 'MemryNote\n A local-first notes app.')
       const listing = spawnSync('dpkg-deb', ['-c', out], { encoding: 'utf8' }).stdout
       assert.match(listing, /-rwxr-xr-x root\/root .* \.\/usr\/bin\/memrynote/)
+      assert.match(listing, /\.\/usr\/share\/applications\/memrynote\.desktop/)
+      assert.doesNotMatch(listing, /\.\/usr\/share\/applications\/MemryNote\.desktop/)
     }))
 })
 

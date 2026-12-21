@@ -664,6 +664,7 @@ jobs:
           rm -rf squashfs-root MemryNote.AppDir
           "$appimage" --appimage-extract >/dev/null
           mv squashfs-root MemryNote.AppDir
+          scripts/release/normalize-linux-desktop.sh MemryNote.AppDir
           find MemryNote.AppDir -name '*.desktop' -exec grep -H '^Categories=' {} +
 
       - name: Repack the deb as Electron's package

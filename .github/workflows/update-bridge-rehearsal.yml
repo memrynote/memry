@@ -366,6 +366,7 @@ jobs:
           chmod +x "$appimage"
           "$appimage" --appimage-extract
           rm -rf MemryNote.AppDir && mv squashfs-root MemryNote.AppDir
+          scripts/release/normalize-linux-desktop.sh MemryNote.AppDir
           find MemryNote.AppDir -name '*.desktop' -exec grep -H '^Categories=' {} +
       - name: Check the payload
         run: node scripts/release/assert-payload.mjs MemryNote.AppDir linux

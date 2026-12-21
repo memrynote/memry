@@ -49,6 +49,11 @@ const MAC_USAGE_KEYS = [
 // never routes memry:// links to the app.
 const MAC_URL_SCHEME = 'memry'
 const MAC_INFO_PLIST = 'Contents/Info.plist'
+// Standard hicolor sizes so GTK/Qt icon themes resolve crisp icons at 1x and 2x scales without
+// upscaling or hitting tauri-bundler's 256x256@2 (512px slot with a 256px PNG) mismatch.
+export const LINUX_ICON_SIZES = [16, 32, 48, 64, 128, 256, 512]
+const PNG_SIGNATURE = Buffer.from('89504e470d0a1a0a', 'hex')
+const HICOLOR_ICON_RE = /^usr\/share\/icons\/hicolor\/(\d+)x(\d+)(?:@(\d+))?\/apps\/[^/]+\.png$/
 
 const join = (...parts) => path.posix.join(...parts.filter(Boolean))
 const exeSuffix = (platform) => (platform === 'windows' ? '.exe' : '')
@@ -134,6 +139,134 @@ export function macPlistErrors(plist) {
   return errors
 }
 
+/** Reads the IHDR dimensions, bit depth and color type of a PNG buffer, or null when invalid. */
+export function readPngHeader(buffer) {
+  if (
+    buffer.length < 26 ||
+    !buffer.subarray(0, 8).equals(PNG_SIGNATURE) ||
+    buffer.toString('ascii', 12, 16) !== 'IHDR'
+  ) {
+    return null
+  }
+  return {
+    width: buffer.readUInt32BE(16),
+    height: buffer.readUInt32BE(20),
+    bitDepth: buffer[24],
+    colorType: buffer[25]
+  }
+}
+
+/** Key/value pairs inside the `[Desktop Entry]` section of a freedesktop `.desktop` file. */
+export function parseDesktopEntry(text) {
+  const fields = {}
+  let inMain = false
+  for (const rawLine of text.split(/\r?\n/)) {
+    const line = rawLine.trim()
+    if (!line || line.startsWith('#')) continue
+    if (line.startsWith('[') && line.endsWith(']')) {
+      inMain = line === '[Desktop Entry]'
+      continue
+    }
+    if (!inMain) continue
+    const eq = line.indexOf('=')
+    if (eq > 0) fields[line.slice(0, eq).trim()] = line.slice(eq + 1).trim()
+  }
+  return fields
+}
+
+/** Launcher identity, deep-link and metadata problems in a Linux `.desktop` file. */
+export function linuxDesktopEntryErrors(rel, text, config) {
+  const fields = parseDesktopEntry(text)
+  const bin = config.mainBinaryName
+  const errors = []
+  if (fields.Name !== config.productName) {
+    errors.push(`${rel} has Name=${fields.Name ?? '<missing>'}, expected ${config.productName}`)
+  }
+  if (fields.StartupWMClass !== bin) {
+    errors.push(
+      `${rel} has StartupWMClass=${fields.StartupWMClass ?? '<missing>'}, expected ${bin}`
+    )
+  }
+  if (fields.Icon !== bin) {
+    errors.push(`${rel} has Icon=${fields.Icon ?? '<missing>'}, expected ${bin}`)
+  }
+  if (!new RegExp(`^${bin}\\s+%[uU]$`).test(fields.Exec ?? '')) {
+    errors.push(`${rel} has Exec=${fields.Exec ?? '<missing>'}, expected "${bin} %U"`)
+  }
+  if (!fields.Categories?.endsWith(';')) {
+    errors.push(`${rel} has invalid Categories=${fields.Categories ?? '<missing>'}`)
+  }
+  const schemes = config.plugins?.['deep-link']?.desktop?.schemes ?? []
+  for (const scheme of schemes) {
+    const mime = fields.MimeType ?? ''
+    const entries = mime.split(';').filter(Boolean)
+    if (!entries.includes(`x-scheme-handler/${scheme}`) || !mime.endsWith(';')) {
+      errors.push(
+        `${rel} has MimeType=${mime || '<missing>'}, expected x-scheme-handler/${scheme};`
+      )
+    }
+  }
+  return errors
+}
+
+/** Linux desktop entry filename, launcher identity and hicolor icon checks. */
+export function linuxPayloadErrors(root, files, config) {
+  const errors = []
+  const bin = config.mainBinaryName
+  const canonicalName = `${bin}.desktop`
+  const productName = `${config.productName}.desktop`
+  const canonicalApp = `usr/share/applications/${canonicalName}`
+  const productApp = `usr/share/applications/${productName}`
+
+  if (productName !== canonicalName && files.includes(productApp)) {
+    errors.push(
+      `${productApp} must be renamed to ${canonicalApp} to match Wayland app_id and Electron upgrades`
+    )
+  }
+  if (!files.includes(canonicalApp)) {
+    errors.push(`missing ${canonicalApp}`)
+  } else {
+    const text = readFileSync(path.join(root, canonicalApp), 'utf8')
+    errors.push(...linuxDesktopEntryErrors(canonicalApp, text, config))
+  }
+
+  if (files.includes('AppRun')) {
+    if (productName !== canonicalName && files.includes(productName)) {
+      errors.push(`${productName} must be renamed to ${canonicalName} at the AppDir root`)
+    }
+    if (!files.includes(canonicalName)) {
+      errors.push(`missing ${canonicalName} at the AppDir root`)
+    } else {
+      const text = readFileSync(path.join(root, canonicalName), 'utf8')
+      errors.push(...linuxDesktopEntryErrors(canonicalName, text, config))
+    }
+    if (!files.includes('.DirIcon')) {
+      errors.push('missing .DirIcon at the AppDir root')
+    }
+  }
+
+  for (const size of LINUX_ICON_SIZES) {
+    const rel = `usr/share/icons/hicolor/${size}x${size}/apps/${bin}.png`
+    if (!files.includes(rel)) errors.push(`missing ${rel}`)
+  }
+  for (const rel of files) {
+    const match = rel.match(HICOLOR_ICON_RE)
+    if (!match) continue
+    const scale = match[3] ? Number(match[3]) : 1
+    const expectedW = Number(match[1]) * scale
+    const expectedH = Number(match[2]) * scale
+    const header = readPngHeader(readFileSync(path.join(root, rel)))
+    if (!header) {
+      errors.push(`${rel} is not a valid PNG`)
+    } else if (header.width !== expectedW || header.height !== expectedH) {
+      errors.push(
+        `${rel} is ${header.width}x${header.height}, expected ${expectedW}x${expectedH} for its hicolor slot`
+      )
+    }
+  }
+  return errors
+}
+
 /** The payload's problems, and the link listing of each executable. */
 export function checkPayload({ platform, root, manifest = MANIFEST, config, links, plist }) {
   const entry = manifest.platforms[platform]
@@ -189,6 +322,9 @@ export function checkPayload({ platform, root, manifest = MANIFEST, config, link
     } catch (error) {
       errors.push(`${MAC_INFO_PLIST} is unreadable: ${error.message}`)
     }
+  }
+  if (platform === 'linux') {
+    errors.push(...linuxPayloadErrors(root, files, config))
   }
   return { errors, listings }
 }
