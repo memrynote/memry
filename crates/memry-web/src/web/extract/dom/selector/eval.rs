@@ -29,7 +29,17 @@ fn eval_compiled(doc: &Document, compiled: &Compiled, element: NodeId, state: &m
     match compiled {
         Compiled::True => true,
         Compiled::False => false,
-        Compiled::Or(chains) => chains
+        Compiled::Or {
+            chains,
+            index: Some(index),
+        } => index.any_match(doc, element, |i| {
+            let chain = &chains[i];
+            eval_chain(doc, chain, chain.len(), element, state)
+        }),
+        Compiled::Or {
+            chains,
+            index: None,
+        } => chains
             .iter()
             .any(|chain| eval_chain(doc, chain, chain.len(), element, state)),
     }
@@ -84,20 +94,15 @@ fn exists_one(doc: &Document, compiled: &Compiled, elements: &[NodeId], state: &
 }
 
 fn next_siblings(doc: &Document, element: NodeId) -> Vec<NodeId> {
-    let Some(all) = siblings(doc, element) else {
-        return Vec::new();
-    };
-    if all.len() <= 1 {
-        return Vec::new();
+    let mut out = Vec::new();
+    let mut cur = doc.next_sibling(element);
+    while let Some(n) = cur {
+        if doc.is_element(n) {
+            out.push(n);
+        }
+        cur = doc.next_sibling(n);
     }
-    match all.iter().position(|&n| n == element) {
-        Some(pos) => all[pos + 1..]
-            .iter()
-            .copied()
-            .filter(|&n| doc.is_element(n))
-            .collect(),
-        None => Vec::new(),
-    }
+    out
 }
 
 fn nth_position(doc: &Document, element: NodeId, kind: NthKind) -> i64 {
@@ -294,42 +299,30 @@ fn eval_chain(
             }
         }
         Step::Parent => {
-            let children = doc.child_nodes(element);
-            children
-                .into_iter()
-                .any(|c| doc.is_element(c) && next(c, state))
+            let mut child = doc.first_child(element);
+            while let Some(c) = child {
+                if doc.is_element(c) && next(c, state) {
+                    return true;
+                }
+                child = doc.next_sibling(c);
+            }
+            false
         }
         Step::Child => doc
             .parent_element(element)
             .is_some_and(|parent| next(parent, state)),
         Step::Sibling => {
-            let Some(all) = siblings(doc, element) else {
-                return false;
-            };
-            for sibling in all {
-                if sibling == element {
-                    break;
-                }
-                if doc.is_element(sibling) && next(sibling, state) {
+            let mut cur = doc.previous_element_sibling(element);
+            while let Some(sibling) = cur {
+                if next(sibling, state) {
                     return true;
                 }
+                cur = doc.previous_element_sibling(sibling);
             }
             false
         }
-        Step::Adjacent => {
-            let Some(all) = siblings(doc, element) else {
-                return false;
-            };
-            let mut last = None;
-            for sibling in all {
-                if sibling == element {
-                    break;
-                }
-                if doc.is_element(sibling) {
-                    last = Some(sibling);
-                }
-            }
-            last.is_some_and(|previous| next(previous, state))
-        }
+        Step::Adjacent => doc
+            .previous_element_sibling(element)
+            .is_some_and(|previous| next(previous, state)),
     }
 }

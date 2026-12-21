@@ -13,16 +13,26 @@
 mod attrs;
 mod compile;
 mod eval;
+mod index;
 mod nth;
 mod parse;
 
 use std::cell::RefCell;
+use std::collections::HashMap;
+use std::rc::Rc;
 
 pub use parse::{Token, parse};
 
 use super::node::NodeId;
 use super::tree::Document;
 use crate::web::extract::error::ExtractError;
+
+const SELECTOR_CACHE_LIMIT: usize = 512;
+
+thread_local! {
+    static SELECTOR_CACHE: RefCell<HashMap<String, Rc<compile::CompiledSelector>>> =
+        RefCell::new(HashMap::new());
+}
 
 /// What `prepareMatch` passes as `context` when the selector mentions `:scope`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -36,7 +46,7 @@ pub enum Scope {
 
 /// A compiled selector, ready to test elements of one document.
 pub struct Selector {
-    compiled: compile::CompiledSelector,
+    compiled: Rc<compile::CompiledSelector>,
 }
 
 impl Selector {
@@ -47,8 +57,24 @@ impl Selector {
         selectors: &str,
         scope: Option<Scope>,
     ) -> Result<Selector, ExtractError> {
+        // Selectors without `:scope` never depend on `doc` or `scope`, so cache their compiled
+        // form per thread.
+        if !selectors.contains(":scope") {
+            if let Some(cached) = SELECTOR_CACHE.with(|c| c.borrow().get(selectors).cloned()) {
+                return Ok(Selector { compiled: cached });
+            }
+            let compiled = Rc::new(compile::compile(doc, selectors, None)?);
+            SELECTOR_CACHE.with(|c| {
+                let mut map = c.borrow_mut();
+                if map.len() >= SELECTOR_CACHE_LIMIT {
+                    map.clear();
+                }
+                map.insert(selectors.to_string(), Rc::clone(&compiled));
+            });
+            return Ok(Selector { compiled });
+        }
         Ok(Selector {
-            compiled: compile::compile(doc, selectors, scope)?,
+            compiled: Rc::new(compile::compile(doc, selectors, scope)?),
         })
     }
 

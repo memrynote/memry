@@ -317,14 +317,15 @@ pub(super) fn remove_metadata_elements(
             continue;
         }
         // Pre-content elements that repeat the title or description, on non-semantic markup.
-        for normalized in [normalized_title, normalized_desc] {
-            if !normalized.is_empty()
-                && el_words >= 3
-                && page.is_pre_content(doc, el)
-                && normalize_text(&el_text) == normalized
+        if el_words >= 3
+            && (!normalized_title.is_empty() || !normalized_desc.is_empty())
+            && page.is_pre_content(doc, el)
+        {
+            let normalized_el = normalize_text(&el_text);
+            if (!normalized_title.is_empty() && normalized_el == normalized_title)
+                || (!normalized_desc.is_empty() && normalized_el == normalized_desc)
             {
                 doc.remove(el);
-                break;
             }
         }
         if doc.parent_node(el).is_none() {

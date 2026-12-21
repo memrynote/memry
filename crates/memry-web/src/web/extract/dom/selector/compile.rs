@@ -83,7 +83,10 @@ pub(super) enum Step {
 pub(super) enum Compiled {
     True,
     False,
-    Or(Vec<Vec<Step>>),
+    Or {
+        chains: Vec<Vec<Step>>,
+        index: Option<Box<super::index::OrIndex>>,
+    },
 }
 
 #[derive(Debug)]
@@ -280,13 +283,24 @@ fn compile_token(
         compiled = match compiled {
             Compiled::True => Compiled::True,
             Compiled::False if chain.is_empty() => Compiled::True,
-            Compiled::False => Compiled::Or(vec![chain]),
-            Compiled::Or(_) if chain.is_empty() => Compiled::True,
-            Compiled::Or(mut chains) => {
+            Compiled::False => Compiled::Or {
+                chains: vec![chain],
+                index: None,
+            },
+            Compiled::Or { .. } if chain.is_empty() => Compiled::True,
+            Compiled::Or { mut chains, .. } => {
                 chains.push(chain);
-                Compiled::Or(chains)
+                Compiled::Or {
+                    chains,
+                    index: None,
+                }
             }
         };
+    }
+    if let Compiled::Or { chains, index } = &mut compiled
+        && chains.len() >= 2
+    {
+        *index = Some(Box::new(super::index::OrIndex::build(chains)));
     }
     Ok(CompiledSelector {
         compiled,

@@ -205,7 +205,7 @@ fn cleanup_empty_elements(doc: &mut Document, node: NodeId) -> Result<(), Extrac
             cleanup_empty_elements(doc, child)?;
         }
     }
-    doc.normalize(node);
+    doc.normalize_children(node);
     while let Some(first) = doc.first_child(node).filter(|&c| is_text(doc, c)) {
         if !is_blank_for_inline(&text_of(doc, first)) {
             break;

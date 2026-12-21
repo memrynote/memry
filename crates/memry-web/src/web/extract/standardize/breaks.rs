@@ -67,21 +67,22 @@ fn is_empty_element(doc: &Document, el: NodeId) -> bool {
             return true;
         }
     }
-    let text = text_of(doc, el);
-    if !trim(&text).is_empty() || text.contains('\u{a0}') {
-        return false;
+    // No meaningful child: only empty `<br>` spacers and whitespace-only text without `&nbsp;`.
+    let mut child = doc.first_child(el);
+    while let Some(node) = child {
+        match &doc.node(node).kind {
+            crate::web::extract::dom::node::NodeKind::Text(t) => {
+                if !trim(t).is_empty() || t.contains('\u{a0}') {
+                    return false;
+                }
+            }
+            crate::web::extract::dom::node::NodeKind::Element(e)
+                if e.name.eq_ignore_ascii_case("br") && doc.first_child(node).is_none() => {}
+            _ => return false,
+        }
+        child = doc.next_sibling(node);
     }
-    // No meaningful child: only `<br>` spacers and whitespace text.
-    doc.child_nodes(el).into_iter().all(|node| {
-        if is_br(doc, node) {
-            return true;
-        }
-        if doc.node_type(node) != node_type::TEXT {
-            return false;
-        }
-        let text = text_of(doc, node);
-        trim(&text).is_empty() && !text.contains('\u{a0}')
-    })
+    true
 }
 
 /// `stripExtraBrElements(element)`: runs of more than two `<br>` shrink to two, then `<br>`

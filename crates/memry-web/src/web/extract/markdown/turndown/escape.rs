@@ -1,33 +1,7 @@
 //! `TurndownService#escape` as `createMarkdownContent` configures it: turndown's
 //! `markdownEscapes` followed by Defuddle's tag-like `<` escape (`dist/markdown.js:39-41`).
 
-use std::sync::LazyLock;
-
-use regex::Regex;
-
 use crate::web::extract::utils::js::is_js_whitespace;
-
-/// `markdownEscapes`, applied in order. The `^` anchors are string starts (no `m` flag).
-static ESCAPES: LazyLock<Vec<(Regex, &'static str)>> = LazyLock::new(|| {
-    [
-        (r"\\", r"\\"),
-        (r"\*", r"\*"),
-        (r"^-", r"\-"),
-        (r"^\+ ", r"\+ "),
-        (r"^(=+)", r"\${1}"),
-        (r"^(#{1,6}) ", r"\${1} "),
-        (r"`", r"\`"),
-        (r"^~~~", r"\~~~"),
-        (r"\[", r"\["),
-        (r"\]", r"\]"),
-        (r"^>", r"\>"),
-        (r"_", r"\_"),
-        (r"^([0-9]+)\. ", r"${1}\. "),
-    ]
-    .into_iter()
-    .map(|(pattern, replacement)| (Regex::new(pattern).expect("static pattern"), replacement))
-    .collect()
-});
 
 /// Whether `rest` (the text after a `<`) matches `\/?[A-Za-z][A-Za-z0-9-]*(?:\s|\/?>)`.
 fn opens_tag(rest: &str) -> bool {
@@ -46,18 +20,57 @@ fn opens_tag(rest: &str) -> bool {
         || tail.chars().next().is_some_and(is_js_whitespace)
 }
 
-pub fn escape(string: &str) -> String {
-    let mut text = string.to_string();
-    for (pattern, replacement) in ESCAPES.iter() {
-        text = pattern.replace_all(&text, *replacement).into_owned();
-    }
-    let mut out = String::with_capacity(text.len());
-    for (i, c) in text.char_indices() {
-        if c == '<' && opens_tag(&text[i + 1..]) {
-            out.push('\\');
+/// Byte offset where a leading `^` markdown escape needs a `\`, if any.
+///
+/// Covers `^-`, `^\+ `, `^(=+)`, `^(#{1,6}) `, `^~~~`, `^>`, and `^([0-9]+)\. `.
+fn leading_escape_pos(bytes: &[u8]) -> Option<usize> {
+    let &first = bytes.first()?;
+    match first {
+        b'-' | b'=' | b'>' => Some(0),
+        b'+' if bytes.get(1) == Some(&b' ') => Some(0),
+        b'~' if bytes.starts_with(b"~~~") => Some(0),
+        b'#' => {
+            let hashes = bytes.iter().take_while(|&&b| b == b'#').count();
+            ((1..=6).contains(&hashes) && bytes.get(hashes) == Some(&b' ')).then_some(0)
         }
-        out.push(c);
+        b'0'..=b'9' => {
+            let digits = bytes.iter().take_while(|b| b.is_ascii_digit()).count();
+            (bytes.get(digits..digits + 2) == Some(b". ")).then_some(digits)
+        }
+        _ => None,
     }
+}
+
+fn is_global_escape(b: u8) -> bool {
+    matches!(b, b'\\' | b'*' | b'`' | b'[' | b']' | b'_' | b'<')
+}
+
+pub fn escape(string: &str) -> String {
+    let bytes = string.as_bytes();
+    let lead = leading_escape_pos(bytes);
+    if lead.is_none() && !bytes.iter().any(|&b| is_global_escape(b)) {
+        return string.to_string();
+    }
+    let mut out = String::with_capacity(string.len() + 8);
+    let mut last = 0usize;
+    if let Some(pos) = lead {
+        out.push_str(&string[..pos]);
+        out.push('\\');
+        last = pos;
+    }
+    for (i, &b) in bytes.iter().enumerate() {
+        let should_escape = match b {
+            b'\\' | b'*' | b'`' | b'[' | b']' | b'_' => true,
+            b'<' => opens_tag(&string[i + 1..]),
+            _ => false,
+        };
+        if should_escape {
+            out.push_str(&string[last..i]);
+            out.push('\\');
+            last = i;
+        }
+    }
+    out.push_str(&string[last..]);
     out
 }
 
