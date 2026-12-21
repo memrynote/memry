@@ -13912,6 +13912,11 @@ public protocol VaultCalendarProtocol: AnyObject, Sendable {
     func range(request: CalendarRangeRequest, zone: CalendarZone) throws  -> [CalendarItem]
     
     /**
+     * Calendar display windows include read-only previews of later task due dates.
+     */
+    func rangeWithTaskOccurrences(request: CalendarRangeRequest, zone: CalendarZone) throws  -> [CalendarItem]
+    
+    /**
      * `CalendarSearch`: the range (unselected sources included) filtered by
      * title or preview, nearest to `now_ms` first, at most 20.
      */
@@ -14213,6 +14218,20 @@ open func range(request: CalendarRangeRequest, zone: CalendarZone)throws  -> [Ca
     return try  FfiConverterSequenceTypeCalendarItem.lift(try rustCallWithError(FfiConverterTypeStorageError_lift) {
         uniffiCallStatus in
     uniffi_memry_core_fn_method_vaultcalendar_range(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeCalendarRangeRequest_lower(request),
+        FfiConverterTypeCalendarZone_lower(zone),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Calendar display windows include read-only previews of later task due dates.
+     */
+open func rangeWithTaskOccurrences(request: CalendarRangeRequest, zone: CalendarZone)throws  -> [CalendarItem]  {
+    return try  FfiConverterSequenceTypeCalendarItem.lift(try rustCallWithError(FfiConverterTypeStorageError_lift) {
+        uniffiCallStatus in
+    uniffi_memry_core_fn_method_vaultcalendar_range_with_task_occurrences(
             self.uniffiCloneHandle(),
         FfiConverterTypeCalendarRangeRequest_lower(request),
         FfiConverterTypeCalendarZone_lower(zone),uniffiCallStatus
@@ -18368,6 +18387,10 @@ public struct CalendarItem: Equatable, Hashable {
     public var noteId: String?
     public var anchorId: String?
     public var isTriggered: Bool?
+    /**
+     * `isOccurrence`: a later due date of a repeating task, read-only.
+     */
+    public var isOccurrence: Bool
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -18377,7 +18400,10 @@ public struct CalendarItem: Equatable, Hashable {
          */sourceType: String, sourceId: String, title: String, descriptionPreview: String?, startAt: String, endAt: String?, isAllDay: Bool, timezone: String, 
         /**
          * `event | external_event | task | reminder | snooze | note | note_date`.
-         */visualType: String, editability: CalendarEditability, source: CalendarItemSource, binding: CalendarItemBinding?, snoozeOffsetMinutes: Int64?, color: String?, displayColor: String?, noteId: String?, anchorId: String?, isTriggered: Bool?) {
+         */visualType: String, editability: CalendarEditability, source: CalendarItemSource, binding: CalendarItemBinding?, snoozeOffsetMinutes: Int64?, color: String?, displayColor: String?, noteId: String?, anchorId: String?, isTriggered: Bool?, 
+        /**
+         * `isOccurrence`: a later due date of a repeating task, read-only.
+         */isOccurrence: Bool = false) {
         self.projectionId = projectionId
         self.sourceType = sourceType
         self.sourceId = sourceId
@@ -18397,6 +18423,7 @@ public struct CalendarItem: Equatable, Hashable {
         self.noteId = noteId
         self.anchorId = anchorId
         self.isTriggered = isTriggered
+        self.isOccurrence = isOccurrence
     }
 
     
@@ -18433,7 +18460,8 @@ public struct FfiConverterTypeCalendarItem: FfiConverterRustBuffer {
                 displayColor: FfiConverterOptionString.read(from: &buf), 
                 noteId: FfiConverterOptionString.read(from: &buf), 
                 anchorId: FfiConverterOptionString.read(from: &buf), 
-                isTriggered: FfiConverterOptionBool.read(from: &buf)
+                isTriggered: FfiConverterOptionBool.read(from: &buf), 
+                isOccurrence: FfiConverterBool.read(from: &buf)
         )
     }
 
@@ -18457,6 +18485,7 @@ public struct FfiConverterTypeCalendarItem: FfiConverterRustBuffer {
         FfiConverterOptionString.write(value.noteId, into: &buf)
         FfiConverterOptionString.write(value.anchorId, into: &buf)
         FfiConverterOptionBool.write(value.isTriggered, into: &buf)
+        FfiConverterBool.write(value.isOccurrence, into: &buf)
     }
 }
 
@@ -41700,6 +41729,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_memry_core_checksum_method_vaultcalendar_range() != 54546) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_memry_core_checksum_method_vaultcalendar_range_with_task_occurrences() != 50469) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_memry_core_checksum_method_vaultcalendar_search() != 5769) {

@@ -126,6 +126,10 @@ extension CalendarItem {
         }
     }
 
+    /// A task row the user can complete. A repeating task's later due date is a
+    /// read-only preview whose `sourceId` is the current task (#6760).
+    var isCompletableTask: Bool { visualType == "task" && !isOccurrence }
+
     /// Only memrynote events and timed tasks move by drag (00 rule 1).
     var canDrag: Bool {
         editability.canMove && !isAllDay && (visualType == "event" || visualType == "task")

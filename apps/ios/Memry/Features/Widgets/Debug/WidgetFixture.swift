@@ -139,6 +139,8 @@ private struct Seed {
         _ = try add("Fixture urgent call", work, due: todayKey, priority: 4)
         _ = try add("Fixture review draft", home, due: todayKey, priority: 2)
         _ = try add("Fixture water plants", home, due: todayKey, priority: 1, repeat: Self.daily)
+        let calendarTask = try add("Fixture stretch", home, due: day(1), repeat: Self.daily)
+        _ = try tasks.setDue(id: calendarTask, date: day(1), time: "09:00")
         let done = try add("Fixture done today", home, due: todayKey)
         _ = try tasks.complete(id: done, localNow: localNow)
         let trip = try add("Fixture plan trip", work, due: todayKey, priority: 2)

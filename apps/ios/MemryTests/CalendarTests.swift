@@ -296,3 +296,47 @@ struct CalendarTokenTests {
         }
     }
 }
+
+@MainActor
+@Suite("Calendar recurring-task previews")
+struct CalendarTaskOccurrenceTests {
+    @Test func calendar_shows_later_due_dates_without_mutating_the_task() async throws {
+        let vault = try TasksTestVault()
+        let title = "Water plants"
+        let due = "2099-01-14"
+        let next = "2099-01-15"
+        let project = try vault.project()
+        let id = try vault.task(title, project: project, due: due)
+        _ = try vault.tasks.setDue(id: id, date: due, time: "09:00")
+        let rule = RepeatRule(
+            frequency: "daily", interval: 1, daysOfWeek: nil, monthlyType: nil, dayOfMonth: nil,
+            weekOfMonth: nil, dayOfWeekForMonth: nil, endType: "never", endDate: nil, endCount: nil,
+            completedCount: 0, createdAt: nil
+        )
+        _ = try vault.tasks.setRepeat(id: id, rule: rule, repeatFrom: "due")
+
+        let core = try vault.vault.calendar(store: TaskTestKeychain())
+        let store = CalendarStore(core: core, vaultId: vault.defaultsSuite, filler: nil, tasks: vault.store)
+        let now = CalendarDates.start(of: due)
+        store.clock = { now }
+        let window = CalendarWindow(startAt: CalendarDates.iso(now), endAt: CalendarDates.iso(CalendarDates.start(of: "2099-01-16")))
+        await store.ensure(window)
+        let rows = store.items(in: window).filter { $0.sourceId == id }
+        try #require(rows.count == 2)
+        let current = rows[0]
+        let preview = rows[1]
+        #expect(CalendarDates.key(current.startDate) == due)
+        #expect(CalendarDates.key(preview.startDate) == next)
+        #expect(current.projectionId != preview.projectionId)
+        #expect(current.isCompletableTask && current.canDrag && !current.isEnded(now: now))
+        #expect(!preview.isCompletableTask && !preview.canDrag)
+
+        await store.move(preview, day: next, startMinute: 600, endMinute: nil)
+        await store.completeTask(preview)
+        let stored = try #require(try vault.tasks.get(id: id))
+        #expect(stored.dueDate == due && stored.dueTime == "09:00" && !stored.isDone)
+        let hits = await store.search(title)
+        #expect(hits.map(\.projectionId) == [current.projectionId])
+
+    }
+}

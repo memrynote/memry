@@ -143,7 +143,7 @@ final class CalendarStore {
         loading.insert(window)
         defer { loading.remove(window) }
         do {
-            let items = try await executor.run { try core.range(request: request, zone: zone) }
+            let items = try await executor.run { try core.rangeWithTaskOccurrences(request: request, zone: zone) }
             // This iPhone's calendars join here, never through the core (D4).
             let local = CalendarEventKitStore.shared.items(
                 from: CalendarDates.date(window.startAt) ?? clock(),

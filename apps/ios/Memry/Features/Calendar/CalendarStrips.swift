@@ -126,18 +126,13 @@ struct CalendarAllDayStrip: View {
                     ForEach(spans, id: \.projectionId) { item in
                         CalendarChip(
                             item: item, now: now,
-                            onComplete: item.visualType == "task" ? { actions.complete(item) } : nil,
+                            onComplete: item.isCompletableTask ? { actions.complete(item) } : nil,
                             spanLabel: label(item),
                             showsTime: CalendarDates.spanStart(item) == day
                         )
                         .frame(height: rowHeight)
-                        .pointerHover(.card(radius: Tokens.Calendar.chipRadius))
-                        .onTapGesture { actions.open(item) }
                         .calendarItemMenu(actions.contextMenu, item: item)
-                        .accessibilityElement(children: .ignore)
-                        .accessibilityLabel(CalendarItemStyle.accessibilityLabel(item))
-                        .accessibilityAddTraits(.isButton)
-                        .accessibilityAction { actions.open(item) }
+                        .calendarChipOpen(item, action: actions.open)
                     }
                 }
                 }
