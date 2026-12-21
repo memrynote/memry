@@ -127,7 +127,7 @@ const DESKTOP_RENAME: (&str, &str) = (
 );
 const DESKTOP_EXPORT: (&str, &str) = (
     "vault_desktop_write",
-    r#"{"operation":"notes.exportHtml","args":[{"noteId":"note-1","outputPath":"/tmp/n.html"}]}"#,
+    r#"{"operation":"notes.exportHtml","args":[{"noteId":"note-1"}]}"#,
 );
 const DESKTOP_DELETE: (&str, &str) = (
     "vault_desktop_write",
@@ -432,8 +432,8 @@ mod order {
         );
     }
 
-    /// Departure from Electron (#3551, Kaan 5 Dec): an export writes a file where the agent says,
-    /// so it asks every time, as a delete does, with its fields preview.
+    /// Departure from Electron (#3551, Kaan 5 Dec): an export opens a save dialog to write a file
+    /// outside the vault, so it asks every time, as a delete does, with its fields preview.
     #[test]
     fn a_desktop_export_asks_whatever_was_trusted() {
         let tool = "vault_desktop_write";
@@ -681,8 +681,6 @@ mod capability {
 /// `vault_desktop_write` runs (anything but "not available") asks every time, so a file export
 /// added to the dispatch is never auto-accepted or trusted.
 mod exports {
-    use std::path::PathBuf;
-
     use memry_desktop::agent::runtime::asks_every_time;
     use memry_desktop::agent::tools::{
         DesktopToolHost, ExportFormat, ExportReply, FILE_EXPORTS, NoteExports,
@@ -695,7 +693,7 @@ mod exports {
     struct Unreached;
 
     impl NoteExports for Unreached {
-        fn export(&self, _: String, _: ExportFormat, _: Value, _: PathBuf) -> ExportReply<'_> {
+        fn export(&self, _: String, _: ExportFormat, _: Value) -> ExportReply<'_> {
             panic!("no vault is open, so nothing exports")
         }
     }
@@ -707,7 +705,7 @@ mod exports {
         let session = Session::new(VaultRegistry::new(Arc::new(config)));
         let store = crate::device_key::with_device_key();
         let host = DesktopToolHost::new(session, "vault".to_owned(), store)
-            .with_note_exports(Arc::new(Unreached), dir.path().to_owned());
+            .with_note_exports(Arc::new(Unreached));
         let tool = "vault_desktop_write";
         let not_available = format!("{tool} is not available in this build yet.");
         let mut dispatched = Vec::new();

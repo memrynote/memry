@@ -325,7 +325,7 @@ pub fn preview_kind_for_call(tool: &str, args: &Value) -> PreviewKind {
 }
 
 /// Whether no standing approval and no auto-accept covers this call: a delete, or a desktop
-/// write that writes a file where the agent says. Tauri-only (#3551, Kaan 5 Dec): an export asks
+/// write that exports a note through a save dialog. Tauri-only (#3551, Kaan 5 Dec): an export asks
 /// every time, as a delete does, though its card shows fields. The exports are the ones the host
 /// dispatches ([`file_export`]).
 pub fn asks_every_time(tool: &str, args: &Value, preview_kind: PreviewKind) -> bool {

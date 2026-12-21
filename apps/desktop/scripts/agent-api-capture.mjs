@@ -584,18 +584,8 @@ const CALLS = [
     W,
     [{ noteId: T('meetingNoteId'), templateId: T('templateId'), mode: 'body' }]
   ],
-  [
-    'notes.exportPdf',
-    'op',
-    W,
-    [{ noteId: T('noteId'), pageSize: 'A4', outputPath: path.join(exportDir, 'plan.pdf') }]
-  ],
-  [
-    'notes.exportHtml',
-    'op',
-    W,
-    [{ noteId: T('noteId'), outputPath: path.join(exportDir, 'plan.html') }]
-  ],
+  ['notes.exportPdf', 'op', W, [{ noteId: T('noteId'), pageSize: 'A4' }]],
+  ['notes.exportHtml', 'op', W, [{ noteId: T('noteId') }]],
   [
     'tasks.create',
     'op',
@@ -1295,6 +1285,11 @@ const missing = Object.entries(ids)
   .filter(([, value]) => !value)
   .map(([key]) => key)
 if (missing.length > 0) console.warn(`Seed left these ids empty: ${missing.join(', ')}`)
+
+// Export always asks through the save dialog (#7292); answer it with exportDir/plan.<ext>.
+mainEval(`(() => { const { dialog } = process.mainModule.require('electron')
+  dialog.showSaveDialog = async (...args) => ({ canceled: false, filePath: ${JSON.stringify(exportDir)} + '/plan.' + args.at(-1).filters[0].extensions[0] })
+  return true })()`)
 
 // ---------------------------------------------------------------------------
 // A turn that holds its write grant open

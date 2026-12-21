@@ -11,9 +11,7 @@ use memry_desktop::agent::tools::preview::{
     is_task_write, preview_canvas_diff, preview_desktop_write, preview_diff, preview_inbox_diff,
     preview_project_diff, preview_task_diff,
 };
-use memry_desktop::paths::AppPaths;
 use memry_desktop::seams::secure_store::DeviceIdentityStore;
-use memry_desktop::session::Session;
 use tauri::{AppHandle, Manager, Runtime};
 
 use super::error::{CommandError, ErrorKind};
@@ -68,9 +66,7 @@ pub async fn agent_preview_diff<R: Runtime>(
             preview_canvas_diff(&open, store, &pending.name, &pending.args)
         } else if pending.name == "vault_desktop_write" {
             let open = notes::open_vault(&app)?;
-            let data_dir = &app.state::<AppPaths>().data_dir;
-            let session = app.state::<Session>();
-            preview_desktop_write(&open, session.registry(), data_dir, &pending.args)
+            preview_desktop_write(&open, &pending.args)
         } else {
             let open = notes::open_vault(&app)?;
             let service = notes::service(&app)?;

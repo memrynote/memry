@@ -2,10 +2,11 @@
 //! card the agent's real tools raise: a note body edit and a journal body edit preview the
 //! stored body against the one the write lands, in Electron's `PreviewDiffResponse` shape, and
 //! the approved write lands that body; a card of another conversation is refused. A desktop
-//! write's card names its operation, and an export's also the note and the file it creates.
+//! write's card names its operation, and an export's also the note being exported.
 
 use std::sync::Arc;
 
+use memry_desktop::e2e::dialog_queue::{DialogKind, DialogQueue};
 use memry_desktop::journal;
 use memry_desktop::journal::write::NewDay;
 use memry_desktop::notes::read;
@@ -269,11 +270,17 @@ fn a_desktop_write_card_names_its_operation() {
     );
 }
 
-/// #3551: an export's card names the note and the file the export creates, the canonical path,
-/// and Allow writes that file. A path the export would refuse has no card to approve.
+/// #3551, #7292: an export's card names the note being exported (never an `outputPath`), and
+/// Allow opens the save dialog to write the file the user picked.
 #[test]
-fn an_export_card_names_the_note_and_the_file_it_creates() {
+fn an_export_card_names_the_note_and_exports_through_the_save_dialog() {
     let chat = chat();
+    let dialogs = chat
+        .mocked
+        .webview
+        .state::<Arc<DialogQueue>>()
+        .inner()
+        .clone();
     let conversation = chat.create();
     let note = write(
         &chat,
@@ -283,47 +290,34 @@ fn an_export_card_names_the_note_and_the_file_it_creates() {
     );
     let id = note["id"].as_str().unwrap();
     let out = tempfile::tempdir().unwrap();
-    let export = |path: &std::path::Path| {
-        json!({
-            "operation": "notes.exportHtml",
-            "args": [{ "noteId": id, "outputPath": path }],
-        })
-    };
     let target = out.path().join("plan.html");
+    let export = json!({
+        "operation": "notes.exportHtml",
+        "args": [{ "noteId": id }],
+    });
     let raised = cards(&chat).len();
-    let script = Script::Write("vault_desktop_write", export(&target));
+    let script = Script::Write("vault_desktop_write", export);
     let sent = chat.send(&conversation, "claude_cli", Some(script));
     chat.wait("the export's card", |chat| cards(chat).len() > raised);
     let card = cards(&chat).pop().unwrap();
-    let written = std::fs::canonicalize(out.path()).unwrap().join("plan.html");
-    // The card shows a Windows path without the `\\?\` prefix `canonicalize` adds.
-    let shown = written.to_str().unwrap();
-    let shown = shown.strip_prefix(r"\\?\").unwrap_or(shown);
     let item = json!({ "type": "note", "id": id, "title": "Plan", "context": null });
     let fields = json!([
         { "key": "operation", "before": null, "after": "notes.exportHtml" },
         { "key": "arguments", "before": null, "after": "1" },
-        { "key": "outputPath", "before": null, "after": shown },
         { "key": "note", "before": null, "after": "Plan" },
     ]);
     assert_eq!(
         preview(&chat, &conversation, &card).unwrap(),
         fields_response(item, fields)
     );
+    dialogs.push(DialogKind::SaveFile, vec![target.clone()]);
     chat.approve(&conversation, &card);
     let end = chat.ended(sent["turnId"].as_str().unwrap());
     assert_eq!(end["outcome"], "completed");
     let answer = chat.results().pop().unwrap();
     assert_ne!(answer["isError"], true, "{answer}");
-    let html = std::fs::read_to_string(&written).unwrap();
+    let html = std::fs::read_to_string(&target).unwrap();
     assert!(html.contains("Ship it"), "{html}");
-
-    // The file exists now, so a second export to it is refused on the card already.
-    let again = pending(&chat, &conversation, "vault_desktop_write", export(&target));
-    let refused = preview(&chat, &conversation, &again).unwrap_err();
-    assert_eq!(refused["code"], "agent_preview_export_refused");
-    let message = refused["message"].as_str().unwrap();
-    assert!(message.ends_with("Nothing was run."), "{message}");
 }
 
 fn fields_response(item: Value, fields: Value) -> Value {

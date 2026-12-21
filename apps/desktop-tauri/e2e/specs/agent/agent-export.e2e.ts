@@ -1,30 +1,16 @@
-// The agent exports a note to PDF and to HTML through the approval card (Step 34, #3551).
-// Electron's agent reaches the same exports through `vault_desktop_write`
-// (`apps/desktop/src/main/agent/mcp/tools/handles-adapter.ts:669`), which calls the renderer's
-// `notes.exportPdf` / `notes.exportHtml` and writes the `outputPath` it is given
-// (`apps/desktop/src/main/ipc/notes-handlers.ts:1008,1096`). Tauri-only (#3551, #7292): the card
-// names the note and the file it creates, it asks every time (no standing approval, no auto-accept;
-// `crates/memry-desktop/src/agent/runtime/gate.rs` `asks_every_time`), and a target inside the
-// vault, an existing file or a `..` path is refused with nothing written
-// (`crates/memry-desktop/src/agent/tools/desktop_export.rs` `export_request`).
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  realpathSync,
-  rmSync,
-  symlinkSync,
-  writeFileSync
-} from 'node:fs'
+// The agent exports a note to PDF and to HTML through the approval card and native save dialog
+// (#3551, #7292): the card names the note and asks every time (no standing approval, no
+// auto-accept; `crates/memry-desktop/src/agent/runtime/gate.rs` `asks_every_time`), clicking
+// Apply opens the save dialog (answered from the e2e dialog queue), cancelling writes nothing,
+// and a call carrying the retired `outputPath` is rejected at validation before any card opens.
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join, sep } from 'node:path'
+import { join } from 'node:path'
 
 import {
   AGENT_TURN_TIMEOUT_MS,
   agentChat,
   awaitingCall,
-  expectDenied,
   expectWritten,
   grantVaultTrust,
   openAgentChat,
@@ -34,18 +20,18 @@ import {
 } from '../../harness/agent-script'
 import { waitForAppReady } from '../../harness/app-helpers'
 import { appReady } from '../../harness/app-ready'
+import { invokeTest } from '../../harness/invoke-test'
 import { createNote } from '../../harness/notes'
 import type { Page } from '../../harness/pw-compat/page'
 import { expect, test } from '../../harness/test'
-import { vaultStatus } from '../../harness/vault-commands'
 
 const script = useScriptedAgent()
 
 type Operation = 'notes.exportPdf' | 'notes.exportHtml'
 
-const exportCall = (operation: Operation, noteId: string, outputPath: string) => ({
+const exportCall = (operation: Operation, input: Record<string, unknown>) => ({
   tool: 'vault_desktop_write',
-  args: { operation, args: [{ noteId, outputPath }] }
+  args: { operation, args: [input] }
 })
 
 function cardButton(page: Page, name: string) {
@@ -57,21 +43,9 @@ async function ready(page: Page): Promise<void> {
   await waitForAppReady(page)
 }
 
-/**
- * A temp folder reached through a link: `outputPath` names `<base>/link/<file>`, and the export
- * writes `<real base>/real/<file>`. The canonical path appears nowhere in the call's arguments,
- * so a card that shows it shows the export's own target. A junction needs no privilege on Windows;
- * elsewhere the type is ignored.
- */
-function linkedOutDir(): { base: string; asked: string; real: string } {
-  const base = mkdtempSync(join(tmpdir(), 'memry-e2e-agent-export-'))
-  mkdirSync(join(base, 'real'))
-  symlinkSync(join(base, 'real'), join(base, 'link'), 'junction')
-  return { base, asked: join(base, 'link'), real: realpathSync.native(join(base, 'real')) }
-}
-
 test.describe('Agent note export', () => {
-  test('a PDF and an HTML export ask every time and write the file after Apply', async ({
+  test('a PDF and an HTML export ask every time and write where the save dialog chooses', async ({
+    app,
     page
   }) => {
     await ready(page)
@@ -85,21 +59,21 @@ test.describe('Agent note export', () => {
     await grantVaultTrust(page, ['vault_desktop_write'])
     await setToolApprovalMode(page, 'always_accept')
     await openAgentChat(page)
-    const out = linkedOutDir()
+    const out = mkdtempSync(join(tmpdir(), 'memry-e2e-agent-export-'))
     try {
-      for (const [label, operation, file] of [
-        ['pdf', 'notes.exportPdf', 'plan.pdf'],
-        ['html', 'notes.exportHtml', 'plan.html']
+      for (const [label, operation, input, file] of [
+        ['pdf', 'notes.exportPdf', { noteId: note.id, pageSize: 'A4' }, 'plan.pdf'],
+        ['html', 'notes.exportHtml', { noteId: note.id }, 'plan.html']
       ] as const) {
-        const written = join(out.real, file)
-        await runTurn(page, script, label, [exportCall(operation, note.id, join(out.asked, file))])
+        const written = join(out, file)
+        await runTurn(page, script, label, [exportCall(operation, input)])
         await expect(awaitingCall(page)).toBeVisible({ timeout: AGENT_TURN_TIMEOUT_MS })
         await expect(agentChat(page)).toContainText(`The agent wants to update ${title}`)
-        await expect(agentChat(page)).toContainText(written)
         await expect(cardButton(page, 'Apply')).toBeEnabled()
         await expect(cardButton(page, 'Always allow')).toHaveCount(0)
         expect(existsSync(written)).toBe(false)
 
+        await invokeTest(app, 'e2e_dialog_queue_push', { kind: 'SaveFile', paths: [written] })
         await cardButton(page, 'Apply').click()
         await expectWritten(page, label, 'vault_desktop_write')
         const bytes = readFileSync(written)
@@ -110,43 +84,66 @@ test.describe('Agent note export', () => {
         }
       }
     } finally {
-      rmSync(out.base, { recursive: true, force: true })
+      rmSync(out, { recursive: true, force: true })
     }
   })
 
-  test('a target in the vault, an existing file or a .. path is refused', async ({ page }) => {
+  test('cancelling the save dialog writes nothing for PDF or HTML', async ({ app, page }) => {
+    await ready(page)
+    const title = `Agent export cancel ${Date.now()}`
+    const note = await createNote(page, {
+      title,
+      content: 'Cancelled export.\n',
+      folder: 'notes'
+    })
+    await setToolApprovalMode(page, 'ask')
+    await openAgentChat(page)
+    const out = mkdtempSync(join(tmpdir(), 'memry-e2e-agent-export-cancel-'))
+    try {
+      for (const [label, operation] of [
+        ['cancel-pdf', 'notes.exportPdf'],
+        ['cancel-html', 'notes.exportHtml']
+      ] as const) {
+        await runTurn(page, script, label, [exportCall(operation, { noteId: note.id })])
+        await expect(awaitingCall(page)).toBeVisible({ timeout: AGENT_TURN_TIMEOUT_MS })
+        await invokeTest(app, 'e2e_dialog_queue_push', { kind: 'SaveFile', paths: [] })
+        await cardButton(page, 'Apply').click()
+        await expectWritten(page, label, 'vault_desktop_write')
+        expect(readdirSync(out)).toEqual([])
+      }
+    } finally {
+      rmSync(out, { recursive: true, force: true })
+    }
+  })
+
+  test('a caller-supplied outputPath is refused before approval and writes nothing', async ({
+    page
+  }) => {
     await ready(page)
     const note = await createNote(page, {
       title: `Agent export refused ${Date.now()}`,
       content: 'Stay put.\n',
       folder: 'notes'
     })
-    const vault = (await vaultStatus(page)).path
-    if (!vault) throw new Error('vault not open')
     await setToolApprovalMode(page, 'ask')
     await openAgentChat(page)
-    const out = mkdtempSync(join(tmpdir(), 'memry-e2e-agent-export-'))
-    const existing = join(out, 'existing.html')
-    writeFileSync(existing, 'keep')
-    // Joined by hand: `join` would fold the `..` away.
-    const dotted = [out, 'sub', '..', 'escape.html'].join(sep)
+    const out = mkdtempSync(join(tmpdir(), 'memry-e2e-agent-export-refused-'))
     try {
-      for (const [label, target, why] of [
-        ['in-vault', join(vault, 'agent-export.html'), 'never writes into a vault'],
-        ['existing', existing, 'never replaces a file'],
-        ['dotdot', dotted, 'with no . or .. in it']
+      for (const [label, operation, file] of [
+        ['refused-pdf', 'notes.exportPdf', 'planted.pdf'],
+        ['refused-html', 'notes.exportHtml', 'planted.html']
       ] as const) {
-        await runTurn(page, script, label, [exportCall('notes.exportHtml', note.id, target)])
-        await expect(awaitingCall(page)).toBeVisible({ timeout: AGENT_TURN_TIMEOUT_MS })
-        await expect(agentChat(page)).toContainText(why)
-        await expect(cardButton(page, 'Apply')).toBeDisabled()
-        await expect(cardButton(page, 'Always allow')).toHaveCount(0)
-        await cardButton(page, 'Reject').click()
-        await expectDenied(page, label, 'vault_desktop_write')
+        const target = join(out, file)
+        await runTurn(page, script, label, [
+          exportCall(operation, { noteId: note.id, outputPath: target })
+        ])
+        await expect(agentChat(page)).toContainText(
+          new RegExp(`${label} vault_desktop_write: .*outputPath`),
+          { timeout: AGENT_TURN_TIMEOUT_MS }
+        )
+        await expect(awaitingCall(page)).toHaveCount(0)
+        expect(existsSync(target)).toBe(false)
       }
-      expect(existsSync(join(vault, 'agent-export.html'))).toBe(false)
-      expect(readFileSync(existing, 'utf8')).toBe('keep')
-      expect(existsSync(join(out, 'escape.html'))).toBe(false)
     } finally {
       rmSync(out, { recursive: true, force: true })
     }

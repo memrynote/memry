@@ -16414,8 +16414,7 @@
       "args": [
         {
           "noteId": "<noteId>",
-          "pageSize": "A4",
-          "outputPath": "/Users/me/Downloads/export/plan.pdf"
+          "pageSize": "A4"
         }
       ],
       "valid": true
@@ -16426,8 +16425,7 @@
       "args": [
         {
           "noteId": "<noteId>",
-          "pageSize": "A4",
-          "outputPath": "/Users/me/Downloads/export/plan.pdf"
+          "pageSize": "A4"
         },
         "extra"
       ],
@@ -16453,7 +16451,7 @@
       "valid": false,
       "error": {
         "code": "VALIDATION",
-        "message": "notes.exportPdf arguments do not match its schema: input: expected { noteId: string, includeMetadata?: boolean, pageSize?: \"A4\" | \"Letter\" | \"Legal\", includeTaskMarkers?: boolean, outputPath?: string }, got an array. Nothing was run. vault_desktop_describe with operation \"notes.exportPdf\" returns the full argument schema.",
+        "message": "notes.exportPdf arguments do not match its schema: input: expected { noteId: string, includeMetadata?: boolean, pageSize?: \"A4\" | \"Letter\" | \"Legal\", includeTaskMarkers?: boolean }, got an array. Nothing was run. vault_desktop_describe with operation \"notes.exportPdf\" returns the full argument schema.",
         "details": {
           "operation": "notes.exportPdf",
           "params": [
@@ -16462,7 +16460,7 @@
           "issues": [
             {
               "field": "input",
-              "expected": "{ noteId: string, includeMetadata?: boolean, pageSize?: \"A4\" | \"Letter\" | \"Legal\", includeTaskMarkers?: boolean, outputPath?: string }",
+              "expected": "{ noteId: string, includeMetadata?: boolean, pageSize?: \"A4\" | \"Letter\" | \"Legal\", includeTaskMarkers?: boolean }",
               "received": "an array"
             }
           ]
@@ -16476,7 +16474,6 @@
         {
           "noteId": "<noteId>",
           "pageSize": "A4",
-          "outputPath": "/Users/me/Downloads/export/plan.pdf",
           "memry_unknown_key": true
         }
       ],
@@ -16503,8 +16500,7 @@
       "variant": "example",
       "args": [
         {
-          "noteId": "<noteId>",
-          "outputPath": "/Users/me/Downloads/export/plan.html"
+          "noteId": "<noteId>"
         }
       ],
       "valid": true
@@ -16514,8 +16510,7 @@
       "variant": "extra argument",
       "args": [
         {
-          "noteId": "<noteId>",
-          "outputPath": "/Users/me/Downloads/export/plan.html"
+          "noteId": "<noteId>"
         },
         "extra"
       ],
@@ -16541,7 +16536,7 @@
       "valid": false,
       "error": {
         "code": "VALIDATION",
-        "message": "notes.exportHtml arguments do not match its schema: input: expected { noteId: string, includeMetadata?: boolean, pageSize?: \"A4\" | \"Letter\" | \"Legal\", includeTaskMarkers?: boolean, outputPath?: string }, got an array. Nothing was run. vault_desktop_describe with operation \"notes.exportHtml\" returns the full argument schema.",
+        "message": "notes.exportHtml arguments do not match its schema: input: expected { noteId: string, includeMetadata?: boolean, pageSize?: \"A4\" | \"Letter\" | \"Legal\", includeTaskMarkers?: boolean }, got an array. Nothing was run. vault_desktop_describe with operation \"notes.exportHtml\" returns the full argument schema.",
         "details": {
           "operation": "notes.exportHtml",
           "params": [
@@ -16550,7 +16545,7 @@
           "issues": [
             {
               "field": "input",
-              "expected": "{ noteId: string, includeMetadata?: boolean, pageSize?: \"A4\" | \"Letter\" | \"Legal\", includeTaskMarkers?: boolean, outputPath?: string }",
+              "expected": "{ noteId: string, includeMetadata?: boolean, pageSize?: \"A4\" | \"Letter\" | \"Legal\", includeTaskMarkers?: boolean }",
               "received": "an array"
             }
           ]
@@ -16563,7 +16558,6 @@
       "args": [
         {
           "noteId": "<noteId>",
-          "outputPath": "/Users/me/Downloads/export/plan.html",
           "memry_unknown_key": true
         }
       ],

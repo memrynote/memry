@@ -277,6 +277,13 @@ describe('notes-handlers extra coverage', () => {
     mocks.service.get.mockReturnValue(null)
     mocks.getVaultStatus.mockReturnValue({ path: null })
     mocks.renderNoteAsHtml.mockReturnValue('<html><body>note</body></html>')
+    // The user saves an export as /tmp/Daily_note.<the dialog's extension>.
+    mocks.dialog.showSaveDialog.mockImplementation(
+      async ({ filters }: { filters: { extensions: string[] }[] }) => ({
+        canceled: false,
+        filePath: `/tmp/Daily_note.${filters[0].extensions[0]}`
+      })
+    )
     registerNotesHandlers()
   })
 
@@ -783,6 +790,27 @@ describe('notes-handlers extra coverage', () => {
     )
   })
 
+  it('refuses a caller-supplied outputPath and writes nothing (#7292)', async () => {
+    mocks.getNoteById.mockResolvedValue({
+      id: 'note-a',
+      path: 'Note.md',
+      title: 'Daily note',
+      content: '# Today',
+      emoji: null,
+      tags: [],
+      created: new Date('2026-05-10T00:00:00.000Z'),
+      modified: new Date('2026-05-10T00:00:00.000Z')
+    })
+
+    for (const channel of [NotesChannels.invoke.EXPORT_PDF, NotesChannels.invoke.EXPORT_HTML]) {
+      await expect(
+        invoke(channel, { noteId: 'note-a', outputPath: '/Users/me/.zshrc' })
+      ).rejects.toThrow(/outputPath/)
+    }
+    expect(mocks.dialog.showSaveDialog).not.toHaveBeenCalled()
+    expect(mocks.fsWriteFile).not.toHaveBeenCalled()
+  })
+
   it('exports tasks without their ids unless the caller keeps them', async () => {
     const actual = await vi.importActual<typeof ExportUtilsModule>('../lib/export-utils')
     mocks.renderNoteAsHtml.mockImplementation(actual.renderNoteAsHtml)
@@ -801,7 +829,6 @@ describe('notes-handlers extra coverage', () => {
       mocks.fsWriteFile.mockClear()
       await invoke(NotesChannels.invoke.EXPORT_HTML, {
         noteId: 'note-a',
-        outputPath: '/tmp/Daily_note.html',
         ...input
       })
       return mocks.fsWriteFile.mock.calls.at(-1)?.[1] as string
@@ -833,8 +860,7 @@ describe('notes-handlers extra coverage', () => {
     mocks.getVaultStatus.mockReturnValue({ path: vaultPath })
 
     await invoke(NotesChannels.invoke.EXPORT_HTML, {
-      noteId: 'note-a',
-      outputPath: '/tmp/Daily_note.html'
+      noteId: 'note-a'
     })
 
     expect(mocks.getCustomIcon).toHaveBeenCalledWith({ id: 'data-db' }, 'icon-1')
@@ -859,8 +885,7 @@ describe('notes-handlers extra coverage', () => {
     mocks.getVaultStatus.mockReturnValue({ path: vaultPath })
 
     await invoke(NotesChannels.invoke.EXPORT_HTML, {
-      noteId: 'note-a',
-      outputPath: '/tmp/Daily_note.html'
+      noteId: 'note-a'
     })
 
     const html = mocks.fsWriteFile.mock.calls.at(-1)?.[1]
@@ -887,7 +912,6 @@ describe('notes-handlers extra coverage', () => {
     await expect(
       invoke(NotesChannels.invoke.EXPORT_HTML, {
         noteId: 'note-a',
-        outputPath: '/tmp/Daily_note.html',
         includeMetadata: false,
         pageSize: 'A4'
       })
@@ -915,7 +939,6 @@ describe('notes-handlers extra coverage', () => {
     await expect(
       invoke(NotesChannels.invoke.EXPORT_PDF, {
         noteId: 'note-a',
-        outputPath: '/tmp/Daily_note.pdf',
         includeMetadata: false,
         pageSize: 'A4'
       })
@@ -938,7 +961,6 @@ describe('notes-handlers extra coverage', () => {
     expect(
       await invoke(NotesChannels.invoke.EXPORT_PDF, {
         noteId: 'note-a',
-        outputPath: '/tmp/Daily_note.pdf',
         includeMetadata: false,
         pageSize: 'A4'
       })
@@ -954,7 +976,6 @@ describe('notes-handlers extra coverage', () => {
     expect(
       await invoke(NotesChannels.invoke.EXPORT_PDF, {
         noteId: 'note-a',
-        outputPath: '/tmp/Daily_note.pdf',
         includeMetadata: false,
         pageSize: 'A4'
       })
@@ -968,7 +989,6 @@ describe('notes-handlers extra coverage', () => {
     expect(
       await invoke(NotesChannels.invoke.EXPORT_PDF, {
         noteId: 'note-a',
-        outputPath: '/tmp/Daily_note.pdf',
         includeMetadata: false,
         pageSize: 'A4'
       })

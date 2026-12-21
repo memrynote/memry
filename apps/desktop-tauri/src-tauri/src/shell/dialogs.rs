@@ -16,8 +16,10 @@ use tauri_plugin_dialog::{
 
 use crate::windows::registry::WindowRegistry;
 
-/// The e2e answer for `kind`, when the queue exists (an open gate in an e2e build).
-#[cfg(feature = "e2e")]
+/// The e2e/test answer for `kind`, when a [`DialogQueue`] is managed on `app` (an open gate in
+/// an e2e build, or a `memry-tauri` integration test under `test-dialogs`). Release builds
+/// compile none of it.
+#[cfg(any(feature = "e2e", feature = "test-dialogs"))]
 fn queued<R: Runtime>(app: &AppHandle<R>, kind: DialogKind) -> Option<Vec<PathBuf>> {
     use tauri::Manager;
     let queue = app.try_state::<std::sync::Arc<memry_desktop::e2e::dialog_queue::DialogQueue>>()?;
@@ -30,7 +32,7 @@ fn queued<R: Runtime>(app: &AppHandle<R>, kind: DialogKind) -> Option<Vec<PathBu
     }))
 }
 
-#[cfg(not(feature = "e2e"))]
+#[cfg(not(any(feature = "e2e", feature = "test-dialogs")))]
 fn queued<R: Runtime>(_app: &AppHandle<R>, _kind: DialogKind) -> Option<Vec<PathBuf>> {
     None
 }
