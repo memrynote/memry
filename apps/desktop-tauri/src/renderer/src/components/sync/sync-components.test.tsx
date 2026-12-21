@@ -792,4 +792,40 @@ describe('sync components coverage', () => {
     expect(await screen.findByText('246 810')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'linkingApproval.approve' })).toBeEnabled()
   })
+
+  it('shows one named approval per QR session and retains old-server unknown-device fallback', async () => {
+    const emitScan = (payload: LinkingRequestEvent) => {
+      act(() => {
+        for (const listener of mocks.scanListeners) listener({ payload })
+      })
+    }
+
+    const { unmount } = render(<QrLinking onCancel={vi.fn()} />)
+    expect(await screen.findByRole('img')).toBeInTheDocument()
+
+    emitScan({ sessionId: 'session-1', newDeviceName: "Kaan's iPhone", newDevicePlatform: 'ios' })
+    expect(await screen.findByText("Kaan's iPhone")).toBeInTheDocument()
+    expect(screen.getByText('ios')).toBeInTheDocument()
+
+    // A duplicate event for the same session (e.g. unnamed fallback or second source) must not
+    // overwrite or duplicate the named approval.
+    emitScan({ sessionId: 'session-1', newDeviceName: '', newDevicePlatform: '' })
+    expect(screen.getByText("Kaan's iPhone")).toBeInTheDocument()
+    expect(screen.queryByText('linkingApproval.unknownDevice')).not.toBeInTheDocument()
+    expect(screen.getAllByText('linkingApproval.title')).toHaveLength(1)
+    unmount()
+
+    // Old-server fallback: when the server returns no label fields, show unknown device/platform.
+    render(
+      <LinkingApprovalDialog
+        open
+        event={{ sessionId: 'session-old', newDeviceName: '', newDevicePlatform: '' }}
+        onApprove={vi.fn()}
+        onReject={vi.fn()}
+      />
+    )
+    expect(screen.getByText('linkingApproval.unknownDevice')).toBeInTheDocument()
+    expect(screen.getByText('linkingApproval.unknownPlatform')).toBeInTheDocument()
+    expect(await screen.findByText('123 456')).toBeInTheDocument()
+  })
 })

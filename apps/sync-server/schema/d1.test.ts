@@ -522,4 +522,56 @@ describe('D1 schema', () => {
       })
     })
   })
+
+  // #7296: the scanned device's name and platform are additive and never
+  // backfilled. Sessions scanned before migration 0028 keep NULL in both and
+  // clients display the device as unknown.
+  describe('0028_linking_new_device_label', () => {
+    it('keeps existing linking_sessions rows untouched, with NULL device label columns', () => {
+      const db = new Database(':memory:')
+      for (const file of migrationFiles().filter((name) => name < '0028')) {
+        db.exec(loadMigrationSql(file))
+      }
+      db.prepare(
+        `INSERT INTO users (id, email, auth_method, created_at, updated_at)
+         VALUES ('user-1', 'a@b.com', 'otp', 1, 1)`
+      ).run()
+      db.prepare(
+        `INSERT INTO devices (id, user_id, name, platform, app_version, auth_public_key, created_at, updated_at)
+         VALUES ('dev-1', 'user-1', 'Desktop', 'macos', '1.0.0', 'pk', 1, 1)`
+      ).run()
+      db.prepare(
+        `INSERT INTO linking_sessions
+           (id, user_id, initiator_device_id, ephemeral_public_key, linking_secret_hash,
+            new_device_public_key, new_device_confirm, status, expires_at, created_at)
+         VALUES ('sess-1', 'user-1', 'dev-1', 'eph', 'hash', 'new-pk', 'confirm', 'scanned', 300, 1)`
+      ).run()
+
+      db.exec(loadMigrationSql('0028_linking_new_device_label.sql'))
+
+      expect(
+        db
+          .prepare(
+            'SELECT id, status, new_device_name, new_device_platform FROM linking_sessions WHERE id = ?'
+          )
+          .get('sess-1')
+      ).toEqual({
+        id: 'sess-1',
+        status: 'scanned',
+        new_device_name: null,
+        new_device_platform: null
+      })
+      const columns = db.prepare('PRAGMA table_info(linking_sessions)').all() as Array<{
+        name: string
+        notnull: number
+        dflt_value: unknown
+      }>
+      for (const name of ['new_device_name', 'new_device_platform']) {
+        expect(columns.find((entry) => entry.name === name)).toMatchObject({
+          notnull: 0,
+          dflt_value: null
+        })
+      }
+    })
+  })
 })

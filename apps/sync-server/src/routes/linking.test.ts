@@ -100,6 +100,8 @@ const makeSession = (overrides: Record<string, unknown> = {}) => ({
   status: 'pending',
   new_device_public_key: 'new-pk',
   new_device_confirm: 'new-confirm',
+  new_device_name: 'iPhone',
+  new_device_platform: 'ios',
   expires_at: 1234,
   ...overrides
 })
@@ -224,7 +226,8 @@ describe('linking routes', () => {
       'secret',
       'scan-confirm',
       'scan-proof',
-      '1.2.3.4'
+      '1.2.3.4',
+      { name: 'iPhone', platform: 'ios' }
     )
     expect(executionCtx.waitUntil).toHaveBeenCalledWith(expect.any(Promise))
   })
@@ -246,6 +249,27 @@ describe('linking routes', () => {
       status: 'pending',
       newDevicePublicKey: 'new-pk',
       newDeviceConfirm: 'new-confirm',
+      newDeviceName: 'iPhone',
+      newDevicePlatform: 'ios',
+      expiresAt: 1234
+    })
+  })
+
+  it('returns null device label fields for a session scanned before migration 0028', async () => {
+    vi.mocked(getSession).mockResolvedValueOnce(
+      makeSession({ status: 'scanned', new_device_name: null, new_device_platform: null }) as any
+    )
+
+    const res = await app.request(`/linking/session/${SESSION_ID}`, { method: 'GET' }, env)
+
+    expect(res.status).toBe(200)
+    expect(await res.json()).toEqual({
+      sessionId: SESSION_ID,
+      status: 'scanned',
+      newDevicePublicKey: 'new-pk',
+      newDeviceConfirm: 'new-confirm',
+      newDeviceName: null,
+      newDevicePlatform: null,
       expiresAt: 1234
     })
   })

@@ -39,10 +39,13 @@ export function QrLinking({ onCancel }: QrLinkingProps): React.JSX.Element {
   const request = useRef<AbortController | null>(null)
   const stopListening = useRef<(() => void) | null>(null)
   const activeSession = useRef<string | null>(null)
+  const announcedSession = useRef<string | null>(null)
   const [scan, setScan] = useState<LinkingRequestEvent | null>(null)
 
   const generateQr = useCallback(() => {
     activeSession.current = null
+    announcedSession.current = null
+    setScan(null)
     request.current?.abort()
     const { signal } = (request.current = new AbortController())
     setQrState('loading')
@@ -80,7 +83,10 @@ export function QrLinking({ onCancel }: QrLinkingProps): React.JSX.Element {
     stopListening.current?.()
     stopListening.current = onLinkingRequest(
       (event) => {
-        if (event.sessionId === activeSession.current) setScan(event)
+        if (event.sessionId !== activeSession.current) return
+        if (announcedSession.current === event.sessionId) return
+        announcedSession.current = event.sessionId
+        setScan(event)
       },
       {
         onListening: generateQr,

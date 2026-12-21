@@ -15,6 +15,8 @@ interface LinkingSessionRow {
   scanner_ip: string | null
   new_device_public_key: string | null
   new_device_confirm: string | null
+  new_device_name: string | null
+  new_device_platform: string | null
   encrypted_master_key: string | null
   encrypted_key_nonce: string | null
   key_confirm: string | null
@@ -163,7 +165,8 @@ const transitionToScanned = async (
   linkingSecret: string,
   scanConfirm: string,
   scanProof: string,
-  scannerIp: string | null
+  scannerIp: string | null,
+  newDevice: { name: string; platform: string }
 ): Promise<{ userId: string; initiatorDeviceId: string }> => {
   const session = await requireSession(db, sessionId)
   assertNotExpired(session)
@@ -206,10 +209,18 @@ const transitionToScanned = async (
   const result = await db
     .prepare(
       `UPDATE linking_sessions
-       SET status = 'scanned', new_device_public_key = ?, new_device_confirm = ?, scanner_ip = ?
+       SET status = 'scanned', new_device_public_key = ?, new_device_confirm = ?, scanner_ip = ?,
+           new_device_name = ?, new_device_platform = ?
        WHERE id = ? AND status = 'pending'`
     )
-    .bind(newDevicePublicKey, newDeviceConfirm, scannerIp, sessionId)
+    .bind(
+      newDevicePublicKey,
+      newDeviceConfirm,
+      scannerIp,
+      newDevice.name,
+      newDevice.platform,
+      sessionId
+    )
     .run()
 
   if (!result.meta.changes) {

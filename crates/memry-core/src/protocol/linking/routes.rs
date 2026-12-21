@@ -50,10 +50,11 @@ pub const LINKING_INVALID_TRANSITION: &str = "LINKING_INVALID_TRANSITION";
 /// `400 VALIDATION_ERROR` before any crypto is looked at. The core sent six
 /// until this was found on a physical phone.
 ///
-/// Neither field is stored: the server forwards them to the approving device
-/// as the `linking_request` notification's `newDeviceName` and
-/// `newDevicePlatform` (`apps/sync-server/src/routes/linking.ts:155-160`), so
-/// they are the label a human reads before approving — nothing routes on them.
+/// The server stores both on `linking_sessions` (`GET /auth/linking/session/:id`)
+/// and forwards them to the approving device in the `linking_request`
+/// notification (`apps/sync-server/src/routes/linking.ts`), so they are the
+/// label a human reads before approving — whether the approver learns of the
+/// scan over its sync socket or by polling. Nothing routes on them.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ScanRequest {
