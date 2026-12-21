@@ -241,6 +241,21 @@ describe('NoteCover credit', () => {
     )
     expect(screen.queryByTestId('note-cover-credit')).not.toBeInTheDocument()
   })
+
+  it.each([
+    ['https://images.UNSPLASH.com/photo-1', 'Photo by Ana Ruiz on Unsplash'],
+    ['https://images%EF%BC%8Eunsplash.com./photo-1', 'Photo by Ana Ruiz on Unsplash'],
+    ['https://commons.wikimedia.org/wiki/File:Owl.jpg', 'Photo by Ana Ruiz'],
+    ['https://notunsplash.com/@ana', 'Photo by Ana Ruiz'],
+    ['https://unsplash.com.example.org/@ana', 'Photo by Ana Ruiz'],
+    ['https://unsplash.com@example.org/@ana', 'Photo by Ana Ruiz'],
+    ['https://example.org/?ref=unsplash.com', 'Photo by Ana Ruiz']
+  ])('shows the appropriate credit for %s without changing its link', (creditUrl, label) => {
+    renderCover({ cover: { kind: 'wash', id: 'sage' }, credit: 'Ana Ruiz', creditUrl })
+
+    const link = screen.getByRole('link', { name: label })
+    expect(link).toHaveAttribute('href', creditUrl)
+  })
 })
 
 describe('NoteCover reposition', () => {

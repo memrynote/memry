@@ -80,6 +80,19 @@ struct NoteCoverValue: Equatable, Sendable {
     let credit: String?
     let creditUrl: URL?
 
+    var creditLine: String? {
+        guard let credit, let creditUrl else { return nil }
+        // Encode the decoded host as a domain so Foundation folds IDNA separators like desktop.
+        var domain = URLComponents()
+        domain.host = creditUrl.host(percentEncoded: false)
+        var host = domain.encodedHost?.lowercased() ?? ""
+        if host.hasSuffix(".") { host.removeLast() }
+        if host == "unsplash.com" || host.hasSuffix(".unsplash.com") {
+            return String(localized: "Photo by \(credit) on Unsplash")
+        }
+        return String(localized: "Photo by \(credit)")
+    }
+
     /// The centre, desktop's `DEFAULT_COVER_FOCUS`.
     static let defaultFocus = 50
 
