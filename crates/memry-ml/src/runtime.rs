@@ -3,12 +3,20 @@
 use std::sync::OnceLock;
 
 use ort::environment::Environment;
+use ort::ep;
 use ort::session::Session;
 use ort::session::builder::{AutoDevicePolicy, GraphOptimizationLevel, SessionBuilder};
 
 use crate::MlError;
 
 static ENVIRONMENT: OnceLock<Environment> = OnceLock::new();
+
+/// Whether ONNX Runtime's CPU execution provider uses its BFC memory arena for a session.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum CpuMemArena {
+    Enabled,
+    Disabled,
+}
 
 /// The environment every session is built in, with ONNX Runtime's telemetry off.
 fn environment() -> Result<&'static Environment, MlError> {
@@ -25,10 +33,14 @@ fn environment() -> Result<&'static Environment, MlError> {
 }
 
 /// A session builder with the worker's options: the CPU execution provider only, `intra_threads`
-/// within an operator, one thread across operators, every graph optimisation.
-pub(crate) fn session_builder(intra_threads: usize) -> Result<SessionBuilder, MlError> {
+/// within an operator, one thread across operators, every graph optimisation, and the requested
+/// CPU memory arena policy.
+pub(crate) fn session_builder(
+    intra_threads: usize,
+    cpu_mem_arena: CpuMemArena,
+) -> Result<SessionBuilder, MlError> {
     let load = |error: String| MlError::Load(error);
-    Session::builder(environment()?)
+    let builder = Session::builder(environment()?)
         .map_err(|error| load(error.to_string()))?
         // ort's default policy picks an execution provider per device and on macOS registers the
         // linked CoreML provider, which refuses the text graph's empty feature inputs.
@@ -39,7 +51,16 @@ pub(crate) fn session_builder(intra_threads: usize) -> Result<SessionBuilder, Ml
         .with_intra_threads(intra_threads)
         .map_err(|error| load(error.to_string()))?
         .with_inter_threads(1)
-        .map_err(|error| load(error.to_string()))
+        .map_err(|error| load(error.to_string()))?;
+    match cpu_mem_arena {
+        CpuMemArena::Enabled => Ok(builder),
+        CpuMemArena::Disabled => builder
+            .with_execution_providers([ep::CPU::default()
+                .with_arena_allocator(false)
+                .build()
+                .error_on_failure()])
+            .map_err(|error| load(error.to_string())),
+    }
 }
 
 /// Lowers the calling thread to background priority, so embedding a vault never competes with
@@ -80,6 +101,71 @@ pub fn lower_thread_priority() -> std::io::Result<()> {
 }
 
 #[cfg(test)]
+pub(crate) fn session_uses_cpu_mem_arena(builder: SessionBuilder) -> bool {
+    let captured = std::sync::Arc::new(std::sync::Mutex::new(String::new()));
+    let sink = std::sync::Arc::clone(&captured);
+    let _session = builder
+        .with_log_level(ort::logging::LogLevel::Info)
+        .expect("log level")
+        .with_logger(std::sync::Arc::new(move |_level, _cat, _id, _loc, msg| {
+            if msg.contains("enable_cpu_mem_arena:") {
+                let mut guard = sink.lock().expect("lock");
+                guard.push_str(msg);
+            }
+        }))
+        .expect("logger")
+        .commit_from_memory(&minimal_identity_onnx())
+        .expect("commit minimal identity model");
+    let logged = captured.lock().expect("lock");
+    if logged.contains("enable_cpu_mem_arena:1") {
+        true
+    } else if logged.contains("enable_cpu_mem_arena:0") {
+        false
+    } else {
+        panic!("ONNX Runtime did not log enable_cpu_mem_arena: {logged}");
+    }
+}
+
+/// Minimal valid ONNX IR v8 / opset 13 single-node `Identity(x: float[1]) -> y: float[1]`.
+#[cfg(test)]
+fn minimal_identity_onnx() -> Vec<u8> {
+    fn field_bytes(tag: u8, payload: &[u8]) -> Vec<u8> {
+        let mut out = Vec::with_capacity(2 + payload.len());
+        out.push(tag);
+        out.push(u8::try_from(payload.len()).expect("short payload"));
+        out.extend_from_slice(payload);
+        out
+    }
+    fn value_info(name: &[u8]) -> Vec<u8> {
+        // TensorShapeProto { dim: [{ dim_value: 1 }] }
+        let shape = [0x0a, 0x02, 0x08, 0x01];
+        // TypeProto.Tensor { elem_type: FLOAT (1), shape }
+        let mut tensor_type = vec![0x08, 0x01];
+        tensor_type.extend_from_slice(&field_bytes(0x12, &shape));
+        // TypeProto { tensor_type }
+        let type_proto = field_bytes(0x0a, &tensor_type);
+        let mut info = field_bytes(0x0a, name);
+        info.extend_from_slice(&field_bytes(0x12, &type_proto));
+        info
+    }
+
+    let mut node = field_bytes(0x0a, b"x");
+    node.extend_from_slice(&field_bytes(0x12, b"y"));
+    node.extend_from_slice(&field_bytes(0x22, b"Identity"));
+
+    let mut graph = field_bytes(0x0a, &node);
+    graph.extend_from_slice(&field_bytes(0x12, b"g"));
+    graph.extend_from_slice(&field_bytes(0x5a, &value_info(b"x")));
+    graph.extend_from_slice(&field_bytes(0x62, &value_info(b"y")));
+
+    // ModelProto { ir_version: 8, graph, opset_import: [{ version: 13 }] }
+    let mut model = vec![0x08, 0x08];
+    model.extend_from_slice(&field_bytes(0x3a, &graph));
+    model.extend_from_slice(&[0x42, 0x02, 0x10, 0x0d]);
+    model
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -90,7 +176,18 @@ mod tests {
         let first = environment().expect("environment");
         let second = environment().expect("environment");
         assert!(std::ptr::eq(first, second));
-        session_builder(1).expect("session builder");
+        session_builder(1, CpuMemArena::Enabled).expect("session builder");
+        session_builder(1, CpuMemArena::Disabled).expect("session builder without cpu arena");
+    }
+
+    #[test]
+    fn cpu_mem_arena_option_is_applied_to_onnx_runtime_session() {
+        assert!(session_uses_cpu_mem_arena(
+            session_builder(1, CpuMemArena::Enabled).expect("enabled builder")
+        ));
+        assert!(!session_uses_cpu_mem_arena(
+            session_builder(1, CpuMemArena::Disabled).expect("disabled builder")
+        ));
     }
 
     #[test]
