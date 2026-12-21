@@ -9,7 +9,8 @@
 mod http_fakes;
 
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, mpsc};
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
@@ -17,6 +18,7 @@ use http_fakes::{FakeSecureStore, FakeTransport, jwt, response};
 use memry_core::api::auth::{AuthSession, DeviceDescriptor};
 use memry_core::api::diagnostics::set_diagnostics_sink;
 use memry_core::api::errors::{StorageError, TransportError};
+use memry_core::api::sync::{SyncPhase, SyncProgress, SyncProgressListener};
 use memry_core::api::vault::Vault;
 use memry_core::crypto::sodium;
 use memry_core::protocol::auth::DevicePlatform;
@@ -25,10 +27,13 @@ use memry_core::seams::diagnostics::{
     UnopenedCause,
 };
 use memry_core::seams::secure_store::{SecureStore as _, SecureStoreKey};
-use memry_core::seams::transport::HttpResponse;
+use memry_core::seams::transport::{
+    HttpRequest, HttpResponse, SocketHandle, SocketListener, SocketRequest, Transport,
+};
 use memry_core::storage::Db;
-use memry_core::sync::body_debt;
+use memry_core::sync::{body_debt, first_sync::META_FIRST_SYNC_RECORD_PACKS};
 use serde_json::json;
+use tokio::sync::{Notify, oneshot};
 
 const BASE: &str = "https://sync.example.com";
 const MASTER_KEY: [u8; 32] = [7u8; 32];
@@ -36,7 +41,7 @@ const SIGNING_SEED: [u8; 32] = [11u8; 32];
 
 type Answer = Result<HttpResponse, TransportError>;
 
-fn vault_with_side(label: &str, transport: Arc<FakeTransport>) -> (Vault, Db, Arc<AuthSession>) {
+fn vault_with_side(label: &str, transport: Arc<dyn Transport>) -> (Vault, Db, Arc<AuthSession>) {
     let (_public, secret) = sodium::sign_seed_keypair(&SIGNING_SEED).expect("a keypair");
     let store = FakeSecureStore::new();
     store.put_text(
@@ -142,8 +147,48 @@ fn granted() -> Answer {
     )
 }
 
+// Pause bootstrap close after the durable completion write but before the
+// inventory can start. All other traffic uses the existing transport script.
+struct PauseClose {
+    inner: Arc<FakeTransport>,
+    paused: Mutex<Option<(oneshot::Sender<()>, oneshot::Receiver<()>)>>,
+}
+
+#[async_trait::async_trait]
+impl Transport for PauseClose {
+    async fn send(&self, request: HttpRequest) -> Answer {
+        if request.url.ends_with("/sync/bootstrap/close") {
+            let pause = self.paused.lock().unwrap().take();
+            if let Some((entered, release)) = pause {
+                entered.send(()).expect("observe bootstrap close");
+                release.await.expect("release bootstrap close");
+            }
+        }
+        self.inner.send(request).await
+    }
+
+    fn open_socket(
+        &self,
+        request: SocketRequest,
+        listener: Arc<dyn SocketListener>,
+    ) -> Result<Arc<dyn SocketHandle>, TransportError> {
+        self.inner.open_socket(request, listener)
+    }
+}
+
 #[derive(Default)]
-struct Captured(Mutex<Vec<CoreDiagnostic>>);
+struct Completed(AtomicBool);
+
+impl SyncProgressListener for Completed {
+    fn progress(&self, progress: SyncProgress) {
+        if progress.phase == SyncPhase::Done {
+            self.0.store(true, Ordering::Relaxed);
+        }
+    }
+}
+
+#[derive(Default)]
+struct Captured(Mutex<Vec<CoreDiagnostic>>, Notify);
 
 impl Captured {
     /// What arrived since the last call.
@@ -155,7 +200,17 @@ impl Captured {
 impl DiagnosticsSink for Captured {
     fn record(&self, event: CoreDiagnostic) {
         self.0.lock().unwrap().push(event);
+        if is_inventory(&event) {
+            self.1.notify_one();
+        }
     }
+}
+
+fn is_inventory(event: &CoreDiagnostic) -> bool {
+    matches!(
+        event,
+        CoreDiagnostic::UnopenedItems { .. } | CoreDiagnostic::UnopenedInventoryFailed
+    )
 }
 
 /// The request count of the one final `PhaseStats` of `phase`.
@@ -190,7 +245,11 @@ async fn the_registered_sink_hears_a_first_sync_and_a_drain_round_and_counts_onl
     });
     let incomplete = unopened.map(|id| json!({"id": id, "type": "note"}));
     let transport = FakeTransport::new(vec![]);
-    let (vault, _side, session) = vault_with_side("first", transport.clone());
+    let close = Arc::new(PauseClose {
+        inner: transport.clone(),
+        paused: Mutex::new(None),
+    });
+    let (vault, side, session) = vault_with_side("first", close.clone());
     for answer in [
         devices(),
         granted(),
@@ -224,6 +283,19 @@ async fn the_registered_sink_hears_a_first_sync_and_a_drain_round_and_counts_onl
         1
     );
 
+    // Resume from a pack-covered checkpoint with one item behind the manifest.
+    // Reconcile and metadata both fetch that same item; both attempts fail.
+    side.call_blocking(|conn| {
+        conn.execute(
+            "UPDATE meta SET value = '1' WHERE key = ?1",
+            [META_FIRST_SYNC_RECORD_PACKS],
+        )
+        .map_err(|error| StorageError::Failed {
+            what: error.to_string(),
+        })
+    })
+    .map(|updated| assert_eq!(updated, 1))
+    .expect("pack-covered checkpoint");
     for answer in [
         devices(),
         granted(),
@@ -231,6 +303,11 @@ async fn the_registered_sink_hears_a_first_sync_and_a_drain_round_and_counts_onl
             200,
             r#"{"items":[],"deleted":[],"hasMore":false,"nextCursor":10}"#,
         ),
+        response(
+            200,
+            &json!({"items": [{"id": unopened[0], "type": "note", "serverCursor": 9}]}).to_string(),
+        ),
+        response(200, &json!({"items": [incomplete[0]]}).to_string()),
         response(200, &json!({"items": incomplete}).to_string()),
         response(
             404,
@@ -240,10 +317,70 @@ async fn the_registered_sink_hears_a_first_sync_and_a_drain_round_and_counts_onl
     ] {
         transport.push(answer);
     }
-    let report = sync
-        .first_sync(None)
+    let (close_entered, entered) = oneshot::channel();
+    let (resume_close, close_release) = oneshot::channel();
+    *close.paused.lock().unwrap() = Some((close_entered, close_release));
+    let progress = Arc::new(Completed::default());
+    let fill = tokio::spawn({
+        let sync = sync.clone();
+        let progress = progress.clone();
+        async move { sync.first_sync(Some(progress)).await }
+    });
+    entered.await.expect("first sync reached bootstrap close");
+
+    // Hold all four readers on the actual vault handle, not a separate pool.
+    // Release by dropping the senders, including if the test panics.
+    let mut readers = Vec::new();
+    let mut holds = Vec::new();
+    for _ in 0..4 {
+        let (acquired, ready) = oneshot::channel();
+        let (hold, release) = mpsc::channel::<()>();
+        let db = vault.db_handle();
+        readers.push(tokio::task::spawn_blocking(move || {
+            db.read_blocking(|_| {
+                acquired.send(()).expect("observe reader checkout");
+                let _ = release.recv();
+                Ok(())
+            })
+        }));
+        holds.push(hold);
+        ready.await.expect("reader checked out");
+    }
+    resume_close.send(()).expect("release bootstrap close");
+    let report = fill
         .await
+        .expect("first sync task")
         .expect("the continued first sync");
+    assert!(
+        progress.0.load(Ordering::Relaxed),
+        "Done must arrive with readers still held"
+    );
+    assert_eq!(
+        sync.drain_bodies(None)
+            .await
+            .expect("next pass takes the gate")
+            .remaining,
+        0
+    );
+    let events = sink.take();
+    assert!(
+        !events.iter().any(is_inventory),
+        "inventory must still be waiting for a reader: {events:?}"
+    );
+
+    drop(holds);
+    for reader in readers {
+        reader.await.expect("reader task").expect("reader released");
+    }
+    sink.1.notified().await;
+    assert_eq!(
+        sink.take(),
+        [CoreDiagnostic::UnopenedItems {
+            cause: UnopenedCause::MalformedEnvelope,
+            item_type: DiagnosticItemType::Note,
+            count: 2,
+        }]
+    );
     let refs = transport
         .calls()
         .into_iter()
@@ -254,28 +391,24 @@ async fn the_registered_sink_hears_a_first_sync_and_a_drain_round_and_counts_onl
         refs[1].url.ends_with("&cursor=10"),
         "the retry starts from the committed cursor"
     );
-    assert_eq!(report.metadata_corrupt, 2);
+    assert_eq!(
+        report.metadata_corrupt, 3,
+        "three attempts, but only two unopened items"
+    );
+    let pulls = transport.calls_to("/sync/pull");
+    assert_eq!(
+        http_fakes::body_json(&pulls[1])["itemIds"],
+        json!([unopened[0]])
+    );
+    let metadata = http_fakes::body_json(&pulls[2]);
+    assert!(
+        metadata["itemIds"]
+            .as_array()
+            .unwrap()
+            .contains(&json!(unopened[0]))
+    );
     assert!(sync.is_first_sync_complete().expect("durable fill marker"));
 
-    let events = sink.take();
-    let unopened: Vec<_> = events
-        .iter()
-        .copied()
-        .filter(|event| {
-            matches!(
-                event,
-                CoreDiagnostic::UnopenedItems { .. } | CoreDiagnostic::UnopenedInventoryFailed
-            )
-        })
-        .collect();
-    assert_eq!(
-        unopened,
-        [CoreDiagnostic::UnopenedItems {
-            cause: UnopenedCause::MalformedEnvelope,
-            item_type: DiagnosticItemType::Note,
-            count: 2,
-        }]
-    );
     assert_eq!(
         events[0],
         CoreDiagnostic::BootstrapOpened {
@@ -285,6 +418,7 @@ async fn the_registered_sink_hears_a_first_sync_and_a_drain_round_and_counts_onl
         "{events:?}"
     );
     assert_eq!(finished_requests(&events, DiagnosticPhase::Refs), 1);
+    assert_eq!(finished_requests(&events, DiagnosticPhase::Reconcile), 2);
     assert_eq!(finished_requests(&events, DiagnosticPhase::BodyPacks), 1);
 
     // A drain round of two owed notes under a granted session.

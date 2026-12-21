@@ -7,6 +7,7 @@ use crate::sync::body_pull::BodyPullReport;
 use crate::sync::diagnostics::RunDiagnostics;
 use rusqlite::Connection;
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 fn item_kind(value: &str) -> DiagnosticItemType {
     match value {
@@ -99,19 +100,26 @@ fn cause(reason: &str) -> UnopenedCause {
     }
 }
 
-pub(super) async fn report(db: &Db, diagnostics: &RunDiagnostics, bodies: &BodyPullReport) {
+pub(super) fn report(db: &Db, diagnostics: &Arc<RunDiagnostics>, bodies: &BodyPullReport) {
     if !diagnostics.has_sink() {
         return;
     }
-    // Persisted metadata includes items held before a failed run resumed.
-    match db.read(inventory).await {
-        Ok(events) => {
-            for event in events {
-                diagnostics.emit(event);
+    // Read the same open vault, never reopen by path or retain the sync session.
+    // Reader checkout and aggregation must not hold the pass gate.
+    let db = db.clone();
+    let sink = Arc::clone(diagnostics);
+    tokio::spawn(async move {
+        let result = db.read(inventory).await;
+        drop(db);
+        match result {
+            Ok(events) => {
+                for event in events {
+                    sink.emit(event);
+                }
             }
+            Err(_) => sink.emit(CoreDiagnostic::UnopenedInventoryFailed),
         }
-        Err(_) => diagnostics.emit(CoreDiagnostic::UnopenedInventoryFailed),
-    }
+    });
     for (&(item_type, cause), &count) in &bodies.causes {
         diagnostics.emit(CoreDiagnostic::UnopenedItems {
             item_type,
