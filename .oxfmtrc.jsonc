@@ -43,6 +43,9 @@
     // Prettier never formatted TOML; keep Cargo.toml and wrangler.toml as authored.
     "**/*.toml",
 
+    // Freedesktop .desktop Handlebars templates are INI files; oxfmt treats .hbs as HTML and collapses lines.
+    "**/*.desktop.hbs",
+
     // Xcode owns the asset catalog JSON layout.
     "**/*.xcassets/**",
 
