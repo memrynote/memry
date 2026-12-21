@@ -167,6 +167,65 @@ fn a_repeating_tasks_previews_keep_its_duration_block() {
     assert_eq!(day.end_at.as_deref(), Some("2026-10-05T00:00:00.000Z"));
 }
 
+#[test]
+fn previews_warn_once_for_a_capped_walk_but_not_for_a_finished_range_or_series() {
+    let dir = tempfile::tempdir().expect("scratch directory");
+    let db = open_data(&dir.path().join("data.db")).expect("open data.db");
+    let log = dir.path().join("calendar.log");
+    let writer = std::fs::File::create(&log).expect("open calendar log");
+    let items = db
+        .call_blocking(move |conn| {
+            // Step 5,000 lands on October 3 or 4 respectively; October 4 is the last day in range.
+            for (id, due, end_type, end_count) in [
+                ("capped", "2013-01-24", "never", None),
+                ("range-end", "2013-01-25", "never", None),
+                ("count-end", "2013-01-24", "count", Some(5001)),
+                ("ordinary", "2026-10-03", "never", None),
+            ] {
+                let payload = json!({
+                    "title": id, "projectId": "proj-1", "dueDate": due, "repeatFrom": "due",
+                    "clock": {"device-b": 1},
+                    "repeatConfig": {"frequency": "daily", "interval": 1, "endType": end_type,
+                                     "endCount": end_count, "completedCount": 0}
+                });
+                sync_items::apply_remote(conn, &inbound("task", id, &payload), NOW)?;
+            }
+            let subscriber = tracing_subscriber::fmt()
+                .with_writer(writer)
+                .with_ansi(false)
+                .with_max_level(tracing::Level::WARN)
+                .finish();
+            tracing::subscriber::with_default(subscriber, || {
+                let input = RangeInput {
+                    include_task_occurrences: true,
+                    now_ms: NOW,
+                    ..range_input(false)
+                };
+                projection::range(conn, &FixedZone(0), &input)
+            })
+        })
+        .expect("range");
+    let log = std::fs::read_to_string(log).expect("read calendar log");
+    let warnings: Vec<_> = log.lines().collect();
+    assert_eq!(warnings.len(), 1, "{log}");
+    assert!(warnings[0].contains(" WARN "), "{log}");
+    assert!(warnings[0].contains("stopped at the step limit"), "{log}");
+    assert!(warnings[0].contains("taskId=capped"), "{log}");
+
+    let last_preview = |id: &str| {
+        items
+            .iter()
+            .rfind(|item| item.is_occurrence && item.source_id == id)
+            .expect("bounded walk keeps the previews it produced")
+            .start_at
+            .as_str()
+    };
+    assert_eq!(last_preview("capped"), "2026-10-03T00:00:00.000Z");
+    assert_eq!(last_preview("count-end"), "2026-10-03T00:00:00.000Z");
+    assert_eq!(last_preview("range-end"), "2026-10-04T00:00:00.000Z");
+    assert_eq!(last_preview("ordinary"), "2026-10-04T00:00:00.000Z");
+}
+
 fn event(conn: &rusqlite::Connection, title: &str, start: &str) -> String {
     write::create_event(
         conn,
