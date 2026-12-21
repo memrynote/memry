@@ -5,7 +5,8 @@
 //! | Test                                                        | Rule (`stickies/send.ts`)           |
 //! | ----------------------------------------------------------- | ----------------------------------- |
 //! | a note send makes the Sticky folder and deletes the draft   | `sendToNote`, draft after the send  |
-//! | a first line past 200 units is the whole title               | `sendToNote`, #6294                 |
+//! | a long first paragraph gets a short title and stays in the body | #7368                             |
+//! | pasted markdown paragraphs and lists seed into the right blocks | #7368                             |
 //! | a note send uses the folder as the disk spells it           | REVIEW-5092 5                       |
 //! | an excluded Sticky folder refuses and keeps the draft       | REVIEW-5092 5                       |
 //! | a kind turned off refuses and keeps the draft               | `assertKindEnabled`                 |
@@ -30,6 +31,10 @@ use std::fs;
 use std::sync::Arc;
 
 use memry_core::domain::calendar::LocalDateTime;
+use memry_core::markdown::convert::NoEmbeds;
+use memry_core::markdown::convert::api::Converter;
+use memry_core::markdown::frontmatter::split_frontmatter_block;
+use memry_core::markdown::schema::callout_types::CalloutTypes;
 use memry_core::seams::secure_store::SecureStore;
 use memry_desktop::notes::error::NotesError;
 use memry_desktop::notes::service::NotesService;
@@ -141,21 +146,88 @@ fn a_note_send_makes_the_sticky_folder_and_deletes_the_draft() {
 }
 
 #[test]
-fn a_first_line_past_200_units_is_the_whole_title() {
+fn a_long_first_paragraph_gets_a_short_title_and_stays_in_the_body() {
     let w = world();
-    // 249 units, then an emoji of two: the title keeps all of it, the file name stops at 200.
-    let line = format!("{}\u{1F600}", "a".repeat(249));
-    assert_eq!(line.encode_utf16().count(), 251);
-    let landed = w
-        .send(&format!("{line}\nsecond"), StickyKind::Note)
-        .1
-        .unwrap();
-    assert_eq!(landed.sent.title, line);
-    let file = w.file(&format!("Sticky/{}.md", "a".repeat(200)));
-    assert!(file.contains("second"), "{file}");
+    // Past both the 80-char title cap and the 200-unit filename cap: no text is lost.
+    let opening = format!(
+        "Meeting notes from Friday. We reviewed the deployment checklist, confirmed the rollout window, and verified {}.",
+        "details ".repeat(25).trim()
+    );
+    let content = format!("{opening}\n\n### Follow-ups\n- Verify staging alerts\n- Update notes");
+    let landed = w.send(&content, StickyKind::Note).1.unwrap();
+
+    assert_eq!(landed.sent.title, "Meeting notes from Friday");
+    let file = w.file("Sticky/Meeting notes from Friday.md");
+    assert!(file.contains(&opening), "{file}");
+    assert!(file.contains("- Verify staging alerts"), "{file}");
+}
+
+#[test]
+fn pasted_markdown_paragraphs_and_lists_seed_into_the_right_blocks() {
+    let w = world();
+    let content = [
+        "Possible explanations include a planned service stub, container test, healthcheck, debugging session, shell script, or authorized security check.",
+        "",
+        "### Key findings",
+        "",
+        "- Service started in listen mode.  ",
+        "  Still part of the first bullet.",
+        "- `-k` keeps the listener open.  ",
+        "  Verify with logs.",
+        "",
+        "Unconfirmed line one\nUnconfirmed line two.",
+    ]
+    .join("\n");
+
+    let landed = w.send(&content, StickyKind::Note).1.unwrap();
     assert!(
-        !file.contains("aaaa"),
-        "the first line is not repeated in the body: {file}"
+        landed.sent.title.chars().count() <= 80,
+        "{}",
+        landed.sent.title
+    );
+    assert_eq!(
+        landed.sent.title,
+        "Possible explanations include a planned service stub, container test…"
+    );
+
+    let file = w.file(&format!("Sticky/{}.md", landed.sent.title));
+    assert!(file.contains("authorized security check."), "{file}");
+    let body = split_frontmatter_block(&file).body;
+
+    let seed = Converter::new(CalloutTypes::default())
+        .prepare_seed(body, None, None, &NoEmbeds)
+        .expect("sticky markdown seeds cleanly");
+    let types: Vec<&str> = seed
+        .blocks
+        .iter()
+        .filter_map(|block| block.get("type").and_then(|value| value.as_str()))
+        .collect();
+    assert_eq!(
+        types,
+        vec![
+            "paragraph",
+            "heading",
+            "bulletListItem",
+            "bulletListItem",
+            "paragraph"
+        ]
+    );
+    let first_bullet = seed.blocks[2].to_string();
+    assert!(
+        first_bullet.contains("Service started in listen mode.")
+            && first_bullet.contains("Still part of the first bullet."),
+        "{first_bullet}"
+    );
+    let second_bullet = seed.blocks[3].to_string();
+    assert!(
+        second_bullet.contains("-k") && second_bullet.contains("Verify with logs."),
+        "{second_bullet}"
+    );
+    let last_paragraph = seed.blocks[4].to_string();
+    assert!(
+        last_paragraph.contains("Unconfirmed line one")
+            && last_paragraph.contains("Unconfirmed line two."),
+        "{last_paragraph}"
     );
 }
 

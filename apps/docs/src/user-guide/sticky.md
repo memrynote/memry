@@ -12,11 +12,11 @@ The sticky opens next to the pointer. If you have an unsent draft, it opens on y
 
 Pick where the text goes in the bar at the top, or with the keyboard:
 
-| Key                | Sends as                                                                                                                                                |
-| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `Cmd`/`Ctrl` + `1` | **Note** — a new note in the vault's `Sticky` folder. The first line is the title, the rest is the body.                                                |
-| `Cmd`/`Ctrl` + `2` | **Task** — the first line uses the same quick-add grammar as the task bar (`@tomorrow`, `!high`, `#tag`, `+project`); the rest becomes the description. |
-| `Cmd`/`Ctrl` + `3` | **Journal** — appended as a new paragraph to today's journal entry.                                                                                     |
+| Key                | Sends as                                                                                                                                                                                                  |
+| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Cmd`/`Ctrl` + `1` | **Note** — a new note in the vault's `Sticky` folder. A short first line becomes the title and the rest becomes the body; a long first line gets a shortened title while the full text stays in the body. |
+| `Cmd`/`Ctrl` + `2` | **Task** — the first line uses the same quick-add grammar as the task bar (`@tomorrow`, `!high`, `#tag`, `+project`); the rest becomes the description.                                                   |
+| `Cmd`/`Ctrl` + `3` | **Journal** — appended as a new paragraph to today's journal entry.                                                                                                                                       |
 
 Task and Journal only appear when those modules are turned on in [Settings → Modules](/user-guide/settings).
 

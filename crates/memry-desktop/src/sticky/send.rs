@@ -15,8 +15,8 @@ use memry_core::seams::secure_store::SecureStore;
 use serde_json::{Map, Value, json};
 
 use super::drafts::{StickyDraft, StickyKind, StickyStore};
+use super::note_title::split_note;
 use super::task_input::{TaskContext, task_input};
-use super::text::split;
 pub use super::undo::{Undo, UndoLedger};
 use crate::journal::update::DayUpdated;
 use crate::notes::create::NewNoteFile;
@@ -288,16 +288,17 @@ impl StickySend<'_> {
             .ok()
     }
 
-    /// `sendToNote`: titled by the whole first line, in [`STICKY_FOLDER`], the rest the body.
-    /// `createNote` takes any title length; its file name is cut to 200 units.
+    /// `sendToNote`: titled by [`split_note`] in [`STICKY_FOLDER`]. Short first lines become the
+    /// title; long first lines and block-opening text get a shortened title while keeping the full
+    /// text in the body so nothing is truncated at the 200-unit filename cap.
     fn note(&self, content: &str) -> Result<Sent, SendError> {
         let folder = self.sticky_folder()?;
-        let (first_line, rest) = split(content);
+        let (title, body) = split_note(content);
         let note = self.notes.create(
             self.open,
             NewNoteFile {
-                title: first_line.to_owned(),
-                content: rest.to_owned(),
+                title,
+                content: body,
                 folder: Some(folder),
                 ..Default::default()
             },
