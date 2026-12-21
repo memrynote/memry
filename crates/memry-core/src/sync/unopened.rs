@@ -105,7 +105,9 @@ pub(super) fn report(db: &Db, diagnostics: &Arc<RunDiagnostics>, bodies: &BodyPu
         return;
     }
     // Read the same open vault, never reopen by path or retain the sync session.
-    // Reader checkout and aggregation must not hold the pass gate.
+    // Reader checkout and aggregation must not hold the pass gate. The query
+    // samples metadata when a reader is available, not at first-sync completion;
+    // a later pass may have changed the inventory. Body counts are from this run.
     let db = db.clone();
     let sink = Arc::clone(diagnostics);
     tokio::spawn(async move {

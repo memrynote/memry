@@ -8,9 +8,11 @@
 
 mod http_fakes;
 
+use std::future::Future;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, mpsc};
+use std::time::Duration;
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
@@ -40,6 +42,13 @@ const MASTER_KEY: [u8; 32] = [7u8; 32];
 const SIGNING_SEED: [u8; 32] = [11u8; 32];
 
 type Answer = Result<HttpResponse, TransportError>;
+
+// A harness watchdog, not a performance assertion: channels order the test.
+async fn milestone<T>(label: &str, future: impl Future<Output = T>) -> T {
+    tokio::time::timeout(Duration::from_secs(30), future)
+        .await
+        .unwrap_or_else(|_| panic!("timed out waiting for {label}"))
+}
 
 fn vault_with_side(label: &str, transport: Arc<dyn Transport>) -> (Vault, Db, Arc<AuthSession>) {
     let (_public, secret) = sodium::sign_seed_keypair(&SIGNING_SEED).expect("a keypair");
@@ -161,7 +170,9 @@ impl Transport for PauseClose {
             let pause = self.paused.lock().unwrap().take();
             if let Some((entered, release)) = pause {
                 entered.send(()).expect("observe bootstrap close");
-                release.await.expect("release bootstrap close");
+                milestone("bootstrap close release", release)
+                    .await
+                    .expect("bootstrap close release sender dropped");
             }
         }
         self.inner.send(request).await
@@ -326,7 +337,9 @@ async fn the_registered_sink_hears_a_first_sync_and_a_drain_round_and_counts_onl
         let progress = progress.clone();
         async move { sync.first_sync(Some(progress)).await }
     });
-    entered.await.expect("first sync reached bootstrap close");
+    milestone("first sync to reach bootstrap close", entered)
+        .await
+        .expect("bootstrap close hook dropped before entry");
 
     // Hold all four readers on the actual vault handle, not a separate pool.
     // Release by dropping the senders, including if the test panics.
@@ -344,10 +357,12 @@ async fn the_registered_sink_hears_a_first_sync_and_a_drain_round_and_counts_onl
             })
         }));
         holds.push(hold);
-        ready.await.expect("reader checked out");
+        milestone("vault reader checkout", ready)
+            .await
+            .expect("reader dropped before checkout");
     }
     resume_close.send(()).expect("release bootstrap close");
-    let report = fill
+    let report = milestone("first sync to finish with inventory readers held", fill)
         .await
         .expect("first sync task")
         .expect("the continued first sync");
@@ -356,10 +371,13 @@ async fn the_registered_sink_hears_a_first_sync_and_a_drain_round_and_counts_onl
         "Done must arrive with readers still held"
     );
     assert_eq!(
-        sync.drain_bodies(None)
-            .await
-            .expect("next pass takes the gate")
-            .remaining,
+        milestone(
+            "same-vault drain to take the pass gate",
+            sync.drain_bodies(None)
+        )
+        .await
+        .expect("next pass takes the gate")
+        .remaining,
         0
     );
     let events = sink.take();
@@ -372,7 +390,11 @@ async fn the_registered_sink_hears_a_first_sync_and_a_drain_round_and_counts_onl
     for reader in readers {
         reader.await.expect("reader task").expect("reader released");
     }
-    sink.1.notified().await;
+    milestone(
+        "post-sync inventory sample after releasing readers",
+        sink.1.notified(),
+    )
+    .await;
     assert_eq!(
         sink.take(),
         [CoreDiagnostic::UnopenedItems {

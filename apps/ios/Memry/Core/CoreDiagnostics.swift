@@ -21,7 +21,7 @@ final class CoreDiagnostics: DiagnosticsSink {
         case let .unopenedItems(cause, itemType, count):
             recordUnopened(cause: cause, itemType: itemType, count: count)
         case .unopenedInventoryFailed:
-            log.error("first sync unopened inventory failed")
+            log.error("post-sync unopened inventory sample failed")
         case let .bootstrapOpened(outcome, status):
             log.notice(Self.message(for: outcome), .status(Int(status)))
         case let .bodyPassStarted(elevated, concurrency, documents, upToDate):
@@ -77,9 +77,13 @@ final class CoreDiagnostics: DiagnosticsSink {
     private func recordUnopened(cause: UnopenedCause, itemType: DiagnosticItemType, count: UInt32) {
         let code = Self.reason(cause)
         let kind = Self.kind(itemType)
-        log.notice("first sync unopened", .code(code), .metric(kind, UInt64(count)))
+        let isInventory = itemType != .bodySnapshot && itemType != .bodyUpdate
+        let message: StaticString = isInventory ? "post-sync unopened inventory sample" : "first sync unopened"
+        log.notice(message, .code(code), .metric(kind, UInt64(count)))
+        // Keep the existing event selectors; only detached metadata samples carry this marker.
         Telemetry.shared.track(
-            .syncBootstrap, surface: .sync, action: "unopened_items", source: "vault_download",
+            .syncBootstrap, surface: .sync, action: "unopened_items",
+            objectType: isInventory ? "post_sync_inventory_sample" : nil, source: "vault_download",
             result: .skipped, errorCode: code, dimension: (.itemType, kind.description),
             metrics: TelemetryMetrics(itemCount: Double(count))
         )
