@@ -151,6 +151,10 @@ import { TemplateSelector } from '@/components/note/template-selector'
 import { useTemplates } from '@/hooks/use-templates'
 import { createMultiBlockIndentPlugin } from './multi-block-indent-plugin'
 import { createBulletCollapsePlugin, BULLET_FOLD_GUTTER } from './bullet-collapse-plugin'
+import {
+  createCollapsedHeadingShiftPlugin,
+  withCollapsedSectionDropCursor
+} from './collapsed-heading-drag'
 
 import {
   useBlockNoteSetup,
@@ -747,10 +751,7 @@ const ContentAreaEditor = memo(function ContentAreaEditor({
       },
       // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- BlockNote types blocks against its custom schema generics; this helper takes the structural shape and the editor is any-typed at this seam
       dictionary: withShortcutLabels({ ...coreEn, ai: aiEn }) as any,
-      // Dropping a block on another block's left or right edge puts the two
-      // side by side, the way Notion does; anywhere else is BlockNote's own
-      // drop cursor.
-      dropCursor: multiColumnDropCursor,
+      dropCursor: withCollapsedSectionDropCursor(multiColumnDropCursor),
       pasteHandler: (context) =>
         handleEditorPaste({
           ...context,
@@ -1273,8 +1274,9 @@ const ContentAreaEditor = memo(function ContentAreaEditor({
 
   // A chevron beside every bullet that has nested blocks and every heading
   // that has a section, folding them away.
-  // Appended, not prepended: it handles mousedown on its own button only, so
-  // no other plugin's key or pointer handling is in its way.
+  // Appended, not prepended: it handles mousedown on its own button only, and
+  // its `handleDrop` must run after `MultiColumnDropHandlerExtension` so
+  // left/right edge drops still form columns from the full section slice.
   useEffect(() => {
     return registerEditorPlugin(
       editor,
@@ -1286,6 +1288,17 @@ const ContentAreaEditor = memo(function ContentAreaEditor({
       })
     )
   }, [editor, t])
+
+  // Prepended so it intercepts Shift+Mod+ArrowUp/Down before BlockNote's
+  // default block-move keymap.
+  useEffect(
+    () =>
+      registerEditorPlugin(editor, createCollapsedHeadingShiftPlugin(), (p, plugins) => [
+        p,
+        ...plugins
+      ]),
+    [editor]
+  )
 
   // `[ ] ` typed at the head of a table cell becomes an inline checkbox.
   // BlockNote's own input rules own that gesture everywhere else and cannot
