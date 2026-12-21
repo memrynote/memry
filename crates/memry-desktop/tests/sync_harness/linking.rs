@@ -13,8 +13,9 @@ use memry_core::api::calendar_provider_sync::CalendarGoogleCalendar;
 use memry_core::api::errors::{ApiError, AuthError, SecureStoreError};
 use memry_core::seams::secure_store::{SecureStore, SecureStoreKey};
 use memry_desktop::account::binding::BindingState;
+use memry_desktop::account::session_events::{self, AccountEvent};
 use memry_desktop::account::{
-    AccountError, AccountService, LinkPoll, VaultChoice, dormant_vault_folder_name,
+    AccountError, AccountService, LinkPoll, VaultChoice, device, dormant_vault_folder_name,
 };
 use memry_desktop::calendar_providers::credentials::ProviderCredentials;
 use memry_desktop::calendar_providers::google::auth::{GoogleAuth, GoogleClientConfig};
@@ -25,7 +26,7 @@ use memry_desktop::registry::config::AppConfig;
 use memry_desktop::registry::vaults::VaultRegistry;
 use memry_desktop::seams::secure_store::GenericSecrets;
 use memry_desktop::session::{OpenVault, Session};
-use tokio::sync::oneshot;
+use tokio::sync::{broadcast, mpsc, oneshot};
 use zeroize::Zeroizing;
 
 use super::account::{EMAIL, install, sign_in};
@@ -669,4 +670,56 @@ async fn a_vault_id_that_leaves_the_picked_folder_is_refused() {
         session.current().expect("the primary").path,
         parent.join(dormant_vault_folder_name(HOME))
     );
+}
+
+/// #7296: an approver with no sync socket learns that its linking QR was scanned by polling
+/// `GET /auth/linking/session/:id`, and receives the scanning device's name and platform stored
+/// on `POST /auth/linking/scan` (migration 0028).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_socket_free_qr_issuer_receives_the_scanning_devices_label() {
+    let mut server = Server::start();
+    let (a_dir, a, _a_store) = approver(&mut server, &[HOME]).await;
+    let a = Arc::new(a);
+    let a_session = Session::new(VaultRegistry::new(Arc::new(AppConfig::load(
+        a_dir.path().join("vaults.json"),
+    ))));
+    let (_b_dir, b, _b_store, _b_session) = new_device(&mut server, false).await;
+
+    let (tx, mut events) = mpsc::unbounded_channel();
+    let (_socket, signals) = broadcast::channel(4);
+    let listener = session_events::listen(
+        &tokio::runtime::Handle::current(),
+        a.clone(),
+        a_session,
+        signals,
+        move |event| {
+            let _ = tx.send(event);
+        },
+    );
+
+    let qr = a.generate_linking_qr().await.expect("a code");
+    let scan = b.link_via_qr(qr.qr_data).await.expect("the scan");
+    assert_eq!(scan.session_id, qr.session_id);
+
+    let expected = device::descriptor("1.0.0");
+    let expected_platform = serde_json::to_value(expected.platform)
+        .expect("platform serializes")
+        .as_str()
+        .expect("platform string")
+        .to_owned();
+
+    let event = tokio::time::timeout(Duration::from_secs(15), events.recv())
+        .await
+        .expect("the socket-free poll announces the scan")
+        .expect("an account event");
+    assert_eq!(
+        event,
+        AccountEvent::LinkingRequest {
+            session_id: qr.session_id,
+            new_device_name: expected.name,
+            new_device_platform: expected_platform,
+        }
+    );
+
+    listener.abort();
 }

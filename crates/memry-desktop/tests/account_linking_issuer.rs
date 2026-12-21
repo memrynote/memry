@@ -53,17 +53,17 @@ fn scan_frame() -> AuthSignal {
 
 #[tokio::test(start_paused = true)]
 async fn qr_issuer_receives_approval_prompt_without_a_socket() {
-    for labelled in [false, true] {
+    for scanned in [
+        json!({"sessionId": ID, "status": "scanned"}),
+        json!({"sessionId": ID, "status": "scanned", "newDeviceName": null, "newDevicePlatform": null}),
+        json!({"sessionId": ID, "status": "scanned", "newDeviceName": "Phone", "newDevicePlatform": "mobile"}),
+    ] {
         let s = signed_in();
         let (socket, mut events) = listen(&s);
         issue(&s, 60).await;
         s.script
             .answer(200, json!({"sessionId": ID, "status": "pending"}));
-        let scanned = if labelled {
-            json!({"sessionId": ID, "status": "scanned", "newDeviceName": "Phone", "newDevicePlatform": "mobile"})
-        } else {
-            json!({"sessionId": ID, "status": "scanned"})
-        };
+        let labelled = scanned["newDeviceName"].is_string();
         s.script.answer(200, scanned);
 
         let event = tokio::time::timeout(Duration::from_secs(30), events.recv())
@@ -105,6 +105,41 @@ async fn qr_issuer_receives_approval_prompt_without_a_socket() {
         assert!(s.account.approve_linking(ID, None, None).await.is_err());
         assert_eq!(s.script.count(STATUS_PATH), 3);
     }
+}
+
+#[tokio::test(start_paused = true)]
+async fn qr_issuer_drops_in_flight_poll_after_socket_announces() {
+    let s = signed_in();
+    let (socket, mut events) = listen(&s);
+    issue(&s, 60).await;
+    let poll = s.script.held_answer(
+        200,
+        json!({"sessionId": ID, "status": "scanned", "newDeviceName": "Phone", "newDevicePlatform": "mobile"}),
+    );
+    tokio::time::sleep(Duration::from_secs(4)).await;
+    assert_eq!(s.script.count(STATUS_PATH), 1, "the HTTP read is in flight");
+
+    socket.send(scan_frame()).unwrap();
+    let event = tokio::time::timeout(Duration::from_secs(5), events.recv())
+        .await
+        .expect("socket announcement reaches listener")
+        .unwrap();
+    assert_eq!(
+        event,
+        AccountEvent::LinkingRequest {
+            session_id: ID.into(),
+            new_device_name: "Phone".into(),
+            new_device_platform: "mobile".into(),
+        }
+    );
+
+    poll.notify_one();
+    tokio::time::sleep(Duration::from_secs(4)).await;
+    assert!(
+        events.try_recv().is_err(),
+        "in-flight HTTP poll must not repeat the socket announcement"
+    );
+    assert_eq!(s.script.count(STATUS_PATH), 1);
 }
 
 #[tokio::test(start_paused = true)]
