@@ -189,6 +189,7 @@ fn resolve_callout(run: &CalloutRun) -> Result<Option<SeedBlock>, Unsupported> {
         kind,
         content: own,
         children,
+        style: Default::default(),
     }))
 }
 
@@ -323,6 +324,7 @@ pub(super) fn quote_at(lines: &[&str], start: usize) -> Result<Option<Claim>, Un
             kind: SeedKind::Quote,
             content,
             children,
+            style: Default::default(),
         },
         run.end,
     )))

@@ -14,7 +14,8 @@ use super::comment_nodes::source_lines;
 use super::comments::encode;
 use super::media::{marker_line, unreadable_file_marker, with_marker_images};
 use super::prepare::fence_line;
-use super::{SeedBlock, SeedFallback, Unsupported};
+use super::style::SeedStyle;
+use super::{SeedBlock, SeedFallback, SeedKind, Unsupported};
 
 pub(super) fn parse_content(
     text: &str,
@@ -24,14 +25,7 @@ pub(super) fn parse_content(
     let mut buffer: Vec<Cow<str>> = Vec::new();
     let mut fence = FenceTracker::default();
     let mut above = Above::default();
-    let flush = |buffer: &mut Vec<Cow<str>>,
-                 out: &mut Vec<SeedBlock>,
-                 fallbacks: &mut Vec<SeedFallback>| {
-        if !buffer.is_empty() {
-            parse_buffer(&buffer.join("\n"), out, fallbacks);
-            buffer.clear();
-        }
-    };
+    let mut pending = Vec::new();
     let lines: Vec<&str> = text.split('\n').collect();
     let mut index = 0;
     while index < lines.len() {
@@ -45,8 +39,18 @@ pub(super) fn parse_content(
             index += 1;
             continue;
         }
+        // Desktop reads style markers even inside a fence: the marker splits
+        // the parser buffer, but does not close the line scanner's fence.
+        if let Some(style) = SeedStyle::from_line(js_trim(line)) {
+            flush(&mut buffer, out, fallbacks, &mut pending, true);
+            pending.push((line, style));
+            index += 1;
+            continue;
+        }
         if !inside_fence {
-            let at_paragraph_start = index == 0 || js_trim(lines[index - 1]).is_empty();
+            let at_paragraph_start = index == 0
+                || js_trim(lines[index - 1]).is_empty()
+                || (buffer.is_empty() && !pending.is_empty());
             // A claim also stands where BlockNote opens a block of its own
             // (`block_starts`): the canonical form's blank line makes a
             // paragraph start of it on the next seed. A bare `[!info]` still
@@ -55,10 +59,22 @@ pub(super) fn parse_content(
                 at_paragraph_start || opens_block(&lines, index, index - buffer.len(), &above);
             let claimed = claim_at(&lines, index, at_paragraph_start, at_block_start);
             if !matches!(claimed, Ok(None)) {
-                flush(&mut buffer, out, fallbacks);
+                flush(&mut buffer, out, fallbacks, &mut pending, false);
             }
             match claimed {
-                Ok(Some((block, end))) => {
+                Ok(Some((mut block, end))) => {
+                    if matches!(
+                        block.kind,
+                        SeedKind::File(_)
+                            | SeedKind::YoutubeEmbed { .. }
+                            | SeedKind::Bookmark { .. }
+                            | SeedKind::Whiteboard { .. }
+                    ) {
+                        pending.clear();
+                    }
+                    for (_, patch) in pending.drain(..) {
+                        block.style.merge(patch);
+                    }
                     out.push(block);
                     for consumed in &lines[index + 1..end] {
                         fence.consume(consumed);
@@ -72,6 +88,8 @@ pub(super) fn parse_content(
                         .iter()
                         .flat_map(|line| source_lines(line))
                         .collect();
+                    let start = out.len();
+                    keep_pending_literal(out, fallbacks, start, &mut pending);
                     out.extend(kept.iter().map(|line| SeedBlock::literal(line)));
                     fallbacks.push(SeedFallback {
                         reason,
@@ -89,7 +107,59 @@ pub(super) fn parse_content(
         buffer.push(Cow::Borrowed(line));
         index += 1;
     }
-    flush(&mut buffer, out, fallbacks);
+    flush(&mut buffer, out, fallbacks, &mut pending, false);
+}
+
+fn flush<'a>(
+    buffer: &mut Vec<Cow<'a, str>>,
+    out: &mut Vec<SeedBlock>,
+    fallbacks: &mut Vec<SeedFallback>,
+    pending: &mut Vec<(&'a str, SeedStyle)>,
+    before_marker: bool,
+) {
+    if buffer.is_empty() {
+        return;
+    }
+    let start = out.len();
+    let kept_before = fallbacks.len();
+    let chunk = buffer.join("\n");
+    // Trim only the marker seam, not whitespace-only code lines or other
+    // buffers whose parsing this path already ships.
+    let chunk = if before_marker || !pending.is_empty() {
+        chunk.trim_matches('\n')
+    } else {
+        &chunk
+    };
+    parse_buffer(chunk, out, fallbacks);
+    buffer.clear();
+    if fallbacks.len() > kept_before {
+        keep_pending_literal(out, fallbacks, start, pending);
+    } else if let Some(first) = out.get_mut(start) {
+        for (_, patch) in pending.drain(..) {
+            first.style.merge(patch);
+        }
+    } else {
+        pending.clear();
+    }
+}
+
+fn keep_pending_literal(
+    out: &mut Vec<SeedBlock>,
+    fallbacks: &mut Vec<SeedFallback>,
+    start: usize,
+    pending: &mut Vec<(&str, SeedStyle)>,
+) {
+    if !pending.is_empty() {
+        let lines: Vec<String> = pending.drain(..).map(|(line, _)| line.to_owned()).collect();
+        out.splice(
+            start..start,
+            lines.iter().map(|line| SeedBlock::literal(line)),
+        );
+        fallbacks.push(SeedFallback {
+            reason: "style marker above a block kept as text",
+            lines,
+        });
+    }
 }
 
 /// One unclaimed buffer: the parser's blocks, with each image that is a marker

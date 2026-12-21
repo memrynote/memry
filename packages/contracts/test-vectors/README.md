@@ -266,6 +266,24 @@ image is not (TIFF, AVIF, HEIF: refused). `--check` regenerates from the committ
 inputs. `pixel-tensors.json` records the sharp, libvips and transformers.js versions it was written
 under, `embeddings-image.json` the transformers.js version.
 
+### `markdown-seed.json`: template block markers
+
+These cases pin the canonical `prosemirror` fragment written when seeding a new body
+from Markdown, ignoring generated block IDs. Regenerate this class with
+`pnpm --filter @memry/contracts exec tsx scripts/gen-protocol-vectors.ts markdown-seed`.
+The Electron `markdown-seed-vectors.test.ts` verifies the generated fragment against
+the real converter; Rust's `markdown_seed_vectors.rs` checks the same fragment at
+its seed boundary.
+
+A standalone `<!-- colors:{…} -->` or `<!-- align:… -->` sets the props declared
+by the first block it precedes. Stacked markers apply in order, and a custom
+block marker (for example `file`) clears pending props. A toggle takes only the
+nearest preceding nonblank colour marker, not alignment. The content parser reads
+style markers inside a backtick or tilde fence too: it splits the buffered Markdown
+at the marker without changing the fence tracker. At this split, it trims edge
+newlines, not whitespace-only code lines. Table cell/layout markers and link-card
+markers are not covered by these cases.
+
 ### `markdown-convert/`
 
 The one class whose generator is not in `../scripts/`. Its bytes come from the

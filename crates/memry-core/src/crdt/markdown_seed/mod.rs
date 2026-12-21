@@ -27,7 +27,8 @@
 //! images and videos (a line of its own, or lifted out of a paragraph or
 //! heading, or inline in a table cell), YouTube, bookmark, whiteboard and file
 //! marker lines, callouts, `$$` math blocks, quotes with a blank `>` line
-//! between paragraphs, Memry's `<details data-memry-toggle>` toggles, and
+//! between paragraphs, Memry's `<details data-memry-toggle>` toggles, block
+//! colour and alignment markers, and
 //! inline bold, italic, strike, code and links, and Obsidian `%% … %%`
 //! comments as `htmlComment` nodes ([`comments`], [`comment_nodes`]), and so
 //! is a link with no label (`[](u)`), written back as it was. A `((date:…))`
@@ -48,7 +49,7 @@
 //! text, one paragraph per non-blank line, and is reported in
 //! [`SeedPlan::fallbacks`]. A construct that changes how desktop reads the
 //! whole text (CriticMarkup, a link reference definition, column regions, a
-//! coloured toggle) sends every line there. A fallback drops no text; the
+//! toggle with an unreadable colour marker) sends every line there. A fallback drops no text; the
 //! document then differs from desktop's in those blocks only.
 //!
 //! **A table keeps every cell, as desktop's does.** A `|` inside a code span
@@ -92,6 +93,7 @@ mod roundtrip;
 mod run_writer;
 mod runs;
 mod shapes;
+mod style;
 mod table;
 pub(crate) mod toggles;
 mod tokens;
@@ -101,6 +103,7 @@ mod write;
 use yrs::{ReadTxn as _, XmlFragment as _};
 
 use nesting::{MAX_NESTING, TOO_DEEP};
+use style::SeedStyle;
 
 pub(crate) use links::destination as link_destination;
 
@@ -115,6 +118,7 @@ pub struct SeedBlock {
     /// Inline content. A code block holds one unmarked text with its newlines.
     pub content: Vec<SeedInline>,
     pub children: Vec<SeedBlock>,
+    style: SeedStyle,
 }
 
 /// The block types a seed builds.
@@ -279,6 +283,7 @@ impl SeedBlock {
             kind,
             content,
             children: Vec::new(),
+            style: SeedStyle::default(),
         }
     }
 
@@ -361,6 +366,7 @@ fn parse_masked(
                 summary,
                 body,
                 open,
+                style,
             } => {
                 // `parseToggleSegment`: the summary's first block's content.
                 let mut parsed = Vec::new();
@@ -385,6 +391,7 @@ fn parse_masked(
                     kind: SeedKind::Toggle { open },
                     content: first.map(|block| block.content).unwrap_or_default(),
                     children,
+                    style,
                 });
             }
             toggles::Segment::Gap(count) => {
