@@ -12,6 +12,7 @@
 //!   applies it, so it shows in every view; here it shows too, its counts taken from its text
 //!   rather than its markdown until its file is written.
 
+use chrono::{DateTime, Local, TimeZone};
 use memry_core::api::errors::StorageError;
 use memry_core::api::journal::Journal;
 use memry_core::domain::journal_ops::reads::{CalendarDay, DayHeld};
@@ -25,7 +26,6 @@ use serde::Serialize;
 use super::{SCOPE, read_day_file, view_of};
 use crate::notes::error::NotesError;
 use crate::session::OpenVault;
-use crate::telemetry::time::iso;
 
 /// `HeatmapEntry` (`packages/contracts/src/journal-api.ts`).
 #[derive(Debug, Clone, PartialEq, Serialize, specta::Type)]
@@ -62,7 +62,7 @@ pub struct MonthStatsView {
     pub average_level: f64,
 }
 
-/// `JournalStreak`, counted from this device's UTC date as Electron's `getJournalStreak`.
+/// `JournalStreak`, counted from this device's local date.
 #[derive(Debug, Clone, PartialEq, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct StreakView {
@@ -173,10 +173,17 @@ pub fn year_stats(
         .collect())
 }
 
-/// The current and longest runs of live days, the current one counted from the UTC date of
-/// `now_ms` (`utcDateKey`).
-pub fn streak(journal: &Journal, now_ms: u64) -> Result<StreakView, NotesError> {
-    let streak = journal.streak(iso(now_ms)[..10].to_owned())?;
+/// The current and longest runs of live days as of the device's current time.
+pub fn streak(journal: &Journal) -> Result<StreakView, NotesError> {
+    streak_at(journal, Local::now())
+}
+
+/// The streak as of a particular time in the caller's time zone.
+pub fn streak_at(
+    journal: &Journal,
+    now: DateTime<impl TimeZone>,
+) -> Result<StreakView, NotesError> {
+    let streak = journal.streak(now.date_naive().to_string())?;
     Ok(StreakView {
         current_streak: streak.current,
         longest_streak: streak.longest,

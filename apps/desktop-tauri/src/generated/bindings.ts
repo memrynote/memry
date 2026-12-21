@@ -7679,7 +7679,7 @@ export type StorageCategories = {
 	other: number,
 };
 
-/**  `JournalStreak`, counted from this device's UTC date as Electron's `getJournalStreak`. */
+/**  `JournalStreak`, counted from this device's local date. */
 export type StreakView = {
 	currentStreak: number,
 	longestStreak: number,
