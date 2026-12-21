@@ -387,9 +387,15 @@ async fn the_registered_sink_hears_a_first_sync_and_a_drain_round_and_counts_onl
     );
 
     drop(holds);
-    for reader in readers {
-        reader.await.expect("reader task").expect("reader released");
-    }
+    milestone(
+        "all four inventory readers to release their checkouts",
+        async {
+            for reader in readers {
+                reader.await.expect("reader task").expect("reader released");
+            }
+        },
+    )
+    .await;
     milestone(
         "post-sync inventory sample after releasing readers",
         sink.1.notified(),
