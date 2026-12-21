@@ -12,6 +12,16 @@ enum CalendarItemStyle {
         return Tokens.Calendar.hue(visualType: item.visualType)
     }
 
+    @ViewBuilder
+    static func marker<S: InsettableShape>(_ shape: S, item: CalendarItem) -> some View {
+        let color = hue(item).rail.color
+        if item.isOccurrence {
+            shape.strokeBorder(color, lineWidth: 1)
+        } else {
+            shape.fill(color)
+        }
+    }
+
     /// `h:mm` (or `HH:mm`) in the user's locale.
     static func time(_ date: Date) -> String {
         date.formatted(.dateTime.hour().minute())
@@ -63,11 +73,17 @@ struct CalendarChip: View {
             }
             .overlay(alignment: .leading) {
                 if item.visualType != "note_date" {
-                    RoundedRectangle(cornerRadius: 2)
-                        .fill(isSelected ? Tokens.Tint.foreground.color : hue.rail.color)
-                        .frame(width: Tokens.Calendar.railWidth)
-                        .padding(.vertical, Tokens.Calendar.railWidth)
-                        .padding(.leading, Tokens.Calendar.railWidth)
+                    Group {
+                        let rail = RoundedRectangle(cornerRadius: 2)
+                        if isSelected {
+                            rail.fill(Tokens.Tint.foreground.color)
+                        } else {
+                            CalendarItemStyle.marker(rail, item: item)
+                        }
+                    }
+                    .frame(width: Tokens.Calendar.railWidth)
+                    .padding(.vertical, Tokens.Calendar.railWidth)
+                    .padding(.leading, Tokens.Calendar.railWidth)
                 }
             }
             .overlay {

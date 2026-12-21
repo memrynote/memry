@@ -236,7 +236,9 @@ struct CalendarAgendaRow: View {
     var body: some View {
         Group {
             if item.isOccurrence {
-                content.accessibilityElement(children: .ignore)
+                content
+                    .background(CalendarItemStyle.hue(item).surface.color, in: .rect(cornerRadius: Tokens.Calendar.chipRadius))
+                    .accessibilityElement(children: .ignore)
                     .accessibilityAddTraits(.isStaticText)
             } else {
                 Button { actions.open(item) } label: { content }
@@ -253,7 +255,7 @@ struct CalendarAgendaRow: View {
     private var content: some View {
         let hue = CalendarItemStyle.hue(item)
         return HStack(alignment: .top, spacing: Tokens.Space.medium) {
-            RoundedRectangle(cornerRadius: 2).fill(hue.rail.color).frame(width: 4)
+            CalendarItemStyle.marker(RoundedRectangle(cornerRadius: 2), item: item).frame(width: 4)
             VStack(alignment: .leading, spacing: 2) {
                 Text(item.title)
                     .font(Tokens.Typography.body.font)
@@ -261,7 +263,7 @@ struct CalendarAgendaRow: View {
                     .multilineTextAlignment(.leading)
                 Text(meta)
                     .font(Tokens.Typography.caption.font)
-                    .foregroundStyle(Tokens.Text.secondary.color)
+                    .foregroundStyle(item.isOccurrence ? hue.meta.color : Tokens.Text.secondary.color)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             if item.isCompletableTask {

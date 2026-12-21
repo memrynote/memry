@@ -114,11 +114,9 @@ extension CalendarItem {
 
     /// `hasEnded` (`calendar-item-chip.tsx`): only timed events fade (an
     /// all-day item sits at UTC midnight, so "ended" would drift); a past-due
-    /// task still needs doing. A fired date reminder fades via `isTriggered`,
-    /// and a preview of a repeating task's later due date always does.
+    /// task still needs doing. A fired date reminder fades via `isTriggered`.
     func isEnded(now: Date) -> Bool {
-        if isOccurrence { return true }
-        return switch visualType {
+        switch visualType {
         case "event", "external_event":
             !isAllDay && (endDate ?? startDate) <= now
         case "note_date":

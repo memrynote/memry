@@ -1,6 +1,5 @@
 import Foundation
 import MemryCore
-import SwiftUI
 import Testing
 import UIKit
 
@@ -330,7 +329,7 @@ struct CalendarTaskOccurrenceTests {
         #expect(CalendarDates.key(preview.startDate) == next)
         #expect(current.projectionId != preview.projectionId)
         #expect(current.isCompletableTask && current.canDrag && !current.isEnded(now: now))
-        #expect(!preview.isCompletableTask && !preview.canDrag && preview.isEnded(now: now))
+        #expect(!preview.isCompletableTask && !preview.canDrag)
 
         await store.move(preview, day: next, startMinute: 600, endMinute: nil)
         await store.completeTask(preview)
@@ -339,26 +338,5 @@ struct CalendarTaskOccurrenceTests {
         let hits = await store.search(title)
         #expect(hits.map(\.projectionId) == [current.projectionId])
 
-        for (name, scheme, size, direction) in [
-            ("light", ColorScheme.light, DynamicTypeSize.large, LayoutDirection.leftToRight),
-            ("dark", .dark, .large, .leftToRight),
-            ("large-rtl", .light, .accessibility5, .rightToLeft)
-        ] {
-            let view = VStack {
-                CalendarChip(item: current, now: now, onComplete: {}).frame(minHeight: 30)
-                CalendarChip(item: preview, now: now).frame(minHeight: 30)
-            }
-            .fixedSize(horizontal: false, vertical: true)
-            .frame(width: 350)
-            .padding()
-            .background(Tokens.Canvas.background.color)
-            .environment(\.colorScheme, scheme)
-            .environment(\.dynamicTypeSize, size)
-            .environment(\.layoutDirection, direction)
-            let renderer = ImageRenderer(content: view)
-            renderer.scale = 2
-            let png = try #require(renderer.uiImage?.pngData())
-            Attachment.record(png, named: "calendar-task-previews-\(name).png")
-        }
     }
 }

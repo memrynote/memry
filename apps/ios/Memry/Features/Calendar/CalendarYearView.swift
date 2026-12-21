@@ -131,7 +131,8 @@ struct CalendarDayPeekSheet: View {
                     Group {
                         if item.isOccurrence {
                             row(item)
-                                .opacity(Tokens.Calendar.endedOpacity)
+                                .padding(Tokens.Space.small)
+                                .background(CalendarItemStyle.hue(item).surface.color, in: .rect(cornerRadius: Tokens.Calendar.chipRadius))
                                 .accessibilityElement(children: .ignore)
                                 .accessibilityAddTraits(.isStaticText)
                         } else {
@@ -167,12 +168,12 @@ struct CalendarDayPeekSheet: View {
 
     private func row(_ item: CalendarItem) -> some View {
         HStack(spacing: Tokens.Space.medium) {
-            Circle().fill(CalendarItemStyle.hue(item).rail.color).frame(width: 8, height: 8)
+            CalendarItemStyle.marker(Circle(), item: item).frame(width: 8, height: 8)
             Text(item.title).foregroundStyle(Tokens.Text.primary.color)
             Spacer()
             Text(item.isSpanning ? CalendarCopy.allDay : CalendarItemStyle.time(item.startDate))
                 .font(Tokens.Typography.caption.font)
-                .foregroundStyle(Tokens.Text.secondary.color)
+                .foregroundStyle(item.isOccurrence ? CalendarItemStyle.hue(item).meta.color : Tokens.Text.secondary.color)
         }
     }
 }
