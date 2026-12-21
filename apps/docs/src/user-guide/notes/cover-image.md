@@ -137,6 +137,12 @@ These three are left out while they hold their defaults (centred, 1 and 200), so
 framed stays exactly as it was written. The two credit keys are written only for a photo that came from Unsplash. Every
 key is optional and each one is written only when it has something to say.
 
+You can add both credit keys by hand for a photo from another source. The Tauri desktop app and
+iPhone show the credit when both the name and an HTTP or HTTPS link are present. The label reads
+"Photo by Ana Ferreira on Unsplash" if the link points to `unsplash.com` or one of its subdomains.
+A link to another site, such as Wikimedia Commons, reads "Photo by Ana Ferreira". Both labels link
+to the address in `coverCreditUrl`.
+
 A cover path is never absolute, like `/Users/you/vault/attachments/...`, and that is deliberate. An
 absolute path describes one machine's filesystem. The moment the note reaches a second device through
 sync, that path points at nothing: a different home directory, a different vault location, sometimes

@@ -82,8 +82,12 @@ struct NoteCoverValue: Equatable, Sendable {
 
     var creditLine: String? {
         guard let credit, let creditUrl else { return nil }
-        let host = creditUrl.host(percentEncoded: false)?.lowercased()
-        if host == "unsplash.com" || host?.hasSuffix(".unsplash.com") == true {
+        // Encode the decoded host as a domain so Foundation folds IDNA separators like desktop.
+        var domain = URLComponents()
+        domain.host = creditUrl.host(percentEncoded: false)
+        var host = domain.encodedHost?.lowercased() ?? ""
+        if host.hasSuffix(".") { host.removeLast() }
+        if host == "unsplash.com" || host.hasSuffix(".unsplash.com") {
             return String(localized: "Photo by \(credit) on Unsplash")
         }
         return String(localized: "Photo by \(credit)")

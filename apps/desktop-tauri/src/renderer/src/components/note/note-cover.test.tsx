@@ -244,6 +244,7 @@ describe('NoteCover credit', () => {
 
   it.each([
     ['https://images.UNSPLASH.com/photo-1', 'Photo by Ana Ruiz on Unsplash'],
+    ['https://images%EF%BC%8Eunsplash.com./photo-1', 'Photo by Ana Ruiz on Unsplash'],
     ['https://commons.wikimedia.org/wiki/File:Owl.jpg', 'Photo by Ana Ruiz'],
     ['https://notunsplash.com/@ana', 'Photo by Ana Ruiz'],
     ['https://unsplash.com.example.org/@ana', 'Photo by Ana Ruiz'],

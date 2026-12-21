@@ -128,9 +128,10 @@ export function isCoverCreditUrlValue(value: unknown): value is string {
 export function isUnsplashCreditUrl(url: string): boolean {
   try {
     const { hostname, protocol } = new URL(url)
+    const host = hostname.replace(/\.$/, '')
     return (
       (protocol === 'https:' || protocol === 'http:') &&
-      (hostname === 'unsplash.com' || hostname.endsWith('.unsplash.com'))
+      (host === 'unsplash.com' || host.endsWith('.unsplash.com'))
     )
   } catch {
     return false
