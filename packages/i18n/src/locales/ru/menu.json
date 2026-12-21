@@ -90,6 +90,7 @@
     "label": "Справка",
     "documentation": "Документация",
     "shortcuts": "Сочетания клавиш",
+    "showLogs": "Показать журналы",
     "about": "О программе MemryNote",
     "aboutVersion": "Версия {version}",
     "joinDiscord": "Присоединиться к Discord",

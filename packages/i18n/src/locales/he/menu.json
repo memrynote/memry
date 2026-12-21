@@ -90,6 +90,7 @@
     "label": "עזרה",
     "documentation": "תיעוד",
     "shortcuts": "קיצורי מקלדת",
+    "showLogs": "הצג יומנים",
     "about": "אודות MemryNote",
     "aboutVersion": "גרסה {version}",
     "joinDiscord": "הצטרפו ל-Discord",

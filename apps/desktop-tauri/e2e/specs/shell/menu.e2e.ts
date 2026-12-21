@@ -36,6 +36,18 @@ test('the menu lists File, Edit and Help with the command items', async ({ app }
   }
 })
 
+test('Help opens the active log directory after a language change', async ({ app, page }) => {
+  await invoke<void>(page, 'locale_set', { locale: 'de' })
+  const tree = await invokeTest<MenuNode[]>(app, 'e2e_menu_tree')
+  const item = tree
+    .find((node) => node.label === 'Hilfe')
+    ?.children.find((node) => node.id === 'help.showLogs')
+  expect(item?.label).toBe('Protokolle anzeigen')
+
+  await invokeTest(app, 'e2e_menu_activate', { id: 'help.showLogs' })
+  expect(await invokeTest<string[]>(app, 'e2e_os_opens')).toEqual([`path ${app.dirs.logDir}`])
+})
+
 test('a context menu answers with the queued selection', async ({ app, page }) => {
   await invokeTest(app, 'e2e_set_next_context_menu_selection', { selection: 'rename' })
   const chosen = await invoke<string | null>(page, 'shell_show_context_menu', {

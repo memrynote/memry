@@ -90,6 +90,7 @@
     "label": "วิธีใช้",
     "documentation": "เอกสาร",
     "shortcuts": "แป้นพิมพ์ลัด",
+    "showLogs": "แสดงบันทึก",
     "about": "เกี่ยวกับ MemryNote",
     "aboutVersion": "เวอร์ชัน {version}",
     "joinDiscord": "เข้าร่วม Discord",

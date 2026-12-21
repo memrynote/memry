@@ -90,6 +90,7 @@
     "label": "ヘルプ",
     "documentation": "ドキュメント",
     "shortcuts": "キーボードショートカット",
+    "showLogs": "ログを表示",
     "about": "MemryNote について",
     "aboutVersion": "バージョン {version}",
     "joinDiscord": "Discordに参加",

@@ -53,6 +53,15 @@ pub fn run(app: &AppHandle<Wry>, action: &Action) {
                 tracing::warn!(scope = "Menu", "the link did not open: {}", error.message);
             }
         }
+        Action::ShowLogs => {
+            if let Err(error) = crate::shell::external::open_log_directory(app) {
+                tracing::warn!(
+                    scope = "Menu",
+                    "the log directory did not open: {}",
+                    error.message
+                );
+            }
+        }
         // `exit` asks the event loop to exit, which runs the quit sequence (`shutdown`), as the
         // tray's Quit does.
         Action::Quit => app.exit(0),

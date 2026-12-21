@@ -5,6 +5,7 @@
 
 use std::path::{Path, PathBuf};
 
+use memry_desktop::paths::AppPaths;
 use memry_desktop::shell::external::{OsAction, external_url_to_open, os_action, resolve_for_os};
 use memry_desktop::shell::file_open::Resolution;
 use memry_desktop::shell::local_scheme::{
@@ -12,7 +13,7 @@ use memry_desktop::shell::local_scheme::{
 };
 #[cfg(target_os = "linux")]
 use memry_desktop::shell::os_open;
-use tauri::{AppHandle, Runtime, Wry};
+use tauri::{AppHandle, Manager, Runtime, Wry};
 use tauri_plugin_opener::OpenerExt;
 
 use crate::commands::error::{CommandError, ErrorKind};
@@ -223,20 +224,34 @@ pub fn open_path(app: &AppHandle<Wry>, path: &str) -> Result<(), CommandError> {
             );
             reveal(app, target)
         }
-        OsAction::Open => {
-            #[cfg(feature = "e2e")]
-            if crate::e2e::record_os_open(app, &format!("path {}", target.display())) {
-                return Ok(());
-            }
-            // A `Path`, not a string: a name that is not UTF-8 reaches the OS unchanged.
-            #[cfg(target_os = "linux")]
-            let opened = launch_on_linux(target.as_os_str()).map(|_| ());
-            #[cfg(not(target_os = "linux"))]
-            let opened = tauri_plugin_opener::open_path(target, None::<&str>)
-                .map_err(|error| error.to_string());
-            opened.map_err(open_failed)
-        }
+        OsAction::Open => launch_path(app, target),
     }
+}
+
+/// The native Help menu opens the active logger's directory, which may sit outside app data.
+/// No renderer-supplied path reaches this entry point.
+pub(crate) fn open_log_directory(app: &AppHandle<Wry>) -> Result<(), CommandError> {
+    let paths = app.state::<AppPaths>();
+    if !paths.log_dir.is_dir() {
+        return Err(open_failed(
+            "the active log directory is unavailable".to_owned(),
+        ));
+    }
+    launch_path(app, &paths.log_dir)
+}
+
+fn launch_path(_app: &AppHandle<Wry>, target: &Path) -> Result<(), CommandError> {
+    #[cfg(feature = "e2e")]
+    if crate::e2e::record_os_open(_app, &format!("path {}", target.display())) {
+        return Ok(());
+    }
+    // A `Path`, not a string: a name that is not UTF-8 reaches the OS unchanged.
+    #[cfg(target_os = "linux")]
+    let opened = launch_on_linux(target.as_os_str()).map(|_| ());
+    #[cfg(not(target_os = "linux"))]
+    let opened =
+        tauri_plugin_opener::open_path(target, None::<&str>).map_err(|error| error.to_string());
+    opened.map_err(open_failed)
 }
 
 pub fn reveal_path(app: &AppHandle<Wry>, path: &str) -> Result<(), CommandError> {

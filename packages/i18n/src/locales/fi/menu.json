@@ -90,6 +90,7 @@
     "label": "Ohje",
     "documentation": "Dokumentaatio",
     "shortcuts": "Pikanäppäimet",
+    "showLogs": "Näytä lokit",
     "about": "Tietoja MemryNotesta",
     "aboutVersion": "Versio {version}",
     "joinDiscord": "Liity Discordiin",

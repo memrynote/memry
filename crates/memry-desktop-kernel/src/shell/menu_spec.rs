@@ -54,6 +54,7 @@ pub enum Action {
     /// The Windows About box (a message with the version).
     AboutDialog,
     OpenUrl(String),
+    ShowLogs,
     /// Quit through the app's quit sequence, which flushes unsaved edits first.
     Quit,
     ToggleFullscreen,
@@ -485,6 +486,7 @@ impl Builder<'_> {
             action: Action::OpenUrl(DOCS_URL.to_owned()),
         });
         items.push(self.plain("view.shortcuts", "help.shortcuts"));
+        items.push(self.action("help.showLogs", "help.showLogs", Action::ShowLogs));
         items.push(MenuNode::Separator);
         items.push(self.open_url("help.joinDiscord", "help.joinDiscord", DISCORD_URL));
         items.push(self.open_url("help.followOnX", "help.followOnX", X_URL));

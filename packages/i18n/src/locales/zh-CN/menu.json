@@ -90,6 +90,7 @@
     "label": "帮助",
     "documentation": "文档",
     "shortcuts": "键盘快捷键",
+    "showLogs": "显示日志",
     "about": "关于 MemryNote",
     "aboutVersion": "版本 {version}",
     "joinDiscord": "加入 Discord",
