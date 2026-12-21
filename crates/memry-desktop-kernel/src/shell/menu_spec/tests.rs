@@ -4,7 +4,7 @@ use super::*;
 use crate::shell::accelerator::Modifiers;
 
 fn en(key: &str) -> String {
-    crate::i18n::t("en", &format!("menu:{key}"), &Default::default())
+    crate::i18n::t("en", key, &Default::default())
 }
 
 fn build(platform: Platform, overrides: &BTreeMap<String, Binding>) -> Vec<MenuNode> {
@@ -403,7 +403,7 @@ fn developer_tools_are_listed_only_in_a_build_with_the_inspector_and_reload_alwa
 #[test]
 fn labels_come_from_the_catalog_in_the_requested_locale() {
     let none = BTreeMap::new();
-    let tr = |key: &str| crate::i18n::t("tr", &format!("menu:{key}"), &Default::default());
+    let tr = |key: &str| crate::i18n::t("tr", key, &Default::default());
     let menu = build_menu(&MenuInput {
         platform: Platform::Linux,
         overrides: &none,

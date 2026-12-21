@@ -90,6 +90,7 @@
     "label": "Pomoć",
     "documentation": "Dokumentacija",
     "shortcuts": "Tipkovnički prečaci",
+    "showLogs": "Prikaži zapisnike",
     "about": "O aplikaciji MemryNote",
     "aboutVersion": "Verzija {version}",
     "joinDiscord": "Pridruži se na Discordu",
