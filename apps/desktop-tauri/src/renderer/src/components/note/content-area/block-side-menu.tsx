@@ -65,6 +65,11 @@ import type { TemplateAnchor } from './insert-template'
 import { getBlockSelection, getMarqueeSelectedBlocks } from './marquee-block-registry'
 import { getCheckboxTaskActions } from './checkbox-task-actions'
 import { cancelShortcutLabel, toggleChecklistCanceled } from './checklist-cancel'
+import {
+  restoreCollapsedHeadingSelectionAfterCancel,
+  selectCollapsedHeadingSectionForDrag
+} from './collapsed-heading-drag'
+import { getLiveProseMirrorView } from './live-prosemirror-view'
 import { isBlockMoving } from './moving-blocks'
 import { useTaskBlockDragData } from './task-block/task-block-drag'
 import type { ReviewSelection } from './types'
@@ -537,9 +542,20 @@ export function BlockSideMenuController({
  * so the wrapper carries it for `base.css` to size the menu per block type.
  */
 function MemrySideMenu({ dragHandleMenu }: { dragHandleMenu: FC }) {
+  const editor = useBlockNoteEditor<any, any, any>()
   const block = useCurrentBlock()
   return (
-    <div data-side-menu-block-type={block?.type}>
+    <div
+      data-side-menu-block-type={block?.type}
+      onDragStartCapture={() => {
+        if (block?.id) {
+          selectCollapsedHeadingSectionForDrag(getLiveProseMirrorView(editor), block.id)
+        }
+      }}
+      onDragEndCapture={() => {
+        restoreCollapsedHeadingSelectionAfterCancel(getLiveProseMirrorView(editor), block?.id)
+      }}
+    >
       <SideMenu dragHandleMenu={dragHandleMenu} />
     </div>
   )
