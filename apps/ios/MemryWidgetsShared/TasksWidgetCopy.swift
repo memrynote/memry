@@ -5,10 +5,18 @@ import Foundation
 
 enum TasksWidgetCopy {
     static let tasksName = "Tasks"
-    static let tasksDescription = "Your open tasks for Today, Tomorrow, the next 7 days or all."
+    static let tasksDescription = "Your open tasks for Today, Tomorrow, the next 7 days, all, a project or a filter."
     static let progressName = "Task Progress"
     static let progressDescription = "How much of today is done."
     static let newTask = "New Task"
+    static let projectsSection = "Projects"
+    static let filtersSection = "Filters"
+    /// A project's or a filter's name with the content switch off.
+    static let projectFallback = "Project"
+    static let filterFallback = "Filter"
+    /// Desktop's project widget copy (`project-widget.tsx`).
+    static let projectGone = "This project is no longer available"
+    static let filterGone = "This filter is no longer available"
 
     static func openCount(_ count: Int) -> String {
         count == 1 ? "1 open task" : "\(count) open tasks"

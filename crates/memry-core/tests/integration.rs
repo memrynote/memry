@@ -73,6 +73,8 @@ mod api_task_location_options;
 mod api_task_store;
 #[path = "api_task_tree.rs"]
 mod api_task_tree;
+#[path = "api_task_views.rs"]
+mod api_task_views;
 #[path = "api_tasks.rs"]
 mod api_tasks;
 #[path = "api_tasks_bounds.rs"]

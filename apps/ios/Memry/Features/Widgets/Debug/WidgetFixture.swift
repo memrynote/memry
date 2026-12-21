@@ -119,7 +119,7 @@ private struct Seed {
     /// filter for the high priorities.
     private func tasks() throws {
         let tasks = try vault.tasks(store: store)
-        let work = try tasks.createProject(draft: project("Fixture Work"))
+        let work = try tasks.createProject(draft: project("Fixture Work", color: "#e07888"))
         let home = try tasks.createProject(draft: project("Fixture Home"))
         let localNow = TaskDates.localInstant(today)
 
@@ -153,8 +153,8 @@ private struct Seed {
         _ = try tasks.createSavedFilter(name: "Fixture High Priority", configJson: config, expressionJson: nil)
     }
 
-    private func project(_ name: String) -> ProjectDraft {
-        ProjectDraft(name: name, description: nil, color: nil, icon: nil, statuses: nil)
+    private func project(_ name: String, color: String? = nil) -> ProjectDraft {
+        ProjectDraft(name: name, description: nil, color: color, icon: nil, statuses: nil)
     }
 
     private static let daily = RepeatRule(

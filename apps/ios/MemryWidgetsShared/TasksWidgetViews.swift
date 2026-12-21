@@ -5,21 +5,29 @@ import WidgetKit
 // its family as a parameter, because `widgetFamily` has no public setter.
 // Small and the Lock Screen families open the list with one `widgetURL`;
 // from medium up each row opens its task, the header the list, and "+" the
-// task composer. Every link carries the vault.
+// task composer. Every link carries the vault. A project's or a filter's
+// header opens that project or filter (#4924).
 
 struct TasksWidgetView: View {
     let family: WidgetFamily
     let entry: TasksEntry
+    @Environment(\.redactionReasons) private var redactions
 
     var body: some View {
         switch entry.state {
         case let .content(page):
             Group {
-                if page.isEmpty { empty(page) } else { content(page) }
+                if let scope = page.scope, scope.isGone {
+                    gone(page, message: scope.goneMessage)
+                } else if page.isEmpty {
+                    empty(page)
+                } else {
+                    content(page)
+                }
             }
             // Past this size a row's title and due label no longer share a line.
             .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-            .widgetURL(listURL(vaultId: page.vaultId))
+            .widgetURL(listURL(page))
             .containerBackground(for: .widget) { background }
         case .empty, .noSnapshot, .stale, .moduleOff:
             if let message = entry.state.message {
@@ -28,19 +36,38 @@ struct TasksWidgetView: View {
         }
     }
 
-    private func listURL(vaultId: String) -> URL {
-        AppLink(destination: .tasks(.tab(entry.key.link)), vaultId: vaultId).url
+    /// The tab, project or filter the widget lists; Tasks' All for one
+    /// that is gone.
+    private func listURL(_ page: TasksPage) -> URL {
+        let destination: AppLink.Destination = switch page.scope {
+        case let .some(scope) where scope.isGone: .tasks(.tab(.all))
+        case let .some(scope):
+            switch scope.selection {
+            case let .project(id): .project(id: id)
+            case let .filter(id): .tasks(.filter(id: id))
+            case let .tab(key): .tasks(.tab(key.link))
+            }
+        case .none: .tasks(.tab(page.key.link))
+        }
+        return AppLink(destination: destination, vaultId: page.vaultId).url
+    }
+
+    /// The header's title as VoiceOver reads it: a project's or a filter's
+    /// name is vault text, read as nothing where a locked device redacts it.
+    static func accessibilityTitle(_ page: TasksPage, redactions: RedactionReasons) -> String {
+        page.scope?.name != nil && redactions.contains(.privacy) ? "" : page.title
     }
 
     @ViewBuilder private func content(_ page: TasksPage) -> some View {
         switch family {
         case .accessoryInline:
-            Text(TasksWidgetCopy.inline(entry.key.title, open: page.list.openCount))
+            Text(TasksWidgetCopy.inline(page.title, open: page.list.openCount))
+                .privacySensitive(page.scope?.name != nil)
         case .accessoryRectangular:
             TasksRectangularView(page: page)
         default:
             VStack(alignment: .leading, spacing: Tokens.Space.small) {
-                header(count: page.list.openCount, vaultId: page.vaultId)
+                header(page, count: page.list.openCount)
                 listBody(page)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -49,7 +76,7 @@ struct TasksWidgetView: View {
 
     @ViewBuilder private func listBody(_ page: TasksPage) -> some View {
         let isToday = page.key == .today
-        if !page.showContent || page.list.openCount == 0 {
+        if !page.showContent || page.rows.isEmpty {
             Spacer(minLength: 0)
             if page.list.openCount == 0 {
                 Text(page.noOpenTitle)
@@ -82,20 +109,34 @@ struct TasksWidgetView: View {
 
     /// The list holds no task, open or done: the page's empty copy.
     @ViewBuilder private func empty(_ page: TasksPage) -> some View {
+        message(page, page.key.emptyTitle, count: 0)
+    }
+
+    /// #4924. The project or filter is no longer in the snapshot. The widget
+    /// keeps its configuration and lists it again once it is back.
+    @ViewBuilder private func gone(_ page: TasksPage, message text: String) -> some View {
+        message(page, text, count: nil)
+    }
+
+    @ViewBuilder private func message(_ page: TasksPage, _ text: String, count: Int?) -> some View {
         switch family {
         case .accessoryInline:
-            Text(TasksWidgetCopy.inline(entry.key.title, open: 0))
+            if let count {
+                Text(TasksWidgetCopy.inline(page.title, open: count)).privacySensitive(page.scope?.name != nil)
+            } else {
+                Text(text)
+            }
         case .accessoryRectangular:
             VStack(alignment: .leading) {
-                Text(entry.key.title).font(Tokens.Typography.label.font)
-                Text(entry.key.emptyTitle).font(Tokens.Typography.caption.font)
+                Text(page.title).font(Tokens.Typography.label.font).privacySensitive(page.scope?.name != nil)
+                Text(text).font(Tokens.Typography.caption.font)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         default:
             VStack(alignment: .leading, spacing: Tokens.Space.small) {
-                header(count: 0, vaultId: page.vaultId)
+                header(page, count: count)
                 Spacer(minLength: 0)
-                Text(entry.key.emptyTitle)
+                Text(text)
                     .font(Tokens.Typography.caption.font)
                     .foregroundStyle(Tokens.Text.secondary.color)
             }
@@ -103,22 +144,28 @@ struct TasksWidgetView: View {
         }
     }
 
-    /// The list's title and open count; from medium up a link to the list
-    /// and a "+" that opens the task composer.
-    @ViewBuilder private func header(count: Int, vaultId: String) -> some View {
-        let title = WidgetHeader(module: .tasks, title: entry.key.title, count: count)
+    /// The list's title (a project's in its colour) and open count; from
+    /// medium up a link to the list and a "+" that opens the task composer.
+    @ViewBuilder private func header(_ page: TasksPage, count: Int?) -> some View {
+        let title = WidgetHeader(
+            module: .tasks,
+            title: page.title,
+            count: count,
+            tint: page.scope?.color.map { Tokens.Palette.color($0) },
+            isContent: page.scope?.name != nil
+        )
         if family == .systemSmall {
             title
         } else {
             HStack(spacing: Tokens.Space.small) {
                 // The link is the element, so VoiceOver and SpringBoard read
                 // the header as a link.
-                Link(destination: listURL(vaultId: vaultId)) { title }
+                Link(destination: listURL(page)) { title }
                     .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(entry.key.title)
-                    .accessibilityValue(TasksWidgetCopy.openCount(count))
+                    .accessibilityLabel(Self.accessibilityTitle(page, redactions: redactions))
+                    .accessibilityValue(count.map(TasksWidgetCopy.openCount) ?? "")
                     .accessibilityAddTraits(.isLink)
-                Link(destination: AppLink(destination: .newTask, vaultId: vaultId).url) {
+                Link(destination: AppLink(destination: .newTask, vaultId: page.vaultId).url) {
                     Image(systemName: "plus")
                         .font(Tokens.Typography.label.font.weight(.semibold))
                         .foregroundStyle(Tokens.Text.tint.color)
@@ -156,7 +203,7 @@ private struct TasksRectangularView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
-                Text(page.key.title).font(Tokens.Typography.label.font)
+                Text(page.title).font(Tokens.Typography.label.font).privacySensitive(page.scope?.name != nil)
                 Spacer(minLength: 0)
                 Text(page.list.openCount, format: .number).font(Tokens.Typography.label.font).monospacedDigit()
             }

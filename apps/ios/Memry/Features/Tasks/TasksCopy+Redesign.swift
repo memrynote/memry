@@ -38,11 +38,6 @@ extension TasksCopy {
     static let sortAscending = "Ascending"
     static let sortDescending = "Descending"
 
-    // MARK: Groups
-
-    /// The Done section (`completedAt` group label on desktop).
-    static let completedGroup = "Completed"
-
     // MARK: Add
 
     static let addButtonHint = "Opens the task composer"
