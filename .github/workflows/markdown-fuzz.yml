@@ -54,6 +54,14 @@ jobs:
       - name: Install
         run: pnpm install --frozen-lockfile --ignore-scripts
 
+      - name: Install native build dependencies
+        uses: ./.github/actions/apt-install
+        with:
+          packages: libsecret-1-dev
+
+      - name: Prepare native modules for the Electron sandbox
+        run: bash apps/desktop/scripts/ensure-native.sh electron
+
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@stable
         with:
