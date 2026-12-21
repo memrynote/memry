@@ -420,6 +420,7 @@ function evaluateOperator(actual: unknown, operator: string, expected: unknown):
  * Check equality, handling strings case-insensitively.
  */
 function isEqual(actual: unknown, expected: unknown): boolean {
+  if (expected === '') return isEmpty(actual)
   const days = compareCalendarDays(actual, expected)
   if (days !== null) return days === 0
   if (typeof actual === 'string' && typeof expected === 'string') {
