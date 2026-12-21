@@ -29,7 +29,7 @@ import { join } from 'node:path'
 import { bootstrapSyncDevice, expect, test } from '../../fixtures/sync-proxy-fixtures'
 import { waitForAppReady } from '../../harness/app-helpers'
 import { attachmentReferences, serverChunks, syncNow } from '../../harness/attachment-sync'
-import { createNote } from '../../harness/notes'
+import { createNote, getNote } from '../../harness/notes'
 import type { Page } from '../../harness/pw-compat/page'
 import type { SharedSyncBootstrap } from '../../harness/sync-backend'
 import type { SyncProxy } from '../../harness/sync-proxy'
@@ -179,8 +179,9 @@ async function stageDevices(args: {
     [note.id, FILE_BYTES, FILE_NAME, UPLOAD_PART_BYTES] as [string, number, string, number]
   )
   expect(saved.size).toBe(FILE_BYTES)
+  const expectedBody = `![large](${saved.path})`
   await invoke(page, 'notes_update', {
-    input: { id: note.id, content: `![large](${saved.path})\n` }
+    input: { id: note.id, content: `${expectedBody}\n` }
   })
 
   // Uploads run from the attachment re-drive, which a sync start runs (`runners.rs`), so A signs
@@ -201,16 +202,23 @@ async function stageDevices(args: {
     .toEqual({ referenced: true, chunks: true })
 
   await signIn(appB, pageB, syncBootstrap.deviceB)
+  // The note's body lands after its record, so wait for its attachment references and final body
+  // together: the first test snapshots the note next and asserts the download leaves it unchanged.
   await expect
     .poll(
       async () => {
         await syncNow(page)
         await syncNow(pageB)
-        return (await attachmentReferences(appB, note.id)).length
+        const current = await getNote(pageB, note.id)
+        return {
+          referenced: (await attachmentReferences(appB, note.id)).length > 0,
+          title: current?.title ?? null,
+          content: current?.content.trim() ?? null
+        }
       },
       { timeout: 240_000, intervals: [2_000] }
     )
-    .toBeGreaterThan(0)
+    .toEqual({ referenced: true, title: note.title, content: expectedBody })
 
   const dir = join(vaultPathB, 'attachments', note.id)
   // Off means off: nothing downloaded it yet.
