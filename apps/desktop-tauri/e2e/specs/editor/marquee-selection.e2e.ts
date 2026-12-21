@@ -105,9 +105,7 @@ async function openScrollableNote(page: Page): Promise<void> {
 const scrollTop = (page: Page): Promise<number> =>
   page.evaluate(() => document.querySelector('.marquee-zone')?.parentElement?.scrollTop ?? 0)
 
-test('holding a marquee at the bottom edge scrolls without further pointer movement', async ({
-  page
-}) => {
+async function holdAtBottomEdge(page: Page): Promise<void> {
   await openScrollableNote(page)
   const edge = await page.evaluate(() => {
     const scroller = document.querySelector('.marquee-zone')?.parentElement
@@ -121,6 +119,12 @@ test('holding a marquee at the bottom edge scrolls without further pointer movem
   await page.mouse.move(first.x + first.width / 2, edge - 8)
   await expect(page.locator(OVERLAY)).toBeVisible()
   await expect.poll(() => scrollTop(page)).toBeGreaterThan(before + 48)
+}
+
+test('holding a marquee at the bottom edge scrolls without further pointer movement', async ({
+  page
+}) => {
+  await holdAtBottomEdge(page)
   const advanced = await scrollTop(page)
   await expect.poll(() => scrollTop(page)).toBeGreaterThan(advanced + 48)
   await page.mouse.up()
@@ -129,6 +133,46 @@ test('holding a marquee at the bottom edge scrolls without further pointer movem
   await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())))
   expect(await scrollTop(page)).toBe(released)
 })
+
+for (const interruption of ['window blur', 'Escape'] as const) {
+  test(`cancels an auto-scrolling marquee on ${interruption} without releasing the mouse`, async ({
+    page
+  }) => {
+    await holdAtBottomEdge(page)
+    if (interruption === 'window blur') {
+      // Exercise the window event in WKWebView; this does not switch OS applications.
+      await page.evaluate(() => window.dispatchEvent(new Event('blur')))
+    } else {
+      await page.keyboard.press('Escape')
+    }
+
+    await expectNoMarquee(page)
+    const stopped = await scrollTop(page)
+    await page.evaluate(
+      () =>
+        new Promise<void>((resolve) =>
+          requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+        )
+    )
+    expect(await scrollTop(page)).toBe(stopped)
+
+    await page.evaluate(() => {
+      const scroller = document.querySelector('.marquee-zone')?.parentElement
+      if (!scroller) throw new Error('No note scroller')
+      scroller.scrollTop = 0
+    })
+    const first = await blockBox(page, 0)
+    await page.mouse.move(first.x + first.width / 2, first.y + 4)
+    await page.mouse.up()
+    await expectNoMarquee(page)
+
+    await pressAndGlide(page, 0, 2)
+    await expect(page.locator(OVERLAY)).toBeVisible()
+    await page.mouse.up()
+    await expect(page.locator(OVERLAY)).toHaveCount(0)
+    expect(await highlightCount(page)).toBeGreaterThanOrEqual(3)
+  })
+}
 
 test('scrolling under a stationary marquee keeps its start in the note', async ({ page }) => {
   await openScrollableNote(page)

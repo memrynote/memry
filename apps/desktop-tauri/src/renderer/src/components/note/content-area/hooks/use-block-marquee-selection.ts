@@ -178,11 +178,9 @@ export function useBlockMarqueeSelection({
 
   const selectedRef = useRef<Set<string>>(new Set())
   const hasSelectionRef = useRef(false)
-  const teardownDragRef = useRef<(() => void) | null>(null)
+  const cancelDragRef = useRef<(() => void) | null>(null)
 
-  const clearSelection = useCallback((): void => {
-    teardownDragRef.current?.()
-    teardownDragRef.current = null
+  const resetSelection = useCallback((): void => {
     selectedRef.current = new Set()
     setSelectedBlockIds(new Set())
     setHighlightRects([])
@@ -191,6 +189,11 @@ export function useBlockMarqueeSelection({
     hasSelectionRef.current = false
     if (triggerContainerEl) triggerContainerEl.removeAttribute(ACTIVE_ATTR)
   }, [triggerContainerEl])
+
+  const clearSelection = useCallback((): void => {
+    if (cancelDragRef.current) cancelDragRef.current()
+    else resetSelection()
+  }, [resetSelection])
 
   // Re-measure every still-selected block's DOM rect and rebuild the
   // overlay highlight list. Called after nest/unnest because the block's
@@ -347,8 +350,7 @@ export function useBlockMarqueeSelection({
       const blockContainer = blockContainerRef.current
       if (!blockContainer) return
 
-      teardownDragRef.current?.()
-      teardownDragRef.current = null
+      cancelDragRef.current?.()
 
       if (hasSelectionRef.current) {
         selectedRef.current = new Set()
@@ -522,8 +524,22 @@ export function useBlockMarqueeSelection({
         document.removeEventListener('mousemove', onMove)
         document.removeEventListener('mouseup', onUp)
         document.removeEventListener('scroll', onScroll, true)
+        window.removeEventListener('blur', cancel)
+        window.removeEventListener('keydown', onEscape, true)
         cancelRaf()
-        teardownDragRef.current = null
+        cancelDragRef.current = null
+      }
+
+      function cancel(): void {
+        teardown()
+        resetSelection()
+      }
+
+      function onEscape(keyEvent: KeyboardEvent): void {
+        if (!isMarquee || keyEvent.key !== 'Escape') return
+        keyEvent.preventDefault()
+        keyEvent.stopPropagation()
+        cancel()
       }
 
       function onUp(): void {
@@ -535,20 +551,20 @@ export function useBlockMarqueeSelection({
         }
       }
 
-      teardownDragRef.current = teardown
+      cancelDragRef.current = cancel
       document.addEventListener('mousemove', onMove)
       document.addEventListener('mouseup', onUp)
       document.addEventListener('scroll', onScroll, true)
+      window.addEventListener('blur', cancel)
+      window.addEventListener('keydown', onEscape, true)
     }
 
     trigger.addEventListener('mousedown', onMouseDown, true)
     return () => {
       trigger.removeEventListener('mousedown', onMouseDown, true)
-      teardownDragRef.current?.()
-      teardownDragRef.current = null
-      trigger.removeAttribute(ACTIVE_ATTR)
+      cancelDragRef.current?.()
     }
-  }, [enabled, triggerContainerEl, editor, blockContainerRef])
+  }, [enabled, triggerContainerEl, editor, blockContainerRef, resetSelection])
 
   const getTopLevelSelectedIds = useCallback((): string[] => {
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- BlockNote types blocks against its custom schema generics; this helper takes the structural shape and the editor is any-typed at this seam
@@ -589,8 +605,7 @@ export function useBlockMarqueeSelection({
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- BlockNote types blocks against its custom schema generics; this helper takes the structural shape and the editor is any-typed at this seam
     const doc = Array.isArray(editor?.document) ? (editor.document as BlockNode[]) : []
     if (doc.length === 0) return
-    teardownDragRef.current?.()
-    teardownDragRef.current = null
+    cancelDragRef.current?.()
     selectedRef.current = new Set(doc.map((block) => block.id))
     hasSelectionRef.current = true
     setMarqueeRect(null)
