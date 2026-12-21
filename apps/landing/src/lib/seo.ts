@@ -254,7 +254,7 @@ export const PAGE_META: Record<string, PageMeta> = {
     path: '/notion-alternative'
   },
   noteplanAlternative: {
-    title: 'NotePlan alternative — memrynote',
+    title: 'NotePlan Alternative for Markdown Notes and Tasks — memrynote',
     description:
       'A cross-platform NotePlan alternative for Windows, macOS, and Linux — notes, tasks, calendar, and journal in one local-first app with E2E sync.',
     path: '/noteplan-alternative'
