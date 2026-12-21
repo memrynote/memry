@@ -88,8 +88,15 @@ pub(crate) fn task_occurrences(
         let due_time = row.due_time.filter(|t| !t.is_empty());
         let is_all_day = due_time.is_none();
         let block_minutes = row.duration_minutes.filter(|_| !is_all_day);
-        let dates = upcoming_due_dates(due, &config, row.repeat_from.as_deref(), &from, &end_date);
-        for date in dates {
+        let walk = upcoming_due_dates(due, &config, row.repeat_from.as_deref(), &from, &end_date);
+        if walk.truncated {
+            tracing::warn!(
+                scope = "Calendar:Projection",
+                taskId = %row.id,
+                "repeating task previews stopped at the step limit"
+            );
+        }
+        for date in walk.dates {
             let start_at = local_instant(zone, date, due_time.as_deref());
             items.push(ProjectionItem {
                 projection_id: format!("task:{}:{}", row.id, date.key()),

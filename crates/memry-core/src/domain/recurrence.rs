@@ -192,28 +192,35 @@ pub fn complete_repeating_task(
     }
 }
 
-/// `MAX_SERIES_STEPS` in `repeat-completion.ts`: ends a walk over a malformed
-/// series. A daily series across a year is 366 steps.
+/// `MAX_SERIES_STEPS` in `repeat-completion.ts`: bounds each preview walk.
 const MAX_SERIES_STEPS: usize = 5000;
+
+#[derive(Default)]
+pub(crate) struct UpcomingDueDates {
+    pub dates: Vec<CivilDate>,
+    pub truncated: bool,
+}
 
 /// `upcomingDueDates` (`repeat-completion.ts`): the due dates an open series
 /// due on `due` rolls to after it, within the date keys `from..=to`. Each step
 /// is one completion, so a count-limited series stops where completing would
 /// stop creating. `repeat_from == Some("completion")` has no fixed future dates.
-pub fn upcoming_due_dates(
+pub(crate) fn upcoming_due_dates(
     due: CivilDate,
     config: &RepeatConfig,
     repeat_from: Option<&str>,
     from: &str,
     to: &str,
-) -> Vec<CivilDate> {
-    if repeat_from == Some("completion") {
-        return Vec::new();
+) -> UpcomingDueDates {
+    let mut result = UpcomingDueDates::default();
+    if repeat_from == Some("completion") || from > to {
+        return result;
     }
-    let mut dates = Vec::new();
     let mut current = due;
     let mut step_config = config.clone();
-    for _ in 0..MAX_SERIES_STEPS {
+    // Inspect one more candidate after the last allowed step to distinguish a
+    // series or range that ended at the cap from one that still needs to advance.
+    for step in 0..=MAX_SERIES_STEPS {
         if step_config.end_type == EndType::Count
             && truthy(step_config.end_count)
                 .is_some_and(|end| step_config.completed_count + 1 >= end)
@@ -227,13 +234,17 @@ pub fn upcoming_due_dates(
         if key <= current.key() || key.as_str() > to {
             break;
         }
+        if step == MAX_SERIES_STEPS {
+            result.truncated = true;
+            break;
+        }
         if key.as_str() >= from {
-            dates.push(next);
+            result.dates.push(next);
         }
         current = next;
         step_config.completed_count += 1;
     }
-    dates
+    result
 }
 
 /// `firstOccurrenceFor` (`repeat-phrase.ts`): the first due date of a freshly
