@@ -321,8 +321,8 @@ export const commands = {
 	dropStageOsFiles: (uris: string[]) => __TAURI_INVOKE<StagedDrop[]>("drop_stage_os_files", { uris }),
 	/**  Deletes staged copies after their import settled. */
 	dropStageRelease: (ids: string[]) => __TAURI_INVOKE<null>("drop_stage_release", { ids }),
-	/**  Beta feedback, anonymous or with the account's token when signed in. */
-	feedbackSubmit: (input: FeedbackSubmit) => __TAURI_INVOKE<FeedbackSubmitResult>("feedback_submit", { input }),
+	/**  Submit only in the requested feedback mode, confirmed against the native account. */
+	feedbackSubmit: (input: FeedbackSubmit, mode: FeedbackMode) => __TAURI_INVOKE<FeedbackSubmission>("feedback_submit", { input, mode }),
 	/**  The unread count on the app icon; 0 clears it. */
 	badgeSet: (count: number) => __TAURI_INVOKE<void>("badge_set", { count }),
 	/**
@@ -3912,6 +3912,14 @@ export type FeedSummary = {
 	lastStartAt: string | null,
 };
 
+export type FeedbackMode = "signedOut" | "signedIn";
+
+export type FeedbackSubmission = {
+	success: boolean,
+	error: string | null,
+	mode: FeedbackMode | null,
+};
+
 /**
  *  The user's feedback (`FeedbackSubmitSchema`): the message trimmed and 1 to 5000 characters, an
  *  optional email of at most 320 characters.
@@ -3921,11 +3929,6 @@ export type FeedbackSubmit = {
 	email?: string | null,
 	appVersion?: string | null,
 	platform?: string | null,
-};
-
-export type FeedbackSubmitResult = {
-	success: boolean,
-	error: string | null,
 };
 
 /**  `FieldFillProposal`. */

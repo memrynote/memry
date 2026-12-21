@@ -1,7 +1,7 @@
 import type { Locale, LocaleApi } from '@memry/contracts/locale-api'
 import { FALLBACK_LOCALE, LocaleSchema } from '@memry/contracts/locale-api'
 import { DiagnosticReportSchema } from '@memry/contracts/diagnostics-api'
-import type { DiagnosticsClientAPI, FeedbackClientAPI, TelemetryClientAPI } from '@memry/rpc'
+import type { DiagnosticsClientAPI, TelemetryClientAPI } from '@memry/rpc'
 import { commands, events } from '../../../generated/bindings'
 import { subscribeToEvent } from './tauri-event'
 
@@ -59,13 +59,6 @@ export const telemetryService: TelemetryClientAPI = {
   setEnabled: (enabled) => outcome(() => commands.telemetrySetEnabled(enabled)),
   setAutoSendDiagnostics: (enabled) =>
     outcome(() => commands.telemetrySetAutoSendDiagnostics(enabled))
-}
-
-export const feedbackService: FeedbackClientAPI = {
-  submit: async (input) => {
-    const result = await commands.feedbackSubmit(input)
-    return result.error === null ? { success: result.success } : { ...result, error: result.error }
-  }
 }
 
 export const diagnosticsApi: DiagnosticsClientAPI = {

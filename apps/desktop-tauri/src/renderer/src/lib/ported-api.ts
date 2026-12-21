@@ -1,7 +1,6 @@
 import { onAttachmentMaterialized } from '../services/attachment-events'
 import {
   diagnosticsApi,
-  feedbackService,
   localeService,
   onLocaleChanged,
   telemetryService
@@ -23,7 +22,7 @@ import {
 } from '../services/sync-service'
 
 /**
- * What Step 09 (#3526) puts on `window.api`: settings, language, telemetry, feedback and
+ * What Step 09 (#3526) puts on `window.api`: settings, language, telemetry and
  * diagnostics, each over its Rust commands, and Step 17's (#3534) sync operations and events.
  * Callers keep the Electron names. Other domains replace the rest as they port; Step 43 (#3560)
  * deletes this file once every caller imports its service. The window functions of Step 10 (#3527) are imported from
@@ -33,7 +32,6 @@ const ported: Record<string, unknown> = {
   settings: settingsService,
   locale: localeService,
   telemetry: telemetryService,
-  feedback: feedbackService,
   diagnostics: diagnosticsApi,
   syncOps: syncService,
   import: { readwise: readwiseService },

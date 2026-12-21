@@ -25,6 +25,9 @@ use memry_desktop::telemetry::report::{self, FeedbackSubmit};
 use memry_desktop::telemetry::service::{Context, Sender, Service};
 use serde_json::{Value, json};
 
+#[path = "account_service/feedback.rs"]
+mod feedback;
+
 pub(crate) const MASTER: [u8; 32] = [9; 32];
 
 /// A status, a body, and the release a held answer waits for.

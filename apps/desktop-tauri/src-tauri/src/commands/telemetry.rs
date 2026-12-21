@@ -5,11 +5,12 @@
 use std::sync::Arc;
 
 use memry_desktop::account::AccountService;
+use memry_desktop::account::feedback::{FeedbackMode, FeedbackSubmission};
 use memry_desktop::config::RuntimeConfig;
 use memry_desktop::seams::transport::SyncTransport;
 use memry_desktop::telemetry::TelemetryEvent;
 use memry_desktop::telemetry::logship::LogShip;
-use memry_desktop::telemetry::report::{self, FeedbackSubmit, FeedbackSubmitResult};
+use memry_desktop::telemetry::report::FeedbackSubmit;
 use memry_desktop::telemetry::service::{FlushReason, Service};
 use serde::Serialize;
 use tauri::{AppHandle, Manager, Wry};
@@ -97,23 +98,17 @@ pub async fn telemetry_set_auto_send_diagnostics(
     Ok(())
 }
 
-/// Beta feedback, anonymous or with the account's token when signed in.
+/// Submit only in the requested feedback mode, confirmed against the native account.
 #[tauri::command]
 #[specta::specta]
 pub async fn feedback_submit(
     app: AppHandle<Wry>,
     input: FeedbackSubmit,
-) -> Result<FeedbackSubmitResult, CommandError> {
+    mode: FeedbackMode,
+) -> Result<FeedbackSubmission, CommandError> {
     let url = app.state::<RuntimeConfig>().server_url("/feedback");
-    let bearer = app
+    Ok(app
         .state::<Arc<AccountService>>()
-        .access_token_if_signed_in()
-        .await;
-    Ok(report::submit_feedback(
-        app.state::<SyncTransport>().as_ref(),
-        &url,
-        input,
-        bearer.as_deref(),
-    )
-    .await)
+        .submit_feedback(app.state::<SyncTransport>().as_ref(), &url, input, mode)
+        .await)
 }
