@@ -15,6 +15,11 @@ import {
   type TaskParents
 } from './task-block-marquee-indent'
 import { isTabKey } from '@/lib/keyboard-event-key'
+import {
+  collectMarqueeHits,
+  findMarqueeScroller,
+  marqueeEdgeScrollStep
+} from './block-marquee-geometry'
 
 const log = createLogger('Hook:Marquee')
 
@@ -67,95 +72,6 @@ interface UseBlockMarqueeSelectionReturn {
 interface OriginPoint {
   clientX: number
   clientY: number
-}
-
-function rectsIntersect(
-  a: DOMRect,
-  b: { left: number; top: number; right: number; bottom: number }
-): boolean {
-  return !(a.right < b.left || a.left > b.right || a.bottom < b.top || a.top > b.bottom)
-}
-
-interface MeasuredBlock {
-  element: HTMLElement
-  rect: DOMRect
-}
-
-// Find the blocks a marquee box covers without measuring the whole note.
-//
-// Blocks live in normal block flow: siblings stack top-to-bottom in document
-// order and a nested block is laid out inside its parent's box. So across the
-// document-order list `rect.top` is non-decreasing, and any block that precedes
-// another without being its ancestor finishes before that one starts. Those two
-// facts are enough to skip everything above and below the marquee, which is why
-// a drag on a 500-block note costs the same as a drag on a 5-block one.
-//
-// Nothing here is cached. `blocks` is re-queried and every rect is re-read on
-// the frame it is used, so scrolling mid-drag, a resize, a sidebar toggle, an
-// image settling to its final height, a zoom change or a block appearing can
-// never feed a stale rect into the selection — the only way a wrong rect gets
-// in is if the browser hands us one.
-//
-// TRIPWIRE, read this before changing how blocks are laid out. Both facts above
-// hold only while every `.bn-block` is in normal block flow. What was checked to
-// establish that: `@blocknote/xl-multi-column` is not a dependency, there is no
-// column block in `editor-schema.ts`, and no rule in `base.css` floats a
-// `.bn-block`, positions one absolutely, or puts siblings side by side.
-//
-// Introducing ANY non-normal-flow block layout — multi-column blocks,
-// side-by-side callouts, floats, absolute positioning — breaks those facts, and
-// this function then returns a WRONG selection rather than a slow one. That
-// selection feeds bulk delete/move, so the failure is data loss, not a glitch.
-// The tests cannot catch it: they build normal-flow DOM and compare against an
-// exhaustive scan of that same DOM, so they stay green while the assumption is
-// false. Revisit this function — pruning has to become per-column — as part of
-// any such change, not after a bug report.
-function collectMarqueeHits(
-  container: HTMLElement,
-  blocks: ArrayLike<HTMLElement>,
-  box: { left: number; top: number; right: number; bottom: number }
-): MeasuredBlock[] {
-  // Binary search for the first block that starts below the marquee's bottom
-  // edge. Every later block starts at least as low, so none of them intersect.
-  let lo = 0
-  let hi = blocks.length
-  while (lo < hi) {
-    const mid = (lo + hi) >> 1
-    if (blocks[mid].getBoundingClientRect().top > box.bottom) hi = mid
-    else lo = mid + 1
-  }
-
-  const hits: MeasuredBlock[] = []
-  let stopIndex = -1
-  for (let i = lo - 1; i >= 0; i -= 1) {
-    const element = blocks[i]
-    const rect = element.getBoundingClientRect()
-    if (rect.bottom < box.top) {
-      // This block ends above the marquee. Every earlier block is either one of
-      // its ancestors or finishes before it starts, so the ancestors are the
-      // only boxes left that can still reach down into the marquee.
-      stopIndex = i
-      break
-    }
-    if (rectsIntersect(rect, box)) hits.push({ element, rect })
-  }
-  hits.reverse()
-
-  if (stopIndex === -1) return hits
-
-  const ancestors: MeasuredBlock[] = []
-  let node = blocks[stopIndex].parentElement
-  while (node && node !== container) {
-    if (node.matches('.bn-block[data-id]')) {
-      const rect = node.getBoundingClientRect()
-      if (rectsIntersect(rect, box)) ancestors.push({ element: node, rect })
-    }
-    node = node.parentElement
-  }
-  // Walked innermost-first; document order wants the outermost ancestor first,
-  // and every ancestor precedes every block the backwards scan collected.
-  ancestors.reverse()
-  return [...ancestors, ...hits]
 }
 
 function getOrderedBlockIds(container: HTMLElement, ids: ReadonlySet<string>): string[] {
@@ -448,7 +364,13 @@ export function useBlockMarqueeSelection({
       // document listeners below, so declining registers nothing at all.
       if (hasSelectableTextAt(event.target)) return
 
-      const origin: OriginPoint = { clientX: event.clientX, clientY: event.clientY }
+      const pressBounds = trigger.getBoundingClientRect()
+      // The press belongs to the note; the moving end belongs to the viewport.
+      const originOffset = {
+        x: event.clientX - pressBounds.left,
+        y: event.clientY - pressBounds.top
+      }
+      const scroller = findMarqueeScroller(trigger)
       let lastMove: OriginPoint = { clientX: event.clientX, clientY: event.clientY }
       let isMarquee = false
       let rafId: number | null = null
@@ -479,9 +401,10 @@ export function useBlockMarqueeSelection({
         }
       }
 
-      const tick = (): void => {
-        rafId = null
+      const measure = (): void => {
         const triggerBounds = trigger.getBoundingClientRect()
+        const originX = triggerBounds.left + originOffset.x
+        const originY = triggerBounds.top + originOffset.y
         const clampedX = Math.max(
           triggerBounds.left,
           Math.min(lastMove.clientX, triggerBounds.right)
@@ -491,10 +414,10 @@ export function useBlockMarqueeSelection({
           Math.min(lastMove.clientY, triggerBounds.bottom)
         )
 
-        const left = Math.min(origin.clientX, clampedX)
-        const right = Math.max(origin.clientX, clampedX)
-        const top = Math.min(origin.clientY, clampedY)
-        const bottom = Math.max(origin.clientY, clampedY)
+        const left = Math.min(originX, clampedX)
+        const right = Math.max(originX, clampedX)
+        const top = Math.min(originY, clampedY)
+        const bottom = Math.max(originY, clampedY)
 
         const blockEls = blockContainer.querySelectorAll<HTMLElement>('.bn-block[data-id]')
         const next = new Set<string>()
@@ -524,6 +447,29 @@ export function useBlockMarqueeSelection({
         })
       }
 
+      function scheduleFrame(): void {
+        if (rafId === null) rafId = requestAnimationFrame(tick)
+      }
+
+      function tick(): void {
+        rafId = null
+        let scrolled = false
+        if (scroller) {
+          const step = marqueeEdgeScrollStep(scroller, lastMove.clientY)
+          if (step !== 0) {
+            const before = scroller.scrollTop
+            scroller.scrollTop = before + step
+            scrolled = scroller.scrollTop !== before
+          }
+        }
+        measure()
+        if (scrolled) scheduleFrame()
+      }
+
+      const onScroll = (): void => {
+        if (isMarquee) scheduleFrame()
+      }
+
       const onMove = (moveEvent: globalThis.MouseEvent): void => {
         lastMove = { clientX: moveEvent.clientX, clientY: moveEvent.clientY }
 
@@ -539,16 +485,14 @@ export function useBlockMarqueeSelection({
           // selected blocks and down-and-right selected text, with nothing on
           // screen to tell the user which they were about to get. Re-introducing
           // any direction test here brings that back (#1441).
-          const dx = moveEvent.clientX - origin.clientX
-          const dy = moveEvent.clientY - origin.clientY
+          const dx = moveEvent.clientX - event.clientX
+          const dy = moveEvent.clientY - event.clientY
           if (Math.hypot(dx, dy) < DRAG_THRESHOLD_PX) return
           promote()
         }
 
         moveEvent.preventDefault()
-        if (rafId === null) {
-          rafId = requestAnimationFrame(tick)
-        }
+        scheduleFrame()
       }
 
       const finalize = (): void => {
@@ -577,19 +521,16 @@ export function useBlockMarqueeSelection({
       const teardown = (): void => {
         document.removeEventListener('mousemove', onMove)
         document.removeEventListener('mouseup', onUp)
+        document.removeEventListener('scroll', onScroll, true)
         cancelRaf()
         teardownDragRef.current = null
       }
 
       function onUp(): void {
-        // A release before the last move's frame ran: measure that move now, or the
-        // selection stops where the previous frame saw the pointer (#3967).
-        if (isMarquee && rafId !== null) {
-          cancelRaf()
-          tick()
-        }
         teardown()
         if (isMarquee) {
+          // Flush a move or scroll that hasn't reached its frame yet, without auto-scrolling.
+          measure()
           finalize()
         }
       }
@@ -597,6 +538,7 @@ export function useBlockMarqueeSelection({
       teardownDragRef.current = teardown
       document.addEventListener('mousemove', onMove)
       document.addEventListener('mouseup', onUp)
+      document.addEventListener('scroll', onScroll, true)
     }
 
     trigger.addEventListener('mousedown', onMouseDown, true)

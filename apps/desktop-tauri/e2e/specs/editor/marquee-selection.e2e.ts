@@ -95,6 +95,66 @@ test('drags a marquee across blocks and highlights them', async ({ page }) => {
   expect(await nativeSelection(page)).toEqual({ ranged: false, text: '' })
 })
 
+async function openScrollableNote(page: Page): Promise<void> {
+  await vaultOpen(page)
+  await openNewNote(page, label('Marquee scroll'), 'seed')
+  await setBlocks(page, paragraphs(Array.from({ length: 120 }, (_, i) => `Paragraph ${i + 1}`)))
+  await expect.poll(() => blockCount(page)).toBeGreaterThanOrEqual(120)
+}
+
+const scrollTop = (page: Page): Promise<number> =>
+  page.evaluate(() => document.querySelector('.marquee-zone')?.parentElement?.scrollTop ?? 0)
+
+test('holding a marquee at the bottom edge scrolls without further pointer movement', async ({
+  page
+}) => {
+  await openScrollableNote(page)
+  const edge = await page.evaluate(() => {
+    const scroller = document.querySelector('.marquee-zone')?.parentElement
+    if (!scroller) throw new Error('No note scroller')
+    return Math.min(scroller.getBoundingClientRect().bottom, window.innerHeight)
+  })
+  const first = await blockBox(page, 0)
+  await page.mouse.move(await marqueeGutterX(page), first.y + 4)
+  await page.mouse.down()
+  const before = await scrollTop(page)
+  await page.mouse.move(first.x + first.width / 2, edge - 8)
+  await expect(page.locator(OVERLAY)).toBeVisible()
+  await expect.poll(() => scrollTop(page)).toBeGreaterThan(before + 48)
+  const advanced = await scrollTop(page)
+  await expect.poll(() => scrollTop(page)).toBeGreaterThan(advanced + 48)
+  await page.mouse.up()
+  await expect(page.locator(OVERLAY)).toHaveCount(0)
+  const released = await scrollTop(page)
+  await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())))
+  expect(await scrollTop(page)).toBe(released)
+})
+
+test('scrolling under a stationary marquee keeps its start in the note', async ({ page }) => {
+  await openScrollableNote(page)
+  await pressAndGlide(page, 0, 4)
+  await expect(page.locator(OVERLAY)).toBeVisible()
+  const before = await page.locator(OVERLAY).boundingBox()
+  if (!before) throw new Error('No marquee bounds before scrolling')
+  const count = await highlightCount(page)
+
+  const moved = await page.evaluate(() => {
+    const scroller = document.querySelector('.marquee-zone')?.parentElement
+    if (!scroller) throw new Error('No note scroller')
+    const start = scroller.scrollTop
+    scroller.scrollTop += 100
+    return scroller.scrollTop - start
+  })
+  expect(moved).toBeGreaterThan(0)
+  await expect.poll(() => highlightCount(page)).toBeGreaterThan(count)
+  const after = await page.locator(OVERLAY).boundingBox()
+  if (!after) throw new Error('No marquee bounds after scrolling')
+  expect(Math.abs(after.y - before.y + moved)).toBeLessThan(1)
+  expect(Math.abs(after.height - before.height - moved)).toBeLessThan(1)
+  await page.mouse.up()
+  await expect(page.locator(OVERLAY)).toHaveCount(0)
+})
+
 test('Escape clears the marquee selection', async ({ page }) => {
   await openLines(page, 'Marquee Escape', ['Alpha line', 'Beta line', 'Gamma line'])
   await marqueeSelect(page, 0, 2)
