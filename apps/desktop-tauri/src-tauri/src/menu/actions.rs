@@ -195,9 +195,8 @@ fn about_dialog(app: &AppHandle<Wry>) {
         let locale = app
             .state::<std::sync::Arc<memry_desktop::locale::LocaleService>>()
             .get();
-        let t = |key: &str, args: &memry_desktop::i18n::Args| {
-            memry_desktop::i18n::t(locale, &format!("menu:{key}"), args)
-        };
+        let t =
+            |key: &str, args: &memry_desktop::i18n::Args| memry_desktop::i18n::t(locale, key, args);
         let mut args = memry_desktop::i18n::Args::new();
         args.insert(
             "version".to_owned(),
@@ -206,11 +205,11 @@ fn about_dialog(app: &AppHandle<Wry>) {
         let none = memry_desktop::i18n::Args::new();
         dialogs::confirm(
             &app,
-            &t("help.about", &none),
+            &t("menu:help.about", &none),
             "MemryNote",
-            &t("help.aboutVersion", &args),
+            &t("menu:help.aboutVersion", &args),
             "OK",
-            &t("window.close", &none),
+            &t("menu:window.close", &none),
         );
     });
 }

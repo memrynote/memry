@@ -101,8 +101,7 @@ pub fn apply(app: &AppHandle<Wry>, force: bool) {
         }
     }
     let locale = app.state::<Arc<LocaleService>>().get();
-    let translate =
-        |key: &str| memry_desktop::i18n::t(locale, &format!("menu:{key}"), &Default::default());
+    let translate = |key: &str| memry_desktop::i18n::t(locale, key, &Default::default());
     let tree = build_menu(&MenuInput {
         platform: platform(),
         overrides: &overrides,

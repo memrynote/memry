@@ -20,6 +20,7 @@ const DEFAULT_SCAN_PATHS = [
   // The Tauri shell's native copy (menus, dialogs, the startup-error window), named by full
   // `ns:key` string literals.
   'apps/desktop-tauri/src-tauri/src',
+  'crates/memry-desktop-kernel/src/shell/menu_spec.rs',
   // The Rust tag schemas' refusals, named the same way (the rest of the crate's literals include
   // test strings such as "settings:false").
   'crates/memry-desktop-kernel/src/tags',

@@ -244,9 +244,9 @@ impl Builder<'_> {
 
     fn about(&self) -> MenuNode {
         if self.input.platform == Platform::Windows {
-            self.action("app.about", "help.about", Action::AboutDialog)
+            self.action("app.about", "menu:help.about", Action::AboutDialog)
         } else {
-            self.role(Role::About, "help.about")
+            self.role(Role::About, "menu:help.about")
         }
     }
 
@@ -255,17 +255,17 @@ impl Builder<'_> {
             "MemryNote",
             vec![
                 self.about(),
-                self.plain("app.checkForUpdates", "app.checkForUpdates"),
+                self.plain("app.checkForUpdates", "menu:app.checkForUpdates"),
                 MenuNode::Separator,
-                self.plain("nav.settings", "app.preferences"),
+                self.plain("nav.settings", "menu:app.preferences"),
                 MenuNode::Separator,
-                self.role(Role::Services, "app.services"),
+                self.role(Role::Services, "menu:app.services"),
                 MenuNode::Separator,
-                self.role(Role::Hide, "app.hide"),
-                self.role(Role::HideOthers, "app.hideOthers"),
-                self.role(Role::ShowAll, "app.unhide"),
+                self.role(Role::Hide, "menu:app.hide"),
+                self.role(Role::HideOthers, "menu:app.hideOthers"),
+                self.role(Role::ShowAll, "menu:app.unhide"),
                 MenuNode::Separator,
-                self.role(Role::Quit, "app.quit"),
+                self.role(Role::Quit, "menu:app.quit"),
             ],
         )
     }
@@ -279,41 +279,41 @@ impl Builder<'_> {
 
     fn file_menu(&self) -> MenuNode {
         let mut items = vec![
-            self.plain("nav.newNote", "file.newNote"),
+            self.plain("nav.newNote", "menu:file.newNote"),
             self.nav_item(
                 "app.navBack",
-                "navigation.back",
+                "menu:navigation.back",
                 "tabs.navBack",
                 Action::NavBack,
             ),
             self.nav_item(
                 "app.navForward",
-                "navigation.forward",
+                "menu:navigation.forward",
                 "tabs.navForward",
                 Action::NavForward,
             ),
-            self.plain("nav.search", "file.openQuickly"),
-            self.plain("nav.commands", "file.commandPalette"),
+            self.plain("nav.search", "menu:file.openQuickly"),
+            self.plain("nav.commands", "menu:file.commandPalette"),
             MenuNode::Separator,
-            self.plain("note.exportPdf", "file.exportPdf"),
+            self.plain("note.exportPdf", "menu:file.exportPdf"),
             MenuNode::Separator,
-            self.cmd_bound("tabs.closeTab", "file.closeTab"),
+            self.cmd_bound("tabs.closeTab", "menu:file.closeTab"),
             // Not the Close Window role: the renderer decides (close the tab, or the window
             // once only Home is left) and closes through the path that flushes first.
-            self.plain("app.closeWindow", "file.close"),
+            self.plain("app.closeWindow", "menu:file.close"),
         ];
         if !self.is_mac() {
             items.push(MenuNode::Separator);
-            items.push(self.plain("nav.settings", "app.preferences"));
+            items.push(self.plain("nav.settings", "menu:app.preferences"));
             items.push(MenuNode::Separator);
             let quit = if self.input.platform == Platform::Windows {
-                "app.exit"
+                "menu:app.exit"
             } else {
-                "app.quit"
+                "menu:app.quit"
             };
             items.push(self.role(Role::Quit, quit));
         }
-        self.submenu("file.label", items)
+        self.submenu("menu:file.label", items)
     }
 
     fn nav_item(&self, id: &str, label_key: &str, binding_id: &str, action: Action) -> MenuNode {
@@ -337,45 +337,49 @@ impl Builder<'_> {
         let mut items = vec![
             // Not the undo and redo roles: those drive the webview's own undo stack, which the
             // editor (Yjs owns history) never fills. These bridge items show the shortcut.
-            self.cmd("editor.undo", "edit.undo", Some("CmdOrCtrl+Z".to_owned())),
-            self.cmd("editor.redo", "edit.redo", Some(redo.to_owned())),
+            self.cmd(
+                "editor.undo",
+                "menu:edit.undo",
+                Some("CmdOrCtrl+Z".to_owned()),
+            ),
+            self.cmd("editor.redo", "menu:edit.redo", Some(redo.to_owned())),
             MenuNode::Separator,
-            self.role(Role::Cut, "edit.cut"),
-            self.role(Role::Copy, "edit.copy"),
-            self.role(Role::Paste, "edit.paste"),
+            self.role(Role::Cut, "menu:edit.cut"),
+            self.role(Role::Copy, "menu:edit.copy"),
+            self.role(Role::Paste, "menu:edit.paste"),
             self.action(
                 "edit.pasteAndMatchStyle",
-                "edit.pasteAndMatchStyle",
+                "menu:edit.pasteAndMatchStyle",
                 Action::PasteAndMatchStyle,
             ),
-            self.action("edit.delete", "edit.delete", Action::Delete),
+            self.action("edit.delete", "menu:edit.delete", Action::Delete),
             self.select_all(),
             MenuNode::Separator,
-            self.plain("note.find", "edit.find"),
+            self.plain("note.find", "menu:edit.find"),
         ];
         if self.is_mac() {
             items.push(MenuNode::Separator);
             items.push(self.submenu(
-                "edit.speech",
+                "menu:edit.speech",
                 vec![
                     self.action(
                         "edit.startSpeaking",
-                        "edit.startSpeaking",
+                        "menu:edit.startSpeaking",
                         Action::StartSpeaking,
                     ),
                     self.action(
                         "edit.stopSpeaking",
-                        "edit.stopSpeaking",
+                        "menu:edit.stopSpeaking",
                         Action::StopSpeaking,
                     ),
                 ],
             ));
         }
-        self.submenu("edit.label", items)
+        self.submenu("menu:edit.label", items)
     }
 
     fn select_all(&self) -> MenuNode {
-        let label = self.t("edit.selectAll");
+        let label = self.t("menu:edit.selectAll");
         // Linux's shell action brings its own shortcut.
         let label = if self.input.platform == Platform::Windows {
             format!("{label}\tCtrl+A")
@@ -387,111 +391,113 @@ impl Builder<'_> {
 
     fn insert_menu(&self) -> MenuNode {
         self.submenu(
-            "insert.label",
+            "menu:insert.label",
             vec![
-                self.plain("editor.insertCodeBlock", "insert.codeBlock"),
-                self.plain("editor.insertTable", "insert.table"),
+                self.plain("editor.insertCodeBlock", "menu:insert.codeBlock"),
+                self.plain("editor.insertTable", "menu:insert.table"),
                 MenuNode::Separator,
-                self.plain("editor.insertBulletList", "insert.bulletList"),
-                self.plain("editor.insertNumberedList", "insert.numberedList"),
-                self.plain("editor.insertTaskList", "insert.taskList"),
+                self.plain("editor.insertBulletList", "menu:insert.bulletList"),
+                self.plain("editor.insertNumberedList", "menu:insert.numberedList"),
+                self.plain("editor.insertTaskList", "menu:insert.taskList"),
                 MenuNode::Separator,
-                self.plain("editor.insertAttachment", "insert.attachment"),
+                self.plain("editor.insertAttachment", "menu:insert.attachment"),
             ],
         )
     }
 
     fn format_menu(&self) -> MenuNode {
-        let heading =
-            |n: u8| self.plain(&format!("editor.heading{n}"), &format!("format.heading{n}"));
         self.submenu(
-            "format.label",
+            "menu:format.label",
             vec![
-                heading(1),
-                heading(2),
-                heading(3),
-                heading(4),
-                heading(5),
-                heading(6),
-                self.plain("editor.body", "format.body"),
+                self.plain("editor.heading1", "menu:format.heading1"),
+                self.plain("editor.heading2", "menu:format.heading2"),
+                self.plain("editor.heading3", "menu:format.heading3"),
+                self.plain("editor.heading4", "menu:format.heading4"),
+                self.plain("editor.heading5", "menu:format.heading5"),
+                self.plain("editor.heading6", "menu:format.heading6"),
+                self.plain("editor.body", "menu:format.body"),
                 MenuNode::Separator,
-                self.plain("editor.bold", "format.bold"),
-                self.plain("editor.italic", "format.italic"),
-                self.plain("editor.code", "format.code"),
-                self.plain("editor.highlight", "format.highlight"),
-                self.plain("editor.strikethrough", "format.strikethrough"),
+                self.plain("editor.bold", "menu:format.bold"),
+                self.plain("editor.italic", "menu:format.italic"),
+                self.plain("editor.code", "menu:format.code"),
+                self.plain("editor.highlight", "menu:format.highlight"),
+                self.plain("editor.strikethrough", "menu:format.strikethrough"),
             ],
         )
     }
 
     fn view_menu(&self) -> MenuNode {
-        let mut items = vec![self.action("view.reload", "view.reload", Action::Reload)];
+        let mut items = vec![self.action("view.reload", "menu:view.reload", Action::Reload)];
         if self.input.devtools {
             items.push(self.action(
                 "view.toggleDevTools",
-                "view.toggleDevTools",
+                "menu:view.toggleDevTools",
                 Action::ToggleDevTools,
             ));
         }
         items.extend([
             MenuNode::Separator,
-            self.cmd_bound("view.actualSize", "view.actualSize"),
-            self.cmd_bound("view.zoomIn", "view.zoomIn"),
-            self.cmd_bound("view.zoomOut", "view.zoomOut"),
+            self.cmd_bound("view.actualSize", "menu:view.actualSize"),
+            self.cmd_bound("view.zoomIn", "menu:view.zoomIn"),
+            self.cmd_bound("view.zoomOut", "menu:view.zoomOut"),
             MenuNode::Separator,
-            self.role(Role::Fullscreen, "view.toggleFullscreen"),
+            self.role(Role::Fullscreen, "menu:view.toggleFullscreen"),
             MenuNode::Separator,
-            self.plain("view.toggleSidebar", "view.toggleSidebar"),
-            self.cmd_bound("view.toggleDayPanel", "view.toggleDayPanel"),
+            self.plain("view.toggleSidebar", "menu:view.toggleSidebar"),
+            self.cmd_bound("view.toggleDayPanel", "menu:view.toggleDayPanel"),
             MenuNode::Separator,
             self.submenu(
-                "view.theme",
+                "menu:view.theme",
                 vec![
-                    self.plain("view.themeLight", "view.themeLight"),
-                    self.plain("view.themeDark", "view.themeDark"),
-                    self.plain("view.themeWhite", "view.themeWhite"),
-                    self.plain("view.themeSystem", "view.themeSystem"),
+                    self.plain("view.themeLight", "menu:view.themeLight"),
+                    self.plain("view.themeDark", "menu:view.themeDark"),
+                    self.plain("view.themeWhite", "menu:view.themeWhite"),
+                    self.plain("view.themeSystem", "menu:view.themeSystem"),
                 ],
             ),
         ]);
-        self.submenu("view.label", items)
+        self.submenu("menu:view.label", items)
     }
 
     fn window_menu(&self) -> MenuNode {
         let mut items = vec![
-            self.role(Role::Minimize, "window.minimize"),
-            self.action("window.zoom", "window.zoom", Action::ZoomWindow),
+            self.role(Role::Minimize, "menu:window.minimize"),
+            self.action("window.zoom", "menu:window.zoom", Action::ZoomWindow),
         ];
         if self.is_mac() {
             items.push(MenuNode::Separator);
-            items.push(self.role(Role::BringAllToFront, "window.front"));
+            items.push(self.role(Role::BringAllToFront, "menu:window.front"));
         } else {
-            items.push(self.role(Role::CloseWindow, "window.close"));
+            items.push(self.role(Role::CloseWindow, "menu:window.close"));
         }
-        self.submenu("window.label", items)
+        self.submenu("menu:window.label", items)
     }
 
     fn help_menu(&self) -> MenuNode {
         let mut items = Vec::new();
         if !self.is_mac() {
             items.push(self.about());
-            items.push(self.plain("app.checkForUpdates", "app.checkForUpdates"));
+            items.push(self.plain("app.checkForUpdates", "menu:app.checkForUpdates"));
             items.push(MenuNode::Separator);
         }
         items.push(MenuNode::Action {
             id: "help.documentation".to_owned(),
-            label: self.t("help.documentation"),
+            label: self.t("menu:help.documentation"),
             // F1 opens the docs from the shell, so no editor key is taken from the page.
             accelerator: Some("F1".to_owned()),
             action: Action::OpenUrl(DOCS_URL.to_owned()),
         });
-        items.push(self.plain("view.shortcuts", "help.shortcuts"));
-        items.push(self.action("help.showLogs", "help.showLogs", Action::ShowLogs));
+        items.push(self.plain("view.shortcuts", "menu:help.shortcuts"));
+        items.push(self.action("help.showLogs", "menu:help.showLogs", Action::ShowLogs));
         items.push(MenuNode::Separator);
-        items.push(self.open_url("help.joinDiscord", "help.joinDiscord", DISCORD_URL));
-        items.push(self.open_url("help.followOnX", "help.followOnX", X_URL));
-        items.push(self.open_url("help.redditCommunity", "help.redditCommunity", REDDIT_URL));
-        self.submenu("help.label", items)
+        items.push(self.open_url("help.joinDiscord", "menu:help.joinDiscord", DISCORD_URL));
+        items.push(self.open_url("help.followOnX", "menu:help.followOnX", X_URL));
+        items.push(self.open_url(
+            "help.redditCommunity",
+            "menu:help.redditCommunity",
+            REDDIT_URL,
+        ));
+        self.submenu("menu:help.label", items)
     }
 }
 
