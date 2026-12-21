@@ -407,3 +407,62 @@ it('the EventKit helper entitlements grant calendars and nothing else', () => {
   )
   assert.equal([...plist.matchAll(/<key>/g)].length, 1)
 })
+
+describe(
+  'stage-squirrel-relaunch-shim.sh',
+  { skip: process.platform !== 'darwin' && 'needs xcrun clang' },
+  () => {
+    for (const [triple, arch] of [
+      ['aarch64-apple-darwin', 'arm64'],
+      ['x86_64-apple-darwin', 'x86_64']
+    ]) {
+      it(`builds a valid ${arch} Squirrel.framework relaunch shim`, () =>
+        inTemp((dir) => {
+          const app = path.join(dir, 'MemryNote.app')
+          mkdirSync(path.join(app, 'Contents/MacOS'), { recursive: true })
+          const result = run('stage-squirrel-relaunch-shim.sh', [app, triple])
+          assert.equal(result.status, 0, result.stderr)
+
+          const fw = path.join(app, 'Contents/Frameworks/Squirrel.framework')
+          const shipit = path.join(fw, 'Resources/ShipIt')
+          assert.ok(lstatSync(path.join(fw, 'Resources')).isSymbolicLink())
+          assert.equal(readlinkSync(path.join(fw, 'Resources')), 'Versions/Current/Resources')
+          assert.ok(lstatSync(path.join(fw, 'Versions/Current')).isSymbolicLink())
+          assert.equal(readlinkSync(path.join(fw, 'Versions/Current')), 'A')
+          assert.ok(existsSync(shipit))
+
+          const lipo = spawnSync('lipo', ['-archs', shipit], { encoding: 'utf8' })
+          assert.equal(lipo.status, 0, lipo.stderr)
+          assert.equal(lipo.stdout.trim(), arch)
+        }))
+    }
+
+    it('exits 0 on non-launch args and 1 when the target bundle is missing', () =>
+      inTemp((dir) => {
+        const app = path.join(dir, 'MemryNote.app')
+        mkdirSync(path.join(app, 'Contents/MacOS'), { recursive: true })
+        const hostTriple = process.arch === 'arm64' ? 'aarch64-apple-darwin' : 'x86_64-apple-darwin'
+        const staged = run('stage-squirrel-relaunch-shim.sh', [app, hostTriple])
+        assert.equal(staged.status, 0, staged.stderr)
+
+        const shipit = path.join(app, 'Contents/Frameworks/Squirrel.framework/Resources/ShipIt')
+        const ignored = spawnSync(shipit, ['com.memrynote.memry.ShipIt', '/tmp/ignored'], {
+          encoding: 'utf8'
+        })
+        assert.equal(ignored.status, 0, ignored.stderr)
+
+        const missing = spawnSync(shipit, ['___launch___', path.join(dir, 'Missing.app')], {
+          encoding: 'utf8'
+        })
+        assert.equal(missing.status, 1, missing.stderr)
+      }))
+
+    it('refuses an unknown target triple', () =>
+      inTemp((dir) => {
+        const app = path.join(dir, 'MemryNote.app')
+        mkdirSync(path.join(app, 'Contents'), { recursive: true })
+        const result = run('stage-squirrel-relaunch-shim.sh', [app, 'universal-apple-darwin'])
+        assert.equal(result.status, 2)
+      }))
+  }
+)
