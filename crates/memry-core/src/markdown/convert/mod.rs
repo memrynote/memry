@@ -69,4 +69,5 @@ pub struct Env<'a> {
     pub callout_types: &'a CalloutTypes,
     pub embeds: &'a dyn EmbedResolver,
     pub ids: &'a dyn IdSource,
+    pub(crate) project_table_order: bool,
 }

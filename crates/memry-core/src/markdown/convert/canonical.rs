@@ -2,10 +2,12 @@
 //! (`blocknote-converter.ts`): the document re-derived into house-style
 //! markdown, nothing of the source kept.
 
+use std::collections::HashSet;
+
 use serde_json::Value as Json;
 use yrs::updates::decoder::Decode as _;
 use yrs::{
-    Doc, OffsetKind, Options, ReadTxn, StateVector, Transact as _, Update, XmlFragment,
+    Doc, OffsetKind, Options, ReadTxn, StateVector, Transact as _, Update, Xml as _, XmlFragment,
     XmlFragmentRef, XmlOut,
 };
 
@@ -15,13 +17,13 @@ use super::seed::{SeedEnv, prepare_fragment_seed};
 use super::serialize::BlockNoteSerializer;
 use super::{Env, apply};
 use crate::crdt::registry::OFFSET_KIND;
+use crate::crdt::table_order;
 use crate::markdown::bn::dom_parser::ParseError;
-use crate::markdown::bn::node_to_block::node_to_block;
+use crate::markdown::bn::node_to_block::node_to_block_with_projected_tables;
 use crate::markdown::pm::{Node, Schema};
-use crate::markdown::schema::callout_types::CalloutTypes;
 use crate::markdown::shared::link_references::restore_link_references;
 use crate::markdown::shared::stale_mask_tokens::drop_stale_mask_tokens_in;
-use crate::markdown::yxml::read_fragment;
+use crate::markdown::yxml::{read_fragment, read_fragment_with_table_order};
 
 /// The `prosemirror` fragment every note body lives in.
 pub const BODY_FRAGMENT: &str = "prosemirror";
@@ -105,11 +107,19 @@ pub const TOO_DEEP: &str = "<nesting too deep>";
 
 /// `docToBlocks`: the children of the document's first child, each a bnBlock.
 pub fn doc_to_blocks(schema: &Schema, root: &Node) -> Result<Vec<Json>, ParseError> {
+    doc_to_blocks_with_projected_tables(schema, root, &HashSet::new())
+}
+
+fn doc_to_blocks_with_projected_tables(
+    schema: &Schema,
+    root: &Node,
+    projected: &HashSet<String>,
+) -> Result<Vec<Json>, ParseError> {
     match root.children().first() {
         Some(first) => first
             .children()
             .iter()
-            .map(|child| node_to_block(schema, child))
+            .map(|child| node_to_block_with_projected_tables(schema, child, projected))
             .collect(),
         None => Ok(Vec::new()),
     }
@@ -120,6 +130,43 @@ pub fn y_fragment_to_blocks<T: ReadTxn>(txn: &T, fragment: &XmlFragmentRef) -> O
     let schema = Schema::memry();
     let read = read_fragment(schema, txn, fragment).ok()?;
     doc_to_blocks(schema, &read.doc).ok()
+}
+
+pub(super) fn blocks_for_markdown<T: ReadTxn>(
+    txn: &T,
+    fragment: &XmlFragmentRef,
+    project_table_order: bool,
+) -> Option<Vec<Json>> {
+    if !project_table_order || txn.get_map(table_order::ROOT).is_none() {
+        return y_fragment_to_blocks(txn, fragment);
+    }
+    let projected: HashSet<_> = fragment
+        .successors(txn)
+        .filter_map(|child| {
+            let XmlOut::Element(container) = child else {
+                return None;
+            };
+            if container.tag().as_ref() != "blockContainer" {
+                return None;
+            }
+            let has_order = container.children(txn).any(|child| match child {
+                XmlOut::Element(table) if table.tag().as_ref() == "table" => {
+                    table_order::read(&table, txn).is_some()
+                }
+                _ => false,
+            });
+            has_order
+                .then(|| {
+                    container
+                        .get_attribute(txn, "id")
+                        .map(|id| id.to_string(txn))
+                })
+                .flatten()
+        })
+        .collect();
+    let schema = Schema::memry();
+    let read = read_fragment_with_table_order(schema, txn, fragment, true).ok()?;
+    doc_to_blocks_with_projected_tables(schema, &read.doc, &projected).ok()
 }
 
 /// True when the fragment holds at least one block, at any depth. Reads only.
@@ -137,7 +184,7 @@ fn holds_block_container<F: XmlFragment, T: ReadTxn>(node: &F, txn: &T) -> bool 
 pub fn serialize_canonical<T: ReadTxn>(
     txn: &T,
     fragment: &str,
-    callout_types: &CalloutTypes,
+    env: &Env,
     prepare: Option<&mut dyn FnMut(&Utf16Copy)>,
 ) -> Option<String> {
     // y-prosemirror deletes any element it cannot build. This port never does, so
@@ -146,7 +193,7 @@ pub fn serialize_canonical<T: ReadTxn>(
     // UTF-16 offsets change nothing it sees).
     let live = txn.get_xml_fragment(fragment).filter(|_| prepare.is_none());
     let mut blocks = match live {
-        Some(frag) => y_fragment_to_blocks(txn, &frag)?,
+        Some(frag) => blocks_for_markdown(txn, &frag, env.project_table_order)?,
         None => {
             let snapshot = detach(txn)?;
             if let Some(prepare) = prepare {
@@ -154,7 +201,7 @@ pub fn serialize_canonical<T: ReadTxn>(
             }
             let frag = snapshot.get_or_insert_xml_fragment(fragment);
             let snap_txn = snapshot.transact();
-            y_fragment_to_blocks(&snap_txn, &frag)?
+            blocks_for_markdown(&snap_txn, &frag, env.project_table_order)?
         }
     };
     // A token an older build left in a string of the document is no use to this
@@ -170,7 +217,7 @@ pub fn serialize_canonical<T: ReadTxn>(
             .is_some_and(|original| holds_block_container(&original, txn));
         return if held { None } else { Some(String::new()) };
     }
-    let body = blocks_to_markdown_preserving(&blocks, callout_types).ok()?;
+    let body = blocks_to_markdown_preserving(&blocks, env.callout_types).ok()?;
     let (definitions, usages) = read_link_references(txn);
     Some(restore_link_references(&body, &definitions, &usages))
 }
@@ -207,7 +254,7 @@ pub fn canonical_markdown(
         }
     }
     let txn = scratch.transact();
-    serialize_canonical(&txn, BODY_FRAGMENT, env.callout_types, None)
+    serialize_canonical(&txn, BODY_FRAGMENT, env, None)
 }
 
 /// `findUnrepresentableNodes`: node names in the fragment the schema cannot

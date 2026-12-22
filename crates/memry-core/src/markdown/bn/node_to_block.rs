@@ -5,9 +5,12 @@
 //! `id` dropped, object keys sorted, `null` object entries omitted. Block
 //! ids are never part of a comparison (they are random in the TypeScript).
 
+use std::collections::HashSet;
+
 use serde_json::{Map, Value as Json, json};
 
 use super::dom_parser::ParseError;
+use crate::markdown::convert::serialize::PROJECTED_TABLE_HEADER;
 use crate::markdown::pm::model::any_to_json;
 use crate::markdown::pm::{Mark, Node, Schema};
 
@@ -304,6 +307,14 @@ fn content_kind(schema: &Schema, content_node: &Node) -> &'static str {
 
 /// `nodeToBlock(node, doc)`: `node` is a `bnBlock` (a `blockContainer`, `column` or `columnList`).
 pub fn node_to_block(schema: &Schema, node: &Node) -> Result<Json, ParseError> {
+    node_to_block_with_projected_tables(schema, node, &HashSet::new())
+}
+
+pub(crate) fn node_to_block_with_projected_tables(
+    schema: &Schema,
+    node: &Node,
+    projected: &HashSet<String>,
+) -> Result<Json, ParseError> {
     let ty = schema.node_ty(node.ty);
     if !ty.is_in_group("bnBlock") {
         return Err(ParseError::Js("node should be a bnBlock"));
@@ -343,7 +354,9 @@ pub fn node_to_block(schema: &Schema, node: &Node) -> Result<Json, ParseError> {
     let mut children = Vec::new();
     if let Some(container) = child_container {
         for child in container.children() {
-            children.push(node_to_block(schema, child)?);
+            children.push(node_to_block_with_projected_tables(
+                schema, child, projected,
+            )?);
         }
     }
     let content = match content_node {
@@ -362,7 +375,16 @@ pub fn node_to_block(schema: &Schema, node: &Node) -> Result<Json, ParseError> {
             _ => Json::Null,
         },
     };
-    Ok(json!({"type": block_type, "props": props, "content": content, "children": children}))
+    let mut block =
+        json!({"type": block_type, "props": props, "content": content, "children": children});
+    if block_type == "table"
+        && node.attrs.iter().any(|(name, value)| {
+            name == "id" && matches!(value, yrs::Any::String(id) if projected.contains(id.as_ref()))
+        })
+    {
+        block[PROJECTED_TABLE_HEADER] = Json::Bool(true);
+    }
+    Ok(block)
 }
 
 /// A prop value. `NaN` is not dropped like `null` (the TypeScript drops `null`

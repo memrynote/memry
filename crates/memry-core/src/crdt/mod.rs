@@ -43,6 +43,8 @@ pub(crate) mod resident;
 pub mod snapshot_batch;
 pub mod snapshot_cadence;
 pub mod snapshots;
+#[cfg(feature = "markdown")]
+pub(crate) mod table_order;
 pub mod text_extract;
 pub mod update_log;
 

@@ -7,6 +7,7 @@ use super::inline::{inline_content_nodes, pm_fragment};
 use super::{Ret, err, truthy};
 use crate::markdown::bn::dom::{Dom, NodeId};
 use crate::markdown::convert::ConvertError;
+use crate::markdown::convert::serialize::PROJECTED_TABLE_HEADER;
 use crate::markdown::frontmatter::js::number_to_string;
 
 fn is_partial_cell(cell: &Json) -> bool {
@@ -101,6 +102,9 @@ pub(super) fn rows(dom: &mut Dom, content: &Json) -> Result<Vec<NodeId>, Convert
 /// The table block: `<table><colgroup>…</colgroup>` with the rows after it.
 pub(super) fn table_dom(dom: &mut Dom, block: &Json) -> Result<Ret, ConvertError> {
     let table = dom.create_element("table");
+    if block.get(PROJECTED_TABLE_HEADER) == Some(&Json::Bool(true)) {
+        dom.set_attr(table, PROJECTED_TABLE_HEADER, "");
+    }
     let colgroup = dom.create_element("colgroup");
     let first_row = block
         .get("content")

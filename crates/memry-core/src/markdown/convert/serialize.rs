@@ -18,6 +18,9 @@ use crate::markdown::shared::inline_colors::{
 };
 use crate::markdown::shared::plain_checkbox::with_plain_checkbox_markers;
 
+// Transient serializer annotation, never part of the block or CRDT contract.
+pub(crate) const PROJECTED_TABLE_HEADER: &str = "data-memry-projected-table-header";
+
 /// Not the vault write path: it serializes one flat run of blocks. The walk that
 /// owns toggles, structured quotes, callouts with children, columns, task
 /// blocks, nesting markers and blank-line gaps (`blocksToMarkdownPreserving`)

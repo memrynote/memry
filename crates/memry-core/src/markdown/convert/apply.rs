@@ -80,7 +80,7 @@ fn apply_built_seed(
 /// nothing when the source already is house style, or when doc plus source
 /// would not fit the snapshot budget.
 pub fn record_markdown_source(env: &Env, txn: &mut TransactionMut, source: &str, fragment: &str) {
-    let canonical = serialize_canonical(&*txn, fragment, env.callout_types, None);
+    let canonical = serialize_canonical(&*txn, fragment, env, None);
     if canonical.as_deref().is_none_or(|c| c == source) {
         write_markdown_source(txn, None);
         return;
