@@ -103,7 +103,7 @@ pub use links::LinkChanges;
 #[doc(hidden)]
 pub use literal_links::steps as literal_link_steps;
 
-pub(crate) use body_cache::body_version;
+pub(crate) use body_cache::{body_document, body_version, crdt_failed};
 pub use filter::{ModifiedRange, SearchFilter, SearchType};
 pub use inbox::{INBOX_RANK, INBOX_WATERMARK_KEY};
 #[cfg(feature = "markdown")]

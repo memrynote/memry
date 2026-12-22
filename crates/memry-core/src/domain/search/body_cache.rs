@@ -79,7 +79,7 @@ pub(super) fn body_text(
 /// `None` when the log holds nothing for it, which is a note whose body has
 /// not arrived rather than an empty one — the two are different and only the
 /// first can still change.
-pub(super) fn body_document(
+pub(crate) fn body_document(
     data: &Connection,
     doc_id: &str,
 ) -> Result<Option<Arc<Document>>, StorageError> {
@@ -129,7 +129,7 @@ pub(crate) fn body_version(data: &Connection, doc_id: &str) -> Result<i64, Stora
     Ok(i64::from_be_bytes(first) & i64::MAX)
 }
 
-pub(super) fn crdt_failed(doc_id: &str, error: CrdtError) -> StorageError {
+pub(crate) fn crdt_failed(doc_id: &str, error: CrdtError) -> StorageError {
     StorageError::Failed {
         what: format!("body of {doc_id} could not be read for indexing: {error}"),
     }
