@@ -176,9 +176,15 @@ for (const interruption of ['window blur', 'Escape'] as const) {
 
 test('scrolling under a stationary marquee keeps its start in the note', async ({ page }) => {
   await openScrollableNote(page)
-  await pressAndGlide(page, 0, 4)
-  await expect(page.locator(OVERLAY)).toBeVisible()
-  const before = await page.locator(OVERLAY).boundingBox()
+  const first = await blockBox(page, 0)
+  const last = await blockBox(page, 4)
+  await page.mouse.move(await marqueeGutterX(page), first.y + 4)
+  await page.mouse.down()
+  // One move: an earlier glide frame can already have a visible overlay.
+  await page.mouse.move(first.x + first.width / 2, last.y + last.height - 4)
+  const overlay = page.locator(OVERLAY)
+  await expect(overlay).toBeVisible()
+  const before = await overlay.boundingBox()
   if (!before) throw new Error('No marquee bounds before scrolling')
   const count = await highlightCount(page)
 
@@ -191,10 +197,16 @@ test('scrolling under a stationary marquee keeps its start in the note', async (
   })
   expect(moved).toBeGreaterThan(0)
   await expect.poll(() => highlightCount(page)).toBeGreaterThan(count)
-  const after = await page.locator(OVERLAY).boundingBox()
-  if (!after) throw new Error('No marquee bounds after scrolling')
-  expect(Math.abs(after.y - before.y + moved)).toBeLessThan(1)
-  expect(Math.abs(after.height - before.height - moved)).toBeLessThan(1)
+  await expect
+    .poll(async () => {
+      const after = await overlay.boundingBox()
+      return (
+        after !== null &&
+        Math.abs(after.y - before.y + moved) < 1 &&
+        Math.abs(after.height - before.height - moved) < 1
+      )
+    })
+    .toBe(true)
   await page.mouse.up()
   await expect(page.locator(OVERLAY)).toHaveCount(0)
 })
