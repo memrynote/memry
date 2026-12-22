@@ -259,23 +259,34 @@ pub fn take_file_cover(
     device_id: &str,
     now_ms: i64,
 ) -> Result<bool, StorageError> {
+    let tx = nested_tx::begin(conn).map_err(failed)?;
+    // A journal day owns its file and never writes a `note` record (#5731, #6766).
+    if crate::domain::journal::date_of(&tx, note_id)?.is_some() {
+        return Ok(false);
+    }
     let live =
-        sync_items::load(conn, ITEM_TYPE, note_id)?.is_some_and(|row| row.deleted_at.is_none());
+        sync_items::load(&tx, ITEM_TYPE, note_id)?.is_some_and(|row| row.deleted_at.is_none());
     if !live {
         return Ok(false);
     }
-    let payload = crate::domain::note_meta::note_payload(conn, note_id)?.unwrap_or_default();
+    let payload = crate::domain::note_meta::note_payload(&tx, note_id)?.unwrap_or_default();
     let held = |key: &str| payload.get(key).filter(|value| !value.is_null());
-    let changes = match cover {
-        Some(cover) if held("cover") == Some(&Value::Object(cover.clone())) => return Ok(true),
-        Some(cover) => vec![("cover", Change::Set(Value::Object(cover)))],
-        None if held("cover").is_none() && held("coverImage").is_none() => return Ok(true),
-        None => vec![
+    let changes = match &cover {
+        Some(cover) if held("cover") == Some(&Value::Object(cover.clone())) => None,
+        Some(cover) => Some(vec![("cover", Change::Set(Value::Object(cover.clone())))]),
+        None if held("cover").is_none() && held("coverImage").is_none() => None,
+        None => Some(vec![
             ("cover", Change::Set(Value::Null)),
             ("coverImage", Change::Set(Value::Null)),
-        ],
+        ]),
     };
-    edit(conn, ITEM_TYPE, note_id, changes, device_id, now_ms)?;
+    if let Some(changes) = changes {
+        edit_in(&tx, ITEM_TYPE, note_id, changes, device_id, now_ms)?;
+        outbox::enqueue(&tx, &outbox::Change::upsert(ITEM_TYPE, note_id), now_ms)?;
+    }
+    #[cfg(feature = "markdown")]
+    super::file_cover::written(&tx, note_id, cover.as_ref())?;
+    tx.commit().map_err(failed)?;
     Ok(true)
 }
 

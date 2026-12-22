@@ -397,6 +397,37 @@ impl NoteFiles {
             .call_blocking(move |conn| properties::file_written(conn, &id, values))
     }
 
+    /// The write-back wrote the note's file with `cover` (`None` for no cover)
+    /// ([`crate::domain::notes::file_cover::written`]).
+    #[cfg(feature = "markdown")]
+    pub fn file_cover_written(
+        &self,
+        id: &str,
+        cover: Option<Map<String, Value>>,
+    ) -> Result<(), StorageError> {
+        let id = id.to_owned();
+        self.db.call_blocking(move |conn| {
+            crate::domain::notes::file_cover::written(conn, &id, cover.as_ref())
+        })
+    }
+
+    /// The write-back wrote a journal day's file holding `tags`
+    /// ([`crate::domain::notes::file_tags::seen`]).
+    #[cfg(feature = "markdown")]
+    pub fn file_tags_seen(&self, id: &str, tags: &[String]) -> Result<(), StorageError> {
+        let id = id.to_owned();
+        let tags = tags.to_vec();
+        self.db
+            .call_blocking(move |conn| crate::domain::notes::file_tags::seen(conn, &id, &tags))
+    }
+
+    /// Whether a pending task-status projection intent exists for `id`.
+    pub fn has_task_status_intent(&self, id: &str) -> Result<bool, StorageError> {
+        let id = id.to_owned();
+        self.db
+            .read_blocking(move |conn| file_debt::has_intent(conn, &id))
+    }
+
     /// Whether a day's file must wait to be named ([`note_files::days_wait`]).
     #[cfg(feature = "markdown")]
     pub fn days_wait(&self) -> Result<bool, StorageError> {

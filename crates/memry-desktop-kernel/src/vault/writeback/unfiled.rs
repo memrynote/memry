@@ -23,8 +23,12 @@
 //!   reconcile after the walk lists every unfiled note again.
 
 use memry_core::domain::note_files::{StampMark, Unfiled};
-use memry_core::markdown::frontmatter::{YamlMap, YamlValue, json_to_yaml, write_markdown_note};
-use memry_core::markdown::shared::cover_image::{COVER_FRONTMATTER_KEY, cover_frontmatter};
+use memry_core::markdown::frontmatter::{
+    YamlMap, YamlValue, gray_matter_data, json_to_yaml, write_markdown_note,
+};
+use memry_core::markdown::shared::cover_image::{
+    COVER_FRONTMATTER_KEY, cover_frontmatter, cover_sync,
+};
 
 use super::output::{Over, output_over};
 use super::{Keep, Outcome, Pass};
@@ -32,7 +36,7 @@ use crate::journal::write::{day_file, day_frontmatter};
 use crate::journal::{day_path_in, is_reserved_day_key};
 use crate::notes::create::{free_path, remove_row};
 use crate::notes::error::NotesError;
-use crate::notes::frontmatter::{is_reserved_key, new_file_frontmatter};
+use crate::notes::frontmatter::{cover_fields, is_reserved_key, new_file_frontmatter};
 use crate::sync::attachments::place_after_write;
 use crate::vault::config::read_vault_config_strict;
 use crate::vault::consumer::rows::{Lane, RowStat};
@@ -111,6 +115,31 @@ impl Pass {
             // A row with no hash beside the file: the next open walk reads the file, which is
             // the body's text, and records its hash.
             return Outcome::Failed(format!("the file was written, its row was not: {error}"));
+        }
+        self.wrote_pulled(note_id, &unfiled, None);
+        if unfiled.date.is_some() {
+            if let Err(error) = lane.files().file_tags_seen(note_id, &unfiled.tags) {
+                tracing::warn!(
+                    scope = "vault_writeback",
+                    note_id,
+                    "the day's tag baseline did not move: {error}"
+                );
+            }
+        } else {
+            let written_cover = memry_core::markdown::frontmatter::split_frontmatter_block(&output)
+                .block
+                .and_then(|block| gray_matter_data(block).ok())
+                .and_then(|yaml| match yaml {
+                    YamlValue::Map(map) => cover_sync(&cover_fields(&map)),
+                    _ => None,
+                });
+            if let Err(error) = lane.files().file_cover_written(note_id, written_cover) {
+                tracing::warn!(
+                    scope = "vault_writeback",
+                    note_id,
+                    "the file's cover baseline did not move: {error}"
+                );
+            }
         }
         lane.publish(Applied::Added {
             note_id: note_id.to_owned(),

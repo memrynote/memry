@@ -459,6 +459,15 @@ impl Pass {
                 (name, value)
             });
             self.wrote_pulled(note_id, record, preserve);
+            if record.date.is_some()
+                && let Err(error) = lane.files().file_tags_seen(note_id, &record.tags)
+            {
+                tracing::warn!(
+                    scope = "vault_writeback",
+                    note_id,
+                    "the day's tag baseline did not move: {error}"
+                );
+            }
         }
         // A sync update can land in the record while a file is written. This acknowledgement
         // never mirrors the status and only pays the exact generation/value that landed.

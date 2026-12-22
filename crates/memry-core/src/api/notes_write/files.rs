@@ -5,6 +5,7 @@
 use super::{NotesWriter, now_ms};
 use crate::api::errors::StorageError;
 use crate::crdt::errors::CrdtError;
+use crate::domain::notes;
 use crate::domain::notes::app_move::{self, AppMoved, BeginError, FolderRecorded, Placement};
 use crate::domain::notes::binary_files::{self, BinaryFile};
 use crate::domain::notes::file_tags;
@@ -16,14 +17,11 @@ use crate::domain::notes::journal_change::{self, JournalChangeRecorded, PendingJ
 use crate::domain::notes::journal_day::{self, FileDay};
 use crate::domain::notes::large_file;
 use crate::domain::notes::new_files::{self, NewFileNote};
-use crate::domain::notes::{self, NewNote};
-use crate::domain::projects;
 use crate::domain::properties;
 use crate::domain::{folders, journal, note_status};
 use crate::markdown::convert::EmbedResolver;
 use crate::markdown::convert::api::Converter;
 use crate::storage::repositories::schema::Object;
-use crate::sync::outbox;
 
 impl NotesWriter {
     /// Creates a note the app is about to write a file for, with the file's frontmatter tags,
@@ -65,35 +63,7 @@ impl NotesWriter {
         emoji: Option<&str>,
         dates: Option<(i64, i64)>,
     ) -> Result<String, StorageError> {
-        let device_id = self.device_id.clone();
-        let note = NewNote {
-            id: &id,
-            title,
-            folder_path,
-            content: "",
-            tags,
-            properties,
-            emoji,
-        };
-        let now = now_ms();
-        self.db.call_blocking(|conn| {
-            let dates = dates.unwrap_or((now, now));
-            let change = outbox::Change::upsert(notes::ITEM_TYPE, &id);
-            outbox::commit(conn, &change, now, |tx| {
-                notes::create_dated_in(tx, &note, Some(&[]), &device_id, now, dates)?;
-                // A `project` property is the note's membership, as a found file's is
-                // (`new_files::create_new`) and desktop's projector derives it on create.
-                let key = projects::PROJECT_PROPERTY_KEY;
-                let names = projects::project_names(properties.and_then(|values| values.get(key)));
-                if !names.is_empty() {
-                    projects::sync_links_from_property(tx, &id, &names, &device_id, now)?;
-                }
-                Ok(())
-            })?
-            .acknowledge();
-            Ok(())
-        })?;
-        Ok(id)
+        self.create_with_id_and_color(id, title, folder_path, tags, properties, emoji, None, dates)
     }
 
     /// Whether a note may be the file of this title and folder: [`Self::adopt_file`]

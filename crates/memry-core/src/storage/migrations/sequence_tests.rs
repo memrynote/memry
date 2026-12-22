@@ -103,3 +103,36 @@ fn the_index_list_runs_fresh_and_over_mains_version_3_with_one_fts_inbox() {
         .expect("count");
     assert_eq!(kept, 1);
 }
+
+#[test]
+fn note_frontmatter_hash_applies_to_version_14_and_is_idempotent() {
+    let mut index = rusqlite::Connection::open_in_memory().expect("open");
+    assert_eq!(
+        run_atomic(&mut index, &INDEX_MIGRATIONS[..14]).expect("at 14"),
+        14
+    );
+    index
+        .execute(
+            "INSERT INTO note_stats (note_id, word_count, character_count, snippet,
+                 task_ids, header_tags, indexed_at, header_read)
+             VALUES ('n1', 1, 5, 'hello', '[]', '[]', 1, 1)",
+            [],
+        )
+        .expect("existing row");
+    assert_eq!(
+        run_atomic(&mut index, INDEX_MIGRATIONS).expect("step to 15"),
+        latest_version(INDEX_MIGRATIONS)
+    );
+    // Crash window / user_version rewind: re-running migration 15 SQL is a clean no-op.
+    index
+        .execute_batch(INDEX_MIGRATIONS[14].sql)
+        .expect("idempotent re-run");
+    let stats_kept: i64 = index
+        .query_row(
+            "SELECT count(*) FROM note_stats WHERE note_id = 'n1'",
+            [],
+            |r| r.get(0),
+        )
+        .expect("kept");
+    assert_eq!(stats_kept, 1);
+}

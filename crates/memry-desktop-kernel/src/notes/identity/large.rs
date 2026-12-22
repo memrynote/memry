@@ -17,7 +17,9 @@
 use memry_core::api::notes_write::NotesWriter;
 use memry_core::domain::notes::identity::{Adopted, FileNote};
 
-use super::{NotesIdentity, SCOPE, aliases, created_ms, electron_db_beside, place, properties};
+use super::{
+    NotesIdentity, SCOPE, aliases, cover, created_ms, electron_db_beside, place, properties,
+};
 use crate::vault::consumer::identity::{Adoption, Candidate, IdentityCtx, IdentityError};
 use crate::vault::journal_format::JournalDays;
 use crate::vault::note_file::NoteFile;
@@ -84,5 +86,6 @@ pub(super) fn left(
     writer.large_file_left(note_id)?;
     let owes_file = aliases::found(&writer, note_id, file, Some(modified_ms));
     properties::found(&writer, ctx, &identity.device, note_id, file)?;
+    cover::found(&writer, note_id, file);
     Ok(owes_file)
 }

@@ -47,6 +47,8 @@ use serde_json::Value;
 
 // Reminders and folders: the same writer, split out at the line ceiling.
 #[cfg(feature = "markdown")]
+mod file_headers;
+#[cfg(feature = "markdown")]
 mod files;
 mod folders;
 #[cfg(feature = "markdown")]
