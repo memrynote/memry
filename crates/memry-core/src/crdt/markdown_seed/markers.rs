@@ -12,6 +12,7 @@ use super::blocks::parse_chunk_with_table_sidecars;
 use super::claims::{Claim, callout_at, math_at, quote_at};
 use super::comment_nodes::source_lines;
 use super::comments::encode;
+use super::link_cards;
 use super::media::{marker_line, unreadable_file_marker, with_marker_images};
 use super::prepare::fence_line;
 use super::style::SeedStyle;
@@ -21,6 +22,7 @@ use super::{SeedBlock, SeedFallback, SeedKind, Unsupported};
 enum Sidecar {
     Block(SeedStyle),
     Table(TablePatch),
+    Card(link_cards::Display),
 }
 
 impl Sidecar {
@@ -58,7 +60,8 @@ pub(super) fn parse_content(
         let trimmed = js_trim(line);
         let sidecar = SeedStyle::from_line(trimmed)
             .map(Sidecar::Block)
-            .or_else(|| TablePatch::from_line(trimmed).map(Sidecar::Table));
+            .or_else(|| TablePatch::from_line(trimmed).map(Sidecar::Table))
+            .or_else(|| link_cards::marker(trimmed).map(Sidecar::Card));
         if let Some(sidecar) = sidecar {
             flush(&mut buffer, out, fallbacks, &mut pending, true);
             pending.push((line, sidecar));
@@ -152,6 +155,13 @@ fn flush<'a>(
     if first_is_literal {
         keep_pending_literal(out, fallbacks, start, pending);
     } else if let Some(first) = out.get_mut(start) {
+        // The last card replaces all settings. Scan the paragraph only once.
+        if let Some(display) = pending.iter().rev().find_map(|(_, patch)| match patch {
+            Sidecar::Card(display) => Some(display),
+            _ => None,
+        }) {
+            link_cards::apply(display, first);
+        }
         for (_, patch) in pending.drain(..) {
             patch.apply_block_style(first);
         }
@@ -192,7 +202,7 @@ fn parse_buffer(
         .iter()
         .filter_map(|(_, sidecar)| match sidecar {
             Sidecar::Table(table) => Some(table),
-            Sidecar::Block(_) => None,
+            Sidecar::Block(_) | Sidecar::Card(_) => None,
         })
         .collect();
     let (mut blocks, mut found) = (Vec::new(), Vec::new());

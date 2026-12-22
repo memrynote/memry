@@ -236,7 +236,9 @@ fn a_new_day_replays_template_table_sidecars_from_the_durable_body() {
                         "<!-- table-layout:{\"columnWidths\":[120.5,null]} -->\n",
                         "<!-- table-colors:{\"0:0\":{\"textColor\":\"red\"},\"1:1\":{\"backgroundColor\":\"blue\"},\"9:0\":{\"colspan\":2}} -->\n",
                         "<!-- table-align:{\"1:1\":\"right\"} -->\n",
-                        "| Name | Task |\n| --- | --- |\n| {{date}} | Plan |"
+                        "| Name | Task |\n| --- | --- |\n| {{date}} | Plan |\n\n",
+                        "<!-- link-card:{\"size\":\"medium\",\"cover\":true} -->\n",
+                        "**[[Plan|{{day-of-week}}]]**"
                     )
                 }),
             ),
@@ -244,6 +246,7 @@ fn a_new_day_replays_template_table_sidecars_from_the_durable_body() {
         )?;
         open_day_from_template(conn, DAY, "tpl-table", &formatted(), DEVICE, NOW)?;
         let canonical = canonical_fragment(&body(conn, "j2099-06-15")).expect("canonical");
+        assert!(canonical.lines().any(|line| line == r#"3 element wikiLink alias="Monday" backgroundColor="default" bold=true code=false cover=true italic=false preview=false size="medium" strike=false target="Plan" textColor="default" underline=false"#), "{canonical}");
         let cells: Vec<_> = canonical
             .lines()
             .filter(|line| line.starts_with("4 element tableHeader ") || line.starts_with("4 element tableCell "))

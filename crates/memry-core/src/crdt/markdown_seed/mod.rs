@@ -34,7 +34,8 @@
 //! is a link with no label (`[](u)`), written back as it was. A `((date:…))`
 //! or `((mention:…))` token in an unstyled run becomes its `dateMention` or
 //! `linkMention` node, as desktop's seed promotes it (§12.1.1.1, [`mentions`]).
-//! Wiki links, tags and `{{…}}` tokens stay plain text, which is what
+//! A link-card marker promotes a sole wiki link to a styled node. Other
+//! wiki links, tags and `{{…}}` tokens stay plain text, which is what
 //! desktop's converter does with them too, and so does a `<details>` block
 //! another app wrote. So is raw HTML the editor has no node for (`<kbd>`,
 //! `<div>`, a `<script>` and its body): its characters stay as text, as desktop
@@ -79,6 +80,7 @@ pub(crate) mod html_tag;
 mod inline;
 mod items;
 mod lift;
+mod link_cards;
 mod link_join;
 mod links;
 mod markers;
@@ -106,6 +108,7 @@ use yrs::{ReadTxn as _, XmlFragment as _};
 use nesting::{MAX_NESTING, TOO_DEEP};
 use style::SeedStyle;
 
+pub use link_cards::{LinkSize, WikiLink};
 pub(crate) use links::destination as link_destination;
 
 use crate::crdt::errors::CrdtError;
@@ -250,6 +253,8 @@ pub enum SeedInline {
     },
     /// A `((date:…))` or `((mention:…))` token's node (chapter 12 §12.1.1.1).
     Token(InlineToken),
+    /// Only a card marker promotes a sole link in a paragraph.
+    WikiLink(WikiLink),
 }
 
 /// The marks on one text run.
@@ -317,9 +322,9 @@ pub fn plan(markdown: &str) -> SeedPlan {
         None => {
             // `markdownToBlocks`: every comment is masked before any line is
             // split.
-            let masked = comments::mask(markdown);
-            if masked.multiline_html {
-                Err(Unsupported("HTML"))
+            let masked = comments::mask_document(markdown);
+            if let Some(reason) = masked.refused {
+                Err(Unsupported(reason))
             } else {
                 parse_masked(
                     &media::separate_block_images(&masked.text),
