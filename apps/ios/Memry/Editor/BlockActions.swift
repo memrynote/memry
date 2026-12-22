@@ -236,6 +236,15 @@ struct BlockActionRunner {
         target.blockId.map { session.canMoveBlockToJournal($0) } ?? false
     }
 
+    var canConvertToTask: Bool {
+        target.isChecklistItem && !target.isCanceled && session.convertChecklist != nil
+    }
+
+    func convertToTask() {
+        guard let blockId = target.blockId, canConvertToTask else { return }
+        session.convertToTask(blockId)
+    }
+
     func toggleCanceled() {
         guard let blockId = target.blockId, target.isChecklistItem else { return }
         session.toggleChecklistCanceled(blockId)
@@ -311,6 +320,13 @@ struct BlockActionMenuItems: View {
         }
         if target.isChecklistItem || runner.canMoveToJournal {
             Section {
+                if runner.canConvertToTask {
+                    Button {
+                        runner.convertToTask()
+                    } label: {
+                        Label(TasksCopy.convertToTask, systemImage: "checkmark.circle.badge.plus")
+                    }
+                }
                 if target.isChecklistItem {
                     Button {
                         runner.toggleCanceled()
@@ -413,6 +429,9 @@ private struct BlockActionAccessibility: ViewModifier {
     func body(content: Content) -> some View {
         content
             .accessibilityActions {
+                if runner.canConvertToTask {
+                    Button(TasksCopy.convertToTask) { runner.convertToTask() }
+                }
                 if runner.target.isChecklistItem {
                     Button(
                         runner.target.isCanceled ? TasksCopy.restoreChecklistItem : TasksCopy.cancelChecklistItem

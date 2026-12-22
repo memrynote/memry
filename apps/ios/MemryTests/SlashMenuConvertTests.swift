@@ -91,7 +91,7 @@ struct SlashMenuConvertTests {
         #expect(converts == [
             "paragraph", "heading", "heading_2", "heading_3", "bullet_list", "numbered_list",
             "check_list", "toggle_list", "quote", "callout", "code_block",
-            "heading_4", "heading_5", "heading_6", "toggle_heading", "toggle_heading_2", "toggle_heading_3",
+            "heading_4", "heading_5", "heading_6", "toggle_heading", "toggle_heading_2", "toggle_heading_3", "task",
         ])
     }
 
@@ -212,6 +212,47 @@ struct SlashMenuConvertTests {
         await core.settle()
         #expect(core.shown == "heading 2")
         withExtendedLifetime(core) {}
+    }
+
+    @Test(arguments: [false, true])
+    func taskCommandLinksTheLineEvenWithAutomaticConversionOff(startsEmpty: Bool) async throws {
+        let title = "Book tickets"
+        let prefix = startsEmpty ? "" : "\(title) "
+        let core = try await onCore("paragraph", prefix + "/task")
+        _ = try core.vault.project()
+        try core.vault.vault.settings(store: TaskTestKeychain())
+            .set(path: "editor.convertChecklistsToTasks", json: "false")
+        let actions = NoteTaskActions(
+            noteId: core.noteId,
+            tasks: CoreNoteTasks(vault: core.vault.vault, store: TaskTestKeychain(), executor: .shared)
+        )
+        let bridge = NoteTaskBridge.note(tasks: actions, editor: core.model, router: nil) {}
+        core.session.convertChecklist = bridge.convert
+        core.session.convertTypedChecklist = bridge.convertTyped
+
+        let field = core.field
+        field.textView.text = prefix
+        field.textView.selectedRange = NSRange(location: (prefix as NSString).length, length: 0)
+        field.typeKeys("/task")
+        core.session.choose(try #require(core.session.suggestions.first { $0.id == "slash:task" }))
+        await core.settle()
+
+        if startsEmpty {
+            #expect(try await core.line() == "checkListItem ")
+            field.typeKeys(title)
+            field.textViewDidEndEditing(field.textView)
+            await core.settle()
+        }
+
+        let blocks = try #require(try await core.reader.blocks(id: core.noteId))
+        let line = try #require(blocks.first { $0.id == core.blockId })
+        #expect(line.kind == "taskBlock")
+        let id = try #require(line.props.first { $0.name == "taskId" }?.value)
+        let task = try #require(try core.vault.tasks.get(id: id))
+        #expect(task.title == title)
+        #expect(task.sourceNoteId == core.noteId)
+        #expect(task.linkedNoteIds == [core.noteId])
+        #expect(actions.failure == nil)
     }
 
     @Test func aRowOnAnEmptyLineStillTurnsIt() async throws {

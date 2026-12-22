@@ -143,9 +143,10 @@ fn with_conversion_off_a_line_under_a_task_becomes_its_subtask() {
 }
 
 #[test]
-fn a_plain_checkbox_never_converts() {
+fn a_plain_checkbox_only_converts_once_and_only_when_asked() {
     let fixture = fixture();
     fixture.checklist("c1", None, "Keep me");
+    fixture.checklist("c2", Some("c1"), "Already linked {task:legacy-id}");
     fixture.edit(BlockEdit::SetProp {
         block_id: "c1".to_string(),
         name: "plain".to_string(),
@@ -154,4 +155,60 @@ fn a_plain_checkbox_never_converts() {
 
     assert_eq!(fixture.convert_typed("c1"), None);
     assert_eq!(fixture.kind("c1"), "checkListItem");
+
+    let convert = |block: &str| {
+        fixture
+            .tasks
+            .convert_checklist_item(fixture.note.clone(), block.to_string(), NOW.to_string())
+            .expect("the conversion request")
+    };
+    let id = convert("c1").expect("an explicit request converts the plain checkbox");
+    assert_eq!(convert("c1"), None);
+    assert_eq!(convert("c2"), None);
+    assert_eq!(fixture.kind("c2"), "checkListItem");
+    assert_eq!(fixture.tasks.all().expect("read tasks").len(), 1);
+    let task = fixture
+        .tasks
+        .get(id.clone())
+        .expect("read task")
+        .expect("task");
+    assert_eq!(task.title, "Keep me");
+    assert_eq!(task.linked_note_ids, vec![fixture.note.clone()]);
+    let blocks = fixture
+        .vault
+        .notes()
+        .blocks(fixture.note.clone())
+        .unwrap()
+        .unwrap();
+    let line = blocks
+        .iter()
+        .find(|block| block.id.as_deref() == Some("c1"))
+        .unwrap();
+    assert_eq!(line.kind, "taskBlock");
+    assert!(
+        line.props
+            .iter()
+            .any(|prop| prop.name == "taskId" && prop.value == id)
+    );
+}
+
+#[test]
+fn a_failed_checklist_conversion_leaves_no_unlinked_task() {
+    let fixture = fixture();
+    fixture.checklist("c1", None, "Pack");
+    fixture.edit(BlockEdit::SetProp {
+        block_id: "c1".to_owned(),
+        name: "checked".to_owned(),
+        value: "true".to_owned(),
+    });
+
+    let result = fixture.tasks.convert_checklist_item(
+        fixture.note.clone(),
+        "c1".to_owned(),
+        "not a local instant".to_owned(),
+    );
+
+    assert!(result.is_err());
+    assert_eq!(fixture.kind("c1"), "checkListItem");
+    assert!(fixture.tasks.all().expect("read tasks").is_empty());
 }

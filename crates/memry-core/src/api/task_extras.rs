@@ -8,10 +8,12 @@
 use crate::api::errors::StorageError;
 use crate::api::task_records::RepeatRule;
 use crate::api::tasks::Tasks;
-use crate::api::tasks_write::{NewTaskInput, now_ms};
+use crate::api::tasks_write::{after, now_ms};
 use crate::domain::calendar::{CivilDate, LocalDateTime};
 use crate::domain::note_tasks;
+use crate::domain::notes::failed;
 use crate::domain::projects;
+use crate::domain::reads;
 use crate::domain::recurrence;
 use crate::domain::related_items::{self, LinkState, LinkedField, RelatedItem, RelatedKind};
 use crate::domain::reminders::{self, NewTaskReminder, Reminder, ReminderUpdate};
@@ -19,6 +21,8 @@ use crate::domain::settings;
 use crate::domain::task_activity::{self, ActivityQuery};
 use crate::domain::task_parse::{completion, natural_date, quick_add};
 use crate::domain::task_records;
+use crate::domain::tasks::{self, NewTask, TaskDetails, TaskPatch, TaskWrite};
+use crate::storage::nested_tx;
 
 fn local(now: &str) -> Result<LocalDateTime, StorageError> {
     LocalDateTime::parse(now).ok_or_else(|| StorageError::Invalid {
@@ -458,95 +462,7 @@ impl Tasks {
         block_id: String,
         local_now: String,
     ) -> Result<Option<String>, StorageError> {
-        let failed = |error: crate::crdt::errors::CrdtError| StorageError::Failed {
-            what: error.to_string(),
-        };
-        let candidate = self
-            .db
-            .call_blocking({
-                let note_id = note_id.clone();
-                move |conn| {
-                    Ok(note_tasks::read_conversion_candidates(conn, &note_id)
-                        .map_err(failed)?
-                        .unwrap_or_default())
-                }
-            })?
-            .into_iter()
-            .find(|candidate| candidate.block_id == block_id);
-        let Some(candidate) = candidate else {
-            return Ok(None);
-        };
-        let project_id = self.db.call_blocking({
-            let note_id = note_id.clone();
-            let parent = candidate.parent_task_id.clone();
-            move |conn| {
-                let parent_project = match parent {
-                    Some(parent) => task_records::get(conn, &parent)?.map(|task| task.project_id),
-                    None => None,
-                };
-                let note_projects = note_tasks::note_project_ids(conn, &note_id)?;
-                let settings = crate::domain::task_settings::read(conn)?;
-                let all = projects::list(conn, false)?;
-                Ok(note_tasks::resolve_note_task_project(
-                    &note_tasks::NoteTaskProjectInput {
-                        parent_task_project_id: parent_project.as_deref(),
-                        quick_add_project_id: None,
-                        note_project_ids: &note_projects,
-                        settings_default_project_id: settings.default_project_id.as_deref(),
-                        projects: &all,
-                    },
-                ))
-            }
-        })?;
-        let Some(project_id) = project_id else {
-            return Ok(None);
-        };
-        let created = self.create(NewTaskInput {
-            title: candidate.text.clone(),
-            project_id,
-            status_id: None,
-            parent_id: candidate.parent_task_id.clone(),
-            priority: 0,
-            description: None,
-            due_date: None,
-            due_time: None,
-            start_date: None,
-            repeat: None,
-            repeat_from: None,
-            tags: Vec::new(),
-            linked_note_ids: vec![note_id.clone()],
-            linked_canvas_ids: Vec::new(),
-            source_note_id: Some(note_id.clone()),
-            position: None,
-        })?;
-        let Some(task_id) = created.created.first().cloned() else {
-            return Ok(None);
-        };
-        if candidate.checked {
-            self.complete(task_id.clone(), local_now)?;
-        }
-        let device = self.device_id.clone();
-        let converted = task_id.clone();
-        let rewritten = self.db.call_blocking(move |conn| {
-            note_tasks::convert_checklist_to_task(
-                conn,
-                &note_id,
-                &block_id,
-                &converted,
-                &device,
-                now_ms(),
-            )
-            .map_err(failed)?;
-            Ok(())
-        });
-        // Three writes, as desktop makes them. If the note changed between the
-        // candidate read and the rewrite, the block is refused: take the task
-        // back out rather than leave one no note line points at.
-        if let Err(error) = rewritten {
-            let _ = self.delete(task_id, false);
-            return Err(error);
-        }
-        Ok(Some(task_id))
+        self.convert_note_checklist(note_id, block_id, local_now, ChecklistIntent::Explicit)
     }
 
     /// [`Tasks::convert_checklist_item`] for a line the user just typed, the
@@ -560,28 +476,116 @@ impl Tasks {
         block_id: String,
         local_now: String,
     ) -> Result<Option<String>, StorageError> {
-        let converts = self.db.call_blocking({
-            let note_id = note_id.clone();
-            let block_id = block_id.clone();
-            move |conn| {
-                let off = settings::read(conn, "editor.convertChecklistsToTasks")?
-                    == Some(serde_json::Value::Bool(false));
-                if !off {
-                    return Ok(true);
+        self.convert_note_checklist(note_id, block_id, local_now, ChecklistIntent::Typed)
+    }
+}
+
+enum ChecklistIntent {
+    Explicit,
+    Typed,
+}
+
+impl Tasks {
+    fn convert_note_checklist(
+        &self,
+        note_id: String,
+        block_id: String,
+        local_now: String,
+        intent: ChecklistIntent,
+    ) -> Result<Option<String>, StorageError> {
+        let device = self.device_id.clone();
+        self.db.call_blocking(move |conn| {
+            let crdt_failed = |error: crate::crdt::errors::CrdtError| StorageError::Failed {
+                what: error.to_string(),
+            };
+            // Read the checkbox under the same write lock as the task and note
+            // edits. A retry sees the task block, not another convertible row.
+            let tx = nested_tx::begin(conn).map_err(failed)?;
+            let Some(blocks) = reads::note_blocks(&tx, &note_id).map_err(crdt_failed)? else {
+                return Ok(None);
+            };
+            let candidate = match intent {
+                ChecklistIntent::Explicit => note_tasks::checklist_conversion(&blocks, &block_id),
+                ChecklistIntent::Typed => {
+                    let off = settings::read(&tx, "editor.convertChecklistsToTasks")?
+                        == Some(serde_json::Value::Bool(false));
+                    note_tasks::conversion_candidates(&blocks)
+                        .into_iter()
+                        .find(|candidate| {
+                            candidate.block_id == block_id
+                                && (!off || candidate.parent_task_id.is_some())
+                        })
                 }
-                let candidates = note_tasks::read_conversion_candidates(conn, &note_id)
-                    .map_err(|error| StorageError::Failed {
-                        what: error.to_string(),
-                    })?
-                    .unwrap_or_default();
-                Ok(candidates.iter().any(|candidate| {
-                    candidate.block_id == block_id && candidate.parent_task_id.is_some()
-                }))
+            };
+            let Some(candidate) = candidate else {
+                return Ok(None);
+            };
+            let parent_project = match &candidate.parent_task_id {
+                Some(parent) => task_records::get(&tx, parent)?.map(|task| task.project_id),
+                None => None,
+            };
+            let Some(project_id) =
+                note_tasks::resolve_note_task_project(&note_tasks::NoteTaskProjectInput {
+                    parent_task_project_id: parent_project.as_deref(),
+                    quick_add_project_id: None,
+                    note_project_ids: &note_tasks::note_project_ids(&tx, &note_id)?,
+                    settings_default_project_id: crate::domain::task_settings::read(&tx)?
+                        .default_project_id
+                        .as_deref(),
+                    projects: &projects::list(&tx, false)?,
+                })
+            else {
+                return Ok(None);
+            };
+
+            TaskPatch {
+                title: Some(candidate.text.clone()),
+                ..TaskPatch::default()
             }
-        })?;
-        if !converts {
-            return Ok(None);
-        }
-        self.convert_checklist_item(note_id, block_id, local_now)
+            .validate()?;
+            let now = now_ms();
+            let task_id = tasks::new_task_id();
+            tasks::create_detailed(
+                &tx,
+                &NewTask {
+                    id: &task_id,
+                    title: &candidate.text,
+                    project_id: &project_id,
+                    due_date: None,
+                    due_time: None,
+                    priority: 0,
+                    repeat_config: None,
+                    tags: &[],
+                },
+                &TaskDetails {
+                    parent_id: candidate.parent_task_id.as_deref(),
+                    linked_note_ids: std::slice::from_ref(&note_id),
+                    source_note_id: Some(&note_id),
+                    ..TaskDetails::default()
+                },
+                &device,
+                now,
+            )?
+            .acknowledge();
+            let created = TaskWrite {
+                created: vec![task_id.clone()],
+                ..TaskWrite::default()
+            };
+            after(&tx, &created, &Default::default(), &device, now);
+            if candidate.checked {
+                let done = tasks::complete(&tx, &task_id, local(&local_now)?, &device, now)?;
+                after(&tx, &done.write, &Default::default(), &device, now);
+            }
+            if note_tasks::convert_checklist_to_task(
+                &tx, &note_id, &block_id, &task_id, &device, now,
+            )
+            .map_err(crdt_failed)?
+            .is_none()
+            {
+                return Ok(None);
+            }
+            tx.commit().map_err(failed)?;
+            Ok(Some(task_id))
+        })
     }
 }
