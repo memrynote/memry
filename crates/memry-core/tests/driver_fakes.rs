@@ -257,6 +257,29 @@ impl FakeServer {
             .collect()
     }
 
+    /// Every `noteId` pushed to `POST /sync/crdt/snapshot` or `/batch`, in order.
+    #[cfg(feature = "markdown")]
+    pub fn snapshot_note_ids(&self) -> Vec<String> {
+        self.calls
+            .lock()
+            .unwrap()
+            .iter()
+            .flat_map(|call| match route_of(&call.url) {
+                "/sync/crdt/snapshot" => body_json(call)["noteId"]
+                    .as_str()
+                    .map(|id| vec![id.to_owned()])
+                    .unwrap_or_default(),
+                "/sync/crdt/snapshot/batch" => body_json(call)["snapshots"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|entry| entry["noteId"].as_str().map(str::to_owned))
+                    .collect(),
+                _ => Vec::new(),
+            })
+            .collect()
+    }
+
     fn calls_to(&self, route: &str) -> Vec<HttpRequest> {
         self.calls
             .lock()

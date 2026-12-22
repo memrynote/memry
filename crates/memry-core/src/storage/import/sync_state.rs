@@ -20,7 +20,6 @@ use serde_json::json;
 
 use super::{ImportWriter, failed};
 use crate::api::errors::StorageError;
-use crate::domain::notes::read_attachment_references;
 use crate::storage::nested_tx;
 use crate::sync::attachments::revival;
 use crate::sync::body_debt;
@@ -152,9 +151,7 @@ impl ImportWriter {
             declined::write(&tx, &state.declined)?;
         }
         if state.recheck_attachments {
-            for note_id in notes_with_attachments(&tx)? {
-                revival::mark_revived(&tx, &note_id, now_ms)?;
-            }
+            revival::mark_all_with_attachments(&tx, now_ms)?;
         }
         tx.commit().map_err(failed)
     }
@@ -183,7 +180,7 @@ impl ImportWriter {
             declined: declined::read(conn)?,
             recheck_attachments: {
                 let marked = revival::revived(conn)?;
-                notes_with_attachments(conn)?
+                revival::notes_with_attachments(conn)?
                     .iter()
                     .all(|id| marked.contains(id))
             },
@@ -267,30 +264,6 @@ fn live_bodies(conn: &Connection) -> Result<Vec<String>, StorageError> {
         .map_err(failed)?
         .collect::<Result<_, _>>()
         .map_err(failed)
-}
-
-/// Every live note with an attachment file or attachment references, including journal days
-/// whose companion `note` record carries their picture references (#7781), matching Electron's
-/// `queueKeyChangeRecheck` (`note-attachment-revival.ts:87-104`).
-fn notes_with_attachments(conn: &Connection) -> Result<Vec<String>, StorageError> {
-    let mut stmt = conn
-        .prepare(
-            "SELECT id, COALESCE(attachment_id, '') <> '' FROM notes
-             WHERE deleted_at IS NULL ORDER BY id",
-        )
-        .map_err(failed)?;
-    let notes: Vec<(String, bool)> = stmt
-        .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
-        .map_err(failed)?
-        .collect::<Result<_, _>>()
-        .map_err(failed)?;
-    let mut ids = Vec::new();
-    for (id, has_file) in notes {
-        if has_file || !read_attachment_references(conn, &id)?.is_empty() {
-            ids.push(id);
-        }
-    }
-    Ok(ids)
 }
 
 fn quarantined(conn: &Connection) -> Result<Vec<ImportQuarantined>, StorageError> {

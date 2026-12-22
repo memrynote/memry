@@ -11,6 +11,7 @@ use memry_core::api::errors::SecureStoreError;
 use memry_core::crypto::keys;
 use memry_core::seams::reachability::{Reachability, ReachabilityObserver, Reachable};
 use memry_core::seams::secure_store::{SecureStore, SecureStoreKey};
+use memry_core::sync::hardening::body_republish;
 use memry_core::sync::store::{self, RECORD_CURSOR_SCOPE};
 use memry_desktop::account::vault_sync::{OpenVaultBinding, SyncWiring};
 use memry_desktop::account::{
@@ -198,7 +199,7 @@ async fn a_stale_verifier_is_rebound_once_the_account_confirms_the_key() {
         2,
         "the agent push went, the two edits stay"
     );
-    let (agent, cursor) = s
+    let (agent, cursor, republish) = s
         .open
         .vault
         .db_handle()
@@ -210,11 +211,16 @@ async fn a_stale_verifier_is_rebound_once_the_account_confirms_the_key() {
                     |row| row.get(0),
                 )
                 .unwrap();
-            Ok((agent, store::read_cursor(conn, RECORD_CURSOR_SCOPE)?))
+            Ok((
+                agent,
+                store::read_cursor(conn, RECORD_CURSOR_SCOPE)?,
+                body_republish::is_pending(conn)?,
+            ))
         })
         .unwrap();
     assert_eq!(agent, 0, "the record sealed under LOCAL went");
     assert_eq!(cursor, None, "the next pull reads the whole feed");
+    assert!(republish, "rebind armed body republishing");
     let (keys, vault) = (s.account.at_rest_keys(), s.open.vault.clone());
     tokio::task::spawn_blocking(move || drop(keys.acquire(&vault).expect("MASTER opens it")))
         .await

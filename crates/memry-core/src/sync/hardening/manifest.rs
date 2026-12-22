@@ -69,6 +69,7 @@ use crate::sync::outbox::{self, Change};
 use crate::sync::pull::{MAX_PULL_IDS, PullError, PullLoop};
 use crate::sync::{refused_items, store};
 
+use super::body_republish;
 use super::manifest_ask::{Answer, ask};
 use super::manifest_watermark::{self as watermark, FORMAT_VERSION, Watermark};
 use super::{declined, quarantine};
@@ -142,12 +143,18 @@ impl ManifestCheck {
         pull: &PullLoop,
         now_ms: i64,
     ) -> Result<Option<ManifestOutcome>, PullError> {
+        let republish_pending = pull
+            .db()
+            .call(|conn| body_republish::is_pending(conn))
+            .await?;
         {
             let mut last = self
                 .last_at
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner);
-            if last.is_some_and(|last| now_ms - last < MIN_INTERVAL_MS) {
+            // A new account key leaves the server copy unverified: check at
+            // once, whatever this session checked under the old key.
+            if !republish_pending && last.is_some_and(|last| now_ms - last < MIN_INTERVAL_MS) {
                 return Ok(None);
             }
             *last = Some(now_ms);
@@ -163,7 +170,11 @@ impl ManifestCheck {
                 watermark::claim(conn, claimed_vault.as_deref(), &claimed_types, now_ms)
             })
             .await?;
-        let mut from = claim.from.clone();
+        let mut from = if republish_pending {
+            None
+        } else {
+            claim.from.clone()
+        };
         let mut listing =
             watermark::list(pull, from.as_ref().map_or(0, |from| from.cursor)).await?;
         if from.is_some() && listing.top.is_none() {
@@ -179,7 +190,7 @@ impl ManifestCheck {
         let every_row = from.is_none();
         // A stalled cursor stops the listing short, which `top` reads as `None`.
         let complete = every_row && listing.top.is_some();
-        let (mut outcome, asked, blocked) = pull
+        let (mut outcome, asked, blocked, truncated) = pull
             .db()
             .call(move |conn| {
                 let after = after.as_ref();
@@ -212,6 +223,7 @@ impl ManifestCheck {
             }
             pulled_all = unheld == 0;
         }
+        let may_clear_republish = republish_pending && every_row && !listing.stalled && !truncated;
         if asked.is_empty() {
             // Only a check that left nothing to retry founds a watermark: a
             // blocked row may be pulled once its block lifts, an asked row is
@@ -219,17 +231,29 @@ impl ManifestCheck {
             // again. Held is read back from `sync_items`, not the report, so
             // no answer the report does not count can skip a row. A row held
             // corrupt is refetched by `super::corrupt`.
-            if let Some(top) = listing.top.filter(|_| !blocked && pulled_all) {
-                let next = Watermark {
+            let next = listing
+                .top
+                .filter(|_| !blocked && pulled_all)
+                .map(|top| Watermark {
                     v: FORMAT_VERSION,
                     vault,
                     types,
                     cursor: top,
                     full_at: from.map_or(now_ms, |from| from.full_at),
-                };
+                });
+            if next.is_some() || may_clear_republish {
                 let token = claim.token;
                 pull.db()
-                    .call(move |conn| watermark::settle(conn, &token, &next))
+                    .call(move |conn| {
+                        let tx = nested_tx::begin(conn).map_err(failed)?;
+                        if let Some(next) = &next {
+                            watermark::settle(&tx, &token, next)?;
+                        }
+                        if may_clear_republish {
+                            body_republish::clear_all(&tx)?;
+                        }
+                        tx.commit().map_err(failed)
+                    })
                     .await?;
             }
             return Ok(Some(outcome));
@@ -238,7 +262,16 @@ impl ManifestCheck {
             Ok(answers) => {
                 let (created, deleted) = pull
                     .db()
-                    .call(move |conn| settle(conn, &asked, &answers, now_ms))
+                    .call(move |conn| {
+                        settle(
+                            conn,
+                            &asked,
+                            &answers,
+                            now_ms,
+                            republish_pending,
+                            may_clear_republish,
+                        )
+                    })
                     .await?;
                 outcome.reuploaded.extend(created);
                 outcome.deleted_there = deleted;
@@ -272,6 +305,8 @@ fn settle(
     asked: &[(String, String)],
     answers: &BTreeMap<String, Vec<Answer>>,
     now_ms: i64,
+    mark_republish_docs: bool,
+    clear_republish_all: bool,
 ) -> Result<(Keys, Keys), StorageError> {
     let (mut created, mut deleted) = (Vec::new(), Vec::new());
     let tx = nested_tx::begin(conn).map_err(failed)?;
@@ -293,6 +328,9 @@ fn settle(
                     "memry-core: a {item_type} the server holds nothing of is queued as create"
                 );
                 outbox::enqueue(&tx, &Change::create(item_type, id), now_ms)?;
+                if mark_republish_docs && body_republish::is_body_item(item_type) {
+                    body_republish::mark_doc(&tx, id)?;
+                }
                 created.push((item_type.clone(), id.clone()));
             }
             continue;
@@ -322,13 +360,20 @@ fn settle(
             deleted.push((item_type.clone(), id.clone()));
         }
     }
+    if clear_republish_all {
+        body_republish::clear_all(&tx)?;
+    }
     tx.commit().map_err(failed)?;
     Ok((created, deleted))
 }
 
 /// This device recorded a delete of the row that its clock does not follow
 /// (`isNoteKnownDeleted`): the row is a leftover, not a re-create.
-fn known_deleted(conn: &Connection, item_type: &str, id: &str) -> Result<bool, StorageError> {
+pub(crate) fn known_deleted(
+    conn: &Connection,
+    item_type: &str,
+    id: &str,
+) -> Result<bool, StorageError> {
     let mut recorded: Option<VectorClock> = None;
     for (spelled, id) in spellings(item_type, id) {
         if let Some(clock) = store::tombstone_clock(conn, &spelled, &id)? {
@@ -379,7 +424,7 @@ fn diff(
     now_ms: i64,
     every_row: bool,
     complete: bool,
-) -> Result<(ManifestOutcome, Keys, bool), StorageError> {
+) -> Result<(ManifestOutcome, Keys, bool, bool), StorageError> {
     let held = held(conn)?;
     let mut blocked: Vec<(String, String)> = refused_items::entries(conn)?
         .into_iter()
@@ -403,7 +448,7 @@ fn diff(
             server_only,
             ..ManifestOutcome::default()
         };
-        return Ok((outcome, Vec::new(), !left_alone.is_empty()));
+        return Ok((outcome, Vec::new(), !left_alone.is_empty(), false));
     }
     if complete {
         declined::retain_listed(conn, &declined, server)?;
@@ -433,7 +478,8 @@ fn diff(
             unknown.push((item_type, id));
         }
     }
-    if unknown.len() > MAX_PROBED {
+    let truncated = unknown.len() > MAX_PROBED;
+    if truncated {
         let start = after
             .and_then(|after| unknown.iter().position(|key| key > after))
             .unwrap_or(0);
@@ -463,6 +509,7 @@ fn diff(
         },
         unknown,
         !left_alone.is_empty(),
+        truncated,
     ))
 }
 
