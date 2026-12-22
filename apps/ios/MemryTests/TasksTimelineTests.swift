@@ -63,7 +63,7 @@ private func page(_ entry: TasksEntry) -> TasksPage? {
 struct TasksTimelineTests {
     @Test("one entry now, one per following midnight, then stale after the last day")
     func rollsOverThenStales() throws {
-        let timeline = TasksTimeline.timeline(.today, file: .found(file()), meta: meta(), now: noon, zone: zone)
+        let timeline = TasksTimeline.timeline(.tab(.today), file: .found(file()), meta: meta(), now: noon, zone: zone)
 
         #expect(timeline.entries.count == 8)
         #expect(timeline.entries.first?.date == noon)
@@ -106,7 +106,9 @@ struct TasksTimelineTests {
 
     @Test("a Tomorrow widget shows each day's Tomorrow list")
     func tomorrowList() {
-        let timeline = TasksTimeline.timeline(.tomorrow, file: .found(file()), meta: meta(), now: noon, zone: zone)
+        let timeline = TasksTimeline.timeline(
+            .tab(.tomorrow), file: .found(file()), meta: meta(), now: noon, zone: zone
+        )
         #expect(page(timeline.entries[0])?.list.rows == ["tomorrow-2026-01-14"])
         #expect(page(timeline.entries[1])?.list.rows == ["tomorrow-2026-01-15"])
     }
@@ -116,19 +118,19 @@ struct TasksTimelineTests {
         // 23:00 on Jan 14 in Istanbul is already Jan 15 in Tokyo.
         let late = noon.addingTimeInterval(11 * 3600)
         let tokyo = try #require(TimeZone(identifier: "Asia/Tokyo"))
-        let here = TasksTimeline.entry(.today, file: .found(file()), meta: meta(), at: late, zone: zone)
-        let there = TasksTimeline.entry(.today, file: .found(file()), meta: meta(), at: late, zone: tokyo)
+        let here = TasksTimeline.entry(.tab(.today), file: .found(file()), meta: meta(), at: late, zone: zone)
+        let there = TasksTimeline.entry(.tab(.today), file: .found(file()), meta: meta(), at: late, zone: tokyo)
         #expect(page(here)?.list.rows == ["today-2026-01-14"])
         #expect(page(there)?.list.rows == ["today-2026-01-15"])
         // 23:00 in Istanbul is 05:00 in Tokyo: its next midnight is 19 hours on.
-        let timeline = TasksTimeline.timeline(.today, file: .found(file()), meta: meta(), now: late, zone: tokyo)
+        let timeline = TasksTimeline.timeline(.tab(.today), file: .found(file()), meta: meta(), now: late, zone: tokyo)
         #expect(timeline.entries[1].date == late.addingTimeInterval(19 * 3600))
         #expect(page(timeline.entries[1])?.list.rows == ["today-2026-01-16"])
     }
 
     @Test("All is the same list every day the file covers")
     func allList() {
-        let timeline = TasksTimeline.timeline(.all, file: .found(file()), meta: meta(), now: noon, zone: zone)
+        let timeline = TasksTimeline.timeline(.tab(.all), file: .found(file()), meta: meta(), now: noon, zone: zone)
         #expect(timeline.entries.count == 8)
         #expect(page(timeline.entries[3])?.list.rows == ["a"])
     }
@@ -136,7 +138,7 @@ struct TasksTimelineTests {
     @Test("no meta, another vault's file, an unknown schema or no file draw Open Memry; Tasks off draws module off")
     func states() {
         func state(_ file: SnapshotRead<TasksSnapshot>, _ meta: SnapshotRead<WidgetMeta>) -> WidgetState<TasksPage> {
-            TasksTimeline.timeline(.today, file: file, meta: meta, now: noon, zone: zone).entries[0].state
+            TasksTimeline.timeline(.tab(.today), file: file, meta: meta, now: noon, zone: zone).entries[0].state
         }
         for (file, meta) in [
             (SnapshotRead.found(file()), SnapshotRead<WidgetMeta>.missing),
@@ -154,23 +156,26 @@ struct TasksTimelineTests {
             Issue.record("Tasks off does not draw module off")
             return
         }
-        #expect(TasksTimeline.timeline(.today, file: .missing, meta: meta(), now: noon, zone: zone).entries.count == 1)
+        let missing = TasksTimeline.timeline(.tab(.today), file: .missing, meta: meta(), now: noon, zone: zone)
+        #expect(missing.entries.count == 1)
     }
 
     @Test("the content switch reaches the page")
     func contentHidden() {
         let entry = TasksTimeline.entry(
-            .today, file: .found(file()), meta: meta(showContent: false), at: noon, zone: zone
+            .tab(.today), file: .found(file()), meta: meta(showContent: false), at: noon, zone: zone
         )
         #expect(page(entry)?.showContent == false)
     }
 
     @Test("relevance is highest with overdue tasks, lower with open ones, zero when empty")
     func relevance() {
-        let entries = TasksTimeline.timeline(.today, file: .found(file()), meta: meta(), now: noon, zone: zone).entries
+        let entries = TasksTimeline.timeline(
+            .tab(.today), file: .found(file()), meta: meta(), now: noon, zone: zone
+        ).entries
         #expect(entries[0].relevance?.score == 1)
         #expect(entries[1].relevance?.score == 0.5)
-        let next7 = TasksTimeline.entry(.next7, file: .found(file()), meta: meta(), at: noon, zone: zone)
+        let next7 = TasksTimeline.entry(.tab(.next7), file: .found(file()), meta: meta(), at: noon, zone: zone)
         #expect(next7.relevance?.score == 0)
         #expect(page(next7)?.isEmpty == true)
     }
@@ -178,11 +183,11 @@ struct TasksTimelineTests {
     @Test("an unset or unknown list parameter is Today")
     func listParameter() {
         var intent = TasksConfigurationIntent()
-        #expect(intent.listKey == .today)
+        #expect(intent.selection == .tab(.today))
         intent.list = "someday"
-        #expect(intent.listKey == .today)
+        #expect(intent.selection == .tab(.today))
         intent.list = "next7"
-        #expect(intent.listKey == .next7)
+        #expect(intent.selection == .tab(.next7))
         #expect(TaskListKey.allCases.map(\.rawValue) == ["today", "tomorrow", "next7", "all"])
         #expect(WidgetKind.tasks == "memry.tasks")
         #expect(WidgetKind.taskProgress == "memry.task-progress")

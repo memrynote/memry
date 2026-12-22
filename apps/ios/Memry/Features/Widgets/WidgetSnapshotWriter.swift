@@ -35,6 +35,7 @@ struct WidgetExportContext: Sendable {
     let secureStore: any SecureStore
     let device: WidgetDeviceSettings
     let now: Date
+    var installedTaskLists: Set<TaskListSelection> = []
     var placed = WidgetPlacements.Placed()
 }
 
@@ -96,7 +97,13 @@ final class WidgetSnapshotWriter {
     private let reload: @MainActor (String) -> Void
     private let now: @Sendable () -> Date
     private let sleep: @Sendable (Duration) async throws -> Void
+    private let discover: @MainActor () async -> WidgetPlacements?
+    private let hasNotes: Bool
+    private let hasTasks: Bool
 
+    private var discovery: Task<Void, Never>?
+    private var installedTaskLists: Set<TaskListSelection> = []
+    private var installedNotes: WidgetPlacements.Placed?
     private var run: Task<Void, Never>?
     private var requested = false
     private var debounce: Task<Void, Never>?
@@ -114,7 +121,8 @@ final class WidgetSnapshotWriter {
         device: @escaping @MainActor () -> WidgetDeviceSettings = { .current() },
         reload: @escaping @MainActor (String) -> Void = { WidgetCenter.shared.reloadTimelines(ofKind: $0) },
         now: @escaping @Sendable () -> Date = { Date() },
-        sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
+        sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
+        discover: @escaping @MainActor () async -> WidgetPlacements? = { await WidgetPlacements.read() }
     ) {
         self.vault = vault
         self.secureStore = secureStore
@@ -126,6 +134,9 @@ final class WidgetSnapshotWriter {
         self.reload = reload
         self.now = now
         self.sleep = sleep
+        self.discover = discover
+        hasNotes = exporters.contains { $0.kinds.contains(WidgetKind.notes) }
+        hasTasks = exporters.contains { $0.kinds.contains(WidgetKind.tasks) }
     }
 
     /// Writes the snapshot and returns when it is on disk.
@@ -137,6 +148,32 @@ final class WidgetSnapshotWriter {
     /// collapse into a single further run.
     @discardableResult
     func request() -> Task<Void, Never> {
+        let write = enqueueWrite()
+        if discovery == nil, hasNotes || (hasTasks && device().features.tasks) {
+            let discover = discover
+            // Publish current settings and content without waiting for WidgetKit.
+            discovery = Task { [weak self] in
+                await write.value
+                guard self?.isCurrent == true else { return }
+                let placements = await discover()
+                guard let self else { return }
+                discovery = nil
+                guard isCurrent else { return }
+                let tasks = hasTasks ? placements?.taskLists ?? [] : []
+                let notes = hasNotes ? placements?.notes ?? installedNotes : nil
+                guard installedTaskLists != tasks || installedNotes != notes else { return }
+                installedTaskLists = tasks
+                installedNotes = notes
+                enqueueWrite()
+            }
+        }
+        return write
+    }
+
+    private var isCurrent: Bool { files.generation == generation }
+
+    @discardableResult
+    private func enqueueWrite() -> Task<Void, Never> {
         requested = true
         if let run { return run }
         let task = Task {
@@ -171,18 +208,15 @@ final class WidgetSnapshotWriter {
     }
 
     private func runOnce() async {
-        guard files.generation == generation else { return }
+        guard isCurrent else { return }
         if let prepare { await prepare() }
-        let placed: WidgetPlacements.Placed
-        if exporters.contains(where: { $0.kinds.contains(WidgetKind.notes) }) {
-            placed = await WidgetPlacements.read()
-                ?? WidgetPlacements.Placed(files.read(NotesSnapshot.self).value, vaultId: vault.id())
-        } else {
-            placed = .init()
-        }
-        guard files.generation == generation, !Task.isCancelled else { return }
+        guard isCurrent else { return }
+        let placed = installedNotes ?? (hasNotes
+            ? WidgetPlacements.Placed(files.read(NotesSnapshot.self).value, vaultId: vault.id())
+            : .init())
         let context = WidgetExportContext(
-            vault: vault, secureStore: secureStore, device: device(), now: now(), placed: placed
+            vault: vault, secureStore: secureStore, device: device(), now: now(),
+            installedTaskLists: installedTaskLists, placed: placed
         )
         let exporters = exporters
         let files = files
@@ -247,5 +281,52 @@ extension WidgetSnapshotStore {
     /// not run since. App-only; the extension never reads it.
     var failedClearMarker: URL? {
         folder?.deletingLastPathComponent().appendingPathComponent("widgets.clear-failed")
+    }
+}
+
+/// The configurations WidgetKit reports for the installed widget kinds.
+struct WidgetPlacements: Sendable {
+    var notes = Placed()
+    var taskLists: Set<TaskListSelection> = []
+
+    struct Placed: Equatable, Sendable {
+        /// The sources the placed Notes widgets are set to.
+        var noteSources: Set<NoteSource> = []
+        /// The note ids the placed Note widgets are set to.
+        var notes: Set<String> = []
+    }
+
+    /// Nil when WidgetKit cannot report configurations.
+    static func read() async -> WidgetPlacements? {
+        do {
+            let placed = try await WidgetCenter.shared.currentConfigurations()
+            return WidgetPlacements(
+                notes: Placed(
+                    noteSources: Set(placed.lazy.filter { $0.kind == WidgetKind.notes }.compactMap {
+                        $0.widgetConfigurationIntent(of: NotesConfigurationIntent.self)?.selection
+                    }),
+                    notes: Set(placed.lazy.filter { $0.kind == WidgetKind.note }.compactMap {
+                        $0.widgetConfigurationIntent(of: NoteConfigurationIntent.self)?.noteId
+                    })
+                ),
+                taskLists: Set(placed.lazy.filter { $0.kind == WidgetKind.tasks }.compactMap {
+                    $0.widgetConfigurationIntent(of: TasksConfigurationIntent.self)?.selection
+                })
+            )
+        } catch {
+            Log.storage.error("the placed widgets could not be read", .code(ErrorMapping.userFacing(error).code))
+            return nil
+        }
+    }
+}
+
+extension WidgetPlacements.Placed {
+    /// What the last file of `vaultId` was written for.
+    init(_ last: NotesSnapshot?, vaultId: String) {
+        guard let last, last.vaultId == vaultId else {
+            self.init()
+            return
+        }
+        self.init(noteSources: last.placedSources, notes: Set(last.pinned.map { Array($0.keys) } ?? []))
     }
 }

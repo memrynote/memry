@@ -39,6 +39,7 @@ use serde_json::{Map, Value, json};
 use crate::api::errors::StorageError;
 use crate::storage::nested_tx;
 
+pub(crate) use store::record_peer_delete_asset_release;
 pub use store::{
     CanvasCopy, CanvasEdit, Saved, SyncHold, Updated, create, delete, duplicate, get, list, new_id,
     sync_hold, update, update_canonical,

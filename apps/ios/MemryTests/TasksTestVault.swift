@@ -45,14 +45,14 @@ struct TasksTestVault {
         return Calendar(identifier: .gregorian).date(from: components) ?? Date()
     }()
 
-    init(filler: (any VaultFilling)? = nil) throws {
+    init(filler: (any VaultFilling)? = nil, vaultId: String = "vault-test") throws {
         directory = FileManager.default.temporaryDirectory
             .appendingPathComponent("memry-tasks-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        vault = try Vault.open(vaultId: "vault-test", directory: directory.path)
+        vault = try Vault.open(vaultId: vaultId, directory: directory.path)
         tasks = try vault.tasks(store: TaskTestKeychain())
         let defaults = UserDefaults(suiteName: defaultsSuite) ?? .standard
-        store = TasksStore(core: tasks, filler: filler, vaultId: "vault-test", defaults: defaults)
+        store = TasksStore(core: tasks, filler: filler, vaultId: vaultId, defaults: defaults)
         store.clock = { TasksTestVault.referenceNow }
     }
 

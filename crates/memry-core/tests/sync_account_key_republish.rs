@@ -781,6 +781,7 @@ async fn rebind_rechecks_note_file_and_journal_attachments_and_converges_after_i
         http: &http1,
         vault_id: "default",
         vault_key: &vault_key,
+        own_device_id: DEVICE,
         signers: &signers,
     };
     let pass1 = settle_revived(&db, server1, vault.clone(), DEVICE)
@@ -808,6 +809,7 @@ async fn rebind_rechecks_note_file_and_journal_attachments_and_converges_after_i
         http: &http2,
         vault_id: "default",
         vault_key: &vault_key,
+        own_device_id: DEVICE,
         signers: &signers,
     };
     let pass2 = settle_revived(&db, server2, vault.clone(), DEVICE)

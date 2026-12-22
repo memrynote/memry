@@ -168,6 +168,68 @@ final class WidgetPlacementUITests: XCTestCase {
         attachScreen("tasks-large-placed")
     }
 
+    func testTasksProject() {
+        board.clearHomeScreen()
+        let tile = board.add("Tasks", family: "Large")
+        XCTAssertTrue(waitForText(tile, "Fixture review draft"))
+        board.openOptions(tile, parameter: "List")
+        for name in ["Today", "All", "Projects", "Fixture Work", "Fixture Home", "Filters", "Fixture High Priority"] {
+            XCTAssertTrue(board.showsOption(name), "the List options have no \(name)")
+        }
+        attachScreen("tasks-large-project-options")
+        board.pick("Fixture Work", parameter: "List")
+        XCTAssertTrue(waitForText(tile, "Fixture next week review"))
+        let texts = board.texts(in: tile)
+        XCTAssertTrue(texts.contains("Fixture Work"))
+        XCTAssertFalse(texts.contains { $0.hasPrefix("Fixture review draft") })
+        attachScreen("tasks-large-project-edited")
+
+        tapLink(tile, labelPrefix: "Fixture Work")
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 30))
+        XCTAssertTrue(app.descendants(matching: .any)["tasks.projectHub"].waitForExistence(timeout: 30))
+        XCTAssertTrue(app.staticTexts["Fixture next week review"].firstMatch.waitForExistence(timeout: 30))
+        attachScreen("tasks-large-project-hub")
+        app.terminate()
+    }
+
+    func testTasksSavedFilter() {
+        board.clearHomeScreen()
+        let tile = board.add("Tasks", family: "Large")
+        XCTAssertTrue(waitForText(tile, "Fixture review draft"))
+        board.edit(tile, parameter: "List", to: "Fixture High Priority")
+        XCTAssertTrue(waitForText(tile, "Fixture High Priority"))
+        XCTAssertTrue(waitForText(tile, "Fixture urgent call"))
+        XCTAssertFalse(board.texts(in: tile).contains { $0.hasPrefix("Fixture review draft") })
+        attachScreen("tasks-large-saved-filter")
+
+        tapLink(tile, labelPrefix: "Fixture High Priority")
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 30))
+        let list = app.descendants(matching: .any)["tasks.list"]
+        XCTAssertTrue(list.staticTexts["Fixture urgent call"].waitForExistence(timeout: 30))
+        XCTAssertFalse(list.staticTexts["Fixture review draft"].exists)
+        attachScreen("tasks-large-saved-filter-page")
+        app.terminate()
+    }
+
+    func testTasksShowCompleted() {
+        board.clearHomeScreen()
+        let tile = board.add("Tasks", family: "Large")
+        board.edit(tile, parameter: "List", to: "Fixture Home")
+        XCTAssertTrue(waitForText(tile, "Fixture tomorrow errand"))
+        XCTAssertFalse(board.texts(in: tile).contains("Completed"))
+        attachScreen("tasks-large-completed-off")
+
+        board.toggle(tile, parameter: "Show Completed")
+        XCTAssertTrue(waitForText(tile, "Fixture done today"))
+        XCTAssertTrue(board.texts(in: tile).contains("Completed"))
+        attachScreen("tasks-large-completed-on")
+    }
+
+    private func waitForText(_ tile: XCUIElement, _ prefix: String) -> Bool {
+        tile.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", prefix)).firstMatch
+            .waitForExistence(timeout: 30)
+    }
+
     private static func title(_ label: String) -> String {
         label.components(separatedBy: ", ").first ?? label
     }

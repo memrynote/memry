@@ -534,12 +534,13 @@ fn is_missing(error: &TransferError) -> bool {
 }
 
 /// `deletedAssetReleaseRunner.run`: only while caught up with the server (the last pass pulled to
-/// the feed head, and sync is online and not paused) and the vault is reachable. Canvas records stay deferred until Step 30 (#3547) supplies `CanvasAssets`.
+/// the feed head, and sync is online and not paused) and the vault is reachable.
 async fn release_round(inner: &Inner, live: &Live) {
     if !inner.caught_up_with_server() || !inner.vault.is_reachable() {
         return;
     }
-    match release_due(&inner.db, live.transfer.server(), None, now_ms()).await {
+    let canvases = inner.canvas_assets.get().cloned();
+    match release_due(&inner.db, live.transfer.server(), canvases, now_ms()).await {
         Ok(report) => {
             if report.settled > 0 {
                 tracing::info!(
