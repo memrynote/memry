@@ -847,17 +847,22 @@ cover: {cover_prefix}attachments/shared/cover%20photo.png
         note(&db, "n1", "notes/n1.md", &[]);
         vault.write(
             "notes/n1.md",
-            b"![photo](./attachments/shared/lesson:1.png) ![scan](scan%3A1.png)",
+            b"![photo](./attachments/shared/lesson:1.png) ![scan](scan%3A1.png) ![final](lesson%3A1-final.png)",
         );
         vault.write("attachments/shared/lesson:1.png", PNG);
         vault.write("notes/scan:1.png", PNG);
+        vault.write("notes/lesson:1-final.png", PNG);
 
-        assert_eq!(queue_note_files(&db, vault, "n1").await.unwrap(), 2);
+        assert_eq!(queue_note_files(&db, vault, "n1").await.unwrap(), 3);
         let mut paths: Vec<_> = queued(&db).into_iter().map(|(_, path)| path).collect();
         paths.sort();
         assert_eq!(
             paths,
-            ["attachments/shared/lesson:1.png", "notes/scan:1.png"]
+            [
+                "attachments/shared/lesson:1.png",
+                "notes/lesson:1-final.png",
+                "notes/scan:1.png",
+            ]
         );
     }
 

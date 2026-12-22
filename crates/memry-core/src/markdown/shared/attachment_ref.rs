@@ -49,20 +49,13 @@ pub fn resolve(
     }
     let decoded = decode(reference);
     if absolute(&decoded) {
-        // A percent-encoded colon in an ordinary numbered POSIX filename is literal.
-        // Keep URL delimiters, filesystem roots and drive designators out of this case.
-        let numbered_basename = !cfg!(windows)
+        // The source checks schemes on the written ref. An escaped colon in a POSIX
+        // basename is literal, not a URL delimiter. Decoded paths still go through
+        // the same root, drive and segment checks below.
+        let literal_basename = !cfg!(windows)
             && !decoded.contains(['/', '\\', '?', '#', '@', '\0'])
-            && decoded.split_once(':').is_some_and(|(stem, suffix)| {
-                stem.len() > 1
-                    && suffix.split_once('.').is_some_and(|(number, extension)| {
-                        !number.is_empty()
-                            && number.bytes().all(|byte| byte.is_ascii_digit())
-                            && !extension.is_empty()
-                            && extension.bytes().all(|byte| byte.is_ascii_alphanumeric())
-                    })
-            });
-        if !numbered_basename {
+            && decoded.contains(':');
+        if !literal_basename {
             return None;
         }
     }
