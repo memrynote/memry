@@ -666,7 +666,9 @@ public protocol AuthSessionProtocol: AnyObject, Sendable {
     func billing() async throws  -> BillingStatus
     
     /**
-     * `POST /auth/setup`: publish this account's `{ kdfSalt, keyVerifier }`.
+     * `POST /auth/setup`: publish this account's `{ kdfSalt, keyVerifier }`
+     * with `confirmed: true`, marking the key as user-confirmed and permitting
+     * replacement of an unused legacy free key with zero cloud data.
      *
      * The caller derives both from a phrase it generated and has already shown
      * and had confirmed. **Nothing here stores the master key**: the key
@@ -674,9 +676,10 @@ public protocol AuthSessionProtocol: AnyObject, Sendable {
      * core writing to a store it does not own is the one thing chapter 02's
      * split forbids.
      *
-     * A `409` means another device completed setup first. It crosses rather
-     * than being swallowed: the phrase this device just showed is then not the
-     * account's, and the user has to be told before they write it down.
+     * A `409` means another device completed setup first (or cloud data
+     * already exists). It crosses rather than being swallowed: the phrase this
+     * device just showed is then not the account's, and the user has to be
+     * told before they write it down.
      */
     func completeAccountSetup(kdfSaltBase64: String, keyVerifier: String) async throws 
     
@@ -1048,7 +1051,9 @@ open func billing()async throws  -> BillingStatus  {
 }
     
     /**
-     * `POST /auth/setup`: publish this account's `{ kdfSalt, keyVerifier }`.
+     * `POST /auth/setup`: publish this account's `{ kdfSalt, keyVerifier }`
+     * with `confirmed: true`, marking the key as user-confirmed and permitting
+     * replacement of an unused legacy free key with zero cloud data.
      *
      * The caller derives both from a phrase it generated and has already shown
      * and had confirmed. **Nothing here stores the master key**: the key
@@ -1056,9 +1061,10 @@ open func billing()async throws  -> BillingStatus  {
      * core writing to a store it does not own is the one thing chapter 02's
      * split forbids.
      *
-     * A `409` means another device completed setup first. It crosses rather
-     * than being swallowed: the phrase this device just showed is then not the
-     * account's, and the user has to be told before they write it down.
+     * A `409` means another device completed setup first (or cloud data
+     * already exists). It crosses rather than being swallowed: the phrase this
+     * device just showed is then not the account's, and the user has to be
+     * told before they write it down.
      */
 open func completeAccountSetup(kdfSaltBase64: String, keyVerifier: String)async throws   {
     return
@@ -16973,6 +16979,11 @@ public struct BillingStatus: Equatable, Hashable {
      * answer. Optional because older servers omit it.
      */
     public var canManageBilling: Bool?
+    /**
+     * Whether the account's recovery key has been explicitly confirmed.
+     * Absent from older servers or unknown wire values read as `None`.
+     */
+    public var encryptionKeyState: EncryptionKeyState?
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -16995,7 +17006,11 @@ public struct BillingStatus: Equatable, Hashable {
         /**
          * The account has a web billing customer, so `billing_portal_url` can
          * answer. Optional because older servers omit it.
-         */canManageBilling: Bool?) {
+         */canManageBilling: Bool?, 
+        /**
+         * Whether the account's recovery key has been explicitly confirmed.
+         * Absent from older servers or unknown wire values read as `None`.
+         */encryptionKeyState: EncryptionKeyState? = nil) {
         self.email = email
         self.plan = plan
         self.status = status
@@ -17011,6 +17026,7 @@ public struct BillingStatus: Equatable, Hashable {
         self.willRenew = willRenew
         self.appAccountToken = appAccountToken
         self.canManageBilling = canManageBilling
+        self.encryptionKeyState = encryptionKeyState
     }
 
     
@@ -17043,7 +17059,8 @@ public struct FfiConverterTypeBillingStatus: FfiConverterRustBuffer {
                 manageUrl: FfiConverterOptionString.read(from: &buf), 
                 willRenew: FfiConverterOptionBool.read(from: &buf), 
                 appAccountToken: FfiConverterOptionString.read(from: &buf), 
-                canManageBilling: FfiConverterOptionBool.read(from: &buf)
+                canManageBilling: FfiConverterOptionBool.read(from: &buf), 
+                encryptionKeyState: FfiConverterOptionTypeEncryptionKeyState.read(from: &buf)
         )
     }
 
@@ -17063,6 +17080,7 @@ public struct FfiConverterTypeBillingStatus: FfiConverterRustBuffer {
         FfiConverterOptionBool.write(value.willRenew, into: &buf)
         FfiConverterOptionString.write(value.appAccountToken, into: &buf)
         FfiConverterOptionBool.write(value.canManageBilling, into: &buf)
+        FfiConverterOptionTypeEncryptionKeyState.write(value.encryptionKeyState, into: &buf)
     }
 }
 
@@ -23905,12 +23923,22 @@ public func FfiConverterTypeJournalYearRecord_lower(_ value: JournalYearRecord) 
 public struct KeyMaterial: Equatable, Hashable {
     public var kdfSalt: String
     public var keyVerifier: String
+    /**
+     * Whether the account's recovery key has been explicitly confirmed.
+     * Absent from older servers or unknown wire values read as `None`.
+     */
+    public var encryptionKeyState: EncryptionKeyState?
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(kdfSalt: String, keyVerifier: String) {
+    public init(kdfSalt: String, keyVerifier: String, 
+        /**
+         * Whether the account's recovery key has been explicitly confirmed.
+         * Absent from older servers or unknown wire values read as `None`.
+         */encryptionKeyState: EncryptionKeyState? = nil) {
         self.kdfSalt = kdfSalt
         self.keyVerifier = keyVerifier
+        self.encryptionKeyState = encryptionKeyState
     }
 
     
@@ -23930,13 +23958,15 @@ public struct FfiConverterTypeKeyMaterial: FfiConverterRustBuffer {
         return
             try KeyMaterial(
                 kdfSalt: FfiConverterString.read(from: &buf), 
-                keyVerifier: FfiConverterString.read(from: &buf)
+                keyVerifier: FfiConverterString.read(from: &buf), 
+                encryptionKeyState: FfiConverterOptionTypeEncryptionKeyState.read(from: &buf)
         )
     }
 
     public static func write(_ value: KeyMaterial, into buf: inout [UInt8]) {
         FfiConverterString.write(value.kdfSalt, into: &buf)
         FfiConverterString.write(value.keyVerifier, into: &buf)
+        FfiConverterOptionTypeEncryptionKeyState.write(value.encryptionKeyState, into: &buf)
     }
 }
 
@@ -26196,13 +26226,33 @@ public struct ProviderSignInOutcome: Equatable, Hashable {
     public var state: AuthState
     public var isNewUser: Bool
     public var needsSetup: Bool
+    /**
+     * Whether the account currently holds an active paid entitlement. Absent
+     * from older servers.
+     */
+    public var isPaid: Bool?
+    /**
+     * Whether the account's recovery key has been explicitly confirmed.
+     * Absent or unknown wire values read as `None`.
+     */
+    public var encryptionKeyState: EncryptionKeyState?
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(state: AuthState, isNewUser: Bool, needsSetup: Bool) {
+    public init(state: AuthState, isNewUser: Bool, needsSetup: Bool, 
+        /**
+         * Whether the account currently holds an active paid entitlement. Absent
+         * from older servers.
+         */isPaid: Bool? = nil, 
+        /**
+         * Whether the account's recovery key has been explicitly confirmed.
+         * Absent or unknown wire values read as `None`.
+         */encryptionKeyState: EncryptionKeyState? = nil) {
         self.state = state
         self.isNewUser = isNewUser
         self.needsSetup = needsSetup
+        self.isPaid = isPaid
+        self.encryptionKeyState = encryptionKeyState
     }
 
     
@@ -26223,7 +26273,9 @@ public struct FfiConverterTypeProviderSignInOutcome: FfiConverterRustBuffer {
             try ProviderSignInOutcome(
                 state: FfiConverterTypeAuthState.read(from: &buf), 
                 isNewUser: FfiConverterBool.read(from: &buf), 
-                needsSetup: FfiConverterBool.read(from: &buf)
+                needsSetup: FfiConverterBool.read(from: &buf), 
+                isPaid: FfiConverterOptionBool.read(from: &buf), 
+                encryptionKeyState: FfiConverterOptionTypeEncryptionKeyState.read(from: &buf)
         )
     }
 
@@ -26231,6 +26283,8 @@ public struct FfiConverterTypeProviderSignInOutcome: FfiConverterRustBuffer {
         FfiConverterTypeAuthState.write(value.state, into: &buf)
         FfiConverterBool.write(value.isNewUser, into: &buf)
         FfiConverterBool.write(value.needsSetup, into: &buf)
+        FfiConverterOptionBool.write(value.isPaid, into: &buf)
+        FfiConverterOptionTypeEncryptionKeyState.write(value.encryptionKeyState, into: &buf)
     }
 }
 
@@ -35221,6 +35275,78 @@ public func FfiConverterTypeDownloadFailure_lower(_ value: DownloadFailure) -> R
 
 
 /**
+ * Whether the account's recovery key has been explicitly confirmed by the user.
+ *
+ * Absent or unknown wire values read as `None` so older servers and future
+ * states never fail auth or billing deserialization.
+ */
+
+public enum EncryptionKeyState: Equatable, Hashable {
+    
+    case unconfigured
+    case configured
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension EncryptionKeyState: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeEncryptionKeyState: FfiConverterRustBuffer {
+    typealias SwiftType = EncryptionKeyState
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> EncryptionKeyState {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .unconfigured
+        
+        case 2: return .configured
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: EncryptionKeyState, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .unconfigured:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .configured:
+            writeInt(&buf, Int32(2))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeEncryptionKeyState_lift(_ buf: RustBuffer) throws -> EncryptionKeyState {
+    return try FfiConverterTypeEncryptionKeyState.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeEncryptionKeyState_lower(_ value: EncryptionKeyState) -> RustBuffer {
+    return FfiConverterTypeEncryptionKeyState.lower(value)
+}
+
+
+
+/**
  * How a part's text was read. `Unreadable` reserves the part's slot so a
  * resumed job skips a page that already failed without indexing placeholder
  * text.
@@ -39951,6 +40077,30 @@ fileprivate struct FfiConverterOptionTypeDeviceFormFactor: FfiConverterRustBuffe
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeEncryptionKeyState: FfiConverterRustBuffer {
+    typealias SwiftType = EncryptionKeyState?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeEncryptionKeyState.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeEncryptionKeyState.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeJournalBody: FfiConverterRustBuffer {
     typealias SwiftType = JournalBody?
 
@@ -43349,7 +43499,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_memry_core_checksum_method_authsession_billing() != 64440) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_memry_core_checksum_method_authsession_complete_account_setup() != 2347) {
+    if (uniffi_memry_core_checksum_method_authsession_complete_account_setup() != 34724) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_memry_core_checksum_method_authsession_delete_vault() != 40272) {
