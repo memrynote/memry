@@ -1,16 +1,14 @@
 import MemryCore
 import SwiftUI
 
-// The vault-wide search behind the magnifier every root screen carries in
-// the same top trailing slot. One sheet over the whole shell, so a query
-// reads the same whichever page it started on.
+// One vault-wide palette for pull-down, the magnifier and ⌘K.
 //
 // **Where a hit opens.** A note opens on the Notes page, a task in Tasks, an
 // inbox capture in Inbox and a journal hit on its day in Journal, each closing
 // the sheet first, wherever those pages sit in the bar (`GlobalSearchRoutes`).
 
 extension EnvironmentValues {
-    /// Opens the vault-wide search sheet. `nil` outside the vault shell.
+    /// Opens Quick Open. `nil` outside the vault shell.
     @Entry var openGlobalSearch: (@MainActor () -> Void)?
     /// The opened vault's browse surface (reader, writers, search), set by
     /// the settings scope that builds it.
@@ -33,16 +31,14 @@ struct GlobalSearchToolbarItem: ToolbarContent {
 
 enum GlobalSearchCopy {
     static let open = "Search"
-    static let prompt = "Search notes, tasks, journal, inbox"
+    static let prompt = String(localized: "Quick Open")
     static let unavailable = "Search is not available"
     static let unavailableDetail = "This vault's search index could not be opened on this \(ThisDevice.noun)."
     static let stale = "Search may be out of date"
     static let retry = "Retry"
-    static let scope = "Search in"
 }
 
 struct GlobalSearchSheet: View {
-    let presentation: SearchPresentation
     let browse: VaultBrowseViewModel?
     let openNote: (String) -> Void
     let openTask: (String) -> Void
@@ -51,6 +47,7 @@ struct GlobalSearchSheet: View {
 
     @State private var model: VaultSearchViewModel?
     @State private var recents: SearchRecentsViewModel?
+    @State private var opened: [NoteOpen] = []
     @State private var query = ""
     /// The palette's keyboard selection (`SearchRowKey`).
     @State private var highlighted: String?
@@ -59,16 +56,10 @@ struct GlobalSearchSheet: View {
     @Environment(\.vaultSearchIndex) private var searchIndex
 
     var body: some View {
-        Group {
-            switch presentation {
-            case .sheet: sheet
-            case .palette:
-                SearchPaletteFrame(
-                    query: $query, isFocused: $isFocused, scope: scope, model: model,
-                    move: move, submit: submit, close: close
-                ) { results }
-            }
-        }
+        SearchPaletteFrame(
+            query: $query, isFocused: $isFocused, model: model,
+            move: move, submit: submit, close: close
+        ) { results }
         .onChange(of: query) { _, query in model?.run(query) }
         // A new list highlights its first row.
         .onChange(of: keyboardRows.map(\.key), initial: true) { _, keys in highlighted = keys.first }
@@ -84,35 +75,10 @@ struct GlobalSearchSheet: View {
                 recents = SearchRecentsViewModel(store: store)
             }
             isFocused = true
+            opened = await browse?.opens?.list() ?? []
             await recents?.load()
             // Until the sheet goes: a dismissed sheet's model stays alive.
             await model?.followIndex()
-        }
-    }
-
-    private var sheet: some View {
-        NavigationStack {
-            results
-                .navigationTitle(GlobalSearchCopy.open)
-                .navigationBarTitleDisplayMode(.inline)
-                .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: GlobalSearchCopy.prompt)
-                .searchScopes(scope) {
-                    ForEach(SearchScope.allCases, id: \.self) { Text($0.title).tag($0) }
-                }
-                .searchFocused($isFocused)
-                .toolbar {
-                    ToolbarItem(placement: .cancellationAction) {
-                        Button(role: .close) { dismiss() }
-                            .accessibilityIdentifier("search.close")
-                    }
-                    // The bottom bar stays while the search is active; the top
-                    // bar's trailing items do not.
-                    if let model {
-                        ToolbarItem(placement: .bottomBar) {
-                            SearchFilterMenu(filters: model.filters, apply: model.apply)
-                        }
-                    }
-                }
         }
     }
 
@@ -122,7 +88,7 @@ struct GlobalSearchSheet: View {
         } else {
             ScrollViewReader { proxy in
                 list
-                    .environment(\.searchHighlight, presentation == .palette ? SearchPaletteHighlight(key: highlighted) : nil)
+                    .environment(\.searchHighlight, SearchPaletteHighlight(key: highlighted))
                     .onChange(of: highlighted) { _, key in
                         if let key { proxy.scrollTo(key) }
                     }
@@ -184,9 +150,9 @@ struct GlobalSearchSheet: View {
                     .frame(maxWidth: .infinity)
                     .listRowSeparator(.hidden)
             case .idle, .none:
-                if let recents {
-                    SearchRecentsSection(model: recents, open: routes.reopen)
-                }
+                SearchRecentsSection(items: recentItems, clear: {
+                    await recents?.clear()
+                }, hasSearchHistory: !(recents?.items.isEmpty ?? true), open: routes.reopen)
             }
         }
         .listStyle(.plain)
@@ -203,7 +169,7 @@ struct GlobalSearchSheet: View {
                 (SearchRowKey.of(hit), { routes.open(hit, query: query) })
             }
         case .idle, .none:
-            return (recents?.items ?? []).map { recent in
+            return recentItems.map { recent in
                 (SearchRowKey.of(recent.result), { routes.reopen(recent) })
             }
         case .searching, .failed:
@@ -223,24 +189,12 @@ struct GlobalSearchSheet: View {
         (rows.first { $0.key == highlighted } ?? rows.first)?.open()
     }
 
-    /// The palette comes and goes in place, as on desktop; the sheet slides.
-    private func close() {
-        var transaction = Transaction()
-        transaction.disablesAnimations = presentation == .palette
-        withTransaction(transaction) { dismiss() }
+    private var recentItems: [QuickOpenRecent] {
+        QuickOpenRecent.merge(opened: opened, searched: recents?.items ?? [])
     }
 
-    /// The scope picker's selection, held by the model with the menu's
-    /// filters.
-    private var scope: Binding<SearchScope> {
-        Binding(
-            get: { model?.filters.scope ?? .all },
-            set: { scope in
-                guard var filters = model?.filters else { return }
-                filters.scope = scope
-                model?.apply(filters)
-            }
-        )
+    private func close() {
+        withTransaction(\.disablesAnimations, true) { dismiss() }
     }
 
     private var routes: GlobalSearchRoutes {

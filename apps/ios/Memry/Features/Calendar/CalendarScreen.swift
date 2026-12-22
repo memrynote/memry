@@ -66,7 +66,13 @@ struct CalendarScreen: View {
     var body: some View {
         ZStack(alignment: .bottomTrailing) {
             content
-                .safeAreaInset(edge: .top, spacing: 0) { header }
+                .safeAreaInset(edge: .top, spacing: 0) {
+                    // A scroll container lets a drag cancel the title menu's press.
+                    ScrollView { header }
+                        .fixedSize(horizontal: false, vertical: true)
+                        .scrollClipDisabled()
+                        .pullToQuickOpenOnStrip()
+                }
             if composer == nil {
                 FloatingAddButton(
                     label: CalendarCopy.createEvent,

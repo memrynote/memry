@@ -179,12 +179,8 @@ struct VaultTabsView<Notes: View, Tasks: View, Journal: View, More: View>: View 
             .presentationDetents([.medium])
         }
         // The Menu sheet is compact-only: a window resized to regular width
-        // drops it rather than show it with the sidebar's empty menu. Search
-        // closes too rather than swap its sheet for the palette mid-query.
-        .onChange(of: width) {
-            showsMenu = false
-            showsSearch = false
-        }
+        // drops it rather than show it with the sidebar's empty menu.
+        .onChange(of: width) { showsMenu = false }
         // Settings is a split view in the sidebar's width (#4348).
         .onChange(of: width, initial: true) { _, width in router.setSettingsSplit(width == .regular) }
         .sheet(isPresented: $capturing, onDismiss: openLensAfterCapture) {
@@ -203,10 +199,8 @@ struct VaultTabsView<Notes: View, Tasks: View, Journal: View, More: View>: View 
             try? await Task.sleep(for: .seconds(4))
             captureReceipt = nil
         }
-        .sheet(isPresented: searchShown(.compact)) { searchView(.sheet) }
-        // D3: a palette over the window at regular width (#4426).
-        .fullScreenCover(isPresented: searchShown(.regular)) {
-            searchView(.palette)
+        .fullScreenCover(isPresented: $showsSearch) {
+            searchView
                 .presentationBackground(.clear)
         }
         .commandPalette($commandPalette, width: width)
@@ -264,22 +258,13 @@ struct VaultTabsView<Notes: View, Tasks: View, Journal: View, More: View>: View 
         LayoutWidth(horizontal: horizontalSizeClass, vertical: verticalSizeClass)
     }
 
-    /// Opens search the way this width shows it. The palette appears in
-    /// place, without the full-screen cover's slide.
+    /// Quick Open appears in place, without the full-screen cover's slide.
     private func openSearch() {
-        var transaction = Transaction()
-        transaction.disablesAnimations = width == .regular
-        withTransaction(transaction) { showsSearch = true }
+        withTransaction(\.disablesAnimations, true) { showsSearch = true }
     }
 
-    /// Whether search is open at `shown` width.
-    private func searchShown(_ shown: LayoutWidth) -> Binding<Bool> {
-        Binding(get: { showsSearch && width == shown }, set: { showsSearch = $0 })
-    }
-
-    private func searchView(_ presentation: SearchPresentation) -> some View {
+    private var searchView: some View {
         GlobalSearchSheet(
-            presentation: presentation,
             browse: browse,
             openNote: { openNote($0) },
             openTask: { router.openTask($0) },

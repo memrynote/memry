@@ -3,7 +3,7 @@ import SwiftUI
 
 // Spec 007 CL030 (artboard 01). Day: the week strip paging in step with the
 // day pager, the all-day strip, the hour grid scrolled to the now line on
-// today, pull to refresh.
+// today.
 
 struct CalendarDayView: View {
     @Bindable var store: CalendarStore
@@ -21,6 +21,7 @@ struct CalendarDayView: View {
             CalendarWeekStrip(days: week, selected: store.anchor, today: store.today, items: items) { day in
                 store.state.anchorDate = day
             }
+            .pullToQuickOpenOnSurface()
             .gesture(DragGesture(minimumDistance: 24).onEnded { value in
                 guard abs(value.translation.width) > abs(value.translation.height) else { return }
                 let forward = value.translation.width < 0
@@ -90,7 +91,7 @@ struct CalendarDayView: View {
                 }
             }
             .scrollDisabled(dragState != nil)
-            .refreshable { await store.sync() }
+            .pullToQuickOpen()
             .onAppear { scrollToStart(proxy, day: day) }
         }
         }
@@ -123,12 +124,13 @@ struct CalendarWeekView: View {
                 store.state.anchorDate = day
                 store.state.view = .day
             }
+            .pullToQuickOpenOnSurface()
             if typeSize.isAccessibilitySize {
                 // Seven columns cannot hold AX text: the week reads as a list.
                 ScrollView {
                     CalendarAgendaList(store: store, days: days, items: items, actions: actions)
                 }
-                .refreshable { await store.sync() }
+                .pullToQuickOpen()
             } else {
                 CalendarWeekSpanRow(days: days, items: items, now: store.clock(), actions: actions)
                 ScrollViewReader { proxy in
@@ -142,7 +144,7 @@ struct CalendarWeekView: View {
                         .padding(.bottom, Tokens.Size.minimumHitArea * 2)
                     }
                     .scrollDisabled(dragState != nil)
-                    .refreshable { await store.sync() }
+                    .pullToQuickOpen()
                     .onAppear { proxy.scrollTo(CalendarGridSpace.hourID(8), anchor: .top) }
                 }
             }
@@ -206,7 +208,7 @@ struct CalendarWeekSpanRow: View {
                 .frame(height: CGFloat(rows) * 25)
                 }
                 .frame(height: CGFloat(min(rows, 3)) * 25 + (rows > 3 ? 12 : 0))
-                .scrollBounceBehavior(.basedOnSize)
+                .pullToQuickOpenOnStrip()
                 .padding(.trailing, Tokens.Space.medium)
             }
             .padding(.vertical, Tokens.Space.small)
