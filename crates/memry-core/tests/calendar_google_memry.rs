@@ -167,6 +167,7 @@ fn only_the_desktop_drain_with_push_on_targets_the_memry_calendar() {
             is_all_day: false,
             target_calendar_id: None,
             color: None,
+            reminders_json: None,
         })
         .expect("create")
         .id;

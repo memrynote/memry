@@ -45,7 +45,9 @@ final class FakeReminderCenter: ReminderNotificationCenter, @unchecked Sendable 
 
     func pendingIdentifiers() async -> [String] { state.withLock { Array($0.pending.keys) } }
 
-    func add(_ notifications: [ReminderNotification], now: Date) async {
+    func deliveredIdentifiers() async -> [String] { [] }
+
+    func add(_ notifications: [ReminderNotification]) async {
         state.withLock { state in
             for notification in notifications { state.pending[notification.identifier] = notification }
         }
@@ -217,7 +219,7 @@ struct TasksRemindersTests {
         items.append(due(71, offsetMs: 1000, exists: false))
         items.append(due(72, offsetMs: 1000, completed: true))
 
-        let plan = ReminderSchedulePlan.make(items, now: now)
+        let plan = ReminderSchedulePlan.make(due: items, now: now)
 
         #expect(plan.notifications.count == ReminderSchedulePlan.window)
         #expect(plan.notifications.first?.reminderId == "rem_0")

@@ -148,6 +148,7 @@ fn a_google_all_day_event_shows_and_saves_on_its_own_day_west_of_utc() {
                 is_all_day: None,
                 target_calendar_id: CalendarTextChange::Keep,
                 color: CalendarTextChange::Keep,
+                reminders_json: CalendarTextChange::Keep,
             },
         )
         .expect("rename");

@@ -202,6 +202,7 @@ fn untargeted_event(open: &OpenVault) -> String {
             is_all_day: false,
             target_calendar_id: None,
             color: None,
+            reminders_json: None,
         })
         .unwrap()
         .id

@@ -44,6 +44,7 @@ struct VaultCalendarScope<Content: View>: View {
             // CL075: iOS may wake the app to sync while it is away.
             .onChange(of: scenePhase) { _, phase in
                 if phase == .background, store != nil { CalendarBackgroundRefresh.shared.schedule() }
+                if phase == .active { ReminderScheduler.shared.scheduleRefill() }
             }
     }
 
@@ -53,8 +54,11 @@ struct VaultCalendarScope<Content: View>: View {
         guard let secureStore else { return }
         do {
             let calendar = try vault.calendar(store: secureStore)
-            store = CalendarStore(core: calendar, vaultId: vault.id(), filler: filler, tasks: tasks)
-            CalendarBackgroundRefresh.shared.store = store
+            let created = CalendarStore(core: calendar, vaultId: vault.id(), filler: filler, tasks: tasks)
+            store = created
+            CalendarBackgroundRefresh.shared.store = created
+            ReminderScheduler.shared.attach(calendar: created)
+            ReminderScheduler.shared.scheduleRefill()
         } catch {
             Log.core.error("the calendar could not be opened", .code(ErrorMapping.userFacing(error).code))
         }

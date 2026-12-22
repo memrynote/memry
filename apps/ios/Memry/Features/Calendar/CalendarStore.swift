@@ -184,6 +184,7 @@ final class CalendarStore {
             sources = loaded.0
             weekStartsOn = Self.weekStartsOn(setting: loaded.1)
             showNotesOnCalendar = loaded.2 == "true"
+
         } catch {
             report(error)
         }
@@ -253,6 +254,7 @@ final class CalendarStore {
         do {
             let value = try await executor.run { try work(core) }
             failure = nil
+            ReminderScheduler.shared.scheduleRefill()
             await refreshSources()
             await refreshAllWindows()
             scheduleSync()
@@ -305,6 +307,7 @@ final class CalendarStore {
         }
         await refreshSources()
         await refreshAllWindows()
+        ReminderScheduler.shared.scheduleRefill()
     }
 
     // MARK: Errors

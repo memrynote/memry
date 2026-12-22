@@ -1,0 +1,180 @@
+import Foundation
+import MemryCore
+
+/// One local notification the scheduler asks for.
+struct ReminderNotification: Equatable, Sendable {
+    static let identifierPrefix = "memry.reminder."
+
+    let reminderId: String
+    let targetType: String
+    let targetId: String
+    let title: String
+    let body: String
+    let fireAt: Date
+    let customIdentifier: String?
+    let categoryIdentifier: String
+    let extraUserInfo: [String: String]
+
+    init(
+        reminderId: String,
+        targetType: String,
+        targetId: String,
+        title: String,
+        body: String,
+        fireAt: Date,
+        customIdentifier: String? = nil,
+        categoryIdentifier: String = NotificationCategories.reminder,
+        extraUserInfo: [String: String] = [:]
+    ) {
+        self.reminderId = reminderId
+        self.targetType = targetType
+        self.targetId = targetId
+        self.title = title
+        self.body = body
+        self.fireAt = fireAt
+        self.customIdentifier = customIdentifier
+        self.categoryIdentifier = categoryIdentifier
+        self.extraUserInfo = extraUserInfo
+    }
+
+    var identifier: String { customIdentifier ?? (Self.identifierPrefix + reminderId) }
+
+    /// What a tap or action hands back to the shell (`ReminderTap` / `CalendarAlertTap`).
+    var userInfo: [String: String] {
+        var info = extraUserInfo
+        info["reminderId"] = reminderId
+        info["targetType"] = targetType
+        info["targetId"] = targetId
+        return info
+    }
+}
+
+/// The nearest unified window of schedulable reminders, calendar alerts, and follow-up repeats.
+struct ReminderSchedulePlan: Equatable, Sendable {
+    /// iOS keeps 64 pending requests per app; four stay free for Inbox.
+    static let window = 60
+
+    let notifications: [ReminderNotification]
+    /// Schedulable primary notifications past the window, waiting for a refill.
+    let beyondWindow: Int
+
+    private struct PlannedPrimary {
+        let notification: ReminderNotification
+        let endAt: Date?
+        let calendarAlert: UpcomingCalendarAlert?
+    }
+
+    /// Unified 60-slot planner combining reminders, calendar event alerts, and repeats.
+    static func make(
+        due: [DueReminderItem],
+        calendarAlerts: [UpcomingCalendarAlert] = [],
+        now: Date,
+        repeatIntervalMinutes: Int? = nil,
+        pending: Set<String> = [],
+        window: Int = window
+    ) -> ReminderSchedulePlan {
+        guard window > 0 else {
+            return ReminderSchedulePlan(notifications: [], beyondWindow: 0)
+        }
+        let nowMs = Int64((now.timeIntervalSince1970 * 1000).rounded(.down))
+
+        var primaries: [PlannedPrimary] = due
+            .filter { $0.targetExists && !$0.targetCompleted }
+            .map { item in
+                let content = text(of: item)
+                let fireAt = Date(timeIntervalSince1970: TimeInterval(item.fireAtMs) / 1000)
+                let notification = ReminderNotification(
+                    reminderId: item.reminder.id,
+                    targetType: item.reminder.targetType,
+                    targetId: item.reminder.targetId,
+                    title: content.title,
+                    body: content.body,
+                    fireAt: fireAt
+                )
+                return PlannedPrimary(notification: notification, endAt: nil, calendarAlert: nil)
+            }
+
+        for alert in calendarAlerts where alert.endAtMs > nowMs {
+            let fireAt = Date(timeIntervalSince1970: TimeInterval(alert.fireAtMs) / 1000)
+            let endAt = Date(timeIntervalSince1970: TimeInterval(alert.endAtMs) / 1000)
+            primaries.append(PlannedPrimary(
+                notification: CalendarAlertFormat.notification(for: alert, fireAt: fireAt),
+                endAt: endAt,
+                calendarAlert: alert
+            ))
+        }
+
+        primaries.sort { lhs, rhs in
+            if lhs.notification.fireAt != rhs.notification.fireAt {
+                return lhs.notification.fireAt < rhs.notification.fireAt
+            }
+            return lhs.notification.identifier < rhs.notification.identifier
+        }
+
+        var seen = Set<String>()
+        primaries = primaries.filter { seen.insert($0.notification.identifier).inserted }
+        let future = primaries.filter { $0.notification.fireAt > now }
+        let selectedPrimaries = Array(future.prefix(window))
+        let beyond = max(0, future.count - window)
+        var scheduled = selectedPrimaries.map(\.notification)
+
+        if let intervalMinutes = repeatIntervalMinutes, intervalMinutes > 0, scheduled.count < window {
+            let intervalSeconds = TimeInterval(intervalMinutes * 60)
+            var followUps: [ReminderNotification] = []
+            // A refill after the primary fires may retain its still-pending repeats,
+            // but must not recreate a repeat cleared by a notification action.
+            let active = primaries.filter { $0.notification.fireAt <= now }
+            for entry in selectedPrimaries + active {
+                for index in 1 ... CalendarNotificationIds.maxFollowUps {
+                    let repeatFire = entry.notification.fireAt.addingTimeInterval(intervalSeconds * Double(index))
+                    if let endAt = entry.endAt, repeatFire >= endAt { break }
+                    guard repeatFire > now else { continue }
+                    let id = CalendarNotificationIds.followUpIdentifier(base: entry.notification.identifier, index: index)
+                    guard entry.notification.fireAt > now || pending.contains(id) else { continue }
+                    if let alert = entry.calendarAlert {
+                        followUps.append(CalendarAlertFormat.notification(for: alert, fireAt: repeatFire, followUpIndex: index))
+                    } else {
+                        let base = entry.notification
+                        followUps.append(ReminderNotification(
+                            reminderId: base.reminderId,
+                            targetType: base.targetType,
+                            targetId: base.targetId,
+                            title: base.title,
+                            body: base.body,
+                            fireAt: repeatFire,
+                            customIdentifier: id,
+                            categoryIdentifier: base.categoryIdentifier,
+                            extraUserInfo: base.extraUserInfo
+                        ))
+                    }
+                }
+            }
+            followUps.sort { lhs, rhs in
+                if lhs.fireAt != rhs.fireAt { return lhs.fireAt < rhs.fireAt }
+                return lhs.identifier < rhs.identifier
+            }
+            scheduled.append(contentsOf: followUps.prefix(window - scheduled.count))
+        }
+
+        return ReminderSchedulePlan(notifications: scheduled, beyondWindow: beyond)
+    }
+
+    /// Never the reminder's note: iOS stores notification text in plaintext
+    /// outside the vault (spec 002 research R12), so the body stays generic.
+    /// The title names what the reminder is for. A journal reminder (D8) is
+    /// "Journal reminder" / "Revisit Thursday, September 24": the date only,
+    /// never the note or the entry's text.
+    private static func text(of item: DueReminderItem) -> (title: String, body: String) {
+        if item.reminder.targetType == "journal",
+           let longDate = JournalCopy.notificationLongDate(item.reminder.targetId) {
+            return (JournalCopy.notificationTitle, JournalCopy.notificationBody(longDate: longDate))
+        }
+        let title = nonEmpty(item.reminder.title) ?? nonEmpty(item.targetTitle) ?? TasksCopy.reminderNotificationDefault
+        return (title, TasksCopy.reminderNotificationBody(targetType: item.reminder.targetType))
+    }
+
+    private static func nonEmpty(_ value: String?) -> String? {
+        guard let value, !value.isEmpty else { return nil }
+        return value
+    }
+}

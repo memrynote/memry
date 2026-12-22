@@ -76,28 +76,21 @@ pub fn process_due_alerts(
     options: &AlertEvalOptions<'_>,
 ) -> Result<Vec<CalendarEventAlert>, StorageError> {
     let mut alerts = Vec::new();
-    let native = load_native_events(conn)?;
-    let series_ids: Vec<String> = native
-        .iter()
-        .filter(|e| e.recurrence_rule.is_some())
-        .map(|e| e.event_id.clone())
-        .collect();
-    let overrides = overridden_starts(conn, &series_ids)?;
-    let book = ZoneBook {
-        named: options.named_zones,
-        device: options.zone,
-        device_name: options.local_timezone,
-    };
-
-    for candidate in &native {
-        evaluate_candidate(conn, candidate, &book, &overrides, options, &mut alerts)?;
-    }
-
-    if options.notify_external_events {
-        let external = load_external_events(conn, options.local_timezone)?;
-        let empty = HashMap::new();
-        for candidate in &external {
-            evaluate_candidate(conn, candidate, &book, &empty, options, &mut alerts)?;
+    for alert in alert_occurrences(conn, options, options.now_ms)? {
+        if alert.fire_at_ms > options.now_ms {
+            continue;
+        }
+        let mut event = alert.event;
+        if let Some(is_repeat) = should_notify_and_record(
+            conn,
+            &event.alert_key,
+            &event.event_id,
+            &event.source_type,
+            options.now_ms,
+            options.repeat_interval_ms,
+        )? {
+            event.is_repeat = is_repeat;
+            alerts.push(event);
         }
     }
 
@@ -211,22 +204,76 @@ pub(crate) fn popup_minutes(reminders_json: &str, default_minutes: Option<i32>) 
     mins.into_iter().collect()
 }
 
-fn evaluate_candidate(
+pub(crate) struct AlertOccurrence {
+    pub event: CalendarEventAlert,
+    pub start_at_ms: i64,
+    pub end_at_ms: i64,
+    pub fire_at_ms: i64,
+}
+
+pub(crate) fn alert_occurrences(
     conn: &Connection,
+    options: &AlertEvalOptions<'_>,
+    through_ms: i64,
+) -> Result<Vec<AlertOccurrence>, StorageError> {
+    let mut candidates = load_native_events(conn)?;
+    let series_ids: Vec<String> = candidates
+        .iter()
+        .filter(|event| event.recurrence_rule.is_some())
+        .map(|event| event.event_id.clone())
+        .collect();
+    let overrides = overridden_starts(conn, &series_ids)?;
+    if options.notify_external_events {
+        candidates.extend(load_external_events(conn, options.local_timezone)?);
+    }
+    let book = ZoneBook {
+        named: options.named_zones,
+        device: options.zone,
+        device_name: options.local_timezone,
+    };
+    let empty = HashMap::new();
+    let mut occurrences = Vec::new();
+    for candidate in &candidates {
+        let starts = if candidate.source_type == "event" {
+            &overrides
+        } else {
+            &empty
+        };
+        collect_occurrences(
+            candidate,
+            &book,
+            starts,
+            options,
+            through_ms,
+            &mut occurrences,
+        );
+    }
+    Ok(occurrences)
+}
+
+fn collect_occurrences(
     candidate: &EventCandidate,
     book: &ZoneBook<'_>,
     overrides: &HashMap<String, Vec<String>>,
     options: &AlertEvalOptions<'_>,
-    out: &mut Vec<CalendarEventAlert>,
-) -> Result<(), StorageError> {
+    through_ms: i64,
+    out: &mut Vec<AlertOccurrence>,
+) {
     let offsets = popup_minutes(
         &candidate.reminders_json,
         options.default_event_reminder_minutes,
     );
     let Some(&max_minutes) = offsets.last() else {
-        return Ok(());
+        return;
     };
-    let occurrences = expand_occurrences(candidate, book, overrides, options.now_ms, max_minutes);
+    let occurrences = expand_occurrences(
+        candidate,
+        book,
+        overrides,
+        options.now_ms,
+        through_ms,
+        max_minutes,
+    );
     for (occ_start, occ_end) in occurrences {
         let (eff_start, eff_end) = if candidate.is_all_day {
             local_all_day_span(options.zone, occ_start, occ_end)
@@ -252,23 +299,18 @@ fn evaluate_candidate(
         }
         for &minutes_before in &offsets {
             let fire_at_ms = start_ms.saturating_sub(i64::from(minutes_before) * 60_000);
-            if options.now_ms < fire_at_ms {
+            if fire_at_ms > through_ms {
                 continue;
             }
-            let alert_key = format!(
-                "{}:{}:{start_ms}:{minutes_before}",
-                candidate.source_type, candidate.event_id
-            );
-            if let Some(is_repeat) = should_notify_and_record(
-                conn,
-                &alert_key,
-                &candidate.event_id,
-                candidate.source_type,
-                options.now_ms,
-                options.repeat_interval_ms,
-            )? {
-                out.push(CalendarEventAlert {
-                    alert_key,
+            out.push(AlertOccurrence {
+                start_at_ms: start_ms,
+                end_at_ms: end_ms,
+                fire_at_ms,
+                event: CalendarEventAlert {
+                    alert_key: format!(
+                        "{}:{}:{start_ms}:{minutes_before}",
+                        candidate.source_type, candidate.event_id
+                    ),
                     source_type: candidate.source_type.to_owned(),
                     event_id: candidate.event_id.clone(),
                     title: candidate.title.clone(),
@@ -277,12 +319,11 @@ fn evaluate_candidate(
                     is_all_day: candidate.is_all_day,
                     location: candidate.location.clone(),
                     minutes_before,
-                    is_repeat,
-                });
-            }
+                    is_repeat: false,
+                },
+            });
         }
     }
-    Ok(())
 }
 
 /// Evaluates `calendar_event_alerts` state for one `alert_key`. Returns
@@ -359,6 +400,7 @@ fn expand_occurrences(
     book: &ZoneBook<'_>,
     overrides: &HashMap<String, Vec<String>>,
     now_ms: i64,
+    through_ms: i64,
     max_minutes: i32,
 ) -> Vec<(String, Option<String>)> {
     let rule_val: Option<Value> = candidate
@@ -385,7 +427,7 @@ fn expand_occurrences(
     }
     let pad = if candidate.is_all_day { DAY_MS } else { 0 };
     let from = now_ms.saturating_sub(DAY_MS + pad);
-    let to = now_ms.saturating_add(i64::from(max_minutes) * 60_000 + DAY_MS + pad);
+    let to = through_ms.saturating_add(i64::from(max_minutes) * 60_000 + DAY_MS + pad);
     let series = Series {
         start_at: &candidate.start_at,
         end_at: candidate.end_at.as_deref(),

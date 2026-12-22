@@ -12,10 +12,12 @@ use std::sync::Arc;
 use serde_json::Value;
 
 use crate::api::auth::LocalDevice;
+use crate::api::calendar_notification_schedule::{self, UpcomingCalendarAlert};
 use crate::api::calendar_records::{
     CalendarEventChanges, CalendarEventDraft, CalendarEventRecord, CalendarExternalEventRecord,
     CalendarItem, CalendarLinkedProject, CalendarRangeRequest, CalendarSourceRecord, CalendarZone,
 };
+use crate::api::calendar_series::SeriesZoneTables;
 use crate::api::errors::{AuthError, StorageError};
 use crate::domain::calendar_items::device_sources::{
     self, AccountState, DeviceEvent, DeviceSource,
@@ -177,6 +179,11 @@ impl VaultCalendar {
                 is_all_day: changes.is_all_day,
                 target_calendar_id: changes.target_calendar_id.into_patch(),
                 color: changes.color.into_patch(),
+                reminders: changes
+                    .reminders_json
+                    .into_patch()
+                    .map(calendar_notification_schedule::parse_reminders)
+                    .transpose()?,
                 ..EventPatch::default()
             };
             let changed = write::update_event(conn, &id, &patch, device, now)?;
@@ -345,6 +352,23 @@ impl VaultCalendar {
             .read_blocking(move |conn| reads::linked_projects(conn, &event_id))
     }
 
+    /// The time zones of live series, for the shell to resolve.
+    pub fn series_timezones(&self) -> Result<Vec<String>, StorageError> {
+        self.db.read_blocking(series_delete::series_timezones)
+    }
+
+    /// Device-local scheduling preview. This read does not mark an alert fired.
+    pub fn upcoming_alerts(
+        &self,
+        now_ms: i64,
+        horizon_ms: i64,
+        zones: SeriesZoneTables,
+    ) -> Result<Vec<UpcomingCalendarAlert>, StorageError> {
+        self.db.read_blocking(move |conn| {
+            calendar_notification_schedule::upcoming(conn, now_ms, horizon_ms, &zones)
+        })
+    }
+
     /// `CREATE_EVENT`. Returns the new event.
     pub fn create_event(
         &self,
@@ -364,7 +388,10 @@ impl VaultCalendar {
                     target_calendar_id: draft.target_calendar_id,
                     color: draft.color,
                     recurrence_rule: None,
-                    reminders: None,
+                    reminders: draft
+                        .reminders_json
+                        .map(|raw| calendar_notification_schedule::parse_reminders(Some(raw)))
+                        .transpose()?,
                 },
                 device,
                 now,

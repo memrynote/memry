@@ -173,6 +173,12 @@ private final class RefusingSettings: SettingsProtocol, @unchecked Sendable {
     }
     func remove(path _: String) throws { throw StorageError.Invalid(what: "refused") }
     func reviewReminder() throws -> ReviewReminderSettings { ReviewReminderSettings(enabled: false, time: "18:00") }
+    func reminderNotifications() throws -> ReminderNotificationSettings {
+        ReminderNotificationSettings(notificationsEnabled: true, repeatIntervalMinutes: nil)
+    }
+    func calendarNotifications() throws -> CalendarNotificationSettings {
+        CalendarNotificationSettings(defaultEventReminderMinutes: nil, notifyExternalEvents: false)
+    }
     func readwiseStatus() throws -> ReadwiseStatus {
         ReadwiseStatus(connected: false, deviceId: nil, deviceName: nil, rootFolder: "Readwise", lastChangeAt: nil, error: nil)
     }
@@ -180,6 +186,12 @@ private final class RefusingSettings: SettingsProtocol, @unchecked Sendable {
     func set(path _: String, json _: String) throws { throw StorageError.Invalid(what: "refused") }
     func setDefaultTemplate(templateId _: String?) throws -> JournalTemplateSettings { throw StorageError.Invalid(what: "refused") }
     func setReviewReminder(enabled _: Bool, time _: String) throws -> ReviewReminderSettings {
+        throw StorageError.Invalid(what: "refused")
+    }
+    func setReminderNotifications(notificationsEnabled _: Bool, repeatIntervalMinutes _: UInt32?) throws -> ReminderNotificationSettings {
+        throw StorageError.Invalid(what: "refused")
+    }
+    func setCalendarNotifications(defaultEventReminderMinutes _: UInt32?, notifyExternalEvents _: Bool) throws -> CalendarNotificationSettings {
         throw StorageError.Invalid(what: "refused")
     }
     func setWeekdayTemplate(day _: UInt8, templateId _: String?) throws -> JournalTemplateSettings {
