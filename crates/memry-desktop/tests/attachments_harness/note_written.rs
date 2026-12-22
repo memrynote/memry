@@ -48,11 +48,14 @@ fn changed(note_id: &str, source: ChangeSource) -> Applied {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_written_note_uploads_its_embedded_file_without_a_redrive() {
+async fn a_written_nested_note_uploads_its_shared_cover_without_a_redrive() {
+    const NESTED: &str = "nested/note-1.md";
+    const SHARED: &str = "attachments/shared/cover.png";
+
     let server = Server::start();
     let a = Device::new(&server, 0);
-    note_at(&a, NOTE, "note-1.md").await;
-    a.write("note-1.md", b"body");
+    note_at(&a, NOTE, NESTED).await;
+    a.write(NESTED, b"body");
     let sync = sync_of(&a, &on());
     let (facts, heard) = broadcast::channel(16);
     sync.watch_notes(heard);
@@ -60,12 +63,25 @@ async fn a_written_note_uploads_its_embedded_file_without_a_redrive() {
     // Time for the start round's backfill, which finds nothing to send.
     tokio::time::sleep(Duration::from_millis(500)).await;
 
-    a.write(EMBEDDED, b"a file placed beside the note");
-    a.write("note-1.md", b"![shot](sources/shot.txt)");
-    facts.send(changed(NOTE, ChangeSource::Save)).unwrap();
+    a.write(
+        SHARED,
+        include_bytes!("../fixtures/export/vault/attachments/dot.png"),
+    );
+    a.write(
+        NESTED,
+        b"---\ncover: ./attachments/shared/cover.png\n---\nbody",
+    );
+    facts
+        .send(Applied::Changed {
+            note_id: NOTE.to_owned(),
+            path: NESTED.to_owned(),
+            content_hash: None,
+            source: ChangeSource::Save,
+        })
+        .unwrap();
 
-    let id = until(&a, "the write's embedded file uploads", |conn| {
-        let pending = upload_queue::has_pending(conn, NOTE, EMBEDDED).unwrap();
+    let id = until(&a, "the write's shared cover uploads", |conn| {
+        let pending = upload_queue::has_pending(conn, NOTE, SHARED).unwrap();
         let id = notes::read_attachment_references(conn, NOTE).unwrap().pop();
         id.filter(|_| !pending)
     })
@@ -74,7 +90,7 @@ async fn a_written_note_uploads_its_embedded_file_without_a_redrive() {
         a.db.call(move |conn| files::path_of(conn, NOTE, &id))
             .await
             .unwrap();
-    assert_eq!(path.as_deref(), Some(EMBEDDED));
+    assert_eq!(path.as_deref(), Some(SHARED));
 }
 
 #[tokio::test(flavor = "multi_thread")]

@@ -25,6 +25,7 @@ use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use regex::{Captures, Regex};
 
+use crate::attachments::resolve_vault_ref;
 use crate::shell::file_open::{FileId, LinkPolicy, OpenError, file_identity, open_checked};
 
 /// Where an exported note's image refs resolve, and the roots a file may be read from.
@@ -32,6 +33,8 @@ use crate::shell::file_open::{FileId, LinkPolicy, OpenError, file_identity, open
 pub struct ImageSource<'a> {
     /// The note's vault-relative path, e.g. `Folder/Note.md`.
     pub note_path: Option<&'a str>,
+    /// The owner's id for root-relative attachment refs.
+    pub note_id: Option<&'a str>,
     /// Absolute path of the open vault. An empty path is no vault, as Electron's `!vaultPath`.
     pub vault_path: Option<&'a Path>,
     /// The app's data folder (Electron's `userData`), the other root `memry-file` serves.
@@ -96,31 +99,6 @@ fn decode_uri_component(text: &str) -> Option<String> {
         }
     }
     String::from_utf8(out).ok()
-}
-
-/// Join the note's vault-relative directory with a relative ref, collapsing
-/// `.` and `..`. `None` when the ref climbs above the vault root, or names a
-/// segment that is not one plain name: `C:` would replace the whole path on
-/// Windows, and `a:b` names an alternate data stream there.
-fn join_within_vault(dir: &str, reference: &str) -> Option<Vec<String>> {
-    let mut out: Vec<String> = Vec::new();
-    for segment in dir.split(is_separator).chain(reference.split(is_separator)) {
-        match segment {
-            "" | "." => {}
-            ".." => {
-                out.pop()?;
-            }
-            _ if segment.contains(':') => return None,
-            _ => {
-                let mut parts = Path::new(segment).components();
-                let (Some(Component::Normal(_)), None) = (parts.next(), parts.next()) else {
-                    return None;
-                };
-                out.push(segment.to_owned());
-            }
-        }
-    }
-    (!out.is_empty()).then_some(out)
 }
 
 /// Node's `fileURLToPath`, which refuses an encoded separator.
@@ -196,13 +174,10 @@ fn resolve_local_path(src: &str, source: ImageSource<'_>) -> Option<Target> {
     if note_path.is_empty() {
         return None;
     }
-    let decoded = decode_uri_component(reference).unwrap_or_else(|| reference.to_owned());
-    let mut note_dir: Vec<&str> = note_path.split(is_separator).collect();
-    note_dir.pop();
-    let segments = join_within_vault(&note_dir.join("/"), &decoded)?;
+    let rel = resolve_vault_ref(vault, note_path, source.note_id, reference)?;
     Some(Target::InVault {
         vault: vault.to_path_buf(),
-        rel: segments.join("/"),
+        rel,
     })
 }
 

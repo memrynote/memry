@@ -10,9 +10,13 @@
 use std::fs::{self, File};
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use base64::Engine;
+use memry_core::api::note_files::NoteFiles;
 use url::Url;
+
+use crate::attachments::resolve_vault_ref;
 
 use super::file_open::{OpenError, open_under_root};
 use super::file_serve::{
@@ -44,9 +48,10 @@ if((u.protocol==\"http:\"||u.protocol==\"https:\")&&u.host!=location.host\
 /// What a URL may name and who may read the answer: the open vault and the app data directory, and
 /// the origins of the app's own pages (`tauri://localhost`, `https://tauri.localhost`, the dev
 /// server). Only a page on one of those origins may read an answer.
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct Roots {
     pub vault: Option<PathBuf>,
+    pub note_files: Option<Arc<NoteFiles>>,
     pub app_data: PathBuf,
     pub app_origins: Vec<String>,
     /// The origin the main window's page has on this platform and build: what an answer to a
@@ -54,6 +59,38 @@ pub struct Roots {
     /// it hands a custom-scheme handler, so the browser's own CORS check against this value is what
     /// stops a `null`-origin embed from reading the answer there.
     pub reply_origin: String,
+}
+
+impl Roots {
+    /// Re-resolve a renderer URL's raw ref against the indexed note, not the
+    /// possibly stale directory in the URL. The URL must already name this vault.
+    fn note_ref(&self, url: &str, requested: &str, windows: bool) -> Option<String> {
+        if !url.contains('?') {
+            return None;
+        }
+        let parsed = Url::parse(url).ok()?;
+        let (mut id, mut reference) = (None, None);
+        for (key, value) in parsed.query_pairs() {
+            match key.as_ref() {
+                "id" if id.is_none() => id = Some(value),
+                "ref" if reference.is_none() => reference = Some(value),
+                _ => {}
+            }
+        }
+        let (id, reference) = (id?, reference?);
+        let notes = self.note_files.as_ref()?;
+        let vault = self.vault.as_deref()?;
+        let root = normalize_absolute(&vault.to_string_lossy(), windows)?;
+        locate(requested, &[root], windows)?;
+        match notes.by_id(&id) {
+            Ok(Some(note)) => resolve_vault_ref(vault, &note.path, Some(&id), &reference),
+            Ok(None) => None,
+            Err(error) => {
+                tracing::warn!(note_id = %id, %error, "could not look up a note asset's path");
+                None
+            }
+        }
+    }
 }
 
 /// The parts of a request that decide who may read: all of them are request input.
@@ -349,6 +386,11 @@ fn serve_checked(
         return Served::status(403);
     };
     let root_path = &paths[root];
+    if vault_index == Some(root)
+        && let Some(resolved) = roots.note_ref(url, &requested, windows)
+    {
+        rel = resolved;
+    }
     let mut opened = match open_under_root(root_path, &rel) {
         Ok(opened) => opened,
         Err(error) => return open_failure(error),
@@ -364,7 +406,7 @@ fn serve_checked(
         };
     }
     let Some(file) = opened else {
-        if is_image_path(&requested) {
+        if is_image_path(&rel) {
             return blank_png();
         }
         return Served::status(404);
@@ -377,7 +419,7 @@ fn serve_checked(
         ServePlan::Full if size > caps.whole_file => return too_large(),
         planned => bounded(planned, caps.range_chunk),
     };
-    let Head { status, headers } = head(&requested, size, planned);
+    let Head { status, headers } = head(&rel, size, planned);
     let body = match planned {
         ServePlan::Unsatisfiable => Body::Empty,
         ServePlan::Full => Body::File {
@@ -434,12 +476,12 @@ fn blank_png() -> Served {
 
 /// The attached HTML document of a `memry-html://` URL, sandboxed by its own CSP. Only `.html`
 /// and `.htm` files under `<vault>/attachments/` qualify.
-pub fn serve_html(url: &str, is_get: bool, vault: Option<&Path>, windows: bool) -> Served {
+pub fn serve_html(url: &str, is_get: bool, roots: &Roots, windows: bool) -> Served {
     if !is_get {
         return Served::status(405);
     }
     let (Some(vault), Some(requested)) = (
-        vault,
+        roots.vault.as_deref(),
         resolve_requested_path(url, LocalScheme::Html, windows),
     ) else {
         return Served::status(404);
@@ -458,11 +500,15 @@ pub fn serve_html(url: &str, is_get: bool, vault: Option<&Path>, windows: bool) 
             if windows { '\\' } else { '/' }
         )
     };
-    let mut rel = match locate(&requested, &[attachments], windows) {
-        Some(Located { rel, .. }) if !rel.is_empty() => format!("attachments/{rel}"),
-        _ => match remap_cross_device(&requested) {
-            Some(rel) => rel,
-            None => return Served::status(404),
+    let mut rel = match roots.note_ref(url, &requested, windows) {
+        Some(rel) if rel.starts_with("attachments/") => rel,
+        Some(_) => return html_failure(OpenError::Outside),
+        None => match locate(&requested, &[attachments], windows) {
+            Some(Located { rel, .. }) if !rel.is_empty() => format!("attachments/{rel}"),
+            _ => match remap_cross_device(&requested) {
+                Some(rel) => rel,
+                None => return Served::status(404),
+            },
         },
     };
     let mut opened = match open_under_root(vault, &rel) {

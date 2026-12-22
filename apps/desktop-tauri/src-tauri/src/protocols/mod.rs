@@ -11,6 +11,7 @@
 pub mod export;
 
 use std::borrow::Cow;
+use std::sync::Arc;
 
 use memry_desktop::paths::AppPaths;
 use memry_desktop::session::Session;
@@ -40,8 +41,10 @@ const WINDOWS: bool = cfg!(windows);
 
 /// The roots a URL may name right now.
 pub fn roots(app: &AppHandle<Wry>) -> Roots {
+    let open = app.state::<Session>().current();
     Roots {
-        vault: app.state::<Session>().current().map(|open| open.path),
+        note_files: open.as_ref().map(|open| Arc::new(open.vault.note_files())),
+        vault: open.map(|open| open.path),
         app_data: app.state::<AppPaths>().data_dir.clone(),
         app_origins: app_origins(app),
         reply_origin: page_origin(app),
@@ -113,11 +116,10 @@ fn answer_file(app: &AppHandle<Wry>, request: &Request<Vec<u8>>) -> Response<Cow
 }
 
 fn answer_html(app: &AppHandle<Wry>, request: &Request<Vec<u8>>) -> Response<Cow<'static, [u8]>> {
-    let vault = app.state::<Session>().current().map(|open| open.path);
     let served = serve_html(
         &request.uri().to_string(),
         request.method() == Method::GET,
-        vault.as_deref(),
+        &roots(app),
         WINDOWS,
     );
     respond(app, served)
