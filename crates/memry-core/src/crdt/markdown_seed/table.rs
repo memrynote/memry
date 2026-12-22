@@ -233,6 +233,7 @@ pub(super) fn table_block(
                 Ok(SeedCell {
                     header,
                     content: cell_content(text, breaks, source.code_kept)?,
+                    style: Default::default(),
                 })
             })
             .collect::<Result<_, Unsupported>>()?;
@@ -248,7 +249,13 @@ pub(super) fn table_block(
     if table.is_empty() {
         return Err(Unsupported("table without rows"));
     }
-    Ok(SeedBlock::new(SeedKind::Table { rows: table }, Vec::new()))
+    Ok(SeedBlock::new(
+        SeedKind::Table {
+            rows: table,
+            column_widths: Vec::new(),
+        },
+        Vec::new(),
+    ))
 }
 
 /// `escapeWikiLinkPipesInTableRows` (`shared/empty-lines.ts`): outside code

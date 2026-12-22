@@ -23,6 +23,7 @@ use super::prepare::{fence_indented_code, line_fallback};
 use super::raw_html;
 use super::runs::block_content;
 use super::table::{escape_wiki_link_pipes_in_table_rows, table_block};
+use super::table_style::TablePatch;
 use super::tokens::{ListType, Token, TokenKind, tokenize};
 use super::{SeedBlock, SeedFallback, SeedInline, SeedKind, SeedMarks, Unsupported};
 
@@ -34,6 +35,15 @@ pub(super) fn parse_chunk(
     chunk: &str,
     out: &mut Vec<SeedBlock>,
     fallbacks: &mut Vec<SeedFallback>,
+) -> bool {
+    parse_chunk_with_table_sidecars(chunk, out, fallbacks, &[])
+}
+
+pub(super) fn parse_chunk_with_table_sidecars(
+    chunk: &str,
+    out: &mut Vec<SeedBlock>,
+    fallbacks: &mut Vec<SeedFallback>,
+    table_sidecars: &[&TablePatch],
 ) -> bool {
     if js_trim(chunk).is_empty() {
         return false;
@@ -63,8 +73,8 @@ pub(super) fn parse_chunk(
     // The parser holds a placeholder on each empty item or heading line; the
     // source lines a fallback keeps are the ones without it.
     for token in tokenize(&mask_empty_block_lines(&tokens_masked)) {
-        let converted =
-            check_lines(&token, &lines, &masked_lines).and_then(|()| match &token.kind {
+        let converted = check_lines(&token, &lines, &masked_lines)
+            .and_then(|()| match &token.kind {
                 TokenKind::Paragraph { content } => {
                     list = ListState::default();
                     text_block(SeedKind::Paragraph, content, &breaks)
@@ -74,6 +84,18 @@ pub(super) fn parse_chunk(
                     text_block(SeedKind::Heading { level: *level }, content, &breaks)
                 }
                 _ => convert(&token, &breaks, &mut list, 0).map(|block| vec![block]),
+            })
+            .and_then(|mut blocks| {
+                // A rejected patch uses this token's literal fallback, not
+                // the rest of the chunk or a later table.
+                if out.len() == first_block
+                    && let Some(first) = blocks.first_mut()
+                {
+                    for patch in table_sidecars {
+                        patch.apply(&mut first.kind)?;
+                    }
+                }
+                Ok(blocks)
             });
         match converted {
             Ok(blocks) => out.extend(blocks),

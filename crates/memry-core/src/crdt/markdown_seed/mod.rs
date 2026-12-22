@@ -28,7 +28,7 @@
 //! heading, or inline in a table cell), YouTube, bookmark, whiteboard and file
 //! marker lines, callouts, `$$` math blocks, quotes with a blank `>` line
 //! between paragraphs, Memry's `<details data-memry-toggle>` toggles, block
-//! colour and alignment markers, and
+//! colour and alignment markers, table layout and cell style sidecars, and
 //! inline bold, italic, strike, code and links, and Obsidian `%% … %%`
 //! comments as `htmlComment` nodes ([`comments`], [`comment_nodes`]), and so
 //! is a link with no label (`[](u)`), written back as it was. A `((date:…))`
@@ -95,6 +95,7 @@ mod runs;
 mod shapes;
 mod style;
 mod table;
+mod table_style;
 pub(crate) mod toggles;
 mod tokens;
 pub(crate) mod web_url;
@@ -190,6 +191,7 @@ pub enum SeedKind {
     /// markdown's header row is not blank.
     Table {
         rows: Vec<SeedRow>,
+        column_widths: Vec<Option<serde_json::Number>>,
     },
 }
 
@@ -219,6 +221,7 @@ pub struct SeedRow {
 pub struct SeedCell {
     pub header: bool,
     pub content: Vec<SeedInline>,
+    style: SeedStyle,
 }
 
 /// One piece of inline content.

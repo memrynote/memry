@@ -281,8 +281,19 @@ block marker (for example `file`) clears pending props. A toggle takes only the
 nearest preceding nonblank colour marker, not alignment. The content parser reads
 style markers inside a backtick or tilde fence too: it splits the buffered Markdown
 at the marker without changing the fence tracker. At this split, it trims edge
-newlines, not whitespace-only code lines. Table cell/layout markers and link-card
-markers are not covered by these cases.
+newlines, not whitespace-only code lines.
+
+A `table-layout` sidecar sets finite positive column widths, including fractions.
+Each set width becomes a numeric `colwidth` array on cells in that column. Null
+and omitted slots retain earlier widths; extra slots do not create columns. The
+pipe table still determines its headers: a blank header is omitted, so the first
+body row is row zero. `table-colors` and `table-align` use zero-based cell keys;
+Electron coerces the first two colon-separated fields to numbers. Patches apply in
+source order and cannot cross a non-table block. The Rust seed skips missing
+cells before checking their colour props. Legacy CSS colour strings are retained
+verbatim. If a patch on an existing cell carries non-string colour values or
+other props, such as `colspan`, the seed keeps the marker and table source as
+literal text. Link-card markers are not covered.
 
 ### `markdown-convert/`
 

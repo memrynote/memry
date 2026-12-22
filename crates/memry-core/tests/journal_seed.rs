@@ -13,6 +13,7 @@ use std::sync::Arc;
 
 use memry_core::api::errors::StorageError;
 use memry_core::crdt::blocks::extract_blocks;
+use memry_core::crdt::canonical::canonical_fragment;
 use memry_core::crdt::epoch::HeldBody;
 use memry_core::crdt::markdown_seed::seed_document;
 use memry_core::crdt::registry::{Document, UpdateSink};
@@ -215,6 +216,50 @@ fn a_later_literal_block_does_not_take_the_templates_heading_colour() {
         );
         assert_eq!(literal.kind, "paragraph");
         assert_eq!(literal.inline[0].text, "<b>later</b>");
+        Ok(())
+    })
+    .expect("the scenario");
+}
+
+#[test]
+fn a_new_day_replays_template_table_sidecars_from_the_durable_body() {
+    let db = open("table-sidecars");
+    db.call_blocking(|conn| {
+        sync_items::apply_remote(
+            conn,
+            &inbound(
+                "template",
+                "tpl-table",
+                json!({
+                    "name": "Table",
+                    "content": concat!(
+                        "<!-- table-layout:{\"columnWidths\":[120.5,null]} -->\n",
+                        "<!-- table-colors:{\"0:0\":{\"textColor\":\"red\"},\"1:1\":{\"backgroundColor\":\"blue\"},\"9:0\":{\"colspan\":2}} -->\n",
+                        "<!-- table-align:{\"1:1\":\"right\"} -->\n",
+                        "| Name | Task |\n| --- | --- |\n| {{date}} | Plan |"
+                    )
+                }),
+            ),
+            NOW,
+        )?;
+        open_day_from_template(conn, DAY, "tpl-table", &formatted(), DEVICE, NOW)?;
+        let canonical = canonical_fragment(&body(conn, "j2099-06-15")).expect("canonical");
+        let cells: Vec<_> = canonical
+            .lines()
+            .filter(|line| line.starts_with("4 element tableHeader ") || line.starts_with("4 element tableCell "))
+            .collect();
+        assert_eq!(
+            cells,
+            [
+                "4 element tableHeader backgroundColor=\"default\" colspan=1 colwidth=[120.5] rowspan=1 textAlignment=\"left\" textColor=\"red\"",
+                "4 element tableHeader backgroundColor=\"default\" colspan=1 rowspan=1 textAlignment=\"left\" textColor=\"default\"",
+                "4 element tableCell backgroundColor=\"default\" colspan=1 colwidth=[120.5] rowspan=1 textAlignment=\"left\" textColor=\"default\"",
+                "4 element tableCell backgroundColor=\"blue\" colspan=1 rowspan=1 textAlignment=\"right\" textColor=\"default\"",
+            ],
+            "{canonical}"
+        );
+        assert!(canonical.contains(r#"6 text "Monday, June 15, 2099""#), "{canonical}");
+        assert!(!canonical.contains("<!-- table-"), "{canonical}");
         Ok(())
     })
     .expect("the scenario");
