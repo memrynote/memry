@@ -331,16 +331,15 @@ pub fn stored_name(prefix: &str, file_name: &str) -> String {
     let base = base_name(file_name);
     let ext = extension(base);
     let stem = &base[..base.len() - ext.len() - usize::from(!ext.is_empty())];
-    fit_name(&format!("{prefix}-"), stem, ext, "")
+    fit_name(&format!("{prefix}-"), &stored_stem(stem), ext, "")
 }
 
 /// The stem cap applies only to new names. Prefix, suffix and extension share the full budget.
-fn fit_name(lead: &str, stem: &str, ext: &str, suffix: &str) -> String {
+fn fit_name(lead: &str, name: &str, ext: &str, suffix: &str) -> String {
     let dot = if ext.is_empty() { "" } else { "." };
     let budget = MAX_STORED_NAME_BYTES
         .saturating_sub(lead.len() + suffix.len() + dot.len() + ext.len())
         .min(MAX_STEM_BYTES);
-    let name = stored_stem(stem);
     let end = name
         .grapheme_indices(true)
         .find(|(start, cluster)| start + cluster.len() > budget)

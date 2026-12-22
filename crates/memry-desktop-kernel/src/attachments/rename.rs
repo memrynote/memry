@@ -105,14 +105,17 @@ fn rename_with(
     }
     let current = entry_name(&folder, target, file)?;
     let from = folder.join(&current);
-    let candidate = renamed_filename(&current, requested, "");
+    let candidate = renamed_filename(&current, requested);
     // The name it has already: the file holding it is this one, so no suffix.
     let stored = if candidate == current {
         candidate
     } else {
-        let names = std::iter::once(candidate).chain(
-            (2..MAX_COLLISION_ATTEMPTS)
-                .map(|n| renamed_filename(&current, requested, &format!("-{n}"))),
+        // An extensionless source can acquire an extension from the requested name.
+        let ext = extension(&candidate);
+        let base = strip_ext(&candidate, ext).unwrap_or(&candidate);
+        let (lead, stem) = base.split_at(stored_prefix(&current).len());
+        let names = std::iter::once(candidate.clone()).chain(
+            (2..MAX_COLLISION_ATTEMPTS).map(|n| fit_name(lead, stem, ext, &format!("-{n}"))),
         );
         move_to_free_name(&open.path, note_id, &from, names, before_recheck)?
     };
@@ -179,17 +182,20 @@ fn entry_name(folder: &Path, target: &Path, named: &str) -> Result<String, Attac
         .ok_or(AttachmentError::FileNotFound)
 }
 
-/// `buildRenamedFilename`: the current prefix and extension around the typed name, an extension
-/// typed along with it (in any case) dropped.
-fn renamed_filename(current: &str, requested: &str, suffix: &str) -> String {
-    let ext = extension(current);
-    let lead = if has_stored_prefix(current) {
+fn stored_prefix(current: &str) -> &str {
+    if has_stored_prefix(current) {
         &current[..STORED_PREFIX_LEN]
     } else {
         ""
-    };
+    }
+}
+
+/// `buildRenamedFilename`: the current prefix and extension around the typed name, an extension
+/// typed along with it (in any case) dropped.
+fn renamed_filename(current: &str, requested: &str) -> String {
+    let ext = extension(current);
     let stem = strip_ext(requested, ext).unwrap_or(requested);
-    fit_name(lead, stem, ext, suffix)
+    fit_name(stored_prefix(current), &super::stored_stem(stem), ext, "")
 }
 
 /// `name` without a trailing `.<ext>` in any ASCII case, when it has one.
@@ -276,7 +282,7 @@ mod tests {
             ("k3f9x2-noext", "new name", "k3f9x2-new-name"),
         ] {
             assert_eq!(
-                renamed_filename(current, requested, ""),
+                renamed_filename(current, requested),
                 expected,
                 "{requested:?}"
             );

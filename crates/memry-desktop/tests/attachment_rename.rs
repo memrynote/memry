@@ -206,6 +206,21 @@ fn every_url_shape_names_the_file_a_stale_one_through_self_heal() {
 }
 
 #[test]
+fn an_extensionless_file_takes_the_candidate_extension_after_a_collision() {
+    let v = Vault::new();
+    v.attach(&v.note, "abc123-noext", b"original");
+    let occupied = v.attach(&v.note, "abc123-report.pdf", b"occupied");
+    let url = format!("../attachments/{}/abc123-noext", v.note);
+    let renamed = v.rename(&url, "report.pdf").unwrap();
+
+    assert_eq!(fs::read(occupied).unwrap(), b"occupied");
+    assert_eq!(renamed.stored_filename, "abc123-report-2.pdf");
+    assert_eq!(renamed.name, "report.pdf");
+    let moved = attachments::existing(&v.open, &v.note, &renamed.url).unwrap();
+    assert_eq!(fs::read(moved).unwrap(), b"original");
+}
+
+#[test]
 fn a_taken_name_gets_a_suffix_and_the_same_name_changes_nothing() {
     let v = Vault::new();
     let folder = v.folder(&v.note);
