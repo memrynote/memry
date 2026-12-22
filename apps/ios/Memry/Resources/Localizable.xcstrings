@@ -357539,6 +357539,386 @@
         }
       }
     },
+    "On-device transcription isn't ready for this language. Turn on Dictation for this language in Settings to download its model, then try again." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "التفريغ النصي على الجهاز غير جاهز لهذه اللغة. فعّل الإملاء لهذه اللغة في الإعدادات لتنزيل نموذجها، ثم حاول مرة أخرى."
+          }
+        },
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Přepis přímo v zařízení není pro tento jazyk připraven. Zapněte pro tento jazyk Diktování v Nastavení, aby se stáhl jeho model, a zkuste to znovu."
+          }
+        },
+        "da" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Transskription på enheden er ikke klar til dette sprog. Slå Diktering til for dette sprog i Indstillinger for at hente modellen, og prøv igen."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Transkription auf dem Gerät ist für diese Sprache noch nicht bereit. Aktiviere die Diktierfunktion für diese Sprache in den Einstellungen, um das Modell zu laden, und versuche es erneut."
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Η απομαγνητοφώνηση στη συσκευή δεν είναι έτοιμη για αυτή τη γλώσσα. Ενεργοποιήστε την Υπαγόρευση για αυτή τη γλώσσα στις Ρυθμίσεις για λήψη του μοντέλου και δοκιμάστε ξανά."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La transcripción en el dispositivo no está lista para este idioma. Activa Dictado para este idioma en Ajustes para descargar su modelo e inténtalo de nuevo."
+          }
+        },
+        "fi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Laitteella tehtävä litterointi ei ole vielä valmis tälle kielelle. Lataa sen malli ottamalla Sanelu käyttöön tälle kielelle Asetuksissa ja yritä uudelleen."
+          }
+        },
+        "fil" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hindi pa handa ang on-device transcription para sa wikang ito. I-on ang Dictation para sa wikang ito sa Mga Setting para ma-download ang model nito, tapos subukan ulit."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La transcription sur l'appareil n'est pas prête pour cette langue. Activez Dictée pour cette langue dans Réglages pour télécharger son modèle, puis réessayez."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "התמלול במכשיר עדיין לא מוכן לשפה הזו. יש להפעיל הכתבה עבור השפה הזו בהגדרות כדי להוריד את המודל שלה, ולנסות שוב."
+          }
+        },
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Transkripcija na uređaju nije spremna za ovaj jezik. Uključite Diktiranje za ovaj jezik u Postavkama da preuzmete njegov model pa pokušajte ponovno."
+          }
+        },
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Az eszközön történő átírás még nem áll készen ehhez a nyelvhez. Kapcsolja be a Diktálást ehhez a nyelvhez a Beállításokban a modell letöltéséhez, majd próbálja újra."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Transkripsi di perangkat belum siap untuk bahasa ini. Aktifkan Dikte untuk bahasa ini di Pengaturan agar modelnya diunduh, lalu coba lagi."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La trascrizione sul dispositivo non è pronta per questa lingua. Attiva Dettatura per questa lingua in Impostazioni per scaricare il modello, poi riprova."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この言語のオンデバイス文字起こしはまだ準備できていません。設定でこの言語の音声入力をオンにしてモデルをダウンロードしてから、もう一度お試しください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 언어의 기기 내 받아쓰기 모델이 아직 준비되지 않았습니다. 설정에서 이 언어의 받아쓰기를 켜서 모델을 다운로드한 다음 다시 시도하세요."
+          }
+        },
+        "ms" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Transkripsi pada peranti belum sedia untuk bahasa ini. Hidupkan Rencana untuk bahasa ini dalam Seting bagi memuat turun modelnya, kemudian cuba lagi."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Transkribering på enheten er ikke klar for dette språket. Slå på Diktering for dette språket i Innstillinger for å laste ned modellen, og prøv igjen."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Transcriptie op het apparaat is niet klaar voor deze taal. Zet Dicteren aan voor deze taal in Instellingen om het model te downloaden en probeer het opnieuw."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Transkrypcja na urządzeniu nie jest gotowa dla tego języka. Włącz Dyktowanie dla tego języka w Ustawieniach, aby pobrać model, i spróbuj ponownie."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A transcrição no dispositivo não está pronta para este idioma. Ative Ditado para este idioma nos Ajustes para baixar o modelo e tente novamente."
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Transcrierea pe dispozitiv nu este pregătită pentru această limbă. Activează Dictarea pentru această limbă în Configurări pentru a descărca modelul, apoi încearcă din nou."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Расшифровка на устройстве ещё не готова для этого языка. Включите Диктовку для этого языка в Настройках, чтобы загрузить модель, и попробуйте снова."
+          }
+        },
+        "sk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prepis v zariadení nie je pre tento jazyk pripravený. Zapnite Diktovanie pre tento jazyk v Nastaveniach na stiahnutie jeho modelu a skúste to znova."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Transkribering på enheten är inte redo för det här språket. Slå på Diktering för språket i Inställningar för att hämta modellen och försök igen."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "การถอดเสียงบนอุปกรณ์ยังไม่พร้อมสำหรับภาษานี้ เปิดการป้อนตามคำบอกสำหรับภาษานี้ในการตั้งค่าเพื่อดาวน์โหลดโมเดล แล้วลองอีกครั้ง"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu dil için cihaz içi metne dönüştürme hazır değil. Modeli indirmek için Ayarlar'dan bu dil için Dikte'yi açıp tekrar deneyin."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Транскрипція на пристрої ще не готова для цієї мови. Увімкніть Диктування для цієї мови в Параметрах, щоб завантажити модель, і спробуйте ще раз."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chuyển giọng nói thành văn bản trên thiết bị chưa sẵn sàng cho ngôn ngữ này. Hãy bật Đọc chính tả cho ngôn ngữ này trong Cài đặt để tải mô hình, rồi thử lại."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此语言的设备端转写尚未就绪。请在“设置”中为此语言开启听写以下载模型，然后重试。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此語言的裝置端轉寫尚未就緒。請在「設定」中為此語言開啟聽寫以下載模型，然後重試。"
+          }
+        }
+      }
+    },
+    "On-device transcription isn't supported for this language. Your recording is still saved." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "التفريغ النصي على الجهاز غير مدعوم لهذه اللغة. تسجيلك لا يزال محفوظًا."
+          }
+        },
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Přepis přímo v zařízení není pro tento jazyk podporován. Váš záznam je stále uložen."
+          }
+        },
+        "da" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Transskription på enheden understøttes ikke for dette sprog. Din optagelse er stadig gemt."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Transkription auf dem Gerät wird für diese Sprache nicht unterstützt. Deine Aufnahme bleibt gespeichert."
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Η απομαγνητοφώνηση στη συσκευή δεν υποστηρίζεται για αυτή τη γλώσσα. Η ηχογράφησή σας παραμένει αποθηκευμένη."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La transcripción en el dispositivo no es compatible con este idioma. Tu grabación sigue guardada."
+          }
+        },
+        "fi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Laitteella tehtävää litterointia ei tueta tälle kielelle. Äänitteesi on silti tallessa."
+          }
+        },
+        "fil" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hindi suportado ang on-device transcription para sa wikang ito. Naka-save pa rin ang recording mo."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La transcription sur l'appareil n'est pas prise en charge pour cette langue. Votre enregistrement reste sauvegardé."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "תמלול במכשיר אינו נתמך בשפה הזו. ההקלטה שלך עדיין שמורה."
+          }
+        },
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Transkripcija na uređaju nije podržana za ovaj jezik. Vaša snimka je i dalje spremljena."
+          }
+        },
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Az eszközön történő átírás nem támogatott ezen a nyelven. A felvétele ettől még el van mentve."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Transkripsi di perangkat tidak didukung untuk bahasa ini. Rekaman Anda tetap tersimpan."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La trascrizione sul dispositivo non è supportata per questa lingua. La tua registrazione è comunque salvata."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この言語ではオンデバイス文字起こしに対応していません。録音はそのまま保存されています。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 언어에서는 기기 내 텍스트 변환이 지원되지 않습니다. 녹음 파일은 그대로 저장되어 있습니다."
+          }
+        },
+        "ms" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Transkripsi pada peranti tidak disokong untuk bahasa ini. Rakaman anda masih disimpan."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Transkribering på enheten støttes ikke for dette språket. Opptaket ditt er fortsatt lagret."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Transcriptie op het apparaat wordt niet ondersteund voor deze taal. Je opname blijft opgeslagen."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Transkrypcja na urządzeniu nie jest obsługiwana dla tego języka. Twoje nagranie nadal jest zapisane."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A transcrição no dispositivo não é compatível com este idioma. Sua gravação continua salva."
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Transcrierea pe dispozitiv nu este acceptată pentru această limbă. Înregistrarea ta rămâne salvată."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Расшифровка на устройстве не поддерживается для этого языка. Ваша запись сохранена."
+          }
+        },
+        "sk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prepis v zariadení nie je pre tento jazyk podporovaný. Vaša nahrávka je stále uložená."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Transkribering på enheten stöds inte för det här språket. Din inspelning är fortfarande sparad."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ไม่รองรับการถอดเสียงบนอุปกรณ์สำหรับภาษานี้ ไฟล์บันทึกเสียงของคุณยังคงถูกบันทึกไว้"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu dil için cihaz içi metne dönüştürme desteklenmiyor. Ses kaydınız yine de kaydedildi."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Транскрипція на пристрої не підтримується для цієї мови. Ваш запис усе одно збережено."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chuyển giọng nói thành văn bản trên thiết bị không được hỗ trợ cho ngôn ngữ này. Bản ghi âm của bạn vẫn được lưu."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此语言不支持设备端转写。你的录音仍已保存。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此語言不支援裝置端轉寫。你的錄音仍已儲存。"
+          }
+        }
+      }
+    },
     "One note you choose: its title and the start of its text." : {
       "localizations" : {
         "ar" : {
@@ -467951,6 +468331,196 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "來源"
+          }
+        }
+      }
+    },
+    "Speech recognition access is off. Allow Memry to use Speech Recognition in Settings, then try again." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "الوصول إلى التعرف على الكلام متوقف. اسمح لـ Memry باستخدام التعرف على الكلام في الإعدادات، ثم حاول مرة أخرى."
+          }
+        },
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Přístup k rozpoznávání řeči je vypnutý. Povolte Memry používat Rozpoznávání řeči v Nastavení a zkuste to znovu."
+          }
+        },
+        "da" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Adgang til talegenkendelse er slået fra. Giv Memry tilladelse til Talegenkendelse i Indstillinger, og prøv igen."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Zugriff auf die Spracherkennung ist deaktiviert. Erlaube Memry in den Einstellungen die Spracherkennung und versuche es erneut."
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Η πρόσβαση στην αναγνώριση ομιλίας είναι απενεργοποιημένη. Επιτρέψτε στο Memry την Αναγνώριση ομιλίας στις Ρυθμίσεις και δοκιμάστε ξανά."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El acceso al reconocimiento de voz está desactivado. Permite que Memry use Reconocimiento de voz en Ajustes e inténtalo de nuevo."
+          }
+        },
+        "fi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Puheentunnistuksen käyttöoikeus ei ole päällä. Salli Memrylle Puheentunnistus Asetuksissa ja yritä uudelleen."
+          }
+        },
+        "fil" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Naka-off ang access sa Speech Recognition. Payagan ang Memry na gamitin ang Speech Recognition sa Mga Setting, tapos subukan ulit."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L'accès à la reconnaissance vocale est désactivé. Autorisez Memry à utiliser Reconnaissance vocale dans Réglages, puis réessayez."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "הגישה לזיהוי דיבור כבויה. יש לאפשר ל-Memry להשתמש בזיהוי דיבור בהגדרות ולנסות שוב."
+          }
+        },
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pristup prepoznavanju govora je isključen. Dopustite aplikaciji Memry korištenje Prepoznavanja govora u Postavkama pa pokušajte ponovno."
+          }
+        },
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A beszédfelismeréshez való hozzáférés ki van kapcsolva. Engedélyezze a Memry számára a Beszédfelismerést a Beállításokban, majd próbálja újra."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Akses pengenalan ucapan dimatikan. Izinkan Memry menggunakan Pengenalan Ucapan di Pengaturan, lalu coba lagi."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L'accesso al riconoscimento vocale è disattivato. Consenti a Memry di usare Riconoscimento vocale in Impostazioni, poi riprova."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "音声認識へのアクセスがオフになっています。設定でMemryの音声認識を許可してから、もう一度お試しください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "음성 인식 접근이 꺼져 있습니다. 설정에서 Memry의 음성 인식을 허용한 다음 다시 시도하세요."
+          }
+        },
+        "ms" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Akses pengecaman pertuturan dimatikan. Benarkan Memry menggunakan Pengecaman Pertuturan dalam Seting, kemudian cuba lagi."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tilgang til talegjenkjenning er slått av. Gi Memry tilgang til Talegjenkjenning i Innstillinger, og prøv igjen."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Toegang tot spraakherkenning staat uit. Geef Memry toegang tot Spraakherkenning in Instellingen en probeer het opnieuw."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dostęp do rozpoznawania mowy jest wyłączony. Zezwól Memry na Rozpoznawanie mowy w Ustawieniach, a następnie spróbuj ponownie."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O acesso ao reconhecimento de fala está desativado. Permita que o Memry use Reconhecimento de Fala nos Ajustes e tente novamente."
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Accesul la recunoașterea vorbirii este dezactivat. Permite aplicației Memry să folosească Recunoașterea vorbirii în Configurări, apoi încearcă din nou."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Доступ к распознаванию речи выключен. Разрешите Memry доступ к Распознаванию речи в Настройках и попробуйте снова."
+          }
+        },
+        "sk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prístup k rozpoznávaniu reči je vypnutý. Povoľte Memry používať Rozpoznávanie reči v Nastaveniach a skúste to znova."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Åtkomst till taligenkänning är avstängd. Tillåt Memry att använda Taligenkänning i Inställningar och försök igen."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ปิดการเข้าถึงการรู้จำคำพูดอยู่ อนุญาตให้ Memry ใช้การรู้จำคำพูดในการตั้งค่า แล้วลองอีกครั้ง"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Konuşma tanıma izni kapalı. Ayarlar'dan Memry için Konuşma Tanıma iznini açıp tekrar deneyin."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Доступ до розпізнавання мовлення вимкнено. Дозвольте Memry використовувати Розпізнавання мовлення в Параметрах і спробуйте ще раз."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quyền truy cập nhận dạng giọng nói đang tắt. Hãy cho phép Memry dùng Nhận dạng giọng nói trong Cài đặt, rồi thử lại."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "语音识别权限已关闭。请在“设置”中允许 Memry 使用语音识别，然后重试。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "語音辨識權限已關閉。請在「設定」中允許 Memry 使用語音辨識，然後重試。"
           }
         }
       }

@@ -1,5 +1,6 @@
 import Foundation
 import MemryCore
+import os
 import SQLite3
 import Testing
 
@@ -30,7 +31,7 @@ struct InboxTestVault {
 extension InboxTranscription {
     /// Never reaches `SFSpeechRecognizer`: its permission prompt goes
     /// unanswered in a test host and the awaiting test hangs (#2834).
-    static let scripted = InboxTranscription(isAvailable: { true }, transcribe: { _ in "[agent] transcript" })
+    static let scripted = InboxTranscription(transcribe: { _ in .transcribed("[agent] transcript") })
 }
 
 private func record(
@@ -317,6 +318,36 @@ struct InboxStoreTests {
         #expect(vault.store.item(here.id)?.transcriptionStatus == "complete")
         #expect(vault.store.item(here.id)?.transcription == "[agent] transcript")
         #expect(vault.store.item(elsewhere.id)?.transcriptionStatus == "pending")
+    }
+
+    @Test func a_failed_voice_transcription_records_reason_and_retry_clears_it() async throws {
+        let scratch = try InboxTestVault()
+        let attempts = OSAllocatedUnfairLock(initialState: 0)
+        let store = InboxStore(
+            core: scratch.inbox, vaultId: "vault-inbox-test", vaultDirectory: scratch.directory, filler: nil,
+            transcription: InboxTranscription { _ in
+                let call = attempts.withLock { count -> Int in
+                    count += 1
+                    return count
+                }
+                return call == 1 ? .failed(.onDeviceUnavailable) : .transcribed("[agent] hola mundo")
+            }
+        )
+        let tempAudio = FileManager.default.temporaryDirectory.appendingPathComponent("voice-\(UUID().uuidString).m4a")
+        try Data([0, 1, 2, 3]).write(to: tempAudio)
+        let captured = await store.captureVoice(file: tempAudio, duration: 2.5, waveform: [0.3, 0.7], transcribe: true)
+        guard case let .captured(id) = captured else {
+            Issue.record("expected a voice capture, got \(captured)")
+            return
+        }
+        #expect(store.item(id)?.transcriptionStatus == "failed")
+        #expect(store.transcriptionFailures[id] == .onDeviceUnavailable)
+        #expect(InboxCopy.transcriptionFailureMessage(store.transcriptionFailures[id]) == InboxCopy.transcriptionOnDeviceUnavailable)
+
+        await store.transcribeVoice(id)
+        #expect(store.item(id)?.transcriptionStatus == "complete")
+        #expect(store.item(id)?.transcription == "[agent] hola mundo")
+        #expect(store.transcriptionFailures[id] == nil)
     }
 
     /// Desktop's limits: a type outside the allow-list and a file over 50 MB
