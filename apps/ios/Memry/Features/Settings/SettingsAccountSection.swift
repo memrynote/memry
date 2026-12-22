@@ -9,6 +9,7 @@ import SwiftUI
 struct SettingsAccountSection: View {
     let context: SettingsContext
     @Environment(\.startSignIn) private var startSignIn
+    @Environment(\.encryptionGate) private var encryptionGate
     @State private var store = StoreKitBilling.shared
     /// Presented from here: Settings is itself presented, so the vault-level
     /// sheet cannot show over it.
@@ -35,6 +36,44 @@ struct SettingsAccountSection: View {
                 .padding(.vertical, Tokens.Space.tight)
             }
             unlockSection
+        case let .setupNeeded(email, plan):
+            Section {
+                NavigationLink(value: SettingsRoute.account) {
+                    SettingsAccountCard(
+                        email: email,
+                        line: SyncStatusText.pendingCardLine(SettingsCopy.recoveryKeySetupNeeded, plan: plan),
+                        dot: .pending
+                    )
+                }
+                .settingsRowSelection(.account)
+                .accessibilityIdentifier("settings.row.account")
+                SettingsActionRow(
+                    title: SettingsCopy.setUpRecoveryKey,
+                    symbol: "key.horizontal",
+                    identifier: "settings.account.setupRecoveryKey"
+                ) {
+                    encryptionGate?.requestGate()
+                }
+            }
+        case let .unlockNeeded(email, plan):
+            Section {
+                NavigationLink(value: SettingsRoute.account) {
+                    SettingsAccountCard(
+                        email: email,
+                        line: SyncStatusText.pendingCardLine(SettingsCopy.syncUnlockNeeded, plan: plan),
+                        dot: .pending
+                    )
+                }
+                .settingsRowSelection(.account)
+                .accessibilityIdentifier("settings.row.account")
+                SettingsActionRow(
+                    title: SettingsCopy.unlockSyncAction,
+                    symbol: "lock.open",
+                    identifier: "settings.account.unlockSyncGate"
+                ) {
+                    encryptionGate?.requestGate()
+                }
+            }
         case let .needsPlan(email):
             Section {
                 NavigationLink(value: SettingsRoute.account) {
@@ -70,7 +109,9 @@ struct SettingsAccountSection: View {
         }
     }
 
-    private var state: AccountCardState { .of(context) }
+    private var state: AccountCardState {
+        .of(context, encryptionGate: encryptionGate?.state)
+    }
 
     /// The one tinted row: the way to the plans sheet.
     private var unlockSection: some View {
@@ -114,11 +155,15 @@ struct SettingsAccountSection: View {
 }
 
 extension AccountCardState {
-    @MainActor static func of(_ context: SettingsContext) -> AccountCardState {
+    @MainActor static func of(
+        _ context: SettingsContext,
+        encryptionGate: EncryptionGateState? = nil
+    ) -> AccountCardState {
         of(
             hasSession: context.account.hasSession,
             billing: context.account.billing,
-            vaultIsUnattached: LocalVaultStore().isUnattached(context.vaultId)
+            vaultIsUnattached: LocalVaultStore().isUnattached(context.vaultId),
+            encryptionGate: encryptionGate
         )
     }
 }

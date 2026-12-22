@@ -161,12 +161,13 @@ final class AuthStartup {
     /// The model asks the server which of the two situations this is; this only
     /// builds it. `nil` before the session exists, which is the rule every
     /// other model here follows.
-    func accountSetupModel(for state: AuthState) -> AccountSetupViewModel? {
+    func accountSetupModel(for state: AuthState, planName: String? = nil) -> AccountSetupViewModel? {
         guard state == .registered, let session else { return nil }
         return AccountSetupViewModel(
             account: CoreAccountSetting(session: session),
             secureStore: Keychain(emitter: emitter, items: keychainItems),
-            executor: executor
+            executor: executor,
+            planName: planName
         )
     }
 

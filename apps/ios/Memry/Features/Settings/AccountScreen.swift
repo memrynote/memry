@@ -8,15 +8,18 @@ import SwiftUI
 struct AccountScreen: View {
     let context: SettingsContext
     @Environment(AccountViewModel.self) private var signOut: AccountViewModel?
+    @Environment(\.encryptionGate) private var encryptionGate
     @State private var local = LocalSettings.shared
+
+    private var gateState: EncryptionGateState? { encryptionGate?.state }
 
     var body: some View {
         List {
             Section {
                 SettingsAccountCard(
                     email: context.account.email,
-                    line: SyncStatusText.status(context),
-                    dot: SyncStatusText.dot(context),
+                    line: SyncStatusText.status(context, encryptionGate: gateState),
+                    dot: SyncStatusText.dot(context, encryptionGate: gateState),
                     showsBadge: true
                 )
             }
@@ -24,13 +27,34 @@ struct AccountScreen: View {
                 Section { ErrorNotice(error: failure, code: nil).listRowInsets(EdgeInsets()) }
             }
             Section {
-                LabeledContent(SettingsCopy.status, value: SyncStatusText.status(context))
+                LabeledContent(SettingsCopy.status, value: SyncStatusText.status(context, encryptionGate: gateState))
                     .accessibilityIdentifier("settings.account.status")
+                if case .setupNeeded = gateState {
+                    SettingsActionRow(
+                        title: SettingsCopy.setUpRecoveryKey,
+                        symbol: "key.horizontal",
+                        identifier: "settings.account.setupRecoveryKey"
+                    ) {
+                        encryptionGate?.requestGate()
+                    }
+                } else if case .unlockNeeded = gateState {
+                    SettingsActionRow(
+                        title: SettingsCopy.unlockSyncAction,
+                        symbol: "lock.open",
+                        identifier: "settings.account.unlockSyncGate"
+                    ) {
+                        encryptionGate?.requestGate()
+                    }
+                }
                 SettingsActionRow(title: SettingsCopy.syncNow, symbol: "arrow.triangle.2.circlepath",
                                   identifier: "settings.account.syncNow") {
-                    Task { await context.tasks.sync() }
+                    if gateState?.isPending == true {
+                        encryptionGate?.requestGate()
+                    } else {
+                        Task { await context.tasks.sync() }
+                    }
                 }
-                .disabled(context.tasks.isSyncing)
+                .disabled(gateState?.isPending != true && context.tasks.isSyncing)
                 Picker(SettingsCopy.downloadAttachments, selection: $local.attachmentDownload) {
                     Text(SettingsCopy.downloadAlways).tag(AttachmentDownload.always)
                     Text(SettingsCopy.downloadWifi).tag(AttachmentDownload.wifi)

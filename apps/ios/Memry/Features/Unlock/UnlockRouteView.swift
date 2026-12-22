@@ -22,6 +22,7 @@ import SwiftUI
 struct UnlockRouteView: View {
     let phrase: RecoveryPhraseViewModel
     let link: DeviceLinkingViewModel?
+    var onDismiss: (() -> Void)?
 
     @State private var route: Route?
 
@@ -72,6 +73,13 @@ struct UnlockRouteView: View {
                     ) { route = .phrase }
                 }
                 footnote
+                if let onDismiss {
+                    Button("Not now", action: onDismiss)
+                        .font(Tokens.Typography.supporting.font)
+                        .foregroundStyle(Tokens.Text.secondary.color)
+                        .frame(maxWidth: .infinity, minHeight: Tokens.Size.minimumHitArea)
+                        .accessibilityIdentifier("unlock.notNow")
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .measuredColumn(Tokens.Size.form)

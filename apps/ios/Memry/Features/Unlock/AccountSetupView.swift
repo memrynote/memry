@@ -25,6 +25,8 @@ struct AccountSetupView: View {
     /// Called when the account turned out to have key material already: the
     /// caller shows the unlock route instead.
     let onAlreadyConfigured: () -> Void
+    /// Called when the user defers setup via "Not now" for the current session.
+    var onDismiss: (() -> Void)?
 
     var body: some View {
         Group {
@@ -37,8 +39,18 @@ struct AccountSetupView: View {
                     .font(Tokens.Typography.supporting.font)
                     .tint(Tokens.Text.secondary.color)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
+            case .intro:
+                SetupIntroScreen(
+                    planName: model.planName,
+                    onCreate: { model.createRecoveryKey() },
+                    onDismiss: onDismiss
+                )
             case let .phrase(words):
-                PhraseScreen(words: words) { model.continueToConfirmation() }
+                PhraseScreen(
+                    words: words,
+                    onWrittenDown: { model.continueToConfirmation() },
+                    onDismiss: onDismiss
+                )
             case .confirming:
                 ConfirmWordsScreen(model: model)
             case .establishing:
@@ -52,7 +64,11 @@ struct AccountSetupView: View {
             case .alreadyConfigured:
                 Color.clear.onAppear(perform: onAlreadyConfigured)
             case let .failed(error):
-                SetupFailureScreen(error: error) { Task { await model.startOver() } }
+                SetupFailureScreen(
+                    error: error,
+                    retry: { Task { await model.startOver() } },
+                    onDismiss: onDismiss
+                )
             }
         }
         .background(Tokens.Canvas.background.color)
@@ -61,10 +77,85 @@ struct AccountSetupView: View {
     }
 }
 
-/// The phrase itself: one screen, no scroll, one action.
+/// Calm introduction before generating the 24-word recovery key.
+private struct SetupIntroScreen: View {
+    let planName: String?
+    let onCreate: () -> Void
+    let onDismiss: (() -> Void)?
+
+    private var headline: String {
+        if let planName, !planName.isEmpty {
+            return "Your \(planName) plan is active"
+        }
+        return "Set up your recovery key"
+    }
+
+    private var summary: String {
+        if planName != nil {
+            return "Create your 24-word recovery key to turn on end-to-end encrypted sync."
+        }
+        return "Create a 24-word recovery key to protect your encrypted vault across devices."
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: Tokens.Space.section) {
+                Spacer(minLength: Tokens.Space.section)
+                Image(systemName: "key.horizontal")
+                    .font(Tokens.Typography.sectionTitle.font)
+                    .foregroundStyle(Tokens.Text.primary.color)
+                    .frame(width: Tokens.Size.actionHeight, height: Tokens.Size.actionHeight)
+                    .background(Tokens.Canvas.surface.color, in: .rect(cornerRadius: Tokens.Radius.card))
+                    .accessibilityHidden(true)
+
+                VStack(alignment: .leading, spacing: Tokens.Space.small) {
+                    Text(headline)
+                        .font(Tokens.Typography.screenTitle.font)
+                        .foregroundStyle(Tokens.Text.primary.color)
+                        .accessibilityAddTraits(.isHeader)
+                    Text(summary)
+                        .font(Tokens.Typography.body.font)
+                        .foregroundStyle(Tokens.Text.secondary.color)
+                    Text(
+                        "Your notes are encrypted on this \(ThisDevice.noun) before they sync. "
+                            + "Memry never sees your key or your notes, and cannot reset your "
+                            + "recovery key if it is lost."
+                    )
+                        .font(Tokens.Typography.supporting.font)
+                        .foregroundStyle(Tokens.Text.secondary.color)
+                }
+                .multilineTextAlignment(.leading)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityElement(children: .combine)
+
+                VStack(alignment: .leading, spacing: Tokens.Space.small) {
+                    Button("Create recovery key", action: onCreate)
+                        .memryPrimaryAction()
+                        .accessibilityIdentifier("setup.intro.create")
+                    if let onDismiss {
+                        Button("Not now", action: onDismiss)
+                            .font(Tokens.Typography.supporting.font)
+                            .foregroundStyle(Tokens.Text.secondary.color)
+                            .frame(maxWidth: .infinity, minHeight: Tokens.Size.minimumHitArea)
+                            .accessibilityIdentifier("setup.notNow")
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .measuredColumn(Tokens.Size.form)
+            .padding(.horizontal, Tokens.Space.screenInline)
+            .padding(.vertical, Tokens.Space.screenBlock)
+        }
+        .background(Tokens.Canvas.background.color)
+    }
+}
+
+/// The phrase itself: one screen, no scroll at default text size, clear actions.
 private struct PhraseScreen: View {
     let words: String
     let onWrittenDown: () -> Void
+    let onDismiss: (() -> Void)?
 
     @State private var didCopy = false
 
@@ -122,6 +213,14 @@ private struct PhraseScreen: View {
 
             Button("I have written them down", action: onWrittenDown)
                 .memryPrimaryAction()
+
+            if let onDismiss {
+                Button("Not now", action: onDismiss)
+                    .font(Tokens.Typography.supporting.font)
+                    .foregroundStyle(Tokens.Text.secondary.color)
+                    .frame(maxWidth: .infinity, minHeight: Tokens.Size.minimumHitArea)
+                    .accessibilityIdentifier("setup.notNow")
+            }
         }
         .measuredColumn(Tokens.Size.form)
         .padding(.horizontal, Tokens.Space.screenInline)
@@ -252,6 +351,7 @@ private struct WordCheckField: View {
 private struct SetupFailureScreen: View {
     let error: UserFacingError
     let retry: () -> Void
+    let onDismiss: (() -> Void)?
 
     var body: some View {
         NoticeScreen(
@@ -261,6 +361,13 @@ private struct SetupFailureScreen: View {
         ) {
             Button("Try again", action: retry)
                 .memryPrimaryAction()
+            if let onDismiss {
+                Button("Not now", action: onDismiss)
+                    .font(Tokens.Typography.supporting.font)
+                    .foregroundStyle(Tokens.Text.secondary.color)
+                    .frame(maxWidth: .infinity, minHeight: Tokens.Size.minimumHitArea)
+                    .accessibilityIdentifier("setup.notNow")
+            }
         }
     }
 }

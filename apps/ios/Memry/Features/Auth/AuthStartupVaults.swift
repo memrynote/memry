@@ -45,6 +45,34 @@ extension AuthStartup {
         )
     }
 
+    /// The local vault for a signed-in account whose encryption gate does not
+    /// allow cloud sync yet: a free account, or a paid account whose recovery
+    /// key setup or unlock is still pending.
+    ///
+    /// Keeps `session` attached so Settings and Plans stay signed in, while
+    /// avoiding `/sync/vaults`, vault attachment, and sync fillers.
+    func signedInLocalVaultModel(for state: AuthState) -> VaultSelectionViewModel? {
+        guard state == .registered, let session else { return nil }
+        return VaultSelectionViewModel(
+            registry: EnsuringLocalVaultRegistry(store: LocalVaultStore()),
+            opener: vaultHandles,
+            mint: nil,
+            secureStore: Keychain(emitter: emitter, items: keychainItems),
+            session: session,
+            syncable: { _ in false }
+        )
+    }
+
+    /// Coordinator that decides whether a registered account needs recovery key
+    /// setup, unlock, local-only mode, or synced vaults.
+    func encryptionGate(for state: AuthState) -> EncryptionGateCoordinator? {
+        guard state == .registered, let session else { return nil }
+        return EncryptionGateCoordinator(
+            fetchBilling: { try await session.billing() },
+            hasMasterKey: { [weak self] in self?.isAlreadyUnlocked() ?? false }
+        )
+    }
+
     /// The free path: the local vault, with no session, no filler and so no
     /// sync pass or socket. Writes still need a device identity, which the
     /// opener mints before the vault opens.

@@ -23,6 +23,7 @@ struct VaultSettingsScope<Content: View>: View {
     @State private var readyVaultId: String?
     @Environment(\.inboxStore) private var inboxStore
     @Environment(\.semanticSearch) private var semanticSearch
+    @Environment(\.encryptionGate) private var encryptionGate
     @State private var billingRouter = BillingRouter.shared
 
     private var isReady: Bool {
@@ -59,13 +60,20 @@ struct VaultSettingsScope<Content: View>: View {
             store.notificationSettingsChanged = { ReminderScheduler.shared.scheduleRefill() }
             ReminderScheduler.shared.attach(tasks: tasks, settings: store)
             let account = AccountModel(session: model.session, filler: model.filler)
+            let gate = encryptionGate
+            account.onBillingUpdated = { [weak gate] status in
+                gate?.applyBilling(status)
+            }
             let billing = StoreKitBilling.shared
             billing.account = model.session.map { SessionBillingAccount(session: $0) }
-            billing.entitlementChanged = { [model] status in
+            billing.entitlementChanged = { [model, weak gate] status in
                 account.applied(status)
-                // A vault the account could not take may fit now: reading the
-                // registry again attaches it and reopens it with sync.
-                if LocalVaultStore().isUnattached(vault.id()) { Task { await model.load() } }
+                gate?.applyBilling(status)
+                // Only attach and sync once the encryption gate allows sync; if
+                // key setup is needed, `AuthRootView` presents setup first.
+                if gate?.allowsSync ?? true, LocalVaultStore().isUnattached(vault.id()) {
+                    Task { await model.load() }
+                }
             }
             billing.start()
             let made = SettingsContext(

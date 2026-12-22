@@ -52,6 +52,13 @@ struct CoreAccountSetting: AccountSetting {
     /// queue thread on a semaphore behind the server's latency.
     func keyMaterialIfConfigured() async throws -> AccountKeyMaterial? {
         guard let material = try await session.keyMaterialIfConfigured() else { return nil }
+        if material.encryptionKeyState == .unconfigured {
+            // A legacy free account holding an unused `kdf_salt` with zero
+            // synced cloud data answers 200 with `encryptionKeyState == .unconfigured`.
+            // Treat it as unconfigured so paid activation mints a fresh 24-word
+            // phrase and replaces the unused legacy key via `completeAccountSetup`.
+            return nil
+        }
         guard let kdfSalt = Data(base64Encoded: material.kdfSalt) else {
             // The answer arrived and could not be read. A different fact from a
             // refusal, and it must not read as one.
@@ -79,7 +86,9 @@ final class AccountSetupViewModel {
     enum Phase: Equatable {
         /// Asking the server which of the two situations this is.
         case checking
-        /// This account has no keys. These are the words that will become them.
+        /// Calm intro explaining zero-knowledge recovery before generating words.
+        case intro
+        /// This account has no confirmed keys. These are the words that will become them.
         case phrase(String)
         /// The words are shown; three of them are being typed back.
         case confirming(String)
@@ -96,6 +105,10 @@ final class AccountSetupViewModel {
     }
 
     private(set) var phase: Phase = .checking
+
+    /// Display name of the active paid plan when known (e.g. "Pro"), shown on
+    /// the intro screen.
+    let planName: String?
 
     /// Which words the confirmation asks for, 0-based, ascending.
     ///
@@ -116,6 +129,7 @@ final class AccountSetupViewModel {
         account: any AccountSetting,
         secureStore: any SecureStore,
         executor: CoreExecutor = .shared,
+        planName: String? = nil,
         derive: @escaping @Sendable (String, Data) throws -> Data = {
             try deriveMasterKey(phrase: $0, kdfSalt: $1)
         }
@@ -123,7 +137,17 @@ final class AccountSetupViewModel {
         self.account = account
         self.secureStore = secureStore
         self.executor = executor
+        self.planName = planName
         self.derive = derive
+    }
+
+    /// Whether the "Not now" escape hatch is allowed in the current phase.
+    /// Never available while `.establishing`.
+    var canDismiss: Bool {
+        switch phase {
+        case .intro, .phrase, .confirming, .failed: true
+        case .checking, .establishing, .established, .alreadyConfigured: false
+        }
     }
 
     /// The generated phrase, or `nil` in every phase that has none.
@@ -134,7 +158,8 @@ final class AccountSetupViewModel {
         }
     }
 
-    /// Asks the server which situation this is, then generates if it must.
+    /// Asks the server which situation this is, then shows the intro screen if
+    /// setup is still needed.
     func begin() async {
         guard phase == .checking else { return }
         do {
@@ -151,11 +176,17 @@ final class AccountSetupViewModel {
             phase = .failed(mapped)
             return
         }
+        phase = .intro
+    }
+
+    /// User confirmed they want to create their recovery key now.
+    func createRecoveryKey() {
+        guard phase == .intro else { return }
         let words = generateRecoveryPhrase()
         confirmationIndices = Self.confirmationIndices(
             wordCount: words.split(separator: " ").count
         )
-        Log.auth.notice("generated a recovery phrase for a new account")
+        Log.auth.notice("generated a recovery phrase for account setup")
         phase = .phrase(words)
     }
 
@@ -205,10 +236,23 @@ final class AccountSetupViewModel {
             Log.auth.notice("first-device setup completed")
             phase = .established
         } catch {
+            if Self.isConflict(error) {
+                // Another device completed setup first, or synced cloud data
+                // already exists. Route cleanly to unlock instead of dead-ending.
+                Log.auth.notice("account setup returned 409: keys already configured")
+                phase = .alreadyConfigured
+                return
+            }
             let mapped = ErrorMapping.userFacing(error)
             Log.auth.error("first-device setup failed", .code(mapped.code))
             phase = .failed(mapped)
         }
+    }
+
+    private static func isConflict(_ error: any Error) -> Bool {
+        if case let .Status(status, _, _) = error as? ApiError, status == 409 { return true }
+        if case let .Api(.Status(status, _, _)) = error as? AuthError, status == 409 { return true }
+        return false
     }
 
     /// After a failure: back to the question, not to a new phrase.

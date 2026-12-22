@@ -7,6 +7,7 @@ import SwiftUI
 // confirmation, and Link new device opens the approver sheet.
 struct DevicesScreen: View {
     let context: SettingsContext
+    @Environment(\.encryptionGate) private var encryptionGate
     @State private var showsAll = false
     @State private var renaming: AccountDevice?
     @State private var draftName = ""
@@ -51,15 +52,35 @@ struct DevicesScreen: View {
             } footer: {
                 SettingsFooter(SettingsCopy.devicesFooter)
             }
-            Section {
-                SettingsActionRow(title: SettingsCopy.linkNewDevice, symbol: "qrcode",
-                                  identifier: "settings.devices.link") {
-                    // Linking needs a plan (the server answers 402 without
-                    // one), so an unpaid account goes to the plans instead.
-                    if BillingFacts.isKnownUnpaid(context.account.billing) { showsPlans = true } else { linking = true }
+            if canLinkDevices {
+                Section {
+                    SettingsActionRow(title: SettingsCopy.linkNewDevice, symbol: "qrcode",
+                                      identifier: "settings.devices.link") {
+                        // Linking needs a plan (the server answers 402 without
+                        // one), so an unpaid account goes to the plans instead.
+                        if BillingFacts.isKnownUnpaid(context.account.billing) { showsPlans = true } else { linking = true }
+                    }
+                } footer: {
+                    SettingsFooter(SettingsCopy.linkFooter)
                 }
-            } footer: {
-                SettingsFooter(SettingsCopy.linkFooter)
+            } else if encryptionGate?.state?.isPending == true {
+                Section {
+                    SettingsActionRow(
+                        title: encryptionGate?.state == .unlockNeeded
+                            ? SettingsCopy.unlockSyncAction
+                            : SettingsCopy.setUpRecoveryKey,
+                        symbol: encryptionGate?.state == .unlockNeeded ? "lock.open" : "key.horizontal",
+                        identifier: "settings.devices.setupGate"
+                    ) {
+                        encryptionGate?.requestGate()
+                    }
+                } footer: {
+                    SettingsFooter(
+                        encryptionGate?.state == .unlockNeeded
+                            ? SettingsCopy.linkNeedsUnlock
+                            : SettingsCopy.linkNeedsRecoveryKey
+                    )
+                }
             }
         }
         .settingsList()
@@ -79,6 +100,11 @@ struct DevicesScreen: View {
             LinkDeviceSheet(account: context.account)
         }
         .sheet(isPresented: $showsPlans) { PlansView(session: context.account.session) }
+    }
+
+    private var canLinkDevices: Bool {
+        guard let gateState = encryptionGate?.state else { return true }
+        return gateState == .ready
     }
 
     private var visibleOthers: [AccountDevice] {
