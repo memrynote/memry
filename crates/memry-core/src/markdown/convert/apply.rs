@@ -11,7 +11,7 @@ use yrs::{
 use super::Env;
 use super::canonical::{BODY_FRAGMENT, serialize_canonical};
 use super::roots::{write_critic_marks, write_link_references, write_markdown_source};
-use super::seed::{PreparedSeed, SeedEnv, prepare_fragment_seed};
+use super::seed::{PreparedSeed, SeedEnv, SeedTarget, prepare_fragment_seed, prepare_seed};
 use super::serialize::BlockNoteSerializer;
 use super::writing_seed::apply_writing_seed;
 use crate::markdown::bn::block_to_node::{blocks_to_doc, ensure_block_ids};
@@ -189,7 +189,15 @@ pub fn replace_doc_body(
         lossless_blocks: true,
         literal_html: true,
     };
-    let Ok(mut prepared) = prepare_fragment_seed(&seed_env, markdown, note_path, writing) else {
+    let target = if txn
+        .get_xml_fragment(BODY_FRAGMENT)
+        .is_none_or(|fragment| fragment.len(txn) == 0)
+    {
+        SeedTarget::NoteBody
+    } else {
+        SeedTarget::Fragment
+    };
+    let Ok(mut prepared) = prepare_seed(&seed_env, markdown, note_path, writing, target) else {
         return ReplaceOutcome::Failed;
     };
     // An open editor always holds at least one block, and its binding stops

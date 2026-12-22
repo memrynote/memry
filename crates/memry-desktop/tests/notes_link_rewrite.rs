@@ -15,7 +15,12 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use index_support::until;
+use memry_core::crdt::blocks::extract_blocks;
 use memry_core::crdt::body_edit::BlockEdit;
+use memry_core::crdt::{DocumentRegistry, update_log};
+use memry_core::markdown::convert::api::Converter;
+use memry_core::markdown::convert::canonical::BODY_FRAGMENT;
+use memry_core::markdown::convert::restore::SerializeOptions;
 use memry_core::seams::secure_store::SecureStore;
 use memry_desktop::notes::identity::NotesIdentity;
 use memry_desktop::notes::index::NoteIndex;
@@ -194,7 +199,32 @@ fn a_source_whose_document_is_ahead_takes_the_rewrite_in_its_document() {
 
     notes.rename(&open, &plan, "Roadmap").unwrap();
 
-    assert_eq!(e.body(&ideas), "See [[Roadmap]].\nDraft typed");
+    let doc = DocumentRegistry::new("reader", Arc::new(|_, _| {}))
+        .get_or_open(&ideas)
+        .unwrap();
+    core.db_handle()
+        .read_blocking(|conn| {
+            for blob in update_log::load_plan(conn, &ideas).unwrap().blobs() {
+                doc.apply_durable_update(blob).unwrap();
+            }
+            Ok(())
+        })
+        .unwrap();
+    let blocks = extract_blocks(&doc).unwrap();
+    let targets: Vec<_> = blocks
+        .iter()
+        .flat_map(|block| &block.inline)
+        .filter(|run| run.marks.iter().any(|mark| mark == "wikiLink"))
+        .map(|run| run.target.as_deref())
+        .collect();
+    assert_eq!(targets, [Some("Roadmap")]);
+    let body = Converter::new(Default::default())
+        .serialize_note_body(&doc, BODY_FRAGMENT, &SerializeOptions::default())
+        .unwrap();
+    assert_eq!(
+        body.markdown.trim_end_matches('\n'),
+        "See [[Roadmap]].\n\nDraft typed"
+    );
     assert!(e.tier.flush(Duration::from_secs(10)));
     let file = e.read("Ideas.md");
     assert!(

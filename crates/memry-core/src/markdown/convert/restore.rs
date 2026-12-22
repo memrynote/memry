@@ -5,11 +5,12 @@
 //! region the document has not changed since, proven by re-parsing the merged
 //! text and demanding it canonicalize to what the document says now.
 
-use yrs::ReadTxn;
+use yrs::{ReadTxn, XmlFragment as _, XmlOut};
 
 use super::Env;
 use super::canonical::{canonical_markdown, serialize_canonical};
 use super::roots::{read_critic_marks, read_markdown_source_record};
+use super::seed::SeedTarget;
 use crate::markdown::shared::critic_markup::parse_critic_markup;
 use crate::markdown::shared::markdown_source::restore_markdown_source;
 use crate::markdown::shared::writing_tools::{decode_writing_markers, without_writing_sentinels};
@@ -146,7 +147,7 @@ pub fn doc_to_markdown<T: ReadTxn>(
     if !read_critic_marks(txn).is_empty() {
         return done(canonical, SourceRestoreOutcome::CriticMarks);
     }
-    let source = record.source.clone();
+    let source = &record.source;
     // A record from before #2741 sits beside a document whose parse dropped
     // every comment, so the source is read the same way.
     // A record from before lossless blocks sits beside tables cut and quotes
@@ -154,19 +155,36 @@ pub fn doc_to_markdown<T: ReadTxn>(
     // unchanged and keeps the file's bytes. One from before raw HTML stayed
     // text sits beside a document that dropped `<kbd>` and `<sup>`, so the
     // source is read as text only if the document kept it so.
-    let mut canonicalize = |markdown: &str| {
-        canonical_markdown(
-            env,
-            markdown,
-            options.note_path,
-            record.html_comments,
-            record.lossless_blocks,
-            record.literal_html,
-        )
+    // Source records do not distinguish seed versions. Replay the note parse only
+    // when the live body actually contains a wiki atom.
+    let target = if source.contains("[[")
+        && txn.get_xml_fragment(fragment).is_some_and(|root| {
+            root.successors(txn)
+                .any(|node| matches!(node, XmlOut::Element(el) if el.tag().as_ref() == "wikiLink"))
+        }) {
+        SeedTarget::NoteBody
+    } else {
+        SeedTarget::Fragment
     };
-    let restored = restore_markdown_source(&canonical, Some(&source), &mut canonicalize);
-    if restored == source {
+    let mut canonicalize =
+        |markdown: &str| canonical_markdown(env, markdown, options.note_path, &record, target);
+    let restored = restore_markdown_source(&canonical, Some(source), &mut canonicalize);
+    if restored == *source {
         return done(restored, SourceRestoreOutcome::Source);
+    }
+    // Older documents can contain card atoms alongside literal wiki text.
+    // Keep their spelling only if the legacy parse proves the entire body.
+    if target == SeedTarget::NoteBody
+        && canonical_markdown(
+            env,
+            source,
+            options.note_path,
+            &record,
+            SeedTarget::Fragment,
+        )
+        .is_some_and(|old| old.trim_end_matches('\n') == canonical.trim_end_matches('\n'))
+    {
+        return done(source.clone(), SourceRestoreOutcome::Source);
     }
     if restored != canonical {
         return done(restored, SourceRestoreOutcome::Merged);

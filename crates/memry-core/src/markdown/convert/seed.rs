@@ -60,6 +60,22 @@ pub fn prepare_fragment_seed(
     note_path: Option<&str>,
     writing: Option<WritingFrontmatter>,
 ) -> Result<PreparedSeed, ConvertError> {
+    prepare_seed(env, markdown, note_path, writing, SeedTarget::Fragment)
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum SeedTarget {
+    Fragment,
+    NoteBody,
+}
+
+pub(super) fn prepare_seed(
+    env: &SeedEnv,
+    markdown: &str,
+    note_path: Option<&str>,
+    writing: Option<WritingFrontmatter>,
+    target: SeedTarget,
+) -> Result<PreparedSeed, ConvertError> {
     // Writing tools markers first, as sentinels that ride the parse into the
     // blocks. CriticMarkup offsets are then moved onto the text every
     // CriticMarkup reader counts in.
@@ -79,9 +95,11 @@ pub fn prepare_fragment_seed(
         literal_html: env.literal_html,
     };
     let mut blocks = parser.markdown_to_blocks(&source, note_path)?;
-    // `((mention:…))` and `((date:…))` become `linkMention` and `dateMention`
-    // nodes here, once, in the doc every device receives (#3871).
-    promote_inline_tokens(&Promoter::WikiLink, &mut blocks);
+    // Generic fragments retain Electron's text runs. A note body must already
+    // contain the links when its first update reaches another device.
+    if target == SeedTarget::NoteBody {
+        promote_inline_tokens(&Promoter::WikiLink, &mut blocks);
+    }
     normalize_link_mentions(&mut blocks);
     normalize_date_mentions(&mut blocks);
     // Upgrade `- [ ] … {task:id}` checkboxes into taskBlock nodes, and lines

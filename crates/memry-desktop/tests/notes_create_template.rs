@@ -25,6 +25,10 @@ use std::sync::Arc;
 
 use memry_core::api::errors::StorageError;
 use memry_core::crdt::{DocumentRegistry, canonical_fragment, update_log};
+use memry_core::markdown::convert::NoEmbeds;
+use memry_core::markdown::convert::api::Converter;
+use memry_core::markdown::convert::canonical::BODY_FRAGMENT;
+use memry_core::markdown::convert::restore::SerializeOptions;
 use memry_core::seams::secure_store::SecureStore;
 use memry_core::storage::repositories::sync_items::{self, InboundRecord};
 use memry_desktop::notes::create::NewNoteFile;
@@ -153,6 +157,7 @@ fn create_persists_wiki_nodes_before_an_editor_opens() {
     let content = concat!(
         "See [[Plan|today]] and **[[Next]]**.\n\n",
         "<!-- link-card:{\"size\":\"small\"} -->\n[[Card]]\n\n",
+        "| Link |\n| --- |\n| [[ Table ]] |\n\n",
         "~~Keep [[phrase]]~~\n\n```\n[[literal]]\n```"
     );
     let made = notes
@@ -181,12 +186,31 @@ fn create_persists_wiki_nodes_before_an_editor_opens() {
         .lines()
         .filter(|line| line.contains(" element wikiLink "))
         .collect();
-    assert_eq!(links.len(), 3, "{fragment}");
+    assert_eq!(links.len(), 4, "{fragment}");
     assert!(links[0].contains("target=\"Plan\"") && links[0].contains("alias=\"today\""));
     assert!(links[1].contains("target=\"Next\"") && links[1].contains("bold=true"));
     assert!(links[2].contains("target=\"Card\"") && links[2].contains("size=\"small\""));
+    assert!(links[3].contains("target=\"Table\""));
     assert!(fragment.contains("Keep [[phrase]]") && fragment.contains("[[literal]]"));
     assert_eq!(e.read(&made.path).trim_end(), content);
+    let converter = Converter::new(Default::default());
+    let body = converter
+        .serialize_note_body(&doc, BODY_FRAGMENT, &SerializeOptions::default())
+        .unwrap();
+    assert_eq!(body.markdown.trim_end(), content);
+
+    // Older bodies have card atoms but keep ordinary wiki links as text.
+    let legacy = DocumentRegistry::new("legacy", Arc::new(|_, _| {}))
+        .get_or_open(&made.id)
+        .unwrap();
+    assert!(converter.seed_body(&legacy, content, None, None, &NoEmbeds));
+    let before = canonical_fragment(&legacy).unwrap();
+    assert!(before.contains("[[ Table ]]"));
+    let old = converter
+        .serialize_note_body(&legacy, BODY_FRAGMENT, &SerializeOptions::default())
+        .unwrap();
+    assert_eq!(old.markdown.trim_end(), content);
+    assert_eq!(canonical_fragment(&legacy).unwrap(), before);
 }
 
 #[test]
