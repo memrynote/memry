@@ -163,12 +163,12 @@ impl PushCoordinator {
         attempts: i64,
     ) -> Result<DocDecision, PushError> {
         let outcome = fallback.push_snapshot(doc_id).await?;
-        let now = now_ms();
         let doc = doc_id.to_owned();
         match outcome {
             SnapshotFallbackOutcome::Pushed => {
                 self.db
                     .call(move |conn| {
+                        let now = now_ms();
                         let tx = nested_tx::begin(conn).map_err(storage_failed)?;
                         body_state::record(&tx, &doc, PushEvent::Snapshot, now)?;
                         body_republish::clear_doc(&tx, &doc)?;
@@ -187,12 +187,13 @@ impl PushCoordinator {
                 Ok(DocDecision::Proceed)
             }
             SnapshotFallbackOutcome::Transient(reason) => {
+                let now = now_ms();
                 let until = retry_at(now, attempts).min(now + DEFERRED_BACKOFF_MAX_MS);
                 Ok(DocDecision::Defer { reason, until })
             }
             SnapshotFallbackOutcome::QuotaExceeded(reason)
             | SnapshotFallbackOutcome::Rejected(reason) => {
-                let until = retry_at(now, attempts);
+                let until = retry_at(now_ms(), attempts);
                 Ok(DocDecision::Defer { reason, until })
             }
         }

@@ -37,6 +37,7 @@ use memry_core::protocol::envelope::EnvelopeError;
 use memry_core::protocol::http::{ClientIdentity, HttpClient};
 use memry_core::protocol::types::Declaration;
 use memry_core::storage::Db;
+#[cfg(feature = "markdown")]
 use memry_core::sync::attachments::backfill::backfill;
 use memry_core::sync::attachments::queue::VaultFiles;
 use memry_core::sync::attachments::revival::{revived, settle_revived};
@@ -741,6 +742,7 @@ async fn rebind_rechecks_note_file_and_journal_attachments_and_converges_after_i
     .unwrap();
 
     // Before key change, backfill sees every file already recorded and queues 0.
+    #[cfg(feature = "markdown")]
     assert_eq!(backfill(&db, vault.clone()).await.unwrap().queued, 0);
 
     // Key change arms attachment recheck for all four.
