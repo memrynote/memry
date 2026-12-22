@@ -271,6 +271,7 @@ pub(crate) fn register_canvas_hooks(app: &AppHandle<Wry>, session: &Session) {
         store.inner().clone(),
         Arc::new(move |id| announce_canvas_deleted(&gone_app, id)),
     ));
+    tier.set_note_deleting(note_owned::deleting_hook());
     let deleted_app = app.clone();
     tier.set_note_deleted(note_owned::deleted_hook(
         store.inner().clone(),

@@ -550,9 +550,27 @@ fn peer_canvas_round_trips_and_cancel_canvas_drops_both_canvas_types_only() {
         );
 
         // `remove_at` leaves a row with a different timestamp untouched.
+        assert!(releases::still_recorded(
+            conn,
+            ItemType::PeerCanvas,
+            "c2",
+            80
+        )?);
+        assert!(!releases::still_recorded(
+            conn,
+            ItemType::PeerCanvas,
+            "c2",
+            79
+        )?);
         releases::remove_at(conn, "peer-canvas", "c2", 79)?;
         assert_eq!(releases::due(conn, 80)?.len(), 4);
         releases::remove_at(conn, "peer-canvas", "c2", 80)?;
+        assert!(!releases::still_recorded(
+            conn,
+            ItemType::PeerCanvas,
+            "c2",
+            80
+        )?);
         assert_eq!(releases::due(conn, 80)?.len(), 3);
 
         // `cancel_canvas` clears both `canvas` and `peer-canvas` for c1, keeping the note row.

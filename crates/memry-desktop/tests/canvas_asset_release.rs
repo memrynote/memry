@@ -63,6 +63,7 @@ type Hook = Arc<dyn Fn() + Send + Sync>;
 struct ScriptTransport {
     manifests: Mutex<HashMap<String, Value>>,
     dereferenced: Mutex<Vec<Vec<String>>>,
+    on_release_holds: Mutex<Option<Hook>>,
     on_dereference: Mutex<Option<Hook>>,
 }
 
@@ -71,6 +72,7 @@ impl ScriptTransport {
         Arc::new(Self {
             manifests: Mutex::default(),
             dereferenced: Mutex::default(),
+            on_release_holds: Mutex::default(),
             on_dereference: Mutex::default(),
         })
     }
@@ -80,6 +82,10 @@ impl ScriptTransport {
 impl Transport for ScriptTransport {
     async fn send(&self, request: HttpRequest) -> Result<HttpResponse, TransportError> {
         if request.url.ends_with("/holds/release") {
+            let hook = self.on_release_holds.lock().unwrap().clone();
+            if let Some(hook) = hook {
+                hook();
+            }
             return Ok(HttpResponse {
                 status: 200,
                 headers: HashMap::new(),
@@ -505,4 +511,102 @@ async fn desktop_peer_canvas_revived_during_dereference_keeps_row_and_disk_file(
         store_path(&w, &filename).exists(),
         "revived canvas keeps its disk file"
     );
+}
+
+#[tokio::test]
+async fn desktop_revived_and_redeleted_canvas_mid_release_keeps_disk_file_row_and_fresh_release() {
+    use memry_core::sync::attachments::store::releases::{self, ItemType};
+
+    let w = world();
+    let id = w.create("Board", None, "a").canvas.summary.id;
+    let device_id = w.core.device_id().to_owned();
+    let db = open_world_db(&w);
+    let vault_id = vault_id_of(&db);
+    let (content_hash, filename) = seed_asset(&db, &w, &vault_id, &id, "att-1", PNG);
+
+    let cid = id.clone();
+    let dev = device_id.clone();
+    db.call_blocking(move |conn| {
+        assert!(canvas::delete(conn, &cid, &dev, NOW)?);
+        // The local delete has pushed before day 31, so a peer's newer edit revives it.
+        conn.execute("DELETE FROM outbox", []).map_err(failed)?;
+        Ok(())
+    })
+    .unwrap();
+
+    let server = Server::new();
+    server.put_own_manifest("att-1", "chunk-1");
+    let pass_now = NOW + 31 * DAY_MS;
+    let redeleted_at = pass_now + 1;
+
+    // During hold release, a peer revives the canvas and this device deletes it again.
+    let db_hook = db.clone();
+    let id_hook = id.clone();
+    let dev_hook = device_id.clone();
+    let vault_hook = vault_id.clone();
+    let hash_hook = content_hash.clone();
+    let file_hook = filename.clone();
+    *server.transport.on_release_holds.lock().unwrap() = Some(Arc::new(move || {
+        let scene = json!({
+            "elements": [],
+            "files": {},
+            "memryAssets": [{
+                "fileId": "f1",
+                "attachmentId": "att-1",
+                "contentHash": hash_hook,
+                "chunkHashes": ["chunk-1"],
+                "mimeType": "image/png",
+                "sizeBytes": PNG.len() as i64,
+                "filename": file_hook,
+            }]
+        })
+        .to_string();
+        let record = InboundRecord {
+            item_type: canvas::ITEM_TYPE.to_owned(),
+            item_id: id_hook.clone(),
+            payload_json: json!({
+                "id": id_hook,
+                "vaultId": vault_hook,
+                "title": "Board",
+                "scene": scene,
+                "clock": BTreeMap::from([(dev_hook.as_str(), 2u64), (PEER_DEVICE, 1u64)]),
+            })
+            .to_string(),
+            server_cursor: Some(10),
+            signer_device_id: Some(PEER_DEVICE.to_owned()),
+            updated_at: pass_now,
+            deleted_at: None,
+        };
+        let cid = id_hook.clone();
+        let dev = dev_hook.clone();
+        db_hook
+            .call_blocking(move |conn| {
+                assert_eq!(
+                    apply_inbound(conn, &record, pass_now)?,
+                    ApplyOutcome::Applied
+                );
+                assert!(canvas::delete(conn, &cid, &dev, redeleted_at)?);
+                Ok(())
+            })
+            .unwrap();
+    }));
+
+    let source = Arc::new(DesktopCanvasAssets::new(w.vault.clone()));
+    let report = release_due(&db, server.view(&vault_id), Some(source), pass_now)
+        .await
+        .unwrap();
+    assert_eq!(report.settled, 1, "{report:?}");
+    assert!(server.transport.dereferenced.lock().unwrap().is_empty());
+    assert_eq!(rows_for(&db, &id), vec![content_hash]);
+    assert!(
+        store_path(&w, &filename).exists(),
+        "re-deleted canvas keeps its disk file during the new grace period"
+    );
+    let left = db
+        .call_blocking(|conn| releases::due(conn, i64::MAX))
+        .unwrap();
+    assert_eq!(left.len(), 1);
+    assert_eq!(left[0].item_type, Ok(ItemType::Canvas));
+    assert_eq!(left[0].item_id, id);
+    assert_eq!(left[0].deleted_at, redeleted_at);
 }

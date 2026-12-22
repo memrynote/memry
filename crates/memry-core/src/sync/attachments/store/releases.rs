@@ -160,6 +160,26 @@ pub fn remove_at(
     .map_err(failed)
 }
 
+/// Whether the specific release record `(item_type, item_id, deleted_at)` is
+/// still pending: false once a revive cancelled it or a revive + re-delete
+/// replaced it with a fresh grace period (#6703).
+pub fn still_recorded(
+    conn: &Connection,
+    item_type: ItemType,
+    item_id: &str,
+    deleted_at: i64,
+) -> Result<bool, StorageError> {
+    conn.query_row(
+        "SELECT EXISTS (
+             SELECT 1 FROM deleted_asset_releases
+             WHERE item_type = ?1 AND item_id = ?2 AND deleted_at = ?3
+         )",
+        params![item_type.as_str(), item_id, deleted_at],
+        |row| row.get(0),
+    )
+    .map_err(failed)
+}
+
 /// A deleted canvas is live again (a peer's edit revived it): drop any pending
 /// local or peer release so it never frees images the canvas shows (#6721).
 pub fn cancel_canvas(conn: &Connection, canvas_id: &str) -> Result<(), StorageError> {

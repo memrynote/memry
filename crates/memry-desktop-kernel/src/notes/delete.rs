@@ -88,6 +88,8 @@ impl NotesService {
             return Err(NotesError::NotFound(note_id.to_owned()));
         };
         Locks::of(open).refuse_note(note_id, &row.path)?;
+        // Before the note goes, so a crash before its whiteboards follow is resumed (#6703).
+        self.tier.on_note_deleting(open, note_id);
         self.remove_file_of(&lane, open, &row, permanent, permanent)?;
         writer.delete(note_id.to_owned())?;
         lane.remove(note_id)?;

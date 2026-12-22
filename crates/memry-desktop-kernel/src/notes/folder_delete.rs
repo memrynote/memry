@@ -211,6 +211,9 @@ impl NotesService {
             take_back(&self.tier.echo(), root, &copies);
             return Err(error.into());
         }
+        for (note_id, _) in &gone {
+            self.tier.on_note_deleting(open, note_id);
+        }
         // A copy in a hidden folder (one beside a file at its note's path) goes on its own
         // first, so the trash shows it.
         let trashed = copies

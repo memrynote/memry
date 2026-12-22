@@ -355,6 +355,9 @@ impl NotesService {
         if let Some(rel) = &rel {
             Locks::of(open).refuse_path(rel)?;
         }
+        if let Some(stamp) = &stamp {
+            self.tier.on_note_deleting(open, &stamp.id);
+        }
         if let (Some(stamp), Some(rel)) = (&stamp, &rel) {
             self.keep_deleted_text(open, &journal, date, stamp, rel)?;
         }
