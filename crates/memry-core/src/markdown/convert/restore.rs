@@ -172,19 +172,25 @@ pub fn doc_to_markdown<T: ReadTxn>(
     if restored == *source {
         return done(restored, SourceRestoreOutcome::Source);
     }
-    // Older documents can contain card atoms alongside literal wiki text.
-    // Keep their spelling only if the legacy parse proves the entire body.
-    if target == SeedTarget::NoteBody
-        && canonical_markdown(
-            env,
-            source,
-            options.note_path,
-            &record,
-            SeedTarget::Fragment,
-        )
-        .is_some_and(|old| old.trim_end_matches('\n') == canonical.trim_end_matches('\n'))
-    {
-        return done(source.clone(), SourceRestoreOutcome::Source);
+    // A legacy card is also a wiki atom. Its neighbouring text links need
+    // the legacy parse for both the merge base and the proof after an edit.
+    if target == SeedTarget::NoteBody {
+        let mut legacy = |markdown: &str| {
+            canonical_markdown(
+                env,
+                markdown,
+                options.note_path,
+                &record,
+                SeedTarget::Fragment,
+            )
+        };
+        let merged = restore_markdown_source(&canonical, Some(source), &mut legacy);
+        if merged == *source {
+            return done(merged, SourceRestoreOutcome::Source);
+        }
+        if restored == canonical && merged != canonical {
+            return done(merged, SourceRestoreOutcome::Merged);
+        }
     }
     if restored != canonical {
         return done(restored, SourceRestoreOutcome::Merged);
