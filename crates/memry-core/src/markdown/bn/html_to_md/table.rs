@@ -4,6 +4,7 @@
 use super::inline::cell_text;
 use super::{Ctx, query_tag, query_tag_all};
 use crate::markdown::bn::dom::{Dom, NodeId};
+use crate::markdown::convert::serialize::PROJECTED_TABLE_HEADER;
 use crate::markdown::frontmatter::js::parse_int;
 
 fn utf16_len(text: &str) -> usize {
@@ -87,7 +88,7 @@ pub(super) fn table(dom: &Dom, el: NodeId, ctx: &Ctx) -> String {
         col_count = col_count.max(grid[row_idx].len());
     }
 
-    let rows: Vec<Vec<String>> = grid
+    let mut rows: Vec<Vec<String>> = grid
         .iter()
         .map(|grid_row| {
             (0..col_count)
@@ -97,6 +98,16 @@ pub(super) fn table(dom: &Dom, el: NodeId, ctx: &Ctx) -> String {
         .collect();
     if rows.is_empty() {
         return String::new();
+    }
+    // A whitespace-only GFM header is the shipped spelling of a headerless
+    // table. An empty strong element keeps a real blank header as a row and
+    // is read as empty inline content, even by legacy Markdown importers.
+    if has_header
+        && col_count > 0
+        && dom.attr(el, PROJECTED_TABLE_HEADER).is_some()
+        && rows[0].iter().all(|cell| cell.trim().is_empty())
+    {
+        rows[0][0] = "<strong></strong>".into();
     }
     let widths: Vec<usize> = (0..col_count)
         .map(|c| {

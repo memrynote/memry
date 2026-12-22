@@ -1,6 +1,8 @@
 import type { BlockNoteEditorOptions } from '@blocknote/core'
 import { withCollaboration } from '@blocknote/core/yjs'
+import { ySyncPlugin } from 'y-prosemirror'
 import type * as Y from 'yjs'
+import { TableOrderBinding } from './table-order-binding'
 
 /**
  * Adds the Yjs collaboration extensions to a set of editor options when the
@@ -32,15 +34,26 @@ export function withCollaborationIfLive<
   // narrowing them here would stop a custom schema's options from matching.
   // oxlint-disable-next-line typescript/no-explicit-any
   Options extends Partial<BlockNoteEditorOptions<any, any, any>>
->(fragment: Y.XmlFragment | undefined, options: Options): Options {
+>(
+  fragment: Y.XmlFragment | undefined,
+  options: Options,
+  tableOrder: 'physical' | 'logical' = 'physical'
+): Options {
   if (!fragment) return options
   return withCollaboration<Options>({
     ...options,
     collaboration: {
       fragment,
-      // Single-user, local-first: no remote cursors are ever drawn, but the
-      // field is required, so it carries the local identity and nothing else.
-      user: { name: 'Local User', color: '#3b82f6' }
+      // No presence provider; the required user is local only.
+      user: { name: 'Local User', color: '#3b82f6' },
+      ...(tableOrder === 'logical' && {
+        syncPlugins: (boundFragment: Y.XmlFragment) => {
+          const doc = boundFragment.doc
+          if (!doc) return [ySyncPlugin(boundFragment)]
+          const projection = new TableOrderBinding(doc)
+          return [ySyncPlugin(boundFragment, { projection }), projection.historyPlugin()]
+        }
+      })
     }
   })
 }

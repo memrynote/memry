@@ -32,6 +32,7 @@ use yrs::{
 };
 
 use super::pm::{Fragment, Mark, Node, Schema};
+use crate::crdt::table_order;
 
 /// Mark attributes a shipped desktop release wrote into Y formatting that this schema no
 /// longer declares, and that nothing ever read back: reading them is not a loss.
@@ -86,6 +87,15 @@ pub fn read_fragment<T: ReadTxn>(
     txn: &T,
     fragment: &XmlFragmentRef,
 ) -> Result<ReadFragment, YxmlError> {
+    read_fragment_with_table_order(schema, txn, fragment, false)
+}
+
+pub(crate) fn read_fragment_with_table_order<T: ReadTxn>(
+    schema: &Schema,
+    txn: &T,
+    fragment: &XmlFragmentRef,
+    project_table_order: bool,
+) -> Result<ReadFragment, YxmlError> {
     if crate::markdown::limits::fragment_too_deep(txn, fragment) {
         return Err(YxmlError::Unconvertible);
     }
@@ -96,7 +106,9 @@ pub fn read_fragment<T: ReadTxn>(
         match child {
             XmlOut::Element(element) => {
                 total += count_elements(&element, txn);
-                if let Some(node) = build_element(schema, txn, &element, &mut lost)? {
+                if let Some(node) =
+                    build_element(schema, txn, &element, &mut lost, project_table_order)?
+                {
                     children.push(node);
                 }
             }
@@ -142,11 +154,55 @@ fn build_element<T: ReadTxn>(
     txn: &T,
     element: &XmlElementRef,
     lost: &mut usize,
+    project_table_order: bool,
 ) -> Result<Option<Node>, YxmlError> {
     let mut children = Vec::new();
+    if project_table_order
+        && element.tag().as_ref() == "table"
+        && let Some(order) = table_order::read(element, txn)
+    {
+        for (index, (row, cells)) in order.rows.iter().enumerate() {
+            let mut logical = Vec::new();
+            let mut start = 0_usize;
+            for (column, cell) in cells.iter().enumerate() {
+                let end = start.saturating_add(table_order::span(cell, txn, "colspan"));
+                if let Some(mut node) = build_element(schema, txn, cell, lost, project_table_order)?
+                {
+                    let role = if order.is_header(index, column, cell) {
+                        "tableHeader"
+                    } else {
+                        "tableCell"
+                    };
+                    if let Some(ty) = schema.node_type(role) {
+                        node.ty = ty;
+                    }
+                    if index == 0
+                        && let Some(widths) = order
+                            .widths
+                            .as_ref()
+                            .and_then(|values| values.get(start..end))
+                        && let Some((_, width)) =
+                            node.attrs.iter_mut().find(|(key, _)| key == "colwidth")
+                    {
+                        *width = Any::Array(widths.to_vec().into());
+                    }
+                    logical.push(node);
+                }
+                start = end;
+            }
+            children.extend(finish_element(schema, txn, row, logical, lost));
+        }
+        return Ok(finish_element(schema, txn, element, children, lost));
+    }
     for child in element.children(txn) {
         match child {
-            XmlOut::Element(inner) => children.extend(build_element(schema, txn, &inner, lost)?),
+            XmlOut::Element(inner) => children.extend(build_element(
+                schema,
+                txn,
+                &inner,
+                lost,
+                project_table_order,
+            )?),
             XmlOut::Text(text) => {
                 // y-prosemirror reads no attribute of an `XmlText` itself.
                 *lost += text.attributes(txn).filter(|(_, v)| holds_value(v)).count();
@@ -158,6 +214,16 @@ fn build_element<T: ReadTxn>(
             XmlOut::Fragment(_) => return Err(YxmlError::Unconvertible),
         }
     }
+    Ok(finish_element(schema, txn, element, children, lost))
+}
+
+fn finish_element<T: ReadTxn>(
+    schema: &Schema,
+    txn: &T,
+    element: &XmlElementRef,
+    children: Vec<Node>,
+    lost: &mut usize,
+) -> Option<Node> {
     let attrs: Vec<(String, Any)> = element
         .attributes(txn)
         .map(|(name, value)| (name.to_owned(), out_to_any(value, txn)))
@@ -166,7 +232,7 @@ fn build_element<T: ReadTxn>(
     if let Some(node) = &node {
         *lost += undeclared(&attrs, &node.attrs);
     }
-    Ok(node)
+    node
 }
 
 /// The given attributes with a value that the built ones do not hold.

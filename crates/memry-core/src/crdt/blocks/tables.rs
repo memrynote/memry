@@ -136,7 +136,7 @@ pub(super) fn table_cell<T: ReadTxn>(cell: &XmlElementRef, txn: &T) -> TableCell
 
 /// `colspan` or `rowspan`, defaulting to 1 — which is what an absent attribute
 /// means, and what BlockNote's own default is.
-pub(super) fn span<T: ReadTxn>(cell: &XmlElementRef, txn: &T, name: &str) -> u32 {
+pub(in crate::crdt) fn span<T: ReadTxn>(cell: &XmlElementRef, txn: &T, name: &str) -> u32 {
     match cell.get_attribute(txn, name) {
         Some(Out::Any(Any::Number(value))) if value >= 1.0 => value as u32,
         Some(other) => other.to_string(txn).parse::<u32>().unwrap_or(1).max(1),

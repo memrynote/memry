@@ -41,6 +41,7 @@ pub struct ReplaceOptions<'a> {
 pub struct Converter {
     callout_types: CalloutTypes,
     ids: Box<dyn IdSource>,
+    project_table_order: bool,
 }
 
 fn guard<T>(f: impl FnOnce() -> Option<T>) -> Option<T> {
@@ -56,7 +57,18 @@ impl Converter {
 
     /// A converter with its own block id source (tests inject a counter).
     pub fn with_ids(callout_types: CalloutTypes, ids: Box<dyn IdSource>) -> Self {
-        Self { callout_types, ids }
+        Self {
+            callout_types,
+            ids,
+            project_table_order: false,
+        }
+    }
+
+    /// Read and serialize tables in logical order. The opened vault must
+    /// authorize this mode independently of any order metadata in the body.
+    pub fn with_logical_table_order(mut self) -> Self {
+        self.project_table_order = true;
+        self
     }
 
     fn env<'a>(&'a self, embeds: Option<&'a dyn EmbedResolver>) -> Env<'a> {
@@ -64,6 +76,7 @@ impl Converter {
             callout_types: &self.callout_types,
             embeds: embeds.unwrap_or(&NoEmbeds),
             ids: self.ids.as_ref(),
+            project_table_order: self.project_table_order,
         }
     }
 
@@ -176,7 +189,7 @@ impl Converter {
     /// `yDocToCanonicalMarkdown`: house style, nothing of the source kept.
     pub fn doc_to_canonical_markdown(&self, doc: &Document, fragment: &str) -> Option<String> {
         guard(|| {
-            doc.read(|txn| canonical::serialize_canonical(txn, fragment, &self.callout_types, None))
+            doc.read(|txn| canonical::serialize_canonical(txn, fragment, &self.env(None), None))
                 .ok()
                 .flatten()
         })
@@ -236,7 +249,8 @@ impl Converter {
         guard(|| {
             doc.read(|txn| {
                 let fragment = yrs::ReadTxn::get_xml_fragment(txn, fragment)?;
-                let blocks = canonical::y_fragment_to_blocks(txn, &fragment)?;
+                let blocks =
+                    canonical::blocks_for_markdown(txn, &fragment, self.project_table_order)?;
                 match canonical_blocks(&blocks) {
                     Json::Array(items) => Some(items),
                     _ => None,
