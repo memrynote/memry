@@ -5366,6 +5366,34 @@ del.bn-inline-content {
     block-size 100ms ease-in-out;
 }
 
+.memry-table-handles[data-table-reorder]
+  .memry-table-handle-control:is(
+    [data-memry-table-handle='row'],
+    [data-memry-table-handle='column']
+  ) {
+  cursor: grab;
+  touch-action: none;
+}
+
+.memry-table-handles[data-reordering] .memry-table-handle-control {
+  cursor: grabbing;
+}
+
+.memry-table-drop-line {
+  position: absolute;
+  border-radius: 2px;
+  background: var(--user-accent-color, var(--default-user-accent-color));
+  pointer-events: none;
+}
+
+.memry-table-drop-line[data-axis='row'] {
+  margin-block-start: -1.5px;
+}
+
+.memry-table-drop-line[data-axis='column'] {
+  margin-inline-start: -1.5px;
+}
+
 .memry-table-handle[data-orientation='vertical'] .memry-table-handle-control {
   inline-size: calc(var(--memry-table-handle-thickness) + 2 * var(--memry-table-handle-hit));
   block-size: var(--memry-table-handle-length);

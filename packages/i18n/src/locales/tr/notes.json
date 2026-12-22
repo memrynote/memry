@@ -241,6 +241,12 @@
         "aria": "Tablo boyutu. Satır ve sütunları seçmek için ok tuşlarını kullanın, ardından Enter'a basın.",
         "size": "{rows, plural, one {# satır} other {# satır}} × {columns, plural, one {# sütun} other {# sütun}}"
       },
+      "reorder": {
+        "rowUp": "Satırı yukarı taşı",
+        "rowDown": "Satırı aşağı taşı",
+        "columnLeft": "Sütunu sola taşı",
+        "columnRight": "Sütunu sağa taşı"
+      },
       "lines": {
         "deleteRows": "{count, plural, one {Satırı sil} other {# satırı sil}}",
         "addRowsAbove": "{count, plural, one {Üste satır ekle} other {Üste # satır ekle}}",

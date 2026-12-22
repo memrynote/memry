@@ -4,7 +4,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { openNewNote } from './editor'
+import { glide, openNewNote } from './editor'
 import { NOTE_EDITOR, type NoteView } from './notes'
 import { expect } from './pw-compat/expect'
 import type { Locator } from './pw-compat/locator'
@@ -121,6 +121,75 @@ export function vaultBody(vaultPath: string, notePath: string): string {
   }
   const frontmatter = /^---\n[\s\S]*?\n---\n?/.exec(markdown)
   return frontmatter ? markdown.slice(frontmatter[0].length) : markdown
+}
+
+/** Press the row or column handle revealed by hovering its cell. Leaves the pointer down. */
+export async function grabTableHandle(
+  page: Page,
+  axis: 'row' | 'column',
+  cell: Locator
+): Promise<void> {
+  const cellBox = await cell.boundingBox()
+  if (!cellBox) throw new Error('The source cell is not on screen')
+  await page.mouse.move(cellBox.x + cellBox.width / 2, cellBox.y + cellBox.height / 2)
+  const handle = page.locator(`[data-memry-table-handle="${axis}"]`)
+  await expect(handle).toBeVisible({ timeout: 10_000 })
+  const box = await handle.boundingBox()
+  if (!box) throw new Error(`The ${axis} handle is not on screen`)
+  await page.mouse.move(
+    box.x + box.width / 2 + (axis === 'row' ? 1 : 0),
+    box.y + box.height / 2 + (axis === 'column' ? 1 : 0)
+  )
+  // Unlike locator clicks, the driver's separate mouse calls don't normalize pointer
+  // events. WKWebView sends only MouseEvents and reports buttons=0 while moving.
+  await page.evaluate(() => {
+    const controller = new AbortController()
+    const listenerOptions = { capture: true, signal: controller.signal }
+    let held = false
+    window.addEventListener(
+      'pointerdown',
+      () => {
+        if (!held) controller.abort()
+      },
+      listenerOptions
+    )
+    for (const type of ['mousedown', 'mousemove', 'mouseup'] as const) {
+      window.addEventListener(
+        type,
+        (mouse) => {
+          if (type === 'mousedown') held = mouse.button === 0
+          if (!held) return
+          const ending = type === 'mouseup'
+          mouse.target?.dispatchEvent(
+            new PointerEvent(
+              type === 'mousedown' ? 'pointerdown' : ending ? 'pointerup' : 'pointermove',
+              {
+                bubbles: true,
+                cancelable: true,
+                pointerId: 1,
+                pointerType: 'mouse',
+                isPrimary: true,
+                buttons: ending ? 0 : 1,
+                button: type === 'mousemove' ? -1 : mouse.button,
+                clientX: mouse.clientX,
+                clientY: mouse.clientY
+              }
+            )
+          )
+          if (ending) controller.abort()
+        },
+        listenerOptions
+      )
+    }
+  })
+  await page.mouse.down()
+}
+
+/** Move the held pointer into the destination cell without releasing it. */
+export async function dragToTableCell(page: Page, cell: Locator): Promise<void> {
+  const box = await cell.boundingBox()
+  if (!box) throw new Error('The destination cell is not on screen')
+  await glide(page, { x: box.x + box.width / 2, y: box.y + box.height / 2 }, 4)
 }
 
 /** The `|` lines of a markdown body: a table that stayed one table keeps its row count. */

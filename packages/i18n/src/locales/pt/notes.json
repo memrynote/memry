@@ -241,6 +241,12 @@
         "aria": "Tamanho da tabela. Use as setas para escolher linhas e colunas e pressione Enter.",
         "size": "{rows, plural, one {# linha} other {# linhas}} × {columns, plural, one {# coluna} other {# colunas}}"
       },
+      "reorder": {
+        "rowUp": "Mover linha para cima",
+        "rowDown": "Mover linha para baixo",
+        "columnLeft": "Mover coluna para a esquerda",
+        "columnRight": "Mover coluna para a direita"
+      },
       "lines": {
         "deleteRows": "{count, plural, one {Excluir linha} other {Excluir # linhas}}",
         "addRowsAbove": "{count, plural, one {Adicionar linha acima} other {Adicionar # linhas acima}}",

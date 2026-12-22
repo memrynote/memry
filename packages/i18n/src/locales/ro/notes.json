@@ -241,6 +241,12 @@
         "aria": "Dimensiunea tabelului. Folosește tastele săgeți pentru a alege rândurile și coloanele, apoi apasă Enter.",
         "size": "{rows, plural, one {# rând} few {# rânduri} other {# de rânduri}} × {columns, plural, one {# coloană} few {# coloane} other {# de coloane}}"
       },
+      "reorder": {
+        "rowUp": "Mută rândul în sus",
+        "rowDown": "Mută rândul în jos",
+        "columnLeft": "Mută coloana la stânga",
+        "columnRight": "Mută coloana la dreapta"
+      },
       "lines": {
         "deleteRows": "{count, plural, one {Șterge rândul} few {Șterge # rânduri} other {Șterge # de rânduri}}",
         "addRowsAbove": "{count, plural, one {Adaugă un rând deasupra} few {Adaugă # rânduri deasupra} other {Adaugă # de rânduri deasupra}}",

@@ -241,6 +241,12 @@
         "aria": "Kích thước bảng. Dùng phím mũi tên để chọn số hàng và cột, rồi nhấn Enter.",
         "size": "{rows, plural, other {# hàng}} × {columns, plural, other {# cột}}"
       },
+      "reorder": {
+        "rowUp": "Di chuyển hàng lên",
+        "rowDown": "Di chuyển hàng xuống",
+        "columnLeft": "Di chuyển cột sang trái",
+        "columnRight": "Di chuyển cột sang phải"
+      },
       "lines": {
         "deleteRows": "{count, plural, other {Xóa # hàng}}",
         "addRowsAbove": "{count, plural, other {Thêm # hàng phía trên}}",

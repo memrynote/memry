@@ -813,7 +813,7 @@ describe('ContentArea', () => {
     const requestAnimationFrame = window.requestAnimationFrame
     const cancelAnimationFrame = window.cancelAnimationFrame
 
-    const live = new Set<string>()
+    const live = new Map<string, AbortSignal | undefined>()
     const key = (target: EventTarget, type: string, listener: unknown, options: unknown): string =>
       `${(target as { tagName?: string }).tagName ?? target.constructor.name}:${type}:${
         (listener as { name?: string })?.name ?? 'anon'
@@ -829,9 +829,12 @@ describe('ContentArea', () => {
       this: EventTarget,
       type: string,
       listener: never,
-      options?: never
+      options?: boolean | AddEventListenerOptions
     ) {
-      if (!isReactRootListener(listener)) live.add(key(this, type, listener, options))
+      if (!isReactRootListener(listener)) {
+        const signal = typeof options === 'object' ? options.signal : undefined
+        live.set(key(this, type, listener, options), signal)
+      }
       return addEventListener.call(this, type, listener, options)
     }
     EventTarget.prototype.removeEventListener = function (
@@ -865,7 +868,10 @@ describe('ContentArea', () => {
       unmountTracked()
       unmount()
 
-      expect([...live]).toEqual([])
+      // The browser also removes listeners when their signal aborts.
+      expect(
+        [...live].filter(([, signal]) => !signal?.aborted).map(([listener]) => listener)
+      ).toEqual([])
       expect([...liveFrames]).toEqual([])
     } finally {
       EventTarget.prototype.addEventListener = addEventListener

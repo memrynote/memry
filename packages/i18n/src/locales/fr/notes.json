@@ -241,6 +241,12 @@
         "aria": "Taille du tableau. Utilisez les flèches pour choisir les lignes et les colonnes, puis appuyez sur Entrée.",
         "size": "{rows, plural, one {# ligne} other {# lignes}} × {columns, plural, one {# colonne} other {# colonnes}}"
       },
+      "reorder": {
+        "rowUp": "Déplacer la ligne vers le haut",
+        "rowDown": "Déplacer la ligne vers le bas",
+        "columnLeft": "Déplacer la colonne vers la gauche",
+        "columnRight": "Déplacer la colonne vers la droite"
+      },
       "lines": {
         "deleteRows": "{count, plural, one {Supprimer la ligne} other {Supprimer # lignes}}",
         "addRowsAbove": "{count, plural, one {Ajouter une ligne au-dessus} other {Ajouter # lignes au-dessus}}",

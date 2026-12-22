@@ -241,6 +241,12 @@
         "aria": "Rozmiar tabeli. Strzałkami wybierz wiersze i kolumny, a potem naciśnij Enter.",
         "size": "{rows, plural, one {# wiersz} few {# wiersze} many {# wierszy} other {# wiersza}} × {columns, plural, one {# kolumna} few {# kolumny} many {# kolumn} other {# kolumny}}"
       },
+      "reorder": {
+        "rowUp": "Przenieś wiersz w górę",
+        "rowDown": "Przenieś wiersz w dół",
+        "columnLeft": "Przenieś kolumnę w lewo",
+        "columnRight": "Przenieś kolumnę w prawo"
+      },
       "lines": {
         "deleteRows": "{count, plural, one {Usuń wiersz} few {Usuń # wiersze} many {Usuń # wierszy} other {Usuń # wiersza}}",
         "addRowsAbove": "{count, plural, one {Dodaj wiersz powyżej} few {Dodaj # wiersze powyżej} many {Dodaj # wierszy powyżej} other {Dodaj # wiersza powyżej}}",

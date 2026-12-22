@@ -241,6 +241,12 @@
         "aria": "Saiz jadual. Gunakan kekunci anak panah untuk memilih baris dan lajur, kemudian tekan Enter.",
         "size": "{rows, plural, other {# baris}} × {columns, plural, other {# lajur}}"
       },
+      "reorder": {
+        "rowUp": "Alih baris ke atas",
+        "rowDown": "Alih baris ke bawah",
+        "columnLeft": "Alih lajur ke kiri",
+        "columnRight": "Alih lajur ke kanan"
+      },
       "lines": {
         "deleteRows": "{count, plural, other {Padam # baris}}",
         "addRowsAbove": "{count, plural, other {Tambah # baris di atas}}",

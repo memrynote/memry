@@ -241,6 +241,12 @@
         "aria": "Tabelgrootte. Gebruik de pijltjestoetsen om rijen en kolommen te kiezen en druk daarna op Enter.",
         "size": "{rows, plural, one {# rij} other {# rijen}} × {columns, plural, one {# kolom} other {# kolommen}}"
       },
+      "reorder": {
+        "rowUp": "Rij omhoog verplaatsen",
+        "rowDown": "Rij omlaag verplaatsen",
+        "columnLeft": "Kolom naar links verplaatsen",
+        "columnRight": "Kolom naar rechts verplaatsen"
+      },
       "lines": {
         "deleteRows": "{count, plural, one {Rij verwijderen} other {# rijen verwijderen}}",
         "addRowsAbove": "{count, plural, one {Rij erboven toevoegen} other {# rijen erboven toevoegen}}",

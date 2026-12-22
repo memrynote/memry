@@ -241,6 +241,12 @@
         "aria": "Laki ng talahanayan. Gamitin ang mga arrow key para pumili ng mga row at column, tapos pindutin ang Enter.",
         "size": "{rows, plural, one {# row} other {# row}} × {columns, plural, one {# column} other {# column}}"
       },
+      "reorder": {
+        "rowUp": "Ilipat ang row pataas",
+        "rowDown": "Ilipat ang row pababa",
+        "columnLeft": "Ilipat ang column pakaliwa",
+        "columnRight": "Ilipat ang column pakanan"
+      },
       "lines": {
         "deleteRows": "{count, plural, one {Tanggalin ang row} other {Tanggalin ang # row}}",
         "addRowsAbove": "{count, plural, one {Magdagdag ng row sa itaas} other {Magdagdag ng # row sa itaas}}",
