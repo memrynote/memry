@@ -252,7 +252,7 @@ impl Run {
 
     fn take(&mut self, event: VaultEvent) {
         if let VaultEvent::CanvasGone { path } = &event {
-            if let Some(gone) = &self.applier.canvas_gone {
+            if let Some(gone) = &self.applier.canvas.gone {
                 gone(path);
             }
             return;

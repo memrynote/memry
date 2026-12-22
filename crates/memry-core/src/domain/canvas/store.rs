@@ -69,6 +69,7 @@ pub struct CanvasEdit<'a> {
     pub folder: Option<Option<&'a str>>,
     pub icon: Option<Option<&'a str>>,
     pub icon_color: Option<Option<&'a str>>,
+    pub owner_note_id: Option<Option<&'a str>>,
     pub scene: Option<&'a str>,
     /// Refuse the edit when the canvas changed since this `updated_at` was read.
     pub expected_updated_at: Option<i64>,
@@ -255,6 +256,14 @@ fn update_with_scene(
             "iconColor",
             Change::Set(json!(icon_color.filter(|c| !c.is_empty()))),
         ));
+    }
+    if let Some(owner_note_id) = edit.owner_note_id {
+        if owner_note_id == Some("") {
+            return Err(StorageError::Invalid {
+                what: "a canvas owner is a note id, not an empty string".to_owned(),
+            });
+        }
+        changes.push(("ownerNoteId", Change::Set(json!(owner_note_id))));
     }
     let final_scene = match scene {
         Some(scene) => {

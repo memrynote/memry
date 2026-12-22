@@ -9,6 +9,7 @@ const commands = vi.hoisted(() => ({
   canvasDelete: vi.fn(),
   canvasList: vi.fn(),
   canvasDuplicate: vi.fn(),
+  canvasRestoreDeleted: vi.fn(),
   canvasRevealInFinder: vi.fn(),
   canvasOpenExternal: vi.fn(),
   canvasLibraryList: vi.fn(),
@@ -130,17 +131,22 @@ describe('canvas-service', () => {
     commands.canvasList.mockResolvedValue({ canvases: [summary] })
     commands.canvasDelete.mockResolvedValue({ success: true })
     commands.canvasDuplicate.mockResolvedValue(null)
+    commands.canvasRestoreDeleted.mockResolvedValue(summary)
     commands.canvasLibraryList.mockResolvedValue({ libraryItems: [{ id: 'l1' }] })
     commands.canvasLibrarySave.mockResolvedValue({ changed: 1 })
 
     await expect(canvasService.list()).resolves.toEqual({ canvases: [summary] })
     await expect(canvasService.delete('c1')).resolves.toEqual({ success: true })
     await expect(canvasService.duplicate('c1')).resolves.toBeNull()
+    await expect(canvasService.restoreDeleted({ canvasId: 'c1', noteId: 'n1' })).resolves.toEqual(
+      summary
+    )
     await canvasService.revealInFinder('c1')
     await canvasService.openExternal('c1')
     await expect(canvasService.libraryList()).resolves.toEqual({ libraryItems: [{ id: 'l1' }] })
     await expect(canvasService.librarySave([{ id: 'l1' }])).resolves.toEqual({ changed: 1 })
 
+    expect(commands.canvasRestoreDeleted).toHaveBeenCalledWith({ canvasId: 'c1', noteId: 'n1' })
     expect(commands.canvasRevealInFinder).toHaveBeenCalledWith('c1')
     expect(commands.canvasOpenExternal).toHaveBeenCalledWith('c1')
     expect(commands.canvasLibrarySave).toHaveBeenCalledWith({ libraryItems: [{ id: 'l1' }] })

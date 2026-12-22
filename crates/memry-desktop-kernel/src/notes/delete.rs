@@ -97,6 +97,7 @@ impl NotesService {
             source: ChangeSource::App,
         });
         drop(lane);
+        self.tier.on_note_deleted(open, note_id);
         if let Err(error) = open.vault.note_positions().remove(&row.path) {
             tracing::warn!(
                 scope = SCOPE,

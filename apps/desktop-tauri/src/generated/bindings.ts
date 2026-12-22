@@ -1722,6 +1722,8 @@ export const commands = {
 	canvasLiveOpened: (canvasId: string) => __TAURI_INVOKE<CanvasLiveAck>("canvas_live_opened", { canvasId }),
 	/**  `canvas:open-external`: the document in the OS default app. */
 	canvasOpenExternal: (id: string) => __TAURI_INVOKE<null>("canvas_open_external", { id }),
+	/**  `canvas:restore-deleted`: brings back a board deleted with its note for the restored note. */
+	canvasRestoreDeleted: (input: CanvasRestoreDeletedInput) => __TAURI_INVOKE<CanvasSummaryView | null>("canvas_restore_deleted", { input }),
 	/**  `canvas:reveal-in-finder`. */
 	canvasRevealInFinder: (id: string) => __TAURI_INVOKE<null>("canvas_reveal_in_finder", { id }),
 	/**  `canvas:update`. A conflict or a missing canvas fails with Electron's message. */
@@ -3247,6 +3249,12 @@ export type CanvasListResponse = {
 /**  The `{ ok }` of `canvas:live-opened` and `canvas:live-closed`. */
 export type CanvasLiveAck = {
 	ok: boolean,
+};
+
+/**  `CanvasRestoreDeletedSchema`. */
+export type CanvasRestoreDeletedInput = {
+	canvasId: string,
+	noteId: string,
 };
 
 /**  `CanvasSummary`. */

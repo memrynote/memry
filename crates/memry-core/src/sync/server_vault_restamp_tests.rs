@@ -209,12 +209,8 @@ fn canvas_written_by_restamper(conn: &Connection) -> Result<(), StorageError> {
 
 fn scene_edit(scene: &str) -> CanvasEdit<'_> {
     CanvasEdit {
-        title: None,
-        folder: None,
-        icon: None,
-        icon_color: None,
         scene: Some(scene),
-        expected_updated_at: None,
+        ..CanvasEdit::default()
     }
 }
 

@@ -125,6 +125,7 @@
           "canvas_live_closed",
           "canvas_live_opened",
           "canvas_open_external",
+          "canvas_restore_deleted",
           "canvas_reveal_in_finder",
           "canvas_update",
           "canvas_upload_asset",

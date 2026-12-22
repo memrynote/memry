@@ -145,6 +145,11 @@ A canvas made this way belongs to its note, so it stays out of the sidebar's
 canvas list, but it is an ordinary canvas otherwise: `[[` finds it, it opens in a
 tab of its own, and other notes can show it too.
 
+Deleting the note deletes the canvases it made, on every device, including any
+conflict copy sync made of them. Put the note back from the trash on the desktop
+you deleted it on, within 30 days, and its whiteboard comes back with it. A
+note deleted on another device, or put back later, shows the block as missing.
+
 To put an existing canvas in a note, type `@` and pick it. **Mention** inserts a
 link to it, the same `[[Canvas Title]]` link `[[` gives you; **Embed** shows the
 canvas inline, like `/whiteboard` does. One canvas can be embedded in any number
