@@ -267,7 +267,7 @@ struct CalendarEventSheet: View {
         let id = record.id
         let changes = CalendarEventChanges(
             title: trimmed, description: .keep, location: .keep, startAt: nil, endAt: .keep,
-            timezone: nil, isAllDay: nil, targetCalendarId: .keep, color: .keep
+            timezone: nil, isAllDay: nil, targetCalendarId: .keep, color: .keep, remindersJson: .keep
         )
         if await store.write({ try $0.updateEvent(id: id, changes: changes) }) != nil {
             CalendarTelemetry.eventUpdated(changes)

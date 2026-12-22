@@ -66,7 +66,7 @@ struct TaskBranchView: View {
         .environment(\.defaultMinListRowHeight, Tokens.Size.minimumHitArea)
         .scrollContentBackground(.hidden)
         .background(Tokens.Canvas.background.color)
-        .refreshable { await store.sync() }
+        .pullToQuickOpen()
     }
 }
 

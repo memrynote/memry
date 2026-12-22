@@ -1,6 +1,6 @@
 //! Standalone colour and alignment markers used by the seed and toggle reader.
 
-use serde_json::Value;
+use serde_json::{Map, Value};
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(super) struct SeedStyle {
@@ -11,16 +11,17 @@ pub(super) struct SeedStyle {
 
 impl SeedStyle {
     pub(super) fn from_line(line: &str) -> Option<Self> {
-        if let Some(alignment @ ("center" | "right" | "justify")) = line
-            .strip_prefix("<!-- align:")
+        line.strip_prefix("<!-- align:")
             .and_then(|value| value.strip_suffix(" -->"))
-        {
-            return Some(Self {
-                text_alignment: Some(alignment.to_owned()),
-                ..Self::default()
-            });
-        }
-        Self::colors_from_line(line)
+            .and_then(Self::alignment)
+            .or_else(|| Self::colors_from_line(line))
+    }
+
+    pub(super) fn alignment(alignment: &str) -> Option<Self> {
+        matches!(alignment, "center" | "right" | "justify").then(|| Self {
+            text_alignment: Some(alignment.to_owned()),
+            ..Self::default()
+        })
     }
 
     pub(super) fn colors_from_line(line: &str) -> Option<Self> {
@@ -28,9 +29,10 @@ impl SeedStyle {
         if !json.starts_with('{') || json.find('}') != Some(json.len() - 1) {
             return None;
         }
-        let Value::Object(colors) = serde_json::from_str(json).ok()? else {
-            return None;
-        };
+        Self::from_colors(&serde_json::from_str(json).ok()?)
+    }
+
+    pub(super) fn from_colors(colors: &Map<String, Value>) -> Option<Self> {
         let mut style = Self::default();
         // Unknown keys or non-string props are not safe to consume as styles.
         for (key, value) in colors {
@@ -38,8 +40,8 @@ impl SeedStyle {
                 return None;
             };
             match key.as_str() {
-                "textColor" => style.text_color = Some(value),
-                "backgroundColor" => style.background_color = Some(value),
+                "textColor" => style.text_color = Some(value.clone()),
+                "backgroundColor" => style.background_color = Some(value.clone()),
                 _ => return None,
             }
         }

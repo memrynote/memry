@@ -1,8 +1,10 @@
-//! `deleted_asset_releases`: the stored assets of items this device deleted,
-//! waiting out the grace period before their server chunks are freed
-//! (`deleted-asset-release.ts`, #3015). One row per (item type, item id),
-//! written by the device that raised the delete, before the item's own row
-//! goes. The row outlives restarts, so the grace period runs from the delete.
+//! `deleted_asset_releases`: the stored assets of deleted items waiting out
+//! the grace period before their server chunks are freed
+//! (`deleted-asset-release.ts`, #3015, #6721). One row per (item type, item
+//! id). A note or inbox delete records only on the device that raised it; a
+//! canvas delete pulled from a peer records a `peer-canvas` row because the
+//! deleter may be iOS, which frees nothing. The row outlives restarts, so the
+//! grace period runs from the delete (or apply, for `peer-canvas`).
 //!
 //! `attachment_ids` is a JSON array of strings: a note's references and own
 //! file, or a never-filed inbox capture's one file, captured at delete time.
@@ -26,6 +28,7 @@ use crate::api::errors::StorageError;
 pub enum ItemType {
     Note,
     Canvas,
+    PeerCanvas,
     Inbox,
 }
 
@@ -34,12 +37,13 @@ impl ItemType {
         match self {
             Self::Note => "note",
             Self::Canvas => "canvas",
+            Self::PeerCanvas => "peer-canvas",
             Self::Inbox => "inbox",
         }
     }
 
     fn parse(raw: &str) -> Option<Self> {
-        [Self::Note, Self::Canvas, Self::Inbox]
+        [Self::Note, Self::Canvas, Self::PeerCanvas, Self::Inbox]
             .into_iter()
             .find(|item_type| item_type.as_str() == raw)
     }
@@ -134,6 +138,59 @@ pub fn remove(conn: &Connection, item_type: &str, item_id: &str) -> Result<(), S
     conn.execute(
         "DELETE FROM deleted_asset_releases WHERE item_type = ?1 AND item_id = ?2",
         params![item_type, item_id],
+    )
+    .map(|_| ())
+    .map_err(failed)
+}
+
+/// Settles the specific record stamped at `deleted_at`, leaving a newer delete
+/// recorded while the release was in flight intact.
+pub fn remove_at(
+    conn: &Connection,
+    item_type: &str,
+    item_id: &str,
+    deleted_at: i64,
+) -> Result<(), StorageError> {
+    conn.execute(
+        "DELETE FROM deleted_asset_releases
+         WHERE item_type = ?1 AND item_id = ?2 AND deleted_at = ?3",
+        params![item_type, item_id, deleted_at],
+    )
+    .map(|_| ())
+    .map_err(failed)
+}
+
+/// Whether the specific release record `(item_type, item_id, deleted_at)` is
+/// still pending: false once a revive cancelled it or a revive + re-delete
+/// replaced it with a fresh grace period (#6703).
+pub fn still_recorded(
+    conn: &Connection,
+    item_type: ItemType,
+    item_id: &str,
+    deleted_at: i64,
+) -> Result<bool, StorageError> {
+    conn.query_row(
+        "SELECT EXISTS (
+             SELECT 1 FROM deleted_asset_releases
+             WHERE item_type = ?1 AND item_id = ?2 AND deleted_at = ?3
+         )",
+        params![item_type.as_str(), item_id, deleted_at],
+        |row| row.get(0),
+    )
+    .map_err(failed)
+}
+
+/// A deleted canvas is live again (a peer's edit revived it): drop any pending
+/// local or peer release so it never frees images the canvas shows (#6721).
+pub fn cancel_canvas(conn: &Connection, canvas_id: &str) -> Result<(), StorageError> {
+    conn.execute(
+        "DELETE FROM deleted_asset_releases
+         WHERE item_type IN (?1, ?2) AND item_id = ?3",
+        params![
+            ItemType::Canvas.as_str(),
+            ItemType::PeerCanvas.as_str(),
+            canvas_id
+        ],
     )
     .map(|_| ())
     .map_err(failed)

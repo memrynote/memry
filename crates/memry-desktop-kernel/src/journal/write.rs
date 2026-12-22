@@ -355,6 +355,9 @@ impl NotesService {
         if let Some(rel) = &rel {
             Locks::of(open).refuse_path(rel)?;
         }
+        if let Some(stamp) = &stamp {
+            self.tier.on_note_deleting(open, &stamp.id);
+        }
         if let (Some(stamp), Some(rel)) = (&stamp, &rel) {
             self.keep_deleted_text(open, &journal, date, stamp, rel)?;
         }
@@ -374,11 +377,13 @@ impl NotesService {
         if let Some(row) = row {
             lane.remove(&stamp.id)?;
             lane.publish(Applied::Removed {
-                note_id: stamp.id,
+                note_id: stamp.id.clone(),
                 path: row.path,
                 source: ChangeSource::App,
             });
         }
+        drop(lane);
+        self.tier.on_note_deleted(open, &stamp.id);
         Ok(true)
     }
 

@@ -32,8 +32,10 @@ struct TagListView: View {
                 } description: {
                     Text("No note here carries a tag yet.")
                 }
+                .pullToQuickOpenOnSurface()
             } else if filtered.isEmpty {
                 ContentUnavailableView.search(text: query)
+                    .pullToQuickOpenOnSurface()
             } else {
                 List {
                     ForEach(filtered, id: \.name) { tag in
@@ -59,6 +61,7 @@ struct TagListView: View {
                         .shortcutRow()
                     }
                 }
+                .pullToQuickOpen()
                 .listStyle(.plain)
                 .scrollContentBackground(.hidden)
                 .environment(\.defaultMinListRowHeight, Tokens.Size.minimumHitArea)
@@ -199,6 +202,7 @@ struct TaggedNotesView: View {
                 } description: {
                     Text("No note on this device carries #\(model.tag).")
                 }
+                .pullToQuickOpenOnSurface()
             } else {
                 list(notes)
             }

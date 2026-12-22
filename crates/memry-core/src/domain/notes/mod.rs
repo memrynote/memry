@@ -219,8 +219,8 @@ pub fn move_to_folder(
     Ok(durable)
 }
 
-/// Tombstones a note, and records its attachments for the deleted-asset release
-/// ([`record_deleted_note`], before the row goes).
+/// Tombstones a note, the canvases it owns (#6668), and records its attachments
+/// for the deleted-asset release ([`record_deleted_note`], before the row goes).
 /// The note leaves every project first (`leave_projects`).
 pub fn delete(
     conn: &Connection,
@@ -235,6 +235,7 @@ pub fn delete(
         |tx| {
             // A deleted note wants none of its pictures (#5675).
             crate::domain::attachment_refs::merge_note_references(tx, note_id, Some(&[]))?;
+            crate::domain::canvas::delete_owned_in(tx, note_id, device_id, now_ms)?;
             leave_projects::leave_projects(tx, note_id, device_id, now_ms)?;
             record_deleted_note(tx, note_id, now_ms)?;
             tombstone_local(tx, ITEM_TYPE, note_id, device_id, now_ms)

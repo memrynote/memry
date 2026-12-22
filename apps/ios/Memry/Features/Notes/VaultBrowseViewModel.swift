@@ -57,6 +57,8 @@ final class VaultBrowseViewModel {
     let searcher: (any VaultSearching)?
     /// The search sheet's recently opened results (#4322).
     let recents: (any SearchRecentsStoring)?
+    /// The notes and days this device opened, Quick Open's empty list.
+    let opens: CoreNoteOpens?
     /// The task writes a note screen makes (TP054), `nil` without an
     /// identity to sign with, like ``writer``.
     let noteTasks: (any NoteTaskWriting)?
@@ -89,6 +91,7 @@ final class VaultBrowseViewModel {
         metadataWriter: (any NoteMetadataWriting)? = nil,
         search: (any VaultSearching)? = nil,
         recents: (any SearchRecentsStoring)? = nil,
+        opens: CoreNoteOpens? = nil,
         noteTasks: (any NoteTaskWriting)? = nil
     ) {
         self.reader = reader
@@ -99,6 +102,7 @@ final class VaultBrowseViewModel {
         self.metadataWriter = metadataWriter
         self.searcher = search
         self.recents = recents
+        self.opens = opens
         self.search = search.map { VaultSearchViewModel(search: $0, source: "notes_list") }
     }
 
@@ -125,6 +129,7 @@ final class VaultBrowseViewModel {
             // rather than into "no screen".
             search: try? CoreVaultSearch(vault: vault, executor: executor, semantic: semantic),
             recents: CoreSearchRecents(vault: vault, executor: executor),
+            opens: CoreNoteOpens(vault: vault, executor: executor),
             noteTasks: store.map { CoreNoteTasks(vault: vault, store: $0, executor: executor) }
         )
     }

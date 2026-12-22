@@ -33,6 +33,7 @@ enum WidgetModule: String, CaseIterable, Sendable {
 struct WidgetMeta: WidgetSnapshotFile, Equatable {
     static let fileName = "meta.json"
     static let supportedSchema = 1
+    static let byteLimit: Int? = 16 * 1024
 
     /// The module switches of Settings › Features.
     struct Features: Codable, Equatable, Sendable {

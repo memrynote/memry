@@ -98,6 +98,7 @@ fn a_412_update_merges_the_server_copy_and_the_retry_sends_both_edits() {
             is_all_day: false,
             target_calendar_id: Some(WORK.into()),
             color: None,
+            reminders_json: None,
         })
         .expect("create")
         .id;
@@ -145,6 +146,7 @@ fn a_412_update_merges_the_server_copy_and_the_retry_sends_both_edits() {
                 is_all_day: None,
                 target_calendar_id: CalendarTextChange::Keep,
                 color: CalendarTextChange::Keep,
+                reminders_json: CalendarTextChange::Keep,
             },
         )
         .expect("retitle");

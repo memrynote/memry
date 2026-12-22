@@ -1358,7 +1358,8 @@
       "agentAuto": "Automatiskt",
       "agentError": "Det gick inte att byta sammanfattningsagent",
       "noAgent": "Ingen agent hittades ·",
-      "openAgents": "Öppna Agenter"
+      "openAgents": "Öppna Agenter",
+      "openProviders": "Open Providers"
     },
     "imageSearch": {
       "label": "Sök bilder efter innehåll",
@@ -1367,6 +1368,8 @@
       "disabled": "Bildsökning inaktiverad"
     },
     "unknownError": "Okänt fel",
+    "showApiKey": "Show API key",
+    "hideApiKey": "Hide API key",
     "voice": {
       "providerDescription": "Tal till text-leverantör för röstmemon",
       "memoNameModeDescription": "Hur röstmemon namnges efter transkription",
@@ -1456,11 +1459,16 @@
       "connectedProvider": "Ansluten till {provider}",
       "connectFailed": "Det gick inte att ansluta",
       "testFailed": "Anslutningstest misslyckades",
-      "updateFailed": "Det gick inte att uppdatera inställningen"
+      "updateFailed": "Det gick inte att uppdatera inställningen",
+      "useLocalModel": "Use local model",
+      "useLocalModelApplied": "Inline editing now uses your local model server",
+      "useLocalModelApiKeyHint": "Local endpoint copied — add its API key here if the server requires one"
     },
     "tabs": {
       "models": "Modeller",
       "agents": "Agenter",
+      "providers": "Providers",
+      "onDevice": "On-device",
       "connect": "Anslut"
     },
     "v2": {
@@ -2563,6 +2571,12 @@
       "title": "Agentbehörigheter",
       "subtitle": "Välj standardåtkomst, bekräftelser och lokala leverantörer för Agentchatt."
     },
+    "defaultAgent": {
+      "label": "Default agent",
+      "description": "Used for new Agent chats and summarizing long notes.",
+      "auto": "Auto",
+      "saveError": "Failed to update the default agent"
+    },
     "cliAgents": {
       "claude": {
         "label": "Claude Code CLI",
@@ -2675,7 +2689,8 @@
         "hint": "OpenAI-kompatibel server på den här datorn",
         "notChecked": "Inte kontrollerad",
         "optional": "Valfritt",
-        "fetchModels": "Hämta modeller"
+        "fetchModels": "Hämta modeller",
+        "saveFailed": "Could not save local model settings"
       },
       "alwaysAllowed": {
         "group": "Alltid tillåtna verktyg"

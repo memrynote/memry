@@ -68,6 +68,7 @@ struct TaskKanbanBoard<Header: View>: View {
             }
             .padding(.bottom, Tokens.Space.screenBlock)
         }
+        .pullToQuickOpen()
         .scrollDismissesKeyboard(.interactively)
         .background(Tokens.Canvas.background.color)
         .onScrollGeometryChange(for: Bool.self) { geometry in

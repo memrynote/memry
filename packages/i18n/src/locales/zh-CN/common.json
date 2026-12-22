@@ -439,6 +439,8 @@
       },
       "models": {
         "default": "默认",
+        "providerDefault": "{provider} default",
+        "refresh": "Refresh models",
         "label": "模型",
         "search": "搜索模型…",
         "useCustom": "使用“{query}”",
@@ -542,7 +544,8 @@
       "resolveWindow": "无法确定智能体的来源窗口",
       "detectCli": "无法检测智能体后端",
       "loadDisclosure": "无法加载说明的确认状态",
-      "turnFailed": "回复因错误而中断。你的消息已保留，可以重新发送。"
+      "turnFailed": "回复因错误而中断。你的消息已保留，可以重新发送。",
+      "modelRejected": "This model isn't available for your current account. Choose another model from the model menu and try again."
     },
     "actions": {
       "copy": "复制",

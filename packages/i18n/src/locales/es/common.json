@@ -439,6 +439,8 @@
       },
       "models": {
         "default": "Predeterminado",
+        "providerDefault": "{provider} default",
+        "refresh": "Refresh models",
         "label": "Modelo",
         "search": "Buscar modelos…",
         "useCustom": "Usar «{query}»",
@@ -542,7 +544,8 @@
       "resolveWindow": "No se pudo resolver la ventana de origen del agente",
       "detectCli": "No se pudieron detectar los backends del agente",
       "loadDisclosure": "No se pudo cargar el estado del aviso",
-      "turnFailed": "La respuesta se detuvo con un error. Tu mensaje se conserva, así que puedes enviarlo de nuevo."
+      "turnFailed": "La respuesta se detuvo con un error. Tu mensaje se conserva, así que puedes enviarlo de nuevo.",
+      "modelRejected": "This model isn't available for your current account. Choose another model from the model menu and try again."
     },
     "actions": {
       "copy": "Copiar",

@@ -13,13 +13,16 @@ use memry_desktop::canvas::assets::{
 use memry_desktop::canvas::folders::FolderError;
 use memry_desktop::canvas::library::{read_canvas_library, write_canvas_library};
 use memry_desktop::canvas::live::LiveCanvases;
+use memry_desktop::canvas::note_owned;
 use memry_desktop::canvas::service::{
     CanvasCreateInput, CanvasError, CanvasService, CanvasSummaryView, CanvasUpdateInput,
     CanvasView, Update, Written,
 };
 use memry_desktop::seams::secure_store::DeviceIdentityStore;
+use memry_desktop::session::Session;
 use memry_desktop::telemetry::Service;
 use memry_desktop::telemetry::events::Metrics;
+use memry_desktop::vault::consumer::VaultTier;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tauri::{AppHandle, Manager, Runtime, Window, Wry};
@@ -242,6 +245,77 @@ pub async fn canvas_list<R: Runtime>(
     blocking("canvas_list", move || {
         let canvases = canvases(&app)?.list().map_err(failed)?;
         Ok(CanvasListResponse { canvases })
+    })
+    .await
+}
+
+/// Registers vault-open canvas reconcile and the watcher/note canvas hooks on `tier`.
+pub(crate) fn register_canvas_hooks(app: &AppHandle<Wry>, session: &Session) {
+    let Some(store) = app.try_state::<Arc<DeviceIdentityStore>>() else {
+        tracing::error!(
+            scope = "CanvasReconcile",
+            "no device identity store: vaults open without a canvas reconcile"
+        );
+        return;
+    };
+    memry_desktop::canvas::reconcile::register(session, store.inner().clone());
+    let Some(tier) = app.try_state::<Arc<VaultTier>>() else {
+        tracing::error!(
+            scope = "CanvasWatch",
+            "no vault tier: a canvas document removed outside the app deletes nothing"
+        );
+        return;
+    };
+    let gone_app = app.clone();
+    tier.set_canvas_gone(memry_desktop::canvas::watch::gone_hook(
+        store.inner().clone(),
+        Arc::new(move |id| announce_canvas_deleted(&gone_app, id)),
+    ));
+    tier.set_note_deleting(note_owned::deleting_hook());
+    let deleted_app = app.clone();
+    tier.set_note_deleted(note_owned::deleted_hook(
+        store.inner().clone(),
+        Arc::new(move |id| announce_canvas_deleted(&deleted_app, id)),
+    ));
+    let put_back_app = app.clone();
+    tier.set_note_put_back(note_owned::put_back_hook(
+        store.inner().clone(),
+        Arc::new(move |written| announce_created(&put_back_app, &written)),
+    ));
+}
+
+/// `CanvasRestoreDeletedSchema`.
+#[derive(Debug, Clone, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct CanvasRestoreDeletedInput {
+    pub canvas_id: String,
+    pub note_id: String,
+}
+
+/// `canvas:restore-deleted`: brings back a board deleted with its note for the restored note.
+#[tauri::command]
+#[specta::specta]
+pub async fn canvas_restore_deleted<R: Runtime>(
+    app: AppHandle<R>,
+    input: CanvasRestoreDeletedInput,
+) -> Result<Option<CanvasSummaryView>, CommandError> {
+    blocking("canvas_restore_deleted", move || {
+        if input.canvas_id.is_empty() || input.note_id.is_empty() {
+            return Err(CommandError::new(
+                ErrorKind::Invalid,
+                "invalid_input",
+                "canvasId and noteId are required",
+            ));
+        }
+        let restored = canvases(&app)?
+            .restore_note_canvas(&input.canvas_id, &input.note_id, now_ms())
+            .map_err(failed)?;
+        Ok(restored.map(|restored| {
+            if let Some(written) = &restored.announce {
+                announce_created(&app, written);
+            }
+            restored.summary
+        }))
     })
     .await
 }

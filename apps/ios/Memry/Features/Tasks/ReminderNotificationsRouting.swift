@@ -3,17 +3,12 @@ import Observation
 import SwiftUI
 import UserNotifications
 
-// TP053, FR-061/062. The two ends of a reminder notification inside the app:
+// TP053, FR-061/062. The two ends of a reminder or calendar alert notification:
 //
 // * **Refill** — ``SwiftUI/View/reminderScheduling(store:)`` keeps the
-//   pending window current. It works wherever it is attached (the Tasks tab or
-//   the vault's tab shell): it refills on appear, on every foreground, after
-//   every task write (the store's tasks change) and after every sync pass.
-// * **Tap** — the app delegate installs ``ReminderNotificationDelegate``; a
-//   tap lands in ``ReminderTaps/shared`` and the vault shell, which owns the
-//   ``TasksRouter``, opens the task. A task completed or removed elsewhere
-//   still opens its detail, which shows its done state or the "not in this
-//   vault" state rather than a ghost.
+//   pending window current on appear, foreground, task writes, and sync.
+// * **Tap & actions** — ``ReminderNotificationDelegate`` handles default taps,
+//   Dismiss, and Snooze for both reminder notifications and calendar event alerts.
 
 /// What a tapped reminder notification points at.
 struct ReminderTap: Equatable, Sendable {
@@ -21,8 +16,9 @@ struct ReminderTap: Equatable, Sendable {
     let targetType: String
     let targetId: String
 
-    /// Reads a notification's `userInfo`; `nil` for one this app did not make.
+    /// Reads a notification's `userInfo`; `nil` for calendar alerts or foreign notifications.
     init?(userInfo: [AnyHashable: Any]) {
+        guard userInfo[CalendarAlertTap.kindKey] as? String != CalendarAlertTap.kindValue else { return nil }
         guard let targetType = userInfo["targetType"] as? String,
               let targetId = userInfo["targetId"] as? String,
               !targetId.isEmpty else { return nil }
@@ -47,8 +43,7 @@ struct ReminderTap: Equatable, Sendable {
     }
 }
 
-/// The hand-off from the notification delegate to the vault shell. A tap that
-/// arrives before a vault is open (cold start) waits here until one is.
+/// The hand-off from the notification delegate to the vault shell.
 @MainActor
 @Observable
 final class ReminderTaps {
@@ -67,8 +62,81 @@ final class ReminderTaps {
     }
 }
 
+/// Pure action router extracted for unit testability alongside `ReminderNotificationDelegate`.
+@MainActor
+enum NotificationResponseRouter {
+    static func handle(
+        actionIdentifier: String,
+        userInfo: [AnyHashable: Any],
+        scheduler: ReminderScheduler = .shared,
+        reminderTaps: ReminderTaps = .shared,
+        calendarLinks: CalendarLinks = .shared,
+        inboxLinks: InboxLinks = .shared
+    ) async {
+        if let calTap = CalendarAlertTap(userInfo: userInfo) {
+            await handleCalendarAlert(actionIdentifier: actionIdentifier, tap: calTap, scheduler: scheduler, calendarLinks: calendarLinks)
+            return
+        }
+        if let tap = ReminderTap(userInfo: userInfo) {
+            await handleReminder(actionIdentifier: actionIdentifier, tap: tap, scheduler: scheduler, reminderTaps: reminderTaps)
+            return
+        }
+        if userInfo[InboxNotificationIds.routeKey] != nil,
+           actionIdentifier == UNNotificationDefaultActionIdentifier {
+            inboxLinks.request()
+        }
+    }
+
+    private static func handleCalendarAlert(
+        actionIdentifier: String,
+        tap: CalendarAlertTap,
+        scheduler: ReminderScheduler,
+        calendarLinks: CalendarLinks
+    ) async {
+        switch actionIdentifier {
+        case NotificationCategories.dismissAction:
+            await scheduler.forgetCalendarAlert(alertId: tap.alertId)
+        case NotificationCategories.snoozeCalendarAction:
+            await scheduler.snoozeCalendarAlert(tap, minutes: 5)
+        case UNNotificationDefaultActionIdentifier:
+            await scheduler.forgetCalendarAlert(alertId: tap.alertId)
+            let day = tap.dayKey.isEmpty ? nil : tap.dayKey
+            calendarLinks.request(CalendarLink(date: day, event: tap.routeEventId))
+        default:
+            break
+        }
+    }
+
+    private static func handleReminder(
+        actionIdentifier: String,
+        tap: ReminderTap,
+        scheduler: ReminderScheduler,
+        reminderTaps: ReminderTaps
+    ) async {
+        guard tap.reminderId != "test" else { return }
+        if !tap.reminderId.isEmpty {
+            scheduler.forget(reminderId: tap.reminderId)
+        }
+        switch actionIdentifier {
+        case NotificationCategories.dismissAction:
+            if !tap.reminderId.isEmpty, let tasksStore = scheduler.tasksStore {
+                _ = await tasksStore.dismissReminder(tap.reminderId, scheduler: scheduler)
+            }
+        case NotificationCategories.snoozeReminderAction:
+            if !tap.reminderId.isEmpty, let tasksStore = scheduler.tasksStore {
+                let until = tasksStore.clock().addingTimeInterval(15 * 60)
+                _ = await tasksStore.snoozeReminder(tap.reminderId, until: until, scheduler: scheduler)
+            }
+        case UNNotificationDefaultActionIdentifier:
+            reminderTaps.receive(tap)
+        default:
+            break
+        }
+    }
+}
+
 /// The app's notification delegate: shows a reminder that fires while Memry is
-/// open, and forwards a tap to ``ReminderTaps``.
+/// open, and forwards taps and actions to ``NotificationResponseRouter``.
 final class ReminderNotificationDelegate: NSObject, UNUserNotificationCenterDelegate, Sendable {
     static let shared = ReminderNotificationDelegate()
 
@@ -89,21 +157,21 @@ final class ReminderNotificationDelegate: NSObject, UNUserNotificationCenterDele
         didReceive response: UNNotificationResponse,
         withCompletionHandler completionHandler: @escaping () -> Void
     ) {
-        let userInfo = response.notification.request.content.userInfo
-        let tap = ReminderTap(userInfo: userInfo)
-        // The inbox's review nudge and snooze-due open the Inbox (spec 006 IB23).
-        let inbox = userInfo[InboxNotificationIds.routeKey] != nil
+        let actionIdentifier = response.actionIdentifier
+        let userInfo = ReminderUserInfoBox(response.notification.request.content.userInfo)
         let done = ReminderCompletion(completionHandler)
         Task { @MainActor in
-            if let tap { ReminderTaps.shared.receive(tap) }
-            if inbox { InboxLinks.shared.request() }
+            await NotificationResponseRouter.handle(actionIdentifier: actionIdentifier, userInfo: userInfo.value)
             done.call()
         }
     }
 }
 
-/// Carries the system's completion handler to the main actor. It is called
-/// exactly once, there.
+private struct ReminderUserInfoBox: @unchecked Sendable {
+    let value: [AnyHashable: Any]
+    init(_ value: [AnyHashable: Any]) { self.value = value }
+}
+
 private struct ReminderCompletion: @unchecked Sendable {
     let call: () -> Void
 
@@ -127,7 +195,10 @@ private struct ReminderScheduling: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .task { scheduler.scheduleRefill(from: store) }
+            .task {
+                scheduler.attach(tasks: store)
+                scheduler.scheduleRefill(from: store)
+            }
             .onChange(of: scenePhase) { _, phase in
                 if phase == .active { scheduler.scheduleRefill(from: store) }
             }

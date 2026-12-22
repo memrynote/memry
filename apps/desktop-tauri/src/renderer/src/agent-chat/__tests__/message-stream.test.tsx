@@ -1601,4 +1601,35 @@ describe('MessageStream', () => {
     ).toBeInTheDocument()
     expect(mockPreviewDiff).toHaveBeenCalledWith('conversation-1', 'tool-1')
   })
+
+  it('shows actionable model-rejection guidance above the raw CLI error (#7369)', () => {
+    render(
+      <MessageStream
+        messages={[
+          message({
+            id: 'assistant-err',
+            role: 'assistant',
+            status: 'error',
+            content: {
+              role: 'assistant',
+              data: {
+                text: "The 'gpt-5.5' model is not supported when using Codex with a ChatGPT account."
+              }
+            }
+          })
+        ]}
+      />
+    )
+
+    expect(
+      screen.getByText(
+        "This model isn't available for your current account. Choose another model from the model menu and try again."
+      )
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText(
+        "The 'gpt-5.5' model is not supported when using Codex with a ChatGPT account."
+      )
+    ).toBeInTheDocument()
+  })
 })

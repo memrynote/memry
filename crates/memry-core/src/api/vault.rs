@@ -47,6 +47,7 @@ use crate::api::errors::{AuthError, StorageError};
 use crate::api::home_pages::HomePages;
 use crate::api::inbox::Inbox;
 use crate::api::journal::Journal;
+use crate::api::note_opens::NoteOpens;
 use crate::api::notes::Notes;
 use crate::api::notes_write::NotesWriter;
 use crate::api::search::{Search, SharedPass};
@@ -567,6 +568,11 @@ impl Vault {
             &self.directory,
             semantic,
         )?))
+    }
+
+    /// Notes and journal days opened on this device, for iOS Quick Open.
+    pub fn note_opens(&self) -> Arc<NoteOpens> {
+        Arc::new(NoteOpens::over(self.db.clone()))
     }
 
     /// The search sheet's recently opened results, device-local (#4322),

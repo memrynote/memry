@@ -1358,7 +1358,8 @@
       "agentAuto": "Tự động",
       "agentError": "Không thể đổi tác nhân tóm tắt",
       "noAgent": "Không tìm thấy tác nhân ·",
-      "openAgents": "Mở Tác nhân"
+      "openAgents": "Mở Tác nhân",
+      "openProviders": "Open Providers"
     },
     "imageSearch": {
       "label": "Tìm hình ảnh theo nội dung",
@@ -1367,6 +1368,8 @@
       "disabled": "Đã tắt tìm kiếm hình ảnh"
     },
     "unknownError": "Lỗi không xác định",
+    "showApiKey": "Show API key",
+    "hideApiKey": "Hide API key",
     "voice": {
       "providerDescription": "Nhà cung cấp dịch vụ chuyển giọng nói thành văn bản cho bản ghi âm",
       "memoNameModeDescription": "Cách đặt tên bản ghi âm sau khi chuyển thành văn bản",
@@ -1456,11 +1459,16 @@
       "connectedProvider": "Đã kết nối với {provider}",
       "connectFailed": "Không thể kết nối",
       "testFailed": "Kiểm tra kết nối không thành công",
-      "updateFailed": "Không thể cập nhật cài đặt"
+      "updateFailed": "Không thể cập nhật cài đặt",
+      "useLocalModel": "Use local model",
+      "useLocalModelApplied": "Inline editing now uses your local model server",
+      "useLocalModelApiKeyHint": "Local endpoint copied — add its API key here if the server requires one"
     },
     "tabs": {
       "models": "Mô hình",
       "agents": "Tác nhân",
+      "providers": "Providers",
+      "onDevice": "On-device",
       "connect": "Kết nối"
     },
     "v2": {
@@ -2563,6 +2571,12 @@
       "title": "Quyền của tác nhân",
       "subtitle": "Chọn quyền truy cập mặc định, xác nhận và nhà cung cấp cục bộ cho Trò chuyện tác nhân."
     },
+    "defaultAgent": {
+      "label": "Default agent",
+      "description": "Used for new Agent chats and summarizing long notes.",
+      "auto": "Auto",
+      "saveError": "Failed to update the default agent"
+    },
     "cliAgents": {
       "claude": {
         "label": "Claude Code CLI",
@@ -2675,7 +2689,8 @@
         "hint": "Máy chủ tương thích OpenAI trên máy này",
         "notChecked": "Chưa kiểm tra",
         "optional": "Không bắt buộc",
-        "fetchModels": "Tải danh sách mô hình"
+        "fetchModels": "Tải danh sách mô hình",
+        "saveFailed": "Could not save local model settings"
       },
       "alwaysAllowed": {
         "group": "Công cụ luôn được cho phép"

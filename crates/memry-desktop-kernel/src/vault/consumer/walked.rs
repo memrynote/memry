@@ -216,6 +216,11 @@ impl Applier {
         let bodies: Vec<Option<(String, FirstBody)>> =
             in_parallel(&asked, |&(found, file, may_be_new)| {
                 let file = file.filter(|_| may_be_new && !stop.load(Ordering::Relaxed))?;
+                // A put-back note naming a canvas restores its stashed whiteboards through
+                // `Applier::found` before its body is seeded (#6668).
+                if file.raw.contains("memry://canvas/") {
+                    return None;
+                }
                 let id = NotesWriter::new_note_id();
                 let split = file.split();
                 let embeds = Resolved::of_markdown(&self.root, &files, split.body, &found.path);

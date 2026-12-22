@@ -91,7 +91,7 @@ fn unavailable(backend: &str) -> Value {
 }
 
 #[test]
-fn each_cli_lists_electrons_models_with_or_without_a_vault() {
+fn each_cli_lists_frontier_fallback_models_with_or_without_a_vault() {
     let app = fixture();
     let list = |backend: &str| {
         app.chat.invoke(
@@ -105,35 +105,94 @@ fn each_cli_lists_electrons_models_with_or_without_a_vault() {
             "backend": "claude_cli",
             "supportsCustomModel": true,
             "models": [
+                { "id": "fable", "label": "Fable" },
+                { "id": "opus", "label": "Opus" },
                 { "id": "sonnet", "label": "Sonnet" },
                 { "id": "haiku", "label": "Haiku" },
-                { "id": "opus", "label": "Opus" },
             ],
         }))
     );
     app.chat.mocked.session().close();
+    let codex = list("codex_cli").unwrap();
+    assert_eq!(codex["backend"], "codex_cli");
+    assert_eq!(codex["supportsCustomModel"], true);
     assert_eq!(
-        list("codex_cli"),
-        Ok(json!({
-            "backend": "codex_cli",
-            "supportsCustomModel": true,
-            "models": [
-                { "id": "gpt-5.5", "label": "GPT-5.5" },
-                { "id": "gpt-5.4", "label": "GPT-5.4" },
-                { "id": "gpt-5.4-mini", "label": "GPT-5.4 Mini" },
-            ],
-        }))
+        codex["models"][0],
+        json!({ "id": "gpt-6.3-astra", "label": "GPT-6.3-Astra" })
+    );
+    assert!(
+        !codex["models"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|model| model["id"] == "gpt-5.5")
     );
     let agy = list("antigravity_cli").unwrap();
-    assert_eq!(agy["models"].as_array().unwrap().len(), 5);
     assert_eq!(
         agy["models"][0],
-        json!({ "id": "gemini-3.8-flash-high", "label": "Gemini 3.8 Flash (High)" })
+        json!({ "id": "gemini-4-neon-high", "label": "Gemini Neon (High)" })
     );
     // `AgentBackendModelListRequestSchema` is strict and names the CLIs only.
     assert!(list("local_openai_compatible").is_err());
     let extra = json!({ "input": { "backend": "claude_cli", "model": "x" } });
     assert!(app.chat.invoke("agent_list_backend_models", extra).is_err());
+}
+
+#[cfg(unix)]
+#[test]
+fn live_models_cache_supports_explicit_refresh() {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    let app = fixture();
+    let bin = app.dir.path().join("bin");
+    let marker = app.dir.path().join("codex-round.txt");
+    let script = format!(
+        r#"#!/bin/sh
+if [ "$1" = "--version" ]; then echo "codex-cli 0.179.0"; exit 0; fi
+if [ "$1" = "app-server" ]; then
+  echo x >> "{}"
+  count=0
+  while IFS= read -r _; do count=$((count + 1)); done < "{}"
+  while IFS= read -r line; do
+    case "$line" in
+      *'"initialize"'*) echo '{{"jsonrpc":"2.0","id":1,"result":{{"serverInfo":{{"name":"codex"}}}}}}' ;;
+      *'"model/list"'*) echo "{{\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{{\"data\":[{{\"id\":\"gpt-live-$count\",\"displayName\":\"GPT Live $count\",\"isDefault\":true}}]}}}}"; exit 0 ;;
+    esac
+  done
+fi
+"#,
+        marker.display(),
+        marker.display()
+    );
+    let codex_path = bin.join("codex");
+    std::fs::write(&codex_path, script).unwrap();
+    std::fs::set_permissions(&codex_path, std::fs::Permissions::from_mode(0o755)).unwrap();
+
+    let first = app
+        .chat
+        .invoke(
+            "agent_list_backend_models",
+            json!({ "input": { "backend": "codex_cli" } }),
+        )
+        .unwrap();
+    let cached = app
+        .chat
+        .invoke(
+            "agent_list_backend_models",
+            json!({ "input": { "backend": "codex_cli" } }),
+        )
+        .unwrap();
+    assert_eq!(first["models"][0]["id"], "gpt-live-1");
+    assert_eq!(cached, first);
+
+    let refreshed = app
+        .chat
+        .invoke(
+            "agent_list_backend_models",
+            json!({ "input": { "backend": "codex_cli", "refresh": true } }),
+        )
+        .unwrap();
+    assert_eq!(refreshed["models"][0]["id"], "gpt-live-2");
 }
 
 #[test]

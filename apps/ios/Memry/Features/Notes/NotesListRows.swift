@@ -115,7 +115,7 @@ struct BrowseRowView: View {
     var setExpanded: (([String], Bool) -> Void)?
 
     private var isSelected: Bool {
-        if case let .folder(path, _, _, _, _) = row.kind { return path == selectedFolder }
+        if case let .folder(path, _, _, _, _, _) = row.kind { return path == selectedFolder }
         return false
     }
 
@@ -138,13 +138,14 @@ struct BrowseRowView: View {
     @ViewBuilder
     private var content: some View {
         switch row.kind {
-        case let .folder(path, icon, noteCount, hasContents, isExpanded):
+        case let .folder(path, icon, iconColor, noteCount, hasContents, isExpanded):
             HStack(spacing: 0) {
                 Button { toggle(path) } label: {
                     TreeRowLabel(
                         depth: row.depth,
                         disclosure: hasContents ? isExpanded : nil,
-                        emoji: ProjectIconValue.emoji(icon),
+                        emoji: icon,
+                        iconColor: iconColor,
                         symbol: "folder",
                         symbolTint: Tokens.Text.secondary.color,
                         title: row.title,
@@ -218,7 +219,8 @@ struct NoteRowLabel: View {
         TreeRowLabel(
             depth: row.depth,
             disclosure: nil,
-            emoji: ProjectIconValue.emoji(note.emoji),
+            emoji: note.emoji,
+            iconColor: note.iconColor,
             symbol: "doc",
             symbolTint: Tokens.Text.tertiary.color,
             title: row.title,
@@ -236,10 +238,8 @@ struct NoteRowLabel: View {
 struct TreeRowLabel<Trailing: View>: View {
     let depth: Int
     let disclosure: Bool?
-    /// Drawn instead of `symbol` when present. `icon:` and `custom:` values
-    /// from desktop are not emoji and fall back to the glyph, as a project's
-    /// icon does (`ProjectIconValue`).
     let emoji: String?
+    var iconColor: String?
     let symbol: String
     let symbolTint: Color
     let title: String
@@ -270,17 +270,11 @@ struct TreeRowLabel<Trailing: View>: View {
             }
             .frame(width: chevronSlot)
             .accessibilityHidden(true)
-            Group {
-                if let emoji {
-                    Text(emoji).font(Tokens.Typography.supporting.font)
-                } else {
-                    Image(systemName: symbol)
-                        .font(Tokens.Typography.supporting.font)
-                        .foregroundStyle(symbolTint)
-                }
-            }
-            .frame(width: iconSlot)
-            .accessibilityHidden(true)
+            StoredIconView(value: emoji, fallback: symbol, badge: true, iconColor: iconColor, badgeSize: iconSlot)
+                .font(Tokens.Typography.supporting.font)
+                .foregroundStyle(symbolTint)
+                .frame(width: iconSlot)
+                .accessibilityHidden(true)
             Group {
                 if let detailStack {
                     detailStack

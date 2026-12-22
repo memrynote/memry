@@ -36,6 +36,7 @@ type CanvasApi = Omit<CanvasClientAPI, 'create' | 'get' | 'update'> & {
   create: (input?: CanvasCreateInput) => Promise<Canvas>
   get: (id: string) => Promise<Canvas | null>
   update: (input: CanvasUpdateInput) => Promise<CanvasUpdateResponse>
+  restoreDeleted: (input: { canvasId: string; noteId: string }) => Promise<CanvasSummary | null>
 }
 
 /** `unreadable` is set only for a document linked out of the vault, as in Electron. */
@@ -54,6 +55,7 @@ export const canvasService: CanvasApi = {
   delete: (id) => commands.canvasDelete(id),
   list: () => commands.canvasList(),
   duplicate: (id) => commands.canvasDuplicate(id),
+  restoreDeleted: (input) => commands.canvasRestoreDeleted(input),
   revealInFinder: async (id) => {
     await commands.canvasRevealInFinder(id)
   },

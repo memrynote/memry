@@ -30,10 +30,14 @@ use crate::vault::watch::filter::WatchFilter;
 use crate::vault::watch::{EchoGuard, NewFiles, VaultWatcher, WatchHandle};
 use crate::vault::writeback::{Pass, WriteBack, WriteBackFailed};
 
+mod canvas_hooks;
 mod headless;
 mod owed;
 mod writeback;
 
+use canvas_hooks::CanvasHooks;
+pub(in crate::vault::consumer) use canvas_hooks::OpenCanvasHooks;
+pub use canvas_hooks::{CanvasGone, NoteDeleted, NoteDeleting, NotePutBack};
 pub(crate) use headless::BodySink;
 use headless::foreign_settle;
 
@@ -44,11 +48,6 @@ use writeback::after_walk;
 
 /// How many waits for another process's rows the open's interrupted app moves get.
 const OPEN_TRIES: u32 = 3;
-
-/// What the open vault does with a canvas path the watcher saw removed outside the app.
-pub type CanvasGone = Arc<dyn Fn(&OpenVault, &str) + Send + Sync>;
-/// [`CanvasGone`] bound to one open.
-pub(super) type OpenCanvasGone = Arc<dyn Fn(&str) + Send + Sync>;
 
 pub struct VaultTier {
     /// Holds the device key, for the app's paths; a headless tier's holds none.
@@ -61,8 +60,8 @@ pub struct VaultTier {
     /// watcher reports into it.
     activity: Arc<ActivityLog>,
     identity: Mutex<Arc<dyn NoteIdentity>>,
-    /// What a canvas path the watcher saw removed does, from the next open on.
-    canvas_gone: Mutex<Option<CanvasGone>>,
+    /// Canvas hooks registered from `memry-desktop::canvas`, bound on each open.
+    canvas_hooks: CanvasHooks,
     /// Every session's failed write-backs, for the notice.
     failures: broadcast::Sender<WriteBackFailed>,
     pub(crate) config_changes: broadcast::Sender<presentation::ConfigHint>,
@@ -157,7 +156,7 @@ impl VaultTier {
             rows: RowOwner::new(),
             activity: ActivityLog::new(),
             identity: Mutex::new(Arc::new(DeferIdentity)),
-            canvas_gone: Mutex::new(None),
+            canvas_hooks: CanvasHooks::default(),
             failures: broadcast::channel(64).0,
             config_changes: broadcast::channel(1).0,
             open: Mutex::new(None),
@@ -233,12 +232,6 @@ impl VaultTier {
     /// notes identity, `crate::notes::identity`).
     pub fn set_identity(&self, identity: Arc<dyn NoteIdentity>) {
         *self.identity.lock().unwrap_or_else(|e| e.into_inner()) = identity;
-    }
-
-    /// The canvas side of a removal outside the app (`crate::canvas::watch::gone_hook`), from
-    /// the next open on. Without it a removed canvas document deletes nothing.
-    pub fn set_canvas_gone(&self, hook: CanvasGone) {
-        *lock(&self.canvas_gone) = Some(hook);
     }
 
     /// The editor whose windows hold their typing while an outside edit of their note applies
@@ -517,10 +510,8 @@ impl VaultTier {
             untaken: Mutex::default(),
             emptied: Mutex::default(),
             writeback: Some(writeback.clone()),
-            canvas_gone: lock(&self.canvas_gone).clone().map(|hook| {
-                let view = vault.clone();
-                Arc::new(move |path: &str| hook(&view, path)) as OpenCanvasGone
-            }),
+            echo: echo.clone(),
+            canvas: self.canvas_hooks.bind(vault),
             stop: Arc::default(),
         };
         let consumer = Consumer::start(applier, inbox, watcher.handle(), exclude, after_walk)

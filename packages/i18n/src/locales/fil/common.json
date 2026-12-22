@@ -439,6 +439,8 @@
       },
       "models": {
         "default": "Default",
+        "providerDefault": "{provider} default",
+        "refresh": "Refresh models",
         "label": "Modelo",
         "search": "Maghanap ng mga modelo…",
         "useCustom": "Gamitin ang “{query}”",
@@ -542,7 +544,8 @@
       "resolveWindow": "Hindi matukoy ang window na pinagmulan ng agent",
       "detectCli": "Hindi matukoy ang mga backend ng agent",
       "loadDisclosure": "Hindi ma-load ang katayuan ng paunawa",
-      "turnFailed": "Huminto ang sagot dahil sa error. Nananatili ang mensahe mo, kaya maaari mo itong ipadala ulit."
+      "turnFailed": "Huminto ang sagot dahil sa error. Nananatili ang mensahe mo, kaya maaari mo itong ipadala ulit.",
+      "modelRejected": "This model isn't available for your current account. Choose another model from the model menu and try again."
     },
     "actions": {
       "copy": "Kopyahin",

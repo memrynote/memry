@@ -32,9 +32,9 @@ extension KeyWindowSuites {
             func unlinkedMentions(targetId: String) async throws -> [UnlinkedMention] { [] }
         }
 
-        private func searchBar(in view: UIView) -> UISearchBar? {
-            if let bar = view as? UISearchBar { return bar }
-            return view.subviews.lazy.compactMap { searchBar(in: $0) }.first
+        private func searchField(in view: UIView) -> UITextField? {
+            if let field = view as? UITextField { return field }
+            return view.subviews.lazy.compactMap { searchField(in: $0) }.first
         }
 
         @Test("a reindex under the open sheet runs its query again")
@@ -50,20 +50,18 @@ extension KeyWindowSuites {
             let window = UIWindow(windowScene: scene)
             window.rootViewController = UIHostingController(
                 rootView: GlobalSearchSheet(
-                    presentation: .sheet, browse: browse, openNote: { _ in }, openTask: { _ in }, openInboxItem: { _ in }, openJournalDay: { _ in }
+                    browse: browse, openNote: { _ in }, openTask: { _ in }, openInboxItem: { _ in }, openJournalDay: { _ in }
                 )
                 .environment(\.vaultSearchIndex, index)
             )
             window.makeKeyAndVisible()
             defer { window.isHidden = true }
 
-            var bar: UISearchBar?
-            // Generous: SwiftUI lays the bar out on the main actor, which a full
-            // parallel Unit run keeps busy for seconds (#5484).
-            try await wait(30) { bar = searchBar(in: window); return bar != nil }
-            let field = try #require(bar)
+            var found: UITextField?
+            try await wait(30) { found = searchField(in: window); return found != nil }
+            let field = try #require(found)
             field.text = "dune"
-            field.delegate?.searchBar?(field, textDidChange: "dune")
+            field.sendActions(for: .editingChanged)
             await search.changes.until { search.queries.withLock { $0 } >= 1 }
             #expect(search.queries.withLock { $0 } == 1, "the typed query never ran")
 

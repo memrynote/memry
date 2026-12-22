@@ -1358,7 +1358,8 @@
       "agentAuto": "تلقائي",
       "agentError": "تعذّر تغيير وكيل الملخصات",
       "noAgent": "لم يُعثر على وكيل ·",
-      "openAgents": "فتح الوكلاء"
+      "openAgents": "فتح الوكلاء",
+      "openProviders": "Open Providers"
     },
     "imageSearch": {
       "label": "البحث في الصور حسب المحتوى",
@@ -1367,6 +1368,8 @@
       "disabled": "تم تعطيل البحث في الصور"
     },
     "unknownError": "خطأ غير معروف",
+    "showApiKey": "Show API key",
+    "hideApiKey": "Hide API key",
     "voice": {
       "providerDescription": "مزوّد خدمة تحويل الكلام إلى نص للمذكرات الصوتية",
       "memoNameModeDescription": "كيفية تسمية المذكرات الصوتية بعد النسخ",
@@ -1456,11 +1459,16 @@
       "connectedProvider": "متصل بـ {provider}",
       "connectFailed": "تعذّر الاتصال",
       "testFailed": "فشل اختبار الاتصال",
-      "updateFailed": "تعذّر تحديث الإعداد"
+      "updateFailed": "تعذّر تحديث الإعداد",
+      "useLocalModel": "Use local model",
+      "useLocalModelApplied": "Inline editing now uses your local model server",
+      "useLocalModelApiKeyHint": "Local endpoint copied — add its API key here if the server requires one"
     },
     "tabs": {
       "models": "النماذج",
       "agents": "الوكلاء",
+      "providers": "Providers",
+      "onDevice": "On-device",
       "connect": "التوصيل"
     },
     "v2": {
@@ -2563,6 +2571,12 @@
       "title": "أذونات الوكيل",
       "subtitle": "اختر الوصول الافتراضي والتأكيدات والمزوّدين المحليين لدردشة الوكيل."
     },
+    "defaultAgent": {
+      "label": "Default agent",
+      "description": "Used for new Agent chats and summarizing long notes.",
+      "auto": "Auto",
+      "saveError": "Failed to update the default agent"
+    },
     "cliAgents": {
       "claude": {
         "label": "Claude Code CLI",
@@ -2675,7 +2689,8 @@
         "hint": "خادم متوافق مع OpenAI على هذا الجهاز",
         "notChecked": "لم يتم التحقق",
         "optional": "اختياري",
-        "fetchModels": "جلب النماذج"
+        "fetchModels": "جلب النماذج",
+        "saveFailed": "Could not save local model settings"
       },
       "alwaysAllowed": {
         "group": "الأدوات المسموح بها دائمًا"

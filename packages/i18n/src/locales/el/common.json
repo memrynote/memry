@@ -439,6 +439,8 @@
       },
       "models": {
         "default": "Προεπιλογή",
+        "providerDefault": "{provider} default",
+        "refresh": "Refresh models",
         "label": "Μοντέλο",
         "search": "Αναζήτηση μοντέλων…",
         "useCustom": "Χρήση του «{query}»",
@@ -542,7 +544,8 @@
       "resolveWindow": "Δεν ήταν δυνατός ο εντοπισμός του παραθύρου προέλευσης του πράκτορα",
       "detectCli": "Δεν ήταν δυνατός ο εντοπισμός των διαθέσιμων πρακτόρων",
       "loadDisclosure": "Δεν ήταν δυνατή η φόρτωση της κατάστασης της γνωστοποίησης",
-      "turnFailed": "Η απάντηση διακόπηκε με σφάλμα. Το μήνυμά σας διατηρείται, ώστε να μπορείτε να το στείλετε ξανά."
+      "turnFailed": "Η απάντηση διακόπηκε με σφάλμα. Το μήνυμά σας διατηρείται, ώστε να μπορείτε να το στείλετε ξανά.",
+      "modelRejected": "This model isn't available for your current account. Choose another model from the model menu and try again."
     },
     "actions": {
       "copy": "Αντιγραφή",

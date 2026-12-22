@@ -21,11 +21,12 @@ struct NotePageTitle: View {
                 noteId: model.route.id,
                 title: detail.summary.title,
                 icon: model.metadata?.icon,
+                iconColor: model.metadata?.iconColor,
                 canEdit: true,
                 rename: { metadataModel.save(title: $0, current: model.displayTitle) },
-                setIcon: { icon in
+                setIcon: { icon, color in
                     Task {
-                        await metadataModel.setIcon(icon)
+                        await metadataModel.setIcon(icon, iconColor: color)
                         await model.reload()
                     }
                 },

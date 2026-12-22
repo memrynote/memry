@@ -1358,7 +1358,8 @@
       "agentAuto": "Automaattinen",
       "agentError": "Tiivistysagentin vaihto epäonnistui",
       "noAgent": "Agenttia ei löytynyt ·",
-      "openAgents": "Avaa agentit"
+      "openAgents": "Avaa agentit",
+      "openProviders": "Open Providers"
     },
     "imageSearch": {
       "label": "Hae kuvia sisällön perusteella",
@@ -1367,6 +1368,8 @@
       "disabled": "Kuvahaku pois käytöstä"
     },
     "unknownError": "Tuntematon virhe",
+    "showApiKey": "Show API key",
+    "hideApiKey": "Hide API key",
     "voice": {
       "providerDescription": "Äänimuistioiden puheentunnistuspalvelu",
       "memoNameModeDescription": "Miten äänimuistiot nimetään litteroinnin jälkeen",
@@ -1456,11 +1459,16 @@
       "connectedProvider": "Yhdistetty: {provider}",
       "connectFailed": "Yhteyden muodostaminen epäonnistui",
       "testFailed": "Yhteystesti epäonnistui",
-      "updateFailed": "Asetuksen päivittäminen epäonnistui"
+      "updateFailed": "Asetuksen päivittäminen epäonnistui",
+      "useLocalModel": "Use local model",
+      "useLocalModelApplied": "Inline editing now uses your local model server",
+      "useLocalModelApiKeyHint": "Local endpoint copied — add its API key here if the server requires one"
     },
     "tabs": {
       "models": "Mallit",
       "agents": "Agentit",
+      "providers": "Providers",
+      "onDevice": "On-device",
       "connect": "Yhteydet"
     },
     "v2": {
@@ -2563,6 +2571,12 @@
       "title": "Agentin käyttöoikeudet",
       "subtitle": "Valitse agenttikeskustelun oletuskäyttöoikeudet, vahvistukset ja paikalliset palveluntarjoajat."
     },
+    "defaultAgent": {
+      "label": "Default agent",
+      "description": "Used for new Agent chats and summarizing long notes.",
+      "auto": "Auto",
+      "saveError": "Failed to update the default agent"
+    },
     "cliAgents": {
       "claude": {
         "label": "Claude Code CLI",
@@ -2675,7 +2689,8 @@
         "hint": "OpenAI-yhteensopiva palvelin tällä koneella",
         "notChecked": "Ei tarkistettu",
         "optional": "Valinnainen",
-        "fetchModels": "Hae mallit"
+        "fetchModels": "Hae mallit",
+        "saveFailed": "Could not save local model settings"
       },
       "alwaysAllowed": {
         "group": "Aina sallitut työkalut"

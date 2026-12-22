@@ -2096,6 +2096,12 @@ public protocol CanvasesProtocol: AnyObject, Sendable {
     func create(title: String?, ownerNoteId: String?, scene: String?) throws  -> CanvasRecord
     
     /**
+     * Deletes a canvas: a tombstone that syncs to every device. Fails with
+     * `NotFound` for a canvas that is already deleted.
+     */
+    func delete(id: String) throws 
+    
+    /**
      * Every live canvas owned by the note `owner_note_id`, ordered by id: its
      * whiteboard and any "(conflict copy)" a pull made of it, which keeps the
      * owner. Empty when the note owns none.
@@ -2202,6 +2208,19 @@ open func create(title: String?, ownerNoteId: String?, scene: String?)throws  ->
         FfiConverterOptionString.lower(scene),uniffiCallStatus
     )
 })
+}
+    
+    /**
+     * Deletes a canvas: a tombstone that syncs to every device. Fails with
+     * `NotFound` for a canvas that is already deleted.
+     */
+open func delete(id: String)throws   {try rustCallWithError(FfiConverterTypeStorageError_lift) {
+        uniffiCallStatus in
+    uniffi_memry_core_fn_method_canvases_delete(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),uniffiCallStatus
+    )
+}
 }
     
     /**
@@ -3033,11 +3052,13 @@ open class DeviceLink: DeviceLinkProtocol, @unchecked Sendable {
      * refused: it is a label a human reads, never an identifier, and refusing
      * to link a computer with a long hostname would be the worse failure.
      *
-     * **`session` is the phone's signed-in session, when it has one** (#6319).
-     * `scan` then sends its access token through the session's own client,
-     * never a second token manager, and a code shown by another account is
-     * refused with `403 LINKING_ACCOUNT_MISMATCH` instead of linking this
-     * phone to a key its account cannot use. `complete` stays unauthenticated.
+     * **`session` is the new device's sign-in, when it has one** (#6319).
+     * `scan` then names its account: a registered phone sends its access
+     * token through the session's own client, never a second token manager,
+     * and a desktop that registers only after linking (`SetupPending`) sends
+     * its setup token. A code shown by another account is refused with
+     * `403 LINKING_ACCOUNT_MISMATCH` instead of linking this device to a key
+     * its account cannot use. `complete` stays unauthenticated.
      */
 public convenience init(transport: Transport, secureStore: SecureStore, baseUrl: String, clientPlatform: String, appVersion: String, deviceName: String, devicePlatform: DevicePlatform, session: AuthSession?)throws  {
     let handle =
@@ -5985,6 +6006,155 @@ public func FfiConverterTypeLifecycleObserver_lower(_ value: LifecycleObserver) 
 
 
 /**
+ * Opened notes over one opened vault. Reads only `data.db`.
+ */
+public protocol NoteOpensProtocol: AnyObject, Sendable {
+    
+    /**
+     * The opened items still live, newest first, at most thirty, shaped as
+     * search results; the most recently modified notes while there are none.
+     */
+    func list() throws  -> [NoteOpen]
+    
+    /**
+     * Records that the note or journal day `id` was opened.
+     */
+    func record(id: String, title: String) throws 
+    
+}
+/**
+ * Opened notes over one opened vault. Reads only `data.db`.
+ */
+open class NoteOpens: NoteOpensProtocol, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_memry_core_fn_clone_noteopens(self.handle, $0) }
+    }
+    // No primary constructor declared for this class.
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        try! rustCall { uniffi_memry_core_fn_free_noteopens(handle, $0) }
+    }
+
+    
+
+    
+    /**
+     * The opened items still live, newest first, at most thirty, shaped as
+     * search results; the most recently modified notes while there are none.
+     */
+open func list()throws  -> [NoteOpen]  {
+    return try  FfiConverterSequenceTypeNoteOpen.lift(try rustCallWithError(FfiConverterTypeStorageError_lift) {
+        uniffiCallStatus in
+    uniffi_memry_core_fn_method_noteopens_list(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Records that the note or journal day `id` was opened.
+     */
+open func record(id: String, title: String)throws   {try rustCallWithError(FfiConverterTypeStorageError_lift) {
+        uniffiCallStatus in
+    uniffi_memry_core_fn_method_noteopens_record(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),
+        FfiConverterString.lower(title),uniffiCallStatus
+    )
+}
+}
+    
+
+    
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeNoteOpens: FfiConverter {
+    typealias FfiType = UInt64
+    typealias SwiftType = NoteOpens
+
+    public static func lift(_ handle: UInt64) throws -> NoteOpens {
+        return NoteOpens(unsafeFromHandle: handle)
+    }
+
+    public static func lower(_ value: NoteOpens) -> UInt64 {
+        return value.uniffiCloneHandle()
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> NoteOpens {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: NoteOpens, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeNoteOpens_lift(_ handle: UInt64) throws -> NoteOpens {
+    return try FfiConverterTypeNoteOpens.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeNoteOpens_lower(_ value: NoteOpens) -> UInt64 {
+    return FfiConverterTypeNoteOpens.lower(value)
+}
+
+
+
+
+
+
+/**
  * The read-only content surface over one opened vault.
  *
  * Every method **blocks** (spec-defect 90). Nothing here touches the network,
@@ -7030,6 +7200,16 @@ public protocol NotesWriterProtocol: AnyObject, Sendable {
     
     func snoozeReminder(id: String, until: String) throws 
     
+    /**
+     * Replace the folder's icon and background together.
+     */
+    func setFolderIconWithColor(path: String, icon: String?, iconColor: String?) throws 
+    
+    /**
+     * Replace both fields; `None` clears the respective field, rather than keeping it.
+     */
+    func setIconWithColor(id: String, icon: String?, iconColor: String?) throws 
+    
 }
 /**
  * The write surface over one opened vault.
@@ -7605,6 +7785,34 @@ open func snoozeReminder(id: String, until: String)throws   {try rustCallWithErr
             self.uniffiCloneHandle(),
         FfiConverterString.lower(id),
         FfiConverterString.lower(until),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Replace the folder's icon and background together.
+     */
+open func setFolderIconWithColor(path: String, icon: String?, iconColor: String?)throws   {try rustCallWithError(FfiConverterTypeStorageError_lift) {
+        uniffiCallStatus in
+    uniffi_memry_core_fn_method_noteswriter_set_folder_icon_with_color(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(path),
+        FfiConverterOptionString.lower(icon),
+        FfiConverterOptionString.lower(iconColor),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Replace both fields; `None` clears the respective field, rather than keeping it.
+     */
+open func setIconWithColor(id: String, icon: String?, iconColor: String?)throws   {try rustCallWithError(FfiConverterTypeStorageError_lift) {
+        uniffiCallStatus in
+    uniffi_memry_core_fn_method_noteswriter_set_icon_with_color(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),
+        FfiConverterOptionString.lower(icon),
+        FfiConverterOptionString.lower(iconColor),uniffiCallStatus
     )
 }
 }
@@ -10397,6 +10605,14 @@ public protocol SettingsProtocol: AnyObject, Sendable {
      */
     func snapshot() throws  -> String
     
+    func calendarNotifications() throws  -> CalendarNotificationSettings
+    
+    func reminderNotifications() throws  -> ReminderNotificationSettings
+    
+    func setCalendarNotifications(defaultEventReminderMinutes: UInt32?, notifyExternalEvents: Bool) throws  -> CalendarNotificationSettings
+    
+    func setReminderNotifications(notificationsEnabled: Bool, repeatIntervalMinutes: UInt32?) throws  -> ReminderNotificationSettings
+    
 }
 /**
  * The synced settings over one vault.
@@ -10601,6 +10817,46 @@ open func snapshot()throws  -> String  {
         uniffiCallStatus in
     uniffi_memry_core_fn_method_settings_snapshot(
             self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+open func calendarNotifications()throws  -> CalendarNotificationSettings  {
+    return try  FfiConverterTypeCalendarNotificationSettings_lift(try rustCallWithError(FfiConverterTypeStorageError_lift) {
+        uniffiCallStatus in
+    uniffi_memry_core_fn_method_settings_calendar_notifications(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+open func reminderNotifications()throws  -> ReminderNotificationSettings  {
+    return try  FfiConverterTypeReminderNotificationSettings_lift(try rustCallWithError(FfiConverterTypeStorageError_lift) {
+        uniffiCallStatus in
+    uniffi_memry_core_fn_method_settings_reminder_notifications(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+open func setCalendarNotifications(defaultEventReminderMinutes: UInt32?, notifyExternalEvents: Bool)throws  -> CalendarNotificationSettings  {
+    return try  FfiConverterTypeCalendarNotificationSettings_lift(try rustCallWithError(FfiConverterTypeStorageError_lift) {
+        uniffiCallStatus in
+    uniffi_memry_core_fn_method_settings_set_calendar_notifications(
+            self.uniffiCloneHandle(),
+        FfiConverterOptionUInt32.lower(defaultEventReminderMinutes),
+        FfiConverterBool.lower(notifyExternalEvents),uniffiCallStatus
+    )
+})
+}
+    
+open func setReminderNotifications(notificationsEnabled: Bool, repeatIntervalMinutes: UInt32?)throws  -> ReminderNotificationSettings  {
+    return try  FfiConverterTypeReminderNotificationSettings_lift(try rustCallWithError(FfiConverterTypeStorageError_lift) {
+        uniffiCallStatus in
+    uniffi_memry_core_fn_method_settings_set_reminder_notifications(
+            self.uniffiCloneHandle(),
+        FfiConverterBool.lower(notificationsEnabled),
+        FfiConverterOptionUInt32.lower(repeatIntervalMinutes),uniffiCallStatus
     )
 })
 }
@@ -11482,6 +11738,19 @@ public protocol TasksProtocol: AnyObject, Sendable {
     func updateTemplate(id: String, draft: TemplateDraft) throws 
     
     /**
+     * Admits exactly the block the editor saw. The typing base can be older
+     * than that read; merge only the change from that base before converting.
+     * An empty title starts a checkbox draft without creating a task.
+     */
+    func applyNoteTaskCommand(noteId: String, expected: Block, text: String, base: String, localNow: String) throws  -> NoteTaskCommand?
+    
+    /**
+     * Undo tombstones precisely the task this editor created; redo restores
+     * the same id. Refuse stale history rather than discarding later changes.
+     */
+    func replayNoteTaskCommand(noteId: String, step: NoteTaskCommand, undo: Bool) throws  -> NoteTaskCommand?
+    
+    /**
      * Creates a project and returns its id.
      */
     func createProject(draft: ProjectDraft) throws  -> String
@@ -11698,6 +11967,14 @@ public protocol TasksProtocol: AnyObject, Sendable {
      * One Tasks-page query, answered with desktop's rules end to end.
      */
     func view(query: TaskViewQuery) throws  -> TaskViewResult
+    
+    /**
+     * Many Tasks-page queries over one read of the vault, each answered as
+     * [`Self::view`] answers it, in order; one bad query fails them all. The
+     * widget export asks a hundred at once (#4924), and a read per query
+     * made that seconds long.
+     */
+    func views(queries: [TaskViewQuery]) throws  -> [TaskViewResult]
     
     func bulkArchive(ids: [String]) throws  -> TaskChange
     
@@ -12058,6 +12335,41 @@ open func updateTemplate(id: String, draft: TemplateDraft)throws   {try rustCall
         FfiConverterTypeTemplateDraft_lower(draft),uniffiCallStatus
     )
 }
+}
+    
+    /**
+     * Admits exactly the block the editor saw. The typing base can be older
+     * than that read; merge only the change from that base before converting.
+     * An empty title starts a checkbox draft without creating a task.
+     */
+open func applyNoteTaskCommand(noteId: String, expected: Block, text: String, base: String, localNow: String)throws  -> NoteTaskCommand?  {
+    return try  FfiConverterOptionTypeNoteTaskCommand.lift(try rustCallWithError(FfiConverterTypeStorageError_lift) {
+        uniffiCallStatus in
+    uniffi_memry_core_fn_method_tasks_apply_note_task_command(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(noteId),
+        FfiConverterTypeBlock_lower(expected),
+        FfiConverterString.lower(text),
+        FfiConverterString.lower(base),
+        FfiConverterString.lower(localNow),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Undo tombstones precisely the task this editor created; redo restores
+     * the same id. Refuse stale history rather than discarding later changes.
+     */
+open func replayNoteTaskCommand(noteId: String, step: NoteTaskCommand, undo: Bool)throws  -> NoteTaskCommand?  {
+    return try  FfiConverterOptionTypeNoteTaskCommand.lift(try rustCallWithError(FfiConverterTypeStorageError_lift) {
+        uniffiCallStatus in
+    uniffi_memry_core_fn_method_tasks_replay_note_task_command(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(noteId),
+        FfiConverterTypeNoteTaskCommand_lower(step),
+        FfiConverterBool.lower(undo),uniffiCallStatus
+    )
+})
 }
     
     /**
@@ -12665,6 +12977,22 @@ open func view(query: TaskViewQuery)throws  -> TaskViewResult  {
     uniffi_memry_core_fn_method_tasks_view(
             self.uniffiCloneHandle(),
         FfiConverterTypeTaskViewQuery_lower(query),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Many Tasks-page queries over one read of the vault, each answered as
+     * [`Self::view`] answers it, in order; one bad query fails them all. The
+     * widget export asks a hundred at once (#4924), and a read per query
+     * made that seconds long.
+     */
+open func views(queries: [TaskViewQuery])throws  -> [TaskViewResult]  {
+    return try  FfiConverterSequenceTypeTaskViewResult.lift(try rustCallWithError(FfiConverterTypeStorageError_lift) {
+        uniffiCallStatus in
+    uniffi_memry_core_fn_method_tasks_views(
+            self.uniffiCloneHandle(),
+        FfiConverterSequenceTypeTaskViewQuery.lower(queries),uniffiCallStatus
     )
 })
 }
@@ -13453,6 +13781,11 @@ public protocol VaultProtocol: AnyObject, Sendable {
     func journal(store: SecureStore) throws  -> Journal
     
     /**
+     * Notes and journal days opened on this device, for iOS Quick Open.
+     */
+    func noteOpens()  -> NoteOpens
+    
+    /**
      * The note and folder reads over **this** vault's database.
      *
      * A clone of the same handle, not a second connection: see the module doc.
@@ -13698,6 +14031,18 @@ open func journal(store: SecureStore)throws  -> Journal  {
 }
     
     /**
+     * Notes and journal days opened on this device, for iOS Quick Open.
+     */
+open func noteOpens() -> NoteOpens  {
+    return try!  FfiConverterTypeNoteOpens_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_memry_core_fn_method_vault_note_opens(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
      * The note and folder reads over **this** vault's database.
      *
      * A clone of the same handle, not a second connection: see the module doc.
@@ -13901,6 +14246,12 @@ public func FfiConverterTypeVault_lower(_ value: Vault) -> UInt64 {
 public protocol VaultCalendarProtocol: AnyObject, Sendable {
     
     /**
+     * Current alarms for unended events, including alarms that already fired.
+     * The shell decides whether an elapsed alarm has a pending snooze or repeat.
+     */
+    func activeAlerts(nowMs: Int64, horizonMs: Int64, zones: SeriesZoneTables) throws  -> CalendarAlertWindow
+    
+    /**
      * `CREATE_EVENT`. Returns the new event.
      */
     func createEvent(draft: CalendarEventDraft) throws  -> CalendarEventRecord
@@ -13947,6 +14298,11 @@ public protocol VaultCalendarProtocol: AnyObject, Sendable {
     func search(query: String, request: CalendarRangeRequest, zone: CalendarZone, nowMs: Int64) throws  -> [CalendarItem]
     
     /**
+     * The time zones of live series, for the shell to resolve.
+     */
+    func seriesTimezones() throws  -> [String]
+    
+    /**
      * Writes one synced calendar setting (D3a), its own field clock ticked.
      */
     func setSetting(path: String, valueJson: String) throws 
@@ -13966,6 +14322,11 @@ public protocol VaultCalendarProtocol: AnyObject, Sendable {
      * `LIST_SOURCES`: live accounts and calendars, accounts first.
      */
     func sources() throws  -> [CalendarSourceRecord]
+    
+    /**
+     * Device-local scheduling preview. This read does not mark an alert fired.
+     */
+    func upcomingAlerts(nowMs: Int64, horizonMs: Int64, zones: SeriesZoneTables) throws  -> [UpcomingCalendarAlert]
     
     /**
      * `UPDATE_EVENT` (also move and resize).
@@ -14159,6 +14520,22 @@ open class VaultCalendar: VaultCalendarProtocol, @unchecked Sendable {
 
     
     /**
+     * Current alarms for unended events, including alarms that already fired.
+     * The shell decides whether an elapsed alarm has a pending snooze or repeat.
+     */
+open func activeAlerts(nowMs: Int64, horizonMs: Int64, zones: SeriesZoneTables)throws  -> CalendarAlertWindow  {
+    return try  FfiConverterTypeCalendarAlertWindow_lift(try rustCallWithError(FfiConverterTypeStorageError_lift) {
+        uniffiCallStatus in
+    uniffi_memry_core_fn_method_vaultcalendar_active_alerts(
+            self.uniffiCloneHandle(),
+        FfiConverterInt64.lower(nowMs),
+        FfiConverterInt64.lower(horizonMs),
+        FfiConverterTypeSeriesZoneTables_lower(zones),uniffiCallStatus
+    )
+})
+}
+    
+    /**
      * `CREATE_EVENT`. Returns the new event.
      */
 open func createEvent(draft: CalendarEventDraft)throws  -> CalendarEventRecord  {
@@ -14281,6 +14658,18 @@ open func search(query: String, request: CalendarRangeRequest, zone: CalendarZon
 }
     
     /**
+     * The time zones of live series, for the shell to resolve.
+     */
+open func seriesTimezones()throws  -> [String]  {
+    return try  FfiConverterSequenceString.lift(try rustCallWithError(FfiConverterTypeStorageError_lift) {
+        uniffiCallStatus in
+    uniffi_memry_core_fn_method_vaultcalendar_series_timezones(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
      * Writes one synced calendar setting (D3a), its own field clock ticked.
      */
 open func setSetting(path: String, valueJson: String)throws   {try rustCallWithError(FfiConverterTypeStorageError_lift) {
@@ -14328,6 +14717,21 @@ open func sources()throws  -> [CalendarSourceRecord]  {
         uniffiCallStatus in
     uniffi_memry_core_fn_method_vaultcalendar_sources(
             self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Device-local scheduling preview. This read does not mark an alert fired.
+     */
+open func upcomingAlerts(nowMs: Int64, horizonMs: Int64, zones: SeriesZoneTables)throws  -> [UpcomingCalendarAlert]  {
+    return try  FfiConverterSequenceTypeUpcomingCalendarAlert.lift(try rustCallWithError(FfiConverterTypeStorageError_lift) {
+        uniffiCallStatus in
+    uniffi_memry_core_fn_method_vaultcalendar_upcoming_alerts(
+            self.uniffiCloneHandle(),
+        FfiConverterInt64.lower(nowMs),
+        FfiConverterInt64.lower(horizonMs),
+        FfiConverterTypeSeriesZoneTables_lower(zones),uniffiCallStatus
     )
 })
 }
@@ -17031,6 +17435,7 @@ public struct BookmarkEntry: Equatable, Hashable {
      */
     public var title: String?
     public var emoji: String?
+    public var iconColor: String?
     /**
      * A journal day's `YYYY-MM-DD`: the key the journal is addressed by,
      * since days written by older desktops carry other ids.
@@ -17054,7 +17459,7 @@ public struct BookmarkEntry: Equatable, Hashable {
         /**
          * The note's or task's title, the folder's last path segment, or the tag
          * name. `None` for a journal day, which the shell names by its date.
-         */title: String?, emoji: String?, 
+         */title: String?, emoji: String?, iconColor: String? = nil, 
         /**
          * A journal day's `YYYY-MM-DD`: the key the journal is addressed by,
          * since days written by older desktops carry other ids.
@@ -17064,6 +17469,7 @@ public struct BookmarkEntry: Equatable, Hashable {
         self.itemId = itemId
         self.title = title
         self.emoji = emoji
+        self.iconColor = iconColor
         self.journalDate = journalDate
         self.position = position
     }
@@ -17089,6 +17495,7 @@ public struct FfiConverterTypeBookmarkEntry: FfiConverterRustBuffer {
                 itemId: FfiConverterString.read(from: &buf), 
                 title: FfiConverterOptionString.read(from: &buf), 
                 emoji: FfiConverterOptionString.read(from: &buf), 
+                iconColor: FfiConverterOptionString.read(from: &buf), 
                 journalDate: FfiConverterOptionString.read(from: &buf), 
                 position: FfiConverterInt64.read(from: &buf)
         )
@@ -17100,6 +17507,7 @@ public struct FfiConverterTypeBookmarkEntry: FfiConverterRustBuffer {
         FfiConverterString.write(value.itemId, into: &buf)
         FfiConverterOptionString.write(value.title, into: &buf)
         FfiConverterOptionString.write(value.emoji, into: &buf)
+        FfiConverterOptionString.write(value.iconColor, into: &buf)
         FfiConverterOptionString.write(value.journalDate, into: &buf)
         FfiConverterInt64.write(value.position, into: &buf)
     }
@@ -17255,6 +17663,60 @@ public func FfiConverterTypeCachedAttachment_lift(_ buf: RustBuffer) throws -> C
 #endif
 public func FfiConverterTypeCachedAttachment_lower(_ value: CachedAttachment) -> RustBuffer {
     return FfiConverterTypeCachedAttachment.lower(value)
+}
+
+
+public struct CalendarAlertWindow: Equatable, Hashable {
+    public var alerts: [UpcomingCalendarAlert]
+    public var notifyExternalEvents: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(alerts: [UpcomingCalendarAlert], notifyExternalEvents: Bool) {
+        self.alerts = alerts
+        self.notifyExternalEvents = notifyExternalEvents
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CalendarAlertWindow: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCalendarAlertWindow: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CalendarAlertWindow {
+        return
+            try CalendarAlertWindow(
+                alerts: FfiConverterSequenceTypeUpcomingCalendarAlert.read(from: &buf), 
+                notifyExternalEvents: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CalendarAlertWindow, into buf: inout [UInt8]) {
+        FfiConverterSequenceTypeUpcomingCalendarAlert.write(value.alerts, into: &buf)
+        FfiConverterBool.write(value.notifyExternalEvents, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCalendarAlertWindow_lift(_ buf: RustBuffer) throws -> CalendarAlertWindow {
+    return try FfiConverterTypeCalendarAlertWindow.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCalendarAlertWindow_lower(_ value: CalendarAlertWindow) -> RustBuffer {
+    return FfiConverterTypeCalendarAlertWindow.lower(value)
 }
 
 
@@ -17600,10 +18062,11 @@ public struct CalendarEventChanges: Equatable, Hashable {
     public var isAllDay: Bool?
     public var targetCalendarId: CalendarTextChange
     public var color: CalendarTextChange
+    public var remindersJson: CalendarTextChange
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(title: String?, description: CalendarTextChange, location: CalendarTextChange, startAt: String?, endAt: CalendarTextChange, timezone: String?, isAllDay: Bool?, targetCalendarId: CalendarTextChange, color: CalendarTextChange) {
+    public init(title: String?, description: CalendarTextChange, location: CalendarTextChange, startAt: String?, endAt: CalendarTextChange, timezone: String?, isAllDay: Bool?, targetCalendarId: CalendarTextChange, color: CalendarTextChange, remindersJson: CalendarTextChange) {
         self.title = title
         self.description = description
         self.location = location
@@ -17613,6 +18076,7 @@ public struct CalendarEventChanges: Equatable, Hashable {
         self.isAllDay = isAllDay
         self.targetCalendarId = targetCalendarId
         self.color = color
+        self.remindersJson = remindersJson
     }
 
     
@@ -17639,7 +18103,8 @@ public struct FfiConverterTypeCalendarEventChanges: FfiConverterRustBuffer {
                 timezone: FfiConverterOptionString.read(from: &buf), 
                 isAllDay: FfiConverterOptionBool.read(from: &buf), 
                 targetCalendarId: FfiConverterTypeCalendarTextChange.read(from: &buf), 
-                color: FfiConverterTypeCalendarTextChange.read(from: &buf)
+                color: FfiConverterTypeCalendarTextChange.read(from: &buf), 
+                remindersJson: FfiConverterTypeCalendarTextChange.read(from: &buf)
         )
     }
 
@@ -17653,6 +18118,7 @@ public struct FfiConverterTypeCalendarEventChanges: FfiConverterRustBuffer {
         FfiConverterOptionBool.write(value.isAllDay, into: &buf)
         FfiConverterTypeCalendarTextChange.write(value.targetCalendarId, into: &buf)
         FfiConverterTypeCalendarTextChange.write(value.color, into: &buf)
+        FfiConverterTypeCalendarTextChange.write(value.remindersJson, into: &buf)
     }
 }
 
@@ -17685,10 +18151,11 @@ public struct CalendarEventDraft: Equatable, Hashable {
     public var isAllDay: Bool
     public var targetCalendarId: String?
     public var color: String?
+    public var remindersJson: String?
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(title: String, description: String?, location: String?, startAt: String, endAt: String?, timezone: String, isAllDay: Bool, targetCalendarId: String?, color: String?) {
+    public init(title: String, description: String?, location: String?, startAt: String, endAt: String?, timezone: String, isAllDay: Bool, targetCalendarId: String?, color: String?, remindersJson: String? = nil) {
         self.title = title
         self.description = description
         self.location = location
@@ -17698,6 +18165,7 @@ public struct CalendarEventDraft: Equatable, Hashable {
         self.isAllDay = isAllDay
         self.targetCalendarId = targetCalendarId
         self.color = color
+        self.remindersJson = remindersJson
     }
 
     
@@ -17724,7 +18192,8 @@ public struct FfiConverterTypeCalendarEventDraft: FfiConverterRustBuffer {
                 timezone: FfiConverterString.read(from: &buf), 
                 isAllDay: FfiConverterBool.read(from: &buf), 
                 targetCalendarId: FfiConverterOptionString.read(from: &buf), 
-                color: FfiConverterOptionString.read(from: &buf)
+                color: FfiConverterOptionString.read(from: &buf), 
+                remindersJson: FfiConverterOptionString.read(from: &buf)
         )
     }
 
@@ -17738,6 +18207,7 @@ public struct FfiConverterTypeCalendarEventDraft: FfiConverterRustBuffer {
         FfiConverterBool.write(value.isAllDay, into: &buf)
         FfiConverterOptionString.write(value.targetCalendarId, into: &buf)
         FfiConverterOptionString.write(value.color, into: &buf)
+        FfiConverterOptionString.write(value.remindersJson, into: &buf)
     }
 }
 
@@ -18733,6 +19203,60 @@ public func FfiConverterTypeCalendarLinkedProject_lift(_ buf: RustBuffer) throws
 #endif
 public func FfiConverterTypeCalendarLinkedProject_lower(_ value: CalendarLinkedProject) -> RustBuffer {
     return FfiConverterTypeCalendarLinkedProject.lower(value)
+}
+
+
+public struct CalendarNotificationSettings: Equatable, Hashable {
+    public var defaultEventReminderMinutes: UInt32?
+    public var notifyExternalEvents: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(defaultEventReminderMinutes: UInt32?, notifyExternalEvents: Bool) {
+        self.defaultEventReminderMinutes = defaultEventReminderMinutes
+        self.notifyExternalEvents = notifyExternalEvents
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CalendarNotificationSettings: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCalendarNotificationSettings: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CalendarNotificationSettings {
+        return
+            try CalendarNotificationSettings(
+                defaultEventReminderMinutes: FfiConverterOptionUInt32.read(from: &buf), 
+                notifyExternalEvents: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CalendarNotificationSettings, into buf: inout [UInt8]) {
+        FfiConverterOptionUInt32.write(value.defaultEventReminderMinutes, into: &buf)
+        FfiConverterBool.write(value.notifyExternalEvents, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCalendarNotificationSettings_lift(_ buf: RustBuffer) throws -> CalendarNotificationSettings {
+    return try FfiConverterTypeCalendarNotificationSettings.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCalendarNotificationSettings_lower(_ value: CalendarNotificationSettings) -> RustBuffer {
+    return FfiConverterTypeCalendarNotificationSettings.lower(value)
 }
 
 
@@ -19995,17 +20519,19 @@ public struct FolderSummary: Equatable, Hashable {
     public var parentPath: String?
     public var name: String
     public var icon: String?
+    public var iconColor: String?
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
     public init(path: String, 
         /**
          * `None` is a folder at the vault root.
-         */parentPath: String?, name: String, icon: String?) {
+         */parentPath: String?, name: String, icon: String?, iconColor: String? = nil) {
         self.path = path
         self.parentPath = parentPath
         self.name = name
         self.icon = icon
+        self.iconColor = iconColor
     }
 
     
@@ -20027,7 +20553,8 @@ public struct FfiConverterTypeFolderSummary: FfiConverterRustBuffer {
                 path: FfiConverterString.read(from: &buf), 
                 parentPath: FfiConverterOptionString.read(from: &buf), 
                 name: FfiConverterString.read(from: &buf), 
-                icon: FfiConverterOptionString.read(from: &buf)
+                icon: FfiConverterOptionString.read(from: &buf), 
+                iconColor: FfiConverterOptionString.read(from: &buf)
         )
     }
 
@@ -20036,6 +20563,7 @@ public struct FfiConverterTypeFolderSummary: FfiConverterRustBuffer {
         FfiConverterOptionString.write(value.parentPath, into: &buf)
         FfiConverterString.write(value.name, into: &buf)
         FfiConverterOptionString.write(value.icon, into: &buf)
+        FfiConverterOptionString.write(value.iconColor, into: &buf)
     }
 }
 
@@ -24464,6 +24992,10 @@ public struct NoteMetadata: Equatable, Hashable {
      */
     public var icon: String?
     /**
+     * The note's icon background color (`iconColor`, §13.4).
+     */
+    public var iconColor: String?
+    /**
      * The note's cover, as JSON text in desktop's shape (§13.7.1.1):
      * `{"ref": ..., "focus"?: 0-100, "credit"?: ..., "creditUrl"?: ...}`.
      *
@@ -24510,6 +25042,9 @@ public struct NoteMetadata: Equatable, Hashable {
          * `null`, which mean the same thing for a value nobody has set.
          */icon: String?, 
         /**
+         * The note's icon background color (`iconColor`, §13.4).
+         */iconColor: String? = nil, 
+        /**
          * The note's cover, as JSON text in desktop's shape (§13.7.1.1):
          * `{"ref": ..., "focus"?: 0-100, "credit"?: ..., "creditUrl"?: ...}`.
          *
@@ -24534,6 +25069,7 @@ public struct NoteMetadata: Equatable, Hashable {
         self.properties = properties
         self.aliases = aliases
         self.icon = icon
+        self.iconColor = iconColor
         self.coverJson = coverJson
         self.tagFields = tagFields
     }
@@ -24558,6 +25094,7 @@ public struct FfiConverterTypeNoteMetadata: FfiConverterRustBuffer {
                 properties: FfiConverterSequenceTypeNoteProperty.read(from: &buf), 
                 aliases: FfiConverterSequenceString.read(from: &buf), 
                 icon: FfiConverterOptionString.read(from: &buf), 
+                iconColor: FfiConverterOptionString.read(from: &buf), 
                 coverJson: FfiConverterOptionString.read(from: &buf), 
                 tagFields: FfiConverterSequenceTypeTagFieldGroup.read(from: &buf)
         )
@@ -24568,6 +25105,7 @@ public struct FfiConverterTypeNoteMetadata: FfiConverterRustBuffer {
         FfiConverterSequenceTypeNoteProperty.write(value.properties, into: &buf)
         FfiConverterSequenceString.write(value.aliases, into: &buf)
         FfiConverterOptionString.write(value.icon, into: &buf)
+        FfiConverterOptionString.write(value.iconColor, into: &buf)
         FfiConverterOptionString.write(value.coverJson, into: &buf)
         FfiConverterSequenceTypeTagFieldGroup.write(value.tagFields, into: &buf)
     }
@@ -24586,6 +25124,64 @@ public func FfiConverterTypeNoteMetadata_lift(_ buf: RustBuffer) throws -> NoteM
 #endif
 public func FfiConverterTypeNoteMetadata_lower(_ value: NoteMetadata) -> RustBuffer {
     return FfiConverterTypeNoteMetadata.lower(value)
+}
+
+
+/**
+ * One listed item and when it was opened (last modified, for the
+ * fallback), in epoch milliseconds.
+ */
+public struct NoteOpen: Equatable, Hashable {
+    public var result: SearchResult
+    public var openedAt: Int64
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(result: SearchResult, openedAt: Int64) {
+        self.result = result
+        self.openedAt = openedAt
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension NoteOpen: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeNoteOpen: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> NoteOpen {
+        return
+            try NoteOpen(
+                result: FfiConverterTypeSearchResult.read(from: &buf), 
+                openedAt: FfiConverterInt64.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: NoteOpen, into buf: inout [UInt8]) {
+        FfiConverterTypeSearchResult.write(value.result, into: &buf)
+        FfiConverterInt64.write(value.openedAt, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeNoteOpen_lift(_ buf: RustBuffer) throws -> NoteOpen {
+    return try FfiConverterTypeNoteOpen.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeNoteOpen_lower(_ value: NoteOpen) -> RustBuffer {
+    return FfiConverterTypeNoteOpen.lower(value)
 }
 
 
@@ -24711,6 +25307,7 @@ public struct NoteSummary: Equatable, Hashable {
      */
     public var folderPath: String?
     public var emoji: String?
+    public var iconColor: String?
     /**
      * Epoch milliseconds (data-model §A.6). `None` means the payload carried
      * no such instant, never "zero".
@@ -24727,7 +25324,7 @@ public struct NoteSummary: Equatable, Hashable {
     public init(id: String, title: String, 
         /**
          * `None` is the vault root (chapter 13 §13.4's explicit null).
-         */folderPath: String?, emoji: String?, 
+         */folderPath: String?, emoji: String?, iconColor: String? = nil, 
         /**
          * Epoch milliseconds (data-model §A.6). `None` means the payload carried
          * no such instant, never "zero".
@@ -24739,6 +25336,7 @@ public struct NoteSummary: Equatable, Hashable {
         self.title = title
         self.folderPath = folderPath
         self.emoji = emoji
+        self.iconColor = iconColor
         self.createdAt = createdAt
         self.modifiedAt = modifiedAt
         self.aliases = aliases
@@ -24764,6 +25362,7 @@ public struct FfiConverterTypeNoteSummary: FfiConverterRustBuffer {
                 title: FfiConverterString.read(from: &buf), 
                 folderPath: FfiConverterOptionString.read(from: &buf), 
                 emoji: FfiConverterOptionString.read(from: &buf), 
+                iconColor: FfiConverterOptionString.read(from: &buf), 
                 createdAt: FfiConverterOptionInt64.read(from: &buf), 
                 modifiedAt: FfiConverterOptionInt64.read(from: &buf), 
                 aliases: FfiConverterSequenceString.read(from: &buf)
@@ -24775,6 +25374,7 @@ public struct FfiConverterTypeNoteSummary: FfiConverterRustBuffer {
         FfiConverterString.write(value.title, into: &buf)
         FfiConverterOptionString.write(value.folderPath, into: &buf)
         FfiConverterOptionString.write(value.emoji, into: &buf)
+        FfiConverterOptionString.write(value.iconColor, into: &buf)
         FfiConverterOptionInt64.write(value.createdAt, into: &buf)
         FfiConverterOptionInt64.write(value.modifiedAt, into: &buf)
         FfiConverterSequenceString.write(value.aliases, into: &buf)
@@ -24794,6 +25394,130 @@ public func FfiConverterTypeNoteSummary_lift(_ buf: RustBuffer) throws -> NoteSu
 #endif
 public func FfiConverterTypeNoteSummary_lower(_ value: NoteSummary) -> RustBuffer {
     return FfiConverterTypeNoteSummary.lower(value)
+}
+
+
+public struct NoteTaskCommand: Equatable, Hashable {
+    public var noteId: String
+    public var before: Block
+    public var after: Block
+    public var beforeSnapshot: String
+    public var afterSnapshot: String
+    public var task: NoteTaskCommandTask?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(noteId: String, before: Block, after: Block, beforeSnapshot: String, afterSnapshot: String, task: NoteTaskCommandTask?) {
+        self.noteId = noteId
+        self.before = before
+        self.after = after
+        self.beforeSnapshot = beforeSnapshot
+        self.afterSnapshot = afterSnapshot
+        self.task = task
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension NoteTaskCommand: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeNoteTaskCommand: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> NoteTaskCommand {
+        return
+            try NoteTaskCommand(
+                noteId: FfiConverterString.read(from: &buf), 
+                before: FfiConverterTypeBlock.read(from: &buf), 
+                after: FfiConverterTypeBlock.read(from: &buf), 
+                beforeSnapshot: FfiConverterString.read(from: &buf), 
+                afterSnapshot: FfiConverterString.read(from: &buf), 
+                task: FfiConverterOptionTypeNoteTaskCommandTask.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: NoteTaskCommand, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.noteId, into: &buf)
+        FfiConverterTypeBlock.write(value.before, into: &buf)
+        FfiConverterTypeBlock.write(value.after, into: &buf)
+        FfiConverterString.write(value.beforeSnapshot, into: &buf)
+        FfiConverterString.write(value.afterSnapshot, into: &buf)
+        FfiConverterOptionTypeNoteTaskCommandTask.write(value.task, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeNoteTaskCommand_lift(_ buf: RustBuffer) throws -> NoteTaskCommand {
+    return try FfiConverterTypeNoteTaskCommand.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeNoteTaskCommand_lower(_ value: NoteTaskCommand) -> RustBuffer {
+    return FfiConverterTypeNoteTaskCommand.lower(value)
+}
+
+
+public struct NoteTaskCommandTask: Equatable, Hashable {
+    public var id: String
+    public var revision: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: String, revision: String) {
+        self.id = id
+        self.revision = revision
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension NoteTaskCommandTask: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeNoteTaskCommandTask: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> NoteTaskCommandTask {
+        return
+            try NoteTaskCommandTask(
+                id: FfiConverterString.read(from: &buf), 
+                revision: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: NoteTaskCommandTask, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterString.write(value.revision, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeNoteTaskCommandTask_lift(_ buf: RustBuffer) throws -> NoteTaskCommandTask {
+    return try FfiConverterTypeNoteTaskCommandTask.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeNoteTaskCommandTask_lower(_ value: NoteTaskCommandTask) -> RustBuffer {
+    return FfiConverterTypeNoteTaskCommandTask.lower(value)
 }
 
 
@@ -26037,6 +26761,60 @@ public func FfiConverterTypeReminderItem_lower(_ value: ReminderItem) -> RustBuf
 }
 
 
+public struct ReminderNotificationSettings: Equatable, Hashable {
+    public var notificationsEnabled: Bool
+    public var repeatIntervalMinutes: UInt32?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(notificationsEnabled: Bool, repeatIntervalMinutes: UInt32?) {
+        self.notificationsEnabled = notificationsEnabled
+        self.repeatIntervalMinutes = repeatIntervalMinutes
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension ReminderNotificationSettings: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeReminderNotificationSettings: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ReminderNotificationSettings {
+        return
+            try ReminderNotificationSettings(
+                notificationsEnabled: FfiConverterBool.read(from: &buf), 
+                repeatIntervalMinutes: FfiConverterOptionUInt32.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: ReminderNotificationSettings, into buf: inout [UInt8]) {
+        FfiConverterBool.write(value.notificationsEnabled, into: &buf)
+        FfiConverterOptionUInt32.write(value.repeatIntervalMinutes, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeReminderNotificationSettings_lift(_ buf: RustBuffer) throws -> ReminderNotificationSettings {
+    return try FfiConverterTypeReminderNotificationSettings.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeReminderNotificationSettings_lower(_ value: ReminderNotificationSettings) -> RustBuffer {
+    return FfiConverterTypeReminderNotificationSettings.lower(value)
+}
+
+
 /**
  * One reminder (N804, §13.7.12).
  */
@@ -27172,6 +27950,63 @@ public func FfiConverterTypeSemanticStatus_lift(_ buf: RustBuffer) throws -> Sem
 #endif
 public func FfiConverterTypeSemanticStatus_lower(_ value: SemanticStatus) -> RustBuffer {
     return FfiConverterTypeSemanticStatus.lower(value)
+}
+
+
+/**
+ * The zones a series write reads wall clocks in: the device's and each series' own.
+ */
+public struct SeriesZoneTables: Equatable, Hashable {
+    public var device: CalendarZone
+    public var named: [String: CalendarZone]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(device: CalendarZone, named: [String: CalendarZone]) {
+        self.device = device
+        self.named = named
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension SeriesZoneTables: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeSeriesZoneTables: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SeriesZoneTables {
+        return
+            try SeriesZoneTables(
+                device: FfiConverterTypeCalendarZone.read(from: &buf), 
+                named: FfiConverterDictionaryStringTypeCalendarZone.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: SeriesZoneTables, into buf: inout [UInt8]) {
+        FfiConverterTypeCalendarZone.write(value.device, into: &buf)
+        FfiConverterDictionaryStringTypeCalendarZone.write(value.named, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSeriesZoneTables_lift(_ buf: RustBuffer) throws -> SeriesZoneTables {
+    return try FfiConverterTypeSeriesZoneTables.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSeriesZoneTables_lower(_ value: SeriesZoneTables) -> RustBuffer {
+    return FfiConverterTypeSeriesZoneTables.lower(value)
 }
 
 
@@ -29883,6 +30718,92 @@ public func FfiConverterTypeUnlinkedMention_lift(_ buf: RustBuffer) throws -> Un
 #endif
 public func FfiConverterTypeUnlinkedMention_lower(_ value: UnlinkedMention) -> RustBuffer {
     return FfiConverterTypeUnlinkedMention.lower(value)
+}
+
+
+public struct UpcomingCalendarAlert: Equatable, Hashable {
+    public var alertId: String
+    public var sourceType: String
+    public var eventId: String
+    public var title: String
+    public var startAt: String
+    public var startAtMs: Int64
+    public var endAtMs: Int64
+    public var fireAtMs: Int64
+    public var isAllDay: Bool
+    public var minutesBefore: UInt32
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(alertId: String, sourceType: String, eventId: String, title: String, startAt: String, startAtMs: Int64, endAtMs: Int64, fireAtMs: Int64, isAllDay: Bool, minutesBefore: UInt32) {
+        self.alertId = alertId
+        self.sourceType = sourceType
+        self.eventId = eventId
+        self.title = title
+        self.startAt = startAt
+        self.startAtMs = startAtMs
+        self.endAtMs = endAtMs
+        self.fireAtMs = fireAtMs
+        self.isAllDay = isAllDay
+        self.minutesBefore = minutesBefore
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension UpcomingCalendarAlert: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeUpcomingCalendarAlert: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> UpcomingCalendarAlert {
+        return
+            try UpcomingCalendarAlert(
+                alertId: FfiConverterString.read(from: &buf), 
+                sourceType: FfiConverterString.read(from: &buf), 
+                eventId: FfiConverterString.read(from: &buf), 
+                title: FfiConverterString.read(from: &buf), 
+                startAt: FfiConverterString.read(from: &buf), 
+                startAtMs: FfiConverterInt64.read(from: &buf), 
+                endAtMs: FfiConverterInt64.read(from: &buf), 
+                fireAtMs: FfiConverterInt64.read(from: &buf), 
+                isAllDay: FfiConverterBool.read(from: &buf), 
+                minutesBefore: FfiConverterUInt32.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: UpcomingCalendarAlert, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.alertId, into: &buf)
+        FfiConverterString.write(value.sourceType, into: &buf)
+        FfiConverterString.write(value.eventId, into: &buf)
+        FfiConverterString.write(value.title, into: &buf)
+        FfiConverterString.write(value.startAt, into: &buf)
+        FfiConverterInt64.write(value.startAtMs, into: &buf)
+        FfiConverterInt64.write(value.endAtMs, into: &buf)
+        FfiConverterInt64.write(value.fireAtMs, into: &buf)
+        FfiConverterBool.write(value.isAllDay, into: &buf)
+        FfiConverterUInt32.write(value.minutesBefore, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeUpcomingCalendarAlert_lift(_ buf: RustBuffer) throws -> UpcomingCalendarAlert {
+    return try FfiConverterTypeUpcomingCalendarAlert.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeUpcomingCalendarAlert_lower(_ value: UpcomingCalendarAlert) -> RustBuffer {
+    return FfiConverterTypeUpcomingCalendarAlert.lower(value)
 }
 
 
@@ -38653,6 +39574,54 @@ fileprivate struct FfiConverterOptionTypeNoteMetadata: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeNoteTaskCommand: FfiConverterRustBuffer {
+    typealias SwiftType = NoteTaskCommand?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeNoteTaskCommand.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeNoteTaskCommand.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeNoteTaskCommandTask: FfiConverterRustBuffer {
+    typealias SwiftType = NoteTaskCommandTask?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeNoteTaskCommandTask.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeNoteTaskCommandTask.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeParsedDate: FfiConverterRustBuffer {
     typealias SwiftType = ParsedDate?
 
@@ -40238,6 +41207,31 @@ fileprivate struct FfiConverterSequenceTypeNoteListDetail: FfiConverterRustBuffe
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeNoteOpen: FfiConverterRustBuffer {
+    typealias SwiftType = [NoteOpen]
+
+    public static func write(_ value: [NoteOpen], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeNoteOpen.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [NoteOpen] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [NoteOpen]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeNoteOpen.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeNoteProperty: FfiConverterRustBuffer {
     typealias SwiftType = [NoteProperty]
 
@@ -41038,6 +42032,56 @@ fileprivate struct FfiConverterSequenceTypeTaskTreeEntry: FfiConverterRustBuffer
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeTaskViewQuery: FfiConverterRustBuffer {
+    typealias SwiftType = [TaskViewQuery]
+
+    public static func write(_ value: [TaskViewQuery], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeTaskViewQuery.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [TaskViewQuery] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [TaskViewQuery]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeTaskViewQuery.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeTaskViewResult: FfiConverterRustBuffer {
+    typealias SwiftType = [TaskViewResult]
+
+    public static func write(_ value: [TaskViewResult], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeTaskViewResult.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [TaskViewResult] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [TaskViewResult]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeTaskViewResult.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeTemplateItem: FfiConverterRustBuffer {
     typealias SwiftType = [TemplateItem]
 
@@ -41105,6 +42149,31 @@ fileprivate struct FfiConverterSequenceTypeUnlinkedMention: FfiConverterRustBuff
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeUnlinkedMention.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeUpcomingCalendarAlert: FfiConverterRustBuffer {
+    typealias SwiftType = [UpcomingCalendarAlert]
+
+    public static func write(_ value: [UpcomingCalendarAlert], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeUpcomingCalendarAlert.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [UpcomingCalendarAlert] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [UpcomingCalendarAlert]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeUpcomingCalendarAlert.read(from: &buf))
         }
         return seq
     }
@@ -41330,6 +42399,32 @@ fileprivate struct FfiConverterDictionaryStringString: FfiConverterRustBuffer {
         for _ in 0..<len {
             let key = try FfiConverterString.read(from: &buf)
             let value = try FfiConverterString.read(from: &buf)
+            dict[key] = value
+        }
+        return dict
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterDictionaryStringTypeCalendarZone: FfiConverterRustBuffer {
+    public static func write(_ value: [String: CalendarZone], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for (key, value) in value {
+            FfiConverterString.write(key, into: &buf)
+            FfiConverterTypeCalendarZone.write(value, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [String: CalendarZone] {
+        let len: Int32 = try readInt(&buf)
+        var dict = [String: CalendarZone]()
+        dict.reserveCapacity(Int(len))
+        for _ in 0..<len {
+            let key = try FfiConverterString.read(from: &buf)
+            let value = try FfiConverterTypeCalendarZone.read(from: &buf)
             dict[key] = value
         }
         return dict
@@ -42255,6 +43350,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_memry_core_checksum_method_authsession_send_telemetry() != 21711) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_memry_core_checksum_method_vaultcalendar_active_alerts() != 3472) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_memry_core_checksum_method_vaultcalendar_create_event() != 11228) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -42282,6 +43380,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_memry_core_checksum_method_vaultcalendar_search() != 5769) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_memry_core_checksum_method_vaultcalendar_series_timezones() != 28376) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_memry_core_checksum_method_vaultcalendar_set_setting() != 42815) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -42292,6 +43393,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_memry_core_checksum_method_vaultcalendar_sources() != 29604) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_memry_core_checksum_method_vaultcalendar_upcoming_alerts() != 45372) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_memry_core_checksum_method_vaultcalendar_update_event() != 54205) {
@@ -42370,6 +43474,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_memry_core_checksum_method_canvases_create() != 12599) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_memry_core_checksum_method_canvases_delete() != 45276) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_memry_core_checksum_method_canvases_list() != 54789) {
@@ -42678,6 +43785,12 @@ private let initializationResult: InitializationResult = {
     if (uniffi_memry_core_checksum_method_deviceapprover_status() != 32607) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_memry_core_checksum_method_noteopens_list() != 7066) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_memry_core_checksum_method_noteopens_record() != 4004) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_memry_core_checksum_method_notes_large_notes() != 38325) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -42837,6 +43950,12 @@ private let initializationResult: InitializationResult = {
     if (uniffi_memry_core_checksum_method_noteswriter_snooze_reminder() != 4913) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_memry_core_checksum_method_noteswriter_set_folder_icon_with_color() != 25690) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_memry_core_checksum_method_noteswriter_set_icon_with_color() != 45357) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_memry_core_checksum_method_runtimehost_on_background() != 23225) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -42972,6 +44091,18 @@ private let initializationResult: InitializationResult = {
     if (uniffi_memry_core_checksum_method_settings_snapshot() != 7973) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_memry_core_checksum_method_settings_calendar_notifications() != 773) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_memry_core_checksum_method_settings_reminder_notifications() != 40011) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_memry_core_checksum_method_settings_set_calendar_notifications() != 45867) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_memry_core_checksum_method_settings_set_reminder_notifications() != 32159) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_memry_core_checksum_method_syncprogresslistener_progress() != 60104) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -43081,6 +44212,12 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_memry_core_checksum_method_tasks_update_template() != 31937) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_memry_core_checksum_method_tasks_apply_note_task_command() != 41889) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_memry_core_checksum_method_tasks_replay_note_task_command() != 63526) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_memry_core_checksum_method_tasks_create_project() != 54330) {
@@ -43224,6 +44361,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_memry_core_checksum_method_tasks_view() != 7979) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_memry_core_checksum_method_tasks_views() != 34001) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_memry_core_checksum_method_tasks_bulk_archive() != 24032) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -43336,6 +44476,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_memry_core_checksum_method_vault_journal() != 1981) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_memry_core_checksum_method_vault_note_opens() != 14245) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_memry_core_checksum_method_vault_notes() != 15357) {
@@ -43473,7 +44616,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_memry_core_checksum_constructor_authsession_new() != 14451) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_memry_core_checksum_constructor_devicelink_new() != 18933) {
+    if (uniffi_memry_core_checksum_constructor_devicelink_new() != 54366) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_memry_core_checksum_constructor_runtimehost_new() != 10694) {

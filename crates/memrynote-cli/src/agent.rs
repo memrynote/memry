@@ -2,8 +2,10 @@
 //! (`apps/cli/src/commands/agent.ts`), over the app's own agent owners instead of the
 //! TypeScript's copies (`apps/cli/src/app-core/agent.ts`, `agent-extras.ts`).
 //!
-//! - `backends` checks each CLI as the app does (`memry_desktop::agent::backends`), on this
-//!   process's PATH; the local provider is not probed, as in the TypeScript.
+//! - `backends` and `models` check each CLI as the app does (`memry_desktop::agent::backends`),
+//!   on this process's PATH; `models` probes the installed CLI for its live account catalogue
+//!   and falls back to the app's built-in frontier list when absent; the local provider is not
+//!   probed, as in the TypeScript.
 //! - `local-settings`, `set-local-settings`, `local-models` and `test-local` read and write the
 //!   local provider in `memry-config.json`, where the app keeps it
 //!   (`memry_desktop::ai::local_provider`), and never read the keychain: requests go without the
@@ -16,7 +18,7 @@ use std::future::Future;
 use std::io::Write;
 
 use memry_desktop::agent::backends::{
-    AgentBackendStatus, AgentCliBackendId, cli_model_options, login_shell, probe_cli_status,
+    AgentBackendStatus, AgentCliBackendId, login_shell, probe_cli_models, probe_cli_status,
 };
 use memry_desktop::agent::chat::AgentBackendId;
 use memry_desktop::ai::catalog::ProbeClient;
@@ -50,7 +52,11 @@ pub fn run(parsed: &ParsedCli, io: &mut dyn CliIo, vault: &VaultContext) -> CliR
                     .get("backend")
                     .or(parsed.positionals.first().map(String::as_str)),
             )?;
-            to_value(cli_model_options(backend))
+            let list = block_on(async {
+                let path = login_shell::cli_path().await;
+                probe_cli_models(backend, path).await
+            })?;
+            to_value(list)
         }
         Some("local-settings") => settings(&read_provider(vault)?),
         Some("set-local-settings") => set_local_settings(parsed, vault)?,

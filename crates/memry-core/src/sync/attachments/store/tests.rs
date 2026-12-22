@@ -531,3 +531,54 @@ fn an_unreadable_release_record_frees_nothing_and_blocks_the_hold_set() {
         Ok(())
     });
 }
+
+#[test]
+fn peer_canvas_round_trips_and_cancel_canvas_drops_both_canvas_types_only() {
+    let (_dir, db) = vault();
+    with(&db, |conn| {
+        let ids = ["a1".to_owned()];
+        releases::record(conn, ItemType::Note, "c1", Some(&ids), 50)?;
+        releases::record(conn, ItemType::Canvas, "c1", None, 60)?;
+        releases::record(conn, ItemType::PeerCanvas, "c1", None, 70)?;
+        releases::record(conn, ItemType::PeerCanvas, "c2", None, 80)?;
+
+        let due = releases::due(conn, 80)?;
+        assert_eq!(due.len(), 4);
+        assert!(
+            due.iter()
+                .any(|r| r.item_type == Ok(ItemType::PeerCanvas) && r.item_id == "c1")
+        );
+
+        // `remove_at` leaves a row with a different timestamp untouched.
+        assert!(releases::still_recorded(
+            conn,
+            ItemType::PeerCanvas,
+            "c2",
+            80
+        )?);
+        assert!(!releases::still_recorded(
+            conn,
+            ItemType::PeerCanvas,
+            "c2",
+            79
+        )?);
+        releases::remove_at(conn, "peer-canvas", "c2", 79)?;
+        assert_eq!(releases::due(conn, 80)?.len(), 4);
+        releases::remove_at(conn, "peer-canvas", "c2", 80)?;
+        assert!(!releases::still_recorded(
+            conn,
+            ItemType::PeerCanvas,
+            "c2",
+            80
+        )?);
+        assert_eq!(releases::due(conn, 80)?.len(), 3);
+
+        // `cancel_canvas` clears both `canvas` and `peer-canvas` for c1, keeping the note row.
+        releases::cancel_canvas(conn, "c1")?;
+        let left = releases::due(conn, i64::MAX)?;
+        assert_eq!(left.len(), 1);
+        assert_eq!(left[0].item_type, Ok(ItemType::Note));
+        assert_eq!(left[0].item_id, "c1");
+        Ok(())
+    });
+}

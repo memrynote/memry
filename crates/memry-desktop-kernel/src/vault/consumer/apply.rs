@@ -15,7 +15,7 @@ use memry_core::domain::app_settings::AppSettings;
 
 use super::activity::{log_watch, report_unread};
 use super::body::{Body, Emptied, Write};
-use super::identity::{Adoption, Candidate, IdentityCtx, NoteIdentity, Removal, Rename};
+use super::identity::{Adoption, Candidate, IdentityCtx, NoteIdentity, Rename};
 use super::rows::{Lane, RowOwner, RowSession, RowStat};
 use super::{Applied, ChangeSource, MAX_RETRIES, MoveKind};
 use crate::editor::EditorHost;
@@ -25,14 +25,16 @@ use crate::vault::file_types::{FileType, extension, file_type_of_extension};
 use crate::vault::note_file::{NoteFile, large_by_size, large_file_class, record_large_file};
 use crate::vault::watch::filter::WatchFilter;
 use crate::vault::watch::reconcile::coarse_mtime;
-use crate::vault::watch::{VaultEvent, WatchHandle};
+use crate::vault::watch::{EchoGuard, VaultEvent, WatchHandle};
 use crate::vault::writeback::WriteBack;
 
 mod crossing;
 mod folders;
 mod locked;
 mod owed_record;
+mod put_back;
 mod read;
+mod removed;
 mod watched;
 
 use locked::outside_file;
@@ -82,8 +84,10 @@ pub(super) struct Applier {
     /// The open's write-back, which writes a body that won over an outside edit; `None` in a
     /// test that runs none.
     pub(super) writeback: Option<Arc<WriteBack>>,
-    /// Where a removed canvas path goes (`run::take`); `None` when the app set no hook.
-    pub(super) canvas_gone: Option<super::tier::OpenCanvasGone>,
+    /// Own-write record for put-back whiteboard rewrites.
+    pub(super) echo: Arc<EchoGuard>,
+    /// Canvas hooks bound to this open (`gone`, `note_deleted`, `note_put_back`).
+    pub(super) canvas: super::tier::OpenCanvasHooks,
     /// Set when the consumer stops ([`super::Consumer::stop`]): a wait for the lane ends.
     pub(super) stop: Arc<AtomicBool>,
 }
@@ -95,6 +99,7 @@ impl Applier {
             Err(step) => return step,
         };
         let outside = outside_file(&event);
+        let mut deleted_note = None;
         let step = match event {
             VaultEvent::Added {
                 path,
@@ -111,7 +116,10 @@ impl Applier {
                 ..
             } => self.watched_change(lane, &note_id, &path, size, modified_ms),
             VaultEvent::Removed { note_id, path } => {
-                self.removed(&mut lane, &note_id, &path);
+                if self.removed(&mut lane, &note_id, &path) {
+                    deleted_note = Some(note_id);
+                }
+                drop(lane);
                 Step::Done
             }
             VaultEvent::Renamed {
@@ -133,6 +141,11 @@ impl Applier {
                 Step::Done
             }
         };
+        if let Some(note_id) = deleted_note
+            && let Some(hook) = &self.canvas.note_deleted
+        {
+            hook(&note_id);
+        }
         if let Some(path) = outside {
             self.protected(&path);
         }
@@ -245,6 +258,11 @@ impl Applier {
                 tracing::error!(scope = SCOPE, "a new file got no note: {error}");
                 return Step::Retry(path.to_owned());
             }
+        };
+        let (file, size) = if created {
+            self.restore_put_back(&note_id, path, file, size)
+        } else {
+            (file, size)
         };
         if let Some(file) = &file {
             // A large file's note claimed after its file shrank queues its record (#4326).
@@ -458,57 +476,6 @@ impl Applier {
             source,
         });
         Step::Done
-    }
-
-    /// The record goes first; the row only once the identity deleted it.
-    fn removed(&self, lane: &mut Lane<'_>, note_id: &str, path: &str) {
-        match lane.files().by_id(note_id) {
-            Ok(Some(_)) => {}
-            Ok(None) => return,
-            Err(error) => {
-                return tracing::error!(
-                    scope = SCOPE,
-                    note_id,
-                    "note_files could not be read: {error}"
-                );
-            }
-        }
-        // A locked note's file comes back instead of a delete that would reach every device.
-        if self.restored(lane, note_id, path, None).is_some() {
-            return;
-        }
-        match self.identity.on_removed(&self.ctx(), note_id, path) {
-            Ok(Removal::Deleted) => {}
-            Ok(Removal::Kept) => {
-                // The row stays, naming a file that is gone: it names no text any more, so a
-                // file that shows up at its path later is not taken for this note's.
-                if let Err(error) = lane.forget_hash(note_id) {
-                    tracing::error!(
-                        scope = SCOPE,
-                        note_id,
-                        "a kept note's row kept its hash: {error}"
-                    );
-                }
-                return;
-            }
-            Err(error) => {
-                // The row stays; the next open's rescan reports the removal again.
-                return tracing::error!(
-                    scope = SCOPE,
-                    note_id,
-                    "a removed file's note was not deleted: {error}"
-                );
-            }
-        }
-        if let Err(error) = lane.remove(note_id) {
-            return tracing::error!(scope = SCOPE, note_id, "the row was not removed: {error}");
-        }
-        lane.publish(Applied::Removed {
-            note_id: note_id.to_owned(),
-            path: path.to_owned(),
-            source: ChangeSource::Watcher,
-        });
-        self.report_removed(path);
     }
 
     fn renamed(&self, lane: &mut Lane<'_>, note_id: &str, old_path: &str, new_path: &str) -> Step {

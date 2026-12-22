@@ -1316,7 +1316,12 @@ describe('settings section coverage', () => {
     )
 
     expect(screen.queryByText('agentProviders.presets.lmStudio')).not.toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: /agentProviders\.v2\.localModel\.label/ }))
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: /agentProviders\.v2\.localModel\.label/,
+        expanded: false
+      })
+    )
     fireEvent.click(screen.getByText('agentProviders.presets.lmStudio'))
     expect(screen.getByDisplayValue('http://localhost:1234/v1')).toBeInTheDocument()
 

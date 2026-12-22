@@ -180,6 +180,10 @@ fn delete_in(
     if live == ITEM_TYPE {
         leave_projects(tx, note_id, device_id, now_ms)?;
     }
+    // A crossing note or day keeps its body under the new kind, so its canvases stay.
+    if goes.records_assets {
+        crate::domain::canvas::delete_owned_in(tx, note_id, device_id, now_ms)?;
+    }
     // A day records nothing, and neither does a crossing note, whose body becomes a day that
     // may still name them.
     if live == ITEM_TYPE && goes.records_assets {

@@ -439,6 +439,8 @@
       },
       "models": {
         "default": "Standard",
+        "providerDefault": "{provider} default",
+        "refresh": "Refresh models",
         "label": "Model",
         "search": "Søg i modeller…",
         "useCustom": "Brug »{query}«",
@@ -542,7 +544,8 @@
       "resolveWindow": "Kunne ikke bestemme agentens kildevindue",
       "detectCli": "Kunne ikke finde agent-backends",
       "loadDisclosure": "Kunne ikke indlæse, om du har accepteret oplysningerne",
-      "turnFailed": "Svaret stoppede med en fejl. Din besked er bevaret, så du kan sende den igen."
+      "turnFailed": "Svaret stoppede med en fejl. Din besked er bevaret, så du kan sende den igen.",
+      "modelRejected": "This model isn't available for your current account. Choose another model from the model menu and try again."
     },
     "actions": {
       "copy": "Kopiér",

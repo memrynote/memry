@@ -187,8 +187,9 @@ struct BookmarkRow: View {
         return TreeRowLabel(
             depth: 0,
             disclosure: nil,
-            emoji: ProjectIconValue.emoji(bookmark.emoji),
-            symbol: Self.symbol(for: bookmark.itemType),
+            emoji: bookmark.emoji,
+            iconColor: bookmark.iconColor,
+            symbol: BookmarkDisplay.symbol(for: bookmark.itemType),
             symbolTint: Tokens.Text.tertiary.color,
             title: title.isEmpty ? "Untitled" : title,
             isPlaceholderTitle: title.isEmpty,
@@ -199,27 +200,11 @@ struct BookmarkRow: View {
 
     /// A journal day is named by its date, as the Journal tab names it.
     static func title(of bookmark: BookmarkEntry) -> String {
-        if let date = bookmark.journalDate {
-            let parser = DateFormatter()
-            parser.calendar = Calendar(identifier: .gregorian)
-            parser.locale = Locale(identifier: "en_US_POSIX")
-            parser.dateFormat = "yyyy-MM-dd"
-            return parser.date(from: date)?.formatted(date: .long, time: .omitted) ?? date
-        }
+        if let date = bookmark.journalDate { return BookmarkDisplay.journalTitle(date) }
         if bookmark.itemType == "tag" { return "#" + (bookmark.title ?? bookmark.itemId) }
         return bookmark.title ?? ""
     }
 
-    /// Desktop's `bookmarkIcon`, in SF Symbols.
-    static func symbol(for itemType: String) -> String {
-        switch itemType {
-        case "journal": "calendar"
-        case "task": "checkmark.square"
-        case "folder": "folder"
-        case "tag": "number"
-        default: "doc"
-        }
-    }
 }
 
 /// Every bookmark, with a search field over their titles.
@@ -240,12 +225,15 @@ struct BookmarkListView: View {
                 } description: {
                     Text("Bookmarks you make on your other devices show here.")
                 }
+                .pullToQuickOpenOnSurface()
             } else if filtered.isEmpty {
                 ContentUnavailableView.search(text: query)
+                    .pullToQuickOpenOnSurface()
             } else {
                 List {
                     ForEach(filtered, id: \.id) { BookmarkRow(bookmark: $0) }
                 }
+                .pullToQuickOpen()
                 .listStyle(.plain)
                 .scrollContentBackground(.hidden)
                 .environment(\.defaultMinListRowHeight, Tokens.Size.minimumHitArea)

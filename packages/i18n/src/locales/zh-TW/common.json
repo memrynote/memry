@@ -439,6 +439,8 @@
       },
       "models": {
         "default": "預設",
+        "providerDefault": "{provider} default",
+        "refresh": "Refresh models",
         "label": "模型",
         "search": "搜尋模型…",
         "useCustom": "使用「{query}」",
@@ -542,7 +544,8 @@
       "resolveWindow": "無法解析代理程式來源視窗",
       "detectCli": "無法偵測代理程式後端",
       "loadDisclosure": "無法載入揭露狀態",
-      "turnFailed": "回覆因錯誤而中止。你的訊息已保留，可以再次傳送。"
+      "turnFailed": "回覆因錯誤而中止。你的訊息已保留，可以再次傳送。",
+      "modelRejected": "This model isn't available for your current account. Choose another model from the model menu and try again."
     },
     "actions": {
       "copy": "複製",

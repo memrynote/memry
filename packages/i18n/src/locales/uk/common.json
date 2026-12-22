@@ -439,6 +439,8 @@
       },
       "models": {
         "default": "За замовчуванням",
+        "providerDefault": "{provider} default",
+        "refresh": "Refresh models",
         "label": "Модель",
         "search": "Шукати моделі…",
         "useCustom": "Використати «{query}»",
@@ -542,7 +544,8 @@
       "resolveWindow": "Не вдалося визначити вікно-джерело агента",
       "detectCli": "Не вдалося виявити доступних агентів",
       "loadDisclosure": "Не вдалося завантажити стан розгортання",
-      "turnFailed": "Відповідь зупинилася з помилкою. Ваше повідомлення збережено, тож його можна надіслати знову."
+      "turnFailed": "Відповідь зупинилася з помилкою. Ваше повідомлення збережено, тож його можна надіслати знову.",
+      "modelRejected": "This model isn't available for your current account. Choose another model from the model menu and try again."
     },
     "actions": {
       "copy": "Копіювати",

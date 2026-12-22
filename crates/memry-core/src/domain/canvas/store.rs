@@ -69,6 +69,7 @@ pub struct CanvasEdit<'a> {
     pub folder: Option<Option<&'a str>>,
     pub icon: Option<Option<&'a str>>,
     pub icon_color: Option<Option<&'a str>>,
+    pub owner_note_id: Option<Option<&'a str>>,
     pub scene: Option<&'a str>,
     /// Refuse the edit when the canvas changed since this `updated_at` was read.
     pub expected_updated_at: Option<i64>,
@@ -256,6 +257,14 @@ fn update_with_scene(
             Change::Set(json!(icon_color.filter(|c| !c.is_empty()))),
         ));
     }
+    if let Some(owner_note_id) = edit.owner_note_id {
+        if owner_note_id == Some("") {
+            return Err(StorageError::Invalid {
+                what: "a canvas owner is a note id, not an empty string".to_owned(),
+            });
+        }
+        changes.push(("ownerNoteId", Change::Set(json!(owner_note_id))));
+    }
     let final_scene = match scene {
         Some(scene) => {
             changes.push(("scene", Change::set(scene.clone())));
@@ -402,16 +411,32 @@ pub(crate) fn tombstone_in(
     tombstone(
         tx, ITEM_TYPE, canvas_id, &stored, changes, device_id, now_ms,
     )?;
-    record_asset_release(tx, canvas_id, now_ms)?;
+    record_asset_release(tx, ItemType::Canvas, canvas_id, now_ms)?;
     outbox::enqueue(tx, &outbox::Change::delete(ITEM_TYPE, canvas_id), now_ms)?;
     Ok(())
 }
 
-/// Starts the grace period of a canvas delete this device raised when the
-/// canvas holds asset rows (`recordDeletedItemAssets`,
-/// `apps/desktop/src/main/sync/deleted-asset-release.ts:84-97`). The rows stay
+/// Starts the grace period of a canvas delete applied from a peer when the
+/// canvas holds asset rows (#6721). The deleter may be iOS, which frees
+/// nothing, so this device frees the holds and its own uploads once the grace
+/// period expires.
+pub(crate) fn record_peer_delete_asset_release(
+    tx: &Connection,
+    canvas_id: &str,
+    now_ms: i64,
+) -> Result<(), StorageError> {
+    record_asset_release(tx, ItemType::PeerCanvas, canvas_id, now_ms)
+}
+
+/// Starts the grace period of a canvas delete when the canvas holds asset rows
+/// (`recordDeletedItemAssets`, `deleted-asset-release.ts`). The rows stay
 /// after the tombstone and say what it holds, so the record names no ids.
-fn record_asset_release(tx: &Connection, canvas_id: &str, now_ms: i64) -> Result<(), StorageError> {
+fn record_asset_release(
+    tx: &Connection,
+    item_type: ItemType,
+    canvas_id: &str,
+    now_ms: i64,
+) -> Result<(), StorageError> {
     let holds_assets: bool = tx
         .query_row(
             "SELECT EXISTS (SELECT 1 FROM canvas_assets WHERE canvas_id = ?1)",
@@ -420,7 +445,7 @@ fn record_asset_release(tx: &Connection, canvas_id: &str, now_ms: i64) -> Result
         )
         .map_err(failed)?;
     if holds_assets {
-        releases::record(tx, ItemType::Canvas, canvas_id, None, now_ms)?;
+        releases::record(tx, item_type, canvas_id, None, now_ms)?;
     }
     Ok(())
 }

@@ -20,6 +20,7 @@ use super::{
     AgentBackendOptions, AgentTurnPermissions, BackendEvent, BackendRun, ChatBackends, ChatNotice,
     ChatSink, MessageAttachment, OneShotRun, StreamEvent, TurnOutcome,
 };
+use crate::agent::backends::is_model_rejected_error;
 use crate::agent::runtime::{AgentEventError, Turn, TurnError, VaultAgent};
 use crate::agent::store::{AgentError, AgentStore, MessageEdit, NewMessage};
 use crate::ai::local_agent::ToolError;
@@ -110,8 +111,9 @@ async fn drive(
     title: &mut Option<tokio::task::JoinHandle<()>>,
 ) -> Result<(TurnOutcome, Option<String>), AgentError> {
     let conversation_id = input.conversation_id.as_str();
-    let Some(backend) = backends.get(input.options.backend) else {
-        let message = format!("Unknown agent backend: {}", input.options.backend.as_str());
+    let backend_id = input.options.backend;
+    let Some(backend) = backends.get(backend_id) else {
+        let message = format!("Unknown agent backend: {}", backend_id.as_str());
         return Ok((TurnOutcome::Error, Some(message)));
     };
     // Listed before this turn's own message. Tool rows are for the transcript only: a backend
@@ -277,6 +279,9 @@ async fn drive(
             None,
         )
     } else if let Some(error) = reply.backend_error.clone() {
+        if is_model_rejected_error(&error) {
+            backends.on_model_rejected(backend_id);
+        }
         ("error", TurnOutcome::Error, error.clone(), Some(error))
     } else {
         (

@@ -67,6 +67,6 @@ describe('ensureVoiceRecordingReady', () => {
         provider: 'openai',
         reason: 'missing-api-key'
       })
-    ).toBe('ai')
+    ).toBe('ai:on-device')
   })
 })

@@ -439,6 +439,8 @@
       },
       "models": {
         "default": "По умолчанию",
+        "providerDefault": "{provider} default",
+        "refresh": "Refresh models",
         "label": "Модель",
         "search": "Поиск моделей…",
         "useCustom": "Использовать «{query}»",
@@ -542,7 +544,8 @@
       "resolveWindow": "Не удалось определить исходное окно агента",
       "detectCli": "Не удалось обнаружить бэкенды агента",
       "loadDisclosure": "Не удалось загрузить состояние раскрытия",
-      "turnFailed": "Ответ прервался с ошибкой. Ваше сообщение сохранено, его можно отправить снова."
+      "turnFailed": "Ответ прервался с ошибкой. Ваше сообщение сохранено, его можно отправить снова.",
+      "modelRejected": "This model isn't available for your current account. Choose another model from the model menu and try again."
     },
     "actions": {
       "copy": "Скопировать",

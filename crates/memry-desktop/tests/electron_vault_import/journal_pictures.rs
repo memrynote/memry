@@ -161,6 +161,7 @@ async fn key_change_rechecks_the_days_picture_once() {
         http: &http,
         vault_id: "vault-1",
         vault_key: &[0; 32],
+        own_device_id: "device-core",
         signers: &NoSigners,
     };
     let db = open_data(&vault.core().join(DATA_FILE)).unwrap();

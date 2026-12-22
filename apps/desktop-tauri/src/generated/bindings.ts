@@ -90,7 +90,11 @@ export const commands = {
 	 *  share), and whether this vault's transcript is kept on disk.
 	 */
 	agentGetBackendStatuses: () => __TAURI_INVOKE<BackendStatuses>("agent_get_backend_statuses"),
-	/**  `agent:listBackendModels`: the CLI's model picker, answered with or without a vault. */
+	/**
+	 *  `agent:listBackendModels`: live account-aware model catalogue from the installed CLI (cached
+	 *  with single-flight deduplication), falling back to the built-in frontier list when the CLI
+	 *  is absent or offline. Answered with or without an open vault.
+	 */
 	agentListBackendModels: (input: AgentBackendModelListRequest) => __TAURI_INVOKE<AgentBackendModelList>("agent_list_backend_models", { input }),
 	/**
 	 *  `agent:approveTool`: the answer to an approval card. A card that already settled, or that
@@ -1722,6 +1726,8 @@ export const commands = {
 	canvasLiveOpened: (canvasId: string) => __TAURI_INVOKE<CanvasLiveAck>("canvas_live_opened", { canvasId }),
 	/**  `canvas:open-external`: the document in the OS default app. */
 	canvasOpenExternal: (id: string) => __TAURI_INVOKE<null>("canvas_open_external", { id }),
+	/**  `canvas:restore-deleted`: brings back a board deleted with its note for the restored note. */
+	canvasRestoreDeleted: (input: CanvasRestoreDeletedInput) => __TAURI_INVOKE<CanvasSummaryView | null>("canvas_restore_deleted", { input }),
 	/**  `canvas:reveal-in-finder`. */
 	canvasRevealInFinder: (id: string) => __TAURI_INVOKE<null>("canvas_reveal_in_finder", { id }),
 	/**  `canvas:update`. A conflict or a missing canvas fails with Electron's message. */
@@ -1938,9 +1944,10 @@ export type AgentBackendModelList = {
 	models: AgentBackendModelOption[],
 };
 
-/**  `AgentBackendModelListRequestSchema`. */
+/**  `AgentBackendModelListRequestSchema` plus a Tauri-only optional `refresh` cache-bypass flag. */
 export type AgentBackendModelListRequest = {
 	backend: AgentCliBackendId,
+	refresh?: boolean | null,
 };
 
 /**  `AgentBackendModelOptionSchema`. */
@@ -3247,6 +3254,12 @@ export type CanvasListResponse = {
 /**  The `{ ok }` of `canvas:live-opened` and `canvas:live-closed`. */
 export type CanvasLiveAck = {
 	ok: boolean,
+};
+
+/**  `CanvasRestoreDeletedSchema`. */
+export type CanvasRestoreDeletedInput = {
+	canvasId: string,
+	noteId: string,
 };
 
 /**  `CanvasSummary`. */

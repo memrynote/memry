@@ -54,8 +54,10 @@ struct VaultSettingsScope<Content: View>: View {
         do {
             let settings = try vault.settings(store: secureStore)
             let content = try vault.tasks(store: secureStore)
-            let store = SettingsStore(core: settings)
+            let store = SettingsStore(core: settings, vaultId: vault.id())
             store.requestSync = { tasks.scheduleSync() }
+            store.notificationSettingsChanged = { ReminderScheduler.shared.scheduleRefill() }
+            ReminderScheduler.shared.attach(tasks: tasks, settings: store)
             let account = AccountModel(session: model.session, filler: model.filler)
             let billing = StoreKitBilling.shared
             billing.account = model.session.map { SessionBillingAccount(session: $0) }
@@ -78,7 +80,10 @@ struct VaultSettingsScope<Content: View>: View {
             )
             tasks.syncFinished = { succeeded in
                 account.syncFinished(succeeded)
-                Task { await store.refreshIfChanged() }
+                Task {
+                    await store.refreshIfChanged()
+                    ReminderScheduler.shared.scheduleRefill()
+                }
             }
             let madeBrowse = VaultBrowseViewModel(
                 vault: vault, executor: .shared, filler: model.filler, store: secureStore,

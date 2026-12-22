@@ -184,6 +184,10 @@ pub trait ChatBackend: Send + Sync {
 /// The backends by id (`AgentBackendRegistry`). `None` for a backend this build cannot run.
 pub trait ChatBackends: Send + Sync {
     fn get(&self, backend: AgentBackendId) -> Option<Arc<dyn ChatBackend>>;
+
+    /// Called when a turn fails because the CLI rejected the requested model, so the backend
+    /// drops any cached model list for `backend`.
+    fn on_model_rejected(&self, _backend: AgentBackendId) {}
 }
 
 /// How a turn ended.

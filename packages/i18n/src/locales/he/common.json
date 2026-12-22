@@ -439,6 +439,8 @@
       },
       "models": {
         "default": "ברירת מחדל",
+        "providerDefault": "{provider} default",
+        "refresh": "Refresh models",
         "label": "מודל",
         "search": "חיפוש מודלים…",
         "useCustom": "שימוש ב-\"{query}\"",
@@ -542,7 +544,8 @@
       "resolveWindow": "לא ניתן לזהות את חלון המקור של הסוכן",
       "detectCli": "לא ניתן לזהות את מנועי הסוכן הזמינים",
       "loadDisclosure": "לא ניתן לטעון את מצב ההסכמה",
-      "turnFailed": "התשובה נעצרה בשגיאה. ההודעה שלך נשמרה, ואפשר לשלוח אותה שוב."
+      "turnFailed": "התשובה נעצרה בשגיאה. ההודעה שלך נשמרה, ואפשר לשלוח אותה שוב.",
+      "modelRejected": "This model isn't available for your current account. Choose another model from the model menu and try again."
     },
     "actions": {
       "copy": "העתקה",

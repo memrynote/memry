@@ -1358,7 +1358,8 @@
       "agentAuto": "自动",
       "agentError": "无法更改摘要智能体",
       "noAgent": "未找到智能体 ·",
-      "openAgents": "打开智能体"
+      "openAgents": "打开智能体",
+      "openProviders": "Open Providers"
     },
     "imageSearch": {
       "label": "按内容搜索图片",
@@ -1367,6 +1368,8 @@
       "disabled": "图片搜索已停用"
     },
     "unknownError": "未知错误",
+    "showApiKey": "Show API key",
+    "hideApiKey": "Hide API key",
     "voice": {
       "providerDescription": "语音备忘录的语音转文字提供商",
       "memoNameModeDescription": "转录后语音备忘录的命名方式",
@@ -1456,11 +1459,16 @@
       "connectedProvider": "已连接到 {provider}",
       "connectFailed": "无法连接",
       "testFailed": "连接测试失败",
-      "updateFailed": "无法更新设置"
+      "updateFailed": "无法更新设置",
+      "useLocalModel": "Use local model",
+      "useLocalModelApplied": "Inline editing now uses your local model server",
+      "useLocalModelApiKeyHint": "Local endpoint copied — add its API key here if the server requires one"
     },
     "tabs": {
       "models": "模型",
       "agents": "智能体",
+      "providers": "Providers",
+      "onDevice": "On-device",
       "connect": "连接"
     },
     "v2": {
@@ -2563,6 +2571,12 @@
       "title": "智能体权限",
       "subtitle": "为智能体对话选择默认访问权限、确认方式和本地提供商。"
     },
+    "defaultAgent": {
+      "label": "Default agent",
+      "description": "Used for new Agent chats and summarizing long notes.",
+      "auto": "Auto",
+      "saveError": "Failed to update the default agent"
+    },
     "cliAgents": {
       "claude": {
         "label": "Claude Code CLI",
@@ -2675,7 +2689,8 @@
         "hint": "此电脑上的 OpenAI 兼容服务器",
         "notChecked": "未检查",
         "optional": "可选",
-        "fetchModels": "获取模型"
+        "fetchModels": "获取模型",
+        "saveFailed": "Could not save local model settings"
       },
       "alwaysAllowed": {
         "group": "始终允许的工具"

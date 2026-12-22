@@ -1358,7 +1358,8 @@
       "agentAuto": "自動",
       "agentError": "無法變更摘要代理程式",
       "noAgent": "找不到代理程式 ·",
-      "openAgents": "開啟代理程式"
+      "openAgents": "開啟代理程式",
+      "openProviders": "Open Providers"
     },
     "imageSearch": {
       "label": "依內容搜尋圖片",
@@ -1367,6 +1368,8 @@
       "disabled": "已停用圖片搜尋"
     },
     "unknownError": "未知錯誤",
+    "showApiKey": "Show API key",
+    "hideApiKey": "Hide API key",
     "voice": {
       "providerDescription": "語音備忘錄的語音轉文字供應商",
       "memoNameModeDescription": "轉錄後語音備忘錄的命名方式",
@@ -1456,11 +1459,16 @@
       "connectedProvider": "已連線至 {provider}",
       "connectFailed": "連線失敗",
       "testFailed": "連線測試失敗",
-      "updateFailed": "無法更新設定"
+      "updateFailed": "無法更新設定",
+      "useLocalModel": "Use local model",
+      "useLocalModelApplied": "Inline editing now uses your local model server",
+      "useLocalModelApiKeyHint": "Local endpoint copied — add its API key here if the server requires one"
     },
     "tabs": {
       "models": "模型",
       "agents": "代理程式",
+      "providers": "Providers",
+      "onDevice": "On-device",
       "connect": "連結"
     },
     "v2": {
@@ -2563,6 +2571,12 @@
       "title": "代理程式權限",
       "subtitle": "為代理程式對話選擇預設存取權、確認方式與本機供應商。"
     },
+    "defaultAgent": {
+      "label": "Default agent",
+      "description": "Used for new Agent chats and summarizing long notes.",
+      "auto": "Auto",
+      "saveError": "Failed to update the default agent"
+    },
     "cliAgents": {
       "claude": {
         "label": "Claude Code CLI",
@@ -2675,7 +2689,8 @@
         "hint": "這部電腦上的 OpenAI 相容伺服器",
         "notChecked": "尚未檢查",
         "optional": "選填",
-        "fetchModels": "取得模型"
+        "fetchModels": "取得模型",
+        "saveFailed": "Could not save local model settings"
       },
       "alwaysAllowed": {
         "group": "一律允許的工具"

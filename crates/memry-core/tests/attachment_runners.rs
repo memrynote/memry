@@ -251,6 +251,7 @@ impl Server {
             http: &self.http,
             vault_id: VAULT,
             vault_key: &self.vault_key,
+            own_device_id: &self.signers.device_id,
             signers: &self.signers,
         }
     }

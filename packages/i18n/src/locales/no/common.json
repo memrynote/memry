@@ -439,6 +439,8 @@
       },
       "models": {
         "default": "Standard",
+        "providerDefault": "{provider} default",
+        "refresh": "Refresh models",
         "label": "Modell",
         "search": "Søk i modeller …",
         "useCustom": "Bruk «{query}»",
@@ -542,7 +544,8 @@
       "resolveWindow": "Kunne ikke finne agentens kildevindu",
       "detectCli": "Kunne ikke finne agent-CLI-er",
       "loadDisclosure": "Kunne ikke laste inn bekreftelsen din",
-      "turnFailed": "Svaret stoppet med en feil. Meldingen din er beholdt, så du kan sende den på nytt."
+      "turnFailed": "Svaret stoppet med en feil. Meldingen din er beholdt, så du kan sende den på nytt.",
+      "modelRejected": "This model isn't available for your current account. Choose another model from the model menu and try again."
     },
     "actions": {
       "copy": "Kopier",

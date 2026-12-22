@@ -38,7 +38,7 @@ struct InboxInsightsView<Header: View>: View {
             .padding(.bottom, Tokens.Space.screenBlock)
         }
         .background(Tokens.Canvas.background.color)
-        .refreshable { await store.sync() }
+        .pullToQuickOpen()
         .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top > Tokens.Size.minimumHitArea }
             action: { _, collapsed in titleCollapsed = collapsed }
         .accessibilityIdentifier("inbox.insights")

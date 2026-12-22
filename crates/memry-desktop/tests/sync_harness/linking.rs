@@ -11,6 +11,7 @@ use std::time::Duration;
 use memry_core::api::auth::ensure_device_identity;
 use memry_core::api::calendar_provider_sync::CalendarGoogleCalendar;
 use memry_core::api::errors::{ApiError, AuthError, SecureStoreError};
+use memry_core::protocol::linking::LinkingError;
 use memry_core::seams::secure_store::{SecureStore, SecureStoreKey};
 use memry_desktop::account::binding::BindingState;
 use memry_desktop::account::session_events::{self, AccountEvent};
@@ -22,6 +23,7 @@ use memry_desktop::calendar_providers::google::auth::{GoogleAuth, GoogleClientCo
 use memry_desktop::calendar_providers::google_accounts::GoogleAccounts;
 use memry_desktop::calendar_providers::google_sync::{GoogleRunner, GoogleSync};
 use memry_desktop::calendar_providers::provider_auth;
+use memry_desktop::error::map_core;
 use memry_desktop::registry::config::AppConfig;
 use memry_desktop::registry::vaults::VaultRegistry;
 use memry_desktop::seams::secure_store::GenericSecrets;
@@ -29,7 +31,7 @@ use memry_desktop::session::{OpenVault, Session};
 use tokio::sync::{broadcast, mpsc, oneshot};
 use zeroize::Zeroizing;
 
-use super::account::{EMAIL, install, sign_in};
+use super::account::{EMAIL, install, sign_in, sign_in_as};
 use super::{Server, binding, device_key};
 
 const HOME: &str = "0b9f3c8e-5d4a-4c1e-9a7b-2f6e8d1c3a50";
@@ -722,4 +724,41 @@ async fn a_socket_free_qr_issuer_receives_the_scanning_devices_label() {
     );
 
     listener.abort();
+}
+
+/// #6319: a setup-pending desktop signed in to another account is refused at `POST /auth/linking/scan`
+/// with `403 LINKING_ACCOUNT_MISMATCH`, leaves no pending link, and keeps the approver's session
+/// open so the right account can still scan it.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_scan_from_another_account_is_refused_and_keeps_the_session_open() {
+    let mut server = Server::start();
+    let (_a_dir, a, _a_store) = approver(&mut server, &[HOME]).await;
+    let (_other_dir, other) = install(&server, device_key::without_device_key());
+    let verified = sign_in_as(&mut server, &other, "other-harness@example.com").await;
+    assert!(verified.needs_setup, "{verified:?}");
+    let (_b_dir, b, _b_store, _b_session) = new_device(&mut server, false).await;
+
+    let qr = a.generate_linking_qr().await.expect("a code");
+    let refused = other.link_via_qr(qr.qr_data.clone()).await.unwrap_err();
+    assert!(
+        matches!(
+            refused,
+            AccountError::Linking(LinkingError::Api {
+                source: ApiError::Status {
+                    status: 403,
+                    ref code,
+                    ..
+                }
+            }) if code.as_deref() == Some("LINKING_ACCOUNT_MISMATCH")
+        ),
+        "{refused:?}"
+    );
+    assert_eq!(map_core(&refused).code, "linking_account_mismatch");
+
+    // The session stays pending for the right account.
+    let scanned = b
+        .link_via_qr(qr.qr_data)
+        .await
+        .expect("the right account still scans the same code");
+    assert_eq!(scanned.session_id, qr.session_id);
 }

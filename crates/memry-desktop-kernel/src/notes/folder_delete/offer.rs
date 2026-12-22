@@ -245,6 +245,9 @@ impl NotesService {
             }
         }
 
+        for (note_id, _) in &gone {
+            self.tier.on_note_deleting(open, note_id);
+        }
         let retained_path = match plan.confirm(open) {
             Ok(path) => path,
             Err(FolderRecoveryError::Refused(error)) => return Err(error),
@@ -285,6 +288,10 @@ impl NotesService {
                 path: at.clone(),
                 source: ChangeSource::App,
             });
+        }
+        drop(lane);
+        for (note_id, _) in &gone {
+            self.tier.on_note_deleted(open, note_id);
         }
         Ok(FolderRecoveryOutcome::Moved {
             path: retained_display,

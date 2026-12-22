@@ -39,6 +39,7 @@ use serde_json::{Map, Value, json};
 use crate::api::errors::StorageError;
 use crate::storage::nested_tx;
 
+pub(crate) use store::record_peer_delete_asset_release;
 pub use store::{
     CanvasCopy, CanvasEdit, Saved, SyncHold, Updated, create, delete, duplicate, get, list, new_id,
     sync_hold, update, update_canonical,
@@ -182,6 +183,21 @@ pub fn set_scene_expecting(
     Ok(SceneWrite::Written(saved.canvas))
 }
 
+/// Tombstones and queues every live canvas the note owns, conflict copies
+/// included, inside the caller's transaction (#6668): a deleted note takes its
+/// whiteboards with it.
+pub(crate) fn delete_owned_in(
+    tx: &Connection,
+    owner_note_id: &str,
+    device_id: &str,
+    now_ms: i64,
+) -> Result<(), StorageError> {
+    for canvas in list_owned_by(tx, owner_note_id)? {
+        store::tombstone_in(tx, &canvas.id, device_id, now_ms)?;
+    }
+    Ok(())
+}
+
 /// Every live canvas whose `ownerNoteId` is `owner_note_id`, the note's own
 /// whiteboard and any "(conflict copy)" a pull made of it ([`merge`] gives the
 /// copy the same owner), ordered by id.
@@ -213,5 +229,7 @@ pub fn list_owned_by(conn: &Connection, owner_note_id: &str) -> Result<Vec<Canva
 
 #[cfg(test)]
 mod cas_tests;
+#[cfg(test)]
+mod delete_tests;
 #[cfg(test)]
 mod tests;

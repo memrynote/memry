@@ -71,6 +71,7 @@ vi.mock(
 )
 
 import { SettingsModalProvider } from '@/contexts/settings-modal-context'
+import { persistAgentModelPreference } from '../agent-model-preference'
 import { Composer, type ComposerHandle } from '../composer'
 
 const mockSendTurn = vi.fn()
@@ -202,14 +203,14 @@ describe('Composer', () => {
       models:
         backend === 'claude_cli'
           ? [
+              { id: 'fable', label: 'Fable' },
+              { id: 'opus', label: 'Opus' },
               { id: 'sonnet', label: 'Sonnet' },
-              { id: 'haiku', label: 'Haiku' },
-              { id: 'opus', label: 'Opus' }
+              { id: 'haiku', label: 'Haiku' }
             ]
           : [
-              { id: 'gpt-5.4', label: 'GPT-5.4' },
-              { id: 'gpt-5.5', label: 'GPT-5.5' },
-              { id: 'gpt-5.4-mini', label: 'GPT-5.4 Mini' }
+              { id: 'gpt-6.3-astra', label: 'GPT-6.3-Astra' },
+              { id: 'gpt-6.2-sol', label: 'GPT-6.2-Sol' }
             ]
     }))
     localProvider.agentGetPreferences.mockResolvedValue({
@@ -566,7 +567,7 @@ describe('Composer', () => {
     expect(
       screen.getAllByRole('menuitem', { name: 'Not detected — set up in Settings…' })
     ).toHaveLength(2)
-    expect(screen.queryByRole('menuitem', { name: 'GPT-5.5' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('menuitem', { name: 'GPT-6.3-Astra' })).not.toBeInTheDocument()
   })
 
   it('names the real cause when the agent runtime, not the CLI, is unavailable', async () => {
@@ -610,7 +611,7 @@ describe('Composer', () => {
     renderComposer('conversation-1')
 
     await openModelSubmenu()
-    fireEvent.click(await screen.findByRole('menuitem', { name: 'GPT-5.5' }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'GPT-6.3-Astra' }))
 
     await setPromptText('create a task')
     await submitPrompt()
@@ -620,7 +621,7 @@ describe('Composer', () => {
       sourceWindowId: 'window-1',
       text: 'create a task',
       attachments: [],
-      backendOptions: { backend: 'codex_cli', reasoningEffort: 'medium', model: 'gpt-5.5' }
+      backendOptions: { backend: 'codex_cli', reasoningEffort: 'medium', model: 'gpt-6.3-astra' }
     })
   })
 
@@ -628,9 +629,9 @@ describe('Composer', () => {
     renderComposer('conversation-1')
 
     await openModelSubmenu()
-    fireEvent.click(await screen.findByRole('menuitem', { name: 'GPT-5.5' }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'GPT-6.3-Astra' }))
     await waitFor(() =>
-      expect(screen.getByTestId('agent-model-trigger')).toHaveTextContent('GPT-5.5 · Medium')
+      expect(screen.getByTestId('agent-model-trigger')).toHaveTextContent('GPT-6.3-Astra · Medium')
     )
 
     await openSettingsMenu()
@@ -647,7 +648,7 @@ describe('Composer', () => {
     renderComposer('conversation-1')
 
     await openModelSubmenu()
-    fireEvent.click(await screen.findByRole('menuitem', { name: 'GPT-5.5' }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'GPT-6.3-Astra' }))
     await openSettingsMenu()
     openSubmenu(screen.getByRole('menuitem', { name: /^effort/i }))
     fireEvent.click(await screen.findByRole('menuitem', { name: 'High' }))
@@ -661,7 +662,7 @@ describe('Composer', () => {
       sourceWindowId: 'window-1',
       text: 'create a task',
       attachments: [],
-      backendOptions: { backend: 'codex_cli', reasoningEffort: 'high', model: 'gpt-5.5' }
+      backendOptions: { backend: 'codex_cli', reasoningEffort: 'high', model: 'gpt-6.3-astra' }
     })
   })
 
@@ -714,35 +715,14 @@ describe('Composer', () => {
     })
   })
 
-  it('uses the highest suggested Codex model when none was ever picked', async () => {
+  it('omits --model when Codex has no explicit model pick so the CLI uses the account default (#7369)', async () => {
     localStorage.setItem(
       'memry:agent-model-preference',
       JSON.stringify({ provider: 'codex_cli', models: {} })
     )
-    localProvider.agentListBackendModels.mockImplementation(async ({ backend }) => ({
-      backend,
-      supportsCustomModel: true,
-      models:
-        backend === 'codex_cli'
-          ? [
-              { id: 'gpt-5.4', label: 'GPT-5.4' },
-              { id: 'gpt-5.6', label: 'GPT-5.6' },
-              { id: 'gpt-5.5', label: 'GPT-5.5' }
-            ]
-          : [
-              { id: 'sonnet', label: 'Sonnet' },
-              { id: 'haiku', label: 'Haiku' },
-              { id: 'opus', label: 'Opus' }
-            ]
-    }))
     renderComposer('conversation-1')
 
-    // Opening the menu loads the Codex catalogue, which the default derives from.
-    await openSettingsMenu()
-    closeMenus()
-    await waitFor(() =>
-      expect(screen.getByTestId('agent-model-trigger')).toHaveTextContent('GPT-5.6 · Medium')
-    )
+    expect(screen.getByTestId('agent-model-trigger')).toHaveTextContent('Codex default · Medium')
 
     await setPromptText('create a task')
     await submitPrompt()
@@ -752,8 +732,74 @@ describe('Composer', () => {
       sourceWindowId: 'window-1',
       text: 'create a task',
       attachments: [],
-      backendOptions: { backend: 'codex_cli', reasoningEffort: 'medium', model: 'gpt-5.6' }
+      backendOptions: { backend: 'codex_cli', reasoningEffort: 'medium' }
     })
+  })
+
+  it('lets the user switch back to Codex default and refresh the live model list', async () => {
+    renderComposer('conversation-1')
+
+    await openModelSubmenu()
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Codex default' }))
+
+    await waitFor(() =>
+      expect(screen.getByTestId('agent-model-trigger')).toHaveTextContent('Codex default · Medium')
+    )
+
+    await openModelSubmenu()
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh models' }))
+    await waitFor(() =>
+      expect(localProvider.agentListBackendModels).toHaveBeenCalledWith({
+        backend: 'codex_cli',
+        refresh: true
+      })
+    )
+    closeMenus()
+
+    await setPromptText('use account default')
+    await submitPrompt()
+
+    expect(mockSendTurn).toHaveBeenCalledWith({
+      conversationId: 'conversation-1',
+      sourceWindowId: 'window-1',
+      text: 'use account default',
+      attachments: [],
+      backendOptions: { backend: 'codex_cli', reasoningEffort: 'medium' }
+    })
+  })
+
+  it('guides the user to pick another model when a model-rejection error reaches the composer (#7369)', () => {
+    mockUseAgentOptional.mockReturnValue({
+      state: {
+        inFlight: {},
+        conversations: {},
+        backendStatuses: readyBackendStatuses,
+        error: "The 'gpt-5.5' model is not supported when using Codex with a ChatGPT account."
+      },
+      createConversation: mockCreateConversation,
+      sendTurn: mockSendTurn,
+      cancelTurn: mockCancelTurn
+    })
+    renderComposer('conversation-1')
+
+    const alert = screen.getByRole('alert')
+    expect(alert).toHaveTextContent(
+      "This model isn't available for your current account. Choose another model from the model menu and try again."
+    )
+    expect(alert).toHaveTextContent('gpt-5.5')
+  })
+
+  it('syncs an open empty composer when Default agent changes in Settings', async () => {
+    renderComposer(null)
+    expect(screen.getByTestId('agent-model-trigger')).toHaveTextContent('Opus · Extra High')
+
+    act(() => {
+      persistAgentModelPreference({ provider: 'codex_cli', models: {} })
+    })
+
+    await waitFor(() =>
+      expect(screen.getByTestId('agent-model-trigger')).toHaveTextContent('Codex default · Medium')
+    )
   })
 
   it('lists configured local models and passes the pick with the prompt', async () => {

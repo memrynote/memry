@@ -439,6 +439,8 @@
       },
       "models": {
         "default": "Domyślny",
+        "providerDefault": "{provider} default",
+        "refresh": "Refresh models",
         "label": "Model",
         "search": "Szukaj modeli…",
         "useCustom": "Użyj „{query}”",
@@ -542,7 +544,8 @@
       "resolveWindow": "Nie udało się ustalić okna źródłowego agenta",
       "detectCli": "Nie udało się wykryć backendów agenta",
       "loadDisclosure": "Nie udało się załadować potwierdzenia włączenia agenta",
-      "turnFailed": "Odpowiedź zatrzymała się z błędem. Twoja wiadomość została zachowana, więc możesz wysłać ją ponownie."
+      "turnFailed": "Odpowiedź zatrzymała się z błędem. Twoja wiadomość została zachowana, więc możesz wysłać ją ponownie.",
+      "modelRejected": "This model isn't available for your current account. Choose another model from the model menu and try again."
     },
     "actions": {
       "copy": "Kopiuj",

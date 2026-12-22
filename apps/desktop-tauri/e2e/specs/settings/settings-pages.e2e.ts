@@ -26,9 +26,10 @@ const CASES: PageCase[] = [
   { nav: 'Modules', drillIn: 'Configure Journal', headings: ['Journal'] },
   { nav: 'Modules', drillIn: 'Configure Tasks', headings: ['Tasks'] },
   { nav: 'Modules', drillIn: 'Configure Inbox', headings: ['Inbox'] },
-  // AI is on by default on Tauri, so the tabs render. Agents and Connect embed the agent-providers,
-  // agent-mcp and command-line sections, which show group headings instead of a page header.
-  { nav: 'AI & Agents', tab: 'Agents', headings: ['AI Assistant', 'Permissions'] },
+  // AI is on by default on Tauri, so the tabs render. Providers, On-device and Connect embed the
+  // agent-providers, inline-ai, on-device/voice, agent-mcp and command-line sections.
+  { nav: 'AI & Agents', tab: 'Providers', headings: ['AI Assistant', 'Permissions'] },
+  { nav: 'AI & Agents', tab: 'On-device', headings: ['AI Assistant', 'On-device models'] },
   { nav: 'AI & Agents', tab: 'Connect', headings: ['AI Assistant', 'Agent MCP', 'Command Line'] },
   { nav: 'Tags & Properties', headings: ['Tags', 'Properties'] },
   { nav: 'Vault & Data', headings: ['Vault'] },

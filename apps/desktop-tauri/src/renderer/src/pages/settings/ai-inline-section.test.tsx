@@ -139,9 +139,8 @@ describe('AIInlineSettings', () => {
     await new Promise((resolve) => setTimeout(resolve, 0))
     expect(commands.aiInlineGetSettings).toHaveBeenCalledTimes(2)
     expect(toast.error).not.toHaveBeenCalled()
-    // One catalogue probe per mount (the defaults are Ollama); a load that went on after the
-    // unmount would probe a third time.
-    expect(commands.aiInlineListModels).toHaveBeenCalledTimes(2)
+    // Probes wait until settings finish loading, so an unmounted screen never fires one.
+    expect(commands.aiInlineListModels).not.toHaveBeenCalled()
   })
 
   it('probes Ollama on open and shows it connected when it answers', async () => {
@@ -167,7 +166,7 @@ describe('AIInlineSettings', () => {
     await waitFor(() =>
       expect(commands.aiInlineSetSettings).toHaveBeenCalledWith({
         provider: 'anthropic',
-        model: 'claude-sonnet-5-5',
+        model: 'claude-sonnet-5-6',
         baseUrl: ''
       })
     )
@@ -426,5 +425,55 @@ describe('AIInlineSettings', () => {
 
     await waitFor(() => expect(toast.error).toHaveBeenCalled())
     expect(input).toHaveProperty('value', MASKED)
+  })
+
+  it('fetches live chat models for cloud providers after Test without probing on locked mount', async () => {
+    commands.aiInlineListModels.mockResolvedValue([
+      'gpt-6.3-astra',
+      'text-embedding-3-large',
+      'gpt-6.2-sol'
+    ])
+    commands.aiInlineTestConnection.mockResolvedValue({ ok: true, detail: null })
+    render(<AIInlineSettings />)
+
+    await screen.findByRole('button', { name: 'Test' })
+    expect(commands.aiInlineListModels).not.toHaveBeenCalled()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Test' }))
+
+    expect(await screen.findByRole('button', { name: 'gpt-6.3-astra' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'gpt-6.2-sol' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'text-embedding-3-large' })).toBeNull()
+  })
+
+  it('offers one-click reuse of a configured local agent model server', async () => {
+    commands.aiInlineSetSettings.mockImplementation(async (updates: Partial<InlineAiSettings>) => ({
+      ...openai,
+      ...updates
+    }))
+    render(
+      <AIInlineSettings
+        localProvider={{
+          preset: 'ollama',
+          baseUrl: 'http://localhost:11434/v1',
+          model: 'qwen3.5',
+          apiKeyConfigured: false,
+          allowNonLoopback: false,
+          thinking: 'default'
+        }}
+      />
+    )
+
+    const reuseButton = await screen.findByRole('button', { name: 'Use local model' })
+    await userEvent.click(reuseButton)
+
+    await waitFor(() =>
+      expect(commands.aiInlineSetSettings).toHaveBeenCalledWith({
+        provider: 'ollama',
+        baseUrl: 'http://localhost:11434/v1',
+        model: 'qwen3.5'
+      })
+    )
+    expect(toast.success).toHaveBeenCalledWith('Inline editing now uses your local model server')
   })
 })

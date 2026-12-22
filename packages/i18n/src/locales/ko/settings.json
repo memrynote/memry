@@ -1358,7 +1358,8 @@
       "agentAuto": "자동",
       "agentError": "요약 에이전트를 변경하지 못했습니다",
       "noAgent": "에이전트를 찾을 수 없음 ·",
-      "openAgents": "에이전트 열기"
+      "openAgents": "에이전트 열기",
+      "openProviders": "Open Providers"
     },
     "imageSearch": {
       "label": "내용으로 이미지 검색",
@@ -1367,6 +1368,8 @@
       "disabled": "이미지 검색을 껐습니다"
     },
     "unknownError": "알 수 없는 오류",
+    "showApiKey": "Show API key",
+    "hideApiKey": "Hide API key",
     "voice": {
       "providerDescription": "음성 메모의 음성 인식 제공자",
       "memoNameModeDescription": "변환 후 음성 메모의 이름을 지정하는 방식",
@@ -1456,11 +1459,16 @@
       "connectedProvider": "{provider}에 연결됨",
       "connectFailed": "연결하지 못했습니다.",
       "testFailed": "연결 테스트 실패",
-      "updateFailed": "설정을 업데이트하지 못했습니다."
+      "updateFailed": "설정을 업데이트하지 못했습니다.",
+      "useLocalModel": "Use local model",
+      "useLocalModelApplied": "Inline editing now uses your local model server",
+      "useLocalModelApiKeyHint": "Local endpoint copied — add its API key here if the server requires one"
     },
     "tabs": {
       "models": "모델",
       "agents": "에이전트",
+      "providers": "Providers",
+      "onDevice": "On-device",
       "connect": "연결"
     },
     "v2": {
@@ -2563,6 +2571,12 @@
       "title": "에이전트 권한",
       "subtitle": "에이전트 채팅의 기본 액세스, 확인 방식, 로컬 제공자를 선택하세요."
     },
+    "defaultAgent": {
+      "label": "Default agent",
+      "description": "Used for new Agent chats and summarizing long notes.",
+      "auto": "Auto",
+      "saveError": "Failed to update the default agent"
+    },
     "cliAgents": {
       "claude": {
         "label": "Claude Code CLI",
@@ -2675,7 +2689,8 @@
         "hint": "이 컴퓨터의 OpenAI 호환 서버",
         "notChecked": "확인 안 됨",
         "optional": "선택 사항",
-        "fetchModels": "모델 불러오기"
+        "fetchModels": "모델 불러오기",
+        "saveFailed": "Could not save local model settings"
       },
       "alwaysAllowed": {
         "group": "항상 허용된 도구"

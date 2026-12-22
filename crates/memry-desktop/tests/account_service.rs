@@ -620,6 +620,59 @@ async fn each_refused_scan_has_its_own_code() {
     }
 }
 
+/// #6319: a setup-pending desktop sends its setup token on `POST /auth/linking/scan`, leaves
+/// nothing pending on refusal, and maps a `401` rejection to `SetupSessionExpired` so the shell
+/// shows the sign-in-again copy.
+#[tokio::test]
+async fn a_linking_scan_carries_the_setup_token_and_maps_refusals() {
+    let f = fixture(Keychain::default());
+    f.verify(json!({ "needsSetup": false })).await.unwrap();
+    let expires_at = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs()
+        + 300;
+    let qr = json!({
+        "sessionId": "2b2ad7c7-c177-4c89-bae7-8d01ec853224",
+        "ephemeralPublicKey": BASE64.encode([9u8; 32]),
+        "linkingSecret": BASE64.encode([5u8; 32]),
+        "expiresAt": expires_at,
+    })
+    .to_string();
+
+    // Another account's code is refused with `linking_account_mismatch`, and the setup token rode
+    // on the scan request.
+    f.script.answer(
+        403,
+        json!({ "error": { "code": "LINKING_ACCOUNT_MISMATCH", "message": "different account" } }),
+    );
+    let refused = f.service.link_via_qr(qr.clone()).await.unwrap_err();
+    assert_eq!(map_core(&refused).code, "linking_account_mismatch");
+    let scan_bearer = f
+        .script
+        .bearers
+        .lock()
+        .unwrap()
+        .iter()
+        .rev()
+        .find(|(path, _)| path == "/auth/linking/scan")
+        .and_then(|(_, auth)| auth.clone());
+    assert_eq!(scan_bearer, Some(format!("Bearer {}", setup_token())));
+
+    // A setup token that lapsed inside the safety margin is refused with 401 and surfaced as
+    // `SetupSessionExpired` (`setup_session_expired`) so the shell asks the user to sign in again.
+    f.script.answer(
+        401,
+        json!({ "error": { "code": "AUTH_TOKEN_EXPIRED", "message": "Setup token has expired" } }),
+    );
+    let expired = f.service.link_via_qr(qr).await.unwrap_err();
+    assert!(
+        matches!(expired, AccountError::SetupSessionExpired),
+        "{expired:?}"
+    );
+    assert_eq!(map_core(&expired).code, "setup_session_expired");
+}
+
 /// The scan's refusal copy tells the user to show a new code on the other device, so the device
 /// that showed the code keeps the plain refusal.
 #[tokio::test]

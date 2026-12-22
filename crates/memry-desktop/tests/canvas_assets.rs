@@ -243,6 +243,18 @@ fn a_deleted_canvas_past_its_grace_is_no_dedup_source() {
         w.upload(&target, "f9", PNG),
         Err(AssetError::UploadUnavailable)
     ));
+    // A peer-canvas release record inside its grace period is still never a source (#6721).
+    w.data_db()
+        .execute(
+            "INSERT INTO deleted_asset_releases (item_type, item_id, deleted_at)
+             VALUES ('peer-canvas', ?1, ?2)",
+            params![source, NOW + 5],
+        )
+        .unwrap();
+    assert!(matches!(
+        w.upload(&target, "f9", PNG),
+        Err(AssetError::UploadUnavailable)
+    ));
     // This device's own delete, released inside the grace period, still is.
     w.data_db()
         .execute(

@@ -41,7 +41,10 @@ final class CalendarEventKitStore {
 
     /// Stored so views observe it; the defaults key keeps it across launches.
     var isEnabled: Bool {
-        didSet { defaults.set(isEnabled, forKey: Self.enabledKey) }
+        didSet {
+            defaults.set(isEnabled, forKey: Self.enabledKey)
+            ReminderScheduler.shared.scheduleRefill()
+        }
     }
 
     var statusText: String {
@@ -99,6 +102,7 @@ final class CalendarEventKitStore {
         saved[id] = on
         defaults.set(saved, forKey: Self.calendarsKey)
         if let index = calendars.firstIndex(where: { $0.id == id }) { calendars[index].isOn = on }
+        ReminderScheduler.shared.scheduleRefill()
     }
 
     /// The window's events from the enabled calendars, as projection items.
@@ -110,11 +114,11 @@ final class CalendarEventKitStore {
         guard !enabled.isEmpty else { return [] }
         let predicate = store.predicateForEvents(withStart: from, end: to, calendars: enabled)
         return store.events(matching: predicate).map { event in
-            let id = "eventkit:\(event.calendarItemIdentifier):\(Int(event.startDate.timeIntervalSince1970))"
+            let id = Self.itemId(event)
             events[id] = record(event, id: id)
             let color = event.calendar.cgColor.flatMap(Self.hex)
             return CalendarItem(
-                projectionId: "external_event:\(id)",
+                projectionId: CalendarLink.externalEventProjectionId(id),
                 sourceType: "external_event",
                 sourceId: id,
                 title: event.title ?? "",
@@ -133,6 +137,52 @@ final class CalendarEventKitStore {
                 noteId: nil, anchorId: nil, isTriggered: nil
             )
         }
+    }
+
+    /// Popup alerts through the scheduling horizon, including elapsed alarms of live events.
+    func activeAlerts(now: Date, horizonMs: Int64) -> [UpcomingCalendarAlert] {
+        guard access == .allowed, isEnabled, horizonMs > 0 else { return [] }
+        let enabled = store.calendars(for: .event).filter { calendar in
+            calendars.first { $0.id == calendar.calendarIdentifier }?.isOn ?? true
+        }
+        guard !enabled.isEmpty else { return [] }
+        let nowMs = Int64((now.timeIntervalSince1970 * 1000).rounded(.down))
+        let horizonEndMs = nowMs &+ horizonMs
+        let maxLeadSec = TimeInterval(CalendarEventRemindersValue.maxMinutes * 60)
+        let fetchEnd = now.addingTimeInterval(TimeInterval(horizonMs) / 1000 + maxLeadSec)
+        let predicate = store.predicateForEvents(withStart: now, end: fetchEnd, calendars: enabled)
+        var seen = Set<String>()
+        var alerts: [UpcomingCalendarAlert] = []
+        for event in store.events(matching: predicate) where event.status != .canceled {
+            let startMs = Int64((event.startDate.timeIntervalSince1970 * 1000).rounded(.down))
+            let eventEnd = Int64((event.endDate.timeIntervalSince1970 * 1000).rounded(.down))
+            let endMs = eventEnd > startMs ? eventEnd : startMs + 15 * 60_000
+            guard endMs > nowMs else { continue }
+            let id = Self.itemId(event)
+            let minutesSet = Set((event.alarms ?? []).compactMap { alarm -> UInt32? in
+                guard alarm.absoluteDate == nil else { return nil }
+                let mins = (-alarm.relativeOffset / 60).rounded()
+                guard (0 ... Double(CalendarEventRemindersValue.maxMinutes)).contains(mins) else { return nil }
+                return UInt32(mins)
+            })
+            for minutes in minutesSet.sorted() {
+                let fireAtMs = startMs - Int64(minutes) * 60_000
+                guard fireAtMs <= horizonEndMs else { continue }
+                let alertId = "external_event:\(id):\(startMs):\(minutes)"
+                guard seen.insert(alertId).inserted else { continue }
+                alerts.append(UpcomingCalendarAlert(
+                    alertId: alertId, sourceType: "external_event", eventId: id,
+                    title: event.title ?? "", startAt: CalendarDates.iso(event.startDate),
+                    startAtMs: startMs, endAtMs: endMs, fireAtMs: fireAtMs,
+                    isAllDay: event.isAllDay, minutesBefore: minutes
+                ))
+            }
+        }
+        return alerts
+    }
+
+    private static func itemId(_ event: EKEvent) -> String {
+        "eventkit:\(event.calendarItemIdentifier):\(Int(event.startDate.timeIntervalSince1970))"
     }
 
     func record(_ id: String) -> CalendarExternalEventRecord? { events[id] }

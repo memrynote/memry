@@ -17,15 +17,6 @@
       "argv": ["--json", "agent", "models"]
     },
     {
-      "argv": ["--json", "agent", "models", "claude_cli"]
-    },
-    {
-      "argv": ["agent", "models", "--backend", "codex_cli"]
-    },
-    {
-      "argv": ["--json", "agent", "models", "--backend", "antigravity_cli"]
-    },
-    {
       "argv": ["--json", "agent", "models", "bogus"]
     },
     {

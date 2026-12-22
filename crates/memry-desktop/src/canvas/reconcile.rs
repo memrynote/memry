@@ -112,6 +112,9 @@ impl CanvasService {
         }
         // Before any path is read: an adopted canvas or folder stores its on-disk spelling.
         canonicalize_canvas_folder_dirs(&self.vault);
+        // Prune expired stashed whiteboards and finish any interrupted note-delete stashes
+        // before releasing paths (#6668).
+        self.sweep_note_canvas_stash(now_ms);
         self.write(|conn| release_removed_paths(conn, &self.vault))?;
 
         let mut known: HashSet<String> = self
@@ -161,6 +164,11 @@ impl CanvasService {
         }
         self.replay_missed_removals(now_ms, &mut done)?;
         self.reconcile_folders(now_ms, &mut done)?;
+        // After reconcile, which may repoint documents that moved outside the app. A note whose
+        // removal a crash cut short takes its whiteboards with it now (#6703).
+        if !cancelled() {
+            done.removed += self.resume_note_canvas_removals(now_ms).len();
+        }
         Ok(done)
     }
 

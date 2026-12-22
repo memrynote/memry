@@ -195,7 +195,7 @@ pub(super) fn descriptors_for_scene(
 
 /// `extractSceneFileRefs` + `contentHashFromRef`: the content hash of each `files` entry whose
 /// `dataURL` is a canvas-asset `memry-file://` ref.
-fn shown_hashes(scene: &serde_json::Map<String, Value>) -> HashSet<String> {
+pub(super) fn shown_hashes(scene: &serde_json::Map<String, Value>) -> HashSet<String> {
     let Some(Value::Object(files)) = scene.get("files") else {
         return HashSet::new();
     };
@@ -230,8 +230,13 @@ pub(super) fn rows(
         .map_err(failed)
 }
 
-/// `findAssetByContentHash`: a row whose chunks no release can have freed, that of a live
-/// canvas or of one this device deleted that is still in its grace period.
+/// `findAssetByContentHash`: a row whose chunks no release can have freed (#3015):
+/// - a live canvas, or
+/// - a canvas THIS device deleted whose `canvas` release is still pending inside the grace period.
+///
+/// A delete applied from a peer (a `peer-canvas` record, #6721) is never a source: there
+/// `canvases.deleted_at` is the apply time, not the deleter's, so the deleting device may already
+/// have freed those chunks.
 fn dedup_source(
     conn: &Connection,
     vault_id: &str,

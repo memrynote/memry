@@ -161,6 +161,10 @@ impl AppSettings {
         }
     }
 
+    pub(crate) fn with_device_id(db: Db, device_id: String) -> Self {
+        Self { db, device_id }
+    }
+
     /// One group: defaults, then the local blob, then the synced fields.
     pub fn get_group(&self, group: &str) -> Result<GroupRead, StorageError> {
         let spec = group_of(group)?;

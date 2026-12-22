@@ -24,6 +24,11 @@ struct SearchFilterMenu: View {
     var body: some View {
         Menu {
             Section {
+                Picker("Search in", selection: scope) {
+                    ForEach(SearchScope.allCases, id: \.self) { Text($0.title).tag($0) }
+                }
+            }
+            Section {
                 ForEach(SearchDatePreset.allCases, id: \.self) { preset in
                     Toggle(preset.title, isOn: picked(filters.date == preset) { $0.toggle(preset) })
                 }
@@ -53,6 +58,14 @@ struct SearchFilterMenu: View {
         .accessibilityValue(filters.isNarrowed ? SearchFilterCopy.on : SearchFilterCopy.off)
         .accessibilityIdentifier("search.filter")
         .task { await loadTags() }
+    }
+
+    private var scope: Binding<SearchScope> {
+        Binding(get: { filters.scope }, set: { scope in
+            var next = filters
+            next.scope = scope
+            apply(next)
+        })
     }
 
     /// A checkmark item bound to one choice, written back through ``apply``.
