@@ -1358,7 +1358,8 @@
       "agentAuto": "Auto",
       "agentError": "Hindi nabago ang agent ng buod",
       "noAgent": "Walang nahanap na agent ·",
-      "openAgents": "Buksan ang Mga Agent"
+      "openAgents": "Buksan ang Mga Agent",
+      "openProviders": "Open Providers"
     },
     "imageSearch": {
       "label": "Maghanap ng mga larawan ayon sa nilalaman",
@@ -1367,6 +1368,8 @@
       "disabled": "Naka-off ang paghahanap ng larawan"
     },
     "unknownError": "Hindi kilalang error",
+    "showApiKey": "Show API key",
+    "hideApiKey": "Hide API key",
     "voice": {
       "providerDescription": "Provider ng speech-to-text para sa mga voice memo",
       "memoNameModeDescription": "Kung paano pinapangalanan ang mga voice memo pagkatapos ng transkripsyon",
@@ -1456,11 +1459,16 @@
       "connectedProvider": "Nakakonekta sa {provider}",
       "connectFailed": "Hindi makakonekta",
       "testFailed": "Nabigo ang pagsubok sa koneksyon",
-      "updateFailed": "Hindi ma-update ang setting"
+      "updateFailed": "Hindi ma-update ang setting",
+      "useLocalModel": "Use local model",
+      "useLocalModelApplied": "Inline editing now uses your local model server",
+      "useLocalModelApiKeyHint": "Local endpoint copied — add its API key here if the server requires one"
     },
     "tabs": {
       "models": "Mga modelo",
       "agents": "Mga agent",
+      "providers": "Providers",
+      "onDevice": "On-device",
       "connect": "Pagkonekta"
     },
     "v2": {
@@ -2563,6 +2571,12 @@
       "title": "Mga pahintulot ng agent",
       "subtitle": "Piliin ang default na access, mga kumpirmasyon, at mga lokal na provider para sa Agent Chat."
     },
+    "defaultAgent": {
+      "label": "Default agent",
+      "description": "Used for new Agent chats and summarizing long notes.",
+      "auto": "Auto",
+      "saveError": "Failed to update the default agent"
+    },
     "cliAgents": {
       "claude": {
         "label": "Claude Code CLI",
@@ -2675,7 +2689,8 @@
         "hint": "Server na tugma sa OpenAI sa computer na ito",
         "notChecked": "Hindi pa nasusuri",
         "optional": "Opsyonal",
-        "fetchModels": "Kunin ang mga modelo"
+        "fetchModels": "Kunin ang mga modelo",
+        "saveFailed": "Could not save local model settings"
       },
       "alwaysAllowed": {
         "group": "Mga tool na laging pinapayagan"

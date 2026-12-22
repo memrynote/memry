@@ -439,6 +439,8 @@
       },
       "models": {
         "default": "기본값",
+        "providerDefault": "{provider} default",
+        "refresh": "Refresh models",
         "label": "모델",
         "search": "모델 검색…",
         "useCustom": "“{query}” 사용",
@@ -542,7 +544,8 @@
       "resolveWindow": "에이전트 소스 창을 확인하지 못했습니다.",
       "detectCli": "에이전트 백엔드를 감지하지 못했습니다.",
       "loadDisclosure": "안내 동의 상태를 불러오지 못했습니다.",
-      "turnFailed": "오류로 답변이 중단되었습니다. 메시지는 그대로 남아 있으니 다시 보낼 수 있습니다."
+      "turnFailed": "오류로 답변이 중단되었습니다. 메시지는 그대로 남아 있으니 다시 보낼 수 있습니다.",
+      "modelRejected": "This model isn't available for your current account. Choose another model from the model menu and try again."
     },
     "actions": {
       "copy": "복사",

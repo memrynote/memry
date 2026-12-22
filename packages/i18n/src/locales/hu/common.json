@@ -439,6 +439,8 @@
       },
       "models": {
         "default": "Alapértelmezett",
+        "providerDefault": "{provider} default",
+        "refresh": "Refresh models",
         "label": "Modell",
         "search": "Modellek keresése…",
         "useCustom": "„{query}” használata",
@@ -542,7 +544,8 @@
       "resolveWindow": "Nem sikerült azonosítani az ügynök forrásablakát",
       "detectCli": "Nem sikerült észlelni az ügynökök háttérrendszereit",
       "loadDisclosure": "Nem sikerült betölteni a tájékoztató elfogadási állapotát",
-      "turnFailed": "A válasz hibával leállt. Az üzenete megmaradt, így újra elküldheti."
+      "turnFailed": "A válasz hibával leállt. Az üzenete megmaradt, így újra elküldheti.",
+      "modelRejected": "This model isn't available for your current account. Choose another model from the model menu and try again."
     },
     "actions": {
       "copy": "Másolás",

@@ -439,6 +439,8 @@
       },
       "models": {
         "default": "Implicit",
+        "providerDefault": "{provider} default",
+        "refresh": "Refresh models",
         "label": "Model",
         "search": "Caută modele…",
         "useCustom": "Folosește „{query}”",
@@ -542,7 +544,8 @@
       "resolveWindow": "Nu s-a putut identifica fereastra sursă a agentului",
       "detectCli": "Nu s-au putut detecta backend-urile agentului",
       "loadDisclosure": "Nu s-a putut încărca starea acordului",
-      "turnFailed": "Răspunsul s-a oprit cu o eroare. Mesajul tău este păstrat, deci îl poți trimite din nou."
+      "turnFailed": "Răspunsul s-a oprit cu o eroare. Mesajul tău este păstrat, deci îl poți trimite din nou.",
+      "modelRejected": "This model isn't available for your current account. Choose another model from the model menu and try again."
     },
     "actions": {
       "copy": "Copiază",

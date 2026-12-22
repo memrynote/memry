@@ -439,6 +439,8 @@
       },
       "models": {
         "default": "Varsayılan",
+        "providerDefault": "{provider} varsayılanı",
+        "refresh": "Modelleri yenile",
         "label": "Model",
         "search": "Modellerde ara…",
         "useCustom": "“{query}” kullan",
@@ -542,7 +544,8 @@
       "resolveWindow": "Ajan kaynak penceresi belirlenemedi",
       "detectCli": "Ajan arka uçları algılanamadı",
       "loadDisclosure": "Bilgilendirme onayı yüklenemedi",
-      "turnFailed": "Yanıt bir hatayla durdu. Mesajınız korundu, yeniden gönderebilirsiniz."
+      "turnFailed": "Yanıt bir hatayla durdu. Mesajınız korundu, yeniden gönderebilirsiniz.",
+      "modelRejected": "Bu model mevcut hesabınız için kullanılamıyor. Model menüsünden başka bir model seçip tekrar deneyin."
     },
     "actions": {
       "copy": "Kopyala",

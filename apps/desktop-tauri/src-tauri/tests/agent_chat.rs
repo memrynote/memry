@@ -199,7 +199,7 @@ pub(crate) fn chat_on(
             agent_approve_tool::<MockRuntime>,
             agent_clear_memory::<MockRuntime>,
             agent_get_backend_statuses::<MockRuntime>,
-            agent_list_backend_models,
+            agent_list_backend_models::<MockRuntime>,
             agent_cancel_turn::<MockRuntime>,
             agent_create_conversation::<MockRuntime>,
             agent_get_conversation::<MockRuntime>,

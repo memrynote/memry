@@ -439,6 +439,8 @@
       },
       "models": {
         "default": "Predefinito",
+        "providerDefault": "{provider} default",
+        "refresh": "Refresh models",
         "label": "Modello",
         "search": "Cerca modelli…",
         "useCustom": "Usa “{query}”",
@@ -542,7 +544,8 @@
       "resolveWindow": "Impossibile individuare la finestra di origine dell'agente",
       "detectCli": "Impossibile rilevare i backend dell'agente",
       "loadDisclosure": "Impossibile caricare lo stato dell'informativa",
-      "turnFailed": "La risposta si è interrotta con un errore. Il tuo messaggio è stato conservato, quindi puoi inviarlo di nuovo."
+      "turnFailed": "La risposta si è interrotta con un errore. Il tuo messaggio è stato conservato, quindi puoi inviarlo di nuovo.",
+      "modelRejected": "This model isn't available for your current account. Choose another model from the model menu and try again."
     },
     "actions": {
       "copy": "Copia",

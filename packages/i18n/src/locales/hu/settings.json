@@ -1358,7 +1358,8 @@
       "agentAuto": "Automatikus",
       "agentError": "Nem sikerült módosítani az összefoglaló ügynököt",
       "noAgent": "Nem található ügynök ·",
-      "openAgents": "Ügynökök megnyitása"
+      "openAgents": "Ügynökök megnyitása",
+      "openProviders": "Open Providers"
     },
     "imageSearch": {
       "label": "Képek keresése tartalom alapján",
@@ -1367,6 +1368,8 @@
       "disabled": "Képkeresés kikapcsolva"
     },
     "unknownError": "Ismeretlen hiba",
+    "showApiKey": "Show API key",
+    "hideApiKey": "Hide API key",
     "voice": {
       "providerDescription": "Beszédfelismerő szolgáltató a hangjegyzetekhez",
       "memoNameModeDescription": "A hangjegyzetek elnevezése átírás után",
@@ -1456,11 +1459,16 @@
       "connectedProvider": "Csatlakozva: {provider}",
       "connectFailed": "Nem sikerült csatlakozni",
       "testFailed": "A kapcsolatteszt sikertelen",
-      "updateFailed": "Nem sikerült frissíteni a beállítást"
+      "updateFailed": "Nem sikerült frissíteni a beállítást",
+      "useLocalModel": "Use local model",
+      "useLocalModelApplied": "Inline editing now uses your local model server",
+      "useLocalModelApiKeyHint": "Local endpoint copied — add its API key here if the server requires one"
     },
     "tabs": {
       "models": "Modellek",
       "agents": "Ügynökök",
+      "providers": "Providers",
+      "onDevice": "On-device",
       "connect": "Csatlakoztatás"
     },
     "v2": {
@@ -2563,6 +2571,12 @@
       "title": "Ügynökjogosultságok",
       "subtitle": "Válassza ki az Ügynökcsevegés alapértelmezett hozzáférését, megerősítéseit és helyi szolgáltatóit."
     },
+    "defaultAgent": {
+      "label": "Default agent",
+      "description": "Used for new Agent chats and summarizing long notes.",
+      "auto": "Auto",
+      "saveError": "Failed to update the default agent"
+    },
     "cliAgents": {
       "claude": {
         "label": "Claude Code CLI",
@@ -2675,7 +2689,8 @@
         "hint": "OpenAI-kompatibilis szerver ezen a gépen",
         "notChecked": "Nincs ellenőrizve",
         "optional": "Nem kötelező",
-        "fetchModels": "Modellek lekérése"
+        "fetchModels": "Modellek lekérése",
+        "saveFailed": "Could not save local model settings"
       },
       "alwaysAllowed": {
         "group": "Mindig engedélyezett eszközök"

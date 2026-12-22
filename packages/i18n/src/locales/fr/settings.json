@@ -1358,7 +1358,8 @@
       "agentAuto": "Auto",
       "agentError": "Échec du changement d'agent de résumé",
       "noAgent": "Aucun agent trouvé ·",
-      "openAgents": "Ouvrir les agents"
+      "openAgents": "Ouvrir les agents",
+      "openProviders": "Open Providers"
     },
     "imageSearch": {
       "label": "Rechercher les images par contenu",
@@ -1367,6 +1368,8 @@
       "disabled": "Recherche d'images désactivée"
     },
     "unknownError": "Erreur inconnue",
+    "showApiKey": "Show API key",
+    "hideApiKey": "Hide API key",
     "voice": {
       "providerDescription": "Fournisseur de transcription vocale pour les mémos vocaux",
       "memoNameModeDescription": "Nom donné aux mémos vocaux après la transcription",
@@ -1456,11 +1459,16 @@
       "connectedProvider": "Connecté à {provider}",
       "connectFailed": "Impossible de se connecter",
       "testFailed": "Échec du test de connexion",
-      "updateFailed": "Impossible de modifier le paramètre"
+      "updateFailed": "Impossible de modifier le paramètre",
+      "useLocalModel": "Use local model",
+      "useLocalModelApplied": "Inline editing now uses your local model server",
+      "useLocalModelApiKeyHint": "Local endpoint copied — add its API key here if the server requires one"
     },
     "tabs": {
       "models": "Modèles",
       "agents": "Agents",
+      "providers": "Providers",
+      "onDevice": "On-device",
       "connect": "Connecter"
     },
     "v2": {
@@ -2563,6 +2571,12 @@
       "title": "Autorisations de l'agent",
       "subtitle": "Choisissez l'accès par défaut, les confirmations et les fournisseurs locaux pour le chat avec l'agent."
     },
+    "defaultAgent": {
+      "label": "Default agent",
+      "description": "Used for new Agent chats and summarizing long notes.",
+      "auto": "Auto",
+      "saveError": "Failed to update the default agent"
+    },
     "cliAgents": {
       "claude": {
         "label": "Claude Code CLI",
@@ -2675,7 +2689,8 @@
         "hint": "Serveur compatible OpenAI sur cet ordinateur",
         "notChecked": "Non vérifié",
         "optional": "Facultatif",
-        "fetchModels": "Récupérer les modèles"
+        "fetchModels": "Récupérer les modèles",
+        "saveFailed": "Could not save local model settings"
       },
       "alwaysAllowed": {
         "group": "Outils toujours autorisés"

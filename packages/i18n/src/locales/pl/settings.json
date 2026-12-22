@@ -1358,7 +1358,8 @@
       "agentAuto": "Automatycznie",
       "agentError": "Nie udało się zmienić agenta streszczeń",
       "noAgent": "Nie znaleziono agenta ·",
-      "openAgents": "Otwórz agentów"
+      "openAgents": "Otwórz agentów",
+      "openProviders": "Open Providers"
     },
     "imageSearch": {
       "label": "Szukaj obrazów według zawartości",
@@ -1367,6 +1368,8 @@
       "disabled": "Wyszukiwanie obrazów wyłączone"
     },
     "unknownError": "Nieznany błąd",
+    "showApiKey": "Show API key",
+    "hideApiKey": "Hide API key",
     "voice": {
       "providerDescription": "Dostawca zamiany mowy na tekst dla notatek głosowych",
       "memoNameModeDescription": "Jak nazywane są notatki głosowe po transkrypcji",
@@ -1456,11 +1459,16 @@
       "connectedProvider": "Połączono z {provider}",
       "connectFailed": "Nie udało się połączyć",
       "testFailed": "Test połączenia nie powiódł się",
-      "updateFailed": "Nie udało się zaktualizować ustawienia"
+      "updateFailed": "Nie udało się zaktualizować ustawienia",
+      "useLocalModel": "Use local model",
+      "useLocalModelApplied": "Inline editing now uses your local model server",
+      "useLocalModelApiKeyHint": "Local endpoint copied — add its API key here if the server requires one"
     },
     "tabs": {
       "models": "Modele",
       "agents": "Agenci",
+      "providers": "Providers",
+      "onDevice": "On-device",
       "connect": "Połączenia"
     },
     "v2": {
@@ -2563,6 +2571,12 @@
       "title": "Uprawnienia agenta",
       "subtitle": "Wybierz domyślny dostęp, potwierdzenia i lokalnych dostawców dla Czatu z agentem."
     },
+    "defaultAgent": {
+      "label": "Default agent",
+      "description": "Used for new Agent chats and summarizing long notes.",
+      "auto": "Auto",
+      "saveError": "Failed to update the default agent"
+    },
     "cliAgents": {
       "claude": {
         "label": "Claude Code CLI",
@@ -2675,7 +2689,8 @@
         "hint": "Serwer zgodny z OpenAI na tym komputerze",
         "notChecked": "Nie sprawdzono",
         "optional": "Opcjonalnie",
-        "fetchModels": "Pobierz modele"
+        "fetchModels": "Pobierz modele",
+        "saveFailed": "Could not save local model settings"
       },
       "alwaysAllowed": {
         "group": "Zawsze dozwolone narzędzia"

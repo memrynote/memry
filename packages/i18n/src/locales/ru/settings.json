@@ -1358,7 +1358,8 @@
       "agentAuto": "Авто",
       "agentError": "Не удалось сменить агента сводок",
       "noAgent": "Агент не найден ·",
-      "openAgents": "Открыть агентов"
+      "openAgents": "Открыть агентов",
+      "openProviders": "Open Providers"
     },
     "imageSearch": {
       "label": "Поиск изображений по содержимому",
@@ -1367,6 +1368,8 @@
       "disabled": "Поиск изображений отключён"
     },
     "unknownError": "Неизвестная ошибка",
+    "showApiKey": "Show API key",
+    "hideApiKey": "Hide API key",
     "voice": {
       "providerDescription": "Провайдер распознавания речи для голосовых заметок",
       "memoNameModeDescription": "Как называются голосовые заметки после расшифровки",
@@ -1456,11 +1459,16 @@
       "connectedProvider": "Подключено к {provider}",
       "connectFailed": "Не удалось подключиться",
       "testFailed": "Проверка соединения не удалась",
-      "updateFailed": "Не удалось обновить настройку"
+      "updateFailed": "Не удалось обновить настройку",
+      "useLocalModel": "Use local model",
+      "useLocalModelApplied": "Inline editing now uses your local model server",
+      "useLocalModelApiKeyHint": "Local endpoint copied — add its API key here if the server requires one"
     },
     "tabs": {
       "models": "Модели",
       "agents": "Агенты",
+      "providers": "Providers",
+      "onDevice": "On-device",
       "connect": "Подключение"
     },
     "v2": {
@@ -2563,6 +2571,12 @@
       "title": "Разрешения агента",
       "subtitle": "Выберите доступ по умолчанию, подтверждения и локальных провайдеров для чата с агентом."
     },
+    "defaultAgent": {
+      "label": "Default agent",
+      "description": "Used for new Agent chats and summarizing long notes.",
+      "auto": "Auto",
+      "saveError": "Failed to update the default agent"
+    },
     "cliAgents": {
       "claude": {
         "label": "Claude Code CLI",
@@ -2675,7 +2689,8 @@
         "hint": "Сервер, совместимый с OpenAI, на этом компьютере",
         "notChecked": "Не проверено",
         "optional": "Необязательно",
-        "fetchModels": "Получить список моделей"
+        "fetchModels": "Получить список моделей",
+        "saveFailed": "Could not save local model settings"
       },
       "alwaysAllowed": {
         "group": "Всегда разрешённые инструменты"

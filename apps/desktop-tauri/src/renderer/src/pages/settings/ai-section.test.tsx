@@ -60,7 +60,9 @@ vi.mock('./ai-inline-section', () => ({
 }))
 
 vi.mock('./agent-providers-section', () => ({
-  AgentProvidersSection: () => <div data-testid="agent-providers-panel" />
+  AgentProvidersSection: ({ inlineSlot }: { inlineSlot?: React.ReactNode }) => (
+    <div data-testid="agent-providers-panel">{inlineSlot}</div>
+  )
 }))
 
 vi.mock('./command-line-section', () => ({
@@ -184,31 +186,7 @@ describe('AISettings', () => {
     expect(toggle).toBeChecked()
   })
 
-  it('offers only detected agents plus Auto in the summary agent chooser', async () => {
-    api.settings.getAISettings = vi.fn().mockResolvedValue({
-      enabled: true,
-      imageEmbeddings: true,
-      summarizeLongNotes: true,
-      summarizeAgent: 'auto'
-    })
-    bindings.foldGetAgentStatus.mockResolvedValue({
-      choice: 'auto',
-      available: [{ id: 'codex_cli', label: 'Codex' }],
-      resolved: 'Codex'
-    })
-    render(<AISettings />)
-    await userEvent.click(
-      await screen.findByRole('combobox', { name: 'Agent that writes summaries' })
-    )
-
-    expect(await screen.findByRole('option', { name: 'Codex' })).toBeInTheDocument()
-    expect(screen.getByRole('option', { name: 'Auto' })).toBeInTheDocument()
-    expect(screen.queryByRole('option', { name: 'Claude' })).not.toBeInTheDocument()
-    await userEvent.click(screen.getByRole('option', { name: 'Codex' }))
-    expect(api.settings.setAISettings).toHaveBeenCalledWith({ summarizeAgent: 'codex_cli' })
-  })
-
-  it('says no agent was found and opens the Agents tab from the link', async () => {
+  it('keeps Summarize long notes free of a duplicate agent chooser and opens Providers when none is detected', async () => {
     api.settings.getAISettings = vi.fn().mockResolvedValue({
       enabled: true,
       imageEmbeddings: true,
@@ -216,12 +194,16 @@ describe('AISettings', () => {
       summarizeAgent: 'auto'
     })
     bindings.foldGetAgentStatus.mockResolvedValue({ choice: 'auto', available: [], resolved: null })
-    render(<AISettings />)
+    render(<AISettings initialTab="on-device" />)
 
     expect(await screen.findByText(/No agent found/)).toBeInTheDocument()
+    expect(
+      screen.queryByRole('combobox', { name: 'Agent that writes summaries' })
+    ).not.toBeInTheDocument()
     expect(screen.queryByTestId('agent-providers-panel')).not.toBeInTheDocument()
-    await userEvent.click(screen.getByRole('button', { name: 'Open Agents' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Open Providers' }))
     expect(await screen.findByTestId('agent-providers-panel')).toBeInTheDocument()
+    expect(screen.getByText('Inline AI panel')).toBeInTheDocument()
   })
 
   it('loads settings, toggles AI, loads the embedding model, and rebuilds embeddings', async () => {
@@ -235,6 +217,8 @@ describe('AISettings', () => {
     await userEvent.click(screen.getByRole('switch'))
     expect(api.settings.setAISettings).toHaveBeenCalledWith({ enabled: true })
     expect(toast.success).toHaveBeenCalledWith('AI features enabled')
+
+    await userEvent.click(await screen.findByRole('tab', { name: 'On-device' }))
     await waitFor(() => expect(screen.getByTestId('embedding-model-row')).toBeInTheDocument())
 
     await userEvent.click(screen.getByRole('button', { name: 'Download & Load Model' }))
@@ -246,15 +230,17 @@ describe('AISettings', () => {
     expect(toast.success).toHaveBeenCalledWith('Embeddings reindexed: 3 computed, 1 skipped')
   })
 
-  it('splits AI settings into Models, Agents and Connect tabs', async () => {
+  it('splits AI settings into Providers, On-device and Connect tabs', async () => {
     render(<AISettings />)
 
-    await waitFor(() => expect(screen.getByRole('tab', { name: 'Models' })).toBeInTheDocument())
-    expect(screen.getByRole('tab', { name: 'Models' })).toHaveAttribute('data-state', 'active')
-    expect(screen.queryByTestId('agent-providers-panel')).not.toBeInTheDocument()
-
-    await userEvent.click(screen.getByRole('tab', { name: 'Agents' }))
+    await waitFor(() => expect(screen.getByRole('tab', { name: 'Providers' })).toBeInTheDocument())
+    expect(screen.getByRole('tab', { name: 'Providers' })).toHaveAttribute('data-state', 'active')
     expect(screen.getByTestId('agent-providers-panel')).toBeInTheDocument()
+    expect(screen.getByText('Inline AI panel')).toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('tab', { name: 'On-device' }))
+    expect(screen.getByTestId('embedding-model-row')).toBeInTheDocument()
+    expect(screen.queryByTestId('agent-providers-panel')).not.toBeInTheDocument()
 
     await userEvent.click(screen.getByRole('tab', { name: 'Connect' }))
     expect(screen.getByTestId('agent-mcp-panel')).toBeInTheDocument()
@@ -298,7 +284,7 @@ describe('AISettings', () => {
         error: null
       })
 
-    render(<AISettings />)
+    render(<AISettings initialTab="on-device" />)
 
     await waitFor(() =>
       expect(screen.getByPlaceholderText('Replace saved OpenAI key')).toBeInTheDocument()
@@ -343,7 +329,7 @@ describe('AISettings', () => {
         redownload: false
       })
 
-    render(<AISettings />)
+    render(<AISettings initialTab="on-device" />)
     const row = await screen.findByTestId('voice-local-model-row')
     await waitFor(() => expect(within(row).getByText(notice)).toBeInTheDocument())
 
@@ -360,7 +346,7 @@ describe('AISettings', () => {
       memoNameMode: 'timestamp'
     })
 
-    render(<AISettings />)
+    render(<AISettings initialTab="on-device" />)
 
     await waitFor(() => expect(screen.getByText('Timestamp')).toBeInTheDocument())
 
@@ -378,7 +364,7 @@ describe('AISettings', () => {
       memoNameMode: 'transcript'
     })
 
-    render(<AISettings />)
+    render(<AISettings initialTab="on-device" />)
 
     const languageSelect = await screen.findByRole('combobox', { name: 'Spoken language' })
     expect(languageSelect).toHaveTextContent('Default')
@@ -396,7 +382,7 @@ describe('AISettings', () => {
       memoNameMode: 'transcript'
     })
 
-    render(<AISettings />)
+    render(<AISettings initialTab="on-device" />)
 
     const toggle = await screen.findByRole('switch', { name: 'Search voice memos by sound' })
     expect(toggle).toBeChecked()
@@ -417,7 +403,7 @@ describe('AISettings', () => {
       .mockResolvedValueOnce({ success: false, error: 'language rejected' })
       .mockRejectedValueOnce(new Error('language exploded'))
 
-    render(<AISettings />)
+    render(<AISettings initialTab="on-device" />)
 
     const languageSelect = await screen.findByRole('combobox', { name: 'Spoken language' })
     await userEvent.click(languageSelect)
@@ -431,7 +417,7 @@ describe('AISettings', () => {
   })
 
   it('switches the voice provider with the segmented control', async () => {
-    render(<AISettings />)
+    render(<AISettings initialTab="on-device" />)
 
     const localSegment = await screen.findByRole('button', { pressed: true })
     const openaiSegment = screen.getByRole('button', { pressed: false })
@@ -448,7 +434,7 @@ describe('AISettings', () => {
   })
 
   it('surfaces progress and errors from embedding callbacks', async () => {
-    render(<AISettings />)
+    render(<AISettings initialTab="on-device" />)
 
     await waitFor(() => expect(screen.getByTestId('embedding-model-row')).toBeInTheDocument())
 
@@ -481,7 +467,7 @@ describe('AISettings', () => {
       embeddingCount: 204
     })
 
-    render(<AISettings />)
+    render(<AISettings initialTab="on-device" />)
 
     const row = await screen.findByTestId('embedding-model-row')
     expect(await within(row).findByText('Downloaded')).toBeInTheDocument()
@@ -522,7 +508,7 @@ describe('AISettings', () => {
       .mockResolvedValueOnce({ success: false, error: 'key failed' })
       .mockRejectedValueOnce(new Error('key exploded'))
 
-    render(<AISettings />)
+    render(<AISettings initialTab="on-device" />)
     await waitFor(() => expect(screen.getByText('previous embedding error')).toBeInTheDocument())
 
     await userEvent.click(screen.getAllByRole('switch')[0])
@@ -574,7 +560,7 @@ describe('AISettings', () => {
         })
     )
 
-    render(<AISettings />)
+    render(<AISettings initialTab="on-device" />)
     await waitFor(() => expect(screen.getByRole('button', { name: 'Rebuild Index' })).toBeEnabled())
 
     await userEvent.click(screen.getByRole('button', { name: 'Rebuild Index' }))

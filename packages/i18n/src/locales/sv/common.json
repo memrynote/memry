@@ -439,6 +439,8 @@
       },
       "models": {
         "default": "Standard",
+        "providerDefault": "{provider} default",
+        "refresh": "Refresh models",
         "label": "Modell",
         "search": "Sök modeller…",
         "useCustom": "Använd ”{query}”",
@@ -542,7 +544,8 @@
       "resolveWindow": "Det gick inte att hitta agentens källfönster",
       "detectCli": "Det gick inte att identifiera tillgängliga agenter",
       "loadDisclosure": "Det gick inte att läsa in agentens aktiveringsstatus",
-      "turnFailed": "Svaret avbröts av ett fel. Ditt meddelande finns kvar, så du kan skicka det igen."
+      "turnFailed": "Svaret avbröts av ett fel. Ditt meddelande finns kvar, så du kan skicka det igen.",
+      "modelRejected": "This model isn't available for your current account. Choose another model from the model menu and try again."
     },
     "actions": {
       "copy": "Kopiera",

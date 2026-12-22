@@ -81,6 +81,14 @@ impl CliProcesses {
     pub(super) fn alive(&self) -> usize {
         self.live.len()
     }
+
+    pub(super) fn quit(&self) -> CancellationToken {
+        self.quit.clone()
+    }
+
+    pub(super) fn track(&self) -> TaskTrackerToken {
+        self.live.token()
+    }
 }
 
 /// Spawns the CLI. A failure to start is the turn's error (`spawn.ts:116-128`); every later

@@ -439,6 +439,8 @@
       },
       "models": {
         "default": "Lalai",
+        "providerDefault": "{provider} default",
+        "refresh": "Refresh models",
         "label": "Model",
         "search": "Cari model…",
         "useCustom": "Gunakan “{query}”",
@@ -542,7 +544,8 @@
       "resolveWindow": "Tidak dapat mengenal pasti tetingkap sumber ejen",
       "detectCli": "Tidak dapat mengesan hujung belakang ejen",
       "loadDisclosure": "Tidak dapat memuatkan keadaan pendedahan",
-      "turnFailed": "Balasan terhenti dengan ralat. Mesej anda dikekalkan, jadi anda boleh menghantarnya semula."
+      "turnFailed": "Balasan terhenti dengan ralat. Mesej anda dikekalkan, jadi anda boleh menghantarnya semula.",
+      "modelRejected": "This model isn't available for your current account. Choose another model from the model menu and try again."
     },
     "actions": {
       "copy": "Salin",

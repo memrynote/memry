@@ -439,6 +439,8 @@
       },
       "models": {
         "default": "Oletus",
+        "providerDefault": "{provider} default",
+        "refresh": "Refresh models",
         "label": "Malli",
         "search": "Hae malleja…",
         "useCustom": "Käytä mallia ”{query}”",
@@ -542,7 +544,8 @@
       "resolveWindow": "Agentin lähdeikkunan selvittäminen epäonnistui",
       "detectCli": "Agenttien taustapalveluiden havaitseminen epäonnistui",
       "loadDisclosure": "Ilmoituksen tilan lataaminen epäonnistui",
-      "turnFailed": "Vastaus keskeytyi virheeseen. Viestisi säilyy, joten voit lähettää sen uudelleen."
+      "turnFailed": "Vastaus keskeytyi virheeseen. Viestisi säilyy, joten voit lähettää sen uudelleen.",
+      "modelRejected": "This model isn't available for your current account. Choose another model from the model menu and try again."
     },
     "actions": {
       "copy": "Kopioi",

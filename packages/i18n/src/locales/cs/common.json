@@ -439,6 +439,8 @@
       },
       "models": {
         "default": "Výchozí",
+        "providerDefault": "{provider} default",
+        "refresh": "Refresh models",
         "label": "Model",
         "search": "Hledat modely…",
         "useCustom": "Použít „{query}“",
@@ -542,7 +544,8 @@
       "resolveWindow": "Zdrojové okno agenta se nepodařilo určit",
       "detectCli": "Nepodařilo se zjistit backendy agenta",
       "loadDisclosure": "Potvrzení upozornění se nepodařilo načíst",
-      "turnFailed": "Odpověď skončila chybou. Vaše zpráva zůstala zachována, můžete ji odeslat znovu."
+      "turnFailed": "Odpověď skončila chybou. Vaše zpráva zůstala zachována, můžete ji odeslat znovu.",
+      "modelRejected": "This model isn't available for your current account. Choose another model from the model menu and try again."
     },
     "actions": {
       "copy": "Kopírovat",

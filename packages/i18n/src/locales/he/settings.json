@@ -1358,7 +1358,8 @@
       "agentAuto": "אוטומטי",
       "agentError": "שינוי סוכן הסיכום נכשל",
       "noAgent": "לא נמצא סוכן ·",
-      "openAgents": "פתיחת הסוכנים"
+      "openAgents": "פתיחת הסוכנים",
+      "openProviders": "Open Providers"
     },
     "imageSearch": {
       "label": "חיפוש תמונות לפי תוכן",
@@ -1367,6 +1368,8 @@
       "disabled": "חיפוש התמונות כובה"
     },
     "unknownError": "שגיאה לא ידועה",
+    "showApiKey": "Show API key",
+    "hideApiKey": "Hide API key",
     "voice": {
       "providerDescription": "ספק דיבור לטקסט עבור תזכירים קוליים",
       "memoNameModeDescription": "כיצד תזכירים קוליים מקבלים שם לאחר תמלול",
@@ -1456,11 +1459,16 @@
       "connectedProvider": "מחובר ל-{provider}",
       "connectFailed": "החיבור נכשל",
       "testFailed": "בדיקת החיבור נכשלה",
-      "updateFailed": "עדכון ההגדרה נכשל"
+      "updateFailed": "עדכון ההגדרה נכשל",
+      "useLocalModel": "Use local model",
+      "useLocalModelApplied": "Inline editing now uses your local model server",
+      "useLocalModelApiKeyHint": "Local endpoint copied — add its API key here if the server requires one"
     },
     "tabs": {
       "models": "מודלים",
       "agents": "סוכנים",
+      "providers": "Providers",
+      "onDevice": "On-device",
       "connect": "חיבור"
     },
     "v2": {
@@ -2563,6 +2571,12 @@
       "title": "הרשאות הסוכן",
       "subtitle": "בחירת גישת ברירת המחדל, האישורים והספקים המקומיים עבור צ׳אט הסוכן."
     },
+    "defaultAgent": {
+      "label": "Default agent",
+      "description": "Used for new Agent chats and summarizing long notes.",
+      "auto": "Auto",
+      "saveError": "Failed to update the default agent"
+    },
     "cliAgents": {
       "claude": {
         "label": "Claude Code CLI",
@@ -2675,7 +2689,8 @@
         "hint": "שרת תואם OpenAI במחשב הזה",
         "notChecked": "לא נבדק",
         "optional": "אופציונלי",
-        "fetchModels": "אחזור מודלים"
+        "fetchModels": "אחזור מודלים",
+        "saveFailed": "Could not save local model settings"
       },
       "alwaysAllowed": {
         "group": "כלים שמותרים תמיד"

@@ -439,6 +439,8 @@
       },
       "models": {
         "default": "الافتراضي",
+        "providerDefault": "{provider} default",
+        "refresh": "Refresh models",
         "label": "النموذج",
         "search": "البحث في النماذج…",
         "useCustom": "استخدام «{query}»",
@@ -542,7 +544,8 @@
       "resolveWindow": "تعذّر تحديد نافذة مصدر الوكيل",
       "detectCli": "تعذّر اكتشاف الواجهات الخلفية للوكيل",
       "loadDisclosure": "تعذّر تحميل حالة الإفصاح",
-      "turnFailed": "توقف الرد بسبب خطأ. رسالتك محفوظة، يمكنك إرسالها مرة أخرى."
+      "turnFailed": "توقف الرد بسبب خطأ. رسالتك محفوظة، يمكنك إرسالها مرة أخرى.",
+      "modelRejected": "This model isn't available for your current account. Choose another model from the model menu and try again."
     },
     "actions": {
       "copy": "نسخ",

@@ -1358,7 +1358,8 @@
       "agentAuto": "Αυτόματα",
       "agentError": "Αποτυχία αλλαγής του πράκτορα περιλήψεων",
       "noAgent": "Δεν βρέθηκε πράκτορας ·",
-      "openAgents": "Άνοιγμα πρακτόρων"
+      "openAgents": "Άνοιγμα πρακτόρων",
+      "openProviders": "Open Providers"
     },
     "imageSearch": {
       "label": "Αναζήτηση εικόνων βάσει περιεχομένου",
@@ -1367,6 +1368,8 @@
       "disabled": "Η αναζήτηση εικόνων απενεργοποιήθηκε"
     },
     "unknownError": "Άγνωστο σφάλμα",
+    "showApiKey": "Show API key",
+    "hideApiKey": "Hide API key",
     "voice": {
       "providerDescription": "Πάροχος μετατροπής ομιλίας σε κείμενο για φωνητικά σημειώματα",
       "memoNameModeDescription": "Πώς ονομάζονται τα φωνητικά σημειώματα μετά τη μεταγραφή",
@@ -1456,11 +1459,16 @@
       "connectedProvider": "Συνδέθηκε με {provider}",
       "connectFailed": "Αποτυχία σύνδεσης",
       "testFailed": "Η δοκιμή σύνδεσης απέτυχε",
-      "updateFailed": "Αποτυχία ενημέρωσης ρύθμισης"
+      "updateFailed": "Αποτυχία ενημέρωσης ρύθμισης",
+      "useLocalModel": "Use local model",
+      "useLocalModelApplied": "Inline editing now uses your local model server",
+      "useLocalModelApiKeyHint": "Local endpoint copied — add its API key here if the server requires one"
     },
     "tabs": {
       "models": "Μοντέλα",
       "agents": "Πράκτορες",
+      "providers": "Providers",
+      "onDevice": "On-device",
       "connect": "Σύνδεση"
     },
     "v2": {
@@ -2563,6 +2571,12 @@
       "title": "Δικαιώματα πράκτορα",
       "subtitle": "Επιλέξτε προεπιλεγμένη πρόσβαση, επιβεβαιώσεις και τοπικούς παρόχους για τη συνομιλία με πράκτορα."
     },
+    "defaultAgent": {
+      "label": "Default agent",
+      "description": "Used for new Agent chats and summarizing long notes.",
+      "auto": "Auto",
+      "saveError": "Failed to update the default agent"
+    },
     "cliAgents": {
       "claude": {
         "label": "Claude Code CLI",
@@ -2675,7 +2689,8 @@
         "hint": "Διακομιστής συμβατός με OpenAI σε αυτόν τον υπολογιστή",
         "notChecked": "Δεν έχει ελεγχθεί",
         "optional": "Προαιρετικό",
-        "fetchModels": "Ανάκτηση μοντέλων"
+        "fetchModels": "Ανάκτηση μοντέλων",
+        "saveFailed": "Could not save local model settings"
       },
       "alwaysAllowed": {
         "group": "Πάντα επιτρεπόμενα εργαλεία"

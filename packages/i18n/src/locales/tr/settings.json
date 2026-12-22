@@ -1358,7 +1358,8 @@
       "agentAuto": "Otomatik",
       "agentError": "Özet ajanı değiştirilemedi",
       "noAgent": "Ajan bulunamadı ·",
-      "openAgents": "Ajanları aç"
+      "openAgents": "Ajanları aç",
+      "openProviders": "Sağlayıcıları aç"
     },
     "imageSearch": {
       "label": "Görselleri içeriğine göre ara",
@@ -1367,6 +1368,8 @@
       "disabled": "Görsel arama kapatıldı"
     },
     "unknownError": "Bilinmeyen hata",
+    "showApiKey": "API anahtarını göster",
+    "hideApiKey": "API anahtarını gizle",
     "voice": {
       "providerDescription": "Sesli notlar için konuşmayı metne dönüştürme sağlayıcısı",
       "memoNameModeDescription": "Sesli notların yazıya döküldükten sonra nasıl adlandırılacağı",
@@ -1456,11 +1459,16 @@
       "connectedProvider": "{provider} sağlayıcısına bağlandı",
       "connectFailed": "Bağlanılamadı",
       "testFailed": "Bağlantı testi başarısız oldu",
-      "updateFailed": "Ayar güncellenemedi"
+      "updateFailed": "Ayar güncellenemedi",
+      "useLocalModel": "Yerel modeli kullan",
+      "useLocalModelApplied": "Satır içi düzenleme artık yerel model sunucunuzu kullanıyor",
+      "useLocalModelApiKeyHint": "Yerel uç nokta kopyalandı — sunucu gerektiriyorsa API anahtarını buraya ekleyin"
     },
     "tabs": {
       "models": "Modeller",
       "agents": "Ajanlar",
+      "providers": "Sağlayıcılar",
+      "onDevice": "Cihaz içi",
       "connect": "Bağlan"
     },
     "v2": {
@@ -2563,6 +2571,12 @@
       "title": "Ajan izinleri",
       "subtitle": "Ajan sohbeti için varsayılan erişimi, onayları ve yerel sağlayıcıları seçin."
     },
+    "defaultAgent": {
+      "label": "Varsayılan ajan",
+      "description": "Yeni Ajan sohbetleri ve uzun notları özetlemek için kullanılır.",
+      "auto": "Otomatik",
+      "saveError": "Varsayılan ajan güncellenemedi"
+    },
     "cliAgents": {
       "claude": {
         "label": "Claude Code CLI",
@@ -2675,7 +2689,8 @@
         "hint": "Bu bilgisayardaki OpenAI uyumlu sunucu",
         "notChecked": "Kontrol edilmedi",
         "optional": "İsteğe bağlı",
-        "fetchModels": "Modelleri getir"
+        "fetchModels": "Modelleri getir",
+        "saveFailed": "Yerel model ayarları kaydedilemedi"
       },
       "alwaysAllowed": {
         "group": "Her zaman izin verilen araçlar"

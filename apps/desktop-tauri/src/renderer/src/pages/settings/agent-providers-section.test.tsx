@@ -1,12 +1,15 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type * as Bindings from '../../../../generated/bindings'
+import { readAgentModelPreference } from '@/agent-chat/agent-model-preference'
 import { installNotPortedShim, type NotPortedHost } from '@/lib/not-ported'
 import { AgentProvidersSection } from './agent-providers-section'
 
 const localProvider = vi.hoisted(() => ({
   agentGetLocalProviderSettings: vi.fn(),
+  agentGetBackendStatuses: vi.fn(),
   agentGetToolGrants: vi.fn(),
   agentGetPreferences: vi.fn(),
   agentSetPreferences: vi.fn()
@@ -18,6 +21,19 @@ vi.mock('../../../../generated/bindings', async (importOriginal) => {
 
 describe('AgentProvidersSection permissions', () => {
   beforeEach(() => {
+    localStorage.clear()
+    if (!HTMLElement.prototype.hasPointerCapture) {
+      HTMLElement.prototype.hasPointerCapture = vi.fn(() => false)
+    }
+    if (!HTMLElement.prototype.setPointerCapture) {
+      HTMLElement.prototype.setPointerCapture = vi.fn()
+    }
+    if (!HTMLElement.prototype.releasePointerCapture) {
+      HTMLElement.prototype.releasePointerCapture = vi.fn()
+    }
+    if (!HTMLElement.prototype.scrollIntoView) {
+      HTMLElement.prototype.scrollIntoView = vi.fn()
+    }
     localProvider.agentGetLocalProviderSettings.mockResolvedValue({
       preset: 'ollama',
       baseUrl: 'http://127.0.0.1:11434/v1',
@@ -25,6 +41,12 @@ describe('AgentProvidersSection permissions', () => {
       apiKeyConfigured: false,
       allowNonLoopback: false,
       thinking: 'default'
+    })
+    localProvider.agentGetBackendStatuses.mockResolvedValue({
+      claude_cli: { backend: 'claude_cli', available: true, version: '2.1.354' },
+      codex_cli: { backend: 'codex_cli', available: true, version: '0.179.0' },
+      antigravity_cli: { backend: 'antigravity_cli', available: false, reason: 'missing_binary' },
+      local_openai_compatible: { backend: 'local_openai_compatible', available: false }
     })
     localProvider.agentGetToolGrants.mockResolvedValue({ tools: [] })
     localProvider.agentGetPreferences.mockResolvedValue({
@@ -92,5 +114,24 @@ describe('AgentProvidersSection permissions', () => {
     expect(
       await screen.findByText(/locked notes and folders stay read-only in both modes/i)
     ).toBeInTheDocument()
+  })
+
+  it('updates both summarizeAgent and Agent Chat default provider from Default agent', async () => {
+    const setAISettings = vi.fn().mockResolvedValue({ success: true })
+    window.api.settings = {
+      ...window.api.settings,
+      getAISettings: vi.fn().mockResolvedValue({ enabled: true, summarizeAgent: 'auto' }),
+      setAISettings
+    }
+    const onDefaultAgentSaved = vi.fn()
+    render(<AgentProvidersSection onDefaultAgentSaved={onDefaultAgentSaved} />)
+
+    await screen.findByText('Detected · v0.179.0')
+    await userEvent.click(screen.getByRole('combobox', { name: 'Default agent' }))
+    await userEvent.click(await screen.findByRole('option', { name: 'Codex' }))
+
+    await waitFor(() => expect(setAISettings).toHaveBeenCalledWith({ summarizeAgent: 'codex_cli' }))
+    expect(onDefaultAgentSaved).toHaveBeenCalledWith('codex_cli')
+    expect(readAgentModelPreference()?.provider).toBe('codex_cli')
   })
 })

@@ -439,6 +439,8 @@
       },
       "models": {
         "default": "Standaard",
+        "providerDefault": "{provider} default",
+        "refresh": "Refresh models",
         "label": "Model",
         "search": "Modellen zoeken…",
         "useCustom": "“{query}” gebruiken",
@@ -542,7 +544,8 @@
       "resolveWindow": "Kan het bronvenster van de agent niet bepalen",
       "detectCli": "Kan agent-backends niet detecteren",
       "loadDisclosure": "Kan je toestemming niet laden",
-      "turnFailed": "Het antwoord stopte met een fout. Je bericht blijft bewaard, dus je kunt het opnieuw verzenden."
+      "turnFailed": "Het antwoord stopte met een fout. Je bericht blijft bewaard, dus je kunt het opnieuw verzenden.",
+      "modelRejected": "This model isn't available for your current account. Choose another model from the model menu and try again."
     },
     "actions": {
       "copy": "Kopiëren",
