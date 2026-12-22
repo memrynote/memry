@@ -44,13 +44,15 @@ import { en as coreEn } from '@blocknote/core/locales'
 import '@blocknote/shadcn/style.css'
 import '@blocknote/xl-ai/style.css'
 
-import type * as Y from 'yjs'
+import * as Y from 'yjs'
 import {
   CRITIC_MARKUP_MARKS_ARRAY,
+  CRITIC_UNDO_ANCHORS,
+  anchorNewSuggestions,
+  bindSuggestionUndo,
   readCriticMarkupMarksFromYDoc,
   serializeCriticMarkup,
-  updateCriticMarkupMarksInYDoc,
-  writeCriticMarkupMarksToYDoc
+  updateCriticMarkupMarksInYDoc
 } from '@memry/shared'
 import { cn } from '@/lib/utils'
 import { blockNoteShadCNComponents } from '@/lib/blocknote-shadcn-components'
@@ -838,38 +840,46 @@ const ContentAreaEditor = memo(function ContentAreaEditor({
   }, [editor, review?.getEditorOffsetForMarkdownSourceOffset, review?.marks, review?.plainMarkdown])
 
   useEffect(() => {
-    if (!isReviewEnabled || !yjsDoc) return undefined
+    if (!isReviewEnabled || !yjsDoc || !yjsFragment) return undefined
 
     const origin = criticMarkupYjsOriginRef.current
+    const unbindUndo = yjsFragment && bindSuggestionUndo(Y, yjsFragment)
     const array = yjsDoc.getArray(CRITIC_MARKUP_MARKS_ARRAY)
+    const remaps = yjsDoc.getMap(CRITIC_UNDO_ANCHORS)
     const applyYjsMarks = (): void => {
-      onReplaceMarksFromYjs?.(readCriticMarkupMarksFromYDoc(yjsDoc))
+      onReplaceMarksFromYjs?.(readCriticMarkupMarksFromYDoc(yjsDoc, Y))
     }
     const onArrayChange = (event: Y.YArrayEvent<unknown>): void => {
       if (event.transaction.origin !== origin) applyYjsMarks()
     }
 
-    const currentYjsMarks = readCriticMarkupMarksFromYDoc(yjsDoc)
-    if (currentYjsMarks.length > 0 || reviewMarksRef.current.length === 0) {
-      applyYjsMarks()
-    } else {
-      yjsDoc.transact(() => writeCriticMarkupMarksToYDoc(yjsDoc, reviewMarksRef.current), origin)
-    }
+    applyYjsMarks()
 
+    remaps.observe(applyYjsMarks)
     array.observe(onArrayChange)
     // A review action writes its change here at once: a remote change of the
     // marks between the action and the render after it would otherwise replace
     // the window's marks with the doc's, which lack the change.
     onMarksDocBound?.({
       writeMarks: (change) =>
-        yjsDoc.transact(() => updateCriticMarkupMarksInYDoc(yjsDoc, change), origin),
+        yjsDoc.transact(
+          () =>
+            updateCriticMarkupMarksInYDoc(
+              yjsDoc,
+              change,
+              anchorNewSuggestions(Y, yjsFragment, reviewPlainMarkdownRef.current)
+            ),
+          origin
+        ),
       readBody: readMarkdown
     })
     return () => {
+      remaps.unobserve(applyYjsMarks)
+      unbindUndo?.()
       array.unobserve(onArrayChange)
       onMarksDocBound?.(null)
     }
-  }, [isReviewEnabled, onMarksDocBound, onReplaceMarksFromYjs, readMarkdown, yjsDoc])
+  }, [isReviewEnabled, onMarksDocBound, onReplaceMarksFromYjs, readMarkdown, yjsDoc, yjsFragment])
 
   useEffect(() => {
     if (!isReviewEnabled) return undefined

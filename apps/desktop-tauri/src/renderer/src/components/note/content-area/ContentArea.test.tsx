@@ -1218,36 +1218,52 @@ describe('ContentArea', () => {
       isRemoteUpdateRef: { current: false }
     }
 
+    const text = new Y.XmlText()
+    fragment.push([text])
+    text.insert(0, 'Keep added')
+    const bind = vi.fn<(binding: ReviewDocBinding | null) => void>()
+    const replace = vi.fn()
+    const added = {
+      id: 'add-1',
+      kind: 'addition',
+      visibleText: 'added',
+      start: 5,
+      end: 10
+    } as const
     render(
       <ContentArea
         noteId="note-1"
         review={{
-          plainMarkdown: '',
-          marks: [
-            {
-              id: 'add-1',
-              kind: 'addition',
-              visibleText: 'added',
-              start: 5,
-              end: 10
-            }
-          ],
-          hoveredMarkId: null
+          plainMarkdown: 'Keep added',
+          marks: [added],
+          hoveredMarkId: null,
+          onReplaceMarksFromYjs: replace,
+          onMarksDocBound: bind
         }}
       />
     )
-
-    await waitFor(() =>
-      expect(doc.getArray('criticMarkupMarks').toArray()).toEqual([
-        expect.objectContaining({
-          id: 'add-1',
-          kind: 'addition',
-          visibleText: 'added',
-          start: 5,
-          end: 10
-        })
-      ])
-    )
+    await waitFor(() => expect(bind).toHaveBeenCalled())
+    expect(doc.getArray('criticMarkupMarks').toArray()).toEqual([])
+    expect(replace).toHaveBeenCalledWith([])
+    const binding = bind.mock.calls.at(-1)?.[0]
+    act(() => binding!.writeMarks({ upsert: [added], remove: [] }))
+    expect(doc.getArray('criticMarkupMarks').toArray()).toEqual([
+      expect.objectContaining({
+        ...added,
+        anchorStart: expect.objectContaining({ assoc: 0 }),
+        anchorEnd: expect.objectContaining({ assoc: -1 })
+      })
+    ])
+    const peer = new Y.Doc()
+    Y.applyUpdate(peer, Y.encodeStateAsUpdate(doc))
+    const item = Y.createRelativePositionFromTypeIndex(peer.getArray('criticMarkupMarks'), 0).item!
+    const key = `${item.client}:${item.clock}`
+    const { anchorStart, anchorEnd } = doc
+      .getArray<Record<string, unknown>>('criticMarkupMarks')
+      .get(0)
+    peer.getMap('criticMarkupUndoAnchors').set(key, { anchorStart, anchorEnd })
+    act(() => Y.applyUpdate(doc, Y.encodeStateAsUpdate(peer, Y.encodeStateVector(doc))))
+    expect(replace).toHaveBeenLastCalledWith([{ ...added, anchorStart, anchorEnd }])
   })
 
   // #3967: the observer set a "skip the next write" flag on every array event,
@@ -1336,6 +1352,7 @@ describe('ContentArea', () => {
     }
     const theirs: CriticMarkupMark = { ...ours, id: 'c-there', start: 7, end: 8 }
     const marksArray = doc.getArray<CriticMarkupMark>('criticMarkupMarks')
+    writeCriticMarkupMarksToYDoc(doc, [ours])
     // The owner has not taken the doc's marks yet when this window renders.
     const renderMarks = (marks: CriticMarkupMark[]) => (
       <ContentArea
@@ -1367,7 +1384,9 @@ describe('ContentArea', () => {
   function bindReviewWindow(doc: Y.Doc, markdown: string) {
     contentAreaMocks.useSyncState = { status: 'idle' }
     // The editor's text now, which a comment is placed on (`readMarkdown`).
-    let editorText = parseCriticMarkup(markdown).plainText
+    const parsed = parseCriticMarkup(markdown)
+    writeCriticMarkupMarksToYDoc(doc, parsed.marks)
+    let editorText = parsed.plainText
     contentAreaMocks.readMarkdown.mockImplementation(async () => editorText)
     contentAreaMocks.yjsState = {
       fragment: doc.getXmlFragment('blocks'),

@@ -1,19 +1,6 @@
-/**
- * Moves review marks with the text they cover, at write-back.
- *
- * A mark in the doc's `criticMarkupMarks` is a pair of offsets into the note's
- * text, and the text moves under it as the note is edited. The file the last
- * pass wrote holds each mark at the exact place it covered then. So the pass
- * diffs that file's text against the doc's text now and carries each mark
- * through the diff: an edit before a mark shifts it, an edit inside it grows
- * or shrinks it, and two marks on the same word stay on their own copies.
- *
- * The write-back is the one owner of this. It is the only code that sees both
- * the text the marks were placed in (the file) and the text they must be
- * placed in now (the doc), for this device's edits and every other device's.
- * Only a local pass updates the doc's offsets. A remote pass moves the marks
- * in the file alone.
- */
+// Anchored suggestions project to the file only. Comments and legacy marks
+// still use the last file to carry offsets through edits; only local passes
+// may write those moves back to the document.
 import { diffChars } from 'diff'
 import type * as Y from 'yjs'
 import {
@@ -58,28 +45,54 @@ const DIFF_TIMEOUT_MS = 200
 export function anchorCriticMarks(
   marks: CriticMarkupMark[],
   plain: string,
-  previousBody: string | null
+  previousBody: string | null,
+  positions: ReadonlyMap<string, { start: number; end: number } | null> = new Map(),
+  deletedBoundaries: ReadonlySet<string> = new Set()
 ): CriticMarkAnchors {
   const previous = previousBody === null ? null : marksInFile(previousBody)
   let hunks: Hunk[] | null = null
   const orphaned: string[] = []
   const inferred: CriticMarkupMark[] = []
+  const unresolved: string[] = []
   const carried = marks.flatMap((mark) => {
-    if (!previous) return mark
-    const known = fileCopy(previous, mark)
-    if ((!known || !sameRange(known, mark)) && holdsText(plain, mark)) return mark
-    const old = known ?? uniqueSuggestion(previous.marks, marks, mark)
-    if (!old) return mark
-    hunks ??= diffHunks(previous.text, plain)
-    if (!known) {
-      const start = survivingOccurrence(previous.text, plain, hunks, old)
-      if (start === null) return mark
-      inferred.push({ ...mark, start, end: start + mark.visibleText.length })
+    const position = positions.get(mark.id)
+    if (position !== undefined) {
+      if (!position) unresolved.push(mark.id)
+      else {
+        const { start, end } = position
+        const visibleText = plain.slice(start, end)
+        inferred.push({
+          ...mark,
+          start,
+          end,
+          visibleText,
+          ...(mark.kind === 'deletion' ? { originalText: visibleText } : {})
+        })
+      }
       return []
     }
-    const moved = carry(mark, old, hunks, plain)
+    if (!previous) return mark
+    const copy = fileCopy(previous, mark)
+    const old = copy ?? uniqueSuggestion(previous.marks, marks, mark)
+    if (!old && deletedBoundaries.has(mark.id)) {
+      unresolved.push(mark.id)
+      return []
+    }
+    const word = mark.visibleText
+    const repeated = word && previous.text.indexOf(word) !== previous.text.lastIndexOf(word)
+    if (old && mark.kind !== 'comment' && (!copy || repeated)) {
+      hunks ??= diffHunks(previous.text, plain)
+      const start = survivingOccurrence(previous.text, plain, hunks, old)
+      if (start === null) unresolved.push(mark.id)
+      else inferred.push({ ...mark, start, end: start + word.length })
+      return []
+    }
+    const known = copy ?? (holdsText(previous.text, mark) ? mark : null)
+    if (!known || (!sameRange(known, mark) && holdsText(plain, mark))) return mark
+    hunks ??= diffHunks(previous.text, plain)
+    const moved = carry(mark, known, hunks, plain)
     if (!moved) return mark
-    if (moved.visibleText === '' && old.visibleText !== '') {
+    if (moved.visibleText === '' && known.visibleText !== '') {
       // A suggestion with no text left has nothing to suggest; it stays out
       // of the file as before. A comment keeps its thread.
       if (mark.kind !== 'comment') return mark
@@ -104,7 +117,7 @@ export function anchorCriticMarks(
     else placed.push(candidate)
   }
   if (inferred.length) placed.sort((a, b) => a.start - b.start)
-  return { placed, moves, orphaned, unplaced: unplaced.map((mark) => mark.id) }
+  return { placed, moves, orphaned, unplaced: [...unresolved, ...unplaced.map((mark) => mark.id)] }
 }
 
 /**
@@ -157,7 +170,7 @@ function fileCopy(
   return (
     file.marks.find((old) => old.id === mark.id) ??
     file.marks.find((old) => old.kind === mark.kind && sameRange(old, mark)) ??
-    (holdsText(file.text, mark) ? mark : null)
+    null
   )
 }
 

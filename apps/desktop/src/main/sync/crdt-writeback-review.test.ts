@@ -7,13 +7,19 @@ import * as Y from 'yjs'
 import { CRDT_FRAGMENT_NAME } from '@memry/contracts/ipc-crdt'
 import {
   CRITIC_MARKUP_MARKS_ARRAY,
+  bindSuggestionUndo,
   readCriticMarkupMarksFromYDoc,
   updateCriticMarkupMarksInYDoc
 } from '@memry/shared'
 import { createTestDataDb, createTestIndexDb, type TestDatabaseResult } from '@tests/utils/test-db'
 import { insertNoteCache } from '@main/database/queries/notes'
 import { generateContentHash } from '../vault/frontmatter'
-import { markdownToYFragment } from './blocknote-converter'
+import {
+  markdownToYFragment,
+  yDocToMarkdown,
+  yDocToMarkdownWithWritingRanges
+} from './blocknote-converter'
+import { serializeNoteBody } from './writing-markdown'
 import { getCrdtProvider, resetCrdtProvider } from './crdt-provider'
 import { resetWritebackState, writebackNow } from './crdt-writeback'
 
@@ -214,7 +220,22 @@ it.each([
     expected: '{~~Old~>Alpha~~} first. second.'
   },
   {
-    edit: 'delete one of two indistinguishable copies',
+    edit: 'delete the marked copy with identical neighbors',
+    tail: ' Alpha.',
+    before: '',
+    remove: 'Alpha ',
+    expected: 'Alpha.'
+  },
+  {
+    edit: 'delete the unmarked copy with identical neighbors',
+    tail: ' Alpha.',
+    before: 'Alpha',
+    remove: ' Alpha',
+    expected: '{~~Old~>Alpha~~}.'
+  },
+  {
+    edit: 'delete one of two indistinguishable legacy copies',
+    legacy: true,
     tail: ' Alpha.',
     before: 'Alpha',
     remove: ' Alpha',
@@ -222,13 +243,28 @@ it.each([
   }
 ])(
   'only carries a surviving suggestion across reopen: $edit',
-  async ({ tail, before, remove, expected }) => {
+  async ({ tail, before, remove, expected, legacy }) => {
     const body = '{~~Old~>Alpha~~}' + tail + '\n'
     seedFile(body)
     const peer = new Y.Doc()
     expect(await markdownToYFragment(body, peer.getXmlFragment(CRDT_FRAGMENT_NAME), FILE)).toBe(
       true
     )
+    if (legacy) {
+      const marks = peer.getArray(CRITIC_MARKUP_MARKS_ARRAY)
+      const [mark] = readCriticMarkupMarksFromYDoc(peer)
+      marks.delete(0, 1)
+      marks.push([
+        {
+          id: mark.id,
+          kind: mark.kind,
+          visibleText: mark.visibleText,
+          originalText: mark.originalText,
+          start: mark.start,
+          end: mark.end
+        }
+      ])
+    }
     const text = paragraph(peer)
     text.insert(0, 'Hi ')
     expect(await project(Y.encodeStateAsUpdate(peer))).toBe('Hi ' + body)
@@ -258,6 +294,116 @@ async function openAfterRemotePrefix(): Promise<Y.Doc> {
   ])
   return doc
 }
+
+it('reports an incomplete remap instead of falling back to inline or offsets', async () => {
+  const doc = await openAfterRemotePrefix()
+  const marks = doc.getArray<Record<string, unknown>>(CRITIC_MARKUP_MARKS_ARRAY)
+  const item = Y.createRelativePositionFromTypeIndex(marks, 0).item!
+  const mark = marks.get(0)
+  const map = doc.getMap('criticMarkupUndoAnchors')
+  const key = `${item.client}:${item.clock}`
+  map.set(key, { anchorStart: mark.anchorStart })
+  const result = await serializeNoteBody(
+    doc,
+    {},
+    { yDocToMarkdown, yDocToMarkdownWithWritingRanges }
+  )
+  expect(result?.criticMarks.unplaced).toEqual([mark.id])
+  expect(result?.criticMarks.moves).toEqual([])
+  await closeProvider()
+  expect(await project()).toBe('Hi Alpha.\n')
+  const reopened = await openDoc()
+  expect(reopened.getArray(CRITIC_MARKUP_MARKS_ARRAY).get(0)).toEqual(mark)
+  expect(reopened.getMap('criticMarkupUndoAnchors').get(key)).toEqual({
+    anchorStart: mark.anchorStart
+  })
+})
+
+it('keeps a formatted suggestion on the surviving copy through undo and reopen', async () => {
+  const body = '**{~~Old~>Alpha~~}** Alpha.\n'
+  seedFile(body)
+  const peer = new Y.Doc()
+  const fragment = peer.getXmlFragment(CRDT_FRAGMENT_NAME)
+  expect(await markdownToYFragment(body, fragment, FILE)).toBe(true)
+  const text = paragraph(peer)
+  const stop = bindSuggestionUndo(Y, fragment)
+  const undo = new Y.UndoManager(fragment)
+  text.delete(0, 5)
+  undo.undo()
+  stop()
+  undo.destroy()
+  expect.soft(peer.getMap('criticMarkupUndoAnchors').size).toBe(1)
+  expect(await project(Y.encodeStateAsUpdate(peer))).toBe(body)
+  const before = Y.encodeStateVector(peer)
+  text.insert(0, 'Hi ', {})
+  expect(await project(Y.encodeStateAsUpdate(peer, before))).toBe('Hi ' + body)
+})
+
+it('does not project an ambiguous legacy duplicate at the original offset after deletion', async () => {
+  seedFile('{++Alpha++} Alpha.\n')
+  const peer = new Y.Doc()
+  expect(
+    await markdownToYFragment('Alpha Alpha.\n', peer.getXmlFragment(CRDT_FRAGMENT_NAME), FILE)
+  ).toBe(true)
+  const text = paragraph(peer)
+  const mark = { id: 'legacy', kind: 'addition', visibleText: 'Alpha', start: 0, end: 5 }
+  peer.getArray(CRITIC_MARKUP_MARKS_ARRAY).push([mark])
+  text.delete(0, 6)
+  expect(await project(Y.encodeStateAsUpdate(peer))).toBe('Alpha.\n')
+  expect(await project()).toBe('Alpha.\n')
+  expect(readCriticMarkupMarksFromYDoc(await openDoc())).toEqual([mark])
+})
+
+it('excludes insertions at both boundaries across remote writes and reopen', async () => {
+  const doc = await openAfterRemotePrefix()
+  const peer = new Y.Doc()
+  Y.applyUpdate(peer, Y.encodeStateAsUpdate(doc))
+  await closeProvider()
+  const before = Y.encodeStateVector(peer)
+  const text = paragraph(peer)
+  text.insert(3, 'A new ')
+  text.insert(14, ' after')
+  expect(await project(Y.encodeStateAsUpdate(peer, before))).toBe(
+    'Hi A new {~~Old~>Alpha~~} after.\n'
+  )
+  const next = Y.encodeStateVector(peer)
+  text.insert(0, 'Again: ')
+  expect(await project(Y.encodeStateAsUpdate(peer, next))).toBe(
+    'Again: Hi A new {~~Old~>Alpha~~} after.\n'
+  )
+})
+
+it('never replaces a live suggestion on text undo over a concurrent resolution', async () => {
+  const doc = await openAfterRemotePrefix()
+  const base = Y.encodeStateAsUpdate(doc)
+  const vector = Y.encodeStateVector(doc)
+  const [mark] = readCriticMarkupMarksFromYDoc(doc)
+  const resolve = edit(doc, (peer) => updateCriticMarkupMarksInYDoc(peer, { remove: [mark.id] }))
+  const unbind = bindSuggestionUndo(Y, doc.getXmlFragment(CRDT_FRAGMENT_NAME))
+  const undo = new Y.UndoManager(doc.getXmlFragment(CRDT_FRAGMENT_NAME))
+  paragraph(doc).delete(3, 5)
+  undo.undo()
+  expect(paragraph(doc).toString()).toBe('Hi Alpha.')
+  expect(await writeFileNow(doc)).toBe('Hi {~~Old~>Alpha~~}.\n')
+  const restored = Y.encodeStateAsUpdate(doc, vector)
+  unbind()
+  undo.destroy()
+  await closeProvider()
+  const persisted = await openDoc()
+  expect(await writeFileNow(persisted)).toBe('Hi {~~Old~>Alpha~~}.\n')
+  for (const order of [
+    [resolve, restored],
+    [restored, resolve]
+  ]) {
+    const receiver = new Y.Doc()
+    Y.applyUpdate(receiver, base)
+    for (const delta of order) Y.applyUpdate(receiver, delta)
+    const reopened = new Y.Doc()
+    Y.applyUpdate(reopened, Y.encodeStateAsUpdate(receiver))
+    expect(paragraph(reopened).toString()).toBe('Hi Alpha.')
+    expect(reopened.getArray(CRITIC_MARKUP_MARKS_ARRAY).toArray()).toEqual([])
+  }
+})
 
 function edit(doc: Y.Doc, change: (copy: Y.Doc) => void): Uint8Array {
   const copy = new Y.Doc()

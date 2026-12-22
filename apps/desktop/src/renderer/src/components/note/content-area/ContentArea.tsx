@@ -43,9 +43,12 @@ import { en as coreEn } from '@blocknote/core/locales'
 import '@blocknote/shadcn/style.css'
 import '@blocknote/xl-ai/style.css'
 
-import type * as Y from 'yjs'
+import * as Y from 'yjs'
 import {
   CRITIC_MARKUP_MARKS_ARRAY,
+  CRITIC_UNDO_ANCHORS,
+  anchorNewSuggestions,
+  bindSuggestionUndo,
   readCriticMarkupMarksFromYDoc,
   serializeCriticMarkup,
   updateCriticMarkupMarksInYDoc
@@ -806,16 +809,21 @@ const ContentAreaEditor = memo(function ContentAreaEditor({
   useEffect(() => {
     if (!isReviewEnabled || !yjsDoc) return undefined
 
+    const unbindUndo = yjsFragment && bindSuggestionUndo(Y, yjsFragment)
     const array = yjsDoc.getArray(CRITIC_MARKUP_MARKS_ARRAY)
+    const remaps = yjsDoc.getMap(CRITIC_UNDO_ANCHORS)
     const applyYjsMarks = (): void => {
-      onReplaceMarksFromYjs?.(readCriticMarkupMarksFromYDoc(yjsDoc))
+      onReplaceMarksFromYjs?.(readCriticMarkupMarksFromYDoc(yjsDoc, Y))
     }
     applyYjsMarks()
+    remaps.observe(applyYjsMarks)
     array.observe(applyYjsMarks)
     return () => {
+      remaps.unobserve(applyYjsMarks)
+      unbindUndo?.()
       array.unobserve(applyYjsMarks)
     }
-  }, [isReviewEnabled, onReplaceMarksFromYjs, yjsDoc])
+  }, [isReviewEnabled, onReplaceMarksFromYjs, yjsDoc, yjsFragment])
 
   // Bound to the doc, the editor saves no markdown (`useEditorSync`). The review
   // state then saves no body either: it reads the editor's text when it needs
@@ -826,7 +834,12 @@ const ContentAreaEditor = memo(function ContentAreaEditor({
       readBody: readMarkdown,
       // Another device's changes too: they move the text under the offsets.
       onBodyChange: (listener) => editor.onChange(() => listener()),
-      updateMarks: (changes) => updateCriticMarkupMarksInYDoc(yjsDoc, changes)
+      updateMarks: (changes) =>
+        updateCriticMarkupMarksInYDoc(
+          yjsDoc,
+          changes,
+          anchorNewSuggestions(Y, yjsFragment, reviewPlainMarkdownRef.current)
+        )
     })
     return () => onDocBindingChange(null)
   }, [editor, onDocBindingChange, readMarkdown, yjsDoc, yjsFragment])

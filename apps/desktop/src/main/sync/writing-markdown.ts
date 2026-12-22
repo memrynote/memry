@@ -21,6 +21,11 @@ import { CRDT_FRAGMENT_NAME } from '@memry/contracts/ipc-crdt'
 import {
   createSentinelAllocator,
   readCriticMarkupMarksFromYDoc,
+  resolveSuggestionAnchors,
+  anchorNewSuggestions,
+  suggestionLayout,
+  legacyDeletionGaps,
+  writeCriticMarkupMarksToYDoc,
   serializeCriticMarkup,
   isWritingAlternativeId,
   type CriticMarkupMark,
@@ -69,6 +74,15 @@ function collectTextRuns(parent: Y.XmlFragment | Y.XmlElement, runs: TextRun[] =
 interface RunPosition {
   run: number
   index: number
+}
+
+export function writeSeedReviewMarks(
+  fragment: Y.XmlFragment,
+  marks: CriticMarkupMark[],
+  plain: string
+): void {
+  if (fragment.doc)
+    writeCriticMarkupMarksToYDoc(fragment.doc, marks, anchorNewSuggestions(Y, fragment, plain))
 }
 
 function comparePositions(a: RunPosition, b: RunPosition): number {
@@ -443,12 +457,42 @@ export async function serializeNoteBody(
   options: Parameters<typeof BlockNoteConverter.yDocToMarkdown>[2],
   converter: Pick<typeof BlockNoteConverter, 'yDocToMarkdown' | 'yDocToMarkdownWithWritingRanges'>
 ): Promise<NoteBody | null> {
-  const marks = readCriticMarkupMarksFromYDoc(doc)
+  const marks = readCriticMarkupMarksFromYDoc(doc, Y)
+  const positions = new Map<string, { start: number; end: number } | null>()
+  const anchored = marks.filter((mark) => 'anchorStart' in mark || 'anchorEnd' in mark)
+  const layout = marks.some((mark) => mark.kind !== 'comment')
+    ? suggestionLayout(Y, doc.getXmlFragment(CRDT_FRAGMENT_NAME))
+    : null
+  const gaps = layout && legacyDeletionGaps(Y, layout, marks)
+  for (const mark of anchored) {
+    const range = resolveSuggestionAnchors(Y, doc, mark)
+    const offset =
+      range &&
+      layout?.runs.find(
+        (run) => run.text === range.text && range.start >= run.from && range.end <= run.to
+      )?.offset
+    positions.set(
+      mark.id,
+      range && typeof offset === 'number'
+        ? { start: offset + range.start, end: offset + range.end }
+        : null
+    )
+  }
   const previousBody =
     marks.length > 0 && options?.readFileBody ? await options.readFileBody() : null
   let anchors: CriticMarkAnchors = { placed: [], moves: [], orphaned: [], unplaced: [] }
   const placeMarks = (plain: string): CriticMarkupMark[] => {
-    anchors = anchorCriticMarks(marks, plain, previousBody)
+    const matches = layout?.matches(plain)
+    if (!matches) {
+      for (const mark of anchored) positions.set(mark.id, null)
+    }
+    anchors = anchorCriticMarks(
+      marks,
+      plain,
+      previousBody,
+      positions,
+      matches && gaps ? gaps : undefined
+    )
     return anchors.placed
   }
   const body = (markdown: string, writing: WritingFrontmatter): NoteBody => {

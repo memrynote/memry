@@ -1021,6 +1021,9 @@ describe('ContentArea', () => {
       isReady: true,
       isRemoteUpdateRef: { current: false }
     }
+    const text = new Y.XmlText()
+    fragment.push([text])
+    text.insert(0, 'words added')
     const onReplaceMarksFromYjs = vi.fn()
     const onDocBindingChange = vi.fn()
     const comment = (id: string) => ({
@@ -1035,7 +1038,7 @@ describe('ContentArea', () => {
       <ContentArea
         noteId="note-1"
         review={{
-          plainMarkdown: '',
+          plainMarkdown: 'words added',
           marks: [comment('previous-note')],
           hoveredMarkId: null,
           onReplaceMarksFromYjs,
@@ -1051,6 +1054,27 @@ describe('ContentArea', () => {
     binding.updateMarks({ upsert: [comment('added-here')], remove: [] })
     expect(doc.getArray('criticMarkupMarks').toArray()).toEqual([comment('added-here')])
     expect(onReplaceMarksFromYjs).toHaveBeenLastCalledWith([comment('added-here')])
+    const added = { id: 's', kind: 'addition', visibleText: 'added', start: 6, end: 11 }
+    binding.updateMarks({ upsert: [added], remove: [] })
+    expect(doc.getArray('criticMarkupMarks').get(1)).toMatchObject({
+      ...added,
+      anchorStart: { assoc: 0 },
+      anchorEnd: { assoc: -1 }
+    })
+    const undo = new Y.UndoManager(fragment)
+    act(() => {
+      text.delete(6, 5)
+      undo.undo()
+    })
+    const reopened = new Y.Doc()
+    Y.applyUpdate(reopened, Y.encodeStateAsUpdate(doc))
+    const [pair] = reopened.getMap<Record<string, unknown>>('criticMarkupUndoAnchors').values()
+    expect(reopened.getMap('criticMarkupUndoAnchors').size).toBe(1)
+    expect(onReplaceMarksFromYjs).toHaveBeenLastCalledWith([
+      comment('added-here'),
+      expect.objectContaining({ ...added, ...pair })
+    ])
+    undo.destroy()
   })
 
   // The note is open on two devices. The checkbox typed on one reaches the

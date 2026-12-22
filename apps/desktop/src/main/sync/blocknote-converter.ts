@@ -30,7 +30,6 @@ import {
   readWritingGhostsFromYDoc,
   stripWritingSentinels,
   withoutWritingSentinels,
-  writeCriticMarkupMarksToYDoc,
   type CriticMarkupMark,
   type WritingFrontmatter,
   type WritingSentinelMap
@@ -81,6 +80,7 @@ import { NOTE_SYNC_MAX_BYTES } from '@memry/sync-client/note-size'
 import { createLogger } from '../lib/logger'
 import {
   applyWritingSeed,
+  writeSeedReviewMarks,
   insertWritingSentinels,
   type EncodedWritingRanges
 } from './writing-markdown'
@@ -644,7 +644,7 @@ export function applyFragmentSideChannels(
   fragment: Y.XmlFragment
 ): void {
   if (!fragment.doc) return
-  writeCriticMarkupMarksToYDoc(fragment.doc, prepared.marks)
+  writeSeedReviewMarks(fragment, prepared.marks, prepared.plainText)
   writeLinkReferencesToYDoc(fragment.doc, prepared.definitions, prepared.usages)
   applyWritingSeed(fragment, prepared.writingSentinels, prepared.writing)
 }
