@@ -152,7 +152,7 @@ fn migration_0056_backfills_icon_colors_from_sync_items_for_all_four_types() {
     .expect("seed 0055");
 
     let at_56 = db
-        .call_blocking(|conn| run(conn, DATA_MIGRATIONS))
+        .call_blocking(|conn| run(conn, &DATA_MIGRATIONS[..56]))
         .expect("step to 56");
     assert_eq!(at_56, 56);
 

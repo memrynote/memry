@@ -334,6 +334,16 @@ pub const DATA_MIGRATIONS: &[Migration] = &[
         name: "icon_colors",
         sql: include_str!("migrations/data/0056_icon_colors.sql"),
     },
+    Migration {
+        version: 57,
+        name: "note_opens",
+        sql: include_str!("migrations/data/0057_note_opens.sql"),
+    },
+    Migration {
+        version: 58,
+        name: "note_previews",
+        sql: include_str!("migrations/data/0058_note_previews.sql"),
+    },
 ];
 
 /// `index.db`: the rebuildable search and link index.
@@ -450,8 +460,8 @@ pub fn user_version(conn: &Connection) -> Result<u32, StorageError> {
         })
 }
 
-/// Migrates `data.db`, as every open of the file does: moves a file an earlier
-/// feat/tauri-v2 build left onto this numbering ([`legacy_numbering`]), applies
+/// Migrates `data.db`, as every open of the file does: reconciles earlier
+/// desktop and iOS histories ([`legacy_numbering`]), applies
 /// [`DATA_MIGRATIONS`], then projects the stored payloads a projection table
 /// does not reflect yet ([`sync_items::heal_projections`]). That runs after the
 /// last migration, with the projector of this build, so a projector written
@@ -546,6 +556,8 @@ mod concurrent_open_tests;
 mod desktop_record_types_tests;
 #[cfg(test)]
 mod file_text_tests;
+#[cfg(test)]
+mod ios_history_tests;
 mod legacy_numbering;
 #[cfg(test)]
 mod note_file_marks_tests;

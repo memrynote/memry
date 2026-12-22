@@ -1,5 +1,4 @@
-//! Moves a `data.db` that an earlier feat/tauri-v2 build migrated onto the shipped numbering
-//! (#4052).
+//! Reconciles `data.db` migration histories with the shipped desktop numbering.
 //!
 //! main shipped data migrations 13 `calendar_cursor_reset`, 14 `calendar_foreign_cursor_reset`,
 //! 15 `saved_filter_expressions`, 16 `inbox_attachments`, 17 `search_recents`, 18
@@ -46,16 +45,15 @@
 //! crash window of §A.0 is the one exception, and there V + 1 has committed, so moving the file
 //! to V + 1 is right as well.
 //!
-//! The next clash: main keeps its number and feat/tauri-v2 shifts its own above it in the merge
-//! (#4438, #5221, #5917). `OWN_FIRST` moves up, each `GENERATIONS` range of missed migrations grows to
-//! end below it, and the main migration the previous numbering skipped joins `SKIPPED`, as
-//! generation D's did.
+//! For #7867 both numberings had shipped. iOS used 20..22 for note opens, previews, and
+//! icon colors. Keep desktop's numbers and replay only the additive desktop prefix skipped
+//! at the overlap. The iOS tables stay in place and the numbered tail creates them for desktop.
 
 use std::ops::RangeInclusive;
 
 use rusqlite::{Connection, TransactionBehavior};
 
-use super::{DATA_MIGRATIONS, Migration, user_version};
+use super::{DATA_MIGRATIONS, Migration, latest_version, user_version};
 use crate::api::errors::StorageError;
 
 /// feat/tauri-v2's own migrations in order, each by the table only it creates.
@@ -74,6 +72,40 @@ const OWN_TABLES: [&str; 10] = [
 
 /// The version this numbering gives `OWN_TABLES[0]`.
 const OWN_FIRST: u32 = 20;
+const OVERLAP_LAST: u32 = 22;
+const GENERATION_E_LAST: u32 = 48;
+const TAURI_ICON_COLORS: u32 = 56;
+
+// Explicit column lists keep this check independent of column order and additive fields.
+const ADOPTED_TABLES: [(&str, &str, &[&str]); 7] = [
+    (
+        "note_opens",
+        "item_type,item_id,title,opened_at",
+        &["item_type,item_id"],
+    ),
+    ("note_previews", "note_id,runs", &["note_id"]),
+    (
+        "item_icon_colors",
+        "item_type,item_id,icon_color",
+        &["item_type,item_id"],
+    ),
+    (
+        "note_snapshots",
+        "id,note_id,content,title,word_count,content_hash,reason,created_at",
+        &["id"],
+    ),
+    (
+        "recovery_log",
+        "quarantine_name,completed_at,rows_copied,rows_rejected,detail",
+        &["quarantine_name"],
+    ),
+    ("local_settings", "key,value,updated_at", &["key"]),
+    (
+        "note_files",
+        "note_id,path,file_type,mime_type,file_size,content_hash,local_only,indexed_at",
+        &["note_id", "path"],
+    ),
+];
 
 /// Generations C, D and E, oldest first: the main migration whose number each one gave
 /// `OWN_TABLES[0]`, and the table only that migration creates. Such a file never ran that
@@ -115,42 +147,116 @@ impl Generation {
     }
 }
 
-/// Renumbers the file when it is on an earlier numbering; otherwise does nothing.
+/// Reconciles overlapping histories before running the numbered migrations.
 ///
-/// The missed migrations and the new counter commit in one transaction, so a crash leaves the
-/// file on one numbering or the other. The transaction takes the write lock before it reads the
-/// counter again, so a second process that opened the file at the same time sees the renumbered
-/// file.
+/// The missed migrations and any counter change commit in one transaction. Recheck the schema
+/// and counter under the write lock so a second opener sees either the old or repaired file.
 pub(super) fn renumber(conn: &mut Connection) -> Result<(), StorageError> {
-    if move_of(conn, user_version(conn)?)?.is_none() {
+    let version = user_version(conn)?;
+    let needs_adoption = |version| version < latest_version(DATA_MIGRATIONS);
+    if !needs_adoption(version) && move_of(conn, version)?.is_none() {
         return Ok(());
     }
-    let version = user_version(conn)?;
     let fail = |err: rusqlite::Error| StorageError::Migration {
         version,
-        what: format!("renumbering a data.db an earlier desktop build left at {version}: {err}"),
+        what: format!("reconciling data.db at {version}: {err}"),
     };
     let tx = conn
         .transaction_with_behavior(TransactionBehavior::Immediate)
         .map_err(fail)?;
     let version = user_version(&tx)?;
+    if needs_adoption(version) {
+        validate_adopted_tables(&tx, version)?;
+    }
     let Some((shift, missed_versions)) = move_of(&tx, version)? else {
         return Ok(());
     };
     let target = version + shift;
-    let fail = |err: rusqlite::Error| StorageError::Migration {
-        version: target,
-        what: format!("renumbering a data.db an earlier desktop build left at {version}: {err}"),
-    };
     for migration in missed(&missed_versions) {
-        tx.execute_batch(migration.sql).map_err(fail)?;
+        tx.execute_batch(migration.sql)
+            .map_err(|err| StorageError::Migration {
+                version: migration.version,
+                what: format!(
+                    "reconciling data.db at {version}: {}: {err}",
+                    migration.name
+                ),
+            })?;
     }
-    tx.execute_batch(&format!("PRAGMA user_version = {target}"))
-        .map_err(fail)?;
+    if shift != 0 {
+        tx.pragma_update(None, "user_version", target)
+            .map_err(fail)?;
+    }
     tx.commit().map_err(fail)
 }
 
-/// main's migrations an earlier numbering never ran. Every one is idempotent.
+/// Compile, but do not execute, writes through the shipped columns and conflict keys.
+/// The reconciliation lock covers these checks and any replay. Unlike a schema-text
+/// comparison, SQLite accepts either a primary key or an equivalent unique index.
+fn validate_adopted_tables(conn: &Connection, version: u32) -> Result<(), StorageError> {
+    for (table, columns, keys) in ADOPTED_TABLES {
+        if !has_object(conn, table)? {
+            continue;
+        }
+        let incompatible = |detail: &str| StorageError::Migration {
+            version,
+            what: format!("incompatible data.db table {table}: {detail}"),
+        };
+        for key in keys {
+            let sql = format!(
+                "INSERT INTO {table} ({columns}) SELECT {columns} FROM {table} WHERE 0
+                 ON CONFLICT ({key}) DO NOTHING"
+            );
+            conn.prepare(&sql)
+                .map_err(|err| incompatible(&err.to_string()))?;
+        }
+        let default_error = |err: rusqlite::Error| incompatible(&err.to_string());
+        let mut defaults = conn
+            .prepare(
+                "SELECT dflt_value FROM pragma_table_xinfo(?1)
+                  WHERE hidden = 0 AND \"notnull\" != 0
+                    AND instr(',' || ?2 || ',', ',' || lower(name) || ',') = 0",
+            )
+            .map_err(default_error)?;
+        let mut rows = defaults.query([table, columns]).map_err(default_error)?;
+        while let Some(row) = rows.next().map_err(default_error)? {
+            let default: Option<String> = row.get(0).map_err(default_error)?;
+            if default.as_deref().is_none_or(is_null_literal) {
+                return Err(incompatible("an extra column requires an explicit value"));
+            }
+        }
+    }
+    Ok(())
+}
+
+/// SQLite exposes the default as text and can leave inner parentheses and comments.
+/// Recognize the bare NULL token without evaluating the default or treating 'NULL' as null.
+fn is_null_literal(mut sql: &str) -> bool {
+    let mut found = false;
+    loop {
+        sql = sql.trim_ascii_start();
+        if sql.is_empty() {
+            return found;
+        }
+        if let Some(rest) = sql.strip_prefix(['(', ')']) {
+            sql = rest;
+        } else if let Some(rest) = sql.strip_prefix("--") {
+            sql = rest.split_once('\n').map_or("", |(_, rest)| rest);
+        } else if let Some(rest) = sql.strip_prefix("/*") {
+            sql = rest.split_once("*/").map_or("", |(_, rest)| rest);
+        } else if !found
+            && sql
+                .get(..4)
+                .is_some_and(|token| token.eq_ignore_ascii_case("null"))
+        {
+            found = true;
+            sql = &sql[4..];
+        } else {
+            return false;
+        }
+    }
+}
+
+/// The additive migrations one history took for the other branch's steps.
 fn missed(versions: &RangeInclusive<u32>) -> impl Iterator<Item = &'static Migration> + '_ {
     DATA_MIGRATIONS
         .iter()
@@ -163,6 +269,9 @@ fn move_of(
     conn: &Connection,
     version: u32,
 ) -> Result<Option<(u32, RangeInclusive<u32>)>, StorageError> {
+    if let Some(overlap) = skipped_ios_overlap(conn, version)? {
+        return Ok(Some((0, overlap)));
+    }
     if let Some(generation) = generation_of(conn, version)? {
         return Ok(Some((generation.shift(), generation.missed.clone())));
     }
@@ -183,6 +292,28 @@ fn move_of(
     for (first, table) in SKIPPED {
         if version >= first && !ran_main(conn, version, table)? {
             return Ok(Some((OWN_FIRST - first, first..=OWN_FIRST - 1)));
+        }
+    }
+    Ok(None)
+}
+
+/// iOS's v20–22 tables distinguish a collision from the other desktop numberings. A build
+/// without this repair could have already committed later desktop steps with a missing prefix.
+fn skipped_ios_overlap(
+    conn: &Connection,
+    version: u32,
+) -> Result<Option<RangeInclusive<u32>>, StorageError> {
+    if !(OWN_FIRST..=TAURI_ICON_COLORS).contains(&version)
+        || !(has_table(conn, "note_opens")?
+            || has_table(conn, "note_previews")?
+            || (version < TAURI_ICON_COLORS && has_table(conn, "item_icon_colors")?))
+    {
+        return Ok(None);
+    }
+    let prefix = OWN_FIRST..=version.min(OVERLAP_LAST);
+    for step in prefix.clone() {
+        if !holds_migration(conn, step)? {
+            return Ok(Some(prefix));
         }
     }
     Ok(None)
@@ -232,7 +363,8 @@ fn ran_main(conn: &Connection, version: u32, table: &str) -> Result<bool, Storag
     if table != "attachment_download_failures" || !has_column(conn, table, "owner_id")? {
         return Ok(true);
     }
-    Ok(!holds_migration(conn, version + 1)?)
+    // Generation E ended at 48. Later tables may already exist from iOS, not a shift.
+    Ok(version > GENERATION_E_LAST || !holds_migration(conn, version + 1)?)
 }
 
 /// Whether the file holds every table, index and trigger data migration `version` creates.
@@ -264,7 +396,7 @@ fn created_objects(sql: &str) -> Vec<&str> {
 
 fn has_object(conn: &Connection, name: &str) -> Result<bool, StorageError> {
     conn.query_row(
-        "SELECT EXISTS (SELECT 1 FROM sqlite_schema WHERE name = ?1)",
+        "SELECT EXISTS (SELECT 1 FROM sqlite_schema WHERE name = ?1 COLLATE NOCASE)",
         [name],
         |row| row.get(0),
     )
