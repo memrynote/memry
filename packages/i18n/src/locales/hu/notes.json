@@ -241,6 +241,12 @@
         "aria": "Táblázatméret. A nyílbillentyűkkel válassza ki a sorokat és oszlopokat, majd nyomja meg az Entert.",
         "size": "{rows, plural, one {# sor} other {# sor}} × {columns, plural, one {# oszlop} other {# oszlop}}"
       },
+      "reorder": {
+        "rowUp": "Sor mozgatása felfelé",
+        "rowDown": "Sor mozgatása lefelé",
+        "columnLeft": "Oszlop mozgatása balra",
+        "columnRight": "Oszlop mozgatása jobbra"
+      },
       "lines": {
         "deleteRows": "{count, plural, one {Sor törlése} other {# sor törlése}}",
         "addRowsAbove": "{count, plural, one {Sor beszúrása fölé} other {# sor beszúrása fölé}}",

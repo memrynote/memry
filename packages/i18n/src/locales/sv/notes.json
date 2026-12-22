@@ -241,6 +241,12 @@
         "aria": "Tabellstorlek. Använd piltangenterna för att välja rader och kolumner och tryck sedan på Enter.",
         "size": "{rows, plural, one {# rad} other {# rader}} × {columns, plural, one {# kolumn} other {# kolumner}}"
       },
+      "reorder": {
+        "rowUp": "Flytta raden uppåt",
+        "rowDown": "Flytta raden nedåt",
+        "columnLeft": "Flytta kolumnen åt vänster",
+        "columnRight": "Flytta kolumnen åt höger"
+      },
       "lines": {
         "deleteRows": "{count, plural, one {Radera rad} other {Radera # rader}}",
         "addRowsAbove": "{count, plural, one {Lägg till rad ovanför} other {Lägg till # rader ovanför}}",

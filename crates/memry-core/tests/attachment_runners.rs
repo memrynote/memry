@@ -772,6 +772,102 @@ mod backfill {
     }
 
     #[tokio::test]
+    async fn shared_folder_refs_queue_the_same_files_on_write_and_backfill() {
+        for scan_all in [false, true] {
+            let db = scratch_data_db("shared-attachment-refs");
+            let vault = Arc::new(TempVault::new());
+            let owners = [
+                ("root", "root.md", ""),
+                ("nested", "nested/deep/nested.md", ""),
+                ("climbing", "nested/climbing.md", "../"),
+            ];
+            for (id, path, prefix) in owners {
+                note(&db, id, path, &[]);
+                let cover_prefix = if id == "nested" { "./" } else { prefix };
+                let body = format!(
+                    r#"---
+cover: {cover_prefix}attachments/shared/cover%20photo.png
+---
+![shared]({prefix}attachments/shared/body.png)
+![local]({prefix}attachments/shared/shadow.png)
+<img src="  {prefix}attachments/shared/html.png  ">
+<!-- file:{{"url":"{cover_prefix}attachments/shared/file.txt"}} -->
+"#,
+                );
+                vault.write(path, body.as_bytes());
+            }
+            for path in [
+                "attachments/shared/cover photo.png",
+                "attachments/shared/body.png",
+                "attachments/shared/shadow.png",
+                "attachments/shared/html.png",
+                "attachments/shared/file.txt",
+                "nested/deep/attachments/shared/shadow.png",
+            ] {
+                vault.write(path, b"fixture");
+            }
+            if scan_all {
+                assert_eq!(backfill(&db, vault).await.unwrap().queued, 15);
+            } else {
+                for (id, _, _) in owners {
+                    assert_eq!(queue_note_files(&db, vault.clone(), id).await.unwrap(), 5);
+                }
+            }
+            let rows = queued(&db);
+            for (id, _, _) in owners {
+                let mut paths: Vec<_> = rows
+                    .iter()
+                    .filter_map(|(owner, path)| (owner == id).then_some(path.as_str()))
+                    .collect();
+                paths.sort();
+                let shadow = if id == "nested" {
+                    "nested/deep/attachments/shared/shadow.png"
+                } else {
+                    "attachments/shared/shadow.png"
+                };
+                assert_eq!(
+                    paths,
+                    [
+                        "attachments/shared/body.png",
+                        "attachments/shared/cover photo.png",
+                        "attachments/shared/file.txt",
+                        "attachments/shared/html.png",
+                        shadow,
+                    ],
+                    "scan_all={scan_all}, owner={id}"
+                );
+            }
+        }
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn posix_filenames_with_colons_are_queued_from_a_nested_note() {
+        let db = scratch_data_db("posix-attachment-name");
+        let vault = Arc::new(TempVault::new());
+        note(&db, "n1", "notes/n1.md", &[]);
+        vault.write(
+            "notes/n1.md",
+            b"![photo](./attachments/shared/lesson:1.png) ![scan](scan%3A1.png) ![final](lesson%3A1-final.png)",
+        );
+        vault.write("attachments/shared/lesson:1.png", PNG);
+        vault.write("notes/scan:1.png", PNG);
+        vault.write("notes/lesson:1-final.png", PNG);
+
+        assert_eq!(queue_note_files(&db, vault, "n1").await.unwrap(), 3);
+        let mut paths: Vec<_> = queued(&db).into_iter().map(|(_, path)| path).collect();
+        paths.sort();
+        assert_eq!(
+            paths,
+            [
+                "attachments/shared/lesson:1.png",
+                "notes/lesson:1-final.png",
+                "notes/scan:1.png",
+            ]
+        );
+    }
+
+    #[tokio::test]
     async fn a_note_write_leaves_a_download_partial_and_its_sidecar_alone() {
         let db = scratch_data_db("note-write-partial");
         let vault = Arc::new(TempVault::new());
@@ -980,6 +1076,18 @@ mod backfill {
             embedded_files("![b](attachments/n1/y.png)", "deep/n.md", "n1"),
             vec!["attachments/n1/y.png"]
         );
+        let body = r"![a](..\attachments\n1\a.png) ![b](my%20file.png)
+            ![c](100%.png) ![d](bad%ff.png) ![e](%2e%2e/%2e%2e/x.png)
+            ![f](%2fabsolute.png) ![g](C:x.png)";
+        assert_eq!(
+            embedded_files(body, "notes/n.md", "n1"),
+            [
+                "attachments/n1/a.png",
+                "notes/my file.png",
+                "notes/100%.png",
+                "notes/bad%ff.png"
+            ]
+        );
     }
 
     proptest! {
@@ -991,7 +1099,11 @@ mod backfill {
         fn embeds_never_leave_the_vault(body in ".{0,400}", dir in "[a-z./]{0,20}") {
             let note_path = format!("{dir}/n.md");
             let found = embedded_files(&body, &note_path, "n1");
-            prop_assert!(found.len() <= body.matches("](").count() + body.matches("file:").count());
+            let candidates = body.matches("](").count()
+                + body.matches("file:").count()
+                + body.to_ascii_lowercase().matches("<img").count()
+                + usize::from(body.starts_with("---"));
+            prop_assert!(found.len() <= candidates);
             for path in found {
                 prop_assert!(!path.is_empty() && !path.starts_with('/'));
                 prop_assert!(path.split('/').all(|part| part != ".." && part != "." && !part.is_empty()));

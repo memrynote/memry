@@ -160,6 +160,76 @@ test('exported HTML carries the image after the file is moved', async ({ app, pa
   })
 })
 
+for (const shadow of [false, true]) {
+  test(`nested render, cover and export select the same image (shadow: ${shadow})`, async ({
+    app,
+    page,
+    testVaultPath
+  }) => {
+    await vaultOpen(page)
+    const shared = join(testVaultPath, 'attachments', 'shared')
+    const local = join(testVaultPath, 'notes', 'attachments', 'shared')
+    const sharedPng = makePng(61, 9)
+    const localPng = makePng(83, 9)
+    mkdirSync(shared, { recursive: true })
+    writeFileSync(join(shared, 'some photo.png'), sharedPng)
+    if (shadow) {
+      mkdirSync(local, { recursive: true })
+      writeFileSync(join(local, 'some photo.png'), localPng)
+    }
+    const ref = './attachments/shared/some%20photo.png'
+    const note = await createNote(page, {
+      title: `Nested image ${stamp()}`,
+      content: `![pic](${ref})`,
+      folder: 'notes'
+    })
+    const noteFile = join(testVaultPath, note.path)
+    const markdown = readFileSync(noteFile, 'utf8')
+    writeFileSync(
+      noteFile,
+      markdown.startsWith('---\n')
+        ? `---\ncover: ${ref}\n${markdown.slice(4)}`
+        : `---\ncover: ${ref}\n---\n${markdown}`
+    )
+    await expect
+      .poll(
+        async () =>
+          (
+            await invoke<{ frontmatter: Record<string, unknown> }>(page, 'notes_get', {
+              id: note.id
+            })
+          ).frontmatter.cover
+      )
+      .toBe(ref)
+    await openFromSidebar(page, note)
+    const cover = page.getByTestId('note-cover').locator('img')
+    const expected = shadow ? localPng : sharedPng
+    const base64 = expected.toString('base64')
+    for (const image of [page.locator(`${NOTE_EDITOR} img`).first(), cover]) {
+      await expect
+        .poll(() => image.evaluate((element: HTMLImageElement) => element.naturalWidth), {
+          timeout: 15_000
+        })
+        .toBe(shadow ? 83 : 61)
+      expect(
+        await image.evaluate(async (element: HTMLImageElement) => {
+          const response = await fetch(element.src)
+          return btoa(String.fromCharCode(...new Uint8Array(await response.arrayBuffer())))
+        })
+      ).toBe(base64)
+    }
+    await page.screenshot({
+      path: `test-results/e2e/shared-image-${shadow ? 'local' : 'root'}.png`
+    })
+    await inTempDir(async (dir) => {
+      const out = join(dir, 'nested.html')
+      const result = await exportNote(app, page, 'notes_export_html', { noteId: note.id }, out)
+      expect(result).toEqual({ success: true, path: out })
+      expect(readFileSync(out, 'utf8')).toContain(`data:image/png;base64,${base64}`)
+    })
+  })
+}
+
 test('exported PDF embeds the image rather than a broken reference', async ({ app, page }) => {
   await vaultOpen(page)
   const title = `Export pdf images ${stamp()}`

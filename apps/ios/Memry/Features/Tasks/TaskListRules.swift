@@ -26,13 +26,16 @@ struct TaskListLayoutSection: Equatable {
 
 enum TaskListRules {
     /// The core question a view state asks.
-    static func query(_ view: TasksViewState, now: String, weekStartsOn: UInt32) -> TaskViewQuery {
+    static func query(
+        _ view: TasksViewState, now: Date, zone: TimeZone, weekStartsOn: UInt32
+    ) -> TaskViewQuery {
         TaskViewQuery(
             tab: view.tab.rawValue,
             projectId: view.projectId,
             filtersJson: view.filters.json,
             sortJson: view.sort.json,
-            now: now,
+            now: TaskDates.localInstant(now, zone: zone),
+            todayBounds: view.tab == .today ? dayBounds(now, zone: zone) : nil,
             weekStartsOn: weekStartsOn
         )
     }
@@ -46,7 +49,16 @@ enum TaskListRules {
             filtersJson: nil,
             sortJson: TaskSortSpec().json,
             now: now,
+            todayBounds: nil,
             weekStartsOn: weekStartsOn
+        )
+    }
+
+    private static func dayBounds(_ date: Date, zone: TimeZone) -> TaskDayBounds? {
+        guard let day = TaskDates.calendar(in: zone).dateInterval(of: .day, for: date) else { return nil }
+        return TaskDayBounds(
+            startMs: Int64((day.start.timeIntervalSince1970 * 1000).rounded()),
+            endMs: Int64((day.end.timeIntervalSince1970 * 1000).rounded())
         )
     }
 

@@ -241,6 +241,12 @@
         "aria": "表格大小。使用方向鍵選擇列與欄，然後按 Enter。",
         "size": "{rows, plural, other {# 列}} × {columns, plural, other {# 欄}}"
       },
+      "reorder": {
+        "rowUp": "向上移動列",
+        "rowDown": "向下移動列",
+        "columnLeft": "向左移動欄",
+        "columnRight": "向右移動欄"
+      },
       "lines": {
         "deleteRows": "{count, plural, other {刪除 # 列}}",
         "addRowsAbove": "{count, plural, other {在上方新增 # 列}}",

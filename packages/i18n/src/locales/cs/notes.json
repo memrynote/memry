@@ -241,6 +241,12 @@
         "aria": "Velikost tabulky. Šipkami vyberte řádky a sloupce a stiskněte Enter.",
         "size": "{rows, plural, one {# řádek} few {# řádky} many {# řádku} other {# řádků}} × {columns, plural, one {# sloupec} few {# sloupce} many {# sloupce} other {# sloupců}}"
       },
+      "reorder": {
+        "rowUp": "Přesunout řádek nahoru",
+        "rowDown": "Přesunout řádek dolů",
+        "columnLeft": "Přesunout sloupec doleva",
+        "columnRight": "Přesunout sloupec doprava"
+      },
       "lines": {
         "deleteRows": "{count, plural, one {Smazat řádek} few {Smazat # řádky} many {Smazat # řádku} other {Smazat # řádků}}",
         "addRowsAbove": "{count, plural, one {Přidat řádek nad} few {Přidat # řádky nad} many {Přidat # řádku nad} other {Přidat # řádků nad}}",

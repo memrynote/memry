@@ -189,6 +189,7 @@ fn kanban_cards_are_the_tree_roots_only() {
             filters_json: None,
             sort_json: None,
             now: "2026-05-01T09:00:00".to_string(),
+            today_bounds: None,
             week_starts_on: 1,
         })
         .expect("view");

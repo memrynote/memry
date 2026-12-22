@@ -241,6 +241,12 @@
         "aria": "Veľkosť tabuľky. Šípkami vyberte riadky a stĺpce a stlačte Enter.",
         "size": "{rows, plural, one {# riadok} few {# riadky} other {# riadkov}} × {columns, plural, one {# stĺpec} few {# stĺpce} other {# stĺpcov}}"
       },
+      "reorder": {
+        "rowUp": "Presunúť riadok nahor",
+        "rowDown": "Presunúť riadok nadol",
+        "columnLeft": "Presunúť stĺpec doľava",
+        "columnRight": "Presunúť stĺpec doprava"
+      },
       "lines": {
         "deleteRows": "{count, plural, one {Odstrániť riadok} few {Odstrániť # riadky} other {Odstrániť # riadkov}}",
         "addRowsAbove": "{count, plural, one {Pridať riadok nad} few {Pridať # riadky nad} other {Pridať # riadkov nad}}",

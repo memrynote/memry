@@ -85,6 +85,7 @@ fn query(
         filters_json: filters.map(str::to_string),
         sort_json: sort.map(str::to_string),
         now: NOW.to_string(),
+        today_bounds: None,
         week_starts_on: 1,
     }
 }

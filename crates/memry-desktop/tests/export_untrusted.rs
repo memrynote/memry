@@ -112,6 +112,7 @@ fn inline_in(vault: &Path, src: &str) -> String {
     inline_export_images(
         &format!("<img src=\"{src}\">"),
         ImageSource {
+            note_id: None,
             note_path: Some("Note.md"),
             vault_path: Some(vault),
             app_data: None,
@@ -152,6 +153,7 @@ impl Roots {
         inline_export_images(
             html,
             ImageSource {
+                note_id: None,
                 note_path: Some(note_path),
                 vault_path: Some(self.vault.path()),
                 app_data: Some(self.app_data.path()),
@@ -273,6 +275,7 @@ fn a_link_swapped_to_another_file_during_the_open_stays_as_written() {
     };
     let html = "<img src=\"r.png\">";
     let source = ImageSource {
+        note_id: None,
         note_path: Some("Note.md"),
         vault_path: Some(&vault),
         app_data: Some(roots.app_data.path()),
@@ -350,6 +353,7 @@ fn one_file_named_many_ways_is_read_once() {
     let inlined = inline_export_images(
         &html,
         ImageSource {
+            note_id: None,
             note_path: Some("Note.md"),
             vault_path: Some(roots.vault.path()),
             app_data: None,
@@ -372,6 +376,7 @@ fn a_documents_images_together_stay_within_the_cap() {
     let inlined = inline_export_images(
         "<img src=\"a.png\"><img src=\"big.png\">",
         ImageSource {
+            note_id: None,
             note_path: Some("Note.md"),
             vault_path: Some(roots.vault.path()),
             app_data: None,
@@ -391,6 +396,7 @@ fn an_empty_vault_path_is_no_vault() {
     let cwd_relative = inline_export_images(
         &format!("<img src=\"{src}\">"),
         ImageSource {
+            note_id: None,
             note_path: Some("Note.md"),
             vault_path: Some(Path::new("")),
             app_data: None,
@@ -506,6 +512,7 @@ fn an_unknown_note_or_vault_leaves_the_document_alone() {
     let vault = roots.vault.path();
     for (note_path, vault_path) in [(None, Some(vault)), (Some("Note.md"), None)] {
         let source = ImageSource {
+            note_id: None,
             note_path,
             vault_path,
             app_data: None,

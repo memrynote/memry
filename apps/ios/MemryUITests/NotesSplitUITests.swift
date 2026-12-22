@@ -112,7 +112,7 @@ final class NotesSplitUITests: XCTestCase {
         attach("list-page-sidebar-hidden")
         XCTAssertTrue(list.isHittable, "hiding the page sidebar hid the list")
         assertClear(list, of: tabBar())
-        assertClear(app.buttons["Sort by"].firstMatch, of: tabBar())
+        assertClear(app.buttons["notes.viewMenu"].firstMatch, of: tabBar())
         XCUIDevice.shared.orientation = .portrait
         XCTAssertTrue(list.wait(for: \.isHittable, toEqual: true, timeout: 5), "portrait hides the list")
         attach("list-portrait")

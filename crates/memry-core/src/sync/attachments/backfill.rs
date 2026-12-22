@@ -22,6 +22,8 @@ use super::revival::{NoteRow, live_notes, own_folder_files, records_on_disk};
 use super::store::upload_queue::Refusals;
 use super::store::{files, upload_queue};
 use crate::api::errors::StorageError;
+use crate::markdown::frontmatter::{YamlValue, parse_markdown_note};
+use crate::markdown::shared::{attachment_ref, cover_image};
 use crate::storage::{Db, nested_tx};
 
 /// A note body is scanned up to this size: a larger file is not a note anyone
@@ -35,82 +37,103 @@ static EMBED: LazyLock<Regex> = LazyLock::new(|| {
 /// `<!-- file:{"url": ...} -->`, `FILE_MARKER_RE` (`attachment-files.ts:32`).
 static FILE_MARKER: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"<!--\s*file:(\{.*?\})\s*-->").expect("FILE_MARKER_RE"));
-/// A url with a scheme is not a vault path, `HAS_SCHEME`.
-static HAS_SCHEME: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"(?i)^[a-z][a-z0-9+.-]*:").expect("HAS_SCHEME"));
+/// An HTML image, bare or inside a figure (`IMG_SRC_RE`).
+static IMG_SRC: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r#"(?i)<img\b[^>]*?\ssrc\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))"#)
+        .expect("IMG_SRC_RE")
+});
 
-/// The vault-relative files a note body embeds (`referencedVaultFiles`):
-/// note-relative urls and the root-relative `attachments/<noteId>/` form. A
-/// url with a scheme or a leading slash, or one that climbs out of the vault,
-/// is dropped. Linear in the body: the regex engine has no backtracking.
+/// The paths a note names without probing the disk, for placement before the files land.
 pub fn embedded_files(markdown: &str, note_path: &str, note_id: &str) -> Vec<String> {
-    let mut urls: Vec<String> = EMBED
-        .captures_iter(markdown)
-        .map(|found| found[1].to_owned())
-        .collect();
-    for found in FILE_MARKER.captures_iter(markdown) {
-        let marker: Option<serde_json::Value> = serde_json::from_str(&found[1]).ok();
-        if let Some(url) = marker.as_ref().and_then(|m| m.get("url")?.as_str()) {
-            urls.push(url.to_owned());
+    resolve_embeds(markdown, note_path, note_id, |_| Ok(false)).paths
+}
+
+#[derive(Default)]
+pub struct ReferencedFiles {
+    pub paths: Vec<String>,
+    /// The scan reached EOF without losing text or skipping unreadable frontmatter.
+    pub complete: bool,
+}
+
+/// The refs in a Markdown file, with shared-folder fallback for an absent local file.
+pub fn referenced_files(
+    vault: &dyn VaultFiles,
+    note_path: &str,
+    note_id: &str,
+) -> io::Result<ReferencedFiles> {
+    let mut file = match vault.open(note_path) {
+        Ok(file) => file,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {
+            return Ok(ReferencedFiles::default());
         }
-    }
-    let note_dir = note_path.rsplit_once('/').map_or("", |(dir, _)| dir);
-    let own = format!("attachments/{note_id}");
+        Err(error) => return Err(error),
+    };
+    let mut bytes = Vec::new();
+    (&mut file).take(MAX_BODY_BYTES).read_to_end(&mut bytes)?;
+    let complete = bytes.len() < MAX_BODY_BYTES as usize || file.read(&mut [0])? == 0;
+    let markdown = String::from_utf8_lossy(&bytes);
+    let lossless = matches!(&markdown, std::borrow::Cow::Borrowed(_));
+    let mut scan = resolve_embeds(&markdown, note_path, note_id, |rel| match vault.open(rel) {
+        Ok(_) => Ok(true),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(false),
+        Err(error) => Err(error),
+    });
+    scan.complete &= complete && lossless;
+    Ok(scan)
+}
+
+fn resolve_embeds(
+    markdown: &str,
+    note_path: &str,
+    note_id: &str,
+    present: impl Fn(&str) -> io::Result<bool>,
+) -> ReferencedFiles {
     let mut seen = BTreeSet::new();
     let mut out = Vec::new();
-    for raw in urls {
-        if HAS_SCHEME.is_match(&raw) || raw.starts_with('/') || raw.starts_with('\\') {
-            continue;
-        }
-        let normalized = percent_decoded(&raw).replace('\\', "/");
-        let root_relative = normalized == own || normalized.starts_with(&format!("{own}/"));
-        let base = if root_relative { "" } else { note_dir };
-        if let Some(path) = resolve(base, &normalized)
+    let mut add = |raw: &str| {
+        if let Some(path) = attachment_ref::resolve(note_path, Some(note_id), raw, &present)
             && seen.insert(path.clone())
         {
             out.push(path);
         }
+    };
+    for found in EMBED.captures_iter(markdown) {
+        add(&found[1]);
     }
-    out
-}
-
-/// `decodeURIComponent`, or the raw spelling when it is not percent-encoded.
-fn percent_decoded(raw: &str) -> String {
-    let bytes = raw.as_bytes();
-    let mut out = Vec::with_capacity(bytes.len());
-    let mut i = 0;
-    while i < bytes.len() {
-        if bytes[i] == b'%' {
-            let hex = raw
-                .get(i + 1..i + 3)
-                .and_then(|h| u8::from_str_radix(h, 16).ok());
-            let Some(byte) = hex else {
-                return raw.to_owned();
-            };
-            out.push(byte);
-            i += 3;
-        } else {
-            out.push(bytes[i]);
-            i += 1;
+    for found in FILE_MARKER.captures_iter(markdown) {
+        let marker: Option<serde_json::Value> = serde_json::from_str(&found[1]).ok();
+        if let Some(url) = marker.as_ref().and_then(|m| m.get("url")?.as_str()) {
+            add(url);
         }
     }
-    String::from_utf8(out).unwrap_or_else(|_| raw.to_owned())
-}
-
-/// `base/rel` with `.` and `..` folded; `None` when it leaves the vault or
-/// names the root.
-fn resolve(base: &str, rel: &str) -> Option<String> {
-    let mut parts: Vec<&str> = Vec::new();
-    for part in base.split('/').chain(rel.split('/')) {
-        match part {
-            "" | "." => {}
-            ".." => {
-                parts.pop()?;
+    for found in IMG_SRC.captures_iter(markdown) {
+        let (_, [url]) = found.extract();
+        add(url.trim_matches(|c: char| c.is_whitespace() || c == '\u{feff}'));
+    }
+    let mut complete = true;
+    if markdown.trim_start_matches('\u{feff}').starts_with("---") {
+        match parse_markdown_note(markdown) {
+            Ok(note) => {
+                if let YamlValue::Map(map) = note.frontmatter
+                    && let Some(YamlValue::String(cover)) =
+                        map.get(cover_image::COVER_FRONTMATTER_KEY)
+                    && cover_image::is_cover_text(cover)
+                {
+                    add(cover);
+                }
             }
-            name => parts.push(name),
+            Err(_) => {
+                complete = false;
+                eprintln!(
+                    "memry-core: attachment scan skipped unreadable cover for note {note_id}"
+                );
+            }
         }
     }
-    (!parts.is_empty()).then(|| parts.join("/"))
+    ReferencedFiles {
+        paths: out,
+        complete,
+    }
 }
 
 /// What one backfill pass did.
@@ -138,8 +161,8 @@ pub async fn backfill(db: &Db, vault: Arc<dyn VaultFiles>) -> Result<BackfillRep
         if note.local_only {
             continue;
         }
-        let found = body_of(vault.as_ref(), &note)
-            .and_then(|body| note_files(vault.as_ref(), &note, body.as_deref(), &ids, &file_notes));
+        let found = embedded_of(vault.as_ref(), &note)
+            .and_then(|embedded| note_files(vault.as_ref(), &note, embedded, &ids, &file_notes));
         let files = match found {
             Ok(files) => files,
             Err(error) => {
@@ -191,14 +214,15 @@ pub async fn queue_note_files(
     let unreadable = |error: io::Error| StorageError::Failed {
         what: format!("note {}: {error}", note.id),
     };
-    let body = body_of(vault.as_ref(), &note).map_err(unreadable)?;
-    let embedded = match (&note.path, &body) {
-        (Some(path), Some(body)) => embedded_files(body, path, &note.id),
-        _ => Vec::new(),
-    };
-    let (ids, file_notes) = db.call(move |conn| owners_of(conn, &embedded)).await?;
-    let files = note_files(vault.as_ref(), &note, body.as_deref(), &ids, &file_notes)
-        .map_err(unreadable)?;
+    let embedded = embedded_of(vault.as_ref(), &note).map_err(unreadable)?;
+    let (embedded, ids, file_notes) = db
+        .call(move |conn| {
+            let (ids, file_notes) = owners_of(conn, &embedded)?;
+            Ok((embedded, ids, file_notes))
+        })
+        .await?;
+    let files =
+        note_files(vault.as_ref(), &note, embedded, &ids, &file_notes).map_err(unreadable)?;
     let refusals = db.call(|conn| upload_queue::refusals(conn)).await?;
     db.call(move |conn| backfill_note(conn, vault.as_ref(), &refusals, &note, files))
         .await
@@ -243,20 +267,10 @@ fn owners_of(
     Ok((note_ids, file_notes))
 }
 
-/// A markdown note's body as its file holds it, up to [`MAX_BODY_BYTES`];
-/// `None` for a file note, a note with no known file, or a file that is gone.
-fn body_of(vault: &dyn VaultFiles, note: &NoteRow) -> io::Result<Option<String>> {
-    let Some(path) = note.path.as_deref().filter(|_| note.markdown) else {
-        return Ok(None);
-    };
-    match vault.open(path) {
-        Ok(file) => {
-            let mut bytes = Vec::new();
-            file.take(MAX_BODY_BYTES).read_to_end(&mut bytes)?;
-            Ok(Some(String::from_utf8_lossy(&bytes).into_owned()))
-        }
-        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
-        Err(error) => Err(error),
+fn embedded_of(vault: &dyn VaultFiles, note: &NoteRow) -> io::Result<Vec<String>> {
+    match note.path.as_deref().filter(|_| note.markdown) {
+        Some(path) => referenced_files(vault, path, &note.id).map(|scan| scan.paths),
+        None => Ok(Vec::new()),
     }
 }
 
@@ -266,15 +280,12 @@ fn body_of(vault: &dyn VaultFiles, note: &NoteRow) -> io::Result<Option<String>>
 fn note_files(
     vault: &dyn VaultFiles,
     note: &NoteRow,
-    body: Option<&str>,
+    embedded: Vec<String>,
     note_ids: &BTreeSet<String>,
     file_notes: &FileNotes,
 ) -> io::Result<Vec<String>> {
     let mut found = own_folder_files(vault, &note.id)?;
-    let (Some(path), Some(body)) = (&note.path, body) else {
-        return Ok(found);
-    };
-    for file in embedded_files(body, path, &note.id) {
+    for file in embedded {
         let keep = match file.strip_prefix("attachments/") {
             Some(rest) => {
                 let folder = rest.split('/').next().unwrap_or_default();

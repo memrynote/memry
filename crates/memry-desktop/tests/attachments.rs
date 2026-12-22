@@ -341,6 +341,7 @@ fn an_attackers_file_name_stays_one_name_inside_the_notes_folder() {
         ("a\0b.png", "a-b.png"),
         ("a\u{1}\u{7f}b.png", "a-b.png"),
         ("evil\u{202e}fdp.png", "evil-fdp.png"),
+        ("a\u{200d}b.png", "a-b.png"),
         ("a\u{200b}b\u{2066}c\u{061c}.png", "a-b-c.png"),
         ("..png", "untitled.png"),
     ] {
@@ -355,7 +356,21 @@ fn an_attackers_file_name_stays_one_name_inside_the_notes_folder() {
     assert_eq!(names(dir.path()), ["attachments"]);
     assert_eq!(names(&dir.path().join("attachments")), ["n1"]);
 
-    // A long name is cut between characters and keeps its extension.
+    let family = "👨‍👩‍👧‍👦";
+    for (stem, expected) in [
+        (family.repeat(8), family.repeat(6)),
+        (
+            format!("{}e\u{301}", "-".repeat(199)),
+            "e\u{301}".to_owned(),
+        ),
+        (format!("{} 領", "a".repeat(149)), "a".repeat(149)),
+        (format!("e{}", "\u{301}".repeat(80)), "file".to_owned()),
+    ] {
+        let saved = save(dir.path(), "n1", None, &format!("{stem}.png"), b"x").unwrap();
+        let stored = saved.disk_path.file_name().unwrap().to_str().unwrap();
+        assert_eq!(after_prefix(stored), format!("{expected}.png"));
+    }
+
     let long = format!("{}.png", "é".repeat(300));
     let stored = stored_name("abc123", &long);
     assert!(stored.len() <= MAX_STORED_NAME_BYTES, "{}", stored.len());

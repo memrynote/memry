@@ -241,6 +241,12 @@
         "aria": "Taulukon koko. Valitse rivit ja sarakkeet nuolinäppäimillä ja paina sitten Enter.",
         "size": "{rows, plural, one {# rivi} other {# riviä}} × {columns, plural, one {# sarake} other {# saraketta}}"
       },
+      "reorder": {
+        "rowUp": "Siirrä rivi ylös",
+        "rowDown": "Siirrä rivi alas",
+        "columnLeft": "Siirrä sarake vasemmalle",
+        "columnRight": "Siirrä sarake oikealle"
+      },
       "lines": {
         "deleteRows": "{count, plural, one {Poista rivi} other {Poista # riviä}}",
         "addRowsAbove": "{count, plural, one {Lisää rivi yläpuolelle} other {Lisää # riviä yläpuolelle}}",

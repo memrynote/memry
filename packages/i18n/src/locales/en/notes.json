@@ -241,6 +241,12 @@
         "aria": "Table size. Use the arrow keys to choose rows and columns, then press Enter.",
         "size": "{rows, plural, one {# row} other {# rows}} × {columns, plural, one {# column} other {# columns}}"
       },
+      "reorder": {
+        "rowUp": "Move row up",
+        "rowDown": "Move row down",
+        "columnLeft": "Move column left",
+        "columnRight": "Move column right"
+      },
       "lines": {
         "deleteRows": "{count, plural, one {Delete row} other {Delete # rows}}",
         "addRowsAbove": "{count, plural, one {Add row above} other {Add # rows above}}",

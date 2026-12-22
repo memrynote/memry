@@ -91,6 +91,7 @@ async fn fixture() -> Fixture {
     fs::create_dir_all(&data).unwrap();
     let roots = Roots {
         vault: Some(vault.clone()),
+        note_files: None,
         app_data: data,
         app_origins: vec!["tauri://localhost".to_owned()],
         reply_origin: "tauri://localhost".to_owned(),

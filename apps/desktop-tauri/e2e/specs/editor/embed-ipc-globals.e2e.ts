@@ -22,7 +22,7 @@ test('an HTML embed in a note has no Tauri IPC globals, and the main window keep
   await vaultOpen(page)
   expect(await mainWindowInvokes(page)).toBe('object number')
 
-  const folder = join(testVaultPath, 'attachments', 'n1')
+  const folder = join(testVaultPath, 'attachments', 'shared')
   mkdirSync(folder, { recursive: true })
   writeFileSync(
     join(folder, 'globals-embed.html'),
@@ -47,7 +47,7 @@ parent.postMessage(JSON.stringify({ globals: [typeof window.__TAURI_INTERNALS__,
   const note = await createNote(page, {
     title: `Embed globals ${Date.now().toString(36)}`,
     content:
-      'Above\n\n<!-- file:{"url":"../attachments/n1/globals-embed.html","name":"globals-embed.html","size":10,"mimeType":"text/html"} -->\n\nBelow',
+      'Above\n\n<!-- file:{"url":"./attachments/shared/globals-embed.html","name":"globals-embed.html","size":10,"mimeType":"text/html"} -->\n\nBelow',
     folder: 'notes'
   })
   await openFromSidebar(page, note)

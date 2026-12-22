@@ -339,6 +339,7 @@ fn main() {
         filters_json: None,
         sort_json: None,
         now: "2026-12-01T09:00:00".into(),
+        today_bounds: None,
         week_starts_on: 1,
     };
     // Electron's `listTasks(dataDb, { limit: 100 })`: its defaults are `ListQuery::default()`

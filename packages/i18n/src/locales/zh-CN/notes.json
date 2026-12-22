@@ -241,6 +241,12 @@
         "aria": "表格大小。使用方向键选择行和列，然后按 Enter。",
         "size": "{rows, plural, other {# 行}} × {columns, plural, other {# 列}}"
       },
+      "reorder": {
+        "rowUp": "向上移动行",
+        "rowDown": "向下移动行",
+        "columnLeft": "向左移动列",
+        "columnRight": "向右移动列"
+      },
       "lines": {
         "deleteRows": "{count, plural, other {删除 # 行}}",
         "addRowsAbove": "{count, plural, other {在上方添加 # 行}}",

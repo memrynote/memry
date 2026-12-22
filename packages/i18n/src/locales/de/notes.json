@@ -241,6 +241,12 @@
         "aria": "Tabellengröße. Wähle mit den Pfeiltasten Zeilen und Spalten und drücke dann die Eingabetaste.",
         "size": "{rows, plural, one {# Zeile} other {# Zeilen}} × {columns, plural, one {# Spalte} other {# Spalten}}"
       },
+      "reorder": {
+        "rowUp": "Zeile nach oben verschieben",
+        "rowDown": "Zeile nach unten verschieben",
+        "columnLeft": "Spalte nach links verschieben",
+        "columnRight": "Spalte nach rechts verschieben"
+      },
       "lines": {
         "deleteRows": "{count, plural, one {Zeile löschen} other {# Zeilen löschen}}",
         "addRowsAbove": "{count, plural, one {Zeile oberhalb hinzufügen} other {# Zeilen oberhalb hinzufügen}}",

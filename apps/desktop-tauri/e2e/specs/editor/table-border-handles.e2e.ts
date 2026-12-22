@@ -8,7 +8,7 @@ import { pressWithModifiers } from '../../harness/marquee'
 import { NOTE_EDITOR, vaultOpen } from '../../harness/notes'
 import type { Locator } from '../../harness/pw-compat/locator'
 import type { Page } from '../../harness/pw-compat/page'
-import { tableBlock, tableShape } from '../../harness/table'
+import { dragToTableCell, grabTableHandle, tableBlock, tableShape } from '../../harness/table'
 import { test, expect } from '../../harness/test'
 
 /** 2x2: one header row, one body row, what `/table` inserts. */
@@ -609,6 +609,72 @@ test('a keyboard alone deletes the caret’s column', async ({ page }) => {
       ['A1', 'A3'],
       ['B1', 'B3']
     ])
+})
+
+test('a default vault keeps reorder unavailable without changing table menus or cells', async ({
+  page
+}) => {
+  const { note, rows } = await openGridNote(page, 'Physical table menu')
+  const disk = () => noteBody(page, note.id)
+  await expect.poll(disk).toContain('B3')
+  const before = await disk()
+  const body = rows.nth(1).locator('td')
+  const next = rows.nth(2).locator('td')
+  const headings = rows.nth(0).locator('th')
+
+  for (const { axis, from, to } of [
+    { axis: 'row', from: body.nth(1), to: next.nth(1) },
+    { axis: 'column', from: headings.nth(0), to: headings.nth(2) }
+  ] as const) {
+    await page.mouse.move(5, 5)
+    await grabTableHandle(page, axis, from)
+    // Base UI's press-open menu becomes eligible for mouseup activation after 200 ms.
+    await page.waitForTimeout(250)
+    await expect(page.locator('.memry-table-menu')).toHaveCount(0)
+    await dragToTableCell(page, to)
+    await expect(page.locator('.memry-table-drop-line')).toHaveCount(0)
+    await page.mouse.up()
+    await expect(page.locator('.memry-table-menu')).toHaveCount(0)
+    expect(await textGrid(page)).toEqual(GRID)
+    expect(await disk()).toBe(before)
+  }
+
+  const rowHandle = page.locator('[data-memry-table-handle="row"]')
+  const deleteRow = page.getByText('Delete row', { exact: true })
+  await hoverIn(page, body.nth(1))
+  await rowHandle.click()
+  await expect(deleteRow).toBeVisible()
+  const deleteTarget = await box(deleteRow)
+  await page.keyboard.press('Escape')
+  await expect(page.locator('.memry-table-menu')).toHaveCount(0)
+
+  await page.mouse.move(5, 5)
+  await grabTableHandle(page, 'row', body.nth(1))
+  await page.waitForTimeout(250)
+  await expect(deleteRow).toHaveCount(0)
+  await glide(
+    page,
+    {
+      x: deleteTarget.x + deleteTarget.width / 2,
+      y: deleteTarget.y + deleteTarget.height / 2
+    },
+    4
+  )
+  await page.mouse.up()
+  expect(await textGrid(page)).toEqual(GRID)
+  expect(await disk()).toBe(before)
+
+  await page.mouse.move(5, 5)
+  await hoverIn(page, body.nth(1))
+  await rowHandle.click()
+  await expect(deleteRow).toBeVisible()
+  await page.keyboard.press('Escape')
+  await walkToA2(page, rows)
+  await openKeyboardMenu(page)
+  const menu = page.locator('.memry-table-keyboard-menu')
+  await expect(menu.getByText('Add row below', { exact: true })).toBeVisible()
+  await expect(menu.getByText(/^Move (row|column)/)).toHaveCount(0)
+  expect(await textGrid(page)).toEqual(GRID)
 })
 
 test('Escape closes the keyboard menu and hands the caret back to its cell', async ({ page }) => {

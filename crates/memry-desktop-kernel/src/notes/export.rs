@@ -93,6 +93,7 @@ impl NotesService {
             &html,
             ImageSource {
                 note_path: Some(&note.path),
+                note_id: Some(&note.id),
                 vault_path: Some(&open.path),
                 app_data: Some(app_data),
             },

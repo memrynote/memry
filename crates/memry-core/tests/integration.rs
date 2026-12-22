@@ -44,6 +44,8 @@ mod api_mention_tokens;
 mod api_note_attachment_queue;
 #[path = "api_note_full_width.rs"]
 mod api_note_full_width;
+#[path = "api_note_previews.rs"]
+mod api_note_previews;
 #[path = "api_notes_write.rs"]
 mod api_notes_write;
 #[path = "api_search.rs"]

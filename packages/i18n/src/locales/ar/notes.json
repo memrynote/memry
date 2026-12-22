@@ -241,6 +241,12 @@
         "aria": "حجم الجدول. استخدم مفاتيح الأسهم لاختيار الصفوف والأعمدة، ثم اضغط Enter.",
         "size": "{rows, plural, zero {# صف} one {صف واحد} two {صفان} few {# صفوف} many {# صفًا} other {# صف}} × {columns, plural, zero {# عمود} one {عمود واحد} two {عمودان} few {# أعمدة} many {# عمودًا} other {# عمود}}"
       },
+      "reorder": {
+        "rowUp": "نقل الصف لأعلى",
+        "rowDown": "نقل الصف لأسفل",
+        "columnLeft": "نقل العمود إلى اليسار",
+        "columnRight": "نقل العمود إلى اليمين"
+      },
       "lines": {
         "deleteRows": "{count, plural, zero {حذف # صف} one {حذف الصف} two {حذف الصفين} few {حذف # صفوف} many {حذف # صفًا} other {حذف # صف}}",
         "addRowsAbove": "{count, plural, zero {إضافة # صف أعلاه} one {إضافة صف أعلاه} two {إضافة صفين أعلاه} few {إضافة # صفوف أعلاه} many {إضافة # صفًا أعلاه} other {إضافة # صف أعلاه}}",

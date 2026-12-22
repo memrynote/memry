@@ -119,6 +119,44 @@ fn the_file_moves_and_the_block_gets_its_new_url_and_name() {
 }
 
 #[test]
+fn a_legacy_name_renames_to_whole_graphemes_without_overwriting_a_collision() {
+    let v = Vault::new();
+    let legacy = format!("abc123-{}.pdf", "a".repeat(180));
+    v.attach(&v.note, &legacy, b"original");
+    let url = format!("../attachments/{}/{legacy}", v.note);
+    let original = attachments::existing(&v.open, &v.note, &url).unwrap();
+    assert_eq!(fs::read(original).unwrap(), b"original");
+    let stem = "領".repeat(49);
+    let taken = v.attach(&v.note, &format!("abc123-{stem}.pdf"), b"taken");
+    let requested = format!("{stem}e\u{301}\u{301}.PDF");
+    let renamed = v.rename(&url, &requested).unwrap();
+    assert_eq!(renamed.name, requested);
+    assert_eq!(renamed.stored_filename, format!("abc123-{stem}-2.pdf"));
+    assert_eq!(
+        fs::read(v.e.vault.join("notes").join(renamed.url)).unwrap(),
+        b"original"
+    );
+    assert_eq!(fs::read(taken).unwrap(), b"taken");
+}
+
+#[test]
+fn collision_suffix_and_long_extension_share_the_component_budget() {
+    let v = Vault::new();
+    let ext = "x".repeat(42);
+    let old = format!("abc123-old.{ext}");
+    v.attach(&v.note, &old, b"original");
+    let stem = "領".repeat(50);
+    v.attach(&v.note, &format!("abc123-{stem}.{ext}"), b"taken");
+    let renamed = v
+        .rename(&format!("../attachments/{}/{old}", v.note), &stem)
+        .unwrap();
+    assert_eq!(
+        renamed.stored_filename,
+        format!("abc123-{}-2.{ext}", "領".repeat(49))
+    );
+}
+
+#[test]
 fn every_url_shape_names_the_file_a_stale_one_through_self_heal() {
     let v = Vault::new();
     let disk = v.attach(&v.note, "k3f9x2-a.pdf", b"x");
@@ -165,6 +203,21 @@ fn every_url_shape_names_the_file_a_stale_one_through_self_heal() {
         .unwrap();
     assert_eq!(renamed.stored_filename, "k3f9x2-invoice.pdf");
     assert_eq!(names(&folder), ["k3f9x2-invoice.pdf"]);
+}
+
+#[test]
+fn an_extensionless_file_takes_the_candidate_extension_after_a_collision() {
+    let v = Vault::new();
+    v.attach(&v.note, "abc123-noext", b"original");
+    let occupied = v.attach(&v.note, "abc123-report.pdf", b"occupied");
+    let url = format!("../attachments/{}/abc123-noext", v.note);
+    let renamed = v.rename(&url, "report.pdf").unwrap();
+
+    assert_eq!(fs::read(occupied).unwrap(), b"occupied");
+    assert_eq!(renamed.stored_filename, "abc123-report-2.pdf");
+    assert_eq!(renamed.name, "report.pdf");
+    let moved = attachments::existing(&v.open, &v.note, &renamed.url).unwrap();
+    assert_eq!(fs::read(moved).unwrap(), b"original");
 }
 
 #[test]

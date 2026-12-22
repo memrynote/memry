@@ -155,11 +155,14 @@ enum TasksTimeline {
         zone: TimeZone = .current
     ) -> TasksEntry {
         let day = TaskDates.key(date, zone: zone)
+        let completionDay = selection == .tab(.today)
+            ? TaskDates.calendar(in: zone).dateInterval(of: .day, for: date)
+            : nil
         let resolved = WidgetState<TasksSnapshot>.resolve(
             file,
             meta: meta,
             module: .tasks,
-            coversToday: { $0.covers(day) },
+            coversToday: { $0.covers(day, matchingCompletionDay: completionDay) },
             // An empty list is content: it draws the page's empty copy and
             // still links into this vault.
             isEmpty: { _ in false }
@@ -214,8 +217,7 @@ enum TasksTimeline {
     /// daylight-saving change that skips midnight (the day starts at 01:00)
     /// moves that day's start alone.
     static func midnights(after now: Date, days: [TasksSnapshot.Day], zone: TimeZone) -> [Date] {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = zone
+        let calendar = TaskDates.calendar(in: zone)
         let covered = Set(days.map(\.date))
         let noon = calendar.startOfDay(for: now).addingTimeInterval(12 * 3600)
         var result: [Date] = []
