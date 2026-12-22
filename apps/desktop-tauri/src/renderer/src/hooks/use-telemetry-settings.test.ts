@@ -1,7 +1,7 @@
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { useTelemetrySettings } from './use-telemetry-settings'
+import { isAutoSendDiagnosticsEnabled, useTelemetrySettings } from './use-telemetry-settings'
 
 describe('useTelemetrySettings', () => {
   beforeEach(() => {
@@ -99,5 +99,34 @@ describe('useTelemetrySettings', () => {
     })
 
     expect(success).toBe(false)
+  })
+})
+
+describe('isAutoSendDiagnosticsEnabled', () => {
+  const setTelemetryMock = (getSettings: ReturnType<typeof vi.fn>) => {
+    const apiMock = window.api as unknown as {
+      telemetry?: { getSettings: ReturnType<typeof vi.fn> }
+    }
+    apiMock.telemetry = { getSettings }
+  }
+
+  it.each([
+    { enabled: true, autoSendDiagnostics: true, expected: true },
+    { enabled: true, autoSendDiagnostics: undefined, expected: true },
+    { enabled: true, autoSendDiagnostics: false, expected: false },
+    { enabled: false, autoSendDiagnostics: true, expected: false },
+    { enabled: false, autoSendDiagnostics: undefined, expected: false },
+    { enabled: false, autoSendDiagnostics: false, expected: false }
+  ])(
+    'returns $expected for enabled=$enabled and autoSendDiagnostics=$autoSendDiagnostics',
+    async ({ enabled, autoSendDiagnostics, expected }) => {
+      setTelemetryMock(vi.fn().mockResolvedValue({ enabled, autoSendDiagnostics }))
+      await expect(isAutoSendDiagnosticsEnabled()).resolves.toBe(expected)
+    }
+  )
+
+  it('returns false when telemetry settings read fails', async () => {
+    setTelemetryMock(vi.fn().mockRejectedValue(new Error('ipc down')))
+    await expect(isAutoSendDiagnosticsEnabled()).resolves.toBe(false)
   })
 })

@@ -548,7 +548,8 @@ export function GeneralSettings() {
           description={t('general.privacy.autoSendDiagnostics.description')}
         >
           <Switch
-            checked={autoSendDiagnostics}
+            checked={telemetryEnabled && autoSendDiagnostics}
+            disabled={!telemetryEnabled}
             onCheckedChange={(checked) => void handleAutoSendDiagnosticsChange(checked)}
             aria-label={t('general.privacy.autoSendDiagnostics.label')}
             className={ACCENT_SWITCH}

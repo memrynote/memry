@@ -14,9 +14,11 @@ The desktop app has one log file, `main.log`, and both halves of the app write t
 - **Renderer code** uses `createLogger(scope)` from `apps/desktop-tauri/src/renderer/src/lib/logger.ts`.
   Each record prints to the webview console and is also sent to the `log_write` command
   (`apps/desktop-tauri/src-tauri/src/commands/logging.rs`), which writes it into `main.log` as a
-  `tracing` event with the same scope. The command caps the scope at 64 characters and the text
-  at 4,000, and maps `verbose` to `debug`. From there a renderer record takes the same path as a
-  Rust one, including [log shipping](#error-diagnostic-logs-in-posthog).
+  `tracing` event with the same scope, `origin = "renderer"`, and structured `fields_json`
+  (carrying `Error` metadata and object properties). The command caps the scope at 64 characters,
+  the text and serialized fields at 4,000 characters, and maps `verbose` to `debug`. From there a
+  renderer record takes the same path as a Rust one, including
+  [log shipping](#error-diagnostic-logs-in-posthog).
 
 How the file behaves:
 
@@ -47,14 +49,17 @@ How the file behaves:
 
 ### Choosing a Level
 
-The redacted diagnostic log stream ships only `warn` and `error` (see
-[Error & Diagnostic Logs in PostHog](#error-diagnostic-logs-in-posthog)), so those are the levels
-an operator triages. Reserve them for conditions someone can act on, and log expected steady
-states at `debug` or `info`.
+The redacted diagnostic log stream ships `warn` and `error` records continuously, plus `info`
+breadcrumbs from an explicit allowlist of operational scopes (`BREADCRUMB_SCOPES` in
+`crates/memry-desktop-kernel/src/telemetry/logship_breadcrumbs.rs`) only when an `error` occurs or
+an incident report is built (see [Error & Diagnostic Logs in PostHog](#error-diagnostic-logs-in-posthog)).
+Reserve `warn` and `error` for conditions someone can act on, and keep `info` logs outside the
+operational allowlist local to `main.log`.
 
-A `tracing` event's arguments are formatted only when a layer keeps the record, but the log ship
-layer keeps every `warn` and `error`. Keep those lines to identifiers: log the row id and the
-changed field names, not whole records.
+A `tracing` event's arguments are formatted only when a layer keeps the record, and the log ship
+layer keeps every `warn` and `error` plus allowlisted operational `info` breadcrumbs. Keep those
+lines to identifiers: log the row id and the changed field names, not whole records or vault
+folder names.
 
 ### Log Locations
 
@@ -374,10 +379,11 @@ destination (`crates/memry-desktop-kernel/src/telemetry/logship.rs`).
 
 `flush-telemetry` is the last step of the quit sequence
 (`apps/desktop-tauri/src-tauri/src/shutdown/steps.rs`). It sends one event batch (at most 50
-events) and then one log batch, all under `TELEMETRY_FLUSH` (1 s, clamped to what is left of the
-shared budget). If the cap expires, it logs `telemetry flush cut short; queued events ship next
-launch`. Both queues persist to disk, so events past the first batch, or cut off by the cap, ship
-on the next launch.
+events) and one log batch concurrently via `tokio::join!`, all under `TELEMETRY_FLUSH` (1 s,
+clamped to what is left of the shared budget), with optional cached bearer token lookup capped at
+200 ms so keychain reads never consume the shutdown budget. If the cap expires, it logs
+`telemetry flush cut short; queued events ship next launch`. Both queues persist to disk, so events
+past the first batch, or cut off by the cap, ship on the next launch.
 
 Durable steps come first: `flush-activity-log` runs right after `flush-writebacks`, and
 `stop-sync-runtime` bounds its final snapshot push (`FINAL_SNAPSHOT_PUSH`, 2 s) so `close-vault`
@@ -740,15 +746,16 @@ No raw identifiers are stored: the install ID is HMAC-hashed server-side (`TELEM
 
 ### Account identity
 
-A client may attach its access token to `/telemetry/batch` and `/diagnostics/report` as an
-**optional** bearer. The iOS core attaches it to its batches (`crates/memry-core/src/api/telemetry.rs`).
-The desktop app sends both without one (`Sender::post` in
-`crates/memry-desktop-kernel/src/telemetry/service.rs`, `send_incident_report` in `report.rs`), so desktop
-telemetry and reports stay anonymous against the install hash. Neither route runs the auth
-middleware: `resolveTelemetryAccountHash`
-verifies the JWT if one is present and returns `undefined` for a missing, malformed or expired
-token, so telemetry is never rejected for auth reasons — that batch simply reports anonymously
-against its install hash.
+A client may attach its access token to `/telemetry/batch`, `/telemetry/logs`, and
+`/diagnostics/report` as an **optional** bearer. The iOS core attaches it to its batches
+(`crates/memry-core/src/api/telemetry.rs`), and the desktop app attaches it via
+`AccountBearerProvider` (`apps/desktop-tauri/src-tauri/src/shell/services.rs`, wired onto
+`Service`, `LogShip`, and `diagnostics_send_report`) with a bounded lookup timeout (2 s normally,
+200 ms during shutdown) that degrades silently to anonymous delivery on timeout or sign-out. None
+of the three routes run the auth middleware: `resolveTelemetryAccount` /
+`resolveTelemetryAccountHash` verifies the JWT if one is present and returns `undefined` for a
+missing, malformed or expired token, so telemetry is never rejected for auth reasons — that batch
+simply reports anonymously against its install hash.
 
 The resolved account id is **HMAC-hashed before it can become a `distinct_id`**, exactly like the
 install ID. `TransformContext` names the field `accountHash`, and `resolveDistinctId` shape-checks
@@ -853,9 +860,10 @@ pinned transport (`seams::transport`) with a 10 s request timeout (`REQUEST_TIME
 fails after 10 s, and its batch stays queued for the next flush, so one wedged request cannot stall
 the flush loop for the rest of the run.
 
-The desktop sends event batches, log batches and incident reports without an access token, so it
-never reads the OS keychain to send telemetry. See [Account identity](#account-identity) for what
-that means for attribution.
+When the user is signed in, the desktop resolves an optional access token through
+`AccountBearerProvider` with a 2 s cap (200 ms on shutdown) and falls back to anonymous delivery
+if the token is unavailable or slow. See [Account identity](#account-identity) for how verified
+bearers correlate batches, logs, and reports onto one hashed person profile.
 
 ## Release Download Counts
 
@@ -1164,39 +1172,58 @@ detail (stacks, operational messages) that a PostHog _event_ deliberately omits.
   [Failure detail on a failed request](#failure-detail-on-a-failed-request)) — also empty string
   when absent, because `retryable: false` is a real answer and must not read as "not reported".
 - **Redacted diagnostic logs (`kind=log`, Path A, always-on)**: a `tracing` layer, `ShipLayer`
-  (`crates/memry-desktop-kernel/src/telemetry/logship.rs`), is installed with logging and takes every
-  `warn`/`error` record, from Rust code and from renderer records forwarded through `log_write`.
-  It redacts each one with `redact_log_line` (`crates/memry-desktop-kernel/src/redact/`) before anything
-  leaves the device, using a per-install salt (`diagnosticsSalt`, persisted in `telemetry.json`)
-  and the active vault root. Records from the pipeline's own scopes (`LogShip`, `Telemetry`,
-  `TelemetryQueueStore`) are skipped, so a shipping failure cannot loop. Redacted lines batch
-  (queue 500 / batch 50 / flush 30 s, drop-4xx-except-429) to `POST /telemetry/logs`, gated on the
-  telemetry toggle and disabled outright in development builds, which still fill the ring.
-  `MEMRY_DIAG_LOG_LEVEL=error` limits shipping to `error` records. Repeated identical
-  `level|scope|message` lines within a 3 s window collapse into one line with a `repeatCount`
-  field. The same lines feed the Path B ring, which keeps the last 200 lines or 5 minutes,
-  whichever is less. The server re-runs `redactLogLine` in mask mode (no salt) as
-  defense-in-depth before writing to PostHog Logs (`desktopLogRecord` in
+  (`crates/memry-desktop-kernel/src/telemetry/logship.rs`), is installed with logging and captures
+  allowlisted operational `info` breadcrumbs (`BREADCRUMB_SCOPES` in `logship_breadcrumbs.rs`:
+  startup, shutdown, config, migration, reachability, power, sync, account, updater, crash dump,
+  auto-diagnostics) alongside `warn` and `error` records from Rust code and from renderer records
+  forwarded through `log_write` (`origin: "renderer"` with structured `fields_json`). Every other
+  `info` scope (vault, note, folder, index, third-party crates) stays local to `main.log` so
+  vault-relative paths, folder names, and property names never leave the device. Allowlisted `info`
+  records stay unredacted in a small in-memory ring (30 lines / 2 min) and never touch disk or the
+  network unless an `error` occurs (which promotes preceding unshipped breadcrumbs redacted right
+  before the `error` line when shipping is enabled, without duplicating across consecutive errors)
+  or an incident report reads `recent_lines()`. `warn` and `error` records are redacted with
+  `redact_log_line` (`crates/memry-desktop-kernel/src/redact/`, with snake_case entity/account IDs
+  normalized before redaction) before anything leaves the device, using a per-install salt
+  (`diagnosticsSalt`, persisted in `telemetry.json`) and the active vault root.
+  Records from the pipeline's own scopes (`LogShip`, `Telemetry`, `TelemetryQueueStore`) are
+  skipped, so a shipping failure cannot loop. Redacted lines batch (queue 500 / batch 50,
+  drop-4xx-except-429) to `POST /telemetry/logs` (with optional bearer attribution matching
+  `/telemetry/batch`), gated on the telemetry toggle and disabled outright in development builds,
+  which still fill the ring. `flush_loop::run_flush_loop`
+  (`crates/memry-desktop-kernel/src/telemetry/flush_loop.rs`) flushes events and logs concurrently
+  every 30 s and triggers an urgent debounced flush (2 s debounce, 5 s cooldown) whenever an error
+  event or error log line is recorded, so crashes or quick quits still deliver diagnostics.
+  `MEMRY_DIAG_LOG_LEVEL=error` limits shipping to `error` records (and omits promoted `info`
+  breadcrumbs from Path A). Repeated identical `level|origin|scope|message` lines within a 3 s
+  window collapse into one line with a `repeatCount` field. The same ring feeds Path B with up to
+  200 chronological redacted lines (warn/error from the last 5 minutes merged with `info`
+  breadcrumbs from the last 2 minutes). The server re-runs `redactLogLine` in mask mode (no salt)
+  as defense-in-depth before writing to PostHog Logs (`desktopLogRecord` in
   `services/posthog-logs.ts`); the client-side redaction is primary and the server pass is a
   second net, not the source of truth.
-- **Incident reports (`kind=report`, Path B)**: on a real error, the app offers a one-time
-  "Send diagnostic report" action (the tab error boundary and a Settings
-  entry, available independent of the telemetry toggle). The tab error boundary sends the report
-  automatically, with no dialog and no button, when Settings > General > Privacy > "Automatically
-  Send Error Reports" is on. That flag is `autoSendDiagnostics` in `telemetry.json`
-  (`telemetry_set_auto_send_diagnostics`); a missing key means on, so fresh installs and upgrades
-  default to on and only an explicit `false` opts out. When it is off, or the automatic send fails,
-  the boundary shows the Send button and the consent dialog instead. The
-  `diagnostics_preview_report` and `diagnostics_send_report` commands
+- **Incident reports (`kind=report`, Path B)**: on a real error, the app supports both automatic
+  and manual redacted incident reporting. Manual "Send diagnostic report" (Settings and error
+  boundary fallbacks) uses explicit per-incident consent independent of the telemetry toggle.
+  Automatic reporting routes through one owner, `autoSendDiagnosticReport`
+  (`apps/desktop-tauri/src/renderer/src/lib/auto-diagnostics.ts`), wired into `TabErrorBoundary`,
+  `EditorErrorBoundary`, `JournalErrorBoundary`, and global `window.onerror` /
+  `unhandledrejection` handlers (`lib/telemetry-diagnostics.ts`). Automatic reports require **both**
+  product telemetry and `autoSendDiagnostics` (`telemetry.enabled && autoSendDiagnostics !== false`;
+  turning telemetry off disables and unchecks the auto-send switch in Settings) and are rate-capped
+  (60 s per source+code key, 15 s global cooldown, 5 per session, in-flight deduplication). When
+  automatic reporting is off or fails, error boundaries show the manual Send button and consent
+  dialog instead. The `diagnostics_preview_report` and `diagnostics_send_report` commands
   (`apps/desktop-tauri/src-tauri/src/commands/diagnostics.rs`) build a `DiagnosticReport` with the
   same `build_incident_report` function (`crates/memry-desktop-kernel/src/telemetry/report.rs`): a
-  generated `incidentId` (`MEMRY-XXXXXXXX`, random base32), the last ≤200 redacted lines from the
-  Path A ring (≤5 min), a redacted device/sync snapshot (app version, platform, locale, uptime,
-  sync/auth state, queue depth, no content), and the triggering error's redacted stack (header line
-  dropped, frames only). The report is built once, previewed, and the same value is sent, so the
-  consent dialog's preview is what ships. The send posts to `POST /diagnostics/report`; the server
-  writes one summary line plus one line per log entry, all tagged `incident_id`, under
-  `kind=report`.
+  generated `incidentId` (`MEMRY-XXXXXXXX`, random base32), the last ≤200 chronological redacted
+  lines from the Path A ring (including `info` breadcrumbs), a redacted device/sync snapshot (app
+  version, platform, locale, uptime, sync/auth state, real sync outbox `queueDepth`, no content),
+  and the triggering error's redacted stack (header line dropped, frames only, using the active
+  `vault_root`). The report is built once, previewed, and the same value is sent, so the consent
+  dialog's preview is what ships. The send posts to `POST /diagnostics/report` with the signed-in
+  account's optional bearer; the server writes one summary line plus one line per log entry, all
+  tagged `incident_id`, under `kind=report`.
 
 - **Redaction guarantees**: same non-negotiables as [What Never Ships](#what-never-ships) — no note
   content, titles, attachment filenames, absolute home/vault paths, emails, JWTs/tokens, vault/device
