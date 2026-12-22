@@ -49,6 +49,9 @@ impl NotesService {
             return Ok(());
         };
         fs::create_dir_all(on_disk(root, &folder))?;
+        open.vault
+            .note_files()
+            .mark_folders_on_disk(std::slice::from_ref(&folder))?;
         folder_file::update(root, &folder, |file| {
             file.set_icon(icon);
             file.set_icon_color(icon_color);
@@ -145,9 +148,24 @@ impl NotesService {
             match removal {
                 Removal::Removed => {
                     tracing::info!(scope = SCOPE, "removed a folder deleted on another device");
+                    if let Err(error) = open.vault.note_files().unmark_folder_tree_on_disk(&current)
+                    {
+                        tracing::warn!(
+                            scope = SCOPE,
+                            "could not clear disk receipt for pruned folder: {error}"
+                        );
+                    }
                     removed.push(current.clone());
                 }
-                Removal::Missing => {}
+                Removal::Missing => {
+                    if let Err(error) = open.vault.note_files().unmark_folder_tree_on_disk(&current)
+                    {
+                        tracing::warn!(
+                            scope = SCOPE,
+                            "could not clear disk receipt for missing deleted folder: {error}"
+                        );
+                    }
+                }
                 Removal::HoldsFiles {
                     file,
                     removed: below,
@@ -157,6 +175,15 @@ impl NotesService {
                         file,
                         "kept a folder deleted on another device, it still holds files"
                     );
+                    for dir in &below {
+                        if let Err(error) = open.vault.note_files().unmark_folder_tree_on_disk(dir)
+                        {
+                            tracing::warn!(
+                                scope = SCOPE,
+                                "could not clear disk receipt for pruned subfolder: {error}"
+                            );
+                        }
+                    }
                     removed.extend(below);
                     break;
                 }

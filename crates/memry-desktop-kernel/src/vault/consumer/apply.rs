@@ -129,8 +129,8 @@ impl Applier {
                 ..
             } => self.renamed(&mut lane, &note_id, &old_path, &new_path),
             VaultEvent::AttachmentFound { .. } => Step::Done,
-            VaultEvent::FolderFound { path } => self.folder_found(&path),
-            VaultEvent::FolderGone { path } => self.folder_gone(&path),
+            VaultEvent::FolderFound { path } => self.folder_found(&mut lane, &path),
+            VaultEvent::FolderGone { path } => self.folder_gone(&mut lane, &path),
             other => {
                 log_watch(&other);
                 self.report(&other);

@@ -424,7 +424,8 @@ impl Indexer {
             | Applied::TagsPulled { .. }
             | Applied::LockRestored { .. }
             | Applied::Vault(_)
-            | Applied::JournalFollowed => {}
+            | Applied::JournalFollowed
+            | Applied::FolderChanged { .. } => {}
         }
     }
 

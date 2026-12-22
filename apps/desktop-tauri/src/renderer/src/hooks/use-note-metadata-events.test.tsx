@@ -30,6 +30,7 @@ vi.mock('@/services/notes-service', () => ({
   onFolderConfigUpdated: subscription('folderConfig'),
   onNoteCreated: subscription('created'),
   onNoteDeleted: subscription('deleted'),
+  onNoteEventsDropped: subscription('dropped'),
   onNoteMoved: subscription('moved'),
   onNoteRenamed: subscription('renamed')
 }))
@@ -88,6 +89,17 @@ describe('useNoteMetadataEvents', () => {
     expect(mocks.handlers.created).toHaveLength(1)
 
     await act(async () => mocks.handlers.folderConfig[0]())
+    await waitFor(() => expect(mocks.getFolders).toHaveBeenCalledTimes(3))
+  })
+
+  it('refetches the folder list when note events were dropped', async () => {
+    const { wrapper } = renderReaders(() => useNoteFoldersQuery())
+    renderHook(() => useNoteMetadataEvents(), { wrapper })
+    await settle()
+    expect(mocks.getFolders).toHaveBeenCalledTimes(2)
+    expect(mocks.handlers.dropped).toHaveLength(1)
+
+    await act(async () => mocks.handlers.dropped[0]())
     await waitFor(() => expect(mocks.getFolders).toHaveBeenCalledTimes(3))
   })
 

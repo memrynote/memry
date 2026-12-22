@@ -91,13 +91,16 @@ pub(crate) mod aliases;
 mod binary;
 mod cover;
 pub(crate) mod file;
+mod folder_reconcile;
 mod folder_records;
 mod found;
 mod large;
 mod moving;
 mod new_files;
 mod notices;
+mod observed_dirs;
 mod outside_header;
+mod owed;
 mod properties;
 mod tags;
 
@@ -106,6 +109,7 @@ pub(super) use file::{electron_db_beside, is_large_file, place};
 pub use folder_records::record_unrecorded_folders;
 pub(crate) use folder_records::record_unrecorded_folders_at_open;
 use notices::Notice;
+use observed_dirs::ObservedDirs;
 
 use super::owed_moves::{self, held, keeps_kind};
 
@@ -117,11 +121,12 @@ pub struct NotesIdentity {
     /// Where the vault states the user can act on are shown.
     notices: Arc<VaultNotices>,
     /// The vaults whose owed moves were settled since they opened, and none owed since.
-    settled: Mutex<HashSet<PathBuf>>,
+    pub(super) settled: Mutex<HashSet<PathBuf>>,
     /// The journal days of the last config read, kept while the config says the same.
     days: Mutex<Option<JournalDays>>,
     /// The parsed frontmatter hash last taken per note on an outside edit (#6766).
     pub(super) last_frontmatter: Mutex<HashMap<String, String>>,
+    observed_dirs: ObservedDirs,
 }
 
 impl NotesIdentity {
@@ -149,6 +154,7 @@ impl NotesIdentity {
             settled: Mutex::default(),
             days: Mutex::default(),
             last_frontmatter: Mutex::default(),
+            observed_dirs: ObservedDirs::default(),
         })
     }
 
@@ -203,75 +209,6 @@ impl NotesIdentity {
             .map_err(|error| IdentityError::Other(format!("app settings: {error}")))?;
         Ok(converter_of(&settings)?)
     }
-
-    /// A move was owed: the next ask settles the vault's owed moves again.
-    fn unsettle(&self, root: &Path) {
-        self.settled
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .remove(root);
-    }
-
-    /// Applies the owed moves that keep what their file is (a crossing is the consumer's,
-    /// [`NoteIdentity::settle_crossings`]), but `skip`'s (whose move the caller is about to
-    /// apply): once per open, at the open or
-    /// at the first ask after it that reads the vault config, and again after a move is owed.
-    /// A failure is logged and does not fail the ask it came with: the next open tries again.
-    fn settle_owed(
-        &self,
-        root: &Path,
-        writer: &NotesWriter,
-        journal: &JournalDays,
-        skip: Option<&str>,
-    ) {
-        let first = self
-            .settled
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .insert(root.to_path_buf());
-        if !first {
-            return;
-        }
-        let owed = match writer.owed_places() {
-            Ok(owed) => owed,
-            Err(error) => {
-                return tracing::error!(scope = SCOPE, "the owed moves could not be read: {error}");
-            }
-        };
-        for owed in owed {
-            if skip == Some(owed.note_id.as_str()) {
-                continue;
-            }
-            match keeps_kind(journal, writer, &owed.note_id, &owed.path) {
-                Ok(true) => {}
-                Ok(false) => continue,
-                Err(error) => {
-                    tracing::error!(
-                        scope = SCOPE,
-                        note_id = owed.note_id,
-                        "an owed move's record could not be read: {error}"
-                    );
-                    continue;
-                }
-            }
-            // From the row's path: the record still says the owed one, and owing dropped the
-            // note's slot there, so a slot at it now is another file's.
-            let (folder_path, title) = place(&owed.path);
-            let moved = Moved {
-                old_path: &owed.path,
-                new_path: &owed.path,
-                title,
-                folder_path,
-            };
-            if let Err(error) = writer.file_moved(&owed.note_id, moved) {
-                tracing::error!(
-                    scope = SCOPE,
-                    note_id = owed.note_id,
-                    "an owed move did not reach its note: {error}"
-                );
-            }
-        }
-    }
 }
 
 impl NoteIdentity for NotesIdentity {
@@ -305,6 +242,7 @@ impl NoteIdentity for NotesIdentity {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .remove(ctx.root);
+        self.seed_seen_dirs_from_disk(ctx.root);
         let Some(journal) = self.journal(ctx.root) else {
             return;
         };
@@ -321,12 +259,27 @@ impl NoteIdentity for NotesIdentity {
         self.watch_limit(ctx.root);
     }
 
-    fn folder_found(&self, ctx: &IdentityCtx<'_>, path: &str) -> Result<(), IdentityError> {
+    fn folder_found(&self, ctx: &IdentityCtx<'_>, path: &str) -> Result<bool, IdentityError> {
         self.record_found_folders(ctx, path)
     }
 
-    fn folder_gone(&self, ctx: &IdentityCtx<'_>, path: &str) -> Result<(), IdentityError> {
+    fn folder_gone(&self, ctx: &IdentityCtx<'_>, path: &str) -> Result<bool, IdentityError> {
         self.drop_gone_folder(ctx, path)
+    }
+
+    fn reconcile_folders(
+        &self,
+        ctx: &IdentityCtx<'_>,
+        removals_withheld: bool,
+    ) -> Result<Vec<String>, IdentityError> {
+        self.reconcile_gone_folders(ctx, removals_withheld)
+    }
+
+    fn refresh_observed_folders(
+        &self,
+        ctx: &IdentityCtx<'_>,
+    ) -> Result<Vec<String>, IdentityError> {
+        self.refresh_observed_folders_from_disk(ctx)
     }
 
     fn file_returned(&self, ctx: &IdentityCtx<'_>, note_id: &str) {

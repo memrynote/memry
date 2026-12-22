@@ -160,7 +160,9 @@ pub fn announce_links<R: Runtime>(app: &AppHandle<R>, links: LinkChanges) {
 
 /// A folder's settings or its record changed, or the folder left the vault, by sync
 /// (`notes:folder-config-updated`): the folder `path` names, vault-relative.
-#[derive(Debug, Clone, Serialize, serde::Deserialize, specta::Type, tauri_specta::Event)]
+#[derive(
+    Debug, Clone, PartialEq, Eq, Serialize, serde::Deserialize, specta::Type, tauri_specta::Event,
+)]
 pub struct FolderConfigUpdatedEvent {
     pub path: String,
 }
