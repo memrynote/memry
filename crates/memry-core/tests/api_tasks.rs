@@ -136,6 +136,7 @@ fn query(tab: &str) -> TaskViewQuery {
         filters_json: None,
         sort_json: None,
         now: NOW.to_string(),
+        today_bounds: None,
         week_starts_on: 1,
     }
 }

@@ -35,6 +35,7 @@ struct WidgetExportContext: Sendable {
     let secureStore: any SecureStore
     let device: WidgetDeviceSettings
     let now: Date
+    var timeZone: TimeZone = .current
     var installedTaskLists: Set<TaskListSelection> = []
 }
 

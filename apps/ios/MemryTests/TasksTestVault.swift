@@ -1,5 +1,6 @@
 import Foundation
 import MemryCore
+import SQLite3
 import Synchronization
 
 @testable import Memry
@@ -91,5 +92,27 @@ struct TasksTestVault {
             position: nil
         ))
         return change.created.first ?? ""
+    }
+
+    /// Complete through the core, then pin the stored UTC stamp to a historical instant.
+    func complete(_ id: String, at instant: Date, zone: TimeZone) throws {
+        _ = try tasks.complete(id: id, localNow: TaskDates.localInstant(instant, zone: zone))
+        let path = directory.appendingPathComponent(VaultFiles.dataDatabaseName).path
+        var db: OpaquePointer?
+        defer { sqlite3_close(db) }
+        guard sqlite3_open_v2(path, &db, SQLITE_OPEN_READWRITE, nil) == SQLITE_OK else {
+            throw CocoaError(.fileWriteUnknown)
+        }
+        let sql = "UPDATE sync_items SET payload = json_set(payload, '$.completedAt', ?1) WHERE item_id = ?2"
+        var statement: OpaquePointer?
+        guard sqlite3_prepare_v2(db, sql, -1, &statement, nil) == SQLITE_OK else {
+            throw CocoaError(.fileWriteUnknown)
+        }
+        defer { sqlite3_finalize(statement) }
+        let transient = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
+        guard sqlite3_bind_text(statement, 1, TaskDates.iso(instant), -1, transient) == SQLITE_OK,
+              sqlite3_bind_text(statement, 2, id, -1, transient) == SQLITE_OK,
+              sqlite3_step(statement) == SQLITE_DONE, sqlite3_changes(db) == 1
+        else { throw CocoaError(.fileWriteUnknown) }
     }
 }

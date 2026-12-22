@@ -15,7 +15,8 @@
 //! **Dates are the caller's.** "Now" for anything calendar-shaped (today, a
 //! completion's anchor day) is the shell's local wall clock as
 //! `YYYY-MM-DDTHH:MM:SS`; stored instants (`completedAt`, `createdAt`) are the
-//! core's UTC clock, as desktop writes them.
+//! core's UTC clock, as desktop writes them. The Today query also carries the
+//! shell's local day as UTC bounds so the core can compare completion stamps.
 
 use std::borrow::Cow;
 use std::cell::RefCell;
@@ -84,8 +85,17 @@ pub struct TaskViewQuery {
     pub sort_json: Option<String>,
     /// The shell's local wall clock, `YYYY-MM-DDTHH:MM:SS`.
     pub now: String,
+    /// The local day for the Today tab. `None` interprets `now`'s date as UTC.
+    pub today_bounds: Option<TaskDayBounds>,
     /// 0 Sunday, 1 Monday (the Calendar `weekStartDay` setting).
     pub week_starts_on: u32,
+}
+
+/// A calendar day as UTC epoch milliseconds, inclusive start and exclusive end.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Record)]
+pub struct TaskDayBounds {
+    pub start_ms: i64,
+    pub end_ms: i64,
 }
 
 /// What a Tasks-page query shows.
@@ -405,7 +415,13 @@ impl PageTasks {
             Vec::new()
         } else {
             match query.tab.as_str() {
-                "today" => task_views::completed_today(&scoped_views, now),
+                "today" => {
+                    let day = query.today_bounds.map_or_else(
+                        || task_views::utc_day(now),
+                        |bounds| bounds.start_ms..bounds.end_ms,
+                    );
+                    task_views::completed_today(&scoped_views, day)
+                }
                 "tomorrow" => {
                     task_views::completed_in_due_window(&scoped_views, DueWindow::Tomorrow, now)
                 }
