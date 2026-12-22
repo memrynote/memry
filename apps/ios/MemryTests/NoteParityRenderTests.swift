@@ -69,6 +69,20 @@ struct NoteInlineLabelTests {
         #expect(NoteInlineLabel.text(of: domainOnly) == "github.com")
     }
 
+    @Test("a detailed preview keeps a link label without a destination")
+    @MainActor
+    func linkMentionPreviewWithoutDestination() {
+        for (title, label) in [("Launch notes", "Launch notes"), ("", "xn--pple-43d.com")] {
+            let mention = run(
+                "", marks: ["linkMention"],
+                markAttrs: ["linkMention.title": title, "linkMention.domain": "\u{430}pple.com"]
+            )
+            let preview = NoteRowDetail(NoteListDetail(noteId: "note", preview: [mention], tags: [])).preview
+            #expect(String(preview.characters) == label)
+            #expect(preview.runs.allSatisfy { $0.link == nil })
+        }
+    }
+
     /// Same cases as `linkMentionDisplayHost` in
     /// `packages/editor-schema/src/inline/link-mention.test.ts` (#4751).
     /// Pinned cases agree; invalid-IDNA output is engine-dependent but always

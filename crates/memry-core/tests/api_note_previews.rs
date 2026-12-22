@@ -354,6 +354,67 @@ fn date_only_body_retains_the_shipped_date_node() {
 }
 
 #[test]
+fn empty_link_mentions_keep_bounded_labels_without_the_oversized_destination() {
+    let scratch = tempfile::tempdir().unwrap();
+    let (db, vault) = vault(&scratch);
+    let url = format!("https://example.test/{}", "a".repeat(1_024));
+    let cases = [
+        ("titled", "Launch notes", "Launch notes"),
+        ("domain", "", "example.test"),
+    ];
+    let mut bodies = Vec::new();
+    for (id, title, _) in cases {
+        let body = inline_body(
+            "linkMention",
+            &[
+                ("url", &url),
+                ("domain", "example.test"),
+                ("title", title),
+                ("siteName", ""),
+                ("favicon", ""),
+            ],
+            "",
+        );
+        create(&db, id, &[]);
+        append(&db, id, 1, &body);
+        bodies.push(body);
+    }
+    vault.search(None).unwrap().reindex().unwrap();
+    db.read_blocking(|conn| {
+        for ((id, _, label), body) in cases.into_iter().zip(&bodies) {
+            let json: String = conn
+                .query_row(
+                    "SELECT runs FROM note_previews WHERE note_id = ?1",
+                    [id],
+                    |row| row.get(0),
+                )
+                .unwrap();
+            assert!(json.contains(label), "reindex dropped the label for {id}");
+            assert!(!json.contains(&url));
+            assert!(json.len() <= 16_384);
+            let stored =
+                update_log::updates_after(conn, update_log::Namespace::Server, id, 0).unwrap();
+            assert_eq!(&stored[0].update_blob, body);
+        }
+        Ok(())
+    })
+    .unwrap();
+    let details = vault.notes().list_details().unwrap();
+    for (id, title, _) in cases {
+        let detail = details.iter().find(|detail| detail.note_id == id).unwrap();
+        let [run] = detail.preview.as_slice() else {
+            panic!("expected one mention in {id}")
+        };
+        assert!(run.text.is_empty());
+        assert_eq!(run.marks, ["linkMention"]);
+        assert_eq!(run.mark_attrs["linkMention.title"], title);
+        assert_eq!(run.mark_attrs["linkMention.domain"], "example.test");
+        assert!(!run.mark_attrs.contains_key("linkMention.url"));
+        assert_eq!(run.target, None);
+    }
+}
+
+#[test]
 fn preview_bounds_metadata_without_losing_visible_text() {
     let scratch = tempfile::tempdir().unwrap();
     let (db, vault) = vault(&scratch);

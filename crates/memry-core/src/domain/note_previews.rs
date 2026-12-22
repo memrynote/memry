@@ -179,6 +179,20 @@ fn visible_source(run: &InlineRun) -> &str {
     {
         return iso;
     }
+    // These labels survive projection even when the link destination does not.
+    if run.mark_attrs.len() <= MAX_ATTRS
+        && run.marks.iter().any(|mark| mark == "linkMention")
+        && let Some(label) = [
+            "linkMention.title",
+            "linkMention.siteName",
+            "linkMention.domain",
+        ]
+        .into_iter()
+        .filter_map(|key| run.mark_attrs.get(key))
+        .find(|label| !label.is_empty() && label.len() <= MAX_ATTR_BYTES)
+    {
+        return label;
+    }
     bounded_target(run).unwrap_or_default()
 }
 

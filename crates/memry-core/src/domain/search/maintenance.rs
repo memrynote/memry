@@ -63,7 +63,8 @@ pub const STAMPS_KEY: &str = "stamps.version";
 /// every script, so `note_body_tags` gains the ones `2` read as prose.
 /// `4` (#6317): rebuild the preview cache for existing vaults.
 /// `5`: preserve date-only preview nodes and rebuild oversized projections.
-pub(super) const STAMPS_VERSION: i64 = 5;
+/// `6`: retain bounded link labels without an oversized destination.
+pub(super) const STAMPS_VERSION: i64 = 6;
 
 /// What one [`super::reindex`] pass did.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
