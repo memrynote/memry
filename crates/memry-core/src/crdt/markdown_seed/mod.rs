@@ -34,8 +34,9 @@
 //! is a link with no label (`[](u)`), written back as it was. A `((date:…))`
 //! or `((mention:…))` token in an unstyled run becomes its `dateMention` or
 //! `linkMention` node, as desktop's seed promotes it (§12.1.1.1, [`mentions`]).
-//! A link-card marker promotes a sole wiki link to a styled node. Other
-//! wiki links, tags and `{{…}}` tokens stay plain text, which is what
+//! A link-card marker promotes a sole wiki link to a styled node.
+//! Eligible `[[links]]` become `wikiLink` nodes ([`wiki_links`]).
+//! Tags and `{{…}}` tokens stay plain text, which is what
 //! desktop's converter does with them too, and so does a `<details>` block
 //! another app wrote. So is raw HTML the editor has no node for (`<kbd>`,
 //! `<div>`, a `<script>` and its body): its characters stay as text, as desktop
@@ -101,6 +102,7 @@ mod table_style;
 pub(crate) mod toggles;
 mod tokens;
 pub(crate) mod web_url;
+mod wiki_links;
 mod write;
 
 use yrs::{ReadTxn as _, XmlFragment as _};
@@ -123,6 +125,8 @@ pub struct SeedBlock {
     pub content: Vec<SeedInline>,
     pub children: Vec<SeedBlock>,
     style: SeedStyle,
+    /// Unsupported source lines must not have their wiki targets or aliases trimmed.
+    literal: bool,
 }
 
 /// The block types a seed builds.
@@ -253,7 +257,7 @@ pub enum SeedInline {
     },
     /// A `((date:…))` or `((mention:…))` token's node (chapter 12 §12.1.1.1).
     Token(InlineToken),
-    /// Only a card marker promotes a sole link in a paragraph.
+    /// A wiki link, with display settings when a card marker supplied them.
     WikiLink(WikiLink),
 }
 
@@ -292,6 +296,7 @@ impl SeedBlock {
             content,
             children: Vec::new(),
             style: SeedStyle::default(),
+            literal: false,
         }
     }
 
@@ -300,13 +305,15 @@ impl SeedBlock {
     }
 
     fn literal(line: &str) -> Self {
-        Self::new(
+        let mut block = Self::new(
             SeedKind::Paragraph,
             vec![SeedInline::Text {
                 text: line.to_owned(),
                 marks: SeedMarks::default(),
             }],
-        )
+        );
+        block.literal = true;
+        block
     }
 }
 
@@ -347,6 +354,7 @@ pub fn plan(markdown: &str) -> SeedPlan {
         };
     }
     props::restore_masks(&mut out);
+    wiki_links::promote(&mut out);
     mentions::promote(&mut out);
     for fallback in &mut fallbacks {
         for line in &mut fallback.lines {
@@ -400,6 +408,7 @@ fn parse_masked(
                     content: first.map(|block| block.content).unwrap_or_default(),
                     children,
                     style,
+                    literal: false,
                 });
             }
             toggles::Segment::Gap(count) => {

@@ -35,6 +35,8 @@ import * as Y from 'yjs'
 import { createMemrySchema } from '@memry/editor-schema'
 import { memryCodeBlockOptions } from '@memry/editor-schema/code-block'
 import {
+  createWikiLinkInlineContent,
+  hasWikiLinkMarks,
   normalizeDateMentions,
   normalizeLinkMentions,
   writeHtmlCommentTokens
@@ -159,13 +161,66 @@ async function serializeBlocks(blocks: SeedBlock[]): Promise<string> {
  * processes run (`@memry/editor-schema/note-markdown`), then the link and date
  * mention promotion `prepareFragmentSeed` runs on the result, in its order.
  */
-async function markdownToBlocks(markdown: string): Promise<SeedBlock[]> {
+async function markdownToBlocks(markdown: string, promote: boolean): Promise<SeedBlock[]> {
   const blocks = await parseNoteMarkdown<SeedBlock>(
     { parse, serialize: serializeBlocks },
     maskHtmlComments(markdown.replace(/\r\n?/g, '\n'))
   )
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- vector generator over untyped fixture rows; the fixture literals fix the shape and vectors:check pins the output
-  return normalizeDateMentions(normalizeLinkMentions(blocks as never[]).blocks).blocks
+  const runs = (promote ? blocks.map(promoteWikiLinks) : blocks) as never[]
+  return normalizeDateMentions(normalizeLinkMentions(runs).blocks).blocks
+}
+
+// The Electron oracle on this branch predates 100f1d33f9. Keep its result
+// independently checkable and apply that revision's run rules to the same
+// parsed fixtures before mention promotion for the core.
+function promoteWikiLinks(block: SeedBlock): SeedBlock {
+  return {
+    ...block,
+    children: (block.children ?? []).map(promoteWikiLinks),
+    content:
+      block.type === 'codeBlock' || block.type === 'diagram'
+        ? block.content
+        : promoteContent(block.content)
+  }
+}
+
+function record(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null
+}
+
+function promoteContent(content: unknown): unknown {
+  if (Array.isArray(content)) return content.flatMap(promoteRun)
+  if (!record(content)) return typeof content === 'string' ? promoteRun(content) : content
+  if (content.type === 'tableCell') return { ...content, content: promoteContent(content.content) }
+  if (content.type !== 'tableContent' || !Array.isArray(content.rows)) return content
+  return {
+    ...content,
+    rows: content.rows.map((row: unknown) =>
+      record(row) && Array.isArray(row.cells)
+        ? { ...row, cells: row.cells.map(promoteContent) }
+        : row
+    )
+  }
+}
+
+function promoteRun(run: unknown): unknown[] {
+  const item = typeof run === 'string' ? { type: 'text', text: run, styles: {} } : run
+  if (!record(item) || item.type !== 'text' || typeof item.text !== 'string') return [run]
+  const styles = record(item.styles) ? item.styles : {}
+  const parts: unknown[] = []
+  let end = 0
+  for (const match of item.text.matchAll(/\[\[([^\]|\n]+)(?:\|([^\]\n]+))?\]\]/g)) {
+    const target = match[1].trim()
+    if (!target) continue
+    if (hasWikiLinkMarks(styles) && match[0].length !== item.text.length) return [run]
+    if (match.index > end) parts.push({ ...item, text: item.text.slice(end, match.index) })
+    parts.push(createWikiLinkInlineContent(target, match[2]?.trim(), styles))
+    end = match.index + match[0].length
+  }
+  if (!end) return [run]
+  if (end < item.text.length) parts.push({ ...item, text: item.text.slice(end) })
+  return parts
 }
 
 /** Fixed ids in place of `ensureBlockIds`' random ones; stripped below anyway. */
@@ -181,10 +236,10 @@ export function withoutBlockIds(canonical: string): string {
   return canonical.replace(/^(\d+ element blockContainer) id="[^"]*"/gm, '$1')
 }
 
-async function seededCanonical(markdown: string): Promise<string> {
+async function seededCanonical(markdown: string, promote = false): Promise<string> {
   const doc = new Y.Doc()
   doc.clientID = 0x6d656d72
-  const blocks = withIds(await markdownToBlocks(markdown), 'seed')
+  const blocks = withIds(await markdownToBlocks(markdown, promote), 'seed')
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- vector generator over untyped fixture rows; the fixture literals fix the shape and vectors:check pins the output
   serverEditor().blocksToYXmlFragment(blocks as never, doc.getXmlFragment('prosemirror'))
   return withoutBlockIds(canonicalFragment(doc))
@@ -194,11 +249,16 @@ export async function buildMarkdownSeed(): Promise<Record<string, unknown>> {
   const cases = []
   for (const entry of MARKDOWN_SEED_CASES) {
     refuseUnreproduced(entry.name, entry.markdown)
+    const expectedCanonical = await seededCanonical(entry.markdown)
+    const promoted = entry.markdown.includes('[[')
+      ? await seededCanonical(entry.markdown, true)
+      : expectedCanonical
     cases.push({
       name: entry.name,
       pins: entry.pins,
       markdown: entry.markdown,
-      expectedCanonical: await seededCanonical(entry.markdown)
+      expectedCanonical,
+      ...(promoted !== expectedCanonical && { expectedWikiCanonical: promoted })
     })
   }
   return {
