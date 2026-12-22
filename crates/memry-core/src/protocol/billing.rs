@@ -22,8 +22,12 @@ use serde_json::{Value as Json, json};
 
 use crate::api::crypto::encrypt_vault_name;
 use crate::api::errors::ApiError;
-use crate::protocol::account_admin::{self, BillingStatus, int, segment, text};
+use crate::protocol::account_admin::{
+    self, BillingStatus, int, read_encryption_key_state, segment, text,
+};
 use crate::protocol::http::{ApiRequest, Auth, HttpClient, RetryPolicy};
+
+pub use crate::protocol::account_admin::EncryptionKeyState;
 
 /// A signed token the web checkout trusts in place of a web session.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -189,6 +193,9 @@ pub struct BillingSnapshot {
     /// The account has a web billing customer, so the portal can open. An
     /// older server omits it, and the renderer then disables manage billing.
     pub can_manage_billing: bool,
+    /// Whether the account's recovery key has been explicitly confirmed.
+    /// Absent from older servers or unknown wire values read as `None`.
+    pub encryption_key_state: Option<EncryptionKeyState>,
 }
 
 /// Reads a `GET /auth/billing` body. `None` when `plan`, `status` or `limits`
@@ -217,6 +224,7 @@ pub fn read_billing_snapshot(body: &Json) -> Option<BillingSnapshot> {
             .get("canManageBilling")
             .and_then(Json::as_bool)
             .unwrap_or(false),
+        encryption_key_state: read_encryption_key_state(body),
     })
 }
 
@@ -396,6 +404,30 @@ mod tests {
             body.as_object_mut().expect("object").remove(key);
             assert_eq!(read_billing_snapshot(&body), None, "without {key}");
         }
+    }
+
+    #[test]
+    fn a_snapshot_reads_encryption_key_state_leniently() {
+        let state = |extra: Json| {
+            let mut body = json!({"plan":"plus","status":"active","limits":{}});
+            if let Some(obj) = extra.as_object() {
+                body.as_object_mut().unwrap().extend(obj.clone());
+            }
+            read_billing_snapshot(&body)
+                .expect("snapshot")
+                .encryption_key_state
+        };
+        assert_eq!(
+            state(json!({"encryptionKeyState":"unconfigured"})),
+            Some(EncryptionKeyState::Unconfigured)
+        );
+        assert_eq!(
+            state(json!({"encryptionKeyState":"configured"})),
+            Some(EncryptionKeyState::Configured)
+        );
+        assert_eq!(state(json!({})), None);
+        assert_eq!(state(json!({"encryptionKeyState":null})), None);
+        assert_eq!(state(json!({"encryptionKeyState":"future_state"})), None);
     }
 
     #[test]

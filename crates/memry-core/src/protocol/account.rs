@@ -30,9 +30,12 @@ use zeroize::Zeroizing;
 
 use crate::api::errors::ApiError;
 use crate::crypto::keys;
+use crate::protocol::account_admin::read_encryption_key_state;
 use crate::protocol::envelope::{self, EnvelopeError, RecordEnvelope};
 use crate::protocol::http::{ApiRequest, Auth, HttpClient};
 use crate::sync::pull::RecordCipher;
+
+pub use crate::protocol::account_admin::EncryptionKeyState;
 
 mod seal;
 
@@ -59,6 +62,10 @@ pub const UNKNOWN_SIGNER: &str = " is not in the directory from GET /auth/device
 pub struct KeyMaterial {
     pub kdf_salt: String,
     pub key_verifier: String,
+    /// Whether the account's recovery key has been explicitly confirmed.
+    /// Absent from older servers or unknown wire values read as `None`.
+    #[uniffi(default = None)]
+    pub encryption_key_state: Option<EncryptionKeyState>,
 }
 
 /// One row of the vault registry.
@@ -192,14 +199,12 @@ pub async fn key_material_if_configured(
     }
 }
 
-/// `POST /auth/setup`: the first device publishes the account's
-/// `{ kdfSalt, keyVerifier }`.
+/// `POST /auth/setup`: publish `{ kdfSalt, keyVerifier, confirmed: true }`.
 ///
-/// **Once per account, and the server enforces it.** The update is conditional
-/// on `kdf_salt IS NULL`, so a second device that raced here is refused with
-/// `409` rather than overwriting the salt every existing key on the account was
-/// derived from. That refusal crosses unchanged: a client that read it as
-/// success would hold a master key nothing else on the account can read.
+/// Sending `confirmed: true` marks the key as user-confirmed and permits
+/// replacing an unused legacy free key with zero cloud data. Once confirmed
+/// (or once cloud data exists), the server refuses a second setup with `409`,
+/// which crosses unchanged so a racing device never holds a divergent key.
 pub async fn complete_setup(
     http: &HttpClient,
     kdf_salt_base64: &str,
@@ -208,6 +213,7 @@ pub async fn complete_setup(
     let request = serde_json::json!({
         "kdfSalt": kdf_salt_base64,
         "keyVerifier": key_verifier,
+        "confirmed": true,
     });
     let _: Json = http
         .send_json(
@@ -287,6 +293,7 @@ fn read_key_material(body: &Json) -> Option<KeyMaterial> {
     Some(KeyMaterial {
         kdf_salt: body.get("kdfSalt")?.as_str()?.to_string(),
         key_verifier: body.get("keyVerifier")?.as_str()?.to_string(),
+        encryption_key_state: read_encryption_key_state(body),
     })
 }
 
@@ -451,8 +458,23 @@ mod tests {
             Some(KeyMaterial {
                 kdf_salt: "c2FsdA==".to_string(),
                 key_verifier: "dmVyaWZpZXI=".to_string(),
+                encryption_key_state: None,
             })
         );
+        for (state, expected) in [
+            (
+                json!("unconfigured"),
+                Some(EncryptionKeyState::Unconfigured),
+            ),
+            (json!("configured"), Some(EncryptionKeyState::Configured)),
+            (json!("unknown"), None),
+        ] {
+            let read = read_key_material(&json!({
+                "kdfSalt": "c2FsdA==", "keyVerifier": "dmVyaWZpZXI=", "encryptionKeyState": state
+            }))
+            .expect("key material");
+            assert_eq!(read.encryption_key_state, expected);
+        }
         // Both are required, so a half-answer is not a key material.
         assert_eq!(read_key_material(&json!({ "kdfSalt": "c2FsdA==" })), None);
     }

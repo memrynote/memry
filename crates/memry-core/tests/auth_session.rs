@@ -11,7 +11,8 @@ use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64_STANDARD;
 use http_fakes::*;
 use memry_core::api::auth::{
-    AuthEvent, AuthProvider, AuthSession, AuthState, DeviceDescriptor, transition,
+    AuthEvent, AuthProvider, AuthSession, AuthState, DeviceDescriptor, EncryptionKeyState,
+    transition,
 };
 use memry_core::api::errors::{ApiError, AuthError};
 use memry_core::crypto::sodium;
@@ -1558,4 +1559,108 @@ async fn restoring_twice_is_not_a_second_sign_in() {
     let (live, _t, _s) = registered(vec![]).await;
     assert_eq!(live.mark_revoked().unwrap(), AuthState::Revoked);
     assert_eq!(live.restore().unwrap(), AuthState::Revoked);
+}
+
+#[tokio::test]
+async fn complete_account_setup_sends_confirmed_true() {
+    let (session, transport, _store) = registered(vec![response(200, r#"{"success":true}"#)]).await;
+
+    session
+        .complete_account_setup("c2FsdA==".to_string(), "dmVyaWZpZXI=".to_string())
+        .await
+        .expect("complete setup");
+
+    let call = transport.calls().pop().unwrap();
+    assert_eq!(call.method, "POST");
+    assert!(call.url.ends_with("/auth/setup"), "{}", call.url);
+    assert_eq!(
+        call.headers.get("authorization").map(String::as_str),
+        Some("Bearer access-1")
+    );
+    assert_eq!(
+        body_json(&call),
+        json!({
+            "kdfSalt": "c2FsdA==",
+            "keyVerifier": "dmVyaWZpZXI=",
+            "confirmed": true,
+        })
+    );
+}
+
+#[tokio::test]
+async fn native_provider_and_otp_carry_paid_and_key_state_leniently() {
+    let body = json!({
+        "success": true,
+        "isNewUser": false,
+        "needsSetup": false,
+        "isPaid": true,
+        "encryptionKeyState": "unconfigured",
+        "setupToken": setup_token("jti-paid"),
+    })
+    .to_string();
+    let (_, _, _, outcome) = provider_signed_in(response(200, &body)).await;
+    let outcome = outcome.expect("provider outcome");
+    assert_eq!(outcome.is_paid, Some(true));
+    assert_eq!(
+        outcome.encryption_key_state,
+        Some(EncryptionKeyState::Unconfigured)
+    );
+
+    let unknown_body = json!({
+        "success": true,
+        "isNewUser": false,
+        "needsSetup": false,
+        "encryptionKeyState": "future_state",
+        "setupToken": setup_token("jti-unknown"),
+    })
+    .to_string();
+    let (_, _, _, unknown_outcome) = provider_signed_in(response(200, &unknown_body)).await;
+    let unknown_outcome = unknown_outcome.expect("unknown state stays valid");
+    assert_eq!(unknown_outcome.is_paid, None);
+    assert_eq!(unknown_outcome.encryption_key_state, None);
+
+    let transport = FakeTransport::new(vec![
+        response(200, r#"{"success":true}"#),
+        response(
+            200,
+            &json!({
+                "success": true,
+                "setupToken": setup_token("jti-otp"),
+                "isNewUser": false,
+                "needsSetup": false,
+                "isPaid": false,
+                "encryptionKeyState": "configured",
+            })
+            .to_string(),
+        ),
+    ]);
+    let session = session(transport, FakeSecureStore::new());
+    session
+        .request_email_code("kaan@example.com".to_string())
+        .await
+        .unwrap();
+    let (_, answer) = session
+        .verify_email_code_answer("123456".to_string())
+        .await
+        .unwrap();
+    assert_eq!(answer.is_paid, Some(false));
+    assert_eq!(
+        answer.encryption_key_state,
+        Some(EncryptionKeyState::Configured)
+    );
+}
+
+#[tokio::test]
+async fn key_material_reads_encryption_key_state() {
+    let (session, _transport, _store) = registered(vec![response(
+        200,
+        r#"{"kdfSalt":"c2FsdA==","keyVerifier":"dmVyaWZpZXI=","encryptionKeyState":"unconfigured"}"#,
+    )])
+    .await;
+
+    let material = session.key_material().await.expect("key material");
+    assert_eq!(
+        material.encryption_key_state,
+        Some(EncryptionKeyState::Unconfigured)
+    );
 }

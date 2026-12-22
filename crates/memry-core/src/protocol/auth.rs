@@ -26,12 +26,14 @@ use serde::{Deserialize, Serialize};
 
 use crate::api::errors::{ApiError, AuthError, CryptoError};
 use crate::crypto::sodium;
+use crate::protocol::account_admin::deserialize_encryption_key_state;
 use crate::protocol::http::{ApiRequest, HttpClient, RetryPolicy, TokenProvider};
 use crate::seams::secure_store::{SecureStore, SecureStoreKey};
 
 mod oauth;
 mod routes;
 
+pub use crate::protocol::account_admin::EncryptionKeyState;
 pub use oauth::{NativeOAuthRequest, OAuthCallbackRequest, OAuthSignInResponse};
 pub use routes::AuthRoutes;
 
@@ -88,6 +90,14 @@ pub struct VerifyOtpResponse {
     /// The account still lists this device's committed key (`auth.ts:288`).
     #[serde(default)]
     pub known_device: Option<bool>,
+    /// Whether the account currently holds an active paid entitlement. Absent
+    /// from older servers.
+    #[serde(default)]
+    pub is_paid: Option<bool>,
+    /// Whether the account's recovery key has been explicitly confirmed.
+    /// Absent or unknown wire values read as `None`.
+    #[serde(default, deserialize_with = "deserialize_encryption_key_state")]
+    pub encryption_key_state: Option<EncryptionKeyState>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -518,6 +528,50 @@ impl TokenProvider for TokenManager {
                 code: "AUTH_INVALID_TOKEN".to_string(),
                 message: other.to_string(),
             }),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn verify_otp_response_reads_paid_and_key_state_leniently() {
+        let parsed: VerifyOtpResponse = serde_json::from_value(json!({
+            "success": true,
+            "isPaid": true,
+            "encryptionKeyState": "unconfigured"
+        }))
+        .expect("unconfigured");
+        assert_eq!(parsed.is_paid, Some(true));
+        assert_eq!(
+            parsed.encryption_key_state,
+            Some(EncryptionKeyState::Unconfigured)
+        );
+
+        let configured: VerifyOtpResponse = serde_json::from_value(json!({
+            "success": true,
+            "isPaid": false,
+            "encryptionKeyState": "configured"
+        }))
+        .expect("configured");
+        assert_eq!(configured.is_paid, Some(false));
+        assert_eq!(
+            configured.encryption_key_state,
+            Some(EncryptionKeyState::Configured)
+        );
+
+        for body in [
+            json!({ "success": true }),
+            json!({ "success": true, "isPaid": null, "encryptionKeyState": null }),
+            json!({ "success": true, "encryptionKeyState": "unknown_future" }),
+        ] {
+            let response: VerifyOtpResponse =
+                serde_json::from_value(body).expect("lenient verify otp");
+            assert_eq!(response.is_paid, None);
+            assert_eq!(response.encryption_key_state, None);
         }
     }
 }

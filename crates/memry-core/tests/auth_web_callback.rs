@@ -17,7 +17,9 @@ use std::time::Duration;
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64_STANDARD;
 use http_fakes::*;
-use memry_core::api::auth::{AuthProvider, AuthSession, AuthState, DeviceDescriptor};
+use memry_core::api::auth::{
+    AuthProvider, AuthSession, AuthState, DeviceDescriptor, EncryptionKeyState,
+};
 use memry_core::api::errors::TransportError;
 use memry_core::api::errors::{ApiError, AuthError, SecureStoreError};
 use memry_core::protocol::account::KeyMaterial;
@@ -407,6 +409,7 @@ async fn recovery_info_reads_electrons_shape_with_the_setup_token() {
         KeyMaterial {
             kdf_salt: "c2FsdHNhbHRzYWx0c2FsdA==".to_string(),
             key_verifier: "dmVyaWZpZXI=".to_string(),
+            encryption_key_state: None,
         }
     );
 
@@ -746,4 +749,45 @@ fn callback_credentials_stay_out_of_debug_output() {
     for secret in ["secret-code", "secret-state", &setup_token("jti-printed")] {
         assert!(!printed.contains(secret), "a credential leaked");
     }
+}
+
+#[tokio::test]
+async fn web_callback_carries_paid_and_key_state_leniently() {
+    let paid_body = json!({
+        "success": true,
+        "isNewUser": false,
+        "needsSetup": false,
+        "knownDevice": false,
+        "isPaid": true,
+        "encryptionKeyState": "unconfigured",
+        "setupToken": setup_token("jti-web-paid"),
+    })
+    .to_string();
+    let (session, _, _) = opened(vec![response(200, &paid_body)]);
+    let outcome = session
+        .complete_provider_web_callback("auth-code".to_string(), STATE.to_string())
+        .await
+        .expect("web outcome");
+    assert_eq!(outcome.is_paid, Some(true));
+    assert_eq!(
+        outcome.encryption_key_state,
+        Some(EncryptionKeyState::Unconfigured)
+    );
+
+    let unknown_body = json!({
+        "success": true,
+        "isNewUser": false,
+        "needsSetup": false,
+        "knownDevice": false,
+        "encryptionKeyState": "v2_pending",
+        "setupToken": setup_token("jti-web-unknown"),
+    })
+    .to_string();
+    let (session, _, _) = opened(vec![response(200, &unknown_body)]);
+    let outcome = session
+        .complete_provider_web_callback("auth-code".to_string(), STATE.to_string())
+        .await
+        .expect("unknown key state stays valid");
+    assert_eq!(outcome.is_paid, None);
+    assert_eq!(outcome.encryption_key_state, None);
 }

@@ -16,6 +16,7 @@ use std::fmt;
 use serde::{Deserialize, Serialize};
 
 use crate::api::errors::ApiError;
+use crate::protocol::account_admin::{EncryptionKeyState, deserialize_encryption_key_state};
 use crate::protocol::http::{ApiRequest, HttpClient, RetryPolicy};
 
 use super::AuthRoutes;
@@ -68,6 +69,14 @@ pub struct OAuthSignInResponse {
     /// The account still lists this device's signing key. Servers before the
     /// field omit it, which reads as false (chapter 02, `POST /auth/otp/verify`).
     pub known_device: Option<bool>,
+    /// Whether the account currently holds an active paid entitlement. Absent
+    /// from older servers.
+    #[serde(default)]
+    pub is_paid: Option<bool>,
+    /// Whether the account's recovery key has been explicitly confirmed.
+    /// Absent or unknown wire values read as `None`.
+    #[serde(default, deserialize_with = "deserialize_encryption_key_state")]
+    pub encryption_key_state: Option<EncryptionKeyState>,
     pub setup_token: Option<String>,
 }
 
@@ -92,6 +101,8 @@ impl fmt::Debug for OAuthSignInResponse {
             .field("is_new_user", &self.is_new_user)
             .field("needs_setup", &self.needs_setup)
             .field("known_device", &self.known_device)
+            .field("is_paid", &self.is_paid)
+            .field("encryption_key_state", &self.encryption_key_state)
             .field(
                 "setup_token",
                 &self.setup_token.as_ref().map(|_| "<redacted>"),
@@ -137,5 +148,49 @@ impl AuthRoutes {
                 .retry(RetryPolicy::never()),
         )
         .await
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn oauth_response_reads_paid_and_key_state_leniently() {
+        let unconfigured: OAuthSignInResponse = serde_json::from_value(json!({
+            "success": true,
+            "isPaid": true,
+            "encryptionKeyState": "unconfigured"
+        }))
+        .expect("unconfigured");
+        assert_eq!(unconfigured.is_paid, Some(true));
+        assert_eq!(
+            unconfigured.encryption_key_state,
+            Some(EncryptionKeyState::Unconfigured)
+        );
+
+        let configured: OAuthSignInResponse = serde_json::from_value(json!({
+            "success": true,
+            "isPaid": false,
+            "encryptionKeyState": "configured"
+        }))
+        .expect("configured");
+        assert_eq!(configured.is_paid, Some(false));
+        assert_eq!(
+            configured.encryption_key_state,
+            Some(EncryptionKeyState::Configured)
+        );
+
+        for body in [
+            json!({ "success": true }),
+            json!({ "success": true, "isPaid": null, "encryptionKeyState": null }),
+            json!({ "success": true, "encryptionKeyState": "unknown_future" }),
+        ] {
+            let response: OAuthSignInResponse =
+                serde_json::from_value(body).expect("lenient oauth response");
+            assert_eq!(response.is_paid, None);
+            assert_eq!(response.encryption_key_state, None);
+        }
     }
 }
