@@ -39,17 +39,32 @@ extension WidgetState where Value: WidgetSnapshotFile {
     static func resolve(
         _ file: SnapshotRead<Value>,
         meta: SnapshotRead<WidgetMeta>,
-        module: WidgetModule,
+        module: WidgetModule?,
         coversToday: (Value) -> Bool,
         isEmpty: (Value) -> Bool
     ) -> WidgetState {
         guard let meta = meta.value else { return .noSnapshot }
-        guard meta.features.isOn(module) else { return .moduleOff(module) }
+        if let module, !meta.features.isOn(module) { return .moduleOff(module) }
         // A file of another vault is never shown under this vault's settings.
         guard let value = file.value, value.vaultId == meta.vaultId else { return .noSnapshot }
         guard coversToday(value) else { return .stale }
         return isEmpty(value) ? .empty : .content(value)
     }
+
+    static func resolve(
+        _ file: SnapshotRead<Value>,
+        meta: SnapshotRead<WidgetMeta>,
+        module: WidgetModule?,
+        at date: Date,
+        isEmpty: (Value) -> Bool
+    ) -> WidgetState {
+        resolve(file, meta: meta, module: module, coversToday: { date < $0.staleAt }, isEmpty: isEmpty)
+    }
+}
+
+extension WidgetSnapshotFile {
+    static var lifetime: TimeInterval { 7 * 86_400 }
+    var staleAt: Date { writtenAt.addingTimeInterval(Self.lifetime) }
 }
 
 /// The one line of the shared message view.

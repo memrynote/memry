@@ -169,6 +169,7 @@ mod tests {
             title: title.into(),
             folder_path: folder.map(str::to_owned),
             emoji: None,
+            icon_color: None,
             created_at: None,
             modified_at: None,
             aliases: aliases.iter().map(|a| (*a).to_owned()).collect(),

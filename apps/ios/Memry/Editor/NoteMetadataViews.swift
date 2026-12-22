@@ -82,9 +82,10 @@ struct NoteTitleEditor: View {
     let noteId: String
     let title: String
     let icon: String?
+    var iconColor: String?
     let canEdit: Bool
     let rename: (String) -> Void
-    let setIcon: (String?) -> Void
+    let setIcon: (String?, String?) -> Void
     /// Return in the title moves the caret into the body, as on desktop,
     /// with the way to take the keys the title holds for it meanwhile.
     var returnToBody: ((@escaping TitleBurst.Take) -> Void)?
@@ -348,15 +349,14 @@ struct NoteTitleEditor: View {
         HStack(alignment: .firstTextBaseline, spacing: Tokens.Space.small) {
             // No icon draws nothing, as on desktop; the page menu's
             // "Change icon" adds one.
-            if let icon, !icon.isEmpty {
+            if let icon, StoredIconKind.parse(icon).isRenderable {
                 Button {
                     pickingIcon = true
                 } label: {
-                    StoredIconView(value: icon)
-                        .font(Tokens.Typography.sectionTitle.font)
+                    StoredIconView(value: icon, badge: true, iconColor: iconColor, badgeSize: 36)
                 }
                 .disabled(!canEdit)
-                .accessibilityLabel(ProjectIconValue.emoji(icon).map { "Icon, \($0)" } ?? "Icon")
+                .accessibilityLabel(StoredIconKind.parse(icon).accessibilityLabel.map { "Icon, \($0)" } ?? "Icon")
             }
 
             if canEdit {
@@ -566,8 +566,8 @@ struct NoteTitleEditor: View {
             }
         }
         .sheet(isPresented: $pickingIcon) {
-            EmojiPickerSheet(current: icon) { chosen in
-                setIcon(chosen)
+            EmojiPickerSheet(current: icon, currentColor: iconColor) { chosen, color in
+                setIcon(chosen, color)
                 pickingIcon = false
             }
         }

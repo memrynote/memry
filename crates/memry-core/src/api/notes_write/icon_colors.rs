@@ -1,16 +1,43 @@
-//! Desktop-only (non-UniFFI) `NotesWriter` helpers for `iconColor` on notes and folders.
-//! Kept in a sibling module to `files.rs` (at the 600-line ceiling) so UniFFI bindings stay
-//! untouched while desktop writes `emoji`/`icon` and `iconColor` atomically.
+//! Atomic note and folder icon appearance writes for desktop and iOS.
 
 use super::{NotesWriter, now_ms};
 use crate::api::errors::StorageError;
-use crate::domain::notes::{self, NewNote};
-use crate::domain::{folders, projects};
+#[cfg(feature = "markdown")]
+use crate::domain::notes::NewNote;
+#[cfg(feature = "markdown")]
+use crate::domain::projects;
+use crate::domain::{folders, notes};
+#[cfg(feature = "markdown")]
 use crate::storage::repositories::schema::Object;
+#[cfg(feature = "markdown")]
 use crate::sync::outbox;
+
+#[uniffi::export]
+impl NotesWriter {
+    /// Replace both fields; `None` clears the respective field, rather than keeping it.
+    pub fn set_icon_with_color(
+        &self,
+        id: String,
+        icon: Option<String>,
+        icon_color: Option<String>,
+    ) -> Result<(), StorageError> {
+        self.set_icon_and_color(id, Some(icon), Some(icon_color))
+    }
+
+    /// Replace the folder's icon and background together.
+    pub fn set_folder_icon_with_color(
+        &self,
+        path: String,
+        icon: Option<String>,
+        icon_color: Option<String>,
+    ) -> Result<(), StorageError> {
+        self.set_folder_icon_and_color(path, Some(icon), Some(icon_color))
+    }
+}
 
 impl NotesWriter {
     /// [`Self::create_with_id`] carrying an optional `icon_color` alongside `emoji`.
+    #[cfg(feature = "markdown")]
     #[allow(clippy::too_many_arguments)]
     pub fn create_with_id_and_color(
         &self,
@@ -89,6 +116,7 @@ impl NotesWriter {
     }
 
     /// Creates a `folder_config` at `path` with optional `icon` and `iconColor`.
+    #[cfg(feature = "markdown")]
     pub fn create_folder_with_color(
         &self,
         path: String,
@@ -131,6 +159,7 @@ impl NotesWriter {
     }
 
     /// [`Self::record_found_folder`] carrying an optional `iconColor` from `.folder.md`.
+    #[cfg(feature = "markdown")]
     pub fn record_found_folder_with_color(
         &self,
         path: &str,
@@ -151,6 +180,7 @@ impl NotesWriter {
     }
 
     /// [`Self::record_found_folders`] carrying `(path, icon, icon_color)` tuples.
+    #[cfg(feature = "markdown")]
     pub fn record_found_folders_with_color(
         &self,
         found: &[(String, Option<String>, Option<String>)],

@@ -63,12 +63,8 @@ struct TaskListOptions: DynamicOptionsProvider {
     }
 
     func results() async throws -> ItemCollection<String> {
-        let file = store.read(TaskListCatalog.self).value
-        let meta = store.read(WidgetMeta.self).value
-        let scopedFile = meta?.features.tasks == true && meta?.vaultId == file?.vaultId ? file : nil
-        let sections = Self.sections(
-            projects: scopedFile?.projects, filters: scopedFile?.filters, showContent: meta?.showContent == true
-        )
+        let (file, showContent) = store.readCatalog(TaskListCatalog.self, module: .tasks)
+        let sections = Self.sections(projects: file?.projects, filters: file?.filters, showContent: showContent)
         return ItemCollection(sections: sections.map { section in
             let items = section.items.map { IntentItem($0.id, title: LocalizedStringResource(stringLiteral: $0.title)) }
             guard let title = section.title else { return ItemSection(items: items) }

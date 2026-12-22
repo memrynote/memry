@@ -215,7 +215,7 @@ extension VaultOutline {
                 guard !current.isEmpty, known.insert(current).inserted else { continue }
                 let parent = depth == 0 ? nil : segments[..<depth].joined(separator: "/")
                 derived.append(
-                    FolderSummary(path: current, parentPath: parent, name: segments[depth], icon: nil)
+                    FolderSummary(path: current, parentPath: parent, name: segments[depth], icon: nil, iconColor: nil)
                 )
             }
         }

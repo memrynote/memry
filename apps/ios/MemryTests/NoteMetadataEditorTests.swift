@@ -38,7 +38,7 @@ private final class ScriptedMetadataWriter: NoteMetadataWriting, @unchecked Send
     }
 
     func rename(id: String, title: String) async throws { try record(.rename(title)) }
-    func setIcon(id: String, icon: String?) async throws { try record(.icon(icon)) }
+    func setIcon(id: String, icon: String?, iconColor: String?) async throws { try record(.icon(icon)) }
     func setTags(id: String, tags: [String]) async throws { try record(.tags(tags)) }
     func setAliases(id: String, aliases: [String]) async throws { try record(.aliases(aliases)) }
     func setCover(id: String, url: String?, offsetY: Double) async throws {

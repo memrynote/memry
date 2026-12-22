@@ -76,6 +76,18 @@ final class WidgetSnapshotStore: Sendable {
         return Self.decode(data)
     }
 
+    /// WidgetKit's edit sheets read consent after the catalog, so a newly
+    /// published meta file takes effect even while the catalog is still old.
+    func readCatalog<File: WidgetSnapshotFile>(
+        _ type: File.Type, module: WidgetModule? = nil, requiresContent: Bool = false
+    ) -> (file: File?, showContent: Bool) {
+        let file = read(type).value
+        guard let meta = read(WidgetMeta.self).value, file?.vaultId == meta.vaultId,
+              module.map(meta.features.isOn) != false,
+              !requiresContent || meta.showContent else { return (nil, false) }
+        return (file, meta.showContent)
+    }
+
     private static func readBytes(_ url: URL, limit: Int?) throws -> Data {
         guard let limit else { return try Data(contentsOf: url) }
         let handle = try FileHandle(forReadingFrom: url)

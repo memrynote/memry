@@ -7034,6 +7034,16 @@ public protocol NotesWriterProtocol: AnyObject, Sendable {
     
     func snoozeReminder(id: String, until: String) throws 
     
+    /**
+     * Replace the folder's icon and background together.
+     */
+    func setFolderIconWithColor(path: String, icon: String?, iconColor: String?) throws 
+    
+    /**
+     * Replace both fields; `None` clears the respective field, rather than keeping it.
+     */
+    func setIconWithColor(id: String, icon: String?, iconColor: String?) throws 
+    
 }
 /**
  * The write surface over one opened vault.
@@ -7609,6 +7619,34 @@ open func snoozeReminder(id: String, until: String)throws   {try rustCallWithErr
             self.uniffiCloneHandle(),
         FfiConverterString.lower(id),
         FfiConverterString.lower(until),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Replace the folder's icon and background together.
+     */
+open func setFolderIconWithColor(path: String, icon: String?, iconColor: String?)throws   {try rustCallWithError(FfiConverterTypeStorageError_lift) {
+        uniffiCallStatus in
+    uniffi_memry_core_fn_method_noteswriter_set_folder_icon_with_color(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(path),
+        FfiConverterOptionString.lower(icon),
+        FfiConverterOptionString.lower(iconColor),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Replace both fields; `None` clears the respective field, rather than keeping it.
+     */
+open func setIconWithColor(id: String, icon: String?, iconColor: String?)throws   {try rustCallWithError(FfiConverterTypeStorageError_lift) {
+        uniffiCallStatus in
+    uniffi_memry_core_fn_method_noteswriter_set_icon_with_color(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),
+        FfiConverterOptionString.lower(icon),
+        FfiConverterOptionString.lower(iconColor),uniffiCallStatus
     )
 }
 }
@@ -17214,6 +17252,7 @@ public struct BookmarkEntry: Equatable, Hashable {
      */
     public var title: String?
     public var emoji: String?
+    public var iconColor: String?
     /**
      * A journal day's `YYYY-MM-DD`: the key the journal is addressed by,
      * since days written by older desktops carry other ids.
@@ -17237,7 +17276,7 @@ public struct BookmarkEntry: Equatable, Hashable {
         /**
          * The note's or task's title, the folder's last path segment, or the tag
          * name. `None` for a journal day, which the shell names by its date.
-         */title: String?, emoji: String?, 
+         */title: String?, emoji: String?, iconColor: String? = nil, 
         /**
          * A journal day's `YYYY-MM-DD`: the key the journal is addressed by,
          * since days written by older desktops carry other ids.
@@ -17247,6 +17286,7 @@ public struct BookmarkEntry: Equatable, Hashable {
         self.itemId = itemId
         self.title = title
         self.emoji = emoji
+        self.iconColor = iconColor
         self.journalDate = journalDate
         self.position = position
     }
@@ -17272,6 +17312,7 @@ public struct FfiConverterTypeBookmarkEntry: FfiConverterRustBuffer {
                 itemId: FfiConverterString.read(from: &buf), 
                 title: FfiConverterOptionString.read(from: &buf), 
                 emoji: FfiConverterOptionString.read(from: &buf), 
+                iconColor: FfiConverterOptionString.read(from: &buf), 
                 journalDate: FfiConverterOptionString.read(from: &buf), 
                 position: FfiConverterInt64.read(from: &buf)
         )
@@ -17283,6 +17324,7 @@ public struct FfiConverterTypeBookmarkEntry: FfiConverterRustBuffer {
         FfiConverterString.write(value.itemId, into: &buf)
         FfiConverterOptionString.write(value.title, into: &buf)
         FfiConverterOptionString.write(value.emoji, into: &buf)
+        FfiConverterOptionString.write(value.iconColor, into: &buf)
         FfiConverterOptionString.write(value.journalDate, into: &buf)
         FfiConverterInt64.write(value.position, into: &buf)
     }
@@ -20294,17 +20336,19 @@ public struct FolderSummary: Equatable, Hashable {
     public var parentPath: String?
     public var name: String
     public var icon: String?
+    public var iconColor: String?
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
     public init(path: String, 
         /**
          * `None` is a folder at the vault root.
-         */parentPath: String?, name: String, icon: String?) {
+         */parentPath: String?, name: String, icon: String?, iconColor: String? = nil) {
         self.path = path
         self.parentPath = parentPath
         self.name = name
         self.icon = icon
+        self.iconColor = iconColor
     }
 
     
@@ -20326,7 +20370,8 @@ public struct FfiConverterTypeFolderSummary: FfiConverterRustBuffer {
                 path: FfiConverterString.read(from: &buf), 
                 parentPath: FfiConverterOptionString.read(from: &buf), 
                 name: FfiConverterString.read(from: &buf), 
-                icon: FfiConverterOptionString.read(from: &buf)
+                icon: FfiConverterOptionString.read(from: &buf), 
+                iconColor: FfiConverterOptionString.read(from: &buf)
         )
     }
 
@@ -20335,6 +20380,7 @@ public struct FfiConverterTypeFolderSummary: FfiConverterRustBuffer {
         FfiConverterOptionString.write(value.parentPath, into: &buf)
         FfiConverterString.write(value.name, into: &buf)
         FfiConverterOptionString.write(value.icon, into: &buf)
+        FfiConverterOptionString.write(value.iconColor, into: &buf)
     }
 }
 
@@ -24688,6 +24734,10 @@ public struct NoteMetadata: Equatable, Hashable {
      */
     public var icon: String?
     /**
+     * The note's icon background color (`iconColor`, §13.4).
+     */
+    public var iconColor: String?
+    /**
      * The note's cover, as JSON text in desktop's shape (§13.7.1.1):
      * `{"ref": ..., "focus"?: 0-100, "credit"?: ..., "creditUrl"?: ...}`.
      *
@@ -24734,6 +24784,9 @@ public struct NoteMetadata: Equatable, Hashable {
          * `null`, which mean the same thing for a value nobody has set.
          */icon: String?, 
         /**
+         * The note's icon background color (`iconColor`, §13.4).
+         */iconColor: String? = nil, 
+        /**
          * The note's cover, as JSON text in desktop's shape (§13.7.1.1):
          * `{"ref": ..., "focus"?: 0-100, "credit"?: ..., "creditUrl"?: ...}`.
          *
@@ -24758,6 +24811,7 @@ public struct NoteMetadata: Equatable, Hashable {
         self.properties = properties
         self.aliases = aliases
         self.icon = icon
+        self.iconColor = iconColor
         self.coverJson = coverJson
         self.tagFields = tagFields
     }
@@ -24782,6 +24836,7 @@ public struct FfiConverterTypeNoteMetadata: FfiConverterRustBuffer {
                 properties: FfiConverterSequenceTypeNoteProperty.read(from: &buf), 
                 aliases: FfiConverterSequenceString.read(from: &buf), 
                 icon: FfiConverterOptionString.read(from: &buf), 
+                iconColor: FfiConverterOptionString.read(from: &buf), 
                 coverJson: FfiConverterOptionString.read(from: &buf), 
                 tagFields: FfiConverterSequenceTypeTagFieldGroup.read(from: &buf)
         )
@@ -24792,6 +24847,7 @@ public struct FfiConverterTypeNoteMetadata: FfiConverterRustBuffer {
         FfiConverterSequenceTypeNoteProperty.write(value.properties, into: &buf)
         FfiConverterSequenceString.write(value.aliases, into: &buf)
         FfiConverterOptionString.write(value.icon, into: &buf)
+        FfiConverterOptionString.write(value.iconColor, into: &buf)
         FfiConverterOptionString.write(value.coverJson, into: &buf)
         FfiConverterSequenceTypeTagFieldGroup.write(value.tagFields, into: &buf)
     }
@@ -24935,6 +24991,7 @@ public struct NoteSummary: Equatable, Hashable {
      */
     public var folderPath: String?
     public var emoji: String?
+    public var iconColor: String?
     /**
      * Epoch milliseconds (data-model §A.6). `None` means the payload carried
      * no such instant, never "zero".
@@ -24951,7 +25008,7 @@ public struct NoteSummary: Equatable, Hashable {
     public init(id: String, title: String, 
         /**
          * `None` is the vault root (chapter 13 §13.4's explicit null).
-         */folderPath: String?, emoji: String?, 
+         */folderPath: String?, emoji: String?, iconColor: String? = nil, 
         /**
          * Epoch milliseconds (data-model §A.6). `None` means the payload carried
          * no such instant, never "zero".
@@ -24963,6 +25020,7 @@ public struct NoteSummary: Equatable, Hashable {
         self.title = title
         self.folderPath = folderPath
         self.emoji = emoji
+        self.iconColor = iconColor
         self.createdAt = createdAt
         self.modifiedAt = modifiedAt
         self.aliases = aliases
@@ -24988,6 +25046,7 @@ public struct FfiConverterTypeNoteSummary: FfiConverterRustBuffer {
                 title: FfiConverterString.read(from: &buf), 
                 folderPath: FfiConverterOptionString.read(from: &buf), 
                 emoji: FfiConverterOptionString.read(from: &buf), 
+                iconColor: FfiConverterOptionString.read(from: &buf), 
                 createdAt: FfiConverterOptionInt64.read(from: &buf), 
                 modifiedAt: FfiConverterOptionInt64.read(from: &buf), 
                 aliases: FfiConverterSequenceString.read(from: &buf)
@@ -24999,6 +25058,7 @@ public struct FfiConverterTypeNoteSummary: FfiConverterRustBuffer {
         FfiConverterString.write(value.title, into: &buf)
         FfiConverterOptionString.write(value.folderPath, into: &buf)
         FfiConverterOptionString.write(value.emoji, into: &buf)
+        FfiConverterOptionString.write(value.iconColor, into: &buf)
         FfiConverterOptionInt64.write(value.createdAt, into: &buf)
         FfiConverterOptionInt64.write(value.modifiedAt, into: &buf)
         FfiConverterSequenceString.write(value.aliases, into: &buf)
@@ -43513,6 +43573,12 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_memry_core_checksum_method_noteswriter_snooze_reminder() != 4913) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_memry_core_checksum_method_noteswriter_set_folder_icon_with_color() != 25690) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_memry_core_checksum_method_noteswriter_set_icon_with_color() != 45357) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_memry_core_checksum_method_runtimehost_on_background() != 23225) {

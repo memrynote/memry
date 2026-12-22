@@ -156,6 +156,7 @@ struct ViewBlockRow: Identifiable, Equatable {
     let kind: Kind
     let title: String
     let emoji: String?
+    var iconColor: String?
     let created: Date?
     let modified: Date?
 
@@ -179,6 +180,7 @@ extension ViewBlockRow {
             kind: .note,
             title: note.title,
             emoji: note.emoji,
+            iconColor: note.iconColor,
             created: note.createdAt.map { Date(timeIntervalSince1970: Double($0) / 1000) },
             modified: note.modifiedAt.map { Date(timeIntervalSince1970: Double($0) / 1000) }
         )
