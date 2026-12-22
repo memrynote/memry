@@ -306,3 +306,47 @@ fn rows_of_notes_without_a_markdown_file_are_pruned() {
     }
     assert_eq!(search.prune_note_stats().expect("prune again"), 0);
 }
+
+#[test]
+fn frontmatter_hash_persists_migrates_from_v14_and_prunes_with_note_stats() {
+    let dir = scratch();
+    let (vault, search) = open(dir.path());
+    seed_three(&vault);
+    index_all(&search);
+    let stored = search.note_stats("mid").expect("read").expect("row");
+    assert_eq!(
+        stored.stats.frontmatter_hash,
+        memry_core::domain::note_stats::frontmatter_hash(TEXT)
+    );
+    drop((search, vault));
+
+    // Simulate an index from v14 before `note_frontmatter_hashes` existed.
+    index_db(dir.path())
+        .execute_batch("DROP TABLE note_frontmatter_hashes; PRAGMA user_version = 14;")
+        .expect("rewind to 14");
+
+    let vault = open_vault(dir.path());
+    let (search, reason) = vault.search_reporting(None).expect("open");
+    assert_eq!(reason, None, "migrated in place");
+    let legacy = search.note_stats("mid").expect("read").expect("row");
+    assert_eq!(legacy.stats.frontmatter_hash, None);
+
+    // Re-measuring populates the hash; forgetting removes both rows.
+    search
+        .index_note_files(vec![measured("mid", "h-mid")])
+        .expect("re-measure");
+    let updated = search.note_stats("mid").expect("read").expect("row");
+    assert_eq!(
+        updated.stats.frontmatter_hash,
+        memry_core::domain::note_stats::frontmatter_hash(TEXT)
+    );
+    assert!(search.forget_note_stats("mid").expect("forget"));
+    let remaining: i64 = index_db(dir.path())
+        .query_row(
+            "SELECT count(*) FROM note_frontmatter_hashes WHERE note_id = 'mid'",
+            [],
+            |r| r.get(0),
+        )
+        .expect("count");
+    assert_eq!(remaining, 0);
+}

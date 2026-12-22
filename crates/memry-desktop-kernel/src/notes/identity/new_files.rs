@@ -9,7 +9,9 @@ use memry_core::domain::notes::identity::FileNote;
 use memry_core::domain::notes::new_files::NewFileNote;
 use memry_core::markdown::frontmatter::split_frontmatter_block;
 
-use super::{NotesIdentity, aliases, created_ms, electron_db_beside, is_large_file, moving, place};
+use super::{
+    NotesIdentity, aliases, cover, created_ms, electron_db_beside, is_large_file, moving, place,
+};
 use crate::notes::properties::{definition_types, file_values};
 use crate::vault::consumer::identity::{Candidate, IdentityCtx, IdentityError, NewFile};
 use crate::vault::file_types::FileType;
@@ -96,8 +98,9 @@ pub(super) fn adopt(
     let answers = writer
         .adopt_new_files(&notes)
         .map_err(|error| IdentityError::Other(error.to_string()))?;
-    for ((at, _), answer) in asked.into_iter().zip(answers) {
+    for ((at, text), answer) in asked.into_iter().zip(answers) {
         if answer {
+            cover::found(&writer, files[at].id, text);
             identity.named(ctx.root, files[at].candidate.path);
             created[at] = true;
         }

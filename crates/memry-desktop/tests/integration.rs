@@ -497,6 +497,8 @@ mod notes_moves_edges;
 mod notes_outside_after_reopen;
 #[path = "notes_outside_aliases.rs"]
 mod notes_outside_aliases;
+#[path = "notes_outside_header.rs"]
+mod notes_outside_header;
 #[path = "notes_outside_tags.rs"]
 mod notes_outside_tags;
 #[path = "notes_outside_tasks.rs"]

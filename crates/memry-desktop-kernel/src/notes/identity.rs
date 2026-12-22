@@ -62,7 +62,7 @@
 //! Every answer is the core's; a failure is the consumer's to log and retry
 //! ([`crate::vault::consumer::MAX_RETRIES`]), and the next open asks again.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -89,6 +89,7 @@ use crate::vault::notices::{Listed, VaultNotices};
 
 pub(crate) mod aliases;
 mod binary;
+mod cover;
 pub(crate) mod file;
 mod folder_records;
 mod found;
@@ -96,6 +97,7 @@ mod large;
 mod moving;
 mod new_files;
 mod notices;
+mod outside_header;
 mod properties;
 mod tags;
 
@@ -118,6 +120,8 @@ pub struct NotesIdentity {
     settled: Mutex<HashSet<PathBuf>>,
     /// The journal days of the last config read, kept while the config says the same.
     days: Mutex<Option<JournalDays>>,
+    /// The parsed frontmatter hash last taken per note on an outside edit (#6766).
+    pub(super) last_frontmatter: Mutex<HashMap<String, String>>,
 }
 
 impl NotesIdentity {
@@ -144,6 +148,7 @@ impl NotesIdentity {
             notices,
             settled: Mutex::default(),
             days: Mutex::default(),
+            last_frontmatter: Mutex::default(),
         })
     }
 
@@ -430,7 +435,10 @@ impl NoteIdentity for NotesIdentity {
         };
         self.notices.remove(ctx.root, renamed);
         Ok(match writer.file_removed(note_id, path)? {
-            Removed::Deleted => Removal::Deleted,
+            Removed::Deleted => {
+                self.forget_frontmatter_hash(note_id);
+                Removal::Deleted
+            }
             // A file that is truly gone leaves a note the user deleted outside the app: listed,
             // and again by every open's walk while the row has no file.
             Removed::Undecided => {
@@ -446,8 +454,7 @@ impl NoteIdentity for NotesIdentity {
         })
     }
 
-    /// The file's frontmatter reaches the record: [`tags::edited`], [`aliases::edited`],
-    /// [`properties::edited`].
+    /// The file's frontmatter reaches the record ([`outside_header::edited`]).
     fn on_changed(
         &self,
         ctx: &IdentityCtx<'_>,
@@ -455,10 +462,7 @@ impl NoteIdentity for NotesIdentity {
         previous: &str,
         file: &NoteFile,
     ) -> Result<(), IdentityError> {
-        let writer = self.writer(ctx)?;
-        tags::edited(&writer, ctx.search, note_id, previous, file)?;
-        aliases::edited(&writer, note_id, file)?;
-        properties::edited(&writer, ctx, &self.device, note_id, previous, file)
+        outside_header::edited(self, ctx, note_id, previous, file)
     }
 
     /// [`large::left`].

@@ -393,6 +393,9 @@ fn fill_file(
 }
 
 /// The record's values changed by `edit`, written when they changed.
+///
+/// A journal day owns its file even when a peer's attachment-ref `note` row shares its id
+/// (#5731, #6766), so `journal` is checked before `note`.
 fn edit_file(
     conn: &Connection,
     item_id: &str,
@@ -400,7 +403,7 @@ fn edit_file(
     now_ms: i64,
     edit: impl FnOnce(&mut Map<String, Value>),
 ) -> Result<bool, StorageError> {
-    for item_type in PROPERTIED_TYPES {
+    for item_type in ["journal", "note"] {
         let Some(payload) = stored(conn, item_type, item_id)? else {
             continue;
         };

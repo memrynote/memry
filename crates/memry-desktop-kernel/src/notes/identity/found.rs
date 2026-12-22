@@ -6,7 +6,7 @@ use memry_core::domain::notes::identity::{Adopted, FileNote};
 use memry_core::domain::notes::journal_day::FileDay;
 use memry_core::markdown::convert::EmbedResolver;
 
-use super::{NotesIdentity, aliases, properties, tags};
+use super::{NotesIdentity, aliases, cover, properties, tags};
 use crate::notes::properties::{definition_types, file_values};
 use crate::vault::consumer::identity::{Adoption, Candidate, IdentityCtx, IdentityError};
 use crate::vault::note_file::NoteFile;
@@ -46,7 +46,10 @@ impl NotesIdentity {
             .adopt_file(note, converter, embeds)
             .map_err(|error| IdentityError::Other(error.to_string()))?
         {
-            created @ Adopted::Created(_) => Ok(self.adoption(created, ctx.root, file.path)),
+            Adopted::Created(id) => {
+                cover::found(writer, &id, text);
+                Ok(self.adoption(Adopted::Created(id), ctx.root, file.path))
+            }
             adopted => self.found(ctx, writer, adopted, file, text),
         }
     }
@@ -125,6 +128,7 @@ impl NotesIdentity {
             // alone before it, keeps the record's names, and the open reconcile writes them.
             owes_file = aliases::found(writer, id, text, matched);
             properties::found(writer, ctx, &self.device, id, text)?;
+            cover::found(writer, id, text);
         }
         Ok(match self.adoption(adopted, ctx.root, file.path) {
             Adoption::Existing(id) if owes_file => Adoption::ExistingNewer(id),
