@@ -25,6 +25,8 @@ use crate::storage::repositories::projectors::agent::{is_sealed_pending, set_sea
 use crate::storage::repositories::projectors::{self, ItemContext};
 use crate::storage::repositories::schema::Object;
 use crate::storage::repositories::sync_items::{self, InboundRecord};
+use crate::sync::attachments::revival;
+use crate::sync::hardening::body_republish;
 use crate::sync::hardening::manifest_watermark::META_MANIFEST_WATERMARK;
 use crate::sync::store::{self, RECORD_CURSOR_SCOPE};
 
@@ -196,7 +198,10 @@ pub fn verifier_differs(conn: &Connection, candidate: &str) -> Result<bool, Stor
 /// the quarantine and the manifest watermark go too
 /// (`purgeKeyScopedSyncState`, `:72-76`), so the next pull reads the whole
 /// feed and stores the server's copies of those records sealed under the new
-/// key. Every other record and queued push stays.
+/// key. Body republishing (`body_republish::arm_all`) and the attachment
+/// recheck (`revival::mark_all_with_attachments`) are armed in the same
+/// transaction because a sync reset may have deleted the server copies uploaded
+/// under the old key. Every other record and queued push stays.
 pub fn rebind_verifier(
     conn: &Connection,
     candidate: &str,
@@ -217,6 +222,8 @@ pub fn rebind_verifier(
         .execute("DELETE FROM meta WHERE key = ?1", [META_MANIFEST_WATERMARK])
         .map_err(failed)?;
     store::write_cursor(&transaction, RECORD_CURSOR_SCOPE, None, now_ms)?;
+    body_republish::arm_all(&transaction)?;
+    revival::mark_all_with_attachments(&transaction, now_ms)?;
     transaction
         .execute(
             "INSERT INTO meta (key, value) VALUES ('vault.crypto.verifier.v1', ?1)

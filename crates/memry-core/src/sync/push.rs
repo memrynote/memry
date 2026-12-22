@@ -56,6 +56,7 @@ mod flush;
 mod gate;
 mod offline;
 mod pre_push_hook;
+mod republish;
 mod settle;
 mod tombstone_intent;
 mod wave;
@@ -351,6 +352,7 @@ impl PushCoordinator {
                 Built::Refetched => {}
             }
         }
+        let ready = self.republish_bodies(ready, report).await?;
         let mut sealed: Vec<Json> = Vec::with_capacity(ready.len());
         let mut sent: Vec<Collapsed> = Vec::with_capacity(ready.len());
         for (item, outcome) in self.seal_batch(ready).await? {

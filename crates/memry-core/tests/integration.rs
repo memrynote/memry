@@ -639,6 +639,8 @@ mod session_refresh_errors;
 mod snapshot_embeds;
 #[path = "stamp_inside_hold.rs"]
 mod stamp_inside_hold;
+#[path = "sync_account_key_republish.rs"]
+mod sync_account_key_republish;
 #[path = "sync_applied_records.rs"]
 mod sync_applied_records;
 #[path = "sync_body_heal.rs"]

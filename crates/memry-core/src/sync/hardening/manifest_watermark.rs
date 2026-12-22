@@ -128,6 +128,9 @@ pub(super) struct Listing {
     /// `None` when a row came without one or at or below the start, or a
     /// cursor stalled: such a listing founds no watermark.
     pub top: Option<i64>,
+    /// `true` when the server returned a `nextCursor` that did not advance,
+    /// leaving later pages unread.
+    pub stalled: bool,
 }
 
 /// Every page of `GET /sync/manifest` above `after`, deduplicated on `(type,
@@ -136,6 +139,7 @@ pub(super) async fn list(pull: &PullLoop, after: i64) -> Result<Listing, PullErr
     let mut server = BTreeSet::new();
     let mut top = Some(after);
     let mut cursor = after;
+    let mut stalled = false;
     loop {
         let path = format!("/sync/manifest?limit={PAGE_LIMIT}&cursor={cursor}");
         let body: Json = pull.http().send_json(pull.request("GET", &path)).await?;
@@ -164,10 +168,15 @@ pub(super) async fn list(pull: &PullLoop, after: i64) -> Result<Listing, PullErr
                      diffing the pages read so far"
                 );
                 top = None;
+                stalled = true;
                 break;
             }
             None => break,
         }
     }
-    Ok(Listing { keys: server, top })
+    Ok(Listing {
+        keys: server,
+        top,
+        stalled,
+    })
 }
