@@ -12,6 +12,7 @@ use rusqlite::{Connection, params};
 
 use super::{MatchKind, SearchHit, failed, is_live, note_kind};
 use crate::api::errors::StorageError;
+use crate::storage::nested_tx;
 
 /// How many opened items a vault keeps, newest first.
 pub const OPENS_CAP: u32 = 30;
@@ -34,7 +35,7 @@ pub struct Opened {
 /// [`OPENS_CAP`] are dropped. An id that is neither a live note nor a live
 /// journal day, such as a day page with nothing written yet, is not recorded.
 pub fn record(data: &Connection, id: &str, title: &str, now_ms: i64) -> Result<(), StorageError> {
-    let tx = data.unchecked_transaction().map_err(failed)?;
+    let tx = nested_tx::begin(data).map_err(failed)?;
     let item_type = if is_live(&tx, "journal", id)? {
         "journal"
     } else if is_live(&tx, "note", id)? {
@@ -202,6 +203,12 @@ mod tests {
                 note(conn, "n2", 1);
                 record(conn, "n1", "a", 5)?;
                 record(conn, "n2", "b", 5)?;
+                {
+                    let outer = nested_tx::begin(conn).map_err(failed)?;
+                    record(&outer, "n1", "a", 5)?;
+                    assert_eq!(ids(&outer), ["n1", "n2"]);
+                }
+                assert_eq!(ids(conn), ["n2", "n1"]);
                 record(conn, "n1", "a", 5)?;
                 assert_eq!(ids(conn), ["n1", "n2"]);
                 Ok(())
