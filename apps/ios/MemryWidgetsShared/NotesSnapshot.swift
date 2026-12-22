@@ -101,6 +101,10 @@ struct NotesSnapshot: WidgetSnapshotFile, Equatable {
     /// #4929. One entry per note a placed Note widget is set to, keyed by
     /// note id. Absent in a file an older build wrote.
     var pinned: [String: Pinned]?
+    /// When true, this file's `gone` sources and `.missing` pins were
+    /// verified in `vaultId`. Older files have no provenance; absence or
+    /// false certifies nothing. No additional IDs are written.
+    var removalsVerified: Bool?
 }
 
 extension NotesSnapshot {

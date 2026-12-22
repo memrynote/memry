@@ -269,6 +269,45 @@ struct WidgetSnapshotWriterTests {
         for source in currentSources {
             #expect(NotesTimeline.page(source, file: removed, showContent: true).availability == .gone)
         }
+
+        // A new writer starts with the app-group bytes and no in-memory evidence.
+        let reopened = realWriter(b, group: group, showContent: { true })
+        await reopened.write()
+        let restored = try #require(group.store.read(NotesSnapshot.self).value)
+        #expect(NoteTimeline.card(currentNote, file: restored, showContent: true).status == .missing)
+        for source in currentSources {
+            #expect(NotesTimeline.page(source, file: restored, showContent: true).availability == .gone)
+        }
+        #expect(NoteTimeline.card(oldNote, file: restored, showContent: true).status == .notLoaded)
+        for source in oldSources {
+            #expect(NotesTimeline.page(source, file: restored, showContent: true).availability == .notLoaded)
+        }
+
+        // A hidden writer can keep a confirmed pin ID, but not source names.
+        let hiddenWriter = realWriter(b, group: group, showContent: { false })
+        await hiddenWriter.write()
+        let hiddenRestored = try #require(group.store.read(NotesSnapshot.self).value)
+        #expect(NoteTimeline.card(currentNote, file: hiddenRestored, showContent: false).status == .missing)
+        let hiddenAfterReopen = try Data(contentsOf: notesURL)
+        for privateValue in [oldNote, oldFolder, oldTag, currentTitle, currentFolder, currentTag] {
+            #expect(hiddenAfterReopen.range(of: Data(privateValue.utf8)) == nil)
+        }
+
+        // Simulate an interrupted clear: the new vault inherits the old file, not its provenance.
+        let switchedGroup = try TemporaryGroup()
+        try switchedGroup.store.write(restored)
+        let (returned, done) = AsyncStream<Void>.makeStream()
+        defer { done.finish() }
+        let switched = realWriter(a, group: switchedGroup, showContent: { true }, discover: { foreign }, notes: installed) {
+            if switchedGroup.store.read(NotesSnapshot.self).value?.pinned?[oldNote] != nil { done.yield(()) }
+        }
+        await switched.write()
+        var switchedEvents = returned.makeAsyncIterator()
+        _ = await switchedEvents.next()
+        let switchedBytes = try Data(contentsOf: switchedGroup.folder.appendingPathComponent(NotesSnapshot.fileName))
+        for foreignValue in [currentNote, currentFolder, currentTag] {
+            #expect(switchedBytes.range(of: Data(foreignValue.utf8)) == nil)
+        }
         for selection in foreign.union([archived]) {
             let entry = TasksTimeline.entry(selection, file: file, meta: meta, at: TasksTestVault.referenceNow)
             #expect(entry.list == selection)
@@ -279,6 +318,35 @@ struct WidgetSnapshotWriterTests {
                 Issue.record("the configured list did not resolve to a scoped state")
             }
         }
+    }
+
+    @Test("a recreated writer does not treat legacy removal markers as ownership evidence")
+    func legacyNotesRemovalMarkersStayUnverified() async throws {
+        let group = try TemporaryGroup()
+        let vault = try TasksTestVault()
+        defer { try? FileManager.default.removeItem(at: vault.directory) }
+        let source = NoteSource.folder(path: "Unverified legacy folder")
+        let tag = NoteSource.tag(name: "unverified-legacy-tag")
+        let noteId = "unverified-legacy-pin"
+        let legacy = """
+            {"schema":1,"vaultId":"\(vault.vault.id())","writtenAt":"2026-01-14T12:00:00Z",
+             "recent":{"ids":[],"count":0},"favorites":[],"favoriteCount":0,"lists":{},"notes":{},
+             "gone":["\(source.id)","\(tag.id)"],"pinned":{"\(noteId)":{"state":"missing"}}}
+            """
+        try FileManager.default.createDirectory(at: group.folder, withIntermediateDirectories: true)
+        let url = group.folder.appendingPathComponent(NotesSnapshot.fileName)
+        try Data(legacy.utf8).write(to: url)
+        let original = try #require(group.store.read(NotesSnapshot.self).value)
+        #expect(original.gone == [source.id, tag.id])
+        #expect(original.pinned?[noteId]?.state == .missing)
+
+        await realWriter(vault, group: group, showContent: { true }).write()
+        let updated = try #require(group.store.read(NotesSnapshot.self).value)
+        #expect(NotesTimeline.page(source, file: updated, showContent: true).availability == .notLoaded)
+        #expect(NotesTimeline.page(tag, file: updated, showContent: true).availability == .notLoaded)
+        #expect(NoteTimeline.card(noteId, file: updated, showContent: true).status == .notLoaded)
+        let bytes = try Data(contentsOf: url)
+        for id in [source.id, tag.id, noteId] { #expect(bytes.range(of: Data(id.utf8)) == nil) }
     }
 
     @Test("Show Content off updates disk before and during paused WidgetKit discovery")

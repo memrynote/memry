@@ -99,6 +99,9 @@ struct NotesWidgetExporter: WidgetSnapshotExporter {
             context.placed.notes, known: context.knownNotes.notes, reader: reader,
             byId: byId, folderNames: folderNames, showContent: showContent
         )
+        if !file.gone.isEmpty || file.pinned?.values.contains(where: { $0.state == .missing }) == true {
+            file.removalsVerified = true
+        }
         return file
     }
 

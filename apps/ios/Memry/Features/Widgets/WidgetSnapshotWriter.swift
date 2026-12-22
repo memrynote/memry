@@ -333,9 +333,8 @@ extension WidgetPlacements.Placed {
         self.init(noteSources: last.placedSources, notes: Set((last.pinned ?? [:]).keys))
     }
 
-    /// Keep positive evidence for still-installed choices across writes.
-    /// Older files could label unknown choices as gone or missing; those
-    /// markers alone don't prove that the vault ever held the choice.
+    /// Keep evidence for still-installed choices across writes. Only reuse
+    /// removal markers when the same-vault snapshot certifies them.
     mutating func remember(_ last: NotesSnapshot?, keeping placed: Self) {
         noteSources.formIntersection(placed.noteSources)
         notes.formIntersection(placed.notes)
@@ -344,9 +343,14 @@ extension WidgetPlacements.Placed {
         noteSources.formUnion((last.folders ?? []).map { .folder(path: $0.path) })
         noteSources.formUnion((last.tags ?? []).map { .tag(name: $0.name) })
         notes.formUnion(last.notes.keys)
-        for (id, pin) in last.pinned ?? [:]
-            where pin.state != .missing && (pin.state == .readable || pin.title != nil || pin.modifiedAt != nil) {
-            notes.insert(id)
+        if last.removalsVerified == true {
+            noteSources.formUnion(last.gone.map { NoteSource($0) })
+        }
+        for (id, pin) in last.pinned ?? [:] {
+            let verified = pin.state == .missing
+                ? last.removalsVerified == true
+                : pin.state == .readable || pin.title != nil || pin.modifiedAt != nil
+            if verified { notes.insert(id) }
         }
     }
 }
