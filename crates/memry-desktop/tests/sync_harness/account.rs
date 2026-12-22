@@ -39,8 +39,16 @@ pub(super) fn install(
 }
 
 pub(super) async fn sign_in(server: &mut Server, account: &AccountService) -> OtpVerified {
-    account.request_otp(EMAIL.into()).await.expect("a code");
-    server.otp(EMAIL, CODE);
+    sign_in_as(server, account, EMAIL).await
+}
+
+pub(super) async fn sign_in_as(
+    server: &mut Server,
+    account: &AccountService,
+    email: &str,
+) -> OtpVerified {
+    account.request_otp(email.into()).await.expect("a code");
+    server.otp(email, CODE);
     account
         .verify_otp(CODE.into())
         .await
