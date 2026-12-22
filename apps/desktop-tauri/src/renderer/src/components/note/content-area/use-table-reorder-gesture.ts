@@ -1,11 +1,4 @@
-import {
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-  type CSSProperties,
-  type PointerEvent
-} from 'react'
+import { useCallback, useEffect, useRef, useState, type PointerEvent } from 'react'
 import type { EditorView } from '@tiptap/pm/view'
 
 import type { TableAxis } from './table-bulk-edit'
@@ -20,10 +13,17 @@ import type { TableMarkdownWriter } from './table-reorder-header'
 
 const DRAG_THRESHOLD = 5
 
+type DropLine = {
+  insetInlineStart: number
+  insetBlockStart: number
+  inlineSize: number
+  blockSize: number
+}
+
 export function useTableReorderGesture() {
-  const press = useRef<AbortController | null>(null)
-  const [drag, setDrag] = useState<{ axis: TableAxis; line: CSSProperties | null } | null>(null)
-  useEffect(() => () => press.current?.abort(), [])
+  const press = useRef<(() => void) | null>(null)
+  const [drag, setDrag] = useState<{ axis: TableAxis; line: DropLine | null } | null>(null)
+  useEffect(() => () => press.current?.(), [])
 
   const begin = useCallback(
     ({
@@ -54,8 +54,16 @@ export function useTableReorderGesture() {
 
       event.preventDefault()
       const controller = new AbortController()
-      press.current = controller
       let phase: 'pressed' | 'dragging' = 'pressed'
+      let frame: number | null = null
+      let latestPointer: MouseEvent = event.nativeEvent
+      let shownLine: DropLine | null | undefined
+      const stopPress = () => {
+        controller.abort()
+        if (frame !== null) owner.cancelAnimationFrame(frame)
+        press.current = null
+      }
+      press.current = stopPress
       const crossedThreshold = ({ clientX, clientY }: MouseEvent) =>
         Math.hypot(clientX - startX, clientY - startY) >= DRAG_THRESHOLD
       const hitTarget = ({ clientX, clientY }: MouseEvent) =>
@@ -94,7 +102,7 @@ export function useTableReorderGesture() {
         const { inlineStartOf, blockStartOf } = wrapperCoords(wrapper)
         const rect = segment.getBoundingClientRect()
         const after = source.from < to
-        const line: CSSProperties = row
+        const line: DropLine = row
           ? {
               insetInlineStart: inlineStartOf(tableRect),
               insetBlockStart: blockStartOf(rect) + (after ? rect.height : 0),
@@ -110,9 +118,24 @@ export function useTableReorderGesture() {
         return { to, line }
       }
 
+      const paintGuide = () => {
+        frame = null
+        const line = dropTarget(latestPointer)?.line ?? null
+        if (
+          shownLine !== undefined &&
+          line?.insetInlineStart === shownLine?.insetInlineStart &&
+          line?.insetBlockStart === shownLine?.insetBlockStart &&
+          line?.inlineSize === shownLine?.inlineSize &&
+          line?.blockSize === shownLine?.blockSize
+        ) {
+          return
+        }
+        shownLine = line
+        setDrag({ axis, line })
+      }
+
       const finish = (target: Element | null = null): void => {
-        controller.abort()
-        press.current = null
+        stopPress()
         if (phase === 'dragging') {
           setDrag(null)
           updateHover(target)
@@ -129,7 +152,8 @@ export function useTableReorderGesture() {
           }
           if (phase === 'pressed' && !crossedThreshold(pointer)) return
           phase = 'dragging'
-          setDrag({ axis, line: dropTarget(pointer)?.line ?? null })
+          latestPointer = pointer
+          frame ??= owner.requestAnimationFrame(paintGuide)
         },
         options
       )
