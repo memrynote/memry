@@ -91,13 +91,14 @@ struct TasksWidgetListsTests {
 
     @Test("the edit sheet lists the four lists, then Projects, then Filters, from tasks.json")
     func options() async throws {
-        let sections = TaskListOptions.sections(file(), showContent: true)
+        let snapshot = file()
+        let sections = TaskListOptions.sections(projects: snapshot.projects, filters: snapshot.filters, showContent: true)
         #expect(sections.map(\.title) == [nil, TasksWidgetCopy.projectsSection, TasksWidgetCopy.filtersSection])
         #expect(sections[0].items.map(\.id) == ["today", "tomorrow", "next7", "all"])
         #expect(sections[1].items == [TaskListOptions.Item(id: "project:work", title: "Work")])
         #expect(sections[2].items == [TaskListOptions.Item(id: "filter:urgent", title: "Urgent")])
 
-        let hidden = TaskListOptions.sections(file(), showContent: false)
+        let hidden = TaskListOptions.sections(projects: snapshot.projects, filters: snapshot.filters, showContent: false)
         #expect(hidden[1].items.map(\.title) == [TasksWidgetCopy.projectFallback])
         #expect(hidden[2].items.map(\.title) == [TasksWidgetCopy.filterFallback])
 

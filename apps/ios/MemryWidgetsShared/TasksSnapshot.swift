@@ -54,6 +54,9 @@ struct TasksSnapshot: WidgetSnapshotFile, Equatable {
     static let rowLimit = 12
     /// Days the file covers, starting with the day it was written.
     static let dayCount = 7
+    static let projectLimit = 32
+    static let filterLimit = 12
+    static let byteLimit: Int? = 8 * 1024 * 1024
 
     /// A section header the page draws over an open row.
     struct Header: Codable, Equatable, Sendable {
@@ -144,6 +147,21 @@ struct TasksSnapshot: WidgetSnapshotFile, Equatable {
     var projects: [Project]?
     /// #4924. Saved filters in the app's order; absent like `projects`.
     var filters: [Filter]?
+    /// Absent in older files, whose catalogs were complete.
+    var projectsArePartial: Bool?
+    var filtersArePartial: Bool?
+    /// Installed selections checked against the current vault but not live.
+    /// A partial catalog alone does not prove that a missing selection is gone.
+    var missingInstalledLists: [String]?
+
+    func mayBeOmitted(_ selection: TaskListSelection) -> Bool {
+        guard missingInstalledLists?.contains(selection.id) != true else { return false }
+        switch selection {
+        case .tab: return false
+        case .project: return projectsArePartial == true
+        case .filter: return filtersArePartial == true
+        }
+    }
 
     /// The list `key` on the local day `date`, or nil when the file does not
     /// cover that day.

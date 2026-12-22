@@ -162,7 +162,7 @@ enum TaskListRules {
         var titles: [String] = []
         var seen: Set<String> = [task.id]
         var parentId = task.parentId
-        while let id = parentId, seen.insert(id).inserted {
+        while titles.count < 3, let id = parentId, seen.insert(id).inserted {
             titles.insert(items[id]?.title ?? "", at: 0)
             parentId = items[id]?.parentId
         }

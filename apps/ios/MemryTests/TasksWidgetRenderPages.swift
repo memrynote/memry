@@ -84,9 +84,10 @@ enum TasksWidgetRenderPages {
     /// #4924. A project's list (its hub's rows, no headers), with three done
     /// rows; `isGone` once it is archived.
     static func project(
-        showCompleted: Bool = false, showContent: Bool = true, isGone: Bool = false, filter: Bool = false
+        showCompleted: Bool = false, showContent: Bool = true, isGone: Bool = false, filter: Bool = false,
+        open: Int? = nil
     ) -> TasksEntry {
-        let base = page(.all, open: showCompleted ? 1 : 5, overdue: 0, showContent: showContent)
+        let base = page(.all, open: open ?? (showCompleted ? 1 : 5), overdue: 0, showContent: showContent)
         var tasks = base.tasks
         let doneTitles = ["Draft the brief", "Send the invoice", "Book the venue"]
         for (index, title) in doneTitles.enumerated() {

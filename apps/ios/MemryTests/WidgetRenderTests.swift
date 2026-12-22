@@ -119,6 +119,22 @@ final class WidgetRenderTests: XCTestCase {
         }
     }
 
+    func testTasksRectangularCompleted() throws {
+        let family = WidgetFamily.accessoryRectangular
+        let size = try WidgetCanvas.current().size(family)
+        for open in [0, 1] {
+            func rendered(_ showCompleted: Bool) throws -> Data {
+                let entry = TasksWidgetRenderPages.project(showCompleted: showCompleted, open: open)
+                let view = TasksWidgetView(family: family, entry: entry)
+                try renderWidget(view, kind: WidgetKind.tasks, family: family,
+                                 state: "open-\(open)-completed-\(showCompleted)")
+                let renderer = ImageRenderer(content: view.frame(width: size.width, height: size.height))
+                return try XCTUnwrap(renderer.uiImage?.pngData())
+            }
+            XCTAssertNotEqual(try rendered(false), try rendered(true), "open rows: \(open)")
+        }
+    }
+
     /// #4923. Task Progress: the ring, an empty Today and Tasks off.
     func testTaskProgress() throws {
         typealias Pages = TasksWidgetRenderPages

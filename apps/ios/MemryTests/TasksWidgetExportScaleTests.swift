@@ -1,15 +1,12 @@
 import Foundation
 import MemryCore
 import Testing
+import AppIntents
 
 @testable import Memry
 
-// #4924. The Tasks export's cost on a large vault. Every list is a question in
-// one `Tasks.views` call, which reads the vault once, and no list carries more
-// rows than the largest widget draws. The file's size and the export's time
-// grow with the projects and filters; both are recorded for the PR, never
-// asserted: a CI runner's speed varies. Off the main actor, so the seeding
-// does not hold up the suites that run on it.
+// A real vault over the catalog limits. Check what reaches the app group,
+// the extension picker, and timelines for both omitted and deleted choices.
 
 private struct Export {
     let bytes: Int
@@ -20,7 +17,7 @@ private struct Export {
 /// 1000 tasks spread over `projects` projects and two weeks, a tenth done, and
 /// `filters` saved filters; returns the written `tasks.json`'s size and the
 /// export's time.
-private func export(projects count: Int, filters: Int) throws -> Export {
+private func export(projects count: Int, filters: Int) async throws -> Export {
     let directory = FileManager.default.temporaryDirectory.appendingPathComponent("memry-scale-\(UUID().uuidString)")
     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: directory) }
@@ -49,38 +46,77 @@ private func export(projects count: Int, filters: Int) throws -> Export {
         let config = SavedFilterConfig(filters: spec, sort: TaskSortSpec(), starred: nil)
         _ = try tasks.createSavedFilter(name: "Scale filter \(index)", configJson: config.json, expressionJson: nil)
     }
+    let allProjects = try tasks.projects(includeArchived: false).map { TaskListSelection.project(id: $0.id) }
+    let allFilters = try tasks.savedFilters().map { TaskListSelection.filter(id: $0.id) }
+    let overLimit = count > TasksSnapshot.projectLimit
+    let installedProject = overLimit ? try #require(allProjects.last) : nil
+    let installedFilter = overLimit ? try #require(allFilters.last) : nil
+    let dead: TaskListSelection? = if overLimit {
+        .filter(id: try tasks.createSavedFilter(name: "Deleted filter", configJson: "{}", expressionJson: nil))
+    } else { nil }
+    if case let .filter(id)? = dead { try tasks.deleteSavedFilter(id: id) }
     let context = WidgetExportContext(
         vault: vault,
         secureStore: TaskTestKeychain(),
         device: WidgetDeviceSettings(features: .allOn, showContent: true),
-        now: TasksTestVault.referenceNow
+        now: TasksTestVault.referenceNow,
+        installedTaskLists: Set([installedProject, installedFilter, dead].compactMap { $0 })
     )
     let clock = ContinuousClock()
     var file: TasksSnapshot?
-    let elapsed = try clock.measure {
-        file = try TasksWidgetExporter(defaultsSuite: "tasks-scale-\(UUID().uuidString)").build(context)
-    }
+    let exporter = TasksWidgetExporter(defaultsSuite: "tasks-scale-\(UUID().uuidString)")
+    let elapsed = try clock.measure { file = try exporter.build(context) }
     let written = try #require(file)
     let group = try TemporaryGroup()
     try group.store.write(written)
     let bytes = try Data(contentsOf: group.folder.appendingPathComponent(TasksSnapshot.fileName)).count
     let lists = Array(written.lists.values) + written.days.flatMap(\.lists.values)
+    if overLimit {
+        let decoded = try #require(group.store.read(TasksSnapshot.self).value)
+        let projects = try #require(decoded.projects).map { TaskListSelection.project(id: $0.id) }
+        let filters = try #require(decoded.filters).map { TaskListSelection.filter(id: $0.id) }
+        let project = try #require(installedProject), filter = try #require(installedFilter)
+        #expect(projects == Array(allProjects.prefix(31)) + [project])
+        #expect(filters == Array(allFilters.prefix(11)) + [filter])
+        #expect(try !group.store.write(exporter.build(context)), "the same input produces identical bytes")
+
+        let meta = sampleMeta(vaultId: vault.id())
+        try group.store.write(meta)
+        let options = try await TaskListOptions(store: group.store).results().sections.flatMap(\.items).map(\.value)
+        #expect(options == ["today", "tomorrow", "next7", "all"] + (projects + filters).map(\.id))
+
+        func scope(_ selection: TaskListSelection) throws -> TaskListScope {
+            let entry = TasksTimeline.entry(selection, file: .found(decoded), meta: .found(meta), at: context.now)
+            #expect(entry.list == selection)
+            guard case let .content(page) = entry.state else { throw ExportTestError.noScope }
+            return try #require(page.scope)
+        }
+        #expect(try !scope(project).isOmitted)
+        #expect(try !scope(filter).isOmitted)
+        let omitted = try scope(allFilters[11])
+        #expect(omitted.isOmitted && !omitted.isGone)
+        let removed = try scope(#require(dead))
+        #expect(removed.isGone && !removed.isOmitted)
+    }
     let seconds = Double(elapsed.components.seconds) + Double(elapsed.components.attoseconds) / 1e18
     return Export(bytes: bytes, seconds: seconds, lists: lists)
 }
 
+private enum ExportTestError: Error { case noScope }
+
 @Suite("Tasks widget export at scale", .timeLimit(.minutes(10)))
 struct TasksWidgetExportScaleTests {
-    @Test("1000 tasks over 30 projects and 10 saved filters: every list within the largest widget's rows")
-    func manyProjectsAndFilters() throws {
-        let baseline = try export(projects: 1, filters: 0)
-        let wide = try export(projects: 30, filters: 10)
+    @Test("a large vault caps exported lists and preserves installed choices")
+    func manyProjectsAndFilters() async throws {
+        let baseline = try await export(projects: 1, filters: 0)
+        let wide = try await export(projects: 48, filters: 21)
         let report = "baseline 1 project: \(baseline.lists.count) lists, \(baseline.bytes) B, "
             + String(format: "%.3f s", baseline.seconds)
-            + "; 30 projects + 10 filters: \(wide.lists.count) lists, \(wide.bytes) B, "
+            + "; 48 projects + 21 filters: \(wide.lists.count) lists, \(wide.bytes) B, "
             + String(format: "%.3f s", wide.seconds)
         Attachment.record(report, named: "tasks-export-scale.txt")
-        #expect(wide.lists.count == baseline.lists.count + 29 + 10 * TasksSnapshot.dayCount)
+        #expect(wide.lists.count == 22 + 32 + 12 * TasksSnapshot.dayCount)
+        #expect(wide.bytes < 512 * 1024, "the scaled fixture fits comfortably inside the byte cap")
         for list in baseline.lists + wide.lists {
             #expect(list.rows.count + list.done.count <= TasksSnapshot.rowLimit, "\(report)")
         }

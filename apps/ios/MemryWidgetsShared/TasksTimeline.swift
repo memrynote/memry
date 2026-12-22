@@ -88,6 +88,8 @@ struct TaskListScope: Equatable {
     /// The widget keeps its configuration and draws the "no longer
     /// available" state.
     let isGone: Bool
+    /// The capped snapshot has no answer; the stored link still names this list.
+    var isOmitted = false
 
     var title: String {
         if let name { return name }
@@ -175,16 +177,18 @@ enum TasksTimeline {
             case let .project(id):
                 // A file from before #4924 lists no project: wait for the app.
                 guard let projects = file.projects else { return stale }
+                let omitted = list == nil && file.mayBeOmitted(selection)
                 let project = projects.first { $0.id == id }
                 scope = TaskListScope(
                     selection: selection, name: showContent ? project?.name : nil,
-                    color: project?.color, isGone: list == nil
+                    color: project?.color, isGone: list == nil && !omitted, isOmitted: omitted
                 )
             case let .filter(id):
                 guard let filters = file.filters else { return stale }
+                let omitted = list == nil && file.mayBeOmitted(selection)
                 scope = TaskListScope(
                     selection: selection, name: showContent ? filters.first { $0.id == id }?.name : nil,
-                    color: nil, isGone: list == nil
+                    color: nil, isGone: list == nil && !omitted, isOmitted: omitted
                 )
             }
             state = .content(TasksPage(

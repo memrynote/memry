@@ -17,6 +17,7 @@ enum TasksWidgetCopy {
     /// Desktop's project widget copy (`project-widget.tsx`).
     static let projectGone = "This project is no longer available"
     static let filterGone = "This filter is no longer available"
+    static let openList = String(localized: "Open this list in Memry")
 
     static func openCount(_ count: Int) -> String {
         count == 1 ? "1 open task" : "\(count) open tasks"

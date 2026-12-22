@@ -35,6 +35,7 @@ struct WidgetExportContext: Sendable {
     let secureStore: any SecureStore
     let device: WidgetDeviceSettings
     let now: Date
+    var installedTaskLists: Set<TaskListSelection> = []
 }
 
 /// Builds one snapshot file.
@@ -172,7 +173,13 @@ final class WidgetSnapshotWriter {
     private func runOnce() async {
         guard files.generation == generation else { return }
         if let prepare { await prepare() }
-        let context = WidgetExportContext(vault: vault, secureStore: secureStore, device: device(), now: now())
+        let settings = device()
+        let selections = settings.features.tasks ? await installedTaskLists() : []
+        guard files.generation == generation else { return }
+        // Settings can change while WidgetKit resolves the installed intents.
+        let context = WidgetExportContext(
+            vault: vault, secureStore: secureStore, device: device(), now: now(), installedTaskLists: selections
+        )
         let exporters = exporters
         let files = files
         let generation = generation
@@ -189,6 +196,19 @@ final class WidgetSnapshotWriter {
             return
         }
         for kind in Set(changed).sorted() { reload(kind) }
+    }
+
+    private func installedTaskLists() async -> Set<TaskListSelection> {
+        do {
+            let widgets = try await WidgetCenter.shared.currentConfigurations()
+            return Set(widgets.lazy.filter { $0.kind == WidgetKind.tasks }.compactMap {
+                $0.widgetConfigurationIntent(of: TasksConfigurationIntent.self)?.selection
+            })
+        } catch {
+            Log.storage.error("could not read installed Tasks widget configurations",
+                              .code(ErrorMapping.userFacing(error).code))
+            return []
+        }
     }
 }
 
