@@ -207,7 +207,7 @@ struct JournalMetadataWriter: NoteMetadataWriting {
     let definitions: (any NoteMetadataWriting)?
 
     func rename(id: String, title: String) async throws {}
-    func setIcon(id: String, icon: String?) async throws {}
+    func setIcon(id: String, icon: String?, iconColor: String?) async throws { throw NoteMetadataWriteUnsupported() }
     func setCover(id: String, url: String?, offsetY: Double) async throws {}
 
     func setAliases(id: String, aliases: [String]) async throws {

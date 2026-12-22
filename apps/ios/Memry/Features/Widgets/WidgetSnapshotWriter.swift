@@ -35,6 +35,7 @@ struct WidgetExportContext: Sendable {
     let secureStore: any SecureStore
     let device: WidgetDeviceSettings
     let now: Date
+    var placed = WidgetPlacements.Placed()
 }
 
 /// Builds one snapshot file.
@@ -172,7 +173,17 @@ final class WidgetSnapshotWriter {
     private func runOnce() async {
         guard files.generation == generation else { return }
         if let prepare { await prepare() }
-        let context = WidgetExportContext(vault: vault, secureStore: secureStore, device: device(), now: now())
+        let placed: WidgetPlacements.Placed
+        if exporters.contains(where: { $0.kinds.contains(WidgetKind.notes) }) {
+            placed = await WidgetPlacements.read()
+                ?? WidgetPlacements.Placed(files.read(NotesSnapshot.self).value, vaultId: vault.id())
+        } else {
+            placed = .init()
+        }
+        guard files.generation == generation, !Task.isCancelled else { return }
+        let context = WidgetExportContext(
+            vault: vault, secureStore: secureStore, device: device(), now: now(), placed: placed
+        )
         let exporters = exporters
         let files = files
         let generation = generation

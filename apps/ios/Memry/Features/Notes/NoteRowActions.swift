@@ -77,9 +77,9 @@ struct NoteRowActions: ViewModifier {
                     Text("It leaves every device on this account. Your other devices keep no copy of it either.")
                 }
                 .pickerPopover(isPresented: $isPickingIcon) {
-                    EmojiPickerSheet(current: note.emoji) { chosen in
+                    EmojiPickerSheet(current: note.emoji, currentColor: note.iconColor) { chosen, chosenColor in
                         isPickingIcon = false
-                        Task { await model.setNoteIcon(id: note.id, to: chosen) }
+                        Task { await model.setNoteIcon(id: note.id, to: chosen, iconColor: chosenColor) }
                     }
                 }
                 .pickerPopover(item: $sharedCopy) { copy in
@@ -182,9 +182,8 @@ struct FolderRowActions: ViewModifier {
 
     private var node: FolderNode? { model.outline?.node(at: context.path) }
     private var noteCount: Int { node?.subtreeNotes.count ?? 0 }
-    /// The stored icon when it is an emoji: what the picker can replace and
-    /// Remove can clear. An `icon:` or `custom:` value from desktop is not one.
-    private var currentIcon: String? { ProjectIconValue.emoji(node?.folder.icon) }
+    private var currentIcon: String? { node?.folder.icon.flatMap { $0.isEmpty ? nil : $0 } }
+    private var currentIconColor: String? { node?.folder.iconColor }
 
     func body(content: Content) -> some View {
         content
@@ -206,9 +205,9 @@ struct FolderRowActions: ViewModifier {
                 )
             }
             .pickerPopover(isPresented: $isPickingIcon) {
-                EmojiPickerSheet(current: currentIcon) { chosen in
+                EmojiPickerSheet(current: currentIcon, currentColor: currentIconColor) { chosen, chosenColor in
                     isPickingIcon = false
-                    Task { await model.setFolderIcon(path: context.path, to: chosen) }
+                    Task { await model.setFolderIcon(path: context.path, to: chosen, iconColor: chosenColor) }
                 }
             }
             .alert("New folder", isPresented: $isNamingSubfolder) {

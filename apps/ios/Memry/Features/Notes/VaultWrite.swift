@@ -45,10 +45,7 @@ protocol NotesWriting: Sendable {
     func snoozeReminder(id: String, until: String) async throws
     /// Creates a `folder_config` at `path` (N806). A path is a folder's id.
     func createFolder(path: String) async throws
-    /// Sets a folder's icon, or clears it with `nil`. A folder that only exists
-    /// because a note names it gets its `folder_config` created.
-    func setFolderIcon(path: String, icon: String?) async throws
-    /// Renames a folder in place; its notes and subfolders follow the path.
+    func setFolderIcon(path: String, icon: String?, iconColor: String?) async throws
     func renameFolder(path: String, newName: String) async throws
     /// Moves a folder under `newParent`, or to the vault root with `nil`.
     func moveFolder(path: String, newParent: String?) async throws
@@ -155,8 +152,8 @@ struct CoreNotesWriter: NotesWriting {
         try await executor.run { try writer().createFolder(path: path, icon: nil) }
     }
 
-    func setFolderIcon(path: String, icon: String?) async throws {
-        try await executor.run { try writer().setFolderIcon(path: path, icon: icon) }
+    func setFolderIcon(path: String, icon: String?, iconColor: String?) async throws {
+        try await executor.run { try writer().setFolderIconWithColor(path: path, icon: icon, iconColor: iconColor) }
     }
 
     func renameFolder(path: String, newName: String) async throws {
@@ -271,12 +268,11 @@ extension VaultBrowseViewModel {
         }
     }
 
-    /// Sets or clears a note's icon from its row (desktop's "Set icon" and
-    /// "Remove icon"). `nil` clears.
-    func setNoteIcon(id: String, to icon: String?) async {
+    func setNoteIcon(id: String, to icon: String?, iconColor: String? = nil) async {
         guard let metadataWriter else { return }
         do {
-            try await metadataWriter.setIcon(id: id, icon: icon)
+            try await metadataWriter.setIcon(id: id, icon: icon, iconColor: iconColor)
+            WidgetSnapshotWriter.current?.request()
             await wrote()
         } catch {
             report(error, "a note icon could not be set")
@@ -317,11 +313,11 @@ extension VaultBrowseViewModel {
         }
     }
 
-    /// Sets or clears a folder's icon from its row. `nil` clears.
-    func setFolderIcon(path: String, to icon: String?) async {
+    func setFolderIcon(path: String, to icon: String?, iconColor: String? = nil) async {
         guard let writer else { return }
         do {
-            try await writer.setFolderIcon(path: path, icon: icon)
+            try await writer.setFolderIcon(path: path, icon: icon, iconColor: iconColor)
+            WidgetSnapshotWriter.current?.request()
             await wrote()
         } catch {
             report(error, "a folder icon could not be set")

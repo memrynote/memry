@@ -55,7 +55,7 @@ struct VaultWriteTests {
         func move(id: String, folderPath: String?) async throws { try record(.move(id, folderPath)) }
         func delete(id: String) async throws { try record(.delete(id)) }
         func createFolder(path: String) async throws { try record(.createFolder(path)) }
-        func setFolderIcon(path: String, icon: String?) async throws {
+        func setFolderIcon(path: String, icon: String?, iconColor: String?) async throws {
             try record(.setFolderIcon(path, icon))
         }
         func renameFolder(path: String, newName: String) async throws {
