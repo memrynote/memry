@@ -8,7 +8,7 @@
 //! count at zero. The caller runs it hourly and only while the pull is caught
 //! up: a stale local view misses a peer's new reference.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
 
 use rusqlite::{Connection, OptionalExtension, params};
@@ -118,8 +118,12 @@ pub async fn release_due(
         }
         match release_one(db, server, canvases.as_ref(), &item, &kept).await {
             Ok(()) => {
-                let (kind, id) = (type_name(&item).to_owned(), item.item_id.clone());
-                db.call(move |conn| releases::remove(conn, &kind, &id))
+                let (kind, id, deleted_at) = (
+                    type_name(&item).to_owned(),
+                    item.item_id.clone(),
+                    item.deleted_at,
+                );
+                db.call(move |conn| releases::remove_at(conn, &kind, &id, deleted_at))
                     .await?;
                 report.settled += 1;
             }
@@ -204,21 +208,32 @@ async fn release_one(
             )
             .await
         }
-        ItemType::Canvas => {
+        ItemType::Canvas | ItemType::PeerCanvas => {
             let source = canvases.ok_or("no canvas asset source is registered")?;
-            release_canvas(db, server, source.clone(), &item.item_id, kept).await
+            release_canvas(
+                db,
+                server,
+                source.clone(),
+                &item.item_id,
+                kept,
+                item_type == ItemType::Canvas,
+            )
+            .await
         }
     }
 }
 
 /// `releaseCanvas`: the deleted canvas drops its holds on every image first
-/// (§14.8.1), then the images nothing else names are dereferenced.
+/// (§14.8.1), then the images nothing else names are dereferenced. A delete
+/// applied from a peer (`raised_here` false) dereferences only the attachments
+/// this device uploaded (#6721).
 async fn release_canvas(
     db: &Db,
     server: AttachmentServer<'_>,
     source: Arc<dyn CanvasAssets>,
     canvas_id: &str,
     kept: &CanvasKept,
+    raised_here: bool,
 ) -> Result<(), String> {
     let (reader, id) = (source.clone(), canvas_id.to_owned());
     let state = db
@@ -249,17 +264,66 @@ async fn release_canvas(
                 && !kept.attachment_ids.contains(&asset.attachment_id)
         })
         .collect();
-    let chunks: Vec<String> = freed.iter().flat_map(|a| a.chunk_hashes.clone()).collect();
+    let owed = if raised_here {
+        freed.clone()
+    } else {
+        uploaded_here_assets(server, &freed).await?
+    };
+    // The awaits above leave room for a peer's revive to apply; a live canvas
+    // keeps its chunks. Its holds come back with the reviver's next push.
+    let (reader, id) = (source.clone(), canvas_id.to_owned());
+    if db
+        .call(move |conn| reader.is_live(conn, &id))
+        .await
+        .map_err(|e| e.to_string())?
+    {
+        return Ok(());
+    }
+    let chunks: Vec<String> = owed.iter().flat_map(|a| a.chunk_hashes.clone()).collect();
     if !chunks.is_empty() {
         server
             .dereference(&chunks)
             .await
             .map_err(|e| format!("dereference: {e}"))?;
     }
+    // A revive applied while the dereference was in flight owns the rows and
+    // the files now; re-checked inside the same writer call as `settle`.
     let id = canvas_id.to_owned();
-    db.call(move |conn| source.settle(conn, &id, &freed))
-        .await
-        .map_err(|e| e.to_string())
+    db.call(move |conn| {
+        if source.is_live(conn, &id)? {
+            return Ok(());
+        }
+        source.settle(conn, &id, &freed)
+    })
+    .await
+    .map_err(|e| e.to_string())
+}
+
+/// The rows whose attachment this device uploaded. Errors when the server
+/// cannot say, so the release defers and retries on the next pass (#6721).
+async fn uploaded_here_assets(
+    server: AttachmentServer<'_>,
+    rows: &[CanvasAsset],
+) -> Result<Vec<CanvasAsset>, String> {
+    let mut own: HashMap<&str, bool> = HashMap::new();
+    for row in rows {
+        if !own.contains_key(row.attachment_id.as_str()) {
+            let is_own = server
+                .uploaded_here(&row.attachment_id)
+                .await
+                .map_err(|e| format!("manifest of {}: {e}", row.attachment_id))?;
+            own.insert(row.attachment_id.as_str(), is_own);
+        }
+    }
+    Ok(rows
+        .iter()
+        .filter(|row| {
+            own.get(row.attachment_id.as_str())
+                .copied()
+                .unwrap_or(false)
+        })
+        .cloned()
+        .collect())
 }
 
 /// Dereferences the chunks of `ids`. An id with no manifest has nothing left.

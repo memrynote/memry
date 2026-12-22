@@ -39,6 +39,7 @@ use memry_core::seams::reachability::{Reachability, ReachabilityObserver, Reacha
 use memry_core::storage::Db;
 use memry_core::sync::attachments::backfill::queue_note_files;
 use memry_core::sync::attachments::queue::{DownloadFn, DownloadQueue, DownloadSource, VaultFiles};
+use memry_core::sync::attachments::release::CanvasAssets;
 use memry_core::sync::attachments::revival;
 use memry_core::sync::attachments::store::download_failures;
 use memry_core::sync::attachments::transfer::AttachmentTransfer;
@@ -91,6 +92,8 @@ struct Inner {
     /// Asked before a file note's own file is downloaded: a note pulled on a fresh device has
     /// no row naming its file, and the download needs one to land on (#6139).
     file_note_rows: OnceLock<FileNoteRows>,
+    /// The vault's canvas asset rows and store files, for the 30-day deleted-asset release.
+    canvas_assets: OnceLock<Arc<dyn CanvasAssets>>,
 }
 
 /// What the drivers of one open driver share.
@@ -154,6 +157,7 @@ impl AttachmentSync {
             reachable: Mutex::new(reachable),
             running: Mutex::new(None),
             file_note_rows: OnceLock::new(),
+            canvas_assets: OnceLock::new(),
             notes_watch: Mutex::new(None),
         });
         // Weak: the reachability source keeps its observers for good.
@@ -180,6 +184,16 @@ impl AttachmentSync {
     pub fn with_file_note_rows(self, rows: FileNoteRows) -> Self {
         if self.inner.file_note_rows.set(rows).is_err() {
             tracing::warn!("attachment sync: the file note rows were set twice; the first stays");
+        }
+        self
+    }
+
+    /// Supplies the vault's canvas asset rows and files to the deleted-asset release runner.
+    pub fn with_canvas_assets(self, canvases: Arc<dyn CanvasAssets>) -> Self {
+        if self.inner.canvas_assets.set(canvases).is_err() {
+            tracing::warn!(
+                "attachment sync: the canvas asset source was set twice; the first stays"
+            );
         }
         self
     }

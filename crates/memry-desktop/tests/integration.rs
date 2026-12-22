@@ -168,6 +168,8 @@ mod calendar_provider_auth;
 mod calendar_pulled_push;
 #[path = "calendar_settings.rs"]
 mod calendar_settings;
+#[path = "canvas_asset_release.rs"]
+mod canvas_asset_release;
 #[path = "canvas_assets.rs"]
 mod canvas_assets;
 #[path = "canvas_files.rs"]

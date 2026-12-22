@@ -411,16 +411,32 @@ pub(crate) fn tombstone_in(
     tombstone(
         tx, ITEM_TYPE, canvas_id, &stored, changes, device_id, now_ms,
     )?;
-    record_asset_release(tx, canvas_id, now_ms)?;
+    record_asset_release(tx, ItemType::Canvas, canvas_id, now_ms)?;
     outbox::enqueue(tx, &outbox::Change::delete(ITEM_TYPE, canvas_id), now_ms)?;
     Ok(())
 }
 
-/// Starts the grace period of a canvas delete this device raised when the
-/// canvas holds asset rows (`recordDeletedItemAssets`,
-/// `apps/desktop/src/main/sync/deleted-asset-release.ts:84-97`). The rows stay
+/// Starts the grace period of a canvas delete applied from a peer when the
+/// canvas holds asset rows (#6721). The deleter may be iOS, which frees
+/// nothing, so this device frees the holds and its own uploads once the grace
+/// period expires.
+pub(crate) fn record_peer_delete_asset_release(
+    tx: &Connection,
+    canvas_id: &str,
+    now_ms: i64,
+) -> Result<(), StorageError> {
+    record_asset_release(tx, ItemType::PeerCanvas, canvas_id, now_ms)
+}
+
+/// Starts the grace period of a canvas delete when the canvas holds asset rows
+/// (`recordDeletedItemAssets`, `deleted-asset-release.ts`). The rows stay
 /// after the tombstone and say what it holds, so the record names no ids.
-fn record_asset_release(tx: &Connection, canvas_id: &str, now_ms: i64) -> Result<(), StorageError> {
+fn record_asset_release(
+    tx: &Connection,
+    item_type: ItemType,
+    canvas_id: &str,
+    now_ms: i64,
+) -> Result<(), StorageError> {
     let holds_assets: bool = tx
         .query_row(
             "SELECT EXISTS (SELECT 1 FROM canvas_assets WHERE canvas_id = ?1)",
@@ -429,7 +445,7 @@ fn record_asset_release(tx: &Connection, canvas_id: &str, now_ms: i64) -> Result
         )
         .map_err(failed)?;
     if holds_assets {
-        releases::record(tx, ItemType::Canvas, canvas_id, None, now_ms)?;
+        releases::record(tx, item_type, canvas_id, None, now_ms)?;
     }
     Ok(())
 }
