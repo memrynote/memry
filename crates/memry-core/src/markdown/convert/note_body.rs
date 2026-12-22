@@ -225,12 +225,26 @@ fn placed_marks(
                     && other.visible_text == mark.visible_text
                     && other.original_text == mark.original_text
             };
-            let range = moved.as_ref()?.range(other.start, other.end)?;
-            (same
-                && exact.is_none_or(|exact| exact == range)
-                && holds(mark, range)
-                && free(taken, range))
-            .then_some((at, range))
+            if !same {
+                return None;
+            }
+            let map = moved.as_ref()?;
+            let mut range = map.range(other.start, other.end)?;
+            if !holds(mark, range) {
+                // The diff can match Alpha's A inside START and its lpha after the prefix.
+                // Only recover a unique suggestion inside the entire intact file text.
+                let shift = map.intact_shift?;
+                if mark.kind == CriticMarkupKind::Comment
+                    || plain.find(&mark.visible_text) != plain.rfind(&mark.visible_text)
+                {
+                    return None;
+                }
+                range = (other.start + shift, other.end + shift);
+                if !holds(mark, range) {
+                    return None;
+                }
+            }
+            (exact.is_none_or(|exact| exact == range) && free(taken, range)).then_some((at, range))
         })
     };
     let mut order: Vec<usize> = (0..marks.len()).collect();
@@ -324,6 +338,7 @@ struct OffsetMap {
     file: Vec<i64>,
     doc: Vec<i64>,
     hunks: Vec<LineHunk>,
+    intact_shift: Option<i64>,
 }
 
 impl OffsetMap {
@@ -343,6 +358,9 @@ impl OffsetMap {
         };
         Some(Self {
             hunks: diff_lines(&characters(file), &characters(doc), str::to_owned)?,
+            intact_shift: doc
+                .find(file)
+                .map(|at| doc[..at].encode_utf16().count() as i64),
             file: starts(file),
             doc: starts(doc),
         })
