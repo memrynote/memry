@@ -6,8 +6,8 @@ export type VoiceRecordingReadiness = Awaited<
 
 export function getVoiceRecordingSettingsTarget(
   readiness: VoiceRecordingReadiness
-): 'ai' | 'ai:voice-local-model' {
-  return readiness.reason === 'missing-model' ? 'ai:voice-local-model' : 'ai'
+): 'ai:on-device' | 'ai:voice-local-model' {
+  return readiness.reason === 'missing-model' ? 'ai:voice-local-model' : 'ai:on-device'
 }
 
 export async function ensureVoiceRecordingReady(

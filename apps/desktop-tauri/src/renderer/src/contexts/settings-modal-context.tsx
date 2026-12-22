@@ -11,7 +11,11 @@ import { trackTelemetry } from '@/lib/telemetry'
 
 export type { SettingsSection }
 
-export type SettingsFocusTarget = 'voice-local-model' | 'vault-activity' | 'readwise-import'
+export type SettingsFocusTarget =
+  | 'voice-local-model'
+  | 'ai-on-device'
+  | 'vault-activity'
+  | 'readwise-import'
 
 const DEFAULT_SECTION: SettingsSection = 'account'
 
@@ -21,7 +25,7 @@ interface SettingsModalContextValue {
   activeSection: SettingsSection
   focusTarget: SettingsFocusTarget | null
   focusRequestId: number
-  setActiveSection: (section: SettingsSection) => void
+  setActiveSection: (section: SettingsSection, focusTarget?: SettingsFocusTarget | null) => void
   open: (section?: string) => void
   close: () => void
   /**
@@ -40,6 +44,9 @@ function parseSettingsTarget(section?: string): {
 } {
   if (section === 'ai:voice-local-model') {
     return { section: 'ai', focusTarget: 'voice-local-model' }
+  }
+  if (section === 'ai:on-device') {
+    return { section: 'ai', focusTarget: 'ai-on-device' }
   }
   if (section === 'vault:activity') {
     return { section: 'vault', focusTarget: 'vault-activity' }
@@ -60,10 +67,16 @@ export function SettingsModalProvider({ children }: { children: React.ReactNode 
   const [focusRequestId, setFocusRequestId] = useState(0)
   const contentRef = useRef<HTMLDivElement>(null)
 
-  const setActiveSection = useCallback((section: SettingsSection) => {
-    setActiveSectionState(section)
-    setFocusTarget(null)
-  }, [])
+  const setActiveSection = useCallback(
+    (section: SettingsSection, nextFocusTarget: SettingsFocusTarget | null = null) => {
+      setActiveSectionState(section)
+      setFocusTarget(nextFocusTarget)
+      if (nextFocusTarget) {
+        setFocusRequestId((id) => id + 1)
+      }
+    },
+    []
+  )
 
   const open = useCallback((section?: string) => {
     const target = parseSettingsTarget(section)

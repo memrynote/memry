@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect, useId } from 'react'
+import { useState, useCallback, useEffect, useId, useMemo } from 'react'
 import { useT } from '@memry/i18n/renderer'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -16,7 +16,11 @@ import { extractErrorMessage } from '@/lib/ipc-error'
 import { createLogger } from '@/lib/logger'
 import { cn } from '@/lib/utils'
 import { AI_INLINE_SETTINGS_DEFAULTS } from '@memry/contracts/ai-inline-channels'
-import { commands, type InlineAiSettings as AIInlineSettings } from '../../../../generated/bindings'
+import {
+  commands,
+  type AgentLocalProviderSettings,
+  type InlineAiSettings as AIInlineSettings
+} from '../../../../generated/bindings'
 import {
   SettingsGroup,
   SettingRow,
@@ -24,6 +28,13 @@ import {
   COMPACT_SELECT,
   SETTINGS_GROUP_LABEL
 } from '@/components/settings/settings-primitives'
+import {
+  INLINE_BASE_URL_DEFAULTS,
+  INLINE_MODEL_PRESETS,
+  localProviderToInlinePatch,
+  mergeInlineModelChoices,
+  parseInlineEndpoint
+} from './ai-inline-models'
 
 const log = createLogger('Page:Settings:AIInline')
 
@@ -46,37 +57,27 @@ const PROVIDER_OPTIONS = [
   { value: 'custom', labelKey: PROVIDER_LABEL_KEYS.custom }
 ] as const
 
-const MODEL_PRESETS: Record<string, string[]> = {
-  ollama: ['qwen3.5', 'gemma4', 'gpt-oss', 'qwen3', 'llama3.2'],
-  openai: ['gpt-6.1-sol', 'gpt-6-astra', 'gpt-6-luna'],
-  anthropic: ['claude-sonnet-5-5', 'claude-opus-5-5', 'claude-haiku-5-5', 'claude-fable-5-1'],
-  google: ['gemini-3.8-flash', 'gemini-4-argon', 'gemini-3.6-flash', 'gemini-3.5-flash-lite'],
-  custom: []
-}
-
-const BASE_URL_DEFAULTS: Record<string, string> = {
-  ollama: 'http://localhost:11434/v1',
-  openai: '',
-  anthropic: '',
-  google: '',
-  custom: ''
-}
-
 /**
- * Live model catalogue of the Ollama or custom endpoint, or null while the
- * provider is something else (or the endpoint has no list, which is a normal
- * state and leaves the caller on its presets). `revision` changes each time
- * the stored URL or key changes, since the probe reads them in Rust.
+ * Live model catalogue of the active Inline AI provider (Ollama, OpenAI,
+ * Anthropic, Google, or a custom OpenAI-compatible endpoint). Probes only when
+ * `shouldProbe` is true (loaded, enabled, and credentials/URL present) and
+ * falls back to built-in frontier presets whenever unreachable or empty.
+ * Also reports reachability so Ollama does not need a second mount-time probe.
  */
 function useEndpointModels(
   provider: AIInlineSettings['provider'],
-  revision: number
-): string[] | null {
-  const key = `${provider}:${revision}`
-  const [listed, setListed] = useState<{ key: string; models: string[] } | null>(null)
+  shouldProbe: boolean,
+  probeKey: string
+): { models: string[] | null; reached: boolean | null } {
+  const key = `${provider}:${probeKey}`
+  const [listed, setListed] = useState<{
+    key: string
+    models: string[] | null
+    reached: boolean
+  } | null>(null)
 
   useEffect(() => {
-    if (provider !== 'ollama' && provider !== 'custom') return undefined
+    if (!shouldProbe) return undefined
     let cancelled = false
     void (async () => {
       try {
@@ -84,45 +85,29 @@ function useEndpointModels(
         // The provider or endpoint may have changed while the probe was in
         // flight, in which case this late answer describes the old one.
         if (cancelled) return
-        if (models.length) setListed({ key, models })
-      } catch {
-        // unreachable endpoint → keep preset fallback
+        setListed({ key, models: models.length ? models : null, reached: true })
+      } catch (error) {
+        log.warn('Inline AI model list probe failed:', error)
+        if (!cancelled) setListed({ key, models: null, reached: false })
       }
     })()
     return () => {
       cancelled = true
     }
-  }, [provider, key])
+  }, [shouldProbe, key])
 
-  return listed?.key === key ? listed.models : null
+  if (!shouldProbe || listed?.key !== key) return { models: null, reached: null }
+  return { models: listed.models, reached: listed.reached }
 }
 
-/**
- * `raw` as Rust's `parse_base` takes a custom endpoint: an http(s) URL with a host and no user
- * name or password, else null. `new URL`, since WebKit before Safari 18 has no `URL.parse`.
- */
-function parseEndpoint(raw: string): URL | null {
-  try {
-    const url = new URL(raw.trim())
-    const web = url.protocol === 'https:' || url.protocol === 'http:'
-    return web && url.host && !url.username && !url.password ? url : null
-  } catch {
-    return null
-  }
+interface AIInlineSettingsProps {
+  /** Configured Agent Local Model server, offered as a one-click sync source. */
+  localProvider?: AgentLocalProviderSettings | null
 }
 
-/** Presets for the provider, with a hand-typed model kept at the top. */
-function modelChoices(
-  provider: AIInlineSettings['provider'],
-  selectedModel: string,
-  endpointModels: string[] | null
-): string[] {
-  const presets = endpointModels ?? MODEL_PRESETS[provider] ?? []
-  return selectedModel && !presets.includes(selectedModel) ? [selectedModel, ...presets] : presets
-}
-
-export function AIInlineSettings(): React.JSX.Element {
-  const { t: tPhaseF } = useT('settings')
+export function AIInlineSettings({
+  localProvider = null
+}: AIInlineSettingsProps = {}): React.JSX.Element {
   const { t } = useT('settings')
   const [settings, setSettings] = useState<AIInlineSettings>(AI_INLINE_SETTINGS_DEFAULTS)
   // Rust's last answer: a field that differs from it holds an unsaved edit.
@@ -130,8 +115,13 @@ export function AIInlineSettings(): React.JSX.Element {
   const [isLoading, setIsLoading] = useState(true)
   const [isTesting, setIsTesting] = useState(false)
   const [showApiKey, setShowApiKey] = useState(false)
-  const [connected, setConnected] = useState(false)
+  const [testedConnected, setTestedConnected] = useState<boolean | null>(null)
   const [endpointRevision, setEndpointRevision] = useState(0)
+  // Cloud providers (`openai`, `anthropic`, `google`) read the OS keychain inside
+  // `aiInlineListModels()`. Keep them lazy until the user opens the model dropdown,
+  // saves a key, or passes Test so opening Settings with a locked keychain never
+  // triggers an unsolicited keychain prompt.
+  const [cloudProbeRequested, setCloudProbeRequested] = useState(false)
   const modelListId = useId()
 
   useEffect(() => {
@@ -142,15 +132,6 @@ export function AIInlineSettings(): React.JSX.Element {
         if (cancelled) return
         setSettings(result)
         setSaved(result)
-        // A local Ollama is cheap to ask, so the status reflects it on open. A cloud
-        // provider is asked only by the Test button.
-        if (result.enabled && result.provider === 'ollama') {
-          const reachable = await commands.aiInlineListModels().then(
-            () => true,
-            () => false
-          )
-          if (!cancelled) setConnected(reachable)
-        }
       } catch (error) {
         log.error('Failed to load AI inline settings:', error)
         if (!cancelled) toast.error(extractErrorMessage(error, t('ai.inline.updateFailed')))
@@ -164,21 +145,51 @@ export function AIInlineSettings(): React.JSX.Element {
     }
   }, [t])
 
-  const endpointModels = useEndpointModels(settings.provider, endpointRevision)
+  // Query live `/models` immediately for Ollama and valid custom endpoints.
+  // Cloud providers (`openai`, `anthropic`, `google`) probe once requested (when
+  // opening the Model picker, saving a key, or passing Test) so opening Settings
+  // with a locked OS keychain never triggers an unsolicited keychain unlock.
+  const isCloudProvider =
+    saved.provider === 'openai' || saved.provider === 'anthropic' || saved.provider === 'google'
+  const canProbeModels =
+    !isLoading &&
+    saved.enabled &&
+    (saved.provider === 'ollama' ||
+      (saved.provider === 'custom' && parseInlineEndpoint(saved.baseUrl) !== null) ||
+      (isCloudProvider && saved.apiKey.length > 0 && cloudProbeRequested))
+
+  const { models: endpointModels, reached: endpointReached } = useEndpointModels(
+    saved.provider,
+    canProbeModels,
+    `${endpointRevision}:${saved.baseUrl}:${saved.apiKey.length > 0 ? '1' : '0'}`
+  )
+  const connected =
+    testedConnected !== null
+      ? testedConnected
+      : saved.provider === 'ollama' && endpointReached === true
 
   const updateSetting = useCallback(
-    async (updates: Partial<AIInlineSettings>) => {
+    async (updates: Partial<AIInlineSettings>): Promise<boolean> => {
       try {
         // Rust answers with the key masked: the typed key does not stay in renderer state.
         const result = await commands.aiInlineSetSettings(updates)
         setSettings(result)
         setSaved(result)
-        setConnected(false)
-        if ('baseUrl' in updates || 'apiKey' in updates) setEndpointRevision((n) => n + 1)
+        setTestedConnected(null)
+        if ('provider' in updates) {
+          setCloudProbeRequested(false)
+        } else if ('apiKey' in updates && result.apiKey.length > 0) {
+          setCloudProbeRequested(true)
+        }
+        if ('baseUrl' in updates || 'apiKey' in updates || 'provider' in updates) {
+          setEndpointRevision((n) => n + 1)
+        }
+        return true
       } catch (error) {
         // A refused key leaves the field on what Rust holds, never on the typed key.
         if ('apiKey' in updates) setSettings((prev) => ({ ...prev, apiKey: saved.apiKey }))
         toast.error(extractErrorMessage(error, t('ai.inline.updateFailed')))
+        return false
       }
     },
     [saved.apiKey, t]
@@ -186,16 +197,17 @@ export function AIInlineSettings(): React.JSX.Element {
 
   const handleToggleEnabled = useCallback(
     async (enabled: boolean) => {
-      await updateSetting({ enabled })
-      toast.success(enabled ? t('ai.inline.enabled') : t('ai.inline.disabled'))
+      if (await updateSetting({ enabled })) {
+        toast.success(enabled ? t('ai.inline.enabled') : t('ai.inline.disabled'))
+      }
     },
     [updateSetting, t]
   )
 
   const handleProviderChange = useCallback(
     async (provider: AIInlineSettings['provider']) => {
-      const defaultModel = MODEL_PRESETS[provider]?.[0] ?? ''
-      const baseUrl = BASE_URL_DEFAULTS[provider] ?? ''
+      const defaultModel = INLINE_MODEL_PRESETS[provider]?.[0] ?? ''
+      const baseUrl = INLINE_BASE_URL_DEFAULTS[provider] ?? ''
       await updateSetting({ provider, model: defaultModel, baseUrl })
     },
     [updateSetting]
@@ -205,12 +217,14 @@ export function AIInlineSettings(): React.JSX.Element {
     setIsTesting(true)
     try {
       const result = await commands.aiInlineTestConnection()
-      setConnected(result.ok)
+      setTestedConnected(result.ok)
       if (result.ok) {
+        setCloudProbeRequested(true)
+        setEndpointRevision((n) => n + 1)
         // A custom endpoint is named by its host, the one name the user typed.
         const provider =
           settings.provider === 'custom'
-            ? parseEndpoint(settings.baseUrl)?.host || t(PROVIDER_LABEL_KEYS.custom)
+            ? parseInlineEndpoint(settings.baseUrl)?.host || t(PROVIDER_LABEL_KEYS.custom)
             : t(PROVIDER_LABEL_KEYS[settings.provider])
         toast.success(t('ai.inline.connectedProvider', { provider }))
       } else {
@@ -222,6 +236,24 @@ export function AIInlineSettings(): React.JSX.Element {
       setIsTesting(false)
     }
   }, [settings.provider, settings.baseUrl, t])
+
+  const localPatch = useMemo(() => localProviderToInlinePatch(localProvider), [localProvider])
+  const canApplyLocalModel =
+    localPatch !== null &&
+    (settings.provider !== localPatch.provider ||
+      settings.baseUrl.trim() !== localPatch.baseUrl ||
+      settings.model.trim() !== localPatch.model)
+
+  const handleUseLocalModel = useCallback(async () => {
+    if (!localPatch) return
+    if (await updateSetting(localPatch)) {
+      toast.success(
+        localProvider?.apiKeyConfigured && localPatch.provider === 'custom'
+          ? t('ai.inline.useLocalModelApiKeyHint')
+          : t('ai.inline.useLocalModelApplied')
+      )
+    }
+  }, [localPatch, localProvider?.apiKeyConfigured, t, updateSetting])
 
   if (isLoading) {
     return (
@@ -236,7 +268,7 @@ export function AIInlineSettings(): React.JSX.Element {
   const hasUrlRow = settings.provider === 'ollama' || isCustom
   const needsApiKey = settings.provider !== 'ollama' && !isCustom
   // Rust keeps a custom key under the origin of its URL (#4451): without one there is no key.
-  const keyWaitsForUrl = isCustom && !parseEndpoint(settings.baseUrl)
+  const keyWaitsForUrl = isCustom && !parseInlineEndpoint(settings.baseUrl)
   // A key and the URL it was typed for go to Rust together, so the key lands under that URL.
   // An unedited key is never sent: its empty or masked value would delete or keep the key of
   // the origin the URL now names.
@@ -246,7 +278,7 @@ export function AIInlineSettings(): React.JSX.Element {
     const edits = { ...unsavedUrl, ...unsavedKey }
     if (Object.keys(edits).length > 0) void updateSetting(edits)
   }
-  const models = modelChoices(settings.provider, settings.model, endpointModels)
+  const models = mergeInlineModelChoices(settings.provider, settings.model, endpointModels)
 
   const connectionControls = (
     <>
@@ -267,7 +299,9 @@ export function AIInlineSettings(): React.JSX.Element {
         disabled={isTesting || (needsApiKey && !settings.apiKey) || (isCustom && !settings.baseUrl)}
         className={QUIET_ACTION}
       >
-        {isTesting && <Loader2 className="size-3 animate-spin" />}
+        {isTesting && (
+          <Loader2 aria-hidden="true" className="size-3 animate-spin motion-reduce:animate-none" />
+        )}
         {t('ai.inline.test')}
       </button>
     </>
@@ -285,7 +319,16 @@ export function AIInlineSettings(): React.JSX.Element {
 
       {settings.enabled && (
         <SettingRow label={t('ai.inline.model')} description={t('ai.inline.modelDescription')}>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            {canApplyLocalModel && (
+              <button
+                type="button"
+                onClick={() => void handleUseLocalModel()}
+                className={QUIET_ACTION}
+              >
+                {t('ai.inline.useLocalModel')}
+              </button>
+            )}
             <Select
               value={settings.provider}
               onValueChange={(value) =>
@@ -327,6 +370,11 @@ export function AIInlineSettings(): React.JSX.Element {
               <Select
                 value={settings.model}
                 onValueChange={(model) => void updateSetting({ model })}
+                onOpenChange={(open) => {
+                  if (open && isCloudProvider && saved.apiKey.length > 0) {
+                    setCloudProbeRequested(true)
+                  }
+                }}
               >
                 <SelectTrigger
                   aria-label={t('ai.inline.model')}
@@ -334,7 +382,7 @@ export function AIInlineSettings(): React.JSX.Element {
                 >
                   <SelectValue placeholder={t('ai.inline.selectModel')} />
                 </SelectTrigger>
-                <SelectContent>
+                <SelectContent className="max-h-72">
                   {models.map((model) => (
                     <SelectItem key={model} value={model} className="font-mono">
                       {model}
@@ -369,13 +417,18 @@ export function AIInlineSettings(): React.JSX.Element {
               className="h-7 w-44 font-mono text-xs/4"
             />
             <Button
+              type="button"
               variant="ghost"
               size="sm"
+              aria-label={showApiKey ? t('ai.hideApiKey') : t('ai.showApiKey')}
               onClick={() => setShowApiKey((v) => !v)}
-              tabIndex={-1}
               className="h-7 w-7 p-0 text-muted-foreground hover:text-foreground"
             >
-              {showApiKey ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+              {showApiKey ? (
+                <EyeOff aria-hidden="true" className="w-3.5 h-3.5" />
+              ) : (
+                <Eye aria-hidden="true" className="w-3.5 h-3.5" />
+              )}
             </Button>
             {!hasUrlRow && connectionControls}
           </div>
@@ -397,7 +450,7 @@ export function AIInlineSettings(): React.JSX.Element {
               placeholder={
                 isCustom
                   ? t('ai.inline.customUrlPlaceholder')
-                  : tPhaseF('phaseF.pagesSettingsAiInlineSection.httpLocalhost11434V1')
+                  : t('phaseF.pagesSettingsAiInlineSection.httpLocalhost11434V1')
               }
               className="h-7 w-52 font-mono text-xs/4"
             />
