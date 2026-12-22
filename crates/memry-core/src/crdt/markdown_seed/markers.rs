@@ -15,7 +15,22 @@ use super::comments::encode;
 use super::media::{marker_line, unreadable_file_marker, with_marker_images};
 use super::prepare::fence_line;
 use super::style::SeedStyle;
+use super::table_style::TablePatch;
 use super::{SeedBlock, SeedFallback, SeedKind, Unsupported};
+
+enum Sidecar {
+    Block(SeedStyle),
+    Table(TablePatch),
+}
+
+impl Sidecar {
+    fn apply(self, block: &mut SeedBlock) {
+        match self {
+            Self::Block(style) => block.style.merge(style),
+            Self::Table(patch) => patch.apply(&mut block.kind),
+        }
+    }
+}
 
 pub(super) fn parse_content(
     text: &str,
@@ -41,9 +56,13 @@ pub(super) fn parse_content(
         }
         // Desktop reads style markers even inside a fence: the marker splits
         // the parser buffer, but does not close the line scanner's fence.
-        if let Some(style) = SeedStyle::from_line(js_trim(line)) {
+        let trimmed = js_trim(line);
+        let sidecar = SeedStyle::from_line(trimmed)
+            .map(Sidecar::Block)
+            .or_else(|| TablePatch::from_line(trimmed).map(Sidecar::Table));
+        if let Some(sidecar) = sidecar {
             flush(&mut buffer, out, fallbacks, &mut pending, true);
-            pending.push((line, style));
+            pending.push((line, sidecar));
             index += 1;
             continue;
         }
@@ -73,7 +92,7 @@ pub(super) fn parse_content(
                         pending.clear();
                     }
                     for (_, patch) in pending.drain(..) {
-                        block.style.merge(patch);
+                        patch.apply(&mut block);
                     }
                     out.push(block);
                     for consumed in &lines[index + 1..end] {
@@ -114,7 +133,7 @@ fn flush<'a>(
     buffer: &mut Vec<Cow<'a, str>>,
     out: &mut Vec<SeedBlock>,
     fallbacks: &mut Vec<SeedFallback>,
-    pending: &mut Vec<(&'a str, SeedStyle)>,
+    pending: &mut Vec<(&'a str, Sidecar)>,
     before_marker: bool,
 ) {
     if buffer.is_empty() {
@@ -135,7 +154,7 @@ fn flush<'a>(
         keep_pending_literal(out, fallbacks, start, pending);
     } else if let Some(first) = out.get_mut(start) {
         for (_, patch) in pending.drain(..) {
-            first.style.merge(patch);
+            patch.apply(first);
         }
     } else {
         pending.clear();
@@ -146,7 +165,7 @@ fn keep_pending_literal(
     out: &mut Vec<SeedBlock>,
     fallbacks: &mut Vec<SeedFallback>,
     start: usize,
-    pending: &mut Vec<(&str, SeedStyle)>,
+    pending: &mut Vec<(&str, Sidecar)>,
 ) {
     if !pending.is_empty() {
         let lines: Vec<String> = pending.drain(..).map(|(line, _)| line.to_owned()).collect();

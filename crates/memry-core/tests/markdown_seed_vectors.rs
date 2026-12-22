@@ -246,6 +246,18 @@ fn unsupported_block_marker_inputs_keep_their_text() {
             "<details data-memry-toggle>\n<summary>More</summary>\nbody\n</details>",
         ),
         ("<!-- align:center -->", "<b>keep me</b>"),
+        (
+            r#"<!-- table-layout:{"columnWidths":[120]} -->"#,
+            "<b>keep me</b>",
+        ),
+        (
+            r#"<!-- table-layout:{"columnWidths":[120,0]} -->"#,
+            "| H |\n| --- |\n| body |",
+        ),
+        (
+            r#"<!-- table-colors:{"0:0":{"colspan":2,"textColor":"red"}} -->"#,
+            "| H |\n| --- |\n| body |",
+        ),
     ] {
         let document = fresh("unsupported marker");
         seed_document(&document, &format!("{marker}\n{content}")).expect("seed");
@@ -259,6 +271,26 @@ fn unsupported_block_marker_inputs_keep_their_text() {
             );
         }
     }
+}
+
+#[test]
+fn a_later_literal_block_does_not_take_the_table_width() {
+    let marker = r#"<!-- table-layout:{"columnWidths":[120]} -->"#;
+    let document = fresh("table before a literal block");
+    let seeded = seed_document(
+        &document,
+        &format!("{marker}\n| Heading |\n| --- |\n| body |\n\n<b>later</b>"),
+    )
+    .expect("seed");
+    assert_eq!(seeded.fallbacks.len(), 1);
+    assert_eq!(seeded.fallbacks[0].lines, ["<b>later</b>"]);
+    let canonical = canonical_fragment(&document).expect("canonical");
+    assert_eq!(
+        canonical.matches("colwidth=[120]").count(),
+        2,
+        "{canonical}"
+    );
+    assert!(!canonical.contains(marker), "{canonical}");
 }
 
 /// The fallback for constructs outside the supported set: the block's source
