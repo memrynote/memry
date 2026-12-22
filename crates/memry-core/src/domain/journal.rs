@@ -367,6 +367,7 @@ pub fn delete_day(
         now_ms,
         |tx| {
             super::notes::tombstone_local(tx, ITEM_TYPE, &id, device_id, now_ms)?;
+            super::canvas::delete_owned_in(tx, &id, device_id, now_ms)?;
             // A held day is deleted too, not merged into `j<date>` (§1.9.1).
             journal_day_merge::forget_deleted_day(tx, &id, now_ms)
         },

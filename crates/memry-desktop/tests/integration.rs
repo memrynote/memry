@@ -176,6 +176,8 @@ mod canvas_files;
 mod canvas_folders;
 #[path = "canvas_mirror.rs"]
 mod canvas_mirror;
+#[path = "canvas_note_owned.rs"]
+mod canvas_note_owned;
 #[path = "canvas_outside_links.rs"]
 mod canvas_outside_links;
 #[path = "canvas_reconcile.rs"]

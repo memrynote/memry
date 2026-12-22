@@ -269,6 +269,7 @@ impl CanvasService {
                 scene: prepared.as_ref().map(|prep| prep.compact.as_str()),
                 // Checked above; a settle since has moved `updated_at` on.
                 expected_updated_at: input.expected_updated_at.filter(|_| !stale),
+                ..CanvasEdit::default()
             };
             let saved =
                 match canvas::update_canonical(conn, id, &edit, self.canvases.device_id(), now_ms)?

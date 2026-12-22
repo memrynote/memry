@@ -68,6 +68,9 @@ pub enum CanvasError {
     /// be moved aside, so the save is refused rather than replace it.
     #[error("the canvas document changed on disk and could not be kept aside")]
     ChangedUnreadable,
+    /// Rewriting a put-back note's body with its restored whiteboard id failed.
+    #[error("the put-back note body could not be written: {0}")]
+    PutBackWrite(String),
 }
 
 /// Where a canvas's document is.

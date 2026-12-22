@@ -374,11 +374,13 @@ impl NotesService {
         if let Some(row) = row {
             lane.remove(&stamp.id)?;
             lane.publish(Applied::Removed {
-                note_id: stamp.id,
+                note_id: stamp.id.clone(),
                 path: row.path,
                 source: ChangeSource::App,
             });
         }
+        drop(lane);
+        self.tier.on_note_deleted(open, &stamp.id);
         Ok(true)
     }
 

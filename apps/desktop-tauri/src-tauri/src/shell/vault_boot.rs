@@ -39,7 +39,7 @@ use crate::events::{
     CrdtWriteBackFailedEvent, NoteFoldUpdatedEvent, NoteTagsChangedEvent,
     VaultActivityChangedEvent, VaultConfigChangedEvent, VaultErrorEvent, VaultIndexProgressEvent,
     VaultIndexRecoveredEvent, VaultListChangedEvent, VaultNoticesChangedEvent,
-    WriteBackFailureReason, announce_canvas_deleted, announce_links, broadcast,
+    WriteBackFailureReason, announce_links, broadcast,
 };
 use crate::shell::{dialogs, editor_boot, services};
 use crate::shutdown::ShutdownService;
@@ -261,34 +261,6 @@ fn register_task_defaults(app: &AppHandle<Wry>, session: &Session) {
     memry_desktop::tasks::defaults::register(session, store.inner().clone());
 }
 
-/// The canvas reconcile in the background of every open, as Electron's `reconcileCanvasFiles`,
-/// and the canvas delete of a document removed outside the app (Step 30e2).
-fn register_canvas_reconcile(app: &AppHandle<Wry>, session: &Session) {
-    // Managed by the `Handlers` stage, which runs before this one.
-    let Some(store) = app.try_state::<Arc<DeviceIdentityStore>>() else {
-        tracing::error!(
-            scope = "CanvasReconcile",
-            "no device identity store: vaults open without a canvas reconcile"
-        );
-        return;
-    };
-    memry_desktop::canvas::reconcile::register(session, store.inner().clone());
-    // A canvas document removed outside the app deletes its canvas (`trackExternalCanvasRemoval`).
-    // Managed by `register_vault_watcher`, which runs before this one.
-    let Some(tier) = app.try_state::<Arc<VaultTier>>() else {
-        tracing::error!(
-            scope = "CanvasWatch",
-            "no vault tier: a canvas document removed outside the app deletes nothing"
-        );
-        return;
-    };
-    let events = app.clone();
-    tier.set_canvas_gone(memry_desktop::canvas::watch::gone_hook(
-        store.inner().clone(),
-        Arc::new(move |id| announce_canvas_deleted(&events, id)),
-    ));
-}
-
 /// The chunked attachment uploads, ended with the vault and swept at its next open (14f-2).
 fn register_uploads(app: &AppHandle<Wry>, session: &Session) {
     let uploads = Uploads::new();
@@ -418,7 +390,7 @@ fn open_last_vault(app: &AppHandle<Wry>) -> Result<(), CommandError> {
     register_large_files(app, &session);
     register_uploads(app, &session);
     register_task_defaults(app, &session);
-    register_canvas_reconcile(app, &session);
+    crate::commands::canvas::register_canvas_hooks(app, &session);
     let flush = crate::events::watch_canvas_updates(app, &session);
     if let Err(error) = app
         .state::<ShutdownService>()

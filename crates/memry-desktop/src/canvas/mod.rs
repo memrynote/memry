@@ -11,6 +11,7 @@ pub mod folders;
 pub mod library;
 pub mod live;
 pub mod mirror;
+pub mod note_owned;
 mod peek;
 pub mod reconcile;
 pub mod scene_file;

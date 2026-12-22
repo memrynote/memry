@@ -286,6 +286,10 @@ impl NotesService {
                 source: ChangeSource::App,
             });
         }
+        drop(lane);
+        for (note_id, _) in &gone {
+            self.tier.on_note_deleted(open, note_id);
+        }
         Ok(FolderRecoveryOutcome::Moved {
             path: retained_display,
         })

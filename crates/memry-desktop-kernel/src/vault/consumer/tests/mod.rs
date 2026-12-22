@@ -497,7 +497,8 @@ pub(super) fn applier(
         untaken: Mutex::default(),
         emptied: Mutex::default(),
         writeback: None,
-        canvas_gone: None,
+        echo: Arc::default(),
+        canvas: super::tier::OpenCanvasHooks::default(),
         stop: Arc::default(),
     }
 }
