@@ -574,4 +574,42 @@ describe('D1 schema', () => {
       }
     })
   })
+
+  // Additive key confirmation timestamp: existing users keep NULL so the server
+  // distinguishes legacy unconfirmed free keys (replaceable only when cloud is
+  // empty) from keys explicitly confirmed during paid activation.
+  describe('0029_user_key_confirmed', () => {
+    it('keeps existing users untouched, with a NULL key_confirmed_at column', () => {
+      const db = new Database(':memory:')
+      for (const file of migrationFiles().filter((name) => name < '0029')) {
+        db.exec(loadMigrationSql(file))
+      }
+      db.prepare(
+        `INSERT INTO users (id, email, auth_method, kdf_salt, key_verifier, created_at, updated_at)
+         VALUES ('user-1', 'a@b.com', 'otp', 'legacy-salt', 'legacy-verifier', 1, 1)`
+      ).run()
+
+      db.exec(loadMigrationSql('0029_user_key_confirmed.sql'))
+
+      expect(
+        db
+          .prepare('SELECT id, kdf_salt, key_verifier, key_confirmed_at FROM users WHERE id = ?')
+          .get('user-1')
+      ).toEqual({
+        id: 'user-1',
+        kdf_salt: 'legacy-salt',
+        key_verifier: 'legacy-verifier',
+        key_confirmed_at: null
+      })
+      const columns = db.prepare('PRAGMA table_info(users)').all() as Array<{
+        name: string
+        notnull: number
+        dflt_value: unknown
+      }>
+      expect(columns.find((entry) => entry.name === 'key_confirmed_at')).toMatchObject({
+        notnull: 0,
+        dflt_value: null
+      })
+    })
+  })
 })

@@ -188,6 +188,24 @@ const createD1Statement = (allResults: unknown[] = [{ id: 'device-uuid-1' }]) =>
   return statement
 }
 
+const DEFAULT_FREE_ENTITLEMENT_ROW = {
+  user_id: 'user-1',
+  storage_used: 0,
+  plan: 'free',
+  cadence: null,
+  status: 'inactive',
+  source: 'none',
+  storage_limit: 0,
+  max_file_size: 0,
+  max_vaults: 0,
+  version_history_days: 0,
+  paddle_customer_id: null,
+  paddle_subscription_id: null,
+  paddle_transaction_id: null,
+  expires_at: null,
+  will_renew: null
+}
+
 const createEnv = (options?: {
   firstRows?: unknown[]
   allResults?: unknown[]
@@ -201,9 +219,15 @@ const createEnv = (options?: {
   const firstRows = [...(options?.firstRows ?? [])]
   return {
     DB: {
-      prepare: vi.fn().mockImplementation(() => {
+      prepare: vi.fn().mockImplementation((sql: string) => {
         const statement = createD1Statement(options?.allResults)
-        statement.first.mockImplementation(() => Promise.resolve(firstRows.shift() ?? null))
+        statement.first.mockImplementation(() => {
+          if (firstRows.length > 0) return Promise.resolve(firstRows.shift() ?? null)
+          if (sql.includes('FROM users u') && sql.includes('LEFT JOIN sync_entitlements')) {
+            return Promise.resolve(DEFAULT_FREE_ENTITLEMENT_ROW)
+          }
+          return Promise.resolve(null)
+        })
         return statement
       }),
       batch: vi.fn().mockResolvedValue([])
@@ -762,6 +786,8 @@ describe('auth routes', () => {
         isNewUser: true,
         needsSetup: true,
         knownDevice: false,
+        isPaid: false,
+        encryptionKeyState: 'unconfigured',
         setupToken: 'mock-setup-token'
       })
     })
@@ -771,7 +797,7 @@ describe('auth routes', () => {
     it('tells an existing account that the signing device is still listed', async () => {
       const { getOrCreateUserByEmail } = await import('../services/user')
       vi.mocked(getOrCreateUserByEmail).mockResolvedValueOnce({
-        user: { id: 'user-1', kdf_salt: 'salt' },
+        user: { id: 'user-1', kdf_salt: 'salt', key_confirmed_at: 1_700_000_000 },
         isNewUser: false
       } as never)
       const { isActiveDeviceKey } = await import('../services/device')
@@ -793,9 +819,45 @@ describe('auth routes', () => {
         isNewUser: false,
         needsSetup: false,
         knownDevice: true,
+        isPaid: false,
+        encryptionKeyState: 'configured',
         setupToken: 'mock-setup-token'
       })
       expect(isActiveDeviceKey).toHaveBeenCalledWith(env.DB, 'user-1', 'device-key')
+    })
+
+    it('reports isPaid and encryptionKeyState without altering needsSetup', async () => {
+      const { getOrCreateUserByEmail } = await import('../services/user')
+      vi.mocked(getOrCreateUserByEmail).mockResolvedValueOnce({
+        user: { id: 'user-1', kdf_salt: 'legacy-salt', key_confirmed_at: null },
+        isNewUser: false
+      } as never)
+      env = createEnv({
+        firstRows: [
+          {
+            ...DEFAULT_FREE_ENTITLEMENT_ROW,
+            plan: 'pro',
+            status: 'active',
+            source: 'paddle'
+          },
+          null
+        ]
+      })
+
+      const res = await app.request(
+        '/auth/otp/verify',
+        jsonPost('/auth/otp/verify', { email: 'test@example.com', code: '123456' }),
+        env
+      )
+
+      expect(res.status).toBe(200)
+      expect(await res.json()).toMatchObject({
+        success: true,
+        isNewUser: false,
+        needsSetup: false,
+        isPaid: true,
+        encryptionKeyState: 'unconfigured'
+      })
     })
 
     it('grants Kaan a local dev paid sync entitlement', async () => {
@@ -1117,11 +1179,49 @@ describe('auth routes', () => {
         success: true,
         isNewUser: true,
         needsSetup: true,
+        isPaid: false,
+        encryptionKeyState: 'unconfigured',
         setupToken: 'mock-setup-token'
       })
       // The audience is the thing that stops another app's token working here.
       const options = vi.mocked(jwtVerify).mock.calls.at(-1)?.[2] as { audience?: string }
       expect(options.audience).toBe('mock-ios-client-id')
+    })
+
+    it('should include isPaid and encryptionKeyState on native OAuth responses', async () => {
+      const { getOrCreateUserByEmail } = await import('../services/user')
+      vi.mocked(getOrCreateUserByEmail).mockResolvedValueOnce({
+        user: { id: 'user-1', kdf_salt: 'salt', key_confirmed_at: 1_700_000_000 },
+        isNewUser: false
+      } as never)
+      const paidEnv = {
+        ...createEnv({
+          firstRows: [
+            {
+              ...DEFAULT_FREE_ENTITLEMENT_ROW,
+              plan: 'plus',
+              status: 'active',
+              source: 'app_store'
+            }
+          ]
+        }),
+        GOOGLE_IOS_CLIENT_ID: 'mock-ios-client-id'
+      }
+
+      const res = await app.request(
+        '/auth/oauth/google/native',
+        jsonPost('/auth/oauth/google/native', { idToken: 'mock-id-token' }),
+        paidEnv
+      )
+
+      expect(res.status).toBe(200)
+      expect(await res.json()).toMatchObject({
+        success: true,
+        isNewUser: false,
+        needsSetup: false,
+        isPaid: true,
+        encryptionKeyState: 'configured'
+      })
     })
 
     it('should reject an ID token whose email Google has not verified', async () => {
@@ -1208,7 +1308,42 @@ describe('auth routes', () => {
         isNewUser: true,
         needsSetup: true,
         knownDevice: false,
+        isPaid: false,
+        encryptionKeyState: 'unconfigured',
         setupToken: 'mock-setup-token'
+      })
+    })
+
+    it('should return isPaid and encryptionKeyState on OAuth callback without breaking needsSetup', async () => {
+      const { getOrCreateUserByEmail } = await import('../services/user')
+      vi.mocked(getOrCreateUserByEmail).mockResolvedValueOnce({
+        user: { id: 'user-1', kdf_salt: 'salt', key_confirmed_at: 1_700_000_000 },
+        isNewUser: false
+      } as never)
+      env = createEnv({
+        firstRows: [
+          {
+            ...DEFAULT_FREE_ENTITLEMENT_ROW,
+            plan: 'believer',
+            status: 'active',
+            source: 'paddle'
+          }
+        ]
+      })
+
+      const res = await app.request(
+        '/auth/oauth/google/callback',
+        jsonPost('/auth/oauth/google/callback', { code: 'auth-code', state: 'valid-state' }),
+        env
+      )
+
+      expect(res.status).toBe(200)
+      expect(await res.json()).toMatchObject({
+        success: true,
+        isNewUser: false,
+        needsSetup: false,
+        isPaid: true,
+        encryptionKeyState: 'configured'
       })
     })
 
@@ -1651,17 +1786,40 @@ describe('auth routes', () => {
   })
 
   describe('GET /auth/key-verifier', () => {
-    it('should return the account key verifier for an access-token session', async () => {
+    it('should return the account key verifier and configured state when key is confirmed', async () => {
       vi.mocked(getUserById).mockResolvedValueOnce({
         id: 'user-1',
         kdf_salt: 'salt-1',
-        key_verifier: 'verifier-1'
+        key_verifier: 'verifier-1',
+        key_confirmed_at: 1_700_000_000
       } as ReturnType<typeof getUserById> extends Promise<infer T> ? T : never)
 
       const res = await app.request('/auth/key-verifier', { method: 'GET' }, env)
 
       expect(res.status).toBe(200)
-      expect(await res.json()).toEqual({ kdfSalt: 'salt-1', keyVerifier: 'verifier-1' })
+      expect(await res.json()).toEqual({
+        kdfSalt: 'salt-1',
+        keyVerifier: 'verifier-1',
+        encryptionKeyState: 'configured'
+      })
+    })
+
+    it('should report unconfigured when legacy key is unconfirmed and cloud is empty', async () => {
+      vi.mocked(getUserById).mockResolvedValueOnce({
+        id: 'user-1',
+        kdf_salt: 'salt-1',
+        key_verifier: 'verifier-1',
+        key_confirmed_at: null
+      } as ReturnType<typeof getUserById> extends Promise<infer T> ? T : never)
+
+      const res = await app.request('/auth/key-verifier', { method: 'GET' }, env)
+
+      expect(res.status).toBe(200)
+      expect(await res.json()).toEqual({
+        kdfSalt: 'salt-1',
+        keyVerifier: 'verifier-1',
+        encryptionKeyState: 'unconfigured'
+      })
     })
 
     it('should return 404 when the user is missing', async () => {

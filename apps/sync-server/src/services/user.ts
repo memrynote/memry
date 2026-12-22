@@ -7,6 +7,7 @@ export interface User {
   auth_provider_id: string | null
   kdf_salt: string | null
   key_verifier: string | null
+  key_confirmed_at: number | null
   storage_used: number
   storage_limit: number
   created_at: number
@@ -56,6 +57,7 @@ export const createUser = async (
     auth_provider_id: params.authProviderId ?? null,
     kdf_salt: null,
     key_verifier: null,
+    key_confirmed_at: null,
     storage_used: 0,
     storage_limit: 0,
     created_at: now,
