@@ -28,6 +28,7 @@ const PNG = Buffer.from(
 )
 
 // `apps/desktop/src/main/import/markdown/__fixtures__/sample`.
+const IMAGE_NAME = `${'領'.repeat(50)}extra.png`
 const ROOT_NOTE = `---
 title: Root Note
 tags:
@@ -40,7 +41,7 @@ This is the root note body.
 
 A [[wikilink]] is preserved.
 
-![Image](image.png)
+![Image](${IMAGE_NAME})
 `
 
 const NESTED_NOTE = `# Nested Note
@@ -123,7 +124,7 @@ test('imports a markdown folder into Markdown/, with tags, properties and its at
   const { parent, folder } = sourceFolder({
     'root-note.md': ROOT_NOTE,
     'work/nested-note.md': NESTED_NOTE,
-    'image.png': PNG
+    [IMAGE_NAME]: PNG
   })
   try {
     await pickFolder(app, page, folder)
@@ -146,7 +147,12 @@ test('imports a markdown folder into Markdown/, with tags, properties and its at
     for (const kept of ['work', 'home', 'status', 'done', '[[wikilink]]', 'memry-file://']) {
       expect(rootContent).toContain(kept)
     }
-    expect(rootContent).not.toContain('](image.png)')
+    expect(rootContent).not.toContain(`](${IMAGE_NAME})`)
+    const link = /!\[[^\]]*\]\(memry-file:\/\/local(\/[^)]+)\)/.exec(rootContent)
+    if (!link) throw new Error('Missing imported image link')
+    const path = decodeURIComponent(link[1]).replace(/^\/([A-Za-z]:\/)/, '$1')
+    expect(path).toMatch(/\/attachments\/[^/]+\/[a-z0-9]{6}-領{50}\.png$/)
+    expect(readFileSync(path).equals(PNG)).toBe(true)
     expect(existsSync(join(testVaultPath, 'Markdown', 'work', 'nested-note.md'))).toBe(true)
 
     await expect

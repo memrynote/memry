@@ -105,12 +105,16 @@ fn rename_with(
     }
     let current = entry_name(&folder, target, file)?;
     let from = folder.join(&current);
-    let candidate = renamed_filename(&current, requested);
+    let candidate = renamed_filename(&current, requested, "");
     // The name it has already: the file holding it is this one, so no suffix.
     let stored = if candidate == current {
         candidate
     } else {
-        move_to_free_name(&open.path, note_id, &from, &candidate, before_recheck)?
+        let names = std::iter::once(candidate).chain(
+            (2..MAX_COLLISION_ATTEMPTS)
+                .map(|n| renamed_filename(&current, requested, &format!("-{n}"))),
+        );
+        move_to_free_name(&open.path, note_id, &from, names, before_recheck)?
     };
     Ok(RenamedAttachment {
         url: relative_ref(&note_path, &format!("{ATTACHMENTS_DIR}/{note_id}/{stored}")),
@@ -177,7 +181,7 @@ fn entry_name(folder: &Path, target: &Path, named: &str) -> Result<String, Attac
 
 /// `buildRenamedFilename`: the current prefix and extension around the typed name, an extension
 /// typed along with it (in any case) dropped.
-fn renamed_filename(current: &str, requested: &str) -> String {
+fn renamed_filename(current: &str, requested: &str, suffix: &str) -> String {
     let ext = extension(current);
     let lead = if has_stored_prefix(current) {
         &current[..STORED_PREFIX_LEN]
@@ -185,7 +189,7 @@ fn renamed_filename(current: &str, requested: &str) -> String {
         ""
     };
     let stem = strip_ext(requested, ext).unwrap_or(requested);
-    fit_name(lead, stem, ext)
+    fit_name(lead, stem, ext, suffix)
 }
 
 /// `name` without a trailing `.<ext>` in any ASCII case, when it has one.
@@ -214,21 +218,15 @@ fn move_to_free_name(
     vault: &Path,
     note_id: &str,
     from: &Path,
-    candidate: &str,
+    names: impl Iterator<Item = String>,
     before_recheck: &mut dyn FnMut(&Path),
 ) -> Result<String, AttachmentError> {
     let folder = from.parent().unwrap_or(vault);
-    let ext = extension(candidate);
-    let base = strip_ext(candidate, ext).unwrap_or(candidate);
-    let dot_ext = if ext.is_empty() {
-        String::new()
-    } else {
-        format!(".{ext}")
-    };
     let delays = RETRY_DELAYS_MS.map(Duration::from_millis);
-    let names = std::iter::once(candidate.to_owned())
-        .chain((2..MAX_COLLISION_ATTEMPTS).map(|n| format!("{base}-{n}{dot_ext}")));
     for name in names {
+        if name.len() > super::MAX_STORED_NAME_BYTES {
+            return Err(AttachmentError::BadName);
+        }
         let to = folder.join(&name);
         let moved = with_transient_retry(&delays, || {
             before_recheck(&to);
@@ -278,7 +276,7 @@ mod tests {
             ("k3f9x2-noext", "new name", "k3f9x2-new-name"),
         ] {
             assert_eq!(
-                renamed_filename(current, requested),
+                renamed_filename(current, requested, ""),
                 expected,
                 "{requested:?}"
             );

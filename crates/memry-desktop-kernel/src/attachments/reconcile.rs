@@ -36,6 +36,7 @@ use std::fs;
 use std::path::Path;
 
 use memry_core::api::vault::Vault;
+use unicode_segmentation::UnicodeSegmentation;
 
 use super::references::{filenames, names_file};
 use super::rename::plain_folder;
@@ -62,9 +63,11 @@ fn is_stored_name(name: &str) -> bool {
     is_plain_segment(name)
         && has_stored_prefix(name)
         && name.len() <= MAX_STORED_NAME_BYTES
-        && !name
-            .chars()
-            .any(|c| c.is_control() || is_invisible_format(c) || "<>:\"|?*".contains(c))
+        && !name.graphemes(true).any(|cluster| {
+            cluster.chars().any(|c| {
+                c.is_control() || is_invisible_format(c, cluster) || "<>:\"|?*".contains(c)
+            })
+        })
 }
 
 /// `planAttachmentRenames`: for each stored name that left, the one that arrived with its

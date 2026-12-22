@@ -16,7 +16,7 @@
 //! anything is created through it, and again right before the file takes its name.
 //!
 //! Three differences from Electron: the stored name keeps at most [`MAX_STORED_NAME_BYTES`]
-//! bytes (a long CJK name failed the write there) and no control, bidi or zero-width character,
+//! bytes overall and excludes control, bidi and standalone zero-width characters,
 //! the note id is checked, and the errors are the localized ones of
 //! `errors:attachment.*`. A locked note refuses every write through [`writable_note`]; the sync
 //! of the new file is Step 18's.
@@ -29,6 +29,7 @@ use std::time::Duration;
 use memry_core::api::errors::StorageError;
 use memry_core::api::vault::Vault;
 use serde::Serialize;
+use unicode_segmentation::UnicodeSegmentation;
 
 use crate::session::OpenVault;
 use crate::shell::file_open::{Resolution, is_reserved_device_name, resolve_under_root};
@@ -36,7 +37,7 @@ use crate::shell::local_scheme::{STORED_PREFIX_LEN, has_stored_prefix};
 use crate::vault::embeds::memry_file_url;
 use crate::vault::fs_atomic::{BeforeCommit, RETRY_DELAYS_MS, WriteError, atomic_create_checked};
 use crate::vault::layout::ATTACHMENTS_DIR;
-use crate::vault::paths::{is_js_space, sanitize_filename};
+use crate::vault::paths::{is_js_space, normalize_filename};
 
 mod actions;
 mod delete;
@@ -86,6 +87,7 @@ const HTML_EXTENSIONS: [&str; 2] = ["html", "htm"];
 
 /// The longest stored name, in bytes; every common file system takes 255.
 pub const MAX_STORED_NAME_BYTES: usize = 200;
+const MAX_STEM_BYTES: usize = 150;
 
 /// The largest file one raw request body carries. A larger file, up to [`MAX_FILE_SIZE`], comes
 /// in [`CHUNK_BYTES`] parts through [`Uploads`].
@@ -227,7 +229,11 @@ pub fn display_name_for_stored(filename: &str) -> &str {
 
 /// Characters that reorder or hide text where a name is shown (`evil\u{202E}fdp.png` shows as
 /// `evilgnp.pdf`): the bidi marks, embeddings, overrides and isolates, and the zero-width ones.
-fn is_invisible_format(c: char) -> bool {
+fn is_invisible_format(c: char, cluster: &str) -> bool {
+    // A joiner inside a single emoji cluster is part of its visible glyph.
+    if c == '\u{200d}' && !cluster.starts_with(c) && !cluster.ends_with(c) {
+        return false;
+    }
     matches!(
         c,
         '\u{061C}' | '\u{180E}' | '\u{200B}'..='\u{200F}' | '\u{202A}'..='\u{202E}'
@@ -325,47 +331,48 @@ pub fn stored_name(prefix: &str, file_name: &str) -> String {
     let base = base_name(file_name);
     let ext = extension(base);
     let stem = &base[..base.len() - ext.len() - usize::from(!ext.is_empty())];
-    fit_name(&format!("{prefix}-"), stem, ext)
+    fit_name(&format!("{prefix}-"), stem, ext, "")
 }
 
-/// `<lead><stem><.ext>` with the stem [`stored_stem`]'s, cut at a character boundary so the
-/// whole stays within [`MAX_STORED_NAME_BYTES`].
-fn fit_name(lead: &str, stem: &str, ext: &str) -> String {
+/// The stem cap applies only to new names. Prefix, suffix and extension share the full budget.
+fn fit_name(lead: &str, stem: &str, ext: &str, suffix: &str) -> String {
+    let dot = if ext.is_empty() { "" } else { "." };
+    let budget = MAX_STORED_NAME_BYTES
+        .saturating_sub(lead.len() + suffix.len() + dot.len() + ext.len())
+        .min(MAX_STEM_BYTES);
     let name = stored_stem(stem);
-    let dot_ext = if ext.is_empty() {
-        String::new()
-    } else {
-        format!(".{ext}")
-    };
-    let budget = MAX_STORED_NAME_BYTES.saturating_sub(lead.len() + dot_ext.len());
-    let mut end = name.len().min(budget);
-    while !name.is_char_boundary(end) {
-        end -= 1;
-    }
-    format!("{lead}{}{dot_ext}", &name[..end])
+    let end = name
+        .grapheme_indices(true)
+        .find(|(start, cluster)| start + cluster.len() > budget)
+        .map_or(name.len(), |(start, _)| start);
+    let trimmed = name[..end].trim_matches('-');
+    let kept = if trimmed.is_empty() { "file" } else { trimmed };
+    format!("{lead}{kept}{suffix}{dot}{ext}")
 }
 
 /// The middle of a stored name: `sanitizeFilename`'s, with white space, parentheses and braces
 /// turned into `-` (they end a markdown link or a file block marker), bidi and zero-width
 /// characters, control characters too (Windows refuses them, and NUL ends a path everywhere;
-/// Electron kept them and failed the write), runs of `-` collapsed, one `-` trimmed from each
-/// end, `file` when nothing is left.
+/// Electron kept them and failed the write), runs of `-` collapsed.
 fn stored_stem(stem: &str) -> String {
     let mut dashed = String::new();
-    for c in sanitize_filename(stem).chars() {
-        let c = if is_js_space(c) || c.is_control() || is_invisible_format(c) || "(){}".contains(c)
-        {
-            '-'
-        } else {
-            c
-        };
-        if !(c == '-' && dashed.ends_with('-')) {
-            dashed.push(c);
+    for cluster in normalize_filename(stem).graphemes(true) {
+        for c in cluster.chars() {
+            let c = if is_js_space(c)
+                || c.is_control()
+                || is_invisible_format(c, cluster)
+                || "(){}".contains(c)
+            {
+                '-'
+            } else {
+                c
+            };
+            if !(c == '-' && dashed.ends_with('-')) {
+                dashed.push(c);
+            }
         }
     }
-    let trimmed = dashed.strip_prefix('-').unwrap_or(&dashed);
-    let name = trimmed.strip_suffix('-').unwrap_or(trimmed);
-    if name.is_empty() { "file" } else { name }.to_owned()
+    dashed
 }
 
 /// `path.posix.relative(dirname(note_path), target)`: how a note at `note_path` names `target`,

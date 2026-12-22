@@ -89,6 +89,13 @@ const MAX_FILENAME_UTF16: usize = 200;
 /// One difference from JavaScript: `slice(0, 200)` can leave half of a surrogate pair at the
 /// end, which no file name can hold, so the half is dropped here.
 pub fn sanitize_filename(filename: &str) -> String {
+    let mut name = normalize_filename(filename);
+    name.truncate(truncate_utf16(&name, MAX_FILENAME_UTF16).len());
+    name
+}
+
+/// Attachments collapse separators before applying their own grapheme-safe byte limit.
+pub(crate) fn normalize_filename(filename: &str) -> String {
     let forbidden = |c: char| {
         matches!(
             c,
@@ -115,7 +122,7 @@ pub fn sanitize_filename(filename: &str) -> String {
     if sanitized.is_empty() {
         return "untitled".to_owned();
     }
-    truncate_utf16(sanitized, MAX_FILENAME_UTF16).to_owned()
+    sanitized.to_owned()
 }
 
 /// The longest prefix of `text` of at most `max` UTF-16 units, cut between characters.
