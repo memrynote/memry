@@ -214,11 +214,7 @@ struct SlashMenuConvertTests {
         withExtendedLifetime(core) {}
     }
 
-    @Test(arguments: [false, true])
-    func taskCommandLinksTheLineEvenWithAutomaticConversionOff(startsEmpty: Bool) async throws {
-        let title = "Book tickets"
-        let prefix = startsEmpty ? "" : "\(title) "
-        let core = try await onCore("paragraph", prefix + "/task")
+    private func taskActions(_ core: OnCore) throws -> NoteTaskActions {
         _ = try core.vault.project()
         try core.vault.vault.settings(store: TaskTestKeychain())
             .set(path: "editor.convertChecklistsToTasks", json: "false")
@@ -229,6 +225,73 @@ struct SlashMenuConvertTests {
         let bridge = NoteTaskBridge.note(tasks: actions, editor: core.model, router: nil) {}
         core.session.convertChecklist = bridge.convert
         core.session.convertTypedChecklist = bridge.convertTyped
+        core.session.applyTaskCommand = bridge.applyTaskCommand
+        core.session.replayTaskCommand = bridge.replayTaskCommand
+        return actions
+    }
+
+    private func choose(_ id: String, query: String, prefix: String, in core: OnCore) throws {
+        let field = core.field
+        core.session.focusChanged(to: field)
+        field.textView.text = prefix
+        field.textView.selectedRange = NSRange(location: (prefix as NSString).length, length: 0)
+        field.typeKeys("/" + query)
+        core.session.choose(try #require(core.session.suggestions.first { $0.id == "slash:" + id }))
+    }
+
+    @Test func staleTaskCommandDoesNotReplaceTheTaskAnotherPaneCreated() async throws {
+        let core = try await onCore("paragraph", "Milk")
+        _ = try taskActions(core)
+        let writer = try core.vault.vault.notesWriter(store: TaskTestKeychain())
+        _ = try writer.editBlock(noteId: core.noteId, edit: .turnInto(blockId: core.blockId, kind: "checkListItem"))
+        let id = try #require(try core.vault.tasks.convertChecklistItem(
+            noteId: core.noteId, blockId: core.blockId, localNow: "2026-01-01T12:00:00"
+        ))
+        let original = try await core.reader.blocks(id: core.noteId)
+        try choose("task", query: "task", prefix: "Milk ", in: core)
+        await core.settle()
+        #expect(try await core.reader.blocks(id: core.noteId) == original)
+        #expect(try core.vault.tasks.get(id: id)?.sourceNoteId == core.noteId)
+        #expect(try core.vault.tasks.all().count == 1)
+    }
+
+    @Test func failedTaskCommandLeavesTheSavedLineIntact() async throws {
+        let core = try await onCore("paragraph", "Milk")
+        let actions = try taskActions(core)
+        let original = try await core.reader.blocks(id: core.noteId)
+        try choose("task", query: "task", prefix: String(repeating: "a", count: 4096) + " ", in: core)
+        await core.settle()
+        #expect(actions.failure != nil)
+        #expect(try await core.reader.blocks(id: core.noteId) == original)
+        #expect(try core.vault.tasks.all().isEmpty)
+    }
+
+    @Test(arguments: [false, true])
+    func abandonedTaskDraftDoesNotConvertTheSameBlockAfterCheck(undo: Bool) async throws {
+        let core = try await onCore("paragraph", "")
+        _ = try taskActions(core)
+        try choose("task", query: "task", prefix: "", in: core)
+        await core.settle()
+        #expect(try await core.line() == "checkListItem ")
+        if undo {
+            core.session.undo()
+            await core.settle()
+            #expect(try await core.line() == "paragraph ")
+        }
+        try choose("check_list", query: "check", prefix: "", in: core)
+        await core.settle()
+        core.field.typeKeys("Milk")
+        core.field.textViewDidEndEditing(core.field.textView)
+        await core.settle()
+        #expect(try await core.line() == "checkListItem Milk")
+    }
+
+    @Test(arguments: [false, true])
+    func taskCommandLinksTheLineEvenWithAutomaticConversionOff(startsEmpty: Bool) async throws {
+        let title = "Book tickets"
+        let prefix = startsEmpty ? "" : "\(title) "
+        let core = try await onCore("paragraph", prefix + "/task")
+        let actions = try taskActions(core)
 
         let field = core.field
         field.textView.text = prefix
@@ -253,6 +316,18 @@ struct SlashMenuConvertTests {
         #expect(task.sourceNoteId == core.noteId)
         #expect(task.linkedNoteIds == [core.noteId])
         #expect(actions.failure == nil)
+
+        core.session.undo()
+        await core.settle()
+        #expect(try await core.line() == (startsEmpty ? "checkListItem " : "paragraph ") + title)
+        #expect(try core.vault.tasks.get(id: id) == nil)
+
+        core.session.redo()
+        await core.settle()
+        let restored = try #require(try await core.reader.blocks(id: core.noteId)?.first { $0.id == core.blockId })
+        #expect(restored.kind == "taskBlock")
+        #expect(restored.props.first { $0.name == "taskId" }?.value == id)
+        #expect(try core.vault.tasks.get(id: id)?.linkedNoteIds == [core.noteId])
     }
 
     @Test func aRowOnAnEmptyLineStillTurnsIt() async throws {

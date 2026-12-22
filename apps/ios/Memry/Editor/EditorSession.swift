@@ -76,9 +76,11 @@ final class EditorSession {
     /// desktop's editor does (`textViewDidEndEditing`). `nil` on a page that
     /// cannot write tasks.
     @ObservationIgnored var convertTypedChecklist: ((String) async -> Void)?
-    /// Turns a checklist item into a task when the user asks: Convert to
-    /// task, or `/task`. `nil` on a page that cannot write tasks.
+    /// The checklist context menu's Convert to task action.
     @ObservationIgnored var convertChecklist: ((String) async -> Void)?
+    @ObservationIgnored var applyTaskCommand: ((Block, String) async -> NoteTaskCommand?)?
+    @ObservationIgnored var replayTaskCommand: ((NoteTaskCommand, Bool) async -> NoteTaskCommand?)?
+    @ObservationIgnored var pendingTaskCommands: Set<String> = []
     /// Lines `/task` made with nothing typed on them yet. The text the user
     /// types and leaves there becomes the task, whatever
     /// `convertChecklistsToTasks` says, as desktop's draft task line does.
@@ -824,6 +826,7 @@ final class EditorSession {
         drawing: ((Int) -> Int) -> Void = { _ in },
         inserting nodes: (@MainActor (NoteEditorViewModel) async -> [EditorUndoStep.PlacedNode])? = nil
     ) -> (Int) -> Int {
+        guard !pendingTaskCommands.contains(field.blockId) else { return { $0 } }
         // Keys held for a Return's new block commit here instead (Tab, ⌘B,
         // leaving the app): moved on later, they would leave undo steps that
         // write them twice.
@@ -960,6 +963,7 @@ final class EditorSession {
     }
 
     func turn(_ model: NoteEditorViewModel, _ blockId: String, into block: InsertableBlock) async {
+        taskDrafts.remove(blockId)
         let previous = focusedKind ?? "paragraph"
         history.record(await model.turnIntoStep(blockId, into: block, from: previous))
         focusedKind = block.kind
@@ -1799,7 +1803,8 @@ final class EditorSession {
     func undo() {
         // An IME composition keeps its text: a replay's reload would cancel
         // it (#4659). The undo waits for the composition to end.
-        guard !composing else { return }
+        guard !composing, pendingTaskCommands.isEmpty else { return }
+        taskDrafts.removeAll()
         if let field, let typing = pendingTyping, typing.canUndo {
             if !typing.canRedo { undoneTyping = (field.blockId, field.textView.text) }
             typing.undo()
@@ -1818,21 +1823,33 @@ final class EditorSession {
         // off: the core ends as the block was drawn before the typing, and
         // SwiftUI may not update a row whose block did not change, so the
         // replay redraws the text view itself (`redrawing`).
-        replay(redrawing: typingChanged ? field : nil) { history in
+        replay(redrawing: typingChanged ? field : nil) { [weak self] history in
             if let kept { history.keepRedo(kept) }
+            if let command = history.undoable.last?.taskCommand {
+                return { _ in
+                    guard let next = await self?.replayTaskCommand?(command, true) else { return }
+                    _ = history.popUndo(replayed: .task(next))
+                }
+            }
             guard let step = history.popUndo() else { return nil }
             return { model in await model.undo(step) }
         }
     }
 
     func redo() {
-        guard !composing else { return }
+        guard !composing, pendingTaskCommands.isEmpty else { return }
         if let typing = pendingTyping, typing.canRedo {
             typing.redo()
             return
         }
         guard canRedo else { return }
         replay { [weak self] history in
+            if let command = history.redoable.last?.taskCommand {
+                return { _ in
+                    guard let next = await self?.replayTaskCommand?(command, false) else { return }
+                    _ = history.popRedo(replayed: .task(next))
+                }
+            }
             guard let step = history.popRedo() else { return nil }
             return { model in
                 await model.redo(step)
@@ -1879,6 +1896,41 @@ final class EditorSession {
             await work(model)
             await self.didChange()
         }
+    }
+
+    func applyTaskCommand(to field: BlockField, text: String) {
+        let id = field.blockId
+        guard let applyTaskCommand, pendingTaskCommands.insert(id).inserted else { return }
+        let expected = field.block
+        closeMenu()
+        // Do not commit the slash text or let this row continue editing while
+        // the core decides whether the row is still the one the menu saw.
+        let wasEditing = field.textView.isFirstResponder
+        let refocusOnFailure = wasEditing || taskDrafts.contains(id)
+        if wasEditing { field.textView.resignFirstResponder() }
+        let generation = enqueue { [self] in
+            let step = await applyTaskCommand(expected, text)
+            pendingTaskCommands.remove(id)
+            guard let step else {
+                if refocusOnFailure { pendingFocus = id }
+                return
+            }
+            unlanded[id] = nil
+            field.dirty = false
+            field.typed = false
+            history.record(.task(step))
+            if step.task == nil {
+                if field.block == expected { field.receive(step.after, generation: field.written) }
+                field.render()
+                taskDrafts.insert(id)
+                pendingFocus = id
+            } else {
+                taskDrafts.remove(id)
+            }
+            await didChange()
+            caughtUp(id)
+        }
+        field.written = generation
     }
 
     /// Converts a checklist item, after any typing still in its row lands,

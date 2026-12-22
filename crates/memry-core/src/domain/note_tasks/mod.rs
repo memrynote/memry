@@ -41,6 +41,7 @@ pub use write::{
     TaskLineRemoval, convert_checklist_to_task, remove_task_lines, rewire_task_parents,
     set_task_checked,
 };
+pub(crate) use write::{write_body, write_task_line};
 
 /// The block type desktop's editor stores a task as.
 pub const TASK_BLOCK: &str = "taskBlock";
@@ -187,7 +188,24 @@ pub fn conversion_candidates(blocks: &[Block]) -> Vec<ChecklistConversion> {
 
 fn conversion_at(tree: &Tree<'_>, index: usize) -> Option<ChecklistConversion> {
     let block = tree.blocks.get(index)?;
-    if block.kind != CHECK_LIST_ITEM || prop(block, "canceled").as_deref() == Some("true") {
+    if block.kind != CHECK_LIST_ITEM {
+        return None;
+    }
+    command_conversion_at(tree, index)
+}
+
+pub(crate) fn carries_task_link(block: &Block) -> bool {
+    recognise(block).is_some()
+        || (block.kind == CHECK_LIST_ITEM && mentions_task_suffix(&typed_text(block)))
+}
+
+pub(crate) fn command_conversion(blocks: &[Block], index: usize) -> Option<ChecklistConversion> {
+    command_conversion_at(&Tree::of(blocks), index)
+}
+
+fn command_conversion_at(tree: &Tree<'_>, index: usize) -> Option<ChecklistConversion> {
+    let block = tree.blocks.get(index)?;
+    if prop(block, "canceled").as_deref() == Some("true") {
         return None;
     }
     let text = typed_text(block);

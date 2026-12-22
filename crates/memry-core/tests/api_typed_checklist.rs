@@ -22,7 +22,7 @@ struct Fixture {
     store: Arc<dyn SecureStore>,
     tasks: Arc<Tasks>,
     note: String,
-    _dir: tempfile::TempDir,
+    dir: tempfile::TempDir,
 }
 
 fn fixture() -> Fixture {
@@ -45,7 +45,7 @@ fn fixture() -> Fixture {
         store,
         tasks,
         note,
-        _dir: dir,
+        dir,
     }
 }
 
@@ -87,15 +87,18 @@ impl Fixture {
     }
 
     fn kind(&self, block: &str) -> String {
+        self.block(block).kind
+    }
+
+    fn block(&self, id: &str) -> memry_core::crdt::blocks::Block {
         self.vault
             .notes()
             .blocks(self.note.clone())
             .expect("the blocks")
             .expect("the note")
             .into_iter()
-            .find(|candidate| candidate.id.as_deref() == Some(block))
+            .find(|candidate| candidate.id.as_deref() == Some(id))
             .expect("the block")
-            .kind
     }
 }
 
@@ -211,4 +214,89 @@ fn a_failed_checklist_conversion_leaves_no_unlinked_task() {
     assert!(result.is_err());
     assert_eq!(fixture.kind("c1"), "checkListItem");
     assert!(fixture.tasks.all().expect("read tasks").is_empty());
+}
+
+#[test]
+fn task_command_rolls_back_task_and_note_when_the_body_outbox_write_fails() {
+    let fixture = fixture();
+    fixture.checklist("c1", None, "Pack");
+    let before = fixture.block("c1");
+    let conn = rusqlite::Connection::open(fixture.dir.path().join("data.db")).unwrap();
+    let outbox_size = || {
+        conn.query_row("SELECT count(*) FROM outbox", [], |row| {
+            row.get::<_, i64>(0)
+        })
+        .unwrap()
+    };
+    let queued_before = outbox_size();
+    conn.execute_batch(
+        "CREATE TRIGGER refuse_body_outbox BEFORE INSERT ON outbox
+         WHEN NEW.op = 'crdt-update'
+         BEGIN SELECT RAISE(ABORT, 'body outbox write refused'); END;",
+    )
+    .unwrap();
+
+    let result = fixture.tasks.apply_note_task_command(
+        fixture.note.clone(),
+        before.clone(),
+        "Pack a coat".into(),
+        NOW.into(),
+    );
+
+    assert!(
+        result
+            .unwrap_err()
+            .to_string()
+            .contains("body outbox write refused")
+    );
+    assert_eq!(fixture.block("c1"), before);
+    assert!(fixture.tasks.all().unwrap().is_empty());
+    assert_eq!(outbox_size(), queued_before);
+
+    conn.execute_batch("DROP TRIGGER refuse_body_outbox")
+        .unwrap();
+    assert!(
+        fixture
+            .tasks
+            .apply_note_task_command(
+                fixture.note.clone(),
+                before,
+                "Pack a coat".into(),
+                NOW.into(),
+            )
+            .unwrap()
+            .is_some()
+    );
+}
+
+#[test]
+fn undo_does_not_delete_a_task_that_was_edited_after_conversion() {
+    let fixture = fixture();
+    fixture.checklist("c1", None, "Pack");
+    let command = fixture
+        .tasks
+        .apply_note_task_command(
+            fixture.note.clone(),
+            fixture.block("c1"),
+            "Pack".into(),
+            NOW.into(),
+        )
+        .unwrap()
+        .unwrap();
+    let id = command.task.as_ref().unwrap().id.clone();
+    fixture.tasks.set_priority(id.clone(), 2).unwrap();
+    let linked = fixture.block("c1");
+
+    assert!(
+        fixture
+            .tasks
+            .replay_note_task_command(fixture.note.clone(), command, true)
+            .unwrap()
+            .is_none()
+    );
+
+    assert_eq!(fixture.block("c1"), linked);
+    let task = fixture.tasks.get(id).unwrap().unwrap();
+    assert_eq!(task.priority, 2);
+    assert_eq!(task.source_note_id.as_deref(), Some(fixture.note.as_str()));
 }

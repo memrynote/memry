@@ -298,7 +298,7 @@ extension EditorSession {
 
     /// The Task row needs a page that can write tasks.
     private func offers(_ row: BlockCatalog.Row) -> Bool {
-        row.action != .task || convertChecklist != nil
+        row.action != .task || applyTaskCommand != nil
     }
 
     /// The `+` grid's rows. A code block holds plain text on desktop, so
@@ -336,6 +336,10 @@ extension EditorSession {
                   CharacterSet.whitespaces.contains(unit) {
                 cut = NSRange(location: cut.location - 1, length: cut.length + 1)
             }
+        }
+        if row.action == .task, turnsLine {
+            applyTaskCommand(to: field, text: (textView.text as NSString).replacingCharacters(in: cut, with: ""))
+            return
         }
         textView.textStorage.replaceCharacters(in: cut, with: "")
         textView.selectedRange = NSRange(location: cut.location, length: 0)
@@ -381,7 +385,7 @@ extension EditorSession {
         case let .columns(count):
             insertColumns(field, count: count)
         case .task:
-            insertTask(field, turnsLine: turnsLine)
+            insertTask(field)
         case .date:
             break
         }
@@ -475,31 +479,19 @@ extension EditorSession {
         }
     }
 
-    /// Desktop’s `/task`: turn the line into a task once it has text.
-    /// A `+` grid pick on a line with text instead inserts a draft after it.
-    private func insertTask(_ field: BlockField, turnsLine: Bool) {
+    /// A grid pick on a line with text inserts a draft after it.
+    private func insertTask(_ field: BlockField) {
+        let text = field.textView.text ?? ""
+        if field.block.kind != "codeBlock", BlockActionTarget.textKinds.contains(field.block.kind),
+           text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            applyTaskCommand(to: field, text: text)
+            return
+        }
         let blockId = field.blockId
-        let text = field.textView.text.trimmingCharacters(in: .whitespacesAndNewlines)
-        let turns = BlockActionTarget.textKinds.contains(field.block.kind) && (text.isEmpty || turnsLine)
-        let previous = field.block.kind
         commit(field) { [weak self] in
-            guard let self, let model = self.model else { return }
-            let lineId: String
-            if turns {
-                if previous != "checkListItem" {
-                    await model.turnInto(blockId, kind: "checkListItem")
-                    self.history.record(.turnInto(blockId: blockId, from: previous, to: "checkListItem"))
-                }
-                lineId = blockId
-            } else {
-                guard let newId = await model.insert("checkListItem", after: blockId) else { return }
-                self.history.record(.insert(blockId: newId, after: blockId, kind: "checkListItem", text: ""))
-                lineId = newId
-            }
-            if turns, !text.isEmpty {
-                await self.convertCommittedChecklist(lineId)
-                return
-            }
+            guard let self, let model = self.model,
+                  let lineId = await model.insert("checkListItem", after: blockId) else { return }
+            self.history.record(.insert(blockId: lineId, after: blockId, kind: "checkListItem", text: ""))
             self.taskDrafts.insert(lineId)
             self.pendingFocus = lineId
         }

@@ -8,7 +8,7 @@
 use crate::api::errors::StorageError;
 use crate::api::task_records::RepeatRule;
 use crate::api::tasks::Tasks;
-use crate::api::tasks_write::{after, now_ms};
+use crate::api::tasks_write::now_ms;
 use crate::domain::calendar::{CivilDate, LocalDateTime};
 use crate::domain::note_tasks;
 use crate::domain::notes::failed;
@@ -21,10 +21,9 @@ use crate::domain::settings;
 use crate::domain::task_activity::{self, ActivityQuery};
 use crate::domain::task_parse::{completion, natural_date, quick_add};
 use crate::domain::task_records;
-use crate::domain::tasks::{self, NewTask, TaskDetails, TaskPatch, TaskWrite};
 use crate::storage::nested_tx;
 
-fn local(now: &str) -> Result<LocalDateTime, StorageError> {
+pub(super) fn local(now: &str) -> Result<LocalDateTime, StorageError> {
     LocalDateTime::parse(now).ok_or_else(|| StorageError::Invalid {
         what: format!("`{now}` is not a local YYYY-MM-DDTHH:MM:SS instant"),
     })
@@ -520,62 +519,13 @@ impl Tasks {
             let Some(candidate) = candidate else {
                 return Ok(None);
             };
-            let parent_project = match &candidate.parent_task_id {
-                Some(parent) => task_records::get(&tx, parent)?.map(|task| task.project_id),
-                None => None,
-            };
-            let Some(project_id) =
-                note_tasks::resolve_note_task_project(&note_tasks::NoteTaskProjectInput {
-                    parent_task_project_id: parent_project.as_deref(),
-                    quick_add_project_id: None,
-                    note_project_ids: &note_tasks::note_project_ids(&tx, &note_id)?,
-                    settings_default_project_id: crate::domain::task_settings::read(&tx)?
-                        .default_project_id
-                        .as_deref(),
-                    projects: &projects::list(&tx, false)?,
-                })
+            let now = now_ms();
+            let Some(task_id) = crate::api::note_task_commands::create_task(
+                &tx, &note_id, &candidate, &local_now, &device, now,
+            )?
             else {
                 return Ok(None);
             };
-
-            TaskPatch {
-                title: Some(candidate.text.clone()),
-                ..TaskPatch::default()
-            }
-            .validate()?;
-            let now = now_ms();
-            let task_id = tasks::new_task_id();
-            tasks::create_detailed(
-                &tx,
-                &NewTask {
-                    id: &task_id,
-                    title: &candidate.text,
-                    project_id: &project_id,
-                    due_date: None,
-                    due_time: None,
-                    priority: 0,
-                    repeat_config: None,
-                    tags: &[],
-                },
-                &TaskDetails {
-                    parent_id: candidate.parent_task_id.as_deref(),
-                    linked_note_ids: std::slice::from_ref(&note_id),
-                    source_note_id: Some(&note_id),
-                    ..TaskDetails::default()
-                },
-                &device,
-                now,
-            )?
-            .acknowledge();
-            let created = TaskWrite {
-                created: vec![task_id.clone()],
-                ..TaskWrite::default()
-            };
-            after(&tx, &created, &Default::default(), &device, now);
-            if candidate.checked {
-                let done = tasks::complete(&tx, &task_id, local(&local_now)?, &device, now)?;
-                after(&tx, &done.write, &Default::default(), &device, now);
-            }
             if note_tasks::convert_checklist_to_task(
                 &tx, &note_id, &block_id, &task_id, &device, now,
             )
