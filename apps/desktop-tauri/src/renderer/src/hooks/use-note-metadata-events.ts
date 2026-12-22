@@ -16,6 +16,7 @@ import {
   onFolderConfigUpdated,
   onNoteCreated,
   onNoteDeleted,
+  onNoteEventsDropped,
   onNoteMoved,
   onNoteRenamed,
   onTagsChanged
@@ -38,7 +39,8 @@ const folderTriggers: RefreshTriggers = (request) =>
       (live) => onNoteDeleted(bySource(request), live),
       (live) => onNoteMoved(() => request(true), live),
       (live) => onNoteRenamed(() => request(true), live),
-      (live) => onFolderConfigUpdated(() => request(true), live)
+      (live) => onFolderConfigUpdated(() => request(true), live),
+      (live) => onNoteEventsDropped(() => request(true), live)
     ],
     () => request(true)
   )

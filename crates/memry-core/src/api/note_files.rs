@@ -17,6 +17,7 @@ use rusqlite::Connection;
 use serde_json::{Map, Value};
 
 use crate::api::errors::StorageError;
+use crate::domain::folder_disk_seen;
 use crate::domain::inbox::queries::FiledVoice;
 use crate::domain::note_files::{self, FiledTextFile, NoteFile, NoteFileStat, StampMark};
 use crate::domain::note_list::{self, ListedNote, NoteListPage, NoteListQuery};
@@ -553,5 +554,38 @@ impl NoteFiles {
     pub fn gone_notes(&self, ids: Vec<String>) -> Result<Vec<String>, StorageError> {
         self.db
             .read_blocking(move |conn| note_files::gone_notes(conn, &ids))
+    }
+
+    /// Marks `paths` (and each non-empty ancestor segment) as observed on disk on this device.
+    /// Returns `true` when at least one new receipt was inserted.
+    pub fn mark_folders_on_disk(&self, paths: &[String]) -> Result<bool, StorageError> {
+        let paths = paths.to_vec();
+        self.db.call_blocking(move |conn| {
+            let missing = folder_disk_seen::unseen_paths(conn, &paths)?;
+            if missing.is_empty() {
+                return Ok(false);
+            }
+            folder_disk_seen::mark_seen(conn, &missing)?;
+            Ok(true)
+        })
+    }
+
+    /// Removes `path` and every descendant receipt from `folder_disk_seen`.
+    pub fn unmark_folder_tree_on_disk(&self, path: &str) -> Result<(), StorageError> {
+        let path = path.to_owned();
+        self.db
+            .call_blocking(move |conn| folder_disk_seen::unmark_tree(conn, &path))
+    }
+
+    /// Removes each exact path in `paths` from `folder_disk_seen`.
+    pub fn unmark_folders_on_disk(&self, paths: &[String]) -> Result<(), StorageError> {
+        let paths = paths.to_vec();
+        self.db
+            .call_blocking(move |conn| folder_disk_seen::unmark_paths(conn, &paths))
+    }
+
+    /// Lists every folder path observed on disk on this device, sorted ascending.
+    pub fn list_folders_on_disk(&self) -> Result<Vec<String>, StorageError> {
+        self.db.read_blocking(folder_disk_seen::list_seen)
     }
 }

@@ -344,6 +344,11 @@ pub const DATA_MIGRATIONS: &[Migration] = &[
         name: "note_previews",
         sql: include_str!("migrations/data/0058_note_previews.sql"),
     },
+    Migration {
+        version: 59,
+        name: "folder_disk_seen",
+        sql: include_str!("migrations/data/0059_folder_disk_seen.sql"),
+    },
 ];
 
 /// `index.db`: the rebuildable search and link index.
@@ -556,6 +561,8 @@ mod concurrent_open_tests;
 mod desktop_record_types_tests;
 #[cfg(test)]
 mod file_text_tests;
+#[cfg(test)]
+mod folder_disk_seen_tests;
 #[cfg(test)]
 mod ios_history_tests;
 mod legacy_numbering;

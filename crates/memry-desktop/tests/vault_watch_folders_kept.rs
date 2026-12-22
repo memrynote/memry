@@ -230,18 +230,33 @@ fn a_folder_its_pulled_delete_kept_for_a_note_gets_no_record_when_found() {
 }
 
 impl NoteIdentity for LogsFolders {
-    fn folder_gone(&self, ctx: &IdentityCtx<'_>, path: &str) -> Result<(), IdentityError> {
+    fn folder_gone(&self, ctx: &IdentityCtx<'_>, path: &str) -> Result<bool, IdentityError> {
         let answer = self.inner.folder_gone(ctx, path);
         let entry = ("gone", path.to_owned(), answer.is_ok());
         self.answers.lock().unwrap().push(entry);
         answer
     }
 
-    fn folder_found(&self, ctx: &IdentityCtx<'_>, path: &str) -> Result<(), IdentityError> {
+    fn folder_found(&self, ctx: &IdentityCtx<'_>, path: &str) -> Result<bool, IdentityError> {
         let answer = self.inner.folder_found(ctx, path);
         let entry = ("found", path.to_owned(), answer.is_ok());
         self.answers.lock().unwrap().push(entry);
         answer
+    }
+
+    fn reconcile_folders(
+        &self,
+        ctx: &IdentityCtx<'_>,
+        removals_withheld: bool,
+    ) -> Result<Vec<String>, IdentityError> {
+        self.inner.reconcile_folders(ctx, removals_withheld)
+    }
+
+    fn refresh_observed_folders(
+        &self,
+        ctx: &IdentityCtx<'_>,
+    ) -> Result<Vec<String>, IdentityError> {
+        self.inner.refresh_observed_folders(ctx)
     }
 
     fn leaves_vault(&self, ctx: &IdentityCtx<'_>) -> bool {

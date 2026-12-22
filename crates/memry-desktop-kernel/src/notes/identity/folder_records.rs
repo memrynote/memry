@@ -10,7 +10,7 @@
 //!
 //! Only folders the tree lists ([`tree_filter`]: not the journal folder unless the sidebar shows
 //! it, `attachments`, `canvases`, excluded roots, hidden names) have records, the set the open's
-//! backfill records. Nothing is written while an app folder move is unfinished, since its
+//! backfill records. Nothing is written while an app folder move or delete is unfinished, since its
 //! records name the old path while the disk has the new one. Nor while the vault is an Electron
 //! vault whose notes were not imported ([`awaits_import`]).
 //!
@@ -53,44 +53,72 @@ use crate::vault::watch::gone::is_gone_from_disk;
 const MAX_FOUND: usize = 10_000;
 
 impl NotesIdentity {
+    pub(super) fn seed_seen_dirs_from_disk(&self, root: &Path) {
+        let shown = tree_filter(root);
+        let dirs = match directories(root) {
+            Ok(dirs) => dirs
+                .into_iter()
+                .filter(|dir| listed(&shown, dir))
+                .collect::<Vec<_>>(),
+            Err(_) => Vec::new(),
+        };
+        self.observed_dirs.replace(root, &dirs);
+    }
+
     /// The folder at `path` and each folder below it get a record, with the icon of their
-    /// `.folder.md`, when no record names them. A folder that has one is not walked: Windows
-    /// reports a parent on every change of a child, an autosave included.
+    /// `.folder.md`, when no record names them. A folder that has an exact record is not walked:
+    /// Windows reports a parent on every change of a child, an autosave included.
     pub(super) fn record_found_folders(
         &self,
         ctx: &IdentityCtx<'_>,
         path: &str,
-    ) -> Result<(), IdentityError> {
+    ) -> Result<bool, IdentityError> {
         let shown = tree_filter(ctx.root);
-        if !listed(&shown, path) {
-            return Ok(());
+        if !listed(&shown, path)
+            || !fs::symlink_metadata(on_disk(ctx.root, path)).is_ok_and(|meta| meta.is_dir())
+        {
+            return Ok(false);
         }
         let recorded = Recorded::read(ctx.root, ctx.vault)?;
         if recorded.names(path) {
-            return Ok(());
+            if !self.observed_dirs.needs_record(ctx.root, path) {
+                return Ok(false);
+            }
+            let _ = self.mark_found_on_disk_if_allowed(ctx, &[path.to_owned()])?;
+            let observed = self.observed_dirs.record(ctx.root, path);
+            return Ok(observed.inserted || observed.pruned_folded_twin);
         }
-        let missing: Vec<String> = folders_from(ctx.root, path)
+        let found: Vec<String> = folders_from(ctx.root, path)
             .into_iter()
-            .filter(|folder| listed(&shown, folder) && !recorded.names(folder))
+            .filter(|folder| listed(&shown, folder))
             .collect();
-        if missing.is_empty() {
-            return Ok(());
+        if found.is_empty() {
+            return Ok(false);
         }
+        let missing: Vec<String> = found
+            .iter()
+            .filter(|folder| !recorded.names(folder))
+            .cloned()
+            .collect();
         let writer = self.writer(ctx)?;
         if awaits_import(ctx.root, &writer)? {
             tracing::info!(
                 scope = SCOPE,
                 "a found folder in an Electron vault whose notes were not imported gets no record"
             );
-            return Ok(());
+            return Ok(self.record_observed_dirs(ctx.root, &found));
         }
-        if !writer.pending_folder_moves()?.is_empty() {
+        if !writer.pending_folder_moves()?.is_empty()
+            || !writer.pending_folder_deletes()?.is_empty()
+        {
             tracing::info!(
                 scope = SCOPE,
-                "a found folder's record waits for an unfinished folder move"
+                "a found folder's record waits for an unfinished folder move or delete"
             );
-            return Ok(());
+            return Ok(self.record_observed_dirs(ctx.root, &found));
         }
+        let _ = ctx.vault.note_files().mark_folders_on_disk(&found)?;
+        let mut wrote_any = false;
         for folder in missing {
             if valid_path(&folder).is_err() {
                 tracing::warn!(
@@ -100,18 +128,45 @@ impl NotesIdentity {
                 continue;
             }
             let (icon, icon_color) = file_appearance(ctx.root, &folder);
-            if !writer.record_found_folder_with_color(
+            if writer.record_found_folder_with_color(
                 &folder,
                 icon.as_deref(),
                 icon_color.as_deref(),
             )? {
+                wrote_any = true;
+            } else {
                 tracing::info!(
                     scope = SCOPE,
                     "a found folder whose record was deleted gets no record"
                 );
             }
         }
-        Ok(())
+        let newly_seen = self.record_observed_dirs(ctx.root, &found);
+        Ok(wrote_any || newly_seen)
+    }
+
+    fn mark_found_on_disk_if_allowed(
+        &self,
+        ctx: &IdentityCtx<'_>,
+        paths: &[String],
+    ) -> Result<bool, IdentityError> {
+        let writer = self.writer(ctx)?;
+        if awaits_import(ctx.root, &writer)?
+            || !writer.pending_folder_moves()?.is_empty()
+            || !writer.pending_folder_deletes()?.is_empty()
+        {
+            return Ok(false);
+        }
+        Ok(ctx.vault.note_files().mark_folders_on_disk(paths)?)
+    }
+
+    fn record_observed_dirs(&self, root: &Path, folders: &[String]) -> bool {
+        let mut newly_seen = false;
+        for folder in folders {
+            let observed = self.observed_dirs.record(root, folder);
+            newly_seen |= observed.inserted || observed.pruned_folded_twin;
+        }
+        newly_seen
     }
 
     /// The folder records at `path` and below it, in any case or Unicode form, whose spelling no
@@ -122,9 +177,9 @@ impl NotesIdentity {
         &self,
         ctx: &IdentityCtx<'_>,
         path: &str,
-    ) -> Result<(), IdentityError> {
+    ) -> Result<bool, IdentityError> {
         if !listed(&tree_filter(ctx.root), path) || resolves(ctx.root, path) {
-            return Ok(());
+            return Ok(false);
         }
         let key = folded_key(path);
         let below = format!("{key}/");
@@ -136,7 +191,19 @@ impl NotesIdentity {
             })
             .collect();
         if gone.is_empty() {
-            return Ok(());
+            let writer = self.writer(ctx)?;
+            if writer.pending_folder_moves()?.is_empty()
+                && writer.pending_folder_deletes()?.is_empty()
+                && !ctx
+                    .vault
+                    .note_files()
+                    .list_paths()?
+                    .iter()
+                    .any(|(_, at)| within(at, path))
+            {
+                ctx.vault.note_files().unmark_folder_tree_on_disk(path)?;
+            }
+            return Ok(self.observed_dirs.remove_tree(ctx.root, path));
         }
         gone.sort();
         let mut tops: Vec<String> = Vec::new();
@@ -145,32 +212,51 @@ impl NotesIdentity {
                 tops.push(folder);
             }
         }
-        let files = ctx.vault.note_files().list_paths()?;
-        let held = |at: &str| within(at, path) || tops.iter().any(|top| within(at, top));
-        if files.iter().any(|(_, at)| held(at)) {
-            tracing::info!(
-                scope = SCOPE,
-                "a folder removed outside the app keeps its records for the notes kept in it"
-            );
-            return Ok(());
-        }
         let writer = self.writer(ctx)?;
-        if !writer.pending_folder_moves()?.is_empty() {
+        if !writer.pending_folder_moves()?.is_empty()
+            || !writer.pending_folder_deletes()?.is_empty()
+        {
             tracing::info!(
                 scope = SCOPE,
-                "a removed folder's records wait for an unfinished folder move"
+                "a removed folder's records wait for an unfinished folder move or delete"
             );
-            return Ok(());
+            return Ok(false);
         }
+        let files = ctx.vault.note_files().list_paths()?;
+        let mut deleted_any = false;
+        let mut kept_any = false;
         for top in tops {
-            if !writer.drop_gone_folder(&top)? {
+            let same_folded = folded_key(&top) == key;
+            let held = files
+                .iter()
+                .any(|(_, at)| within(at, &top) || (same_folded && within(at, path)));
+            if held {
+                kept_any = true;
+                tracing::info!(
+                    scope = SCOPE,
+                    "a folder removed outside the app keeps its records for the notes kept in it"
+                );
+                continue;
+            }
+            if writer.drop_gone_folder(&top)? {
+                deleted_any = true;
+                self.observed_dirs.remove_tree(ctx.root, &top);
+                if same_folded {
+                    self.observed_dirs.remove_tree(ctx.root, path);
+                }
+            } else {
+                kept_any = true;
                 tracing::info!(
                     scope = SCOPE,
                     "a folder removed outside the app keeps its records for a note the core holds in it"
                 );
             }
         }
-        Ok(())
+        if !kept_any && !files.iter().any(|(_, at)| within(at, path)) {
+            ctx.vault.note_files().unmark_folder_tree_on_disk(path)?;
+        }
+        let removed_observed = self.observed_dirs.remove_tree(ctx.root, path);
+        Ok(deleted_any || removed_observed)
     }
 }
 
@@ -181,8 +267,8 @@ const BACKFILL_CHUNK: usize = 200;
 /// `backfillFolderConfigs`: each folder the tree lists that no record names gets one, with the
 /// icon of its `.folder.md`, by the found-folder rules above: a folder deleted in any form, here
 /// or pulled, gets none (Electron kept no tombstone and wrote it again), nor does a name no record
-/// can hold, nor any folder while an app folder move is unfinished or the vault awaits its
-/// Electron import (`awaits_import`). The disk and the icons are read first. Then each
+/// can hold, nor any folder while an app folder move or delete is unfinished or the vault awaits
+/// its Electron import (`awaits_import`). The disk and the icons are read first. Then each
 /// [`BACKFILL_CHUNK`] folders take the rows' lane, where an app folder move or delete is over or
 /// not begun: the records are read again, a folder named or gone meanwhile is left, and the rest
 /// go to the core in one transaction ([`NotesWriter::record_found_folders`]), so the pass is
@@ -204,9 +290,37 @@ pub fn record_unrecorded_folders(
         return Ok(0);
     }
     let shown = tree_filter(root);
+    let listed_dirs: Vec<String> = directories(root)?
+        .into_iter()
+        .filter(|folder| listed(&shown, folder))
+        .collect();
+    let session = rows.session_for(&open.vault)?;
+    if !listed_dirs.is_empty() && !stopped() {
+        let _lane = rows.lane_owed(session, "the folder disk receipts' backfill", stopped)?;
+        if !writer.pending_folder_moves()?.is_empty()
+            || !writer.pending_folder_deletes()?.is_empty()
+        {
+            tracing::info!(
+                scope = SCOPE,
+                "the folder records' backfill waits for an unfinished folder move or delete"
+            );
+            return Ok(0);
+        }
+        let present_dirs: Vec<String> = listed_dirs
+            .iter()
+            .filter(|folder| {
+                fs::symlink_metadata(on_disk(root, folder)).is_ok_and(|meta| meta.is_dir())
+            })
+            .cloned()
+            .collect();
+        let _ = open
+            .vault
+            .note_files()
+            .mark_folders_on_disk(&present_dirs)?;
+    }
     let recorded = Recorded::read(root, &open.vault)?;
-    let (missing, unholdable): (Vec<String>, Vec<String>) = (directories(root)?.into_iter())
-        .filter(|folder| listed(&shown, folder) && !recorded.names(folder))
+    let (missing, unholdable): (Vec<String>, Vec<String>) = (listed_dirs.into_iter())
+        .filter(|folder| !recorded.names(folder))
         .partition(|folder| valid_path(folder).is_ok());
     if !unholdable.is_empty() {
         tracing::warn!(
@@ -224,17 +338,18 @@ pub fn record_unrecorded_folders(
             (folder, icon, icon_color)
         })
         .collect();
-    let session = rows.session_for(&open.vault)?;
     let (mut written, mut deleted) = (0, 0);
     for chunk in found.chunks(BACKFILL_CHUNK) {
         if stopped() {
             break;
         }
         let _lane = rows.lane_owed(session, "the folder records' backfill", stopped)?;
-        if !writer.pending_folder_moves()?.is_empty() {
+        if !writer.pending_folder_moves()?.is_empty()
+            || !writer.pending_folder_deletes()?.is_empty()
+        {
             tracing::info!(
                 scope = SCOPE,
-                "the folder records' backfill waits for an unfinished folder move"
+                "the folder records' backfill waits for an unfinished folder move or delete"
             );
             break;
         }
@@ -301,7 +416,7 @@ pub(crate) fn record_unrecorded_folders_at_open(
 /// the notes it holds. The import brings Electron's folders; the open after it records the rest.
 ///
 /// [`NoteIdentity::leaves_vault`]: crate::vault::consumer::identity::NoteIdentity::leaves_vault
-fn awaits_import(root: &Path, writer: &NotesWriter) -> Result<bool, StorageError> {
+pub(super) fn awaits_import(root: &Path, writer: &NotesWriter) -> Result<bool, StorageError> {
     Ok(electron_db_beside(root) && !writer.mints_beside_electron()?)
 }
 
@@ -333,18 +448,18 @@ impl<'a> Recorded<'a> {
 
 /// Whether something is at `rel` on disk, in the spelling given or one the volume folds to it.
 /// A path that cannot be looked at counts as there ([`is_gone_from_disk`]).
-fn resolves(root: &Path, rel: &str) -> bool {
+pub(super) fn resolves(root: &Path, rel: &str) -> bool {
     !is_gone_from_disk(&on_disk(root, rel))
 }
 
 /// Whether `path` is `root` or below it.
-fn within(path: &str, root: &str) -> bool {
+pub(super) fn within(path: &str, root: &str) -> bool {
     path.strip_prefix(root)
         .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
 }
 
 /// Whether the tree lists `folder`.
-fn listed(shown: &impl Fn(&str) -> bool, folder: &str) -> bool {
+pub(super) fn listed(shown: &impl Fn(&str) -> bool, folder: &str) -> bool {
     !folder.is_empty() && !folder.split('/').any(|name| name.starts_with('.')) && shown(folder)
 }
 

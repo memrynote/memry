@@ -257,7 +257,12 @@ impl Run {
             }
             return;
         }
-        let rescanned = matches!(event, VaultEvent::Rescanned { .. });
+        let rescanned = match &event {
+            VaultEvent::Rescanned {
+                removals_withheld, ..
+            } => Some(*removals_withheld),
+            _ => None,
+        };
         let path = match &event {
             VaultEvent::Added { path, .. }
             | VaultEvent::Changed { path, .. }
@@ -273,11 +278,13 @@ impl Run {
             Step::Retry(path) if folder => self.retries.schedule_folder(path, Instant::now()),
             step => self.settle(step, path.as_deref()),
         }
-        if rescanned {
+        if let Some(removals_withheld) = rescanned {
             self.resync.pass_ended(Instant::now());
             if self.walk_owed {
                 self.walk_owed = false;
-                self.walk();
+                self.walk(removals_withheld);
+            } else {
+                self.applier.refresh_observed_folders();
             }
         }
     }
@@ -373,11 +380,12 @@ impl Run {
     /// the files that got a new note, the ones whose read failed and the unsupported ones. One
     /// a close stops tells nothing, and so does one in a vault the identity leaves as it is (an
     /// Electron vault not imported yet).
-    fn walk(&mut self) {
+    fn walk(&mut self, removals_withheld: bool) {
         let theirs = self.applier.settle_crossings();
         let root = self.applier.root.clone();
         let walk = walk_vault_with(&root, &self.exclude, Limits::DEFAULT);
-        let complete = walk.truncated.is_none() && walk.too_deep == 0;
+        let walk_truncated = walk.truncated.is_some() || walk.too_deep > 0;
+        let complete = !walk_truncated;
         let collected = walk.unsupported.len();
         let mut scan = ScanActivity {
             unsupported: walk
@@ -447,6 +455,8 @@ impl Run {
         let stopped = || self.stopped();
         let lane = (self.applier.rows).lane_owed(self.applier.session, "the walk's end", &stopped);
         if let Ok(lane) = lane {
+            self.applier
+                .reconcile_folders_in_lane(&lane, removals_withheld || walk_truncated);
             lane.set_walked(self.walk_clean && self.retries.owes_no_file());
             lane.publish(Applied::Indexed { complete });
         }

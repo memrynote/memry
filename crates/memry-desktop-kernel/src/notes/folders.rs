@@ -404,6 +404,9 @@ impl NotesService {
             ErrorKind::AlreadyExists | ErrorKind::NotADirectory => NotesError::NameConflict,
             _ => error.into(),
         })?;
+        open.vault
+            .note_files()
+            .mark_folders_on_disk(std::slice::from_ref(&folder))?;
         let parent = folder.rsplit_once('/').map_or("", |(parent, _)| parent);
         open.vault.note_positions().place_at_top(&folder, parent)?;
         if valid_path(&folder).is_err() {
@@ -488,7 +491,13 @@ impl NotesService {
                     inherit,
                 );
             })?;
-            if folder.is_empty() || valid_path(&folder).is_err() {
+            if folder.is_empty() {
+                return Ok(());
+            }
+            open.vault
+                .note_files()
+                .mark_folders_on_disk(std::slice::from_ref(&folder))?;
+            if valid_path(&folder).is_err() {
                 return Ok(());
             }
             let next_color =

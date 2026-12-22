@@ -298,18 +298,40 @@ pub trait NoteIdentity: Send + Sync {
     /// The watcher saw the folder at `path` ([`crate::vault::watch::VaultEvent::FolderFound`]):
     /// it and the folders below it get a record when they have none (`handleDirAdd`). Called
     /// with the rows' lane held, so an app move or delete of the folder is over or not begun.
+    /// Returns `Ok(true)` when the visible folder tree changed and listeners should refresh.
     /// An `Err` retries the fact, so an implementation is idempotent.
-    fn folder_found(&self, _ctx: &IdentityCtx<'_>, _path: &str) -> Result<(), IdentityError> {
-        Ok(())
+    fn folder_found(&self, _ctx: &IdentityCtx<'_>, _path: &str) -> Result<bool, IdentityError> {
+        Ok(false)
     }
 
     /// The path `path`, no note's file, stayed gone
     /// ([`crate::vault::watch::VaultEvent::FolderGone`]): the folder records at it and below it
     /// are deleted, if it was a folder (`handleDirUnlink`). Called with the rows' lane held, after
-    /// the removals of the notes it held. An `Err` retries the fact, so an implementation is
-    /// idempotent.
-    fn folder_gone(&self, _ctx: &IdentityCtx<'_>, _path: &str) -> Result<(), IdentityError> {
-        Ok(())
+    /// the removals of the notes it held. Returns `Ok(true)` when the visible folder tree changed
+    /// and listeners should refresh. An `Err` retries the fact, so an implementation is idempotent.
+    fn folder_gone(&self, _ctx: &IdentityCtx<'_>, _path: &str) -> Result<bool, IdentityError> {
+        Ok(false)
+    }
+
+    /// Reconciles live `folder_config` records against directories on disk after the startup walk,
+    /// tombstoning folders previously observed on disk that are now absent and hold no notes.
+    /// Returns the paths tombstoned so listeners can refresh.
+    fn reconcile_folders(
+        &self,
+        _ctx: &IdentityCtx<'_>,
+        _removals_withheld: bool,
+    ) -> Result<Vec<String>, IdentityError> {
+        Ok(Vec::new())
+    }
+
+    /// Refreshes the in-memory observed directory snapshot after a post-open rescan without
+    /// bypassing `DIR_UNLINK_SETTLE` for tombstoning. Returns any listed folder paths added or
+    /// removed since the last snapshot so listeners can refresh.
+    fn refresh_observed_folders(
+        &self,
+        _ctx: &IdentityCtx<'_>,
+    ) -> Result<Vec<String>, IdentityError> {
+        Ok(Vec::new())
     }
 }
 

@@ -190,4 +190,7 @@ pub enum Applied {
     /// The write-back wrote pulled header tags into the note's file (`notes:tags-changed`, as
     /// Electron's `applyUpsert` sends it when the pulled tags differ).
     TagsPulled { note_id: String },
+    /// A folder appeared, changed spelling, or disappeared outside the app (or an offline delete
+    /// was reconciled at open/rescan), so the sidebar's folder list should refresh.
+    FolderChanged { path: String },
 }

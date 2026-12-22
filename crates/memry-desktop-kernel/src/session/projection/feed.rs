@@ -29,7 +29,8 @@ pub fn event(fact: Applied) -> Option<ProjectionEvent> {
         | Applied::Vault(_)
         | Applied::JournalFollowed
         | Applied::OutsideEditKept { .. }
-        | Applied::TagsPulled { .. } => None,
+        | Applied::TagsPulled { .. }
+        | Applied::FolderChanged { .. } => None,
     }
 }
 
