@@ -66,6 +66,7 @@ extension InboxStore {
         }
         trackFiled(filedAction, ok: filed)
         guard filed else { return }
+        forgetReminderNotifications(for: item)
         let message = sidebarFallback ? InboxCopy.embedFellBackToLink : InboxCopy.filedTo(InboxFolderName.leaf(folder))
         showToast(message) { [weak self] in
             await self?.write { try $0.undoFile(id: id) }
@@ -115,12 +116,14 @@ extension InboxStore {
         }) != nil
         trackFiled("linked", ok: linked)
         guard linked else { return }
+        forgetReminderNotifications(for: item)
         showToast(InboxCopy.linkedToNotes(notes.count))
     }
 
     /// Bulk File (desktop: folder only, no note links).
     func file(_ ids: [String], to folder: String, tags: [String]) async {
         let now = localNow()
+        let targets = ids.compactMap { item($0) }
         let target: String? = folder.isEmpty ? nil : folder
         let binaries = items.filter { ids.contains($0.id) && $0.isBinary }
         let texts = ids.filter { id in !binaries.contains { $0.id == id } }
@@ -129,6 +132,9 @@ extension InboxStore {
             try $0.bulkFile(ids: texts, folder: target, tags: tags, localNow: now)
         }) {
             processed += Int(result.processed)
+            for record in targets where !result.failedIds.contains(record.id) {
+                forgetReminderNotifications(for: record)
+            }
         }
         for item in binaries where await fileBinary(item, folder: target, tags: tags, action: "folder") {
             processed += 1
@@ -152,6 +158,7 @@ extension InboxStore {
         let converted = await writeRemoving([id], { try $0.convertToNote(id: id, localNow: now) }) != nil
         trackFiled("note", ok: converted)
         guard converted else { return }
+        forgetReminderNotifications(for: item)
         showToast(InboxCopy.convertedTo(InboxCopy.convertNote))
     }
 
@@ -172,6 +179,7 @@ extension InboxStore {
         }
         trackFiled("task", ok: filed != nil)
         guard let filed else { return nil }
+        forgetReminderNotifications(for: item)
         Telemetry.shared.track(
             .taskCreated, surface: .inbox, action: "created", objectType: "task", source: "inbox_conversion", result: .success
         )
@@ -186,6 +194,7 @@ extension InboxStore {
         let converted = await writeRemoving([id], { try $0.convertToReminder(id: id, remindAtMs: when, localNow: now) }) != nil
         trackFiled("reminder", ok: converted)
         guard converted else { return }
+        forgetReminderNotifications(for: item)
         showToast(InboxCopy.convertedTo(InboxCopy.convertReminder))
     }
 

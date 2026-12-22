@@ -85,6 +85,7 @@ struct GeneralScreen: View {
             } footer: {
                 SettingsFooter(SettingsCopy.widgetContentFooter)
             }
+            ReminderNotificationsSection(context: context)
             Section {
                 SettingsLinkRow(title: FeedbackCopy.title, symbol: "bubble.left", route: .feedback)
             } footer: {

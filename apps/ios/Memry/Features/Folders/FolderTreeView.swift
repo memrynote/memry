@@ -134,6 +134,7 @@ struct FolderScreen: View {
             } description: {
                 Text("It holds no notes and no folders on this device.")
             }
+            .pullToQuickOpenOnSurface()
         } else {
             NotesList {
                 // The same rows the vault root draws, so a folder's contents

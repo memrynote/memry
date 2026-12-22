@@ -84,6 +84,7 @@ fn each_kind_resolves_through_its_owner_and_a_bad_ref_is_missing() {
             is_all_day: false,
             target_calendar_id: None,
             color: None,
+            reminders_json: None,
         })
         .unwrap();
     let canvases = open.vault.canvases(store.clone()).unwrap();

@@ -183,6 +183,7 @@ extension EditorSession {
             let previous = field.block.kind
             commit(field) { [weak self] in
                 guard let self, let model = self.model else { return }
+                self.taskDrafts.remove(blockId)
                 await model.turnInto(blockId, kind: "divider")
                 self.history.record(.turnInto(blockId: blockId, from: previous, to: "divider"))
                 guard let newId = await model.insert("paragraph", after: blockId) else { return }

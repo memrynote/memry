@@ -214,7 +214,9 @@ async fn release_one(
                 db,
                 server,
                 source.clone(),
+                item_type,
                 &item.item_id,
+                item.deleted_at,
                 kept,
                 item_type == ItemType::Canvas,
             )
@@ -227,11 +229,14 @@ async fn release_one(
 /// (§14.8.1), then the images nothing else names are dereferenced. A delete
 /// applied from a peer (`raised_here` false) dereferences only the attachments
 /// this device uploaded (#6721).
+#[allow(clippy::too_many_arguments)]
 async fn release_canvas(
     db: &Db,
     server: AttachmentServer<'_>,
     source: Arc<dyn CanvasAssets>,
+    item_type: ItemType,
     canvas_id: &str,
+    deleted_at: i64,
     kept: &CanvasKept,
     raised_here: bool,
 ) -> Result<(), String> {
@@ -269,11 +274,15 @@ async fn release_canvas(
     } else {
         uploaded_here_assets(server, &freed).await?
     };
-    // The awaits above leave room for a peer's revive to apply; a live canvas
-    // keeps its chunks. Its holds come back with the reviver's next push.
+    // The awaits above leave room for a peer's revive — or a revive followed by
+    // a fresh delete still in its grace period (#6703) — to apply; either way
+    // this release record is superseded and must keep its chunks.
     let (reader, id) = (source.clone(), canvas_id.to_owned());
     if db
-        .call(move |conn| reader.is_live(conn, &id))
+        .call(move |conn| {
+            Ok(reader.is_live(conn, &id)?
+                || !releases::still_recorded(conn, item_type, &id, deleted_at)?)
+        })
         .await
         .map_err(|e| e.to_string())?
     {
@@ -286,11 +295,14 @@ async fn release_canvas(
             .await
             .map_err(|e| format!("dereference: {e}"))?;
     }
-    // A revive applied while the dereference was in flight owns the rows and
-    // the files now; re-checked inside the same writer call as `settle`.
+    // A revive (or revive + fresh delete) applied while the dereference was in
+    // flight owns the rows and files now; re-checked inside the same writer
+    // call as `settle`.
     let id = canvas_id.to_owned();
     db.call(move |conn| {
-        if source.is_live(conn, &id)? {
+        if source.is_live(conn, &id)?
+            || !releases::still_recorded(conn, item_type, &id, deleted_at)?
+        {
             return Ok(());
         }
         source.settle(conn, &id, &freed)

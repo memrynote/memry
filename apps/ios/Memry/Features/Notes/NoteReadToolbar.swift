@@ -75,10 +75,13 @@ struct NoteReadToolbar: ViewModifier {
                 }
             }
             .sheet(isPresented: $choosingIcon) {
-                EmojiPickerSheet(current: model.metadata?.icon) { chosen in
+                EmojiPickerSheet(
+                    current: model.metadata?.icon,
+                    currentColor: model.metadata?.iconColor
+                ) { chosen, chosenColor in
                     choosingIcon = false
                     Task {
-                        await metadataModel.setIcon(chosen)
+                        await metadataModel.setIcon(chosen, iconColor: chosenColor)
                         await model.reload()
                     }
                 }

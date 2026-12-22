@@ -56,7 +56,7 @@ extension CalendarStore {
         CalendarEventChanges(
             title: nil, description: .keep, location: .keep, startAt: start,
             endAt: end.map { .set(value: $0) } ?? .clear, timezone: nil, isAllDay: nil,
-            targetCalendarId: .keep, color: .keep
+            targetCalendarId: .keep, color: .keep, remindersJson: .keep
         )
     }
 

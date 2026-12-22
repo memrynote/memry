@@ -9,7 +9,7 @@
     "authoredBy": "desktop's markdownToYFragment path: LF line endings, maskHtmlComments, parseNoteMarkdown (editor-schema note-markdown) with parseMarkdownToBlocksRepaired on desktop's server schema, normalizeLinkMentions then normalizeDateMentions, blocksToYXmlFragment",
     "provenAgainst": "apps/desktop/src/main/sync/markdown-seed-vectors.test.ts",
     "blockIds": "removed from every blockContainer line: BlockNote mints them at random",
-    "caseCount": 247
+    "caseCount": 251
   },
   "cases": [
     {
@@ -1493,6 +1493,30 @@
       "pins": "tilde fences split at a marker in a toggle body too",
       "markdown": "<details data-memry-toggle>\n<summary>More</summary>\n\n~~~\n<!-- colors:{\"textColor\":\"red\"} -->\n# h\n~~~\n\n</details>",
       "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element toggleListItem backgroundColor=\"default\" open=false textAlignment=\"left\" textColor=\"default\"\n3 text \"More\"\n2 element blockGroup\n3 element blockContainer\n4 element codeBlock language=\"\"\n3 element blockContainer\n4 element heading backgroundColor=\"default\" isToggleable=false level=1 textAlignment=\"left\" textColor=\"red\"\n5 text \"h\"\n3 element blockContainer\n4 element codeBlock language=\"\""
+    },
+    {
+      "name": "table sidecars: stacked widths, colours and alignment",
+      "pins": "stacked patches keep prior widths in null or omitted slots, apply numeric widths to both cell types, and never grow the table",
+      "markdown": "<!-- table-layout:{\"columnWidths\":[123.5,210,null,900],\"headerRows\":0,\"headerCols\":2} -->\n<!-- colors:{\"textColor\":\"green\"} -->\n<!-- table-colors:{\"0:0\":{\"textColor\":\"red\"},\"1:1\":{\"backgroundColor\":\"blue\"},\"8:0\":{\"textColor\":\"gray\"}} -->\n<!-- table-align:{\"0:0\":\"right\",\"1:1\":\"justify\",\"1:3\":\"center\"} -->\n<!-- table-layout:{\"columnWidths\":[null,222]} -->\n| Name | Value | Unit |\n| --- | --- | --- |\n| Plan | Today | h |",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element table textColor=\"green\"\n3 element tableRow\n4 element tableHeader backgroundColor=\"default\" colspan=1 colwidth=[123.5] rowspan=1 textAlignment=\"right\" textColor=\"red\"\n5 element tableParagraph\n6 text \"Name\"\n4 element tableHeader backgroundColor=\"default\" colspan=1 colwidth=[222] rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"Value\"\n4 element tableHeader backgroundColor=\"default\" colspan=1 rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"Unit\"\n3 element tableRow\n4 element tableCell backgroundColor=\"default\" colspan=1 colwidth=[123.5] rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"Plan\"\n4 element tableCell backgroundColor=\"blue\" colspan=1 colwidth=[222] rowspan=1 textAlignment=\"justify\" textColor=\"default\"\n5 element tableParagraph\n6 text \"Today\"\n4 element tableCell backgroundColor=\"default\" colspan=1 rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"h\""
+    },
+    {
+      "name": "table sidecars: blank header and legacy cell keys",
+      "pins": "row zero is a body row after a blank header; legacy string colours survive and coordinates use JavaScript Number and the first two parts",
+      "markdown": "<!-- table-colors:{\"0:0\":{\"backgroundColor\":\"pink\"},\"0:1\":null,\" :0x0:ignored\":{\"textColor\":\"#173456\"},\"0e0:+1\":{\"textColor\":\"rgb(10, 20, 30)\"},\"-1:0\":{\"textColor\":\"red\"}} -->\n<!-- table-align:{\":0b1:ignored\":\"center\",\"0:0.5\":\"right\"} -->\n| | |\n| --- | --- |\n| First | Second |",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element table textColor=\"default\"\n3 element tableRow\n4 element tableCell backgroundColor=\"pink\" colspan=1 rowspan=1 textAlignment=\"left\" textColor=\"#173456\"\n5 element tableParagraph\n6 text \"First\"\n4 element tableCell backgroundColor=\"default\" colspan=1 rowspan=1 textAlignment=\"center\" textColor=\"rgb(10, 20, 30)\"\n5 element tableParagraph\n6 text \"Second\""
+    },
+    {
+      "name": "table sidecars: stale unsupported colours do not hide the table",
+      "pins": "an absent row, absent column, or unreadable coordinate cannot invalidate a colour on an existing header cell",
+      "markdown": "<!-- table-colors:{\"9:0\":{\"colspan\":2},\"0:9\":{\"backgroundColor\":42},\"bad:0\":{\"textColor\":5},\"0:0\":{\"textColor\":\"red\"}} -->\n| Header |\n| --- |\n| Body |",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element table textColor=\"default\"\n3 element tableRow\n4 element tableHeader backgroundColor=\"default\" colspan=1 rowspan=1 textAlignment=\"left\" textColor=\"red\"\n5 element tableParagraph\n6 text \"Header\"\n3 element tableRow\n4 element tableCell backgroundColor=\"default\" colspan=1 rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"Body\""
+    },
+    {
+      "name": "table sidecars: consumed on a non-table block",
+      "pins": "a recognised sidecar applies only to the first parsed block and does not leak to a later table",
+      "markdown": "<!-- table-layout:{\"columnWidths\":[123]} -->\n<!-- table-colors:{\"0:0\":{\"textColor\":\"red\"}} -->\n<!-- table-align:{\"0:0\":\"right\"} -->\nA paragraph.\n\n| Name |\n| --- |\n| Plan |",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"A paragraph.\"\n1 element blockContainer\n2 element table textColor=\"default\"\n3 element tableRow\n4 element tableHeader backgroundColor=\"default\" colspan=1 rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"Name\"\n3 element tableRow\n4 element tableCell backgroundColor=\"default\" colspan=1 rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"Plan\""
     }
   ]
 }

@@ -746,6 +746,7 @@ async fn bound_event(open: &OpenVault) -> (Arc<VaultCalendar>, String) {
                 is_all_day: false,
                 target_calendar_id: None,
                 color: None,
+                reminders_json: None,
             })
             .unwrap();
         // The stamp the create was queued with: the push landed and the item left the queue.
@@ -830,6 +831,7 @@ fn queued_event(open: &OpenVault) {
             is_all_day: false,
             target_calendar_id: Some(EMAIL.into()),
             color: None,
+            reminders_json: None,
         })
         .unwrap();
 }

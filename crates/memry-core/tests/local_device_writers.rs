@@ -261,6 +261,7 @@ fn calendar() {
                 is_all_day: false,
                 target_calendar_id: None,
                 color: None,
+                reminders_json: None,
             })
             .expect("create");
     };

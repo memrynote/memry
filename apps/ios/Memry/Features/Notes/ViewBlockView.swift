@@ -117,7 +117,15 @@ struct ViewBlockView: View {
     @ViewBuilder
     private func icon(_ row: ViewBlockRow) -> some View {
         switch row.kind {
-        case .note, .journal:
+        case .note:
+            StoredIconView(
+                value: row.emoji,
+                fallback: "doc.text",
+                badge: true,
+                iconColor: row.iconColor,
+                badgeSize: 20
+            )
+        case .journal:
             StoredIconView(value: row.emoji, fallback: "doc.text")
         case let .task(done):
             Image(systemName: done ? "checkmark.circle.fill" : "circle")

@@ -51,7 +51,6 @@ mod file_headers;
 #[cfg(feature = "markdown")]
 mod files;
 mod folders;
-#[cfg(feature = "markdown")]
 mod icon_colors;
 #[cfg(feature = "markdown")]
 mod portal;

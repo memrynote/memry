@@ -81,7 +81,7 @@ struct ProjectsListView: View {
         .task(id: ProjectStatsKey(projects: store.projects, tasks: store.ordered)) {
             stats = await store.projectStatsById()
         }
-        .refreshable { await store.sync() }
+        .pullToQuickOpen()
     }
 
     /// "› Archived 2": folds the archived projects away (Paper 17).

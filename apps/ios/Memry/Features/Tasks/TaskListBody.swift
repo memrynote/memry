@@ -64,7 +64,7 @@ struct TaskListBody<Header: View>: View {
         .scrollDismissesKeyboard(.interactively)
         .scrollContentBackground(.hidden)
         .background(Tokens.Canvas.background.color)
-        .refreshable { await store.sync() }
+        .pullToQuickOpen()
         .onScrollGeometryChange(for: Bool.self) { geometry in
             geometry.contentOffset.y + geometry.contentInsets.top > Tokens.Size.minimumHitArea
         } action: { _, collapsed in

@@ -37,6 +37,7 @@ struct JournalMonthScreen: View {
         } action: { _, collapsed in
             titleCollapsed = collapsed
         }
+        .pullToQuickOpen()
         .background(Tokens.Canvas.background.color)
         .navigationTitle(titleCollapsed ? JournalCopy.monthName(month) : "")
         .navigationBarTitleDisplayMode(.inline)

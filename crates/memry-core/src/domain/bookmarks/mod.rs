@@ -41,6 +41,8 @@ pub struct BookmarkEntry {
     /// name. `None` for a journal day, which the shell names by its date.
     pub title: Option<String>,
     pub emoji: Option<String>,
+    #[uniffi(default = None)]
+    pub icon_color: Option<String>,
     /// A journal day's `YYYY-MM-DD`: the key the journal is addressed by,
     /// since days written by older desktops carry other ids.
     pub journal_date: Option<String>,
@@ -58,9 +60,13 @@ fn failed(error: rusqlite::Error) -> StorageError {
 pub fn list(conn: &Connection) -> Result<Vec<BookmarkEntry>, StorageError> {
     let mut statement = conn
         .prepare(
-            "SELECT b.id, b.item_type, b.item_id, b.position, n.title, n.emoji, j.date, t.title \
+            "SELECT b.id, b.item_type, b.item_id, b.position, n.title, n.emoji, nic.icon_color, \
+                    f.icon, fic.icon_color, j.date, t.title \
              FROM bookmarks b \
              LEFT JOIN notes n ON b.item_type = 'note' AND n.id = b.item_id AND n.deleted_at IS NULL \
+             LEFT JOIN item_icon_colors nic ON b.item_type = 'note' AND nic.item_type = 'note' AND nic.item_id = b.item_id \
+             LEFT JOIN folders f ON b.item_type = 'folder' AND f.path = b.item_id AND f.deleted_at IS NULL \
+             LEFT JOIN item_icon_colors fic ON b.item_type = 'folder' AND fic.item_type = 'folder_config' AND fic.item_id = b.item_id \
              LEFT JOIN journal_entries j ON b.item_type = 'journal' AND j.id = b.item_id \
                  AND j.deleted_at IS NULL \
              LEFT JOIN tasks t ON b.item_type = 'task' AND t.id = b.item_id AND t.deleted_at IS NULL \
@@ -79,6 +85,9 @@ pub fn list(conn: &Connection) -> Result<Vec<BookmarkEntry>, StorageError> {
                 row.get::<_, Option<String>>(5)?,
                 row.get::<_, Option<String>>(6)?,
                 row.get::<_, Option<String>>(7)?,
+                row.get::<_, Option<String>>(8)?,
+                row.get::<_, Option<String>>(9)?,
+                row.get::<_, Option<String>>(10)?,
             ))
         })
         .map_err(failed)?;
@@ -86,17 +95,30 @@ pub fn list(conn: &Connection) -> Result<Vec<BookmarkEntry>, StorageError> {
     Ok(rows
         .into_iter()
         .filter_map(
-            |(id, item_type, item_id, position, note_title, emoji, date, task_title)| {
-                let (title, emoji, journal_date) = match item_type.as_str() {
-                    "note" => (Some(note_title?), emoji, None),
-                    "journal" => (None, None, Some(date?)),
-                    "task" => (Some(task_title?), None, None),
+            |(
+                id,
+                item_type,
+                item_id,
+                position,
+                note_title,
+                note_emoji,
+                note_icon_color,
+                folder_icon,
+                folder_icon_color,
+                date,
+                task_title,
+            )| {
+                let (title, emoji, icon_color, journal_date) = match item_type.as_str() {
+                    "note" => (Some(note_title?), note_emoji, note_icon_color, None),
+                    "journal" => (None, None, None, Some(date?)),
+                    "task" => (Some(task_title?), None, None, None),
                     "folder" => (
                         Some(item_id.rsplit('/').next().unwrap_or(&item_id).to_owned()),
-                        None,
+                        folder_icon,
+                        folder_icon_color,
                         None,
                     ),
-                    "tag" => (Some(item_id.clone()), None, None),
+                    "tag" => (Some(item_id.clone()), None, None, None),
                     _ => return None,
                 };
                 Some(BookmarkEntry {
@@ -105,6 +127,7 @@ pub fn list(conn: &Connection) -> Result<Vec<BookmarkEntry>, StorageError> {
                     item_id,
                     title,
                     emoji,
+                    icon_color,
                     journal_date,
                     position,
                 })

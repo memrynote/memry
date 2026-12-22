@@ -113,7 +113,7 @@ struct SearchRowTextTests {
         let note = hit(kind: "note", title: "Password list", emoji: "🔑", folder: "Work/Accounts")
 
         for item in [journal, note] {
-            let recent = SearchRecent(result: item, query: "pas", visitedAt: 0)
+            let recent = QuickOpenRecent(result: item, query: "pas", stamp: 0)
             #expect(SearchRecentLabel(recent: recent).title == SearchRowText(hit: item).title)
         }
     }

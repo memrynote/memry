@@ -39,7 +39,7 @@ struct TasksTimeZoneChangeTests {
             files: group.store, executor: CoreExecutor(label: "tasks-zone-test"),
             device: { WidgetDeviceSettings(features: .allOn, showContent: true) },
             reload: { reloads.insert($0) }, now: { now }, timeZone: { zone.withLock { $0 } },
-            discoverTaskLists: { [] }
+            discover: { WidgetPlacements() }
         )
         await writer.write()
         reloads.removeAll()

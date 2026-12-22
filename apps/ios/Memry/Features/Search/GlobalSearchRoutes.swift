@@ -26,10 +26,10 @@ struct GlobalSearchRoutes {
         route(hit, find: query)
     }
 
-    /// A row of the empty sheet's recents.
-    func reopen(_ recent: SearchRecent) {
-        record(recent.result, recent.query)
-        route(recent.result, find: nil)
+    /// A recent open has no find query. Only search history renews its reason.
+    func reopen(_ item: QuickOpenRecent) {
+        if let query = item.query { record(item.result, query) }
+        route(item.result, find: nil)
     }
 
     private func route(_ hit: SearchResult, find query: String?) {

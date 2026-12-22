@@ -335,6 +335,7 @@ fn new_event(open: &OpenVault, title: &str) -> String {
             is_all_day: false,
             target_calendar_id: Some(EMAIL.to_owned()),
             color: None,
+            reminders_json: None,
         })
         .unwrap()
         .id
@@ -351,6 +352,7 @@ fn change(open: &OpenVault, id: &str, edit: impl FnOnce(&mut CalendarEventChange
         is_all_day: None,
         target_calendar_id: CalendarTextChange::Keep,
         color: CalendarTextChange::Keep,
+        reminders_json: CalendarTextChange::Keep,
     };
     edit(&mut changes);
     calendar(open).update_event(id.to_owned(), changes).unwrap();

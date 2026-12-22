@@ -859,3 +859,136 @@ fn concurrent_remote_upsert_does_not_cancel_a_queued_local_delete_release() {
         "queued local delete keeps its release record"
     );
 }
+
+#[tokio::test]
+async fn revived_and_redeleted_canvas_mid_release_keeps_fresh_release_chunks_and_rows() {
+    let db = scratch_data_db("canvas-revive-redelete-mid-hold");
+    let server = TestServer::new(OWN_DEVICE);
+    server.put_manifest("att-1", "att-1", OWN_DEVICE, "chunk-1");
+    let canvas_id = create_canvas_with_assets(&db, &[("hash-1", "att-1", "chunk-1")]);
+
+    let id = canvas_id.clone();
+    with(&db, move |conn| {
+        assert!(canvas::delete(conn, &id, OWN_DEVICE, NOW)?);
+        Ok(())
+    });
+    let pass_now = NOW + 31 * DAY_MS;
+    let redeleted_at = pass_now + 1;
+
+    // A peer revives the canvas, then this device deletes it again while holds release.
+    let db_hook = db.clone();
+    let id_hook = canvas_id.clone();
+    *server.transport.on_release_holds.lock().unwrap() = Some(Arc::new(move |_| {
+        assert_eq!(
+            peer_revive_canvas(
+                &db_hook,
+                &id_hook,
+                BTreeMap::from([(OWN_DEVICE, 2), (PEER_DEVICE, 1)]),
+                json!([descriptor("hash-1", "att-1", "chunk-1")]),
+                pass_now,
+            ),
+            ApplyOutcome::Applied
+        );
+        let id = id_hook.clone();
+        with(&db_hook, move |conn| {
+            assert!(canvas::delete(conn, &id, OWN_DEVICE, redeleted_at)?);
+            Ok(())
+        });
+    }));
+
+    let report = release_due(&db, server.view(), Some(Arc::new(DbCanvasAssets)), pass_now)
+        .await
+        .unwrap();
+    assert_eq!(report.settled, 1, "{report:?}");
+    assert!(
+        server.transport.dereferenced_batches().is_empty(),
+        "re-deleted canvas inside its fresh grace period must not have its chunks freed"
+    );
+    assert_eq!(
+        asset_count(&db, &canvas_id),
+        1,
+        "re-deleted canvas keeps its asset rows for the new grace period"
+    );
+    assert_eq!(
+        release_rows(&db),
+        vec![DeletedItem {
+            item_type: Ok(ItemType::Canvas),
+            item_id: canvas_id.clone(),
+            deleted_at: redeleted_at,
+            attachment_ids: RecordedIds::None,
+        }]
+    );
+
+    // Once the fresh grace period expires, a later pass frees it cleanly.
+    *server.transport.on_release_holds.lock().unwrap() = None;
+    let later = release_due(
+        &db,
+        server.view(),
+        Some(Arc::new(DbCanvasAssets)),
+        redeleted_at + RELEASE_GRACE_MS,
+    )
+    .await
+    .unwrap();
+    assert_eq!(later.settled, 1, "{later:?}");
+    assert_eq!(
+        server.transport.dereferenced_batches(),
+        vec![vec!["chunk-1".to_owned()]]
+    );
+    assert_eq!(asset_count(&db, &canvas_id), 0);
+    assert!(release_rows(&db).is_empty());
+}
+
+#[tokio::test]
+async fn revived_and_redeleted_canvas_during_dereference_keeps_rows_and_fresh_release() {
+    let db = scratch_data_db("canvas-revive-redelete-mid-deref");
+    let server = TestServer::new(OWN_DEVICE);
+    server.put_manifest("att-1", "att-1", OWN_DEVICE, "chunk-1");
+    let canvas_id = create_canvas_with_assets(&db, &[("hash-1", "att-1", "chunk-1")]);
+
+    let id = canvas_id.clone();
+    with(&db, move |conn| {
+        assert!(canvas::delete(conn, &id, OWN_DEVICE, NOW)?);
+        Ok(())
+    });
+    let pass_now = NOW + 31 * DAY_MS;
+    let redeleted_at = pass_now + 1;
+
+    let db_hook = db.clone();
+    let id_hook = canvas_id.clone();
+    *server.transport.on_dereference.lock().unwrap() = Some(Arc::new(move |_| {
+        assert_eq!(
+            peer_revive_canvas(
+                &db_hook,
+                &id_hook,
+                BTreeMap::from([(OWN_DEVICE, 2), (PEER_DEVICE, 1)]),
+                json!([descriptor("hash-1", "att-1", "chunk-1")]),
+                pass_now,
+            ),
+            ApplyOutcome::Applied
+        );
+        let id = id_hook.clone();
+        with(&db_hook, move |conn| {
+            assert!(canvas::delete(conn, &id, OWN_DEVICE, redeleted_at)?);
+            Ok(())
+        });
+    }));
+
+    let report = release_due(&db, server.view(), Some(Arc::new(DbCanvasAssets)), pass_now)
+        .await
+        .unwrap();
+    assert_eq!(report.settled, 1, "{report:?}");
+    assert_eq!(
+        asset_count(&db, &canvas_id),
+        1,
+        "re-deleted canvas keeps its asset rows"
+    );
+    assert_eq!(
+        release_rows(&db),
+        vec![DeletedItem {
+            item_type: Ok(ItemType::Canvas),
+            item_id: canvas_id,
+            deleted_at: redeleted_at,
+            attachment_ids: RecordedIds::None,
+        }]
+    );
+}

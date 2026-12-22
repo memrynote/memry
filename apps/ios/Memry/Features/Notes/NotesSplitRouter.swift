@@ -360,8 +360,10 @@ struct NotesList<Content: View>: View {
     var body: some View {
         if let split {
             List(selection: Binding(get: { split.selected }, set: { split.select($0) })) { content() }
+                .pullToQuickOpen()
         } else {
             List { content() }
+                .pullToQuickOpen()
         }
     }
 }

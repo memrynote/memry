@@ -34,7 +34,7 @@ extension CalendarMonthView {
             ScrollView {
                 CalendarAgendaList(store: store, days: [store.anchor], items: items, actions: actions, showsHeader: true)
             }
-            .refreshable { await store.sync() }
+            .pullToQuickOpen()
             .frame(width: Tokens.Size.rail)
             .accessibilityIdentifier("calendar.month.agenda")
         }
