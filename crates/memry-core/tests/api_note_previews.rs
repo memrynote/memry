@@ -2,13 +2,17 @@
 //! filled by the real search reindex from a real body document.
 
 use memry_core::api::vault::Vault;
-use memry_core::crdt::epoch::HeldBody;
-use memry_core::domain::notes::{self, NewNote};
+use memry_core::crdt::{epoch::HeldBody, update_log};
+use memry_core::domain::{
+    journal,
+    notes::{self, NewNote},
+};
 use memry_core::storage::{Db, open_data};
+use memry_core::sync::{apply::apply_pulled_delete, clock::VectorClock, delete_keep::VaultFiles};
 use rusqlite::Connection;
 use yrs::{
-    Doc, ReadTxn as _, StateVector, Text as _, Transact as _, XmlElementPrelim, XmlFragment as _,
-    XmlTextPrelim, XmlTextRef,
+    Doc, ReadTxn as _, StateVector, Text as _, Transact as _, Xml as _, XmlElementPrelim,
+    XmlFragment as _, XmlTextPrelim, XmlTextRef,
 };
 
 const NOW: i64 = 1_760_000_000_000;
@@ -241,4 +245,189 @@ fn list_recovers_deleted_corrupt_and_stale_cache_rows_without_reindexing() {
         Ok(())
     })
     .expect("repaired cache");
+}
+
+#[test]
+fn body_purge_removes_only_its_plaintext_preview_before_reindex() {
+    let scratch = tempfile::tempdir().expect("scratch vault");
+    let (db, vault) = vault(&scratch);
+    let journal_id = db
+        .call_blocking(|conn| {
+            journal::open_day(conn, "2026-01-01", "device-a", NOW).map(|day| day.id)
+        })
+        .expect("journal day");
+    for id in ["gone", "kept"] {
+        create(&db, id, &[]);
+    }
+    let (author, _) = authored();
+    let body = author
+        .transact()
+        .encode_state_as_update_v1(&StateVector::default());
+    for id in ["gone", "kept", &journal_id] {
+        append(&db, id, 1, &body);
+    }
+    vault.search(None).unwrap().reindex().unwrap();
+
+    db.call_blocking(|conn| {
+        let cached = |id: &str| {
+            conn.query_row(
+                "SELECT runs FROM note_previews WHERE note_id = ?1",
+                [id],
+                |row| row.get::<_, String>(0),
+            )
+        };
+        let neighbor = cached("kept").unwrap();
+        for (kind, id) in [("note", "gone"), ("journal", journal_id.as_str())] {
+            assert!(cached(id).unwrap().contains("ship "), "fixture for {id}");
+            let files = VaultFiles {
+                root: scratch.path().to_owned(),
+                own_writes: None,
+            };
+            apply_pulled_delete(
+                conn,
+                kind,
+                id,
+                NOW + 1,
+                &VectorClock::new(),
+                NOW + 1,
+                "device-a",
+                files,
+            )?;
+            assert!(!update_log::has_rows(conn, id)?);
+            assert!(
+                matches!(cached(id), Err(rusqlite::Error::QueryReturnedNoRows)),
+                "purged body {id} still owns plaintext"
+            );
+        }
+        assert_eq!(cached("kept").unwrap(), neighbor);
+        assert!(update_log::has_rows(conn, "kept")?);
+        Ok(())
+    })
+    .unwrap();
+}
+
+fn inline_body(kind: &str, attrs: &[(&str, &str)], text: &str) -> Vec<u8> {
+    let author = Doc::new();
+    let fragment = author.get_or_insert_xml_fragment("prosemirror");
+    {
+        let mut txn = author.transact_mut();
+        let group = fragment.push_back(&mut txn, XmlElementPrelim::empty("blockGroup"));
+        let container = group.push_back(&mut txn, XmlElementPrelim::empty("blockContainer"));
+        let paragraph = container.push_back(&mut txn, XmlElementPrelim::empty("paragraph"));
+        let node = paragraph.push_back(&mut txn, XmlElementPrelim::empty(kind));
+        for &(key, value) in attrs {
+            node.insert_attribute(&mut txn, key, value);
+        }
+        if !text.is_empty() {
+            node.push_back(&mut txn, XmlTextPrelim::new(text));
+        }
+    }
+    author
+        .transact()
+        .encode_state_as_update_v1(&StateVector::default())
+}
+
+#[test]
+fn date_only_body_retains_the_shipped_date_node() {
+    let scratch = tempfile::tempdir().unwrap();
+    let (db, vault) = vault(&scratch);
+    create(&db, "dated", &[]);
+    let date = "2099-07-15T12:00:00.000Z";
+    append(
+        &db,
+        "dated",
+        1,
+        &inline_body(
+            "dateMention",
+            &[("dateISO", date), ("hasTime", "false")],
+            "",
+        ),
+    );
+    vault.search(None).unwrap().reindex().unwrap();
+    let details = vault.notes().list_details().unwrap();
+    assert_eq!(details.len(), 1, "a date-only note has a visible preview");
+    let run = &details[0].preview[0];
+    assert!(run.text.is_empty());
+    assert_eq!(run.marks, ["dateMention"]);
+    assert_eq!(run.target, None);
+    assert_eq!(run.mark_attrs["dateMention.dateISO"], date);
+}
+
+#[test]
+fn preview_bounds_metadata_without_losing_visible_text() {
+    let scratch = tempfile::tempdir().unwrap();
+    let (db, vault) = vault(&scratch);
+    let oversized = "é".repeat(32_768);
+    let body = inline_body(
+        "wikiLink",
+        &[("target", &oversized), ("alias", "visible alias")],
+        "visible alias",
+    );
+    create(&db, "large", &[]);
+    append(&db, "large", 1, &body);
+    vault.search(None).unwrap().reindex().unwrap();
+    db.read_blocking(|conn| {
+        let size: i64 = conn
+            .query_row(
+                "SELECT octet_length(runs) FROM note_previews WHERE note_id = 'large'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert!(size <= 16_384, "reindex wrote {size} preview bytes");
+        Ok(())
+    })
+    .unwrap();
+    let details = vault.notes().list_details().unwrap();
+    assert_eq!(details[0].preview[0].text, "visible alias");
+    assert_eq!(details[0].preview[0].target, None);
+}
+
+#[test]
+fn list_repairs_oversized_current_cache_rows_across_batches() {
+    let scratch = tempfile::tempdir().unwrap();
+    let (db, vault) = vault(&scratch);
+    let (author, _) = authored();
+    let body = author
+        .transact()
+        .encode_state_as_update_v1(&StateVector::default());
+    for i in 0..70 {
+        let id = format!("note-{i:03}");
+        create(&db, &id, &[]);
+        append(&db, &id, 1, &body);
+    }
+    vault.search(None).unwrap().reindex().unwrap();
+    let oversized = "é".repeat(32_768);
+    db.call_blocking(|conn| {
+        assert_eq!(conn.execute(
+            "UPDATE note_previews SET runs = json_set(runs, '$[0].text', ?1) WHERE note_id = 'note-069'",
+            [&oversized],
+        ).unwrap(), 1);
+        Ok(())
+    }).unwrap();
+
+    let details = vault.notes().list_details().unwrap();
+    assert_eq!(details.len(), 70, "previews on both sides of a read batch");
+    for detail in details {
+        assert_eq!(detail.preview[0].text, "ship ", "{}", detail.note_id);
+        assert_eq!(detail.preview[0].target, None);
+    }
+    db.read_blocking(|conn| {
+        let size: i64 = conn
+            .query_row(
+                "SELECT octet_length(runs) FROM note_previews WHERE note_id = 'note-069'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert!(size <= 16_384, "read repaired the oversized row");
+        assert_eq!(
+            update_log::updates_after(conn, update_log::Namespace::Server, "note-069", 0).unwrap()
+                [0]
+            .update_blob,
+            body
+        );
+        Ok(())
+    })
+    .unwrap();
 }

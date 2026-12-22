@@ -465,6 +465,9 @@ pub fn purge_in(conn: &Connection, doc_id: &str) -> Result<usize, CrdtError> {
             )
             .map_err(failed("purge a snapshot"))?;
     }
+    // A preview can contain the purged body's plaintext; reindex is not part of this transaction.
+    conn.execute("DELETE FROM note_previews WHERE note_id = ?1", [doc_id])
+        .map_err(failed("purge the body preview"))?;
     super::epoch::bump_in(conn, doc_id)?;
     super::resident::release_document(conn, doc_id);
     // The document's body cursor goes with its log. Kept, it would make a

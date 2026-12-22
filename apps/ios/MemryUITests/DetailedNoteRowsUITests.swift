@@ -55,6 +55,10 @@ final class DetailedNoteRowsUITests: XCTestCase {
         XCTAssertFalse(row.label.contains("[["))
         let date = try XCTUnwrap(row.label.split(separator: ",", maxSplits: 2).dropFirst().first)
         XCTAssertTrue(date.contains(where: \.isNumber), "Expected a date before the tags")
+        let dateOnly = app.buttons.matching(NSPredicate(
+            format: "label BEGINSWITH %@ AND label ENDSWITH %@", "Fixture meeting notes,", "@15 Jul, 2099"
+        )).firstMatch
+        XCTAssertTrue(dateOnly.waitForExistence(timeout: 5), "The date-only body should render a date, not an empty preview")
         if !row.isHittable { app.swipeUp() }
         let screenshot = XCTAttachment(screenshot: app.screenshot())
         screenshot.name = "detailed-note-rows"

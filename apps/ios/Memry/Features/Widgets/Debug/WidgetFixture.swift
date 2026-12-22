@@ -224,8 +224,16 @@ private struct Seed {
                 let body = title == "Fixture roadmap"
                     ? "\(title) body: [[Fixture launch checklist|Launch notes]] and review."
                     : "\(title) body: the first lines a widget shows."
-                let edit = BlockEdit.insertParagraph(afterBlockId: nil, text: body, newBlockId: Self.newBlockId())
+                let blockId = Self.newBlockId()
+                let dateOnly = title == "Fixture meeting notes"
+                let edit = BlockEdit.insertParagraph(afterBlockId: nil, text: dateOnly ? "@" : body, newBlockId: blockId)
                 _ = try writer.editBlock(noteId: id, edit: edit)
+                if dateOnly {
+                    _ = try writer.editBlock(noteId: id, edit: .insertInline(
+                        blockId: blockId, start: 0, end: 1, kind: "dateMention", text: "",
+                        attrs: ["dateISO": "2099-07-15T12:00:00.000Z", "dateFormat": "full", "hasTime": "false"]
+                    ))
+                }
                 if title == "Fixture roadmap" {
                     try writer.setTags(id: id, tags: ["planning", "work"])
                 }

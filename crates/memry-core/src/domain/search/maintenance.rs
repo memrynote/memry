@@ -62,7 +62,8 @@ pub const STAMPS_KEY: &str = "stamps.version";
 /// cached empty under `1` are read again. `3` (#5716): body `#tags` read in
 /// every script, so `note_body_tags` gains the ones `2` read as prose.
 /// `4` (#6317): rebuild the preview cache for existing vaults.
-pub(super) const STAMPS_VERSION: i64 = 4;
+/// `5`: preserve date-only preview nodes and rebuild oversized projections.
+pub(super) const STAMPS_VERSION: i64 = 5;
 
 /// What one [`super::reindex`] pass did.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]

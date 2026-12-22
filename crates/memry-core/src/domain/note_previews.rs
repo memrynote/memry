@@ -10,7 +10,7 @@
 
 use std::collections::HashMap;
 
-use rusqlite::{Connection, params};
+use rusqlite::{Connection, OptionalExtension as _, params};
 use serde::{Deserialize, Serialize};
 
 use crate::api::errors::StorageError;
@@ -25,6 +25,16 @@ use crate::storage::nested_tx;
 const PREVIEW_CHARS: usize = 240;
 /// Blocks a preview reads before it stops, however short they are.
 const PREVIEW_BLOCKS: usize = 3;
+// The character budget alone does not bound empty runs, metadata or JSON escaping.
+const PREVIEW_RUNS: usize = 64;
+const PREVIEW_BYTES: usize = 16 * 1024;
+const PREVIEW_BATCH: i64 = 64;
+const MAX_MARKS: usize = 8;
+const MAX_ATTRS: usize = 8;
+const MAX_KEY_BYTES: usize = 48;
+const MAX_ATTR_BYTES: usize = 128;
+const MAX_TARGET_BYTES: usize = 512;
+const DATE_ISO: &str = "dateMention.dateISO";
 /// Blocks whose text does not read as prose in one line.
 const SKIPPED_BLOCKS: [&str; 2] = ["codeBlock", "divider"];
 
@@ -48,6 +58,23 @@ struct CachedRun {
     target: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     source_seq: Option<i64>,
+}
+
+impl CachedRun {
+    fn fits_projection(&self) -> bool {
+        self.text.chars().take(PREVIEW_CHARS + 2).count() <= PREVIEW_CHARS + 1
+            && self.marks.len() <= MAX_MARKS
+            && self.marks.iter().all(|mark| mark.len() <= MAX_KEY_BYTES)
+            && self.mark_attrs.len() <= MAX_ATTRS
+            && self
+                .mark_attrs
+                .iter()
+                .all(|(key, value)| key.len() <= MAX_KEY_BYTES && value.len() <= MAX_ATTR_BYTES)
+            && self
+                .target
+                .as_ref()
+                .is_none_or(|target| target.len() <= MAX_TARGET_BYTES)
+    }
 }
 
 impl From<&InlineRun> for CachedRun {
@@ -92,10 +119,15 @@ pub fn extract(blocks: &[Block]) -> Vec<InlineRun> {
     let lines = blocks
         .iter()
         .filter(|block| !SKIPPED_BLOCKS.contains(&block.kind.as_str()))
-        .filter(|block| block.inline.iter().any(|run| visible_len(run) > 0))
+        .filter(|block| {
+            block
+                .inline
+                .iter()
+                .any(|run| !visible_source(run).is_empty())
+        })
         .take(PREVIEW_BLOCKS);
     for block in lines {
-        if left == 0 {
+        if left == 0 || runs.len() > PREVIEW_RUNS - 3 {
             break;
         }
         if !runs.is_empty() {
@@ -105,21 +137,15 @@ pub fn extract(blocks: &[Block]) -> Vec<InlineRun> {
             runs.push(plain(marker));
         }
         for run in &block.inline {
-            if left == 0 {
+            if left == 0 || runs.len() == PREVIEW_RUNS {
                 break;
             }
-            let mut run = run.clone();
-            if block.kind == "heading" && !run.marks.iter().any(|mark| mark == "bold") {
-                run.marks.push("bold".to_owned());
+            let len = visible_source(run).chars().take(left + 1).count();
+            if len == 0 && !run.marks.iter().any(|mark| mark == "inlineCheckbox") {
+                continue;
             }
-            let len = visible_len(&run);
-            if len > left && is_text(&run) {
-                run.text = run.text.chars().take(left).collect::<String>() + "\u{2026}";
-                left = 0;
-            } else {
-                left = left.saturating_sub(len);
-            }
-            runs.push(run);
+            runs.push(project(run, left, len, block.kind == "heading"));
+            left = left.saturating_sub(len);
         }
     }
     runs
@@ -138,19 +164,60 @@ fn marker(block: &Block) -> Option<&'static str> {
     }
 }
 
-/// A run whose words are its `text`. An inline node such as a tag or a wiki
-/// link may draw from its target instead, so it is kept whole.
-fn is_text(run: &InlineRun) -> bool {
-    !run.text.is_empty()
+fn visible_source(run: &InlineRun) -> &str {
+    if !run.text.is_empty() {
+        return &run.text;
+    }
+    // Shipped date nodes have neither text nor a generic target. The renderer
+    // needs the original ISO value to produce the localized label.
+    if run.marks.iter().any(|mark| mark == "dateMention")
+        && let Some(iso) = run
+            .mark_attrs
+            .get(DATE_ISO)
+            .filter(|iso| iso.len() <= MAX_ATTR_BYTES)
+        && !iso.is_empty()
+    {
+        return iso;
+    }
+    bounded_target(run).unwrap_or_default()
 }
 
-fn visible_len(run: &InlineRun) -> usize {
-    if is_text(run) {
-        run.text.chars().count()
+fn bounded_target(run: &InlineRun) -> Option<&str> {
+    run.target
+        .as_deref()
+        .filter(|target| target.len() <= MAX_TARGET_BYTES)
+}
+
+fn project(run: &InlineRun, left: usize, len: usize, heading: bool) -> InlineRun {
+    let mut marks: Vec<_> = run
+        .marks
+        .iter()
+        .filter(|mark| mark.len() <= MAX_KEY_BYTES)
+        .take(MAX_MARKS)
+        .cloned()
+        .collect();
+    if heading && marks.len() < MAX_MARKS && !marks.iter().any(|mark| mark == "bold") {
+        marks.push("bold".to_owned());
+    }
+    let mut mark_attrs = HashMap::new();
+    if run.mark_attrs.len() <= MAX_ATTRS {
+        mark_attrs.extend(
+            run.mark_attrs
+                .iter()
+                .filter(|(key, value)| key.len() <= MAX_KEY_BYTES && value.len() <= MAX_ATTR_BYTES)
+                .map(|(key, value)| (key.clone(), value.clone())),
+        );
+    }
+    let text = if len > left && !run.text.is_empty() {
+        run.text.chars().take(left).collect::<String>() + "\u{2026}"
     } else {
-        run.target
-            .as_deref()
-            .map_or(0, |target| target.chars().count())
+        run.text.clone()
+    };
+    InlineRun {
+        text,
+        marks,
+        mark_attrs,
+        target: bounded_target(run).map(str::to_owned),
     }
 }
 
@@ -165,7 +232,7 @@ fn plain(text: &str) -> InlineRun {
 
 /// Replaces one document's cached preview in the reindex transaction.
 pub fn write(data: &Connection, doc_id: &str, runs: &[InlineRun]) -> Result<(), StorageError> {
-    store(data, doc_id, body_version(data, doc_id)?, runs)
+    store(data, doc_id, body_version(data, doc_id)?, runs).map(|_| ())
 }
 
 fn store(
@@ -173,24 +240,40 @@ fn store(
     doc_id: &str,
     version: i64,
     runs: &[InlineRun],
-) -> Result<(), StorageError> {
-    let mut cached: Vec<CachedRun> = runs.iter().map(CachedRun::from).collect();
-    // A blank run marks an empty preview as current without changing the
-    // array shape read by older builds.
-    if cached.is_empty() {
-        cached.push(CachedRun::from(&plain("")));
-    }
-    cached[0].source_seq = Some(version);
-    let json = serde_json::to_string(&cached).map_err(|error| StorageError::Failed {
+) -> Result<usize, StorageError> {
+    let encode_failed = |error| StorageError::Failed {
         what: format!("note preview {doc_id}: {error}"),
-    })?;
+    };
+    let mut json = String::from("[");
+    let mut count = 0;
+    for run in runs {
+        let mut cached = CachedRun::from(run);
+        cached.source_seq = (count == 0).then_some(version);
+        let encoded = serde_json::to_string(&cached).map_err(encode_failed)?;
+        // Include the separator and closing bracket in the byte budget.
+        if json.len() + encoded.len() + usize::from(count > 0) + 1 > PREVIEW_BYTES {
+            break;
+        }
+        if count > 0 {
+            json.push(',');
+        }
+        json.push_str(&encoded);
+        count += 1;
+    }
+    if count == 0 {
+        // Keep the existing blank-run sentinel for an empty projection.
+        let mut blank = CachedRun::from(&plain(""));
+        blank.source_seq = Some(version);
+        json.push_str(&serde_json::to_string(&blank).map_err(encode_failed)?);
+    }
+    json.push(']');
     data.execute(
         "INSERT INTO note_previews (note_id, runs) VALUES (?1, ?2)
          ON CONFLICT(note_id) DO UPDATE SET runs = excluded.runs",
         params![doc_id, json],
     )
     .map_err(failed)?;
-    Ok(())
+    Ok(count)
 }
 
 /// Drops one document's cached preview.
@@ -232,32 +315,49 @@ fn list_and_repair(conn: &Connection) -> Result<Vec<NoteListDetail>, StorageErro
         tags.entry(note_id).or_default().push(tag);
     }
 
-    let mut statement = conn
+    let mut notes = conn
         .prepare(&format!(
-            "SELECT n.id, p.runs FROM notes n LEFT JOIN note_previews p ON p.note_id = n.id
+            "SELECT n.id FROM notes n
              JOIN sync_items s ON s.item_id = n.id AND s.item_type = 'note'
-             WHERE n.deleted_at IS NULL AND s.deleted_at IS NULL
-               AND s.corrupt_reason IS NULL AND s.payload IS NOT NULL AND {}",
+             WHERE n.id > ?1 AND n.deleted_at IS NULL AND s.deleted_at IS NULL
+               AND s.corrupt_reason IS NULL AND s.payload IS NOT NULL AND {}
+             ORDER BY n.id LIMIT ?2",
             not_a_journal_day("n.id")
         ))
         .map_err(failed)?;
-    let rows = statement
-        .query_map([], |row| {
-            Ok((row.get::<_, String>(0)?, row.get::<_, Option<String>>(1)?))
-        })
-        .map_err(failed)?
-        .collect::<Result<Vec<_>, _>>()
+    // octet_length on a column reads its stored byte count without loading its text.
+    let mut cached = conn
+        .prepare(
+            "SELECT CASE WHEN octet_length(runs) <= ?2 THEN CAST(runs AS BLOB) END
+         FROM note_previews WHERE note_id = ?1",
+        )
         .map_err(failed)?;
     let mut details = Vec::new();
-    for (note_id, runs) in rows {
-        let preview = current_preview(conn, &note_id, runs.as_deref())?;
-        let tags = tags.remove(&note_id).unwrap_or_default();
-        if !preview.is_empty() || !tags.is_empty() {
-            details.push(NoteListDetail {
-                note_id,
-                preview,
-                tags,
-            });
+    let mut after = String::new();
+    loop {
+        // End the read of the id page before repairing any of its cache rows.
+        let ids = notes
+            .query_map(params![after, PREVIEW_BATCH], |row| row.get::<_, String>(0))
+            .map_err(failed)?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(failed)?;
+        let Some(last) = ids.last() else { break };
+        after.clone_from(last);
+        for note_id in ids {
+            let runs: Option<Vec<u8>> = cached
+                .query_row(params![note_id, PREVIEW_BYTES as i64], |row| row.get(0))
+                .optional()
+                .map_err(failed)?
+                .flatten();
+            let preview = current_preview(conn, &note_id, runs.as_deref())?;
+            let tags = tags.remove(&note_id).unwrap_or_default();
+            if !preview.is_empty() || !tags.is_empty() {
+                details.push(NoteListDetail {
+                    note_id,
+                    preview,
+                    tags,
+                });
+            }
         }
     }
     Ok(details)
@@ -266,12 +366,16 @@ fn list_and_repair(conn: &Connection) -> Result<Vec<NoteListDetail>, StorageErro
 fn current_preview(
     conn: &Connection,
     note_id: &str,
-    json: Option<&str>,
+    json: Option<&[u8]>,
 ) -> Result<Vec<InlineRun>, StorageError> {
     let version = body_version(conn, note_id)?;
     if let Some(json) = json {
-        match serde_json::from_str::<Vec<CachedRun>>(json) {
-            Ok(cached) if cached.first().and_then(|run| run.source_seq) == Some(version) => {
+        match serde_json::from_slice::<Vec<CachedRun>>(json) {
+            Ok(cached)
+                if cached.first().and_then(|run| run.source_seq) == Some(version)
+                    && cached.len() <= PREVIEW_RUNS
+                    && cached.iter().all(CachedRun::fits_projection) =>
+            {
                 if matches!(cached.as_slice(), [run] if run.text.is_empty() && run.marks.is_empty() && run.target.is_none())
                 {
                     return Ok(Vec::new());
@@ -287,7 +391,7 @@ fn current_preview(
         body.map(|doc| extract_blocks(&doc).map_err(|error| crdt_failed(note_id, error)))
             .transpose()
     });
-    let runs = match blocks {
+    let mut runs = match blocks {
         Ok(Some(blocks)) => extract(&blocks),
         Ok(None) => Vec::new(),
         Err(_) => {
@@ -298,7 +402,8 @@ fn current_preview(
             return Ok(Vec::new());
         }
     };
-    store(conn, note_id, version, &runs)?;
+    let stored = store(conn, note_id, version, &runs)?;
+    runs.truncate(stored);
     Ok(runs)
 }
 
