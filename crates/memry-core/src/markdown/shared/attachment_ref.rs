@@ -49,7 +49,22 @@ pub fn resolve(
     }
     let decoded = decode(reference);
     if absolute(&decoded) {
-        return None;
+        // A percent-encoded colon in an ordinary numbered POSIX filename is literal.
+        // Keep URL delimiters, filesystem roots and drive designators out of this case.
+        let numbered_basename = !cfg!(windows)
+            && !decoded.contains(['/', '\\', '?', '#', '@', '\0'])
+            && decoded.split_once(':').is_some_and(|(stem, suffix)| {
+                stem.len() > 1
+                    && suffix.split_once('.').is_some_and(|(number, extension)| {
+                        !number.is_empty()
+                            && number.bytes().all(|byte| byte.is_ascii_digit())
+                            && !extension.is_empty()
+                            && extension.bytes().all(|byte| byte.is_ascii_alphanumeric())
+                    })
+            });
+        if !numbered_basename {
+            return None;
+        }
     }
     let reference = decoded.replace('\\', "/");
     let own_folder = note_id.is_some_and(|id| {

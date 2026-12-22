@@ -45,13 +45,13 @@ static IMG_SRC: LazyLock<Regex> = LazyLock::new(|| {
 
 /// The paths a note names without probing the disk, for placement before the files land.
 pub fn embedded_files(markdown: &str, note_path: &str, note_id: &str) -> Vec<String> {
-    resolve_embeds(markdown, note_path, note_id, |_| Ok(false))
+    resolve_embeds(markdown, note_path, note_id, |_| Ok(false)).paths
 }
 
 #[derive(Default)]
 pub struct ReferencedFiles {
     pub paths: Vec<String>,
-    /// The scan reached EOF; a missing file or a scanned prefix cannot account for all refs.
+    /// The scan reached EOF without losing text or skipping unreadable frontmatter.
     pub complete: bool,
 }
 
@@ -71,17 +71,15 @@ pub fn referenced_files(
     let mut bytes = Vec::new();
     (&mut file).take(MAX_BODY_BYTES).read_to_end(&mut bytes)?;
     let complete = bytes.len() < MAX_BODY_BYTES as usize || file.read(&mut [0])? == 0;
-    let paths = resolve_embeds(
-        &String::from_utf8_lossy(&bytes),
-        note_path,
-        note_id,
-        |rel| match vault.open(rel) {
-            Ok(_) => Ok(true),
-            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(false),
-            Err(error) => Err(error),
-        },
-    );
-    Ok(ReferencedFiles { paths, complete })
+    let markdown = String::from_utf8_lossy(&bytes);
+    let lossless = matches!(&markdown, std::borrow::Cow::Borrowed(_));
+    let mut scan = resolve_embeds(&markdown, note_path, note_id, |rel| match vault.open(rel) {
+        Ok(_) => Ok(true),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(false),
+        Err(error) => Err(error),
+    });
+    scan.complete &= complete && lossless;
+    Ok(scan)
 }
 
 fn resolve_embeds(
@@ -89,7 +87,7 @@ fn resolve_embeds(
     note_path: &str,
     note_id: &str,
     present: impl Fn(&str) -> io::Result<bool>,
-) -> Vec<String> {
+) -> ReferencedFiles {
     let mut seen = BTreeSet::new();
     let mut out = Vec::new();
     let mut add = |raw: &str| {
@@ -110,8 +108,9 @@ fn resolve_embeds(
     }
     for found in IMG_SRC.captures_iter(markdown) {
         let (_, [url]) = found.extract();
-        add(url);
+        add(url.trim_matches(|c: char| c.is_whitespace() || c == '\u{feff}'));
     }
+    let mut complete = true;
     if markdown.trim_start_matches('\u{feff}').starts_with("---") {
         match parse_markdown_note(markdown) {
             Ok(note) => {
@@ -124,11 +123,17 @@ fn resolve_embeds(
                 }
             }
             Err(_) => {
-                eprintln!("memry-core: attachment scan skipped unreadable cover for note {note_id}")
+                complete = false;
+                eprintln!(
+                    "memry-core: attachment scan skipped unreadable cover for note {note_id}"
+                );
             }
         }
     }
-    out
+    ReferencedFiles {
+        paths: out,
+        complete,
+    }
 }
 
 /// What one backfill pass did.

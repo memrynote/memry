@@ -433,18 +433,41 @@ mod tests {
                 .success
         );
 
+        let owed = DownloadNoteFilesResult {
+            success: false,
+            error: Some("errors:attachment.downloadNeedsSync".into()),
+            retry: Some(NoteFilesRetry::WhenSyncRuns),
+        };
+        let mut scans = Vec::new();
+        for (reason, body) in [
+            ("invalid UTF-8", &b"![present](on-disk.png)\n\xff\n"[..]),
+            (
+                "unreadable cover",
+                &b"---\ncover: [missing.png\n---\n![present](on-disk.png)\n"[..],
+            ),
+        ] {
+            fs::write(&path, body).unwrap();
+            scans.push((
+                reason,
+                download_note_files(&db, root, "n1", false, None).await,
+            ));
+        }
+        assert_eq!(
+            scans,
+            [
+                ("invalid UTF-8", owed.clone()),
+                ("unreadable cover", owed.clone())
+            ]
+        );
+
+        fs::write(&path, "![present](on-disk.png)\n").unwrap();
         let mut note = OpenOptions::new().write(true).open(path).unwrap();
         note.seek(SeekFrom::Start(32 * 1024 * 1024)).unwrap();
         note.write_all(b"\n![pending](missing.png)\n").unwrap();
         drop(note);
-
         assert_eq!(
             download_note_files(&db, root, "n1", false, None).await,
-            DownloadNoteFilesResult {
-                success: false,
-                error: Some("errors:attachment.downloadNeedsSync".into()),
-                retry: Some(NoteFilesRetry::WhenSyncRuns),
-            }
+            owed
         );
     }
 }

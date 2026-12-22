@@ -789,7 +789,7 @@ cover: {cover_prefix}attachments/shared/cover%20photo.png
 ---
 ![shared]({prefix}attachments/shared/body.png)
 ![local]({prefix}attachments/shared/shadow.png)
-<img src="{prefix}attachments/shared/html.png">
+<img src="  {prefix}attachments/shared/html.png  ">
 <!-- file:{{"url":"{cover_prefix}attachments/shared/file.txt"}} -->
 "#,
                 );
@@ -841,23 +841,23 @@ cover: {cover_prefix}attachments/shared/cover%20photo.png
 
     #[cfg(unix)]
     #[tokio::test]
-    async fn a_posix_filename_with_a_colon_is_queued_from_a_nested_note() {
+    async fn posix_filenames_with_colons_are_queued_from_a_nested_note() {
         let db = scratch_data_db("posix-attachment-name");
         let vault = Arc::new(TempVault::new());
         note(&db, "n1", "notes/n1.md", &[]);
         vault.write(
             "notes/n1.md",
-            b"![photo](./attachments/shared/lesson:1.png)",
+            b"![photo](./attachments/shared/lesson:1.png) ![scan](scan%3A1.png)",
         );
         vault.write("attachments/shared/lesson:1.png", PNG);
+        vault.write("notes/scan:1.png", PNG);
 
-        assert_eq!(queue_note_files(&db, vault, "n1").await.unwrap(), 1);
+        assert_eq!(queue_note_files(&db, vault, "n1").await.unwrap(), 2);
+        let mut paths: Vec<_> = queued(&db).into_iter().map(|(_, path)| path).collect();
+        paths.sort();
         assert_eq!(
-            queued(&db),
-            vec![(
-                "n1".to_owned(),
-                "attachments/shared/lesson:1.png".to_owned()
-            )]
+            paths,
+            ["attachments/shared/lesson:1.png", "notes/scan:1.png"]
         );
     }
 
