@@ -26,20 +26,34 @@ use super::blocking;
 use super::error::{CommandError, ErrorKind, log_failure};
 use crate::shell::services::telemetry;
 
-/// `AgentBackendModelListRequestSchema`.
+/// `AgentBackendModelListRequestSchema` plus a Tauri-only optional `refresh` cache-bypass flag.
 #[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct AgentBackendModelListRequest {
     pub backend: AgentCliBackendId,
+    #[serde(default)]
+    #[specta(optional)]
+    pub refresh: Option<bool>,
 }
 
-/// `agent:listBackendModels`: the CLI's model picker, answered with or without a vault.
+/// `agent:listBackendModels`: live account-aware model catalogue from the installed CLI (cached
+/// with single-flight deduplication), falling back to the built-in frontier list when the CLI
+/// is absent or offline. Answered with or without an open vault.
 #[tauri::command]
 #[specta::specta]
-pub async fn agent_list_backend_models(
+pub async fn agent_list_backend_models<R: Runtime>(
+    app: AppHandle<R>,
     input: AgentBackendModelListRequest,
 ) -> Result<AgentBackendModelList, CommandError> {
-    Ok(cli_model_options(input.backend))
+    let Some(backends) = app
+        .try_state::<Arc<CliBackends>>()
+        .map(|state| Arc::clone(state.inner()))
+    else {
+        return Ok(cli_model_options(input.backend));
+    };
+    Ok(backends
+        .list_models(input.backend, input.refresh.unwrap_or(false))
+        .await)
 }
 
 /// The CLI backends and the open vault's agent, started on the first use; `None` without a
@@ -127,6 +141,7 @@ pub async fn agent_get_backend_statuses<R: Runtime>(
     let statuses = backends
         .statuses(local_status(app.clone()), history_persisted)
         .await;
+    backends.prefetch_models(&statuses);
     report_undetected(&app, &statuses);
     Ok(statuses)
 }

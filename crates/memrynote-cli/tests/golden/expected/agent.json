@@ -16,40 +16,6 @@
         "--json",
         "agent",
         "models",
-        "claude_cli"
-      ],
-      "exit": 0,
-      "stdout": "{\"backend\":\"claude_cli\",\"supportsCustomModel\":true,\"models\":[{\"id\":\"sonnet\",\"label\":\"Sonnet\"},{\"id\":\"haiku\",\"label\":\"Haiku\"},{\"id\":\"opus\",\"label\":\"Opus\"}]}\n",
-      "stderr": ""
-    },
-    {
-      "argv": [
-        "agent",
-        "models",
-        "--backend",
-        "codex_cli"
-      ],
-      "exit": 0,
-      "stdout": "{\n  \"backend\": \"codex_cli\",\n  \"supportsCustomModel\": true,\n  \"models\": [\n    {\n      \"id\": \"gpt-5.5\",\n      \"label\": \"GPT-5.5\"\n    },\n    {\n      \"id\": \"gpt-5.4\",\n      \"label\": \"GPT-5.4\"\n    },\n    {\n      \"id\": \"gpt-5.4-mini\",\n      \"label\": \"GPT-5.4 Mini\"\n    }\n  ]\n}\n",
-      "stderr": ""
-    },
-    {
-      "argv": [
-        "--json",
-        "agent",
-        "models",
-        "--backend",
-        "antigravity_cli"
-      ],
-      "exit": 0,
-      "stdout": "{\"backend\":\"antigravity_cli\",\"supportsCustomModel\":true,\"models\":[{\"id\":\"gemini-3.8-flash-high\",\"label\":\"Gemini 3.8 Flash (High)\"},{\"id\":\"gemini-3.8-flash-medium\",\"label\":\"Gemini 3.8 Flash (Medium)\"},{\"id\":\"gemini-3.1-pro-high\",\"label\":\"Gemini 3.1 Pro (High)\"},{\"id\":\"gemini-3.1-pro-low\",\"label\":\"Gemini 3.1 Pro (Low)\"},{\"id\":\"claude-sonnet-4-6\",\"label\":\"Claude Sonnet 4.6 (Thinking)\"}]}\n",
-      "stderr": ""
-    },
-    {
-      "argv": [
-        "--json",
-        "agent",
-        "models",
         "bogus"
       ],
       "exit": 1,

@@ -90,7 +90,11 @@ export const commands = {
 	 *  share), and whether this vault's transcript is kept on disk.
 	 */
 	agentGetBackendStatuses: () => __TAURI_INVOKE<BackendStatuses>("agent_get_backend_statuses"),
-	/**  `agent:listBackendModels`: the CLI's model picker, answered with or without a vault. */
+	/**
+	 *  `agent:listBackendModels`: live account-aware model catalogue from the installed CLI (cached
+	 *  with single-flight deduplication), falling back to the built-in frontier list when the CLI
+	 *  is absent or offline. Answered with or without an open vault.
+	 */
 	agentListBackendModels: (input: AgentBackendModelListRequest) => __TAURI_INVOKE<AgentBackendModelList>("agent_list_backend_models", { input }),
 	/**
 	 *  `agent:approveTool`: the answer to an approval card. A card that already settled, or that
@@ -1938,9 +1942,10 @@ export type AgentBackendModelList = {
 	models: AgentBackendModelOption[],
 };
 
-/**  `AgentBackendModelListRequestSchema`. */
+/**  `AgentBackendModelListRequestSchema` plus a Tauri-only optional `refresh` cache-bypass flag. */
 export type AgentBackendModelListRequest = {
 	backend: AgentCliBackendId,
+	refresh?: boolean | null,
 };
 
 /**  `AgentBackendModelOptionSchema`. */

@@ -13,6 +13,8 @@ mod detect;
 mod local;
 pub mod login_shell;
 mod memory;
+mod model_discovery;
+mod model_discovery_parse;
 mod models;
 mod process;
 mod status;
@@ -28,8 +30,10 @@ pub use agy_config::{AGY_COMPUTER_PROJECT_ID, AGY_VAULT_PROJECT_ID, AgyPaths, MC
 pub use detect::{AGY, BinaryStatus, CLAUDE, CODEX, Cli, probe};
 pub use local::{LocalBackend, VAULT_TOOL_CALL_TIMEOUT, VaultTools};
 pub use memory::{CLAUDE_PROJECT_KEY_MAX_LENGTH, claude_config_dir, claude_project_key};
+pub use model_discovery::probe_cli_models;
 pub use models::{
     AgentBackendModelList, AgentBackendModelOption, AgentCliBackendId, cli_model_options,
+    is_model_rejected_error,
 };
 pub use process::{KILL_ESCALATION, KILL_REAP};
 pub use status::{AgentBackendStatus, BackendStatuses, probe_cli_status};
@@ -41,6 +45,7 @@ use self::claude::{
 pub use self::codex::ARGV_PROMPT_LIMIT;
 use self::codex::CodexBackend;
 use self::detect::Detector;
+use self::model_discovery::ModelCatalog;
 use self::process::{CliCommand, CliProcesses, LineParser};
 use crate::agent::chat::{
     AgentBackendId, AgentTurnPermissions, BackendEvents, BackendRun, ChatBackend, ChatBackends,
@@ -148,6 +153,7 @@ pub struct CliBackends {
     codex: Arc<CodexBackend>,
     agy: Arc<AgyBackend>,
     local: Option<Arc<LocalBackend>>,
+    models: ModelCatalog,
 }
 
 impl CliBackends {
@@ -172,12 +178,57 @@ impl CliBackends {
             }),
             env,
             local: None,
+            models: ModelCatalog::default(),
         }
     }
 
     pub fn with_local(mut self, local: LocalBackend) -> Self {
         self.local = Some(Arc::new(local));
         self
+    }
+
+    /// Live model list for `backend` from the installed CLI (cached with single-flight
+    /// deduplication), falling back to [`cli_model_options`] when absent or unreachable.
+    pub async fn list_models(
+        &self,
+        backend: AgentCliBackendId,
+        refresh: bool,
+    ) -> AgentBackendModelList {
+        let path_var = self.env.path_var().await;
+        let detector = match backend {
+            AgentCliBackendId::ClaudeCli => &self.claude.detector,
+            AgentCliBackendId::CodexCli => &self.codex.detector,
+            AgentCliBackendId::AntigravityCli => &self.agy.detector,
+        };
+        self.models
+            .list(backend, detector, path_var, refresh, &self.env.processes)
+            .await
+    }
+
+    /// Drops the cached model list for `backend` so the next picker open re-queries the CLI.
+    pub fn invalidate_models(&self, backend: AgentCliBackendId) {
+        self.models.invalidate(backend);
+    }
+
+    /// Warms the model cache in the background for every CLI detected as available.
+    pub fn prefetch_models(self: &Arc<Self>, statuses: &BackendStatuses) {
+        let candidates = [
+            (AgentCliBackendId::ClaudeCli, statuses.claude_cli.available),
+            (AgentCliBackendId::CodexCli, statuses.codex_cli.available),
+            (
+                AgentCliBackendId::AntigravityCli,
+                statuses.antigravity_cli.available,
+            ),
+        ];
+        for (backend, available) in candidates {
+            if !available {
+                continue;
+            }
+            let this = Arc::clone(self);
+            tokio::spawn(async move {
+                let _ = this.list_models(backend, false).await;
+            });
+        }
     }
 }
 
@@ -192,6 +243,16 @@ impl ChatBackends for CliBackends {
                 .as_ref()
                 .map(|local| Arc::clone(local) as Arc<dyn ChatBackend>),
         }
+    }
+
+    fn on_model_rejected(&self, backend: AgentBackendId) {
+        let cli = match backend {
+            AgentBackendId::ClaudeCli => AgentCliBackendId::ClaudeCli,
+            AgentBackendId::CodexCli => AgentCliBackendId::CodexCli,
+            AgentBackendId::AntigravityCli => AgentCliBackendId::AntigravityCli,
+            AgentBackendId::LocalOpenaiCompatible => return,
+        };
+        self.invalidate_models(cli);
     }
 }
 

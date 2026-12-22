@@ -283,3 +283,76 @@ fn conversations_list_the_apps_records_without_the_key() {
         summary(&first.id, 1, 1_000)
     );
 }
+
+/// Without the CLIs on PATH, `agent models` falls back to the app's current frontier catalogue.
+#[cfg(unix)]
+#[test]
+fn models_fall_back_to_frontier_catalogues_when_cli_is_missing() {
+    let rig = rig();
+    let empty_bin = rig.app_data.join("empty-bin");
+    std::fs::create_dir_all(&empty_bin).unwrap();
+
+    let claude = rig.cli_on(&["agent", "models", "claude_cli"], Some(&empty_bin));
+    assert_eq!(
+        claude,
+        json!({
+            "backend": "claude_cli",
+            "supportsCustomModel": true,
+            "models": [
+                { "id": "fable", "label": "Fable" },
+                { "id": "opus", "label": "Opus" },
+                { "id": "sonnet", "label": "Sonnet" },
+                { "id": "haiku", "label": "Haiku" },
+            ],
+        })
+    );
+
+    let codex = rig.cli_on(
+        &["agent", "models", "--backend", "codex_cli"],
+        Some(&empty_bin),
+    );
+    assert_eq!(codex["backend"], "codex_cli");
+    assert_eq!(codex["models"][0]["id"], "gpt-6.3-astra");
+    assert!(
+        !codex["models"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|m| m["id"] == "gpt-5.5")
+    );
+
+    let agy = rig.cli_on(
+        &["agent", "models", "--backend", "antigravity_cli"],
+        Some(&empty_bin),
+    );
+    assert_eq!(agy["backend"], "antigravity_cli");
+    assert_eq!(agy["models"][0]["id"], "gemini-4-neon-high");
+}
+
+/// With an installed CLI on PATH, `agent models` queries its live catalogue.
+#[cfg(unix)]
+#[test]
+fn models_discover_live_catalogues_from_installed_clis() {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    let rig = rig();
+    let bin = rig.app_data.join("live-bin");
+    std::fs::create_dir_all(&bin).unwrap();
+    let agy = bin.join("agy");
+    std::fs::write(
+        &agy,
+        "#!/bin/sh\nif [ \"$1\" = \"--version\" ]; then echo '1.6.1'; exit 0; fi\nif [ \"$1\" = \"models\" ]; then printf 'live-model-1\\tLive Model 1\\n'; fi\n",
+    )
+    .unwrap();
+    std::fs::set_permissions(&agy, std::fs::Permissions::from_mode(0o755)).unwrap();
+
+    let listed = rig.cli_on(&["agent", "models", "antigravity_cli"], Some(&bin));
+    assert_eq!(
+        listed,
+        json!({
+            "backend": "antigravity_cli",
+            "supportsCustomModel": true,
+            "models": [{ "id": "live-model-1", "label": "Live Model 1" }],
+        })
+    );
+}
