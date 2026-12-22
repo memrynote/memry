@@ -191,6 +191,24 @@ it.each([
   }
 )
 
+it('does not move a deleted suggestion to a surviving duplicate after reopen', async () => {
+  const body = '{~~Old~>Alpha~~} first. Alpha second.\n'
+  seedFile(body)
+  const peer = new Y.Doc()
+  expect(await markdownToYFragment(body, peer.getXmlFragment(CRDT_FRAGMENT_NAME), FILE)).toBe(true)
+  const text = paragraph(peer)
+  text.insert(0, 'Hi ')
+  expect(await project(Y.encodeStateAsUpdate(peer))).toBe('Hi ' + body)
+
+  const prefixed = Y.encodeStateVector(peer)
+  text.delete('Hi '.length, 'Alpha first. '.length)
+  expect.soft(await project(Y.encodeStateAsUpdate(peer, prefixed))).toBe('Hi Alpha second.\n')
+
+  const deleted = Y.encodeStateVector(peer)
+  text.insert(0, 'Again: ')
+  expect(await project(Y.encodeStateAsUpdate(peer, deleted))).toBe('Again: Hi Alpha second.\n')
+})
+
 async function openAfterRemotePrefix(): Promise<Y.Doc> {
   const body = '{~~Old~>Alpha~~}.\n'
   seedFile(body)

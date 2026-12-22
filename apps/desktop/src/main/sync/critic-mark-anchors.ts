@@ -70,6 +70,7 @@ export function anchorCriticMarks(
     if ((!known || !sameRange(known, mark)) && holdsText(plain, mark)) return mark
     const old = known ?? uniqueSuggestion(previous.marks, marks, mark)
     if (!old) return mark
+    if (!known && lostDuplicate(previous.text, plain, old.visibleText)) return mark
     hunks ??= diffHunks(previous.text, plain)
     const moved = carry(mark, old, hunks, plain)
     if (!moved) return mark
@@ -177,6 +178,19 @@ function uniqueSuggestion(
     (other) => other !== mark && (matches(other) || other.id === copy.id || sameRange(other, copy))
   )
   return claimed ? null : copy
+}
+
+// A diff can preserve the marked word by aligning it with a surviving copy,
+// even splitting one deletion across several hunks. Don't infer which copy survived.
+function lostDuplicate(previous: string, plain: string, word: string): boolean {
+  if (!word) return false
+  const count = (text: string): number => {
+    let copies = 0
+    for (let at = text.indexOf(word); at !== -1; at = text.indexOf(word, at + 1)) copies++
+    return copies
+  }
+  const before = count(previous)
+  return before > 1 && count(plain) < before
 }
 
 /** `mark`, at the place the edit took the file's copy `old` to; null when the diff cannot tell. */
