@@ -24,6 +24,8 @@ use crate::vault_env;
 use std::sync::Arc;
 
 use memry_core::api::errors::StorageError;
+use memry_core::crdt::blocks::extract_blocks;
+use memry_core::crdt::body_edit::{self, BlockEdit};
 use memry_core::crdt::{DocumentRegistry, canonical_fragment, update_log};
 use memry_core::markdown::convert::NoEmbeds;
 use memry_core::markdown::convert::api::Converter;
@@ -155,7 +157,7 @@ fn create_persists_wiki_nodes_before_an_editor_opens() {
     let (e, notes, _) = opened();
     let open = e.session.current().unwrap();
     let content = concat!(
-        "See [[Plan|today]] and **[[Next]]**.\n\n",
+        "Draft\n\nSee [[Plan|today]] and **[[Next]]**.\n\n",
         "<!-- link-card:{\"size\":\"small\"} -->\n[[Card]]\n\n",
         "| Link |\n| --- |\n| [[ Table ]] |\n\n",
         "~~Keep [[phrase]]~~\n\n```\n[[literal]]\n```"
@@ -211,6 +213,23 @@ fn create_persists_wiki_nodes_before_an_editor_opens() {
         .unwrap();
     assert_eq!(old.markdown.trim_end(), content);
     assert_eq!(canonical_fragment(&legacy).unwrap(), before);
+
+    let draft = extract_blocks(&legacy).unwrap()[0].id.clone().unwrap();
+    body_edit::apply(
+        &legacy,
+        &BlockEdit::SetText {
+            block_id: draft,
+            text: "Draft edited".into(),
+        },
+    )
+    .unwrap();
+    let edited = converter
+        .serialize_note_body(&legacy, BODY_FRAGMENT, &SerializeOptions::default())
+        .unwrap();
+    assert_eq!(
+        edited.markdown.trim_end(),
+        content.replace("Draft", "Draft edited")
+    );
 }
 
 #[test]
