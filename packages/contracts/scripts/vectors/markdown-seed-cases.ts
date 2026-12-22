@@ -41,9 +41,25 @@ export const MARKDOWN_SEED_CASES: ReadonlyArray<{ name: string; markdown: string
       pins: 'bold, italic, strike, code and a link'
     },
     {
-      name: 'journal: wiki link and tag stay text',
+      name: 'journal: wiki links and a tag',
       markdown: 'Continue from [[2099-06-14]] and [[Project Atlas|Atlas]] #journal',
-      pins: 'wiki links and tags are plain text in the fragment'
+      pins: 'the core promotes links, including aliases, and leaves tags as text'
+    },
+    {
+      name: 'journal: a line break ends a wiki link',
+      markdown: 'See [[A\nB]] x\n\nSee [[C|d\ne]] and [[Valid]]',
+      pins: 'neither target nor alias crosses a hard break; the next valid link still promotes'
+    },
+    {
+      name: 'journal: wiki link marks and literals',
+      markdown:
+        '**[[Bold]]** and ~~Cancelled: [[Meeting]]~~\n\n`[[Code]]` and `see [[Literal]]`\n\n```\n[[Fence]]\n```',
+      pins: 'only a whole marked run promotes, carrying its marks; fenced code stays literal'
+    },
+    {
+      name: 'journal: wiki links in nested template blocks',
+      markdown: '- {{date}} [[Plan]]\n  - [[Child|Next]]\n\n> [!note]\n> [[Callout]]',
+      pins: 'list children and callouts promote without changing template placeholders'
     },
     {
       name: 'journal: code block with language',

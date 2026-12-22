@@ -50,7 +50,7 @@ fn date_mention_nodes(text: &str) -> Vec<(usize, usize, Json)> {
 /// `normalizeDateMentions(blocks)`, in place.
 pub fn normalize_date_mentions(blocks: &mut [Json]) {
     promote_inline_tokens(
-        &Promoter {
+        &Promoter::Mention {
             marker: "((date:",
             nodes: date_mention_nodes,
         },

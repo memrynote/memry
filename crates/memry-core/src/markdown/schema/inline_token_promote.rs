@@ -6,13 +6,15 @@
 
 use serde_json::{Map, Value as Json, json};
 
-/// `InlineTokenPromoter`.
-pub struct Promoter {
-    /// A substring every token holds, so a run without one is skipped.
-    pub marker: &'static str,
-    /// Each token in a text whose payload is accepted: its byte range and its
-    /// node, in text order.
-    pub nodes: fn(&str) -> Vec<(usize, usize, Json)>,
+use crate::crdt::markdown_seed::wiki_links;
+use crate::markdown::shared::link_card_marker::wiki_link_mark_props;
+
+pub enum Promoter {
+    WikiLink,
+    Mention {
+        marker: &'static str,
+        nodes: fn(&str) -> Vec<(usize, usize, Json)>,
+    },
 }
 
 fn styled_text(text: &str, styles: Option<&Json>) -> Json {
@@ -37,12 +39,31 @@ fn has_active_style(styles: &Json) -> bool {
 
 /// `splitTextWithTokens`: `None` when nothing was promoted.
 fn split_text(promoter: &Promoter, text: &str, styles: Option<&Json>) -> Option<Vec<Json>> {
-    if !text.contains(promoter.marker) || styles.is_some_and(has_active_style) {
-        return None;
-    }
+    let nodes = match promoter {
+        Promoter::Mention { marker, nodes } => {
+            if !text.contains(marker) || styles.is_some_and(has_active_style) {
+                return None;
+            }
+            nodes(text)
+        }
+        Promoter::WikiLink => {
+            if !text.contains("[[") {
+                return None;
+            }
+            let marks = styles.map(wiki_link_mark_props).unwrap_or_default();
+            wiki_links::matches(text, !marks.is_empty())
+                .map(|(start, end, target, alias)| {
+                    let mut props = marks.clone();
+                    props.insert("target".into(), json!(target));
+                    props.insert("alias".into(), json!(alias));
+                    (start, end, json!({"type": "wikiLink", "props": props}))
+                })
+                .collect()
+        }
+    };
     let mut segments = Vec::new();
     let mut last = 0;
-    for (start, end, node) in (promoter.nodes)(text) {
+    for (start, end, node) in nodes {
         if start > last {
             segments.push(styled_text(&text[last..start], styles));
         }
@@ -116,7 +137,10 @@ fn normalize_table(promoter: &Promoter, table: &mut Json) {
 pub fn promote_inline_tokens(promoter: &Promoter, blocks: &mut [Json]) {
     for block in blocks {
         // A code block's own text is literal; blocks nested under it are not code.
-        let is_code = block.get("type").and_then(Json::as_str) == Some("codeBlock");
+        let is_code = matches!(
+            block.get("type").and_then(Json::as_str),
+            Some("codeBlock" | "diagram")
+        );
         if !is_code && let Some(content) = block.get_mut("content") {
             if content.is_string() || content.is_array() {
                 if let Some(next) = normalize_inline(promoter, content) {

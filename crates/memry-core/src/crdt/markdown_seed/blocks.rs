@@ -303,6 +303,7 @@ fn convert(
         content,
         children: convert_all(&child_tokens, breaks, depth + 1)?,
         style: Default::default(),
+        literal: false,
     })
 }
 

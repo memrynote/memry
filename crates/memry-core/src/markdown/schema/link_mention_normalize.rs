@@ -107,7 +107,7 @@ fn link_mention_nodes(text: &str) -> Vec<(usize, usize, Json)> {
 /// `normalizeLinkMentions(blocks)`, in place.
 pub fn normalize_link_mentions(blocks: &mut [Json]) {
     promote_inline_tokens(
-        &Promoter {
+        &Promoter::Mention {
             marker: "((mention:",
             nodes: link_mention_nodes,
         },

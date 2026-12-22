@@ -7,6 +7,7 @@ use super::body::BodyParser;
 use super::{BlockSerializer, ConvertError, EmbedResolver};
 use crate::markdown::schema::callout_types::CalloutTypes;
 use crate::markdown::schema::date_mention_normalize::normalize_date_mentions;
+use crate::markdown::schema::inline_token_promote::{Promoter, promote_inline_tokens};
 use crate::markdown::schema::link_mention_normalize::normalize_link_mentions;
 use crate::markdown::shared::critic_markup::{CriticMarkupMark, parse_critic_markup};
 use crate::markdown::shared::link_references::{
@@ -59,6 +60,22 @@ pub fn prepare_fragment_seed(
     note_path: Option<&str>,
     writing: Option<WritingFrontmatter>,
 ) -> Result<PreparedSeed, ConvertError> {
+    prepare_seed(env, markdown, note_path, writing, SeedTarget::Fragment)
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum SeedTarget {
+    Fragment,
+    NoteBody,
+}
+
+pub(super) fn prepare_seed(
+    env: &SeedEnv,
+    markdown: &str,
+    note_path: Option<&str>,
+    writing: Option<WritingFrontmatter>,
+    target: SeedTarget,
+) -> Result<PreparedSeed, ConvertError> {
     // Writing tools markers first, as sentinels that ride the parse into the
     // blocks. CriticMarkup offsets are then moved onto the text every
     // CriticMarkup reader counts in.
@@ -78,8 +95,11 @@ pub fn prepare_fragment_seed(
         literal_html: env.literal_html,
     };
     let mut blocks = parser.markdown_to_blocks(&source, note_path)?;
-    // `((mention:…))` and `((date:…))` become `linkMention` and `dateMention`
-    // nodes here, once, in the doc every device receives (#3871).
+    // Generic fragments retain Electron's text runs. A note body must already
+    // contain the links when its first update reaches another device.
+    if target == SeedTarget::NoteBody {
+        promote_inline_tokens(&Promoter::WikiLink, &mut blocks);
+    }
     normalize_link_mentions(&mut blocks);
     normalize_date_mentions(&mut blocks);
     // Upgrade `- [ ] … {task:id}` checkboxes into taskBlock nodes, and lines
