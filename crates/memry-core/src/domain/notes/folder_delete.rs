@@ -20,7 +20,7 @@ use serde::{Deserialize, Serialize};
 use super::app_move::{BeginError, write_synced};
 use super::{ITEM_TYPE, failed, tombstone_local};
 use crate::api::errors::StorageError;
-use crate::domain::{folders, note_files, note_positions};
+use crate::domain::{folder_disk_seen, folders, note_files, note_positions};
 use crate::storage::nested_tx;
 use crate::storage::repositories::sync_items;
 use crate::sync::attachments::release::record_deleted_note;
@@ -154,6 +154,7 @@ pub fn deleted_by_app(
     if folders::valid_path(path).is_ok() {
         folders::delete_tree_in(&tx, path, device_id, now_ms)?;
     } else {
+        folder_disk_seen::unmark_tree(&tx, path)?;
         note_positions::drop_folder(&tx, path)?;
     }
     abandon(&tx, path)?;

@@ -6,7 +6,9 @@ use rusqlite::Connection;
 use crate::api::errors::StorageError;
 use crate::crdt::errors::CrdtError;
 use crate::crdt::update_log;
-use crate::domain::{attachment_uploads, canvas, journal, notes, settings};
+use crate::domain::{
+    attachment_uploads, canvas, folder_disk_seen, folders, journal, notes, settings,
+};
 use crate::storage::nested_tx;
 use crate::storage::repositories::{projectors, sync_items};
 use crate::sync::clock::{ClockOrder, VectorClock, compare};
@@ -111,6 +113,9 @@ pub(super) fn apply_tombstone(
         return Ok(());
     }
     projectors::delete(&txn, item_type, item_id, deleted_at)?;
+    if item_type == folders::ITEM_TYPE {
+        folder_disk_seen::unmark_tree(&txn, item_id)?;
+    }
     // The deleter may be iOS, which frees nothing (#6721): record a peer
     // canvas release when a live canvas with assets is tombstoned so this
     // device frees its holds and its own uploads after the grace period.
