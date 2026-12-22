@@ -105,6 +105,47 @@ final class QuickOpenUITests: XCTestCase {
         capture("top-guard")
     }
 
+    func testUnavailableIndexKeepsModifiedNotesOnEmptyQuery() throws {
+        try openWithUnavailableIndex()
+        app.buttons["search.clear"].tap()
+        XCTAssertTrue(historyNotes.firstMatch.waitForExistence(timeout: 8), "A fresh fixture must still show modified notes")
+        XCTAssertTrue(historyNotes.firstMatch.label.contains("Fixture "))
+        XCTAssertGreaterThan(historyNotes.count, 1, "A fixture with no recorded opens falls back to several modified notes")
+        capture("unavailable-index-fallback")
+    }
+
+    func testUnavailableIndexReturnOnlyOpensAnActionableRow() throws {
+        try openWithUnavailableIndex()
+        field.typeText("\n")
+        XCTAssertFalse(field.waitForNonExistence(timeout: 2), "Return must not route through hidden history")
+
+        app.buttons["search.clear"].tap()
+        let row = historyNotes.firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 8))
+        let label = row.label
+        capture("unavailable-index-local-open")
+        field.typeText("\n")
+        XCTAssertTrue(field.waitForNonExistence(timeout: 5), "Return must open the visible recent")
+        let title = app.textFields["Title"].firstMatch
+        XCTAssertTrue(title.waitForExistence(timeout: 10))
+        let opened = try XCTUnwrap(title.value as? String)
+        XCTAssertFalse(opened.isEmpty)
+        XCTAssertTrue(label.contains(opened), "The opened note must match the displayed row")
+    }
+
+    /// The host makes the tagged fixture's real index.db path unopenable.
+    private func openWithUnavailableIndex() throws {
+        try XCTSkipUnless(ProcessInfo.processInfo.environment["MEMRY_TEST_INDEX_UNAVAILABLE"] == "1")
+        launchNotes()
+        app.open(URL(string: "memry://search")!)
+        XCTAssertTrue(field.waitForExistence(timeout: 8))
+        let tip = app.buttons["Continue"].firstMatch
+        if tip.isHittable { tip.tap() }
+        field.typeText("Fixture roadmap")
+        XCTAssertTrue(app.staticTexts["Search is not available"].firstMatch.waitForExistence(timeout: 10),
+                      "The real index must fail to open while the fixture vault remains readable")
+    }
+
     private func launchNotes() {
         app.launchArguments = ["-MEMRY_HIDE_TIPS", "YES", "-MEMRY_WIDGET_FIXTURE", "YES"]
         app.launch()

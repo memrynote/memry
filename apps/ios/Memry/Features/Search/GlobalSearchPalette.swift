@@ -72,7 +72,8 @@ struct SearchPaletteFrame<Results: View>: View {
         PaletteFrame(prefix: "search", close: close, nearTop: true) { windowHeight in
             PaletteField(
                 prefix: "search", prompt: GlobalSearchCopy.prompt, submitLabel: .search,
-                query: $query, isFocused: isFocused, move: move, submit: submit, close: close
+                query: $query, isFocused: isFocused, move: move, submit: submit, close: close,
+                style: .quickOpen
             ) {
                 if !query.isEmpty {
                     Button {
@@ -152,6 +153,8 @@ enum PaletteFrameHeight {
 /// A palette's field. It keeps focus: ↓ and ↑ move the highlighted row,
 /// Return runs it, and Esc (`⌘.` on the simulator) closes.
 struct PaletteField<Accessory: View>: View {
+    enum Style { case standard, quickOpen }
+
     /// Names the field `<prefix>.palette.field` and its close button
     /// `<prefix>.close`.
     let prefix: String
@@ -162,15 +165,18 @@ struct PaletteField<Accessory: View>: View {
     let move: (Int) -> Void
     let submit: () -> Void
     let close: () -> Void
+    var style: Style = .standard
     @ViewBuilder var accessory: () -> Accessory
 
     var body: some View {
         HStack(spacing: Tokens.Space.medium) {
-            Image(systemName: "magnifyingglass")
-                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-                .foregroundStyle(Tokens.Text.tertiary.color)
-                .accessibilityHidden(true)
-            TextField(prompt, text: $query, prompt: Text(prompt).foregroundColor(Tokens.Text.secondary.color))
+            chrome {
+                Image(systemName: "magnifyingglass")
+                    .foregroundStyle(Tokens.Text.tertiary.color)
+                    .accessibilityHidden(true)
+            }
+            TextField(prompt, text: $query, prompt: style == .quickOpen
+                ? Text(prompt).foregroundColor(Tokens.Text.secondary.color) : nil)
                 .textFieldStyle(.plain)
                 .font(Tokens.Typography.body.font)
                 .autocorrectionDisabled()
@@ -181,16 +187,26 @@ struct PaletteField<Accessory: View>: View {
                 .onKeyPress(.upArrow) { move(-1); return .handled }
                 .onKeyPress(.return) { submit(); return .handled }
                 .accessibilityIdentifier("\(prefix).palette.field")
-            accessory()
-                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-            Button(role: .close, action: close)
-                .labelStyle(.iconOnly)
-                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-                .frame(minWidth: Tokens.Size.minimumHitArea, minHeight: Tokens.Size.minimumHitArea)
-                .keyboardShortcut(.cancelAction)
-                .accessibilityIdentifier("\(prefix).close")
+            chrome(accessory)
+            chrome {
+                Button(role: .close, action: close)
+                    .labelStyle(.iconOnly)
+                    .frame(minWidth: closeHitArea, minHeight: closeHitArea)
+                    .keyboardShortcut(.cancelAction)
+                    .accessibilityIdentifier("\(prefix).close")
+            }
         }
         .padding(.horizontal, Tokens.Space.inset)
         .frame(minHeight: Tokens.Size.minimumHitArea + Tokens.Space.medium)
+    }
+
+    private var closeHitArea: CGFloat? { style == .quickOpen ? Tokens.Size.minimumHitArea : nil }
+
+    @ViewBuilder private func chrome<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+        if style == .quickOpen {
+            content().dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+        } else {
+            content()
+        }
     }
 }

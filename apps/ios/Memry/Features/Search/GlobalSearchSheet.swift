@@ -82,17 +82,39 @@ struct GlobalSearchSheet: View {
         }
     }
 
-    @ViewBuilder private var results: some View {
-        if browse != nil, model == nil, browse?.searcher == nil {
-            ContentUnavailableView(GlobalSearchCopy.unavailable, systemImage: "magnifyingglass", description: Text(GlobalSearchCopy.unavailableDetail))
-        } else {
-            ScrollViewReader { proxy in
-                list
-                    .environment(\.searchHighlight, SearchPaletteHighlight(key: highlighted))
-                    .onChange(of: highlighted) { _, key in
-                        if let key { proxy.scrollTo(key) }
-                    }
-            }
+    private var results: some View {
+        ScrollViewReader { proxy in
+            list
+                .environment(\.searchHighlight, SearchPaletteHighlight(key: highlighted))
+                .onChange(of: highlighted) { _, key in
+                    if let key { proxy.scrollTo(key) }
+                }
+        }
+    }
+
+    private enum Content {
+        case recents([QuickOpenRecent])
+        case hits(notes: [SearchResult], tasks: [SearchResult], inbox: [SearchResult])
+        case noMatches, unavailable, searching
+        case failed(UserFacingError)
+    }
+
+    // The rendered list and keyboard navigation use the same content state.
+    private var content: Content {
+        if query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            let items = QuickOpenRecent.merge(opened: opened, searched: recents?.items ?? [])
+            return items.isEmpty && browse != nil && browse?.searcher == nil ? .unavailable : .recents(items)
+        }
+        guard browse?.searcher != nil else { return .unavailable }
+        guard let model else { return .searching }
+        switch model.phase {
+        case .idle, .searching:
+            return .searching
+        case let .failed(error):
+            return .failed(error)
+        case let .results(notes):
+            if notes.isEmpty && model.taskHits.isEmpty && model.inboxHits.isEmpty { return .noMatches }
+            return .hits(notes: notes, tasks: model.taskHits, inbox: model.inboxHits)
         }
     }
 
@@ -107,10 +129,9 @@ struct GlobalSearchSheet: View {
                     }
                 }
             }
-            switch model?.phase {
-            case let .results(hits) where !hits.isEmpty || !(model?.taskHits.isEmpty ?? true)
-                || !(model?.inboxHits.isEmpty ?? true):
-                ForEach(hits, id: \.id) { hit in
+            switch content {
+            case let .hits(notes, tasks, inbox):
+                ForEach(notes, id: \.id) { hit in
                     let journal = hit.kind == "journal"
                     Button { routes.open(hit, query: query) } label: {
                         SearchHitLabel(hit: hit)
@@ -122,7 +143,7 @@ struct GlobalSearchSheet: View {
                     .accessibilityIdentifier(journal ? "search.result.journal" : "search.result.note")
                     .searchRow(SearchRowKey.of(hit))
                 }
-                if let tasks = model?.taskHits, !tasks.isEmpty {
+                if !tasks.isEmpty {
                     Section {
                         ForEach(tasks, id: \.id) { hit in
                             Button { routes.open(hit, query: query) } label: {
@@ -138,9 +159,12 @@ struct GlobalSearchSheet: View {
                             .accessibilityAddTraits(.isHeader)
                     }
                 }
-                SearchInboxSection(hits: model?.inboxHits ?? []) { routes.open($0, query: query) }
-            case .results:
+                SearchInboxSection(hits: inbox) { routes.open($0, query: query) }
+            case .noMatches:
                 ContentUnavailableView.search(text: query)
+                    .listRowSeparator(.hidden)
+            case .unavailable:
+                ContentUnavailableView(GlobalSearchCopy.unavailable, systemImage: "magnifyingglass", description: Text(GlobalSearchCopy.unavailableDetail))
                     .listRowSeparator(.hidden)
             case let .failed(error):
                 ErrorNotice(error: error, code: nil)
@@ -149,8 +173,8 @@ struct GlobalSearchSheet: View {
                 ProgressView()
                     .frame(maxWidth: .infinity)
                     .listRowSeparator(.hidden)
-            case .idle, .none:
-                SearchRecentsSection(items: recentItems, clear: {
+            case let .recents(items):
+                SearchRecentsSection(items: items, clear: {
                     await recents?.clear()
                 }, hasSearchHistory: !(recents?.items.isEmpty ?? true), open: routes.reopen)
             }
@@ -163,16 +187,16 @@ struct GlobalSearchSheet: View {
     /// them, each with what Return does.
     private var keyboardRows: [(key: String, open: () -> Void)] {
         let routes = routes
-        switch model?.phase {
-        case let .results(hits):
-            return (hits + (model?.taskHits ?? []) + (model?.inboxHits ?? [])).map { hit in
+        switch content {
+        case let .hits(notes, tasks, inbox):
+            return (notes + tasks + inbox).map { hit in
                 (SearchRowKey.of(hit), { routes.open(hit, query: query) })
             }
-        case .idle, .none:
-            return recentItems.map { recent in
-                (SearchRowKey.of(recent.result), { routes.reopen(recent) })
+        case let .recents(items):
+            return items.map { recent in
+                (recent.id, { routes.reopen(recent) })
             }
-        case .searching, .failed:
+        case .noMatches, .unavailable, .searching, .failed:
             return []
         }
     }
@@ -187,10 +211,6 @@ struct GlobalSearchSheet: View {
     private func submit() {
         let rows = keyboardRows
         (rows.first { $0.key == highlighted } ?? rows.first)?.open()
-    }
-
-    private var recentItems: [QuickOpenRecent] {
-        QuickOpenRecent.merge(opened: opened, searched: recents?.items ?? [])
     }
 
     private func close() {
