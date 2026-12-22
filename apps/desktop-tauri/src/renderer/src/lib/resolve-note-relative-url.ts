@@ -83,7 +83,13 @@ export function resolveNoteRelativeUrl(
   const resolved = joinWithinVault(isRootRelativeAttachmentRef ? '' : noteDir, decoded)
   if (!resolved) return url
 
-  return toMemryFileUrl(`${vaultPath.replace(/[/\\]+$/, '')}/${resolved}`)
+  const fileUrl = toMemryFileUrl(`${vaultPath.replace(/[/\\]+$/, '')}/${resolved}`)
+  // Only refs that might name the shared folder need the note context. The
+  // native resolver checks disk before deciding whether the local file shadows it.
+  const first = normalized.split('/').find((segment) => segment && segment !== '.')
+  return noteId && noteDir && first === 'attachments' && !isRootRelativeAttachmentRef
+    ? `${fileUrl}?${new URLSearchParams({ id: noteId, ref: url })}`
+    : fileUrl
 }
 
 /**

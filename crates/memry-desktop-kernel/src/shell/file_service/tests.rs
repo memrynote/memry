@@ -55,6 +55,7 @@ impl Fixture {
     fn roots(&self) -> Roots {
         Roots {
             vault: Some(self.vault.clone()),
+            note_files: None,
             app_data: self.data.clone(),
             app_origins: vec![APP.to_owned(), "https://tauri.localhost".to_owned()],
             reply_origin: APP.to_owned(),
@@ -212,7 +213,7 @@ fn serves_an_attachment_from_a_url_a_mac_wrote() {
     assert_eq!(served.status, 200);
     assert_eq!(bytes_of(served), b"png");
     let page = "memry-html://local/Users/kaan/Vault/attachments/n1/abc123-page.html";
-    assert_eq!(serve_html(page, true, Some(&fx.vault), WINDOWS).status, 200);
+    assert_eq!(serve_html(page, true, &fx.roots(), WINDOWS).status, 200);
     // The climb's target exists, so its 403 is the refusal of `..`, not a missing file.
     fs::write(fx.vault.join("abc123-photo.png"), b"x").unwrap();
     let climb = "memry-file://local/Users/kaan/attachments/n1/..%5C..%5Cabc123-photo.png";

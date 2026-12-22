@@ -243,6 +243,7 @@ fn exported_html_matches_electron() {
         let inlined = inline_export_images(
             &rendered,
             ImageSource {
+                note_id: None,
                 note_path: note["path"].as_str(),
                 vault_path: Some(&vault),
                 app_data: None,

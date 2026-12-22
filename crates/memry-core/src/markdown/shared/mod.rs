@@ -1,6 +1,7 @@
 //! Ports of the `packages/shared/src` modules the converter uses, and of the checklist marking
 //! the desktop's imports and writes share (`checklist_plain`).
 
+pub mod attachment_ref;
 pub mod block_colors;
 pub mod block_copy;
 pub mod block_markers;

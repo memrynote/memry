@@ -36,15 +36,12 @@ describe('resolveNoteRelativeUrl', () => {
     ).toBe('memry-file://local/Users/me/vault/attachments/1ydx477h6jib/IMG_0001.jpeg')
   })
 
-  it('keeps an attachments path for another id relative to the note', () => {
-    expect(
-      resolveNoteRelativeUrl(
-        'attachments/another-note/photo.png',
-        MOBILE_NOTE,
-        VAULT,
-        MOBILE_NOTE_ID
-      )
-    ).toBe('memry-file://local/Users/me/vault/movies/attachments/another-note/photo.png')
+  it('passes the note id and raw shared ref to the native resolver', () => {
+    const ref = './attachments/shared/my%20photo.png'
+    const url = new URL(resolveNoteRelativeUrl(ref, MOBILE_NOTE, VAULT, MOBILE_NOTE_ID))
+    expect(url.pathname).toBe('/Users/me/vault/movies/attachments/shared/my%20photo.png')
+    expect(url.searchParams.get('id')).toBe(MOBILE_NOTE_ID)
+    expect(url.searchParams.get('ref')).toBe(ref)
   })
 
   it('leaves a mobile attachment ref untouched when it escapes the vault', () => {

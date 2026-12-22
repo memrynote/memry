@@ -12,14 +12,16 @@ use futures_util::future::join_all;
 use memry_core::api::errors::StorageError;
 use memry_core::domain::notes;
 use memry_core::storage::Db;
-use memry_core::sync::attachments::backfill::embedded_files;
+use memry_core::sync::attachments::backfill::referenced_files;
 use memry_core::sync::attachments::queue::DownloadSource;
+use memry_core::sync::attachments::queue::VaultFiles;
 use memry_core::sync::attachments::store::download_failures::{self, FailureReason};
 use memry_core::sync::attachments::store::files;
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::Serialize;
 
 use super::runners::{self, failed, now_ms};
+use super::vault_files::DesktopVaultFiles;
 use super::{AttachmentSync, Inner, Live, lock};
 
 /// What can still bring a file that did not arrive (`NoteFilesRetry`): asking again (`now`, Try
@@ -248,15 +250,15 @@ fn body_embeds_on_disk(root: &Path, note_id: &str, path: Option<&str>) -> bool {
     let Some(path) = path.filter(|path| path.ends_with(".md")) else {
         return false;
     };
-    let markdown = match std::fs::read_to_string(root.join(path)) {
-        Ok(markdown) => markdown,
+    let vault = DesktopVaultFiles::new(root.to_owned());
+    let scan = match referenced_files(&vault, path, note_id) {
+        Ok(scan) => scan,
         Err(error) => {
             tracing::warn!(note_id, %error, "could not read the note body; its unrecorded embeds count as owed");
             return false;
         }
     };
-    let embedded = embedded_files(&markdown, path, note_id);
-    !embedded.is_empty() && embedded.iter().all(|rel| root.join(rel).is_file())
+    scan.complete && !scan.paths.is_empty() && scan.paths.iter().all(|rel| vault.open(rel).is_ok())
 }
 
 /// `missingDownload`: what the server's 404 for this download still says, `None` when no 404
@@ -394,5 +396,55 @@ impl Claim {
 impl Drop for Claim {
     fn drop(&mut self) {
         lock(&self.requested).remove(&self.key);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs::{self, OpenOptions};
+    use std::io::{Seek, SeekFrom, Write};
+
+    use memry_core::storage::open_data;
+
+    use super::*;
+
+    #[tokio::test]
+    async fn attachment_ref_partial_body_scan_cannot_hide_an_owed_download() {
+        let vault = tempfile::tempdir().unwrap();
+        let root = vault.path();
+        let db = open_data(&root.join("data.db")).unwrap();
+        db.call(|conn| {
+            conn.execute_batch(
+                r#"INSERT INTO notes (id, title, file_type, attachment_references)
+                   VALUES ('n1', 'Lesson', 'markdown', '["pending-image"]');
+                   INSERT INTO note_files (note_id, path, indexed_at)
+                   VALUES ('n1', 'lesson.md', 1);"#,
+            )
+            .map_err(failed)
+        })
+        .await
+        .unwrap();
+        fs::write(root.join("on-disk.png"), b"present").unwrap();
+        let path = root.join("lesson.md");
+        fs::write(&path, "![present](on-disk.png)\n").unwrap();
+        assert!(
+            download_note_files(&db, root, "n1", false, None)
+                .await
+                .success
+        );
+
+        let mut note = OpenOptions::new().write(true).open(path).unwrap();
+        note.seek(SeekFrom::Start(32 * 1024 * 1024)).unwrap();
+        note.write_all(b"\n![pending](missing.png)\n").unwrap();
+        drop(note);
+
+        assert_eq!(
+            download_note_files(&db, root, "n1", false, None).await,
+            DownloadNoteFilesResult {
+                success: false,
+                error: Some("errors:attachment.downloadNeedsSync".into()),
+                retry: Some(NoteFilesRetry::WhenSyncRuns),
+            }
+        );
     }
 }

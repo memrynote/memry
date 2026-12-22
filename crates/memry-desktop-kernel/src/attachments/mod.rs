@@ -67,6 +67,7 @@ pub use remote::{
 #[cfg(feature = "test-hooks")]
 pub use rename::rename_checked;
 pub use rename::{RenamedAttachment, rename};
+pub(crate) use resolve::resolve_vault_ref;
 pub use resolve::{ResolvedAttachment, resolve};
 pub use shared::{InsertedAttachment, VaultAttachmentEntry, insert_existing, list_vault};
 pub use upload::{CHUNK_BYTES, Ended, MAX_UPLOADS, Uploads};
