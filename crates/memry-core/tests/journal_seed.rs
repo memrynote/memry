@@ -185,6 +185,42 @@ fn a_new_day_is_created_with_the_substituted_template_and_its_document() {
 }
 
 #[test]
+fn a_later_literal_block_does_not_take_the_templates_heading_colour() {
+    let db = open("marker-and-literal");
+    db.call_blocking(|conn| {
+        sync_items::apply_remote(
+            conn,
+            &inbound(
+                "template",
+                "tpl-styled",
+                json!({
+                    "name": "Styled",
+                    "content": "<!-- colors:{\"textColor\":\"red\"} -->\n# Daily\n\n<b>later</b>"
+                }),
+            ),
+            NOW,
+        )?;
+        open_day_from_template(conn, DAY, "tpl-styled", &formatted(), DEVICE, NOW)?;
+        let blocks = extract_blocks(&body(conn, "j2099-06-15")).expect("blocks");
+        let [heading, literal] = blocks.as_slice() else {
+            panic!("expected a heading and a literal paragraph: {blocks:?}");
+        };
+        assert_eq!(heading.kind, "heading");
+        assert_eq!(heading.inline[0].text, "Daily");
+        assert!(
+            heading
+                .props
+                .iter()
+                .any(|prop| prop.name == "textColor" && prop.value == "red")
+        );
+        assert_eq!(literal.kind, "paragraph");
+        assert_eq!(literal.inline[0].text, "<b>later</b>");
+        Ok(())
+    })
+    .expect("the scenario");
+}
+
+#[test]
 fn a_live_day_is_never_seeded_twice_even_when_a_peer_made_it() {
     let db = open("live");
     db.call_blocking(|conn| {

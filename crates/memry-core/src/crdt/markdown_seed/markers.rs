@@ -121,7 +121,6 @@ fn flush<'a>(
         return;
     }
     let start = out.len();
-    let kept_before = fallbacks.len();
     let chunk = buffer.join("\n");
     // Trim only the marker seam, not whitespace-only code lines or other
     // buffers whose parsing this path already ships.
@@ -130,9 +129,9 @@ fn flush<'a>(
     } else {
         &chunk
     };
-    parse_buffer(chunk, out, fallbacks);
+    let first_is_literal = parse_buffer(chunk, out, fallbacks);
     buffer.clear();
-    if fallbacks.len() > kept_before {
+    if first_is_literal {
         keep_pending_literal(out, fallbacks, start, pending);
     } else if let Some(first) = out.get_mut(start) {
         for (_, patch) in pending.drain(..) {
@@ -165,21 +164,24 @@ fn keep_pending_literal(
 /// One unclaimed buffer: the parser's blocks, with each image that is a marker
 /// line made that block. One whose address this port cannot decide keeps the
 /// buffer's lines as literal text.
-fn parse_buffer(chunk: &str, out: &mut Vec<SeedBlock>, fallbacks: &mut Vec<SeedFallback>) {
+fn parse_buffer(chunk: &str, out: &mut Vec<SeedBlock>, fallbacks: &mut Vec<SeedFallback>) -> bool {
     let (mut blocks, mut found) = (Vec::new(), Vec::new());
-    parse_chunk(chunk, &mut blocks, &mut found);
+    let first_is_literal = parse_chunk(chunk, &mut blocks, &mut found);
     match with_marker_images(&mut blocks) {
         Ok(()) => {
             out.append(&mut blocks);
             fallbacks.append(&mut found);
+            first_is_literal
         }
         Err(Unsupported(reason)) => {
             let kept: Vec<String> = chunk.split('\n').flat_map(source_lines).collect();
+            let first_is_literal = !kept.is_empty();
             out.extend(kept.iter().map(|line| SeedBlock::literal(line)));
             fallbacks.push(SeedFallback {
                 reason,
                 lines: kept,
             });
+            first_is_literal
         }
     }
 }
