@@ -241,6 +241,12 @@
         "aria": "Tamaño de la tabla. Usa las flechas para elegir filas y columnas y pulsa Intro.",
         "size": "{rows, plural, one {# fila} other {# filas}} × {columns, plural, one {# columna} other {# columnas}}"
       },
+      "reorder": {
+        "rowUp": "Mover fila hacia arriba",
+        "rowDown": "Mover fila hacia abajo",
+        "columnLeft": "Mover columna a la izquierda",
+        "columnRight": "Mover columna a la derecha"
+      },
       "lines": {
         "deleteRows": "{count, plural, one {Eliminar fila} other {Eliminar # filas}}",
         "addRowsAbove": "{count, plural, one {Añadir fila arriba} other {Añadir # filas arriba}}",

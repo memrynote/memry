@@ -3333,12 +3333,8 @@ const ContentAreaEditor = memo(function ContentAreaEditor({
             // Left on, BlockNote renders its own on top and the default
             // AddBlockButton's icon intercepts clicks meant for our drag handle.
             sideMenu={false}
-            // BlockNote anchors its row/column handles with floating-ui beside
-            // the table, never on it. `TableBorderHandles` below draws ours on
-            // the cell borders instead and opens the same menus from them.
-            // Turning this off also removes the add/remove row+column extend
-            // buttons and row/column drag-to-reorder, which the bars do not
-            // carry yet.
+            // TableBorderHandles moves the row and column controls onto the
+            // borders. Disable BlockNote's floating handles and extend buttons.
             tableHandles={false}
           >
             {/* Memry's toolbar on every surface, review or not: BlockNote's stock

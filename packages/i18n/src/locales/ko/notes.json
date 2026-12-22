@@ -241,6 +241,12 @@
         "aria": "표 크기. 화살표 키로 행과 열을 선택한 뒤 Enter를 누르세요.",
         "size": "{rows, plural, other {#행}} × {columns, plural, other {#열}}"
       },
+      "reorder": {
+        "rowUp": "행을 위로 이동",
+        "rowDown": "행을 아래로 이동",
+        "columnLeft": "열을 왼쪽으로 이동",
+        "columnRight": "열을 오른쪽으로 이동"
+      },
       "lines": {
         "deleteRows": "{count, plural, other {행 #개 삭제}}",
         "addRowsAbove": "{count, plural, other {위에 행 #개 추가}}",

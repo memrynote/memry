@@ -241,6 +241,12 @@
         "aria": "表のサイズ。矢印キーで行と列を選び、Enter を押します。",
         "size": "{rows, plural, other {# 行}} × {columns, plural, other {# 列}}"
       },
+      "reorder": {
+        "rowUp": "行を上に移動",
+        "rowDown": "行を下に移動",
+        "columnLeft": "列を左に移動",
+        "columnRight": "列を右に移動"
+      },
       "lines": {
         "deleteRows": "{count, plural, other {# 行を削除}}",
         "addRowsAbove": "{count, plural, other {上に # 行を追加}}",

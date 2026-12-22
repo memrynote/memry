@@ -241,6 +241,12 @@
         "aria": "Tabelstørrelse. Brug piletasterne til at vælge rækker og kolonner, og tryk derefter på Enter.",
         "size": "{rows, plural, one {# række} other {# rækker}} × {columns, plural, one {# kolonne} other {# kolonner}}"
       },
+      "reorder": {
+        "rowUp": "Flyt række op",
+        "rowDown": "Flyt række ned",
+        "columnLeft": "Flyt kolonne til venstre",
+        "columnRight": "Flyt kolonne til højre"
+      },
       "lines": {
         "deleteRows": "{count, plural, one {Slet række} other {Slet # rækker}}",
         "addRowsAbove": "{count, plural, one {Tilføj række over} other {Tilføj # rækker over}}",

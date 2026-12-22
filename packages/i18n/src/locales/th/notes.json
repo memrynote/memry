@@ -241,6 +241,12 @@
         "aria": "ขนาดตาราง ใช้ปุ่มลูกศรเพื่อเลือกแถวและคอลัมน์ แล้วกด Enter",
         "size": "{rows, plural, other {# แถว}} × {columns, plural, other {# คอลัมน์}}"
       },
+      "reorder": {
+        "rowUp": "ย้ายแถวขึ้น",
+        "rowDown": "ย้ายแถวลง",
+        "columnLeft": "ย้ายคอลัมน์ไปทางซ้าย",
+        "columnRight": "ย้ายคอลัมน์ไปทางขวา"
+      },
       "lines": {
         "deleteRows": "{count, plural, other {ลบ # แถว}}",
         "addRowsAbove": "{count, plural, other {เพิ่ม # แถวด้านบน}}",

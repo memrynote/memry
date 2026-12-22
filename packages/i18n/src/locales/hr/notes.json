@@ -241,6 +241,12 @@
         "aria": "Veličina tablice. Strelicama odaberite retke i stupce, zatim pritisnite Enter.",
         "size": "{rows, plural, one {# redak} few {# retka} other {# redaka}} × {columns, plural, one {# stupac} few {# stupca} other {# stupaca}}"
       },
+      "reorder": {
+        "rowUp": "Pomakni redak gore",
+        "rowDown": "Pomakni redak dolje",
+        "columnLeft": "Pomakni stupac ulijevo",
+        "columnRight": "Pomakni stupac udesno"
+      },
       "lines": {
         "deleteRows": "{count, plural, one {Izbriši redak} few {Izbriši # retka} other {Izbriši # redaka}}",
         "addRowsAbove": "{count, plural, one {Dodaj redak iznad} few {Dodaj # retka iznad} other {Dodaj # redaka iznad}}",

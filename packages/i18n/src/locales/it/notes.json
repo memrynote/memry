@@ -241,6 +241,12 @@
         "aria": "Dimensione tabella. Usa le frecce per scegliere righe e colonne, poi premi Invio.",
         "size": "{rows, plural, one {# riga} other {# righe}} × {columns, plural, one {# colonna} other {# colonne}}"
       },
+      "reorder": {
+        "rowUp": "Sposta riga in alto",
+        "rowDown": "Sposta riga in basso",
+        "columnLeft": "Sposta colonna a sinistra",
+        "columnRight": "Sposta colonna a destra"
+      },
       "lines": {
         "deleteRows": "{count, plural, one {Elimina riga} other {Elimina # righe}}",
         "addRowsAbove": "{count, plural, one {Aggiungi riga sopra} other {Aggiungi # righe sopra}}",

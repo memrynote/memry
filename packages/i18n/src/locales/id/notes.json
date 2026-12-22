@@ -241,6 +241,12 @@
         "aria": "Ukuran tabel. Gunakan tombol panah untuk memilih baris dan kolom, lalu tekan Enter.",
         "size": "{rows, plural, other {# baris}} × {columns, plural, other {# kolom}}"
       },
+      "reorder": {
+        "rowUp": "Pindahkan baris ke atas",
+        "rowDown": "Pindahkan baris ke bawah",
+        "columnLeft": "Pindahkan kolom ke kiri",
+        "columnRight": "Pindahkan kolom ke kanan"
+      },
       "lines": {
         "deleteRows": "{count, plural, other {Hapus # baris}}",
         "addRowsAbove": "{count, plural, other {Tambahkan # baris di atas}}",

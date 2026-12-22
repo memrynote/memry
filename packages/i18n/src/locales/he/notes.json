@@ -241,6 +241,12 @@
         "aria": "גודל הטבלה. אפשר להשתמש בחצים כדי לבחור שורות ועמודות, ואז ללחוץ על Enter.",
         "size": "{rows, plural, one {שורה אחת} other {# שורות}} × {columns, plural, one {עמודה אחת} other {# עמודות}}"
       },
+      "reorder": {
+        "rowUp": "העברת שורה למעלה",
+        "rowDown": "העברת שורה למטה",
+        "columnLeft": "העברת עמודה שמאלה",
+        "columnRight": "העברת עמודה ימינה"
+      },
       "lines": {
         "deleteRows": "{count, plural, one {מחיקת שורה} other {מחיקת # שורות}}",
         "addRowsAbove": "{count, plural, one {הוספת שורה למעלה} other {הוספת # שורות למעלה}}",
