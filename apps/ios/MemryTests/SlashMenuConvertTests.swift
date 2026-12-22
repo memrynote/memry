@@ -155,6 +155,7 @@ struct SlashMenuConvertTests {
         let reader = CoreNotesReader(vault: vault.vault, executor: .shared)
         let block = try #require(try await reader.blocks(id: noteId)?.first { $0.id == blockId })
         session.blocks = { [block] }
+        session.storedBlocks = { try await reader.blocks(id: noteId) }
         let style = BlockText.Style(font: .systemFont(ofSize: 17), ink: .label, titleExists: nil)
         let field = BlockField(block: block, session: session, style: style, alignment: .natural)
         field.render()
@@ -255,6 +256,64 @@ struct SlashMenuConvertTests {
         #expect(try core.vault.tasks.all().count == 1)
     }
 
+    @Test func slashTaskKeepsPeerTextWhenTheDirtyRowReceivesARead() async throws {
+        let core = try await onCore("paragraph", "Milk")
+        _ = try taskActions(core)
+        let field = core.field
+        field.textView.selectedRange = NSRange(location: 4, length: 0)
+        field.typeKeys(" and eggs /task")
+
+        let peer = try core.vault.vault.notesWriter(store: TaskTestKeychain())
+        _ = try peer.editBlock(noteId: core.noteId, edit: .replaceText(
+            blockId: core.blockId, text: "Buy Milk", base: "Milk"
+        ))
+        await core.session.reload()
+        try #require(BlockText.shown(field.block.inline) == "Buy Milk")
+        try #require(field.textView.text == "Milk and eggs /task")
+        core.session.choose(try #require(core.session.suggestions.first { $0.id == "slash:task" }))
+        await core.settle()
+
+        let task = try #require(try core.vault.tasks.all().first)
+        #expect(task.title == "Buy Milk and eggs")
+        core.session.undo()
+        await core.settle()
+        #expect(try await core.line() == "paragraph Buy Milk and eggs")
+    }
+
+    @Test func teardownSavesATitleEvenWhenTaskCreationRejectsIt() async throws {
+        var core: OnCore? = try await onCore("paragraph", "")
+        let (vault, noteId, blockId, actions, write) = try await leaveDraft(try #require(core))
+        core = nil
+        await write.value
+
+        #expect(actions.failure != nil)
+        let reopened = CoreNotesReader(vault: vault.vault, executor: .shared)
+        let block = try #require(try await reopened.blocks(id: noteId)?.first { $0.id == blockId })
+        #expect(block.kind == "checkListItem")
+        #expect(BlockText.shown(block.inline) == String(repeating: "a", count: 4096))
+        #expect(try vault.tasks.all().isEmpty)
+
+        let writer = try vault.vault.notesWriter(store: TaskTestKeychain())
+        _ = try writer.editBlock(noteId: noteId, edit: .replaceText(
+            blockId: blockId, text: "Book tickets", base: BlockText.shown(block.inline)
+        ))
+        let id = try #require(await actions.convert(blockId: blockId))
+        #expect(try vault.tasks.get(id: id)?.title == "Book tickets")
+    }
+
+    private func leaveDraft(_ core: OnCore) async throws -> (
+        TasksTestVault, String, String, NoteTaskActions, Task<Void, Never>
+    ) {
+        let actions = try taskActions(core)
+        try choose("task", query: "task", prefix: "", in: core)
+        await core.settle()
+        try #require(try await core.line() == "checkListItem ")
+        core.field.typeKeys(String(repeating: "a", count: 4096))
+        try #require(core.field.dirty)
+        EditableBlockView.dismantleUIView(core.field.textView, coordinator: core.field)
+        return (core.vault, core.noteId, core.blockId, actions, try #require(core.session.tail))
+    }
+
     @Test func failedTaskCommandLeavesTheSavedLineIntact() async throws {
         let core = try await onCore("paragraph", "Milk")
         let actions = try taskActions(core)
@@ -322,6 +381,24 @@ struct SlashMenuConvertTests {
         #expect(try await core.line() == (startsEmpty ? "checkListItem " : "paragraph ") + title)
         #expect(try core.vault.tasks.get(id: id) == nil)
 
+        if startsEmpty {
+            core.session.undo()
+            await core.settle()
+            #expect(try await core.line() == "checkListItem ")
+            #expect(try core.vault.tasks.get(id: id) == nil)
+
+            core.session.undo()
+            await core.settle()
+            #expect(try await core.line() == "paragraph ")
+
+            core.session.redo()
+            await core.settle()
+            #expect(try await core.line() == "checkListItem ")
+            core.session.redo()
+            await core.settle()
+            #expect(try await core.line() == "checkListItem " + title)
+            #expect(try core.vault.tasks.get(id: id) == nil)
+        }
         core.session.redo()
         await core.settle()
         let restored = try #require(try await core.reader.blocks(id: core.noteId)?.first { $0.id == core.blockId })

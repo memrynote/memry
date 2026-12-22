@@ -240,6 +240,7 @@ fn task_command_rolls_back_task_and_note_when_the_body_outbox_write_fails() {
         fixture.note.clone(),
         before.clone(),
         "Pack a coat".into(),
+        "Pack".into(),
         NOW.into(),
     );
 
@@ -262,11 +263,48 @@ fn task_command_rolls_back_task_and_note_when_the_body_outbox_write_fails() {
                 fixture.note.clone(),
                 before,
                 "Pack a coat".into(),
+                "Pack".into(),
                 NOW.into(),
             )
             .unwrap()
             .is_some()
     );
+}
+
+#[test]
+fn task_command_rebases_onto_the_admitted_block_and_undo_restores_that_title() {
+    let fixture = fixture();
+    fixture.checklist("c1", None, "Milk");
+    fixture.edit(BlockEdit::ReplaceText {
+        block_id: "c1".into(),
+        text: "Buy Milk".into(),
+        base: Some("Milk".into()),
+    });
+    let refreshed = fixture.block("c1");
+    let command = fixture
+        .tasks
+        .apply_note_task_command(
+            fixture.note.clone(),
+            refreshed,
+            "Milk and eggs".into(),
+            "Milk".into(),
+            NOW.into(),
+        )
+        .unwrap()
+        .unwrap();
+    let id = command.task.as_ref().unwrap().id.clone();
+    assert_eq!(
+        fixture.tasks.get(id.clone()).unwrap().unwrap().title,
+        "Buy Milk and eggs"
+    );
+    fixture
+        .tasks
+        .replay_note_task_command(fixture.note.clone(), command, true)
+        .unwrap()
+        .unwrap();
+    assert_eq!(fixture.kind("c1"), "checkListItem");
+    assert_eq!(fixture.block("c1").inline[0].text, "Buy Milk and eggs");
+    assert!(fixture.tasks.get(id).unwrap().is_none());
 }
 
 #[test]
@@ -278,6 +316,7 @@ fn undo_does_not_delete_a_task_that_was_edited_after_conversion() {
         .apply_note_task_command(
             fixture.note.clone(),
             fixture.block("c1"),
+            "Pack".into(),
             "Pack".into(),
             NOW.into(),
         )

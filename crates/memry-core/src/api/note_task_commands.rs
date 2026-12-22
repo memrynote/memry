@@ -31,13 +31,15 @@ pub struct NoteTaskCommandTask {
 
 #[uniffi::export]
 impl Tasks {
-    /// Applies a slash command to exactly the text block the editor saw.
+    /// Admits exactly the block the editor saw. The typing base can be older
+    /// than that read; merge only the change from that base before converting.
     /// An empty title starts a checkbox draft without creating a task.
     pub fn apply_note_task_command(
         &self,
         note_id: String,
         expected: Block,
         text: String,
+        base: String,
         local_now: String,
     ) -> Result<Option<NoteTaskCommand>, StorageError> {
         let device = self.device_id.clone();
@@ -78,7 +80,7 @@ impl Tasks {
                     &BlockEdit::ReplaceText {
                         block_id: id.to_owned(),
                         text,
-                        base: None,
+                        base: Some(base),
                     },
                 )?;
                 let blocks = extract_blocks(document)?;

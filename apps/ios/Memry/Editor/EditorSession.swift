@@ -78,7 +78,7 @@ final class EditorSession {
     @ObservationIgnored var convertTypedChecklist: ((String) async -> Void)?
     /// The checklist context menu's Convert to task action.
     @ObservationIgnored var convertChecklist: ((String) async -> Void)?
-    @ObservationIgnored var applyTaskCommand: ((Block, String) async -> NoteTaskCommand?)?
+    @ObservationIgnored var applyTaskCommand: ((Block, String, String) async -> NoteTaskCommand?)?
     @ObservationIgnored var replayTaskCommand: ((NoteTaskCommand, Bool) async -> NoteTaskCommand?)?
     @ObservationIgnored var pendingTaskCommands: Set<String> = []
     /// Lines `/task` made with nothing typed on them yet. The text the user
@@ -1902,17 +1902,18 @@ final class EditorSession {
         let id = field.blockId
         guard let applyTaskCommand, pendingTaskCommands.insert(id).inserted else { return }
         let expected = field.block
+        let base = field.base
         closeMenu()
         // Do not commit the slash text or let this row continue editing while
         // the core decides whether the row is still the one the menu saw.
         let wasEditing = field.textView.isFirstResponder
-        let refocusOnFailure = wasEditing || taskDrafts.contains(id)
         if wasEditing { field.textView.resignFirstResponder() }
         let generation = enqueue { [self] in
-            let step = await applyTaskCommand(expected, text)
+            let held = unlanded[id].flatMap { $0.typed == base || $0.drawn == base ? $0.held : nil } ?? base
+            let step = await applyTaskCommand(expected, text, held)
             pendingTaskCommands.remove(id)
             guard let step else {
-                if refocusOnFailure { pendingFocus = id }
+                if wasEditing { pendingFocus = id }
                 return
             }
             unlanded[id] = nil
@@ -1931,6 +1932,35 @@ final class EditorSession {
             caughtUp(id)
         }
         field.written = generation
+    }
+
+    /// Save the title as ordinary typing even if the page or conversion goes
+    /// away. Its undo step sits between the draft and the task receipts.
+    func finishTaskDraft(_ field: BlockField) {
+        let expected = field.block
+        let id = field.blockId
+        guard model != nil, let applyTaskCommand else {
+            commit(field)
+            return
+        }
+        commit(field) { [self] in
+            defer { pendingTaskCommands.remove(id) }
+            guard unlanded[id] == nil, taskDrafts.contains(id) else { return }
+            do {
+                guard let live = try await storedBlocks()?.first(where: { $0.id == id }),
+                      live.kind == expected.kind, live.props == expected.props, live.depth == expected.depth
+                else { return }
+                let title = BlockText.shown(live.inline)
+                guard !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                      let step = await applyTaskCommand(live, title, title), step.task != nil
+                else { return }
+                taskDrafts.remove(id)
+                history.record(.task(step))
+            } catch {
+                Log.storage.error("could not read the saved checklist draft for task conversion")
+            }
+        }
+        pendingTaskCommands.insert(id)
     }
 
     /// Converts a checklist item, after any typing still in its row lands,

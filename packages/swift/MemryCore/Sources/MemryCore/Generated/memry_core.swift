@@ -11458,10 +11458,11 @@ public protocol TasksProtocol: AnyObject, Sendable {
     func updateTemplate(id: String, draft: TemplateDraft) throws 
     
     /**
-     * Applies a slash command to exactly the text block the editor saw.
+     * Admits exactly the block the editor saw. The typing base can be older
+     * than that read; merge only the change from that base before converting.
      * An empty title starts a checkbox draft without creating a task.
      */
-    func applyNoteTaskCommand(noteId: String, expected: Block, text: String, localNow: String) throws  -> NoteTaskCommand?
+    func applyNoteTaskCommand(noteId: String, expected: Block, text: String, base: String, localNow: String) throws  -> NoteTaskCommand?
     
     /**
      * Undo tombstones precisely the task this editor created; redo restores
@@ -12049,10 +12050,11 @@ open func updateTemplate(id: String, draft: TemplateDraft)throws   {try rustCall
 }
     
     /**
-     * Applies a slash command to exactly the text block the editor saw.
+     * Admits exactly the block the editor saw. The typing base can be older
+     * than that read; merge only the change from that base before converting.
      * An empty title starts a checkbox draft without creating a task.
      */
-open func applyNoteTaskCommand(noteId: String, expected: Block, text: String, localNow: String)throws  -> NoteTaskCommand?  {
+open func applyNoteTaskCommand(noteId: String, expected: Block, text: String, base: String, localNow: String)throws  -> NoteTaskCommand?  {
     return try  FfiConverterOptionTypeNoteTaskCommand.lift(try rustCallWithError(FfiConverterTypeStorageError_lift) {
         uniffiCallStatus in
     uniffi_memry_core_fn_method_tasks_apply_note_task_command(
@@ -12060,6 +12062,7 @@ open func applyNoteTaskCommand(noteId: String, expected: Block, text: String, lo
         FfiConverterString.lower(noteId),
         FfiConverterTypeBlock_lower(expected),
         FfiConverterString.lower(text),
+        FfiConverterString.lower(base),
         FfiConverterString.lower(localNow),uniffiCallStatus
     )
 })
@@ -42720,7 +42723,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_memry_core_checksum_method_tasks_update_template() != 31937) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_memry_core_checksum_method_tasks_apply_note_task_command() != 20259) {
+    if (uniffi_memry_core_checksum_method_tasks_apply_note_task_command() != 41889) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_memry_core_checksum_method_tasks_replay_note_task_command() != 63526) {

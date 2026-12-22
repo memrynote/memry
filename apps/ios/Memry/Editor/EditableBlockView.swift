@@ -922,18 +922,19 @@ final class BlockField: NSObject, UITextViewDelegate, UIGestureRecognizerDelegat
         if session?.pendingTaskCommands.contains(blockId) == true { return }
         var then: (@MainActor () async -> Void)?
         let isCanceled = block.props.contains { $0.name == "canceled" && $0.value == "true" }
-        if typed, block.kind == "checkListItem", !isCanceled {
+        let wasTyped = typed
+        // A row a shortcut is redrawing hands `typed` on (`takeOver`).
+        if session?.shortcutField !== self { typed = false }
+        if wasTyped, block.kind == "checkListItem", !isCanceled {
             if let session, session.taskDrafts.contains(blockId) {
                 if !textView.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                    session.applyTaskCommand(to: self, text: textView.text)
+                    session.finishTaskDraft(self)
                     return
                 }
             } else if let convert = session?.convertTypedChecklist {
                 then = { await convert(blockId) }
             }
         }
-        // A row a shortcut is redrawing hands `typed` on (`takeOver`).
-        if session?.shortcutField !== self { typed = false }
         session?.commit(self, then: then)
     }
 

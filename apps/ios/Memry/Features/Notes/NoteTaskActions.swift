@@ -26,7 +26,7 @@ protocol NoteTaskWriting: Sendable {
     /// `convertChecklistsToTasks` setting; `nil` when the line stays a checkbox.
     func convertTypedChecklistItem(noteId: String, blockId: String, localNow: String) async throws
         -> String?
-    func applyTaskCommand(noteId: String, expected: Block, text: String, localNow: String) async throws -> NoteTaskCommand?
+    func applyTaskCommand(noteId: String, expected: Block, text: String, base: String, localNow: String) async throws -> NoteTaskCommand?
     func replayTaskCommand(noteId: String, step: NoteTaskCommand, undo: Bool) async throws -> NoteTaskCommand?
     /// Rewrites a task's linked notes, dropping `unlink` and adding `link`,
     /// for a task line moved to another note (desktop's `relinkTaskNotes`).
@@ -86,9 +86,9 @@ struct CoreNoteTasks: NoteTaskWriting {
         return id
     }
 
-    func applyTaskCommand(noteId: String, expected: Block, text: String, localNow: String) async throws -> NoteTaskCommand? {
+    func applyTaskCommand(noteId: String, expected: Block, text: String, base: String, localNow: String) async throws -> NoteTaskCommand? {
         let step = try await executor.run {
-            try tasks().applyNoteTaskCommand(noteId: noteId, expected: expected, text: text, localNow: localNow)
+            try tasks().applyNoteTaskCommand(noteId: noteId, expected: expected, text: text, base: base, localNow: localNow)
         }
         if step?.task != nil {
             Telemetry.shared.track(.taskCreated, surface: .tasks, action: "created", objectType: "task", result: .success)
@@ -209,11 +209,11 @@ final class NoteTaskActions {
         }
     }
 
-    func applyTaskCommand(expected: Block, text: String) async -> NoteTaskCommand? {
+    func applyTaskCommand(expected: Block, text: String, base: String) async -> NoteTaskCommand? {
         guard let tasks else { return nil }
         return await taskCommand {
             try await tasks.applyTaskCommand(
-                noteId: noteId, expected: expected, text: text, localNow: TaskDates.localInstant(clock())
+                noteId: noteId, expected: expected, text: text, base: base, localNow: TaskDates.localInstant(clock())
             )
         }
     }
@@ -279,7 +279,7 @@ struct NoteTaskBridge {
     /// Turns a checklist item the user typed and left into a task, when
     /// desktop's editor would, by block id.
     var convertTyped: ((String) async -> Void)?
-    var applyTaskCommand: ((Block, String) async -> NoteTaskCommand?)?
+    var applyTaskCommand: ((Block, String, String) async -> NoteTaskCommand?)?
     var replayTaskCommand: ((NoteTaskCommand, Bool) async -> NoteTaskCommand?)?
     /// Nests a block under the one above it (desktop's Tab), by block id.
     var indent: ((String) -> Void)?
@@ -318,8 +318,8 @@ extension NoteTaskBridge {
             bridge.convert = { blockId in
                 if await tasks.convert(blockId: blockId) != nil { await didChange() }
             }
-            bridge.applyTaskCommand = { block, text in
-                guard let step = await tasks.applyTaskCommand(expected: block, text: text) else { return nil }
+            bridge.applyTaskCommand = { block, text, base in
+                guard let step = await tasks.applyTaskCommand(expected: block, text: text, base: base) else { return nil }
                 await didChange()
                 return step
             }

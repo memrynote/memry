@@ -230,7 +230,7 @@ private struct FailingNoteTasks: NoteTaskWriting {
         throw StorageError.Failed(what: "the core said no")
     }
 
-    func applyTaskCommand(noteId: String, expected: Block, text: String, localNow: String) async throws -> NoteTaskCommand? {
+    func applyTaskCommand(noteId: String, expected: Block, text: String, base: String, localNow: String) async throws -> NoteTaskCommand? {
         throw StorageError.Failed(what: "the core said no")
     }
 
