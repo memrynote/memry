@@ -7,6 +7,7 @@ use super::body::BodyParser;
 use super::{BlockSerializer, ConvertError, EmbedResolver};
 use crate::markdown::schema::callout_types::CalloutTypes;
 use crate::markdown::schema::date_mention_normalize::normalize_date_mentions;
+use crate::markdown::schema::inline_token_promote::{Promoter, promote_inline_tokens};
 use crate::markdown::schema::link_mention_normalize::normalize_link_mentions;
 use crate::markdown::shared::critic_markup::{CriticMarkupMark, parse_critic_markup};
 use crate::markdown::shared::link_references::{
@@ -80,6 +81,7 @@ pub fn prepare_fragment_seed(
     let mut blocks = parser.markdown_to_blocks(&source, note_path)?;
     // `((mention:…))` and `((date:…))` become `linkMention` and `dateMention`
     // nodes here, once, in the doc every device receives (#3871).
+    promote_inline_tokens(&Promoter::WikiLink, &mut blocks);
     normalize_link_mentions(&mut blocks);
     normalize_date_mentions(&mut blocks);
     // Upgrade `- [ ] … {task:id}` checkboxes into taskBlock nodes, and lines

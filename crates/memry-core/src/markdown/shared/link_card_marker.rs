@@ -73,7 +73,7 @@ pub fn is_link_card_line(line: &str) -> bool {
 
 /// `wikiLinkMarkProps`: the marks of a `styles` object that are set, in the
 /// order bold, italic, underline, strike, code, textColor, backgroundColor.
-fn wiki_link_mark_props(styles: &Json) -> Map<String, Json> {
+pub(crate) fn wiki_link_mark_props(styles: &Json) -> Map<String, Json> {
     let mut props = Map::new();
     for key in ["bold", "italic", "underline", "strike", "code"] {
         if prop(styles, key) == Some(&Json::Bool(true)) {

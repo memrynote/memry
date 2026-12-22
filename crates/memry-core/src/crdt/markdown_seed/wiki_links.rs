@@ -81,30 +81,15 @@ enum Segment<'a> {
 /// stays as it is.
 fn split<'a>(text: &'a str, marks: &SeedMarks) -> Option<Vec<Segment<'a>>> {
     let whole_run_only = marks.bold || marks.italic || marks.strike || marks.code;
-    let mut scanner = Scanner::new(text);
     let mut segments = Vec::new();
     let mut last = 0;
-    let mut from = 0;
-    while let Some(found) = text[from..].find("[[") {
-        let start = from + found;
-        let Some((end, target, alias)) = scanner.link_at(start) else {
-            from = start + 1;
-            continue;
-        };
-        from = end;
-        let target = js_trim(target);
-        if target.is_empty() {
-            continue;
-        }
-        if whole_run_only && (start, end) != (0, text.len()) {
-            return None;
-        }
+    for (start, end, target, alias) in matches(text, whole_run_only) {
         if start > last {
             segments.push(Segment::Text(&text[last..start]));
         }
         segments.push(Segment::Link(WikiLink {
             target: target.to_owned(),
-            alias: js_trim(alias).to_owned(),
+            alias: alias.to_owned(),
             marks: marks.clone(),
             size: LinkSize::None,
             cover: false,
@@ -119,6 +104,34 @@ fn split<'a>(text: &'a str, marks: &SeedMarks) -> Option<Vec<Segment<'a>>> {
         segments.push(Segment::Text(&text[last..]));
     }
     Some(segments)
+}
+
+/// Both seed representations use the same ranges and mark-preservation rule.
+pub(crate) fn matches(
+    text: &str,
+    whole_run_only: bool,
+) -> impl Iterator<Item = (usize, usize, &str, &str)> {
+    let mut scanner = Scanner::new(text);
+    let mut from = 0;
+    std::iter::from_fn(move || {
+        while let Some(found) = text[from..].find("[[") {
+            let start = from + found;
+            from = start + 1;
+            let Some((end, target, alias)) = scanner.link_at(start) else {
+                continue;
+            };
+            from = end;
+            let target = js_trim(target);
+            if target.is_empty() {
+                continue;
+            }
+            if whole_run_only && (start, end) != (0, text.len()) {
+                return None;
+            }
+            return Some((start, end, target, js_trim(alias)));
+        }
+        None
+    })
 }
 
 /// `[[target]]` or `[[target|alias]]`, the target holding no `]`, `|` or

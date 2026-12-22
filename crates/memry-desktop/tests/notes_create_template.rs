@@ -24,6 +24,7 @@ use crate::vault_env;
 use std::sync::Arc;
 
 use memry_core::api::errors::StorageError;
+use memry_core::crdt::{DocumentRegistry, canonical_fragment, update_log};
 use memry_core::seams::secure_store::SecureStore;
 use memry_core::storage::repositories::sync_items::{self, InboundRecord};
 use memry_desktop::notes::create::NewNoteFile;
@@ -143,6 +144,49 @@ fn a_template_gives_the_note_its_body_tags_properties_and_icon() {
         e.body(&made.id).starts_with("Attendees"),
         "the body was seeded"
     );
+}
+
+#[test]
+fn create_persists_wiki_nodes_before_an_editor_opens() {
+    let (e, notes, _) = opened();
+    let open = e.session.current().unwrap();
+    let content = concat!(
+        "See [[Plan|today]] and **[[Next]]**.\n\n",
+        "<!-- link-card:{\"size\":\"small\"} -->\n[[Card]]\n\n",
+        "~~Keep [[phrase]]~~\n\n```\n[[literal]]\n```"
+    );
+    let made = notes
+        .create(
+            &open,
+            NewNoteFile {
+                content: content.into(),
+                ..note("Links", None)
+            },
+        )
+        .unwrap();
+    let doc = DocumentRegistry::new("reader", Arc::new(|_, _| {}))
+        .get_or_open(&made.id)
+        .unwrap();
+    e.core()
+        .db_handle()
+        .read_blocking(|conn| {
+            for blob in update_log::load_plan(conn, &made.id).unwrap().blobs() {
+                doc.apply_durable_update(blob).unwrap();
+            }
+            Ok(())
+        })
+        .unwrap();
+    let fragment = canonical_fragment(&doc).unwrap();
+    let links: Vec<_> = fragment
+        .lines()
+        .filter(|line| line.contains(" element wikiLink "))
+        .collect();
+    assert_eq!(links.len(), 3, "{fragment}");
+    assert!(links[0].contains("target=\"Plan\"") && links[0].contains("alias=\"today\""));
+    assert!(links[1].contains("target=\"Next\"") && links[1].contains("bold=true"));
+    assert!(links[2].contains("target=\"Card\"") && links[2].contains("size=\"small\""));
+    assert!(fragment.contains("Keep [[phrase]]") && fragment.contains("[[literal]]"));
+    assert_eq!(e.read(&made.path).trim_end(), content);
 }
 
 #[test]

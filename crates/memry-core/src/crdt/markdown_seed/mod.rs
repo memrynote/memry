@@ -102,7 +102,7 @@ mod table_style;
 pub(crate) mod toggles;
 mod tokens;
 pub(crate) mod web_url;
-mod wiki_links;
+pub(crate) mod wiki_links;
 mod write;
 
 use yrs::{ReadTxn as _, XmlFragment as _};
