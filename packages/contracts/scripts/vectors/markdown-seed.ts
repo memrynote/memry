@@ -104,11 +104,11 @@ function refuseUnreproduced(name: string, markdown: string): void {
   const layers: Array<[string, RegExp]> = [
     ['CriticMarkup', /\{(\+\+|--|~~|==|>>)/],
     ['link reference definition', /^ {0,3}\[[^\]]+\]:/m],
-    // File markers and block/table styles are reproduced. Other HTML comments
+    // File markers, link cards and block/table styles are reproduced. Other HTML comments
     // and tags the editor handles are not.
     [
       'handled HTML, colour span or marker line',
-      /<\/?(?:b|strong|i|em|u|s|del|strike|code|a|img|br|span|input)(?![\w-])|<!--(?! file:\{| colors:\{| table-(?:layout|colors|align):\{[^\r\n]*\} -->| align:(?:center|right|justify) -->)/i
+      /<\/?(?:b|strong|i|em|u|s|del|strike|code|a|img|br|span|input)(?![\w-])|<!--(?! file:\{| link-card:\{| colors:\{| table-(?:layout|colors|align):\{[^\r\n]*\} -->| align:(?:center|right|justify) -->)/i
     ],
     ['wiki embed', /!\[\[/],
     // `blocks/columns.ts` `readColumnRegion`: an MCM start line, or a

@@ -99,6 +99,12 @@ fn each_inline_string(content: &mut [SeedInline], text: bool, visit: Visit) {
                 visit(src);
                 visit(alt);
             }
+            SeedInline::WikiLink(link) => {
+                if text {
+                    visit(&mut link.target);
+                    visit(&mut link.alias);
+                }
+            }
             // Made by the promotion, which runs after every restore.
             SeedInline::Token(_) => {}
         }

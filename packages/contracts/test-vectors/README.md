@@ -293,7 +293,16 @@ source order and cannot cross a non-table block. The Rust seed skips missing
 cells before checking their colour props. Legacy CSS colour strings are retained
 verbatim. If a patch on an existing cell carries non-string colour values or
 other props, such as `colspan`, the seed keeps the marker and table source as
-literal text. Link-card markers are not covered.
+literal text.
+
+A valid `<!-- link-card:{…} -->` before a paragraph containing only one
+`[[target|alias]]` promotes the link to a `wikiLink` node. The node keeps the
+text's marks. The last card supplies all display settings, defaulting to size
+`none`, cover off and preview off. Block styles still apply to the paragraph.
+Unmarked links stay text. A closed, single-line card comment with invalid
+settings or no adjacent link becomes an `htmlComment` outside code. When Rust
+cannot decode a candidate's JSON, or a surrounding comment makes the marker
+ambiguous, the seed preserves the source as literal text.
 
 ### `markdown-convert/`
 

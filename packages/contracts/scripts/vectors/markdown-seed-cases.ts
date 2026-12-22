@@ -11,6 +11,7 @@
 import { MARKDOWN_SEED_BLOCK_MARKER_CASES } from './markdown-seed-cases-block-markers'
 import { MARKDOWN_SEED_HTML_CASES } from './markdown-seed-cases-html'
 import { MARKDOWN_SEED_LEAK_CASES } from './markdown-seed-cases-leaks'
+import { MARKDOWN_SEED_LINKCARD_CASES } from './markdown-seed-cases-linkcard'
 import { MARKDOWN_SEED_MASK_CASES } from './markdown-seed-cases-masks'
 import { MARKDOWN_SEED_MENTION_CASES } from './markdown-seed-cases-mentions'
 import { MARKDOWN_SEED_MORE_CASES } from './markdown-seed-cases-more'
@@ -679,5 +680,6 @@ export const MARKDOWN_SEED_CASES: ReadonlyArray<{ name: string; markdown: string
         '| Plan |'
       ].join('\n'),
       pins: 'a recognised sidecar applies only to the first parsed block and does not leak to a later table'
-    }
+    },
+    ...MARKDOWN_SEED_LINKCARD_CASES
   ]

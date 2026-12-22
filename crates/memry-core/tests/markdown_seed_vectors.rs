@@ -246,6 +246,18 @@ fn unsupported_block_marker_inputs_keep_their_text() {
             "<details data-memry-toggle>\n<summary>More</summary>\nbody\n</details>",
         ),
         ("<!-- align:center -->", "<b>keep me</b>"),
+        (r#"<!-- link-card:{"cover":tru} -->"#, "[[Target]]"),
+        (
+            r#"<!-- link-card:{"cover":true,"x":"\ud800"} -->"#,
+            "[[Target]]",
+        ),
+        ("<!-- link-card:{", "[[Target]]"),
+        ("<!-- link-card:{\"cover\":true}", "-->\n[[Target]]"),
+        ("%%", "<!-- link-card:{\"cover\":true} -->\n[[Target]]\n%%"),
+        (
+            "<!-- link-card:{\"size\":\"small\"} -->",
+            "<!-- note -->\n[[Target]]",
+        ),
         (
             r#"<!-- table-layout:{"columnWidths":[120]} -->"#,
             "<b>keep me</b>",

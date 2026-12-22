@@ -37,7 +37,8 @@ pub(super) fn items(content: &[SeedInline]) -> Result<Vec<Item>, Unsupported> {
             SeedInline::HardBreak { marks } => ("\n", marks),
             SeedInline::InlineImage { .. }
             | SeedInline::HtmlComment { .. }
-            | SeedInline::Token(_) => {
+            | SeedInline::Token(_)
+            | SeedInline::WikiLink(_) => {
                 return Err(UNSERIALIZED);
             }
         };
