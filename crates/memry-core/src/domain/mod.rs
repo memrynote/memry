@@ -62,6 +62,7 @@ pub mod note_files;
 pub mod note_list;
 pub mod note_meta;
 pub mod note_positions;
+pub mod note_previews;
 #[cfg(feature = "markdown")]
 pub mod note_properties;
 pub mod note_pulled_marks;

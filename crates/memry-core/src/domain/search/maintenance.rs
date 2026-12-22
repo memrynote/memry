@@ -34,6 +34,7 @@ use crate::crdt::blocks::extract_blocks;
 use crate::crdt::update_log::LOCAL_NAMESPACE_PREFIX;
 use crate::domain::body_tags;
 use crate::domain::file_text::{self, FileTextOwner};
+use crate::domain::note_previews;
 use crate::domain::wiki_target::WikiNames;
 use crate::storage::nested_tx;
 use crate::storage::repositories::projectors::{strings, text};
@@ -60,7 +61,8 @@ pub const STAMPS_KEY: &str = "stamps.version";
 /// (#4315): the body cache keyed by a version a snapshot moves, so the bodies
 /// cached empty under `1` are read again. `3` (#5716): body `#tags` read in
 /// every script, so `note_body_tags` gains the ones `2` read as prose.
-pub(super) const STAMPS_VERSION: i64 = 3;
+/// `4` (#6317): rebuild the preview cache for existing vaults.
+pub(super) const STAMPS_VERSION: i64 = 4;
 
 /// What one [`super::reindex`] pass did.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -189,6 +191,7 @@ fn index_note_rows(
     #[cfg(feature = "markdown")]
     super::block_refs::clear(index, id)?;
     body_tags::clear(data, id)?;
+    note_previews::clear(data, id)?;
 
     let (title, tags) = match note_row(data, id)? {
         NoteRow::Absent => {
@@ -373,6 +376,7 @@ fn index_links(
     };
     let blocks = extract_blocks(&document).map_err(|error| crdt_failed(id, error))?;
     body_tags::write(data, id, &body_tags::extract(&blocks))?;
+    note_previews::write(data, id, &note_previews::extract(&blocks))?;
     #[cfg(feature = "markdown")]
     super::block_refs::write(index, id, &blocks)?;
     #[cfg(feature = "markdown")]

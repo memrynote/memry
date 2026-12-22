@@ -199,7 +199,7 @@ struct BrowseRowView: View {
             // `NotesListView.body`, which is what lets a restored path reach
             // the same screen without a row existing.
             NavigationLink(value: NoteRoute(id: note.id)) {
-                NoteRowLabel(row: row, note: note)
+                BrowseNoteRowLabel(row: row, note: note, model: model)
             }
             .navigationLinkIndicatorVisibility(.hidden)
             .modifier(NoteRowActions(note: note, model: model))
@@ -212,6 +212,7 @@ struct BrowseRowView: View {
 struct NoteRowLabel: View {
     let row: BrowseRow
     let note: NoteSummary
+    var detailStack: NoteRowDetailStack?
 
     var body: some View {
         TreeRowLabel(
@@ -222,7 +223,8 @@ struct NoteRowLabel: View {
             symbolTint: Tokens.Text.tertiary.color,
             title: row.title,
             isPlaceholderTitle: row.isPlaceholderTitle,
-            isEmphasized: false
+            isEmphasized: false,
+            detailStack: detailStack
         ) { EmptyView() }
     }
 }
@@ -243,6 +245,7 @@ struct TreeRowLabel<Trailing: View>: View {
     let title: String
     let isPlaceholderTitle: Bool
     let isEmphasized: Bool
+    var detailStack: NoteRowDetailStack?
     @ViewBuilder let trailing: () -> Trailing
 
     @ScaledMetric(relativeTo: .subheadline) private var indent: CGFloat = 16
@@ -254,7 +257,7 @@ struct TreeRowLabel<Trailing: View>: View {
     private var indentLimit: Int { 6 }
 
     var body: some View {
-        HStack(spacing: 0) {
+        HStack(alignment: detailStack == nil ? .center : .top, spacing: 0) {
             Group {
                 if let disclosure {
                     Image(systemName: "chevron.forward")
@@ -278,14 +281,21 @@ struct TreeRowLabel<Trailing: View>: View {
             }
             .frame(width: iconSlot)
             .accessibilityHidden(true)
-            Text(title)
-                .font(Tokens.Typography.supporting.font.weight(isEmphasized ? .medium : .regular))
-                .foregroundStyle(isPlaceholderTitle ? Tokens.Text.secondary.color : Tokens.Text.primary.color)
-                .lineLimit(1)
-                .padding(.leading, titleGap)
+            Group {
+                if let detailStack {
+                    detailStack
+                } else {
+                    Text(title)
+                        .font(Tokens.Typography.supporting.font.weight(isEmphasized ? .medium : .regular))
+                        .foregroundStyle(isPlaceholderTitle ? Tokens.Text.secondary.color : Tokens.Text.primary.color)
+                        .lineLimit(1)
+                }
+            }
+            .padding(.leading, titleGap)
             Spacer(minLength: Tokens.Space.tight)
             trailing()
         }
+        .padding(.vertical, detailStack == nil ? 0 : Tokens.Space.small)
         .padding(.leading, Tokens.Space.small + indent * CGFloat(min(depth, indentLimit)))
         .padding(.trailing, Tokens.Space.tight)
         .frame(maxWidth: .infinity, minHeight: Tokens.Size.minimumHitArea, alignment: .leading)

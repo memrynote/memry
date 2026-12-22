@@ -1,0 +1,244 @@
+//! `Notes::list_details`: the detailed browse row's preview and tags (#6317),
+//! filled by the real search reindex from a real body document.
+
+use memry_core::api::vault::Vault;
+use memry_core::crdt::epoch::HeldBody;
+use memry_core::domain::notes::{self, NewNote};
+use memry_core::storage::{Db, open_data};
+use rusqlite::Connection;
+use yrs::{
+    Doc, ReadTxn as _, StateVector, Text as _, Transact as _, XmlElementPrelim, XmlFragment as _,
+    XmlTextPrelim, XmlTextRef,
+};
+
+const NOW: i64 = 1_760_000_000_000;
+
+fn vault(dir: &tempfile::TempDir) -> (Db, Vault) {
+    let opened =
+        Vault::open("vault-1".to_string(), dir.path().display().to_string()).expect("open");
+    (
+        open_data(&dir.path().join("data.db")).expect("second open"),
+        opened,
+    )
+}
+
+fn create(db: &Db, id: &str, tags: &[String]) {
+    db.call_blocking(|conn: &mut Connection| {
+        let note = NewNote {
+            id,
+            title: "Plan",
+            folder_path: None,
+            content: "",
+            tags,
+            properties: None,
+            emoji: None,
+        };
+        notes::create(conn, &note, "device-a", NOW).map(|_| ())
+    })
+    .expect("the note");
+}
+
+fn append(db: &Db, id: &str, sequence: i64, update: &[u8]) {
+    db.call_blocking(|conn: &mut Connection| {
+        HeldBody::never_purged(conn, id)
+            .and_then(|held| held.append_server_update(sequence, update, NOW))
+            .expect("the body update");
+        Ok(())
+    })
+    .expect("the write");
+}
+
+/// A peer's document holding one paragraph, `ship today` with `today` bold.
+fn authored() -> (Doc, XmlTextRef) {
+    let author = Doc::with_client_id(7);
+    let fragment = author.get_or_insert_xml_fragment("prosemirror");
+    let text = {
+        let mut txn = author.transact_mut();
+        let group = fragment.push_back(&mut txn, XmlElementPrelim::empty("blockGroup"));
+        let container = group.push_back(&mut txn, XmlElementPrelim::empty("blockContainer"));
+        let paragraph = container.push_back(&mut txn, XmlElementPrelim::empty("paragraph"));
+        let text = paragraph.push_back(&mut txn, XmlTextPrelim::new("ship today"));
+        text.format(&mut txn, 5, 5, [("bold".into(), true.into())].into());
+        text
+    };
+    (author, text)
+}
+
+fn preview(vault: &Vault, id: &str) -> Vec<(String, Vec<String>)> {
+    vault
+        .search(None)
+        .expect("the index")
+        .reindex()
+        .expect("the reindex");
+    listed_preview(vault, id)
+}
+
+fn listed_preview(vault: &Vault, id: &str) -> Vec<(String, Vec<String>)> {
+    vault
+        .notes()
+        .list_details()
+        .expect("details")
+        .into_iter()
+        .find(|detail| detail.note_id == id)
+        .map(|detail| {
+            detail
+                .preview
+                .into_iter()
+                .map(|run| (run.text, run.marks))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+#[test]
+fn the_preview_keeps_marks_and_follows_an_edit() {
+    let scratch = tempfile::tempdir().expect("scratch vault");
+    let (db, vault) = vault(&scratch);
+    create(&db, "n1", &[]);
+    let (author, text) = authored();
+    let first = author
+        .transact()
+        .encode_state_as_update_v1(&StateVector::default());
+    append(&db, "n1", 1, &first);
+
+    assert_eq!(
+        preview(&vault, "n1"),
+        [
+            ("ship ".to_owned(), Vec::new()),
+            ("today".to_owned(), vec!["bold".to_owned()]),
+        ]
+    );
+
+    let before = author.transact().state_vector();
+    text.insert(&mut author.transact_mut(), 0, "we ");
+    let edit = author.transact().encode_state_as_update_v1(&before);
+    append(&db, "n1", 2, &edit);
+
+    assert_eq!(
+        preview(&vault, "n1"),
+        [
+            ("we ship ".to_owned(), Vec::new()),
+            ("today".to_owned(), vec!["bold".to_owned()]),
+        ]
+    );
+}
+
+#[test]
+fn tags_follow_fold_order_and_an_empty_note_is_absent() {
+    let scratch = tempfile::tempdir().expect("scratch vault");
+    let (db, vault) = vault(&scratch);
+    create(&db, "tagged", &["Work".to_owned(), "ideas".to_owned()]);
+    create(&db, "bare", &[]);
+    vault
+        .search(None)
+        .expect("the index")
+        .reindex()
+        .expect("the reindex");
+
+    let details = vault.notes().list_details().expect("details");
+    assert_eq!(
+        details.len(),
+        1,
+        "a note with no preview and no tag is left out"
+    );
+    assert_eq!(details[0].note_id, "tagged");
+    assert_eq!(details[0].tags, ["ideas", "Work"]);
+    assert!(details[0].preview.is_empty());
+}
+
+#[test]
+fn deleted_notes_and_journal_days_show_no_preview() {
+    let scratch = tempfile::tempdir().expect("scratch vault");
+    let (db, vault) = vault(&scratch);
+    create(&db, "kept", &[]);
+    create(&db, "gone", &[]);
+    // Legacy journal days can carry a note projection and body.
+    create(&db, "j2026-01-01", &[]);
+    let (author, _) = authored();
+    let body = author
+        .transact()
+        .encode_state_as_update_v1(&StateVector::default());
+    append(&db, "kept", 1, &body);
+    append(&db, "gone", 1, &body);
+    append(&db, "j2026-01-01", 1, &body);
+    vault
+        .search(None)
+        .expect("the index")
+        .reindex()
+        .expect("the reindex");
+
+    db.call_blocking(|conn: &mut Connection| {
+        conn.execute("UPDATE notes SET deleted_at = 1 WHERE id = 'gone'", [])
+            .expect("the delete");
+        Ok(())
+    })
+    .expect("the writes");
+
+    let details = vault.notes().list_details().expect("details");
+    assert_eq!(
+        details
+            .iter()
+            .map(|detail| detail.note_id.as_str())
+            .collect::<Vec<_>>(),
+        ["kept"]
+    );
+}
+
+#[test]
+fn list_recovers_deleted_corrupt_and_stale_cache_rows_without_reindexing() {
+    let scratch = tempfile::tempdir().expect("scratch vault");
+    let (db, vault) = vault(&scratch);
+    let (author, text) = authored();
+    let body = author
+        .transact()
+        .encode_state_as_update_v1(&StateVector::default());
+    for id in ["missing", "corrupt", "stale", "legacy"] {
+        create(&db, id, &[]);
+        append(&db, id, 1, &body);
+    }
+    let index = vault.search(None).expect("index");
+    index.reindex().expect("initial reindex");
+    db.call_blocking(|conn| {
+        assert_eq!(conn.execute("DELETE FROM note_previews WHERE note_id = 'missing'", []).unwrap(), 1);
+        assert_eq!(conn.execute("UPDATE note_previews SET runs = 'not json' WHERE note_id = 'corrupt'", []).unwrap(), 1);
+        assert_eq!(conn.execute(r#"UPDATE note_previews SET runs = '[{"text":"old projection"}]' WHERE note_id = 'legacy'"#, []).unwrap(), 1);
+        Ok(())
+    }).expect("damage derived rows only");
+
+    let before = author.transact().state_vector();
+    text.insert(&mut author.transact_mut(), 0, "we ");
+    append(
+        &db,
+        "stale",
+        2,
+        &author.transact().encode_state_as_update_v1(&before),
+    );
+
+    for (id, first) in [
+        ("missing", "ship "),
+        ("corrupt", "ship "),
+        ("legacy", "ship "),
+        ("stale", "we ship "),
+    ] {
+        assert_eq!(
+            listed_preview(&vault, id),
+            [
+                (first.to_owned(), vec![]),
+                ("today".to_owned(), vec!["bold".to_owned()])
+            ],
+            "{id}"
+        );
+    }
+    db.read_blocking(|conn| {
+        let count: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM note_previews WHERE json_valid(runs)",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(count, 4, "recovery persists new cache rows");
+        Ok(())
+    })
+    .expect("repaired cache");
+}

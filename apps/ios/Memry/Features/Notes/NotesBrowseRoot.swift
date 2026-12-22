@@ -4,23 +4,28 @@ import SwiftUI
 // The Notes root: the vault's folder tree, its notes, Bookmarks and Tags.
 // The first screen of the phone stack and of the split view's list column.
 
-/// The sort control. Lifted out of `NotesListView.body` on purpose — see the
-/// toolbar comment there.
-struct SortMenu: View {
+/// The list's view options: the sort, and compact or detailed rows (#6317).
+/// Lifted out of `NotesListView.body` on purpose — see the toolbar comment
+/// there.
+struct NotesViewMenu: View {
     @Binding var sort: BrowseSort
 
     var body: some View {
         Menu {
-            Section("Folders stay A \u{2192} Z under every time mode.") {
-                Picker("Sort notes", selection: $sort) {
-                    ForEach(BrowseSort.allCases) { option in
-                        Text(option.label).tag(option)
+            Menu("Sort notes") {
+                Section("Folders stay A \u{2192} Z under every time mode.") {
+                    Picker("Sort notes", selection: $sort) {
+                        ForEach(BrowseSort.allCases) { option in
+                            Text(option.label).tag(option)
+                        }
                     }
                 }
             }
+            NoteRowStylePicker()
         } label: {
-            Label("Sort by", systemImage: "arrow.up.arrow.down")
+            Label("View options", systemImage: "ellipsis")
         }
+        .accessibilityIdentifier("notes.viewMenu")
     }
 }
 

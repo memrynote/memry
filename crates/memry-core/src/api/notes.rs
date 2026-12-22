@@ -17,6 +17,7 @@ use crate::domain::attachments::{self, BlockAttachment, CachedAttachment};
 use crate::domain::bookmarks::{self, BookmarkEntry};
 use crate::domain::note_file::{self, NoteFile};
 use crate::domain::note_meta::{self, NoteMetadata};
+use crate::domain::note_previews::{self, NoteListDetail};
 use crate::domain::notes;
 use crate::domain::reads::{
     self, FolderSummary, LinkedTask, NoteDetail, NoteSummary, ReminderSummary, TagSummary,
@@ -83,6 +84,11 @@ impl Notes {
     /// why one cannot be given an honest signature.
     pub fn list(&self) -> Result<Vec<NoteSummary>, StorageError> {
         self.db.read_blocking(reads::notes)
+    }
+
+    /// Tags and rendered preview runs for the detailed note list.
+    pub fn list_details(&self) -> Result<Vec<NoteListDetail>, StorageError> {
+        self.db.call_blocking(|conn| note_previews::list(conn))
     }
 
     /// The tasks linked to one note (N807).

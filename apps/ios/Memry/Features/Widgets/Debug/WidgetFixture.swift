@@ -221,9 +221,14 @@ private struct Seed {
             try writer.createFolder(path: folder, icon: nil)
             for title in titles {
                 let id = try writer.create(title: title, folderPath: folder)
-                let body = "\(title) body: the first lines a widget shows."
+                let body = title == "Fixture roadmap"
+                    ? "\(title) body: [[Fixture launch checklist|Launch notes]] and review."
+                    : "\(title) body: the first lines a widget shows."
                 let edit = BlockEdit.insertParagraph(afterBlockId: nil, text: body, newBlockId: Self.newBlockId())
                 _ = try writer.editBlock(noteId: id, edit: edit)
+                if title == "Fixture roadmap" {
+                    try writer.setTags(id: id, tags: ["planning", "work"])
+                }
                 if favorites.contains(title) { _ = try writer.toggleBookmark(itemType: "note", itemId: id) }
             }
         }
