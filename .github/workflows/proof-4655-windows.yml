@@ -1,0 +1,86 @@
+name: M07 Windows packaged file text proof
+
+on:
+  push:
+    branches: [proof/4655-windows-packaged-smoke]
+
+permissions:
+  contents: read
+
+jobs:
+  proof:
+    if: github.repository == 'memrynote/memry' && github.ref == 'refs/heads/proof/4655-windows-packaged-smoke'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-2022, triple: x86_64-pc-windows-msvc }
+          - { os: windows-11-arm, triple: aarch64-pc-windows-msvc }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 210
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      MEMRY_ENV: staging
+      MEMRY_UPDATE_FEED_URL: https://github.com/memrynote/memry-update-rehearsal
+      SKIP_ELECTRON_REBUILD: '1'
+      NODE_OPTIONS: --max-old-space-size=4096
+      TRIPLE: ${{ matrix.triple }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: 59c7561b2df8582c843d8ddf76028959bfb2a39f
+          persist-credentials: false
+      - uses: ./.github/actions/setup-pnpm
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: '1.98.1'
+          targets: ${{ matrix.triple }}
+      - if: runner.arch == 'X64'
+        uses: ilammy/setup-nasm@72793074d3c8cdda771dba85f6deafe00623038b
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - uses: ./.github/actions/ort-static
+        with:
+          token: ${{ github.token }}
+      - uses: ./.github/actions/tesseract-sources
+        with:
+          save: 'false'
+      - uses: ./.github/actions/whisper-windows-arm64
+        if: runner.arch == 'ARM64'
+      - name: Build native release sidecars
+        run: node apps/desktop-tauri/scripts/build-sidecars.mjs --target $env:TRIPLE
+      - name: Build unsigned rehearsal app
+        run: |
+          node scripts/release/version-config.mjs 2099.101.36 "$env:RUNNER_TEMP/version.conf.json"
+          pnpm --filter @memry/desktop-tauri exec tauri build --no-bundle --target $env:TRIPLE --config src-tauri/tauri.release.conf.json --config "$env:RUNNER_TEMP/version.conf.json"
+      - run: node scripts/release/stage-payload.mjs win $env:TRIPLE pack
+      - run: node scripts/release/assert-payload.mjs pack windows
+      - run: node scripts/release/smoke-worker.mjs pack windows crates/memry-ml-worker/tests/fixtures/two-pages.pdf
+      - name: Confined PDF handle, scanned image and scanned PDF through the desktop supervisor
+        shell: bash
+        run: |
+          set -euo pipefail
+          git rev-parse HEAD
+          sha256sum pack/{Memrynote.exe,memry-ml-worker.exe,pdfium/pdfium.dll,tessdata/eng.traineddata.gz} | tee payload.sha256
+          export MEMRY_PDFIUM_DIR
+          MEMRY_PDFIUM_DIR=$(cygpath -m "$PWD/pack/pdfium")
+          worker="crates/target/$TRIPLE/debug/memry-ml-worker.exe"
+          data=apps/desktop-tauri/src-tauri/resources/tessdata/eng.traineddata.gz
+          mkdir -p "$(dirname "$worker")"
+          cp pack/memry-ml-worker.exe "$worker"
+          cp pack/tessdata/eng.traineddata.gz "$data"
+          (
+            cd crates
+            cargo test --locked --target "$TRIPLE" -p memry-desktop --test file_text_worker -- \
+              --ignored --exact --test-threads=1 --nocapture \
+              a_pdf_text_layer_is_read_by_pdfium \
+              a_scanned_image_and_a_scanned_pdf_page_are_read_by_tesseract
+          ) | tee proof.log
+          grep -F 'test result: ok. 2 passed; 0 failed' proof.log
+          sha256sum pack/memry-ml-worker.exe | sed "s|pack/memry-ml-worker.exe|$worker|" | sha256sum -c -
+          sha256sum pack/tessdata/eng.traineddata.gz | sed "s|pack/tessdata/eng.traineddata.gz|$data|" | sha256sum -c -
+          sha256sum -c payload.sha256
