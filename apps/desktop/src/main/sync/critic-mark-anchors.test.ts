@@ -13,7 +13,7 @@ import {
   yDocToMarkdown,
   yDocToMarkdownWithWritingRanges
 } from './blocknote-converter'
-import { applyCriticMarkMoves } from './critic-mark-anchors'
+import { anchorCriticMarks, applyCriticMarkMoves } from './critic-mark-anchors'
 import { serializeNoteBody, type NoteBody } from './writing-markdown'
 
 /** A comment on the first `visibleText` in `plain` at or after `from`. */
@@ -170,6 +170,46 @@ describe('review marks follow the edits made since the file was written', () => 
         comment('c2', edited, 'TODO', 'On the second.', edited.indexOf('TODO second'))
       ])
     )
+  })
+
+  it('uses the marked copy and its original text, not another occurrence of the replacement', () => {
+    const { marks } = parseCriticMarkup('{~~Old~>Alpha~~} and Alpha.')
+    const file = 'Hi {~~Other~>Alpha~~} and {~~Old~>Alpha~~}.'
+    const plain = 'Again: Hi Alpha and Alpha.'
+    const { placed } = anchorCriticMarks(marks, plain, file)
+    expect(serializeCriticMarkup(plain, placed)).toBe('Again: Hi Alpha and {~~Old~>Alpha~~}.')
+  })
+
+  it.each(['Hi {++Alpha++}.', 'Again: Hi Al{==pha==}{>>id=c1;type=comment | Check<<}.'])(
+    'does not let a stale suggestion displace a live mark in %s',
+    (current) => {
+      const stale = parseCriticMarkup('{~~Old~>Alpha~~}.')
+      const { plainText, marks } = parseCriticMarkup(current)
+      const { placed, unplaced } = anchorCriticMarks(
+        [...stale.marks, ...marks],
+        plainText,
+        'Hi {~~Old~>Alpha~~}.'
+      )
+      expect(serializeCriticMarkup(plainText, placed)).toBe(current)
+      expect(unplaced).toEqual([stale.marks[0].id])
+    }
+  )
+
+  it.each([
+    ['two file candidates', '{~~Old~>Alpha~~}', 'Hi {~~Old~>Alpha~~} and {~~Old~>Alpha~~}.'],
+    [
+      'two doc candidates',
+      '{~~Old~>Alpha~~} and {~~Old~>Alpha~~}',
+      'Hi Alpha and {~~Old~>Alpha~~}.'
+    ],
+    ['different original', '{~~Old~>Alpha~~}', 'Hi Alpha and {~~Other~>Alpha~~}.'],
+    ['different kind', '{++Alpha++}', 'Hi Alpha and {~~Old~>Alpha~~}.'],
+    ['only unmarked text', '{++Alpha++}', 'Hi Alpha and Alpha.']
+  ])('leaves a stale suggestion unplaced: %s', (_, original, file) => {
+    const { marks } = parseCriticMarkup(original)
+    const { placed, unplaced } = anchorCriticMarks(marks, 'Hi Alpha and Alpha.', file)
+    expect(placed).toEqual([])
+    expect(unplaced).toEqual(marks.map((mark) => mark.id))
   })
 
   // A suggestion's id is where it stood when the file was read into the doc,

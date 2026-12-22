@@ -11,8 +11,8 @@
  * The write-back is the one owner of this. It is the only code that sees both
  * the text the marks were placed in (the file) and the text they must be
  * placed in now (the doc), for this device's edits and every other device's.
- * The persisted shapes do not change: the doc gets the moved offsets, and the
- * file gets the marks where they now are.
+ * Only a local pass updates the doc's offsets. A remote pass moves the marks
+ * in the file alone.
  */
 import { diffChars } from 'diff'
 import type * as Y from 'yjs'
@@ -63,9 +63,13 @@ export function anchorCriticMarks(
   const previous = previousBody === null ? null : marksInFile(previousBody)
   let hunks: Hunk[] | null = null
   const orphaned: string[] = []
-  const carried = marks.map((mark) => {
-    const old = previous && fileCopy(previous, mark)
-    if (!previous || !old || (!sameRange(old, mark) && holdsText(plain, mark))) return mark
+  const inferred: CriticMarkupMark[] = []
+  const carried = marks.flatMap((mark) => {
+    if (!previous) return mark
+    const known = fileCopy(previous, mark)
+    if ((!known || !sameRange(known, mark)) && holdsText(plain, mark)) return mark
+    const old = known ?? uniqueSuggestion(previous.marks, marks, mark)
+    if (!old) return mark
     hunks ??= diffHunks(previous.text, plain)
     const moved = carry(mark, old, hunks, plain)
     if (!moved) return mark
@@ -75,7 +79,9 @@ export function anchorCriticMarks(
       if (mark.kind !== 'comment') return mark
       orphaned.push(mark.id)
     }
-    return moved
+    if (known) return moved
+    inferred.push(moved)
+    return []
   })
 
   const { placed, unplaced } = placeCriticMarkupMarks(plain, carried)
@@ -84,6 +90,16 @@ export function anchorCriticMarks(
     const mark = before.get(after.id)
     return mark && !sameRange(mark, after) ? [{ before: mark, after }] : []
   })
+
+  // Inferences are file-only. Replacing the Yjs item would undo a concurrent
+  // resolution. Give live marks their final ranges before checking for conflicts.
+  for (const candidate of inferred) {
+    const overlaps = (other: CriticMarkupMark): boolean =>
+      other !== candidate && other.start < candidate.end && candidate.start < other.end
+    if (placed.some(overlaps) || inferred.some(overlaps)) unplaced.push(candidate)
+    else placed.push(candidate)
+  }
+  if (inferred.length) placed.sort((a, b) => a.start - b.start)
   return { placed, moves, orphaned, unplaced: unplaced.map((mark) => mark.id) }
 }
 
@@ -139,6 +155,28 @@ function fileCopy(
     file.marks.find((old) => old.kind === mark.kind && sameRange(old, mark)) ??
     (holdsText(file.text, mark) ? mark : null)
   )
+}
+
+// A remote pass can leave both the range and the position-derived id stale.
+// Only reuse an actual suggestion that is unique on both sides, never a
+// bare occurrence of its replacement or a comment with a different id.
+function uniqueSuggestion(
+  fileMarks: CriticMarkupMark[],
+  docMarks: CriticMarkupMark[],
+  mark: CriticMarkupMark
+): CriticMarkupMark | null {
+  if (mark.kind === 'comment') return null
+  const matches = (other: CriticMarkupMark): boolean =>
+    other.kind === mark.kind &&
+    other.visibleText === mark.visibleText &&
+    other.originalText === mark.originalText
+  const copies = fileMarks.filter(matches)
+  if (copies.length !== 1) return null
+  const [copy] = copies
+  const claimed = docMarks.some(
+    (other) => other !== mark && (matches(other) || other.id === copy.id || sameRange(other, copy))
+  )
+  return claimed ? null : copy
 }
 
 /** `mark`, at the place the edit took the file's copy `old` to; null when the diff cannot tell. */
