@@ -12,8 +12,8 @@ use yrs::{
 };
 
 use super::preserve::blocks_to_markdown_preserving;
-use super::roots::read_link_references;
-use super::seed::{SeedEnv, prepare_fragment_seed};
+use super::roots::{MarkdownSourceRecord, read_link_references};
+use super::seed::{SeedEnv, SeedTarget, prepare_seed};
 use super::serialize::BlockNoteSerializer;
 use super::{Env, apply};
 use crate::crdt::registry::OFFSET_KIND;
@@ -225,13 +225,12 @@ pub fn serialize_canonical<T: ReadTxn>(
 /// `canonicalMarkdown`: what a body canonicalizes to, i.e. what a document
 /// seeded from it would serialize to with no source record. The proof oracle of
 /// the source merge.
-pub fn canonical_markdown(
+pub(super) fn canonical_markdown(
     env: &Env,
     markdown: &str,
     note_path: Option<&str>,
-    html_comments: bool,
-    lossless_blocks: bool,
-    literal_html: bool,
+    record: &MarkdownSourceRecord,
+    target: SeedTarget,
 ) -> Option<String> {
     let scratch = Doc::with_options(Options {
         offset_kind: OFFSET_KIND,
@@ -242,11 +241,11 @@ pub fn canonical_markdown(
         callout_types: env.callout_types,
         embeds: env.embeds,
         serializer: &BlockNoteSerializer,
-        html_comments,
-        lossless_blocks,
-        literal_html,
+        html_comments: record.html_comments,
+        lossless_blocks: record.lossless_blocks,
+        literal_html: record.literal_html,
     };
-    let prepared = prepare_fragment_seed(&seed_env, markdown, note_path, None).ok()?;
+    let prepared = prepare_seed(&seed_env, markdown, note_path, None, target).ok()?;
     {
         let mut txn = scratch.transact_mut();
         if !apply::apply_fragment_seed(env, &prepared, &mut txn, &fragment) {
