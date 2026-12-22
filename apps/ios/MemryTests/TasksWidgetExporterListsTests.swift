@@ -172,7 +172,7 @@ struct TasksWidgetExporterListsTests {
         await vault.store.update { $0.filters.completion = "archived" }
 
         let app = try vault.tasks.view(query: TaskListRules.query(
-            vault.store.state, now: "2026-01-14T12:00:00", weekStartsOn: 1
+            vault.store.state, now: TasksTestVault.referenceNow, zone: .current, weekStartsOn: 1
         ))
         #expect(Set(app.taskIds) == [open, done])
         #expect(app.doneIds.isEmpty)

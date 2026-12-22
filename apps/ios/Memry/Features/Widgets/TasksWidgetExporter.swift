@@ -40,7 +40,8 @@ struct TasksWidgetExporter: WidgetSnapshotExporter {
         let showContent = context.device.showContent
         let table = TaskTable(tasks: try core.all(), projects: projects, showContent: showContent)
         var plan = TaskListPlan(
-            view: view, orders: TaskListOrders(defaults: defaults, vaultId: file.vaultId), table: table
+            view: view, orders: TaskListOrders(defaults: defaults, vaultId: file.vaultId), table: table,
+            timeZone: context.timeZone
         )
         let live = projects.filter { $0.archivedAt == nil }
         let installed = context.installedTaskLists
@@ -62,13 +63,16 @@ struct TasksWidgetExporter: WidgetSnapshotExporter {
             .map { TaskListSelection.project(id: $0.id) }
             .filter { installed.contains($0) }
             .prefix(TasksSnapshot.projectLimit).map(\.id)).sorted()
-        let calendar = Calendar.current
+        let calendar = TaskDates.calendar(in: context.timeZone)
         let midnight = calendar.startOfDay(for: context.now)
         for offset in 0 ..< TasksSnapshot.dayCount {
             let day = offset == 0
                 ? context.now
                 : calendar.date(byAdding: .day, value: offset, to: midnight) ?? midnight
-            file.days.append(TasksSnapshot.Day(date: TaskDates.key(day), lists: [:]))
+            file.days.append(TasksSnapshot.Day(
+                date: TaskDates.key(day, zone: context.timeZone), lists: [:],
+                completionDay: calendar.dateInterval(of: .day, for: day).map(TasksSnapshot.CompletionDay.init)
+            ))
             for key in TaskListKey.allCases where key.isDaily {
                 plan.tab(TasksTab(key), now: day, into: .day(offset, key.rawValue))
             }
@@ -138,8 +142,10 @@ private struct TaskListPlan {
     let table: TaskTable
     private var requests: [Request] = []
 
-    init(view: TasksViewState, orders: TaskListOrders, table: TaskTable) {
-        (self.view, self.orders, self.table) = (view, orders, table)
+    let timeZone: TimeZone
+
+    init(view: TasksViewState, orders: TaskListOrders, table: TaskTable, timeZone: TimeZone) {
+        (self.view, self.orders, self.table, self.timeZone) = (view, orders, table, timeZone)
     }
 
     /// A tab of the page, with the page's sort, filters and manual order.
@@ -163,7 +169,7 @@ private struct TaskListPlan {
         requests.append(Request(
             slot: slot,
             query: TaskListRules.projectQuery(
-                id, now: TaskDates.localInstant(now), weekStartsOn: TasksWidgetExporter.weekStartsOn
+                id, now: TaskDates.localInstant(now, zone: timeZone), weekStartsOn: TasksWidgetExporter.weekStartsOn
             ),
             layout: { result in
                 TasksSnapshot.List(
@@ -182,14 +188,15 @@ private struct TaskListPlan {
 
     private mutating func page(_ view: TasksViewState, now: Date, into slot: Slot) {
         let (items, orders, showContent) = (table.items, orders, table.showContent)
+        let today = TaskDates.key(now, zone: timeZone)
         requests.append(Request(
             slot: slot,
             query: TaskListRules.query(
-                view, now: TaskDates.localInstant(now), weekStartsOn: TasksWidgetExporter.weekStartsOn
+                view, now: now, zone: timeZone, weekStartsOn: TasksWidgetExporter.weekStartsOn
             ),
             layout: { result in
                 let sections = TaskListRules.sections(
-                    result, view: view, items: items, today: TaskDates.key(now), orders: orders
+                    result, view: view, items: items, today: today, orders: orders
                 )
                 return TasksSnapshot.List(
                     sections, showContent: showContent,

@@ -29422,6 +29422,63 @@ public func FfiConverterTypeTaskCompletion_lower(_ value: TaskCompletion) -> Rus
 
 
 /**
+ * A calendar day as UTC epoch milliseconds, inclusive start and exclusive end.
+ */
+public struct TaskDayBounds: Equatable, Hashable {
+    public var startMs: Int64
+    public var endMs: Int64
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(startMs: Int64, endMs: Int64) {
+        self.startMs = startMs
+        self.endMs = endMs
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension TaskDayBounds: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeTaskDayBounds: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> TaskDayBounds {
+        return
+            try TaskDayBounds(
+                startMs: FfiConverterInt64.read(from: &buf), 
+                endMs: FfiConverterInt64.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: TaskDayBounds, into buf: inout [UInt8]) {
+        FfiConverterInt64.write(value.startMs, into: &buf)
+        FfiConverterInt64.write(value.endMs, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeTaskDayBounds_lift(_ buf: RustBuffer) throws -> TaskDayBounds {
+    return try FfiConverterTypeTaskDayBounds.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeTaskDayBounds_lower(_ value: TaskDayBounds) -> RustBuffer {
+    return FfiConverterTypeTaskDayBounds.lower(value)
+}
+
+
+/**
  * One group of a task list.
  */
 public struct TaskGroupItem: Equatable, Hashable {
@@ -30198,6 +30255,10 @@ public struct TaskViewQuery: Equatable, Hashable {
      */
     public var now: String
     /**
+     * The local day for the Today tab. `None` interprets `now`'s date as UTC.
+     */
+    public var todayBounds: TaskDayBounds?
+    /**
      * 0 Sunday, 1 Monday (the Calendar `weekStartDay` setting).
      */
     public var weekStartsOn: UInt32
@@ -30221,6 +30282,9 @@ public struct TaskViewQuery: Equatable, Hashable {
          * The shell's local wall clock, `YYYY-MM-DDTHH:MM:SS`.
          */now: String, 
         /**
+         * The local day for the Today tab. `None` interprets `now`'s date as UTC.
+         */todayBounds: TaskDayBounds?, 
+        /**
          * 0 Sunday, 1 Monday (the Calendar `weekStartDay` setting).
          */weekStartsOn: UInt32) {
         self.tab = tab
@@ -30228,6 +30292,7 @@ public struct TaskViewQuery: Equatable, Hashable {
         self.filtersJson = filtersJson
         self.sortJson = sortJson
         self.now = now
+        self.todayBounds = todayBounds
         self.weekStartsOn = weekStartsOn
     }
 
@@ -30252,6 +30317,7 @@ public struct FfiConverterTypeTaskViewQuery: FfiConverterRustBuffer {
                 filtersJson: FfiConverterOptionString.read(from: &buf), 
                 sortJson: FfiConverterOptionString.read(from: &buf), 
                 now: FfiConverterString.read(from: &buf), 
+                todayBounds: FfiConverterOptionTypeTaskDayBounds.read(from: &buf), 
                 weekStartsOn: FfiConverterUInt32.read(from: &buf)
         )
     }
@@ -30262,6 +30328,7 @@ public struct FfiConverterTypeTaskViewQuery: FfiConverterRustBuffer {
         FfiConverterOptionString.write(value.filtersJson, into: &buf)
         FfiConverterOptionString.write(value.sortJson, into: &buf)
         FfiConverterString.write(value.now, into: &buf)
+        FfiConverterOptionTypeTaskDayBounds.write(value.todayBounds, into: &buf)
         FfiConverterUInt32.write(value.weekStartsOn, into: &buf)
     }
 }
@@ -39782,6 +39849,30 @@ fileprivate struct FfiConverterOptionTypeTaskCard: FfiConverterRustBuffer {
         switch try readInt(&buf) as Int8 {
         case 0: return nil
         case 1: return try FfiConverterTypeTaskCard.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeTaskDayBounds: FfiConverterRustBuffer {
+    typealias SwiftType = TaskDayBounds?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeTaskDayBounds.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeTaskDayBounds.read(from: &buf)
         default: throw UniffiInternalError.unexpectedOptionalTag
         }
     }
