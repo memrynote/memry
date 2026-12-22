@@ -2,23 +2,14 @@
 // Electron's `wiki-link-open-promotion.e2e.ts` (Step 14k, #3531). Nothing here types into the
 // editor before asserting: a keystroke would promote the links through the change handler and
 // the assertions would say nothing about the open path.
-//
-// Electron polls the write-back counter to `performedCount >= 1`, then reads the body through
-// `notes.get`. Here the spec schedules a write-back pass of the promoted note and quits; the quit
-// runs every scheduled pass, so once the app is gone the file's raw bytes hold whatever the
-// promoted document serializes to. Before the outside edit Electron waits for
-// main to let the note's document go; here `e2e_get_crdt_doc_body` answers null once no window
-// holds it. The host unloads a released document only on its sweep, so the outside edit may still
-// reach a document in memory, with no editor bound to it.
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { noteBody } from '../../harness/editor'
-import { invokeTest } from '../../harness/invoke-test'
 import { getCrdtDocBodyById, openNoteByTitle } from '../../harness/note-sync-helpers'
 import { createNote, NOTE_EDITOR, NOTE_TITLE, vaultOpen } from '../../harness/notes'
 import type { Page } from '../../harness/pw-compat/page'
-import { gracefulClose } from '../../harness/tauri-lifecycle'
+import { readWithMtime, writebackDebug } from '../../harness/seeded-note'
 import { test, expect } from '../../harness/test'
 import { sleep } from '../../harness/wait'
 
@@ -54,7 +45,7 @@ const chipFor = (page: Page, target: string) =>
   page.locator(`[data-wiki-link][data-target="${target}"]`)
 
 test.describe('Wiki links on open', () => {
-  test('a note opened and never typed into shows its links as chips', async ({
+  test('first open shows wiki-link chips without writing to the note', async ({
     page,
     app,
     testVaultPath
@@ -62,18 +53,19 @@ test.describe('Wiki links on open', () => {
     await vaultOpen(page)
     const { id, path, sourceTitle, targets } = await seedLinkList(page)
     const file = join(testVaultPath, path)
-    const before = readFileSync(file, 'utf8')
+    const before = readWithMtime(file)
 
     await openWithoutTyping(page, sourceTitle)
 
     await expect(page.locator('[data-wiki-link]')).toHaveCount(targets.length)
     for (const target of targets) await expect(chipFor(page, target)).toBeVisible()
 
-    // A wikiLink node serializes back to the `[[…]]` bytes it was parsed from (#1434): a pass
-    // over the promoted note writes nothing new.
-    await invokeTest(app, 'e2e_note_schedule', { noteIds: [id] })
-    await gracefulClose(app)
-    expect(readFileSync(file, 'utf8')).toBe(before)
+    // Stay open past the 500 ms debounce. Even a pass that found identical bytes leaves
+    // a debug record for the session; null means no write-back was ever scheduled.
+    await sleep(3_000)
+    await page.screenshot({ path: 'test-results/e2e/wiki-link-first-open.png' })
+    expect(await writebackDebug(app, id)).toBeNull()
+    expect(readWithMtime(file)).toEqual(before)
   })
 
   test('the chip is clickable, it opens the note it points at', async ({ page }) => {
