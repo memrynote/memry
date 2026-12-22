@@ -37,6 +37,7 @@ struct WidgetExportContext: Sendable {
     let now: Date
     var installedTaskLists: Set<TaskListSelection> = []
     var placed = WidgetPlacements.Placed()
+    var knownNotes = WidgetPlacements.Placed()
 }
 
 /// Builds one snapshot file.
@@ -104,6 +105,7 @@ final class WidgetSnapshotWriter {
     private var discovery: Task<Void, Never>?
     private var installedTaskLists: Set<TaskListSelection> = []
     private var installedNotes: WidgetPlacements.Placed?
+    private var knownNotes = WidgetPlacements.Placed()
     private var run: Task<Void, Never>?
     private var requested = false
     private var debounce: Task<Void, Never>?
@@ -211,12 +213,13 @@ final class WidgetSnapshotWriter {
         guard isCurrent else { return }
         if let prepare { await prepare() }
         guard isCurrent else { return }
-        let placed = installedNotes ?? (hasNotes
-            ? WidgetPlacements.Placed(files.read(NotesSnapshot.self).value, vaultId: vault.id())
-            : .init())
+        let last = hasNotes ? files.read(NotesSnapshot.self).value : nil
+        let sameVault = last.flatMap { $0.vaultId == vault.id() ? $0 : nil }
+        let placed = installedNotes ?? WidgetPlacements.Placed(sameVault)
+        knownNotes.remember(sameVault, keeping: placed)
         let context = WidgetExportContext(
             vault: vault, secureStore: secureStore, device: device(), now: now(),
-            installedTaskLists: installedTaskLists, placed: placed
+            installedTaskLists: installedTaskLists, placed: placed, knownNotes: knownNotes
         )
         let exporters = exporters
         let files = files
@@ -321,12 +324,29 @@ struct WidgetPlacements: Sendable {
 }
 
 extension WidgetPlacements.Placed {
-    /// What the last file of `vaultId` was written for.
-    init(_ last: NotesSnapshot?, vaultId: String) {
-        guard let last, last.vaultId == vaultId else {
+    /// What the last file for this vault was written for.
+    init(_ last: NotesSnapshot?) {
+        guard let last else {
             self.init()
             return
         }
-        self.init(noteSources: last.placedSources, notes: Set(last.pinned.map { Array($0.keys) } ?? []))
+        self.init(noteSources: last.placedSources, notes: Set((last.pinned ?? [:]).keys))
+    }
+
+    /// Keep positive evidence for still-installed choices across writes.
+    /// Older files could label unknown choices as gone or missing; those
+    /// markers alone don't prove that the vault ever held the choice.
+    mutating func remember(_ last: NotesSnapshot?, keeping placed: Self) {
+        noteSources.formIntersection(placed.noteSources)
+        notes.formIntersection(placed.notes)
+        guard let last else { return }
+        noteSources.formUnion(last.lists.keys.map { NoteSource($0) })
+        noteSources.formUnion((last.folders ?? []).map { .folder(path: $0.path) })
+        noteSources.formUnion((last.tags ?? []).map { .tag(name: $0.name) })
+        notes.formUnion(last.notes.keys)
+        for (id, pin) in last.pinned ?? [:]
+            where pin.state != .missing && (pin.state == .readable || pin.title != nil || pin.modifiedAt != nil) {
+            notes.insert(id)
+        }
     }
 }

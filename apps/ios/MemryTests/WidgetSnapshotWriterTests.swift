@@ -1,3 +1,4 @@
+import AppIntents
 import Foundation
 import MemryCore
 import Synchronization
@@ -55,11 +56,17 @@ private final class Reloads {
 }
 
 @MainActor
+private final class WidgetContentSetting {
+    var isOn = false
+}
+
+@MainActor
 private func realWriter(
     _ vault: TasksTestVault,
     group: TemporaryGroup,
     showContent: @escaping @MainActor () -> Bool,
-    discover: @escaping @MainActor () async -> Set<TaskListSelection>,
+    discover: @escaping @MainActor () async -> Set<TaskListSelection>? = { nil },
+    notes: WidgetPlacements.Placed = .init(),
     reload: @escaping @MainActor () -> Void = {}
 ) -> WidgetSnapshotWriter {
     WidgetSnapshotWriter(
@@ -68,7 +75,7 @@ private func realWriter(
         files: group.store, executor: CoreExecutor(label: "widget-real-writer-tests"),
         device: { WidgetDeviceSettings(features: .allOn, showContent: showContent()) },
         reload: { _ in reload() }, now: { TasksTestVault.referenceNow },
-        discover: { WidgetPlacements(taskLists: await discover()) }
+        discover: { await discover().map { WidgetPlacements(notes: notes, taskLists: $0) } }
     )
 }
 
@@ -189,8 +196,25 @@ struct WidgetSnapshotWriterTests {
         let config = SavedFilterConfig(filters: TaskFilterSpec(), sort: TaskSortSpec(), starred: nil)
         let filter = try a.tasks.createSavedFilter(name: "Vault A filter", configJson: config.json, expressionJson: nil)
         let foreign: Set<TaskListSelection> = [.project(id: project), .filter(id: filter)]
-        await realWriter(a, group: group, showContent: { true }, discover: { foreign }).write()
+        let oldNotes = try a.vault.notesWriter(store: TaskTestKeychain())
+        let oldFolder = "Previous vault private folder"
+        let oldTag = "previous-vault-private-tag"
+        let oldNote = try oldNotes.create(title: "Previous vault private note", folderPath: oldFolder)
+        try oldNotes.setTags(id: oldNote, tags: [oldTag])
+        let currentNotes = try b.vault.notesWriter(store: TaskTestKeychain())
+        let currentFolder = "Current vault private folder"
+        let currentTag = "current-vault-private-tag"
+        let currentTitle = "Current vault private note"
+        try currentNotes.createFolder(path: currentFolder, icon: nil)
+        let currentNote = try currentNotes.create(title: currentTitle, folderPath: currentFolder)
+        try currentNotes.setTags(id: currentNote, tags: [currentTag])
+        let oldSources: Set<NoteSource> = [.folder(path: oldFolder), .tag(name: oldTag)]
+        let currentSources: Set<NoteSource> = [.folder(path: currentFolder), .tag(name: currentTag)]
+        let installed = WidgetPlacements.Placed(noteSources: oldSources.union(currentSources), notes: [oldNote, currentNote])
+        let notesURL = group.folder.appendingPathComponent(NotesSnapshot.fileName)
+        await realWriter(a, group: group, showContent: { true }).write()
         #expect(try group.allBytes().range(of: Data(project.utf8)) != nil)
+        #expect(try Data(contentsOf: notesURL).range(of: Data(oldNote.utf8)) != nil)
 
         WidgetSnapshots.clear(group.store)
         let archivedId = try b.project("Vault B archived")
@@ -198,7 +222,10 @@ struct WidgetSnapshotWriterTests {
         let archived = TaskListSelection.project(id: archivedId)
         let (published, signal) = AsyncStream<Void>.makeStream()
         defer { signal.finish() }
-        let writer = realWriter(b, group: group, showContent: { false }, discover: { foreign.union([archived]) }) {
+        let content = WidgetContentSetting()
+        let writer = realWriter(
+            b, group: group, showContent: { content.isOn }, discover: { foreign.union([archived]) }, notes: installed
+        ) {
             if group.store.read(TasksSnapshot.self).value?.missingInstalledLists?.contains(archived.id) == true {
                 signal.yield(())
             }
@@ -213,6 +240,35 @@ struct WidgetSnapshotWriterTests {
         let meta = group.store.read(WidgetMeta.self)
         #expect(file.value?.vaultId == b.vault.id())
         #expect(meta.value?.showContent == false)
+        let hidden = try Data(contentsOf: notesURL)
+        for privateValue in [oldNote, oldFolder, oldTag, currentTitle, currentFolder, currentTag] {
+            #expect(hidden.range(of: Data(privateValue.utf8)) == nil)
+        }
+        #expect(group.store.read(NotesSnapshot.self).value?.pinned?[currentNote] != nil)
+
+        content.isOn = true
+        await writer.write()
+        let visible = try Data(contentsOf: notesURL)
+        for foreignValue in [oldNote, oldFolder, oldTag] {
+            #expect(visible.range(of: Data(foreignValue.utf8)) == nil)
+        }
+        let current = try #require(group.store.read(NotesSnapshot.self).value)
+        #expect(current.pinned?[currentNote]?.title == currentTitle)
+        for source in currentSources { #expect(current.lists[source.id]?.ids == [currentNote]) }
+        #expect(NoteTimeline.card(oldNote, file: current, showContent: true).status == .notLoaded)
+        for source in oldSources {
+            #expect(NotesTimeline.page(source, file: current, showContent: true).availability == .notLoaded)
+        }
+
+        try currentNotes.delete(id: currentNote)
+        _ = try currentNotes.deleteFolder(path: currentFolder)
+        await writer.write()
+        await writer.write()
+        let removed = try #require(group.store.read(NotesSnapshot.self).value)
+        #expect(NoteTimeline.card(currentNote, file: removed, showContent: true).status == .missing)
+        for source in currentSources {
+            #expect(NotesTimeline.page(source, file: removed, showContent: true).availability == .gone)
+        }
         for selection in foreign.union([archived]) {
             let entry = TasksTimeline.entry(selection, file: file, meta: meta, at: TasksTestVault.referenceNow)
             #expect(entry.list == selection)
@@ -241,7 +297,7 @@ struct WidgetSnapshotWriterTests {
         let archivedId = try vault.project("Archived fixture")
         _ = try vault.tasks.setProjectArchived(id: archivedId, archived: true)
         let archived = TaskListSelection.project(id: archivedId)
-        await realWriter(vault, group: group, showContent: { true }, discover: { [] }).write()
+        await realWriter(vault, group: group, showContent: { true }).write()
         #expect(try group.allBytes().range(of: Data(taskName.utf8)) != nil)
         #expect(group.store.read(NotesSnapshot.self).value?.notes[note]?.iconColor == "coral")
 
@@ -249,8 +305,8 @@ struct WidgetSnapshotWriterTests {
         let (release, gate) = AsyncStream<Void>.makeStream()
         let (published, publication) = AsyncStream<Void>.makeStream()
         defer { signal.finish(); gate.finish(); publication.finish() }
-        var showContent = false
-        let writer = realWriter(vault, group: group, showContent: { showContent }, discover: {
+        let content = WidgetContentSetting()
+        let writer = realWriter(vault, group: group, showContent: { content.isOn }, discover: {
             signal.yield(())
             var permit = release.makeAsyncIterator()
             _ = await permit.next()
@@ -275,10 +331,10 @@ struct WidgetSnapshotWriterTests {
         let hiddenBeforeDiscovery = try hiddenOnDisk()
         #expect(hiddenBeforeDiscovery)
         if hiddenBeforeDiscovery {
-            showContent = true
+            content.isOn = true
             await writer.write()
             #expect(try group.allBytes().range(of: Data(taskName.utf8)) != nil)
-            showContent = false
+            content.isOn = false
             await writer.write()
             #expect(try hiddenOnDisk())
         }
@@ -287,6 +343,49 @@ struct WidgetSnapshotWriterTests {
         var events = published.makeAsyncIterator()
         _ = await events.next()
         #expect(try hiddenOnDisk())
+    }
+
+    @Test("Note and Notes pickers obey meta before the Notes snapshot is rewritten")
+    func notesPickersHonorMetaBeforeSnapshot() async throws {
+        let group = try TemporaryGroup()
+        let a = try TasksTestVault(vaultId: "widget-picker-a")
+        let b = try TasksTestVault(vaultId: "widget-picker-b")
+        defer {
+            try? FileManager.default.removeItem(at: a.directory)
+            try? FileManager.default.removeItem(at: b.directory)
+        }
+        let folder = "Picker private folder"
+        let tag = "picker-private-tag"
+        let notes = try a.vault.notesWriter(store: TaskTestKeychain())
+        let note = try notes.create(title: "Picker private note", folderPath: folder)
+        try notes.setTags(id: note, tags: [tag])
+        await realWriter(a, group: group, showContent: { true }).write()
+
+        var notePicker = NoteChoiceOptions()
+        notePicker.store = group.store
+        let sources = NoteSourceOptions(store: group.store)
+        let fixed: Set<String> = [NoteSource.recentId, NoteSource.favoritesId]
+        #expect(try await notePicker.results().sections.flatMap(\.items).map(\.value) == [note])
+        let shown = try await sources.results().sections.flatMap(\.items).map(\.value)
+        #expect(Set(shown) == fixed.union([NoteSource.folder(path: folder).id, NoteSource.tag(name: tag).id]))
+        let url = group.folder.appendingPathComponent(NotesSnapshot.fileName)
+        let previous = try Data(contentsOf: url)
+
+        // Leave the real Notes file in place, as during the gap between exporters.
+        for (vault, showContent) in [(a, false), (b, true)] {
+            let writer = WidgetSnapshotWriter(
+                vault: vault.vault, secureStore: TaskTestKeychain(), exporters: [WidgetMetaExporter()],
+                files: group.store, executor: CoreExecutor(label: "widget-picker-meta-tests"),
+                device: { .init(features: .allOn, showContent: showContent) }, reload: { _ in }
+            )
+            await writer.write()
+            #expect(try Data(contentsOf: url) == previous)
+            #expect(group.store.read(WidgetMeta.self).value?.vaultId == vault.vault.id())
+            #expect(group.store.read(WidgetMeta.self).value?.showContent == showContent)
+            #expect(try await notePicker.results().sections.flatMap(\.items).isEmpty)
+            let current = try await sources.results().sections.flatMap(\.items).map(\.value)
+            #expect(Set(current) == fixed)
+        }
     }
 
     @Test("sync passes in a burst write once, after the debounce")

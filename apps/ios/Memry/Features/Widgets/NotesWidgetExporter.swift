@@ -69,17 +69,20 @@ struct NotesWidgetExporter: WidgetSnapshotExporter {
         }
 
         for source in context.placed.noteSources where showContent {
-            let listed: [NoteSummary]
+            let listed: [NoteSummary]?
             switch source {
             case .recent, .favorites: continue
             case let .folder(path):
-                guard folderNames[path] != nil else { file.gone.append(source.id); continue }
-                listed = notes.filter { $0.folderPath == path }
+                listed = folderNames[path] == nil ? nil : notes.filter { $0.folderPath == path }
             case let .tag(name):
                 // The core matches every spelling of the tag (`Work`, `work`),
                 // and a tag is there while a live note carries one.
-                listed = try reader.notesTagged(tag: name)
-                guard !listed.isEmpty else { file.gone.append(source.id); continue }
+                let tagged = try reader.notesTagged(tag: name)
+                listed = tagged.isEmpty ? nil : tagged
+            }
+            guard let listed else {
+                if context.knownNotes.noteSources.contains(source) { file.gone.append(source.id) }
+                continue
             }
             let sorted = order.sorted(listed)
             referenced += sorted.prefix(limit)
@@ -93,7 +96,8 @@ struct NotesWidgetExporter: WidgetSnapshotExporter {
         if showContent { file.picker = Self.picker(recent: recent, favorites: favorites.map(\.0), byId: byId) }
         // Body reads last: the files before this one are written already.
         file.pinned = Self.pinned(
-            context.placed.notes, reader: reader, byId: byId, folderNames: folderNames, showContent: showContent
+            context.placed.notes, known: context.knownNotes.notes, reader: reader,
+            byId: byId, folderNames: folderNames, showContent: showContent
         )
         return file
     }

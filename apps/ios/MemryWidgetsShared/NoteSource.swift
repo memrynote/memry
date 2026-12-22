@@ -45,8 +45,7 @@ enum NoteSource: Hashable, Sendable {
 }
 
 /// The edit sheet's `source` picker: Recent and Bookmarks, then the folders
-/// and tags of the last `notes.json`. With the content switch off the file
-/// lists no folder and no tag, and the picker offers the two fixed sources.
+/// and tags only from a current, content-enabled snapshot.
 struct NoteSourceOptions: DynamicOptionsProvider {
     var store = WidgetSnapshotStore.shared
 
@@ -61,7 +60,8 @@ struct NoteSourceOptions: DynamicOptionsProvider {
     }
 
     func results() async throws -> ItemCollection<String> {
-        ItemCollection(sections: Self.sections(store.read(NotesSnapshot.self).value).map { section in
+        let file = store.readCatalog(NotesSnapshot.self, requiresContent: true).file
+        return ItemCollection(sections: Self.sections(file).map { section in
             let items = section.items.map { IntentItem($0.id, title: .verbatim($0.title)) }
             guard let title = section.title else { return ItemSection(items: items) }
             return ItemSection(.verbatim(title), items: items)
