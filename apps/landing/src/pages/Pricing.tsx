@@ -160,7 +160,7 @@ function CheckoutNoticeBanner({ notice }: { notice: CheckoutNotice | null }) {
 
   const body =
     notice.type === 'success'
-      ? 'Memrynote will activate hosted sync after Paddle confirms the transaction.'
+      ? 'Open Memrynote to create your 24-word recovery key and start encrypted sync.'
       : notice.type === 'pending'
         ? 'Paddle is confirming the purchase. If Memrynote is open, refresh billing in Account.'
         : notice.type === 'failed'
