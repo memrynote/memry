@@ -805,8 +805,8 @@ final class EditorSession {
     }
 
     /// Writes what the user typed in `field`, then turns a `[[target]]` typed
-    /// since the last commit into a link node (desktop's input rule). Never
-    /// in a code block, whose text stays literal. Answers where a UTF-16
+    /// since the last commit into a link node (desktop's input rule). Code
+    /// and task draft titles stay literal. Answers where a UTF-16
     /// location in `field` before the commit is after it, with each such
     /// link drawn as its one-character node. `nodes` puts zero-width inline
     /// nodes in after the typing and answers the ones that landed, which join
@@ -843,7 +843,8 @@ final class EditorSession {
         let blockId = field.blockId
         let dirty = field.dirty
         let base = field.base
-        let links = dirty && field.block.kind != "codeBlock" ? WikiLinkText.typed(in: text, since: base) : []
+        let promotesLinks = dirty && field.block.kind != "codeBlock" && !taskDrafts.contains(blockId)
+        let links = promotesLinks ? WikiLinkText.typed(in: text, since: base) : []
         let overText = links.map { link in
             NoteEditorViewModel.wikiLinkNode(
                 WikiLinkText.Typed(
@@ -1950,6 +1951,11 @@ final class EditorSession {
                 guard let live = try await storedBlocks()?.first(where: { $0.id == id }),
                       live.kind == expected.kind, live.props == expected.props, live.depth == expected.depth
                 else { return }
+                // The task title is plain text and cannot carry a peer's inline node.
+                guard !live.inline.contains(where: BlockText.isNode) else {
+                    Log.storage.notice("kept the saved task draft because its title contains an inline node")
+                    return
+                }
                 let title = BlockText.shown(live.inline)
                 guard !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
                       let step = await applyTaskCommand(live, title, title), step.task != nil

@@ -314,6 +314,66 @@ struct SlashMenuConvertTests {
         return (core.vault, core.noteId, core.blockId, actions, try #require(core.session.tail))
     }
 
+    @Test func completingAnEmptyTaskDraftKeepsWikiLinkTextInTheTaskAndNote() async throws {
+        let core = try await onCore("paragraph", "")
+        _ = try taskActions(core)
+        try choose("task", query: "task", prefix: "", in: core)
+        await core.settle()
+        try #require(try await core.line() == "checkListItem ")
+
+        let title = "Book [[Trip plan]]"
+        core.field.typeKeys(title)
+        try #require(core.field.textView.text == title)
+        core.field.textViewDidEndEditing(core.field.textView)
+        await core.settle()
+
+        let saved = try #require(try await core.reader.blocks(id: core.noteId)?.first { $0.id == core.blockId })
+        #expect(saved.kind == "taskBlock")
+        #expect(saved.props.first { $0.name == "title" }?.value == title)
+        let id = try #require(saved.props.first { $0.name == "taskId" }?.value)
+        let task = try #require(try core.vault.tasks.get(id: id))
+        #expect(task.title == title)
+        #expect(task.sourceNoteId == core.noteId)
+
+        core.session.undo()
+        await core.settle()
+        #expect(try await core.line() == "checkListItem " + title)
+        #expect(try core.vault.tasks.get(id: id) == nil)
+        core.session.redo()
+        await core.settle()
+        #expect(try core.vault.tasks.get(id: id)?.title == title)
+    }
+
+    @Test func aPeerInlineNodeLeavesTheDraftAsASavedCheckbox() async throws {
+        let core = try await onCore("paragraph", "")
+        _ = try taskActions(core)
+        try choose("task", query: "task", prefix: "", in: core)
+        await core.settle()
+        try #require(try await core.line() == "checkListItem ")
+
+        let peer = try core.vault.vault.notesWriter(store: TaskTestKeychain())
+        let literal = "[[Trip plan]]"
+        _ = try peer.editBlock(noteId: core.noteId, edit: .replaceText(
+            blockId: core.blockId, text: literal, base: ""
+        ))
+        _ = try peer.editBlock(noteId: core.noteId, edit: .insertInline(
+            blockId: core.blockId, start: 0, end: UInt32(literal.utf8.count),
+            kind: "wikiLink", text: "", attrs: ["target": "Trip plan"]
+        ))
+        await core.session.reload()
+        try #require(core.field.block.inline.contains { $0.markAttrs["wikiLink.target"] == "Trip plan" })
+        core.field.textView.selectedRange = NSRange(location: 0, length: 0)
+        core.field.typeKeys("Book ")
+        core.field.textViewDidEndEditing(core.field.textView)
+        await core.settle()
+
+        let saved = try #require(try await core.reader.blocks(id: core.noteId)?.first { $0.id == core.blockId })
+        #expect(saved.kind == "checkListItem")
+        #expect(saved.inline.map(\.text).joined() == "Book ")
+        #expect(saved.inline.contains { $0.markAttrs["wikiLink.target"] == "Trip plan" })
+        #expect(try core.vault.tasks.all().isEmpty)
+    }
+
     @Test func failedTaskCommandLeavesTheSavedLineIntact() async throws {
         let core = try await onCore("paragraph", "Milk")
         let actions = try taskActions(core)
