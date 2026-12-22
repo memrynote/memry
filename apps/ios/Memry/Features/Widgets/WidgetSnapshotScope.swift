@@ -4,7 +4,8 @@ import SwiftUI
 // #4922. Attaches the widget snapshot writer at the vault scope, beside
 // `.semanticEmbedding`: one writer per opened vault, written when the vault
 // opens, when the scene leaves the foreground, after a sync pass settles and
-// when a module switch, the content switch or the accent changes.
+// when a module switch, the content switch or the accent changes. The writer
+// also follows time-zone changes, including while the app was suspended.
 
 private struct WidgetSnapshotScope: ViewModifier {
     let vault: Vault
@@ -19,6 +20,7 @@ private struct WidgetSnapshotScope: ViewModifier {
         content
             .task(id: vault.id()) { await attach() }
             .onChange(of: scenePhase) { old, new in
+                if new == .active { writer?.refreshTimeZone() }
                 guard old == .active, new != .active, let writer else { return }
                 // The write finishes even when the app is suspended next.
                 let end = ExchangeHold.application(named: "widget-snapshot").begin()

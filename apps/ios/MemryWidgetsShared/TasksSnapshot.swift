@@ -96,6 +96,19 @@ struct TasksSnapshot: WidgetSnapshotFile, Equatable {
         /// Keyed by `TaskListKey` raw value (`today`, `tomorrow`, `next7`) and
         /// `filter:<id>`.
         var lists: [String: List]
+        /// The UTC interval that Today's Done rows were counted in.
+        /// Older files have UTC-based counts and no interval.
+        var completionDay: CompletionDay?
+    }
+
+    struct CompletionDay: Codable, Equatable, Sendable {
+        let start: Date
+        let end: Date
+
+        init(_ interval: DateInterval) {
+            start = interval.start
+            end = interval.end
+        }
     }
 
     /// One task a list refers to.
@@ -179,7 +192,9 @@ struct TasksSnapshot: WidgetSnapshotFile, Equatable {
         }
     }
 
-    func covers(_ date: String) -> Bool {
-        days.contains { $0.date == date }
+    func covers(_ date: String, matchingCompletionDay interval: DateInterval?) -> Bool {
+        guard let day = days.first(where: { $0.date == date }) else { return false }
+        if let interval, let saved = day.completionDay { return CompletionDay(interval) == saved }
+        return true
     }
 }

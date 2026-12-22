@@ -63,14 +63,16 @@ struct TasksWidgetExporter: WidgetSnapshotExporter {
             .map { TaskListSelection.project(id: $0.id) }
             .filter { installed.contains($0) }
             .prefix(TasksSnapshot.projectLimit).map(\.id)).sorted()
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = context.timeZone
+        let calendar = TaskDates.calendar(in: context.timeZone)
         let midnight = calendar.startOfDay(for: context.now)
         for offset in 0 ..< TasksSnapshot.dayCount {
             let day = offset == 0
                 ? context.now
                 : calendar.date(byAdding: .day, value: offset, to: midnight) ?? midnight
-            file.days.append(TasksSnapshot.Day(date: TaskDates.key(day, zone: context.timeZone), lists: [:]))
+            file.days.append(TasksSnapshot.Day(
+                date: TaskDates.key(day, zone: context.timeZone), lists: [:],
+                completionDay: calendar.dateInterval(of: .day, for: day).map(TasksSnapshot.CompletionDay.init)
+            ))
             for key in TaskListKey.allCases where key.isDaily {
                 plan.tab(TasksTab(key), now: day, into: .day(offset, key.rawValue))
             }

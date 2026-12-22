@@ -55,9 +55,7 @@ enum TaskListRules {
     }
 
     private static func dayBounds(_ date: Date, zone: TimeZone) -> TaskDayBounds? {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = zone
-        guard let day = calendar.dateInterval(of: .day, for: date) else { return nil }
+        guard let day = TaskDates.calendar(in: zone).dateInterval(of: .day, for: date) else { return nil }
         return TaskDayBounds(
             startMs: Int64((day.start.timeIntervalSince1970 * 1000).rounded()),
             endMs: Int64((day.end.timeIntervalSince1970 * 1000).rounded())

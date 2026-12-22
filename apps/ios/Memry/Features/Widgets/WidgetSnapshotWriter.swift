@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 import MemryCore
 import WidgetKit
@@ -96,6 +97,7 @@ final class WidgetSnapshotWriter {
     private let device: @MainActor () -> WidgetDeviceSettings
     private let reload: @MainActor (String) -> Void
     private let now: @Sendable () -> Date
+    private let timeZone: @MainActor () -> TimeZone
     private let sleep: @Sendable (Duration) async throws -> Void
     private let discoverTaskLists: @MainActor () async -> Set<TaskListSelection>
 
@@ -104,6 +106,8 @@ final class WidgetSnapshotWriter {
     private var run: Task<Void, Never>?
     private var requested = false
     private var debounce: Task<Void, Never>?
+    private var exportedTimeZone: TimeZone?
+    private var timeZoneChanges: AnyCancellable?
 
     /// How long after a foreground sync pass the snapshot is rewritten, so a
     /// burst of passes costs one write.
@@ -118,6 +122,7 @@ final class WidgetSnapshotWriter {
         device: @escaping @MainActor () -> WidgetDeviceSettings = { .current() },
         reload: @escaping @MainActor (String) -> Void = { WidgetCenter.shared.reloadTimelines(ofKind: $0) },
         now: @escaping @Sendable () -> Date = { Date() },
+        timeZone: @escaping @MainActor () -> TimeZone = { .current },
         sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
         discoverTaskLists: @escaping @MainActor () async -> Set<TaskListSelection> = WidgetSnapshotWriter.installedTaskLists
     ) {
@@ -130,8 +135,12 @@ final class WidgetSnapshotWriter {
         self.device = device
         self.reload = reload
         self.now = now
+        self.timeZone = timeZone
         self.sleep = sleep
         self.discoverTaskLists = discoverTaskLists
+        timeZoneChanges = NotificationCenter.default.publisher(for: .NSSystemTimeZoneDidChange)
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.refreshTimeZone() }
     }
 
     /// Writes the snapshot and returns when it is on disk.
@@ -178,6 +187,12 @@ final class WidgetSnapshotWriter {
         return task
     }
 
+    func refreshTimeZone() {
+        guard isCurrent, device().features.tasks, let exportedTimeZone, exportedTimeZone != timeZone()
+        else { return }
+        request()
+    }
+
     /// A sync pass finished: write once the passes settle.
     @discardableResult
     func syncPassFinished() -> Task<Void, Never> {
@@ -203,8 +218,11 @@ final class WidgetSnapshotWriter {
         if let prepare { await prepare() }
         guard isCurrent else { return }
         let context = WidgetExportContext(
-            vault: vault, secureStore: secureStore, device: device(), now: now(), installedTaskLists: installedTaskLists
+            vault: vault, secureStore: secureStore, device: device(), now: now(),
+            timeZone: timeZone(), installedTaskLists: installedTaskLists
         )
+        let zoneChanged = exportedTimeZone.map { $0 != context.timeZone } ?? false
+        exportedTimeZone = context.timeZone
         let exporters = exporters
         let files = files
         let generation = generation
@@ -220,7 +238,15 @@ final class WidgetSnapshotWriter {
         } catch {
             return
         }
-        for kind in Set(changed).sorted() { reload(kind) }
+        guard isCurrent else { return }
+        var kinds = Set(changed)
+        if zoneChanged, context.device.features.tasks {
+            // Even if export failed, let the provider reject the old day bounds.
+            for exporter in exporters where exporter.kinds.contains(WidgetKind.tasks) {
+                kinds.formUnion(exporter.kinds)
+            }
+        }
+        for kind in kinds.sorted() { reload(kind) }
     }
 
     private static func installedTaskLists() async -> Set<TaskListSelection> {
