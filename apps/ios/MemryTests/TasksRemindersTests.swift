@@ -43,7 +43,13 @@ final class FakeReminderCenter: ReminderNotificationCenter, @unchecked Sendable 
         }
     }
 
-    func pendingIdentifiers() async -> [String] { state.withLock { Array($0.pending.keys) } }
+    func pendingRequests() async -> [PendingReminderRequest] {
+        state.withLock { state in
+            state.pending.map { id, request in
+                PendingReminderRequest(identifier: id, vaultId: request.userInfo[CalendarAlertTap.vaultKey], fireAt: request.fireAt)
+            }
+        }
+    }
 
     func deliveredIdentifiers() async -> [String] { [] }
 

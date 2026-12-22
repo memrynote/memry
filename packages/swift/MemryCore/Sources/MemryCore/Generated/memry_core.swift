@@ -13932,6 +13932,12 @@ public func FfiConverterTypeVault_lower(_ value: Vault) -> UInt64 {
 public protocol VaultCalendarProtocol: AnyObject, Sendable {
     
     /**
+     * Current alarms for unended events, including alarms that already fired.
+     * The shell decides whether an elapsed alarm has a pending snooze or repeat.
+     */
+    func activeAlerts(nowMs: Int64, horizonMs: Int64, zones: SeriesZoneTables) throws  -> CalendarAlertWindow
+    
+    /**
      * `CREATE_EVENT`. Returns the new event.
      */
     func createEvent(draft: CalendarEventDraft) throws  -> CalendarEventRecord
@@ -14198,6 +14204,22 @@ open class VaultCalendar: VaultCalendarProtocol, @unchecked Sendable {
 
     
 
+    
+    /**
+     * Current alarms for unended events, including alarms that already fired.
+     * The shell decides whether an elapsed alarm has a pending snooze or repeat.
+     */
+open func activeAlerts(nowMs: Int64, horizonMs: Int64, zones: SeriesZoneTables)throws  -> CalendarAlertWindow  {
+    return try  FfiConverterTypeCalendarAlertWindow_lift(try rustCallWithError(FfiConverterTypeStorageError_lift) {
+        uniffiCallStatus in
+    uniffi_memry_core_fn_method_vaultcalendar_active_alerts(
+            self.uniffiCloneHandle(),
+        FfiConverterInt64.lower(nowMs),
+        FfiConverterInt64.lower(horizonMs),
+        FfiConverterTypeSeriesZoneTables_lower(zones),uniffiCallStatus
+    )
+})
+}
     
     /**
      * `CREATE_EVENT`. Returns the new event.
@@ -17323,6 +17345,60 @@ public func FfiConverterTypeCachedAttachment_lift(_ buf: RustBuffer) throws -> C
 #endif
 public func FfiConverterTypeCachedAttachment_lower(_ value: CachedAttachment) -> RustBuffer {
     return FfiConverterTypeCachedAttachment.lower(value)
+}
+
+
+public struct CalendarAlertWindow: Equatable, Hashable {
+    public var alerts: [UpcomingCalendarAlert]
+    public var notifyExternalEvents: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(alerts: [UpcomingCalendarAlert], notifyExternalEvents: Bool) {
+        self.alerts = alerts
+        self.notifyExternalEvents = notifyExternalEvents
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CalendarAlertWindow: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCalendarAlertWindow: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CalendarAlertWindow {
+        return
+            try CalendarAlertWindow(
+                alerts: FfiConverterSequenceTypeUpcomingCalendarAlert.read(from: &buf), 
+                notifyExternalEvents: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CalendarAlertWindow, into buf: inout [UInt8]) {
+        FfiConverterSequenceTypeUpcomingCalendarAlert.write(value.alerts, into: &buf)
+        FfiConverterBool.write(value.notifyExternalEvents, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCalendarAlertWindow_lift(_ buf: RustBuffer) throws -> CalendarAlertWindow {
+    return try FfiConverterTypeCalendarAlertWindow.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCalendarAlertWindow_lower(_ value: CalendarAlertWindow) -> RustBuffer {
+    return FfiConverterTypeCalendarAlertWindow.lower(value)
 }
 
 
@@ -42531,6 +42607,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_memry_core_checksum_method_authsession_send_telemetry() != 21711) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_memry_core_checksum_method_vaultcalendar_active_alerts() != 3472) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_memry_core_checksum_method_vaultcalendar_create_event() != 11228) {

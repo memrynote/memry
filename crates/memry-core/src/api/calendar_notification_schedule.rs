@@ -28,15 +28,22 @@ pub struct UpcomingCalendarAlert {
     pub minutes_before: u32,
 }
 
-pub(crate) fn upcoming(
+#[derive(Debug, Clone, Default, uniffi::Record)]
+pub struct CalendarAlertWindow {
+    pub alerts: Vec<UpcomingCalendarAlert>,
+    pub notify_external_events: bool,
+}
+
+pub(crate) fn schedule(
     conn: &Connection,
     now_ms: i64,
     horizon_ms: i64,
     zones: &SeriesZoneTables,
-) -> Result<Vec<UpcomingCalendarAlert>, StorageError> {
+    include_elapsed: bool,
+) -> Result<CalendarAlertWindow, StorageError> {
     const MAX_HORIZON_MS: i64 = 28 * 86_400_000;
     if horizon_ms <= 0 || !ReminderNotificationSettings::read(conn)?.notifications_enabled {
-        return Ok(Vec::new());
+        return Ok(CalendarAlertWindow::default());
     }
     let settings = CalendarNotificationSettings::read(conn)?;
     let through_ms = now_ms.saturating_add(horizon_ms.min(MAX_HORIZON_MS));
@@ -52,7 +59,10 @@ pub(crate) fn upcoming(
     let mut seen = HashSet::new();
     let mut alerts: Vec<_> = alert_occurrences(conn, &options, through_ms)?
         .into_iter()
-        .filter(|alert| alert.fire_at_ms > now_ms && seen.insert(alert.event.alert_key.clone()))
+        .filter(|alert| {
+            (include_elapsed || alert.fire_at_ms > now_ms)
+                && seen.insert(alert.event.alert_key.clone())
+        })
         .map(|alert| UpcomingCalendarAlert {
             alert_id: alert.event.alert_key,
             source_type: alert.event.source_type,
@@ -67,7 +77,10 @@ pub(crate) fn upcoming(
         })
         .collect();
     alerts.sort_by(|a, b| (a.fire_at_ms, &a.alert_id).cmp(&(b.fire_at_ms, &b.alert_id)));
-    Ok(alerts)
+    Ok(CalendarAlertWindow {
+        alerts,
+        notify_external_events: settings.notify_external_events,
+    })
 }
 
 const MAX_REMINDER_OVERRIDES: usize = 5;

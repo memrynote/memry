@@ -54,7 +54,7 @@ struct VaultSettingsScope<Content: View>: View {
         do {
             let settings = try vault.settings(store: secureStore)
             let content = try vault.tasks(store: secureStore)
-            let store = SettingsStore(core: settings)
+            let store = SettingsStore(core: settings, vaultId: vault.id())
             store.requestSync = { tasks.scheduleSync() }
             store.notificationSettingsChanged = { ReminderScheduler.shared.scheduleRefill() }
             ReminderScheduler.shared.attach(tasks: tasks, settings: store)

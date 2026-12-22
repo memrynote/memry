@@ -101,7 +101,7 @@ enum NotificationResponseRouter {
         case UNNotificationDefaultActionIdentifier:
             await scheduler.forgetCalendarAlert(alertId: tap.alertId)
             let day = tap.dayKey.isEmpty ? nil : tap.dayKey
-            calendarLinks.request(CalendarLink(date: day, event: tap.eventId))
+            calendarLinks.request(CalendarLink(date: day, event: tap.routeEventId))
         default:
             break
         }

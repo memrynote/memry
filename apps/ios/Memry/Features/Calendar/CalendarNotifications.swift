@@ -20,9 +20,15 @@ enum CalendarNotificationIds {
         "\(base).r\(index)"
     }
 
+    static let snoozeFireKey = "snoozeFireAt"
+
+    static func snoozeIdentifier(for alertId: String) -> String {
+        identifier(for: alertId) + ".snooze"
+    }
+
     static func allIdentifiers(for alertId: String) -> [String] {
         let base = identifier(for: alertId)
-        return [base] + (1 ... maxFollowUps).map { followUpIdentifier(base: base, index: $0) }
+        return [base, snoozeIdentifier(for: alertId)] + (1 ... maxFollowUps).map { followUpIdentifier(base: base, index: $0) }
     }
 
     static func allReminderIdentifiers(for reminderId: String) -> [String] {
@@ -78,14 +84,16 @@ enum NotificationCategories {
 struct CalendarAlertTap: Equatable, Sendable {
     static let kindKey = "memryKind"
     static let kindValue = "calendar_alert"
+    static let vaultKey = "vaultId"
 
     let alertId: String
     let eventId: String
     let dayKey: String
-    let title: String
-    let startAtMs: Int64
-    let endAtMs: Int64
-    let isAllDay: Bool
+    let vaultId: String?
+
+    var routeEventId: String {
+        alertId.hasPrefix("external_event:") ? CalendarLink.externalEventProjectionId(eventId) : eventId
+    }
 
     init?(userInfo: [AnyHashable: Any]) {
         guard userInfo[Self.kindKey] as? String == Self.kindValue,
@@ -95,10 +103,7 @@ struct CalendarAlertTap: Equatable, Sendable {
         self.alertId = alertId
         self.eventId = eventId
         self.dayKey = userInfo["dayKey"] as? String ?? ""
-        self.title = userInfo["alertTitle"] as? String ?? CalendarAlertCopy.fallbackTitle
-        self.startAtMs = (userInfo["startAtMs"] as? String).flatMap(Int64.init) ?? 0
-        self.endAtMs = (userInfo["endAtMs"] as? String).flatMap(Int64.init) ?? 0
-        self.isAllDay = (userInfo["isAllDay"] as? String) == "1"
+        self.vaultId = userInfo[Self.vaultKey] as? String
     }
 }
 
@@ -133,58 +138,34 @@ enum CalendarAlertFormat {
     static func notification(
         for alert: UpcomingCalendarAlert,
         fireAt: Date,
-        followUpIndex: Int? = nil
+        vaultId: String? = nil,
+        followUpIndex: Int? = nil,
+        snoozed: Bool = false
     ) -> ReminderNotification {
         let baseId = CalendarNotificationIds.identifier(for: alert.alertId)
-        let identifier = followUpIndex.map { CalendarNotificationIds.followUpIdentifier(base: baseId, index: $0) } ?? baseId
+        let identifier = snoozed ? CalendarNotificationIds.snoozeIdentifier(for: alert.alertId)
+            : followUpIndex.map { CalendarNotificationIds.followUpIdentifier(base: baseId, index: $0) } ?? baseId
         let fireMs = Int64((fireAt.timeIntervalSince1970 * 1000).rounded(.down))
         let startDate = Date(timeIntervalSince1970: TimeInterval(alert.startAtMs) / 1000)
-        let dayKey = CalendarDates.key(startDate)
         let title = alert.title.trimmingCharacters(in: .whitespacesAndNewlines)
-        let displayTitle = title.isEmpty ? CalendarAlertCopy.fallbackTitle : title
+        var userInfo = [
+            CalendarAlertTap.kindKey: CalendarAlertTap.kindValue,
+            "alertId": alert.alertId,
+            "eventId": alert.eventId,
+            "dayKey": CalendarDates.key(startDate)
+        ]
+        userInfo[CalendarAlertTap.vaultKey] = vaultId
+        if snoozed { userInfo[CalendarNotificationIds.snoozeFireKey] = String(fireAt.timeIntervalSince1970) }
         return ReminderNotification(
             reminderId: alert.alertId,
             targetType: alert.sourceType,
             targetId: alert.eventId,
-            title: displayTitle,
+            title: title.isEmpty ? CalendarAlertCopy.fallbackTitle : title,
             body: body(isAllDay: alert.isAllDay, startAtMs: alert.startAtMs, fireAtMs: fireMs),
             fireAt: fireAt,
             customIdentifier: identifier,
             categoryIdentifier: NotificationCategories.calendarAlert,
-            extraUserInfo: [
-                CalendarAlertTap.kindKey: CalendarAlertTap.kindValue,
-                "alertId": alert.alertId,
-                "eventId": alert.eventId,
-                "dayKey": dayKey,
-                "alertTitle": displayTitle,
-                "startAtMs": String(alert.startAtMs),
-                "endAtMs": String(alert.endAtMs),
-                "isAllDay": alert.isAllDay ? "1" : "0"
-            ]
-        )
-    }
-
-    static func snoozedNotification(from tap: CalendarAlertTap, fireAt: Date) -> ReminderNotification {
-        let fireMs = Int64((fireAt.timeIntervalSince1970 * 1000).rounded(.down))
-        return ReminderNotification(
-            reminderId: tap.alertId,
-            targetType: "event",
-            targetId: tap.eventId,
-            title: tap.title,
-            body: body(isAllDay: tap.isAllDay, startAtMs: tap.startAtMs, fireAtMs: fireMs),
-            fireAt: fireAt,
-            customIdentifier: CalendarNotificationIds.identifier(for: tap.alertId) + ".snooze",
-            categoryIdentifier: NotificationCategories.calendarAlert,
-            extraUserInfo: [
-                CalendarAlertTap.kindKey: CalendarAlertTap.kindValue,
-                "alertId": tap.alertId,
-                "eventId": tap.eventId,
-                "dayKey": tap.dayKey,
-                "alertTitle": tap.title,
-                "startAtMs": String(tap.startAtMs),
-                "endAtMs": String(tap.endAtMs),
-                "isAllDay": tap.isAllDay ? "1" : "0"
-            ]
+            extraUserInfo: userInfo
         )
     }
 }

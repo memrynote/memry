@@ -261,7 +261,7 @@ struct ReminderNotificationsCalendarAlertsTests {
         #expect(store.calendarNotifications == CalendarNotificationSettings(defaultEventReminderMinutes: nil, notifyExternalEvents: false))
     }
 
-    @Test func notification_response_router_handles_calendar_tap_dismiss_and_snooze() async {
+    @Test func notification_response_router_handles_calendar_tap_and_dismiss() async {
         let now = Date()
         let alert = Self.makeAlert(id: "ev-tap", title: "Sync call", startAt: now.addingTimeInterval(900), minutesBefore: 15)
         let notif = CalendarAlertFormat.notification(for: alert, fireAt: now)
@@ -284,16 +284,9 @@ struct ReminderNotificationsCalendarAlertsTests {
         #expect(link?.date == CalendarDates.key(Date(timeIntervalSince1970: TimeInterval(alert.startAtMs) / 1000)))
         #expect(center.pending[r1Id] == nil)
 
-        // Snooze 5m schedules snoozed notification
-        await NotificationResponseRouter.handle(
-            actionIdentifier: NotificationCategories.snoozeCalendarAction,
-            userInfo: notif.userInfo,
-            scheduler: scheduler,
-            calendarLinks: calendarLinks
-        )
-        #expect(center.pending["\(notif.identifier).snooze"] != nil)
-
         // Dismiss removes snoozed & follow-ups
+        center.preload("\(notif.identifier).snooze", notif)
+        center.preload(r1Id, notif)
         await NotificationResponseRouter.handle(
             actionIdentifier: NotificationCategories.dismissAction,
             userInfo: notif.userInfo,
@@ -305,7 +298,7 @@ struct ReminderNotificationsCalendarAlertsTests {
 
     @Test func event_alarm_refill_retains_pending_repeat_and_clears_it_after_removal() async throws {
         let (vault, core, calendar) = try Self.openTestVault()
-        let settings = SettingsStore(core: core)
+        let settings = SettingsStore(core: core, vaultId: vault.id())
         await settings.load()
         await settings.setReminderNotifications(enabled: true, repeatIntervalMinutes: 10)
         let now = Date(timeIntervalSince1970: 1_790_000_000)

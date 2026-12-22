@@ -118,7 +118,7 @@ final class CalendarEventKitStore {
             events[id] = record(event, id: id)
             let color = event.calendar.cgColor.flatMap(Self.hex)
             return CalendarItem(
-                projectionId: "external_event:\(id)",
+                projectionId: CalendarLink.externalEventProjectionId(id),
                 sourceType: "external_event",
                 sourceId: id,
                 title: event.title ?? "",
@@ -139,8 +139,8 @@ final class CalendarEventKitStore {
         }
     }
 
-    /// Upcoming popup alerts from EventKit events whose alarms fire inside `(now, now + horizonMs]`.
-    func upcomingAlerts(now: Date, horizonMs: Int64) -> [UpcomingCalendarAlert] {
+    /// Popup alerts through the scheduling horizon, including elapsed alarms of live events.
+    func activeAlerts(now: Date, horizonMs: Int64) -> [UpcomingCalendarAlert] {
         guard access == .allowed, isEnabled, horizonMs > 0 else { return [] }
         let enabled = store.calendars(for: .event).filter { calendar in
             calendars.first { $0.id == calendar.calendarIdentifier }?.isOn ?? true
@@ -167,7 +167,7 @@ final class CalendarEventKitStore {
             })
             for minutes in minutesSet.sorted() {
                 let fireAtMs = startMs - Int64(minutes) * 60_000
-                guard fireAtMs > nowMs, fireAtMs <= horizonEndMs else { continue }
+                guard fireAtMs <= horizonEndMs else { continue }
                 let alertId = "external_event:\(id):\(startMs):\(minutes)"
                 guard seen.insert(alertId).inserted else { continue }
                 alerts.append(UpcomingCalendarAlert(

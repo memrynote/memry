@@ -10,16 +10,43 @@ enum ReminderAuthorization: Equatable, Sendable {
     case notDetermined, allowed, denied
 }
 
+struct PendingReminderRequest: Sendable {
+    let identifier: String
+    let vaultId: String?
+    let fireAt: Date?
+}
+
+@MainActor
+final class NotificationOperations {
+    private var tail: Task<Void, Never>?
+
+    func run<T: Sendable>(_ work: @escaping @MainActor () async -> T) async -> T {
+        let previous = tail
+        let next = Task {
+            await previous?.value
+            return await work()
+        }
+        tail = Task { _ = await next.value }
+        return await next.value
+    }
+}
+
 /// The seam over `UNUserNotificationCenter`, so the scheduler is testable
 /// without a permission prompt.
 protocol ReminderNotificationCenter: Sendable {
     func authorization() async -> ReminderAuthorization
     func requestAuthorization() async -> Bool
-    func pendingIdentifiers() async -> [String]
+    func pendingRequests() async -> [PendingReminderRequest]
     func deliveredIdentifiers() async -> [String]
     func add(_ notifications: [ReminderNotification]) async
     func removePending(_ identifiers: [String])
     func removeDelivered(_ identifiers: [String])
+}
+
+extension ReminderNotificationCenter {
+    func pendingIdentifiers() async -> [String] {
+        await pendingRequests().map(\.identifier)
+    }
 }
 
 /// The system center.
@@ -41,8 +68,16 @@ struct SystemReminderCenter: ReminderNotificationCenter {
         }
     }
 
-    func pendingIdentifiers() async -> [String] {
-        await UNUserNotificationCenter.current().pendingNotificationRequests().map(\.identifier)
+    func pendingRequests() async -> [PendingReminderRequest] {
+        await UNUserNotificationCenter.current().pendingNotificationRequests().map {
+            PendingReminderRequest(
+                identifier: $0.identifier,
+                vaultId: $0.content.userInfo[CalendarAlertTap.vaultKey] as? String,
+                fireAt: ($0.content.userInfo[CalendarNotificationIds.snoozeFireKey] as? String)
+                    .flatMap(Double.init).map(Date.init(timeIntervalSince1970:))
+                    ?? ($0.trigger as? UNTimeIntervalNotificationTrigger)?.nextTriggerDate()
+            )
+        }
     }
 
     func deliveredIdentifiers() async -> [String] {
@@ -96,7 +131,7 @@ final class ReminderScheduler {
 
     private let center: any ReminderNotificationCenter
     private var pendingRefill: Task<Void, Never>?
-    private var operation: Task<Void, Never>?
+    private let operations = NotificationOperations()
     @ObservationIgnored weak var tasksStore: TasksStore?
     @ObservationIgnored weak var calendarStore: CalendarStore?
     @ObservationIgnored weak var settingsStore: SettingsStore?
@@ -114,31 +149,34 @@ final class ReminderScheduler {
     /// Reads due reminders, upcoming calendar alerts, and synced settings, then
     /// replaces this app's pending requests with the unified 60-slot window.
     func refill(from store: TasksStore? = nil) async {
-        await serialize { await $0.replaceWindow(from: store) }
+        await operations.run { await self.replaceWindow(from: store) }
     }
 
-    private func serialize(_ work: @escaping @MainActor (ReminderScheduler) async -> Void) async {
-        let previous = operation
-        let next = Task { [weak self] in
-            await previous?.value
-            if let self { await work(self) }
-        }
-        operation = next
-        await next.value
+    private var eligibleCalendar: CalendarStore? {
+        guard let calendarStore, let settingsStore, settingsStore.isLoaded,
+              settingsStore.vaultId == calendarStore.vaultId,
+              settingsStore.reminderNotifications.notificationsEnabled,
+              self !== Self.shared || LocalSettings.shared.isOn(.calendar) else { return nil }
+        return calendarStore
     }
 
     private func replaceWindow(from store: TasksStore?) async {
-        if self === Self.shared, settingsStore?.isLoaded != true { return }
+        let settings = settingsStore
+        if self === Self.shared, settings?.isLoaded != true { return }
+        let calendar = eligibleCalendar
+        let calendarPreferences = settings?.calendarNotifications
         let activeTasks = self === Self.shared && !LocalSettings.shared.isOn(.tasks) ? nil : store ?? tasksStore
-        let now = activeTasks?.clock() ?? calendarStore?.clock() ?? Date()
-        authorization = await center.authorization()
-        let preferences = settingsStore?.reminderNotifications
+        let now = activeTasks?.clock() ?? calendar?.clock() ?? Date()
+        let preferences = settings?.reminderNotifications
             ?? ReminderNotificationSettings(notificationsEnabled: true, repeatIntervalMinutes: nil)
+        authorization = await center.authorization()
+        guard settingsStore === settings else { return }
         guard authorization == .allowed, preferences.notificationsEnabled else {
             await removeManagedNotifications(keepTest: true)
             return
         }
-        let pending = Set(await center.pendingIdentifiers())
+        let requests = await center.pendingRequests()
+        let pending = Set(requests.map(\.identifier))
         let due: [DueReminderItem]
         if let activeTasks {
             guard let result = await activeTasks.read({ try $0.dueReminders(untilMs: nil) }) else { return }
@@ -146,21 +184,42 @@ final class ReminderScheduler {
         } else {
             due = []
         }
-        let minutes = preferences.repeatIntervalMinutes.map(Int.init)
-        let lookback = (5 + (minutes ?? 0) * CalendarNotificationIds.maxFollowUps) * 60
-        guard let calendarAlerts = await loadCalendarAlerts(now: now, lookback: lookback) else { return }
-        let snoozed = Set(calendarAlerts.compactMap { alert -> String? in
-            let id = CalendarNotificationIds.identifier(for: alert.alertId) + ".snooze"
-            guard Double(alert.endAtMs) / 1_000 > now.timeIntervalSince1970, pending.contains(id) else { return nil }
-            return id
-        })
+        let calendarAlerts: [UpcomingCalendarAlert]
+        if let calendar {
+            guard let alerts = await loadCalendarAlerts(from: calendar, now: now, notifyExternal: calendarPreferences?.notifyExternalEvents == true)
+            else { return }
+            calendarAlerts = alerts
+        } else {
+            calendarAlerts = []
+        }
+        guard settingsStore === settings, (settings == nil || settings?.reminderNotifications == preferences),
+              calendar === eligibleCalendar, calendarPreferences == settingsStore?.calendarNotifications,
+              settingsStore?.reminderNotifications.notificationsEnabled != false else { return }
+
+        let alertEnds = Dictionary(calendarAlerts.map {
+            (CalendarNotificationIds.snoozeIdentifier(for: $0.alertId), $0.endAtMs)
+        }, uniquingKeysWith: max)
+        let testSlots = pending.contains(CalendarNotificationIds.testIdentifier) ? 1 : 0
+        let limit = NotificationRequestBudget.limit(
+            reserving: ReminderSchedulePlan.window,
+            otherRequests: pending.count(where: { !CalendarNotificationIds.isManagedIdentifier($0) })
+        )
+        let validSnoozes = requests.compactMap { request -> (id: String, fire: Date)? in
+            guard let calendar, request.vaultId == calendar.vaultId, let end = alertEnds[request.identifier],
+                  let fire = request.fireAt, fire > now, fire.timeIntervalSince1970 * 1000 < Double(end)
+            else { return nil }
+            return (request.identifier, fire)
+        }
+        let snoozed = Set(validSnoozes.sorted { ($0.fire, $0.id) < ($1.fire, $1.id) }
+            .prefix(max(0, limit - testSlots)).map(\.id))
         let plan = ReminderSchedulePlan.make(
             due: due,
             calendarAlerts: calendarAlerts,
+            calendarVaultId: calendar?.vaultId,
             now: now,
-            repeatIntervalMinutes: minutes,
+            repeatIntervalMinutes: preferences.repeatIntervalMinutes.map(Int.init),
             pending: pending,
-            window: ReminderSchedulePlan.window - snoozed.count
+            window: limit - snoozed.count - testSlots
         )
         let keep = Set(plan.notifications.map(\.identifier)).union(snoozed)
         let stale = pending.filter {
@@ -175,38 +234,39 @@ final class ReminderScheduler {
         Log.app.info("reminder window refilled", .count(plan.notifications.count))
     }
 
-    private func loadCalendarAlerts(now: Date, lookback: Int) async -> [UpcomingCalendarAlert]? {
-        guard let calendarStore, self !== Self.shared || LocalSettings.shared.isOn(.calendar) else { return [] }
-        let from = now.addingTimeInterval(-TimeInterval(lookback))
-        let nowMs = Int64((from.timeIntervalSince1970 * 1000).rounded(.down))
-        let horizonMs = CalendarNotificationIds.horizonMs + Int64(lookback) * 1_000
-        let horizonEnd = from.addingTimeInterval(TimeInterval(horizonMs) / 1000)
+    private func loadCalendarAlerts(from calendarStore: CalendarStore, now: Date, notifyExternal: Bool) async -> [UpcomingCalendarAlert]? {
+        let nowMs = Int64((now.timeIntervalSince1970 * 1000).rounded(.down))
+        let horizonMs = CalendarNotificationIds.horizonMs
+        let horizonEnd = now.addingTimeInterval(TimeInterval(horizonMs) / 1000)
         let core = calendarStore.core
         let local = TimeZone.current
-        let notifyExternal = settingsStore?.calendarNotifications.notifyExternalEvents == true
+        let zoneStart = Date(timeIntervalSince1970: 0)
         let zoneEnd = horizonEnd.addingTimeInterval(TimeInterval(CalendarEventRemindersValue.maxMinutes * 60))
         guard let (upcoming, sources) = await calendarStore.read({
             let names = try core.seriesTimezones()
-            let device = CalendarDates.zone(from: from, to: zoneEnd, timeZone: local)
+            let device = CalendarDates.zone(from: zoneStart, to: zoneEnd, timeZone: local)
             var named: [String: CalendarZone] = [:]
             if !names.isEmpty {
                 for name in Set(names + [local.identifier]) {
                     guard let zone = TimeZone(identifier: name) else { continue }
-                    named[name] = CalendarDates.zone(from: Date(timeIntervalSince1970: 0), to: zoneEnd, timeZone: zone)
+                    named[name] = name == local.identifier ? device : CalendarDates.zone(from: zoneStart, to: zoneEnd, timeZone: zone)
                 }
             }
             let zones = SeriesZoneTables(device: device, named: named)
+            let window = try core.activeAlerts(nowMs: nowMs, horizonMs: horizonMs, zones: zones)
+            let includeExternal = notifyExternal && window.notifyExternalEvents
+            let sources: [CalendarSourceRecord]? = includeExternal ? try core.sources() : nil
             return (
-                try core.upcomingAlerts(nowMs: nowMs, horizonMs: horizonMs, zones: zones),
-                notifyExternal ? try core.sources() : []
+                includeExternal ? window.alerts : window.alerts.filter { $0.sourceType != "external_event" },
+                sources
             )
         }) else { return nil }
         var alerts = upcoming
-        if notifyExternal {
+        if let sources {
             let eventKit = CalendarEventKitStore.shared
             eventKit.refreshAccess()
             eventKit.reloadCalendars(synced: sources)
-            alerts.append(contentsOf: eventKit.upcomingAlerts(now: from, horizonMs: horizonMs))
+            alerts.append(contentsOf: eventKit.activeAlerts(now: now, horizonMs: horizonMs))
         }
         return alerts
     }
@@ -231,19 +291,41 @@ final class ReminderScheduler {
     /// Schedules a one-shot test notification 2 seconds from now.
     func sendTest() async -> Bool {
         await requestPermissionIfNeeded(forTest: true)
-        let now = Date()
         guard authorization == .allowed else { return false }
-        let test = ReminderNotification(
-            reminderId: "test",
-            targetType: "reminder",
-            targetId: "test",
-            title: CalendarAlertCopy.testTitle,
-            body: CalendarAlertCopy.testBody,
-            fireAt: now.addingTimeInterval(2),
-            customIdentifier: CalendarNotificationIds.testIdentifier,
-            categoryIdentifier: ""
-        )
-        await center.add([test])
+        return await operations.run {
+            let test = ReminderNotification(
+                reminderId: "test",
+                targetType: "reminder",
+                targetId: "test",
+                title: CalendarAlertCopy.testTitle,
+                body: CalendarAlertCopy.testBody,
+                fireAt: Date().addingTimeInterval(2),
+                customIdentifier: CalendarNotificationIds.testIdentifier,
+                categoryIdentifier: ""
+            )
+            let pending = await self.center.pendingRequests()
+            guard self.reserveSlot(for: test.identifier, among: pending) else { return false }
+            await self.center.add([test])
+            return true
+        }
+    }
+
+    private func reserveSlot(for identifier: String, among requests: [PendingReminderRequest]) -> Bool {
+        let pending = requests.filter { CalendarNotificationIds.isManagedIdentifier($0.identifier) }
+        let limit = NotificationRequestBudget.limit(reserving: ReminderSchedulePlan.window, otherRequests: requests.count - pending.count)
+        let removable = pending.filter {
+            $0.identifier != identifier && $0.identifier != CalendarNotificationIds.testIdentifier
+                && !$0.identifier.hasSuffix(".snooze")
+        }.sorted { ($0.fireAt ?? .distantFuture, $0.identifier) > ($1.fireAt ?? .distantFuture, $1.identifier) }
+        guard let evictions = NotificationRequestBudget.evictions(
+            for: identifier, pending: pending.map(\.identifier), limit: limit,
+            candidates: removable.map(\.identifier)
+        ) else {
+            Log.app.error("no available reminder notification slot")
+            return false
+        }
+        center.removePending(evictions)
+        scheduled.removeAll { evictions.contains($0.identifier) }
         return true
     }
 
@@ -256,34 +338,41 @@ final class ReminderScheduler {
 
     /// Pulls a calendar alert's primary, snoozed, and follow-up requests and banners.
     func forgetCalendarAlert(alertId: String) async {
-        await serialize { $0.removeCalendarAlert(alertId: alertId) }
+        await operations.run { self.removeCalendarAlert(alertId: alertId) }
     }
 
     private func removeCalendarAlert(alertId: String) {
-        let snoozeId = CalendarNotificationIds.identifier(for: alertId) + ".snooze"
-        let identifiers = CalendarNotificationIds.allIdentifiers(for: alertId) + [snoozeId]
+        let identifiers = CalendarNotificationIds.allIdentifiers(for: alertId)
         center.removePending(identifiers)
         center.removeDelivered(identifiers)
     }
 
-    /// Schedules a one-shot snoozed calendar alert notification.
-    func snoozeCalendarAlert(_ tap: CalendarAlertTap, minutes: Int = 5, now: Date = Date()) async {
-        await serialize { scheduler in
-            scheduler.removeCalendarAlert(alertId: tap.alertId)
-            guard scheduler.settingsStore?.reminderNotifications.notificationsEnabled != false else { return }
+    /// A delayed response is actionable only for the current vault and a live alarm.
+    func snoozeCalendarAlert(_ tap: CalendarAlertTap, minutes: Int = 5) async {
+        await operations.run {
+            guard let calendar = self.eligibleCalendar, tap.vaultId == calendar.vaultId,
+                  let settings = self.settingsStore else { return }
+            let preferences = settings.calendarNotifications
+            let now = calendar.clock()
+            guard await self.center.authorization() == .allowed,
+                  let alerts = await self.loadCalendarAlerts(from: calendar, now: now, notifyExternal: preferences.notifyExternalEvents),
+                  let alert = alerts.first(where: { $0.alertId == tap.alertId && $0.eventId == tap.eventId })
+            else { return }
             let fireAt = now.addingTimeInterval(TimeInterval(minutes * 60))
-            guard fireAt.timeIntervalSince1970 * 1_000 < Double(tap.endAtMs) else { return }
-            let notification = CalendarAlertFormat.snoozedNotification(from: tap, fireAt: fireAt)
-            let pending = await scheduler.center.pendingIdentifiers()
-                .filter(CalendarNotificationIds.isManagedIdentifier)
-            if pending.count >= ReminderSchedulePlan.window {
-                guard let last = scheduler.scheduled.last(where: { pending.contains($0.identifier) }) else {
-                    Log.app.error("no available calendar snooze notification slot")
-                    return
-                }
-                scheduler.center.removePending([last.identifier])
+            guard Double(alert.fireAtMs) <= now.timeIntervalSince1970 * 1000,
+                  fireAt.timeIntervalSince1970 * 1000 < Double(alert.endAtMs) else { return }
+            let pending = await self.center.pendingRequests()
+            guard self.eligibleCalendar === calendar, self.settingsStore === settings,
+                  settings.calendarNotifications == preferences else { return }
+            self.removeCalendarAlert(alertId: alert.alertId)
+            let removed = Set(CalendarNotificationIds.allIdentifiers(for: alert.alertId))
+            let notification = CalendarAlertFormat.notification(for: alert, fireAt: fireAt, vaultId: calendar.vaultId, snoozed: true)
+            guard self.reserveSlot(for: notification.identifier, among: pending.filter({ !removed.contains($0.identifier) }))
+            else { return }
+            await self.center.add([notification])
+            if self.eligibleCalendar !== calendar || self.settingsStore !== settings || settings.calendarNotifications != preferences {
+                self.removeCalendarAlert(alertId: alert.alertId)
             }
-            await scheduler.center.add([notification])
         }
     }
 
@@ -293,7 +382,7 @@ final class ReminderScheduler {
         tasksStore = nil
         settingsStore = nil
         calendarStore = nil
-        await serialize { await $0.removeManagedNotifications(keepTest: false) }
+        await operations.run { await self.removeManagedNotifications(keepTest: false) }
     }
 
     private func removeManagedNotifications(keepTest: Bool) async {

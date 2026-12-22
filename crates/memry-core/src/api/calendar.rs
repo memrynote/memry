@@ -12,7 +12,9 @@ use std::sync::Arc;
 use serde_json::Value;
 
 use crate::api::auth::LocalDevice;
-use crate::api::calendar_notification_schedule::{self, UpcomingCalendarAlert};
+use crate::api::calendar_notification_schedule::{
+    self, CalendarAlertWindow, UpcomingCalendarAlert,
+};
 use crate::api::calendar_records::{
     CalendarEventChanges, CalendarEventDraft, CalendarEventRecord, CalendarExternalEventRecord,
     CalendarItem, CalendarLinkedProject, CalendarRangeRequest, CalendarSourceRecord, CalendarZone,
@@ -365,7 +367,21 @@ impl VaultCalendar {
         zones: SeriesZoneTables,
     ) -> Result<Vec<UpcomingCalendarAlert>, StorageError> {
         self.db.read_blocking(move |conn| {
-            calendar_notification_schedule::upcoming(conn, now_ms, horizon_ms, &zones)
+            calendar_notification_schedule::schedule(conn, now_ms, horizon_ms, &zones, false)
+                .map(|window| window.alerts)
+        })
+    }
+
+    /// Current alarms for unended events, including alarms that already fired.
+    /// The shell decides whether an elapsed alarm has a pending snooze or repeat.
+    pub fn active_alerts(
+        &self,
+        now_ms: i64,
+        horizon_ms: i64,
+        zones: SeriesZoneTables,
+    ) -> Result<CalendarAlertWindow, StorageError> {
+        self.db.read_blocking(move |conn| {
+            calendar_notification_schedule::schedule(conn, now_ms, horizon_ms, &zones, true)
         })
     }
 
