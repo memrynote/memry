@@ -26,6 +26,10 @@ impl Applier {
         if self.restored(lane, note_id, path, None).is_some() {
             return false;
         }
+        // Before the note goes, so a crash before its whiteboards follow is resumed (#6703).
+        if let Some(hook) = &self.canvas.note_deleting {
+            hook(note_id);
+        }
         match self.identity.on_removed(&self.ctx(), note_id, path) {
             Ok(Removal::Deleted) => {}
             Ok(Removal::Kept) => {

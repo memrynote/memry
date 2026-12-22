@@ -6,10 +6,11 @@ use std::fs;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
+use memry_core::domain::canvas::CANVAS_SCENE_SYNC_CAP_BYTES;
 use memry_core::domain::notes::{self, NewNote};
 use memry_core::sync::attachments::plan::RELEASE_GRACE_MS;
 use memry_desktop::canvas::note_owned::{
-    deleted_hook, prune_note_canvas_stash, put_back_hook, restored_canvas_id,
+    deleted_hook, deleting_hook, prune_note_canvas_stash, put_back_hook, restored_canvas_id,
 };
 use memry_desktop::canvas::service::{CanvasCreateInput, CanvasService, Written};
 use memry_desktop::notes::create::NewNoteFile;
@@ -735,4 +736,380 @@ fn external_note_removal_deletes_whiteboard_and_put_back_restores_it_in_file() {
     );
     assert!(canvases.get(&cv_owned).unwrap().is_none());
     assert!(created_events.lock().unwrap().contains(restored_id));
+}
+
+fn pending_removal_keys(conn: &rusqlite::Connection) -> Vec<String> {
+    let mut stmt = conn
+        .prepare(
+            "SELECT key FROM meta WHERE key LIKE 'canvas.note_removal_pending.v1:%' ORDER BY key",
+        )
+        .unwrap();
+    stmt.query_map([], |r| r.get(0))
+        .unwrap()
+        .collect::<Result<Vec<_>, _>>()
+        .unwrap()
+}
+
+fn outbox_canvas_ops(conn: &rusqlite::Connection, canvas_id: &str) -> Vec<String> {
+    let mut stmt = conn
+        .prepare("SELECT op FROM outbox WHERE item_type = 'canvas' AND item_id = ?1 ORDER BY id")
+        .unwrap();
+    stmt.query_map([canvas_id], |r| r.get(0))
+        .unwrap()
+        .collect::<Result<Vec<_>, _>>()
+        .unwrap()
+}
+
+fn canvas_dir_entries(vault: &Path) -> Vec<String> {
+    let Ok(entries) = fs::read_dir(vault.join("canvases")) else {
+        return Vec::new();
+    };
+    let mut names: Vec<String> = entries
+        .flatten()
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .collect();
+    names.sort();
+    names
+}
+
+#[test]
+fn retried_restore_reuses_orphan_document_before_reconcile_adopts_it() {
+    let w = world();
+    let own = board(&w, "Plan whiteboard", Some("note-1"));
+    let own_id = own.canvas.summary.id.clone();
+    w.core
+        .db()
+        .call_blocking(|conn| {
+            seed_note(conn, "note-restored", w.core.device_id());
+            Ok(())
+        })
+        .unwrap();
+    w.canvases.remove_note_canvases("note-1", NOW + 1);
+
+    let first = w
+        .canvases
+        .restore_note_canvas(&own_id, "note-restored", NOW + 2)
+        .unwrap()
+        .expect("first restore");
+    let first_id = first.summary.id.clone();
+
+    // Simulate a crash after writing the .excalidraw file before the DB row and stash drop.
+    w.core
+        .db()
+        .call_blocking(|conn| {
+            conn.execute("DELETE FROM canvases WHERE id = ?1", [&first_id])
+                .unwrap();
+            conn.execute(
+                "DELETE FROM sync_items WHERE item_type = 'canvas' AND item_id = ?1",
+                [&first_id],
+            )
+            .unwrap();
+            conn.execute("DELETE FROM canvas_files WHERE canvas_id = ?1", [&first_id])
+                .unwrap();
+            conn.execute(
+                "DELETE FROM meta WHERE key = ?1",
+                [format!("canvas.restore_pending.v1:{first_id}")],
+            )
+            .unwrap();
+            Ok(())
+        })
+        .unwrap();
+    fs::create_dir_all(stash_dir(&w.vault)).unwrap();
+    fs::write(
+        stash_dir(&w.vault).join(format!("{own_id}.excalidraw")),
+        scene("ink"),
+    )
+    .unwrap();
+
+    // Retry BEFORE reconcile runs: must reuse the orphan document rather than allocating " 2".
+    let retried = w
+        .canvases
+        .restore_note_canvas(&own_id, "note-restored", NOW + 3)
+        .unwrap()
+        .expect("retried restore");
+    assert_eq!(retried.summary.id, first_id);
+    assert!(retried.announce.is_some());
+
+    w.canvases.reconcile(NOW + 4, &|| false).unwrap();
+
+    assert_eq!(
+        canvas_dir_entries(&w.vault),
+        vec!["Plan whiteboard.excalidraw"]
+    );
+    let (owned, total_live) = w
+        .core
+        .db()
+        .read_blocking(|conn| {
+            let owned = live_owned_ids(conn, "note-restored");
+            let total: i64 = conn
+                .query_row(
+                    "SELECT COUNT(*) FROM canvases WHERE deleted_at IS NULL",
+                    [],
+                    |r| r.get(0),
+                )
+                .unwrap();
+            Ok((owned, total))
+        })
+        .unwrap();
+    assert_eq!(owned, vec![first_id]);
+    assert_eq!(total_live, 1);
+}
+
+#[test]
+fn oversized_board_is_announced_once_when_two_restores_overlap() {
+    let w = world();
+    let big_text = "x".repeat(CANVAS_SCENE_SYNC_CAP_BYTES + 256);
+    let big_scene = scene(&big_text);
+    assert!(big_scene.len() > CANVAS_SCENE_SYNC_CAP_BYTES);
+
+    let own = w
+        .canvases
+        .create(
+            &CanvasCreateInput {
+                title: Some("Plan whiteboard".to_owned()),
+                owner_note_id: Some("note-1".to_owned()),
+                scene: Some(big_scene),
+                ..Default::default()
+            },
+            NOW,
+        )
+        .unwrap();
+    assert!(own.too_large.is_some());
+    let own_id = own.canvas.summary.id.clone();
+
+    w.core
+        .db()
+        .call_blocking(|conn| {
+            seed_note(conn, "note-restored", w.core.device_id());
+            Ok(())
+        })
+        .unwrap();
+    w.canvases.remove_note_canvases("note-1", NOW + 1);
+
+    let mut asked = None;
+    let (_, body_announced) = w
+        .canvases
+        .restore_note_canvases_in_body(
+            "note-restored",
+            &format!("![whiteboard](memry://canvas/{own_id})"),
+            |_| {
+                asked = w
+                    .canvases
+                    .restore_note_canvas(&own_id, "note-restored", NOW + 2)
+                    .unwrap();
+                Ok(())
+            },
+            NOW + 2,
+        )
+        .unwrap();
+
+    let asked = asked.expect("overlapping block restore");
+    let mut all_announced: Vec<Written> = body_announced;
+    if let Some(written) = asked.announce {
+        all_announced.push(written);
+    }
+    assert_eq!(all_announced.len(), 1, "announced CREATED exactly once");
+    assert_eq!(
+        all_announced
+            .iter()
+            .filter(|w| w.too_large.is_some())
+            .count(),
+        1,
+        "announced TOO_LARGE exactly once"
+    );
+
+    let restored_id = all_announced[0].canvas.summary.id.clone();
+    let (owned, queued) = w
+        .core
+        .db()
+        .read_blocking(|conn| {
+            Ok((
+                live_owned_ids(conn, "note-restored"),
+                outbox_canvas_ops(conn, &restored_id),
+            ))
+        })
+        .unwrap();
+    assert_eq!(owned, vec![restored_id]);
+    assert!(
+        queued.is_empty(),
+        "oversized restore is held back from sync"
+    );
+
+    // Even if the stash lingered on disk, a subsequent restore must not re-announce it.
+    fs::create_dir_all(stash_dir(&w.vault)).unwrap();
+    fs::write(
+        stash_dir(&w.vault).join(format!("{own_id}.excalidraw")),
+        scene(&big_text),
+    )
+    .unwrap();
+    let again = w
+        .canvases
+        .restore_note_canvas(&own_id, "note-restored", NOW + 3)
+        .unwrap()
+        .expect("reused");
+    assert!(again.announce.is_none());
+}
+
+#[test]
+fn resume_note_canvas_removals_finishes_cut_short_cascade_and_keeps_live_and_unmarked() {
+    let w = world();
+    let own = board(&w, "Plan whiteboard", Some("note-gone"));
+    let other = board(&w, "Other", Some("note-other"));
+    let live_board = board(&w, "Kept", Some("note-live"));
+    let peer_board = board(&w, "Unsynced peer board", Some("note-unsynced"));
+    let done_board = board(&w, "Done", Some("note-done"));
+
+    let own_id = own.canvas.summary.id.clone();
+    let other_id = other.canvas.summary.id.clone();
+    let live_id = live_board.canvas.summary.id.clone();
+    let peer_id = peer_board.canvas.summary.id.clone();
+    let done_id = done_board.canvas.summary.id.clone();
+
+    w.core
+        .db()
+        .call_blocking(|conn| {
+            seed_note(conn, "note-live", w.core.device_id());
+            seed_note(conn, "note-restored", w.core.device_id());
+            conn.execute("DELETE FROM outbox", []).unwrap();
+            Ok(())
+        })
+        .unwrap();
+
+    // Normal removal clears its pending marker once finished.
+    w.canvases
+        .mark_note_canvases_for_removal("note-done", NOW + 1);
+    w.canvases.remove_note_canvases("note-done", NOW + 1);
+    assert!(w.canvases.get(&done_id).unwrap().is_none());
+    let pending = w
+        .core
+        .db()
+        .read_blocking(|conn| Ok(pending_removal_keys(conn)))
+        .unwrap();
+    assert!(pending.is_empty());
+
+    // Simulate two cut-short removals: note-gone was deleted before its board followed;
+    // note-live's delete was refused so the note is still live. note-unsynced was never marked.
+    w.canvases
+        .mark_note_canvases_for_removal("note-gone", NOW + 2);
+    w.canvases
+        .mark_note_canvases_for_removal("note-live", NOW + 2);
+
+    // Run vault-open reconcile, which resumes pending note removals after repointing files.
+    w.canvases.reconcile(NOW + 3, &|| false).unwrap();
+
+    assert!(w.canvases.get(&own_id).unwrap().is_none());
+    assert!(w.canvases.get(&other_id).unwrap().is_some());
+    assert!(w.canvases.get(&live_id).unwrap().is_some());
+    assert!(w.canvases.get(&peer_id).unwrap().is_some());
+
+    let (own_ops, live_ops, peer_ops, remaining) = w
+        .core
+        .db()
+        .read_blocking(|conn| {
+            Ok((
+                outbox_canvas_ops(conn, &own_id),
+                outbox_canvas_ops(conn, &live_id),
+                outbox_canvas_ops(conn, &peer_id),
+                pending_removal_keys(conn),
+            ))
+        })
+        .unwrap();
+    assert_eq!(own_ops, vec!["delete"]);
+    assert!(live_ops.is_empty());
+    assert!(peer_ops.is_empty());
+    assert!(remaining.is_empty());
+
+    // The resumed board was stashed so a put-back can still restore it.
+    let restored = w
+        .canvases
+        .restore_note_canvas(&own_id, "note-restored", NOW + 4)
+        .unwrap();
+    assert!(restored.is_some());
+
+    // Next vault open has nothing left to resume.
+    assert!(w.canvases.resume_note_canvas_removals(NOW + 5).is_empty());
+    let own_ops_after = w
+        .core
+        .db()
+        .read_blocking(|conn| Ok(outbox_canvas_ops(conn, &own_id)))
+        .unwrap();
+    assert_eq!(own_ops_after, vec!["delete"]);
+}
+
+#[test]
+fn cut_short_stash_after_note_delete_stashes_even_moved_file_at_reconcile() {
+    let mut e = env(|store| Some(NotesIdentity::new(store)));
+    e.tier.set_note_deleting(deleting_hook());
+    // Intentionally omit `set_note_deleted` to simulate a crash right after the note delete
+    // committed and before the post-delete canvas stash hook ran.
+    e.open();
+    e.facts_until(|f| matches!(f, Applied::Indexed { .. }));
+    let open = e.session.current().unwrap();
+    let notes = NotesService::with_trash(e.tier.clone(), e.tier.store(), rm_trash);
+    let canvases = CanvasService::open(&open, e.tier.store()).unwrap();
+
+    let note = notes
+        .create(
+            &open,
+            NewNoteFile {
+                title: "CrashMe".into(),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    let cv_id = canvases
+        .create(
+            &CanvasCreateInput {
+                title: Some("Crash whiteboard".into()),
+                owner_note_id: Some(note.id.clone()),
+                scene: Some(scene("ink")),
+                ..Default::default()
+            },
+            NOW,
+        )
+        .unwrap()
+        .canvas
+        .summary
+        .id;
+
+    notes.delete(&open, &note.id, true).unwrap();
+    // Pending marker was recorded before the note went and stayed because post-hook never ran.
+    let pending_before = open
+        .vault
+        .db_handle()
+        .read_blocking(|conn| Ok(pending_removal_keys(conn)))
+        .unwrap();
+    assert_eq!(
+        pending_before,
+        vec![format!("canvas.note_removal_pending.v1:{}", note.id)]
+    );
+    // Even if the unstashed file moved outside the app while closed, reconcile must stash it
+    // rather than adopting it as a second live canvas.
+    fs::rename(
+        e.vault.join("canvases/Crash whiteboard.excalidraw"),
+        e.vault.join("canvases/Moved whiteboard.excalidraw"),
+    )
+    .unwrap();
+
+    canvases.reconcile(NOW + 2, &|| false).unwrap();
+
+    assert!(canvas_dir_entries(&e.vault).is_empty());
+    assert_eq!(stash_entries(&e.vault), vec![format!("{cv_id}.excalidraw")]);
+    assert!(canvases.get(&cv_id).unwrap().is_none());
+    let (live_count, pending_after) = open
+        .vault
+        .db_handle()
+        .read_blocking(|conn| {
+            let count: i64 = conn
+                .query_row(
+                    "SELECT COUNT(*) FROM canvases WHERE deleted_at IS NULL",
+                    [],
+                    |r| r.get(0),
+                )
+                .unwrap();
+            Ok((count, pending_removal_keys(conn)))
+        })
+        .unwrap();
+    assert_eq!(live_count, 0);
+    assert!(pending_after.is_empty());
 }

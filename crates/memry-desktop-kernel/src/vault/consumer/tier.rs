@@ -37,7 +37,7 @@ mod writeback;
 
 use canvas_hooks::CanvasHooks;
 pub(in crate::vault::consumer) use canvas_hooks::OpenCanvasHooks;
-pub use canvas_hooks::{CanvasGone, NoteDeleted, NotePutBack};
+pub use canvas_hooks::{CanvasGone, NoteDeleted, NoteDeleting, NotePutBack};
 pub(crate) use headless::BodySink;
 use headless::foreign_settle;
 

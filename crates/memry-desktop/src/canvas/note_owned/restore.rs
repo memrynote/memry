@@ -4,11 +4,12 @@
 use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::io;
+use std::path::Path;
 
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use memry_core::api::errors::StorageError;
-use memry_core::domain::canvas::file_format::{strip_file_meta, with_file_meta};
+use memry_core::domain::canvas::file_format::{read_file_meta, strip_file_meta, with_file_meta};
 use memry_core::domain::canvas::{
     self, CanvasEdit, NewCanvas, Updated, canonical_scene, sync_hold,
 };
@@ -17,11 +18,11 @@ use memry_core::markdown::shared::markdown_code::{LegacyReading, mask_markdown_c
 use rusqlite::{Connection, OptionalExtension, params};
 use sha2::{Digest as _, Sha256};
 
-use super::{SCOPE, failed, is_expired, stash_path};
+use super::{SCOPE, failed, is_expired, note_is_live, stash_path};
 use crate::canvas::files::{self, FileRow};
 use crate::canvas::scene_file::{
-    Expect, WriteError, allocate_canvas_path, folder_of_canvas_path, resolve_canvas_file,
-    write_canvas_file,
+    Expect, WriteError, allocate_canvas_path, folder_of_canvas_path, list_canvas_files,
+    read_canvas_file, resolve_canvas_file, write_canvas_file,
 };
 use crate::canvas::service::{CanvasError, CanvasService, Written, meta, written};
 use crate::canvas::views::CanvasSummaryView;
@@ -203,16 +204,31 @@ impl CanvasService {
                     Err(error) => return Err(CanvasError::Write(WriteError::Io(error))),
                 };
                 let scene = canonical_scene(&strip_file_meta(&content))?;
-                let path = allocate_canvas_path(
-                    &self.vault,
-                    deleted.title.as_deref(),
-                    &HashSet::new(),
-                    None,
-                    deleted.folder.as_deref(),
-                )?;
+                // Reuse the document an earlier interrupted restore of this deterministic id left
+                // on disk without a row, so a retry never mints a second file that reconcile would
+                // adopt as a second canvas (#6703).
+                let orphan = find_canvas_file_by_id(&self.vault, &id);
+                let (path, expect, reused) = match &orphan {
+                    Some((orphan_path, orphan_sha256)) => (
+                        orphan_path.clone(),
+                        Expect::Unchanged(orphan_sha256.as_str()),
+                        true,
+                    ),
+                    None => (
+                        allocate_canvas_path(
+                            &self.vault,
+                            deleted.title.as_deref(),
+                            &HashSet::new(),
+                            None,
+                            deleted.folder.as_deref(),
+                        )?,
+                        Expect::New,
+                        false,
+                    ),
+                };
                 let folder = folder_of_canvas_path(&path);
                 let text = with_file_meta(&scene, &meta(&id, now_ms, now_ms));
-                let sha256 = write_canvas_file(&self.vault, &path, &text, Expect::New)?;
+                let sha256 = write_canvas_file(&self.vault, &path, &text, expect)?;
                 let record = NewCanvas {
                     id: Some(&id),
                     title: deleted.title.as_deref(),
@@ -230,7 +246,7 @@ impl CanvasService {
                     now_ms,
                 )
                 .inspect_err(|_| {
-                    if let Ok(abs) = resolve_canvas_file(&self.vault, &path) {
+                    if !reused && let Ok(abs) = resolve_canvas_file(&self.vault, &path) {
                         let _ = fs::remove_file(abs);
                     }
                 })?;
@@ -334,14 +350,28 @@ fn deleted_canvas_row(
     .map_err(failed)
 }
 
-fn note_is_live(conn: &Connection, note_id: &str) -> Result<bool, StorageError> {
-    conn.query_row(
-        "SELECT EXISTS (SELECT 1 FROM notes WHERE id = ?1 AND deleted_at IS NULL)
-             OR EXISTS (SELECT 1 FROM journal_entries WHERE id = ?1 AND deleted_at IS NULL)",
-        [note_id],
-        |row| row.get(0),
-    )
-    .map_err(failed)
+/// The document of canvas `id`, read by its sidecar. A restore writes the document before the
+/// row, so a crash or a failed insert in between leaves one behind for the next restore with the
+/// same deterministic id (#6703).
+fn find_canvas_file_by_id(vault: &Path, id: &str) -> Option<(String, String)> {
+    for path in list_canvas_files(vault) {
+        let document = match read_canvas_file(vault, &path) {
+            Ok(Some(document)) => document,
+            Ok(None) => continue,
+            Err(error) => {
+                tracing::warn!(
+                    scope = SCOPE,
+                    %error,
+                    "could not read a canvas document while looking for a restore cut short"
+                );
+                continue;
+            }
+        };
+        if read_file_meta(&document.text, 0).is_some_and(|meta| meta.id == id) {
+            return Some((path, document.sha256));
+        }
+    }
+    None
 }
 
 fn copy_canvas_assets(conn: &Connection, from_id: &str, to_id: &str) -> Result<(), StorageError> {

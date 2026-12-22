@@ -164,6 +164,11 @@ impl CanvasService {
         }
         self.replay_missed_removals(now_ms, &mut done)?;
         self.reconcile_folders(now_ms, &mut done)?;
+        // After reconcile, which may repoint documents that moved outside the app. A note whose
+        // removal a crash cut short takes its whiteboards with it now (#6703).
+        if !cancelled() {
+            done.removed += self.resume_note_canvas_removals(now_ms).len();
+        }
         Ok(done)
     }
 
