@@ -50,6 +50,9 @@ enum BlockCatalog {
             /// A column list of `count` columns, each holding an empty
             /// paragraph (desktop's `insertColumnList`).
             case columns(count: Int)
+            /// Desktop's `/task`: the line becomes a task, created from its
+            /// text now or from the text typed on it next.
+            case task
         }
 
         let id: String
@@ -63,7 +66,7 @@ enum BlockCatalog {
         var isInline: Bool {
             switch action {
             case .linkToNote, .date: true
-            case .block, .attach, .link, .source, .columns, .view, .whiteboard: false
+            case .block, .attach, .link, .source, .columns, .view, .whiteboard, .task: false
             }
         }
 
@@ -72,8 +75,9 @@ enum BlockCatalog {
         /// Turn into list (`BlockActionTarget.textKinds`), and desktop's
         /// `slash-menu-convert.ts` applies the same rule. Dividers, tables,
         /// columns, media and every other block draw something of their own,
-        /// so they go after the line.
+        /// so they go after the line. `/task` turns the line into a task.
         var convertsInPlace: Bool {
+            if action == .task { return true }
             guard case let .block(kind, _, _) = action else { return false }
             return BlockActionTarget.textKinds.contains(kind)
         }
@@ -98,7 +102,7 @@ enum BlockCatalog {
         block("heading_3", "Heading 3", "textformat.size.smaller", ["h3", "heading3", "subheading"], .basic, kind: "heading", level: 3),
         block("bullet_list", "Bullet List", "list.bullet", ["ul", "li", "list", "bulletlist", "bullet list"], .basic, kind: "bulletListItem"),
         block("numbered_list", "Numbered List", "list.number", ["ol", "li", "list", "numberedlist", "numbered list"], .basic, kind: "numberedListItem"),
-        // Desktop's `/check` makes a plain checkbox; `[] ` is the way to a task.
+        // Desktop's `/check` makes a plain checkbox; `/task` and `[] ` make a task.
         block(
             "check_list", "Check List", "checklist",
             ["ul", "li", "list", "checklist", "check list", "checked list", "checkbox"], .basic,
@@ -135,6 +139,9 @@ enum BlockCatalog {
             "toggle_heading_3", "Toggle Heading 3", "chevron.right.square", ["h3", "heading3", "subheading", "collapsable"], .headings,
             kind: "heading", level: 3, props: ["isToggleable": "true"]
         ),
+        // Desktop's `getTaskSlashMenuItem`. Only where tasks can be written
+        // (`EditorSession.offers`).
+        Row(id: "task", title: String(localized: "Task"), symbol: "checkmark.circle", aliases: ["task", "todo", "action"], section: .insert, action: .task),
         Row(id: "link_to_note", title: "Link to note", symbol: "link", aliases: ["link", "wiki", "wikilink", "note", "backlink"], section: .insert, action: .linkToNote),
         Row(id: "date", title: "Today", symbol: "calendar", aliases: dateAliases, section: .insert, action: .date(remind: false)),
         Row(id: "remind", title: "Remind me", symbol: "alarm", aliases: dateAliases, section: .insert, action: .date(remind: true)),
@@ -283,12 +290,22 @@ extension EditorSession {
     func slashSuggestions(query: String) -> [EditorSuggestion] {
         guard let kind = field?.block.kind, kind != "codeBlock", !NoteColumns.isStructural(kind) else { return [] }
         return SlashMenu.suggestions(query: query, attach: attach != nil, scanText: scansText)
+            .filter { suggestion in
+                guard case let .slash(row) = suggestion.kind else { return true }
+                return offers(row)
+            }
+    }
+
+    /// The Task row needs a page that can write tasks.
+    private func offers(_ row: BlockCatalog.Row) -> Bool {
+        row.action != .task || applyTaskCommand != nil
     }
 
     /// The `+` grid's rows. A code block holds plain text on desktop, so
     /// there the grid offers blocks only, no inline node and no `[[`.
     var gridSections: [(section: BlockCatalog.Section, rows: [BlockCatalog.Row])] {
         BlockCatalog.sections(attach: attach != nil, scanText: scansText, inline: focusedKind != "codeBlock")
+            .map { ($0.section, $0.rows.filter(offers)) }
     }
 
     /// Hands the caret to the first block of the column list just inserted,
@@ -304,7 +321,7 @@ extension EditorSession {
     /// A slash row chosen: `/query` goes, then the row acts. A row that turns
     /// the line takes the spaces before the `/` with it, as desktop does.
     func chooseSlash(_ row: BlockCatalog.Row) {
-        guard let field, let trigger, case .slash = trigger else { return }
+        guard offers(row), let field, let trigger, case .slash = trigger else { return }
         if case let .date(remind) = row.action {
             // The date node replaces `/query` through the `@` path.
             if let mention = BlockCatalog.mention(remind: remind) { choose(mention) }
@@ -320,6 +337,10 @@ extension EditorSession {
                 cut = NSRange(location: cut.location - 1, length: cut.length + 1)
             }
         }
+        if row.action == .task, turnsLine {
+            applyTaskCommand(to: field, text: (textView.text as NSString).replacingCharacters(in: cut, with: ""))
+            return
+        }
         textView.textStorage.replaceCharacters(in: cut, with: "")
         textView.selectedRange = NSRange(location: cut.location, length: 0)
         field.dirty = true
@@ -331,7 +352,7 @@ extension EditorSession {
     /// A `+` grid row chosen: the grid closes, then the row acts at the caret
     /// as the same slash row would.
     func chooseFromGrid(_ row: BlockCatalog.Row) {
-        guard let field else { return }
+        guard offers(row), let field else { return }
         show(.none)
         if case let .date(remind) = row.action {
             if let mention = BlockCatalog.mention(remind: remind) {
@@ -363,6 +384,8 @@ extension EditorSession {
             insertWhiteboard(field, ink: ink)
         case let .columns(count):
             insertColumns(field, count: count)
+        case .task:
+            insertTask(field)
         case .date:
             break
         }
@@ -453,6 +476,24 @@ extension EditorSession {
             let snapshot = await model.snapshot(blockId)
             await model.delete(blockId)
             if let snapshot { self.history.record(.delete(blockId: blockId, snapshot: snapshot)) }
+        }
+    }
+
+    /// A grid pick on a line with text inserts a draft after it.
+    private func insertTask(_ field: BlockField) {
+        let text = field.textView.text ?? ""
+        if field.block.kind != "codeBlock", BlockActionTarget.textKinds.contains(field.block.kind),
+           text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            applyTaskCommand(to: field, text: text)
+            return
+        }
+        let blockId = field.blockId
+        commit(field) { [weak self] in
+            guard let self, let model = self.model,
+                  let lineId = await model.insert("checkListItem", after: blockId) else { return }
+            self.history.record(.insert(blockId: lineId, after: blockId, kind: "checkListItem", text: ""))
+            self.taskDrafts.insert(lineId)
+            self.pendingFocus = lineId
         }
     }
 

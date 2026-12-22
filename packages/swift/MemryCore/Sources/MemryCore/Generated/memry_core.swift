@@ -11486,6 +11486,19 @@ public protocol TasksProtocol: AnyObject, Sendable {
     func updateTemplate(id: String, draft: TemplateDraft) throws 
     
     /**
+     * Admits exactly the block the editor saw. The typing base can be older
+     * than that read; merge only the change from that base before converting.
+     * An empty title starts a checkbox draft without creating a task.
+     */
+    func applyNoteTaskCommand(noteId: String, expected: Block, text: String, base: String, localNow: String) throws  -> NoteTaskCommand?
+    
+    /**
+     * Undo tombstones precisely the task this editor created; redo restores
+     * the same id. Refuse stale history rather than discarding later changes.
+     */
+    func replayNoteTaskCommand(noteId: String, step: NoteTaskCommand, undo: Bool) throws  -> NoteTaskCommand?
+    
+    /**
      * Creates a project and returns its id.
      */
     func createProject(draft: ProjectDraft) throws  -> String
@@ -12070,6 +12083,41 @@ open func updateTemplate(id: String, draft: TemplateDraft)throws   {try rustCall
         FfiConverterTypeTemplateDraft_lower(draft),uniffiCallStatus
     )
 }
+}
+    
+    /**
+     * Admits exactly the block the editor saw. The typing base can be older
+     * than that read; merge only the change from that base before converting.
+     * An empty title starts a checkbox draft without creating a task.
+     */
+open func applyNoteTaskCommand(noteId: String, expected: Block, text: String, base: String, localNow: String)throws  -> NoteTaskCommand?  {
+    return try  FfiConverterOptionTypeNoteTaskCommand.lift(try rustCallWithError(FfiConverterTypeStorageError_lift) {
+        uniffiCallStatus in
+    uniffi_memry_core_fn_method_tasks_apply_note_task_command(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(noteId),
+        FfiConverterTypeBlock_lower(expected),
+        FfiConverterString.lower(text),
+        FfiConverterString.lower(base),
+        FfiConverterString.lower(localNow),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Undo tombstones precisely the task this editor created; redo restores
+     * the same id. Refuse stale history rather than discarding later changes.
+     */
+open func replayNoteTaskCommand(noteId: String, step: NoteTaskCommand, undo: Bool)throws  -> NoteTaskCommand?  {
+    return try  FfiConverterOptionTypeNoteTaskCommand.lift(try rustCallWithError(FfiConverterTypeStorageError_lift) {
+        uniffiCallStatus in
+    uniffi_memry_core_fn_method_tasks_replay_note_task_command(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(noteId),
+        FfiConverterTypeNoteTaskCommand_lower(step),
+        FfiConverterBool.lower(undo),uniffiCallStatus
+    )
+})
 }
     
     /**
@@ -24747,6 +24795,130 @@ public func FfiConverterTypeNoteSummary_lift(_ buf: RustBuffer) throws -> NoteSu
 #endif
 public func FfiConverterTypeNoteSummary_lower(_ value: NoteSummary) -> RustBuffer {
     return FfiConverterTypeNoteSummary.lower(value)
+}
+
+
+public struct NoteTaskCommand: Equatable, Hashable {
+    public var noteId: String
+    public var before: Block
+    public var after: Block
+    public var beforeSnapshot: String
+    public var afterSnapshot: String
+    public var task: NoteTaskCommandTask?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(noteId: String, before: Block, after: Block, beforeSnapshot: String, afterSnapshot: String, task: NoteTaskCommandTask?) {
+        self.noteId = noteId
+        self.before = before
+        self.after = after
+        self.beforeSnapshot = beforeSnapshot
+        self.afterSnapshot = afterSnapshot
+        self.task = task
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension NoteTaskCommand: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeNoteTaskCommand: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> NoteTaskCommand {
+        return
+            try NoteTaskCommand(
+                noteId: FfiConverterString.read(from: &buf), 
+                before: FfiConverterTypeBlock.read(from: &buf), 
+                after: FfiConverterTypeBlock.read(from: &buf), 
+                beforeSnapshot: FfiConverterString.read(from: &buf), 
+                afterSnapshot: FfiConverterString.read(from: &buf), 
+                task: FfiConverterOptionTypeNoteTaskCommandTask.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: NoteTaskCommand, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.noteId, into: &buf)
+        FfiConverterTypeBlock.write(value.before, into: &buf)
+        FfiConverterTypeBlock.write(value.after, into: &buf)
+        FfiConverterString.write(value.beforeSnapshot, into: &buf)
+        FfiConverterString.write(value.afterSnapshot, into: &buf)
+        FfiConverterOptionTypeNoteTaskCommandTask.write(value.task, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeNoteTaskCommand_lift(_ buf: RustBuffer) throws -> NoteTaskCommand {
+    return try FfiConverterTypeNoteTaskCommand.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeNoteTaskCommand_lower(_ value: NoteTaskCommand) -> RustBuffer {
+    return FfiConverterTypeNoteTaskCommand.lower(value)
+}
+
+
+public struct NoteTaskCommandTask: Equatable, Hashable {
+    public var id: String
+    public var revision: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: String, revision: String) {
+        self.id = id
+        self.revision = revision
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension NoteTaskCommandTask: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeNoteTaskCommandTask: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> NoteTaskCommandTask {
+        return
+            try NoteTaskCommandTask(
+                id: FfiConverterString.read(from: &buf), 
+                revision: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: NoteTaskCommandTask, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterString.write(value.revision, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeNoteTaskCommandTask_lift(_ buf: RustBuffer) throws -> NoteTaskCommandTask {
+    return try FfiConverterTypeNoteTaskCommandTask.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeNoteTaskCommandTask_lower(_ value: NoteTaskCommandTask) -> RustBuffer {
+    return FfiConverterTypeNoteTaskCommandTask.lower(value)
 }
 
 
@@ -38606,6 +38778,54 @@ fileprivate struct FfiConverterOptionTypeNoteMetadata: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeNoteTaskCommand: FfiConverterRustBuffer {
+    typealias SwiftType = NoteTaskCommand?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeNoteTaskCommand.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeNoteTaskCommand.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeNoteTaskCommandTask: FfiConverterRustBuffer {
+    typealias SwiftType = NoteTaskCommandTask?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeNoteTaskCommandTask.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeNoteTaskCommandTask.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeParsedDate: FfiConverterRustBuffer {
     typealias SwiftType = ParsedDate?
 
@@ -43059,6 +43279,12 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_memry_core_checksum_method_tasks_update_template() != 31937) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_memry_core_checksum_method_tasks_apply_note_task_command() != 41889) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_memry_core_checksum_method_tasks_replay_note_task_command() != 63526) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_memry_core_checksum_method_tasks_create_project() != 54330) {
