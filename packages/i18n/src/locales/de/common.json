@@ -439,6 +439,8 @@
       },
       "models": {
         "default": "Standard",
+        "providerDefault": "{provider} default",
+        "refresh": "Refresh models",
         "label": "Modell",
         "search": "Modelle durchsuchen…",
         "useCustom": "„{query}“ verwenden",
@@ -542,7 +544,8 @@
       "resolveWindow": "Quellfenster des Agenten konnte nicht ermittelt werden",
       "detectCli": "Agent-Backends konnten nicht erkannt werden",
       "loadDisclosure": "Zustimmungsstatus konnte nicht geladen werden",
-      "turnFailed": "Die Antwort wurde mit einem Fehler abgebrochen. Deine Nachricht bleibt erhalten, du kannst sie erneut senden."
+      "turnFailed": "Die Antwort wurde mit einem Fehler abgebrochen. Deine Nachricht bleibt erhalten, du kannst sie erneut senden.",
+      "modelRejected": "This model isn't available for your current account. Choose another model from the model menu and try again."
     },
     "actions": {
       "copy": "Kopieren",

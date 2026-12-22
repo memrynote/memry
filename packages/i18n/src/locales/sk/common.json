@@ -439,6 +439,8 @@
       },
       "models": {
         "default": "Predvolené",
+        "providerDefault": "{provider} default",
+        "refresh": "Refresh models",
         "label": "Model",
         "search": "Hľadať modely…",
         "useCustom": "Použiť „{query}“",
@@ -542,7 +544,8 @@
       "resolveWindow": "Nepodarilo sa určiť zdrojové okno agenta",
       "detectCli": "Nepodarilo sa zistiť backendy agentov",
       "loadDisclosure": "Nepodarilo sa načítať potvrdenie upozornenia",
-      "turnFailed": "Odpoveď sa zastavila s chybou. Vaša správa sa zachovala, môžete ju odoslať znova."
+      "turnFailed": "Odpoveď sa zastavila s chybou. Vaša správa sa zachovala, môžete ju odoslať znova.",
+      "modelRejected": "This model isn't available for your current account. Choose another model from the model menu and try again."
     },
     "actions": {
       "copy": "Kopírovať",

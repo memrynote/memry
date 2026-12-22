@@ -1358,7 +1358,8 @@
       "agentAuto": "Automatisch",
       "agentError": "Kan de samenvattingsagent niet wijzigen",
       "noAgent": "Geen agent gevonden ·",
-      "openAgents": "Agents openen"
+      "openAgents": "Agents openen",
+      "openProviders": "Open Providers"
     },
     "imageSearch": {
       "label": "Afbeeldingen zoeken op inhoud",
@@ -1367,6 +1368,8 @@
       "disabled": "Afbeeldingen zoeken uitgeschakeld"
     },
     "unknownError": "Onbekende fout",
+    "showApiKey": "Show API key",
+    "hideApiKey": "Hide API key",
     "voice": {
       "providerDescription": "Spraak-naar-tekstaanbieder voor spraakmemo’s",
       "memoNameModeDescription": "Hoe spraakmemo’s na transcriptie een naam krijgen",
@@ -1456,11 +1459,16 @@
       "connectedProvider": "Verbonden met {provider}",
       "connectFailed": "Kan geen verbinding maken",
       "testFailed": "Verbindingstest mislukt",
-      "updateFailed": "Kan de instelling niet bijwerken"
+      "updateFailed": "Kan de instelling niet bijwerken",
+      "useLocalModel": "Use local model",
+      "useLocalModelApplied": "Inline editing now uses your local model server",
+      "useLocalModelApiKeyHint": "Local endpoint copied — add its API key here if the server requires one"
     },
     "tabs": {
       "models": "Modellen",
       "agents": "Agents",
+      "providers": "Providers",
+      "onDevice": "On-device",
       "connect": "Verbinden"
     },
     "v2": {
@@ -2563,6 +2571,12 @@
       "title": "Agentmachtigingen",
       "subtitle": "Kies standaardtoegang, bevestigingen en lokale aanbieders voor Agentchat."
     },
+    "defaultAgent": {
+      "label": "Default agent",
+      "description": "Used for new Agent chats and summarizing long notes.",
+      "auto": "Auto",
+      "saveError": "Failed to update the default agent"
+    },
     "cliAgents": {
       "claude": {
         "label": "Claude Code CLI",
@@ -2675,7 +2689,8 @@
         "hint": "OpenAI-compatibele server op deze computer",
         "notChecked": "Niet gecontroleerd",
         "optional": "Optioneel",
-        "fetchModels": "Modellen ophalen"
+        "fetchModels": "Modellen ophalen",
+        "saveFailed": "Could not save local model settings"
       },
       "alwaysAllowed": {
         "group": "Altijd toegestane tools"

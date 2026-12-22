@@ -439,6 +439,8 @@
       },
       "models": {
         "default": "ค่าเริ่มต้น",
+        "providerDefault": "{provider} default",
+        "refresh": "Refresh models",
         "label": "โมเดล",
         "search": "ค้นหาโมเดล…",
         "useCustom": "ใช้ “{query}”",
@@ -542,7 +544,8 @@
       "resolveWindow": "ระบุหน้าต่างต้นทางของเอเจนต์ไม่สำเร็จ",
       "detectCli": "ตรวจหาแบ็กเอนด์ของเอเจนต์ไม่สำเร็จ",
       "loadDisclosure": "โหลดสถานะการยอมรับคำชี้แจงไม่สำเร็จ",
-      "turnFailed": "คำตอบหยุดลงเพราะเกิดข้อผิดพลาด ข้อความของคุณยังอยู่ ส่งอีกครั้งได้"
+      "turnFailed": "คำตอบหยุดลงเพราะเกิดข้อผิดพลาด ข้อความของคุณยังอยู่ ส่งอีกครั้งได้",
+      "modelRejected": "This model isn't available for your current account. Choose another model from the model menu and try again."
     },
     "actions": {
       "copy": "คัดลอก",

@@ -1358,7 +1358,8 @@
       "agentAuto": "Auto",
       "agentError": "Kunne ikke bytte oppsummeringsagent",
       "noAgent": "Fant ingen agent ·",
-      "openAgents": "Åpne agenter"
+      "openAgents": "Åpne agenter",
+      "openProviders": "Open Providers"
     },
     "imageSearch": {
       "label": "Søk i bilder etter innhold",
@@ -1367,6 +1368,8 @@
       "disabled": "Bildesøk er slått av"
     },
     "unknownError": "Ukjent feil",
+    "showApiKey": "Show API key",
+    "hideApiKey": "Hide API key",
     "voice": {
       "providerDescription": "Tale-til-tekst-leverandør for talememoer",
       "memoNameModeDescription": "Hvordan talememoer navngis etter transkripsjonen",
@@ -1456,11 +1459,16 @@
       "connectedProvider": "Koblet til {provider}",
       "connectFailed": "Kunne ikke koble til",
       "testFailed": "Tilkoblingstest mislyktes",
-      "updateFailed": "Kunne ikke oppdatere innstillingen"
+      "updateFailed": "Kunne ikke oppdatere innstillingen",
+      "useLocalModel": "Use local model",
+      "useLocalModelApplied": "Inline editing now uses your local model server",
+      "useLocalModelApiKeyHint": "Local endpoint copied — add its API key here if the server requires one"
     },
     "tabs": {
       "models": "Modeller",
       "agents": "Agenter",
+      "providers": "Providers",
+      "onDevice": "On-device",
       "connect": "Koble til"
     },
     "v2": {
@@ -2563,6 +2571,12 @@
       "title": "Agenttillatelser",
       "subtitle": "Velg standardtilgang, bekreftelser og lokale leverandører for Agentchat."
     },
+    "defaultAgent": {
+      "label": "Default agent",
+      "description": "Used for new Agent chats and summarizing long notes.",
+      "auto": "Auto",
+      "saveError": "Failed to update the default agent"
+    },
     "cliAgents": {
       "claude": {
         "label": "Claude Code CLI",
@@ -2675,7 +2689,8 @@
         "hint": "OpenAI-kompatibel server på denne maskinen",
         "notChecked": "Ikke sjekket",
         "optional": "Valgfritt",
-        "fetchModels": "Hent modeller"
+        "fetchModels": "Hent modeller",
+        "saveFailed": "Could not save local model settings"
       },
       "alwaysAllowed": {
         "group": "Alltid tillatte verktøy"

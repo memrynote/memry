@@ -439,6 +439,8 @@
       },
       "models": {
         "default": "Mặc định",
+        "providerDefault": "{provider} default",
+        "refresh": "Refresh models",
         "label": "Mô hình",
         "search": "Tìm kiếm mô hình…",
         "useCustom": "Dùng “{query}”",
@@ -542,7 +544,8 @@
       "resolveWindow": "Không thể xác định cửa sổ nguồn của tác nhân",
       "detectCli": "Không thể phát hiện phần phụ trợ của tác nhân",
       "loadDisclosure": "Không thể tải trạng thái xác nhận thông báo",
-      "turnFailed": "Phản hồi dừng lại do lỗi. Tin nhắn của bạn vẫn được giữ, bạn có thể gửi lại."
+      "turnFailed": "Phản hồi dừng lại do lỗi. Tin nhắn của bạn vẫn được giữ, bạn có thể gửi lại.",
+      "modelRejected": "This model isn't available for your current account. Choose another model from the model menu and try again."
     },
     "actions": {
       "copy": "Sao chép",

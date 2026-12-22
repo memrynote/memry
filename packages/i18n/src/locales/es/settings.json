@@ -1358,7 +1358,8 @@
       "agentAuto": "Automático",
       "agentError": "No se pudo cambiar el agente de resúmenes",
       "noAgent": "No se encontró ningún agente ·",
-      "openAgents": "Abrir Agentes"
+      "openAgents": "Abrir Agentes",
+      "openProviders": "Open Providers"
     },
     "imageSearch": {
       "label": "Buscar imágenes por contenido",
@@ -1367,6 +1368,8 @@
       "disabled": "Búsqueda de imágenes desactivada"
     },
     "unknownError": "Error desconocido",
+    "showApiKey": "Show API key",
+    "hideApiKey": "Hide API key",
     "voice": {
       "providerDescription": "Proveedor de voz a texto para notas de voz",
       "memoNameModeDescription": "Cómo se nombran las notas de voz tras la transcripción",
@@ -1456,11 +1459,16 @@
       "connectedProvider": "Conectado a {provider}",
       "connectFailed": "No se pudo conectar",
       "testFailed": "La prueba de conexión falló",
-      "updateFailed": "No se pudo actualizar el ajuste"
+      "updateFailed": "No se pudo actualizar el ajuste",
+      "useLocalModel": "Use local model",
+      "useLocalModelApplied": "Inline editing now uses your local model server",
+      "useLocalModelApiKeyHint": "Local endpoint copied — add its API key here if the server requires one"
     },
     "tabs": {
       "models": "Modelos",
       "agents": "Agentes",
+      "providers": "Providers",
+      "onDevice": "On-device",
       "connect": "Conectar"
     },
     "v2": {
@@ -2563,6 +2571,12 @@
       "title": "Permisos del agente",
       "subtitle": "Elige el acceso predeterminado, las confirmaciones y los proveedores locales del chat del agente."
     },
+    "defaultAgent": {
+      "label": "Default agent",
+      "description": "Used for new Agent chats and summarizing long notes.",
+      "auto": "Auto",
+      "saveError": "Failed to update the default agent"
+    },
     "cliAgents": {
       "claude": {
         "label": "Claude Code CLI",
@@ -2675,7 +2689,8 @@
         "hint": "Servidor compatible con OpenAI en este equipo",
         "notChecked": "Sin comprobar",
         "optional": "Opcional",
-        "fetchModels": "Obtener modelos"
+        "fetchModels": "Obtener modelos",
+        "saveFailed": "Could not save local model settings"
       },
       "alwaysAllowed": {
         "group": "Herramientas siempre permitidas"

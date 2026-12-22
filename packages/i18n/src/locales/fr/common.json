@@ -439,6 +439,8 @@
       },
       "models": {
         "default": "Par défaut",
+        "providerDefault": "{provider} default",
+        "refresh": "Refresh models",
         "label": "Modèle",
         "search": "Rechercher des modèles…",
         "useCustom": "Utiliser « {query} »",
@@ -542,7 +544,8 @@
       "resolveWindow": "Impossible de déterminer la fenêtre source de l'agent",
       "detectCli": "Impossible de détecter les moteurs d'agent disponibles",
       "loadDisclosure": "Impossible de charger l'acceptation des informations de confidentialité",
-      "turnFailed": "La réponse s'est arrêtée sur une erreur. Votre message est conservé, vous pouvez le renvoyer."
+      "turnFailed": "La réponse s'est arrêtée sur une erreur. Votre message est conservé, vous pouvez le renvoyer.",
+      "modelRejected": "This model isn't available for your current account. Choose another model from the model menu and try again."
     },
     "actions": {
       "copy": "Copier",

@@ -1358,7 +1358,8 @@
       "agentAuto": "อัตโนมัติ",
       "agentError": "เปลี่ยนเอเจนต์สรุปไม่สำเร็จ",
       "noAgent": "ไม่พบเอเจนต์ ·",
-      "openAgents": "เปิดเอเจนต์"
+      "openAgents": "เปิดเอเจนต์",
+      "openProviders": "Open Providers"
     },
     "imageSearch": {
       "label": "ค้นหารูปภาพตามเนื้อหา",
@@ -1367,6 +1368,8 @@
       "disabled": "ปิดการค้นหารูปภาพแล้ว"
     },
     "unknownError": "ข้อผิดพลาดที่ไม่ทราบสาเหตุ",
+    "showApiKey": "Show API key",
+    "hideApiKey": "Hide API key",
     "voice": {
       "providerDescription": "ผู้ให้บริการแปลงเสียงเป็นข้อความสำหรับบันทึกเสียง",
       "memoNameModeDescription": "วิธีตั้งชื่อบันทึกเสียงหลังการถอดเสียง",
@@ -1456,11 +1459,16 @@
       "connectedProvider": "เชื่อมต่อกับ {provider} แล้ว",
       "connectFailed": "เชื่อมต่อไม่สำเร็จ",
       "testFailed": "ทดสอบการเชื่อมต่อไม่สำเร็จ",
-      "updateFailed": "อัปเดตการตั้งค่าไม่สำเร็จ"
+      "updateFailed": "อัปเดตการตั้งค่าไม่สำเร็จ",
+      "useLocalModel": "Use local model",
+      "useLocalModelApplied": "Inline editing now uses your local model server",
+      "useLocalModelApiKeyHint": "Local endpoint copied — add its API key here if the server requires one"
     },
     "tabs": {
       "models": "โมเดล",
       "agents": "เอเจนต์",
+      "providers": "Providers",
+      "onDevice": "On-device",
       "connect": "เชื่อมต่อ"
     },
     "v2": {
@@ -2563,6 +2571,12 @@
       "title": "สิทธิ์ของเอเจนต์",
       "subtitle": "เลือกการเข้าถึงเริ่มต้น การยืนยัน และผู้ให้บริการในเครื่องสำหรับแชทเอเจนต์"
     },
+    "defaultAgent": {
+      "label": "Default agent",
+      "description": "Used for new Agent chats and summarizing long notes.",
+      "auto": "Auto",
+      "saveError": "Failed to update the default agent"
+    },
     "cliAgents": {
       "claude": {
         "label": "Claude Code CLI",
@@ -2675,7 +2689,8 @@
         "hint": "เซิร์ฟเวอร์ที่เข้ากันได้กับ OpenAI ในเครื่องนี้",
         "notChecked": "ยังไม่ได้ตรวจสอบ",
         "optional": "ไม่บังคับ",
-        "fetchModels": "ดึงรายการโมเดล"
+        "fetchModels": "ดึงรายการโมเดล",
+        "saveFailed": "Could not save local model settings"
       },
       "alwaysAllowed": {
         "group": "เครื่องมือที่อนุญาตเสมอ"

@@ -1358,7 +1358,8 @@
       "agentAuto": "Automaticky",
       "agentError": "Agenta zhrnutí sa nepodarilo zmeniť",
       "noAgent": "Nenašiel sa žiadny agent ·",
-      "openAgents": "Otvoriť Agentov"
+      "openAgents": "Otvoriť Agentov",
+      "openProviders": "Open Providers"
     },
     "imageSearch": {
       "label": "Hľadať obrázky podľa obsahu",
@@ -1367,6 +1368,8 @@
       "disabled": "Vyhľadávanie obrázkov je vypnuté"
     },
     "unknownError": "Neznáma chyba",
+    "showApiKey": "Show API key",
+    "hideApiKey": "Hide API key",
     "voice": {
       "providerDescription": "Poskytovateľ prevodu reči na text pre hlasové poznámky",
       "memoNameModeDescription": "Ako sa hlasové poznámky pomenúvajú po prepise",
@@ -1456,11 +1459,16 @@
       "connectedProvider": "Pripojené k {provider}",
       "connectFailed": "Nepodarilo sa pripojiť",
       "testFailed": "Test pripojenia zlyhal",
-      "updateFailed": "Nepodarilo sa aktualizovať nastavenie"
+      "updateFailed": "Nepodarilo sa aktualizovať nastavenie",
+      "useLocalModel": "Use local model",
+      "useLocalModelApplied": "Inline editing now uses your local model server",
+      "useLocalModelApiKeyHint": "Local endpoint copied — add its API key here if the server requires one"
     },
     "tabs": {
       "models": "Modely",
       "agents": "Agenti",
+      "providers": "Providers",
+      "onDevice": "On-device",
       "connect": "Pripojenie"
     },
     "v2": {
@@ -2563,6 +2571,12 @@
       "title": "Povolenia agenta",
       "subtitle": "Zvoľte predvolený prístup, potvrdenia a lokálnych poskytovateľov pre Chat s agentom."
     },
+    "defaultAgent": {
+      "label": "Default agent",
+      "description": "Used for new Agent chats and summarizing long notes.",
+      "auto": "Auto",
+      "saveError": "Failed to update the default agent"
+    },
     "cliAgents": {
       "claude": {
         "label": "Claude Code CLI",
@@ -2675,7 +2689,8 @@
         "hint": "Server kompatibilný s OpenAI na tomto počítači",
         "notChecked": "Neskontrolované",
         "optional": "Voliteľné",
-        "fetchModels": "Načítať modely"
+        "fetchModels": "Načítať modely",
+        "saveFailed": "Could not save local model settings"
       },
       "alwaysAllowed": {
         "group": "Vždy povolené nástroje"

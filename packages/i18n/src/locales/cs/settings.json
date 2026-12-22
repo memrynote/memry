@@ -1358,7 +1358,8 @@
       "agentAuto": "Automaticky",
       "agentError": "Agenta pro shrnutí se nepodařilo změnit",
       "noAgent": "Nenalezen žádný agent ·",
-      "openAgents": "Otevřít agenty"
+      "openAgents": "Otevřít agenty",
+      "openProviders": "Open Providers"
     },
     "imageSearch": {
       "label": "Vyhledávat obrázky podle obsahu",
@@ -1367,6 +1368,8 @@
       "disabled": "Vyhledávání obrázků vypnuto"
     },
     "unknownError": "Neznámá chyba",
+    "showApiKey": "Show API key",
+    "hideApiKey": "Hide API key",
     "voice": {
       "providerDescription": "Poskytovatel převodu řeči na text pro hlasové poznámky",
       "memoNameModeDescription": "Jak jsou hlasové poznámky pojmenovány po přepisu",
@@ -1456,11 +1459,16 @@
       "connectedProvider": "Připojeno k {provider}",
       "connectFailed": "Připojení se nezdařilo",
       "testFailed": "Test připojení se nezdařil",
-      "updateFailed": "Nastavení se nepodařilo aktualizovat"
+      "updateFailed": "Nastavení se nepodařilo aktualizovat",
+      "useLocalModel": "Use local model",
+      "useLocalModelApplied": "Inline editing now uses your local model server",
+      "useLocalModelApiKeyHint": "Local endpoint copied — add its API key here if the server requires one"
     },
     "tabs": {
       "models": "Modely",
       "agents": "Agenti",
+      "providers": "Providers",
+      "onDevice": "On-device",
       "connect": "Připojení"
     },
     "v2": {
@@ -2563,6 +2571,12 @@
       "title": "Oprávnění agenta",
       "subtitle": "Zvolte výchozí přístup, potvrzování a místní poskytovatele pro chat s agentem."
     },
+    "defaultAgent": {
+      "label": "Default agent",
+      "description": "Used for new Agent chats and summarizing long notes.",
+      "auto": "Auto",
+      "saveError": "Failed to update the default agent"
+    },
     "cliAgents": {
       "claude": {
         "label": "Claude Code CLI",
@@ -2675,7 +2689,8 @@
         "hint": "Server kompatibilní s OpenAI v tomto počítači",
         "notChecked": "Nezkontrolováno",
         "optional": "Volitelné",
-        "fetchModels": "Načíst modely"
+        "fetchModels": "Načíst modely",
+        "saveFailed": "Could not save local model settings"
       },
       "alwaysAllowed": {
         "group": "Vždy povolené nástroje"

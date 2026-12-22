@@ -439,6 +439,8 @@
       },
       "models": {
         "default": "Zadano",
+        "providerDefault": "{provider} default",
+        "refresh": "Refresh models",
         "label": "Model",
         "search": "Pretraži modele…",
         "useCustom": "Koristi „{query}”",
@@ -542,7 +544,8 @@
       "resolveWindow": "Nije moguće odrediti izvorni prozor agenta",
       "detectCli": "Nije moguće otkriti pozadinske sustave agenta",
       "loadDisclosure": "Nije moguće učitati prihvaćanje obavijesti",
-      "turnFailed": "Odgovor se zaustavio zbog pogreške. Vaša poruka je sačuvana pa je možete ponovno poslati."
+      "turnFailed": "Odgovor se zaustavio zbog pogreške. Vaša poruka je sačuvana pa je možete ponovno poslati.",
+      "modelRejected": "This model isn't available for your current account. Choose another model from the model menu and try again."
     },
     "actions": {
       "copy": "Kopiraj",

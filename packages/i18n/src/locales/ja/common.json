@@ -439,6 +439,8 @@
       },
       "models": {
         "default": "デフォルト",
+        "providerDefault": "{provider} default",
+        "refresh": "Refresh models",
         "label": "モデル",
         "search": "モデルを検索…",
         "useCustom": "「{query}」を使用",
@@ -542,7 +544,8 @@
       "resolveWindow": "エージェントの送信元ウィンドウを特定できませんでした",
       "detectCli": "エージェントのバックエンドを検出できませんでした",
       "loadDisclosure": "同意の状態を読み込めませんでした",
-      "turnFailed": "エラーで返信が止まりました。メッセージは残っているので、もう一度送信できます。"
+      "turnFailed": "エラーで返信が止まりました。メッセージは残っているので、もう一度送信できます。",
+      "modelRejected": "This model isn't available for your current account. Choose another model from the model menu and try again."
     },
     "actions": {
       "copy": "コピー",

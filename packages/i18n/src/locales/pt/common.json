@@ -439,6 +439,8 @@
       },
       "models": {
         "default": "Padrão",
+        "providerDefault": "{provider} default",
+        "refresh": "Refresh models",
         "label": "Modelo",
         "search": "Pesquisar modelos…",
         "useCustom": "Usar “{query}”",
@@ -542,7 +544,8 @@
       "resolveWindow": "Não foi possível identificar a janela de origem do agente",
       "detectCli": "Não foi possível detectar back-ends do agente",
       "loadDisclosure": "Não foi possível carregar a confirmação do aviso",
-      "turnFailed": "A resposta foi interrompida por um erro. Sua mensagem foi mantida, então você pode enviá-la novamente."
+      "turnFailed": "A resposta foi interrompida por um erro. Sua mensagem foi mantida, então você pode enviá-la novamente.",
+      "modelRejected": "This model isn't available for your current account. Choose another model from the model menu and try again."
     },
     "actions": {
       "copy": "Copiar",
