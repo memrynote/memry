@@ -23,14 +23,6 @@ import Observation
 // could. A user may leave the screen; the run finishes anyway, and its
 // progress is durable, so a process killed mid-run resumes where it stopped.
 //
-// **`metadataCorrupt` and `bodiesStopped` are not failures and are not
-// hidden.** The core's own doc says so: they are the items this device could
-// not open and the documents whose body pull stopped at an update it could not
-// apply. A stopped body's cursor did not advance, so a later run retries it; an
-// unopened item may never be pulled again, so its copy promises nothing. A vault
-// that returns some of them is a vault the screen must say something about
-// rather than render as complete.
-//
 // **The drain (#5233).** With partial pack coverage the first sync leaves
 // bodies owed. After it, and after a gate that answered "already complete",
 // `.draining` asks the core for rounds while the app is in the foreground, a
@@ -71,8 +63,6 @@ final class VaultFillViewModel {
     enum Banner: Equatable {
         case none
         case failure(UserFacingError)
-        /// The run finished, and some of it could not be opened.
-        case incomplete(String)
     }
 
     private(set) var phase: Phase = .checking
@@ -82,9 +72,6 @@ final class VaultFillViewModel {
     private(set) var landed = 0
     /// Metadata items the last bump covered.
     private var landedThrough: UInt64 = 0
-
-    /// What the run did, or `nil` when no run happened on this screen.
-    private(set) var summary: FirstSyncSummary?
 
     /// The filler in use. Internal so the wiring suite can assert that the
     /// production graph holds the **core** filler rather than something that
@@ -173,32 +160,9 @@ final class VaultFillViewModel {
         }
     }
 
-    /// `.checking`, `.filling` and `.draining` show no banner: the run
-    /// continues in the background and the vault's contents fill in as it
-    /// lands.
     var banner: Banner {
-        switch phase {
-        case .checking, .filling, .draining: .none
-        case .filled: incomplete.map(Banner.incomplete) ?? .none
-        case let .failed(error): .failure(error)
-        }
-    }
-
-    /// Whether the pull left anything behind it.
-    ///
-    /// `nil` when it did not. One sentence rather than two numbers: a count of
-    /// unreadable items is not something a user can act on, and `DESIGN.md`
-    /// rejects rendering a figure the reader cannot use.
-    var incomplete: String? {
-        guard let summary, summary.metadataCorrupt > 0 || summary.bodiesStopped > 0 else {
-            return nil
-        }
-        // A corrupt item may be a stale row the reconcile kept, which no later
-        // sync pulls again, so only stopped bodies are promised a retry (#5247).
-        guard summary.metadataCorrupt == 0 else {
-            return "Some of this vault could not be opened on this \(ThisDevice.noun)."
-        }
-        return "Some of this vault could not be opened on this \(ThisDevice.noun). Memry will try those again next time it syncs."
+        if case let .failed(error) = phase { return .failure(error) }
+        return .none
     }
 
     /// The entry gate, and the reason `isFirstSyncComplete()` exists.
@@ -343,7 +307,6 @@ final class VaultFillViewModel {
                 self?.report(progress)
             }
             SyncTelemetry.bootstrapInteractive(summary, since: start)
-            self.summary = summary
             Log.sync.notice("a first sync finished", .count(Int(summary.recordsApplied)))
             carried = strip
             phase = .filled

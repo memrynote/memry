@@ -47,6 +47,12 @@ impl NotesWriter {
                     now,
                     dates,
                 )?;
+                crate::domain::properties::file_written(
+                    tx,
+                    &id,
+                    properties.cloned().unwrap_or_default(),
+                )?;
+                notes::file_cover::written(tx, &id, None)?;
                 let key = projects::PROJECT_PROPERTY_KEY;
                 let names = projects::project_names(properties.and_then(|values| values.get(key)));
                 if !names.is_empty() {

@@ -9,7 +9,7 @@ use ort::value::Tensor;
 use crate::MlError;
 use crate::audio_prep::{AudioFeatures, MEL_BINS};
 use crate::files::{AUDIO_GRAPH, file_path};
-use crate::runtime::session_builder;
+use crate::runtime::{CpuMemArena, session_builder};
 use crate::text::SOFT_TOKEN_WIDTH;
 
 /// The prompt `processor(null, null, audio)` builds for one clip: the clip's placeholder expanded
@@ -24,7 +24,7 @@ pub(crate) struct AudioEncoder {
 
 impl AudioEncoder {
     pub(crate) fn load(dir: &Path, intra_threads: usize) -> Result<Self, MlError> {
-        let session = session_builder(intra_threads)?
+        let session = session_builder(intra_threads, CpuMemArena::Enabled)?
             .commit_from_file(file_path(dir, &AUDIO_GRAPH))
             .map_err(|error| MlError::Load(format!("audio encoder: {error}")))?;
         Ok(Self { session })

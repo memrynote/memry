@@ -4,12 +4,13 @@
 use std::path::Path;
 
 use ort::session::Session;
+use ort::session::builder::SessionBuilder;
 use ort::value::Tensor;
 use tokenizers::Tokenizer;
 
 use crate::MlError;
 use crate::files::{TEXT_GRAPH, TOKENIZER, file_path};
-use crate::runtime::session_builder;
+use crate::runtime::{CpuMemArena, session_builder};
 
 /// Placeholder ids the processor expands an image, a video or an audio clip into
 /// (`image_token_id`, `video_token_id`, `audio_token_id` of the model's `config.json`).
@@ -46,10 +47,16 @@ pub(crate) struct TextModel {
 }
 
 impl TextModel {
+    /// Keep the CPU arena enabled for the text graph: disabling it regressed text-only peak RSS
+    /// (+356 MB) and latency (+23% median) across 5 alternating pairs on macOS arm64.
+    fn session_builder(intra_threads: usize) -> Result<SessionBuilder, MlError> {
+        session_builder(intra_threads, CpuMemArena::Enabled)
+    }
+
     pub(crate) fn load(dir: &Path, intra_threads: usize) -> Result<Self, MlError> {
         let tokenizer = Tokenizer::from_file(file_path(dir, &TOKENIZER))
             .map_err(|error| MlError::Load(format!("tokenizer: {error}")))?;
-        let session = session_builder(intra_threads)?
+        let session = Self::session_builder(intra_threads)?
             .commit_from_file(file_path(dir, &TEXT_GRAPH))
             .map_err(|error| MlError::Load(format!("text model: {error}")))?;
         Ok(Self { tokenizer, session })
@@ -127,6 +134,13 @@ fn check_placeholders(ids: &[i64], features: &MediaFeatures) -> Result<(), MlErr
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn text_session_keeps_cpu_memory_arena_enabled() {
+        assert!(crate::runtime::session_uses_cpu_mem_arena(
+            TextModel::session_builder(1).expect("text builder")
+        ));
+    }
 
     #[test]
     fn a_placeholder_without_features_is_refused_with_the_worker_message() {

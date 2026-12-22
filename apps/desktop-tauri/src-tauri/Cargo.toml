@@ -26,6 +26,10 @@ e2e = [
   "memry-desktop/e2e",
   "tokio/rt",
 ]
+# Lets `shell::dialogs` read a managed `DialogQueue` in `memry-tauri`'s own integration tests
+# (`tests/notes_export.rs`, `tests/agent_tools.rs`). Turned on only by the dev-dependency on itself
+# below; no app build enables it.
+test-dialogs = []
 
 [build-dependencies]
 tauri-build = { version = "2.7", features = [] }
@@ -167,6 +171,7 @@ objc2-user-notifications = { version = "0.3.2", default-features = false, featur
 objc2-web-kit = { version = "0.3.2", default-features = false, features = ["std", "block2", "objc2-app-kit", "objc2-core-foundation", "WKWebView", "WKNavigationAction", "WKFrameInfo", "WKNavigationDelegate"] }
 
 [dev-dependencies]
+memry-tauri = { path = ".", features = ["test-dialogs"] }
 # `tests/bindings.rs` and `tests/acl.rs` export the bindings as `export-bindings` does.
 specta-typescript = "=0.0.13"
 # `tests/agent_chat.rs` streams a fake model backend's events.

@@ -42,6 +42,43 @@ pub fn mark_revived(conn: &Connection, note_id: &str, now_ms: i64) -> Result<(),
     .map_err(failed)
 }
 
+/// Every live note with an attachment file (`attachment_id`) or attachment
+/// references, including journal days whose companion `note` record carries
+/// their picture references (#7781), matching Electron's
+/// `queueKeyChangeRecheck` (`note-attachment-revival.ts:87-104`).
+pub fn notes_with_attachments(conn: &Connection) -> Result<Vec<String>, StorageError> {
+    let mut statement = conn
+        .prepare(
+            "SELECT id, COALESCE(attachment_id, '') <> '' FROM notes
+             WHERE deleted_at IS NULL ORDER BY id",
+        )
+        .map_err(failed)?;
+    let notes: Vec<(String, bool)> = statement
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
+        .map_err(failed)?
+        .collect::<Result<_, _>>()
+        .map_err(failed)?;
+    let mut ids = Vec::new();
+    for (id, has_file) in notes {
+        if has_file || !read_attachment_references(conn, &id)?.is_empty() {
+            ids.push(id);
+        }
+    }
+    Ok(ids)
+}
+
+/// Marks every live note and journal day with attachments for the server check
+/// (`attachment_revived_notes`). Used when the vault is bound to a new account
+/// key and when importing an Electron vault with `attachmentRecheckPending`.
+/// Idempotent; returns how many notes were marked.
+pub fn mark_all_with_attachments(conn: &Connection, now_ms: i64) -> Result<usize, StorageError> {
+    let ids = notes_with_attachments(conn)?;
+    for note_id in &ids {
+        mark_revived(conn, note_id, now_ms)?;
+    }
+    Ok(ids.len())
+}
+
 /// Revived notes whose check has not settled.
 pub fn revived(conn: &Connection) -> Result<Vec<String>, StorageError> {
     let mut statement = conn

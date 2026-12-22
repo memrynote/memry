@@ -3,6 +3,7 @@
 
 use super::SyncDriver;
 use crate::sync::engine::PassReport;
+use crate::sync::hardening::body_republish;
 
 impl SyncDriver {
     /// The manifest check, after a pass whose pull delivered and reached the
@@ -15,19 +16,26 @@ impl SyncDriver {
         }
         let _gate = self.engine.hold_gate().await;
         let now = crate::sync::pull::now_ms();
+        let republishing = self
+            .db
+            .call(|conn| body_republish::is_pending(conn))
+            .await
+            .unwrap_or(false);
         match self.manifest.run(&self.first.pull, now).await {
-            // A re-uploaded note or journal goes with its whole body: the server lost the
-            // create, so it may hold none of the document's updates (#4785).
-            Ok(Some(outcome)) => {
+            // During a key-change republish, `manifest::settle` durably marks
+            // each re-uploaded note/journal (`body_republish::mark_doc`) so the
+            // push wave pushes its snapshot before `POST /sync/push` even across
+            // a restart. Outside a key change, the in-memory scheduler follows.
+            Ok(Some(outcome)) if !republishing => {
                 for (_, id) in outcome
                     .reuploaded
                     .iter()
-                    .filter(|(item_type, _)| item_type == "note" || item_type == "journal")
+                    .filter(|(item_type, _)| body_republish::is_body_item(item_type))
                 {
                     self.snapshot_requests.request(id, now);
                 }
             }
-            Ok(None) => {}
+            Ok(Some(_) | None) => {}
             Err(error) => eprintln!("memry-core: the manifest check failed: {error}"),
         }
     }

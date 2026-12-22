@@ -6422,8 +6422,7 @@
       "args": [
         {
           "noteId": "<noteId>",
-          "pageSize": "A4",
-          "outputPath": "/Users/me/Downloads/export/plan.pdf"
+          "pageSize": "A4"
         }
       ],
       "reply": {
@@ -6434,8 +6433,7 @@
     "notes.exportHtml": {
       "args": [
         {
-          "noteId": "<noteId>",
-          "outputPath": "/Users/me/Downloads/export/plan.html"
+          "noteId": "<noteId>"
         }
       ],
       "reply": {

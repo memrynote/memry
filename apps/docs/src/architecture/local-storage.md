@@ -114,6 +114,17 @@ no user keys has no YAML block at all.
   [Vault Files](/architecture/vault-files#the-watcher) describes how the watcher matches an
   external rename by content hash, and why a vault that goes away (its `.memry/core/data.db`
   is no longer a file) deletes no notes.
+- **An outside header edit pushes the right record.** `note_frontmatter_hashes.frontmatter_hash`
+  in `index.db` (and `note_cache.frontmatter_hash` in Electron) holds the hash of the parsed
+  frontmatter each row was built from. When the watcher takes an outside edit whose parsed
+  frontmatter hash differs from the row's (a cover, tag, alias or property changed on disk), it
+  updates and enqueues a note push, since only the note record carries those fields to peers. A
+  journal day is never pushed as a note: its header edit pushes the journal record instead. A
+  body-only edit (or raw YAML formatting drift) keeps the hash and syncs through the CRDT alone.
+  A row with no hash yet (older index, unread frontmatter) checks the header on its first outside
+  edit. The identity also remembers the hash it last took per note, so a header reverted before
+  the index row is rewritten still pushes
+  (`crates/memry-desktop-kernel/src/notes/identity/outside_header.rs`, #6766).
 
 ## Derived State Projections
 

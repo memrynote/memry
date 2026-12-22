@@ -101,6 +101,10 @@ signing back in still reaches the server. And it blocks the item from being writ
 device, so replaying your account history cannot put it back. Nothing is recorded on an install that
 does not sync at all (signed out, or on the free plan): there is no other device holding a copy.
 
+A note's cover, tags, aliases and properties that you change in its file outside the app, for
+example in Obsidian or a text editor, reach your other devices on the next sync while desktop is
+running, without opening the note.
+
 A folder syncs in its own right, so a folder you create and leave empty — and any empty folders
 inside it — appears on your other devices without needing a note in it. That includes a folder
 you make outside the app, in Finder or a terminal, while desktop is running. Renaming or deleting a

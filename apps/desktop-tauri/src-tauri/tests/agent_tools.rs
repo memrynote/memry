@@ -7,12 +7,14 @@
 
 use std::collections::BTreeSet;
 use std::path::Path;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use memry_core::seams::secure_store::SecureStore;
 use memry_desktop::agent::mcp::{CallContext, ToolRegistry, VaultToolHost as _};
 use memry_desktop::agent::runtime::AgentEvent;
 use memry_desktop::agent::tools::{DesktopToolHost, FileViewer};
+use memry_desktop::e2e::dialog_queue::{DialogKind, DialogQueue};
 use memry_desktop::import::task_writes::ImportTaskWrites;
 use memry_desktop::services::image_processing::ImageService;
 use memry_desktop::session::{OpenVault, Session};
@@ -21,7 +23,7 @@ use memry_desktop::tasks::service::TasksService;
 use memry_tauri::events::{
     NoteTagsChangedEvent, SettingsChangedEvent, TaskCreatedEvent, VaultConfigChangedEvent,
 };
-use memry_tauri::shell::agent_tools::with_app_tools;
+use memry_tauri::shell::agent_tools::{PdfPrinter, with_app_tools};
 use serde_json::{Value, json};
 use tauri::test::MockRuntime;
 use tauri::{AppHandle, Listener as _, Manager as _};
@@ -34,30 +36,37 @@ use crate::task_push::pushed;
 /// Electron's tools that answer "not available in this build yet" here: none.
 const UNPORTED: [&str; 0] = [];
 
-/// The host `shell::agent` builds for `open`, with no PDF worker and no PDF printer.
+/// The host `shell::agent` builds for `open`, with no PDF worker and the given PDF printer.
 fn tools(
     app: &AppHandle<MockRuntime>,
     session: Session,
     open: &OpenVault,
     store: Arc<dyn SecureStore>,
+    printer: Option<PdfPrinter>,
 ) -> DesktopToolHost {
     let viewer = FileViewer {
         images: Arc::new(ImageService::new()),
         pdf: None,
     };
     let tools = DesktopToolHost::new(session, open.vault_id.clone(), store);
-    with_app_tools(app, tools, viewer, None)
+    with_app_tools(app, tools, viewer, printer)
 }
 
 /// A chat whose agent calls the tools the app builds.
 pub(crate) fn chat() -> Chat {
-    chat_on(
-        Some(Box::new(|app, open, store| {
+    chat_with_printer(None)
+}
+
+fn chat_with_printer(printer: Option<PdfPrinter>) -> Chat {
+    let chat = chat_on(
+        Some(Box::new(move |app, open, store| {
             let session = app.state::<Session>().inner().clone();
-            Arc::new(tools(app, session, open, store))
+            Arc::new(tools(app, session, open, store, printer.clone()))
         })),
         |_, _| None,
-    )
+    );
+    chat.mocked.webview.manage(Arc::new(DialogQueue::default()));
+    chat
 }
 
 pub(crate) fn cards(chat: &Chat) -> Vec<String> {
@@ -381,11 +390,27 @@ fn a_created_note_without_checklists_pushes() {
     pushed(&passes, 1, "the created note");
 }
 
-/// #3551: `notes.exportHtml` through `vault_desktop_write` shows its card, then writes the note
-/// where the agent named.
+/// #7292: `notes.exportHtml` and `notes.exportPdf` through `vault_desktop_write` show their
+/// approval card, then open the save dialog and write where the user picked (or return cancelled
+/// with nothing written when the user cancels).
 #[test]
-fn an_export_asks_and_writes_the_file_the_agent_named() {
-    let chat = chat();
+fn an_export_asks_through_the_save_dialog_and_handles_cancellation_for_html_and_pdf() {
+    let prints = Arc::new(AtomicUsize::new(0));
+    let count = prints.clone();
+    let printer: PdfPrinter = Arc::new(move |html, _| {
+        count.fetch_add(1, Ordering::SeqCst);
+        Box::pin(async move {
+            assert!(html.contains("Ship the export"), "{html}");
+            Ok(b"%PDF-1.4\n%agent-stub\n".to_vec())
+        })
+    });
+    let chat = chat_with_printer(Some(printer));
+    let dialogs = chat
+        .mocked
+        .webview
+        .state::<Arc<DialogQueue>>()
+        .inner()
+        .clone();
     let conversation = chat.create();
     let note = write(
         &chat,
@@ -394,28 +419,67 @@ fn an_export_asks_and_writes_the_file_the_agent_named() {
         json!({ "title": "Plan", "content_markdown": "Ship the export\n" }),
     );
     let out = tempfile::tempdir().unwrap();
-    let target = out.path().join("plan.html");
 
+    // HTML export through the save dialog.
+    let html_target = out.path().join("plan.html");
+    dialogs.push(DialogKind::SaveFile, vec![html_target.clone()]);
     let reply = write(
         &chat,
         &conversation,
         "vault_desktop_write",
         json!({
             "operation": "notes.exportHtml",
-            "args": [{ "noteId": note["id"], "outputPath": target }],
+            "args": [{ "noteId": note["id"] }],
         }),
     );
-    // The path written is the canonical folder's, as the card shows it.
-    let written = std::fs::canonicalize(out.path()).unwrap().join("plan.html");
-    assert_eq!(reply, json!({ "success": true, "path": written }));
-    let html = std::fs::read_to_string(&target).unwrap();
+    assert_eq!(reply, json!({ "success": true, "path": html_target }));
+    let html = std::fs::read_to_string(&html_target).unwrap();
     assert!(html.contains("Ship the export"), "{html}");
+
+    // PDF export through the save dialog.
+    let pdf_target = out.path().join("plan.pdf");
+    dialogs.push(DialogKind::SaveFile, vec![pdf_target.clone()]);
+    let reply = write(
+        &chat,
+        &conversation,
+        "vault_desktop_write",
+        json!({
+            "operation": "notes.exportPdf",
+            "args": [{ "noteId": note["id"], "pageSize": "A4" }],
+        }),
+    );
+    assert_eq!(reply, json!({ "success": true, "path": pdf_target }));
+    assert_eq!(
+        std::fs::read(&pdf_target).unwrap(),
+        b"%PDF-1.4\n%agent-stub\n"
+    );
+    assert_eq!(prints.load(Ordering::SeqCst), 1);
+
+    // Cancelling the save dialog for both HTML and PDF returns cancelled and writes nothing.
+    for operation in ["notes.exportHtml", "notes.exportPdf"] {
+        dialogs.push(DialogKind::SaveFile, vec![]);
+        let reply = write(
+            &chat,
+            &conversation,
+            "vault_desktop_write",
+            json!({
+                "operation": operation,
+                "args": [{ "noteId": note["id"] }],
+            }),
+        );
+        assert_eq!(
+            reply,
+            json!({ "success": false, "code": "cancelled", "error": "Export cancelled" }),
+            "{operation}"
+        );
+    }
+    assert_eq!(prints.load(Ordering::SeqCst), 1);
 }
 
-/// #3551, #7292: an approved export never writes into the vault and never replaces a file. The
-/// note and the existing file stay byte-identical, and the agent hears why nothing ran.
+/// #7292: a caller-supplied `outputPath` is rejected at validation before any approval card or
+/// save dialog opens, for both `notes.exportHtml` and `notes.exportPdf`, writing nothing.
 #[test]
-fn an_approved_export_never_replaces_a_note_or_a_file() {
+fn an_export_carrying_output_path_is_rejected_before_approval_and_writes_nothing() {
     let chat = chat();
     let conversation = chat.create();
     let note = write(
@@ -424,35 +488,38 @@ fn an_approved_export_never_replaces_a_note_or_a_file() {
         "vault_create_note",
         json!({ "title": "Plan", "content_markdown": "Keep me\n" }),
     );
-    let stored = chat.mocked.vault.join("Plan.md");
-    let note_bytes = std::fs::read(&stored).unwrap();
     let out = tempfile::tempdir().unwrap();
-    let existing = out.path().join("plan.html");
-    std::fs::write(&existing, b"keep").unwrap();
 
-    for target in [chat.mocked.vault.join("Plan.html"), existing.clone()] {
-        let raised = cards(&chat).len();
+    for (operation, file) in [
+        ("notes.exportHtml", "planted.html"),
+        ("notes.exportPdf", "planted.pdf"),
+    ] {
+        let target = out.path().join(file);
+        let raised_before = cards(&chat).len();
         let export = json!({
-            "operation": "notes.exportHtml",
+            "operation": operation,
             "args": [{ "noteId": note["id"], "outputPath": target }],
         });
-        let script = Script::Write("vault_desktop_write", export);
-        let sent = chat.send(&conversation, "claude_cli", Some(script));
-        chat.wait("the export's card", |chat| cards(chat).len() > raised);
-        let card = cards(&chat).pop().unwrap();
-        chat.approve(&conversation, &card);
+        let sent = chat.send(
+            &conversation,
+            "claude_cli",
+            Some(Script::Write("vault_desktop_write", export)),
+        );
         chat.ended(sent["turnId"].as_str().unwrap());
+        assert_eq!(
+            cards(&chat).len(),
+            raised_before,
+            "{operation} raised a card"
+        );
         let answer = chat.results().pop().unwrap();
-        assert_eq!(answer["isError"], true, "{answer}");
+        assert_eq!(answer["isError"], true, "{operation}: {answer}");
         let error: Value =
             serde_json::from_str(answer["content"][0]["text"].as_str().unwrap()).unwrap();
-        assert_eq!(error["code"], "VALIDATION", "{error}");
+        assert_eq!(error["code"], "VALIDATION", "{operation}: {error}");
         let message = error["message"].as_str().unwrap();
-        assert!(message.ends_with("Nothing was run."), "{message}");
+        assert!(message.contains("outputPath"), "{operation}: {message}");
+        assert!(!target.exists(), "{operation} wrote {}", target.display());
     }
-    assert_eq!(std::fs::read(&stored).unwrap(), note_bytes);
-    assert!(!chat.mocked.vault.join("Plan.html").exists());
-    assert_eq!(std::fs::read(&existing).unwrap(), b"keep");
 }
 
 #[test]
@@ -461,7 +528,15 @@ fn the_tools_are_electrons_and_only_the_named_ones_are_not_ported() {
     let app = chat.mocked.webview.app_handle().clone();
     let session = chat.mocked.session().inner().clone();
     let open = session.current().unwrap();
-    let host = || tools(&app, session.clone(), &open, chat.mocked.store.clone());
+    let host = || {
+        tools(
+            &app,
+            session.clone(),
+            &open,
+            chat.mocked.store.clone(),
+            None,
+        )
+    };
     let registry = ToolRegistry::new(Arc::new(host()));
     let tools = host();
 

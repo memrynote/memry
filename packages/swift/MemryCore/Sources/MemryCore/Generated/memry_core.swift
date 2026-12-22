@@ -3032,8 +3032,14 @@ open class DeviceLink: DeviceLinkProtocol, @unchecked Sendable {
      * route's 100 characters is **truncated on a character boundary**, not
      * refused: it is a label a human reads, never an identifier, and refusing
      * to link a computer with a long hostname would be the worse failure.
+     *
+     * **`session` is the phone's signed-in session, when it has one** (#6319).
+     * `scan` then sends its access token through the session's own client,
+     * never a second token manager, and a code shown by another account is
+     * refused with `403 LINKING_ACCOUNT_MISMATCH` instead of linking this
+     * phone to a key its account cannot use. `complete` stays unauthenticated.
      */
-public convenience init(transport: Transport, secureStore: SecureStore, baseUrl: String, clientPlatform: String, appVersion: String, deviceName: String, devicePlatform: DevicePlatform)throws  {
+public convenience init(transport: Transport, secureStore: SecureStore, baseUrl: String, clientPlatform: String, appVersion: String, deviceName: String, devicePlatform: DevicePlatform, session: AuthSession?)throws  {
     let handle =
         try rustCallWithError(FfiConverterTypeApiError_lift) {
         uniffiCallStatus in
@@ -3044,7 +3050,8 @@ public convenience init(transport: Transport, secureStore: SecureStore, baseUrl:
         FfiConverterString.lower(clientPlatform),
         FfiConverterString.lower(appVersion),
         FfiConverterString.lower(deviceName),
-        FfiConverterTypeDevicePlatform_lower(devicePlatform),uniffiCallStatus
+        FfiConverterTypeDevicePlatform_lower(devicePlatform),
+        FfiConverterOptionTypeAuthSession.lower(session),uniffiCallStatus
     )
 }
     self.init(unsafeFromHandle: handle)
@@ -19790,10 +19797,7 @@ public func FfiConverterTypeFileTextJobRecord_lower(_ value: FileTextJobRecord) 
 /**
  * What a first sync did.
  *
- * Counts are `u32` because `usize` has no FFI width. **`metadata_corrupt` is
- * not a failure and must not be hidden**: it is the number of items this
- * device could not open, and a vault that returns some of them is a vault a
- * shell should say something about rather than render as complete.
+ * Unopened items are diagnostic counts, not a failed run.
  */
 public struct FirstSyncSummary: Equatable, Hashable {
     public var refsRecorded: UInt32
@@ -33115,6 +33119,13 @@ public enum CoreDiagnostic: Equatable, Hashable {
      */
     case refsDeletes(unverified: UInt32, nonEnvelope: UInt32, cursor: Int64?
     )
+    /**
+     * A completed first sync could not open these items. Only closed
+     * categories and the aggregate count cross into the shell.
+     */
+    case unopenedItems(cause: UnopenedCause, itemType: DiagnosticItemType, count: UInt32
+    )
+    case unopenedInventoryFailed
 
 
 
@@ -33150,6 +33161,11 @@ public struct FfiConverterTypeCoreDiagnostic: FfiConverterRustBuffer {
         
         case 5: return .refsDeletes(unverified: try FfiConverterUInt32.read(from: &buf), nonEnvelope: try FfiConverterUInt32.read(from: &buf), cursor: try FfiConverterOptionInt64.read(from: &buf)
         )
+        
+        case 6: return .unopenedItems(cause: try FfiConverterTypeUnopenedCause.read(from: &buf), itemType: try FfiConverterTypeDiagnosticItemType.read(from: &buf), count: try FfiConverterUInt32.read(from: &buf)
+        )
+        
+        case 7: return .unopenedInventoryFailed
         
         default: throw UniffiInternalError.unexpectedEnumCase
         }
@@ -33195,6 +33211,17 @@ public struct FfiConverterTypeCoreDiagnostic: FfiConverterRustBuffer {
             FfiConverterUInt32.write(nonEnvelope, into: &buf)
             FfiConverterOptionInt64.write(cursor, into: &buf)
             
+        
+        case let .unopenedItems(cause,itemType,count):
+            writeInt(&buf, Int32(6))
+            FfiConverterTypeUnopenedCause.write(cause, into: &buf)
+            FfiConverterTypeDiagnosticItemType.write(itemType, into: &buf)
+            FfiConverterUInt32.write(count, into: &buf)
+            
+        
+        case .unopenedInventoryFailed:
+            writeInt(&buf, Int32(7))
+        
         }
     }
 }
@@ -33673,6 +33700,226 @@ public func FfiConverterTypeDevicePlatform_lift(_ buf: RustBuffer) throws -> Dev
 #endif
 public func FfiConverterTypeDevicePlatform_lower(_ value: DevicePlatform) -> RustBuffer {
     return FfiConverterTypeDevicePlatform.lower(value)
+}
+
+
+
+
+public enum DiagnosticItemType: Equatable, Hashable {
+    
+    case note
+    case journal
+    case folderConfig
+    case customIcon
+    case tagDefinition
+    case tagCategory
+    case propertyDefinition
+    case template
+    case task
+    case project
+    case taskActivity
+    case reminder
+    case settings
+    case filter
+    case inbox
+    case calendarSource
+    case calendarEvent
+    case calendarExternalEvent
+    case calendarBinding
+    case bookmark
+    case canvas
+    case bodySnapshot
+    case bodyUpdate
+    case other
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension DiagnosticItemType: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeDiagnosticItemType: FfiConverterRustBuffer {
+    typealias SwiftType = DiagnosticItemType
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> DiagnosticItemType {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .note
+        
+        case 2: return .journal
+        
+        case 3: return .folderConfig
+        
+        case 4: return .customIcon
+        
+        case 5: return .tagDefinition
+        
+        case 6: return .tagCategory
+        
+        case 7: return .propertyDefinition
+        
+        case 8: return .template
+        
+        case 9: return .task
+        
+        case 10: return .project
+        
+        case 11: return .taskActivity
+        
+        case 12: return .reminder
+        
+        case 13: return .settings
+        
+        case 14: return .filter
+        
+        case 15: return .inbox
+        
+        case 16: return .calendarSource
+        
+        case 17: return .calendarEvent
+        
+        case 18: return .calendarExternalEvent
+        
+        case 19: return .calendarBinding
+        
+        case 20: return .bookmark
+        
+        case 21: return .canvas
+        
+        case 22: return .bodySnapshot
+        
+        case 23: return .bodyUpdate
+        
+        case 24: return .other
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: DiagnosticItemType, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .note:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .journal:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .folderConfig:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .customIcon:
+            writeInt(&buf, Int32(4))
+        
+        
+        case .tagDefinition:
+            writeInt(&buf, Int32(5))
+        
+        
+        case .tagCategory:
+            writeInt(&buf, Int32(6))
+        
+        
+        case .propertyDefinition:
+            writeInt(&buf, Int32(7))
+        
+        
+        case .template:
+            writeInt(&buf, Int32(8))
+        
+        
+        case .task:
+            writeInt(&buf, Int32(9))
+        
+        
+        case .project:
+            writeInt(&buf, Int32(10))
+        
+        
+        case .taskActivity:
+            writeInt(&buf, Int32(11))
+        
+        
+        case .reminder:
+            writeInt(&buf, Int32(12))
+        
+        
+        case .settings:
+            writeInt(&buf, Int32(13))
+        
+        
+        case .filter:
+            writeInt(&buf, Int32(14))
+        
+        
+        case .inbox:
+            writeInt(&buf, Int32(15))
+        
+        
+        case .calendarSource:
+            writeInt(&buf, Int32(16))
+        
+        
+        case .calendarEvent:
+            writeInt(&buf, Int32(17))
+        
+        
+        case .calendarExternalEvent:
+            writeInt(&buf, Int32(18))
+        
+        
+        case .calendarBinding:
+            writeInt(&buf, Int32(19))
+        
+        
+        case .bookmark:
+            writeInt(&buf, Int32(20))
+        
+        
+        case .canvas:
+            writeInt(&buf, Int32(21))
+        
+        
+        case .bodySnapshot:
+            writeInt(&buf, Int32(22))
+        
+        
+        case .bodyUpdate:
+            writeInt(&buf, Int32(23))
+        
+        
+        case .other:
+            writeInt(&buf, Int32(24))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeDiagnosticItemType_lift(_ buf: RustBuffer) throws -> DiagnosticItemType {
+    return try FfiConverterTypeDiagnosticItemType.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeDiagnosticItemType_lower(_ value: DiagnosticItemType) -> RustBuffer {
+    return FfiConverterTypeDiagnosticItemType.lower(value)
 }
 
 
@@ -37458,6 +37705,163 @@ public func FfiConverterTypeTransportError_lower(_ value: TransportError) -> Rus
     return FfiConverterTypeTransportError.lower(value)
 }
 
+
+
+public enum UnopenedCause: Equatable, Hashable {
+    
+    case unknownSigner
+    case malformedEnvelope
+    case undeclaredType
+    case notUtf8
+    case signatureInvalid
+    case vaultMismatch
+    case tooLarge
+    case decrypt
+    case decompress
+    case invalidBase64
+    case missingSigner
+    case invalidJson
+    case missingField
+    case wrongType
+    case other
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension UnopenedCause: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeUnopenedCause: FfiConverterRustBuffer {
+    typealias SwiftType = UnopenedCause
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> UnopenedCause {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .unknownSigner
+        
+        case 2: return .malformedEnvelope
+        
+        case 3: return .undeclaredType
+        
+        case 4: return .notUtf8
+        
+        case 5: return .signatureInvalid
+        
+        case 6: return .vaultMismatch
+        
+        case 7: return .tooLarge
+        
+        case 8: return .decrypt
+        
+        case 9: return .decompress
+        
+        case 10: return .invalidBase64
+        
+        case 11: return .missingSigner
+        
+        case 12: return .invalidJson
+        
+        case 13: return .missingField
+        
+        case 14: return .wrongType
+        
+        case 15: return .other
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: UnopenedCause, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .unknownSigner:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .malformedEnvelope:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .undeclaredType:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .notUtf8:
+            writeInt(&buf, Int32(4))
+        
+        
+        case .signatureInvalid:
+            writeInt(&buf, Int32(5))
+        
+        
+        case .vaultMismatch:
+            writeInt(&buf, Int32(6))
+        
+        
+        case .tooLarge:
+            writeInt(&buf, Int32(7))
+        
+        
+        case .decrypt:
+            writeInt(&buf, Int32(8))
+        
+        
+        case .decompress:
+            writeInt(&buf, Int32(9))
+        
+        
+        case .invalidBase64:
+            writeInt(&buf, Int32(10))
+        
+        
+        case .missingSigner:
+            writeInt(&buf, Int32(11))
+        
+        
+        case .invalidJson:
+            writeInt(&buf, Int32(12))
+        
+        
+        case .missingField:
+            writeInt(&buf, Int32(13))
+        
+        
+        case .wrongType:
+            writeInt(&buf, Int32(14))
+        
+        
+        case .other:
+            writeInt(&buf, Int32(15))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeUnopenedCause_lift(_ buf: RustBuffer) throws -> UnopenedCause {
+    return try FfiConverterTypeUnopenedCause.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeUnopenedCause_lower(_ value: UnopenedCause) -> RustBuffer {
+    return FfiConverterTypeUnopenedCause.lower(value)
+}
+
+
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
@@ -37645,6 +38049,30 @@ fileprivate struct FfiConverterOptionData: FfiConverterRustBuffer {
         switch try readInt(&buf) as Int8 {
         case 0: return nil
         case 1: return try FfiConverterData.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeAuthSession: FfiConverterRustBuffer {
+    typealias SwiftType = AuthSession?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeAuthSession.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeAuthSession.read(from: &buf)
         default: throw UniffiInternalError.unexpectedOptionalTag
         }
     }
@@ -42925,7 +43353,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_memry_core_checksum_constructor_authsession_new() != 14451) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_memry_core_checksum_constructor_devicelink_new() != 32802) {
+    if (uniffi_memry_core_checksum_constructor_devicelink_new() != 18933) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_memry_core_checksum_constructor_runtimehost_new() != 10694) {

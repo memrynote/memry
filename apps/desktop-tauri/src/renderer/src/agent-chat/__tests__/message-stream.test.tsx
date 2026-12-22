@@ -1377,8 +1377,7 @@ describe('MessageStream', () => {
     })
   })
 
-  it('names the file an export creates and never offers Always allow for it', async () => {
-    const outputPath = '/Users/me/Documents/plan.html'
+  it('names the note an export saves and never offers Always allow for it', async () => {
     mockPreviewDiff.mockResolvedValue({
       title: 'Plan',
       current: '',
@@ -1390,7 +1389,6 @@ describe('MessageStream', () => {
         fields: [
           { key: 'operation', before: null, after: 'notes.exportHtml' },
           { key: 'arguments', before: null, after: '1' },
-          { key: 'outputPath', before: null, after: outputPath },
           { key: 'note', before: null, after: 'Plan' }
         ],
         body: null,
@@ -1400,7 +1398,7 @@ describe('MessageStream', () => {
     })
     const args = {
       operation: 'notes.exportHtml',
-      args: [{ noteId: 'note-1', outputPath }]
+      args: [{ noteId: 'note-1' }]
     }
     mockUseAgentOptional.mockReturnValue({
       state: {
@@ -1436,7 +1434,7 @@ describe('MessageStream', () => {
       />
     )
 
-    expect(await screen.findByText(outputPath)).toBeInTheDocument()
+    expect(await screen.findByText('notes.exportHtml')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Always allow/i })).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Apply' }))
     await waitFor(() => {

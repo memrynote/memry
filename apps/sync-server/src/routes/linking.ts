@@ -2,7 +2,7 @@ import { Hono, type Context } from 'hono'
 import { z } from 'zod'
 
 import { AppError, ErrorCodes } from '../lib/errors'
-import { authMiddleware } from '../middleware/auth'
+import { authMiddleware, optionalAuthMiddleware } from '../middleware/auth'
 import { createRateLimiter } from '../middleware/rate-limit'
 import {
   createLinkingSession,
@@ -132,7 +132,7 @@ linking.post('/initiate', authMiddleware, linkingRateLimit, async (c) => {
   return c.json({ sessionId, expiresAt, linkingSecret })
 })
 
-linking.post('/scan', linkingRateLimit, async (c) => {
+linking.post('/scan', optionalAuthMiddleware, linkingRateLimit, async (c) => {
   const body: unknown = await c.req.json()
   const parsed = ScanLinkingSchema.safeParse(body)
   if (!parsed.success) {
@@ -152,7 +152,8 @@ linking.post('/scan', linkingRateLimit, async (c) => {
     scanConfirm,
     scanProof,
     scannerIp,
-    { name: parsed.data.deviceName, platform: parsed.data.devicePlatform }
+    { name: parsed.data.deviceName, platform: parsed.data.devicePlatform },
+    c.get('userId')
   )
 
   const doId = c.env.LINKING_SESSION.idFromName(sessionId)

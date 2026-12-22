@@ -54,7 +54,7 @@ import {
   logSyncValidationFailure
 } from '../services/sync-telemetry'
 import { captureBusinessEvent, safeWaitUntil, waitUntilCaptured } from '../services/analytics'
-import { updateDevice } from '../services/device'
+import { recordFirstSync, updateDevice } from '../services/device'
 import { getStorageBreakdown } from '../services/storage'
 import {
   storeUpdatesWithCursor,
@@ -457,6 +457,8 @@ const handleRecordChanges = async (c: Context<AppContext>): Promise<Response> =>
     await updateDevice(c.env.DB, deviceId, userId, {
       last_sync_at: Math.floor(Date.now() / 1000)
     })
+  } else {
+    await recordFirstSync(c.env.DB, deviceId, userId)
   }
 
   logRecordQueryBatch({

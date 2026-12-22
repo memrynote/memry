@@ -53,3 +53,10 @@ export const authMiddleware: MiddlewareHandler<AppContext> = async (c, next) => 
 
   await next()
 }
+
+// For routes that work signed out but check more when a session is present
+// (#6319: `/auth/linking/scan`). A header that is sent must still verify.
+export const optionalAuthMiddleware: MiddlewareHandler<AppContext> = async (c, next) => {
+  if (c.req.header('Authorization') === undefined) return next()
+  return authMiddleware(c, next)
+}

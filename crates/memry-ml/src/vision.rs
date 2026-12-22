@@ -5,12 +5,13 @@
 use std::path::Path;
 
 use ort::session::Session;
+use ort::session::builder::SessionBuilder;
 use ort::value::Tensor;
 
 use crate::MlError;
 use crate::files::{VISION_GRAPH, file_path};
 use crate::image_prep::{PATCH_DIM, PixelTensor};
-use crate::runtime::session_builder;
+use crate::runtime::{CpuMemArena, session_builder};
 use crate::text::SOFT_TOKEN_WIDTH;
 
 const IMAGE_TOKEN: &str = "<|image|>";
@@ -25,8 +26,16 @@ pub(crate) struct VisionModel {
 }
 
 impl VisionModel {
+    /// The CPU arena holds the largest buffer every image shape ever needed. Disabling it on the
+    /// vision session cut settled physical memory by 132.5 MB (-21.2%) on 16 photos (5 alternating
+    /// pairs) and live heap by 530 MB on 16 OCR pages on macOS arm64, at ~1-2% median warm latency
+    /// cost and bit-identical vectors.
+    fn session_builder(intra_threads: usize) -> Result<SessionBuilder, MlError> {
+        session_builder(intra_threads, CpuMemArena::Disabled)
+    }
+
     pub(crate) fn load(dir: &Path, intra_threads: usize) -> Result<Self, MlError> {
-        let session = session_builder(intra_threads)?
+        let session = Self::session_builder(intra_threads)?
             .commit_from_file(file_path(dir, &VISION_GRAPH))
             .map_err(|error| MlError::Load(format!("vision encoder: {error}")))?;
         Ok(Self { session })
@@ -90,6 +99,13 @@ pub(crate) fn image_prompt(text: Option<&str>, num_soft_tokens: usize) -> Result
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn vision_session_disables_cpu_memory_arena() {
+        assert!(!crate::runtime::session_uses_cpu_mem_arena(
+            VisionModel::session_builder(1).expect("vision builder")
+        ));
+    }
 
     #[test]
     fn the_placeholder_expands_to_the_soft_tokens_between_image_markers() {

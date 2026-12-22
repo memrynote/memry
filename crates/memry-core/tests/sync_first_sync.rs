@@ -37,7 +37,8 @@ use memry_core::protocol::envelope::{EnvelopeError, RecordEnvelope};
 use memry_core::protocol::http::{BOOTSTRAP_TOKEN_HEADER, ClientIdentity, HttpClient};
 use memry_core::protocol::types::Declaration;
 use memry_core::seams::diagnostics::{
-    BootstrapOutcome, CoreDiagnostic, DiagnosticPhase, DiagnosticsSink, RequestStats,
+    BootstrapOutcome, CoreDiagnostic, DiagnosticItemType, DiagnosticPhase, DiagnosticsSink,
+    RequestStats, UnopenedCause,
 };
 use memry_core::storage::repositories::{instants, sync_items};
 use memry_core::storage::{Db, open_data};
@@ -1812,6 +1813,61 @@ impl DiagnosticsSink for CapturedDiagnostics {
     fn record(&self, event: CoreDiagnostic) {
         self.0.lock().unwrap().push(event);
     }
+}
+
+#[tokio::test]
+async fn a_completed_first_sync_reports_a_stopped_body_without_advancing_its_cursor() {
+    let db = scratch_db("stopped-body-diagnostic");
+    let (public_key, _) =
+        memry_core::crypto::sodium::sign_seed_keypair(&[44u8; 32]).expect("keypair");
+    let transport = FakeTransport::new(vec![
+        response(200, &changes_page(&[(NOTE, "note")], &[], 10, false)),
+        response(200, &json!({"items": [record_envelope(NOTE, "note")]}).to_string()),
+        response(200, &json!({"notes": {
+            NOTE: {"updates": [{"sequenceNum": 1, "data": "!", "signerDeviceId": "device-a"}], "hasMore": false, "floor": 0}
+        }, "snapshotMeta": {}}).to_string()),
+    ]);
+    let sink = Arc::new(CapturedDiagnostics::default());
+    let fill = first_sync(&db, transport, public_key, RecordedProgress::new())
+        .with_diagnostics(RunDiagnostics::new(sink.clone()));
+    let report = fill
+        .run(epoch(MODIFIED_AT) + 1_000)
+        .await
+        .expect("partial first sync is interactive");
+
+    assert!(fill.is_complete().await.expect("durable completion"));
+    assert_eq!(report.metadata_applied, 1);
+    assert_eq!(report.metadata_corrupt, 0);
+    assert_eq!(report.bodies.stopped, [NOTE]);
+    assert_eq!(report.bodies_owed, 1);
+    let cursor = db
+        .call_blocking(|conn| store::read_cursor(conn, &crdt_cursor_scope(NOTE)))
+        .expect("body cursor");
+    assert!(
+        cursor.is_none(),
+        "the next pass must still see the stopped update"
+    );
+    let events: Vec<_> = sink
+        .0
+        .lock()
+        .unwrap()
+        .iter()
+        .copied()
+        .filter(|event| {
+            matches!(
+                event,
+                CoreDiagnostic::UnopenedItems { .. } | CoreDiagnostic::UnopenedInventoryFailed
+            )
+        })
+        .collect();
+    assert_eq!(
+        events,
+        [CoreDiagnostic::UnopenedItems {
+            cause: UnopenedCause::InvalidBase64,
+            item_type: DiagnosticItemType::BodyUpdate,
+            count: 1
+        },]
+    );
 }
 
 /// #5215: the incident's first sync. The bootstrap open is refused 409, so the

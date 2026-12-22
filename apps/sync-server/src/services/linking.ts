@@ -166,7 +166,8 @@ const transitionToScanned = async (
   scanConfirm: string,
   scanProof: string,
   scannerIp: string | null,
-  newDevice: { name: string; platform: string }
+  newDevice: { name: string; platform: string },
+  scannerUserId?: string
 ): Promise<{ userId: string; initiatorDeviceId: string }> => {
   const session = await requireSession(db, sessionId)
   assertNotExpired(session)
@@ -202,6 +203,17 @@ const transitionToScanned = async (
     throw new AppError(
       ErrorCodes.LINKING_SECRET_INVALID,
       'Invalid scan confirmation. Please scan the QR code again',
+      403
+    )
+  }
+
+  // #6319: a signed-in scanner names its account. Checked only after the
+  // secret verified, so the refusal says nothing about a session to anyone
+  // who does not hold its QR. Unauthenticated scans keep §3.1's behavior.
+  if (scannerUserId !== undefined && scannerUserId !== session.user_id) {
+    throw new AppError(
+      ErrorCodes.LINKING_ACCOUNT_MISMATCH,
+      'This device is signed in to a different account than the device showing the code',
       403
     )
   }

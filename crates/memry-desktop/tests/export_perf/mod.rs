@@ -15,7 +15,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use memry_core::seams::secure_store::SecureStore;
-use memry_desktop::notes::export::{ExportWrite, HtmlExport};
+use memry_desktop::notes::export::HtmlExport;
 use memry_desktop::notes::identity::NotesIdentity;
 use memry_desktop::notes::read;
 use memry_desktop::notes::service::NotesService;
@@ -96,14 +96,7 @@ fn export_html_perf_report() {
                     .expect("read")
                     .expect("the note");
                 notes
-                    .export_html(
-                        &open,
-                        &note,
-                        export,
-                        &app_data,
-                        &target,
-                        ExportWrite::Replace,
-                    )
+                    .export_html(&open, &note, export, &app_data, &target)
                     .expect("write");
             })
         })

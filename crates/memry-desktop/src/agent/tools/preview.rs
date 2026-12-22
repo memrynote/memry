@@ -17,7 +17,6 @@ mod notes;
 mod projects;
 mod tasks;
 
-use std::path::Path;
 use std::sync::Arc;
 
 use memry_core::api::errors::StorageError;
@@ -30,7 +29,7 @@ use thiserror::Error;
 use self::format::optional_field;
 use super::arg;
 use super::read_notes::{self, folder_of};
-use super::{now_ms, read_inbox, vault_roots};
+use super::{now_ms, read_inbox};
 use crate::agent::mcp::ToolError;
 use crate::agent::runtime::PreviewKind;
 use crate::journal;
@@ -38,7 +37,6 @@ use crate::notes::agent_update::BodyMerge;
 use crate::notes::error::NotesError;
 use crate::notes::read;
 use crate::notes::service::NotesService;
-use crate::registry::VaultRegistry;
 use crate::session::OpenVault;
 use crate::tasks::service::TasksService;
 
@@ -136,7 +134,7 @@ pub enum PreviewError {
     /// The canvas a canvas write's card names, refused as `vault_read_canvas` refuses it.
     #[error(transparent)]
     Canvas(ToolError),
-    /// A file export the write would refuse (`desktop_export::export_request`): its card offers
+    /// A file export the write would refuse (`desktop_export::export_input`): its card offers
     /// nothing to approve.
     #[error("{}", .0.message)]
     Refused(ToolError),
@@ -215,17 +213,13 @@ pub fn preview_canvas_diff(
 }
 
 /// `buildPreviewDiffResponse` for `vault_desktop_write`: the operation, and for a file export the
-/// note and the file it creates, kept out of every vault of `registry` and out of `data_dir` as the
-/// write is.
+/// note being exported.
 pub fn preview_desktop_write(
     open: &OpenVault,
-    registry: &VaultRegistry,
-    data_dir: &Path,
     args: &Value,
 ) -> Result<PreviewDiffResponse, PreviewError> {
     let title_of = |id: &str| Ok(read_note(open, id)?.map(|note| note.title));
-    let roots = vault_roots(&open.path, registry);
-    let preview = desktop::desktop_write(args, &roots, data_dir, title_of)?;
+    let preview = desktop::desktop_write(args, title_of)?;
     Ok(response(preview))
 }
 

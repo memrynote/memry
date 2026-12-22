@@ -247,6 +247,7 @@ impl AccountService {
             self.device.app_version.clone(),
             self.device.name.clone(),
             self.device.platform,
+            None,
         )?;
         link.accept_provider_auth();
         let scan = link.scan(qr_data).await?;

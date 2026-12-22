@@ -428,10 +428,7 @@ pub fn remove(conn: &Connection, note_id: &str) -> Result<bool, StorageError> {
 /// [`remove`] in the caller's transaction.
 pub(crate) fn remove_in(tx: &Connection, note_id: &str) -> Result<bool, StorageError> {
     let removed = tx
-        .execute(
-            "DELETE FROM note_files WHERE note_id = ?1",
-            params![note_id],
-        )
+        .execute("DELETE FROM note_files WHERE note_id = ?1", [note_id])
         .map(|n| n > 0)
         .map_err(failed)?;
     // Clear all file state with the row. A journal day can reuse its id and inherit a stale
@@ -440,6 +437,8 @@ pub(crate) fn remove_in(tx: &Connection, note_id: &str) -> Result<bool, StorageE
     crate::domain::owed_file_aliases::clear(tx, note_id)?;
     crate::domain::note_status::file_debt::clear(tx, note_id)?;
     crate::domain::properties::forget_file_baseline(tx, note_id)?;
+    #[cfg(feature = "markdown")]
+    crate::domain::notes::file_cover::forget(tx, note_id)?;
     write_file_hash(tx, note_id, None)?;
     set_large_file(tx, note_id, false)?;
     marks::forget(tx, note_id)?;

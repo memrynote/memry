@@ -249,11 +249,13 @@ fn a_rebind_drops_the_old_keys_agent_records_and_reads_the_feed_again() {
         store::write_cursor(conn, RECORD_CURSOR_SCOPE, Some("4200"), NOW)?;
         assert!(verifier_differs(conn, "new")?);
         assert!(!verifier_differs(conn, "old")?);
+        assert!(!body_republish::is_pending(conn)?);
 
         rebind_verifier(conn, "new", NOW)?;
 
         check_verifier(conn, "new")?;
         assert!(!verifier_differs(conn, "new")?);
+        assert!(body_republish::is_pending(conn)?);
         let agent = "IN ('agent_conversation', 'agent_message')";
         assert_eq!(
             count(
@@ -295,13 +297,52 @@ fn a_rebind_drops_the_old_keys_agent_records_and_reads_the_feed_again() {
     .expect("rebind");
 }
 
-/// A vault no key has bound has nothing to rebind.
+/// A vault no key has bound has nothing to rebind, and binding it fresh does
+/// not arm key-change republishing or attachment rechecks.
 #[test]
 fn no_stored_verifier_differs_from_nothing() {
     let (db, _dir) = open("agent-rebind-none");
     db.call_blocking(|conn| {
         assert!(!verifier_differs(conn, "any")?);
+        conn.execute_batch(
+            "INSERT INTO notes (id, title, file_type, attachment_references, created_at, modified_at)
+               VALUES ('n-ref', 'With pic', 'markdown', '[\"att-1\"]', 1, 1);",
+        )
+        .map_err(failed)?;
+        check_verifier(conn, "first")?;
+        assert!(!body_republish::is_pending(conn)?);
+        assert!(revival::revived(conn)?.is_empty());
         Ok(())
     })
     .expect("read");
+}
+
+/// Rebinding arms body republishing and marks every live note, file note, and
+/// journal day companion note with attachments for server recheck, skipping
+/// plain notes and deleted notes.
+#[test]
+fn a_rebind_arms_body_republish_and_attachment_recheck_for_live_attached_notes() {
+    let (db, _dir) = open("agent-rebind-republish");
+    db.call_blocking(|conn| {
+        check_verifier(conn, "old")?;
+        conn.execute_batch(
+            "INSERT INTO notes (id, title, file_type, attachment_id, attachment_references, deleted_at, created_at, modified_at)
+               VALUES ('n-ref', 'Ref', 'markdown', NULL, '[\"att-1\"]', NULL, 1, 1),
+                      ('n-file', 'Doc', 'pdf', 'att-pdf', NULL, NULL, 1, 1),
+                      ('j2026-01-05', '2026-01-05', 'markdown', NULL, '[\"att-day\"]', NULL, 1, 1),
+                      ('n-plain', 'Plain', 'markdown', NULL, '[]', NULL, 1, 1),
+                      ('n-deleted', 'Gone', 'markdown', 'att-del', '[\"att-del\"]', 100, 1, 1);",
+        )
+        .map_err(failed)?;
+
+        rebind_verifier(conn, "new", NOW)?;
+
+        assert!(body_republish::is_pending(conn)?);
+        assert_eq!(
+            revival::revived(conn)?,
+            vec!["j2026-01-05", "n-file", "n-ref"]
+        );
+        Ok(())
+    })
+    .expect("rebind");
 }

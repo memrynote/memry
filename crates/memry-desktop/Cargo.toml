@@ -33,9 +33,6 @@ sha2 = { workspace = true }
 # The platform data folder of `paths::default_data_dir`: the crate and version Tauri's path
 # resolver uses, so the command line and the app agree on the app data folder.
 dirs = "7.0.0"
-# The agent's file export compares a target's folders with the vaults by identity (dev/inode,
-# volume serial/file index), not only by path; already in the lockfile at 1.0.6 through walkdir.
-same-file = "1.0.6"
 # `e2e::debug` runs read-only statements on a pooled reader of the core databases.
 rusqlite = { workspace = true }
 hex = { workspace = true }
@@ -209,6 +206,8 @@ memry-desktop = { path = ".", features = ["test-hooks", "import-crash-points"] }
 memry-core = { path = "../memry-core", default-features = false, features = ["test-support"] }
 proptest = "1"
 memry-test-kit = { path = "../memry-test-kit" }
+# `tests/attachments_harness/` checks file identity across paths.
+same-file = "1.0.6"
 tokio = { workspace = true, features = ["net", "io-util", "time", "macros", "rt-multi-thread", "test-util"] }
 tokio-rustls = { version = "0.26", default-features = false, features = ["ring"] }
 # `examples/cert_check.rs` prints the subject and validity of each presented certificate.

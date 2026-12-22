@@ -189,10 +189,7 @@ impl ProgressSink for ForeignProgress {
 
 /// What a first sync did.
 ///
-/// Counts are `u32` because `usize` has no FFI width. **`metadata_corrupt` is
-/// not a failure and must not be hidden**: it is the number of items this
-/// device could not open, and a vault that returns some of them is a vault a
-/// shell should say something about rather than render as complete.
+/// Unopened items are diagnostic counts, not a failed run.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct FirstSyncSummary {
     pub refs_recorded: u32,
