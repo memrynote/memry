@@ -38,6 +38,7 @@ final class MemryAppDelegate: NSObject, UIApplicationDelegate {
         DiagnosticLog.shared.markLaunch(.current())
         CoreDiagnostics.register()
         UNUserNotificationCenter.current().delegate = ReminderNotificationDelegate.shared
+        NotificationCategories.register()
         CalendarBackgroundRefresh.register()
         SemanticBackgroundTask.register()
         TelemetryLaunch.start()

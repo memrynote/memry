@@ -31,6 +31,8 @@ use crate::seams::secure_store::SecureStore;
 use crate::storage::Db;
 use crate::storage::repositories::projectors::settings::SETTINGS_ITEM_ID;
 
+pub(super) mod notifications;
+
 /// Desktop's `reviewReminderTime` default (`INBOX_SETTINGS_DEFAULTS`).
 pub const DEFAULT_REVIEW_TIME: &str = "18:00";
 

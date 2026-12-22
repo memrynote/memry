@@ -248,6 +248,8 @@ pub struct CalendarEventDraft {
     pub is_all_day: bool,
     pub target_calendar_id: Option<String>,
     pub color: Option<String>,
+    #[uniffi(default = None)]
+    pub reminders_json: Option<String>,
 }
 
 /// One optional-and-clearable text key of a patch.
@@ -280,6 +282,7 @@ pub struct CalendarEventChanges {
     pub is_all_day: Option<bool>,
     pub target_calendar_id: CalendarTextChange,
     pub color: CalendarTextChange,
+    pub reminders_json: CalendarTextChange,
 }
 
 /// A project linking an event (`tasksService.listForItem('calendar_event')`).

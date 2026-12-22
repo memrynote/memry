@@ -14,7 +14,7 @@ use crate::domain::calendar_items::series_write::{self, SeriesScope};
 use crate::domain::calendar_items::write::{self, EventPatch, NewEvent};
 
 /// The zones a series write reads wall clocks in: the device's and each series' own.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, uniffi::Record)]
 pub struct SeriesZoneTables {
     pub device: CalendarZone,
     pub named: HashMap<String, CalendarZone>,
@@ -107,10 +107,5 @@ impl VaultCalendar {
         self.write(move |conn, device, now| {
             series_delete::delete_event(conn, &zones.book(), &id, device, now)
         })
-    }
-
-    /// The time zones of live series, for the shell to resolve.
-    pub fn series_timezones(&self) -> Result<Vec<String>, StorageError> {
-        self.db.read_blocking(series_delete::series_timezones)
     }
 }

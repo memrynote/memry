@@ -288,6 +288,7 @@ fn bound_event(calendar: &VaultCalendar) -> String {
             is_all_day: false,
             target_calendar_id: None,
             color: None,
+            reminders_json: None,
         })
         .unwrap();
     let queued_at = calendar.push_queue().unwrap()[0].queued_at;
@@ -331,6 +332,7 @@ async fn a_full_listing_after_a_refusal_keeps_a_pending_local_edit_and_unlisted_
         is_all_day: None,
         target_calendar_id: CalendarTextChange::Keep,
         color: CalendarTextChange::Keep,
+        reminders_json: CalendarTextChange::Keep,
     };
     calendar.update_event(bound.clone(), changes).unwrap();
     // Google refuses the token and lists only `e1`, edited there; the push of the local edit fails.

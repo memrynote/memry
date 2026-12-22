@@ -5,6 +5,14 @@ import MemryCore
 // archive (with Undo), snooze, restore, delete, rename, mark viewed.
 
 extension InboxStore {
+    func forgetReminderNotifications(for item: InboxItemRecord) {
+        guard item.itemType == "reminder",
+              let reminderId = InboxMeta.metadata(item)["reminderId"] as? String,
+              !reminderId.isEmpty
+        else { return }
+        ReminderScheduler.shared.forget(reminderId: reminderId)
+    }
+
     /// Archive with the row leaving at once and an Undo toast (desktop's
     /// `archiveWithAnimation` + undo toast, Paper 17).
     func archive(_ item: InboxItemRecord) async {
@@ -13,6 +21,7 @@ extension InboxStore {
         let archived = await writeRemoving([id], { try $0.archive(id: id) }) != nil
         trackArchived(ok: archived)
         guard archived else { return }
+        forgetReminderNotifications(for: item)
         showToast(InboxCopy.archived(title)) { [weak self] in
             await self?.write { try $0.unarchive(id: id) }
             self?.showToast(InboxCopy.changesUndone)
@@ -20,10 +29,14 @@ extension InboxStore {
     }
 
     func archive(_ ids: [String]) async {
+        let targets = ids.compactMap { item($0) }
         let result = await writeRemoving(ids, { try $0.bulkArchive(ids: ids) })
         trackBulk(.inboxArchived, "archived", processed: result.map { Int($0.processed) })
         guard let result else { return }
         let archived = ids.filter { !result.failedIds.contains($0) }
+        for record in targets where archived.contains(record.id) {
+            forgetReminderNotifications(for: record)
+        }
         showToast(InboxCopy.archivedItems(Int(result.processed))) { [weak self] in
             for id in archived { await self?.write { try $0.unarchive(id: id) } }
             self?.showToast(InboxCopy.changesUndone)
@@ -32,12 +45,14 @@ extension InboxStore {
 
     /// Snoozes captures until `date`; the toast names the time (`toast.snoozed*`).
     func snooze(_ ids: [String], until date: Date) async {
+        let targets = ids.compactMap { item($0) }
         let until = Int64(date.timeIntervalSince1970 * 1000)
         let label = InboxSnoozeFormat.until(date, now: clock())
         if ids.count == 1, let id = ids.first {
             let snoozed = await writeRemoving(ids, { try $0.snooze(id: id, untilMs: until, reason: nil) }) != nil
             trackSnoozed("snoozed", ok: snoozed)
             guard snoozed else { return }
+            targets.forEach { forgetReminderNotifications(for: $0) }
             showToast(InboxCopy.snoozedUntil(label)) { [weak self] in
                 await self?.write { try $0.unsnooze(id: id) }
                 self?.showToast(InboxCopy.changesUndone)
@@ -46,6 +61,9 @@ extension InboxStore {
             let result = await writeRemoving(ids, { try $0.bulkSnooze(ids: ids, untilMs: until, reason: nil) })
             trackBulk(.inboxSnoozed, "snoozed", processed: result.map { Int($0.processed) })
             guard let result else { return }
+            for record in targets where !result.failedIds.contains(record.id) {
+                forgetReminderNotifications(for: record)
+            }
             showToast(InboxCopy.snoozedItemsUntil(Int(result.processed), label))
         }
     }
@@ -66,6 +84,7 @@ extension InboxStore {
     func deletePermanently(_ item: InboxItemRecord) async {
         let id = item.id
         guard await writeRemoving([id], { try $0.deletePermanently(id: id) }) != nil else { return }
+        forgetReminderNotifications(for: item)
         if let directory = vaultDirectory?.appendingPathComponent("attachments/inbox/\(id)", isDirectory: true) {
             try? FileManager.default.removeItem(at: directory)
         }

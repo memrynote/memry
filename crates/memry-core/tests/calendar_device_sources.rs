@@ -403,6 +403,7 @@ fn an_event_on_a_device_calendar_routes_to_its_provider_until_the_calendar_goes(
             is_all_day: false,
             target_calendar_id: Some("cal-work".into()),
             color: None,
+            reminders_json: None,
         })
         .expect("create");
     let route = |db: &Db| {

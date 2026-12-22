@@ -242,6 +242,7 @@ fn new_event_in(open: &OpenVault, title: &str, target: &str) -> String {
             is_all_day: false,
             target_calendar_id: Some(target.to_owned()),
             color: None,
+            reminders_json: None,
         })
         .unwrap()
         .id
@@ -261,6 +262,7 @@ fn retitle(open: &OpenVault, id: &str, title: &str) {
                 is_all_day: None,
                 target_calendar_id: CalendarTextChange::Keep,
                 color: CalendarTextChange::Keep,
+                reminders_json: CalendarTextChange::Keep,
             },
         )
         .unwrap();

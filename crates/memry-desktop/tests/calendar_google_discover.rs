@@ -215,6 +215,7 @@ async fn bound_event(open: &OpenVault) -> String {
                 is_all_day: false,
                 target_calendar_id: None,
                 color: None,
+                reminders_json: None,
             })
             .unwrap();
         let queued_at = writer.push_queue().unwrap()[0].queued_at;

@@ -21,6 +21,7 @@ struct CalendarComposerRequest: Identifiable, Equatable {
 }
 
 struct CalendarComposer: View {
+    @Environment(\.settingsContext) private var settingsContext
     @Bindable var store: CalendarStore
     let request: CalendarComposerRequest
     let close: () -> Void
@@ -131,9 +132,13 @@ struct CalendarComposer: View {
         saving = true
         defer { saving = false }
         let editor = request.editor
+        let defaultReminders = settingsContext?.store.calendarNotifications.defaultEventReminderMinutes.flatMap {
+            CalendarEventRemindersValue.singlePopup(minutes: Int($0)).encodedJson
+        }
         let draft = CalendarEventDraft(
             title: trimmed, description: nil, location: nil, startAt: editor.startIso, endAt: editor.endIso,
-            timezone: TimeZone.current.identifier, isAllDay: request.isAllDay, targetCalendarId: target, color: nil
+            timezone: TimeZone.current.identifier, isAllDay: request.isAllDay, targetCalendarId: target, color: nil,
+            remindersJson: defaultReminders
         )
         if await store.write({ try $0.createEvent(draft: draft) }) != nil {
             CalendarTelemetry.eventCreated()

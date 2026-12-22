@@ -8,6 +8,7 @@ import SwiftUI
 // (goal D3a); device-local rows say so.
 
 struct CalendarSettingsScreen: View {
+    @Environment(\.settingsContext) private var settingsContext
     @Bindable var store: CalendarStore
     @Environment(TasksRouter.self) private var router
     @State private var weekStart = "monday"
@@ -65,6 +66,7 @@ struct CalendarSettingsScreen: View {
             } footer: {
                 Text(CalendarCopy.showNotesFooter)
             }
+            if let settings = settingsContext?.store { CalendarNotificationsSection(store: settings) }
             Section {
                 ForEach(datePropertyNames, id: \.self) { name in
                     Toggle(name, isOn: Binding(
