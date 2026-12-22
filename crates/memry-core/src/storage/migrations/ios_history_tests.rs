@@ -243,6 +243,73 @@ fn an_ios_color_table_does_not_skip_the_target_v56_backfill() {
 }
 
 #[test]
+fn vault_open_refuses_populated_incompatible_overlap_tables_without_writes() {
+    for (ios, version, table, ddl, select) in [
+        (false, 56, "note_opens",
+         "CREATE TABLE Note_Opens (item_type TEXT, item_id TEXT, opened_at INTEGER, PRIMARY KEY(item_type, item_id));
+          INSERT INTO note_opens VALUES ('note', 'keep', 123);",
+         "SELECT item_id FROM note_opens"),
+        (false, 56, "note_previews",
+         "CREATE TABLE note_previews (note_id TEXT, runs TEXT);
+          INSERT INTO note_previews VALUES ('keep', '[]');",
+         "SELECT note_id FROM note_previews"),
+        (false, 55, "item_icon_colors",
+         "CREATE TABLE item_icon_colors (item_type TEXT, item_id TEXT, icon_color TEXT, PRIMARY KEY(item_id));
+          INSERT INTO item_icon_colors VALUES ('note', 'keep', 'orange');",
+         "SELECT item_id FROM item_icon_colors"),
+        (true, 22, "local_settings",
+         "CREATE TABLE local_settings (key TEXT PRIMARY KEY, value TEXT);
+          INSERT INTO local_settings VALUES ('keep', '{}');",
+         "SELECT key FROM local_settings"),
+        (false, 56, "note_previews",
+         "CREATE TABLE note_previews (note_id TEXT PRIMARY KEY, runs TEXT, extra TEXT NOT NULL);
+          INSERT INTO note_previews VALUES ('keep', '[]', 'only this build can write');",
+         "SELECT note_id FROM note_previews"),
+    ] {
+        let (dir, _) = historical_vault(ios, version, false);
+        let path = dir.path().join("data.db");
+        let db = Connection::open(&path).expect("historical file");
+        db.execute_batch(ddl).expect("incompatible populated table");
+        let schema_version = |db: &Connection| -> i64 {
+            db.query_row("PRAGMA schema_version", [], |r| r.get(0)).expect("schema version")
+        };
+        let before = schema_version(&db);
+        drop(db);
+
+        let outcome = open_vault(&dir);
+        let db = Connection::open(path).expect("file after rejected open");
+        assert!(matches!(outcome, Err(StorageError::Migration { what, .. }) if what.contains(table)), "{table}: Vault::open must reject the shape");
+        assert_eq!(user_version(&db).expect("version"), version);
+        assert_eq!(schema_version(&db), before);
+        let original: String = db.query_row(select, [], |r| r.get(0)).expect("original row");
+        assert_eq!(original, "keep");
+    }
+}
+
+#[test]
+fn vault_open_accepts_additive_columns_on_both_histories() {
+    for (ios, version, table) in [(true, 22, "note_opens"), (false, 56, "note_files")] {
+        let (dir, mut kept) = historical_vault(ios, version, false);
+        let db = Connection::open(dir.path().join("data.db")).expect("historical file");
+        db.execute_batch(&format!(
+            "ALTER TABLE {table} ADD COLUMN extra TEXT NOT NULL DEFAULT 'default';
+             UPDATE {table} SET extra = 'kept';"
+        ))
+        .expect("compatible extension");
+        drop(db);
+        kept.push((
+            if ios {
+                "SELECT extra FROM note_opens"
+            } else {
+                "SELECT extra FROM note_files"
+            },
+            "kept",
+        ));
+        open_three_times(&dir, &kept, table);
+    }
+}
+
+#[test]
 fn a_failed_overlap_repair_keeps_the_original_version_and_rows_for_retry() {
     let (dir, kept) = historical_vault(true, 22, false);
     let path = dir.path().join("data.db");

@@ -53,7 +53,7 @@ use std::ops::RangeInclusive;
 
 use rusqlite::{Connection, TransactionBehavior};
 
-use super::{DATA_MIGRATIONS, Migration, user_version};
+use super::{DATA_MIGRATIONS, Migration, latest_version, user_version};
 use crate::api::errors::StorageError;
 
 /// feat/tauri-v2's own migrations in order, each by the table only it creates.
@@ -75,6 +75,37 @@ const OWN_FIRST: u32 = 20;
 const OVERLAP_LAST: u32 = 22;
 const GENERATION_E_LAST: u32 = 48;
 const TAURI_ICON_COLORS: u32 = 56;
+
+// Explicit column lists keep this check independent of column order and additive fields.
+const ADOPTED_TABLES: [(&str, &str, &[&str]); 7] = [
+    (
+        "note_opens",
+        "item_type,item_id,title,opened_at",
+        &["item_type,item_id"],
+    ),
+    ("note_previews", "note_id,runs", &["note_id"]),
+    (
+        "item_icon_colors",
+        "item_type,item_id,icon_color",
+        &["item_type,item_id"],
+    ),
+    (
+        "note_snapshots",
+        "id,note_id,content,title,word_count,content_hash,reason,created_at",
+        &["id"],
+    ),
+    (
+        "recovery_log",
+        "quarantine_name,completed_at,rows_copied,rows_rejected,detail",
+        &["quarantine_name"],
+    ),
+    ("local_settings", "key,value,updated_at", &["key"]),
+    (
+        "note_files",
+        "note_id,path,file_type,mime_type,file_size,content_hash,local_only,indexed_at",
+        &["note_id", "path"],
+    ),
+];
 
 /// Generations C, D and E, oldest first: the main migration whose number each one gave
 /// `OWN_TABLES[0]`, and the table only that migration creates. Such a file never ran that
@@ -121,10 +152,11 @@ impl Generation {
 /// The missed migrations and any counter change commit in one transaction. Recheck the schema
 /// and counter under the write lock so a second opener sees either the old or repaired file.
 pub(super) fn renumber(conn: &mut Connection) -> Result<(), StorageError> {
-    if move_of(conn, user_version(conn)?)?.is_none() {
+    let version = user_version(conn)?;
+    let needs_adoption = |version| version < latest_version(DATA_MIGRATIONS);
+    if !needs_adoption(version) && move_of(conn, version)?.is_none() {
         return Ok(());
     }
-    let version = user_version(conn)?;
     let fail = |err: rusqlite::Error| StorageError::Migration {
         version,
         what: format!("reconciling data.db at {version}: {err}"),
@@ -133,6 +165,9 @@ pub(super) fn renumber(conn: &mut Connection) -> Result<(), StorageError> {
         .transaction_with_behavior(TransactionBehavior::Immediate)
         .map_err(fail)?;
     let version = user_version(&tx)?;
+    if needs_adoption(version) {
+        validate_adopted_tables(&tx, version)?;
+    }
     let Some((shift, missed_versions)) = move_of(&tx, version)? else {
         return Ok(());
     };
@@ -152,6 +187,42 @@ pub(super) fn renumber(conn: &mut Connection) -> Result<(), StorageError> {
             .map_err(fail)?;
     }
     tx.commit().map_err(fail)
+}
+
+/// Compile, but do not execute, writes through the shipped columns and conflict keys.
+/// The reconciliation lock covers these checks and any replay. Unlike a schema-text
+/// comparison, SQLite accepts either a primary key or an equivalent unique index.
+fn validate_adopted_tables(conn: &Connection, version: u32) -> Result<(), StorageError> {
+    for (table, columns, keys) in ADOPTED_TABLES {
+        if !has_object(conn, table)? {
+            continue;
+        }
+        let incompatible = |detail: &str| StorageError::Migration {
+            version,
+            what: format!("incompatible data.db table {table}: {detail}"),
+        };
+        for key in keys {
+            let sql = format!(
+                "INSERT INTO {table} ({columns}) SELECT {columns} FROM {table} WHERE 0
+                 ON CONFLICT ({key}) DO NOTHING"
+            );
+            conn.prepare(&sql)
+                .map_err(|err| incompatible(&err.to_string()))?;
+        }
+        let required_extra: bool = conn
+            .query_row(
+                "SELECT EXISTS (SELECT 1 FROM pragma_table_xinfo(?1)
+                  WHERE hidden = 0 AND \"notnull\" != 0 AND dflt_value IS NULL
+                    AND instr(',' || ?2 || ',', ',' || lower(name) || ',') = 0)",
+                [table, columns],
+                |row| row.get(0),
+            )
+            .map_err(|err| incompatible(&err.to_string()))?;
+        if required_extra {
+            return Err(incompatible("an extra column requires an explicit value"));
+        }
+    }
+    Ok(())
 }
 
 /// The additive migrations one history took for the other branch's steps.
@@ -294,7 +365,7 @@ fn created_objects(sql: &str) -> Vec<&str> {
 
 fn has_object(conn: &Connection, name: &str) -> Result<bool, StorageError> {
     conn.query_row(
-        "SELECT EXISTS (SELECT 1 FROM sqlite_schema WHERE name = ?1)",
+        "SELECT EXISTS (SELECT 1 FROM sqlite_schema WHERE name = ?1 COLLATE NOCASE)",
         [name],
         |row| row.get(0),
     )
