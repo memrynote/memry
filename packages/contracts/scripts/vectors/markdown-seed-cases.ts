@@ -657,6 +657,16 @@ export const MARKDOWN_SEED_CASES: ReadonlyArray<{ name: string; markdown: string
       pins: 'row zero is a body row after a blank header; legacy string colours survive and coordinates use JavaScript Number and the first two parts'
     },
     {
+      name: 'table sidecars: stale unsupported colours do not hide the table',
+      markdown: [
+        '<!-- table-colors:{"9:0":{"colspan":2},"0:9":{"backgroundColor":42},"bad:0":{"textColor":5},"0:0":{"textColor":"red"}} -->',
+        '| Header |',
+        '| --- |',
+        '| Body |'
+      ].join('\n'),
+      pins: 'an absent row, absent column, or unreadable coordinate cannot invalidate a colour on an existing header cell'
+    },
+    {
       name: 'table sidecars: consumed on a non-table block',
       markdown: [
         '<!-- table-layout:{"columnWidths":[123]} -->',

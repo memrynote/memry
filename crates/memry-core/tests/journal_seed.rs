@@ -234,7 +234,7 @@ fn a_new_day_replays_template_table_sidecars_from_the_durable_body() {
                     "name": "Table",
                     "content": concat!(
                         "<!-- table-layout:{\"columnWidths\":[120.5,null]} -->\n",
-                        "<!-- table-colors:{\"0:0\":{\"textColor\":\"red\"},\"1:1\":{\"backgroundColor\":\"blue\"}} -->\n",
+                        "<!-- table-colors:{\"0:0\":{\"textColor\":\"red\"},\"1:1\":{\"backgroundColor\":\"blue\"},\"9:0\":{\"colspan\":2}} -->\n",
                         "<!-- table-align:{\"1:1\":\"right\"} -->\n",
                         "| Name | Task |\n| --- | --- |\n| {{date}} | Plan |"
                     )

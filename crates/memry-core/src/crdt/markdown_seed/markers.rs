@@ -8,7 +8,7 @@ use std::borrow::Cow;
 use crate::domain::journal_rules::js_trim;
 
 use super::block_starts::{Above, opens_block};
-use super::blocks::parse_chunk;
+use super::blocks::parse_chunk_with_table_sidecars;
 use super::claims::{Claim, callout_at, math_at, quote_at};
 use super::comment_nodes::source_lines;
 use super::comments::encode;
@@ -24,10 +24,9 @@ enum Sidecar {
 }
 
 impl Sidecar {
-    fn apply(self, block: &mut SeedBlock) {
-        match self {
-            Self::Block(style) => block.style.merge(style),
-            Self::Table(patch) => patch.apply(&mut block.kind),
+    fn apply_block_style(self, block: &mut SeedBlock) {
+        if let Self::Block(style) = self {
+            block.style.merge(style);
         }
     }
 }
@@ -92,7 +91,7 @@ pub(super) fn parse_content(
                         pending.clear();
                     }
                     for (_, patch) in pending.drain(..) {
-                        patch.apply(&mut block);
+                        patch.apply_block_style(&mut block);
                     }
                     out.push(block);
                     for consumed in &lines[index + 1..end] {
@@ -148,13 +147,13 @@ fn flush<'a>(
     } else {
         &chunk
     };
-    let first_is_literal = parse_buffer(chunk, out, fallbacks);
+    let first_is_literal = parse_buffer(chunk, out, fallbacks, pending);
     buffer.clear();
     if first_is_literal {
         keep_pending_literal(out, fallbacks, start, pending);
     } else if let Some(first) = out.get_mut(start) {
         for (_, patch) in pending.drain(..) {
-            patch.apply(first);
+            patch.apply_block_style(first);
         }
     } else {
         pending.clear();
@@ -183,9 +182,22 @@ fn keep_pending_literal(
 /// One unclaimed buffer: the parser's blocks, with each image that is a marker
 /// line made that block. One whose address this port cannot decide keeps the
 /// buffer's lines as literal text.
-fn parse_buffer(chunk: &str, out: &mut Vec<SeedBlock>, fallbacks: &mut Vec<SeedFallback>) -> bool {
+fn parse_buffer(
+    chunk: &str,
+    out: &mut Vec<SeedBlock>,
+    fallbacks: &mut Vec<SeedFallback>,
+    pending: &[(&str, Sidecar)],
+) -> bool {
+    let table_sidecars: Vec<_> = pending
+        .iter()
+        .filter_map(|(_, sidecar)| match sidecar {
+            Sidecar::Table(table) => Some(table),
+            Sidecar::Block(_) => None,
+        })
+        .collect();
     let (mut blocks, mut found) = (Vec::new(), Vec::new());
-    let first_is_literal = parse_chunk(chunk, &mut blocks, &mut found);
+    let first_is_literal =
+        parse_chunk_with_table_sidecars(chunk, &mut blocks, &mut found, &table_sidecars);
     match with_marker_images(&mut blocks) {
         Ok(()) => {
             out.append(&mut blocks);

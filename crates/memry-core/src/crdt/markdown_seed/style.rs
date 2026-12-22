@@ -29,10 +29,10 @@ impl SeedStyle {
         if !json.starts_with('{') || json.find('}') != Some(json.len() - 1) {
             return None;
         }
-        Self::from_colors(serde_json::from_str(json).ok()?)
+        Self::from_colors(&serde_json::from_str(json).ok()?)
     }
 
-    pub(super) fn from_colors(colors: Map<String, Value>) -> Option<Self> {
+    pub(super) fn from_colors(colors: &Map<String, Value>) -> Option<Self> {
         let mut style = Self::default();
         // Unknown keys or non-string props are not safe to consume as styles.
         for (key, value) in colors {
@@ -40,8 +40,8 @@ impl SeedStyle {
                 return None;
             };
             match key.as_str() {
-                "textColor" => style.text_color = Some(value),
-                "backgroundColor" => style.background_color = Some(value),
+                "textColor" => style.text_color = Some(value.clone()),
+                "backgroundColor" => style.background_color = Some(value.clone()),
                 _ => return None,
             }
         }

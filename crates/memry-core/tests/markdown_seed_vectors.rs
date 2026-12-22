@@ -262,6 +262,10 @@ fn unsupported_block_marker_inputs_keep_their_text() {
         let document = fresh("unsupported marker");
         seed_document(&document, &format!("{marker}\n{content}")).expect("seed");
         let blocks = extract_blocks(&document).expect("blocks");
+        assert!(
+            blocks.iter().all(|block| block.kind == "paragraph"),
+            "{blocks:?}"
+        );
         for line in std::iter::once(marker).chain(content.lines()) {
             assert!(
                 blocks

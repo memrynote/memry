@@ -9,7 +9,7 @@
     "authoredBy": "desktop's markdownToYFragment path: LF line endings, maskHtmlComments, parseNoteMarkdown (editor-schema note-markdown) with parseMarkdownToBlocksRepaired on desktop's server schema, normalizeLinkMentions then normalizeDateMentions, blocksToYXmlFragment",
     "provenAgainst": "apps/desktop/src/main/sync/markdown-seed-vectors.test.ts",
     "blockIds": "removed from every blockContainer line: BlockNote mints them at random",
-    "caseCount": 250
+    "caseCount": 251
   },
   "cases": [
     {
@@ -1505,6 +1505,12 @@
       "pins": "row zero is a body row after a blank header; legacy string colours survive and coordinates use JavaScript Number and the first two parts",
       "markdown": "<!-- table-colors:{\"0:0\":{\"backgroundColor\":\"pink\"},\"0:1\":null,\" :0x0:ignored\":{\"textColor\":\"#173456\"},\"0e0:+1\":{\"textColor\":\"rgb(10, 20, 30)\"},\"-1:0\":{\"textColor\":\"red\"}} -->\n<!-- table-align:{\":0b1:ignored\":\"center\",\"0:0.5\":\"right\"} -->\n| | |\n| --- | --- |\n| First | Second |",
       "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element table textColor=\"default\"\n3 element tableRow\n4 element tableCell backgroundColor=\"pink\" colspan=1 rowspan=1 textAlignment=\"left\" textColor=\"#173456\"\n5 element tableParagraph\n6 text \"First\"\n4 element tableCell backgroundColor=\"default\" colspan=1 rowspan=1 textAlignment=\"center\" textColor=\"rgb(10, 20, 30)\"\n5 element tableParagraph\n6 text \"Second\""
+    },
+    {
+      "name": "table sidecars: stale unsupported colours do not hide the table",
+      "pins": "an absent row, absent column, or unreadable coordinate cannot invalidate a colour on an existing header cell",
+      "markdown": "<!-- table-colors:{\"9:0\":{\"colspan\":2},\"0:9\":{\"backgroundColor\":42},\"bad:0\":{\"textColor\":5},\"0:0\":{\"textColor\":\"red\"}} -->\n| Header |\n| --- |\n| Body |",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element table textColor=\"default\"\n3 element tableRow\n4 element tableHeader backgroundColor=\"default\" colspan=1 rowspan=1 textAlignment=\"left\" textColor=\"red\"\n5 element tableParagraph\n6 text \"Header\"\n3 element tableRow\n4 element tableCell backgroundColor=\"default\" colspan=1 rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"Body\""
     },
     {
       "name": "table sidecars: consumed on a non-table block",

@@ -289,10 +289,11 @@ and omitted slots retain earlier widths; extra slots do not create columns. The
 pipe table still determines its headers: a blank header is omitted, so the first
 body row is row zero. `table-colors` and `table-align` use zero-based cell keys;
 Electron coerces the first two colon-separated fields to numbers. Patches apply in
-source order, skip missing cells, and cannot cross a non-table block. Legacy CSS
-colour strings are retained verbatim. If a colour patch carries non-string
-colour values or other cell props, such as `colspan`, the Rust seed keeps its
-source as literal text rather than dropping it. Link-card markers are not covered.
+source order and cannot cross a non-table block. The Rust seed skips missing
+cells before checking their colour props. Legacy CSS colour strings are retained
+verbatim. If a patch on an existing cell carries non-string colour values or
+other props, such as `colspan`, the seed keeps the marker and table source as
+literal text. Link-card markers are not covered.
 
 ### `markdown-convert/`
 

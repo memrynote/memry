@@ -2,12 +2,17 @@ use serde_json::{Map, Number, Value};
 
 use crate::domain::journal_rules::js_trim;
 
-use super::SeedKind;
 use super::style::SeedStyle;
+use super::{SeedKind, Unsupported};
 
 pub(super) enum TablePatch {
     Widths(Vec<Option<Number>>),
-    Cells(Vec<(usize, usize, SeedStyle)>),
+    Cells(Vec<(usize, usize, CellPatch)>),
+}
+
+pub(super) enum CellPatch {
+    Colors(Value),
+    Alignment(SeedStyle),
 }
 
 impl TablePatch {
@@ -43,58 +48,68 @@ impl TablePatch {
                     .collect::<Option<_>>()
                     .map(Self::Widths)
             }
-            "table-colors" => cell_patches(fields, |value| match value {
-                // Spreading a non-object adds no declared cell props.
-                Value::Object(colors) => SeedStyle::from_colors(colors),
-                _ => Some(SeedStyle::default()),
+            "table-colors" => cell_patches(fields, |value| Some(CellPatch::Colors(value))),
+            "table-align" => cell_patches(fields, |value| {
+                SeedStyle::alignment(value.as_str()?).map(CellPatch::Alignment)
             }),
-            "table-align" => cell_patches(fields, |value| SeedStyle::alignment(value.as_str()?)),
             _ => None,
         }
     }
 
-    pub(super) fn apply(self, kind: &mut SeedKind) {
+    pub(super) fn apply(&self, kind: &mut SeedKind) -> Result<(), Unsupported> {
         let SeedKind::Table {
             rows,
             column_widths,
         } = kind
         else {
-            return;
+            return Ok(());
         };
         match self {
-            Self::Widths(mut widths) => {
-                widths.truncate(rows.first().map_or(0, |row| row.cells.len()));
-                column_widths.resize_with(column_widths.len().max(widths.len()), || None);
-                for (current, stored) in column_widths.iter_mut().zip(widths) {
+            Self::Widths(widths) => {
+                let columns = widths
+                    .len()
+                    .min(rows.first().map_or(0, |row| row.cells.len()));
+                column_widths.resize_with(column_widths.len().max(columns), || None);
+                for (current, stored) in column_widths.iter_mut().zip(&widths[..columns]) {
                     if stored.is_some() {
-                        *current = stored;
+                        current.clone_from(stored);
                     }
                 }
             }
             Self::Cells(patches) => {
-                for (row, col, style) in patches {
-                    if let Some(cell) = rows.get_mut(row).and_then(|row| row.cells.get_mut(col)) {
-                        cell.style.merge(style);
-                    }
+                for (row, col, patch) in patches {
+                    let Some(cell) = rows.get_mut(*row).and_then(|row| row.cells.get_mut(*col))
+                    else {
+                        continue;
+                    };
+                    let style = match patch {
+                        CellPatch::Colors(Value::Object(colors)) => SeedStyle::from_colors(colors)
+                            .ok_or(Unsupported("table colour props"))?,
+                        // Spreading a non-object adds no declared cell props.
+                        CellPatch::Colors(_) => continue,
+                        CellPatch::Alignment(style) => style.clone(),
+                    };
+                    cell.style.merge(style);
                 }
             }
         }
+        Ok(())
     }
 }
 
 fn cell_patches(
     fields: Map<String, Value>,
-    parse_style: impl Fn(Value) -> Option<SeedStyle>,
+    parse_patch: impl Fn(Value) -> Option<CellPatch>,
 ) -> Option<TablePatch> {
     let mut patches = Vec::new();
     for (key, value) in fields {
-        let style = parse_style(value)?;
+        let patch = parse_patch(value)?;
         let mut parts = key.split(':');
         if let (Some(row), Some(col)) = (
             parts.next().and_then(cell_index),
             parts.next().and_then(cell_index),
         ) {
-            patches.push((row, col, style));
+            patches.push((row, col, patch));
         }
     }
     Some(TablePatch::Cells(patches))
