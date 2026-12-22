@@ -64,6 +64,7 @@ struct TasksScopeSidebar: View {
                 }
             }
         }
+        .pullToQuickOpen()
         .listStyle(.sidebar)
         .navigationTitle(VaultTab.tasks.title)
         .accessibilityIdentifier("tasks.sidebar")

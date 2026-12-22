@@ -225,12 +225,15 @@ struct BookmarkListView: View {
                 } description: {
                     Text("Bookmarks you make on your other devices show here.")
                 }
+                .pullToQuickOpenOnSurface()
             } else if filtered.isEmpty {
                 ContentUnavailableView.search(text: query)
+                    .pullToQuickOpenOnSurface()
             } else {
                 List {
                     ForEach(filtered, id: \.id) { BookmarkRow(bookmark: $0) }
                 }
+                .pullToQuickOpen()
                 .listStyle(.plain)
                 .scrollContentBackground(.hidden)
                 .environment(\.defaultMinListRowHeight, Tokens.Size.minimumHitArea)

@@ -37,6 +37,7 @@ struct DayPanelRail: View {
             }
             .padding(Tokens.Space.medium)
         }
+        .pullToQuickOpen()
         .dayPanelColumn()
     }
 

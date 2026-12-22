@@ -46,7 +46,7 @@ struct GlobalSearchRoutesTests {
             // An earlier hit's query its page never took.
             finds.open(.note("n1"), query: "router")
 
-            routes(trail, finds: finds).reopen(SearchRecent(result: recent, query: "rent", visitedAt: 1))
+            routes(trail, finds: finds).reopen(QuickOpenRecent(result: recent, query: "rent", stamp: 1))
 
             #expect(trail.steps == ["record \(recent.id) rent", "dismiss", opened])
             #expect(finds.pending == nil, "\(recent.kind) left a query waiting")

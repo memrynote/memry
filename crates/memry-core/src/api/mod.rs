@@ -50,6 +50,7 @@ pub mod large_notes;
 pub mod linking;
 pub mod linking_approver;
 pub mod note_files;
+pub mod note_opens;
 pub mod note_positions;
 pub mod note_task_commands;
 pub mod notes;

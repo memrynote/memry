@@ -50,6 +50,7 @@ struct InboxDetailView: View {
                     .padding(.horizontal, InboxLayout.edge)
                     .padding(.bottom, Tokens.Space.screenBlock * 3)
                 }
+                .pullToQuickOpen()
                 .scrollDismissesKeyboard(.interactively)
                 .safeAreaInset(edge: .bottom) { bottomBar(item) }
             } else if loaded {

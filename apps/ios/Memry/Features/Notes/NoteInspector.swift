@@ -98,6 +98,7 @@ struct NoteInspectorRail: View {
             }
             .padding(Tokens.Space.medium)
         }
+        .pullToQuickOpen()
         .frame(width: Tokens.Size.rail)
         .background(Tokens.Canvas.background.color)
         .overlay(alignment: .leading) {

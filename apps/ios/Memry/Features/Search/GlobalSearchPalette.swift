@@ -1,18 +1,15 @@
 import MemryCore
 import SwiftUI
 
-// #4426 (D3, `DESIGN.md` › Tablet › Search): at regular width the global
-// search is a palette about 600pt wide near the top of the window, as on
-// desktop (`command-palette.tsx`), not a sheet. Only the chrome differs: the
-// results, recents, filters and routes are `GlobalSearchSheet`'s.
+// Quick Open uses the palette at both widths. Results, recents and routes
+// belong to GlobalSearchSheet.
 //
 // **Keyboard.** The field keeps focus. ↓ and ↑ move the highlighted row,
 // Return opens it, and Esc (`⌘.` on the simulator) closes the palette. A
 // new result list highlights its first row, so Return alone opens the best
 // hit.
 
-/// How the global search is shown: today's sheet at compact width, the
-/// palette at regular width.
+/// How the command palette is shown at compact and regular widths.
 enum SearchPresentation {
     case sheet, palette
 }
@@ -65,7 +62,6 @@ private struct SearchRowHighlight: ViewModifier {
 struct SearchPaletteFrame<Results: View>: View {
     @Binding var query: String
     var isFocused: FocusState<Bool>.Binding
-    @Binding var scope: SearchScope
     let model: VaultSearchViewModel?
     let move: (Int) -> Void
     let submit: () -> Void
@@ -73,22 +69,30 @@ struct SearchPaletteFrame<Results: View>: View {
     @ViewBuilder let results: () -> Results
 
     var body: some View {
-        PaletteFrame(prefix: "search", close: close) { windowHeight in
+        PaletteFrame(prefix: "search", close: close, nearTop: true) { windowHeight in
             PaletteField(
                 prefix: "search", prompt: GlobalSearchCopy.prompt, submitLabel: .search,
-                query: $query, isFocused: isFocused, move: move, submit: submit, close: close
+                query: $query, isFocused: isFocused, move: move, submit: submit, close: close,
+                style: .quickOpen
             ) {
+                if !query.isEmpty {
+                    Button {
+                        query = ""
+                        isFocused.wrappedValue = true
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .frame(width: Tokens.Size.minimumHitArea, height: Tokens.Size.minimumHitArea)
+                            .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Clear query")
+                    .accessibilityIdentifier("search.clear")
+                }
                 if let model {
                     SearchFilterMenu(filters: model.filters, apply: model.apply)
                         .labelStyle(.iconOnly)
                 }
             }
-            Picker(GlobalSearchCopy.scope, selection: $scope) {
-                ForEach(SearchScope.allCases, id: \.self) { Text($0.title).tag($0) }
-            }
-            .pickerStyle(.segmented)
-            .padding(.horizontal, Tokens.Space.inset)
-            .padding(.bottom, Tokens.Space.small)
             Divider()
             results()
                 .scrollContentBackground(.hidden)
@@ -104,6 +108,7 @@ struct PaletteFrame<Panel: View>: View {
     /// Names the panel for accessibility: `<prefix>.palette`.
     let prefix: String
     let close: () -> Void
+    var nearTop = false
     /// The panel's rows, given the window's height to cap a list by.
     @ViewBuilder let panel: (CGFloat) -> Panel
 
@@ -120,7 +125,7 @@ struct PaletteFrame<Panel: View>: View {
                 VStack(spacing: 0) {
                     panel(proxy.size.height)
                 }
-                .frame(width: min(Tokens.Size.palette, proxy.size.width - 2 * Tokens.Space.inset))
+                .frame(width: max(0, min(Tokens.Size.palette, proxy.size.width - 2 * Tokens.Space.inset)))
                 .background(Tokens.Canvas.background.color)
                 .clipShape(.rect(cornerRadius: Tokens.Radius.card))
                 .overlay {
@@ -128,7 +133,7 @@ struct PaletteFrame<Panel: View>: View {
                         .strokeBorder(Tokens.Line.border.color, lineWidth: Tokens.Size.hairline)
                 }
                 .shadow(color: .black.opacity(0.2), radius: 24, y: 8)
-                .padding(.top, proxy.size.height * 0.14)
+                .padding(.top, nearTop ? Tokens.Space.medium : proxy.size.height * 0.14)
                 .accessibilityElement(children: .contain)
                 .accessibilityAddTraits(.isModal)
                 .accessibilityAction(.escape, close)
@@ -148,6 +153,8 @@ enum PaletteFrameHeight {
 /// A palette's field. It keeps focus: ↓ and ↑ move the highlighted row,
 /// Return runs it, and Esc (`⌘.` on the simulator) closes.
 struct PaletteField<Accessory: View>: View {
+    enum Style { case standard, quickOpen }
+
     /// Names the field `<prefix>.palette.field` and its close button
     /// `<prefix>.close`.
     let prefix: String
@@ -158,14 +165,18 @@ struct PaletteField<Accessory: View>: View {
     let move: (Int) -> Void
     let submit: () -> Void
     let close: () -> Void
+    var style: Style = .standard
     @ViewBuilder var accessory: () -> Accessory
 
     var body: some View {
         HStack(spacing: Tokens.Space.medium) {
-            Image(systemName: "magnifyingglass")
-                .foregroundStyle(Tokens.Text.tertiary.color)
-                .accessibilityHidden(true)
-            TextField(prompt, text: $query)
+            chrome {
+                Image(systemName: "magnifyingglass")
+                    .foregroundStyle(Tokens.Text.tertiary.color)
+                    .accessibilityHidden(true)
+            }
+            TextField(prompt, text: $query, prompt: style == .quickOpen
+                ? Text(prompt).foregroundColor(Tokens.Text.secondary.color) : nil)
                 .textFieldStyle(.plain)
                 .font(Tokens.Typography.body.font)
                 .autocorrectionDisabled()
@@ -176,13 +187,26 @@ struct PaletteField<Accessory: View>: View {
                 .onKeyPress(.upArrow) { move(-1); return .handled }
                 .onKeyPress(.return) { submit(); return .handled }
                 .accessibilityIdentifier("\(prefix).palette.field")
-            accessory()
-            Button(role: .close, action: close)
-                .labelStyle(.iconOnly)
-                .keyboardShortcut(.cancelAction)
-                .accessibilityIdentifier("\(prefix).close")
+            chrome(accessory)
+            chrome {
+                Button(role: .close, action: close)
+                    .labelStyle(.iconOnly)
+                    .frame(minWidth: closeHitArea, minHeight: closeHitArea)
+                    .keyboardShortcut(.cancelAction)
+                    .accessibilityIdentifier("\(prefix).close")
+            }
         }
         .padding(.horizontal, Tokens.Space.inset)
         .frame(minHeight: Tokens.Size.minimumHitArea + Tokens.Space.medium)
+    }
+
+    private var closeHitArea: CGFloat? { style == .quickOpen ? Tokens.Size.minimumHitArea : nil }
+
+    @ViewBuilder private func chrome<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+        if style == .quickOpen {
+            content().dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+        } else {
+            content()
+        }
     }
 }

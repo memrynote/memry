@@ -327,7 +327,7 @@ struct NoteReadView: View {
             .padding(.horizontal, Tokens.Space.screenInline)
             .padding(.vertical, Tokens.Space.screenBlock)
         }
-        .restoresScroll(scrollKey)
+        .modifier(NoteQuickOpen(read: model, scrollKey: scrollKey))
         .environment(\.appLifecycle, editorModel.notifications)
         .accessibilityIdentifier("note.read")
         .modifier(NotePageDrop(session: editorModel.session))

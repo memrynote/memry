@@ -59,7 +59,7 @@ struct InboxListBody<Header: View>: View {
         .environment(\.defaultMinListRowHeight, Tokens.Size.minimumHitArea)
         .scrollContentBackground(.hidden)
         .background(Tokens.Canvas.background.color)
-        .refreshable { await store.sync() }
+        .pullToQuickOpen()
         .onScrollGeometryChange(for: Bool.self) { geometry in
             geometry.contentOffset.y + geometry.contentInsets.top > Tokens.Size.minimumHitArea
         } action: { _, collapsed in

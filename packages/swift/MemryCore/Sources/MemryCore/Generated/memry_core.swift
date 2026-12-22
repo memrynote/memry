@@ -6006,6 +6006,155 @@ public func FfiConverterTypeLifecycleObserver_lower(_ value: LifecycleObserver) 
 
 
 /**
+ * Opened notes over one opened vault. Reads only `data.db`.
+ */
+public protocol NoteOpensProtocol: AnyObject, Sendable {
+    
+    /**
+     * The opened items still live, newest first, at most thirty, shaped as
+     * search results; the most recently modified notes while there are none.
+     */
+    func list() throws  -> [NoteOpen]
+    
+    /**
+     * Records that the note or journal day `id` was opened.
+     */
+    func record(id: String, title: String) throws 
+    
+}
+/**
+ * Opened notes over one opened vault. Reads only `data.db`.
+ */
+open class NoteOpens: NoteOpensProtocol, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_memry_core_fn_clone_noteopens(self.handle, $0) }
+    }
+    // No primary constructor declared for this class.
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        try! rustCall { uniffi_memry_core_fn_free_noteopens(handle, $0) }
+    }
+
+    
+
+    
+    /**
+     * The opened items still live, newest first, at most thirty, shaped as
+     * search results; the most recently modified notes while there are none.
+     */
+open func list()throws  -> [NoteOpen]  {
+    return try  FfiConverterSequenceTypeNoteOpen.lift(try rustCallWithError(FfiConverterTypeStorageError_lift) {
+        uniffiCallStatus in
+    uniffi_memry_core_fn_method_noteopens_list(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Records that the note or journal day `id` was opened.
+     */
+open func record(id: String, title: String)throws   {try rustCallWithError(FfiConverterTypeStorageError_lift) {
+        uniffiCallStatus in
+    uniffi_memry_core_fn_method_noteopens_record(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),
+        FfiConverterString.lower(title),uniffiCallStatus
+    )
+}
+}
+    
+
+    
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeNoteOpens: FfiConverter {
+    typealias FfiType = UInt64
+    typealias SwiftType = NoteOpens
+
+    public static func lift(_ handle: UInt64) throws -> NoteOpens {
+        return NoteOpens(unsafeFromHandle: handle)
+    }
+
+    public static func lower(_ value: NoteOpens) -> UInt64 {
+        return value.uniffiCloneHandle()
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> NoteOpens {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: NoteOpens, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeNoteOpens_lift(_ handle: UInt64) throws -> NoteOpens {
+    return try FfiConverterTypeNoteOpens.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeNoteOpens_lower(_ value: NoteOpens) -> UInt64 {
+    return FfiConverterTypeNoteOpens.lower(value)
+}
+
+
+
+
+
+
+/**
  * The read-only content surface over one opened vault.
  *
  * Every method **blocks** (spec-defect 90). Nothing here touches the network,
@@ -13615,6 +13764,11 @@ public protocol VaultProtocol: AnyObject, Sendable {
     func journal(store: SecureStore) throws  -> Journal
     
     /**
+     * Notes and journal days opened on this device, for iOS Quick Open.
+     */
+    func noteOpens()  -> NoteOpens
+    
+    /**
      * The note and folder reads over **this** vault's database.
      *
      * A clone of the same handle, not a second connection: see the module doc.
@@ -13855,6 +14009,18 @@ open func journal(store: SecureStore)throws  -> Journal  {
     uniffi_memry_core_fn_method_vault_journal(
             self.uniffiCloneHandle(),
         FfiConverterTypeSecureStore_lower(store),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Notes and journal days opened on this device, for iOS Quick Open.
+     */
+open func noteOpens() -> NoteOpens  {
+    return try!  FfiConverterTypeNoteOpens_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_memry_core_fn_method_vault_note_opens(
+            self.uniffiCloneHandle(),uniffiCallStatus
     )
 })
 }
@@ -24866,6 +25032,64 @@ public func FfiConverterTypeNoteMetadata_lift(_ buf: RustBuffer) throws -> NoteM
 #endif
 public func FfiConverterTypeNoteMetadata_lower(_ value: NoteMetadata) -> RustBuffer {
     return FfiConverterTypeNoteMetadata.lower(value)
+}
+
+
+/**
+ * One listed item and when it was opened (last modified, for the
+ * fallback), in epoch milliseconds.
+ */
+public struct NoteOpen: Equatable, Hashable {
+    public var result: SearchResult
+    public var openedAt: Int64
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(result: SearchResult, openedAt: Int64) {
+        self.result = result
+        self.openedAt = openedAt
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension NoteOpen: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeNoteOpen: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> NoteOpen {
+        return
+            try NoteOpen(
+                result: FfiConverterTypeSearchResult.read(from: &buf), 
+                openedAt: FfiConverterInt64.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: NoteOpen, into buf: inout [UInt8]) {
+        FfiConverterTypeSearchResult.write(value.result, into: &buf)
+        FfiConverterInt64.write(value.openedAt, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeNoteOpen_lift(_ buf: RustBuffer) throws -> NoteOpen {
+    return try FfiConverterTypeNoteOpen.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeNoteOpen_lower(_ value: NoteOpen) -> RustBuffer {
+    return FfiConverterTypeNoteOpen.lower(value)
 }
 
 
@@ -40866,6 +41090,31 @@ fileprivate struct FfiConverterSequenceTypeLinkedTask: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeNoteOpen: FfiConverterRustBuffer {
+    typealias SwiftType = [NoteOpen]
+
+    public static func write(_ value: [NoteOpen], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeNoteOpen.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [NoteOpen] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [NoteOpen]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeNoteOpen.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeNoteProperty: FfiConverterRustBuffer {
     typealias SwiftType = [NoteProperty]
 
@@ -43419,6 +43668,12 @@ private let initializationResult: InitializationResult = {
     if (uniffi_memry_core_checksum_method_deviceapprover_status() != 32607) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_memry_core_checksum_method_noteopens_list() != 7066) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_memry_core_checksum_method_noteopens_record() != 4004) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_memry_core_checksum_method_notes_large_notes() != 38325) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -44101,6 +44356,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_memry_core_checksum_method_vault_journal() != 1981) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_memry_core_checksum_method_vault_note_opens() != 14245) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_memry_core_checksum_method_vault_notes() != 15357) {

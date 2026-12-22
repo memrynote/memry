@@ -130,10 +130,7 @@ struct ProjectHubView: View {
         .sheet(item: $editing) { target in
             ProjectEditorSheet(store: store, projectId: target.projectId) { dismiss() }
         }
-        .refreshable {
-            await store.sync()
-            await reload()
-        }
+        .pullToQuickOpen()
     }
 
     @ToolbarContentBuilder
