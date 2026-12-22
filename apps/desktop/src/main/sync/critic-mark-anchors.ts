@@ -71,13 +71,13 @@ export function anchorCriticMarks(
       }
       return []
     }
-    if (!previous) return mark
-    const copy = fileCopy(previous, mark)
-    const old = copy ?? uniqueSuggestion(previous.marks, marks, mark)
+    const copy = previous && fileCopy(previous, mark)
+    const old = copy ?? (previous && uniqueSuggestion(previous.marks, marks, mark))
     if (!old && deletedBoundaries.has(mark.id)) {
       unresolved.push(mark.id)
       return []
     }
+    if (!previous) return mark
     const word = mark.visibleText
     const repeated = word && previous.text.indexOf(word) !== previous.text.lastIndexOf(word)
     if (old && mark.kind !== 'comment' && (!copy || repeated)) {

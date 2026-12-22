@@ -644,9 +644,10 @@ export function applyFragmentSideChannels(
   fragment: Y.XmlFragment
 ): void {
   if (!fragment.doc) return
-  writeSeedReviewMarks(fragment, prepared.marks, prepared.plainText)
   writeLinkReferencesToYDoc(fragment.doc, prepared.definitions, prepared.usages)
   applyWritingSeed(fragment, prepared.writingSentinels, prepared.writing)
+  // Review offsets exclude the temporary writing sentinels removed above.
+  writeSeedReviewMarks(fragment, prepared.marks, prepared.plainText)
 }
 
 async function seedFragment(

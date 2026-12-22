@@ -850,10 +850,11 @@ const ContentAreaEditor = memo(function ContentAreaEditor({
     const plugin = createCriticMarkupDecorationPlugin(
       () => reviewMarksRef.current,
       () => reviewPlainMarkdownRef.current,
-      (sourceOffset) => reviewMarkdownToEditorOffsetRef.current?.(sourceOffset) ?? null
+      (sourceOffset) => reviewMarkdownToEditorOffsetRef.current?.(sourceOffset) ?? null,
+      yjsFragment
     )
     return registerEditorPlugin(editor, plugin)
-  }, [editor, isReviewEnabled])
+  }, [editor, isReviewEnabled, yjsFragment])
 
   // Hook #3: Wiki link suggestions
   const addNameFlow = useAddNameFlow(editor)

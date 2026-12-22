@@ -19,6 +19,10 @@ import {
   yDocToMarkdown,
   yDocToMarkdownWithWritingRanges
 } from './blocknote-converter'
+import { compactYDoc } from '@memry/sync-client/crdt-compact-utils'
+import { takeOwedFile } from './crdt-external-feed'
+import { replaceDocBody } from './crdt-feed'
+import { owesFileBody, recordOwedFileBody } from './crdt-owed-file-body'
 import { serializeNoteBody } from './writing-markdown'
 import { getCrdtProvider, resetCrdtProvider } from './crdt-provider'
 import { resetWritebackState, writebackNow } from './crdt-writeback'
@@ -294,6 +298,101 @@ async function openAfterRemotePrefix(): Promise<Y.Doc> {
   ])
   return doc
 }
+
+const DUPLICATE = '{~~Old~>Alpha~~} first. Alpha second.\n'
+
+async function seedDuplicate() {
+  seedFile(DUPLICATE)
+  const doc = await openDoc()
+  expect(await markdownToYFragment(DUPLICATE, doc.getXmlFragment(CRDT_FRAGMENT_NAME), FILE)).toBe(
+    true
+  )
+  return doc
+}
+
+it('rebinds an explicit file suggestion only when replacement changes the text owner', async () => {
+  const doc = await seedDuplicate()
+  const marks = doc.getArray(CRITIC_MARKUP_MARKS_ARRAY)
+  const original = marks.get(0)
+  expect(await replaceDocBody(doc, NOTE, DUPLICATE)).toBe(true)
+  expect(marks.get(0)).toBe(original)
+  const edited = DUPLICATE.replace('second', 'changed')
+  expect(await replaceDocBody(doc, NOTE, edited)).toBe(true)
+  await getCrdtProvider().whenPersisted(NOTE)
+  await closeProvider()
+  expect(await project()).toBe(edited)
+})
+
+it('keeps the owed file pending when Markdown cannot preserve a live suggestion', async () => {
+  const doc = await seedDuplicate()
+  paragraph(doc).delete(0, 'Alpha first. '.length)
+  recordOwedFileBody(NOTE)
+  expect(owesFileBody(NOTE)).toBe(true)
+  const before = Y.encodeStateAsUpdate(doc)
+  expect(await takeOwedFile(NOTE, doc, { path: FILE, title: 'Plan', raw: 'Alpha second.\n' })).toBe(
+    false
+  )
+  expect(owesFileBody(NOTE)).toBe(true)
+  expect(Y.encodeStateAsUpdate(doc)).toEqual(before)
+})
+
+it('rejects a bare legacy offset at a deletion gap even without a prior file', async () => {
+  const doc = await seedDuplicate()
+  const marks = doc.getArray(CRITIC_MARKUP_MARKS_ARRAY)
+  const [mark] = readCriticMarkupMarksFromYDoc(doc)
+  marks.delete(0, 1)
+  marks.push([
+    { id: mark.id, kind: mark.kind, originalText: 'Old', visibleText: 'Alpha', start: 0, end: 5 }
+  ])
+  paragraph(doc).delete(0, 'Alpha first. '.length)
+  const result = await serializeNoteBody(
+    doc,
+    {},
+    { yDocToMarkdown, yDocToMarkdownWithWritingRanges }
+  )
+  expect(result?.markdown.trim()).toBe('Alpha second.')
+  expect(result?.criticMarks.unplaced).toEqual([mark.id])
+})
+
+it('restores the suggestion when undo recreates its entire parent block', async () => {
+  const doc = await seedDuplicate()
+  const fragment = doc.getXmlFragment(CRDT_FRAGMENT_NAME)
+  const group = fragment.get(0)
+  if (!(group instanceof Y.XmlElement)) throw new Error('missing group')
+  const stop = bindSuggestionUndo(Y, fragment)
+  const undo = new Y.UndoManager(fragment)
+  group.delete(0, 1)
+  undo.undo()
+  stop()
+  undo.destroy()
+  expect(paragraph(doc).toString()).toBe('Alpha first. Alpha second.')
+  await getCrdtProvider().whenPersisted(NOTE)
+  await closeProvider()
+  expect(await project()).toBe(DUPLICATE)
+})
+
+it('compacts a reopened provider after the last remapped suggestion was resolved', async () => {
+  const doc = await seedDuplicate()
+  const fragment = doc.getXmlFragment(CRDT_FRAGMENT_NAME)
+  const stop = bindSuggestionUndo(Y, fragment)
+  const undo = new Y.UndoManager(fragment)
+  paragraph(doc).delete(0, 5)
+  undo.undo()
+  stop()
+  undo.destroy()
+  expect(doc.getMap('criticMarkupUndoAnchors').size).toBe(1)
+  doc.getArray(CRITIC_MARKUP_MARKS_ARRAY).delete(0, 1)
+  await getCrdtProvider().whenPersisted(NOTE)
+  await closeProvider()
+  const reopened = await openDoc()
+  const result = compactYDoc(reopened, CRDT_FRAGMENT_NAME)
+  expect(result).not.toBeNull()
+  const copy = new Y.Doc()
+  Y.applyUpdate(copy, result!.compacted)
+  expect(copy.share.has('criticMarkupUndoAnchors')).toBe(false)
+  expect(readCriticMarkupMarksFromYDoc(copy)).toEqual([])
+  expect(paragraph(copy).toString()).toBe('Alpha first. Alpha second.')
+})
 
 it('reports an incomplete remap instead of falling back to inline or offsets', async () => {
   const doc = await openAfterRemotePrefix()

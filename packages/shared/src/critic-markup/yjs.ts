@@ -7,11 +7,39 @@ import {
 } from './parser'
 import { isObject } from '../is-record'
 import type * as Y from 'yjs'
-import type { AnchorNewSuggestion, StoredCriticMark } from './anchors'
+import {
+  resolveSuggestionAnchors,
+  suggestionLayout,
+  type AnchorNewSuggestion,
+  type StoredCriticMark
+} from './anchors'
 import { CRITIC_MARKUP_MARKS_ARRAY, effectiveSuggestionAnchors } from './undo'
 
 export * from './anchors'
 export * from './undo'
+
+// ProseMirror counts visible text, not Markdown delimiters. Reject a stale
+// editor snapshot rather than searching it for another copy of the word.
+export function editorSuggestionRanges(y: typeof Y, fragment: Y.XmlFragment, visible: string) {
+  const ranges = new Map<string, { offset: number; endOffset: number } | null>()
+  const doc = fragment.doc
+  if (!doc) return ranges
+  const marks = readCriticMarkupMarksFromYDoc(doc, y).filter((mark) => 'anchorStart' in mark)
+  if (!marks.length) return ranges
+  const layout = suggestionLayout(y, fragment, 'editor')
+  const matches = layout?.matches(visible)
+  for (const mark of marks) {
+    const range = matches && resolveSuggestionAnchors(y, doc, mark)
+    const base = range && layout?.runs.find((run) => run.text === range.text)?.offset
+    ranges.set(
+      mark.id,
+      range && typeof base === 'number'
+        ? { offset: base + range.start, endOffset: base + range.end }
+        : null
+    )
+  }
+  return ranges
+}
 
 interface YArrayLike {
   length: number
@@ -129,8 +157,15 @@ export function writeCriticMarkupMarksToYDoc(
       else inserts.set(anchor, [mark])
       continue
     }
-    if (!sameMarkApartFromOffsets(stored[index], mark)) {
-      result[index] = { ...mark, ...unknownKeys(stored[index]) }
+    const rebound = mark.kind !== 'comment' ? anchorNew?.(mark) : null
+    const fields = unknownKeys(stored[index])
+    if (
+      (rebound &&
+        (!sameValue(fields.anchorStart, rebound.anchorStart) ||
+          !sameValue(fields.anchorEnd, rebound.anchorEnd))) ||
+      !sameMarkApartFromOffsets(stored[index], mark)
+    ) {
+      result[index] = { ...mark, ...fields, ...rebound }
       replaced[index] = true
     }
     anchor = Math.max(anchor, index)

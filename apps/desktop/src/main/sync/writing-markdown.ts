@@ -81,8 +81,17 @@ export function writeSeedReviewMarks(
   marks: CriticMarkupMark[],
   plain: string
 ): void {
-  if (fragment.doc)
-    writeCriticMarkupMarksToYDoc(fragment.doc, marks, anchorNewSuggestions(Y, fragment, plain))
+  const doc = fragment.doc
+  if (!doc) return
+  const anchor = anchorNewSuggestions(Y, fragment, plain)
+  const live = new Map(readCriticMarkupMarksFromYDoc(doc, Y).map((mark) => [mark.id, mark]))
+  writeCriticMarkupMarksToYDoc(doc, marks, (mark) => {
+    const prior = live.get(mark.id)
+    // Reconciliation keeps unchanged blocks. Preserve their generation,
+    // including any effective undo remap, and leave legacy records alone.
+    if (prior && (!('anchorStart' in prior) || resolveSuggestionAnchors(Y, doc, prior))) return null
+    return anchor(mark)
+  })
 }
 
 function comparePositions(a: RunPosition, b: RunPosition): number {

@@ -62,6 +62,7 @@ import { isBinaryNoteRow } from '@memry/shared/file-types'
 import { classifyMarkdownContent, classifyMarkdownStat } from '@memry/shared/markdown-class'
 import {
   CRITIC_MARKUP_MARKS_ARRAY,
+  CRITIC_UNDO_ANCHORS,
   LINK_REFERENCE_DEFINITIONS_ARRAY,
   LINK_REFERENCE_USAGES_ARRAY,
   MARKDOWN_SOURCE_MAP,
@@ -2496,6 +2497,7 @@ export class CrdtProvider {
     doc.getMap('meta')
     doc.getArray('tags')
     doc.getArray(CRITIC_MARKUP_MARKS_ARRAY)
+    doc.getMap(CRITIC_UNDO_ANCHORS)
     // Typed here, before any persisted update is applied, so these roots are
     // never left as bare `AbstractType` placeholders. compactYDoc refuses to
     // compact a doc holding one, and write-back (the only other thing that

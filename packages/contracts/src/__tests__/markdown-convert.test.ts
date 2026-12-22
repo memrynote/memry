@@ -67,15 +67,15 @@ const DIGESTS: Record<string, string> = {
   'markdown-convert/seed-corpus.json':
     'bbd5a8ffc5a6e114e1d6ea4a380b4223d926225a134a4c0ac047dc4d52f0d4cd',
   'markdown-convert/seed-doc.json':
-    '22ac7772a04389bcb7d44f6dbbbf079bf9b1d1bc59db28686fca442e154bf472',
+    'bad725484d8282461ea3a7eb69b9c9123dfc66091ed694e3437ee5f11a35b0e1',
   'markdown-convert/roundtrip.json':
     'be03745b11cf1182647cd93a394d01389ba153394b75ac813c6d276b479591d7',
   'markdown-convert/blocks.json':
     'e70cb394c732721dfc8cb981226d338fc9aa892f450529863671ec762dfebd7c',
   'markdown-convert/serialize-doc.json':
-    'bf743863aac43649dff3b12d578e4e2b808448f118a199c76ca68732974d8fb1',
+    '0df776e51c7592947a93dac8930e0ee2fdcd3a6f41b70ec32a9a2ddab9cc3f7e',
   'markdown-convert/replace-body.json':
-    '8f85469f18e4aba7e81c6689d676229dac2a2bab5655934249cbc4fe1993b1ad'
+    'eca60e489688c0d042f3298de8d5d8e37a5f91c4026b94eb8d65bfdfe79433e3'
 }
 
 const OPS_PER_FILE: Record<string, Record<string, number>> = {

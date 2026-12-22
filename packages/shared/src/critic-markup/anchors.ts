@@ -46,18 +46,22 @@ const delimiters = new Map([
   ['code', '`']
 ])
 
-export function suggestionLayout(y: typeof Y, fragment: Y.XmlFragment) {
+export function suggestionLayout(
+  y: typeof Y,
+  fragment: Y.XmlFragment,
+  mode: 'markdown' | 'editor' = 'markdown'
+) {
   const runs: { text: Y.XmlText; from: number; to: number; offset: number }[] = []
   let markdown = ''
   for (const node of fragment.createTreeWalker(() => true)) {
     if (!(node instanceof y.XmlText)) continue
-    if (runs.length) markdown += '\n\n'
+    if (runs.length) markdown += mode === 'editor' ? '\n' : '\n\n'
     let from = 0
     const delta: { insert: unknown; attributes?: Record<string, unknown> }[] = node.toDelta()
     for (const { insert, attributes } of delta) {
       if (typeof insert !== 'string') return null
       const style = attributes ? Object.keys(attributes).join(',') : ''
-      const token = delimiters.get(style) ?? ''
+      const token = mode === 'editor' ? '' : (delimiters.get(style) ?? '')
       markdown += token
       const to = from + insert.length
       runs.push({ text: node, from, to, offset: markdown.length - from })
@@ -65,7 +69,11 @@ export function suggestionLayout(y: typeof Y, fragment: Y.XmlFragment) {
       from = to
     }
   }
-  return { runs, matches: (body: string) => body === markdown || body === markdown + '\n' }
+  return {
+    runs,
+    matches: (body: string) =>
+      body === markdown || (mode === 'markdown' && body === markdown + '\n')
+  }
 }
 
 // Compaction removes tombstones. Preserve them when they are the only
@@ -163,20 +171,22 @@ export function resolveSuggestionAnchors(
   )
     return null
   const live = suggestionAnchors(y, start.type, start.index, end.index)
-  if (
-    !live ||
-    !y.compareIDs(live.anchorStart.type, first.type) ||
-    !y.compareIDs(first.type, last.type)
-  )
-    return null
+  if (!live || !y.compareIDs(first.type, last.type)) return null
   // A deleted item resolves to a gap, which may now surround unrelated text.
   // Only local undo can substitute a redone item for an original endpoint.
   for (const [original, current] of [
+    [first.type, live.anchorStart.type],
     [first.item, live.anchorStart.item],
     [last.item, live.anchorEnd.item]
   ] as const) {
     if (y.compareIDs(original, current)) continue
-    if (!followLocalUndo || !y.getItem(doc.store, original).redone) return null
+    if (!followLocalUndo || original.clock >= y.getState(doc.store, original.client)) return null
+    let id = original
+    while (!y.compareIDs(id, current)) {
+      const item = y.getItem(doc.store, id)
+      if (!item.redone) return null
+      id = y.createID(item.redone.client, item.redone.clock + id.clock - item.id.clock)
+    }
   }
   return { text: start.type, start: start.index, end: end.index }
 }
