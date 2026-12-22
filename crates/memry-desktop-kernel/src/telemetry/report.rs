@@ -11,9 +11,10 @@ use regex::Regex;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use super::diagnostics::is_stack_frame_line;
 use super::logship::DiagnosticLine;
 use super::service::Context;
-use crate::redact::{RedactOptions, redact_text};
+use crate::redact::{RedactOptions, cap, redact_text};
 
 const BASE32: &[u8; 32] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
 const STACK_CAP: usize = 4000;
@@ -82,20 +83,18 @@ pub fn is_incident_id(id: &str) -> bool {
     })
 }
 
-/// Keeps the frame lines of a stack (the header can carry a note title or an error message
-/// verbatim), redacts each, and caps the result.
+/// Keeps V8 and WebKit/JSC frame lines of a stack (the header can carry a note title or an
+/// error message verbatim), redacts each, and caps the result.
 fn redact_stack(stack: Option<&str>, opts: &RedactOptions) -> Option<String> {
     let frames: Vec<String> = stack?
         .lines()
-        .filter(|line| {
-            line.starts_with(char::is_whitespace) && line.trim_start().starts_with("at ")
-        })
+        .filter(|line| is_stack_frame_line(line))
         .map(|line| redact_text(line, opts))
         .collect();
     if frames.is_empty() {
         return None;
     }
-    Some(frames.join("\n").chars().take(STACK_CAP).collect())
+    Some(cap(&frames.join("\n"), STACK_CAP))
 }
 
 pub struct BuildInputs<'a> {
@@ -130,14 +129,14 @@ pub fn build_incident_report(trigger: &DiagnosticTrigger, inputs: BuildInputs) -
 
 /// Sends the incident report as Electron's `sendIncidentReport` (`diagnostics/incident-report.ts`)
 /// does: a plain fetch, not `syncFetch`, so a refusal names only the status.
-// Step 19 (#3536) adds the bearer so the server attributes the report to the account.
 pub async fn send_incident_report(
     transport: &dyn Transport,
     url: &str,
     report: &DiagnosticReport,
+    bearer: Option<&str>,
 ) -> Result<(), String> {
     let body = serde_json::to_string(report).map_err(|e| e.to_string())?;
-    let response = send_json(transport, url, body, None).await?;
+    let response = send_json(transport, url, body, bearer).await?;
     if (200..300).contains(&response.status) {
         Ok(())
     } else {
@@ -175,7 +174,7 @@ pub(super) async fn send_json(
     bearer: Option<&str>,
 ) -> Result<HttpResponse, String> {
     let mut headers = HashMap::from([("content-type".to_owned(), "application/json".to_owned())]);
-    if let Some(token) = bearer {
+    if let Some(token) = bearer.filter(|token| !token.is_empty()) {
         headers.insert("authorization".to_owned(), format!("Bearer {token}"));
     }
     transport
@@ -355,6 +354,32 @@ mod tests {
             "{stack}"
         );
         assert_eq!(stack.lines().count(), 2);
+
+        let jsc_trigger = DiagnosticTrigger {
+            source: "renderer".into(),
+            error_code: None,
+            stack: Some(
+                "Error: My Secret Note kaan@example.com\nrenderNote@tauri://localhost/assets/index.js:12:34\n@file:///Users/kaan/app/index.js:1:2\nforEach@[native code]"
+                    .into(),
+            ),
+        };
+        let jsc_report = build_incident_report(
+            &jsc_trigger,
+            BuildInputs {
+                incident_id: "MEMRY-ABCDEFGH".into(),
+                context: &ctx,
+                snapshot: report.snapshot,
+                recent_lines: vec![],
+                opts: &opts,
+            },
+        );
+        let jsc_stack = jsc_report.trigger.stack.expect("jsc stack");
+        assert!(
+            !jsc_stack.contains("My Secret") && !jsc_stack.contains("kaan"),
+            "{jsc_stack}"
+        );
+        assert_eq!(jsc_stack.lines().count(), 3);
+        assert!(jsc_stack.contains("renderNote@tauri://localhost/assets/index.js:12:34"));
     }
 
     #[test]

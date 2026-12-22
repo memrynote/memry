@@ -27,6 +27,7 @@ pub mod session_events;
 mod storage;
 pub mod sync_attach;
 mod teardown;
+mod telemetry_bearer;
 pub mod vault_directory;
 pub mod vault_sync;
 
@@ -531,15 +532,17 @@ impl AccountService {
         self.device_id().map(|_| self.device.name.clone())
     }
 
-    /// What the sync gate reads at each start attempt: signed in, and `sync.recoveryPhraseConfirmed`
-    /// is not `false`. The master key is the backend's own read.
-    pub fn sync_facts(&self) -> (bool, bool) {
-        let signed_in = matches!(
+    /// Whether the session holds a signed-in account, read without a keychain probe.
+    pub fn is_signed_in(&self) -> bool {
+        matches!(
             self.session.state(),
             AuthState::Registered | AuthState::Refreshing | AuthState::SessionExpired
-        );
+        )
+    }
+
+    pub fn sync_facts(&self) -> (bool, bool) {
         let (_, _, confirmed) = self.sync_fields();
-        (signed_in, confirmed != Some(false))
+        (self.is_signed_in(), confirmed != Some(false))
     }
 
     /// This device was revoked and nobody signed out or in since (`Revoked`); sync status

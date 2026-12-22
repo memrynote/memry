@@ -119,9 +119,16 @@ async fn flush_telemetry(app: AppHandle<Wry>, deadline: Deadline) -> Result<(), 
     };
     let ship = app.try_state::<Arc<LogShip>>().map(|s| s.inner().clone());
     let flush = async {
-        service.flush(FlushReason::Shutdown).await;
-        if let Some(ship) = ship {
-            ship.flush().await;
+        match ship {
+            Some(ship) => {
+                let _ = tokio::join!(
+                    service.flush(FlushReason::Shutdown),
+                    ship.flush_with_reason(FlushReason::Shutdown),
+                );
+            }
+            None => {
+                service.flush(FlushReason::Shutdown).await;
+            }
         }
     };
     if tokio::time::timeout(deadline.cap(TELEMETRY_FLUSH), flush)

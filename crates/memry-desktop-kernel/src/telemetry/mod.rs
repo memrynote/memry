@@ -7,10 +7,12 @@ pub mod config;
 pub mod crash;
 pub mod diagnostics;
 pub mod events;
+pub mod flush_loop;
 pub mod ios_beta;
 pub mod journal;
 pub mod lifecycle;
 pub mod logship;
+mod logship_breadcrumbs;
 pub mod main_warning;
 pub mod report;
 pub mod service;
@@ -22,4 +24,6 @@ pub mod time;
 pub use config::TelemetryConfig;
 pub use crash::{CrashMarker, CrashReport};
 pub use events::{TelemetryEvent, sanitize_dimensions, sanitize_failure};
-pub use service::{Context, FlushReason, FlushResult, Sender, Service};
+pub use service::{
+    BearerFuture, BearerProvider, Context, FlushReason, FlushResult, Sender, Service,
+};

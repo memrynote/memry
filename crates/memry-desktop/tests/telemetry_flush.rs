@@ -2,8 +2,11 @@
 //! endpoint each do to the queue, and that off means nothing is sent or kept.
 
 use std::path::Path;
+use std::sync::Arc;
 
-use memry_desktop::telemetry::service::{Context, FlushReason, Sender, Service};
+use memry_desktop::telemetry::service::{
+    BearerFuture, BearerProvider, Context, FlushReason, Sender, Service,
+};
 use memry_desktop::updater::webview2::Outcome;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
@@ -134,6 +137,94 @@ async fn off_sends_nothing_keeps_nothing_and_removes_the_mirror() {
     assert!(!dir.path().join("telemetry-event-queue.json").exists());
     assert_eq!(s.flush(FlushReason::Manual).await.attempted, 0);
     assert_eq!(s.config().enabled(), Some(false));
+}
+
+struct StaticBearer(Option<String>);
+
+impl BearerProvider for StaticBearer {
+    fn bearer(&self) -> BearerFuture {
+        let token = self.0.clone();
+        Box::pin(async move { token })
+    }
+}
+
+struct Captured {
+    auth: Option<String>,
+    body: String,
+}
+
+async fn server_with_headers(
+    status: &'static str,
+) -> (String, tokio::sync::mpsc::UnboundedReceiver<Captured>) {
+    let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
+    let url = format!(
+        "http://{}/telemetry/batch",
+        listener.local_addr().expect("addr")
+    );
+    let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
+    tokio::spawn(async move {
+        loop {
+            let Ok((mut socket, _)) = listener.accept().await else {
+                return;
+            };
+            let mut buf = vec![0u8; 1 << 20];
+            let mut total = 0;
+            loop {
+                let n = socket.read(&mut buf[total..]).await.unwrap_or(0);
+                total += n;
+                let text = String::from_utf8_lossy(&buf[..total]).to_string();
+                if let Some((head, body)) = text.split_once("\r\n\r\n") {
+                    let want = head
+                        .to_lowercase()
+                        .split("content-length: ")
+                        .nth(1)
+                        .and_then(|r| r.split("\r\n").next()?.trim().parse::<usize>().ok())
+                        .unwrap_or(0);
+                    if body.len() >= want || n == 0 {
+                        let auth = head.lines().find_map(|line| {
+                            let (name, value) = line.split_once(':')?;
+                            name.eq_ignore_ascii_case("authorization")
+                                .then(|| value.trim().to_owned())
+                        });
+                        let _ = tx.send(Captured {
+                            auth,
+                            body: body.to_owned(),
+                        });
+                        break;
+                    }
+                } else if n == 0 {
+                    break;
+                }
+            }
+            let _ = socket
+                .write_all(
+                    format!("HTTP/1.1 {status}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+                        .as_bytes(),
+                )
+                .await;
+        }
+    });
+    (url, rx)
+}
+
+#[tokio::test]
+async fn bearer_provider_attaches_header_when_signed_in_and_omits_when_absent() {
+    let dir = tempfile::tempdir().expect("tmp");
+    let (url, mut seen) = server_with_headers("202 Accepted").await;
+    let s = service(&dir, &url, true);
+
+    s.set_bearer_provider(Arc::new(StaticBearer(Some("access-jwt".into()))));
+    track(&s, 1);
+    assert!(s.flush(FlushReason::Manual).await.success);
+    let authed = seen.recv().await.expect("authed");
+    assert_eq!(authed.auth.as_deref(), Some("Bearer access-jwt"));
+    assert!(authed.body.contains("app_started"));
+
+    s.set_bearer_provider(Arc::new(StaticBearer(None)));
+    track(&s, 1);
+    assert!(s.flush(FlushReason::Manual).await.success);
+    let anon = seen.recv().await.expect("anon");
+    assert_eq!(anon.auth, None);
 }
 
 #[tokio::test]
