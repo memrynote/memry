@@ -1,0 +1,46 @@
+name: M04 native Whisper minute
+on:
+  push:
+    branches: [ci/4888-native-minute]
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  minute:
+    runs-on: windows-11-arm
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts/m04
+      - name: Verify Windows and pinned release worker
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $os = Get-CimInstance Win32_OperatingSystem
+          $os | Select-Object Caption, Version, TotalVisibleMemorySize, FreePhysicalMemory
+          Get-CimInstance Win32_Processor | Select-Object Name, NumberOfLogicalProcessors, Architecture
+          if ($os.Caption -notmatch 'Windows 11' -or [Runtime.InteropServices.RuntimeInformation]::OSArchitecture -ne 'Arm64') { throw 'Expected Windows 11 ARM64' }
+          $url = 'https://api.github.com/repos/memrynote/memry/actions/artifacts/17557724195'
+          $headers = @{ Authorization = "Bearer $env:GH_TOKEN" }
+          $artifact = Invoke-RestMethod $url -Headers $headers
+          $artifact.workflow_run | Select-Object id, head_sha
+          if ($artifact.workflow_run.id -ne 51083690916 -or $artifact.workflow_run.head_sha -ne '2f3ca934f0154c40797deec74fc144b2b3b85e00') { throw 'Wrong artifact' }
+          Invoke-WebRequest "$url/zip" -Headers $headers -OutFile worker.zip
+          if ((Get-FileHash worker.zip).Hash -ne '4b2f02cc306601eece76e8da6101d2cd6259f3f8e255a505a1690758bafecdd3') { throw 'ZIP mismatch' }
+          Expand-Archive worker.zip -DestinationPath payload
+      - name: Fetch pinned public Whisper Small
+        run: |
+          curl.exe -fsSL --retry 3 -o ggml-small.bin https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-small.bin
+          if ($LASTEXITCODE) { throw 'Model download failed' }
+      - name: Load once, warm up and measure three full local requests
+        run: python -u .github/scripts/m04/measure.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: m04-native-raw
+          path: outcomes.jsonl
+          if-no-files-found: warn
