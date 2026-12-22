@@ -191,23 +191,59 @@ it.each([
   }
 )
 
-it('does not move a deleted suggestion to a surviving duplicate after reopen', async () => {
-  const body = '{~~Old~>Alpha~~} first. Alpha second.\n'
-  seedFile(body)
-  const peer = new Y.Doc()
-  expect(await markdownToYFragment(body, peer.getXmlFragment(CRDT_FRAGMENT_NAME), FILE)).toBe(true)
-  const text = paragraph(peer)
-  text.insert(0, 'Hi ')
-  expect(await project(Y.encodeStateAsUpdate(peer))).toBe('Hi ' + body)
+it.each([
+  {
+    edit: 'delete the marked copy',
+    tail: ' first. Alpha second.',
+    before: '',
+    remove: 'Alpha first. ',
+    expected: 'Alpha second.'
+  },
+  {
+    edit: 'edit the unmarked copy',
+    tail: ' first. Alpha second.',
+    before: 'Alpha first. Alph',
+    remove: 'a',
+    expected: '{~~Old~>Alpha~~} first. Alph second.'
+  },
+  {
+    edit: 'delete the unmarked copy',
+    tail: ' first. Alpha second.',
+    before: 'Alpha first. ',
+    remove: 'Alpha ',
+    expected: '{~~Old~>Alpha~~} first. second.'
+  },
+  {
+    edit: 'delete one of two indistinguishable copies',
+    tail: ' Alpha.',
+    before: 'Alpha',
+    remove: ' Alpha',
+    expected: 'Alpha.'
+  }
+])(
+  'only carries a surviving suggestion across reopen: $edit',
+  async ({ tail, before, remove, expected }) => {
+    const body = '{~~Old~>Alpha~~}' + tail + '\n'
+    seedFile(body)
+    const peer = new Y.Doc()
+    expect(await markdownToYFragment(body, peer.getXmlFragment(CRDT_FRAGMENT_NAME), FILE)).toBe(
+      true
+    )
+    const text = paragraph(peer)
+    text.insert(0, 'Hi ')
+    expect(await project(Y.encodeStateAsUpdate(peer))).toBe('Hi ' + body)
 
-  const prefixed = Y.encodeStateVector(peer)
-  text.delete('Hi '.length, 'Alpha first. '.length)
-  expect.soft(await project(Y.encodeStateAsUpdate(peer, prefixed))).toBe('Hi Alpha second.\n')
+    const prefixed = Y.encodeStateVector(peer)
+    const start = 'Hi '.length + before.length
+    expect(text.toString().slice(start, start + remove.length)).toBe(remove)
+    text.delete(start, remove.length)
+    expect.soft(await project(Y.encodeStateAsUpdate(peer, prefixed))).toBe('Hi ' + expected + '\n')
 
-  const deleted = Y.encodeStateVector(peer)
-  text.insert(0, 'Again: ')
-  expect(await project(Y.encodeStateAsUpdate(peer, deleted))).toBe('Again: Hi Alpha second.\n')
-})
+    const deleted = Y.encodeStateVector(peer)
+    text.insert(0, 'Again: ')
+    expect(await project(Y.encodeStateAsUpdate(peer, deleted))).toBe('Again: Hi ' + expected + '\n')
+  }
+)
 
 async function openAfterRemotePrefix(): Promise<Y.Doc> {
   const body = '{~~Old~>Alpha~~}.\n'

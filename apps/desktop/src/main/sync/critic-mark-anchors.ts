@@ -70,8 +70,13 @@ export function anchorCriticMarks(
     if ((!known || !sameRange(known, mark)) && holdsText(plain, mark)) return mark
     const old = known ?? uniqueSuggestion(previous.marks, marks, mark)
     if (!old) return mark
-    if (!known && lostDuplicate(previous.text, plain, old.visibleText)) return mark
     hunks ??= diffHunks(previous.text, plain)
+    if (!known) {
+      const start = survivingOccurrence(previous.text, plain, hunks, old)
+      if (start === null) return mark
+      inferred.push({ ...mark, start, end: start + mark.visibleText.length })
+      return []
+    }
     const moved = carry(mark, old, hunks, plain)
     if (!moved) return mark
     if (moved.visibleText === '' && old.visibleText !== '') {
@@ -80,9 +85,7 @@ export function anchorCriticMarks(
       if (mark.kind !== 'comment') return mark
       orphaned.push(mark.id)
     }
-    if (known) return moved
-    inferred.push(moved)
-    return []
+    return moved
   })
 
   const { placed, unplaced } = placeCriticMarkupMarks(plain, carried)
@@ -180,17 +183,49 @@ function uniqueSuggestion(
   return claimed ? null : copy
 }
 
-// A diff can preserve the marked word by aligning it with a surviving copy,
-// even splitting one deletion across several hunks. Don't infer which copy survived.
-function lostDuplicate(previous: string, plain: string, word: string): boolean {
-  if (!word) return false
-  const count = (text: string): number => {
-    let copies = 0
-    for (let at = text.indexOf(word); at !== -1; at = text.indexOf(word, at + 1)) copies++
-    return copies
+// A diff chooses one alignment, not necessarily the copy that survived. Infer
+// only when the unchanged context identifies the same intact occurrence uniquely
+// in both texts, even if the diff split a deletion across multiple hunks.
+function survivingOccurrence(
+  previous: string,
+  plain: string,
+  hunks: Hunk[],
+  old: CriticMarkupMark
+): number | null {
+  const word = old.visibleText
+  if (!word) return null
+  let unchanged = ''
+  let cursor = 0
+  let offset = old.start
+  for (const hunk of hunks) {
+    if (hunk.oldEnd <= old.start) offset -= hunk.oldEnd - hunk.oldStart
+    else if (hunk.oldStart < old.end) return null
+    unchanged += previous.slice(cursor, hunk.oldStart)
+    cursor = hunk.oldEnd
   }
-  const before = count(previous)
-  return before > 1 && count(plain) < before
+  unchanged += previous.slice(cursor)
+  const before = unchanged.slice(0, offset)
+  const after = unchanged.slice(offset + word.length)
+
+  // Match the prefix as early and the suffix as late as possible. Every copy
+  // between these bounds admits the same unchanged text on either side.
+  function uniqueStart(text: string): number | null {
+    let left = 0
+    for (let i = 0; i < before.length; i++) {
+      while (left < text.length && text[left] !== before[i]) left++
+      left++
+    }
+    let right = text.length
+    for (let i = after.length - 1; i >= 0; i--) {
+      while (right > 0 && text[right - 1] !== after[i]) right--
+      right--
+    }
+    const start = text.indexOf(word, left)
+    if (start < 0 || start + word.length > right) return null
+    return start === text.lastIndexOf(word, right - word.length) ? start : null
+  }
+
+  return uniqueStart(previous) === old.start ? uniqueStart(plain) : null
 }
 
 /** `mark`, at the place the edit took the file's copy `old` to; null when the diff cannot tell. */
