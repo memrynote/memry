@@ -173,7 +173,7 @@ With a canvas open in the other half of a split view, drag a row onto it to plac
 
 ## Saved Views
 
-The view dropdown in the toolbar shows the name of the view you are on. Open it to switch to another saved view. **New view** at the bottom of the dropdown saves the current columns, sort, group, and filters as a new view named "New view" and opens it for editing, where you can type a name. The arrow next to any view opens the same editor, with **Duplicate**, **Set as Default** and **Delete**. The default view has no **Set as Default**, and a folder's only view has no **Delete**. Saved views persist across restarts and sync to your other devices.
+The view dropdown in the toolbar shows the name of the view you are on. Open it to switch to another saved view. **New view** at the bottom of the dropdown saves the current columns, sort, group, and filters as a new view named "New view" and opens it for editing, where you can type a name. The arrow next to any view opens the same editor, with **Duplicate**, **Set as Default** and **Delete**. The default view has no **Set as Default**, and a folder's only view has no **Delete**. Folder saved views persist across restarts in the folder's `.folder.md` file and stay local to this device. Tag-scoped saved views sync to your other devices.
 
 Opening a tag (see [Properties & Tags](/user-guide/notes/properties-tags)) shows this same folder view, scoped to that tag, with its own set of saved views — a "By status" view saved on tag `work` doesn't show up on tag `personal`. Renaming a saved view isn't available for tags yet; rename, duplicate, default, and delete all work normally.
 
