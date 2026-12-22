@@ -150,16 +150,15 @@ struct TasksSnapshot: WidgetSnapshotFile, Equatable {
     /// Absent in older files, whose catalogs were complete.
     var projectsArePartial: Bool?
     var filtersArePartial: Bool?
-    /// Installed selections checked against the current vault but not live.
-    /// A partial catalog alone does not prove that a missing selection is gone.
+    /// Installed selections confirmed to be archived in this vault. When
+    /// present, even empty, other absent choices may belong to another vault.
     var missingInstalledLists: [String]?
 
     func mayBeOmitted(_ selection: TaskListSelection) -> Bool {
-        guard missingInstalledLists?.contains(selection.id) != true else { return false }
         switch selection {
         case .tab: return false
-        case .project: return projectsArePartial == true
-        case .filter: return filtersArePartial == true
+        case .project: return missingInstalledLists.map { !$0.contains(selection.id) } ?? (projectsArePartial == true)
+        case .filter: return missingInstalledLists.map { !$0.contains(selection.id) } ?? (filtersArePartial == true)
         }
     }
 

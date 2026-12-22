@@ -96,7 +96,10 @@ final class WidgetSnapshotWriter {
     private let reload: @MainActor (String) -> Void
     private let now: @Sendable () -> Date
     private let sleep: @Sendable (Duration) async throws -> Void
+    private let discoverTaskLists: @MainActor () async -> Set<TaskListSelection>
 
+    private var discovery: Task<Void, Never>?
+    private var installedTaskLists: Set<TaskListSelection> = []
     private var run: Task<Void, Never>?
     private var requested = false
     private var debounce: Task<Void, Never>?
@@ -114,7 +117,8 @@ final class WidgetSnapshotWriter {
         device: @escaping @MainActor () -> WidgetDeviceSettings = { .current() },
         reload: @escaping @MainActor (String) -> Void = { WidgetCenter.shared.reloadTimelines(ofKind: $0) },
         now: @escaping @Sendable () -> Date = { Date() },
-        sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
+        sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
+        discoverTaskLists: @escaping @MainActor () async -> Set<TaskListSelection> = WidgetSnapshotWriter.installedTaskLists
     ) {
         self.vault = vault
         self.secureStore = secureStore
@@ -126,6 +130,7 @@ final class WidgetSnapshotWriter {
         self.reload = reload
         self.now = now
         self.sleep = sleep
+        self.discoverTaskLists = discoverTaskLists
     }
 
     /// Writes the snapshot and returns when it is on disk.
@@ -137,6 +142,28 @@ final class WidgetSnapshotWriter {
     /// collapse into a single further run.
     @discardableResult
     func request() -> Task<Void, Never> {
+        let write = enqueueWrite()
+        if discovery == nil, device().features.tasks, exporters.contains(where: { $0.kinds.contains(WidgetKind.tasks) }) {
+            let discover = discoverTaskLists
+            // Publish current settings and content without waiting for WidgetKit.
+            discovery = Task { [weak self] in
+                await write.value
+                guard self?.isCurrent == true else { return }
+                let selections = await discover()
+                guard let self else { return }
+                discovery = nil
+                guard isCurrent, installedTaskLists != selections else { return }
+                installedTaskLists = selections
+                enqueueWrite()
+            }
+        }
+        return write
+    }
+
+    private var isCurrent: Bool { files.generation == generation }
+
+    @discardableResult
+    private func enqueueWrite() -> Task<Void, Never> {
         requested = true
         if let run { return run }
         let task = Task {
@@ -171,14 +198,11 @@ final class WidgetSnapshotWriter {
     }
 
     private func runOnce() async {
-        guard files.generation == generation else { return }
+        guard isCurrent else { return }
         if let prepare { await prepare() }
-        let settings = device()
-        let selections = settings.features.tasks ? await installedTaskLists() : []
-        guard files.generation == generation else { return }
-        // Settings can change while WidgetKit resolves the installed intents.
+        guard isCurrent else { return }
         let context = WidgetExportContext(
-            vault: vault, secureStore: secureStore, device: device(), now: now(), installedTaskLists: selections
+            vault: vault, secureStore: secureStore, device: device(), now: now(), installedTaskLists: installedTaskLists
         )
         let exporters = exporters
         let files = files
@@ -198,7 +222,7 @@ final class WidgetSnapshotWriter {
         for kind in Set(changed).sorted() { reload(kind) }
     }
 
-    private func installedTaskLists() async -> Set<TaskListSelection> {
+    private static func installedTaskLists() async -> Set<TaskListSelection> {
         do {
             let widgets = try await WidgetCenter.shared.currentConfigurations()
             return Set(widgets.lazy.filter { $0.kind == WidgetKind.tasks }.compactMap {

@@ -115,6 +115,25 @@ struct TasksWidgetListsTests {
         #expect(values == ["today", "tomorrow", "next7", "all", "project:work", "filter:urgent"])
     }
 
+    @Test("oversized legacy Tasks bytes stay on disk but neither the timeline nor picker accepts them")
+    func oversizedSnapshot() async throws {
+        let group = try TemporaryGroup()
+        try group.store.write(sampleMeta())
+        try group.store.write(file())
+        let url = group.folder.appendingPathComponent(TasksSnapshot.fileName)
+        let limit = try #require(TasksSnapshot.byteLimit)
+        // Keep valid JSON: without the byte cap both readers would accept it.
+        var bytes = try Data(contentsOf: url)
+        bytes.append(Data(repeating: 0x20, count: limit + 1 - bytes.count))
+        try bytes.write(to: url)
+
+        let snapshot = group.store.read(TasksSnapshot.self)
+        #expect(state(entry("project:work", file: snapshot)) == "noSnapshot")
+        let options = try await TaskListOptions(store: group.store).results().sections.flatMap(\.items).map(\.value)
+        #expect(options == ["today", "tomorrow", "next7", "all"])
+        #expect(try url.resourceValues(forKeys: [.fileSizeKey]).fileSize == limit + 1)
+    }
+
     @Test("a project list draws its rows under the project's name and colour")
     func projectContent() throws {
         let project = try #require(page(entry("project:work", file: .found(file()))))

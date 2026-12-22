@@ -55,6 +55,23 @@ private final class Reloads {
 }
 
 @MainActor
+private func realWriter(
+    _ vault: TasksTestVault,
+    group: TemporaryGroup,
+    showContent: @escaping @MainActor () -> Bool,
+    discover: @escaping @MainActor () async -> Set<TaskListSelection>,
+    reload: @escaping @MainActor () -> Void = {}
+) -> WidgetSnapshotWriter {
+    WidgetSnapshotWriter(
+        vault: vault.vault, secureStore: TaskTestKeychain(),
+        exporters: [WidgetMetaExporter(), TasksWidgetExporter(defaultsSuite: vault.defaultsSuite)],
+        files: group.store, executor: CoreExecutor(label: "widget-real-writer-tests"),
+        device: { WidgetDeviceSettings(features: .allOn, showContent: showContent()) },
+        reload: { _ in reload() }, now: { TasksTestVault.referenceNow }, discoverTaskLists: discover
+    )
+}
+
+@MainActor
 private func writer(
     _ exporter: CountingExporter,
     group: TemporaryGroup,
@@ -156,6 +173,111 @@ struct WidgetSnapshotWriterTests {
         await writer.write()
 
         #expect(group.store.read(CountFile.self).value?.count == 42)
+    }
+
+    @Test("a vault switch does not copy the previous vault's installed choices into the app group")
+    func installedChoicesAfterSwitch() async throws {
+        let group = try TemporaryGroup()
+        let a = try TasksTestVault(vaultId: "widget-vault-a")
+        let b = try TasksTestVault(vaultId: "widget-vault-b")
+        defer {
+            try? FileManager.default.removeItem(at: a.directory)
+            try? FileManager.default.removeItem(at: b.directory)
+        }
+        let project = try a.project("Vault A project")
+        let config = SavedFilterConfig(filters: TaskFilterSpec(), sort: TaskSortSpec(), starred: nil)
+        let filter = try a.tasks.createSavedFilter(name: "Vault A filter", configJson: config.json, expressionJson: nil)
+        let foreign: Set<TaskListSelection> = [.project(id: project), .filter(id: filter)]
+        await realWriter(a, group: group, showContent: { true }, discover: { foreign }).write()
+        #expect(try group.allBytes().range(of: Data(project.utf8)) != nil)
+
+        WidgetSnapshots.clear(group.store)
+        let archivedId = try b.project("Vault B archived")
+        _ = try b.tasks.setProjectArchived(id: archivedId, archived: true)
+        let archived = TaskListSelection.project(id: archivedId)
+        let (published, signal) = AsyncStream<Void>.makeStream()
+        defer { signal.finish() }
+        let writer = realWriter(b, group: group, showContent: { false }, discover: { foreign.union([archived]) }) {
+            if group.store.read(TasksSnapshot.self).value?.missingInstalledLists?.contains(archived.id) == true {
+                signal.yield(())
+            }
+        }
+        await writer.write()
+        var events = published.makeAsyncIterator()
+        _ = await events.next()
+        let bytes = try group.allBytes()
+        #expect(bytes.range(of: Data(project.utf8)) == nil)
+        #expect(bytes.range(of: Data(filter.utf8)) == nil)
+        let file = group.store.read(TasksSnapshot.self)
+        let meta = group.store.read(WidgetMeta.self)
+        #expect(file.value?.vaultId == b.vault.id())
+        #expect(meta.value?.showContent == false)
+        for selection in foreign.union([archived]) {
+            let entry = TasksTimeline.entry(selection, file: file, meta: meta, at: TasksTestVault.referenceNow)
+            #expect(entry.list == selection)
+            if case let .content(page) = entry.state {
+                #expect(page.scope?.isOmitted == foreign.contains(selection))
+                #expect(page.scope?.isGone == (selection == archived))
+            } else {
+                Issue.record("the configured list did not resolve to a scoped state")
+            }
+        }
+    }
+
+    @Test("Show Content off updates disk before and during paused WidgetKit discovery")
+    func contentOffDoesNotWaitForDiscovery() async throws {
+        let group = try TemporaryGroup()
+        let vault = try TasksTestVault()
+        defer { try? FileManager.default.removeItem(at: vault.directory) }
+        let projectName = "Private fixture project"
+        let taskName = "Private fixture task"
+        let project = try vault.project(projectName)
+        _ = try vault.task(taskName, project: project)
+        let archivedId = try vault.project("Archived fixture")
+        _ = try vault.tasks.setProjectArchived(id: archivedId, archived: true)
+        let archived = TaskListSelection.project(id: archivedId)
+        await realWriter(vault, group: group, showContent: { true }, discover: { [] }).write()
+        #expect(try group.allBytes().range(of: Data(taskName.utf8)) != nil)
+
+        let (entered, signal) = AsyncStream<Void>.makeStream()
+        let (release, gate) = AsyncStream<Void>.makeStream()
+        let (published, publication) = AsyncStream<Void>.makeStream()
+        defer { signal.finish(); gate.finish(); publication.finish() }
+        var showContent = false
+        let writer = realWriter(vault, group: group, showContent: { showContent }, discover: {
+            signal.yield(())
+            var permit = release.makeAsyncIterator()
+            _ = await permit.next()
+            return [archived]
+        }, reload: {
+            if group.store.read(TasksSnapshot.self).value?.missingInstalledLists?.contains(archived.id) == true {
+                publication.yield(())
+            }
+        })
+        let initial = writer.request()
+        var starts = entered.makeAsyncIterator()
+        _ = await starts.next()
+        func hiddenOnDisk() throws -> Bool {
+            let bytes = try group.allBytes()
+            return group.store.read(WidgetMeta.self).value?.showContent == false
+                && bytes.range(of: Data(projectName.utf8)) == nil
+                && bytes.range(of: Data(taskName.utf8)) == nil
+        }
+        let hiddenBeforeDiscovery = try hiddenOnDisk()
+        #expect(hiddenBeforeDiscovery)
+        if hiddenBeforeDiscovery {
+            showContent = true
+            await writer.write()
+            #expect(try group.allBytes().range(of: Data(taskName.utf8)) != nil)
+            showContent = false
+            await writer.write()
+            #expect(try hiddenOnDisk())
+        }
+        gate.finish()
+        await initial.value
+        var events = published.makeAsyncIterator()
+        _ = await events.next()
+        #expect(try hiddenOnDisk())
     }
 
     @Test("sync passes in a burst write once, after the debounce")

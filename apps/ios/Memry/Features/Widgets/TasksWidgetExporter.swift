@@ -58,12 +58,10 @@ struct TasksWidgetExporter: WidgetSnapshotExporter {
         }
         file.projectsArePartial = projectCatalog.count < live.count
         file.filtersArePartial = filterCatalog.count < savedFilters.count
-        let liveSelections = Set(live.map { TaskListSelection.project(id: $0.id) })
-            .union(savedFilters.map { .filter(id: $0.id) })
-        file.missingInstalledLists = Array(installed.subtracting(liveSelections).compactMap { selection in
-            if case .tab = selection { return nil }
-            return selection.id
-        }.sorted().prefix(TasksSnapshot.projectLimit + TasksSnapshot.filterLimit))
+        file.missingInstalledLists = Array(projects.lazy.filter { $0.archivedAt != nil }
+            .map { TaskListSelection.project(id: $0.id) }
+            .filter { installed.contains($0) }
+            .prefix(TasksSnapshot.projectLimit).map(\.id)).sorted()
         let calendar = Calendar.current
         let midnight = calendar.startOfDay(for: context.now)
         for offset in 0 ..< TasksSnapshot.dayCount {

@@ -6,7 +6,7 @@ import AppIntents
 @testable import Memry
 
 // A real vault over the catalog limits. Check what reaches the app group,
-// the extension picker, and timelines for both omitted and deleted choices.
+// the extension picker, and timelines for choices the catalog cannot answer.
 
 private struct Export {
     let bytes: Int
@@ -52,7 +52,11 @@ private func export(projects count: Int, filters: Int) async throws -> Export {
     let installedProject = overLimit ? try #require(allProjects.last) : nil
     let installedFilter = overLimit ? try #require(allFilters.last) : nil
     let dead: TaskListSelection? = if overLimit {
-        .filter(id: try tasks.createSavedFilter(name: "Deleted filter", configJson: "{}", expressionJson: nil))
+        .filter(id: try tasks.createSavedFilter(
+            name: "Deleted filter", configJson: SavedFilterConfig(
+                filters: TaskFilterSpec(), sort: TaskSortSpec(), starred: nil
+            ).json, expressionJson: nil
+        ))
     } else { nil }
     if case let .filter(id)? = dead { try tasks.deleteSavedFilter(id: id) }
     let context = WidgetExportContext(
@@ -95,8 +99,10 @@ private func export(projects count: Int, filters: Int) async throws -> Export {
         #expect(try !scope(filter).isOmitted)
         let omitted = try scope(allFilters[11])
         #expect(omitted.isOmitted && !omitted.isGone)
-        let removed = try scope(#require(dead))
-        #expect(removed.isGone && !removed.isOmitted)
+        let deleted = try #require(dead)
+        let removed = try scope(deleted)
+        #expect(!removed.isGone && removed.isOmitted)
+        #expect(try group.allBytes().range(of: Data(deleted.id.utf8)) == nil)
     }
     let seconds = Double(elapsed.components.seconds) + Double(elapsed.components.attoseconds) / 1e18
     return Export(bytes: bytes, seconds: seconds, lists: lists)
