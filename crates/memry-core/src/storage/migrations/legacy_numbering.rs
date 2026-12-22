@@ -209,20 +209,51 @@ fn validate_adopted_tables(conn: &Connection, version: u32) -> Result<(), Storag
             conn.prepare(&sql)
                 .map_err(|err| incompatible(&err.to_string()))?;
         }
-        let required_extra: bool = conn
-            .query_row(
-                "SELECT EXISTS (SELECT 1 FROM pragma_table_xinfo(?1)
-                  WHERE hidden = 0 AND \"notnull\" != 0 AND dflt_value IS NULL
-                    AND instr(',' || ?2 || ',', ',' || lower(name) || ',') = 0)",
-                [table, columns],
-                |row| row.get(0),
+        let default_error = |err: rusqlite::Error| incompatible(&err.to_string());
+        let mut defaults = conn
+            .prepare(
+                "SELECT dflt_value FROM pragma_table_xinfo(?1)
+                  WHERE hidden = 0 AND \"notnull\" != 0
+                    AND instr(',' || ?2 || ',', ',' || lower(name) || ',') = 0",
             )
-            .map_err(|err| incompatible(&err.to_string()))?;
-        if required_extra {
-            return Err(incompatible("an extra column requires an explicit value"));
+            .map_err(default_error)?;
+        let mut rows = defaults.query([table, columns]).map_err(default_error)?;
+        while let Some(row) = rows.next().map_err(default_error)? {
+            let default: Option<String> = row.get(0).map_err(default_error)?;
+            if default.as_deref().is_none_or(is_null_literal) {
+                return Err(incompatible("an extra column requires an explicit value"));
+            }
         }
     }
     Ok(())
+}
+
+/// SQLite exposes the default as text and can leave inner parentheses and comments.
+/// Recognize the bare NULL token without evaluating the default or treating 'NULL' as null.
+fn is_null_literal(mut sql: &str) -> bool {
+    let mut found = false;
+    loop {
+        sql = sql.trim_ascii_start();
+        if sql.is_empty() {
+            return found;
+        }
+        if let Some(rest) = sql.strip_prefix(['(', ')']) {
+            sql = rest;
+        } else if let Some(rest) = sql.strip_prefix("--") {
+            sql = rest.split_once('\n').map_or("", |(_, rest)| rest);
+        } else if let Some(rest) = sql.strip_prefix("/*") {
+            sql = rest.split_once("*/").map_or("", |(_, rest)| rest);
+        } else if !found
+            && sql
+                .get(..4)
+                .is_some_and(|token| token.eq_ignore_ascii_case("null"))
+        {
+            found = true;
+            sql = &sql[4..];
+        } else {
+            return false;
+        }
+    }
 }
 
 /// The additive migrations one history took for the other branch's steps.

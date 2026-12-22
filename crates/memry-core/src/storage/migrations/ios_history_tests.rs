@@ -286,6 +286,67 @@ fn vault_open_refuses_populated_incompatible_overlap_tables_without_writes() {
     }
 }
 
+fn settings_with_additive_default(default: &str) -> tempfile::TempDir {
+    let (dir, _) = historical_vault(false, 56, false);
+    let db = Connection::open(dir.path().join("data.db")).expect("historical file");
+    db.execute_batch(&format!(
+        "DROP TABLE local_settings;
+         CREATE TABLE local_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL,
+              updated_at INTEGER NOT NULL, extra TEXT NOT NULL DEFAULT {default});
+         INSERT INTO local_settings VALUES ('ai.summarizeAgent', 'old', 42, 'kept');"
+    ))
+    .expect("populated settings fixture");
+    dir
+}
+
+#[test]
+fn vault_open_settings_default_refuses_sql_null_without_writes() {
+    for default in ["NULL", "null", "(NuLl)", "(( /* comment */ nUlL ))"] {
+        let dir = settings_with_additive_default(default);
+        let outcome = open_vault(&dir);
+        let db = Connection::open(dir.path().join("data.db")).expect("file after open");
+        assert!(
+            matches!(outcome, Err(StorageError::Migration { version: 56, what }) if what.contains("local_settings")),
+            "accepted {default}"
+        );
+        assert_eq!(user_version(&db).expect("version"), 56);
+        let kept: (String, i64, String) = db.query_row(
+            "SELECT value, updated_at, extra FROM local_settings WHERE key = 'ai.summarizeAgent'",
+            [], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+        ).expect("original settings row");
+        assert_eq!(kept, ("old".into(), 42, "kept".into()));
+    }
+}
+
+#[test]
+fn vault_open_settings_default_allows_text_null_and_shipped_upserts() {
+    let dir = settings_with_additive_default("(('NULL'))");
+    let vault = open_vault(&dir).expect("open with a non-null default");
+    let db = crate::storage::open_data(&dir.path().join("data.db")).expect("vault data");
+    db.call_blocking(|conn| {
+        use crate::domain::app_settings::put_local_text_in;
+        put_local_text_in(conn, "ai.summarizeAgent", "updated", 43)?;
+        put_local_text_in(conn, "ai.newSetting", "inserted", 44)?;
+        Ok(())
+    })
+    .expect("shipped local settings upserts");
+    drop((db, vault));
+    open_three_times(
+        &dir,
+        &[
+            (
+                "SELECT value || ':' || extra FROM local_settings WHERE key = 'ai.summarizeAgent'",
+                "updated:kept",
+            ),
+            (
+                "SELECT value || ':' || extra FROM local_settings WHERE key = 'ai.newSetting'",
+                "inserted:NULL",
+            ),
+        ],
+        "non-null additive settings default",
+    );
+}
+
 #[test]
 fn vault_open_accepts_additive_columns_on_both_histories() {
     for (ios, version, table) in [(true, 22, "note_opens"), (false, 56, "note_files")] {
