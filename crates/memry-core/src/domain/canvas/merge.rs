@@ -54,6 +54,7 @@ use crate::storage::nested_tx;
 use crate::storage::repositories::schema::Object;
 use crate::storage::repositories::sync_items::{self, ApplyOutcome, InboundRecord};
 use crate::storage::repositories::{Change, StoredPayload};
+use crate::sync::attachments::store::releases;
 use crate::sync::clock::VectorClock;
 use crate::sync::hardening::requeue;
 use crate::sync::{outbox, server_vault};
@@ -232,6 +233,8 @@ fn finish(
     };
     let outcome = sync_items::apply_remote_in(&tx, record, now_ms)?;
     if outcome == ApplyOutcome::Applied && record.deleted_at.is_none() {
+        // A peer revived it: its pending release would free what it shows (#6721).
+        releases::cancel_canvas(&tx, &record.item_id)?;
         let applied =
             StoredPayload::parse(&record.payload_json).map_err(|error| StorageError::Failed {
                 what: format!("canvas {}: {error}", record.item_id),

@@ -7,7 +7,9 @@ use super::holds::{self, AttachmentChunks, HoldOutcome};
 use super::transfer::AttachmentTransfer;
 use crate::api::errors::{ApiError, CryptoError};
 use crate::protocol::attachment_upload;
-use crate::protocol::attachments::{AttachmentError, SignerResolver, fetch_manifest};
+use crate::protocol::attachments::{
+    AttachmentError, SignerResolver, fetch_encrypted_manifest, fetch_manifest, open_manifest,
+};
 use crate::protocol::http::HttpClient;
 
 /// One vault's attachment routes.
@@ -16,6 +18,7 @@ pub struct AttachmentServer<'a> {
     pub http: &'a HttpClient,
     pub vault_id: &'a str,
     pub vault_key: &'a [u8],
+    pub own_device_id: &'a str,
     pub signers: &'a dyn SignerResolver,
 }
 
@@ -25,6 +28,7 @@ impl AttachmentTransfer {
             http: &self.http,
             vault_id: &self.vault_id,
             vault_key: &self.vault_key,
+            own_device_id: self.signer.device_id(),
             signers: self.signers.as_ref(),
         }
     }
@@ -60,6 +64,26 @@ impl AttachmentServer<'_> {
             Err(AttachmentError::Api(ApiError::Status { status: 404, .. })) => Ok(None),
             Err(error) => Err(error),
         }
+    }
+
+    /// Whether this device uploaded `attachment_id`: its manifest names this
+    /// device as signer and verifies (#6721). `Ok(false)` when the server has
+    /// no manifest for the id (404) or another device signed it. Any other
+    /// failure is an `Err`.
+    pub async fn uploaded_here(&self, attachment_id: &str) -> Result<bool, AttachmentError> {
+        let envelope = match fetch_encrypted_manifest(self.http, self.vault_id, attachment_id).await
+        {
+            Ok(envelope) => envelope,
+            Err(AttachmentError::Api(ApiError::Status { status: 404, .. })) => return Ok(false),
+            Err(error) => return Err(error),
+        };
+        // Another signer, a removed device included, is never this device: its
+        // key may be gone, so verifying first would fail the release forever.
+        if envelope.signer_device_id != self.own_device_id {
+            return Ok(false);
+        }
+        open_manifest(&envelope, attachment_id, self.vault_key, self.signers)?;
+        Ok(true)
     }
 
     pub async fn probe_note(

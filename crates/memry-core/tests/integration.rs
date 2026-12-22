@@ -224,6 +224,8 @@ mod desktop_record_deletes;
 #[cfg(feature = "markdown")]
 #[path = "desktop_record_types.rs"]
 mod desktop_record_types;
+#[path = "peer_canvas_release.rs"]
+mod peer_canvas_release;
 // `deleted_page` and `count` are desktop only (`markdown`).
 #[path = "device_link.rs"]
 mod device_link;

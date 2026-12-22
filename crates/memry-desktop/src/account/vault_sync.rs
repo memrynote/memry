@@ -24,6 +24,7 @@ use tokio::sync::broadcast;
 use super::binding::{Applied, BindingChoice, BindingState};
 use super::{AccountError, AccountKeyCheck, AccountService};
 use crate::calendar_providers::pulled_push::{PulledMergePush, PushSoon};
+use crate::canvas::asset_release::DesktopCanvasAssets;
 use crate::canvas::asset_sync::CanvasHolds;
 use crate::canvas::mirror::{CanvasMirror, CanvasSyncedHook};
 use crate::canvas::service::CanvasService;
@@ -368,7 +369,8 @@ impl SyncWiring {
             Arc::clone(&self.on_event),
             self.reachability.as_ref(),
             self.runtime.clone(),
-        );
+        )
+        .with_canvas_assets(Arc::new(DesktopCanvasAssets::new(open.path.clone())));
         match &self.tier {
             Some(tier) => {
                 sync.watch_notes(tier.subscribe());
