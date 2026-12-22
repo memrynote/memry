@@ -37,6 +37,7 @@ import {
   listDeviceSigningKeys,
   getDevice,
   updateDevice,
+  recordFirstSync,
   revokeDevice,
   type Device
 } from './device'
@@ -186,6 +187,12 @@ describe('updateDevice', () => {
     // #then
     expect(db.prepare).toHaveBeenCalledWith(expect.stringContaining('name = ?'))
     expect(db.prepare).toHaveBeenCalledWith(expect.stringContaining('updated_at = ?'))
+  })
+
+  it('records a first sync only while last_sync_at is unset (#6319)', async () => {
+    await recordFirstSync(db as unknown as D1Database, 'dev-1', 'user-1')
+
+    expect(db.prepare).toHaveBeenCalledWith(expect.stringContaining('last_sync_at IS NULL'))
   })
 
   it('should update last_sync_at', async () => {

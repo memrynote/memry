@@ -19,7 +19,7 @@ vi.mock('jose', () => ({
   jwtVerify: hoisted.jwtVerifyMock
 }))
 
-import { authMiddleware } from './auth'
+import { authMiddleware, optionalAuthMiddleware } from './auth'
 
 function createContext(options?: {
   authHeader?: string
@@ -162,5 +162,44 @@ describe('auth middleware', () => {
     expect(next).toHaveBeenCalledTimes(1)
     expect(setMap.get('userId')).toBe('user-1')
     expect(setMap.get('deviceId')).toBe('device-1')
+  })
+})
+
+describe('optional auth middleware (#6319)', () => {
+  it('passes a request with no Authorization header through without a user', async () => {
+    const { context, setMap } = createContext()
+    context.req.header.mockReturnValue(undefined)
+    const next = vi.fn(async () => undefined)
+
+    await optionalAuthMiddleware(context as never, next)
+
+    expect(next).toHaveBeenCalledTimes(1)
+    expect(setMap.has('userId')).toBe(false)
+  })
+
+  it('still refuses a header that does not verify', async () => {
+    hoisted.jwtVerifyMock.mockRejectedValue(new Error('token expired'))
+    const { context } = createContext()
+
+    await expect(
+      optionalAuthMiddleware(
+        context as never,
+        vi.fn(async () => undefined)
+      )
+    ).rejects.toMatchObject({ code: ErrorCodes.AUTH_TOKEN_EXPIRED, statusCode: 401 })
+  })
+
+  it('sets the user for a valid token', async () => {
+    hoisted.jwtVerifyMock.mockResolvedValue({
+      payload: { sub: 'user-1', device_id: 'device-1', type: 'access' }
+    })
+    const { context, setMap } = createContext()
+
+    await optionalAuthMiddleware(
+      context as never,
+      vi.fn(async () => undefined)
+    )
+
+    expect(setMap.get('userId')).toBe('user-1')
   })
 })
