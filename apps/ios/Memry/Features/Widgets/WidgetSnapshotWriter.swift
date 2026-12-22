@@ -80,6 +80,8 @@ extension WidgetSnapshotExporter {
 
 @MainActor
 final class WidgetSnapshotWriter {
+    private enum WriteScope { case tasks, full }
+
     /// The open vault's writer, for code outside the vault's views (widget
     /// intents, outbox replay, background refresh). Nil until a vault opens.
     static weak var current: WidgetSnapshotWriter?
@@ -103,14 +105,14 @@ final class WidgetSnapshotWriter {
     private let sleep: @Sendable (Duration) async throws -> Void
     private let discover: @MainActor () async -> WidgetPlacements?
     private let hasNotes: Bool
-    private let hasTasks: Bool
+    private let taskExporters: [any WidgetSnapshotExporter]
 
     private var discovery: Task<Void, Never>?
     private var installedTaskLists: Set<TaskListSelection> = []
     private var installedNotes: WidgetPlacements.Placed?
     private var knownNotes = WidgetPlacements.Placed()
     private var run: Task<Void, Never>?
-    private var requested = false
+    private var requested: WriteScope?
     private var debounce: Task<Void, Never>?
     private var exportedTimeZone: TimeZone?
     private var timeZoneChanges: AnyCancellable?
@@ -145,7 +147,7 @@ final class WidgetSnapshotWriter {
         self.sleep = sleep
         self.discover = discover
         hasNotes = exporters.contains { $0.kinds.contains(WidgetKind.notes) }
-        hasTasks = exporters.contains { $0.kinds.contains(WidgetKind.tasks) }
+        taskExporters = exporters.filter { $0 is TasksWidgetExporter }
         timeZoneChanges = NotificationCenter.default.publisher(for: .NSSystemTimeZoneDidChange)
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in self?.refreshTimeZone() }
@@ -160,8 +162,8 @@ final class WidgetSnapshotWriter {
     /// collapse into a single further run.
     @discardableResult
     func request() -> Task<Void, Never> {
-        let write = enqueueWrite()
-        if discovery == nil, hasNotes || (hasTasks && device().features.tasks) {
+        let write = enqueueWrite(.full)
+        if discovery == nil, hasNotes || (!taskExporters.isEmpty && device().features.tasks) {
             let discover = discover
             // Publish current settings and content without waiting for WidgetKit.
             discovery = Task { [weak self] in
@@ -171,12 +173,12 @@ final class WidgetSnapshotWriter {
                 guard let self else { return }
                 discovery = nil
                 guard isCurrent else { return }
-                let tasks = hasTasks ? placements?.taskLists ?? [] : []
+                let tasks = taskExporters.isEmpty ? [] : placements?.taskLists ?? []
                 let notes = hasNotes ? placements?.notes ?? installedNotes : nil
                 guard installedTaskLists != tasks || installedNotes != notes else { return }
                 installedTaskLists = tasks
                 installedNotes = notes
-                enqueueWrite()
+                enqueueWrite(.full)
             }
         }
         return write
@@ -185,13 +187,14 @@ final class WidgetSnapshotWriter {
     private var isCurrent: Bool { files.generation == generation }
 
     @discardableResult
-    private func enqueueWrite() -> Task<Void, Never> {
-        requested = true
+    private func enqueueWrite(_ scope: WriteScope) -> Task<Void, Never> {
+        // A zone change must not replace a pending settings or vault write.
+        if requested != .full { requested = scope }
         if let run { return run }
         let task = Task {
-            while requested {
-                requested = false
-                await runOnce()
+            while let scope = requested {
+                requested = nil
+                await runOnce(scope)
             }
             run = nil
         }
@@ -200,10 +203,10 @@ final class WidgetSnapshotWriter {
     }
 
     func refreshTimeZone() {
-        guard isCurrent, hasTasks, device().features.tasks,
+        guard isCurrent, !taskExporters.isEmpty, device().features.tasks,
               let exportedTimeZone, exportedTimeZone != timeZone()
         else { return }
-        request()
+        enqueueWrite(.tasks)
     }
 
     /// A sync pass finished: write once the passes settle.
@@ -226,21 +229,24 @@ final class WidgetSnapshotWriter {
         debounce = nil
     }
 
-    private func runOnce() async {
+    private func runOnce(_ scope: WriteScope) async {
         guard isCurrent else { return }
         if let prepare { await prepare() }
         guard isCurrent else { return }
-        let last = hasNotes ? files.read(NotesSnapshot.self).value : nil
-        let sameVault = last.flatMap { $0.vaultId == vault.id() ? $0 : nil }
-        let placed = installedNotes ?? WidgetPlacements.Placed(sameVault)
-        knownNotes.remember(sameVault, keeping: placed)
+        var placed = WidgetPlacements.Placed()
+        if scope == .full, hasNotes {
+            let last = files.read(NotesSnapshot.self).value
+            let sameVault = last.flatMap { $0.vaultId == vault.id() ? $0 : nil }
+            placed = installedNotes ?? WidgetPlacements.Placed(sameVault)
+            knownNotes.remember(sameVault, keeping: placed)
+        }
         let context = WidgetExportContext(
             vault: vault, secureStore: secureStore, device: device(), now: now(),
             timeZone: timeZone(), installedTaskLists: installedTaskLists, placed: placed, knownNotes: knownNotes
         )
         let zoneChanged = exportedTimeZone.map { $0 != context.timeZone } ?? false
         exportedTimeZone = context.timeZone
-        let exporters = exporters
+        let exporters = scope == .full ? self.exporters : taskExporters
         let files = files
         let generation = generation
         // One job on the core queue: no app write made through the queue (a
@@ -259,7 +265,7 @@ final class WidgetSnapshotWriter {
         var kinds = Set(changed)
         if zoneChanged, context.device.features.tasks {
             // Even if export failed, let the provider reject the old day bounds.
-            for exporter in exporters where exporter.kinds.contains(WidgetKind.tasks) {
+            for exporter in taskExporters {
                 kinds.formUnion(exporter.kinds)
             }
         }

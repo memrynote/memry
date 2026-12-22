@@ -8,7 +8,7 @@ import Testing
 @MainActor
 @Suite("Tasks time-zone changes")
 struct TasksTimeZoneChangeTests {
-    @Test("same-date zone switch refreshes Today and the widget without a sync pass")
+    @Test("same-date zone switch refreshes only the Tasks widgets and Today without a sync pass")
     func refreshesAcrossSameDateSwitch() async throws {
         let berlin = try #require(TimeZone(identifier: "Europe/Berlin"))
         let newYork = try #require(TimeZone(identifier: "America/New_York"))
@@ -32,17 +32,42 @@ struct TasksTimeZoneChangeTests {
         #expect(vault.store.todayProgress?.done == 1)
 
         let group = try TemporaryGroup()
-        var reloads: Set<String> = []
+        let keychain = TaskTestKeychain()
+        let notes = try vault.vault.notesWriter(store: keychain)
+        let pin = try notes.create(title: "Pinned note", folderPath: nil)
+        var discoveries = 0
+        var pinPublished = false
+        var reloads: [String] = []
         let writer = WidgetSnapshotWriter(
-            vault: vault.vault, secureStore: TaskTestKeychain(),
-            exporters: [WidgetMetaExporter(), TasksWidgetExporter(defaultsSuite: vault.defaultsSuite)],
+            vault: vault.vault, secureStore: keychain,
+            exporters: [WidgetMetaExporter(), TasksWidgetExporter(defaultsSuite: vault.defaultsSuite), NotesWidgetExporter()],
             files: group.store, executor: CoreExecutor(label: "tasks-zone-test"),
             device: { WidgetDeviceSettings(features: .allOn, showContent: true) },
-            reload: { reloads.insert($0) }, now: { now }, timeZone: { zone.withLock { $0 } },
-            discover: { WidgetPlacements() }
+            reload: { kind in
+                reloads.append(kind)
+                if kind == WidgetKind.note, group.store.read(NotesSnapshot.self).value?.pinned?[pin] != nil {
+                    pinPublished = true
+                }
+            }, now: { now }, timeZone: { zone.withLock { $0 } },
+            discover: {
+                discoveries += 1
+                return WidgetPlacements(notes: .init(notes: [pin]))
+            }
         )
         await writer.write()
+        await waitUntil(timeoutIterations: 1_000) { pinPublished }
+        try #require(pinPublished)
+        #expect(discoveries == 1)
         reloads.removeAll()
+
+        let notesURL = group.folder.appendingPathComponent(NotesSnapshot.fileName)
+        let metaURL = group.folder.appendingPathComponent(WidgetMeta.fileName)
+        let originalNotes = try Data(contentsOf: notesURL)
+        let originalMeta = try Data(contentsOf: metaURL)
+        // A full export would pick up these unrelated changes.
+        _ = try notes.create(title: "Not yet exported", folderPath: nil)
+        let settings = try vault.vault.settings(store: keychain)
+        try settings.set(path: "general.accentColor", json: "\"#10B981\"")
         func entry(in zone: TimeZone) -> TasksEntry {
             TasksTimeline.entry(
                 .tab(.today), file: group.store.read(TasksSnapshot.self),
@@ -67,7 +92,10 @@ struct TasksTimeZoneChangeTests {
         #expect(vault.store.todayProgress?.done == 0)
         #expect(vault.store.todayProgress?.total == 1)
         #expect(vault.store.syncPasses == 0)
-        #expect(reloads.isSuperset(of: [WidgetKind.tasks, WidgetKind.taskProgress]))
+        #expect(reloads.sorted() == [WidgetKind.tasks, WidgetKind.taskProgress].sorted())
+        #expect(discoveries == 1)
+        #expect(try Data(contentsOf: notesURL) == originalNotes)
+        #expect(try Data(contentsOf: metaURL) == originalMeta)
         if case let .content(page) = entry(in: newYork).state {
             #expect(page.list.done.isEmpty)
             #expect(page.list.total == 1)
