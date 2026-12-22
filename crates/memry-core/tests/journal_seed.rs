@@ -73,7 +73,7 @@ fn daily_template(conn: &Connection) -> Result<(), StorageError> {
                 "name": "Daily",
                 "description": "Morning pages",
                 "icon": null,
-                "content": "# {{date}}\n\n## Morning\n- [ ] \n\n## Gratitude\n1. \n2. \n",
+                "content": "<!-- colors:{\"textColor\":\"orange\"} -->\n# {{date}}\n\n## Morning\n- [ ] \n\n## Gratitude\n1. \n2. \n",
                 "tags": ["journal", "daily"],
                 "properties": [
                     {"name": "mood", "type": "select", "value": "calm", "options": ["calm", "busy"]},
@@ -126,7 +126,7 @@ fn a_new_day_is_created_with_the_substituted_template_and_its_document() {
             }
         );
 
-        let markdown = "# Monday, June 15, 2099\n\n## Morning\n- [ ] \n\n## Gratitude\n1. \n2. \n";
+        let markdown = "<!-- colors:{\"textColor\":\"orange\"} -->\n# Monday, June 15, 2099\n\n## Morning\n- [ ] \n\n## Gratitude\n1. \n2. \n";
         let stored = payload_of(conn, "j2099-06-15");
         assert_eq!(stored["date"], json!(DAY));
         assert_eq!(stored["content"], json!(markdown));
@@ -162,11 +162,12 @@ fn a_new_day_is_created_with_the_substituted_template_and_its_document() {
         assert_eq!(count(conn, "SELECT count(*) FROM yjs_updates"), 2);
 
         let document = body(conn, "j2099-06-15");
-        let kinds: Vec<String> = extract_blocks(&document)
-            .expect("blocks")
-            .into_iter()
-            .map(|block| block.kind)
-            .collect();
+        let blocks = extract_blocks(&document).expect("blocks");
+        let kinds: Vec<&str> = blocks.iter().map(|block| block.kind.as_str()).collect();
+        assert!(
+            blocks[0].props.iter().any(|prop| prop.name == "textColor" && prop.value == "orange"),
+            "the persisted first heading lost its template colour: {blocks:?}"
+        );
         assert_eq!(
             kinds,
             [
@@ -178,6 +179,42 @@ fn a_new_day_is_created_with_the_substituted_template_and_its_document() {
                 "numberedListItem"
             ]
         );
+        Ok(())
+    })
+    .expect("the scenario");
+}
+
+#[test]
+fn a_later_literal_block_does_not_take_the_templates_heading_colour() {
+    let db = open("marker-and-literal");
+    db.call_blocking(|conn| {
+        sync_items::apply_remote(
+            conn,
+            &inbound(
+                "template",
+                "tpl-styled",
+                json!({
+                    "name": "Styled",
+                    "content": "<!-- colors:{\"textColor\":\"red\"} -->\n# Daily\n\n<b>later</b>"
+                }),
+            ),
+            NOW,
+        )?;
+        open_day_from_template(conn, DAY, "tpl-styled", &formatted(), DEVICE, NOW)?;
+        let blocks = extract_blocks(&body(conn, "j2099-06-15")).expect("blocks");
+        let [heading, literal] = blocks.as_slice() else {
+            panic!("expected a heading and a literal paragraph: {blocks:?}");
+        };
+        assert_eq!(heading.kind, "heading");
+        assert_eq!(heading.inline[0].text, "Daily");
+        assert!(
+            heading
+                .props
+                .iter()
+                .any(|prop| prop.name == "textColor" && prop.value == "red")
+        );
+        assert_eq!(literal.kind, "paragraph");
+        assert_eq!(literal.inline[0].text, "<b>later</b>");
         Ok(())
     })
     .expect("the scenario");
@@ -280,11 +317,9 @@ fn a_deleted_day_revives_under_its_id_and_merges_the_template() {
             }
         );
         let stored = payload_of(conn, "legacy-day");
-        assert!(
-            stored["content"]
-                .as_str()
-                .is_some_and(|c| c.starts_with("# Monday"))
-        );
+        assert!(stored["content"].as_str().is_some_and(|c| {
+            c.starts_with("<!-- colors:{\"textColor\":\"orange\"} -->\n# Monday")
+        }));
         assert_eq!(stored["tags"], json!(["old", "journal", "daily"]));
         assert_eq!(
             stored["properties"],

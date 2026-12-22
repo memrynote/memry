@@ -238,6 +238,29 @@ fn a_body_with_content_is_never_seeded_again() {
     assert!(text.contains("first") && !text.contains("second"));
 }
 
+#[test]
+fn unsupported_block_marker_inputs_keep_their_text() {
+    for (marker, content) in [
+        (
+            r#"<!-- colors:{"textColor":5} -->"#,
+            "<details data-memry-toggle>\n<summary>More</summary>\nbody\n</details>",
+        ),
+        ("<!-- align:center -->", "<b>keep me</b>"),
+    ] {
+        let document = fresh("unsupported marker");
+        seed_document(&document, &format!("{marker}\n{content}")).expect("seed");
+        let blocks = extract_blocks(&document).expect("blocks");
+        for line in std::iter::once(marker).chain(content.lines()) {
+            assert!(
+                blocks
+                    .iter()
+                    .any(|block| block.inline.iter().any(|run| run.text == line)),
+                "lost {line:?}: {blocks:?}"
+            );
+        }
+    }
+}
+
 /// The fallback for constructs outside the supported set: the block's source
 /// lines stay as literal paragraphs, and the plan says which and why.
 #[test]

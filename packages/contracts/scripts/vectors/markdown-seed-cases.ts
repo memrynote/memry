@@ -8,6 +8,7 @@
  * one that reaches a desktop layer it does not reproduce.
  */
 
+import { MARKDOWN_SEED_BLOCK_MARKER_CASES } from './markdown-seed-cases-block-markers'
 import { MARKDOWN_SEED_HTML_CASES } from './markdown-seed-cases-html'
 import { MARKDOWN_SEED_LEAK_CASES } from './markdown-seed-cases-leaks'
 import { MARKDOWN_SEED_MASK_CASES } from './markdown-seed-cases-masks'
@@ -628,5 +629,6 @@ export const MARKDOWN_SEED_CASES: ReadonlyArray<{ name: string; markdown: string
     ...MARKDOWN_SEED_MASK_CASES,
     ...MARKDOWN_SEED_MENTION_CASES,
     ...MARKDOWN_SEED_HTML_CASES,
-    ...MARKDOWN_SEED_LEAK_CASES
+    ...MARKDOWN_SEED_LEAK_CASES,
+    ...MARKDOWN_SEED_BLOCK_MARKER_CASES
   ]
