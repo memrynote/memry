@@ -247,10 +247,17 @@ impl AccountService {
             self.device.app_version.clone(),
             self.device.name.clone(),
             self.device.platform,
-            None,
+            Some(Arc::clone(&self.session)),
         )?;
         link.accept_provider_auth();
-        let scan = link.scan(qr_data).await?;
+        let scan = link.scan(qr_data).await.map_err(|error| match error {
+            // #6319: the scan now carries the setup token, so a token that lapsed
+            // inside the safety margin is refused there, as on the recovery path.
+            LinkingError::Api {
+                source: ApiError::Unauthorized { .. },
+            } => AccountError::SetupSessionExpired,
+            other => other.into(),
+        })?;
         tracing::info!(scope = "DeviceLinking", "code scanned, awaiting approval");
         *pending = Some(NewDevice {
             session_id: scan.session_id.clone(),
