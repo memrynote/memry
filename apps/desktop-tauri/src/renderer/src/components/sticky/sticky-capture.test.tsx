@@ -279,4 +279,98 @@ describe('StickyCapture', () => {
       })
     )
   })
+
+  it('converts pasted HTML from ChatGPT or a webpage into clean markdown paragraphs and lists', async () => {
+    setup({ draftId: null })
+    const input = await renderSticky()
+
+    const html = [
+      '<html><body><!--StartFragment-->',
+      '<style>.ignored { color: red; }</style>',
+      '<p>First paragraph sentence one.<span class="Apple-converted-space">\u00a0</span>\n  Sentence two wrapped in HTML.</p>',
+      '<h3>Key findings</h3>',
+      '<ul>',
+      '<li><p>Service started in listen mode.</p></li>',
+      '<li><p><code>-k</code> keeps the listener open.</p></li>',
+      '</ul>',
+      '<p>Closing paragraph with <strong>bold </strong>and <a href="https://example.com">link</a>.</p>',
+      '<!--EndFragment--></body></html>'
+    ].join('')
+
+    fireEvent.paste(input, {
+      clipboardData: {
+        types: ['text/html', 'text/plain'],
+        getData: (type: string) =>
+          type === 'text/html'
+            ? html
+            : 'First paragraph sentence one.\n\nKey findings\n\nService started in listen mode.\n\n-k keeps the listener open.'
+      }
+    })
+
+    expect(input).toHaveValue(
+      [
+        'First paragraph sentence one. Sentence two wrapped in HTML.',
+        '',
+        '### Key findings',
+        '',
+        '- Service started in listen mode.',
+        '- `-k` keeps the listener open.',
+        '',
+        'Closing paragraph with **bold** and [link](https://example.com).'
+      ].join('\n')
+    )
+  })
+
+  it('leaves unmodified plain-text pastes to the browser so native undo stays intact', async () => {
+    setup({ draftId: null })
+    const input = await renderSticky()
+
+    const pasteEvent = new Event('paste', { bubbles: true, cancelable: true })
+    Object.defineProperty(pasteEvent, 'clipboardData', {
+      value: {
+        types: ['vscode-editor-data', 'text/html', 'text/plain'],
+        getData: (type: string) =>
+          type === 'text/plain'
+            ? 'const a = 1\r\nconst b = 2'
+            : '<div><span>const a = 1</span></div><div><span>const b = 2</span></div>'
+      }
+    })
+    const notCanceled = input.dispatchEvent(pasteEvent)
+    expect(notCanceled).toBe(true)
+    expect(pasteEvent.defaultPrevented).toBe(false)
+  })
+
+  it('inserts pasted text at the current selection and normalizes unicode bullets', async () => {
+    setup({ draftId: 'draft-1' }, [draft({ content: 'Before  after' })])
+    const input = await renderSticky()
+    input.setSelectionRange(7, 7)
+
+    fireEvent.paste(input, {
+      clipboardData: {
+        types: ['text/plain'],
+        getData: (type: string) => (type === 'text/plain' ? '• one\n• two' : '')
+      }
+    })
+
+    expect(input).toHaveValue('Before - one\n- two after')
+    expect(input.selectionStart).toBe(18)
+    expect(input.selectionEnd).toBe(18)
+  })
+
+  it('places the caret cleanly when converted paste produces the same text as the selection', async () => {
+    setup({ draftId: 'draft-1' }, [draft({ content: '**bold** tail' })])
+    const input = await renderSticky()
+    input.setSelectionRange(0, 8)
+
+    fireEvent.paste(input, {
+      clipboardData: {
+        types: ['text/html', 'text/plain'],
+        getData: (type: string) => (type === 'text/html' ? '<strong>bold</strong>' : 'bold')
+      }
+    })
+
+    expect(input).toHaveValue('**bold** tail')
+    expect(input.selectionStart).toBe(8)
+    expect(input.selectionEnd).toBe(8)
+  })
 })

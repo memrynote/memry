@@ -6,6 +6,7 @@
 pub mod drafts;
 pub mod edge_tab;
 pub mod geometry;
+pub mod note_title;
 pub mod send;
 pub mod session;
 pub mod task_input;
