@@ -439,6 +439,8 @@
       },
       "models": {
         "default": "Default",
+        "providerDefault": "{provider} default",
+        "refresh": "Refresh models",
         "label": "Model",
         "search": "Search models…",
         "useCustom": "Use \"{query}\"",
@@ -542,7 +544,8 @@
       "resolveWindow": "Could not resolve agent source window",
       "detectCli": "Could not detect agent backends",
       "loadDisclosure": "Could not load disclosure state",
-      "turnFailed": "The reply stopped with an error. Your message is kept, so you can send it again."
+      "turnFailed": "The reply stopped with an error. Your message is kept, so you can send it again.",
+      "modelRejected": "This model isn't available for your current account. Choose another model from the model menu and try again."
     },
     "actions": {
       "copy": "Copy",

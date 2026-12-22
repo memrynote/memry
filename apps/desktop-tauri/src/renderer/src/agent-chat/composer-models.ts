@@ -1,9 +1,12 @@
 import type {
   AgentBackendModelList,
   AgentBackendModelOption,
-  AgentCliBackendId
+  AgentCliBackendId,
+  AttachmentInput,
+  BackendStatusesResponse
 } from '@memry/contracts/ipc-agent'
 
+import type { AgentLocalProviderSettings } from '../../../generated/bindings'
 import type { AgentProvider } from './agent-model-preference'
 
 const DEFAULT_CLAUDE_MODEL = 'opus'
@@ -22,22 +25,53 @@ export const EMPTY_MODEL_OPTIONS: Record<AgentCliBackendId, AgentBackendModelLis
 
 export const MODEL_LABEL_FALLBACKS: Record<AgentCliBackendId, Record<string, string>> = {
   claude_cli: {
+    fable: 'Fable',
+    opus: 'Opus',
     sonnet: 'Sonnet',
-    haiku: 'Haiku',
-    opus: 'Opus'
+    haiku: 'Haiku'
   },
   codex_cli: {
-    'gpt-5.5': 'GPT-5.5',
-    'gpt-5.4': 'GPT-5.4',
-    'gpt-5.4-mini': 'GPT-5.4 Mini'
+    'gpt-6.3-astra': 'GPT-6.3-Astra',
+    'gpt-6.2-astra': 'GPT-6.2-Astra',
+    'gpt-6.2-sol': 'GPT-6.2-Sol',
+    'gpt-6.1-terra': 'GPT-6.1 Terra',
+    'gpt-6.1-sol': 'GPT-6.1-Sol',
+    'gpt-6-astra': 'GPT-6-Astra',
+    'gpt-6-sol': 'GPT-6-Sol',
+    'gpt-6-luna': 'GPT-6-Luna',
+    'gpt-5.6-luna': 'GPT-5.6-Luna'
   },
   antigravity_cli: {
-    'gemini-3.8-flash-high': 'Gemini 3.8 Flash (High)',
-    'gemini-3.8-flash-medium': 'Gemini 3.8 Flash (Medium)',
-    'gemini-3.1-pro-high': 'Gemini 3.1 Pro (High)',
-    'gemini-3.1-pro-low': 'Gemini 3.1 Pro (Low)',
-    'claude-sonnet-4-6': 'Claude Sonnet 4.6 (Thinking)'
+    'gemini-4-neon-high': 'Gemini Neon (High)',
+    'gemini-4-neon-xhigh': 'Gemini Neon (XHigh)',
+    'gemini-4-neon-medium': 'Gemini Neon (Medium)',
+    'gemini-4-neon-low': 'Gemini Neon (Low)',
+    'gemini-4-carbon-high': 'Gemini Carbon (High)',
+    'gemini-4-carbon-medium': 'Gemini Carbon (Medium)',
+    'gemini-4-carbon-low': 'Gemini Carbon (Low)',
+    'gemini-helium-high': 'Gemini Helium (High)',
+    'gemini-helium-xhigh': 'Gemini Helium (XHigh)',
+    'gemini-helium-medium': 'Gemini Helium (Medium)',
+    'gemini-helium-low': 'Gemini Helium (Low)',
+    'gemini-4-hydrogen-high': 'Gemini Hydrogen (High)',
+    'gemini-4-hydrogen-xhigh': 'Gemini Hydrogen (XHigh)',
+    'gemini-4-hydrogen-medium': 'Gemini Hydrogen (Medium)',
+    'gemini-4-hydrogen-low': 'Gemini Hydrogen (Low)',
+    'gemini-pro-orchestrator-neon': 'Orchestrator (Neon)',
+    'gemini-pro-orchestrator': 'Orchestrator (Carbon)',
+    'claude-opus-5-5-high': 'Claude Opus 5.5 (High)',
+    'claude-opus-5-5-medium': 'Claude Opus 5.5 (Medium)',
+    'claude-opus-5-5-low': 'Claude Opus 5.5 (Low)',
+    'claude-sonnet-5-5-high': 'Claude Sonnet 5.5 (High)',
+    'claude-sonnet-5-5-medium': 'Claude Sonnet 5.5 (Medium)',
+    'claude-sonnet-5-5-low': 'Claude Sonnet 5.5 (Low)'
   }
+}
+
+export const CLI_PROVIDER_LABEL_KEYS: Record<AgentCliBackendId, string> = {
+  claude_cli: 'agentChat.composer.providers.claude',
+  codex_cli: 'agentChat.composer.providers.codex',
+  antigravity_cli: 'agentChat.composer.providers.antigravity'
 }
 
 export function isCliProvider(provider: AgentProvider): provider is AgentCliBackendId {
@@ -54,48 +88,50 @@ export function catalogFor(
   return Object.entries(MODEL_LABEL_FALLBACKS[backend]).map(([id, label]) => ({ id, label }))
 }
 
-function codexModelVersion(modelId: string): number[] | null {
-  const match = /^gpt[-_]?(\d+(?:[.-]\d+)*)(?:-.+)?$/i.exec(modelId)
-  if (!match) return null
-  return match[1].split(/[.-]/).map((segment) => Number(segment))
-}
-
-function compareCodexModels(left: string, right: string): number {
-  const leftVersion = codexModelVersion(left)
-  const rightVersion = codexModelVersion(right)
-  if (!leftVersion && !rightVersion) return 0
-  if (leftVersion && !rightVersion) return 1
-  if (!leftVersion && rightVersion) return -1
-
-  const maxLength = Math.max(leftVersion!.length, rightVersion!.length)
-  for (let index = 0; index < maxLength; index += 1) {
-    const leftPart = leftVersion![index] ?? 0
-    const rightPart = rightVersion![index] ?? 0
-    if (leftPart !== rightPart) return leftPart - rightPart
+/**
+ * Antigravity model ids already name their reasoning tier, so the composer
+ * shows no separate effort control for that backend. The Ollama preset ignores
+ * the built-in backend's depth, so it gets none either.
+ */
+export function hasEffortControl(
+  provider: AgentProvider,
+  localSettings: AgentLocalProviderSettings | null
+): boolean {
+  if (provider === 'local_openai_compatible') {
+    return localSettings !== null && localSettings.preset !== 'ollama'
   }
-  return 0
+  return provider === 'claude_cli' || provider === 'codex_cli'
 }
 
-function latestCodexModel(modelIds: string[]): string | null {
-  return modelIds.reduce<string | null>((latest, modelId) => {
-    if (!latest) return modelId
-    return compareCodexModels(modelId, latest) > 0 ? modelId : latest
-  }, null)
-}
-
-export function defaultModelForProvider(
-  provider: AgentCliBackendId,
-  modelOptions: AgentBackendModelList | null
-): string | null {
-  if (provider === 'claude_cli') return DEFAULT_CLAUDE_MODEL
-  if (provider === 'antigravity_cli') {
-    return (
-      modelOptions?.models[0]?.id ?? Object.keys(MODEL_LABEL_FALLBACKS.antigravity_cli)[0] ?? null
+/**
+ * Which CLI backends the picker may offer, and whether the runtime itself is
+ * down. Every backend is read through `?.` rather than assumed present. An
+ * absent status is read as "not yet known" (permissive) so rows do not flicker
+ * during bootstrap.
+ */
+export function cliAvailability(statuses: BackendStatusesResponse | null | undefined): {
+  claude: boolean
+  codex: boolean
+  antigravity: boolean
+  runtimeUnavailable: boolean
+} {
+  const backends: AgentCliBackendId[] = ['claude_cli', 'codex_cli', 'antigravity_cli']
+  return {
+    claude: statuses?.claude_cli?.available !== false,
+    codex: statuses?.codex_cli?.available !== false,
+    antigravity: statuses?.antigravity_cli?.available !== false,
+    runtimeUnavailable: backends.some(
+      (backend) => statuses?.[backend]?.reason === 'agent_unavailable'
     )
   }
-  const codexModelIds =
-    modelOptions?.models.length === 0 || !modelOptions
-      ? Object.keys(MODEL_LABEL_FALLBACKS.codex_cli)
-      : modelOptions.models.map((model) => model.id)
-  return latestCodexModel(codexModelIds)
+}
+
+export function dedupeAttachments(attachments: AttachmentInput[]): AttachmentInput[] {
+  const seen = new Set<string>()
+  return attachments.filter((attachment) => {
+    const key = `${attachment.kind}:${attachment.ref_id}`
+    if (seen.has(key)) return false
+    seen.add(key)
+    return true
+  })
 }
