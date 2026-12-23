@@ -33,6 +33,7 @@ interface Expected {
   plaintexts: Record<string, Record<string, string>>
   deviceId: string
   notes: { id: string; path: string; title: string }[]
+  offlineDocId: string
   journalDocId: string
 }
 
@@ -150,8 +151,31 @@ function upgrade(path: string, schema: string): void {
     }
     db.prepare('INSERT INTO __drizzle_migrations (hash, created_at) VALUES (?, ?)').run(tag, when)
   }
+  const mode = db.prepare('PRAGMA journal_mode = WAL').get() as { journal_mode: string }
+  if (mode.journal_mode !== 'wal') {
+    throw new Error(`expected WAL journal mode for ${path}, got ${mode.journal_mode}`)
+  }
   db.close()
 }
+
+/**
+ * Shared `.memry/` files outside `core/` that the running Tauri app legitimately writes on open:
+ * - `config.json` and `config.json.lock`: `SettingsService::on_open` seeds `preferences.language`
+ *   from the migrated `memry-config.json` locale when the vault config has no `preferences` yet.
+ * - `activity.jsonl` and `activity-settings.json`: `VaultTier` records the open walk's adoption of
+ *   the two replayed bulk-apply journal files.
+ * - `properties.md`: `PropertyDefinitions` folds any learned property definitions.
+ */
+const RUNTIME_MEMRY_FILES = new Set([
+  'config.json',
+  'config.json.lock',
+  'activity.jsonl',
+  'activity-settings.json',
+  'properties.md'
+])
+
+/** Expected files written into the vault outside `.memry/` by `sync-bulk-apply-journal.json`. */
+const REPLAYED_VAULT_FILES = ['notes/Replayed one.md', 'notes/Replayed two.md']
 
 /** Every file of `dir` with the SHA-256 of its bytes: the "Electron data untouched" check. */
 function snapshot(dir: string): Record<string, string> {
@@ -159,9 +183,28 @@ function snapshot(dir: string): Record<string, string> {
   for (const entry of readdirSync(dir, { recursive: true, withFileTypes: true })) {
     if (!entry.isFile()) continue
     const path = join(entry.parentPath, entry.name)
-    out[relative(dir, path)] = createHash('sha256').update(readFileSync(path)).digest('hex')
+    const rel = relative(dir, path).replaceAll('\\', '/')
+    out[rel] = createHash('sha256').update(readFileSync(path)).digest('hex')
   }
   return out
+}
+
+/**
+ * Every file under `vault/.memry/` excluding `core/` and Tauri's shared runtime files: covers
+ * Electron's `data.db` and `index.db` plus catches any `-wal`/`-shm`/`-journal` sidecars or
+ * leftover staging files.
+ */
+function snapshotElectronMemry(vaultDir: string): Record<string, string> {
+  const all = snapshot(join(vaultDir, '.memry'))
+  return Object.fromEntries(
+    Object.entries(all).filter(([rel]) => !rel.startsWith('core/') && !RUNTIME_MEMRY_FILES.has(rel))
+  )
+}
+
+/** Every file in `vault` outside `.memry/`. */
+function snapshotVaultFiles(vaultDir: string): Record<string, string> {
+  const all = snapshot(vaultDir)
+  return Object.fromEntries(Object.entries(all).filter(([rel]) => !rel.startsWith('.memry/')))
 }
 
 /** A loopback port nothing listens on: the signed-in app reaches no sync server. */
@@ -174,7 +217,15 @@ async function closedPort(): Promise<number> {
 }
 
 const task = installFixture()
-const before = snapshot(profile)
+const beforeProfile = snapshot(profile)
+const beforeMemry = snapshotElectronMemry(vault)
+const beforeVaultFiles = snapshotVaultFiles(vault)
+const offlineNotePath = expected.notes.find((note) => note.id === expected.offlineDocId)?.path
+if (!offlineNotePath) throw new Error(`missing offlineDocId ${expected.offlineDocId} in expected`)
+// The fixture's offlineDocId holds an un-written-back Yjs edit that WriteBack reconciles on open.
+const beforeSyncedVaultFiles = Object.fromEntries(
+  Object.entries(beforeVaultFiles).filter(([rel]) => rel !== offlineNotePath)
+)
 
 /** The first-run app under `device`, which `test.use` cannot choose. */
 const test = base.extend<{ app: TauriApp }>({
@@ -230,6 +281,20 @@ test('the first launch imports the Electron profile once and leaves it untouched
     })
   }
 
+  const assertElectronIntact = () => {
+    expect(snapshot(profile)).toEqual(beforeProfile)
+    expect(snapshotElectronMemry(vault)).toEqual(beforeMemry)
+    const currentVaultFiles = snapshotVaultFiles(vault)
+    for (const [rel, hash] of Object.entries(beforeSyncedVaultFiles)) {
+      expect(currentVaultFiles[rel], `pre-existing vault file changed: ${rel}`).toBe(hash)
+    }
+    const added = Object.keys(currentVaultFiles)
+      .filter((rel) => !(rel in beforeVaultFiles))
+      .toSorted()
+    expect(added).toEqual(REPLAYED_VAULT_FILES)
+  }
+
+  expect(Object.keys(beforeMemry).toSorted()).toEqual(['data.db', 'index.db'])
   await opened()
   await expect.poll(migrated, { timeout: 30_000 }).toEqual(wanted)
   expect(await taskTitle(page, task.id)).toBe(task.title)
@@ -254,7 +319,7 @@ test('the first launch imports the Electron profile once and leaves it untouched
     signInRequired: false,
     skipped: []
   })
-  expect(snapshot(profile)).toEqual(before)
+  assertElectronIntact()
   // The import decodes Electron's base64 once to the token's bytes, and `KeyringStore::set`
   // stores base64 of the bytes (`seams/secure_store/mod.rs`), so each slot holds the fixture's
   // value exactly and decodes to the token's text. A profile sealed with a second base64 would
@@ -276,5 +341,5 @@ test('the first launch imports the Electron profile once and leaves it untouched
   expect(await taskTitle(page, task.id)).toBe(task.title)
   await signedIn()
   expect(readFileSync(report, 'utf8')).toBe(savedText)
-  expect(snapshot(profile)).toEqual(before)
+  assertElectronIntact()
 })

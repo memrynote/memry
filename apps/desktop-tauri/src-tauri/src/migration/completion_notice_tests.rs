@@ -142,3 +142,68 @@ fn a_skipped_packaged_local_storage_entry_names_settings_even_without_a_vault() 
     report["appState"]["localStorage"]["skipped"] = json!(0);
     assert!(!message(dir.path(), &report).show_report);
 }
+
+#[test]
+fn post_m11_bookkeeping_is_silent_while_active_case_twin_holds_warn_metadata() {
+    use memry_desktop::electron_import::report::{VaultSection, VerificationReport};
+    use memry_desktop::electron_import::vault_db::sync_state;
+    use rusqlite::Connection;
+
+    let source = Connection::open_in_memory().unwrap();
+    source
+        .execute_batch(
+            "CREATE TABLE sync_state (key TEXT PRIMARY KEY, value TEXT, updated_at INTEGER);
+             INSERT INTO sync_state VALUES
+                ('journalClockEra', '2026-12-01T00:00:00.000Z', 1736071200),
+                ('caseTwinLandedHashes', '{}', 1736071200),
+                ('caseTwinHeldChanges', '[]', 1736071200),
+                ('crdtUnmergedDebt', '0', 1736071200),
+                ('attachmentRecheckPending', '1', 1736071200);",
+        )
+        .unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    write_marker(dir.path(), &[("/vaults/Home", VaultStatus::Imported)]);
+    let classify = || {
+        let drops: std::collections::BTreeMap<_, _> = sync_state::plan(&source)
+            .unwrap()
+            .stats
+            .dropped
+            .into_iter()
+            .collect();
+        let mut vault = VaultSection::new("/vaults/Home", VaultStatus::Imported);
+        vault.stage = Some(json!({ "dropped": drops }));
+        let report = VerificationReport {
+            vaults: vec![vault],
+            ..VerificationReport::default()
+        };
+        let path = dir.path().join(REPORT_FILE);
+        std::fs::write(&path, serde_json::to_vec_pretty(&report).unwrap()).unwrap();
+        (
+            drops,
+            completion::message("en", &path, Path::new("/electron-profile")),
+        )
+    };
+
+    let (clean_drops, clean) = classify();
+    assert_eq!(clean_drops.get("journalClockEra"), Some(&1));
+    assert_eq!(clean_drops.get("caseTwinLandedHashes"), Some(&1));
+    assert_eq!(clean_drops.get("caseTwinHeldChanges"), Some(&1));
+    assert_eq!(clean_drops.get("crdtUnmergedDebt"), Some(&1));
+    assert!(!clean_drops.contains_key("caseTwinHolds"));
+    assert!(!clean.show_report, "{}", clean.body);
+
+    source
+        .execute(
+            "UPDATE sync_state SET value = ?1 WHERE key = 'caseTwinHeldChanges'",
+            [r#"["notes/Getting Started.md"]"#],
+        )
+        .unwrap();
+    let (partial_drops, partial) = classify();
+    assert_eq!(partial_drops.get("caseTwinHolds"), Some(&1));
+    assert!(partial.show_report, "{}", partial.body);
+    assert!(
+        partial.body.contains("wasn't imported:\nMetadata"),
+        "{}",
+        partial.body
+    );
+}

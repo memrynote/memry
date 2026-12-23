@@ -17,6 +17,8 @@ mod owed;
 mod peak_rss;
 #[path = "electron_first_launch/perf.rs"]
 mod perf;
+#[path = "electron_first_launch/post_m11.rs"]
+mod post_m11;
 
 use std::fs;
 use std::panic::{AssertUnwindSafe, catch_unwind};
