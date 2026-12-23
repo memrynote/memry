@@ -190,12 +190,47 @@ const MARK_KEYS: [&str; 12] = [
 /// `readCriticMarkupMarksFromYDoc`: the valid marks in array order, one per
 /// id, the first copy winning (protocol 12.5.1).
 pub fn read_critic_marks<T: ReadTxn>(txn: &T) -> Vec<CriticMarkupMark> {
+    live_marks(txn).map(|(_, mark)| mark).collect()
+}
+
+/// Replacement can retain entries that projection hides, including later
+/// generations of the same id and records this build cannot normalize.
+pub(super) fn retains_anchors<T: ReadTxn>(
+    txn: &T,
+    replacement: Option<&[CriticMarkupMark]>,
+) -> bool {
+    let Some(array) = txn.get_array(CRITIC_MARKUP_MARKS_ARRAY) else {
+        return false;
+    };
+    array.iter(txn).any(|value| {
+        if !crate::crdt::comments::anchors::has_endpoint(&value, txn) {
+            return false;
+        }
+        let Some(mark) = normalize_mark(&out_json(value, txn)) else {
+            return true;
+        };
+        mark.kind != CriticMarkupKind::Comment
+            && replacement.is_none_or(|next| next.iter().any(|new| new.id == mark.id))
+    })
+}
+
+pub(super) fn live_marks<T: ReadTxn>(
+    txn: &T,
+) -> impl Iterator<Item = (Option<u32>, CriticMarkupMark)> + '_ {
     let mut seen = HashSet::new();
-    read_array_json(txn, CRITIC_MARKUP_MARKS_ARRAY)
-        .iter()
-        .filter_map(normalize_mark)
-        .filter(|mark| seen.insert(mark.id.clone()))
-        .collect()
+    txn.get_array(CRITIC_MARKUP_MARKS_ARRAY)
+        .into_iter()
+        .flat_map(move |array| array.iter(txn))
+        .enumerate()
+        .filter_map(move |(slot, value)| {
+            let anchored = crate::crdt::comments::anchors::has_endpoint(&value, txn);
+            let mark = normalize_mark(&out_json(value, txn))?;
+            if !seen.insert(mark.id.clone()) {
+                return None;
+            }
+            let slot = (anchored && mark.kind != CriticMarkupKind::Comment).then_some(slot as u32);
+            Some((slot, mark))
+        })
 }
 
 thread_local! {
@@ -230,6 +265,19 @@ fn insert(array: &ArrayRef, txn: &mut TransactionMut, at: usize, values: Vec<Any
 /// never deleted and inserted again: a stale copy would precede a concurrent
 /// device's copy of that id and hide its change.
 pub fn write_critic_marks(txn: &mut TransactionMut, marks: &[CriticMarkupMark]) {
+    write_seed_marks(txn, marks, None)
+}
+
+pub(super) fn write_seed_marks(
+    txn: &mut TransactionMut,
+    marks: &[CriticMarkupMark],
+    plain: Option<&str>,
+) {
+    let layout = plain
+        .filter(|_| marks.iter().any(|m| m.kind != CriticMarkupKind::Comment))
+        .and_then(|plain| {
+            crate::crdt::comments::anchors::Layout::read(txn).filter(|l| l.matches(plain))
+        });
     let mut next: Vec<(String, Json)> = Vec::new();
     let mut next_ids = HashSet::new();
     for mark in marks {
@@ -242,7 +290,19 @@ pub fn write_critic_marks(txn: &mut TransactionMut, marks: &[CriticMarkupMark]) 
         if !next_ids.insert(normalized.id.clone()) {
             continue;
         }
-        if let Ok(json) = serde_json::to_value(&normalized) {
+        if let Ok(mut json) = serde_json::to_value(&normalized) {
+            if normalized.kind != CriticMarkupKind::Comment
+                && let Some((start, end)) = layout.as_ref().and_then(|l| {
+                    l.bind(
+                        normalized.start as u32,
+                        normalized.end as u32,
+                        &normalized.visible_text,
+                    )
+                })
+            {
+                json["anchorStart"] = start;
+                json["anchorEnd"] = end;
+            }
             next.push((normalized.id, json));
         }
     }
@@ -286,6 +346,12 @@ pub fn write_critic_marks(txn: &mut TransactionMut, marks: &[CriticMarkupMark]) 
             }
             continue;
         };
+        let mut existing = mark.clone();
+        if let Some(map) = existing.as_object_mut() {
+            map.remove("anchorStart");
+            map.remove("anchorEnd");
+        }
+        let mark = &existing;
         let (stored, current) = &kept[index];
         if !current
             .as_ref()

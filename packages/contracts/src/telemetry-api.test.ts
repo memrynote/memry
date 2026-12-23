@@ -854,6 +854,28 @@ describe('normalizeRejectionReason', () => {
     expect(detail?.message).toBe('private note ~/[name].md failed')
   })
 
+  it('keeps WebKit/JSC stack frames and drops prose headers', () => {
+    const error = new Error('boom')
+    error.stack = [
+      'Error: opening My Secret Note for kaan@example.com',
+      'renderNote@tauri://localhost/assets/index-abc.js:123:45',
+      '@file:///Users/kaan/app/index.js:10:2',
+      'forEach@[native code]'
+    ].join('\n')
+
+    const detail = buildErrorDetail(error)
+
+    expect(detail?.stack).toBe(
+      [
+        'renderNote@tauri://localhost/assets/index-abc.js:123:45',
+        '@file://~/app/index.js:10:2',
+        'forEach@[native code]'
+      ].join('\n')
+    )
+    expect(detail?.stack).not.toContain('My Secret')
+    expect(detail?.stack).not.toContain('kaan')
+  })
+
   it('ships the error message, redacted, so the issue title says what broke', () => {
     // #given a real Error whose message is the only human-readable "what happened"
     const detail = buildErrorDetail(new Error('database is locked'))

@@ -318,6 +318,16 @@ impl NotesWriter {
         })
     }
 
+    /// Deletes the records of an offline-removed folder only when every live folder in its
+    /// subtree has a `folder_disk_seen` receipt and no live note is held under it
+    /// ([`folders::delete_seen_unless_held`]). `false` when kept or empty.
+    pub fn drop_gone_seen_folder(&self, path: &str) -> Result<bool, StorageError> {
+        let device_id = self.device_id.clone();
+        self.db.call_blocking(move |conn| {
+            Ok(folders::delete_seen_unless_held(conn, path, &device_id, now_ms())?.is_some())
+        })
+    }
+
     /// Forgets the record of the folder's delete ([`folder_delete::abandon`]).
     pub fn abandon_folder_delete(&self, path: &str) -> Result<bool, StorageError> {
         self.db

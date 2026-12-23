@@ -23,7 +23,7 @@ const DEFAULT_HOST = 'https://us.i.posthog.com'
 const LOGS_PATH = '/i/v1/logs'
 
 export interface LogRecord {
-  level: 'warn' | 'error'
+  level: 'info' | 'warn' | 'error'
   app: 'desktop' | 'server'
   kind?: 'error' | 'log' | 'report'
   distinctId?: string

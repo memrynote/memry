@@ -108,6 +108,13 @@ impl std::error::Error for CommandError {}
 pub fn log_failure(command: &str, error: &CommandError) {
     // `SQLITE_CORRUPT` from a query with the vault open: the user is offered repair, once.
     if error.kind == ErrorKind::Recovery && error.code == "storage_corrupt" {
+        tracing::error!(
+            scope = "Storage",
+            command,
+            code = error.code,
+            "storage corruption detected: {}",
+            error.message
+        );
         crate::shell::vault_boot::offer_runtime_repair_if_ready();
     }
     command_failure::reporter().report(

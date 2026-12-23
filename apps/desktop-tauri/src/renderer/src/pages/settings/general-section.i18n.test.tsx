@@ -322,4 +322,20 @@ describe('GeneralSettings i18n', () => {
     await user.click(button)
     expect(mocks.openIncidentReport).toHaveBeenCalledWith({ source: 'settings' })
   })
+
+  it('disables and unchecks automatic error reports when telemetry is off while keeping manual Send report enabled', async () => {
+    api.telemetry.getSettings = vi
+      .fn()
+      .mockResolvedValue({ enabled: false, autoSendDiagnostics: true })
+
+    renderGeneral(i18n)
+
+    await screen.findByText('Diagnostic report')
+    const autoSendSwitch = screen.getByRole('switch', {
+      name: 'Send error reports automatically'
+    })
+    expect(autoSendSwitch).toBeDisabled()
+    expect(autoSendSwitch).toHaveAttribute('data-state', 'unchecked')
+    expect(screen.getByRole('button', { name: 'Send report…' })).toBeEnabled()
+  })
 })

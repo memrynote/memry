@@ -275,7 +275,7 @@ pub fn roots_json(document: &Document) -> Json {
                 });
             json!({
                 "markdownSource": source,
-                "criticMarkupMarks": json_array(txn, "criticMarkupMarks"),
+                "criticMarkupMarks": anchored("criticMarkupMarks"),
                 "linkReferenceDefinitions": json_array(txn, "linkReferenceDefinitions"),
                 "linkReferenceUsages": json_array(txn, "linkReferenceUsages"),
                 "writingAlternatives": anchored("writingAlternatives"),

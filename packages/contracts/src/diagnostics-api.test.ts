@@ -33,9 +33,29 @@ describe('DiagnosticLogBatchSchema', () => {
       }).success
     ).toBe(false)
   })
-  it('rejects an info level (warn/error only)', () => {
+  it('accepts info, warn, and error levels', () => {
+    for (const level of ['info', 'warn', 'error'] as const) {
+      expect(
+        DiagnosticLogBatchSchema.safeParse({ ...batchBase, lines: [{ ...line, level }] }).success
+      ).toBe(true)
+    }
+  })
+  it('rejects a debug level', () => {
     expect(
-      DiagnosticLogBatchSchema.safeParse({ ...batchBase, lines: [{ ...line, level: 'info' }] })
+      DiagnosticLogBatchSchema.safeParse({ ...batchBase, lines: [{ ...line, level: 'debug' }] })
+        .success
+    ).toBe(false)
+  })
+  it('accepts main, worker, and renderer origins', () => {
+    for (const origin of ['main', 'worker', 'renderer'] as const) {
+      expect(
+        DiagnosticLogBatchSchema.safeParse({ ...batchBase, lines: [{ ...line, origin }] }).success
+      ).toBe(true)
+    }
+  })
+  it('rejects an unknown origin', () => {
+    expect(
+      DiagnosticLogBatchSchema.safeParse({ ...batchBase, lines: [{ ...line, origin: 'preload' }] })
         .success
     ).toBe(false)
   })

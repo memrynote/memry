@@ -36,6 +36,7 @@ use crate::storage::repositories::{Change, sync_items};
 use crate::sync::outbox::{self, Durable};
 use crate::sync::store;
 
+use super::folder_disk_seen;
 use super::journal::not_a_journal_day;
 use super::note_positions;
 use super::notes::link_rewrite::{self, LinkNames, Renamed};
@@ -48,7 +49,7 @@ mod outside;
 mod write;
 pub use outside::{
     create_all_unless_deleted, create_all_unless_deleted_with_color, create_unless_deleted,
-    create_unless_deleted_with_color, delete_unless_held,
+    create_unless_deleted_with_color, delete_seen_unless_held, delete_unless_held,
 };
 pub use write::{create_with_color, set_icon_and_color};
 
@@ -174,6 +175,7 @@ pub fn delete(
     }
     tombstone_all(&tx, &folders, device_id, now_ms)?;
     note_positions::drop_folder(&tx, path)?;
+    folder_disk_seen::unmark_tree(&tx, path)?;
     tx.commit().map_err(failed)?;
     Ok(Removal { folders })
 }
@@ -226,6 +228,7 @@ pub(crate) fn delete_tree_in(
     let folders = folders_within(tx, path)?;
     tombstone_all(tx, &folders, device_id, now_ms)?;
     note_positions::drop_folder(tx, path)?;
+    folder_disk_seen::unmark_tree(tx, path)?;
     Ok(Removal { folders })
 }
 
@@ -304,6 +307,7 @@ fn relocate(
     // The manual order follows the folder, in the same transaction, so a
     // rename or a move never leaves a row at a path that no longer exists.
     note_positions::carry_folder(&tx, from, to)?;
+    folder_disk_seen::rekey_tree(&tx, from, to)?;
     tx.commit().map_err(failed)?;
     // After the commit, as a note rename does: the links follow a folder that
     // really moved, and a link that fails to follow does not unmove it.
@@ -334,7 +338,8 @@ pub(crate) fn rekey_subtree(
         let target = rewritten(&folder, from, to);
         move_config(tx, &folder, &target, device_id, now_ms)?;
     }
-    note_positions::carry_folder(tx, from, to)
+    note_positions::carry_folder(tx, from, to)?;
+    folder_disk_seen::rekey_tree(tx, from, to)
 }
 
 /// Re-keys one `folder_config`: the same payload under the new id, and a
@@ -439,7 +444,7 @@ pub(crate) fn within(path: &str, root: &str) -> bool {
 }
 
 /// `path` with the `from` prefix replaced by `to`.
-fn rewritten(path: &str, from: &str, to: &str) -> String {
+pub(crate) fn rewritten(path: &str, from: &str, to: &str) -> String {
     match path.strip_prefix(from) {
         Some(rest) => format!("{to}{rest}"),
         None => path.to_owned(),

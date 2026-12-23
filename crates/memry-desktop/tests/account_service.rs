@@ -976,6 +976,34 @@ async fn feedback_and_the_beta_invite_carry_the_bearer_only_while_it_can_be_read
     assert_eq!(send_both(&f, &telemetry).await, None);
 }
 
+#[tokio::test]
+async fn telemetry_bearer_uses_only_unexpired_cached_token_without_refreshing() {
+    let signed_out = fixture(Keychain::default());
+    assert_eq!(signed_out.service.telemetry_bearer_token().await, None);
+
+    let f = fixture(Keychain::holding_keys(Some(MASTER)));
+    f.answer_recovery_info(MASTER);
+    f.answer_registration("server-device-1");
+    f.verify(known()).await.unwrap();
+    assert_eq!(
+        f.service.telemetry_bearer_token().await,
+        Some(access_token("server-device-1"))
+    );
+
+    let expired = jwt(json!({ "sub": "u", "device_id": "server-device-1", "exp": 1u64 }));
+    f.keychain
+        .set(SecureStoreKey::AccessToken, expired.into_bytes())
+        .unwrap();
+    assert_eq!(f.service.telemetry_bearer_token().await, None);
+    assert!(
+        !f.script.called("/auth/refresh"),
+        "telemetry bearer lookup must never trigger refresh-token rotation"
+    );
+
+    f.keychain.access_locked.store(true, Ordering::SeqCst);
+    assert_eq!(f.service.telemetry_bearer_token().await, None);
+}
+
 #[tokio::test(start_paused = true)]
 async fn a_copied_code_is_reported_once_per_new_value_until_ten_minutes_pass() {
     let clipboard = Arc::new(Mutex::new("old text".to_owned()));

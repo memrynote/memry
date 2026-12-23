@@ -10,7 +10,9 @@ use yrs::{
 
 use super::Env;
 use super::canonical::{BODY_FRAGMENT, serialize_canonical};
-use super::roots::{write_critic_marks, write_link_references, write_markdown_source};
+use super::roots::{
+    retains_anchors, write_link_references, write_markdown_source, write_seed_marks,
+};
 use super::seed::{PreparedSeed, SeedEnv, SeedTarget, prepare_fragment_seed, prepare_seed};
 use super::serialize::BlockNoteSerializer;
 use super::writing_seed::apply_writing_seed;
@@ -63,16 +65,19 @@ fn apply_built_seed(
     if write_fragment(Schema::memry(), txn, fragment, doc).is_err() {
         return false;
     }
-    if marks == CriticMarks::FromMarkdown {
-        write_critic_marks(txn, &prepared.marks);
-    }
     write_link_references(txn, &prepared.definitions, &prepared.usages);
-    apply_writing_seed(
+    if !apply_writing_seed(
         txn,
         fragment,
         &prepared.writing_sentinels,
         prepared.writing.as_ref(),
-    )
+    ) {
+        return false;
+    }
+    if marks == CriticMarks::FromMarkdown {
+        write_seed_marks(txn, &prepared.marks, Some(&prepared.plain_text));
+    }
+    true
 }
 
 /// `recordMarkdownSourceInYDoc`: remember what the document was just built
@@ -220,6 +225,13 @@ pub fn replace_doc_body(
         && fragment.get_string(&*txn) != expected
     {
         return ReplaceOutcome::Changed;
+    }
+    // Rebuilding the fragment destroys every text identity. Do not leave a
+    // retained suggestion pointing into the old tree or overwrite its generation.
+    let replacement = (marks == CriticMarks::FromMarkdown).then_some(prepared.marks.as_slice());
+    if retains_anchors(txn, replacement) {
+        tracing::warn!("cannot replace a fragment with retained suggestion anchors");
+        return ReplaceOutcome::Failed;
     }
     let length = fragment.len(&*txn);
     if length > 0 {

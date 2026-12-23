@@ -8,11 +8,12 @@ use std::collections::HashSet;
 use rusqlite::Connection;
 
 use super::{
-    ITEM_TYPE, Removal, create_with_color, delete_tree_in, failed, notes_within_but_days,
-    valid_path,
+    ITEM_TYPE, Removal, create_with_color, delete_tree_in, failed, folders_within,
+    notes_within_but_days, valid_path,
 };
 use crate::api::errors::StorageError;
 use crate::domain::canvas::folder_paths::canvas_path_key as folded;
+use crate::domain::folder_disk_seen;
 use crate::storage::nested_tx;
 
 /// Creates a `folder_config` at `path` for a folder found on disk, unless a live record is at
@@ -115,6 +116,34 @@ pub fn delete_unless_held(
     let path = valid_path(path)?;
     let tx = nested_tx::begin(conn).map_err(failed)?;
     if !notes_within_but_days(&tx, path)?.is_empty() {
+        return Ok(None);
+    }
+    let removal = delete_tree_in(&tx, path, device_id, now_ms)?;
+    tx.commit().map_err(failed)?;
+    Ok(Some(removal))
+}
+
+/// Tombstones `path` and its live `folder_config` subtree only when no live note is held under
+/// `path` and every live folder in that subtree is recorded in `folder_disk_seen`. Prevents an
+/// offline deletion pass from cascading into an unmaterialized remote descendant committed before
+/// or concurrently with reconciliation. `Ok(None)` when kept or when no live folder exists.
+pub fn delete_seen_unless_held(
+    conn: &Connection,
+    path: &str,
+    device_id: &str,
+    now_ms: i64,
+) -> Result<Option<Removal>, StorageError> {
+    let path = valid_path(path)?;
+    let tx = nested_tx::begin(conn).map_err(failed)?;
+    if !notes_within_but_days(&tx, path)?.is_empty() {
+        return Ok(None);
+    }
+    let live_in_subtree = folders_within(&tx, path)?;
+    if live_in_subtree.is_empty() {
+        return Ok(None);
+    }
+    let seen: HashSet<String> = folder_disk_seen::list_seen(&tx)?.into_iter().collect();
+    if live_in_subtree.iter().any(|folder| !seen.contains(folder)) {
         return Ok(None);
     }
     let removal = delete_tree_in(&tx, path, device_id, now_ms)?;

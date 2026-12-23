@@ -26,7 +26,7 @@ use memry_desktop::vault::trash::move_to_trash;
 use memry_tauri::events::{
     FolderConfigUpdatedEvent, SettingsChangedEvent, VaultConfigChangedEvent,
 };
-use memry_tauri::shell::folder_sync;
+use memry_tauri::shell::{folder_sync, note_events};
 use serde_json::{Value, json};
 use tauri::ipc::{CallbackFn, InvokeBody, InvokeResponseBody};
 use tauri::test::{
@@ -73,6 +73,7 @@ struct Fixture {
     webview: WebviewWindow<MockRuntime>,
     app: AppHandle<MockRuntime>,
     store: Arc<dyn SecureStore>,
+    tier: Arc<VaultTier>,
 }
 
 /// An empty vault, opened with its first walk done, and a webview whose IPC routes the folder
@@ -124,7 +125,7 @@ fn opened_with_trash(trash: Trash) -> Fixture {
         .invoke_handler(commands.invoke_handler())
         .build(mock_context(noop_assets()))
         .unwrap();
-    let notes = NotesService::with_trash(tier, store.clone(), trash);
+    let notes = NotesService::with_trash(tier.clone(), store.clone(), trash);
     notes.register(&session);
     app.manage(session);
     app.manage(notes);
@@ -140,6 +141,7 @@ fn opened_with_trash(trash: Trash) -> Fixture {
         webview,
         app: handle,
         store,
+        tier,
     }
 }
 
@@ -452,4 +454,43 @@ fn folder_recovery_commands_offer_cancel_and_confirm_through_ipc() {
     let moved_path = PathBuf::from(moved["path"].as_str().unwrap());
     assert!(!f.vault.join("Work").exists());
     assert_eq!(fs::read(moved_path.join("extra.bin")).unwrap(), b"keep");
+}
+
+fn wait_for_payload(heard: &Mutex<Vec<String>>, expected: &str) {
+    let deadline = Instant::now() + WAIT;
+    while !heard.lock().unwrap().iter().any(|p| p == expected) {
+        assert!(
+            Instant::now() < deadline,
+            "did not hear {expected}; heard {:?}",
+            *heard.lock().unwrap()
+        );
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
+#[test]
+fn external_empty_folder_create_and_delete_emit_folder_config_updated_over_tauri() {
+    let f = opened();
+    note_events::forward(f.app.clone(), f.tier.subscribe());
+    let heard: Arc<Mutex<Vec<String>>> = Arc::default();
+    let sink = Arc::clone(&heard);
+    f.app
+        .listen_any(FolderConfigUpdatedEvent::NAME, move |event| {
+            sink.lock().unwrap().push(event.payload().to_owned());
+        });
+
+    fs::create_dir(f.vault.join("ExternalSolo")).unwrap();
+    wait_for_payload(&heard, r#"{"path":"ExternalSolo"}"#);
+    assert_eq!(
+        f.invoke("notes_get_folders", json!({})),
+        Ok(json!([
+            { "path": "ExternalSolo", "icon": null, "iconColor": null },
+        ]))
+    );
+
+    heard.lock().unwrap().clear();
+    fs::remove_dir(f.vault.join("ExternalSolo")).unwrap();
+    wait_for_payload(&heard, r#"{"path":"ExternalSolo"}"#);
+    assert_eq!(f.invoke("notes_get_folders", json!({})), Ok(json!([])));
+    f.app.state::<Session>().close();
 }

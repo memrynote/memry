@@ -6,12 +6,15 @@
 //! removes the mirror.
 
 use std::collections::HashMap;
+use std::future::Future;
 use std::path::Path;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::pin::Pin;
+use std::sync::{Arc, Mutex, PoisonError, RwLock};
 use std::time::Duration;
 
 use memry_core::seams::transport::{HttpRequest, Transport};
 use serde::Serialize;
+use tokio::sync::Notify;
 
 use super::config::TelemetryConfig;
 use super::events::{TelemetryEvent, sanitize_dimensions, sanitize_failure};
@@ -21,7 +24,15 @@ use super::time::{iso, now_ms};
 
 pub const FLUSH_INTERVAL: Duration = Duration::from_secs(30);
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
+pub const BEARER_TIMEOUT: Duration = Duration::from_secs(2);
+const SHUTDOWN_BEARER_TIMEOUT: Duration = Duration::from_millis(200);
 pub const EVENT_QUEUE_FILE: &str = "telemetry-event-queue.json";
+
+pub type BearerFuture = Pin<Box<dyn Future<Output = Option<String>> + Send>>;
+
+pub trait BearerProvider: Send + Sync {
+    fn bearer(&self) -> BearerFuture;
+}
 
 /// What is true of this launch, sent with every batch.
 #[derive(Debug, Clone)]
@@ -72,6 +83,7 @@ pub enum FlushReason {
     Interval,
     Shutdown,
     Background,
+    Error,
 }
 
 /// Where a batch goes: the sync server, through the pinned transport (`seams::transport`), with a
@@ -80,6 +92,7 @@ pub enum FlushReason {
 pub struct Sender {
     endpoint: String,
     transport: Arc<dyn Transport>,
+    bearer: Arc<RwLock<Option<Arc<dyn BearerProvider>>>>,
 }
 
 impl Sender {
@@ -87,6 +100,7 @@ impl Sender {
         Self {
             endpoint: endpoint.into(),
             transport,
+            bearer: Arc::new(RwLock::new(None)),
         }
     }
 
@@ -94,12 +108,41 @@ impl Sender {
         &self.endpoint
     }
 
+    pub fn set_bearer_provider(&self, provider: Arc<dyn BearerProvider>) {
+        *self.bearer.write().unwrap_or_else(PoisonError::into_inner) = Some(provider);
+    }
+
     /// POSTs `body` as JSON and returns the status code.
     pub async fn post(&self, body: String) -> Result<u16, String> {
+        self.post_with_reason(body, FlushReason::Manual).await
+    }
+
+    /// POSTs `body` as JSON with an optional bearer token bounded by `reason`, returning the
+    /// HTTP status code. A slow or unavailable bearer falls back to anonymous delivery.
+    pub async fn post_with_reason(&self, body: String, reason: FlushReason) -> Result<u16, String> {
+        let mut headers =
+            HashMap::from([("content-type".to_owned(), "application/json".to_owned())]);
+        let provider = self
+            .bearer
+            .read()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone();
+        if let Some(provider) = provider {
+            let budget = if reason == FlushReason::Shutdown {
+                SHUTDOWN_BEARER_TIMEOUT
+            } else {
+                BEARER_TIMEOUT
+            };
+            if let Ok(Some(token)) = tokio::time::timeout(budget, provider.bearer()).await
+                && !token.is_empty()
+            {
+                headers.insert("authorization".to_owned(), format!("Bearer {token}"));
+            }
+        }
         let request = HttpRequest {
             method: "POST".to_owned(),
             url: self.endpoint.clone(),
-            headers: HashMap::from([("content-type".to_owned(), "application/json".to_owned())]),
+            headers,
             body: Some(body.into_bytes()),
             timeout_ms: u64::try_from(REQUEST_TIMEOUT.as_millis()).unwrap_or(u64::MAX),
         };
@@ -125,6 +168,7 @@ pub struct Service {
     context: Context,
     queue: ShipQueue<TelemetryEvent>,
     live: Mutex<Live>,
+    urgent_flush: Arc<Notify>,
 }
 
 #[derive(Serialize)]
@@ -162,6 +206,7 @@ impl Service {
                 sync_state: "unknown",
                 locale,
             }),
+            urgent_flush: Arc::new(Notify::new()),
         }
     }
 
@@ -192,6 +237,21 @@ impl Service {
             .vault_root
             .lock()
             .unwrap_or_else(PoisonError::into_inner) = root;
+    }
+
+    pub fn vault_root(&self) -> Option<String> {
+        self.vault_root
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+
+    pub fn set_bearer_provider(&self, provider: Arc<dyn BearerProvider>) {
+        self.queue.sender().set_bearer_provider(provider);
+    }
+
+    pub async fn wait_urgent_flush(&self) {
+        self.urgent_flush.notified().await;
     }
 
     pub fn queue_depth(&self) -> usize {
@@ -225,7 +285,11 @@ impl Service {
     /// Queues `event` when telemetry is on and the event is a known one.
     pub fn track(&self, event: TelemetryEvent) {
         if let Some(event) = admit(event) {
+            let urgent = self.queue.is_enabled() && is_urgent_event(&event);
             self.queue.push(event);
+            if urgent {
+                self.urgent_flush.notify_one();
+            }
         }
     }
 
@@ -302,6 +366,12 @@ impl Service {
             })
             .await
     }
+}
+
+fn is_urgent_event(event: &TelemetryEvent) -> bool {
+    event.name == "app_error_seen"
+        || (event.result.as_deref() == Some("failed")
+            && (event.error.is_some() || event.error_code.is_some()))
 }
 
 /// `event` as it may queue, or `None` when the server would reject it. Dimensions and failure

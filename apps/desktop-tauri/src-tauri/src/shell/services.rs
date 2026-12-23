@@ -32,9 +32,12 @@ use memry_desktop::session::{OpenVault, Session};
 use memry_desktop::settings::SettingsService;
 use memry_desktop::startup_values;
 use memry_desktop::telemetry::crash::{ALIVE_INTERVAL_MS, CrashMarker};
+use memry_desktop::telemetry::flush_loop::{self, ERROR_FLUSH_COOLDOWN, ERROR_FLUSH_DEBOUNCE};
 use memry_desktop::telemetry::lifecycle::{self, HEARTBEAT_SECONDS};
 use memry_desktop::telemetry::logship::{self, LOG_QUEUE_FILE};
-use memry_desktop::telemetry::service::{Context, FLUSH_INTERVAL, FlushReason, Sender, Service};
+use memry_desktop::telemetry::service::{
+    BearerFuture, BearerProvider, Context, FLUSH_INTERVAL, Sender, Service,
+};
 use memry_desktop::telemetry::sink::TelemetryFailureSink;
 use memry_desktop::vault::config as vault_config;
 use memry_desktop::vault::device::Device;
@@ -289,24 +292,19 @@ fn start_telemetry(app: &AppHandle<Wry>) -> Result<(), CommandError> {
     Ok(())
 }
 
-/// Flush every 30 seconds, refresh the crash marker every minute, heartbeat every five minutes
-/// while the window is focused.
+/// Flush every 30 seconds or shortly after an error, refresh the crash marker every minute,
+/// heartbeat every five minutes while the window is focused.
 fn spawn_timers(app: AppHandle<Wry>, service: Arc<Service>, ship: Arc<logship::LogShip>) {
     let flush_service = service.clone();
     tauri::async_runtime::spawn(async move {
-        let mut tick = tokio_interval(FLUSH_INTERVAL);
-        loop {
-            tick.tick().await;
-            let result = flush_service.flush(FlushReason::Interval).await;
-            if !result.success {
-                tracing::warn!(
-                    scope = "Telemetry",
-                    "scheduled flush failed: {:?}",
-                    result.error
-                );
-            }
-            ship.flush().await;
-        }
+        flush_loop::run_flush_loop(
+            flush_service,
+            ship,
+            FLUSH_INTERVAL,
+            ERROR_FLUSH_DEBOUNCE,
+            ERROR_FLUSH_COOLDOWN,
+        )
+        .await;
     });
     let marker_app = app.clone();
     tauri::async_runtime::spawn(async move {
@@ -385,19 +383,42 @@ fn manage_settings(app: &AppHandle<Wry>) -> Result<(), CommandError> {
     Ok(())
 }
 
+struct AccountBearerProvider(Arc<AccountService>);
+
+impl BearerProvider for AccountBearerProvider {
+    fn bearer(&self) -> BearerFuture {
+        let account = Arc::clone(&self.0);
+        Box::pin(async move { account.telemetry_bearer_token().await })
+    }
+}
+
 /// The app's one `AuthSession`, over the keychain `manage_settings` opened and the pinned
 /// transport, and the clipboard watch of the email code screen.
 fn manage_account(app: &AppHandle<Wry>) -> Result<(), CommandError> {
     let identity = app.state::<Arc<DeviceIdentityStore>>().inner().clone();
-    let account = AccountService::new(
-        app.state::<SyncTransport>().inner().clone(),
-        identity,
-        app.state::<RuntimeConfig>().sync_server_url.clone(),
-        device::descriptor(&app.package_info().version.to_string()),
-        app.state::<Arc<AppConfig>>().inner().clone(),
-    )
-    .map_err(|e| failed("account_service", e))?;
-    app.manage(Arc::new(account));
+    let account = Arc::new(
+        AccountService::new(
+            app.state::<SyncTransport>().inner().clone(),
+            identity,
+            app.state::<RuntimeConfig>().sync_server_url.clone(),
+            device::descriptor(&app.package_info().version.to_string()),
+            app.state::<Arc<AppConfig>>().inner().clone(),
+        )
+        .map_err(|e| failed("account_service", e))?,
+    );
+    let provider: Arc<dyn BearerProvider> = Arc::new(AccountBearerProvider(Arc::clone(&account)));
+    if let Some(service) = telemetry(app) {
+        service.set_bearer_provider(Arc::clone(&provider));
+        service.set_auth_state(if account.is_signed_in() {
+            "signed_in"
+        } else {
+            "anonymous"
+        });
+    }
+    if let Some(ship) = app.try_state::<Arc<logship::LogShip>>() {
+        ship.set_bearer_provider(provider);
+    }
+    app.manage(account);
     app.manage(OtpClipboardWatch::default());
     Ok(())
 }

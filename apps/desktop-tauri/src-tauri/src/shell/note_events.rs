@@ -41,8 +41,9 @@ use tokio::sync::broadcast::Receiver;
 use tokio::sync::broadcast::error::RecvError;
 
 use crate::events::{
-    NoteCreatedEvent, NoteDeletedEvent, NoteEventSource, NoteEventsDroppedEvent, NoteMovedEvent,
-    NoteOutsideEditKeptEvent, NoteRenamedEvent, NoteTagsChangedEvent, NoteUpdatedEvent, broadcast,
+    FolderConfigUpdatedEvent, NoteCreatedEvent, NoteDeletedEvent, NoteEventSource,
+    NoteEventsDroppedEvent, NoteMovedEvent, NoteOutsideEditKeptEvent, NoteRenamedEvent,
+    NoteTagsChangedEvent, NoteUpdatedEvent, broadcast,
 };
 
 /// Generic over the runtime so a test drives it on a mock app.
@@ -84,6 +85,7 @@ enum Outgoing {
         note_id: String,
     },
     TagsChanged,
+    FolderConfigUpdated(FolderConfigUpdatedEvent),
 }
 
 fn emit<R: Runtime>(app: &AppHandle<R>, fact: Applied) {
@@ -94,6 +96,7 @@ fn emit<R: Runtime>(app: &AppHandle<R>, fact: Applied) {
         Outgoing::Deleted(event) => return broadcast(app, event),
         Outgoing::TagsChanged => return broadcast(app, NoteTagsChangedEvent),
         Outgoing::Moved(event) => return broadcast(app, event),
+        Outgoing::FolderConfigUpdated(event) => return broadcast(app, event),
         outgoing => outgoing,
     };
     let Some(open) = app.state::<Session>().current() else {
@@ -146,7 +149,10 @@ fn emit<R: Runtime>(app: &AppHandle<R>, fact: Applied) {
                 );
             }
         },
-        Outgoing::Deleted(_) | Outgoing::Moved(_) | Outgoing::TagsChanged => {}
+        Outgoing::Deleted(_)
+        | Outgoing::Moved(_)
+        | Outgoing::TagsChanged
+        | Outgoing::FolderConfigUpdated(_) => {}
     }
 }
 
@@ -232,6 +238,11 @@ fn outgoing(fact: Applied) -> Option<Outgoing> {
         },
         Applied::OutsideEditKept { note_id, .. } => Some(Outgoing::OutsideEditKept { note_id }),
         Applied::TagsPulled { .. } => Some(Outgoing::TagsChanged),
+        Applied::FolderChanged { path } => {
+            Some(Outgoing::FolderConfigUpdated(FolderConfigUpdatedEvent {
+                path,
+            }))
+        }
         _ => None,
     }
 }
@@ -398,6 +409,19 @@ mod tests {
             note_id: "n".into(),
         };
         assert_eq!(outgoing(tags), Some(Outgoing::TagsChanged));
+    }
+
+    #[test]
+    fn a_folder_change_sends_folder_config_updated() {
+        let changed = Applied::FolderChanged {
+            path: "Work/Plans".into(),
+        };
+        assert_eq!(
+            outgoing(changed),
+            Some(Outgoing::FolderConfigUpdated(FolderConfigUpdatedEvent {
+                path: "Work/Plans".into(),
+            }))
+        );
     }
 
     /// A pulled change's `notes:updated` leaves out the text and its snippet, as Electron's

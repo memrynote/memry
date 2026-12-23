@@ -35,6 +35,10 @@ use memry_desktop::notes::service::NotesService;
 use memry_desktop::session::OpenVault;
 use vault_env::{Env, env, indexed};
 
+#[path = "notes_folders/offline_delete.rs"]
+mod offline_delete;
+#[path = "notes_folders/offline_delete_guards.rs"]
+mod offline_delete_guards;
 #[path = "notes_folders/record_backfill.rs"]
 mod record_backfill;
 

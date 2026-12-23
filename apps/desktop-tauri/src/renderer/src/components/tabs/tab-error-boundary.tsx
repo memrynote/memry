@@ -8,8 +8,8 @@ import { AlertTriangle, RefreshCw } from '@/lib/icons'
 import { createLogger } from '@/lib/logger'
 import { trackRendererError } from '@/lib/telemetry-diagnostics'
 import { useReportIncident } from '@/components/diagnostics/incident-report-provider'
-import { isAutoSendDiagnosticsEnabled } from '@/hooks/use-telemetry-settings'
-import { diagnosticsService, type DiagnosticTrigger } from '@/services/diagnostics-service'
+import { autoSendDiagnosticReport } from '@/lib/auto-diagnostics'
+import type { DiagnosticTrigger } from '@/services/diagnostics-service'
 import { useT } from '@memry/i18n/renderer'
 import { toErrorCode } from '@memry/contracts/telemetry-api'
 
@@ -68,7 +68,7 @@ class TabErrorBoundaryImpl extends Component<
 
   componentDidCatch(thrown: Error, errorInfo: ErrorInfo): void {
     log.error('Tab content error', thrown, errorInfo)
-    trackRendererError('tab_error_boundary', thrown)
+    trackRendererError('tab_error_boundary', thrown, errorInfo.componentStack ?? undefined)
     this.props.onError?.(thrown, errorInfo)
     const autoReport = this.props.onAutoReport
     if (!autoReport) {
@@ -150,19 +150,8 @@ const toTrigger = (error: Error): DiagnosticTrigger => ({
 
 /** Builds and sends the report without UI when the user allows it (Settings > Privacy). */
 async function autoSendReport(error: Error): Promise<boolean> {
-  if (!(await isAutoSendDiagnosticsEnabled())) return false
-  const preview = await diagnosticsService.previewReport(toTrigger(error))
-  if (!preview.success) {
-    log.warn('Auto diagnostic report preview failed', { error: preview.error })
-    return false
-  }
-  const sent = await diagnosticsService.sendReport(preview.report)
-  if (!sent.success) {
-    log.warn('Auto diagnostic report send failed', { error: sent.error })
-    return false
-  }
-  log.info('Auto diagnostic report sent', { incidentId: sent.incidentId })
-  return true
+  const outcome = await autoSendDiagnosticReport(toTrigger(error))
+  return outcome === 'sent' || outcome === 'throttled'
 }
 
 export function TabErrorBoundary(props: TabErrorBoundaryProps): ReactNode {

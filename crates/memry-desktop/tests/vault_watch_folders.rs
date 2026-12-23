@@ -28,6 +28,7 @@ use index_support::until;
 use memry_core::api::vault::Vault;
 use memry_core::domain::note_files::NoteFileStat;
 use memry_core::storage::OpenOptions;
+use memry_desktop::vault::consumer::Applied;
 use memry_desktop::vault::hash::content_hash;
 use memry_desktop::vault::trash::move_to_trash;
 use memry_desktop::vault::watch::folders::DIR_UNLINK_SETTLE;
@@ -295,4 +296,25 @@ fn the_apps_folder_delete_writes_one_tombstone() {
         .collect();
     assert_eq!(again, tombstones, "no second tombstone");
     assert_eq!(recorded(&e), Vec::<String>::new());
+}
+
+#[test]
+fn live_external_empty_folder_add_and_delete_publish_folder_changed() {
+    let (mut e, _notes, _store) = opened_with(move_to_trash);
+    e.drain();
+
+    fs::create_dir(e.vault.join("ExternalEmpty")).unwrap();
+    e.facts_until(
+        |fact| matches!(fact, Applied::FolderChanged { path } if path == "ExternalEmpty"),
+    );
+
+    fs::remove_dir(e.vault.join("ExternalEmpty")).unwrap();
+    e.facts_until(
+        |fact| matches!(fact, Applied::FolderChanged { path } if path == "ExternalEmpty"),
+    );
+    assert_eq!(recorded(&e), Vec::<String>::new());
+    assert_eq!(
+        queued(&e, "ExternalEmpty").map(|(_, op)| op).as_deref(),
+        Some("delete")
+    );
 }

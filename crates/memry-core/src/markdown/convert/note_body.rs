@@ -11,11 +11,12 @@ use super::canonical::{Utf16Copy, serialize_canonical};
 use super::restore::{
     SerializeOptions, SourceRestoreOutcome, doc_to_markdown, with_lf_line_endings,
 };
-use super::roots::read_critic_marks;
+use super::roots::live_marks;
 use super::writing::{EncodedWritingRanges, insert_writing_sentinels, writing_frontmatter_for};
 use super::writing_roots::{
     WritingAlternative, read_writing_alternatives, read_writing_ghosts, read_writing_overflow,
 };
+use crate::crdt::comments::anchors::Layout;
 use crate::markdown::shared::critic_markup::units::{slice_units, to_units};
 use crate::markdown::shared::critic_markup::{
     CriticMarkupKind, CriticMarkupMark, parse_critic_markup, resolve_mark_range,
@@ -100,10 +101,56 @@ pub fn serialize_note_body<T: ReadTxn>(
     fragment: &str,
     options: &SerializeOptions,
 ) -> Option<NoteBody> {
-    let critic_marks = read_critic_marks(txn);
+    let mut legacy = Vec::new();
+    let mut anchored = Vec::new();
+    let layout = std::cell::OnceCell::new();
+    for (slot, mut mark) in live_marks(txn) {
+        let Some(slot) = slot else {
+            legacy.push(mark);
+            continue;
+        };
+        let Some(range) = layout
+            .get_or_init(|| Layout::read(txn))
+            .as_ref()
+            .filter(|_| fragment == super::canonical::BODY_FRAGMENT)
+            .and_then(|layout| layout.resolve(slot))
+        else {
+            tracing::warn!(slot, "refusing write-back: unresolved suggestion anchors");
+            return None;
+        };
+        mark.start = i64::from(range.start);
+        mark.end = i64::from(range.end);
+        mark.visible_text = range.visible;
+        if mark.kind == CriticMarkupKind::Deletion {
+            mark.original_text = Some(mark.visible_text.clone());
+        }
+        anchored.push(mark);
+    }
     let refused = Cell::new(false);
     let placed = |plain: &str| {
-        placed_marks(&critic_marks, plain, options).unwrap_or_else(|| {
+        let project = || {
+            let mut marks = placed_marks(&legacy, plain, options)?;
+            if anchored.is_empty() {
+                return Some(marks);
+            }
+            if !layout.get()?.as_ref()?.matches(plain) {
+                return None;
+            }
+            let units = to_units(plain);
+            for mark in &anchored {
+                if marks
+                    .iter()
+                    .filter_map(|other| resolve_mark_range(&units, other))
+                    .any(|other| other.start < mark.end && mark.start < other.end)
+                {
+                    return None;
+                }
+                marks.push(mark.clone());
+            }
+            Some(marks)
+        };
+        project().unwrap_or_else(|| {
+            tracing::warn!("refusing write-back: unprovable review mark placement");
             refused.set(true);
             Vec::new()
         })
@@ -225,12 +272,26 @@ fn placed_marks(
                     && other.visible_text == mark.visible_text
                     && other.original_text == mark.original_text
             };
-            let range = moved.as_ref()?.range(other.start, other.end)?;
-            (same
-                && exact.is_none_or(|exact| exact == range)
-                && holds(mark, range)
-                && free(taken, range))
-            .then_some((at, range))
+            if !same {
+                return None;
+            }
+            let map = moved.as_ref()?;
+            let mut range = map.range(other.start, other.end)?;
+            if !holds(mark, range) {
+                // The diff can match Alpha's A inside START and its lpha after the prefix.
+                // Only recover a unique suggestion inside the entire intact file text.
+                let shift = map.intact_shift?;
+                if mark.kind == CriticMarkupKind::Comment
+                    || plain.find(&mark.visible_text) != plain.rfind(&mark.visible_text)
+                {
+                    return None;
+                }
+                range = (other.start + shift, other.end + shift);
+                if !holds(mark, range) {
+                    return None;
+                }
+            }
+            (exact.is_none_or(|exact| exact == range) && free(taken, range)).then_some((at, range))
         })
     };
     let mut order: Vec<usize> = (0..marks.len()).collect();
@@ -324,6 +385,7 @@ struct OffsetMap {
     file: Vec<i64>,
     doc: Vec<i64>,
     hunks: Vec<LineHunk>,
+    intact_shift: Option<i64>,
 }
 
 impl OffsetMap {
@@ -343,6 +405,9 @@ impl OffsetMap {
         };
         Some(Self {
             hunks: diff_lines(&characters(file), &characters(doc), str::to_owned)?,
+            intact_shift: doc
+                .find(file)
+                .map(|at| doc[..at].encode_utf16().count() as i64),
             file: starts(file),
             doc: starts(doc),
         })
@@ -389,5 +454,7 @@ impl OffsetMap {
     }
 }
 
+#[cfg(test)]
+mod anchored;
 #[cfg(test)]
 mod tests;

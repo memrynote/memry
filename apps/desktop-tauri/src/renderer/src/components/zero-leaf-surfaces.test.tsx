@@ -38,7 +38,8 @@ vi.mock('@/components/settings/vault-activity', () => ({
 }))
 
 vi.mock('@/components/diagnostics/incident-report-provider', () => ({
-  useReportIncident: () => mocks.openIncidentReport
+  useReportIncident: () => mocks.openIncidentReport,
+  useOptionalReportIncident: () => mocks.openIncidentReport
 }))
 
 vi.mock('@memry/i18n/renderer', () => ({

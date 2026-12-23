@@ -4,6 +4,10 @@
 
 use crate::redact::{RedactOptions, cap, redact_sensitive, redact_text};
 
+use std::sync::LazyLock;
+
+use regex::Regex;
+
 use super::events::{ErrorDetail, to_safe_token};
 
 const NETWORK_CODES: &[&str] = &[
@@ -120,13 +124,25 @@ pub fn error_detail(
     Some(detail)
 }
 
-/// Only `    at <fn> (<file>:<line>:<col>)` lines: the header may carry free text.
+static JSC_STACK_FRAME: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(
+        r"^[A-Za-z0-9_$. <>#/-]*@(?:(?:tauri|https?|file|app|asset|webkit-masked-url)://\S+:\d+(?::\d+)?|\[native code\])$",
+    )
+    .expect("JSC stack frame pattern")
+});
+
+/// Matches both V8/WebView2 (`    at <fn> (<file>:<line>:<col>)`) and WebKit/JavaScriptCore
+/// (`<fn>@tauri://localhost/assets/index.js:1:2`, `forEach@[native code]`) frame lines.
+pub(super) fn is_stack_frame_line(line: &str) -> bool {
+    (line.starts_with(char::is_whitespace) && line.trim_start().starts_with("at "))
+        || JSC_STACK_FRAME.is_match(line)
+}
+
+/// Only stack frame lines: the header may carry free text.
 fn frames_only(stack: &str) -> String {
     stack
         .lines()
-        .filter(|line| {
-            line.trim_start().starts_with("at ") && line.starts_with(char::is_whitespace)
-        })
+        .filter(|line| is_stack_frame_line(line))
         .collect::<Vec<_>>()
         .join("\n")
 }

@@ -200,6 +200,34 @@ fn written_in_both_orders(marks: &[CriticMarkupMark], plain: &str, file: &str) -
     forward
 }
 
+#[test]
+fn concurrent_resolution_and_surrounding_inserts_keep_the_remaining_suggestions() {
+    let file = "{~~Old~>Alpha~~} and {~~Before~>Beta~~} plus {~~Prior~>Gamma~~} target";
+    let marks = [
+        suggestion("Alpha", 0),
+        suggestion_over("Gamma", "Prior", 20),
+    ];
+    let plain = "START Alpha and Beta plus Gamma target END";
+    assert_eq!(
+        written_in_both_orders(&marks, plain, file).as_deref(),
+        Some("START {~~Old~>Alpha~~} and Beta plus {~~Prior~>Gamma~~} target END")
+    );
+}
+
+#[test]
+fn a_split_diff_match_cannot_claim_an_ambiguous_or_surviving_duplicate() {
+    let marks = [suggestion("Alpha", 0)];
+    for (file, plain) in [
+        ("{~~Old~>Alpha~~} target", "START Alpha target END Alpha"),
+        (
+            "{~~Old~>Alpha~~} removed and Alpha target",
+            "START and Alpha target END",
+        ),
+    ] {
+        assert_eq!(written(&marks, plain, Some(file)), None, "{file}");
+    }
+}
+
 /// A deletion of the `beta` at `start`.
 fn deletion(start: i64) -> CriticMarkupMark {
     serde_json::from_value(serde_json::json!({

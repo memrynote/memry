@@ -40,6 +40,7 @@ pub mod file_text_reads;
 #[cfg(feature = "markdown")]
 pub mod fold_chunks;
 // Desktop's folder views and tag tables: they read the note index of files.
+pub mod folder_disk_seen;
 #[cfg(feature = "markdown")]
 pub mod folder_view;
 pub mod folders;

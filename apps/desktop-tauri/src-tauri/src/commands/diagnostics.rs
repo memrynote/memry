@@ -4,6 +4,7 @@
 
 use std::sync::Arc;
 
+use memry_desktop::account::AccountService;
 use memry_desktop::config::RuntimeConfig;
 use memry_desktop::launch_timeline;
 use memry_desktop::redact::{RedactOptions, salted_hash};
@@ -13,6 +14,7 @@ use memry_desktop::telemetry::logship::LogShip;
 use memry_desktop::telemetry::report::{
     self, BuildInputs, DiagnosticReport, DiagnosticSnapshot, DiagnosticTrigger,
 };
+use memry_desktop::telemetry::service::BEARER_TIMEOUT;
 use serde::Serialize;
 use tauri::{AppHandle, Manager, Wry};
 
@@ -57,6 +59,20 @@ pub async fn diagnostics_preview_report(
         return Ok(invalid("TELEMETRY_NOT_INITIALIZED"));
     };
     let context = service.context().clone();
+    let current_vault = app.state::<Session>().current();
+    let vault_open = current_vault.is_some();
+    let queue_depth = match current_vault {
+        Some(open) => memry_desktop::sync::status::pending_count(&open.vault.db_handle())
+            .await
+            .unwrap_or(0),
+        None => 0,
+    };
+    let auth_state = match app.try_state::<Arc<AccountService>>() {
+        Some(account) if account.is_signed_in() => "signed_in",
+        Some(_) => "anonymous",
+        None => service.auth_state(),
+    }
+    .to_owned();
     let snapshot = DiagnosticSnapshot {
         app_version: context.app_version.clone(),
         build_channel: context.build_channel.clone(),
@@ -66,9 +82,9 @@ pub async fn diagnostics_preview_report(
         uptime_seconds: launch_timeline::global().uptime_seconds().round(),
         sync_enabled: service.sync_state() == "enabled",
         sync_state: service.sync_state().to_owned(),
-        queue_depth: 0,
-        vault_open: app.state::<Session>().status().is_open,
-        auth_state: service.auth_state().to_owned(),
+        queue_depth,
+        vault_open,
+        auth_state,
     };
     let lines = app
         .try_state::<Arc<LogShip>>()
@@ -76,8 +92,9 @@ pub async fn diagnostics_preview_report(
         .unwrap_or_default();
     let salt = service.config().diagnostics_salt();
     let hasher = |value: &str| salted_hash(&salt, value);
+    let vault_root = service.vault_root();
     let opts = RedactOptions {
-        vault_root: None,
+        vault_root: vault_root.as_deref(),
         hash: Some(&hasher),
     };
     let report = report::build_incident_report(
@@ -114,7 +131,24 @@ pub async fn diagnostics_send_report(
     let url = app
         .state::<RuntimeConfig>()
         .server_url("/diagnostics/report");
-    match report::send_incident_report(app.state::<SyncTransport>().as_ref(), &url, &report).await {
+    let account = app
+        .try_state::<Arc<AccountService>>()
+        .map(|account| account.inner().clone());
+    let bearer = match account {
+        Some(account) => tokio::time::timeout(BEARER_TIMEOUT, account.telemetry_bearer_token())
+            .await
+            .ok()
+            .flatten(),
+        None => None,
+    };
+    match report::send_incident_report(
+        app.state::<SyncTransport>().as_ref(),
+        &url,
+        &report,
+        bearer.as_deref(),
+    )
+    .await
+    {
         Ok(()) => Ok(DiagnosticSendResult {
             success: true,
             incident_id: Some(report.incident_id),
