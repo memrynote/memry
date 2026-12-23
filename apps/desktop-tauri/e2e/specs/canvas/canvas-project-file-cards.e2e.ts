@@ -179,6 +179,21 @@ test.describe('Spatial canvas — project and file cards (#2082)', () => {
         (n) => n.fileType === 'image' && n.title === base
       )
 
+      // NoteIndex updates fts_notes asynchronously after its 500ms IDLE_DELAY pass; wait until
+      // quick-search indexes the adopted image before opening the single-shot Add card picker.
+      await expect
+        .poll(
+          async () => {
+            const res = await invoke<{ results?: { id: string }[] }>(page, 'search_quick', {
+              text: base,
+              noteFileTypes: ['pdf', 'image', 'audio', 'video']
+            })
+            return (res?.results ?? []).some((r) => r.id === fileId)
+          },
+          { timeout: 15000 }
+        )
+        .toBe(true)
+
       await pick(page, base, `file:${fileId}`)
 
       const card = page.locator(`[data-canvas-card-entity="file:${fileId}"]`)
