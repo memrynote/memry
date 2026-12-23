@@ -131,7 +131,14 @@ export class SimulatedServer {
       url = input.url
     }
 
-    return this.mf.dispatchFetch(url, init)
+    const res = await this.mf.dispatchFetch(url, await toMiniflareFetchInit(input, init))
+    const nullBody = res.status === 204 || res.status === 205 || res.status === 304
+    if (nullBody) await res.body?.cancel()
+    return new Response(nullBody ? null : await res.arrayBuffer(), {
+      status: res.status,
+      statusText: res.statusText,
+      headers: Array.from(res.headers.entries())
+    })
   }
 
   /**
@@ -194,12 +201,31 @@ export class SimulatedServer {
     return false
   }
 
-  async getD1(): Promise<D1Database> {
+  /** Live notes whose stored snapshot covers every update, not just a body feed. */
+  async snapshottedNotes(userId: string, vaultId: string): Promise<string[]> {
+    const db = await this.getD1()
+    const rows = await db
+      .prepare(
+        `SELECT i.item_id FROM sync_items i JOIN crdt_snapshots s
+           ON s.user_id = i.user_id AND s.vault_id = i.vault_id AND s.note_id = i.item_id
+         WHERE i.user_id = ? AND i.vault_id = ? AND i.item_type = 'note'
+           AND i.deleted_at IS NULL AND s.blob_key <> '' AND s.size_bytes > 0
+           AND NOT EXISTS (SELECT 1 FROM crdt_updates u
+             WHERE u.user_id = s.user_id AND u.vault_id = s.vault_id
+               AND u.note_id = s.note_id AND u.sequence_num > s.sequence_num)
+         ORDER BY i.item_id`
+      )
+      .bind(userId, vaultId)
+      .all<{ item_id: string }>()
+    return rows.results.map((row) => row.item_id)
+  }
+
+  async getD1() {
     if (!this.mf) throw new Error('Server not started')
     return this.mf.getD1Database('DB')
   }
 
-  async getR2Bucket(): Promise<R2Bucket> {
+  async getR2Bucket() {
     if (!this.mf) throw new Error('Server not started')
     return this.mf.getR2Bucket('STORAGE')
   }
@@ -283,6 +309,103 @@ export class SimulatedServer {
   }
 }
 
+type MiniflareFetchInit = NonNullable<Parameters<Miniflare['dispatchFetch']>[1]>
+
+interface NormalizedBody {
+  body: string | ArrayBuffer | Uint8Array
+  contentType?: string
+}
+
+async function normalizeBody(body: BodyInit): Promise<NormalizedBody> {
+  if (typeof body === 'string' || body instanceof ArrayBuffer) {
+    return { body }
+  }
+  if (ArrayBuffer.isView(body)) {
+    const copy = new Uint8Array(body.byteLength)
+    copy.set(new Uint8Array(body.buffer, body.byteOffset, body.byteLength))
+    return { body: copy }
+  }
+  if (body instanceof URLSearchParams) {
+    return {
+      body: body.toString(),
+      contentType: 'application/x-www-form-urlencoded;charset=UTF-8'
+    }
+  }
+  if (body instanceof Blob) {
+    return {
+      body: new Uint8Array(await body.arrayBuffer()),
+      contentType: body.type || undefined
+    }
+  }
+  const serialized = new Response(body)
+  return {
+    body: new Uint8Array(await serialized.arrayBuffer()),
+    contentType: serialized.headers.get('content-type') ?? undefined
+  }
+}
+
+async function toMiniflareFetchInit(
+  input: RequestInfo | URL,
+  init?: RequestInit
+): Promise<MiniflareFetchInit | undefined> {
+  const req = input instanceof Request ? input : null
+  if (!req && !init) return undefined
+
+  const method = init?.method ?? req?.method
+  const sourceHeaders = init?.headers ?? req?.headers
+
+  let body: MiniflareFetchInit['body']
+  let inferredContentType: string | undefined
+  if (init?.body !== undefined) {
+    if (init.body === null) {
+      body = null
+    } else {
+      const normalized = await normalizeBody(init.body)
+      body = normalized.body
+      inferredContentType = normalized.contentType
+    }
+  } else if (req && req.body !== null) {
+    const upperMethod = method?.toUpperCase()
+    if (upperMethod !== 'GET' && upperMethod !== 'HEAD') {
+      body = new Uint8Array(await req.arrayBuffer())
+    }
+  }
+
+  const headers = new Headers(sourceHeaders)
+  if (inferredContentType && !headers.has('content-type')) {
+    headers.set('content-type', inferredContentType)
+  }
+  const headerEntries = Array.from(headers.entries())
+
+  const mfInit: MiniflareFetchInit = {}
+  if (method !== undefined) mfInit.method = method
+  if (sourceHeaders !== undefined || headerEntries.length > 0) mfInit.headers = headerEntries
+  if (body !== undefined) mfInit.body = body
+
+  const cache = init?.cache ?? req?.cache
+  const credentials = init?.credentials ?? req?.credentials
+  const integrity = init?.integrity ?? req?.integrity
+  const keepalive = init?.keepalive ?? req?.keepalive
+  const mode = init?.mode ?? req?.mode
+  const redirect = init?.redirect ?? req?.redirect
+  const referrer = init?.referrer ?? req?.referrer
+  const referrerPolicy = init?.referrerPolicy ?? req?.referrerPolicy
+  const signal = init?.signal !== undefined ? init.signal : req?.signal
+
+  if (cache !== undefined) mfInit.cache = cache
+  if (credentials !== undefined) mfInit.credentials = credentials
+  if (integrity !== undefined) mfInit.integrity = integrity
+  if (keepalive !== undefined) mfInit.keepalive = keepalive
+  if (mode !== undefined) mfInit.mode = mode
+  if (redirect !== undefined) mfInit.redirect = redirect
+  if (referrer !== undefined) mfInit.referrer = referrer
+  if (referrerPolicy !== undefined) mfInit.referrerPolicy = referrerPolicy
+  if (signal !== undefined) mfInit.signal = signal
+  if (init?.window !== undefined) mfInit.window = init.window
+
+  return mfInit
+}
+
 /** Each statement of one migration file, with `--` comment lines dropped. */
 function migrationStatements(sql: string): string[] {
   return sql
@@ -298,7 +421,10 @@ function migrationStatements(sql: string): string[] {
  * Apply every `.sql` file in `dir`, in name order, as wrangler does on deploy.
  * A failure throws an error that names the file whose statement failed.
  */
-export async function applyD1Migrations(db: D1Database, dir: string): Promise<void> {
+export async function applyD1Migrations(
+  db: Awaited<ReturnType<Miniflare['getD1Database']>>,
+  dir: string
+): Promise<void> {
   const files = fs
     .readdirSync(dir)
     .filter((file) => file.endsWith('.sql'))

@@ -168,6 +168,14 @@ export async function takeOwedFile(
     return false
   }
 
+  if (server.criticMarks.unplaced.length) {
+    log.warn('The server version cannot preserve all review marks; the file stays owed', {
+      noteId,
+      markIds: server.criticMarks.unplaced
+    })
+    return false
+  }
+
   const parsed = parseNote(file.raw, file.path)
   const serverBody = server.markdown
   const keepsVersion =

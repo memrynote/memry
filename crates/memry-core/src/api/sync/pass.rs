@@ -29,7 +29,7 @@ use zeroize::Zeroizing;
 
 use super::snapshot_fallback::{LastPull, PassSnapshots};
 use super::{QueuedAttachmentNews, VaultSync};
-use crate::api::errors::{StorageError, SyncError};
+use crate::api::errors::{CryptoError, StorageError, SyncError};
 use crate::api::projects::ProjectSeed;
 use crate::crdt::SnapshotPusher;
 use crate::crypto::keys;
@@ -77,6 +77,12 @@ impl From<PullError> for SyncError {
         match error {
             PullError::Api { source } => SyncError::Api { source },
             PullError::Storage { source } => SyncError::Storage { source },
+            PullError::UnsupportedCryptoVersion { version } => {
+                SyncError::UnsupportedCryptoVersion { version }
+            }
+            PullError::InvalidCryptoVersion { what } => SyncError::Crypto {
+                source: CryptoError::InvalidParameter { what },
+            },
         }
     }
 }

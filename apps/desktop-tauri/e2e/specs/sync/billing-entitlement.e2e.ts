@@ -272,8 +272,11 @@ test.describe('Billing entitlement', () => {
   })
 })
 
-// `resolve_for_sync_start` (`crates/memry-desktop/src/billing/service.rs`) over a restart: the
-// verdict cached in `memry-config.json` at sign-in decides an offline launch.
+// `resolve_for_sync_start` (`crates/memry-desktop/src/billing/service_sync.rs`) over a restart:
+// the verdict cached in `memry-config.json` at sign-in decides an offline launch. Since #7950, a
+// cold launch still attempts one `GET /auth/billing` check (even with a fresh unpaid verdict) so
+// upgrades completed while closed are detected immediately, falling back to the cached verdict
+// when the server is unreachable.
 test.describe('Billing entitlement on an offline launch', () => {
   test('a cached paid verdict starts sync once the network returns', async ({
     app,
@@ -287,8 +290,11 @@ test.describe('Billing entitlement on an offline launch', () => {
       billingAnswers(syncProxy).filter((entry) => entry.status === 200).length
     ).toBeGreaterThan(0)
 
-    const launchedAt = Date.now()
-    await restart(app, async () => cutNetwork(syncProxy))
+    let launchedAt = 0
+    await restart(app, async () => {
+      cutNetwork(syncProxy)
+      launchedAt = Date.now()
+    })
     await goOffline(app)
     await expect
       .poll(async () => (await syncState(page)).status, { timeout: 30_000 })
@@ -323,7 +329,7 @@ test.describe('Billing entitlement on an offline launch', () => {
     ).toHaveLength(0)
   })
 
-  test('a fresh unpaid verdict shows local_only without asking the server for the plan', async ({
+  test('a fresh unpaid verdict falls back to local_only after one cold-launch check when offline', async ({
     app,
     page,
     syncBootstrap,
@@ -338,15 +344,47 @@ test.describe('Billing entitlement on an offline launch', () => {
       billingAnswers(syncProxy).filter((entry) => entry.status === 200).length
     ).toBeGreaterThan(0)
 
-    const restartedAt = Date.now()
-    await restart(app, async () => cutNetwork(syncProxy))
+    let restartedAt = 0
+    await restart(app, async () => {
+      cutNetwork(syncProxy)
+      restartedAt = Date.now()
+    })
     await expect
       .poll(async () => (await syncState(page)).status, { timeout: 30_000 })
       .toBe('local_only')
-    // The verdict is read at startup with no request to wait on, so this is an absence check:
-    // a stale verdict's request lands well inside this wait.
-    await page.waitForTimeout(5_000)
-    expect(billingAnswers(syncProxy).filter((entry) => entry.at >= restartedAt)).toHaveLength(0)
+    // #7950 runs one cold-launch `GET /auth/billing` check (`RetryPolicy::default()`: 4 attempts
+    // at 0s, +2s, +4s, +8s = 14s when severed) to detect upgrades completed while closed, then
+    // falls back via `fallback_gate_from_cache()` to cached `local_only` without starting sync.
+    // Wait until the full 4-attempt ladder completes and stays quiet for 10s (> 8s final backoff)
+    // so this cannot pass mid-backoff and guarantees post-failure fallback has executed.
+    const QUIET_AFTER_LADDER_MS = 10_000
+    await expect
+      .poll(
+        () => {
+          const seen = billingAnswers(syncProxy).filter((entry) => entry.at >= restartedAt)
+          const last = seen.at(-1)
+          return (
+            seen.length >= 4 && last !== undefined && Date.now() - last.at >= QUIET_AFTER_LADDER_MS
+          )
+        },
+        { timeout: 35_000 }
+      )
+      .toBe(true)
+    const afterRestart = billingAnswers(syncProxy).filter((entry) => entry.at >= restartedAt)
+    expect(afterRestart.length).toBeGreaterThanOrEqual(4)
+    expect(afterRestart.length).toBeLessThanOrEqual(8)
+    expect(afterRestart.every((entry) => entry.status === 0)).toBe(true)
+    // `OpenVaultBinding::bind` (`crates/memry-desktop/src/account/vault_sync.rs:412-415`) still
+    // refreshes the account's vault directory (`GET /sync/vaults`) independently of the billing
+    // sync gate, so exclude only that read-only directory lookup when asserting zero sync traffic.
+    expect(
+      syncProxy
+        .requests({ pathPrefix: '/sync/' })
+        .filter(
+          (entry) =>
+            entry.at >= restartedAt && !(entry.method === 'GET' && entry.path === '/sync/vaults')
+        )
+    ).toHaveLength(0)
     expect((await syncState(page)).status).toBe('local_only')
   })
 })

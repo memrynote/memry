@@ -54,7 +54,7 @@ export class RefusedTyping {
   }
 
   /** Queues the steps of `tr`, which the editor refused. */
-  add(tr: Transaction): void {
+  add(tr: Transform): void {
     if (this.base === null) this.base = tr.before
     this.moveTo(tr.before)
     const queued = new Mapping(this.steps.map((step) => step.getMap()))

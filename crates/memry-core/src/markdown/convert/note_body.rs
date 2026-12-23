@@ -103,28 +103,11 @@ pub fn serialize_note_body<T: ReadTxn>(
 ) -> Option<NoteBody> {
     let mut legacy = Vec::new();
     let mut anchored = Vec::new();
-    let layout = std::cell::OnceCell::new();
-    for (slot, mut mark) in live_marks(txn) {
-        let Some(slot) = slot else {
-            legacy.push(mark);
-            continue;
-        };
-        let Some(range) = layout
-            .get_or_init(|| Layout::read(txn))
-            .as_ref()
-            .filter(|_| fragment == super::canonical::BODY_FRAGMENT)
-            .and_then(|layout| layout.resolve(slot))
-        else {
-            tracing::warn!(slot, "refusing write-back: unresolved suggestion anchors");
-            return None;
-        };
-        mark.start = i64::from(range.start);
-        mark.end = i64::from(range.end);
-        mark.visible_text = range.visible;
-        if mark.kind == CriticMarkupKind::Deletion {
-            mark.original_text = Some(mark.visible_text.clone());
+    for (slot, mark) in live_marks(txn) {
+        match slot {
+            Some(slot) => anchored.push((slot, mark)),
+            None => legacy.push(mark),
         }
-        anchored.push(mark);
     }
     let refused = Cell::new(false);
     let placed = |plain: &str| {
@@ -133,11 +116,20 @@ pub fn serialize_note_body<T: ReadTxn>(
             if anchored.is_empty() {
                 return Some(marks);
             }
-            if !layout.get()?.as_ref()?.matches(plain) {
+            if fragment != super::canonical::BODY_FRAGMENT {
                 return None;
             }
+            let layout = Layout::for_markdown(txn, plain, env)?;
             let units = to_units(plain);
-            for mark in &anchored {
+            for (slot, original) in &anchored {
+                let range = layout.resolve(*slot)?;
+                let mut mark = original.clone();
+                mark.start = i64::from(range.start);
+                mark.end = i64::from(range.end);
+                mark.visible_text = range.visible;
+                if mark.kind == CriticMarkupKind::Deletion {
+                    mark.original_text = Some(mark.visible_text.clone());
+                }
                 if marks
                     .iter()
                     .filter_map(|other| resolve_mark_range(&units, other))
@@ -145,7 +137,7 @@ pub fn serialize_note_body<T: ReadTxn>(
                 {
                     return None;
                 }
-                marks.push(mark.clone());
+                marks.push(mark);
             }
             Some(marks)
         };

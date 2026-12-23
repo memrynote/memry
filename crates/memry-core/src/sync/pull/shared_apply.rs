@@ -200,12 +200,16 @@ impl PullLoop {
     ) -> Result<(PullReport, Vec<Json>), PullError> {
         let mut report = PullReport::default();
         let items = self.skip_quarantined(items, &mut report).await?;
-        let mut pending: Vec<Pending> = Vec::with_capacity(items.len());
+        let decoded_batch = self.decode_batch(items).await?;
+        let mut pending: Vec<Pending> = Vec::with_capacity(decoded_batch.len());
         let mut failed = Vec::new();
-        for (item, decoded) in self.decode_batch(items).await? {
+        for (item, decoded) in decoded_batch {
             match decoded {
                 Ok(decoded) => pending.push(decoded),
-                Err(_) => failed.push(item),
+                Err(error) => {
+                    let _corrupt = error.into_corrupt()?;
+                    failed.push(item);
+                }
             }
         }
         pending.sort_by_key(|item| apply::apply_rank(item.item_type()));

@@ -661,6 +661,8 @@ mod sync_body_pass_writer;
 mod sync_body_route_batch;
 #[path = "sync_body_step_budget.rs"]
 mod sync_body_step_budget;
+#[path = "sync_crypto_version.rs"]
+mod sync_crypto_version;
 #[path = "sync_cursor_repair.rs"]
 mod sync_cursor_repair;
 #[path = "sync_delete_wins.rs"]

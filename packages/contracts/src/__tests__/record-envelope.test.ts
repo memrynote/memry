@@ -26,6 +26,7 @@ import {
   SYNC_ITEM_ENCRYPT_OVERHEAD,
   SYNC_ITEM_MAX_ENCRYPT_BYTES
 } from '../../../sync-client/src/note-size.ts'
+import { PullItemResponseSchema } from '../sync-api'
 import { deterministicProvider, fromHex, hex } from '../../test-vectors/deterministic-provider'
 import { loadVectorFile } from './vector-loader'
 
@@ -86,7 +87,22 @@ const vectors = loadVectorFile<{
     expectErrorName?: string
     pins: string
   }>
+  cryptoVersionCases: Array<{
+    name: string
+    pushItem: PushItem & { cryptoVersion?: unknown }
+    signerPublicKeyHex: string
+    expectOutcome: 'ok' | 'invalid' | 'unsupported'
+    pins: string
+  }>
 }>('record-envelope.json')
+
+function toPullWireItem(item: PushItem & { cryptoVersion?: unknown }): Record<string, unknown> {
+  const { encryptedKey, keyNonce, encryptedData, dataNonce, ...rest } = item
+  return {
+    ...rest,
+    blob: { encryptedKey, keyNonce, encryptedData, dataNonce }
+  }
+}
 
 describe('record-envelope vectors', () => {
   beforeAll(async () => {
@@ -95,7 +111,10 @@ describe('record-envelope vectors', () => {
 
   it('carries the recorded case count', () => {
     expect(
-      vectors.cases.length + vectors.tamperCases.length + vectors.sizeCeilingCases.length
+      vectors.cases.length +
+        vectors.tamperCases.length +
+        vectors.sizeCeilingCases.length +
+        vectors.cryptoVersionCases.length
     ).toBe(vectors.meta.caseCount)
   })
 
@@ -201,6 +220,64 @@ describe('record-envelope vectors', () => {
         await expect(call(), entry.pins).resolves.toBeDefined()
         /* oxlint-enable vitest/no-conditional-expect */
       }
+    })
+  }
+
+  for (const entry of vectors.cryptoVersionCases) {
+    // oxlint-disable-next-line vitest/valid-title -- title comes from vector/fixture data typed as string; the rule is not type-aware
+    it(entry.name, async () => {
+      const crypto = deterministicProvider()
+      const firstCase = vectors.cases[0]
+      const vaultKey = fromHex(firstCase.input.vaultKeyHex)
+      const signerPublicKey = fromHex(entry.signerPublicKeyHex)
+      const parsed = PullItemResponseSchema.safeParse(toPullWireItem(entry.pushItem))
+
+      /* oxlint-disable vitest/no-conditional-expect -- table/vector-driven loop: each case asserts only the outcome its row specifies */
+      if (entry.expectOutcome === 'ok') {
+        expect(parsed.success, entry.pins).toBe(true)
+        const version =
+          entry.pushItem.cryptoVersion === undefined ? 1 : (entry.pushItem.cryptoVersion as number)
+        const plaintext = await decryptRecordItem(
+          crypto,
+          { ...entry.pushItem, cryptoVersion: version },
+          vaultKey,
+          signerPublicKey
+        )
+        expect(new TextDecoder().decode(plaintext), entry.pins).toBe(
+          firstCase.expected.roundTripUtf8
+        )
+      } else if (entry.expectOutcome === 'invalid') {
+        expect(parsed.success, entry.pins).toBe(false)
+        await expect(
+          decryptRecordItem(
+            crypto,
+            {
+              ...entry.pushItem,
+              // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- negative vector intentionally passes invalid runtime cryptoVersion values
+              cryptoVersion: entry.pushItem.cryptoVersion as number
+            },
+            vaultKey,
+            signerPublicKey
+          ),
+          entry.pins
+        ).rejects.toThrow(/Invalid crypto version/)
+      } else {
+        expect(parsed.success, entry.pins).toBe(true)
+        await expect(
+          decryptRecordItem(
+            crypto,
+            {
+              ...entry.pushItem,
+              // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- vector carries future integer cryptoVersion > 1
+              cryptoVersion: entry.pushItem.cryptoVersion as number
+            },
+            vaultKey,
+            signerPublicKey
+          ),
+          entry.pins
+        ).rejects.toThrow(/is not supported\. Please update the app/)
+      }
+      /* oxlint-enable vitest/no-conditional-expect */
     })
   }
 })

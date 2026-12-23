@@ -183,4 +183,129 @@ describe('TypingHold compositions', () => {
     hold.compositionStarted()
     expect(hold.takesComposition).toBe(false)
   })
+
+  it('whenNotComposing does not resolve during a second composition started inside the 50 ms settle window', async () => {
+    const hold = new TypingHold()
+    hold.compositionStarted()
+    let result: boolean | undefined
+    void hold.whenNotComposing(10_000).then((ended) => {
+      result = ended
+    })
+    hold.compositionEnded()
+    await vi.advanceTimersByTimeAsync(20)
+    hold.compositionStarted()
+    await vi.advanceTimersByTimeAsync(100)
+    expect(result).toBeUndefined()
+
+    hold.compositionEnded()
+    await vi.advanceTimersByTimeAsync(49)
+    expect(result).toBeUndefined()
+    await vi.advanceTimersByTimeAsync(1)
+    expect(result).toBe(true)
+  })
+
+  it('tracks composing through the 50 ms settle window and runs settled listeners before cleanup', () => {
+    const hold = new TypingHold()
+    const order: string[] = []
+    hold.onAfterCompositionSettled(() => order.push(`cleanup composing=${hold.composing}`))
+    hold.onCompositionSettled(() => order.push(`settled composing=${hold.composing}`))
+
+    expect(hold.composing).toBe(false)
+    hold.compositionStarted()
+    expect(hold.composing).toBe(true)
+    hold.compositionEnded(true)
+    expect(hold.composing).toBe(true)
+
+    vi.advanceTimersByTime(49)
+    expect(hold.composing).toBe(true)
+    expect(order).toEqual([])
+
+    vi.advanceTimersByTime(1)
+    expect(hold.composing).toBe(false)
+    expect(order).toEqual(['settled composing=false', 'cleanup composing=false'])
+  })
+
+  it('compositionEnded(false) settles synchronously without waiting 50 ms, and is a no-op when idle', async () => {
+    const hold = new TypingHold()
+    const settled = vi.fn()
+    hold.onCompositionSettled(settled)
+
+    hold.compositionEnded(false)
+    expect(settled).not.toHaveBeenCalled()
+
+    hold.compositionStarted()
+    let waited: boolean | undefined
+    void hold.whenNotComposing(200).then((ended) => {
+      waited = ended
+    })
+    hold.compositionEnded(false)
+    expect(hold.composing).toBe(false)
+    expect(settled).toHaveBeenCalledTimes(1)
+    await Promise.resolve()
+    expect(waited).toBe(true)
+    await expect(hold.whenNotComposing(0)).resolves.toBe(true)
+  })
+
+  it('brackets feed and applyDeferred with before/after hooks and isolates throwing listeners', () => {
+    const hold = new TypingHold()
+    const events: string[] = []
+    const failure = new Error('listener boom')
+    hold.onBeforeFeed(() => {
+      throw failure
+    })
+    hold.onBeforeFeed((external) => events.push(`before:${external}`))
+    hold.onAfterFeed((external) => events.push(`after:${external}`))
+    hold.onRelease(() => events.push('release'))
+
+    hold.applyDeferred(() => events.push(`applyDeferred feeding=${hold.feedingEdit}`))
+    hold.feed(() => events.push(`feed feeding=${hold.feedingEdit}`))
+
+    expect(events).toEqual([
+      'before:false',
+      'applyDeferred feeding=false',
+      'after:false',
+      'before:true',
+      'feed feeding=true',
+      'after:true',
+      'release'
+    ])
+    expect(logError).toHaveBeenCalledTimes(2)
+  })
+
+  it('tracks active composer ownership so another owner cannot end or steal an active composition', () => {
+    const hold = new TypingHold()
+    const paneA = Symbol('paneA')
+    const paneB = Symbol('paneB')
+    const settled = vi.fn()
+    hold.onCompositionSettled(settled)
+
+    hold.compositionStarted(paneA)
+    expect(hold.isActiveComposer(paneA)).toBe(true)
+    expect(hold.isActiveComposer(paneB)).toBe(false)
+    expect(hold.canEndComposition(paneB)).toBe(false)
+
+    // Non-owner end is ignored.
+    hold.compositionEnded(false, paneB)
+    expect(hold.composing).toBe(true)
+    expect(settled).not.toHaveBeenCalled()
+
+    // Handoff inside 50 ms settle window transfers ownership to paneB.
+    hold.compositionEnded(true, paneA)
+    vi.advanceTimersByTime(20)
+    hold.compositionStarted(paneB)
+    expect(hold.isActiveComposer(paneA)).toBe(false)
+    expect(hold.isActiveComposer(paneB)).toBe(true)
+
+    // Stale paneA unmount cannot end paneB's composition.
+    hold.compositionEnded(false, paneA)
+    expect(hold.composing).toBe(true)
+    expect(settled).not.toHaveBeenCalled()
+
+    // paneB settles and clears active owner.
+    hold.compositionEnded(true, paneB)
+    vi.advanceTimersByTime(50)
+    expect(settled).toHaveBeenCalledTimes(1)
+    expect(hold.composing).toBe(false)
+    expect(hold.isActiveComposer(paneB)).toBe(false)
+  })
 })

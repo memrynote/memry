@@ -7,12 +7,12 @@
 
 use serde_json::Value as Json;
 
-use crate::protocol::envelope::{self, EnvelopeError, SyncOperation};
+use crate::protocol::envelope::{self, CryptoVersionError, EnvelopeError, SyncOperation};
 use crate::protocol::types::{ArrivingItemType, Declaration};
 use crate::storage::repositories::sync_items::InboundRecord;
 
 use super::apply::{DOCUMENT_TYPES, Pending};
-use super::pull::{RecordCipher, now_ms};
+use super::pull::{PullError, RecordCipher, now_ms};
 
 /// Why one pulled item did not decode: **one** corrupt item (§5.14).
 #[derive(Debug)]
@@ -32,19 +32,46 @@ impl From<String> for Undecodable {
     }
 }
 
-/// Per-item validation. Every `Err` here is **one** corrupt item.
+/// Outcome of decoding one pulled envelope.
+///
+/// Chapter 00 §0.2.1 separates a `cryptoVersion` rejection from per-item
+/// corruption: both unsupported (`> 1`) and invalid (`< 1` or non-integer)
+/// versions are hard errors that hold the cursor and never mark the item
+/// corrupt or applied.
+#[derive(Debug)]
+pub(super) enum DecodeError {
+    Corrupt(Undecodable),
+    CryptoVersion(CryptoVersionError),
+}
+
+impl DecodeError {
+    /// Returns the per-item corrupt detail, or escalates a `cryptoVersion`
+    /// rejection into a hard [`PullError`].
+    pub(super) fn into_corrupt(self) -> Result<Undecodable, PullError> {
+        match self {
+            Self::Corrupt(corrupt) => Ok(corrupt),
+            Self::CryptoVersion(error) => Err(error.into()),
+        }
+    }
+}
+
+/// Per-item validation. A `cryptoVersion` violation is a hard refusal; every
+/// other failure is **one** corrupt item (§5.14).
 pub(super) fn decode(
     declaration: &Declaration,
     cipher: &dyn RecordCipher,
     item: &Json,
-) -> Result<Pending, Undecodable> {
-    let envelope =
-        envelope::from_json(item).map_err(|error| format!("malformed envelope: {error}"))?;
+) -> Result<Pending, DecodeError> {
+    envelope::validate_crypto_version(item).map_err(DecodeError::CryptoVersion)?;
+    let envelope = envelope::from_json(item)
+        .map_err(|error| DecodeError::Corrupt(format!("malformed envelope: {error}").into()))?;
 
     // §5.3.1: a type this client did not declare is recorded, not applied.
     // The record feed cannot produce it today; the rule is defensive.
     if declaration.classify(&envelope.item_type) == ArrivingItemType::Undeclared {
-        return Err(format!("undeclared item type `{}`", envelope.item_type).into());
+        return Err(DecodeError::Corrupt(
+            format!("undeclared item type `{}`", envelope.item_type).into(),
+        ));
     }
 
     // §5.14: every item opens before it applies, a delete included. The
@@ -52,9 +79,14 @@ pub(super) fn decode(
     // with no key, a signature over other bytes) is one corrupt item and
     // deletes nothing, as Electron's `decryptPullBatch` refuses it
     // (`apps/desktop/src/main/sync/decrypt.ts:79`).
-    let plaintext = cipher.open(&envelope).map_err(|error| Undecodable {
-        signature_invalid: matches!(error, EnvelopeError::SignatureInvalid),
-        reason: format!("could not open the record: {error}"),
+    let plaintext = cipher.open(&envelope).map_err(|error| match error {
+        EnvelopeError::UnsupportedCryptoVersion { version } => {
+            DecodeError::CryptoVersion(CryptoVersionError::Unsupported(version))
+        }
+        other => DecodeError::Corrupt(Undecodable {
+            signature_invalid: matches!(other, EnvelopeError::SignatureInvalid),
+            reason: format!("could not open the record: {other}"),
+        }),
     })?;
 
     // §5.12: a present `deletedAt` overrides the declared operation, and
@@ -73,8 +105,9 @@ pub(super) fn decode(
         });
     }
 
-    let payload_json = String::from_utf8(plaintext)
-        .map_err(|_| "the decrypted payload is not UTF-8".to_owned())?;
+    let payload_json = String::from_utf8(plaintext).map_err(|_| {
+        DecodeError::Corrupt("the decrypted payload is not UTF-8".to_owned().into())
+    })?;
 
     Ok(Pending::Record(InboundRecord {
         item_type: envelope.item_type,

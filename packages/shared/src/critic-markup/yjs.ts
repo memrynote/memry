@@ -6,8 +6,40 @@ import {
   type CriticMarkupMark
 } from './parser'
 import { isObject } from '../is-record'
+import type * as Y from 'yjs'
+import {
+  resolveSuggestionAnchors,
+  suggestionLayout,
+  type AnchorNewSuggestion,
+  type StoredCriticMark
+} from './anchors'
+import { CRITIC_MARKUP_MARKS_ARRAY, effectiveSuggestionAnchors } from './undo'
 
-export const CRITIC_MARKUP_MARKS_ARRAY = 'criticMarkupMarks'
+export * from './anchors'
+export * from './undo'
+
+// ProseMirror counts visible text, not Markdown delimiters. Reject a stale
+// editor snapshot rather than searching it for another copy of the word.
+export function editorSuggestionRanges(y: typeof Y, fragment: Y.XmlFragment, visible: string) {
+  const ranges = new Map<string, { offset: number; endOffset: number } | null>()
+  const doc = fragment.doc
+  if (!doc) return ranges
+  const marks = readCriticMarkupMarksFromYDoc(doc, y).filter((mark) => 'anchorStart' in mark)
+  if (!marks.length) return ranges
+  const layout = suggestionLayout(y, fragment, 'editor')
+  const matches = layout?.matches(visible)
+  for (const mark of marks) {
+    const range = matches && resolveSuggestionAnchors(y, doc, mark)
+    const base = range && layout?.runs.find((run) => run.text === range.text)?.offset
+    ranges.set(
+      mark.id,
+      range && typeof base === 'number'
+        ? { offset: base + range.start, endOffset: base + range.end }
+        : null
+    )
+  }
+  return ranges
+}
 
 interface YArrayLike {
   length: number
@@ -54,12 +86,21 @@ function isCriticMarkupKind(value: unknown): value is CriticMarkupKind {
  * 12.5.1). Concurrent edits of one mark leave two copies, and Yjs orders them
  * the same on every replica.
  */
-export function readCriticMarkupMarksFromYDoc(doc: YDocLike): CriticMarkupMark[] {
+export function readCriticMarkupMarksFromYDoc(doc: YDocLike, y?: typeof Y): StoredCriticMark[] {
   const seen = new Set<string>()
-  return readArray(doc.getArray(CRITIC_MARKUP_MARKS_ARRAY)).flatMap((value) => {
+  return readArray(doc.getArray(CRITIC_MARKUP_MARKS_ARRAY)).flatMap((value, index) => {
     const mark = normalizeCriticMarkupMark(value)
     if (!mark || seen.has(mark.id)) return []
     seen.add(mark.id)
+    if (
+      mark.kind !== 'comment' &&
+      isObject(value) &&
+      ('anchorStart' in value || 'anchorEnd' in value)
+    ) {
+      const pair =
+        y && doc instanceof y.Doc ? effectiveSuggestionAnchors(y, doc, index, value) : value
+      return [{ ...mark, anchorStart: pair.anchorStart, anchorEnd: pair.anchorEnd }]
+    }
     return [mark]
   })
 }
@@ -77,9 +118,13 @@ export function readCriticMarkupMarksFromYDoc(doc: YDocLike): CriticMarkupMark[]
  * elements are never deleted and inserted again: a stale copy would precede a
  * concurrent device's copy of that id and hide its change.
  */
-export function writeCriticMarkupMarksToYDoc(doc: YDocLike, marks: CriticMarkupMark[]): void {
+export function writeCriticMarkupMarksToYDoc(
+  doc: YDocLike,
+  marks: CriticMarkupMark[],
+  anchorNew?: AnchorNewSuggestion
+): void {
   const array = doc.getArray(CRITIC_MARKUP_MARKS_ARRAY)
-  const next = new Map<string, Record<string, unknown>>()
+  const next = new Map<string, SerializedMark>()
   for (const mark of marks) {
     const normalized = normalizeCriticMarkupMark(mark)
     if (normalized && !next.has(normalized.id)) {
@@ -106,6 +151,7 @@ export function writeCriticMarkupMarksToYDoc(doc: YDocLike, marks: CriticMarkupM
   for (const [id, mark] of next) {
     const index = indexOf.get(id)
     if (index === undefined) {
+      if (anchorNew && mark.kind !== 'comment') Object.assign(mark, anchorNew(mark))
       const group = inserts.get(anchor)
       if (group) group.push(mark)
       else inserts.set(anchor, [mark])
@@ -138,10 +184,11 @@ export function writeCriticMarkupMarksToYDoc(doc: YDocLike, marks: CriticMarkupM
  */
 export function updateCriticMarkupMarksInYDoc(
   doc: YDocLike,
-  { upsert = [], remove = [] }: { upsert?: CriticMarkupMark[]; remove?: string[] }
+  { upsert = [], remove = [] }: { upsert?: CriticMarkupMark[]; remove?: string[] },
+  anchorNew?: AnchorNewSuggestion
 ): void {
   const removed = new Set(remove)
-  updateMarks(doc, upsert, (id) => removed.has(id))
+  updateMarks(doc, upsert, (id) => removed.has(id), anchorNew)
 }
 
 /**
@@ -154,10 +201,11 @@ export function updateCriticMarkupMarksInYDoc(
 function updateMarks(
   doc: YDocLike,
   upsert: CriticMarkupMark[],
-  isRemoved: (id: string) => boolean
+  isRemoved: (id: string) => boolean,
+  anchorNew?: AnchorNewSuggestion
 ): void {
   const array = doc.getArray(CRITIC_MARKUP_MARKS_ARRAY)
-  const pending = new Map<string, Record<string, unknown>>()
+  const pending = new Map<string, SerializedMark>()
   for (const mark of upsert) {
     const normalized = normalizeCriticMarkupMark(mark)
     if (normalized && !pending.has(normalized.id)) {
@@ -185,6 +233,11 @@ function updateMarks(
       if (JSON.stringify(toSerializableMark(mark)) === JSON.stringify(next)) continue
       array.delete(index, 1)
       array.insert(index, [{ ...unknownKeys(values[index]), ...next }])
+    }
+    if (anchorNew) {
+      for (const mark of pending.values()) {
+        if (mark.kind !== 'comment') Object.assign(mark, anchorNew(mark))
+      }
     }
     if (pending.size > 0) array.insert(array.length, [...pending.values()])
   }
@@ -283,7 +336,9 @@ function normalizeCriticMarkupMark(value: unknown): CriticMarkupMark | null {
   }
 }
 
-function toSerializableMark(mark: CriticMarkupMark): Record<string, unknown> {
+type SerializedMark = CriticMarkupMark & Record<string, unknown>
+
+function toSerializableMark(mark: CriticMarkupMark): SerializedMark {
   return {
     id: mark.id,
     kind: mark.kind,

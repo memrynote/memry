@@ -38358,6 +38358,14 @@ enum SyncError: Swift.Error, Equatable, Hashable, Foundation.LocalizedError {
      */
     case AttachmentCorrupt(what: String
     )
+    /**
+     * A pulled record envelope declared a `cryptoVersion` newer than this
+     * build supports (chapter 00 §0.2.1). Rejected before signature
+     * verification; the pull cursor holds so the record is never skipped and
+     * never silently verified as v1.
+     */
+    case UnsupportedCryptoVersion(version: UInt64
+    )
 
     
 
@@ -38411,6 +38419,9 @@ public struct FfiConverterTypeSyncError: FfiConverterRustBuffer {
             )
         case 9: return .AttachmentCorrupt(
             what: try FfiConverterString.read(from: &buf)
+            )
+        case 10: return .UnsupportedCryptoVersion(
+            version: try FfiConverterUInt64.read(from: &buf)
             )
 
          default: throw UniffiInternalError.unexpectedEnumCase
@@ -38466,6 +38477,11 @@ public struct FfiConverterTypeSyncError: FfiConverterRustBuffer {
         case let .AttachmentCorrupt(what):
             writeInt(&buf, Int32(9))
             FfiConverterString.write(what, into: &buf)
+            
+        
+        case let .UnsupportedCryptoVersion(version):
+            writeInt(&buf, Int32(10))
+            FfiConverterUInt64.write(version, into: &buf)
             
         }
     }

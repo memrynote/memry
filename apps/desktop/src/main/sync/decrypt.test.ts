@@ -237,6 +237,22 @@ describe('decryptItemFromPull', () => {
     })
   })
 
+  describe('#given non-integer or non-number cryptoVersion #when decrypted', () => {
+    it('#then throws invalid version error', () => {
+      const keys = generateTestKeys()
+      const original = new TextEncoder().encode('malformed')
+      const { pushItem } = encryptTestItem(original, keys)
+
+      for (const bad of [1.5, '1', true, null]) {
+        const input = buildDecryptInput(pushItem, keys, {
+          // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- runtime malformed cryptoVersion regression test
+          cryptoVersion: bad as unknown as number
+        })
+        expect(() => decryptItemFromPull(input)).toThrow(/Invalid crypto version:/)
+      }
+    })
+  })
+
   describe('#given decryptItemFromPull #when called', () => {
     it('#then secureCleanup zeros the fileKey via memzero', () => {
       const memzeroSpy = vi.spyOn(sodium, 'memzero')

@@ -631,6 +631,41 @@ fn record_envelope_vectors() {
         checked += 1;
     }
 
+    let first_round_trip = str_field(&file["cases"][0]["expected"], "roundTripUtf8");
+    for case in file["cryptoVersionCases"].as_array().unwrap() {
+        let name = str_field(case, "name");
+        let signer = hex_field(case, "signerPublicKeyHex");
+        match str_field(case, "expectOutcome") {
+            "ok" => {
+                let item = envelope::from_json(&case["pushItem"]).expect(name);
+                assert_eq!(
+                    envelope::decrypt(&item, &vault_key, &signer).expect(name),
+                    first_round_trip.as_bytes(),
+                    "{name}"
+                );
+            }
+            "invalid" => {
+                let err = envelope::from_json(&case["pushItem"]).expect_err(name);
+                assert!(
+                    matches!(err, EnvelopeError::Malformed { .. }),
+                    "{name}: expected Malformed, got {err:?}"
+                );
+            }
+            "unsupported" => {
+                let version = case["pushItem"]["cryptoVersion"]
+                    .as_u64()
+                    .expect("unsupported case carries integer cryptoVersion");
+                assert_eq!(
+                    envelope::from_json(&case["pushItem"]),
+                    Err(EnvelopeError::UnsupportedCryptoVersion { version }),
+                    "{name}"
+                );
+            }
+            other => panic!("{name}: unexpected expectOutcome `{other}`"),
+        }
+        checked += 1;
+    }
+
     assert_eq!(checked, file["meta"]["caseCount"].as_u64().unwrap());
 }
 

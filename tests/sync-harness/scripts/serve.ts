@@ -200,6 +200,11 @@ const cursor = async (to: string): Promise<void> => {
 const commands = createInterface({ input: process.stdin })
 commands.on('line', (line) => {
   const [command, ...args] = line.trim().split(/\s+/)
+  if (command === 'snapshots' && args.length === 1) {
+    void server.snapshottedNotes(userId, args[0]).then((ids) => {
+      process.stdout.write(`${JSON.stringify({ harnessSnapshots: ids })}\n`)
+    })
+  }
   if (command === 'purge') void purge()
   if (command === 'otp' && args.length === 2) void otp(args[0], args[1])
   if (command === 'entitle' && args.length === 1) void entitle(args[0])

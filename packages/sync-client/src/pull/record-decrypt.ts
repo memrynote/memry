@@ -47,8 +47,8 @@ export async function decryptRecordItem(
 ): Promise<Uint8Array> {
   const version = input.cryptoVersion
 
-  if (version < 1) {
-    throw new Error(`Invalid crypto version: ${version}. Version must be >= 1.`)
+  if (typeof version !== 'number' || !Number.isInteger(version) || version < 1) {
+    throw new Error(`Invalid crypto version: ${String(version)}. Version must be >= 1.`)
   }
   if (version !== 1) {
     throw new Error(`Crypto version ${version} is not supported. Please update the app.`)

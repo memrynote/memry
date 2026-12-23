@@ -187,6 +187,13 @@ fn local_failures_name_the_keychain_the_keys_or_the_crypto() {
         }),
         C::Unknown
     );
+    let unsupported = SyncError::UnsupportedCryptoVersion { version: 2 };
+    assert_eq!(C::of(&unsupported), C::VersionIncompatible);
+    assert!(
+        super::status_message(&unsupported).contains("crypto version 2 is not supported"),
+        "{}",
+        super::status_message(&unsupported)
+    );
 }
 
 /// The Rust enum and `SyncErrorCategory` in `ipc-sync-ops.ts` name the same members.

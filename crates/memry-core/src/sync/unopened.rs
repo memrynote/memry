@@ -49,7 +49,9 @@ impl UnopenedCause {
             EnvelopeError::ItemTooLarge { .. } => Self::TooLarge,
             EnvelopeError::Crypto { .. } => Self::Decrypt,
             EnvelopeError::Compress { .. } => Self::Decompress,
-            EnvelopeError::Cbor { .. } => Self::Other,
+            EnvelopeError::UnsupportedCryptoVersion { .. } | EnvelopeError::Cbor { .. } => {
+                Self::Other
+            }
         }
     }
 }

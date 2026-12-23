@@ -1,19 +1,6 @@
-/**
- * Moves review marks with the text they cover, at write-back.
- *
- * A mark in the doc's `criticMarkupMarks` is a pair of offsets into the note's
- * text, and the text moves under it as the note is edited. The file the last
- * pass wrote holds each mark at the exact place it covered then. So the pass
- * diffs that file's text against the doc's text now and carries each mark
- * through the diff: an edit before a mark shifts it, an edit inside it grows
- * or shrinks it, and two marks on the same word stay on their own copies.
- *
- * The write-back is the one owner of this. It is the only code that sees both
- * the text the marks were placed in (the file) and the text they must be
- * placed in now (the doc), for this device's edits and every other device's.
- * The persisted shapes do not change: the doc gets the moved offsets, and the
- * file gets the marks where they now are.
- */
+// Anchored suggestions project to the file only. Comments and legacy marks
+// still use the last file to carry offsets through edits; only local passes
+// may write those moves back to the document.
 import { diffChars } from 'diff'
 import type * as Y from 'yjs'
 import {
@@ -58,18 +45,54 @@ const DIFF_TIMEOUT_MS = 200
 export function anchorCriticMarks(
   marks: CriticMarkupMark[],
   plain: string,
-  previousBody: string | null
+  previousBody: string | null,
+  positions: ReadonlyMap<string, { start: number; end: number } | null> = new Map(),
+  deletedBoundaries: ReadonlySet<string> = new Set()
 ): CriticMarkAnchors {
   const previous = previousBody === null ? null : marksInFile(previousBody)
   let hunks: Hunk[] | null = null
   const orphaned: string[] = []
-  const carried = marks.map((mark) => {
-    const old = previous && fileCopy(previous, mark)
-    if (!previous || !old || (!sameRange(old, mark) && holdsText(plain, mark))) return mark
+  const inferred: CriticMarkupMark[] = []
+  const unresolved: string[] = []
+  const carried = marks.flatMap((mark) => {
+    const position = positions.get(mark.id)
+    if (position !== undefined) {
+      if (!position) unresolved.push(mark.id)
+      else {
+        const { start, end } = position
+        const visibleText = plain.slice(start, end)
+        inferred.push({
+          ...mark,
+          start,
+          end,
+          visibleText,
+          ...(mark.kind === 'deletion' ? { originalText: visibleText } : {})
+        })
+      }
+      return []
+    }
+    const copy = previous && fileCopy(previous, mark)
+    const old = copy ?? (previous && uniqueSuggestion(previous.marks, marks, mark))
+    if (!old && deletedBoundaries.has(mark.id)) {
+      unresolved.push(mark.id)
+      return []
+    }
+    if (!previous) return mark
+    const word = mark.visibleText
+    const repeated = word && previous.text.indexOf(word) !== previous.text.lastIndexOf(word)
+    if (old && mark.kind !== 'comment' && (!copy || repeated)) {
+      hunks ??= diffHunks(previous.text, plain)
+      const start = survivingOccurrence(previous.text, plain, hunks, old)
+      if (start === null) unresolved.push(mark.id)
+      else inferred.push({ ...mark, start, end: start + word.length })
+      return []
+    }
+    const known = copy ?? (holdsText(previous.text, mark) ? mark : null)
+    if (!known || (!sameRange(known, mark) && holdsText(plain, mark))) return mark
     hunks ??= diffHunks(previous.text, plain)
-    const moved = carry(mark, old, hunks, plain)
+    const moved = carry(mark, known, hunks, plain)
     if (!moved) return mark
-    if (moved.visibleText === '' && old.visibleText !== '') {
+    if (moved.visibleText === '' && known.visibleText !== '') {
       // A suggestion with no text left has nothing to suggest; it stays out
       // of the file as before. A comment keeps its thread.
       if (mark.kind !== 'comment') return mark
@@ -84,7 +107,17 @@ export function anchorCriticMarks(
     const mark = before.get(after.id)
     return mark && !sameRange(mark, after) ? [{ before: mark, after }] : []
   })
-  return { placed, moves, orphaned, unplaced: unplaced.map((mark) => mark.id) }
+
+  // Inferences are file-only. Replacing the Yjs item would undo a concurrent
+  // resolution. Give live marks their final ranges before checking for conflicts.
+  for (const candidate of inferred) {
+    const overlaps = (other: CriticMarkupMark): boolean =>
+      other !== candidate && other.start < candidate.end && candidate.start < other.end
+    if (placed.some(overlaps) || inferred.some(overlaps)) unplaced.push(candidate)
+    else placed.push(candidate)
+  }
+  if (inferred.length) placed.sort((a, b) => a.start - b.start)
+  return { placed, moves, orphaned, unplaced: [...unresolved, ...unplaced.map((mark) => mark.id)] }
 }
 
 /**
@@ -137,8 +170,75 @@ function fileCopy(
   return (
     file.marks.find((old) => old.id === mark.id) ??
     file.marks.find((old) => old.kind === mark.kind && sameRange(old, mark)) ??
-    (holdsText(file.text, mark) ? mark : null)
+    null
   )
+}
+
+// A remote pass can leave both the range and the position-derived id stale.
+// Only reuse an actual suggestion that is unique on both sides, never a
+// bare occurrence of its replacement or a comment with a different id.
+function uniqueSuggestion(
+  fileMarks: CriticMarkupMark[],
+  docMarks: CriticMarkupMark[],
+  mark: CriticMarkupMark
+): CriticMarkupMark | null {
+  if (mark.kind === 'comment') return null
+  const matches = (other: CriticMarkupMark): boolean =>
+    other.kind === mark.kind &&
+    other.visibleText === mark.visibleText &&
+    other.originalText === mark.originalText
+  const copies = fileMarks.filter(matches)
+  if (copies.length !== 1) return null
+  const [copy] = copies
+  const claimed = docMarks.some(
+    (other) => other !== mark && (matches(other) || other.id === copy.id || sameRange(other, copy))
+  )
+  return claimed ? null : copy
+}
+
+// A diff chooses one alignment, not necessarily the copy that survived. Infer
+// only when the unchanged context identifies the same intact occurrence uniquely
+// in both texts, even if the diff split a deletion across multiple hunks.
+function survivingOccurrence(
+  previous: string,
+  plain: string,
+  hunks: Hunk[],
+  old: CriticMarkupMark
+): number | null {
+  const word = old.visibleText
+  if (!word) return null
+  let unchanged = ''
+  let cursor = 0
+  let offset = old.start
+  for (const hunk of hunks) {
+    if (hunk.oldEnd <= old.start) offset -= hunk.oldEnd - hunk.oldStart
+    else if (hunk.oldStart < old.end) return null
+    unchanged += previous.slice(cursor, hunk.oldStart)
+    cursor = hunk.oldEnd
+  }
+  unchanged += previous.slice(cursor)
+  const before = unchanged.slice(0, offset)
+  const after = unchanged.slice(offset + word.length)
+
+  // Match the prefix as early and the suffix as late as possible. Every copy
+  // between these bounds admits the same unchanged text on either side.
+  function uniqueStart(text: string): number | null {
+    let left = 0
+    for (let i = 0; i < before.length; i++) {
+      while (left < text.length && text[left] !== before[i]) left++
+      left++
+    }
+    let right = text.length
+    for (let i = after.length - 1; i >= 0; i--) {
+      while (right > 0 && text[right - 1] !== after[i]) right--
+      right--
+    }
+    const start = text.indexOf(word, left)
+    if (start < 0 || start + word.length > right) return null
+    return start === text.lastIndexOf(word, right - word.length) ? start : null
+  }
+
+  return uniqueStart(previous) === old.start ? uniqueStart(plain) : null
 }
 
 /** `mark`, at the place the edit took the file's copy `old` to; null when the diff cannot tell. */

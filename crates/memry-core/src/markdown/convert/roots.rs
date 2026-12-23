@@ -11,6 +11,9 @@ use std::collections::{HashMap, HashSet};
 use serde_json::Value as Json;
 use yrs::{Any, Array as _, ArrayRef, Map as _, MapRef, Out, ReadTxn, TransactionMut, WriteTxn};
 
+use super::Env;
+use super::canonical::{BODY_FRAGMENT, serialize_canonical};
+use crate::crdt::comments::anchors::{Layout, generation, has_endpoint};
 use crate::markdown::pm::model::{any_to_json, json_to_any};
 use crate::markdown::shared::critic_markup::{
     CriticMarkupKind, CriticMarkupMark, normalize_critic_markup_comment_attachments,
@@ -193,25 +196,84 @@ pub fn read_critic_marks<T: ReadTxn>(txn: &T) -> Vec<CriticMarkupMark> {
     live_marks(txn).map(|(_, mark)| mark).collect()
 }
 
-/// Replacement can retain entries that projection hides, including later
-/// generations of the same id and records this build cannot normalize.
-pub(super) fn retains_anchors<T: ReadTxn>(
+/// Scan raw generations, including entries hidden by projection deduplication.
+/// A surviving suggestion must keep its array item so a concurrent removal wins.
+pub(super) fn retained_anchors<'a, T: ReadTxn>(
+    env: &Env,
     txn: &T,
-    replacement: Option<&[CriticMarkupMark]>,
-) -> bool {
+    replacement: &'a [CriticMarkupMark],
+    held_body: Option<&str>,
+) -> Option<Vec<(String, &'a CriticMarkupMark)>> {
+    let mut retained = Vec::new();
     let Some(array) = txn.get_array(CRITIC_MARKUP_MARKS_ARRAY) else {
-        return false;
+        return Some(retained);
     };
-    array.iter(txn).any(|value| {
-        if !crate::crdt::comments::anchors::has_endpoint(&value, txn) {
-            return false;
-        }
+    let mut seen = HashSet::new();
+    let mut anchored = HashSet::new();
+    let layout = std::cell::OnceCell::new();
+    for (slot, value) in array.iter(txn).enumerate() {
+        let bound = has_endpoint(&value, txn);
         let Some(mark) = normalize_mark(&out_json(value, txn)) else {
-            return true;
+            if bound {
+                return None;
+            }
+            continue;
         };
-        mark.kind != CriticMarkupKind::Comment
-            && replacement.is_none_or(|next| next.iter().any(|new| new.id == mark.id))
-    })
+        if anchored.contains(&mark.id) {
+            return None;
+        }
+        let first = seen.insert(mark.id.clone());
+        if !bound || mark.kind == CriticMarkupKind::Comment {
+            continue;
+        }
+        let slot = u32::try_from(slot).ok()?;
+        let current = || {
+            layout
+                .get_or_init(|| match held_body {
+                    Some(_) => {
+                        let body = serialize_canonical(txn, BODY_FRAGMENT, env, None)?;
+                        Layout::for_markdown(txn, &body, env)
+                    }
+                    None => Layout::read(txn),
+                })
+                .as_ref()
+        };
+        let next = if let Some(plain) = held_body {
+            // Markdown encodes the offset in a suggestion's fallback id. A window
+            // can shift it but cannot change the array's membership through a save.
+            let layout = current()?;
+            let range = layout.resolve(slot)?;
+            let shift = layout.intact_shift(plain)?;
+            let mut candidates = replacement.iter().filter(|m| {
+                m.start == i64::from(range.start) + shift && m.end == i64::from(range.end) + shift
+            });
+            let next = candidates.next()?;
+            if candidates.next().is_some() {
+                return None;
+            }
+            next
+        } else {
+            let mut incoming = replacement.iter().filter(|m| m.id == mark.id);
+            let Some(next) = incoming.next() else {
+                continue;
+            };
+            if incoming.next().is_some() {
+                return None;
+            }
+            next
+        };
+        let mut expected = next.clone();
+        expected.id.clone_from(&mark.id);
+        if !first
+            || !same_mark_apart_from_offsets(&mark, &serde_json::to_value(expected).ok()?)
+            || current()?.resolve(slot)?.visible != next.visible_text
+        {
+            return None;
+        }
+        anchored.insert(mark.id);
+        retained.push((generation(txn, slot)?, next));
+    }
+    Some(retained)
 }
 
 pub(super) fn live_marks<T: ReadTxn>(
@@ -265,6 +327,19 @@ fn insert(array: &ArrayRef, txn: &mut TransactionMut, at: usize, values: Vec<Any
 /// never deleted and inserted again: a stale copy would precede a concurrent
 /// device's copy of that id and hide its change.
 pub fn write_critic_marks(txn: &mut TransactionMut, marks: &[CriticMarkupMark]) {
+    write_seed_marks(txn, marks, None)
+}
+
+pub(super) fn write_seed_marks(
+    txn: &mut TransactionMut,
+    marks: &[CriticMarkupMark],
+    plain: Option<&str>,
+) {
+    let layout = plain
+        .filter(|_| marks.iter().any(|m| m.kind != CriticMarkupKind::Comment))
+        .and_then(|plain| {
+            crate::crdt::comments::anchors::Layout::read(txn).filter(|l| l.matches(plain))
+        });
     let mut next: Vec<(String, Json)> = Vec::new();
     let mut next_ids = HashSet::new();
     for mark in marks {
@@ -277,7 +352,19 @@ pub fn write_critic_marks(txn: &mut TransactionMut, marks: &[CriticMarkupMark]) 
         if !next_ids.insert(normalized.id.clone()) {
             continue;
         }
-        if let Ok(json) = serde_json::to_value(&normalized) {
+        if let Ok(mut json) = serde_json::to_value(&normalized) {
+            if normalized.kind != CriticMarkupKind::Comment
+                && let Some((start, end)) = layout.as_ref().and_then(|l| {
+                    l.bind(
+                        normalized.start as u32,
+                        normalized.end as u32,
+                        &normalized.visible_text,
+                    )
+                })
+            {
+                json["anchorStart"] = start;
+                json["anchorEnd"] = end;
+            }
             next.push((normalized.id, json));
         }
     }
@@ -321,6 +408,12 @@ pub fn write_critic_marks(txn: &mut TransactionMut, marks: &[CriticMarkupMark]) 
             }
             continue;
         };
+        let mut existing = mark.clone();
+        if let Some(map) = existing.as_object_mut() {
+            map.remove("anchorStart");
+            map.remove("anchorEnd");
+        }
+        let mark = &existing;
         let (stored, current) = &kept[index];
         if !current
             .as_ref()

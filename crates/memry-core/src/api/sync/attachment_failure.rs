@@ -66,7 +66,7 @@ impl AttachmentFailureReason {
             SyncError::AttachmentCorrupt { .. } | SyncError::Crypto { .. } => Self::Corrupt,
             SyncError::SecureStore { .. } | SyncError::Locked => Self::KeyStore,
             SyncError::Storage { .. } => Self::Storage,
-            SyncError::Auth { .. } => Self::Refused,
+            SyncError::Auth { .. } | SyncError::UnsupportedCryptoVersion { .. } => Self::Refused,
             SyncError::UnknownNote { .. } => Self::Other,
         }
     }

@@ -4,6 +4,7 @@
 //! under the line ceiling. Nothing here does I/O.
 
 use crate::api::errors::{ApiError, StorageError};
+use crate::protocol::envelope::CryptoVersionError;
 
 /// What a pull pass failed with. A per-item failure is **not** one of these:
 /// it is a count in [`PullReport`].
@@ -19,6 +20,23 @@ pub enum PullError {
         #[from]
         source: StorageError,
     },
+    /// A pulled envelope declared a `cryptoVersion` newer than this build
+    /// supports (chapter 00 §0.2.1). Hard error: the cursor holds.
+    #[error("crypto version {version} is not supported; please update the app")]
+    UnsupportedCryptoVersion { version: u64 },
+    /// A pulled envelope declared an invalid `cryptoVersion` (`< 1` or
+    /// non-integer, chapter 00 §0.2.1). Hard error: the cursor holds.
+    #[error("malformed record envelope: {what}")]
+    InvalidCryptoVersion { what: String },
+}
+
+impl From<CryptoVersionError> for PullError {
+    fn from(error: CryptoVersionError) -> Self {
+        match error {
+            CryptoVersionError::Invalid(what) => Self::InvalidCryptoVersion { what },
+            CryptoVersionError::Unsupported(version) => Self::UnsupportedCryptoVersion { version },
+        }
+    }
 }
 
 /// What one pass did. Counts rather than a boolean, because the breaker needs

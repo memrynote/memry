@@ -150,7 +150,7 @@ function rootsOf(doc: Y.Doc): Record<string, unknown> {
       })
   return {
     markdownSource: jsonOf(doc.getMap('markdownSource').get('record')),
-    criticMarkupMarks: jsonOf(doc.getArray('criticMarkupMarks').toArray()),
+    criticMarkupMarks: anchored('criticMarkupMarks'),
     linkReferenceDefinitions: jsonOf(doc.getArray('linkReferenceDefinitions').toArray()),
     linkReferenceUsages: jsonOf(doc.getArray('linkReferenceUsages').toArray()),
     writingAlternatives: anchored('writingAlternatives'),

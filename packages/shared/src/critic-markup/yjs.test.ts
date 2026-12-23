@@ -4,6 +4,8 @@ import type { CriticMarkupMark } from './parser'
 import {
   CRITIC_MARKUP_MARKS_ARRAY,
   readCriticMarkupMarksFromYDoc,
+  anchorNewSuggestions,
+  resolveSuggestionAnchors,
   updateCriticMarkupMarksInYDoc,
   writeCriticMarkupMarksToYDoc
 } from './yjs'
@@ -47,6 +49,36 @@ const c1: CriticMarkupMark = {
 const c2: CriticMarkupMark = { ...c1, id: 'c2', metadata: 'id=c2;type=comment', body: 'two' }
 
 describe('critic markup marks across builds and devices (protocol 12.5.1)', () => {
+  it('anchors a new suggestion in the right UTF-16 run without rewriting it on another save', () => {
+    const doc = new Y.Doc()
+    const fragment = doc.getXmlFragment('prosemirror')
+    const first = new Y.XmlText()
+    const second = new Y.XmlText()
+    fragment.push([first, second])
+    first.insert(0, 'Alpha')
+    second.insert(0, '𐐀 Alpha')
+    const plain = 'Alpha\n\n𐐀 Alpha'
+    const mark: CriticMarkupMark = {
+      id: 's',
+      kind: 'addition',
+      start: 10,
+      end: 15,
+      visibleText: 'Alpha'
+    }
+    updateCriticMarkupMarksInYDoc(doc, { upsert: [mark] }, anchorNewSuggestions(Y, fragment, plain))
+    const before = elementsOf(doc)[0]
+    second.insert(3, 'A new ')
+    writeCriticMarkupMarksToYDoc(doc, [{ ...mark, start: 16, end: 21 }, c1])
+    expect(elementsOf(doc)[0]).toBe(before)
+    const restored = fork(doc, 42)
+    const runs = restored.getXmlFragment('prosemirror')
+    const [live] = readCriticMarkupMarksFromYDoc(restored)
+    const range = resolveSuggestionAnchors(Y, restored, live)
+    expect(range?.text).toBe(runs.get(1))
+    expect([range?.start, range?.end]).toEqual([9, 14])
+    expect(resolveSuggestionAnchors(Y, restored, { ...live, anchorStart: null })).toBeNull()
+  })
+
   it('keeps a field this build does not know through an older build round trip', () => {
     const doc = docWith([{ ...c1, futureField: { v: 2, keep: ['x'] } }])
 

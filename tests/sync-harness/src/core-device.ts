@@ -212,7 +212,7 @@ export class CoreDevice {
   }
 
   private async handle(
-    bucket: R2Bucket,
+    bucket: Awaited<ReturnType<SimulatedServer['getR2Bucket']>>,
     req: http.IncomingMessage,
     res: http.ServerResponse
   ): Promise<void> {

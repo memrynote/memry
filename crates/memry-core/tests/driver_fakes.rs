@@ -100,6 +100,21 @@ impl FakeServer {
         self.seal(item_type, id, payload, None);
     }
 
+    /// Holds `payload` live as the peer's `item_type` record `id` with an
+    /// explicit wire `cryptoVersion` attached to the stored envelope.
+    pub fn put_with_crypto_version(
+        &self,
+        item_type: &str,
+        id: &str,
+        payload: Json,
+        crypto_version: Json,
+    ) {
+        self.seal(item_type, id, payload, None);
+        if let Some((_, envelope, _)) = self.records.lock().unwrap().get_mut(id) {
+            envelope["cryptoVersion"] = crypto_version;
+        }
+    }
+
     /// Holds `id` deleted, as a peer's delete left it.
     pub fn delete(&self, item_type: &str, id: &str) {
         self.seal(item_type, id, json!({}), Some(1_760_000_000_000));

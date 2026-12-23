@@ -6,7 +6,7 @@ use serde_json::Value as Json;
 use super::{PullError, PullLoop, PullReport, now_ms, still_open};
 use crate::api::errors::StorageError;
 use crate::storage::nested_tx;
-use crate::sync::apply::{self, ApplyTotals, Pending};
+use crate::sync::apply::{self, ApplyTotals};
 use crate::sync::body_debt;
 use crate::sync::driver::observer::{AppliedFeed, AppliedOutcome};
 
@@ -42,12 +42,15 @@ impl PullLoop {
         let items = self
             .skip_quarantined(items, &mut PullReport::default())
             .await?;
-        let mut pending: Vec<Pending> = self
-            .decode_batch(items)
-            .await?
-            .into_iter()
-            .filter_map(|(_, decoded)| decoded.ok())
-            .collect();
+        let mut pending = Vec::with_capacity(items.len());
+        for (_, decoded) in self.decode_batch(items).await? {
+            match decoded {
+                Ok(item) => pending.push(item),
+                Err(error) => {
+                    let _corrupt = error.into_corrupt()?;
+                }
+            }
+        }
         left_to_feed += offered - pending.len();
         // §5.13, stable as the page's sort.
         pending.sort_by_key(|item| apply::apply_rank(item.item_type()));

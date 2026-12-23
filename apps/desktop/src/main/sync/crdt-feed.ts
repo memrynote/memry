@@ -8,12 +8,20 @@
 import * as Y from 'yjs'
 import { getCrdtProvider, ORIGIN_LOCAL } from './crdt-provider'
 import { loadBlockNoteConverter } from './blocknote-converter-loader'
+import { renderedSuggestionOffsets } from './writing-markdown'
 import { replaceKeepingUnchangedBlocks } from './fragment-reconcile'
 import { classifyMarkdownContent } from '@memry/shared/markdown-class'
 import { getIndexDatabase } from '../database'
 import { getNoteCacheById } from '@main/database/queries/notes'
 import { createLogger } from '../lib/logger'
-import type { WritingFrontmatter } from '@memry/shared'
+import {
+  CRITIC_MARKUP_MARKS_ARRAY,
+  anchorNewSuggestions,
+  captureSuggestionRebind,
+  suggestionLayout,
+  readCriticMarkupMarksFromYDoc,
+  type WritingFrontmatter
+} from '@memry/shared'
 
 const log = createLogger('CrdtFeed')
 
@@ -82,6 +90,14 @@ export async function replaceDocBody(
   // external edit refreshes link-reference definitions/usages (#1909) and
   // CriticMarkup marks the same way a freshly seeded note does, instead of
   // leaving the previous body's copies in place (#1959).
+  // Parsing yields. A mark removed while it runs is a resolution, not a
+  // new suggestion authored by the file. A reused live ID stays generation-bound.
+  const removed = new Set<string>()
+  if (doc.share.has(CRITIC_MARKUP_MARKS_ARRAY)) {
+    for (const mark of readCriticMarkupMarksFromYDoc(doc)) {
+      if ('anchorStart' in mark) removed.add(mark.id)
+    }
+  }
   const converter = await loadBlockNoteConverter()
   const { prepareFragmentSeed, applyFragmentSideChannels, recordMarkdownSourceInYDoc } = converter
   const prepared = await prepareFragmentSeed(markdown, noteCachePath(noteId), writing)
@@ -96,12 +112,46 @@ export async function replaceDocBody(
   const next = new Y.Doc().getXmlFragment('prosemirror')
   if (!converter.blocksToYFragment(prepared.blocks, next)) return false
 
+  const hasRetained = prepared.marks.some((mark) => removed.has(mark.id))
+  let target = next
+  if (hasRetained && (prepared.writingSentinels.size || prepared.definitions.length)) {
+    // Match the live fragment after side channels consume writing sentinels.
+    target = new Y.Doc().getXmlFragment('prosemirror')
+    if (!converter.blocksToYFragment(prepared.blocks, target)) return false
+    applyFragmentSideChannels(prepared, target)
+  }
+  const layout = hasRetained ? suggestionLayout(Y, target) : null
+  const offsets =
+    layout && !layout.matches(prepared.plainText)
+      ? await renderedSuggestionOffsets(
+          target,
+          layout,
+          prepared.plainText,
+          converter.yDocToMarkdown
+        )
+      : undefined
+
   const fragment = doc.getXmlFragment('prosemirror')
   let replaced = false
-  doc.transact(() => {
+  doc.transact((transaction) => {
     if (unlessChangedFrom !== undefined && fragment.toJSON() !== unlessChangedFrom) return
+    if (removed.size) {
+      for (const mark of readCriticMarkupMarksFromYDoc(doc)) removed.delete(mark.id)
+      prepared.marks = prepared.marks.filter((mark) => !removed.has(mark.id))
+    }
+    const rebind = captureSuggestionRebind(
+      Y,
+      fragment,
+      prepared.marks,
+      anchorNewSuggestions(Y, target, prepared.plainText, offsets)
+    )
+    if (!rebind) {
+      log.warn('Refusing a body replacement with an unproven suggestion range', { noteId })
+      return
+    }
     replaceKeepingUnchangedBlocks(fragment, next)
     applyFragmentSideChannels(prepared, fragment)
+    rebind(transaction, anchorNewSuggestions(Y, fragment, prepared.plainText, offsets))
     replaced = true
   }, ORIGIN_LOCAL)
   if (!replaced) return false

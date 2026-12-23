@@ -3304,7 +3304,17 @@
                 "kind": "addition",
                 "visibleText": "added",
                 "start": 2,
-                "end": 7
+                "end": 7,
+                "anchorStart": {
+                  "run": 0,
+                  "index": 2,
+                  "assoc": 0
+                },
+                "anchorEnd": {
+                  "run": 0,
+                  "index": 7,
+                  "assoc": -1
+                }
               }
             ],
             "linkReferenceDefinitions": [],
@@ -3341,7 +3351,17 @@
                 "visibleText": "removed",
                 "start": 2,
                 "end": 9,
-                "originalText": "removed"
+                "originalText": "removed",
+                "anchorStart": {
+                  "run": 0,
+                  "index": 2,
+                  "assoc": 0
+                },
+                "anchorEnd": {
+                  "run": 0,
+                  "index": 9,
+                  "assoc": -1
+                }
               }
             ],
             "linkReferenceDefinitions": [],
@@ -3378,7 +3398,17 @@
                 "visibleText": "new",
                 "start": 2,
                 "end": 5,
-                "originalText": "old"
+                "originalText": "old",
+                "anchorStart": {
+                  "run": 0,
+                  "index": 2,
+                  "assoc": 0
+                },
+                "anchorEnd": {
+                  "run": 0,
+                  "index": 5,
+                  "assoc": -1
+                }
               }
             ],
             "linkReferenceDefinitions": [],
@@ -3488,7 +3518,17 @@
                 "kind": "addition",
                 "visibleText": "one",
                 "start": 0,
-                "end": 3
+                "end": 3,
+                "anchorStart": {
+                  "run": 0,
+                  "index": 0,
+                  "assoc": 0
+                },
+                "anchorEnd": {
+                  "run": 0,
+                  "index": 3,
+                  "assoc": -1
+                }
               },
               {
                 "id": "critic-deletion-4-yj3qsz",
@@ -3496,7 +3536,17 @@
                 "visibleText": "two",
                 "start": 4,
                 "end": 7,
-                "originalText": "two"
+                "originalText": "two",
+                "anchorStart": {
+                  "run": 0,
+                  "index": 4,
+                  "assoc": 0
+                },
+                "anchorEnd": {
+                  "run": 0,
+                  "index": 7,
+                  "assoc": -1
+                }
               },
               {
                 "id": "critic-substitution-9-yje6u8",
@@ -3504,7 +3554,17 @@
                 "visibleText": "y",
                 "start": 9,
                 "end": 10,
-                "originalText": "x"
+                "originalText": "x",
+                "anchorStart": {
+                  "run": 1,
+                  "index": 0,
+                  "assoc": 0
+                },
+                "anchorEnd": {
+                  "run": 1,
+                  "index": 1,
+                  "assoc": -1
+                }
               }
             ],
             "linkReferenceDefinitions": [],
@@ -3540,7 +3600,17 @@
                 "kind": "addition",
                 "visibleText": "é",
                 "start": 3,
-                "end": 4
+                "end": 4,
+                "anchorStart": {
+                  "run": 0,
+                  "index": 3,
+                  "assoc": 0
+                },
+                "anchorEnd": {
+                  "run": 0,
+                  "index": 4,
+                  "assoc": -1
+                }
               },
               {
                 "id": "critic-deletion-9-3hmx3",
@@ -3548,7 +3618,17 @@
                 "visibleText": "x",
                 "start": 9,
                 "end": 10,
-                "originalText": "x"
+                "originalText": "x",
+                "anchorStart": {
+                  "run": 0,
+                  "index": 9,
+                  "assoc": 0
+                },
+                "anchorEnd": {
+                  "run": 0,
+                  "index": 10,
+                  "assoc": -1
+                }
               }
             ],
             "linkReferenceDefinitions": [],
@@ -3816,7 +3896,17 @@
                 "kind": "addition",
                 "visibleText": "new",
                 "start": 2,
-                "end": 5
+                "end": 5,
+                "anchorStart": {
+                  "run": 0,
+                  "index": 2,
+                  "assoc": 0
+                },
+                "anchorEnd": {
+                  "run": 0,
+                  "index": 5,
+                  "assoc": -1
+                }
               }
             ],
             "linkReferenceDefinitions": [],
@@ -23740,7 +23830,17 @@
                 "kind": "addition",
                 "visibleText": "new",
                 "start": 2,
-                "end": 5
+                "end": 5,
+                "anchorStart": {
+                  "run": 0,
+                  "index": 2,
+                  "assoc": 0
+                },
+                "anchorEnd": {
+                  "run": 0,
+                  "index": 5,
+                  "assoc": -1
+                }
               }
             ],
             "linkReferenceDefinitions": [],

@@ -23,6 +23,7 @@
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value as Json};
 
+use crate::protocol::envelope;
 use crate::protocol::pack::{PackEntry, PackKind, extract_entry, parse_pack};
 
 use super::super::first_sync_store::{read_meta, write_meta};
@@ -186,18 +187,25 @@ impl PackBootstrap {
             let below = sort_key - 1;
             lowest = Some(lowest.map_or(below, |held: i64| held.min(below)));
         };
+        // Chapter 00 §0.2.1: validate every declared entry's `cryptoVersion`
+        // before applying any chunk so a multi-chunk pack with a future or
+        // invalid version in a later chunk never partially commits earlier rows.
+        for entry in entries {
+            if entry.kind == PackKind::Record
+                && !is_undeclared(entry, pull)
+                && let Some(meta) = entry.meta.as_ref()
+            {
+                envelope::validate_crypto_version(meta).map_err(PullError::from)?;
+            }
+        }
         let mut chunk: Vec<Json> = Vec::new();
         let mut chunk_bytes = 0usize;
         for (at, entry) in entries.iter().enumerate() {
             // Every pack holds one kind, and a reader still checks each entry.
             // A skipped entry still reaches the flush below, so a pack that
             // ends on one applies the chunk before it.
-            if entry.kind == PackKind::Record {
+            if entry.kind == PackKind::Record && !is_undeclared(entry, pull) {
                 match rebuild_item(bytes, entry) {
-                    // An undeclared type is exempt from the tail bound: the
-                    // tail would not serve it either (§8.4.2, **Undeclared
-                    // types**).
-                    Rebuilt::Item(item) if !pull.declares(item_type_of(&item)) => {}
                     Rebuilt::Item(item) => {
                         chunk_bytes += entry.length as usize;
                         chunk.push(item);
@@ -248,14 +256,19 @@ enum Rebuilt {
     Unusable,
 }
 
+/// Whether a record pack entry's type is outside this loop's declaration
+/// (§8.4.2, **Undeclared types**).
+fn is_undeclared(entry: &PackEntry, pull: &PullLoop) -> bool {
+    entry
+        .id
+        .split_once(':')
+        .is_some_and(|(item_type, _)| !item_type.is_empty() && !pull.declares(item_type))
+}
+
 /// A `note` or `journal` record entry (`type:id`, §8.4).
 fn is_document(entry: &PackEntry) -> bool {
     entry.kind == PackKind::Record
         && matches!(entry.id.split_once(':'), Some(("note" | "journal", _)))
-}
-
-fn item_type_of(item: &Json) -> &str {
-    item.get("type").and_then(Json::as_str).unwrap_or_default()
 }
 
 /// §8.4.2's **Rebuild**: `{...meta, id, type, blob}`, plus the entry's
