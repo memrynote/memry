@@ -24,13 +24,13 @@ export interface UseTelemetrySettingsReturn {
   setAutoSendDiagnostics: (enabled: boolean) => Promise<boolean>
 }
 
-/** Reads the auto-send flag at the moment it is needed; absent means on. */
+/** Reads whether automatic diagnostic reports may leave the device; gated on telemetry.enabled. */
 export async function isAutoSendDiagnosticsEnabled(): Promise<boolean> {
   const api = getTelemetryApi()
   if (!api) return false
   try {
     const result = await api.getSettings()
-    return result.autoSendDiagnostics !== false
+    return result.enabled && result.autoSendDiagnostics !== false
   } catch (error) {
     logger.warn('Failed to read auto-send diagnostics setting', error)
     return false

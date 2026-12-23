@@ -9,11 +9,15 @@
  */
 
 import { Component, type ErrorInfo, type ReactNode } from 'react'
-import { AlertTriangle, RefreshCw } from '@/lib/icons'
+import { toErrorCode } from '@memry/contracts/telemetry-api'
+import { useT } from '@memry/i18n/renderer'
+import { useOptionalReportIncident } from '@/components/diagnostics/incident-report-provider'
 import { Button } from '@/components/ui/button'
+import { autoSendDiagnosticReport } from '@/lib/auto-diagnostics'
+import { AlertTriangle, RefreshCw } from '@/lib/icons'
 import { createLogger } from '@/lib/logger'
 import { trackRendererError } from '@/lib/telemetry-diagnostics'
-import { useT } from '@memry/i18n/renderer'
+import type { DiagnosticTrigger } from '@/services/diagnostics-service'
 
 const log = createLogger('Component:EditorErrorBoundary')
 
@@ -28,9 +32,16 @@ interface EditorErrorBoundaryProps {
   onError?: (error: Error, errorInfo: ErrorInfo) => void
 }
 
+interface EditorErrorBoundaryImplProps extends EditorErrorBoundaryProps {
+  onReport?: (error: Error) => void
+  onAutoReport?: (error: Error) => Promise<boolean>
+  labels: EditorErrorBoundaryLabels
+}
+
 interface EditorErrorBoundaryState {
   hasError: boolean
   error: Error | null
+  reportMode: 'pending' | 'auto' | 'manual'
 }
 
 interface EditorErrorBoundaryLabels {
@@ -39,6 +50,7 @@ interface EditorErrorBoundaryLabels {
   technicalDetails: string
   reloadAria: string
   reload: string
+  sendReport: string
 }
 
 /**
@@ -46,27 +58,48 @@ interface EditorErrorBoundaryLabels {
  * Shows a friendly fallback UI when the editor crashes.
  */
 class EditorErrorBoundaryImpl extends Component<
-  EditorErrorBoundaryProps & { labels: EditorErrorBoundaryLabels },
+  EditorErrorBoundaryImplProps,
   EditorErrorBoundaryState
 > {
-  constructor(props: EditorErrorBoundaryProps & { labels: EditorErrorBoundaryLabels }) {
+  constructor(props: EditorErrorBoundaryImplProps) {
     super(props)
-    this.state = { hasError: false, error: null }
+    this.state = { hasError: false, error: null, reportMode: 'pending' }
   }
 
-  static getDerivedStateFromError(error: Error): EditorErrorBoundaryState {
-    return { hasError: true, error }
+  static getDerivedStateFromError(error: Error): Partial<EditorErrorBoundaryState> {
+    return { hasError: true, error, reportMode: 'pending' }
   }
 
   componentDidCatch(error: Error, errorInfo: ErrorInfo): void {
     log.error('Editor crash', error, errorInfo)
-    trackRendererError('editor_error_boundary', error)
+    trackRendererError('editor_error_boundary', error, errorInfo.componentStack ?? undefined)
     this.props.onError?.(error, errorInfo)
+    void this.runAutoReport(error)
+  }
+
+  private async runAutoReport(error: Error): Promise<void> {
+    const autoReport = this.props.onAutoReport
+    if (!autoReport) {
+      this.setState({ reportMode: 'manual' })
+      return
+    }
+    let handled = false
+    try {
+      handled = await autoReport(error)
+    } catch {
+      handled = false
+    }
+    if (this.state.error !== error) return
+    this.setState({ reportMode: handled ? 'auto' : 'manual' })
   }
 
   handleRetry = (): void => {
-    this.setState({ hasError: false, error: null })
+    this.setState({ hasError: false, error: null, reportMode: 'pending' })
     this.props.onRecover?.()
+  }
+
+  handleReport = (): void => {
+    if (this.state.error) this.props.onReport?.(this.state.error)
   }
 
   render(): ReactNode {
@@ -104,16 +137,22 @@ class EditorErrorBoundaryImpl extends Component<
                 </code>
               </details>
             )}
-            <Button
-              onClick={this.handleRetry}
-              variant="default"
-              size="sm"
-              className="mt-2"
-              aria-label={labels.reloadAria}
-            >
-              <RefreshCw className="w-4 h-4 me-2" aria-hidden="true" />
-              {labels.reload}
-            </Button>
+            <div className="flex flex-wrap items-center justify-center gap-2 mt-2">
+              <Button
+                onClick={this.handleRetry}
+                variant="default"
+                size="sm"
+                aria-label={labels.reloadAria}
+              >
+                <RefreshCw className="w-4 h-4 me-2" aria-hidden="true" />
+                {labels.reload}
+              </Button>
+              {this.state.reportMode === 'manual' && this.props.onReport && (
+                <Button onClick={this.handleReport} variant="outline" size="sm">
+                  {labels.sendReport}
+                </Button>
+              )}
+            </div>
           </div>
         </div>
       )
@@ -123,18 +162,34 @@ class EditorErrorBoundaryImpl extends Component<
   }
 }
 
+const toTrigger = (error: Error): DiagnosticTrigger => ({
+  source: 'editor_error_boundary',
+  errorCode: toErrorCode(error),
+  stack: error.stack
+})
+
+async function autoSendReport(error: Error): Promise<boolean> {
+  const outcome = await autoSendDiagnosticReport(toTrigger(error))
+  return outcome === 'sent' || outcome === 'throttled'
+}
+
 export function EditorErrorBoundary(props: EditorErrorBoundaryProps): ReactNode {
   const { t } = useT('notes')
+  const { t: tCommon } = useT('common')
+  const open = useOptionalReportIncident()
 
   return (
     <EditorErrorBoundaryImpl
       {...props}
+      onReport={open ? (error) => open(toTrigger(error)) : undefined}
+      onAutoReport={autoSendReport}
       labels={{
         title: t('editor.errorBoundary.title'),
         body: t('editor.errorBoundary.body'),
         technicalDetails: t('editor.errorBoundary.technicalDetails'),
         reloadAria: t('editor.errorBoundary.reloadAria'),
-        reload: t('editor.errorBoundary.reload')
+        reload: t('editor.errorBoundary.reload'),
+        sendReport: tCommon('phaseF.componentsTabsTabErrorBoundary.sendReport')
       }}
     />
   )

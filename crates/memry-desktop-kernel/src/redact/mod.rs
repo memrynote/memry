@@ -140,7 +140,7 @@ pub fn utf16_len(text: &str) -> usize {
 
 /// `String.prototype.slice(0, max)` over UTF-16 units. A cut through a surrogate
 /// pair drops the whole character, since a Rust string cannot hold half of one.
-pub(crate) fn cap(text: &str, max: usize) -> String {
+pub fn cap(text: &str, max: usize) -> String {
     let mut used = 0;
     let mut out = String::new();
     for ch in text.chars() {

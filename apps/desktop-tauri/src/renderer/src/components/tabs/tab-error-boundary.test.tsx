@@ -1,5 +1,5 @@
 import { render, screen, waitFor } from '@testing-library/react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const openReport = vi.fn()
 const previewReport = vi.fn()
@@ -30,11 +30,19 @@ function Boom(): never {
 }
 
 describe('TabErrorBoundary diagnostic reporting', () => {
+  let clock = 1_000_000
+
   beforeEach(() => {
     vi.clearAllMocks()
+    clock += 120_000
+    vi.spyOn(Date, 'now').mockImplementation(() => clock)
     vi.spyOn(console, 'error').mockImplementation(() => {})
     previewReport.mockResolvedValue({ success: true, report: { incidentId: 'MEMRY-ABC123' } })
     sendReport.mockResolvedValue({ success: true, incidentId: 'MEMRY-ABC123' })
+  })
+
+  afterEach(() => {
+    vi.restoreAllMocks()
   })
 
   it('sends the report automatically and hides the button when auto-send is on', async () => {
@@ -50,6 +58,29 @@ describe('TabErrorBoundary diagnostic reporting', () => {
     expect(previewReport).toHaveBeenCalledWith(
       expect.objectContaining({ source: 'tab_error_boundary' })
     )
+    expect(screen.queryByText(SEND_LABEL)).toBeNull()
+  })
+
+  it('hides the Send button when a repeat crash is throttled by auto-diagnostics', async () => {
+    isAutoSendDiagnosticsEnabled.mockResolvedValue(true)
+
+    const first = render(
+      <TabErrorBoundary>
+        <Boom />
+      </TabErrorBoundary>
+    )
+    await waitFor(() => expect(sendReport).toHaveBeenCalledTimes(1))
+    first.unmount()
+
+    // Second crash immediately inside the cooldown window: throttled, no duplicate send, no button.
+    render(
+      <TabErrorBoundary>
+        <Boom />
+      </TabErrorBoundary>
+    )
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(sendReport).toHaveBeenCalledTimes(1)
     expect(screen.queryByText(SEND_LABEL)).toBeNull()
   })
 

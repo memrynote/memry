@@ -20,6 +20,7 @@ import {
 import {
   hashTelemetryId,
   resolveTelemetryAccount,
+  resolveTelemetryAccountHash,
   resolveTelemetryPlan
 } from '../services/telemetry'
 import { claimIdentifySession } from '../services/telemetry-identify'
@@ -160,18 +161,17 @@ telemetry.post('/logs', async (c) => {
     platform: batch.platform,
     arch: batch.arch
   }
+  const authHeader = c.req.header('Authorization')
   safeWaitUntil(
     c,
-    hashTelemetryId(c.env.TELEMETRY_HMAC_KEY, batch.installId)
-      .then((installHash) => {
-        // Resolved distinct id, not the raw install hash, so these logs surface
-        // on the right person profile once account resolution lands here too.
-        // Still anonymous: the desktop log shipper does not attach a bearer to
-        // /telemetry/logs yet, so wiring the header read on this side alone
-        // would be dead code. Tracked as a follow-up.
+    Promise.all([
+      hashTelemetryId(c.env.TELEMETRY_HMAC_KEY, batch.installId),
+      resolveTelemetryAccountHash(authHeader, c.env.JWT_PUBLIC_KEY, c.env.TELEMETRY_HMAC_KEY)
+    ])
+      .then(([installHash, accountHash]) => {
         const distinctId = resolveDistinctId({
           installHash,
-          accountHash: undefined,
+          accountHash,
           environment: c.env.ENVIRONMENT ?? 'unknown'
         })
         return pushPostHogLogs(

@@ -122,6 +122,13 @@ fn start(app: &AppHandle<Wry>) -> Result<(), CommandError> {
             if let Some(activity) = &activity {
                 activity.record_sync_status(status);
             }
+            if let Some(telemetry) = services::telemetry(&status_app) {
+                telemetry.set_sync_state(if status.sync_eligible {
+                    "enabled"
+                } else {
+                    "disabled"
+                });
+            }
             broadcast(&status_app, SyncStatusChangedEvent(status.clone()));
         }),
         on_event: Arc::new(move |event| {
@@ -186,6 +193,16 @@ fn start(app: &AppHandle<Wry>) -> Result<(), CommandError> {
 /// account's never syncs, and one that cannot be checked now holds the attach until it can.
 /// The Google runner hears the sign-in at once, so its push channels register now (#7393).
 pub fn attach_if_signed_in(app: AppHandle<Wry>) {
+    if let (Some(service), Some(account)) = (
+        services::telemetry(&app),
+        app.try_state::<Arc<AccountService>>(),
+    ) {
+        service.set_auth_state(if account.is_signed_in() {
+            "signed_in"
+        } else {
+            "anonymous"
+        });
+    }
     if let Some(runner) = app.try_state::<Arc<GoogleRunner>>() {
         runner.signed_in();
     }
@@ -235,12 +252,17 @@ fn emit(app: &AppHandle<Wry>, event: AccountEvent) {
                 },
             },
         ),
-        AccountEvent::DeviceRevoked { unsynced_count } => broadcast(
-            app,
-            SyncDeviceRemovedEvent {
-                unsynced_count: u32::try_from(unsynced_count).unwrap_or(u32::MAX),
-            },
-        ),
+        AccountEvent::DeviceRevoked { unsynced_count } => {
+            if let Some(service) = services::telemetry(app) {
+                service.set_auth_state("anonymous");
+            }
+            broadcast(
+                app,
+                SyncDeviceRemovedEvent {
+                    unsynced_count: u32::try_from(unsynced_count).unwrap_or(u32::MAX),
+                },
+            );
+        }
         AccountEvent::LinkingRequest {
             session_id,
             new_device_name,

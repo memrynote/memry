@@ -246,20 +246,32 @@ const isVendorFrame = (filename: string): boolean =>
   filename.includes('node_modules') ||
   filename.includes('electron/js2c')
 
-// "    at fn (file:line:col)" / "    at file:line:col" / "    at Object.<anonymous> (file)".
+const JSC_FRAME =
+  /^([A-Za-z0-9_$. <>#/-]*)@((?:tauri|https?|file|app|asset|webkit-masked-url):\/\/\S+:\d+(?::\d+)?|\[native code\])$/
+
+// "    at fn (file:line:col)" / "    at file:line:col" / "    at Object.<anonymous> (file)"
+// and WebKit/JavaScriptCore "fn@tauri://localhost/assets/index.js:line:col" / "forEach@[native code]".
 // Anything that is not a frame line was already dropped client-side by
 // keepStackFrameLines, so a non-match here means a shape we cannot place.
 const parseFrame = (line: string): RawFrame | null => {
-  const body = /^\s*at\s+(.+)$/.exec(line)?.[1]
-  if (!body) return null
+  let fn: string
+  let location: string
 
-  const parenthesized = /^(.*?)\s+\((.+)\)$/.exec(body)
-  const fn = parenthesized ? parenthesized[1] : '<anonymous>'
-  // V8 writes an anonymous async frame as `at async <path>:line:col` — no
-  // parentheses, but the `async` keyword still there. Left in place it becomes
-  // part of the filename ("async /tmp/…/index.js"), which then matches no source
-  // file and no in_app rule. Production stacks are full of these.
-  const location = parenthesized ? parenthesized[2] : body.replace(/^async\s+/, '')
+  const v8Body = /^\s*at\s+(.+)$/.exec(line)?.[1]
+  if (v8Body) {
+    const parenthesized = /^(.*?)\s+\((.+)\)$/.exec(v8Body)
+    fn = parenthesized ? parenthesized[1] : '<anonymous>'
+    // V8 writes an anonymous async frame as `at async <path>:line:col` — no
+    // parentheses, but the `async` keyword still there. Left in place it becomes
+    // part of the filename ("async /tmp/…/index.js"), which then matches no source
+    // file and no in_app rule. Production stacks are full of these.
+    location = parenthesized ? parenthesized[2] : v8Body.replace(/^async\s+/, '')
+  } else {
+    const jsc = JSC_FRAME.exec(line)
+    if (!jsc) return null
+    fn = jsc[1].trim() || '<anonymous>'
+    location = jsc[2]
+  }
 
   const match = LOCATION.exec(location)
   if (!match) return null
@@ -280,7 +292,7 @@ const parseFrame = (line: string): RawFrame | null => {
     ...(lineno !== undefined ? { lineno } : {}),
     ...(colno !== undefined ? { colno } : {}),
     resolved: true,
-    in_app: !isVendorFrame(filename)
+    in_app: filename !== '[native code]' && !isVendorFrame(filename)
   }
 }
 

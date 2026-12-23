@@ -70,6 +70,9 @@ async fn sign_out<R: Runtime>(
         mapped
     })?;
     crate::shell::readwise::cancel_run(app);
+    if let Some(service) = crate::shell::services::telemetry(app) {
+        service.set_auth_state("anonymous");
+    }
     report_binding(app);
     Ok(SignOutResult {
         success: true,
@@ -100,6 +103,9 @@ pub async fn sync_repair_device_keys(
     // A teardown that failed after the keychain step still signed the account out: its binding
     // goes as for a finished one.
     if account.is_signed_out() {
+        if let Some(service) = crate::shell::services::telemetry(&app) {
+            service.set_auth_state("anonymous");
+        }
         report_binding(&app);
     }
     let repaired = repaired.map_err(|error| {

@@ -60,6 +60,10 @@ impl<T: Serialize + DeserializeOwned + Clone> ShipQueue<T> {
         self.inner.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
+    pub fn sender(&self) -> &Sender {
+        &self.sender
+    }
+
     pub fn depth(&self) -> usize {
         self.lock().items.len()
     }
@@ -115,7 +119,7 @@ impl<T: Serialize + DeserializeOwned + Clone> ShipQueue<T> {
                 Err(error) => return FlushResult::failed(size, error.to_string()),
             }
         };
-        match self.sender.post(text).await {
+        match self.sender.post_with_reason(text, reason).await {
             Ok(status) if (200..300).contains(&status) => {
                 self.drop_sent(size, start);
                 tracing::info!(

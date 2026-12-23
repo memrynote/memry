@@ -787,6 +787,55 @@ describe('exceptionEvent', () => {
     expect(frames.find((frame) => frame.filename.includes('js2c'))?.in_app).toBe(false)
   })
 
+  it('parses WebKit/JavaScriptCore stack frames from macOS/Linux Tauri builds', () => {
+    const result = exceptionEvent(
+      batchFixture(),
+      eventFixture({
+        errorCode: 'TypeError',
+        error: {
+          stack: [
+            'renderNote@tauri://localhost/assets/index-abc.js:123:45',
+            '@tauri://localhost/assets/index-abc.js:10:2',
+            'forEach@[native code]'
+          ].join('\n')
+        }
+      }),
+      ctx
+    )
+    const list = result?.properties.$exception_list as {
+      stacktrace: {
+        frames: {
+          function: string
+          filename: string
+          lineno?: number
+          colno?: number
+          in_app: boolean
+        }[]
+      }
+    }[]
+    expect(list[0].stacktrace.frames).toEqual([
+      expect.objectContaining({
+        function: 'forEach',
+        filename: '[native code]',
+        in_app: false
+      }),
+      expect.objectContaining({
+        function: '<anonymous>',
+        filename: 'tauri://localhost/assets/index-abc.js',
+        lineno: 10,
+        colno: 2,
+        in_app: true
+      }),
+      expect.objectContaining({
+        function: 'renderNote',
+        filename: 'tauri://localhost/assets/index-abc.js',
+        lineno: 123,
+        colno: 45,
+        in_app: true
+      })
+    ])
+  })
+
   it('caps frames so a hostile stack cannot inflate the payload', () => {
     const stack = Array.from({ length: 90 }, (_, i) => `    at fn${i} (a.js:${i + 1}:1)`).join('\n')
     const result = exceptionEvent(

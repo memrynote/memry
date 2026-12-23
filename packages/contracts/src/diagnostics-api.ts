@@ -22,13 +22,13 @@ export const DiagnosticTriggerSchema = z.object({
 
 export const DiagnosticLogLineSchema = z.object({
   ts: z.iso.datetime(),
-  level: z.enum(['warn', 'error']),
+  level: z.enum(['info', 'warn', 'error']),
   scope: SafeToken,
   action: SafeToken.optional(),
   message: z.string().max(2000),
   errorCode: SafeToken.optional(),
   fields: SafeFields.optional(),
-  origin: z.enum(['main', 'worker']),
+  origin: z.enum(['main', 'worker', 'renderer']),
   workerName: SafeToken.optional()
 })
 
