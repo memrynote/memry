@@ -206,6 +206,7 @@ struct PlansView: View {
         notice = nil
         switch await store.purchase(StoreProduct.id(plan: selected, period: period)) {
         case .purchased:
+            await encryptionGate?.waitForVerification()
             if encryptionGate?.state?.isPending == true {
                 dismiss()
             } else {

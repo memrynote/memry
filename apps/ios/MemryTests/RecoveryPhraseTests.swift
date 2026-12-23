@@ -67,10 +67,13 @@ struct RecoveryPhraseUnlockTests {
 
     // MARK: - The whole chain, against the committed vectors
 
-    @Test("the right phrase stores the vector's master key, once, and nothing else")
-    func correctPhraseStoresTheMasterKey() async {
+    @Test("the right phrase stores the vector's master key, once, marks key confirmation, and nothing else")
+    func correctPhraseStoresTheMasterKey() async throws {
         let store = RecordingSecureStore()
-        let model = Self.model(store: store)
+        let confirmation = AccountKeyConfirmationStore(
+            defaults: try #require(UserDefaults(suiteName: "phrase-confirm-\(UUID().uuidString)"))
+        )
+        let model = Self.model(store: store, keyConfirmation: confirmation)
         model.phrase = Self.phrase
 
         await model.unlock()
@@ -82,6 +85,8 @@ struct RecoveryPhraseUnlockTests {
         #expect(store.writes.count == 1)
         #expect(store.writes.first?.key == .masterKey)
         #expect(store.writes.first?.value == Data(hex: Self.masterKeyHex))
+        #expect(confirmation.isConfirmed(for: Data(hex: Self.masterKeyHex)))
+        #expect(confirmation.confirmedVerifier == Self.accountVerifier)
         #expect(store.deletes.isEmpty)
         #expect(store.clears == 0)
     }
@@ -254,13 +259,28 @@ struct RecoveryPhraseUnlockTests {
         store: RecordingSecureStore,
         executor: CoreExecutor = CoreExecutor(label: "com.memry.test.recovery"),
         source: any AccountKeyMaterialSource = StubKeyMaterialSource(material: RecoveryPhraseUnlockTests.material),
+        keyConfirmation: AccountKeyConfirmationStore = AccountKeyConfirmationStore(
+            // swiftlint:disable:next force_unwrapping
+            defaults: UserDefaults(suiteName: "phrase-default-\(UUID().uuidString)")!
+        ),
         derive: (@Sendable (String, Data) throws -> Data)? = nil
     ) -> RecoveryPhraseViewModel {
         if let derive {
-            return RecoveryPhraseViewModel(executor: executor, source: source, secureStore: store, derive: derive)
+            return RecoveryPhraseViewModel(
+                executor: executor,
+                source: source,
+                secureStore: store,
+                keyConfirmation: keyConfirmation,
+                derive: derive
+            )
         }
         // The real core function, which is the default production path.
-        return RecoveryPhraseViewModel(executor: executor, source: source, secureStore: store)
+        return RecoveryPhraseViewModel(
+            executor: executor,
+            source: source,
+            secureStore: store,
+            keyConfirmation: keyConfirmation
+        )
     }
 }
 

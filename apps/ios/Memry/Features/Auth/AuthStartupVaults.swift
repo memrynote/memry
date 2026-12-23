@@ -69,7 +69,20 @@ extension AuthStartup {
         guard state == .registered, let session else { return nil }
         return EncryptionGateCoordinator(
             fetchBilling: { try await session.billing() },
-            hasMasterKey: { [weak self] in self?.isAlreadyUnlocked() ?? false }
+            fetchKeyMaterial: { try await session.keyMaterialIfConfigured() },
+            readMasterKey: { [emitter, keychainItems] in
+                do {
+                    return try Keychain(emitter: emitter, items: keychainItems).get(key: .masterKey)
+                } catch {
+                    let mapped = ErrorMapping.userFacing(error)
+                    Log.secureStore.error("could not read the master key for encryption gate", .code(mapped.code))
+                    return nil
+                }
+            },
+            deleteMasterKey: { [emitter, keychainItems] in
+                try Keychain(emitter: emitter, items: keychainItems).delete(key: .masterKey)
+            },
+            keyConfirmation: keyConfirmation
         )
     }
 
@@ -112,7 +125,8 @@ extension AuthStartup {
             mint: accountMint,
             secureStore: Keychain(emitter: emitter, items: keychainItems),
             local: LocalVaultStore(),
-            snapshot: .shared
+            snapshot: .shared,
+            keyConfirmation: keyConfirmation
         ).open(state: state)
     }
 

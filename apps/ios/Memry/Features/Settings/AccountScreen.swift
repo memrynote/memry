@@ -29,19 +29,11 @@ struct AccountScreen: View {
             Section {
                 LabeledContent(SettingsCopy.status, value: SyncStatusText.status(context, encryptionGate: gateState))
                     .accessibilityIdentifier("settings.account.status")
-                if case .setupNeeded = gateState {
+                if let copy = gateState?.pendingAction {
                     SettingsActionRow(
-                        title: SettingsCopy.setUpRecoveryKey,
-                        symbol: "key.horizontal",
-                        identifier: "settings.account.setupRecoveryKey"
-                    ) {
-                        encryptionGate?.requestGate()
-                    }
-                } else if case .unlockNeeded = gateState {
-                    SettingsActionRow(
-                        title: SettingsCopy.unlockSyncAction,
-                        symbol: "lock.open",
-                        identifier: "settings.account.unlockSyncGate"
+                        title: copy.actionTitle,
+                        symbol: copy.symbol,
+                        identifier: copy.actionIdentifier
                     ) {
                         encryptionGate?.requestGate()
                     }

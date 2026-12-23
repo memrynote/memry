@@ -123,6 +123,10 @@ private func makeModel(
     link: ScriptedDeviceLink = ScriptedDeviceLink(),
     capture: any CodeCapture = ScriptedCapture(),
     store: MemoryStore = MemoryStore(),
+    keyConfirmation: AccountKeyConfirmationStore = AccountKeyConfirmationStore(
+        // swiftlint:disable:next force_unwrapping
+        defaults: UserDefaults(suiteName: "link-default-\(UUID().uuidString)")!
+    ),
     now: @escaping @Sendable () -> Date = { Date(timeIntervalSince1970: 4_102_444_500) }
 ) -> DeviceLinkingViewModel {
     DeviceLinkingViewModel(
@@ -130,6 +134,7 @@ private func makeModel(
         capture: capture,
         secureStore: store,
         executor: CoreExecutor(label: "t153-tests"),
+        keyConfirmation: keyConfirmation,
         now: now
     )
 }
@@ -200,18 +205,22 @@ struct DeviceLinkingTests {
         #expect(model.error == nil)
     }
 
-    @Test("an approval ends the poll and hands the vault list on")
+    @Test("an approval ends the poll, marks key confirmation, and hands the vault list on")
     @MainActor
-    func anApprovalEndsTheFlow() async {
+    func anApprovalEndsTheFlow() async throws {
         let vault = VaultSummary(id: "v1", name: "Work")
         let link = ScriptedDeviceLink(polls: [.success(.linked(vaults: [vault]))])
-        let model = makeModel(link: link)
+        let confirmation = AccountKeyConfirmationStore(
+            defaults: try #require(UserDefaults(suiteName: "link-confirm-\(UUID().uuidString)"))
+        )
+        let model = makeModel(link: link, keyConfirmation: confirmation)
         model.typedPayload = "payload"
         await model.submitTypedPayload()
 
         #expect(await model.pollTick() == nil)
         #expect(model.phase == .linked)
         #expect(model.isLinked)
+        #expect(confirmation.isConfirmed)
         #expect(model.vaults.map(\.id) == ["v1"])
     }
 

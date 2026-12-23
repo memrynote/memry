@@ -97,7 +97,7 @@ final class AccountModel {
     private(set) var isOffline = false
     /// Notified whenever `load()` or `refreshBilling()` reads a fresh status
     /// from the server so the root encryption gate stays in sync.
-    var onBillingUpdated: (@MainActor (BillingStatus) -> Void)?
+    var onBillingUpdated: (@MainActor (BillingStatus) async -> Void)?
 
     init(session: (any AuthSessionProtocol)?, filler: (any VaultFilling)?, local: LocalSettings = .shared) {
         self.session = session
@@ -131,7 +131,7 @@ final class AccountModel {
             let status = try await session.billing()
             billing = status
             isOffline = false
-            onBillingUpdated?(status)
+            await onBillingUpdated?(status)
         } catch {
             record(error)
         }
@@ -143,7 +143,7 @@ final class AccountModel {
         do {
             let status = try await session.refreshBilling()
             billing = status
-            onBillingUpdated?(status)
+            await onBillingUpdated?(status)
         } catch {
             record(error)
         }

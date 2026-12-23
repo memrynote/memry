@@ -97,6 +97,7 @@ final class DeviceLinkingViewModel {
     private let capture: any CodeCapture
     private let secureStore: any SecureStore
     private let executor: CoreExecutor
+    private let keyConfirmation: AccountKeyConfirmationStore
     private let now: @Sendable () -> Date
     private let notifications: NotificationCenter
     private var pollTask: Task<Void, Never>?
@@ -107,6 +108,7 @@ final class DeviceLinkingViewModel {
         capture: any CodeCapture,
         secureStore: any SecureStore,
         executor: CoreExecutor,
+        keyConfirmation: AccountKeyConfirmationStore = .shared,
         now: @escaping @Sendable () -> Date = { Date() },
         notifications: NotificationCenter = .default
     ) {
@@ -115,6 +117,7 @@ final class DeviceLinkingViewModel {
         self.capture = capture
         self.secureStore = secureStore
         self.executor = executor
+        self.keyConfirmation = keyConfirmation
         self.now = now
         (capture as? QRCodeScanner)?.onPreview { [weak self] preview in
             Task { @MainActor in
@@ -302,6 +305,9 @@ final class DeviceLinkingViewModel {
             case .awaitingApproval:
                 return Self.pollInterval
             case let .linked(vaults):
+                let verifier = (try? secureStore.get(key: .masterKey))
+                    .flatMap { try? accountKeyVerifier(masterKey: $0) }
+                keyConfirmation.markConfirmed(keyVerifier: verifier)
                 self.vaults = vaults
                 isLinked = true
                 phase = .linked

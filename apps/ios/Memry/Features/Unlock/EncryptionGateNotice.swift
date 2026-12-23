@@ -4,41 +4,13 @@ import SwiftUI
 // paid account has deferred recovery key setup or needs unlock. Uses `Tokens`
 // only, logical layout, Dynamic Type reflow, and 44pt touch targets.
 
-struct EncryptionGateBannerCopy: Equatable, Sendable {
-    let symbol: String
-    let title: String
-    let detail: String
-    let actionTitle: String
-
-    static func forState(_ state: EncryptionGateState) -> EncryptionGateBannerCopy? {
-        switch state {
-        case .setupNeeded:
-            EncryptionGateBannerCopy(
-                symbol: "key.horizontal",
-                title: SettingsCopy.recoveryKeySetupNeeded,
-                detail: "Sync is paused until you save your 24-word recovery key.",
-                actionTitle: SettingsCopy.setUpRecoveryKey
-            )
-        case .unlockNeeded:
-            EncryptionGateBannerCopy(
-                symbol: "lock",
-                title: SettingsCopy.syncUnlockNeeded,
-                detail: "Enter your recovery phrase or scan another device to turn sync on.",
-                actionTitle: SettingsCopy.unlockSyncAction
-            )
-        case .notRequired, .ready:
-            nil
-        }
-    }
-}
-
 struct EncryptionGateNotice: View {
     let state: EncryptionGateState
     let action: () -> Void
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        if let copy = EncryptionGateBannerCopy.forState(state) {
+        if let copy = state.pendingAction {
             let layout = typeSize.isAccessibilitySize
                 ? AnyLayout(VStackLayout(alignment: .leading, spacing: Tokens.Space.small))
                 : AnyLayout(HStackLayout(alignment: .center, spacing: Tokens.Space.medium))
@@ -50,7 +22,7 @@ struct EncryptionGateNotice: View {
                             .foregroundStyle(Tokens.Text.tint.color)
                             .accessibilityHidden(true)
                         VStack(alignment: .leading, spacing: Tokens.Space.tight) {
-                            Text(copy.title)
+                            Text(copy.statusTitle)
                                 .font(Tokens.Typography.label.font)
                                 .foregroundStyle(Tokens.Text.primary.color)
                             Text(copy.detail)

@@ -120,6 +120,7 @@ final class AccountSetupViewModel {
     private let account: any AccountSetting
     private let secureStore: any SecureStore
     private let executor: CoreExecutor
+    private let keyConfirmation: AccountKeyConfirmationStore
     /// The Argon2id pass, injected for the one reason `RecoveryPhraseUnlock`
     /// injects it: a 64 MiB allocation failure cannot be produced on demand,
     /// and it must not surface as "wrong phrase".
@@ -130,6 +131,7 @@ final class AccountSetupViewModel {
         secureStore: any SecureStore,
         executor: CoreExecutor = .shared,
         planName: String? = nil,
+        keyConfirmation: AccountKeyConfirmationStore = .shared,
         derive: @escaping @Sendable (String, Data) throws -> Data = {
             try deriveMasterKey(phrase: $0, kdfSalt: $1)
         }
@@ -138,6 +140,7 @@ final class AccountSetupViewModel {
         self.secureStore = secureStore
         self.executor = executor
         self.planName = planName
+        self.keyConfirmation = keyConfirmation
         self.derive = derive
     }
 
@@ -163,8 +166,9 @@ final class AccountSetupViewModel {
     func begin() async {
         guard phase == .checking else { return }
         do {
-            if try await account.keyMaterialIfConfigured() != nil {
+            if let material = try await account.keyMaterialIfConfigured() {
                 Log.auth.notice("this account already holds key material")
+                clearStaleMasterKeyIfMismatch(serverVerifier: material.keyVerifier)
                 phase = .alreadyConfigured
                 return
             }
@@ -233,13 +237,17 @@ final class AccountSetupViewModel {
                 keyVerifier: verifier
             )
             try secureStore.set(key: .masterKey, value: masterKey)
+            keyConfirmation.markConfirmed(keyVerifier: verifier)
             Log.auth.notice("first-device setup completed")
             phase = .established
         } catch {
             if Self.isConflict(error) {
                 // Another device completed setup first, or synced cloud data
-                // already exists. Route cleanly to unlock instead of dead-ending.
+                // already exists. Delete any stale legacy `.masterKey` before
+                // routing to unlock so DeviceLinking never aborts with
+                // `.alreadyLinked` and EncryptionGate never treats it as ready.
                 Log.auth.notice("account setup returned 409: keys already configured")
+                clearStaleMasterKey()
                 phase = .alreadyConfigured
                 return
             }
@@ -247,6 +255,37 @@ final class AccountSetupViewModel {
             Log.auth.error("first-device setup failed", .code(mapped.code))
             phase = .failed(mapped)
         }
+    }
+
+    private func clearStaleMasterKey() {
+        do {
+            try secureStore.delete(key: .masterKey)
+        } catch {
+            let mapped = ErrorMapping.userFacing(error)
+            Log.secureStore.error("could not delete stale master key", .code(mapped.code))
+        }
+        keyConfirmation.clear()
+    }
+
+    private func clearStaleMasterKeyIfMismatch(serverVerifier: String) {
+        let localKey: Data?
+        do {
+            localKey = try secureStore.get(key: .masterKey)
+        } catch {
+            let mapped = ErrorMapping.userFacing(error)
+            Log.secureStore.error("could not read local master key during setup check", .code(mapped.code))
+            keyConfirmation.clear()
+            return
+        }
+        guard let localKey else {
+            keyConfirmation.clear()
+            return
+        }
+        let localVerifier = try? accountKeyVerifier(masterKey: localKey)
+        if let localVerifier, accountKeyVerifierMatches(local: localVerifier, server: serverVerifier) {
+            return
+        }
+        clearStaleMasterKey()
     }
 
     private static func isConflict(_ error: any Error) -> Bool {

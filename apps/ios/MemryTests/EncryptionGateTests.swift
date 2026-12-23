@@ -6,9 +6,9 @@ import Testing
 @testable import Memry
 
 // Deferred E2EE recovery key setup on paid activation:
-// state resolution, legacy stale-key blocking, offline behavior, session
-// dismissal, foreground throttling, entitlement transitions, and Settings/card
-// integration.
+// state resolution, cross-device key verification (C2), older-server fallback (H2),
+// direct unlock dismissal (H3), offline behavior, foreground throttling,
+// single StoreKit entitlement delivery (Quality 1.3), and PendingActionCopy.
 
 private func makeBilling(
     plan: String = "free",
@@ -36,21 +36,38 @@ private func makeBilling(
     )
 }
 
+private func isolatedConfirmation() -> AccountKeyConfirmationStore {
+    let suite = "key-confirm-\(UUID().uuidString)"
+    // swiftlint:disable:next force_unwrapping
+    return AccountKeyConfirmationStore(defaults: UserDefaults(suiteName: suite)!)
+}
+
 @Suite("Encryption gate state resolution")
 struct EncryptionGateStateTests {
     @Test("free and inactive accounts do not require recovery key setup and keep sync off")
     func freeAndInactiveAccountsAreNotRequired() {
         let free = makeBilling(plan: "free", status: "inactive", encryptionKeyState: .unconfigured)
-        let freeWithLegacyKey = EncryptionGateState.resolve(billing: free, hasMasterKey: true)
+        let freeWithLegacyKey = EncryptionGateState.resolve(
+            billing: free, hasMasterKey: true, isMasterKeyConfirmed: true
+        )
         #expect(freeWithLegacyKey == .notRequired)
         #expect(freeWithLegacyKey.allowsSync == false)
-        #expect(EncryptionGateState.resolve(billing: free, hasMasterKey: false) == .notRequired)
+        #expect(
+            EncryptionGateState.resolve(billing: free, hasMasterKey: false, isMasterKeyConfirmed: false)
+                == .notRequired
+        )
 
         let canceled = makeBilling(plan: "pro", status: "canceled", encryptionKeyState: .unconfigured)
-        #expect(EncryptionGateState.resolve(billing: canceled, hasMasterKey: false) == .notRequired)
+        #expect(
+            EncryptionGateState.resolve(billing: canceled, hasMasterKey: false, isMasterKeyConfirmed: false)
+                == .notRequired
+        )
 
         let pastDue = makeBilling(plan: "plus", status: "past_due", encryptionKeyState: .configured)
-        #expect(EncryptionGateState.resolve(billing: pastDue, hasMasterKey: true) == .notRequired)
+        #expect(
+            EncryptionGateState.resolve(billing: pastDue, hasMasterKey: true, isMasterKeyConfirmed: true)
+                == .notRequired
+        )
 
         let expired = makeBilling(
             plan: "pro",
@@ -58,13 +75,18 @@ struct EncryptionGateStateTests {
             expiresAt: Int64(Date.now.timeIntervalSince1970) - 60,
             encryptionKeyState: .unconfigured
         )
-        #expect(EncryptionGateState.resolve(billing: expired, hasMasterKey: false) == .notRequired)
+        #expect(
+            EncryptionGateState.resolve(billing: expired, hasMasterKey: false, isMasterKeyConfirmed: false)
+                == .notRequired
+        )
     }
 
     @Test("active paid plan with unconfigured key requires setup and blocks sync")
     func paidUnconfiguredRequiresSetup() {
         let pro = makeBilling(plan: "pro", status: "active", encryptionKeyState: .unconfigured)
-        let resolved = EncryptionGateState.resolve(billing: pro, hasMasterKey: false)
+        let resolved = EncryptionGateState.resolve(
+            billing: pro, hasMasterKey: false, isMasterKeyConfirmed: false
+        )
         #expect(resolved == .setupNeeded(planName: "Pro"))
         #expect(resolved.allowsSync == false)
         #expect(resolved.isPending)
@@ -73,39 +95,83 @@ struct EncryptionGateStateTests {
     @Test("legacy free user with stale local master key still enters setupNeeded with sync blocked")
     func legacyStaleMasterKeyDoesNotBypassSetup() {
         let plus = makeBilling(plan: "plus", status: "active", encryptionKeyState: .unconfigured)
-        let resolved = EncryptionGateState.resolve(billing: plus, hasMasterKey: true)
+        let resolved = EncryptionGateState.resolve(
+            billing: plus, hasMasterKey: true, isMasterKeyConfirmed: true
+        )
         #expect(resolved == .setupNeeded(planName: "Plus"))
         #expect(resolved.allowsSync == false)
     }
 
-    @Test("active paid plan with configured or legacy-absent key state resolves by local master key")
-    func paidConfiguredResolvesByLocalMasterKey() {
+    @Test("active paid plan with configured key requires confirmed master key for ready")
+    func paidConfiguredResolvesByLocalMasterKeyAndConfirmation() {
         for keyState: EncryptionKeyState? in [.configured, nil] {
             let billing = makeBilling(plan: "pro", status: "active", encryptionKeyState: keyState)
-            let locked = EncryptionGateState.resolve(billing: billing, hasMasterKey: false)
+            let locked = EncryptionGateState.resolve(
+                billing: billing, hasMasterKey: false, isMasterKeyConfirmed: false
+            )
             #expect(locked == .unlockNeeded)
             #expect(locked.allowsSync == false)
             #expect(locked.isPending)
 
-            let ready = EncryptionGateState.resolve(billing: billing, hasMasterKey: true)
+            let unconfirmed = EncryptionGateState.resolve(
+                billing: billing, hasMasterKey: true, isMasterKeyConfirmed: false
+            )
+            #expect(unconfirmed == .notRequired)
+            #expect(unconfirmed.allowsSync == false)
+
+            let ready = EncryptionGateState.resolve(
+                billing: billing, hasMasterKey: true, isMasterKeyConfirmed: true
+            )
             #expect(ready == .ready)
             #expect(ready.allowsSync)
             #expect(ready.isPending == false)
         }
     }
 
-    @Test("offline launch with local master key stays ready; offline without key never mints setup")
-    func offlineResolution() {
-        let withKey = EncryptionGateState.resolve(billing: nil, hasMasterKey: true)
-        #expect(withKey == .ready)
-        #expect(withKey.allowsSync)
+    @Test("offline launch resolves ready only when local master key is confirmed")
+    func offlineResolutionRequiresConfirmation() {
+        let confirmed = EncryptionGateState.resolve(
+            billing: nil, hasMasterKey: true, isMasterKeyConfirmed: true
+        )
+        #expect(confirmed == .ready)
+        #expect(confirmed.allowsSync)
 
-        let withoutKey = EncryptionGateState.resolve(billing: nil, hasMasterKey: false)
+        let unconfirmed = EncryptionGateState.resolve(
+            billing: nil, hasMasterKey: true, isMasterKeyConfirmed: false
+        )
+        #expect(unconfirmed == .notRequired)
+        #expect(unconfirmed.allowsSync == false)
+
+        let withoutKey = EncryptionGateState.resolve(
+            billing: nil, hasMasterKey: false, isMasterKeyConfirmed: false
+        )
         #expect(withoutKey == .notRequired)
         #expect(withoutKey.allowsSync == false)
         if case .setupNeeded = withoutKey {
             Issue.record("offline launch without a master key must never trigger setup phrase minting")
         }
+    }
+
+    @Test("AccountKeyConfirmationStore persists and validates key verifier matches")
+    func confirmationStoreValidatesLocalKeyBytes() throws {
+        let store = isolatedConfirmation()
+        let keyA = Data(repeating: 0x11, count: 32)
+        let keyB = Data(repeating: 0x22, count: 32)
+        let verifierA = try accountKeyVerifier(masterKey: keyA)
+
+        #expect(!store.isConfirmed)
+        #expect(!store.isConfirmed(for: keyA))
+
+        store.markConfirmed(keyVerifier: verifierA)
+        #expect(store.isConfirmed)
+        #expect(store.confirmedVerifier == verifierA)
+        #expect(store.isConfirmed(for: keyA))
+        #expect(!store.isConfirmed(for: keyB))
+
+        store.clear()
+        #expect(!store.isConfirmed)
+        #expect(store.confirmedVerifier == nil)
+        #expect(!store.isConfirmed(for: keyA))
     }
 }
 
@@ -139,21 +205,73 @@ struct EncryptionGateCoordinatorTests {
         }
     }
 
+    private final class ScriptedKeyMaterial: @unchecked Sendable {
+        private struct State {
+            var next: Result<KeyMaterial?, any Error>
+            var fetches = 0
+        }
+
+        private let state: Mutex<State>
+
+        init(_ initial: Result<KeyMaterial?, any Error> = .success(nil)) {
+            state = Mutex(State(next: initial))
+        }
+
+        var fetches: Int { state.withLock { $0.fetches } }
+
+        func set(_ next: Result<KeyMaterial?, any Error>) {
+            state.withLock { $0.next = next }
+        }
+
+        func fetch() async throws -> KeyMaterial? {
+            let answer = state.withLock { current -> Result<KeyMaterial?, any Error> in
+                current.fetches += 1
+                return current.next
+            }
+            return try answer.get()
+        }
+    }
+
+    private final class KeyBox {
+        var masterKey: Data?
+        var deleteCount = 0
+
+        init(_ masterKey: Data? = nil) { self.masterKey = masterKey }
+
+        func delete() {
+            deleteCount += 1
+            masterKey = nil
+        }
+    }
+
+    private func makeCoordinator(
+        billing: ScriptedBilling,
+        keyMaterial: ScriptedKeyMaterial = ScriptedKeyMaterial(),
+        keys: KeyBox = KeyBox(),
+        confirmation: AccountKeyConfirmationStore = isolatedConfirmation(),
+        now: @escaping () -> Date = { .now }
+    ) -> EncryptionGateCoordinator {
+        EncryptionGateCoordinator(
+            fetchBilling: { try await billing.fetch() },
+            fetchKeyMaterial: { try await keyMaterial.fetch() },
+            readMasterKey: { keys.masterKey },
+            deleteMasterKey: { keys.delete() },
+            keyConfirmation: confirmation,
+            now: now
+        )
+    }
+
     @Test("free user skips setup and opens local-only vaults, then paid upgrade prompts setup")
     func freeToPaidActivationTriggersSetup() async {
         let billing = ScriptedBilling(.success(makeBilling(plan: "free", status: "inactive")))
-        let coordinator = EncryptionGateCoordinator(
-            fetchBilling: { try await billing.fetch() },
-            hasMasterKey: { false }
-        )
+        let coordinator = makeCoordinator(billing: billing)
 
         #expect(coordinator.presentation == .checking)
         await coordinator.checkInitial()
         #expect(coordinator.state == .notRequired)
         #expect(coordinator.presentation == .vaults(allowsSync: false))
 
-        // Paid entitlement activates (e.g., StoreKit purchase or web checkout).
-        coordinator.applyBilling(makeBilling(plan: "pro", status: "active", encryptionKeyState: .unconfigured))
+        await coordinator.applyBilling(makeBilling(plan: "pro", status: "active", encryptionKeyState: .unconfigured))
         #expect(coordinator.state == .setupNeeded(planName: "Pro"))
         #expect(coordinator.presentation == .setup(planName: "Pro"))
         #expect(coordinator.allowsSync == false)
@@ -164,30 +282,22 @@ struct EncryptionGateCoordinatorTests {
         let pro = makeBilling(plan: "pro", status: "active", encryptionKeyState: .unconfigured)
         let billing = ScriptedBilling(.success(pro))
         var clock = Date(timeIntervalSince1970: 1_000)
-
-        let coordinator = EncryptionGateCoordinator(
-            fetchBilling: { try await billing.fetch() },
-            hasMasterKey: { false },
-            now: { clock }
-        )
+        let coordinator = makeCoordinator(billing: billing, now: { clock })
 
         await coordinator.checkInitial()
         #expect(coordinator.presentation == .setup(planName: "Pro"))
         #expect(billing.fetches == 1)
 
-        // Tap "Not now": stay on local-only vault for this session.
         coordinator.dismissSetupForSession()
         #expect(coordinator.setupDismissedForSession)
         #expect(coordinator.presentation == .vaults(allowsSync: false))
         #expect(coordinator.allowsSync == false)
 
-        // Foreground within throttle window (< 30s): skipped.
         clock = clock.addingTimeInterval(10)
         await coordinator.refreshIfNeeded()
         #expect(billing.fetches == 1)
         #expect(coordinator.presentation == .vaults(allowsSync: false))
 
-        // Foreground after throttle window (>= 30s): refreshes billing, still does NOT auto-reopen.
         clock = clock.addingTimeInterval(35)
         await coordinator.refreshIfNeeded()
         #expect(billing.fetches == 2)
@@ -195,59 +305,177 @@ struct EncryptionGateCoordinatorTests {
         #expect(coordinator.setupDismissedForSession)
         #expect(coordinator.presentation == .vaults(allowsSync: false))
 
-        // User explicitly taps the persistent banner or Settings action.
         coordinator.requestGate()
         #expect(coordinator.presentation == .setup(planName: "Pro"))
 
-        // User finishes setup: sync immediately unlocks.
         coordinator.markSetupCompleted()
         #expect(coordinator.state == .ready)
         #expect(coordinator.setupDismissedForSession == false)
         #expect(coordinator.presentation == .vaults(allowsSync: true))
         #expect(coordinator.allowsSync)
 
-        // Confirmed `.ready` skips further foreground billing polls.
         clock = clock.addingTimeInterval(120)
         await coordinator.refreshIfNeeded()
         #expect(billing.fetches == 2)
     }
 
-    @Test("409 / alreadyConfigured routes cleanly to unlock, and unlock enables sync")
-    func alreadyConfiguredRoutesToUnlockThenReady() async {
-        let plus = makeBilling(plan: "plus", status: "active", encryptionKeyState: .unconfigured)
-        let billing = ScriptedBilling(.success(plus))
-        let coordinator = EncryptionGateCoordinator(
-            fetchBilling: { try await billing.fetch() },
-            hasMasterKey: { false }
+    @Test("C2: cross-device replacement mismatch deletes stale local masterKey and routes to unlockNeeded")
+    func crossDeviceMismatchDeletesStaleKeyAndRoutesToUnlock() async throws {
+        let staleKey = Data(repeating: 0xAA, count: 32)
+        let replacedKey = Data(repeating: 0xBB, count: 32)
+        let serverVerifier = try accountKeyVerifier(masterKey: replacedKey)
+        let salt = Data(repeating: 1, count: 16).base64EncodedString()
+
+        let billing = ScriptedBilling(.success(makeBilling(plan: "pro", status: "active", encryptionKeyState: .configured)))
+        let keyMaterial = ScriptedKeyMaterial(
+            .success(KeyMaterial(kdfSalt: salt, keyVerifier: serverVerifier, encryptionKeyState: .configured))
+        )
+        let keys = KeyBox(staleKey)
+        let confirmation = isolatedConfirmation()
+        let coordinator = makeCoordinator(
+            billing: billing,
+            keyMaterial: keyMaterial,
+            keys: keys,
+            confirmation: confirmation
         )
 
         await coordinator.checkInitial()
-        #expect(coordinator.presentation == .setup(planName: "Plus"))
 
-        coordinator.markAlreadyConfigured()
+        #expect(keyMaterial.fetches == 1)
+        #expect(keys.deleteCount == 1)
+        #expect(keys.masterKey == nil)
+        #expect(!confirmation.isConfirmed)
         #expect(coordinator.state == .unlockNeeded)
         #expect(coordinator.presentation == .unlock)
         #expect(coordinator.allowsSync == false)
+    }
 
-        coordinator.markUnlocked()
+    @Test("C2: matching live verifier confirms local masterKey and resolves ready")
+    func matchingLiveVerifierConfirmsAndResolvesReady() async throws {
+        let realKey = Data(repeating: 0x42, count: 32)
+        let serverVerifier = try accountKeyVerifier(masterKey: realKey)
+        let salt = Data(repeating: 2, count: 16).base64EncodedString()
+
+        let billing = ScriptedBilling(.success(makeBilling(plan: "pro", status: "active", encryptionKeyState: .configured)))
+        let keyMaterial = ScriptedKeyMaterial(
+            .success(KeyMaterial(kdfSalt: salt, keyVerifier: serverVerifier, encryptionKeyState: .configured))
+        )
+        let keys = KeyBox(realKey)
+        let confirmation = isolatedConfirmation()
+        let coordinator = makeCoordinator(
+            billing: billing,
+            keyMaterial: keyMaterial,
+            keys: keys,
+            confirmation: confirmation
+        )
+
+        await coordinator.checkInitial()
+
+        #expect(keyMaterial.fetches == 1)
+        #expect(keys.deleteCount == 0)
+        #expect(keys.masterKey == realKey)
+        #expect(confirmation.isConfirmed(for: realKey))
         #expect(coordinator.state == .ready)
         #expect(coordinator.presentation == .vaults(allowsSync: true))
         #expect(coordinator.allowsSync)
+
+        // Subsequent billing apply uses persisted confirmation without re-querying.
+        await coordinator.applyBilling(makeBilling(plan: "pro", status: "active", encryptionKeyState: .configured))
+        #expect(keyMaterial.fetches == 1)
+        #expect(coordinator.state == .ready)
     }
 
-    @Test("offline launch with stale local master key rechecks on reconnect and catches unconfigured legacy key")
-    func offlineStaleKeyRechecksWhenOnline() async {
+    @Test("C2: live verification returning unconfigured or nil clears marker and routes to setupNeeded")
+    func liveVerificationUnconfiguredRoutesToSetup() async {
+        let staleKey = Data(repeating: 0xCC, count: 32)
+        let salt = Data(repeating: 3, count: 16).base64EncodedString()
+        let billing = ScriptedBilling(.success(makeBilling(plan: "plus", status: "active", encryptionKeyState: nil)))
+        let keyMaterial = ScriptedKeyMaterial(
+            .success(KeyMaterial(kdfSalt: salt, keyVerifier: "unused", encryptionKeyState: .unconfigured))
+        )
+        let confirmation = isolatedConfirmation()
+        let coordinator = makeCoordinator(
+            billing: billing,
+            keyMaterial: keyMaterial,
+            keys: KeyBox(staleKey),
+            confirmation: confirmation
+        )
+
+        await coordinator.checkInitial()
+        #expect(coordinator.state == .setupNeeded(planName: "Plus"))
+        #expect(coordinator.allowsSync == false)
+        #expect(!confirmation.isConfirmed)
+
+        // Nil (400 no keys configured) produces the same setup route.
+        let nilCoordinator = makeCoordinator(
+            billing: ScriptedBilling(.success(makeBilling(plan: "pro", status: "active", encryptionKeyState: nil))),
+            keyMaterial: ScriptedKeyMaterial(.success(nil)),
+            keys: KeyBox(staleKey),
+            confirmation: isolatedConfirmation()
+        )
+        await nilCoordinator.checkInitial()
+        #expect(nilCoordinator.state == .setupNeeded(planName: "Pro"))
+        #expect(nilCoordinator.allowsSync == false)
+    }
+
+    @Test("C2: network failure during live verification blocks sync instead of resolving ready")
+    func liveVerificationNetworkErrorKeepsLocalOnly() async {
+        let localKey = Data(repeating: 0xDD, count: 32)
+        let billing = ScriptedBilling(.success(makeBilling(plan: "pro", status: "active", encryptionKeyState: .configured)))
+        let keyMaterial = ScriptedKeyMaterial(.failure(ApiError.Transport(source: .Offline)))
+        let keys = KeyBox(localKey)
+        let confirmation = isolatedConfirmation()
+        let coordinator = makeCoordinator(
+            billing: billing,
+            keyMaterial: keyMaterial,
+            keys: keys,
+            confirmation: confirmation
+        )
+
+        await coordinator.checkInitial()
+
+        #expect(keyMaterial.fetches == 1)
+        #expect(keys.deleteCount == 0)
+        #expect(keys.masterKey == localKey)
+        #expect(!confirmation.isConfirmed)
+        #expect(coordinator.state == .notRequired)
+        #expect(coordinator.presentation == .vaults(allowsSync: false))
+        #expect(coordinator.allowsSync == false)
+    }
+
+    @Test("C2: billing.encryptionKeyState == .unconfigured clears any persisted confirmation marker")
+    func unconfiguredBillingClearsConfirmationMarker() async throws {
+        let key = Data(repeating: 0x55, count: 32)
+        let confirmation = isolatedConfirmation()
+        confirmation.markConfirmed(keyVerifier: try accountKeyVerifier(masterKey: key))
+        #expect(confirmation.isConfirmed)
+
+        let billing = ScriptedBilling(.success(makeBilling(plan: "free", status: "inactive", encryptionKeyState: .unconfigured)))
+        let coordinator = makeCoordinator(billing: billing, keys: KeyBox(key), confirmation: confirmation)
+        await coordinator.checkInitial()
+
+        #expect(!confirmation.isConfirmed)
+        #expect(coordinator.state == .notRequired)
+    }
+
+    @Test("C2: offline launch blocks sync for unconfirmed master key and rechecks on reconnect")
+    func offlineUnconfirmedKeyBlocksSyncUntilVerifiedOnline() async throws {
+        let staleKey = Data(repeating: 0xEE, count: 32)
         let billing = ScriptedBilling(.failure(ApiError.Transport(source: .Offline)))
         var clock = Date(timeIntervalSince1970: 2_000)
+        let confirmation = isolatedConfirmation()
 
-        let coordinator = EncryptionGateCoordinator(
-            fetchBilling: { try await billing.fetch() },
-            hasMasterKey: { true },
+        let coordinator = makeCoordinator(
+            billing: billing,
+            keys: KeyBox(staleKey),
+            confirmation: confirmation,
             now: { clock }
         )
 
         await coordinator.checkInitial()
-        #expect(coordinator.state == .ready)
+        #expect(coordinator.state == .notRequired)
+        #expect(coordinator.presentation == .vaults(allowsSync: false))
+        #expect(coordinator.allowsSync == false)
         #expect(coordinator.lastBilling == nil)
 
         // Reconnect after throttle: server reports active paid plan with unconfigured legacy key.
@@ -258,18 +486,105 @@ struct EncryptionGateCoordinatorTests {
         #expect(coordinator.state == .setupNeeded(planName: "Plus"))
         #expect(coordinator.presentation == .setup(planName: "Plus"))
         #expect(coordinator.allowsSync == false)
+
+        // Contrast: offline launch with a confirmed local key preserves local-first ready state.
+        let confirmedKey = Data(repeating: 0x33, count: 32)
+        let confirmedStore = isolatedConfirmation()
+        confirmedStore.markConfirmed(keyVerifier: try accountKeyVerifier(masterKey: confirmedKey))
+        let offlineConfirmed = makeCoordinator(
+            billing: ScriptedBilling(.failure(ApiError.Transport(source: .Offline))),
+            keys: KeyBox(confirmedKey),
+            confirmation: confirmedStore,
+            now: { clock }
+        )
+        await offlineConfirmed.checkInitial()
+        #expect(offlineConfirmed.state == .ready)
+        #expect(offlineConfirmed.allowsSync)
+    }
+
+    @Test("H2: older sync-server omitting encryptionKeyState probes keyMaterialIfConfigured")
+    func olderServerOmittingKeyStateProbesKeyMaterial() async {
+        let olderPaid = makeBilling(plan: "pro", status: "active", encryptionKeyState: nil)
+        let salt = Data(repeating: 4, count: 16).base64EncodedString()
+
+        // 400 / nil -> setupNeeded
+        let setupProbe = ScriptedKeyMaterial(.success(nil))
+        let setupGate = makeCoordinator(
+            billing: ScriptedBilling(.success(olderPaid)),
+            keyMaterial: setupProbe
+        )
+        await setupGate.checkInitial()
+        #expect(setupProbe.fetches == 1)
+        #expect(setupGate.state == .setupNeeded(planName: "Pro"))
+        #expect(setupGate.presentation == .setup(planName: "Pro"))
+
+        // Non-nil key material -> unlockNeeded
+        let unlockProbe = ScriptedKeyMaterial(
+            .success(KeyMaterial(kdfSalt: salt, keyVerifier: "server-v", encryptionKeyState: nil))
+        )
+        let unlockGate = makeCoordinator(
+            billing: ScriptedBilling(.success(olderPaid)),
+            keyMaterial: unlockProbe
+        )
+        await unlockGate.checkInitial()
+        #expect(unlockProbe.fetches == 1)
+        #expect(unlockGate.state == .unlockNeeded)
+        #expect(unlockGate.presentation == .unlock)
+
+        // Unreachable -> stays local-only, never mints setup offline
+        let offlineProbe = ScriptedKeyMaterial(.failure(ApiError.Transport(source: .Offline)))
+        let offlineGate = makeCoordinator(
+            billing: ScriptedBilling(.success(olderPaid)),
+            keyMaterial: offlineProbe
+        )
+        await offlineGate.checkInitial()
+        #expect(offlineProbe.fetches == 1)
+        #expect(offlineGate.state == .notRequired)
+        #expect(offlineGate.allowsSync == false)
+    }
+
+    @Test("H3: direct unlockNeeded entry and 409 alreadyConfigured both dismiss to local vault with banner")
+    func directUnlockAndConflictDismissToLocalVaultWithBanner() async {
+        let configured = makeBilling(plan: "pro", status: "active", encryptionKeyState: .configured)
+        let directGate = makeCoordinator(billing: ScriptedBilling(.success(configured)))
+
+        await directGate.checkInitial()
+        #expect(directGate.state == .unlockNeeded)
+        #expect(directGate.setupDismissedForSession == false)
+        #expect(directGate.presentation == .unlock)
+
+        // User taps "Not now" directly on UnlockRouteView: returns to local vault with banner.
+        directGate.dismissSetupForSession()
+        #expect(directGate.state == .unlockNeeded)
+        #expect(directGate.state?.pendingAction?.actionTitle == SettingsCopy.unlockSyncAction)
+        #expect(directGate.presentation == .vaults(allowsSync: false))
+        #expect(directGate.allowsSync == false)
+
+        // Banner reopens unlock; unlock completion enables sync.
+        directGate.requestGate()
+        #expect(directGate.presentation == .unlock)
+        directGate.markUnlocked()
+        #expect(directGate.state == .ready)
+        #expect(directGate.presentation == .vaults(allowsSync: true))
+
+        // 409 conflict flow: setup -> alreadyConfigured -> Not now -> local vault with banner.
+        let unconfigured = makeBilling(plan: "plus", status: "active", encryptionKeyState: .unconfigured)
+        let conflictGate = makeCoordinator(billing: ScriptedBilling(.success(unconfigured)))
+        await conflictGate.checkInitial()
+        conflictGate.markAlreadyConfigured()
+        #expect(conflictGate.state == .unlockNeeded)
+        #expect(conflictGate.presentation == .unlock)
+
+        conflictGate.dismissSetupForSession()
+        #expect(conflictGate.state == .unlockNeeded)
+        #expect(conflictGate.presentation == .vaults(allowsSync: false))
     }
 
     @Test("prepareForWebCheckout bypasses the foreground throttle for immediate return from Safari")
     func webCheckoutBypassesThrottle() async {
         let billing = ScriptedBilling(.success(makeBilling(plan: "free", status: "inactive")))
         var clock = Date(timeIntervalSince1970: 3_000)
-
-        let coordinator = EncryptionGateCoordinator(
-            fetchBilling: { try await billing.fetch() },
-            hasMasterKey: { false },
-            now: { clock }
-        )
+        let coordinator = makeCoordinator(billing: billing, now: { clock })
 
         await coordinator.checkInitial()
         #expect(coordinator.state == .notRequired)
@@ -283,10 +598,9 @@ struct EncryptionGateCoordinatorTests {
         #expect(coordinator.presentation == .setup(planName: "Pro"))
     }
 
-    @Test("Settings card and banner copy reflect pending setup instead of needsPlan")
-    func settingsCardAndBannerReflectPendingGate() {
+    @Test("Settings card and PendingActionCopy reflect pending gate states")
+    func settingsCardAndPendingActionReflectGate() {
         let pro = makeBilling(plan: "pro", status: "active", encryptionKeyState: .unconfigured)
-        // Unattached local vault on a paid account with deferred setup must NOT show needsPlan.
         let card = AccountCardState.of(
             hasSession: true,
             billing: pro,
@@ -303,27 +617,52 @@ struct EncryptionGateCoordinatorTests {
         )
         #expect(unlockCard == .unlockNeeded(email: "user@example.com", plan: "Pro"))
 
-        let setupBanner = EncryptionGateBannerCopy.forState(.setupNeeded(planName: "Pro"))
-        #expect(setupBanner?.actionTitle == SettingsCopy.setUpRecoveryKey)
-        #expect(EncryptionGateBannerCopy.forState(.unlockNeeded)?.actionTitle == SettingsCopy.unlockSyncAction)
-        #expect(EncryptionGateBannerCopy.forState(.notRequired) == nil)
-        #expect(EncryptionGateBannerCopy.forState(.ready) == nil)
+        let setupCopy = EncryptionGateState.setupNeeded(planName: "Pro").pendingAction
+        #expect(setupCopy?.symbol == "key.horizontal")
+        #expect(setupCopy?.statusTitle == SettingsCopy.recoveryKeySetupNeeded)
+        #expect(setupCopy?.actionTitle == SettingsCopy.setUpRecoveryKey)
+        #expect(setupCopy?.linkFooter == SettingsCopy.linkNeedsRecoveryKey)
+
+        let unlockCopy = EncryptionGateState.unlockNeeded.pendingAction
+        #expect(unlockCopy?.symbol == "lock.open")
+        #expect(unlockCopy?.statusTitle == SettingsCopy.syncUnlockNeeded)
+        #expect(unlockCopy?.actionTitle == SettingsCopy.unlockSyncAction)
+        #expect(unlockCopy?.linkFooter == SettingsCopy.linkNeedsUnlock)
+
+        #expect(EncryptionGateState.notRequired.pendingAction == nil)
+        #expect(EncryptionGateState.ready.pendingAction == nil)
     }
 
-    @Test("StoreKitBilling notifies gateEntitlementChanged on key state or plan changes")
-    func storeKitNotifiesGateListener() {
-        let billing = StoreKitBilling()
-        var seen: [EncryptionKeyState?] = []
-        billing.gateEntitlementChanged = { seen.append($0.encryptionKeyState) }
+    @Test("Quality 1.3: StoreKitBilling notifies the encryption gate exactly once per entitlement change")
+    func storeKitNotifiesGateExactlyOnce() async {
+        let store = StoreKitBilling()
+        let keyProbe = ScriptedKeyMaterial(.success(nil))
+        let coordinator = makeCoordinator(
+            billing: ScriptedBilling(.success(makeBilling(plan: "free", status: "inactive"))),
+            keyMaterial: keyProbe
+        )
+        var callbackCount = 0
+        store.entitlementChanged = { status in
+            callbackCount += 1
+            coordinator.receiveStoreKitBilling(status)
+        }
 
+        // Immediate case: paid unconfigured applies once synchronously; duplicate is ignored.
         let paidUnconfigured = makeBilling(plan: "plus", status: "active", encryptionKeyState: .unconfigured)
-        billing.accepted(paidUnconfigured)
-        billing.accepted(paidUnconfigured)
-        #expect(seen == [.unconfigured])
+        store.accepted(paidUnconfigured)
+        store.accepted(paidUnconfigured)
+        #expect(callbackCount == 1)
+        #expect(coordinator.storeKitRevision == 1)
+        #expect(coordinator.state == .setupNeeded(planName: "Plus"))
 
-        let paidConfigured = makeBilling(plan: "plus", status: "active", encryptionKeyState: .configured)
-        billing.accepted(paidConfigured)
-        #expect(seen == [.unconfigured, .configured])
+        // Async verification case (older server): applies once and probes once.
+        let olderServerPaid = makeBilling(plan: "pro", status: "active", encryptionKeyState: nil)
+        store.accepted(olderServerPaid)
+        await coordinator.waitForVerification()
+        #expect(callbackCount == 2)
+        #expect(keyProbe.fetches == 1)
+        #expect(coordinator.storeKitRevision == 2)
+        #expect(coordinator.state == .setupNeeded(planName: "Pro"))
     }
 
     @Test("EnsuringLocalVaultRegistry creates a local vault when none exists and never touches network")

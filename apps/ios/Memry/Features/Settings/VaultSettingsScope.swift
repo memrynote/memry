@@ -48,6 +48,15 @@ struct VaultSettingsScope<Content: View>: View {
                 guard phase == .active, let context else { return }
                 Task { await context.store.refreshIfChanged() }
             }
+            .onChange(of: encryptionGate?.storeKitRevision) { _, _ in
+                guard let gate = encryptionGate, let status = gate.lastBilling else { return }
+                context?.account.applied(status)
+                // Only attach and sync once the encryption gate allows sync; if
+                // key setup is needed, `AuthRootView` presents setup first.
+                if gate.allowsSync, LocalVaultStore().isUnattached(vault.id()) {
+                    Task { await model.load() }
+                }
+            }
     }
 
     private func make() async {
@@ -61,21 +70,12 @@ struct VaultSettingsScope<Content: View>: View {
             ReminderScheduler.shared.attach(tasks: tasks, settings: store)
             let account = AccountModel(session: model.session, filler: model.filler)
             let gate = encryptionGate
+            if let lastBilling = gate?.lastBilling {
+                account.applied(lastBilling)
+            }
             account.onBillingUpdated = { [weak gate] status in
-                gate?.applyBilling(status)
+                await gate?.applyBilling(status)
             }
-            let billing = StoreKitBilling.shared
-            billing.account = model.session.map { SessionBillingAccount(session: $0) }
-            billing.entitlementChanged = { [model, weak gate] status in
-                account.applied(status)
-                gate?.applyBilling(status)
-                // Only attach and sync once the encryption gate allows sync; if
-                // key setup is needed, `AuthRootView` presents setup first.
-                if gate?.allowsSync ?? true, LocalVaultStore().isUnattached(vault.id()) {
-                    Task { await model.load() }
-                }
-            }
-            billing.start()
             let made = SettingsContext(
                 store: store,
                 tasks: tasks,

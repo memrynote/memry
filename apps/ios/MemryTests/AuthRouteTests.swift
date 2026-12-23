@@ -86,6 +86,39 @@ struct AuthRouteTests {
         )
     }
 
+    @Test(
+        "H3: UnlockRouteView offers Not now whenever the gate is in .unlockNeeded",
+        .enabled(if: readable, "the checkout is not present on a device")
+    )
+    func unlockRouteOffersDismissWhenUnlockNeeded() throws {
+        let source = try #require(Self.source)
+        #expect(source.contains("onDismiss: gate?.state == .unlockNeeded ? { gate?.dismissSetupForSession() } : nil"))
+        #expect(!source.contains("gate?.setupDismissedForSession == true"))
+    }
+
+    @Test(
+        "L1 & Quality 1.3: VaultListView reloads on model swap and VaultSettingsScope does not double-subscribe StoreKit",
+        .enabled(if: readable, "the checkout is not present on a device")
+    )
+    func vaultListTaskIdAndSingleStoreKitSubscriber() throws {
+        let memryRoot = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent("Memry/Features")
+        let vaultListSource = try String(
+            contentsOf: memryRoot.appendingPathComponent("Vaults/VaultListView.swift"),
+            encoding: .utf8
+        )
+        #expect(vaultListSource.contains(".task(id: ObjectIdentifier(model)) { await model.load() }"))
+
+        let scopeSource = try String(
+            contentsOf: memryRoot.appendingPathComponent("Settings/VaultSettingsScope.swift"),
+            encoding: .utf8
+        )
+        #expect(!scopeSource.contains("StoreKitBilling"))
+        #expect(scopeSource.contains("encryptionGate?.storeKitRevision"))
+    }
+
     /// A registry and opener that are never called: the list is only shown,
     /// not loaded.
     private struct Unused: VaultRegistry, VaultOpening {

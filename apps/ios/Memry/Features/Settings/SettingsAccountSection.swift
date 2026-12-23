@@ -37,43 +37,9 @@ struct SettingsAccountSection: View {
             }
             unlockSection
         case let .setupNeeded(email, plan):
-            Section {
-                NavigationLink(value: SettingsRoute.account) {
-                    SettingsAccountCard(
-                        email: email,
-                        line: SyncStatusText.pendingCardLine(SettingsCopy.recoveryKeySetupNeeded, plan: plan),
-                        dot: .pending
-                    )
-                }
-                .settingsRowSelection(.account)
-                .accessibilityIdentifier("settings.row.account")
-                SettingsActionRow(
-                    title: SettingsCopy.setUpRecoveryKey,
-                    symbol: "key.horizontal",
-                    identifier: "settings.account.setupRecoveryKey"
-                ) {
-                    encryptionGate?.requestGate()
-                }
-            }
+            pendingGateSection(email: email, plan: plan, gateState: .setupNeeded(planName: plan))
         case let .unlockNeeded(email, plan):
-            Section {
-                NavigationLink(value: SettingsRoute.account) {
-                    SettingsAccountCard(
-                        email: email,
-                        line: SyncStatusText.pendingCardLine(SettingsCopy.syncUnlockNeeded, plan: plan),
-                        dot: .pending
-                    )
-                }
-                .settingsRowSelection(.account)
-                .accessibilityIdentifier("settings.row.account")
-                SettingsActionRow(
-                    title: SettingsCopy.unlockSyncAction,
-                    symbol: "lock.open",
-                    identifier: "settings.account.unlockSyncGate"
-                ) {
-                    encryptionGate?.requestGate()
-                }
-            }
+            pendingGateSection(email: email, plan: plan, gateState: .unlockNeeded)
         case let .needsPlan(email):
             Section {
                 NavigationLink(value: SettingsRoute.account) {
@@ -111,6 +77,34 @@ struct SettingsAccountSection: View {
 
     private var state: AccountCardState {
         .of(context, encryptionGate: encryptionGate?.state)
+    }
+
+    @ViewBuilder
+    private func pendingGateSection(
+        email: String?,
+        plan: String?,
+        gateState: EncryptionGateState
+    ) -> some View {
+        if let copy = gateState.pendingAction {
+            Section {
+                NavigationLink(value: SettingsRoute.account) {
+                    SettingsAccountCard(
+                        email: email,
+                        line: SyncStatusText.pendingCardLine(copy.statusTitle, plan: plan),
+                        dot: .pending
+                    )
+                }
+                .settingsRowSelection(.account)
+                .accessibilityIdentifier("settings.row.account")
+                SettingsActionRow(
+                    title: copy.actionTitle,
+                    symbol: copy.symbol,
+                    identifier: copy.actionIdentifier
+                ) {
+                    encryptionGate?.requestGate()
+                }
+            }
+        }
     }
 
     /// The one tinted row: the way to the plans sheet.

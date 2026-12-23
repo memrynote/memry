@@ -63,23 +63,17 @@ struct DevicesScreen: View {
                 } footer: {
                     SettingsFooter(SettingsCopy.linkFooter)
                 }
-            } else if encryptionGate?.state?.isPending == true {
+            } else if let copy = encryptionGate?.state?.pendingAction {
                 Section {
                     SettingsActionRow(
-                        title: encryptionGate?.state == .unlockNeeded
-                            ? SettingsCopy.unlockSyncAction
-                            : SettingsCopy.setUpRecoveryKey,
-                        symbol: encryptionGate?.state == .unlockNeeded ? "lock.open" : "key.horizontal",
+                        title: copy.actionTitle,
+                        symbol: copy.symbol,
                         identifier: "settings.devices.setupGate"
                     ) {
                         encryptionGate?.requestGate()
                     }
                 } footer: {
-                    SettingsFooter(
-                        encryptionGate?.state == .unlockNeeded
-                            ? SettingsCopy.linkNeedsUnlock
-                            : SettingsCopy.linkNeedsRecoveryKey
-                    )
+                    SettingsFooter(copy.linkFooter)
                 }
             }
         }

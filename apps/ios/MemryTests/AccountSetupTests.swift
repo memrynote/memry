@@ -61,9 +61,10 @@ struct AccountSetupTests {
         }
     }
 
-    /// A secure store that records writes and holds the latest stored values.
+    /// A secure store that records writes, deletes, and holds the latest stored values.
     private final class RecordingStore: SecureStore, @unchecked Sendable {
         let written = Mutex([SecureStoreKey]())
+        let deleted = Mutex([SecureStoreKey]())
         let values = Mutex([SecureStoreKey: Data]())
 
         init(seed: [SecureStoreKey: Data] = [:]) {
@@ -75,7 +76,10 @@ struct AccountSetupTests {
             written.withLock { $0.append(key) }
             values.withLock { $0[key] = value }
         }
-        func delete(key: SecureStoreKey) throws { _ = values.withLock { $0.removeValue(forKey: key) } }
+        func delete(key: SecureStoreKey) throws {
+            deleted.withLock { $0.append(key) }
+            _ = values.withLock { $0.removeValue(forKey: key) }
+        }
         func clear() throws { values.withLock { $0.removeAll() } }
     }
 
@@ -104,11 +108,17 @@ struct AccountSetupTests {
         func completeProviderSignIn(idToken: String) async throws -> ProviderSignInOutcome { throw UnscriptedCall() }
     }
 
+    private func isolatedConfirmation() -> AccountKeyConfirmationStore {
+        // swiftlint:disable:next force_unwrapping
+        AccountKeyConfirmationStore(defaults: UserDefaults(suiteName: "setup-confirm-\(UUID().uuidString)")!)
+    }
+
     private func model(
         _ answer: ScriptedAccount.Answer,
         account: ScriptedAccount? = nil,
         store: RecordingStore = RecordingStore(),
-        planName: String? = "Pro"
+        planName: String? = "Pro",
+        keyConfirmation: AccountKeyConfirmationStore? = nil
     ) -> (AccountSetupViewModel, ScriptedAccount, RecordingStore) {
         let scripted = account ?? ScriptedAccount(answer)
         let model = AccountSetupViewModel(
@@ -116,6 +126,7 @@ struct AccountSetupTests {
             secureStore: store,
             executor: .shared,
             planName: planName,
+            keyConfirmation: keyConfirmation ?? isolatedConfirmation(),
             // The Argon2id pass, substituted: this suite is about routing, and
             // a real 64 MiB derivation per case buys nothing it asserts. It
             // must still be **32 bytes** — the verifier derivation refuses any
@@ -214,11 +225,12 @@ struct AccountSetupTests {
         #expect(model.isCorrect("definitelynotaword", at: index) == false)
     }
 
-    @Test("Setup publishes before storing and overwrites any stale legacy master key")
-    func publishHappensBeforeTheKeyIsStoredAndOverwritesStaleKey() async {
+    @Test("Setup publishes before storing, overwrites any stale legacy master key, and marks confirmed")
+    func publishHappensBeforeTheKeyIsStoredAndOverwritesStaleKey() async throws {
         let staleKey = Data(repeating: 0xAA, count: 32)
         let store = RecordingStore(seed: [.masterKey: staleKey])
-        let (model, account, _) = model(.notConfigured, store: store)
+        let confirmation = isolatedConfirmation()
+        let (model, account, _) = model(.notConfigured, store: store, keyConfirmation: confirmation)
         await model.begin()
         model.createRecoveryKey()
         model.continueToConfirmation()
@@ -231,11 +243,15 @@ struct AccountSetupTests {
         // other length is a key nothing can re-derive.
         #expect(Data(base64Encoded: published[0].kdfSaltBase64)?.count == 16)
         #expect(store.written.withLock { $0 } == [.masterKey])
-        #expect(store.values.withLock { $0[.masterKey] } != staleKey)
+        let newKey = try #require(store.values.withLock { $0[.masterKey] })
+        #expect(newKey != staleKey)
+        #expect(confirmation.isConfirmed(for: newKey))
+        #expect(confirmation.confirmedVerifier == published[0].keyVerifier)
     }
 
-    @Test("HTTP 409 on completeSetup transitions to alreadyConfigured without writing a key")
-    func conflictTransitionsToAlreadyConfigured() async {
+    @Test("C2: HTTP 409 on completeSetup deletes any stale legacy masterKey and clears confirmation")
+    func conflictDeletesStaleKeyAndTransitionsToAlreadyConfigured() async {
+        let staleKey = Data(repeating: 0xAB, count: 32)
         let account = ScriptedAccount(
             .notConfigured,
             setupFails: ApiError.Status(
@@ -244,8 +260,10 @@ struct AccountSetupTests {
                 message: "Device setup already completed"
             )
         )
-        let store = RecordingStore()
-        let (model, _, _) = model(.notConfigured, account: account, store: store)
+        let store = RecordingStore(seed: [.masterKey: staleKey])
+        let confirmation = isolatedConfirmation()
+        confirmation.markConfirmed(keyVerifier: "stale-verifier")
+        let (model, _, _) = model(.notConfigured, account: account, store: store, keyConfirmation: confirmation)
         await model.begin()
         model.createRecoveryKey()
         model.continueToConfirmation()
@@ -253,6 +271,30 @@ struct AccountSetupTests {
 
         #expect(model.phase == .alreadyConfigured)
         #expect(store.written.withLock { $0 }.isEmpty)
+        #expect(store.deleted.withLock { $0 } == [.masterKey])
+        #expect(store.values.withLock { $0[.masterKey] } == nil)
+        #expect(!confirmation.isConfirmed)
+    }
+
+    @Test("C2: begin() removes mismatched stale legacy masterKey when server already configured a new key")
+    func beginDeletesMismatchedStaleKeyWhenAlreadyConfigured() async throws {
+        let staleKey = Data(repeating: 0xAA, count: 32)
+        let otherKey = Data(repeating: 0xBB, count: 32)
+        let material = AccountKeyMaterial(
+            kdfSalt: Data(repeating: 7, count: 16),
+            keyVerifier: try accountKeyVerifier(masterKey: otherKey)
+        )
+        let store = RecordingStore(seed: [.masterKey: staleKey])
+        let confirmation = isolatedConfirmation()
+        confirmation.markConfirmed(keyVerifier: try accountKeyVerifier(masterKey: staleKey))
+
+        let (model, _, _) = model(.configured(material), store: store, keyConfirmation: confirmation)
+        await model.begin()
+
+        #expect(model.phase == .alreadyConfigured)
+        #expect(store.deleted.withLock { $0 } == [.masterKey])
+        #expect(store.values.withLock { $0[.masterKey] } == nil)
+        #expect(!confirmation.isConfirmed)
     }
 
     @Test("A non-conflict failed publish leaves no key on the device")

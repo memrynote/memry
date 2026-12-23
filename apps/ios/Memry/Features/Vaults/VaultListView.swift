@@ -75,7 +75,7 @@ struct VaultListView: View {
         }
         .calmAnimation(.normal, value: model.registryNotice == nil)
         .calmAnimation(.normal, value: encryptionGate?.state)
-        .task { await model.watchRegistryTriggers() }
+        .task(id: ObjectIdentifier(model)) { await model.watchRegistryTriggers() }
     }
 
     private func browse(
@@ -183,7 +183,7 @@ struct VaultListView: View {
         }
         .background(Tokens.Canvas.background.color)
         .calmAnimation(.normal, value: model.phase)
-        .task { await model.load() }
+        .task(id: ObjectIdentifier(model)) { await model.load() }
     }
 
     private func header(_ title: String, _ detail: String?) -> some View {

@@ -73,14 +73,12 @@ struct AuthRootView: View {
                 .onChange(of: unlock?.isUnlocked ?? false) { _, unlocked in
                     guard unlocked else { return }
                     gate?.markUnlocked()
-                    syncPresentation(for: model.state)
                 }
                 // T153/T154. A completed link ends the unlock step exactly as
                 // a correct phrase does: the master key is in the store.
                 .onChange(of: link?.isLinked ?? false) { _, linked in
                     guard linked else { return }
                     gate?.markUnlocked()
-                    syncPresentation(for: model.state)
                 }
             case let .unavailable(error):
                 AuthUnavailableView(error: error)
@@ -96,32 +94,15 @@ struct AuthRootView: View {
         if let setup {
             AccountSetupView(
                 model: setup,
-                onEstablished: {
-                    self.setup = nil
-                    gate?.markSetupCompleted()
-                    syncPresentation(for: model.state)
-                },
-                onAlreadyConfigured: {
-                    self.setup = nil
-                    gate?.markAlreadyConfigured()
-                    syncPresentation(for: model.state)
-                },
-                onDismiss: {
-                    self.setup = nil
-                    gate?.dismissSetupForSession()
-                    syncPresentation(for: model.state)
-                }
+                onEstablished: { gate?.markSetupCompleted() },
+                onAlreadyConfigured: { gate?.markAlreadyConfigured() },
+                onDismiss: { gate?.dismissSetupForSession() }
             )
         } else if let unlock {
             UnlockRouteView(
                 phrase: unlock,
                 link: link,
-                onDismiss: gate?.setupDismissedForSession == true ? {
-                    self.unlock = nil
-                    self.link = nil
-                    gate?.dismissSetupForSession()
-                    syncPresentation(for: model.state)
-                } : nil
+                onDismiss: gate?.state == .unlockNeeded ? { gate?.dismissSetupForSession() } : nil
             )
         } else if let vaults = Self.shownVaults(vaults, in: model.state) {
             VaultListView(model: vaults)
@@ -207,7 +188,7 @@ struct AuthRootView: View {
             vaultsAllowSync = nil
             setup = nil
             let billing = StoreKitBilling.shared
-            billing.gateEntitlementChanged = nil
+            billing.entitlementChanged = nil
             billing.account = nil
             return
         }
@@ -215,18 +196,17 @@ struct AuthRootView: View {
         wantsSignIn = false
         localVaults = nil
         ensureGate(for: state)
-        syncPresentation(for: state)
     }
 
     private func ensureGate(for state: AuthState) {
         guard gate == nil, let created = startup.encryptionGate(for: state) else { return }
         gate = created
         let billing = StoreKitBilling.shared
+        billing.entitlementChanged = { [weak created] status in
+            created?.receiveStoreKitBilling(status)
+        }
         if let session = startup.session {
             billing.account = SessionBillingAccount(session: session)
-        }
-        billing.gateEntitlementChanged = { [weak created] status in
-            created?.applyBilling(status)
         }
         billing.start()
     }

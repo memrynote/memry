@@ -153,8 +153,7 @@ enum SettingsLabels {
 @MainActor
 enum SyncStatusText {
     static func status(_ context: SettingsContext, encryptionGate: EncryptionGateState? = nil) -> String {
-        if case .setupNeeded = encryptionGate { return SettingsCopy.recoveryKeySetupNeeded }
-        if case .unlockNeeded = encryptionGate { return SettingsCopy.syncUnlockNeeded }
+        if let pending = encryptionGate?.pendingAction { return pending.statusTitle }
         if context.tasks.isSyncing { return SettingsCopy.syncing }
         if context.account.isOffline { return SettingsCopy.offline }
         if context.account.pending > 0 { return SettingsCopy.pending(Int(context.account.pending)) }
