@@ -52,6 +52,7 @@ pub(super) async fn ask(
         let id_of = |entry: &Json| entry.get("id").and_then(Json::as_str).map(str::to_owned);
         let mut tombstones: Vec<RecordEnvelope> = Vec::new();
         for item in items {
+            envelope::validate_crypto_version(item).map_err(PullError::from)?;
             match envelope::from_json(item) {
                 Ok(read)
                     if read.deleted_at.is_some() || read.operation == SyncOperation::Delete =>

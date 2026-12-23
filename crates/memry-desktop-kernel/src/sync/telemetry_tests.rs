@@ -107,6 +107,15 @@ fn a_failure_with_no_http_request_ships_only_the_retryable_verdict() {
 }
 
 #[test]
+fn unsupported_crypto_version_ships_version_incompatible_without_fake_http_status() {
+    let event = fields(&SyncError::UnsupportedCryptoVersion { version: 2 });
+    assert_eq!(event.error_code.as_deref(), Some("version_incompatible"));
+    assert_eq!(event.failure, Some(failure(None, None, false)));
+    let message = event.error.and_then(|e| e.message).unwrap();
+    assert!(message.contains("crypto version 2"), "{message}");
+}
+
+#[test]
 fn a_home_path_in_the_message_is_redacted_before_it_ships() {
     let dir = tempfile::tempdir().unwrap();
     let service = service(&dir, true);

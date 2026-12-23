@@ -16,11 +16,11 @@ use crate::sync::driver::observer::CorruptItem;
 use crate::sync::hardening::purged;
 use crate::sync::hardening::quarantine;
 use crate::sync::note_body_feed::{self, FeedClient, FetchedBodies};
-use crate::sync::pull_decode::{self, Undecodable, server_cursor};
+use crate::sync::pull_decode::{self, DecodeError, Undecodable, server_cursor};
 use crate::sync::unknown_signer;
 
-/// One pulled item beside its decode: pending, or why it is one corrupt item.
-pub(super) type Decoded = (Json, Result<Pending, Undecodable>);
+/// One pulled item beside its decode: pending, corrupt, or hard `cryptoVersion` refusal.
+pub(super) type Decoded = (Json, Result<Pending, DecodeError>);
 
 /// A chunk of pulled items decoding on the blocking pool, started by
 /// [`PullLoop::start_items`].
@@ -51,19 +51,33 @@ impl PullLoop {
     }
 
     /// Takes started chunks in arrival order, per item (§5.14): answers the
-    /// pending items and records each corrupt one.
+    /// pending items and records each corrupt one. A `cryptoVersion` refusal
+    /// anywhere in the page fails the whole page before any corrupt mark is
+    /// written or any item is applied, so the cursor holds (chapter 00 §0.2.1).
     pub(super) async fn take_decoded(
         &self,
         chunks: Vec<Decoding>,
         report: &mut PullReport,
     ) -> Result<Vec<Pending>, PullError> {
-        let mut pending = Vec::new();
+        let mut finished = Vec::with_capacity(chunks.len());
         for chunk in chunks {
+            finished.push(chunk.finish().await?);
+        }
+        for chunk in &finished {
+            for (_, decoded) in chunk {
+                if let Err(DecodeError::CryptoVersion(error)) = decoded {
+                    return Err(error.clone().into());
+                }
+            }
+        }
+        let mut pending = Vec::new();
+        for chunk in finished {
             let mut marked = Vec::new();
-            for (item, decoded) in chunk.finish().await? {
+            for (item, decoded) in chunk {
                 match decoded {
                     Ok(decoded) => pending.push(decoded),
-                    Err(corrupt) => {
+                    Err(error) => {
+                        let corrupt = error.into_corrupt()?;
                         report.corrupt += 1;
                         marked.extend(self.record_corrupt(&item, &corrupt).await?);
                     }

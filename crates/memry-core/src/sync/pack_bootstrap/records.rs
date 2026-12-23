@@ -23,6 +23,7 @@
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value as Json};
 
+use crate::protocol::envelope;
 use crate::protocol::pack::{PackEntry, PackKind, extract_entry, parse_pack};
 
 use super::super::first_sync_store::{read_meta, write_meta};
@@ -193,16 +194,20 @@ impl PackBootstrap {
             // A skipped entry still reaches the flush below, so a pack that
             // ends on one applies the chunk before it.
             if entry.kind == PackKind::Record {
-                match rebuild_item(bytes, entry) {
-                    // An undeclared type is exempt from the tail bound: the
-                    // tail would not serve it either (§8.4.2, **Undeclared
-                    // types**).
-                    Rebuilt::Item(item) if !pull.declares(item_type_of(&item)) => {}
-                    Rebuilt::Item(item) => {
-                        chunk_bytes += entry.length as usize;
-                        chunk.push(item);
+                let undeclared = entry.id.split_once(':').is_some_and(|(item_type, _)| {
+                    !item_type.is_empty() && !pull.declares(item_type)
+                });
+                if !undeclared {
+                    if let Some(meta) = entry.meta.as_ref() {
+                        envelope::validate_crypto_version(meta).map_err(PullError::from)?;
                     }
-                    Rebuilt::Unusable => unusable(entry.sort_key, report),
+                    match rebuild_item(bytes, entry) {
+                        Rebuilt::Item(item) => {
+                            chunk_bytes += entry.length as usize;
+                            chunk.push(item);
+                        }
+                        Rebuilt::Unusable => unusable(entry.sort_key, report),
+                    }
                 }
             }
             let last = at + 1 == entries.len();
@@ -252,10 +257,6 @@ enum Rebuilt {
 fn is_document(entry: &PackEntry) -> bool {
     entry.kind == PackKind::Record
         && matches!(entry.id.split_once(':'), Some(("note" | "journal", _)))
-}
-
-fn item_type_of(item: &Json) -> &str {
-    item.get("type").and_then(Json::as_str).unwrap_or_default()
 }
 
 /// §8.4.2's **Rebuild**: `{...meta, id, type, blob}`, plus the entry's

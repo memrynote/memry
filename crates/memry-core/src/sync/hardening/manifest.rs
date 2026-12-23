@@ -276,6 +276,10 @@ impl ManifestCheck {
                 outcome.reuploaded.extend(created);
                 outcome.deleted_there = deleted;
             }
+            Err(
+                error @ (PullError::UnsupportedCryptoVersion { .. }
+                | PullError::InvalidCryptoVersion { .. }),
+            ) => return Err(error),
             Err(error) => eprintln!(
                 "memry-core: asking the server about {} record(s) its manifest lacks failed \
                  ({error}); none is re-uploaded until the next check",

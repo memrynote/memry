@@ -445,6 +445,13 @@ pub enum SyncError {
     /// refused and does not retry them.
     #[error("the attachment bytes failed their integrity check: {what}")]
     AttachmentCorrupt { what: String },
+
+    /// A pulled record envelope declared a `cryptoVersion` newer than this
+    /// build supports (chapter 00 §0.2.1). Rejected before signature
+    /// verification; the pull cursor holds so the record is never skipped and
+    /// never silently verified as v1.
+    #[error("crypto version {version} is not supported; please update the app")]
+    UnsupportedCryptoVersion { version: u64 },
 }
 
 impl SyncError {

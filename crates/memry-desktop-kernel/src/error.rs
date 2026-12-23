@@ -149,6 +149,9 @@ impl CoreError for SyncError {
             Self::UnknownNote { .. } => (FailureKind::NotFound, "unknown_note"),
             Self::AttachmentUnverified { .. } => (FailureKind::Sync, "attachment_unverified"),
             Self::AttachmentCorrupt { .. } => (FailureKind::Sync, "attachment_corrupt"),
+            Self::UnsupportedCryptoVersion { .. } => {
+                (FailureKind::Sync, "unsupported_crypto_version")
+            }
         }
     }
 }
@@ -302,6 +305,10 @@ mod tests {
             .kind_and_code()
             .0,
             FailureKind::Sync
+        );
+        assert_eq!(
+            SyncError::UnsupportedCryptoVersion { version: 2 }.kind_and_code(),
+            (FailureKind::Sync, "unsupported_crypto_version")
         );
     }
 

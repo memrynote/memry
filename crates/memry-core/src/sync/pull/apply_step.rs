@@ -118,9 +118,19 @@ impl PullLoop {
     /// to the feed, as desktop's does (`corrupt-item-tracker.ts:291-297`):
     /// the entries stay, retried after the cooldown, and the outbox still
     /// pushes.
-    pub(super) async fn retry_refused(&self) {
-        if let Err(error) = self.refetch_refused().await {
-            eprintln!("memry-core: refetching refused records failed, they stay ledgered: {error}");
+    pub(super) async fn retry_refused(&self) -> Result<(), PullError> {
+        match self.refetch_refused().await {
+            Ok(()) => Ok(()),
+            Err(
+                error @ (PullError::UnsupportedCryptoVersion { .. }
+                | PullError::InvalidCryptoVersion { .. }),
+            ) => Err(error),
+            Err(error) => {
+                eprintln!(
+                    "memry-core: refetching refused records failed, they stay ledgered: {error}"
+                );
+                Ok(())
+            }
         }
     }
 
@@ -181,22 +191,33 @@ impl PullLoop {
                     .into_iter()
                     .filter(|item| requested.contains(&(field(item, "type"), field(item, "id"))))
                     .collect();
-                for (item, decoded) in self.decode_batch(asked).await? {
+                let batch = self.decode_batch(asked).await?;
+                for (_, decoded) in &batch {
+                    if let Err(crate::sync::pull_decode::DecodeError::CryptoVersion(error)) =
+                        decoded
+                    {
+                        return Err(error.clone().into());
+                    }
+                }
+                for (item, decoded) in batch {
                     let key = (field(&item, "type"), field(&item, "id"));
                     match decoded {
                         Ok(decoded) => pending.push(decoded),
-                        // A bad signature counts toward the quarantine
-                        // whichever ledger asked for the item.
-                        Err(failure)
+                        Err(error) => {
+                            let failure = error.into_corrupt()?;
+                            // A bad signature counts toward the quarantine
+                            // whichever ledger asked for the item.
                             if corrupt.contains(&key)
-                                || (self.hardened && failure.signature_invalid) =>
-                        {
-                            marked.extend(self.record_corrupt(&item, &failure).await?);
+                                || (self.hardened && failure.signature_invalid)
+                            {
+                                marked.extend(self.record_corrupt(&item, &failure).await?);
+                            } else {
+                                eprintln!(
+                                    "memry-core: refused {} {} still does not decode: {}",
+                                    key.0, key.1, failure.reason
+                                );
+                            }
                         }
-                        Err(failure) => eprintln!(
-                            "memry-core: refused {} {} still does not decode: {}",
-                            key.0, key.1, failure.reason
-                        ),
                     }
                     answered.insert(key);
                 }
