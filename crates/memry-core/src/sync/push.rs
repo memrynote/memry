@@ -272,6 +272,9 @@ impl PushCoordinator {
 
     /// The wave; with `bodies`, its CRDT batches alone ([`Self::drain_bodies`]).
     async fn wave(&self, bodies: bool) -> Result<PushReport, PushError> {
+        self.db
+            .call(|conn| outbox::drop_orphaned_body_updates(conn))
+            .await?;
         let mut report = PushReport::default();
         // Documents whose batch was deferred in this wave: one try per wave.
         let mut deferred_docs: Vec<String> = Vec::new();
@@ -288,8 +291,14 @@ impl PushCoordinator {
             }
             report.iterations += 1;
             match batch {
-                Batch::Crdt { doc_id, rows, .. } => {
-                    if self.push_crdt(&doc_id, rows, bodies, &mut report).await?
+                Batch::Crdt {
+                    item_type,
+                    doc_id,
+                    rows,
+                } => {
+                    if self
+                        .push_crdt(&item_type, &doc_id, rows, bodies, &mut report)
+                        .await?
                         == BatchEnd::Deferred
                     {
                         deferred_docs.push(doc_id);

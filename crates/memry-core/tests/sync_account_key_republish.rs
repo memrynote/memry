@@ -273,6 +273,40 @@ async fn note_and_journal_updates_push_snapshots_only_while_republish_is_pending
     );
 }
 
+/// Finding 1 defense-in-depth: a stale `SnapshotFallbackOutcome::Purged` on a
+/// live note must NOT clear `body_republish` or push the record without its body.
+#[tokio::test]
+async fn stale_purged_snapshot_outcome_for_live_note_defers_republish_without_pushing_record() {
+    let db = scratch_db();
+    seed_item(
+        &db,
+        "note",
+        "n1",
+        json!({"title": "Revived", "fileType": "markdown", "clock": {"device-a": 2}}),
+        None,
+    );
+    enqueue_change(&db, Change::upsert("note", "n1"));
+    db.call_blocking(|conn| body_republish::mark_doc(conn, "n1"))
+        .expect("mark doc");
+
+    let snaps = RecordingSnapshots::new(SnapshotFallbackOutcome::Purged);
+    // Empty transport: pushing the record to /sync/push without its body panics.
+    let transport = FakeTransport::new(vec![]);
+    let report = push_coordinator(&db, transport.clone(), snaps.clone())
+        .drain_wave()
+        .await
+        .expect("wave");
+
+    assert_eq!(snaps.calls(), vec!["n1"]);
+    assert_eq!(transport.calls_to("/sync/push").len(), 0);
+    assert_eq!((report.accepted, report.rejected), (0, 1));
+    assert!(
+        db.call_blocking(|conn| body_republish::is_doc_pending(conn, "n1"))
+            .unwrap(),
+        "republish mark stays armed until the live body actually pushes"
+    );
+}
+
 #[tokio::test]
 async fn manifest_check_skips_in_session_throttle_while_republish_is_pending() {
     let db = scratch_db();

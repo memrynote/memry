@@ -1878,3 +1878,88 @@ async fn a_user_delete_during_the_body_fetch_builds_no_day() {
     })
     .unwrap();
 }
+
+/// N3 (case 2): `journal_day_merge::forget` (reached via both `Forget` and
+/// `settle`) drops queued CRDT body updates for the foreign journal id alongside
+/// purging its update log, so purged foreign rows never remain in `outbox`.
+#[tokio::test]
+async fn forgetting_a_foreign_journal_drops_its_queued_crdt_body_updates() {
+    use memry_core::sync::outbox::{self, Change};
+
+    // Case A: Forget (empty foreign journal with no body/tags).
+    let db = scratch_db("forget-drops-crdt");
+    db.call_blocking(|conn| {
+        journal::open_day(conn, DATE, "device-a", 1)?;
+        let foreign = record(FOREIGN, &journal_payload(json!({"device-b": 1})));
+        assert_eq!(
+            apply_inbound_on(conn, &foreign, 1, Some("device-a"))?,
+            ApplyOutcome::Skipped
+        );
+        outbox::commit(
+            conn,
+            &Change::crdt_update("journal", FOREIGN, text_update(4, "stale")),
+            2,
+            |_| Ok(()),
+        )?;
+        Ok(())
+    })
+    .unwrap();
+    let report = journal_day_merge::drain(&db, &bodies_for(&db, &[None]), "device-a")
+        .await
+        .unwrap();
+    assert_eq!(report.settled, vec![FOREIGN.to_owned()]);
+    db.call_blocking(|conn| {
+        let foreign_crdt: Vec<_> = outbox(conn)
+            .into_iter()
+            .filter(|(id, op, _)| id == FOREIGN && op == outbox::OP_CRDT_UPDATE)
+            .collect();
+        assert!(
+            foreign_crdt.is_empty(),
+            "Forget must drop queued CRDT updates for foreign id: {foreign_crdt:?}"
+        );
+        Ok(())
+    })
+    .unwrap();
+
+    // Case B: settle (foreign holder with local body folded into canonical day).
+    let db = scratch_db("settle-drops-crdt");
+    db.call_blocking(|conn| {
+        let foreign = record(FOREIGN, &journal_payload(json!({"device-b": 1})));
+        assert_eq!(
+            apply_inbound_on(conn, &foreign, 1, Some("device-a"))?,
+            ApplyOutcome::Skipped
+        );
+        let update = text_update(5, "local edit on foreign");
+        outbox::commit(
+            conn,
+            &Change::crdt_update("journal", FOREIGN, update.clone()),
+            2,
+            |tx| {
+                update_log::append_local_update_in(tx, FOREIGN, &update, 2).map_err(|e| {
+                    StorageError::Failed {
+                        what: e.to_string(),
+                    }
+                })
+            },
+        )?;
+        Ok(())
+    })
+    .unwrap();
+    let report = journal_day_merge::drain(&db, &bodies_for(&db, &[None]), "device-a")
+        .await
+        .unwrap();
+    assert_eq!(report.settled, vec![FOREIGN.to_owned()]);
+    db.call_blocking(|conn| {
+        assert_eq!(text_of(conn, CANONICAL), "local edit on foreign");
+        let foreign_crdt: Vec<_> = outbox(conn)
+            .into_iter()
+            .filter(|(id, op, _)| id == FOREIGN && op == outbox::OP_CRDT_UPDATE)
+            .collect();
+        assert!(
+            foreign_crdt.is_empty(),
+            "settle/forget must drop queued CRDT updates for foreign id: {foreign_crdt:?}"
+        );
+        Ok(())
+    })
+    .unwrap();
+}

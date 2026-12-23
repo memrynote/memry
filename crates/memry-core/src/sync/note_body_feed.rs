@@ -44,6 +44,7 @@ use super::body_pull::{CrdtCipher, PackedUpdate, crdt_cursor_scope};
 use super::crdt_wire::read_update_page;
 use super::crypto_batch::off_runtime;
 use super::first_sync_store::{read_meta, write_meta};
+use super::outbox;
 use super::store::{self, RECORD_CURSOR_SCOPE};
 
 /// The feed-only token a client adds to `X-Memry-Sync-Types` (§5.3).
@@ -445,6 +446,7 @@ pub(super) fn land_and_advance(
                 }
             }
         }
+        outbox::release_parked(&txn, &doc_id, None)?;
         if !advanced.contains(&doc_id) {
             advanced.push(doc_id);
         }

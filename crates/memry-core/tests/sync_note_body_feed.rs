@@ -1064,3 +1064,82 @@ fn typed_delete(id: &str, item_type: &str) -> Json {
         "blob": {"encryptedKey": "AAAA", "keyNonce": "AAAA", "encryptedData": "AAAA", "dataNonce": "AAAA"},
     })
 }
+
+/// S5: landing a feed update or snapshot releases a parked CRDT outbox row for
+/// that document so the next push wave can retry it immediately.
+#[tokio::test]
+async fn a_feed_update_or_snapshot_releases_a_parked_batch() {
+    use memry_core::sync::outbox::{self, Change};
+
+    let db = scratch_db("release-parked");
+    seed_cursor(&db, "10");
+    hold(&db, NOTE_A, "0");
+    hold(&db, NOTE_B, "0");
+    hold(&db, NOTE_C, "0");
+    for id in [NOTE_A, NOTE_B, NOTE_C] {
+        db.call_blocking(move |conn| {
+            outbox::commit(
+                conn,
+                &Change::crdt_update("note", id, vec![7u8; 32]),
+                1,
+                |_| Ok::<(), StorageError>(()),
+            )?;
+            conn.execute(
+                "UPDATE outbox SET next_attempt_at = ?1 WHERE item_id = ?2",
+                rusqlite::params![outbox::PARKED_UNTIL_EDIT, id],
+            )
+            .map_err(failed)?;
+            Ok(())
+        })
+        .expect("park");
+    }
+
+    let update = an_update("remote shrink update");
+    let snap = an_update("remote shrink snapshot");
+    pull(
+        &db,
+        vec![
+            response(
+                200,
+                &body_page(
+                    vec![
+                        update_entry(NOTE_A, 11, 1, Some(&update)),
+                        snapshot_entry(NOTE_B, 12, "rev-shrink"),
+                    ],
+                    &[],
+                    12,
+                ),
+            ),
+            response(
+                200,
+                &json!({
+                    "snapshot": data(&snap),
+                    "sequenceNum": 3,
+                    "revision": "rev-shrink",
+                    "signerDeviceId": "device-b",
+                })
+                .to_string(),
+            ),
+        ],
+    )
+    .await;
+
+    let next_for = |id: &'static str| -> Option<i64> {
+        db.call_blocking(move |conn| {
+            conn.query_row(
+                "SELECT next_attempt_at FROM outbox WHERE item_id = ?1",
+                [id],
+                |row| row.get(0),
+            )
+            .map_err(failed)
+        })
+        .expect("next_attempt_at")
+    };
+    assert_eq!(next_for(NOTE_A), None, "feed update released NOTE_A");
+    assert_eq!(next_for(NOTE_B), None, "feed snapshot released NOTE_B");
+    assert_eq!(
+        next_for(NOTE_C),
+        Some(outbox::PARKED_UNTIL_EDIT),
+        "untouched doc stays parked"
+    );
+}

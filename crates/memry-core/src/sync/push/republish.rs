@@ -186,6 +186,31 @@ impl PushCoordinator {
                     .await?;
                 Ok(DocDecision::Proceed)
             }
+            SnapshotFallbackOutcome::Purged => {
+                let purged = self
+                    .db
+                    .call(move |conn| {
+                        let tx = nested_tx::begin(conn).map_err(storage_failed)?;
+                        let gone = outbox::is_document_purged(&tx, &doc)?;
+                        if gone {
+                            body_republish::clear_doc(&tx, &doc)?;
+                        }
+                        tx.commit().map_err(storage_failed)?;
+                        Ok(gone)
+                    })
+                    .await?;
+                if purged {
+                    Ok(DocDecision::Proceed)
+                } else {
+                    let now = now_ms();
+                    let until =
+                        retry_at(now, attempts).min(now.saturating_add(DEFERRED_BACKOFF_MAX_MS));
+                    Ok(DocDecision::Defer {
+                        reason: "stale pull purge after document revive".to_owned(),
+                        until,
+                    })
+                }
+            }
             SnapshotFallbackOutcome::Transient(reason) => {
                 let now = now_ms();
                 let until = retry_at(now, attempts).min(now + DEFERRED_BACKOFF_MAX_MS);

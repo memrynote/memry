@@ -474,3 +474,78 @@ fn turning_it_on_keeps_a_queued_delete() {
     assert_eq!(change, LocalOnlyChange::Enabled { dropped: 0 });
     assert_eq!(ops(&db), ["delete"], "a tombstone is not content");
 }
+
+/// S5: turning local-only off releases any parked CRDT row immediately (for
+/// both empty and non-empty bodies), without a 60 s throttle.
+#[test]
+fn turning_local_only_off_releases_a_parked_crdt_row_for_empty_and_non_empty_bodies() {
+    use memry_core::sync::outbox;
+
+    let db = open("release-parked-on-off");
+    create_note(&db, "n-empty");
+    create_note(&db, "n-body");
+    type_line(&db, "n-body", "a", "hello");
+    clear_outbox(&db);
+    set(&db, "n-empty", true).expect("empty local-only on");
+    set(&db, "n-body", true).expect("body local-only on");
+
+    // Simulate a parked CRDT row that remained on a local-only note (e.g.
+    // from Refusal::LocalOnly or an import race).
+    for id in ["n-empty", "n-body"] {
+        run(&db, move |conn| {
+            conn.execute(
+                "INSERT INTO outbox (item_type, item_id, op, payload, enqueued_at, next_attempt_at)
+                 VALUES ('note', ?1, ?2, x'0102', ?3, ?4)",
+                rusqlite::params![id, outbox::OP_CRDT_UPDATE, NOW, outbox::PARKED_UNTIL_EDIT],
+            )
+            .map(drop)
+            .map_err(|e| StorageError::Failed {
+                what: e.to_string(),
+            })
+        });
+    }
+
+    assert_eq!(
+        set(&db, "n-empty", false).expect("empty off"),
+        LocalOnlyChange::Disabled {
+            body: BodyPush::Empty
+        }
+    );
+    assert_eq!(
+        set(&db, "n-body", false).expect("body off"),
+        LocalOnlyChange::Disabled {
+            body: BodyPush::Queued
+        }
+    );
+
+    let crdt_attempts: Vec<(String, Option<i64>)> = run(&db, |conn| {
+        let mut stmt = conn
+            .prepare(
+                "SELECT item_id, next_attempt_at FROM outbox WHERE op = ?1 ORDER BY item_id, id",
+            )
+            .map_err(|e| StorageError::Failed {
+                what: e.to_string(),
+            })?;
+        stmt.query_map([outbox::OP_CRDT_UPDATE], |row| {
+            Ok((row.get(0)?, row.get(1)?))
+        })
+        .and_then(Iterator::collect)
+        .map_err(|e| StorageError::Failed {
+            what: e.to_string(),
+        })
+    });
+    assert_eq!(
+        crdt_attempts,
+        vec![
+            ("n-body".to_owned(), None),
+            ("n-body".to_owned(), None),
+            ("n-empty".to_owned(), None),
+        ],
+        "every CRDT row is immediately claimable with no throttle"
+    );
+    let pending = run(&db, |conn| outbox::pending(conn, NOW + 2));
+    assert_eq!(
+        pending, 5,
+        "3 CRDT rows + 2 upserts all claimable immediately"
+    );
+}

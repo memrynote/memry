@@ -11,7 +11,7 @@ use crate::api::errors::StorageError;
 use crate::crdt::epoch::{self, Epoch, Epochs, HeldBody};
 use crate::crdt::update_log;
 use crate::storage::nested_tx;
-use crate::sync::store;
+use crate::sync::{outbox, store};
 
 use super::{BodyPull, BodyPullError, crdt_cursor_scope, now_ms};
 
@@ -79,6 +79,7 @@ impl BodyPull {
                         .map_err(crdt_failed)?;
                 }
                 store::write_cursor(&txn, &scope, Some(&last.to_string()), created_at)?;
+                outbox::release_parked(&txn, &doc, None)?;
                 txn.commit().map_err(sqlite_failed)?;
                 Ok(true)
             })
@@ -214,6 +215,7 @@ impl BodyPull {
                             .map_err(crdt_failed)?;
                     }
                     store::write_cursor(&txn, &scope, Some(&last.to_string()), now)?;
+                    outbox::release_parked(&txn, doc_id, None)?;
                     stored.push(updates.len());
                 }
                 txn.commit().map_err(sqlite_failed)?;
@@ -355,6 +357,7 @@ fn put_baseline(
         let scope = crdt_cursor_scope(body.doc_id());
         store::write_cursor(body.conn(), &scope, Some(&sequence_num.to_string()), now)?;
     }
+    outbox::release_parked(body.conn(), body.doc_id(), None)?;
     Ok(())
 }
 
