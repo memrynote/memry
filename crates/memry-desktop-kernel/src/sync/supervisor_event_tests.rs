@@ -4,7 +4,7 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
-use memry_core::api::errors::{ApiError, SyncError, TransportError};
+use memry_core::api::errors::{ApiError, CryptoError, SyncError, TransportError};
 use memry_core::sync::driver::progress::{InitialSyncPhase, InitialSyncProgress};
 use memry_core::sync::driver::{
     AppliedOutcome, AppliedRecord, CorruptItem, SecurityWarning, TooLargeToPush,
@@ -544,22 +544,20 @@ async fn a_first_sync_the_pause_cut_records_no_failure() {
     assert_ne!(status.status, SyncStatusValue::Error);
 }
 
-/// A first sync refused for an unsupported `cryptoVersion` runs no draining pass after it:
-/// draining would push before pulling and move the cursor past the incomplete first sync.
+/// A first sync refused for an unsupported or invalid `cryptoVersion` runs no draining pass.
 #[tokio::test(start_paused = true)]
-async fn an_unsupported_crypto_version_first_sync_runs_no_draining_pass() {
-    let rig = Rig::new();
-    let driver = &rig.backend.driver;
-    driver.fresh.store(true, Ordering::SeqCst);
-    *lock(&driver.first_sync_error) = Some(SyncError::UnsupportedCryptoVersion { version: 2 });
-    let supervisor = rig.start().await;
-    let status = supervisor.status();
-    assert_eq!(rig.passes(), 0);
-    assert_eq!(status.status, SyncStatusValue::Error);
-    assert_eq!(
-        status.error_category,
-        Some(SyncErrorCategory::VersionIncompatible)
-    );
+async fn a_crypto_version_refused_first_sync_runs_no_draining_pass() {
+    use SyncErrorCategory as Cat;
+    let v2 = SyncError::UnsupportedCryptoVersion { version: 2 };
+    let bad = SyncError::from(CryptoError::InvalidParameter { what: "v0".into() });
+    for (err, cat) in [(v2, Cat::VersionIncompatible), (bad, Cat::CryptoFailure)] {
+        let rig = Rig::new();
+        rig.backend.driver.fresh.store(true, Ordering::SeqCst);
+        *lock(&rig.backend.driver.first_sync_error) = Some(err);
+        let status = rig.start().await.status();
+        assert_eq!((rig.passes(), status.status), (0, SyncStatusValue::Error));
+        assert_eq!(status.error_category, Some(cat));
+    }
 }
 
 /// The first sync's answer carries every catch-up pass's pushed rows and push time, so

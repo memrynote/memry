@@ -9,6 +9,7 @@ use std::sync::{Arc, Mutex};
 use crate::driver_fakes::Desktop;
 use crate::http_fakes::{FakeTransport, bytes_response, response};
 use memry_core::api::errors::{ApiError, CryptoError, SyncError};
+use memry_core::crdt::{BODY_FRAGMENT, update_log};
 use memry_core::crypto::{keys, sodium};
 use memry_core::protocol::envelope::{
     self, EnvelopeError, RecordEnvelope, RecordMaterial, RecordRequest, SyncOperation,
@@ -22,6 +23,7 @@ use memry_core::sync::engine::{PushWave, SyncEngine};
 use memry_core::sync::first_sync::{FirstSync, FirstSyncError, META_FIRST_SYNC_COMPLETED};
 use memry_core::sync::first_sync_store::read_meta;
 use memry_core::sync::hardening::manifest::ManifestCheck;
+use memry_core::sync::outbox::{self, Change};
 use memry_core::sync::pack_bootstrap::{
     META_RECORD_PACKS_DONE, PackBootstrap, RECORD_CHUNK_ENTRIES,
 };
@@ -30,6 +32,7 @@ use memry_core::sync::state::{PassTrigger, SyncState};
 use memry_core::sync::store::{self, RECORD_CURSOR_SCOPE};
 use serde_json::{Value as Json, json};
 use sha2::{Digest as _, Sha256};
+use yrs::{ReadTxn as _, StateVector, Transact as _, XmlFragment as _, XmlTextPrelim};
 
 fn scratch_db(label: &str) -> Db {
     let dir = tempfile::Builder::new()
@@ -944,6 +947,33 @@ async fn multi_chunk_record_pack_rejects_v2_in_chunk_2_without_partial_chunk_1_w
 #[tokio::test]
 async fn sync_driver_surfaces_crypto_version_2_discovered_by_manifest_check_without_throttling() {
     let desktop = Desktop::open(&["note"], |_| Ok(())).await;
+    // Queue a local body edit so `engine.run_pass` pushes its CRDT update and
+    // requests a snapshot before `check_manifest` discovers `manifest-v2`.
+    let doc = yrs::Doc::with_client_id(1);
+    let fragment = doc.get_or_insert_xml_fragment(BODY_FRAGMENT);
+    fragment.push_back(&mut doc.transact_mut(), XmlTextPrelim::new("local edit"));
+    let update = doc
+        .transact()
+        .encode_state_as_update_v1(&StateVector::default());
+    desktop
+        .db
+        .call_blocking(move |conn| {
+            outbox::commit(
+                conn,
+                &Change::crdt_update("note", "local-doc", update.clone()),
+                1,
+                |tx| {
+                    update_log::append_local_update_in(tx, "local-doc", &update, 1).map_err(|e| {
+                        memry_core::api::errors::StorageError::Failed {
+                            what: e.to_string(),
+                        }
+                    })
+                },
+            )?;
+            Ok(())
+        })
+        .expect("queue local body edit");
+
     desktop.server.put_with_crypto_version(
         "note",
         "manifest-v2",
@@ -952,7 +982,8 @@ async fn sync_driver_surfaces_crypto_version_2_discovered_by_manifest_check_with
     );
 
     // Pass 1: feed page is empty, manifest check discovers `manifest-v2` as
-    // server-only and pulls it by id -> must fail visibly with UnsupportedCryptoVersion.
+    // server-only and pulls it by id -> must fail visibly with UnsupportedCryptoVersion
+    // AND close the snapshot gate so no CRDT snapshot pushes after the failed pass.
     let pass1 = desktop
         .driver
         .run_pass(PassTrigger::Explicit)
@@ -962,6 +993,27 @@ async fn sync_driver_surfaces_crypto_version_2_discovered_by_manifest_check_with
     assert_eq!(
         pass1.pull_error,
         Some(SyncError::UnsupportedCryptoVersion { version: 2 })
+    );
+
+    let later = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .expect("clock")
+        .as_millis() as i64
+        + 300_000;
+    assert!(desktop.driver.snapshots_due(later));
+    let round = desktop.driver.push_due_snapshots(later).await;
+    assert_eq!(
+        (round.pushed, round.requeued, round.dropped),
+        (0, 1, 0),
+        "snapshot gate must stay closed after check_manifest failed with UnsupportedCryptoVersion"
+    );
+    assert!(
+        !desktop
+            .server
+            .urls()
+            .iter()
+            .any(|url| url.contains("/sync/crdt/snapshot")),
+        "no snapshot HTTP request may leave after check_manifest failed"
     );
 
     // Pass 2 immediately after: the 30-minute manifest throttle must NOT hide

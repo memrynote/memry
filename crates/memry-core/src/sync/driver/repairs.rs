@@ -2,7 +2,7 @@
 //! run, under the pass gate.
 
 use super::SyncDriver;
-use crate::sync::engine::PassReport;
+use crate::sync::engine::{PassReport, PullSink};
 use crate::sync::hardening::body_republish;
 use crate::sync::pull::PullError;
 use crate::sync::state::SyncState;
@@ -11,7 +11,8 @@ impl SyncDriver {
     /// The manifest check, after a pass whose pull delivered and reached the
     /// head of the feed (`reuploadLocalOnly`), under the pass gate. Transient
     /// failures are logged and retried at the next due pass; a hard
-    /// `cryptoVersion` refusal (chapter 00 §0.2.1) fails the pass visibly.
+    /// `cryptoVersion` refusal (chapter 00 §0.2.1) fails the pass visibly and
+    /// closes the snapshot gate.
     pub(super) async fn check_manifest(&self, pass: &mut PassReport) {
         let pull = &pass.pull;
         if pass.pull_error.is_some() || pull.pages == 0 || pull.refused || pull.has_more {
@@ -45,6 +46,7 @@ impl SyncDriver {
             ) => {
                 pass.pull_error = Some(error.into());
                 pass.final_state = SyncState::Failed;
+                self.snapshots.pulled(&pass.pull, true);
             }
             Err(error) => eprintln!("memry-core: the manifest check failed: {error}"),
         }
