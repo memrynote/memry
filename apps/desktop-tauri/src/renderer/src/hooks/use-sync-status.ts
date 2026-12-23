@@ -134,6 +134,8 @@ export function useSyncStatus(): SyncStatusResult {
   const { state, triggerSync, pause, resume, clearError } = useSync()
   const encryptionState: EncryptionState =
     auth?.state.status === 'authenticated' ? auth.state.encryptionState : 'not-required'
+  const isFreeAccount =
+    auth?.state.status === 'authenticated' && auth.state.encryptionState === 'not-required'
   const encryptionAction = pendingEncryptionAction(encryptionState)
   const {
     status,
@@ -169,6 +171,13 @@ export function useSyncStatus(): SyncStatusResult {
         dotColor: 'bg-amber-500',
         IconComponent: Lock,
         isAnimating: false
+      }
+    }
+
+    if (isFreeAccount) {
+      return {
+        ...STATUS_MAP.local_only,
+        label: t(STATUS_MAP.local_only.labelKey)
       }
     }
 
@@ -216,7 +225,7 @@ export function useSyncStatus(): SyncStatusResult {
       ...nextDisplay,
       label: t(nextDisplay.labelKey)
     }
-  }, [encryptionAction, status, pendingCount, syncActivity, deviceKeysMissing, t])
+  }, [encryptionAction, isFreeAccount, status, pendingCount, syncActivity, deviceKeysMissing, t])
 
   const lastSyncLabel = useMemo(
     () =>

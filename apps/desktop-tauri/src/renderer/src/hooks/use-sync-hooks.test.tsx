@@ -143,7 +143,15 @@ describe('sync hooks', () => {
     expect(result.current.label).toBe('account.sync.statuses.unlockRequired')
     expect(result.current.dotColor).toBe('bg-amber-500')
 
+    mocks.authState.encryptionState = 'not-required'
+    mocks.syncState.status = 'idle'
+    mocks.syncState.pendingCount = 20
+    rerender()
+    expect(result.current.label).toBe('account.sync.statuses.localOnly')
+    expect(result.current.dotColor).toBe('bg-gray-400')
+
     mocks.authState.encryptionState = 'ready'
+    mocks.syncState.pendingCount = 0
     mocks.syncState.status = 'unknown-status'
     mocks.syncState.error = 'sync failed'
     rerender()

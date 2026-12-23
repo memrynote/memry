@@ -271,4 +271,14 @@ describe('SyncStatus encryption setup states', () => {
     await user.click(screen.getByRole('button', { name: 'encryptionSetup.popover.unlockAction' }))
     expect(auth.openEncryptionPrompt).toHaveBeenCalledTimes(1)
   })
+
+  it('shows unpaid upsell instead of vault binding panel for free accounts', async () => {
+    auth.state.encryptionState = 'not-required'
+    sync.vaultBinding = { status: 'needs-decision', accountVaultCount: 0, mergeTarget: null }
+    status.overrides = { status: 'idle', label: 'account.sync.statuses.localOnly' }
+    await openPopover()
+
+    expect(screen.getByText('account.sync.upsell.description')).toBeInTheDocument()
+    expect(screen.queryByText('vault.binding.status.needsDecision')).not.toBeInTheDocument()
+  })
 })

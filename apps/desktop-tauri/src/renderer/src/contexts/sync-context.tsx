@@ -762,7 +762,12 @@ export function SyncProvider({ children }: SyncProviderProps): React.JSX.Element
       <SessionExpiredDialog open={reauthRequired} onSignIn={handleSessionEndedSignIn} />
       <VaultBindingDialog
         state={
-          vaultBinding.status === 'needs-decision' && !bindingPromptDismissed ? vaultBinding : null
+          authState.encryptionState === 'ready' &&
+          !authState.encryptionPromptOpen &&
+          vaultBinding.status === 'needs-decision' &&
+          !bindingPromptDismissed
+            ? vaultBinding
+            : null
         }
         onChoose={resolveVaultBinding}
         onDismiss={() => setBindingPromptDismissed(true)}

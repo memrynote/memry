@@ -215,8 +215,9 @@ export function SyncStatus({ onOpenSettings, iconOnly }: SyncStatusProps): React
   const isOffline = status === 'offline'
   // No plan, no sync runtime — nothing here is retryable and nothing failed.
   // The popover sells the upgrade instead of showing a dead Retry (#2201).
-  const isLocalOnly = status === 'local_only'
-  const heldBinding = useHeldVaultBinding()
+  const isLocalOnly = status === 'local_only' || authState.encryptionState === 'not-required'
+  const rawHeldBinding = useHeldVaultBinding()
+  const heldBinding = authState.encryptionState === 'ready' ? rawHeldBinding : null
   const glyph = dockGlyph(
     status,
     hasIssues,

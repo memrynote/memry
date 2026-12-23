@@ -290,6 +290,25 @@ describe('SyncProvider', () => {
       expect(screen.getByRole('button', { name: 'Merge into “Main”' })).toBeTruthy()
     })
 
+    it('#then suppresses the vault binding prompt on free and unconfigured accounts', async () => {
+      mockAccount.getVaultBinding.mockResolvedValue(needsDecision)
+      for (const encryptionState of ['not-required', 'setup-needed', 'unlock-needed'] as const) {
+        vi.mocked(useAuth).mockReturnValue({
+          state: {
+            status: 'authenticated',
+            encryptionState,
+            encryptionPromptOpen: false
+          },
+          logout: logoutMock,
+          openEncryptionPrompt: openEncryptionPromptMock
+        } as never)
+        const { result, unmount } = renderHook(() => useSync(), { wrapper })
+        await vi.waitFor(() => expect(result.current.vaultBinding).toEqual(needsDecision))
+        expect(screen.queryByText('Sync this vault to your account?')).toBeNull()
+        unmount()
+      }
+    })
+
     it('#then asks when main decided after the first read but before the listener went live', async () => {
       mockAccount.getVaultBinding
         .mockResolvedValueOnce({ status: 'bound' })
