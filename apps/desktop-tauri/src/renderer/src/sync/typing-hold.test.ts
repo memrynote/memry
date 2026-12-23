@@ -271,4 +271,41 @@ describe('TypingHold compositions', () => {
     ])
     expect(logError).toHaveBeenCalledTimes(2)
   })
+
+  it('tracks active composer ownership so another owner cannot end or steal an active composition', () => {
+    const hold = new TypingHold()
+    const paneA = Symbol('paneA')
+    const paneB = Symbol('paneB')
+    const settled = vi.fn()
+    hold.onCompositionSettled(settled)
+
+    hold.compositionStarted(paneA)
+    expect(hold.isActiveComposer(paneA)).toBe(true)
+    expect(hold.isActiveComposer(paneB)).toBe(false)
+    expect(hold.canEndComposition(paneB)).toBe(false)
+
+    // Non-owner end is ignored.
+    hold.compositionEnded(false, paneB)
+    expect(hold.composing).toBe(true)
+    expect(settled).not.toHaveBeenCalled()
+
+    // Handoff inside 50 ms settle window transfers ownership to paneB.
+    hold.compositionEnded(true, paneA)
+    vi.advanceTimersByTime(20)
+    hold.compositionStarted(paneB)
+    expect(hold.isActiveComposer(paneA)).toBe(false)
+    expect(hold.isActiveComposer(paneB)).toBe(true)
+
+    // Stale paneA unmount cannot end paneB's composition.
+    hold.compositionEnded(false, paneA)
+    expect(hold.composing).toBe(true)
+    expect(settled).not.toHaveBeenCalled()
+
+    // paneB settles and clears active owner.
+    hold.compositionEnded(true, paneB)
+    vi.advanceTimersByTime(50)
+    expect(settled).toHaveBeenCalledTimes(1)
+    expect(hold.composing).toBe(false)
+    expect(hold.isActiveComposer(paneB)).toBe(false)
+  })
 })

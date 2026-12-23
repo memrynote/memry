@@ -16,11 +16,11 @@
  * @module note/content-area/typing-hold-plugin
  */
 
-import type { Node } from '@tiptap/pm/model'
+import { Fragment, type Node } from '@tiptap/pm/model'
 import { Plugin, PluginKey } from '@tiptap/pm/state'
 import { Transform } from '@tiptap/pm/transform'
 import type { EditorView } from '@tiptap/pm/view'
-import { ySyncPluginKey, yUndoPluginKey } from 'y-prosemirror'
+import { initProseMirrorDoc, ySyncPluginKey, yUndoPluginKey } from 'y-prosemirror'
 import type * as Y from 'yjs'
 import type { TypingHold } from '@/sync/typing-hold'
 import { createLogger } from '@/lib/logger'
@@ -29,16 +29,27 @@ import { RefusedTyping } from './refused-typing'
 
 const log = createLogger('TypingHold')
 
-interface PendingComposition {
-  currentDoc: Node
+/**
+ * Pre-composition base document shared across every pane attached to one `TypingHold` during an
+ * unbroken composition batch (including back-to-back handoffs inside the 50 ms settle window).
+ */
+const batchBases = new WeakMap<TypingHold, Node>()
+
+interface BlockDiffEntry {
+  blockId: string | null
   transform: Transform
-  composingBlockId: string | null
+}
+
+interface PendingComposition {
+  base: Node
+  currentDoc: Node
+  entries: readonly BlockDiffEntry[]
 }
 
 export function createTypingHoldPlugin(hold: TypingHold): Plugin {
+  const owner = Symbol('typingHoldComposer')
   let view: EditorView | null = null
   let views = 0
-  let compositionBase: Node | null = null
   let pendingComposition: PendingComposition | null = null
   const refused = new RefusedTyping()
   return new Plugin({
@@ -52,31 +63,22 @@ export function createTypingHoldPlugin(hold: TypingHold): Plugin {
       const fragment: Y.XmlFragment | undefined = ySyncPluginKey.getState(editorView.state)?.type
       const restoreUndo = undoManager && holdUndo(undoManager, hold)
       const stopBeforeFeed = hold.onBeforeFeed(() => {
-        if (compositionBase === null || view === null) return
-        pendingComposition = captureCompositionDiff(
-          compositionBase,
-          view.state.doc,
-          view.state.selection.head
-        )
-        compositionBase = null
+        if (!hold.isActiveComposer(owner) || view === null) return
+        const base = batchBases.get(hold)
+        if (base === undefined) return
+        pendingComposition = captureCompositionDiff(base, view.state.doc, view.state.selection.head)
+        batchBases.delete(hold)
       })
       const stopAfterFeed = hold.onAfterFeed((external) => {
         const pending = pendingComposition
         pendingComposition = null
         if (pending === null || view === null || view.isDestroyed) return
-        if (view.state.doc === pending.currentDoc) return
-        const blockGone =
-          pending.composingBlockId !== null
-            ? !hasBlockContainerId(view.state.doc, pending.composingBlockId)
-            : external
-        if (!blockGone) return
-        const rescue = new RefusedTyping()
-        rescue.add(pending.transform)
-        const replay = rescue.replay(view.state)
+        const rescue = buildRescueTyping(pending, view.state.doc, external)
+        const replay = rescue?.replay(view.state)
         if (replay) view.dispatch(replay)
       })
       const stopAfterSettled = hold.onAfterCompositionSettled(() => {
-        if (!hold.composing) compositionBase = null
+        if (!hold.composing) batchBases.delete(hold)
       })
       const stopReplay = hold.onRelease(() => {
         const replay = view && refused.replay(view.state)
@@ -84,17 +86,67 @@ export function createTypingHoldPlugin(hold: TypingHold): Plugin {
       })
       return {
         destroy() {
-          const shouldEnd = view?.composing === true || (compositionBase !== null && hold.composing)
+          const currentView = view
+          const isComposingNow = currentView?.composing === true
+          const ownsComposition = hold.isActiveComposer(owner)
+          const shouldEnd =
+            (ownsComposition && hold.composing) || (isComposingNow && hold.canEndComposition(owner))
+          let pendingOnDestroy: PendingComposition | null = null
+          if (shouldEnd) {
+            const base = batchBases.get(hold)
+            if (!isComposingNow && base !== undefined && currentView !== null) {
+              pendingOnDestroy = captureCompositionDiff(
+                base,
+                currentView.state.doc,
+                currentView.state.selection.head
+              )
+            }
+            batchBases.delete(hold)
+          }
           view = null
-          compositionBase = null
           pendingComposition = null
           restoreUndo?.()
           stopBeforeFeed()
           stopAfterFeed()
           stopAfterSettled()
           stopReplay()
-          // An editor that goes mid-composition must not leave the hold waiting for its end.
-          if (shouldEnd) hold.compositionEnded(false)
+          // An editor that goes mid-composition or inside its settle window must not leave the
+          // hold waiting, and must rescue committed text or refused typing if ending composition
+          // synchronously drains a deferred outside edit or release.
+          if (shouldEnd) {
+            if (fragment && (pendingOnDestroy !== null || refused.size > 0)) {
+              const stopTempAfterFeed = hold.onAfterFeed((external) => {
+                const pending = pendingOnDestroy
+                pendingOnDestroy = null
+                if (pending === null) return
+                try {
+                  const { doc } = initProseMirrorDoc(fragment, pending.base.type.schema)
+                  buildRescueTyping(pending, doc, external)?.writeTo(fragment)
+                } catch (error) {
+                  log.error('Committed composition text did not go in after its editor', { error })
+                }
+              })
+              const stopTempRelease = hold.onRelease(() => {
+                if (refused.size === 0) return
+                try {
+                  refused.writeTo(fragment)
+                } catch (error) {
+                  log.error('Typing held for an outside edit did not go in after its editor', {
+                    dropped: refused.clear(),
+                    error
+                  })
+                }
+              })
+              try {
+                hold.compositionEnded(false, owner)
+              } finally {
+                stopTempAfterFeed()
+                stopTempRelease()
+              }
+            } else {
+              hold.compositionEnded(false, owner)
+            }
+          }
           // A reconfigured state makes the plugin's view again at once, and that one replays the
           // queue. No new view means the plugin went: the editor closed, or it stays without it.
           // The queue then goes into the document when the hold ends, which the note's binding
@@ -161,12 +213,12 @@ export function createTypingHoldPlugin(hold: TypingHold): Plugin {
     props: {
       handleDOMEvents: {
         compositionstart: () => {
-          if (compositionBase === null && view !== null) compositionBase = view.state.doc
-          hold.compositionStarted()
+          if (!batchBases.has(hold) && view !== null) batchBases.set(hold, view.state.doc)
+          hold.compositionStarted(owner)
           return false
         },
         compositionend: () => {
-          hold.compositionEnded(true)
+          hold.compositionEnded(true, owner)
           return false
         }
       }
@@ -174,35 +226,309 @@ export function createTypingHoldPlugin(hold: TypingHold): Plugin {
   })
 }
 
+function buildRescueTyping(
+  pending: PendingComposition,
+  targetDoc: Node,
+  external: boolean
+): RefusedTyping | null {
+  if (targetDoc === pending.currentDoc || targetDoc.eq(pending.currentDoc)) return null
+  const rescue = new RefusedTyping()
+  for (const entry of pending.entries) {
+    const lost = entry.blockId !== null ? !hasBlockContainerId(targetDoc, entry.blockId) : external
+    if (lost) rescue.add(entry.transform)
+  }
+  return rescue.size > 0 ? rescue : null
+}
+
 function captureCompositionDiff(
   base: Node,
   currentDoc: Node,
   selectionHead: number
 ): PendingComposition | null {
-  const start = base.content.findDiffStart(currentDoc.content)
-  if (start === null) return null
-  const end = base.content.findDiffEnd(currentDoc.content)
-  if (end === null) return null
-  const overlap = Math.max(0, start - Math.min(end.a, end.b))
-  const transform = new Transform(base).replace(
-    start,
-    end.a + overlap,
-    currentDoc.slice(start, end.b + overlap)
+  // Two panes on the same Y.Doc own distinct ProseMirror Schema instances; normalize across panes
+  // so NodeType/MarkType checks and Transform steps match `currentDoc`'s schema.
+  const normalizedBase =
+    base.type.schema === currentDoc.type.schema
+      ? base
+      : currentDoc.type.schema.nodeFromJSON(base.toJSON())
+  if (normalizedBase === currentDoc || normalizedBase.eq(currentDoc)) return null
+  const entries: BlockDiffEntry[] = []
+  collectDiffEntries(
+    normalizedBase,
+    currentDoc,
+    0,
+    0,
+    normalizedBase,
+    currentDoc,
+    selectionHead,
+    entries
   )
+  if (entries.length === 0) return null
+  return { base: normalizedBase, currentDoc, entries }
+}
+
+function collectDiffEntries(
+  baseNode: Node,
+  currNode: Node,
+  baseContentStart: number,
+  currContentStart: number,
+  baseDoc: Node,
+  currDoc: Node,
+  selectionHead: number,
+  out: BlockDiffEntry[]
+): void {
+  if (baseNode === currNode || baseNode.eq(currNode)) return
+  if (hasBlockContainerChildren(baseNode) && hasBlockContainerChildren(currNode)) {
+    diffBlockContainerList(
+      baseNode,
+      currNode,
+      baseContentStart,
+      currContentStart,
+      baseDoc,
+      currDoc,
+      out
+    )
+    return
+  }
+  if (
+    baseNode.childCount === currNode.childCount &&
+    baseNode.childCount > 0 &&
+    hasNonTextblockContainer(baseNode) &&
+    childrenMatchMarkup(baseNode, currNode)
+  ) {
+    let basePos = baseContentStart
+    let currPos = currContentStart
+    for (let i = 0; i < baseNode.childCount; i++) {
+      const baseChild = baseNode.child(i)
+      const currChild = currNode.child(i)
+      if (!baseChild.eq(currChild)) {
+        collectDiffEntries(
+          baseChild,
+          currChild,
+          basePos + 1,
+          currPos + 1,
+          baseDoc,
+          currDoc,
+          selectionHead,
+          out
+        )
+      }
+      basePos += baseChild.nodeSize
+      currPos += currChild.nodeSize
+    }
+    return
+  }
+  const entry = diffFragmentRange(
+    baseNode.content,
+    currNode.content,
+    baseContentStart,
+    currContentStart,
+    baseDoc,
+    currDoc,
+    (fromA) =>
+      enclosingBlockContainerId(baseDoc, fromA) ?? enclosingBlockContainerId(currDoc, selectionHead)
+  )
+  if (entry) out.push(entry)
+}
+
+function diffBlockContainerList(
+  baseGroup: Node,
+  currGroup: Node,
+  baseStart: number,
+  currStart: number,
+  baseDoc: Node,
+  currDoc: Node,
+  out: BlockDiffEntry[]
+): void {
+  const baseOffsets = childOffsets(baseGroup, baseStart)
+  const currOffsets = childOffsets(currGroup, currStart)
+  const currIndexById = new Map<string, number>()
+  for (let j = 0; j < currGroup.childCount; j++) {
+    const id = blockContainerId(currGroup.child(j))
+    if (id !== null && !currIndexById.has(id)) currIndexById.set(id, j)
+  }
+  const matches: Array<[number, number]> = []
+  let lastJ = -1
+  for (let i = 0; i < baseGroup.childCount; i++) {
+    const id = blockContainerId(baseGroup.child(i))
+    if (id === null) continue
+    const j = currIndexById.get(id)
+    if (j !== undefined && j > lastJ) {
+      matches.push([i, j])
+      lastJ = j
+    }
+  }
+  matches.push([baseGroup.childCount, currGroup.childCount])
+  let prevI = 0
+  let prevJ = 0
+  for (const [i, j] of matches) {
+    if (prevI < i || prevJ < j) {
+      const anchorId =
+        (prevI < i ? blockContainerId(baseGroup.child(prevI)) : null) ??
+        (prevI > 0 ? blockContainerId(baseGroup.child(prevI - 1)) : null) ??
+        (i < baseGroup.childCount ? blockContainerId(baseGroup.child(i)) : null)
+      const transform = new Transform(baseDoc).replace(
+        baseOffsets[prevI],
+        baseOffsets[i],
+        currDoc.slice(currOffsets[prevJ], currOffsets[j])
+      )
+      if (transform.docChanged) out.push({ blockId: anchorId, transform })
+    }
+    if (i < baseGroup.childCount && j < currGroup.childCount) {
+      const baseBlock = baseGroup.child(i)
+      const currBlock = currGroup.child(j)
+      if (baseBlock !== currBlock && !baseBlock.eq(currBlock)) {
+        diffBlockContainer(
+          baseBlock,
+          currBlock,
+          baseOffsets[i],
+          currOffsets[j],
+          baseDoc,
+          currDoc,
+          out
+        )
+      }
+    }
+    prevI = i + 1
+    prevJ = j + 1
+  }
+}
+
+function diffBlockContainer(
+  baseBlock: Node,
+  currBlock: Node,
+  baseBlockPos: number,
+  currBlockPos: number,
+  baseDoc: Node,
+  currDoc: Node,
+  out: BlockDiffEntry[]
+): void {
+  const id = blockContainerId(baseBlock)
+  if (!sameNodeMarkup(baseBlock, currBlock)) {
+    const transform = new Transform(baseDoc).replace(
+      baseBlockPos,
+      baseBlockPos + baseBlock.nodeSize,
+      currDoc.slice(currBlockPos, currBlockPos + currBlock.nodeSize)
+    )
+    if (transform.docChanged) out.push({ blockId: id, transform })
+    return
+  }
+  const baseNested =
+    baseBlock.childCount >= 2 && baseBlock.lastChild?.type.name === 'blockGroup'
+      ? baseBlock.lastChild
+      : null
+  const currNested =
+    currBlock.childCount >= 2 && currBlock.lastChild?.type.name === 'blockGroup'
+      ? currBlock.lastChild
+      : null
+  if (baseNested !== null && currNested !== null && sameNodeMarkup(baseNested, currNested)) {
+    const basePrefix = Fragment.from(
+      Array.from({ length: baseBlock.childCount - 1 }, (_, k) => baseBlock.child(k))
+    )
+    const currPrefix = Fragment.from(
+      Array.from({ length: currBlock.childCount - 1 }, (_, k) => currBlock.child(k))
+    )
+    const entry = diffFragmentRange(
+      basePrefix,
+      currPrefix,
+      baseBlockPos + 1,
+      currBlockPos + 1,
+      baseDoc,
+      currDoc,
+      () => id
+    )
+    if (entry) out.push(entry)
+    if (baseNested !== currNested && !baseNested.eq(currNested)) {
+      diffBlockContainerList(
+        baseNested,
+        currNested,
+        baseBlockPos + 1 + basePrefix.size + 1,
+        currBlockPos + 1 + currPrefix.size + 1,
+        baseDoc,
+        currDoc,
+        out
+      )
+    }
+    return
+  }
+  const entry = diffFragmentRange(
+    baseBlock.content,
+    currBlock.content,
+    baseBlockPos + 1,
+    currBlockPos + 1,
+    baseDoc,
+    currDoc,
+    () => id
+  )
+  if (entry) out.push(entry)
+}
+
+function diffFragmentRange(
+  baseFrag: Fragment,
+  currFrag: Fragment,
+  baseStart: number,
+  currStart: number,
+  baseDoc: Node,
+  currDoc: Node,
+  blockIdFor: (fromA: number) => string | null
+): BlockDiffEntry | null {
+  const localStart = baseFrag.findDiffStart(currFrag)
+  if (localStart === null) return null
+  const localEnd = baseFrag.findDiffEnd(currFrag)
+  if (localEnd === null) return null
+  const overlap = Math.max(0, localStart - Math.min(localEnd.a, localEnd.b))
+  const fromA = baseStart + localStart
+  const toA = baseStart + localEnd.a + overlap
+  const fromB = currStart + localStart
+  const toB = currStart + localEnd.b + overlap
+  const transform = new Transform(baseDoc).replace(fromA, toA, currDoc.slice(fromB, toB))
   if (!transform.docChanged) return null
-  const composingBlockId =
-    enclosingBlockContainerId(base, start) ?? enclosingBlockContainerId(currentDoc, selectionHead)
-  return { currentDoc, transform, composingBlockId }
+  return { blockId: blockIdFor(fromA), transform }
+}
+
+function childOffsets(node: Node, start: number): number[] {
+  const pos = [start]
+  for (let i = 0; i < node.childCount; i++) pos.push(pos[pos.length - 1] + node.child(i).nodeSize)
+  return pos
+}
+
+function blockContainerId(node: Node): string | null {
+  if (node.type.name !== 'blockContainer') return null
+  const id = node.attrs.id
+  return typeof id === 'string' && id !== '' ? id : null
+}
+
+function hasBlockContainerChildren(node: Node): boolean {
+  for (let i = 0; i < node.childCount; i++) {
+    if (node.child(i).type.name === 'blockContainer') return true
+  }
+  return false
+}
+
+function hasNonTextblockContainer(node: Node): boolean {
+  for (let i = 0; i < node.childCount; i++) {
+    const child = node.child(i)
+    if (!child.isLeaf && !child.isTextblock) return true
+  }
+  return false
+}
+
+function childrenMatchMarkup(a: Node, b: Node): boolean {
+  for (let i = 0; i < a.childCount; i++) {
+    if (!sameNodeMarkup(a.child(i), b.child(i))) return false
+  }
+  return true
+}
+
+function sameNodeMarkup(a: Node, b: Node): boolean {
+  return a.hasMarkup(b.type, b.attrs, b.marks)
 }
 
 function enclosingBlockContainerId(doc: Node, pos: number): string | null {
   const $pos = doc.resolve(Math.min(pos, doc.content.size))
   for (let depth = $pos.depth; depth >= 0; depth--) {
-    const node = $pos.node(depth)
-    if (node.type.name === 'blockContainer') {
-      const id = node.attrs.id
-      return typeof id === 'string' && id !== '' ? id : null
-    }
+    const id = blockContainerId($pos.node(depth))
+    if (id !== null) return id
   }
   return null
 }
@@ -211,7 +537,7 @@ function hasBlockContainerId(doc: Node, id: string): boolean {
   let found = false
   doc.descendants((node) => {
     if (found) return false
-    if (node.type.name === 'blockContainer' && node.attrs.id === id) {
+    if (blockContainerId(node) === id) {
       found = true
       return false
     }

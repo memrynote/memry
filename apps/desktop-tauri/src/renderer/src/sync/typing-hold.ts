@@ -23,6 +23,7 @@ export class TypingHold {
   private timer: ReturnType<typeof setTimeout> | null = null
   private isComposing = false
   private settleTimer: ReturnType<typeof setTimeout> | null = null
+  private activeComposer: symbol | null = null
   private composingAtHold = false
   private feeding = false
   private readonly compositionSettled = new Set<() => void>()
@@ -38,6 +39,17 @@ export class TypingHold {
   /** True during an active IME composition and its post-`compositionend` settle window. */
   get composing(): boolean {
     return this.isComposing || this.settleTimer !== null
+  }
+
+  /** True while `owner` owns the current (active or settling) composition on this hold. */
+  isActiveComposer(owner: symbol): boolean {
+    return this.activeComposer === owner
+  }
+
+  /** True if `owner` is allowed to end the current composition (owns it, or no owner was given). */
+  canEndComposition(owner?: symbol): boolean {
+    if (!this.composing) return false
+    return owner === undefined || this.activeComposer === null || this.activeComposer === owner
   }
 
   /** True while an outside edit's frame applies: every editor maps its selection through it. */
@@ -170,6 +182,7 @@ export class TypingHold {
       this.afterCompositionSettled,
       'A composition cleanup listener threw; the other listeners still run'
     )
+    if (!this.composing) this.activeComposer = null
   }
 
   private notify(listeners: Set<() => void>, message: string): void {
@@ -203,24 +216,33 @@ export class TypingHold {
    * A composition that begins after the one that ran at hold start ended is held like typing.
    * That one's end does not clear `composingAtHold`: ProseMirror commits its last text after the
    * plugin hears `compositionend`. Starting a new composition inside the settle window cancels
-   * the pending settle timer so deferred frames do not drain into the new composition.
+   * the pending settle timer so deferred frames do not drain into the new composition, and hands
+   * active composer ownership to `owner`.
    */
-  compositionStarted(): void {
+  compositionStarted(owner?: symbol): void {
     this.clearSettleTimer()
     if (!this.isComposing) this.composingAtHold = false
     this.isComposing = true
+    this.activeComposer = owner ?? null
   }
 
   /**
-   * Marks the composition ended. When `settle` is true (normal `compositionend`), waits
-   * `COMPOSITION_SETTLE_MS` for ProseMirror to commit the final text before notifying listeners;
-   * when false (editor teardown), notifies synchronously.
+   * Marks the composition ended. Ignored when `owner` is given and another pane owns the active
+   * composition. When `settle` is true (normal `compositionend`), waits `COMPOSITION_SETTLE_MS`
+   * for ProseMirror to commit the final text before notifying listeners; when false (editor
+   * teardown), notifies synchronously.
    */
-  compositionEnded(settle = true): void {
+  compositionEnded(settle = true, owner?: symbol): void {
+    if (owner !== undefined && this.activeComposer !== null && this.activeComposer !== owner) {
+      return
+    }
     const wasComposing = this.composing
     this.isComposing = false
     this.clearSettleTimer()
-    if (!wasComposing) return
+    if (!wasComposing) {
+      if (owner === undefined || this.activeComposer === owner) this.activeComposer = null
+      return
+    }
     if (settle) {
       this.settleTimer = setTimeout(() => {
         this.settleTimer = null

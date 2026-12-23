@@ -25,6 +25,7 @@ vi.mock('@/lib/url-metadata', () => ({
 
 import { CRDT_FRAGMENT_NAME } from '@memry/contracts/ipc-crdt'
 import { typingHoldOf, type TypingHold } from '@/sync/typing-hold'
+import { withCollaborationIfLive } from './collaboration-options'
 import { editorSchema } from './editor-schema'
 import { createAnchorVisibilityPlugin } from './portal/anchor-visibility-plugin'
 import { mountTestEditor, para, unmountTestEditors } from './portal/portal-test-editor'
@@ -274,18 +275,7 @@ describe('typing hold plugin', () => {
 
   it('unmounting a composing editor settles synchronously without disturbing a sibling editor on the same doc', () => {
     const first = mountNote(['Shared line.'])
-    const secondEl = document.createElement('div')
-    document.body.appendChild(secondEl)
-    const second = BlockNoteEditor.create({
-      schema: editorSchema,
-      collaboration: {
-        fragment: first.doc.getXmlFragment(CRDT_FRAGMENT_NAME),
-        user: { name: 'test', color: '#000' }
-      }
-      // oxlint-disable-next-line typescript/no-unsafe-type-assertion, anti-slop/no-chained-type-assertions -- app schema through default BlockNoteEditor surface
-    }) as unknown as BlockNoteEditor
-    second.mount(secondEl)
-    registerEditorPlugin(second, createTypingHoldPlugin(first.hold))
+    const second = mountSiblingPane(first.doc, first.hold)
 
     try {
       composing(first.view, true)
@@ -294,7 +284,6 @@ describe('typing hold plugin', () => {
 
       // Destroying the non-composing sibling editor must not end the active composition.
       second.unmount()
-      secondEl.remove()
       expect(first.hold.composing).toBe(true)
 
       // Destroying the composing editor settles immediately even if a feed runs on settle.
@@ -304,7 +293,102 @@ describe('typing hold plugin', () => {
       expect(() => first.editor.unmount()).not.toThrow()
       expect(first.hold.composing).toBe(false)
     } finally {
-      secondEl.remove()
+      second.cleanup()
+    }
+  })
+
+  it('preserves both commits once without doubling when composition hands off across panes inside 50 ms', () => {
+    vi.useFakeTimers()
+    const paneA = mountNote()
+    const paneB = mountSiblingPane(paneA.doc, paneA.hold)
+    try {
+      // Pane A composes at start of Block 2 and ends.
+      placeCaret(paneA.view, 'Bravo line.', 0)
+      composing(paneA.view, true)
+      paneA.view.dom.dispatchEvent(new CompositionEvent('compositionstart'))
+      paneA.view.dispatch(paneA.view.state.tr.insertText('日本').setMeta('composition', 1))
+      paneA.view.dom.dispatchEvent(new CompositionEvent('compositionend'))
+      composing(paneA.view, false)
+
+      // Within 50 ms settle window, Pane B starts composing at end of Block 2 and ends.
+      vi.advanceTimersByTime(20)
+      placeCaret(paneB.view, '日本Bravo line.', 13)
+      composing(paneB.view, true)
+      paneB.view.dom.dispatchEvent(new CompositionEvent('compositionstart'))
+      paneB.view.dispatch(paneB.view.state.tr.insertText('漢字').setMeta('composition', 2))
+      paneB.view.dom.dispatchEvent(new CompositionEvent('compositionend'))
+      composing(paneB.view, false)
+
+      // Deferred outside edit drains on settle: both commits survive once with zero doubling.
+      paneA.hold.onCompositionSettled(() => {
+        feedOutsideEdit(paneA.doc, paneA.hold, [
+          para('Alpha EXT line.'),
+          para('Bravo line.'),
+          para('Charlie line.')
+        ])
+      })
+      vi.advanceTimersByTime(50)
+
+      expect(paneA.view.state.doc.textContent).toBe(
+        'Alpha EXT line.日本Bravo line.漢字Charlie line.'
+      )
+      expect(paneB.view.state.doc.textContent).toBe(
+        'Alpha EXT line.日本Bravo line.漢字Charlie line.'
+      )
+    } finally {
+      paneB.cleanup()
+      vi.useRealTimers()
+    }
+  })
+
+  it('does not cut Pane B active composition when Pane A unmounts after a 50 ms handoff', () => {
+    vi.useFakeTimers()
+    const paneA = mountNote()
+    const paneB = mountSiblingPane(paneA.doc, paneA.hold)
+    const settled = vi.fn(() => {
+      feedOutsideEdit(paneA.doc, paneA.hold, [
+        para('Alpha EXT line.'),
+        para('Bravo line.'),
+        para('Charlie line.')
+      ])
+    })
+    paneA.hold.onCompositionSettled(settled)
+    try {
+      placeCaret(paneA.view, 'Bravo line.', 6)
+      composing(paneA.view, true)
+      paneA.view.dom.dispatchEvent(new CompositionEvent('compositionstart'))
+      paneA.view.dispatch(paneA.view.state.tr.insertText('日本').setMeta('composition', 1))
+      paneA.view.dom.dispatchEvent(new CompositionEvent('compositionend'))
+      composing(paneA.view, false)
+
+      // Pane B takes over composing within the 50 ms window.
+      vi.advanceTimersByTime(20)
+      placeCaret(paneB.view, 'Charlie line.', 8)
+      composing(paneB.view, true)
+      paneB.view.dom.dispatchEvent(new CompositionEvent('compositionstart'))
+      paneB.view.dispatch(paneB.view.state.tr.insertText('かんじ').setMeta('composition', 2))
+
+      // Pane A unmounts while Pane B is actively composing -> must NOT settle or drain!
+      paneA.editor.unmount()
+      expect(paneA.hold.composing).toBe(true)
+      expect(settled).not.toHaveBeenCalled()
+
+      // Pane B finishes and settles -> both commits survive once.
+      const { from } = paneB.view.state.selection
+      paneB.view.dispatch(
+        paneB.view.state.tr.insertText('漢字', from - 3, from).setMeta('composition', 2)
+      )
+      paneB.view.dom.dispatchEvent(new CompositionEvent('compositionend'))
+      composing(paneB.view, false)
+      vi.advanceTimersByTime(50)
+
+      expect(settled).toHaveBeenCalledTimes(1)
+      expect(paneB.view.state.doc.textContent).toBe(
+        'Alpha EXT line.Bravo 日本line.Charlie 漢字line.'
+      )
+    } finally {
+      paneB.cleanup()
+      vi.useRealTimers()
     }
   })
 
@@ -339,6 +423,32 @@ describe('typing hold plugin', () => {
     expect(view.state.doc.textContent).toBe('first words')
   })
 })
+
+function mountSiblingPane(doc: Y.Doc, hold: TypingHold) {
+  const el = document.createElement('div')
+  document.body.appendChild(el)
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion, anti-slop/no-chained-type-assertions -- app schema through default BlockNoteEditor surface
+  const editor = BlockNoteEditor.create(
+    withCollaborationIfLive(doc.getXmlFragment(CRDT_FRAGMENT_NAME), { schema: editorSchema })
+  ) as unknown as BlockNoteEditor
+  editor.mount(el)
+  registerEditorPlugin(editor, createTypingHoldPlugin(hold))
+  let unmounted = false
+  const unmount = () => {
+    if (unmounted) return
+    unmounted = true
+    editor.unmount()
+  }
+  return {
+    editor,
+    view: editor._tiptapEditor.view,
+    unmount,
+    cleanup: () => {
+      unmount()
+      el.remove()
+    }
+  }
+}
 
 function mountNote(
   blocks: Array<string | PartialBlock> = ['Alpha line.', 'Bravo line.', 'Charlie line.']

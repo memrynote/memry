@@ -372,4 +372,102 @@ describe('IME composition under concurrent outside edits (#4474)', () => {
     expect(blockTexts(view)).toEqual(['Alpha EXT line.', 'Bravo 日本line.', 'Charlie line.'])
     expect(storedTexts()).toEqual(['Alpha EXT line.', 'Bravo 日本line.', 'Charlie line.'])
   })
+
+  it('rescues committed kanji when unmounting inside the 50 ms settle window (#4474 Path A)', async () => {
+    vi.useFakeTimers()
+    const { editor, view, provider } = await openEditor()
+    placeCaret(view, 'Bravo line.', 6)
+
+    setComposing(view, true)
+    view.dom.dispatchEvent(new CompositionEvent('compositionstart'))
+    view.dispatch(view.state.tr.insertText('にほん').setMeta('composition', 1))
+
+    host.channel?.onmessage(barrierFrame(BARRIER_FRAME, 1))
+    await vi.advanceTimersByTimeAsync(1500)
+    sendOutsideEdit(['Alpha EXT line.', 'Bravo line.', 'Charlie line.'], 1)
+
+    view.dom.dispatchEvent(new CompositionEvent('compositionend'))
+    setComposing(view, false)
+    await vi.advanceTimersByTimeAsync(20)
+    const { from } = view.state.selection
+    view.dispatch(view.state.tr.insertText('日本', from - 3, from).setMeta('composition', 1))
+
+    // Unmount and close the note at +25 ms, before the 50 ms settle timer fires.
+    await vi.advanceTimersByTimeAsync(5)
+    editor.unmount()
+    provider.destroy()
+    await vi.advanceTimersByTimeAsync(50)
+    await settle(60)
+
+    expect(storedTexts()).toEqual(['Alpha EXT line.', 'Bravo 日本line.', 'Charlie line.'])
+    expect(host.calls.slice(-2)).toEqual(['apply', 'close'])
+  })
+
+  it('flushes refused Scenario B kanji when unmounting inside the 50 ms settle window (#4109 Path B)', async () => {
+    vi.useFakeTimers()
+    const { editor, view, provider, hold } = await openEditor()
+    placeCaret(view, 'Bravo line.', 6)
+
+    host.channel?.onmessage(barrierFrame(BARRIER_FRAME, 1))
+    await vi.advanceTimersByTimeAsync(0)
+    await settle()
+    expect(hold.held).toBe(true)
+
+    setComposing(view, true)
+    view.dom.dispatchEvent(new CompositionEvent('compositionstart'))
+    view.dispatch(view.state.tr.insertText('にほん').setMeta('composition', 1))
+    sendOutsideEdit(['Alpha EXT line.', 'Bravo line.', 'Charlie line.'], 1)
+
+    view.dom.dispatchEvent(new CompositionEvent('compositionend'))
+    setComposing(view, false)
+    await vi.advanceTimersByTimeAsync(20)
+    view.dispatch(view.state.tr.insertText('日本').setMeta('composition', 1))
+
+    // Unmount and close at +25 ms while the hold and settle timer are still active.
+    await vi.advanceTimersByTimeAsync(5)
+    editor.unmount()
+    provider.destroy()
+    await vi.advanceTimersByTimeAsync(50)
+    await settle(60)
+
+    expect(storedTexts()).toEqual(['Alpha EXT line.', 'Bravo 日本line.', 'Charlie line.'])
+    expect(host.calls.slice(-2)).toEqual(['apply', 'close'])
+  })
+
+  it('does not duplicate an untouched middle block when an unrelated block mutates locally during composition', async () => {
+    vi.useFakeTimers()
+    const { view } = await openEditor(['Alpha link', 'Bravo original.', 'Charlie line.'])
+    placeCaret(view, 'Charlie line.', 8)
+
+    setComposing(view, true)
+    view.dom.dispatchEvent(new CompositionEvent('compositionstart'))
+    view.dispatch(view.state.tr.insertText('にほん').setMeta('composition', 1))
+
+    // Unrelated local mutation in Block 1 (e.g. link preview enrichment) while composing in Block 3.
+    let block1End = -1
+    view.state.doc.descendants((node, pos) => {
+      if (block1End === -1 && node.isTextblock && node.textContent === 'Alpha link') {
+        block1End = pos + 1 + node.textContent.length
+      }
+      return block1End === -1
+    })
+    view.dispatch(view.state.tr.insertText(' [preview]', block1End).setMeta('addToHistory', false))
+
+    // Deferred external edit modifies untouched Block 2.
+    host.channel?.onmessage(barrierFrame(BARRIER_FRAME, 1))
+    await vi.advanceTimersByTimeAsync(1500)
+    sendOutsideEdit(['Alpha link', 'Bravo EXT.', 'Charlie line.'], 1)
+
+    // User commits kanji in Block 3.
+    view.dom.dispatchEvent(new CompositionEvent('compositionend'))
+    setComposing(view, false)
+    await vi.advanceTimersByTimeAsync(20)
+    const { from } = view.state.selection
+    view.dispatch(view.state.tr.insertText('日本', from - 3, from).setMeta('composition', 1))
+
+    await vi.advanceTimersByTimeAsync(30)
+    await settle()
+    expect(blockTexts(view)).toEqual(['Alpha link [preview]', 'Bravo EXT.', 'Charlie 日本line.'])
+    expect(storedTexts()).toEqual(['Alpha link [preview]', 'Bravo EXT.', 'Charlie 日本line.'])
+  })
 })
