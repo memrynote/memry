@@ -119,6 +119,7 @@ pub fn set(
             }
         }
         note_files::set_local_only(&tx, note_id, false)?;
+        outbox::release_parked(&tx, note_id, None)?;
         LocalOnlyChange::Disabled {
             body: queue_whole_note(&tx, note_id, pushable, state, now_ms)?,
         }

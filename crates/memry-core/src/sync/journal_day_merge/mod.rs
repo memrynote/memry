@@ -362,6 +362,7 @@ fn drop_owed(conn: &Connection, foreign: &str) -> Result<(), StorageError> {
 fn forget(tx: &Connection, foreign: &str, now_ms: i64) -> Result<(), StorageError> {
     projectors::delete(tx, ITEM_TYPE, foreign, now_ms)?;
     outbox::drop_upserts(tx, ITEM_TYPE, foreign)?;
+    outbox::drop_body_updates(tx, ITEM_TYPE, foreign)?;
     update_log::purge_in(tx, foreign).map_err(crdt_failed)?;
     body_debt::settle(tx, foreign)?;
     drop_synced_tags(tx, foreign)?;

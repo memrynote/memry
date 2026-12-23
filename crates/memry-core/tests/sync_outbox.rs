@@ -1167,3 +1167,72 @@ async fn a_project_delete_waits_for_a_moved_task_edited_after_it() {
     let ops: Vec<String> = outbox_rows(&db).into_iter().map(|row| row.op).collect();
     assert_eq!(ops, vec!["delete", "upsert"], "the delete waits for T");
 }
+
+/// N1: `outbox::pending` honours the per-document CRDT hold just like `claim`:
+/// newer CRDT rows behind an older deferred or parked row of the same document
+/// are not counted, while an unheld document still counts.
+#[test]
+fn pending_holds_newer_crdt_rows_behind_a_deferred_or_parked_row_matching_claim() {
+    let db = scratch_db("pending-per-doc-hold");
+    let now = 10_000i64;
+    db.call_blocking(move |conn| {
+        let r1 = outbox::commit(
+            conn,
+            &Change::crdt_update("note", "doc-def", vec![1]),
+            now,
+            |_| Ok(()),
+        )?
+        .outbox_id()
+        .unwrap();
+        outbox::defer(conn, &[r1], "transient", Some(now + 5_000))?;
+        outbox::commit(
+            conn,
+            &Change::crdt_update("note", "doc-def", vec![2]),
+            now + 1,
+            |_| Ok(()),
+        )?;
+
+        let r3 = outbox::commit(
+            conn,
+            &Change::crdt_update("note", "doc-park", vec![3]),
+            now,
+            |_| Ok(()),
+        )?
+        .outbox_id()
+        .unwrap();
+        outbox::defer(conn, &[r3], "too large", Some(outbox::PARKED_UNTIL_EDIT))?;
+        // Insert a newer row directly with next_attempt_at NULL without unparking r3.
+        conn.execute(
+            "INSERT INTO outbox (item_type, item_id, op, payload, enqueued_at, next_attempt_at)
+             VALUES ('note', 'doc-park', ?1, x'04', ?2, NULL)",
+            params![OP_CRDT_UPDATE, now + 1],
+        )
+        .map_err(|e| StorageError::Failed {
+            what: e.to_string(),
+        })?;
+
+        assert_eq!(outbox::depth(conn)?, 4);
+        assert_eq!(outbox::pending(conn, now)?, 0);
+        assert!(outbox::claim(conn, now, 100, &[], &[])?.is_empty());
+
+        outbox::commit(
+            conn,
+            &Change::crdt_update("note", "doc-free", vec![5]),
+            now + 2,
+            |_| Ok(()),
+        )?;
+        assert_eq!(outbox::pending(conn, now)?, 1);
+        let claimed = outbox::claim(conn, now, 100, &[], &[])?;
+        assert_eq!(claimed.len(), 1);
+        assert_eq!(claimed[0].item_id, "doc-free");
+
+        // Once doc-def's backoff expires, both of its rows + doc-free become
+        // claimable, while doc-park stays held.
+        assert_eq!(outbox::pending(conn, now + 5_000)?, 3);
+        let claimed = outbox::claim(conn, now + 5_000, 100, &[], &[])?;
+        assert_eq!(claimed.len(), 3);
+        assert!(claimed.iter().all(|row| row.item_id != "doc-park"));
+        Ok(())
+    })
+    .expect("pending matches claim");
+}

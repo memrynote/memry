@@ -153,7 +153,7 @@ impl SyncDriver {
                 self.snapshot_requests.request(doc_id, now);
                 round.requeued += 1;
             }
-            // Parked, rejected, out of quota: its next stored update asks again.
+            // Parked, purged, rejected, out of quota: its next stored update asks again.
             Ok(outcome) => {
                 eprintln!("memry-core: the snapshot of {doc_id} was not pushed: {outcome:?}");
                 round.dropped += 1;

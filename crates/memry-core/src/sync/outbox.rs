@@ -29,19 +29,26 @@
 //! individually if the batch is rejected, and the server acks CRDT rows
 //! against the sequence it assigned to each specific update.
 
-use rusqlite::{Connection, OptionalExtension as _, params};
+use rusqlite::{Connection, params};
 
 use crate::api::errors::StorageError;
-use crate::domain::settings::SETTINGS_ITEM_TYPE;
 use crate::protocol::crdt_envelope::{MAX_REQUEST_PAYLOAD_CHARS, max_payload_chars};
 use crate::storage::nested_tx;
 
 mod claim;
 mod collapse;
 mod probe;
+mod settle;
 pub use claim::{CrdtCaps, claim, crdt_docs, crdt_docs_without_delete};
 pub use collapse::{Collapsed, collapse_records};
 pub use probe::{RecordStats, queued_for, record_stats};
+#[cfg(test)]
+use settle::truncate;
+pub use settle::{ack, defer, retire, retire_in};
+pub(crate) use settle::{
+    drop_body_updates, drop_body_updates_if_purged, drop_orphaned_body_updates, drop_upserts,
+    release_parked,
+};
 
 /// The three `op` spellings data-model §A.2 defines, and `create`.
 pub const OP_UPSERT: &str = "upsert";
@@ -59,8 +66,15 @@ pub const OP_CREATE: &str = "create";
 pub const MAX_LAST_ERROR_CHARS: usize = 500;
 
 /// `next_attempt_at` of a batch parked until its document changes: never due,
-/// released by the next [`enqueue`] of a CRDT update for the same document.
+/// released on the next local edit (throttled by [`DEFERRED_BACKOFF_MAX_MS`]),
+/// when a remote body update or snapshot lands, or when `local_only` is cleared.
 pub const PARKED_UNTIL_EDIT: i64 = i64::MAX;
+
+/// The longest a transiently deferred CRDT batch waits before its next try,
+/// and the throttle window before a parked batch retries after a local edit.
+/// Desktop's note-body outbox caps its backoff the same way
+/// (`apps/desktop/src/main/sync/note-body-outbox.ts:30`).
+pub const DEFERRED_BACKOFF_MAX_MS: i64 = 60_000;
 
 /// §7.3: at most 100 updates ride one `POST /sync/crdt/updates`.
 pub const MAX_CRDT_UPDATES_PER_BATCH: usize = 100;
@@ -315,8 +329,9 @@ fn insert(
         if created && *record_op == RecordOp::Upsert {
             op = OP_CREATE;
         }
-        if change.op() == RecordOp::Delete.as_str() {
+        if *record_op == RecordOp::Delete {
             super::delete_wins::forget(tx, item_type, item_id)?;
+            settle::drop_parked_body_updates(tx, item_type, item_id)?;
         }
         tx.execute(
             "DELETE FROM outbox
@@ -337,14 +352,14 @@ fn insert(
         super::calendar_push::queue(tx, change, now_ms)?;
     }
 
-    // An edit releases a parked batch.
+    // An edit releases a parked batch with a backoff cap so rapid edits on an
+    // oversized note do not trigger a full-document snapshot replay per pause.
     if let Change::CrdtUpdate { doc_id, .. } = change {
-        tx.execute(
-            "UPDATE outbox SET next_attempt_at = NULL
-              WHERE item_id = ?1 AND op = ?2 AND next_attempt_at = ?3",
-            params![doc_id, OP_CRDT_UPDATE, PARKED_UNTIL_EDIT],
-        )
-        .map_err(failed)?;
+        release_parked(
+            tx,
+            doc_id,
+            Some(now_ms.saturating_add(DEFERRED_BACKOFF_MAX_MS)),
+        )?;
     }
 
     tx.execute(
@@ -492,106 +507,6 @@ pub fn next_batch_capped(
     Ok(Some(Batch::Records {
         items: collapse_records(rows.into_iter().take(limit).collect()),
     }))
-}
-
-/// Ack is delete, per id, and **only for ids the server accepted** (§A.2).
-pub fn ack(conn: &Connection, ids: &[i64]) -> Result<usize, StorageError> {
-    let mut removed = 0;
-    for id in ids {
-        let acked: Option<(String, String, String)> = conn
-            .query_row(
-                "DELETE FROM outbox WHERE id = ?1 RETURNING item_type, item_id, op",
-                params![id],
-                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
-            )
-            .optional()
-            .map_err(failed)?;
-        if let Some((item_type, item_id, op)) = acked {
-            removed += 1;
-            super::journal_day_merge::note_acked(conn, &item_type, &item_id, &op)?;
-        }
-    }
-    Ok(removed)
-}
-
-/// Drops a purged document's queued body updates (chapter 07 §7.15.1, #5379).
-pub(crate) fn drop_body_updates(tx: &Connection, kind: &str, id: &str) -> Result<(), StorageError> {
-    let sql = "DELETE FROM outbox WHERE item_type = ?1 AND item_id = ?2 AND op = ?3";
-    tx.execute(sql, params![kind, id, OP_CRDT_UPDATE])
-        .map_err(failed)?;
-    Ok(())
-}
-
-/// Drops the queued record edits of a held foreign journal day that a delete
-/// or a merge forgets (#5763). Sent, the upsert would re-create the day over
-/// its tombstone.
-pub(crate) fn drop_upserts(tx: &Connection, kind: &str, id: &str) -> Result<(), StorageError> {
-    // A settings edit is never retired by a delete (#5433, `sync::apply`).
-    let sql = "DELETE FROM outbox WHERE item_type = ?1 AND item_id = ?2
-               AND op = ?3 AND item_type <> ?4";
-    tx.execute(sql, params![kind, id, OP_UPSERT, SETTINGS_ITEM_TYPE])
-        .map_err(failed)?;
-    Ok(())
-}
-
-/// Records a rejection against rows that stay queued: one attempt, the
-/// truncated reason, and the earliest time to try again.
-///
-/// **Never called on the parked path.** A `403 PLATFORM_WRITES_DISABLED` or a
-/// `426 CLIENT_UPGRADE_REQUIRED` stops the pass without touching
-/// `attempt_count`, so no backoff accrues against a condition the user cannot
-/// fix (§11.9, §A.2) and a parked queue drains at full speed the moment the
-/// policy clears.
-pub fn defer(
-    conn: &Connection,
-    ids: &[i64],
-    reason: &str,
-    next_attempt_at: Option<i64>,
-) -> Result<(), StorageError> {
-    let reason = truncate(reason);
-    for id in ids {
-        conn.execute(
-            "UPDATE outbox
-                SET attempt_count = attempt_count + 1,
-                    last_error = ?2,
-                    next_attempt_at = ?3
-              WHERE id = ?1",
-            params![id, reason, next_attempt_at],
-        )
-        .map_err(failed)?;
-    }
-    Ok(())
-}
-
-/// Retires rows that will never succeed: an unparseable payload, and a row
-/// rejected as too large (§A.2). Acked locally, with the reason recorded on
-/// the row first so a crash inside the window leaves the reason behind rather
-/// than a silent disappearance.
-pub fn retire(conn: &Connection, ids: &[i64], reason: &str) -> Result<(), StorageError> {
-    let transaction = nested_tx::begin(conn).map_err(failed)?;
-    retire_in(&transaction, ids, reason)?;
-    transaction.commit().map_err(failed)?;
-    Ok(())
-}
-
-/// [`retire`] inside the caller's open transaction, for a caller that records
-/// something else about the retired rows in the same commit.
-pub fn retire_in(tx: &Connection, ids: &[i64], reason: &str) -> Result<(), StorageError> {
-    let truncated = truncate(reason);
-    for id in ids {
-        tx.execute(
-            "UPDATE outbox SET last_error = ?2 WHERE id = ?1",
-            params![id, truncated],
-        )
-        .map_err(failed)?;
-        tx.execute("DELETE FROM outbox WHERE id = ?1", params![id])
-            .map_err(failed)?;
-    }
-    Ok(())
-}
-
-fn truncate(reason: &str) -> String {
-    reason.chars().take(MAX_LAST_ERROR_CHARS).collect()
 }
 
 #[cfg(test)]

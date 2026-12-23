@@ -186,6 +186,12 @@ impl PushCoordinator {
                     .await?;
                 Ok(DocDecision::Proceed)
             }
+            SnapshotFallbackOutcome::Purged => {
+                self.db
+                    .call(move |conn| body_republish::clear_doc(conn, &doc))
+                    .await?;
+                Ok(DocDecision::Proceed)
+            }
             SnapshotFallbackOutcome::Transient(reason) => {
                 let now = now_ms();
                 let until = retry_at(now, attempts).min(now + DEFERRED_BACKOFF_MAX_MS);

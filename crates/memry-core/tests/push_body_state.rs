@@ -37,7 +37,7 @@ impl PushSealer for Passthrough {
     }
 }
 
-/// Fails every update the way a key that cannot seal does: the row retires.
+/// Fails every update the way a key that cannot seal does: the batch defers.
 struct Unsealable;
 
 impl PushSealer for Unsealable {
@@ -155,13 +155,29 @@ async fn a_refused_request_records_a_failure_and_keeps_the_rows() {
     assert_eq!(outbox_rows(&db), 1);
 }
 
+fn queue_empty_payload(db: &Db, doc_id: &str) {
+    let doc_id = doc_id.to_owned();
+    db.call_blocking(move |conn| {
+        conn.execute(
+            "INSERT INTO outbox (item_type, item_id, op, payload, enqueued_at)
+             VALUES ('note', ?1, ?2, NULL, 1)",
+            rusqlite::params![doc_id, outbox::OP_CRDT_UPDATE],
+        )
+        .map(drop)
+        .map_err(|e| StorageError::Failed {
+            what: e.to_string(),
+        })
+    })
+    .expect("queue empty payload row");
+}
+
 #[tokio::test]
 async fn a_dropped_row_records_a_refusal_and_asks_for_a_snapshot() {
     let db = scratch_db();
-    queue(&db, "n1", 16);
+    queue_empty_payload(&db, "n1");
     let requests = Arc::new(SnapshotRequests::default());
 
-    coordinator(&db, FakeTransport::new(vec![]), Arc::new(Unsealable))
+    coordinator(&db, FakeTransport::new(vec![]), Arc::new(Passthrough))
         .with_crdt_pacing(Arc::new(CrdtAdmission::default()), Arc::clone(&requests))
         .drain_wave()
         .await
@@ -175,7 +191,7 @@ async fn a_dropped_row_records_a_refusal_and_asks_for_a_snapshot() {
 #[tokio::test]
 async fn a_refusal_that_cannot_be_recorded_keeps_the_row_until_it_can() {
     let db = scratch_db();
-    queue(&db, "n1", 16);
+    queue_empty_payload(&db, "n1");
     let exec = |sql: &'static str| {
         db.call_blocking(move |conn| {
             conn.execute_batch(sql).map_err(|e| StorageError::Failed {
@@ -189,14 +205,14 @@ async fn a_refusal_that_cannot_be_recorded_keeps_the_row_until_it_can() {
          BEGIN SELECT RAISE(ABORT, 'note_body_sync is not writable'); END",
     );
 
-    let wave = coordinator(&db, FakeTransport::new(vec![]), Arc::new(Unsealable))
+    let wave = coordinator(&db, FakeTransport::new(vec![]), Arc::new(Passthrough))
         .drain_wave()
         .await;
     assert!(wave.is_err(), "the refusal could not be recorded");
     assert_eq!(outbox_rows(&db), 1, "the row waits with its refusal");
 
     exec("DROP TRIGGER no_body_state");
-    coordinator(&db, FakeTransport::new(vec![]), Arc::new(Unsealable))
+    coordinator(&db, FakeTransport::new(vec![]), Arc::new(Passthrough))
         .drain_wave()
         .await
         .expect("the wave");
@@ -231,4 +247,26 @@ async fn an_oversized_update_records_the_snapshot_that_carried_it_or_the_failure
     assert!(row.failed.is_some());
     assert_eq!((row.confirmed, row.snapshot), (None, None));
     assert_eq!(outbox_rows(&db), 1);
+}
+
+/// N2: a seal failure on a small update records a failure (not a refusal) and
+/// keeps the row in the outbox.
+#[tokio::test]
+async fn an_unsealable_update_records_a_failure_and_keeps_the_row() {
+    let db = scratch_db();
+    queue(&db, "n1", 16);
+    let requests = Arc::new(SnapshotRequests::default());
+
+    let report = coordinator(&db, FakeTransport::new(vec![]), Arc::new(Unsealable))
+        .with_crdt_pacing(Arc::new(CrdtAdmission::default()), Arc::clone(&requests))
+        .drain_wave()
+        .await
+        .expect("the wave");
+
+    assert_eq!((report.retired, report.rejected), (0, 1));
+    let row = pushes(&db);
+    assert!(row.failed.is_some(), "failure recorded");
+    assert_eq!(row.rejected, None, "not retired/refused");
+    assert!(requests.take_all().is_empty());
+    assert_eq!(outbox_rows(&db), 1, "row stays in outbox for retry");
 }

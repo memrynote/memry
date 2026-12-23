@@ -50,9 +50,12 @@ pub enum SnapshotFallbackOutcome {
     /// neither quota nor a pull owed): the full ladder, and the pass goes on.
     Rejected(String),
     /// Nothing changes until the document does (too large, an undecodable log,
-    /// local-only, purged, empty): parked, with no retry until the next edit
-    /// of the document queues a row ([`outbox::PARKED_UNTIL_EDIT`]).
+    /// local-only, empty): parked, with no retry until the next edit, remote
+    /// body landing, or `local_only` clear ([`outbox::PARKED_UNTIL_EDIT`]).
     Parked(String),
+    /// The document is purged: its queued body updates have nowhere to go and
+    /// are dropped from the outbox rather than parked forever.
+    Purged,
 }
 
 /// Pushes one document as a snapshot, chapter 07 §7.7 and §7.13.2.
@@ -65,10 +68,7 @@ pub trait SnapshotFallback: Send + Sync {
     async fn push_snapshot(&self, doc_id: &str) -> Result<SnapshotFallbackOutcome, ApiError>;
 }
 
-/// The longest a transiently deferred batch waits before its next snapshot
-/// try. Desktop's note-body outbox caps its backoff the same way
-/// (`apps/desktop/src/main/sync/note-body-outbox.ts:30`).
-pub const DEFERRED_BACKOFF_MAX_MS: i64 = 60_000;
+pub use crate::sync::outbox::DEFERRED_BACKOFF_MAX_MS;
 
 const NO_FALLBACK: &str =
     "update too large for the incremental route and no snapshot push is set up";
@@ -143,6 +143,7 @@ impl PushCoordinator {
     /// no snapshot ([`PushCoordinator::owes_pull`]).
     pub(super) async fn push_crdt(
         &self,
+        item_type: &str,
         doc_id: &str,
         rows: Vec<OutboxRow>,
         bodies: bool,
@@ -152,8 +153,16 @@ impl PushCoordinator {
         if self.cooling_down() {
             return Ok(BatchEnd::Deferred);
         }
+        let kind = item_type.to_owned();
+        let doc = doc_id.to_owned();
+        if self
+            .db
+            .call(move |conn| outbox::drop_body_updates_if_purged(conn, &kind, &doc))
+            .await?
+        {
+            return Ok(BatchEnd::Done);
+        }
         let attempts = rows.iter().map(|row| row.attempt_count).max().unwrap_or(0);
-        let item_type = rows.first().map(|row| row.item_type.clone());
         let mut updates: Vec<String> = Vec::with_capacity(rows.len());
         // The rows of each update, in the order the updates go.
         let mut sent: Vec<Vec<i64>> = Vec::with_capacity(rows.len());
@@ -170,7 +179,15 @@ impl PushCoordinator {
             };
             unsealed.push((row.id, update));
         }
-        for (ids, sealed) in self.seal_runs(doc_id, unsealed).await? {
+        if unsealed.is_empty() {
+            return Ok(BatchEnd::Done);
+        }
+        let sealed_runs = self.seal_runs(doc_id, unsealed).await?;
+        let all_ids: Vec<i64> = sealed_runs
+            .iter()
+            .flat_map(|(ids, _)| ids.iter().copied())
+            .collect();
+        for (ids, sealed) in sealed_runs {
             match sealed {
                 Ok(packed) => {
                     let encoded = BASE64.encode(packed);
@@ -183,10 +200,30 @@ impl PushCoordinator {
                     oversized = true;
                     sent.push(ids);
                 }
+                // Any other seal failure defers the entire batch with capped
+                // transient backoff rather than retiring rows or sending
+                // partial runs out of order, so a restart converges without
+                // a new edit.
                 Err(error) => {
-                    self.retire_rejected(doc_id, &ids, &error.to_string())
+                    let reason = error.to_string();
+                    let doc = doc_id.to_owned();
+                    let count = all_ids.len();
+                    let delay_ms = self
+                        .db
+                        .call(move |conn| {
+                            let now = now_ms();
+                            let at = retry_at(now, attempts)
+                                .min(now.saturating_add(DEFERRED_BACKOFF_MAX_MS));
+                            let tx = nested_tx::begin(conn).map_err(storage_failed)?;
+                            outbox::defer(&tx, &all_ids, &reason, Some(at))?;
+                            body_state::record(&tx, &doc, PushEvent::Failed, now)?;
+                            tx.commit().map_err(storage_failed)?;
+                            Ok(at - now)
+                        })
                         .await?;
-                    report.retired += ids.len();
+                    report.rejected += count;
+                    self.flush_retry_in(doc_id, delay_ms);
+                    return Ok(BatchEnd::Deferred);
                 }
             }
         }
@@ -197,10 +234,9 @@ impl PushCoordinator {
             return Ok(self.owes_pull(doc_id));
         }
         if oversized {
-            let item_type = item_type.unwrap_or_default();
             self.flush_started(doc_id);
             return self
-                .push_as_snapshot(doc_id, &item_type, sent.concat(), attempts, report)
+                .push_as_snapshot(doc_id, item_type, sent.concat(), attempts, report)
                 .await;
         }
 
@@ -324,6 +360,13 @@ impl PushCoordinator {
             SnapshotFallbackOutcome::QuotaExceeded(reason)
             | SnapshotFallbackOutcome::Rejected(reason) => (reason, retry_at(now, attempts)),
             SnapshotFallbackOutcome::Parked(reason) => (reason, outbox::PARKED_UNTIL_EDIT),
+            SnapshotFallbackOutcome::Purged => {
+                let kind = item_type.to_owned();
+                self.db
+                    .call(move |conn| outbox::drop_body_updates(conn, &kind, &doc))
+                    .await?;
+                return Ok(BatchEnd::Done);
+            }
         };
         if at != outbox::PARKED_UNTIL_EDIT {
             self.flush_retry_in(doc_id, at - now);

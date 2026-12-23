@@ -156,7 +156,7 @@ impl SnapshotFallback for PassSnapshots {
 pub(crate) fn classify(
     pushed: Result<SnapshotOutcome, SnapshotError>,
 ) -> Result<SnapshotFallbackOutcome, ApiError> {
-    use SnapshotFallbackOutcome::{Parked, Pushed, QuotaExceeded, Rejected, Transient};
+    use SnapshotFallbackOutcome::{Parked, Purged, Pushed, QuotaExceeded, Rejected, Transient};
     Ok(match pushed {
         Ok(SnapshotOutcome::Pushed { .. }) => Pushed,
         Ok(SnapshotOutcome::Refused(refusal)) => {
@@ -164,9 +164,8 @@ pub(crate) fn classify(
             match refusal {
                 // A purge since the replay: the next pass replays it again.
                 Refusal::UnmergedRemoteState | Refusal::PurgedSinceLoad => Transient(reason),
-                Refusal::LocalOnly | Refusal::Purged | Refusal::EmptyState | Refusal::TooLarge => {
-                    Parked(reason)
-                }
+                Refusal::Purged => Purged,
+                Refusal::LocalOnly | Refusal::EmptyState | Refusal::TooLarge => Parked(reason),
             }
         }
         Err(SnapshotError::Rejected { reason }) => Rejected(reason),
@@ -229,7 +228,7 @@ mod tests {
     use super::*;
     use crate::crdt::errors::CrdtError;
     use crate::protocol::envelope::EnvelopeError;
-    use SnapshotFallbackOutcome::{Parked, Pushed, QuotaExceeded, Rejected, Transient};
+    use SnapshotFallbackOutcome::{Parked, Purged, Pushed, QuotaExceeded, Rejected, Transient};
 
     fn status(status: u16, code: Option<&str>) -> Result<SnapshotOutcome, SnapshotError> {
         Err(SnapshotError::Api {
@@ -249,8 +248,8 @@ mod tests {
     fn every_refusal_is_transient_or_parked() {
         for (refusal, transient) in [
             (Refusal::UnmergedRemoteState, true),
+            (Refusal::PurgedSinceLoad, true),
             (Refusal::LocalOnly, false),
-            (Refusal::Purged, false),
             (Refusal::EmptyState, false),
             (Refusal::TooLarge, false),
         ] {
@@ -259,6 +258,8 @@ mod tests {
             assert_eq!(matches!(got, Transient(_)), transient, "{label}");
             assert!(transient || matches!(got, Parked(_)), "{label}");
         }
+        // N3 (case 1): Refusal::Purged maps to Purged so outbox rows are dropped.
+        assert_eq!(class(Ok(SnapshotOutcome::Refused(Refusal::Purged))), Purged);
     }
 
     #[test]
