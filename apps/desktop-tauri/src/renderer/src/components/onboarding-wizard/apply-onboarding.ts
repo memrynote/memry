@@ -3,7 +3,7 @@ import { toast } from 'sonner'
 import { persistAgentModelPreference } from '@/agent-chat/agent-model-preference'
 import { recordOnboarded } from '@/components/onboarding/onboarding-record'
 import { STAR_PROMPT_KEY } from '@/components/onboarding/star-prompt'
-import { getTelemetryApi } from '@/hooks/use-telemetry-settings'
+import { telemetryService } from '@/services/app-services'
 import { createLogger } from '@/lib/logger'
 import { trackTelemetry } from '@/lib/telemetry'
 import { importService } from '@/services/import-service'
@@ -86,7 +86,7 @@ export async function applyNewUser(
   const folder = draft.folder
   if (!folder) return { ok: false, error: { success: false, vault: null, error: 'no-folder' } }
 
-  await getTelemetryApi()?.setEnabled(draft.telemetry)
+  await telemetryService.setEnabled(draft.telemetry)
 
   const opened =
     folder.kind === 'new'

@@ -1,31 +1,28 @@
 import { SIDEBAR_SORT_DEFAULTS } from '@memry/contracts/sidebar-sort'
 import type { SidebarSortMode, SidebarSortSurface } from '@memry/contracts/sidebar-sort'
+import type { TabSettings } from '../contexts/tabs/types'
 import type {
-  AISettings,
-  BackupSettingsDTO,
-  EditorSettingsDTO,
-  GeneralSettingsDTO,
-  GraphSettingsDTO,
-  JournalSettings,
-  KeyboardShortcutsDTO,
-  NoteEditorSettings,
-  ShortcutBindingDTO,
-  SyncSettingsDTO,
-  TabSettings,
-  TaskSettingsDTO,
-  VoiceTranscriptionSettings
-} from '../../../preload/index.d'
-import type {
+  BackupSettings,
   CalendarGoogleSettings,
   CalendarProviderSettings,
   CalendarSettings,
+  EditorSettings,
+  FeaturesSettings,
+  GeneralSettings,
   GlobalCaptureResult,
   InboxSettings,
+  KeyboardShortcuts,
   ReminderSettings,
-  StickyShortcutResult
+  ShortcutBinding,
+  StickySettings,
+  StickyShortcutResult,
+  SyncSettings,
+  TaskSettings,
+  VoiceTranscriptionSettings
 } from '@memry/contracts/settings-schemas'
 import {
   parseGraphViewsSettings,
+  type GraphSettings,
   type GraphViewsSettings,
   type GraphViewsSettingsPatch
 } from '@memry/contracts/graph-api'
@@ -39,6 +36,7 @@ import {
   commands,
   events,
   type AiModelStatus,
+  type AiSettings,
   type Value,
   type VoiceModelStatus,
   type VoiceOpenAiKeyStatus,
@@ -50,6 +48,19 @@ import { onSyncedRecords } from './sync-service'
 import { subscribeToEvent } from './tauri-event'
 
 const log = createLogger('SettingsService')
+
+export interface JournalSettings {
+  defaultTemplate: string | null
+  weekdayTemplates: Record<string, string | null>
+  showSchedule: boolean
+  showTasks: boolean
+  showAIConnections: boolean
+  showStatsFooter: boolean
+  showOnThisDay: boolean
+  allYearsView: boolean
+}
+
+export type NoteEditorSettings = Pick<EditorSettings, 'toolbarMode'>
 
 type Result = { success: boolean; error?: string }
 
@@ -142,28 +153,23 @@ async function readField<T>(groupName: string, field: string): Promise<T> {
   return asShape<T>((await readObject(groupName))[field] ?? null)
 }
 
-const general = group<GeneralSettingsDTO>('general')
-const editor = group<EditorSettingsDTO>('editor')
-const tasks = group<TaskSettingsDTO>('tasks')
-const keyboard = group<KeyboardShortcutsDTO>('keyboard')
-const sync = group<SyncSettingsDTO>('sync')
-const backup = group<BackupSettingsDTO>('backup')
+const general = group<GeneralSettings>('general')
+const editor = group<EditorSettings>('editor')
+const tasks = group<TaskSettings>('tasks')
+const keyboard = group<KeyboardShortcuts>('keyboard')
+const sync = group<SyncSettings>('sync')
+const backup = group<BackupSettings>('backup')
 const calendar = group<CalendarSettings>('calendar')
 const calendarGoogle = group<CalendarGoogleSettings>('calendar.google')
-const features = group<Record<string, unknown>>('features')
+const features = group<FeaturesSettings>('features')
 const inbox = group<InboxSettings>('inbox')
-const sticky = group<Record<string, unknown>>('sticky')
-const graph = group<GraphSettingsDTO>('graph')
+const sticky = group<StickySettings>('sticky')
+const graph = group<GraphSettings>('graph')
 const journal = group<JournalSettings>('journal')
 const tabs = group<TabSettings>('tabs')
 const noteEditor = group<NoteEditorSettings>('noteEditor')
 const voice = group<VoiceTranscriptionSettings>('voiceTranscription')
 
-/**
- * The `window.api.settings` functions Step 09 owns: every group and flat key core stores. The
- * voice model, readiness, OpenAI key and microphone pane are Step 24's (#3541); the calendar
- * provider groups are Step 29's (#3546). The terminal command belongs to the step that ports it.
- */
 export const settingsService = {
   getGeneralSettings: general.get,
   setGeneralSettings: general.set,
@@ -249,10 +255,10 @@ export const settingsService = {
   setNoteEditorSettings: noteEditor.set,
   registerGlobalCapture: (): Promise<GlobalCaptureResult> =>
     commands.shortcutRegisterGlobalCapture(),
-  setGlobalCapture: (binding: ShortcutBindingDTO | null): Promise<GlobalCaptureResult> =>
+  setGlobalCapture: (binding: ShortcutBinding | null): Promise<GlobalCaptureResult> =>
     commands.shortcutSetGlobalCapture(binding),
   registerStickyShortcut: (): Promise<StickyShortcutResult> => commands.shortcutRegisterSticky(),
-  setStickyShortcut: (binding: ShortcutBindingDTO | null): Promise<StickyShortcutResult> =>
+  setStickyShortcut: (binding: ShortcutBinding | null): Promise<StickyShortcutResult> =>
     commands.shortcutSetSticky(binding),
   sendTestInboxReviewNotification: (): Promise<{ supported: boolean }> =>
     commands.settingsSendTestInboxReviewNotification(),
@@ -267,8 +273,8 @@ export const settingsService = {
     }
   },
   getAIModelStatus: (): Promise<AiModelStatus> => commands.aiGetModelStatus(),
-  getAISettings: (): Promise<AISettings> => commands.settingsGetAi(),
-  setAISettings: async (patch: Partial<AISettings>): Promise<Result> => {
+  getAISettings: (): Promise<AiSettings> => commands.settingsGetAi(),
+  setAISettings: async (patch: Partial<AiSettings>): Promise<Result> => {
     try {
       await commands.settingsSetAi(patch)
       return { success: true }

@@ -30,7 +30,7 @@ import { SelectedFolderProvider } from '@/contexts/selected-folder-context'
 import { createRendererI18n } from '@memry/i18n/renderer'
 import { NotesTree } from './notes-tree'
 import type { NoteListItem } from '@/hooks/use-notes-query'
-import type { FolderInfo } from '../../../preload/index.d'
+import type { FolderInfo } from '@/services/notes-types'
 import { TooltipProvider } from '@/components/ui/tooltip'
 
 // ============================================================================

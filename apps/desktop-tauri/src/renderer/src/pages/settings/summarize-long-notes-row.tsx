@@ -2,6 +2,7 @@ import { Fragment, useCallback, useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import { useT } from '@memry/i18n/renderer'
 import type { FoldAgentChoice, FoldAgentStatus } from '@memry/contracts/note-fold'
+import { settingsService } from '@/services/settings-service'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import { SettingRow, ACCENT_SWITCH } from '@/components/settings/settings-primitives'
@@ -90,7 +91,7 @@ export function SummarizeLongNotesRow({
   const handleChange = useCallback(
     async (summarizeLongNotes: boolean) => {
       try {
-        const result = await window.api.settings.setAISettings({ summarizeLongNotes })
+        const result = await settingsService.setAISettings({ summarizeLongNotes })
         if (result.success) {
           onSaved(summarizeLongNotes)
         } else {

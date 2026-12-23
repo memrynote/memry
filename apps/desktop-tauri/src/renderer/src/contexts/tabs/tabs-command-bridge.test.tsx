@@ -1,3 +1,4 @@
+import { commands } from '../../../../generated/bindings'
 import { act, fireEvent, render, waitFor } from '@testing-library/react'
 import { useEffect } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -10,8 +11,6 @@ import { TabProvider, useTabs } from '@/contexts/tabs'
 import { registerNewTabMenu } from './new-tab-menu-opener'
 import { TabsCommandBridge } from './tabs-command-bridge'
 import type { Tab, TabGroup, TabSystemState } from './types'
-
-const windowClose = vi.fn()
 
 const makeTab = (overrides: Partial<Tab> = {}): Tab => ({
   id: `tab-${Math.random().toString(36).slice(2, 8)}`,
@@ -76,10 +75,6 @@ const activeGroup = (): TabGroup => latest.tabGroups[latest.activeGroupId]
 
 beforeEach(() => {
   resetCommandStoreForTests()
-  ;(window as unknown as { api: unknown }).api = {
-    onSettingsChanged: vi.fn(() => vi.fn()),
-    windowClose
-  }
 })
 
 afterEach(() => {
@@ -87,7 +82,6 @@ afterEach(() => {
   act(() => __setShortcutOverridesForTests({}))
   setShortcutRecording(false)
   hintModeActiveRef.current = false
-  windowClose.mockClear()
 })
 
 describe('tab commands from the keyboard', () => {
@@ -144,7 +138,7 @@ describe('tab commands from the keyboard', () => {
 
     press({ key: 'w', code: 'KeyW', ctrlKey: true })
     await waitFor(() => expect(activeGroup().tabs.map((t) => t.id)).toEqual([first.id]))
-    expect(windowClose).not.toHaveBeenCalled()
+    expect(commands.windowClose).not.toHaveBeenCalled()
   })
 
   it('opens the new-tab menu of the active group', async () => {
@@ -169,7 +163,7 @@ describe('closing the last tab', () => {
 
     press({ key: 'w', code: 'KeyW', ctrlKey: true })
 
-    expect(windowClose).toHaveBeenCalledTimes(1)
+    expect(commands.windowClose).toHaveBeenCalledTimes(1)
     expect(activeGroup().tabs).toHaveLength(1)
   })
 
@@ -180,7 +174,7 @@ describe('closing the last tab', () => {
 
       press({ key: 'w', code: 'KeyW', ctrlKey: true })
 
-      expect(windowClose).not.toHaveBeenCalled()
+      expect(commands.windowClose).not.toHaveBeenCalled()
       await waitFor(() => expect(activeGroup().tabs.every((t) => t.type !== type)).toBe(true))
     }
   )
@@ -191,7 +185,7 @@ describe('closing the last tab', () => {
 
     press({ key: 'w', code: 'KeyW', ctrlKey: true })
 
-    expect(windowClose).not.toHaveBeenCalled()
+    expect(commands.windowClose).not.toHaveBeenCalled()
     await waitFor(() => expect(activeGroup().tabs.some((t) => t.id === siblingHome.id)).toBe(false))
   })
 
@@ -202,7 +196,7 @@ describe('closing the last tab', () => {
 
     press({ key: 'w', code: 'KeyW', ctrlKey: true })
 
-    expect(windowClose).not.toHaveBeenCalled()
+    expect(commands.windowClose).not.toHaveBeenCalled()
   })
 })
 
@@ -227,7 +221,7 @@ describe('when a tab chord must not fire', () => {
 
     expect(press({ key: 'w', code: 'KeyW', ctrlKey: true })).toBe(true)
     expect(press({ key: 'P', code: 'KeyP', ctrlKey: true, shiftKey: true })).toBe(true)
-    expect(windowClose).not.toHaveBeenCalled()
+    expect(commands.windowClose).not.toHaveBeenCalled()
   })
 
   it('stands down while Settings records a shortcut', async () => {

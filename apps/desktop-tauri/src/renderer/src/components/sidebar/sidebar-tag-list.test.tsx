@@ -1,3 +1,4 @@
+import { commands, type Value } from '../../../../generated/bindings'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -15,16 +16,15 @@ const storedModes: Record<string, string> = {}
 
 beforeEach(() => {
   for (const key of Object.keys(storedModes)) delete storedModes[key]
-  ;(window as unknown as { api: unknown }).api = {
-    settings: {
-      getSidebarSortModes: async () => ({ ...storedModes }),
-      setSidebarSortMode: async (surface: string, mode: string) => {
-        storedModes[surface] = mode
-        return { success: true }
-      }
-    },
-    onSettingsChanged: () => () => {}
-  }
+  vi.mocked(commands.settingsGetGroup).mockImplementation(async (group): Promise<Value> =>
+    group === 'sidebar' ? { sortModes: { ...storedModes } } : {}
+  )
+  vi.mocked(commands.settingsSetGroup).mockImplementation(async (group, patch) => {
+    if (group === 'sidebar' && patch && typeof patch === 'object' && 'sortModes' in patch) {
+      Object.assign(storedModes, patch.sortModes)
+    }
+    return null
+  })
 })
 
 const mocks = vi.hoisted(() => ({

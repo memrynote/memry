@@ -22,12 +22,17 @@ const mocks = vi.hoisted(() => ({
   toastInfo: vi.fn()
 }))
 
-vi.mock('../../../generated/bindings', () => ({
-  commands: {
-    notificationPermission: mocks.notificationPermission,
-    notificationShow: mocks.notificationShow
+vi.mock('../../../generated/bindings', async () => {
+  const { commands, events } = await import('@tests/utils/binding-mocks')
+  return {
+    commands: {
+      ...commands,
+      notificationPermission: mocks.notificationPermission,
+      notificationShow: mocks.notificationShow
+    },
+    events
   }
-}))
+})
 
 vi.mock('@memry/i18n/renderer', () => ({
   useT: () => ({ t: (key: string) => key })

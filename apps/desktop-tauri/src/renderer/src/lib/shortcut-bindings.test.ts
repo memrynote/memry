@@ -50,8 +50,6 @@ describe('shortcut bindings store', () => {
   it("reloads rebinds and folder chords when a vault switch brings another vault's settings", async () => {
     vi.resetModules()
     let onVaultStatus: ((status: { isOpen: boolean; path: string | null }) => void) | null = null
-    // The status comes from the vault service (#6399): `window.api` has no
-    // `onVaultStatusChanged` (lib/ported-api.ts), so the window below has none either.
     vi.doMock('@/services/vault-service', () => ({
       onVaultStatusChanged: (cb: typeof onVaultStatus) => {
         onVaultStatus = cb
@@ -67,10 +65,10 @@ describe('shortcut bindings store', () => {
       .mockResolvedValueOnce(vaultA)
       .mockResolvedValueOnce(vaultA)
       .mockResolvedValue({ overrides: {} })
-    ;(window as unknown as { api: unknown }).api = {
-      settings: { getKeyboardSettings },
+    vi.doMock('@/services/settings-service', () => ({
+      settingsService: { getKeyboardSettings },
       onSettingsChanged: vi.fn(() => vi.fn())
-    }
+    }))
     const fresh = await import('./shortcut-bindings')
     const { result } = renderHook(() => fresh.useShortcutBinding('nav.search'))
     const folders = renderHook(() => fresh.useFolderNoteShortcuts())

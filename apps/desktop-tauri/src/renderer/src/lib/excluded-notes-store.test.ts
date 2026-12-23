@@ -1,20 +1,7 @@
+import { commands, events } from '../../../generated/bindings'
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
-import type { VaultConfig } from '@memry/contracts/vault-api'
 import { isExcludedPath, useIsNoteExcluded } from './excluded-notes-store'
-
-// The store starts once per renderer: the first subscriber loads the config and wires
-// `vault:config-changed`. These tests share that one start, in order.
-const broadcasts: Array<(config: VaultConfig) => void> = []
-vi.mocked(window.api.vault.getConfig).mockResolvedValue({
-  excludePatterns: ['archive']
-} as VaultConfig)
-Object.assign(window.api, {
-  onVaultConfigChanged: (callback: (config: VaultConfig) => void) => {
-    broadcasts.push(callback)
-    return () => {}
-  }
-})
 
 describe('excluded-notes-store (#3530)', () => {
   // The pattern cases of main's `WatchFilter::excludes` (`vault/watch/filter.rs`), which refuses
@@ -44,6 +31,15 @@ describe('excluded-notes-store (#3530)', () => {
   })
 
   it("loads the vault's patterns and follows every change", async () => {
+    const config = {
+      excludePatterns: ['archive'],
+      defaultNoteFolder: 'notes',
+      journalFolder: '.journal',
+      journalDateFormat: 'yyyy-MM-dd',
+      attachmentsFolder: 'attachments',
+      journalShowInSidebar: false
+    }
+    vi.mocked(commands.vaultGetConfig).mockResolvedValue(config)
     const archived = renderHook(() => useIsNoteExcluded('archive/old.md'))
     const kept = renderHook(() => useIsNoteExcluded('notes/new.md'))
     const none = renderHook(() => useIsNoteExcluded(null))
@@ -53,7 +49,12 @@ describe('excluded-notes-store (#3530)', () => {
     expect(none.result.current).toBe(false)
 
     act(() => {
-      for (const callback of broadcasts) callback({ excludePatterns: ['notes'] } as VaultConfig)
+      const [handler] = vi.mocked(events.vaultConfigChangedEvent.listen).mock.calls[0]
+      handler({
+        event: 'vault-config-changed-event',
+        id: 1,
+        payload: { ...config, excludePatterns: ['notes'] }
+      })
     })
     await waitFor(() => expect(archived.result.current).toBe(false))
     expect(kept.result.current).toBe(true)

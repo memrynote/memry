@@ -1,3 +1,4 @@
+import { commands } from '../../../../generated/bindings'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -61,8 +62,8 @@ vi.mock('sonner', () => ({ toast: toastMock }))
 
 import { CalendarTaskPopover } from './calendar-task-popover'
 
-const completeMock = vi.fn()
-const updateMock = vi.fn()
+const completeMock = vi.mocked(commands.tasksComplete)
+const updateMock = vi.mocked(commands.tasksUpdate)
 
 const anchor = { x: 100, y: 100, width: 80, height: 22 }
 
@@ -76,19 +77,10 @@ describe('CalendarTaskPopover rejected writes', () => {
   beforeEach(() => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     vi.setSystemTime(new Date('2026-04-29T10:00:00'))
-    Object.defineProperty(window, 'api', {
-      value: {
-        tasks: { complete: completeMock, update: updateMock },
-        notes: { get: vi.fn().mockResolvedValue(null) }
-      },
-      writable: true
-    })
   })
 
   afterEach(() => {
     vi.useRealTimers()
-    completeMock.mockReset()
-    updateMock.mockReset()
     toastMock.mockClear()
     toastMock.error.mockClear()
     mockSubtasks = []

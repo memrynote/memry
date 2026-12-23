@@ -15,7 +15,7 @@ The renderer (the React app in the web view) talks to the Rust side of the deskt
 
 - **Commands** are `#[tauri::command]` functions in `apps/desktop-tauri/src-tauri/src/commands/<domain>.rs`. A command parses its arguments, calls one service method in `crates/memry-desktop` and maps the error.
 - **Bindings** are generated. `pnpm ipc:generate` writes `apps/desktop-tauri/src/generated/bindings.ts` from the Rust types with tauri-specta, and `pnpm ipc:check` fails when the file is stale.
-- **Services** in `apps/desktop-tauri/src/renderer/src/services/` (`notes-service.ts`, `journal-service.ts`, `tags-service.ts` and the others) call the generated `commands.*` functions. Components import the services, not the bindings.
+- **Services** in `apps/desktop-tauri/src/renderer/src/services/` (`notes-service.ts`, `journal-service.ts`, `tags-service.ts` and the others) call the generated `commands.*` functions.
 
 ## Files Worth Knowing
 
@@ -40,7 +40,7 @@ apps/desktop-tauri/src/
 
 ## Commands
 
-A command name is the domain and verb in snake_case. It derives from the channel name the renderer's services use, with `:` and `-` turned into `_` and camelCase into snake_case: `notes:set-local-only` is `notes_set_local_only`, and `journal:getEntry` is `journal_get_entry`. The generated function is the camelCase form, `commands.notesSetLocalOnly`.
+Rust commands use snake_case (`<domain>_<verb>`). The generated TypeScript functions use camelCase. For example, `notes-service.ts` calls `commands.notesSetLocalOnly` to invoke `notes_set_local_only`.
 
 The command and event lists live in `src-tauri/src/registry/<area>.rs`, one file per area, and `src-tauri/src/registry.rs` joins them. A command that touches a database or a file runs that work on Tauri's blocking pool through `commands::blocking` (`src-tauri/src/commands/mod.rs`), which also logs a failure under the command's name.
 
@@ -145,11 +145,6 @@ A command that streams results to its caller takes a `tauri::ipc::Channel`. The 
 
 Before the app quits, it asks each window to save pending edits. [Shutdown](/architecture/shutdown) describes that sequence and its time budget.
 
-## Renderer calls that are not commands {#tauri-app}
+## Tauri renderer calls {#tauri-app}
 
-<!-- legacy:start -->
-
-Some renderer code still calls the old `window.api` object instead of a service.
-
-`lib/ported-api.ts` defines `window.api` as a few services under their old names: settings, locale, telemetry, feedback, diagnostics, sync operations and the Readwise import, with their event subscriptions. When the renderer is built with `VITE_MEMRY_DEV_API_PROXY=1`, as the package's dev and build scripts do, `lib/not-ported.ts` puts a proxy under it, so any other call rejects with `NotPortedError` and any other subscription returns a no-op unsubscribe and logs once. Both files are a transitional tool: new code imports a service, and the files go away when no caller is left.
-<!-- legacy:end -->
+The Electron app in `apps/desktop` exposes its API through a preload script. The Tauri renderer imports services or generated bindings directly. For example, settings consumers share `onSettingsChanged` from `services/settings-service.ts`, while `components/sidebar/sidebar-feedback-button.tsx` calls `commands.feedbackSubmit` directly.

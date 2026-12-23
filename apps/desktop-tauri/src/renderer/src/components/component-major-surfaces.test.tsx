@@ -295,9 +295,9 @@ describe('social card surfaces', () => {
 describe('ListView', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    ;(window.api.notes as { getFolders: unknown }).getFolders = vi
-      .fn()
-      .mockResolvedValue([{ path: 'Work' }, { path: 'Personal' }])
+    vi.mocked(commands.notesGetFolders).mockResolvedValue(
+      ['Work', 'Personal'].map((path) => ({ path, icon: null, iconColor: null }))
+    )
     vi.spyOn(commands, 'shellOpenLink').mockReset().mockResolvedValue(null)
   })
 
@@ -357,7 +357,7 @@ describe('ListView', () => {
     expect(screen.getByText('query work')).toBeInTheDocument()
     fireEvent.click(screen.getByText('down'))
     fireEvent.click(screen.getByText('up'))
-    await waitFor(() => expect(window.api.notes.getFolders).toHaveBeenCalled())
+    await waitFor(() => expect(commands.notesGetFolders).toHaveBeenCalled())
     fireEvent.click(screen.getByText('choose folder'))
     expect(onQuickFile).toHaveBeenCalledWith('two', 'Work')
 

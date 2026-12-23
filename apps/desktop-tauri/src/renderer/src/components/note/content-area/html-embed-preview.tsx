@@ -86,7 +86,7 @@ interface DragState {
  *
  * What keeps that safe is the frame, not the content. `sandbox` without
  * `allow-same-origin` gives the document an opaque origin, so it cannot touch
- * this window, `window.api`, or any vault file; main repeats the same sandbox
+ * this window or any vault file; main repeats the same sandbox
  * as a CSP header so a dropped attribute cannot widen it. The file is shown as
  * it is — no sanitizing, since the sandbox, not a scrubbed copy, is the
  * boundary.

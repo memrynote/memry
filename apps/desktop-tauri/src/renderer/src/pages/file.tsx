@@ -29,7 +29,7 @@ import {
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
 import { cn } from '@/lib/utils'
-import type { FileMetadata } from '@memry/rpc/notes'
+import type { FileMetadata } from '@/services/notes-service'
 import type { NoteFilesRetry } from '@memry/contracts/ipc-attachments'
 import { useT } from '@memry/i18n/renderer'
 import { useFileActionLabels } from '@/hooks/use-file-action-labels'

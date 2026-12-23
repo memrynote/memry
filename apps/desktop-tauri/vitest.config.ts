@@ -14,15 +14,8 @@ export default defineConfig({
   resolve: {
     alias: {
       '@memry/contracts': pkg('contracts'),
-      '@memry/db-schema': pkg('db-schema'),
-      '@memry/domain-inbox': pkg('domain-inbox'),
-      '@memry/domain-notes': pkg('domain-notes'),
       '@memry/domain-tasks': pkg('domain-tasks'),
-      '@memry/rpc': pkg('rpc'),
       '@memry/shared': pkg('shared'),
-      '@memry/storage-data': pkg('storage-data'),
-      '@memry/storage-vault': pkg('storage-vault'),
-      '@memry/sync-core': pkg('sync-core'),
       '@renderer': resolve(appRoot, 'src/renderer/src'),
       '@': resolve(appRoot, 'src/renderer/src'),
       '@tests': resolve(appRoot, 'tests')

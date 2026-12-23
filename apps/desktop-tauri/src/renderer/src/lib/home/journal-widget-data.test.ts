@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import type { HeatmapEntry } from '../../../../preload/index.d'
+import type { HeatmapEntry } from '@memry/contracts/journal-api'
 import {
   buildWeekDays,
   buildUpcomingDays,

@@ -3,7 +3,7 @@ import { useT } from '@memry/i18n/renderer'
 import { useGeneralSettings } from '@/hooks/use-general-settings'
 import { runMenuUpdateCheck } from '@/lib/menu-update-check'
 import { windowApi } from '@/services/window-service'
-import type { GeneralSettingsDTO } from '../../../preload/index.d'
+import type { GeneralSettings } from '@memry/contracts/settings-schemas'
 import { useAppCommands } from './use-command-impls'
 import { useEditorCommands } from './use-editor-commands'
 import { useMenuBridge } from './use-menu-bridge'
@@ -19,7 +19,7 @@ export function AppCommandOwners(): null {
 
   // The theme setting is the owner: `useThemeSync` applies it to next-themes. A
   // bare `setTheme` is overwritten by that sync a frame later.
-  const setTheme = async (theme: GeneralSettingsDTO['theme']): Promise<void> => {
+  const setTheme = async (theme: GeneralSettings['theme']): Promise<void> => {
     if (!(await updateSettings({ theme }))) toast.error(t('appearance.theme.error'))
   }
 

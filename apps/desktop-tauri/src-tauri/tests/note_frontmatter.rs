@@ -1,5 +1,5 @@
-//! The note frontmatter commands that replace `window.api` calls (#3530 13q) through the IPC a
-//! renderer calls, on a mock app over a real vault, vault tier and note index:
+//! Note frontmatter commands (#3530 13q) through the renderer IPC, tested on a mock app
+//! over a real vault, vault tier and note index:
 //! `notes_edit_aliases` (13q-1) and `notes_update` with `frontmatter` (13q-2), with the argument
 //! names the generated bindings send, the file and the answer, and a refused edit reaching the
 //! renderer by its code.

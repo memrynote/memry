@@ -7,15 +7,11 @@ import { QueryClientProvider } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import {
-  cleanupHookTestEnvironment,
-  createMockJournalEntry,
-  createTestQueryClient,
-  setupHookTestEnvironment
-} from '@tests/utils/hook-test-wrapper'
+import { createMockJournalEntry, createTestQueryClient } from '@tests/utils/hook-test-wrapper'
+import { mockJournalCommands } from '@tests/utils/journal-commands'
 import { trackRendererError } from '@/lib/telemetry-diagnostics'
 import { contentHash } from '@/lib/content-hash'
-import type { JournalEntry } from '../../../preload/index.d'
+import type { JournalEntry } from '@memry/contracts/journal-api'
 import { useJournalChangeEvents } from './use-journal-change-events'
 import { useJournalEntry, type JournalOutsideEditNotice } from './use-journal-entry'
 import { KEPT_EVENT_WATCH_MS } from '@/pages/note/use-replaced-outside-edit'
@@ -60,11 +56,13 @@ function useJournalPage(date: string, notice?: JournalOutsideEditNotice) {
   return useJournalEntry(date, notice)
 }
 
+let journal: ReturnType<typeof mockJournalCommands>
+
 describe('useJournalEntry: outside edits of the open day', () => {
   let queryClient: QueryClient
   let listeners: Record<EventName, Listener[]>
-  let getEntry: ReturnType<typeof vi.fn>
-  let updateEntry: ReturnType<typeof vi.fn>
+  let getEntry: ReturnType<typeof mockJournalCommands>['getEntry']
+  let updateEntry: ReturnType<typeof mockJournalCommands>['updateEntry']
   /** Each day's file, as a read answers it. */
   let files: Record<string, string>
 
@@ -106,7 +104,6 @@ describe('useJournalEntry: outside edits of the open day', () => {
     let resolve: (entry: JournalEntry) => void = () => {}
     let input: { date: string; content?: string } = { date: DAY }
     updateEntry.mockImplementationOnce(
-      // oxlint-disable-next-line typescript/no-misused-promises -- mockImplementation is typed as a void-returning callback; resolving a Promise is what the mocked IPC method does
       (given: { date: string; content?: string }) =>
         new Promise<JournalEntry>((done) => {
           input = given
@@ -128,7 +125,6 @@ describe('useJournalEntry: outside edits of the open day', () => {
   const holdNextRead = (date = DAY): (() => Promise<void>) => {
     let answer: () => void = () => {}
     getEntry.mockImplementationOnce(
-      // oxlint-disable-next-line typescript/no-misused-promises -- mockImplementation is typed as a void-returning callback; resolving a Promise is what the mocked IPC method does
       () =>
         new Promise<JournalEntry>((resolve) => {
           const content = files[date]
@@ -146,7 +142,6 @@ describe('useJournalEntry: outside edits of the open day', () => {
     const waiting: Array<(entry: JournalEntry) => void> = []
     const reads: Array<string> = []
     getEntry.mockImplementation(
-      // oxlint-disable-next-line typescript/no-misused-promises -- mockImplementation is typed as a void-returning callback; resolving a Promise is what the mocked IPC method does
       (date: string) =>
         new Promise<JournalEntry>((resolve) => {
           reads.push(date)
@@ -155,7 +150,6 @@ describe('useJournalEntry: outside edits of the open day', () => {
     )
     return {
       release: async (content) => {
-        // oxlint-disable-next-line typescript/no-misused-promises -- mockImplementation is typed as a void-returning callback; resolving a Promise is what the mocked IPC method does
         getEntry.mockImplementation(readFile)
         waiting.forEach((resolve, i) =>
           resolve(createMockJournalEntry({ date: reads[i], content }))
@@ -200,21 +194,18 @@ describe('useJournalEntry: outside edits of the open day', () => {
   beforeEach(() => {
     vi.useFakeTimers()
     queryClient = createTestQueryClient()
-    setupHookTestEnvironment()
+    journal = mockJournalCommands()
     files = { [DAY]: 'Existing', [NEXT]: 'Next day' }
     listeners = { onJournalEntryCreated: [], onJournalEntryUpdated: [], onJournalEventsDropped: [] }
-    const api = window.api as unknown as Record<string, ReturnType<typeof vi.fn>>
     for (const name of EVENTS) {
-      api[name].mockImplementation((cb: Listener) => {
+      journal[name].mockImplementation((cb: Listener) => {
         listeners[name].push(cb)
         return vi.fn()
       })
     }
-    getEntry = window.api.journal.getEntry as ReturnType<typeof vi.fn>
-    // oxlint-disable-next-line typescript/no-misused-promises -- mockImplementation is typed as a void-returning callback; resolving a Promise is what the mocked IPC method does
+    getEntry = journal.getEntry
     getEntry.mockImplementation(readFile)
-    updateEntry = window.api.journal.updateEntry as ReturnType<typeof vi.fn>
-    // oxlint-disable-next-line typescript/no-misused-promises -- mockImplementation is typed as a void-returning callback; resolving a Promise is what the mocked IPC method does
+    updateEntry = journal.updateEntry
     updateEntry.mockImplementation((input: { date: string; content?: string }) => {
       if (input.content !== undefined) files[input.date] = input.content
       return Promise.resolve(
@@ -226,7 +217,7 @@ describe('useJournalEntry: outside edits of the open day', () => {
   afterEach(() => {
     outsideEditKept.clear()
     queryClient.clear()
-    cleanupHookTestEnvironment()
+    vi.restoreAllMocks()
     vi.useRealTimers()
     vi.clearAllMocks()
   })
@@ -1138,7 +1129,6 @@ describe('useJournalEntry: outside edits of the open day', () => {
       hook.rerender({ date: DAY })
       await waitFor(() => expect(hook.result.current.loadedForDate).toBe(DAY))
       expect(hook.result.current.entry?.content).toBe('Typed before leaving, and late.')
-      // oxlint-disable-next-line typescript/no-misused-promises -- mockImplementation is typed as a void-returning callback; resolving a Promise is what the mocked IPC method does
       getEntry.mockImplementation(readFile)
 
       // An outside edit, missed, puts back the text from before the late report.
@@ -1157,7 +1147,6 @@ describe('useJournalEntry: outside edits of the open day', () => {
       const first = holdReads()
       emit('onJournalEventsDropped')
       await settle()
-      // oxlint-disable-next-line typescript/no-misused-promises -- mockImplementation is typed as a void-returning callback; resolving a Promise is what the mocked IPC method does
       getEntry.mockImplementation(readFile)
       files[DAY] = 'Newer outside.'
       emit('onJournalEventsDropped')
@@ -1178,7 +1167,6 @@ describe('useJournalEntry: outside edits of the open day', () => {
       const { result } = await mount()
       const answers: Array<() => void> = []
       getEntry.mockImplementation(
-        // oxlint-disable-next-line typescript/no-misused-promises -- mockImplementation is typed as a void-returning callback; resolving a Promise is what the mocked IPC method does
         (date: string) =>
           new Promise<JournalEntry>((resolve) => {
             answers.push(() => resolve(createMockJournalEntry({ date, content: files[date] })))
@@ -1274,7 +1262,6 @@ describe('useJournalEntry: outside edits of the open day', () => {
 
     /** The next save answers as the core does when it kept the file it replaced. */
     const nextSaveKeeps = (kept: { keptOutsideEdit?: boolean; keptReplacedHash: string }): void => {
-      // oxlint-disable-next-line typescript/no-misused-promises -- mockImplementation is typed as a void-returning callback; resolving a Promise is what the mocked IPC method does
       updateEntry.mockImplementationOnce((input: { date: string; content?: string }) => {
         files[input.date] = input.content ?? files[input.date]
         return Promise.resolve({
@@ -1472,9 +1459,7 @@ describe('useJournalEntry: outside edits of the open day', () => {
       const mountDays = async () => {
         const entryOf = (date: string) =>
           createMockJournalEntry({ id: idOf(date), date, content: files[date] })
-        // oxlint-disable-next-line typescript/no-misused-promises -- mockImplementation is typed as a void-returning callback; resolving a Promise is what the mocked IPC method does
         getEntry.mockImplementation(async (date: string) => entryOf(date))
-        // oxlint-disable-next-line typescript/no-misused-promises -- mockImplementation is typed as a void-returning callback; resolving a Promise is what the mocked IPC method does
         updateEntry.mockImplementation(async (input: { date: string; content?: string }) => {
           if (input.content !== undefined) files[input.date] = input.content
           return entryOf(input.date)

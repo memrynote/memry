@@ -41,7 +41,7 @@ import {
 import { useUndoableAction } from '@/hooks/use-undoable-action'
 import { notesKeys } from '@/hooks/use-notes-query'
 import { useInboxKeyboard } from '@/hooks/use-inbox-keyboard'
-import type { FilingTarget, ImageFilingMode } from '@memry/domain-inbox'
+import type { FilingTarget, ImageFilingMode } from '@/lib/inbox-client'
 import { toast } from 'sonner'
 import { createLogger } from '@/lib/logger'
 import { isHour12 } from '@/lib/time-format'

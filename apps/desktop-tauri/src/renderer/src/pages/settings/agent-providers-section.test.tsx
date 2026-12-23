@@ -2,9 +2,8 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import type * as Bindings from '../../../../generated/bindings'
+import { commands } from '../../../../generated/bindings'
 import { readAgentModelPreference } from '@/agent-chat/agent-model-preference'
-import { installNotPortedShim, type NotPortedHost } from '@/lib/not-ported'
 import { AgentProvidersSection } from './agent-providers-section'
 
 const localProvider = vi.hoisted(() => ({
@@ -14,9 +13,9 @@ const localProvider = vi.hoisted(() => ({
   agentGetPreferences: vi.fn(),
   agentSetPreferences: vi.fn()
 }))
-vi.mock('../../../../generated/bindings', async (importOriginal) => {
-  const actual = await importOriginal<typeof Bindings>()
-  return { ...actual, commands: { ...actual.commands, ...localProvider } }
+vi.mock('../../../../generated/bindings', async () => {
+  const shared = await import('@tests/utils/binding-mocks')
+  return { ...shared, commands: { ...shared.commands, ...localProvider } }
 })
 
 describe('AgentProvidersSection permissions', () => {
@@ -58,10 +57,6 @@ describe('AgentProvidersSection permissions', () => {
       toolApprovalMode: 'always_accept',
       ...input
     }))
-    // As the app installs it: every agent call that is not ported rejects through the shim.
-    const host: NotPortedHost = {}
-    installNotPortedShim(host)
-    window.api.agent = (host.api as typeof window.api).agent
   })
 
   it('reads and saves the preferences over the Rust commands, not the not-ported shim', async () => {
@@ -117,12 +112,12 @@ describe('AgentProvidersSection permissions', () => {
   })
 
   it('updates both summarizeAgent and Agent Chat default provider from Default agent', async () => {
-    const setAISettings = vi.fn().mockResolvedValue({ success: true })
-    window.api.settings = {
-      ...window.api.settings,
-      getAISettings: vi.fn().mockResolvedValue({ enabled: true, summarizeAgent: 'auto' }),
-      setAISettings
-    }
+    vi.mocked(commands.settingsGetAi).mockResolvedValue({
+      enabled: true,
+      imageEmbeddings: false,
+      summarizeLongNotes: false,
+      summarizeAgent: 'auto'
+    })
     const onDefaultAgentSaved = vi.fn()
     render(<AgentProvidersSection onDefaultAgentSaved={onDefaultAgentSaved} />)
 
@@ -130,7 +125,9 @@ describe('AgentProvidersSection permissions', () => {
     await userEvent.click(screen.getByRole('combobox', { name: 'Default agent' }))
     await userEvent.click(await screen.findByRole('option', { name: 'Codex' }))
 
-    await waitFor(() => expect(setAISettings).toHaveBeenCalledWith({ summarizeAgent: 'codex_cli' }))
+    await waitFor(() =>
+      expect(commands.settingsSetAi).toHaveBeenCalledWith({ summarizeAgent: 'codex_cli' })
+    )
     expect(onDefaultAgentSaved).toHaveBeenCalledWith('codex_cli')
     expect(readAgentModelPreference()?.provider).toBe('codex_cli')
   })

@@ -12,7 +12,7 @@ import type {
   ProjectLinkedEvent,
   ProjectLinkedFile,
   ProjectLinkedNote
-} from '@memry/rpc/tasks'
+} from '@memry/contracts/tasks-api'
 
 const log = createLogger('ProjectHub')
 

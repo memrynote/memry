@@ -1,17 +1,14 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { fireEvent, render, screen, within } from '@testing-library/react'
-import type * as Bindings from '../../../../generated/bindings'
-import { installPortedApi, type PortedApiHost } from '@/lib/ported-api'
+import { commands } from '../../../../generated/bindings'
 import { formatBytes } from '@/lib/format'
 
-const commands = vi.hoisted(() => ({
-  syncGetStorageBreakdown: vi.fn(),
-  syncGetLargeNotes: vi.fn()
-}))
-
-vi.mock('../../../../generated/bindings', async (importOriginal) => {
-  const real = await importOriginal<typeof Bindings>()
-  return { ...real, commands: { ...real.commands, ...commands } }
+vi.mock('../../../../generated/bindings', async () => {
+  const shared = await import('@tests/utils/binding-mocks')
+  return {
+    ...shared,
+    commands: { ...shared.commands, syncGetStorageBreakdown: vi.fn(), syncGetLargeNotes: vi.fn() }
+  }
 })
 vi.mock('@memry/i18n/renderer', () => ({
   useT: () => ({
@@ -35,24 +32,27 @@ const breakdown = {
   breakdown: { notes: 1024, attachments: 256, crdt: 128, other: 128 }
 }
 
-/** `window.api.syncOps` as the app installs it: the ported domain over the generated bindings. */
-function installSyncOps(): void {
-  const host: PortedApiHost = {}
-  installPortedApi(host)
-  window.api.syncOps = (host.api as typeof window.api).syncOps
-}
-
 describe('Settings > Vault storage', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    commands.syncGetLargeNotes.mockResolvedValue({ maxBytes: 3_826_189, notes: [] })
-    window.api.vault.getStatus = vi.fn().mockResolvedValue({ path: '/vaults/Active' })
-    window.api.vault.getAll = vi.fn().mockResolvedValue({ vaults: [], currentVault: null })
-    installSyncOps()
+    vi.mocked(commands.syncGetLargeNotes).mockResolvedValue({ maxBytes: 3_826_189, notes: [] })
+    vi.mocked(commands.vaultGetStatus).mockResolvedValue({
+      isOpen: true,
+      path: '/vaults/Active',
+      revision: 1,
+      isIndexing: false,
+      indexProgress: 100,
+      error: null
+    })
+    vi.mocked(commands.vaultList).mockResolvedValue({
+      vaults: [],
+      currentVault: null,
+      sandbox: { path: '/sandbox', exists: false }
+    })
   })
 
   it('shows the breakdown the storage command answers', async () => {
-    commands.syncGetStorageBreakdown.mockResolvedValue(breakdown)
+    vi.mocked(commands.syncGetStorageBreakdown).mockResolvedValue(breakdown)
     render(<VaultSettings />)
 
     const storage = screen.getByTestId('vault-storage')
@@ -71,7 +71,7 @@ describe('Settings > Vault storage', () => {
   })
 
   it('shows no bar when the command answers null', async () => {
-    commands.syncGetStorageBreakdown.mockResolvedValue(null)
+    vi.mocked(commands.syncGetStorageBreakdown).mockResolvedValue(null)
     render(<VaultSettings />)
 
     const storage = screen.getByTestId('vault-storage')
@@ -83,7 +83,7 @@ describe('Settings > Vault storage', () => {
   })
 
   it('retries a failed fetch from the refresh button', async () => {
-    commands.syncGetStorageBreakdown
+    vi.mocked(commands.syncGetStorageBreakdown)
       .mockRejectedValueOnce({ kind: 'network', code: 'offline', message: 'offline' })
       .mockResolvedValueOnce(breakdown)
     render(<VaultSettings />)

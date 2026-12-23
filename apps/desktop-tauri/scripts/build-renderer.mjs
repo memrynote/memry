@@ -285,11 +285,7 @@ export function computeInputSnapshot({
   contentHash.update(`env\0${JSON.stringify(collectBuildEnv(env))}\0`)
   contentHash.update(`args\0${JSON.stringify(viteArgs)}\0`)
 
-  const requiredDirs = [
-    join(appRoot, 'src', 'renderer'),
-    join(appRoot, 'src', 'generated'),
-    join(appRoot, 'src', 'preload')
-  ]
+  const requiredDirs = [join(appRoot, 'src', 'renderer'), join(appRoot, 'src', 'generated')]
   for (const absDir of requiredDirs) {
     const relDir = relative(workspaceRoot, absDir).replaceAll('\\', '/')
     if (!existsSync(absDir)) {

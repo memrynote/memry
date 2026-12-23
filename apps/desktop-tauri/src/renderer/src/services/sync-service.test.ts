@@ -14,6 +14,7 @@ const channel = vi.hoisted(() => ({
 const mocks = vi.hoisted(() => ({
   commands: {
     syncGetStatus: vi.fn(),
+    syncGetStorageBreakdown: vi.fn(),
     syncTrigger: vi.fn(),
     syncGetHistory: vi.fn(),
     syncPause: vi.fn(),
@@ -189,6 +190,24 @@ describe('sync-service', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     mocks.listeners.clear()
+  })
+
+  it('reads idle status and preserves a missing storage breakdown', async () => {
+    mocks.commands.syncGetStatus.mockResolvedValueOnce({
+      status: 'idle',
+      pendingCount: 0,
+      lastSyncAt: null
+    })
+    mocks.commands.syncGetStorageBreakdown.mockResolvedValueOnce(null)
+
+    await expect(syncService.getStatus()).resolves.toMatchObject({
+      status: 'idle',
+      pendingCount: 0,
+      lastSyncAt: undefined
+    })
+    await expect(syncService.getStorageBreakdown()).resolves.toBeNull()
+    expect(mocks.commands.syncGetStatus).toHaveBeenCalledOnce()
+    expect(mocks.commands.syncGetStorageBreakdown).toHaveBeenCalledOnce()
   })
 
   it('answers Sync Now in the contract union, keeping the blocked reason', async () => {

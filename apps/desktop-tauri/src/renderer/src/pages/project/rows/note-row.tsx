@@ -2,7 +2,7 @@ import { useT } from '@memry/i18n/renderer'
 import { FileText, X } from '@/lib/icons'
 import { NoteIconDisplay } from '@/lib/render-note-icon'
 import { IconPickerButton } from '@/components/icon-picker-button'
-import type { ProjectLinkedNote } from '@memry/rpc/tasks'
+import type { ProjectLinkedNote } from '@memry/contracts/tasks-api'
 import { HubRow, HUB_ROW_TITLE } from './hub-row'
 import { useRelativeTime } from '../use-relative-time'
 

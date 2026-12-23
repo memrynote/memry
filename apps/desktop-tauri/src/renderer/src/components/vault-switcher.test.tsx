@@ -1,3 +1,4 @@
+import { commands, type SandboxInfo, type VaultInfo } from '../../../generated/bindings'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react'
 import type { ReactNode } from 'react'
@@ -97,7 +98,6 @@ vi.mock('@/components/download-vault-dialog', () => ({
 import { VaultSwitcher } from './vault-switcher'
 import { vaultService } from '@/services/vault-service'
 import { beginVaultSwitch, endVaultSwitch, resetVaultSwitchState } from '@/lib/vault-switch-state'
-import type { SandboxInfo, VaultInfo } from '../../../preload/index.d'
 
 const vault = (name: string, extra: Partial<VaultInfo> = {}): VaultInfo => ({
   path: `/vaults/${name}`,
@@ -117,7 +117,7 @@ const OLD = vault('Old', { vaultUuid: 'uuid-old' })
 const OTHER_SANDBOX: SandboxInfo = { path: '/userData/Sandbox', exists: true }
 
 function serveVaults(...lists: VaultInfo[][]): void {
-  const getAll = vi.mocked(window.api.vault.getAll)
+  const getAll = vi.mocked(commands.vaultList)
   getAll.mockReset()
   for (const vaults of lists.slice(0, -1)) {
     getAll.mockResolvedValueOnce({ vaults, currentVault: ACTIVE.path, sandbox: OTHER_SANDBOX })
@@ -182,7 +182,7 @@ describe('VaultSwitcher delete from account', () => {
     fireEvent.click(await screen.findByLabelText('Remove Old from list'))
     fireEvent.click(screen.getByText('phaseF.componentsVaultSwitcher.remove2'))
     await waitFor(() => expect(screen.queryByText('Old')).not.toBeInTheDocument())
-    expect(window.api.vault.remove).toHaveBeenCalledWith('/vaults/Old')
+    expect(commands.vaultRemove).toHaveBeenCalledWith('/vaults/Old')
     expect(deleteFromAccount).not.toHaveBeenCalled()
   })
 
@@ -271,7 +271,7 @@ describe('VaultSwitcher missing vault folder', () => {
     fireEvent.click(screen.getByText('phaseF.componentsVaultSwitcher.remove2'))
 
     await waitFor(() => expect(screen.queryByText('Gone')).not.toBeInTheDocument())
-    expect(window.api.vault.remove).toHaveBeenCalledWith('/vaults/Gone')
+    expect(commands.vaultRemove).toHaveBeenCalledWith('/vaults/Gone')
   })
 
   it('forgets a missing vault from the keyboard', async () => {
@@ -360,8 +360,8 @@ describe('VaultSwitcher sandbox vault', () => {
   const SANDBOX_PATH = '/userData/Sandbox'
 
   function serveSandbox(exists: boolean): void {
-    vi.mocked(window.api.vault.getAll).mockReset()
-    vi.mocked(window.api.vault.getAll).mockResolvedValue({
+    vi.mocked(commands.vaultList).mockReset()
+    vi.mocked(commands.vaultList).mockResolvedValue({
       vaults: [ACTIVE, OLD],
       currentVault: ACTIVE.path,
       sandbox: { path: SANDBOX_PATH, exists }
@@ -399,7 +399,7 @@ describe('VaultSwitcher sandbox vault', () => {
         expect.objectContaining({ icon: 'icon:CodesandboxIcon' })
       )
     )
-    expect(window.api.vault.prepareSandbox).toHaveBeenCalledWith(false)
+    expect(commands.vaultPrepareSandbox).toHaveBeenCalledWith(false)
   })
 
   it('resets without switching, and never offers remove or delete', async () => {
@@ -410,7 +410,7 @@ describe('VaultSwitcher sandbox vault', () => {
 
     fireEvent.click(screen.getByLabelText('phaseF.componentsVaultSwitcher.resetSandbox'))
 
-    await waitFor(() => expect(window.api.vault.prepareSandbox).toHaveBeenCalledWith(true))
+    await waitFor(() => expect(commands.vaultPrepareSandbox).toHaveBeenCalledWith(true))
     expect(mocks.switchVault).not.toHaveBeenCalled()
   })
 

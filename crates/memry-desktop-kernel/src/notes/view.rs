@@ -1,6 +1,5 @@
-//! The note reads' inputs and answers as the renderer sees them (`notes-api.ts`,
-//! `@memry/rpc/notes`). Dates travel as epoch milliseconds; the renderer's service makes them
-//! `Date`s.
+//! Note read inputs and results. Dates travel as epoch milliseconds; the renderer's
+//! service converts them to `Date` objects.
 
 use memry_core::domain::note_list::{ListedNote, NoteSort};
 use memry_core::domain::note_stats::measure;

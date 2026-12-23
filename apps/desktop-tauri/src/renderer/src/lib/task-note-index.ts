@@ -1,4 +1,4 @@
-import type { NoteListItem } from '@memry/rpc/notes'
+import type { NoteListItem } from '@/services/notes-service'
 import type { TaskFilterNode } from '@memry/domain-tasks/filtering'
 
 import { extractFolderFromPath, getDisplayName } from '@/components/notes-tree-utils'

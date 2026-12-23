@@ -30,6 +30,7 @@ import { tabReducer } from './reducer'
 import { createInitialState, createTabFromSidebarItem, generateId } from './helpers'
 import { useCloseGuardRegistry, type TabCloseGuard } from './close-guard'
 import { UnsavedChangesDialog } from '@/components/tabs/unsaved-changes-dialog'
+import { onSettingsChanged } from '@/services/settings-service'
 
 // =============================================================================
 // CONTEXT TYPE
@@ -394,7 +395,7 @@ export const TabProvider = ({
 
   // Listen for settings changes from the database (other windows, settings page)
   useEffect(() => {
-    const unsubscribe = window.api.onSettingsChanged((event) => {
+    const unsubscribe = onSettingsChanged((event) => {
       if (event.key === 'tabs') {
         // Update settings from database change
         dispatch({

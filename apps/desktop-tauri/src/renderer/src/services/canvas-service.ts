@@ -4,19 +4,27 @@
  * The canvas commands (`commands/canvas.rs`) in the shapes of Electron's `canvas:*` channels.
  */
 
+import type { z } from 'zod'
 import type {
   Canvas as ElectronCanvas,
   CanvasSummary,
-  CanvasClientAPI,
-  CanvasCreateInput,
-  CanvasUpdateInput as ElectronCanvasUpdateInput,
+  CanvasCreateSchema,
+  CanvasUpdateSchema,
+  CanvasDeleteResponse,
+  CanvasListResponse,
+  CanvasUploadAssetResponse,
+  CanvasCanUploadAssetResponse,
+  CanvasGetAssetResponse,
+  CanvasListAssetsResponse,
+  CanvasLibraryItem,
+  CanvasLibrarySaveResponse,
   CanvasUpdateResponse as ElectronCanvasUpdateResponse,
   CanvasCreatedEvent,
   CanvasUpdatedEvent,
   CanvasDeletedEvent,
   CanvasTooLargeEvent,
   CanvasLibraryListResponse
-} from '@memry/rpc/canvas'
+} from '@memry/contracts/canvas-api'
 import { commands, events, type CanvasView, type Value } from '../../../generated/bindings'
 import { subscribeToEvent } from './tauri-event'
 
@@ -28,12 +36,32 @@ export type { CanvasSummary }
  * it as a conflict copy instead of overwriting it. A rename or move leaves the token.
  */
 export type Canvas = ElectronCanvas & { sha256: string | null }
-export type CanvasUpdateInput = ElectronCanvasUpdateInput & { expectedSha256?: string | null }
+export type CanvasUpdateInput = z.input<typeof CanvasUpdateSchema> & {
+  expectedSha256?: string | null
+}
 /** `sha256`: the document after the save, the saver's next `expectedSha256`. */
 export type CanvasUpdateResponse = ElectronCanvasUpdateResponse & { sha256: string | null }
 
-type CanvasApi = Omit<CanvasClientAPI, 'create' | 'get' | 'update'> & {
-  create: (input?: CanvasCreateInput) => Promise<Canvas>
+type CanvasApi = {
+  delete: (id: string) => Promise<CanvasDeleteResponse>
+  list: () => Promise<CanvasListResponse>
+  duplicate: (id: string) => Promise<CanvasSummary | null>
+  revealInFinder: (id: string) => Promise<void>
+  openExternal: (id: string) => Promise<void>
+  uploadAsset: (input: {
+    canvasId: string
+    fileId: string
+    mimeType: string
+    data: ArrayBuffer
+  }) => Promise<CanvasUploadAssetResponse>
+  canUploadAsset: () => Promise<CanvasCanUploadAssetResponse>
+  getAsset: (canvasId: string, fileId: string) => Promise<CanvasGetAssetResponse>
+  listAssets: (canvasId: string) => Promise<CanvasListAssetsResponse>
+  libraryList: () => Promise<CanvasLibraryListResponse>
+  librarySave: (libraryItems: CanvasLibraryItem[]) => Promise<CanvasLibrarySaveResponse>
+  liveOpened: (canvasId: string) => Promise<{ ok: boolean }>
+  liveClosed: (canvasId: string) => Promise<{ ok: boolean }>
+  create: (input?: z.input<typeof CanvasCreateSchema>) => Promise<Canvas>
   get: (id: string) => Promise<Canvas | null>
   update: (input: CanvasUpdateInput) => Promise<CanvasUpdateResponse>
   restoreDeleted: (input: { canvasId: string; noteId: string }) => Promise<CanvasSummary | null>
@@ -77,7 +105,7 @@ export const canvasService: CanvasApi = {
   listAssets: (canvasId) => commands.canvasListAssets(canvasId),
   liveOpened: (canvasId) => commands.canvasLiveOpened(canvasId),
   liveClosed: (canvasId) => commands.canvasLiveClosed(canvasId)
-} satisfies CanvasApi
+}
 
 export function onCanvasCreated(callback: (event: CanvasCreatedEvent) => void): () => void {
   return subscribeToEvent(events.canvasCreatedEvent, callback)

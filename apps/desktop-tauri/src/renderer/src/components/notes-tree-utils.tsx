@@ -5,7 +5,7 @@ import { NoteIconDisplay } from '@/lib/render-note-icon'
 import { TagGlyph } from '@/features/tag-fields/object-avatar'
 import { useOptionalObjectIdentity } from '@/features/tag-fields/use-optional-object-identity'
 import { PageJournalIcon } from '@/lib/icons/page-icons'
-import type { FolderInfo } from '../../../preload/index.d'
+import type { FolderInfo } from '@/services/notes-types'
 import type { SidebarSortMode } from '@memry/contracts/sidebar-sort'
 import {
   compareNotes,

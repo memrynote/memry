@@ -7,7 +7,7 @@ import { LinkSearch } from '@/components/filing/link-search'
 import { tasksService } from '@/services/tasks-service'
 import { extractErrorMessage } from '@/lib/ipc-error'
 import { createLogger } from '@/lib/logger'
-import type { ProjectLinkedNote } from '@memry/rpc/tasks'
+import type { ProjectLinkedNote } from '@memry/contracts/tasks-api'
 import type { LinkedNote } from '@/types'
 import { NoteRow } from './rows/note-row'
 

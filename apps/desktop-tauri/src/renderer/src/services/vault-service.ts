@@ -1,24 +1,34 @@
 import type {
   AccountVaultInfo,
-  VaultClientAPI,
-  VaultStatus,
+  VaultStatus as BaseVaultStatus,
   VaultConfig,
   SelectVaultResponse,
-  GetVaultsResponse,
-  IndexRecoveredEvent
-} from '../../../preload/index.d'
+  GetVaultsResponse
+} from '@memry/contracts/vault-api'
 import {
   commands,
   events,
   type GetVaultsResponse as WireVaultsResponse,
   type SelectVaultResponse as WireSelectResponse,
   type VaultInfo as WireVaultInfo,
+  type MovesRecovered,
   type VaultNoticeList
 } from '../../../generated/bindings'
 import { createLogger } from '../lib/logger'
 import { subscribeToEvent } from './tauri-event'
 
 const log = createLogger('VaultService')
+
+export interface VaultStatus extends BaseVaultStatus {
+  movesRecovered?: MovesRecovered
+  notMoved?: string
+}
+
+export interface IndexRecoveredEvent {
+  reason: 'missing' | 'corrupt'
+  filesIndexed: number
+  duration: number
+}
 
 /** `skip_serializing_if` fields are absent on the wire; the generated type also allows null. */
 function toVaultInfo(wire: WireVaultInfo): GetVaultsResponse['vaults'][number] {
@@ -107,7 +117,7 @@ function newestStatus(wire: WireStatus): VaultStatus {
  * Vault service for the renderer. The picker, the registry, the lifecycle, the config and the
  * sandbox go to the Rust `vault_*` commands.
  */
-export const vaultService: VaultClientAPI = {
+export const vaultService = {
   /**
    * Select a vault folder. If no path provided, shows folder picker dialog.
    */

@@ -10,23 +10,20 @@
 
 import { getI18n } from 'react-i18next'
 import {
+  resolveJournalTemplateId,
   applyJournalTemplate as applyTemplateTokens,
   type AppliedJournalTemplate
-} from '@memry/domain-notes/journal'
+} from './journal-template-resolution'
 import { getTemplate, type Template } from '@/services/templates-service'
 import { journalService } from '@/services/journal-service'
 import { notesService } from '@/services/notes-service'
 import { settingsService } from '@/services/settings-service'
 import { parseISODate } from '@/lib/journal-utils'
-import { resolveJournalTemplateId } from '@/lib/journal-template-resolution'
+
 import { resolveRandomLines } from '@/lib/journal-random-line'
 import { isHour12 } from '@/lib/time-format'
 
-/**
- * Seed text for a day from its template. The token substitution is
- * `@memry/domain-notes/journal`'s, shared with the iOS core through vectors;
- * only the locale formatting (`Intl`) happens here.
- */
+/** Format localized tokens before applying the template to the calendar key. */
 function applyJournalTemplate(template: Template, date: string): AppliedJournalTemplate {
   const locale = getI18n().language || 'en-US'
   const dateObj = parseISODate(date)

@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type React from 'react'
 import { AISettingsProvider } from '@/contexts/ai-settings-context'
-import { commands } from '../../../generated/bindings'
+import { commands, events } from '../../../generated/bindings'
 import { QuickCapture } from './quick-capture'
 
 const mocks = vi.hoisted(() => ({
@@ -614,16 +614,13 @@ describe('QuickCapture', () => {
   })
 
   it('blocks quick capture audio paths when AI is disabled', async () => {
-    let onSettingsChanged: ((event: { key: string; value: unknown }) => void) | undefined
-    const api = (window as any).api
-    api.settings = {
-      ...api.settings,
-      getAISettings: vi.fn().mockResolvedValue({ enabled: true })
-    }
-    api.onSettingsChanged = vi.fn((callback) => {
-      onSettingsChanged = callback
-      return vi.fn()
-    })
+    const ai = {
+      enabled: true,
+      imageEmbeddings: false,
+      summarizeAgent: 'auto',
+      summarizeLongNotes: false
+    } as const
+    vi.mocked(commands.settingsGetAi).mockResolvedValue(ai)
 
     const { container } = render(
       <AISettingsProvider>
@@ -631,11 +628,16 @@ describe('QuickCapture', () => {
       </AISettingsProvider>
     )
 
-    await waitFor(() => expect(api.settings.getAISettings).toHaveBeenCalled())
-    await waitFor(() => expect(api.onSettingsChanged).toHaveBeenCalled())
-    act(() => {
-      onSettingsChanged?.({ key: 'ai', value: { enabled: true } })
-    })
+    await waitFor(() => expect(commands.settingsGetAi).toHaveBeenCalled())
+    await waitFor(() => expect(events.settingsChangedEvent.listen).toHaveBeenCalled())
+    const notify = vi.mocked(events.settingsChangedEvent.listen).mock.lastCall![0]
+    const changeAi = () =>
+      notify({
+        event: 'settings-changed-event',
+        id: 1,
+        payload: { key: 'ai', fields: ['enabled'] }
+      })
+    await act(async () => changeAi())
 
     const audio = new File(['audio'], 'memo.webm', { type: 'audio/webm' })
     fireEvent.drop(container.firstElementChild as Element, {
@@ -643,9 +645,8 @@ describe('QuickCapture', () => {
     })
     await waitFor(() => expect(screen.getByTestId('detected-type')).toHaveTextContent('voice'))
 
-    act(() => {
-      onSettingsChanged?.({ key: 'ai', value: { enabled: false } })
-    })
+    vi.mocked(commands.settingsGetAi).mockResolvedValue({ ...ai, enabled: false })
+    await act(async () => changeAi())
 
     fireEvent.click(screen.getByText('submit'))
     await waitFor(() => expect(screen.getByTestId('capture-flags')).toHaveTextContent('idle'))

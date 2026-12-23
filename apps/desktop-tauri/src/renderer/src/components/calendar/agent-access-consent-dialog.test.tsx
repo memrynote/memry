@@ -1,34 +1,31 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { commands } from '../../../../generated/bindings'
+import { settingsService } from '@/services/settings-service'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { AgentAccessConsentDialog } from './agent-access-consent-dialog'
 
 describe('AgentAccessConsentDialog per provider (#1394)', () => {
   let consent: Record<string, boolean | null>
-  const setGoogle = vi.fn()
-  const setProvider = vi.fn()
 
+  afterEach(() => vi.restoreAllMocks())
   beforeEach(() => {
     consent = { google: null, ics: null }
-    setGoogle.mockReset().mockResolvedValue({ success: true })
-    setProvider.mockReset().mockResolvedValue({ success: true })
-    window.api = {
-      ...window.api,
-      settings: {
-        ...window.api.settings,
-        getCalendarGoogleSettings: vi.fn(async () => ({
-          defaultTargetCalendarId: null,
-          onboardingCompleted: true,
-          promoteConfirmDismissed: false,
-          pushEventsToGoogle: true,
-          agentReadEventsConsent: consent.google
-        })),
-        setCalendarGoogleSettings: setGoogle,
-        getCalendarProviderSettings: vi.fn(async ({ provider }: { provider: string }) =>
-          provider in consent ? { agentReadEventsConsent: consent[provider] } : null
-        ),
-        setCalendarProviderSettings: setProvider
-      }
-    }
+    vi.mocked(commands.settingsGetGroup).mockImplementation(async (group) =>
+      group === 'calendar.google'
+        ? {
+            defaultTargetCalendarId: null,
+            onboardingCompleted: true,
+            promoteConfirmDismissed: false,
+            pushEventsToGoogle: true,
+            agentReadEventsConsent: consent.google
+          }
+        : null
+    )
+    vi.spyOn(settingsService, 'setCalendarProviderSettings').mockResolvedValue({ success: true })
+    vi.spyOn(settingsService, 'getCalendarProviderSettings').mockImplementation(
+      async ({ provider }) =>
+        provider in consent ? { agentReadEventsConsent: consent[provider] } : null
+    )
   })
 
   it('asks an ICS-only install about its subscribed calendars', async () => {
@@ -40,12 +37,12 @@ describe('AgentAccessConsentDialog per provider (#1394)', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Allow' }))
     await waitFor(() =>
-      expect(setProvider).toHaveBeenCalledWith({
+      expect(settingsService.setCalendarProviderSettings).toHaveBeenCalledWith({
         provider: 'ics',
         updates: { agentReadEventsConsent: true }
       })
     )
-    expect(setGoogle).not.toHaveBeenCalled()
+    expect(commands.settingsSetGroup).not.toHaveBeenCalled()
     await waitFor(() => expect(screen.queryByTestId('agent-access-consent-dialog')).toBeNull())
   })
 
@@ -54,8 +51,12 @@ describe('AgentAccessConsentDialog per provider (#1394)', () => {
 
     expect(await screen.findByText('Let AI read your Google Calendar events?')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: "Don't allow" }))
-    await waitFor(() => expect(setGoogle).toHaveBeenCalledWith({ agentReadEventsConsent: false }))
-    expect(setProvider).not.toHaveBeenCalled()
+    await waitFor(() =>
+      expect(commands.settingsSetGroup).toHaveBeenCalledWith('calendar.google', {
+        agentReadEventsConsent: false
+      })
+    )
+    expect(settingsService.setCalendarProviderSettings).not.toHaveBeenCalled()
   })
 
   it('asks each provider in turn, and a Google yes does not answer for ICS', async () => {
@@ -70,7 +71,11 @@ describe('AgentAccessConsentDialog per provider (#1394)', () => {
     consent = { google: false, ics: true }
     render(<AgentAccessConsentDialog providerIds={['google', 'ics', 'microsoft']} />)
 
-    await waitFor(() => expect(window.api.settings.getCalendarProviderSettings).toHaveBeenCalled())
+    await waitFor(() =>
+      expect(settingsService.getCalendarProviderSettings).toHaveBeenCalledWith({
+        provider: 'microsoft'
+      })
+    )
     expect(screen.queryByTestId('agent-access-consent-dialog')).toBeNull()
   })
 })

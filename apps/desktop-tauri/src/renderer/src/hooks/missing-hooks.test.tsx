@@ -1,3 +1,5 @@
+import * as settings from '@/services/settings-service'
+import { commands, type Value } from '../../../generated/bindings'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react'
 import type { ReactNode } from 'react'
@@ -208,6 +210,7 @@ function installAnimationFrame() {
 }
 
 beforeEach(() => {
+  vi.restoreAllMocks()
   vi.clearAllMocks()
   vi.useRealTimers()
   installAnimationFrame()
@@ -231,61 +234,55 @@ beforeEach(() => {
   mocks.reminders.delete.mockResolvedValue({ success: true })
   mocks.reminders.dismiss.mockResolvedValue({ success: true })
   mocks.reminders.snooze.mockResolvedValue({ success: true })
-  const api = window.api as typeof window.api & {
-    settings: typeof window.api.settings & { resetKeyboardSettings?: ReturnType<typeof vi.fn> }
-  }
   vi.spyOn(syncService, 'getStorageBreakdown').mockResolvedValue({
     used: 512,
     limit: 1024,
     breakdown: { notes: 256, attachments: 128, crdt: 64, other: 64 }
   })
-  api.settings.getJournalSettings = vi.fn().mockResolvedValue({
-    defaultTemplate: null,
-    showSchedule: true,
-    showTasks: true,
-    showAIConnections: true,
-    showStatsFooter: false
+  vi.mocked(commands.settingsGetGroup).mockImplementation(async (group): Promise<Value> => {
+    switch (group) {
+      case 'editor':
+        return { width: 'full', toolbarMode: 'sticky' }
+      case 'calendar':
+        return {
+          defaultView: 'week',
+          firstDayOfWeek: 1,
+          showWeekends: true,
+          showDeclinedEvents: false,
+          dayCellClickBehavior: 'journal',
+          calendarPageClickOverride: 'inherit'
+        }
+      case 'graph':
+        return {
+          layout: 'circular',
+          showLabels: true,
+          showEdgeLabels: false,
+          showTagEdges: false,
+          animateLayout: true
+        }
+      case 'keyboard':
+        return {
+          overrides: { save: { key: 'S', modifiers: { meta: true } } },
+          globalCapture: { key: 'Space', modifiers: { meta: true, shift: true } },
+          folderNoteShortcuts: [],
+          stickyShortcut: null
+        }
+      default:
+        throw new Error('Unexpected group: ' + group)
+    }
   })
-  api.settings.setJournalSettings = vi.fn().mockResolvedValue({ success: true })
-  api.settings.getEditorSettings = vi.fn().mockResolvedValue({
-    width: 'wide',
-    toolbarMode: 'fixed'
-  })
-  api.settings.setEditorSettings = vi.fn().mockResolvedValue({ success: true })
-  api.settings.getCalendarSettings = vi.fn().mockResolvedValue({
-    defaultView: 'week',
-    firstDayOfWeek: 1,
-    showWeekends: true,
-    showDeclinedEvents: false,
-    dayCellClickBehavior: 'journal',
-    calendarPageClickOverride: 'inherit'
-  })
-  api.settings.setCalendarSettings = vi.fn().mockResolvedValue({ success: true })
-  api.settings.getGraphSettings = vi.fn().mockResolvedValue({
-    layout: 'force',
-    nodeSize: 'connections',
-    showLabels: true,
-    animationSpeed: 'normal',
-    maxNodes: 500,
-    physicsEnabled: true
-  })
-  api.settings.setGraphSettings = vi.fn().mockResolvedValue({ success: true })
-  api.settings.getKeyboardSettings = vi
-    .fn()
-    .mockResolvedValue({ overrides: { save: 'Mod+S' }, globalCapture: 'Mod+Shift+Space' })
-  api.settings.setKeyboardSettings = vi.fn().mockResolvedValue({ success: true })
-  api.settings.resetKeyboardSettings = vi.fn().mockResolvedValue({ success: true })
+  vi.spyOn(settings.settingsService, 'setKeyboardSettings').mockResolvedValue({ success: true })
+  vi.spyOn(settings.settingsService, 'resetKeyboardSettings').mockResolvedValue({ success: true })
+  vi.spyOn(settings.settingsService, 'setEditorSettings').mockResolvedValue({ success: true })
+  vi.spyOn(settings.settingsService, 'setCalendarSettings').mockResolvedValue({ success: true })
   graphService.getData.mockResolvedValue({ nodes: [{ id: 'note-1' }], edges: [] })
   graphService.getLocal.mockResolvedValue({ nodes: [{ id: 'local-1' }], edges: [] })
-  api.journal = {
-    ...api.journal,
-    getDayContext: vi.fn().mockResolvedValue({
-      tasks: [{ id: 'task-1', dueDate: '2026-05-10' }],
-      events: [{ id: 'event-1' }],
-      overdueCount: 2
-    })
-  }
-  window.api.onSettingsChanged = vi.fn(() => mocks.unsubscribe)
+  vi.mocked(commands.journalGetDayContext).mockResolvedValue({
+    date: '2026-05-10',
+    tasks: [{ id: 'task-1', title: 'Due today', completed: false, isOverdue: false }],
+    events: [],
+    overdueCount: 2
+  })
   mocks.flushAllPendingSaves.mockResolvedValue(undefined)
   mocks.hasPendingSaves.mockReturnValue(false)
 })
@@ -530,66 +527,89 @@ describe('state and settings hooks', () => {
   })
 
   it('loads, updates, and receives journal and keyboard settings', async () => {
-    let settingsChanged: ((event: { key: string; value: unknown }) => void) | null = null
-    window.api.onSettingsChanged = vi.fn((callback) => {
-      settingsChanged = callback as typeof settingsChanged
-      return mocks.unsubscribe
+    vi.spyOn(settings.settingsService, 'getJournalSettings').mockResolvedValueOnce({
+      defaultTemplate: null,
+      weekdayTemplates: {},
+      showSchedule: true,
+      showTasks: true,
+      showAIConnections: true,
+      showStatsFooter: false,
+      showOnThisDay: true,
+      allYearsView: false
     })
+    const save = vi.spyOn(settings.settingsService, 'setJournalSettings').mockResolvedValueOnce({
+      success: true
+    })
+    const listen = vi.spyOn(settings, 'onSettingsChanged').mockReturnValueOnce(mocks.unsubscribe)
 
     const journal = renderHook(() => useJournalSettings())
     await waitFor(() => expect(journal.result.current.isLoading).toBe(false))
     await act(async () => {
       await journal.result.current.setDefaultTemplate('daily')
     })
-    expect(window.api.settings.setJournalSettings).toHaveBeenCalledWith({
+    expect(save).toHaveBeenCalledWith({
       defaultTemplate: 'daily'
     })
-    act(() => settingsChanged?.({ key: 'journal', value: { showStatsFooter: true } }))
+    const [settingsChanged] = listen.mock.calls[0]
+    act(() => {
+      settingsChanged({ key: 'journal', value: { showStatsFooter: true } })
+    })
     expect(journal.result.current.settings.showStatsFooter).toBe(true)
 
     const keyboard = renderHook(() => useKeyboardSettings())
     await waitFor(() => expect(keyboard.result.current.isLoading).toBe(false))
+    expect(keyboard.result.current.settings.globalCapture).toEqual({
+      key: 'Space',
+      modifiers: { meta: true, shift: true }
+    })
     await act(async () => {
-      await keyboard.result.current.updateSettings({ globalCapture: 'Mod+K' })
+      await keyboard.result.current.updateSettings({
+        globalCapture: { key: 'K', modifiers: { meta: true } }
+      })
       await keyboard.result.current.resetToDefaults()
     })
-    expect(window.api.settings.setKeyboardSettings).toHaveBeenCalledWith({ globalCapture: 'Mod+K' })
-    expect(window.api.settings.resetKeyboardSettings).toHaveBeenCalled()
+    expect(settings.settingsService.setKeyboardSettings).toHaveBeenCalledWith({
+      globalCapture: { key: 'K', modifiers: { meta: true } }
+    })
+    expect(settings.settingsService.resetKeyboardSettings).toHaveBeenCalled()
   })
 
   it('loads and updates editor and calendar preferences', async () => {
     let settingsChanged: ((event: { key: string; value: unknown }) => void) | null = null
-    window.api.onSettingsChanged = vi.fn((callback) => {
-      settingsChanged = callback as typeof settingsChanged
+    vi.spyOn(settings, 'onSettingsChanged').mockImplementation((callback) => {
+      settingsChanged = callback
       return mocks.unsubscribe
     })
 
     const editor = renderHook(() => useEditorSettings())
     await waitFor(() => expect(editor.result.current.isLoading).toBe(false))
-    expect(editor.result.current.settings.width).toBe('wide')
+    expect(editor.result.current.settings.width).toBe('full')
     await act(async () => {
-      await editor.result.current.updateSettings({ width: 'narrow' })
+      await editor.result.current.updateSettings({ width: 'normal' })
     })
-    expect(window.api.settings.setEditorSettings).toHaveBeenCalledWith({ width: 'narrow' })
+    expect(settings.settingsService.setEditorSettings).toHaveBeenCalledWith({ width: 'normal' })
     act(() => settingsChanged?.({ key: 'editor', value: { toolbarMode: 'floating' } }))
     expect(editor.result.current.settings.toolbarMode).toBe('floating')
 
-    window.api.settings.setEditorSettings = vi.fn().mockResolvedValueOnce({
+    vi.mocked(settings.settingsService.setEditorSettings).mockResolvedValueOnce({
       success: false,
       error: 'editor failed'
     })
     await act(async () => {
-      await editor.result.current.updateSettings({ width: 'medium' })
+      await editor.result.current.updateSettings({ width: 'full' })
     })
     expect(editor.result.current.error).toBe('editor failed')
 
     const calendar = renderHook(() => useCalendarPreferences())
     await waitFor(() => expect(calendar.result.current.isLoading).toBe(false))
-    expect(calendar.result.current.settings.defaultView).toBe('week')
+    expect(calendar.result.current.settings).toMatchObject({
+      defaultView: 'week',
+      dayCellClickBehavior: 'journal'
+    })
     await act(async () => {
       await calendar.result.current.updateSettings({ dayCellClickBehavior: 'calendar' })
     })
-    expect(window.api.settings.setCalendarSettings).toHaveBeenCalledWith({
+    expect(settings.settingsService.setCalendarSettings).toHaveBeenCalledWith({
       dayCellClickBehavior: 'calendar'
     })
     act(() =>
@@ -652,11 +672,11 @@ describe('state and settings hooks', () => {
     await waitFor(() => expect(invalidate).toHaveBeenCalledWith({ queryKey: ['graph'] }))
 
     const graphSettings = renderHook(() => useGraphSettings(), { wrapper })
-    await waitFor(() => expect(graphSettings.result.current.settings.layout).toBe('force'))
-    act(() => graphSettings.result.current.updateSettings({ physicsEnabled: false }))
+    await waitFor(() => expect(graphSettings.result.current.settings.layout).toBe('circular'))
+    act(() => graphSettings.result.current.updateSettings({ animateLayout: false }))
     await waitFor(() =>
       expect(queryClient.getQueryData(['settings', 'graph'])).toMatchObject({
-        physicsEnabled: false
+        animateLayout: false
       })
     )
 

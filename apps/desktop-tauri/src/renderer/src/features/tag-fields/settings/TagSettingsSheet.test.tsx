@@ -1,3 +1,4 @@
+import { commands } from '../../../../../generated/bindings'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -44,20 +45,8 @@ const person = resolvedTag('person', {
 const company = resolvedTag('company')
 
 let snapshot: TagSchemaSnapshot
-let noteTags: Array<Record<string, unknown>>
+let noteTags: Awaited<ReturnType<typeof commands.tagsGetAllWithCounts>>
 let deleteImpact: ImpactResult
-
-const tagsApi = {
-  getSchemaSnapshot: vi.fn(),
-  getAllWithCounts: vi.fn(),
-  listCategories: vi.fn(),
-  previewImpact: vi.fn(),
-  editSchema: vi.fn(),
-  updateTagColor: vi.fn(),
-  updateTagIcon: vi.fn(),
-  deleteTag: vi.fn(),
-  reorder: vi.fn()
-}
 
 beforeAll(() => {
   Element.prototype.hasPointerCapture = vi.fn(() => false)
@@ -87,26 +76,22 @@ beforeEach(() => {
     fields: 2,
     templateName: 'Person template'
   }
-  tagsApi.getSchemaSnapshot.mockImplementation(async () => snapshot)
-  tagsApi.getAllWithCounts.mockImplementation(async () => ({ tags: noteTags }))
-  tagsApi.listCategories.mockResolvedValue({
-    success: true,
-    categories: [
-      { id: 'cat-people', name: 'People', sortOrder: 0, tagCount: 1 },
-      { id: 'cat-work', name: 'Work', sortOrder: 1, tagCount: 3 }
-    ]
+  vi.mocked(commands.tagsGetSchemaSnapshot).mockImplementation(async () => snapshot)
+  vi.mocked(commands.tagsGetAllWithCounts).mockImplementation(async () => noteTags)
+  vi.mocked(commands.tagsListCategories).mockResolvedValue([
+    { id: 'cat-people', name: 'People', sortOrder: 0, tagCount: 1 },
+    { id: 'cat-work', name: 'Work', sortOrder: 1, tagCount: 3 }
+  ])
+  vi.mocked(commands.tagsPreviewImpact).mockImplementation(async () => deleteImpact)
+  vi.mocked(commands.tagsEditSchema).mockResolvedValue({ snapshot })
+  vi.mocked(commands.tagsUpdateColor).mockResolvedValue(null)
+  vi.mocked(commands.tagsUpdateIcon).mockResolvedValue(null)
+  vi.mocked(commands.tagsDelete).mockResolvedValue({
+    affectedNotes: 9,
+    failedNotes: [],
+    retryFinishes: false
   })
-  tagsApi.previewImpact.mockImplementation(async () => deleteImpact)
-  tagsApi.editSchema.mockResolvedValue({ snapshot })
-  tagsApi.updateTagColor.mockResolvedValue({ success: true })
-  tagsApi.updateTagIcon.mockResolvedValue({ success: true })
-  tagsApi.deleteTag.mockResolvedValue({ success: true })
-  tagsApi.reorder.mockResolvedValue({ success: true })
-  Object.assign(window.api.tags, tagsApi)
-  Object.assign(window.api, {
-    onTagCategoriesChanged: vi.fn(() => () => {}),
-    onPropertyDefinitionChanged: vi.fn(() => () => {})
-  })
+  vi.mocked(commands.tagsReorder).mockResolvedValue(null)
 })
 
 function renderSheet(tag = 'person', onClose = vi.fn()): { onClose: () => void } {
@@ -192,13 +177,11 @@ describe('TagSettingsSheet appearance', () => {
     await user.click(await screen.findByRole('combobox', { name: 'Colour' }))
     await user.click(await screen.findByRole('option', { name: 'Sage' }))
 
-    await waitFor(() =>
-      expect(tagsApi.updateTagColor).toHaveBeenCalledWith({ tag: 'person', color: 'sage' })
-    )
+    await waitFor(() => expect(commands.tagsUpdateColor).toHaveBeenCalledWith('person', 'sage'))
   })
 
   it('reports why a colour change was refused', async () => {
-    tagsApi.updateTagColor.mockResolvedValue({ success: false, error: 'Tag is locked' })
+    vi.mocked(commands.tagsUpdateColor).mockRejectedValue(new Error('Tag is locked'))
     const user = userEvent.setup()
     renderSheet()
 
@@ -209,7 +192,7 @@ describe('TagSettingsSheet appearance', () => {
   })
 
   it('reports an icon change that fails with a thrown error', async () => {
-    tagsApi.updateTagIcon.mockRejectedValue(new Error('icon store offline'))
+    vi.mocked(commands.tagsUpdateIcon).mockRejectedValue(new Error('icon store offline'))
     noteTags[0].icon = '📚'
     const user = userEvent.setup()
     renderSheet()
@@ -217,9 +200,7 @@ describe('TagSettingsSheet appearance', () => {
     await user.click(await screen.findByRole('button', { name: 'Change icon' }))
     await user.click(await screen.findByRole('button', { name: 'Remove' }))
 
-    await waitFor(() =>
-      expect(tagsApi.updateTagIcon).toHaveBeenCalledWith({ tag: 'person', icon: null })
-    )
+    await waitFor(() => expect(commands.tagsUpdateIcon).toHaveBeenCalledWith('person', null))
     await waitFor(() => expect(toastMock.error).toHaveBeenCalledWith('icon store offline'))
   })
 
@@ -231,7 +212,7 @@ describe('TagSettingsSheet appearance', () => {
     await user.click(await screen.findByRole('option', { name: 'Work' }))
 
     await waitFor(() =>
-      expect(tagsApi.reorder).toHaveBeenCalledWith({
+      expect(commands.tagsReorder).toHaveBeenCalledWith({
         tags: [{ tag: 'person', categoryId: 'cat-work', sortOrder: 1 }]
       })
     )
@@ -245,7 +226,7 @@ describe('TagSettingsSheet appearance', () => {
     await user.click(await screen.findByRole('option', { name: 'No category' }))
 
     await waitFor(() =>
-      expect(tagsApi.reorder).toHaveBeenCalledWith({
+      expect(commands.tagsReorder).toHaveBeenCalledWith({
         tags: [{ tag: 'person', categoryId: null, sortOrder: 0 }]
       })
     )
@@ -323,7 +304,7 @@ describe('TagSettingsSheet delete tag', () => {
   })
 
   it('cannot be confirmed before the impact is known', async () => {
-    tagsApi.previewImpact.mockReturnValue(new Promise(() => {}))
+    vi.mocked(commands.tagsPreviewImpact).mockReturnValue(new Promise(() => {}))
     const user = userEvent.setup()
     renderSheet()
 
@@ -340,7 +321,7 @@ describe('TagSettingsSheet delete tag', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Cancel' }))
 
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
-    expect(tagsApi.deleteTag).not.toHaveBeenCalled()
+    expect(commands.tagsDelete).not.toHaveBeenCalled()
   })
 
   it('deletes the tag, confirms with a toast and closes the dialog', async () => {
@@ -351,14 +332,13 @@ describe('TagSettingsSheet delete tag', () => {
     await within(dialog).findByText(/will be removed from 9 notes/)
     await user.click(within(dialog).getByRole('button', { name: 'Delete tag' }))
 
-    await waitFor(() => expect(tagsApi.deleteTag).toHaveBeenCalledWith('person'))
+    await waitFor(() => expect(commands.tagsDelete).toHaveBeenCalledWith('person'))
     await waitFor(() => expect(toastMock.success).toHaveBeenCalledWith('Deleted #person.'))
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
   })
 
   it('says how many notes kept the tag when the delete could not write them all', async () => {
-    tagsApi.deleteTag.mockResolvedValue({
-      success: true,
+    vi.mocked(commands.tagsDelete).mockResolvedValue({
       affectedNotes: 8,
       failedNotes: [{ id: 'n1', title: 'Ada' }],
       retryFinishes: false
@@ -380,7 +360,7 @@ describe('TagSettingsSheet delete tag', () => {
   })
 
   it('keeps the dialog open and says why when the delete is refused', async () => {
-    tagsApi.deleteTag.mockResolvedValue({ success: false, error: 'Tag is in use by a sync run' })
+    vi.mocked(commands.tagsDelete).mockRejectedValue(new Error('Tag is in use by a sync run'))
     const user = userEvent.setup()
     renderSheet()
 

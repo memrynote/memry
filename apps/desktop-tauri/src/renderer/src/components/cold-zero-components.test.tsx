@@ -1,6 +1,7 @@
+import { commands } from '../../../generated/bindings'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type { ReactNode } from 'react'
-import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { InlineQuickFile } from './inline-quick-file'
 import { LinkPreview } from './inbox-detail/link-preview'
 import { FolderRevealHandler, RevealHandler, TreeFolderIcon } from './note-tree-internal'
@@ -159,10 +160,6 @@ function tab(overrides: Partial<Tab> = {}): Tab {
   }
 }
 
-/** The native context menu mock: `tests/setup-dom.ts` forwards `shell_show_context_menu` to it. */
-const nativeMenu = () =>
-  window.api as unknown as { showContextMenu: Mock<(items: unknown[]) => Promise<string | null>> }
-
 const folders = [
   { id: 'folder-1', name: 'Work', path: 'Work/Plans' },
   { id: 'folder-2', name: 'Home', path: 'Home' },
@@ -178,7 +175,6 @@ beforeEach(() => {
     configurable: true,
     value: { writeText: vi.fn().mockResolvedValue(undefined) }
   })
-  nativeMenu().showContextMenu = vi.fn().mockResolvedValue(null)
 })
 
 describe('cold renderer component smoke coverage', () => {
@@ -355,16 +351,15 @@ describe('cold renderer component smoke coverage', () => {
       'copy-path',
       'reveal'
     ]
-    nativeMenu().showContextMenu = vi.fn()
     for (const id of selectedIds) {
-      nativeMenu().showContextMenu.mockResolvedValueOnce(id)
+      vi.mocked(commands.shellShowContextMenu).mockResolvedValueOnce(id)
       render(
         <TabContextMenu tab={menuTab} groupId="group-1">
           <button type="button">tab menu {id}</button>
         </TabContextMenu>
       )
       fireEvent.contextMenu(screen.getByRole('button', { name: `tab menu ${id}` }))
-      await waitFor(() => expect(nativeMenu().showContextMenu).toHaveBeenCalled())
+      await waitFor(() => expect(commands.shellShowContextMenu).toHaveBeenCalled())
     }
     expect(mocks.closeTab).toHaveBeenCalledWith('tab-2', 'group-1')
     expect(mocks.closeOtherTabs).toHaveBeenCalledWith('tab-2', 'group-1')

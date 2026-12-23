@@ -8,8 +8,7 @@ use super::record::options_text;
 use crate::error::{CoreError, FailureKind};
 use crate::vault::properties_file::{PropertiesFileError, PropertyDefinition};
 
-/// A definition as the renderer reads it (`PropertyDefinition` of `@memry/rpc`): what Electron's
-/// `property_definitions` row holds.
+/// A `property_definitions` row as the renderer reads it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct PropertyDefinitionView {

@@ -4284,7 +4284,7 @@ export type FolderConfigUpdatedEvent = {
 	path: string,
 };
 
-/**  A folder's settings as the renderer reads them (`FolderConfig` of `@memry/rpc/notes`). */
+/**  Folder settings as the renderer reads them. */
 export type FolderConfigView = {
 	icon?: string | null,
 	iconColor?: string | null,
@@ -4330,7 +4330,7 @@ export type FolderSuggestionsResponse = {
 	suggestions: FolderSuggestionView[],
 };
 
-/**  A folder of the tree (`FolderInfo` of `@memry/rpc/notes`). */
+/**  A folder in the renderer's vault tree. */
 export type FolderView = {
 	path: string,
 	icon: string | null,
@@ -6512,10 +6512,7 @@ export type PropertyDefinitionChangedEvent = {
 	name: string,
 };
 
-/**
- *  A definition as the renderer reads it (`PropertyDefinition` of `@memry/rpc`): what Electron's
- *  `property_definitions` row holds.
- */
+/**  A `property_definitions` row as the renderer reads it. */
 export type PropertyDefinitionView = {
 	name: string,
 	type: DefinitionType,
@@ -7017,7 +7014,7 @@ export type RenameTagView = {
 	bodySkipped: boolean,
 };
 
-/**  `AttachmentRenameResult` of `@memry/rpc/notes`. */
+/**  The stored filename, note-relative URL and display name after a rename. */
 export type RenamedAttachment = {
 	/**  The new name on disk, `k3f9x2-invoice.pdf`. */
 	storedFilename: string,
@@ -7175,7 +7172,7 @@ export type SandboxInfo = {
 	exists: boolean,
 };
 
-/**  A saved attachment: `AttachmentResult` of `@memry/rpc/notes` without its envelope. */
+/**  A saved attachment and the reference to insert into the note. */
 export type SavedAttachment = {
 	/**  The ref the note carries: note-relative, or a `memry-file:` URL. */
 	path: string,
@@ -8513,7 +8510,7 @@ export type TerminalCommandMutationResult = {
 
 export type TerminalCommandPlatform = "darwin" | "linux" | "win32";
 
-/**  `TerminalCommandStatus` (`packages/rpc/src/settings.ts`). */
+/**  Installation and PATH status of the terminal command on this platform. */
 export type TerminalCommandStatus = {
 	supported: boolean,
 	installed: boolean,
@@ -8775,7 +8772,7 @@ export type VaultActivityList = {
 /**  `VAULT_ACTIVITY_SOURCES`. */
 export type VaultActivitySource = "watcher" | "scan" | "import" | "drop" | "sync";
 
-/**  One stored attachment anywhere in the vault: `VaultAttachmentEntry` of `@memry/rpc/notes`. */
+/**  A stored attachment and its owning note, which may no longer exist. */
 export type VaultAttachmentEntry = {
 	ownerNoteId: string,
 	/**  `None` when the owning note is gone from the vault; its bytes are still here. */

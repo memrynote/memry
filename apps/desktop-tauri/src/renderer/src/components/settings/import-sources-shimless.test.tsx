@@ -3,18 +3,13 @@ import { act, fireEvent, render, renderHook, screen } from '@testing-library/rea
 import { I18nextProvider } from 'react-i18next'
 import type { i18n as I18nInstance } from 'i18next'
 import { createRendererI18n } from '@memry/i18n/renderer'
-import type * as Bindings from '../../../../generated/bindings'
-import { installPortedApi, type PortedApiHost } from '@/lib/ported-api'
+
 import { useImportRun } from '@/hooks/use-import-run'
 import { onenoteService } from '@/services/import-sources-service'
 import { AppleNotesFolderPanel } from './apple-notes-folder-panel'
 import { AppleNotesPasswordField } from './apple-notes-password-field'
 import { OneNoteImportPanel } from './onenote-import-panel'
 
-// The import dialog's Apple Notes and OneNote panels and its preview run on the generated
-// bindings alone: `window.api` holds only the ported domains, with no not-ported shim below
-// them, and each command answers as `commands/import_sources.rs` and `import_preview` do:
-// Apple Notes scans the picked library, OneNote reports itself not configured.
 const commands = vi.hoisted(() => ({
   importAppleNotesFolders: vi.fn(),
   importAppleNotesCheckUnlock: vi.fn(),
@@ -25,9 +20,9 @@ const commands = vi.hoisted(() => ({
   importPreview: vi.fn()
 }))
 
-vi.mock('../../../../generated/bindings', async (importOriginal) => {
-  const actual = await importOriginal<typeof Bindings>()
-  return { ...actual, commands: { ...actual.commands, ...commands } }
+vi.mock('../../../../generated/bindings', async () => {
+  const shared = await import('@tests/utils/binding-mocks')
+  return { ...shared, commands: { ...shared.commands, ...commands } }
 })
 
 const NOT_FOUND =
@@ -47,9 +42,6 @@ describe('import dialog panels without the not-ported shim', () => {
   })
 
   beforeEach(() => {
-    const host: PortedApiHost = {}
-    installPortedApi(host)
-    ;(window as unknown as { api: unknown }).api = host.api
     commands.importOnenoteStatus.mockResolvedValue({
       configured: false,
       connected: false,

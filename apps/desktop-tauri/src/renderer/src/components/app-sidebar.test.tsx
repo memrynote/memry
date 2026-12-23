@@ -1,3 +1,4 @@
+import { commands, type Value } from '../../../generated/bindings'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { forwardRef, useEffect, useImperativeHandle, type ReactNode } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -531,61 +532,48 @@ describe('AppSidebar', () => {
   // With "Show files" off a dropped PDF lands and then does not appear in the
   // tree, so the toast has to say why instead of reading as a failed import.
   it('explains a file import the sidebar hides while files are off', async () => {
-    const realSettings = window.api.settings
-    window.api.settings = {
-      ...realSettings,
-      getSidebarShowFiles: vi.fn(() => Promise.resolve(false))
-    }
-    try {
-      render(<AppSidebar currentPage="inbox" viewCounts={{}} />, { wrapper: DndWrapper })
-      await waitFor(() => expect(window.api.settings.getSidebarShowFiles).toHaveBeenCalled())
-      mocks.importFiles.mockResolvedValue({ imported: 1, failed: 0, errors: [] })
+    vi.mocked(commands.settingsGetGroup).mockImplementation(async (group): Promise<Value> =>
+      group === 'sidebar' ? { showFiles: false } : {}
+    )
+    render(<AppSidebar currentPage="inbox" viewCounts={{}} />, { wrapper: DndWrapper })
+    await waitFor(() => expect(commands.settingsGetGroup).toHaveBeenCalledWith('sidebar'))
+    mocks.importFiles.mockResolvedValue({ imported: 1, failed: 0, errors: [] })
 
-      await act(async () => {
-        await mocks.fileDrop.onDrop?.(dropped('note.md'), '')
-      })
-      expect(toast.success).toHaveBeenLastCalledWith('filesImported:{"count":1}')
+    await act(async () => {
+      await mocks.fileDrop.onDrop?.(dropped('note.md'), '')
+    })
+    expect(toast.success).toHaveBeenLastCalledWith('filesImported:{"count":1}')
 
-      await act(async () => {
-        await mocks.fileDrop.onDrop?.(dropped('scan.PDF'), '')
-      })
-      expect(toast.success).toHaveBeenLastCalledWith('filesImported:{"count":1}', {
-        description: 'filesHiddenInSidebar'
-      })
-    } finally {
-      window.api.settings = realSettings
-    }
+    await act(async () => {
+      await mocks.fileDrop.onDrop?.(dropped('scan.PDF'), '')
+    })
+    expect(toast.success).toHaveBeenLastCalledWith('filesImported:{"count":1}', {
+      description: 'filesHiddenInSidebar'
+    })
   })
 
   // Only Collections has a tree to reorder or filter; every other section keeps
   // exactly the sort menu it had.
   it('offers the two tree view options in the Collections sort menu only', async () => {
-    const setSidebarNotesFirst = vi.fn(() => Promise.resolve({ success: true }))
-    const realSettings = window.api.settings
-    window.api.settings = { ...realSettings, setSidebarNotesFirst }
-    try {
-      render(<AppSidebar currentPage="inbox" viewCounts={{}} />, { wrapper: DndWrapper })
+    render(<AppSidebar currentPage="inbox" viewCounts={{}} />, { wrapper: DndWrapper })
 
-      for (const surface of ['projects', 'bookmarks']) {
-        fireEvent.click(screen.getByTestId(`sidebar-sort-${surface}`))
-      }
-      expect(screen.queryByTestId('sidebar-view-option-notes-first')).not.toBeInTheDocument()
-      expect(screen.queryByTestId('sidebar-view-option-show-files')).not.toBeInTheDocument()
-
-      fireEvent.click(screen.getByTestId('sidebar-sort-collections'))
-      const notesFirst = screen.getByTestId('sidebar-view-option-notes-first')
-      expect(notesFirst).toHaveAttribute('aria-pressed', 'false')
-      expect(screen.getByTestId('sidebar-view-option-show-files')).toHaveAttribute(
-        'aria-pressed',
-        'true'
-      )
-
-      fireEvent.click(notesFirst)
-      expect(setSidebarNotesFirst).toHaveBeenCalledWith(true)
-      await waitFor(() => expect(notesFirst).toHaveAttribute('aria-pressed', 'true'))
-    } finally {
-      window.api.settings = realSettings
+    for (const surface of ['projects', 'bookmarks']) {
+      fireEvent.click(screen.getByTestId(`sidebar-sort-${surface}`))
     }
+    expect(screen.queryByTestId('sidebar-view-option-notes-first')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('sidebar-view-option-show-files')).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByTestId('sidebar-sort-collections'))
+    const notesFirst = screen.getByTestId('sidebar-view-option-notes-first')
+    expect(notesFirst).toHaveAttribute('aria-pressed', 'false')
+    expect(screen.getByTestId('sidebar-view-option-show-files')).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    )
+
+    fireEvent.click(notesFirst)
+    expect(commands.settingsSetGroup).toHaveBeenCalledWith('sidebar', { notesFirst: true })
+    await waitFor(() => expect(notesFirst).toHaveAttribute('aria-pressed', 'true'))
   })
 
   it('imports into the folder the drop landed on, ignoring the selected folder', async () => {

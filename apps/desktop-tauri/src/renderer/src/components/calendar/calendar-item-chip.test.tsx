@@ -1,3 +1,4 @@
+import { commands } from '../../../../generated/bindings'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -8,7 +9,6 @@ const mocks = vi.hoisted(() => ({
   complete: vi.fn(),
   uncomplete: vi.fn(),
   toast: Object.assign(vi.fn(), { error: vi.fn() }),
-  showContextMenu: vi.fn(),
   logError: vi.fn()
 }))
 
@@ -24,10 +24,6 @@ vi.mock('@/services/tasks-service', () => ({
 }))
 
 vi.mock('sonner', () => ({ toast: mocks.toast }))
-
-vi.mock('@/services/window-service', () => ({
-  windowApi: { showContextMenu: mocks.showContextMenu }
-}))
 
 vi.mock('@/lib/logger', () => ({
   createLogger: () => ({ error: mocks.logError, warn: vi.fn(), info: vi.fn(), debug: vi.fn() })
@@ -281,7 +277,7 @@ describe('CalendarItemChip', () => {
   })
 
   it('deletes the event when Delete is picked from its context menu', async () => {
-    mocks.showContextMenu.mockResolvedValue('delete')
+    vi.mocked(commands.shellShowContextMenu).mockResolvedValue('delete')
     const onDeleteItem = vi.fn()
     render(<CalendarItemChip item={eventItem()} now={NOW} onDeleteItem={onDeleteItem} />)
 
@@ -297,7 +293,7 @@ describe('CalendarItemChip', () => {
   // also proves the chip settles the failed menu promise.
   it('logs a failed context menu with the item id and runs no action', async () => {
     const failure = new Error('window closing')
-    mocks.showContextMenu.mockRejectedValue(failure)
+    vi.mocked(commands.shellShowContextMenu).mockRejectedValue(failure)
     const onDeleteItem = vi.fn()
     const onAddToProject = vi.fn()
     render(

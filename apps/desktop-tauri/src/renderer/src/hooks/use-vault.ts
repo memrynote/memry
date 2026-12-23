@@ -2,15 +2,15 @@ import { useState, useEffect, useCallback, useRef } from 'react'
 import { extractErrorMessage } from '@/lib/ipc-error'
 import type {
   AccountVaultInfo,
-  VaultStatus,
   VaultConfig,
   VaultInfo,
   GetVaultsResponse,
   SandboxInfo,
-  SelectVaultResponse,
-  IndexRecoveredEvent
-} from '../../../preload/index.d'
+  SelectVaultResponse
+} from '@memry/contracts/vault-api'
 import {
+  type VaultStatus,
+  type IndexRecoveredEvent,
   vaultService,
   onVaultStatusChanged,
   onVaultIndexProgress,

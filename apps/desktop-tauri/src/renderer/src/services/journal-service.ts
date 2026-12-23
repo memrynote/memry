@@ -1,19 +1,25 @@
 import type {
   ActivityLevel,
+  DayContext,
+  GetAllTagsOutput,
+  GetPropertyRowsOutput,
   HeatmapEntry,
-  JournalClientAPI,
   JournalEntry,
-  JournalStreak,
-  JournalTagCount,
   MonthEntryPreview,
   MonthStats,
-  JournalEntryCreatedEvent,
-  JournalEntryUpdatedEvent,
-  JournalEntryDeletedEvent,
-  JournalExternalChangeEvent
-} from '../../../preload/index.d'
-import type { DayContext, GetPropertyRowsOutput, SameDayEntry } from '@memry/contracts/journal-api'
-import { commands, events, type JournalEntryView, type Value } from '../../../generated/bindings'
+  SameDayEntry,
+  UpdateEntryInput
+} from '@memry/contracts/journal-api'
+import {
+  commands,
+  events,
+  type JournalEntryDeletedEvent,
+  type JournalEntryUpdatedEvent,
+  type JournalEntryView,
+  type JournalExternalChangeEvent as NativeExternalChange,
+  type StreakView,
+  type Value
+} from '../../../generated/bindings'
 import { getI18n } from 'react-i18next'
 import { commandErrorCode } from '../lib/ipc-error'
 import { askPermanentDelete } from '../lib/permanent-delete-question'
@@ -24,14 +30,8 @@ function toEntry({ properties, ...entry }: JournalEntryView): JournalEntry {
   return properties === null ? entry : { ...entry, properties }
 }
 
-/** `journal:updateEntry`'s input (`UpdateEntryInputSchema`). */
-type JournalUpdateEntryInput = {
-  date: string
-  content?: string
-  tags?: string[]
-  inlineTags?: { add?: string[]; remove?: string[] }
-  properties?: Record<string, unknown>
-}
+type EntryEvent = { date: string; entry: JournalEntry }
+type JournalExternalChangeEvent = NativeExternalChange | { date: string; type: 'deleted' }
 
 /**
  * A day save's answer: the entry, and whether the save kept an outside edit it replaced as a
@@ -49,7 +49,7 @@ export type JournalSaveResponse = {
  * @param input - Entry update input
  * @returns The updated entry and what the save kept as a version
  */
-async function saveEntry(input: JournalUpdateEntryInput): Promise<JournalSaveResponse> {
+async function saveEntry(input: UpdateEntryInput): Promise<JournalSaveResponse> {
   const { keptOutsideEdit, keptReplacedHash, ...entry } = await commands.journalUpdateEntry({
     date: input.date,
     content: input.content,
@@ -72,8 +72,9 @@ function toLevel(level: number): ActivityLevel {
   return LEVELS[level] ?? 0
 }
 
-/** The journal methods served from Rust commands (`commands/journal.rs`, #3530 13m-2, 13m-4, #4411). */
-const ported = {
+export const journalService = {
+  saveEntry,
+
   /**
    * Get a journal entry by date.
    * @param date - Date in YYYY-MM-DD format
@@ -106,7 +107,7 @@ const ported = {
   },
 
   /** [`saveEntry`] answering the entry alone. */
-  updateEntry: async (input: JournalUpdateEntryInput): Promise<JournalEntry> =>
+  updateEntry: async (input: UpdateEntryInput): Promise<JournalEntry> =>
     (await saveEntry(input)).entry,
 
   /**
@@ -150,37 +151,18 @@ const ported = {
     })),
 
   /** The current and longest runs of live days. */
-  getStreak: (): Promise<JournalStreak> => commands.journalGetStreak(),
+  getStreak: (): Promise<StreakView> => commands.journalGetStreak(),
 
   /** The live days in `from..to` with their property values, and every property in use. */
   getPropertyRows: (from: string, to: string): Promise<GetPropertyRowsOutput> =>
     commands.journalGetPropertyRows(from, to),
 
   /** Each tag of the notes and journal days with its count, most used first. */
-  getAllTags: (): Promise<JournalTagCount[]> => commands.journalGetAllTags(),
+  getAllTags: (): Promise<GetAllTagsOutput> => commands.journalGetAllTags(),
 
   /** The tasks due on the day and the count overdue before it. */
   getDayContext: (date: string): Promise<DayContext> => commands.journalGetDayContext(date)
-} satisfies Partial<JournalClientAPI>
-
-/** The journal methods served from Rust; `window.api.journal` is typed without them. */
-export type PortedJournalMethod = keyof typeof ported
-
-/** Journal service - the journal operations of the renderer, over Rust commands. */
-export const journalService: Pick<JournalClientAPI, PortedJournalMethod> & {
-  saveEntry: typeof saveEntry
-} = { ...ported, saveEntry }
-
-// ============================================================================
-// Event Subscription Helpers
-// ============================================================================
-
-/** The subscriptions below that Rust events serve; `window.api` is typed without them. */
-export type PortedJournalEvent =
-  | 'onJournalEntryCreated'
-  | 'onJournalEntryUpdated'
-  | 'onJournalEntryDeleted'
-  | 'onJournalExternalChange'
+}
 
 /**
  * Subscribe to journal entry created events. Here and below, `onListening` runs once the events
@@ -189,7 +171,7 @@ export type PortedJournalEvent =
  * @returns Unsubscribe function
  */
 export function onJournalEntryCreated(
-  callback: (event: JournalEntryCreatedEvent) => void,
+  callback: (event: EntryEvent) => void,
   onListening?: () => void
 ): () => void {
   return subscribeToEvent(
@@ -205,7 +187,7 @@ export function onJournalEntryCreated(
  * @returns Unsubscribe function
  */
 export function onJournalEntryUpdated(
-  callback: (event: JournalEntryUpdatedEvent) => void,
+  callback: (event: Omit<JournalEntryUpdatedEvent, 'entry'> & EntryEvent) => void,
   onListening?: () => void
 ): () => void {
   // The rest of the payload rides along: an outside edit's `source: 'external'` makes an open

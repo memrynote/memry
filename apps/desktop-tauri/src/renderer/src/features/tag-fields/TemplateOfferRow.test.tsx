@@ -1,4 +1,5 @@
-import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
+import { commands } from '../../../../generated/bindings'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { toast } from 'sonner'
@@ -16,13 +17,6 @@ vi.mock('@/services/templates-service', () => ({ templatesService: templates }))
 vi.mock('@/components/note/content-area/insert-template', () => ({
   insertTemplateBlocks: vi.fn()
 }))
-
-type Api = {
-  tags: Record<string, Mock>
-  onTagsChanged: Mock
-  onPropertyDefinitionChanged: Mock
-}
-const api = window.api as unknown as Api
 
 const person: ResolvedTag = {
   name: 'Person',
@@ -69,9 +63,7 @@ function renderOffers(
 
 beforeEach(() => {
   noteId = `note-${++noteCounter}`
-  api.onTagsChanged = vi.fn().mockReturnValue(() => {})
-  api.onPropertyDefinitionChanged = vi.fn().mockReturnValue(() => {})
-  api.tags.getSchemaSnapshot = vi.fn().mockResolvedValue(snapshot)
+  vi.mocked(commands.tagsGetSchemaSnapshot).mockResolvedValue(snapshot)
   templates.get.mockReset().mockResolvedValue({ id: 'tpl-person', content: '## Notes\n' })
   vi.mocked(insertTemplateBlocks).mockReset().mockResolvedValue({ ok: true, insertedBlockIds: [] })
   vi.mocked(toast.error).mockClear()

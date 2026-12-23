@@ -1,3 +1,4 @@
+import { events } from '../../../generated/bindings'
 import { act, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -17,25 +18,9 @@ vi.mock('@/contexts/tabs', () => ({
   useTabs: () => mockTabs
 }))
 
-type AppNavigationCommand = { direction: 'back' | 'forward' }
-type AppNavigationCallback = (command: AppNavigationCommand) => void
-
-const setAppNavigationMock = (
-  handlerRef: { current: AppNavigationCallback | null },
-  unsubscribe = vi.fn()
-): ReturnType<typeof vi.fn> => {
-  const onAppNavigationCommand = vi.fn((callback: AppNavigationCallback) => {
-    handlerRef.current = callback
-    return unsubscribe
-  })
-
-  ;(
-    window.api as typeof window.api & {
-      onAppNavigationCommand: typeof onAppNavigationCommand
-    }
-  ).onAppNavigationCommand = onAppNavigationCommand
-
-  return onAppNavigationCommand
+function navigate(direction: 'back' | 'forward') {
+  const [notify] = vi.mocked(events.appNavigationRequestedEvent.listen).mock.calls[0]
+  notify({ event: 'app-navigation-requested-event', id: 1, payload: { direction } })
 }
 
 const dispatchMouseButton = (type: string, button: number): MouseEvent => {
@@ -55,17 +40,14 @@ const dispatchBrowserKey = (key: string, target: EventTarget = window): Keyboard
 }
 
 describe('useMouseNavButtons', () => {
-  let appNavigationHandler: { current: AppNavigationCallback | null }
-
   beforeEach(() => {
-    appNavigationHandler = { current: null }
     mockTabs.navBack.mockClear()
     mockTabs.navForward.mockClear()
-    setAppNavigationMock(appNavigationHandler)
   })
 
   afterEach(() => {
     vi.useRealTimers()
+    vi.restoreAllMocks()
     vi.clearAllMocks()
   })
 
@@ -114,14 +96,14 @@ describe('useMouseNavButtons', () => {
 
   it('subscribes to native app navigation commands through the shell event', async () => {
     const unsubscribe = vi.fn()
-    const onAppNavigationCommand = setAppNavigationMock(appNavigationHandler, unsubscribe)
+    vi.mocked(events.appNavigationRequestedEvent.listen).mockResolvedValue(unsubscribe)
 
     const { unmount } = renderHook(() => useMouseNavButtons())
 
-    expect(onAppNavigationCommand).toHaveBeenCalledTimes(1)
+    expect(events.appNavigationRequestedEvent.listen).toHaveBeenCalledTimes(1)
 
     act(() => {
-      appNavigationHandler.current?.({ direction: 'forward' })
+      navigate('forward')
     })
 
     expect(mockTabs.navForward).toHaveBeenCalledWith('group-a')
@@ -176,7 +158,7 @@ describe('useMouseNavButtons', () => {
       expect(mockTabs.navForward).not.toHaveBeenCalled()
 
       act(() => {
-        appNavigationHandler.current?.({ direction: 'back' })
+        navigate('back')
       })
       expect(mockTabs.navBack).toHaveBeenCalledWith('group-a')
     })

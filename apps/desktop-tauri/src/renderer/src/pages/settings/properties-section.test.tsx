@@ -4,7 +4,7 @@ import { getFixedT } from 'i18next'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { PropertiesSettings } from './properties-section'
 import { usePropertyDefinitions } from '@/hooks/use-property-definitions'
-import { createMockApi } from '@tests/setup-dom'
+import { commands } from '../../../../generated/bindings'
 import { renderWithProviders as render } from '@tests/utils/render'
 import { QueryClient } from '@tanstack/react-query'
 import { APP_QUERY_DEFAULT_OPTIONS } from '@/lib/query-client-options'
@@ -34,7 +34,7 @@ vi.mock('sonner', () => ({
 
 const usePropertyDefinitionsMock = vi.mocked(usePropertyDefinitions)
 
-const definitions = [
+const definitions: ReturnType<typeof usePropertyDefinitions>['definitions'] = [
   {
     name: 'Stage',
     type: 'select',
@@ -42,6 +42,7 @@ const definitions = [
       { value: 'Draft', color: 'blue' },
       { value: 'Review', color: 'purple' }
     ]),
+    createdAt: '2026-01-01T00:00:00Z',
     defaultValue: null,
     color: null
   },
@@ -55,6 +56,7 @@ const definitions = [
         done: { label: 'Done', options: [{ value: 'Shipped', color: 'green' }] }
       }
     }),
+    createdAt: '2026-01-01T00:00:00Z',
     defaultValue: null,
     color: null
   },
@@ -62,6 +64,7 @@ const definitions = [
     name: 'Plain text',
     type: 'text',
     options: null,
+    createdAt: '2026-01-01T00:00:00Z',
     defaultValue: null,
     color: null
   },
@@ -69,6 +72,7 @@ const definitions = [
     name: 'rating',
     type: 'number',
     options: null,
+    createdAt: '2026-01-01T00:00:00Z',
     defaultValue: null,
     color: null
   }
@@ -81,19 +85,10 @@ describe('PropertiesSettings', () => {
     vi.clearAllMocks()
     refresh.mockResolvedValue(undefined)
 
-    const api = createMockApi()
-    api.notes.renamePropertyOption = vi.fn().mockResolvedValue({ success: true })
-    api.notes.removePropertyOption = vi.fn().mockResolvedValue({ success: true })
-    api.notes.updateOptionColor = vi.fn().mockResolvedValue({ success: true })
-    api.notes.addPropertyOption = vi.fn().mockResolvedValue({ success: true })
-    api.notes.addStatusOption = vi.fn().mockResolvedValue({ success: true })
-    api.notes.deletePropertyDefinition = vi.fn().mockResolvedValue({ success: true })
-    api.notes.getPropertyUsage = vi.fn().mockResolvedValue([
+    vi.mocked(commands.notesGetPropertyUsage).mockResolvedValue([
       { name: 'Plain text', noteCount: 2, mismatchCount: 0 },
       { name: 'rating', noteCount: 2, mismatchCount: 1 }
     ])
-    api.notes.listNotesWithProperty = vi.fn().mockResolvedValue([])
-    ;(window as Window & { api: unknown }).api = api
 
     usePropertyDefinitionsMock.mockReturnValue({
       definitions,
@@ -153,7 +148,6 @@ describe('PropertiesSettings', () => {
   })
 
   it('manages select options through rename, remove, color, and add actions', async () => {
-    const api = window.api
     render(<PropertiesSettings />)
 
     await userEvent.click(screen.getByText('Stage'))
@@ -165,21 +159,21 @@ describe('PropertiesSettings', () => {
     await userEvent.type(editInput, 'Idea')
     fireEvent.keyDown(editInput, { key: 'Enter' })
 
-    expect(api.notes.renamePropertyOption).toHaveBeenCalledWith('Stage', 'Draft', 'Idea')
+    expect(commands.notesRenamePropertyOption).toHaveBeenCalledWith('Stage', 'Draft', 'Idea')
 
     await userEvent.click(screen.getAllByTitle('Remove')[0])
-    expect(api.notes.removePropertyOption).toHaveBeenCalledWith('Stage', 'Draft')
+    expect(commands.notesRemovePropertyOption).toHaveBeenCalledWith('Stage', 'Draft')
 
     await userEvent.click(screen.getAllByTitle('Change color')[0])
     expect(screen.getByText('Change color for "Draft"')).toBeInTheDocument()
     await userEvent.click(screen.getByTitle('rose'))
-    expect(api.notes.updateOptionColor).toHaveBeenCalledWith('Stage', 'Draft', 'rose')
+    expect(commands.notesUpdateOptionColor).toHaveBeenCalledWith('Stage', 'Draft', 'rose')
 
     await userEvent.click(screen.getByText('Add option'))
     await userEvent.type(screen.getByPlaceholderText('Option name'), 'Ready')
     fireEvent.keyDown(screen.getByPlaceholderText('Option name'), { key: 'Enter' })
 
-    expect(api.notes.addPropertyOption).toHaveBeenCalledWith('Stage', {
+    expect(commands.notesAddPropertyOption).toHaveBeenCalledWith('Stage', {
       value: 'Ready',
       color: expect.any(String)
     })
@@ -187,7 +181,6 @@ describe('PropertiesSettings', () => {
   })
 
   it('renders status categories and adds a category option', async () => {
-    const api = window.api
     const { container: _container } = render(<PropertiesSettings />)
 
     await userEvent.click(screen.getByText('Workflow'))
@@ -209,15 +202,14 @@ describe('PropertiesSettings', () => {
     await userEvent.type(screen.getByPlaceholderText('Option name'), 'Next')
     fireEvent.keyDown(screen.getByPlaceholderText('Option name'), { key: 'Enter' })
 
-    expect(api.notes.addStatusOption).toHaveBeenCalledWith('Workflow', 'todo', {
+    expect(commands.notesAddStatusOption).toHaveBeenCalledWith('Workflow', 'todo', {
       value: 'Next',
       color: expect.any(String)
     })
   })
 
   it('surfaces option mutation failures through toasts', async () => {
-    const api = window.api
-    api.notes.renamePropertyOption = vi.fn().mockRejectedValue(new Error('rename exploded'))
+    vi.mocked(commands.notesRenamePropertyOption).mockRejectedValue(new Error('rename exploded'))
 
     render(<PropertiesSettings />)
 
@@ -232,7 +224,6 @@ describe('PropertiesSettings', () => {
   })
 
   it('refuses renaming an option onto another option it lists, keeping the field open', async () => {
-    const api = window.api
     render(<PropertiesSettings />)
 
     await userEvent.click(screen.getByText('Workflow'))
@@ -245,13 +236,12 @@ describe('PropertiesSettings', () => {
     expect(toast.error).toHaveBeenCalledWith(
       '"Shipped" is already an option of this property. Pick another name.'
     )
-    expect(api.notes.renamePropertyOption).not.toHaveBeenCalled()
+    expect(commands.notesRenamePropertyOption).not.toHaveBeenCalled()
     expect(screen.getByDisplayValue('Shipped')).toBeInTheDocument()
   })
 
   it('shows the command refusing a rename onto an option another window added', async () => {
-    const api = window.api
-    api.notes.renamePropertyOption = vi.fn().mockRejectedValue({
+    vi.mocked(commands.notesRenamePropertyOption).mockRejectedValue({
       kind: 'invalid',
       code: 'property_option_exists',
       message: '"Idea" is already an option of this property; pick another name'
@@ -273,10 +263,23 @@ describe('PropertiesSettings', () => {
   })
 
   it('lists text properties with the notes that use them, and opens a note from the list', async () => {
-    const api = window.api
-    api.notes.listNotesWithProperty = vi.fn().mockResolvedValue([
-      { id: 'n-book', title: 'Dune', path: 'Books/Dune.md', emoji: null, mismatch: false },
-      { id: 'n-film', title: 'Arrival', path: 'Films/Arrival.md', emoji: null, mismatch: false }
+    vi.mocked(commands.notesListNotesWithProperty).mockResolvedValue([
+      {
+        id: 'n-book',
+        title: 'Dune',
+        path: 'Books/Dune.md',
+        emoji: null,
+        iconColor: null,
+        mismatch: false
+      },
+      {
+        id: 'n-film',
+        title: 'Arrival',
+        path: 'Films/Arrival.md',
+        emoji: null,
+        iconColor: null,
+        mismatch: false
+      }
     ])
     render(<PropertiesSettings />)
 
@@ -287,7 +290,7 @@ describe('PropertiesSettings', () => {
     expect(screen.queryByRole('button', { name: 'Actions for Plain text' })).toBeNull()
 
     await userEvent.click(screen.getByText('Plain text'))
-    expect(api.notes.listNotesWithProperty).toHaveBeenCalledWith('Plain text')
+    expect(commands.notesListNotesWithProperty).toHaveBeenCalledWith('Plain text')
     expect(screen.queryByText('Add option')).toBeNull()
 
     await userEvent.click(await screen.findByText('Arrival'))
@@ -298,10 +301,23 @@ describe('PropertiesSettings', () => {
   })
 
   it('flags notes whose value does not match the property type', async () => {
-    const api = window.api
-    api.notes.listNotesWithProperty = vi.fn().mockResolvedValue([
-      { id: 'n-book', title: 'Dune', path: 'Dune.md', emoji: null, mismatch: false },
-      { id: 'n-film', title: 'Arrival', path: 'Arrival.md', emoji: null, mismatch: true }
+    vi.mocked(commands.notesListNotesWithProperty).mockResolvedValue([
+      {
+        id: 'n-book',
+        title: 'Dune',
+        path: 'Dune.md',
+        emoji: null,
+        iconColor: null,
+        mismatch: false
+      },
+      {
+        id: 'n-film',
+        title: 'Arrival',
+        path: 'Arrival.md',
+        emoji: null,
+        iconColor: null,
+        mismatch: true
+      }
     ])
     render(<PropertiesSettings />)
 
@@ -315,16 +331,15 @@ describe('PropertiesSettings', () => {
   })
 
   it('reads note counts again each time the section opens', async () => {
-    const api = window.api
     const queryClient = new QueryClient({ defaultOptions: APP_QUERY_DEFAULT_OPTIONS })
     const first = render(<PropertiesSettings />, { queryClient })
     const row = () => screen.getByText('Plain text').closest('div')?.parentElement as HTMLElement
     expect(await within(row()).findByText('2 notes')).toBeInTheDocument()
     first.unmount()
 
-    api.notes.getPropertyUsage = vi
-      .fn()
-      .mockResolvedValue([{ name: 'Plain text', noteCount: 3, mismatchCount: 0 }])
+    vi.mocked(commands.notesGetPropertyUsage).mockResolvedValue([
+      { name: 'Plain text', noteCount: 3, mismatchCount: 0 }
+    ])
     render(<PropertiesSettings />, { queryClient })
 
     expect(await within(row()).findByText('3 notes')).toBeInTheDocument()

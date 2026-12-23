@@ -1,3 +1,4 @@
+import { commands } from '../../../../generated/bindings'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, waitFor, act } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -5,16 +6,9 @@ import { toast } from 'sonner'
 import type { DiagnosticReport, DiagnosticTrigger } from '@memry/contracts/diagnostics-api'
 import { ReportIncidentDialog } from './report-incident-dialog'
 
-const commands = vi.hoisted(() => ({
-  diagnosticsPreviewReport: vi.fn(),
-  diagnosticsSendReport: vi.fn()
-}))
-
 vi.mock('sonner', () => ({
   toast: { success: vi.fn(), error: vi.fn() }
 }))
-// The dialog reaches the Rust diagnostics commands directly, not through `window.api`.
-vi.mock('../../../../generated/bindings', () => ({ commands, events: {} }))
 
 const trigger: DiagnosticTrigger = {
   source: 'editor-error-boundary',
@@ -56,8 +50,8 @@ const fixedReport: DiagnosticReport = {
 }
 
 function mockDiagnosticsCommands(overrides?: {
-  previewReport?: () => Promise<unknown>
-  sendReport?: () => Promise<unknown>
+  previewReport?: typeof commands.diagnosticsPreviewReport
+  sendReport?: typeof commands.diagnosticsSendReport
 }) {
   const previewReport =
     overrides?.previewReport ??
@@ -66,8 +60,8 @@ function mockDiagnosticsCommands(overrides?: {
     overrides?.sendReport ??
     vi.fn().mockResolvedValue({ success: true, incidentId: 'MEMRY-ABCD2345', error: null })
 
-  commands.diagnosticsPreviewReport.mockImplementation(previewReport)
-  commands.diagnosticsSendReport.mockImplementation(sendReport)
+  vi.mocked(commands.diagnosticsPreviewReport).mockImplementation(previewReport)
+  vi.mocked(commands.diagnosticsSendReport).mockImplementation(sendReport)
 
   return { previewReport, sendReport }
 }

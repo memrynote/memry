@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { ReadwiseStatusBanner } from '@/components/settings/readwise-status-banner'
 import { extractErrorMessage, unwrapIpcResult as unwrap } from '@/lib/ipc-error'
+import { readwiseService } from '@/services/readwise-service'
 
 interface ReadwiseTakeoverSectionProps {
   status: ReadwiseStatusResult
@@ -41,8 +42,8 @@ export function ReadwiseTakeoverSection({
     setIsWorking(true)
     setError(null)
     try {
-      const next = unwrap(
-        await window.api.import.readwise.takeOver({ token }),
+      const next = unwrap<ReadwiseStatusResult>(
+        await readwiseService.takeOver({ token }),
         t('import.dialog.readwise.takeOver.failed')
       )
       if (!mountedRef.current) return

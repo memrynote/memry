@@ -1,6 +1,6 @@
 import { Clock, CheckCircle, AlertCircle, TrendingUp, TrendingDown, Minus } from '@/lib/icons'
 import { PageInboxIcon } from '@/lib/icons/page-icons'
-import type { InboxStats } from '@memry/rpc/inbox'
+import type { InboxStats } from '@/lib/inbox-client'
 import { cn } from '@/lib/utils'
 
 export interface InboxStatsCardsProps {

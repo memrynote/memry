@@ -33,9 +33,8 @@ function toStatus(status: SyncStatus): SyncStatusChangedEvent {
 }
 
 /**
- * The open vault's sync over its Rust commands (`commands/sync.rs`), under the Electron
- * `window.api.syncOps` names. The account side (sign-out, vault binding, device key repair) is
- * `sync-account-service`.
+ * The open vault's sync over its Rust commands (`commands/sync.rs`).
+ * `sync-account-service` owns sign-out, vault binding and device key repair.
  */
 export const syncService = {
   getStatus: (): Promise<SyncStatusChangedEvent> => commands.syncGetStatus().then(toStatus),
@@ -69,7 +68,7 @@ export const syncService = {
 
   getStorageBreakdown: () => commands.syncGetStorageBreakdown(),
 
-  /** `window.api.syncAttachments.downloadNoteFiles`: an opened note's files (#5616). */
+  /** Download an opened note's files (#5616). */
   downloadNoteFiles: (noteId: string) => commands.syncDownloadNoteFiles({ noteId })
 }
 

@@ -1,3 +1,4 @@
+import { events, type AppUpdateState } from '../../generated/bindings'
 import React from 'react'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -71,7 +72,7 @@ let projects = [
     ]
   }
 ]
-let settingsOpenListener: ((section?: string) => void) | undefined
+
 let selectedFolder = ''
 /** Rendered inside every vault workspace's (mocked) sidebar. */
 let sidebarSlot: React.ReactNode = null
@@ -501,7 +502,7 @@ describe('App', () => {
         ]
       }
     ]
-    settingsOpenListener = undefined
+
     selectedFolder = ''
     sidebarSlot = null
     createNote.mockResolvedValue({
@@ -513,11 +514,6 @@ describe('App', () => {
         projects = typeof updater === 'function' ? updater(projects) : updater
       }
     )
-    ;(window.api as unknown as { onSettingsOpenRequested?: unknown }).onSettingsOpenRequested =
-      vi.fn((callback: (section?: string) => void) => {
-        settingsOpenListener = callback
-        return vi.fn()
-      })
   })
 
   it('renders the vault loading state', () => {
@@ -753,7 +749,8 @@ describe('App', () => {
   it('handles the settings section and test-open-note events', () => {
     render(<App />)
 
-    settingsOpenListener?.('general')
+    const [[openSection]] = vi.mocked(events.settingsOpenSectionEvent.listen).mock.calls
+    openSection({ event: 'settings-open-section-event', id: 1, payload: { section: 'general' } })
     expect(openSettings).toHaveBeenCalledWith('general')
 
     window.dispatchEvent(
@@ -828,13 +825,6 @@ describe('App', () => {
   })
 
   it('ignores new-note and search commands while a vault switch is pending', async () => {
-    let menuCommandListener: ((event: { command: string }) => void) | undefined
-    ;(window as Window & { api: { onMenuCommand?: unknown } }).api.onMenuCommand = vi.fn(
-      (callback: (event: { command: string }) => void) => {
-        menuCommandListener = callback
-        return vi.fn()
-      }
-    )
     render(<App />)
     const palette = await screen.findByTestId('command-palette')
 
@@ -844,9 +834,10 @@ describe('App', () => {
 
     // A key is held back by the runtime; the menu and buttons by the owners.
     expect(pressMod('n')).toBe(true)
-    act(() => menuCommandListener?.({ command: 'nav.newNote' }))
-    act(() => menuCommandListener?.({ command: 'nav.search' }))
-    act(() => menuCommandListener?.({ command: 'nav.commands' }))
+    const [[menuCommand]] = vi.mocked(events.menuCommandInvokedEvent.listen).mock.calls
+    for (const command of ['nav.newNote', 'nav.search', 'nav.commands']) {
+      act(() => menuCommand({ event: 'menu-command-invoked-event', id: 1, payload: { command } }))
+    }
     await act(() => runCommand('nav.search', 'ui'))
     await Promise.resolve()
 
@@ -864,14 +855,8 @@ describe('App', () => {
   })
 
   it('keeps one updater subscription and does not re-render the tree per progress tick', async () => {
-    const updaterListeners: Array<(state: Record<string, unknown>) => void> = []
-    ;(window as Window & { api: { onUpdaterStateChanged?: unknown } }).api.onUpdaterStateChanged =
-      vi.fn((callback: (state: Record<string, unknown>) => void) => {
-        updaterListeners.push(callback)
-        return vi.fn()
-      })
-
-    const downloading = {
+    const downloading: AppUpdateState = {
+      installFailed: null,
       currentVersion: '1.0.0',
       status: 'downloading',
       updateSupported: true,
@@ -892,13 +877,14 @@ describe('App', () => {
     })
 
     // App and the install-failed dialog share one subscription.
-    expect(updaterListeners).toHaveLength(1)
+    expect(events.updaterStateChangedEvent.listen).toHaveBeenCalledTimes(1)
+    const [[listener]] = vi.mocked(events.updaterStateChangedEvent.listen).mock.calls
+    const update = (payload: AppUpdateState) =>
+      listener({ event: 'updater-state-changed-event', id: 1, payload })
 
     const push = async (percent: number): Promise<void> => {
       await act(async () => {
-        for (const listener of updaterListeners) {
-          listener({ ...downloading, downloadProgressPercent: percent })
-        }
+        update({ ...downloading, downloadProgressPercent: percent })
       })
     }
 
@@ -915,9 +901,7 @@ describe('App', () => {
 
     // The installing screen still replaces the tree when main says so.
     await act(async () => {
-      for (const listener of updaterListeners) {
-        listener({ ...downloading, status: 'installing', downloadProgressPercent: 100 })
-      }
+      update({ ...downloading, status: 'installing', downloadProgressPercent: 100 })
     })
     expect(screen.queryByTestId('split-view')).not.toBeInTheDocument()
   })

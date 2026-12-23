@@ -1,6 +1,6 @@
 import { act, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { getMockApi } from '@tests/utils/render'
+import { commands, events } from '../../../generated/bindings'
 import { useWikiLinkHover } from './use-wiki-link-hover'
 
 function setupLink(target = 'Daily Note') {
@@ -24,21 +24,27 @@ function setupLink(target = 'Daily Note') {
   return { container, link }
 }
 
+const previewFields = {
+  emoji: null,
+  iconColor: null,
+  snippet: 'Preview',
+  tags: [],
+  createdAt: '2026-05-10T00:00:00Z',
+  matchedName: null,
+  cover: null,
+  description: null,
+  body: null
+}
 describe('useWikiLinkHover', () => {
   beforeEach(() => {
     vi.useFakeTimers()
     vi.clearAllMocks()
     Object.defineProperty(window, 'innerHeight', { value: 800, configurable: true })
-    const api = getMockApi() as {
-      notes: {
-        previewByTitle: ReturnType<typeof vi.fn>
-      }
-    }
-    api.notes.previewByTitle.mockResolvedValue({
+    vi.mocked(commands.notesPreviewByTitle).mockResolvedValue({
       id: 'note-1',
       title: 'Daily Note',
       path: 'notes/Daily Note.md',
-      excerpt: 'Preview'
+      ...previewFields
     })
   })
 
@@ -101,11 +107,6 @@ describe('useWikiLinkHover', () => {
 
   it('uses cached previews and places the card above when there is not enough space below', async () => {
     Object.defineProperty(window, 'innerHeight', { value: 100, configurable: true })
-    const api = getMockApi() as {
-      notes: {
-        previewByTitle: ReturnType<typeof vi.fn>
-      }
-    }
     const { container, link } = setupLink('Cached')
     const ref = { current: container }
     const { result } = renderHook(() => useWikiLinkHover(ref))
@@ -115,7 +116,7 @@ describe('useWikiLinkHover', () => {
       await vi.advanceTimersByTimeAsync(300)
     })
     expect(result.current.position?.placement).toBe('above')
-    expect(api.notes.previewByTitle).toHaveBeenCalledTimes(1)
+    expect(commands.notesPreviewByTitle).toHaveBeenCalledTimes(1)
 
     void act(() => container.dispatchEvent(new Event('scroll', { bubbles: true })))
     expect(result.current.isVisible).toBe(false)
@@ -125,7 +126,7 @@ describe('useWikiLinkHover', () => {
       await vi.advanceTimersByTimeAsync(300)
     })
 
-    expect(api.notes.previewByTitle).toHaveBeenCalledTimes(1)
+    expect(commands.notesPreviewByTitle).toHaveBeenCalledTimes(1)
     expect(result.current.isVisible).toBe(true)
   })
 
@@ -179,11 +180,6 @@ describe('useWikiLinkHover', () => {
   })
 
   it('cancels an armed preview on scroll so no card pops up over scrolled content', async () => {
-    const api = getMockApi() as {
-      notes: {
-        previewByTitle: ReturnType<typeof vi.fn>
-      }
-    }
     const { container, link } = setupLink()
     const ref = { current: container }
     let renders = 0
@@ -203,17 +199,12 @@ describe('useWikiLinkHover', () => {
       await vi.advanceTimersByTimeAsync(500)
     })
 
-    expect(api.notes.previewByTitle).not.toHaveBeenCalled()
+    expect(commands.notesPreviewByTitle).not.toHaveBeenCalled()
     expect(result.current.isVisible).toBe(false)
     expect(renders).toBe(baseline)
   })
 
   it('ignores missing targets, stale async results, and service failures', async () => {
-    const api = getMockApi() as {
-      notes: {
-        previewByTitle: ReturnType<typeof vi.fn>
-      }
-    }
     const { container, link } = setupLink('')
     const ref = { current: container }
     const { result } = renderHook(() => useWikiLinkHover(ref))
@@ -222,10 +213,10 @@ describe('useWikiLinkHover', () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(300)
     })
-    expect(api.notes.previewByTitle).not.toHaveBeenCalled()
+    expect(commands.notesPreviewByTitle).not.toHaveBeenCalled()
 
     link.setAttribute('data-target', 'Broken')
-    api.notes.previewByTitle.mockRejectedValueOnce(new Error('ipc failed'))
+    vi.mocked(commands.notesPreviewByTitle).mockRejectedValueOnce(new Error('ipc failed'))
     void act(() => link.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })))
     await act(async () => {
       await vi.advanceTimersByTimeAsync(300)
@@ -234,14 +225,8 @@ describe('useWikiLinkHover', () => {
   })
 
   it('shows the not-found card for a target that resolves to nothing', async () => {
-    const api = getMockApi() as {
-      notes: {
-        previewByTitle: ReturnType<typeof vi.fn>
-        resolveTitles: ReturnType<typeof vi.fn>
-      }
-    }
-    api.notes.previewByTitle.mockResolvedValue(null)
-    api.notes.resolveTitles.mockResolvedValue({ Ghost: null })
+    vi.mocked(commands.notesPreviewByTitle).mockResolvedValue(null)
+    vi.mocked(commands.notesResolveTitles).mockResolvedValue({ Ghost: null })
     const { container, link } = setupLink('Ghost')
     const ref = { current: container }
     const { result } = renderHook(() => useWikiLinkHover(ref))
@@ -257,14 +242,8 @@ describe('useWikiLinkHover', () => {
   })
 
   it('shows no card for a non-markdown file that exists', async () => {
-    const api = getMockApi() as {
-      notes: {
-        previewByTitle: ReturnType<typeof vi.fn>
-        resolveTitles: ReturnType<typeof vi.fn>
-      }
-    }
-    api.notes.previewByTitle.mockResolvedValue(null)
-    api.notes.resolveTitles.mockResolvedValue({
+    vi.mocked(commands.notesPreviewByTitle).mockResolvedValue(null)
+    vi.mocked(commands.notesResolveTitles).mockResolvedValue({
       'photo.png': { id: 'fil_1', path: 'photo.png' }
     })
     const { container, link } = setupLink('photo.png')
@@ -281,15 +260,8 @@ describe('useWikiLinkHover', () => {
   })
 
   it('drops the cached negative on notes:created so the next hover re-asks', async () => {
-    const api = getMockApi() as {
-      notes: {
-        previewByTitle: ReturnType<typeof vi.fn>
-        resolveTitles: ReturnType<typeof vi.fn>
-      }
-      onNoteCreated: ReturnType<typeof vi.fn>
-    }
-    api.notes.previewByTitle.mockResolvedValue(null)
-    api.notes.resolveTitles.mockResolvedValue({ Ghost: null })
+    vi.mocked(commands.notesPreviewByTitle).mockResolvedValue(null)
+    vi.mocked(commands.notesResolveTitles).mockResolvedValue({ Ghost: null })
     const { container, link } = setupLink('Ghost')
     const ref = { current: container }
     const { result } = renderHook(() => useWikiLinkHover(ref))
@@ -299,15 +271,31 @@ describe('useWikiLinkHover', () => {
       await vi.advanceTimersByTimeAsync(300)
     })
     expect(result.current.missingTarget).toBe('Ghost')
-    expect(api.notes.previewByTitle).toHaveBeenCalledTimes(1)
+    expect(commands.notesPreviewByTitle).toHaveBeenCalledTimes(1)
 
     // The note gets created (this window or another device): drop the cache.
-    api.notes.previewByTitle.mockResolvedValue({ id: 'nte_ghost', title: 'Ghost' })
-    const createdCallbacks = api.onNoteCreated.mock.calls.map(
-      (call) => call[0] as (event: unknown) => void
-    )
-    const note = { id: 'nte_ghost', path: 'Ghost.md', title: 'Ghost' }
-    act(() => createdCallbacks.forEach((callback) => callback({ note, source: 'external' })))
+    vi.mocked(commands.notesPreviewByTitle).mockResolvedValue({
+      ...previewFields,
+      id: 'nte_ghost',
+      title: 'Ghost',
+      path: 'Ghost.md'
+    })
+    const note = {
+      id: 'nte_ghost',
+      path: 'Ghost.md',
+      title: 'Ghost',
+      created: 0,
+      modified: 0,
+      tags: [],
+      wordCount: 0,
+      emoji: null,
+      iconColor: null,
+      localOnly: false
+    }
+    act(() => {
+      for (const [notify] of vi.mocked(events.noteCreatedEvent.listen).mock.calls)
+        notify({ event: 'note-created-event', id: 1, payload: { note, source: 'external' } })
+    })
 
     void act(() => container.dispatchEvent(new Event('scroll', { bubbles: true })))
     void act(() => link.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })))
@@ -315,7 +303,7 @@ describe('useWikiLinkHover', () => {
       await vi.advanceTimersByTimeAsync(300)
     })
 
-    expect(api.notes.previewByTitle).toHaveBeenCalledTimes(2)
+    expect(commands.notesPreviewByTitle).toHaveBeenCalledTimes(2)
     expect(result.current.missingTarget).toBeNull()
     expect(result.current.preview).toEqual(expect.objectContaining({ id: 'nte_ghost' }))
   })

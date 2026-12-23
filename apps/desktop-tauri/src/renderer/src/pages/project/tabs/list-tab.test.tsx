@@ -1,7 +1,11 @@
 import { describe, it, expect, vi } from 'vitest'
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import type { ProjectLinkedEvent, ProjectLinkedFile, ProjectLinkedNote } from '@memry/rpc/tasks'
+import type {
+  ProjectLinkedEvent,
+  ProjectLinkedFile,
+  ProjectLinkedNote
+} from '@memry/contracts/tasks-api'
 import type { ProjectHubData } from '../use-project-hub'
 import type { HubHandlers } from './hub-handlers'
 import { ListTab } from './list-tab'

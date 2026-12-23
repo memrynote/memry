@@ -228,11 +228,35 @@ const noWindowOpen = {
   }
 }
 
+const API_GLOBALS = new Set(['window', 'globalThis', 'self'])
+
+const noWindowApi = {
+  meta: {
+    type: 'problem',
+    messages: {
+      legacyApi: 'Use the generated desktop commands instead of the legacy global API.'
+    },
+    schema: []
+  },
+  create(context) {
+    const { isGlobal } = globals(context.sourceCode)
+    return {
+      MemberExpression(node) {
+        const name = node.computed ? staticString(unwrap(node.property)) : propertyName(node)
+        if (name === 'api' && isGlobal(node.object, API_GLOBALS)) {
+          context.report({ node, messageId: 'legacyApi' })
+        }
+      }
+    }
+  }
+}
+
 export default {
   meta: { name: 'memry' },
   rules: {
     'no-window-fanout': noWindowFanout,
     'no-location-navigation': noLocationNavigation,
-    'no-window-open': noWindowOpen
+    'no-window-open': noWindowOpen,
+    'no-window-api': noWindowApi
   }
 }

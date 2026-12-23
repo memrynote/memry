@@ -8,7 +8,7 @@ import { EmbeddedNoteEditor } from './embedded-note-editor'
 import { flushAllPendingSaves, hasPendingSaves } from '@/lib/save-registry'
 import { notesKeys } from '@/hooks/use-notes-query'
 import { contentHash } from '@/lib/content-hash'
-import type { Note } from '@memry/rpc/notes'
+import type { Note } from '@/services/notes-service'
 import type * as VaultLocksStoreModule from '@/lib/vault-locks-store'
 import type * as NotesServiceModule from '@/services/notes-service'
 

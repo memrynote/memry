@@ -1,3 +1,4 @@
+import { commands, events } from '../../../generated/bindings'
 import { createElement, type ReactNode } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, renderHook, waitFor } from '@testing-library/react'
@@ -31,48 +32,35 @@ function renderCategories() {
   )
 }
 
-type Fn = ReturnType<typeof vi.fn>
-const api = window.api as unknown as { tags: Record<string, Fn>; onTagCategoriesChanged: Fn }
-
-let categoriesChanged: () => void
+const work = { id: 'cat-1', name: 'Work', sortOrder: 0, tagCount: 0 }
+const blog = { id: 'cat-2', name: 'Blog', sortOrder: 1, tagCount: 0 }
 
 beforeEach(() => {
-  api.tags.listCategories = vi.fn().mockResolvedValue({
-    success: true,
-    categories: [{ id: 'cat-1', name: 'Work', sortOrder: 0, tagCount: 0 }]
-  })
-  api.tags.createCategory = vi.fn().mockResolvedValue({ success: true })
-  api.tags.renameCategory = vi.fn().mockResolvedValue({ success: true })
-  api.tags.deleteCategory = vi.fn().mockResolvedValue({ success: true })
-  api.onTagCategoriesChanged = vi.fn((callback: () => void) => {
-    categoriesChanged = callback
-    return () => {}
-  })
+  vi.mocked(commands.tagsListCategories).mockResolvedValue([work])
+  vi.mocked(commands.tagsCreateCategory).mockResolvedValue(blog)
 })
 
 describe('tag categories through the real tags service', () => {
   it('reloads the categories after one is created', async () => {
     const { result } = renderCategories()
     await waitFor(() => expect(result.current.categories).toHaveLength(1))
-    api.tags.listCategories.mockResolvedValue({
-      success: true,
-      categories: [
-        { id: 'cat-1', name: 'Work', sortOrder: 0, tagCount: 0 },
-        { id: 'cat-2', name: 'Blog', sortOrder: 1, tagCount: 0 }
-      ]
-    })
+    vi.mocked(commands.tagsListCategories).mockResolvedValue([work, blog])
 
     await act(() => result.current.createCategory('Blog'))
 
+    expect(commands.tagsCreateCategory).toHaveBeenCalledWith('Blog')
     expect(result.current.categories.map((c) => c.name)).toEqual(['Work', 'Blog'])
   })
 
   it('reloads the categories when another window changes them', async () => {
     const { result } = renderCategories()
     await waitFor(() => expect(result.current.categories).toHaveLength(1))
-    api.tags.listCategories.mockResolvedValue({ success: true, categories: [] })
+    vi.mocked(commands.tagsListCategories).mockResolvedValue([])
 
-    act(() => categoriesChanged())
+    const [handler] = vi.mocked(events.tagCategoriesChangedEvent.listen).mock.calls[0]
+    act(() =>
+      handler({ event: 'tag-categories-changed-event', id: 1, payload: { categoryId: 'cat-1' } })
+    )
 
     await waitFor(() => expect(result.current.categories).toHaveLength(0))
   })

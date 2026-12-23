@@ -1,3 +1,4 @@
+import { commands } from '../../../../generated/bindings'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, waitFor } from '@testing-library/react'
 import type { ReactNode } from 'react'
@@ -31,6 +32,7 @@ const noteTab = (id: string, isPinned: boolean): Tab => ({
 
 const previousSession = (): PersistedTabState =>
   serializeTabState({
+    recentlyClosed: [],
     tabGroups: {
       main: {
         id: 'main',
@@ -65,7 +67,9 @@ const titles = (state: TabSystemState): string[] =>
   Object.values(state.tabGroups).flatMap((group) => group.tabs.map((tab) => tab.title))
 
 function launch(saved: TabSettings, storage: TabStorage): void {
-  window.api.settings.getTabSettings = vi.fn().mockResolvedValue(saved)
+  vi.mocked(commands.settingsGetGroup).mockImplementation(async (group) =>
+    group === 'tabs' ? { ...saved } : {}
+  )
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   const tree: ReactNode = (
     <QueryClientProvider client={client}>
@@ -79,8 +83,6 @@ function launch(saved: TabSettings, storage: TabStorage): void {
 
 beforeEach(() => {
   renders = []
-  window.api.onSettingsChanged = vi.fn(() => vi.fn())
-  window.api.settings.getFeaturesSettings = vi.fn().mockResolvedValue({})
 })
 
 describe('launch with "Restore session on start"', () => {
@@ -107,7 +109,10 @@ describe('launch with "Restore session on start"', () => {
 
   it('an unreadable setting keeps the default and restores the session', async () => {
     const storage = memoryStorage(previousSession())
-    window.api.settings.getTabSettings = vi.fn().mockRejectedValue(new Error('ipc down'))
+    vi.mocked(commands.settingsGetGroup).mockImplementation(async (group) => {
+      if (group === 'tabs') throw new Error('ipc down')
+      return {}
+    })
     const client = new QueryClient()
     render(
       <QueryClientProvider client={client}>

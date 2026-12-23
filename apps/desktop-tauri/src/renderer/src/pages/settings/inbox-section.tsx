@@ -8,7 +8,7 @@ import { ReviewTimeInput } from '@/components/settings/review-time-input'
 import { settingsService } from '@/services/settings-service'
 import { toast } from 'sonner'
 import { useT } from '@memry/i18n/renderer'
-import type { ImageFilingMode } from '@memry/domain-inbox'
+import type { ImageFilingMode } from '@/lib/inbox-client'
 import {
   SettingsHeader,
   SettingsGroup,

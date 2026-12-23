@@ -1,10 +1,14 @@
 import { useMemo } from 'react'
 import { ChevronLeft, ChevronRight } from '@/lib/icons'
 import { cn } from '@/lib/utils'
-import { createJournalDateLabels, formatDateParts, getMonthName } from '@/lib/journal-utils'
+import {
+  createJournalDateLabels,
+  formatDateParts,
+  getMonthName,
+  isSameDayInOtherYear
+} from '@/lib/journal-utils'
 import type { JournalViewState } from './date-breadcrumb'
 import { useT } from '@memry/i18n/renderer'
-import { isSameDayInOtherYear } from '@memry/domain-notes/journal'
 
 interface JournalBreadcrumbProps {
   viewState: JournalViewState

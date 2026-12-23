@@ -8,12 +8,8 @@ import type {
   TagColorUpdatedEvent,
   TagDeletedEvent,
   TagNotesChangedEvent,
-  TagAssignment,
-  ListCategoriesResponse,
-  CategoryOperationResponse,
-  CreateCategoryResponse,
-  TagsClientAPI
-} from '../../../preload/index.d'
+  RenameTagResponse
+} from '@memry/contracts/tags-api'
 import type {
   ImpactQuery,
   ImpactResult,
@@ -27,36 +23,21 @@ import type {
   FillFieldsInput,
   FillFieldsResult
 } from '@memry/contracts/tag-fill-api'
-import type { RenameTagResponse } from '@memry/contracts/tags-api'
 import type { GetLinkedHereResponse, SearchObjectsResponse } from '@memry/contracts/tag-objects-api'
 import { commands, events } from '../../../generated/bindings'
-import type { KeptNoteView, UnfinishedRenameView } from '../../../generated/bindings'
+import type {
+  KeptNoteView,
+  TagAssignmentInput as TagAssignment,
+  TagCategoryView as TagCategoryRow,
+  UnfinishedRenameView
+} from '../../../generated/bindings'
 import { commandErrorCode, extractErrorMessage } from '../lib/ipc-error'
 import { withSyncedRecords } from './sync-service'
 import { subscribeToEvent } from './tauri-event'
 
-/**
- * Tags service. The methods in `ported` are the Rust commands of Step 13j (`commands/tags.rs`);
- * every other method still forwards to `window.api.tags`.
- *
- * `TagsClientAPI` is the shape of `window.api.tags` (the wire-level IPC
- * surface); most methods here forward 1:1 and are checked against it via
- * `TagsService` below. The three tag category methods that take flat
- * arguments (`createCategory`, `renameCategory`, `deleteCategory`) are
- * deliberately overridden for ergonomic call sites.
- */
-type TagsService = Omit<
-  TagsClientAPI,
-  'createCategory' | 'renameCategory' | 'deleteCategory' | 'deleteTag' | 'mergeTag'
-> & {
-  createCategory: (name: string) => Promise<CreateCategoryResponse>
-  renameCategory: (id: string, name: string) => Promise<CategoryOperationResponse>
-  deleteCategory: (id: string) => Promise<CategoryOperationResponse>
-  deleteTag: (tag: string) => Promise<DeleteTagResult>
-  mergeTag: (input: { source: string; target: string }) => Promise<MergeTagResult>
-  getFillStatus: () => Promise<FieldFillStatus>
-  fillFields: (input: FillFieldsInput) => Promise<FillFieldsResult>
-}
+export type CategoryOperationResponse = TagOperationResponse
+export type ListCategoriesResponse = TagOperationResponse & { categories?: TagCategoryRow[] }
+export type CreateCategoryResponse = TagOperationResponse & { category?: TagCategoryRow }
 
 /** A failed write as Electron's tag handlers answer it: the error's message. */
 function failure(error: unknown): { success: false; error?: string } {
@@ -101,7 +82,7 @@ async function settled(write: () => Promise<unknown>): Promise<TagOperationRespo
  * The tag commands of Step 13j. The list and a tag's notes reject on failure, as Electron's
  * handlers rethrow; the writes answer `{ success: false, error }`, as its handlers do.
  */
-const ported = {
+export const tagsService = {
   getNotesByTag: (input: {
     tag: string
     sortBy?: 'modified' | 'created' | 'title'
@@ -208,6 +189,22 @@ const ported = {
     } catch (error) {
       return coded(error)
     }
+  },
+
+  /** Whether "Fill from note" shows, and what the first-run disclosure names. */
+  getFillStatus: (): Promise<FieldFillStatus> => commands.tagsFillStatus(),
+
+  /** Proposals for a note's empty fields from the inline AI model; the key stays in Rust. */
+  fillFields: async (input: FillFieldsInput): Promise<FillFieldsResult> => {
+    const result = await commands.tagsFillFields(input)
+    if (result.kind !== 'proposals') return result
+    // `create` is absent rather than null in `FieldFillProposal`.
+    return {
+      kind: 'proposals',
+      proposals: result.proposals.map(({ create, ...proposal }) =>
+        create ? { ...proposal, create } : proposal
+      )
+    }
   }
 }
 
@@ -233,29 +230,6 @@ export function stopTagRename(): Promise<boolean> {
  */
 export async function isTagGone(tag: string): Promise<boolean> {
   return await commands.tagsIsGone(tag)
-}
-
-/** The tag methods served from Rust; `window.api.tags` is typed without them. */
-export type PortedTagMethod = keyof typeof ported
-
-export const tagsService: TagsService = {
-  ...ported,
-
-  /** Whether "Fill from note" shows, and what the first-run disclosure names. */
-  getFillStatus: () => commands.tagsFillStatus(),
-
-  /** Proposals for a note's empty fields from the inline AI model; the key stays in Rust. */
-  fillFields: async (input) => {
-    const result = await commands.tagsFillFields(input)
-    if (result.kind !== 'proposals') return result
-    // `create` is absent rather than null in `FieldFillProposal`.
-    return {
-      kind: 'proposals',
-      proposals: result.proposals.map(({ create, ...proposal }) =>
-        create ? { ...proposal, create } : proposal
-      )
-    }
-  }
 }
 
 // ============================================================================
@@ -355,19 +329,7 @@ export function onTagCategoriesChanged(callback: () => void, onListening?: () =>
   )
 }
 
-/** The subscriptions above that Rust events serve; `window.api` is typed without them. */
-export type PortedTagEvent =
-  | 'onPropertyDefinitionChanged'
-  | 'onTagColorUpdated'
-  | 'onTagCategoriesChanged'
-  | 'onTagDeleted'
-  | 'onTagNotesChanged'
-  | 'onTagRenamed'
-  | 'onTagsProgress'
-
-// ============================================================================
-// Type Re-exports
-// ============================================================================
+export type { TagCategoryRow, TagAssignment }
 
 export type {
   GetNotesByTagResponse,
@@ -381,10 +343,5 @@ export type {
   TagRenamedEvent,
   TagColorUpdatedEvent,
   TagDeletedEvent,
-  TagNotesChangedEvent,
-  TagCategoryRow,
-  TagAssignment,
-  ListCategoriesResponse,
-  CategoryOperationResponse,
-  CreateCategoryResponse
-} from '../../../preload/index.d'
+  TagNotesChangedEvent
+} from '@memry/contracts/tags-api'

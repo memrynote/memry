@@ -1,7 +1,9 @@
+import { commands } from '../../../../generated/bindings'
 import { act, renderHook, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { renderWithProviders, getMockApi, resetMockApi } from '@tests/utils/render'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { notesService } from '@/services/notes-service'
+import { renderWithProviders } from '@tests/utils/render'
 
 import { AISettingsProvider } from '@/contexts/ai-settings-context'
 import { FilingSection, useFilingState } from './filing-section'
@@ -79,14 +81,12 @@ const item = {
 } as any
 
 describe('FilingSection', () => {
-  beforeEach(() => {
-    resetMockApi()
-  })
-
+  afterEach(() => vi.restoreAllMocks())
   it('hides the folder picker while embedding, and brings it back for a sidebar file (#807)', async () => {
-    const api = getMockApi() as any
-    api.notes.getFolders.mockResolvedValue([{ path: 'Projects' }])
-    api.inbox.getSuggestions.mockResolvedValue({ suggestions: [] })
+    vi.mocked(commands.notesGetFolders).mockResolvedValue([
+      { path: 'Projects', iconColor: null, icon: null }
+    ])
+    vi.mocked(commands.inboxGetSuggestions).mockResolvedValue({ suggestions: [] })
 
     const onModeChange = vi.fn()
     const onRememberChange = vi.fn()
@@ -140,9 +140,10 @@ describe('FilingSection', () => {
   })
 
   it('keeps the mode applied but stops asking once the user has answered (#807)', () => {
-    const api = getMockApi() as any
-    api.notes.getFolders.mockResolvedValue([{ path: 'Projects' }])
-    api.inbox.getSuggestions.mockResolvedValue({ suggestions: [] })
+    vi.mocked(commands.notesGetFolders).mockResolvedValue([
+      { path: 'Projects', iconColor: null, icon: null }
+    ])
+    vi.mocked(commands.inboxGetSuggestions).mockResolvedValue({ suggestions: [] })
 
     renderWithProviders(
       <FilingSection
@@ -168,12 +169,11 @@ describe('FilingSection', () => {
   })
 
   it('loads folders and AI suggestions, then drives folder, tag, and note-link changes', async () => {
-    const api = getMockApi() as any
-    api.notes.getFolders.mockResolvedValue([
-      { path: 'Projects/memrynote', icon: 'M' },
-      { path: 'Archive' }
+    vi.mocked(commands.notesGetFolders).mockResolvedValue([
+      { path: 'Projects/memrynote', iconColor: null, icon: 'M' },
+      { path: 'Archive', iconColor: null, icon: null }
     ])
-    api.inbox.getSuggestions.mockResolvedValue({
+    vi.mocked(commands.inboxGetSuggestions).mockResolvedValue({
       suggestions: [
         {
           destination: { type: 'folder', path: 'Projects/memrynote' },
@@ -186,7 +186,13 @@ describe('FilingSection', () => {
           confidence: 0.73,
           reason: 'related note',
           suggestedTags: ['link'],
-          suggestedNote: { id: 'note-1', title: 'memrynote research', emoji: 'R' }
+          suggestedNote: {
+            snippet: '',
+            iconColor: null,
+            id: 'note-1',
+            title: 'memrynote research',
+            emoji: 'R'
+          }
         }
       ]
     })
@@ -237,7 +243,7 @@ describe('FilingSection', () => {
     await userEvent.type(screen.getByPlaceholderText('searchOrCreateFolder'), 'Areas/Writing')
     await userEvent.click(screen.getByRole('button', { name: 'detail.createFolder:Areas/Writing' }))
 
-    await waitFor(() => expect(api.notes.createFolder).toHaveBeenCalledWith('Areas/Writing'))
+    await waitFor(() => expect(commands.notesCreateFolder).toHaveBeenCalledWith('Areas/Writing'))
     expect(onFolderSelect).toHaveBeenLastCalledWith(
       expect.objectContaining({ id: 'Areas/Writing', path: 'Areas/Writing', parent: 'Areas' })
     )
@@ -249,13 +255,14 @@ describe('FilingSection', () => {
   ])(
     'tells the user when creating a folder from search %s, and keeps the picker as it was',
     async (_case, outcome, shown) => {
-      const api = getMockApi() as any
-      api.notes.getFolders.mockResolvedValue([{ path: 'Archive' }])
-      api.inbox.getSuggestions.mockResolvedValue({ suggestions: [] })
+      vi.mocked(commands.notesGetFolders).mockResolvedValue([
+        { path: 'Archive', iconColor: null, icon: null }
+      ])
+      vi.mocked(commands.inboxGetSuggestions).mockResolvedValue({ suggestions: [] })
       if (outcome === 'resolve') {
-        api.notes.createFolder.mockResolvedValue({ success: false, error: 'exists' })
+        vi.mocked(commands.notesCreateFolder).mockRejectedValueOnce(new Error('exists'))
       } else {
-        api.notes.createFolder.mockRejectedValue({})
+        vi.spyOn(notesService, 'createFolder').mockRejectedValueOnce({})
       }
       toastError.mockClear()
       const onFolderSelect = vi.fn()
@@ -291,12 +298,24 @@ describe('FilingSection', () => {
   )
 
   it('offers the other AI folder suggestions as chips numbered like the 1-5 shortcuts', async () => {
-    const api = getMockApi() as any
-    api.notes.getFolders.mockResolvedValue([{ path: 'Projects/memrynote' }, { path: 'Archive' }])
-    api.inbox.getSuggestions.mockResolvedValue({
+    vi.mocked(commands.notesGetFolders).mockResolvedValue([
+      { path: 'Projects/memrynote', iconColor: null, icon: null },
+      { path: 'Archive', iconColor: null, icon: null }
+    ])
+    vi.mocked(commands.inboxGetSuggestions).mockResolvedValue({
       suggestions: [
-        { destination: { type: 'folder', path: 'Projects/memrynote' }, confidence: 0.9 },
-        { destination: { type: 'folder', path: 'Archive' }, confidence: 0.6 }
+        {
+          destination: { type: 'folder', path: 'Projects/memrynote' },
+          confidence: 0.9,
+          reason: 'related',
+          suggestedTags: []
+        },
+        {
+          destination: { type: 'folder', path: 'Archive' },
+          confidence: 0.6,
+          reason: 'related',
+          suggestedTags: []
+        }
       ]
     })
     const onFolderSelect = vi.fn()
@@ -328,17 +347,28 @@ describe('FilingSection', () => {
   // #7567: once a capture is filed to the root, the next similar capture's top folder
   // suggestion is the root, path "". It is still a folder to auto-select and offer.
   it('auto-selects the vault root when it is the top AI folder suggestion', async () => {
-    const api = getMockApi() as any
     // The folder list stays pending, so only the AI suggestions can pick a folder.
-    api.notes.getFolders.mockReturnValue(new Promise(() => {}))
-    api.inbox.getSuggestions.mockResolvedValue({
+    vi.mocked(commands.notesGetFolders).mockReturnValue(new Promise(() => {}))
+    vi.mocked(commands.inboxGetSuggestions).mockResolvedValue({
       suggestions: [
-        { destination: { type: 'folder', path: '' }, confidence: 0.8, reason: 'Root folder' },
+        {
+          destination: { type: 'folder', path: '' },
+          confidence: 0.8,
+          suggestedTags: [],
+          reason: 'Root folder'
+        },
         {
           destination: { type: 'note' },
           confidence: 0.7,
+          suggestedTags: [],
           reason: 'related note',
-          suggestedNote: { id: 'note-1', title: 'Filed link', emoji: null }
+          suggestedNote: {
+            snippet: '',
+            iconColor: null,
+            id: 'note-1',
+            title: 'Filed link',
+            emoji: null
+          }
         }
       ]
     })
@@ -366,20 +396,30 @@ describe('FilingSection', () => {
   })
 
   it('does not fetch or display AI filing suggestions when AI is disabled', async () => {
-    const api = getMockApi() as any
-    api.settings.getAISettings.mockResolvedValue({ enabled: false })
-    api.notes.getFolders.mockResolvedValue([
-      { path: 'Projects/memrynote', icon: 'M' },
-      { path: 'Archive' }
+    vi.mocked(commands.settingsGetAi).mockResolvedValue({
+      enabled: false,
+      imageEmbeddings: false,
+      summarizeLongNotes: false,
+      summarizeAgent: 'auto'
+    })
+    vi.mocked(commands.notesGetFolders).mockResolvedValue([
+      { path: 'Projects/memrynote', iconColor: null, icon: 'M' },
+      { path: 'Archive', iconColor: null, icon: null }
     ])
-    api.inbox.getSuggestions.mockResolvedValue({
+    vi.mocked(commands.inboxGetSuggestions).mockResolvedValue({
       suggestions: [
         {
           destination: { type: 'note' },
           confidence: 0.73,
           reason: 'related note',
           suggestedTags: ['link'],
-          suggestedNote: { id: 'note-1', title: 'memrynote research', emoji: 'R' }
+          suggestedNote: {
+            snippet: '',
+            iconColor: null,
+            id: 'note-1',
+            title: 'memrynote research',
+            emoji: 'R'
+          }
         }
       ]
     })
@@ -399,7 +439,7 @@ describe('FilingSection', () => {
     )
 
     expect(await screen.findAllByText('Projects / memrynote')).not.toHaveLength(0)
-    expect(api.inbox.getSuggestions).not.toHaveBeenCalled()
+    expect(vi.mocked(commands.inboxGetSuggestions)).not.toHaveBeenCalled()
     expect(screen.queryByText(/ai tags/i)).not.toBeInTheDocument()
     expect(screen.queryByText('memrynote research')).not.toBeInTheDocument()
   })

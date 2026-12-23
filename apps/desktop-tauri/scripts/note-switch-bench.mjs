@@ -25,10 +25,10 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 
-import { uiProbe } from './perf/ui-probe.js'
+import { uiProbe } from '../../../scripts/perf/ui-probe.js'
 import { APPS, agent, assertNoRunningSandbox, block, noteId, summarize } from './typing-bench.mjs'
 
-// The page side is `perf/ui-probe.js`, the probe the perf gate sends into both apps.
+// The page side is `scripts/perf/ui-probe.js`, the probe the perf gate sends into both apps.
 const PROBE = String(uiProbe)
 // Below the sidebar's virtualization threshold (100 items), so every row stays in the DOM.
 const NOTE_COUNT = 10

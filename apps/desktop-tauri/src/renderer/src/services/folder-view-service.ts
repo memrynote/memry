@@ -11,7 +11,6 @@ import {
 } from '@memry/contracts/folder-view-api'
 import { commands, type Value } from '../../../generated/bindings'
 import { extractErrorMessage } from '../lib/ipc-error'
-import { createWindowApiForwarder } from './window-api-forwarder'
 
 export type FolderViewService = FolderViewClientAPI & {
   folderExists(folderPath: string): Promise<boolean>
@@ -65,7 +64,7 @@ function defaultView(fieldColumns: string[] | null): ViewConfig {
  * `getFolderSuggestions` (the Move to folder dialog's and the inbox filing's) never rejects for a
  * read that failed: Rust answers no suggestions, as Electron does.
  */
-const ported = {
+export const folderViewService: FolderViewService = {
   getConfig: async (folderPath: string) => {
     const stored = await commands.folderViewGetConfig(folderPath)
     const kept = Object.fromEntries(
@@ -118,8 +117,3 @@ const ported = {
     return { suggestions: suggestions.map((s) => ({ ...s, confidence: s.confidence ?? 0 })) }
   }
 }
-
-export const folderViewService: FolderViewService = createWindowApiForwarder<
-  FolderViewService,
-  keyof typeof ported
->(() => window.api.folderView, ported)

@@ -1,3 +1,4 @@
+import { commands } from '../../../../../../generated/bindings'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { getI18n } from 'react-i18next'
 
@@ -5,7 +6,6 @@ const mocks = vi.hoisted(() => ({
   listProjects: vi.fn(),
   create: vi.fn(),
   listForItem: vi.fn(),
-  getTaskSettings: vi.fn(),
   update: vi.fn(),
   toastError: vi.fn()
 }))
@@ -54,9 +54,9 @@ function makeEditor(block: FakeBlock) {
 beforeEach(() => {
   vi.clearAllMocks()
   mocks.listForItem.mockResolvedValue([])
-  mocks.getTaskSettings.mockResolvedValue({ defaultProjectId: null })
-  const settingsMock = window.api.settings as unknown as Record<string, unknown>
-  settingsMock.getTaskSettings = mocks.getTaskSettings
+  vi.mocked(commands.settingsGetGroup).mockImplementation(async (group) =>
+    group === 'tasks' ? { defaultProjectId: null } : null
+  )
 })
 
 describe('getTaskSlashMenuItem', () => {
@@ -134,7 +134,9 @@ describe('getTaskSlashMenuItem', () => {
       ]
     })
     mocks.listForItem.mockResolvedValue([{ id: 'work', name: 'Work' }])
-    mocks.getTaskSettings.mockResolvedValue({ defaultProjectId: 'inbox' })
+    vi.mocked(commands.settingsGetGroup).mockImplementation(async (group) =>
+      group === 'tasks' ? { defaultProjectId: 'inbox' } : null
+    )
     mocks.create.mockResolvedValue({ success: true, task: { id: 'task-9', title: 'Buy milk' } })
     const block: FakeBlock = { id: 'b1', content: [{ text: 'Buy milk' }], props: {} }
     const { editor } = makeEditor(block)

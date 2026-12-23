@@ -6,7 +6,6 @@ import type * as SettingsServiceModule from '@/services/settings-service'
 
 vi.mock('@/lib/telemetry', () => ({ trackTelemetry: vi.fn() }))
 
-/** The picker and the wizard's settings writes go through the services, never `window.api`. */
 const services = vi.hoisted(() => ({
   pickFiles: vi.fn(),
   setGeneralSettings: vi.fn(),
@@ -66,12 +65,9 @@ vi.mock('@/contexts/auth-context', () => ({
 
 import { trackTelemetry } from '@/lib/telemetry'
 import { authService } from '@/services/auth-service'
-import { commands, type ImporterMeta } from '../../../../generated/bindings'
+import { commands, events, type ImporterMeta } from '../../../../generated/bindings'
 import { FirstRunGate } from './first-run-gate'
 import { finishFirstRunWizard } from './first-run-store'
-
-type Mocked = Record<string, ReturnType<typeof vi.fn>>
-const api = window.api as unknown as Record<string, Mocked>
 
 // Some steps offer Continue twice (the header hint and an inline button); either moves on.
 const press = async (name: RegExp | string): Promise<void> => {
@@ -121,18 +117,27 @@ describe('first-run wizard', () => {
     authState.email = ''
     authState.encryptionState = 'not-required'
     authState.billingPlan = null
-    api.vault.getAll = vi.fn().mockResolvedValue({ vaults: [], currentVault: null })
-    api.vault.getDefaultParent = vi.fn().mockResolvedValue('/Users/k/Documents/Memry')
-    api.vault.create = vi.fn().mockResolvedValue({ success: true, vault: { path: '/x' } })
-    // The import list, the picker, the import runs and agent detection go through the services and
-    // bindings, never the not-ported `window.api`: a call there would throw and crash the boundary.
-    delete api.import
-    delete api.onboarding
+    vi.mocked(commands.vaultList).mockResolvedValue({
+      vaults: [],
+      currentVault: null,
+      sandbox: { path: '/userData/Sandbox', exists: false }
+    })
+    vi.mocked(commands.vaultGetDefaultParent).mockResolvedValue('/Users/k/Documents/Memry')
+    vi.mocked(commands.vaultCreate).mockResolvedValue({
+      success: true,
+      vault: {
+        path: '/x',
+        name: 'Vault',
+        noteCount: 0,
+        taskCount: 0,
+        lastOpened: '2026-09-01T00:00:00.000Z',
+        isDefault: false
+      }
+    })
     services.pickFiles.mockResolvedValue({ canceled: true, filePaths: [] })
     services.setGeneralSettings.mockResolvedValue({ success: true })
     services.setFeaturesSettings.mockResolvedValue({ success: true })
     services.setAISettings.mockResolvedValue({ success: true })
-    delete api.settings
   })
 
   it.each(['rejected', 'unsuccessful'])(
@@ -140,7 +145,7 @@ describe('first-run wizard', () => {
     async (failure) => {
       authState.status = 'authenticated'
       authState.email = 'user@example.test'
-      api.vault.listAccount = vi.fn().mockResolvedValue([
+      vi.mocked(commands.vaultListAccount).mockResolvedValue([
         {
           vaultUuid: 'cloud-vault',
           name: 'My Notes',
@@ -150,18 +155,22 @@ describe('first-run wizard', () => {
           suggestedPath: '/home/user/Memry/my-notes'
         }
       ])
-      api.vault.getDefaultParent.mockResolvedValue('/home/user/Memry')
+      vi.mocked(commands.vaultGetDefaultParent).mockResolvedValue('/home/user/Memry')
       const diagnostic = 'This build cannot load SQLite: GLIBC_2.38 not found.'
-      api.vault.downloadRemote =
-        failure === 'rejected'
-          ? vi.fn().mockRejectedValue(new Error(diagnostic))
-          : vi.fn().mockResolvedValue({ success: false, vault: null, error: diagnostic })
+      if (failure === 'rejected')
+        vi.mocked(commands.vaultDownloadRemote).mockRejectedValue(new Error(diagnostic))
+      else
+        vi.mocked(commands.vaultDownloadRemote).mockResolvedValue({
+          success: false,
+          vault: null,
+          error: diagnostic
+        })
 
       render(<FirstRunGate />)
       await press(/welcome\.signIn/)
 
       expect(await screen.findByRole('alert')).toHaveTextContent(diagnostic)
-      expect(api.vault.downloadRemote).toHaveBeenCalledWith('cloud-vault', '/home/user/Memry')
+      expect(commands.vaultDownloadRemote).toHaveBeenCalledWith('cloud-vault', '/home/user/Memry')
       expect(localStorage.getItem('memry:onboarding:tour:v1')).toBeNull()
     }
   )
@@ -169,7 +178,9 @@ describe('first-run wizard', () => {
   it('shows why the account vaults could not load', async () => {
     authState.status = 'authenticated'
     authState.email = 'user@example.test'
-    api.vault.listAccount = vi.fn().mockRejectedValue(new Error('The sync server did not answer.'))
+    vi.mocked(commands.vaultListAccount).mockRejectedValue(
+      new Error('The sync server did not answer.')
+    )
 
     render(<FirstRunGate />)
     await press(/welcome\.signIn/)
@@ -180,7 +191,7 @@ describe('first-run wizard', () => {
   it('shows the selected Linux destination and preserves its permission error', async () => {
     authState.status = 'authenticated'
     authState.email = 'user@example.test'
-    api.vault.listAccount = vi.fn().mockResolvedValue([
+    vi.mocked(commands.vaultListAccount).mockResolvedValue([
       {
         vaultUuid: 'cloud-a',
         name: 'Alpha',
@@ -198,12 +209,14 @@ describe('first-run wizard', () => {
         suggestedPath: '/home/domain/user/Memry/beta'
       }
     ])
-    api.vault.getDefaultParent.mockResolvedValue('/home/domain/user/Memry')
+    vi.mocked(commands.vaultGetDefaultParent).mockResolvedValue('/home/domain/user/Memry')
     linking.pickVaultFolder = vi.fn().mockResolvedValue({ path: '/mnt/work/notes' })
     const diagnostic = 'Cannot create /mnt/work/notes. Choose a folder you can write to.'
-    api.vault.downloadRemote = vi
-      .fn()
-      .mockResolvedValue({ success: false, vault: null, error: diagnostic })
+    vi.mocked(commands.vaultDownloadRemote).mockResolvedValue({
+      success: false,
+      vault: null,
+      error: diagnostic
+    })
     render(<FirstRunGate />)
     await press(/welcome\.signIn/)
 
@@ -212,7 +225,7 @@ describe('first-run wizard', () => {
     expect(await screen.findByText('/mnt/work/notes')).toBeInTheDocument()
     await press(/keys\.continue/)
 
-    expect(api.vault.downloadRemote).toHaveBeenCalledWith('cloud-a', '/mnt/work/notes')
+    expect(commands.vaultDownloadRemote).toHaveBeenCalledWith('cloud-a', '/mnt/work/notes')
     expect(await screen.findByRole('alert')).toHaveTextContent(diagnostic)
   })
 
@@ -221,12 +234,7 @@ describe('first-run wizard', () => {
     authState.email = 'user@example.test'
     // The link answers before its finalize stores the device's keys: the first read is the
     // empty cache, and the list exists only after `sync:linking-finalized` (#7420).
-    let finalized: ((payload?: unknown) => void) | null = null
-    const events = window.api as unknown as Record<string, unknown>
-    events.onLinkingFinalized = (handler: (payload?: unknown) => void) => {
-      finalized = handler
-      return () => undefined
-    }
+
     const cloud = (vaultUuid: string, name: string) => ({
       vaultUuid,
       name,
@@ -235,8 +243,7 @@ describe('first-run wizard', () => {
       localPath: null,
       suggestedPath: `/home/user/Memry/${name}`
     })
-    api.vault.listAccount = vi
-      .fn()
+    vi.mocked(commands.vaultListAccount)
       .mockResolvedValueOnce([])
       .mockResolvedValue([cloud('cloud-a', 'Alpha'), cloud('cloud-b', 'Beta')])
     render(<FirstRunGate />)
@@ -244,26 +251,30 @@ describe('first-run wizard', () => {
     expect(await screen.findByText(/vault\.noVaults/)).toBeInTheDocument()
 
     await act(async () => {
-      finalized?.({ deviceId: 'device-b' })
+      const [[finalized]] = vi.mocked(events.syncLinkingFinalizedEvent.listen).mock.calls
+      finalized({
+        event: 'sync-linking-finalized-event',
+        id: 1,
+        payload: { deviceId: 'device-b', error: null }
+      })
     })
 
     expect(await screen.findByText('Alpha')).toBeInTheDocument()
     expect(screen.getByText('Beta')).toBeInTheDocument()
     expect(screen.queryByText(/vault\.noVaults/)).not.toBeInTheDocument()
-    delete events.onLinkingFinalized
   })
 
   it('reads the account vaults again from the empty state', async () => {
     authState.status = 'authenticated'
     authState.email = 'user@example.test'
-    api.vault.listAccount = vi.fn().mockResolvedValue([])
+    vi.mocked(commands.vaultListAccount).mockResolvedValue([])
     render(<FirstRunGate />)
     await press(/welcome\.signIn/)
     expect(await screen.findByText(/vault\.noVaults/)).toBeInTheDocument()
 
     await press(/vault\.retry/)
 
-    expect(api.vault.listAccount).toHaveBeenCalledTimes(2)
+    expect(commands.vaultListAccount).toHaveBeenCalledTimes(2)
   })
 
   it('offers the Obsidian vaults and installed apps this computer has', async () => {
@@ -366,7 +377,7 @@ describe('first-run wizard', () => {
         options: null
       })
     )
-    const [openAt] = api.vault.create.mock.invocationCallOrder
+    const [openAt] = vi.mocked(commands.vaultCreate).mock.invocationCallOrder
     expect(vi.mocked(commands.importStart).mock.invocationCallOrder[0]).toBeGreaterThan(openAt)
   })
 
@@ -389,12 +400,12 @@ describe('first-run wizard', () => {
     expect(startedCalls()).toEqual([
       ['onboarding_started', { surface: 'onboarding', action: 'wizard' }]
     ])
-    const [consentAt] = api.telemetry.setEnabled.mock.invocationCallOrder
-    const [openAt] = api.vault.create.mock.invocationCallOrder
+    const [consentAt] = vi.mocked(commands.telemetrySetEnabled).mock.invocationCallOrder
+    const [openAt] = vi.mocked(commands.vaultCreate).mock.invocationCallOrder
     const startedAt = vi
       .mocked(trackTelemetry)
       .mock.calls.findIndex(([name]) => name === 'onboarding_started')
-    expect(api.telemetry.setEnabled).toHaveBeenCalledWith(true)
+    expect(commands.telemetrySetEnabled).toHaveBeenCalledWith(true)
     expect(vi.mocked(trackTelemetry).mock.invocationCallOrder[startedAt]).toBeGreaterThan(
       Math.max(consentAt, openAt)
     )
@@ -411,9 +422,9 @@ describe('first-run wizard', () => {
     await waitFor(() =>
       expect(services.setGeneralSettings).toHaveBeenCalledWith({ onboardingCompleted: true })
     )
-    expect(api.telemetry.setEnabled).toHaveBeenCalledWith(false)
-    const [consentAt] = api.telemetry.setEnabled.mock.invocationCallOrder
-    const [openAt] = api.vault.create.mock.invocationCallOrder
+    expect(commands.telemetrySetEnabled).toHaveBeenCalledWith(false)
+    const [consentAt] = vi.mocked(commands.telemetrySetEnabled).mock.invocationCallOrder
+    const [openAt] = vi.mocked(commands.vaultCreate).mock.invocationCallOrder
     expect(consentAt).toBeLessThan(openAt)
     expect(localStorage.getItem('memry:onboarding:star:v1')).toBe('pending')
     // Metrics off: the wizard never says it started.
@@ -421,9 +432,19 @@ describe('first-run wizard', () => {
   })
 
   it('shows the vault picker, not the wizard, when this computer already knows a vault', async () => {
-    api.vault.getAll.mockResolvedValue({
-      vaults: [{ path: '/Users/k/Notes', name: 'Notes' }],
-      currentVault: null
+    vi.mocked(commands.vaultList).mockResolvedValue({
+      vaults: [
+        {
+          path: '/Users/k/Notes',
+          name: 'Notes',
+          noteCount: 0,
+          taskCount: 0,
+          lastOpened: '2026-09-01T00:00:00.000Z',
+          isDefault: false
+        }
+      ],
+      currentVault: null,
+      sandbox: { path: '/userData/Sandbox', exists: false }
     })
     render(<FirstRunGate />)
     expect(await screen.findByRole('button', { name: /createNewVault/ })).toBeInTheDocument()
@@ -447,7 +468,7 @@ describe('first-run wizard', () => {
     expect(screen.queryByText('onboardingWizard.ready.modelTitle')).not.toBeInTheDocument()
     await press(/ready\.open/)
 
-    expect(api.vault.create).toHaveBeenCalledWith(
+    expect(commands.vaultCreate).toHaveBeenCalledWith(
       '/Users/k/Documents/Memry',
       'onboardingWizard.preview.notesName'
     )
@@ -506,7 +527,17 @@ describe('first-run wizard', () => {
   it('keeps an existing Memry vault’s own settings when the user opens that folder', async () => {
     linking.pickVaultFolder = vi.fn().mockResolvedValue({ path: '/Users/k/Old' })
     vi.mocked(commands.onboardingIsMemryVault).mockResolvedValue(true)
-    api.vault.select = vi.fn().mockResolvedValue({ success: true, vault: { path: '/Users/k/Old' } })
+    vi.mocked(commands.vaultSelect).mockResolvedValue({
+      success: true,
+      vault: {
+        path: '/Users/k/Old',
+        name: 'Vault',
+        noteCount: 0,
+        taskCount: 0,
+        lastOpened: '2026-09-01T00:00:00.000Z',
+        isDefault: false
+      }
+    })
     render(<FirstRunGate />)
 
     await press(/welcome\.getStarted/)
@@ -519,7 +550,7 @@ describe('first-run wizard', () => {
     await screen.findByText('onboardingWizard.ready.existingFolderHint')
     await press(/ready\.open/)
 
-    await waitFor(() => expect(api.vault.select).toHaveBeenCalledWith('/Users/k/Old'))
+    await waitFor(() => expect(commands.vaultSelect).toHaveBeenCalledWith('/Users/k/Old'))
     expect(commands.onboardingIsMemryVault).toHaveBeenCalledWith('/Users/k/Old')
     expect(services.setFeaturesSettings).not.toHaveBeenCalled()
     expect(services.setAISettings).not.toHaveBeenCalled()

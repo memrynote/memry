@@ -7,13 +7,8 @@ import { registerPendingSave, unregisterPendingSave } from '@/lib/save-registry'
 import { useVaultWorkspaceLifecycle } from '@/lib/vault-workspace-lifecycle'
 import { useVaultScope } from '@/contexts/vault-scope'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import type {
-  JournalEntry,
-  JournalEntryCreatedEvent,
-  JournalEntryDeletedEvent,
-  JournalEntryUpdatedEvent,
-  JournalExternalChangeEvent
-} from '../../../preload/index.d'
+import type { JournalEntry } from '@memry/contracts/journal-api'
+import { settingsService } from '@/services/settings-service'
 import {
   journalService,
   onJournalEntryUpdated,
@@ -405,7 +400,7 @@ export function useJournalEntry(
     void (async () => {
       let ownSeed: { date: string; key: string } | null = null
       try {
-        const settings = await window.api.settings.getJournalSettings()
+        const settings = await settingsService.getJournalSettings()
         const templateId = resolveJournalTemplateId(settings, date)
         if (!templateId) return
 
@@ -875,14 +870,13 @@ export function useJournalEntry(
       appendBelowTyping(written, typed, base)
     }
 
-    const onCreated = (event: JournalEntryCreatedEvent): void => {
+    const onCreated: Parameters<typeof onJournalEntryCreated>[0] = (event) => {
       if (event.date === currentDateRef.current) takeOtherWriter(event.entry)
       else queryClient.setQueryData(journalKeys.entry(event.date), event.entry)
     }
 
-    const onUpdated = (event: JournalEntryUpdatedEvent): void => {
-      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- journal event payload carries an optional source tag outside the declared event type
-      const isExternal = (event as { source?: string }).source === 'external'
+    const onUpdated: Parameters<typeof onJournalEntryUpdated>[0] = (event) => {
+      const isExternal = 'source' in event && event.source === 'external'
       if (event.date !== currentDateRef.current) {
         // An outside edit only marks the day stale (`useJournalChangeEvents`): opening it reads
         // the file and reloads an editor shown from the cache.
@@ -913,7 +907,7 @@ export function useJournalEntry(
       setExternalUpdateCount((c) => c + 1)
     }
 
-    const onDeleted = (event: JournalEntryDeletedEvent): void => {
+    const onDeleted: Parameters<typeof onJournalEntryDeleted>[0] = (event) => {
       if (event.date !== currentDateRef.current) {
         queryClient.setQueryData(journalKeys.entry(event.date), null)
         return
@@ -933,7 +927,7 @@ export function useJournalEntry(
       pendingTagsRef.current = null
     }
 
-    const onExternal = (event: JournalExternalChangeEvent): void => {
+    const onExternal: Parameters<typeof onJournalExternalChange>[0] = (event) => {
       if (event.date === currentDateRef.current) {
         if (event.type === 'deleted') {
           queryClient.setQueryData(journalKeys.entry(event.date), null)

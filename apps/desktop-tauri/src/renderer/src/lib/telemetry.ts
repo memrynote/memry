@@ -4,6 +4,7 @@ import type {
   TelemetryResult,
   TelemetrySurface
 } from '@memry/contracts/telemetry-api'
+import { telemetryService } from '@/services/app-services'
 import { sanitizeTelemetryDimensions } from '@memry/contracts/telemetry-api'
 
 /**
@@ -46,14 +47,6 @@ export const trackTelemetry = async (
   options: TrackTelemetryOptions
 ): Promise<void> => {
   try {
-    const api = (
-      window as Window & {
-        api?: { telemetry?: { track?: (event: TelemetryEvent) => Promise<unknown> } }
-      }
-    ).api
-    const track = api?.telemetry?.track
-    if (typeof track !== 'function') return
-
     const event: TelemetryEvent = {
       id: generateEventId(),
       name,
@@ -69,7 +62,7 @@ export const trackTelemetry = async (
       error: options.error
     }
 
-    await track(event)
+    await telemetryService.track(event)
   } catch {
     // Never throw — telemetry must not break the UI
   }

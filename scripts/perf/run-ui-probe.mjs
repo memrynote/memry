@@ -25,7 +25,7 @@
 // note switch notes of `note-switch-bench.mjs`, below the sidebar's virtualization threshold. The
 // command run opens a copy of `--vault` (the 10,000-note bench vault), creates `--tasks` tasks
 // and `--inbox` captures through the app's own create commands (no seed writes them), then times
-// the hot commands. The page side of both runs is `apps/desktop-tauri/scripts/perf/ui-probe.js`.
+// the hot commands. The page side of both runs is `scripts/perf/ui-probe.js`.
 import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import {
@@ -48,7 +48,6 @@ import {
   measureSwitches,
   noteMarkdown as switchNoteMarkdown
 } from '../../apps/desktop-tauri/scripts/note-switch-bench.mjs'
-import { uiProbe } from '../../apps/desktop-tauri/scripts/perf/ui-probe.js'
 import {
   APPS,
   agent,
@@ -60,6 +59,7 @@ import { median } from '../launch-bench.mjs'
 import { quit } from '../launch-bench-app.mjs'
 import { checkBenchVault } from '../launch-bench-prime.mjs'
 import { electronLaunch, freePort, resolveElectronExecutable } from './electron-launch-bench.mjs'
+import { uiProbe } from './ui-probe.js'
 
 const PROBE = String(uiProbe)
 // The Electron device: `benchDevice` refuses any other name, so no signed-in profile is touched.

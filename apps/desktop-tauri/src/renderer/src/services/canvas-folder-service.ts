@@ -6,20 +6,35 @@
  * as the message, which `extractErrorMessage` translates, as Electron's handler did.
  */
 
+import type { z } from 'zod'
 import type {
   CanvasFolder,
-  CanvasFolderClientAPI,
+  CanvasFolderListResponse,
+  CanvasFolderDeleteResponse,
+  CanvasFolderCreateSchema,
+  CanvasFolderRenameSchema,
+  CanvasFolderMoveSchema,
+  CanvasFolderSetIconSchema,
+  CanvasFolderDeleteSchema,
   CanvasFolderCreatedEvent,
   CanvasFolderMutationResponse,
   CanvasFolderUpdatedEvent,
   CanvasFolderDeletedEvent
-} from '@memry/rpc/canvas-folder'
+} from '@memry/contracts/canvas-folder-api'
 import { commands, events } from '../../../generated/bindings'
 import { subscribeToEvent } from './tauri-event'
 
 export type { CanvasFolder }
 
-export type CanvasFolderService = CanvasFolderClientAPI & {
+export type CanvasFolderService = {
+  list: () => Promise<CanvasFolderListResponse>
+  create: (input: z.input<typeof CanvasFolderCreateSchema>) => Promise<CanvasFolderMutationResponse>
+  rename: (input: z.input<typeof CanvasFolderRenameSchema>) => Promise<CanvasFolderMutationResponse>
+  move: (input: z.input<typeof CanvasFolderMoveSchema>) => Promise<CanvasFolderMutationResponse>
+  setIcon: (
+    input: z.input<typeof CanvasFolderSetIconSchema>
+  ) => Promise<CanvasFolderMutationResponse>
+  delete: (input: z.input<typeof CanvasFolderDeleteSchema>) => Promise<CanvasFolderDeleteResponse>
   setIconColor: (input: {
     path: string
     iconColor: string | null

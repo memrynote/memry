@@ -36,7 +36,7 @@ import type {
   SnoozeInput,
   TranscribeAudioInput,
   TranscribeAudioResponse
-} from '@memry/rpc/inbox'
+} from '@/lib/inbox-client'
 import {
   commands,
   events,

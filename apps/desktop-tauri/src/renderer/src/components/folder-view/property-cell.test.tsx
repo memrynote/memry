@@ -1,3 +1,4 @@
+import { events } from '../../../../generated/bindings'
 import { pathToFileURL } from 'node:url'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -521,8 +522,8 @@ describe('relation property cells', () => {
 
     mockResolveRefs([{ ...day, title: '', exists: false }])
     act(() => {
-      const callback = vi.mocked(window.api.onJournalEntryDeleted).mock.calls.at(-1)?.[0]
-      callback?.({ date: day.targetId })
+      const callback = vi.mocked(events.journalEntryDeletedEvent.listen).mock.lastCall![0]
+      callback({ event: 'journal-entry-deleted-event', id: 1, payload: { date: day.targetId } })
     })
 
     await waitFor(() => expect(screen.getByText(day.targetId)).toHaveClass('decoration-dashed'))

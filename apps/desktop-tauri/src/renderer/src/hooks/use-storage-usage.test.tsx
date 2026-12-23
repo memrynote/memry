@@ -17,8 +17,6 @@ const breakdown = {
 describe('useStorageUsage', () => {
   beforeEach(() => {
     getStorageBreakdown.mockReset()
-    // Step 43 deletes the ported-api shim, so the hook must not reach for window.api.
-    Reflect.deleteProperty(window, 'api')
   })
 
   it('loads the breakdown through the sync service on mount', async () => {

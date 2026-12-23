@@ -1,6 +1,6 @@
 import { buildMemryHref, tabFromMemryHref, type OpenableTab } from '@/lib/memry-links'
 import { toLocalDateKey } from '@/components/calendar/date-utils'
-import type { ProjectLinkedEvent } from '@memry/rpc/tasks'
+import type { ProjectLinkedEvent } from '@memry/contracts/tasks-api'
 
 /**
  * Open a linked calendar event the way clicking it in the Calendar would:

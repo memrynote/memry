@@ -1,4 +1,3 @@
-import { calendarRpc } from '@memry/rpc/calendar'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const commands = vi.hoisted(() => ({
@@ -61,25 +60,9 @@ const RANGE = { startAt: '2026-05-01T00:00:00.000Z', endAt: '2026-06-01T00:00:00
 const refusal = { kind: 'storage', code: 'storage_failed', message: 'disk is full' }
 
 describe('calendar-service', () => {
-  let api: { calendar: Record<string, ReturnType<typeof vi.fn>> }
-
   beforeEach(() => {
     for (const command of Object.values(commands)) command.mockReset()
     listeners.clear()
-    api = {
-      calendar: {
-        getRange: vi.fn(),
-        getProviderStatus: vi.fn().mockResolvedValue({ connected: true }),
-        connectProvider: vi.fn().mockResolvedValue({ success: true }),
-        disconnectProvider: vi.fn().mockResolvedValue({ success: true }),
-        refreshProvider: vi.fn().mockResolvedValue({ success: true }),
-        listGoogleCalendars: vi.fn().mockResolvedValue({ calendars: [] }),
-        setDefaultGoogleCalendar: vi.fn().mockResolvedValue({ success: true }),
-        retrySourceSync: vi.fn(),
-        retryGoogleCalendarSourceSync: vi.fn()
-      }
-    }
-    Object.assign(window, { api })
   })
 
   it('reads the range, events, sources and linked notes from the Rust commands', async () => {
@@ -112,7 +95,6 @@ describe('calendar-service', () => {
     expect(commands.calendarSearchEvents).toHaveBeenCalledWith({ query: 'standup' })
     expect(commands.calendarGetEvent).toHaveBeenCalledWith('event-1')
     expect(commands.calendarListSources).toHaveBeenCalledWith({})
-    expect(api.calendar.getRange).not.toHaveBeenCalled()
   })
 
   it('answers a mutation that failed in Rust with success false and the reason', async () => {
@@ -194,8 +176,6 @@ describe('calendar-service', () => {
       calendarId: null,
       markOnboardingComplete: undefined
     })
-    expect(api.calendar.listGoogleCalendars).not.toHaveBeenCalled()
-    expect(api.calendar.setDefaultGoogleCalendar).not.toHaveBeenCalled()
   })
 
   it('rejects a Google calendar list the command refused', async () => {
@@ -245,7 +225,6 @@ describe('calendar-service', () => {
       provider: 'caldav',
       calendarId: 'https://dav/w/'
     })
-    expect(api.calendar.getProviderStatus).not.toHaveBeenCalled()
   })
 
   it('answers a default target the command refused with success false and the reason', async () => {
@@ -277,8 +256,6 @@ describe('calendar-service', () => {
       sourceId: SOURCE.id,
       googleOnly: true
     })
-    expect(api.calendar.retrySourceSync).not.toHaveBeenCalled()
-    expect(api.calendar.retryGoogleCalendarSourceSync).not.toHaveBeenCalled()
   })
 
   it('answers a retry that failed with the failure, thrown or answered', async () => {
@@ -327,7 +304,6 @@ describe('calendar-service', () => {
         connection: CONNECTION
       })
       expect(commands.calendarConnectProvider).toHaveBeenCalledWith({ provider: 'google' })
-      expect(api.calendar.connectProvider).not.toHaveBeenCalled()
     })
 
     it('hands a refused connect its code, which the form localizes', async () => {
@@ -361,7 +337,6 @@ describe('calendar-service', () => {
       expect(commands.calendarDisconnectProvider).toHaveBeenNthCalledWith(2, {
         provider: 'google'
       })
-      expect(api.calendar.disconnectProvider).not.toHaveBeenCalled()
     })
 
     it('refreshes through calendar_refresh_provider and keeps a sync failure answer', async () => {
@@ -376,7 +351,6 @@ describe('calendar-service', () => {
         provider: 'apple-eventkit'
       })
       expect(commands.calendarRefreshProvider).toHaveBeenCalledWith({ provider: 'google' })
-      expect(api.calendar.refreshProvider).not.toHaveBeenCalled()
     })
 
     it('rejects with the command error, which the forms show', async () => {
@@ -510,7 +484,11 @@ describe('calendar-service', () => {
       commands.calendarListSources.mockResolvedValue({ sources: [renamed] })
 
       await expect(
-        calendarService.updateIcsCalendar({ sourceId: SOURCE.id, title: 'Family', color: 'tomato' })
+        calendarService.updateIcsCalendar({
+          sourceId: SOURCE.id,
+          title: 'Family',
+          color: 'tomato'
+        })
       ).resolves.toEqual({ success: true, source: renamed })
       expect(commands.calendarUpdateIcs).toHaveBeenCalledWith({
         sourceId: SOURCE.id,
@@ -548,19 +526,41 @@ describe('calendar-service', () => {
     expect(commands.calendarOpenOsSettings).toHaveBeenCalledTimes(1)
   })
 
-  it('serves every Electron calendar method without window.api', () => {
-    // Tauri exposes recurring-event occurrence edits/deletes as standalone helpers
-    // (`updateCalendarOccurrence`, `deleteCalendarOccurrence`) and derives available scopes
-    // from `item.eventOccurrence` without a separate RPC round-trip (#7731).
-    const electronSeriesRpc = new Set([
-      'deleteEventOccurrence',
-      'getEventSeriesScopes',
-      'updateEventOccurrence'
+  it('exposes the complete calendar client', () => {
+    expect(Object.keys(calendarService).toSorted()).toEqual([
+      'checkProviderWriterCompat',
+      'connectProvider',
+      'createEvent',
+      'deleteEvent',
+      'disconnectProvider',
+      'discoverProviderCalendars',
+      'dismissEventAlert',
+      'getEvent',
+      'getExternalEvent',
+      'getProviderStatus',
+      'getRange',
+      'listEvents',
+      'listGoogleCalendars',
+      'listLinkedNotes',
+      'listProviderCalendars',
+      'listProviders',
+      'listSources',
+      'openOsCalendarSettings',
+      'promoteExternalEvent',
+      'refreshIcsCalendar',
+      'refreshProvider',
+      'retryGoogleCalendarSourceSync',
+      'retrySourceSync',
+      'searchEvents',
+      'setDefaultGoogleCalendar',
+      'setDefaultProviderCalendar',
+      'snoozeEventAlert',
+      'subscribeIcsCalendar',
+      'unsubscribeIcsCalendar',
+      'updateEvent',
+      'updateIcsCalendar',
+      'updateSourceSelection'
     ])
-    const electronMethods = Object.keys(calendarRpc.methods)
-      .filter((method) => !electronSeriesRpc.has(method))
-      .toSorted()
-    expect(Object.keys(calendarService).toSorted()).toEqual(electronMethods)
   })
 
   it('delivers each calendar change until unsubscribed', async () => {

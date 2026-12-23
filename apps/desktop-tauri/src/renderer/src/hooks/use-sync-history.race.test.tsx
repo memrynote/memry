@@ -54,8 +54,6 @@ beforeEach(() => {
         pending.push({ resolve, reject })
       })
   )
-  // No preload shim: the hook reads history through the sync service only.
-  Object.assign(window, { api: {} })
 })
 
 describe('useSyncHistory request ordering', () => {

@@ -1,3 +1,4 @@
+import { commands } from '../../../../generated/bindings'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -61,10 +62,15 @@ vi.mock('sonner', () => ({ toast: toastMock }))
 
 import { CalendarTaskPopover } from './calendar-task-popover'
 
-const refused = (error?: string) => ({ success: false, task: null, ...(error ? { error } : {}) })
-const completeMock = vi.fn()
-const uncompleteMock = vi.fn()
-const updateMock = vi.fn()
+const refused = (error?: string) => ({
+  success: false,
+  task: null,
+  nextOccurrence: null,
+  ...(error ? { error } : {})
+})
+const completeMock = vi.mocked(commands.tasksComplete)
+const uncompleteMock = vi.mocked(commands.tasksUncomplete)
+const updateMock = vi.mocked(commands.tasksUpdate)
 
 const anchor = { x: 100, y: 100, width: 80, height: 22 }
 
@@ -78,20 +84,10 @@ describe('CalendarTaskPopover refused writes', () => {
   beforeEach(() => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     vi.setSystemTime(new Date('2026-04-29T10:00:00'))
-    Object.defineProperty(window, 'api', {
-      value: {
-        tasks: { complete: completeMock, uncomplete: uncompleteMock, update: updateMock },
-        notes: { get: vi.fn().mockResolvedValue(null) }
-      },
-      writable: true
-    })
   })
 
   afterEach(() => {
     vi.useRealTimers()
-    completeMock.mockReset()
-    uncompleteMock.mockReset()
-    updateMock.mockReset()
     toastMock.mockClear()
     toastMock.error.mockClear()
     mockTask.completedAt = null
@@ -110,7 +106,7 @@ describe('CalendarTaskPopover refused writes', () => {
   })
 
   it('shows the refusal when Undo of a completed task is refused', async () => {
-    completeMock.mockResolvedValue({ success: true, task: null })
+    completeMock.mockResolvedValue({ success: true, task: null, nextOccurrence: null })
     uncompleteMock.mockResolvedValue(refused('locked'))
     renderPopover()
 

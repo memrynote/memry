@@ -1,3 +1,4 @@
+import { settingsService } from '@/services/settings-service'
 import { useCallback, useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import { useT } from '@memry/i18n/renderer'
@@ -28,7 +29,7 @@ export function StickySettingsGroup(): React.JSX.Element {
   const [settings, setSettings] = useState<StickySettings>(STICKY_SETTINGS_DEFAULTS)
 
   useEffect(() => {
-    void window.api.settings
+    void settingsService
       .getStickySettings()
       .then(setSettings)
       .catch((err: unknown) => log.error('Failed to load sticky settings', err))
@@ -37,7 +38,7 @@ export function StickySettingsGroup(): React.JSX.Element {
   const update = useCallback(
     async (updates: Partial<StickySettings>) => {
       try {
-        const result = await window.api.settings.setStickySettings(updates)
+        const result = await settingsService.setStickySettings(updates)
         if (!result.success) throw new Error(result.error ?? 'Update failed')
         setSettings((prev) => ({ ...prev, ...updates }))
       } catch (err) {

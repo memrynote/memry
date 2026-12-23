@@ -1,3 +1,4 @@
+import { commands } from '../../../../../generated/bindings'
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -7,13 +8,6 @@ import type { PresetOffer, TagSchemaSnapshot } from '@memry/contracts/tag-schema
 import { PresetOfferStrip } from './PresetOfferStrip'
 
 vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }))
-
-type Fn = ReturnType<typeof vi.fn>
-const api = window.api as unknown as {
-  tags: Record<string, Fn>
-  onTagsChanged: Fn
-  onPropertyDefinitionChanged: Fn
-}
 
 const offer = (key: PresetOffer['key'], overrides: Partial<PresetOffer> = {}): PresetOffer => ({
   key,
@@ -51,10 +45,8 @@ function renderStrip(snapshot: TagSchemaSnapshot): void {
 beforeEach(() => {
   vi.mocked(toast.error).mockClear()
   vi.mocked(toast.success).mockClear()
-  api.onTagsChanged = vi.fn().mockReturnValue(() => {})
-  api.onPropertyDefinitionChanged = vi.fn().mockReturnValue(() => {})
-  api.tags.previewImpact = vi.fn().mockResolvedValue({ kind: 'become-objects', notes: 3 })
-  api.tags.editSchema = vi.fn().mockResolvedValue({ snapshot: snapshotOf([]), tag: 'person' })
+  vi.mocked(commands.tagsPreviewImpact).mockResolvedValue({ kind: 'become-objects', notes: 3 })
+  vi.mocked(commands.tagsEditSchema).mockResolvedValue({ snapshot: snapshotOf([]), tag: 'person' })
 })
 
 describe('PresetOfferStrip', () => {
@@ -92,11 +84,11 @@ describe('PresetOfferStrip', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Add' }))
 
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Added #person'))
-    expect(api.tags.editSchema).toHaveBeenCalledWith({ kind: 'add-preset', preset: 'person' })
+    expect(commands.tagsEditSchema).toHaveBeenCalledWith({ kind: 'add-preset', preset: 'person' })
   })
 
   it('shows the error when adding fails and lets the user retry', async () => {
-    api.tags.editSchema = vi.fn().mockRejectedValue(new Error('schema is locked'))
+    vi.mocked(commands.tagsEditSchema).mockRejectedValue(new Error('schema is locked'))
     renderStrip(snapshotOf([offer('person')]))
 
     await userEvent.click(screen.getByRole('button', { name: 'Add' }))
@@ -106,8 +98,8 @@ describe('PresetOfferStrip', () => {
   })
 
   it('disables every action while one is running', async () => {
-    let finish: (value: unknown) => void = () => {}
-    api.tags.editSchema = vi.fn().mockReturnValue(new Promise((resolve) => (finish = resolve)))
+    let finish: (value: Awaited<ReturnType<typeof commands.tagsEditSchema>>) => void = () => {}
+    vi.mocked(commands.tagsEditSchema).mockReturnValue(new Promise((resolve) => (finish = resolve)))
     renderStrip(snapshotOf([offer('person'), offer('company')]))
 
     await userEvent.click(screen.getAllByRole('button', { name: 'Add' })[0])
@@ -130,7 +122,7 @@ describe('PresetOfferStrip', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Not now' }))
 
     await waitFor(() =>
-      expect(api.tags.editSchema).toHaveBeenCalledWith({ kind: 'dismiss-preset-offer' })
+      expect(commands.tagsEditSchema).toHaveBeenCalledWith({ kind: 'dismiss-preset-offer' })
     )
   })
 
@@ -139,7 +131,7 @@ describe('PresetOfferStrip', () => {
       state: 'add-fields',
       existingTag: { key: 'company', usage: 3 }
     })
-    api.tags.editSchema = vi.fn().mockResolvedValue({
+    vi.mocked(commands.tagsEditSchema).mockResolvedValue({
       snapshot: snapshotOf([{ ...company, state: 'added' }, offer('person')]),
       tag: 'company'
     })
@@ -151,12 +143,15 @@ describe('PresetOfferStrip', () => {
     expect(
       within(dialog).getByRole('heading', { name: 'Add Company fields to #company?' })
     ).toBeInTheDocument()
-    expect(api.tags.editSchema).not.toHaveBeenCalled()
+    expect(commands.tagsEditSchema).not.toHaveBeenCalled()
 
     await userEvent.click(within(dialog).getByRole('button', { name: 'Add fields' }))
 
     await waitFor(() =>
-      expect(api.tags.editSchema).toHaveBeenCalledWith({ kind: 'add-preset', preset: 'company' })
+      expect(commands.tagsEditSchema).toHaveBeenCalledWith({
+        kind: 'add-preset',
+        preset: 'company'
+      })
     )
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
   })

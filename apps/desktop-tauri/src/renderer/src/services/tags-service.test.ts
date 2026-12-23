@@ -1,5 +1,4 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
-import { createMockApi } from '@tests/setup-dom'
 
 const commands = vi.hoisted(() => ({
   tagsGetSchemaSnapshot: vi.fn(),
@@ -68,11 +67,7 @@ import {
 } from './tags-service'
 
 describe('tags-service', () => {
-  let api: any
-
   beforeEach(() => {
-    api = createMockApi()
-    ;(window as Window & { api: unknown }).api = api
     for (const command of Object.values(commands)) command.mockReset()
   })
 
@@ -210,9 +205,7 @@ describe('tags-service', () => {
     await vi.waitFor(() => expect(listeners.has('definitions')).toBe(false))
   })
 
-  it('searches objects and reads Linked here through the commands, never window.api', async () => {
-    api.tags.searchObjects = vi.fn()
-    api.tags.getLinkedHere = vi.fn()
+  it('searches objects and reads Linked here through the commands', async () => {
     const matches = { matches: [], complete: true }
     commands.tagsSearchObjects.mockResolvedValue(matches)
     const input = { query: 'ada', tag: 'person', limit: 8 }
@@ -227,13 +220,9 @@ describe('tags-service', () => {
     await expect(tagsService.getLinkedHere({ noteId: '' })).rejects.toMatchObject({
       message: 'bad'
     })
-    expect(api.tags.searchObjects).not.toHaveBeenCalled()
-    expect(api.tags.getLinkedHere).not.toHaveBeenCalled()
   })
 
-  it('asks the fill status and proposals of the Rust commands, never window.api', async () => {
-    api.tags.getFillStatus = vi.fn()
-    api.tags.fillFields = vi.fn()
+  it('asks the fill status and proposals of the Rust commands', async () => {
     const status = { available: true, model: 'm', local: false, disclosureAccepted: true }
     commands.tagsFillStatus.mockResolvedValue(status)
     expect(await tagsService.getFillStatus()).toBe(status)
@@ -255,8 +244,6 @@ describe('tags-service', () => {
     expect(commands.tagsFillFields).toHaveBeenCalledWith(input)
     commands.tagsFillFields.mockResolvedValue({ kind: 'failed', message: 'quota' })
     expect(await tagsService.fillFields(input)).toEqual({ kind: 'failed', message: 'quota' })
-    expect(api.tags.getFillStatus).not.toHaveBeenCalled()
-    expect(api.tags.fillFields).not.toHaveBeenCalled()
   })
 
   it('pins and unpins through the commands, a failure answering its message', async () => {

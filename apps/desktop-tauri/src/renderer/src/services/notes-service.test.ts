@@ -1,5 +1,4 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
-import { createMockApi } from '@tests/setup-dom'
 import { answer, current } from '@/lib/permanent-delete-question'
 import {
   answer as answerFolderRecovery,
@@ -119,11 +118,7 @@ const CREATED = Date.UTC(2026, 0, 2)
 const MODIFIED = Date.UTC(2026, 0, 3)
 
 describe('notes-service', () => {
-  let api: any
-
   beforeEach(() => {
-    api = createMockApi()
-    ;(window as Window & { api: unknown }).api = api
     for (const command of Object.values(commands)) command.mockReset()
     invokeBinary.mockReset()
     toast.warning.mockReset()
@@ -171,7 +166,6 @@ describe('notes-service', () => {
     expect(page.notes[0].taskIds).toEqual(['t-verify', 't-start'])
     expect(await notesService.get('gone')).toBeNull()
     expect((await notesService.getFile('file-1'))?.modified).toEqual(new Date(MODIFIED))
-    expect(api.notes.list).not.toHaveBeenCalled()
   })
 
   it('reads by path, answers exists, and opens or reveals through the commands', async () => {
@@ -200,8 +194,6 @@ describe('notes-service', () => {
     await expect(notesService.openExternal('gone')).rejects.toEqual({ code: 'notes.not_found' })
     await notesService.revealInFinder('note-1')
     expect(commands.notesRevealInFinder).toHaveBeenCalledWith('note-1')
-    expect(api.notes.getByPath).not.toHaveBeenCalled()
-    expect(api.notes.exists).not.toHaveBeenCalled()
   })
 
   it('reads links and resolves wiki targets through the link commands', async () => {
@@ -240,8 +232,6 @@ describe('notes-service', () => {
     expect(commands.notesResolveTitles).toHaveBeenCalledWith(['plan', 'gone'])
     expect((await notesService.resolveWikiTarget('Plan#Goals'))?.heading).toBe('Goals')
     expect(commands.notesResolveWikiTarget).toHaveBeenCalledWith('Plan#Goals')
-    expect(api.notes.getLinks).not.toHaveBeenCalled()
-    expect(api.notes.resolveTitles).not.toHaveBeenCalled()
   })
 
   it('reads unlinked mentions and a link card from Rust, the card opening from its body', async () => {
@@ -285,12 +275,9 @@ describe('notes-service', () => {
       bodyText: null
     })
     expect(await notesService.previewByTitle('Gone')).toBeNull()
-    expect(api.notes.getUnlinkedMentions).not.toHaveBeenCalled()
-    expect(api.notes.previewByTitle).not.toHaveBeenCalled()
   })
 
   it("links a mention through its command, in Electron's answer", async () => {
-    api.notes.linkMention = vi.fn()
     commands.notesLinkMention.mockResolvedValueOnce(true).mockResolvedValueOnce(false)
 
     const input = { sourceId: 'note-2', targetId: 'note-1', ordinal: 1 }
@@ -302,11 +289,9 @@ describe('notes-service', () => {
       kind: 'NotFound',
       message: 'gone'
     })
-    expect(api.notes.linkMention).not.toHaveBeenCalled()
   })
 
   it("edits a note's other names through its command, rejecting a failure", async () => {
-    api.notes.editAliases = vi.fn()
     commands.notesEditAliases.mockResolvedValueOnce({ aliases: ['AGI'] })
 
     const input = { id: 'note-1', add: ['AGI'], remove: ['AI'] }
@@ -317,17 +302,14 @@ describe('notes-service', () => {
       kind: 'propertyWrite',
       code: 'kept'
     })
-    expect(api.notes.editAliases).not.toHaveBeenCalled()
   })
 
   it("reads the tag list from the tags command, in Electron's notes:get-tags shape", async () => {
-    api.notes.getTags = vi.fn()
     commands.tagsGetAllWithCounts.mockResolvedValue([
       { name: 'work', count: 3, color: 'blue', icon: null, categoryId: 'c1', sortOrder: 2 }
     ])
 
     expect(await notesService.getTags()).toEqual([{ tag: 'work', color: 'blue', count: 3 }])
-    expect(api.notes.getTags).not.toHaveBeenCalled()
   })
 
   it('creates and deletes through the commands, rejecting what it cannot create yet', async () => {
@@ -407,7 +389,6 @@ describe('notes-service', () => {
       note: null,
       error: 'name taken'
     })
-    expect(api.notes.create).not.toHaveBeenCalled()
   })
 
   it('asks before a delete the trash refused goes for good, and deletes only on yes', async () => {
@@ -482,8 +463,6 @@ describe('notes-service', () => {
 
     commands.notesGetLocalOnlyCount.mockResolvedValue(3)
     expect(await notesService.getLocalOnlyCount()).toEqual({ count: 3 })
-    expect(api.notes.setLocalOnly).not.toHaveBeenCalled()
-    expect(api.notes.getLocalOnlyCount).not.toHaveBeenCalled()
   })
 
   it("writes property definitions through their commands, failures in Electron's shape", async () => {
@@ -547,11 +526,9 @@ describe('notes-service', () => {
     await expect(
       notesService.addStatusOption('Status', 'todo', { value: 'Later', color: 'sky' })
     ).rejects.toEqual(unreadable)
-    expect(api.notes.addStatusOption).not.toHaveBeenCalled()
   })
 
   it('deletes an attachment through the command and answers its refusal as Electron does', async () => {
-    api.notes.deleteAttachment = vi.fn()
     commands.notesDeleteAttachment.mockResolvedValueOnce({ deleted: false, referencedBy: ['n2'] })
 
     await expect(notesService.deleteAttachment('n1', 'a.png')).resolves.toEqual({
@@ -570,11 +547,9 @@ describe('notes-service', () => {
       success: false,
       error: 'Failed to delete attachment'
     })
-    expect(api.notes.deleteAttachment).not.toHaveBeenCalled()
   })
 
   it('asks the command which tasks a delete would leave behind, and rejects as it does', async () => {
-    api.notes.getCarriedTasks = vi.fn()
     commands.notesGetCarriedTasks.mockResolvedValueOnce({ taskIds: ['t1'] })
 
     await expect(
@@ -588,7 +563,6 @@ describe('notes-service', () => {
     const unreadable = new Error('could not read the note')
     commands.notesGetCarriedTasks.mockRejectedValueOnce(unreadable)
     await expect(notesService.getCarriedTasks({ noteIds: ['n1'] })).rejects.toBe(unreadable)
-    expect(api.notes.getCarriedTasks).not.toHaveBeenCalled()
   })
 
   it("reads and writes folders through their commands, a failure in Electron's shape", async () => {
@@ -815,16 +789,14 @@ describe('notes-service', () => {
       success: true
     })
     expect(commands.notesUpdate).toHaveBeenCalledWith({ id: 'note-1', frontmatter })
-    expect(api.notes.update).not.toHaveBeenCalled()
   })
 
-  // Electron's update renames the record and leaves the file; `notes:rename` owns a title.
-  it('refuses a title, which no caller sends', async () => {
-    await expect(notesService.update({ id: 'note-1', title: 'Renamed' })).rejects.toThrow(
-      'notes.update({ title }) is not ported'
+  it('refuses a title without updating or implicitly renaming the note', async () => {
+    await expect(notesService.update({ id: 'note-1', title: 'Renamed' })).rejects.toEqual(
+      new Error('notes.update does not accept a title; use notes.rename')
     )
     expect(commands.notesUpdate).not.toHaveBeenCalled()
-    expect(api.notes.update).not.toHaveBeenCalled()
+    expect(commands.notesRename).not.toHaveBeenCalled()
   })
 
   it("applies a template through its command, a failure in Electron's shape", async () => {
@@ -1175,7 +1147,8 @@ describe('notes-service', () => {
     function bigFile(size = 16 * MIB + 5) {
       const arrayBuffer = vi.fn()
       const slice = vi.fn((start: number, end: number) => ({
-        arrayBuffer: async () => new Uint8Array(Math.min(end, size) - start).fill(start / MIB)
+        arrayBuffer: async () =>
+          new Uint8Array(Math.min(end, size) - start).fill(start / MIB).buffer
       }))
       return { file: { name: 'clip.mp4', size, arrayBuffer, slice }, arrayBuffer, slice }
     }
@@ -1424,7 +1397,6 @@ describe('notes-service', () => {
 
   describe('position operations', () => {
     it('answers the folder rows getPositions reads, as Electron does', async () => {
-      api.notes.getPositions = vi.fn()
       const rows = [
         { path: 'projects/b.md', folderPath: 'projects', position: 0 },
         { path: 'projects/a.md', folderPath: 'projects', position: 1 }
@@ -1436,7 +1408,6 @@ describe('notes-service', () => {
         positions: rows
       })
       expect(commands.notesGetPositions).toHaveBeenCalledWith('projects')
-      expect(api.notes.getPositions).not.toHaveBeenCalled()
     })
 
     it('getPositions answers a refusal with no rows', async () => {

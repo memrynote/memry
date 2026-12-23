@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { afterEach, test } from 'node:test'
 
 import { hotCommands } from '../../../../scripts/perf/run-ui-probe.mjs'
-import { uiProbe } from './ui-probe.js'
+import { uiProbe } from '../../../../scripts/perf/ui-probe.js'
 
 afterEach(() => {
   delete globalThis.window
@@ -24,7 +24,7 @@ function tauriPage(answer) {
   return calls
 }
 
-/** An Electron page: `window.api.<domain>.<fn>` records its input. */
+/** An Electron page: each preload method records its input. */
 function electronPage(answers = {}) {
   const calls = []
   const fn = (path) => async (arg) => {
@@ -212,7 +212,7 @@ test('a page with neither app API fails the step', async () => {
   globalThis.window = {}
   await assert.rejects(
     uiProbe({ step: 'commands', calls: HOT, warmup: 0, runs: 1 }),
-    /neither window.__TAURI__ nor window.api/
+    /^Error: neither the Tauri core nor the Electron preload is available$/
   )
 })
 

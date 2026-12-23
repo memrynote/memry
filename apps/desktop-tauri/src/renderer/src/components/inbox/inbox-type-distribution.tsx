@@ -11,7 +11,7 @@ import {
   HelpCircle,
   File
 } from '@/lib/icons'
-import type { InboxStats } from '@memry/rpc/inbox'
+import type { InboxStats } from '@/lib/inbox-client'
 import { useT } from '@memry/i18n/renderer'
 
 export interface InboxTypeDistributionProps {

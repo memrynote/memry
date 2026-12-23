@@ -95,8 +95,8 @@ vi.mock('@/components/tasks/task-description-editor', () => ({
   )
 }))
 
-// TagAutocomplete fetches its own tag data (useAllTags/useTags: react-query +
-// window.api). The drawer only cares that it wires tags/onTagsChange through
+// TagAutocomplete fetches its own tag data (useAllTags/useTags).
+// The drawer only cares that it wires tags/onTagsChange through
 // to the drawer's update handler, so stub it here — its own behavior is
 // covered by tag-autocomplete.test.tsx.
 vi.mock('@/components/filing/tag-autocomplete', () => ({

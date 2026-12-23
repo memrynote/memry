@@ -1,7 +1,9 @@
+import { commands, events } from '../../../../generated/bindings'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { describe, expect, it, vi } from 'vitest'
+import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { toast } from 'sonner'
 import type { VaultLockState } from '@memry/contracts/vault-locks-api'
+import { onVaultLocksLoaded } from '@/lib/vault-locks-store'
 import { VaultLockMenuItem } from './vault-lock-menu-item'
 
 vi.mock('sonner', () => ({
@@ -24,16 +26,17 @@ vi.mock('@/components/ui/context-menu', () => ({
   )
 }))
 
-const broadcasts: Array<(state: VaultLockState) => void> = []
-const set = vi.fn<(input: unknown) => Promise<VaultLockState>>()
-const list = vi.fn<() => Promise<VaultLockState>>()
+const set = vi.mocked(commands.vaultLocksSet)
+const list = vi.mocked(commands.vaultLocksList)
+let broadcast: (state: VaultLockState) => void
 list.mockResolvedValue({ notes: [], folders: ['Archive'] })
-Object.assign(window.api, {
-  vaultLocks: { list, set },
-  onVaultLocksChanged: (callback: (state: VaultLockState) => void) => {
-    broadcasts.push(callback)
-    return () => {}
-  }
+vi.mocked(events.vaultLocksChangedEvent.listen).mockImplementation(async (handler) => {
+  broadcast = (payload) => handler({ event: 'vault-locks-changed-event', id: 1, payload })
+  return () => undefined
+})
+
+beforeAll(async () => {
+  await new Promise<void>((resolve) => onVaultLocksLoaded(resolve))
 })
 
 describe('VaultLockMenuItem (#2606)', () => {
@@ -59,7 +62,7 @@ describe('VaultLockMenuItem (#2606)', () => {
 
   it('says so when the lock cannot be changed', async () => {
     act(() => {
-      for (const callback of broadcasts) callback({ notes: [], folders: [] })
+      broadcast({ notes: [], folders: [] })
     })
     set.mockRejectedValueOnce(new Error('Folder not found: Gone'))
     render(<VaultLockMenuItem kind="folder" target="Gone" />)
@@ -72,7 +75,7 @@ describe('VaultLockMenuItem (#2606)', () => {
 
   it('shows progress while a folder lock runs and takes no second click', async () => {
     act(() => {
-      for (const callback of broadcasts) callback({ notes: [], folders: [] })
+      broadcast({ notes: [], folders: [] })
     })
     let answer: (state: VaultLockState) => void = () => {}
     set.mockReturnValueOnce(new Promise<VaultLockState>((resolve) => (answer = resolve)))
@@ -90,7 +93,7 @@ describe('VaultLockMenuItem (#2606)', () => {
 
   it('an unlock of a folder another window already unlocked shows no error', async () => {
     act(() => {
-      for (const callback of broadcasts) callback({ notes: [], folders: ['Old'] })
+      broadcast({ notes: [], folders: ['Old'] })
     })
     set.mockRejectedValueOnce({
       kind: 'notFound',
@@ -107,7 +110,7 @@ describe('VaultLockMenuItem (#2606)', () => {
   })
   it('says so when a folder unlock fails for any other reason', async () => {
     act(() => {
-      for (const callback of broadcasts) callback({ notes: [], folders: ['Kept'] })
+      broadcast({ notes: [], folders: ['Kept'] })
     })
     list.mockClear()
     set.mockRejectedValueOnce({

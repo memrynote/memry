@@ -81,7 +81,6 @@ describe('TasksSettings', () => {
   beforeEach(() => {
     vi.spyOn(settingsService, 'getTaskSettings').mockResolvedValue({ ...DEFAULTS })
     vi.spyOn(settingsService, 'setTaskSettings').mockReset().mockResolvedValue({ success: true })
-    ;(window.api.onSettingsChanged as ReturnType<typeof vi.fn>).mockReturnValue(() => {})
   })
 
   it('renders loading state initially', () => {

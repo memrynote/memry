@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react'
-import type { SelectVaultResponse } from '../../../../preload/index.d'
+import { commands, type SelectVaultResponse } from '../../../../generated/bindings'
 import { getVaultSwitchState, resetVaultSwitchState } from '@/lib/vault-switch-state'
 
 const mocks = vi.hoisted(() => ({
@@ -43,7 +43,24 @@ import { VaultSettings } from './vault-section'
 import { vaultService } from '@/services/vault-service'
 
 const deleteFromAccount = vi.spyOn(vaultService, 'deleteFromAccount')
-
+function mockVaultList(name: string, vaultUuid: string) {
+  const path = '/vaults/' + name
+  vi.mocked(commands.vaultList).mockResolvedValue({
+    vaults: [
+      {
+        path,
+        name,
+        vaultUuid,
+        noteCount: 0,
+        taskCount: 0,
+        lastOpened: '2026-01-01T00:00:00Z',
+        isDefault: true
+      }
+    ],
+    currentVault: path,
+    sandbox: { path: '/sandbox', exists: false }
+  })
+}
 describe('VaultSettings account vaults', () => {
   beforeEach(() => {
     vi.clearAllMocks()
@@ -60,12 +77,16 @@ describe('VaultSettings account vaults', () => {
       },
       { vaultUuid: 'uuid-old', name: 'Old', itemCount: 9, localPath: null, createdAt: null }
     ]
-    window.api.vault.getStatus = vi.fn().mockResolvedValue({ path: '/vaults/Active' })
-    window.api.vault.getAll = vi.fn().mockResolvedValue({
-      vaults: [{ path: '/vaults/Active', vaultUuid: 'uuid-active' }],
-      currentVault: '/vaults/Active'
+    vi.mocked(commands.vaultGetStatus).mockResolvedValue({
+      isOpen: true,
+      path: '/vaults/Active',
+      revision: 1,
+      isIndexing: false,
+      indexProgress: 100,
+      error: null
     })
-    window.api.vault.switch = vi.fn().mockResolvedValue({ success: true, vault: null })
+    mockVaultList('Active', 'uuid-active')
+    vi.mocked(commands.vaultSwitch).mockResolvedValue({ success: true, vault: null })
   })
 
   it('lists every vault in the account', async () => {
@@ -89,10 +110,7 @@ describe('VaultSettings account vaults', () => {
       cloud('5f0c2a91-bbbb-4000-8000-000000000002', 'iPhone'),
       cloud('77d1e0f3-cccc-4000-8000-000000000003', 'Work')
     ] as typeof mocks.accountVaults
-    window.api.vault.getAll = vi.fn().mockResolvedValue({
-      vaults: [{ path: '/vaults/Unregistered', vaultUuid: 'uuid-unregistered' }],
-      currentVault: '/vaults/Unregistered'
-    })
+    mockVaultList('Unregistered', 'uuid-unregistered')
 
     render(<VaultSettings />)
 
@@ -153,12 +171,9 @@ describe('VaultSettings account vaults', () => {
         createdAt: null
       }
     ]
-    window.api.vault.getAll = vi.fn().mockResolvedValue({
-      vaults: [{ path: '/vaults/Unregistered', vaultUuid: 'uuid-unregistered' }],
-      currentVault: '/vaults/Unregistered'
-    })
+    mockVaultList('Unregistered', 'uuid-unregistered')
     let finishSwitch: (result: SelectVaultResponse) => void = () => {}
-    window.api.vault.switch = vi.fn(
+    vi.mocked(commands.vaultSwitch).mockImplementation(
       () =>
         new Promise<SelectVaultResponse>((resolve) => {
           finishSwitch = resolve
@@ -173,7 +188,7 @@ describe('VaultSettings account vaults', () => {
     ).toBeInTheDocument()
     fireEvent.click(screen.getByText('vault.accountVaults.unsyncedOpen'))
     await waitFor(() =>
-      expect(window.api.vault.switch).toHaveBeenCalledWith('/vaults/Memry Note Vault')
+      expect(commands.vaultSwitch).toHaveBeenCalledWith('/vaults/Memry Note Vault')
     )
     // An in-app switch, so the app keeps its shell up and fences the leaving
     // vault's reads while main swaps vaults.
@@ -193,10 +208,7 @@ describe('VaultSettings account vaults', () => {
         createdAt: null
       }
     ]
-    window.api.vault.getAll = vi.fn().mockResolvedValue({
-      vaults: [{ path: '/vaults/Unregistered', vaultUuid: 'uuid-unregistered' }],
-      currentVault: '/vaults/Unregistered'
-    })
+    mockVaultList('Unregistered', 'uuid-unregistered')
 
     render(<VaultSettings />)
 

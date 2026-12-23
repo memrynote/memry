@@ -22,8 +22,8 @@ let oauthCallback: ((payload: { code: string; state: string }) => void) | undefi
 let oauthError: ((payload: { error: string }) => void) | undefined
 
 // The sign-in reaches Rust through its generated commands and events.
-vi.mock('../../../../generated/bindings', async (importOriginal) => {
-  const actual = await importOriginal<typeof Bindings>()
+vi.mock('../../../../generated/bindings', async () => {
+  const actual = await import('@tests/utils/binding-mocks')
   const event = (name: string) => ({
     listen: async (handler: (received: { payload: unknown }) => void) => {
       const callback = (payload: unknown): void => handler({ payload })
@@ -53,6 +53,8 @@ vi.mock('../../../../generated/bindings', async (importOriginal) => {
     },
     events: {
       ...actual.events,
+      authSessionExpiredEvent: event('expired'),
+      syncStatusChangedEvent: event('status'),
       authOauthCallbackEvent: event('callback'),
       authOauthErrorEvent: event('error'),
       authSessionRefreshedEvent: event('refreshed'),
@@ -95,11 +97,6 @@ describe('Google sign-in browser recovery', () => {
       needsRecoveryInput: false,
       isPaid: false,
       encryptionState: 'not-required'
-    })
-    Object.assign(window.api, {
-      onSessionExpired: vi.fn(() => vi.fn()),
-      onSyncStatusChanged: vi.fn(() => vi.fn()),
-      onLinkingFinalized: vi.fn(() => vi.fn())
     })
   })
 

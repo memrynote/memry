@@ -1,3 +1,4 @@
+import { commands } from '../../../../generated/bindings'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { screen, waitFor } from '@testing-library/react'
 import { renderWithProviders } from '@tests/utils/render'
@@ -107,7 +108,7 @@ describe('Google Calendar connection onboarding prompt', () => {
 
   it('logs a failed settings read and keeps the dialog closed, with no unhandled rejection', async () => {
     const failure = new Error('settings store unavailable')
-    vi.mocked(window.api.settings.getCalendarGoogleSettings).mockRejectedValue(failure)
+    vi.mocked(commands.settingsGetGroup).mockRejectedValue(failure)
 
     renderConnection()
 
@@ -124,7 +125,7 @@ describe('Google Calendar connection onboarding prompt', () => {
   })
 
   it('opens the dialog when onboarding is not completed', async () => {
-    vi.mocked(window.api.settings.getCalendarGoogleSettings).mockResolvedValue({
+    vi.mocked(commands.settingsGetGroup).mockResolvedValue({
       defaultTargetCalendarId: null,
       onboardingCompleted: false,
       promoteConfirmDismissed: false,

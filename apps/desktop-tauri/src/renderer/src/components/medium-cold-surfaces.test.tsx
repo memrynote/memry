@@ -183,10 +183,6 @@ vi.mock('@/services/reminder-service', async (importOriginal) => ({
   ...reminderEvents
 }))
 
-function installWindowApi(overrides: Partial<typeof window.api> = {}) {
-  ;(window as Window & { api: unknown }).api = { ...overrides } as typeof window.api
-}
-
 describe('medium cold renderer surfaces', () => {
   beforeEach(() => {
     vi.clearAllMocks()
@@ -208,7 +204,7 @@ describe('medium cold renderer surfaces', () => {
       configurable: true,
       value: ResizeObserverStub
     })
-    installWindowApi()
+
     Object.assign(linking, { completeLinkingQr: vi.fn() })
   })
 

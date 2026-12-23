@@ -29,7 +29,6 @@ import {
   getCalloutTypes,
   startCalloutTypesSync
 } from '../components/note/content-area/callout-types-store'
-import { onSettingsChanged, settingsService } from './settings-service'
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0))
 const peerType = { name: 'peer-note', label: 'Peer note', color: '#336699', icon: 'info' }
@@ -43,9 +42,6 @@ describe('callout types on a pulled settings page', () => {
 
   it("reaches the callout-types store with the peer's types", async () => {
     mocks.commands.settingsGetPath.mockResolvedValue(null)
-    Object.assign(window, {
-      api: { settings: { getCalloutTypes: settingsService.getCalloutTypes }, onSettingsChanged }
-    })
     startCalloutTypesSync()
     await flush()
     expect(getCalloutTypes()).toEqual([])

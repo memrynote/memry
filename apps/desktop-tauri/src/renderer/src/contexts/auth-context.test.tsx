@@ -158,8 +158,6 @@ describe('AuthProvider', () => {
     linkingFinalizedCallback = null
     oauthCallback = null
     billingStatusCallback = null
-    // No preload shim: sync status reaches the provider through the sync service only.
-    Object.assign(window, { api: {} })
     serviceMocks.authService.getAccountInfo.mockResolvedValue(signedOut)
     serviceMocks.authService.cancelOAuth.mockResolvedValue({ success: true })
     serviceMocks.authService.cancelEncryptionSetup.mockResolvedValue({ success: true })

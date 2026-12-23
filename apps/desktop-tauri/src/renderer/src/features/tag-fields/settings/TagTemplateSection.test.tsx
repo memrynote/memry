@@ -1,3 +1,4 @@
+import { commands } from '../../../../../generated/bindings'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -46,12 +47,13 @@ function template(content: string, name = 'Person template'): Record<string, unk
   }
 }
 
-const editSchema = vi.fn()
+const editSchema = vi.mocked(commands.tagsEditSchema)
 
 beforeEach(() => {
   vi.clearAllMocks()
-  editSchema.mockResolvedValue({ snapshot: {} })
-  Object.assign(window.api.tags, { editSchema })
+  editSchema.mockResolvedValue({
+    snapshot: { tags: {}, objects: {}, presets: [], presetStripDismissed: false }
+  })
   templates.get.mockResolvedValue(template('## Agenda\nTopics to cover\n## Notes\n'))
   templates.list.mockResolvedValue({ templates: [] })
   templates.create.mockResolvedValue({

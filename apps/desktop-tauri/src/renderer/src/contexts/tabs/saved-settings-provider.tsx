@@ -1,3 +1,4 @@
+import { settingsService } from '@/services/settings-service'
 import { useEffect, useState, type ReactNode } from 'react'
 
 import { createLogger } from '@/lib/logger'
@@ -21,7 +22,7 @@ export function SavedSettingsTabProvider({
 
   useEffect(() => {
     let mounted = true
-    void window.api.settings
+    void settingsService
       .getTabSettings()
       .catch((error: unknown) => {
         log.warn('could not read the saved tab settings; using the defaults', error)

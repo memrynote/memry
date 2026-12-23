@@ -36,13 +36,7 @@ vi.mock('./use-pane-navigation', () => ({
   calculateGroupPositions: () => mockPanePositions.value
 }))
 
-const mockApi = {
-  updateSettings: vi.fn(),
-  onSettingsChanged: vi.fn(() => () => {})
-}
-
 beforeEach(() => {
-  ;(window as unknown as { api: typeof mockApi }).api = mockApi
   mockPanePositions.value = {}
   mockHintModeActiveRef.current = false
 })
@@ -83,6 +77,7 @@ const makeState = (groups: TabGroup[], layout?: SplitLayout): TabSystemState => 
   })
   return {
     tabGroups,
+    recentlyClosed: [],
     layout: layout ?? { type: 'leaf', tabGroupId: groups[0].id },
     activeGroupId: groups[0].id,
     settings: { restoreSessionOnStart: true, tabCloseButton: 'hover' }
@@ -108,7 +103,7 @@ const Capture = ({ onState }: CaptureProps): null => {
   return null
 }
 
-const HookWithCapture = ({ onState }: CaptureProps): null => {
+const HookWithCapture = ({ onState }: CaptureProps) => {
   useKeys()
   return <Capture onState={onState} />
 }
@@ -493,7 +488,7 @@ describe('useChordShortcuts', () => {
 describe('⌘K as the pane chord prefix and the search shortcut', () => {
   const openSearch = vi.fn()
 
-  const Keys = ({ onState }: CaptureProps): null => {
+  const Keys = ({ onState }: CaptureProps) => {
     useCommandDispatcher()
     useChordShortcuts()
     return <Capture onState={onState} />

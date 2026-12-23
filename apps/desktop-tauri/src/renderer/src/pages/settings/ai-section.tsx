@@ -11,6 +11,7 @@ import { AgentMcpSection } from './agent-mcp-section'
 import { CommandLineSettings } from './command-line-section'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useT } from '@memry/i18n/renderer'
+import { settingsService } from '@/services/settings-service'
 import { subscribeToEvent } from '@/services/tauri-event'
 import {
   commands,
@@ -99,11 +100,11 @@ export function AISettings({
       // Each part loads on its own: one that fails (a domain not ported yet) keeps the rest.
       const [aiSettings, status, voiceConfig, voiceStatus, voiceKeyStatus] =
         await Promise.allSettled([
-          window.api.settings.getAISettings(),
+          settingsService.getAISettings(),
           commands.aiGetModelStatus(),
-          window.api.settings.getVoiceTranscriptionSettings(),
-          window.api.settings.getVoiceModelStatus(),
-          window.api.settings.getVoiceTranscriptionOpenAIKeyStatus()
+          settingsService.getVoiceTranscriptionSettings(),
+          settingsService.getVoiceModelStatus(),
+          settingsService.getVoiceTranscriptionOpenAIKeyStatus()
         ])
       if (cancelled) return
       for (const part of [aiSettings, status, voiceConfig, voiceStatus, voiceKeyStatus]) {
@@ -184,7 +185,7 @@ export function AISettings({
       if (event.phase === 'ready') {
         setIsDownloadingVoiceModel(false)
         setVoiceModelProgress(null)
-        void window.api.settings.getVoiceModelStatus().then(setVoiceModelStatus)
+        void settingsService.getVoiceModelStatus().then(setVoiceModelStatus)
         return
       }
 
@@ -221,7 +222,7 @@ export function AISettings({
   const handleToggleEnabled = useCallback(
     async (enabled: boolean) => {
       try {
-        const result = await window.api.settings.setAISettings({ enabled })
+        const result = await settingsService.setAISettings({ enabled })
         if (result.success) {
           setSettings((prev) => ({ ...prev, enabled }))
           toast.success(enabled ? t('ai.enable.enabled') : t('ai.enable.disabled'))
@@ -238,7 +239,7 @@ export function AISettings({
   const handleToggleImageEmbeddings = useCallback(
     async (imageEmbeddings: boolean) => {
       try {
-        const result = await window.api.settings.setAISettings({ imageEmbeddings })
+        const result = await settingsService.setAISettings({ imageEmbeddings })
         if (result.success) {
           setSettings((prev) => ({ ...prev, imageEmbeddings }))
           toast.success(
@@ -300,7 +301,7 @@ export function AISettings({
   const handleVoiceProviderChange = useCallback(
     async (provider: 'local' | 'openai') => {
       try {
-        const result = await window.api.settings.setVoiceTranscriptionSettings({ provider })
+        const result = await settingsService.setVoiceTranscriptionSettings({ provider })
         if (result.success) {
           setVoiceSettings((prev) => ({ ...prev, provider }))
         } else {
@@ -316,7 +317,7 @@ export function AISettings({
   const handleVoiceMemoNameModeChange = useCallback(
     async (memoNameMode: VoiceTranscriptionSettings['memoNameMode']) => {
       try {
-        const result = await window.api.settings.setVoiceTranscriptionSettings({ memoNameMode })
+        const result = await settingsService.setVoiceTranscriptionSettings({ memoNameMode })
         if (result.success) {
           setVoiceSettings((prev) => ({ ...prev, memoNameMode }))
         } else {
@@ -332,7 +333,7 @@ export function AISettings({
   const handleVoiceLanguageChange = useCallback(
     async (language: VoiceTranscriptionLanguage) => {
       try {
-        const result = await window.api.settings.setVoiceTranscriptionSettings({ language })
+        const result = await settingsService.setVoiceTranscriptionSettings({ language })
         if (result.success) {
           setVoiceSettings((prev) => ({ ...prev, language }))
         } else {
@@ -348,7 +349,7 @@ export function AISettings({
   const handleToggleAudioSearch = useCallback(
     async (audioSearch: boolean) => {
       try {
-        const result = await window.api.settings.setVoiceTranscriptionSettings({ audioSearch })
+        const result = await settingsService.setVoiceTranscriptionSettings({ audioSearch })
         if (result.success) {
           setVoiceSettings((prev) => ({ ...prev, audioSearch }))
         } else {
@@ -364,10 +365,10 @@ export function AISettings({
   const handleDownloadVoiceModel = useCallback(async () => {
     setIsDownloadingVoiceModel(true)
     try {
-      const result = await window.api.settings.downloadVoiceModel()
+      const result = await settingsService.downloadVoiceModel()
       if (result.success) {
         toast.success(t('ai.voice.downloadedToast'))
-        const status = await window.api.settings.getVoiceModelStatus()
+        const status = await settingsService.getVoiceModelStatus()
         setVoiceModelStatus(status)
       } else {
         toast.error(extractErrorMessage(result.error, t('ai.voice.downloadError')))
@@ -385,7 +386,7 @@ export function AISettings({
     }
 
     try {
-      const result = await window.api.settings.setVoiceTranscriptionOpenAIKey(voiceApiKey)
+      const result = await settingsService.setVoiceTranscriptionOpenAIKey(voiceApiKey)
       if (result.success) {
         setVoiceApiKey('')
         setHasVoiceApiKey(true)

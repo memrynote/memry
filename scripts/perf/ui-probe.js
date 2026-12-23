@@ -64,7 +64,7 @@ export async function uiProbe(input) {
     if (!route) throw new Error(`the probe has no route for ${name}`)
     const [key, electron] = route
     if (tauri) return tauri.invoke(name, { [key]: arg })
-    if (!window.api) throw new Error('neither window.__TAURI__ nor window.api is in the page')
+    if (!window.api) throw new Error('neither the Tauri core nor the Electron preload is available')
     return electron(window.api)(arg)
   }
   // oxlint-disable-next-line unicorn/consistent-function-scoping -- the function body is serialized into the page, so every helper lives inside it

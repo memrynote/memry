@@ -138,7 +138,6 @@ beforeEach(() => {
   boards = [board('b1', 'Home', 0), board('b2', 'Work', 1)]
   listBoards = async () => boards
 
-  window.api.onSettingsChanged = vi.fn(() => vi.fn())
   listMock.mockImplementation(() => listBoards())
   service.onHomePagesChanged.mockImplementation((callback: () => void) => {
     emitHomePageUpdated = callback

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import type { ProjectLinkedEvent, ProjectLinkedNote } from '@memry/rpc/tasks'
+import type { ProjectLinkedEvent, ProjectLinkedNote } from '@memry/contracts/tasks-api'
 import { groupEventsByStart, groupNotesByModified, periodLabelKey } from './hub-groups'
 
 const note = (id: string, modifiedAt: Date): ProjectLinkedNote => ({

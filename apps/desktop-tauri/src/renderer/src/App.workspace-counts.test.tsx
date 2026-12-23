@@ -356,9 +356,6 @@ describe('App workspace count computation', () => {
     belowProviderRenders = 0
     lastViewCounts = {}
     lastProjectCounts = {}
-    ;(
-      window as Window & { api: { onSettingsOpenRequested?: unknown } }
-    ).api.onSettingsOpenRequested = vi.fn(() => vi.fn())
   })
 
   it('derives every view badge and project badge from a single pass over the tasks', () => {

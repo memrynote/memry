@@ -9,7 +9,7 @@ import {
 } from '@/services/journal-service'
 import { subscribeToEvents } from '@/services/tauri-event'
 import { onVaultIndexProgress } from '@/services/vault-service'
-import { isSameDayInOtherYear } from '@memry/domain-notes/journal'
+import { isSameDayInOtherYear } from '@/lib/journal-utils'
 import { journalKeys } from './journal-query-keys'
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/

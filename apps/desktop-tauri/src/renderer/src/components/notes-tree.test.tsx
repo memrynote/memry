@@ -4,7 +4,8 @@
  * Tests for the NotesTree component with folder tree and drag-drop functionality.
  */
 
-import { describe, it, expect, vi, beforeEach, beforeAll, afterEach } from 'vitest'
+import { commands, events } from '../../../generated/bindings'
+import { describe, it, expect, vi, beforeEach, beforeAll } from 'vitest'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { toast } from 'sonner'
 import userEvent from '@testing-library/user-event'
@@ -26,7 +27,7 @@ import { SelectedFolderProvider } from '@/contexts/selected-folder-context'
 import { createRendererI18n } from '@memry/i18n/renderer'
 import { NotesTree, type NotesTreeActions } from './notes-tree'
 import type { NoteListItem } from '@/hooks/use-notes-query'
-import type { FolderInfo } from '../../../preload/index.d'
+import type { FolderInfo } from '@/services/notes-types'
 import { TooltipProvider } from '@/components/ui/tooltip'
 
 // Wrapper for tests that provides TooltipProvider
@@ -586,7 +587,6 @@ describe('NotesTree - one folder subtree, view options', () => {
     { path: 'P1/Personal/Identity', icon: null },
     { path: 'Zeta', icon: null }
   ]
-  const realSettings = window.api.settings
   const rowIds = () =>
     Array.from(document.querySelectorAll('[data-tree-view] [data-tree-node-id]')).map((row) =>
       row.getAttribute('data-tree-node-id')
@@ -595,10 +595,6 @@ describe('NotesTree - one folder subtree, view options', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     setupMocks(deepNotes, deepFolders)
-  })
-
-  afterEach(() => {
-    window.api.settings = realSettings
   })
 
   it('Alt+click opens and closes the whole subtree, a plain click only the folder', async () => {
@@ -642,10 +638,9 @@ describe('NotesTree - one folder subtree, view options', () => {
     expect(rowIds()).toEqual(['folder-P1', 'folder-P1/Personal', 'p1', 'folder-Zeta', 'root'])
     unmount()
 
-    window.api.settings = {
-      ...realSettings,
-      getSidebarNotesFirst: vi.fn(() => Promise.resolve(true))
-    }
+    vi.mocked(commands.settingsGetGroup).mockImplementation(async (group) =>
+      group === 'sidebar' ? { notesFirst: true, showFiles: true } : null
+    )
     renderWithProviders(<NotesTree />)
     // P1 is still open: the tree remembers it across the remount.
     await waitFor(() =>
@@ -655,10 +650,9 @@ describe('NotesTree - one folder subtree, view options', () => {
 
   it('hides vault files but keeps every folder when files are off', async () => {
     const user = userEvent.setup()
-    window.api.settings = {
-      ...realSettings,
-      getSidebarShowFiles: vi.fn(() => Promise.resolve(false))
-    }
+    vi.mocked(commands.settingsGetGroup).mockImplementation(async (group) =>
+      group === 'sidebar' ? { showFiles: false } : null
+    )
     renderWithProviders(<NotesTree />)
 
     await user.click(screen.getByText('P1'))
@@ -672,39 +666,36 @@ describe('NotesTree - one folder subtree, view options', () => {
 
   it('drops a file from the selection once files are hidden, so Delete leaves it alone', async () => {
     const user = userEvent.setup()
-    const listeners: Array<(event: { key: string; value: unknown }) => void> = []
-    const realOnSettingsChanged = window.api.onSettingsChanged
-    window.api.onSettingsChanged = vi.fn((listener) => {
-      listeners.push(listener)
-      return () => {}
-    }) as typeof window.api.onSettingsChanged
+    renderWithProviders(<NotesTree />)
+    await user.click(screen.getByText('P1'))
+    await user.click(screen.getByText('Personal'))
+    await user.click(screen.getByText('Scan'))
 
-    try {
-      renderWithProviders(<NotesTree />)
-      await user.click(screen.getByText('P1'))
-      await user.click(screen.getByText('Personal'))
-      await user.click(screen.getByText('Scan'))
-
-      act(() => {
-        listeners.forEach((listener) => listener({ key: 'sidebar.showFiles', value: false }))
+    vi.mocked(commands.settingsGetGroup).mockImplementation(async (group) =>
+      group === 'sidebar' ? { showFiles: false } : null
+    )
+    expect(events.settingsChangedEvent.listen).toHaveBeenCalled()
+    const notify = vi.mocked(events.settingsChangedEvent.listen).mock.lastCall![0]
+    await act(async () =>
+      notify({
+        event: 'settings-changed-event',
+        id: 1,
+        payload: { key: 'sidebar', fields: ['showFiles'] }
       })
-      await waitFor(() => expect(screen.queryByText('Scan')).not.toBeInTheDocument())
+    )
+    await waitFor(() => expect(screen.queryByText('Scan')).not.toBeInTheDocument())
 
-      fireEvent.keyDown(document.querySelector('[data-tree-view]')!, { key: 'Delete' })
-      expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
-    } finally {
-      window.api.onSettingsChanged = realOnSettingsChanged
-    }
+    fireEvent.keyDown(document.querySelector('[data-tree-view]')!, { key: 'Delete' })
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
   })
 
   it('explains instead of revealing a file while files are hidden', async () => {
     const info = vi.spyOn(toast, 'info').mockImplementation(() => 0)
-    window.api.settings = {
-      ...realSettings,
-      getSidebarShowFiles: vi.fn(() => Promise.resolve(false))
-    }
+    vi.mocked(commands.settingsGetGroup).mockImplementation(async (group) =>
+      group === 'sidebar' ? { showFiles: false } : null
+    )
     renderWithProviders(<NotesTree />)
-    await waitFor(() => expect(window.api.settings.getSidebarShowFiles).toHaveBeenCalled())
+    await waitFor(() => expect(commands.settingsGetGroup).toHaveBeenCalledWith('sidebar'))
     await act(async () => {})
 
     act(() => {

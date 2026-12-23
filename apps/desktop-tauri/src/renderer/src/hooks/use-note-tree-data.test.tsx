@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { NOTE_TREE_PAGE_SIZE, useNoteTreeData } from './use-note-tree-data'
-import type { NoteListItem } from '@memry/rpc/notes'
+import type { NoteListItem } from '@/services/notes-service'
 
 type ListOptions = { limit?: number; offset?: number }
 

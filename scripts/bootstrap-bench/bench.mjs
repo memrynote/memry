@@ -349,7 +349,6 @@ async function runTauri(proxy) {
   const devLog = fs.openSync(path.join(profile, 'dev.log'), 'a')
   const env = {
     ...process.env,
-    VITE_MEMRY_DEV_API_PROXY: '1',
     VITE_MEMRY_E2E: '1',
     MEMRY_E2E: '1',
     MEMRY_ENV: 'staging',

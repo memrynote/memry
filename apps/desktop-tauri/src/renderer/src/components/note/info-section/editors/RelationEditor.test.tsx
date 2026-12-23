@@ -1,3 +1,4 @@
+import { events } from '../../../../../../generated/bindings'
 import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, it, expect, vi, beforeEach, beforeAll } from 'vitest'
@@ -445,8 +446,12 @@ describe('RelationEditor — emoji and navigation', () => {
 
     mockResolveRefs([{ ...ghost, exists: true, title: '2026-11-08' }])
     act(() => {
-      const callback = vi.mocked(window.api.onJournalExternalChange).mock.calls.at(-1)?.[0]
-      callback?.({ date: '2026-11-08', type: 'modified' })
+      const callback = vi.mocked(events.journalExternalChangeEvent.listen).mock.lastCall![0]
+      callback({
+        event: 'journal-external-change-event',
+        id: 1,
+        payload: { date: '2026-11-08', type: 'modified' }
+      })
     })
 
     await waitFor(() => expect(screen.queryByTestId('relation-chip-unwritten')).toBeNull())
