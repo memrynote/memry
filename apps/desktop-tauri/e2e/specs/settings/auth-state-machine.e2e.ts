@@ -20,6 +20,8 @@ interface AccountInfo {
   email: string | null
   deviceId: string | null
   needsRecoveryConfirmation: boolean
+  encryptionState: 'not-required' | 'setup-needed' | 'unlock-needed' | 'ready'
+  plan: string | null
 }
 
 const accountInfo = (page: Page): Promise<AccountInfo> => invoke(page, 'account_get_info')
@@ -86,7 +88,16 @@ async function submitOtp(page: Page, code = OTP_CODE): Promise<void> {
 }
 
 async function readRecoveryWords(page: Page): Promise<string[]> {
-  await expect(page.getByText('Save your recovery phrase')).toBeVisible()
+  // #7950 opens EncryptionSetupModal on its intro step after paid OTP sign-in; clicking
+  // "Create recovery key" triggers beginEncryptionSetup and transitions to the 24-word display.
+  const createButton = page.locator('[data-testid="encryption-setup-create"]')
+  await expect(createButton).toBeVisible()
+  await createButton.click()
+  const displayHeading = page.locator(
+    '[data-testid="encryption-setup-step-display"] h2:not(.sr-only)'
+  )
+  await expect(displayHeading).toBeVisible()
+  await expect(displayHeading).toHaveText('Save your recovery phrase')
   const words = await page.evaluate(() =>
     [...document.querySelectorAll('[aria-label="Recovery phrase words"] li')].map((item) =>
       (item.getAttribute('aria-label') ?? '').replace(/^Word \d+:\s*/, '')
@@ -100,7 +111,11 @@ async function readRecoveryWords(page: Page): Promise<string[]> {
 
 async function openConfirmation(page: Page): Promise<void> {
   await page.getByRole('button', { name: "I've saved my recovery phrase" }).click()
-  await expect(page.getByText('Confirm your recovery phrase')).toBeVisible()
+  const confirmHeading = page.locator(
+    '[data-testid="encryption-setup-step-confirm"] h2:not(.sr-only)'
+  )
+  await expect(confirmHeading).toBeVisible()
+  await expect(confirmHeading).toHaveText('Confirm your recovery phrase')
   await expect(page.locator('input[aria-label^="Enter word #"]')).toHaveCount(3)
 }
 
@@ -115,6 +130,10 @@ async function confirmRecoveryWords(page: Page, words: string[]): Promise<void> 
     await input.fill(words[wordIndex - 1])
   }
   await page.getByRole('button', { name: 'Verify' }).click()
+  const doneButton = page.locator('[data-testid="encryption-setup-done"]')
+  await expect(doneButton).toBeVisible()
+  await doneButton.click()
+  await expect(page.locator('[data-testid="encryption-setup-modal"]')).toHaveCount(0)
 }
 
 // The phrase is a grid of 24 word boxes; a whole phrase entered in the first box spreads over the grid.
@@ -167,7 +186,13 @@ async function expectAuthenticated(page: Page, email: string): Promise<void> {
       const info = await accountInfo(page)
       return { ...info, hasDevice: typeof info.deviceId === 'string' }
     })
-    .toMatchObject({ signedIn: true, email, hasDevice: true, needsRecoveryConfirmation: false })
+    .toMatchObject({
+      signedIn: true,
+      email,
+      hasDevice: true,
+      needsRecoveryConfirmation: false,
+      encryptionState: 'ready'
+    })
 }
 
 test.describe('Auth state machine E2E', () => {
@@ -194,7 +219,9 @@ test.describe('Auth state machine E2E', () => {
         signedIn: false,
         email: null,
         deviceId: null,
-        needsRecoveryConfirmation: false
+        needsRecoveryConfirmation: false,
+        encryptionState: 'not-required',
+        plan: null
       })
 
     await openRecoveryLink(page, syncBootstrap, email)
@@ -215,6 +242,7 @@ test.describe('Auth state machine E2E', () => {
 
     await expect(page.getByText('Invalid OTP code')).toBeVisible()
     await expect(page.getByText('Enter verification code')).toBeVisible()
+    await expect(page.locator('[data-testid="encryption-setup-modal"]')).toHaveCount(0)
     await expect(page.getByText('Save your recovery phrase')).toHaveCount(0)
 
     await submitOtp(page)
@@ -231,6 +259,7 @@ test.describe('Auth state machine E2E', () => {
 
     await expect(page.getByText('OTP expired or not found')).toBeVisible()
     await expect(page.getByText('Enter verification code')).toBeVisible()
+    await expect(page.locator('[data-testid="encryption-setup-modal"]')).toHaveCount(0)
     await expect(page.getByText('Save your recovery phrase')).toHaveCount(0)
 
     await seedOtp(syncBootstrap, email)
@@ -255,8 +284,12 @@ test.describe('Auth state machine E2E', () => {
     for (let i = 0; i < 3; i++) await inputs.nth(i).fill(`wrong-${i}`)
 
     await expect(page.getByRole('button', { name: 'Verify' })).toBeDisabled()
-    await expect(page.getByText('Confirm your recovery phrase')).toBeVisible()
-    await expect(page.getByText("You're all set")).toHaveCount(0)
+    const confirmHeading = page.locator(
+      '[data-testid="encryption-setup-step-confirm"] h2:not(.sr-only)'
+    )
+    await expect(confirmHeading).toBeVisible()
+    await expect(confirmHeading).toHaveText('Confirm your recovery phrase')
+    await expect(page.locator('[data-testid="encryption-setup-step-done"]')).toHaveCount(0)
   })
 
   test('keeps linking on recovery step when the recovery phrase is wrong', async ({
