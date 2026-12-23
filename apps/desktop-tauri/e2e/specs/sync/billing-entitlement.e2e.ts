@@ -352,27 +352,28 @@ test.describe('Billing entitlement on an offline launch', () => {
     await expect
       .poll(async () => (await syncState(page)).status, { timeout: 30_000 })
       .toBe('local_only')
-    // #7950 runs one cold-launch `GET /auth/billing` check (retrying within the single HTTP call
-    // when severed) to detect upgrades completed while closed, then falls back to the cached
-    // `local_only` verdict without starting sync or polling again.
-    await expect
-      .poll(() => billingAnswers(syncProxy).filter((entry) => entry.at >= restartedAt).length, {
-        timeout: 15_000
-      })
-      .toBeGreaterThan(0)
-    // Wait for the single cold-launch request's retry ladder (0s, +2s, +4s) to finish, then confirm
-    // no further billing or sync requests are sent while offline.
+    // #7950 runs one cold-launch `GET /auth/billing` check (`RetryPolicy::default()`: 4 attempts
+    // at 0s, +2s, +4s, +8s = 14s when severed) to detect upgrades completed while closed, then
+    // falls back via `fallback_gate_from_cache()` to cached `local_only` without starting sync.
+    // Wait until the full 4-attempt ladder completes and stays quiet for 10s (> 8s final backoff)
+    // so this cannot pass mid-backoff and guarantees post-failure fallback has executed.
+    const QUIET_AFTER_LADDER_MS = 10_000
     await expect
       .poll(
-        async () => {
-          const before = billingAnswers(syncProxy).filter((entry) => entry.at >= restartedAt).length
-          await page.waitForTimeout(5_000)
-          const after = billingAnswers(syncProxy).filter((entry) => entry.at >= restartedAt).length
-          return before === after
+        () => {
+          const seen = billingAnswers(syncProxy).filter((entry) => entry.at >= restartedAt)
+          const last = seen.at(-1)
+          return (
+            seen.length >= 4 && last !== undefined && Date.now() - last.at >= QUIET_AFTER_LADDER_MS
+          )
         },
-        { timeout: 25_000 }
+        { timeout: 35_000 }
       )
       .toBe(true)
+    const afterRestart = billingAnswers(syncProxy).filter((entry) => entry.at >= restartedAt)
+    expect(afterRestart.length).toBeGreaterThanOrEqual(4)
+    expect(afterRestart.length).toBeLessThanOrEqual(8)
+    expect(afterRestart.every((entry) => entry.status === 0)).toBe(true)
     expect(
       syncProxy.requests({ pathPrefix: '/sync/' }).filter((entry) => entry.at >= restartedAt)
     ).toHaveLength(0)
