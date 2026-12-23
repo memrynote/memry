@@ -61,20 +61,40 @@ pub(super) fn truthy(value: Option<&Json>) -> bool {
 pub fn export_blocks_html(blocks: &[Json]) -> Result<String, ConvertError> {
     let mut dom = Dom::new();
     let fragment = dom.create_document();
+    let mut needs_html = false;
     for block in blocks {
-        serialize_block(&mut dom, fragment, block)?;
+        serialize_block(&mut dom, fragment, block, true, &mut needs_html)?;
     }
     Ok(dom.inner_html(fragment))
 }
 
-fn move_children(dom: &mut Dom, from: NodeId, to: NodeId) {
-    for child in dom.children(from).to_vec() {
-        dom.append_child(to, child);
+/// Exports `blocks` directly to markdown through the arena DOM without
+/// round-tripping through `inner_html` and `html5ever`, falling back to the
+/// HTML path only on rare edge cases (NUL characters or non-table content
+/// directly inside a `table` block).
+pub fn export_blocks_to_markdown(blocks: &[Json]) -> Result<String, ConvertError> {
+    let mut dom = Dom::new();
+    let fragment = dom.create_document();
+    let mut needs_html = false;
+    for block in blocks {
+        serialize_block(&mut dom, fragment, block, false, &mut needs_html)?;
     }
+    if !needs_html && dom.normalize_exported_for_markdown() {
+        return Ok(super::html_to_md::dom_to_markdown(&dom, fragment));
+    }
+    Ok(super::html_to_md::clean_html_to_markdown(
+        &dom.inner_html(fragment),
+    ))
 }
 
-fn last_child_name(dom: &Dom, id: NodeId) -> Option<String> {
-    dom.children(id).last().map(|c| dom.node_name(*c))
+fn move_children(dom: &mut Dom, from: NodeId, to: NodeId) {
+    dom.move_children(from, to);
+}
+
+fn last_child_is(dom: &Dom, id: NodeId, upper: &str) -> bool {
+    dom.children(id)
+        .last()
+        .is_some_and(|c| dom.is_node_name_upper(*c, upper))
 }
 
 /// Block types of the `blockContent` group, which flatten their children.
@@ -98,25 +118,35 @@ fn takes_placeholder(ty: &str) -> bool {
     )
 }
 
-fn serialize_block(dom: &mut Dom, fragment: NodeId, block: &Json) -> Result<(), ConvertError> {
+fn serialize_block(
+    dom: &mut Dom,
+    fragment: NodeId,
+    block: &Json,
+    include_placeholder: bool,
+    needs_html: &mut bool,
+) -> Result<(), ConvertError> {
     let ty = block
         .get("type")
         .and_then(Json::as_str)
         .ok_or_else(|| err("block without a type"))?;
-    let props = block.get("props").cloned().unwrap_or(Json::Null);
-    let ret = blocks::block_dom(dom, ty, &props, block)?;
+    let props = block.get("props").unwrap_or(&Json::Null);
+    let ret = blocks::block_dom(dom, ty, props, block)?;
 
     let element_fragment = dom.create_document();
     dom.append_child(element_fragment, ret.dom);
 
     if let Some(content_dom) = ret.content {
         if truthy(block.get("content")) {
-            let nodes = inline::serialize_content(dom, &block["content"], ty)?;
+            let content = &block["content"];
+            if ty == "table" && content.get("type").and_then(Json::as_str) != Some("tableContent") {
+                *needs_html = true;
+            }
+            let nodes = inline::serialize_content(dom, content, ty)?;
             for node in nodes {
                 dom.append_child(content_dom, node);
             }
         }
-        if takes_placeholder(ty) && dom.children(content_dom).is_empty() {
+        if include_placeholder && takes_placeholder(ty) && dom.children(content_dom).is_empty() {
             let placeholder = dom.create_text(super::html_to_md::EMPTY_BLOCK_PLACEHOLDER);
             dom.append_child(content_dom, placeholder);
         }
@@ -128,7 +158,7 @@ fn serialize_block(dom: &mut Dom, fragment: NodeId, block: &Json) -> Result<(), 
         _ => None,
     };
     if let Some(list_type) = list_type {
-        if last_child_name(dom, fragment).as_deref() != Some(list_type) {
+        if !last_child_is(dom, fragment, list_type) {
             let list = dom.create_element(list_type);
             if list_type == "OL"
                 && let Some(start) = props.get("start")
@@ -155,10 +185,10 @@ fn serialize_block(dom: &mut Dom, fragment: NodeId, block: &Json) -> Result<(), 
     if let Some(children) = children {
         let child_fragment = dom.create_document();
         for child in children {
-            serialize_block(dom, child_fragment, child)?;
+            serialize_block(dom, child_fragment, child, include_placeholder, needs_html)?;
         }
         let is_list = |dom: &Dom, id: Option<NodeId>| {
-            id.is_some_and(|n| matches!(dom.node_name(n).as_str(), "UL" | "OL"))
+            id.is_some_and(|n| dom.is_node_name_upper(n, "UL") || dom.is_node_name_upper(n, "OL"))
         };
         let last = dom.children(fragment).last().copied();
         if is_list(dom, last) {

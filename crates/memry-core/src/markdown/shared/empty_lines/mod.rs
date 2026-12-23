@@ -9,7 +9,7 @@ use std::sync::LazyLock;
 use regex::{Captures, Regex};
 use serde::{Deserialize, Serialize};
 
-use crate::markdown::frontmatter::js::js_trim;
+use crate::markdown::frontmatter::js::{is_js_whitespace, js_trim};
 
 pub(crate) use normalize::is_table_row_line;
 pub use normalize::{escape_wiki_link_pipes_in_table_rows, normalize_serialized_markdown};
@@ -247,12 +247,22 @@ pub fn rewrite_wiki_image_embeds(
     out
 }
 
-static LIST_ITEM_LINE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(&format!(r"^[ \t]*(?:[-*+]|[0-9]+[.)])[{JS_WS}]")).expect("static pattern")
-});
-
+/// `^[ \t]*(?:[-*+]|[0-9]+[.)])[{JS_WS}]`.
 pub(crate) fn is_list_item_line(line: &str) -> bool {
-    LIST_ITEM_LINE.is_match(line)
+    let rest = line.trim_start_matches([' ', '\t']);
+    let bytes = rest.as_bytes();
+    let after = match bytes.first() {
+        Some(b'-' | b'*' | b'+') => &rest[1..],
+        Some(b'0'..=b'9') => {
+            let digits = bytes.iter().take_while(|b| b.is_ascii_digit()).count();
+            if !matches!(bytes.get(digits), Some(b'.' | b')')) {
+                return false;
+            }
+            &rest[digits + 1..]
+        }
+        _ => return false,
+    };
+    after.chars().next().is_some_and(is_js_whitespace)
 }
 
 /// `INDENTED_CODE_LINE` (`^(?: {4}|\t)(.*)$`): the line without its indent, or

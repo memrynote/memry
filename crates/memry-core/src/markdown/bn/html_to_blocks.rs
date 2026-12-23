@@ -89,7 +89,9 @@ pub fn html_to_blocks_raw(html: &str) -> Result<Vec<Json>, ParseError> {
     for child in parent.children() {
         blocks.push(node_to_block(schema, child)?);
     }
-    strip_blocks(&mut blocks);
+    if html.contains(EMPTY_BLOCK_PLACEHOLDER) {
+        strip_blocks(&mut blocks);
+    }
     Ok(blocks)
 }
 

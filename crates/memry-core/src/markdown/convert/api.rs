@@ -13,8 +13,8 @@ use yrs::{Transact as _, TransactionMut, XmlFragmentRef};
 
 use super::apply::{self, CriticMarks, ReplaceOutcome};
 use super::canonical::{self, BODY_FRAGMENT, rehearsal_copy};
-use super::note_body::{NoteBody, serialize_note_body};
-use super::restore::{SerializeOptions, SerializedBody, doc_to_markdown};
+use super::note_body::{NoteBody, serialize_note_body_with_stats};
+use super::restore::{SerializeOptions, SerializedBody, doc_to_markdown_with_stats};
 use super::seed::{PreparedSeed, SeedEnv, prepare_fragment_seed};
 use super::serialize::BlockNoteSerializer;
 use super::{EmbedResolver, Env, NoEmbeds};
@@ -176,9 +176,18 @@ impl Converter {
     ) -> Option<SerializedBody> {
         guard(|| {
             doc.read(|txn| {
-                let mut body = doc_to_markdown(&self.env(options.embeds), txn, fragment, options)?;
-                body.unrepresentable = canonical::find_unrepresentable_nodes(txn, fragment);
-                body.dropped_elements = canonical::dropped_elements(txn, fragment);
+                let (mut body, summary) =
+                    doc_to_markdown_with_stats(&self.env(options.embeds), txn, fragment, options)?;
+                match summary {
+                    Some(stats) => {
+                        body.unrepresentable = stats.unrepresentable;
+                        body.dropped_elements = stats.dropped_elements;
+                    }
+                    None => {
+                        body.unrepresentable = canonical::find_unrepresentable_nodes(txn, fragment);
+                        body.dropped_elements = canonical::dropped_elements(txn, fragment);
+                    }
+                }
                 Some(body)
             })
             .ok()
@@ -202,13 +211,45 @@ impl Converter {
         fragment: &str,
         options: &SerializeOptions,
     ) -> Option<NoteBody> {
+        self.serialize_note_body_checked(doc, fragment, options, usize::MAX)
+            .map(|(body, _)| body)
+    }
+
+    /// Like [`Self::serialize_note_body`], also reporting whether the fragment read
+    /// kept every element, text run, mark and attribute with at most `max_roots` roots,
+    /// reusing the single fragment walk instead of re-reading the document.
+    pub(crate) fn serialize_note_body_checked(
+        &self,
+        doc: &Document,
+        fragment: &str,
+        options: &SerializeOptions,
+        max_roots: usize,
+    ) -> Option<(NoteBody, bool)> {
         guard(|| {
             doc.read(|txn| {
-                let mut body =
-                    serialize_note_body(&self.env(options.embeds), txn, fragment, options)?;
-                body.unrepresentable = canonical::find_unrepresentable_nodes(txn, fragment);
-                body.dropped_elements = canonical::dropped_elements(txn, fragment);
-                Some(body)
+                let (mut body, summary) = serialize_note_body_with_stats(
+                    &self.env(options.embeds),
+                    txn,
+                    fragment,
+                    options,
+                )?;
+                let lossless = match summary {
+                    Some(stats) => {
+                        body.unrepresentable = stats.unrepresentable;
+                        body.dropped_elements = stats.dropped_elements;
+                        stats.dropped_elements == 0 && stats.lost == 0 && stats.roots <= max_roots
+                    }
+                    None => {
+                        body.unrepresentable = canonical::find_unrepresentable_nodes(txn, fragment);
+                        body.dropped_elements = canonical::dropped_elements(txn, fragment);
+                        if max_roots == 1 {
+                            canonical::read_is_lossless(txn, fragment)
+                        } else {
+                            canonical::read_is_lossless_in_roots(txn, fragment)
+                        }
+                    }
+                };
+                Some((body, lossless))
             })
             .ok()
             .flatten()

@@ -4,6 +4,7 @@
 
 mod style;
 
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use super::js::{iso_string, number_to_string};
@@ -75,22 +76,41 @@ fn identity(value: &YamlValue) -> Option<usize> {
     }
 }
 
-fn inspect_node(value: &YamlValue, objects: &mut Vec<usize>, duplicates: &mut Vec<usize>) {
+thread_local! {
+    static DUMP_IDENTITY_LOOKUPS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// Identity table lookups `safe_dump` made on this thread: one per node in
+/// `inspect_node` and one per node in `Dumper::write_node` (O(N), vs O(N^2)
+/// under a linear scan).
+#[doc(hidden)]
+pub fn dump_identity_lookups() -> usize {
+    DUMP_IDENTITY_LOOKUPS.with(std::cell::Cell::get)
+}
+
+fn note_identity_lookup() {
+    DUMP_IDENTITY_LOOKUPS.with(|n| n.set(n.get() + 1));
+}
+
+fn inspect_node(
+    value: &YamlValue,
+    seen: &mut HashSet<usize>,
+    duplicates: &mut HashMap<usize, usize>,
+) {
     let Some(id) = identity(value) else { return };
-    if let Some(index) = objects.iter().position(|seen| *seen == id) {
-        if !duplicates.contains(&index) {
-            duplicates.push(index);
-        }
+    note_identity_lookup();
+    if !seen.insert(id) {
+        let next = duplicates.len();
+        duplicates.entry(id).or_insert(next);
         return;
     }
-    objects.push(id);
     match value {
         YamlValue::Seq(items) => items
             .iter()
-            .for_each(|item| inspect_node(item, objects, duplicates)),
+            .for_each(|item| inspect_node(item, seen, duplicates)),
         YamlValue::Map(map) => map
             .iter()
-            .for_each(|(_, item)| inspect_node(item, objects, duplicates)),
+            .for_each(|(_, item)| inspect_node(item, seen, duplicates)),
         _ => {}
     }
 }
@@ -98,8 +118,8 @@ fn inspect_node(value: &YamlValue, objects: &mut Vec<usize>, duplicates: &mut Ve
 struct Dumper {
     dump: String,
     tag: Option<&'static str>,
-    /// Identities of objects reached more than once, in discovery order.
-    duplicates: Vec<usize>,
+    /// Identities of objects reached more than once, mapped to their discovery index.
+    duplicates: HashMap<usize, usize>,
     used_duplicates: Vec<bool>,
 }
 
@@ -222,8 +242,10 @@ impl Dumper {
         self.tag = None;
         let detected = detect(value);
         let mut compact = compact;
-        let duplicate_index =
-            identity(value).and_then(|id| self.duplicates.iter().position(|dup| *dup == id));
+        let duplicate_index = identity(value).and_then(|id| {
+            note_identity_lookup();
+            self.duplicates.get(&id).copied()
+        });
         let duplicate = duplicate_index.is_some();
         match &detected {
             Detected::Implicit(_) => self.tag = Some("?"),
@@ -291,13 +313,9 @@ pub fn safe_dump(value: &YamlValue) -> Result<String, YamlError> {
             column: 0,
         });
     }
-    let mut objects = Vec::new();
-    let mut duplicate_indexes = Vec::new();
-    inspect_node(value, &mut objects, &mut duplicate_indexes);
-    let duplicates: Vec<usize> = duplicate_indexes
-        .iter()
-        .map(|index| objects[*index])
-        .collect();
+    let mut seen = HashSet::new();
+    let mut duplicates = HashMap::new();
+    inspect_node(value, &mut seen, &mut duplicates);
     let mut dumper = Dumper {
         used_duplicates: vec![false; duplicates.len()],
         duplicates,

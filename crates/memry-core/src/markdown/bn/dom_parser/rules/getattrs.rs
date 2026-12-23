@@ -2,11 +2,16 @@
 //! cannot capture its target type, so each target gets its own item, built by
 //! `node_attrs!` and `mark_attrs!` around [`wrap_node`] and [`wrap_mark`].
 
+use std::sync::LazyLock;
+
 use super::attrs::{Own, Props, props_result, wrap_mark, wrap_node};
 use super::blocks::{self, Media, tag_is};
 use super::link::link_attrs;
 use crate::markdown::bn::dom::{Dom, NodeId, Selector};
 use crate::markdown::bn::dom_parser::AttrsResult;
+
+static SEL_DATA_CONTENT_TYPE: LazyLock<Selector> =
+    LazyLock::new(|| Selector::new("[data-content-type]"));
 
 macro_rules! node_attrs {
     ($name:ident, $ty:literal) => {
@@ -193,11 +198,7 @@ fn block_container_own(dom: &Dom, id: NodeId) -> AttrsResult {
 /// `tableParagraph`: only a `<p>` with text that sits directly in a `td` or
 /// `th` of internal (`data-content-type`) HTML.
 fn table_paragraph_own(dom: &Dom, id: NodeId) -> AttrsResult {
-    if dom.text_content(id).is_empty()
-        || dom
-            .closest(id, &Selector::new("[data-content-type]"))
-            .is_none()
-    {
+    if dom.closest(id, &SEL_DATA_CONTENT_TYPE).is_none() || dom.text_content(id).is_empty() {
         return AttrsResult::Reject;
     }
     match dom.parent_element(id) {

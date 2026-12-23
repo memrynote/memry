@@ -247,17 +247,22 @@ pub fn inline_link_references(markdown: &str, usages: &[LinkReferenceUsage]) -> 
     if usages.is_empty() {
         return markdown.to_owned();
     }
-    let mut body = markdown.to_owned();
-    let mut search_from = 0;
+    let mut out = String::with_capacity(markdown.len());
+    let mut cursor = 0;
     for usage in usages {
-        let Some(at) = find_from(&body, &usage.raw, search_from) else {
+        let Some(at) = find_from(markdown, &usage.raw, cursor) else {
             continue;
         };
-        let inline = format!("[{}]({})", usage.text, wrap_destination(&usage.destination));
-        body.replace_range(at..at + usage.raw.len(), &inline);
-        search_from = at + inline.len();
+        out.push_str(&markdown[cursor..at]);
+        out.push('[');
+        out.push_str(&usage.text);
+        out.push_str("](");
+        out.push_str(&wrap_destination(&usage.destination));
+        out.push(')');
+        cursor = at + usage.raw.len();
     }
-    body
+    out.push_str(&markdown[cursor..]);
+    out
 }
 
 /// `String#indexOf(needle, from)` with byte offsets; `from` past the end finds nothing.
@@ -274,24 +279,38 @@ pub fn restore_link_references(
     if definitions.is_empty() {
         return markdown.to_owned();
     }
-    let mut body = markdown.to_owned();
-    let mut search_from = 0;
-    for usage in usages {
-        for needle in [
-            format!("[{}]({})", usage.text, usage.destination),
-            format!("[{}](<{}>)", usage.text, usage.destination),
-        ] {
-            let Some(at) = find_from(&body, &needle, search_from) else {
-                continue;
-            };
-            if at > 0 && body.as_bytes()[at - 1] == b'!' {
-                continue;
+    let body_owned;
+    let body = if usages.is_empty() {
+        markdown
+    } else {
+        let mut out = String::with_capacity(markdown.len());
+        let mut cursor = 0;
+        for usage in usages {
+            for needle in [
+                format!("[{}]({})", usage.text, usage.destination),
+                format!("[{}](<{}>)", usage.text, usage.destination),
+            ] {
+                let Some(at) = find_from(markdown, &needle, cursor) else {
+                    continue;
+                };
+                let preceded_by_bang = if at == cursor {
+                    out.as_bytes().last() == Some(&b'!')
+                } else {
+                    markdown.as_bytes()[at - 1] == b'!'
+                };
+                if preceded_by_bang {
+                    continue;
+                }
+                out.push_str(&markdown[cursor..at]);
+                out.push_str(&usage.raw);
+                cursor = at + needle.len();
+                break;
             }
-            body.replace_range(at..at + needle.len(), &usage.raw);
-            search_from = at + usage.raw.len();
-            break;
         }
-    }
+        out.push_str(&markdown[cursor..]);
+        body_owned = out;
+        body_owned.as_str()
+    };
 
     let mut block = String::new();
     for (index, definition) in definitions.iter().enumerate() {

@@ -154,6 +154,11 @@ pub fn wrap_node(dom: &Dom, id: NodeId, ty: &'static str, own: Option<Own>) -> A
         Some(AttrsResult::Attrs(attrs)) => attrs,
         Some(AttrsResult::NoAttrs) | None => Vec::new(),
     };
+    if dom.element(id).is_none_or(|e| e.attrs.is_empty())
+        && !matches!(ty, "table" | "tableCell" | "tableHeader" | "columnList")
+    {
+        return AttrsResult::Attrs(attrs);
+    }
     let schema = Schema::memry();
     let node_ty = schema
         .node_type(ty)
@@ -182,6 +187,9 @@ pub fn wrap_mark(dom: &Dom, id: NodeId, ty: &'static str, own: Option<Own>) -> A
         Some(AttrsResult::Attrs(attrs)) => attrs,
         Some(AttrsResult::NoAttrs) | None => Vec::new(),
     };
+    if dom.element(id).is_none_or(|e| e.attrs.is_empty()) {
+        return AttrsResult::Attrs(attrs);
+    }
     let schema = Schema::memry();
     let mark_ty = schema
         .mark_type(ty)

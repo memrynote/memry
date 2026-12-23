@@ -20,6 +20,13 @@ pub struct FirstBody {
     pub(crate) updates: Vec<Vec<u8>>,
 }
 
+impl FirstBody {
+    /// Total encoded byte length across all authored Yjs updates.
+    pub fn update_bytes(&self) -> usize {
+        self.updates.iter().map(Vec::len).sum()
+    }
+}
+
 /// What [`super::seed_body_if_empty`] writes into the empty document of a note this device just
 /// created, authored off the writer connection: a caller converts many files at once and
 /// creates their notes with these bodies in one transaction

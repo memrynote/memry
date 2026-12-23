@@ -7,9 +7,9 @@ use std::cell::Cell;
 use yrs::ReadTxn;
 
 use super::Env;
-use super::canonical::{Utf16Copy, serialize_canonical};
+use super::canonical::{ReadSummary, Utf16Copy, serialize_canonical};
 use super::restore::{
-    SerializeOptions, SourceRestoreOutcome, doc_to_markdown, with_lf_line_endings,
+    SerializeOptions, SourceRestoreOutcome, doc_to_markdown_with_stats, with_lf_line_endings,
 };
 use super::roots::live_marks;
 use super::writing::{EncodedWritingRanges, insert_writing_sentinels, writing_frontmatter_for};
@@ -101,6 +101,15 @@ pub fn serialize_note_body<T: ReadTxn>(
     fragment: &str,
     options: &SerializeOptions,
 ) -> Option<NoteBody> {
+    serialize_note_body_with_stats(env, txn, fragment, options).map(|(body, _)| body)
+}
+
+pub(super) fn serialize_note_body_with_stats<T: ReadTxn>(
+    env: &Env,
+    txn: &T,
+    fragment: &str,
+    options: &SerializeOptions,
+) -> Option<(NoteBody, Option<ReadSummary>)> {
     let mut legacy = Vec::new();
     let mut anchored = Vec::new();
     for (slot, mark) in live_marks(txn) {
@@ -155,28 +164,34 @@ pub fn serialize_note_body<T: ReadTxn>(
             markdown,
             alternatives,
         } => {
-            return Some(NoteBody {
-                markdown,
-                writing: writing_frontmatter_for(&alternatives, &overflow),
-                outcome: SourceRestoreOutcome::WritingMarks,
-                unrepresentable: Vec::new(),
-                dropped_elements: 0,
-            });
+            return Some((
+                NoteBody {
+                    markdown,
+                    writing: writing_frontmatter_for(&alternatives, &overflow),
+                    outcome: SourceRestoreOutcome::WritingMarks,
+                    unrepresentable: Vec::new(),
+                    dropped_elements: 0,
+                },
+                None,
+            ));
         }
         WritingRanged::NotApplicable => {}
     }
-    let plain = doc_to_markdown(env, txn, fragment, options)?;
+    let (plain, summary) = doc_to_markdown_with_stats(env, txn, fragment, options)?;
     let placed = placed(&plain.markdown);
     if refused.get() {
         return None;
     }
-    Some(NoteBody {
-        markdown: serialize_critic_markup(&plain.markdown, &placed),
-        writing: writing_frontmatter_for(&[], &overflow),
-        outcome: plain.outcome,
-        unrepresentable: Vec::new(),
-        dropped_elements: 0,
-    })
+    Some((
+        NoteBody {
+            markdown: serialize_critic_markup(&plain.markdown, &placed),
+            writing: writing_frontmatter_for(&[], &overflow),
+            outcome: plain.outcome,
+            unrepresentable: Vec::new(),
+            dropped_elements: 0,
+        },
+        summary,
+    ))
 }
 
 /// The document's `marks` placed for `plain`, the body without its markup; `None` refuses the

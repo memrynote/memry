@@ -7,7 +7,7 @@
 use serde_json::{Value as Json, json};
 
 use super::ConvertError;
-use super::serialize::serialize_blocks;
+use super::serialize::{serialize_blocks, serialize_blocks_owned};
 use crate::markdown::frontmatter::js::js_trim;
 use crate::markdown::schema::blocks::callout::serialize_callout_block;
 use crate::markdown::schema::blocks::callout::serialize_quote_of_blocks;
@@ -250,11 +250,10 @@ pub fn blocks_to_markdown_preserving(
         if group.is_empty() {
             return Ok(());
         }
-        let md = serialize_blocks(group, types)?;
+        let md = serialize_blocks_owned(std::mem::take(group), types)?;
         segments.push(MarkdownSegment::Content {
             text: js_trim(&md).to_owned(),
         });
-        group.clear();
         Ok(())
     }
     fn flush_gap(empty_count: &mut u64, segments: &mut Vec<MarkdownSegment>) {

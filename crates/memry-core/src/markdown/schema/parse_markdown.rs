@@ -40,6 +40,9 @@ fn has_image_syntax(text: &str) -> bool {
 
 /// `<tag\b` case-insensitively: the tag name followed by a non-word character.
 fn has_tag_start(text: &str, tag: &str) -> bool {
+    if !text.contains('<') {
+        return false;
+    }
     let lower = text.to_ascii_lowercase();
     let mut from = 0;
     while let Some(at) = lower[from..].find(tag) {

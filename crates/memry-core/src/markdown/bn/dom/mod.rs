@@ -12,6 +12,7 @@ mod build;
 mod select;
 mod style;
 
+use std::borrow::Cow;
 use std::fmt::Write as _;
 
 pub use build::parse_fragment_in_div;
@@ -49,6 +50,8 @@ pub enum NodeData {
 struct Node {
     data: NodeData,
     parent: Option<NodeId>,
+    prev_sibling: Option<NodeId>,
+    next_sibling: Option<NodeId>,
     children: Vec<NodeId>,
     depth: usize,
 }
@@ -57,6 +60,7 @@ struct Node {
 pub struct Dom {
     nodes: Vec<Node>,
     too_deep: bool,
+    has_comments: bool,
 }
 
 impl Dom {
@@ -65,13 +69,22 @@ impl Dom {
     }
 
     fn alloc(&mut self, data: NodeData) -> NodeId {
+        if matches!(data, NodeData::Comment(_)) {
+            self.has_comments = true;
+        }
         self.nodes.push(Node {
             data,
             parent: None,
+            prev_sibling: None,
+            next_sibling: None,
             children: Vec::new(),
             depth: 0,
         });
         self.nodes.len() - 1
+    }
+
+    pub fn has_comments(&self) -> bool {
+        self.has_comments
     }
 
     pub fn create_document(&mut self) -> NodeId {
@@ -117,9 +130,29 @@ impl Dom {
         }
     }
 
+    /// `nodeName.toLowerCase()` without allocating for HTML elements.
+    pub fn node_name_lower_cow(&self, id: NodeId) -> Cow<'_, str> {
+        match &self.nodes[id].data {
+            NodeData::Element(el) if el.ns == Ns::Html => Cow::Borrowed(&el.name),
+            NodeData::Element(el) => Cow::Owned(el.name.to_lowercase()),
+            NodeData::Text(_) => Cow::Borrowed("#text"),
+            NodeData::Comment(_) => Cow::Borrowed("#comment"),
+            NodeData::Document => Cow::Borrowed("#document"),
+        }
+    }
+
+    /// True when `node_name(id) == upper` (where `upper` is an ASCII uppercase HTML tag).
+    pub fn is_node_name_upper(&self, id: NodeId, upper: &str) -> bool {
+        match &self.nodes[id].data {
+            NodeData::Element(el) if el.ns == Ns::Html => el.name.eq_ignore_ascii_case(upper),
+            NodeData::Element(el) => el.name == upper,
+            _ => false,
+        }
+    }
+
     /// `nodeName.toLowerCase()`.
     pub fn node_name_lower(&self, id: NodeId) -> String {
-        self.node_name(id).to_lowercase()
+        self.node_name_lower_cow(id).into_owned()
     }
 
     /// True for an HTML element called `name` (lower case).
@@ -144,21 +177,12 @@ impl Dom {
         self.nodes[id].children.first().copied()
     }
 
-    fn sibling_at(&self, id: NodeId, delta: isize) -> Option<NodeId> {
-        let parent = self.parent(id)?;
-        let siblings = &self.nodes[parent].children;
-        let at = siblings.iter().position(|c| *c == id)? as isize + delta;
-        usize::try_from(at)
-            .ok()
-            .and_then(|i| siblings.get(i).copied())
-    }
-
     pub fn next_sibling(&self, id: NodeId) -> Option<NodeId> {
-        self.sibling_at(id, 1)
+        self.nodes[id].next_sibling
     }
 
     pub fn previous_sibling(&self, id: NodeId) -> Option<NodeId> {
-        self.sibling_at(id, -1)
+        self.nodes[id].prev_sibling
     }
 
     pub fn previous_element_sibling(&self, id: NodeId) -> Option<NodeId> {
@@ -199,15 +223,64 @@ impl Dom {
 
     pub fn detach(&mut self, id: NodeId) {
         if let Some(parent) = self.nodes[id].parent.take() {
+            let prev = self.nodes[id].prev_sibling.take();
+            let next = self.nodes[id].next_sibling.take();
+            if let Some(p) = prev {
+                self.nodes[p].next_sibling = next;
+            }
+            if let Some(n) = next {
+                self.nodes[n].prev_sibling = prev;
+            }
             self.nodes[parent].children.retain(|c| *c != id);
         }
     }
 
     pub fn append_child(&mut self, parent: NodeId, child: NodeId) {
         self.detach(child);
+        let prev = self.nodes[parent].children.last().copied();
+        if let Some(p) = prev {
+            self.nodes[p].next_sibling = Some(child);
+        }
+        self.nodes[child].prev_sibling = prev;
+        self.nodes[child].next_sibling = None;
         self.nodes[child].parent = Some(parent);
         self.nodes[parent].children.push(child);
         self.note_depth(parent, child);
+    }
+
+    /// Moves every child of `from` to the end of `to` in O(children) without
+    /// scanning `from`'s child list on each move.
+    pub fn move_children(&mut self, from: NodeId, to: NodeId) {
+        if from == to {
+            return;
+        }
+        let moved = std::mem::take(&mut self.nodes[from].children);
+        for child in moved {
+            self.nodes[child].parent = None;
+            self.nodes[child].prev_sibling = None;
+            self.nodes[child].next_sibling = None;
+            self.append_child(to, child);
+        }
+    }
+
+    pub(super) fn insert_before(&mut self, sibling: NodeId, node: NodeId) {
+        self.detach(node);
+        let parent = self.nodes[sibling].parent.expect("sibling has a parent");
+        let prev = self.nodes[sibling].prev_sibling;
+        self.nodes[sibling].prev_sibling = Some(node);
+        self.nodes[node].next_sibling = Some(sibling);
+        self.nodes[node].prev_sibling = prev;
+        if let Some(p) = prev {
+            self.nodes[p].next_sibling = Some(node);
+        }
+        let at = self.nodes[parent]
+            .children
+            .iter()
+            .position(|c| *c == sibling)
+            .expect("sibling is a child");
+        self.nodes[parent].children.insert(at, node);
+        self.nodes[node].parent = Some(parent);
+        self.note_depth(parent, node);
     }
 
     /// Records the depth `child` has under `parent`. A tree deeper than the
@@ -229,6 +302,13 @@ impl Dom {
     pub fn insert_after(&mut self, anchor: NodeId, node: NodeId) {
         let parent = self.nodes[anchor].parent.expect("anchor has a parent");
         self.detach(node);
+        let next = self.nodes[anchor].next_sibling;
+        self.nodes[anchor].next_sibling = Some(node);
+        self.nodes[node].prev_sibling = Some(anchor);
+        self.nodes[node].next_sibling = next;
+        if let Some(n) = next {
+            self.nodes[n].prev_sibling = Some(node);
+        }
         let at = self.nodes[parent]
             .children
             .iter()
@@ -276,6 +356,18 @@ impl Dom {
         match &self.nodes[id].data {
             NodeData::Comment(t) => Some(t),
             _ => None,
+        }
+    }
+
+    /// True when any descendant text node holds a character that is not JS whitespace.
+    pub fn has_non_whitespace_text(&self, id: NodeId) -> bool {
+        match &self.nodes[id].data {
+            NodeData::Text(t) => !crate::markdown::frontmatter::js::js_trim(t).is_empty(),
+            NodeData::Comment(_) => false,
+            _ => self.nodes[id]
+                .children
+                .iter()
+                .any(|&child| self.has_non_whitespace_text(child)),
         }
     }
 
@@ -364,6 +456,42 @@ impl Dom {
         None
     }
 
+    /// Normalizes text and attribute values of an exporter-built DOM to match
+    /// `inner_html` + `clean_html_to_markdown` (`\r\n`/`\r` -> `\n`, stripping
+    /// `U+FFFC`). Returns `false` without modifying the DOM if any string
+    /// contains `NUL`, in which case the caller falls back to HTML
+    /// serialization + html5ever re-parse.
+    pub(crate) fn normalize_exported_for_markdown(&mut self) -> bool {
+        let has_nul = self.nodes.iter().any(|node| match &node.data {
+            NodeData::Text(t) => t.contains('\0'),
+            NodeData::Element(el) => el.attrs.iter().any(|(_, v)| v.contains('\0')),
+            _ => false,
+        });
+        if has_nul {
+            return false;
+        }
+        fn clean(s: &mut String) {
+            if s.contains('\r') || s.contains('\u{FFFC}') {
+                *s = s
+                    .replace('\u{FFFC}', "")
+                    .replace("\r\n", "\n")
+                    .replace('\r', "\n");
+            }
+        }
+        for node in &mut self.nodes {
+            match &mut node.data {
+                NodeData::Text(t) => clean(t),
+                NodeData::Element(el) => {
+                    for (_, value) in &mut el.attrs {
+                        clean(value);
+                    }
+                }
+                _ => {}
+            }
+        }
+        true
+    }
+
     /// `element.style`.
     pub fn style(&self, id: NodeId) -> Style {
         Style::parse(self.attr(id, "style").unwrap_or(""))
@@ -429,4 +557,21 @@ fn escape_attr(text: &str) -> String {
     text.replace('&', "&amp;")
         .replace('\u{a0}', "&nbsp;")
         .replace('"', "&quot;")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn normalize_exported_leaves_dom_untouched_on_nul() {
+        let mut dom = Dom::new();
+        let p = dom.create_element("p");
+        let first = dom.create_text("a\r\n\u{FFFC}b");
+        let second = dom.create_text("bad\0text");
+        dom.append_child(p, first);
+        dom.append_child(p, second);
+        assert!(!dom.normalize_exported_for_markdown());
+        assert_eq!(dom.text_content(first), "a\r\n\u{FFFC}b");
+    }
 }

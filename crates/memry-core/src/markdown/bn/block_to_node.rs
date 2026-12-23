@@ -37,10 +37,6 @@ fn err(message: impl Into<String>) -> BlockError {
     BlockError::Block(message.into())
 }
 
-fn str_of(value: &Json, key: &str) -> Option<String> {
-    value.get(key).and_then(Json::as_str).map(str::to_owned)
-}
-
 fn props_attrs(props: Option<&Json>) -> Vec<(String, Any)> {
     match props {
         Some(Json::Object(map)) => map
@@ -57,14 +53,51 @@ fn is_plain(schema: &Schema, name: &str) -> bool {
         .is_some_and(|ty| schema.node_ty(ty).spec.content == "text*")
 }
 
+fn push_text_with_marks(
+    schema: &Schema,
+    text: &str,
+    allowed: Vec<Mark>,
+    plain: bool,
+    nodes: &mut Vec<Node>,
+) -> Result<(), BlockError> {
+    if text.is_empty() {
+        return Ok(());
+    }
+    if plain || !text.contains('\n') {
+        nodes.push(schema.text(text, allowed)?);
+        return Ok(());
+    }
+    let mut rest = text;
+    while !rest.is_empty() {
+        match rest.find('\n') {
+            Some(0) => {
+                nodes.push(schema.node("hardBreak", &[], Vec::new())?);
+                rest = &rest[1..];
+            }
+            Some(at) => {
+                nodes.push(schema.text(&rest[..at], allowed.clone())?);
+                rest = &rest[at..];
+            }
+            None => {
+                nodes.push(schema.text(rest, allowed)?);
+                break;
+            }
+        }
+    }
+    Ok(())
+}
+
 /// `styledTextToNodes`.
-fn styled_text_nodes(
+fn push_styled_text_nodes(
     schema: &Schema,
     styled: &Json,
     block_type: Option<&str>,
-) -> Result<Vec<Node>, BlockError> {
+    nodes: &mut Vec<Node>,
+) -> Result<(), BlockError> {
     let mut marks: Vec<Mark> = Vec::new();
-    if let Some(styles) = styled.get("styles").and_then(Json::as_object) {
+    if let Some(styles) = styled.get("styles").and_then(Json::as_object)
+        && !styles.is_empty()
+    {
         for (style, value) in styles {
             let boolean = matches!(
                 style.as_str(),
@@ -106,33 +139,7 @@ fn styled_text_nodes(
         Some(ty) if plain && !schema.node_ty(ty).all_marks => Vec::new(),
         _ => marks,
     };
-    if plain {
-        return Ok(if text.is_empty() {
-            Vec::new()
-        } else {
-            vec![schema.text(text, allowed)?]
-        });
-    }
-    let mut nodes = Vec::new();
-    // `split(/(\n)/g)` keeping the separators, dropping empty strings.
-    let mut rest = text;
-    while !rest.is_empty() {
-        match rest.find('\n') {
-            Some(0) => {
-                nodes.push(schema.node("hardBreak", &[], Vec::new())?);
-                rest = &rest[1..];
-            }
-            Some(at) => {
-                nodes.push(schema.text(&rest[..at], allowed.clone())?);
-                rest = &rest[at..];
-            }
-            None => {
-                nodes.push(schema.text(rest, allowed.clone())?);
-                rest = "";
-            }
-        }
-    }
-    Ok(nodes)
+    push_text_with_marks(schema, text, allowed, plain, nodes)
 }
 
 /// `styledTextArrayToNodes`.
@@ -144,12 +151,13 @@ fn styled_array_nodes(
     let mut nodes = Vec::new();
     match content {
         Json::String(text) => {
-            let item = serde_json::json!({"type": "text", "text": text, "styles": {}});
-            nodes.extend(styled_text_nodes(schema, &item, block_type)?);
+            let plain = block_type.is_some_and(|t| is_plain(schema, t));
+            push_text_with_marks(schema, text, Vec::new(), plain, &mut nodes)?;
         }
         Json::Array(items) => {
+            nodes.reserve(items.len());
             for item in items {
-                nodes.extend(styled_text_nodes(schema, item, block_type)?);
+                push_styled_text_nodes(schema, item, block_type, &mut nodes)?;
             }
         }
         _ => return Err(err("styled text content is neither a string nor an array")),
@@ -194,19 +202,16 @@ fn inline_nodes(
     content: &[Json],
     block_type: Option<&str>,
 ) -> Result<Vec<Node>, BlockError> {
-    let mut nodes = Vec::new();
+    let mut nodes = Vec::with_capacity(content.len());
     for item in content {
         match item {
             Json::String(text) => {
-                nodes.extend(styled_array_nodes(
-                    schema,
-                    &Json::String(text.clone()),
-                    block_type,
-                )?);
+                let plain = block_type.is_some_and(|t| is_plain(schema, t));
+                push_text_with_marks(schema, text, Vec::new(), plain, &mut nodes)?;
             }
             other => match other.get("type").and_then(Json::as_str) {
                 Some("link") => nodes.extend(link_nodes(schema, other)?),
-                Some("text") => nodes.extend(styled_text_nodes(schema, other, block_type)?),
+                Some("text") => push_styled_text_nodes(schema, other, block_type, &mut nodes)?,
                 _ => nodes.push(content_node(schema, other)?),
             },
         }
@@ -243,18 +248,17 @@ pub(crate) fn absolute_columns(rows: &[Json]) -> Result<Vec<Vec<usize>>, BlockEr
             Some(_) => Err(err("table cell span is not a number")),
         }
     }
-    let cells = |row: &Json| {
+    fn cells(row: &Json) -> &[Json] {
         row.get("cells")
             .and_then(Json::as_array)
-            .cloned()
-            .unwrap_or_default()
-    };
+            .map_or(&[], Vec::as_slice)
+    }
     // The grid is rows x columns: a cell claiming 100 million columns would
     // allocate gigabytes. The TypeScript answers a 100000-column span and
     // fails on a million (oracle cases `table-span-*`), so a span past the first
     // fails closed here, and so does a grid that would not fit in memory.
     for row in rows {
-        for cell in cells(row).iter() {
+        for cell in cells(row) {
             if span(cell, "colspan")? > MAX_TABLE_SPAN || span(cell, "rowspan")? > MAX_TABLE_SPAN {
                 return Err(err("table cell span is too large"));
             }
@@ -264,23 +268,25 @@ pub(crate) fn absolute_columns(rows: &[Json]) -> Result<Vec<Vec<usize>>, BlockEr
     let mut width = 0usize;
     for row in rows {
         let mut sum = 0usize;
-        for cell in cells(row).iter() {
+        for cell in cells(row) {
             sum += span(cell, "colspan")?;
         }
         width = width.max(sum);
     }
-    // grid[r][c] = Some((relative row, relative col))
     if width.saturating_mul(height) > MAX_TABLE_CELLS {
         return Err(err("table grid is too large"));
     }
-    let mut grid: Vec<Vec<Option<(usize, usize)>>> = vec![vec![None; width]; height];
+    let mut grid: Vec<Vec<bool>> = vec![vec![false; width]; height];
+    let mut placed: Vec<Vec<Option<usize>>> = Vec::with_capacity(height);
     for (row, row_json) in rows.iter().enumerate() {
-        for (col, cell) in cells(row_json).iter().enumerate() {
+        let row_cells = cells(row_json);
+        let mut row_cols = Vec::with_capacity(row_cells.len());
+        for (col, cell) in row_cells.iter().enumerate() {
             let (rowspan, colspan) = (span(cell, "rowspan")?, span(cell, "colspan")?);
             let mut start = None;
             'find: for (i, grid_row) in grid.iter().enumerate().skip(row) {
-                for (j, slot) in grid_row.iter().enumerate().skip(col) {
-                    if slot.is_none() {
+                for (j, occupied) in grid_row.iter().enumerate().skip(col) {
+                    if !*occupied {
                         start = Some((i, j));
                         break 'find;
                     }
@@ -295,25 +301,21 @@ pub(crate) fn absolute_columns(rows: &[Json]) -> Result<Vec<Vec<usize>>, BlockEr
                         .get_mut(i)
                         .and_then(|r| r.get_mut(j))
                         .ok_or_else(|| err("table cell outside the grid"))?;
-                    if slot.is_some() {
+                    if *slot {
                         return Err(err("Unable to create occupancy grid for table"));
                     }
-                    *slot = Some((row, col));
+                    *slot = true;
                 }
             }
+            row_cols.push((rowspan > 0 && colspan > 0).then_some(start_col));
         }
+        placed.push(row_cols);
     }
-    rows.iter()
-        .enumerate()
-        .map(|(row, row_json)| {
-            (0..cells(row_json).len())
-                .map(|col| {
-                    grid.iter()
-                        .flat_map(|r| r.iter().enumerate())
-                        .find(|(_, slot)| **slot == Some((row, col)))
-                        .map(|(c, _)| c)
-                        .ok_or_else(|| err("Unable to resolve relative table cell indices"))
-                })
+    placed
+        .into_iter()
+        .map(|row| {
+            row.into_iter()
+                .map(|col| col.ok_or_else(|| err("Unable to resolve relative table cell indices")))
                 .collect()
         })
         .collect()
@@ -321,11 +323,10 @@ pub(crate) fn absolute_columns(rows: &[Json]) -> Result<Vec<Vec<usize>>, BlockEr
 
 /// `tableContentToNodes`.
 fn table_nodes(schema: &Schema, table: &Json) -> Result<Vec<Node>, BlockError> {
-    let rows: Vec<Json> = table
+    let rows: &[Json] = table
         .get("rows")
         .and_then(Json::as_array)
-        .cloned()
-        .unwrap_or_default();
+        .map_or(&[], Vec::as_slice);
     let header_rows = table
         .get("headerRows")
         .and_then(Json::as_f64)
@@ -340,15 +341,14 @@ fn table_nodes(schema: &Schema, table: &Json) -> Result<Vec<Node>, BlockError> {
         .map(|w| w.iter().map(Json::as_f64).collect())
         .unwrap_or_default();
     let width_at = |col: usize| widths.get(col).copied().flatten().filter(|w| *w != 0.0);
-    let columns = absolute_columns(&rows)?;
-    let mut row_nodes = Vec::new();
+    let columns = absolute_columns(rows)?;
+    let mut row_nodes = Vec::with_capacity(rows.len());
     for (row_index, row) in rows.iter().enumerate() {
-        let cells = row
+        let cells: &[Json] = row
             .get("cells")
             .and_then(Json::as_array)
-            .cloned()
-            .unwrap_or_default();
-        let mut cell_nodes = Vec::new();
+            .map_or(&[], Vec::as_slice);
+        let mut cell_nodes = Vec::with_capacity(cells.len());
         for (cell_index, cell) in cells.iter().enumerate() {
             let absolute = columns[row_index][cell_index];
             let mut colwidth =
@@ -396,22 +396,29 @@ fn table_nodes(schema: &Schema, table: &Json) -> Result<Vec<Node>, BlockError> {
 
 /// `blockOrInlineContentToContentNode`.
 fn content_node(schema: &Schema, block: &Json) -> Result<Node, BlockError> {
-    let ty = str_of(block, "type").unwrap_or_else(|| "paragraph".into());
-    if schema.node_type(&ty).is_none() {
+    let ty = block
+        .get("type")
+        .and_then(Json::as_str)
+        .unwrap_or("paragraph");
+    if schema.node_type(ty).is_none() {
         return Err(err(format!("node type {ty} not found in schema")));
     }
     let props = props_attrs(block.get("props"));
     let children = match block.get("content") {
         None | Some(Json::Null) | Some(Json::Bool(false)) => Vec::new(),
         Some(Json::String(text)) if text.is_empty() => Vec::new(),
-        Some(Json::String(text)) => inline_nodes(schema, &[Json::String(text.clone())], Some(&ty))?,
-        Some(Json::Array(items)) => inline_nodes(schema, items, Some(&ty))?,
+        Some(Json::String(text)) => {
+            let mut nodes = Vec::new();
+            push_text_with_marks(schema, text, Vec::new(), is_plain(schema, ty), &mut nodes)?;
+            nodes
+        }
+        Some(Json::Array(items)) => inline_nodes(schema, items, Some(ty))?,
         Some(table) if table.get("type").and_then(Json::as_str) == Some("tableContent") => {
             table_nodes(schema, table)?
         }
         Some(_) => return Err(err("unreachable block content")),
     };
-    Ok(schema.node(&ty, &props, children)?)
+    Ok(schema.node(ty, &props, children)?)
 }
 
 /// `blockToNode(block, schema)`; `ids` supplies an id for a block that has
@@ -439,8 +446,8 @@ pub fn block_to_node(
         .transpose()?
         .unwrap_or_default();
 
-    let ty = str_of(block, "type");
-    let ty_id = match &ty {
+    let ty = block.get("type").and_then(Json::as_str);
+    let ty_id = match ty {
         Some(name) => Some(
             schema
                 .node_type(name)

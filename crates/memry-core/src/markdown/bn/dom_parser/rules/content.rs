@@ -2,11 +2,26 @@
 //! matched element itself, by cloning parts of the tree and running a nested
 //! `DOMParser.parse` over them.
 
+use std::sync::LazyLock;
+
 use super::super::{DomParser, ParseError, ParseOptions};
 use super::blocks::tag_is;
 use crate::markdown::bn::dom::{Dom, NodeId, Selector};
 use crate::markdown::frontmatter::js::js_trim;
 use crate::markdown::pm::{Fragment, Node};
+
+static SEL_SCOPE_SUMMARY: LazyLock<Selector> = LazyLock::new(|| Selector::new(":scope > summary"));
+
+fn collect_paragraphs(dom: &Dom, root: NodeId, out: &mut Vec<NodeId>) {
+    for &child in dom.children(root) {
+        if dom.is_html(child, "p") {
+            out.push(child);
+        }
+        if dom.is_element(child) {
+            collect_paragraphs(dom, child, out);
+        }
+    }
+}
 
 /// `mergeParagraphs(element)` with its default `<br>` separator (the `\n` one
 /// is for plain content, whose `parseContent` never falls through here): the
@@ -15,7 +30,8 @@ use crate::markdown::pm::{Fragment, Node};
 /// The TypeScript does it with `first.innerHTML += separator + other.innerHTML`,
 /// which parses the markup again. Moving the nodes gives the same tree.
 fn merge_paragraphs(dom: &mut Dom, element: NodeId) {
-    let paragraphs = dom.query_selector_all(element, &Selector::new("p"));
+    let mut paragraphs = Vec::new();
+    collect_paragraphs(dom, element, &mut paragraphs);
     if paragraphs.len() <= 1 {
         return;
     }
@@ -23,9 +39,7 @@ fn merge_paragraphs(dom: &mut Dom, element: NodeId) {
     for paragraph in &paragraphs[1..] {
         let br = dom.create_element("br");
         dom.append_child(first, br);
-        for child in dom.children(*paragraph).to_vec() {
-            dom.append_child(first, child);
-        }
+        dom.move_children(*paragraph, first);
         dom.detach(*paragraph);
     }
 }
@@ -101,7 +115,7 @@ pub fn details_content(
     details: NodeId,
 ) -> Result<Fragment, ParseError> {
     let schema = parser.schema;
-    let inline = match dom.query_selector(details, &Selector::new(":scope > summary")) {
+    let inline = match dom.query_selector(details, &SEL_SCOPE_SUMMARY) {
         Some(summary) => {
             let clone = dom.clone_deep(summary);
             merge_paragraphs(dom, clone);

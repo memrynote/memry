@@ -13,8 +13,8 @@ use memry_core::markdown::convert::NoEmbeds;
 use memry_core::markdown::convert::api::ReplaceOptions;
 use memry_core::markdown::convert::apply::ReplaceOutcome;
 use memry_core::markdown::frontmatter::{
-    Eol, YamlMap, YamlValue, depth_visits, entries_scanned, parse_markdown_note, safe_dump,
-    safe_load, stringify_frontmatter_block,
+    Eol, YamlMap, YamlValue, depth_visits, dump_identity_lookups, entries_scanned,
+    merge_key_clones, parse_markdown_note, safe_dump, safe_load, stringify_frontmatter_block,
 };
 use memry_test_kit::{assert_steps_at_most, on_small_stack};
 use support::doc_case::{converter_for, open_document};
@@ -202,6 +202,64 @@ fn a_frontmatter_of_many_keys_does_not_hang() {
                 Some("0".to_owned())
             );
             assert_eq!(map.len(), 20_000);
+        });
+    });
+}
+
+/// Dumping a wide mapping with shared references costs O(N) identity lookups,
+/// not O(N^2), and keeps `&ref_0`/`*ref_0` discovery order.
+#[test]
+fn wide_yaml_dump_with_duplicates_stays_linear() {
+    let n = 5_000;
+    let mut map = YamlMap::new();
+    let shared_a = YamlValue::seq(vec![YamlValue::String("a".into())]);
+    let shared_b = YamlValue::seq(vec![YamlValue::String("b".into())]);
+    map.insert("first_a".to_owned(), shared_a.clone());
+    map.insert("first_b".to_owned(), shared_b.clone());
+    map.insert("second_b".to_owned(), shared_b.clone());
+    map.insert("second_a".to_owned(), shared_a.clone());
+    for i in 0..n {
+        map.insert(
+            format!("u{i}"),
+            YamlValue::seq(vec![YamlValue::Number(i as f64)]),
+        );
+    }
+    let root = YamlValue::map(map);
+    on_small_stack(move || {
+        // Each collection is looked up once in `inspect_node` and once in `write_node`.
+        assert_steps_at_most(
+            "yaml_dump identity lookups",
+            dump_identity_lookups,
+            2 * n + 20,
+            || {
+                let dumped = safe_dump(&root).expect("safe_dump");
+                // `shared_b` is duplicated first (`&ref_0`), then `shared_a` (`&ref_1`).
+                assert!(dumped.contains("first_b: &ref_0"));
+                assert!(dumped.contains("second_b: *ref_0"));
+                assert!(dumped.contains("first_a: &ref_1"));
+                assert!(dumped.contains("second_a: *ref_1"));
+            },
+        );
+    });
+}
+
+/// A `<<:` merge whose source exceeds `MAX_TOTAL_MERGE_KEYS` fails before
+/// cloning or inserting any entry from the source mapping.
+#[test]
+fn oversized_merge_mapping_fails_before_cloning_entries() {
+    let mut yaml = String::from("a: &a\n");
+    for i in 0..10_005 {
+        yaml.push_str(&format!("  k{i}: 1\n"));
+    }
+    yaml.push_str("b:\n  <<: *a\n");
+    on_small_stack(move || {
+        assert_steps_at_most("merge key clones", merge_key_clones, 0, || {
+            let err = safe_load(&yaml).expect_err("merge over cap must fail");
+            assert!(
+                err.message.contains("maxTotalMergeKeys"),
+                "unexpected error: {}",
+                err.message
+            );
         });
     });
 }

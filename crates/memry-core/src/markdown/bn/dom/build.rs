@@ -179,16 +179,7 @@ impl TreeSink for Sink {
         }
         let prev = self.dom.borrow().previous_sibling(*sibling);
         self.place(child, prev, |dom, node| {
-            dom.detach(node);
-            let parent = dom.nodes[*sibling].parent.expect("sibling has a parent");
-            let at = dom.nodes[parent]
-                .children
-                .iter()
-                .position(|c| c == sibling)
-                .expect("sibling is a child");
-            dom.nodes[parent].children.insert(at, node);
-            dom.nodes[node].parent = Some(parent);
-            dom.note_depth(parent, node);
+            dom.insert_before(*sibling, node);
         });
     }
 
@@ -224,10 +215,7 @@ impl TreeSink for Sink {
     }
 
     fn reparent_children(&self, node: &NodeId, new_parent: &NodeId) {
-        let mut dom = self.dom.borrow_mut();
-        for child in dom.nodes[*node].children.clone() {
-            dom.append_child(*new_parent, child);
-        }
+        self.dom.borrow_mut().move_children(*node, *new_parent);
     }
 }
 
@@ -268,8 +256,6 @@ pub fn parse_fragment_in_div(html: &str) -> (Dom, NodeId) {
         .first_child(document)
         .expect("a fragment parse yields a root element");
     let container = dom.create_element("div");
-    for child in dom.children(root).to_vec() {
-        dom.append_child(container, child);
-    }
+    dom.move_children(root, container);
     (dom, container)
 }

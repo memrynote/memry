@@ -10,6 +10,8 @@ mod inline;
 mod lists;
 mod table;
 
+use std::borrow::Cow;
+
 use crate::markdown::bn::dom::{Dom, NodeData, NodeId, parse_fragment_in_div};
 use crate::markdown::frontmatter::js::js_trim;
 
@@ -25,11 +27,16 @@ pub fn clean_html_to_markdown(html: &str) -> String {
 /// `htmlToMarkdown`: `container.innerHTML = html`, serialize, trim, add `\n`.
 pub fn html_to_markdown(html: &str) -> String {
     let (dom, container) = parse_fragment_in_div(html);
+    dom_to_markdown(&dom, container)
+}
+
+/// Serializes an already-built arena DOM container directly to GFM markdown.
+pub fn dom_to_markdown(dom: &Dom, container: NodeId) -> String {
     let ctx = Ctx {
         indent: String::new(),
         in_list_item: false,
     };
-    let result = serialize_children(&dom, container, &ctx);
+    let result = serialize_children(dom, container, &ctx);
     format!("{}\n", js_trim(&result))
 }
 
@@ -41,35 +48,44 @@ pub(super) struct Ctx {
     pub in_list_item: bool,
 }
 
-pub(super) fn tag(dom: &Dom, id: NodeId) -> String {
-    dom.node_name_lower(id)
+pub(super) fn tag(dom: &Dom, id: NodeId) -> Cow<'_, str> {
+    dom.node_name_lower_cow(id)
 }
 
-pub(super) fn element_children(dom: &Dom, id: NodeId) -> Vec<NodeId> {
+pub(super) fn element_children(dom: &Dom, id: NodeId) -> impl Iterator<Item = NodeId> + '_ {
     dom.children(id)
         .iter()
         .copied()
         .filter(|c| dom.is_element(*c))
-        .collect()
 }
 
 /// `el.querySelector(tag)` for a bare tag name: the first descendant in document order.
 pub(super) fn query_tag(dom: &Dom, root: NodeId, name: &str) -> Option<NodeId> {
-    dom.descendants(root)
-        .into_iter()
-        .find(|d| *d != root && dom.is_html(*d, name))
+    let mut stack: Vec<NodeId> = dom.children(root).iter().rev().copied().collect();
+    while let Some(id) = stack.pop() {
+        if dom.is_html(id, name) {
+            return Some(id);
+        }
+        stack.extend(dom.children(id).iter().rev().copied());
+    }
+    None
 }
 
 pub(super) fn query_tag_all(dom: &Dom, root: NodeId, names: &[&str]) -> Vec<NodeId> {
-    dom.descendants(root)
-        .into_iter()
-        .filter(|d| *d != root && names.iter().any(|n| dom.is_html(*d, n)))
-        .collect()
+    let mut out = Vec::new();
+    let mut stack: Vec<NodeId> = dom.children(root).iter().rev().copied().collect();
+    while let Some(id) = stack.pop() {
+        if names.iter().any(|n| dom.is_html(id, n)) {
+            out.push(id);
+        }
+        stack.extend(dom.children(id).iter().rev().copied());
+    }
+    out
 }
 
 pub(super) fn serialize_children(dom: &Dom, node: NodeId, ctx: &Ctx) -> String {
     let mut result = String::new();
-    for child in dom.children(node).to_vec() {
+    for &child in dom.children(node) {
         result.push_str(&serialize_node(dom, child, ctx));
     }
     result
@@ -81,7 +97,7 @@ pub(super) fn serialize_node(dom: &Dom, node: NodeId, ctx: &Ctx) -> String {
         NodeData::Element(_) => {}
         _ => return String::new(),
     }
-    match tag(dom, node).as_str() {
+    match tag(dom, node).as_ref() {
         "p" => blocks::paragraph(dom, node, ctx),
         "h1" | "h2" | "h3" | "h4" | "h5" | "h6" => blocks::heading(dom, node, ctx),
         "blockquote" => blocks::blockquote(dom, node, ctx),

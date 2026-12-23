@@ -268,15 +268,79 @@ impl Wrapper {
     }
 }
 
+fn has_inline_color_or_underline_in_items(items: &[Json]) -> bool {
+    items.iter().any(|item| {
+        if let Some(nested) = prop(item, "content").and_then(Json::as_array) {
+            return has_inline_color_or_underline_in_items(nested);
+        }
+        let text = prop(item, "text").and_then(Json::as_str);
+        match (text, prop(item, "styles"), prop(item, "props")) {
+            (Some(t), Some(styles), _) if !t.is_empty() && is_record(styles) => {
+                has_color_or_underline(styles)
+            }
+            (None, _, Some(props)) => has_color_or_underline(props),
+            _ => false,
+        }
+    })
+}
+
+fn has_inline_color_or_underline_in_blocks(blocks: &[Json]) -> bool {
+    blocks.iter().any(|block| {
+        if prop(block, "type").and_then(Json::as_str) != Some("codeBlock") {
+            match prop(block, "content") {
+                Some(Json::Array(items)) if has_inline_color_or_underline_in_items(items) => {
+                    return true;
+                }
+                Some(table)
+                    if is_table_content(table)
+                        && prop(table, "rows")
+                            .and_then(Json::as_array)
+                            .is_some_and(|rows| {
+                                rows.iter().any(|row| {
+                                    prop(row, "cells").and_then(Json::as_array).is_some_and(
+                                        |cells| {
+                                            cells.iter().any(|cell| {
+                                                cell_inline_content(cell).is_some_and(|inline| {
+                                                    has_inline_color_or_underline_in_items(inline)
+                                                })
+                                            })
+                                        },
+                                    )
+                                })
+                            }) =>
+                {
+                    return true;
+                }
+                _ => {}
+            }
+        }
+        prop(block, "children")
+            .and_then(Json::as_array)
+            .is_some_and(|children| has_inline_color_or_underline_in_blocks(children))
+    })
+}
+
 /// Wraps colored and underlined runs in token runs. Returns the blocks and the
 /// token to span-tag replacements in insertion order.
 pub fn extract_inline_color_runs(blocks: &[Json]) -> (Vec<Json>, Vec<(String, String)>) {
+    if !has_inline_color_or_underline_in_blocks(blocks) {
+        return (blocks.to_vec(), Vec::new());
+    }
     let mut wrapper = Wrapper {
         index: 0,
         replacements: Replacements::default(),
     };
     let blocks = wrapper.wrap_blocks(blocks);
     (blocks, wrapper.replacements.entries)
+}
+
+/// Owned variant of [`extract_inline_color_runs`]: returns `blocks` unchanged
+/// without cloning when no inline color or underline is present.
+pub fn extract_inline_color_runs_owned(blocks: Vec<Json>) -> (Vec<Json>, Vec<(String, String)>) {
+    if !has_inline_color_or_underline_in_blocks(&blocks) {
+        return (blocks, Vec::new());
+    }
+    extract_inline_color_runs(&blocks)
 }
 
 /// `markdown` with each token spelled as the tag it stands for. A backslash

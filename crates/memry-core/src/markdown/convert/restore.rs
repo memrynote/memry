@@ -8,7 +8,7 @@
 use yrs::{ReadTxn, XmlFragment as _, XmlOut};
 
 use super::Env;
-use super::canonical::{canonical_markdown, serialize_canonical};
+use super::canonical::{ReadSummary, canonical_markdown, serialize_canonical_with_stats};
 use super::roots::{read_critic_marks, read_markdown_source_record};
 use super::seed::SeedTarget;
 use crate::markdown::shared::critic_markup::parse_critic_markup;
@@ -140,12 +140,21 @@ pub fn doc_to_markdown<T: ReadTxn>(
     fragment: &str,
     options: &SerializeOptions,
 ) -> Option<SerializedBody> {
-    let canonical = serialize_canonical(txn, fragment, env, None)?;
+    doc_to_markdown_with_stats(env, txn, fragment, options).map(|(body, _)| body)
+}
+
+pub(super) fn doc_to_markdown_with_stats<T: ReadTxn>(
+    env: &Env,
+    txn: &T,
+    fragment: &str,
+    options: &SerializeOptions,
+) -> Option<(SerializedBody, Option<ReadSummary>)> {
+    let (canonical, summary) = serialize_canonical_with_stats(txn, fragment, env, None)?;
     let Some(record) = read_markdown_source_record(txn) else {
-        return done(canonical, SourceRestoreOutcome::NoRecord);
+        return Some((done(canonical, SourceRestoreOutcome::NoRecord)?, summary));
     };
     if !read_critic_marks(txn).is_empty() {
-        return done(canonical, SourceRestoreOutcome::CriticMarks);
+        return Some((done(canonical, SourceRestoreOutcome::CriticMarks)?, summary));
     }
     let source = &record.source;
     // A record from before #2741 sits beside a document whose parse dropped
@@ -157,11 +166,14 @@ pub fn doc_to_markdown<T: ReadTxn>(
     // source is read as text only if the document kept it so.
     // Source records do not distinguish seed versions. Replay the note parse only
     // when the live body actually contains a wiki atom.
-    let target = if source.contains("[[")
-        && txn.get_xml_fragment(fragment).is_some_and(|root| {
+    let has_wiki_link = match &summary {
+        Some(stats) => stats.has_wiki_link,
+        None => txn.get_xml_fragment(fragment).is_some_and(|root| {
             root.successors(txn)
                 .any(|node| matches!(node, XmlOut::Element(el) if el.tag().as_ref() == "wikiLink"))
-        }) {
+        }),
+    };
+    let target = if source.contains("[[") && has_wiki_link {
         SeedTarget::NoteBody
     } else {
         SeedTarget::Fragment
@@ -170,7 +182,7 @@ pub fn doc_to_markdown<T: ReadTxn>(
         |markdown: &str| canonical_markdown(env, markdown, options.note_path, &record, target);
     let restored = restore_markdown_source(&canonical, Some(source), &mut canonicalize);
     if restored == *source {
-        return done(restored, SourceRestoreOutcome::Source);
+        return Some((done(restored, SourceRestoreOutcome::Source)?, summary));
     }
     // A legacy card is also a wiki atom. Its neighbouring text links need
     // the legacy parse for both the merge base and the proof after an edit.
@@ -186,24 +198,25 @@ pub fn doc_to_markdown<T: ReadTxn>(
         };
         let merged = restore_markdown_source(&canonical, Some(source), &mut legacy);
         if merged == *source {
-            return done(merged, SourceRestoreOutcome::Source);
+            return Some((done(merged, SourceRestoreOutcome::Source)?, summary));
         }
         if restored == canonical && merged != canonical {
-            return done(merged, SourceRestoreOutcome::Merged);
+            return Some((done(merged, SourceRestoreOutcome::Merged)?, summary));
         }
     }
     if restored != canonical {
-        return done(restored, SourceRestoreOutcome::Merged);
+        return Some((done(restored, SourceRestoreOutcome::Merged)?, summary));
     }
-    match restore_file_spelling(&canonical, options.read_file_body, &mut canonicalize) {
+    let body = match restore_file_spelling(&canonical, options.read_file_body, &mut canonicalize) {
         Some(FromFile::Unreadable) => {
             if let Some(report) = options.on_unreadable {
                 report(SourceRestoreOutcome::FileUnreadable);
             }
-            None
+            return None;
         }
-        Some(FromFile::Restored(markdown, outcome)) => done(markdown, outcome),
+        Some(FromFile::Restored(markdown, outcome)) => done(markdown, outcome)?,
         // A record was there and the merge could not be proven: house style.
-        None => done(canonical, SourceRestoreOutcome::HouseStyleFallback),
-    }
+        None => done(canonical, SourceRestoreOutcome::HouseStyleFallback)?,
+    };
+    Some((body, summary))
 }

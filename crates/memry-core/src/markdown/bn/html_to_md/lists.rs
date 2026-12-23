@@ -33,11 +33,10 @@ pub(super) fn ordered(dom: &Dom, el: NodeId, ctx: &Ctx) -> String {
     // `parseInt` of a bad `start` is NaN, which prints as `NaN.`; the exporter
     // only writes numbers, so a failed parse falls back to the default of 1.
     let start = if start.is_finite() { start as i64 } else { 1 };
-    let items: Vec<NodeId> = element_children(dom, el)
-        .into_iter()
+    for (i, item) in element_children(dom, el)
         .filter(|i| tag(dom, *i) == "li")
-        .collect();
-    for (i, item) in items.into_iter().enumerate() {
+        .enumerate()
+    {
         result.push_str(&list_item(dom, item, Kind::Ordered(start + i as i64), ctx));
     }
     if !ctx.in_list_item {
@@ -54,10 +53,10 @@ fn is_checkbox(dom: &Dom, el: NodeId) -> bool {
 }
 
 fn first_content_element(dom: &Dom, li: NodeId, checkbox: Option<NodeId>) -> Option<NodeId> {
-    element_children(dom, li).into_iter().find(|child| {
+    element_children(dom, li).find(|child| {
         Some(*child) != checkbox
             && tag(dom, *child) != "input"
-            && matches!(tag(dom, *child).as_str(), "p" | "span")
+            && matches!(tag(dom, *child).as_ref(), "p" | "span")
     })
 }
 
@@ -135,7 +134,7 @@ fn list_item(dom: &Dom, el: NodeId, kind: Kind, ctx: &Ctx) -> String {
         if Some(child) == first_content || Some(child) == checkbox || tag(dom, child) == "input" {
             continue;
         }
-        match tag(dom, child).as_str() {
+        match tag(dom, child).as_ref() {
             "ul" | "ol" => result.push_str(&serialize_node(dom, child, &child_ctx)),
             "p" => result.push_str(&format!(
                 "\n{child_indent}{}\n",

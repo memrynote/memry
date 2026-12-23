@@ -9,6 +9,7 @@
 //! spaces and tabs is masked on any line. `pipes: false` masks whitespace only,
 //! as builds before lossless tables did.
 
+use std::borrow::Cow;
 use std::collections::HashMap;
 use std::sync::LazyLock;
 
@@ -196,33 +197,43 @@ pub fn mask_cell_code_spans(
     }
     let mut chars = Vec::new();
     let mut fence = FenceTracker::new();
-    let masked: Vec<String> = markdown
-        .split('\n')
-        .map(|line| {
-            if fence.consume(line) || (!legacy.html && is_ticked_fence_opener(line)) {
-                return line.to_owned();
-            }
-            if !line.contains('|') {
-                let blank = MaskedChars {
-                    spaces: true,
-                    pipes: false,
-                    blank_only: true,
-                };
-                return mask_line(line, &mut chars, blank, !legacy.html);
-            }
+    let mut masked: Vec<Cow<'_, str>> = Vec::new();
+    for line in markdown.split('\n') {
+        if fence.consume(line)
+            || !line.contains('`')
+            || (!legacy.html && is_ticked_fence_opener(line))
+        {
+            masked.push(Cow::Borrowed(line));
+            continue;
+        }
+        let before = chars.len();
+        let next = if !line.contains('|') {
+            let blank = MaskedChars {
+                spaces: true,
+                pipes: false,
+                blank_only: true,
+            };
+            mask_line(line, &mut chars, blank, !legacy.html)
+        } else {
             let spaces = !is_unsafe_line(line);
             if spaces || pipes {
-                let masked = MaskedChars {
+                let masked_chars = MaskedChars {
                     spaces,
                     pipes,
                     blank_only: false,
                 };
-                mask_line(line, &mut chars, masked, !legacy.html)
+                mask_line(line, &mut chars, masked_chars, !legacy.html)
             } else {
-                line.to_owned()
+                masked.push(Cow::Borrowed(line));
+                continue;
             }
-        })
-        .collect();
+        };
+        if chars.len() != before {
+            masked.push(Cow::Owned(next));
+        } else {
+            masked.push(Cow::Borrowed(line));
+        }
+    }
     if chars.is_empty() {
         return unchanged();
     }

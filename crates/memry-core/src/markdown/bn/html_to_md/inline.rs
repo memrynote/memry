@@ -65,7 +65,7 @@ fn emphasis(dom: &Dom, el: NodeId, delimiter: &str, out: &mut String) {
 
 pub(super) fn serialize_inline_content(dom: &Dom, el: NodeId) -> String {
     let mut result = String::new();
-    for child in dom.children(el).to_vec() {
+    for &child in dom.children(el) {
         match dom.data(child) {
             NodeData::Text(text) => result.push_str(text),
             NodeData::Element(_) => inline_element(dom, child, &mut result),
@@ -76,7 +76,7 @@ pub(super) fn serialize_inline_content(dom: &Dom, el: NodeId) -> String {
 }
 
 fn inline_element(dom: &Dom, el: NodeId, result: &mut String) {
-    match tag(dom, el).as_str() {
+    match tag(dom, el).as_ref() {
         "strong" | "b" => emphasis(dom, el, "**", result),
         "em" | "i" => emphasis(dom, el, "*", result),
         "s" | "del" => result.push_str(&format!("~~{}~~", serialize_inline_content(dom, el))),
