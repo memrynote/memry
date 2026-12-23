@@ -153,7 +153,8 @@ fn markdown_perf_budget() {
             frontmatter: None,
             embeds: Some(&NoEmbeds),
         };
-        first_body(&converter, input, "device-a").expect("a body");
+        let body = std::hint::black_box(first_body(&converter, input, "device-a").expect("a body"));
+        assert!(body.update_bytes() > 0);
     });
     report("first_body 2 KB", times, 3.0);
     if std::env::var("MEMRY_PERF_ENFORCE").is_ok_and(|v| v == "1") {

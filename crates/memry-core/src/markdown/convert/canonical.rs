@@ -364,6 +364,23 @@ fn node_holds_block_container(schema: &Schema, node: &Node) -> bool {
     })
 }
 
+/// True when `markdown` contains a `![[` wiki image embed or holds CriticMarkup
+/// or HTML/writing marker comments alongside `!` and `[` that preprocessing
+/// (`decode_writing_markers` / `parse_critic_markup`) could strip to uncover
+/// `![[`, causing `prepare_seed` to consult `note_path` and `env.embeds`.
+fn may_resolve_embeds(markdown: &str) -> bool {
+    if !markdown.contains('!') || !markdown.contains('[') {
+        return false;
+    }
+    markdown.contains("![[")
+        || markdown.contains("{--")
+        || markdown.contains("{++")
+        || markdown.contains("{~~")
+        || markdown.contains("{>>")
+        || markdown.contains("{==")
+        || markdown.contains("<!--")
+}
+
 /// `canonicalMarkdown`: what a body canonicalizes to, i.e. what a document
 /// seeded from it would serialize to with no source record. The proof oracle of
 /// the source merge.
@@ -374,8 +391,9 @@ pub(super) fn canonical_markdown(
     record: &MarkdownSourceRecord,
     target: SeedTarget,
 ) -> Option<String> {
-    // `note_path` and `env.embeds` are only consulted for `![[...]]` wiki image embeds.
-    let cacheable = !markdown.contains("![[");
+    // `note_path` and `env.embeds` are only consulted when `![[...]]` wiki image
+    // embeds are present or uncovered by writing-marker / CriticMarkup stripping.
+    let cacheable = !may_resolve_embeds(markdown);
     if cacheable
         && let Some(cached) = canonical_cache::get(markdown, record, target, env.callout_types)
     {

@@ -458,34 +458,32 @@ impl Dom {
 
     /// Normalizes text and attribute values of an exporter-built DOM to match
     /// `inner_html` + `clean_html_to_markdown` (`\r\n`/`\r` -> `\n`, stripping
-    /// `U+FFFC`). Returns `false` if any string contains `NUL`, in which case
-    /// the caller falls back to HTML serialization + html5ever re-parse.
+    /// `U+FFFC`). Returns `false` without modifying the DOM if any string
+    /// contains `NUL`, in which case the caller falls back to HTML
+    /// serialization + html5ever re-parse.
     pub(crate) fn normalize_exported_for_markdown(&mut self) -> bool {
-        fn clean(s: &mut String) -> bool {
-            if s.contains('\0') {
-                return false;
-            }
+        let has_nul = self.nodes.iter().any(|node| match &node.data {
+            NodeData::Text(t) => t.contains('\0'),
+            NodeData::Element(el) => el.attrs.iter().any(|(_, v)| v.contains('\0')),
+            _ => false,
+        });
+        if has_nul {
+            return false;
+        }
+        fn clean(s: &mut String) {
             if s.contains('\r') || s.contains('\u{FFFC}') {
-                let normalized = s
+                *s = s
                     .replace('\u{FFFC}', "")
                     .replace("\r\n", "\n")
                     .replace('\r', "\n");
-                *s = normalized;
             }
-            true
         }
         for node in &mut self.nodes {
             match &mut node.data {
-                NodeData::Text(t) => {
-                    if !clean(t) {
-                        return false;
-                    }
-                }
+                NodeData::Text(t) => clean(t),
                 NodeData::Element(el) => {
                     for (_, value) in &mut el.attrs {
-                        if !clean(value) {
-                            return false;
-                        }
+                        clean(value);
                     }
                 }
                 _ => {}
@@ -559,4 +557,21 @@ fn escape_attr(text: &str) -> String {
     text.replace('&', "&amp;")
         .replace('\u{a0}', "&nbsp;")
         .replace('"', "&quot;")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn normalize_exported_leaves_dom_untouched_on_nul() {
+        let mut dom = Dom::new();
+        let p = dom.create_element("p");
+        let first = dom.create_text("a\r\n\u{FFFC}b");
+        let second = dom.create_text("bad\0text");
+        dom.append_child(p, first);
+        dom.append_child(p, second);
+        assert!(!dom.normalize_exported_for_markdown());
+        assert_eq!(dom.text_content(first), "a\r\n\u{FFFC}b");
+    }
 }
