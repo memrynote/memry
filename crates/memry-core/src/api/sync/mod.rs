@@ -110,10 +110,7 @@ use note_uploads::*;
 impl From<FirstSyncError> for SyncError {
     fn from(error: FirstSyncError) -> Self {
         match error {
-            FirstSyncError::Pull { source } => match source {
-                crate::sync::pull::PullError::Api { source } => SyncError::Api { source },
-                crate::sync::pull::PullError::Storage { source } => SyncError::Storage { source },
-            },
+            FirstSyncError::Pull { source } => source.into(),
             FirstSyncError::Body { source } => source.into(),
             FirstSyncError::Storage { source } => SyncError::Storage { source },
         }

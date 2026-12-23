@@ -4,7 +4,7 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
-use memry_core::api::errors::{ApiError, SyncError, TransportError};
+use memry_core::api::errors::{ApiError, CryptoError, SyncError, TransportError};
 use memry_core::sync::driver::progress::{InitialSyncPhase, InitialSyncProgress};
 use memry_core::sync::driver::{
     AppliedOutcome, AppliedRecord, CorruptItem, SecurityWarning, TooLargeToPush,
@@ -542,6 +542,22 @@ async fn a_first_sync_the_pause_cut_records_no_failure() {
     let status = supervisor.status();
     assert_eq!(status.error, None, "{status:?}");
     assert_ne!(status.status, SyncStatusValue::Error);
+}
+
+/// A first sync refused for an unsupported or invalid `cryptoVersion` runs no draining pass.
+#[tokio::test(start_paused = true)]
+async fn a_crypto_version_refused_first_sync_runs_no_draining_pass() {
+    use SyncErrorCategory as Cat;
+    let v2 = SyncError::UnsupportedCryptoVersion { version: 2 };
+    let bad = SyncError::from(CryptoError::InvalidParameter { what: "v0".into() });
+    for (err, cat) in [(v2, Cat::VersionIncompatible), (bad, Cat::CryptoFailure)] {
+        let rig = Rig::new();
+        rig.backend.driver.fresh.store(true, Ordering::SeqCst);
+        *lock(&rig.backend.driver.first_sync_error) = Some(err);
+        let status = rig.start().await.status();
+        assert_eq!((rig.passes(), status.status), (0, SyncStatusValue::Error));
+        assert_eq!(status.error_category, Some(cat));
+    }
 }
 
 /// The first sync's answer carries every catch-up pass's pushed rows and push time, so

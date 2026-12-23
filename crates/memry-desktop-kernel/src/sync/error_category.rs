@@ -85,6 +85,7 @@ impl SyncErrorCategory {
             | SyncError::AttachmentUnverified { .. }
             | SyncError::AttachmentCorrupt { .. } => Self::CryptoFailure,
             SyncError::Locked => Self::DeviceKeysMissing,
+            SyncError::UnsupportedCryptoVersion { .. } => Self::VersionIncompatible,
             SyncError::Storage { .. } | SyncError::UnknownNote { .. } => Self::Unknown,
         }
     }

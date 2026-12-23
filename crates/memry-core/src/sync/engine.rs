@@ -398,10 +398,7 @@ impl SyncEngine {
                     } else {
                         SyncState::Failed
                     });
-                    let error = match error {
-                        super::pull::PullError::Api { source } => SyncError::from(source),
-                        super::pull::PullError::Storage { source } => SyncError::from(source),
-                    };
+                    let error = SyncError::from(error);
                     return (total, Some(error));
                 }
             };

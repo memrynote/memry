@@ -381,7 +381,7 @@ impl PullLoop {
     /// refused and, hardened, the rows held corrupt
     /// ([`PullLoop::retry_refused`], #4453).
     pub async fn pull_first_page(&self) -> Result<PullReport, PullError> {
-        self.retry_refused().await;
+        self.retry_refused().await?;
         if let Some(keys) = &self.signer_keys {
             keys.forget_absent();
         }

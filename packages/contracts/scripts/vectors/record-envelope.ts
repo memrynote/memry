@@ -1,5 +1,5 @@
 /**
- * Class: signed record envelope (`record-envelope.json`), 14 cases.
+ * Class: signed record envelope (`record-envelope.json`).
  *
  * Generated through the production writer
  * `packages/sync-client/src/push/record-encrypt.ts` and read back through
@@ -250,6 +250,9 @@ export async function buildRecordEnvelope(): Promise<Record<string, unknown>> {
     }
   ]
 
+  const sizeCeilingCases = buildSizeCeilingCases()
+  const cryptoVersionCases = buildCryptoVersionCases(base, hex(signerA.publicKey))
+
   return {
     meta: meta({
       class: 'record-envelope',
@@ -263,12 +266,14 @@ export async function buildRecordEnvelope(): Promise<Record<string, unknown>> {
         SYNC_ITEM_ENCRYPT_OVERHEAD,
         NOTE_SYNC_MAX_BYTES
       },
-      caseCount: cases.length + tamperCases.length + 2,
+      caseCount:
+        cases.length + tamperCases.length + sizeCeilingCases.length + cryptoVersionCases.length,
       vaultNameCasesLiveIn: 'apps/desktop/src/main/sync/vector-parity.test.ts'
     }),
     cases,
     tamperCases,
-    sizeCeilingCases: buildSizeCeilingCases()
+    sizeCeilingCases,
+    cryptoVersionCases
   }
 }
 
@@ -293,6 +298,89 @@ function buildSizeCeilingCases(): unknown[] {
       expectThrows: true,
       expectErrorName: 'ItemTooLargeError',
       pins: 'the check runs BEFORE any crypto and is non-retryable'
+    }
+  ]
+}
+
+/**
+ * Chapter 00 §0.2.1 `cryptoVersion` read rules: absent defaults to 1, 1 is
+ * valid, `< 1` or non-integer is invalid input, and `> 1` is unsupported
+ * ("update the app") and never silently verified as v1.
+ */
+function buildCryptoVersionCases(
+  base: Record<string, unknown>,
+  signerPublicKeyHex: string
+): unknown[] {
+  return [
+    {
+      name: 'cryptoVersion omitted defaults to 1',
+      pushItem: { ...base },
+      signerPublicKeyHex,
+      expectOutcome: 'ok',
+      pins: 'older records and push items omit cryptoVersion; readers default to 1'
+    },
+    {
+      name: 'cryptoVersion 1 accepted',
+      pushItem: { ...base, cryptoVersion: 1 },
+      signerPublicKeyHex,
+      expectOutcome: 'ok',
+      pins: 'explicit CRYPTO_VERSION 1 verifies and decrypts'
+    },
+    {
+      name: 'cryptoVersion 0 rejected as invalid',
+      pushItem: { ...base, cryptoVersion: 0 },
+      signerPublicKeyHex,
+      expectOutcome: 'invalid',
+      pins: 'cryptoVersion < 1 is malformed input, never verified as v1'
+    },
+    {
+      name: 'cryptoVersion -1 rejected as invalid',
+      pushItem: { ...base, cryptoVersion: -1 },
+      signerPublicKeyHex,
+      expectOutcome: 'invalid',
+      pins: 'negative cryptoVersion is malformed input, never verified as v1'
+    },
+    {
+      name: 'cryptoVersion 1.5 rejected as invalid',
+      pushItem: { ...base, cryptoVersion: 1.5 },
+      signerPublicKeyHex,
+      expectOutcome: 'invalid',
+      pins: 'non-integer numeric cryptoVersion is malformed input'
+    },
+    {
+      name: 'cryptoVersion string rejected as invalid',
+      pushItem: { ...base, cryptoVersion: '1' },
+      signerPublicKeyHex,
+      expectOutcome: 'invalid',
+      pins: 'string cryptoVersion is malformed input, never coerced'
+    },
+    {
+      name: 'cryptoVersion boolean rejected as invalid',
+      pushItem: { ...base, cryptoVersion: true },
+      signerPublicKeyHex,
+      expectOutcome: 'invalid',
+      pins: 'boolean cryptoVersion is malformed input, never coerced'
+    },
+    {
+      name: 'cryptoVersion null rejected as invalid',
+      pushItem: { ...base, cryptoVersion: null },
+      signerPublicKeyHex,
+      expectOutcome: 'invalid',
+      pins: 'null cryptoVersion is malformed input, not treated as absent'
+    },
+    {
+      name: 'cryptoVersion 2 rejected as unsupported',
+      pushItem: { ...base, cryptoVersion: 2 },
+      signerPublicKeyHex,
+      expectOutcome: 'unsupported',
+      pins: '2 is reserved and unimplemented; must fail with update-required before verify'
+    },
+    {
+      name: 'cryptoVersion 99 rejected as unsupported',
+      pushItem: { ...base, cryptoVersion: 99 },
+      signerPublicKeyHex,
+      expectOutcome: 'unsupported',
+      pins: 'any future integer > 1 must fail with update-required before verify'
     }
   ]
 }
