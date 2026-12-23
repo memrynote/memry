@@ -178,7 +178,7 @@ const icsRefused = (error: string): IcsCalendarMutationResponse => ({
   error
 })
 
-/** Electron's `window.api.calendar`, each method over its Rust command (#3546). */
+/** Calendar operations over their Rust commands (#3546). */
 export const calendarService = {
   getRange: async (input: GetCalendarRangeInput): Promise<CalendarRangeResponse> =>
     (await commands.calendarGetRange(input)) as CalendarRangeResponse,

@@ -23,8 +23,6 @@ const markdown: ImporterMeta = {
 describe('useImporters', () => {
   beforeEach(() => {
     vi.mocked(commands.importList).mockResolvedValue([markdown])
-    // Electron's `window.api.import.list` is not ported: the catalog comes from `import_list`.
-    delete (window.api as unknown as Record<string, unknown>).import
   })
 
   it('lists the importers import_list answers, with their icons', async () => {

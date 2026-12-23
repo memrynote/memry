@@ -1,3 +1,4 @@
+import { commands, type Value } from '../../../../generated/bindings'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -38,6 +39,8 @@ const updateState = {
   releaseDate: null,
   releaseNotes: null,
   downloadProgressPercent: null,
+  releaseNotesHtml: null,
+  installFailed: null,
   lastCheckedAt: null,
   error: null,
   autoDownloadEnabled: false,
@@ -58,11 +61,6 @@ function renderGeneral(i18n: I18nInstance) {
 
 describe('GeneralSettings i18n', () => {
   let i18n: I18nInstance
-  const api = window.api as typeof window.api & {
-    locale: {
-      set: ReturnType<typeof vi.fn>
-    }
-  }
 
   beforeEach(async () => {
     vi.clearAllMocks()
@@ -81,44 +79,48 @@ describe('GeneralSettings i18n', () => {
       HTMLElement.prototype.scrollIntoView = vi.fn()
     }
 
-    api.settings.getGeneralSettings = vi.fn().mockResolvedValue({
-      theme: 'system',
-      fontSize: 'medium',
-      fontFamily: 'system',
-      accentColor: '#6366f1',
-      startOnBoot: false,
-      language: 'en',
-      onboardingCompleted: true,
-      createInSelectedFolder: true,
-      openPagesInNewTab: true,
-      minimizeToTray: false,
-      clockFormat: '12h'
+    vi.mocked(commands.settingsGetGroup).mockImplementation(async (name): Promise<Value> => {
+      switch (name) {
+        case 'general':
+          return {
+            theme: 'system',
+            fontSize: 'medium',
+            fontFamily: 'system',
+            accentColor: '#6366f1',
+            startOnBoot: false,
+            language: 'en',
+            onboardingCompleted: true,
+            createInSelectedFolder: true,
+            openPagesInNewTab: true,
+            minimizeToTray: false,
+            clockFormat: '12h'
+          }
+        case 'tabs':
+          return {
+            restoreSessionOnStart: true,
+            tabCloseButton: 'hover'
+          }
+        case 'sticky':
+          return {
+            defaultKind: 'last',
+            lastKind: 'note',
+            tuckEdge: 'right'
+          }
+        default:
+          return {}
+      }
     })
-    api.settings.setGeneralSettings = vi.fn().mockResolvedValue({ success: true })
-    api.settings.getTabSettings = vi.fn().mockResolvedValue({
-      restoreSessionOnStart: true,
-      tabCloseButton: 'hover'
+    vi.mocked(commands.updaterGetState).mockResolvedValue(updateState)
+    vi.mocked(commands.updaterCheckForUpdates).mockResolvedValue(updateState)
+    vi.mocked(commands.updaterDownloadUpdate).mockResolvedValue(updateState)
+    vi.mocked(commands.updaterQuitAndInstall).mockResolvedValue(null)
+    vi.mocked(commands.updaterSetAutoDownload).mockResolvedValue(updateState)
+    vi.mocked(commands.updaterSetAutoCheck).mockResolvedValue(updateState)
+    vi.mocked(commands.localeSet).mockRejectedValue(new Error('locale failed'))
+    vi.mocked(commands.telemetryGetSettings).mockResolvedValue({
+      enabled: true,
+      autoSendDiagnostics: false
     })
-    api.settings.setTabSettings = vi.fn().mockResolvedValue({ success: true })
-    api.settings.getStickySettings = vi.fn().mockResolvedValue({
-      defaultKind: 'last',
-      lastKind: 'note',
-      tuckEdge: 'right'
-    })
-    api.updater = {
-      getState: vi.fn().mockResolvedValue(updateState),
-      checkForUpdates: vi.fn().mockResolvedValue(updateState),
-      downloadUpdate: vi.fn().mockResolvedValue(updateState),
-      quitAndInstall: vi.fn().mockResolvedValue(undefined),
-      setAutoDownload: vi.fn().mockResolvedValue(updateState),
-      setAutoCheck: vi.fn().mockResolvedValue(updateState)
-    }
-    api.onUpdaterStateChanged = vi.fn().mockReturnValue(() => {})
-    api.locale = {
-      set: vi.fn().mockRejectedValue(new Error('locale failed'))
-    }
-    api.telemetry.getSettings = vi.fn().mockResolvedValue({ enabled: true })
-    api.telemetry.setEnabled = vi.fn().mockResolvedValue({ success: true })
   })
 
   it('renders language and clock labels from the settings namespace', async () => {
@@ -133,7 +135,7 @@ describe('GeneralSettings i18n', () => {
 
     await user.click(screen.getByRole('radio', { name: '24h' }))
     await waitFor(() =>
-      expect(api.settings.setGeneralSettings).toHaveBeenCalledWith({ clockFormat: '24h' })
+      expect(commands.settingsSetGroup).toHaveBeenCalledWith('general', { clockFormat: '24h' })
     )
   })
 
@@ -156,7 +158,7 @@ describe('GeneralSettings i18n', () => {
   })
 
   it('renders public date versions from updater state', async () => {
-    api.updater.getState = vi.fn().mockResolvedValue({
+    vi.mocked(commands.updaterGetState).mockResolvedValue({
       ...updateState,
       currentVersion: 'v2026-05-06',
       status: 'available',
@@ -178,13 +180,17 @@ describe('GeneralSettings i18n', () => {
       updateSupported: true,
       availableVersion: 'v2026-05-06.2'
     }
-    api.updater.getState = vi.fn().mockResolvedValue(supported)
+    vi.mocked(commands.updaterGetState).mockResolvedValue(supported)
     // The toggles stay enabled only while updateSupported holds, so the setter
     // mocks must echo a supported state back into the hook after each click.
-    api.updater.setAutoCheck = vi.fn().mockResolvedValue({ ...supported, autoCheckEnabled: false })
-    api.updater.setAutoDownload = vi
-      .fn()
-      .mockResolvedValue({ ...supported, autoDownloadEnabled: true })
+    vi.mocked(commands.updaterSetAutoCheck).mockResolvedValue({
+      ...supported,
+      autoCheckEnabled: false
+    })
+    vi.mocked(commands.updaterSetAutoDownload).mockResolvedValue({
+      ...supported,
+      autoDownloadEnabled: true
+    })
 
     renderGeneral(i18n)
 
@@ -193,51 +199,55 @@ describe('GeneralSettings i18n', () => {
 
     await toggle('Launch at login')
     await waitFor(() =>
-      expect(api.settings.setGeneralSettings).toHaveBeenCalledWith({ startOnBoot: true })
+      expect(commands.settingsSetGroup).toHaveBeenCalledWith('general', { startOnBoot: true })
     )
 
     await toggle('Restore tabs on start')
     await waitFor(() =>
-      expect(api.settings.setTabSettings).toHaveBeenCalledWith({ restoreSessionOnStart: false })
+      expect(commands.settingsSetGroup).toHaveBeenCalledWith('tabs', {
+        restoreSessionOnStart: false
+      })
     )
 
     await toggle('Open pages in a new tab')
     await waitFor(() =>
-      expect(api.settings.setGeneralSettings).toHaveBeenCalledWith({ openPagesInNewTab: false })
+      expect(commands.settingsSetGroup).toHaveBeenCalledWith('general', {
+        openPagesInNewTab: false
+      })
     )
 
     await toggle('Keep running in menu bar when closed')
     await waitFor(() =>
-      expect(api.settings.setGeneralSettings).toHaveBeenCalledWith({ minimizeToTray: true })
+      expect(commands.settingsSetGroup).toHaveBeenCalledWith('general', { minimizeToTray: true })
     )
 
     await toggle('Create inside the selected folder')
     await waitFor(() =>
-      expect(api.settings.setGeneralSettings).toHaveBeenCalledWith({
+      expect(commands.settingsSetGroup).toHaveBeenCalledWith('general', {
         createInSelectedFolder: false
       })
     )
 
     await toggle('Share anonymous usage metrics')
-    await waitFor(() => expect(api.telemetry.setEnabled).toHaveBeenCalledWith(false))
+    await waitFor(() => expect(commands.telemetrySetEnabled).toHaveBeenCalledWith(false))
 
     // The two persisted updater flags keep their own switches.
     await toggle('Automatically download updates')
-    await waitFor(() => expect(api.updater.setAutoDownload).toHaveBeenCalledWith(true))
-    expect(api.updater.setAutoCheck).not.toHaveBeenCalled()
+    await waitFor(() => expect(commands.updaterSetAutoDownload).toHaveBeenCalledWith(true))
+    expect(commands.updaterSetAutoCheck).not.toHaveBeenCalled()
 
     await toggle('Automatically check for updates')
-    await waitFor(() => expect(api.updater.setAutoCheck).toHaveBeenCalledWith(false))
+    await waitFor(() => expect(commands.updaterSetAutoCheck).toHaveBeenCalledWith(false))
 
     const selects = screen.getAllByRole('combobox')
     await user.click(selects[2])
     await user.click(await screen.findByRole('option', { name: 'Always' }))
     await waitFor(() =>
-      expect(api.settings.setTabSettings).toHaveBeenCalledWith({ tabCloseButton: 'always' })
+      expect(commands.settingsSetGroup).toHaveBeenCalledWith('tabs', { tabCloseButton: 'always' })
     )
 
     await user.click(screen.getByRole('button', { name: 'Restart to Install' }))
-    await waitFor(() => expect(api.updater.quitAndInstall).toHaveBeenCalled())
+    await waitFor(() => expect(commands.updaterQuitAndInstall).toHaveBeenCalled())
   })
 
   it('runs updater check/download branches and reports unsupported update checks', async () => {
@@ -250,14 +260,14 @@ describe('GeneralSettings i18n', () => {
     expect(toast.info).toHaveBeenCalledWith('Auto-updates are available in packaged releases only')
     unsupported.unmount()
 
-    api.updater.getState = vi.fn().mockResolvedValue({
+    vi.mocked(commands.updaterGetState).mockResolvedValue({
       ...updateState,
       status: 'available',
       updateSupported: true,
       currentVersion: 'v2026-05-06',
       availableVersion: 'v2026-05-06.2'
     })
-    api.updater.downloadUpdate = vi.fn().mockResolvedValue({
+    vi.mocked(commands.updaterDownloadUpdate).mockResolvedValue({
       ...updateState,
       status: 'downloading',
       updateSupported: true,
@@ -269,16 +279,16 @@ describe('GeneralSettings i18n', () => {
     const available = renderGeneral(i18n)
     await screen.findByText('Version v2026-05-06.2 available')
     await user.click(screen.getByRole('button', { name: 'Download Update' }))
-    await waitFor(() => expect(api.updater.downloadUpdate).toHaveBeenCalled())
+    await waitFor(() => expect(commands.updaterDownloadUpdate).toHaveBeenCalled())
     available.unmount()
 
-    api.updater.getState = vi.fn().mockResolvedValue({
+    vi.mocked(commands.updaterGetState).mockResolvedValue({
       ...updateState,
       status: 'idle',
       updateSupported: true,
       currentVersion: 'v2026-05-06'
     })
-    api.updater.checkForUpdates = vi.fn().mockResolvedValue({
+    vi.mocked(commands.updaterCheckForUpdates).mockResolvedValue({
       ...updateState,
       status: 'up-to-date',
       updateSupported: true,
@@ -295,7 +305,10 @@ describe('GeneralSettings i18n', () => {
 
   it('opens the incident report dialog from the diagnostic report button when telemetry is on', async () => {
     const user = userEvent.setup()
-    api.telemetry.getSettings = vi.fn().mockResolvedValue({ enabled: true })
+    vi.mocked(commands.telemetryGetSettings).mockResolvedValue({
+      enabled: true,
+      autoSendDiagnostics: false
+    })
 
     renderGeneral(i18n)
 
@@ -311,7 +324,10 @@ describe('GeneralSettings i18n', () => {
     // Path B always needs explicit per-incident consent (the preview dialog),
     // independent of the Path A telemetry ship gate — so the entry stays enabled.
     const user = userEvent.setup()
-    api.telemetry.getSettings = vi.fn().mockResolvedValue({ enabled: false })
+    vi.mocked(commands.telemetryGetSettings).mockResolvedValue({
+      enabled: false,
+      autoSendDiagnostics: false
+    })
 
     renderGeneral(i18n)
 
@@ -324,9 +340,10 @@ describe('GeneralSettings i18n', () => {
   })
 
   it('disables and unchecks automatic error reports when telemetry is off while keeping manual Send report enabled', async () => {
-    api.telemetry.getSettings = vi
-      .fn()
-      .mockResolvedValue({ enabled: false, autoSendDiagnostics: true })
+    vi.mocked(commands.telemetryGetSettings).mockResolvedValue({
+      enabled: false,
+      autoSendDiagnostics: true
+    })
 
     renderGeneral(i18n)
 

@@ -28,6 +28,7 @@ import { SyncUpgradeCard } from '@/components/sync/sync-upgrade-card'
 import { QrLinking } from '@/components/sync/qr-linking'
 import { DeviceList } from '@/components/sync/device-list'
 import { UnsentNotesList } from '@/components/settings/unsent-notes-list'
+import { settingsService } from '@/services/settings-service'
 import { syncService } from '@/services/sync-service'
 import { subscribeToEvent } from '@/services/tauri-event'
 import type { StorageBreakdownResult } from '@memry/contracts/ipc-sync-ops'
@@ -216,7 +217,7 @@ export function AccountSettings() {
   const billingLoadFailed = t('account.billing.toasts.loadFailed')
 
   useEffect(() => {
-    void window.api.settings
+    void settingsService
       .getSyncSettings()
       // Explicit !== false: blobs written by older versions have no key and
       // must read as "on" (the shipped default).
@@ -231,10 +232,15 @@ export function AccountSettings() {
   const handleAttachmentAutoDownloadChange = useCallback(
     (checked: boolean) => {
       setAttachmentAutoDownload(checked)
-      void window.api.settings.setSyncSettings({ attachmentAutoDownload: checked }).catch(() => {
-        setAttachmentAutoDownload(!checked)
-        toast.error(t('account.sync.attachmentAutoDownload.saveFailed'))
-      })
+      void settingsService
+        .setSyncSettings({ attachmentAutoDownload: checked })
+        .then((result) => {
+          if (!result.success) throw new Error(result.error)
+        })
+        .catch(() => {
+          setAttachmentAutoDownload(!checked)
+          toast.error(t('account.sync.attachmentAutoDownload.saveFailed'))
+        })
     },
     [t]
   )

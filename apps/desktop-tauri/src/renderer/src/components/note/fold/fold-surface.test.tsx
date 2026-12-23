@@ -10,15 +10,6 @@ import { FoldSurface } from './fold-surface'
 import { useNoteFold } from './use-note-fold'
 import { useEditorTarget, type EditorHandle } from '@/commands/editor-target'
 
-vi.mock('../../../../../generated/bindings', () => ({
-  commands: { foldRun: vi.fn() },
-  events: {
-    noteFoldUpdatedEvent: { listen: vi.fn(() => Promise.resolve(() => {})) },
-    // The level control's chord store (shortcut-bindings) reloads on a vault switch.
-    vaultStatusChangedEvent: { listen: vi.fn(() => Promise.resolve(() => {})) }
-  }
-}))
-
 function Host({ wordCount = 1104 }: { wordCount?: number }) {
   const fold = useNoteFold('note-1', wordCount)
   return (

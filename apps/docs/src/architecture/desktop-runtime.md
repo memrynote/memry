@@ -43,7 +43,7 @@ The renderer has no Node.js and no preload script. It reaches the app process in
 - **Raw bytes.** Commands that move bytes take a `tauri::ipc::Request` or return a `tauri::ipc::Response`. They are listed in `src-tauri/src/binary.rs` and stay out of `bindings.ts`. The renderer side is `lib/ipc-binary.ts`.
 - **Channels.** A command that streams to one caller takes a `tauri::ipc::Channel`. The editor host, the agent chat stream and the large-file scan use one.
 
-Renderer code that still calls `window.api` reaches a proxy (`lib/not-ported.ts`). It rejects a call with `NotPortedError` unless `lib/ported-api.ts` maps that function to a command. [IPC Boundary](/architecture/ipc#tauri-app) has the details.
+See [Tauri renderer calls](/architecture/ipc#tauri-app) for examples of service imports and direct command calls.
 
 ## Where the data lives
 

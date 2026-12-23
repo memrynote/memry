@@ -8,7 +8,7 @@ import type {
   InboxJobsResponse,
   InboxListResponse,
   InboxStats
-} from '@memry/rpc/inbox'
+} from '@/lib/inbox-client'
 import type {
   CapturePatternView,
   FilingHistoryResponse,

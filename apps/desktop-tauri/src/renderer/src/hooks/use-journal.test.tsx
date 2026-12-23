@@ -16,12 +16,8 @@ import {
   useYearStats,
   useDayContext
 } from './use-journal'
-import {
-  createTestQueryClient,
-  createMockJournalEntry,
-  setupHookTestEnvironment,
-  cleanupHookTestEnvironment
-} from '@tests/utils/hook-test-wrapper'
+import { createTestQueryClient, createMockJournalEntry } from '@tests/utils/hook-test-wrapper'
+import { mockJournalCommands } from '@tests/utils/journal-commands'
 
 const templates = vi.hoisted(() => ({ get: vi.fn() }))
 vi.mock('@/services/templates-service', () => ({ getTemplate: templates.get }))
@@ -30,18 +26,20 @@ vi.mock('@/services/templates-service', () => ({ getTemplate: templates.get }))
 // Test Setup
 // ============================================================================
 
+let journal: ReturnType<typeof mockJournalCommands>
+
 describe('useJournalEntry', () => {
   let queryClient: QueryClient
 
   beforeEach(() => {
     vi.useFakeTimers()
-    setupHookTestEnvironment()
+    journal = mockJournalCommands()
     queryClient = createTestQueryClient()
   })
 
   afterEach(() => {
     queryClient.clear()
-    cleanupHookTestEnvironment()
+    vi.restoreAllMocks()
     vi.clearAllMocks()
     vi.useRealTimers()
   })
@@ -58,7 +56,7 @@ describe('useJournalEntry', () => {
     it('should load journal entry for a date', async () => {
       const mockEntry = createMockJournalEntry({ date: '2026-01-03', content: 'Test entry' })
 
-      ;(window.api.journal.get as ReturnType<typeof vi.fn>).mockResolvedValue(mockEntry)
+      journal.getEntry.mockResolvedValue(mockEntry)
 
       const { result } = renderHook(() => useJournalEntry('2026-01-03'), { wrapper })
 
@@ -74,7 +72,7 @@ describe('useJournalEntry', () => {
     })
 
     it('should return null for non-existent entry', async () => {
-      ;(window.api.journal.get as ReturnType<typeof vi.fn>).mockResolvedValue(null)
+      journal.getEntry.mockResolvedValue(null)
 
       const { result } = renderHook(() => useJournalEntry('2026-01-03'), { wrapper })
 
@@ -93,8 +91,8 @@ describe('useJournalEntry', () => {
         tags: ['reflection']
       })
 
-      ;(window.api.journal.get as ReturnType<typeof vi.fn>).mockResolvedValue(null)
-      ;(window.api.settings.getJournalSettings as ReturnType<typeof vi.fn>).mockResolvedValue({
+      journal.getEntry.mockResolvedValue(null)
+      journal.getJournalSettings.mockResolvedValue({
         defaultTemplate: 'daily-reflection',
         showSchedule: true,
         showTasks: true,
@@ -113,12 +111,12 @@ describe('useJournalEntry', () => {
         createdAt: '2026-01-01T00:00:00.000Z',
         modifiedAt: '2026-01-01T00:00:00.000Z'
       })
-      ;(window.api.journal.create as ReturnType<typeof vi.fn>).mockResolvedValue(createdEntry)
+      journal.createEntry.mockResolvedValue(createdEntry)
 
       const { result } = renderHook(() => useJournalEntry('2026-01-03'), { wrapper })
 
       await waitFor(() => {
-        expect(window.api.journal.create).toHaveBeenCalledWith({
+        expect(journal.createEntry).toHaveBeenCalledWith({
           date: '2026-01-03',
           content: '# 2026-01-03\n\nSaturday\n\n2026-01-03',
           tags: ['reflection'],
@@ -132,9 +130,7 @@ describe('useJournalEntry', () => {
     })
 
     it('should handle load errors', async () => {
-      ;(window.api.journal.get as ReturnType<typeof vi.fn>).mockRejectedValue(
-        new Error('Failed to load journal')
-      )
+      journal.getEntry.mockRejectedValue(new Error('Failed to load journal'))
 
       const { result } = renderHook(() => useJournalEntry('2026-01-03'), { wrapper })
 
@@ -155,8 +151,8 @@ describe('useJournalEntry', () => {
       const mockEntry = createMockJournalEntry({ date: '2026-01-03' })
       const updatedEntry = { ...mockEntry, content: 'Updated content' }
 
-      ;(window.api.journal.get as ReturnType<typeof vi.fn>).mockResolvedValue(mockEntry)
-      ;(window.api.journal.update as ReturnType<typeof vi.fn>).mockResolvedValue(updatedEntry)
+      journal.getEntry.mockResolvedValue(mockEntry)
+      journal.updateEntry.mockResolvedValue(updatedEntry)
 
       const { result } = renderHook(() => useJournalEntry('2026-01-03'), { wrapper })
 
@@ -179,7 +175,7 @@ describe('useJournalEntry', () => {
         expect(result.current.isSaving).toBe(false)
       })
 
-      expect(window.api.journal.update).toHaveBeenCalledWith(
+      expect(journal.updateEntry).toHaveBeenCalledWith(
         expect.objectContaining({
           date: '2026-01-03',
           content: 'Updated content'
@@ -191,8 +187,8 @@ describe('useJournalEntry', () => {
       const mockEntry = createMockJournalEntry({ date: '2026-01-03' })
       const updatedEntry = { ...mockEntry, tags: ['new-tag'] }
 
-      ;(window.api.journal.get as ReturnType<typeof vi.fn>).mockResolvedValue(mockEntry)
-      ;(window.api.journal.update as ReturnType<typeof vi.fn>).mockResolvedValue(updatedEntry)
+      journal.getEntry.mockResolvedValue(mockEntry)
+      journal.updateEntry.mockResolvedValue(updatedEntry)
 
       const { result } = renderHook(() => useJournalEntry('2026-01-03'), { wrapper })
 
@@ -214,7 +210,7 @@ describe('useJournalEntry', () => {
         expect(result.current.isSaving).toBe(false)
       })
 
-      expect(window.api.journal.update).toHaveBeenCalledWith(
+      expect(journal.updateEntry).toHaveBeenCalledWith(
         expect.objectContaining({
           date: '2026-01-03',
           tags: ['new-tag']
@@ -226,8 +222,8 @@ describe('useJournalEntry', () => {
       const mockEntry = createMockJournalEntry({ date: '2026-01-03' })
       const updatedEntry = { ...mockEntry, content: 'Immediate save' }
 
-      ;(window.api.journal.get as ReturnType<typeof vi.fn>).mockResolvedValue(mockEntry)
-      ;(window.api.journal.update as ReturnType<typeof vi.fn>).mockResolvedValue(updatedEntry)
+      journal.getEntry.mockResolvedValue(mockEntry)
+      journal.updateEntry.mockResolvedValue(updatedEntry)
 
       const { result } = renderHook(() => useJournalEntry('2026-01-03'), { wrapper })
 
@@ -243,16 +239,14 @@ describe('useJournalEntry', () => {
         await result.current.saveNow()
       })
 
-      expect(window.api.journal.update).toHaveBeenCalled()
+      expect(journal.updateEntry).toHaveBeenCalled()
     })
 
     it('should handle save errors with saveError state', async () => {
       const mockEntry = createMockJournalEntry({ date: '2026-01-03' })
 
-      ;(window.api.journal.get as ReturnType<typeof vi.fn>).mockResolvedValue(mockEntry)
-      ;(window.api.journal.update as ReturnType<typeof vi.fn>).mockRejectedValue(
-        new Error('Disk full')
-      )
+      journal.getEntry.mockResolvedValue(mockEntry)
+      journal.updateEntry.mockRejectedValue(new Error('Disk full'))
 
       const { result } = renderHook(() => useJournalEntry('2026-01-03'), { wrapper })
 
@@ -279,8 +273,8 @@ describe('useJournalEntry', () => {
     it('should dismiss save error', async () => {
       const mockEntry = createMockJournalEntry({ date: '2026-01-03' })
 
-      ;(window.api.journal.get as ReturnType<typeof vi.fn>).mockResolvedValue(mockEntry)
-      ;(window.api.journal.update as ReturnType<typeof vi.fn>).mockRejectedValue(new Error('Error'))
+      journal.getEntry.mockResolvedValue(mockEntry)
+      journal.updateEntry.mockRejectedValue(new Error('Error'))
 
       const { result } = renderHook(() => useJournalEntry('2026-01-03'), { wrapper })
 
@@ -316,8 +310,8 @@ describe('useJournalEntry', () => {
     it('should delete a journal entry', async () => {
       const mockEntry = createMockJournalEntry({ date: '2026-01-03' })
 
-      ;(window.api.journal.get as ReturnType<typeof vi.fn>).mockResolvedValue(mockEntry)
-      ;(window.api.journal.delete as ReturnType<typeof vi.fn>).mockResolvedValue({ success: true })
+      journal.getEntry.mockResolvedValue(mockEntry)
+      journal.deleteEntry.mockResolvedValue({ success: true })
 
       const { result } = renderHook(() => useJournalEntry('2026-01-03'), { wrapper })
 
@@ -331,13 +325,13 @@ describe('useJournalEntry', () => {
       })
 
       expect(deleted).toEqual({ success: true })
-      expect(window.api.journal.delete).toHaveBeenCalledWith('2026-01-03')
+      expect(journal.deleteEntry).toHaveBeenCalledWith('2026-01-03', null)
     })
 
     it('should reload entry from server', async () => {
       const mockEntry = createMockJournalEntry({ date: '2026-01-03' })
 
-      ;(window.api.journal.get as ReturnType<typeof vi.fn>).mockResolvedValue(mockEntry)
+      journal.getEntry.mockResolvedValue(mockEntry)
 
       const { result } = renderHook(() => useJournalEntry('2026-01-03'), { wrapper })
 
@@ -346,9 +340,7 @@ describe('useJournalEntry', () => {
       })
 
       const getCallsForDate = () =>
-        (window.api.journal.get as ReturnType<typeof vi.fn>).mock.calls.filter(
-          ([callDate]) => callDate === '2026-01-03'
-        ).length
+        journal.getEntry.mock.calls.filter(([callDate]) => callDate === '2026-01-03').length
 
       // The load, and the read once the editor opened (#3967).
       await waitFor(() => expect(getCallsForDate()).toBe(2))
@@ -363,7 +355,7 @@ describe('useJournalEntry', () => {
     it('should force reload discarding pending changes', async () => {
       const mockEntry = createMockJournalEntry({ date: '2026-01-03' })
 
-      ;(window.api.journal.get as ReturnType<typeof vi.fn>).mockResolvedValue(mockEntry)
+      journal.getEntry.mockResolvedValue(mockEntry)
 
       const { result } = renderHook(() => useJournalEntry('2026-01-03'), { wrapper })
 
@@ -394,13 +386,13 @@ describe('useJournalHeatmap', () => {
   let queryClient: QueryClient
 
   beforeEach(() => {
-    setupHookTestEnvironment()
+    journal = mockJournalCommands()
     queryClient = createTestQueryClient()
   })
 
   afterEach(() => {
     queryClient.clear()
-    cleanupHookTestEnvironment()
+    vi.restoreAllMocks()
     vi.clearAllMocks()
   })
 
@@ -415,7 +407,7 @@ describe('useJournalHeatmap', () => {
       { date: '2026-01-03', characterCount: 40, level: 1 }
     ]
 
-    ;(window.api.journal.getHeatmap as ReturnType<typeof vi.fn>).mockResolvedValue(mockHeatmap)
+    journal.getHeatmap.mockResolvedValue(mockHeatmap)
 
     const { result } = renderHook(() => useJournalHeatmap(2026), { wrapper })
 
@@ -424,13 +416,11 @@ describe('useJournalHeatmap', () => {
     })
 
     expect(result.current.data).toEqual(mockHeatmap)
-    expect(window.api.journal.getHeatmap).toHaveBeenCalledWith(2026)
+    expect(journal.getHeatmap).toHaveBeenCalledWith(2026)
   })
 
   it('should handle heatmap load errors', async () => {
-    ;(window.api.journal.getHeatmap as ReturnType<typeof vi.fn>).mockRejectedValue(
-      new Error('Failed to load heatmap')
-    )
+    journal.getHeatmap.mockRejectedValue(new Error('Failed to load heatmap'))
 
     const { result } = renderHook(() => useJournalHeatmap(2026), { wrapper })
 
@@ -443,7 +433,7 @@ describe('useJournalHeatmap', () => {
   })
 
   it('should reload heatmap data', async () => {
-    ;(window.api.journal.getHeatmap as ReturnType<typeof vi.fn>).mockResolvedValue([])
+    journal.getHeatmap.mockResolvedValue([])
 
     const { result } = renderHook(() => useJournalHeatmap(2026), { wrapper })
 
@@ -451,13 +441,13 @@ describe('useJournalHeatmap', () => {
       expect(result.current.isLoading).toBe(false)
     })
 
-    expect(window.api.journal.getHeatmap).toHaveBeenCalledTimes(1)
+    expect(journal.getHeatmap).toHaveBeenCalledTimes(1)
 
     await act(async () => {
       await result.current.reload()
     })
 
-    expect(window.api.journal.getHeatmap).toHaveBeenCalledTimes(2)
+    expect(journal.getHeatmap).toHaveBeenCalledTimes(2)
   })
 })
 
@@ -469,13 +459,13 @@ describe('useMonthEntries', () => {
   let queryClient: QueryClient
 
   beforeEach(() => {
-    setupHookTestEnvironment()
+    journal = mockJournalCommands()
     queryClient = createTestQueryClient()
   })
 
   afterEach(() => {
     queryClient.clear()
-    cleanupHookTestEnvironment()
+    vi.restoreAllMocks()
     vi.clearAllMocks()
   })
 
@@ -503,7 +493,7 @@ describe('useMonthEntries', () => {
       }
     ]
 
-    ;(window.api.journal.getMonth as ReturnType<typeof vi.fn>).mockResolvedValue(mockEntries)
+    journal.getMonthEntries.mockResolvedValue(mockEntries)
 
     const { result } = renderHook(() => useMonthEntries(2026, 1), { wrapper })
 
@@ -512,13 +502,11 @@ describe('useMonthEntries', () => {
     })
 
     expect(result.current.data).toEqual(mockEntries)
-    expect(window.api.journal.getMonth).toHaveBeenCalledWith(2026, 1)
+    expect(journal.getMonthEntries).toHaveBeenCalledWith(2026, 1)
   })
 
   it('should handle month entries load errors', async () => {
-    ;(window.api.journal.getMonth as ReturnType<typeof vi.fn>).mockRejectedValue(
-      new Error('Failed to load month')
-    )
+    journal.getMonthEntries.mockRejectedValue(new Error('Failed to load month'))
 
     const { result } = renderHook(() => useMonthEntries(2026, 1), { wrapper })
 
@@ -538,13 +526,13 @@ describe('useYearStats', () => {
   let queryClient: QueryClient
 
   beforeEach(() => {
-    setupHookTestEnvironment()
+    journal = mockJournalCommands()
     queryClient = createTestQueryClient()
   })
 
   afterEach(() => {
     queryClient.clear()
-    cleanupHookTestEnvironment()
+    vi.restoreAllMocks()
     vi.clearAllMocks()
   })
 
@@ -572,7 +560,7 @@ describe('useYearStats', () => {
       }
     ]
 
-    ;(window.api.journal.getYearStats as ReturnType<typeof vi.fn>).mockResolvedValue(mockStats)
+    journal.getYearStats.mockResolvedValue(mockStats)
 
     const { result } = renderHook(() => useYearStats(2026), { wrapper })
 
@@ -581,7 +569,7 @@ describe('useYearStats', () => {
     })
 
     expect(result.current.data).toEqual(mockStats)
-    expect(window.api.journal.getYearStats).toHaveBeenCalledWith(2026)
+    expect(journal.getYearStats).toHaveBeenCalledWith(2026)
   })
 })
 
@@ -593,13 +581,13 @@ describe('useDayContext', () => {
   let queryClient: QueryClient
 
   beforeEach(() => {
-    setupHookTestEnvironment()
+    journal = mockJournalCommands()
     queryClient = createTestQueryClient()
   })
 
   afterEach(() => {
     queryClient.clear()
-    cleanupHookTestEnvironment()
+    vi.restoreAllMocks()
     vi.clearAllMocks()
   })
 
@@ -614,7 +602,7 @@ describe('useDayContext', () => {
       overdueCount: 2
     }
 
-    ;(window.api.journal.getDayContext as ReturnType<typeof vi.fn>).mockResolvedValue(mockContext)
+    journal.getDayContext.mockResolvedValue(mockContext)
 
     const { result } = renderHook(() => useDayContext('2026-01-03'), { wrapper })
 
@@ -625,11 +613,11 @@ describe('useDayContext', () => {
     expect(result.current.data).toEqual(mockContext)
     expect(result.current.tasks).toEqual(mockContext.tasks)
     expect(result.current.overdueCount).toBe(2)
-    expect(window.api.journal.getDayContext).toHaveBeenCalledWith('2026-01-03')
+    expect(journal.getDayContext).toHaveBeenCalledWith('2026-01-03')
   })
 
   it('should return default values when no context', async () => {
-    ;(window.api.journal.getDayContext as ReturnType<typeof vi.fn>).mockResolvedValue(null)
+    journal.getDayContext.mockResolvedValue(null)
 
     const { result } = renderHook(() => useDayContext('2026-01-03'), { wrapper })
 

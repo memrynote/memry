@@ -3,6 +3,7 @@
 // range the page fetches. The grid has to stay mounted while that range loads: a remount lands
 // on the start of the anchor's week, so the scroll the user just made jumps back (on Thursday
 // 2026-12-10 the e2e `calendar-overlap` week case measured its two chips across that jump).
+import { commands } from '../../../../generated/bindings'
 import { DndContext } from '@dnd-kit/core'
 import { act, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -80,11 +81,15 @@ describe('CalendarPage week view across a week boundary', () => {
     async ({ today, weekStartDay, weekStart }) => {
       vi.useFakeTimers({ toFake: ['Date'] })
       vi.setSystemTime(new Date(`${today}T00:30:00`))
-      vi.mocked(window.api.settings.getCalendarSettings).mockResolvedValue({
-        dayCellClickBehavior: 'journal',
-        calendarPageClickOverride: 'calendar',
-        weekStartDay
-      } as Awaited<ReturnType<typeof window.api.settings.getCalendarSettings>>)
+      vi.mocked(commands.settingsGetGroup).mockImplementation(async (group) =>
+        group === 'calendar'
+          ? {
+              dayCellClickBehavior: 'journal',
+              calendarPageClickOverride: 'calendar',
+              weekStartDay
+            }
+          : null
+      )
 
       renderWithProviders(
         <DndContext sensors={[]}>

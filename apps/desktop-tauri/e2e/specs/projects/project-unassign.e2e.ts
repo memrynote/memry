@@ -1,6 +1,4 @@
 // Unassigning from a project, ported from Electron's `project-unassign.e2e.ts` (Step 21, #3538).
-// Electron's `window.api.tasks.*` and `notes.*` calls are the `tasks_project_*` and `notes_*`
-// commands.
 //
 // Issue #1941: a file assigned to a project could not be unassigned without deleting the project
 // or the file.
@@ -20,7 +18,7 @@ import { basename, extname, join } from 'node:path'
 
 import { PNG_BYTES } from '../../harness/attachments'
 import { invokeTest } from '../../harness/invoke-test'
-import { createNote, getNote, vaultOpen } from '../../harness/notes'
+import { createNote, getNote, newNote, vaultOpen } from '../../harness/notes'
 import type { Page } from '../../harness/pw-compat/page'
 import { test, expect } from '../../harness/test'
 import { invoke, vaultStatus } from '../../harness/vault-commands'
@@ -135,11 +133,9 @@ test.describe('Unassigning from a project', () => {
 
   test('a file leaves both a user project and Inbox from its project chips', async ({
     app,
-    page
+    page,
+    testVaultPath
   }) => {
-    // Missing: `notes_list` lists no imported image, since a filed PDF or image gets no row until
-    // #4209, so the file never gets an id to link.
-    test.skip(true, 'notes_list has no row for an imported image file (#4209)')
     await ready(page)
 
     const projectName = uniqueLabel('Unassign File Project')
@@ -161,24 +157,18 @@ test.describe('Unassigning from a project', () => {
       })
       expect(imported.success).toBe(true)
 
-      const findFileId = async (): Promise<string | null> => {
-        const list = await invoke<{ notes: { id: string; title: string }[] }>(page, 'notes_list', {
-          options: { limit: 200 }
-        })
-        return list.notes.find((note) => note.title === fileTitle)?.id ?? null
-      }
-
-      // The import writes the file; the indexer gives it an id a moment later.
-      await expect.poll(findFileId, { timeout: 20_000 }).not.toBeNull()
-      const fileId = await findFileId()
-      expect(fileId).toBeTruthy()
-
-      await linkToBoth(page, 'file', fileId!, [projectId, inboxId])
+      const file = await newNote(
+        page,
+        [],
+        (note) => note.fileType === 'image' && note.title === fileTitle
+      )
+      const fileId = file.id
+      await linkToBoth(page, 'file', fileId, [projectId, inboxId])
 
       await expect.poll(() => linkedItemIds(page, projectId)).toContain(fileId)
       await expect.poll(() => linkedItemIds(page, inboxId)).toContain(fileId)
 
-      await openFileTab(page, fileId!, fileTitle)
+      await openFileTab(page, fileId, fileTitle)
 
       for (const name of [projectName, inboxName]) {
         const remove = page.getByRole('button', { name: `Remove from ${name}`, exact: true })
@@ -191,10 +181,12 @@ test.describe('Unassigning from a project', () => {
       await expect.poll(() => linkedItemIds(page, inboxId)).not.toContain(fileId)
 
       await page.reload()
-      await page.waitForLoadState('domcontentloaded')
+      await vaultOpen(page)
 
       await expect.poll(() => linkedItemIds(page, projectId)).not.toContain(fileId)
       await expect.poll(() => linkedItemIds(page, inboxId)).not.toContain(fileId)
+      await expect(page.getByRole('heading', { name: fileTitle })).toBeVisible()
+      expect(readFileSync(join(testVaultPath, file.path)).equals(PNG_BYTES)).toBe(true)
     } finally {
       rmSync(importDir, { recursive: true, force: true })
     }

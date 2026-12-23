@@ -1,3 +1,4 @@
+import { settingsService } from '@/services/settings-service'
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { screen, waitFor, within } from '@testing-library/react'
 import { I18nextProvider } from 'react-i18next'
@@ -125,17 +126,11 @@ describe('provider-aware Settings → Calendar shell (#1395)', () => {
       currentDefaultId: null
     })
     mocks.setDefaultProviderCalendar.mockResolvedValue({ success: true })
-    window.api = {
-      ...window.api,
-      settings: {
-        ...window.api.settings,
-        getCalendarProviderSettings: vi.fn(async () => ({
-          agentReadEventsConsent: null,
-          pushEventsToProvider: true
-        })),
-        setCalendarProviderSettings: vi.fn(async () => ({ success: true }))
-      }
-    }
+    vi.spyOn(settingsService, 'getCalendarProviderSettings').mockResolvedValue({
+      agentReadEventsConsent: null,
+      pushEventsToProvider: true
+    })
+    vi.spyOn(settingsService, 'setCalendarProviderSettings').mockResolvedValue({ success: true })
   })
 
   it('renders one section per provider main offers, Google and ICS with their own components', async () => {
@@ -383,14 +378,10 @@ describe('Settings → Calendar → Add calendar', () => {
       primary: null,
       currentDefaultId: null
     })
-    window.api = {
-      ...window.api,
-      settings: {
-        ...window.api.settings,
-        getCalendarProviderSettings: vi.fn(async () => ({ agentReadEventsConsent: null })),
-        setCalendarProviderSettings: vi.fn(async () => ({ success: true }))
-      }
-    }
+    vi.spyOn(settingsService, 'getCalendarProviderSettings').mockResolvedValue({
+      agentReadEventsConsent: null
+    })
+    vi.spyOn(settingsService, 'setCalendarProviderSettings').mockResolvedValue({ success: true })
   })
 
   it('opens a disconnected provider on its connect form', async () => {
@@ -489,14 +480,10 @@ describe('Settings → Calendar → This Mac (#2374)', () => {
     mocks.getProviderStatus.mockResolvedValue(macStatus(false))
     mocks.listSources.mockResolvedValue({ sources: [] })
     mocks.openOsCalendarSettings.mockResolvedValue({ success: true })
-    window.api = {
-      ...window.api,
-      settings: {
-        ...window.api.settings,
-        getCalendarProviderSettings: vi.fn(async () => ({ agentReadEventsConsent: null })),
-        setCalendarProviderSettings: vi.fn(async () => ({ success: true }))
-      }
-    }
+    vi.spyOn(settingsService, 'getCalendarProviderSettings').mockResolvedValue({
+      agentReadEventsConsent: null
+    })
+    vi.spyOn(settingsService, 'setCalendarProviderSettings').mockResolvedValue({ success: true })
   })
 
   it('has no entry when main does not list it (Windows, Linux)', async () => {

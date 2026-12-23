@@ -3,8 +3,7 @@
 // "Edit this event in memrynote?"; confirming copies it into the vault as a linked Memry event,
 // archives the mirror and opens the edit popover on the copy. `e2e_seed_calendar_projection`
 // seeds today with the imported event (and the task, reminder and snooze the projection merges).
-// Electron set the "don't ask again" flag through `window.api.settings.setCalendarGoogleSettings`;
-// here it is the `settings_set_group` command of the `calendar.google` group that call reaches.
+// The "don’t ask again" flag belongs to the `calendar.google` settings group.
 import type { Page } from '../../harness/pw-compat/page'
 import { waitForAppReady } from '../../harness/app-helpers'
 import { TEST_TIMEOUT_MS } from '../../harness/budgets'

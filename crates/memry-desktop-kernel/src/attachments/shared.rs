@@ -27,7 +27,7 @@ use crate::vault::layout::ATTACHMENTS_DIR;
 
 const SCOPE: &str = "attachments";
 
-/// One stored attachment anywhere in the vault: `VaultAttachmentEntry` of `@memry/rpc/notes`.
+/// A stored attachment and its owning note, which may no longer exist.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct VaultAttachmentEntry {

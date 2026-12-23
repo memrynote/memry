@@ -12,7 +12,7 @@ import type {
   InboxItemListItem,
   InboxStats,
   InboxSuggestionsResponse
-} from '@memry/rpc/inbox'
+} from '@/lib/inbox-client'
 import {
   inboxService,
   onInboxCaptured,

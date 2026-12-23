@@ -1,3 +1,4 @@
+import { commands } from '../../../../generated/bindings'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, renderHook } from '@testing-library/react'
 import type { StickyDraft } from '@memry/contracts/sticky-api'
@@ -59,10 +60,9 @@ async function renderDraft(
   drafts: StickyDraft[] = []
 ) {
   sticky = stickyApi(session, drafts)
-  window.api.settings = {
-    ...window.api.settings,
-    getStickySettings: vi.fn().mockResolvedValue(STICKY_SETTINGS_DEFAULTS)
-  }
+  vi.mocked(commands.settingsGetGroup).mockImplementation(async (group) =>
+    group === 'sticky' ? { ...STICKY_SETTINGS_DEFAULTS } : null
+  )
   const hook = renderHook(() => useStickyDraft())
   await settle()
   expect(hook.result.current.ready).toBe(true)

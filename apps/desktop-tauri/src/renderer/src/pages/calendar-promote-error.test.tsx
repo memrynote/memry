@@ -1,3 +1,4 @@
+import { commands } from '../../../generated/bindings'
 import { DndContext } from '@dnd-kit/core'
 import { toast } from 'sonner'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -81,12 +82,19 @@ const googleMeeting: CalendarProjectionItem = {
 }
 
 function googleSettings(promoteConfirmDismissed: boolean): void {
-  vi.mocked(window.api.settings.getCalendarGoogleSettings).mockResolvedValue({
-    defaultTargetCalendarId: null,
-    onboardingCompleted: true,
-    promoteConfirmDismissed,
-    agentReadEventsConsent: true
-  } as Awaited<ReturnType<typeof window.api.settings.getCalendarGoogleSettings>>)
+  const getGroup = vi.mocked(commands.settingsGetGroup)
+  const defaultGet = getGroup.getMockImplementation()
+  if (!defaultGet) throw new Error('Missing settings group mock')
+  getGroup.mockImplementation(async (group) =>
+    group === 'calendar.google'
+      ? {
+          defaultTargetCalendarId: null,
+          onboardingCompleted: true,
+          promoteConfirmDismissed,
+          agentReadEventsConsent: true
+        }
+      : defaultGet(group)
+  )
 }
 
 async function clickMeeting(): Promise<void> {

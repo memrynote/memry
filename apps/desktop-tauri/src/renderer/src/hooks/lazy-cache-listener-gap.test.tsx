@@ -100,9 +100,6 @@ vi.mock('@tauri-apps/api/core', () => ({
   Channel: vi.fn()
 }))
 
-// The canvas list still reads through `window.api` (not ported yet).
-const windowApi = window.api as unknown as Record<string, Record<string, unknown>>
-
 const noteView = (title: string, id = 'n1') => ({
   id,
   path: `notes/${title}.md`,
@@ -436,7 +433,7 @@ describe('a change made before an on-demand cache listens', () => {
 
   it('a link that stopped being broken while the editor opened is repainted', async () => {
     tauri.answers.notes_resolve_titles = { Target: null }
-    windowApi.canvas = { list: vi.fn(async () => ({ canvases: [] })) }
+    tauri.answers.canvas_list = { canvases: [] }
     const { view, editor } = editorWithLink('Target')
     renderHook(() => useWikiLinkBroken(editor), { wrapper })
     await waitFor(() => expect(brokenTargetsOf(view.state)).toEqual(['Target']))
@@ -449,7 +446,7 @@ describe('a change made before an on-demand cache listens', () => {
   })
 
   it('link suggestions list a note made after the list they cached was read', async () => {
-    windowApi.canvas = { list: vi.fn(async () => ({ canvases: [] })) }
+    tauri.answers.canvas_list = { canvases: [] }
     const row = (id: string, title: string) => ({
       id,
       path: `notes/${title}.md`,

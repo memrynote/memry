@@ -25,6 +25,7 @@ import {
   persistAgentModelPreference,
   readAgentModelPreference
 } from '@/agent-chat/agent-model-preference'
+import { settingsService } from '@/services/settings-service'
 import { invokeWhenAgentReady } from '@/agent-chat/agent-runtime-ready'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Input } from '@/components/ui/input'
@@ -184,11 +185,11 @@ export function AgentProvidersSection({
   }, [])
 
   useEffect(() => {
-    if (defaultAgent !== undefined || typeof window.api?.settings?.getAISettings !== 'function') {
+    if (defaultAgent !== undefined) {
       return undefined
     }
     let cancelled = false
-    void window.api.settings
+    void settingsService
       .getAISettings()
       .then((ai) => {
         if (!cancelled && ai?.summarizeAgent) {
@@ -283,14 +284,10 @@ export function AgentProvidersSection({
   const changeDefaultAgent = useCallback(
     async (next: FoldAgentChoice) => {
       try {
-        if (typeof window.api?.settings?.setAISettings === 'function') {
-          const result = await window.api.settings.setAISettings({ summarizeAgent: next })
-          if (!result.success) {
-            toast.error(
-              extractErrorMessage(result.error, t('agentProviders.defaultAgent.saveError'))
-            )
-            return
-          }
+        const result = await settingsService.setAISettings({ summarizeAgent: next })
+        if (!result.success) {
+          toast.error(extractErrorMessage(result.error, t('agentProviders.defaultAgent.saveError')))
+          return
         }
         setStandaloneDefaultAgent(next)
         onDefaultAgentSaved?.(next)

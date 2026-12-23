@@ -13,6 +13,7 @@
 
 import { useSyncExternalStore } from 'react'
 import type { FolderNoteShortcut, ShortcutBinding } from '@memry/contracts/settings-schemas'
+import { onSettingsChanged, settingsService } from '@/services/settings-service'
 import { onVaultStatusChanged } from '@/services/vault-service'
 import { SHORTCUT_ENTRIES, type ShortcutId } from './shortcut-catalog'
 
@@ -45,15 +46,11 @@ function start(): void {
   if (started) return
   started = true
 
-  const api = typeof window !== 'undefined' ? window.api : undefined
-  if (!api) return
-
-  const getKeyboardSettings = api.settings?.getKeyboardSettings
   let latestLoad = 0
   const load = (): void => {
-    if (typeof getKeyboardSettings !== 'function') return
     const request = ++latestLoad
-    void Promise.resolve(getKeyboardSettings.call(api.settings))
+    void settingsService
+      .getKeyboardSettings()
       .then((settings) => {
         // A slower read from the vault we just left must not win.
         if (request !== latestLoad) return
@@ -76,7 +73,7 @@ function start(): void {
     load()
   })
 
-  api.onSettingsChanged?.((event) => {
+  onSettingsChanged((event) => {
     if (event.key !== 'keyboard') return
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- settings-changed event value is untyped IPC payload for the keyboard group; fields are defaulted below
     const value = event.value as

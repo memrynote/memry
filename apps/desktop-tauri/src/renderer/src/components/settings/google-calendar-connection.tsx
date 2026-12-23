@@ -10,6 +10,7 @@ import {
   retryGoogleCalendarSourceSync,
   updateGoogleCalendarSourceSelection
 } from '@/services/calendar-service'
+import { settingsService } from '@/services/settings-service'
 import type { CalendarProviderStatus } from '@/services/calendar-service'
 import { GoogleCalendarSourcePicker } from './google-calendar-source-picker'
 import {
@@ -82,7 +83,7 @@ export function GoogleCalendarConnection(): React.JSX.Element {
 
   const { data: googleSettingsData, isLoading: googleSettingsIsLoading } = useQuery({
     queryKey: GOOGLE_SETTINGS_QUERY_KEY,
-    queryFn: () => window.api.settings.getCalendarGoogleSettings()
+    queryFn: () => settingsService.getCalendarGoogleSettings()
   })
 
   const connectMutation = useMutation({
@@ -97,7 +98,7 @@ export function GoogleCalendarConnection(): React.JSX.Element {
       await invalidateGoogleCalendarQueries(queryClient)
       // Surface onboarding the first time the user connects so they pick
       // their default target before anything lands in "memrynote" by accident.
-      const settings = await window.api.settings.getCalendarGoogleSettings()
+      const settings = await settingsService.getCalendarGoogleSettings()
       if (!settings.onboardingCompleted) {
         setShowOnboarding(true)
       }
@@ -153,7 +154,7 @@ export function GoogleCalendarConnection(): React.JSX.Element {
 
   const pushSettingMutation = useMutation({
     mutationFn: async (pushEventsToGoogle: boolean) => {
-      const result = await window.api.settings.setCalendarGoogleSettings({ pushEventsToGoogle })
+      const result = await settingsService.setCalendarGoogleSettings({ pushEventsToGoogle })
       if (!result.success) {
         throw new Error(result.error ?? t('calendar.google.pushToGoogle.error'))
       }
@@ -166,7 +167,7 @@ export function GoogleCalendarConnection(): React.JSX.Element {
 
   const agentAccessMutation = useMutation({
     mutationFn: async (agentReadEventsConsent: boolean) => {
-      const result = await window.api.settings.setCalendarGoogleSettings({
+      const result = await settingsService.setCalendarGoogleSettings({
         agentReadEventsConsent
       })
       if (!result.success) {
@@ -187,7 +188,7 @@ export function GoogleCalendarConnection(): React.JSX.Element {
     if (!statusData?.connected) return undefined
     if (onboardingPromptShownRef.current) return undefined
     let cancelled = false
-    void window.api.settings
+    void settingsService
       .getCalendarGoogleSettings()
       .then((settings) => {
         if (cancelled) return

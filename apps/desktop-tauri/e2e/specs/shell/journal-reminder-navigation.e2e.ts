@@ -6,9 +6,7 @@
 // The vault file is the assertion on purpose: it is the app's own answer about which entry was
 // open, rather than a rendered date string that could be right for the wrong reason.
 //
-// Ported from Electron's `journal-reminder-navigation.e2e.ts`: `window.api.reminders.*` is
-// `reminder_create` / `reminder_list`, and the main process's `reminder:clicked` send is the
-// `reminder-clicked-event` the Rust notification click emits, delivered over `e2e_emit`.
+// `e2e_emit` delivers the `reminder-clicked-event` emitted by a native notification click.
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 

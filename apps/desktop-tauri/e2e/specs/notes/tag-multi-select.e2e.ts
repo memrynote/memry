@@ -7,6 +7,7 @@ import type { Page } from '../../harness/pw-compat/page'
 import { restart } from '../../harness/tauri-lifecycle'
 import { ACTIVE_TAB, expandTagsSection, seedNote, unique, vaultOpen } from '../../harness/tags'
 import { test, expect } from '../../harness/test'
+import { invoke } from '../../harness/vault-commands'
 
 const rows = (page: Page) => page.getByRole('table').locator('tbody tr')
 
@@ -75,10 +76,16 @@ test('a saved multi-tag search reopens the same AND filter after a restart', asy
   // The menu shows the optimistic list; the quit must not race the write behind it.
   await expect
     .poll(
-      () =>
-        page.evaluate(async () =>
-          (await window.api.settings.getTagSearches()).map((search) => search.name)
-        ),
+      async () => {
+        const stored = await invoke<{ searches: { name: string }[] } | null>(
+          page,
+          'settings_get_local',
+          {
+            key: 'tagSearches'
+          }
+        )
+        return stored?.searches.map((search) => search.name) ?? []
+      },
       { timeout: 10_000 }
     )
     .toContain(searchName)

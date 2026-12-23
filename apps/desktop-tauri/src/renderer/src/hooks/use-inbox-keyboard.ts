@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react'
-import type { InboxItemListItem } from '@memry/rpc/inbox'
+import type { InboxItemListItem } from '@/lib/inbox-client'
 import { toast } from 'sonner'
 import { isInputFocused } from '@/hooks/use-keyboard-shortcuts'
 import { getI18n } from 'react-i18next'

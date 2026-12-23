@@ -1,6 +1,6 @@
+import { commands } from '../../../../generated/bindings'
 import { act, renderHook } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { getMockApi } from '@tests/utils/render'
 import type { NoteListItem } from '@/hooks/use-notes-query'
 import type { TreeStructure } from '@/lib/virtualized-tree-utils'
 import { useTreeDragDrop } from './use-tree-drag-drop'
@@ -67,19 +67,7 @@ function setup(selectedIds: string[] = []) {
 describe('useTreeDragDrop', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    const api = getMockApi() as {
-      notes: {
-        renameFolder: ReturnType<typeof vi.fn>
-        reorder: ReturnType<typeof vi.fn>
-        getAllPositions: ReturnType<typeof vi.fn>
-      }
-    }
-    api.notes.renameFolder.mockResolvedValue({ success: true })
-    api.notes.reorder.mockResolvedValue({ success: true })
-    api.notes.getAllPositions.mockResolvedValue({
-      success: true,
-      positions: { 'A/B.md': 0, 'A/A.md': 1 }
-    })
+    vi.mocked(commands.notesGetAllPositions).mockResolvedValue({ 'A/B.md': 0, 'A/A.md': 1 })
   })
 
   it('moves a note into the target folder and skips no-op same-folder moves', async () => {
@@ -107,11 +95,6 @@ describe('useTreeDragDrop', () => {
   })
 
   it('reorders notes inside the same folder and refreshes note positions', async () => {
-    const api = getMockApi() as {
-      notes: {
-        reorder: ReturnType<typeof vi.fn>
-      }
-    }
     const { result, setNotePositions, moveNoteMutateAsync } = setup()
 
     await act(async () => {
@@ -122,18 +105,12 @@ describe('useTreeDragDrop', () => {
       })
     })
 
-    expect(api.notes.reorder).toHaveBeenCalledWith('A', ['A/B.md', 'A/A.md'])
+    expect(commands.notesReorder).toHaveBeenCalledWith('A', ['A/B.md', 'A/A.md'])
     expect(setNotePositions).toHaveBeenCalledWith({ 'A/B.md': 0, 'A/A.md': 1 })
     expect(moveNoteMutateAsync).not.toHaveBeenCalled()
   })
 
   it('reorders sibling folders and prevents moving a folder into its descendant', async () => {
-    const api = getMockApi() as {
-      notes: {
-        renameFolder: ReturnType<typeof vi.fn>
-        reorder: ReturnType<typeof vi.fn>
-      }
-    }
     const { result } = setup()
 
     await act(async () => {
@@ -144,7 +121,7 @@ describe('useTreeDragDrop', () => {
       })
     })
 
-    expect(api.notes.reorder).toHaveBeenCalledWith('', ['B', 'A'])
+    expect(commands.notesReorder).toHaveBeenCalledWith('', ['B', 'A'])
 
     await act(async () => {
       await result.current.handleMove({
@@ -154,7 +131,7 @@ describe('useTreeDragDrop', () => {
       })
     })
 
-    expect(api.notes.renameFolder).not.toHaveBeenCalled()
+    expect(commands.notesRenameFolder).not.toHaveBeenCalled()
   })
 
   it('moves multiple selected items and clears the selection after the batch', async () => {

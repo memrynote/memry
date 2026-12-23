@@ -1,5 +1,4 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
-import { tasksRpc } from '@memry/rpc/tasks'
 import {
   deleteTaskKeepingSubtasks,
   tasksService,
@@ -161,20 +160,61 @@ describe('tasks-service', () => {
     expect(commands.tasksDelete).toHaveBeenCalledTimes(1)
   })
 
-  it('serves every tasks client name with no window.api present', async () => {
-    const windowWithApi = window as Window & { api?: unknown }
-    const api = windowWithApi.api
-    windowWithApi.api = undefined
-    try {
-      commands.tasksCreate.mockResolvedValue({ success: true, task: view })
-      await expect(tasksService.create({ projectId: 'inbox', title: 'Write' })).resolves.toEqual({
-        success: true,
-        task: view
-      })
-      expect(Object.keys(tasksService).toSorted()).toEqual(Object.keys(tasksRpc.methods).toSorted())
-    } finally {
-      windowWithApi.api = api
-    }
+  it('exposes the complete tasks client without a preload bridge', async () => {
+    commands.tasksCreate.mockResolvedValue({ success: true, task: view })
+    await expect(tasksService.create({ projectId: 'inbox', title: 'Write' })).resolves.toEqual({
+      success: true,
+      task: view
+    })
+    expect(Object.keys(tasksService).toSorted()).toEqual([
+      'archive',
+      'archiveProject',
+      'bulkArchive',
+      'bulkComplete',
+      'bulkDelete',
+      'bulkMove',
+      'captureUrlToProject',
+      'complete',
+      'convertToSubtask',
+      'convertToTask',
+      'create',
+      'createProject',
+      'createStatus',
+      'delete',
+      'deleteProject',
+      'deleteStatus',
+      'duplicate',
+      'get',
+      'getActivity',
+      'getLinkedTasks',
+      'getOverdue',
+      'getProject',
+      'getStats',
+      'getSubtasks',
+      'getTags',
+      'getToday',
+      'getUpcoming',
+      'importFilesToProject',
+      'linkProjectItem',
+      'list',
+      'listForItem',
+      'listProjectContents',
+      'listProjectLinks',
+      'listProjects',
+      'listStatuses',
+      'move',
+      'reorder',
+      'reorderProjects',
+      'reorderStatuses',
+      'setProjectHomeNote',
+      'setProjectLinkPinned',
+      'unarchive',
+      'uncomplete',
+      'unlinkProjectItem',
+      'update',
+      'updateProject',
+      'updateStatus'
+    ])
   })
 
   it('names the next occurrence of a repeating completion by id and due date', async () => {
@@ -203,7 +243,10 @@ describe('tasks-service', () => {
     await tasksService.updateStatus('s1', { name: 'Doing' })
     await tasksService.listForItem('note', 'n1')
 
-    expect(commands.tasksReorder).toHaveBeenCalledWith({ taskIds: ['t1', 't2'], positions: [0, 1] })
+    expect(commands.tasksReorder).toHaveBeenCalledWith({
+      taskIds: ['t1', 't2'],
+      positions: [0, 1]
+    })
     expect(commands.tasksConvertToSubtask).toHaveBeenCalledWith({ taskId: 't1', parentId: 'p1' })
     expect(commands.tasksBulkMove).toHaveBeenCalledWith({ ids: ['t1', 't2'], projectId: 'proj-2' })
     expect(commands.tasksStatusUpdate).toHaveBeenCalledWith({ id: 's1', name: 'Doing' })

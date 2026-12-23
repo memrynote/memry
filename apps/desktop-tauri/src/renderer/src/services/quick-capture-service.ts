@@ -10,8 +10,7 @@ function report(command: string): (error: unknown) => void {
 }
 
 /**
- * The quick capture window's shell calls over their Rust commands, under the names Electron's
- * `window.api.quickCapture` gave them.
+ * The quick capture window's shell calls over their Rust commands.
  */
 export const quickCaptureService = {
   /** Closes the quick capture window: `window_close` acts on the calling window. */

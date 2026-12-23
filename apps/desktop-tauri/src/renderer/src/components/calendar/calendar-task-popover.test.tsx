@@ -1,3 +1,4 @@
+import { commands } from '../../../../generated/bindings'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -77,10 +78,9 @@ vi.mock('sonner', () => ({ toast: toastMock }))
 
 import { CalendarTaskPopover } from './calendar-task-popover'
 
-const completeMock = vi.fn().mockResolvedValue({ success: true, task: null })
-const uncompleteMock = vi.fn().mockResolvedValue({ success: true, task: null })
-const updateMock = vi.fn().mockResolvedValue({ success: true, task: null })
-const noteGetMock = vi.fn().mockResolvedValue(null)
+const completeMock = vi.mocked(commands.tasksComplete)
+const uncompleteMock = vi.mocked(commands.tasksUncomplete)
+const updateMock = vi.mocked(commands.tasksUpdate)
 
 const baseAnchor = { x: 100, y: 100, width: 80, height: 22 }
 
@@ -88,26 +88,13 @@ describe('CalendarTaskPopover', () => {
   beforeEach(() => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     vi.setSystemTime(new Date('2026-04-29T10:00:00'))
-    Object.defineProperty(window, 'api', {
-      value: {
-        tasks: {
-          complete: completeMock,
-          uncomplete: uncompleteMock,
-          update: updateMock
-        },
-        notes: { get: noteGetMock },
-        onSettingsChanged: () => () => {}
-      },
-      writable: true
-    })
+    completeMock.mockResolvedValue({ success: true, task: null, nextOccurrence: null })
+    uncompleteMock.mockResolvedValue({ success: true, task: null })
+    updateMock.mockResolvedValue({ success: true, task: null })
   })
 
   afterEach(() => {
     vi.useRealTimers()
-    completeMock.mockClear()
-    uncompleteMock.mockClear()
-    updateMock.mockClear()
-    noteGetMock.mockClear()
     openTabMock.mockClear()
     openSidebarItemMock.mockClear()
     mockTask.sourceNoteId = null
@@ -259,7 +246,26 @@ describe('CalendarTaskPopover', () => {
   it('opens source notes and ignores missing task data', async () => {
     const onDismiss = vi.fn()
     mockTask.sourceNoteId = 'note-1'
-    noteGetMock.mockResolvedValueOnce({ id: 'note-1', title: 'Source note', path: '/source.md' })
+    vi.mocked(commands.notesGet).mockResolvedValueOnce({
+      created: 0,
+      modified: 0,
+      tags: [],
+      headerTags: [],
+      aliases: [],
+      frontmatter: {},
+      emoji: null,
+      iconColor: null,
+      localOnly: false,
+      wordCount: 0,
+      properties: {},
+      sizeClass: 'note',
+      largeFile: null,
+      contentOmitted: false,
+      content: '',
+      id: 'note-1',
+      title: 'Source note',
+      path: '/source.md'
+    })
 
     const { rerender } = render(
       <CalendarTaskPopover taskId="t1" anchorRect={baseAnchor} onDismiss={onDismiss} />
@@ -322,7 +328,7 @@ describe('CalendarTaskPopover', () => {
     })
 
     it('shows a failed due change instead of swallowing it', async () => {
-      updateMock.mockResolvedValueOnce({ success: false, error: 'Task is locked' })
+      updateMock.mockResolvedValueOnce({ success: false, task: null, error: 'Task is locked' })
       render(<CalendarTaskPopover taskId="t1" anchorRect={baseAnchor} onDismiss={vi.fn()} />)
 
       fireEvent.change(await openPicker(/change due date and time/i), {

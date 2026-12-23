@@ -3,16 +3,10 @@
     "src/renderer/src/env.d.ts",
     "src/renderer/src/**/*",
     "src/renderer/src/**/*.tsx",
-    "src/preload/*.d.ts",
     "e2e/fixtures/record.tsx",
     "src/generated/**/*",
     "../../packages/contracts/src/**/*",
-    "../../packages/domain-inbox/src/**/*",
     "../../packages/domain-tasks/src/**/*",
-    "../../packages/domain-notes/src/journal/**/*",
-    "../../packages/db-schema/src/**/*",
-    "../../packages/storage-data/src/**/*",
-    "../../packages/rpc/src/**/*",
     "../../packages/shared/src/**/*"
   ],
   "exclude": [
@@ -55,38 +49,11 @@
       "@memry/contracts/*": [
         "../../packages/contracts/src/*"
       ],
-      "@memry/domain-inbox": [
-        "../../packages/domain-inbox/src/index.ts"
-      ],
-      "@memry/domain-inbox/*": [
-        "../../packages/domain-inbox/src/*"
-      ],
       "@memry/domain-tasks": [
         "../../packages/domain-tasks/src/index.ts"
       ],
       "@memry/domain-tasks/*": [
         "../../packages/domain-tasks/src/*"
-      ],
-      "@memry/domain-notes/journal": [
-        "../../packages/domain-notes/src/journal/index.ts"
-      ],
-      "@memry/db-schema": [
-        "../../packages/db-schema/src/index.ts"
-      ],
-      "@memry/db-schema/*": [
-        "../../packages/db-schema/src/*"
-      ],
-      "@memry/storage-data": [
-        "../../packages/storage-data/src/index.ts"
-      ],
-      "@memry/storage-data/*": [
-        "../../packages/storage-data/src/*"
-      ],
-      "@memry/rpc": [
-        "../../packages/rpc/src/index.ts"
-      ],
-      "@memry/rpc/*": [
-        "../../packages/rpc/src/*"
       ],
       "@memry/shared": [
         "../../packages/shared/src/index.ts"
@@ -102,12 +69,6 @@
       ],
       "@tests/*": [
         "./tests/*"
-      ],
-      "@memry/storage-vault": [
-        "../../packages/storage-vault/src/index.ts"
-      ],
-      "@memry/storage-vault/*": [
-        "../../packages/storage-vault/src/*"
       ]
     }
   }

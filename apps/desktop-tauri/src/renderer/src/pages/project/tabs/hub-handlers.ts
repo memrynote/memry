@@ -1,4 +1,4 @@
-import type { ProjectLinkedEvent } from '@memry/rpc/tasks'
+import type { ProjectLinkedEvent } from '@memry/contracts/tasks-api'
 import type { Priority } from '@/data/task-model'
 import type { ProjectTabKey } from '../use-project-hub'
 

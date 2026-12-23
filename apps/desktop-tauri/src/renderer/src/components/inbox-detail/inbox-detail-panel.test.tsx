@@ -1,3 +1,4 @@
+import { commands } from '../../../../generated/bindings'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -221,12 +222,6 @@ describe('InboxDetailPanel', () => {
         suggestedTags: ['suggested']
       }
     ]
-    ;(window as any).api = {
-      inbox: {
-        getSuggestions: vi.fn().mockResolvedValue({ suggestions: [] }),
-        trackSuggestion: vi.fn().mockResolvedValue(undefined)
-      }
-    }
   })
 
   it('shows the type selector for text items but hides it for note-only ones', () => {
@@ -254,7 +249,7 @@ describe('InboxDetailPanel', () => {
     await user.click(screen.getByRole('button', { name: 'link note' }))
     await user.click(screen.getByRole('button', { name: /file/ }))
 
-    expect((window as any).api.inbox.trackSuggestion).toHaveBeenCalledWith({
+    expect(commands.inboxTrackSuggestion).toHaveBeenCalledWith({
       itemId: 'inbox-1',
       itemType: 'note',
       suggestedTo: 'Projects/memrynote',
@@ -412,7 +407,7 @@ describe('InboxDetailPanel', () => {
   it('handles focused-input escape, reminder archive, and suggestion fetch failures', async () => {
     const user = userEvent.setup()
     isInputFocusedMock.mockReturnValue(true)
-    ;(window as any).api.inbox.getSuggestions.mockRejectedValueOnce(new Error('offline'))
+    vi.mocked(commands.inboxGetSuggestions).mockRejectedValueOnce(new Error('offline'))
 
     const props = renderPanel({
       item: {
@@ -430,7 +425,7 @@ describe('InboxDetailPanel', () => {
     await user.click(screen.getByRole('button', { name: /archive/ }))
     expect(props.onArchive).toHaveBeenCalledWith('reminder-1')
 
-    await waitFor(() => expect((window as any).api.inbox.getSuggestions).toHaveBeenCalled())
+    await waitFor(() => expect(vi.mocked(commands.inboxGetSuggestions)).toHaveBeenCalled())
   })
 
   it('resizes content, clears resize state, and resets manual height on item changes', () => {

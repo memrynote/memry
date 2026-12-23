@@ -1,7 +1,11 @@
 import type { Locale, LocaleApi } from '@memry/contracts/locale-api'
 import { FALLBACK_LOCALE, LocaleSchema } from '@memry/contracts/locale-api'
-import { DiagnosticReportSchema } from '@memry/contracts/diagnostics-api'
-import type { DiagnosticsClientAPI, TelemetryClientAPI } from '@memry/rpc'
+import {
+  DiagnosticReportSchema,
+  type DiagnosticReport,
+  type DiagnosticTrigger
+} from '@memry/contracts/diagnostics-api'
+import type { TelemetryEvent } from '@memry/contracts/telemetry-api'
 import { commands, events } from '../../../generated/bindings'
 import { subscribeToEvent } from './tauri-event'
 
@@ -44,9 +48,14 @@ export function onLocaleChanged(callback: (locale: Locale) => void): () => void 
   })
 }
 
-export const telemetryService: TelemetryClientAPI = {
-  track: (event) => outcome(() => commands.telemetryTrack(event)),
-  flush: async () => {
+export const telemetryService = {
+  track: (event: TelemetryEvent) => outcome(() => commands.telemetryTrack(event)),
+  flush: async (): Promise<{
+    success: boolean
+    attempted: number
+    accepted: number
+    error?: string
+  }> => {
     try {
       const result = await commands.telemetryFlush()
       const { error, ...rest } = result
@@ -56,13 +65,15 @@ export const telemetryService: TelemetryClientAPI = {
     }
   },
   getSettings: () => commands.telemetryGetSettings(),
-  setEnabled: (enabled) => outcome(() => commands.telemetrySetEnabled(enabled)),
-  setAutoSendDiagnostics: (enabled) =>
+  setEnabled: (enabled: boolean) => outcome(() => commands.telemetrySetEnabled(enabled)),
+  setAutoSendDiagnostics: (enabled: boolean) =>
     outcome(() => commands.telemetrySetAutoSendDiagnostics(enabled))
 }
 
-export const diagnosticsApi: DiagnosticsClientAPI = {
-  previewReport: async (trigger): ReturnType<DiagnosticsClientAPI['previewReport']> => {
+export const diagnosticsApi = {
+  previewReport: async (
+    trigger: DiagnosticTrigger
+  ): Promise<{ success: true; report: DiagnosticReport } | { success: false; error: string }> => {
     const preview = await commands.diagnosticsPreviewReport(trigger)
     if (!preview.success || preview.report === null) {
       return { success: false, error: preview.error ?? 'report unavailable' }
@@ -74,7 +85,9 @@ export const diagnosticsApi: DiagnosticsClientAPI = {
       ? { success: true, report: parsed.data }
       : { success: false, error: 'report did not match the diagnostics contract' }
   },
-  sendReport: async (report): ReturnType<DiagnosticsClientAPI['sendReport']> => {
+  sendReport: async (
+    report: DiagnosticReport
+  ): Promise<{ success: true; incidentId: string } | { success: false; error: string }> => {
     const sent = await commands.diagnosticsSendReport(report)
     return sent.success && sent.incidentId !== null
       ? { success: true, incidentId: sent.incidentId }

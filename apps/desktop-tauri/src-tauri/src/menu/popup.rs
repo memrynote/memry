@@ -1,4 +1,4 @@
-//! Context menus for the renderer (`window.api.showContextMenu`). Item ids are tagged
+//! Renderer context menus. Item ids are tagged
 //! `ctx:<request>:<item>`; the app-level menu event handler forwards a click to the pending
 //! request. A request resolves with the clicked item id, or `None` when the menu closed.
 

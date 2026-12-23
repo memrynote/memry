@@ -420,7 +420,6 @@ jobs:
       # job that failed.
       matrix: ${{ fromJSON(needs.plan.outputs.build_matrix || '{"include":[{"platform":"linux-x64","os":"ubuntu-22.04","triple":"x86_64-unknown-linux-gnu","variant":"debug"}]}') }}
     env: &build-env
-      VITE_MEMRY_DEV_API_PROXY: '1'
       CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER: clang
       CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS: -C link-arg=-fuse-ld=mold
     defaults:
@@ -999,7 +998,6 @@ jobs:
       contents: read
     # The linux-x64 values of *build-env, so the cargo flags match the e2e build's.
     env:
-      VITE_MEMRY_DEV_API_PROXY: '1'
       RUSTFLAGS: -D warnings
       CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER: clang
       CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS: -D warnings -C link-arg=-fuse-ld=mold

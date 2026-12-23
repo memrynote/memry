@@ -112,8 +112,7 @@ function deliverInOrder(read: ReadEvent, deliver: (event: AgentEvent) => void): 
 }
 
 /**
- * Agent Chat over its Rust commands and events, in the shape of Electron's `window.api.agent`
- * (`apps/desktop/src/preload/api/agent.ts`).
+ * Agent Chat over its Rust commands and events.
  */
 export const agentService = {
   listConversations: async (input?: { vaultId?: string }): Promise<Conversation[]> =>

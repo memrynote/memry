@@ -34,7 +34,7 @@ pub const MAX_NAME_CHARS: usize = 200;
 /// `-2` to `-99` after the name itself (`MAX_COLLISION_ATTEMPTS`).
 const MAX_COLLISION_ATTEMPTS: usize = 100;
 
-/// `AttachmentRenameResult` of `@memry/rpc/notes`.
+/// The stored filename, note-relative URL and display name after a rename.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct RenamedAttachment {

@@ -9,20 +9,11 @@ import { pdfjsLegacy } from './scripts/pdfjs-legacy-plugin'
 
 const appRoot = fileURLToPath(new URL('.', import.meta.url))
 const workspaceRoot = resolve(appRoot, '../..')
-// Same table as apps/desktop/electron.vite.config.ts minus `@memry/cli` and `@memry/app-core`:
-// the Tauri renderer reaches neither.
 const workspaceAliases = {
   '@memry/contracts': resolve(workspaceRoot, 'packages/contracts/src'),
-  '@memry/db-schema': resolve(workspaceRoot, 'packages/db-schema/src'),
-  '@memry/domain-inbox': resolve(workspaceRoot, 'packages/domain-inbox/src'),
-  '@memry/domain-notes': resolve(workspaceRoot, 'packages/domain-notes/src'),
   '@memry/domain-tasks': resolve(workspaceRoot, 'packages/domain-tasks/src'),
   '@memry/i18n': resolve(workspaceRoot, 'packages/i18n/src'),
-  '@memry/rpc': resolve(workspaceRoot, 'packages/rpc/src'),
-  '@memry/shared': resolve(workspaceRoot, 'packages/shared/src'),
-  '@memry/storage-data': resolve(workspaceRoot, 'packages/storage-data/src'),
-  '@memry/storage-vault': resolve(workspaceRoot, 'packages/storage-vault/src'),
-  '@memry/sync-core': resolve(workspaceRoot, 'packages/sync-core/src')
+  '@memry/shared': resolve(workspaceRoot, 'packages/shared/src')
 } as const
 
 // The e2e build also emits the record page, `e2e/fixtures/record.html` (#3541). Rollup emits a

@@ -8,6 +8,7 @@ import {
   type CalloutTypeDefinition
 } from '@memry/editor-schema/blocks'
 import { useT } from '@memry/i18n/renderer'
+import { settingsService } from '@/services/settings-service'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { SettingsGroup } from '@/components/settings/settings-primitives'
@@ -37,7 +38,7 @@ export function CalloutTypesGroup() {
 
   const save = async (next: CalloutTypeDefinition[]): Promise<boolean> => {
     try {
-      const result = await window.api.settings.setCalloutTypes(next)
+      const result = await settingsService.setCalloutTypes(next)
       if (result.success) return true
       toast.error(result.error ?? t('editor.calloutTypes.error'))
     } catch (err) {

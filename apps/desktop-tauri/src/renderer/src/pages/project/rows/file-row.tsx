@@ -1,5 +1,5 @@
 import { useT } from '@memry/i18n/renderer'
-import type { ProjectLinkedFile } from '@memry/rpc/tasks'
+import type { ProjectLinkedFile } from '@memry/contracts/tasks-api'
 import { HubRow, HUB_ROW_TITLE } from './hub-row'
 import { fileIconFor, formatFileSize } from './file-icon'
 import { useRelativeTime } from '../use-relative-time'

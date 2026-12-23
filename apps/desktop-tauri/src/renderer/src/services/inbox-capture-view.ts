@@ -6,7 +6,7 @@ import type {
   InboxItemType,
   InboxProcessingStatus,
   LinkPreviewData
-} from '@memry/rpc/inbox'
+} from '@/lib/inbox-client'
 import type {
   CaptureResponse,
   InboxActionResponse,

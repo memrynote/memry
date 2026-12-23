@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query'
-import type { TaskActivityEntry } from '@memry/rpc/tasks'
+import type { TaskActivityEntry } from '@memry/contracts/tasks-api'
 import { tasksService, onTaskActivityCreated } from '@/services/tasks-service'
 import {
   taskActivityKeys,

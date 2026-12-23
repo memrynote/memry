@@ -1,3 +1,5 @@
+import { commands, type Value } from '../../../generated/bindings'
+import * as settings from '@/services/settings-service'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { renderHook, waitFor, act } from '@testing-library/react'
 import { useGeneralSettings } from './use-general-settings'
@@ -10,15 +12,6 @@ import { useNoteEditorSettings } from './use-note-editor-settings'
 import { useCalendarPreferences } from './use-calendar-preferences'
 
 type SettingsChange = { key: string; value: unknown }
-
-// Hooks ported to settings-service read their group and subscribe through it; the rest still
-// go through window.api. Both seams feed the same captured listener below.
-const service = vi.hoisted(() => ({
-  settingsService: { getInboxSettings: vi.fn(), setInboxSettings: vi.fn() },
-  onSettingsChanged: vi.fn()
-}))
-
-vi.mock('@/services/settings-service', () => service)
 
 /**
  * `settings:changed` is broadcast to every window including the writer's, and
@@ -37,40 +30,35 @@ vi.mock('@/services/settings-service', () => service)
 
 interface SettingsCase {
   name: string
-  getter: string
   key: string
-  loaded: Record<string, unknown>
+  loaded: Record<string, Value>
   change: Record<string, unknown>
-  // oxlint-disable-next-line typescript/no-explicit-any
-  render: () => { settings: any; isLoading: boolean }
-  read: (settings: Record<string, unknown>) => unknown
+  render: () => { settings: object; isLoading: boolean }
+  field: string
   expected: unknown
 }
 
 const CASES: SettingsCase[] = [
   {
     name: 'useGeneralSettings',
-    getter: 'getGeneralSettings',
     key: 'general',
     loaded: { theme: 'dark', fontSize: 14, language: 'en' },
     change: { theme: 'light' },
     render: useGeneralSettings,
-    read: (s) => s.theme,
+    field: 'theme',
     expected: 'light'
   },
   {
     name: 'useEditorSettings',
-    getter: 'getEditorSettings',
     key: 'editor',
     loaded: { width: 'normal', toolbarMode: 'floating', spellCheck: false },
     change: { width: 'full' },
     render: useEditorSettings,
-    read: (s) => s.width,
+    field: 'width',
     expected: 'full'
   },
   {
     name: 'useJournalSettings',
-    getter: 'getJournalSettings',
     key: 'journal',
     loaded: {
       defaultTemplate: null,
@@ -81,57 +69,52 @@ const CASES: SettingsCase[] = [
     },
     change: { showTasks: false },
     render: useJournalSettings,
-    read: (s) => s.showTasks,
+    field: 'showTasks',
     expected: false
   },
   {
     name: 'useTabPreferences',
-    getter: 'getTabSettings',
     key: 'tabs',
     loaded: { restoreSessionOnStart: true, tabCloseButton: 'hover' },
     change: { tabCloseButton: 'always' },
     render: useTabPreferences,
-    read: (s) => s.tabCloseButton,
+    field: 'tabCloseButton',
     expected: 'always'
   },
   {
     name: 'useInboxPreferences',
-    getter: 'getInboxSettings',
     key: 'inbox',
     loaded: { reviewReminderEnabled: false, reviewReminderTime: '09:00' },
     change: { reviewReminderTime: '18:30' },
     render: useInboxPreferences,
-    read: (s) => s.reviewReminderTime,
+    field: 'reviewReminderTime',
     expected: '18:30'
   },
   {
     name: 'useKeyboardSettings',
-    getter: 'getKeyboardSettings',
     key: 'keyboard',
     loaded: { overrides: {}, globalCapture: null },
     change: { globalCapture: 'CommandOrControl+Shift+K' },
     render: useKeyboardSettings,
-    read: (s) => s.globalCapture,
+    field: 'globalCapture',
     expected: 'CommandOrControl+Shift+K'
   },
   {
     name: 'useNoteEditorSettings',
-    getter: 'getNoteEditorSettings',
     key: 'noteEditor',
     loaded: { toolbarMode: 'floating' },
     change: { toolbarMode: 'fixed' },
     render: useNoteEditorSettings,
-    read: (s) => s.toolbarMode,
+    field: 'toolbarMode',
     expected: 'fixed'
   },
   {
     name: 'useCalendarPreferences',
-    getter: 'getCalendarSettings',
     key: 'calendar',
     loaded: { dayCellClickBehavior: 'journal', calendarPageClickOverride: 'calendar' },
     change: { dayCellClickBehavior: 'calendar' },
     render: useCalendarPreferences,
-    read: (s) => s.dayCellClickBehavior,
+    field: 'dayCellClickBehavior',
     expected: 'calendar'
   }
 ]
@@ -147,22 +130,22 @@ describe('settings:changed echo dedupe (#1063)', () => {
         settingsChangedListener = null
       }
     }
-    ;(window.api.onSettingsChanged as ReturnType<typeof vi.fn>).mockImplementation(capture)
-    service.onSettingsChanged.mockReset().mockImplementation(capture)
+    vi.spyOn(settings, 'onSettingsChanged').mockImplementation(capture)
   })
 
   const mountLoaded = async (
     testCase: SettingsCase
-  ): Promise<ReturnType<typeof renderHook<{ settings: unknown; isLoading: boolean }, void>>> => {
-    const getter = vi.fn().mockResolvedValue({ ...testCase.loaded })
-    const settingsMock: Record<string, unknown> =
-      testCase.getter in service.settingsService ? service.settingsService : window.api.settings
-    settingsMock[testCase.getter] = getter
+  ): Promise<ReturnType<typeof renderHook<{ settings: object; isLoading: boolean }, void>>> => {
+    vi.mocked(commands.settingsGetGroup).mockImplementation(async (key) => {
+      if (key !== testCase.key) throw new Error('Unexpected group: ' + key)
+      return { ...testCase.loaded }
+    })
 
     const rendered = renderHook(() => testCase.render())
     await waitFor(() => {
       expect(rendered.result.current.isLoading).toBe(false)
     })
+    expect(commands.settingsGetGroup).toHaveBeenCalledWith(testCase.key)
     return rendered
   }
 
@@ -190,7 +173,7 @@ describe('settings:changed echo dedupe (#1063)', () => {
           settingsChangedListener!({ key: testCase.key, value: { ...testCase.change } })
         })
 
-        expect(testCase.read(result.current.settings)).toEqual(testCase.expected)
+        expect(result.current.settings).toHaveProperty(testCase.field, testCase.expected)
       })
 
       it('ignores events for other settings groups', async () => {

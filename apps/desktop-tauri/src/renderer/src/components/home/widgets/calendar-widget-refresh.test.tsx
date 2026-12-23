@@ -1,3 +1,4 @@
+import { events } from '../../../../../generated/bindings'
 import type React from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, render, screen, waitFor } from '@testing-library/react'
@@ -19,12 +20,6 @@ vi.mock('@/services/calendar-service', () => ({
     listeners.add(callback)
     return () => listeners.delete(callback)
   }
-}))
-
-// The `{ key, value }` change the ported subscription hands its listeners, driven below.
-vi.mock('@/services/settings-service', () => ({
-  onSettingsChanged: (callback: (change: { key: string; value: unknown }) => void) =>
-    window.api.onSettingsChanged(callback)
 }))
 
 vi.mock('@/hooks/use-general-settings', () => ({
@@ -83,10 +78,9 @@ function emit(event: CalendarChangedEvent): void {
   for (const listener of Array.from(listeners)) listener(event)
 }
 
-let settingsListener: ((event: { key: string; value: unknown }) => void) | undefined
-
 function emitSettings(key: string): void {
-  act(() => settingsListener?.({ key, value: {} }))
+  const notify = vi.mocked(events.settingsChangedEvent.listen).mock.lastCall![0]
+  act(() => notify({ event: 'settings-changed-event', id: 1, payload: { key, fields: [] } }))
 }
 
 async function settle(): Promise<void> {
@@ -132,13 +126,6 @@ describe('home calendar widget stays current', () => {
     server.items = [projectionItem('e1', 'Standup', 10, 'event')]
     mockGetRange.mockReset()
     mockGetRange.mockImplementation(async () => ({ items: server.items }))
-    settingsListener = undefined
-    window.api.onSettingsChanged = vi.fn((callback) => {
-      settingsListener = callback
-      return () => {
-        settingsListener = undefined
-      }
-    })
   })
 
   it('shows an event created elsewhere while the board is open', async () => {

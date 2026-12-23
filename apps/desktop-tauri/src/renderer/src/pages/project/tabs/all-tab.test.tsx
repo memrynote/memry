@@ -3,7 +3,7 @@ import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createDefaultTask } from '@/data/task-model'
 import type { Project } from '@/data/tasks-data'
-import type { ProjectLinkedNote } from '@memry/rpc/tasks'
+import type { ProjectLinkedNote } from '@memry/contracts/tasks-api'
 import { AllTab, type AllTabSource } from './all-tab'
 import type { HubHandlers } from './hub-handlers'
 

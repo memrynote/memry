@@ -19,7 +19,7 @@ import { LargeNotesWarning } from '@/components/settings/large-notes-warning'
 import { DownloadVaultDialog } from '@/components/download-vault-dialog'
 import { VaultActivitySettings } from '@/components/settings/vault-activity'
 import type { SettingsFocusTarget } from '@/contexts/settings-modal-context'
-import type { AccountVaultInfo } from '../../../../preload/index.d'
+import type { AccountVaultInfo } from '@memry/contracts/vault-api'
 import {
   AlertDialog,
   AlertDialogAction,

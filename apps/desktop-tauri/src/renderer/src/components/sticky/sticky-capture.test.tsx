@@ -1,3 +1,4 @@
+import { commands } from '../../../../generated/bindings'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type { StickyDraft } from '@memry/contracts/sticky-api'
@@ -72,11 +73,9 @@ let flushRequest: ((requestId: string) => void) | undefined
 
 function setup(session: { draftId: string | null }, drafts: StickyDraft[] = []): void {
   sticky = stickyApi(session, drafts)
-  const api = (window as any).api
-  api.settings = {
-    ...api.settings,
-    getStickySettings: vi.fn().mockResolvedValue({ ...STICKY_SETTINGS_DEFAULTS, lastKind: 'task' })
-  }
+  vi.mocked(commands.settingsGetGroup).mockImplementation(async (group) =>
+    group === 'sticky' ? { ...STICKY_SETTINGS_DEFAULTS, lastKind: 'task' } : null
+  )
 }
 
 /**

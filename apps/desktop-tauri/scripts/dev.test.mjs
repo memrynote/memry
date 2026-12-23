@@ -27,7 +27,7 @@ describe('buildLaunch', () => {
     assert.equal(env.ONLY_FILE, 'file')
   })
 
-  it('sets the environment and device, and always the renderer proxy', () => {
+  it('sets the environment and device without enabling debug mode', () => {
     const { env, args, control } = buildLaunch({
       ...base,
       env: { MEMRY_ENV: 'production' },
@@ -35,7 +35,6 @@ describe('buildLaunch', () => {
     })
     assert.equal(env.MEMRY_ENV, 'staging')
     assert.equal(env.MEMRY_DEVICE, 'dev')
-    assert.equal(env.VITE_MEMRY_DEV_API_PROXY, '1')
     assert.deepEqual(args, ['exec', 'tauri', 'dev'])
     assert.equal(control, null)
     assert.equal(env.MEMRY_E2E, undefined)

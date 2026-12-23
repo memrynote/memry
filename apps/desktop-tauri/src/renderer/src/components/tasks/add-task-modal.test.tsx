@@ -28,8 +28,8 @@ vi.mock('./task-description-editor', () => ({
   )
 }))
 
-// TagAutocomplete fetches its own tag data (useAllTags/useTags: react-query +
-// window.api). The modal only cares that it wires tags/onTagsChange through
+// TagAutocomplete fetches its own tag data (useAllTags/useTags).
+// The modal only cares that it wires tags/onTagsChange through
 // to the created task, so stub it here — its own behavior is covered by
 // tag-autocomplete.test.tsx.
 vi.mock('@/components/filing/tag-autocomplete', () => ({

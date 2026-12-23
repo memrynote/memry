@@ -27,9 +27,9 @@ import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 
 import { createClient } from './lib/webdriver-client.mjs'
-import { uiProbe } from './perf/ui-probe.js'
+import { uiProbe } from '../../../scripts/perf/ui-probe.js'
 
-// The page side is `perf/ui-probe.js`, the probe the perf gate sends into both apps.
+// The page side is `scripts/perf/ui-probe.js`, the probe the perf gate sends into both apps.
 const PROBE = String(uiProbe)
 const REPO = resolve(fileURLToPath(new URL('../../..', import.meta.url)))
 const PORT = 9222

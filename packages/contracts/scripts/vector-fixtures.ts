@@ -10,7 +10,7 @@
  */
 
 /**
- * Mirrors apps/desktop/src/main/crypto/keys.ts KDF_CONTEXT_MAP — a second
+ * Mirrors crates/memry-core/src/crypto/keys.rs KDF_CONTEXTS — a second
  * implementation must reproduce these exact (ctx, id) pairs.
  */
 export const KDF_CONTEXTS = [

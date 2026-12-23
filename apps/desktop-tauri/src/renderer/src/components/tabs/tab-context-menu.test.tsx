@@ -1,3 +1,4 @@
+import { commands } from '../../../../generated/bindings'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 
@@ -81,17 +82,7 @@ describe('TabContextMenu', () => {
     const initialState = makeState([group])
     let latestState = initialState
 
-    ;(
-      window as unknown as {
-        api: {
-          showContextMenu: ReturnType<typeof vi.fn>
-          onSettingsChanged: ReturnType<typeof vi.fn>
-        }
-      }
-    ).api = {
-      showContextMenu: vi.fn().mockResolvedValue('split-down'),
-      onSettingsChanged: vi.fn(() => vi.fn())
-    }
+    vi.mocked(commands.shellShowContextMenu).mockResolvedValue('split-down')
 
     render(
       <TabProvider initialState={initialState}>
@@ -121,10 +112,7 @@ describe('TabContextMenu', () => {
     const initialState = makeState([group])
     let latestState = initialState
 
-    ;(window as unknown as { api: unknown }).api = {
-      showContextMenu: vi.fn().mockResolvedValue(choice),
-      onSettingsChanged: vi.fn(() => vi.fn())
-    }
+    vi.mocked(commands.shellShowContextMenu).mockResolvedValue(choice)
 
     render(
       <TabProvider initialState={initialState}>
@@ -160,10 +148,7 @@ describe('TabContextMenu', () => {
       mocks.toastError.mockClear()
       mocks.logError.mockClear()
       Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
-      ;(window as unknown as { api: unknown }).api = {
-        showContextMenu: vi.fn().mockResolvedValue('copy-path'),
-        onSettingsChanged: vi.fn(() => vi.fn())
-      }
+      vi.mocked(commands.shellShowContextMenu).mockResolvedValue('copy-path')
 
       render(
         <TabProvider initialState={makeState([group])}>

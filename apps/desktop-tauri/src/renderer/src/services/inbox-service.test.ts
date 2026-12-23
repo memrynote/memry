@@ -1,6 +1,4 @@
-import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest'
-import { inboxRpc } from '@memry/rpc/inbox'
-import { createMockApi } from '@tests/setup-dom'
+import { describe, it, expect, vi, afterEach } from 'vitest'
 
 const commands = vi.hoisted(() => ({
   inboxRetryTranscription: vi.fn(),
@@ -105,47 +103,11 @@ const linkView = {
 }
 
 describe('inbox-service', () => {
-  let api: any
-
-  beforeEach(() => {
-    api = createMockApi()
-
-    api.inbox.captureText = vi.fn().mockResolvedValue({ success: true })
-    api.inbox.captureLink = vi.fn().mockResolvedValue({ success: true })
-    api.inbox.captureImage = vi.fn().mockResolvedValue({ success: true })
-    api.inbox.file = vi.fn().mockResolvedValue({ success: true })
-    api.inbox.snooze = vi.fn().mockResolvedValue({ success: true })
-    api.inbox.retryMetadata = vi.fn().mockResolvedValue({ success: true })
-    api.inbox.bulkFile = vi.fn().mockResolvedValue({ success: true, results: [] })
-    api.inbox.bulkArchive = vi.fn().mockResolvedValue({ success: true, results: [] })
-    api.inbox.bulkTag = vi.fn().mockResolvedValue({ success: true, results: [] })
-    api.inbox.getStats = vi.fn()
-    api.inbox.getPatterns = vi.fn()
-    api.inbox.getStaleThreshold = vi.fn()
-    api.inbox.setStaleThreshold = vi.fn()
-    api.inbox.listArchived = vi.fn()
-    api.inbox.getFilingHistory = vi.fn()
-    api.inbox.getJobs = vi.fn()
-
-    api.onInboxCaptured = vi.fn().mockReturnValue(() => {})
-    api.onInboxUpdated = vi.fn().mockReturnValue(() => {})
-    api.onInboxArchived = vi.fn().mockReturnValue(() => {})
-    api.onInboxFiled = vi.fn().mockReturnValue(() => {})
-    api.onInboxOpenItem = vi.fn().mockReturnValue(() => {})
-    api.onInboxSnoozed = vi.fn().mockReturnValue(() => {})
-    api.onInboxSnoozeDue = vi.fn().mockReturnValue(() => {})
-    api.onInboxTranscriptionComplete = vi.fn().mockReturnValue(() => {})
-    api.onInboxMetadataComplete = vi.fn().mockReturnValue(() => {})
-    api.onInboxProcessingError = vi.fn().mockReturnValue(() => {})
-    ;(window as Window & { api: unknown }).api = api
-  })
-
   afterEach(() => {
     vi.useRealTimers()
   })
 
   it('sends dictation audio as the raw body of inbox_transcribe_audio', async () => {
-    api.inbox.transcribeAudio = vi.fn()
     invokeBinary.mockResolvedValueOnce({ success: true, text: 'Call the bank.' })
     const wav = new Uint8Array([82, 73, 70, 70]).buffer
 
@@ -156,11 +118,9 @@ describe('inbox-service', () => {
     expect(command).toBe('inbox_transcribe_audio')
     expect(Array.from(body as Uint8Array)).toEqual([82, 73, 70, 70])
     expect(meta).toEqual({ format: 'wav', duration: 2 })
-    expect(api.inbox.transcribeAudio).not.toHaveBeenCalled()
   })
 
   it('sends a voice memo as the raw body of inbox_capture_voice', async () => {
-    api.inbox.captureVoice = vi.fn()
     invokeBinary.mockResolvedValueOnce({ success: false, item: null, error: 'Empty audio data' })
     const wav = new Uint8Array([82, 73, 70, 70]).buffer
 
@@ -177,11 +137,9 @@ describe('inbox-service', () => {
     expect(command).toBe('inbox_capture_voice')
     expect(Array.from(body as Uint8Array)).toEqual([82, 73, 70, 70])
     expect(meta).toEqual({ format: 'wav', duration: 2, transcribe: true, tags: ['call'] })
-    expect(api.inbox.captureVoice).not.toHaveBeenCalled()
   })
 
   it('retries a transcription through inbox_retry_transcription', async () => {
-    api.inbox.retryTranscription = vi.fn()
     commands.inboxRetryTranscription.mockResolvedValueOnce({
       success: false,
       error: 'Item not found'
@@ -192,17 +150,56 @@ describe('inbox-service', () => {
       error: 'Item not found'
     })
     expect(commands.inboxRetryTranscription).toHaveBeenCalledWith('missing')
-    expect(api.inbox.retryTranscription).not.toHaveBeenCalled()
   })
 
-  it('serves every inbox client name without reading window.api.inbox', () => {
-    Object.defineProperty(api, 'inbox', {
-      get: () => {
-        throw new Error('window.api.inbox was read')
-      }
-    })
-
-    expect(Object.keys(inboxService).toSorted()).toEqual(Object.keys(inboxRpc.methods).toSorted())
+  it('exposes the complete inbox client without reading the preload bridge', () => {
+    expect(Object.keys(inboxService).toSorted()).toEqual([
+      'addTag',
+      'archive',
+      'bulkArchive',
+      'bulkFile',
+      'bulkSnooze',
+      'bulkTag',
+      'captureClip',
+      'captureImage',
+      'captureLink',
+      'capturePdf',
+      'captureText',
+      'captureVoice',
+      'convertToEvent',
+      'convertToNote',
+      'convertToReminder',
+      'convertToTask',
+      'deletePermanent',
+      'file',
+      'fileAllStale',
+      'get',
+      'getFilingHistory',
+      'getJobs',
+      'getPatterns',
+      'getSnoozed',
+      'getStaleThreshold',
+      'getStats',
+      'getSuggestions',
+      'getTags',
+      'linkToNote',
+      'list',
+      'listArchived',
+      'markViewed',
+      'previewLink',
+      'removeTag',
+      'retryMetadata',
+      'retryTranscription',
+      'setStaleThreshold',
+      'snooze',
+      'trackSuggestion',
+      'transcribeAudio',
+      'unarchive',
+      'undoArchive',
+      'undoFile',
+      'unsnooze',
+      'update'
+    ])
   })
 
   it('links a capture into one note and answers as linkToNotes does', async () => {
@@ -259,7 +256,6 @@ describe('inbox-service', () => {
     expect(command).toBe('inbox_capture_image')
     expect(Array.from(body as Uint8Array)).toEqual([137, 80, 78, 71])
     expect(meta).toEqual({ filename: 'img.png', mimeType: 'image/png', source: 'inline' })
-    expect(api.inbox.captureImage).not.toHaveBeenCalled()
   })
 
   it("answers an image capture's refusal with Electron's text", async () => {
@@ -295,7 +291,6 @@ describe('inbox-service', () => {
     const result = await inboxService.captureText({ content: 'Hello', source: 'inline' })
 
     expect(commands.inboxCaptureText).toHaveBeenCalledWith({ content: 'Hello', source: 'inline' })
-    expect(api.inbox.captureText).not.toHaveBeenCalled()
     expect(result).toEqual({
       success: true,
       item: {
@@ -402,7 +397,6 @@ describe('inbox-service', () => {
 
     await inboxService.list()
     expect(commands.inboxList).toHaveBeenLastCalledWith({})
-    expect(api.inbox.list).not.toHaveBeenCalled()
   })
 
   it('gets one capture over inbox_get with dates, or null', async () => {
@@ -420,7 +414,6 @@ describe('inbox-service', () => {
     expect(item?.modifiedAt).toEqual(new Date('2026-05-12T12:00:00.000Z'))
     await expect(inboxService.get('missing')).resolves.toBeNull()
     expect(commands.inboxGet).toHaveBeenCalledWith('link-1')
-    expect(api.inbox.get).not.toHaveBeenCalled()
   })
 
   it('answers why a capture failed, as Electron inbox:get does', async () => {
@@ -457,7 +450,6 @@ describe('inbox-service', () => {
       error: 'Item not found'
     })
     expect(commands.inboxUpdate).toHaveBeenCalledWith({ id: 'link-1', title: 'Renamed' })
-    expect(api.inbox.update).not.toHaveBeenCalled()
   })
 
   it.each([
@@ -477,7 +469,6 @@ describe('inbox-service', () => {
       error: 'Item not found'
     })
     expect(commands[command]).toHaveBeenCalledWith('item-1')
-    expect(api.inbox[name]).not.toHaveBeenCalled()
   })
 
   it.each([
@@ -488,14 +479,12 @@ describe('inbox-service', () => {
 
     await expect(inboxService[name]('item-1', 'read')).resolves.toEqual({ success: true })
     expect(commands[command]).toHaveBeenCalledWith('item-1', 'read')
-    expect(api.inbox[name]).not.toHaveBeenCalled()
   })
 
   it('reads tag counts over inbox_get_tags', async () => {
     commands.inboxGetTags.mockResolvedValueOnce([{ tag: 'read', count: 2 }])
 
     await expect(inboxService.getTags()).resolves.toEqual([{ tag: 'read', count: 2 }])
-    expect(api.inbox.getTags).not.toHaveBeenCalled()
   })
 
   it("files over inbox_file in Electron's FileResponse shape", async () => {
@@ -540,7 +529,6 @@ describe('inbox-service', () => {
       fellBackToLink: true
     })
     expect(commands.inboxFile).toHaveBeenCalledWith(input)
-    expect(api.inbox.file).not.toHaveBeenCalled()
   })
 
   it('files every stale capture over inbox_file_all_stale', async () => {
@@ -548,7 +536,6 @@ describe('inbox-service', () => {
     commands.inboxFileAllStale.mockResolvedValueOnce(answer)
 
     await expect(inboxService.fileAllStale()).resolves.toEqual(answer)
-    expect(api.inbox.fileAllStale).not.toHaveBeenCalled()
   })
 
   it('snoozes and unsnoozes over the generated commands with Electron answers', async () => {
@@ -576,7 +563,6 @@ describe('inbox-service', () => {
       error: 'Item is not snoozed'
     })
     expect(commands.inboxUnsnooze).toHaveBeenCalledWith('item-2')
-    expect(api.inbox.snooze).not.toHaveBeenCalled()
   })
 
   it('lists snoozed captures as Electron SnoozedItem rows with dates', async () => {
@@ -625,7 +611,6 @@ describe('inbox-service', () => {
       force: true,
       source: 'quick-capture'
     })
-    expect(api.inbox.captureLink).not.toHaveBeenCalled()
     expect(result.success).toBe(true)
     expect(result.item?.id).toBe('link-1')
     expect(result.item?.type).toBe('link')
@@ -679,7 +664,6 @@ describe('inbox-service', () => {
       error: 'Item is not a link'
     })
     expect(commands.inboxRetryMetadata).toHaveBeenCalledWith('item-3')
-    expect(api.inbox.retryMetadata).not.toHaveBeenCalled()
   })
 
   it("answers pdf and clip captures as Electron's stubs do", async () => {
@@ -703,38 +687,24 @@ describe('inbox-service', () => {
   })
 
   it.each([
-    ['captured', onInboxCaptured, events.inboxCapturedEvent, 'onInboxCaptured'],
-    ['snoozed', onInboxSnoozed, events.inboxSnoozedEvent, 'onInboxSnoozed'],
-    [
-      'metadata complete',
-      onInboxMetadataComplete,
-      events.inboxMetadataCompleteEvent,
-      'onInboxMetadataComplete'
-    ],
-    [
-      'processing error',
-      onInboxProcessingError,
-      events.inboxProcessingErrorEvent,
-      'onInboxProcessingError'
-    ]
-  ] as const)(
-    'delivers inbox %s events from the Rust event',
-    (_name, subscribe, event, preload) => {
-      let deliver: (event: { payload: unknown }) => void = () => undefined
-      event.listen.mockImplementationOnce((handler: (event: { payload: unknown }) => void) => {
-        deliver = handler
-        return Promise.resolve(vi.fn())
-      })
-      const callback = vi.fn()
+    ['captured', onInboxCaptured, events.inboxCapturedEvent],
+    ['snoozed', onInboxSnoozed, events.inboxSnoozedEvent],
+    ['metadata complete', onInboxMetadataComplete, events.inboxMetadataCompleteEvent],
+    ['processing error', onInboxProcessingError, events.inboxProcessingErrorEvent]
+  ] as const)('delivers inbox %s events from the Rust event', (_name, subscribe, event) => {
+    let deliver: (event: { payload: unknown }) => void = () => undefined
+    event.listen.mockImplementationOnce((handler: (event: { payload: unknown }) => void) => {
+      deliver = handler
+      return Promise.resolve(vi.fn())
+    })
+    const callback = vi.fn()
 
-      const unsubscribe = (subscribe as (cb: (payload: unknown) => void) => () => void)(callback)
-      deliver({ payload: { id: 'item-1' } })
+    const unsubscribe = (subscribe as (cb: (payload: unknown) => void) => () => void)(callback)
+    deliver({ payload: { id: 'item-1' } })
 
-      expect(callback).toHaveBeenCalledWith({ id: 'item-1' })
-      expect(api[preload]).not.toHaveBeenCalled()
-      unsubscribe()
-    }
-  )
+    expect(callback).toHaveBeenCalledWith({ id: 'item-1' })
+    unsubscribe()
+  })
 
   it('sends bulk file, tag and snooze over the generated inbox commands', async () => {
     const response = { success: true, processedCount: 1, errors: [] }
@@ -773,9 +743,6 @@ describe('inbox-service', () => {
       itemIds: ['item-5'],
       snoozeUntil: '2026-05-12T12:00:00.000Z'
     })
-
-    expect(api.inbox.bulkFile).not.toHaveBeenCalled()
-    expect(api.inbox.bulkTag).not.toHaveBeenCalled()
   })
 
   it('sends bulk archive over inbox_bulk_archive', async () => {
@@ -790,7 +757,6 @@ describe('inbox-service', () => {
       response
     )
     expect(commands.inboxBulkArchive).toHaveBeenCalledWith({ itemIds: ['item-2', 'item-3'] })
-    expect(api.inbox.bulkArchive).not.toHaveBeenCalled()
 
     commands.inboxBulkArchive.mockRejectedValueOnce(new Error('vault locked'))
     await expect(inboxService.bulkArchive({ itemIds: ['item-2'] })).rejects.toThrow('vault locked')
@@ -839,7 +805,6 @@ describe('inbox-service', () => {
       ]
     })
     expect(commands.inboxGetSuggestions).toHaveBeenCalledWith('item-1')
-    expect(api.inbox.getSuggestions).not.toHaveBeenCalled()
   })
 
   it('sends suggestion feedback over inbox_track_suggestion', async () => {
@@ -856,7 +821,6 @@ describe('inbox-service', () => {
 
     await expect(inboxService.trackSuggestion(input)).resolves.toEqual({ success: true })
     expect(commands.inboxTrackSuggestion).toHaveBeenCalledWith(input)
-    expect(api.inbox.trackSuggestion).not.toHaveBeenCalled()
   })
 
   it('rejects a bulk call when its command rejects', async () => {
@@ -886,7 +850,6 @@ describe('inbox-service', () => {
 
     await expect(inboxService.getStats()).resolves.toEqual(stats)
     expect(commands.inboxGetStats).toHaveBeenCalledWith()
-    expect(api.inbox.getStats).not.toHaveBeenCalled()
   })
 
   it("answers capture patterns over inbox_get_patterns in Electron's CapturePattern shape", async () => {
@@ -900,7 +863,6 @@ describe('inbox-service', () => {
 
     await expect(inboxService.getPatterns()).resolves.toEqual(pattern)
     expect(commands.inboxGetPatterns).toHaveBeenCalledWith()
-    expect(api.inbox.getPatterns).not.toHaveBeenCalled()
   })
 
   it('reads and writes the stale threshold over its generated commands', async () => {
@@ -911,8 +873,6 @@ describe('inbox-service', () => {
     await expect(inboxService.setStaleThreshold(30)).resolves.toEqual({ success: true })
     expect(commands.inboxGetStaleThreshold).toHaveBeenCalledWith()
     expect(commands.inboxSetStaleThreshold).toHaveBeenCalledWith(30)
-    expect(api.inbox.getStaleThreshold).not.toHaveBeenCalled()
-    expect(api.inbox.setStaleThreshold).not.toHaveBeenCalled()
   })
 
   it('lists archived captures over inbox_list_archived as Electron list items with dates', async () => {
@@ -1001,11 +961,14 @@ describe('inbox-service', () => {
       total: 7,
       hasMore: true
     })
-    expect(commands.inboxListArchived).toHaveBeenCalledWith({ search: 'memo', limit: 2, offset: 0 })
+    expect(commands.inboxListArchived).toHaveBeenCalledWith({
+      search: 'memo',
+      limit: 2,
+      offset: 0
+    })
 
     await inboxService.listArchived()
     expect(commands.inboxListArchived).toHaveBeenLastCalledWith({})
-    expect(api.inbox.listArchived).not.toHaveBeenCalled()
   })
 
   it('answers filing history over inbox_get_filing_history with filedAt as a Date', async () => {
@@ -1042,7 +1005,6 @@ describe('inbox-service', () => {
 
     await inboxService.getFilingHistory()
     expect(commands.inboxGetFilingHistory).toHaveBeenLastCalledWith({})
-    expect(api.inbox.getFilingHistory).not.toHaveBeenCalled()
   })
 
   it("answers jobs over inbox_get_jobs in Electron's InboxJob shape with dates", async () => {
@@ -1091,21 +1053,19 @@ describe('inbox-service', () => {
 
     await inboxService.getJobs()
     expect(commands.inboxGetJobs).toHaveBeenLastCalledWith({})
-    expect(api.inbox.getJobs).not.toHaveBeenCalled()
   })
 
   it.each([
-    ['archived', onInboxArchived, events.inboxArchivedEvent, 'onInboxArchived', { id: 'item-1' }],
+    ['archived', onInboxArchived, events.inboxArchivedEvent, { id: 'item-1' }],
     [
       'filed',
       onInboxFiled,
       events.inboxFiledEvent,
-      'onInboxFiled',
       { id: 'item-1', filedTo: 'Projects/Q4', filedAction: 'folder' }
     ]
   ] as const)(
     'delivers inbox %s events from the Rust event until unsubscribed',
-    async (_name, subscribe, event, preload, payload) => {
+    async (_name, subscribe, event, payload) => {
       const unlisten = vi.fn()
       let deliver: (event: { payload: unknown }) => void = () => undefined
       event.listen.mockImplementationOnce((handler: (event: { payload: unknown }) => void) => {
@@ -1117,7 +1077,6 @@ describe('inbox-service', () => {
       const unsubscribe = (subscribe as (cb: (payload: unknown) => void) => () => void)(callback)
       deliver({ payload })
       expect(callback).toHaveBeenCalledWith(payload)
-      expect(api[preload]).not.toHaveBeenCalled()
 
       unsubscribe()
       deliver({ payload: { id: 'item-2' } })
@@ -1140,7 +1099,6 @@ describe('inbox-service', () => {
     const unsubscribe = onInboxOpenItem(callback)
     deliver({ payload: { itemId: 'item-1' } })
     expect(callback).toHaveBeenCalledWith('item-1')
-    expect(api.onInboxOpenItem).not.toHaveBeenCalled()
 
     unsubscribe()
     deliver({ payload: { itemId: 'item-2' } })
@@ -1162,7 +1120,6 @@ describe('inbox-service', () => {
     deliver({ payload: { id: 'memo-1', transcription: 'Call the bank.' } })
 
     expect(callback).toHaveBeenCalledWith({ id: 'memo-1', transcription: 'Call the bank.' })
-    expect(api.onInboxTranscriptionComplete).not.toHaveBeenCalled()
   })
 
   it('delivers inbox-updated-event payloads until unsubscribed', async () => {
@@ -1180,7 +1137,6 @@ describe('inbox-service', () => {
     const payload = { id: 'item-1', changes: { title: 'Renamed' } }
     deliver({ payload })
     expect(callback).toHaveBeenCalledWith(payload)
-    expect(api.onInboxUpdated).not.toHaveBeenCalled()
 
     unsubscribe()
     deliver({ payload: { id: 'item-2', changes: {} } })

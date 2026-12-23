@@ -20,6 +20,7 @@ import type { Page } from '../../harness/pw-compat/page'
 import { removeDir } from '../../harness/remove-dir'
 import { test, expect } from '../../harness/test'
 import { invoke } from '../../harness/vault-commands'
+import { appReady } from '../../harness/app-ready'
 
 const WINDOWS = process.platform === 'win32'
 const SHIM_NAME = WINDOWS ? 'memrynote.cmd' : 'memrynote'
@@ -85,9 +86,7 @@ const testDirs = test.extend<{ binRoot: string }>({
 })
 
 async function openCommandLineSettings(page: Page): Promise<void> {
-  await expect
-    .poll(() => page.evaluate(() => typeof window.api?.settings), { timeout: 30_000 })
-    .toBe('object')
+  await appReady(page)
   await page.getByRole('button', { name: 'Settings', exact: true }).click()
   await page
     .getByTestId('settings-nav')

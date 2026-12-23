@@ -13,7 +13,7 @@ import {
   useNotesList,
   useNoteTagsQuery
 } from './use-notes-query'
-import type { Note, NoteListItem, NoteListResponse } from '@memry/rpc/notes'
+import type { Note, NoteListItem, NoteListResponse } from '../services/notes-service'
 
 type NoteEvent = { id: string; changes?: { content?: unknown }; source?: string }
 type EmptyHandler = () => void

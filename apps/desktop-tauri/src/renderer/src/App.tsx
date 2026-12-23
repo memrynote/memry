@@ -97,6 +97,7 @@ import { useVaultLockRestoreNotice } from '@/hooks/use-vault-lock-restore-notice
 import { useCloseTabsOnEntityDelete } from '@/hooks/use-close-tabs-on-entity-delete'
 import { useFlushOnQuit } from '@/hooks/use-flush-on-quit'
 import { useStickyOpenTarget } from '@/hooks/use-sticky-open-target'
+import { onSettingsOpenRequested } from '@/services/settings-service'
 import { tasksService } from '@/services/tasks-service'
 import { onInboxOpenItem } from '@/services/inbox-service'
 import { IncidentReportProvider } from '@/components/diagnostics/incident-report-provider'
@@ -325,7 +326,7 @@ const AppContent = (): React.JSX.Element => {
   })
 
   useEffect(() => {
-    return window.api.onSettingsOpenRequested((section) => {
+    return onSettingsOpenRequested((section) => {
       openSettings(section)
     })
   }, [openSettings])

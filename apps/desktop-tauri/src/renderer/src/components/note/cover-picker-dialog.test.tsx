@@ -7,7 +7,7 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { VaultAttachmentEntry } from '@memry/rpc/notes'
+import type { VaultAttachmentEntry } from '@memry/contracts/notes-api'
 import type { UnsplashPhoto } from '@memry/contracts/unsplash-api'
 import { coverWashGradient } from '@memry/shared/cover-image'
 

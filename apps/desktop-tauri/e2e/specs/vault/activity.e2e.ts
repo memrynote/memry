@@ -7,6 +7,7 @@ import { join } from 'node:path'
 import { invokeTest } from '../../harness/invoke-test'
 import type { Page } from '../../harness/pw-compat/page'
 import { test, expect } from '../../harness/test'
+import { appReady } from '../../harness/app-ready'
 import { pollUntil } from '../../harness/wait'
 
 interface NoteFile {
@@ -23,9 +24,7 @@ async function settled(
 }
 
 async function openVaultSettings(page: Page): Promise<void> {
-  await expect
-    .poll(() => page.evaluate(() => typeof window.api?.settings), { timeout: 30_000 })
-    .toBe('object')
+  await appReady(page)
   await page.getByRole('button', { name: 'Settings', exact: true }).click()
   await page.getByRole('button', { name: 'Vault & Data', exact: true }).click()
 }

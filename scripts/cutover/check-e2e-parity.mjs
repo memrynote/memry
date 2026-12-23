@@ -36,17 +36,6 @@ const DROP_REASONS = {
   },
   'playwright-memry-attach': {
     text: 'exercises the playwright-memry attach to a running Electron app'
-  },
-  // The Electron CRDT store process (preflight child, probe timeout, in-memory fallback) has no
-  // Tauri counterpart: bodies live in the vault's data.db, and a store that cannot be written
-  // opens read-only (specs/editor/core-readonly-window.e2e.ts).
-  'crdt-store-process': {
-    text: 'exercises the Electron-only CRDT store process',
-    stems: [
-      'crdt-store-late-open',
-      'in-memory-session-edits-survive-store',
-      'restored-tab-in-memory-keeps-note-body'
-    ]
   }
 }
 

@@ -1,5 +1,4 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
-import { createMockApi } from '@tests/setup-dom'
 import { answer, current } from '@/lib/permanent-delete-question'
 
 const commands = vi.hoisted(() => ({
@@ -58,14 +57,9 @@ const view = {
 }
 
 describe('journal-service', () => {
-  let api: any
-
   beforeEach(() => {
     vi.clearAllMocks()
     listeners.clear()
-    api = createMockApi()
-
-    ;(window as Window & { api: unknown }).api = api
   })
 
   it('reads, creates, updates and deletes an entry through the Rust commands', async () => {

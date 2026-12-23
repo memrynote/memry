@@ -199,7 +199,7 @@ const editorErrors = (page: Page): Promise<string[]> =>
   )
 
 /**
- * Counts `tasks_update` requests from here on. Electron wrapped `window.api.tasks.update`; here the
+ * Counts `tasks_update` requests from here on. The
  * command leaves the page as a `fetch` of the `ipc` protocol, named by the URL's last segment.
  * `__TAURI_INTERNALS__.invoke` is read-only, so the spy sits on `fetch`.
  */

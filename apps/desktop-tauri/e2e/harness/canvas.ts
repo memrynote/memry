@@ -1,7 +1,4 @@
-// The canvas surfaces the `specs/canvas/*` specs drive (#3517), ported from the helpers each of
-// Electron's `tests/e2e/canvas-*.e2e.ts` files declared for itself. Electron read canvases and
-// folders through `window.api.canvas` and `window.api.canvasFolder`; here the same reads go to
-// the `canvas_*` and `canvas_folder_*` commands those services call.
+// Shared canvas and folder operations for the spatial canvas specs.
 import { waitForAppReady } from './app-helpers'
 import { appReady } from './app-ready'
 import { expect } from './pw-compat/expect'
@@ -41,11 +38,7 @@ export async function openVault(page: Page): Promise<void> {
  * changing the default.
  */
 export async function setSpatialCanvasFlag(page: Page, enabled: boolean): Promise<void> {
-  const result = await page.evaluate(
-    async (value: boolean) => window.api.settings.setFeaturesSettings({ spatialCanvas: value }),
-    enabled
-  )
-  if (!result?.success) throw new Error(result?.error ?? 'setFeaturesSettings failed')
+  await invoke(page, 'settings_set_group', { group: 'features', patch: { spatialCanvas: enabled } })
   await page.reload()
   await openVault(page)
 }

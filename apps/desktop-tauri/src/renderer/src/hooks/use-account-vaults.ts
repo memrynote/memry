@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react'
-import type { AccountVaultInfo } from '../../../preload/index.d'
+import type { AccountVaultInfo } from '@memry/contracts/vault-api'
 import { vaultService } from '@/services/vault-service'
 
 /**

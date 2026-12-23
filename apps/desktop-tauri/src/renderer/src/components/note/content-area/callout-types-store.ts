@@ -1,5 +1,6 @@
 import { useEffect, useSyncExternalStore } from 'react'
 import { setCalloutTypeDefinitions, type CalloutTypeDefinition } from '@memry/editor-schema/blocks'
+import { onSettingsChanged, settingsService } from '@/services/settings-service'
 import { createLogger } from '@/lib/logger'
 
 const log = createLogger('CalloutTypes')
@@ -27,11 +28,11 @@ export function getCalloutTypes(): readonly CalloutTypeDefinition[] {
 export function startCalloutTypesSync(): void {
   if (started) return
   started = true
-  window.api.settings
+  settingsService
     .getCalloutTypes()
     .then(publishCalloutTypes)
     .catch((err: unknown) => log.warn('Failed to load callout types', err))
-  window.api.onSettingsChanged((event) => {
+  onSettingsChanged((event) => {
     if (event.key === 'editor.calloutTypes') {
       // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- settings-changed `value` is unknown by contract; this key is only written by the callout-types setter
       publishCalloutTypes(event.value as CalloutTypeDefinition[])

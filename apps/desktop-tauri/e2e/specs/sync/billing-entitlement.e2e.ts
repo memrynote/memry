@@ -118,7 +118,6 @@ async function signIn(app: TauriApp, page: Page, bootstrap: SharedSyncBootstrap)
   return lastSyncAt
 }
 
-/** Settings > Account. `openSettingsView` goes through `window.api.quickCapture`, which this port lacks. */
 async function openAccountSettings(page: Page): Promise<void> {
   await page.getByRole('button', { name: 'Settings', exact: true }).click({ timeout: 30_000 })
   await page.getByRole('button', { name: 'Account', exact: true }).click()

@@ -4,6 +4,7 @@ import { useT } from '@memry/i18n/renderer'
 import { Plus, StickyNote } from '@/lib/icons'
 import { createLogger } from '@/lib/logger'
 import { cn } from '@/lib/utils'
+import { settingsService } from '@/services/settings-service'
 import { stickyService } from '@/services/sticky-service'
 
 const log = createLogger('Component:StickyEdgeTab')
@@ -29,7 +30,7 @@ export function StickyEdgeTab(): React.JSX.Element {
     try {
       const [list, settings] = await Promise.all([
         stickyService.listDrafts(),
-        window.api.settings.getStickySettings()
+        settingsService.getStickySettings()
       ])
       setDrafts(list)
       setEdge(settings.tuckEdge)

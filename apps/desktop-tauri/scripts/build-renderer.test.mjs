@@ -58,7 +58,6 @@ function makeFixture(t) {
   writeText(join(appRoot, 'src', 'renderer', 'src', 'App.tsx'), 'export const App = () => "v1"\n')
   writeText(join(appRoot, 'src', 'renderer', 'src', 'assets', 'base.css'), 'body { color: red; }\n')
   writeText(join(appRoot, 'src', 'generated', 'bindings.ts'), 'export const commands = {}\n')
-  writeText(join(appRoot, 'src', 'preload', 'index.d.ts'), 'export {}\n')
   writeText(join(appRoot, 'e2e', 'fixtures', 'record.html'), '<html><body>record</body></html>\n')
   writeText(join(appRoot, 'e2e', 'fixtures', 'record.tsx'), 'console.log("record v1")\n')
   writeText(join(workspaceRoot, 'packages', 'typescript-config', 'web.json'), '{"strict":true}\n')
@@ -129,7 +128,7 @@ function makeFixture(t) {
       outDir,
       stampPath,
       argv: overrides.argv ?? [],
-      env: overrides.env ?? { VITE_MEMRY_DEV_API_PROXY: '1', VITE_MEMRY_E2E: '1' },
+      env: overrides.env ?? { VITE_MEMRY_E2E: '1' },
       runVite: overrides.runVite ?? runVite,
       log: () => {},
       warn: (line) => warnings.push(line)
@@ -209,7 +208,6 @@ describe('build-renderer.mjs', () => {
         join(fx.appRoot, 'src', 'generated', 'bindings.ts'),
         'export const commands = { a: 1 }\n'
       ],
-      ['preload types', join(fx.appRoot, 'src', 'preload', 'index.d.ts'), 'export type X = 1\n'],
       ['app icon', join(fx.appRoot, 'src-tauri', 'icons', 'icon.png'), 'png-bytes-v2'],
       [
         'desktop-api-pending.json',
@@ -316,8 +314,8 @@ describe('build-renderer.mjs', () => {
 
   it('rebuilds when toggling VITE_MEMRY_E2E or changing env vars and blocks record.html leaks', (t) => {
     const fx = makeFixture(t)
-    const e2eEnv = { VITE_MEMRY_DEV_API_PROXY: '1', VITE_MEMRY_E2E: '1' }
-    const nonE2eEnv = { VITE_MEMRY_DEV_API_PROXY: '1' }
+    const e2eEnv = { VITE_MEMRY_E2E: '1' }
+    const nonE2eEnv = {}
 
     assert.equal(fx.build({ env: e2eEnv }).skipped, false)
     assert.equal(existsSync(join(fx.outDir, 'record.html')), true)
@@ -385,7 +383,7 @@ describe('build-renderer.mjs', () => {
 
     assert.equal(
       fx.build({
-        env: { VITE_MEMRY_DEV_API_PROXY: '1', VITE_MEMRY_E2E: '1', MEMRY_FORCE_RENDERER_BUILD: '1' }
+        env: { VITE_MEMRY_E2E: '1', MEMRY_FORCE_RENDERER_BUILD: '1' }
       }).skipped,
       false
     )
@@ -404,10 +402,7 @@ describe('build-renderer.mjs', () => {
 
     // CI never skips and removes any pre-existing stamp.
     assert.equal(fx.build().skipped, false)
-    assert.equal(
-      fx.build({ env: { VITE_MEMRY_DEV_API_PROXY: '1', VITE_MEMRY_E2E: '1', CI: 'true' } }).skipped,
-      false
-    )
+    assert.equal(fx.build({ env: { VITE_MEMRY_E2E: '1', CI: 'true' } }).skipped, false)
     assert.equal(existsSync(fx.stampPath), false)
 
     // Failed forced build removes old stamp and writes no new stamp.
@@ -442,12 +437,12 @@ describe('build-renderer.mjs', () => {
     const e2eSnap = computeInputSnapshot({
       workspaceRoot: REAL_WORKSPACE_ROOT,
       appRoot: REAL_APP_ROOT,
-      env: { VITE_MEMRY_DEV_API_PROXY: '1', VITE_MEMRY_E2E: '1' }
+      env: { VITE_MEMRY_E2E: '1' }
     })
     const nonE2eSnap = computeInputSnapshot({
       workspaceRoot: REAL_WORKSPACE_ROOT,
       appRoot: REAL_APP_ROOT,
-      env: { VITE_MEMRY_DEV_API_PROXY: '1' }
+      env: {}
     })
     assert.match(e2eSnap.digest, /^[0-9a-f]{64}$/)
     assert.match(nonE2eSnap.digest, /^[0-9a-f]{64}$/)

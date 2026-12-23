@@ -36,7 +36,7 @@ import { inboxService } from '@/services/inbox-service'
 import { useRetryTranscription, useUpdateInboxItem } from '@/hooks/use-inbox'
 import { isMac, isInputFocused } from '@/hooks/use-keyboard-shortcuts'
 import type { InboxItem, InboxItemListItem, Folder } from '@/types'
-import type { FilingTarget, ImageFilingMode } from '@memry/domain-inbox'
+import type { FilingTarget, ImageFilingMode } from '@/lib/inbox-client'
 import { useInboxPreferences } from '@/hooks/use-inbox-preferences'
 import { createLogger } from '@/lib/logger'
 

@@ -99,7 +99,6 @@
     "src/renderer/src/pages/template-editor.test.tsx",
     "src/renderer/src/services/canvas-service.test.ts",
     "src/renderer/src/services/vault-service.test.ts",
-    "src/renderer/src/services/window-api-forwarder.test.ts",
     "src/renderer/src/sync/use-yjs-collaboration.test.tsx",
     // Failing when this project joined `typecheck` (#3517); never compiled before.
     "src/renderer/src/components/component-gap-surfaces.test.tsx",

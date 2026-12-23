@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { StickyDraft, StickyKind } from '@memry/contracts/sticky-api'
 import { createLogger } from '@/lib/logger'
+import { settingsService } from '@/services/settings-service'
 import { stickyService } from '@/services/sticky-service'
 
 const log = createLogger('Component:StickyDraft')
@@ -57,7 +58,7 @@ export function useStickyDraft(): StickyDraftState {
         const [session, drafts, settings] = await Promise.all([
           stickyService.getSession(),
           stickyService.listDrafts(),
-          window.api.settings.getStickySettings()
+          settingsService.getStickySettings()
         ])
         if (cancelled) return
         const draft = session.draftId ? drafts.find((d) => d.id === session.draftId) : undefined

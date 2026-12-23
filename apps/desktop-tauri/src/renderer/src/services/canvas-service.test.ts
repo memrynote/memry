@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { canvasService, onCanvasCreated, onCanvasTooLarge } from './canvas-service'
 
@@ -38,11 +38,6 @@ vi.mock('../../../generated/bindings', () => ({
   }
 }))
 
-type WindowWithApi = typeof window & { api: Record<string, unknown> }
-
-const win = window as WindowWithApi
-const originalApi = win.api
-
 const summary = {
   id: 'c1',
   title: 'Board',
@@ -56,10 +51,6 @@ const summary = {
 beforeEach(() => {
   for (const command of Object.values(commands)) command.mockReset()
   for (const event of Object.values(listen)) event.mockReset().mockResolvedValue(() => undefined)
-})
-
-afterEach(() => {
-  win.api = originalApi
 })
 
 describe('canvas-service', () => {
@@ -152,8 +143,7 @@ describe('canvas-service', () => {
     expect(commands.canvasLibrarySave).toHaveBeenCalledWith({ libraryItems: [{ id: 'l1' }] })
   })
 
-  it('reaches every asset and live call through its command, never window.api', async () => {
-    win.api = { ...originalApi, canvas: {} }
+  it('reaches every asset and live call through its command', async () => {
     commands.canvasCanUploadAsset.mockResolvedValue({ canUpload: false })
     commands.canvasGetAsset.mockResolvedValue({ ref: null })
     commands.canvasListAssets.mockResolvedValue({ assets: [] })

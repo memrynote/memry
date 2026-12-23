@@ -1,6 +1,5 @@
 import { useCallback, useEffect } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import type { Project, ProjectWithStats, Status, Task } from '@memry/rpc/tasks'
 import { parseRepeatEndDate } from '@memry/domain-tasks/parsing'
 import { formatDateKey, parseDueDate } from '@/lib/task-utils'
 import type { Task as UiTask, RepeatConfig as UiRepeatConfig } from '@/data/task-model'
@@ -10,6 +9,10 @@ import {
   onProjectChange,
   onTaskChange,
   tasksService,
+  type Project,
+  type ProjectWithStats,
+  type Status,
+  type Task,
   type TaskSubtasks
 } from '@/services/tasks-service'
 import { createLogger } from '@/lib/logger'

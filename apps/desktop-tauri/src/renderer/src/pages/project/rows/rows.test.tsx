@@ -7,7 +7,11 @@ import { FileRow } from './file-row'
 import { EventRow } from './event-row'
 import type { Project } from '@/data/tasks-data'
 import type { Task } from '@/data/task-model'
-import type { ProjectLinkedEvent, ProjectLinkedFile, ProjectLinkedNote } from '@memry/rpc/tasks'
+import type {
+  ProjectLinkedEvent,
+  ProjectLinkedFile,
+  ProjectLinkedNote
+} from '@memry/contracts/tasks-api'
 
 // TaskTagsBadge resolves tag definitions through react-query; the rows here
 // render outside a QueryClientProvider.

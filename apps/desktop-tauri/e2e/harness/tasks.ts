@@ -1,5 +1,3 @@
-// Task and project writes over the `tasks_*` commands, the port of the Electron specs'
-// `window.api.tasks.*` calls.
 import type { Page } from './pw-compat/page'
 import { invoke } from './vault-commands'
 

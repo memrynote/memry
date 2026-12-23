@@ -5,7 +5,6 @@
   // that compiles them, through `pnpm typecheck:test:web`.
   "include": [
     "src/renderer/src/env.d.ts",
-    "src/preload/*.d.ts",
     "tests/setup-dom.ts",
     "tests/utils/**/*.ts",
     "tests/utils/**/*.tsx",
@@ -111,7 +110,6 @@
     "src/renderer/src/pages/template-editor.test.tsx",
     "src/renderer/src/services/canvas-service.test.ts",
     "src/renderer/src/services/vault-service.test.ts",
-    "src/renderer/src/services/window-api-forwarder.test.ts",
     "src/renderer/src/sync/use-yjs-collaboration.test.tsx"
   ]
 }

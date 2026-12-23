@@ -1,8 +1,8 @@
-/**
- * Settings → Calendar and the event form's target picker read the provider list, statuses and
- * calendars, and set the default target, through the generated bindings: the window bridge
- * (the Electron shim) throws on any call here.
- */
+import {
+  commands,
+  type ProviderDescriptor,
+  type ProviderStatus
+} from '../../../../generated/bindings'
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { renderHook, screen, waitFor, within } from '@testing-library/react'
 import { I18nextProvider } from 'react-i18next'
@@ -12,18 +12,22 @@ import { renderWithProviders, userEvent } from '@tests/utils/render'
 import { useOtherWritableCalendars } from '@/hooks/use-writable-calendars'
 import { CalendarProviderSections } from './calendar-provider-sections'
 
-const commands = vi.hoisted(() => ({
-  calendarListProviders: vi.fn(),
-  calendarGetProviderStatus: vi.fn(),
-  calendarListSources: vi.fn(),
-  calendarListProviderCalendars: vi.fn(),
-  calendarSetDefaultProviderCalendar: vi.fn()
-}))
-
-vi.mock('../../../../generated/bindings', () => ({
-  commands,
-  events: { calendarChangedEvent: { listen: async () => () => {} } }
-}))
+vi.mock('../../../../generated/bindings', async () => {
+  const shared = await import('@tests/utils/binding-mocks')
+  return {
+    ...shared,
+    commands: {
+      ...shared.commands,
+      calendarListProviders: vi.fn(),
+      calendarGetProviderStatus: vi.fn(),
+      calendarListSources: vi.fn(),
+      calendarListProviderCalendars: vi.fn(),
+      calendarSetDefaultProviderCalendar: vi.fn(),
+      settingsGetCalendarProvider: vi.fn(),
+      settingsSetCalendarProvider: vi.fn()
+    }
+  }
+})
 
 vi.mock('@/components/settings/google-calendar-connection', () => ({
   GoogleCalendarConnection: () => <div data-testid="google-section-body">google</div>
@@ -34,7 +38,7 @@ vi.mock('@/components/settings/ics-calendar-subscriptions', () => ({
 }))
 
 /** `calendar_list_providers` on Linux, as the Rust table answers it. */
-const PROVIDERS = [
+const PROVIDERS: ProviderDescriptor[] = [
   {
     id: 'google',
     capabilities: {
@@ -88,7 +92,7 @@ const WORK = {
   isPrimary: false
 }
 
-function status(provider: string): unknown {
+function status(provider: string): ProviderStatus {
   const connected = provider === 'caldav'
   return {
     provider,
@@ -123,12 +127,12 @@ describe('calendar providers over the generated bindings', () => {
 
   beforeEach(() => {
     vi.clearAllMocks()
-    commands.calendarListProviders.mockResolvedValue({ providers: PROVIDERS })
-    commands.calendarGetProviderStatus.mockImplementation(
+    vi.mocked(commands.calendarListProviders).mockResolvedValue({ providers: PROVIDERS })
+    vi.mocked(commands.calendarGetProviderStatus).mockImplementation(
       async ({ provider }: { provider: string }) => status(provider)
     )
-    commands.calendarListSources.mockResolvedValue({ sources: [] })
-    commands.calendarListProviderCalendars.mockImplementation(
+    vi.mocked(commands.calendarListSources).mockResolvedValue({ sources: [] })
+    vi.mocked(commands.calendarListProviderCalendars).mockImplementation(
       async ({ provider }: { provider: string }) => ({
         provider,
         calendars: provider === 'caldav' ? [WORK] : [],
@@ -136,30 +140,12 @@ describe('calendar providers over the generated bindings', () => {
         currentDefaultId: null
       })
     )
-    commands.calendarSetDefaultProviderCalendar.mockResolvedValue({ success: true })
-    const shim = new Proxy(
-      {},
-      {
-        get: (_, method) => () => {
-          throw new Error(`window.api.calendar.${String(method)} is the shim`)
-        }
-      }
-    )
-    // `window.api.calendar` is gone from the type; the shim stands in for an old build's.
-    window.api = Object.assign(
-      {
-        ...window.api,
-        settings: {
-          ...window.api.settings,
-          getCalendarProviderSettings: vi.fn(async () => ({
-            agentReadEventsConsent: null,
-            pushEventsToProvider: true
-          })),
-          setCalendarProviderSettings: vi.fn(async () => ({ success: true }))
-        }
-      },
-      { calendar: shim }
-    )
+    vi.mocked(commands.calendarSetDefaultProviderCalendar).mockResolvedValue({ success: true })
+    vi.mocked(commands.settingsGetCalendarProvider).mockResolvedValue({
+      agentReadEventsConsent: null,
+      pushEventsToProvider: true
+    })
+    vi.mocked(commands.settingsSetCalendarProvider).mockResolvedValue(null)
   })
 
   it('Settings → Calendar lists the providers and sets a CalDAV calendar as the default', async () => {

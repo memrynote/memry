@@ -22,7 +22,7 @@ import { createLogger } from '@/lib/logger'
 import { trackTelemetry } from '@/lib/telemetry'
 import { trackRendererError } from '@/lib/telemetry-diagnostics'
 import type { Project } from '@/data/tasks-data'
-import type { ProjectLinkedEvent } from '@memry/rpc/tasks'
+import type { ProjectLinkedEvent } from '@memry/contracts/tasks-api'
 import { useProjectHub, type ProjectTabKey } from './use-project-hub'
 import {
   DEFAULT_PROJECT_TAB,

@@ -46,8 +46,11 @@ import { getVaultSwitchState } from '@/lib/vault-switch-state'
 import { sharedNameVaultIds } from '@/lib/vault-short-ids'
 import { resolveVaultAccent } from '@/components/sidebar/vault-title-row'
 import { VaultGlyph } from '@/components/sidebar/vault-glyph'
-import { SANDBOX_VAULT_ICON } from '@memry/contracts/vault-api'
-import type { AccountVaultInfo, VaultInfo } from '../../../preload/index.d'
+import {
+  SANDBOX_VAULT_ICON,
+  type AccountVaultInfo,
+  type VaultInfo
+} from '@memry/contracts/vault-api'
 import { useT } from '@memry/i18n/renderer'
 
 interface VaultSwitcherProps {

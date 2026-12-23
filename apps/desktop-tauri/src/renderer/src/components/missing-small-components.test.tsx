@@ -25,7 +25,7 @@ const mocks = vi.hoisted(() => ({
   onTagsChange: null as null | ((tags: string[]) => void),
   clipboardWrite: vi.fn(),
   logError: vi.fn(),
-  localeSet: vi.fn(),
+
   i18n: {
     language: 'en',
     changeLanguage: vi.fn()
@@ -56,7 +56,8 @@ vi.mock('react-i18next', () => ({
 
 vi.mock('@/lib/logger', () => ({
   createLogger: () => ({
-    error: mocks.logError
+    error: mocks.logError,
+    warn: vi.fn()
   })
 }))
 
@@ -205,7 +206,7 @@ describe('missing small component surfaces', () => {
     mocks.i18n.changeLanguage.mockImplementation(async (locale: string) => {
       mocks.i18n.language = locale
     })
-    mocks.localeSet.mockResolvedValue(undefined)
+
     mocks.selectVault.mockResolvedValue({ success: false, vault: null, error: 'cancelled' })
     mocks.switchVault.mockResolvedValue({ success: false, vault: null, error: 'cancelled' })
     if (!HTMLElement.prototype.hasPointerCapture) {
@@ -229,11 +230,7 @@ describe('missing small component surfaces', () => {
       configurable: true,
       value: { writeText: mocks.clipboardWrite.mockResolvedValue(undefined) }
     })
-    Object.assign(window.api, {
-      locale: {
-        set: mocks.localeSet
-      }
-    })
+
     vi.spyOn(commands, 'shellOpenLink').mockReset().mockResolvedValue(null)
   })
 
@@ -282,7 +279,7 @@ describe('missing small component surfaces', () => {
     await user.click(screen.getByRole('option', { name: LOCALE_DISPLAY_NAMES.tr }))
 
     await waitFor(() => {
-      expect(mocks.localeSet).toHaveBeenCalledWith('tr')
+      expect(commands.localeSet).toHaveBeenCalledWith('tr')
     })
     expect(mocks.i18n.changeLanguage).toHaveBeenCalledWith('tr')
   })

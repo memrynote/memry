@@ -6,25 +6,11 @@
  *
  *   npx tsx packages/contracts/scripts/gen-protocol-vectors.ts
  *   npx tsx packages/contracts/scripts/gen-protocol-vectors.ts --check
- *   npx tsx packages/contracts/scripts/gen-protocol-vectors.ts cbor-canonical
+ *   npx tsx packages/contracts/scripts/gen-protocol-vectors.ts bip39-unlock
  *
- * `--check` regenerates every class into a temporary directory and diffs
- * against the committed files WITHOUT writing. That is the FR-008 gate: a
- * constant change, a `pako` upgrade, a `cborg` upgrade or a field-order edit
- * becomes a red build rather than a code-review note. Desktop CI's static job
- * runs `--check` (`pnpm --filter @memry/contracts vectors:check`); CI never runs
- * the writing form.
- *
- * A bare class name regenerates that class alone, which is what makes a
- * one-class change reviewable.
- *
- * Rules every class obeys (contracts/conformance-vectors.md):
- *  - vectors come out of production code paths; a generator that reimplements
- *    the algorithm proves the generator;
- *  - verification is a separate program, in `src/__tests__/`, and the committed
- *    JSON is its input;
- *  - a change to a covered format updates the chapter and the vectors in the
- *    same change.
+ * --check verifies every frozen file against FROZEN.json and compares selected
+ * live builders' temporary outputs to committed files. Generation writes only
+ * live classes. Frozen names remain valid selectors but never load a builder.
  */
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -32,12 +18,15 @@ import { join } from 'node:path'
 
 import { ready } from 'libsodium-wrappers-sumo'
 
-import { CLASSES } from './vector-classes'
-import { VECTORS_DIR, writeVectorFile } from './vectors/shared'
+import { frozenClasses } from './frozen-vectors.ts'
+import { LIVE_CLASSES } from './vector-classes.ts'
+import { VECTORS_DIR, writeVectorFile } from './vectors/shared.ts'
 
 function usage(): never {
-  const names = CLASSES.map((c) => c.name).join(', ')
-  process.stderr.write(`usage: gen-protocol-vectors [--check] [class ...]\n  classes: ${names}\n`)
+  const names = LIVE_CLASSES.map((c) => c.name).join(', ')
+  process.stderr.write(
+    `usage: gen-protocol-vectors [--check] [class ...]\n  live classes: ${names}\n`
+  )
   process.exit(2)
 }
 
@@ -50,16 +39,21 @@ async function main(): Promise<void> {
 
   if (args.some((arg) => arg.startsWith('--') && arg !== '--check')) usage()
 
-  const unknown = requested.filter((name) => !CLASSES.some((c) => c.name === name))
+  const frozen = frozenClasses(VECTORS_DIR, LIVE_CLASSES, check)
+  const known = new Set([...frozen, ...LIVE_CLASSES.map((cls) => cls.name)])
+  const unknown = requested.filter((name) => !known.has(name))
   if (unknown.length > 0) {
     process.stderr.write(`unknown class: ${unknown.join(', ')}\n`)
     usage()
   }
 
   const selected =
-    requested.length === 0 ? CLASSES : CLASSES.filter((c) => requested.includes(c.name))
+    requested.length === 0 ? LIVE_CLASSES : LIVE_CLASSES.filter((c) => requested.includes(c.name))
 
   if (!check) {
+    for (const name of requested) {
+      if (frozen.has(name)) process.stdout.write(`skipped frozen class: ${name}\n`)
+    }
     for (const cls of selected) {
       for (const file of cls.files) {
         const written = writeVectorFile(VECTORS_DIR, file.path, await file.build())
@@ -104,7 +98,9 @@ async function main(): Promise<void> {
     process.exit(1)
   }
 
-  process.stdout.write(`vectors:check passed (${selected.length} classes)\n`)
+  process.stdout.write(
+    `vectors:check passed (${selected.length} live, ${frozen.size} frozen classes)\n`
+  )
 }
 
 void main().catch((error: unknown) => {

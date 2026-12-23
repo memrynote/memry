@@ -8,8 +8,8 @@ import { CommandLineSettings } from './command-line-section'
 import { EditorSettings } from './editor-section'
 import { JournalSettings } from './journal-section'
 import { toast } from 'sonner'
+import { commands } from '../../../../generated/bindings'
 import type * as Bindings from '../../../../generated/bindings'
-import { installPortedApi, type PortedApiHost } from '@/lib/ported-api'
 import type * as SyncServiceModule from '@/services/sync-service'
 
 const localProvider = vi.hoisted(() => ({
@@ -42,8 +42,8 @@ const storage = vi.hoisted(() => ({ syncGetStorageBreakdown: vi.fn() }))
 const billingEvents = vi.hoisted(() => ({
   listeners: new Set<(event: { payload: unknown }) => void>()
 }))
-vi.mock('../../../../generated/bindings', async (importOriginal) => {
-  const actual = await importOriginal<typeof Bindings>()
+vi.mock('../../../../generated/bindings', async () => {
+  const actual = await import('@tests/utils/binding-mocks')
   return {
     ...actual,
     commands: { ...actual.commands, ...localProvider, ...billing, ...terminal, ...storage },
@@ -492,18 +492,13 @@ function installLocalProviderCommands() {
   })
 }
 
-function portedSyncOps(): typeof window.api.syncOps {
+function installSettingsCommands() {
   storage.syncGetStorageBreakdown.mockResolvedValue({
     used: 1536,
     limit: 4096,
     breakdown: { notes: 1024, attachments: 256, crdt: 128, other: 128 }
   })
-  const host: PortedApiHost = {}
-  installPortedApi(host)
-  return (host.api as typeof window.api).syncOps
-}
 
-function installWindowApi() {
   installLocalProviderCommands()
   const agentPreferences = {
     accessMode: 'vault_only',
@@ -526,25 +521,9 @@ function installWindowApi() {
     },
     local_openai_compatible: { backend: 'local_openai_compatible', available: true }
   })
-  window.api = {
-    ...window.api,
-    agent: {
-      // #2317 made the section read standing tool grants on mount; without it
-      // here the whole section throws before it renders.
-      getToolGrants: vi.fn().mockResolvedValue({ tools: [] })
-    } as unknown as typeof window.api.agent,
-    // As the app installs it: the ported domain over the generated bindings.
-    syncOps: portedSyncOps(),
-    settings: {
-      ...window.api.settings,
-      getSyncSettings: vi.fn().mockResolvedValue({
-        enabled: true,
-        autoSync: true,
-        attachmentAutoDownload: true
-      }),
-      setSyncSettings: vi.fn().mockResolvedValue({ success: true })
-    }
-  }
+  vi.mocked(commands.settingsGetGroup).mockImplementation(async (group): Promise<Bindings.Value> =>
+    group === 'sync' ? { enabled: true, autoSync: true, attachmentAutoDownload: true } : {}
+  )
 }
 
 function terminalStatus(
@@ -592,7 +571,7 @@ function installTerminalCommands(): void {
 describe('settings section coverage', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    installWindowApi()
+    installSettingsCommands()
     installTerminalCommands()
     installBillingCommands()
     mocks.authState = {
@@ -832,14 +811,14 @@ describe('settings section coverage', () => {
   it('reads a sync-settings blob without attachmentAutoDownload as on', async () => {
     billing.accountGetBillingStatus.mockResolvedValueOnce(PRO_MONTHLY)
     // Blobs written by builds before the setting existed have no key.
-    // SAFETY: setup() installs vi.fn() for getSyncSettings; the untyped mock lets the test
-    // return the legacy shape the current type no longer describes.
-    const getSyncSettings = window.api.settings.getSyncSettings as ReturnType<typeof vi.fn>
-    getSyncSettings.mockResolvedValueOnce({ enabled: true, autoSync: true })
+    vi.mocked(commands.settingsGetGroup).mockImplementation(
+      async (group): Promise<Bindings.Value> =>
+        group === 'sync' ? { enabled: true, autoSync: true } : {}
+    )
     render(<AccountSettings />)
     await screen.findAllByText('account.billing.plans.pro')
     await waitFor(() => {
-      expect(getSyncSettings).toHaveBeenCalled()
+      expect(commands.settingsGetGroup).toHaveBeenCalledWith('sync')
     })
     await act(async () => {
       await Promise.resolve()

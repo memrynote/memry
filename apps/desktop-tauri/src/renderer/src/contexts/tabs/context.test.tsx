@@ -1,3 +1,4 @@
+import { commands, events } from '../../../../generated/bindings'
 import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -93,7 +94,6 @@ function captureContext(
 
 beforeEach(() => {
   vi.clearAllMocks()
-  window.api.onSettingsChanged = vi.fn(() => vi.fn())
 })
 
 afterEach(() => {
@@ -131,11 +131,10 @@ describe('TabProvider context', () => {
 
   it('merges initial settings, handles settings events, and unsubscribes', async () => {
     const unsubscribe = vi.fn()
-    let listener: ((event: { key: string; value: unknown }) => void) | undefined
-    window.api.onSettingsChanged = vi.fn((callback) => {
-      listener = callback
-      return unsubscribe
-    })
+    vi.mocked(events.settingsChangedEvent.listen).mockResolvedValue(unsubscribe)
+    vi.mocked(commands.settingsGetGroup).mockImplementation(async (key) => ({
+      tabCloseButton: key === 'tabs' ? 'active' : 'hover'
+    }))
 
     const rendered = captureContext(undefined, {
       restoreSessionOnStart: false,
@@ -147,21 +146,26 @@ describe('TabProvider context', () => {
       tabCloseButton: 'always'
     })
 
-    act(() => {
-      listener?.({ key: 'notes', value: { tabCloseButton: 'hover' } })
+    const [[listener]] = vi.mocked(events.settingsChangedEvent.listen).mock.calls
+    const changed = (key: string) =>
+      listener({
+        event: 'settings-changed-event',
+        id: 1,
+        payload: { key, fields: ['tabCloseButton'] }
+      })
+    await act(async () => {
+      changed('notes')
     })
     expect(rendered.ctx.state.settings.tabCloseButton).toBe('always')
 
-    act(() => {
-      listener?.({ key: 'tabs', value: { tabCloseButton: 'active' } })
-    })
+    act(() => changed('tabs'))
 
     await waitFor(() => {
       expect(rendered.ctx.state.settings.tabCloseButton).toBe('active')
     })
 
     rendered.unmount()
-    expect(unsubscribe).toHaveBeenCalled()
+    await waitFor(() => expect(unsubscribe).toHaveBeenCalled())
   })
 
   it('opens, updates, selects, and closes tabs through the public actions', async () => {

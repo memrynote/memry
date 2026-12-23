@@ -15,7 +15,7 @@ import { Button } from '@/components/ui/button'
 import { extractErrorMessage } from '@/lib/ipc-error'
 import { linkingService } from '@/services/linking-service'
 import { useVault } from '@/hooks/use-vault'
-import type { AccountVaultInfo } from '../../../preload/index.d'
+import type { AccountVaultInfo } from '@memry/contracts/vault-api'
 import { useT } from '@memry/i18n/renderer'
 
 interface DownloadVaultDialogProps {

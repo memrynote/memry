@@ -23,7 +23,8 @@ import { clearVaultItemIconCache } from '../messages/use-vault-item-icon'
 
 const mockApproveTool = vi.fn()
 const mockPreviewDiff = vi.mocked(commands.agentPreviewDiff)
-const mockGetNote = vi.fn()
+const mockGetNote = vi.hoisted(() => vi.fn())
+vi.mock('@/services/notes-service', () => ({ notesService: { get: mockGetNote } }))
 
 function message(input: {
   id: string
@@ -71,11 +72,6 @@ describe('MessageStream', () => {
     clearVaultItemIconCache()
     mockGetNote.mockReset()
     mockGetNote.mockResolvedValue(null)
-    // No `window.api.agent`: the approval cards preview over the Tauri command alone.
-    Reflect.deleteProperty(window.api, 'agent')
-    ;(window.api as unknown as { notes: unknown }).notes = {
-      get: mockGetNote
-    }
   })
 
   it('renders all stored agent message roles', () => {

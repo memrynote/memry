@@ -40,7 +40,7 @@ use crate::vault::path_key::folded_key;
 use crate::vault::paths::resolve_vault_file;
 use crate::vault::watch::filter::WatchFilter;
 
-/// A folder of the tree (`FolderInfo` of `@memry/rpc/notes`).
+/// A folder in the renderer's vault tree.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct FolderView {

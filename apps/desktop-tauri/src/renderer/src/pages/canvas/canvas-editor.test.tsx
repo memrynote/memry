@@ -37,17 +37,6 @@ interface FakeApi {
   updateScene: (...args: unknown[]) => void
 }
 
-/**
- * Installs the slice of the preload API this suite drives. Cast through
- * `unknown` because `Window['api']` is the full typed surface and these tests
- * only stand up the one namespace the editor touches.
- */
-function installWindowApi(): void {
-  ;(window as unknown as { api: unknown }).api = {
-    notes: { getFolders: () => Promise.resolve([]) }
-  }
-}
-
 const mocks = vi.hoisted(() => ({
   update: vi.fn(),
   toastSuccess: vi.fn(),
@@ -224,7 +213,8 @@ vi.mock('@/services/tasks-service', () => ({
 vi.mock('@/services/notes-service', () => ({
   notesService: {
     get: (...args: unknown[]) => mocks.noteGet(...args),
-    getFile: (...args: unknown[]) => mocks.fileGet(...args)
+    getFile: (...args: unknown[]) => mocks.fileGet(...args),
+    getFolders: async () => []
   }
 }))
 vi.mock('@/lib/save-registry', () => ({
@@ -281,7 +271,6 @@ describe('CanvasEditor persistence safety', () => {
     // routed to this instance (#916); this suite only needs the calls to land.
     mocks.liveOpened.mockReset().mockResolvedValue({ ok: true })
     mocks.liveClosed.mockReset().mockResolvedValue({ ok: true })
-    installWindowApi()
   })
 
   afterEach(() => {
@@ -548,7 +537,6 @@ describe('CanvasEditor too-large-to-sync notice', () => {
     resetTooLargeNotices()
     mocks.liveOpened.mockReset().mockResolvedValue({ ok: true })
     mocks.liveClosed.mockReset().mockResolvedValue({ ok: true })
-    installWindowApi()
   })
 
   afterEach(() => {
@@ -750,7 +738,6 @@ describe('CanvasEditor link opening', () => {
     vi.spyOn(commands, 'shellOpenLink').mockReset().mockResolvedValue(null)
     mocks.api.elements = [{ id: 'shape-1', type: 'rectangle' }]
     mocks.api.isLoading = false
-    installWindowApi()
     Object.defineProperty(window, 'location', {
       configurable: true,
       value: { href: PROD_DOC }
@@ -976,7 +963,6 @@ describe('CanvasEditor link picker', () => {
     mocks.linkDialogProps = {}
     mocks.api.isLoading = false
     mocks.api.showHyperlinkPopup = false
-    installWindowApi()
   })
 
   it('opens the picker for a single selected shape', () => {
@@ -1091,7 +1077,6 @@ describe('CanvasEditor native link action', () => {
     mocks.api.showHyperlinkPopup = false
     mocks.api.elements = [{ id: 'shape-1', type: 'rectangle' }]
     mocks.api.selectedElementIds = { 'shape-1': true }
-    installWindowApi()
   })
 
   it('answers the built-in link button with the item picker, and closes its URL box', () => {
@@ -1163,7 +1148,6 @@ describe('CanvasEditor link bubble label', () => {
   beforeEach(() => {
     mocks.api.isLoading = false
     mocks.api.elements = []
-    installWindowApi()
   })
 
   it("shows the linked item's name instead of its id", async () => {
@@ -1227,7 +1211,6 @@ describe('CanvasEditor element link label', () => {
     mocks.noteGet.mockReset().mockResolvedValue({ id: 'n1', title: 'memrynote Launch' })
     mocks.taskGet.mockReset().mockResolvedValue(null)
     mocks.eventGet.mockReset().mockResolvedValue(null)
-    installWindowApi()
     Object.defineProperty(window, 'location', {
       configurable: true,
       value: { href: PROD_DOC }
@@ -1367,7 +1350,6 @@ describe('CanvasEditor viewport restore', () => {
     mocks.onChange = null
     mocks.liveOpened.mockReset().mockResolvedValue({ ok: true })
     mocks.liveClosed.mockReset().mockResolvedValue({ ok: true })
-    installWindowApi()
   })
 
   afterEach(() => {
@@ -1592,7 +1574,6 @@ describe('CanvasEditor Excalidraw prop identity', () => {
     mocks.api.selectedElementIds = { 'shape-1': true }
     mocks.api.isLoading = false
     mocks.api.showHyperlinkPopup = false
-    installWindowApi()
   })
 
   it('hands the surface the same excalidrawAPI and onChange across a re-render', () => {
@@ -1642,7 +1623,6 @@ describe('CanvasEditor image URLs on Windows', () => {
     mocks.onChange = null
     mocks.liveOpened.mockReset().mockResolvedValue({ ok: true })
     mocks.liveClosed.mockReset().mockResolvedValue({ ok: true })
-    installWindowApi()
     document.documentElement.setAttribute('data-platform', 'win32')
   })
 

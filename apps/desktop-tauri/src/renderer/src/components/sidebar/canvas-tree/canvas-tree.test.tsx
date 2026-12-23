@@ -110,14 +110,13 @@ const synced = vi.hoisted(() => ({
 }))
 
 vi.mock('@/services/sync-service', () => ({
-  onSyncedRecords: (_types: unknown, callback: NonNullable<typeof synced.callback>) => {
-    synced.callback = callback
+  onSyncedRecords: (types: string[], callback: NonNullable<typeof synced.callback>) => {
+    if (types.includes('canvas_folder')) synced.callback = callback
     return () => undefined
   }
 }))
 
-// The real item talks to window.api.bookmarks; what this suite needs to prove
-// is only that the row hands it the canvas identity.
+// The row hands the canvas identity to the bookmark item.
 vi.mock('@/components/sidebar/bookmark-menu-item', () => ({
   BookmarkMenuItem: ({ itemType, itemId }: { itemType: string; itemId: string }) => (
     <div data-testid="bookmark-item" data-item-type={itemType} data-item-id={itemId} />

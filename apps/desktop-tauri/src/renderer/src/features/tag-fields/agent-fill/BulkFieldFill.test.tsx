@@ -1,10 +1,15 @@
-import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
+import {
+  commands,
+  type FieldFillProposal,
+  type FillFieldsResult
+} from '../../../../../generated/bindings'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { toast } from 'sonner'
 import { renderWithProviders } from '@tests/utils/render'
 import type { ResolvedField, ResolvedTag } from '@memry/contracts/tag-schema'
-import type { FieldFillProposal, FillFieldsResult } from '@memry/contracts/tag-fill-api'
+
 import { BulkFieldFill, type BulkFillNote } from './BulkFieldFill'
 
 vi.mock('sonner', () => ({
@@ -48,15 +53,12 @@ function proposal(name: string, value: string): FieldFillProposal {
   return { field: name, value, display: value, sourceText: '' }
 }
 
-let tagsApi: Record<'getFillStatus' | 'fillFields', Mock>
-let propertiesApi: Record<'merge', Mock>
-
 function status(over: Partial<{ available: boolean; disclosureAccepted: boolean }> = {}) {
   return { available: true, model: 'gpt-test', local: false, disclosureAccepted: true, ...over }
 }
 
 function resultsByNote(results: Record<string, FillFieldsResult>) {
-  tagsApi.fillFields.mockImplementation(({ noteId }: { noteId: string }) =>
+  vi.mocked(commands.tagsFillFields).mockImplementation(({ noteId }: { noteId: string }) =>
     Promise.resolve(results[noteId])
   )
 }
@@ -66,11 +68,8 @@ async function openBulk() {
 }
 
 beforeEach(() => {
-  tagsApi = window.api.tags as unknown as typeof tagsApi
-  propertiesApi = window.api.properties as unknown as typeof propertiesApi
-  tagsApi.getFillStatus = vi.fn().mockResolvedValue(status())
-  tagsApi.fillFields = vi.fn()
-  propertiesApi.merge = vi.fn().mockResolvedValue({ success: true })
+  vi.mocked(commands.tagsFillStatus).mockResolvedValue(status())
+  vi.mocked(commands.propertiesMerge).mockResolvedValue({ properties: {}, removed: [] })
   vi.mocked(toast).mockClear()
   vi.mocked(toast.error).mockClear()
 })
@@ -78,7 +77,7 @@ beforeEach(() => {
 describe('bulk agent fill', () => {
   it('waits for every matching row to load so a run never skips unloaded notes', async () => {
     const { rerender } = renderWithProviders(<BulkFieldFill tag={person} notes={[ada]} partial />)
-    await waitFor(() => expect(tagsApi.getFillStatus).toHaveBeenCalled())
+    await waitFor(() => expect(commands.tagsFillStatus).toHaveBeenCalled())
     expect(screen.queryByTestId('bulk-field-fill')).not.toBeInTheDocument()
 
     rerender(<BulkFieldFill tag={person} notes={[ada, grace]} partial={false} />)
@@ -91,7 +90,7 @@ describe('bulk agent fill', () => {
     unmount()
 
     const noneEmpty = renderWithProviders(<BulkFieldFill tag={person} notes={[filledNote]} />)
-    await waitFor(() => expect(tagsApi.getFillStatus).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(commands.tagsFillStatus).toHaveBeenCalledTimes(2))
     expect(screen.queryByTestId('bulk-field-fill')).not.toBeInTheDocument()
     noneEmpty.unmount()
 
@@ -99,13 +98,13 @@ describe('bulk agent fill', () => {
     const checkboxOnly = renderWithProviders(
       <BulkFieldFill tag={makeTag([field('Active', { type: 'checkbox' })])} notes={[ada]} />
     )
-    await waitFor(() => expect(tagsApi.getFillStatus).toHaveBeenCalledTimes(3))
+    await waitFor(() => expect(commands.tagsFillStatus).toHaveBeenCalledTimes(3))
     expect(screen.queryByTestId('bulk-field-fill')).not.toBeInTheDocument()
     checkboxOnly.unmount()
 
-    tagsApi.getFillStatus.mockResolvedValue(status({ available: false }))
+    vi.mocked(commands.tagsFillStatus).mockResolvedValue(status({ available: false }))
     renderWithProviders(<BulkFieldFill tag={person} notes={[ada]} />)
-    await waitFor(() => expect(tagsApi.getFillStatus).toHaveBeenCalledTimes(4))
+    await waitFor(() => expect(commands.tagsFillStatus).toHaveBeenCalledTimes(4))
     expect(screen.queryByTestId('bulk-field-fill')).not.toBeInTheDocument()
   })
 
@@ -118,13 +117,13 @@ describe('bulk agent fill', () => {
     await openBulk()
 
     expect(await screen.findByText('2 of 2 notes read')).toBeInTheDocument()
-    expect(tagsApi.fillFields).toHaveBeenCalledTimes(2)
-    expect(tagsApi.fillFields).toHaveBeenCalledWith({
+    expect(commands.tagsFillFields).toHaveBeenCalledTimes(2)
+    expect(commands.tagsFillFields).toHaveBeenCalledWith({
       noteId: 'n_ada',
       tag: 'person',
       acceptDisclosure: false
     })
-    expect(tagsApi.fillFields).not.toHaveBeenCalledWith(
+    expect(commands.tagsFillFields).not.toHaveBeenCalledWith(
       expect.objectContaining({ noteId: 'n_done' })
     )
 
@@ -155,12 +154,12 @@ describe('bulk agent fill', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'Accept all' }))
 
-    await waitFor(() => expect(propertiesApi.merge).toHaveBeenCalledTimes(2))
-    expect(propertiesApi.merge).toHaveBeenCalledWith('n_ada', {
+    await waitFor(() => expect(commands.propertiesMerge).toHaveBeenCalledTimes(2))
+    expect(commands.propertiesMerge).toHaveBeenCalledWith('n_ada', {
       Company: 'Analytical Engines',
       Role: 'Countess'
     })
-    expect(propertiesApi.merge).toHaveBeenCalledWith('n_grace', { Role: 'Admiral' })
+    expect(commands.propertiesMerge).toHaveBeenCalledWith('n_grace', { Role: 'Admiral' })
     await waitFor(() => expect(toast).toHaveBeenCalledWith('Filled 3 fields on 2 notes'))
     await waitFor(() => expect(screen.queryAllByRole('row')).toHaveLength(0))
   })
@@ -179,14 +178,16 @@ describe('bulk agent fill', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'Skip Grace Hopper' }))
     expect(screen.queryByText('Grace Hopper')).not.toBeInTheDocument()
-    expect(propertiesApi.merge).not.toHaveBeenCalled()
+    expect(commands.propertiesMerge).not.toHaveBeenCalled()
 
     await userEvent.click(screen.getByRole('button', { name: 'Accept values for Ada Lovelace' }))
 
     await waitFor(() =>
-      expect(propertiesApi.merge).toHaveBeenCalledWith('n_ada', { Company: 'Analytical Engines' })
+      expect(commands.propertiesMerge).toHaveBeenCalledWith('n_ada', {
+        Company: 'Analytical Engines'
+      })
     )
-    expect(propertiesApi.merge).toHaveBeenCalledTimes(1)
+    expect(commands.propertiesMerge).toHaveBeenCalledTimes(1)
     expect(toast).not.toHaveBeenCalled()
     await waitFor(() => expect(screen.queryAllByRole('row')).toHaveLength(0))
   })
@@ -196,9 +197,9 @@ describe('bulk agent fill', () => {
       n_ada: { kind: 'proposals', proposals: [proposal('Company', 'Analytical Engines')] },
       n_grace: { kind: 'proposals', proposals: [proposal('Role', 'Admiral')] }
     })
-    propertiesApi.merge
-      .mockResolvedValueOnce({ success: true })
-      .mockResolvedValueOnce({ success: false, error: 'vault locked' })
+    vi.mocked(commands.propertiesMerge)
+      .mockResolvedValueOnce({ properties: {}, removed: [] })
+      .mockRejectedValueOnce(new Error('vault locked'))
     renderWithProviders(<BulkFieldFill tag={person} notes={[ada, grace]} />)
     await openBulk()
     await screen.findByText('2 of 2 notes read')
@@ -213,7 +214,9 @@ describe('bulk agent fill', () => {
 
   it('"Stop" ends the run after the note being read', async () => {
     let finishFirst!: (r: FillFieldsResult) => void
-    tagsApi.fillFields.mockReturnValueOnce(new Promise<FillFieldsResult>((r) => (finishFirst = r)))
+    vi.mocked(commands.tagsFillFields).mockReturnValueOnce(
+      new Promise<FillFieldsResult>((r) => (finishFirst = r))
+    )
     renderWithProviders(<BulkFieldFill tag={person} notes={[ada, grace]} />)
     await openBulk()
 
@@ -221,36 +224,36 @@ describe('bulk agent fill', () => {
     finishFirst({ kind: 'proposals', proposals: [proposal('Company', 'Analytical Engines')] })
 
     expect(await screen.findByText('1 of 2 notes read')).toBeInTheDocument()
-    expect(tagsApi.fillFields).toHaveBeenCalledTimes(1)
+    expect(commands.tagsFillFields).toHaveBeenCalledTimes(1)
     expect(screen.queryByRole('button', { name: 'Stop' })).not.toBeInTheDocument()
     expect(screen.getByText('Ada Lovelace')).toBeInTheDocument()
   })
 
   it('stops with an error toast when the agent fails', async () => {
-    tagsApi.fillFields.mockResolvedValue({ kind: 'failed', message: 'quota' })
+    vi.mocked(commands.tagsFillFields).mockResolvedValue({ kind: 'failed', message: 'quota' })
     renderWithProviders(<BulkFieldFill tag={person} notes={[ada, grace]} />)
     await openBulk()
 
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Could not suggest values. quota'))
-    expect(tagsApi.fillFields).toHaveBeenCalledTimes(1)
+    expect(commands.tagsFillFields).toHaveBeenCalledTimes(1)
   })
 
   it('stops with an error toast when the IPC call throws', async () => {
-    tagsApi.fillFields.mockRejectedValue(new Error('ipc down'))
+    vi.mocked(commands.tagsFillFields).mockRejectedValue(new Error('ipc down'))
     renderWithProviders(<BulkFieldFill tag={person} notes={[ada, grace]} />)
     await openBulk()
 
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith('ipc down'))
-    expect(tagsApi.fillFields).toHaveBeenCalledTimes(1)
+    expect(commands.tagsFillFields).toHaveBeenCalledTimes(1)
   })
 
   it('stops quietly when the agent is no longer available', async () => {
-    tagsApi.fillFields.mockResolvedValue({ kind: 'unavailable' })
+    vi.mocked(commands.tagsFillFields).mockResolvedValue({ kind: 'unavailable' })
     renderWithProviders(<BulkFieldFill tag={person} notes={[ada, grace]} />)
     await openBulk()
 
     expect(await screen.findByText('0 of 2 notes read')).toBeInTheDocument()
-    expect(tagsApi.fillFields).toHaveBeenCalledTimes(1)
+    expect(commands.tagsFillFields).toHaveBeenCalledTimes(1)
     expect(toast.error).not.toHaveBeenCalled()
   })
 
@@ -266,13 +269,13 @@ describe('bulk agent fill', () => {
     await userEvent.keyboard('{Escape}')
 
     await waitFor(() => expect(screen.queryByText('Ada Lovelace')).not.toBeInTheDocument())
-    expect(propertiesApi.merge).not.toHaveBeenCalled()
+    expect(commands.propertiesMerge).not.toHaveBeenCalled()
   })
 })
 
 describe('bulk agent fill first-run disclosure', () => {
   beforeEach(() => {
-    tagsApi.getFillStatus.mockResolvedValue(status({ disclosureAccepted: false }))
+    vi.mocked(commands.tagsFillStatus).mockResolvedValue(status({ disclosureAccepted: false }))
   })
 
   it('asks before reading any note and sends the acceptance with the first note only', async () => {
@@ -285,17 +288,17 @@ describe('bulk agent fill first-run disclosure', () => {
 
     const disclosure = await screen.findByTestId('field-fill-disclosure')
     expect(disclosure).toHaveTextContent('reads these notes one at a time')
-    expect(tagsApi.fillFields).not.toHaveBeenCalled()
+    expect(commands.tagsFillFields).not.toHaveBeenCalled()
 
     await userEvent.click(within(disclosure).getByRole('button', { name: 'Suggest values' }))
 
     await screen.findByText('2 of 2 notes read')
-    expect(tagsApi.fillFields).toHaveBeenNthCalledWith(1, {
+    expect(commands.tagsFillFields).toHaveBeenNthCalledWith(1, {
       noteId: 'n_ada',
       tag: 'person',
       acceptDisclosure: true
     })
-    expect(tagsApi.fillFields).toHaveBeenNthCalledWith(2, {
+    expect(commands.tagsFillFields).toHaveBeenNthCalledWith(2, {
       noteId: 'n_grace',
       tag: 'person',
       acceptDisclosure: false
@@ -311,6 +314,6 @@ describe('bulk agent fill first-run disclosure', () => {
     await waitFor(() =>
       expect(screen.queryByTestId('field-fill-disclosure')).not.toBeInTheDocument()
     )
-    expect(tagsApi.fillFields).not.toHaveBeenCalled()
+    expect(commands.tagsFillFields).not.toHaveBeenCalled()
   })
 })

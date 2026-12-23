@@ -1,3 +1,4 @@
+import { commands, type Value } from '../../../generated/bindings'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, waitFor } from '@testing-library/react'
 import { beforeEach, expect, it, vi } from 'vitest'
@@ -57,11 +58,9 @@ const entities = (state: TabSystemState | undefined): (string | undefined)[] =>
 beforeEach(() => {
   renders.length = 0
   localStorage.clear()
-  window.api.onSettingsChanged = vi.fn(() => vi.fn())
-  window.api.settings.getFeaturesSettings = vi.fn().mockResolvedValue({})
-  window.api.settings.getTabSettings = vi
-    .fn()
-    .mockResolvedValue({ restoreSessionOnStart: true, tabCloseButton: 'hover' })
+  vi.mocked(commands.settingsGetGroup).mockImplementation(async (group): Promise<Value> =>
+    group === 'tabs' ? { restoreSessionOnStart: true, tabCloseButton: 'hover' } : {}
+  )
 })
 
 // RESTORE_SESSION replaces the whole tab state, so a link opened before the restore lands is

@@ -1,3 +1,4 @@
+import { commands } from '../../../generated/bindings'
 import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react'
 import { createRef, type ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -164,20 +165,15 @@ describe('zero-covered leaf surfaces', () => {
       sourceType: null,
       draggedTasks: []
     }
-    ;(window as any).api = {
-      vault: {
-        getStatus: vi.fn().mockResolvedValue({ path: '/Users/kaan/Vault' }),
-        getAll: vi.fn().mockResolvedValue({ vaults: [], currentVault: null }),
-        getConfig: vi.fn().mockResolvedValue({}),
-        reveal: vi.fn().mockResolvedValue(undefined)
-      },
-      // VaultSettings switches vaults through useVault, which subscribes to these.
-      onVaultStatusChanged: vi.fn(() => () => {}),
-      onVaultIndexProgress: vi.fn(() => () => {}),
-      onVaultError: vi.fn(() => () => {}),
-      onVaultIndexRecovered: vi.fn(() => () => {}),
-      onVaultConfigChanged: vi.fn(() => () => {})
-    }
+    vi.mocked(commands.vaultGetStatus).mockResolvedValue({
+      isOpen: true,
+      path: '/Users/kaan/Vault',
+      revision: 1,
+      isIndexing: false,
+      indexProgress: 0,
+      error: null
+    })
+    vi.mocked(commands.vaultReveal).mockResolvedValue(null)
   })
 
   afterEach(() => {
@@ -258,7 +254,7 @@ describe('zero-covered leaf surfaces', () => {
     await waitFor(() => expect(mocks.refreshStorage).toHaveBeenCalled())
     // Reveal asks the shell to show the open vault, whose path the status carries.
     fireEvent.click(screen.getByRole('button', { name: 'vault.reveal' }))
-    await waitFor(() => expect((window as any).api.vault.reveal).toHaveBeenCalled())
+    await waitFor(() => expect(commands.vaultReveal).toHaveBeenCalled())
   })
 
   it('confirms archive actions', () => {

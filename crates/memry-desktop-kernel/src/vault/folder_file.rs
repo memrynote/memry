@@ -73,7 +73,7 @@ pub enum FolderFileError {
     Write { path: String, message: String },
 }
 
-/// A folder's settings as the renderer reads them (`FolderConfig` of `@memry/rpc/notes`).
+/// Folder settings as the renderer reads them.
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct FolderConfigView {

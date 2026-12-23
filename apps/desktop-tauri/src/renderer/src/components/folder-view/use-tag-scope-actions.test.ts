@@ -1,6 +1,6 @@
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { useCallback, useState } from 'react'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { commands, events } from '../../../../generated/bindings'
 import { useTagScopeActions } from './use-tag-scope-actions'
@@ -16,16 +16,6 @@ vi.mock('sonner', () => ({
     dismiss: vi.fn()
   }
 }))
-
-// Every mounted hook asks `tags_is_gone` once its listeners are live. `tests/setup-dom.ts`'s
-// bindings mock has no `tagsIsGone`, so `vi.spyOn` cannot wrap it: each test gets its own.
-const tagsIsGone = commands.tagsIsGone
-beforeEach(() => {
-  commands.tagsIsGone = vi.fn(async () => false)
-})
-afterEach(() => {
-  commands.tagsIsGone = tagsIsGone
-})
 
 const left = { oldName: 'old', newName: 'new', left: 1, notes: [{ id: 'n1', title: 'Plan' }] }
 
@@ -129,8 +119,7 @@ describe('useTagScopeActions after its listeners go live', () => {
     [true, 1],
     [false, 0]
   ])('asks whether the tag is gone and closes the tab when it is (%s)', async (gone, closes) => {
-    const isGone = vi.fn(async () => gone)
-    commands.tagsIsGone = isGone
+    const isGone = vi.mocked(commands.tagsIsGone).mockResolvedValue(gone)
     const release = holdListeners()
     const closeTab = vi.fn()
     renderHook(() => useTagScopeActions('work', 0, closeTab))
@@ -146,8 +135,7 @@ describe('useTagScopeActions after its listeners go live', () => {
   // Split view: the page's close changes with the tabs it closes, which must not ask again
   // and close the next tab, and the next.
   it('asks once per tag and closes once while the close it is given changes', async () => {
-    const isGone = vi.fn(async () => true)
-    commands.tagsIsGone = isGone
+    const isGone = vi.mocked(commands.tagsIsGone).mockResolvedValue(true)
     const release = holdListeners()
     const { result } = renderHook(() => {
       const [closes, setCloses] = useState(0)

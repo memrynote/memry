@@ -1,3 +1,4 @@
+import { events } from '../../../generated/bindings'
 import { renderHook } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -13,14 +14,12 @@ import { useMenuBridge } from './use-menu-bridge'
 describe('useMenuBridge', () => {
   beforeEach(() => {
     bridge.run.mockClear()
-    ;(window as unknown as { api: unknown }).api = {
-      onMenuCommand: (callback: (event: { command: string }) => void) => {
-        bridge.handler = callback
-        return () => {
-          bridge.handler = null
-        }
+    vi.mocked(events.menuCommandInvokedEvent.listen).mockImplementation(async (handler) => {
+      bridge.handler = (payload) => handler({ event: 'menu-command-invoked-event', id: 1, payload })
+      return () => {
+        bridge.handler = null
       }
-    }
+    })
   })
 
   it('runs the command a menu item names, as a menu invocation', () => {

@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { settingsService } from '@/services/settings-service'
 import {
@@ -10,18 +10,11 @@ vi.mock('@/services/settings-service', () => ({
   settingsService: { getVoiceRecordingReadiness: vi.fn() }
 }))
 
-const realApi = window.api
-
 describe('ensureVoiceRecordingReady', () => {
   // Readiness comes from the generated bindings through the settings service,
   // never from the Electron preload bridge.
   beforeEach(() => {
     vi.mocked(settingsService.getVoiceRecordingReadiness).mockReset()
-    window.api = undefined as unknown as typeof window.api
-  })
-
-  afterEach(() => {
-    window.api = realApi
   })
 
   it('returns true when the selected provider is ready', async () => {

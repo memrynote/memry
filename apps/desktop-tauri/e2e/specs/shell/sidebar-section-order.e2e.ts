@@ -47,8 +47,11 @@ function sectionOrder(page: Page): Promise<string[]> {
 }
 
 /** What the app persisted, independent of what is on screen. */
-function savedOrder(page: Page): Promise<string[]> {
-  return page.evaluate(() => window.api.settings.getSidebarSectionOrder())
+async function savedOrder(page: Page): Promise<string[]> {
+  const sidebar = await invoke<{ sectionOrder?: string[] }>(page, 'settings_get_group', {
+    group: 'sidebar'
+  })
+  return sidebar.sectionOrder ?? []
 }
 
 /** Wait until an element stops moving. */
@@ -201,15 +204,10 @@ test.describe('Sidebar section order', () => {
   test('a saved order missing a section still renders it in its default slot', async ({ page }) => {
     // What an order written by an older build looks like: no Canvases, plus an id this build has
     // never heard of.
-    await page.evaluate(() =>
-      window.api.settings.setSidebarSectionOrder([
-        'shelves',
-        'tags',
-        'collections',
-        'projects',
-        'bookmarks'
-      ])
-    )
+    await invoke(page, 'settings_set_group', {
+      group: 'sidebar',
+      patch: { sectionOrder: ['shelves', 'tags', 'collections', 'projects', 'bookmarks'] }
+    })
 
     await expect
       .poll(async () => (await sectionOrder(page)).join(','), { timeout: 20_000 })

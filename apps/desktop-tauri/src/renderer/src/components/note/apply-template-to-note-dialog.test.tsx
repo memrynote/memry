@@ -1,12 +1,35 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { commands, type NoteView } from '../../../../generated/bindings'
+import { describe, it, expect, vi } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { toast } from 'sonner'
 import { registerPendingSave, unregisterPendingSave } from '@/lib/save-registry'
 import { ApplyTemplateToNoteDialog } from './apply-template-to-note-dialog'
 
-const get = vi.fn()
-const applyTemplate = vi.fn()
+const get = vi.mocked(commands.notesGet)
+const applyTemplate = vi.mocked(commands.notesApplyTemplate)
+function note(content: string): NoteView {
+  return {
+    id: 'n1',
+    title: 'Draft',
+    path: 'Draft.md',
+    content,
+    created: 0,
+    modified: 0,
+    tags: [],
+    headerTags: [],
+    aliases: [],
+    frontmatter: {},
+    emoji: null,
+    iconColor: null,
+    localOnly: false,
+    wordCount: 0,
+    properties: {},
+    sizeClass: 'note',
+    largeFile: null,
+    contentOmitted: false
+  }
+}
 
 vi.mock('@/hooks/use-templates', () => ({
   useTemplates: () => ({
@@ -16,20 +39,10 @@ vi.mock('@/hooks/use-templates', () => ({
 }))
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 
-beforeEach(() => {
-  get.mockReset()
-  applyTemplate.mockReset()
-  ;(
-    window as unknown as {
-      api: { notes: { get: typeof get; applyTemplate: typeof applyTemplate } }
-    }
-  ).api = { notes: { get, applyTemplate } }
-})
-
 describe('ApplyTemplateToNoteDialog', () => {
   it('empty note: applies full mode without confirmation', async () => {
-    get.mockResolvedValue({ id: 'n1', content: '   ' })
-    applyTemplate.mockResolvedValue({ success: true, note: { id: 'n1' } })
+    get.mockResolvedValue(note('   '))
+    applyTemplate.mockResolvedValue(note(''))
     const onClose = vi.fn()
     const user = userEvent.setup()
 
@@ -41,8 +54,8 @@ describe('ApplyTemplateToNoteDialog', () => {
   })
 
   it('non-empty note: shows confirm, then applies chosen mode', async () => {
-    get.mockResolvedValue({ id: 'n1', content: '# Existing content' })
-    applyTemplate.mockResolvedValue({ success: true, note: { id: 'n1' } })
+    get.mockResolvedValue(note('# Existing content'))
+    applyTemplate.mockResolvedValue(note(''))
     const user = userEvent.setup()
 
     render(<ApplyTemplateToNoteDialog noteId="n1" isOpen onClose={vi.fn()} />)
@@ -60,11 +73,11 @@ describe('ApplyTemplateToNoteDialog', () => {
     })
     get.mockImplementation(async () => {
       order.push('get')
-      return { id: 'n1', content: '' }
+      return note('')
     })
     applyTemplate.mockImplementation(async () => {
       order.push('apply')
-      return { success: true, note: { id: 'n1' } }
+      return note('')
     })
     const user = userEvent.setup()
 

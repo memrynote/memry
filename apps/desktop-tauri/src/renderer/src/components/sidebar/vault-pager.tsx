@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import type { VaultInfo } from '../../../../preload/index.d'
+import type { VaultInfo } from '@memry/contracts/vault-api'
 import { VaultTitleRow, resolveVaultAccent } from '@/components/sidebar/vault-title-row'
 import { prefersReducedMotion } from '@/lib/scroll-behavior'
 import {

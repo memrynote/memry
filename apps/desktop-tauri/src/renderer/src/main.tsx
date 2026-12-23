@@ -31,11 +31,10 @@ import { reportLaunchMarks } from './lib/launch-marks'
 import { APP_QUERY_DEFAULT_OPTIONS } from './lib/query-client-options'
 import { createLogger } from './lib/logger'
 import { installImeCompositionGuard } from './lib/ime-composition-guard'
-import { installNotPortedShim } from './lib/not-ported'
-import { installPortedApi } from './lib/ported-api'
 import { applyStartupState } from './lib/startup'
 import { ShellLifecycle } from './lib/shell-lifecycle'
 import { installExternalLinkGuard } from './lib/external-link-guard'
+import { localeService, onLocaleChanged } from './services/app-services'
 import { commands } from '../../generated/bindings'
 import {
   registerRendererDiagnostics,
@@ -43,11 +42,6 @@ import {
   trackRendererLog,
   trackRendererReady
 } from './lib/telemetry-diagnostics'
-
-// The shim goes first: it stands in for `window.api`, which every ported domain replaces.
-// Step 43 (#3560) deletes it.
-if (import.meta.env.VITE_MEMRY_DEV_API_PROXY === '1') installNotPortedShim()
-installPortedApi()
 
 // The WDIO frontend plugin exists only in the e2e build; Vite removes this branch from every
 // other build, so a release bundle never contains it.
@@ -77,8 +71,6 @@ if (import.meta.env.VITE_MEMRY_E2E === '1') {
     __memryE2eNoteEvents: noteEvents,
     __memryE2eHoldEdit: (text: string) =>
       registerPendingSave('e2e-held-edit', () => invoke<void>('e2e_save_held_edit', { text })),
-    // The renderer's saved-filter subscriptions, which Electron's spec reached as
-    // `window.api.onSavedFilter*`.
     __memryE2eSavedFilterEvents: {
       onSavedFilterCreated: savedFilters.onSavedFilterCreated,
       onSavedFilterUpdated: savedFilters.onSavedFilterUpdated,
@@ -166,15 +158,14 @@ if (!isSecondaryWindow) {
 
 // Started at module scope rather than inside boot(): the locale is already
 // known, so there is nothing left for the 11 locale namespace chunks to wait
-// for. This used to sit behind `await window.api.locale.get()`, an IPC
-// round-trip that races vault open on the main process.
+// for. Waiting for IPC here would race vault open.
 const i18nReady = createRendererI18n({ locale: startupLocale })
 
 // `locale.get()` stays the authority. It is consulted after the first render,
-// and only ever disagrees when the preload's cache went stale, in which case
+// and only ever disagrees when the startup snapshot went stale, in which case
 // the session switches through the same path a settings change takes.
 async function reconcileStartupLocale(i18n: I18nInstance): Promise<void> {
-  const actual = await window.api.locale.get()
+  const actual = await localeService.get()
   if (actual === startupLocale) return
 
   log.warn('Startup locale disagreed with the main process', {
@@ -197,7 +188,7 @@ async function boot(): Promise<void> {
     setActiveLocale(locale as Locale)
   })
 
-  window.api.onLocaleChanged((locale) => {
+  onLocaleChanged((locale) => {
     void (async () => {
       await i18n.changeLanguage(locale)
       applyLocaleToDocument(locale)

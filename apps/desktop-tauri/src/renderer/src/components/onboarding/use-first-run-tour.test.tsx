@@ -5,14 +5,6 @@ import { GENERAL_SETTINGS_DEFAULTS } from '@memry/contracts/settings-schemas'
 import type * as DriverModule from 'driver.js'
 import { commands } from '../../../../generated/bindings'
 
-vi.mock('../../../../generated/bindings', () => ({
-  commands: {
-    settingsGetGroup: vi.fn(),
-    settingsSetGroup: vi.fn(),
-    notesList: vi.fn()
-  }
-}))
-
 const driveSpy = vi.fn()
 const destroySpy = vi.fn()
 type TourStep = {
@@ -70,8 +62,7 @@ describe('useFirstRunTour', () => {
   beforeEach(() => {
     localStorage.clear()
     vault = { onboardingCompleted: false, noteTotal: 0 }
-    const api: Partial<Window['api']> = window.api
-    delete api.settings
+
     vi.mocked(commands.settingsGetGroup).mockImplementation(async (group) => {
       if (group !== 'general') throw new Error(`Unexpected settings group: ${group}`)
       return { ...GENERAL_SETTINGS_DEFAULTS, onboardingCompleted: vault.onboardingCompleted }

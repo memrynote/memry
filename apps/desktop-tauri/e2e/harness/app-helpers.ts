@@ -670,15 +670,12 @@ export async function showAllTasksScope(page: Page): Promise<void> {
  * to turn this on and wait for the renderer to pick the change up.
  */
 export async function setOpenPagesInNewTab(page: Page, enabled: boolean): Promise<void> {
-  const result = await page.evaluate(
-    (value) => window.api.settings.setGeneralSettings({ openPagesInNewTab: value }),
-    enabled
-  )
-  expect(result.success).toBe(true)
+  await invoke(page, 'settings_set_group', {
+    group: 'general',
+    patch: { openPagesInNewTab: enabled }
+  })
   await expect
-    .poll(async () =>
-      page.evaluate(async () => (await window.api.settings.getGeneralSettings()).openPagesInNewTab)
-    )
-    .toBe(enabled)
+    .poll(() => invoke(page, 'settings_get_group', { group: 'general' }))
+    .toMatchObject({ openPagesInNewTab: enabled })
   await page.waitForTimeout(300)
 }

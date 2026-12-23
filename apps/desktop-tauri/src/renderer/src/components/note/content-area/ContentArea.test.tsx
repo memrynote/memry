@@ -13,6 +13,7 @@ import {
   type CriticMarkupMark
 } from '@memry/shared'
 import { WIKI_LINK_EDIT_PLUGIN_KEY } from './wiki-link-edit-plugin'
+import type * as SettingsServiceModule from '@/services/settings-service'
 import type * as AttachmentPickerDialogModule from './attachment-picker-dialog'
 import type * as BlockSideMenuModule from './block-side-menu'
 import type { ReviewDocBinding } from './types'
@@ -296,6 +297,21 @@ vi.mock('next-themes', () => ({
   useTheme: () => ({ resolvedTheme: 'dark' })
 }))
 
+let materialized: (event: { noteId: string }) => void
+vi.mock('@/services/attachment-events', () => ({
+  onAttachmentMaterialized: (callback: typeof materialized) => {
+    materialized = callback
+    return () => undefined
+  }
+}))
+vi.mock('@/services/settings-service', async (importOriginal) => {
+  const real = await importOriginal<typeof SettingsServiceModule>()
+  return {
+    ...real,
+    settingsService: { ...real.settingsService, getTaskSettings: contentAreaMocks.getTaskSettings }
+  }
+})
+
 vi.mock('@/services/notes-service', () => ({
   notesService: contentAreaMocks.notesService,
   onNoteMoved: (handler: NoteEventHandler) => {
@@ -516,7 +532,6 @@ vi.mock('./editor-schema', () => ({ editorSchema: {} }))
 import { ContentArea } from './ContentArea'
 import type * as ScanTaskIntents from './scan-task-intents'
 import { markTaskRemovalsHandled } from './task-removal'
-import { bumpAttachmentRevision } from '@/lib/attachment-revision'
 import { useYjsCollaboration } from '@/sync/use-yjs-collaboration'
 import { useAuthOptional } from '@/contexts/auth-context'
 import { useEditorSync } from './hooks'
@@ -727,8 +742,6 @@ describe('ContentArea', () => {
     })
     contentAreaMocks.tasksService.listForItem.mockResolvedValue([])
     contentAreaMocks.getTaskSettings.mockResolvedValue({ defaultProjectId: null })
-    ;(window.api.settings as unknown as Record<string, unknown>).getTaskSettings =
-      contentAreaMocks.getTaskSettings
     contentAreaMocks.tasksService.get.mockResolvedValue({
       id: 'parent-task',
       projectId: 'project-1'
@@ -1116,7 +1129,7 @@ describe('ContentArea', () => {
     remote.src = 'https://example.com/clip.mp4'
     view.append(remote)
 
-    act(() => bumpAttachmentRevision('note-media-arrival'))
+    act(() => materialized({ noteId: 'note-media-arrival' }))
 
     expect(media.map((element) => element.src)).toEqual([
       `${base}/clip-img?v=1`,

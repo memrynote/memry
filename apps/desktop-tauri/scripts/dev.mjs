@@ -46,8 +46,6 @@ export function parseEnvFile(/** @type {string} */ text) {
  */
 export function buildLaunch({ mode, debug, env, fileEnv, home }) {
   const childEnv = {
-    // The renderer is not ported yet; every script that starts the app sets this.
-    VITE_MEMRY_DEV_API_PROXY: '1',
     ...fileEnv,
     // What the caller already set wins over the file.
     ...Object.fromEntries(Object.entries(env).filter(([, value]) => value !== undefined)),

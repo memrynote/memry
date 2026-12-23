@@ -10,11 +10,11 @@ import { CalendarEventNotes } from './calendar-event-notes'
 import { CALENDAR_CARD_CLASS, CARD_ICON_BUTTON_CLASS, CalendarCardHeader } from './calendar-card'
 import type { AnchorRect, CalendarEventDraft } from './types'
 import type {
-  CalendarAttendee,
-  CalendarConferenceData,
-  CalendarReminders,
-  CalendarVisibility
-} from '@memry/db-schema/schema/calendar-events'
+  CalendarEventAttendeeRecord as CalendarAttendee,
+  CalendarEventConferenceDataRecord as CalendarConferenceData,
+  CalendarEventRemindersRecord as CalendarReminders,
+  CalendarEventVisibility as CalendarVisibility
+} from '@memry/contracts/calendar-api'
 
 export interface CalendarEventReadOnlyMetadata {
   attendees: CalendarAttendee[] | null

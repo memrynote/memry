@@ -1,3 +1,4 @@
+import { commands } from '../../../generated/bindings'
 import { DndContext } from '@dnd-kit/core'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -28,6 +29,7 @@ const source = (id: string, title: string): CalendarSourceRecord => ({
   isMemryManaged: false,
   syncCursor: null,
   syncStatus: 'ok',
+  lastError: null,
   lastSyncedAt: null,
   metadata: null,
   archivedAt: null,
@@ -69,6 +71,7 @@ const item = (
     isMemryManaged: true
   },
   binding: null,
+  snoozeOffsetMinutes: null,
   ...overrides
 })
 
@@ -87,7 +90,6 @@ const mocks = vi.hoisted(() => ({
   openTab: vi.fn(),
   promoteExternal: vi.fn(),
   reminderGet: vi.fn(),
-  setCalendarGoogleSettings: vi.fn(),
   taskUpdate: vi.fn(),
   toastError: vi.fn(),
   setDayPanelDate: vi.fn(),
@@ -466,6 +468,12 @@ beforeEach(() => {
     })
   ]
   mocks.getSettings.mockResolvedValue({ promoteConfirmDismissed: false })
+  const getGroup = vi.mocked(commands.settingsGetGroup)
+  const defaultGet = getGroup.getMockImplementation()
+  if (!defaultGet) throw new Error('Missing settings group mock')
+  getGroup.mockImplementation((group) =>
+    group === 'calendar.google' ? mocks.getSettings() : defaultGet(group)
+  )
   mocks.createEvent.mockResolvedValue({ success: true, eventId: 'created-1' })
   mocks.updateEvent.mockResolvedValue({ success: true })
   mocks.taskUpdate.mockResolvedValue({ success: true, task: null })
@@ -487,14 +495,6 @@ beforeEach(() => {
     visibility: 'default',
     conferenceData: null
   })
-  window.api = {
-    ...window.api,
-    settings: {
-      ...window.api.settings,
-      getCalendarGoogleSettings: mocks.getSettings,
-      setCalendarGoogleSettings: mocks.setCalendarGoogleSettings
-    }
-  }
 })
 
 describe('CalendarPage callback coverage', () => {
@@ -605,7 +605,7 @@ describe('CalendarPage callback coverage', () => {
     fireEvent.click(screen.getByText('select external'))
     fireEvent.click(await screen.findByText('promote remember'))
     await waitFor(() =>
-      expect(mocks.setCalendarGoogleSettings).toHaveBeenCalledWith({
+      expect(commands.settingsSetGroup).toHaveBeenCalledWith('calendar.google', {
         promoteConfirmDismissed: true
       })
     )

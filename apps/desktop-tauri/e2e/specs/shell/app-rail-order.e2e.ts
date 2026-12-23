@@ -12,6 +12,7 @@ import { appReady } from '../../harness/app-ready'
 import { PointerDrag } from '../../harness/pointer-drag'
 import type { Page } from '../../harness/pw-compat/page'
 import { test as base, expect } from '../../harness/test'
+import { invoke } from '../../harness/vault-commands'
 
 /** Each case starts on a ready app, as Electron's `beforeEach` did. */
 const test = base.extend<{ page: Page }>({
@@ -40,8 +41,11 @@ function railOrder(page: Page): Promise<string[]> {
 }
 
 /** What the app persisted, independent of what is on screen. */
-function savedRailOrder(page: Page): Promise<string[]> {
-  return page.evaluate(() => window.api.settings.getSidebarRailOrder())
+async function savedRailOrder(page: Page): Promise<string[]> {
+  const sidebar = await invoke<{ railOrder?: string[] }>(page, 'settings_get_group', {
+    group: 'sidebar'
+  })
+  return sidebar.railOrder ?? []
 }
 
 /** Mount the Projects list, whose Inbox project row is a sortable with id `inbox`. */

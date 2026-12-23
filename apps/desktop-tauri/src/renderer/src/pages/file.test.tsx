@@ -118,10 +118,7 @@ const baseFile = {
 describe('FilePage', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    Object.assign(window.api.notes, {
-      openExternal: mocks.openExternal,
-      revealInFinder: mocks.revealInFinder
-    })
+
     mocks.getFile.mockResolvedValue(baseFile)
     mocks.downloadNoteFiles.mockResolvedValue({ success: true })
   })

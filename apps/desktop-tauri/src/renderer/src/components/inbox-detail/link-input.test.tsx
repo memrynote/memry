@@ -1,7 +1,7 @@
+import { commands } from '../../../../generated/bindings'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { QueryClientProvider } from '@tanstack/react-query'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { createMockApi } from '@tests/setup-dom'
 import { createTestQueryClient } from '@tests/utils/render'
 
 const mocks = vi.hoisted(() => ({ quick: vi.fn() }))
@@ -52,14 +52,24 @@ describe('LinkInput', () => {
       results: VAULT_HITS.filter((hit) => hit.title.toLowerCase().includes(text.toLowerCase())),
       queryTimeMs: 0
     }))
-    window.api = createMockApi() as unknown as typeof window.api
   })
 
   it('finds a note outside the 50 most recently modified, and offers no duplicate create', async () => {
     // The recent-notes list is full of unrelated notes; only the vault-wide
     // search knows the old note.
-    ;(window.api.notes as unknown as { list: unknown }).list = vi.fn().mockResolvedValue({
-      notes: Array.from({ length: 50 }, (_, i) => ({ id: `recent-${i}`, title: `Recent ${i}` })),
+    vi.mocked(commands.notesList).mockResolvedValue({
+      notes: Array.from({ length: 50 }, (_, i) => ({
+        created: 0,
+        modified: 0,
+        tags: [],
+        emoji: null,
+        iconColor: null,
+        localOnly: false,
+        wordCount: null,
+        path: `Recent ${i}.md`,
+        id: `recent-${i}`,
+        title: `Recent ${i}`
+      })),
       total: 51,
       hasMore: true
     })
@@ -183,7 +193,7 @@ describe('LinkInput', () => {
     expect(onLinkedNotesChange).toHaveBeenCalledWith([
       { id: 'pending:Trip notes', title: 'Trip notes', type: 'note', isPending: true }
     ])
-    expect(window.api.notes.create).not.toHaveBeenCalled()
+    expect(commands.notesCreate).not.toHaveBeenCalled()
 
     onLinkedNotesChange.mockClear()
     fireEvent.change(input, { target: { value: 'Project' } })

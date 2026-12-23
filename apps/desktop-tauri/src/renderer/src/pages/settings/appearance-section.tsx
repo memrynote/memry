@@ -41,8 +41,7 @@ import {
   type PaletteMode,
   type ThemeCustomization
 } from '@memry/contracts/color-themes'
-import { GENERAL_SETTINGS_DEFAULTS } from '@memry/contracts/settings-schemas'
-import type { GeneralSettingsDTO } from '../../../../preload/index.d'
+import { GENERAL_SETTINGS_DEFAULTS, type GeneralSettings } from '@memry/contracts/settings-schemas'
 import {
   AccentPicker,
   AdvancedDisclosure,
@@ -466,7 +465,7 @@ export function AppearanceSettings() {
     void handleCustomizationChange(updates)
 
   const handleAdvancedChange = useCallback(
-    async (updates: Partial<GeneralSettingsDTO>) => {
+    async (updates: Partial<GeneralSettings>) => {
       const success = await updateSettings(updates)
       if (!success) toast.error(t('appearance.advanced.error'))
     },

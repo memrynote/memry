@@ -334,24 +334,26 @@ test.describe('Folder View — binary rows (#2073)', () => {
     }
   })
 
-  // Tauri indexes no binary vault file: the PDF is in neither `notes_list`, the tree nor the
-  // folder view, before or after launch. Owner: #4209 (vault PDFs and images indexed as file items).
-  pdfTest.fixme(
+  pdfTest(
     'a bulk tag add over a PDF row leaves the PDF byte-for-byte intact',
     async ({ page, testVaultPath }) => {
       const pdfPath = path.join(testVaultPath, PROJECT_FOLDER, PDF_NAME)
-      const alphaPath = path.join(testVaultPath, PROJECT_FOLDER, `${ALPHA}.md`)
       await openFolderView(page, PROJECT_FOLDER)
-      await expect(tableRow(page, PDF_NAME.replace(/\.pdf$/, ''))).toBeVisible()
+      const pdfRow = tableRow(page, PDF_NAME.replace(/\.pdf$/, ''))
+      await expect(pdfRow).toBeVisible()
+      await expect(page.locator('tbody tr')).toHaveCount(PROJECT_NOTES.length + 1)
 
       await page.getByRole('checkbox', { name: 'Select all notes' }).click({ force: true })
+      await expect(pdfRow.getByRole('checkbox', { name: 'Select note' })).toBeChecked()
       await page.getByRole('button', { name: 'Add tag', exact: true }).click()
       await page.getByPlaceholder('Tag name').fill('audited')
       await page.keyboard.press('Enter')
 
-      // The walk reached the notes, and the PDF beside them is untouched.
-      await expect.poll(() => fs.readFileSync(alphaPath, 'utf8')).toMatch(/- audited/)
-      expect(Buffer.compare(fs.readFileSync(pdfPath), PDF_BYTES)).toBe(0)
+      for (const { title } of PROJECT_NOTES) {
+        const notePath = path.join(testVaultPath, PROJECT_FOLDER, `${title}.md`)
+        await expect.poll(() => fs.readFileSync(notePath, 'utf8')).toMatch(/- audited/)
+      }
+      expect(fs.readFileSync(pdfPath).equals(PDF_BYTES)).toBe(true)
     }
   )
 })

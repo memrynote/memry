@@ -17,7 +17,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
-import type { VaultAttachmentEntry } from '@memry/rpc/notes'
+import type { VaultAttachmentEntry } from '@memry/contracts/notes-api'
 import { DEFAULT_IMAGE_PREVIEW_WIDTH } from '@memry/editor-schema/blocks'
 import { useT } from '@memry/i18n/renderer'
 import { notesService } from '@/services/notes-service'

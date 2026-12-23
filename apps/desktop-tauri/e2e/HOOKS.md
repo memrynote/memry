@@ -44,7 +44,7 @@ Electron suite.
 | `seedInboxItemForE2E`                       | none: `inbox_capture_text`                  | Step 27 (#3544) |
 | `setInboxReviewSettingsForE2E`              | none: `settings_set_group` `inbox`          | Step 27 (#3544) |
 | `forceInboxReviewTickForE2E`                | `e2e_force_inbox_review_tick`               | Step 27 (#3544) |
-| `deleteAllTaskProjectsForE2E`               | `e2e_delete_all_task_projects`              | Step 21 (#3538) |
+| `deleteAllTaskProjectsForE2E`               | `e2e_delete_fixture_project`                | Step 43 (#3560) |
 | `triggerQuickCaptureShortcutForE2E`         | `e2e_fire_global_capture`                   | Step 11 (#3528) |
 | `getQuickCaptureShortcutRegistrationForE2E` | `e2e_global_shortcut_state`                 | Step 11 (#3528) |
 | `disconnectSyncSocketForTests`              | `e2e_disconnect_sync_socket`                | Step 17 (#3534) |

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { commands } from '../../../generated/bindings'
+import { commands, events } from '../../../generated/bindings'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { JournalPage } from './journal'
 import React from 'react'
@@ -230,13 +230,11 @@ vi.mock('@/hooks/use-vault-config', () => ({
 // The real lock store, fed the way Rust feeds it (through the bindings mock of
 // tests/setup-dom.ts): the list at the first subscriber, then each change event.
 const lockBroadcasts: Array<(state: VaultLockState) => void> = []
-const lockSet = vi.fn()
-Object.assign(window.api, {
-  vaultLocks: { list: vi.fn().mockResolvedValue({ notes: [], folders: [] }), set: lockSet },
-  onVaultLocksChanged: vi.fn((callback: (state: VaultLockState) => void) => {
-    lockBroadcasts.push(callback)
-    return () => {}
-  })
+vi.spyOn(commands, 'vaultLocksList').mockResolvedValue({ notes: [], folders: [] })
+const lockSet = vi.spyOn(commands, 'vaultLocksSet')
+vi.spyOn(events.vaultLocksChangedEvent, 'listen').mockImplementation(async (handler) => {
+  lockBroadcasts.push((payload) => handler({ id: 1, event: 'vault-locks-changed-event', payload }))
+  return () => {}
 })
 
 function broadcastLocks(state: VaultLockState): void {

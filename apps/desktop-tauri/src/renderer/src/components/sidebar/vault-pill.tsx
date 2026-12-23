@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type WheelEvent } from 'react'
 import { useT } from '@memry/i18n/renderer'
-import type { VaultInfo } from '../../../../preload/index.d'
+import type { VaultInfo } from '@memry/contracts/vault-api'
 import { resolveVaultAccent } from '@/components/sidebar/vault-title-row'
 import { VaultGlyph } from '@/components/sidebar/vault-glyph'
 import { VaultIconPicker, useSetVaultIcon } from '@/components/sidebar/vault-icon-picker'

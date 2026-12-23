@@ -115,8 +115,9 @@ describe('folderViewService writes', () => {
   })
 
   it('rejects a config write that fails, so the folder view surfaces it', async () => {
-    commands.folderViewSetConfig.mockRejectedValueOnce(new Error('disk full'))
-    await expect(folderViewService.setConfig('A', { formulas: {} })).rejects.toThrow('disk full')
+    const error = new Error('disk full')
+    commands.folderViewSetConfig.mockRejectedValueOnce(error)
+    await expect(folderViewService.setConfig('A', { formulas: {} })).rejects.toBe(error)
   })
 })
 

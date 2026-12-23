@@ -30,7 +30,7 @@ import type {
   TasksClientAPI,
   TaskUpdatedEvent,
   TaskUpdateInput
-} from '@memry/rpc/tasks'
+} from '@/lib/task-client'
 import {
   commands,
   events,
@@ -81,7 +81,6 @@ export type {
   TaskUpdatedEvent,
   TaskUpdateInput
 }
-/** Electron's `Task` (rpc's, and domain-tasks' of the write envelopes): the row's columns. */
 type TaskRow = Task & NonNullable<TaskCreateResponse['task']>
 
 function toTask(view: TaskView | TaskListItemView): TaskRow {

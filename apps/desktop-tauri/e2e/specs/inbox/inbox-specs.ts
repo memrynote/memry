@@ -1,5 +1,3 @@
-// What the inbox specs of Step 27 (#3544) share: the Inbox view the `beforeEach` of Electron's
-// `inbox.e2e.ts` opened, and the inbox commands its `window.api.inbox.*` calls reach.
 import { SELECTORS, navigateTo } from '../../harness/app-helpers'
 import type { Page } from '../../harness/pw-compat/page'
 import { test as base } from '../../harness/test'

@@ -100,7 +100,7 @@ beforeEach(() => {
   emitNoteUpdated = null
   emitCanvasUpdated = null
   emitFolderConfigUpdated = null
-  window.api.onSettingsChanged = vi.fn(() => vi.fn())
+
   mocks.onNoteUpdated.mockImplementation((cb: (event: NoteUpdatedPayload) => void) => {
     emitNoteUpdated = cb
     return unsubNote

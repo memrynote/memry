@@ -1,11 +1,8 @@
 // An embedded PDF's width and alignment, ported from Electron's `pdf-embed-resize.e2e.ts`
-// (#3531 14f-3d): both round-trip to the note's markdown. Electron embedded the PDF by dropping a
-// sidebar PDF on the note; here the resize and align cases embed an uploaded PDF, and the drop
-// case is skipped until #4209, because the app never lists a PDF in the vault as a sidebar item.
-// The drop resolves the item through `notes_get_file`. Electron imported the PDF through
-// `notes.importFiles`, which Step 32 (#3549) ports; the drop case writes it into the vault.
+// (#3531 14f-3d). Resize and alignment use an uploaded PDF. A sidebar drop references the
+// original vault file relative to the note instead of copying it into attachments.
 import { existsSync } from 'node:fs'
-import { join } from 'node:path'
+import { join, posix } from 'node:path'
 
 import {
   minimalPdfBytes,
@@ -53,7 +50,6 @@ test('drops a sidebar PDF as an embed by path, not as an attachment copy', async
   page,
   testVaultPath
 }) => {
-  test.skip(true, 'non-markdown vault files are not indexed (#4209)')
   await vaultOpen(page)
   const pdf = await seedVaultFile(
     page,
@@ -80,7 +76,10 @@ test('drops a sidebar PDF as an embed by path, not as an attachment copy', async
   )
 
   await expect(page.locator('.pdf-preview')).toBeVisible({ timeout: 10_000 })
-  await expect.poll(() => fileMarker(page, note.id), { timeout: 20_000 }).toContain(pdf.path)
+  const ref = posix.relative(posix.dirname(note.path.replaceAll('\\', '/')), pdf.path)
+  await expect
+    .poll(() => fileMarker(page, note.id), { timeout: 20_000 })
+    .toContain(`"url":"${ref}"`)
   expect(await fileMarker(page, note.id)).not.toContain('attachments')
   expect(existsSync(join(testVaultPath, 'attachments', note.id))).toBe(false)
 })

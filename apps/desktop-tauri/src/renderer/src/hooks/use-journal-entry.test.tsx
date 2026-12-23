@@ -3,12 +3,8 @@ import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react
 import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import {
-  cleanupHookTestEnvironment,
-  createMockJournalEntry,
-  createTestQueryClient,
-  setupHookTestEnvironment
-} from '@tests/utils/hook-test-wrapper'
+import { createMockJournalEntry, createTestQueryClient } from '@tests/utils/hook-test-wrapper'
+import { mockJournalCommands } from '@tests/utils/journal-commands'
 import { VaultScopeProvider } from '@/contexts/vault-scope'
 import { APP_QUERY_DEFAULT_OPTIONS } from '@/lib/query-client-options'
 import { flushAllPendingSaves } from '@/lib/save-registry'
@@ -19,7 +15,8 @@ import {
   createVaultWorkspaceLifecycle,
   type VaultWorkspaceLifecycle
 } from '@/lib/vault-workspace-lifecycle'
-import type { JournalEntry } from '../../../preload/index.d'
+import type { JournalEntry } from '@memry/contracts/journal-api'
+import { commands } from '../../../generated/bindings'
 import { useJournalEntry } from './use-journal-entry'
 
 const templates = vi.hoisted(() => ({ get: vi.fn() }))
@@ -44,6 +41,8 @@ vi.mock('@/lib/logger', () => ({
   })
 }))
 
+let journal: ReturnType<typeof mockJournalCommands>
+
 describe('useJournalEntry dedicated hook', () => {
   let queryClient: QueryClient
 
@@ -55,29 +54,28 @@ describe('useJournalEntry dedicated hook', () => {
     vi.useFakeTimers()
     vi.setSystemTime(new Date('2026-05-10T08:30:00.000Z'))
     queryClient = createTestQueryClient()
-    setupHookTestEnvironment()
-    ;(window.api.journal.getEntry as ReturnType<typeof vi.fn>).mockResolvedValue(
+    journal = mockJournalCommands()
+    journal.getEntry.mockResolvedValue(
       createMockJournalEntry({ date: '2026-05-10', content: 'Existing' })
     )
-    // oxlint-disable-next-line typescript/no-misused-promises -- mockImplementation is typed as a void-returning callback; resolving a Promise is what the mocked IPC method does
-    ;(window.api.journal.updateEntry as ReturnType<typeof vi.fn>).mockImplementation((input) =>
+    journal.updateEntry.mockImplementation((input) =>
       Promise.resolve(createMockJournalEntry({ date: input.date, content: input.content ?? '' }))
     )
-    ;(window.api.journal.deleteEntry as ReturnType<typeof vi.fn>).mockResolvedValue({
+    journal.deleteEntry.mockResolvedValue({
       success: true
     })
   })
 
   afterEach(() => {
     queryClient.clear()
-    cleanupHookTestEnvironment()
+    vi.restoreAllMocks()
     vi.useRealTimers()
     vi.clearAllMocks()
   })
 
   it('seeds a missing entry from the default template and applies date tokens', async () => {
-    ;(window.api.journal.getEntry as ReturnType<typeof vi.fn>).mockResolvedValue(null)
-    ;(window.api.settings.getJournalSettings as ReturnType<typeof vi.fn>).mockResolvedValue({
+    journal.getEntry.mockResolvedValue(null)
+    journal.getJournalSettings.mockResolvedValue({
       defaultTemplate: 'daily',
       showSchedule: true,
       showTasks: true,
@@ -94,14 +92,14 @@ describe('useJournalEntry dedicated hook', () => {
       createdAt: '2026-05-01T00:00:00.000Z',
       modifiedAt: '2026-05-01T00:00:00.000Z'
     })
-    ;(window.api.journal.createEntry as ReturnType<typeof vi.fn>).mockResolvedValue(
+    journal.createEntry.mockResolvedValue(
       createMockJournalEntry({ date: '2026-05-10', content: 'created' })
     )
 
     const { result } = renderHook(() => useJournalEntry('2026-05-10'), { wrapper })
 
-    await waitFor(() => expect(window.api.journal.createEntry).toHaveBeenCalled())
-    expect(window.api.journal.createEntry).toHaveBeenCalledWith({
+    await waitFor(() => expect(journal.createEntry).toHaveBeenCalled())
+    expect(journal.createEntry).toHaveBeenCalledWith({
       date: '2026-05-10',
       content: expect.stringContaining('2026/05/10'),
       tags: ['daily'],
@@ -111,8 +109,8 @@ describe('useJournalEntry dedicated hook', () => {
   })
 
   it("shows a template seed the create refuses as the day's save error", async () => {
-    ;(window.api.journal.getEntry as ReturnType<typeof vi.fn>).mockResolvedValue(null)
-    ;(window.api.settings.getJournalSettings as ReturnType<typeof vi.fn>).mockResolvedValue({
+    journal.getEntry.mockResolvedValue(null)
+    journal.getJournalSettings.mockResolvedValue({
       defaultTemplate: 'daily',
       showSchedule: true,
       showTasks: true,
@@ -130,9 +128,7 @@ describe('useJournalEntry dedicated hook', () => {
       modifiedAt: '2026-05-01T00:00:00.000Z'
     })
     const refusal = "Journal days can't be created while the vault settings file can't be read."
-    ;(window.api.journal.createEntry as ReturnType<typeof vi.fn>).mockRejectedValue(
-      new Error(refusal)
-    )
+    journal.createEntry.mockRejectedValue(new Error(refusal))
 
     const { result } = renderHook(() => useJournalEntry('2026-05-10'), { wrapper })
 
@@ -140,8 +136,8 @@ describe('useJournalEntry dedicated hook', () => {
   })
 
   it("keeps a template read that fails out of the day's save error: nothing was saved", async () => {
-    ;(window.api.journal.getEntry as ReturnType<typeof vi.fn>).mockResolvedValue(null)
-    ;(window.api.settings.getJournalSettings as ReturnType<typeof vi.fn>).mockResolvedValue({
+    journal.getEntry.mockResolvedValue(null)
+    journal.getJournalSettings.mockResolvedValue({
       defaultTemplate: 'daily',
       showSchedule: true,
       showTasks: true,
@@ -154,7 +150,7 @@ describe('useJournalEntry dedicated hook', () => {
 
     await waitFor(() => expect(templates.get).toHaveBeenCalled())
     await waitFor(() => expect(result.current.isLoading).toBe(false))
-    expect(window.api.journal.createEntry).not.toHaveBeenCalled()
+    expect(journal.createEntry).not.toHaveBeenCalled()
     expect(result.current.saveError).toBeNull()
   })
 
@@ -168,8 +164,8 @@ describe('useJournalEntry dedicated hook', () => {
     }
 
     beforeEach(() => {
-      ;(window.api.journal.getEntry as ReturnType<typeof vi.fn>).mockResolvedValue(null)
-      ;(window.api.settings.getJournalSettings as ReturnType<typeof vi.fn>).mockResolvedValue({
+      journal.getEntry.mockResolvedValue(null)
+      journal.getJournalSettings.mockResolvedValue({
         defaultTemplate: 'daily'
       })
       templates.get.mockResolvedValue({
@@ -186,19 +182,19 @@ describe('useJournalEntry dedicated hook', () => {
 
     it('shows the day once created when its created event lands before the create reply', async () => {
       let created: ((event: { date: string; entry: JournalEntry }) => void) | null = null
-      ;(window.api.onJournalEntryCreated as ReturnType<typeof vi.fn>).mockImplementation((cb) => {
+      journal.onJournalEntryCreated.mockImplementation((cb) => {
         created = cb
         return vi.fn()
       })
       const reply = deferred<JournalEntry>()
-      ;(window.api.journal.createEntry as ReturnType<typeof vi.fn>).mockReturnValue(reply.promise)
+      journal.createEntry.mockReturnValue(reply.promise)
 
       const { result } = renderHook(() => useJournalEntry('2026-05-10'), { wrapper })
-      await waitFor(() => expect(window.api.journal.createEntry).toHaveBeenCalled())
+      await waitFor(() => expect(journal.createEntry).toHaveBeenCalled())
       expect(result.current.isLoading).toBe(true)
 
       const day = createMockJournalEntry({ date: '2026-05-10', content: '# 2026-05-10' })
-      ;(window.api.journal.getEntry as ReturnType<typeof vi.fn>).mockResolvedValue(day)
+      journal.getEntry.mockResolvedValue(day)
       act(() => {
         created?.({ date: '2026-05-10', entry: day })
       })
@@ -218,10 +214,8 @@ describe('useJournalEntry dedicated hook', () => {
         ['2026-05-11', deferred<JournalEntry>()]
       ])
       const stored = new Map<string, JournalEntry>()
-      vi.mocked(window.api.journal.getEntry).mockImplementation((date) =>
-        Promise.resolve(stored.get(date) ?? null)
-      )
-      vi.mocked(window.api.journal.createEntry).mockImplementation(
+      journal.getEntry.mockImplementation((date) => Promise.resolve(stored.get(date) ?? null))
+      journal.createEntry.mockImplementation(
         (input) => replies.get(input.date)?.promise ?? Promise.reject(new Error(input.date))
       )
 
@@ -230,14 +224,14 @@ describe('useJournalEntry dedicated hook', () => {
         initialProps: { date: '2026-05-10' }
       })
       await waitFor(() =>
-        expect(window.api.journal.createEntry).toHaveBeenCalledWith(
+        expect(journal.createEntry).toHaveBeenCalledWith(
           expect.objectContaining({ date: '2026-05-10' })
         )
       )
 
       rerender({ date: '2026-05-11' })
       await waitFor(() =>
-        expect(window.api.journal.createEntry).toHaveBeenCalledWith(
+        expect(journal.createEntry).toHaveBeenCalledWith(
           expect.objectContaining({ date: '2026-05-11' })
         )
       )
@@ -262,19 +256,19 @@ describe('useJournalEntry dedicated hook', () => {
     })
 
     it('shows a day that has an entry while a seed of the day left is still in flight', async () => {
-      vi.mocked(window.api.journal.getEntry).mockImplementation((date) =>
+      journal.getEntry.mockImplementation((date) =>
         Promise.resolve(
           date === '2026-05-11' ? createMockJournalEntry({ date, content: 'kept' }) : null
         )
       )
       const reply = deferred<JournalEntry>()
-      ;(window.api.journal.createEntry as ReturnType<typeof vi.fn>).mockReturnValue(reply.promise)
+      journal.createEntry.mockReturnValue(reply.promise)
 
       const { result, rerender } = renderHook(({ date }) => useJournalEntry(date), {
         wrapper,
         initialProps: { date: '2026-05-10' }
       })
-      await waitFor(() => expect(window.api.journal.createEntry).toHaveBeenCalled())
+      await waitFor(() => expect(journal.createEntry).toHaveBeenCalled())
 
       rerender({ date: '2026-05-11' })
       await waitFor(() => expect(result.current.loadedForDate).toBe('2026-05-11'))
@@ -288,8 +282,8 @@ describe('useJournalEntry dedicated hook', () => {
   })
 
   it('seeds {{random-line:Title}} with a line from the named note', async () => {
-    ;(window.api.journal.getEntry as ReturnType<typeof vi.fn>).mockResolvedValue(null)
-    ;(window.api.settings.getJournalSettings as ReturnType<typeof vi.fn>).mockResolvedValue({
+    journal.getEntry.mockResolvedValue(null)
+    journal.getJournalSettings.mockResolvedValue({
       defaultTemplate: 'daily'
     })
     templates.get.mockResolvedValue({
@@ -302,17 +296,17 @@ describe('useJournalEntry dedicated hook', () => {
       createdAt: '2026-05-01T00:00:00.000Z',
       modifiedAt: '2026-05-01T00:00:00.000Z'
     })
-    window.api.notes.resolveByTitle = vi.fn().mockResolvedValue({ id: 'n1' })
-    window.api.notes.get = vi.fn().mockResolvedValue({ content: '- I am calm' })
-    ;(window.api.journal.createEntry as ReturnType<typeof vi.fn>).mockResolvedValue(
+    vi.spyOn(commands, 'notesResolveByTitle').mockResolvedValue({ id: 'n1' })
+    vi.spyOn(commands, 'notesGet').mockResolvedValue({ content: '- I am calm' })
+    journal.createEntry.mockResolvedValue(
       createMockJournalEntry({ date: '2026-05-10', content: 'created' })
     )
 
     renderHook(() => useJournalEntry('2026-05-10'), { wrapper })
 
-    await waitFor(() => expect(window.api.journal.createEntry).toHaveBeenCalled())
-    expect(window.api.notes.resolveByTitle).toHaveBeenCalledWith('Affirmations')
-    expect(window.api.journal.createEntry).toHaveBeenCalledWith(
+    await waitFor(() => expect(journal.createEntry).toHaveBeenCalled())
+    expect(commands.notesResolveByTitle).toHaveBeenCalledWith('Affirmations')
+    expect(journal.createEntry).toHaveBeenCalledWith(
       expect.objectContaining({ content: '> I am calm' })
     )
   })
@@ -330,16 +324,14 @@ describe('useJournalEntry dedicated hook', () => {
     })
     rerender({ date: '2026-05-11' })
     await waitFor(() =>
-      expect(window.api.journal.updateEntry).toHaveBeenCalledWith({
+      expect(journal.updateEntry).toHaveBeenCalledWith({
         date: '2026-05-10',
         content: 'Pending old date'
       })
     )
 
     await waitFor(() => expect(result.current.loadedForDate).toBe('2026-05-11'))
-    ;(window.api.journal.updateEntry as ReturnType<typeof vi.fn>).mockRejectedValueOnce(
-      new Error('ENOSPC write failed')
-    )
+    journal.updateEntry.mockRejectedValueOnce(new Error('ENOSPC write failed'))
     act(() => {
       result.current.updateContent('Will fail')
     })
@@ -348,15 +340,13 @@ describe('useJournalEntry dedicated hook', () => {
     })
     await waitFor(() => expect(result.current.saveError).toBe('Unable to save: disk may be full'))
     // A flush whose save fails again reports it: the text is still only in memory.
-    ;(window.api.journal.updateEntry as ReturnType<typeof vi.fn>).mockRejectedValueOnce(
-      new Error('ENOSPC write failed')
-    )
+    journal.updateEntry.mockRejectedValueOnce(new Error('ENOSPC write failed'))
     let failed = 0
     await act(async () => {
       failed = await flushAllPendingSaves()
     })
     expect(failed).toBe(1)
-    ;(window.api.journal.updateEntry as ReturnType<typeof vi.fn>).mockResolvedValueOnce(
+    journal.updateEntry.mockResolvedValueOnce(
       createMockJournalEntry({ date: '2026-05-11', content: 'Recovered' })
     )
     await act(async () => {
@@ -368,7 +358,7 @@ describe('useJournalEntry dedicated hook', () => {
       result.current.updateTags(['tagged'])
     })
     await waitFor(() =>
-      expect(window.api.journal.updateEntry).toHaveBeenCalledWith({
+      expect(journal.updateEntry).toHaveBeenCalledWith({
         date: '2026-05-11',
         tags: ['tagged']
       })
@@ -380,7 +370,7 @@ describe('useJournalEntry dedicated hook', () => {
     await act(async () => {
       await result.current.reload()
     })
-    expect(window.api.journal.getEntry).toHaveBeenCalledWith('2026-05-11')
+    expect(journal.getEntry).toHaveBeenCalledWith('2026-05-11')
 
     act(() => {
       result.current.updateContent('Discard me')
@@ -389,9 +379,7 @@ describe('useJournalEntry dedicated hook', () => {
       await result.current.forceReload()
     })
     expect(result.current.isDirty).toBe(false)
-    ;(window.api.journal.deleteEntry as ReturnType<typeof vi.fn>).mockRejectedValueOnce(
-      new Error('delete failed')
-    )
+    journal.deleteEntry.mockRejectedValueOnce(new Error('delete failed'))
     await act(async () => {
       expect(await result.current.deleteEntry()).toEqual({ success: false })
     })
@@ -403,7 +391,7 @@ describe('useJournalEntry dedicated hook', () => {
     await act(async () => {
       await Promise.resolve()
     })
-    expect(window.api.journal.updateEntry).toHaveBeenCalledWith({
+    expect(journal.updateEntry).toHaveBeenCalledWith({
       date: '2026-05-11',
       content: 'Save on unmount'
     })
@@ -413,8 +401,7 @@ describe('useJournalEntry dedicated hook', () => {
     const { result } = renderHook(() => useJournalEntry('2026-05-10'), { wrapper })
     await waitFor(() => expect(result.current.loadedForDate).toBe('2026-05-10'))
     let finishFirstSave: () => void = () => {}
-    ;(window.api.journal.updateEntry as ReturnType<typeof vi.fn>).mockImplementationOnce(
-      // oxlint-disable-next-line typescript/no-misused-promises -- mockImplementation is typed as a void-returning callback; resolving a Promise is what the mocked IPC method does
+    journal.updateEntry.mockImplementationOnce(
       (input) =>
         new Promise((resolve) => {
           finishFirstSave = () => resolve(createMockJournalEntry({ date: input.date }))
@@ -422,19 +409,19 @@ describe('useJournalEntry dedicated hook', () => {
     )
 
     act(() => result.current.updateTags(['row']))
-    await waitFor(() => expect(window.api.journal.updateEntry).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(journal.updateEntry).toHaveBeenCalledTimes(1))
     act(() => result.current.updateInlineTags({ add: ['car', 'bike'], remove: [] }))
     act(() => result.current.updateInlineTags({ add: [], remove: ['bike', 'old'] }))
     await act(async () => finishFirstSave())
     await waitFor(() => expect(result.current.isSaving).toBe(false))
     act(() => result.current.updateTags(['row', 'later']))
 
-    expect(window.api.journal.updateEntry).toHaveBeenNthCalledWith(1, {
+    expect(journal.updateEntry).toHaveBeenNthCalledWith(1, {
       date: '2026-05-10',
       tags: ['row']
     })
     await waitFor(() =>
-      expect(window.api.journal.updateEntry).toHaveBeenLastCalledWith({
+      expect(journal.updateEntry).toHaveBeenLastCalledWith({
         date: '2026-05-10',
         tags: ['row', 'later'],
         inlineTags: { add: ['car'], remove: ['bike', 'old'] }
@@ -446,7 +433,7 @@ describe('useJournalEntry dedicated hook', () => {
   // serializing is async, so that edit reaches `updateContent` after this hook
   // has already switched dates and flushed the old one (#1900).
   it('saves a late edit to the date it was typed on, not the date now open', async () => {
-    const updateEntry = window.api.journal.updateEntry as ReturnType<typeof vi.fn>
+    const updateEntry = journal.updateEntry
     const { result, rerender } = renderHook(({ date }) => useJournalEntry(date), {
       wrapper,
       initialProps: { date: '2026-05-10' }
@@ -471,7 +458,7 @@ describe('useJournalEntry dedicated hook', () => {
   })
 
   it('shows the refusal of a save made for a day no longer open', async () => {
-    const updateEntry = window.api.journal.updateEntry as ReturnType<typeof vi.fn>
+    const updateEntry = journal.updateEntry
     const refusal = {
       kind: 'invalid',
       code: 'journal_folder_held',
@@ -509,7 +496,7 @@ describe('useJournalEntry dedicated hook', () => {
   })
 
   it('saves a late edit straight away once the journal has unmounted', async () => {
-    const updateEntry = window.api.journal.updateEntry as ReturnType<typeof vi.fn>
+    const updateEntry = journal.updateEntry
     const { result, unmount } = renderHook(() => useJournalEntry('2026-05-10'), { wrapper })
     await waitFor(() => expect(result.current.loadedForDate).toBe('2026-05-10'))
     const updateTenth = result.current.updateContent
@@ -530,8 +517,8 @@ describe('useJournalEntry dedicated hook', () => {
   // save in renderer memory, so the quit flush never finished and the entry was lost.
   it('saves an entry typed on an empty day while the WebView reports offline, before quit gives up', async () => {
     queryClient = new QueryClient({ defaultOptions: APP_QUERY_DEFAULT_OPTIONS })
-    ;(window.api.journal.getEntry as ReturnType<typeof vi.fn>).mockResolvedValue(null)
-    const updateEntry = window.api.journal.updateEntry as ReturnType<typeof vi.fn>
+    journal.getEntry.mockResolvedValue(null)
+    const updateEntry = journal.updateEntry
     onlineManager.setOnline(false)
     try {
       const { result } = renderHook(() => useJournalEntry('2026-05-10'), { wrapper })
@@ -565,19 +552,19 @@ describe('useJournalEntry dedicated hook', () => {
     let deleted: ((event: any) => void) | null = null
     let external: ((event: any) => void) | null = null
 
-    ;(window.api.onJournalEntryCreated as ReturnType<typeof vi.fn>).mockImplementation((cb) => {
+    journal.onJournalEntryCreated.mockImplementation((cb) => {
       created = cb
       return vi.fn()
     })
-    ;(window.api.onJournalEntryUpdated as ReturnType<typeof vi.fn>).mockImplementation((cb) => {
+    journal.onJournalEntryUpdated.mockImplementation((cb) => {
       updated = cb
       return vi.fn()
     })
-    ;(window.api.onJournalEntryDeleted as ReturnType<typeof vi.fn>).mockImplementation((cb) => {
+    journal.onJournalEntryDeleted.mockImplementation((cb) => {
       deleted = cb
       return vi.fn()
     })
-    ;(window.api.onJournalExternalChange as ReturnType<typeof vi.fn>).mockImplementation((cb) => {
+    journal.onJournalExternalChange.mockImplementation((cb) => {
       external = cb
       return vi.fn()
     })
@@ -621,11 +608,11 @@ describe('useJournalEntry dedicated hook', () => {
     // the adjacent-day prefetch already cached it as having no entry.
     let updated: ((event: any) => void) | null = null
     let deleted: ((event: any) => void) | null = null
-    ;(window.api.onJournalEntryUpdated as ReturnType<typeof vi.fn>).mockImplementation((cb) => {
+    journal.onJournalEntryUpdated.mockImplementation((cb) => {
       updated = cb
       return vi.fn()
     })
-    ;(window.api.onJournalEntryDeleted as ReturnType<typeof vi.fn>).mockImplementation((cb) => {
+    journal.onJournalEntryDeleted.mockImplementation((cb) => {
       deleted = cb
       return vi.fn()
     })
@@ -650,11 +637,11 @@ describe('useJournalEntry dedicated hook', () => {
   // the two reached no file; the day's delete event must not drop it.
   it('saves typing the day holds when the day is deleted, unless this page deleted it', async () => {
     let deleted: ((event: { date: string }) => void) | null = null
-    ;(window.api.onJournalEntryDeleted as ReturnType<typeof vi.fn>).mockImplementation((cb) => {
+    journal.onJournalEntryDeleted.mockImplementation((cb) => {
       deleted = cb
       return vi.fn()
     })
-    const updateEntry = window.api.journal.updateEntry as ReturnType<typeof vi.fn>
+    const updateEntry = journal.updateEntry
     const { result } = renderHook(() => useJournalEntry('2026-05-10'), { wrapper })
     await waitFor(() => expect(result.current.loadedForDate).toBe('2026-05-10'))
 
@@ -670,8 +657,7 @@ describe('useJournalEntry dedicated hook', () => {
     await waitFor(() => expect(result.current.isDirty).toBe(false))
 
     updateEntry.mockClear()
-    // oxlint-disable-next-line typescript/no-misused-promises -- mockImplementation is typed as a void-returning callback; resolving a Promise is what the mocked IPC method does
-    ;(window.api.journal.deleteEntry as ReturnType<typeof vi.fn>).mockImplementationOnce(() => {
+    journal.deleteEntry.mockImplementationOnce(() => {
       deleted?.({ date: '2026-05-10' })
       return Promise.resolve({ success: true })
     })
@@ -689,12 +675,11 @@ describe('useJournalEntry dedicated hook', () => {
 
   it('shows a dropped-event refetch of the open day in its editor when the text changed', async () => {
     let dropped: (() => void) | null = null
-    const api = window.api as unknown as Record<string, ReturnType<typeof vi.fn>>
-    api.onJournalEventsDropped.mockImplementation((cb) => {
+    journal.onJournalEventsDropped.mockImplementation((cb) => {
       dropped = cb
       return vi.fn()
     })
-    const getEntry = window.api.journal.getEntry as ReturnType<typeof vi.fn>
+    const getEntry = journal.getEntry
     const shown = createMockJournalEntry({ date: '2026-05-10', content: 'shown' })
     getEntry.mockResolvedValue(shown)
     const { result } = renderHook(() => useJournalEntry('2026-05-10'), { wrapper })
@@ -723,12 +708,11 @@ describe('useJournalEntry dedicated hook', () => {
 
   it('keeps a save that lands while a dropped-event refetch is in flight', async () => {
     let dropped: (() => void) | null = null
-    const api = window.api as unknown as Record<string, ReturnType<typeof vi.fn>>
-    api.onJournalEventsDropped.mockImplementation((cb) => {
+    journal.onJournalEventsDropped.mockImplementation((cb) => {
       dropped = cb
       return vi.fn()
     })
-    const getEntry = window.api.journal.getEntry as ReturnType<typeof vi.fn>
+    const getEntry = journal.getEntry
     const { result } = renderHook(() => useJournalEntry('2026-05-10'), { wrapper })
     await waitFor(() => expect(result.current.loadedForDate).toBe('2026-05-10'))
     let answer: (entry: JournalEntry) => void = () => {}
@@ -761,12 +745,11 @@ describe('useJournalEntry dedicated hook', () => {
 
   it('keeps typing not yet rendered when a dropped-event refetch lands', async () => {
     let dropped: (() => void) | null = null
-    const api = window.api as unknown as Record<string, ReturnType<typeof vi.fn>>
-    api.onJournalEventsDropped.mockImplementation((cb) => {
+    journal.onJournalEventsDropped.mockImplementation((cb) => {
       dropped = cb
       return vi.fn()
     })
-    const getEntry = window.api.journal.getEntry as ReturnType<typeof vi.fn>
+    const getEntry = journal.getEntry
     const { result } = renderHook(() => useJournalEntry('2026-05-10'), { wrapper })
     await waitFor(() => expect(result.current.loadedForDate).toBe('2026-05-10'))
     let answer: (entry: JournalEntry) => void = () => {}
@@ -797,11 +780,11 @@ describe('useJournalEntry dedicated hook', () => {
   // reaches the day once the save ends (#3967).
   it('keeps unsaved typing over an outside edit and saves it, and takes one a tags save ran over', async () => {
     let updated: ((event: any) => void) | null = null
-    ;(window.api.onJournalEntryUpdated as ReturnType<typeof vi.fn>).mockImplementation((cb) => {
+    journal.onJournalEntryUpdated.mockImplementation((cb) => {
       updated = cb
       return vi.fn()
     })
-    const updateEntry = window.api.journal.updateEntry as ReturnType<typeof vi.fn>
+    const updateEntry = journal.updateEntry
     const key = ['journal', 'entries', '2026-05-10']
     const { result } = renderHook(() => useJournalEntry('2026-05-10'), { wrapper })
     await waitFor(() => expect(result.current.loadedForDate).toBe('2026-05-10'))
@@ -831,7 +814,6 @@ describe('useJournalEntry dedicated hook', () => {
 
     let finishTagSave: () => void = () => {}
     updateEntry.mockImplementationOnce(
-      // oxlint-disable-next-line typescript/no-misused-promises -- mockImplementation is typed as a void-returning callback; resolving a Promise is what the mocked IPC method does
       (input: { date: string }) =>
         new Promise((resolve) => {
           finishTagSave = () =>
@@ -846,7 +828,7 @@ describe('useJournalEntry dedicated hook', () => {
     )
     outsideEdit()
     expect(result.current.externalUpdateCount).toBe(0)
-    ;(window.api.journal.getEntry as ReturnType<typeof vi.fn>).mockResolvedValue(outside)
+    journal.getEntry.mockResolvedValue(outside)
     await act(async () => finishTagSave())
     await waitFor(() => expect(result.current.externalUpdateCount).toBe(1))
     expect(queryClient.getQueryData(key)).toEqual(outside)
@@ -860,12 +842,11 @@ describe('useJournalEntry dedicated hook', () => {
 
   it('refetches the open day on dropped journal events, unless it holds unsaved text', async () => {
     let dropped: (() => void) | null = null
-    const api = window.api as unknown as Record<string, ReturnType<typeof vi.fn>>
-    api.onJournalEventsDropped.mockImplementation((cb) => {
+    journal.onJournalEventsDropped.mockImplementation((cb) => {
       dropped = cb
       return vi.fn()
     })
-    const getEntry = window.api.journal.getEntry as ReturnType<typeof vi.fn>
+    const getEntry = journal.getEntry
     const { result } = renderHook(() => useJournalEntry('2026-05-10'), { wrapper })
     await waitFor(() => expect(result.current.loadedForDate).toBe('2026-05-10'))
 
@@ -891,12 +872,11 @@ describe('useJournalEntry dedicated hook', () => {
 
   it('reads back the tags a tag delete took off the open day before its next tag edit', async () => {
     let external: ((event: unknown) => void) | null = null
-    const api = window.api as unknown as Record<string, ReturnType<typeof vi.fn>>
-    api.onJournalExternalChange.mockImplementation((cb) => {
+    journal.onJournalExternalChange.mockImplementation((cb) => {
       external = cb
       return vi.fn()
     })
-    const getEntry = window.api.journal.getEntry as ReturnType<typeof vi.fn>
+    const getEntry = journal.getEntry
     getEntry.mockResolvedValue(createMockJournalEntry({ date: '2026-05-10', tags: ['x'] }))
     const { result } = renderHook(() => useJournalEntry('2026-05-10'), { wrapper })
     await waitFor(() => expect(result.current.entry?.tags).toEqual(['x']))
@@ -912,12 +892,11 @@ describe('useJournalEntry dedicated hook', () => {
 
   // A sidebar note opened in the same tab, or a tab switch, unmounts the page (#3967).
   it('saves typing made during a save when the page unmounts before that save ends', async () => {
-    const updateEntry = window.api.journal.updateEntry as ReturnType<typeof vi.fn>
+    const updateEntry = journal.updateEntry
     const { result, unmount } = renderHook(() => useJournalEntry('2026-05-10'), { wrapper })
     await waitFor(() => expect(result.current.loadedForDate).toBe('2026-05-10'))
     let finishFirstSave: () => void = () => {}
     updateEntry.mockImplementationOnce(
-      // oxlint-disable-next-line typescript/no-misused-promises -- mockImplementation is typed as a void-returning callback; resolving a Promise is what the mocked IPC method does
       (input: { date: string; content?: string }) =>
         new Promise((resolve) => {
           finishFirstSave = () =>
@@ -950,7 +929,7 @@ describe('useJournalEntry dedicated hook', () => {
   // A quit right after the unmount flushes the registry, which waits for the save the page
   // left behind (#3967).
   it('makes a quit right after the page unmounts wait for the typing it saves', async () => {
-    const updateEntry = window.api.journal.updateEntry as ReturnType<typeof vi.fn>
+    const updateEntry = journal.updateEntry
     const { result, unmount } = renderHook(() => useJournalEntry('2026-05-10'), { wrapper })
     await waitFor(() => expect(result.current.loadedForDate).toBe('2026-05-10'))
     const finishSaves: Array<() => void> = []
@@ -960,7 +939,6 @@ describe('useJournalEntry dedicated hook', () => {
           resolve(createMockJournalEntry({ date: input.date, content: input.content ?? '' }))
         )
       })
-    // oxlint-disable-next-line typescript/no-misused-promises -- mockImplementation is typed as a void-returning callback; resolving a Promise is what the mocked IPC method does
     updateEntry.mockImplementationOnce(holdSave).mockImplementationOnce(holdSave)
     act(() => {
       result.current.updateContent('First')
@@ -1001,12 +979,11 @@ describe('useJournalEntry dedicated hook', () => {
   })
 
   it('keeps a quit saving the day opened again after the page that left it ends its save', async () => {
-    const updateEntry = window.api.journal.updateEntry as ReturnType<typeof vi.fn>
+    const updateEntry = journal.updateEntry
     const first = renderHook(() => useJournalEntry('2026-05-10'), { wrapper })
     await waitFor(() => expect(first.result.current.loadedForDate).toBe('2026-05-10'))
     let finishFirstSave: () => void = () => {}
     updateEntry.mockImplementationOnce(
-      // oxlint-disable-next-line typescript/no-misused-promises -- mockImplementation is typed as a void-returning callback; resolving a Promise is what the mocked IPC method does
       (input: { date: string; content?: string }) =>
         new Promise((resolve) => {
           finishFirstSave = () =>
@@ -1054,16 +1031,15 @@ describe('useJournalEntry dedicated hook', () => {
     // over the day.
     let created: ((event: any) => void) | null = null
     let updated: ((event: any) => void) | null = null
-    const getEntry = (): ReturnType<typeof vi.fn> =>
-      window.api.journal.getEntry as ReturnType<typeof vi.fn>
+    const getEntry = (): ReturnType<typeof mockJournalCommands>['getEntry'] => journal.getEntry
 
     beforeEach(() => {
       getEntry().mockResolvedValue(null)
-      ;(window.api.onJournalEntryCreated as ReturnType<typeof vi.fn>).mockImplementation((cb) => {
+      journal.onJournalEntryCreated.mockImplementation((cb) => {
         created = cb
         return vi.fn()
       })
-      ;(window.api.onJournalEntryUpdated as ReturnType<typeof vi.fn>).mockImplementation((cb) => {
+      journal.onJournalEntryUpdated.mockImplementation((cb) => {
         updated = cb
         return vi.fn()
       })
@@ -1104,15 +1080,14 @@ describe('useJournalEntry dedicated hook', () => {
       await act(async () => {
         await flushAllPendingSaves()
       })
-      expect(window.api.journal.updateEntry).toHaveBeenLastCalledWith(
+      expect(journal.updateEntry).toHaveBeenLastCalledWith(
         expect.objectContaining({ date: '2026-05-10', content: 'Typed\n\n- [ ] Moved' })
       )
     })
 
     it('reads the day again when a block moved onto it while its first save ran', async () => {
-      const updateEntry = window.api.journal.updateEntry as ReturnType<typeof vi.fn>
+      const updateEntry = journal.updateEntry
       let answer: (entry: unknown) => void = () => {}
-      // oxlint-disable-next-line typescript/no-misused-promises -- mockImplementation is typed as a void-returning callback; resolving a Promise is what the mocked IPC method does
       updateEntry.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)))
       const { result } = renderHook(() => useJournalEntry('2026-05-10'), { wrapper })
       await waitFor(() => expect(result.current.loadedForDate).toBe('2026-05-10'))
@@ -1140,7 +1115,7 @@ describe('useJournalEntry dedicated hook', () => {
     })
 
     it('keeps a moved block when typing is reported while the day is read again', async () => {
-      const updateEntry = window.api.journal.updateEntry as ReturnType<typeof vi.fn>
+      const updateEntry = journal.updateEntry
       getEntry().mockResolvedValue(
         createMockJournalEntry({ date: '2026-05-10', content: 'Morning' })
       )
@@ -1155,7 +1130,6 @@ describe('useJournalEntry dedicated hook', () => {
         content: 'Morning\n\n- [ ] Moved'
       })
       let answer: (entry: unknown) => void = () => {}
-      // oxlint-disable-next-line typescript/no-misused-promises -- mockImplementation is typed as a void-returning callback; resolving a Promise is what the mocked IPC method does
       getEntry().mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)))
       act(() => updated?.({ date: '2026-05-10', entry: moved }))
       // The editor reports typing made on the text it showed before the read lands.
@@ -1226,7 +1200,7 @@ describe('useJournalEntry dedicated hook', () => {
     // Hiding a workspace runs its cleanups after main has opened the next
     // vault; a date-addressed save would overwrite that vault's entry.
     it('does not save pending edits from a hidden workspace cleanup', async () => {
-      const updateEntry = window.api.journal.updateEntry as ReturnType<typeof vi.fn>
+      const updateEntry = journal.updateEntry
       const { result, unmount } = renderHook(() => useJournalEntry('2026-05-10'), {
         wrapper: vaultWrapper
       })
@@ -1248,7 +1222,7 @@ describe('useJournalEntry dedicated hook', () => {
     })
 
     it('does not save pending edits once another vault is open', async () => {
-      const updateEntry = window.api.journal.updateEntry as ReturnType<typeof vi.fn>
+      const updateEntry = journal.updateEntry
       const { result, unmount } = renderHook(() => useJournalEntry('2026-05-10'), {
         wrapper: vaultWrapper
       })
@@ -1268,7 +1242,7 @@ describe('useJournalEntry dedicated hook', () => {
     })
 
     it('still saves pending edits on unmount while its vault is open', async () => {
-      const updateEntry = window.api.journal.updateEntry as ReturnType<typeof vi.fn>
+      const updateEntry = journal.updateEntry
       const { result, unmount } = renderHook(() => useJournalEntry('2026-05-10'), {
         wrapper: vaultWrapper
       })
@@ -1288,7 +1262,7 @@ describe('useJournalEntry dedicated hook', () => {
     // The page unmounted during a save and waits for it before saving the typing made during
     // it. A switch that ends in that wait leaves the next vault open (#3967).
     it('does not save typing left by an unmount once another vault opened during its wait', async () => {
-      const updateEntry = window.api.journal.updateEntry as ReturnType<typeof vi.fn>
+      const updateEntry = journal.updateEntry
       const { result, unmount } = renderHook(() => useJournalEntry('2026-05-10'), {
         wrapper: vaultWrapper
       })
@@ -1296,7 +1270,6 @@ describe('useJournalEntry dedicated hook', () => {
       let finishFirstSave: () => void = () => {}
       updateEntry.mockClear()
       updateEntry.mockImplementationOnce(
-        // oxlint-disable-next-line typescript/no-misused-promises -- mockImplementation is typed as a void-returning callback; resolving a Promise is what the mocked IPC method does
         (input: { date: string; content?: string }) =>
           new Promise((resolve) => {
             finishFirstSave = () =>
@@ -1326,7 +1299,7 @@ describe('useJournalEntry dedicated hook', () => {
 
     // The switch names its target, then flushes the registry while this vault is still open.
     it('saves typing left by an unmount into its vault when a switch flushes during its wait', async () => {
-      const updateEntry = window.api.journal.updateEntry as ReturnType<typeof vi.fn>
+      const updateEntry = journal.updateEntry
       const { result, unmount } = renderHook(() => useJournalEntry('2026-05-10'), {
         wrapper: vaultWrapper
       })
@@ -1334,7 +1307,6 @@ describe('useJournalEntry dedicated hook', () => {
       let finishFirstSave: () => void = () => {}
       updateEntry.mockClear()
       updateEntry.mockImplementationOnce(
-        // oxlint-disable-next-line typescript/no-misused-promises -- mockImplementation is typed as a void-returning callback; resolving a Promise is what the mocked IPC method does
         (input: { date: string; content?: string }) =>
           new Promise((resolve) => {
             finishFirstSave = () =>
@@ -1374,7 +1346,7 @@ describe('useJournalEntry dedicated hook', () => {
     // already in flight used to make that flush return early, leaving the
     // edits typed during it unsaved.
     it('pre-switch flush waits for an in-flight save and saves the remainder', async () => {
-      const updateEntry = window.api.journal.updateEntry as ReturnType<typeof vi.fn>
+      const updateEntry = journal.updateEntry
       const { result } = renderHook(() => useJournalEntry('2026-05-10'), {
         wrapper: vaultWrapper
       })
@@ -1383,7 +1355,6 @@ describe('useJournalEntry dedicated hook', () => {
       let finishFirstSave: () => void = () => {}
       updateEntry.mockClear()
       updateEntry.mockImplementationOnce(
-        // oxlint-disable-next-line typescript/no-misused-promises -- mockImplementation is typed as a void-returning callback; resolving a Promise is what the mocked IPC method does
         (input: { date: string; content?: string }) =>
           new Promise((resolve) => {
             finishFirstSave = () =>

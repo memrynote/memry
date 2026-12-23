@@ -1,3 +1,4 @@
+import { settingsService } from '@/services/settings-service'
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { screen, waitFor, within } from '@testing-library/react'
 import { I18nextProvider } from 'react-i18next'
@@ -208,14 +209,10 @@ describe('CalDAV reconnect_required copy (#1401)', () => {
     }
     mocks.getProviderStatus.mockResolvedValue(status)
     mocks.listSources.mockResolvedValue({ sources: [] })
-    window.api = {
-      ...window.api,
-      settings: {
-        ...window.api.settings,
-        getCalendarProviderSettings: vi.fn(async () => ({ agentReadEventsConsent: null })),
-        setCalendarProviderSettings: vi.fn(async () => ({ success: true }))
-      }
-    }
+    vi.spyOn(settingsService, 'getCalendarProviderSettings').mockResolvedValue({
+      agentReadEventsConsent: null
+    })
+    vi.spyOn(settingsService, 'setCalendarProviderSettings').mockResolvedValue({ success: true })
     renderWithProviders(
       <I18nextProvider i18n={i18nEn}>
         <CaldavProviderPanel provider={CALDAV} />

@@ -1,3 +1,4 @@
+import { commands, events } from '../../../generated/bindings'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { renderHook, act, screen } from '@testing-library/react'
 import type { ReactNode } from 'react'
@@ -20,7 +21,28 @@ let queueClearedListeners: VoidCallback[] = []
 let clockSkewWarningListeners: VoidCallback[] = []
 let securityWarningListeners: EventCallback[] = []
 let certificatePinFailedListeners: VoidCallback[] = []
-let vaultStatusListeners: EventCallback[] = []
+let revision = 0
+
+function vaultStatus(path: string | null, indexProgress = 0) {
+  return {
+    path,
+    revision: ++revision,
+    isOpen: path !== null,
+    isIndexing: indexProgress > 0,
+    indexProgress,
+    error: null
+  }
+}
+
+function emitVaultStatus(path: string, indexProgress = 0): void {
+  const [[listener]] = vi.mocked(events.vaultStatusChangedEvent.listen).mock.calls
+  listener({
+    event: 'vault-status-changed-event',
+    id: 1,
+    payload: vaultStatus(path, indexProgress)
+  })
+}
+
 let statusListening: (() => void) | undefined
 let i18n: I18nInstance
 
@@ -183,6 +205,7 @@ vi.mock('@/services/sync-service', () => {
 
 beforeEach(async () => {
   i18n = await createRendererI18n({ locale: 'en' })
+  vi.mocked(commands.vaultGetStatus).mockImplementation(async () => vaultStatus(null))
   toastMock.error.mockClear()
   toastMock.info.mockClear()
   mockSyncOps.getStatus.mockResolvedValue({
@@ -210,7 +233,7 @@ beforeEach(async () => {
   clockSkewWarningListeners = []
   securityWarningListeners = []
   certificatePinFailedListeners = []
-  vaultStatusListeners = []
+
   logoutMock.mockClear()
   openEncryptionPromptMock.mockClear()
   vi.mocked(useAuth).mockReturnValue({
@@ -222,14 +245,6 @@ beforeEach(async () => {
     logout: logoutMock,
     openEncryptionPrompt: openEncryptionPromptMock
   } as never)
-
-  const api = (window as unknown as { api: Record<string, unknown> }).api
-  api.onVaultStatusChanged = vi.fn((cb: EventCallback) => {
-    vaultStatusListeners.push(cb)
-    return () => {
-      vaultStatusListeners = vaultStatusListeners.filter((l) => l !== cb)
-    }
-  })
 })
 
 import { useAuth } from './auth-context'
@@ -1024,6 +1039,7 @@ describe('SyncProvider', () => {
 
   describe('#given initial-sync progress on screen #when its transfer ends without a complete event', () => {
     const mountWithProgress = async () => {
+      vi.mocked(commands.vaultGetStatus).mockImplementation(async () => vaultStatus('/vaults/a'))
       const rendered = renderHook(() => useSync(), { wrapper })
       await vi.waitFor(() => {
         expect(initialSyncProgressListeners.length).toBeGreaterThan(0)
@@ -1088,13 +1104,8 @@ describe('SyncProvider', () => {
 
     it('#then a vault switch resets so stale progress is never shown for the next vault', async () => {
       const { result } = await mountWithProgress()
-      await vi.waitFor(() => expect(vaultStatusListeners.length).toBeGreaterThan(0))
-      act(() => {
-        for (const cb of vaultStatusListeners) cb({ isOpen: true, path: '/vaults/a' })
-      })
-      act(() => {
-        for (const cb of vaultStatusListeners) cb({ isOpen: true, path: '/vaults/b' })
-      })
+      act(() => emitVaultStatus('/vaults/a'))
+      act(() => emitVaultStatus('/vaults/b'))
 
       expect(result.current.state.initialSyncProgress).toBeNull()
       expect(result.current.state.status).toBe('unknown')
@@ -1102,15 +1113,8 @@ describe('SyncProvider', () => {
 
     it('#then vault status events that keep the same path reset nothing', async () => {
       const { result } = await mountWithProgress()
-      await vi.waitFor(() => expect(vaultStatusListeners.length).toBeGreaterThan(0))
-      act(() => {
-        for (const cb of vaultStatusListeners) cb({ isOpen: true, path: '/vaults/a' })
-      })
-      act(() => {
-        for (const cb of vaultStatusListeners) {
-          cb({ isOpen: true, path: '/vaults/a', isIndexing: true, indexProgress: 40 })
-        }
-      })
+      act(() => emitVaultStatus('/vaults/a'))
+      act(() => emitVaultStatus('/vaults/a', 40))
 
       expect(result.current.state.initialSyncProgress).toEqual({
         phase: 'notes',

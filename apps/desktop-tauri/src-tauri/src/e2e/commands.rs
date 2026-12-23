@@ -66,6 +66,7 @@ e2e_commands! {
         e2e_trigger_shutdown_overrun
     ],
     shell => [
+        e2e_translate_in_main,
         e2e_set_next_context_menu_selection,
         e2e_last_context_menu_items,
         e2e_menu_tree,
@@ -82,6 +83,7 @@ e2e_commands! {
         e2e_set_network_online,
         e2e_sync_completed_pulls
     ],
+    tasks => [e2e_delete_fixture_project],
     terminal_command => [e2e_terminal_command_dirs, e2e_terminal_command_refresh],
     updater => [e2e_updater_script, e2e_updater_hook_calls],
     vault_writeback => [

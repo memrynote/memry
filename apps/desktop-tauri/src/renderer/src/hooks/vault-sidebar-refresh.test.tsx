@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { commands, type FolderView, type VaultConfig } from '../../../generated/bindings'
+import { commands, events, type FolderView, type VaultConfig } from '../../../generated/bindings'
 import { JournalSettings } from '@/pages/settings/journal-section'
 import { useNoteTreeData } from './use-note-tree-data'
 import { useVault } from './use-vault'
@@ -17,7 +17,15 @@ vi.mock('@/services/templates-service', () => ({
   templatesService: { list: async () => ({ templates: [] }) }
 }))
 
-const status = { isOpen: true, path: '/a', isIndexing: false, indexProgress: 0, error: null }
+let revision = 0
+let status = {
+  revision: 0,
+  isOpen: true,
+  path: '/a',
+  isIndexing: false,
+  indexProgress: 0,
+  error: null
+}
 const hidden: VaultConfig = {
   journalFolder: 'Daily',
   journalDateFormat: 'YYYY-MM-DD',
@@ -32,9 +40,10 @@ const daily = { path: 'Daily', icon: null, iconColor: null }
 
 beforeEach(() => {
   vi.clearAllMocks()
-  vi.mocked(window.api.vault.getStatus).mockResolvedValue(status)
-  vi.mocked(window.api.vault.getConfig).mockResolvedValue(hidden)
-  vi.mocked(window.api.vault.select).mockResolvedValue({
+  status = { ...status, revision: ++revision }
+  vi.mocked(commands.vaultGetStatus).mockResolvedValue(status)
+  vi.mocked(commands.vaultGetConfig).mockResolvedValue(hidden)
+  vi.mocked(commands.vaultSelect).mockResolvedValue({
     success: true,
     vault: { path: '/a', name: 'A', noteCount: 0, taskCount: 0, lastOpened: '', isDefault: false }
   })
@@ -42,7 +51,8 @@ beforeEach(() => {
 afterEach(() => vi.restoreAllMocks())
 
 function publish(config: VaultConfig) {
-  for (const [listener] of vi.mocked(window.api.onVaultConfigChanged).mock.calls) listener(config)
+  for (const [listener] of vi.mocked(events.vaultConfigChangedEvent.listen).mock.calls)
+    listener({ event: 'vault-config-changed-event', id: 1, payload: config })
 }
 
 function readers() {
@@ -64,14 +74,13 @@ it('replaces both readers and their in-flight reads when Open Vault selects A ov
   await waitFor(() => expect(journal.current).toEqual(hidden))
   await waitFor(() => expect(picker.current.vaultPath).toBe('/a'))
   expect(folders).toHaveBeenCalled()
-  vi.mocked(window.api.vault.getConfig)
-    .mockReturnValueOnce(oldConfig.promise)
-    .mockResolvedValue(shown)
+  vi.mocked(commands.vaultGetConfig).mockReturnValueOnce(oldConfig.promise).mockResolvedValue(shown)
   const reading = client.refetchQueries({ queryKey: vaultConfigKey })
   folders.mockResolvedValue([notes, daily])
 
   await act(async () => {
-    for (const [listener] of vi.mocked(window.api.onVaultStatusChanged).mock.calls) listener(status)
+    for (const [listener] of vi.mocked(events.vaultStatusChangedEvent.listen).mock.calls)
+      listener({ event: 'vault-status-changed-event', id: 1, payload: status })
     await picker.current.selectVault('/a')
     oldConfig.resolve(hidden)
     oldFolders.resolve([notes])
@@ -85,7 +94,7 @@ it('replaces both readers and their in-flight reads when Open Vault selects A ov
 
 it('drops a late first folder listing after a hide event removes the journal day', async () => {
   const first = Promise.withResolvers<FolderView[]>()
-  vi.mocked(window.api.vault.getConfig).mockResolvedValue(shown)
+  vi.mocked(commands.vaultGetConfig).mockResolvedValue(shown)
   const folders = vi.spyOn(commands, 'notesGetFolders').mockReturnValue(first.promise)
   vi.spyOn(commands, 'notesList').mockImplementation(async ({ includeJournals }) => {
     const day = {
@@ -107,7 +116,7 @@ it('drops a late first folder listing after a hide event removes the journal day
   await waitFor(() => expect(sidebar.current.tree.folders[0]?.notes[0]?.id).toBe('day'))
   expect(sidebar.current.folders).toEqual([])
   folders.mockResolvedValue([notes])
-  vi.mocked(window.api.vault.getConfig).mockResolvedValue(hidden)
+  vi.mocked(commands.vaultGetConfig).mockResolvedValue(hidden)
   act(() => publish(hidden))
   await waitFor(() => expect(sidebar.current.notes).toHaveLength(0))
   await act(async () => first.resolve([notes, daily]))
@@ -117,7 +126,7 @@ it('drops a late first folder listing after a hide event removes the journal day
 
 it.each(['a newer event', 'a second open of A'])('ignores a save reply after %s', async (after) => {
   const reply = Promise.withResolvers<VaultConfig>()
-  vi.mocked(window.api.vault.updateConfig).mockReturnValueOnce(reply.promise)
+  vi.mocked(commands.vaultUpdateConfig).mockReturnValueOnce(reply.promise)
   const editor = renderHook(() => useVault())
   const picker = renderHook(() => useVault())
   await waitFor(() => expect(editor.result.current.config).toEqual(hidden))
@@ -135,15 +144,19 @@ it.each(['a newer event', 'a second open of A'])('ignores a save reply after %s'
 
 it('does not apply a late save from A after a status event opens B', async () => {
   const reply = Promise.withResolvers<VaultConfig>()
-  vi.mocked(window.api.vault.updateConfig).mockReturnValueOnce(reply.promise)
+  vi.mocked(commands.vaultUpdateConfig).mockReturnValueOnce(reply.promise)
   const { result } = renderHook(() => useVault())
   await waitFor(() => expect(result.current.config).toEqual(hidden))
   const saving = result.current.updateConfig({ journalShowInSidebar: true })
   const other = { ...hidden, journalFolder: 'Diary' }
-  vi.mocked(window.api.vault.getConfig).mockResolvedValue(other)
+  vi.mocked(commands.vaultGetConfig).mockResolvedValue(other)
   await act(async () => {
-    for (const [listener] of vi.mocked(window.api.onVaultStatusChanged).mock.calls) {
-      listener({ ...status, path: '/b' })
+    for (const [listener] of vi.mocked(events.vaultStatusChangedEvent.listen).mock.calls) {
+      listener({
+        event: 'vault-status-changed-event',
+        id: 1,
+        payload: { ...status, revision: ++revision, path: '/b' }
+      })
     }
     reply.resolve(shown)
     await saving
@@ -155,10 +168,10 @@ it('does not apply a late save from A after a status event opens B', async () =>
 it('keeps initial status when config changes before the subscription status read returns', async () => {
   const registered = Promise.withResolvers<typeof status>()
   const initial = Promise.withResolvers<VaultConfig>()
-  vi.mocked(window.api.vault.getStatus)
+  vi.mocked(commands.vaultGetStatus)
     .mockResolvedValueOnce(status)
     .mockReturnValue(registered.promise)
-  vi.mocked(window.api.vault.getConfig).mockReturnValueOnce(initial.promise)
+  vi.mocked(commands.vaultGetConfig).mockReturnValueOnce(initial.promise)
   const { result } = renderHook(() => useVault())
   await act(async () => {
     publish(shown)
@@ -175,7 +188,7 @@ it.each([
 ])(
   'keeps the %s draft through a visibility event and saves it on blur',
   async (field, saved, draft) => {
-    vi.mocked(window.api.vault.updateConfig).mockResolvedValueOnce({ ...shown, [field]: draft })
+    vi.mocked(commands.vaultUpdateConfig).mockResolvedValueOnce({ ...shown, [field]: draft })
     render(<JournalSettings />)
     const input = await screen.findByDisplayValue(saved)
     fireEvent.focus(input)
@@ -183,9 +196,7 @@ it.each([
     act(() => publish(shown))
     expect(input).toHaveValue(draft)
     fireEvent.blur(input)
-    await waitFor(() =>
-      expect(window.api.vault.updateConfig).toHaveBeenCalledWith({ [field]: draft })
-    )
+    await waitFor(() => expect(commands.vaultUpdateConfig).toHaveBeenCalledWith({ [field]: draft }))
   }
 )
 

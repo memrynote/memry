@@ -2,8 +2,6 @@
 // menus, the settings panels, shortcuts in different contexts, tab activation history and the
 // empty states. Ported from Electron's `session-context-settings-states.e2e.ts` (#3517) with its
 // assertions, on the empty vault Electron's fixture opened. Tauri facts that shape the port:
-// - `window.api.notes` is not on the Tauri `window.api`: notes and folders go through the
-//   `notes_*` commands the renderer's notes service calls.
 // - The tab context menu is native, which WebDriver cannot click: the case queues its answer with
 //   `e2e_set_next_context_menu_selection` and reads the items with `e2e_last_context_menu_items`,
 //   Electron's `__memryNextContextMenuSelection` and `__memryLastContextMenuItems`.

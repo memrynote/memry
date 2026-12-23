@@ -54,8 +54,7 @@ describe('AgentFeatureProvider', () => {
   beforeEach(() => {
     localStorage.clear()
     vi.clearAllMocks()
-    // The Tauri build has no `window.api.agent`; the provider reaches the agent through its service.
-    delete (window.api as unknown as Record<string, unknown>).agent
+
     api.getWindowId.mockResolvedValue({ windowId: 'window-1' })
     api.getBackendStatuses.mockResolvedValue({})
     api.getDisclosureState.mockResolvedValue({ accepted: false })

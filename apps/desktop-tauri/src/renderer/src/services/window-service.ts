@@ -12,8 +12,7 @@ function report(command: string): (error: unknown) => void {
 }
 
 /**
- * The window functions over their Rust commands, under the names the Electron `window.api` gave
- * them. Each acts on the calling window, resolved by the shell from the IPC call, never from focus.
+ * Each command acts on the calling window, resolved by the shell from the IPC call, never from focus.
  */
 export const windowApi = {
   windowMinimize: (): void => {

@@ -5,9 +5,7 @@
 // at the path the body links, not in the note's attachments folder. B already holds the second
 // file at its linked path, the way a vault also kept in iCloud would, so the download stays in the
 // note's folder and B's own copy must be tied to the attachment already on the server instead of
-// being uploaded a second time. Electron's `window.api` calls are the commands its renderer port
-// invokes (`notes_create`, `notes_update`, `sync_trigger`), and its `note_metadata` reads are
-// `data.db` reads (`harness/attachment-sync.ts`).
+// being uploaded a second time. Read file metadata from `data.db`.
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 

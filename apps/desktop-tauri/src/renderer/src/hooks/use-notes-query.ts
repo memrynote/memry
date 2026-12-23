@@ -22,7 +22,7 @@ import type {
   NoteListFields,
   NoteListItem,
   NoteListResponse
-} from '@memry/rpc/notes'
+} from '@/services/notes-service'
 
 // Types are re-exported at the end of this file
 import {

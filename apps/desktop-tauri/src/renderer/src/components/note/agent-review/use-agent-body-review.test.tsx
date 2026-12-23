@@ -75,8 +75,6 @@ beforeEach(() => {
   mocks.approveTool.mockClear()
   previewDiff.mockReset()
   previewDiff.mockResolvedValue(previewFor('Old', 'Old\nAdded'))
-  // No `window.api.agent`: the preview comes over the Tauri command alone.
-  ;(window as unknown as { api: unknown }).api = {}
 })
 
 afterEach(() => {

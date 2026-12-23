@@ -1,3 +1,4 @@
+import { commands } from '../../../../generated/bindings'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type { ReactNode } from 'react'
@@ -75,14 +76,12 @@ describe('BulkFilePanel', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     vi.useFakeTimers()
-    ;(window.api.notes as unknown as { getFolders: unknown }).getFolders = vi
-      .fn()
-      .mockResolvedValue([
-        { path: 'Projects' },
-        { path: 'Projects/Research' },
-        { path: 'Archive' },
-        { path: '' }
-      ])
+    vi.mocked(commands.notesGetFolders).mockResolvedValue([
+      { path: 'Projects', icon: null, iconColor: null },
+      { path: 'Projects/Research', icon: null, iconColor: null },
+      { path: 'Archive', icon: null, iconColor: null },
+      { path: '', icon: null, iconColor: null }
+    ])
   })
 
   afterEach(() => {
@@ -102,7 +101,7 @@ describe('BulkFilePanel', () => {
     expect(screen.getByText('Voice note')).toBeInTheDocument()
     expect(screen.getByText('PDF capture')).toBeInTheDocument()
 
-    await waitFor(() => expect(window.api.notes.getFolders).toHaveBeenCalled())
+    await waitFor(() => expect(commands.notesGetFolders).toHaveBeenCalled())
     await waitFor(() =>
       expect(screen.getByText(/folders:/)).toHaveTextContent(
         'folders:detail.notesRootLabel,Projects,Research,Archive'
@@ -134,6 +133,6 @@ describe('BulkFilePanel', () => {
     })
 
     expect(screen.queryByText('First link')).not.toBeInTheDocument()
-    expect(window.api.notes.getFolders).not.toHaveBeenCalled()
+    expect(commands.notesGetFolders).not.toHaveBeenCalled()
   })
 })

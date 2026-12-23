@@ -91,8 +91,6 @@ describe('RefPicker', () => {
     })
     mockCalendarListEvents.mockReset()
     mockCalendarListEvents.mockResolvedValue({ events: [] })
-    // The picker lists events through the bindings: a Tauri release build has no `window.api`.
-    Reflect.deleteProperty(window.api, 'calendar')
   })
 
   it('falls back to an empty picker when search and calendar sources fail', async () => {

@@ -1,3 +1,4 @@
+import { commands } from '../../../../../generated/bindings'
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -9,11 +10,6 @@ import { AddPresetFieldsDialog } from './AddPresetFieldsDialog'
 vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }))
 
 type Fn = ReturnType<typeof vi.fn>
-const api = window.api as unknown as {
-  tags: Record<string, Fn>
-  onTagsChanged: Fn
-  onPropertyDefinitionChanged: Fn
-}
 
 const companyOffer: PresetOffer = {
   key: 'company',
@@ -72,10 +68,11 @@ const dialog = (): HTMLElement => screen.getByRole('dialog')
 beforeEach(() => {
   vi.mocked(toast.error).mockClear()
   vi.mocked(toast.success).mockClear()
-  api.onTagsChanged = vi.fn().mockReturnValue(() => {})
-  api.onPropertyDefinitionChanged = vi.fn().mockReturnValue(() => {})
-  api.tags.previewImpact = vi.fn().mockResolvedValue({ kind: 'become-objects', notes: 3 })
-  api.tags.editSchema = vi.fn().mockResolvedValue({ snapshot: snapshotOf([]), tag: 'company' })
+  vi.mocked(commands.tagsPreviewImpact).mockResolvedValue({ kind: 'become-objects', notes: 3 })
+  vi.mocked(commands.tagsEditSchema).mockResolvedValue({
+    snapshot: snapshotOf([]),
+    tag: 'company'
+  })
 })
 
 describe('AddPresetFieldsDialog', () => {
@@ -83,7 +80,7 @@ describe('AddPresetFieldsDialog', () => {
     renderDialog(null)
 
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
-    expect(api.tags.previewImpact).not.toHaveBeenCalled()
+    expect(commands.tagsPreviewImpact).not.toHaveBeenCalled()
   })
 
   it('lists the preset fields with their types and the number of notes that will get them', async () => {
@@ -96,19 +93,22 @@ describe('AddPresetFieldsDialog', () => {
     expect(within(dialog()).getByText('URL')).toBeInTheDocument()
     expect(within(dialog()).getByText('Industry')).toBeInTheDocument()
     expect(within(dialog()).getByText('Select')).toBeInTheDocument()
-    expect(api.tags.previewImpact).toHaveBeenCalledWith({ kind: 'become-objects', tag: 'company' })
+    expect(commands.tagsPreviewImpact).toHaveBeenCalledWith({
+      kind: 'become-objects',
+      tag: 'company'
+    })
     expect(await within(dialog()).findByText(/#company is already on 3 notes/)).toBeInTheDocument()
   })
 
   it('uses the previewed note count over the tag usage, and the singular copy for one note', async () => {
-    api.tags.previewImpact = vi.fn().mockResolvedValue({ kind: 'become-objects', notes: 1 })
+    vi.mocked(commands.tagsPreviewImpact).mockResolvedValue({ kind: 'become-objects', notes: 1 })
     renderDialog(companyOffer)
 
     expect(await within(dialog()).findByText(/#company is already on 1 note\./)).toBeInTheDocument()
   })
 
   it('falls back to the tag usage when the impact preview is unavailable', async () => {
-    api.tags.previewImpact = vi.fn().mockRejectedValue(new Error('offline'))
+    vi.mocked(commands.tagsPreviewImpact).mockRejectedValue(new Error('offline'))
     renderDialog(companyOffer)
 
     expect(await within(dialog()).findByText(/#company is already on 3 notes/)).toBeInTheDocument()
@@ -133,12 +133,15 @@ describe('AddPresetFieldsDialog', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Add fields' }))
 
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
-    expect(api.tags.editSchema).toHaveBeenCalledWith({ kind: 'add-preset', preset: 'company' })
+    expect(commands.tagsEditSchema).toHaveBeenCalledWith({ kind: 'add-preset', preset: 'company' })
     expect(toast.success).toHaveBeenCalledWith('Added Company fields to #company')
   })
 
   it('lets the user merge into another tag name, only once a name is typed', async () => {
-    api.tags.editSchema = vi.fn().mockResolvedValue({ snapshot: snapshotOf([]), tag: 'contact' })
+    vi.mocked(commands.tagsEditSchema).mockResolvedValue({
+      snapshot: snapshotOf([]),
+      tag: 'contact'
+    })
     const { onClose } = renderDialog(personOffer)
     await userEvent.click(await screen.findByRole('button', { name: 'Use another name' }))
 
@@ -151,7 +154,7 @@ describe('AddPresetFieldsDialog', () => {
     await userEvent.click(add)
 
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
-    expect(api.tags.editSchema).toHaveBeenCalledWith({
+    expect(commands.tagsEditSchema).toHaveBeenCalledWith({
       kind: 'add-preset',
       preset: 'person',
       tag: 'contact'
@@ -160,18 +163,18 @@ describe('AddPresetFieldsDialog', () => {
   })
 
   it('submits the other name with Enter and ignores Enter on an empty name', async () => {
-    api.tags.editSchema = vi.fn().mockResolvedValue({ snapshot: snapshotOf([]) })
+    vi.mocked(commands.tagsEditSchema).mockResolvedValue({ snapshot: snapshotOf([]) })
     renderDialog(personOffer)
     await userEvent.click(await screen.findByRole('button', { name: 'Use another name' }))
     const input = screen.getByLabelText('New tag name')
 
     await userEvent.type(input, '{Enter}')
-    expect(api.tags.editSchema).not.toHaveBeenCalled()
+    expect(commands.tagsEditSchema).not.toHaveBeenCalled()
 
     await userEvent.type(input, 'crew{Enter}')
 
     await waitFor(() =>
-      expect(api.tags.editSchema).toHaveBeenCalledWith({
+      expect(commands.tagsEditSchema).toHaveBeenCalledWith({
         kind: 'add-preset',
         preset: 'person',
         tag: 'crew'
@@ -182,7 +185,7 @@ describe('AddPresetFieldsDialog', () => {
   })
 
   it('shows the error and stays open when adding fails', async () => {
-    api.tags.editSchema = vi.fn().mockRejectedValue(new Error('schema is locked'))
+    vi.mocked(commands.tagsEditSchema).mockRejectedValue(new Error('schema is locked'))
     const { onClose } = renderDialog(companyOffer)
 
     await userEvent.click(await screen.findByRole('button', { name: 'Add fields' }))
@@ -198,7 +201,7 @@ describe('AddPresetFieldsDialog', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Cancel' }))
 
     expect(onClose).toHaveBeenCalledTimes(1)
-    expect(api.tags.editSchema).not.toHaveBeenCalled()
+    expect(commands.tagsEditSchema).not.toHaveBeenCalled()
   })
 
   it('closes when the dialog is dismissed with Escape', async () => {

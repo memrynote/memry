@@ -10,31 +10,34 @@ import {
 } from '@memry/contracts/import-channels'
 import type { OneNotePanelState } from './onenote-import-panel'
 
-/**
- * The first-import preview: `readwiseService.preview` over `import_readwise_preview`, and its
- * cancel, `importService.cancel` over `import_cancel`.
- */
-const service: {
-  preview: (input: { importId: string }) => unknown
-  cancel: (input: { importId: string }) => unknown
-  listDeleted: () => unknown
-  restoreBook: (input: unknown) => unknown
-} = {
-  preview: () => undefined,
-  cancel: () => undefined,
-  listDeleted: () => undefined,
-  restoreBook: () => undefined
-}
+const { readwiseService, cancelPreview, statusListeners } = vi.hoisted(() => ({
+  readwiseService: {
+    status: vi.fn(),
+    connect: vi.fn(),
+    disconnect: vi.fn(),
+    setOptions: vi.fn(),
+    syncNow: vi.fn(),
+    listDeleted: vi.fn(),
+    restoreBook: vi.fn(),
+    takeOver: vi.fn(),
+    cancel: vi.fn(),
+    preview: vi.fn()
+  },
+  cancelPreview: vi.fn(),
+  statusListeners: new Set<() => void>()
+}))
 
 vi.mock('@/services/import-service', () => ({
-  importService: { cancel: (input: { importId: string }) => service.cancel(input) }
+  importService: { cancel: cancelPreview }
 }))
 
 vi.mock('@/services/readwise-service', () => ({
-  readwiseService: {
-    preview: (input: { importId: string }) => service.preview(input),
-    listDeleted: () => service.listDeleted(),
-    restoreBook: (input: unknown) => service.restoreBook(input)
+  readwiseService,
+  onReadwiseStatusChanged: (callback: () => void) => {
+    statusListeners.add(callback)
+    return () => {
+      statusListeners.delete(callback)
+    }
   }
 }))
 
@@ -67,53 +70,34 @@ const firstImportStatus: ReadwiseStatusResult = { ...connectedStatus, hasImporte
 
 describe('ReadwiseImportPanel', () => {
   let i18n: I18nInstance
-  let status: ReturnType<typeof vi.fn>
-  let connect: ReturnType<typeof vi.fn>
-  let disconnect: ReturnType<typeof vi.fn>
-  let setOptions: ReturnType<typeof vi.fn>
-  let syncNow: ReturnType<typeof vi.fn>
-  let listDeleted: ReturnType<typeof vi.fn>
-  let restoreBook: ReturnType<typeof vi.fn>
-  let takeOver: ReturnType<typeof vi.fn>
-  let cancel: ReturnType<typeof vi.fn>
-  let statusListeners: Array<() => void>
+  const {
+    status,
+    connect,
+    disconnect,
+    setOptions,
+    syncNow,
+    listDeleted,
+    restoreBook,
+    takeOver,
+    cancel,
+    preview
+  } = readwiseService
 
   beforeAll(async () => {
     i18n = await createRendererI18n({ locale: 'en' })
   })
 
   beforeEach(() => {
-    status = vi.fn(() => Promise.resolve(disconnectedStatus))
-    connect = vi.fn(() => Promise.resolve(connectedStatus))
-    disconnect = vi.fn(() => Promise.resolve({ success: true }))
-    setOptions = vi.fn(() => Promise.resolve(connectedStatus))
-    syncNow = vi.fn(() => Promise.resolve({ success: true }))
-    listDeleted = vi.fn(() => Promise.resolve({ books: [] }))
-    restoreBook = vi.fn(() => Promise.resolve({ success: true }))
-    service.listDeleted = listDeleted
-    service.restoreBook = restoreBook
-    takeOver = vi.fn(() => Promise.resolve(connectedStatus))
-    cancel = vi.fn(() => Promise.resolve({ success: true }))
-    statusListeners = []
-    ;(window as unknown as { api: unknown }).api = {
-      onReadwiseStatusChanged: (callback: () => void) => {
-        statusListeners.push(callback)
-        return () => {
-          statusListeners = statusListeners.filter((listener) => listener !== callback)
-        }
-      },
-      import: {
-        readwise: {
-          status,
-          connect,
-          disconnect,
-          setOptions,
-          syncNow,
-          takeOver,
-          cancel
-        }
-      }
-    }
+    statusListeners.clear()
+    status.mockReset().mockResolvedValue(disconnectedStatus)
+    connect.mockReset().mockResolvedValue(connectedStatus)
+    disconnect.mockReset().mockResolvedValue({ success: true })
+    setOptions.mockReset().mockResolvedValue(connectedStatus)
+    syncNow.mockReset().mockResolvedValue({ success: true })
+    listDeleted.mockReset().mockResolvedValue({ books: [] })
+    restoreBook.mockReset().mockResolvedValue({ success: true })
+    takeOver.mockReset().mockResolvedValue(connectedStatus)
+    cancel.mockReset().mockResolvedValue({ success: true })
   })
 
   const renderPanel = (onStateChange: (state: OneNotePanelState) => void = () => {}) =>
@@ -300,15 +284,11 @@ describe('ReadwiseImportPanel', () => {
         ]
       }
     }
-    let preview: ReturnType<typeof vi.fn>
-    let cancelPreview: ReturnType<typeof vi.fn>
 
     beforeEach(() => {
       status.mockResolvedValue(firstImportStatus)
-      preview = vi.fn(() => Promise.resolve(libraryPreview))
-      cancelPreview = vi.fn(() => Promise.resolve())
-      service.preview = preview
-      service.cancel = cancelPreview
+      preview.mockReset().mockResolvedValue(libraryPreview)
+      cancelPreview.mockReset().mockResolvedValue(undefined)
     })
 
     it('shows a count per category, and the books the enabled ones will import', async () => {
@@ -469,6 +449,15 @@ describe('ReadwiseImportPanel', () => {
     open.mockRestore()
   })
 
+  it('shows a failed status response without offering takeover or enabling import', async () => {
+    status.mockResolvedValue({ success: false, error: 'status unavailable' })
+    const onChange = vi.fn()
+    renderPanel(onChange)
+    expect(await screen.findByText('status unavailable')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Sync here instead' })).not.toBeInTheDocument()
+    expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ ready: false }))
+  })
+
   it('shows the error when the status cannot be read', async () => {
     status.mockRejectedValue(new Error('boom'))
     renderPanel()
@@ -586,9 +575,9 @@ describe('ReadwiseImportPanel', () => {
       expect(el).toHaveTextContent('Waiting for memry sync')
     })
 
-    it('re-reads the status when main says it changed', async () => {
+    it('re-reads the status on change and stops listening on unmount', async () => {
       status.mockResolvedValue(connectedStatus)
-      renderPanel()
+      const { unmount } = renderPanel()
       await banner()
       status.mockResolvedValue({
         ...connectedStatus,
@@ -596,6 +585,8 @@ describe('ReadwiseImportPanel', () => {
       })
       statusListeners.forEach((listener) => listener())
       expect(await screen.findByText('Reading your library…')).toBeInTheDocument()
+      unmount()
+      expect(statusListeners.size).toBe(0)
     })
 
     it.each([

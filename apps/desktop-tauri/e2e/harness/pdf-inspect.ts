@@ -1,6 +1,7 @@
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+import type { ExportFixtureNote, PageSize } from './export-pdf'
 import { type Executor, invokeTest } from './invoke-test'
 
 /** The distance in points from each page edge to the nearest ink; 0 means ink runs off it. */
@@ -26,6 +27,7 @@ export interface PdfPageInspection {
 
 export interface PdfInspection {
   pages: PdfPageInspection[]
+  mismatches: string[] | null
 }
 
 /** Uploaded with the junit files (`test-results/e2e`). */
@@ -42,11 +44,12 @@ export const PDF_RENDER_ROOT = fileURLToPath(
 export function pdfInspect(
   app: { executor: Executor },
   path: string,
-  renderName?: string
+  renderName?: string,
+  baseline?: { path: string; note: ExportFixtureNote; size: PageSize }
 ): Promise<PdfInspection> {
   if (renderName !== undefined && !/^[\w.-]+$/.test(renderName)) {
     throw new Error(`render name "${renderName}" is not a plain file name`)
   }
   const renderDir = renderName === undefined ? undefined : join(PDF_RENDER_ROOT, renderName)
-  return invokeTest<PdfInspection>(app, 'e2e_pdf_inspect', { path, renderDir })
+  return invokeTest<PdfInspection>(app, 'e2e_pdf_inspect', { path, renderDir, baseline })
 }

@@ -9,8 +9,7 @@
 //      instead of racing them.
 //
 // Every request rides the recording proxy, so the pacing assertion is made against what the
-// client actually put on the wire. Electron's `window.api` calls are the commands its renderer
-// port invokes: `notes_create`, `notes_list`, `notes_get`, `vault_get_status`, `sync_trigger`.
+// client actually put on the wire.
 // Electron created the 200 notes in one renderer script; here each `notes_create` is its own
 // call, so no single WebDriver script outlives its timeout.
 import { bootstrapSyncDevice, expect, test } from '../../fixtures/sync-proxy-fixtures'

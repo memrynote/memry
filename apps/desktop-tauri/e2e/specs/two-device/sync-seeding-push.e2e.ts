@@ -11,8 +11,7 @@
 // Compat matrix: the same server still accepts the one-item batches an older client produces.
 // Device B, a separate client, issues them.
 //
-// Electron's `window.api` calls are the commands its renderer port invokes: `notes_create`,
-// `notes_list`, `sync_trigger`. Electron created the seed in one renderer script; here each
+// Electron created the seed in one renderer script; here each
 // `notes_create` is its own call, so no single WebDriver script outlives its timeout.
 import { bootstrapSyncDevice, expect, test } from '../../fixtures/sync-auth-fixtures'
 import { waitForAppReady } from '../../harness/app-helpers'

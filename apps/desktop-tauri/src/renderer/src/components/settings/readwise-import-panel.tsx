@@ -51,6 +51,7 @@ import {
   ReadwiseStatusBanner
 } from '@/components/settings/readwise-status-banner'
 import { extractErrorMessage, unwrapIpcResult as unwrap } from '@/lib/ipc-error'
+import { onReadwiseStatusChanged, readwiseService } from '@/services/readwise-service'
 import { openLink } from '@/lib/external-link-guard'
 
 const TOKEN_URL = 'https://readwise.io/access_token'
@@ -87,10 +88,10 @@ export function ReadwiseImportPanel({ disabled, onStateChange }: ReadwiseImportP
 
   useEffect(() => {
     let active = true
-    void window.api.import.readwise
+    void readwiseService
       .status()
       .then((raw) => {
-        if (active) setStatus(unwrap(raw, t('import.dialog.error')))
+        if (active) setStatus(unwrap<ReadwiseStatusResult>(raw, t('import.dialog.error')))
       })
       .catch((err: unknown) => {
         if (active) setError(extractErrorMessage(err, t('import.dialog.error')))
@@ -102,7 +103,7 @@ export function ReadwiseImportPanel({ disabled, onStateChange }: ReadwiseImportP
   }, [t, refreshNonce])
 
   // A run starting, moving on or ending changes the banner.
-  useEffect(() => window.api.onReadwiseStatusChanged(() => setRefreshNonce((n) => n + 1)), [])
+  useEffect(() => onReadwiseStatusChanged(() => setRefreshNonce((n) => n + 1)), [])
 
   // Wrapped in queueMicrotask for the same reason as the OneNote panel: the
   // parent state update happens asynchronously.
@@ -134,8 +135,8 @@ export function ReadwiseImportPanel({ disabled, onStateChange }: ReadwiseImportP
     setIsConnecting(true)
     setTokenError(null)
     try {
-      const result = unwrap(
-        await window.api.import.readwise.connect({ token: pasted }),
+      const result = unwrap<ReadwiseStatusResult>(
+        await readwiseService.connect({ token: pasted }),
         t('import.dialog.readwise.connectFailed')
       )
       if (!mountedRef.current) return
@@ -153,7 +154,7 @@ export function ReadwiseImportPanel({ disabled, onStateChange }: ReadwiseImportP
 
   const cancelSync = async () => {
     try {
-      unwrap(await window.api.import.readwise.cancel(), t('import.dialog.error'))
+      unwrap(await readwiseService.cancel(), t('import.dialog.error'))
     } catch (err) {
       if (mountedRef.current) setError(extractErrorMessage(err, t('import.dialog.error')))
     }
@@ -162,8 +163,11 @@ export function ReadwiseImportPanel({ disabled, onStateChange }: ReadwiseImportP
   const disconnect = async () => {
     setError(null)
     try {
-      unwrap(await window.api.import.readwise.disconnect(), t('import.dialog.error'))
-      const next = unwrap(await window.api.import.readwise.status(), t('import.dialog.error'))
+      unwrap(await readwiseService.disconnect(), t('import.dialog.error'))
+      const next = unwrap<ReadwiseStatusResult>(
+        await readwiseService.status(),
+        t('import.dialog.error')
+      )
       if (mountedRef.current) setStatus(next)
     } catch (err) {
       if (mountedRef.current) setError(extractErrorMessage(err, t('import.dialog.error')))
@@ -174,8 +178,11 @@ export function ReadwiseImportPanel({ disabled, onStateChange }: ReadwiseImportP
     setIsSyncing(true)
     setError(null)
     try {
-      unwrap(await window.api.import.readwise.syncNow(), t('import.dialog.error'))
-      const next = unwrap(await window.api.import.readwise.status(), t('import.dialog.error'))
+      unwrap(await readwiseService.syncNow(), t('import.dialog.error'))
+      const next = unwrap<ReadwiseStatusResult>(
+        await readwiseService.status(),
+        t('import.dialog.error')
+      )
       if (mountedRef.current) setStatus(next)
     } catch (err) {
       if (mountedRef.current) setError(extractErrorMessage(err, t('import.dialog.error')))
@@ -187,8 +194,8 @@ export function ReadwiseImportPanel({ disabled, onStateChange }: ReadwiseImportP
   const setOptions = async (input: ReadwiseSetOptionsInput) => {
     setError(null)
     try {
-      const next = unwrap(
-        await window.api.import.readwise.setOptions(input),
+      const next = unwrap<ReadwiseStatusResult>(
+        await readwiseService.setOptions(input),
         t('import.dialog.error')
       )
       if (mountedRef.current) setStatus(next)

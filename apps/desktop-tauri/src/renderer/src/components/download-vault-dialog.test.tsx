@@ -1,9 +1,9 @@
+import { commands, type AccountVaultInfo } from '../../../generated/bindings'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { DownloadVaultDialog } from './download-vault-dialog'
 import { registerPendingSave, unregisterPendingSave } from '@/lib/save-registry'
 import { getVaultSwitchState, resetVaultSwitchState } from '@/lib/vault-switch-state'
-import type { AccountVaultInfo } from '../../../preload/index.d'
 
 const linking = vi.hoisted(() => ({}) as Record<string, ReturnType<typeof vi.fn>>)
 vi.mock('@/services/linking-service', () => ({ linkingService: linking }))
@@ -23,16 +23,25 @@ const vault: AccountVaultInfo = {
   suggestedPath: '/home/user/Memry/beta'
 }
 
+const downloadedVault = (path: string) => ({
+  path,
+  name: 'Vault',
+  noteCount: 0,
+  taskCount: 0,
+  lastOpened: '2026-09-01T00:00:00.000Z',
+  isDefault: false
+})
+
 describe('DownloadVaultDialog', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     Object.assign(linking, {
       pickVaultFolder: vi.fn().mockResolvedValue({ path: '/picked/parent' })
     })
-    window.api.vault = {
-      ...window.api.vault,
-      downloadRemote: vi.fn().mockResolvedValue({ success: true, vault: { path: '/x' } })
-    }
+    vi.mocked(commands.vaultDownloadRemote).mockResolvedValue({
+      success: true,
+      vault: downloadedVault('/x')
+    })
   })
 
   it('renders nothing without a vault', () => {
@@ -104,9 +113,7 @@ describe('DownloadVaultDialog', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'phaseF.componentsVaultSwitcher.download' }))
 
-    await waitFor(() =>
-      expect(window.api.vault.downloadRemote).toHaveBeenCalledWith('uuid-b', undefined)
-    )
+    await waitFor(() => expect(commands.vaultDownloadRemote).toHaveBeenCalledWith('uuid-b', null))
     await waitFor(() => expect(onClose).toHaveBeenCalled())
   })
 
@@ -121,7 +128,7 @@ describe('DownloadVaultDialog', () => {
     fireEvent.click(screen.getByRole('button', { name: 'phaseF.componentsVaultSwitcher.download' }))
 
     await waitFor(() =>
-      expect(window.api.vault.downloadRemote).toHaveBeenCalledWith('uuid-b', '/picked/parent')
+      expect(commands.vaultDownloadRemote).toHaveBeenCalledWith('uuid-b', '/picked/parent')
     )
   })
 
@@ -133,9 +140,12 @@ describe('DownloadVaultDialog', () => {
     registerPendingSave('note-1', () => {
       order.push('flush')
     })
-    window.api.vault.downloadRemote = vi.fn().mockImplementation(async () => {
+    vi.mocked(commands.vaultDownloadRemote).mockImplementation(async () => {
       order.push(`download while switching to ${getVaultSwitchState().pending?.path}`)
-      return { success: true, vault: { path: '/home/user/Memry/beta' } }
+      return {
+        success: true,
+        vault: downloadedVault('/home/user/Memry/beta')
+      }
     })
     render(<DownloadVaultDialog vault={vault} onClose={vi.fn()} />)
 
@@ -151,17 +161,25 @@ describe('DownloadVaultDialog', () => {
   // the open path would not mark the open vault as left, so none starts.
   it('starts no switch when the suggested folder is the open vault', async () => {
     resetVaultSwitchState()
-    window.api.vault.getStatus = vi
-      .fn()
-      .mockResolvedValue({ isOpen: true, path: '/home/user/Memry/beta' })
+    vi.mocked(commands.vaultGetStatus).mockResolvedValue({
+      isOpen: true,
+      path: '/home/user/Memry/beta',
+      revision: 100,
+      isIndexing: false,
+      indexProgress: 0,
+      error: null
+    })
     const pending: unknown[] = []
-    window.api.vault.downloadRemote = vi.fn().mockImplementation(async () => {
+    vi.mocked(commands.vaultDownloadRemote).mockImplementation(async () => {
       pending.push(getVaultSwitchState().pending)
-      return { success: true, vault: { path: '/home/user/Memry/beta-2' } }
+      return {
+        success: true,
+        vault: downloadedVault('/home/user/Memry/beta-2')
+      }
     })
     const onClose = vi.fn()
     render(<DownloadVaultDialog vault={vault} onClose={onClose} />)
-    await waitFor(() => expect(window.api.vault.getStatus).toHaveBeenCalled())
+    await waitFor(() => expect(commands.vaultGetStatus).toHaveBeenCalled())
     await new Promise((resolve) => setTimeout(resolve, 0))
 
     fireEvent.click(screen.getByRole('button', { name: 'phaseF.componentsVaultSwitcher.download' }))
@@ -172,9 +190,11 @@ describe('DownloadVaultDialog', () => {
 
   it('shows the error and stays open when the download fails', async () => {
     const onClose = vi.fn()
-    window.api.vault.downloadRemote = vi
-      .fn()
-      .mockResolvedValue({ success: false, vault: null, error: 'disk full' })
+    vi.mocked(commands.vaultDownloadRemote).mockResolvedValue({
+      success: false,
+      vault: null,
+      error: 'disk full'
+    })
     render(<DownloadVaultDialog vault={vault} onClose={onClose} />)
 
     fireEvent.click(screen.getByRole('button', { name: 'phaseF.componentsVaultSwitcher.download' }))

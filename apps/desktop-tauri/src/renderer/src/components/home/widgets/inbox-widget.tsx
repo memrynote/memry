@@ -1,5 +1,5 @@
 import type React from 'react'
-import type { InboxListInput } from '@memry/rpc/inbox'
+import type { InboxListInput } from '@/lib/inbox-client'
 import { useInboxList } from '@/hooks/use-inbox-queries'
 import { useArchiveInboxItem } from '@/hooks/use-inbox-mutations'
 import { useTabActions } from '@/contexts/tabs/context'

@@ -33,7 +33,7 @@ pub struct TerminalCommandVault {
     pub is_default: bool,
 }
 
-/// `TerminalCommandStatus` (`packages/rpc/src/settings.ts`).
+/// Installation and PATH status of the terminal command on this platform.
 #[derive(Debug, Clone, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct TerminalCommandStatus {

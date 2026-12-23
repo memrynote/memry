@@ -2,7 +2,12 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ReactNode } from 'react'
 
-import { commands } from '../../../../generated/bindings'
+import {
+  commands,
+  events,
+  type RenameTagView,
+  type TagsProgressEvent
+} from '../../../../generated/bindings'
 import { TagManager } from './tag-manager'
 
 const mocks = vi.hoisted(() => ({
@@ -11,7 +16,7 @@ const mocks = vi.hoisted(() => ({
     isLoading: false,
     error: null as string | null
   },
-  renameTag: vi.fn(),
+
   mergeTag: vi.fn(),
   deleteTag: vi.fn(),
   toastSuccess: vi.fn(),
@@ -139,6 +144,7 @@ vi.mock('@/components/ui/select', () => ({
   SelectValue: ({ placeholder }: { placeholder: string }) => <span>{placeholder}</span>
 }))
 
+const renamed: RenameTagView = { affectedNotes: 3, failedNoteIds: [], bodySkipped: false }
 describe('TagManager', () => {
   afterEach(() => vi.restoreAllMocks())
 
@@ -152,16 +158,11 @@ describe('TagManager', () => {
       isLoading: false,
       error: null
     }
-    ;(window as Window & { api: any }).api.tags.renameTag = mocks.renameTag
-    mocks.renameTag.mockResolvedValue({ success: true })
+    vi.mocked(commands.tagsRename).mockResolvedValue(renamed)
     mocks.mergeTag.mockResolvedValue({ success: true, affectedItems: 2 })
     mocks.deleteTag.mockResolvedValue({ success: true, affectedNotes: 3 })
-    ;(window as Window & { api: any }).api.tags.updateTagColor = vi
-      .fn()
-      .mockResolvedValue({ success: true })
-    ;(window as Window & { api: any }).api.tags.updateTagIcon = vi
-      .fn()
-      .mockResolvedValue({ success: true })
+    vi.mocked(commands.tagsUpdateColor).mockResolvedValue(null)
+    vi.mocked(commands.tagsUpdateIcon).mockResolvedValue(null)
   })
 
   it('renders loading, error, empty, filtering, and no-match states', () => {
@@ -191,17 +192,18 @@ describe('TagManager', () => {
   })
 
   it("shows rename progress from the run's tags:progress events", async () => {
-    let emit: (event: { runId: string; done: number; total: number }) => void = () => {}
-    ;(window as Window & { api: any }).api.onTagsProgress = vi.fn((cb) => {
-      emit = cb
+    let emit: (payload: TagsProgressEvent) => void = () => {}
+    vi.mocked(events.tagsProgressEvent.listen).mockImplementationOnce(async (handler) => {
+      emit = (payload) => handler({ event: 'tags-progress-event', id: 1, payload })
       return () => {}
     })
-    let finish: (value: { success: boolean }) => void = () => {}
-    mocks.renameTag.mockImplementationOnce(
-      (input: { runId: string }) =>
+    let finish: (value: RenameTagView) => void = () => {}
+    vi.mocked(commands.tagsRename).mockImplementationOnce(
+      ({ runId }) =>
         new Promise((resolve) => {
+          if (!runId) throw new Error('Missing tag rename run id')
           emit({ runId: 'other', done: 1, total: 9 })
-          emit({ runId: input.runId, done: 3, total: 40 })
+          emit({ runId, done: 3, total: 40 })
           finish = resolve
         })
     )
@@ -213,7 +215,7 @@ describe('TagManager', () => {
 
     await waitFor(() => expect(mocks.toastLoading).toHaveBeenCalledTimes(1))
     expect(mocks.toastLoading.mock.calls[0][0]).toBe('Renaming #work: 3 / 40 notes')
-    finish({ success: true })
+    finish(renamed)
     await waitFor(() =>
       expect(mocks.toastSuccess).toHaveBeenCalledWith('Renamed "work" to "later"')
     )
@@ -237,18 +239,18 @@ describe('TagManager', () => {
     fireEvent.keyDown(input, { key: 'Enter' })
 
     await waitFor(() => {
-      expect(mocks.renameTag).toHaveBeenCalledWith(
+      expect(commands.tagsRename).toHaveBeenCalledWith(
         expect.objectContaining({ oldName: 'work', newName: 'later' })
       )
     })
     expect(mocks.toastSuccess).toHaveBeenCalledWith('Renamed "work" to "later"')
 
-    mocks.renameTag.mockClear()
+    vi.mocked(commands.tagsRename).mockClear()
     fireEvent.click(screen.getAllByText('tags.actions.rename')[0])
     fireEvent.keyDown(screen.getByDisplayValue('work'), { key: 'Escape' })
-    expect(mocks.renameTag).not.toHaveBeenCalled()
+    expect(commands.tagsRename).not.toHaveBeenCalled()
 
-    mocks.renameTag.mockResolvedValueOnce({ success: false, error: 'duplicate' })
+    vi.mocked(commands.tagsRename).mockRejectedValueOnce(new Error('duplicate'))
     rerender(<TagManager />)
     fireEvent.click(screen.getAllByText('tags.actions.rename')[0])
     fireEvent.change(screen.getByDisplayValue('work'), { target: { value: 'home' } })
@@ -268,8 +270,8 @@ describe('TagManager', () => {
     }
     vi.spyOn(commands, 'tagsRenameUnfinished').mockResolvedValueOnce(left)
     const stop = vi.spyOn(commands, 'tagsRenameAbandon').mockResolvedValueOnce(true)
-    mocks.renameTag.mockResolvedValueOnce({
-      success: true,
+    vi.mocked(commands.tagsRename).mockResolvedValueOnce({
+      ...renamed,
       failedNoteIds: ['n0', 'n1', 'n2', 'n3']
     })
     render(<TagManager />)
@@ -333,7 +335,10 @@ describe('TagManager', () => {
   })
 
   it('does not ask to rename again for notes the rename left with none recorded', async () => {
-    mocks.renameTag.mockResolvedValueOnce({ success: true, failedNoteIds: ['n1', 'n2'] })
+    vi.mocked(commands.tagsRename).mockResolvedValueOnce({
+      ...renamed,
+      failedNoteIds: ['n1', 'n2']
+    })
     render(<TagManager />)
     fireEvent.click(screen.getAllByText('tags.actions.rename')[0])
     const input = screen.getByDisplayValue('work')
@@ -437,12 +442,10 @@ describe('TagManager', () => {
     fireEvent.click(screen.getAllByText('tags.actions.changeColor')[0])
     fireEvent.click(screen.getByTitle('blue'))
     await waitFor(() => {
-      expect(window.api.tags.updateTagColor).toHaveBeenCalledWith({ tag: 'work', color: 'blue' })
+      expect(commands.tagsUpdateColor).toHaveBeenCalledWith('work', 'blue')
     })
     expect(mocks.toastSuccess).toHaveBeenCalledWith('tags.toasts.colorUpdated:work')
-    ;(window.api.tags.updateTagColor as unknown as ReturnType<typeof vi.fn>).mockRejectedValueOnce(
-      new Error('color failed')
-    )
+    vi.mocked(commands.tagsUpdateColor).mockRejectedValueOnce(new Error('color failed'))
     fireEvent.click(screen.getAllByText('tags.actions.changeColor')[0])
     fireEvent.click(screen.getByTitle('red'))
     await waitFor(() => {

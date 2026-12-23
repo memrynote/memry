@@ -1,19 +1,10 @@
+import { commands } from '../../../generated/bindings'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, renderHook, waitFor } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { useTags } from './use-tags'
-
-const getApi = () =>
-  window.api as unknown as {
-    tags: {
-      getAllWithCounts: ReturnType<typeof vi.fn>
-      renameTag: ReturnType<typeof vi.fn>
-      mergeTag: ReturnType<typeof vi.fn>
-      deleteTag: ReturnType<typeof vi.fn>
-    }
-  }
 
 const wrapper = ({ children }: { children: ReactNode }) => (
   <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
@@ -23,19 +14,30 @@ const wrapper = ({ children }: { children: ReactNode }) => (
 
 describe('useTags', () => {
   beforeEach(() => {
-    const api = getApi()
-    api.tags.getAllWithCounts = vi.fn().mockResolvedValue({
-      tags: [
-        { name: 'work', count: 8 },
-        { name: 'work/design', count: 3 },
-        { name: 'work/dev', count: 5 },
-        { name: 'work/dev/frontend', count: 2 },
-        { name: 'personal', count: 6 }
-      ]
+    vi.mocked(commands.tagsGetAllWithCounts).mockResolvedValue([
+      { name: 'work', count: 8, color: 'gray', icon: null, categoryId: null, sortOrder: 0 },
+      { name: 'work/design', count: 3, color: 'gray', icon: null, categoryId: null, sortOrder: 0 },
+      { name: 'work/dev', count: 5, color: 'gray', icon: null, categoryId: null, sortOrder: 0 },
+      {
+        name: 'work/dev/frontend',
+        count: 2,
+        color: 'gray',
+        icon: null,
+        categoryId: null,
+        sortOrder: 0
+      },
+      { name: 'personal', count: 6, color: 'gray', icon: null, categoryId: null, sortOrder: 0 }
+    ])
+    vi.mocked(commands.tagsMerge).mockResolvedValue({
+      affectedItems: 0,
+      failedNotes: [],
+      retryFinishes: false
     })
-    api.tags.renameTag = vi.fn().mockResolvedValue({ success: true })
-    api.tags.mergeTag = vi.fn().mockResolvedValue({ success: true })
-    api.tags.deleteTag = vi.fn().mockResolvedValue({ success: true })
+    vi.mocked(commands.tagsDelete).mockResolvedValue({
+      affectedNotes: 0,
+      failedNotes: [],
+      retryFinishes: false
+    })
   })
 
   it('loads tags and exposes sorted searches', async () => {
@@ -64,7 +66,6 @@ describe('useTags', () => {
   })
 
   it('forwards merge and delete operations', async () => {
-    const api = getApi()
     const { result } = renderHook(() => useTags(), { wrapper })
     await waitFor(() => expect(result.current.isLoading).toBe(false))
 
@@ -73,13 +74,12 @@ describe('useTags', () => {
       await result.current.deleteTag('old')
     })
 
-    expect(api.tags.mergeTag).toHaveBeenCalledWith({ source: 'source', target: 'target' })
-    expect(api.tags.deleteTag).toHaveBeenCalledWith('old')
+    expect(commands.tagsMerge).toHaveBeenCalledWith({ source: 'source', target: 'target' })
+    expect(commands.tagsDelete).toHaveBeenCalledWith('old')
   })
 
   it('reports load errors without keeping the hook in loading state', async () => {
-    const api = getApi()
-    api.tags.getAllWithCounts.mockRejectedValueOnce(new Error('tag load failed'))
+    vi.mocked(commands.tagsGetAllWithCounts).mockRejectedValueOnce(new Error('tag load failed'))
 
     const { result } = renderHook(() => useTags(), { wrapper })
 

@@ -1,6 +1,4 @@
-// The project hub, ported from Electron's `project-hub.e2e.ts` (Step 21, #3538). Electron's
-// `window.api.tasks.*`, `notes.create` and `calendar.createEvent` calls are the `tasks_*`,
-// `notes_create` and `calendar_create_event` commands. The hub keeps three promises:
+// The project hub (#3538) keeps three promises:
 //  - "View all" focuses a category without opening another app tab
 //  - the rail closes and reopens from the same control
 //  - a linked event leaves for the Calendar

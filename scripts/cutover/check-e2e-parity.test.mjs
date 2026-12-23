@@ -138,21 +138,16 @@ test('two independent --write fills touch disjoint lines', () => {
   assert.notEqual(b[0], d[0])
 })
 
-test('dropped takes only a reason from the fixed list, and the CRDT store reason only its specs', () => {
+test('dropped takes only a reason from the fixed list', () => {
   const root = fixture()
-  electron(root, 'crdt-store-late-open')
   check(root, '--write')
 
   assert.equal(edit(root, 'b', 'dropped | electron-updater: checks the feed URL').code, 0)
-  assert.equal(edit(root, 'crdt-store-late-open', 'dropped | crdt-store-process').code, 0)
   assert.deepEqual(check(root), { code: 0, errors: '' })
 
   const unknown = edit(root, 'c', 'dropped | flaky on CI')
   assert.equal(unknown.code, 1)
   assert.match(unknown.errors, /c: dropped needs a reason from: electron-updater, /)
-  const crdt = edit(root, 'c', 'dropped | crdt-store-process')
-  assert.equal(crdt.code, 1)
-  assert.match(crdt.errors, /c: crdt-store-process drops only crdt-store-late-open, /)
   assert.match(edit(root, 'c', 'dropped |').errors, /c: dropped needs a reason/)
 })
 

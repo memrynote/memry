@@ -1,3 +1,4 @@
+import * as settings from '@/services/settings-service'
 import { renderHook, act, waitFor } from '@testing-library/react'
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import {
@@ -6,37 +7,35 @@ import {
   useSidebarTreeViewOptions
 } from './use-sidebar-tree-view-options'
 
-const realApi = window.api
-
-afterEach(() => {
-  window.api = realApi
-})
+afterEach(() => vi.restoreAllMocks())
 
 type SettingsListener = (event: { key: string; value: unknown }) => void
 
-const withApi = (
-  settings: Partial<typeof realApi.settings>,
-  onSettingsChanged: (listener: SettingsListener) => unknown = () => () => {}
-): void => {
-  // SAFETY: a test host; only the settings members this hook reads are replaced.
-  window.api = {
-    ...realApi,
-    settings: { ...realApi.settings, ...settings },
-    onSettingsChanged: vi.fn(onSettingsChanged)
-  } as unknown as typeof realApi
+function mockSettings(
+  values: Pick<typeof settings.settingsService, 'getSidebarNotesFirst' | 'getSidebarShowFiles'> &
+    Partial<Pick<typeof settings.settingsService, 'setSidebarNotesFirst' | 'setSidebarShowFiles'>>,
+  listen: typeof settings.onSettingsChanged = () => () => {}
+) {
+  const service = settings.settingsService
+  vi.spyOn(service, 'getSidebarNotesFirst').mockImplementation(values.getSidebarNotesFirst)
+  vi.spyOn(service, 'getSidebarShowFiles').mockImplementation(values.getSidebarShowFiles)
+  if (values.setSidebarNotesFirst)
+    vi.spyOn(service, 'setSidebarNotesFirst').mockImplementation(values.setSidebarNotesFirst)
+  if (values.setSidebarShowFiles)
+    vi.spyOn(service, 'setSidebarShowFiles').mockImplementation(values.setSidebarShowFiles)
+  vi.spyOn(settings, 'onSettingsChanged').mockImplementation(listen)
 }
 
 describe('useSidebarTreeViewOptions', () => {
   // Every host without the channel, and every install without a stored row,
   // gets the tree it always had.
   it('defaults to folders first and files shown on a host with no settings channel', async () => {
-    // SAFETY: a host exposing no settings channel is the shape the optional
-    // chaining exists for.
-    window.api = {
-      ...realApi,
-      settings: undefined,
-      onSettingsChanged: undefined
-    } as unknown as typeof realApi
+    const missing = new Error('no settings channel')
+    vi.spyOn(settings.settingsService, 'getSidebarNotesFirst').mockRejectedValue(missing)
+    vi.spyOn(settings.settingsService, 'getSidebarShowFiles').mockRejectedValue(missing)
+    vi.spyOn(settings, 'onSettingsChanged').mockImplementation(() => {
+      throw missing
+    })
 
     const { result, unmount } = renderHook(() => useSidebarTreeViewOptions())
 
@@ -47,7 +46,7 @@ describe('useSidebarTreeViewOptions', () => {
   })
 
   it('loads both stored flags', async () => {
-    withApi({
+    mockSettings({
       getSidebarNotesFirst: vi.fn(() => Promise.resolve(true)),
       getSidebarShowFiles: vi.fn(() => Promise.resolve(false))
     })
@@ -60,7 +59,7 @@ describe('useSidebarTreeViewOptions', () => {
 
   it('keeps the defaults when the stored flags cannot be read', async () => {
     const getSidebarNotesFirst = vi.fn(() => Promise.reject(new Error('db closed')))
-    withApi({
+    mockSettings({
       getSidebarNotesFirst,
       getSidebarShowFiles: vi.fn(() => Promise.reject(new Error('db closed')))
     })
@@ -74,7 +73,7 @@ describe('useSidebarTreeViewOptions', () => {
 
   it('keeps the defaults when subscribing to changes throws', async () => {
     const getSidebarNotesFirst = vi.fn(() => Promise.resolve(true))
-    withApi(
+    mockSettings(
       { getSidebarNotesFirst, getSidebarShowFiles: vi.fn(() => Promise.resolve(false)) },
       () => {
         throw new Error('no settings channel')
@@ -91,10 +90,10 @@ describe('useSidebarTreeViewOptions', () => {
 
   // A change synced in or made in another window. `false` must land too.
   it('follows settings changes for its own keys only, false included', async () => {
-    // One subscription per flag, like the preload fans each change out to all.
+    // Each flag receives the same broadcast.
     const listeners: SettingsListener[] = []
     const listener: SettingsListener = (event) => listeners.forEach((l) => l(event))
-    withApi(
+    mockSettings(
       {
         getSidebarNotesFirst: vi.fn(() => Promise.resolve(false)),
         getSidebarShowFiles: vi.fn(() => Promise.resolve(true))
@@ -106,7 +105,7 @@ describe('useSidebarTreeViewOptions', () => {
     )
 
     const { result } = renderHook(() => useSidebarTreeViewOptions())
-    await waitFor(() => expect(window.api.onSettingsChanged).toHaveBeenCalled())
+    await waitFor(() => expect(settings.onSettingsChanged).toHaveBeenCalled())
 
     act(() => listener({ key: SIDEBAR_NOTES_FIRST_SETTINGS_KEY, value: true }))
     act(() => listener({ key: SIDEBAR_SHOW_FILES_SETTINGS_KEY, value: false }))
@@ -124,7 +123,7 @@ describe('useSidebarTreeViewOptions', () => {
   it('writes optimistically through the matching setter', async () => {
     const setSidebarNotesFirst = vi.fn(() => Promise.resolve({ success: true }))
     const setSidebarShowFiles = vi.fn(() => Promise.resolve({ success: true }))
-    withApi({
+    mockSettings({
       getSidebarNotesFirst: vi.fn(() => Promise.resolve(false)),
       getSidebarShowFiles: vi.fn(() => Promise.resolve(true)),
       setSidebarNotesFirst,
@@ -132,7 +131,7 @@ describe('useSidebarTreeViewOptions', () => {
     })
 
     const { result } = renderHook(() => useSidebarTreeViewOptions())
-    await waitFor(() => expect(window.api.settings.getSidebarShowFiles).toHaveBeenCalled())
+    await waitFor(() => expect(settings.settingsService.getSidebarShowFiles).toHaveBeenCalled())
 
     act(() => result.current.setNotesFirst(true))
     expect(result.current.notesFirst).toBe(true)
@@ -145,7 +144,7 @@ describe('useSidebarTreeViewOptions', () => {
   })
 
   it('rolls back and surfaces the message when a write fails', async () => {
-    withApi({
+    mockSettings({
       getSidebarNotesFirst: vi.fn(() => Promise.resolve(false)),
       getSidebarShowFiles: vi.fn(() => Promise.resolve(true)),
       setSidebarNotesFirst: vi.fn(() => Promise.reject(new Error('disk is read-only'))),
@@ -153,7 +152,7 @@ describe('useSidebarTreeViewOptions', () => {
     })
 
     const { result } = renderHook(() => useSidebarTreeViewOptions())
-    await waitFor(() => expect(window.api.settings.getSidebarShowFiles).toHaveBeenCalled())
+    await waitFor(() => expect(settings.settingsService.getSidebarShowFiles).toHaveBeenCalled())
 
     await act(async () => {
       result.current.setNotesFirst(true)

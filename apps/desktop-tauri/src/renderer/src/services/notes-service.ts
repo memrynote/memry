@@ -1,12 +1,8 @@
 import type {
-  AppendBlocksInput,
   AppendBlocksResponse,
-  ApplyTemplateInput,
-  AttachmentInfo,
+  NoteMutationResult,
   AttachmentResult,
   AttachmentUploadFile,
-  CarriedTasksInput,
-  CarriedTasksResponse,
   CreatePropertyDefinitionInput,
   CreatePropertyDefinitionResponse,
   DeleteAttachmentResponse,
@@ -14,19 +10,13 @@ import type {
   FileMetadata,
   FolderConfig,
   FolderInfo,
-  ImportDialogResponse,
-  ImportFilesResponse,
   Note,
   NoteCreateInput,
   NoteCreateResponse,
-  NoteLinksResponse,
   NoteListItem,
   NoteListOptions,
   NoteListResponse,
-  NoteMovedEvent,
   NotePositionsResponse,
-  NoteRenamedEvent,
-  NotesClientAPI,
   NoteUpdateInput,
   NoteUpdateResponse,
   PropertyDefinition,
@@ -35,11 +25,14 @@ import type {
   SnapshotListItem,
   UpdatePropertyDefinitionInput,
   WikiLinkPreview,
-  WikiLinkResolution,
-  WikiLinkTargetResolution,
   WikiLinkTitleResolutions
-} from '@memry/rpc/notes'
+} from './notes-types'
 import type {
+  NoteLinksResponse,
+  NoteListFields,
+  NoteMovedEvent,
+  NoteRenamedEvent,
+  NoteDeletedEvent,
   NoteAliasEdit,
   NoteAliasEditResponse,
   NoteLinkMention,
@@ -51,13 +44,23 @@ import type {
 } from '@memry/contracts/notes-api'
 import type { PlainChecklistsOption } from '@memry/contracts/plain-checklists'
 import type { PropertyNoteUsage, PropertyUsage } from '@memry/contracts/properties-api'
-import type * as RpcNotes from '@memry/rpc/notes'
+import type { SelectOption, StatusCategoryKey } from '@memry/contracts/property-types'
 import { markdownPreviewText } from '@memry/shared/markdown-preview-text'
 import { getI18n } from 'react-i18next'
 import { toast } from 'sonner'
 import {
   commands,
   events,
+  type AppendBlocksInput,
+  type ApplyTemplateInput,
+  type AttachmentInfo,
+  type CarriedTasksInput,
+  type CarriedTasksResponse,
+  type EnsuredType,
+  type ImportFilesResult as ImportFilesResponse,
+  type ImportDialogResult as ImportDialogResponse,
+  type LinkResolutionView as WikiLinkResolution,
+  type LinkTargetView as WikiLinkTargetResolution,
   type DefinitionInput,
   type ExportFailure,
   type ExportNoteInput,
@@ -78,21 +81,17 @@ import { askFolderRecovery } from '../lib/folder-recovery-question'
 import { askPermanentDelete } from '../lib/permanent-delete-question'
 import { commandErrorCode, extractErrorMessage } from '../lib/ipc-error'
 import { createLogger } from '../lib/logger'
-import { NotPortedError } from '../lib/not-ported'
 import { withSyncedRecords } from './sync-service'
 import { subscribeToEvent } from './tauri-event'
-import { createWindowApiForwarder } from './window-api-forwarder'
 
 const log = createLogger('Service:Notes')
 
-// Rust's note events also carry `sync` (a pulled change the write-back gave the file, #5309),
-// which Electron sends too but the shared RPC type does not name.
-type FromRust<E> = Omit<E, 'source'> & { source: NoteEventSource }
-export type NoteCreatedEvent = FromRust<RpcNotes.NoteCreatedEvent>
-export type NoteUpdatedEvent = FromRust<RpcNotes.NoteUpdatedEvent>
-export type NoteDeletedEvent = FromRust<RpcNotes.NoteDeletedEvent>
+export type NoteCreatedEvent = { note: NoteListItem; source: NoteEventSource }
+export type NoteUpdatedEvent = { id: string; changes: Partial<Note>; source: NoteEventSource }
 
 export type {
+  NoteListFields,
+  NoteDeletedEvent,
   AttachmentInfo,
   AttachmentResult,
   CreatePropertyDefinitionInput,
@@ -115,7 +114,6 @@ export type {
   NoteMovedEvent,
   NotePositionsResponse,
   NoteRenamedEvent,
-  NotesClientAPI,
   NoteUpdateInput,
   NoteUpdateResponse,
   PropertyDefinition,
@@ -140,11 +138,6 @@ function toListItem(view: NoteListItemView): NoteListItem {
  * note's revert keeps the outside edit), which the file no longer holds; Electron had no mark.
  */
 export type NoteVersion = SnapshotListItem & { outsideWrite: boolean }
-
-/** The notes service, whose versions carry their outside-write mark. */
-type NotesServiceWithVersions = Omit<NotesServiceApi, 'getVersions'> & {
-  getVersions: (noteId: string) => Promise<NoteVersion[]>
-}
 
 /** Rust sends the stored reason, which only Memry writes. */
 function toVersion(view: VersionView): NoteVersion {
@@ -225,7 +218,11 @@ type SavedAttachment = Required<
 >
 
 /** A file the upload can read part by part: a DOM `File`. */
-type SlicedFile = { name: string; size: number; slice: (start: number, end: number) => Blob }
+type SlicedFile = {
+  name: string
+  size: number
+  slice: (start: number, end: number) => Pick<Blob, 'arrayBuffer'>
+}
 
 /**
  * Sends `file` one part at a time, so only one part is in memory. Rust refuses the size, type or
@@ -269,12 +266,9 @@ function defaultValueText(value: unknown): string | undefined {
   return JSON.stringify(value) ?? ''
 }
 
-/**
- * A definition as Electron's list gives it. `@memry/rpc` types `type` without `project`, which
- * that list returns as well.
- */
+/** The stored type can also be the system-managed project type. */
 function toDefinition(view: PropertyDefinitionView): PropertyDefinition {
-  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the same fields; only the `type` union is wider than the rpc one, as Electron's own rows are
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the same fields; the renderer also models relation and rating, not the managed project type
   return view as PropertyDefinition
 }
 
@@ -284,19 +278,7 @@ function definitionInput(
   return { ...input, defaultValue: defaultValueText(input.defaultValue) }
 }
 
-/**
- * The notes commands of Step 13f (the edit of 13f-3c included), the rename, move and manual
- * order of Step 13g, the link reads and the mention link of Step 13i, the property definitions of
- * Step 13k, the folder reads, create and settings of Step 13h, a template applied to a note
- * (13l), a note's other names and the tag list of 13q, and the attachment upload of 14f-1
- * (`commands/notes.rs`, `commands/property_definitions.rs`, `commands/folders.rs`,
- * `commands/tags.rs`, `commands/attachments.rs`), and the version history of 14d
- * (`commands/notes_versions.rs`), and the files imported into the vault of Step 32h1
- * (`commands/notes_import.rs`), and the tasks a delete would leave behind
- * (`notes_get_carried_tasks`, `commands/tasks.rs`); every other method still goes to
- * `window.api.notes`.
- */
-const ported = {
+export const notesService = {
   create: async (input: NoteCreateInput): Promise<NoteCreateResponse> => {
     try {
       const note = await commands.notesCreate({
@@ -340,10 +322,10 @@ const ported = {
       return failure(error)
     }
   },
-  // `title` is `notes:rename`'s: Electron's update renames the record and leaves the file, and no
-  // caller sends one, so it stays refused. A failure answers as Electron's `registerCommand` does.
+  // Only an explicit rename may change the title and its file path.
   update: async (input: NoteSaveInput): Promise<NoteSaveResponse> => {
-    if (input.title !== undefined) throw new NotPortedError('notes.update({ title })')
+    if (input.title !== undefined)
+      throw new Error('notes.update does not accept a title; use notes.rename')
     try {
       const { id, content, headerTags, emoji, iconColor, frontmatter, keepReplaced, editor } = input
       const { note, tagTemplate, keptOutsideEdit, keptReplacedHash, savedContent } =
@@ -427,7 +409,7 @@ const ported = {
       return { ...failure(error), note: null }
     }
   },
-  reorder: async (folderPath: string, notePaths: string[]) => {
+  reorder: async (folderPath: string, notePaths: string[]): Promise<NoteMutationResult> => {
     try {
       await commands.notesReorder(folderPath, notePaths)
       return { success: true }
@@ -444,7 +426,7 @@ const ported = {
       return { ...failure(error), positions: [] }
     }
   },
-  getAllPositions: async () => {
+  getAllPositions: async (): Promise<NotePositionsResponse> => {
     try {
       return { success: true, positions: await commands.notesGetAllPositions() }
     } catch (error) {
@@ -556,35 +538,39 @@ const ported = {
       return { ...failure(error), definition: null }
     }
   },
-  ensurePropertyDefinition: async (name, type) => {
+  ensurePropertyDefinition: async (name: string, type: EnsuredType) => {
     await commands.notesEnsurePropertyDefinition(name, type)
     return { success: true }
   },
-  addPropertyOption: async (propertyName, option) => {
+  addPropertyOption: async (propertyName: string, option: SelectOption) => {
     await commands.notesAddPropertyOption(propertyName, option)
     return { success: true }
   },
-  addStatusOption: async (propertyName, categoryKey, option) => {
+  addStatusOption: async (
+    propertyName: string,
+    categoryKey: StatusCategoryKey,
+    option: SelectOption
+  ) => {
     await commands.notesAddStatusOption(propertyName, categoryKey, option)
     return { success: true }
   },
-  removePropertyOption: async (propertyName, optionValue) => {
+  removePropertyOption: async (propertyName: string, optionValue: string) => {
     await commands.notesRemovePropertyOption(propertyName, optionValue)
     return { success: true }
   },
-  renamePropertyOption: async (propertyName, oldValue, newValue) => {
+  renamePropertyOption: async (propertyName: string, oldValue: string, newValue: string) => {
     await commands.notesRenamePropertyOption(propertyName, oldValue, newValue)
     return { success: true }
   },
-  updateOptionColor: async (propertyName, optionValue, newColor) => {
+  updateOptionColor: async (propertyName: string, optionValue: string, newColor: string) => {
     await commands.notesUpdateOptionColor(propertyName, optionValue, newColor)
     return { success: true }
   },
-  deletePropertyDefinition: async (name) => {
+  deletePropertyDefinition: async (name: string) => {
     await commands.notesDeletePropertyDefinition(name)
     return { success: true }
   },
-  setCalendarPropertyVisibility: async (name, showOnCalendar) => {
+  setCalendarPropertyVisibility: async (name: string, showOnCalendar: boolean) => {
     await commands.notesSetCalendarPropertyVisibility(name, showOnCalendar)
     return { success: true }
   },
@@ -604,7 +590,7 @@ const ported = {
       return { ...failure(error), note: null }
     }
   },
-  deleteVersion: async (snapshotId: string) => {
+  deleteVersion: async (snapshotId: string): Promise<NoteMutationResult> => {
     try {
       await commands.notesDeleteVersion(snapshotId)
       return { success: true }
@@ -614,7 +600,7 @@ const ported = {
   },
   getFolders: (): Promise<FolderInfo[]> => commands.notesGetFolders(),
   // A failed create, rename or config write answers as Electron's handlers do.
-  createFolder: async (path: string) => {
+  createFolder: async (path: string): Promise<NoteMutationResult> => {
     try {
       await commands.notesCreateFolder(path)
       return { success: true }
@@ -622,7 +608,7 @@ const ported = {
       return failure(error)
     }
   },
-  renameFolder: async (oldPath: string, newPath: string) => {
+  renameFolder: async (oldPath: string, newPath: string): Promise<NoteMutationResult> => {
     try {
       await commands.notesRenameFolder(oldPath, newPath)
       return { success: true }
@@ -639,7 +625,7 @@ const ported = {
       return folderDeleteFailure(path, error)
     }
   },
-  deleteFolder: async (path: string) => {
+  deleteFolder: async (path: string): Promise<NoteMutationResult> => {
     let outcome: Awaited<ReturnType<typeof commands.notesDeleteFolder>>
     try {
       outcome = await commands.notesDeleteFolder(path)
@@ -695,7 +681,10 @@ const ported = {
     const { template, ...rest } = config
     return { ...rest, template: template ?? undefined }
   },
-  setFolderConfig: async (folderPath: string, config: FolderConfig) => {
+  setFolderConfig: async (
+    folderPath: string,
+    config: FolderConfig
+  ): Promise<NoteMutationResult> => {
     try {
       await commands.notesSetFolderConfig(folderPath, config)
       return { success: true }
@@ -767,20 +756,7 @@ const ported = {
     const { success, path, code, error } = await commands.notesExportPdf(input)
     return { success, path: path ?? undefined, code: code ?? undefined, error: error ?? undefined }
   }
-} satisfies Partial<Omit<NotesClientAPI, 'getPositions'>> & Pick<NotesServiceApi, 'getPositions'>
-
-/** The note methods served from Rust; `window.api.notes` is typed without them. */
-export type PortedNoteMethod = keyof typeof ported
-
-/**
- * The large-file viewer's calls: `commands.notesLargeFile*` serve them with a `Channel` per call
- * (`hooks/use-large-file-session.ts`), so neither `window.api.notes` nor this service has them.
- */
-export type PortedLargeFileMethod =
-  | 'largeFileOpen'
-  | 'largeFileReadLines'
-  | 'largeFileSearch'
-  | 'largeFileClose'
+}
 
 /**
  * An update, and from an editor that held off an outside edit it never showed, `keepReplaced`:
@@ -819,31 +795,6 @@ export type FolderPositionsResponse = {
   error?: string
 }
 
-// Similar notes, tag suggestions and grouping go through `similarity-service.ts`.
-type NotesServiceApi = Omit<
-  NotesClientAPI,
-  | PortedLargeFileMethod
-  | 'update'
-  | 'appendBlocks'
-  | 'exportHtml'
-  | 'exportPdf'
-  | 'getSimilar'
-  | 'getTagSuggestions'
-  | 'cluster'
-  | 'getPositions'
-> & {
-  getPositions: (folderPath: string) => Promise<FolderPositionsResponse>
-  update: (input: NoteSaveInput) => Promise<NoteSaveResponse>
-  appendBlocks: (input: AppendBlocksInput) => Promise<AppendBlocksSaveResponse>
-  exportHtml: (input: ExportNoteInput) => Promise<ExportNoteResult>
-  exportPdf: (input: ExportNoteInput) => Promise<ExportNoteResult>
-}
-
-export const notesService: NotesServiceWithVersions = createWindowApiForwarder<
-  NotesServiceWithVersions,
-  PortedNoteMethod
->(() => window.api.notes, ported)
-
 /** The note's list row, `null` once it is gone; unlike `notesService.get`, it counts no
  * `note_opened`. Not an Electron method: Electron's listeners were live at once. */
 export async function getNoteListItem(id: string): Promise<NoteListItem | null> {
@@ -866,15 +817,6 @@ export function onNoteEventsDropped(callback: () => void, onListening?: () => vo
 export function onNoteOutsideEditKept(callback: (event: { id: string }) => void): () => void {
   return subscribeToEvent(events.noteOutsideEditKeptEvent, callback)
 }
-
-/** The subscriptions below that Rust events serve; `window.api` is typed without them. */
-export type PortedNoteEvent =
-  | 'onNoteCreated'
-  | 'onNoteUpdated'
-  | 'onNoteDeleted'
-  | 'onNoteRenamed'
-  | 'onNoteMoved'
-  | 'onTagsChanged'
 
 /**
  * A note made by the app or from a file that appeared (`shell/note_events.rs`). Here and below,

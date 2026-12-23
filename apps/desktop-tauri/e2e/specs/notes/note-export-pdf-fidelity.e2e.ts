@@ -23,7 +23,7 @@
 //
 // Every mismatch of a note is collected before the test fails, and each leg's measurements are
 // written next to the renders (`test-results/e2e/pdf-renders/fidelity-<platform>/<note>.json`).
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { arch, platform, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -38,53 +38,21 @@ import {
   exportPdfTo
 } from '../../harness/export-pdf'
 import { pdfWorkerSkipReason } from '../../harness/file-text'
-import {
-  PDF_RENDER_ROOT,
-  type PdfInk,
-  type PdfPageInspection,
-  pdfInspect
-} from '../../harness/pdf-inspect'
+import { PDF_RENDER_ROOT, type PdfPageInspection, pdfInspect } from '../../harness/pdf-inspect'
 import { getNoteByPath, vaultOpen } from '../../harness/notes'
 import type { Page } from '../../harness/pw-compat/page'
 import { test, expect } from '../../harness/test'
 import { pollUntil } from '../../harness/wait'
 
-/** One export of `export-pdf-baselines.json`. */
-interface Baseline {
-  pageCount: number
-  blankPages: number[]
-  firstLine: { text: string; topPt: number }
-  lastLine: { text: string; bottomPt: number }
-  pages: Array<{ ink: PdfInk | null; tintedRatio: number; saturatedRatio: number }>
-}
-
-interface Baselines {
-  notes: Record<ExportFixtureNote, Record<PageSize, Baseline>>
-}
-
-/**
- * Electron's export on this OS, else on the default OS. The export's font stack resolves to each
- * OS's own fonts (SF on macOS, Liberation Sans for Arial on Linux), which wrap lines and break
- * pages differently, so Tauri is held to Electron on the same OS.
- */
-const BASELINES = (() => {
-  const file = JSON.parse(
-    readFileSync(
-      fileURLToPath(new URL('../../fixtures/export-pdf-baselines.json', import.meta.url)),
-      'utf8'
-    )
-  ) as { default: string; platforms: Record<string, Baselines> }
-  return file.platforms[platform()] ?? file.platforms[file.default]
-})()
+const BASELINE_PATH = fileURLToPath(
+  new URL('../../fixtures/export-pdf-baselines.json', import.meta.url)
+)
 
 /** The page margin of the export (`marginsIn` 0.5), in points. */
 const MARGIN_PT = 36
 /** How far a measured margin may stray, in points. */
 const MARGIN_TOLERANCE_PT = 4
-const PAGE_COUNT_TOLERANCE = 1
 const SIZE_TOLERANCE_PT = 1
-/** A background or image ratio may drop to this share of Electron's. */
-const RATIO_FLOOR = 0.5
 /** The most colour a note without an image may show (Electron: 0 on every such page). */
 const NO_COLOUR_CEILING = 0.001
 
@@ -92,23 +60,14 @@ const MEASUREMENTS = join(PDF_RENDER_ROOT, `fidelity-${platform()}-${arch()}`)
 
 const oneLine = (text: string): string => text.replace(/\s+/g, ' ').trim()
 
-type Ratio = 'tintedRatio' | 'saturatedRatio'
-
-const maxOf = (pages: Array<Record<Ratio, number>>, key: Ratio): number =>
-  Math.max(...pages.map((p) => p[key]))
-
-/** What differs between Tauri's export and Electron's, one line each; empty when it matches. */
-function mismatches(
+/** Checks independent of Electron's measurements. */
+function printProblems(
   note: ExportFixtureNote,
   size: PageSize,
-  pages: PdfPageInspection[],
-  baseline: Baseline
+  pages: PdfPageInspection[]
 ): string[] {
   const out: string[] = []
   const at = `${note} ${size}`
-  if (Math.abs(pages.length - baseline.pageCount) > PAGE_COUNT_TOLERANCE) {
-    out.push(`${at}: ${pages.length} pages, Electron ${baseline.pageCount}`)
-  }
   const [width, height] = SIZES[size]
   for (const [index, page] of pages.entries()) {
     const where = `${at} page ${index + 1}`
@@ -127,39 +86,10 @@ function mismatches(
         out.push(`${where}: ink ${page.ink[side]} pt from the ${side} edge, inside the margin`)
       }
     }
-    for (const side of ['left', 'top'] as const) {
-      const electron =
-        note === 'table' && side === 'left'
-          ? [MARGIN_PT]
-          : baseline.pages.flatMap((p) => (p.ink === null ? [] : [p.ink[side]]))
-      const [low, high] = [Math.min(...electron), Math.max(...electron)]
-      if (
-        page.ink[side] < low - MARGIN_TOLERANCE_PT ||
-        page.ink[side] > high + MARGIN_TOLERANCE_PT
-      ) {
-        out.push(`${where}: ${side} ink ${page.ink[side]} pt, expected ${low}..${high}`)
-      }
-    }
   }
-  const tinted = maxOf(pages, 'tintedRatio')
-  const saturated = maxOf(pages, 'saturatedRatio')
-  if (note === 'code' || note === 'table') {
-    const floor = maxOf(baseline.pages, 'tintedRatio') * RATIO_FLOOR
-    if (tinted < floor) out.push(`${at}: grey background ${tinted}, under ${floor}`)
-  }
-  if (note === 'image') {
-    const floor = maxOf(baseline.pages, 'saturatedRatio') * RATIO_FLOOR
-    if (saturated < floor) out.push(`${at}: image colour ${saturated}, under ${floor}`)
-  } else if (saturated > NO_COLOUR_CEILING) {
+  const saturated = Math.max(...pages.map((page) => page.saturatedRatio))
+  if (note !== 'image' && saturated > NO_COLOUR_CEILING) {
     out.push(`${at}: colour ${saturated} on a note without an image`)
-  }
-  const first = oneLine(pages[0]?.text ?? '')
-  if (!first.includes(baseline.firstLine.text)) {
-    out.push(`${at}: page 1 has no title "${baseline.firstLine.text}"`)
-  }
-  const last = oneLine(pages.at(-1)?.text ?? '')
-  if (!last.includes(baseline.lastLine.text)) {
-    out.push(`${at}: last page lacks "${baseline.lastLine.text}"`)
   }
   if (note === 'table') {
     const text = oneLine(pages.map((p) => p.text).join(' '))
@@ -210,12 +140,17 @@ for (const note of EXPORT_FIXTURE_NOTES) {
         expect(result).toEqual({ success: true, path: out })
         const renders = `fidelity-${platform()}-${arch()}-${note}-${size}`
         rmSync(join(PDF_RENDER_ROOT, renders), { recursive: true, force: true })
-        const { pages } = await pdfInspect(app, out, renders)
+        const { pages, mismatches } = await pdfInspect(app, out, renders, {
+          path: BASELINE_PATH,
+          note,
+          size
+        })
         measured[size] = pages.map(({ text, ...rest }) => ({
           ...rest,
           textStart: oneLine(text).slice(0, 80)
         }))
-        problems.push(...mismatches(note, size, pages, BASELINES.notes[note][size]))
+        if (!mismatches) throw new Error('PDF worker returned no Electron comparison')
+        problems.push(...mismatches, ...printProblems(note, size, pages))
       }
     } finally {
       mkdirSync(MEASUREMENTS, { recursive: true })

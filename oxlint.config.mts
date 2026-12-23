@@ -453,6 +453,10 @@ export default defineConfig({
       rules: enableAll('memry/no-window-open')
     },
     {
+      files: ['apps/desktop-tauri/**'],
+      rules: enableAll('memry/no-window-api')
+    },
+    {
       files: ['apps/desktop/src/main/lib/window-broadcast.ts'],
       rules: disable('memry/no-window-fanout')
     },
@@ -518,7 +522,6 @@ export default defineConfig({
     {
       files: [
         'apps/desktop/scripts/seed-data/{notes,tasks}.ts',
-        'packages/contracts/scripts/vectors/calendar.ts',
         'packages/editor-schema/src/conformance.ts'
       ],
       // Seed content and conformance-vector tables: fixtures, not logic.
@@ -541,11 +544,7 @@ export default defineConfig({
       rules: disable('max-lines')
     },
     {
-      files: [
-        'apps/desktop/src/preload/index.ts',
-        'apps/desktop/src/preload/index.d.ts',
-        'apps/desktop-tauri/src/preload/index.d.ts'
-      ],
+      files: ['apps/desktop/src/preload/index.ts', 'apps/desktop/src/preload/index.d.ts'],
       // TODO(phase-tbd): preload is generated from contracts; drop overrides once chunked output lands
       rules: disable('max-lines', 'typescript/no-redundant-type-constituents')
     },

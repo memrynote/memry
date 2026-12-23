@@ -19,7 +19,7 @@ interface CanvasUpdatedPayload {
   canvas?: { id?: string; title?: string }
 }
 
-/** The listener the component hands to the preload bridge. */
+/** The listener the component hands to the canvas service. */
 let emitCanvasUpdated: ((event: CanvasUpdatedPayload) => void) | null = null
 const unsubscribe = vi.fn()
 
@@ -85,7 +85,7 @@ function mount(initialState: TabSystemState) {
 beforeEach(() => {
   vi.clearAllMocks()
   emitCanvasUpdated = null
-  window.api.onSettingsChanged = vi.fn(() => vi.fn())
+
   onCanvasUpdated.mockImplementation((callback: (event: CanvasUpdatedPayload) => void) => {
     emitCanvasUpdated = callback
     return unsubscribe

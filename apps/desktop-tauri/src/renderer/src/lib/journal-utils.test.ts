@@ -8,6 +8,7 @@ import {
   // Types
   type JournalDateLabels,
   // Date Generation Functions (T111)
+  isSameDayInOtherYear,
   getTodayString,
   formatDateToISO,
   parseISODate,
@@ -70,6 +71,13 @@ const CUSTOM_DATE_LABELS: JournalDateLabels = {
 }
 
 describe('journal-utils', () => {
+  it('pairs leap day only with February 28 of a non-leap year, in either direction', () => {
+    expect(isSameDayInOtherYear('2000-02-29', '1900-02-28')).toBe(true)
+    expect(isSameDayInOtherYear('1900-02-28', '2000-02-29')).toBe(true)
+    expect(isSameDayInOtherYear('2000-02-29', '2024-02-28')).toBe(false)
+    expect(isSameDayInOtherYear('2000-02-29', '2000-02-29')).toBe(false)
+  })
+
   beforeEach(() => {
     // Use fake timers for deterministic date testing
     vi.useFakeTimers()

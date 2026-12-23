@@ -38,8 +38,7 @@ export interface VoiceModelStatus {
   loaded: boolean
   loading: boolean
   error: string | null
-  /** Optional only because `window.api`'s type (`@memry/rpc`, shared with Electron) lacks it;
-   * `settings_get_voice_model_status` always sends it. */
+  /** `settings_get_voice_model_status` always sends this field. */
   redownload?: boolean
 }
 

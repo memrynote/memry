@@ -1,6 +1,6 @@
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createMockApi } from '@tests/setup-dom'
+import { events, type NoteUpdatedEvent } from '../../../generated/bindings'
 import { useProperties } from './use-properties'
 
 const service = vi.hoisted(() => ({
@@ -13,18 +13,15 @@ const service = vi.hoisted(() => ({
 vi.mock('@/services/properties-service', () => ({ propertiesService: service }))
 
 describe('useProperties', () => {
-  let api: ReturnType<typeof createMockApi>
   const initialProperties = [
     { name: 'status', value: 'draft', type: 'text' },
     { name: 'priority', value: 2, type: 'number' }
   ]
 
   beforeEach(() => {
-    api = createMockApi()
     service.get.mockResolvedValue(initialProperties)
     service.set.mockResolvedValue({ success: true })
     service.rename.mockResolvedValue({ success: true })
-    ;(window as Window & { api: unknown }).api = api
   })
 
   afterEach(() => {
@@ -41,12 +38,10 @@ describe('useProperties', () => {
   })
 
   it('refetches when another surface writes properties this hook does not hold', async () => {
-    type UpdatedEvent = { id: string; changes: { properties?: Record<string, unknown> } }
-    const updateCallbacks: Array<(event: UpdatedEvent) => void> = []
-    api.onNoteUpdated = vi.fn((callback: (event: UpdatedEvent) => void) => {
-      updateCallbacks.push(callback)
-      return () => {}
-    })
+    const update = (event: Omit<NoteUpdatedEvent, 'source'>) => {
+      const [notify] = vi.mocked(events.noteUpdatedEvent.listen).mock.calls[0]
+      notify({ event: 'note-updated-event', id: 1, payload: { ...event, source: 'internal' } })
+    }
 
     const { result } = renderHook(() => useProperties('note-1'))
     await waitFor(() => expect(result.current.isLoading).toBe(false))
@@ -54,12 +49,12 @@ describe('useProperties', () => {
 
     // Echo of the hook's own state, another note, and a content-only update: no refetch.
     await act(async () => {
-      updateCallbacks[0]({
+      update({
         id: 'note-1',
         changes: { properties: { status: 'draft', priority: 2 } }
       })
-      updateCallbacks[0]({ id: 'note-2', changes: { properties: { other: true } } })
-      updateCallbacks[0]({ id: 'note-1', changes: {} })
+      update({ id: 'note-2', changes: { properties: { other: true } } })
+      update({ id: 'note-1', changes: {} })
     })
     expect(service.get).toHaveBeenCalledTimes(1)
 
@@ -69,7 +64,7 @@ describe('useProperties', () => {
       { name: 'related', value: related, type: 'relation' }
     ])
     await act(async () => {
-      updateCallbacks[0]({
+      update({
         id: 'note-1',
         changes: { properties: { status: 'draft', priority: 2, related } }
       })

@@ -68,6 +68,7 @@ import {
 import { extractErrorMessage } from '@/lib/ipc-error'
 import { createLogger } from '@/lib/logger'
 import { formatDateKey } from '@/lib/task-utils'
+import { settingsService } from '@/services/settings-service'
 import { tasksService } from '@/services/tasks-service'
 import { useDayPanel } from '@/contexts/day-panel-context'
 import { useCalendarView } from '@/contexts/calendar-view-context'
@@ -255,7 +256,7 @@ async function agentReadConsent(
   googleConsent: boolean | null | undefined
 ): Promise<boolean | null | undefined> {
   if (!provider || provider === GOOGLE_CALENDAR_PROVIDER) return googleConsent
-  const settings = await window.api.settings.getCalendarProviderSettings({ provider })
+  const settings = await settingsService.getCalendarProviderSettings({ provider })
   return settings?.agentReadEventsConsent
 }
 
@@ -675,7 +676,10 @@ export function CalendarPage({ className: _className }: CalendarPageProps): Reac
         throw new Error(result.error ?? fallback)
       }
       if (options.dontAskAgain) {
-        await window.api.settings.setCalendarGoogleSettings({ promoteConfirmDismissed: true })
+        const saved = await settingsService.setCalendarGoogleSettings({
+          promoteConfirmDismissed: true
+        })
+        if (!saved.success) log.warn('Failed to save calendar promotion preference', saved.error)
       }
       await queryClient.invalidateQueries({ queryKey: ['calendar', 'range'] })
       await openEditPopoverAfterPromote(result.eventId, target.item, target.anchorRect)
@@ -781,7 +785,7 @@ export function CalendarPage({ className: _className }: CalendarPageProps): Reac
       setSubscribedPopoverState({ item, anchorRect: rect })
       return
     }
-    const settings = await window.api.settings.getCalendarGoogleSettings()
+    const settings = await settingsService.getCalendarGoogleSettings()
     // Promotion copies the event into native storage, where the agent can read it
     // regardless of the event provider's consent gate (#1394). While that consent is
     // anything but a stored `true`, confirm every time — "don't ask again" must not

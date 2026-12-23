@@ -1,3 +1,4 @@
+import * as readwise from '@/services/readwise-service'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { renderHook, waitFor, act } from '@testing-library/react'
 
@@ -12,15 +13,13 @@ describe('useReadwiseStatus', () => {
   beforeEach(() => {
     status.mockReset()
     listeners = []
-    ;(window as unknown as { api: unknown }).api = {
-      onReadwiseStatusChanged: (callback: () => void) => {
-        listeners.push(callback)
-        return () => {
-          listeners = listeners.filter((listener) => listener !== callback)
-        }
-      },
-      import: { readwise: { status } }
-    }
+    vi.spyOn(readwise.readwiseService, 'status').mockImplementation(status)
+    vi.spyOn(readwise, 'onReadwiseStatusChanged').mockImplementation((callback: () => void) => {
+      listeners.push(callback)
+      return () => {
+        listeners = listeners.filter((listener) => listener !== callback)
+      }
+    })
   })
 
   it('re-reads when main reports a status change, and stops listening on unmount', async () => {

@@ -13,7 +13,7 @@ import {
   Bell,
   HelpCircle
 } from '@/lib/icons'
-import type { InboxFilingHistoryEntry } from '@memry/rpc/inbox'
+import type { InboxFilingHistoryEntry } from '@/lib/inbox-client'
 import { formatCompactDate } from '@/services/inbox-service'
 import { useT } from '@memry/i18n/renderer'
 

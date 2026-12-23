@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
+import { onSettingsChanged, settingsService } from '@/services/settings-service'
 import { createLogger } from '@/lib/logger'
 
 const log = createLogger('Context:AISettings')
@@ -18,7 +19,7 @@ const FALLBACK_AI_SETTINGS: AISettingsContextValue = {
 const AISettingsContext = createContext<AISettingsContextValue | null>(null)
 
 function hasAISettingsApi(): boolean {
-  return typeof window !== 'undefined' && typeof window.api?.settings?.getAISettings === 'function'
+  return typeof settingsService.getAISettings === 'function'
 }
 
 export function AISettingsProvider({ children }: { children: React.ReactNode }): React.JSX.Element {
@@ -33,7 +34,7 @@ export function AISettingsProvider({ children }: { children: React.ReactNode }):
     }
 
     try {
-      const settings = await window.api.settings.getAISettings()
+      const settings = await settingsService.getAISettings()
       setEnabled(settings.enabled)
     } catch (error) {
       log.error('Failed to load AI settings', error)
@@ -56,7 +57,7 @@ export function AISettingsProvider({ children }: { children: React.ReactNode }):
       }
 
       try {
-        const settings = await window.api.settings.getAISettings()
+        const settings = await settingsService.getAISettings()
         if (mounted) setEnabled(settings.enabled)
       } catch (error) {
         log.error('Failed to load AI settings', error)
@@ -72,11 +73,7 @@ export function AISettingsProvider({ children }: { children: React.ReactNode }):
   }, [])
 
   useEffect(() => {
-    if (typeof window === 'undefined' || typeof window.api?.onSettingsChanged !== 'function') {
-      return undefined
-    }
-
-    return window.api.onSettingsChanged((event) => {
+    return onSettingsChanged((event) => {
       if (event.key !== 'ai') return
       // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- settings event payload is unknown; a null value must keep throwing as before
       const value = event.value as Partial<{ enabled: boolean }>
