@@ -8,9 +8,25 @@ import { primaryDownloadForOS } from '../data/download-options'
 import { OSBrandGlyph } from './V2DownloadSplitButton'
 import { MemryMark } from './V2Primitives'
 
-const V2_PAGE_LINKS = [
-  { label: 'All features', to: '/features' },
-  { label: 'Testimonials', to: '/testimonials' }
+const V2_PRIMARY_PAGES = [
+  { label: 'Features', to: '/features' },
+  { label: 'Pricing', to: '/pricing' },
+  { label: 'Security', to: '/security' },
+  { label: 'Compare', to: '/compare' },
+  { label: 'Blog', to: '/blog' },
+  { label: 'FAQ', to: '/faq' }
+] as const
+
+const V2_MOBILE_EXTRA_LINKS = [
+  { label: 'Download', to: '/download' },
+  { label: 'Use cases', to: '/use-cases' },
+  { label: 'Roadmap', to: '/roadmap' },
+  { label: 'Changelog', to: '/changelog' },
+  { label: 'CLI', to: '/cli' },
+  { label: 'iOS Beta', to: '/ios-beta' },
+  { label: 'About', to: '/about' },
+  { label: 'Testimonials', to: '/testimonials' },
+  { label: 'Log in', to: '/login' }
 ] as const
 
 export function V2Nav({ theme, onToggleTheme }: { theme: V2Theme; onToggleTheme: () => void }) {
@@ -69,32 +85,49 @@ export function V2Nav({ theme, onToggleTheme }: { theme: V2Theme; onToggleTheme:
             aria-label="Primary"
             className="hidden items-center gap-7 text-[13px] text-[var(--v2-ink-soft)] md:flex"
           >
-            {V2_NAV_LINKS.map((item) =>
-              isV2Home ? (
-                <a
-                  key={item.href}
-                  href={item.href}
-                  onClick={(event) => {
-                    event.preventDefault()
-                    scrollToLandingTarget(item.href)
-                  }}
-                  className="rounded-md transition-colors hover:text-[var(--v2-ink)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--v2-green)] focus-visible:ring-offset-2"
-                >
-                  {item.label}
-                </a>
-              ) : (
-                <Link
-                  key={item.href}
-                  to={`/v2${item.href}`}
-                  className="rounded-md transition-colors hover:text-[var(--v2-ink)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--v2-green)] focus-visible:ring-offset-2"
-                >
-                  {item.label}
-                </Link>
-              )
-            )}
+            {isV2Home
+              ? V2_NAV_LINKS.map((item) => (
+                  <a
+                    key={item.href}
+                    href={item.href}
+                    onClick={(event) => {
+                      event.preventDefault()
+                      scrollToLandingTarget(item.href)
+                    }}
+                    className="rounded-md transition-colors hover:text-[var(--v2-ink)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--v2-green)] focus-visible:ring-offset-2"
+                  >
+                    {item.label}
+                  </a>
+                ))
+              : V2_PRIMARY_PAGES.map((item) => {
+                  const isCurrent =
+                    pathname === item.to ||
+                    (item.to === '/blog' && pathname.startsWith('/blog/')) ||
+                    (item.to === '/features' && pathname.startsWith('/features/'))
+                  return (
+                    <Link
+                      key={item.to}
+                      to={item.to}
+                      aria-current={isCurrent ? 'page' : undefined}
+                      className={`rounded-md transition-colors hover:text-[var(--v2-ink)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--v2-green)] focus-visible:ring-offset-2 ${
+                        isCurrent ? 'font-medium text-[var(--v2-ink)]' : ''
+                      }`}
+                    >
+                      {item.label}
+                    </Link>
+                  )
+                })}
           </nav>
 
           <div className="flex items-center gap-1.5 sm:gap-2">
+            {!isV2Home && (
+              <Link
+                to="/login"
+                className="hidden h-8 items-center rounded-[8px] px-2.5 text-[13px] font-medium text-[var(--v2-ink-soft)] transition-colors hover:bg-[color-mix(in_oklab,var(--v2-ink)_6%,transparent)] hover:text-[var(--v2-ink)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--v2-green)] focus-visible:ring-offset-2 lg:inline-flex"
+              >
+                Log in
+              </Link>
+            )}
             <button
               type="button"
               onClick={onToggleTheme}
@@ -176,37 +209,7 @@ export function V2Nav({ theme, onToggleTheme }: { theme: V2Theme; onToggleTheme:
           className="border-t border-[var(--v2-rule)] bg-[var(--v2-paper)] px-4 py-3 shadow-[0_18px_40px_-20px_rgb(20_18_16/0.25)] md:hidden"
         >
           <div className="flex flex-col gap-0.5">
-            {V2_NAV_LINKS.map((item) =>
-              isV2Home ? (
-                <a
-                  key={item.href}
-                  href={item.href}
-                  onClick={(event) => {
-                    event.preventDefault()
-                    setOpenForPath(null)
-                    scrollToLandingTarget(item.href)
-                  }}
-                  className="flex h-10 items-center rounded-[9px] px-3 text-[15px] font-medium text-[var(--v2-ink)] transition-colors hover:bg-[color-mix(in_oklab,var(--v2-ink)_6%,transparent)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--v2-green)]"
-                >
-                  {item.label}
-                </a>
-              ) : (
-                <Link
-                  key={item.href}
-                  to={`/v2${item.href}`}
-                  onClick={() => setOpenForPath(null)}
-                  className="flex h-10 items-center rounded-[9px] px-3 text-[15px] font-medium text-[var(--v2-ink)] transition-colors hover:bg-[color-mix(in_oklab,var(--v2-ink)_6%,transparent)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--v2-green)]"
-                >
-                  {item.label}
-                </Link>
-              )
-            )}
-          </div>
-
-          <div className="my-2 border-t border-[var(--v2-rule)]" />
-
-          <div className="flex flex-col gap-0.5">
-            {V2_PAGE_LINKS.map((item) => {
+            {V2_PRIMARY_PAGES.map((item) => {
               const isCurrent = pathname === item.to
               return (
                 <Link
@@ -217,7 +220,7 @@ export function V2Nav({ theme, onToggleTheme }: { theme: V2Theme; onToggleTheme:
                   className={`flex h-10 items-center justify-between rounded-[9px] px-3 text-[15px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--v2-green)] ${
                     isCurrent
                       ? 'bg-[color-mix(in_oklab,var(--v2-ink)_6%,transparent)] text-[var(--v2-ink)]'
-                      : 'text-[var(--v2-ink-soft)] hover:bg-[color-mix(in_oklab,var(--v2-ink)_6%,transparent)] hover:text-[var(--v2-ink)]'
+                      : 'text-[var(--v2-ink)] hover:bg-[color-mix(in_oklab,var(--v2-ink)_6%,transparent)]'
                   }`}
                 >
                   <span>{item.label}</span>
@@ -227,6 +230,29 @@ export function V2Nav({ theme, onToggleTheme }: { theme: V2Theme; onToggleTheme:
                       className="size-1.5 rounded-full bg-[var(--v2-accent)]"
                     />
                   )}
+                </Link>
+              )
+            })}
+          </div>
+
+          <div className="my-2 border-t border-[var(--v2-rule)]" />
+
+          <div className="grid grid-cols-2 gap-0.5">
+            {V2_MOBILE_EXTRA_LINKS.map((item) => {
+              const isCurrent = pathname === item.to
+              return (
+                <Link
+                  key={item.to}
+                  to={item.to}
+                  aria-current={isCurrent ? 'page' : undefined}
+                  onClick={() => setOpenForPath(null)}
+                  className={`flex h-9 items-center justify-between rounded-[9px] px-3 text-[14px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--v2-green)] ${
+                    isCurrent
+                      ? 'bg-[color-mix(in_oklab,var(--v2-ink)_6%,transparent)] text-[var(--v2-ink)]'
+                      : 'text-[var(--v2-ink-soft)] hover:bg-[color-mix(in_oklab,var(--v2-ink)_6%,transparent)] hover:text-[var(--v2-ink)]'
+                  }`}
+                >
+                  <span>{item.label}</span>
                 </Link>
               )
             })}

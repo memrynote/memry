@@ -15,6 +15,7 @@ import {
 import { RequireAuth } from '@/components/account/RequireAuth'
 import { scrollToLandingTarget } from '@/lib/smooth-scroll'
 import { trackLandingEvent, trackLandingPageView, type LandingEventName } from '@/lib/analytics'
+import { isStandaloneRoute } from '@/lib/standalone-route'
 import { AuthProvider } from '@/contexts/auth-context'
 import { Analytics } from '@vercel/analytics/react'
 import { SpeedInsights } from '@vercel/speed-insights/react'
@@ -107,10 +108,8 @@ function LegacyAuthRedirect() {
   return <Navigate to={`/login${search}`} replace />
 }
 
-const STANDALONE_PATHS = new Set(['/login', '/v2', '/features', '/testimonials'])
-
 function AppContent() {
-  const standalone = STANDALONE_PATHS.has(useLocation().pathname)
+  const standalone = isStandaloneRoute(useLocation().pathname)
   return (
     <>
       {/* All four render null — they only install effects — so they contribute no
