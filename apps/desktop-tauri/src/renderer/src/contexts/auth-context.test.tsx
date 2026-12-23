@@ -9,9 +9,13 @@ const serviceMocks = vi.hoisted(() => ({
     resendOtp: vi.fn(),
     initOAuth: vi.fn(),
     retryOAuth: vi.fn(),
+    cancelOAuth: vi.fn(),
     refreshToken: vi.fn(),
     setupFirstDevice: vi.fn(),
     setupNewAccount: vi.fn(),
+    beginEncryptionSetup: vi.fn(),
+    completeEncryptionSetup: vi.fn(),
+    cancelEncryptionSetup: vi.fn(),
     linkViaRecovery: vi.fn(),
     getAccountInfo: vi.fn(),
     logout: vi.fn()
@@ -96,6 +100,15 @@ vi.mock('../../../generated/bindings', () => ({
           if (oauthErrorCallback === cb) oauthErrorCallback = null
         }
       })
+    },
+    billingStatusChangedEvent: {
+      listen: vi.fn(async (handler: (event: { payload: Record<string, unknown> }) => void) => {
+        const cb = (payload: Record<string, unknown> = {}): void => handler({ payload })
+        billingStatusCallback = cb
+        return () => {
+          if (billingStatusCallback === cb) billingStatusCallback = null
+        }
+      })
     }
   }
 }))
@@ -111,19 +124,24 @@ let syncStatusCallback: EventCallback<{ status: string; lastSyncAt?: number }> |
 let oauthErrorCallback: EventCallback<{ error?: string }> | null = null
 let linkingFinalizedCallback: EventCallback<{ deviceId?: string; error?: string }> | null = null
 let oauthCallback: EventCallback<{ code: string; state: string }> | null = null
+let billingStatusCallback: EventCallback<Record<string, unknown>> | null = null
 
 const signedOut = {
   signedIn: false,
   email: null,
   deviceId: null,
-  needsRecoveryConfirmation: false
+  needsRecoveryConfirmation: false,
+  encryptionState: 'not-required',
+  plan: null
 }
 
 const signedIn = {
   signedIn: true,
   email: 'kaan@example.com',
   deviceId: 'current-device',
-  needsRecoveryConfirmation: false
+  needsRecoveryConfirmation: false,
+  encryptionState: 'ready',
+  plan: 'pro'
 }
 
 function wrapper({ children }: { children: ReactNode }) {
@@ -139,9 +157,12 @@ describe('AuthProvider', () => {
     oauthErrorCallback = null
     linkingFinalizedCallback = null
     oauthCallback = null
+    billingStatusCallback = null
     // No preload shim: sync status reaches the provider through the sync service only.
     Object.assign(window, { api: {} })
     serviceMocks.authService.getAccountInfo.mockResolvedValue(signedOut)
+    serviceMocks.authService.cancelOAuth.mockResolvedValue({ success: true })
+    serviceMocks.authService.cancelEncryptionSetup.mockResolvedValue({ success: true })
     serviceMocks.authService.linkViaRecovery.mockResolvedValue({
       success: true,
       deviceId: 'linked-device'
@@ -149,7 +170,14 @@ describe('AuthProvider', () => {
     serviceMocks.authService.refreshToken.mockResolvedValue({ success: true })
     serviceMocks.authService.requestOtp.mockResolvedValue({ success: true, expiresIn: 90 })
     serviceMocks.authService.resendOtp.mockResolvedValue({ success: true, expiresIn: 60 })
-    serviceMocks.authService.verifyOtp.mockResolvedValue({ success: true, needsSetup: true })
+    serviceMocks.authService.verifyOtp.mockResolvedValue({
+      success: true,
+      needsSetup: false,
+      needsRecoveryInput: false,
+      deviceId: 'new-device',
+      isPaid: false,
+      encryptionState: 'not-required'
+    })
     serviceMocks.authService.setupNewAccount.mockResolvedValue({
       success: true,
       deviceId: 'new-device'
@@ -160,14 +188,18 @@ describe('AuthProvider', () => {
       browserOpened: true
     })
     serviceMocks.authService.setupFirstDevice.mockResolvedValue({
+      success: true,
       deviceId: 'oauth-device',
-      needsRecoverySetup: true
+      needsRecoverySetup: false,
+      needsRecoveryInput: false,
+      isPaid: false,
+      encryptionState: 'not-required'
     })
     serviceMocks.setupService.confirmRecoveryPhrase.mockResolvedValue({ success: true })
     serviceMocks.authService.logout.mockResolvedValue({ success: true })
   })
 
-  it('runs OTP setup, resend, recovery confirmation, recovery linking, and logout flows', async () => {
+  it('signs free OTP accounts straight in without legacy setupNewAccount or recovery screens', async () => {
     const { result } = renderHook(() => useAuth(), { wrapper })
 
     await waitFor(() => expect(result.current.state.status).toBe('unauthenticated'))
@@ -192,11 +224,15 @@ describe('AuthProvider', () => {
     })
     expect(otpResult).toEqual({
       deviceId: 'new-device',
-      needsRecoverySetup: true,
-      needsRecoveryInput: false
+      needsRecoverySetup: false,
+      needsRecoveryInput: false,
+      encryptionState: 'not-required'
     })
-    expect(result.current.state.status).toBe('authenticating')
-    expect(result.current.state.needsRecoverySetup).toBe(true)
+    expect(serviceMocks.authService.setupNewAccount).not.toHaveBeenCalled()
+    expect(result.current.state.status).toBe('authenticated')
+    expect(result.current.state.needsRecoverySetup).toBe(false)
+    expect(result.current.state.encryptionState).toBe('not-required')
+    expect(result.current.state.encryptionPromptOpen).toBe(false)
 
     await act(async () => {
       await result.current.confirmRecoveryPhrase()
@@ -209,11 +245,126 @@ describe('AuthProvider', () => {
     })
     expect(linked).toEqual({ deviceId: 'linked-device' })
     expect(result.current.state.deviceId).toBe('linked-device')
+    expect(result.current.state.encryptionState).toBe('ready')
 
     await act(async () => {
       await result.current.logout()
     })
     expect(result.current.state.status).toBe('unauthenticated')
+  })
+
+  it('signs paid unconfigured OTP accounts in and opens the deferred encryption prompt', async () => {
+    serviceMocks.authService.verifyOtp.mockResolvedValueOnce({
+      success: true,
+      needsSetup: true,
+      needsRecoveryInput: false,
+      deviceId: 'paid-device',
+      isPaid: true,
+      encryptionState: 'setup-needed'
+    })
+    const { result } = renderHook(() => useAuth(), { wrapper })
+    await waitFor(() => expect(result.current.state.status).toBe('unauthenticated'))
+    await act(async () => {
+      await result.current.requestOtp('kaan@example.com')
+    })
+
+    let otpResult: unknown
+    await act(async () => {
+      otpResult = await result.current.verifyOtp('123456')
+    })
+
+    expect(serviceMocks.authService.setupNewAccount).not.toHaveBeenCalled()
+    expect(otpResult).toEqual({
+      deviceId: 'paid-device',
+      needsRecoverySetup: false,
+      needsRecoveryInput: false,
+      encryptionState: 'setup-needed'
+    })
+    expect(result.current.state.status).toBe('authenticated')
+    expect(result.current.state.encryptionState).toBe('setup-needed')
+    expect(result.current.state.encryptionPromptOpen).toBe(true)
+  })
+
+  it('opens the encryption prompt on cold launch and on live free-to-paid billing upgrades', async () => {
+    serviceMocks.authService.getAccountInfo.mockResolvedValueOnce({
+      signedIn: true,
+      email: 'kaan@example.com',
+      deviceId: 'free-device',
+      needsRecoveryConfirmation: false,
+      encryptionState: 'not-required',
+      plan: 'free'
+    })
+    const { result } = renderHook(() => useAuth(), { wrapper })
+    await waitFor(() => expect(result.current.state.status).toBe('authenticated'))
+    expect(result.current.state.encryptionState).toBe('not-required')
+    expect(result.current.state.encryptionPromptOpen).toBe(false)
+
+    // Upgrade on web -> BillingStatusChangedEvent fires -> account info reports setup-needed
+    serviceMocks.authService.getAccountInfo.mockResolvedValue({
+      signedIn: true,
+      email: 'kaan@example.com',
+      deviceId: 'free-device',
+      needsRecoveryConfirmation: false,
+      encryptionState: 'setup-needed',
+      plan: 'pro'
+    })
+    await act(async () => {
+      billingStatusCallback?.({ plan: 'pro', status: 'active' })
+      await Promise.resolve()
+    })
+
+    await waitFor(() => expect(result.current.state.encryptionState).toBe('setup-needed'))
+    expect(result.current.state.billingPlan).toBe('pro')
+    expect(result.current.state.encryptionPromptOpen).toBe(true)
+
+    // Dismissing for this session cancels in-memory setup and suppresses re-open on focus refresh
+    act(() => {
+      result.current.dismissEncryptionPrompt()
+    })
+    expect(serviceMocks.authService.cancelEncryptionSetup).toHaveBeenCalledTimes(1)
+    expect(result.current.state.encryptionPromptOpen).toBe(false)
+    expect(result.current.state.encryptionPromptDismissedForSession).toBe(true)
+
+    await act(async () => {
+      billingStatusCallback?.({ plan: 'pro', status: 'active' })
+      await Promise.resolve()
+    })
+    expect(result.current.state.encryptionPromptOpen).toBe(false)
+
+    // Explicit reopen works, and 409 conflict flips into unlock-needed
+    act(() => {
+      result.current.openEncryptionPrompt()
+    })
+    expect(result.current.state.encryptionPromptOpen).toBe(true)
+
+    act(() => {
+      result.current.markEncryptionUnlockNeeded()
+    })
+    expect(result.current.state.encryptionState).toBe('unlock-needed')
+    expect(result.current.state.encryptionPromptOpen).toBe(true)
+
+    act(() => {
+      result.current.markEncryptionReady('ready-device')
+    })
+    expect(result.current.state.encryptionState).toBe('ready')
+    expect(result.current.state.deviceId).toBe('ready-device')
+    expect(result.current.state.encryptionPromptOpen).toBe(false)
+  })
+
+  it('opens the encryption prompt automatically on cold launch when setup or unlock is needed', async () => {
+    serviceMocks.authService.getAccountInfo.mockResolvedValueOnce({
+      signedIn: true,
+      email: 'kaan@example.com',
+      deviceId: 'paid-device',
+      needsRecoveryConfirmation: false,
+      encryptionState: 'setup-needed',
+      plan: 'plus'
+    })
+    const { result } = renderHook(() => useAuth(), { wrapper })
+    await waitFor(() => expect(result.current.state.status).toBe('authenticated'))
+    expect(result.current.state.encryptionState).toBe('setup-needed')
+    expect(result.current.state.billingPlan).toBe('plus')
+    expect(result.current.state.encryptionPromptOpen).toBe(true)
   })
 
   it('signs out and shows the keychain entries a sign-out could not remove', async () => {
@@ -456,7 +607,8 @@ describe('AuthProvider', () => {
     expect(otpResult).toEqual({
       deviceId: 'current-device',
       needsRecoverySetup: false,
-      needsRecoveryInput: false
+      needsRecoveryInput: false,
+      encryptionState: 'ready'
     })
     expect(result.current.state.status).toBe('authenticated')
     expect(result.current.state.deviceId).toBe('current-device')
@@ -512,7 +664,10 @@ describe('AuthProvider', () => {
     })
 
     await waitFor(() => expect(result.current.state.deviceId).toBe('oauth-device'))
-    expect(result.current.state.wizardStep).toBe('recovery-display')
+    expect(result.current.state.status).toBe('authenticated')
+    expect(result.current.state.encryptionState).toBe('not-required')
+    expect(result.current.state.encryptionPromptOpen).toBe(false)
+    expect(result.current.state.wizardStep).toBe('idle')
 
     act(() => {
       result.current.setWizardError('Wizard failed')
@@ -522,6 +677,33 @@ describe('AuthProvider', () => {
 
     expect(result.current.state.wizardStep).toBe('sign-in')
     expect(result.current.state.status).toBe('unauthenticated')
+  })
+
+  it('routes Google OAuth paid-unconfigured sign-in into the deferred encryption prompt', async () => {
+    serviceMocks.authService.setupFirstDevice.mockResolvedValueOnce({
+      success: true,
+      deviceId: 'oauth-paid-device',
+      needsRecoverySetup: true,
+      needsRecoveryInput: false,
+      isPaid: true,
+      encryptionState: 'setup-needed'
+    })
+    const { result } = renderHook(() => useAuth(), { wrapper })
+    await waitFor(() => expect(result.current.state.status).toBe('unauthenticated'))
+
+    await act(async () => {
+      await result.current.initOAuth()
+    })
+    await act(async () => {
+      oauthCallback?.({ code: 'oauth-code', state: 'oauth-state' })
+      await Promise.resolve()
+    })
+
+    await waitFor(() => expect(result.current.state.status).toBe('authenticated'))
+    expect(result.current.state.deviceId).toBe('oauth-paid-device')
+    expect(result.current.state.encryptionState).toBe('setup-needed')
+    expect(result.current.state.encryptionPromptOpen).toBe(true)
+    expect(result.current.state.wizardStep).toBe('idle')
   })
 
   it('surfaces a failed OAuth init instead of spinning forever', async () => {
@@ -602,36 +784,18 @@ describe('AuthProvider', () => {
     })
     await expect(async () => result.current.verifyOtp('bad')).rejects.toThrow('bad code')
 
-    serviceMocks.authService.verifyOtp.mockResolvedValueOnce({ success: true, needsSetup: true })
-    serviceMocks.authService.setupNewAccount.mockResolvedValueOnce({
-      success: false,
-      error: 'setup account failed'
-    })
-    await expect(async () => result.current.verifyOtp('123456')).rejects.toThrow(
-      'setup account failed'
-    )
-
-    // Another device set the account up first: its phrase links this one.
-    serviceMocks.authService.verifyOtp.mockResolvedValueOnce({ success: true, needsSetup: true })
-    serviceMocks.authService.setupNewAccount.mockResolvedValueOnce({
-      success: false,
-      error: 'set up elsewhere',
-      errorCode: 'account-setup-conflict'
+    serviceMocks.authService.verifyOtp.mockResolvedValueOnce({
+      success: true,
+      needsSetup: false,
+      needsRecoveryInput: true,
+      encryptionState: 'unlock-needed'
     })
     await act(async () => {
       expect(await result.current.verifyOtp('123456')).toEqual({
         deviceId: '',
         needsRecoverySetup: true,
-        needsRecoveryInput: true
-      })
-    })
-
-    serviceMocks.authService.verifyOtp.mockResolvedValueOnce({ success: true, needsSetup: false })
-    await act(async () => {
-      expect(await result.current.verifyOtp('123456')).toEqual({
-        deviceId: '',
-        needsRecoverySetup: true,
-        needsRecoveryInput: true
+        needsRecoveryInput: true,
+        encryptionState: 'unlock-needed'
       })
     })
 

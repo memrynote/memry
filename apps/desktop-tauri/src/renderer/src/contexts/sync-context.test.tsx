@@ -30,12 +30,22 @@ const toastMock = vi.hoisted(() => ({
 }))
 
 const logoutMock = vi.hoisted(() => vi.fn().mockResolvedValue(undefined))
+const openEncryptionPromptMock = vi.hoisted(() => vi.fn())
 
 vi.mock('./auth-context', () => ({
   useAuth: vi.fn().mockReturnValue({
-    state: { status: 'authenticated' },
-    logout: logoutMock
+    state: {
+      status: 'authenticated',
+      encryptionState: 'ready',
+      encryptionPromptOpen: false
+    },
+    logout: logoutMock,
+    openEncryptionPrompt: openEncryptionPromptMock
   })
+}))
+
+vi.mock('@/components/sync/encryption-setup-modal', () => ({
+  EncryptionSetupModal: () => <div data-testid="encryption-setup-modal-stub" />
 }))
 
 vi.mock('@/components/sync/device-revoked-dialog', () => ({
@@ -206,9 +216,15 @@ beforeEach(async () => {
   certificatePinFailedListeners = []
   vaultStatusListeners = []
   logoutMock.mockClear()
+  openEncryptionPromptMock.mockClear()
   vi.mocked(useAuth).mockReturnValue({
-    state: { status: 'authenticated' },
-    logout: logoutMock
+    state: {
+      status: 'authenticated',
+      encryptionState: 'ready',
+      encryptionPromptOpen: false
+    },
+    logout: logoutMock,
+    openEncryptionPrompt: openEncryptionPromptMock
   } as never)
 
   const api = (window as unknown as { api: Record<string, unknown> }).api
@@ -222,6 +238,10 @@ beforeEach(async () => {
 
 import { useAuth } from './auth-context'
 import { onOpenSettingsRequested } from '@/lib/settings-navigation'
+import {
+  finishFirstRunWizard,
+  startFirstRunWizard
+} from '@/components/onboarding-wizard/first-run-store'
 import { useHomeSeedGate } from '@/hooks/use-home-seed-gate'
 import {
   SyncProvider,
@@ -410,6 +430,49 @@ describe('SyncProvider', () => {
 
       expect(toastMock.error).not.toHaveBeenCalled()
       expect(toastMock.info).not.toHaveBeenCalled()
+    })
+
+    it('#then redirects triggerSync to openEncryptionPrompt when encryption setup or unlock is needed', async () => {
+      vi.mocked(useAuth).mockReturnValue({
+        state: {
+          status: 'authenticated',
+          encryptionState: 'setup-needed',
+          encryptionPromptOpen: false
+        },
+        logout: logoutMock,
+        openEncryptionPrompt: openEncryptionPromptMock
+      } as never)
+      const { result } = renderHook(() => useSync(), { wrapper })
+      await vi.waitFor(() => expect(result.current.state.status).toBe('idle'))
+
+      await act(async () => {
+        await result.current.triggerSync()
+      })
+
+      expect(openEncryptionPromptMock).toHaveBeenCalledTimes(1)
+      expect(mockSyncOps.triggerSync).not.toHaveBeenCalled()
+    })
+
+    it('#then mounts EncryptionSetupModal when prompt is open and suppresses it during first-run onboarding', async () => {
+      vi.mocked(useAuth).mockReturnValue({
+        state: {
+          status: 'authenticated',
+          encryptionState: 'setup-needed',
+          encryptionPromptOpen: true
+        },
+        logout: logoutMock,
+        openEncryptionPrompt: openEncryptionPromptMock
+      } as never)
+      const { rerender } = renderHook(() => useSync(), { wrapper })
+      expect(screen.getByTestId('encryption-setup-modal-stub')).toBeInTheDocument()
+
+      act(() => startFirstRunWizard())
+      rerender()
+      expect(screen.queryByTestId('encryption-setup-modal-stub')).not.toBeInTheDocument()
+
+      act(() => finishFirstRunWizard())
+      rerender()
+      expect(screen.getByTestId('encryption-setup-modal-stub')).toBeInTheDocument()
     })
   })
 

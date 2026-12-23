@@ -49,6 +49,22 @@ describe('onboarding wizard steps', () => {
         'plan',
         'ready'
       ]
+    },
+    {
+      name: 'sync with needsRecovery inserts the recovery step before ready',
+      patch: { storage: 'sync' as const, needsRecovery: true },
+      steps: [
+        'welcome',
+        'theme',
+        'modules',
+        'import',
+        'agent',
+        'storage',
+        'account',
+        'plan',
+        'recovery',
+        'ready'
+      ]
     }
   ])('$name', ({ patch, steps }) => {
     expect(walk(run([{ type: 'update', patch }]))).toEqual(steps)

@@ -14,6 +14,7 @@ import {
 import { ImportStep } from './steps/import-step'
 import { PlanStep } from './steps/plan-step'
 import { ReadyStep } from './steps/ready-step'
+import { RecoveryStep } from './steps/recovery-step'
 import { VaultStep } from './steps/vault-step'
 import {
   initialDraft,
@@ -39,7 +40,7 @@ const STAGE_FOCUS: Record<ModuleKey, StageFocus> = {
 }
 
 /** Steps whose own forms own the keyboard; Enter and Esc stay with them. */
-const SELF_KEYED: ReadonlySet<StepId> = new Set(['account', 'ready', 'vault'])
+const SELF_KEYED: ReadonlySet<StepId> = new Set(['account', 'recovery', 'ready', 'vault'])
 
 /** Steps whose Continue hint is a button that moves on, like their Enter key. */
 const HINT_CONTINUES: ReadonlySet<StepId> = new Set([
@@ -201,6 +202,7 @@ export function OnboardingWizard(): React.JSX.Element {
         {state.step === 'storage' && <StorageStep {...props} />}
         {state.step === 'account' && <AccountStep {...props} />}
         {state.step === 'plan' && <PlanStep {...props} />}
+        {state.step === 'recovery' && <RecoveryStep {...props} />}
         {state.step === 'ready' && <ReadyStep {...props} />}
         {state.step === 'vault' && <VaultStep {...props} />}
       </div>

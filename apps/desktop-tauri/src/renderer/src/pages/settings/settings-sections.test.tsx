@@ -62,8 +62,14 @@ vi.mock('../../../../generated/bindings', async (importOriginal) => {
 const mocks = vi.hoisted(() => ({
   pickerOpenChange: null as null | ((open: boolean) => void),
   pickerValueChange: null as null | ((value: string) => void),
-  authState: { status: 'authenticated', email: 'kaan@example.com' } as Record<string, unknown>,
+  authState: {
+    status: 'authenticated',
+    email: 'kaan@example.com',
+    encryptionState: 'ready'
+  } as Record<string, unknown>,
   logout: vi.fn(),
+  openEncryptionPrompt: vi.fn(),
+  refreshAccountEncryptionState: vi.fn().mockResolvedValue(null),
   syncContext: { triggerSync: vi.fn() },
   syncStatus: {
     status: 'idle',
@@ -330,7 +336,9 @@ vi.mock('@/components/ui/alert-dialog', () => ({
 vi.mock('@/contexts/auth-context', () => ({
   useAuth: () => ({
     state: mocks.authState,
-    logout: mocks.logout
+    logout: mocks.logout,
+    openEncryptionPrompt: mocks.openEncryptionPrompt,
+    refreshAccountEncryptionState: mocks.refreshAccountEncryptionState
   })
 }))
 
@@ -587,7 +595,12 @@ describe('settings section coverage', () => {
     installWindowApi()
     installTerminalCommands()
     installBillingCommands()
-    mocks.authState = { status: 'authenticated', email: 'kaan@example.com' }
+    mocks.authState = {
+      status: 'authenticated',
+      email: 'kaan@example.com',
+      encryptionState: 'ready'
+    }
+    mocks.refreshAccountEncryptionState.mockReset().mockResolvedValue(null)
     mocks.syncStatus.status = 'idle'
     mocks.syncContext.triggerSync.mockResolvedValue(undefined)
     mocks.generalSettings.isLoading = false
@@ -622,7 +635,11 @@ describe('settings section coverage', () => {
     expect(screen.getByText('account.community.prompt')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'account.community.star' })).toBeInTheDocument()
 
-    mocks.authState = { status: 'authenticated', email: 'kaan@example.com' }
+    mocks.authState = {
+      status: 'authenticated',
+      email: 'kaan@example.com',
+      encryptionState: 'not-required'
+    }
     rerender(<AccountSettings />)
     expect(await screen.findByText('kaan@example.com')).toBeInTheDocument()
     expect((await screen.findAllByText('account.billing.plans.free')).length).toBeGreaterThan(0)
@@ -648,21 +665,29 @@ describe('settings section coverage', () => {
 
     expect(screen.getByTestId('account-stats-strip')).toHaveTextContent('account.v2.stats.plan')
 
-    // Free plan: Link new device explains the plan instead of showing a code.
-    fireEvent.click(screen.getByRole('button', { name: 'devices.linkNew' }))
-    expect(screen.getByText('devices.linkNeedsPlan.title')).toBeInTheDocument()
-    expect(screen.queryByText('qr linking')).not.toBeInTheDocument()
+    // Free plan has no encryption key yet, so Link new device is hidden until encryption is ready.
+    expect(screen.queryByRole('button', { name: 'devices.linkNew' })).not.toBeInTheDocument()
   })
 
   it('closes the issuer QR when switching accounts and never reopens it after sign-in', async () => {
     billing.accountGetBillingStatus.mockResolvedValue(PRO_MONTHLY)
-    mocks.authState = { status: 'authenticated', email: 'first@example.test', deviceId: 'first' }
+    mocks.authState = {
+      status: 'authenticated',
+      email: 'first@example.test',
+      deviceId: 'first',
+      encryptionState: 'ready'
+    }
     const { rerender } = render(<AccountSettings />)
     await screen.findAllByText('account.billing.plans.pro')
     fireEvent.click(screen.getByRole('button', { name: 'devices.linkNew' }))
     expect(screen.getByText('qr linking')).toBeInTheDocument()
 
-    mocks.authState = { status: 'authenticated', email: 'second@example.test', deviceId: 'second' }
+    mocks.authState = {
+      status: 'authenticated',
+      email: 'second@example.test',
+      deviceId: 'second',
+      encryptionState: 'ready'
+    }
     rerender(<AccountSettings />)
     expect(screen.queryByText('qr linking')).not.toBeInTheDocument()
 
@@ -670,9 +695,61 @@ describe('settings section coverage', () => {
     expect(screen.getByText('qr linking')).toBeInTheDocument()
     mocks.authState = { status: 'unauthenticated' }
     rerender(<AccountSettings />)
-    mocks.authState = { status: 'authenticated', email: 'second@example.test', deviceId: 'second' }
+    mocks.authState = {
+      status: 'authenticated',
+      email: 'second@example.test',
+      deviceId: 'second',
+      encryptionState: 'ready'
+    }
     rerender(<AccountSettings />)
     expect(screen.queryByText('qr linking')).not.toBeInTheDocument()
+  })
+
+  it('shows EncryptionSetupCard and hides device linking while recovery key setup or unlock is needed', async () => {
+    billing.accountGetBillingStatus.mockResolvedValue(PRO_MONTHLY)
+    mocks.authState = {
+      status: 'authenticated',
+      email: 'kaan@example.com',
+      encryptionState: 'setup-needed'
+    }
+    const { rerender } = render(<AccountSettings />)
+    await screen.findAllByText('account.billing.plans.pro')
+
+    expect(screen.getByTestId('encryption-setup-card')).toBeInTheDocument()
+    expect(screen.getByText('encryptionSetup.card.setupTitle')).toBeInTheDocument()
+    expect(screen.queryByRole('switch')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'devices.linkNew' })).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByTestId('encryption-setup-card-action'))
+    expect(mocks.openEncryptionPrompt).toHaveBeenCalledTimes(1)
+
+    mocks.authState = {
+      status: 'authenticated',
+      email: 'kaan@example.com',
+      encryptionState: 'unlock-needed'
+    }
+    rerender(<AccountSettings />)
+    expect(screen.getByText('encryptionSetup.card.unlockTitle')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'devices.linkNew' })).not.toBeInTheDocument()
+  })
+
+  it('opens the encryption prompt instead of triggering sync when refreshing billing reveals setup-needed', async () => {
+    mocks.authState = {
+      status: 'authenticated',
+      email: 'kaan@example.com',
+      encryptionState: 'not-required'
+    }
+    billing.accountRefreshBillingStatus.mockResolvedValueOnce({
+      ...PRO_MONTHLY,
+      encryptionKeyState: 'unconfigured'
+    })
+    mocks.refreshAccountEncryptionState.mockResolvedValueOnce('setup-needed')
+    render(<AccountSettings />)
+    await screen.findAllByText('account.billing.plans.free')
+
+    fireEvent.click(screen.getByText('account.billing.actions.refresh'))
+    await waitFor(() => expect(mocks.openEncryptionPrompt).toHaveBeenCalledTimes(1))
+    expect(mocks.syncContext.triggerSync).not.toHaveBeenCalled()
   })
 
   it('starts checkout, refreshes billing, and opens Paddle portal from account settings', async () => {

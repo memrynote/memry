@@ -5,16 +5,19 @@ import {
   ArrowUpFromLine,
   CloudSavingDone,
   Loader2,
+  Lock,
   Pause,
   CloudOff,
   AlertCircle,
   Cloud,
   type AppIcon
 } from '@/lib/icons'
+import { useAuthOptional } from '@/contexts/auth-context'
 import { useSync } from '@/contexts/sync-context'
 import { notesService } from '@/services/notes-service'
 import { useNowMinute } from '@/hooks/use-now-minute'
 import { useT } from '@memry/i18n/renderer'
+import type { EncryptionState } from '@memry/contracts/ipc-auth'
 import type { SyncControlSurface } from '@memry/contracts/ipc-sync-ops'
 
 type SyncStatusType = 'idle' | 'syncing' | 'paused' | 'error' | 'offline' | 'local_only' | 'unknown'
@@ -47,6 +50,7 @@ interface SyncStatusResult extends SyncStatusDisplay {
   hasIssues: boolean
   /** See `isSyncStalled`. */
   stalled: boolean
+  encryptionState: EncryptionState
   triggerSync: () => Promise<void>
   pause: (surface: SyncControlSurface) => Promise<void>
   resume: (surface: SyncControlSurface) => Promise<void>
@@ -125,7 +129,12 @@ function isSyncStalled(
 
 export function useSyncStatus(): SyncStatusResult {
   const { t } = useT('settings')
+  const auth = useAuthOptional()
   const { state, triggerSync, pause, resume, clearError } = useSync()
+  const encryptionState: EncryptionState =
+    auth?.state.status === 'authenticated'
+      ? (auth.state.encryptionState ?? 'not-required')
+      : 'not-required'
   const {
     status,
     lastSyncAt,
@@ -150,6 +159,24 @@ export function useSyncStatus(): SyncStatusResult {
   const localOnlyCount = localOnlyData?.count ?? 0
 
   const display = useMemo((): SyncStatusDisplay => {
+    if (encryptionState === 'setup-needed') {
+      return {
+        label: t('account.sync.statuses.setupRequired'),
+        dotColor: 'bg-amber-500',
+        IconComponent: Lock,
+        isAnimating: false
+      }
+    }
+
+    if (encryptionState === 'unlock-needed') {
+      return {
+        label: t('account.sync.statuses.unlockRequired'),
+        dotColor: 'bg-amber-500',
+        IconComponent: Lock,
+        isAnimating: false
+      }
+    }
+
     if (status === 'syncing') {
       const { pushCount, pullCount } = syncActivity
       const hasActivity = pushCount > 0 || pullCount > 0
@@ -194,7 +221,7 @@ export function useSyncStatus(): SyncStatusResult {
       ...nextDisplay,
       label: t(nextDisplay.labelKey)
     }
-  }, [status, pendingCount, syncActivity, deviceKeysMissing, t])
+  }, [encryptionState, status, pendingCount, syncActivity, deviceKeysMissing, t])
 
   const lastSyncLabel = useMemo(
     () =>
@@ -221,6 +248,7 @@ export function useSyncStatus(): SyncStatusResult {
     lastSyncLabel,
     hasIssues,
     stalled,
+    encryptionState,
     triggerSync,
     pause,
     resume,

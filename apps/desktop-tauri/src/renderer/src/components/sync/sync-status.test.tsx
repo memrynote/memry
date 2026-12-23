@@ -14,7 +14,17 @@ const sync = vi.hoisted(() => ({
 }))
 
 const status = vi.hoisted(() => ({ overrides: {} as Record<string, unknown> }))
-const auth = vi.hoisted(() => ({ resetAuthState: vi.fn() }))
+const auth = vi.hoisted(() => {
+  const state: { status: string; encryptionState: string } = {
+    status: 'authenticated',
+    encryptionState: 'ready'
+  }
+  return {
+    state,
+    resetAuthState: vi.fn(),
+    openEncryptionPrompt: vi.fn()
+  }
+})
 const repairDeviceKeys = vi.hoisted(() => vi.fn())
 
 vi.mock('sonner', () => ({ toast: { info: vi.fn(), error: vi.fn() } }))
@@ -56,6 +66,7 @@ vi.mock('@/hooks/use-sync-status', () => ({
     resume: vi.fn(),
     clearError: vi.fn(),
     deviceKeysMissing: false,
+    encryptionState: 'ready',
     ...status.overrides
   })
 }))
@@ -74,6 +85,7 @@ async function openPopover(
 describe('SyncStatus vault binding', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    auth.state.encryptionState = 'ready'
     status.overrides = {}
   })
 
@@ -201,5 +213,62 @@ describe('SyncStatus with device keys missing', () => {
 
     expect(auth.resetAuthState).toHaveBeenCalled()
     expect(onOpenSettings).toHaveBeenCalled()
+  })
+
+  it('opens the encryption setup prompt when repair reports encryption-setup-required', async () => {
+    repairDeviceKeys.mockResolvedValue({
+      status: 'sync-not-started',
+      reason: 'encryption-setup-required'
+    })
+    const user = await openPopover()
+
+    await user.click(
+      screen.getByRole('button', { name: 'phaseF.componentsSyncSyncStatus.repairDeviceKeys' })
+    )
+
+    expect(auth.openEncryptionPrompt).toHaveBeenCalledTimes(1)
+    expect(toast.info).toHaveBeenCalledWith(
+      'phaseF.componentsSyncSyncStatus.syncNotStarted.encryption-setup-required',
+      expect.anything()
+    )
+  })
+})
+
+describe('SyncStatus encryption setup states', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    sync.vaultBinding = { status: 'bound' }
+    status.overrides = {
+      status: 'local_only',
+      label: 'account.sync.statuses.setupRequired',
+      dotColor: 'bg-amber-500'
+    }
+  })
+
+  it('renders warning badge and EncryptionSetupPanel for setup-needed and opens the setup modal', async () => {
+    auth.state.encryptionState = 'setup-needed'
+    const user = await openPopover()
+
+    expect(screen.getByTestId('dock-badge')).toHaveAttribute('data-tone', 'warning')
+    expect(screen.getByTestId('sync-popover-encryption-setup')).toBeInTheDocument()
+    expect(screen.getByText('encryptionSetup.popover.setupDescription')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'encryptionSetup.popover.setupAction' }))
+    expect(auth.openEncryptionPrompt).toHaveBeenCalledTimes(1)
+  })
+
+  it('renders unlock copy and opens the setup modal for unlock-needed', async () => {
+    auth.state.encryptionState = 'unlock-needed'
+    status.overrides = {
+      status: 'local_only',
+      label: 'account.sync.statuses.unlockRequired',
+      dotColor: 'bg-amber-500'
+    }
+    const user = await openPopover()
+
+    expect(screen.getByTestId('dock-badge')).toHaveAttribute('data-tone', 'warning')
+    expect(screen.getByText('encryptionSetup.popover.unlockDescription')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'encryptionSetup.popover.unlockAction' }))
+    expect(auth.openEncryptionPrompt).toHaveBeenCalledTimes(1)
   })
 })

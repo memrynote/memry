@@ -50,6 +50,8 @@ export interface WizardDraft {
   plan: PlanChoice
   /** The plan the account pays for, once checkout went through. */
   paidPlan: PlanId | null
+  /** Paid account whose recovery key has not been created yet; inserts the recovery step. */
+  needsRecovery: boolean
   folder: FolderChoice | null
   telemetry: boolean
 }
@@ -63,6 +65,7 @@ export type StepId =
   | 'storage'
   | 'account'
   | 'plan'
+  | 'recovery'
   | 'ready'
   | 'vault'
 
@@ -94,6 +97,7 @@ export function initialDraft(telemetry: boolean): WizardDraft {
     storage: 'local',
     plan: { plan: 'pro', cadence: 'annual' },
     paidPlan: null,
+    needsRecovery: false,
     folder: null,
     telemetry
   }
@@ -108,7 +112,10 @@ export function stepsFor(path: WizardPath, draft: WizardDraft): StepId[] {
   const steps: StepId[] = ['welcome', 'theme', 'modules', 'import']
   if (draft.aiEnabled) steps.push('agent')
   steps.push('storage')
-  if (draft.storage === 'sync') steps.push('account', 'plan')
+  if (draft.storage === 'sync') {
+    steps.push('account', 'plan')
+    if (draft.needsRecovery) steps.push('recovery')
+  }
   steps.push('ready')
   return steps
 }

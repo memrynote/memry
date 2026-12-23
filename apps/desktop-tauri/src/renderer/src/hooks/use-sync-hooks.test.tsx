@@ -6,30 +6,41 @@ import { useSyncHistory } from './use-sync-history'
 import { useSyncStatus } from './use-sync-status'
 import { notesService } from '@/services/notes-service'
 
-const mocks = vi.hoisted(() => ({
-  syncState: {
-    status: 'idle',
-    lastSyncAt: null as number | null,
-    pendingCount: 0,
-    error: null as string | null,
-    sessionExpired: false,
-    clockSkewDetected: false,
-    initialSyncProgress: null as null | { current: number; total: number },
-    syncActivity: { pushCount: 0, pullCount: 0 }
-  },
-  triggerSync: vi.fn(),
-  pause: vi.fn(),
-  resume: vi.fn(),
-  clearError: vi.fn(),
-  getLocalOnlyCount: vi.fn(),
-  getHistory: vi.fn()
-}))
+const mocks = vi.hoisted(() => {
+  const authState: { status: string; encryptionState: string } = {
+    status: 'authenticated',
+    encryptionState: 'ready'
+  }
+  return {
+    authState,
+    syncState: {
+      status: 'idle',
+      lastSyncAt: null as number | null,
+      pendingCount: 0,
+      error: null as string | null,
+      sessionExpired: false,
+      clockSkewDetected: false,
+      initialSyncProgress: null as null | { current: number; total: number },
+      syncActivity: { pushCount: 0, pullCount: 0 }
+    },
+    triggerSync: vi.fn(),
+    pause: vi.fn(),
+    resume: vi.fn(),
+    clearError: vi.fn(),
+    getLocalOnlyCount: vi.fn(),
+    getHistory: vi.fn()
+  }
+})
 
 vi.mock('@memry/i18n/renderer', () => ({
   useT: () => ({
     t: (key: string, values?: Record<string, unknown>) =>
       `${key}${values ? JSON.stringify(values) : ''}`
   })
+}))
+
+vi.mock('@/contexts/auth-context', () => ({
+  useAuthOptional: () => ({ state: mocks.authState })
 }))
 
 vi.mock('@/contexts/sync-context', () => ({
@@ -74,6 +85,8 @@ const wrapper = ({ children }: { children: React.ReactNode }) => {
 describe('sync hooks', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    mocks.authState.status = 'authenticated'
+    mocks.authState.encryptionState = 'ready'
     Object.assign(mocks.syncState, {
       status: 'idle',
       lastSyncAt: null,
@@ -120,6 +133,17 @@ describe('sync hooks', () => {
     expect(result.current.label).toBe('account.sync.statuses.localOnly')
     expect(result.current.dotColor).toBe('bg-gray-400')
 
+    mocks.authState.encryptionState = 'setup-needed'
+    rerender()
+    expect(result.current.label).toBe('account.sync.statuses.setupRequired')
+    expect(result.current.dotColor).toBe('bg-amber-500')
+
+    mocks.authState.encryptionState = 'unlock-needed'
+    rerender()
+    expect(result.current.label).toBe('account.sync.statuses.unlockRequired')
+    expect(result.current.dotColor).toBe('bg-amber-500')
+
+    mocks.authState.encryptionState = 'ready'
     mocks.syncState.status = 'unknown-status'
     mocks.syncState.error = 'sync failed'
     rerender()

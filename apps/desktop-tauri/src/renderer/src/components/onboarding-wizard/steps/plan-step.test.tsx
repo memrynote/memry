@@ -44,14 +44,37 @@ describe('plan step', () => {
     account.accountRefreshBillingStatus.mockResolvedValue({
       plan: 'pro',
       status: 'active',
-      expiresAt: null
+      expiresAt: null,
+      encryptionKeyState: 'configured'
     })
     await act(async () => {
       await vi.advanceTimersByTimeAsync(5000)
     })
 
     await waitFor(() =>
-      expect(dispatch).toHaveBeenCalledWith({ type: 'update', patch: { paidPlan: 'pro' } })
+      expect(dispatch).toHaveBeenCalledWith({
+        type: 'update',
+        patch: { paidPlan: 'pro', needsRecovery: false }
+      })
+    )
+    expect(dispatch).toHaveBeenCalledWith({ type: 'next' })
+  })
+
+  it('routes to recovery when an active paid plan has an unconfigured encryption key', async () => {
+    account.accountRefreshBillingStatus.mockResolvedValue({
+      plan: 'pro',
+      status: 'active',
+      expiresAt: null,
+      encryptionKeyState: 'unconfigured'
+    })
+    const dispatch = vi.fn()
+    render(<PlanStep state={state} dispatch={dispatch} />)
+
+    await waitFor(() =>
+      expect(dispatch).toHaveBeenCalledWith({
+        type: 'update',
+        patch: { paidPlan: 'pro', needsRecovery: true }
+      })
     )
     expect(dispatch).toHaveBeenCalledWith({ type: 'next' })
   })
@@ -62,13 +85,17 @@ describe('plan step', () => {
     account.accountRefreshBillingStatus.mockResolvedValue({
       plan: 'plus',
       status: 'active',
-      expiresAt: renewsAt
+      expiresAt: renewsAt,
+      encryptionKeyState: 'configured'
     })
     const dispatch = vi.fn()
     render(<PlanStep state={state} dispatch={dispatch} />)
 
     await waitFor(() =>
-      expect(dispatch).toHaveBeenCalledWith({ type: 'update', patch: { paidPlan: 'plus' } })
+      expect(dispatch).toHaveBeenCalledWith({
+        type: 'update',
+        patch: { paidPlan: 'plus', needsRecovery: false }
+      })
     )
   })
 
@@ -94,7 +121,10 @@ describe('plan step', () => {
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: /plan\.notNow/ }))
     })
-    expect(dispatch).toHaveBeenCalledWith({ type: 'update', patch: { paidPlan: null } })
+    expect(dispatch).toHaveBeenCalledWith({
+      type: 'update',
+      patch: { paidPlan: null, needsRecovery: false }
+    })
     expect(account.accountStartCheckout).not.toHaveBeenCalled()
   })
 })

@@ -6,6 +6,7 @@ import { Loader2, Lock } from '@/lib/icons'
 import { createLogger } from '@/lib/logger'
 import { hasActivePaidSync } from '@/lib/paid-sync'
 import { cn } from '@/lib/utils'
+import { authService } from '@/services/auth-service'
 import { commands, type BillingStatusResult } from '../../../../../generated/bindings'
 import type { PlanCadence, PlanId } from '../wizard-model'
 import {
@@ -45,8 +46,8 @@ export function PlanStep({ state, dispatch }: StepProps): React.JSX.Element {
   const [error, setError] = useState<string | null>(null)
   const { plan, cadence } = state.draft.plan
 
-  const finish = (paidPlan: PlanId | null): void => {
-    dispatch({ type: 'update', patch: { paidPlan } })
+  const finish = (paidPlan: PlanId | null, needsRecovery = false): void => {
+    dispatch({ type: 'update', patch: { paidPlan, needsRecovery } })
     dispatch({ type: 'next' })
   }
 
@@ -55,8 +56,23 @@ export function PlanStep({ state, dispatch }: StepProps): React.JSX.Element {
     let cancelled = false
     const check = async (): Promise<void> => {
       try {
-        const paid = paidPlanOf(await commands.accountRefreshBillingStatus(null))
-        if (!cancelled && paid) finish(paid)
+        const result = await commands.accountRefreshBillingStatus(null)
+        const paid = paidPlanOf(result)
+        if (cancelled || !paid) return
+        let needsRecovery = false
+        if ('plan' in result) {
+          if (result.encryptionKeyState === 'unconfigured') {
+            needsRecovery = true
+          } else if (result.encryptionKeyState == null) {
+            try {
+              const info = await authService.getAccountInfo()
+              needsRecovery = info.encryptionState === 'setup-needed'
+            } catch {
+              needsRecovery = false
+            }
+          }
+        }
+        if (!cancelled) finish(paid, needsRecovery)
       } catch (err) {
         log.warn('Checking billing status failed', err)
       }

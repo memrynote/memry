@@ -1569,6 +1569,14 @@
       "checkoutFailed": "Ödeme açılamadı. Bağlantınızı kontrol edip yeniden deneyin.",
       "price": "${amount}"
     },
+    "recovery": {
+      "preparing": "Kurtarma anahtarınız hazırlanıyor…",
+      "beginFailed": "Kurtarma anahtarınız hazırlanamadı. Yeniden deneyin.",
+      "retry": "Yeniden dene",
+      "notNow": "Şimdi değil, sonra ayarla",
+      "conflictNotice": "Başka bir cihaz bu hesap için kurtarma anahtarını zaten oluşturdu. {device} üzerinde eşitlemenin kilidini açmak için 24 kelimelik kurtarma ifadenizi girin.",
+      "completeFailed": "Kurtarma anahtarı kurulumu tamamlanamadı. Kelimeleriniz değişmedi — yeniden deneyin."
+    },
     "ready": {
       "title": "Alanınız hazır",
       "body": "MemryNote açılmadan önce son bir bakış.",
@@ -1751,5 +1759,11 @@
     "copy": "Bağlantıyı kopyala",
     "copied": "Bağlantı kopyalandı.",
     "copyFailed": "Bağlantı kopyalanamadı. Yukarıdaki alandan seçip kopyalayın."
+  },
+  "encryptionSetup": {
+    "sidebar": {
+      "setupNeeded": "Kurtarma anahtarını ayarla",
+      "unlockNeeded": "Şifreli eşitlemeyi aç"
+    }
   }
 }

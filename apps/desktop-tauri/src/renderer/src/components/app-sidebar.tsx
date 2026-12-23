@@ -32,6 +32,7 @@ import { SidebarPanelHeader } from '@/components/sidebar/sidebar-panel-header'
 import { SidebarSection } from '@/components/sidebar-section'
 import { NotesTree, type NotesTreeActions } from '@/components/notes-tree'
 import { SidebarTagList } from '@/components/sidebar/sidebar-tag-list'
+import { SidebarEncryptionSetupRow } from '@/components/sidebar/sidebar-encryption-setup-row'
 import { SidebarUpdateRow } from '@/components/sidebar/sidebar-update-row'
 import { SidebarFeedbackButton } from '@/components/sidebar/sidebar-feedback-button'
 import { SidebarSettingsButton } from '@/components/sidebar/sidebar-settings-button'
@@ -794,6 +795,7 @@ function AppSidebarInner({ currentPage: _currentPage, viewCounts, ...props }: Ap
         </SidebarContent>
         <SidebarFooter className={cn('gap-2 p-2', isSettingsOpen && 'hidden')}>
           <GithubStarCard />
+          <SidebarEncryptionSetupRow />
           <SidebarUpdateRow />
           <SidebarVaultDots pages={vaultPages} />
         </SidebarFooter>
