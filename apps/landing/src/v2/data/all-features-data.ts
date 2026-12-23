@@ -1,0 +1,673 @@
+export type FeaturePillarId =
+  | 'notes'
+  | 'inbox'
+  | 'tasks'
+  | 'journal'
+  | 'calendar'
+  | 'canvas'
+  | 'agent'
+  | 'privacy'
+  | 'workspace'
+  | 'ios'
+
+export type FeatureBadgeTone = 'sage' | 'peach' | 'sky' | 'lilac' | 'rose' | 'mint' | 'stone'
+
+export type FeaturePillarSpec = {
+  readonly id: FeaturePillarId
+  readonly label: string
+  readonly tone: FeatureBadgeTone
+}
+
+export type AllFeatureItem = {
+  readonly id: string
+  readonly title: string
+  readonly description: string
+  readonly pillar: FeaturePillarId
+  readonly tag?: string
+}
+
+export const ALPHABET_LETTERS = [
+  'A',
+  'B',
+  'C',
+  'D',
+  'E',
+  'F',
+  'G',
+  'H',
+  'I',
+  'J',
+  'K',
+  'L',
+  'M',
+  'N',
+  'O',
+  'P',
+  'Q',
+  'R',
+  'S',
+  'T',
+  'U',
+  'V',
+  'W',
+  'X',
+  'Y',
+  'Z'
+] as const
+
+export type AlphabetLetter = (typeof ALPHABET_LETTERS)[number]
+
+export type FeatureLetterGroup = {
+  readonly letter: AlphabetLetter
+  readonly items: readonly AllFeatureItem[]
+}
+
+export const FEATURE_PILLARS: readonly FeaturePillarSpec[] = [
+  { id: 'notes', label: 'Notes', tone: 'sage' },
+  { id: 'inbox', label: 'Inbox', tone: 'peach' },
+  { id: 'tasks', label: 'Tasks', tone: 'sky' },
+  { id: 'journal', label: 'Journal', tone: 'lilac' },
+  { id: 'calendar', label: 'Calendar', tone: 'sky' },
+  { id: 'canvas', label: 'Canvas', tone: 'lilac' },
+  { id: 'agent', label: 'Agent', tone: 'rose' },
+  { id: 'privacy', label: 'Privacy', tone: 'mint' },
+  { id: 'workspace', label: 'Workspace', tone: 'stone' },
+  { id: 'ios', label: 'iOS', tone: 'stone' }
+] as const
+
+export const FEATURE_PILLAR_BY_ID: Readonly<Record<FeaturePillarId, FeaturePillarSpec>> = {
+  notes: FEATURE_PILLARS[0],
+  inbox: FEATURE_PILLARS[1],
+  tasks: FEATURE_PILLARS[2],
+  journal: FEATURE_PILLARS[3],
+  calendar: FEATURE_PILLARS[4],
+  canvas: FEATURE_PILLARS[5],
+  agent: FEATURE_PILLARS[6],
+  privacy: FEATURE_PILLARS[7],
+  workspace: FEATURE_PILLARS[8],
+  ios: FEATURE_PILLARS[9]
+}
+
+export const ALL_FEATURES: readonly AllFeatureItem[] = [
+  // A
+  {
+    id: 'activity-heatmap',
+    title: 'Activity heatmap',
+    description:
+      'Visualize your daily journal habit across the year with a calm contribution grid.',
+    pillar: 'journal'
+  },
+  {
+    id: 'agent-chat',
+    title: 'Agent Chat',
+    description:
+      'Run Claude Code, Codex, Antigravity or a local model against your vault with approval-gated edits.',
+    pillar: 'agent',
+    tag: 'Approval-gated'
+  },
+  {
+    id: 'aliases',
+    title: 'Aliases',
+    description:
+      'Give any note alternative names so search and wiki-links find it however you remember it.',
+    pillar: 'notes'
+  },
+  {
+    id: 'audio-voice-blocks',
+    title: 'Audio & voice blocks',
+    description:
+      'Record or drop audio directly into notes with inline playback and local transcription.',
+    pillar: 'notes',
+    tag: 'On-device'
+  },
+
+  // B
+  {
+    id: 'backlinks',
+    title: 'Backlinks',
+    description:
+      'See every note, journal entry and task that points to the current page, with surrounding context.',
+    pillar: 'notes'
+  },
+  {
+    id: 'bookmarks',
+    title: 'Bookmarks',
+    description: 'Pin frequent notes, folders, tags and tasks to the sidebar and Home dashboard.',
+    pillar: 'workspace'
+  },
+  {
+    id: 'bulk-actions',
+    title: 'Bulk actions',
+    description:
+      'Multi-select notes or tasks to move, tag, update properties or archive in one step.',
+    pillar: 'tasks'
+  },
+
+  // C
+  {
+    id: 'caldav-ics-calendars',
+    title: 'CalDAV & ICS calendars',
+    description:
+      'Two-way sync with iCloud, Fastmail and Nextcloud, plus read-only ICS feeds beside local events.',
+    pillar: 'calendar'
+  },
+  {
+    id: 'calendar-views',
+    title: 'Calendar views',
+    description:
+      'Switch between day, week, month and year views with scheduled tasks right beside events.',
+    pillar: 'calendar'
+  },
+  {
+    id: 'canvas-boards',
+    title: 'Canvas boards',
+    description:
+      'Infinite spatial boards with ink drawings, shapes, connectors and live note, task and event cards.',
+    pillar: 'canvas',
+    tag: 'Opt-in'
+  },
+  {
+    id: 'chart-blocks',
+    title: 'Chart blocks',
+    description:
+      'Plot any logged property — sleep, mood, reading pages — as live charts in notes, journals or Home.',
+    pillar: 'notes'
+  },
+  {
+    id: 'command-line-cli',
+    title: 'Command line (CLI)',
+    description:
+      'Script your vault from the terminal: create notes, add tasks, log journal entries and search.',
+    pillar: 'workspace'
+  },
+  {
+    id: 'command-palette',
+    title: 'Command palette',
+    description:
+      'Press ⌘P to run any action by name, with commands for your active tab listed first.',
+    pillar: 'workspace',
+    tag: '⌘P'
+  },
+
+  // D
+  {
+    id: 'daily-journal',
+    title: 'Daily journal',
+    description:
+      'One plain Markdown page for every day, with calendar navigation across days, months and years.',
+    pillar: 'journal'
+  },
+  {
+    id: 'day-panel',
+    title: 'Day panel',
+    description:
+      'Slide open today’s schedule, due tasks, mini calendar and past entries beside any note.',
+    pillar: 'workspace',
+    tag: '⇧⌘B'
+  },
+  {
+    id: 'device-linking-qr',
+    title: 'Device linking via QR',
+    description:
+      'Pair a new Mac, Windows, Linux or iOS device with a QR code — keys never touch the server.',
+    pillar: 'privacy'
+  },
+  {
+    id: 'display-density-themes',
+    title: 'Display density & themes',
+    description:
+      'Choose White, Paper, Dark or System themes, custom accent tint, font family and row density.',
+    pillar: 'workspace'
+  },
+
+  // E
+  {
+    id: 'end-to-end-encryption',
+    title: 'End-to-end encryption',
+    description:
+      'Every synced note, task, journal and attachment is encrypted on your device before leaving it.',
+    pillar: 'privacy',
+    tag: 'XChaCha20'
+  },
+  {
+    id: 'export-pdf-markdown',
+    title: 'Export to PDF & Markdown',
+    description:
+      'Export any note cleanly to PDF or standard Markdown with zero proprietary lock-in.',
+    pillar: 'notes'
+  },
+
+  // F
+  {
+    id: 'feature-toggles',
+    title: 'Feature toggles',
+    description:
+      'Turn off Calendar, Journal, Inbox, Tasks, Graph, Canvas or AI cleanly — disabled modules leave no gap.',
+    pillar: 'workspace'
+  },
+  {
+    id: 'folder-views',
+    title: 'Folder views',
+    description:
+      'Turn any folder or tag into a sortable, filterable table, list, gallery or chart over note properties.',
+    pillar: 'notes'
+  },
+  {
+    id: 'formula-columns',
+    title: 'Formula columns',
+    description: 'Compute live values from note properties right inside folder and tag views.',
+    pillar: 'notes'
+  },
+  {
+    id: 'full-text-search',
+    title: 'Full-text search',
+    description:
+      'Instant local SQLite FTS5 search across notes, journals, tasks, inbox items and PDF text.',
+    pillar: 'workspace',
+    tag: '⌘K'
+  },
+
+  // G
+  {
+    id: 'google-calendar-sync',
+    title: 'Google Calendar sync',
+    description: 'Two-way Google Calendar sync with native calendar colors and drag-to-reschedule.',
+    pillar: 'calendar'
+  },
+  {
+    id: 'graph-view',
+    title: 'Graph view',
+    description:
+      'Explore how notes, journal days, tasks and tags connect in an interactive local and global graph.',
+    pillar: 'notes'
+  },
+
+  // H
+  {
+    id: 'home-dashboard',
+    title: 'Home dashboard',
+    description:
+      'Build custom 8-column boards with resizable widgets for tasks, calendar, inbox, journal, projects and charts.',
+    pillar: 'workspace'
+  },
+
+  // I
+  {
+    id: 'importers',
+    title: 'Importers',
+    description:
+      'Bring vaults from Notion, Obsidian, Apple Notes, Evernote, Bear, Roam, Todoist and TickTick with folders and dates intact.',
+    pillar: 'privacy',
+    tag: '17 formats'
+  },
+  {
+    id: 'inbox-triage',
+    title: 'Inbox triage',
+    description:
+      'Catch links, voice memos, clips, images, social posts and PDFs, then file each into a note, task or event in one keystroke.',
+    pillar: 'inbox'
+  },
+  {
+    id: 'inline-ai-menu',
+    title: 'Inline AI menu',
+    description:
+      'Optional writing assistant inside the editor using Ollama, Anthropic or OpenAI — off until you enable it.',
+    pillar: 'agent',
+    tag: 'Opt-in'
+  },
+  {
+    id: 'iphone-ipad-widgets',
+    title: 'iPhone & iPad widgets',
+    description:
+      'Glance at today’s agenda, tasks and quick capture straight from the iOS home screen.',
+    pillar: 'ios'
+  },
+
+  // J
+  {
+    id: 'journal-templates',
+    title: 'Journal templates',
+    description:
+      'Start every morning page with your own reusable prompts and structured Markdown blocks.',
+    pillar: 'journal'
+  },
+
+  // K
+  {
+    id: 'kanban-list-views',
+    title: 'Kanban & list views',
+    description:
+      'Switch projects between drag-and-drop status columns, grouped lists and calendar timelines.',
+    pillar: 'tasks'
+  },
+  {
+    id: 'keyboard-shortcuts',
+    title: 'Keyboard shortcuts',
+    description: '30+ customizable shortcuts across navigation, capture, triage and formatting.',
+    pillar: 'workspace'
+  },
+
+  // L
+  {
+    id: 'lens-document-scanner',
+    title: 'Lens document scanner',
+    description:
+      'Scan paper pages, receipts and whiteboards on iPhone and iPad into searchable PDFs with on-device OCR.',
+    pillar: 'ios',
+    tag: 'OCR'
+  },
+  {
+    id: 'local-ai-filing',
+    title: 'Local AI filing',
+    description:
+      'An on-device model suggests the right folder and tags for incoming inbox captures as it learns how you file.',
+    pillar: 'inbox'
+  },
+  {
+    id: 'local-markdown-vault',
+    title: 'Local Markdown vault',
+    description:
+      'Every note lives as a plain .md file in a folder you choose. Open, back up or move it anytime.',
+    pillar: 'privacy',
+    tag: '.md files'
+  },
+  {
+    id: 'localhost-mcp-server',
+    title: 'Localhost MCP server',
+    description:
+      'Let Cursor, Claude Desktop or Zed read your vault over Model Context Protocol while edits stay gated.',
+    pillar: 'agent',
+    tag: 'Read-only'
+  },
+
+  // M
+  {
+    id: 'mind-map-view',
+    title: 'Mind map view',
+    description:
+      'Turn any note’s headings, lists, tasks and wiki-links into an interactive visual tree and save it as a canvas.',
+    pillar: 'notes'
+  },
+  {
+    id: 'multi-device-crdt-sync',
+    title: 'Multi-device CRDT sync',
+    description:
+      'Conflict-free Yjs and vector-clock sync merges simultaneous edits across desktop and iOS automatically.',
+    pillar: 'privacy',
+    tag: 'Yjs'
+  },
+
+  // N
+  {
+    id: 'nested-folders-tags',
+    title: 'Nested folders & tags',
+    description:
+      'Organize notes in real folders on disk alongside hierarchical #parent/child tags and custom icons.',
+    pillar: 'notes'
+  },
+
+  // O
+  {
+    id: 'offline-first-storage',
+    title: 'Offline-first storage',
+    description:
+      'Read, write, search and organize with zero internet connection; changes sync quietly when you’re back.',
+    pillar: 'privacy'
+  },
+  {
+    id: 'on-this-day',
+    title: 'On this day',
+    description:
+      'Revisit journal entries written on the same date one, two or five years ago right beside today’s page.',
+    pillar: 'journal'
+  },
+  {
+    id: 'on-device-transcription',
+    title: 'On-device transcription',
+    description:
+      'Record voice memos and transcribe speech to searchable text locally with zero cloud upload.',
+    pillar: 'inbox',
+    tag: 'Whisper'
+  },
+
+  // P
+  {
+    id: 'pdf-image-ocr-search',
+    title: 'PDF & image OCR search',
+    description:
+      'On-device text extraction indexes PDFs and scanned photos so search finds words inside attachments.',
+    pillar: 'workspace'
+  },
+  {
+    id: 'portals',
+    title: 'Portals',
+    description:
+      'Embed live blocks or whole notes inside another note — edit once and both stay in sync.',
+    pillar: 'notes',
+    tag: '(('
+  },
+  {
+    id: 'projects-hub',
+    title: 'Projects hub',
+    description:
+      'Keep one project’s tasks, notes, files, events and progress bar together under a single tab.',
+    pillar: 'tasks'
+  },
+  {
+    id: 'properties',
+    title: 'Properties',
+    description:
+      'Attach typed YAML frontmatter fields — text, number, date, checkbox, rating, select and relations.',
+    pillar: 'notes'
+  },
+
+  // Q
+  {
+    id: 'quick-add-task-parser',
+    title: 'Quick-add task parser',
+    description:
+      'Type @tomorrow !high +Lisbon every week and watch dates, priority, project and recurrence parse inline.',
+    pillar: 'tasks'
+  },
+
+  // R
+  {
+    id: 'read-only-note-locks',
+    title: 'Read-only note locks',
+    description:
+      'Lock reference notes against accidental edits while keeping them searchable and visible in portals.',
+    pillar: 'notes'
+  },
+  {
+    id: 'readwise-reader-sync',
+    title: 'Readwise & Reader sync',
+    description:
+      'Pull Kindle, book, article and podcast highlights automatically into your vault as plain Markdown notes.',
+    pillar: 'inbox'
+  },
+  {
+    id: 'recovery-phrase-key-rotation',
+    title: 'Recovery phrase & key rotation',
+    description:
+      'Back up a 24-word recovery phrase and rotate encryption keys at any time with zero server access.',
+    pillar: 'privacy'
+  },
+  {
+    id: 'reminders-snooze',
+    title: 'Reminders & snooze',
+    description:
+      'Set reminders on notes, highlights or inbox items and snooze anything until you’re ready to act.',
+    pillar: 'inbox'
+  },
+
+  // S
+  {
+    id: 'saved-filter-presets',
+    title: 'Saved filter presets',
+    description:
+      'Save custom task and folder filters once and pin them to your sidebar or Home widgets.',
+    pillar: 'tasks'
+  },
+  {
+    id: 'semantic-connections',
+    title: 'Semantic connections',
+    description:
+      'Local embeddings surface past notes and journal entries related to what you’re writing now.',
+    pillar: 'agent',
+    tag: 'On-device'
+  },
+  {
+    id: 'split-panes-tabs',
+    title: 'Split panes & tabs',
+    description:
+      'Work across pinned tabs and vertical or horizontal split panes with session restore on relaunch.',
+    pillar: 'workspace'
+  },
+  {
+    id: 'sticky-quick-note',
+    title: 'Sticky quick note',
+    description:
+      'Summon a floating Sticky over any app to jot a thought and send it to notes, tasks or today’s journal.',
+    pillar: 'inbox',
+    tag: '⇧⌘M'
+  },
+
+  // T
+  {
+    id: 'tags-with-fields',
+    title: 'Tags with fields',
+    description:
+      'Turn any tag like #person, #book or #meeting into a structured object with typed fields, relations and a table view.',
+    pillar: 'notes'
+  },
+  {
+    id: 'task-note-linking',
+    title: 'Task–note linking',
+    description:
+      'Connect tasks directly to notes so commitments appear both in your task list and inside the folder table.',
+    pillar: 'tasks'
+  },
+
+  // V
+  {
+    id: 'version-history',
+    title: 'Version history',
+    description:
+      'Automatic and manual note snapshots with side-by-side diffs so you can always step back.',
+    pillar: 'notes'
+  },
+
+  // W
+  {
+    id: 'web-clipper',
+    title: 'Web Clipper',
+    description:
+      'Save full articles, selected quotes, social posts and PDFs from Chrome or Firefox straight to your Inbox.',
+    pillar: 'inbox'
+  },
+  {
+    id: 'wiki-links',
+    title: 'Wiki-links',
+    description:
+      'Link notes as you think, with instant autocomplete, aliases and automatic rename tracking.',
+    pillar: 'notes',
+    tag: '[['
+  }
+] as const
+
+export const FEATURE_SUMMARY_STATS = [
+  { value: String(ALL_FEATURES.length), label: 'Shipped features' },
+  { value: '0', label: 'Plugins required' },
+  { value: '100%', label: 'Works offline' },
+  { value: '17', label: 'App importers' }
+] as const
+
+export const REASSURANCE_TOGGLES = [
+  { id: 'journal', label: 'Journal', defaultOn: true },
+  { id: 'calendar', label: 'Calendar', defaultOn: false },
+  { id: 'ai', label: 'AI', defaultOn: false }
+] as const
+
+export type ReassuranceToggleId = (typeof REASSURANCE_TOGGLES)[number]['id']
+
+function isAlphabetLetter(char: string): char is AlphabetLetter {
+  return char.length === 1 && char >= 'A' && char <= 'Z'
+}
+
+export function getFeatureLetter(title: string): AlphabetLetter {
+  const first = title.trim().charAt(0).toUpperCase()
+  return isAlphabetLetter(first) ? first : 'A'
+}
+
+export function filterFeatures(
+  features: readonly AllFeatureItem[],
+  options: { readonly pillar: FeaturePillarId | 'all'; readonly query: string }
+): readonly AllFeatureItem[] {
+  const normalizedQuery = options.query.trim().toLowerCase()
+
+  return features.filter((feature) => {
+    if (options.pillar !== 'all' && feature.pillar !== options.pillar) {
+      return false
+    }
+    if (!normalizedQuery) return true
+
+    const pillarLabel = FEATURE_PILLAR_BY_ID[feature.pillar].label.toLowerCase()
+    const tagText = feature.tag?.toLowerCase() ?? ''
+
+    return (
+      feature.title.toLowerCase().includes(normalizedQuery) ||
+      feature.description.toLowerCase().includes(normalizedQuery) ||
+      pillarLabel.includes(normalizedQuery) ||
+      tagText.includes(normalizedQuery)
+    )
+  })
+}
+
+export function groupFeaturesByLetter(
+  features: readonly AllFeatureItem[]
+): readonly FeatureLetterGroup[] {
+  const buckets = new Map<AlphabetLetter, AllFeatureItem[]>()
+
+  for (const feature of features) {
+    const letter = getFeatureLetter(feature.title)
+    const bucket = buckets.get(letter)
+    if (bucket) {
+      bucket.push(feature)
+    } else {
+      buckets.set(letter, [feature])
+    }
+  }
+
+  const groups: FeatureLetterGroup[] = []
+  for (const letter of ALPHABET_LETTERS) {
+    const items = buckets.get(letter)
+    if (items && items.length > 0) {
+      groups.push({ letter, items })
+    }
+  }
+
+  return groups
+}
+
+export function countFeaturesByPillar(
+  features: readonly AllFeatureItem[]
+): Readonly<Record<FeaturePillarId, number>> {
+  const counts: Record<FeaturePillarId, number> = {
+    notes: 0,
+    inbox: 0,
+    tasks: 0,
+    journal: 0,
+    calendar: 0,
+    canvas: 0,
+    agent: 0,
+    privacy: 0,
+    workspace: 0,
+    ios: 0
+  }
+
+  for (const feature of features) {
+    counts[feature.pillar] += 1
+  }
+
+  return counts
+}

@@ -107,9 +107,10 @@ function LegacyAuthRedirect() {
   return <Navigate to={`/login${search}`} replace />
 }
 
+const STANDALONE_PATHS = new Set(['/login', '/v2', '/features', '/testimonials'])
+
 function AppContent() {
-  // /login is a standalone surface: full-screen card, no site chrome.
-  const standalone = useLocation().pathname === '/login'
+  const standalone = STANDALONE_PATHS.has(useLocation().pathname)
   return (
     <>
       {/* All four render null — they only install effects — so they contribute no

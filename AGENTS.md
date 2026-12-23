@@ -137,7 +137,7 @@ Read the matching guide in full before starting. Commands and details live there
 - Docs site: [apps/docs/AGENTS.md](apps/docs/AGENTS.md).
 - Landing site: [apps/landing/AGENTS.md](apps/landing/AGENTS.md).
 - Marketing emails: [apps/marketing-emails/AGENTS.md](apps/marketing-emails/AGENTS.md).
-- UI work in any app: [PRODUCT.md](PRODUCT.md) and [DESIGN.md](DESIGN.md). Product apps share the product register. `apps/landing` is the brand register, and neither borrows the other's typography, mascots, or CTA treatment. WCAG AA, reduced motion, and RTL apply everywhere.
+- UI work in any app: [PRODUCT.md](PRODUCT.md) and [DESIGN.md](DESIGN.md). Product apps share the product register. `apps/landing` is the brand register, and neither borrows the other's typography, mascots, or CTA treatment. WCAG AA, reduced motion, and RTL apply everywhere. On all landing v2 surfaces (`.v2-root`, including `/v2`, `/features`, and `/testimonials`), use the Slideshow reference palette even where its text colors fall below AA contrast.
 - Test suites, known gotchas, and desktop releases: `apps/docs/src/contribute/` (`testing.md`, `gotchas.md`, `releasing.md`).
 - Library, framework, SDK, or CLI documentation: [docs/agents/context7.md](docs/agents/context7.md).
 - Opening a PR: [docs/agents/contributing.md](docs/agents/contributing.md).

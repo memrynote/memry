@@ -77,7 +77,12 @@ const BlogPages = {
 /** Routes whose element is just a page component, in the order App renders them. */
 export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] = [
   { path: '/', Component: HomePage },
+  { path: '/v2', Component: lazyPage(() => import('@/pages/LandingV2'), 'LandingV2Page') },
   { path: '/features', Component: lazyPage(() => import('@/pages/Features'), 'FeaturesPage') },
+  {
+    path: '/testimonials',
+    Component: lazyPage(() => import('@/pages/Testimonials'), 'TestimonialsPage')
+  },
   {
     path: '/features/notes',
     Component: lazyPage(() => import('@/pages/Notes'), 'NotesFeaturePage')
