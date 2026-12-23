@@ -21,12 +21,13 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  realpathSync,
   renameSync,
   rmSync,
   writeFileSync
 } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
-import { basename, dirname, join, resolve } from 'node:path'
+import { basename, dirname, isAbsolute, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const RELEASE = 'chromium/7881'
@@ -72,14 +73,12 @@ const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 export function defaultCacheDir(env = process.env, platform = process.platform, home = homedir()) {
   if (env.MEMRY_PDFIUM_CACHE_DIR) return resolve(env.MEMRY_PDFIUM_CACHE_DIR)
   if (platform === 'win32') {
-    return join(env.LOCALAPPDATA ?? join(home, 'AppData', 'Local'), 'memry-pdfium')
+    return join(env.LOCALAPPDATA || join(home, 'AppData', 'Local'), 'memry-pdfium')
   }
   if (platform === 'darwin') return join(home, 'Library', 'Caches', 'memry-pdfium')
-  return join(env.XDG_CACHE_HOME ?? join(home, '.cache'), 'memry-pdfium')
-}
-
-export function cacheArchivePath(cacheDir, pin) {
-  return join(cacheDir, `${pin.sha256}-${pin.archive}`)
+  const xdg =
+    env.XDG_CACHE_HOME && isAbsolute(env.XDG_CACHE_HOME) ? env.XDG_CACHE_HOME : join(home, '.cache')
+  return join(xdg, 'memry-pdfium')
 }
 
 const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex')
@@ -99,21 +98,36 @@ function readVerifiedCache(cachePath, expectedSha256) {
   console.warn(
     `pdfium: cached archive ${cachePath} has sha256 ${digest}, expected ${expectedSha256}; discarding`
   )
-  rmSync(cachePath, { force: true })
+  try {
+    rmSync(cachePath, { force: true })
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error)
+    console.warn(`pdfium: could not discard corrupt cached archive ${cachePath}: ${message}`)
+  }
   return null
 }
 
 function writeVerifiedCache(cacheDir, cachePath, bytes) {
   const tmpPath = join(cacheDir, `.${basename(cachePath)}.${process.pid}.${randomUUID()}.tmp`)
+  let tmpMayExist = false
   try {
     mkdirSync(cacheDir, { recursive: true })
+    tmpMayExist = true
     writeFileSync(tmpPath, bytes)
     renameSync(tmpPath, cachePath)
+    tmpMayExist = false
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error)
     console.warn(`pdfium: could not cache verified archive at ${cachePath}: ${message}`)
   } finally {
-    rmSync(tmpPath, { force: true })
+    if (tmpMayExist) {
+      try {
+        rmSync(tmpPath, { force: true })
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error)
+        console.warn(`pdfium: could not remove temp archive ${tmpPath}: ${message}`)
+      }
+    }
   }
 }
 
@@ -134,7 +148,7 @@ export async function syncPdfium({
     return { source: 'current', library }
   }
 
-  const cachedPath = cacheArchivePath(cacheDir, pin)
+  const cachedPath = join(cacheDir, `${pin.sha256}-${pin.archive}`)
   let bytes = readVerifiedCache(cachedPath, pin.sha256)
   const source = bytes ? 'cache' : 'network'
   if (!bytes) {
@@ -182,4 +196,10 @@ async function main() {
   await syncPdfium({ target, pin, out })
 }
 
-await main()
+if (
+  process.argv[1] &&
+  existsSync(process.argv[1]) &&
+  realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))
+) {
+  await main()
+}

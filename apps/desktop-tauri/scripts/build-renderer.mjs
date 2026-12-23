@@ -4,11 +4,9 @@
 // `tauri.conf.json` runs `pnpm build:renderer` as `beforeBuildCommand` on every `tauri build`.
 // Vite clears and rewrites `dist/renderer` on every run, bumping file mtimes and forcing Cargo
 // to re-expand `tauri::generate_context!()` and relink `memry-tauri` even when no renderer input
-// changed. This wrapper hashes all authoritative inputs (renderer sources, generated bindings,
-// preload types, Vite config/plugins, lockfile, reachable workspace packages, E2E fixtures when
-// `VITE_MEMRY_E2E=1`, and build-affecting env vars) plus the complete `dist/renderer` output
-// manifest, storing the stamp OUTSIDE `dist/renderer` (`dist/.renderer-build-stamp.json`). When
-// inputs and every output file match, Vite is skipped with zero writes to `dist/renderer`.
+// changed. This wrapper hashes all authoritative inputs plus a streaming digest of `dist/renderer`,
+// storing the stamp OUTSIDE `dist/renderer` (`dist/.renderer-build-stamp.json`). When inputs and
+// every output file match, Vite is skipped with zero writes to `dist/renderer`.
 //
 //   node scripts/build-renderer.mjs [--force] [vite build args...]
 import { spawnSync } from 'node:child_process'
@@ -20,8 +18,10 @@ import {
   readdirSync,
   readFileSync,
   readlinkSync,
+  realpathSync,
   renameSync,
   rmSync,
+  statSync,
   writeFileSync
 } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
@@ -29,7 +29,7 @@ import { fileURLToPath } from 'node:url'
 
 import { isMain } from '../../../scripts/release/is-main.mjs'
 
-export const STAMP_VERSION = 1
+const STAMP_VERSION = 2
 
 const APP_ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)))
 const WORKSPACE_ROOT = resolve(APP_ROOT, '../..')
@@ -40,7 +40,7 @@ const WRAPPER_FILE = fileURLToPath(import.meta.url)
 const COMPARE_LEX = (/** @type {string} */ a, /** @type {string} */ b) =>
   a < b ? -1 : a > b ? 1 : 0
 
-const BYPASS_FLAGS = new Set(['--outDir', '--config', '-c'])
+const INFO_FLAGS = new Set(['--help', '-h', '--version', '-v'])
 
 /** @param {string | undefined} value */
 function isTruthyEnv(value) {
@@ -48,39 +48,23 @@ function isTruthyEnv(value) {
 }
 
 /** @param {string[]} argv */
-export function parseArgs(argv) {
+function parseArgs(argv) {
   let force = false
-  let customTarget = false
   /** @type {string[]} */
   const viteArgs = []
-  for (let i = 0; i < argv.length; i += 1) {
-    const arg = argv[i]
+  for (const arg of argv) {
     if (arg === '--force') {
       force = true
       continue
     }
-    if (
-      BYPASS_FLAGS.has(arg) ||
-      arg.startsWith('--outDir=') ||
-      arg.startsWith('--config=') ||
-      arg.startsWith('-c=')
-    ) {
-      customTarget = true
-    }
     viteArgs.push(arg)
   }
-  return { force, customTarget, viteArgs }
+  const infoOnly = viteArgs.some((arg) => INFO_FLAGS.has(arg))
+  return { force, viteArgs, infoOnly }
 }
 
-/**
- * Extracts build-affecting environment variables in deterministic key order:
- * `NODE_ENV` (read by `vite.config.ts` `define`) plus every `VITE_*` variable
- * (which Vite exposes to `import.meta.env`, including `VITE_MEMRY_E2E` and
- * `VITE_MEMRY_DEV_API_PROXY`).
- *
- * @param {NodeJS.ProcessEnv} env
- */
-export function collectBuildEnv(env) {
+/** @param {NodeJS.ProcessEnv} env */
+function collectBuildEnv(env) {
   /** @type {Array<[string, string]>} */
   const entries = [['NODE_ENV', env.NODE_ENV ?? '']]
   const viteKeys = Object.keys(env)
@@ -92,66 +76,82 @@ export function collectBuildEnv(env) {
   return entries
 }
 
+/** @param {string} source */
+function stripComments(source) {
+  return source.replaceAll(/\/\*[\s\S]*?\*\//g, '').replaceAll(/(^|[^:])\/\/.*$/gm, '$1')
+}
+
 /**
- * Discovers every workspace package reachable by the renderer from two sources:
- * 1. `packages/<dir>/src` aliases declared in `apps/desktop-tauri/vite.config.ts`.
- * 2. Transitive `workspace:*` dependencies from `apps/desktop-tauri/package.json`
- *    through `packages/* /package.json`.
+ * Reads `workspace:*` dependencies from `pkgJsonPath` and maps each to its `packages/<dir>` name.
+ * Fails closed when the manifest or a declared workspace package is missing.
+ *
+ * @param {string} pkgJsonPath
+ * @param {Map<string, string>} nameToDir
+ */
+function readWorkspaceDeps(pkgJsonPath, nameToDir) {
+  if (!existsSync(pkgJsonPath)) {
+    throw new Error(`Missing package manifest: ${pkgJsonPath}`)
+  }
+  const parsed = JSON.parse(readFileSync(pkgJsonPath, 'utf8'))
+  /** @type {string[]} */
+  const dirs = []
+  for (const [dep, version] of Object.entries(parsed.dependencies ?? {})) {
+    if (typeof version !== 'string' || !version.startsWith('workspace:')) continue
+    const dir = nameToDir.get(dep)
+    if (!dir) {
+      throw new Error(`Workspace dependency ${dep} declared in ${pkgJsonPath} was not found`)
+    }
+    dirs.push(dir)
+  }
+  return dirs
+}
+
+/**
+ * Discovers every workspace package reachable by the renderer from `vite.config.ts` aliases
+ * and transitive `workspace:*` dependencies starting from `apps/desktop-tauri/package.json`.
  *
  * @param {string} workspaceRoot
  * @param {string} appRoot
  */
-export function discoverWorkspacePackages(workspaceRoot, appRoot) {
+function discoverWorkspacePackages(workspaceRoot, appRoot) {
   const packagesDir = join(workspaceRoot, 'packages')
+  if (!existsSync(packagesDir)) {
+    throw new Error(`Missing workspace packages directory: ${packagesDir}`)
+  }
   /** @type {Map<string, string>} */
   const nameToDir = new Map()
-  if (existsSync(packagesDir)) {
-    for (const entry of readdirSync(packagesDir, { withFileTypes: true })) {
-      if (!entry.isDirectory()) continue
-      const pkgJson = join(packagesDir, entry.name, 'package.json')
-      if (!existsSync(pkgJson)) continue
-      const parsed = JSON.parse(readFileSync(pkgJson, 'utf8'))
-      if (typeof parsed.name === 'string') {
-        nameToDir.set(parsed.name, entry.name)
-      }
+  for (const entry of readdirSync(packagesDir, { withFileTypes: true })) {
+    if (!entry.isDirectory()) continue
+    const pkgJson = join(packagesDir, entry.name, 'package.json')
+    if (!existsSync(pkgJson)) continue
+    const parsed = JSON.parse(readFileSync(pkgJson, 'utf8'))
+    if (typeof parsed.name === 'string') {
+      nameToDir.set(parsed.name, entry.name)
     }
   }
+
+  const viteConfigPath = join(appRoot, 'vite.config.ts')
+  if (!existsSync(viteConfigPath)) {
+    throw new Error(`Missing Vite config: ${viteConfigPath}`)
+  }
+  const viteConfig = stripComments(readFileSync(viteConfigPath, 'utf8'))
 
   /** @type {Set<string>} */
   const dirs = new Set()
   /** @type {string[]} */
   const queue = []
-  const viteConfigPath = join(appRoot, 'vite.config.ts')
-  if (existsSync(viteConfigPath)) {
-    const viteConfig = readFileSync(viteConfigPath, 'utf8')
-    for (const match of viteConfig.matchAll(/packages\/([a-z0-9-]+)\/src/g)) {
-      queue.push(match[1])
-    }
+  for (const match of viteConfig.matchAll(/packages\/([a-z0-9-]+)\/src/g)) {
+    queue.push(match[1])
   }
-
-  const appPkgPath = join(appRoot, 'package.json')
-  if (existsSync(appPkgPath)) {
-    const appPkg = JSON.parse(readFileSync(appPkgPath, 'utf8'))
-    for (const [dep, version] of Object.entries(appPkg.dependencies ?? {})) {
-      if (typeof version === 'string' && version.startsWith('workspace:')) {
-        const dir = nameToDir.get(dep)
-        if (dir) queue.push(dir)
-      }
-    }
-  }
+  queue.push(...readWorkspaceDeps(join(appRoot, 'package.json'), nameToDir))
 
   while (queue.length > 0) {
     const dir = queue.shift()
     if (!dir || dirs.has(dir)) continue
     dirs.add(dir)
     const pkgJson = join(packagesDir, dir, 'package.json')
-    if (!existsSync(pkgJson)) continue
-    const parsed = JSON.parse(readFileSync(pkgJson, 'utf8'))
-    for (const [dep, version] of Object.entries(parsed.dependencies ?? {})) {
-      if (typeof version === 'string' && version.startsWith('workspace:')) {
-        const depDir = nameToDir.get(dep)
-        if (depDir && !dirs.has(depDir)) queue.push(depDir)
-      }
+    for (const depDir of readWorkspaceDeps(pkgJson, nameToDir)) {
+      if (!dirs.has(depDir)) queue.push(depDir)
     }
   }
 
@@ -159,21 +159,68 @@ export function discoverWorkspacePackages(workspaceRoot, appRoot) {
 }
 
 /**
- * Hashes one file or symlink into `contentHash` and `metaHash`.
+ * Recursively walks `absDir` in sorted POSIX path order, passing each entry to `visit`.
+ *
+ * @param {string} absDir
+ * @param {string} relDir
+ * @param {{ skipNames?: Set<string> }} options
+ * @param {(abs: string, rel: string) => void} visit
+ */
+function walkEntries(absDir, relDir, options, visit) {
+  const entries = readdirSync(absDir, { withFileTypes: true }).toSorted((a, b) =>
+    COMPARE_LEX(a.name, b.name)
+  )
+  for (const entry of entries) {
+    if (options.skipNames?.has(entry.name)) continue
+    const abs = join(absDir, entry.name)
+    const rel = relDir ? `${relDir}/${entry.name}` : entry.name
+    visit(abs, rel)
+  }
+}
+
+const INPUT_SKIP_NAMES = new Set(['node_modules', '.turbo', '.DS_Store'])
+
+/**
+ * Hashes an input file, directory, or symlink (dereferencing symlinks and rejecting cycles
+ * or dangling targets) into `contentHash` and `metaHash`.
  *
  * @param {string} absPath
  * @param {string} relPath
  * @param {import('node:crypto').Hash} contentHash
  * @param {import('node:crypto').Hash} metaHash
+ * @param {Set<string>} activeDirs
  */
-function hashPath(absPath, relPath, contentHash, metaHash) {
-  const stat = lstatSync(absPath, { bigint: true })
-  metaHash.update(`${relPath}\0${stat.ino}:${stat.size}:${stat.ctimeNs}:${stat.mtimeNs}\n`)
-  if (stat.isSymbolicLink()) {
+function hashInputEntry(absPath, relPath, contentHash, metaHash, activeDirs) {
+  const lstat = lstatSync(absPath, { bigint: true })
+  metaHash.update(`${relPath}\0${lstat.ino}:${lstat.size}:${lstat.ctimeNs}:${lstat.mtimeNs}\n`)
+
+  let stat = lstat
+  if (lstat.isSymbolicLink()) {
     const linkTarget = readlinkSync(absPath)
     contentHash.update(`symlink\0${relPath}\0${linkTarget}\0`)
+    // Throws ENOENT on dangling symlink so broken links fail closed.
+    stat = statSync(absPath, { bigint: true })
+    metaHash.update(
+      `target\0${relPath}\0${stat.ino}:${stat.size}:${stat.ctimeNs}:${stat.mtimeNs}\n`
+    )
+  }
+
+  if (stat.isDirectory()) {
+    const real = realpathSync(absPath)
+    if (activeDirs.has(real)) {
+      throw new Error(`Symlink cycle detected at ${relPath}`)
+    }
+    activeDirs.add(real)
+    try {
+      walkEntries(absPath, relPath, { skipNames: INPUT_SKIP_NAMES }, (childAbs, childRel) => {
+        hashInputEntry(childAbs, childRel, contentHash, metaHash, activeDirs)
+      })
+    } finally {
+      activeDirs.delete(real)
+    }
     return
   }
+
   if (!stat.isFile()) {
     throw new Error(`Unsupported input entry type at ${relPath}`)
   }
@@ -182,29 +229,32 @@ function hashPath(absPath, relPath, contentHash, metaHash) {
 }
 
 /**
- * Recursively hashes a directory in sorted POSIX path order.
+ * Hashes an optional input path, recording an explicit `absent` marker when missing so
+ * creation and deletion both invalidate the cache.
  *
- * @param {string} absDir
- * @param {string} relDir
+ * @param {string} absPath
+ * @param {string} relPath
  * @param {import('node:crypto').Hash} contentHash
  * @param {import('node:crypto').Hash} metaHash
+ * @param {Set<string>} activeDirs
  */
-function hashDirectory(absDir, relDir, contentHash, metaHash) {
-  const entries = readdirSync(absDir, { withFileTypes: true }).toSorted((a, b) =>
-    COMPARE_LEX(a.name, b.name)
-  )
-  for (const entry of entries) {
-    if (entry.name === 'node_modules' || entry.name === '.turbo' || entry.name === '.DS_Store') {
-      continue
-    }
-    const rel = `${relDir}/${entry.name}`
-    const abs = join(absDir, entry.name)
-    if (entry.isDirectory()) {
-      hashDirectory(abs, rel, contentHash, metaHash)
+function hashOptionalInput(absPath, relPath, contentHash, metaHash, activeDirs) {
+  let exists = true
+  try {
+    lstatSync(absPath)
+  } catch (error) {
+    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
+      exists = false
     } else {
-      hashPath(abs, rel, contentHash, metaHash)
+      throw error
     }
   }
+  if (!exists) {
+    contentHash.update(`absent\0${relPath}\0`)
+    metaHash.update(`absent\0${relPath}\n`)
+    return
+  }
+  hashInputEntry(absPath, relPath, contentHash, metaHash, activeDirs)
 }
 
 /**
@@ -214,7 +264,7 @@ function hashDirectory(absDir, relDir, contentHash, metaHash) {
  *   workspaceRoot: string,
  *   appRoot: string,
  *   env: NodeJS.ProcessEnv,
- *   viteArgs: string[],
+ *   viteArgs?: string[],
  *   wrapperFile?: string
  * }} options
  */
@@ -222,11 +272,12 @@ export function computeInputSnapshot({
   workspaceRoot,
   appRoot,
   env,
-  viteArgs,
+  viteArgs = [],
   wrapperFile = WRAPPER_FILE
 }) {
   const contentHash = createHash('sha256')
   const metaHash = createHash('sha256')
+  const activeDirs = new Set()
   const e2e = env.VITE_MEMRY_E2E === '1'
 
   contentHash.update(`stamp-version\0${STAMP_VERSION}\0`)
@@ -244,7 +295,7 @@ export function computeInputSnapshot({
     if (!existsSync(absDir)) {
       throw new Error(`Missing required input directory: ${relDir}`)
     }
-    hashDirectory(absDir, relDir, contentHash, metaHash)
+    hashInputEntry(absDir, relDir, contentHash, metaHash, activeDirs)
   }
 
   const requiredFiles = [
@@ -254,6 +305,7 @@ export function computeInputSnapshot({
     join(appRoot, 'package.json'),
     join(appRoot, 'tsconfig.json'),
     join(appRoot, 'tsconfig.web.json'),
+    join(appRoot, 'src-tauri', 'icons', 'icon.png'),
     join(workspaceRoot, 'pnpm-lock.yaml'),
     ...(e2e
       ? [
@@ -267,20 +319,53 @@ export function computeInputSnapshot({
     if (!existsSync(absFile)) {
       throw new Error(`Missing required input file: ${relFile}`)
     }
-    hashPath(absFile, relFile, contentHash, metaHash)
+    hashInputEntry(absFile, relFile, contentHash, metaHash, activeDirs)
+  }
+
+  const optionalFiles = [
+    join(appRoot, 'src-tauri', 'agent-mcp', 'desktop-api-pending.json'),
+    join(workspaceRoot, 'node_modules', '.modules.yaml')
+  ]
+  for (const absFile of optionalFiles) {
+    const relFile = relative(workspaceRoot, absFile).replaceAll('\\', '/')
+    hashOptionalInput(absFile, relFile, contentHash, metaHash, activeDirs)
+  }
+
+  const tsConfigDir = join(workspaceRoot, 'packages', 'typescript-config')
+  if (existsSync(tsConfigDir)) {
+    const jsonFiles = readdirSync(tsConfigDir, { withFileTypes: true })
+      .filter((entry) => entry.name.endsWith('.json'))
+      .toSorted((a, b) => COMPARE_LEX(a.name, b.name))
+    for (const entry of jsonFiles) {
+      hashInputEntry(
+        join(tsConfigDir, entry.name),
+        `packages/typescript-config/${entry.name}`,
+        contentHash,
+        metaHash,
+        activeDirs
+      )
+    }
+  } else {
+    contentHash.update('absent\0packages/typescript-config\0')
+    metaHash.update('absent\0packages/typescript-config\n')
   }
 
   const workspacePackages = discoverWorkspacePackages(workspaceRoot, appRoot)
   for (const pkgRel of workspacePackages) {
     const pkgJson = join(workspaceRoot, pkgRel, 'package.json')
-    if (existsSync(pkgJson)) {
-      hashPath(pkgJson, `${pkgRel}/package.json`, contentHash, metaHash)
-    }
+    hashInputEntry(pkgJson, `${pkgRel}/package.json`, contentHash, metaHash, activeDirs)
+    hashOptionalInput(
+      join(workspaceRoot, pkgRel, 'tsconfig.json'),
+      `${pkgRel}/tsconfig.json`,
+      contentHash,
+      metaHash,
+      activeDirs
+    )
     const pkgSrc = join(workspaceRoot, pkgRel, 'src')
     if (!existsSync(pkgSrc)) {
       throw new Error(`Missing workspace package source dir: ${pkgRel}/src`)
     }
-    hashDirectory(pkgSrc, `${pkgRel}/src`, contentHash, metaHash)
+    hashInputEntry(pkgSrc, `${pkgRel}/src`, contentHash, metaHash, activeDirs)
   }
 
   return {
@@ -291,60 +376,75 @@ export function computeInputSnapshot({
 }
 
 /**
- * Walks `outDir` and builds a deterministic manifest of every emitted file.
- * Fails closed if `outDir` is missing, empty, contains symlinks, lacks `index.html`,
- * or disagrees with `e2e` on `record.html`.
+ * Removes non-directory macOS Finder `.DS_Store` files under `dir` so Tauri never embeds OS
+ * metadata and Finder writes do not invalidate unchanged builds. Performs zero writes when none exist.
+ *
+ * @param {string} dir
+ */
+function stripOsMetadata(dir) {
+  if (!existsSync(dir) || !lstatSync(dir).isDirectory()) return
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const abs = join(dir, entry.name)
+    if (entry.name === '.DS_Store' && !entry.isDirectory()) {
+      rmSync(abs, { force: true })
+    } else if (entry.isDirectory()) {
+      stripOsMetadata(abs)
+    }
+  }
+}
+
+/**
+ * Streams every file under `outDir` into a single SHA-256 digest and verifies required E2E/non-E2E
+ * invariants. Fails closed on missing, empty, symlink, or unexpected output entries.
  *
  * @param {string} outDir
  * @param {{ e2e: boolean }} options
  */
-export function buildOutputManifest(outDir, { e2e }) {
-  if (!existsSync(outDir)) {
-    throw new Error(`Renderer output directory is missing: ${outDir}`)
+function computeOutputSnapshot(outDir, { e2e }) {
+  if (!existsSync(outDir) || !lstatSync(outDir).isDirectory()) {
+    throw new Error(`Renderer output directory is missing or not a directory: ${outDir}`)
   }
-  /** @type {Array<{ path: string, size: number, sha256: string }>} */
-  const outputs = []
+  const outputHash = createHash('sha256')
+  let fileCount = 0
+  let hasIndex = false
+  let hasRecord = false
 
-  /** @param {string} dir @param {string} prefix */
-  function walk(dir, prefix) {
-    const entries = readdirSync(dir, { withFileTypes: true }).toSorted((a, b) =>
-      COMPARE_LEX(a.name, b.name)
-    )
-    for (const entry of entries) {
-      if (entry.name === '.DS_Store') continue
-      const abs = join(dir, entry.name)
-      const rel = prefix ? `${prefix}/${entry.name}` : entry.name
-      const stat = lstatSync(abs)
-      if (stat.isDirectory()) {
-        walk(abs, rel)
-      } else if (stat.isFile()) {
-        const bytes = readFileSync(abs)
-        outputs.push({
-          path: rel,
-          size: bytes.length,
-          sha256: createHash('sha256').update(bytes).digest('hex')
-        })
-      } else {
-        throw new Error(`Unexpected non-file entry in renderer output: ${rel}`)
-      }
+  /** @param {string} abs @param {string} rel */
+  function visit(abs, rel) {
+    const stat = lstatSync(abs)
+    if (stat.isDirectory()) {
+      walkEntries(abs, rel, {}, visit)
+      return
     }
+    if (!stat.isFile()) {
+      throw new Error(`Unexpected non-file entry in renderer output: ${rel}`)
+    }
+    const bytes = readFileSync(abs)
+    outputHash.update(`file\0${rel}\0${bytes.length}\0`).update(bytes).update('\0')
+    fileCount += 1
+    if (rel === 'index.html') hasIndex = true
+    if (rel === 'record.html') hasRecord = true
   }
 
-  walk(outDir, '')
-  if (outputs.length === 0) {
+  walkEntries(outDir, '', {}, visit)
+  if (fileCount === 0) {
     throw new Error(`Renderer output directory is empty: ${outDir}`)
   }
-  const paths = new Set(outputs.map((entry) => entry.path))
-  if (!paths.has('index.html')) {
+  if (!hasIndex) {
     throw new Error(`Renderer output is missing index.html in ${outDir}`)
   }
-  if (e2e && !paths.has('record.html')) {
+  if (e2e && !hasRecord) {
     throw new Error(`E2E renderer output is missing record.html in ${outDir}`)
   }
-  if (!e2e && paths.has('record.html')) {
+  if (!e2e && hasRecord) {
     throw new Error(`Non-E2E renderer output must not contain record.html in ${outDir}`)
   }
-  return outputs
+  return {
+    outputDigest: outputHash.digest('hex'),
+    fileCount,
+    hasIndex,
+    hasRecord
+  }
 }
 
 /**
@@ -352,7 +452,7 @@ export function buildOutputManifest(outDir, { e2e }) {
  *
  * @param {{ stampPath: string, outDir: string, inputDigest: string, e2e: boolean }} options
  */
-export function verifyStamp({ stampPath, outDir, inputDigest, e2e }) {
+function verifyStamp({ stampPath, outDir, inputDigest, e2e }) {
   if (!existsSync(stampPath)) {
     return { ok: false, reason: 'missing stamp' }
   }
@@ -369,46 +469,40 @@ export function verifyStamp({ stampPath, outDir, inputDigest, e2e }) {
     stamp.version !== STAMP_VERSION ||
     stamp.inputDigest !== inputDigest ||
     stamp.e2e !== e2e ||
-    !Array.isArray(stamp.outputs) ||
-    stamp.outputs.length === 0
+    typeof stamp.outputDigest !== 'string' ||
+    !Number.isInteger(stamp.fileCount) ||
+    stamp.fileCount <= 0 ||
+    stamp.hasIndex !== true ||
+    stamp.hasRecord !== e2e
   ) {
     return { ok: false, reason: 'input or flag mismatch' }
   }
 
   let actual
   try {
-    actual = buildOutputManifest(outDir, { e2e })
+    actual = computeOutputSnapshot(outDir, { e2e })
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error)
     return { ok: false, reason: message }
   }
 
-  if (actual.length !== stamp.outputs.length) {
+  if (actual.fileCount !== stamp.fileCount) {
     return {
       ok: false,
-      reason: `output file count mismatch (${actual.length} vs ${stamp.outputs.length})`
+      reason: `output file count mismatch (${actual.fileCount} vs ${stamp.fileCount})`
     }
   }
-  for (let i = 0; i < actual.length; i += 1) {
-    const expected = stamp.outputs[i]
-    const current = actual[i]
-    if (
-      !expected ||
-      expected.path !== current.path ||
-      expected.size !== current.size ||
-      expected.sha256 !== current.sha256
-    ) {
-      return { ok: false, reason: `output drift at ${current.path}` }
-    }
+  if (actual.outputDigest !== stamp.outputDigest) {
+    return { ok: false, reason: 'output digest mismatch' }
   }
-  return { ok: true, fileCount: actual.length }
+  return { ok: true, fileCount: actual.fileCount }
 }
 
 /**
- * Writes the stamp JSON atomically via a sibling temporary file + rename.
+ * Writes the stamp JSON atomically via a sibling temporary file and rename.
  *
  * @param {string} stampPath
- * @param {{ version: number, inputDigest: string, e2e: boolean, outputs: Array<{ path: string, size: number, sha256: string }> }} payload
+ * @param {{ version: number, inputDigest: string, e2e: boolean, outputDigest: string, fileCount: number, hasIndex: boolean, hasRecord: boolean }} payload
  */
 function writeStampAtomic(stampPath, payload) {
   const dir = dirname(stampPath)
@@ -422,25 +516,12 @@ function writeStampAtomic(stampPath, payload) {
   }
 }
 
-/** Removes macOS Finder `.DS_Store` files under `dir` so Tauri never embeds OS metadata. */
-function stripOsMetadata(/** @type {string} */ dir) {
-  if (!existsSync(dir)) return
-  for (const entry of readdirSync(dir, { withFileTypes: true })) {
-    const abs = join(dir, entry.name)
-    if (entry.name === '.DS_Store') {
-      rmSync(abs, { force: true })
-    } else if (entry.isDirectory()) {
-      stripOsMetadata(abs)
-    }
-  }
-}
-
 /**
  * Default Vite runner preserving the 6 GB V8 heap limit (#6053).
  *
- * @param {{ appRoot: string, viteArgs: string[], env: NodeJS.ProcessEnv }} options
+ * @param {{ appRoot: string, viteArgs: string[], env: NodeJS.ProcessEnv, warn: (line: string) => void }} options
  */
-function spawnVite({ appRoot, viteArgs, env }) {
+function spawnVite({ appRoot, viteArgs, env, warn }) {
   const viteBin = join(appRoot, 'node_modules', 'vite', 'bin', 'vite.js')
   const result = spawnSync(
     process.execPath,
@@ -448,6 +529,10 @@ function spawnVite({ appRoot, viteArgs, env }) {
     { cwd: appRoot, env, stdio: 'inherit' }
   )
   if (result.error) throw result.error
+  if (result.signal) {
+    warn(`build-renderer: Vite terminated by signal ${result.signal}`)
+    return 1
+  }
   return result.status ?? 1
 }
 
@@ -462,8 +547,9 @@ function spawnVite({ appRoot, viteArgs, env }) {
  *   argv?: string[],
  *   env?: NodeJS.ProcessEnv,
  *   wrapperFile?: string,
- *   runVite?: (opts: { appRoot: string, viteArgs: string[], env: NodeJS.ProcessEnv }) => number,
- *   log?: (line: string) => void
+ *   runVite?: (opts: { appRoot: string, viteArgs: string[], env: NodeJS.ProcessEnv, warn: (line: string) => void }) => number,
+ *   log?: (line: string) => void,
+ *   warn?: (line: string) => void
  * }} [options]
  */
 export function runBuildRenderer(options = {}) {
@@ -476,20 +562,22 @@ export function runBuildRenderer(options = {}) {
   const wrapperFile = options.wrapperFile ?? WRAPPER_FILE
   const runVite = options.runVite ?? spawnVite
   const log = options.log ?? ((line) => console.log(line))
+  const warn = options.warn ?? options.log ?? ((line) => console.warn(line))
 
-  const { force, customTarget, viteArgs } = parseArgs(argv)
+  const { force, viteArgs, infoOnly } = parseArgs(argv)
   const ci = isTruthyEnv(env.CI)
   const forceEnv = env.MEMRY_FORCE_RENDERER_BUILD === '1'
 
-  if (ci || customTarget) {
-    rmSync(stampPath, { force: true })
-    const status = runVite({ appRoot, viteArgs, env })
+  if (ci || viteArgs.length > 0) {
+    if (!infoOnly) rmSync(stampPath, { force: true })
+    const status = runVite({ appRoot, viteArgs, env, warn })
     return { status, skipped: false, reason: ci ? 'CI' : 'custom Vite flags' }
   }
 
   const before = computeInputSnapshot({ workspaceRoot, appRoot, env, viteArgs, wrapperFile })
   let reason = force || forceEnv ? 'forced' : ''
   if (!reason) {
+    stripOsMetadata(outDir)
     const verdict = verifyStamp({
       stampPath,
       outDir,
@@ -507,16 +595,16 @@ export function runBuildRenderer(options = {}) {
 
   log(`build-renderer: rebuilding (${reason})`)
   rmSync(stampPath, { force: true })
-  const status = runVite({ appRoot, viteArgs, env })
+  const status = runVite({ appRoot, viteArgs, env, warn })
   if (status !== 0) {
     return { status, skipped: false, reason }
   }
 
   stripOsMetadata(outDir)
-  const outputs = buildOutputManifest(outDir, { e2e: before.e2e })
+  const output = computeOutputSnapshot(outDir, { e2e: before.e2e })
   const after = computeInputSnapshot({ workspaceRoot, appRoot, env, viteArgs, wrapperFile })
   if (after.digest !== before.digest || after.metaStamp !== before.metaStamp) {
-    console.warn('build-renderer: inputs changed during Vite build; skipping stamp write')
+    warn('build-renderer: inputs changed during Vite build; skipping stamp write')
     return { status: 0, skipped: false, reason, stamped: false }
   }
 
@@ -524,9 +612,9 @@ export function runBuildRenderer(options = {}) {
     version: STAMP_VERSION,
     inputDigest: before.digest,
     e2e: before.e2e,
-    outputs
+    ...output
   })
-  return { status: 0, skipped: false, reason, stamped: true, fileCount: outputs.length }
+  return { status: 0, skipped: false, reason, stamped: true, fileCount: output.fileCount }
 }
 
 if (isMain(import.meta)) {
