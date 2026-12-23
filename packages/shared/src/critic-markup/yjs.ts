@@ -157,15 +157,8 @@ export function writeCriticMarkupMarksToYDoc(
       else inserts.set(anchor, [mark])
       continue
     }
-    const rebound = mark.kind !== 'comment' ? anchorNew?.(mark) : null
-    const fields = unknownKeys(stored[index])
-    if (
-      (rebound &&
-        (!sameValue(fields.anchorStart, rebound.anchorStart) ||
-          !sameValue(fields.anchorEnd, rebound.anchorEnd))) ||
-      !sameMarkApartFromOffsets(stored[index], mark)
-    ) {
-      result[index] = { ...mark, ...fields, ...rebound }
+    if (!sameMarkApartFromOffsets(stored[index], mark)) {
+      result[index] = { ...mark, ...unknownKeys(stored[index]) }
       replaced[index] = true
     }
     anchor = Math.max(anchor, index)

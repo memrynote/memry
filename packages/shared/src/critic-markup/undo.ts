@@ -1,6 +1,12 @@
 import type * as Y from 'yjs'
 import { isRecord } from '../is-record'
-import { hasSuggestionPair, resolveSuggestionAnchors, suggestionAnchors } from './anchors'
+import type { CriticMarkupMark } from './parser'
+import {
+  anchorNewSuggestions,
+  hasSuggestionPair,
+  resolveSuggestionAnchors,
+  suggestionAnchors
+} from './anchors'
 
 export const CRITIC_MARKUP_MARKS_ARRAY = 'criticMarkupMarks'
 export const CRITIC_UNDO_ANCHORS = 'criticMarkupUndoAnchors'
@@ -26,6 +32,69 @@ export function effectiveSuggestionAnchors(
   if (!remaps.has(key)) return mark
   const pair = remaps.get(key)
   return isRecord(pair) ? { anchorStart: pair.anchorStart, anchorEnd: pair.anchorEnd } : {}
+}
+
+function coversText(range: { text: Y.XmlText; start: number; end: number }, expected: unknown) {
+  const delta: { insert: unknown }[] = range.text.toDelta()
+  return (
+    delta.every((op) => typeof op.insert === 'string') &&
+    delta
+      .map((op) => op.insert)
+      .join('')
+      .slice(range.start, range.end) === expected
+  )
+}
+
+// Explicit Markdown reconciliation is the other producer of the undo map.
+// Capture before the block swap, then publish only for that same surviving
+// generation if this transaction actually deleted its original text owner.
+export function captureSuggestionRebind(
+  y: typeof Y,
+  fragment: Y.XmlFragment,
+  incoming: CriticMarkupMark[]
+) {
+  const doc = fragment.doc
+  if (!doc) throw new Error('Cannot reconcile a detached fragment')
+  const array = doc.getArray<unknown>(CRITIC_MARKUP_MARKS_ARRAY)
+  const requested = new Map(
+    incoming.filter((mark) => mark.kind !== 'comment').map((mark) => [mark.id, mark])
+  )
+  const pending = new Map<string, { mark: CriticMarkupMark; owner: Y.ID }>()
+  if (requested.size)
+    array.toArray().forEach((raw, index) => {
+      if (
+        !isRecord(raw) ||
+        typeof raw.id !== 'string' ||
+        !('anchorStart' in raw && 'anchorEnd' in raw)
+      )
+        return
+      const mark = requested.get(raw.id)
+      if (
+        !mark ||
+        raw.kind !== mark.kind ||
+        raw.visibleText !== mark.visibleText ||
+        raw.originalText !== mark.originalText
+      )
+        return
+      const range = resolveSuggestionAnchors(y, doc, effectiveSuggestionAnchors(y, doc, index, raw))
+      if (!range || !coversText(range, mark.visibleText)) return
+      const owner = y.createRelativePositionFromTypeIndex(range.text, 0).type
+      const key = generation(y, doc, index)
+      if (owner && key && y.isParentOf(fragment, y.getItem(doc.store, owner)))
+        pending.set(key, { mark, owner })
+    })
+  return (tx: Y.Transaction, plain: string): void => {
+    if (!pending.size) return
+    const anchor = anchorNewSuggestions(y, fragment, plain)
+    array.toArray().forEach((_, index) => {
+      const key = generation(y, doc, index)
+      if (!key) return
+      const prior = pending.get(key)
+      if (!prior || !y.isDeleted(tx.deleteSet, prior.owner)) return
+      const pair = anchor(prior.mark)
+      if (pair) doc.getMap(CRITIC_UNDO_ANCHORS).set(key, pair)
+    })
+  }
 }
 
 // Redone pointers exist only on the undoing replica. Persist the proven
@@ -62,15 +131,7 @@ export function bindSuggestionUndo(y: typeof Y, fragment: Y.XmlFragment): () => 
       const { text, start, end } = restored
       const direct = resolveSuggestionAnchors(y, doc, current)
       if (direct?.text === text && direct.start === start && direct.end === end) return
-      const delta: { insert: unknown }[] = text.toDelta()
-      if (delta.some((op) => typeof op.insert !== 'string')) return
-      if (
-        delta
-          .map((op) => op.insert)
-          .join('')
-          .slice(start, end) !== mark.visibleText
-      )
-        return
+      if (!coversText(restored, mark.visibleText)) return
       const pair = suggestionAnchors(y, text, start, end)
       if (!pair || !(created(pair.anchorStart.item) || created(pair.anchorEnd.item))) return
       const key = generation(y, doc, index)

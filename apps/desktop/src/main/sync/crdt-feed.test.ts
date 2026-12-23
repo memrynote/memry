@@ -74,7 +74,7 @@ describe('replaceNoteBodyInCrdt', () => {
   })
 
   it('returns false when markdown does not parse', async () => {
-    getDoc.mockReturnValue(makeDoc())
+    getDoc.mockReturnValue(new Y.Doc())
     prepareFragmentSeed.mockResolvedValue(null)
     expect(await replaceNoteBodyInCrdt('n1', '')).toBe(false)
   })
@@ -106,6 +106,7 @@ describe('replaceNoteBodyInCrdt', () => {
     getDoc.mockReturnValue(doc)
     const prepared = {
       blocks: [{ text: 'A' }, { text: 'X' }, { text: 'C' }],
+      marks: [],
       plainText: 'A\n\nX\n\nC'
     }
     prepareFragmentSeed.mockResolvedValue(prepared)

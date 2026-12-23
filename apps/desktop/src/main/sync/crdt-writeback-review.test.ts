@@ -318,9 +318,95 @@ it('rebinds an explicit file suggestion only when replacement changes the text o
   expect(marks.get(0)).toBe(original)
   const edited = DUPLICATE.replace('second', 'changed')
   expect(await replaceDocBody(doc, NOTE, edited)).toBe(true)
+  expect(marks.get(0)).toBe(original)
+  const item = Y.createRelativePositionFromTypeIndex(marks, 0).item!
+  expect(doc.getMap('criticMarkupUndoAnchors').has(`${item.client}:${item.clock}`)).toBe(true)
   await getCrdtProvider().whenPersisted(NOTE)
   await closeProvider()
   expect(await project()).toBe(edited)
+})
+
+it.each(['resolution', 'replacement'])(
+  'does not resurrect a suggestion after an external edit and reopen: %s first',
+  async (first) => {
+    seedFile(DUPLICATE)
+    const source = new Y.Doc()
+    expect(
+      await markdownToYFragment(DUPLICATE, source.getXmlFragment(CRDT_FRAGMENT_NAME), FILE)
+    ).toBe(true)
+    const seed = Y.encodeStateAsUpdate(source)
+    const before = Y.encodeStateVector(source)
+    const [mark] = readCriticMarkupMarksFromYDoc(source)
+    const resolution = edit(source, (peer) =>
+      updateCriticMarkupMarksInYDoc(peer, { remove: [mark.id] })
+    )
+    const edited = DUPLICATE.replace('second', 'changed')
+    expect(await replaceDocBody(source, NOTE, edited)).toBe(true)
+    const replacement = Y.encodeStateAsUpdate(source, before)
+    const [one, two] =
+      first === 'resolution' ? [resolution, replacement] : [replacement, resolution]
+    expect(await project(seed, one)).toBe(
+      first === 'resolution' ? 'Alpha first. Alpha second.\n' : edited
+    )
+    const expected = 'Alpha first. Alpha changed.\n'
+    expect.soft(await project(two)).toBe(expected)
+    expect.soft(await project()).toBe(expected)
+    expect(readCriticMarkupMarksFromYDoc(await openDoc())).toEqual([])
+  }
+)
+
+it('does not transfer a replacement remap to a legacy writer reusing the suggestion id', async () => {
+  const doc = await seedDuplicate()
+  const marks = doc.getArray(CRITIC_MARKUP_MARKS_ARRAY)
+  const [mark] = readCriticMarkupMarksFromYDoc(doc)
+  const legacy = edit(doc, (peer) => {
+    const array = peer.getArray(CRITIC_MARKUP_MARKS_ARRAY)
+    array.delete(0, 1)
+    array.push([
+      { id: mark.id, kind: mark.kind, originalText: 'Old', visibleText: 'Alpha', start: 0, end: 5 }
+    ])
+  })
+  expect(await replaceDocBody(doc, NOTE, DUPLICATE.replace('second', 'changed'))).toBe(true)
+  getCrdtProvider().applyRemoteUpdate(NOTE, legacy)
+  expect(marks.length).toBe(1)
+  await getCrdtProvider().whenPersisted(NOTE)
+  await closeProvider()
+  const reopened = await openDoc()
+  const [live] = readCriticMarkupMarksFromYDoc(reopened, Y)
+  expect(live).not.toHaveProperty('anchorStart')
+  expect(live).toMatchObject({ id: mark.id, visibleText: 'Alpha' })
+})
+
+it('does not resurrect a suggestion resolved while the replacement is being parsed', async () => {
+  const doc = await seedDuplicate()
+  const [mark] = readCriticMarkupMarksFromYDoc(doc)
+  const replacing = replaceDocBody(doc, NOTE, DUPLICATE.replace('second', 'changed'))
+  updateCriticMarkupMarksInYDoc(doc, { remove: [mark.id] })
+  expect(await replacing).toBe(true)
+  await getCrdtProvider().whenPersisted(NOTE)
+  await closeProvider()
+  expect(await project()).toBe('Alpha first. Alpha changed.\n')
+  expect(readCriticMarkupMarksFromYDoc(await openDoc())).toEqual([])
+})
+
+it('replaces a different suggestion as new even when both cover the same text', async () => {
+  const doc = await seedDuplicate()
+  const next = DUPLICATE.replace('Old', 'Other').replace('second', 'changed')
+  expect(await replaceDocBody(doc, NOTE, next)).toBe(true)
+  expect(doc.getMap('criticMarkupUndoAnchors').size).toBe(0)
+  expect(await writeFileNow(doc)).toBe(next)
+})
+
+it('does not remap an absent generation on a fresh Markdown addition', async () => {
+  const doc = await seedDuplicate()
+  const [mark] = readCriticMarkupMarksFromYDoc(doc)
+  updateCriticMarkupMarksInYDoc(doc, { remove: [mark.id] })
+  expect(await replaceDocBody(doc, NOTE, 'Alpha first. Alpha changed.\n')).toBe(true)
+  expect(readCriticMarkupMarksFromYDoc(doc)).toEqual([])
+  const newBody = 'Alpha first. {++Alpha++} changed.\n'
+  expect(await replaceDocBody(doc, NOTE, newBody)).toBe(true)
+  expect(doc.getMap('criticMarkupUndoAnchors').size).toBe(0)
+  expect(await writeFileNow(doc)).toBe(newBody)
 })
 
 it('keeps the owed file pending when Markdown cannot preserve a live suggestion', async () => {
